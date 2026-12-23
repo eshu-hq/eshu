@@ -162,10 +162,10 @@ func TestServiceRunPlansDerivedOSVScopesForVulnerabilityActivation(t *testing.T)
 }
 
 // TestServiceRunPlansFindingsEPSSForVulnerabilityActivation proves the
-// activation findings path end to end (eshu-hq/eshu#9876): an activation
-// whose config block enables derive_from_findings reads the active finding
-// CVE ids once, mints _findings chunk claims, reports the EPSS observation
-// on the in-tree log line and counters, and records the chunks as
+// activation findings path end to end (eshu-hq/eshu#9876, #13248): an
+// activation whose config block enables derive_from_findings reads the active
+// finding CVE ids once, mints hash-bucketed _slot claims, reports the EPSS
+// observation on the in-tree log line and counters, and records the slots as
 // last-planned so the next tick inside the publication window plans nothing.
 func TestServiceRunPlansFindingsEPSSForVulnerabilityActivation(t *testing.T) {
 	t.Parallel()
@@ -200,12 +200,19 @@ func TestServiceRunPlansFindingsEPSSForVulnerabilityActivation(t *testing.T) {
 	for _, item := range store.enqueuedItems {
 		scopes[item.ScopeID] = item
 	}
-	derived, ok := scopes["vuln-intel://first_epss/_findings/0"]
-	if !ok {
-		t.Fatalf("enqueued scopes = %v, want the findings chunk scope", keysOf(scopes))
+	// CVE-2026-0002 hashes to bucket 12, CVE-2026-0001 hashes to bucket 48.
+	wantSlotScopes := []string{
+		"vuln-intel://first_epss/_slot/12/0",
+		"vuln-intel://first_epss/_slot/48/0",
 	}
-	if got, want := derived.SourceSystem, string(scope.CollectorVulnerabilityIntelligence); got != want {
-		t.Fatalf("derived SourceSystem = %q, want %q", got, want)
+	for _, wantScope := range wantSlotScopes {
+		derived, ok := scopes[wantScope]
+		if !ok {
+			t.Fatalf("enqueued scopes = %v, want the findings slot scope %q", keysOf(scopes), wantScope)
+		}
+		if got, want := derived.SourceSystem, string(scope.CollectorVulnerabilityIntelligence); got != want {
+			t.Fatalf("derived SourceSystem = %q, want %q", got, want)
+		}
 	}
 	if findingReader.calls != 1 {
 		t.Fatalf("finding CVE reads = %d, want 1", findingReader.calls)
@@ -213,25 +220,36 @@ func TestServiceRunPlansFindingsEPSSForVulnerabilityActivation(t *testing.T) {
 	if progress.reads != 1 {
 		t.Fatalf("progress reads = %d, want 1", progress.reads)
 	}
-	if len(progress.records) != 1 || len(progress.records[0]) != 1 || progress.records[0][0] != "vuln-intel://first_epss/_findings/0" {
-		t.Fatalf("progress records = %v, want the admitted chunk scope", progress.records)
+	if len(progress.records) != 1 || len(progress.records[0]) != 2 ||
+		progress.records[0][0] != wantSlotScopes[0] || progress.records[0][1] != wantSlotScopes[1] {
+		t.Fatalf("progress records = %v, want the admitted slot scopes %v", progress.records, wantSlotScopes)
 	}
-	if !strings.Contains(logs.String(), `"msg":"workflow coordinator planned findings-derived EPSS targets"`) {
-		t.Fatalf("logs = %s, want the findings-derived EPSS log line", logs.String())
+	logOutput := logs.String()
+	if !strings.Contains(logOutput, `"msg":"workflow coordinator planned findings-derived EPSS targets"`) {
+		t.Fatalf("logs = %s, want the findings-derived EPSS log line", logOutput)
+	}
+	if !strings.Contains(logOutput, `"max_bucket_size":1`) || !strings.Contains(logOutput, `"multipage_buckets":0`) {
+		t.Fatalf("logs = %s, want max_bucket_size=1 and multipage_buckets=0", logOutput)
+	}
+	if strings.Contains(logOutput, "epss_bucket_multipage") {
+		t.Fatalf("logs = %s, want no multipage WARN when multipage_buckets == 0", logOutput)
+	}
+	if strings.Contains(logOutput, "CVE-2026-") || strings.Contains(logOutput, "vuln-intel://first_epss/") {
+		t.Fatalf("logs = %s, must never log CVE ids or scope ids", logOutput)
 	}
 	var rm metricdata.ResourceMetrics
 	if err := meterReader.Collect(context.Background(), &rm); err != nil {
 		t.Fatalf("Collect() error = %v, want nil", err)
 	}
-	if got := epssCounterValue(rm, epssDerivedAdmittedMetric, ""); got != 1 {
-		t.Fatalf("admitted EPSS targets = %d, want 1", got)
+	if got := epssCounterValue(rm, epssDerivedAdmittedMetric, ""); got != 2 {
+		t.Fatalf("admitted EPSS targets = %d, want 2", got)
 	}
 }
 
 // TestServiceRunSkipsFindingsEPSSInsidePublicationWindow proves Decision 5
 // at the service seam: a second reconcile inside the window reads the CVE
-// ids but mints no _findings claims, because the progress record from the
-// first tick covers the chunk.
+// ids but mints no _slot claims, because the progress record from the
+// first tick covers the bucket slot.
 func TestServiceRunSkipsFindingsEPSSInsidePublicationWindow(t *testing.T) {
 	t.Parallel()
 
@@ -241,8 +259,9 @@ func TestServiceRunSkipsFindingsEPSSInsidePublicationWindow(t *testing.T) {
 		string(scope.CollectorVulnerabilityIntelligence),
 		string(scope.CollectorVulnerabilityIntelligence),
 	))
+	// CVE-2026-0001 hashes to bucket 48.
 	progress := &fakeTargetRefreshProgressStore{progress: map[string]time.Time{
-		"vuln-intel://first_epss/_findings/0": now.Add(-30 * time.Minute),
+		"vuln-intel://first_epss/_slot/48/0": now.Add(-30 * time.Minute),
 	}}
 	findingReader := &fakeFindingCVEIDReader{ids: []string{"CVE-2026-0001"}}
 	store := &fakeStore{instances: []workflow.CollectorInstance{instance}}
@@ -259,8 +278,8 @@ func TestServiceRunSkipsFindingsEPSSInsidePublicationWindow(t *testing.T) {
 		scopes[item.ScopeID] = item
 	}
 	for scopeID := range scopes {
-		if strings.HasPrefix(scopeID, "vuln-intel://first_epss/_findings/") {
-			t.Fatalf("enqueued scopes = %v, want no findings chunk inside the window", keysOf(scopes))
+		if strings.HasPrefix(scopeID, "vuln-intel://first_epss/") {
+			t.Fatalf("enqueued scopes = %v, want no findings slot inside the window", keysOf(scopes))
 		}
 	}
 }

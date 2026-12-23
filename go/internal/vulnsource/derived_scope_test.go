@@ -24,6 +24,13 @@ func TestDerivedOSVVirtualSlotCountMatchesWorkflow(t *testing.T) {
 	}
 }
 
+func TestDerivedEPSSVirtualBucketCountPinnedAt64(t *testing.T) {
+	t.Parallel()
+	if derivedEPSSVirtualBucketCount != 64 {
+		t.Fatalf("derivedEPSSVirtualBucketCount = %d, want 64", derivedEPSSVirtualBucketCount)
+	}
+}
+
 func TestParseDerivedOSVSlotScopeAcceptsPinnedShape(t *testing.T) {
 	t.Parallel()
 
@@ -105,6 +112,89 @@ func TestParseEPSSFindingsScopeRejectsNonFindingsShapes(t *testing.T) {
 		}
 		if IsEPSSFindingsScope(scopeID) {
 			t.Errorf("IsEPSSFindingsScope(%q) = true, want false", scopeID)
+		}
+	}
+	if IsEPSSFindingsScope("vuln-intel://first_epss/_slot/0/0") {
+		t.Error("IsEPSSFindingsScope accepted _slot shape, want reject")
+	}
+}
+
+// TestParseEPSSFindingsSlotScopeAcceptsCanonicalSlotShape proves the
+// hash-bucketed EPSS slot scope parser accepts canonical
+// vuln-intel://first_epss/_slot/<bucket>/<page> shapes across bucket bounds
+// 0..63 and non-negative pages (eshu-hq/eshu#13248).
+func TestParseEPSSFindingsSlotScopeAcceptsCanonicalSlotShape(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		scopeID    string
+		wantBucket int
+		wantPage   int
+	}{
+		{"vuln-intel://first_epss/_slot/0/0", 0, 0},
+		{"vuln-intel://first_epss/_slot/7/1", 7, 1},
+		{"vuln-intel://first_epss/_slot/63/12", 63, 12},
+		{"  vuln-intel://first_epss/_slot/17/0  ", 17, 0},
+	} {
+		bucket, page, ok := ParseEPSSFindingsSlotScope(tc.scopeID)
+		if !ok || bucket != tc.wantBucket || page != tc.wantPage {
+			t.Errorf("ParseEPSSFindingsSlotScope(%q) = (%d, %d, %t), want (%d, %d, true)",
+				tc.scopeID, bucket, page, ok, tc.wantBucket, tc.wantPage)
+		}
+		if !IsEPSSFindingsSlotScope(tc.scopeID) {
+			t.Errorf("IsEPSSFindingsSlotScope(%q) = false, want true", tc.scopeID)
+		}
+	}
+}
+
+// TestParseEPSSFindingsSlotScopeRejectsNonCanonicalAndForeignShapes pins the
+// strict negative matrix for vuln-intel://first_epss/_slot/<bucket>/<page>:
+// out-of-range buckets, non-canonical decimal encodings (leading zeros, signs,
+// percent escapes), queries, fragments, extra/missing path segments, wrong
+// scheme/host/case, and legacy _findings scopes all fail closed.
+func TestParseEPSSFindingsSlotScopeRejectsNonCanonicalAndForeignShapes(t *testing.T) {
+	t.Parallel()
+
+	for _, scopeID := range []string{
+		"",
+		"vuln-intel://first_epss/_findings/0",
+		"vuln-intel://osv/npm/_slot/3/0",
+		"vuln-intel://first/epss",
+		"vuln-intel://first_epss/_slot",
+		"vuln-intel://first_epss/_slot/",
+		"vuln-intel://first_epss/_slot/0",
+		"vuln-intel://first_epss/_slot/0/",
+		"vuln-intel://first_epss/_slot/0/0/",
+		"vuln-intel://first_epss//_slot/0/0",
+		"vuln-intel://first_epss/_slot/0/0/extra",
+		"vuln-intel://first_epss/_slot/64/0",
+		"vuln-intel://first_epss/_slot/-1/0",
+		"vuln-intel://first_epss/_slot/0/-1",
+		"vuln-intel://first_epss/_slot/01/0",
+		"vuln-intel://first_epss/_slot/00/0",
+		"vuln-intel://first_epss/_slot/0/00",
+		"vuln-intel://first_epss/_slot/0/01",
+		"vuln-intel://first_epss/_slot/+1/0",
+		"vuln-intel://first_epss/_slot/0/+0",
+		"vuln-intel://first_epss/_slot/not-a-number/0",
+		"vuln-intel://first_epss/_slot/0/not-a-number",
+		"vuln-intel://first_epss/_slot/%30/0",
+		"vuln-intel://first_epss/_slot/0/0?cve=CVE-2026-0001",
+		"vuln-intel://first_epss/_slot/0/0?",
+		"vuln-intel://first_epss/_slot/0/0#frag",
+		"vuln-intel://first_epss/_slot/0/0#",
+		"vuln-intel://first-epss/_slot/0/0",
+		"vuln-intel://First_EPSS/_slot/0/0",
+		"VULN-INTEL://first_epss/_slot/0/0",
+		"vuln-intel://user@first_epss/_slot/0/0",
+		"vuln-intel://first_epss:443/_slot/0/0",
+		"https://api.first.org/data/v1/epss",
+	} {
+		if b, p, ok := ParseEPSSFindingsSlotScope(scopeID); ok {
+			t.Errorf("ParseEPSSFindingsSlotScope(%q) = (%d, %d, true), want reject", scopeID, b, p)
+		}
+		if IsEPSSFindingsSlotScope(scopeID) {
+			t.Errorf("IsEPSSFindingsSlotScope(%q) = true, want false", scopeID)
 		}
 	}
 }

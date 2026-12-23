@@ -5,7 +5,7 @@ package coordinator
 
 import (
 	"context"
-	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -29,16 +29,16 @@ func epssAdmissionOpenWorkItem(instanceID, scopeID string) workflow.WorkItem {
 	}
 }
 
-// epssAdmissionFindingCVEIDs returns n distinct CVE-shaped ids. The planner
-// packs 100 ids per _findings chunk, so callers needing a subset drop ask
-// for more than 100.
-func epssAdmissionFindingCVEIDs(n int) []string {
-	ids := make([]string, 0, n)
-	for i := 1; i <= n; i++ {
-		ids = append(ids, fmt.Sprintf("CVE-2026-%04d", i))
-	}
-	return ids
+// epssAdmissionTwoBucketCVEs returns two CVE ids that hash to two distinct
+// virtual buckets: CVE-2026-0002 -> bucket 12 and CVE-2026-0001 -> bucket 48.
+func epssAdmissionTwoBucketCVEs() []string {
+	return []string{"CVE-2026-0002", "CVE-2026-0001"}
 }
+
+const (
+	epssAdmissionSlotScopeA = "vuln-intel://first_epss/_slot/12/0"
+	epssAdmissionSlotScopeB = "vuln-intel://first_epss/_slot/48/0"
+)
 
 // recordScopes flattens the progress store's recorded batches into a set.
 func recordScopes(records [][]string) map[string]struct{} {
@@ -52,10 +52,10 @@ func recordScopes(records [][]string) map[string]struct{} {
 }
 
 // TestServiceRunRecordsOnlyInsertedFindingsEPSSForActivation proves
-// eshu-hq/eshu#10417 on the activation path: when the open-target guard
-// drops one planned _findings chunk, the publication progress records only
-// the inserted chunk, so the dropped chunk stays due instead of pacing out
-// for 24h.
+// eshu-hq/eshu#10417 and #13248 on the activation path: when the open-target
+// guard drops one planned _slot scope, the publication progress records only
+// the inserted _slot scope, so the dropped scope stays due instead of pacing
+// out for 24h.
 func TestServiceRunRecordsOnlyInsertedFindingsEPSSForActivation(t *testing.T) {
 	t.Parallel()
 
@@ -68,11 +68,11 @@ func TestServiceRunRecordsOnlyInsertedFindingsEPSSForActivation(t *testing.T) {
 	store := &fakeStore{
 		instances: []workflow.CollectorInstance{instance},
 		enqueuedItems: []workflow.WorkItem{
-			epssAdmissionOpenWorkItem(instance.InstanceID, "vuln-intel://first_epss/_findings/0"),
+			epssAdmissionOpenWorkItem(instance.InstanceID, epssAdmissionSlotScopeA),
 		},
 	}
 	reader := &fakeOwnedPackageTargetReader{}
-	findingReader := &fakeFindingCVEIDReader{ids: epssAdmissionFindingCVEIDs(101)}
+	findingReader := &fakeFindingCVEIDReader{ids: epssAdmissionTwoBucketCVEs()}
 	progress := &fakeTargetRefreshProgressStore{}
 	service := testVulnerabilityActivationService(t, now, instance, store, reader, `{"mode":"broad"}`)
 	service.FindingCVEIDReader = findingReader
@@ -82,15 +82,15 @@ func TestServiceRunRecordsOnlyInsertedFindingsEPSSForActivation(t *testing.T) {
 		t.Fatalf("Run() error = %v, want nil", err)
 	}
 	if got := recordScopes(progress.records); len(got) != 1 {
-		t.Fatalf("progress records = %v, want exactly the inserted chunk", progress.records)
-	} else if _, ok := got["vuln-intel://first_epss/_findings/1"]; !ok {
-		t.Fatalf("progress records = %v, want only vuln-intel://first_epss/_findings/1", progress.records)
+		t.Fatalf("progress records = %v, want exactly the inserted slot scope", progress.records)
+	} else if _, ok := got[epssAdmissionSlotScopeB]; !ok {
+		t.Fatalf("progress records = %v, want only %s", progress.records, epssAdmissionSlotScopeB)
 	}
 }
 
 // TestServiceRunRecordsNoFindingsEPSSWhenAllChunksDropped proves the
 // zero-insert half of eshu-hq/eshu#10417 on the activation path: when every
-// planned _findings chunk is already covered by an open run, the publication
+// planned _slot scope is already covered by an open run, the publication
 // progress records nothing.
 func TestServiceRunRecordsNoFindingsEPSSWhenAllChunksDropped(t *testing.T) {
 	t.Parallel()
@@ -104,12 +104,12 @@ func TestServiceRunRecordsNoFindingsEPSSWhenAllChunksDropped(t *testing.T) {
 	store := &fakeStore{
 		instances: []workflow.CollectorInstance{instance},
 		enqueuedItems: []workflow.WorkItem{
-			epssAdmissionOpenWorkItem(instance.InstanceID, "vuln-intel://first_epss/_findings/0"),
-			epssAdmissionOpenWorkItem(instance.InstanceID, "vuln-intel://first_epss/_findings/1"),
+			epssAdmissionOpenWorkItem(instance.InstanceID, epssAdmissionSlotScopeA),
+			epssAdmissionOpenWorkItem(instance.InstanceID, epssAdmissionSlotScopeB),
 		},
 	}
 	reader := &fakeOwnedPackageTargetReader{}
-	findingReader := &fakeFindingCVEIDReader{ids: epssAdmissionFindingCVEIDs(101)}
+	findingReader := &fakeFindingCVEIDReader{ids: epssAdmissionTwoBucketCVEs()}
 	progress := &fakeTargetRefreshProgressStore{}
 	service := testVulnerabilityActivationService(t, now, instance, store, reader, `{"mode":"broad"}`)
 	service.FindingCVEIDReader = findingReader
@@ -120,6 +120,31 @@ func TestServiceRunRecordsNoFindingsEPSSWhenAllChunksDropped(t *testing.T) {
 	}
 	if len(progress.records) != 0 {
 		t.Fatalf("progress records = %v, want no records when nothing was inserted", progress.records)
+	}
+}
+
+// TestVulnerabilityFindingsPlannedScopeIDsMatchesSlotAndLegacyScopes pins the
+// additive transition matcher in vulnerabilityFindingsPlannedScopeIDs: both
+// hash-bucketed _slot scopes and legacy _findings scopes are recorded for
+// publication pacing, while non-findings and malformed scopes are ignored.
+func TestVulnerabilityFindingsPlannedScopeIDsMatchesSlotAndLegacyScopes(t *testing.T) {
+	t.Parallel()
+
+	items := []workflow.WorkItem{
+		{ScopeID: "vuln-intel://cisa/kev"},
+		{ScopeID: "vuln-intel://first/epss"},
+		{ScopeID: "vuln-intel://first_epss/_slot/12/0"},
+		{ScopeID: "vuln-intel://first_epss/_findings/0"},
+		{ScopeID: "vuln-intel://first_epss/_slot/64/0"},
+		{ScopeID: "vuln-intel://osv/npm/_slot/3/0"},
+	}
+	got := vulnerabilityFindingsPlannedScopeIDs(items)
+	want := []string{
+		"vuln-intel://first_epss/_slot/12/0",
+		"vuln-intel://first_epss/_findings/0",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("vulnerabilityFindingsPlannedScopeIDs() = %v, want %v", got, want)
 	}
 }
 
