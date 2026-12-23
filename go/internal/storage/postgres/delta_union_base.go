@@ -465,5 +465,5 @@ const (
 )
 
 func deltaNormalizedPathSQL(rawExpr string) string {
-	return deltaNormalizedPathPrefixSQL + rawExpr + deltaNormalizedPathSuffixSQL
+	return fmt.Sprintf("%s%s%s", deltaNormalizedPathPrefixSQL, rawExpr, deltaNormalizedPathSuffixSQL)
 }
