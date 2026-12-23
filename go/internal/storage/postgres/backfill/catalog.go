@@ -5,7 +5,6 @@ package backfill
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // listRepositoryCatalogQuery loads, newest first, one projected object per
@@ -143,8 +143,8 @@ func repositoryCatalogEntryFromPayload(rawPayload []byte) (relationships.Catalog
 		return relationships.CatalogEntry{}, false
 	}
 
-	var payload map[string]any
-	if err := json.Unmarshal(rawPayload, &payload); err != nil {
+	payload, err := payloadstore.UnmarshalFactPayload(rawPayload)
+	if err != nil {
 		return relationships.CatalogEntry{}, false
 	}
 

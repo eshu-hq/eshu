@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
@@ -15,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // driftedFindingsQuery reads active reducer_code_drifted_finding facts for
@@ -133,8 +133,8 @@ func (s PostgresCodeDriftedFindingStore) queryDriftedEnvelopes(
 		if err := rows.Scan(&schemaVersion, &payload); err != nil {
 			return nil, fmt.Errorf("scan code drifted finding payload: %w", err)
 		}
-		var decoded map[string]any
-		if err := json.Unmarshal([]byte(payload), &decoded); err != nil {
+		decoded, err := payloadstore.UnmarshalFactPayload([]byte(payload))
+		if err != nil {
 			return nil, fmt.Errorf("decode code drifted finding payload: %w", err)
 		}
 		envelopes = append(envelopes, facts.Envelope{

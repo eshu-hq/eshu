@@ -6,7 +6,6 @@ package index
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -339,8 +339,8 @@ func scanFactEnvelope(rows db.Rows) (facts.Envelope, error) {
 		SourceRecordID: sourceRecID,
 	}
 	if len(payloadRaw) > 0 {
-		var payload map[string]any
-		if err := json.Unmarshal(payloadRaw, &payload); err != nil {
+		payload, err := payloadstore.UnmarshalFactPayload(payloadRaw)
+		if err != nil {
 			return facts.Envelope{}, fmt.Errorf("decode fact %q payload: %w", env.FactID, err)
 		}
 		env.Payload = payload

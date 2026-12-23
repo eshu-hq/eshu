@@ -153,7 +153,8 @@ func cloudInventoryResolveAccountID(
 
 // boundedCloudInventoryAttributes extracts the bounded attributes map from the
 // decoded provider payload. It keeps only non-blank string keys (cap 64 keys)
-// whose values are string, bool, json.Number, float64, or []any of strings.
+// whose values are string, bool, json.Number, float64, int64, int, or []any of
+// strings.
 // Everything else is dropped. This is defense-in-depth; the collector already
 // bounds attributes before emission.
 func boundedCloudInventoryAttributes(raw any) map[string]any {
@@ -175,6 +176,10 @@ func boundedCloudInventoryAttributes(raw any) map[string]any {
 		case bool:
 			out[key] = v
 		case float64:
+			out[key] = v
+		case int64:
+			out[key] = v
+		case int:
 			out[key] = v
 		case json.Number:
 			out[key] = v

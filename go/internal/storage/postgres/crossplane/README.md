@@ -81,6 +81,8 @@ See `doc.go` for the godoc contract.
 
 - `internal/storage/postgres/db` for the shared `ExecQueryer`/`Queryer`
   contracts.
+- `internal/storage/postgres/facts/payload` for exact-int64 fact payload
+  decoding (`payloadstore.UnmarshalFactPayload`).
 - `internal/telemetry` for the sweep instruments.
 
 ## Fences

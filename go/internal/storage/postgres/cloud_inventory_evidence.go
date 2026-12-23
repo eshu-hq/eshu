@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -235,7 +236,9 @@ func cloudInventoryRecordFromRow(
 	// resolution below is different: see cloudInventoryResolveAccountID.
 	var decoded map[string]any
 	if len(payload) > 0 {
-		if err := json.Unmarshal(payload, &decoded); err != nil {
+		var err error
+		decoded, err = payloadstore.UnmarshalFactPayload(payload)
+		if err != nil {
 			return reducercloudinventory.CloudInventoryRecord{}, false
 		}
 	}
@@ -394,7 +397,7 @@ func (allow cloudInventoryAttributeAllowlist) filter(raw any) map[string]any {
 
 // cloudInventoryAllowlistScalarString coerces an allowlisted attribute value
 // to a non-blank string, but ONLY when the value is itself a JSON scalar
-// (string, bool, float64, or json.Number). A map[string]any or []any value is
+// (string, bool, float64, int64, int, or json.Number). A map[string]any or []any value is
 // explicitly rejected (ok=false) rather than stringified: a malformed provider
 // payload can put a nested object under an allowlisted key name (for example
 // task_definition_arn), and coerceJSONString's fmt.Sprint fallback would print
@@ -403,7 +406,7 @@ func (allow cloudInventoryAttributeAllowlist) filter(raw any) map[string]any {
 // It mirrors boundedCloudInventoryAttributes' drop-non-scalars discipline (no
 // default/stringify branch) for exactly this reason. It differs deliberately in
 // OUTPUT type: where the GCP raw passthrough returns a native bool/float64/
-// json.Number, this allowlist normalizes every scalar to its string form as an
+// int64/json.Number, this allowlist normalizes every scalar to its string form as an
 // added defense layer. The current AWS image, version, patch, runtime, and
 // nested container image values are strings; AppSync's api_key_count is a
 // number that this helper intentionally returns as a string. Future admitted
@@ -413,7 +416,7 @@ func cloudInventoryAllowlistScalarString(value any) (string, bool) {
 	case string:
 		s := strings.TrimSpace(v)
 		return s, s != ""
-	case bool, float64, json.Number:
+	case bool, float64, int64, int, json.Number:
 		s := strings.TrimSpace(coerceJSONString(v))
 		return s, s != ""
 	default:

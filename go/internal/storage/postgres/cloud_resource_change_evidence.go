@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -17,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -101,11 +101,11 @@ func cloudResourceChangeEvidenceRecordFromRow(
 		return reducercloudinventory.CloudResourceChangeEvidenceRecord{}, false
 	}
 
-	var decoded map[string]any
 	if len(payload) == 0 {
 		return reducercloudinventory.CloudResourceChangeEvidenceRecord{}, false
 	}
-	if err := json.Unmarshal(payload, &decoded); err != nil {
+	decoded, err := payloadstore.UnmarshalFactPayload(payload)
+	if err != nil {
 		return reducercloudinventory.CloudResourceChangeEvidenceRecord{}, false
 	}
 	changeType, ok := cloudResourceChangeTypeFromPayload(decoded)

@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -94,7 +94,9 @@ func cloudIdentityPolicyEvidenceRecordFromRow(
 
 	var decoded map[string]any
 	if len(payload) > 0 {
-		if err := json.Unmarshal(payload, &decoded); err != nil {
+		var err error
+		decoded, err = payloadstore.UnmarshalFactPayload(payload)
+		if err != nil {
 			return reducercloudinventory.CloudIdentityPolicyEvidenceRecord{}, false
 		}
 	}
