@@ -6,7 +6,7 @@ package postgres
 import (
 	"context"
 	"errors"
-	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -195,9 +195,32 @@ func TestWorkflowControlStoreIntegrationFailClaimRetryableEdgesAndContention(t *
 		}
 		mustClaimState(t, db, claim.ClaimID, workflow.ClaimStatusFailedTerminal, claim.FencingToken)
 		mustWorkItemState(t, db, item.WorkItemID, workflow.WorkItemStatusFailedTerminal, "", claim.FencingToken)
-		// Also verify EXPLAIN (ANALYZE, BUFFERS) on the guarded retryable statement shape.
+	})
+
+	t.Run("explain analyze buffers on active claim updates row cleanly", func(t *testing.T) {
+		itemID := "integration-item-explain"
+		mustEnqueueWorkItem(t, store, ctx, workflow.WorkItem{
+			WorkItemID:          itemID,
+			RunID:               run.RunID,
+			CollectorKind:       scope.CollectorSBOMAttestation,
+			CollectorInstanceID: "collector-sbom-explain",
+			ScopeID:             "sbom:repository:explain",
+			Status:              workflow.WorkItemStatusPending,
+			CreatedAt:           now,
+			UpdatedAt:           now,
+		})
+		item, claim, found, err := store.ClaimNextEligible(ctx, workflow.ClaimSelector{
+			CollectorKind:       scope.CollectorSBOMAttestation,
+			CollectorInstanceID: "collector-sbom-explain",
+			OwnerID:             "collector-sbom-pod",
+			ClaimID:             "claim-explain-1",
+		}, now, time.Minute)
+		if err != nil || !found {
+			t.Fatalf("ClaimNextEligible() = (found=%v, err=%v), want true nil", found, err)
+		}
+		observed := now.Add(4 * time.Second)
 		planRows, err := db.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+failWorkflowClaimRetryableQuery,
-			now.Add(4*time.Second), now.Add(4*time.Second), claim.FencingToken, claim.OwnerID,
+			observed, observed, claim.FencingToken, claim.OwnerID,
 			claim.ClaimID, item.WorkItemID, "", "", "", 0, false,
 			workflow.DefaultClaimMaxAttempts(), workflow.FailureClassAttemptBudgetExhausted,
 			failRetryableFallbackClass, failRetryableFallbackMessage)
@@ -216,9 +239,14 @@ func TestWorkflowControlStoreIntegrationFailClaimRetryableEdgesAndContention(t *
 		if err := planRows.Err(); err != nil {
 			t.Fatalf("explain rows err: %v", err)
 		}
-		if len(lines) == 0 {
-			t.Fatal("empty EXPLAIN output")
+		plan := strings.Join(lines, "\n")
+		if len(lines) == 0 || !strings.Contains(plan, "rows=1") {
+			t.Fatalf("unexpected EXPLAIN output (want matching row update):\n%s", plan)
 		}
-		t.Logf("EXPLAIN failWorkflowClaimRetryableQuery (%d lines):\n%s", len(lines), fmt.Sprintf("%v", lines))
+		mustClaimState(t, db, claim.ClaimID, workflow.ClaimStatusFailedRetryable, claim.FencingToken)
+		mustWorkItemState(t, db, item.WorkItemID, workflow.WorkItemStatusPending, "", claim.FencingToken)
+		mustWorkflowFailure(t, db, item.WorkItemID, claim.ClaimID, "retryable", failRetryableFallbackMessage)
+		mustWorkflowVisibleAt(t, db, item.WorkItemID, observed.Add(time.Second))
+		t.Logf("EXPLAIN failWorkflowClaimRetryableQuery (%d lines):\n%s", len(lines), plan)
 	})
 }

@@ -93,7 +93,7 @@ func failDispositionsScenario(s *Suite, ctx context.Context, backend Backend) *O
 	terminal.FailureClass = "collect_failure"
 	terminal.FailureMessage = "synthetic terminal failure"
 	out.Call("fail-terminal", backend.FailClaimTerminal(ctx, terminal))
-	other, otherClaim, issued, err := backend.ClaimNextEligible(ctx, s.Selector("owner-a", s.RunID+"-claim-3"), s.Now, s.Lease)
+	other, otherClaim, issued, err := backend.ClaimNextEligible(ctx, s.Selector("owner-a", s.RunID+"-claim-3"), s.Now.Add(2*time.Second), s.Lease)
 	out.Record("next issued=%v err=%s", issued, Classify(err))
 	if err != nil || !issued {
 		s.T.Fatalf("%s: second item claim: issued=%v err=%v", backend.Name(), issued, err)
