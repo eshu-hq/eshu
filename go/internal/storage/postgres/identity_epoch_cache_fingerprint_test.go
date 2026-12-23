@@ -63,12 +63,12 @@ func TestIdentityEpochCacheMissOnFingerprintChange(t *testing.T) {
 
 	var loadQueries int
 	for _, q := range db.queries {
-		if strings.Contains(q.query, "LIMIT") {
+		if isIdentityLoadQuery(q.query) {
 			loadQueries++
 		}
 	}
 	if loadQueries != 2 {
-		t.Fatalf("load page queries = %d, want 2 (fingerprint change → reload)", loadQueries)
+		t.Fatalf("load queries = %d, want 2 (fingerprint change → reload)", loadQueries)
 	}
 }
 

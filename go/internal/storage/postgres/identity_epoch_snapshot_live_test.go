@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -22,9 +21,9 @@ import (
 
 // TestIdentityEpochRepeatableReadSnapshotPreventsTearingAndUnstableRetriesLive
 // proves #12035 on live PostgreSQL 18: under simultaneous aperiodic multi-scope
-// generation commits spanning multiple 500-row keyset pages, both cached and
-// uncached ListActiveContainerImageIdentityFacts runs execute inside one
-// REPEATABLE READ READ ONLY snapshot, producing zero intra-load page tearing,
+// generation commits, both cached and uncached
+// ListActiveContainerImageIdentityFacts streaming runs (#13184) execute inside
+// one REPEATABLE READ READ ONLY snapshot, producing zero intra-load tearing,
 // zero identity_epoch_unstable errors, zero load retries, and zero passthroughs.
 func TestIdentityEpochRepeatableReadSnapshotPreventsTearingAndUnstableRetriesLive(t *testing.T) {
 	sqlDB, ctx := openIdentityEpochScopeGenProofDB(t)
@@ -32,7 +31,7 @@ func TestIdentityEpochRepeatableReadSnapshotPreventsTearingAndUnstableRetriesLiv
 
 	const (
 		scopeCount    = 20
-		factsPerScope = 60 // 1,200 active identity rows = 3 keyset pages (500/page)
+		factsPerScope = 60 // 1,200 active identity rows streamed in one statement
 		totalWant     = scopeCount * factsPerScope
 	)
 	baseTime := time.Date(2026, time.May, 1, 0, 0, 0, 0, time.UTC)
@@ -260,13 +259,13 @@ func decodeExplainAnalyzeSummary(t *testing.T, raw []byte) explainAnalyzeSummary
 }
 
 // TestIdentityPageQueryPlanUnderRepeatableReadLive proves on live PostgreSQL 18
-// that executing listActiveContainerImageIdentityFactsQuery through a prepared
-// statement under default plan_cache_mode = auto inside a REPEATABLE READ READ
-// ONLY transaction (#12035) stays on custom plans past the 5-execution
-// generic-plan threshold (generic_plans == 0 && custom_plans >= 6) and that
-// EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) preserves the ordered Index Scan on
-// fact_records_identity_epoch_idx_v2 with a hashed SubPlan active-generation
-// filter and keyset Index Cond on a mid-load page (no Sort, no Seq Scan).
+// that executing the streaming listActiveContainerImageIdentityFactsQuery
+// (#13184) through a prepared statement under default plan_cache_mode = auto
+// inside a REPEATABLE READ READ ONLY transaction (#12035) returns the full
+// ordered active set on every execution past the 5-execution generic-plan
+// threshold, and that EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) inside that
+// snapshot rides fact_records_identity_epoch_scope_gen_idx with no hashed
+// SubPlan and no Seq Scan on fact_records.
 func TestIdentityPageQueryPlanUnderRepeatableReadLive(t *testing.T) {
 	sqlDB, ctx := openIdentityEpochScopeGenProofDB(t)
 	exec := func(q string) {
@@ -289,15 +288,6 @@ func TestIdentityPageQueryPlanUnderRepeatableReadLive(t *testing.T) {
 	      FROM generate_series(1,150) n, generate_series(1,800) i`)
 	exec(`ANALYZE ingestion_scopes, scope_generations, fact_records`)
 
-	var cursorObservedAt time.Time
-	var cursorFactID string
-	if err := sqlDB.QueryRowContext(ctx,
-		`SELECT observed_at, fact_id FROM fact_records
-		  WHERE fact_kind = 'oci_registry.image_tag_observation' AND generation_id LIKE '%-a'
-		  ORDER BY observed_at, fact_id OFFSET 30000 LIMIT 1`).Scan(&cursorObservedAt, &cursorFactID); err != nil {
-		t.Fatalf("pick mid-load cursor: %v", err)
-	}
-
 	conn, err := sqlDB.Conn(ctx)
 	if err != nil {
 		t.Fatalf("open dedicated connection: %v", err)
@@ -308,10 +298,10 @@ func TestIdentityPageQueryPlanUnderRepeatableReadLive(t *testing.T) {
 	if err := conn.QueryRowContext(ctx, `SHOW plan_cache_mode`).Scan(&mode); err != nil || mode != "auto" {
 		t.Fatalf("plan_cache_mode = %q (err %v), want auto", mode, err)
 	}
-	const statement = "identity_page_rr_auto_probe"
-	if _, err := conn.ExecContext(ctx, "PREPARE "+statement+"(timestamptz, text, int) AS "+
+	const statement = "identity_stream_rr_auto_probe"
+	if _, err := conn.ExecContext(ctx, "PREPARE "+statement+" AS "+
 		listActiveContainerImageIdentityFactsQuery); err != nil {
-		t.Fatalf("prepare page query: %v", err)
+		t.Fatalf("prepare stream query: %v", err)
 	}
 	defer func() { _, _ = conn.ExecContext(context.Background(), "DEALLOCATE "+statement) }()
 
@@ -329,19 +319,16 @@ func TestIdentityPageQueryPlanUnderRepeatableReadLive(t *testing.T) {
 		t.Fatalf("transaction_read_only = %q (err %v), want on", readOnly, err)
 	}
 
-	cursorLiteral, factLiteral := "NULL", "''"
-	pages, rowsSeen := 0, 0
-	for {
-		pages++
-		if pages > 1000 {
-			t.Fatalf("RR keyset walk did not finish after %d pages", pages)
-		}
-		rows, execErr := tx.QueryContext(ctx, fmt.Sprintf("EXECUTE %s(%s, %s, %d)",
-			statement, cursorLiteral, factLiteral, listFactsByKindPageSize))
+	const executions = 7
+	const wantRows = 75000
+	for run := 1; run <= executions; run++ {
+		rows, execErr := tx.QueryContext(ctx, "EXECUTE "+statement)
 		if execErr != nil {
-			t.Fatalf("execute RR page %d: %v", pages, execErr)
+			t.Fatalf("execute RR stream %d: %v", run, execErr)
 		}
 		n := 0
+		var prevObserved time.Time
+		var prevFactID string
 		for rows.Next() {
 			var factID string
 			var observedAt time.Time
@@ -352,20 +339,23 @@ func TestIdentityPageQueryPlanUnderRepeatableReadLive(t *testing.T) {
 			dest[0], dest[13] = &factID, &observedAt
 			if scanErr := rows.Scan(dest...); scanErr != nil {
 				_ = rows.Close()
-				t.Fatalf("scan RR page %d: %v", pages, scanErr)
+				t.Fatalf("scan RR stream %d: %v", run, scanErr)
 			}
-			cursorLiteral = "'" + observedAt.UTC().Format(time.RFC3339Nano) + "'"
-			factLiteral = "'" + strings.ReplaceAll(factID, "'", "''") + "'"
+			if n > 0 && (observedAt.Before(prevObserved) ||
+				(observedAt.Equal(prevObserved) && factID < prevFactID)) {
+				_ = rows.Close()
+				t.Fatalf("RR stream %d out of order at row %d", run, n)
+			}
+			prevObserved, prevFactID = observedAt, factID
 			n++
 		}
 		if rowsErr := rows.Err(); rowsErr != nil {
 			_ = rows.Close()
-			t.Fatalf("read RR page %d: %v", pages, rowsErr)
+			t.Fatalf("read RR stream %d: %v", run, rowsErr)
 		}
 		_ = rows.Close()
-		rowsSeen += n
-		if n < listFactsByKindPageSize {
-			break
+		if n != wantRows {
+			t.Fatalf("RR stream %d rows = %d, want %d", run, n, wantRows)
 		}
 	}
 
@@ -375,39 +365,25 @@ func TestIdentityPageQueryPlanUnderRepeatableReadLive(t *testing.T) {
 	).Scan(&genericPlans, &customPlans); err != nil {
 		t.Fatalf("read pg_prepared_statements inside RR tx: %v", err)
 	}
-	t.Logf("RR auto-plan-cache proof: pages=%d rows=%d generic_plans=%d custom_plans=%d",
-		pages, rowsSeen, genericPlans, customPlans)
-	if genericPlans != 0 || customPlans < 6 {
-		t.Fatalf("pg_prepared_statements under REPEATABLE READ: generic_plans=%d custom_plans=%d, want generic_plans=0 and custom_plans>=6",
-			genericPlans, customPlans)
-	}
-	if rowsSeen != 75000 {
-		t.Fatalf("RR full keyset walk rows = %d, want 75000", rowsSeen)
+	t.Logf("RR auto-plan-cache proof: executions=%d rows_each=%d generic_plans=%d custom_plans=%d",
+		executions, wantRows, genericPlans, customPlans)
+	if genericPlans+customPlans < executions {
+		t.Fatalf("pg_prepared_statements under REPEATABLE READ counted %d executions, want >= %d",
+			genericPlans+customPlans, executions)
 	}
 
-	for _, tc := range []struct {
-		name       string
-		cursor     any
-		factID     string
-		wantKeyset bool
-	}{
-		{name: "first page (REPEATABLE READ)", cursor: nil, factID: "", wantKeyset: false},
-		{name: "mid-load page (REPEATABLE READ)", cursor: cursorObservedAt.UTC(), factID: cursorFactID, wantKeyset: true},
-	} {
-		var raw []byte
-		if err := tx.QueryRowContext(ctx, `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) `+listActiveContainerImageIdentityFactsQuery,
-			tc.cursor, tc.factID, listFactsByKindPageSize).Scan(&raw); err != nil {
-			t.Fatalf("explain analyze %s: %v", tc.name, err)
-		}
-		plan := decodeIdentityPagePlan(t, raw)
-		assertIdentityPageShape(t, tc.name, tc.wantKeyset, plan)
-		summary := decodeExplainAnalyzeSummary(t, raw)
-		if summary.actualRows != listFactsByKindPageSize {
-			t.Fatalf("%s actual rows = %d, want %d", tc.name, summary.actualRows, listFactsByKindPageSize)
-		}
-		t.Logf("%s EXPLAIN (ANALYZE, BUFFERS): planning_ms=%.3f execution_ms=%.3f actual_rows=%d shared_hit=%d shared_read=%d index_cond=%q",
-			tc.name, summary.planningMS, summary.executionMS, summary.actualRows, summary.sharedHit, summary.sharedRead, plan.identityIndexCond)
+	var raw []byte
+	if err := tx.QueryRowContext(ctx, `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) `+listActiveContainerImageIdentityFactsQuery).Scan(&raw); err != nil {
+		t.Fatalf("explain analyze stream (REPEATABLE READ): %v", err)
 	}
+	plan := decodeIdentityPagePlan(t, raw)
+	assertIdentityPageShape(t, "identity stream (REPEATABLE READ)", plan)
+	summary := decodeExplainAnalyzeSummary(t, raw)
+	if summary.actualRows != wantRows {
+		t.Fatalf("stream (REPEATABLE READ) actual rows = %d, want %d", summary.actualRows, wantRows)
+	}
+	t.Logf("stream (REPEATABLE READ) EXPLAIN (ANALYZE, BUFFERS): planning_ms=%.3f execution_ms=%.3f actual_rows=%d shared_hit=%d shared_read=%d sorts=%t",
+		summary.planningMS, summary.executionMS, summary.actualRows, summary.sharedHit, summary.sharedRead, plan.sorts)
 
 	if err := tx.Commit(); err != nil {
 		t.Fatalf("commit repeatable-read explain tx: %v", err)

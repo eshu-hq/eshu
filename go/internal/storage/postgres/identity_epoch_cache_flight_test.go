@@ -65,7 +65,7 @@ func (q *flightQueryer) ExecContext(context.Context, string, ...any) (sql.Result
 }
 
 func (q *flightQueryer) QueryContext(ctx context.Context, query string, _ ...any) (db.Rows, error) {
-	if !strings.Contains(query, "LIMIT") {
+	if !isIdentityLoadQuery(query) {
 		n := q.probeCalls.Add(1)
 		if q.failProbeAfterLoad && q.loadsServed.Load() > 0 && q.probeFailed.CompareAndSwap(false, true) {
 			return nil, errors.New("probe unavailable")

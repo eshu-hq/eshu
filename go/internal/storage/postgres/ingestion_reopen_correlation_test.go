@@ -317,8 +317,11 @@ func TestKubernetesCorrelationOCIQueriesDeriveFromTheIdentityQueries(t *testing.
 			t.Fatalf("%s query did not swap the 7-arm filter for the OCI arm:\n%s", name, query)
 		}
 	}
-	if !strings.Contains(listActiveKubernetesCorrelationOCISourceFactsQuery, "OR FALSE") {
-		t.Fatal("OCI page query lost the load-bearing OR FALSE SubPlan guard")
+	if strings.Contains(listActiveKubernetesCorrelationOCISourceFactsQuery, "OR FALSE") {
+		t.Fatal("OCI stream query must not carry the retired OR FALSE SubPlan guard (#13184)")
+	}
+	if !strings.Contains(listActiveKubernetesCorrelationOCISourceFactsQuery, "JOIN fact_records AS fact") {
+		t.Fatal("OCI stream query lost the active-generation JOIN (#13184)")
 	}
 	if !strings.Contains(recordKubernetesCorrelationReopenEpochQuery, "AND domain = 'kubernetes_correlation_materialization'") {
 		t.Fatalf("record query does not fence on the kubernetes correlation domain:\n%s", recordKubernetesCorrelationReopenEpochQuery)

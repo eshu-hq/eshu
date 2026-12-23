@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #7805 disposable PostgreSQL 18 proof, on the migrated schema in a private schema, that deleting superseded-generation identity facts leaves the epoch unchanged while an active-generation insert or delete moves it, and that the identity page serves only non-tombstone identity facts of a scope's active generation; timing evidence: the same page query loads the 546k-row active set in 4.7s (#7805)
+//eshu:readiness:reason #7805 disposable PostgreSQL 18 proof, on the migrated schema in a private schema, that deleting superseded-generation identity facts leaves the epoch unchanged while an active-generation insert or delete moves it, and that the streaming identity load (#13184) serves only non-tombstone identity facts of a scope's active generation
 //eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_IDENTITY_EPOCH_PROOF_DISPOSABLE ESHU_IDENTITY_EPOCH_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 import (
@@ -120,10 +120,10 @@ func TestIdentityEpochIgnoresSupersededGenerationRowsLive(t *testing.T) {
 }
 
 // TestIdentityPageQueryServesOnlyActiveGenerationsLive pins the row set of the
-// identity page query against real Postgres after the #7805 rewrite from a JOIN
-// to a hashed SubPlan filter. Only a non-tombstone identity fact whose
-// generation is its scope's active generation AND whose generation row is
-// status 'active' may be served.
+// streaming identity load against real Postgres (#13184; formerly the #7805
+// hashed SubPlan page). Only a non-tombstone identity fact whose generation
+// is its scope's active generation AND whose generation row is status
+// 'active' may be served.
 //
 // Run locally with ESHU_IDENTITY_EPOCH_PROOF_DSN and
 // ESHU_IDENTITY_EPOCH_PROOF_DISPOSABLE=1, or ESHU_POSTGRES_TEST_DSN.

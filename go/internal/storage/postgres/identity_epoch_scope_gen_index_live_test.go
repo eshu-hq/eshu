@@ -582,10 +582,10 @@ func TestKubernetesTopologyReopenEpochSemanticsAndPlanLive(t *testing.T) {
 //  1. On a real post-524 8-leaf LIST-partitioned fact_records schema with heavy
 //     decoy rows in all 5 non-matching partitions, probeIdentityEpochQuery,
 //     listContainerIdentityReopenCandidatesQuery, and
-//     listActiveContainerImageIdentityFactsQuery (custom first page, custom
-//     mid-load page, and force_generic_plan) prune all 5 non-matching
-//     partitions at plan time (scanning only cloud_infra, code, and
-//     kubernetes_runtime) and match the unpruned query with EXCEPT ALL = 0/0.
+//     listActiveContainerImageIdentityFactsQuery (custom stream and
+//     force_generic_plan, #13184) prune all 5 non-matching partitions at
+//     plan time (scanning only cloud_infra, code, and kubernetes_runtime)
+//     and match the unpruned query with EXCEPT ALL = 0/0.
 //  2. On a pre-524 unpartitioned nullable fact_records table, active identity
 //     rows with domain_family IS NULL remain visible to both
 //     ProbeContainerIdentityEpoch and ListActiveContainerImageIdentityFacts.
@@ -631,8 +631,8 @@ func TestIdentityEpochAndPageDomainFamilyPruningLive(t *testing.T) {
 
 		// Seed active identity facts across ALL 3 matching partitions (kubernetes_runtime, cloud_infra, code):
 		// 5,000 active rows per matching partition (15,000 total) with random observed_at over 30 days
-		// + 5,000 non-identity rows per matching partition so fact_records_identity_epoch_idx_v2_*
-		// wins Merge Append + ordered Index Scan under LIMIT 500 on every matching leaf.
+		// + 5,000 non-identity rows per matching partition so the scope-generation
+		// partial index wins on every matching leaf of the streaming load (#13184).
 		exec(`INSERT INTO fact_records (
 			fact_id, scope_id, generation_id, fact_kind, stable_fact_key,
 			source_system, source_fact_key, observed_at, ingested_at, is_tombstone, payload, domain_family
@@ -746,65 +746,47 @@ SELECT (SELECT count(*) FROM (SELECT * FROM old_q EXCEPT ALL SELECT * FROM new_q
 			t.Fatalf("probe EXCEPT ALL mismatch: %d / %d, want 0/0", probeDiff1, probeDiff2)
 		}
 
-		// Page load: pick mid-load cursor (row 1,500 of 4,500 active identity rows).
-		var cursorObserved time.Time
-		var cursorFactID string
-		if err := sqlDB.QueryRowContext(ctx, `
-SELECT observed_at, fact_id
-FROM fact_records
-WHERE domain_family IN ('cloud_infra', 'code', 'kubernetes_runtime')
-  AND fact_id NOT LIKE 'df13121-bg-%'
-ORDER BY observed_at ASC, fact_id ASC
-OFFSET 1500 LIMIT 1`).Scan(&cursorObserved, &cursorFactID); err != nil {
-			t.Fatalf("pick mid-load cursor: %v", err)
+		// Streaming load (#13184): one parameter-free statement, custom and
+		// forced-generic plans must both prune to the 3 identity partitions.
+		unprunedStream := strings.Replace(listActiveContainerImageIdentityFactsQuery, domainFamilyLine, "", 1)
+		if unprunedStream == listActiveContainerImageIdentityFactsQuery {
+			t.Fatal("failed to construct unpruned stream control query")
 		}
-
-		unprunedPage := strings.Replace(listActiveContainerImageIdentityFactsQuery, domainFamilyLine, "", 1)
-		if unprunedPage == listActiveContainerImageIdentityFactsQuery {
-			t.Fatal("failed to construct unpruned page control query")
-		}
-		explainPageJSON := func(label, q string, args ...any) (partitionPlanMetrics, identityPagePlan) {
+		explainStreamJSON := func(label, q string) (partitionPlanMetrics, identityPagePlan) {
 			t.Helper()
 			var raw []byte
-			if err := sqlDB.QueryRowContext(ctx, `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) `+q, args...).Scan(&raw); err != nil {
+			if err := sqlDB.QueryRowContext(ctx, `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) `+q).Scan(&raw); err != nil {
 				t.Fatalf("explain %s: %v", label, err)
 			}
 			return parsePartitionPlanMetrics(t, raw), decodeIdentityPagePlan(t, raw)
 		}
 
-		beforePageM, _ := explainPageJSON("before_page_first", unprunedPage, nil, "", listFactsByKindPageSize)
-		afterPageFirstM, afterPageFirstShape := explainPageJSON("after_page_first", listActiveContainerImageIdentityFactsQuery, nil, "", listFactsByKindPageSize)
-		afterPageMidM, afterPageMidShape := explainPageJSON("after_page_mid", listActiveContainerImageIdentityFactsQuery, cursorObserved.UTC(), cursorFactID, listFactsByKindPageSize)
-		afterPageGenericM := explainPreparedPartitionPlan(t, ctx, sqlDB, "force_generic_plan", listActiveContainerImageIdentityFactsQuery,
-			"'"+cursorObserved.UTC().Format(time.RFC3339Nano)+"'::timestamptz", "'"+cursorFactID+"'::text", "500")
+		beforeStreamM, _ := explainStreamJSON("before_stream", unprunedStream)
+		afterStreamM, afterStreamShape := explainStreamJSON("after_stream", listActiveContainerImageIdentityFactsQuery)
+		afterStreamGenericM := explainPreparedPartitionPlan(t, ctx, sqlDB, "force_generic_plan", listActiveContainerImageIdentityFactsQuery)
 
-		t.Logf("BEFORE page first (unpruned): planned=%d scanned=%d buf=%d exec=%.3fms",
-			len(beforePageM.PlannedPartitions), len(beforePageM.ScannedPartitions), beforePageM.SharedHitBlocks+beforePageM.SharedReadBlocks, beforePageM.ExecutionTimeMs)
-		t.Logf("AFTER  page first (pruned):   planned=%d scanned=%d (%v) buf=%d exec=%.3fms",
-			len(afterPageFirstM.PlannedPartitions), len(afterPageFirstM.ScannedPartitions), afterPageFirstM.ScannedPartitions, afterPageFirstM.SharedHitBlocks+afterPageFirstM.SharedReadBlocks, afterPageFirstM.ExecutionTimeMs)
-		t.Logf("AFTER  page mid   (pruned):   planned=%d scanned=%d (%v) buf=%d exec=%.3fms",
-			len(afterPageMidM.PlannedPartitions), len(afterPageMidM.ScannedPartitions), afterPageMidM.ScannedPartitions, afterPageMidM.SharedHitBlocks+afterPageMidM.SharedReadBlocks, afterPageMidM.ExecutionTimeMs)
-		t.Logf("AFTER  page gen   (pruned):   planned=%d scanned=%d (%v) buf=%d exec=%.3fms",
-			len(afterPageGenericM.PlannedPartitions), len(afterPageGenericM.ScannedPartitions), afterPageGenericM.ScannedPartitions, afterPageGenericM.SharedHitBlocks+afterPageGenericM.SharedReadBlocks, afterPageGenericM.ExecutionTimeMs)
+		t.Logf("BEFORE stream (unpruned): planned=%d scanned=%d buf=%d exec=%.3fms",
+			len(beforeStreamM.PlannedPartitions), len(beforeStreamM.ScannedPartitions), beforeStreamM.SharedHitBlocks+beforeStreamM.SharedReadBlocks, beforeStreamM.ExecutionTimeMs)
+		t.Logf("AFTER  stream (pruned):   planned=%d scanned=%d (%v) buf=%d exec=%.3fms",
+			len(afterStreamM.PlannedPartitions), len(afterStreamM.ScannedPartitions), afterStreamM.ScannedPartitions, afterStreamM.SharedHitBlocks+afterStreamM.SharedReadBlocks, afterStreamM.ExecutionTimeMs)
+		t.Logf("AFTER  stream gen (pruned): planned=%d scanned=%d (%v) buf=%d exec=%.3fms",
+			len(afterStreamGenericM.PlannedPartitions), len(afterStreamGenericM.ScannedPartitions), afterStreamGenericM.ScannedPartitions, afterStreamGenericM.SharedHitBlocks+afterStreamGenericM.SharedReadBlocks, afterStreamGenericM.ExecutionTimeMs)
 
-		if len(beforePageM.PlannedPartitions) != 8 {
-			t.Fatalf("BEFORE unpruned page planned %d partitions (%v), want 8", len(beforePageM.PlannedPartitions), beforePageM.PlannedPartitions)
+		if len(beforeStreamM.PlannedPartitions) != 8 {
+			t.Fatalf("BEFORE unpruned stream planned %d partitions (%v), want 8", len(beforeStreamM.PlannedPartitions), beforeStreamM.PlannedPartitions)
 		}
 		for label, m := range map[string]partitionPlanMetrics{
-			"after_page_first":   afterPageFirstM,
-			"after_page_mid":     afterPageMidM,
-			"after_page_generic": afterPageGenericM,
+			"after_stream":         afterStreamM,
+			"after_stream_generic": afterStreamGenericM,
 		} {
 			if !slices.Equal(m.PlannedPartitions, wantPartitions) {
 				t.Fatalf("%s planned partitions = %v, want %v:\n%s", label, m.PlannedPartitions, wantPartitions, m.RawJSON)
 			}
 		}
-		assertIdentityPageShape(t, "after_page_first", false, afterPageFirstShape)
-		assertIdentityPageShape(t, "after_page_mid", true, afterPageMidShape)
+		assertIdentityPageShape(t, "after_stream", afterStreamShape)
 
 		assertExceptZeroZeroParity(t, ctx, sqlDB, "listActiveContainerImageIdentityFactsQuery",
-			listActiveContainerImageIdentityFactsQuery, unprunedPage,
-			[]string{"NULL::timestamptz", "''::text", "500"})
+			listActiveContainerImageIdentityFactsQuery, unprunedStream, nil)
 	})
 
 	t.Run("pre524_nullable_domain_family_rows_visible", func(t *testing.T) {

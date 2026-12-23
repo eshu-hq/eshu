@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -42,9 +43,10 @@ func identitySnapshotFakeRow(idx int, observedAt time.Time) []any {
 }
 
 // TestFactStoreLoadIdentityFactsUncachedUsesReadOnlyRepeatableReadSnapshot
-// proves #12035 on the uncached path: multi-page loads execute inside a single
-// BeginReadOnlyRepeatableRead transaction, commit once on success, roll back on
-// page error, and route through s.lsnReader when configured.
+// proves #12035 on the uncached path: the single streaming load (#13184)
+// executes inside one BeginReadOnlyRepeatableRead transaction, commits once
+// on success, rolls back on stream error, and routes through s.lsnReader
+// when configured.
 func TestFactStoreLoadIdentityFactsUncachedUsesReadOnlyRepeatableReadSnapshot(t *testing.T) {
 	t.Parallel()
 
@@ -53,14 +55,14 @@ func TestFactStoreLoadIdentityFactsUncachedUsesReadOnlyRepeatableReadSnapshot(t 
 	for i := range listFactsByKindPageSize {
 		fullPage[i] = identitySnapshotFakeRow(i, baseTime.Add(time.Duration(i)*time.Second))
 	}
-	secondPage := [][]any{identitySnapshotFakeRow(listFactsByKindPageSize, baseTime.Add(time.Hour))}
+	streamedRows := append(slices.Clone(fullPage),
+		identitySnapshotFakeRow(listFactsByKindPageSize, baseTime.Add(time.Hour)))
 
-	t.Run("multi-page load runs inside one repeatable-read snapshot", func(t *testing.T) {
+	t.Run("streaming load runs inside one repeatable-read snapshot", func(t *testing.T) {
 		t.Parallel()
 		database := &fakeExecQueryer{
 			queryResponses: []queueFakeRows{
-				{rows: fullPage},
-				{rows: secondPage},
+				{rows: streamedRows},
 			},
 		}
 		loaded, err := NewFactStore(database).ListActiveContainerImageIdentityFacts(context.Background())
@@ -73,25 +75,24 @@ func TestFactStoreLoadIdentityFactsUncachedUsesReadOnlyRepeatableReadSnapshot(t 
 		if database.beginReadOnlyRepeatableReadCalls != 1 {
 			t.Fatalf("BeginReadOnlyRepeatableRead calls = %d, want 1", database.beginReadOnlyRepeatableReadCalls)
 		}
-		if database.transactionQueryCalls != 2 {
-			t.Fatalf("transaction queries = %d, want 2", database.transactionQueryCalls)
+		if database.transactionQueryCalls != 1 {
+			t.Fatalf("transaction queries = %d, want 1 (one streaming statement)", database.transactionQueryCalls)
 		}
 		if database.transactionCommitCalls != 1 || database.transactionRollbackCalls != 0 {
 			t.Fatalf("commit/rollback = %d/%d, want 1/0", database.transactionCommitCalls, database.transactionRollbackCalls)
 		}
 	})
 
-	t.Run("page error rolls back snapshot transaction", func(t *testing.T) {
+	t.Run("stream error rolls back snapshot transaction", func(t *testing.T) {
 		t.Parallel()
 		database := &fakeExecQueryer{
 			queryResponses: []queueFakeRows{
-				{rows: fullPage},
-				{err: errors.New("page 2 boom")},
+				{err: errors.New("stream boom")},
 			},
 		}
 		loaded, err := NewFactStore(database).ListActiveContainerImageIdentityFacts(context.Background())
-		if err == nil || !strings.Contains(err.Error(), "page 2 boom") {
-			t.Fatalf("error = %v, want page 2 boom", err)
+		if err == nil || !strings.Contains(err.Error(), "stream boom") {
+			t.Fatalf("error = %v, want stream boom", err)
 		}
 		if loaded != nil {
 			t.Fatalf("loaded = %d rows, want nil", len(loaded))
@@ -114,14 +115,12 @@ func TestFactStoreLoadIdentityFactsUncachedUsesReadOnlyRepeatableReadSnapshot(t 
 		}
 		standbyQ := &fakeExecQueryer{
 			queryResponses: []queueFakeRows{
-				{rows: fullPage},
 				{err: conflict40001},
 			},
 		}
 		primaryFallbackQ := &fakeExecQueryer{
 			queryResponses: []queueFakeRows{
-				{rows: fullPage},
-				{rows: secondPage},
+				{rows: streamedRows},
 			},
 		}
 		lsnReader := &fakeRetryLSNReader{queryers: []db.Queryer{standbyQ, primaryFallbackQ}}
@@ -144,7 +143,7 @@ func TestFactStoreLoadIdentityFactsUncachedUsesReadOnlyRepeatableReadSnapshot(t 
 
 // TestIdentityEpochCacheSnapshotLoadAndProbeShareOneTransaction proves #12035
 // on the cached path: when the database implements ReadOnlyRepeatableReadBeginner,
-// the paginated load and epoch probe execute inside ONE repeatable-read
+// the streaming load and epoch probe execute inside ONE repeatable-read
 // transaction, commit once, cache under that snapshot's epoch (even when a
 // commit landed between the pre-load probe and BEGIN REPEATABLE READ) with zero
 // retries and zero identity_epoch_unstable errors.
@@ -192,7 +191,7 @@ func TestIdentityEpochCacheSnapshotLoadAndProbeShareOneTransaction(t *testing.T)
 		t.Fatalf("BeginReadOnlyRepeatableRead calls = %d, want 1", database.beginReadOnlyRepeatableReadCalls)
 	}
 	if database.transactionQueryCalls != 2 {
-		t.Fatalf("transaction queries = %d, want 2 (load page + epoch probe in same tx)", database.transactionQueryCalls)
+		t.Fatalf("transaction queries = %d, want 2 (streamed load + epoch probe in same tx)", database.transactionQueryCalls)
 	}
 	if database.transactionCommitCalls != 1 || database.transactionRollbackCalls != 0 {
 		t.Fatalf("commit/rollback = %d/%d, want 1/0", database.transactionCommitCalls, database.transactionRollbackCalls)
@@ -470,7 +469,7 @@ func TestFactStoreIdentitySnapshotInstrumentedDBCapabilityUnwrap(t *testing.T) {
 				}
 			}
 		}
-		// 1 pre-load probe + 2 queries inside instrumentedTransaction (page load + snapshot probe).
+		// 1 pre-load probe + 2 queries inside instrumentedTransaction (streamed load + snapshot probe).
 		if readObs != 3 {
 			t.Fatalf("eshu_dp_postgres_query_duration_seconds count = %d, want 3", readObs)
 		}

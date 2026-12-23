@@ -40,6 +40,16 @@ func probeQueryRow(count int, maxObservedAt time.Time, fingerprint string) queue
 	}
 }
 
+// isIdentityLoadQuery reports whether query is the streaming identity load
+// or its OCI-only kubernetes-correlation derivation (#13184). Test doubles
+// dispatch on it to tell load rows (16 fact columns) apart from epoch-probe
+// rows (3 aggregate columns); the retired keyset page queries were recognized
+// by their LIMIT, which the streaming queries no longer have.
+func isIdentityLoadQuery(query string) bool {
+	return query == listActiveContainerImageIdentityFactsQuery ||
+		query == listActiveKubernetesCorrelationOCISourceFactsQuery
+}
+
 // newFactStoreWithCache creates a FactStore with a wired identity cache for testing.
 func newFactStoreWithCache(database db.ExecQueryer, maxBytes int64) *FactStore {
 	cache, err := NewIdentityEpochCache(testInstruments(), maxBytes)
@@ -94,12 +104,12 @@ func TestIdentityEpochCacheHit(t *testing.T) {
 
 	var loadQueries int
 	for _, q := range database.queries {
-		if strings.Contains(q.query, "LIMIT") {
+		if isIdentityLoadQuery(q.query) {
 			loadQueries++
 		}
 	}
 	if loadQueries != 1 {
-		t.Fatalf("load page queries = %d, want 1 (cache served second call)", loadQueries)
+		t.Fatalf("load queries = %d, want 1 (cache served second call)", loadQueries)
 	}
 }
 
@@ -157,12 +167,12 @@ func TestIdentityEpochCacheMissChangedCount(t *testing.T) {
 
 	var loadQueries int
 	for _, q := range database.queries {
-		if strings.Contains(q.query, "LIMIT") {
+		if isIdentityLoadQuery(q.query) {
 			loadQueries++
 		}
 	}
 	if loadQueries != 2 {
-		t.Fatalf("load page queries = %d, want 2 (both calls loaded)", loadQueries)
+		t.Fatalf("load queries = %d, want 2 (both calls loaded)", loadQueries)
 	}
 }
 
@@ -223,12 +233,12 @@ func TestIdentityEpochCacheCommitMidLoad(t *testing.T) {
 
 	var loadQueries int
 	for _, q := range database.queries {
-		if strings.Contains(q.query, "LIMIT") {
+		if isIdentityLoadQuery(q.query) {
 			loadQueries++
 		}
 	}
 	if loadQueries != 2 {
-		t.Fatalf("load page queries = %d, want 2 (first load discarded, retry cached)", loadQueries)
+		t.Fatalf("load queries = %d, want 2 (first load discarded, retry cached)", loadQueries)
 	}
 }
 
@@ -282,12 +292,12 @@ func TestIdentityEpochCacheCapExceeded(t *testing.T) {
 
 	var loadQueries int
 	for _, q := range database.queries {
-		if strings.Contains(q.query, "LIMIT") {
+		if isIdentityLoadQuery(q.query) {
 			loadQueries++
 		}
 	}
 	if loadQueries != 2 {
-		t.Fatalf("load page queries = %d, want 2 (cap exceeded → passthrough each time)", loadQueries)
+		t.Fatalf("load queries = %d, want 2 (cap exceeded → passthrough each time)", loadQueries)
 	}
 }
 

@@ -137,7 +137,7 @@ func (*churningIdentityQueryer) ExecContext(context.Context, string, ...any) (sq
 }
 
 func (q *churningIdentityQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
-	if !strings.Contains(query, "LIMIT") {
+	if !isIdentityLoadQuery(query) {
 		epoch := int64(1) // the OCI-only epoch never moves
 		if strings.Contains(query, "content_entity") {
 			q.probeCalls.Add(1)

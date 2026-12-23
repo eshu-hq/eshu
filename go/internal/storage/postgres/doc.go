@@ -145,10 +145,10 @@
 // Service-catalog correlation indexes cover exact repository IDs and ambiguous
 // candidate repository IDs so repository-scoped API and MCP reads stay bounded
 // while explaining ambiguous catalog evidence.
-// Container-image identity active reads are similarly bounded by a partial
-// active-reference index over OCI digest/tag observations and Git/AWS image
-// references, so an OCI scan can re-evaluate existing runtime references
-// without scanning unrelated facts.
+// Container-image identity active reads stream each scope's active
+// generation over fact_records_identity_epoch_scope_gen_idx (migration 418,
+// #13184), so an OCI scan can re-evaluate existing runtime references
+// without scanning superseded generations or unrelated facts.
 // Documentation fact readbacks use visible finding, source, packet, and
 // target-reference indexes so repo- or service-scoped documentation queries can
 // distinguish raw target facts from admissible findings without a broad JSONB

@@ -43,6 +43,7 @@ JOIN scope_generations AS generation
 WHERE fact.fact_kind = 'oci_registry.warning'
   AND fact.source_system = 'oci_registry'
   AND fact.is_tombstone = FALSE
+  AND (fact.domain_family = 'kubernetes_runtime' OR fact.domain_family IS NULL)
   AND generation.status = 'active'
   AND (
     $1::timestamptz IS NULL
@@ -81,11 +82,11 @@ const kubernetesCorrelationOCIFactFilterSQL = `(
       AND fact.source_system = 'oci_registry'
     )`
 
-// listActiveKubernetesCorrelationOCISourceFactsQuery pages the active OCI
-// source rows in (observed_at, fact_id) keyset order. It is
+// listActiveKubernetesCorrelationOCISourceFactsQuery streams the active OCI
+// source rows in global (observed_at, fact_id) order. It is
 // listActiveContainerImageIdentityFactsQuery with the OCI arm in place of the
-// 7-arm filter, so it keeps that query's ordered idx_v2 scan and its "OR FALSE"
-// hashed-SubPlan active-generation filter.
+// 7-arm filter, so it keeps that query's active-generation JOIN over
+// fact_records_identity_epoch_scope_gen_idx (#13184).
 var listActiveKubernetesCorrelationOCISourceFactsQuery = strings.Replace(
 	listActiveContainerImageIdentityFactsQuery, identityFactFilterSQL, kubernetesCorrelationOCIFactFilterSQL, 1,
 )
@@ -124,11 +125,11 @@ var recordKubernetesCorrelationReopenEpochQuery = recordEpochReopenQuery("kubern
 // bypasses the 7-arm IdentityEpochCache: that cache revalidates against an
 // epoch every git, AWS, Azure, and GCP image-reference commit moves, so under
 // ingestion churn its callers fail identity_epoch_unstable although no OCI row
-// changed. Every page and the epoch probe instead run inside one read-only
-// repeatable-read snapshot (or the LSN-fenced standby reader), so concurrent
-// generation commits cannot tear the set, and the epoch the reopen gate later
-// compares is the one this read saw. A database without snapshot support
-// (unit-test doubles) reads pages and probes directly.
+// changed. The single streaming read and the epoch probe instead run inside
+// one read-only repeatable-read snapshot (or the LSN-fenced standby reader),
+// so concurrent generation commits cannot tear the set, and the epoch the
+// reopen gate later compares is the one this read saw (#13184). A database
+// without snapshot support (unit-test doubles) streams and probes directly.
 func (s *FactStore) ListActiveKubernetesCorrelationOCISourceFacts(
 	ctx context.Context,
 ) ([]facts.Envelope, reducercontract.KubernetesCorrelationReopenEpoch, error) {
@@ -138,7 +139,7 @@ func (s *FactStore) ListActiveKubernetesCorrelationOCISourceFacts(
 	var loaded []facts.Envelope
 	var probed identityEpoch
 	load := func(attemptCtx context.Context, queryer db.Queryer) error {
-		attemptLoaded, err := listActiveKeysetFactPages(
+		attemptLoaded, err := listActiveStreamingFactRows(
 			attemptCtx, queryer, listActiveKubernetesCorrelationOCISourceFactsQuery,
 			"list active kubernetes correlation oci source facts",
 		)
@@ -371,6 +372,36 @@ func (s IngestionStore) RecordKubernetesTopologyReopenEpoch(
 			workItemID, reducercontract.ErrExecutionClaimRejected)
 	}
 	return nil
+}
+
+// listActiveStreamingFactRows streams a parameter-free fact query that
+// returns its full set in (observed_at, fact_id) order in one statement
+// (#13184). Callers bind queryer to a single read snapshot when one is
+// available, so the streamed set cannot tear across generation commits.
+func listActiveStreamingFactRows(
+	ctx context.Context,
+	queryer db.Queryer,
+	query string,
+	label string,
+) ([]facts.Envelope, error) {
+	rows, err := queryer.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", label, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var loaded []facts.Envelope
+	for rows.Next() {
+		envelope, scanErr := backfill.ScanFactEnvelope(rows)
+		if scanErr != nil {
+			return nil, fmt.Errorf("%s: %w", label, scanErr)
+		}
+		loaded = append(loaded, envelope)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", label, err)
+	}
+	return loaded, nil
 }
 
 // listActiveKeysetFactPages pages a fact query whose $1/$2 bind an

@@ -13,7 +13,6 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -58,28 +57,19 @@ const identityFactFilterSQL = `(
     )
   )`
 
-// listActiveContainerImageIdentityFactsQuery pages the identity fact set in
-// (observed_at, fact_id) keyset order, restricted to each scope's active
-// generation.
-//
-// The active-generation restriction is a hashed SubPlan filter, deliberately
-// not a JOIN. As a JOIN against ingestion_scopes and scope_generations the
-// planner drives the query from the roughly 1,400 active scopes, reads and
-// filters the whole active identity set, and top-N sorts it for every
-// 500-row page, so a full load was quadratic (about 0.35 to 0.63 s per page on
-// a 547k-row active set, #7805). The "OR FALSE" is load-bearing: it keeps the
-// planner from pulling the IN subquery up into a semi-join, so the filter
-// rides on the ordered scan of fact_records_identity_epoch_idx_v2 and the
-// LIMIT stops that scan after about one page of rows. PostgreSQL folds the
-// constant away during planning, so it costs nothing at run time.
-// TestIdentityPageQueryPlanRidesOrderedIndexLive pins the plan on a real server
-// in the postgres_ci lane; the text-shape asserts in
-// TestFactStoreListActiveContainerImageIdentityFactsUsesActiveIdentityGenerations
-// only keep the "OR FALSE" from being deleted.
-//
-// The (scope_id, active_generation_id) pairs are exactly the pairs the former
-// JOIN matched: a scope's active generation, when that generation row is
-// itself status 'active'.
+// listActiveContainerImageIdentityFactsQuery streams the full identity fact
+// set in global (observed_at, fact_id) order, restricted to each scope's
+// active generation (#13184). It drives from the active (scope_id,
+// active_generation_id) pairs so each pair seeks directly into
+// fact_records_identity_epoch_scope_gen_idx (migration 418) and never scans
+// superseded generations, unlike the former idx_v2 ordered scan whose
+// "OR FALSE" hashed SubPlan filtered every historical identity row on every
+// keyset page. One streaming statement inside the caller's REPEATABLE READ
+// READ ONLY snapshot replaces keyset pagination, so a load cannot tear
+// across pages. ingestion_scopes.status is deliberately not checked: the
+// former query never checked it, and adding it would silently narrow truth.
+// TestIdentityPageQueryPlanRidesOrderedIndexLive pins the plan on a real
+// server in the postgres_ci lane.
 const listActiveContainerImageIdentityFactsQuery = `
 SELECT
     fact.fact_id,
@@ -98,27 +88,18 @@ SELECT
     fact.observed_at,
     fact.is_tombstone,
     fact.payload
-FROM fact_records AS fact
+FROM ingestion_scopes AS scope
+JOIN scope_generations AS generation
+  ON generation.scope_id = scope.scope_id
+ AND generation.generation_id = scope.active_generation_id
+ AND generation.status = 'active'
+JOIN fact_records AS fact
+  ON fact.scope_id = scope.scope_id
+ AND fact.generation_id = scope.active_generation_id
 WHERE ` + identityFactFilterSQL + `
   AND (fact.domain_family IN ('cloud_infra', 'code', 'kubernetes_runtime') OR fact.domain_family IS NULL)
   AND fact.is_tombstone = FALSE
-  AND (
-    (fact.scope_id, fact.generation_id) IN (
-      SELECT scope.scope_id, scope.active_generation_id
-      FROM ingestion_scopes AS scope
-      JOIN scope_generations AS generation
-        ON generation.scope_id = scope.scope_id
-       AND generation.generation_id = scope.active_generation_id
-      WHERE generation.status = 'active'
-    )
-    OR FALSE
-  )
-  AND (
-    $1::timestamptz IS NULL
-    OR (fact.observed_at, fact.fact_id) > ($1::timestamptz, $2::text)
-  )
 ORDER BY fact.observed_at ASC, fact.fact_id ASC
-LIMIT $3
 `
 
 // probeIdentityEpochQuery returns (count, max(observed_at), active_fingerprint)
@@ -177,11 +158,12 @@ func (s *FactStore) ListActiveContainerImageIdentityFacts(ctx context.Context) (
 	return s.loadIdentityFactsUncached(ctx)
 }
 
-// loadIdentityFactsUncached performs the paginated load without caching.
+// loadIdentityFactsUncached performs the streaming load without caching.
 // When an LSN-fenced standby reader or ReadOnlyRepeatableReadBeginner is
-// available, every page runs inside one read-only repeatable-read snapshot so
-// concurrent multi-scope generation commits cannot tear rows across pages
-// (#12035). Non-beginner unit-test doubles fall back to direct paginated reads.
+// available, the single streaming statement runs inside one read-only
+// repeatable-read snapshot so concurrent multi-scope generation commits
+// cannot tear the result set (#12035, #13184). Non-beginner unit-test
+// doubles fall back to a direct streaming read.
 func (s *FactStore) loadIdentityFactsUncached(ctx context.Context) ([]facts.Envelope, error) {
 	if s.supportsIdentityReadSnapshot() {
 		var loaded []facts.Envelope
@@ -193,7 +175,7 @@ func (s *FactStore) loadIdentityFactsUncached(ctx context.Context) ([]facts.Enve
 				return resolveCurrentPrimaryWALMinLSN(lsnCtx, s.database)
 			},
 			func(attemptCtx context.Context, queryer db.Queryer) error {
-				attemptLoaded, loadErr := listActiveContainerImageIdentityFactsPages(attemptCtx, queryer)
+				attemptLoaded, loadErr := listActiveContainerImageIdentityFactsStream(attemptCtx, queryer)
 				if loadErr != nil {
 					return loadErr
 				}
@@ -206,69 +188,18 @@ func (s *FactStore) loadIdentityFactsUncached(ctx context.Context) ([]facts.Enve
 		}
 		return loaded, nil
 	}
-	return listActiveContainerImageIdentityFactsPages(ctx, s.database)
+	return listActiveContainerImageIdentityFactsStream(ctx, s.database)
 }
 
-func listActiveContainerImageIdentityFactsPages(
+// listActiveContainerImageIdentityFactsStream runs the single streaming
+// identity load (#13184) on queryer, which the snapshot callers bind to one
+// REPEATABLE READ READ ONLY transaction.
+func listActiveContainerImageIdentityFactsStream(
 	ctx context.Context,
 	queryer db.Queryer,
 ) ([]facts.Envelope, error) {
-	var loaded []facts.Envelope
-	var cursorObservedAt *time.Time
-	var cursorFactID string
-	for {
-		page, err := listActiveContainerImageIdentityFactsPageFrom(ctx, queryer, cursorObservedAt, cursorFactID)
-		if err != nil {
-			return nil, err
-		}
-		loaded = append(loaded, page...)
-		if len(page) < listFactsByKindPageSize {
-			return loaded, nil
-		}
-
-		last := page[len(page)-1]
-		observedAt := last.ObservedAt.UTC()
-		cursorObservedAt = &observedAt
-		cursorFactID = last.FactID
-	}
-}
-
-func listActiveContainerImageIdentityFactsPageFrom(
-	ctx context.Context,
-	queryer db.Queryer,
-	cursorObservedAt *time.Time,
-	cursorFactID string,
-) ([]facts.Envelope, error) {
-	var cursor any
-	if cursorObservedAt != nil {
-		cursor = cursorObservedAt.UTC()
-	}
-
-	rows, err := queryer.QueryContext(
-		ctx,
-		listActiveContainerImageIdentityFactsQuery,
-		cursor,
-		cursorFactID,
-		listFactsByKindPageSize,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("list active container image identity facts: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	loaded := make([]facts.Envelope, 0, listFactsByKindPageSize)
-	for rows.Next() {
-		envelope, scanErr := backfill.ScanFactEnvelope(rows)
-		if scanErr != nil {
-			return nil, fmt.Errorf("list active container image identity facts: %w", scanErr)
-		}
-		loaded = append(loaded, envelope)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list active container image identity facts: %w", err)
-	}
-
-	return loaded, nil
+	return listActiveStreamingFactRows(ctx, queryer, listActiveContainerImageIdentityFactsQuery,
+		"list active container image identity facts")
 }
 
 // IdentityEpochUnstableFailureClass is the durable failure_class of

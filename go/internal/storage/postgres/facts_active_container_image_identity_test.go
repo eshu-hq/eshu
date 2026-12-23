@@ -138,12 +138,17 @@ func TestFactStoreListActiveContainerImageIdentityFactsUsesActiveIdentityGenerat
 	if got, want := loaded[4].FactKind, "azure_image_reference"; got != want {
 		t.Fatalf("FactKind = %q, want %q", got, want)
 	}
+	if got, want := len(db.queries), 1; got != want {
+		t.Fatalf("query count = %d, want %d (one streaming statement, #13184)", got, want)
+	}
 	query := db.queries[0].query
 	for _, want := range []string{
-		"(fact.scope_id, fact.generation_id) IN (",
+		"FROM ingestion_scopes AS scope",
+		"JOIN scope_generations AS generation",
+		"JOIN fact_records AS fact",
+		"fact.scope_id = scope.scope_id",
 		"scope.active_generation_id",
 		"generation.status = 'active'",
-		"OR FALSE",
 		"fact.fact_kind IN ('oci_registry.image_tag_observation', 'oci_registry.image_manifest', 'oci_registry.image_index')",
 		"fact.fact_kind = 'aws_image_reference'",
 		"fact.fact_kind = 'aws_relationship'",
@@ -153,7 +158,6 @@ func TestFactStoreListActiveContainerImageIdentityFactsUsesActiveIdentityGenerat
 		"fact.payload->'entity_metadata' ? 'container_images'",
 		"fact.is_tombstone = FALSE",
 		"ORDER BY fact.observed_at ASC, fact.fact_id ASC",
-		"LIMIT $3",
 	} {
 		if !strings.Contains(query, want) {
 			t.Fatalf("query missing %q:\n%s", want, query)
@@ -170,6 +174,54 @@ func TestFactStoreListActiveContainerImageIdentityFactsUsesActiveIdentityGenerat
 // SQL and the base-image extraction path downstream never saw one. Reducer-level
 // unit tests could not catch this: they hand a constructed envelope straight to
 // the extractor and never cross this loader.
+// TestIdentityLoadQueryScopeGenShape13184 is the failing-first regression for
+// #13184: the identity load must drive from active (scope_id,
+// active_generation_id) pairs over fact_records_identity_epoch_scope_gen_idx
+// in one streaming query, never the idx_v2 ordered scan with the "OR FALSE"
+// hashed SubPlan, and never narrowed by ingestion_scopes.status. The OCI-only
+// kubernetes-correlation page derives from the same text, and the warnings
+// and SLSA sibling loads carry their NULL-safe partition-pruning predicates.
+func TestIdentityLoadQueryScopeGenShape13184(t *testing.T) {
+	t.Parallel()
+
+	for name, query := range map[string]string{
+		"identity": listActiveContainerImageIdentityFactsQuery,
+		"oci":      listActiveKubernetesCorrelationOCISourceFactsQuery,
+	} {
+		for _, want := range []string{
+			"FROM ingestion_scopes AS scope",
+			"JOIN scope_generations AS generation",
+			"generation.status = 'active'",
+			"JOIN fact_records AS fact",
+			"fact.scope_id = scope.scope_id",
+			"scope.active_generation_id",
+			"(fact.domain_family IN ('cloud_infra', 'code', 'kubernetes_runtime') OR fact.domain_family IS NULL)",
+			"fact.is_tombstone = FALSE",
+			"ORDER BY fact.observed_at ASC, fact.fact_id ASC",
+		} {
+			if !strings.Contains(query, want) {
+				t.Fatalf("%s query missing %q:\n%s", name, want, query)
+			}
+		}
+		for _, banned := range []string{"OR FALSE", "(fact.scope_id, fact.generation_id) IN (", "scope.status", "LIMIT"} {
+			if strings.Contains(query, banned) {
+				t.Fatalf("%s query must not contain %q:\n%s", name, banned, query)
+			}
+		}
+	}
+	if !strings.Contains(listActiveContainerImageIdentityFactsQuery, identityFactFilterSQL) {
+		t.Fatal("identity query lost the verbatim 7-arm identityFactFilterSQL")
+	}
+	if !strings.Contains(listActiveContainerImageIdentityWarningsQuery,
+		"(fact.domain_family = 'kubernetes_runtime' OR fact.domain_family IS NULL)") {
+		t.Fatalf("warnings query missing NULL-safe pruning predicate:\n%s", listActiveContainerImageIdentityWarningsQuery)
+	}
+	if !strings.Contains(listActiveContainerImageSLSAFactsQuery,
+		"(fact.domain_family = 'supply_chain' OR fact.domain_family IS NULL)") {
+		t.Fatalf("SLSA query missing NULL-safe pruning predicate:\n%s", listActiveContainerImageSLSAFactsQuery)
+	}
+}
+
 func TestIdentityFactFilterAdmitsDockerfileBaseImages(t *testing.T) {
 	t.Parallel()
 
