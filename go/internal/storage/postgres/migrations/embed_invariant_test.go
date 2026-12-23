@@ -719,9 +719,13 @@ import (
 // 552 (#10822 S1) adds the repository retirement runner claim columns
 // (fenced_at, lease_epoch, takeover_at, plan_hash) on repository_retirements
 // (589 = 588 + 1).
+// 553 (#13189) adds the three nullable stamp-time anchor columns
+// (anchor_generation_id, anchor_ingested_at, anchor_fact_id) to
+// supply_chain_impact_winners_enrichment_first_carry (catalog-only single
+// ALTER TABLE; 590 = 589 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "97d0321659e75c6f69f0e05d370e3114cdda9aee73013850c9622d4e0b27860d"
-	goldenBootstrapDefinitionsCount  = 589
+	goldenBootstrapDefinitionsDigest = "1ea48f9a6f7dc646a9f8808c5a8554fa955d0476fa1b4b88f1d439563902fd08"
+	goldenBootstrapDefinitionsCount  = 590
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

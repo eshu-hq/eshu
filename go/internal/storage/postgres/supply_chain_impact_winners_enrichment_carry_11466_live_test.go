@@ -10,6 +10,8 @@ package postgres_test
 import (
 	"context"
 	"database/sql"
+	"path"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -20,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/correlation"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -57,6 +60,7 @@ var (
 	enrichCarryLiveGen2 = time.Date(2026, time.November, 21, 10, 0, 0, 0, time.UTC)
 	enrichCarryLiveGen3 = time.Date(2026, time.November, 22, 10, 0, 0, 0, time.UTC)
 	enrichCarryLiveGen4 = time.Date(2026, time.November, 23, 10, 0, 0, 0, time.UTC)
+	enrichCarryLiveGen5 = time.Date(2026, time.November, 24, 10, 0, 0, 0, time.UTC)
 	enrichCarryLiveGenB = time.Date(2023, time.April, 11, 9, 0, 0, 0, time.UTC)
 
 	enrichCarryLiveScoreD1 = "2026-11-19"
@@ -268,6 +272,72 @@ func enrichCarryLiveWrite(t *testing.T, ctx context.Context, db *sql.DB, scope, 
 	}
 }
 
+// enrichCarryLiveAnchorRow reads the durable carry row plus its migration 553
+// stamp-time enrichment anchor columns for one (canonical_key, source).
+type enrichCarryLiveAnchor struct {
+	identity           string
+	firstCarriedAt     time.Time
+	anchorGenerationID sql.NullString
+	anchorIngestedAt   sql.NullTime
+	anchorFactID       sql.NullString
+}
+
+func enrichCarryLiveAnchorRow(t *testing.T, ctx context.Context, db *sql.DB, canonicalKey, source string) enrichCarryLiveAnchor {
+	t.Helper()
+	var row enrichCarryLiveAnchor
+	if err := db.QueryRowContext(ctx, `
+SELECT value_identity, first_carried_at, anchor_generation_id, anchor_ingested_at, anchor_fact_id
+FROM supply_chain_impact_winners_enrichment_first_carry
+WHERE canonical_key = $1 AND enrichment_source = $2`,
+		canonicalKey, source,
+	).Scan(&row.identity, &row.firstCarriedAt, &row.anchorGenerationID, &row.anchorIngestedAt, &row.anchorFactID); err != nil {
+		t.Fatalf("read enrichment first-carry anchor (%s/%s): %v", canonicalKey, source, err)
+	}
+	row.firstCarriedAt = row.firstCarriedAt.UTC()
+	if row.anchorIngestedAt.Valid {
+		row.anchorIngestedAt.Time = row.anchorIngestedAt.Time.UTC()
+	}
+	return row
+}
+
+func mustEnrichCarryAnchorEquals(
+	t *testing.T,
+	label string,
+	got enrichCarryLiveAnchor,
+	wantIdentity string,
+	wantGen string,
+	wantIngestedAt time.Time,
+	wantFactID string,
+) {
+	t.Helper()
+	if got.identity != wantIdentity {
+		t.Fatalf("%s: value_identity = %q, want %q", label, got.identity, wantIdentity)
+	}
+	if !got.anchorGenerationID.Valid || got.anchorGenerationID.String != wantGen {
+		t.Fatalf("%s: anchor_generation_id = %+v, want %q", label, got.anchorGenerationID, wantGen)
+	}
+	if !got.anchorIngestedAt.Valid || !got.anchorIngestedAt.Time.Equal(wantIngestedAt) {
+		t.Fatalf("%s: anchor_ingested_at = %+v, want %v", label, got.anchorIngestedAt, wantIngestedAt)
+	}
+	if !got.anchorFactID.Valid || got.anchorFactID.String != wantFactID {
+		t.Fatalf("%s: anchor_fact_id = %+v, want %q", label, got.anchorFactID, wantFactID)
+	}
+	if got.anchorIngestedAt.Time.After(got.firstCarriedAt) {
+		t.Fatalf("%s: anchor_ingested_at %v > first_carried_at %v", label, got.anchorIngestedAt.Time, got.firstCarriedAt)
+	}
+}
+
+func mustEnrichCarryAnchorNull(t *testing.T, label string, got enrichCarryLiveAnchor, wantIdentity string) {
+	t.Helper()
+	if got.identity != wantIdentity {
+		t.Fatalf("%s: value_identity = %q, want %q", label, got.identity, wantIdentity)
+	}
+	if got.anchorGenerationID.Valid || got.anchorIngestedAt.Valid || got.anchorFactID.Valid {
+		t.Fatalf("%s: expected all 3 anchor columns NULL, got gen=%+v ingested=%+v fact=%+v",
+			label, got.anchorGenerationID, got.anchorIngestedAt, got.anchorFactID)
+	}
+}
+
 // enrichCarryLiveStampRow reads the durable carry row for one
 // (canonical_key, source). It fails on pre-stamp main where the relation
 // does not exist: that failure IS the failing-first RED.
@@ -379,7 +449,7 @@ func TestSupplyChainImpactWinnersEnrichmentCarry11466Live(t *testing.T) {
 	db := openAdvisorySuppressionIsolatedDB(t)
 	t.Cleanup(func() { _ = db.Close() })
 
-	const tag1, tag2, tag3, tag4, tagB = "g1", "g2", "g3", "g4", "gb"
+	const tag1, tag2, tag3, tag4, tag5, tagB = "g1", "g2", "g3", "g4", "g5", "gb"
 	genFor := func(scope, tag string) string { return scope + ":" + tag + ":11466-carry-gen" }
 
 	// Pass 1 (case a, lag): gen1 carries EPSS score_date D1 and a KEV
@@ -419,6 +489,13 @@ func TestSupplyChainImpactWinnersEnrichmentCarry11466Live(t *testing.T) {
 	if kevID != "true" {
 		t.Fatalf("stamped KEV identity = %q, want true", kevID)
 	}
+	// #13189: verify stamp-time anchor columns on pass 1 for both first_epss and cisa_kev:true.
+	mustEnrichCarryAnchorEquals(t, "pass 1 first_epss",
+		enrichCarryLiveAnchorRow(t, ctx, db, key, supplychaincore.EnrichmentSourceFirstEPSS),
+		enrichCarryLiveScoreD1, genFor(enrichCarryLiveScope, tag1), enrichCarryLiveGen1, "epss-11466-"+tag1)
+	mustEnrichCarryAnchorEquals(t, "pass 1 cisa_kev:true",
+		enrichCarryLiveAnchorRow(t, ctx, db, key, supplychaincore.EnrichmentSourceCISAKEV),
+		"true", genFor(enrichCarryLiveScope, tag1), enrichCarryLiveGen1, "kev-11466-"+tag1)
 	t.Logf("pass 1: epss lag=%v kev lag=%v (full resweep %v)", epssLag, kevLag, tookR1)
 	verdict := supplychaincore.ClassifyEnrichmentCarrySample(
 		supplychaincore.EnrichmentSourceFirstEPSS, epssID, epssAt, epssIngest, enrichmentCarryLiveT0)
@@ -440,6 +517,12 @@ func TestSupplyChainImpactWinnersEnrichmentCarry11466Live(t *testing.T) {
 	if id, at := enrichCarryLiveStampRow(t, ctx, db, key, supplychaincore.EnrichmentSourceCISAKEV); id != "true" || !at.Equal(kevAt) {
 		t.Fatalf("KEV stamp moved to (%q, %v) on rewrite, want set-once (true, %v)", id, at, kevAt)
 	}
+	mustEnrichCarryAnchorEquals(t, "pass 2 first_epss",
+		enrichCarryLiveAnchorRow(t, ctx, db, key, supplychaincore.EnrichmentSourceFirstEPSS),
+		enrichCarryLiveScoreD1, genFor(enrichCarryLiveScope, tag1), enrichCarryLiveGen1, "epss-11466-"+tag1)
+	mustEnrichCarryAnchorEquals(t, "pass 2 cisa_kev:true",
+		enrichCarryLiveAnchorRow(t, ctx, db, key, supplychaincore.EnrichmentSourceCISAKEV),
+		"true", genFor(enrichCarryLiveScope, tag1), enrichCarryLiveGen1, "kev-11466-"+tag1)
 
 	// Pass 3 (case e, same-value re-ingest, keyed path): gen2 re-ingests
 	// the identical values. The keyed resweep carries without moving the
@@ -475,6 +558,13 @@ func TestSupplyChainImpactWinnersEnrichmentCarry11466Live(t *testing.T) {
 	if lag2 != epssAt.Sub(enrichCarryLiveGen2) {
 		t.Fatalf("re-ingest lag = %v, want original carry minus gen2 = %v", lag2, epssAt.Sub(enrichCarryLiveGen2))
 	}
+	// #13189: stored anchor columns stay frozen to gen1 on same-value re-ingest.
+	mustEnrichCarryAnchorEquals(t, "pass 3 first_epss frozen",
+		enrichCarryLiveAnchorRow(t, ctx, db, key, supplychaincore.EnrichmentSourceFirstEPSS),
+		enrichCarryLiveScoreD1, genFor(enrichCarryLiveScope, tag1), enrichCarryLiveGen1, "epss-11466-"+tag1)
+	mustEnrichCarryAnchorEquals(t, "pass 3 cisa_kev:true frozen",
+		enrichCarryLiveAnchorRow(t, ctx, db, key, supplychaincore.EnrichmentSourceCISAKEV),
+		"true", genFor(enrichCarryLiveScope, tag1), enrichCarryLiveGen1, "kev-11466-"+tag1)
 	t.Logf("pass 3: same-value re-ingest carried nothing new (keyed resweep %v)", tookR3)
 
 	// Pass 4 (case a, new value): gen3 carries a newer EPSS score_date.
@@ -509,6 +599,13 @@ func TestSupplyChainImpactWinnersEnrichmentCarry11466Live(t *testing.T) {
 	if id, at := enrichCarryLiveStampRow(t, ctx, db, key, supplychaincore.EnrichmentSourceCISAKEV); id != "true" || !at.Equal(kevAt) {
 		t.Fatalf("KEV stamp moved to (%q, %v) on EPSS-only rescore, want set-once (true, %v)", id, at, kevAt)
 	}
+	// #13189: EPSS rescore re-anchors first_epss to gen3 while cisa_kev stays pinned to gen1.
+	mustEnrichCarryAnchorEquals(t, "pass 4 first_epss re-anchored",
+		enrichCarryLiveAnchorRow(t, ctx, db, key, supplychaincore.EnrichmentSourceFirstEPSS),
+		enrichCarryLiveScoreD2, genFor(enrichCarryLiveScope, tag3), enrichCarryLiveGen3, "epss-11466-"+tag3)
+	mustEnrichCarryAnchorEquals(t, "pass 4 cisa_kev:true unchanged",
+		enrichCarryLiveAnchorRow(t, ctx, db, key, supplychaincore.EnrichmentSourceCISAKEV),
+		"true", genFor(enrichCarryLiveScope, tag1), enrichCarryLiveGen1, "kev-11466-"+tag1)
 	t.Logf("pass 4: rescore lag=%v (D1 %v -> D2 %v)", lag3, enrichCarryLiveScoreD1, enrichCarryLiveScoreD2)
 
 	// Pass 5 (case d, KEV flip): gen4 drops the KEV listing. The KEV
@@ -539,6 +636,30 @@ func TestSupplyChainImpactWinnersEnrichmentCarry11466Live(t *testing.T) {
 	if id, at := enrichCarryLiveStampRow(t, ctx, db, key, supplychaincore.EnrichmentSourceCISAKEV); id != "false" || !at.Equal(kevAt4) {
 		t.Fatalf("KEV stamp moved to (%q, %v) on false rewrite, want set-once (false, %v)", id, at, kevAt4)
 	}
+	// #13189: true -> false KEV flip must clear all 3 anchor columns to NULL.
+	mustEnrichCarryAnchorNull(t, "pass 5 cisa_kev:false cleared",
+		enrichCarryLiveAnchorRow(t, ctx, db, key, supplychaincore.EnrichmentSourceCISAKEV), "false")
+
+	// Pass 5b (#13189, KEV flip false -> true on keyed path): re-listing KEV
+	// advances first_carried_at and re-anchors all 3 anchor columns to gen5.
+	enrichCarryLiveSupersede(t, ctx, db, genFor(enrichCarryLiveScope, tag4))
+	enrichCarryLiveSeedGeneration(t, ctx, db, enrichCarryLiveScope, genFor(enrichCarryLiveScope, tag5), enrichCarryLiveGen5)
+	enrichCarryLiveSeedCollectorFacts(t, ctx, db, enrichCarryLiveScope, genFor(enrichCarryLiveScope, tag5),
+		tag5, enrichCarryLiveCVE, enrichCarryLiveScoreD2, "0.12", "0.32", true)
+	enrichCarryLiveWrite(t, ctx, db, enrichCarryLiveScope, genFor(enrichCarryLiveScope, tag5),
+		enrichCarryLiveGen5,
+		mustEnrichCarryLiveFindings(t, enrichCarryLiveCVE, enrichCarryLivePackage, enrichCarryLiveRepo,
+			tag5, enrichCarryLiveScoreD2, "0.12", "0.32", true))
+	enrichCarryLiveResweepKeyed(t, ctx, db)
+	kevReAnchored := enrichCarryLiveAnchorRow(t, ctx, db, key, supplychaincore.EnrichmentSourceCISAKEV)
+	if !kevReAnchored.firstCarriedAt.After(kevAt4) {
+		t.Fatalf("pass 5b cisa_kev false->true first_carried_at = %v, want after %v", kevReAnchored.firstCarriedAt, kevAt4)
+	}
+	mustEnrichCarryAnchorEquals(t, "pass 5b cisa_kev:true re-anchored",
+		kevReAnchored, "true", genFor(enrichCarryLiveScope, tag5), enrichCarryLiveGen5, "kev-11466-"+tag5)
+	mustEnrichCarryAnchorEquals(t, "pass 5b first_epss unchanged",
+		enrichCarryLiveAnchorRow(t, ctx, db, key, supplychaincore.EnrichmentSourceFirstEPSS),
+		enrichCarryLiveScoreD2, genFor(enrichCarryLiveScope, tag3), enrichCarryLiveGen3, "epss-11466-"+tag3)
 
 	// Pass 6 (case c, backfill exclusion): a historical CVE is stamped by
 	// the mechanism like any other value, but the cohort rule excludes it:
@@ -563,6 +684,382 @@ func TestSupplyChainImpactWinnersEnrichmentCarry11466Live(t *testing.T) {
 	}
 	t.Logf("pass 6: backfilled %s stamped at %v but excluded: reason=%q",
 		enrichCarryLiveBackCVE, backAt, backVerdict.ExclusionReason)
+
+	// #13189 regression: a KEV re-sync generation ingested AFTER the initial
+	// resweep stamp S1 moves the live-join T_ingest past S1 (producing a
+	// negative lag / carried-before-ingest exclusion), whereas the frozen
+	// stamp-time anchor (migration 553) stays pinned to G1 even after G1 is
+	// superseded and pruned.
+	t.Run("anchor_skew_regression_and_pruning_13189", func(t *testing.T) {
+		const skewCVE = "CVE-2026-13189"
+		const skewScope = "scope:13189:kev-skew"
+		const skewGen1 = skewScope + ":g1"
+		const skewGen2 = skewScope + ":g2"
+
+		enrichCarryLiveSeedGeneration(t, ctx, db, skewScope, skewGen1, enrichCarryLiveGen1)
+		enrichCarryLiveSeedCollectorFacts(t, ctx, db, skewScope, skewGen1,
+			"13189-g1", skewCVE, enrichCarryLiveScoreD1, "0.80", "0.99", true)
+		enrichCarryLiveWrite(t, ctx, db, skewScope, skewGen1, enrichCarryLiveGen1,
+			mustEnrichCarryLiveFindings(t, skewCVE, enrichCarryLivePackage, enrichCarryLiveRepo,
+				"13189-g1", enrichCarryLiveScoreD1, "0.80", "0.99", true))
+		enrichCarryLiveResweepFull(t, ctx, db)
+
+		skewKey := enrichCarryLiveCanonicalKey(t, ctx, db, skewCVE)
+		_, s1 := enrichCarryLiveStampRow(t, ctx, db, skewKey, supplychaincore.EnrichmentSourceCISAKEV)
+
+		// Re-ingest the exact same KEV=true value in G2 at T2 > S1 (production
+		// KEV re-sync after initial carry resweep).
+		t2 := s1.Add(10 * time.Minute)
+		enrichCarryLiveSupersede(t, ctx, db, skewGen1)
+		enrichCarryLiveSeedGeneration(t, ctx, db, skewScope, skewGen2, t2)
+		enrichCarryLiveSeedCollectorFacts(t, ctx, db, skewScope, skewGen2,
+			"13189-g2", skewCVE, enrichCarryLiveScoreD1, "0.80", "0.99", true)
+		enrichCarryLiveWrite(t, ctx, db, skewScope, skewGen2, t2,
+			mustEnrichCarryLiveFindings(t, skewCVE, enrichCarryLivePackage, enrichCarryLiveRepo,
+				"13189-g2", enrichCarryLiveScoreD1, "0.80", "0.99", true))
+		enrichCarryLiveResweepKeyed(t, ctx, db)
+
+		// Prove the pre-553 live-join skew reproduces: live join returns T2 > S1,
+		// yielding negative lag and carried-before-ingest exclusion.
+		_, liveCarried, liveIngest, liveLag := enrichCarryLiveLag(t, ctx, db, skewKey,
+			supplychaincore.EnrichmentSourceCISAKEV, chain.VulnerabilityKnownExploitedFactKind)
+		if !liveIngest.Equal(t2) || liveLag >= 0 {
+			t.Fatalf("expected live-join skew (T2=%v > S1=%v, lag=%v < 0), got ingest=%v lag=%v",
+				t2, s1, s1.Sub(t2), liveIngest, liveLag)
+		}
+		skewVerdict := supplychaincore.ClassifyEnrichmentCarrySample(
+			supplychaincore.EnrichmentSourceCISAKEV, "true", liveCarried, liveIngest, enrichmentCarryLiveT0)
+		if skewVerdict.InCohort || skewVerdict.ExclusionReason != supplychaincore.EnrichmentCohortExclusionCarriedBeforeIngest {
+			t.Fatalf("live-join skew verdict = %+v, want %q",
+				skewVerdict, supplychaincore.EnrichmentCohortExclusionCarriedBeforeIngest)
+		}
+		t.Logf("live-join skew witnessed: S1=%v live_T_ingest=%v live_lag=%v verdict=%s",
+			liveCarried, liveIngest, liveLag, skewVerdict.ExclusionReason)
+
+		// Stored stamp-time anchor (migration 553) must hold G1's anchor and
+		// yield a positive in-cohort lag.
+		anchored := enrichCarryLiveAnchorRow(t, ctx, db, skewKey, supplychaincore.EnrichmentSourceCISAKEV)
+		if anchored.identity != "true" || !anchored.firstCarriedAt.Equal(s1) {
+			t.Fatalf("stored stamp = (%q, %v), want (true, %v)", anchored.identity, anchored.firstCarriedAt, s1)
+		}
+		if !anchored.anchorGenerationID.Valid || anchored.anchorGenerationID.String != skewGen1 {
+			t.Fatalf("anchor_generation_id = %+v, want %q", anchored.anchorGenerationID, skewGen1)
+		}
+		if !anchored.anchorIngestedAt.Valid || !anchored.anchorIngestedAt.Time.Equal(enrichCarryLiveGen1) {
+			t.Fatalf("anchor_ingested_at = %+v, want %v", anchored.anchorIngestedAt, enrichCarryLiveGen1)
+		}
+		if !anchored.anchorFactID.Valid || anchored.anchorFactID.String != "kev-11466-13189-g1" {
+			t.Fatalf("anchor_fact_id = %+v, want kev-11466-13189-g1", anchored.anchorFactID)
+		}
+		storedVerdict := supplychaincore.ClassifyEnrichmentCarrySample(
+			supplychaincore.EnrichmentSourceCISAKEV, anchored.identity,
+			anchored.firstCarriedAt, anchored.anchorIngestedAt.Time, enrichmentCarryLiveT0)
+		if !storedVerdict.InCohort || storedVerdict.Lag < 0 {
+			t.Fatalf("stored anchor verdict = %+v, want in-cohort non-negative lag", storedVerdict)
+		}
+
+		// Simulate retention pruning of G1: delete G1's collector facts and
+		// G1's scope_generations row, then run another resweep. Stored anchor
+		// must remain intact and unaffected.
+		if _, err := db.ExecContext(ctx,
+			`DELETE FROM fact_records WHERE domain_family = 'supply_chain' AND generation_id = $1`, skewGen1); err != nil {
+			t.Fatalf("prune G1 facts: %v", err)
+		}
+		if _, err := db.ExecContext(ctx,
+			`DELETE FROM scope_generations WHERE generation_id = $1`, skewGen1); err != nil {
+			t.Fatalf("prune G1 generation: %v", err)
+		}
+		enrichCarryLiveResweepFull(t, ctx, db)
+
+		afterPrune := enrichCarryLiveAnchorRow(t, ctx, db, skewKey, supplychaincore.EnrichmentSourceCISAKEV)
+		if !afterPrune.firstCarriedAt.Equal(s1) ||
+			afterPrune.anchorGenerationID.String != skewGen1 ||
+			!afterPrune.anchorIngestedAt.Time.Equal(enrichCarryLiveGen1) ||
+			afterPrune.anchorFactID.String != "kev-11466-13189-g1" {
+			t.Fatalf("post-prune anchor drifted: %+v", afterPrune)
+		}
+	})
+
+	// #13189 migration proof: apply shipped 359 DDL in a dedicated scratch
+	// schema, populate pre-553 rows, apply 553 twice (re-runnable), verify
+	// pre-553 rows keep NULL anchors, and verify a pre-553 4-column INSERT
+	// still succeeds leaving anchor columns NULL.
+	t.Run("migration_553_populated_and_old_binary_compat_13189", func(t *testing.T) {
+		var sql359, sql553 string
+		for _, def := range migrations.BootstrapDefinitions() {
+			switch path.Base(def.Path) {
+			case "359_supply_chain_impact_winners_enrichment_first_carry.sql":
+				sql359 = def.SQL
+			case "553_supply_chain_impact_winners_enrichment_first_carry_anchor.sql":
+				sql553 = def.SQL
+			}
+		}
+		if sql359 == "" || sql553 == "" {
+			t.Fatalf("missing migration SQL: has359=%v has553=%v", sql359 != "", sql553 != "")
+		}
+
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			t.Fatalf("open conn for migration 553 proof: %v", err)
+		}
+		defer func() { _ = conn.Close() }()
+
+		const scratchSchema = "eshu_mig553_proof"
+		if _, err := conn.ExecContext(ctx, `DROP SCHEMA IF EXISTS `+scratchSchema+` CASCADE; CREATE SCHEMA `+scratchSchema); err != nil {
+			t.Fatalf("create scratch schema: %v", err)
+		}
+		defer func() {
+			_, _ = conn.ExecContext(ctx, `SET search_path TO public; DROP SCHEMA IF EXISTS `+scratchSchema+` CASCADE`)
+		}()
+		if _, err := conn.ExecContext(ctx, `SET search_path TO `+scratchSchema); err != nil {
+			t.Fatalf("set search_path: %v", err)
+		}
+
+		// Step 1: apply migration 359 and populate pre-553 rows.
+		if _, err := conn.ExecContext(ctx, sql359); err != nil {
+			t.Fatalf("apply 359: %v", err)
+		}
+		preTime := time.Date(2026, time.November, 27, 12, 0, 0, 0, time.UTC)
+		if _, err := conn.ExecContext(ctx, `
+INSERT INTO supply_chain_impact_winners_enrichment_first_carry
+    (canonical_key, enrichment_source, value_identity, first_carried_at)
+VALUES
+    ('pre553-key-1', 'first_epss', '2026-11-26', $1),
+    ('pre553-key-1', 'cisa_kev', 'true', $1)`, preTime); err != nil {
+			t.Fatalf("populate pre-553 rows: %v", err)
+		}
+
+		// Step 2: apply migration 553 twice to verify idempotency on a populated table.
+		for attempt := 1; attempt <= 2; attempt++ {
+			if _, err := conn.ExecContext(ctx, sql553); err != nil {
+				t.Fatalf("apply 553 (attempt %d): %v", attempt, err)
+			}
+		}
+
+		// Step 3: verify pre-553 rows keep NULL anchors (no backfill).
+		var nullCount int
+		if err := conn.QueryRowContext(ctx, `
+SELECT count(*)
+FROM supply_chain_impact_winners_enrichment_first_carry
+WHERE canonical_key = 'pre553-key-1'
+  AND anchor_generation_id IS NULL
+  AND anchor_ingested_at IS NULL
+  AND anchor_fact_id IS NULL`).Scan(&nullCount); err != nil {
+			t.Fatalf("query pre-553 rows: %v", err)
+		}
+		if nullCount != 2 {
+			t.Fatalf("pre-553 NULL-anchor rows = %d, want 2", nullCount)
+		}
+
+		// Step 4: old-binary compatibility: pre-553 4-column INSERT succeeds with NULL anchors.
+		oldBinTime := preTime.Add(time.Hour)
+		if _, err := conn.ExecContext(ctx, `
+INSERT INTO supply_chain_impact_winners_enrichment_first_carry
+    (canonical_key, enrichment_source, value_identity, first_carried_at)
+VALUES ('old-binary-key', 'cisa_kev', 'true', $1)
+ON CONFLICT (canonical_key, enrichment_source) DO UPDATE SET
+    value_identity = EXCLUDED.value_identity,
+    first_carried_at = EXCLUDED.first_carried_at
+WHERE supply_chain_impact_winners_enrichment_first_carry.value_identity IS DISTINCT FROM EXCLUDED.value_identity`,
+			oldBinTime); err != nil {
+			t.Fatalf("old-binary 4-column INSERT after migration 553: %v", err)
+		}
+		var genID, factID sql.NullString
+		var ingestedAt sql.NullTime
+		if err := conn.QueryRowContext(ctx, `
+SELECT anchor_generation_id, anchor_ingested_at, anchor_fact_id
+FROM supply_chain_impact_winners_enrichment_first_carry
+WHERE canonical_key = 'old-binary-key' AND enrichment_source = 'cisa_kev'`).Scan(&genID, &ingestedAt, &factID); err != nil {
+			t.Fatalf("read old-binary row: %v", err)
+		}
+		if genID.Valid || ingestedAt.Valid || factID.Valid {
+			t.Fatalf("old-binary row expected NULL anchors, got gen=%+v ingested=%+v fact=%+v", genID, ingestedAt, factID)
+		}
+	})
+
+	// #13189 pre-553 lifecycle: a pre-553 NULL-anchor row stays untouched on
+	// unchanged resweeps (no backfill) and anchors cleanly when its value flips.
+	t.Run("pre_553_null_anchor_lifecycle_13189", func(t *testing.T) {
+		const cve = "CVE-2026-13190"
+		const scope = "scope:13189:pre553-lifecycle"
+		const g1 = scope + ":g1"
+		const g2 = scope + ":g2"
+
+		enrichCarryLiveSeedGeneration(t, ctx, db, scope, g1, enrichCarryLiveGen1)
+		enrichCarryLiveSeedCollectorFacts(t, ctx, db, scope, g1,
+			"pre553-g1", cve, enrichCarryLiveScoreD1, "0.55", "0.85", false)
+		enrichCarryLiveWrite(t, ctx, db, scope, g1, enrichCarryLiveGen1,
+			mustEnrichCarryLiveFindings(t, cve, enrichCarryLivePackage, enrichCarryLiveRepo,
+				"pre553-g1", enrichCarryLiveScoreD1, "0.55", "0.85", false))
+		enrichCarryLiveResweepFull(t, ctx, db)
+
+		preKey := enrichCarryLiveCanonicalKey(t, ctx, db, cve)
+		// Reset the row to pre-553 state (NULL anchors, known earlier stamp).
+		preStamp := time.Date(2026, time.November, 26, 15, 0, 0, 0, time.UTC)
+		if _, err := db.ExecContext(ctx, `
+UPDATE supply_chain_impact_winners_enrichment_first_carry
+SET first_carried_at = $2,
+    anchor_generation_id = NULL,
+    anchor_ingested_at = NULL,
+    anchor_fact_id = NULL
+WHERE canonical_key = $1`, preKey, preStamp); err != nil {
+			t.Fatalf("reset to pre-553 NULL-anchor state: %v", err)
+		}
+
+		// Resweep with unchanged values: pre-553 rows must stay untouched (NULL anchors, same stamp).
+		enrichCarryLiveResweepFull(t, ctx, db)
+		epssUnchanged := enrichCarryLiveAnchorRow(t, ctx, db, preKey, supplychaincore.EnrichmentSourceFirstEPSS)
+		if !epssUnchanged.firstCarriedAt.Equal(preStamp) {
+			t.Fatalf("pre-553 unchanged first_epss moved stamp from %v to %v", preStamp, epssUnchanged.firstCarriedAt)
+		}
+		mustEnrichCarryAnchorNull(t, "pre-553 unchanged first_epss", epssUnchanged, enrichCarryLiveScoreD1)
+		kevUnchanged := enrichCarryLiveAnchorRow(t, ctx, db, preKey, supplychaincore.EnrichmentSourceCISAKEV)
+		if !kevUnchanged.firstCarriedAt.Equal(preStamp) {
+			t.Fatalf("pre-553 unchanged cisa_kev moved stamp from %v to %v", preStamp, kevUnchanged.firstCarriedAt)
+		}
+		mustEnrichCarryAnchorNull(t, "pre-553 unchanged cisa_kev", kevUnchanged, "false")
+
+		// Flip both values (EPSS D1 -> D2, KEV false -> true): both must anchor cleanly to g2.
+		enrichCarryLiveSupersede(t, ctx, db, g1)
+		enrichCarryLiveSeedGeneration(t, ctx, db, scope, g2, enrichCarryLiveGen2)
+		enrichCarryLiveSeedCollectorFacts(t, ctx, db, scope, g2,
+			"pre553-g2", cve, enrichCarryLiveScoreD2, "0.75", "0.95", true)
+		enrichCarryLiveWrite(t, ctx, db, scope, g2, enrichCarryLiveGen2,
+			mustEnrichCarryLiveFindings(t, cve, enrichCarryLivePackage, enrichCarryLiveRepo,
+				"pre553-g2", enrichCarryLiveScoreD2, "0.75", "0.95", true))
+		enrichCarryLiveResweepKeyed(t, ctx, db)
+
+		mustEnrichCarryAnchorEquals(t, "pre-553 flipped first_epss",
+			enrichCarryLiveAnchorRow(t, ctx, db, preKey, supplychaincore.EnrichmentSourceFirstEPSS),
+			enrichCarryLiveScoreD2, g2, enrichCarryLiveGen2, "epss-11466-pre553-g2")
+		mustEnrichCarryAnchorEquals(t, "pre-553 flipped cisa_kev:true",
+			enrichCarryLiveAnchorRow(t, ctx, db, preKey, supplychaincore.EnrichmentSourceCISAKEV),
+			"true", g2, enrichCarryLiveGen2, "kev-11466-pre553-g2")
+	})
+
+	// #13189 full vs keyed resweep parity across new-stamp, same-value re-ingest,
+	// true -> false clear, and false -> true re-anchor.
+	t.Run("full_and_keyed_resweep_parity_13189", func(t *testing.T) {
+		const cveFull, cveKeyed = "CVE-2026-13191", "CVE-2026-13192"
+		const scopeFull, scopeKeyed = "scope:13189:parity-full", "scope:13189:parity-keyed"
+
+		driveStep := func(tag string, genTime time.Time, scoreDate, prob, pct string, withKEV bool, prevTag string) {
+			for _, pair := range []struct {
+				cve, scope, suffix string
+				keyed              bool
+			}{
+				{cveFull, scopeFull, "f-" + tag, false},
+				{cveKeyed, scopeKeyed, "k-" + tag, true},
+			} {
+				if prevTag != "" {
+					enrichCarryLiveSupersede(t, ctx, db, pair.scope+":"+prevTag)
+				}
+				gen := pair.scope + ":" + tag
+				enrichCarryLiveSeedGeneration(t, ctx, db, pair.scope, gen, genTime)
+				enrichCarryLiveSeedCollectorFacts(t, ctx, db, pair.scope, gen,
+					pair.suffix, pair.cve, scoreDate, prob, pct, withKEV)
+				enrichCarryLiveWrite(t, ctx, db, pair.scope, gen, genTime,
+					mustEnrichCarryLiveFindings(t, pair.cve, enrichCarryLivePackage, enrichCarryLiveRepo,
+						pair.suffix, scoreDate, prob, pct, withKEV))
+				if pair.keyed {
+					enrichCarryLiveResweepKeyed(t, ctx, db)
+				} else {
+					enrichCarryLiveResweepFull(t, ctx, db)
+				}
+			}
+		}
+
+		// Step 1: initial stamp (both EPSS + KEV=true).
+		driveStep("s1", enrichCarryLiveGen1, enrichCarryLiveScoreD1, "0.60", "0.90", true, "")
+		keyF := enrichCarryLiveCanonicalKey(t, ctx, db, cveFull)
+		keyK := enrichCarryLiveCanonicalKey(t, ctx, db, cveKeyed)
+		mustEnrichCarryAnchorEquals(t, "parity s1 full epss",
+			enrichCarryLiveAnchorRow(t, ctx, db, keyF, supplychaincore.EnrichmentSourceFirstEPSS),
+			enrichCarryLiveScoreD1, scopeFull+":s1", enrichCarryLiveGen1, "epss-11466-f-s1")
+		mustEnrichCarryAnchorEquals(t, "parity s1 keyed epss",
+			enrichCarryLiveAnchorRow(t, ctx, db, keyK, supplychaincore.EnrichmentSourceFirstEPSS),
+			enrichCarryLiveScoreD1, scopeKeyed+":s1", enrichCarryLiveGen1, "epss-11466-k-s1")
+		mustEnrichCarryAnchorEquals(t, "parity s1 full kev",
+			enrichCarryLiveAnchorRow(t, ctx, db, keyF, supplychaincore.EnrichmentSourceCISAKEV),
+			"true", scopeFull+":s1", enrichCarryLiveGen1, "kev-11466-f-s1")
+		mustEnrichCarryAnchorEquals(t, "parity s1 keyed kev",
+			enrichCarryLiveAnchorRow(t, ctx, db, keyK, supplychaincore.EnrichmentSourceCISAKEV),
+			"true", scopeKeyed+":s1", enrichCarryLiveGen1, "kev-11466-k-s1")
+
+		// Step 2: same-value re-ingest -> both stay frozen at s1.
+		driveStep("s2", enrichCarryLiveGen2, enrichCarryLiveScoreD1, "0.60", "0.90", true, "s1")
+		mustEnrichCarryAnchorEquals(t, "parity s2 full kev frozen",
+			enrichCarryLiveAnchorRow(t, ctx, db, keyF, supplychaincore.EnrichmentSourceCISAKEV),
+			"true", scopeFull+":s1", enrichCarryLiveGen1, "kev-11466-f-s1")
+		mustEnrichCarryAnchorEquals(t, "parity s2 keyed kev frozen",
+			enrichCarryLiveAnchorRow(t, ctx, db, keyK, supplychaincore.EnrichmentSourceCISAKEV),
+			"true", scopeKeyed+":s1", enrichCarryLiveGen1, "kev-11466-k-s1")
+
+		// Step 3: true -> false KEV flip -> both clear anchor to NULL.
+		driveStep("s3", enrichCarryLiveGen3, enrichCarryLiveScoreD1, "0.60", "0.90", false, "s2")
+		mustEnrichCarryAnchorNull(t, "parity s3 full kev cleared",
+			enrichCarryLiveAnchorRow(t, ctx, db, keyF, supplychaincore.EnrichmentSourceCISAKEV), "false")
+		mustEnrichCarryAnchorNull(t, "parity s3 keyed kev cleared",
+			enrichCarryLiveAnchorRow(t, ctx, db, keyK, supplychaincore.EnrichmentSourceCISAKEV), "false")
+
+		// Step 4: false -> true KEV flip -> both re-anchor to s4.
+		driveStep("s4", enrichCarryLiveGen4, enrichCarryLiveScoreD1, "0.60", "0.90", true, "s3")
+		mustEnrichCarryAnchorEquals(t, "parity s4 full kev re-anchored",
+			enrichCarryLiveAnchorRow(t, ctx, db, keyF, supplychaincore.EnrichmentSourceCISAKEV),
+			"true", scopeFull+":s4", enrichCarryLiveGen4, "kev-11466-f-s4")
+		mustEnrichCarryAnchorEquals(t, "parity s4 keyed kev re-anchored",
+			enrichCarryLiveAnchorRow(t, ctx, db, keyK, supplychaincore.EnrichmentSourceCISAKEV),
+			"true", scopeKeyed+":s4", enrichCarryLiveGen4, "kev-11466-k-s4")
+	})
+
+	// #13189 steady-state pre-filter proof: when all winner carry values are
+	// unchanged, EXPLAIN (ANALYZE, BUFFERS) on the production full carry SQL
+	// must execute zero fact_records lookups (loops=0 / never executed).
+	t.Run("steady_state_unchanged_skips_fact_records_13189", func(t *testing.T) {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("begin explain tx: %v", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+
+		rows, err := tx.QueryContext(ctx,
+			"EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT) "+postgres.ClaimSupplyChainImpactWinnersEnrichmentCarryFullSQLForTest,
+			time.Now().UTC(),
+		)
+		if err != nil {
+			t.Fatalf("explain steady-state carry SQL: %v", err)
+		}
+		defer func() { _ = rows.Close() }()
+
+		var planLines []string
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				t.Fatalf("scan plan line: %v", err)
+			}
+			planLines = append(planLines, line)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("plan rows err: %v", err)
+		}
+		plan := strings.Join(planLines, "\n")
+		t.Logf("steady-state unchanged EXPLAIN (ANALYZE, BUFFERS):\n%s", plan)
+
+		// The materialized CTE changed must produce 0 rows, so the LATERAL
+		// fact_records lookup must never execute.
+		sawFactRecords := false
+		for _, line := range planLines {
+			if strings.Contains(line, "fact_records") {
+				sawFactRecords = true
+				if !strings.Contains(line, "(never executed)") {
+					t.Fatalf("steady-state carry touched fact_records unexpectedly: %s\nfull plan:\n%s", line, plan)
+				}
+			}
+		}
+		if !sawFactRecords {
+			t.Fatalf("expected plan to reference fact_records_supply_chain (never executed); full plan:\n%s", plan)
+		}
+	})
 }
 
 func TestSupplyChainImpactWinnersEnrichmentCarryConcurrent11466Live(t *testing.T) {

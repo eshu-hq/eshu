@@ -101,9 +101,16 @@ Enrichment arrival-to-rescore latency measures how long a newly ingested
 EPSS score or CISA KEV listing takes to reach the winners-visible row. It
 uses two endpoints:
 
-- `T_ingest` is `scope_generations.ingested_at` of the generation on the
-  winner's selected enrichment fact (`vulnerability.epss_score` or
-  `vulnerability.known_exploited` in `evidence_fact_ids`).
+- `T_ingest` is
+  `supply_chain_impact_winners_enrichment_first_carry.anchor_ingested_at`
+  (paired with `anchor_generation_id` and `anchor_fact_id`), frozen at
+  stamp time from `scope_generations.ingested_at` of the winner's
+  selected enrichment fact (`vulnerability.epss_score` or
+  `vulnerability.known_exploited` in `evidence_fact_ids`, migration
+  553). Freezing the anchor beside `first_carried_at` keeps later
+  same-value KEV or EPSS re-syncs and generation pruning from shifting
+  or losing `T_ingest`. Pre-553 rows keep `NULL` anchors (no backfill)
+  until their next value flip.
 - `T_carry` is
   `supply_chain_impact_winners_enrichment_first_carry.first_carried_at`,
   set once per value in the resweep transaction (migration 359).
@@ -123,7 +130,7 @@ publish-to-finding budgets.
 | Source | Tier | Budget |
 | --- | --- | --- |
 | `first_epss` | Provisional | Per `score_date` bucket: p50 <= 24h, p95 <= 48h. Re-ratify after 7 further `score_date` cycles. p99 and max are report-only, and the upstream day-difference (`first_carried::date` minus `score_date`) is report-only with no approved budget. |
-| `cisa_kev` | Observe-only | No numeric or provisional budget. A zero lag never reads as a pass. `cisa_kev:false` is excluded as `no-ingest-anchor` (a false-by-default carry has no KEV fact to anchor on), and upstream `date_added` is rejected as fleet age. Follow-up #13189 tracks the structural anchor skew fix. |
+| `cisa_kev` | Observe-only | No numeric or provisional budget. A zero lag never reads as a pass. `cisa_kev:false` is excluded as `no-ingest-anchor` (a false-by-default carry has no KEV fact to anchor on, and a `true -> false` flip clears the anchor columns to `NULL`), and upstream `date_added` is rejected as fleet age. Migration 553 (#13189) freezes `(anchor_generation_id, anchor_ingested_at, anchor_fact_id)` at stamp time so KEV re-syncs and generation pruning cannot shift `T_ingest`; `cisa_kev` stays observe-only until a clean post-553 steady-state cohort accumulates. |
 
 A bucket verdict needs a sufficient cohort first: at least 100 samples
 (`n >= 100`) across at least 2 generations. Below either floor the

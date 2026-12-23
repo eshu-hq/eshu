@@ -529,6 +529,9 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 552 (#10822 S1) adds the repository retirement runner claim
 	// columns (fenced_at, lease_epoch, takeover_at, plan_hash).
 	"repository_retirement_runner_claim",
+	// Migration 553 (#13189) adds nullable stamp-time enrichment anchor columns
+	// to supply_chain_impact_winners_enrichment_first_carry.
+	"supply_chain_impact_winners_enrichment_first_carry_anchor",
 }
 
 var orderedBootstrapDefinitionNames = append(

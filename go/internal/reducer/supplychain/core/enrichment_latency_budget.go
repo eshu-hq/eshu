@@ -15,9 +15,9 @@ import (
 // Endpoints (never pooled across sources or value buckets, and never
 // cited as publish-to-finding evidence under #11031 / #9209 criterion 6):
 //
-//   - T_ingest is scope_generations.ingested_at of the generation on the
-//     winner's selected enrichment fact (vulnerability.epss_score or
-//     vulnerability.known_exploited in evidence_fact_ids).
+//   - T_ingest is anchor_ingested_at frozen at stamp time (migration 553)
+//     from scope_generations.ingested_at of the winner's selected enrichment
+//     fact (vulnerability.epss_score or vulnerability.known_exploited).
 //   - T_carry is
 //     supply_chain_impact_winners_enrichment_first_carry.first_carried_at,
 //     set once per value in the resweep transaction (migration 359).
@@ -157,7 +157,7 @@ type EnrichmentLatencyBucketVerdict struct {
 // provisional ceiling; cisa_kev is observe-only (no numeric or
 // provisional budget: zero is never a budget, cisa_kev:false is
 // excluded as no-ingest-anchor, and upstream date_added is rejected as
-// fleet age; #13189 tracks the structural anchor skew fix). Unknown
+// fleet age; migration 553/#13189 freezes stamp-time anchors). Unknown
 // sources fail closed to observe-only, so they can never pass.
 func EnrichmentLatencyBudgetForSource(source string) EnrichmentLatencyBudget {
 	switch source {
