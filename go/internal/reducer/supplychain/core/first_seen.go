@@ -365,7 +365,17 @@ const (
 	// after first-seen (clock skew, future-dated correction), which would
 	// otherwise poison budget stats with a negative lag.
 	PublishCohortExclusionPublishAfterFirstSeen = "publish-after-first-seen"
+	// PublishCohortExclusionRetroactiveEdit marks an upstream retroactive
+	// edit: modified_at lands more than PublishCohortRetroactiveEditWindow
+	// after published_at, so the sample measures the publisher's edit, not
+	// publish-to-finding latency (#13186).
+	PublishCohortExclusionRetroactiveEdit = "retroactive-edit-gt-24h"
 )
+
+// PublishCohortRetroactiveEditWindow is the retroactive-edit threshold: a
+// parseable modified_at strictly more than this after published_at excludes
+// the sample. Exactly this window stays judged (#13186).
+const PublishCohortRetroactiveEditWindow = 24 * time.Hour
 
 // PublishCohortVerdict is the steady-state cohort decision for one finding:
 // either an in-cohort sample with its lag (first-seen minus publish), or an
@@ -377,13 +387,19 @@ type PublishCohortVerdict struct {
 	PublishInstant  time.Time
 }
 
-// ClassifyPublishCohortSample decides whether one finding enters the
-// steady-state publish-to-finding cohort. A sample enters only if
-// published_at parses, firstSeen is real, published_at is not after
+// ClassifyPublishCohortSampleWithModified decides whether one finding
+// enters the steady-state publish-to-finding cohort. A sample enters only
+// if published_at parses, firstSeen is real, published_at is not after
 // firstSeen, and published_at >= t0 (per-source T0: the later of stamp
 // deployment and that source's landing/freshness precondition; #9432 gates
-// the osv T0). Pure: the QA harness supplies T0, this function only judges.
-func ClassifyPublishCohortSample(publishedAt string, firstSeen time.Time, t0 time.Time) PublishCohortVerdict {
+// the osv T0). Those four exclusions judge first, in that precedence. Only
+// then does the retroactive-edit rule apply (#13186): a parseable
+// modified_at more than PublishCohortRetroactiveEditWindow after
+// published_at excludes the sample, while exactly the window, an earlier
+// modified_at, and an empty or unparseable modified_at all stay judged
+// (fail closed: a sample is never excluded on a modified_at that does not
+// parse). Pure: the QA harness supplies T0, this function only judges.
+func ClassifyPublishCohortSampleWithModified(publishedAt string, modifiedAt string, firstSeen time.Time, t0 time.Time) PublishCohortVerdict {
 	if firstSeen.IsZero() {
 		return PublishCohortVerdict{ExclusionReason: PublishCohortExclusionNoStamp}
 	}
@@ -397,5 +413,17 @@ func ClassifyPublishCohortSample(publishedAt string, firstSeen time.Time, t0 tim
 	if published.Before(t0) {
 		return PublishCohortVerdict{ExclusionReason: PublishCohortExclusionBackfill}
 	}
+	if modified, ok := ParsePublishInstant(modifiedAt); ok && modified.Sub(published) > PublishCohortRetroactiveEditWindow {
+		return PublishCohortVerdict{ExclusionReason: PublishCohortExclusionRetroactiveEdit}
+	}
 	return PublishCohortVerdict{InCohort: true, Lag: firstSeen.Sub(published), PublishInstant: published}
+}
+
+// ClassifyPublishCohortSample decides whether one finding enters the
+// steady-state publish-to-finding cohort when no modified_at is on hand: it
+// delegates to ClassifyPublishCohortSampleWithModified with an empty
+// modified_at, which never retroactive-edit-excludes, so its verdicts match
+// the pre-#13186 classifier exactly.
+func ClassifyPublishCohortSample(publishedAt string, firstSeen time.Time, t0 time.Time) PublishCohortVerdict {
+	return ClassifyPublishCohortSampleWithModified(publishedAt, "", firstSeen, t0)
 }

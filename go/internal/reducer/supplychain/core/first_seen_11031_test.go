@@ -193,6 +193,74 @@ func TestFirstSeenNvdPublishedNotModified11031(t *testing.T) {
 	}
 }
 
+// TestPublishCohortRetroactiveEdit13186 pins the #13186 retroactive-edit
+// exclusion: a sample whose upstream edit lands more than 24h after publish
+// (modified_at - published_at > 24h) leaves the judged cohort, while the
+// exact 24h boundary, an earlier modified_at, and a missing or unparseable
+// modified_at all stay judged. The four earlier exclusions keep precedence.
+func TestPublishCohortRetroactiveEdit13186(t *testing.T) {
+	t.Parallel()
+
+	if PublishCohortExclusionRetroactiveEdit != "retroactive-edit-gt-24h" {
+		t.Fatalf("PublishCohortExclusionRetroactiveEdit = %q, want %q", PublishCohortExclusionRetroactiveEdit, "retroactive-edit-gt-24h")
+	}
+	if PublishCohortRetroactiveEditWindow != 24*time.Hour {
+		t.Fatalf("PublishCohortRetroactiveEditWindow = %v, want 24h", PublishCohortRetroactiveEditWindow)
+	}
+
+	published := "2026-12-10T10:00:00Z"
+	firstSeen := time.Date(2026, 12, 10, 11, 30, 0, 0, time.UTC)
+	t0 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+
+	cases := []struct {
+		name      string
+		published string
+		modified  string
+		firstSeen time.Time
+		inCohort  bool
+		exclusion string
+	}{
+		{name: "24h plus 1ns excluded", published: published, modified: "2026-12-11T10:00:00.000000001Z", firstSeen: firstSeen, exclusion: PublishCohortExclusionRetroactiveEdit},
+		{name: "24h plus 1s excluded", published: published, modified: "2026-12-11T10:00:01Z", firstSeen: firstSeen, exclusion: PublishCohortExclusionRetroactiveEdit},
+		{name: "18 days excluded", published: published, modified: "2026-12-28T10:00:00Z", firstSeen: firstSeen, exclusion: PublishCohortExclusionRetroactiveEdit},
+		{name: "18 days unzoned modified excluded", published: published, modified: "2026-12-28T10:00:00", firstSeen: firstSeen, exclusion: PublishCohortExclusionRetroactiveEdit},
+		{name: "exactly 24h stays judged", published: published, modified: "2026-12-11T10:00:00Z", firstSeen: firstSeen, inCohort: true},
+		{name: "modified before published stays judged", published: published, modified: "2026-12-09T10:00:00Z", firstSeen: firstSeen, inCohort: true},
+		{name: "empty modified stays judged", published: published, modified: "", firstSeen: firstSeen, inCohort: true},
+		{name: "unparseable modified stays judged", published: published, modified: "next thursday", firstSeen: firstSeen, inCohort: true},
+		{name: "no-stamp beats retroactive edit", published: published, modified: "2026-12-28T10:00:00Z", firstSeen: time.Time{}, exclusion: PublishCohortExclusionNoStamp},
+		{name: "unparseable-publish beats retroactive edit", published: "", modified: "2026-12-28T10:00:00Z", firstSeen: firstSeen, exclusion: PublishCohortExclusionUnparseablePublish},
+		{name: "publish-after-first-seen beats retroactive edit", published: "2026-12-10T12:00:00Z", modified: "2026-12-28T12:00:00Z", firstSeen: firstSeen, exclusion: PublishCohortExclusionPublishAfterFirstSeen},
+		{name: "backfill-before-t0 beats retroactive edit", published: "2023-04-11T09:00:00Z", modified: "2023-04-29T09:00:00Z", firstSeen: firstSeen, exclusion: PublishCohortExclusionBackfill},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := ClassifyPublishCohortSampleWithModified(tc.published, tc.modified, tc.firstSeen, t0)
+			if got.InCohort != tc.inCohort {
+				t.Fatalf("InCohort = %v, want %v (reason %q)", got.InCohort, tc.inCohort, got.ExclusionReason)
+			}
+			if !tc.inCohort && got.ExclusionReason != tc.exclusion {
+				t.Fatalf("ExclusionReason = %q, want %q", got.ExclusionReason, tc.exclusion)
+			}
+			if tc.inCohort && got.Lag != 90*time.Minute {
+				t.Fatalf("Lag = %v, want 90m (first-seen minus publish)", got.Lag)
+			}
+		})
+	}
+
+	// ClassifyPublishCohortSample stays compatible: it judges without a
+	// modified_at, so its verdict matches the empty-modified call.
+	plain := ClassifyPublishCohortSample(published, firstSeen, t0)
+	withEmpty := ClassifyPublishCohortSampleWithModified(published, "", firstSeen, t0)
+	if plain != withEmpty {
+		t.Fatalf("ClassifyPublishCohortSample = %+v, want %+v (empty modified_at)", plain, withEmpty)
+	}
+	if !plain.InCohort {
+		t.Fatalf("ClassifyPublishCohortSample InCohort = false, reason %q, want included", plain.ExclusionReason)
+	}
+}
+
 // stubFirstSeenStore is the in-memory SupplyChainImpactFirstSeenStore the
 // set-once and offer-preservation proofs run against: it resolves claims the
 // way the production SQL does (first writer wins, valid offers preserved)
