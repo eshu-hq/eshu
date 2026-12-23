@@ -391,23 +391,31 @@ A row with no readable release (blank, `edge`, a bare major) is not queried and 
 Rocky, and Alma keep their bare names and scope ids.
 
 `derive_from_findings` with `sources: ["first_epss"]` derives FIRST EPSS targets from the CVE ids
-on active findings (phase 2 item 2.1, eshu-hq/eshu#9876): the coordinator case-normalizes, dedupes,
-and sorts the finding ids, keeps CVE-shaped ids, and packs at most 100 ids and 2000 joined characters
-per derived `vuln-intel://first_epss/_findings/<chunk>` scope, one FIRST request per target.
-`target_limit` (default 100, at most 5000) bounds derived targets, never CVE ids: chunking runs first
-and only whole trailing chunks past the limit drop, counted as `derived_target_budget_exhausted` skip
-evidence. Non-CVE ids (GHSA-only winners wait for advisory groups) are excluded and counted, never sent.
-An unchanged set plans byte-identical targets; an appended CVE touches only its own scope, while a
-configured target reusing a derived ordinal scope id keeps its scope and drops that chunk with no skip
-row (the distinct/planned count gap still shows it). A component activation accepts an enabled
-`derive_from_findings` section with the in-tree rules and error text (eshu-hq/eshu#9876):
-the planner reads finding CVE ids through the claim transport (`scope_cve_ids` on each
-`_findings` chunk claim) when enabled, nothing when disabled. Chunks pace to one full
-finding-set fetch per FIRST publication day (sliding 24h from the last plan). Enabling
-derived EPSS anywhere user-visible still waits for the FIRST scope record on eshu-hq/eshu#9876;
-the code lands disabled. Counts ride the plan span, EPSS counters, and one INFO line; no
-CVE id reaches a label or log. The `first_epss` attribution is `EPSS scores are provided by
-FIRST (Forum of Incident Response and Security Teams, Inc.), https://www.first.org/epss`
+on active findings (eshu-hq/eshu#9876, #13248): the coordinator case-normalizes and dedupes the
+finding ids, keeps CVE-shaped ids, assigns each CVE deterministically to one of 64 virtual hash
+buckets (`sha256(cveID)[:4]` big-endian mod 64), sorts each bucket ascending, and packs at most
+100 ids and 2000 joined characters per derived `vuln-intel://first_epss/_slot/<bucket>/<page>`
+scope (one FIRST request per target; legacy `vuln-intel://first_epss/_findings/<chunk>` parsing
+stays active during transition). `target_limit` (default 100, at most 5000) bounds derived
+targets, never CVE ids: packing runs first and only whole trailing pages past the limit drop,
+counted as `derived_target_budget_exhausted` skip evidence. Non-CVE ids (GHSA-only winners wait
+for advisory groups) are excluded and counted, never sent. An unchanged set plans byte-identical
+targets; adding or removing a CVE (including older years or 5-digit sequence crossings) mutates
+only its own bucket, keeping single-page buckets isolated under staggered refreshes. When a single
+bucket exceeds one page, inserts stay contained to that bucket and shrinking back below the page
+boundary leaves the trailing page un-replanned until retired (intra-bucket multi-page residual).
+A configured target reusing a derived slot scope id keeps its scope and drops that page with no
+skip row (the distinct/planned count gap still shows it). A component activation accepts an enabled
+`derive_from_findings` section with the in-tree rules and error text: the extension host resolves
+`scope_cve_ids` from `requested_scope_set` on each `_slot` (and transitional `_findings`) claim
+when enabled, nothing when disabled. Slots pace to one full finding-set fetch per FIRST publication
+day (sliding 24h from the last plan). Enabling derived EPSS anywhere user-visible still waits for
+the FIRST scope record on eshu-hq/eshu#9876; the code lands disabled. Counts ride the plan span
+(`epss_max_bucket_size` and `epss_multipage_buckets` beside the existing EPSS counts), EPSS
+counters, one INFO line (`max_bucket_size`, `multipage_buckets`), and one WARN line
+(`reason="epss_bucket_multipage"`) whenever any bucket overflows one page; no CVE id or scope id
+reaches a label, span attribute, or log. The `first_epss` attribution is `EPSS scores are provided
+by FIRST (Forum of Incident Response and Security Teams, Inc.), https://www.first.org/epss`
 (license stays `NOASSERTION`); wording approval only, not legal clearance.
 
 Inside `ESHU_COLLECTOR_INSTANCES_JSON`, vulnerability targets may set `fallback_urls` for source mirrors. The instance configuration may also set `source_cache.directory`, `source_cache.mode` (`refresh` or `offline`), `source_cache.freshness_ttl`, `source_cache.retention`, and `source_cache.use_cached_on_fetch_error`. Offline mode never calls live upstreams and fails closed when the cached artifact is missing or stale.
