@@ -154,11 +154,15 @@ FRAGMENT_NAMES = (
 # Moved for #8801: changed_since_delta_active_live_test.go pushes part3 to 502
 # lines, so the second cut moves four entries forward into part2 (part2 437
 # lines, part3 482 lines); eight fragments pinned.
+# Moved for #9964 (rebase onto post-#8801 main): finalizer_live_test.go plus
+# eshu_search_document_delta_live_test.go push part4 to 502 lines, so the
+# fourth cut moves two entries earlier into part5 (part4 492 lines, part5 312
+# lines); eight fragments pinned.
 FRAGMENT_BOUNDARIES = (
     "go/internal/query/security_alert_target_set_postgres_live_test.go",
     "go/internal/storage/postgres/activation/recovery_live_test.go",
     "go/internal/storage/postgres/content_writer_metadata_only_redarm_live_test.go",
-    "go/internal/storage/postgres/lsn_fenced_standby_routing_live_test.go",
+    "go/internal/storage/postgres/kev_first_explain_live_test.go",
     "go/internal/storage/postgres/pruned_generation_lock_order_live_test.go",
     "go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go",
     "go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go",

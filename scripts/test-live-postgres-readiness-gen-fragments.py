@@ -36,17 +36,18 @@ class LivePostgresReadinessGenFragmentsTests(unittest.TestCase):
             3,
         )
 
-    def test_part5_boundary_tracks_kev_first_renames(self) -> None:
-        lsn = "go/internal/storage/postgres/lsn_fenced_standby_routing_live_test.go"
-        self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[3], lsn)
-        self.assertEqual(FRAGMENTS.fragment_index(lsn), 4)
-        for renamed in (
-            "go/internal/storage/postgres/kev_first_explain_live_test.go",
-            "go/internal/storage/postgres/known_exploited_fill_live_test.go",
-            "go/internal/storage/postgres/maintenance/requests_live_test.go",
+    def test_part5_boundary_tracks_finalizer_enrollment(self) -> None:
+        cut = "go/internal/storage/postgres/kev_first_explain_live_test.go"
+        self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[3], cut)
+        self.assertEqual(FRAGMENTS.fragment_index(cut), 4)
+        for path, want in (
+            ("go/internal/storage/postgres/contentsearch/finalizer_live_test.go", 3),
+            ("go/internal/storage/postgres/kev_first_explain_live_test.go", 4),
+            ("go/internal/storage/postgres/known_exploited_fill_live_test.go", 4),
+            ("go/internal/storage/postgres/lsn_fenced_standby_routing_live_test.go", 4),
+            ("go/internal/storage/postgres/maintenance/requests_live_test.go", 4),
         ):
-            want = 4 if renamed.endswith("requests_live_test.go") else 3
-            self.assertEqual(FRAGMENTS.fragment_index(renamed), want, renamed)
+            self.assertEqual(FRAGMENTS.fragment_index(path), want, path)
 
     def test_part6_boundary_tracks_postcommit_rewake_enrollments(self) -> None:
         cut = "go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go"
