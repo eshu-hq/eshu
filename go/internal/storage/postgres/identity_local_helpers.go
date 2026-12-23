@@ -37,29 +37,36 @@ const (
 // identity_roles upsert runs, so two concurrent role writers for the SAME
 // (tenant, role) serialize instead of racing the upsert.
 //
-// Lock-ordering hierarchy: this per-(tenant, role) key is always the
-// innermost (last-acquired, first-released) advisory lock in any transaction
-// that holds it. Bootstrap-with-credential
-// (GenerateBootstrapAdminWithCredential, identity_bootstrap_credential.go)
-// takes 3455 (local-identity bootstrap, identity_local_sql.go) then 3456
-// (bootstrap credential, identity_bootstrap_credential_sql.go) then this
-// per-(tenant, role) key via insertBootstrapLocalIdentity ->
-// assignLocalIdentityRole; the plain BootstrapLocalIdentity path takes 3455
-// then this per-(tenant, role) key. Invitation acceptance
-// (AcceptLocalIdentityInvitation) first pins the invite row with
-// SELECT ... FOR UPDATE (selectLocalIdentityInvitationForAcceptQuery) and
-// then takes this per-(tenant, role) key inside assignLocalIdentityRole.
-// This key is never held together with lockLocalIdentityMFAReset's per-user
-// MFA reset lock today: ResetLocalIdentityMFA never touches identity_roles,
-// and neither bootstrap nor invitation acceptance touches
-// identity_mfa_factors, so no wait-for cycle can form across the two
-// advisory-lock domains.
+// Lock-ordering hierarchy: the global lock order across local-identity paths
+// is strictly acyclic: 3455 -> per-(tenant, role) -> 3456 -> per-user MFA
+// reset (and invite row FOR UPDATE -> per-(tenant, role)).
+//
+//   - Plain BootstrapLocalIdentity takes 3455 (localIdentityBootstrapLockQuery,
+//     identity_local_sql.go) and then this per-(tenant, role) key via
+//     insertBootstrapLocalIdentity -> assignLocalIdentityRole.
+//   - GenerateBootstrapAdminWithCredential (identity_bootstrap_credential.go)
+//     takes 3455, then this per-(tenant, role) key via
+//     insertBootstrapLocalIdentity -> assignLocalIdentityRole, and then 3456
+//     (bootstrapCredentialLockQuery, identity_bootstrap_credential_sql.go) via
+//     insertBootstrapCredentialInTx. Because 3456 is acquired AFTER this
+//     per-(tenant, role) key there, no 3456-only caller may ever acquire this
+//     per-(tenant, role) key.
+//   - AcceptLocalIdentityInvitation pins its invite row with SELECT ... FOR
+//     UPDATE (selectLocalIdentityInvitationForAcceptQuery) and then takes this
+//     per-(tenant, role) key inside assignLocalIdentityRole; it never takes
+//     3455, 3456, or lockLocalIdentityMFAReset.
+//   - Disjoint from lockLocalIdentityMFAReset: although bootstrap and
+//     invitation acceptance both insert initial MFA rows via
+//     insertLocalIdentityMFA, neither acquires lockLocalIdentityMFAReset, and
+//     none of ResetLocalIdentityMFA, ResetBootstrapCredential, or
+//     CompleteSetupMFA acquires lockLocalIdentityRoleUpsert.
 //
 // pg_advisory_xact_lock only holds until commit or rollback inside a
-// transaction. Both current callers (BootstrapLocalIdentity and
-// AcceptLocalIdentityInvitation) pass a db.Transaction even though this
-// helper accepts db.ExecQueryer, matching assignLocalIdentityRole's
-// signature so the lock and the statements it guards share one transaction.
+// transaction. All three transaction-owning callers (BootstrapLocalIdentity,
+// GenerateBootstrapAdminWithCredential, and AcceptLocalIdentityInvitation)
+// pass a db.Transaction even though this helper accepts db.ExecQueryer,
+// matching assignLocalIdentityRole's signature so the lock and the statements
+// it guards share one transaction.
 func lockLocalIdentityRoleUpsert(ctx context.Context, database db.ExecQueryer, tenantID, roleID string) error {
 	if _, err := database.ExecContext(
 		ctx,

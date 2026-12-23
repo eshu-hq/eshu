@@ -138,7 +138,7 @@ func TestLocalIdentityRoleUpsertLockBlocksConcurrentAcceptForSameRole(t *testing
 		t.Fatal("waiter AcceptLocalIdentityInvitation did not complete within 10s after the holder released the lock")
 	}
 
-	_ = waiterConn.Close()
+	assertLocalIdentityRoleUpsertMembershipActive(t, ctx, database, tenantID, workspaceID, "user-role-upsert-lock-waiter", roleID)
 }
 
 // TestLocalIdentityConcurrentAcceptsForSameRoleBothSucceed proves two
@@ -168,6 +168,14 @@ func TestLocalIdentityConcurrentAcceptsForSameRoleBothSucceed(t *testing.T) {
 		})
 	}
 
+	// Open both racer connections on the test goroutine before spawning
+	// so child goroutines never call t.Fatalf or leave the start barrier
+	// deadlocked on setup failure.
+	conns := []*sql.DB{
+		openLocalIdentityRoleUpsertConn(t, ctx, database),
+		openLocalIdentityRoleUpsertConn(t, ctx, database),
+	}
+
 	// Barrier: both racers enter AcceptLocalIdentityInvitation together
 	// so their role upserts genuinely overlap.
 	var start sync.WaitGroup
@@ -176,10 +184,9 @@ func TestLocalIdentityConcurrentAcceptsForSameRoleBothSucceed(t *testing.T) {
 	errs := make(chan error, 2)
 	for i := 0; i < 2; i++ {
 		i := i
+		conn := conns[i]
 		go func() {
 			defer func() { done <- struct{}{} }()
-			conn := openLocalIdentityRoleUpsertConn(t, ctx, database)
-			defer func() { _ = conn.Close() }()
 			store := NewIdentitySubjectStore(SQLDB{DB: conn})
 			start.Done()
 			start.Wait()

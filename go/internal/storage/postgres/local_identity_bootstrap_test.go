@@ -129,6 +129,9 @@ func TestLocalIdentityRoleUpsertAdvisoryLockKeyDeterministic(t *testing.T) {
 	if got := localIdentityRoleUpsertAdvisoryLockKey("member", "tenant_local"); got == first {
 		t.Fatal("swapped (tenant, role) converged on the same lock key; the separator must keep positions distinct")
 	}
+	if localIdentityRoleUpsertAdvisoryLockKey("a", "bc") == localIdentityRoleUpsertAdvisoryLockKey("ab", "c") {
+		t.Fatal("boundary-shifted (tenant, role) pairs collided; the NUL delimiter must separate tenant and role")
+	}
 	if got := localIdentityMFAResetAdvisoryLockKey("tenant_local"); got == first {
 		t.Fatal("role-upsert key collided with the MFA-reset key domain; prefixes must separate them")
 	}
@@ -137,10 +140,11 @@ func TestLocalIdentityRoleUpsertAdvisoryLockKeyDeterministic(t *testing.T) {
 func TestLockLocalIdentityRoleUpsertWrapsExecError(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeExecQueryer{execErrors: []error{errors.New("lock boom")}}
+	lockErr := errors.New("lock boom")
+	db := &fakeExecQueryer{execErrors: []error{lockErr}}
 	err := lockLocalIdentityRoleUpsert(context.Background(), db, "tenant_local", "member")
-	if err == nil || !strings.Contains(err.Error(), "acquire local identity role upsert lock") {
-		t.Fatalf("lockLocalIdentityRoleUpsert() error = %v, want wrapped acquire failure", err)
+	if !errors.Is(err, lockErr) || !strings.Contains(err.Error(), "acquire local identity role upsert lock") {
+		t.Fatalf("lockLocalIdentityRoleUpsert() error = %v, want wrapped %v", err, lockErr)
 	}
 	if len(db.execs) != 1 || !strings.Contains(db.execs[0].query, "pg_advisory_xact_lock") {
 		t.Fatalf("lock exec = %#v, want one pg_advisory_xact_lock call", db.execs)
@@ -176,11 +180,34 @@ func TestAssignLocalIdentityRoleAcquiresLockBeforeUpsert(t *testing.T) {
 	if lockAt == -1 {
 		t.Fatalf("assign execs missing pg_advisory_xact_lock: %#v", db.execs)
 	}
+	wantKey := localIdentityRoleUpsertAdvisoryLockKey("tenant_local", "member")
+	if len(db.execs[lockAt].args) != 1 || db.execs[lockAt].args[0] != wantKey {
+		t.Fatalf("lock args = %#v, want [%d]", db.execs[lockAt].args, wantKey)
+	}
 	if upsertAt == -1 {
 		t.Fatalf("assign execs missing identity_roles upsert: %#v", db.execs)
 	}
 	if lockAt > upsertAt {
 		t.Fatalf("advisory lock at exec[%d] runs after the identity_roles upsert at exec[%d]; want lock first", lockAt, upsertAt)
+	}
+
+	// Lock failure must short-circuit before running the role upsert.
+	lockErr := errors.New("lock failed")
+	failDB := &fakeExecQueryer{execErrors: []error{lockErr}}
+	err = assignLocalIdentityRole(context.Background(), failDB, localIdentityRoleAssignment{
+		TenantID:           "tenant_local",
+		WorkspaceID:        "workspace_local",
+		UserID:             "user_member",
+		RoleID:             "member",
+		Source:             "invitation",
+		PolicyRevisionHash: "sha256:policy",
+		AssignedAt:         now,
+	})
+	if !errors.Is(err, lockErr) {
+		t.Fatalf("assignLocalIdentityRole() on lock error = %v, want wrapped %v", err, lockErr)
+	}
+	if len(failDB.execs) != 1 {
+		t.Fatalf("exec count after lock error = %d, want 1 (must stop before role upsert)", len(failDB.execs))
 	}
 }
 
