@@ -11,37 +11,51 @@ import (
 )
 
 // summaryCVEProfileMaxDBHits returns the pinned per-query PROFILE dbHits
-// ceiling for the live security summary/CVE correlation gate (#13214).
-// Totals touches ~15 indexed properties per node (observed 74,994 dbHits at
-// 5,000 nodes in CI #13214, x1.2 headroom = 90,000); grouped projects one
-// extra group-key property per node before aggregation (+5,000 = 95,000).
-// Account/scope-filtered grouped queries seek a ~625-node 1/8th partition
-// (20,000). CVE cloud-findings ceilings come from PR #12423 observations
-// (307 -> 500 unscoped, 234 -> 400 scoped); toxic-host lookups are single
-// host_uid seeks (23 -> 40 unscoped, 16 -> 30 scoped). Unknown names return
-// 0, which disables the dbHits check. Untagged so every plain go test run
-// exercises the gate boundaries; the live PROFILE test calls the same helper.
-func summaryCVEProfileMaxDBHits(name string) int64 {
+// ceiling for the live security summary/CVE correlation gate (#13214) and
+// whether the query name is known. Totals reads ~15 node properties per active
+// node (observed 74,994 dbHits at 5,000 nodes in CI #13214, x1.2 headroom =
+// 90,000); grouped unscoped drops the category/vuln totals and runs well under
+// 95,000. Account-filtered grouped seeks a ~625-node 1/8th partition via
+// account_id (20,000). Scoped grouped emits an OR over scalar scope_id and
+// unindexed list scope_ids, so Neo4j anchors on record_state across all 4,999
+// active nodes before filtering to ~629 matching rows (minimum >= 21,288,
+// expected ~22,500-27,000; ceiling = 35,000). CVE cloud-findings ceilings come
+// from PR #12423 observations (307 -> 500 unscoped, 234 -> 400 scoped);
+// toxic-host lookups are single host_uid seeks (23 -> 40 unscoped, 16 -> 30
+// scoped). Untagged so every plain go test run exercises the gate boundaries;
+// the live PROFILE test calls the same helper.
+func summaryCVEProfileMaxDBHits(name string) (int64, bool) {
 	switch name {
 	case "summary_totals_unscoped":
-		return 90_000
+		return 90_000, true
 	case "summary_grouped_unscoped":
-		return 95_000
+		return 95_000, true
 	case "summary_grouped_account_filter":
-		return 20_000
+		return 20_000, true
 	case "summary_grouped_scoped":
-		return 20_000
+		return 35_000, true
 	case "cve_cloud_findings_unscoped":
-		return 500
+		return 500, true
 	case "cve_cloud_findings_scoped":
-		return 400
+		return 400, true
 	case "cve_toxic_hosts_unscoped":
-		return 40
+		return 40, true
 	case "cve_toxic_hosts_scoped":
-		return 30
+		return 30, true
 	default:
-		return 0
+		return 0, false
 	}
+}
+
+// mustSummaryCVEProfileMaxDBHits fails closed if a PROFILE query name is
+// missing from the pinned dbHits table instead of silently disabling the check.
+func mustSummaryCVEProfileMaxDBHits(t *testing.T, name string) int64 {
+	t.Helper()
+	ceiling, ok := summaryCVEProfileMaxDBHits(name)
+	if !ok {
+		t.Fatalf("missing pinned PROFILE dbHits ceiling for query %q", name)
+	}
+	return ceiling
 }
 
 // checkSummaryCVEProfileGate enforces the #13214 split latency contract as a
@@ -121,9 +135,9 @@ func TestSummaryCVEProfileGateDBHits(t *testing.T) {
 }
 
 func TestSummaryCVEProfileGateAssertPassThrough(t *testing.T) {
-	// Exercises the t.Fatalf wrapper on passing samples so the default
-	// (untagged) build marks it used; the tagged PROFILE test calls it too.
-	assertSummaryCVEProfileLatencyGate(t, "assert-pass", 250*time.Millisecond-time.Nanosecond, 500*time.Millisecond-time.Nanosecond, 250*time.Millisecond, 90_000, 90_000)
+	// Exercises the test-failure wrappers on passing samples so the default
+	// (untagged) build marks them used; the tagged PROFILE test calls them too.
+	assertSummaryCVEProfileLatencyGate(t, "assert-pass", 250*time.Millisecond-time.Nanosecond, 500*time.Millisecond-time.Nanosecond, 250*time.Millisecond, 90_000, mustSummaryCVEProfileMaxDBHits(t, "summary_totals_unscoped"))
 	assertSummaryCVEProfileLatencyGate(t, "assert-pass-nodb", time.Millisecond, time.Millisecond, 500*time.Millisecond, 0, 0)
 }
 
@@ -132,18 +146,19 @@ func TestSummaryCVEProfileGateDBHitsCeilings(t *testing.T) {
 		"summary_totals_unscoped":        90_000,
 		"summary_grouped_unscoped":       95_000,
 		"summary_grouped_account_filter": 20_000,
-		"summary_grouped_scoped":         20_000,
+		"summary_grouped_scoped":         35_000,
 		"cve_cloud_findings_unscoped":    500,
 		"cve_cloud_findings_scoped":      400,
 		"cve_toxic_hosts_unscoped":       40,
 		"cve_toxic_hosts_scoped":         30,
 	}
 	for name, ceiling := range want {
-		if got := summaryCVEProfileMaxDBHits(name); got != ceiling {
-			t.Fatalf("summaryCVEProfileMaxDBHits(%q) = %d, want %d", name, got, ceiling)
+		got, ok := summaryCVEProfileMaxDBHits(name)
+		if !ok || got != ceiling {
+			t.Fatalf("summaryCVEProfileMaxDBHits(%q) = (%d, %t), want (%d, true)", name, got, ok, ceiling)
 		}
 	}
-	if got := summaryCVEProfileMaxDBHits("unknown_query"); got != 0 {
-		t.Fatalf("summaryCVEProfileMaxDBHits(unknown) = %d, want 0 (check disabled)", got)
+	if got, ok := summaryCVEProfileMaxDBHits("unknown_query"); ok || got != 0 {
+		t.Fatalf("summaryCVEProfileMaxDBHits(unknown) = (%d, %t), want (0, false)", got, ok)
 	}
 }

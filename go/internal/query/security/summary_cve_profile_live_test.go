@@ -382,7 +382,7 @@ func TestLiveNeo4jSecuritySummaryAndCVECorrelationProfile(t *testing.T) {
 		p50, maxDur := measureLatencies(t, func() error { _, runErr := runner.Run(ctx, cypher, params); return runErr })
 		t.Logf("PROFILE %-30s dbHits=%-6d p50=%-8s max=%-8s seeks=%s",
 			name, plan.totalDBHits, p50.Round(100*time.Microsecond), maxDur.Round(100*time.Microsecond), strings.Join(plan.seekDetails, " | "))
-		assertSummaryCVEProfileLatencyGate(t, name, p50, maxDur, budget, plan.totalDBHits, summaryCVEProfileMaxDBHits(name))
+		assertSummaryCVEProfileLatencyGate(t, name, p50, maxDur, budget, plan.totalDBHits, mustSummaryCVEProfileMaxDBHits(t, name))
 	}
 
 	profileQuery("summary_totals_unscoped", func() (string, map[string]any) {
