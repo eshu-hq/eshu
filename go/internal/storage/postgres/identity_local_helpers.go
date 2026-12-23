@@ -10,12 +10,79 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scalars"
 )
+
+const (
+	// localIdentityRoleUpsertAdvisoryLockPrefix namespaces the
+	// per-(tenant, role) role-upsert advisory lock key. Go-computed FNV-64a
+	// keys and small fixed integer keys (3455, 3456 — see
+	// identity_local_sql.go and identity_bootstrap_credential_sql.go) share
+	// the same pg_advisory_xact_lock(bigint) keyspace; the prefix keeps this
+	// domain's keys collision-free from any other named lock, mirroring the
+	// same per-entity pattern lock/platform_graph.go and
+	// lock/package_registry_identity.go already use.
+	localIdentityRoleUpsertAdvisoryLockPrefix = "eshu:local_identity_role_upsert:"
+	localIdentityRoleUpsertAdvisoryLockQuery  = "SELECT pg_advisory_xact_lock($1::bigint)"
+	maxLocalIdentityRoleUpsertAdvisoryLockKey = uint64(1<<63 - 1)
+)
+
+// lockLocalIdentityRoleUpsert acquires a transaction-scoped,
+// per-(tenant_id, role_id) advisory lock before assignLocalIdentityRole's
+// identity_roles upsert runs, so two concurrent role writers for the SAME
+// (tenant, role) serialize instead of racing the upsert.
+//
+// Lock-ordering hierarchy: this per-(tenant, role) key is always the
+// innermost (last-acquired, first-released) advisory lock in any transaction
+// that holds it. Bootstrap-with-credential
+// (GenerateBootstrapAdminWithCredential, identity_bootstrap_credential.go)
+// takes 3455 (local-identity bootstrap, identity_local_sql.go) then 3456
+// (bootstrap credential, identity_bootstrap_credential_sql.go) then this
+// per-(tenant, role) key via insertBootstrapLocalIdentity ->
+// assignLocalIdentityRole; the plain BootstrapLocalIdentity path takes 3455
+// then this per-(tenant, role) key. Invitation acceptance
+// (AcceptLocalIdentityInvitation) first pins the invite row with
+// SELECT ... FOR UPDATE (selectLocalIdentityInvitationForAcceptQuery) and
+// then takes this per-(tenant, role) key inside assignLocalIdentityRole.
+// This key is never held together with lockLocalIdentityMFAReset's per-user
+// MFA reset lock today: ResetLocalIdentityMFA never touches identity_roles,
+// and neither bootstrap nor invitation acceptance touches
+// identity_mfa_factors, so no wait-for cycle can form across the two
+// advisory-lock domains.
+//
+// pg_advisory_xact_lock only holds until commit or rollback inside a
+// transaction. Both current callers (BootstrapLocalIdentity and
+// AcceptLocalIdentityInvitation) pass a db.Transaction even though this
+// helper accepts db.ExecQueryer, matching assignLocalIdentityRole's
+// signature so the lock and the statements it guards share one transaction.
+func lockLocalIdentityRoleUpsert(ctx context.Context, database db.ExecQueryer, tenantID, roleID string) error {
+	if _, err := database.ExecContext(
+		ctx,
+		localIdentityRoleUpsertAdvisoryLockQuery,
+		localIdentityRoleUpsertAdvisoryLockKey(tenantID, roleID),
+	); err != nil {
+		return fmt.Errorf("acquire local identity role upsert lock: %w", err)
+	}
+	return nil
+}
+
+// localIdentityRoleUpsertAdvisoryLockKey deterministically derives the
+// per-(tenant, role) pg_advisory_xact_lock key from the namespaced prefix,
+// tenant, and role, so every caller locking the same (tenant, role)
+// converges on the same key.
+func localIdentityRoleUpsertAdvisoryLockKey(tenantID, roleID string) int64 {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(localIdentityRoleUpsertAdvisoryLockPrefix))
+	_, _ = h.Write([]byte(strings.TrimSpace(tenantID)))
+	_, _ = h.Write([]byte("\x00"))
+	_, _ = h.Write([]byte(strings.TrimSpace(roleID)))
+	return int64(h.Sum64() & maxLocalIdentityRoleUpsertAdvisoryLockKey)
+}
 
 var errLocalIdentityRecoveryCodeInvalid = errors.New("local identity recovery code invalid")
 
@@ -280,6 +347,9 @@ func assignLocalIdentityRole(
 	database db.ExecQueryer,
 	assignment localIdentityRoleAssignment,
 ) error {
+	if err := lockLocalIdentityRoleUpsert(ctx, database, assignment.TenantID, assignment.RoleID); err != nil {
+		return err
+	}
 	if _, err := database.ExecContext(
 		ctx,
 		upsertLocalIdentityRoleQuery,
