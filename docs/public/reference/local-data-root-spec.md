@@ -61,6 +61,20 @@ ${ESHU_HOME}/local/workspaces/<workspace_id>/
 only for `local_authoritative`. `cache/repos/` contains rebuildable filesystem
 repository selections for the local child ingester.
 
+`postgres/binaries/` is a legacy v1 checkout, left untouched so a workspace can
+still downgrade; the running server resolves `pg_ctl` from it only when it
+exists. Upstream v2 downloads PostgreSQL 16.15.1 bundles into
+`cache/embedded-postgres/<entry>/<asset>/`, marked with a sibling `.complete`
+file per entry. That cache survives authoritative resets. The legacy
+`cache/embedded-postgres/embedded-postgres-binaries.txz` bundle no longer
+exists. `owner.json` records the Postgres endpoint as
+`"tcp://127.0.0.1:<port>"` (no socket directory); pre-migration records with a
+Unix socket path still reclaim. The live server log is the v2 workdir file
+under `postgres/runtime/`; `logs/postgres.log` receives only the redacted
+tail written at shutdown. Clean `Close()` removes only its own `embedded-postgres-*`
+child; crash-abandoned children under `postgres/runtime/` (`0600`) remain
+untouched across restarts until a `local_authoritative` reset or manual cleanup.
+
 ## Rebuildable stores
 
 Before a `local_authoritative` owner starts, Eshu removes rebuildable state:
@@ -119,9 +133,11 @@ Postgres protocol checks agree.
 
 ## Local Endpoints
 
-Embedded Postgres uses a short Unix socket directory plus a loopback-only TCP
-port. The TCP port is for readiness checks and local attach flows; it is not a
-public network surface.
+Embedded Postgres binds loopback TCP only (`127.0.0.1:<port>`, with no Unix
+socket directory); `owner.json` records `postgres_socket_path` as
+`"tcp://127.0.0.1:<port>"`. Pre-migration owner records carrying a Unix socket
+path still reclaim. The TCP port is for readiness checks and local attach flows;
+it is not a public network surface.
 
 The current `local_authoritative` NornicDB path uses loopback-only TCP ports for
 HTTP health and Bolt. It does not use a graph Unix socket.
