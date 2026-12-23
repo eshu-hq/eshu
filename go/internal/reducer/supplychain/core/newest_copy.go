@@ -263,13 +263,14 @@ func newestCopyAdvisoryInputs(
 
 // newestCopyAdmittedProductScopes elects one winner per (payload source,
 // advisory id) over the group's native observations with the unchanged
-// newestCopyAfter election, and returns the scopes holding an admitted copy:
-// the winner plus every same-key copy it beats only on the FactID tiebreak
-// (equal SourceUpdatedAt instant, same lifecycle), so an equal-lastModified
-// tie keeps every tied copy's products and no StableID hash decides the
-// product set (#10735). The product path keeps a product only when its own
-// scope and generation is in this set; a product whose scope holds no
-// admitted copy is an orphan and drops.
+// newestCopyAfter election, and returns both the scopes holding an admitted
+// copy and the admitted observations themselves: the winner plus every
+// same-key copy it beats only on the FactID tiebreak (equal SourceUpdatedAt
+// instant, same lifecycle), so an equal-lastModified tie keeps every tied
+// copy's products and origin publish attribution without a StableID hash
+// deciding the set (#10735, #13187). The product path keeps a product only
+// when its own scope and generation is in this set; a product whose scope
+// holds no admitted copy is an orphan and drops.
 //
 // The election spans every native source, not NVD alone: a same-group copy of
 // another source with no same-key rival is its key's winner and admits its
@@ -281,7 +282,7 @@ func newestCopyAdvisoryInputs(
 // admitted are the single-copy groups that read exactly as before.
 func newestCopyAdmittedProductScopes(
 	native []supplychainmodel.ImpactCVE,
-) map[advisoryCopyScope]bool {
+) (map[advisoryCopyScope]bool, []supplychainmodel.ImpactCVE) {
 	var observations []supplychainmodel.ImpactCVE
 	for _, cve := range native {
 		if cve.UpstreamCopy {
@@ -290,7 +291,7 @@ func newestCopyAdmittedProductScopes(
 		observations = append(observations, cve)
 	}
 	if len(observations) == 0 {
-		return nil
+		return nil, nil
 	}
 	winner := make(map[advisoryCopyKey]int, len(observations))
 	for i, cve := range observations {
@@ -300,6 +301,7 @@ func newestCopyAdmittedProductScopes(
 		}
 	}
 	admitted := make(map[advisoryCopyScope]bool, len(observations))
+	var admittedObs []supplychainmodel.ImpactCVE
 	for key, wi := range winner {
 		for _, cve := range observations {
 			if (advisoryCopyKey{source: cve.Source, advisoryID: cve.AdvisoryID}) != key {
@@ -307,10 +309,11 @@ func newestCopyAdmittedProductScopes(
 			}
 			if newestCopyTiedOnWinnerInstant(cve, observations[wi]) {
 				admitted[advisoryCopyScope{scope: cve.ScopeID, generation: cve.GenerationID}] = true
+				admittedObs = append(admittedObs, cve)
 			}
 		}
 	}
-	return admitted
+	return admitted, admittedObs
 }
 
 // newestCopyTiedOnWinnerInstant reports whether candidate loses to the

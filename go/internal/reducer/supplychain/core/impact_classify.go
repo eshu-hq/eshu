@@ -216,19 +216,37 @@ func appendSupplyChainImpactIndexFindings(findings []SupplyChainImpactFinding, i
 		reduced := native
 		admissionActive := false
 		var admitted map[advisoryCopyScope]bool
+		var admittedOrigin supplyChainCVEGroup
 		if _, unreadable := index.unreadableCVEs[cveID]; !unreadable && !index.evidenceTruncated {
 			admissionActive = true
-			admitted = newestCopyAdmittedProductScopes(native.observations)
+			var admittedObs []supplychainmodel.ImpactCVE
+			admitted, admittedObs = newestCopyAdmittedProductScopes(native.observations)
+			admittedOrigin = supplyChainCVEGroup{cveID: reduced.cveID, observations: admittedObs}
 			reduced.observations = newestCopyCVEByRecord(native.observations)
 		}
 		representative, retraction := reduced.representative(), native.retraction(index)
 		severity := reduced.severityObservation(representative)
+		// The group-wide publish fallback: the highest-priority non-withdrawn
+		// observation with a parseable publish instant, else the
+		// representative (#13187).
+		fallbackPublish := reduced.publishObservation()
 		for _, product := range products {
 			if admissionActive && !admitted[advisoryCopyScope{scope: product.ScopeID, generation: product.GenerationID}] {
 				dropped++
 				continue
 			}
-			for _, finding := range classifySupplyChainImpactProducts(representative, severity, product, index) {
+			// The publish triple follows the product's admitted origin (including
+			// equal-SourceUpdatedAt tied copies) while identity and severity stay
+			// the representative's. With admission inactive (an unreadable sibling
+			// or a truncated load) the representative supplies the triple.
+			publish := representative
+			if admissionActive {
+				publish = fallbackPublish
+				if origin, ok := admittedOrigin.publishObservationForScope(advisoryCopyScope{scope: product.ScopeID, generation: product.GenerationID}); ok {
+					publish = origin
+				}
+			}
+			for _, finding := range classifySupplyChainImpactProducts(representative, severity, publish, product, index) {
 				finding.AdvisoryRetraction = retraction
 				findings = appendSupplyChainImpactFinding(findings, finding)
 			}
@@ -240,11 +258,11 @@ func appendSupplyChainImpactIndexFindings(findings []SupplyChainImpactFinding, i
 				continue
 			}
 			cpeKey := cpe.ProductKey(parsedCPE.Vendor, parsedCPE.Product)
-			for _, finding := range classifyMavenCPEDependencyFindings(representative, severity, product, parsedCPE, cpeKey, index) {
+			for _, finding := range classifyMavenCPEDependencyFindings(representative, severity, publish, product, parsedCPE, cpeKey, index) {
 				finding.AdvisoryRetraction = retraction
 				findings = appendSupplyChainImpactFinding(findings, finding)
 			}
-			for _, finding := range classifySSMHostCPEFindings(representative, severity, product, parsedCPE, cpeKey, index) {
+			for _, finding := range classifySSMHostCPEFindings(representative, severity, publish, product, parsedCPE, cpeKey, index) {
 				finding.AdvisoryRetraction = retraction
 				findings = appendSupplyChainImpactFinding(findings, finding)
 			}
@@ -256,6 +274,7 @@ func appendSupplyChainImpactIndexFindings(findings []SupplyChainImpactFinding, i
 func classifyMavenCPEDependencyFindings(
 	cve supplychainmodel.ImpactCVE,
 	severityObservation supplychainmodel.ImpactCVE,
+	publish supplychainmodel.ImpactCVE,
 	product supplychainmodel.AffectedProduct,
 	parsedCPE cpe.CPE23,
 	cpeKey string,
@@ -271,7 +290,7 @@ func classifyMavenCPEDependencyFindings(
 		if !ok {
 			continue
 		}
-		finding := baseSupplyChainImpactProductFinding(cve, severityObservation, product, index)
+		finding := baseSupplyChainImpactProductFinding(cve, severityObservation, publish, product, index)
 		finding.RepositoryID = strings.TrimSpace(entry.dep.RepositoryID)
 		finding.Ecosystem = "maven"
 		finding.PackageID = "maven://" + entry.groupID + "/" + entry.artifactID
@@ -305,6 +324,7 @@ func classifyMavenCPEDependencyFindings(
 func classifySSMHostCPEFindings(
 	cve supplychainmodel.ImpactCVE,
 	severityObservation supplychainmodel.ImpactCVE,
+	publish supplychainmodel.ImpactCVE,
 	product supplychainmodel.AffectedProduct,
 	parsedCPE cpe.CPE23,
 	cpeKey string,
@@ -320,7 +340,7 @@ func classifySSMHostCPEFindings(
 		if !ok {
 			continue
 		}
-		finding := baseSupplyChainImpactProductFinding(cve, severityObservation, product, index)
+		finding := baseSupplyChainImpactProductFinding(cve, severityObservation, publish, product, index)
 		finding.Ecosystem = "ssm"
 		finding.PackageID = rec.PackageID
 		finding.PackageName = rec.PackageName

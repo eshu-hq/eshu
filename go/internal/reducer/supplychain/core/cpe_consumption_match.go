@@ -59,6 +59,7 @@ type cpeConsumptionImpactPath struct {
 func appendConsumptionProductImpactFindings(
 	cve supplychainmodel.ImpactCVE,
 	severityObservation supplychainmodel.ImpactCVE,
+	publish supplychainmodel.ImpactCVE,
 	product supplychainmodel.AffectedProduct,
 	index supplyChainImpactIndex,
 	imagePathMissing []string,
@@ -69,7 +70,7 @@ func appendConsumptionProductImpactFindings(
 	}
 	out := make([]SupplyChainImpactFinding, 0, len(cpePaths))
 	for _, path := range cpePaths {
-		finding := baseSupplyChainImpactProductFinding(cve, severityObservation, product, index)
+		finding := baseSupplyChainImpactProductFinding(cve, severityObservation, publish, product, index)
 		if path.consumption.FactID != "" {
 			applyCPEConsumptionIdentity(&finding, path.consumption)
 			applySupplyChainConsumptionEvidence(&finding, path.consumption)

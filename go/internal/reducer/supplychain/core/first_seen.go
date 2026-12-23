@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
+	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
 // This file owns the durable finding first-seen stamp for eshu-hq/eshu#11031
@@ -278,6 +279,74 @@ func StampPrebuiltFindingPayloads(rows []factwrite.VersionedRow, stamps map[stri
 // classifier counts as an exclusion rather than zero-valuing into a lag.
 func ParsePublishInstant(raw string) (time.Time, bool) {
 	return parseAdvisoryInstant(raw)
+}
+
+// publishObservation returns the observation that supplies the finding's
+// publish triple (AdvisoryPublishedAt, AdvisoryUpdatedAt,
+// AdvisoryPublishSource) for eshu-hq/eshu#13187. It walks the same
+// source-priority ranking representative() uses
+// (advisorySourcePriority("", classifyAdvisorySource(...))) with the same
+// FactID tiebreak, but it skips withdrawn observations AND observations
+// whose PublishedAt is empty or unparseable, so a higher-ranked row without
+// a publish instant never blanks the finding's publish dates. When no
+// non-withdrawn observation carries a parseable PublishedAt it falls back to
+// the representative, so all-empty groups stay unparseable exactly as the
+// current behavior reads them. It never moves finding identity, severity,
+// fixed-version, or range selection: callers keep representative() for those.
+func (g supplyChainCVEGroup) publishObservation() supplychainmodel.ImpactCVE {
+	best := -1
+	bestRank := 0
+	for i, observation := range g.observations {
+		if strings.TrimSpace(observation.WithdrawnAt) != "" {
+			continue
+		}
+		if _, ok := ParsePublishInstant(observation.PublishedAt); !ok {
+			continue
+		}
+		rank := advisorySourcePriority("", classifyAdvisorySource(observation.Source, observation.AdvisoryID))
+		if best < 0 || rank < bestRank ||
+			(rank == bestRank && observation.FactID < g.observations[best].FactID) {
+			best = i
+			bestRank = rank
+		}
+	}
+	if best < 0 {
+		return g.representative()
+	}
+	return g.observations[best]
+}
+
+// publishObservationForScope returns the publish observation for one product's
+// admitted origin on the CPE path: the highest-priority non-withdrawn
+// observation with a parseable PublishedAt sharing the product's (ScopeID,
+// GenerationID). The scope match is by origin, never by hardcoded source
+// string, so whatever source emitted the admitted copy supplies the dates.
+// It reports false when no origin observation carries a parseable instant, so
+// the caller falls back to the group-wide publishObservation().
+func (g supplyChainCVEGroup) publishObservationForScope(scope advisoryCopyScope) (supplychainmodel.ImpactCVE, bool) {
+	best := -1
+	bestRank := 0
+	for i, observation := range g.observations {
+		if strings.TrimSpace(observation.WithdrawnAt) != "" {
+			continue
+		}
+		if observation.ScopeID != scope.scope || observation.GenerationID != scope.generation {
+			continue
+		}
+		if _, ok := ParsePublishInstant(observation.PublishedAt); !ok {
+			continue
+		}
+		rank := advisorySourcePriority("", classifyAdvisorySource(observation.Source, observation.AdvisoryID))
+		if best < 0 || rank < bestRank ||
+			(rank == bestRank && observation.FactID < g.observations[best].FactID) {
+			best = i
+			bestRank = rank
+		}
+	}
+	if best < 0 {
+		return supplychainmodel.ImpactCVE{}, false
+	}
+	return g.observations[best], true
 }
 
 // Publish cohort exclusion reasons. Each names a counted QA exclusion so a

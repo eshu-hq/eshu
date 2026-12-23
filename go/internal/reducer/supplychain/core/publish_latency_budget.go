@@ -26,6 +26,15 @@ import (
 // ClassifyPublishCohortSample (backfill-before-t0, no-stamp,
 // unparseable-publish, and publish-after-first-seen exclusions); this file
 // only judges an already-formed cohort's p50/p95 against its source budget.
+//
+// Structural NVD cohort note (eshu-hq/eshu#13187): NVD emits no
+// vulnerability.affected_package and ranks below GHSA/OSV/CVE List on
+// language ecosystems by design, so winner-level selected_publish_source =
+// 'nvd' credit exists only on the product/CPE path (and when higher-ranked
+// observations lack a parseable publish instant). The publish-metadata
+// selector (publishObservation in first_seen.go) implements this: the full
+// publish triple comes from that one observation, never mixed across
+// observations. nvd remains ObserveOnly with no numeric ceiling.
 
 // PublishLatencyTier names the approval tier of one source's latency budget:
 // Approved is a regression ceiling, Provisional is a per-finding baseline
