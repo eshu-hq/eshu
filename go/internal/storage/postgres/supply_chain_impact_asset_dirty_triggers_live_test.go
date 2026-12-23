@@ -56,6 +56,7 @@ var live11943Migrations = []string{
 	"supply_chain_impact_winners_supports_scope_capture",
 	"supply_chain_impact_winners_scope_capture_facts_and_supports",
 	"supply_chain_impact_finding_first_seen", "supply_chain_impact_winners_enrichment_first_carry",
+	"supply_chain_impact_winners_enrichment_first_carry_anchor",
 	"supply_chain_impact_supports_key_presence", "supply_chain_impact_supports_covering_winner_idx",
 	// #12366: UpsertImpactSupportRows names the typed known_exploited column,
 	// so migration 537 must land; the v2-index (538) and drop-v1 (539)

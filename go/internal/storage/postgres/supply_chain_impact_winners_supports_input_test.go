@@ -14,7 +14,11 @@ import (
 // TestWinnersMaintainerStatementsReadNoFactRecords proves every statement
 // the winners contract names reads the supports table and not fact_records:
 // after the PR-C write stop the finding facts are no longer written, so a
-// maintainer statement that still read them would read stale rows.
+// maintainer statement that still read them would read stale rows. This ban
+// covers contract/winner-computation statements; the enrichment first-carry
+// anchor claim sits outside the contract pin and is governed by
+// TestWinnersKeyedTickReadsFactRecordsOnlyForEnrichmentCarry plus
+// TestClaimSupplyChainImpactWinnersEnrichmentCarrySQLShape (#13189).
 func TestWinnersMaintainerStatementsReadNoFactRecords(t *testing.T) {
 	t.Parallel()
 
@@ -71,10 +75,14 @@ func TestWinnersSupportsInputReadsOnlyColumnsTheSupportsTableHas(t *testing.T) {
 	}
 }
 
-// TestWinnersKeyedTickReadsNoFactRecords runs one keyed tick against the phase
-// fake and proves no statement it executes names fact_records or the finding
-// fact kind.
-func TestWinnersKeyedTickReadsNoFactRecords(t *testing.T) {
+// TestWinnersKeyedTickReadsFactRecordsOnlyForEnrichmentCarry runs one keyed
+// tick against the phase fake and enforces the #13189 arbiter-refined
+// invariant: no statement in the tick names reducer_supply_chain_impact_finding,
+// and exactly one statement names fact_records — the enrichment first-carry
+// anchor claim (claimSupplyChainImpactWinnersEnrichmentCarryKeyedSQL), confined
+// to winner-local evidence_fact_ids on the supply_chain partition behind the
+// WITH changed AS MATERIALIZED unchanged-row pre-filter.
+func TestWinnersKeyedTickReadsFactRecordsOnlyForEnrichmentCarry(t *testing.T) {
 	t.Parallel()
 
 	tx := &phaseFakeTx{claimed: true, consumed: 3, identifier: 3, stored: 100, scanned: 187}
@@ -86,13 +94,36 @@ func TestWinnersKeyedTickReadsNoFactRecords(t *testing.T) {
 	if res.ChunkScannedCopies != 187 {
 		t.Errorf("ChunkScannedCopies = %d, want 187: the count must still reach the tick result", res.ChunkScannedCopies)
 	}
+	requiredCarryFragments := []string{
+		"INSERT INTO supply_chain_impact_winners_enrichment_first_carry",
+		"WITH changed AS MATERIALIZED",
+		"f.fact_id = ef.fact_id",
+		"f.domain_family = 'supply_chain'",
+		"f.fact_kind = changed.anchor_fact_kind",
+		"'vulnerability.epss_score'",
+		"'vulnerability.known_exploited'",
+		"changed.anchor_fact_kind IS NOT NULL",
+	}
+	carryExemptions := 0
 	for i, query := range tx.queries {
-		if strings.Contains(query, "fact_records") {
-			t.Errorf("keyed tick statement %d names fact_records:\n%s", i, query)
-		}
 		if strings.Contains(query, "reducer_supply_chain_impact_finding") {
 			t.Errorf("keyed tick statement %d names the finding fact kind:\n%s", i, query)
 		}
+		if query == claimSupplyChainImpactWinnersEnrichmentCarryKeyedSQL {
+			carryExemptions++
+			for _, frag := range requiredCarryFragments {
+				if !strings.Contains(query, frag) {
+					t.Errorf("keyed tick carry statement %d missing required anchor-safety fragment %q", i, frag)
+				}
+			}
+			continue
+		}
+		if strings.Contains(query, "fact_records") {
+			t.Errorf("keyed tick statement %d names fact_records:\n%s", i, query)
+		}
+	}
+	if carryExemptions != 1 {
+		t.Errorf("keyed tick carry exemptions = %d, want exactly 1 (claimSupplyChainImpactWinnersEnrichmentCarryKeyedSQL must run once per tick)", carryExemptions)
 	}
 }
 

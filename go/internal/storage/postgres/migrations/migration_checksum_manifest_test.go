@@ -986,6 +986,9 @@ var migrationShippedChecksums = map[string]string{
 	"551_vulnerability_nvd_baseline_controls.sql": "3ceec7e2b81cf9f09fc592dd397a1d7d4ce549d1e30b007029f33522544e3943",
 	// #10822 S1: claim columns for the repository retirement runner.
 	"552_repository_retirement_runner_claim.sql": "26aeb4991ddfdcfefbe5f707a540cca105dce1085db8e1f7d1625b2ae6e62d45",
+	// #13189: nullable stamp-time anchor columns on
+	// supply_chain_impact_winners_enrichment_first_carry.
+	"553_supply_chain_impact_winners_enrichment_first_carry_anchor.sql": "6cad85feb95c728bf97561528c6372afe4c48e60a43bdb101ee82d111d46ba2c",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition
