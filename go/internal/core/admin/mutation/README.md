@@ -50,7 +50,7 @@ scaffold keys each pool by the same operation name this package uses.
 | `DeadLetter`, `MountDeadLetter` | The terminal fact work item dead-letter (eshu-hq/eshu-api#323) |
 | `Skip`, `MountSkip` | The repository work item skip (eshu-hq/eshu-api#334) |
 | `Reindex`, `MountReindex` | The fleet and repository reindex request (eshu-hq/eshu-api#329) |
-| `RepositoryRetirements`, `MountRepositoryRetirements` | The operator repository retirement purge (eshu-hq/eshu-api#333) |
+| `RepositoryRetirements`, `MountRepositoryRetirements` | The operator repository retirement handoff (eshu-hq/eshu-api#333) |
 | `ScopeRetirements`, `MountScopeRetirements` | The operator standalone non-repository collector scope retirement (eshu-hq/eshu#12770) |
 | `NVDBaselineTripClose`, `MountNVDBaselineTripClose` | The operator close route for the durable NVD baseline trip latch (eshu-hq/eshu#11135) |
 | `AuditAppendGrants` | The manifest of the separate audit role |
@@ -71,7 +71,7 @@ Table rows are column-level, with one exception. PostgreSQL has no
 column-level DELETE, so a DELETE row names the table and no columns and
 renders as `GRANT DELETE ON TABLE "public"."t" TO "role"`. Refinalize and
 recover_generations hold one on the three tables core's refinalize
-transaction deletes from; repository_retirements on the 40 its route needs.
+transaction deletes from; repository_retirements on the one its fence needs.
 
 `workflow_retire_unclaimed` (POST `/api/v0/admin/workflow-retire-unclaimed`,
 audits):
@@ -213,7 +213,7 @@ column-level only; reindex holds a SELECT on a payload column.
 
 Standalone operation manifests:
 
-- `repository_retirements` (105 rows, 201 units, 40 DELETE rows, one sequence row; PG 18): [repository-retirements.md](repository-retirements.md).
+- `repository_retirements` (17 rows, 88 units, 1 DELETE row, one sequence row): [repository-retirements.md](repository-retirements.md).
 - `nvd_baseline_trip_close` (3 rows, 19 units, zero INSERT/DELETE/triggers): [nvd-baseline-trip-close.md](nvd-baseline-trip-close.md).
 
 ### Shared ledger rows

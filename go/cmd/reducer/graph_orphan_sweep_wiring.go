@@ -234,7 +234,7 @@ func scopeRetirementRunnerFor(
 const repositoryRetirementRunnerEnabledEnv = "ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED"
 
 // loadRepositoryRetirementRunnerEnabled reads the runner switch (default
-// false until the #10822 S5 cutover). A value that does not parse stops
+// true after the #10822 S5 cutover). A value that does not parse stops
 // startup with an error naming the variable.
 func loadRepositoryRetirementRunnerEnabled(getenv func(string) string) (bool, error) {
 	if getenv == nil {
@@ -242,7 +242,7 @@ func loadRepositoryRetirementRunnerEnabled(getenv func(string) string) (bool, er
 	}
 	raw := strings.TrimSpace(getenv(repositoryRetirementRunnerEnabledEnv))
 	if raw == "" {
-		return false, nil
+		return true, nil
 	}
 	enabled, err := strconv.ParseBool(raw)
 	if err != nil {
@@ -344,7 +344,7 @@ func (a retirementClaimedPurger) PurgeClaimedRetirement(
 // (2c), census (2z), purge/finalize (2e)] plus the deterministic graph
 // plan hash; the purge stage runs the lease-guarded single-transaction
 // purge behind the takeover safety window and completes the tombstone.
-// The switch stays default-off until S5.
+// The switch defaults on after S5; set false only to pause claims.
 func repositoryRetirementRunnerFor(
 	getenv func(string) string,
 	database db.ExecQueryer,

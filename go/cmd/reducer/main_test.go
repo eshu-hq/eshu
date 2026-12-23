@@ -51,7 +51,7 @@ func (stubCypherReader) RunSingle(_ context.Context, _ string, _ map[string]any)
 func TestBuildReducerServiceWiresDefaultRuntimeAndQueue(t *testing.T) {
 	t.Parallel()
 
-	database := &fakeReducerDB{}
+	database := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("buildReducerService() error = %v, want nil", err)
@@ -198,7 +198,7 @@ func TestBuildReducerServiceWiresDefaultRuntimeAndQueue(t *testing.T) {
 func TestBuildReducerServiceWiresSearchVectorBuildRunnerWhenLocalEmbedderEnabled(t *testing.T) {
 	t.Parallel()
 
-	database := &fakeReducerDB{}
+	database := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(
 		context.Background(),
 		database,
@@ -258,7 +258,7 @@ func TestBuildReducerServiceWiresSharedEdgeGroupBatchOverrides(t *testing.T) {
 	}
 	getenv := func(key string) string { return env[key] }
 
-	database := &fakeReducerDB{}
+	database := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(
 		context.Background(),
 		database,
@@ -294,7 +294,7 @@ func TestBuildReducerServiceWiresRepoDependencyRetractStatementTiming(t *testing
 	}
 	getenv := func(key string) string { return env[key] }
 
-	database := &fakeReducerDB{}
+	database := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(
 		context.Background(),
 		database,
@@ -325,7 +325,7 @@ func TestBuildReducerServiceWiresRepoDependencyRetractStatementTiming(t *testing
 func TestBuildReducerServiceWiresPostgresWorkloadIdentityWriter(t *testing.T) {
 	t.Parallel()
 
-	database := &fakeReducerDB{}
+	database := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("buildReducerService() error = %v, want nil", err)
@@ -369,7 +369,7 @@ func TestBuildReducerServiceWiresPostgresWorkloadIdentityWriter(t *testing.T) {
 func TestBuildReducerServiceWiresPostgresCloudAssetResolutionWriter(t *testing.T) {
 	t.Parallel()
 
-	database := &fakeReducerDB{}
+	database := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("buildReducerService() error = %v, want nil", err)
@@ -416,7 +416,7 @@ func TestBuildReducerServiceWiresPostgresCloudAssetResolutionWriter(t *testing.T
 func TestBuildReducerServiceWiresRetryConfigFromEnv(t *testing.T) {
 	t.Parallel()
 
-	database := &fakeReducerDB{}
+	database := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{}, postgres.NewSharedIntentStore(database), stubCypherReader{}, stubCypherReader{}, func(name string) string {
 		switch name {
 		case reducerRetryDelayEnv:

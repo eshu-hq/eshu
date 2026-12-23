@@ -6,7 +6,6 @@ package retirement
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"testing"
 
@@ -93,8 +92,7 @@ func outcomeCounts(t *testing.T, reader *sdkmetric.ManualReader) map[string]int6
 // terminalCounts sums the terminal outcomes: every marked repository
 // carries exactly one, so the funnel holds when terminals equal accepted.
 func terminalCounts(counts map[string]int64) int64 {
-	return counts[TriggerOutcomeCompleted] + counts[TriggerOutcomeBlocked] +
-		counts[TriggerOutcomeRefused] + counts[TriggerOutcomeFailed]
+	return counts[TriggerOutcomeRetiring] + counts[TriggerOutcomeRefused] + counts[TriggerOutcomeFailed]
 }
 
 // scriptedFencer is a fake phase-1 fence that records calls.
@@ -113,23 +111,7 @@ func (f *scriptedFencer) FenceRepository(_ context.Context, req pgstorage.FenceR
 	return f.next, f.err
 }
 
-// scriptedPurger is a fake narrowed purge that records calls.
-type scriptedPurger struct {
-	calls []pgstorage.PurgeRequest
-	order *[]string
-	next  pgstorage.PurgeResult
-	err   error
-}
-
-func (p *scriptedPurger) PurgeRetired(_ context.Context, req pgstorage.PurgeRequest) (pgstorage.PurgeResult, error) {
-	p.calls = append(p.calls, req)
-	if p.order != nil {
-		*p.order = append(*p.order, "purge")
-	}
-	return p.next, p.err
-}
-
-func triggerFixture() (*Trigger, *scriptedMarker, *scriptedFencer, *scriptedPurger) {
+func triggerFixture() (*Trigger, *scriptedMarker, *scriptedFencer) {
 	var order []string
 	marker := &scriptedMarker{order: &order, next: pgstorage.RetirementRecord{
 		RetirementID: "rr_trigger01", RepoID: "PARTITION:trigger-repo",
@@ -139,11 +121,8 @@ func triggerFixture() (*Trigger, *scriptedMarker, *scriptedFencer, *scriptedPurg
 	fencer := &scriptedFencer{order: &order, next: pgstorage.FenceResult{
 		RetirementIDs: []string{"rr_trigger01"}, RepoIDs: []string{"PARTITION:trigger-repo"},
 	}}
-	purger := &scriptedPurger{order: &order, next: pgstorage.PurgeResult{
-		Completed: []string{"PARTITION:trigger-repo"},
-	}}
-	trigger := &Trigger{Marker: marker, Fencer: fencer, Purger: purger}
-	return trigger, marker, fencer, purger
+	trigger := &Trigger{Marker: marker, Fencer: fencer}
+	return trigger, marker, fencer
 }
 
 func triggerInput() TriggerRequest {
@@ -158,10 +137,9 @@ func triggerInput() TriggerRequest {
 }
 
 // TestTriggerRunsMarkFencePurgeInOrder is the #8602 acceptance core: one
-// operator trigger marks, then fences, then purges, and the purge sees the
-// fenced repositories.
+// operator trigger marks, then fences, and returns retiring.
 func TestTriggerRunsMarkFencePurgeInOrder(t *testing.T) {
-	trigger, marker, fencer, purger := triggerFixture()
+	trigger, marker, fencer := triggerFixture()
 	result, err := trigger.TriggerRetirement(context.Background(), triggerInput())
 	if err != nil {
 		t.Fatalf("TriggerRetirement = %v, want nil", err)
@@ -172,17 +150,11 @@ func TestTriggerRunsMarkFencePurgeInOrder(t *testing.T) {
 	if len(fencer.calls) != 1 {
 		t.Fatalf("fence calls = %d, want 1", len(fencer.calls))
 	}
-	if len(purger.calls) != 1 {
-		t.Fatalf("purge calls = %d, want 1", len(purger.calls))
-	}
-	if got, want := *marker.order, []string{"mark", "fence", "purge"}; !slices.Equal(got, want) {
+	if got, want := *marker.order, []string{"mark", "fence"}; !slices.Equal(got, want) {
 		t.Fatalf("step order = %v, want %v", got, want)
 	}
-	if got := purger.calls[0].RepoIDs; !slices.Equal(got, []string{"PARTITION:trigger-repo"}) {
-		t.Fatalf("purge repos = %v, want the fenced repository", got)
-	}
-	if len(result.Repos) != 1 || result.Repos[0].Outcome != TriggerOutcomeCompleted {
-		t.Fatalf("result = %+v, want one completed repository", result)
+	if len(result.Repos) != 1 || result.Repos[0].Outcome != TriggerOutcomeRetiring {
+		t.Fatalf("result = %+v, want one retiring repository", result)
 	}
 	if result.Repos[0].RetirementID != "rr_trigger01" {
 		t.Fatalf("retirement id = %q, want rr_trigger01", result.Repos[0].RetirementID)
@@ -190,9 +162,9 @@ func TestTriggerRunsMarkFencePurgeInOrder(t *testing.T) {
 }
 
 // TestTriggerStopsBeforeFenceWhenMarkFails proves the fence never runs on an
-// unmarked repository: a mark error returns before any fence or purge call.
+// unmarked repository: a mark error returns before any fence call.
 func TestTriggerStopsBeforeFenceWhenMarkFails(t *testing.T) {
-	trigger, _, fencer, purger := triggerFixture()
+	trigger, _, fencer := triggerFixture()
 	boom := errors.New("retirement insert: connection refused")
 	trigger.Marker = &scriptedMarker{err: boom}
 	_, err := trigger.TriggerRetirement(context.Background(), triggerInput())
@@ -202,15 +174,12 @@ func TestTriggerStopsBeforeFenceWhenMarkFails(t *testing.T) {
 	if len(fencer.calls) != 0 {
 		t.Fatalf("fence calls = %d, want 0", len(fencer.calls))
 	}
-	if len(purger.calls) != 0 {
-		t.Fatalf("purge calls = %d, want 0", len(purger.calls))
-	}
 }
 
-// TestTriggerStopsBeforePurgeWhenFenceBlocked proves a fenced-before-purge
-// order: a fence refusal reports every repository refused and never purges.
+// TestTriggerStopsBeforePurgeWhenFenceBlocked proves a fence refusal
+// reports every repository refused.
 func TestTriggerStopsBeforePurgeWhenFenceBlocked(t *testing.T) {
-	trigger, _, _, purger := triggerFixture()
+	trigger, _, _ := triggerFixture()
 	trigger.Fencer = &scriptedFencer{err: &pgstorage.FenceBlockedError{
 		Reason: pgstorage.FenceReasonProjectorLeaseLive, RepoIDs: []string{"PARTITION:trigger-repo"},
 	}}
@@ -218,55 +187,13 @@ func TestTriggerStopsBeforePurgeWhenFenceBlocked(t *testing.T) {
 	if err == nil {
 		t.Fatal("err = nil, want the fence refusal")
 	}
-	if len(purger.calls) != 0 {
-		t.Fatalf("purge calls = %d, want 0", len(purger.calls))
-	}
 	if len(result.Repos) != 1 || result.Repos[0].Outcome != TriggerOutcomeRefused {
 		t.Fatalf("result = %+v, want one refused repository", result)
 	}
 }
 
-// TestTriggerReportsBlockedPurgeWithoutError proves the live-generation
-// refusal: a terminal_not_reached purge exit is a blocked outcome on the
-// result, not an error, and the fenced tombstone stays open for a later pass.
-func TestTriggerReportsBlockedPurgeWithoutError(t *testing.T) {
-	trigger, _, _, _ := triggerFixture()
-	trigger.Purger = &scriptedPurger{next: pgstorage.PurgeResult{
-		Blocked: []pgstorage.PurgeBlocked{{
-			RepoID: "PARTITION:trigger-repo", RetirementID: "rr_trigger01",
-			Reason: pgstorage.PurgeReasonTerminalNotReached, Statuses: "active:1",
-		}},
-	}}
-	result, err := trigger.TriggerRetirement(context.Background(), triggerInput())
-	if err != nil {
-		t.Fatalf("TriggerRetirement = %v, want nil for a designed blocked exit", err)
-	}
-	if len(result.Repos) != 1 || result.Repos[0].Outcome != TriggerOutcomeBlocked {
-		t.Fatalf("result = %+v, want one blocked repository", result)
-	}
-	if result.Repos[0].BlockedReason != pgstorage.PurgeReasonTerminalNotReached {
-		t.Fatalf("blocked reason = %q, want terminal_not_reached", result.Repos[0].BlockedReason)
-	}
-}
-
-// TestTriggerSurfacesUnfencedPurgeRefusal proves an unfenced repository
-// still refuses: a purge with no open tombstone is a failed outcome plus the
-// purger's error, never a silent completion.
-func TestTriggerSurfacesUnfencedPurgeRefusal(t *testing.T) {
-	trigger, marker, _, _ := triggerFixture()
-	marker.next = pgstorage.RetirementRecord{}
-	trigger.Purger = &scriptedPurger{err: fmt.Errorf("retirement purge %s: no open tombstone", "PARTITION:trigger-repo")}
-	result, err := trigger.TriggerRetirement(context.Background(), triggerInput())
-	if err == nil {
-		t.Fatal("err = nil, want the unfenced purge refusal")
-	}
-	if len(result.Repos) != 1 || result.Repos[0].Outcome != TriggerOutcomeFailed {
-		t.Fatalf("result = %+v, want one failed repository", result)
-	}
-}
-
 // TestTriggerValidatesRequest proves malformed operator input never reaches
-// the store: every invalid shape returns before any mark, fence, or purge.
+// the store: every invalid shape returns before any mark or fence.
 func TestTriggerValidatesRequest(t *testing.T) {
 	cases := map[string]func(*TriggerRequest){
 		"no repositories": func(r *TriggerRequest) { r.Retirements = nil },
@@ -276,13 +203,13 @@ func TestTriggerValidatesRequest(t *testing.T) {
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
-			trigger, marker, fencer, purger := triggerFixture()
+			trigger, marker, fencer := triggerFixture()
 			in := triggerInput()
 			mutate(&in)
 			if _, err := trigger.TriggerRetirement(context.Background(), in); err == nil {
 				t.Fatal("err = nil, want a validation error")
 			}
-			if len(marker.calls)+len(fencer.calls)+len(purger.calls) != 0 {
+			if len(marker.calls)+len(fencer.calls) != 0 {
 				t.Fatal("store saw calls for invalid input")
 			}
 		})
@@ -293,7 +220,7 @@ func TestTriggerValidatesRequest(t *testing.T) {
 // the mark returns an existing row id instead of the requested one, the
 // result reports the retry as a duplicate of the open retirement.
 func TestTriggerMarksDuplicateOnResumedRow(t *testing.T) {
-	trigger, marker, fencer, _ := triggerFixture()
+	trigger, marker, fencer := triggerFixture()
 	marker.next.RetirementID = "rr_existing09"
 	// A same-key retry resumes the open row at every step: the fence
 	// marker shares the tombstone insert, so it returns the resumed row
@@ -316,7 +243,7 @@ func TestTriggerMarksDuplicateOnResumedRow(t *testing.T) {
 // no repository gains a terminal count.
 func TestTriggerValidationFailureCountsNothing(t *testing.T) {
 	inst, reader := countingInstruments(t)
-	trigger, _, _, _ := triggerFixture()
+	trigger, _, _ := triggerFixture()
 	trigger.Instruments = inst
 	in := triggerInput()
 	in.Reason = "  "
@@ -331,20 +258,19 @@ func TestTriggerValidationFailureCountsNothing(t *testing.T) {
 // TestTriggerSameKeyRetryPreservesFunnel drives the partial failure and its
 // same-key retry through one reader: the first attempt marks repository A
 // and fails on B (accepted 1, failed 1); the retry resumes A's open row,
-// marks B, and completes both. Cumulative accepted must equal cumulative
+// marks B, and returns retiring for both. Cumulative accepted must equal cumulative
 // terminals, or the funnel observably diverges across the retry.
 func TestTriggerSameKeyRetryPreservesFunnel(t *testing.T) {
 	inst, reader := countingInstruments(t)
 	boom := errors.New("retirement insert: connection refused")
 
-	// Attempt one: A marks, B fails. Fence and purge must not run.
+	// Attempt one: A marks, B fails. Fence must not run.
 	first := &Trigger{
 		Marker: &scriptedMarker{
 			next:      pgstorage.RetirementRecord{RetirementID: "rr_part01", State: pgstorage.RetirementStatePending},
 			failRepos: map[string]error{"PARTITION:part-repo-b": boom},
 		},
 		Fencer:      &scriptedFencer{},
-		Purger:      &scriptedPurger{},
 		Instruments: inst,
 	}
 	if _, err := first.TriggerRetirement(context.Background(), twoRepoInput()); !errors.Is(err, boom) {
@@ -352,7 +278,7 @@ func TestTriggerSameKeyRetryPreservesFunnel(t *testing.T) {
 	}
 
 	// Attempt two (same key): A resumes its open row, B marks, then fence
-	// and purge complete both repositories.
+	// and fence returns retiring for both repositories.
 	retry := &Trigger{
 		Marker: &scriptedMarker{records: map[string]pgstorage.RetirementRecord{
 			"PARTITION:part-repo-a": {RetirementID: "rr_existing_a", State: pgstorage.RetirementStatePending},
@@ -361,9 +287,6 @@ func TestTriggerSameKeyRetryPreservesFunnel(t *testing.T) {
 		Fencer: &scriptedFencer{next: pgstorage.FenceResult{
 			RetirementIDs: []string{"rr_existing_a", "rr_part02"},
 			RepoIDs:       []string{"PARTITION:part-repo-a", "PARTITION:part-repo-b"},
-		}},
-		Purger: &scriptedPurger{next: pgstorage.PurgeResult{
-			Completed: []string{"PARTITION:part-repo-a", "PARTITION:part-repo-b"},
 		}},
 		Instruments: inst,
 	}
@@ -375,15 +298,15 @@ func TestTriggerSameKeyRetryPreservesFunnel(t *testing.T) {
 		t.Fatal("Duplicate = false, want true for the resumed open row")
 	}
 	if len(result.Repos) != 2 {
-		t.Fatalf("repos = %+v, want both repositories completed", result.Repos)
+		t.Fatalf("repos = %+v, want both repositories", result.Repos)
 	}
 
 	counts := outcomeCounts(t, reader)
 	if got, want := counts[TriggerOutcomeAccepted], int64(3); got != want {
 		t.Fatalf("accepted = %d, want %d (first attempt plus both retry marks)", got, want)
 	}
-	if got, want := counts[TriggerOutcomeCompleted], int64(2); got != want {
-		t.Fatalf("completed = %d, want %d", got, want)
+	if got, want := counts[TriggerOutcomeRetiring], int64(2); got != want {
+		t.Fatalf("retiring = %d, want %d", got, want)
 	}
 	if got, want := counts[TriggerOutcomeFailed], int64(1); got != want {
 		t.Fatalf("failed = %d, want %d (only the first attempt's marked repository)", got, want)
@@ -395,7 +318,7 @@ func TestTriggerSameKeyRetryPreservesFunnel(t *testing.T) {
 	// Conflict arm (#8614): the first attempt marks repository A and meets
 	// B's foreign open row under a different key, so both entries report
 	// refused. The retry runs after that foreign row resolves: A resumes
-	// its open row, B marks fresh, and fence plus purge complete both.
+	// its open row, B marks fresh, and fence returns retiring for both.
 	conflictInst, conflictReader := countingInstruments(t)
 	conflictFirst := &Trigger{
 		Marker: &scriptedMarker{
@@ -403,7 +326,6 @@ func TestTriggerSameKeyRetryPreservesFunnel(t *testing.T) {
 			failRepos: map[string]error{"PARTITION:part-repo-b": pgstorage.ErrRetirementAlreadyOpen},
 		},
 		Fencer:      &scriptedFencer{},
-		Purger:      &scriptedPurger{},
 		Instruments: conflictInst,
 	}
 	conflictPartial, err := conflictFirst.TriggerRetirement(context.Background(), twoRepoInput())
@@ -423,9 +345,6 @@ func TestTriggerSameKeyRetryPreservesFunnel(t *testing.T) {
 			RetirementIDs: []string{"rr_existing_a", "rr_part02"},
 			RepoIDs:       []string{"PARTITION:part-repo-a", "PARTITION:part-repo-b"},
 		}},
-		Purger: &scriptedPurger{next: pgstorage.PurgeResult{
-			Completed: []string{"PARTITION:part-repo-a", "PARTITION:part-repo-b"},
-		}},
 		Instruments: conflictInst,
 	}
 	conflictResult, err := conflictRetry.TriggerRetirement(context.Background(), twoRepoInput())
@@ -436,9 +355,9 @@ func TestTriggerSameKeyRetryPreservesFunnel(t *testing.T) {
 		t.Fatal("conflict retry Duplicate = false, want true for the resumed open row")
 	}
 	if len(conflictResult.Repos) != 2 ||
-		conflictResult.Repos[0].Outcome != TriggerOutcomeCompleted ||
-		conflictResult.Repos[1].Outcome != TriggerOutcomeCompleted {
-		t.Fatalf("conflict retry repos = %+v, want both repositories completed", conflictResult.Repos)
+		conflictResult.Repos[0].Outcome != TriggerOutcomeRetiring ||
+		conflictResult.Repos[1].Outcome != TriggerOutcomeRetiring {
+		t.Fatalf("conflict retry repos = %+v, want both repositories retiring", conflictResult.Repos)
 	}
 	conflictCounts := outcomeCounts(t, conflictReader)
 	if got, want := conflictCounts[TriggerOutcomeAccepted], int64(3); got != want {
@@ -447,8 +366,8 @@ func TestTriggerSameKeyRetryPreservesFunnel(t *testing.T) {
 	if got, want := conflictCounts[TriggerOutcomeRefused], int64(1); got != want {
 		t.Fatalf("conflict refused = %d, want %d (only the first attempt's marked repository)", got, want)
 	}
-	if got, want := conflictCounts[TriggerOutcomeCompleted], int64(2); got != want {
-		t.Fatalf("conflict completed = %d, want %d", got, want)
+	if got, want := conflictCounts[TriggerOutcomeRetiring], int64(2); got != want {
+		t.Fatalf("conflict retiring = %d, want %d", got, want)
 	}
 	if got, want := terminalCounts(conflictCounts), conflictCounts[TriggerOutcomeAccepted]; got != want {
 		t.Fatalf("conflict terminals = %d, accepted = %d: same-key retry broke the funnel", got, want)

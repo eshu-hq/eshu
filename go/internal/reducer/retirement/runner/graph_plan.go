@@ -46,6 +46,7 @@ const (
 	StepG5Workload             = "g5w_workload"
 	StepG5ScopeNodes           = "g5s_scope_nodes"
 	StepG5Parameter            = "g5p_parameter"
+	StepG5RepoOutgoingEdges    = "g5r_repository_outgoing_edges"
 	StepG6Demote               = "g6_repository_demote"
 	StepCensus                 = "census"
 	FailureClassGraphResidue   = "graph_residue_remaining"
@@ -144,6 +145,10 @@ var graphRetractSteps = []GraphStep{
 	},
 	{Name: StepG5ScopeNodes, Kind: GraphStepStatements},
 	{Name: StepG5Parameter, Kind: GraphStepParameter},
+	{
+		Name: StepG5RepoOutgoingEdges, Kind: GraphStepStatements,
+		Domains: []reducercontract.Domain{reducercontract.DomainAdvisoryGroupProjection, reducercontract.DomainPackageSourceCorrelation},
+	},
 	{Name: StepG6Demote, Kind: GraphStepStatements},
 }
 

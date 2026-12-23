@@ -383,7 +383,6 @@ func NewCoreAdminRetirementHandler(
 		Triggerer: &retirement.Trigger{
 			Marker:      pgstatus.NewRetirementStore(writerHandle),
 			Fencer:      pgstatus.NewRetirementFencer(writerHandle, writerHandle).WithGoEvidenceFencer(newGoEvidenceFencer(writerHandle, instruments)),
-			Purger:      pgstatus.NewRetirementPurger(writerHandle, writerHandle),
 			Instruments: instruments,
 			Audit:       audit,
 		},

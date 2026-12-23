@@ -209,7 +209,7 @@ var cutoverPersistenceVocabulary = map[string]bool{
 	"writer: bootstrap stores":                                                                                                                                            true,
 	"writer: terminal-failure ack store + replay ledger":                                                                                                                  true,
 	"writer: sign-in-policy store":                                                                                                                                        true,
-	"writer: retirement marker/fencer/purger stores":                                                                                                                      true,
+	"writer: retirement marker/fencer stores":                                                                                                                             true,
 	"writer: standalone scope retirement store (mark+fence and status readback)":                                                                                          true,
 	"writer: VulnerabilitySuppressionMutationStore (suppressions only)":                                                                                                   true,
 	"none (pure function of the request body; no store reads or writes)":                                                                                                  true,

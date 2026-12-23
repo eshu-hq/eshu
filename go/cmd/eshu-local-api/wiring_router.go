@@ -388,8 +388,8 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 		scopes:  pgstatus.NewIngestionStore(pgstatus.SQLDB{DB: writer}),
 	}
 	// Operator-driven repository retirement trigger (#8602): the only
-	// production wiring of the tombstone mark, the phase-1 fence, and the
-	// narrowed purge. The API writer backs all three steps; the trigger
+	// production wiring of the tombstone mark and phase-1 fence. The API
+	// writer backs both steps; the trigger
 	// travels through the versioned #8872 retirement admission contract.
 	retirementDB := pgstatus.SQLDB{DB: writer}
 	router.AdminRetirement = newRetirementHandler(
@@ -397,7 +397,6 @@ func newRouterWithSemanticEmbeddingWithReadStore(
 		&retirement.Trigger{
 			Marker:      pgstatus.NewRetirementStore(retirementDB),
 			Fencer:      pgstatus.NewRetirementFencer(retirementDB, retirementDB).WithGoEvidenceFencer(newGoEvidenceFencer(retirementDB, instruments)),
-			Purger:      pgstatus.NewRetirementPurger(retirementDB, retirementDB),
 			Instruments: instruments,
 			Audit:       adminRecoveryAuditAppender(governanceAudit),
 		},

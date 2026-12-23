@@ -205,7 +205,12 @@ func TestBuildReducerServiceWiresCloudSecurityFindingGraphReader(t *testing.T) {
 	service, err := buildReducerService(
 		context.Background(), database, stubGraphExecutor{}, stubCypherExecutor{},
 		postgres.NewSharedIntentStore(database), stubCypherReader{}, graph,
-		obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil,
+		obligationConsumerDisabledGetenv(func(key string) string {
+			if key == repositoryRetirementRunnerEnabledEnv {
+				return "false"
+			}
+			return ""
+		}), nil, nil, nil, nil,
 	)
 	if err != nil {
 		t.Fatalf("buildReducerService() error = %v, want nil", err)

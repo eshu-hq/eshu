@@ -24,19 +24,20 @@ func (execQueryerOnlyDB) QueryContext(context.Context, string, ...any) (db.Rows,
 	return nil, nil
 }
 
-// TestRepositoryRetirementRunnerIsOffByDefault pins the #10822 S1 gate:
-// without the env switch (or with it false) the reducer builds no runner,
-// so the claim store is never constructed against the database and issues
-// no SQL (refusingDatabase fails the test on any statement).
+// TestRepositoryRetirementRunnerIsOffByDefault pins the #10822 S5 cutover:
+// without the env switch the reducer builds the runner; explicit false/0
+// builds no runner and issues no SQL.
 func TestRepositoryRetirementRunnerIsOffByDefault(t *testing.T) {
 	runner, err := repositoryRetirementRunnerFor(envMap(nil), refusingDatabase{t}, graphadapter.Deps{}, nil, nil, nil)
-	if err != nil || runner != nil {
-		t.Fatalf("no-env runner = %v, %v; want nil, nil (switch must default off)", runner, err)
+	if err != nil || runner == nil || len(runner.Stages) != 5 {
+		t.Fatalf("no-env runner = %v, %v; want 5-stage runner (switch defaults on)", runner, err)
 	}
-	off := envMap(map[string]string{repositoryRetirementRunnerEnabledEnv: "false"})
-	runner, err = repositoryRetirementRunnerFor(off, refusingDatabase{t}, graphadapter.Deps{}, nil, nil, nil)
-	if err != nil || runner != nil {
-		t.Fatalf("off runner = %v, %v; want nil, nil", runner, err)
+	for _, v := range []string{"false", "0"} {
+		off := envMap(map[string]string{repositoryRetirementRunnerEnabledEnv: v})
+		runner, err = repositoryRetirementRunnerFor(off, refusingDatabase{t}, graphadapter.Deps{}, nil, nil, nil)
+		if err != nil || runner != nil {
+			t.Fatalf("off (%s) runner = %v, %v; want nil, nil", v, runner, err)
+		}
 	}
 }
 

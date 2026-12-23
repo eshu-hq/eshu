@@ -120,6 +120,12 @@ CREATE (ra)-[:RUNS_PIPELINE]->(cra)
 CREATE (ra)-[:RUNS_PIPELINE]->(cda)
 CREATE (saa)-[:FLAGS_REPOSITORY]->(ra)
 CREATE (rb)-[:RUNS_PIPELINE]->(crb)
+CREATE (ag:AdvisoryGroup {id: $advisoryGroup})
+CREATE (pkg:Package {id: $pkgID})
+CREATE (ra)-[:AFFECTED_BY]->(ag)
+CREATE (rb)-[:AFFECTED_BY]->(ag)
+CREATE (ra)-[:PUBLISHES]->(pkg)
+CREATE (rb)-[:PUBLISHES]->(pkg)
 CREATE (rb)-[dep:DEPENDS_ON {evidence_source: 'other/canonical'}]->(ra)
 CREATE (ra)-[def:DEFINES {evidence_source: 'reducer/workload'}]->(wa)
 CREATE (wa)-[uses:USES {evidence_source: 'reducer/workload-cloud'}]->(ea)
@@ -138,6 +144,7 @@ CREATE (wib:WorkItem {uid: $workItemLive, scope_id: $scopeLive, evidence_source:
 		"wlA": "wl-a-" + tag, "wliA": "wli-a-" + tag, "epA": "ep-a-" + tag, "wlB": "wl-b-" + tag,
 		"runA": "run-a-" + tag, "deployA": "deploy-a-" + tag, "alertA": "alert-a-" + tag, "runB": "run-b-" + tag,
 		"scopeRetired": scopeRetired, "scopeLive": scopeLive, "docURL": docURL,
+		"advisoryGroup": "ag-" + tag, "pkgID": "pkg-" + tag,
 		"docRetired": "doc-a-" + tag, "docLive": "doc-b-" + tag, "alertRule": "alert-rule-" + tag,
 		"workItemRetired": "wi-a-" + tag, "workItemLive": "wi-b-" + tag,
 		"docEvidence": docgraph.EvidenceSourceDocument, "bridgeEvidence": docgraph.EvidenceSourceAlertRule,
@@ -169,6 +176,8 @@ CREATE (wib:WorkItem {uid: $workItemLive, scope_id: $scopeLive, evidence_source:
 				Parameters: map[string]any{"scopes": []string{scopeRetired, scopeLive}},
 			})
 		}
+		_ = runner.runCypherSingle(cleanupCtx, Statement{Cypher: `MATCH (n:AdvisoryGroup) WHERE n.id = $id DETACH DELETE n`, Parameters: map[string]any{"id": "ag-" + tag}})
+		_ = runner.runCypherSingle(cleanupCtx, Statement{Cypher: `MATCH (n:Package) WHERE n.id = $id DETACH DELETE n`, Parameters: map[string]any{"id": "pkg-" + tag}})
 		_ = runner.runCypherSingle(cleanupCtx, Statement{
 			Cypher:     `MATCH (n:AlertRule) WHERE n.runbook_url = $url DETACH DELETE n`,
 			Parameters: map[string]any{"url": docURL},
@@ -232,6 +241,16 @@ CREATE (wib:WorkItem {uid: $workItemLive, scope_id: $scopeLive, evidence_source:
 				t.Fatalf("G5p %s: %v", repoID, err)
 			}
 		}
+		// G5R: outgoing Repository edges G6 would leave behind.
+		g5r, err := BuildRetirementRepositoryOutgoingEdgeRetractStatements(repoID)
+		if err != nil {
+			t.Fatalf("G5R build %s: %v", repoID, err)
+		}
+		for _, stmt := range g5r {
+			if err := exec.Execute(ctx, stmt); err != nil {
+				t.Fatalf("G5R %s: %v", repoID, err)
+			}
+		}
 		// G6: demote, never delete.
 		g6, err := BuildRetirementRepositoryDemoteStatement(repoID, retirementID)
 		if err != nil {
@@ -277,6 +296,11 @@ CREATE (wib:WorkItem {uid: $workItemLive, scope_id: $scopeLive, evidence_source:
 			t.Fatalf("P10 node census %s = %d, want 0", repoID, got)
 		}
 	}
+	// G5R: retired repo has zero outgoing edges; targets + sibling survive.
+	assertRetirementBoltCount(t, ctx, runner, `MATCH (r:Repository {id: $repo_id})-[rel]->() RETURN count(rel) AS count`, map[string]any{"repo_id": repoRetired}, 0, "G5R repository_outgoing_edges")
+	assertRetirementBoltCount(t, ctx, runner, `MATCH (r:Repository {id: $repo_id})-[rel:AFFECTED_BY|PUBLISHES]->() RETURN count(rel) AS count`, map[string]any{"repo_id": repoLive}, 2, "G5R sibling outgoing survive")
+	assertRetirementBoltCount(t, ctx, runner, `MATCH (n:AdvisoryGroup {id: $id}) RETURN count(n) AS count`, map[string]any{"id": "ag-" + tag}, 1, "G5R AdvisoryGroup survives")
+	assertRetirementBoltCount(t, ctx, runner, `MATCH (n:Package {id: $id}) RETURN count(n) AS count`, map[string]any{"id": "pkg-" + tag}, 1, "G5R Package survives")
 	// The demoted node keeps only the other repository's incoming edge.
 	edgeRows, err := runner.runCypher(ctx,
 		`MATCH (r:Repository {id: $repo_id})-[x]-() RETURN type(x) AS typ, x.evidence_source AS evidence_source, count(x) AS count`,

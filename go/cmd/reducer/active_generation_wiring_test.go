@@ -19,7 +19,7 @@ import (
 func TestBuildReducerServiceWiresActiveGenerationRebind(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeReducerDB{}
+	db := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(
 		context.Background(),
 		db,

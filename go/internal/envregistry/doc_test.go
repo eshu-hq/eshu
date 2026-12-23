@@ -341,19 +341,18 @@ func TestDefaultRegistryIncludesRelationshipSweepResolvedTable(t *testing.T) {
 }
 
 // TestDefaultRegistryIncludesRepositoryRetirementRunnerEnabled pins that the
-// S1 repository retirement runner flag stays default-false and test-only until
-// S5 (#10822 Slice S1).
+// S5 repository retirement runner flag is default-true after cutover.
 func TestDefaultRegistryIncludesRepositoryRetirementRunnerEnabled(t *testing.T) {
 	t.Parallel()
 	entry, ok := Default().Lookup("ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED")
 	if !ok {
 		t.Fatal("ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED missing from default registry")
 	}
-	if entry.Type != VarBool || entry.Subsystem != "reducer" || entry.Default != "false" {
-		t.Fatalf("entry = (%q, %q, %q), want (bool, reducer, false)", entry.Type, entry.Subsystem, entry.Default)
+	if entry.Type != VarBool || entry.Subsystem != "reducer" || entry.Default != "true" {
+		t.Fatalf("entry = (%q, %q, %q), want (bool, reducer, true)", entry.Type, entry.Subsystem, entry.Default)
 	}
-	if !strings.Contains(entry.Description, "Off by default and test-only until the S5 cutover") {
-		t.Fatalf("description %q missing S5 test-only guardrail", entry.Description)
+	if !strings.Contains(entry.Description, "Enabled by default after the S5 cutover") {
+		t.Fatalf("description %q missing S5 default-on note", entry.Description)
 	}
 	if !strings.Contains(entry.Description, "eshu_dp_repository_retirement_runner_stages_total") {
 		t.Fatalf("description %q missing S2 stages counter", entry.Description)

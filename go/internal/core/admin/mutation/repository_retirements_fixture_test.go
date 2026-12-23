@@ -4,9 +4,7 @@
 package mutation_test
 
 import (
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"maps"
 	"strings"
 	"testing"
@@ -54,7 +52,7 @@ var seededTables = map[string]string{
 // entity (whose insert marks the repository infra-dirty), a reindex request,
 // a shared intent, a relationship generation and an impact pass-state row. It
 // plants no consumption dirty mark: the cascade's fact_records trigger writes
-// one per scope, as the table owner, and the purge deletes them.
+// one per scope, as the table owner, when the runner later purges.
 func (db *liveDatabase) seedRetirement(t *testing.T, p string) retirementSeed {
 	t.Helper()
 	now := time.Now().UTC()
@@ -156,24 +154,6 @@ FROM repository_retirements WHERE repo_id = $1`, s.repo).Scan(&n, &state); err !
 	return state
 }
 
-// ledger reads the completed tombstone's rows_deleted ledger.
-func (db *liveDatabase) ledger(t *testing.T, s retirementSeed) map[string]int {
-	t.Helper()
-	var raw []byte
-	err := db.admin.QueryRowContext(db.ctx, `SELECT rows_deleted FROM repository_retirements WHERE repo_id = $1`, s.repo).Scan(&raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		t.Fatalf("read ledger: %v", err)
-	}
-	out := map[string]int{}
-	if err := json.Unmarshal(raw, &out); err != nil {
-		t.Fatalf("decode ledger %s: %v", raw, err)
-	}
-	return out
-}
-
 // supersededGenerations counts the seed's superseded generations.
 func (db *liveDatabase) supersededGenerations(t *testing.T, s retirementSeed) int {
 	t.Helper()
@@ -186,8 +166,8 @@ func (db *liveDatabase) supersededGenerations(t *testing.T, s retirementSeed) in
 }
 
 // retirementStage names how far a failed request got, from durable state
-// alone: "catalog or mark" (no tombstone), "fence" (an open tombstone and no
-// superseded generation) or "purge" (a fenced repository whose rows remain).
+// alone: "catalog or mark" (no tombstone) or "fence" (an open tombstone;
+// the fence transaction rolled back, so no generation is superseded).
 func (db *liveDatabase) retirementStage(t *testing.T, s retirementSeed) string {
 	t.Helper()
 	switch tomb := db.tombstone(t, s); {
@@ -195,24 +175,68 @@ func (db *liveDatabase) retirementStage(t *testing.T, s retirementSeed) string {
 		return "catalog or mark"
 	case tomb != "pending/fenced":
 		t.Fatalf("tombstone %s after a denied request, want pending/fenced", tomb)
-	case db.supersededGenerations(t, s) == 0:
-		return "fence"
+	case db.supersededGenerations(t, s) != 0:
+		t.Fatalf("denied fence superseded generations; the fence must roll back whole")
 	}
-	return "purge"
+	return "fence"
 }
 
-// requireRetired fails unless every seeded row is gone and the tombstone is
-// complete/done.
-func requireRetired(t *testing.T, db *liveDatabase, s retirementSeed) {
+// requireFencedRetiring fails unless the API handoff state holds: one
+// pending/fenced tombstone with fenced_at set and graph scopes captured,
+// ingestion_scopes rows intact with active_generation_id NULL, both
+// generations superseded, and no seeded content row purged.
+func requireFencedRetiring(t *testing.T, db *liveDatabase, s retirementSeed, before map[string]int) {
 	t.Helper()
-	if tomb := db.tombstone(t, s); tomb != "complete/done" {
-		t.Fatalf("tombstone of %s = %q, want complete/done", s.repo, tomb)
+	if tomb := db.tombstone(t, s); tomb != "pending/fenced" {
+		t.Fatalf("tombstone of %s = %q, want pending/fenced", s.repo, tomb)
 	}
-	for table, n := range db.seededCounts(t, s) {
-		if n != 0 {
-			t.Fatalf("%s still holds %d rows of %s after the retirement", table, n, s.repo)
+	var fenced bool
+	var scopeIDs string
+	if err := db.admin.QueryRowContext(db.ctx, `SELECT fenced_at IS NOT NULL, coalesce(graph_scope_ids::text, '')
+FROM repository_retirements WHERE repo_id = $1`, s.repo).Scan(&fenced, &scopeIDs); err != nil {
+		t.Fatalf("read fenced state: %v", err)
+	}
+	if !fenced {
+		t.Fatalf("tombstone of %s has fenced_at NULL after a 202", s.repo)
+	}
+	for _, sc := range s.scopes() {
+		if !strings.Contains(scopeIDs, sc) {
+			t.Fatalf("graph_scope_ids %q does not capture %q", scopeIDs, sc)
 		}
 	}
+	var activePtr int
+	if err := db.admin.QueryRowContext(db.ctx, `SELECT count(*) FROM ingestion_scopes
+WHERE scope_id = ANY($1) AND active_generation_id IS NOT NULL`, s.scopes()).Scan(&activePtr); err != nil {
+		t.Fatalf("read active pointers: %v", err)
+	}
+	if activePtr != 0 {
+		t.Fatalf("%d scopes of %s still carry an active generation after the fence", activePtr, s.repo)
+	}
+	if got := db.supersededGenerations(t, s); got != 2 {
+		t.Fatalf("superseded generations of %s = %d, want 2", s.repo, got)
+	}
+	after := db.seededCounts(t, s)
+	// The fence deletes reindex requests; every other seeded row survives.
+	if after["repository_reindex_requests"] != 0 {
+		t.Fatalf("repository_reindex_requests rows of %s = %d after the fence, want 0", s.repo, after["repository_reindex_requests"])
+	}
+	for table, n := range after {
+		if table == "repository_reindex_requests" {
+			continue
+		}
+		if before != nil && n != before[table] {
+			t.Fatalf("%s rows of %s went from %d to %d: the API must purge nothing", table, s.repo, before[table], n)
+		}
+		if n == 0 && table == "ingestion_scopes" {
+			t.Fatalf("ingestion_scopes rows of %s are gone after the handoff", s.repo)
+		}
+	}
+}
+
+// requireRetired is the handoff outcome: fenced and retiring, nothing purged.
+func requireRetired(t *testing.T, db *liveDatabase, s retirementSeed) {
+	t.Helper()
+	requireFencedRetiring(t, db, s, nil)
 }
 
 // requireNothingPurged fails unless every seeded row is still present and no
@@ -248,28 +272,14 @@ func retirementOutcomes(r adminReply) map[string]string {
 	return out
 }
 
-// retirementBlockedReason returns the blocked_reason of the entry for repo,
-// empty when the entry has none.
-func retirementBlockedReason(r adminReply, repo string) string {
-	entries, _ := r.body["retirements"].([]any)
-	for _, raw := range entries {
-		entry, _ := raw.(map[string]any)
-		if id, _ := entry["repository_id"].(string); id == repo {
-			reason, _ := entry["blocked_reason"].(string)
-			return reason
-		}
-	}
-	return ""
-}
-
 // requireCompleted fails unless r is a 202 whose duplicate flag is dup and
-// that names every seed completed.
+// that names every seed retiring.
 func requireCompleted(t *testing.T, what string, r adminReply, dup bool, seeds ...retirementSeed) {
 	t.Helper()
 	requireReply(t, what, r, 202)
 	want := map[string]string{}
 	for _, s := range seeds {
-		want[s.repo] = "completed"
+		want[s.repo] = "retiring"
 	}
 	if got := retirementOutcomes(r); !maps.Equal(got, want) || r.duplicate() != dup {
 		t.Fatalf("%s: %s, want %v with duplicate=%t", what, r.raw, want, dup)

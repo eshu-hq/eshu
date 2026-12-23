@@ -11,7 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query"
 )
 
-// RepositoryRetirements is the operator repository retirement purge
+// RepositoryRetirements is the operator repository retirement handoff
 // (eshu-hq/eshu-api#333), POST /api/v0/admin/repository-retirements.
 const RepositoryRetirements OperationID = "repository_retirements"
 
@@ -19,15 +19,14 @@ const RepositoryRetirements OperationID = "repository_retirements"
 // /api/v0/admin/repository-retirements on mux behind core's
 // RequireSharedPrincipal guard, backed by the handler core itself builds
 // (query.NewCoreAdminRetirementHandler) over deps.DB: the repository catalog
-// matcher (query.NewContentReader), the tombstone mark, the phase-1 fence and
-// the per-repository purge. deps.Audit receives the admin_retirement_action
+// matcher (query.NewContentReader), the tombstone mark, and the phase-1 fence.
+// deps.Audit receives the admin_retirement_action
 // events and deps.Instruments the trigger outcome counter, as in core. It adds
-// no SQL, auth, or telemetry of its own, and no fence or purge budget: core's
-// defaults apply.
+// no SQL, auth, or telemetry of its own, and no fence budget: core's
+// defaults apply. The reducer retirement runner finishes the retirement.
 //
-// The route runs several transactions: the mark commits each tombstone on its
-// own, the fence commits in one transaction, and the purge commits one
-// transaction per repository. A step that fails leaves the earlier steps
+// The route runs two steps: the mark commits each tombstone on its
+// own and the fence commits in one transaction. A step that fails leaves the earlier steps
 // durable, and a re-POST with the same idempotency_key resumes the open
 // tombstone.
 //
@@ -51,19 +50,18 @@ func MountRepositoryRetirements(mux *http.ServeMux, deps Deps) error {
 }
 
 // repositoryRetirementsGrants is the role manifest for the whole retire
-// route: the catalog match, the tombstone mark, the fence and the purge. The
+// route: the catalog match, the tombstone mark, and the fence. The
 // rows are grouped by table, because the manifest holds one row per object
 // and privilege; repository-retirements.md maps each row to the statements
 // and triggers that need it, and names the owner residuals.
 var repositoryRetirementsGrants = slices.Concat(retirementTombstoneGrants, retirementScopeGrants,
-	retirementFenceTriggerGrants, retirementPurgeGrants, retirementPurgeTriggerGrants)
+	retirementFenceTriggerGrants)
 
 // retirementTombstoneGrants cover the repository_retirements tombstone: the
 // mark's upsert and its RETURNING list, the same-key failed reset and the
 // fence's fenced_at/graph-capture stamp (#10822 S1: both statements run on
 // every routed fence, the reset as a zero-row update on a non-failed row, so
-// every granted column stays on the necessity proof's path), the purge's
-// FOR UPDATE claim, and the completion update. No DELETE row: the role
+// every granted column stays on the necessity proof's path). No DELETE row: the role
 // never erases a tombstone, and it cannot readmit one.
 var retirementTombstoneGrants = []Grant{
 	{Kind: ObjectSchema, Schema: "public", Privilege: PrivilegeUsage},
@@ -78,15 +76,14 @@ var retirementTombstoneGrants = []Grant{
 		Kind: ObjectTable, Schema: "public", Table: "repository_retirements", Privilege: PrivilegeSelect,
 		Columns: []string{
 			"fenced_at", "graph_repo_root", "graph_scope_ids", "idempotency_key_hash", "phase", "readmitted_at",
-			"repo_id", "retirement_id", "rows_deleted", "scope_id", "state",
+			"repo_id", "retirement_id", "scope_id", "state",
 		},
 	},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "repository_retirements", Privilege: PrivilegeUpdate,
 		Columns: []string{
 			"blocked_reason", "claim_until", "failure_class", "failure_details", "fenced_at", "graph_repo_root",
-			"graph_scope_ids", "lease_owner", "next_attempt_at", "phase", "retired_at", "rows_deleted", "state",
-			"updated_at",
+			"graph_scope_ids", "lease_owner", "next_attempt_at", "state", "updated_at",
 		},
 	},
 }
@@ -98,8 +95,7 @@ var retirementTombstoneGrants = []Grant{
 // capture over the active generations' repository facts (#10822 S1),
 // generation supersede,
 // active-pointer null, projector and reducer marks (which fold the prior
-// failure text) and assertion; and the purge's NOWAIT
-// scope locks, terminal gate, generation list and scope delete. The row-lock
+// failure text) and assertion. The row-lock
 // fence uses the existing column SELECT and UPDATE privileges, so no
 // table-level DELETE on fact_work_items is needed.
 var retirementScopeGrants = []Grant{
@@ -111,7 +107,13 @@ var retirementScopeGrants = []Grant{
 		Kind: ObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: PrivilegeUpdate,
 		Columns: []string{"active_generation_id"},
 	},
-	{Kind: ObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: PrivilegeDelete},
+	{
+		// The fence deletes the scopes' reindex requests so a retiring
+		// repository cannot be re-queued behind the fence.
+		Kind: ObjectTable, Schema: "public", Table: "repository_reindex_requests", Privilege: PrivilegeSelect,
+		Columns: []string{"scope_id"},
+	},
+	{Kind: ObjectTable, Schema: "public", Table: "repository_reindex_requests", Privilege: PrivilegeDelete},
 	{
 		Kind: ObjectTable, Schema: "public", Table: "scope_generations", Privilege: PrivilegeSelect,
 		Columns: []string{"generation_id", "scope_id", "status"},
@@ -133,8 +135,7 @@ var retirementScopeGrants = []Grant{
 	},
 	{
 		// The in-fence graph capture (#10822 S1) reads the active
-		// generation's repository facts for the repo root; the purge's
-		// derived-fact pre-count reads scope_id of the same row set.
+		// generation's repository facts for the repo root.
 		// Review trigger (#10822 S3): when the graph retraction phase lands,
 		// re-scope fact_records(payload) behind a narrow repository-fact view
 		// (or SECURITY DEFINER capture helper) over retiring scopes.

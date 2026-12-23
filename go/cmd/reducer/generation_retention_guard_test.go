@@ -14,7 +14,7 @@ import (
 func TestBuildReducerServiceRejectsDisabledGenerationRetentionInProduction(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeReducerDB{}
+	db := &fakeReducerTransactionalDB{}
 	_, err := buildReducerService(
 		context.Background(),
 		db,
@@ -51,7 +51,7 @@ func TestBuildReducerServiceAllowsDisabledGenerationRetentionForLocalProfiles(t 
 		t.Run(string(profile), func(t *testing.T) {
 			t.Parallel()
 
-			db := &fakeReducerDB{}
+			db := &fakeReducerTransactionalDB{}
 			service, err := buildReducerService(
 				context.Background(),
 				db,
@@ -90,7 +90,7 @@ func TestBuildReducerServiceAllowsDisabledGenerationRetentionForLocalProfiles(t 
 func TestBuildReducerServiceRejectsDisabledGenerationRetentionWithProductionProfile(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeReducerDB{}
+	db := &fakeReducerTransactionalDB{}
 	_, err := buildReducerService(
 		context.Background(),
 		db,
@@ -124,7 +124,7 @@ func TestBuildReducerServiceRejectsDisabledGenerationRetentionWithProductionProf
 func TestBuildReducerServiceRejectsDisabledGenerationRetentionWithInvalidProfile(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeReducerDB{}
+	db := &fakeReducerTransactionalDB{}
 	_, err := buildReducerService(
 		context.Background(),
 		db,

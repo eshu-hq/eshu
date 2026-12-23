@@ -15,7 +15,7 @@ import (
 func TestBuildReducerServiceWiresCodeownersOwnershipEdgeWriter(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeReducerDB{}
+	db := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(context.Background(), db, stubGraphExecutor{}, stubCypherExecutor{}, postgres.NewSharedIntentStore(db), stubCypherReader{}, stubCypherReader{}, obligationConsumerDisabledGetenv(func(string) string { return "" }), nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("buildReducerService() error = %v, want nil", err)

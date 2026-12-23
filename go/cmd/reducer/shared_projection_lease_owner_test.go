@@ -23,7 +23,7 @@ const sharedProjectionLeaseOwnerHelperEnv = "ESHU_TEST_SHARED_PROJECTION_LEASE_O
 func TestBuildReducerServiceWiresSharedProjectionLeaseOwner(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeReducerDB{}
+	db := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(
 		context.Background(),
 		db,

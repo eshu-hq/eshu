@@ -332,7 +332,7 @@ func (stubGroupExecutor) ExecuteGroup(_ context.Context, _ []sourcecypher.Statem
 func TestBuildReducerServiceMaxInFlightWrapsAllWriters(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeReducerDB{}
+	db := &fakeReducerTransactionalDB{}
 	// NornicDB backend with grouped writes DISABLED (ExecuteOnlyExecutor path)
 	// and MAX_IN_FLIGHT=2. Before the fix, Wrap happened after other writers
 	// were built, so MAX_IN_FLIGHT had no effect on them.
@@ -375,7 +375,7 @@ func TestBuildReducerServiceMaxInFlightWrapsAllWriters(t *testing.T) {
 func TestBuildReducerServiceMaxInFlightWithGroupedWritesEnabled(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeReducerDB{}
+	db := &fakeReducerTransactionalDB{}
 	_, err := buildReducerService(
 		context.Background(),
 		db,

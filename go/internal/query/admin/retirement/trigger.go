@@ -22,7 +22,7 @@ import (
 )
 
 // Trigger outcomes. Accepted marks the committed tombstone; exactly one
-// terminal outcome (completed, blocked, refused, failed) follows per
+// terminal outcome (retiring, refused, failed) follows per
 // marked repository, so the eshu_dp_repository_retirements_total funnel
 // adds up. A repository this call never marked stays counter-silent: a
 // validation refusal counts nothing, and a mid-loop mark failure counts
@@ -34,14 +34,11 @@ import (
 const (
 	// TriggerOutcomeAccepted counts a committed tombstone mark.
 	TriggerOutcomeAccepted = "accepted"
-	// TriggerOutcomeRefused counts a mark conflict or a fence refusal:
-	// nothing was purged.
+	// TriggerOutcomeRefused counts a mark conflict or a fence refusal.
 	TriggerOutcomeRefused = "refused"
-	// TriggerOutcomeBlocked counts a designed purge exit that wrote
-	// nothing: the fenced tombstone stays open for a later pass.
-	TriggerOutcomeBlocked = "blocked"
-	// TriggerOutcomeCompleted counts a purged and tombstoned repository.
-	TriggerOutcomeCompleted = "completed"
+	// TriggerOutcomeRetiring counts a marked and fenced repository handed
+	// off to the reducer retirement runner.
+	TriggerOutcomeRetiring = "retiring"
 	// TriggerOutcomeFailed counts a trigger error: the repository reached
 	// no designed exit.
 	TriggerOutcomeFailed = "failed"
@@ -53,14 +50,12 @@ const (
 )
 
 // Trigger audit reason codes for the admin_retirement_action event. The
-// fence and purge reasons are the bounded foundation constants, so the audit
+// fence reasons are the bounded foundation constants, so the audit
 // trail names the exact refusal without carrying raw identifiers.
 const (
 	triggerReasonAccepted = "repository_retire_accepted"
 	triggerReasonRefused  = "repository_retire_refused"
-	triggerReasonBlocked  = "repository_retire_blocked"
-	triggerReasonComplete = "repository_retire_completed"
-	triggerReasonFailed   = "repository_retire_failed"
+	triggerReasonRetiring = "repository_retire_retiring"
 )
 
 // Marker opens tombstone rows. RetirementStore satisfies it.
@@ -71,11 +66,6 @@ type Marker interface {
 // Fencer runs the phase-1 mark-and-fence. RetirementFencer satisfies it.
 type Fencer interface {
 	FenceRepository(context.Context, pgstorage.FenceRequest) (pgstorage.FenceResult, error)
-}
-
-// Purger runs the narrowed purge. RetirementPurger satisfies it.
-type Purger interface {
-	PurgeRetired(context.Context, pgstorage.PurgeRequest) (pgstorage.PurgeResult, error)
 }
 
 // TriggerRetirement is one repository's trigger entry: the server-generated
@@ -106,12 +96,6 @@ type RepoOutcome struct {
 	ScopeID      string
 	// Outcome is one of the TriggerOutcome* values.
 	Outcome string
-	// BlockedReason, BlockedDetail, and BlockedStatuses carry the purge's
-	// designed exit (terminal_not_reached, scope_lock_busy, or derive_lock_busy); empty
-	// otherwise.
-	BlockedReason   string
-	BlockedDetail   string
-	BlockedStatuses string
 }
 
 // TriggerResult reports the request's per-repository outcomes in request
@@ -123,12 +107,11 @@ type TriggerResult struct {
 	Duplicate bool
 }
 
-// Trigger runs mark, fence, and purge in the designed order (#8602). It is
-// the single production caller of RetirementFencer and RetirementPurger.
+// Trigger runs mark and fence, then hands off to the reducer retirement
+// runner (#10822 S5). It is the single production caller of RetirementFencer.
 type Trigger struct {
 	Marker Marker
 	Fencer Fencer
-	Purger Purger
 	// Instruments carries the trigger outcome counter. Nil disables
 	// emission; the trigger itself is unaffected.
 	Instruments *telemetry.Instruments
@@ -146,11 +129,10 @@ func (t *Trigger) logger() *slog.Logger {
 	return slog.Default()
 }
 
-// TriggerRetirement marks every repository, fences the marked set, then
-// purges the fenced set. A mark error returns before any fence or purge; a
-// fence refusal returns before any purge; a designed purge exit (blocked)
-// lands on the result without an error. Only a malformed request, a
-// wrong-phase tombstone, or a failed step returns an error.
+// TriggerRetirement marks every repository and fences the marked set,
+// then returns retiring: the reducer runner claims the fenced tombstone
+// and finishes. A mark error returns before any fence. Only a malformed
+// request, a wrong-phase tombstone, or a failed step returns an error.
 func (t *Trigger) TriggerRetirement(ctx context.Context, req TriggerRequest) (TriggerResult, error) {
 	// A validation refusal marks nothing, so it counts nothing: every
 	// terminal count pairs with an accepted count from this call.
@@ -239,50 +221,21 @@ func (t *Trigger) TriggerRetirement(ctx context.Context, req TriggerRequest) (Tr
 			fencedIDs[repoID] = fenceResult.RetirementIDs[i]
 		}
 	}
-	purgeResult, err := t.Purger.PurgeRetired(ctx, pgstorage.PurgeRequest{RepoIDs: repoIDs})
-	if err != nil {
-		t.countOutcome(ctx, TriggerOutcomeFailed, repoIDs)
-		for _, retirement := range req.Retirements {
-			t.audit(ctx, req, retirement, governanceaudit.DecisionDenied, triggerReasonFailed)
-		}
-		return TriggerResult{Repos: failedOutcomes(req.Retirements), Duplicate: duplicate}, err
-	}
-	blockedByRepo := make(map[string]pgstorage.PurgeBlocked, len(purgeResult.Blocked))
-	for _, blocked := range purgeResult.Blocked {
-		blockedByRepo[blocked.RepoID] = blocked
-	}
-	completed := make(map[string]struct{}, len(purgeResult.Completed))
-	for _, repoID := range purgeResult.Completed {
-		completed[repoID] = struct{}{}
-	}
 	outcomes := make([]RepoOutcome, 0, len(req.Retirements))
 	for _, retirement := range req.Retirements {
 		id := retirement.RetirementID
 		if fenced, ok := fencedIDs[retirement.RepoID]; ok {
 			id = fenced
 		}
-		outcome := RepoOutcome{RetirementID: id, RepoID: retirement.RepoID, ScopeID: retirement.ScopeID}
-		switch {
-		case isCompleted(completed, retirement.RepoID):
-			outcome.Outcome = TriggerOutcomeCompleted
-			t.countOutcome(ctx, TriggerOutcomeCompleted, []string{retirement.RepoID})
-			t.audit(ctx, req, retirement, governanceaudit.DecisionAllowed, triggerReasonComplete)
-		default:
-			blocked := blockedByRepo[retirement.RepoID]
-			outcome.Outcome = TriggerOutcomeBlocked
-			outcome.BlockedReason = blocked.Reason
-			outcome.BlockedDetail = blocked.Detail
-			outcome.BlockedStatuses = blocked.Statuses
-			t.countOutcome(ctx, TriggerOutcomeBlocked, []string{retirement.RepoID})
-			t.audit(ctx, req, retirement, governanceaudit.DecisionDenied, triggerReasonBlocked)
-		}
-		outcomes = append(outcomes, outcome)
+		outcomes = append(outcomes, RepoOutcome{RetirementID: id, RepoID: retirement.RepoID, ScopeID: retirement.ScopeID, Outcome: TriggerOutcomeRetiring})
+		t.countOutcome(ctx, TriggerOutcomeRetiring, []string{retirement.RepoID})
+		t.audit(ctx, req, retirement, governanceaudit.DecisionAllowed, triggerReasonRetiring)
 	}
 	return TriggerResult{Repos: outcomes, Duplicate: duplicate}, nil
 }
 
 // validateTriggerRequest checks the operator input shape before any store
-// call: 1 to 25 repositories (the fence and purge request cap), every id
+// call: 1 to 25 repositories (the fence request cap), every id
 // present, no duplicate repository, and the mandatory reason and
 // idempotency key.
 func validateTriggerRequest(req TriggerRequest) error {
@@ -315,8 +268,8 @@ func validateTriggerRequest(req TriggerRequest) error {
 	return nil
 }
 
-// repoIDsOf returns the request's repository ids, sorted, for the purge
-// request and per-request outcome counting.
+// repoIDsOf returns the request's repository ids, sorted, for
+// per-request outcome counting.
 func repoIDsOf(retirements []TriggerRetirement) []string {
 	repoIDs := make([]string, 0, len(retirements))
 	for _, retirement := range retirements {
@@ -353,8 +306,7 @@ func partialMarkOutcomes(retirements []TriggerRetirement, effectiveIDs map[strin
 	return outcomes
 }
 
-// refusedOutcomes reports every repository refused when the fence stops the
-// request before any purge.
+// refusedOutcomes reports every repository refused at the fence.
 func refusedOutcomes(retirements []TriggerRetirement) []RepoOutcome {
 	outcomes := make([]RepoOutcome, 0, len(retirements))
 	for _, retirement := range retirements {
@@ -364,23 +316,6 @@ func refusedOutcomes(retirements []TriggerRetirement) []RepoOutcome {
 		})
 	}
 	return outcomes
-}
-
-// failedOutcomes reports every repository failed when the purge errors.
-func failedOutcomes(retirements []TriggerRetirement) []RepoOutcome {
-	outcomes := make([]RepoOutcome, 0, len(retirements))
-	for _, retirement := range retirements {
-		outcomes = append(outcomes, RepoOutcome{
-			RetirementID: retirement.RetirementID, RepoID: retirement.RepoID,
-			ScopeID: retirement.ScopeID, Outcome: TriggerOutcomeFailed,
-		})
-	}
-	return outcomes
-}
-
-func isCompleted(completed map[string]struct{}, repoID string) bool {
-	_, ok := completed[repoID]
-	return ok
 }
 
 // countOutcome moves the trigger outcome counter once per repository. Nil

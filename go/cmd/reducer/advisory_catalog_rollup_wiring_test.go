@@ -14,7 +14,7 @@ import (
 func TestBuildReducerServiceWiresAdvisoryCatalogRollupMaintainerByDefault(t *testing.T) {
 	t.Parallel()
 
-	database := &fakeReducerDB{}
+	database := &fakeReducerTransactionalDB{}
 	intentStore := postgres.NewSharedIntentStore(database)
 	service, err := buildReducerService(
 		context.Background(),
@@ -51,7 +51,7 @@ func TestBuildReducerServiceWiresAdvisoryCatalogRollupMaintainerByDefault(t *tes
 func TestBuildReducerServiceDisablesAdvisoryCatalogRollupMaintainerOnKillSwitch(t *testing.T) {
 	t.Parallel()
 
-	database := &fakeReducerDB{}
+	database := &fakeReducerTransactionalDB{}
 	intentStore := postgres.NewSharedIntentStore(database)
 	service, err := buildReducerService(
 		context.Background(),

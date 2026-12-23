@@ -79,6 +79,13 @@ func TestGraphRetractPlanShape(t *testing.T) {
 			t.Errorf("step %s has unknown kind %q", step.Name, step.Kind)
 		}
 	}
+	// G5R immediately before G6, covering advisory + package domains.
+	if got := steps[len(steps)-2].Name; got != runner.StepG5RepoOutgoingEdges {
+		t.Fatalf("second-last step = %s, want %s", got, runner.StepG5RepoOutgoingEdges)
+	}
+	if steps[len(steps)-2].Kind != runner.GraphStepStatements {
+		t.Fatalf("G5R kind = %s, want statements", steps[len(steps)-2].Kind)
+	}
 	// Order is load-bearing: edges before the nodes they touch, G6 last.
 	if got := steps[len(steps)-1].Name; got != runner.StepG6Demote {
 		t.Fatalf("last step = %s, want %s", got, runner.StepG6Demote)

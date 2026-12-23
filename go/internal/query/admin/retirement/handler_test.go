@@ -59,7 +59,7 @@ func handlerFixture() (*Handler, *scriptedCatalog, *scriptedTriggerer) {
 		Repos: []RepoOutcome{{
 			RetirementID: "rr_trigger01", RepoID: "repository:r_trigger",
 			ScopeID: "git-repository-scope:repository:r_trigger",
-			Outcome: TriggerOutcomeCompleted,
+			Outcome: TriggerOutcomeRetiring,
 		}},
 	}}
 	return &Handler{Catalog: catalog, Triggerer: triggerer}, catalog, triggerer
@@ -79,8 +79,8 @@ func adminAuth() auth.AuthContext {
 }
 
 // TestRetireRepositoryAcceptsTrigger proves the #8602 operator path: a
-// well-formed admin request resolves the selector, triggers mark, fence,
-// and purge, and answers 202 with the per-repository outcome.
+// well-formed admin request resolves the selector, triggers mark and fence,
+// and answers 202 with the per-repository outcome.
 func TestRetireRepositoryAcceptsTrigger(t *testing.T) {
 	handler, _, triggerer := handlerFixture()
 	rec := retireHTTPBody(t, handler, `{"repositories":["trigger-repo"],"reason":"deselected","idempotency_key":"key-01"}`, adminAuth())
@@ -253,23 +253,21 @@ func TestRetireRepositoryUnconfigured(t *testing.T) {
 	}
 }
 
-// TestRetireRepositoryReportsBlockedInline proves the live-generation
-// refusal reaches the operator: a terminal_not_reached purge exit still
-// answers 202, with the blocked reason inline for the retry.
+// TestRetireRepositoryReportsBlockedInline proves the retiring outcome
+// reaches the operator inline on the 202 body.
 func TestRetireRepositoryReportsBlockedInline(t *testing.T) {
 	handler, _, triggerer := handlerFixture()
 	triggerer.result = TriggerResult{Repos: []RepoOutcome{{
 		RetirementID: "rr_trigger01", RepoID: "repository:r_trigger",
-		ScopeID: "git-repository-scope:repository:r_trigger", Outcome: TriggerOutcomeBlocked,
-		BlockedReason: "terminal_not_reached", BlockedStatuses: "active:1",
+		ScopeID: "git-repository-scope:repository:r_trigger", Outcome: TriggerOutcomeRetiring,
 	}}}
 	rec := retireHTTPBody(t, handler,
 		`{"repositories":["trigger-repo"],"reason":"r","idempotency_key":"k"}`, adminAuth())
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("code = %d, want 202: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "terminal_not_reached") {
-		t.Fatalf("body = %s, want the blocked reason inline", rec.Body.String())
+	if !strings.Contains(rec.Body.String(), "retiring") {
+		t.Fatalf("body = %s, want the retiring outcome inline", rec.Body.String())
 	}
 }
 

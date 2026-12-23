@@ -303,7 +303,7 @@ func TestAdapterStatementsExecuteAndCensus(t *testing.T) {
 	}
 	for _, step := range []string{
 		retirementrunner.StepG5Canonical, retirementrunner.StepG5File, retirementrunner.StepG5Workload,
-		retirementrunner.StepG5ScopeNodes, retirementrunner.StepG5Parameter, retirementrunner.StepG6Demote,
+		retirementrunner.StepG5ScopeNodes, retirementrunner.StepG5Parameter, retirementrunner.StepG5RepoOutgoingEdges, retirementrunner.StepG6Demote,
 	} {
 		stmts, err := adapter.StatementsFor(step, in)
 		if err != nil || len(stmts) == 0 {

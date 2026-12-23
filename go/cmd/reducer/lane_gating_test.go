@@ -64,7 +64,7 @@ func TestGenerationRetentionBatchCooldownAndLeaseConfig(t *testing.T) {
 func TestBuildReducerServiceWiresRetentionLeaseAndCooldown(t *testing.T) {
 	t.Parallel()
 
-	db := &fakeReducerDB{}
+	db := &fakeReducerTransactionalDB{}
 	intentStore := postgres.NewSharedIntentStore(db)
 	service, err := buildReducerService(
 		context.Background(),
@@ -174,7 +174,7 @@ func TestBuildReducerServiceRejectsDisabledMaintenanceWithoutClaimDomainsInProdu
 				activationObligationConsumerEnabledEnv: "false",
 				producerActivationConsumerEnabledEnv:   "false",
 			}
-			db := &fakeReducerDB{}
+			db := &fakeReducerTransactionalDB{}
 			_, err := buildReducerService(
 				context.Background(),
 				db,
@@ -197,7 +197,7 @@ func TestBuildReducerServiceRejectsDisabledMaintenanceWithoutClaimDomainsInProdu
 
 	t.Run("invalid boolean fails closed", func(t *testing.T) {
 		t.Parallel()
-		db := &fakeReducerDB{}
+		db := &fakeReducerTransactionalDB{}
 		_, err := buildReducerService(
 			context.Background(),
 			db,
@@ -226,7 +226,7 @@ func TestBuildReducerServiceRejectsDisabledMaintenanceWithoutClaimDomainsInProdu
 			reducerMaintenanceEnabledEnv: "false",
 			queryProfileEnv:              string(query.ProfileLocalAuthoritative),
 		}
-		db := &fakeReducerDB{}
+		db := &fakeReducerTransactionalDB{}
 		service, err := buildReducerService(
 			context.Background(),
 			db,
@@ -258,7 +258,7 @@ func TestBuildReducerServiceWinnersAndRollupLaneOptOuts(t *testing.T) {
 	}
 	var logBuf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	db := &fakeReducerDB{}
+	db := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(
 		context.Background(),
 		db,

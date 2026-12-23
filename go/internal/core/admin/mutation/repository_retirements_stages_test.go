@@ -9,7 +9,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/core/admin/mutation"
 	"github.com/eshu-hq/eshu/go/internal/query"
-	storagepostgres "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -25,8 +24,8 @@ type retirementStageDenial struct {
 }
 
 // retirementStageDenials is one representative denial per stage. The mark
-// commits each tombstone before the fence runs, and the fence commits before
-// the purge, so a later denial leaves the earlier steps durable.
+// commits each tombstone before the fence runs, so a fence denial leaves
+// the mark durable.
 var retirementStageDenials = []retirementStageDenial{
 	{name: "catalog", table: "ingestion_scopes", privilege: mutation.PrivilegeSelect, column: "payload", stage: "catalog or mark", audits: map[string]int{}},
 	{
@@ -37,20 +36,12 @@ var retirementStageDenials = []retirementStageDenial{
 		name: "fence", table: epochSequence, privilege: mutation.PrivilegeUsage, stage: "fence",
 		audits: map[string]int{"repository_retire_accepted": 1, "repository_retire_refused": 1},
 	},
-	{
-		name: "purge statement", table: "content_files", privilege: mutation.PrivilegeDelete, stage: "purge",
-		audits: map[string]int{"repository_retire_accepted": 1, "repository_retire_failed": 1},
-	},
-	{
-		name: "purge commit", table: "config_artifact_content_versions", privilege: mutation.PrivilegeInsert, column: "version",
-		stage: "purge", audits: map[string]int{"repository_retire_accepted": 1, "repository_retire_failed": 1},
-	},
 }
 
 // requireStageDenials posts one request per stage denial over HTTP with a
 // separate audit role and checks the answer, the audit rows and the durable
 // state; then a correctly provisioned same-key re-post resumes the open
-// tombstone (or, before any tombstone, retires afresh) to completion. The
+// tombstone (or, before any tombstone, fences afresh) to retiring. The
 // fence case also shows that a different key against the open tombstone
 // answers 409.
 func requireStageDenials(t *testing.T, db *liveDatabase, grants []mutation.Grant, auditRole string) {
@@ -79,24 +70,20 @@ func requireStageDenials(t *testing.T, db *liveDatabase, grants []mutation.Grant
 			before = db.auditReasons(t)
 			requireCompleted(t, "resume after "+d.name, postAdmin(full, retirementsRoute, retireBody(key, s.name)),
 				d.stage != "catalog or mark", s)
-			requireAuditDelta(t, before, db.auditReasons(t), map[string]int{"repository_retire_accepted": 1, "repository_retire_completed": 1})
+			requireAuditDelta(t, before, db.auditReasons(t), map[string]int{"repository_retire_accepted": 1, "repository_retire_retiring": 1})
 			requireRetired(t, db, s)
 		})
 	}
 }
 
-// requireConcurrentRetirement posts one key six times at once and checks
-// invariants only, because three reply classes are legitimate: 202 completed
-// for the request that purges, 202 blocked with blocked_reason
-// scope_lock_busy for one whose NOWAIT scope lock lost, and 400 or 500 for
-// one whose catalog match or fence ran after the purge committed. A blocked
-// entry with any other reason fails: a loser of a same-key race meets the
-// scope lock before the derive locks, and the generations are already
-// superseded by the fence. No permission error and no deadlock may occur,
-// exactly one tombstone ends complete, and the scopes are purged once.
+// requireConcurrentRetirement posts one key six times at once: no
+// permission error and no deadlock may occur, every 202 names retiring,
+// and the posts converge to one open fenced tombstone with nothing purged.
+// A final same-key re-post then answers 202 retiring.
 func requireConcurrentRetirement(t *testing.T, db *liveDatabase, grants []mutation.Grant) {
 	t.Helper()
 	s := db.seedRetirement(t, "rc")
+	before := db.seededCounts(t, s)
 	recorder := &sqlStateRecorder{}
 	mux := tracedOpMux(t, db, mutation.MountRepositoryRetirements, db.createRole(t, grants), recorder)
 	classes := map[string]int{}
@@ -105,16 +92,10 @@ func requireConcurrentRetirement(t *testing.T, db *liveDatabase, grants []mutati
 		switch r.code {
 		case http.StatusAccepted:
 			class = retirementOutcomes(r)[s.repo]
-			if class != "completed" && class != "blocked" {
+			if class != "retiring" {
 				t.Fatalf("concurrent post answered 202 with outcome %q: %s", class, r.raw)
 			}
-			if class == "blocked" {
-				if reason := retirementBlockedReason(r, s.repo); reason != "scope_lock_busy" {
-					t.Fatalf("concurrent post blocked with %q, want scope_lock_busy: %s", reason, r.raw)
-				}
-				class = "blocked/scope_lock_busy"
-			}
-		case http.StatusBadRequest, http.StatusInternalServerError:
+		case http.StatusConflict, http.StatusBadRequest, http.StatusInternalServerError:
 		default:
 			t.Fatalf("concurrent post answered %d: %s", r.code, r.raw)
 		}
@@ -124,13 +105,11 @@ func requireConcurrentRetirement(t *testing.T, db *liveDatabase, grants []mutati
 	if recorder.seen(sqlStateDenied, sqlStateDeadlock) {
 		t.Fatalf("a concurrent post hit a permission error or a deadlock: %v", recorder.states)
 	}
-	if classes["completed"] == 0 {
-		t.Fatalf("no concurrent post completed the retirement: %v", classes)
+	if classes["retiring"] == 0 {
+		t.Fatalf("no concurrent post reached retiring: %v", classes)
 	}
-	requireRetired(t, db, s)
-	if got := db.ledger(t, s)["ingestion_scopes"]; got != 2 {
-		t.Fatalf("ledger ingestion_scopes = %d, want the two scopes purged once", got)
-	}
+	requireCompleted(t, "converge same key", postAdmin(mux, retirementsRoute, retireBody("rc-key", s.name)), true, s)
+	requireFencedRetiring(t, db, s, before)
 }
 
 func boundedOpMux(t *testing.T, db *liveDatabase, opRole, auditRole string, inst *telemetry.Instruments) *http.ServeMux {
@@ -148,8 +127,8 @@ func boundedOpMux(t *testing.T, db *liveDatabase, opRole, auditRole string, inst
 // PostgreSQL over a boundederr-wrapped pool: a different-key POST against an
 // open tombstone answers 409 with the designed conflict detail, writes a
 // repository_retire_refused audit event, and leaves the retirement funnel
-// counter at 0 (conflict precedes acceptance), a same-key re-POST resumes
-// and completes, and a NOWAIT scope-lock block resumes cleanly on retry.
+// counter at 0 (conflict precedes acceptance), and a same-key re-POST resumes
+// to retiring.
 func requireBoundedConnectorConflictAndResume(t *testing.T, db *liveDatabase, grants []mutation.Grant, auditRole string) {
 	t.Helper()
 	inst, reader := meteredInstruments(t)
@@ -184,40 +163,6 @@ func requireBoundedConnectorConflictAndResume(t *testing.T, db *liveDatabase, gr
 
 	before = db.auditReasons(t)
 	requireCompleted(t, "bounded same-key resume", postAdmin(full, retirementsRoute, retireBody(key, s.name)), true, s)
-	requireAuditDelta(t, before, db.auditReasons(t), map[string]int{"repository_retire_accepted": 1, "repository_retire_completed": 1})
+	requireAuditDelta(t, before, db.auditReasons(t), map[string]int{"repository_retire_accepted": 1, "repository_retire_retiring": 1})
 	requireRetired(t, db, s)
-
-	// Blocked-resume under bounded connector: fence sBlocked through bounded HTTP
-	// (stopped at purge), confirm NOWAIT scope_lock_busy blocks purge while scope
-	// row is locked, release the lock, then resume via bounded HTTP to 202.
-	sBlocked := db.seedRetirement(t, "rblk")
-	shortPurge := withoutUnit(grants, findUnit(t, grants, "content_files", mutation.PrivilegeDelete, ""))
-	shortPurgeMux := boundedOpMux(t, db, db.createRole(t, shortPurge), auditRole, inst)
-	requireReply(t, "bounded fence before block",
-		postAdmin(shortPurgeMux, retirementsRoute, retireBody("rblk-key", sBlocked.name)), http.StatusInternalServerError)
-
-	tx, err := db.admin.BeginTx(db.ctx, nil)
-	if err != nil {
-		t.Fatalf("begin lock tx: %v", err)
-	}
-	if _, err := tx.ExecContext(db.ctx, `SELECT scope_id FROM ingestion_scopes WHERE scope_id = $1 FOR UPDATE`, sBlocked.scope); err != nil {
-		_ = tx.Rollback()
-		t.Fatalf("lock scope row: %v", err)
-	}
-	boundedPurgeHandle := storagepostgres.SQLDB{DB: db.boundedRolePool(t, db.createRole(t, grants), minimalityMode)}
-	purgeRes, purgeErr := storagepostgres.NewRetirementPurger(boundedPurgeHandle, boundedPurgeHandle).PurgeRetired(
-		db.ctx, storagepostgres.PurgeRequest{RepoIDs: []string{sBlocked.repo}},
-	)
-	if err := tx.Rollback(); err != nil {
-		t.Fatalf("rollback lock tx: %v", err)
-	}
-	if purgeErr != nil {
-		t.Fatalf("bounded PurgeRetired under scope lock err = %v, want designed blocked exit", purgeErr)
-	}
-	if len(purgeRes.Blocked) != 1 || purgeRes.Blocked[0].Reason != storagepostgres.PurgeReasonScopeLockBusy {
-		t.Fatalf("bounded PurgeRetired under scope lock = %+v, want scope_lock_busy", purgeRes)
-	}
-	requireCompleted(t, "bounded resume after block",
-		postAdmin(full, retirementsRoute, retireBody("rblk-key", sBlocked.name)), true, sBlocked)
-	requireRetired(t, db, sBlocked)
 }

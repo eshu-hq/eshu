@@ -97,7 +97,7 @@ func wiredAdminHandlerAnswering(store *audit.Recorder, graph *audit.GraphRecorde
 
 // wiredAdminRetirementHandler builds the retirement handler with the
 // production constructor wireCoreAdminRecovery calls: the content reader as
-// the catalog and the mark, fence and purge ports on the writer.
+// the catalog and the mark and fence ports on the writer.
 func wiredAdminRetirementHandler(store *audit.Recorder) *query.AdminRetirementHandler {
 	writer := recordingDB(store)
 	return query.NewCoreAdminRetirementHandler(writer, query.NewContentReaderWithReadStore(store), probeGovernanceAppender(writer), nil)

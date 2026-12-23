@@ -120,7 +120,7 @@ func TestBuildReducerServiceRejectsInvalidMaintenanceOnlyConfigurations(t *testi
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			db := &fakeReducerDB{}
+			db := &fakeReducerTransactionalDB{}
 			_, err := buildReducerService(
 				context.Background(),
 				db,
@@ -239,7 +239,7 @@ func TestMaintenanceOnlyLaneWiresMaintenanceRunnersWithZeroWorkers(t *testing.T)
 	require.NoError(t, err)
 	require.True(t, repairCfg.Enabled)
 
-	db := &fakeReducerDB{}
+	db := &fakeReducerTransactionalDB{}
 	service, err := buildReducerService(
 		context.Background(),
 		db,
