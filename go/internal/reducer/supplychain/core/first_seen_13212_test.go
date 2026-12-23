@@ -11,6 +11,8 @@ package core
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -21,8 +23,9 @@ import (
 )
 
 // TestFirstSeenClaimsForWriteFallbackKeys13212 pins the alias fallback set:
-// only canonicalized findings (AdvisoryID == CVEID, non-empty) emit the two
-// prior-key shapes per distinct non-CVE alias, sorted and deduped.
+// only CVE-canonicalized findings (upstreamCVEKey(CVEID) with AdvisoryID ==
+// CVEID) emit the three prior-key shapes per distinct non-CVE alias, sorted
+// and deduped.
 func TestFirstSeenClaimsForWriteFallbackKeys13212(t *testing.T) {
 	t.Parallel()
 
@@ -277,5 +280,33 @@ func TestPublishLatencyGHSAReRatifyTrigger13212(t *testing.T) {
 	budget := PublishLatencyBudgetForSource("ghsa")
 	if budget.Tier != PublishLatencyTierProvisional || budget.P50Ceiling != 24*time.Hour || budget.P95Ceiling != 7*24*time.Hour {
 		t.Fatalf("ghsa budget = %+v, want provisional p50<=24h p95<=7d", budget)
+	}
+}
+
+// TestPublishCohortDocContractParity13212 guards the documented QA cohort
+// contract in security-intelligence-source-coverage.md against drifting away
+// from the executable exclusion constants, predicate, and GHSA ceilings.
+func TestPublishCohortDocContractParity13212(t *testing.T) {
+	t.Parallel()
+
+	docPath := filepath.Join("..", "..", "..", "..", "..", "docs", "public", "reference", "security-intelligence-source-coverage.md")
+	raw, err := os.ReadFile(docPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", docPath, err)
+	}
+	doc := string(raw)
+	for _, want := range []string{
+		PublishCohortExclusionKnownFixed,
+		string(SupplyChainImpactNotAffectedKnownFixed),
+		"impact_status <> 'not_affected_known_fixed'",
+		"ClassifyPublishCohortSampleWithImpactStatus",
+		"ClassifyPublishCohortSampleWithModified",
+		"modified_at - published_at > 24h",
+		"p50 <= 24h",
+		"p95 <= 7d",
+	} {
+		if !strings.Contains(doc, want) {
+			t.Fatalf("%s missing required cohort contract token %q", docPath, want)
+		}
 	}
 }

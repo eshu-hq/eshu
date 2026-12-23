@@ -402,8 +402,8 @@ func (s *stubFirstSeenStore) ClaimSupplyChainImpactFirstSeen(_ context.Context, 
 }
 
 // earliestFallback returns the earliest stored fallback stamp for one claim,
-// clamped against now and tiebroken on fallback key ascending, mirroring
-// the production store's storage-key ordering.
+// clamped against now and tiebroken on stable key ascending (matches the
+// production store's storage-key ordering for non-hashed keys).
 func (s *stubFirstSeenStore) earliestFallback(claim SupplyChainImpactFirstSeenClaim, now time.Time) (FirstSeenStamp, string, bool) {
 	var best FirstSeenStamp
 	bestKey := ""

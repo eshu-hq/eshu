@@ -46,8 +46,8 @@ import (
 // transitions do (#13212): #13106 canonical CVE re-keying (GHSA-* -> CVE-*
 // advisory_id at a fixed cve_id) and delayed CVE assignment (GHSA-*/GHSA-* or
 // empty/GHSA-* -> CVE-*/CVE-*). A canonicalized claim therefore carries prior
-// in FallbackKeys so the first canonical claim inherits the earliest durable
-// alias stamp atomically instead of stamping the re-key time as first-seen.
+// alias keys in FallbackKeys so the first canonical claim inherits the earliest
+// durable alias stamp atomically instead of stamping the re-key time as first-seen.
 // The cassette admission cell (go/cmd/ifa/enqueue_advisory_groups.go) replays
 // committed payload bytes verbatim: stamped rows keep their stamp through the
 // replay via the offered instant below, unstamped legacy rows stay unstamped
