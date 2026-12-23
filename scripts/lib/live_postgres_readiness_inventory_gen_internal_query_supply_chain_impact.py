@@ -168,6 +168,7 @@ TABLE = {
         ),
         "go/internal/query/supply/chain/impact/runtime_filter_prune_live_test.go": (
             "TestSupplyChainImpactRuntimeFilterPruningIsBehaviorIdenticalLive",
+            "TestSupplyChainImpactRuntimeFilterEnvPruneDifferentialLive",
         ),
         "go/internal/query/supply/chain/impact/supplement_kev_prefill_live_test.go": (
             "TestSupplementProbeKEVPreFillPickLive",

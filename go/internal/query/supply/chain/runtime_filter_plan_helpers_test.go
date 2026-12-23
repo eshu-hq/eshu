@@ -222,19 +222,16 @@ func supplyChainRuntimePlanIndexTotalRows(node supplyChainRuntimePlanNode, index
 
 // assertSupplyChainRuntimePrunedEnvPlan pins the #8989 restricted
 // high-cardinality environment shape: the repository seek runs, the
-// environment index does not scan the 100k-row environment, and the
-// whole statement stays inside bounded time and buffers.
+// unrestricted environment index scans 0 rows, and shared buffers stay
+// bounded (wall time is logged, never gated, per #8835/#9013).
 func assertSupplyChainRuntimePrunedEnvPlan(t *testing.T, name, rawJSON string) {
 	t.Helper()
 	plan := decodeSupplyChainRuntimePlan(t, name, []byte(rawJSON))
-	if got := supplyChainRuntimePlanIndexTotalRows(plan.Plan, "fact_records_ci_cd_run_correlations_environment_lookup_idx"); got >= 100000 {
-		t.Fatalf("%s environment index scanned %.0f rows, want pruned below 100000", name, got)
+	if got := supplyChainRuntimePlanIndexTotalRows(plan.Plan, "fact_records_ci_cd_run_correlations_environment_lookup_idx"); got != 0 {
+		t.Fatalf("%s environment index scanned %.0f rows, want 0 (unrestricted arms gated off)", name, got)
 	}
 	if _, found := supplyChainRuntimePlanIndexRows(plan.Plan, "fact_records_ci_cd_run_correlations_lookup_idx"); !found {
 		t.Fatalf("%s plan missing repository seek index:\n%s", name, rawJSON)
-	}
-	if plan.ExecutionTime >= 500 {
-		t.Fatalf("%s execution = %.3fms, want < 500ms", name, plan.ExecutionTime)
 	}
 	shared := plan.Plan.SharedHitBlocks + plan.Plan.SharedReadBlocks
 	if shared >= 20000 {
