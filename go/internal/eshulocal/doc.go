@@ -9,8 +9,9 @@
 // and the owner.json record. It also owns embedded Postgres startup recovery:
 // after owner.lock is held, StartEmbeddedPostgres can stop an ownerless live
 // postmaster.pid only when PID, socket, and Postgres protocol probes agree.
-// Embedded Postgres startup output is routed to the workspace postgres.log so
-// local foreground progress remains readable.
+// Health probes dial "tcp://" endpoints over TCP and legacy Unix socket paths
+// over "unix". v2 writes its redacted log tail to LogsDir/postgres.log at
+// Close time; the live log stays in the runtime workdir.
 // The layout, ID algorithm, and single-service rules are defined by
 // docs/public/reference/local-data-root-spec.md and
 // docs/public/reference/local-host-lifecycle.md.

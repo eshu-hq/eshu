@@ -312,7 +312,8 @@ func TestResetLocalAuthoritativeStatePreservesPostgresBinariesAndLogs(t *testing
 		filepath.Join(layout.GraphDir, "nornicdb", "graph.db"),
 		filepath.Join(layout.LogsDir, "graph-nornicdb.log"),
 		filepath.Join(layout.CacheDir, "repos", ".eshu-fixture-manifest"),
-		filepath.Join(layout.CacheDir, "embedded-postgres", "embedded-postgres-binaries.txz"),
+		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-16.15.1-linux-arm64", ".complete"),
+		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-16.15.1-linux-arm64", "postgresql-16.15.1-linux-arm64", "bin", "pg_ctl"),
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatalf("MkdirAll() error = %v", err)
@@ -339,7 +340,8 @@ func TestResetLocalAuthoritativeStatePreservesPostgresBinariesAndLogs(t *testing
 	for _, path := range []string{
 		filepath.Join(layout.PostgresDir, "binaries", "bin", "pg_ctl"),
 		filepath.Join(layout.LogsDir, "graph-nornicdb.log"),
-		filepath.Join(layout.CacheDir, "embedded-postgres", "embedded-postgres-binaries.txz"),
+		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-16.15.1-linux-arm64", ".complete"),
+		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-16.15.1-linux-arm64", "postgresql-16.15.1-linux-arm64", "bin", "pg_ctl"),
 	} {
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("Stat(%q) error = %v, want preserved", path, err)

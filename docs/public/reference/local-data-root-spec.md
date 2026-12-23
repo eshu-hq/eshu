@@ -61,6 +61,19 @@ ${ESHU_HOME}/local/workspaces/<workspace_id>/
 only for `local_authoritative`. `cache/repos/` contains rebuildable filesystem
 repository selections for the local child ingester.
 
+`postgres/binaries/` is a legacy v1 checkout, left untouched so a workspace can
+still downgrade; the running server resolves `pg_ctl` from it only when it
+exists. Upstream v2 downloads PostgreSQL 16.15.1 bundles into
+`cache/embedded-postgres/<entry>/<asset>/`, marked with a sibling `.complete`
+file per entry. That cache survives authoritative resets. The legacy
+`cache/embedded-postgres/embedded-postgres-binaries.txz` bundle no longer
+exists. `owner.json` records the Postgres endpoint as
+`"tcp://127.0.0.1:<port>"` (no socket directory); pre-migration records with a
+Unix socket path still reclaim. The live server log is the v2 workdir file
+under `postgres/runtime/`; `logs/postgres.log` receives only the redacted
+tail written at shutdown. Crash residue under `postgres/runtime/` is accepted
+and cleaned on the next start or authoritative reset.
+
 ## Rebuildable stores
 
 Before a `local_authoritative` owner starts, Eshu removes rebuildable state:

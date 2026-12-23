@@ -43,7 +43,7 @@ the exact environment this package does read.
 One internal package: `go/internal/eshulocal`, for workspace-root detection
 (`ResolveWorkspaceRoot`) and the managed-home layout (`BuildLayout`).
 Everything else is stdlib. `eshulocal` pulls a large transitive tree
-(`embedded-postgres`, `pgx`) into the build graph; this package touches none of
+(`embedded-postgres/v2`, `pgx`) into the build graph; this package touches none of
 it and opens no database connection.
 
 `Client` is a consumer-side interface with one method, deliberately narrow so

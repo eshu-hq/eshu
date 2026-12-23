@@ -114,21 +114,35 @@ Reclaim:
   `owner.lock`.
 - `DefaultReclaimDeps()` — returns production reclaim probes for Unix; Windows
   stub returns placeholder deps.
-- `ProcessAlive(pid)`, `SocketHealthy(path)`, `StopEmbeddedPostgres(dataDir)` —
-  Unix: `unix.Kill` signal-0, socket dial, `pg_ctl fast stop`. Windows: stubs.
+- `ProcessAlive(pid)`, `SocketHealthy(endpoint)`, `StopEmbeddedPostgres(dataDir)` —
+  Unix: `unix.Kill` signal-0, TCP-or-Unix-socket dial, `pg_ctl fast stop`.
+  Windows: stubs (TCP dial only for `SocketHealthy`). `SocketHealthy` dials
+  `"tcp"` for `"tcp://…"` endpoints and `"unix"` for anything else, so legacy
+  Unix owner records and the graph daemon socket keep working. `StopEmbeddedPostgres`
+  resolves `pg_ctl` from the legacy `<PostgresDir>/binaries` checkout, then the
+  v2 download cache (`<layoutRoot>/cache/embedded-postgres/<entry>/<asset>/bin/pg_ctl`,
+  gated on a sibling `.complete` marker and a `PG_VERSION` major match), then `PATH`.
 - `ErrWorkspaceOwnerActive`, `ErrEmbeddedPostgresActive`, `ErrGraphBackendActive`,
   `ErrInvalidOwnerRecord` — typed errors for reclaim failure modes.
 
-Embedded Postgres (Unix only):
+Embedded Postgres (Unix only, upstream v2):
 
-- `ManagedPostgres` — runtime handle: `DSN`, `Port`, `DataDir`, `SocketDir`,
-  `SocketPath`, `PID`, `CtlPath`. `Close()` runs `pg_ctl fast stop`.
+- `ManagedPostgres` — runtime handle: `DSN`, `Port`, `DataDir`, `SocketPath`
+  (`"tcp://127.0.0.1:<port>"`), `PID`, `CtlPath` (resolved from
+  `Info().BinariesDir` after start, used only as a stop fallback). `SocketDir`
+  stays as a legacy record field but is always empty: v2 pins loopback TCP and
+  rejects socket-directory lifecycle keys. `Close()` calls `runtime.Close()`
+  first (tearing down v2's supervisor, `data.embedded-postgres.lock`, and
+  workdir), falling back to `pg_ctl` only when no runtime is held; the
+  `LogsDir/postgres.log` file closes only after `runtime.Close()` finishes,
+  because v2 writes its redacted 32 KiB tail to the logger at Close time.
 - `StartEmbeddedPostgres(ctx, layout)` — starts the embedded Postgres instance,
   first stops an ownerless live workspace Postgres proven by `postmaster.pid`,
-  PID liveness, socket health, and a Postgres protocol ping, then reserves a
-  loopback port, routes `initdb` / `pg_ctl` output to
-  `LogsDir/postgres.log`, waits for a successful ping, and reads the postmaster
-  PID. Returns an error on Windows.
+  PID liveness, socket health, and a Postgres protocol ping, then starts v2
+  with `Port(0)` (v2 allocates the port and retries bind conflicts natively),
+  waits for a successful ping, and reads the postmaster PID. The start timeout
+  is 2 minutes to cover first-run Postgres bundle and supervisor downloads;
+  the stop timeout stays 10 seconds. Returns an error on Windows.
 - `PostgresDSN(host, port)` — builds the loopback TCP connection string.
 - `LocalQueryProfile()` — returns `"local_lightweight"`.
 
@@ -137,16 +151,14 @@ Embedded Postgres (Unix only):
 Standard library only for cross-platform files. Platform-specific files pull in:
 
 - `golang.org/x/sys/unix` — flock and `Kill` on Unix
-- `github.com/fergusstrange/embedded-postgres` — Postgres binary lifecycle on Unix
-  `go/go.mod` `replace`s this to `github.com/eshu-hq/embedded-postgres`
-  `v1.34.0-eshu.1.0.20261113164103-c316abb7eef8` (commit `c316abb7ee`), a fork
-  of v1.34.0 carrying fork PR #1 (dropping `lib/pq` for the pgx stdlib driver)
-  and fork PR #2 (Go 1.26.11, `golang.org/x/text` v0.41.0) per `#10639`. The
-  `replace` is unversioned on the left-hand side, so it keeps pinning the fork
-  through any future `require` bump — check it when upgrading. Follow-up
-  `#13182` tracks migrating to upstream
-  `github.com/fergusstrange/embedded-postgres/v2` and retiring the fork
-  `replace` directive.
+- `github.com/fergusstrange/embedded-postgres/v2 v2.0.1` — Postgres binary
+  lifecycle on Unix, required directly with no `replace` directive. v2 pins
+  PostgreSQL 16.15.1 and acquires the bundle through its default
+  `DownloadProvider` (pinned-SHA manifest from
+  `theseus-rs/postgresql-binaries`); the companion supervisor binary is
+  released with an upstream `checksums.txt`. `EP_SUPERVISOR` or the `Offline`
+  provider escape hatch covers air-gapped builds. There is no `lib/pq`
+  anywhere in the graph.
 - `github.com/jackc/pgx/v5/stdlib` — ping after Postgres start on Unix
 
 No internal-package imports. This package is a leaf in the dependency graph.
@@ -170,17 +182,27 @@ None. The startup and reclaim paths do not emit metrics or spans.
 - Both `WriteOwnerRecord` and `WriteLayoutVersion` use temp-file-plus-rename for
   atomic writes and `Chmod(0o600)` plus `Sync()` before rename. Do not replace
   these with a direct `os.WriteFile` call.
-- The socket path length for Unix-domain Postgres sockets is limited to 103
-  bytes on some systems. `runtimeSocketDir` tries short paths under `/tmp` when
-  the primary path would exceed this limit.
+- Legacy Unix-socket owner records keep working: `SocketHealthy` dials
+  `"unix"` for any endpoint without the `"tcp://"` prefix, and
+  `readPostmasterLockFile` still resolves a set socket-directory line to the
+  `.s.PGSQL.<port>` rendezvous path. New records carry no socket directory.
 - `StartEmbeddedPostgres` only reclaims an ownerless `postmaster.pid` after the
   caller has already acquired `owner.lock` through `PrepareWorkspace`. The
   reclaim path requires the lock-file PID to be alive, the lock-file socket to
   accept connections, and the recorded port to answer as Postgres before
-  running `pg_ctl stop`.
-- Embedded Postgres startup logs belong in `LogsDir/postgres.log`. Do not let
-  `initdb` or `pg_ctl start` write to the foreground by default; the CLI
-  progress panel owns the terminal during `eshu graph start`.
+  running `pg_ctl stop`. An empty socket-directory line with a valid port is a
+  v2 TCP postmaster, not a missing lock.
+- The live server log is the v2 workdir file (`<PostgresDir>/runtime/<child>/postgres.log`).
+  `LogsDir/postgres.log` receives only the redacted 32 KiB tail, written when
+  `ManagedPostgres.Close()` runs `runtime.Close()` — never close it earlier,
+  or Close fails with a joined "file already closed" error. Crash residue under
+  `<PostgresDir>/runtime/` is accepted (0600) and removed on the next clean
+  Close or authoritative reset.
+- Fresh clusters init with locale C and encoding UTF8; existing clusters are
+  reused as-is once `PG_VERSION` exists (a major mismatch is a hard error, so
+  changing `Version` needs a data migration, not just a constant edit).
+- Embedded Postgres startup output must not reach the foreground by default;
+  the CLI progress panel owns the terminal during `eshu graph start`.
 - Layout version is the `local-data-root-spec` version. Bumping it without a
   documented migration breaks existing workspaces that have data in the old
   layout.

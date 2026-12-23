@@ -6,17 +6,17 @@
 package eshulocal
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
-	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
+	embeddedpostgres "github.com/fergusstrange/embedded-postgres/v2"
 )
 
 func TestPostgresDSNUsesLoopbackTCP(t *testing.T) {
@@ -29,44 +29,47 @@ func TestPostgresDSNUsesLoopbackTCP(t *testing.T) {
 	}
 }
 
-func TestRuntimeSocketDirFallsBackWhenTempDirPathIsTooLong(t *testing.T) {
+func TestEmbeddedPostgresConfigUsesUpstreamV2Storage(t *testing.T) {
 	t.Parallel()
 
-	layout := Layout{WorkspaceID: strings.Repeat("a", 40)}
-	baseTempDir := "/var/folders/__/fmq5zy6978g8g9y_jdqf1mbh0000gp/T"
-
-	got := runtimeSocketDir(layout, baseTempDir)
-	wantPrefix := filepath.Join("/tmp", "eshu")
-	if !strings.HasPrefix(got, wantPrefix) {
-		t.Fatalf("runtimeSocketDir() = %q, want prefix %q", got, wantPrefix)
-	}
-	if got == filepath.Join(baseTempDir, "eshu", layout.WorkspaceID) {
-		t.Fatalf("runtimeSocketDir() = %q, want fallback away from long tmpdir path", got)
-	}
-}
-
-func TestEmbeddedPostgresConfigRoutesStartupLogsToWorkspaceFile(t *testing.T) {
-	t.Parallel()
-
-	var logs bytes.Buffer
+	// The config carries only v2 value builders: Storage instead of the
+	// removed BinariesPath/RuntimePath/CachePath/DataPath setters, Port(0)
+	// for native bind-conflict retry, and a long StartTimeout covering
+	// first-run bundle downloads. Construction must accept it; the live
+	// bootstrap test proves a real runtime starts from it.
 	config := embeddedPostgresConfig(
 		"/workspace/postgres/data",
 		"/workspace/postgres/runtime",
-		"/workspace/postgres/binaries",
 		"/workspace/cache/embedded-postgres",
-		"/tmp/eshu/workspace",
-		15439,
-		&logs,
+		io.Discard,
 	)
 	runtime := embeddedpostgres.NewDatabase(config)
 	if runtime == nil {
-		t.Fatal("NewDatabase() = nil, want runtime from configured logger")
+		t.Fatal("NewDatabase() = nil, want runtime from v2 storage config")
 	}
-	if _, err := logs.WriteString("captured"); err != nil {
-		t.Fatalf("log writer WriteString() error = %v, want nil", err)
+}
+
+// TestEmbeddedPostgresConfigAvoidsV1LifecycleKeys pins the v2 validateConfig
+// contract: listen_addresses, unix_socket_directories, and BinariesPath are
+// rejected, so their absence here is load-bearing, not stylistic.
+func TestEmbeddedPostgresConfigAvoidsV1LifecycleKeys(t *testing.T) {
+	t.Parallel()
+
+	source, err := os.ReadFile("postgres_unix.go")
+	if err != nil {
+		t.Fatalf("ReadFile(postgres_unix.go) error = %v, want nil", err)
 	}
-	if got := logs.String(); got != "captured" {
-		t.Fatalf("log writer = %q, want captured startup output", got)
+	for _, key := range []string{"Port(0)", "Storage(embeddedpostgres.Storage{", "StartTimeout(2 * time.Minute)"} {
+		if !strings.Contains(string(source), key) {
+			t.Fatalf("postgres_unix.go does not contain %q; v2 requires Port(0) allocation, Storage, and a >= 2m start timeout", key)
+		}
+	}
+	// Quoted keys: the prose comment above StartParameters names the same
+	// lifecycle keys, so only a quoted map key counts as carrying one.
+	for _, banned := range []string{`"listen_addresses"`, `"unix_socket_directories"`, "BinariesPath(", "RuntimePath(", "CachePath(", "DataPath("} {
+		if strings.Contains(string(source), banned) {
+			t.Fatalf("postgres_unix.go contains %q; v2 validateConfig rejects it", banned)
+		}
 	}
 }
 
@@ -152,7 +155,7 @@ func TestEmbeddedPostgresMaxConnectionsCoversLocalPoolBudget(t *testing.T) {
 // off the config. That makes this a weak check by construction: it proves the
 // call site still spells the constant, not that the server honours it. The
 // running server is covered by
-// TestStartEmbeddedPostgresBootstrapsThroughForkedDriverLive, which asserts
+// TestStartEmbeddedPostgresBootstrapsThroughUpstreamV2Live, which asserts
 // SHOW max_connections against a real postmaster.
 func TestEmbeddedPostgresConfigCarriesDerivedMaxConnections(t *testing.T) {
 	t.Parallel()
@@ -161,7 +164,7 @@ func TestEmbeddedPostgresConfigCarriesDerivedMaxConnections(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile(postgres_unix.go) error = %v, want nil", err)
 	}
-	want := `"max_connections":         strconv.Itoa(ResolveLocalPostgresMaxConnections(os.Getenv)),`
+	want := `"max_connections": strconv.Itoa(ResolveLocalPostgresMaxConnections(os.Getenv)),`
 	if !strings.Contains(string(source), want) {
 		t.Fatalf("postgres_unix.go start parameters do not carry %s; max_connections must stay derived from the budget, not a literal", want)
 	}
@@ -240,79 +243,175 @@ func TestResolveLocalPostgresMaxConnectionsNilGetenvUsesFloor(t *testing.T) {
 	}
 }
 
+// stubEmbeddedPostgresRuntime fakes the upstream v2 lifecycle: Start reports
+// the scripted error, Info reports the scripted allocation, and Close records
+// its order relative to the log-file close so tests can pin the deferred-tail
+// lifetime (log must stay open until runtime Close finishes).
 type stubEmbeddedPostgresRuntime struct {
 	startFn func() error
+	closeFn func() error
+	info    embeddedpostgres.InstanceInfo
 }
 
-func (s stubEmbeddedPostgresRuntime) Start() error { return s.startFn() }
-func (s stubEmbeddedPostgresRuntime) Stop() error  { return nil }
+func (s *stubEmbeddedPostgresRuntime) Start() error {
+	if s.startFn == nil {
+		return nil
+	}
+	return s.startFn()
+}
+func (s *stubEmbeddedPostgresRuntime) Stop() error { return nil }
+func (s *stubEmbeddedPostgresRuntime) Info() embeddedpostgres.InstanceInfo {
+	return s.info
+}
+func (s *stubEmbeddedPostgresRuntime) Close() error {
+	if s.closeFn == nil {
+		return nil
+	}
+	return s.closeFn()
+}
 
-func TestStartEmbeddedPostgresRetriesPortCollisionWithSingleLogHandle(t *testing.T) {
+func TestStartEmbeddedPostgresFailsFastWithoutRetryingPortCollision(t *testing.T) {
 	root := t.TempDir()
 	layout := Layout{
-		WorkspaceID: "ws-log-retry",
+		WorkspaceID: "ws-no-retry",
 		PostgresDir: filepath.Join(root, "pg"),
 		CacheDir:    filepath.Join(root, "cache"),
 		LogsDir:     filepath.Join(root, "logs"),
 	}
 
 	origNew := newEmbeddedPostgres
-	origDir := postgresRuntimeDir
 	origOpenLog := openPostgresStartupLogWriter
 	t.Cleanup(func() {
 		newEmbeddedPostgres = origNew
-		postgresRuntimeDir = origDir
 		openPostgresStartupLogWriter = origOpenLog
 	})
-	postgresRuntimeDir = func(Layout) string { return filepath.Join(root, "sock") }
 
-	opens := 0
-	closes := 0
+	// Port(0) leaves allocation and bind-conflict retry to upstream v2, so
+	// this package must attempt Start exactly once: even a "process already
+	// listening on port" error is terminal here.
+	var events []string
+	attempts := 0
+	newEmbeddedPostgres = func(embeddedpostgres.Config) embeddedPostgresRuntime {
+		return &stubEmbeddedPostgresRuntime{
+			startFn: func() error {
+				attempts++
+				return errors.New("process already listening on port 15433")
+			},
+			closeFn: func() error {
+				events = append(events, "runtime-close")
+				return nil
+			},
+		}
+	}
 	openPostgresStartupLogWriter = func(got Layout) (io.Writer, func()) {
-		opens++
 		writer, closeFn := postgresStartupLogWriter(got)
 		if closeFn == nil {
 			t.Fatalf("postgresStartupLogWriter(%+v) returned nil closer, want file closer", got)
 		}
 		return writer, func() {
-			closes++
+			events = append(events, "log-close")
 			closeFn()
 		}
 	}
 
-	attempts := 0
-	newEmbeddedPostgres = func(embeddedpostgres.Config) embeddedPostgresRuntime {
-		return stubEmbeddedPostgresRuntime{
-			startFn: func() error {
-				attempts++
-				if opens != 1 {
-					t.Errorf("attempt %d: startup log opens = %d, want 1", attempts, opens)
-				}
-				if closes != 0 {
-					t.Errorf("attempt %d: startup log closes = %d, want 0 while retrying", attempts, closes)
-				}
-				if attempts == 1 {
-					return errors.New("process already listening on port 15433")
-				}
-				return errors.New("fatal startup failure")
-			},
-		}
-	}
-
 	_, err := StartEmbeddedPostgres(context.Background(), layout)
-	if err == nil || !strings.Contains(err.Error(), "fatal startup failure") {
-		t.Fatalf("StartEmbeddedPostgres() error = %v, want fatal startup failure", err)
+	if err == nil || !strings.Contains(err.Error(), "process already listening on port 15433") {
+		t.Fatalf("StartEmbeddedPostgres() error = %v, want port collision surfaced without retry", err)
 	}
-	if attempts != 2 {
-		t.Fatalf("Start() attempts = %d, want 2 (retry port collision once, stop on fatal error)", attempts)
+	if attempts != 1 {
+		t.Fatalf("Start() attempts = %d, want 1 (v2 retries Port(0) bind conflicts natively)", attempts)
 	}
-	if opens != 1 {
-		t.Fatalf("startup log opens = %d, want 1", opens)
-	}
-	if closes != 1 {
-		t.Fatalf("startup log closes = %d, want 1", closes)
+	// The runtime closes first so v2 can flush its deferred tail to the
+	// still-open log; the file closes second. Reversing that order makes
+	// Close fail with a joined "file already closed" error.
+	if want := []string{"runtime-close", "log-close"}; !slices.Equal(events, want) {
+		t.Fatalf("close order = %#v, want %#v (runtime close before log close)", events, want)
 	}
 	if _, statErr := os.Stat(filepath.Join(layout.LogsDir, "postgres.log")); statErr != nil {
 		t.Fatalf("Stat(postgres.log) error = %v, want created log file", statErr)
+	}
+}
+
+// TestManagedPostgresCloseWritesDeferredTailToWorkspaceLog pins the log-file
+// lifetime fix: v2 writes its redacted 32 KiB tail to the configured logger
+// at Close time, so the log must stay open until runtime Close finishes. The
+// fake writes like v2 does; if the implementation closed the file first, the
+// write fails and Close returns a joined "file already closed" error.
+func TestManagedPostgresCloseWritesDeferredTailToWorkspaceLog(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "postgres.log")
+	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		t.Fatalf("OpenFile(postgres.log) error = %v, want nil", err)
+	}
+	managed := &ManagedPostgres{
+		DataDir:   t.TempDir(),
+		logCloser: func() { _ = logFile.Close() },
+		runtime: &stubEmbeddedPostgresRuntime{
+			closeFn: func() error {
+				_, err := io.WriteString(logFile, "deferred-tail")
+				return err
+			},
+		},
+	}
+
+	if err := managed.Close(); err != nil {
+		t.Fatalf("Close() error = %v, want nil (log must stay open until runtime Close finishes)", err)
+	}
+	content, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("ReadFile(postgres.log) error = %v, want nil", err)
+	}
+	if string(content) != "deferred-tail" {
+		t.Fatalf("postgres.log = %q, want deferred tail written at Close", content)
+	}
+}
+
+func TestReadPostmasterLockFileWithEmptySocketDirSynthesizesTCP(t *testing.T) {
+	dataDir := t.TempDir()
+	content := strings.Join([]string{
+		strconv.Itoa(os.Getpid()),
+		dataDir,
+		"1715010000",
+		"54321",
+		"",
+		"localhost",
+		"0",
+		"ready",
+	}, "\n")
+	if err := os.WriteFile(filepath.Join(dataDir, "postmaster.pid"), []byte(content), 0o600); err != nil {
+		t.Fatalf("WriteFile(postmaster.pid) error = %v, want nil", err)
+	}
+
+	// Upstream v2 pins loopback TCP with an empty socket-directory line, so an
+	// empty fifth line with a valid port synthesizes a tcp:// endpoint rather
+	// than reporting no lock.
+	lock, err := readPostmasterLockFile(dataDir)
+	if err != nil {
+		t.Fatalf("readPostmasterLockFile() error = %v, want nil", err)
+	}
+	if lock.port != 54321 {
+		t.Fatalf("lock.port = %d, want 54321", lock.port)
+	}
+	if want := "tcp://127.0.0.1:54321"; lock.socketPath != want {
+		t.Fatalf("lock.socketPath = %q, want %q", lock.socketPath, want)
+	}
+}
+
+func TestReadPostmasterLockFileWithSocketDirUsesUnixPath(t *testing.T) {
+	root := t.TempDir()
+	dataDir := filepath.Join(root, "postgres", "data")
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll(dataDir) error = %v, want nil", err)
+	}
+	writePostmasterPIDForTest(t, dataDir, os.Getpid(), 54321, filepath.Join(root, "sock"))
+
+	// Legacy v1 postmaster.pid files carry a socket directory and keep
+	// resolving to the Unix rendezvous path.
+	lock, err := readPostmasterLockFile(dataDir)
+	if err != nil {
+		t.Fatalf("readPostmasterLockFile() error = %v, want nil", err)
+	}
+	if want := postgresSocketPath(filepath.Join(root, "sock"), 54321); lock.socketPath != want {
+		t.Fatalf("lock.socketPath = %q, want %q", lock.socketPath, want)
 	}
 }

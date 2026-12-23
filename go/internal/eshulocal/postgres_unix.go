@@ -11,14 +11,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
-	embeddedpostgres "github.com/fergusstrange/embedded-postgres"
+	embeddedpostgres "github.com/fergusstrange/embedded-postgres/v2"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -34,16 +33,18 @@ var (
 	newEmbeddedPostgres = func(config embeddedpostgres.Config) embeddedPostgresRuntime {
 		return embeddedpostgres.NewDatabase(config)
 	}
-	postgresRuntimeDir = func(layout Layout) string {
-		return runtimeSocketDir(layout, os.TempDir())
-	}
 	postmasterLockPostgresReady  = postgresReadyFromPostmasterLock
 	openPostgresStartupLogWriter = postgresStartupLogWriter
 )
 
+// embeddedPostgresRuntime abstracts the upstream v2 lifecycle so unit tests
+// can inject fakes. Info exposes the runtime-chosen port and binary directory;
+// Close tears down v2's supervisor, workdir, and data-directory lock.
 type embeddedPostgresRuntime interface {
 	Start() error
 	Stop() error
+	Info() embeddedpostgres.InstanceInfo
+	Close() error
 }
 
 // ManagedPostgres captures the embedded Postgres runtime owned by one workspace.
@@ -55,7 +56,12 @@ type ManagedPostgres struct {
 	SocketPath string
 	PID        int
 	CtlPath    string
-	runtime    embeddedPostgresRuntime
+	// logCloser releases LogsDir/postgres.log. It runs only after
+	// runtime.Close finishes, because v2 writes its redacted 32 KiB tail to
+	// the configured logger at Close time; closing earlier makes Close fail
+	// with a joined "file already closed" error.
+	logCloser func()
+	runtime   embeddedPostgresRuntime
 }
 
 // Close stops the embedded Postgres runtime.
@@ -63,24 +69,37 @@ func (m *ManagedPostgres) Close() error {
 	if m == nil {
 		return nil
 	}
+	if m.runtime != nil {
+		err := m.runtime.Close()
+		if m.logCloser != nil {
+			m.logCloser()
+			m.logCloser = nil
+		}
+		if err == nil {
+			return nil
+		}
+		if strings.TrimSpace(m.CtlPath) == "" || strings.TrimSpace(m.DataDir) == "" {
+			return err
+		}
+		if pgErr := pgCtlRunner(m.CtlPath, "-D", m.DataDir, "stop", "-m", "fast"); pgErr != nil {
+			return errors.Join(err, fmt.Errorf("stop embedded postgres with pg_ctl: %w", pgErr))
+		}
+		return nil
+	}
 	if strings.TrimSpace(m.CtlPath) != "" && strings.TrimSpace(m.DataDir) != "" {
 		if err := pgCtlRunner(m.CtlPath, "-D", m.DataDir, "stop", "-m", "fast"); err != nil {
 			return fmt.Errorf("stop embedded postgres with pg_ctl: %w", err)
 		}
-		return nil
 	}
-	if m.runtime == nil {
-		return nil
+	if m.logCloser != nil {
+		m.logCloser()
+		m.logCloser = nil
 	}
-	return m.runtime.Stop()
+	return nil
 }
 
 // StartEmbeddedPostgres boots the per-workspace embedded Postgres instance.
 func StartEmbeddedPostgres(ctx context.Context, layout Layout) (*ManagedPostgres, error) {
-	socketDir := postgresRuntimeDir(layout)
-	if err := os.MkdirAll(socketDir, 0o700); err != nil {
-		return nil, fmt.Errorf("create postgres socket directory: %w", err)
-	}
 	if err := os.MkdirAll(layout.PostgresDir, 0o700); err != nil {
 		return nil, fmt.Errorf("create postgres data root: %w", err)
 	}
@@ -89,45 +108,44 @@ func StartEmbeddedPostgres(ctx context.Context, layout Layout) (*ManagedPostgres
 	}
 
 	dataDir := filepath.Join(layout.PostgresDir, "data")
+	// WorkDir is a parent: v2 creates one uniquely named child per start and
+	// removes it on Close. Crash residue under runtime/ is accepted (0600).
 	runtimeDir := filepath.Join(layout.PostgresDir, "runtime")
-	binariesDir := filepath.Join(layout.PostgresDir, "binaries")
 	cacheDir := filepath.Join(layout.CacheDir, "embedded-postgres")
 	if err := stopOrphanedPostgresFromLockFile(dataDir); err != nil {
 		return nil, err
 	}
 
 	postgresLog, closePostgresLog := openPostgresStartupLogWriter(layout)
-	if closePostgresLog != nil {
-		defer closePostgresLog()
-	}
-
-	var (
-		port    int
-		runtime embeddedPostgresRuntime
-		err     error
-	)
-	for attempts := 0; attempts < 3; attempts++ {
-		port, err = reserveLocalPostgresPort()
-		if err != nil {
-			return nil, err
-		}
-
-		runtime = newEmbeddedPostgres(embeddedPostgresConfig(dataDir, runtimeDir, binariesDir, cacheDir, socketDir, port, postgresLog))
-		if err = runtime.Start(); err == nil {
-			break
-		}
-		if !strings.Contains(err.Error(), "process already listening on port") {
-			return nil, fmt.Errorf("start embedded postgres: %w", err)
+	// Do not defer closePostgresLog here: v2 defers its log tail to Close, so
+	// the file must stay open until the runtime is torn down. Every return
+	// below closes the runtime first and the log second; the success path
+	// hands the closer to ManagedPostgres for the same order.
+	closeAfterStop := func(runtime embeddedPostgresRuntime) {
+		_ = runtime.Close()
+		if closePostgresLog != nil {
+			closePostgresLog()
 		}
 	}
-	if err != nil {
+
+	runtime := newEmbeddedPostgres(embeddedPostgresConfig(dataDir, runtimeDir, cacheDir, postgresLog))
+	if err := runtime.Start(); err != nil {
+		closeAfterStop(runtime)
 		return nil, fmt.Errorf("start embedded postgres: %w", err)
+	}
+	// Port(0) leaves allocation to v2, which retries bind conflicts natively;
+	// the allocated port is only known after Start.
+	info := runtime.Info()
+	port := int(info.Port)
+	if port <= 0 {
+		closeAfterStop(runtime)
+		return nil, fmt.Errorf("start embedded postgres: runtime reported invalid port %d", port)
 	}
 
 	dsn := PostgresDSN(localPostgresHost, port)
 	db, err := sql.Open("pgx", dsn)
 	if err != nil {
-		_ = runtime.Stop()
+		closeAfterStop(runtime)
 		return nil, fmt.Errorf("open local postgres connection: %w", err)
 	}
 	defer func() { _ = db.Close() }()
@@ -135,35 +153,39 @@ func StartEmbeddedPostgres(ctx context.Context, layout Layout) (*ManagedPostgres
 	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if err := db.PingContext(pingCtx); err != nil {
-		_ = runtime.Stop()
+		closeAfterStop(runtime)
 		return nil, fmt.Errorf("ping local postgres: %w", err)
 	}
 
 	pid, err := readPostmasterPID(dataDir)
 	if err != nil {
-		_ = runtime.Stop()
+		closeAfterStop(runtime)
 		return nil, err
 	}
 
 	return &ManagedPostgres{
-		DSN:        dsn,
-		Port:       port,
-		DataDir:    dataDir,
-		SocketDir:  socketDir,
-		SocketPath: postgresSocketPath(socketDir, port),
+		DSN:     dsn,
+		Port:    port,
+		DataDir: dataDir,
+		// SocketDir stays as a legacy record field but is always empty:
+		// upstream v2 pins loopback TCP ("-h 127.0.0.1", see
+		// embedded_postgres.go) and rejects unix_socket_directories, so no
+		// socket directory is configured or created.
+		SocketDir: "",
+		// Health probes dial this endpoint; see SocketHealthy for the tcp://
+		// versus Unix-socket contract.
+		SocketPath: fmt.Sprintf("tcp://%s:%d", localPostgresHost, port),
 		PID:        pid,
-		CtlPath:    filepath.Join(binariesDir, "bin", "pg_ctl"),
+		CtlPath:    filepath.Join(info.BinariesDir, "bin", "pg_ctl"),
+		logCloser:  closePostgresLog,
 		runtime:    runtime,
 	}, nil
 }
 
 func embeddedPostgresConfig(
 	dataDir string,
-	runtimeDir string,
-	binariesDir string,
+	workParentDir string,
 	cacheDir string,
-	socketDir string,
-	port int,
 	logs io.Writer,
 ) embeddedpostgres.Config {
 	if logs == nil {
@@ -174,17 +196,27 @@ func embeddedPostgresConfig(
 		Username(localPostgresUser).
 		Password(localPostgresPassword).
 		Database(localPostgresDatabase).
-		Port(uint32(port)). // #nosec G115 -- port is reserved via net.Listen and validated > 0, safely fits uint32
-		StartTimeout(45 * time.Second).
-		RuntimePath(runtimeDir).
-		DataPath(dataDir).
-		BinariesPath(binariesDir).
-		CachePath(cacheDir).
+		// Fixed locale for fresh clusters; existing clusters are reused as-is
+		// once PG_VERSION exists (v2 refuses version mismatches).
+		Locale("C").
+		Encoding("UTF8").
+		// Port(0) is required: v2 retries bind conflicts natively (5 attempts)
+		// only for automatically allocated ports.
+		Port(0).
+		// First-run Postgres bundle and supervisor downloads happen inside
+		// the start context, so the timeout must cover them (v2 default).
+		StartTimeout(2 * time.Minute).
+		StopTimeout(10 * time.Second).
+		Storage(embeddedpostgres.Storage{
+			CacheDir: cacheDir,
+			WorkDir:  workParentDir,
+			DataDir:  dataDir,
+		}).
 		Logger(logs).
+		// Only max_connections: v2 validateConfig rejects listen_addresses,
+		// unix_socket_directories, and port/host lifecycle keys.
 		StartParameters(map[string]string{
-			"listen_addresses":        "localhost",
-			"max_connections":         strconv.Itoa(ResolveLocalPostgresMaxConnections(os.Getenv)),
-			"unix_socket_directories": socketDir,
+			"max_connections": strconv.Itoa(ResolveLocalPostgresMaxConnections(os.Getenv)),
 		})
 }
 
@@ -220,47 +252,11 @@ func LocalQueryProfile() string {
 	return localQueryProfileName
 }
 
-func runtimeSocketDir(layout Layout, baseTempDir string) string {
-	primary := filepath.Join(baseTempDir, "eshu", layout.WorkspaceID)
-	if socketPathLength(postgresSocketPath(primary, 65535)) <= 103 {
-		return primary
-	}
-
-	shortID := layout.WorkspaceID
-	if len(shortID) > 12 {
-		shortID = shortID[:12]
-	}
-	for _, base := range []string{"/tmp", "/private/tmp"} {
-		candidate := filepath.Join(base, "eshu", shortID)
-		if socketPathLength(postgresSocketPath(candidate, 65535)) <= 103 {
-			return candidate
-		}
-	}
-	return filepath.Join("/tmp", "eshu", shortID)
-}
-
+// postgresSocketPath builds the legacy Unix-socket rendezvous path. It is kept
+// for pre-migration owner records and postmaster.pid files whose socket
+// directory line is set; new instances record tcp:// endpoints instead.
 func postgresSocketPath(socketDir string, port int) string {
 	return filepath.Join(socketDir, fmt.Sprintf(".s.PGSQL.%d", port))
-}
-
-func socketPathLength(path string) int {
-	return len(path)
-}
-
-func reserveLocalPostgresPort() (int, error) {
-	listener, err := net.Listen("tcp", net.JoinHostPort(localPostgresHost, "0"))
-	if err != nil {
-		return 0, fmt.Errorf("reserve local postgres port: %w", err)
-	}
-	defer func() {
-		_ = listener.Close()
-	}()
-
-	addr, ok := listener.Addr().(*net.TCPAddr)
-	if !ok || addr.Port <= 0 {
-		return 0, fmt.Errorf("reserve local postgres port: invalid tcp address %T", listener.Addr())
-	}
-	return addr.Port, nil
 }
 
 func readPostmasterPID(dataDir string) (int, error) {
@@ -332,7 +328,14 @@ func readPostmasterLockFile(dataDir string) (postmasterLockFile, error) {
 	}
 	socketDir := strings.TrimSpace(lines[4])
 	if socketDir == "" {
-		return postmasterLockFile{pid: pid}, nil
+		// Upstream v2 pins loopback TCP with an empty socket directory line,
+		// so an empty fifth line with a valid port is a live TCP endpoint,
+		// not a missing one.
+		return postmasterLockFile{
+			pid:        pid,
+			port:       port,
+			socketPath: fmt.Sprintf("tcp://%s:%d", localPostgresHost, port),
+		}, nil
 	}
 	return postmasterLockFile{
 		pid:        pid,

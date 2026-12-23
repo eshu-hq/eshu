@@ -5,7 +5,14 @@
 
 package eshulocal
 
-import "fmt"
+import (
+	"fmt"
+	"net"
+	"strings"
+	"time"
+)
+
+const localProbeTimeout = 250 * time.Millisecond
 
 // DefaultReclaimDeps returns placeholder reclaim probes for Windows hosts.
 func DefaultReclaimDeps() ReclaimDeps {
@@ -21,9 +28,18 @@ func ProcessAlive(pid int) bool {
 	return false
 }
 
-// SocketHealthy is not yet implemented on Windows.
-func SocketHealthy(path string) bool {
-	return false
+// SocketHealthy dials TCP endpoints recorded since the upstream v2 migration
+// ("tcp://..."). Legacy Unix socket paths never resolve on Windows.
+func SocketHealthy(endpoint string) bool {
+	if !strings.HasPrefix(endpoint, "tcp://") {
+		return false
+	}
+	conn, err := net.DialTimeout("tcp", strings.TrimPrefix(endpoint, "tcp://"), localProbeTimeout)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
 }
 
 // StopEmbeddedPostgres is not yet implemented on Windows.
