@@ -12,6 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // This file owns the durable finding first-seen stamp for eshu-hq/eshu#11031
@@ -141,8 +142,8 @@ func FirstSeenClaimsForRows(rows []factwrite.VersionedRow, sources []string) []S
 // parseFirstSeenPayloadSource reads a payload's own publish-source credit,
 // for rows that carry their provenance already (cassette admission).
 func parseFirstSeenPayloadSource(payloadJSON string) string {
-	var payload map[string]any
-	if err := json.Unmarshal([]byte(payloadJSON), &payload); err != nil {
+	payload, err := payloadstore.UnmarshalFactPayload([]byte(payloadJSON))
+	if err != nil {
 		return ""
 	}
 	provenance, ok := payload["provenance"].(map[string]any)
@@ -158,8 +159,8 @@ func parseFirstSeenPayloadSource(payloadJSON string) string {
 // false for absent or malformed offers; the store then resolves the claim to
 // now (or clamps a future offer to now) through ResolveFirstSeenOffer.
 func parseFirstSeenPayloadOffer(payloadJSON string) (time.Time, bool) {
-	var payload map[string]any
-	if err := json.Unmarshal([]byte(payloadJSON), &payload); err != nil {
+	payload, err := payloadstore.UnmarshalFactPayload([]byte(payloadJSON))
+	if err != nil {
 		return time.Time{}, false
 	}
 	provenance, ok := payload["provenance"].(map[string]any)
@@ -252,9 +253,12 @@ func StampPrebuiltFindingPayloads(rows []factwrite.VersionedRow, stamps map[stri
 		if !ok || stamp.FirstSeenAt.IsZero() || rows[i].Payload == "" {
 			continue
 		}
-		var payload map[string]any
-		if err := json.Unmarshal([]byte(rows[i].Payload), &payload); err != nil {
+		payload, err := payloadstore.UnmarshalFactPayload([]byte(rows[i].Payload))
+		if err != nil {
 			return fmt.Errorf("decode prebuilt finding payload %q: %w", rows[i].FactID, err)
+		}
+		if payload == nil {
+			payload = map[string]any{}
 		}
 		provenance, ok := payload["provenance"].(map[string]any)
 		if !ok {

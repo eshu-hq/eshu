@@ -35,7 +35,8 @@ both imports one of them under an alias.
 
 ## Dependencies
 
-`internal/query/querycontract`, `internal/query/supply/chain` (the probe port
+`internal/query/querycontract`, `internal/storage/postgres/facts/payload`
+(exact-int64 fact payload decoding), `internal/query/supply/chain` (the probe port
 types and candidate budgets), `internal/query/tracing`, `internal/telemetry`.
 `supply/chain` does not import this package, so there is no cycle.
 

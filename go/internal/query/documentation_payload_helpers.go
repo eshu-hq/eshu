@@ -4,7 +4,6 @@
 package query
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	"github.com/eshu-hq/eshu/go/internal/query/pagination"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -23,12 +23,12 @@ func scanJSONPayload(rows db.Rows) (map[string]any, error) {
 	if err := rows.Scan(&raw); err != nil {
 		return nil, err
 	}
-	payload := map[string]any{}
-	if len(raw) == 0 {
-		return payload, nil
-	}
-	if err := json.Unmarshal(raw, &payload); err != nil {
+	payload, err := payloadstore.UnmarshalFactPayload(raw)
+	if err != nil {
 		return nil, fmt.Errorf("decode payload JSON: %w", err)
+	}
+	if payload == nil {
+		payload = map[string]any{}
 	}
 	return payload, nil
 }

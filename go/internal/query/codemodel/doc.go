@@ -14,7 +14,9 @@
 // (envelopes, capabilities, row-value decoders, repository access filter),
 // auth (request auth bounds), tracing (span plumbing), the
 // internal/search* hybrid ranking packages, internal/facts,
-// internal/facts/code, and internal/codeprovenance -- never on root
+// internal/facts/code, internal/codeprovenance, and
+// internal/storage/postgres/facts/payload (exact-int64 fact payload
+// decoding) -- never on root
 // package query itself, which
 // would create an import cycle: root's family_code_shim.go imports this
 // package for the compatibility aliases the staying code family still

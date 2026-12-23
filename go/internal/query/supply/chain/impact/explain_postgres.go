@@ -6,7 +6,6 @@ package impact
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 var (
@@ -302,9 +302,11 @@ func (s PostgresFindingStore) loadSupplyChainImpactEvidenceFactsQuery(
 		if observedAt.Valid {
 			fact.ObservedAt = observedAt.Time.UTC()
 		}
-		if err := json.Unmarshal(payloadBytes, &fact.Payload); err != nil {
+		payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+		if err != nil {
 			return nil, false, fmt.Errorf("decode supply chain impact evidence fact %q: %w", fact.FactID, err)
 		}
+		fact.Payload = payload
 		out = append(out, fact)
 	}
 	if err := rows.Err(); err != nil {

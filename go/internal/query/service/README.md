@@ -79,7 +79,8 @@ envelopes, shared bounds), `selector` (selector resolution),
 (deployment seams), `repository`/`repositoryartifacts` (deployment and
 relationship overviews), `service/evidence` (spec parsing), `supplychain`
 (image/SBOM read models), `doctruth` (image-ref normalization), and the
-`telemetry`/`log` packages for the `service_query.stage_*` events. It never
+`storage/postgres/facts/payload` (exact-int64 fact payload decoding), and
+the `telemetry`/`log` packages for the `service_query.stage_*` events. It never
 imports the query root or graph drivers.
 
 ## Verification

@@ -27,7 +27,7 @@ func decodeSupplyChainImpactPriorityContributions(raw any) []packet.PriorityCont
 			ReasonCode:   reasonCode,
 			Input:        querycontract.StringVal(row, "input"),
 			Value:        querycontract.StringVal(row, "value"),
-			Contribution: int(querycontract.FloatVal(row, "contribution")),
+			Contribution: querycontract.IntVal(row, "contribution"),
 		})
 	}
 	if len(out) == 0 {

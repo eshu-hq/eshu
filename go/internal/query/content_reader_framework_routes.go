@@ -5,10 +5,10 @@ package query
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -77,8 +77,8 @@ func parseFrameworkSemantics(relativePath string, raw []byte) []FrameworkRouteEv
 	if len(raw) == 0 {
 		return nil
 	}
-	var semantics map[string]any
-	if err := json.Unmarshal(raw, &semantics); err != nil {
+	semantics, err := payloadstore.UnmarshalFactPayload(raw)
+	if err != nil {
 		return nil
 	}
 

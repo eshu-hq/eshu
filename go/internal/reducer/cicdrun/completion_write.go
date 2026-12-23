@@ -5,7 +5,6 @@ package cicdrun
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -14,6 +13,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -98,8 +98,8 @@ func (w PostgresCICDRunCorrelationWriter) writeWithVerdict(
 	newRows := make(map[string]newCompletionRow, len(rows))
 	factIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
-		var payload map[string]any
-		if err := json.Unmarshal([]byte(row.Payload), &payload); err != nil {
+		payload, err := payloadstore.UnmarshalFactPayload([]byte(row.Payload))
+		if err != nil {
 			return false, nil, fmt.Errorf("decode ci/cd run correlation payload: %w", err)
 		}
 		artDigest, imgRef, repoID := completionRowKeys(payload)
@@ -173,8 +173,8 @@ func readStoredCICDRunCorrelationRows(
 		if err := result.Scan(&factID, &tombstone, &raw); err != nil {
 			return nil, fmt.Errorf("scan stored ci/cd run correlation: %w", err)
 		}
-		var payload map[string]any
-		if err := json.Unmarshal(raw, &payload); err != nil {
+		payload, err := payloadstore.UnmarshalFactPayload(raw)
+		if err != nil {
 			return nil, fmt.Errorf("decode stored ci/cd run correlation %s: %w", factID, err)
 		}
 		artDigest, imgRef, repoID := completionRowKeys(payload)

@@ -6,12 +6,12 @@ package cicd
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 const cicdRunCorrelationFactKind = "reducer_ci_cd_run_correlation"
@@ -140,8 +140,8 @@ LIMIT $12
 `
 
 func decodeRunCorrelationRow(factID string, payloadBytes []byte) (querycontract.CICDRunCorrelationRow, error) {
-	var payload map[string]any
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+	payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+	if err != nil {
 		return querycontract.CICDRunCorrelationRow{}, fmt.Errorf("decode ci/cd run correlation: %w", err)
 	}
 	return querycontract.CICDRunCorrelationRow{

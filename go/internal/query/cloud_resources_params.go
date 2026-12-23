@@ -5,7 +5,6 @@ package query
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
@@ -388,7 +388,9 @@ func resolveEnrichmentRows(
 		}
 		var decoded map[string]any
 		if len(rawAttrs) > 0 {
-			if err := json.Unmarshal(rawAttrs, &decoded); err != nil {
+			var err error
+			decoded, err = payloadstore.UnmarshalFactPayload(rawAttrs)
+			if err != nil {
 				return nil, fmt.Errorf("decode cloud resource attributes for %q: %w", key, err)
 			}
 		}

@@ -123,6 +123,7 @@ packages it depends on.
 ## Dependencies
 
 The Go standard library, `database/sql`, `go/internal/storage/postgres/array`,
+`go/internal/storage/postgres/facts/payload` (exact-int64 fact payload decoding),
 `sdk/go/factschema` (and its `reducerderived/v1` package), `go/internal/scope`,
 `go/internal/telemetry`, and these `internal/query` leaf packages:
 

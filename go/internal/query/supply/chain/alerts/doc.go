@@ -18,8 +18,9 @@
 // pin the exact SQL text and grant-predicate ordering.
 //
 // This package imports supplychain (the port interfaces, filter/row/limit
-// types the handlers and stores share) and querycontract (payload row-value
-// decoders); it MUST NOT import the query root or supplychain would cycle
+// types the handlers and stores share), querycontract (payload row-value
+// decoders), and storage/postgres/facts/payload (exact-int64 fact payload
+// decoding); it MUST NOT import the query root or supplychain would cycle
 // back through root's compatibility aliases in compat_supply_chain.go,
 // which import this package for the PostgresStore /
 // PostgresAggregateStore type aliases and constructors cmd/api and

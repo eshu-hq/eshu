@@ -4,7 +4,6 @@
 package dns
 
 import (
-	"encoding/json"
 	"net/netip"
 	"net/url"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 const (
@@ -112,11 +112,11 @@ func (idx *resourceJoinIndex) indexAccountResourceFacts(rows []clouddns.AccountR
 		if row.ScopeID == currentScopeID {
 			continue
 		}
-		var payload map[string]any
 		if len(row.Payload) == 0 {
 			continue
 		}
-		if err := json.Unmarshal(row.Payload, &payload); err != nil {
+		payload, err := payloadstore.UnmarshalFactPayload(row.Payload)
+		if err != nil {
 			continue
 		}
 		idx.indexEnvelope(facts.Envelope{

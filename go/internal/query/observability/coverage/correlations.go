@@ -6,13 +6,13 @@ package coverage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 const observabilityCoverageCorrelationFactKind = "reducer_observability_coverage_correlation"
@@ -269,8 +269,8 @@ func decodeObservabilityCoverageCorrelationRow(
 	factID string,
 	payloadBytes []byte,
 ) (CorrelationRow, error) {
-	var payload map[string]any
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+	payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+	if err != nil {
 		return CorrelationRow{}, fmt.Errorf("decode observability coverage correlation: %w", err)
 	}
 	return CorrelationRow{

@@ -5,7 +5,6 @@ package cloudtrail
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 type fakeRows struct {
@@ -323,15 +323,14 @@ func TestStoreListActiveSummariesErrorWrapping(t *testing.T) {
 		}
 	})
 
-	t.Run("json unmarshal error wrapped with %w and names fact_id", func(t *testing.T) {
+	t.Run("fact payload decode error wrapped with %w and names fact_id", func(t *testing.T) {
 		t.Parallel()
 		spy := &spyQueryer{
 			rows: [][]any{{"s", "g", "fact-broken", now, []byte("{bad-json"), false}},
 		}
 		_, err := NewStore(spy).ListActiveSummaries(context.Background(), Filter{})
-		var syntaxErr *json.SyntaxError
-		if !errors.As(err, &syntaxErr) || !strings.Contains(err.Error(), "fact-broken") {
-			t.Fatalf("error = %v, want wrapped *json.SyntaxError naming fact-broken", err)
+		if !errors.Is(err, payloadstore.ErrInvalidFactPayload) || !strings.Contains(err.Error(), "fact-broken") {
+			t.Fatalf("error = %v, want wrapped ErrInvalidFactPayload naming fact-broken", err)
 		}
 	})
 

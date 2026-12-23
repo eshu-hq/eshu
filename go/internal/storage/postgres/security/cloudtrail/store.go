@@ -5,13 +5,13 @@ package cloudtrail
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // Filter restricts active-generation CloudTrail activity summary reads.
@@ -148,7 +148,9 @@ func (s *Store) ListActiveSummaries(ctx context.Context, filter Filter) (ActiveS
 		}
 		var payload map[string]any
 		if len(rawPayload) > 0 {
-			if err := json.Unmarshal(rawPayload, &payload); err != nil {
+			var err error
+			payload, err = payloadstore.UnmarshalFactPayload(rawPayload)
+			if err != nil {
 				return ActiveSummaryPage{}, fmt.Errorf("unmarshal cloudtrail activity summary payload %s: %w", factID, err)
 			}
 		}

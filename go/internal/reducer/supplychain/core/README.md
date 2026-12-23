@@ -315,8 +315,10 @@ digests, and Java/framework EOL risk signals, the already-extracted `cicdrun`,
 `containerimage`, `servicecatalog`, `correlation`, `source`, and
 `securityalert` subpackages (exported consts, fact kinds, and
 alert/consumption types only), plus `facts`, `sbomattest`, `ssmhost`,
-`packageidentity`, `telemetry`, `truth`, `environment`, `facts/ssmhost`, and
-the SDK `factschema`. It never imports the parent reducer package. The parent
+`packageidentity`, `telemetry`, `truth`, `environment`, `facts/ssmhost`,
+`storage/postgres/facts/payload` (exact-int64 fact payload decoding for
+first-seen stamping and the typed file-payload fallback), and the SDK
+`factschema`. It never imports the parent reducer package. The parent
 references it only through `supplychaincore`-qualified names; external callers
 keep their `reducer.X` spelling through the supply_chain_impact stanza in the
 parent's `compat_correlation.go`.

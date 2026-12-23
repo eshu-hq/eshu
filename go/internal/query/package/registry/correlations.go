@@ -6,7 +6,6 @@ package registry
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/decode"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // These three kinds are GOVERNED reducer-derived facts per the #4784 ADR
@@ -279,8 +279,8 @@ func decodePackageRegistryCorrelationRow(
 	schemaVersion string,
 	payloadBytes []byte,
 ) (CorrelationRow, bool, error) {
-	var payload map[string]any
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+	payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+	if err != nil {
 		return CorrelationRow{}, false, fmt.Errorf("decode package registry correlation: %w", err)
 	}
 	in := packageCorrelationDecodeInput{FactID: factID, SchemaVersion: schemaVersion, Payload: payload}

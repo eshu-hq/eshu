@@ -156,6 +156,8 @@ See `doc.go` for the full contract.
 ## Dependencies
 
 - `internal/storage/postgres/db` — `ExecQueryer`, `Transaction` contracts
+- `internal/storage/postgres/facts/payload` — exact-int64 fact payload
+  decoding (`payloadstore.UnmarshalFactPayload`)
 - `internal/relationships` — evidence discovery and merge
 - `internal/scope` — scope and generation types
 - `internal/telemetry` — instruments carried on `Store`

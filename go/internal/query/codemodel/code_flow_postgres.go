@@ -6,7 +6,6 @@ package codemodel
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/code"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // CodeFlowQueryer is the minimal database port the Postgres flow reader
@@ -218,9 +218,12 @@ func (s PostgresCodeFlowStore) ListCodeFlow(ctx context.Context, filter CodeFlow
 		if err := rows.Scan(&factID, &generationID, &factKind, &observedAt, &rawPayload); err != nil {
 			return CodeFlowReadModel{}, fmt.Errorf("scan cumulative active code-flow fact: %w", err)
 		}
-		payload := map[string]any{}
-		if err := json.Unmarshal(rawPayload, &payload); err != nil {
+		payload, err := payloadstore.UnmarshalFactPayload(rawPayload)
+		if err != nil {
 			return CodeFlowReadModel{}, fmt.Errorf("decode cumulative active code-flow payload: %w", err)
+		}
+		if payload == nil {
+			payload = map[string]any{}
 		}
 		switch factKind {
 		case code.DataflowFunctionFactKind:

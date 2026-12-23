@@ -2337,8 +2337,8 @@ internal/reducer/supplychain/core/evaluation.go:96:6: unreachable func: SupplyCh
 internal/reducer/supplychain/core/evidence_until_stable.go:54:35: unreachable func: SupplyChainImpactHandler.loadActiveSupplyChainImpactFactsUntilStable
 internal/reducer/supplychain/core/fanout_origin.go:85:6: unreachable func: ScopedPassCVEIDs
 internal/reducer/supplychain/core/fanout_stamp.go:173:6: unreachable func: fanOutStampFencingToken
-internal/reducer/supplychain/core/first_seen.go:402:6: unreachable func: ClassifyPublishCohortSampleWithModified
-internal/reducer/supplychain/core/first_seen.go:427:6: unreachable func: ClassifyPublishCohortSample
+internal/reducer/supplychain/core/first_seen.go:406:6: unreachable func: ClassifyPublishCohortSampleWithModified
+internal/reducer/supplychain/core/first_seen.go:431:6: unreachable func: ClassifyPublishCohortSample
 internal/reducer/supplychain/core/go_evidence_lock.go:249:6: unreachable func: SupplyChainImpactPreLockStatementViolation
 internal/reducer/supplychain/core/go_evidence_lock.go:285:6: unreachable func: SupplyChainImpactGoEvidenceEpilogueViolation
 internal/reducer/supplychain/core/go_reachability.go:170:6: unreachable func: ClassifyGoVulnerabilityReachability

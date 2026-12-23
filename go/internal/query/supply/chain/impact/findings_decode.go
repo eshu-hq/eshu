@@ -4,12 +4,12 @@
 package impact
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // DecodeFindingRow decodes one reducer_supply_chain_impact_finding
@@ -25,8 +25,8 @@ func DecodeFindingRow(
 	sourceConfidence string,
 	payloadBytes []byte,
 ) (FindingRow, error) {
-	var payload map[string]any
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+	payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+	if err != nil {
 		return FindingRow{}, fmt.Errorf("decode supply chain impact finding: %w", err)
 	}
 	row := FindingRow{
@@ -53,7 +53,7 @@ func DecodeFindingRow(
 		EPSSPercentile:      querycontract.StringVal(payload, "epss_percentile"),
 		KnownExploited:      querycontract.BoolVal(payload, "known_exploited"),
 		PriorityReason:      querycontract.StringVal(payload, "priority_reason"),
-		PriorityScore:       int(querycontract.FloatVal(payload, "priority_score")),
+		PriorityScore:       querycontract.IntVal(payload, "priority_score"),
 		PriorityBucket:      querycontract.StringVal(payload, "priority_bucket"),
 		PriorityReasonCodes: querycontract.StringSliceVal(payload, "priority_reason_codes"),
 		PriorityContributions: decodeSupplyChainImpactPriorityContributions(
@@ -76,7 +76,7 @@ func DecodeFindingRow(
 		CatalogEntityRefs:        querycontract.StringSliceVal(payload, "catalog_entity_refs"),
 		CatalogOwnerRefs:         querycontract.StringSliceVal(payload, "catalog_owner_refs"),
 		DependencyPath:           querycontract.StringSliceVal(payload, "dependency_path"),
-		DependencyDepth:          int(querycontract.FloatVal(payload, "dependency_depth")),
+		DependencyDepth:          querycontract.IntVal(payload, "dependency_depth"),
 		DirectDependency:         boolPointerVal(payload, "direct_dependency"),
 		MissingEvidence:          querycontract.StringSliceVal(payload, "missing_evidence"),
 		EvidencePath:             querycontract.StringSliceVal(payload, "evidence_path"),
@@ -369,7 +369,7 @@ func decodeSupplyChainEOLRisk(payload map[string]any) *packet.EOLRisk {
 		Vendor:            querycontract.StringVal(raw, "vendor"),
 		Reason:            querycontract.StringVal(raw, "reason"),
 		SnapshotDate:      querycontract.StringVal(raw, "snapshot_date"),
-		SnapshotAgeDays:   int(querycontract.FloatVal(raw, "snapshot_age_days")),
+		SnapshotAgeDays:   querycontract.IntVal(raw, "snapshot_age_days"),
 		Stale:             querycontract.BoolVal(raw, "stale"),
 	}
 }

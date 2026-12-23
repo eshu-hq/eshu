@@ -66,6 +66,8 @@ cross-scope producer-readiness floor), `internal/reducer/factdecode`
 `internal/reducer/factload` (the scoped fact loader),
 `internal/reducer/factwrite` (batched fact-row inserts),
 `internal/reducer/payloadcore` (deref/trim/convert helpers),
+`internal/storage/postgres/facts/payload` (exact-int64 fact payload
+decoding for stored correlation payloads),
 `internal/reducer/schemadecode` (the typed-payload decode seam for the seven
 `ci.*` fact kinds), `internal/facts`, `internal/environment`,
 `internal/telemetry`, `internal/truth`, and the generated

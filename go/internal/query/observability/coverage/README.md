@@ -25,7 +25,8 @@ outside this package.
 
 ## Dependencies
 
-`internal/query/querycontract`, `internal/query/auth` (scoped grants),
+`internal/query/querycontract`, `internal/storage/postgres/facts/payload`
+(exact-int64 fact payload decoding), `internal/query/auth` (scoped grants),
 `internal/query/tracing`, `internal/telemetry`.
 
 ## Telemetry

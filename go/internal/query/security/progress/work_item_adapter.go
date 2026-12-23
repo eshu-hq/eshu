@@ -5,7 +5,6 @@ package progress
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/security/remediation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 const (
@@ -475,9 +475,5 @@ func unmarshalFactPayload(raw []byte) (map[string]any, error) {
 	if len(raw) == 0 {
 		return nil, fmt.Errorf("empty payload")
 	}
-	var out map[string]any
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return payloadstore.UnmarshalFactPayload(raw)
 }

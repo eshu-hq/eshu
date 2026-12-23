@@ -5,10 +5,10 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 const maxRunningScannerFactPage = 1000
@@ -75,9 +75,11 @@ func (s FactStore) ListRunningScannerImageFactsPage(
 			&fact.FactKind, &raw); err != nil {
 			return nil, fmt.Errorf("read running scanner image facts: %w", err)
 		}
-		if err := json.Unmarshal(raw, &fact.Payload); err != nil {
+		payload, err := payloadstore.UnmarshalFactPayload(raw)
+		if err != nil {
 			return nil, fmt.Errorf("decode running scanner image fact: %w", err)
 		}
+		fact.Payload = payload
 		out = append(out, fact)
 	}
 	if err := rows.Err(); err != nil {

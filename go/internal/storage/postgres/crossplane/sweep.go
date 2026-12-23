@@ -5,7 +5,6 @@ package crossplanestore
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -14,6 +13,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -379,8 +379,8 @@ func (s CrossplaneSatisfiedByRedriveSweeper) loadActiveXRDJoinKeys(
 		if scanErr := rows.Scan(&raw); scanErr != nil {
 			return nil, fmt.Errorf("scan active crossplane xrd: %w", scanErr)
 		}
-		var payload map[string]any
-		if jsonErr := json.Unmarshal(raw, &payload); jsonErr != nil {
+		payload, jsonErr := payloadstore.UnmarshalFactPayload(raw)
+		if jsonErr != nil {
 			continue
 		}
 		group, kind, claimKind := crossplaneRedriveXRDFields(payload)

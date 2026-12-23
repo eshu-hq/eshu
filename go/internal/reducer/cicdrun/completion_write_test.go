@@ -20,6 +20,7 @@ import (
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -288,9 +289,8 @@ func TestWriteWithVerdictRollsBackOnEveryFailure(t *testing.T) {
 			t.Fatalf("%s: write succeeded, want an error", name)
 		}
 		if name == "corrupt stored" {
-			var syntaxErr *json.SyntaxError
-			if !errors.As(err, &syntaxErr) {
-				t.Fatalf("%s: err = %v, want wrapped *json.SyntaxError", name, err)
+			if !errors.Is(err, payloadstore.ErrInvalidFactPayload) {
+				t.Fatalf("%s: err = %v, want wrapped ErrInvalidFactPayload", name, err)
 			}
 		} else if !errors.Is(err, boom) {
 			t.Fatalf("%s: err = %v, want wrapped %v", name, err, boom)

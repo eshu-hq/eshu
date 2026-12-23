@@ -328,7 +328,7 @@ ae56e3d349	ban	internal/query/querycontract
 0a00290087	ban	internal/query/querycontract
 2750f8e791	not-a-ban	`lookup.go` imports `go/internal/query/contract` blank.
 34384dd64a	ban	tests from:internal/query/contract/... from:internal/query/querycontract/... self
-4bb0f7be8e	ban	internal/query ; repo !internal/query/querycontract !internal/query/auth !internal/query/tracing !internal/searchbench !internal/searchdocs !internal/searchembed !internal/searchhybrid !internal/searchretrieval !internal/facts !internal/facts/code !internal/codeprovenance !internal/storage/postgres/db
+4bb0f7be8e	ban	internal/query ; repo !internal/query/querycontract !internal/query/auth !internal/query/tracing !internal/searchbench !internal/searchdocs !internal/searchembed !internal/searchhybrid !internal/searchretrieval !internal/facts !internal/facts/code !internal/codeprovenance !internal/storage/postgres/db !internal/storage/postgres/facts/payload
 085d8822bd	not-a-ban	- Builder/shaper/validator surface called from staying code or tests: the `CallGraphMetrics*`, `Direct/Package/SourceModule/TargetModule/ FileImportCycle/CrossModuleCall*Import*Cypher`, `BuildFileImpo
 a454f0d41c	ban	internal/query
 e30bc31885	not-a-ban	- Capabilities are registered in `query/contract` (`capability_matrix_ext.go`), not here -- `capability/lookup.go` blank-imports that package and root imports `capability`, so it always links into pro

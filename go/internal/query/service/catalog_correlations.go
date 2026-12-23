@@ -6,13 +6,13 @@ package service
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 // CatalogCorrelationFactKind is the fact kind carrying durable
@@ -336,8 +336,8 @@ func decodeServiceCatalogCorrelationRow(
 	factID string,
 	payloadBytes []byte,
 ) (CatalogCorrelationRow, error) {
-	var payload map[string]any
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+	payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+	if err != nil {
 		return CatalogCorrelationRow{}, fmt.Errorf("decode service catalog correlation: %w", err)
 	}
 	return CatalogCorrelationRow{
@@ -369,8 +369,8 @@ func decodeServiceCatalogLocalDescriptorEvidenceRow(
 	sourceURI string,
 	payloadBytes []byte,
 ) (CatalogLocalDescriptorEvidenceRow, error) {
-	var payload map[string]any
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+	payload, err := payloadstore.UnmarshalFactPayload(payloadBytes)
+	if err != nil {
 		return CatalogLocalDescriptorEvidenceRow{}, fmt.Errorf("decode service catalog local descriptor evidence: %w", err)
 	}
 	return CatalogLocalDescriptorEvidenceRow{

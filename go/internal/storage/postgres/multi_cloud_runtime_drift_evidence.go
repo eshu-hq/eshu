@@ -19,6 +19,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/multicloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -370,7 +371,9 @@ func multiCloudObservedRowFromRow(
 
 	var decoded map[string]any
 	if len(payload) > 0 {
-		if err := json.Unmarshal(payload, &decoded); err != nil {
+		var err error
+		decoded, err = payloadstore.UnmarshalFactPayload(payload)
+		if err != nil {
 			return multiCloudObservedRow{}, false
 		}
 	}

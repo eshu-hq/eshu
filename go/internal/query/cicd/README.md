@@ -47,7 +47,9 @@ response writers, truth envelope, readiness envelope builders),
 `internal/query/selector` (repository-selector resolution, called directly —
 a leaf cannot import root),
 `internal/query/repositoryartifacts` (static workflow artifact evidence),
-`internal/scope`, `internal/telemetry`. None imports this package, so there
+`internal/storage/postgres/facts/payload` (exact-int64 fact payload
+decoding), `internal/scope`, `internal/telemetry`. None imports this
+package, so there
 is no cycle.
 
 ## Telemetry

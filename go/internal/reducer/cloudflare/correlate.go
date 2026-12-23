@@ -4,7 +4,6 @@
 package cloudflare
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/netip"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode"
 	pgcloudflare "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloudflare"
+	payloadstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 )
 
 const (
@@ -110,8 +110,8 @@ func buildOriginIndex(factsList pgcloudflare.OriginCandidateFacts) (*originIndex
 		if item.Payload == "" {
 			continue
 		}
-		var payload map[string]any
-		if err := json.Unmarshal([]byte(item.Payload), &payload); err != nil {
+		payload, err := payloadstore.UnmarshalFactPayload([]byte(item.Payload))
+		if err != nil {
 			return nil, fmt.Errorf("unmarshal origin candidate fact %s (%s): %w", item.FactID, item.FactKind, err)
 		}
 		env := facts.Envelope{
