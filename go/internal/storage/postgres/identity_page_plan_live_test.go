@@ -29,10 +29,11 @@ type identityPagePlan struct {
 	// fact_records_identity_epoch_scope_gen_idx (or a partition leaf of it),
 	// the node a healthy streaming load rides for every active
 	// (scope_id, generation_id) pair.
-	scopeGenIndexScan bool
-	hashedSubPlan     bool
-	seqScanOnFacts    bool
-	sorts             bool
+	scopeGenIndexScan   bool
+	nonScopeGenFactScan []string
+	hashedSubPlan       bool
+	seqScanOnFacts      bool
+	sorts               bool
 }
 
 // identityPageGenericStatement names the prepared statement the generic-plan
@@ -110,9 +111,14 @@ func decodeIdentityPagePlan(t *testing.T, raw []byte) identityPagePlan {
 		relation, _ := node["Relation Name"].(string)
 		index, _ := node["Index Name"].(string)
 		filter, _ := node["Filter"].(string)
-		if (nodeType == "Index Scan" || nodeType == "Index Only Scan") &&
-			(index == "fact_records_identity_epoch_scope_gen_idx" || strings.HasPrefix(index, "fact_records_identity_epoch_scope_gen_idx_")) {
+		isScopeGenIndex := index == "fact_records_identity_epoch_scope_gen_idx" ||
+			strings.HasPrefix(index, "fact_records_identity_epoch_scope_gen_idx_")
+		if (nodeType == "Index Scan" || nodeType == "Index Only Scan") && isScopeGenIndex {
 			plan.scopeGenIndexScan = true
+		}
+		if (nodeType == "Index Scan" || nodeType == "Index Only Scan" || nodeType == "Bitmap Index Scan") &&
+			strings.HasPrefix(relation, "fact_records") && !isScopeGenIndex {
+			plan.nonScopeGenFactScan = append(plan.nonScopeGenFactScan, nodeType+":"+relation+":"+index)
 		}
 		if nodeType == "Seq Scan" && strings.HasPrefix(relation, "fact_records") {
 			actualRows, _ := node["Actual Rows"].(float64)
@@ -285,6 +291,9 @@ func assertIdentityPageShape(t *testing.T, name string, plan identityPagePlan) {
 	t.Helper()
 	if !plan.scopeGenIndexScan {
 		t.Errorf("%s: no Index Scan on fact_records_identity_epoch_scope_gen_idx; node types %v\n%s", name, plan.nodeTypes, plan.raw)
+	}
+	if len(plan.nonScopeGenFactScan) > 0 {
+		t.Errorf("%s: scanned fact_records via non-scope-gen index(es) %v; node types %v\n%s", name, plan.nonScopeGenFactScan, plan.nodeTypes, plan.raw)
 	}
 	if plan.hashedSubPlan {
 		t.Errorf("%s: active generations are filtered with a hashed SubPlan (retired idx_v2 shape); node types %v\n%s", name, plan.nodeTypes, plan.raw)
@@ -512,13 +521,21 @@ func TestIdentityStreamDifferentialAgainstLegacyLive(t *testing.T) {
 // predicates in #13184) prune to their single partition on the post-524
 // schema while still returning NULL-family rows on the nullable schema.
 func TestIdentityStreamNullFamilyAndSiblingPruningLive(t *testing.T) {
-	dsn := strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
+	dsn := strings.TrimSpace(os.Getenv(identityEpochProofDSNEnv))
+	if dsn != "" {
+		if os.Getenv(identityEpochProofDisposableEnv) != "1" {
+			t.Fatalf("%s is set without %s=1", identityEpochProofDSNEnv, identityEpochProofDisposableEnv)
+		}
+	} else {
+		dsn = strings.TrimSpace(os.Getenv("ESHU_POSTGRES_TEST_DSN"))
+	}
 	if dsn == "" {
 		dsn = reducerDomainFairnessDSN()
 	}
 	if dsn == "" {
-		t.Skip("set ESHU_POSTGRES_TEST_DSN or ESHU_REDUCER_FAIRNESS_PROOF_DSN to run the #13184 NULL-family live proof")
+		t.Skip("set ESHU_IDENTITY_EPOCH_PROOF_DSN (with ESHU_IDENTITY_EPOCH_PROOF_DISPOSABLE=1), ESHU_POSTGRES_TEST_DSN, or ESHU_REDUCER_FAIRNESS_PROOF_DSN to run the #13184 NULL-family live proof")
 	}
+	t.Setenv("ESHU_POSTGRES_TEST_DSN", dsn)
 	base := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
 
 	t.Run("nullable_schema_differential_and_sibling_visibility", func(t *testing.T) {
@@ -587,7 +604,7 @@ func TestIdentityStreamNullFamilyAndSiblingPruningLive(t *testing.T) {
 	})
 
 	t.Run("partitioned_single_leaf_pruning", func(t *testing.T) {
-		sqlDB, ctx := openIdentityEpochScopeGenProofDB(t)
+		sqlDB, ctx := openIdentityEpochProofSchema(t)
 		assertEightLeafPartitionedFactRecords(t, ctx, sqlDB)
 		for name, tc := range map[string]struct {
 			query string

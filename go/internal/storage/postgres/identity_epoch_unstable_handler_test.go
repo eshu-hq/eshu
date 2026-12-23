@@ -137,7 +137,7 @@ func (*churningIdentityQueryer) ExecContext(context.Context, string, ...any) (sq
 }
 
 func (q *churningIdentityQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
-	if !isIdentityLoadQuery(query) {
+	if query == probeIdentityEpochQuery || query == probeKubernetesCorrelationOCIEpochQuery {
 		epoch := int64(1) // the OCI-only epoch never moves
 		if strings.Contains(query, "content_entity") {
 			q.probeCalls.Add(1)
@@ -149,7 +149,7 @@ func (q *churningIdentityQueryer) QueryContext(_ context.Context, query string, 
 			"",
 		}}}, nil
 	}
-	if !strings.Contains(query, "oci_registry") {
+	if !isIdentityLoadQuery(query) || !strings.Contains(query, "oci_registry") {
 		// The handler's scope-local kubernetes_live kinds load: nothing live.
 		return &queueFakeRows{}, nil
 	}

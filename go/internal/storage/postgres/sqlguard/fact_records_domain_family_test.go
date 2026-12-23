@@ -125,8 +125,6 @@ var factRecordsDomainFamilyAllowlist = map[string]int{
 	"go/internal/storage/postgres/ecs_binding_declaration_census.go":                 1,
 	"go/internal/storage/postgres/facts_active_cicd_workflow_image.go":               1,
 	"go/internal/storage/postgres/facts_active_code_call_symbols.go":                 2,
-	"go/internal/storage/postgres/facts_active_container_image_identity_warnings.go": 1,
-	"go/internal/storage/postgres/facts_active_container_image_slsa.go":              1,
 	"go/internal/storage/postgres/facts_active_crossplane_xrd.go":                    2,
 	"go/internal/storage/postgres/facts_active_package_ownership.go":                 2,
 	"go/internal/storage/postgres/facts_active_security_alert_reconciliation.go":     1,

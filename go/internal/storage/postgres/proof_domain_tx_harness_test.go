@@ -230,7 +230,7 @@ func (tx *proofDomainTx) QueryContext(_ context.Context, query string, args ...a
 		}
 		return newProofRows(accepted), nil
 	case query == listActiveContainerImageIdentityFactsQuery:
-		// #12035: paginated container-image identity reads run inside a
+		// #12035/#13184: streaming container-image identity reads run inside a
 		// REPEATABLE READ READ ONLY snapshot, so serve active non-tombstone
 		// facts from the transaction's snapshot state.
 		return newProofRows(

@@ -211,7 +211,7 @@ func listActiveContainerImageIdentityFactsStream(
 const IdentityEpochUnstableFailureClass = "identity_epoch_unstable"
 
 // identityLoadUnstableError reports that the identity fact set kept changing
-// (or could not be re-validated) while it was being paged, so no consistent set
+// (or could not be re-validated) while it was being loaded, so no consistent set
 // exists to decide on. It is retryable and carries a failure class: the reducer
 // queue re-runs the item, which re-enters the cache with a fresh epoch probe.
 type identityLoadUnstableError struct {
