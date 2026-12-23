@@ -24,27 +24,38 @@ var censusCascadeChildren = map[string]string{
 }
 
 // purgeStatementTables returns the tables a purge run issues a DELETE FROM
-// for, read from the statements the scripted transaction actually received.
+// for, read from the statements the scripted transactions actually
+// received. Both purge entry points count (#10822 S4): the legacy API
+// PurgeRetired and the runner's lease-guarded PurgeClaimedRetirement,
+// whose post-census prune is the only delete behind the taint and
+// interproc ledger census rows.
 func purgeStatementTables(t *testing.T) map[string]struct{} {
 	t.Helper()
+	covered := make(map[string]struct{})
+	deletePattern := regexp.MustCompile(`(?is)\bDELETE\s+FROM\s+(?:ONLY\s+)?"?([a-z_][a-z0-9_]*)"?`)
+	record := func(tx *fakeTx) {
+		for _, call := range tx.execs {
+			for _, match := range deletePattern.FindAllStringSubmatch(call.query, -1) {
+				covered[strings.ToLower(match[1])] = struct{}{}
+			}
+		}
+		for _, call := range tx.queries {
+			for _, match := range deletePattern.FindAllStringSubmatch(call.query, -1) {
+				covered[strings.ToLower(match[1])] = struct{}{}
+			}
+		}
+	}
 	database, tx := stagePurgeScriptedDB()
 	purger := NewRetirementPurger(database, database)
 	if _, err := purger.PurgeRetired(context.Background(), purgeTestRequest()); err != nil {
 		t.Fatalf("PurgeRetired: %v", err)
 	}
-	deletePattern := regexp.MustCompile(`(?is)\bDELETE\s+FROM\s+(?:ONLY\s+)?"?([a-z_][a-z0-9_]*)"?`)
-	covered := make(map[string]struct{})
-	record := func(query string) {
-		for _, match := range deletePattern.FindAllStringSubmatch(query, -1) {
-			covered[strings.ToLower(match[1])] = struct{}{}
-		}
+	record(tx)
+	claimedDB, claimedTx := stageClaimedPurgeScriptedDB(`{}`)
+	if _, err := NewRetirementPurger(claimedDB, claimedDB).PurgeClaimedRetirement(context.Background(), claimedPurgeTestRequest()); err != nil {
+		t.Fatalf("PurgeClaimedRetirement: %v", err)
 	}
-	for _, call := range tx.execs {
-		record(call.query)
-	}
-	for _, call := range tx.queries {
-		record(call.query)
-	}
+	record(claimedTx)
 	return covered
 }
 

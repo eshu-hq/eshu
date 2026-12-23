@@ -53,7 +53,8 @@ type Store interface {
 // Stage is one sequential unit of retirement work for a claimed tombstone.
 // Stages own their durable progress (phase and cursor writes); RunOnce
 // parks the row back to pending after the stage list so the next attempt
-// resumes from that progress.
+// resumes from that progress, unless a stage finalized the row
+// complete/done (the purge stage), which RunOnce reports completed.
 type Stage interface {
 	Run(ctx context.Context, rec *pgretirement.ClaimedRetirement) error
 }
@@ -113,12 +114,14 @@ type CycleResult struct {
 	StagesRun    int
 	Parked       bool
 	Failed       bool
-	Duration     time.Duration
+	// Completed: the final stage finalized the tombstone complete/done.
+	Completed bool
+	Duration  time.Duration
 }
 
 // Runner claims due fenced repository_retirements tombstones and drives
 // them through its stage list under a fenced lease. Production wiring
-// passes the quiesce, barrier, graph-retract, and census stages under
+// passes the quiesce, barrier, graph-retract, census, and purge stages under
 // GraphPlanHash; with no stages wired it parks each claim back to
 // pending after the plan check.
 type Runner struct {
@@ -286,6 +289,11 @@ func (r *Runner) RunOnce(ctx context.Context) (out CycleResult, err error) {
 		out.StagesRun++
 	}
 	stopHeartbeat()
+	if rec.State == "complete" && rec.Phase == "done" {
+		// A finalized row is terminal: parking it would resurrect it.
+		out.Completed = true
+		return out, nil
+	}
 	if err := r.park(ctx, rec, leaseOwner); err != nil {
 		return out, err
 	}

@@ -22,6 +22,7 @@ const (
 	StageBarrier      = "barrier"
 	StageGraphRetract = "graph_retract"
 	StageCensus       = "census"
+	StagePurge        = "purge"
 
 	stageOutcomeAdvanced = "advanced"
 	stageOutcomeParked   = "parked"

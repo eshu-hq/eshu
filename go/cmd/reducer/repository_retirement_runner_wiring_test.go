@@ -38,8 +38,8 @@ func TestRepositoryRetirementRunnerBuiltWhenEnabled(t *testing.T) {
 	if runner.PlanHash != retirementrunner.GraphPlanHash() {
 		t.Fatalf("plan hash = %q, want the S3 graph plan hash", runner.PlanHash)
 	}
-	if len(runner.Stages) != 4 {
-		t.Fatalf("stages = %d, want quiesce, barrier, graph retract, and census", len(runner.Stages))
+	if len(runner.Stages) != 5 {
+		t.Fatalf("stages = %d, want quiesce, barrier, graph retract, census, and purge", len(runner.Stages))
 	}
 	if _, ok := runner.Stages[0].(*retirementrunner.QuiesceStage); !ok {
 		t.Fatalf("stage 0 = %T, want *QuiesceStage", runner.Stages[0])
@@ -52,6 +52,9 @@ func TestRepositoryRetirementRunnerBuiltWhenEnabled(t *testing.T) {
 	}
 	if _, ok := runner.Stages[3].(*retirementrunner.CensusStage); !ok {
 		t.Fatalf("stage 3 = %T, want *CensusStage", runner.Stages[3])
+	}
+	if _, ok := runner.Stages[4].(*retirementrunner.PurgeStage); !ok {
+		t.Fatalf("stage 4 = %T, want *PurgeStage", runner.Stages[4])
 	}
 }
 

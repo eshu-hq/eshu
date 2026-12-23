@@ -3,6 +3,17 @@
 
 package postgres
 
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgretirement "github.com/eshu-hq/eshu/go/internal/storage/postgres/retirement"
+)
+
 // Narrowed purge statements (#7766 increment 3). The purge deletes ONLY
 // ingestion_scopes rows plus the scope- and repo-keyed leftover rows that
 // carry no foreign key (the table-census 2e core set): generations and every
@@ -190,4 +201,199 @@ const (
 		SET state = 'complete', phase = 'done', retired_at = clock_timestamp(),
 			rows_deleted = rows_deleted || $2::jsonb, updated_at = clock_timestamp()
 		WHERE retirement_id = $1 AND state = 'pending'`
+
+	// purgeClaimedTombstoneQuery locks the runner-claimed tombstone for
+	// the lease-guarded purge (#10822 S4). The guard is the full lease:
+	// open, running at purge, owned by ($2, $3), and unexpired, so a
+	// stale owner never takes the row lock ahead of its new owner. The
+	// rows_deleted ledger rides along under the FOR UPDATE lock so the
+	// finalize merge adds to exactly the counts prior stages committed.
+	purgeClaimedTombstoneQuery = `SELECT retirement_id, repo_id, rows_deleted::text
+		FROM repository_retirements
+		WHERE retirement_id = $1 AND readmitted_at IS NULL AND state = 'running'
+		  AND phase = 'purge' AND lease_owner = $2 AND lease_epoch = $3
+		  AND claim_until > clock_timestamp()
+		FOR UPDATE`
+
+	// purgeClaimedProbeQuery classifies a claimed-purge claim that
+	// matched no row, like AdvancePhase's probe: it reports the stored
+	// state/phase and whether the caller's lease still holds, so the
+	// caller can tell an already-complete row (idempotent) from a phase
+	// mismatch under a live lease and from a lost lease.
+	purgeClaimedProbeQuery = `SELECT state, phase,
+			(state = 'running' AND lease_owner = $2 AND lease_epoch = $3
+			 AND claim_until > clock_timestamp())
+		FROM repository_retirements
+		WHERE retirement_id = $1 AND readmitted_at IS NULL`
+
+	// purgeFinalizeTombstoneQuery completes the runner-claimed tombstone
+	// in the purge transaction (#10822 S4): complete/done, the lease and
+	// any blocked/failure residue cleared, and the additively merged
+	// ledger ($4, computed in Go under the tombstone row lock so prior
+	// stage counts can never be overwritten by a purge recount of zero).
+	// The full lease guard makes a lost lease affect zero rows.
+	purgeFinalizeTombstoneQuery = `UPDATE repository_retirements
+		SET state = 'complete', phase = 'done', retired_at = clock_timestamp(),
+			rows_deleted = $4::jsonb, lease_owner = NULL, claim_until = NULL,
+			blocked_reason = '', failure_class = '', failure_details = '{}'::jsonb,
+			updated_at = clock_timestamp()
+		WHERE retirement_id = $1 AND readmitted_at IS NULL AND state = 'running'
+		  AND phase = 'purge' AND lease_owner = $2 AND lease_epoch = $3
+		  AND claim_until > clock_timestamp()`
+
+	// Post-census ledger prunes (#10822 S4, claimed purge only). After a
+	// clean 2z census the graph work these ledgers enumerate is done, so
+	// the runner purge deletes the retired scopes' rows under exactly
+	// the repository-scoped evidence sources. The interproc predicate
+	// must stay source-exact: reducer/code-value-flow is the global
+	// fixpoint's ledger and survives every repository retirement.
+	// projected_source_edge is never deleted here: all five of its
+	// writers are non-repository-scoped (census kept ruling).
+	purgeDeleteTaintEvidenceNodesQuery = `DELETE FROM code_taint_evidence_projected_node
+		WHERE evidence_source = 'reducer/code-taint' AND scope_id = ANY($1)`
+	purgeDeleteInterprocEdgesQuery = `DELETE FROM code_interproc_projected_edge
+		WHERE evidence_source = 'reducer/code-interproc' AND scope_id = ANY($1)`
 )
+
+// Claimed-purge tombstone helpers (#10822 S4): the lease-guarded claim,
+// its classification probe, the additive ledger merge, and the finalize
+// that share the statements above. PurgeClaimedRetirement in
+// repository_retirements_purge.go drives them inside one transaction.
+
+// claimedPurgeClaim is the lease-locked tombstone a claimed purge owns:
+// the repository its scopes partition under and the ledger prior stages
+// committed, read under the row lock the finalize merge builds on.
+type claimedPurgeClaim struct {
+	repoID      string
+	rowsDeleted map[string]int64
+}
+
+// claimClaimedPurgeTombstone locks the tombstone under the full lease
+// guard, or returns nil when the guard matches no row (probeClaimedPurge
+// then classifies why).
+func claimClaimedPurgeTombstone(ctx context.Context, tx db.Transaction, req ClaimedPurgeRequest) (*claimedPurgeClaim, error) {
+	rows, err := tx.QueryContext(ctx, purgeClaimedTombstoneQuery, req.RetirementID, req.LeaseOwner, req.LeaseEpoch)
+	if err != nil {
+		return nil, fmt.Errorf("retirement claimed purge claim tombstone: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("retirement claimed purge claim tombstone: %w", err)
+		}
+		return nil, nil
+	}
+	var retirementID, repoID, ledgerJSON string
+	if err := rows.Scan(&retirementID, &repoID, &ledgerJSON); err != nil {
+		return nil, fmt.Errorf("retirement claimed purge claim scan: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("retirement claimed purge claim rows: %w", err)
+	}
+	claim := &claimedPurgeClaim{repoID: repoID}
+	if strings.TrimSpace(ledgerJSON) != "" {
+		if err := json.Unmarshal([]byte(ledgerJSON), &claim.rowsDeleted); err != nil {
+			return nil, fmt.Errorf("retirement claimed purge ledger %s: %w", req.RetirementID, err)
+		}
+	}
+	return claim, nil
+}
+
+// probeClaimedPurge classifies a claimed purge whose lease-guarded claim
+// matched no row, exactly like AdvancePhase: an already complete/done
+// row is an idempotent completion, a row the caller's lease still holds
+// is a phase mismatch, and anything else is a lost lease the purge must
+// never touch.
+func probeClaimedPurge(ctx context.Context, tx db.Transaction, req ClaimedPurgeRequest) (ClaimedPurgeResult, error) {
+	rows, err := tx.QueryContext(ctx, purgeClaimedProbeQuery, req.RetirementID, req.LeaseOwner, req.LeaseEpoch)
+	if err != nil {
+		return ClaimedPurgeResult{}, fmt.Errorf("retirement claimed purge probe %s: %w", req.RetirementID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return ClaimedPurgeResult{}, fmt.Errorf("retirement claimed purge probe %s: %w", req.RetirementID, err)
+		}
+		return ClaimedPurgeResult{}, fmt.Errorf("retirement claimed purge %s: %w", req.RetirementID, pgretirement.ErrLeaseLost)
+	}
+	var state, phase string
+	var leaseHeld bool
+	if err := rows.Scan(&state, &phase, &leaseHeld); err != nil {
+		return ClaimedPurgeResult{}, fmt.Errorf("retirement claimed purge probe scan %s: %w", req.RetirementID, err)
+	}
+	if err := rows.Err(); err != nil {
+		return ClaimedPurgeResult{}, fmt.Errorf("retirement claimed purge probe rows %s: %w", req.RetirementID, err)
+	}
+	if state == RetirementStateComplete && phase == RetirementPhaseDone {
+		return ClaimedPurgeResult{Completed: true, AlreadyComplete: true}, nil
+	}
+	if leaseHeld {
+		return ClaimedPurgeResult{}, fmt.Errorf("retirement claimed purge %s at phase %q, want purge: %w",
+			req.RetirementID, phase, pgretirement.ErrPhaseMismatch)
+	}
+	return ClaimedPurgeResult{}, fmt.Errorf("retirement claimed purge %s: %w", req.RetirementID, pgretirement.ErrLeaseLost)
+}
+
+// mergeLedgerAdditive adds the purge counts over the prior stages'
+// ledger: every prior key survives, and a key both sides carry sums, so
+// the barrier's shared-intent totals can never be overwritten by the
+// purge recounting the empty table as zero.
+func mergeLedgerAdditive(prior, purge map[string]int64) map[string]int64 {
+	merged := make(map[string]int64, len(prior)+len(purge))
+	for table, count := range prior {
+		merged[table] = count
+	}
+	for table, count := range purge {
+		merged[table] += count
+	}
+	return merged
+}
+
+// finalizeClaimedTombstone completes the tombstone under the full lease
+// guard. Zero affected rows means the lease was lost after the claim
+// (the guard re-checks claim_until), and the whole purge rolls back.
+func finalizeClaimedTombstone(ctx context.Context, tx db.Transaction, req ClaimedPurgeRequest, merged map[string]int64) error {
+	ledgerJSON, err := json.Marshal(merged)
+	if err != nil {
+		return fmt.Errorf("retirement claimed purge ledger: %w", err)
+	}
+	result, err := tx.ExecContext(ctx, purgeFinalizeTombstoneQuery,
+		req.RetirementID, req.LeaseOwner, req.LeaseEpoch, string(ledgerJSON))
+	if err != nil {
+		return fmt.Errorf("retirement claimed purge finalize tombstone: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("retirement claimed purge finalize rows: %w", err)
+	}
+	if affected != 1 {
+		return fmt.Errorf("retirement claimed purge %s: %w", req.RetirementID, pgretirement.ErrLeaseLost)
+	}
+	return nil
+}
+
+func (r ClaimedPurgeRequest) txTimeout(now time.Time) (time.Duration, error) {
+	timeout := r.TxTimeout
+	if timeout <= 0 {
+		timeout = DefaultPurgeTxTimeout
+	}
+	if !r.ClaimUntil.IsZero() {
+		remaining := r.ClaimUntil.Sub(now)
+		if remaining <= 0 {
+			return 0, fmt.Errorf("retirement claimed purge %s: lease expired at %s: %w",
+				r.RetirementID, r.ClaimUntil.Format(time.RFC3339), pgretirement.ErrLeaseLost)
+		}
+		timeout = min(timeout, remaining)
+	}
+	return timeout, nil
+}
+
+func (r ClaimedPurgeRequest) maxGenerations() (int, error) {
+	if r.MaxGenerations < 0 {
+		return 0, fmt.Errorf("retirement claimed purge %s: negative generation bound %d", r.RetirementID, r.MaxGenerations)
+	}
+	if r.MaxGenerations == 0 {
+		return int(RetirementFenceMaxGenerations), nil
+	}
+	return r.MaxGenerations, nil
+}

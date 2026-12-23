@@ -358,7 +358,10 @@ func TestDefaultRegistryIncludesRepositoryRetirementRunnerEnabled(t *testing.T) 
 	if !strings.Contains(entry.Description, "eshu_dp_repository_retirement_runner_stages_total") {
 		t.Fatalf("description %q missing S2 stages counter", entry.Description)
 	}
-	if !strings.Contains(entry.Description, "parks back to pending at purge") {
-		t.Fatalf("description %q missing S3 purge park stage note", entry.Description)
+	if !strings.Contains(entry.Description, "lease-guarded single-transaction purge/finalize (2e)") {
+		t.Fatalf("description %q missing S4 purge/finalize stage note", entry.Description)
+	}
+	if !strings.Contains(entry.Description, "takeover safety window") {
+		t.Fatalf("description %q missing S4 takeover safety window note", entry.Description)
 	}
 }

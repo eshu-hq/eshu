@@ -3,15 +3,15 @@
 Package `runner` is the reducer side-runner that drives operator repository
 retirements from fenced `repository_retirements` tombstones (#10822).
 
-## S3 posture
+## S4 posture
 
 The reducer builds the runner only when
 `ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED=true` (default `false` until the
 S5 cutover), wiring `QuiesceStage`, `BarrierStage`, `GraphRetractStage`,
-then `CensusStage`, with `Runner.PlanHash` set to `GraphPlanHash()`. The
-API trigger's inline purge remains the production path until S5;
-purge/finalize (S4) lands behind the same `Stage` seam. A claim that
-clears the census parks back to `pending` at `purge`.
+`CensusStage`, then `PurgeStage`, with `Runner.PlanHash` set to
+`GraphPlanHash()`. The API trigger's inline purge remains the production
+path until S5. A claim that clears the census now runs the purge stage
+in the same attempt and completes the tombstone.
 
 - `QuiesceStage` (2q) re-asserts the fence predicates over the captured
   graph scopes: live projector/reducer leases park the row `blocked`
@@ -43,6 +43,19 @@ clears the census parks back to `pending` at `purge`.
   is excluded exactly when G5p was skipped (or the root is now shared).
   Any non-zero arm fails closed (`graph_residue_remaining`, per-arm counts
   in `failure_details`); an all-zero census advances `census` to `purge`.
+- `PurgeStage` (2e/finalize) runs the lease-guarded single-transaction
+  Postgres purge behind the `ClaimedPurger` seam the wiring adapts from
+  `storage/postgres`: scope rows and leftovers are deleted, the
+  post-census `code_taint_evidence_projected_node` (`reducer/code-taint`)
+  and `code_interproc_projected_edge` (`reducer/code-interproc` only;
+  `reducer/code-value-flow` rows and every `projected_source_edge` row
+  survive) ledgers are pruned, and the tombstone completes in the same
+  transaction with `rows_deleted` merged additively over the barrier and
+  graph-stage counts. No finalize runs inside the takeover safety
+  window (`takeover_at + DefaultMaxGraphStatementTimeout` = 30s, parked
+  `claim_fence_busy`); a busy scope or derive lock parks
+  `scope_lock_busy`, and generations that went live again fail closed
+  (`terminal_not_reached`).
 
 Both graph stages fail closed on a missing graph capture
 (`missing_graph_capture`), reach the graph only through the `GraphPort`
@@ -75,7 +88,11 @@ at the live lease deadline, so no statement outlives `claim_until`.
   state themselves; `RunOnce` stops the heartbeat before the park/fail
   write, reports the outcome, and returns no error for a designed
   park/fail. Other stage errors park back to `pending` at the retry
-  backoff and return wrapped.
+  backoff and return wrapped. `PurgeStage` is the exception by design:
+  its finalize must commit with its deletes in one lease-guarded
+  transaction, so it writes `complete`/`done` itself and moves the
+  in-memory record to match; `RunOnce` then reports
+  `CycleResult.Completed` and returns without parking the row.
 
 ## Telemetry
 
@@ -87,7 +104,7 @@ at the live lease deadline, so no statement outlives `claim_until`.
   find the slow stage); `error` means the heartbeat statement itself is
   failing while the lease may still lapse.
 - `eshu_dp_repository_retirement_runner_stages_total{stage,outcome}` —
-  `stage` `quiesce`, `barrier`, `graph_retract`, or `census`; `outcome`
+  `stage` `quiesce`, `barrier`, `graph_retract`, `census`, or `purge`; `outcome`
   `advanced`, `parked`, `failed`, or `error`, once per stage execution (a
   stage skipped on resume records nothing). A `parked` rate names which
   wait holds retirements (pair it with the tombstone's `blocked_reason`);
@@ -96,7 +113,8 @@ at the live lease deadline, so no statement outlives `claim_until`.
   barrier intent-delete totals, barrier stamp, pre-barrier lease waits
   naming the oldest blocking lease, graph-unavailable parks naming the
   step and durable cursor, G5p skips with the sharing repository ids,
-  census advances with the arm count, designed parks, and fail-closed
-  rows.
+  census advances with the arm count, takeover safety-window parks with
+  `takeover_at` and `safe_at`, purge finalize counts, designed parks, and
+  fail-closed rows.
   The 3 AM question "is the runner claiming, are its leases surviving, and
   where are tombstones waiting?" is answerable from these signals.

@@ -30,3 +30,30 @@ type BlockingLease struct {
 	LeaseOwner  string
 	ClaimedAt   *time.Time
 }
+
+// ClaimedPurgeRequest is the wiring-adapted lease-guarded purge input
+// (storage/postgres ClaimedPurgeRequest): one claimed tombstone at phase
+// purge under the lease its claim issued.
+type ClaimedPurgeRequest struct {
+	RetirementID string
+	LeaseOwner   string
+	LeaseEpoch   int64
+	// ClaimUntil caps the purge transaction at the live lease expiry.
+	ClaimUntil time.Time
+}
+
+// ClaimedPurgeResult mirrors the storage purge outcome the purge stage
+// keys on: completion with its counts, or the designed blocked exit
+// (BlockedReason: scope_lock_busy, derive_lock_busy, or
+// terminal_not_reached with BlockingStatuses naming the live
+// generations).
+type ClaimedPurgeResult struct {
+	Completed            bool
+	BlockedReason        string
+	BlockingStatuses     string
+	GenerationsPurged    int
+	ScopesDeleted        int64
+	TaintNodesPruned     int64
+	InterprocEdgesPruned int64
+	RowsDeleted          map[string]int64
+}
