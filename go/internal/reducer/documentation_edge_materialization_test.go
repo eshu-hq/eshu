@@ -360,3 +360,10 @@ func (r *recordingDocumentationEdgeWriter) WriteEdges(
 	r.writeRows = append(r.writeRows, rows...)
 	return sharedintent.WriteReport{}, nil
 }
+
+func TestDocumentationEvidenceSourceMatchesHandlerConstant(t *testing.T) {
+	t.Parallel()
+	if got := DocumentationEvidenceSource(); got != documentationEvidenceSource {
+		t.Fatalf("DocumentationEvidenceSource() = %q, want %q", got, documentationEvidenceSource)
+	}
+}

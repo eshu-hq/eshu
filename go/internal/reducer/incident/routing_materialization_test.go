@@ -485,3 +485,10 @@ func indexIncidentRoutingRows(rows []map[string]any) map[string]map[string]any {
 	}
 	return indexed
 }
+
+func TestEvidenceSourceMatchesHandlerConstant(t *testing.T) {
+	t.Parallel()
+	if got := EvidenceSource(); got != incidentRoutingEvidenceSource {
+		t.Fatalf("EvidenceSource() = %q, want %q", got, incidentRoutingEvidenceSource)
+	}
+}
