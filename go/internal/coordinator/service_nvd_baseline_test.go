@@ -14,6 +14,8 @@ import (
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu/go/internal/coordinator/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -869,5 +871,86 @@ func TestActivationTickMapsBaselineStateMintsOneChunk(t *testing.T) {
 	}
 	if got := items[0].ScopeID; !strings.HasPrefix(got, "vuln-intel://nvd/_baseline/loop-1/2002/") {
 		t.Fatalf("activation scope = %q, want the loop-1 year-2002 chunk", got)
+	}
+}
+
+// TestLoadNVDBaselinePlanInputsThreadsTripRatePerHourToTripLatch proves the
+// coordinator threads derive_nvd_baseline.trip_rate_per_hour into the hourly
+// trip-latch observation so non-NVD CVE-% bursts below the configured ceiling
+// do not arm the trip or reset SoftQuietStreak (eshu-hq/eshu#13252).
+func TestLoadNVDBaselinePlanInputsThreadsTripRatePerHourToTripLatch(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.December, 23, 22, 0, 0, 0, time.UTC)
+	fx := newBaselineServiceTestFixtures(now, "")
+	fx.checkpoints.checkpoints = map[int]NVDBaselineStoredCheckpoint{}
+	fx.plans.plans = map[int]NVDBaselineStoredPlan{}
+	fx.sampler.sample = NVDBaselineTripSample{
+		At:                    now,
+		DirtyProxyRowsPerHour: 96000,
+		OldestDirtyAge:        2 * time.Minute,
+	}
+	config := `{"derive_nvd_baseline":{"enabled":true,"baseline_run_id":"run-1","last_year":2026,"max_in_flight_years":12,"min_chunk_interval":"15m","trip_rate_per_hour":200000}}`
+
+	exporter := tracetest.NewInMemoryExporter()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+	spanCtx, span := tp.Tracer("test").Start(context.Background(), "trip-sample")
+	inputs := fx.service.loadNVDBaselinePlanInputs(spanCtx, config, "instance-1", now)
+	span.End()
+
+	if inputs.Trip.Open {
+		t.Fatalf("Trip.Open = true under 96k/200k, want shut")
+	}
+	if inputs.Trip.Latch.State.ConsecutiveHigh != 0 {
+		t.Fatalf("ConsecutiveHigh = %d under 96k/200k, want 0", inputs.Trip.Latch.State.ConsecutiveHigh)
+	}
+	if inputs.Trip.Latch.State.SoftQuietStreak != 1 {
+		t.Fatalf("SoftQuietStreak = %d under 96k/200k (<= 100k soft-quiet), want 1", inputs.Trip.Latch.State.SoftQuietStreak)
+	}
+	var gotTripRate, gotSoftQuiet int64
+	var foundTripRate, foundSoftQuiet bool
+	for _, s := range exporter.GetSpans() {
+		for _, attr := range s.Attributes {
+			switch string(attr.Key) {
+			case "vulnerability_intelligence.nvd_baseline_trip_rate_per_hour":
+				gotTripRate = attr.Value.AsInt64()
+				foundTripRate = true
+			case "vulnerability_intelligence.nvd_baseline_soft_quiet_rate_per_hour":
+				gotSoftQuiet = attr.Value.AsInt64()
+				foundSoftQuiet = true
+			}
+		}
+	}
+	if !foundTripRate || gotTripRate != 200000 || !foundSoftQuiet || gotSoftQuiet != 100000 {
+		t.Fatalf("trip sample span attrs = (trip:%v/%d, soft:%v/%d), want (true/200000, true/100000)", foundTripRate, gotTripRate, foundSoftQuiet, gotSoftQuiet)
+	}
+}
+
+// TestLoadNVDBaselinePlanInputsNegativeTripRateSkipsLatchMutation proves a
+// negative trip_rate_per_hour fails closed without probing or mutating the
+// durable trip latch row (eshu-hq/eshu#13252).
+func TestLoadNVDBaselinePlanInputsNegativeTripRateSkipsLatchMutation(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.December, 23, 22, 0, 0, 0, time.UTC)
+	fx := newBaselineServiceTestFixtures(now, "")
+	fx.checkpoints.checkpoints = map[int]NVDBaselineStoredCheckpoint{}
+	fx.plans.plans = map[int]NVDBaselineStoredPlan{}
+	config := `{"derive_nvd_baseline":{"enabled":true,"baseline_run_id":"run-1","last_year":2026,"trip_rate_per_hour":-1}}`
+
+	inputs := fx.service.loadNVDBaselinePlanInputs(context.Background(), config, "instance-1", now)
+
+	if fx.sampler.calls != 0 {
+		t.Fatalf("sampler calls = %d for negative trip_rate_per_hour, want 0", fx.sampler.calls)
+	}
+	if fx.latch.writes != 0 {
+		t.Fatalf("latch writes = %d for negative trip_rate_per_hour, want 0", fx.latch.writes)
+	}
+	if inputs.Trip.Outcome != "" {
+		t.Fatalf("Trip.Outcome = %q for negative trip_rate_per_hour, want unloaded", inputs.Trip.Outcome)
+	}
+	if inputs.Derivation.TripRatePerHour != -1 {
+		t.Fatalf("Derivation.TripRatePerHour = %d, want -1 carried to planner", inputs.Derivation.TripRatePerHour)
 	}
 }
