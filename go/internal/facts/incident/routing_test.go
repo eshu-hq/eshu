@@ -64,3 +64,26 @@ func TestIncidentRoutingCoverageWarningProducers(t *testing.T) {
 		}
 	}
 }
+
+// TestIncidentRoutingUnconsumedKindsCiteRetiredDisclosureLedger pins the
+// #13258 evidence rewrite: incident_routing.applied_alert_route stays
+// unconsumed and cites the no-consumer search instead of the retired
+// internal/mcp kind-disclosure ledger.
+func TestIncidentRoutingUnconsumedKindsCiteRetiredDisclosureLedger(t *testing.T) {
+	t.Parallel()
+
+	const wantEvidence = "no-consumer search over reducer, projector, query, and storage trees; kind-disclosure ledger retired with internal/mcp (#13258)"
+	for _, kind := range IncidentRoutingFamilyDeclaration.Kinds {
+		if kind.Kind != IncidentRoutingAppliedAlertRouteFactKind {
+			continue
+		}
+		if kind.Disposition != "unconsumed" {
+			t.Fatalf("%s Disposition = %q, want unconsumed", kind.Kind, kind.Disposition)
+		}
+		if kind.NoReducerEvidence != wantEvidence {
+			t.Fatalf("%s NoReducerEvidence = %q, want %q", kind.Kind, kind.NoReducerEvidence, wantEvidence)
+		}
+		return
+	}
+	t.Fatalf("IncidentRoutingFamilyDeclaration missing %q", IncidentRoutingAppliedAlertRouteFactKind)
+}

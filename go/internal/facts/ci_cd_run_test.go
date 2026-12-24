@@ -137,3 +137,31 @@ func TestCICDRunFamilyDeclarationSatelliteProducerContract(t *testing.T) {
 		t.Fatalf("len(CICDRunFamilyDeclaration.Kinds) = %d, want %d", len(declaredKinds), len(CICDRunFactKinds()))
 	}
 }
+
+// TestCICDRunUnconsumedKindsCiteRetiredDisclosureLedger pins the #13258
+// evidence rewrite: ci.job and ci.pipeline_definition stay unconsumed, and
+// their no-reducer evidence cites the no-consumer search instead of the
+// retired internal/mcp kind-disclosure ledger.
+func TestCICDRunUnconsumedKindsCiteRetiredDisclosureLedger(t *testing.T) {
+	t.Parallel()
+
+	const wantEvidence = "no-consumer search over reducer, projector, query, and storage trees; kind-disclosure ledger retired with internal/mcp (#13258)"
+	seen := map[string]bool{}
+	for _, kind := range CICDRunFamilyDeclaration.Kinds {
+		if kind.Kind != CICDJobFactKind && kind.Kind != CICDPipelineDefinitionFactKind {
+			continue
+		}
+		seen[kind.Kind] = true
+		if kind.Disposition != "unconsumed" {
+			t.Errorf("%s Disposition = %q, want unconsumed", kind.Kind, kind.Disposition)
+		}
+		if kind.NoReducerEvidence != wantEvidence {
+			t.Errorf("%s NoReducerEvidence = %q, want %q", kind.Kind, kind.NoReducerEvidence, wantEvidence)
+		}
+	}
+	for _, want := range []string{CICDJobFactKind, CICDPipelineDefinitionFactKind} {
+		if !seen[want] {
+			t.Errorf("CICDRunFamilyDeclaration missing %q", want)
+		}
+	}
+}

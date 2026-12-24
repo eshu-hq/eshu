@@ -330,5 +330,28 @@ class ResultRowBoundaryTest(unittest.TestCase):
             self.assertIn("100%", output.getvalue())
 
 
+class LocalCorpusTest(unittest.TestCase):
+    """main reads expectations from the corpus.json beside report.py.
+
+    #13258 froze a local copy of the satellite router eval corpus here;
+    the retired go/internal/mcp path must not come back as the source.
+    """
+
+    def test_expected_tool_comes_from_local_corpus(self) -> None:
+        corpus_path = pathlib.Path(report.__file__).with_name("corpus.json")
+        corpus = {q["id"]: q for q in
+                  json.loads(corpus_path.read_text())["questions"]}
+        self.assertEqual(corpus["code-lookup-001"]["expected"],
+                         "find_symbol")
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "claude.json"
+            path.write_text(json.dumps(DATA["claude"]))
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(report.main([str(path)]), 0)
+        self.assertIn("| code-lookup-001 | find_symbol |",
+                      output.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
