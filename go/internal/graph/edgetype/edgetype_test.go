@@ -173,10 +173,10 @@ func TestEdgeTypeStringParity(t *testing.T) {
 		}
 	}
 
-	if len(want) != len(registered) {
-		t.Errorf("parity table has %d entries, registry has %d; keep them in lockstep", len(want), len(registered))
+	if len(want) != len(All()) {
+		t.Errorf("parity table has %d entries, registry has %d; keep them in lockstep", len(want), len(All()))
 	}
-	for _, e := range registered {
+	for _, e := range All() {
 		if _, ok := want[e]; !ok {
 			t.Errorf("registered edge type %q is missing from the parity table", string(e))
 		}
@@ -186,8 +186,8 @@ func TestEdgeTypeStringParity(t *testing.T) {
 // TestRegistryNoDuplicates guards against the same edge-type string appearing
 // twice in the registry, which would mask a missing or misnamed constant.
 func TestRegistryNoDuplicates(t *testing.T) {
-	seen := make(map[EdgeType]struct{}, len(registered))
-	for _, e := range registered {
+	seen := make(map[EdgeType]struct{}, len(All()))
+	for _, e := range All() {
 		if _, dup := seen[e]; dup {
 			t.Errorf("duplicate edge type in registry: %q", string(e))
 		}
@@ -217,12 +217,12 @@ func TestIsRegistered(t *testing.T) {
 // TestAllReturnsCopy ensures All cannot be used to mutate the backing slice.
 func TestAllReturnsCopy(t *testing.T) {
 	a := All()
-	if len(a) != len(registered) {
-		t.Fatalf("All() len = %d, want %d", len(a), len(registered))
+	if len(a) != len(All()) {
+		t.Fatalf("All() len = %d, want %d", len(a), len(All()))
 	}
 	if len(a) > 0 {
 		a[0] = "MUTATED"
-		if registered[0] == "MUTATED" {
+		if All()[0] == "MUTATED" {
 			t.Error("All() exposed the backing registered slice")
 		}
 	}

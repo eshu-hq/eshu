@@ -438,3 +438,9 @@ relies on for every other label in `uidConstraintLabels`.
   compatibility dialect evidence
 - `go/internal/storage/cypher/README.md` — canonical write adapters that
   implement `Writer` and use the batch helpers
+
+## SDK alias ownership
+
+Leaf symbols (cypher, entity, infra search key) in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/graph` for core callers
+(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
+behavior change.

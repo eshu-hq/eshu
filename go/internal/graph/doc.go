@@ -47,4 +47,7 @@
 // write shapes Eshu writers emit; UnanalyzedIndexWrites reports any write to an
 // indexed label in a shape it cannot read, so an unrecognized shape is loud
 // rather than silently unguarded.
+//
+// Leaf symbols (cypher, entity, infra search key) in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/graph for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package graph

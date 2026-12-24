@@ -5,6 +5,7 @@ package graph
 
 import (
 	"fmt"
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"regexp"
 	"slices"
 	"testing"
@@ -83,5 +84,15 @@ func TestUIDUniquenessConstrainedLabelsIsTheSchemaDDLSet(t *testing.T) {
 	got[0] = "Mutated"
 	if UIDUniquenessConstrainedLabels()[0] == "Mutated" {
 		t.Error("UIDUniquenessConstrainedLabels() shares its backing array with callers")
+	}
+}
+
+// TestUIDUniquenessConstrainedLabelsMatchesSDK pins the core DDL-derived label set to the SDK projection
+// (eshu-sdk#143 AC3) so core DDL cannot silently drift from the SDK.
+func TestUIDUniquenessConstrainedLabelsMatchesSDK(t *testing.T) {
+	t.Parallel()
+
+	if got, want := UIDUniquenessConstrainedLabels(), sdkgraph.UIDUniquenessConstrainedLabels(); !slices.Equal(got, want) {
+		t.Fatalf("UIDUniquenessConstrainedLabels() = %v, want SDK %v", got, want)
 	}
 }
