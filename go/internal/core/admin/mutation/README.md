@@ -309,43 +309,44 @@ It checks the manifest plus those rows:
 - Each function signature a function row names exists and the role holds EXECUTE on it (misses carry the signature text in `Relation`). The shape table also covers the table columns the host library's code reader manifests name.
 - For an INSERT row, no other column of the table is NOT NULL without a
   default, identity or generation.
-- The ledger holds a row for every migration `migrations.BootstrapDefinitions`
-  embeds. A full row's checksum must be current or an accepted alias
-  (`migrations.IsSupersededChecksum`); a migration with only a non-full
-  variant row counts as applied.
+- The ledger holds an applied row (`variant IN ('full', 'deferred')`) for
+  every migration `migrations.BootstrapDefinitions` embeds; full checksums
+  must match or use an accepted alias (`migrations.IsSupersededChecksum`).
+  Newer additive paths under `full` or `deferred` are counted in
+  `MigrationsUnrecognized` and stay compatible unless a
+  `variant = 'incompatible_floor'` (`IncompatibleFloorVariant`) marker names
+  an unembedded path. Any row outside `{'full', 'deferred', 'incompatible_floor'}`
+  never satisfies an applied receipt and fails closed with
+  `migration_unrecognized`.
 
 Verdicts:
 
 | Verdict | When |
 | --- | --- |
-| `incompatible` | A schema, table, column, column type, privilege or embedded migration is missing or wrong, an INSERT would need another column, or the ledger could not be read |
-| `unknown` | Only the ledger differs: a path the library does not embed (a later trigger, function or data migration), or a changed full checksum |
-| `compatible` | Nothing above |
+| `incompatible` | A schema, table, column, column type, privilege, or embedded migration (`full`/`deferred`) is missing/wrong, an INSERT needs another column, the ledger is unreadable, or an `incompatible_floor` marker names an unembedded path |
+| `unknown` | An embedded migration's full checksum differs, or a ledger row carries an unrecognized variant outside `{'full', 'deferred', 'incompatible_floor'}` |
+| `compatible` | Nothing above (including databases ahead with newer additive migrations under `full` or `deferred`) |
 
-A database ahead of the library pin probes `unknown`; a library ahead of the
-database probes `incompatible` until the migration runs, the same bar core's
-own readiness sets. A database bootstrapped without the migration tracker
-has no ledger and probes `incompatible`. Findings are sorted, deduplicated
-per column, and capped at 16 per migration kind. The report's
-`MigrationsMissing`, `MigrationsChanged` and `MigrationsUnrecognized` totals
-count every migration of their kind, past the cap.
+Mechanical enforcement covers missing required migrations, `incompatible_floor`
+markers, unrecognized ledger variants, and probed object shapes/privileges.
+Breaking DDL that omits an `incompatible_floor` marker without altering probed
+shapes or variants relies on expand-and-contract migration discipline and is
+not mechanically detectable from the ledger alone. Findings are sorted,
+deduplicated per column, and capped at 16 per migration kind;
+`MigrationsMissing`, `MigrationsChanged`, and `MigrationsUnrecognized` carry
+uncapped totals.
 
-The probe runs at most four fixed SELECT statements in one transaction
-opened read-only at repeatable read and always rolled back; the sequence
-statement runs only when a row names a sequence. It reads privileges through
-the OID forms of `has_schema_privilege`, `has_column_privilege`,
-`has_table_privilege` and `has_sequence_privilege` over `pg_namespace`,
-`pg_class` and `pg_attribute`.
-The name forms resolve through the schema and raise SQLSTATE 42501 for a role
-without USAGE. It reads the ledger only when the catalog shows the role can,
-so a missing grant is a finding, never a permission error. Input it refuses
-before any SQL matches `ErrSchemaProbeInput`. A driver failure has fixed
-text, `schema probe: <stage>: ...` through `boundederr`, with the cause
-behind `errors.Is` and `errors.As`. `has_*_privilege` reads the catalog
-cache rather than the transaction snapshot, so a grant that commits during
-the probe can make one report mix two instants.
-
-`shapes_generated.go` is generated, never edited: see
+The probe runs at most four fixed SELECT statements in one read-only,
+repeatable-read transaction that it always rolls back (the sequence statement
+runs only when a row names a sequence). It reads privileges via the OID forms
+of `has_schema_privilege`, `has_column_privilege`, `has_table_privilege`, and
+`has_sequence_privilege` over `pg_namespace`, `pg_class`, and `pg_attribute`
+so a missing `USAGE` grant yields a finding rather than SQLSTATE 42501, and
+reads the ledger only when the catalog shows the role can. Refused input
+matches `ErrSchemaProbeInput`; driver failures return `schema probe: <stage>: ...`
+through `boundederr` with the cause wrapped. `has_*_privilege` reads the
+catalog cache rather than the transaction snapshot, so concurrent grants may
+mix instants. `shapes_generated.go` is generated: see
 [regenerating-shapes.md](regenerating-shapes.md).
 
 ## Operational behavior
@@ -479,20 +480,15 @@ The live tests revoke PUBLIC's rights on schema `public` in their own
 disposable database and create NOLOGIN roles, which are cluster-wide. They
 drop the roles on cleanup.
 
-On every PR, the required `go-core` job runs this whole package on an owned
-PostgreSQL 18 fixture through `scripts/run-coreserve-live-consumer.sh`. The
-runner runs the go/coreserve live phase first. On the same fixture it then
-runs `go test -json -count=1 -timeout=8m ./internal/core/admin/mutation/`
-from `go/` with the `/postgres` admin DSN and the disposable opt-in. It
-accounts the events fail closed: every func Test...Live( in this
-directory passes exactly once, and no test or subtest skips or fails. It
-prints `admin-mutation-live: N/N live tests passed, 0 skipped, postgres=18.x,
-elapsed=<s>s`. The line has no `migrations=` count: each test applies this
-checkout's own migrations to its own scratch database, so the runner's
-pinned-parent coreserve database count would not describe it. The scheduled
-`live-postgres-readiness` workflow still replays the same proofs from the
-`specs/live-tests.d` ledger. Reproduce the gate
-locally with Docker:
+On every PR, `go-core` runs this package on an owned PostgreSQL 18 fixture via
+`scripts/run-coreserve-live-consumer.sh`: after the `go/coreserve` live phase,
+it runs `go test -json -count=1 -timeout=8m ./internal/core/admin/mutation/`
+from `go/` with the `/postgres` admin DSN and `ESHU_POSTGRES_DISPOSABLE=1`,
+accounting every `func Test...Live(` fail-closed (each passes once, 0 skipped,
+0 failed) and printing `admin-mutation-live: N/N live tests passed, 0 skipped,
+postgres=18.x, elapsed=<s>s` (no `migrations=` count because each test applies
+this checkout's migrations to its own scratch DB). `live-postgres-readiness`
+replays the same proofs from `specs/live-tests.d`. Reproduce with Docker:
 
 ```bash
 bash scripts/run-coreserve-live-consumer.sh mutation-local

@@ -365,38 +365,40 @@ func TestEvaluateLedger(t *testing.T) {
 		cat.Ledger[i].Checksum = alias
 		requireFindings(t, mutation.Evaluate(grants, cat, expected), mutation.SchemaCompatible)
 	})
-	t.Run("unrecognized path is unknown", func(t *testing.T) {
+	t.Run("newer additive path is compatible", func(t *testing.T) {
 		cat := compatibleCatalog()
 		cat.Ledger = append(cat.Ledger, mutation.LedgerRow{Path: "go/internal/storage/postgres/migrations/999_future.sql", Variant: "full", Checksum: "x"})
 		report := mutation.Evaluate(grants, cat, expected)
-		requireFindings(t, report, mutation.SchemaUnknown,
-			mutation.SchemaFinding{Kind: mutation.FindingMigrationUnrecognized, Migration: "go/internal/storage/postgres/migrations/999_future.sql"})
+		requireFindings(t, report, mutation.SchemaCompatible)
 		if report.MigrationsUnrecognized != 1 {
 			t.Fatalf("MigrationsUnrecognized = %d, want 1", report.MigrationsUnrecognized)
 		}
 	})
-	t.Run("caps findings per kind and keeps full totals", func(t *testing.T) {
+	t.Run("caps missing and floor findings per kind and keeps full totals", func(t *testing.T) {
 		const n = 20
 		cat := compatibleCatalog()
 		cat.Ledger = cat.Ledger[n:]
 		for i := range n {
-			cat.Ledger = append(cat.Ledger, mutation.LedgerRow{Path: fmt.Sprintf("future/%03d.sql", i), Variant: "full", Checksum: "x"})
+			cat.Ledger = append(cat.Ledger,
+				mutation.LedgerRow{Path: fmt.Sprintf("future/%03d.sql", i), Variant: "full", Checksum: "x"},
+				mutation.LedgerRow{Path: fmt.Sprintf("breaking/%03d.sql", i), Variant: mutation.IncompatibleFloorVariant, Checksum: "brk"},
+			)
 		}
 		report := mutation.Evaluate(grants, cat, expected)
 		if report.MigrationsMissing != n || report.MigrationsUnrecognized != n {
 			t.Fatalf("totals missing=%d unrecognized=%d, want %d each", report.MigrationsMissing, report.MigrationsUnrecognized, n)
 		}
-		var missing, unrecognized []string
+		var missing, floors []string
 		for _, f := range report.Findings {
 			switch f.Kind {
 			case mutation.FindingMigrationMissing:
 				missing = append(missing, f.Migration)
-			case mutation.FindingMigrationUnrecognized:
-				unrecognized = append(unrecognized, f.Migration)
+			case mutation.FindingIncompatibleFloor:
+				floors = append(floors, f.Migration)
 			}
 		}
-		if len(missing) != mutation.MaxMigrationFindings || len(unrecognized) != mutation.MaxMigrationFindings {
-			t.Fatalf("findings missing=%d unrecognized=%d, want %d each", len(missing), len(unrecognized), mutation.MaxMigrationFindings)
+		if len(missing) != mutation.MaxMigrationFindings || len(floors) != mutation.MaxMigrationFindings {
+			t.Fatalf("findings missing=%d floors=%d, want %d each", len(missing), len(floors), mutation.MaxMigrationFindings)
 		}
 		for i := range missing {
 			if missing[i] != expected[i].Path {
@@ -452,7 +454,10 @@ func TestEvaluateIsDeterministic(t *testing.T) {
 	dropColumns(&cat, func(c mutation.CatalogColumn) bool { return c.Relation == "collector_instances" })
 	editColumn(t, &cat, "workflow_work_items", "status", func(c *mutation.CatalogColumn) { c.Select, c.Update = false, false })
 	editColumn(t, &cat, "workflow_work_items", "attempt_count", func(c *mutation.CatalogColumn) { c.Type = "pg_catalog.int8" })
-	cat.Ledger = append(cat.Ledger, mutation.LedgerRow{Path: "future/b.sql", Variant: "full"}, mutation.LedgerRow{Path: "future/a.sql", Variant: "full"})
+	cat.Ledger = append(cat.Ledger,
+		mutation.LedgerRow{Path: "future/b.sql", Variant: mutation.IncompatibleFloorVariant, Checksum: "brk"},
+		mutation.LedgerRow{Path: "future/a.sql", Variant: mutation.IncompatibleFloorVariant, Checksum: "brk"},
+	)
 	first := mutation.Evaluate(probedGrants(retireGrants(t)), cat, mutation.ExpectedMigrations())
 	for range 20 {
 		again := mutation.Evaluate(probedGrants(retireGrants(t)), cat, mutation.ExpectedMigrations())
@@ -466,12 +471,12 @@ func TestEvaluateIsDeterministic(t *testing.T) {
 	}
 	want := []mutation.SchemaFindingKind{
 		mutation.FindingRelationMissing, mutation.FindingColumnType, mutation.FindingPrivilegeMissing,
-		mutation.FindingPrivilegeMissing, mutation.FindingMigrationUnrecognized, mutation.FindingMigrationUnrecognized,
+		mutation.FindingPrivilegeMissing, mutation.FindingIncompatibleFloor, mutation.FindingIncompatibleFloor,
 	}
 	if !slices.Equal(kinds, want) {
 		t.Fatalf("finding kinds in order %v, want %v", kinds, want)
 	}
 	if first.Findings[4].Migration != "future/a.sql" {
-		t.Fatalf("unrecognized paths are not sorted: %+v", first.Findings[4:])
+		t.Fatalf("incompatible floor paths are not sorted: %+v", first.Findings[4:])
 	}
 }

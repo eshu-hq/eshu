@@ -307,7 +307,7 @@ from `v0.9.27`) and `go/apilib v0.5.2`:
   (#12921, #13164), adds the `resolved_relationships` Rule A retention deleter
   (#13162), and excludes open repository retirements from deferred backfill
   source selection (#13168).
-- **Migration ledger (`583 -> 587` rows, +4 over `v0.9.27`: `547`–`550`, #11941, #13163):**
+- **Migration ledger (+4 migrations over `v0.9.27`: `547`–`550`, #11941, #13163):**
   pure concurrent `fact_work_items` / `ingestion_scopes` active-queue index
   migrations (`547` reducer active claim partial index, `548` reducer live
   fence partial index, `549` active-generation covering index, `550` drop
@@ -336,14 +336,50 @@ report incompatible, and the Postgres-legged impact routes then serve
 503 until the grants land. No SQL migration ships with the manifest;
 role grants belong to the operator and the consumer's boot probe.
 
+## Expand-and-contract migration compatibility
+
+Core (`eshu`) and `eshu-api` release independently under an expand-and-contract
+database migration contract (#13259):
+
+- **Closed ledger-variant allowlist (`full`, `deferred`, `incompatible_floor`):**
+  Only `variant IN ('full', 'deferred')` satisfies applied migration receipts.
+  Any ledger row outside `{'full', 'deferred', 'incompatible_floor'}` (including
+  empty, whitespace, or misspelled markers) never satisfies a receipt and fails
+  closed with `AdminMutationFindingMigrationUnrecognized`
+  (`AdminMutationSchemaUnknown`, or `AdminMutationSchemaIncompatible` if an
+  embedded migration lacks an applied receipt).
+- **Minimum-version floor (`>= min_version`):** `ProbeAdminMutationSchema`
+  requires an applied `full`/`deferred` receipt for every migration embedded at
+  the pinned parent commit (plus catalog shape and privilege checks). A DB
+  behind the pin fails closed (`AdminMutationFindingMigrationMissing`).
+- **Additive forward compatibility:** Newer additive migrations applied under
+  `full` or `deferred` (new tables, nullable/defaulted columns, concurrent
+  indexes) stay `AdminMutationSchemaCompatible`; `MigrationsUnrecognized`
+  counts extra paths for observability without returning `unknown` or 503.
+- **Explicit breaking-DDL floor (`incompatible_floor`):** For rare destructive
+  DDL bumps, the migration inserts a floor marker row into
+  `public.eshu_schema_migrations` with `variant = 'incompatible_floor'`
+  (`AdminMutationIncompatibleFloorVariant`) naming its path:
+  `INSERT INTO eshu_schema_migrations (path, variant, checksum_sha256) VALUES ('go/internal/storage/postgres/migrations/<NNN>_<name>.sql', 'incompatible_floor', 'breaking-ddl') ON CONFLICT (path, variant) DO NOTHING;`
+  Consumers that do not embed that path fail closed with
+  `AdminMutationFindingIncompatibleFloor`; consumers at or past it stay
+  compatible. Uses existing `path`/`variant` grants (zero new DB grants).
+- **Residual contract boundary:** Mechanical enforcement covers missing
+  required migrations, `incompatible_floor` markers, unrecognized variants, and
+  probed object shapes/privileges. Breaking DDL that omits an
+  `incompatible_floor` marker without altering probed shapes or variants relies
+  on expand-and-contract author discipline and cannot be detected from the
+  ledger alone.
+
 ## Versioning
 
-The parent pin follows the migration ledger of the database the consumer
-boots against, not the head of main. `ProbeAdminMutationSchema` answers
-incompatible for a database behind the pin and unknown for one that
-records a migration the pin does not embed. The pin therefore lags main
-on purpose: pinning a main migration that the consumer's database has not
-applied would fail the consumer's boot probe.
+`ProbeAdminMutationSchema` enforces minimum-version compatibility against the
+pinned parent commit's embedded migrations: DBs behind the pin or past an
+unembedded `incompatible_floor` marker fail closed (`incompatible`),
+unrecognized ledger variants fail closed (`unknown` or `incompatible`), and
+newer additive migrations under `full`/`deferred` stay `compatible`. Re-pin
+`go/coreserve` only for new core APIs, grant deltas, or a breaking floor —
+never for additive migrations alone.
 
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):
@@ -351,37 +387,22 @@ nor the PR):
 1. This module's parent require pins main commit `569125d3186e`
    (`v0.0.0-20261222160311-569125d3186e`), supplying all exported mounts,
    builders, readers, `ScopedTokenDeps.HTTPClient`, nil-keyring startup
-   (#12273), strict JSON (#12278), DNS/cloud/IaC (#12224–#12363), Phase 2
-   (#12354–#12391), deployed-infra trace (#12222), Cloudflare (#12303),
-   toxic-combo/blast-radius (#12306), security findings (#12405), live
-   Kubernetes (#12232), DevSecOps (#12415–#12449), observability/PagerDuty
-   (#12235–#12466), cloud posture/longitudinal vuln diff (#12454–#12514),
-   resource ownership/origin/freshness (#12444, #12459–#12519), auth/setup
-   Wave 1–2 (#12774–#12783), `fact_records.domain_family` LIST partitioning
-   and pruned readers (#11944, #12920, #12927), standalone scope retirements
-   (#13057, #13073), cloud/SG/KEV/login parity (#13048–#13064), OS package
-   target resolution (#13075), `fact_records` `domain_family` pruning (#13119–
-   #13133, #13152/#13154, #13160/#13161), `advisory_group_members` (#13092),
-   `ClaimBatch` single-detoast and deferred stale probes (#13099, #11941/
-   #13171), runtime-admin OpenAPI Slice 3 (#13083), Gen-1 backfill/readiness
-   retirement (#13107/#13116, migration `545`), NVD baseline trip close
-   (#11135, #13131), image-ref `$14` gate and `v1` `component_config` unwrap
-   (#13150, #13144), wait-free search-index retention (#13151), Postgres/
-   coordinator fixes (#13140–#13141, #13153/#13156, #13168), pure image
-   consumption-key fence gating (#13145/#13167), readiness `setJITOff`,
-   both-anchor plan fixes, and release-verified OS/Go semver `precise`
-   classification (#13146, #13170, #13172), Stage 2B-1 default-on (#12921/
-   #13164), `resolved_relationships` Rule A retention (#13162), delta-active
-   tfstate discovery overlay (#13173), and 587 migration ledger rows (+4 over
-   `v0.9.27`: `547`–`550`, #11941/#13163, pure concurrent `fact_work_items` /
-   `ingestion_scopes` active-queue index migrations, zero grant deltas), so it
-   builds in a plain checkout with no workspace file. A database behind
-   `569125d3186e` probes `AdminMutationSchemaIncompatible`. Re-pins carry
-   newly added internal packages or runtime fixes (`v0.9.3` through
-   `v0.9.28`). Because the parent resolves `go/apilib` via a `replace` that
-   dependents never see, this module requires
-   `github.com/eshu-hq/eshu/go/apilib v0.5.2` directly (clean tag at
-   `4d6393b91e`, supplying `DeltaUnionCapError.AtLeast` from #13051).
+   (#12273), strict JSON (#12278), DNS/cloud/IaC/Phase 2/deployed-infra/
+   Cloudflare/toxic-combo/security/k8s/DevSecOps/observability/posture/ownership
+   (#12222–#12519), auth/setup Wave 1–2 (#12774–#12783), `fact_records`
+   `domain_family` LIST partitioning and pruned readers (#11944, #12920–#13161),
+   scope retirements (#13057, #13073), cloud/SG/KEV/OS-target/advisory-groups
+   (#13048–#13092), `ClaimBatch` single-detoast and deferred stale probes
+   (#13099, #11941/#13171), runtime-admin OpenAPI Slice 3 (#13083), Gen-1
+   retirement (#13107/#13116), NVD baseline trip close (#11135, #13131),
+   image-ref `$14`/wait-free retention/readiness `setJITOff`/semver `precise`/
+   Stage 2B-1/Rule A/tfstate overlay (#13140–#13173), and migrations
+   `547`–`550` (#11941/#13163, pure concurrent active-queue index migrations,
+   zero grant deltas), so it builds in a plain checkout with no workspace file.
+   A database behind `569125d3186e` probes `AdminMutationSchemaIncompatible`.
+   Because the parent resolves `go/apilib` via a `replace` that dependents
+   never see, this module requires `github.com/eshu-hq/eshu/go/apilib v0.5.2`
+   directly (clean tag at `4d6393b91e`, supplying `DeltaUnionCapError.AtLeast`).
 2. NO parent `go/v*` tag is cut: it would be irreversible and was never
    part of the plan, and no `go/v0.1.0` tag was ever cut for v0.1.0
    either.

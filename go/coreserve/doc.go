@@ -387,13 +387,18 @@
 // the guard protects are open. ContextWithAuthContext stays unexported, so
 // a host cannot inject an arbitrary principal.
 //
-// Probe and pin: ProbeAdminMutationSchema compares the database with the
-// migrations embedded at the pinned parent commit. A database bootstrapped
-// by a newer core probes unknown, and one behind the pin probes
-// incompatible. The probe checks a DELETE row as a table privilege. Because
-// the probe follows the pin, a host that moves to a newer tag needs a core
-// database at or past that tag's pin first, for every operation, including
-// the ones it already ran.
+// Probe and pin: ProbeAdminMutationSchema enforces minimum-version
+// compatibility against the pinned parent commit's embedded migrations under
+// the closed ledger-variant allowlist {"full", "deferred",
+// "incompatible_floor"}: only "full" and "deferred" satisfy applied receipts,
+// DBs behind the pin or past an unembedded incompatible_floor marker fail
+// closed (AdminMutationSchemaIncompatible), unrecognized variants never
+// satisfy receipts and emit AdminMutationFindingMigrationUnrecognized
+// (AdminMutationSchemaUnknown), and newer additive migrations under "full" or
+// "deferred" stay compatible (counted in MigrationsUnrecognized). Breaking
+// DDL omitting a floor marker without altering probed shapes or variants
+// relies on expand-and-contract discipline, not ledger enforcement alone. The
+// probe checks DELETE as a table privilege; upgrading tags still needs DB >= pin.
 //
 // Governance posture: consumers must derive CoreServeDeps.Governance from
 // GovernanceStatusConfigFromEnv, as core-api does, and not leave it zero. The
@@ -458,12 +463,14 @@
 // readiness transaction-local setJITOff, both-anchor plan fixes, and
 // release-verified OS/Go semver precise classification (#13146, #13170, #13172),
 // Stage 2B-1 default-on promotion (#12921/#13164), resolved_relationships Rule A
-// retention (#13162), delta-active tfstate discovery overlay (#13173), 200 exported
-// names (unchanged vs v0.9.27), and 587 migration rows (+4 vs v0.9.27: 547-550
-// concurrent fact_work_items/ingestion_scopes active-queue index migrations,
-// #11941/#13163, zero table/column/grant deltas; DBs behind 569125d3186e probe
-// AdminMutationSchemaIncompatible). No parent go/v* tag is cut; consumers pin
-// go/coreserve/vX.Y.Z, not a fork; go/apilib stays v0.5.2 (clean tag #13051).
+// retention (#13162), delta-active tfstate discovery overlay (#13173), 202 exported
+// names (+2 in #13259: AdminMutationFindingIncompatibleFloor and
+// AdminMutationIncompatibleFloorVariant), and minimum-version schema compatibility
+// over the pinned parent module's embedded migrations (DBs behind 569125d3186e or
+// past an unembedded incompatible_floor marker probe incompatible; unrecognized
+// variants fail closed; newer additive migrations stay compatible). No parent
+// go/v* tag is cut; consumers pin go/coreserve/vX.Y.Z, not a fork; go/apilib
+// stays v0.5.2 (clean tag #13051).
 //
 // Observability: pure delegation. This package defines no new metric,
 // span, log, status field, env var, queue, worker, lease, batch, runtime
@@ -474,22 +481,18 @@
 // the caller passes, except a caller-canceled request, which logs
 // nothing. The record's level and detail are those of
 // go/internal/storage/postgres/boundederr at the pinned parent commit (see
-// its README.md there). Core's existing admin mutation counters reach the host's meter
-// provider through AdminMutationDeps.Instruments:
-// eshu_dp_workflow_unclaimed_retired_total (retire), eshu_dp_reducer_requeue_total
-// (replay/reopen), eshu_dp_collector_terminal_failure_acknowledgements_total (acknowledge),
-// eshu_dp_superseded_generation_fence_total (replay), eshu_dp_recovery_scopes_skipped_total
-// (refinalize/recover-generations), eshu_dp_recovery_delta_active_scopes_total (delta rebuilds),
-// eshu_dp_repository_retirements_total (repository-retirements trigger outcomes),
-// eshu_dp_nvd_baseline_trip_transitions_total (nvd-baseline-trip-close transitions),
-// and eshu_dp_admin_replay_ledger_outcomes_total (admin replay-ledger outcomes across
-// all eight ledger-backed routes). Core's retire, acknowledgement, replay, reopen, refinalize and
-// recover-generations log lines go to slog.Default; refinalize and
-// recover-generations log each completed run at INFO, or at WARN when a
-// scope was skipped or re-enqueued through a delta generation. Core's
-// retirement trigger logs mark failures and fence refusals at WARN. Core's
-// admin_retirement_action audit events reach the host audit store through
-// AdminMutationDeps.Audit. The code-flow mount defines no new signal: its
-// reads serve through core's existing handler path. The host owns the
-// process default logger.
+// its README.md there). Core's existing admin mutation counters reach the
+// host's meter via AdminMutationDeps.Instruments:
+// eshu_dp_workflow_unclaimed_retired_total, eshu_dp_reducer_requeue_total,
+// eshu_dp_collector_terminal_failure_acknowledgements_total,
+// eshu_dp_superseded_generation_fence_total,
+// eshu_dp_recovery_scopes_skipped_total,
+// eshu_dp_recovery_delta_active_scopes_total,
+// eshu_dp_repository_retirements_total,
+// eshu_dp_nvd_baseline_trip_transitions_total, and
+// eshu_dp_admin_replay_ledger_outcomes_total. Core's mutation log lines go to
+// slog.Default (refinalize/recover-generations INFO, WARN on skips/deltas;
+// retirement trigger WARN on mark/fence refusals), admin_retirement_action
+// audits go to AdminMutationDeps.Audit, and code-flow adds no new signal. The
+// host owns the process default logger.
 package coreserve
