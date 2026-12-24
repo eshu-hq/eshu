@@ -56,7 +56,7 @@ func TestRunnerBrowserSessionReauthAndRevocation(t *testing.T) {
 		_, _ = io.WriteString(w, `{"data":null,"truth":null,"error":null}`)
 	})
 	wrapped := query.AuthMiddlewareWithBrowserSessionsAndScopedTokens("admin", nil, resolver, leaf)
-	runner := NewMCPRunner(wrapped, "Bearer admin", nil)
+	runner := NewToolRunner(wrapped, "Bearer admin", nil)
 	for _, tc := range []struct {
 		name, cookie, selected string
 	}{
@@ -106,7 +106,7 @@ func TestRunnerBrowserInnerPostRequiresOriginalCSRF(t *testing.T) {
 		leafCalls++
 		_, _ = io.WriteString(w, `{"data":null,"truth":null,"error":null}`)
 	}))
-	runner := NewMCPRunner(wrapped, "Bearer admin", nil)
+	runner := NewToolRunner(wrapped, "Bearer admin", nil)
 	outer := httptest.NewRequest(http.MethodPost, "/api/v0/ask", nil)
 	outer.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "secure"})
 	ctx := ContextWithCallerRequestCredentials(query.ContextWithAuthContext(t.Context(), query.AuthContext{Mode: query.AuthModeBrowserSession}), outer)
@@ -125,7 +125,7 @@ func TestRunnerInvalidBearerDoesNotRetryCookieOrAdmin(t *testing.T) {
 		leafCalls++
 		_, _ = io.WriteString(w, `{"data":null,"truth":null,"error":null}`)
 	}))
-	runner := NewMCPRunner(wrapped, "Bearer admin", nil)
+	runner := NewToolRunner(wrapped, "Bearer admin", nil)
 	outer := httptest.NewRequest(http.MethodPost, "/api/v0/ask", nil)
 	outer.Header.Set("Authorization", "Bearer invalid")
 	outer.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "secure"})
@@ -140,7 +140,7 @@ func TestRunnerInvalidBearerDoesNotRetryCookieOrAdmin(t *testing.T) {
 
 func TestRunnerCanceledRequestDoesNotDispatch(t *testing.T) {
 	called := false
-	runner := NewMCPRunner(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }), "Bearer admin", nil)
+	runner := NewToolRunner(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }), "Bearer admin", nil)
 	outer := httptest.NewRequest(http.MethodPost, "/api/v0/ask", nil)
 	outer.Header.Set("Authorization", "Bearer caller")
 	parent, cancel := context.WithCancel(t.Context())

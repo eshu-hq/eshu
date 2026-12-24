@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
 	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
+	"github.com/eshu-hq/eshu/go/internal/testutil/toolprobe"
 )
 
 // partialHandlerCapabilities names the capabilities whose handler probes run
@@ -191,7 +192,7 @@ func toolRequests(tool string, schema any) []*http.Request {
 		_, _ = w.Write([]byte(`{}`))
 	})
 	logger := slog.New(slog.DiscardHandler)
-	for _, args := range toolcatalog.ProbeArguments(schema) {
+	for _, args := range toolprobe.Arguments(schema) {
 		_, _, _, _ = toolcatalog.RunReadOnlyTool(context.Background(), capture, tool, args, "", logger)
 	}
 	return requests

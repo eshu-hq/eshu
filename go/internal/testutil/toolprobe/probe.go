@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package toolcatalog
+package toolprobe
 
 import "sort"
 
-// ProbeArguments returns, in order, the argument maps a caller can try when
-// it needs a schema-valid example call without a real one: the required-only
+// Arguments returns, in order, the argument maps a caller can try when it
+// needs a schema-valid example call without a real one: the required-only
 // example, then a placeholder for every property (some routes need one of
 // several optional selectors), then no arguments. Audit probes use the
-// first map that Resolve accepts to drive a tool against a capture handler.
-func ProbeArguments(schema any) []map[string]any {
+// first map that the tool dispatcher accepts to drive a tool against a
+// capture handler.
+func Arguments(schema any) []map[string]any {
 	return []map[string]any{
 		placeholderArguments(schema, false),
 		placeholderArguments(schema, true),

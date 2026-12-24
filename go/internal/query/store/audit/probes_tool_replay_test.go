@@ -22,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
 	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
+	"github.com/eshu-hq/eshu/go/internal/testutil/toolprobe"
 )
 
 // capturedToolRequest is one HTTP request the production MCP router sent for a
@@ -90,7 +91,7 @@ func replayedCapabilities() (map[string]bool, map[string]string) {
 }
 
 // toolRequestShapes dispatches tool through the production router with every
-// argument map the router probes with (toolcatalog.ProbeArguments: the
+// argument map the router probes with (toolprobe.Arguments: the
 // example, the stand-in map whose repo_id is the "<repo_id>" name
 // selector, and the empty map), plus each enum value and boolean of the schema
 // and a non-zero integer offset set on, and each property dropped from, the
@@ -122,7 +123,7 @@ const replayOffset = 25
 
 // expandedToolArguments is the argument set toolRequestShapes dispatches.
 func expandedToolArguments(schema any) []map[string]any {
-	base := toolcatalog.ProbeArguments(schema)
+	base := toolprobe.Arguments(schema)
 	out := append([]map[string]any{}, base...)
 	raw, err := json.Marshal(schema)
 	if err != nil {

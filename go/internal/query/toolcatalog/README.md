@@ -25,7 +25,7 @@ and are deliberately not reproduced here.
 
 ## Exported surface
 
-- `ReadOnlyTools`, `Names`, `Lookup` — the advertised definitions.
+- `ReadOnlyTools` — the advertised definitions.
 - `Resolve` — tool name + arguments to the inner HTTP `Request`.
 - `RunReadOnlyTool` — execute one tool against an `http.Handler`.
 - `ToolDefinition`, `ToolAnnotations` — the published tool-definition shape.

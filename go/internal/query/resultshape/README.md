@@ -2,8 +2,7 @@
 
 ## Purpose
 
-`resultshape` names the two wire layouts of an MCP `tools/call` result and
-carries a connection's choice through a request context.
+`resultshape` names the two wire layouts of an MCP `tools/call` result.
 
 - `Dual` (default): text summary, the envelope again as an embedded resource,
   and `structuredContent`.
@@ -12,9 +11,8 @@ carries a connection's choice through a request context.
 
 ## Ownership boundary
 
-This package owns the value, `Parse`, `OrDual`, and the context carrier
-(`WithOverride`, `FromContext`). The eshu-mcp satellite renders results in
-the chosen shape; core consumers (`internal/cli/mcpsetup`,
+This package owns the value, `Parse`, and `OrDual`. The eshu-mcp satellite
+renders results in the chosen shape; core consumers (`internal/cli/mcpsetup`,
 `cmd/golden-corpus-gate`) only name the shape when configuring or probing
 that satellite. This package moved from `internal/mcp/result/shape` when the
 in-tree MCP transport retired to the satellite (#13258).
@@ -23,7 +21,6 @@ in-tree MCP transport retired to the satellite (#13258).
 
 - `Mode`, `Dual`, `Structured`
 - `Parse`, `OrDual`
-- `WithOverride`, `FromContext`
 
 ## Dependencies
 

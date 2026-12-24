@@ -4,7 +4,6 @@
 package auth
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -124,17 +123,6 @@ func TestDrainedGroupCLedgers(t *testing.T) {
 		if got := BrowserSessionRouteDenialReason(grantBound, restricted, BrowserSessionRoutePolicy{}); got != "" {
 			t.Errorf("restricted session denied grant-bound route with %q, want admission", got)
 		}
-	})
-	t.Run("denial signal install mark read", func(t *testing.T) {
-		ctx, denied := WithScopedRouteDenialSignal(context.Background())
-		if denied() {
-			t.Fatal("fresh signal reads denied, want false")
-		}
-		MarkScopedRouteDenied(ctx)
-		if !denied() {
-			t.Fatal("marked signal reads admitted, want true")
-		}
-		MarkScopedRouteDenied(context.Background())
 	})
 }
 

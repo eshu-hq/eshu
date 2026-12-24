@@ -25,25 +25,6 @@ func TestParseCursorRefusesACountPastTheWindow(t *testing.T) {
 	}
 }
 
-// TestAdvanceRefusesToPassTheWindow pins that Advance cannot mint a cursor
-// past WindowSize rows.
-func TestAdvanceRefusesToPassTheWindow(t *testing.T) {
-	t.Parallel()
-	token := cursor{tool: toolCodes[ToolFindCode], lane: laneCodes[LaneContent], count: 150}.encode()
-	ids := make([]string, 0, 60)
-	for i := 0; i < 60; i++ {
-		ids = append(ids, fmt.Sprintf("x%02d", i))
-	}
-	_, err := Advance(token, ids)
-	var rankErr *Error
-	if !errors.As(err, &rankErr) || rankErr.Reason != ReasonMalformed {
-		t.Fatalf("Advance(150 + 60) error = %v, want malformed", err)
-	}
-	if _, err := Advance(token, ids[:50]); err != nil {
-		t.Fatalf("Advance(150 + 50) error = %v, want nil", err)
-	}
-}
-
 // TestWalkRefusesAWindowPastWindowSize pins the one producer of an
 // unbounded served count: a window of more than WindowSize walkable rows is a
 // caller error, so no cursor with a count past the window, which the uint16

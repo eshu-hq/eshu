@@ -7,7 +7,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"sync"
 )
 
@@ -154,37 +153,4 @@ func ReadOnlyTools() []ToolDefinition {
 		out = append(out, ToolDefinition{Name: t.Name, Description: t.Description, InputSchema: schema})
 	}
 	return out
-}
-
-// Names returns the sorted tool names in the catalog.
-func Names() []string {
-	tools, err := entries()
-	if err != nil {
-		panic(err)
-	}
-	names := make([]string, 0, len(tools))
-	for _, t := range tools {
-		names = append(names, t.Name)
-	}
-	sort.Strings(names)
-	return names
-}
-
-// Lookup returns the definition for one tool name. It unmarshals only
-// that tool's input schema instead of every tool's.
-func Lookup(name string) (ToolDefinition, bool) {
-	if _, err := entries(); err != nil {
-		panic(err)
-	}
-	entry, ok := byName[name]
-	if !ok {
-		return ToolDefinition{}, false
-	}
-	var schema any
-	if len(entry.InputSchema) > 0 {
-		if err := json.Unmarshal(entry.InputSchema, &schema); err != nil {
-			panic(fmt.Errorf("toolcatalog: tool %q input schema: %w", entry.Name, err))
-		}
-	}
-	return ToolDefinition{Name: entry.Name, Description: entry.Description, InputSchema: schema}, true
 }

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/query/playbook"
 )
 
 // TestDemoFirstAnswers is the failing-test-first referential-integrity oracle
@@ -87,7 +87,7 @@ func assertSurfaceResolves(t *testing.T, q Question, playbookIDs map[string]stru
 	switch q.Surface.Kind {
 	case SurfaceKindPlaybook:
 		if _, ok := playbookIDs[q.Surface.Ref]; !ok {
-			t.Errorf("question %s: surface ref %q is not a playbook id in query.PlaybookCatalog()", q.ID, q.Surface.Ref)
+			t.Errorf("question %s: surface ref %q is not a playbook id in playbook.Catalog()", q.ID, q.Surface.Ref)
 		}
 	case SurfaceKindMCP:
 		shape, ok := snapshot.QueryShapes.MCP[q.Surface.Ref]
@@ -237,11 +237,11 @@ func splitHTTPKey(key string) (method, path string) {
 	return method, path
 }
 
-// loadPlaybookIDs returns the set of playbook IDs query.PlaybookCatalog()
+// loadPlaybookIDs returns the set of playbook IDs playbook.Catalog()
 // declares, the proven-surface registry for kind=playbook manifest entries.
 func loadPlaybookIDs() map[string]struct{} {
 	ids := make(map[string]struct{})
-	for _, pb := range query.PlaybookCatalog() {
+	for _, pb := range playbook.Catalog() {
 		ids[pb.ID] = struct{}{}
 	}
 	return ids

@@ -35,7 +35,7 @@ func TestRunnerBindsImmutableBrowserCredentialsWithoutAdminFallback(t *testing.T
 	outer.Header.Set("Cookie", "__Host-eshu_session=mutated")
 	outer.Header.Set("X-Eshu-CSRF", "mutated")
 	var logs bytes.Buffer
-	runner := NewMCPRunner(handler, "Bearer baked-admin", slog.New(slog.NewTextHandler(&logs, nil)))
+	runner := NewToolRunner(handler, "Bearer baked-admin", slog.New(slog.NewTextHandler(&logs, nil)))
 	if _, err := runner.Run(ctx, "find_code", map[string]any{"query": "x", "repo_id": "r"}); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestRunnerExplicitBlankHeaderDoesNotSelectAdmin(t *testing.T) {
 		gotAuth = r.Header.Get("Authorization")
 		_, _ = io.WriteString(w, `{"data":null,"truth":null,"error":null}`)
 	})
-	runner := NewMCPRunner(handler, "Bearer baked-admin", nil)
+	runner := NewToolRunner(handler, "Bearer baked-admin", nil)
 	if _, err := runner.Run(ContextWithCallerAuthHeader(t.Context(), ""), "find_code", map[string]any{"query": "x", "repo_id": "r"}); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestRunnerExplicitBlankHeaderDoesNotSelectAdmin(t *testing.T) {
 func TestRunnerAuthenticatedContextWithoutMatchingCredentialFailsClosed(t *testing.T) {
 	called := false
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true; w.WriteHeader(http.StatusOK) })
-	runner := NewMCPRunner(handler, "Bearer baked-admin", nil)
+	runner := NewToolRunner(handler, "Bearer baked-admin", nil)
 	cases := []context.Context{
 		query.ContextWithAuthContext(t.Context(), query.AuthContext{Mode: query.AuthModeBrowserSession}),
 		ContextWithCallerAuthHeader(query.ContextWithAuthContext(t.Context(), query.AuthContext{Mode: query.AuthModeScoped}), ""),
@@ -88,7 +88,7 @@ func TestRunnerBearerWinsOverCookieAndLegacyFallbackRemains(t *testing.T) {
 		got = append(got, r.Header.Get("Authorization")+"|"+r.Header.Get("Cookie"))
 		_, _ = io.WriteString(w, `{"data":null,"truth":null,"error":null}`)
 	})
-	runner := NewMCPRunner(handler, "Bearer baked-admin", nil)
+	runner := NewToolRunner(handler, "Bearer baked-admin", nil)
 	outer := httptest.NewRequest(http.MethodPost, "/api/v0/ask", nil)
 	outer.Header.Set("Authorization", "Bearer invalid-original")
 	outer.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "cookie"})
@@ -115,7 +115,7 @@ func TestRunnerRequestCredentialCaptureIsSafeForParallelCalls(t *testing.T) {
 		mu.Unlock()
 		_, _ = io.WriteString(w, `{"data":null,"truth":null,"error":null}`)
 	})
-	runner := NewMCPRunner(handler, "Bearer baked-admin", nil)
+	runner := NewToolRunner(handler, "Bearer baked-admin", nil)
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Add(1)
@@ -168,7 +168,7 @@ func TestRunnerBlankMarkedRequestPreservesOpenAndEnforcingPostures(t *testing.T)
 				_, _ = io.WriteString(w, `{"data":null,"truth":null,"error":null}`)
 			})
 			authed := query.AuthMiddleware(tc.sharedKey, leaf)
-			runner := NewMCPRunner(authed, "Bearer admin", nil)
+			runner := NewToolRunner(authed, "Bearer admin", nil)
 			result, err := runner.Run(ctx, "find_code", map[string]any{"query": "x", "repo_id": "r"})
 			if called != tc.wantLeaf {
 				t.Fatalf("leaf called=%v, want %v", called, tc.wantLeaf)
