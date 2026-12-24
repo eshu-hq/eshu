@@ -83,7 +83,7 @@ func TestReasonIsNonEmptyForEveryVocabularyValue(t *testing.T) {
 			t.Errorf("Reason(%q) = \"\", want non-empty", method)
 		}
 	}
-	if Reason("not_a_method") != reasonByMethod[MethodUnspecified] {
+	if Reason("not_a_method") != Reason(MethodUnspecified) {
 		t.Error("Reason(unknown) did not fall back to the unspecified reason")
 	}
 }
@@ -93,9 +93,20 @@ func TestReasonIsNonEmptyForEveryVocabularyValue(t *testing.T) {
 func TestEveryConfidenceTierHasAReason(t *testing.T) {
 	t.Parallel()
 
-	for method := range confidenceByMethod {
-		if _, ok := reasonByMethod[method]; !ok {
+	all := []Method{
+		MethodSCIP, MethodDeclared, MethodSameFile, MethodImportBinding,
+		MethodTypeInferred, MethodScopeUniqueName, MethodCrossRepoExportPackage,
+		MethodRepoUniqueName, MethodUnspecified,
+	}
+	for _, method := range all {
+		if !Valid(method) {
+			t.Errorf("method %q is not valid", method)
+		}
+		if Reason(method) == "" {
 			t.Errorf("method %q has a confidence tier but no reason", method)
+		}
+		if c := Confidence(method); c < 0 || c > 1 {
+			t.Errorf("method %q confidence %v out of [0,1]", method, c)
 		}
 	}
 }

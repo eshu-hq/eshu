@@ -29,4 +29,7 @@
 // shared classifier trace_deployment_chain, supply_chain_impact, and
 // service story all read through, so the tier a workload reports is
 // consistent across every surface that emits it.
+//
+// Symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/truth for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package truth
