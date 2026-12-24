@@ -90,7 +90,7 @@ var registryFailureClasses = []string{
 //     collector/jira/source.go) over sdk.StatusPolicy for 401 and 403, 404,
 //     and 410.
 //   - aws: permission_denied, unsupported_permission, stale_fence
-//     (collector/awscloud/awsruntime/scan_status.go).
+//     (eshu-hq/eshu-collector-aws-cloud; storage/postgres/cloud/aws/scan_status_types.go).
 //   - oci_registry, sbom_attestation: registryFailureClasses.
 //   - package_registry: registryFailureClasses plus
 //     registry_metadata_too_large (the extracted package-registry

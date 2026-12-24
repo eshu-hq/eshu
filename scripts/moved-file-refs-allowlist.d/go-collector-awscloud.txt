@@ -1,0 +1,9 @@
+# #13255 removal of the stranded go/internal/collector/awscloud scanner tree:
+# historical audit corpus quotes that cannot be edited in this leaf.
+#
+# The agents-invariant-audit corpus freezes the deleted AGENTS.md files at the
+# #12066 commit; its not-a-ban quotes and gone-row excerpts must match that
+# frozen corpus verbatim so scripts/audit-agents-invariants.py passes.
+specs/agents-invariant-audit/imports-1.tsv:go/internal/collector/awscloud/awsruntime/bindings/bindings.go
+specs/agents-invariant-audit/ledger.tsv:go/internal/collector/awscloud/awsruntime/bindings/bindings.go
+specs/agents-invariant-audit/ledger.tsv:go/internal/collector/awscloud/awsruntime/registry.go

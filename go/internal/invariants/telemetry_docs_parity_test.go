@@ -27,7 +27,7 @@ const (
 	// telemetryDocsAllowlistPath. Lower these whenever pre-existing metrics are
 	// documented or retired; never raise them for new metrics.
 	maxTelemetryMissingMetricsDoc = 702
-	maxTelemetryMissingReadmeDoc  = 628
+	maxTelemetryMissingReadmeDoc  = 626
 )
 
 var telemetryMetricLiteralPattern = regexp.MustCompile(`^eshu_dp_[a-z0-9_]+$`)

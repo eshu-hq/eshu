@@ -11,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud"
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud/catalog"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
@@ -48,7 +46,7 @@ func TestAWSScanStatusStoreUsesFenceGuard(t *testing.T) {
 	database := &awsScanStatusTestDB{execResults: []sql.Result{awsCheckpointRowsResult{rowsAffected: 1}}}
 	store := NewAWSScanStatusStore(database)
 	startedAt := time.Date(2026, 5, 13, 12, 0, 0, 0, time.UTC)
-	err := store.StartAWSScan(context.Background(), awscloud.ScanStatusStart{
+	err := store.StartAWSScan(context.Background(), ScanStatusStart{
 		Boundary:  awsScanStatusBoundary(startedAt),
 		StartedAt: startedAt,
 	})
@@ -127,12 +125,12 @@ func TestAWSScanStatusStoreReturnsTypedStaleFenceError(t *testing.T) {
 
 	cases := []struct {
 		name string
-		do   func(t *testing.T, store AWSScanStatusStore, boundary awscloud.Boundary, now time.Time) error
+		do   func(t *testing.T, store AWSScanStatusStore, boundary Boundary, now time.Time) error
 	}{
 		{
 			name: "start",
-			do: func(_ *testing.T, store AWSScanStatusStore, boundary awscloud.Boundary, now time.Time) error {
-				return store.StartAWSScan(context.Background(), awscloud.ScanStatusStart{
+			do: func(_ *testing.T, store AWSScanStatusStore, boundary Boundary, now time.Time) error {
+				return store.StartAWSScan(context.Background(), ScanStatusStart{
 					Boundary:  boundary,
 					StartedAt: now,
 				})
@@ -140,20 +138,20 @@ func TestAWSScanStatusStoreReturnsTypedStaleFenceError(t *testing.T) {
 		},
 		{
 			name: "observe",
-			do: func(_ *testing.T, store AWSScanStatusStore, boundary awscloud.Boundary, now time.Time) error {
-				return store.ObserveAWSScan(context.Background(), awscloud.ScanStatusObservation{
+			do: func(_ *testing.T, store AWSScanStatusStore, boundary Boundary, now time.Time) error {
+				return store.ObserveAWSScan(context.Background(), ScanStatusObservation{
 					Boundary:   boundary,
-					Status:     awscloud.ScanStatusFailed,
+					Status:     ScanStatusFailed,
 					ObservedAt: now,
 				})
 			},
 		},
 		{
 			name: "commit",
-			do: func(_ *testing.T, store AWSScanStatusStore, boundary awscloud.Boundary, now time.Time) error {
-				return store.CommitAWSScan(context.Background(), awscloud.ScanStatusCommit{
+			do: func(_ *testing.T, store AWSScanStatusStore, boundary Boundary, now time.Time) error {
+				return store.CommitAWSScan(context.Background(), ScanStatusCommit{
 					Boundary:     boundary,
-					CommitStatus: awscloud.ScanCommitFailed,
+					CommitStatus: ScanCommitFailed,
 					CompletedAt:  now,
 				})
 			},
@@ -173,8 +171,8 @@ func TestAWSScanStatusStoreReturnsTypedStaleFenceError(t *testing.T) {
 			if err == nil {
 				t.Fatalf("%s returned nil, want stale fence error", tc.name)
 			}
-			if !errors.Is(err, awscloud.ErrScanStatusStaleFence) {
-				t.Fatalf("%s err = %v, want errors.Is awscloud.ErrScanStatusStaleFence", tc.name, err)
+			if !errors.Is(err, ErrScanStatusStaleFence) {
+				t.Fatalf("%s err = %v, want errors.Is ErrScanStatusStaleFence", tc.name, err)
 			}
 		})
 	}
@@ -192,16 +190,16 @@ func TestAWSScanStatusStoreUsesExactFenceForObserveAndCommit(t *testing.T) {
 	store := NewAWSScanStatusStore(database)
 	observedAt := time.Date(2026, 5, 13, 12, 0, 0, 0, time.UTC)
 	boundary := awsScanStatusBoundary(observedAt)
-	if err := store.ObserveAWSScan(context.Background(), awscloud.ScanStatusObservation{
+	if err := store.ObserveAWSScan(context.Background(), ScanStatusObservation{
 		Boundary:   boundary,
-		Status:     awscloud.ScanStatusSucceeded,
+		Status:     ScanStatusSucceeded,
 		ObservedAt: observedAt,
 	}); err != nil {
 		t.Fatalf("ObserveAWSScan() error = %v, want nil", err)
 	}
-	if err := store.CommitAWSScan(context.Background(), awscloud.ScanStatusCommit{
+	if err := store.CommitAWSScan(context.Background(), ScanStatusCommit{
 		Boundary:     boundary,
-		CommitStatus: awscloud.ScanCommitCommitted,
+		CommitStatus: ScanCommitCommitted,
 		CompletedAt:  observedAt,
 	}); err != nil {
 		t.Fatalf("CommitAWSScan() error = %v, want nil", err)
@@ -237,12 +235,36 @@ func TestAWSScanStatusStoreClearsCommitFailureAfterSuccessfulCommit(t *testing.T
 	}
 }
 
-func awsScanStatusBoundary(observedAt time.Time) awscloud.Boundary {
-	return awscloud.Boundary{
+func TestSanitizeScanStatusMessageRedactsAndBounds(t *testing.T) {
+	t.Parallel()
+
+	message := strings.Repeat("prefix ", 60) +
+		"arn:aws:sts::123456789012:assumed-role/Admin/session " +
+		"request 7bb9d111-4c2c-4f8b-9b7a-72f1aa2a0c55\nAKIAABCDEFGHIJKLMNOP"
+	got := SanitizeScanStatusMessage(message)
+
+	for _, forbidden := range []string{
+		"123456789012",
+		"arn:aws",
+		"7bb9d111-4c2c-4f8b-9b7a-72f1aa2a0c55",
+		"AKIAABCDEFGHIJKLMNOP",
+		"\n",
+	} {
+		if strings.Contains(got, forbidden) {
+			t.Fatalf("SanitizeScanStatusMessage() = %q, contains %q", got, forbidden)
+		}
+	}
+	if len(got) > MaxScanStatusMessageLength {
+		t.Fatalf("SanitizeScanStatusMessage() length = %d, want <= %d", len(got), MaxScanStatusMessageLength)
+	}
+}
+
+func awsScanStatusBoundary(observedAt time.Time) Boundary {
+	return Boundary{
 		CollectorInstanceID: "aws-prod",
 		AccountID:           "123456789012",
 		Region:              "us-east-1",
-		ServiceKind:         catalog.ServiceECR,
+		ServiceKind:         "ecr",
 		ScopeID:             "aws:123456789012:us-east-1:ecr",
 		GenerationID:        "generation-1",
 		FencingToken:        4,

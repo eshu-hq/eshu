@@ -4,6 +4,8 @@
 package catalog
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -117,6 +119,52 @@ func TestCatalogOrderingAndProviders(t *testing.T) {
 		if entries[i] != sorted[i] {
 			t.Fatalf("AllEntries()[%d] = %+v, want sorted order %+v", i, entries[i], sorted[i])
 		}
+	}
+}
+
+// Exact-set golden pin for the AWS half of AllEntries() (aws_snapshot_a.go +
+// aws_snapshot_b.go). Update intentionally when syncing the canonical AWS
+// resource-type catalog from the eshu-collector-aws-cloud satellite.
+const (
+	wantAWSCatalogEntryCount  = 493
+	wantAWSCatalogEntrySHA256 = "d5493f8ab89c33860af267106704e8b2d83855251d6df27f810554ee744e49ac"
+)
+
+// TestAWSCatalogSnapshotExactSet pins the exact count, uniqueness, and
+// canonical SHA-256 digest of the AWS (service_kind, resource_type) snapshot
+// so adding, dropping, or mutating any single entry fails loudly.
+func TestAWSCatalogSnapshotExactSet(t *testing.T) {
+	t.Parallel()
+
+	type key struct {
+		serviceKind  string
+		resourceType string
+	}
+
+	var awsEntries []Entry
+	seen := make(map[key]struct{})
+	h := sha256.New()
+	for _, entry := range AllEntries() {
+		if entry.Provider != ProviderAWS {
+			continue
+		}
+		k := key{serviceKind: entry.ServiceKind, resourceType: entry.ResourceType}
+		if _, dup := seen[k]; dup {
+			t.Fatalf("duplicate AWS catalog entry (%q, %q)", entry.ServiceKind, entry.ResourceType)
+		}
+		seen[k] = struct{}{}
+		awsEntries = append(awsEntries, entry)
+		_, _ = h.Write([]byte(entry.ServiceKind))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(entry.ResourceType))
+		_, _ = h.Write([]byte{'\n'})
+	}
+
+	if got := len(awsEntries); got != wantAWSCatalogEntryCount {
+		t.Errorf("AWS catalog entry count = %d, want %d", got, wantAWSCatalogEntryCount)
+	}
+	if got := hex.EncodeToString(h.Sum(nil)); got != wantAWSCatalogEntrySHA256 {
+		t.Errorf("AWS catalog exact-set SHA-256 = %s, want %s", got, wantAWSCatalogEntrySHA256)
 	}
 }
 

@@ -76,5 +76,6 @@ flowchart TB
 - CI: provider requests, facts emitted, rate-limit and watermark-gap
   warnings.
 
-Code: `go/internal/collector/awscloud/`, `gcpcloud/`, `kuberneteslive/`,
-`terraformstate/`, `cicdrun/`, and the shared `claimed_service*.go`.
+Code: `go/internal/collector/` (`gcpcloud/`, `kuberneteslive/`,
+`terraformstate/`, `cicdrun/`, and the shared `claimed_service*.go`; AWS cloud
+scanners live in the `eshu-hq/eshu-collector-aws-cloud` satellite).

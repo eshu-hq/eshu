@@ -4,9 +4,8 @@
 // Package awsstore persists AWS collector claim-fencing state: paginated
 // scan resume markers and per-tuple scan status.
 //
-// AWSPaginationCheckpointStore implements checkpoint.Store
-// (internal/collector/awscloud/checkpoint): it lets a paginated AWS API scan
-// resume from its last page after a worker restart, guarded by a
+// AWSPaginationCheckpointStore implements CheckpointStore: it lets a paginated
+// AWS API scan resume from its last page after a worker restart, guarded by a
 // generation/fencing-token pair so a stale worker cannot overwrite a newer
 // claim's progress.
 //

@@ -27,10 +27,8 @@ var forbiddenHostImports = []string{
 }
 
 // TestProductionFilesHaveNoCollectorImports parses every non-test Go file in
-// this package and fails on any import of the collector tree or the
-// satellite. Test files are excluded: transition pins (notably the registry
-// parity test in servicekinds_test.go) may import the registry until the
-// scanner tree is deleted.
+// this package and fails on any import of a retired in-tree AWS collector or
+// the external satellite.
 func TestProductionFilesHaveNoCollectorImports(t *testing.T) {
 	t.Parallel()
 

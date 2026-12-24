@@ -227,12 +227,6 @@ internal/cli/vulnscan/localruntime.go waitLocalCore:wrapcheck:41ee13051f70
 internal/cli/vulnscan/providerparity.go ParitySource:wrapcheck:676412a54b9f
 internal/cli/vulnscan/sarif.go WriteSARIF:wrapcheck:c49db7ca759f
 internal/cli/vulnscan/write.go writef:wrapcheck:b6dba5ad1326
-internal/collector/awscloud/service/auditmanager/awssdk/mappers.go applyScope:staticcheck:b02d3c937924
-internal/collector/awscloud/service/elasticache/awssdk/client.go <file>:filelength:fe27dbc4deb0
-internal/collector/awscloud/service/glue/awssdk/client.go <file>:filelength:fe27dbc4deb0
-internal/collector/awscloud/service/verifiedpermissions/awssdk/mapper.go applyDeprecatedDetails:staticcheck:a44444cb1762
-internal/collector/awscloud/service/verifiedpermissions/awssdk/mapper.go applyDeprecatedDetails:staticcheck:e878e72814e2
-internal/collector/awscloud/service/verifiedpermissions/awssdk/mapper.go mapIdentitySourceItem:staticcheck:35ee789d9c93
 internal/collector/claimed_service_run_metrics_test.go <file>:filelength:f28c607072a2
 internal/collector/conformance/contract/gen/main.go parseOptions:wrapcheck:10c357592925
 internal/collector/repo/git/deadline/retry.go sleepContext:wrapcheck:ce832eb4d5f0

@@ -5,8 +5,10 @@ package extensionconformance
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -15,11 +17,124 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema/fixturepack"
 	"gopkg.in/yaml.v3"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud/satellite"
 	"github.com/eshu-hq/eshu/go/internal/component"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )
 
-const awsSatelliteImageRef = "ghcr.io/eshu-hq/eshu-collector-aws-cloud@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+const (
+	awsSatelliteComponentID    = "collector-aws-cloud"
+	awsSatelliteVersion        = "0.1.0"
+	awsSatelliteCollectorKind  = "aws"
+	awsSatellitePublisher      = "eshu-hq"
+	awsSatelliteCompatibleCore = ">=0.0.5 <0.2.0"
+	awsSatellitePlatform       = "linux/amd64"
+	awsSatelliteMetricsPrefix  = "eshu_collector_aws_cloud_"
+	awsSatelliteImageRef       = "ghcr.io/eshu-hq/eshu-collector-aws-cloud@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+)
+
+func awsSatelliteEmittedKinds() []string {
+	kinds := append([]string{}, cloud.AWSFactKinds()...)
+	kinds = append(kinds, cloud.EC2InstancePostureFactKinds()...)
+	kinds = append(kinds, cloud.S3BucketPostureFactKinds()...)
+	kinds = append(kinds, cloud.RDSPostureFactKinds()...)
+	kinds = append(kinds, cloud.S3ExternalPrincipalGrantFactKinds()...)
+	kinds = append(kinds, cloud.SSMHostFactKinds()...)
+	return kinds
+}
+
+func awsSatelliteSchemaVersion(kind string) (string, error) {
+	resolvers := []func(string) (string, bool){
+		cloud.AWSSchemaVersion,
+		cloud.EC2InstancePostureSchemaVersion,
+		cloud.S3BucketPostureSchemaVersion,
+		cloud.RDSPostureSchemaVersion,
+		cloud.S3ExternalPrincipalGrantSchemaVersion,
+		cloud.SSMHostSchemaVersion,
+	}
+	for _, resolve := range resolvers {
+		if version, ok := resolve(kind); ok {
+			return version, nil
+		}
+	}
+	return "", fmt.Errorf("aws satellite has no schema version for fact kind %q", kind)
+}
+
+func awsSatelliteManifestFor(imageRef string) (component.Manifest, error) {
+	artifact := component.Artifact{Platform: awsSatellitePlatform, Image: imageRef}
+	if err := artifact.Validate(); err != nil {
+		return component.Manifest{}, fmt.Errorf("aws satellite artifact: %w", err)
+	}
+	kinds := awsSatelliteEmittedKinds()
+	families := make([]component.FactFamily, 0, len(kinds))
+	seenPhases := make(map[string]struct{}, len(kinds))
+	for _, kind := range kinds {
+		version, err := awsSatelliteSchemaVersion(kind)
+		if err != nil {
+			return component.Manifest{}, err
+		}
+		schemaRef := ""
+		if _, ok := fixturepack.SchemaFor(kind); ok {
+			schemaRef = kind
+		}
+		families = append(families, component.FactFamily{
+			Kind:             kind,
+			PayloadSchemaRef: schemaRef,
+			SchemaVersions:   []string{version},
+			SourceConfidence: []string{facts.SourceConfidenceReported},
+		})
+		entry, ok := facts.FactKindRegistryEntryFor(kind)
+		if !ok {
+			return component.Manifest{}, fmt.Errorf("aws satellite fact kind %q has no registry entry", kind)
+		}
+		seenPhases[entry.ReducerDomain] = struct{}{}
+	}
+	phases := make([]string, 0, len(seenPhases))
+	for phase := range seenPhases {
+		phases = append(phases, phase)
+	}
+	sort.Strings(phases)
+	return component.Manifest{
+		APIVersion: "eshu.dev/v1alpha1",
+		Kind:       "ComponentPackage",
+		Metadata: component.Metadata{
+			ID:        awsSatelliteComponentID,
+			Name:      "AWS cloud collector",
+			Publisher: awsSatellitePublisher,
+			Version:   awsSatelliteVersion,
+		},
+		Spec: component.Spec{
+			CompatibleCore: awsSatelliteCompatibleCore,
+			ComponentType:  component.ComponentTypeCollector,
+			CollectorKinds: []string{awsSatelliteCollectorKind},
+			Runtime: component.RuntimeContract{
+				SDKProtocol: component.CollectorSDKProtocolV1Alpha1,
+				Adapter:     component.RuntimeAdapterOCI,
+			},
+			Artifacts:    []component.Artifact{artifact},
+			EmittedFacts: families,
+			ConsumerContracts: component.ConsumerContracts{
+				Reducer: component.ReducerContract{Phases: phases},
+			},
+			Telemetry: component.Telemetry{MetricsPrefix: awsSatelliteMetricsPrefix},
+		},
+	}, nil
+}
+
+func awsSatelliteRequiredGrants(manifest component.Manifest) []component.ProducerGrant {
+	grants := make([]component.ProducerGrant, 0, len(manifest.Spec.EmittedFacts))
+	for _, family := range manifest.Spec.EmittedFacts {
+		grants = append(grants, component.ProducerGrant{
+			ProducerID:     manifest.Metadata.ID,
+			Version:        manifest.Metadata.Version,
+			Kind:           family.Kind,
+			SchemaVersions: append([]string(nil), family.SchemaVersions...),
+			Scope:          awsSatelliteCollectorKind,
+			ExpiresAt:      time.Date(2030, time.January, 1, 0, 0, 0, 0, time.UTC),
+		})
+	}
+	return grants
+}
 
 // writeSatelliteManifest writes the typed AWS satellite manifest to a temp
 // path so the host loaders (inspect/verify/conform/install) judge the same
@@ -27,9 +142,9 @@ const awsSatelliteImageRef = "ghcr.io/eshu-hq/eshu-collector-aws-cloud@sha256:aa
 func writeSatelliteManifest(t *testing.T) string {
 	t.Helper()
 
-	manifest, err := satellite.ManifestFor(awsSatelliteImageRef)
+	manifest, err := awsSatelliteManifestFor(awsSatelliteImageRef)
 	if err != nil {
-		t.Fatalf("satellite.ManifestFor() error = %v", err)
+		t.Fatalf("awsSatelliteManifestFor() error = %v", err)
 	}
 	raw, err := yaml.Marshal(manifest)
 	if err != nil {
@@ -49,12 +164,12 @@ func installSatelliteActivation(t *testing.T, home string) {
 	t.Helper()
 
 	manifestPath := writeSatelliteManifest(t)
-	manifest, err := satellite.ManifestFor(awsSatelliteImageRef)
+	manifest, err := awsSatelliteManifestFor(awsSatelliteImageRef)
 	if err != nil {
-		t.Fatalf("satellite.ManifestFor() error = %v", err)
+		t.Fatalf("awsSatelliteManifestFor() error = %v", err)
 	}
 	registry := component.NewRegistry(home)
-	for _, grant := range satellite.RequiredGrants(manifest) {
+	for _, grant := range awsSatelliteRequiredGrants(manifest) {
 		if err := registry.RecordGrant(grant); err != nil {
 			t.Fatalf("RecordGrant(%q) error = %v", grant.Kind, err)
 		}
@@ -65,7 +180,7 @@ func installSatelliteActivation(t *testing.T, home string) {
 		AllowedPublishers: []string{manifest.Metadata.Publisher},
 		CoreVersion:       "v0.1.0",
 	}
-	verification := policy.VerifyWithGrants(context.Background(), manifest, satellite.RequiredGrants(manifest))
+	verification := policy.VerifyWithGrants(context.Background(), manifest, awsSatelliteRequiredGrants(manifest))
 	if !verification.Allowed {
 		t.Fatalf("VerifyWithGrants() Allowed = false, want true: %s", verification.Reason)
 	}
@@ -96,7 +211,7 @@ func TestSatelliteActivationAdmitsGrantedManifest(t *testing.T) {
 	home := t.TempDir()
 	installSatelliteActivation(t, home)
 
-	manifest, err := component.NewRegistry(home).LoadInstalledManifestForActivation(satellite.ComponentID, satellite.Version)
+	manifest, err := component.NewRegistry(home).LoadInstalledManifestForActivation(awsSatelliteComponentID, awsSatelliteVersion)
 	if err != nil {
 		t.Fatalf("LoadInstalledManifestForActivation() error = %v, want nil", err)
 	}
@@ -134,9 +249,9 @@ func TestSatelliteInstallFailsClosedWithoutGrants(t *testing.T) {
 
 	home := t.TempDir()
 	manifestPath := writeSatelliteManifest(t)
-	manifest, err := satellite.ManifestFor(awsSatelliteImageRef)
+	manifest, err := awsSatelliteManifestFor(awsSatelliteImageRef)
 	if err != nil {
-		t.Fatalf("satellite.ManifestFor() error = %v", err)
+		t.Fatalf("awsSatelliteManifestFor() error = %v", err)
 	}
 	registry := component.NewRegistry(home)
 	policy := component.Policy{
@@ -176,10 +291,10 @@ func satelliteResult(t *testing.T) sdkcollector.Result {
 	t.Helper()
 
 	result := validConformanceResult()
-	result.Claim.ComponentID = satellite.ComponentID
+	result.Claim.ComponentID = awsSatelliteComponentID
 	result.Claim.InstanceID = "aws-primary"
 	result.Claim.CollectorKind = "aws"
-	result.Claim.SourceSystem = satellite.ComponentID
+	result.Claim.SourceSystem = awsSatelliteComponentID
 	result.Claim.Scope = sdkcollector.Scope{ID: "component:aws-primary", Kind: "component"}
 	result.Claim.ConfigHandle = "component-config:aws"
 	result.Facts = make([]sdkcollector.Fact, 0, len(satelliteFixtureKinds()))
@@ -195,7 +310,7 @@ func satelliteResult(t *testing.T) sdkcollector.Result {
 			SourceConfidence: sdkcollector.SourceConfidenceReported,
 			ObservedAt:       result.Generation.ObservedAt,
 			SourceRef: sdkcollector.SourceRef{
-				SourceSystem: satellite.ComponentID,
+				SourceSystem: awsSatelliteComponentID,
 				ScopeID:      "component:aws-primary",
 				GenerationID: result.Generation.ID,
 				FactKey:      "aws:satellite:" + kind,
@@ -218,12 +333,12 @@ func TestSatelliteConformPassesWithSSMPackSchemas(t *testing.T) {
 	t.Parallel()
 
 	home := t.TempDir()
-	manifest, err := satellite.ManifestFor(awsSatelliteImageRef)
+	manifest, err := awsSatelliteManifestFor(awsSatelliteImageRef)
 	if err != nil {
-		t.Fatalf("satellite.ManifestFor() error = %v", err)
+		t.Fatalf("awsSatelliteManifestFor() error = %v", err)
 	}
 	registry := component.NewRegistry(home)
-	for _, grant := range satellite.RequiredGrants(manifest) {
+	for _, grant := range awsSatelliteRequiredGrants(manifest) {
 		if err := registry.RecordGrant(grant); err != nil {
 			t.Fatalf("RecordGrant(%q) error = %v", grant.Kind, err)
 		}

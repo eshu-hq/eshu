@@ -46,8 +46,10 @@ const (
 	// matches live findings, so the dead-path check stays green; the
 	// ceiling moves by exactly the justified delta.
 	// Lowered from 151 -> 150 in #13257 when the retired internal/collector/cicdrun/
-	// wrapcheck exclusion was deleted alongside the in-tree cicdrun package.
-	maxGolangciExclusionRules = 150
+	// wrapcheck exclusion was deleted alongside the in-tree cicdrun package, and
+	// 150 -> 139 in #13255 when the 11 internal/collector/awscloud/ exclusions
+	// were deleted alongside the stranded awscloud scanner tree.
+	maxGolangciExclusionRules = 139
 
 	// maxNolintDirectives is the shrink-only ratchet ceiling for real //nolint
 	// directives across go/ (excluding testdata/ and string/doc literals,

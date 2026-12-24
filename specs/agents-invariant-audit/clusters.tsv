@@ -13,43 +13,43 @@ cbd3bc15c5	nav
 0746160ad5	nav
 36d2abc69c	nav
 617a9f97a3	not-checkable	A lead-in line for a command block that states no rule of its own.
-39bb11cbd9	documented:go/internal/collector/awscloud/service/accessanalyzer/README.md:13	It does not own AWS SDK pagination
-ea8439e31a	gate:agents-invariants
-b329d3e3ea	gate:go-lint	depguard awscloud-service-no-credentials
-b2b8e50b62	documented:go/internal/collector/awscloud/service/accessanalyzer/awssdk/README.md:57	Metric labels stay bounded to service, account, region, operation, and result
-e32b9ba9b6	documented:go/internal/collector/awscloud/service/amplify/awssdk/README.md:51	Do not cache AWS credentials or SDK clients beyond the claim-scoped runtime
+39bb11cbd9	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
+ea8439e31a	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
+b329d3e3ea	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
+b2b8e50b62	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
+e32b9ba9b6	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
 bd675dda82	not-checkable	The condition is vendor evidence for a new throttle code, which no source check can observe.
-ddf3ef0d52	gate:agents-invariants
-25388ea7ca	gate:agents-invariants
-2f1c254cf6	gate:agents-invariants
+ddf3ef0d52	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
+25388ea7ca	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
+2f1c254cf6	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
 a4f189994b	not-checkable	Whether a builder body validates or transforms a claim is a semantic judgement about what the code does.
-7eb5579083	gate:agents-invariants
-fec48a138a	gate:agents-invariants	Do not introduce side effects (network, file IO, config parsing) at package load time
-c7242593c6	documented:go/internal/collector/awscloud/service/amplify/awssdk/README.md:38	Keep Amplify SDK calls here
-c2a9a501f9	documented:go/internal/collector/awscloud/service/detective/awssdk/README.md:37	Each paginator page or point read is wrapped in `recordAPICall`
+7eb5579083	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
+fec48a138a	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
+c7242593c6	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
+c2a9a501f9	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
 c57bc17b91	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
 f35022ac83	not-checkable	It describes when to edit a builder body, which is a property of a change rather than of the tree.
-6db48a1726	documented:go/internal/collector/awscloud/service/controltower/README.md:76	Every relationship sets a non-empty `target_type`
+6db48a1726	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
 46512921ee	not-checkable	Whether emitted evidence infers ownership or workload truth is a semantic judgement about the values.
-95f4cc50cf	documented:go/internal/collector/awscloud/service/amplify/awssdk/README.md:40	Wrap each AWS paginator page in `recordAPICall`
+95f4cc50cf	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
 48f16dec8b	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
 c0ad2fd0ef	not-checkable	Whether a metric label value carries an ARN, name, tag, or payload depends on run-time values.
-5086e59942	gate:agents-invariants
+5086e59942	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
 1926ead47b	nav
 0bea50af72	not-checkable	Whether emitted evidence infers ownership or workload truth is a semantic judgement about the values.
 6462f90683	not-checkable	Whether emitted evidence infers ownership or workload truth is a semantic judgement about the values.
 4fa0094511	not-checkable	Whether a builder body validates or transforms a claim is a semantic judgement about what the code does.
-5a4cf9eda1	documented:go/internal/collector/awscloud/service/appmesh/runtimebind/doc.go:10	returns a typed error when the redaction key is zero
-8e310057e3	documented:go/internal/collector/awscloud/service/apprunner/README.md:97	wraps them with `%w`
-3ebfba2efe	gate:go-lint	depguard awscloud-service-no-credentials
+5a4cf9eda1	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
+8e310057e3	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
+3ebfba2efe	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
 232bc2a9e1	not-checkable	Whether a builder body validates or transforms a claim is a semantic judgement about what the code does.
 fee41fe59a	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
 11335d38a6	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
 e41fcbb8cb	not-checkable	Identity stability across repeated observations is behaviour each scanner proves with its own tests.
 fdeef3b51f	not-checkable	A contributor procedure for extending the package, which describes a change rather than a property of the tree.
-ee7d25c363	documented:go/internal/collector/awscloud/service/cloudwatchlogs/README.md:13	It does not own AWS SDK pagination
+ee7d25c363	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
 5d23992825	not-checkable	Whether a metric label value carries an ARN, name, tag, or payload depends on run-time values.
-c311ff0b49	gate:go-lint	depguard awscloud-service-no-credentials
+c311ff0b49	not-checkable	Retired with go/internal/collector/awscloud (#13255); scanners live in eshu-collector-aws-cloud.
 e70b0364d0	not-checkable	Whether a metric label value carries an ARN, name, tag, or payload depends on run-time values.
 a65a10a61a	not-checkable	The condition is what the vendor API reports, which no source check can observe.
 fe0fe47706	not-checkable	The condition is what the vendor API reports, which no source check can observe.

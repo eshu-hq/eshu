@@ -29,8 +29,8 @@ import (
 
 // relationshipTypeEC2InstanceUsesAMI and relationshipTypeEC2InstanceUsesLaunchTemplate
 // are the AWS relationships whose SOURCE endpoint is an EC2 instance node
-// (pinned to catalog.RelationshipEC2InstanceUses* by
-// TestAWSRelationshipInstanceNodeGateMatchesTheCollectorConstant).
+// (pinned to the AWS satellite wire verbs by
+// TestAWSRelationshipInstanceNodeGateMatchesWireConstants).
 // relationshipTypeECSTaskRunsOnEC2Instance targets an aws_ec2_instance node.
 const (
 	relationshipTypeEC2InstanceUsesAMI            = "ec2_instance_uses_ami"

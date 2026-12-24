@@ -15,7 +15,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud/awsruntime"
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost"
 	"github.com/eshu-hq/eshu/go/internal/collector/sdk"
 	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
@@ -236,15 +235,16 @@ func TestBoundedFailureClassesMatchTheCollectorWriters(t *testing.T) {
 		}
 	}
 
-	// The Jira writer lives in the extracted satellite
-	// (eshu-hq/eshu-collector-jira), so no in-tree writer declares its
-	// classes anymore. The status leaf's Jira classes stay pinned below
-	// against the in-tree SDK policy classes the satellite still emits.
-	check(scope.CollectorAWS, declared(t, "collector/awscloud/awsruntime", namePrefix("FailureClass"), map[string]string{
-		"FailureClassPermissionDenied":      awsruntime.FailureClassPermissionDenied,
-		"FailureClassUnsupportedPermission": awsruntime.FailureClassUnsupportedPermission,
-		"FailureClassStaleFence":            awsruntime.FailureClassStaleFence,
-	}))
+	// The Jira and AWS cloud writers live in extracted satellites
+	// (eshu-hq/eshu-collector-jira, eshu-hq/eshu-collector-aws-cloud), so no
+	// in-tree writer declares their classes anymore. The status leaf's AWS
+	// classes stay pinned here against the satellite's wire vocabulary; Jira
+	// classes stay pinned below against the in-tree SDK policy classes.
+	check(scope.CollectorAWS, []string{
+		"permission_denied",
+		"unsupported_permission",
+		"stale_fence",
+	})
 	registry := declared(t, "collector", namePrefix("RegistryFailure"), nil)
 	check(scope.CollectorOCIRegistry, registry)
 	check(scope.CollectorSBOMAttestation, registry)

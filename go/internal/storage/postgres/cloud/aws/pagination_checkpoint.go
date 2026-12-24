@@ -12,11 +12,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
-	"go.opentelemetry.io/otel/metric"
-
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud/checkpoint"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/metric"
 )
 
 const awsPaginationCheckpointSchemaSQL = `
@@ -136,33 +133,33 @@ func (s AWSPaginationCheckpointStore) EnsureSchema(ctx context.Context) error {
 	}
 	_, err := s.database.ExecContext(ctx, awsPaginationCheckpointSchemaSQL)
 	if err != nil {
-		s.recordEvent(ctx, checkpoint.Scope{}, "", "failure", "error")
+		s.recordEvent(ctx, CheckpointScope{}, "", "failure", "error")
 		return fmt.Errorf("ensure AWS pagination checkpoint schema: %w", err)
 	}
 	return nil
 }
 
 // Load returns the retry-safe page marker for one operation and generation.
-func (s AWSPaginationCheckpointStore) Load(ctx context.Context, key checkpoint.Key) (checkpoint.Checkpoint, bool, error) {
+func (s AWSPaginationCheckpointStore) Load(ctx context.Context, key CheckpointKey) (Checkpoint, bool, error) {
 	if s.database == nil {
-		return checkpoint.Checkpoint{}, false, fmt.Errorf("aws pagination checkpoint database is required")
+		return Checkpoint{}, false, fmt.Errorf("aws pagination checkpoint database is required")
 	}
 	if err := key.Validate(); err != nil {
-		return checkpoint.Checkpoint{}, false, err
+		return Checkpoint{}, false, err
 	}
 	rows, err := s.database.QueryContext(ctx, loadAWSPaginationCheckpointQuery, checkpointKeyArgs(key)...)
 	if err != nil {
 		s.recordEvent(ctx, key.Scope, key.Operation, "failure", "error")
-		return checkpoint.Checkpoint{}, false, fmt.Errorf("load AWS pagination checkpoint: %w", err)
+		return Checkpoint{}, false, fmt.Errorf("load AWS pagination checkpoint: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
 			s.recordEvent(ctx, key.Scope, key.Operation, "failure", "error")
-			return checkpoint.Checkpoint{}, false, fmt.Errorf("load AWS pagination checkpoint: %w", err)
+			return Checkpoint{}, false, fmt.Errorf("load AWS pagination checkpoint: %w", err)
 		}
 		s.recordEvent(ctx, key.Scope, key.Operation, "load", "miss")
-		return checkpoint.Checkpoint{}, false, nil
+		return Checkpoint{}, false, nil
 	}
 	var pageToken string
 	var pageNumber int
@@ -170,20 +167,20 @@ func (s AWSPaginationCheckpointStore) Load(ctx context.Context, key checkpoint.K
 	var updatedAt time.Time
 	if err := rows.Scan(&pageToken, &pageNumber, &rawPayload, &updatedAt); err != nil {
 		s.recordEvent(ctx, key.Scope, key.Operation, "failure", "error")
-		return checkpoint.Checkpoint{}, false, fmt.Errorf("scan AWS pagination checkpoint: %w", err)
+		return Checkpoint{}, false, fmt.Errorf("scan AWS pagination checkpoint: %w", err)
 	}
 	if err := rows.Err(); err != nil {
 		s.recordEvent(ctx, key.Scope, key.Operation, "failure", "error")
-		return checkpoint.Checkpoint{}, false, fmt.Errorf("load AWS pagination checkpoint: %w", err)
+		return Checkpoint{}, false, fmt.Errorf("load AWS pagination checkpoint: %w", err)
 	}
 	payload, err := decodeCheckpointPayload(rawPayload)
 	if err != nil {
 		s.recordEvent(ctx, key.Scope, key.Operation, "failure", "error")
-		return checkpoint.Checkpoint{}, false, err
+		return Checkpoint{}, false, err
 	}
 	s.recordEvent(ctx, key.Scope, key.Operation, "load", "hit")
 	s.recordEvent(ctx, key.Scope, key.Operation, "resume", "success")
-	return checkpoint.Checkpoint{
+	return Checkpoint{
 		Key:        key,
 		PageToken:  pageToken,
 		PageNumber: pageNumber,
@@ -194,7 +191,7 @@ func (s AWSPaginationCheckpointStore) Load(ctx context.Context, key checkpoint.K
 
 // Save upserts a retry-safe page marker. Older fencing tokens cannot overwrite
 // newer claim-owned checkpoint rows.
-func (s AWSPaginationCheckpointStore) Save(ctx context.Context, value checkpoint.Checkpoint) error {
+func (s AWSPaginationCheckpointStore) Save(ctx context.Context, value Checkpoint) error {
 	if s.database == nil {
 		return fmt.Errorf("aws pagination checkpoint database is required")
 	}
@@ -225,7 +222,7 @@ func (s AWSPaginationCheckpointStore) Save(ctx context.Context, value checkpoint
 }
 
 // Complete removes the checkpoint for a completed paginated operation.
-func (s AWSPaginationCheckpointStore) Complete(ctx context.Context, key checkpoint.Key) error {
+func (s AWSPaginationCheckpointStore) Complete(ctx context.Context, key CheckpointKey) error {
 	if s.database == nil {
 		return fmt.Errorf("aws pagination checkpoint database is required")
 	}
@@ -249,7 +246,7 @@ func (s AWSPaginationCheckpointStore) Complete(ctx context.Context, key checkpoi
 // ExpireStale removes prior-generation checkpoints for the same AWS claim
 // boundary. The fencing guard prevents an expired worker from deleting newer
 // claim state.
-func (s AWSPaginationCheckpointStore) ExpireStale(ctx context.Context, scope checkpoint.Scope) (int64, error) {
+func (s AWSPaginationCheckpointStore) ExpireStale(ctx context.Context, scope CheckpointScope) (int64, error) {
 	if s.database == nil {
 		return 0, fmt.Errorf("aws pagination checkpoint database is required")
 	}
@@ -281,7 +278,7 @@ func (s AWSPaginationCheckpointStore) ExpireStale(ctx context.Context, scope che
 	return rowsAffected, nil
 }
 
-func checkpointKeyArgs(key checkpoint.Key) []any {
+func checkpointKeyArgs(key CheckpointKey) []any {
 	return []any{
 		key.Scope.CollectorInstanceID,
 		key.Scope.AccountID,
@@ -300,7 +297,7 @@ func validateCheckpointMutation(result sql.Result) error {
 		return fmt.Errorf("read AWS pagination checkpoint mutation result: %w", err)
 	}
 	if rowsAffected == 0 {
-		return checkpoint.ErrStaleFence
+		return ErrCheckpointStaleFence
 	}
 	return nil
 }
@@ -336,7 +333,7 @@ func (s AWSPaginationCheckpointStore) now() time.Time {
 
 func (s AWSPaginationCheckpointStore) recordEvent(
 	ctx context.Context,
-	scope checkpoint.Scope,
+	scope CheckpointScope,
 	operation string,
 	eventKind string,
 	result string,
@@ -372,4 +369,4 @@ func (s AWSPaginationCheckpointStore) recordEvent(
 	))
 }
 
-var _ checkpoint.Store = AWSPaginationCheckpointStore{}
+var _ CheckpointStore = AWSPaginationCheckpointStore{}

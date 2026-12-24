@@ -19,11 +19,7 @@ infer service ownership.
 | --- | --- |
 | Binary | `/usr/local/bin/collector` in the satellite image (`ghcr.io/eshu-hq/eshu-collector-aws-cloud`) |
 | Kubernetes shape | component-extension activation (seeded); legacy optional `Deployment` chart template kept |
-| Command package | `eshu-hq/eshu-collector-aws-cloud` (extracted; in-tree `go/cmd/collector-aws-cloud/` removed) |
-| Runtime package | `go/internal/collector/awscloud/awsruntime/` (core-owned kernel) |
-| Scanner bindings aggregator | `go/internal/collector/awscloud/awsruntime/bindings/` |
-| Service package root | `go/internal/collector/awscloud/service/` |
-| Per-service binding | `go/internal/collector/awscloud/service/<svc>/runtimebind/` |
+| Command & scanner repository | `eshu-hq/eshu-collector-aws-cloud` (extracted satellite; in-tree `go/cmd/collector-aws-cloud/` and `go/internal/collector/awscloud/` removed) |
 
 ## Operator Path
 

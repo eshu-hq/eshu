@@ -324,11 +324,10 @@ operational lessons that future storage changes still need to respect.
   collector that died mid-flight. Without this widening one orphaned row blocks
   every future generation and the workflow runtime spins stale-fence retries;
   see issue #612.
-- `AWSScanStatusStore` returns `awscloud.ErrScanStatusStaleFence` when a
+- `AWSScanStatusStore` returns `awsstore.ErrScanStatusStaleFence` when a
   mutation affects zero rows; callers wrap and route the failed claim to
-  terminal (the AWS claimed runtime does this via
-  `awsruntime.FailureClassStaleFence`) instead of looping it on the retryable
-  queue.
+  terminal (using the `stale_fence` failure class) instead of looping it on the
+  retryable queue.
 - `AWSScanStatusStore.CommitAWSScan` clears previous commit failure class and
   message when a retry finally commits a scan whose scanner-side status is
   `succeeded`. Scanner-side failed, partial, budget-exhausted, and credential

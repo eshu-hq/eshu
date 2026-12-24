@@ -83,8 +83,7 @@ is a standard-library-only package (see `internal/parser/interproc/README.md`), 
   defaults live in `internal/reducer` and `internal/collector`, neither of
   which can import `internal/runtime` (home of `ConfigureMemoryLimit`)
   without closing a cycle: `internal/runtime`'s own tests import
-  `internal/coordinator` → `internal/collector/awscloud/awsruntime` →
-  `internal/collector`, and `internal/runtime` also imports
+  `internal/coordinator` → `internal/collector`, and `internal/runtime` also imports
   `internal/recovery` → `internal/projector` → `internal/reducer`.
   `cpubudget` has zero internal dependencies, so every package that needs
   the usable-CPU count can import it safely — `internal/parser` included

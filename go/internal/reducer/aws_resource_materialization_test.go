@@ -10,9 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud"
-	awscatalog "github.com/eshu-hq/eshu/go/internal/collector/awscloud/catalog"
-	iamscanner "github.com/eshu-hq/eshu/go/internal/collector/awscloud/service/iam"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
@@ -565,71 +562,44 @@ func TestAWSResourceMaterializationHandleDoesNotPublishPhaseOnWriteFailure(t *te
 	}
 }
 
-// aliasOnlyIAMClient is an iam.Client that reports one account alias and no
-// other IAM resources.
-type aliasOnlyIAMClient struct{ aliases []string }
-
-func (aliasOnlyIAMClient) ListRoles(context.Context) ([]iamscanner.Role, error) { return nil, nil }
-func (aliasOnlyIAMClient) ListUsers(context.Context) ([]iamscanner.User, error) { return nil, nil }
-func (aliasOnlyIAMClient) ListPolicies(context.Context) ([]iamscanner.Policy, error) {
-	return nil, nil
-}
-
-func (aliasOnlyIAMClient) ListInstanceProfiles(context.Context) ([]iamscanner.InstanceProfile, error) {
-	return nil, nil
-}
-
-func (aliasOnlyIAMClient) ListOIDCProviders(context.Context) ([]iamscanner.OIDCProvider, error) {
-	return nil, nil
-}
-
-func (c aliasOnlyIAMClient) ListAccountAliases(context.Context) ([]string, error) {
-	return c.aliases, nil
-}
-
-func (aliasOnlyIAMClient) ListCoverageWarnings(context.Context) ([]iamscanner.CoverageWarning, error) {
-	return nil, nil
-}
-
 // TestIAMAccountAliasMaterializesAsAWSAccountNode proves the aws_account
-// resource emitted by iam.Scanner for an IAM account alias reaches the
-// CloudResource row shape that the security account-name hydration query reads
-// (resource_type, resource_id/account_id, name, scope_id).
+// resource emitted by the AWS IAM satellite for an IAM account alias reaches
+// the CloudResource row shape that the security account-name hydration query
+// reads (resource_type, resource_id/account_id, name, scope_id).
 func TestIAMAccountAliasMaterializesAsAWSAccountNode(t *testing.T) {
 	t.Parallel()
 
-	boundary := awscloud.Boundary{
-		AccountID:           "123456789012",
-		Region:              "aws-global",
-		ServiceKind:         awscatalog.ServiceIAM,
-		ScopeID:             "aws:123456789012:aws-global",
-		GenerationID:        "aws:123456789012:aws-global:iam:1",
-		CollectorInstanceID: "aws-test",
-		FencingToken:        1,
-		ObservedAt:          time.Date(2026, 5, 13, 12, 0, 0, 0, time.UTC),
-	}
-	envelopes, err := (iamscanner.Scanner{Client: aliasOnlyIAMClient{aliases: []string{"acme-prod"}}}).Scan(
-		context.Background(), boundary,
+	const (
+		accountID = "123456789012"
+		scopeID   = "aws:123456789012:aws-global"
+		wantARN   = "arn:aws:iam::123456789012:root"
 	)
-	if err != nil {
-		t.Fatalf("Scan() error = %v", err)
-	}
+	env := awsResourceEnvelope(map[string]any{
+		"account_id":    accountID,
+		"region":        "aws-global",
+		"service_kind":  "iam",
+		"resource_type": "aws_account",
+		"resource_id":   wantARN,
+		"arn":           wantARN,
+		"name":          "acme-prod",
+		"state":         "active",
+	})
+	env.ScopeID = scopeID
 
-	rows, _, err := ExtractCloudResourceNodeRows(envelopes)
+	rows, _, err := ExtractCloudResourceNodeRows([]facts.Envelope{env})
 	if err != nil {
 		t.Fatalf("ExtractCloudResourceNodeRows() error = %v", err)
 	}
 	if len(rows) != 1 {
 		t.Fatalf("len(rows) = %d, want 1: %#v", len(rows), rows)
 	}
-	wantARN := "arn:aws:iam::123456789012:root"
 	for key, want := range map[string]string{
 		"resource_type": "aws_account",
 		"resource_id":   wantARN,
 		"arn":           wantARN,
-		"account_id":    "123456789012",
+		"account_id":    accountID,
 		"name":          "acme-prod",
-		"scope_id":      boundary.ScopeID,
+		"scope_id":      scopeID,
 	} {
 		if got := anyToString(rows[0][key]); got != want {
 			t.Fatalf("rows[0][%q] = %q, want %q", key, got, want)

@@ -9,12 +9,8 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
-	"os"
-	"path"
 	"path/filepath"
-	"slices"
 	"strings"
-	"testing"
 )
 
 // sourceFile is one parsed Go file of a checked package.
@@ -64,26 +60,4 @@ func goFiles(root, dir string, recursive bool) ([]sourceFile, error) {
 		return nil, fmt.Errorf("read %s: %w", dir, err)
 	}
 	return files, nil
-}
-
-// memberDirs returns the package directories the ledger lists for the rules.
-// A rule with no members, or a member that is gone, fails the test, so a check
-// cannot pass by looking at nothing.
-func memberDirs(t *testing.T, members map[string][]string, rules ...string) []string {
-	t.Helper()
-	var dirs []string
-	for _, rule := range rules {
-		if len(members[rule]) == 0 {
-			t.Fatalf("ledger lists no packages for rule %s", rule)
-		}
-		dirs = append(dirs, members[rule]...)
-	}
-	slices.Sort(dirs)
-	dirs = slices.Compact(dirs)
-	for _, dir := range dirs {
-		if _, err := os.Stat(filepath.Join(repoRoot, path.Clean(dir))); err != nil {
-			t.Fatalf("ledger lists a missing package: %v", err)
-		}
-	}
-	return dirs
 }

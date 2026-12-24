@@ -4,11 +4,8 @@
 package contract
 
 import (
-	"context"
-	"errors"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )
@@ -67,36 +64,4 @@ func TestEnvelopeCounts(t *testing.T) {
 	if counts[cloud.AWSRelationshipFactKind] != 1 {
 		t.Errorf("aws_relationship count = %d, want 1", counts[cloud.AWSRelationshipFactKind])
 	}
-}
-
-func TestAssertRejectsMismatchedServiceKind(t *testing.T) {
-	scan := func(ctx context.Context, boundary awscloud.Boundary) ([]facts.Envelope, error) {
-		return nil, errors.New("s3 scanner received service_kind \"sns\"")
-	}
-	boundary := awscloud.Boundary{
-		AccountID:           "123456789012",
-		Region:              "us-east-1",
-		ServiceKind:         "s3",
-		ScopeID:             "aws:123456789012:us-east-1",
-		GenerationID:        "aws:123456789012:us-east-1:s3:1",
-		CollectorInstanceID: "aws-prod",
-		FencingToken:        42,
-	}
-	AssertRejectsMismatchedServiceKind(t, scan, boundary, "sns") // should not fail
-}
-
-func TestAssertRequiresClient(t *testing.T) {
-	scan := func(ctx context.Context, boundary awscloud.Boundary) ([]facts.Envelope, error) {
-		return nil, errors.New("s3 scanner client is required")
-	}
-	boundary := awscloud.Boundary{
-		AccountID:           "123456789012",
-		Region:              "us-east-1",
-		ServiceKind:         "s3",
-		ScopeID:             "aws:123456789012:us-east-1",
-		GenerationID:        "aws:123456789012:us-east-1:s3:1",
-		CollectorInstanceID: "aws-prod",
-		FencingToken:        42,
-	}
-	AssertRequiresClient(t, scan, boundary) // should not fail
 }
