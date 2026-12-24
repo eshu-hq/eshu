@@ -10,7 +10,7 @@ not approve a default-surface change (#8760).
 
 **`core_router` advertises 10 tools chosen by mean per-day share of measured MCP
 calls over a 21-day QA window, beside `find_tool` and `call_tool`.** The list
-is in `coreToolNames` in `go/internal/mcp/router/core.go`. It came from call
+is in `coreToolNames` in go/internal/mcp/router/core.go. It came from call
 counts and a pre-registered rule, not from docs or opinion. The traffic is
 driven by a few days that look like test-driver runs and is not a measure of
 assistant usage. Real-agent measurement is #8760. The list is a weak signal;
@@ -69,11 +69,11 @@ comparison. Facts, each with its source:
 ## Decision
 
 - `coreToolNames` holds the 10 tools in the table below.
-  `TestCoreRouterToolSetMatchesMeasuredList` pins `core.go` to
-  `measuredCoreToolNames` in `go/internal/mcp/core_tool_set_test.go`, so a list
+  TestCoreRouterToolSetMatchesMeasuredList pins core.go to
+  `measuredCoreToolNames` in go/internal/mcp/core_tool_set_test.go, so a list
   change needs a matching change to this table and to that slice.
 - The list stays within three limits, enforced by
-  `TestCoreRouterToolSetGuardrails`: every name is in `ReadOnlyTools()` and not
+  TestCoreRouterToolSetGuardrails: every name is in `ReadOnlyTools()` and not
   hidden in the production profile (`productionHiddenToolNames`), no
   duplicates, at most 10 entries, and the JSON of the core definitions is at
   most 40 KB (40 * 1024 bytes). The test logs the measured size on every run.
@@ -125,7 +125,7 @@ comparison. Facts, each with its source:
 9. Table columns: tool, per-day score (the selection basis), whole-window
    share, distinct active days. Write no absolute volume.
 10. Check each chosen name against the production-filtered tool list
-    (`productionHiddenToolNames` in `go/internal/mcp`). A registered tool can
+    (`productionHiddenToolNames` in go/internal/mcp). A registered tool can
     be unadvertised in the production profile. The PR that fills the list owns
     this check.
 
@@ -164,8 +164,8 @@ more active days (4 against 2).
 
 | Rule | Result |
 |---|---|
-| Every name is in `ReadOnlyTools()` | Pass for all 10 (`TestCoreRouterToolSetGuardrails`). |
-| None is hidden in the production profile | Pass for all 10 (`TestCoreRouterToolsAreAdvertisedInProduction`). |
+| Every name is in `ReadOnlyTools()` | Pass for all 10 (TestCoreRouterToolSetGuardrails). |
+| None is hidden in the production profile | Pass for all 10 (TestCoreRouterToolsAreAdvertisedInProduction). |
 | Cross-check with the #8756 corpus (200 questions, 166 expected tools) | Pass. All 10 appear as expected or alternate: `search_file_content` 2 + 1 alternate, `get_service_context` 1 + 2, `get_file_content` 2 + 1, `find_cross_repo_dead_code` 2 + 0, `search_semantic_context` 1 + 2, `investigate_dead_code` 2 + 3, `plan_developer_change` 1 + 1, `get_file_lines` 1 + 1, `analyze_pre_change_impact` 1 + 2, `get_repo_story` 1 + 1. |
 | Size guard, 40 KB | Pass. 16176 bytes for 10 definitions. |
 | At most 10 entries | Pass. Exactly 10. |
@@ -234,7 +234,7 @@ applies to `change-impact`.
 ## Bias in the series
 
 `eshu_dp_mcp_response_bytes` is recorded by `recordResponseBytes`, called from
-`applyResponseBudget` in `go/internal/mcp/dispatch_budget.go`, after the
+`applyResponseBudget` in go/internal/mcp/dispatch_budget.go, after the
 `budget <= 0` early return. That call runs only after a dispatch produced a
 result. These calls leave no sample:
 
@@ -349,9 +349,9 @@ Bad:
 
 ## Implementation plan
 
-- `go/internal/mcp/router/core.go` holds the list with a reason per tool.
-- The tests live in `go/internal/mcp` because `go/internal/mcp/router` must not
-  import the MCP root (`TestRouterDoesNotImportMCPRoot`).
+- go/internal/mcp/router/core.go holds the list with a reason per tool.
+- The tests live in go/internal/mcp because go/internal/mcp/router must not
+  import the MCP root (TestRouterDoesNotImportMCPRoot).
 - On refresh, change only `coreToolNames`, `measuredCoreToolNames`, and this
   record's tables, plus the prose that quotes them.
 - Operator signal for the chosen list: the same `eshu_dp_mcp_response_bytes`
@@ -360,7 +360,7 @@ Bad:
 No-Regression Evidence: advertisement only. `tools/call` dispatches every
 registered tool whatever the surface, so no query, graph write, or queue path
 changes. The core set adds 16176 bytes to the `core_router` `tools/list`
-result, under the 40 KB limit (`TestCoreRouterToolSetGuardrails`).
+result, under the 40 KB limit (TestCoreRouterToolSetGuardrails).
 
 No-Observability-Change: the signal is the existing
 `eshu_dp_mcp_response_bytes` histogram by `tool`, and the startup log
@@ -377,7 +377,7 @@ No-Observability-Change: the signal is the existing
 - [x] The query was run on a hosted deployment over at least 14 days: 21
       complete UTC days, 14 active days, QA class, with the traffic-concentration
       caveat above.
-- [x] The chosen list, at most 10 tools, is in `core.go`, with a reason per
+- [x] The chosen list, at most 10 tools, is in core.go, with a reason per
       tool.
 - [x] A test pins the chosen list and fails when a name is hidden in
       production, unregistered, duplicated, over 10, or over 40 KB.

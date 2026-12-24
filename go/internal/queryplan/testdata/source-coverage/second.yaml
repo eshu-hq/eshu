@@ -466,7 +466,7 @@ source_coverage:
         count: 1
         non_hot:
           class: label_inventory
-          source_sha256: 5d824136823f87bed309d2c638d45c4e473271a1e91d7cc9980e5315ecdabd3d
+          source_sha256: ceee1877f3bb010b2bc115a3c69ac57f998054684c50ca58b6d1c9ecb5ca83ea
           label: "Repository"
           max_results: 1
   - file: status_hosted_readiness.go

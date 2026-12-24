@@ -2,7 +2,7 @@
 
 ## Why
 
-`internal/coordinator`, `internal/projector` and `internal/mcp` finished their
+`internal/coordinator`, `internal/projector` and internal/mcp finished their
 restructure before [Naming](../naming.md) existed. All three closed with zero
 nesting and a flat row of siblings whose names glue two or three full words
 together — `observabilitycoveragematerialization`, `awscloudruntimedrift`,
@@ -18,7 +18,7 @@ independently. Each directory is a namespace or package boundary, not
 automatically a future service or repository.
 
 This is a rename-and-nest plan only. It does not move root files and does not
-revisit what #6058 and #6057 decided stays at root — mcp's `dispatch_status.go`
+revisit what #6058 and #6057 decided stays at root — mcp's dispatch_status.go
 spans six unrelated domains, and projector's two remaining schedulers share a
 struct type that cannot cross a package boundary. Those findings stand.
 
@@ -40,7 +40,7 @@ under a readable parent, not decomposing large ones.
 | --- | ---: | ---: | ---: |
 | `internal/coordinator` | 49 | 19 | 0 |
 | `internal/projector` | 47 | 32 | 0 |
-| `internal/mcp` | 105 | 36 | 0 |
+| internal/mcp | 105 | 36 | 0 |
 
 ## coordinator
 
@@ -169,7 +169,7 @@ semantics; the directory spelling does not change that format or its ownership.
   #6816 later moved the tool definitions into that existing nest instead
   of inventing a parallel one. Owner decision.
 - **MCP security-alert family lives at `alerts/`, not `security/alert`.**
-  One plain word, unambiguous inside `internal/mcp` (the only alert
+  One plain word, unambiguous inside internal/mcp (the only alert
   family), with package `alerttools` matching the sibling pattern
   (`codeflowtools`, `secretsiamtools`). Owner decision; recorded after a
   review P2 on #6823 proposed the nested path.
@@ -252,7 +252,7 @@ retain their implementation and have their documentation updated for the new
 children. Move and update each leaf's existing documentation pair.
 
 MCP children already use clean filenames such as `doc.go`, `routes.go`,
-`tools.go`, `contract.go`, and `README.md`; the exact mix varies by
+tools.go, `contract.go`, and `README.md`; the exact mix varies by
 child. Their package declarations, imports, aliases, and references still need
 updating. List every coordinator, projector, and MCP child's files before
 moving it and fix any filename stutter in the same PR.

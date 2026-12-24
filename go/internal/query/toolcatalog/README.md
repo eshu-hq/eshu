@@ -40,7 +40,6 @@ read happens at runtime.
 
 None of its own. Inner reads emit through the query handlers they reach,
 and the Ask engine records its own tool-call spans around the runner.
-No-Observability-Change: eshu_dp_mcp_transport_auth_denied_total
 
 ## Gotchas
 

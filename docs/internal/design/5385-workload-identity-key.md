@@ -673,7 +673,7 @@ One representative per anchor kind, because the kinds break differently:
 `serviceLookupWhereClause` has exactly two references in the tree, its own
 declaration and `service_context_endpoint_test.go:107`. Live count is 26.
 
-**A verified negative:** `go/internal/mcp/` contains no workload-id-anchored
+**A verified negative:** go/internal/mcp/ contains no workload-id-anchored
 Cypher at all. Its citations elsewhere in this document are argument
 normalisation, not graph reads.
 
@@ -735,8 +735,8 @@ cite two lines each), and an earlier revision's
 | `go/internal/reducer/payloadcore/identity.go` | Prefix parse — `SupplyChainWorkloadIDsFromPayload`, called through `supplyChainWorkloadIDsFromPayload` in `go/internal/reducer/supplychain/core/match.go`. |
 | `go/internal/query/supply/chain/impact/runtime_context_store.go` | The **query-side half of that pair**: `strings.HasPrefix(workloadID, "workload:")`, whose comment says it mirrors the reducer's extraction. A re-key breaks both halves; an earlier revision listed only the reducer half. |
 | `go/internal/query/impact/entity_map_resolver.go`, `:135` | Both call `canonicalWorkloadIDCandidate(from)` (defined at `impact/change_surface_resolvers.go:102`) and append a prefix-constructed resolver when it differs from the input. |
-| `normalizeQualifiedIdentifier` (now `go/internal/mcp/service/context/routes.go`) | `normalizeQualifiedIdentifier` cuts at the **first** colon and returns the *tail*, so a three-part id becomes `<repo_id>:<name>` — a different break from a `HasPrefix` test. It **is** applied to workload selectors in production: the service-context selectors in `go/internal/mcp/service/context/routes.go` and the `serviceContextRoute` adapter in `dispatch_service_selector.go`, and `go/internal/mcp/README.md` describes it as stripping the `workload:` prefix. |
-| `canonicalWorkloadIdentifier` (now `go/internal/mcp/service/context/routes.go`) | `canonicalWorkloadIdentifier` also cuts at the first colon but returns the **whole value** when the head is `workload`, so it survives a re-key intact. Listed because it sits beside the previous row and an earlier revision cited it as the truncating one. |
+| `normalizeQualifiedIdentifier` (now go/internal/mcp/service/context/routes.go) | `normalizeQualifiedIdentifier` cuts at the **first** colon and returns the *tail*, so a three-part id becomes `<repo_id>:<name>` — a different break from a `HasPrefix` test. It **is** applied to workload selectors in production: the service-context selectors in go/internal/mcp/service/context/routes.go and the `serviceContextRoute` adapter in dispatch_service_selector.go, and go/internal/mcp/README.md describes it as stripping the `workload:` prefix. |
+| `canonicalWorkloadIdentifier` (now go/internal/mcp/service/context/routes.go) | `canonicalWorkloadIdentifier` also cuts at the first colon but returns the **whole value** when the head is `workload`, so it survives a re-key intact. Listed because it sits beside the previous row and an earlier revision cited it as the truncating one. |
 | `apps/console/src/api/impactDeploymentGraph.ts:453`, `:455` | `startsWith("workload-instance:")` and `startsWith("workload:")`. Outside `go/`, which the enumeration above does not cover. |
 | `apps/console/src/api/eshuGraphDeploymentTopology.ts:298,300` | `startsWith("workload:")`, deciding a column and a node kind. |
 | `apps/console/src/pages/ExplorerPage.tsx:380` | `needle.startsWith("workload:")` short-circuits query rewriting. |
@@ -1223,7 +1223,7 @@ retracted and rebuilt rather than rewritten in place.
 5. **Update the parse sites** in section 4, with a test per site. Two deserve
    naming: `go/internal/query/repository/catalog.go` (`catalogWorkloadKey` merges catalog rows by
    *name only*, so split siblings silently vanish from `/catalog`) and
-   `normalizeQualifiedIdentifier` (now `go/internal/mcp/service/context/routes.go`) (`normalizeQualifiedIdentifier` cuts at the FIRST
+   `normalizeQualifiedIdentifier` (now go/internal/mcp/service/context/routes.go) (`normalizeQualifiedIdentifier` cuts at the FIRST
    colon, so a three-part id becomes `<repo>:<name>` and 404s).
 
    The loud breaks are safer and already have error types: name-selector surfaces
@@ -1285,7 +1285,7 @@ retracted and rebuilt rather than rewritten in place.
    uses it to classify added, updated, unchanged, **retired** and superseded
    between generations. That is published through the MCP tool
    `get_service_changed_since`, whose own description
-   (`go/internal/mcp/freshness/tools.go`) promises "Retired and superseded are
+   (go/internal/mcp/freshness/tools.go) promises "Retired and superseded are
    never collapsed into unchanged." That sentence also appears on the
    repository-scope definition in the same file, but that tool is keyed by
    stable fact key and never mentions `service_evidence_key`. Citing it would
@@ -1324,7 +1324,7 @@ The impact resolver tries id, then a
 `workload:`-prefixed candidate, then name (`impact/change_surface_resolvers.go:80-108`),
 so a stored prefixed handle matches none of the three after a re-key and resolves
 empty. MCP's `normalizeQualifiedIdentifier` cuts at the first colon
-(`normalizeQualifiedIdentifier` (now `go/internal/mcp/service/context/routes.go`)), turning a three-part id into `<repo_id>:<name>`.
+(`normalizeQualifiedIdentifier` (now go/internal/mcp/service/context/routes.go)), turning a three-part id into `<repo_id>:<name>`.
 Search documents persist `GraphHandles{Kind:"workload", ID}` in Postgres —
 written at `go/internal/searchdocs/project.go:283`, matched back at
 `go/internal/storage/postgres/search/index/store.go` (`BuildEshuSearchIndexQuery` and `searchIndexHandlePredicate`) — and stay stale until

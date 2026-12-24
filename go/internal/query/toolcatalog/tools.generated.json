@@ -7796,7 +7796,7 @@
             "type": "integer"
           },
           "owner_ref": {
-            "description": "Optional CodeownerTeam owner ref filter (for example @org/team) anchored on the CodeownerTeam.ref index for bulk reads. Cannot be combined with repository_id.",
+            "description": "Optional CodeownerTeam owner ref filter (for example org/team) anchored on the CodeownerTeam.ref index for bulk reads. Cannot be combined with repository_id.",
             "type": "string"
           },
           "repository_id": {

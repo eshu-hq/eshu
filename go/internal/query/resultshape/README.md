@@ -32,7 +32,6 @@ Standard library only.
 ## Telemetry
 
 None. The satellite labels its response-budget instruments with the shape.
-No-Observability-Change: eshu_dp_mcp_transport_auth_denied_total
 
 ## Gotchas
 
