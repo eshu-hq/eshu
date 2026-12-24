@@ -97,7 +97,6 @@ workflows:
   - go/internal/oidcbearer/**
   - go/internal/githublogin/**
   - go/internal/query/**
-  - go/internal/query/toolcatalog/**
   - specs/ci-pr-workflows.d/frontend.yml
   # Go module test files under go/ are never compiled or consumed by frontend checks.
   - '!go/**/*_test.go'

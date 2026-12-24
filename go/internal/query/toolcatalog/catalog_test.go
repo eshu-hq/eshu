@@ -160,6 +160,87 @@ func TestRunReadOnlyToolEnvelope(t *testing.T) {
 	}
 }
 
+// TestResolveNeverForwardsFields pins the F4 contract: "fields" is an MCP
+// presentation filter, never a route input. No tool's captured query or
+// body mapping may source it, and Resolve must never place it into
+// Request.Query or Request.Body (strict handlers reject unknown fields).
+func TestResolveNeverForwardsFields(t *testing.T) {
+	t.Parallel()
+	toolEntries, err := entries()
+	if err != nil {
+		t.Fatalf("entries() error = %v", err)
+	}
+	for _, entry := range toolEntries {
+		groups := []struct {
+			query []queryParam
+			body  []bodyKey
+		}{{entry.Query, entry.BodyKeys}}
+		for _, variant := range entry.Variants {
+			groups = append(groups, struct {
+				query []queryParam
+				body  []bodyKey
+			}{variant.Query, variant.BodyKeys})
+		}
+		for _, group := range groups {
+			for _, q := range group.query {
+				if q.Key == "fields" || q.Arg == "fields" {
+					t.Errorf("tool %q query mapping forwards fields: %+v", entry.Name, q)
+				}
+			}
+			for _, b := range group.body {
+				if b.Key == "fields" || b.Arg == "fields" {
+					t.Errorf("tool %q body mapping forwards fields: %+v", entry.Name, b)
+				}
+			}
+		}
+	}
+	resolved := 0
+	for _, tool := range ReadOnlyTools() {
+		for _, candidate := range ProbeArguments(tool.InputSchema) {
+			args := make(map[string]any, len(candidate)+1)
+			for key, value := range candidate {
+				args[key] = value
+			}
+			args["fields"] = []any{"name"}
+			req, resolveErr := Resolve(tool.Name, args)
+			if resolveErr != nil {
+				continue
+			}
+			resolved++
+			if _, ok := req.Query["fields"]; ok {
+				t.Errorf("Resolve(%s) forwarded fields into Query: %v", tool.Name, req.Query)
+			}
+			if _, ok := req.Body["fields"]; ok {
+				t.Errorf("Resolve(%s) forwarded fields into Body: %v", tool.Name, req.Body)
+			}
+			break
+		}
+	}
+	if resolved < 200 {
+		t.Fatalf("resolved %d tools, want at least 200 exercised through Resolve", resolved)
+	}
+	for _, name := range []string{
+		"explain_dependency_path", "get_file_lines",
+		"list_runtime_version_declarations", "list_deployment_config_inventory",
+	} {
+		tool, ok := Lookup(name)
+		if !ok {
+			t.Fatalf("Lookup(%s) missing", name)
+		}
+		args := ProbeArguments(tool.InputSchema)[1]
+		args["fields"] = []any{"name"}
+		req, resolveErr := Resolve(name, args)
+		if resolveErr != nil {
+			t.Fatalf("Resolve(%s) error = %v", name, resolveErr)
+		}
+		_, inQuery := req.Query["fields"]
+		_, inBody := req.Body["fields"]
+		if inQuery || inBody {
+			t.Fatalf("Resolve(%s) forwarded fields: query=%v body=%v", name, req.Query, req.Body)
+		}
+	}
+}
+
 // TestToolDefinitionGoldenShape pins the advertised JSON shape to the
 // published contract keys (name, description, inputSchema).
 func TestToolDefinitionGoldenShape(t *testing.T) {

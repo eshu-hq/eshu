@@ -6137,10 +6137,6 @@
           "arg": "environment"
         },
         {
-          "key": "fields",
-          "arg": "fields"
-        },
-        {
           "key": "source",
           "arg": "source"
         },
@@ -12188,10 +12184,6 @@
           "arg": "end_line"
         },
         {
-          "key": "fields",
-          "arg": "fields"
-        },
-        {
           "key": "relative_path",
           "arg": "relative_path"
         },
@@ -15526,10 +15518,6 @@
           "arg": "cursor"
         },
         {
-          "key": "fields",
-          "arg": "fields"
-        },
-        {
           "key": "limit",
           "arg": "limit"
         },
@@ -16957,10 +16945,6 @@
         {
           "key": "cursor",
           "arg": "cursor"
-        },
-        {
-          "key": "fields",
-          "arg": "fields"
         },
         {
           "key": "host",

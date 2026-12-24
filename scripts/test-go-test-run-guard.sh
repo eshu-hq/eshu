@@ -11,7 +11,7 @@
 # must still actually RUN them for real, not just list them.
 #
 # Credential-free, Docker-free, network-free (it does invoke the real `go`
-# toolchain against this repository's own go/internal/mcp package, which is
+# toolchain against this repository's own go/internal/query/toolcatalog package, which is
 # already required to build for any other Go gate to run).
 set -euo pipefail
 
@@ -59,14 +59,14 @@ bash -n "${cli}" || fail "${cli} has a syntax error"
 
 # ── 2. A real match at/above the minimum actually RUNS the test ────────────
 #
-# `^TestReadOnlyTools$` is a real, single-match test in go/internal/mcp
+# `^TestReadOnlyTools$` is a real, single-match test in go/internal/query/toolcatalog
 # (also the mcp-schema-drift.yml ReadOnlyTools-count gate's own pin, #6055
 # item a). Passing -v proves go_test_run_guard executed the test body (a
 # "--- PASS: TestReadOnlyTools" line), not merely `go test -list`'s
 # name-only output, which is the exact distinction this guard's pre-check
 # must not be mistaken for.
 set +e
-(cd "${repo_root}/go" && go_test_run_guard 1 '^TestReadOnlyTools$' -- ./internal/mcp/ -v -count=1) \
+(cd "${repo_root}/go" && go_test_run_guard 1 '^TestReadOnlyTools$' -- ./internal/query/toolcatalog/ -v -count=1) \
 	>"${tmp_root}/last-stdout" 2>&1
 code=$?
 set -e
@@ -80,10 +80,10 @@ fi
 #
 # This is the exact BITES scenario: `^TestReadOnlyTools$` renamed or moved
 # away leaves a pattern like this one matching nothing. Before #6055, a bare
-# `go test -run '<pattern-matching-nothing>' ./internal/mcp/` would exit 0
+# `go test -run '<pattern-matching-nothing>' ./internal/query/toolcatalog/` would exit 0
 # printing only `ok`. go_test_run_guard must fail instead.
 set +e
-(cd "${repo_root}/go" && go_test_run_guard 1 '^TestDoesNotExistAfterAMove6055$' -- ./internal/mcp/ -count=1) \
+(cd "${repo_root}/go" && go_test_run_guard 1 '^TestDoesNotExistAfterAMove6055$' -- ./internal/query/toolcatalog/ -count=1) \
 	>"${tmp_root}/last-stdout" 2>&1
 code=$?
 set -e
@@ -99,7 +99,7 @@ fi
 # all) is a smaller version of case 3 and must not be masked by "at least
 # one test still matched".
 set +e
-(cd "${repo_root}/go" && go_test_run_guard 2 '^TestReadOnlyTools$' -- ./internal/mcp/ -count=1) \
+(cd "${repo_root}/go" && go_test_run_guard 2 '^TestReadOnlyTools$' -- ./internal/query/toolcatalog/ -count=1) \
 	>"${tmp_root}/last-stdout" 2>&1
 code=$?
 set -e
@@ -112,7 +112,7 @@ fi
 # ── 5. Missing "--" separator is a usage error, not a silent bad run ───────
 
 set +e
-(cd "${repo_root}/go" && go_test_run_guard 1 '^TestReadOnlyTools$' ./internal/mcp/ -count=1) \
+(cd "${repo_root}/go" && go_test_run_guard 1 '^TestReadOnlyTools$' ./internal/query/toolcatalog/ -count=1) \
 	>"${tmp_root}/last-stdout" 2>&1
 code=$?
 set -e
@@ -125,7 +125,7 @@ fi
 # ── 6. The standalone CLI entry point (non-bash callers) works end-to-end ──
 
 set +e
-"${cli}" 1 '^TestReadOnlyTools$' -- ./internal/mcp/ -count=1 \
+"${cli}" 1 '^TestReadOnlyTools$' -- ./internal/query/toolcatalog/ -count=1 \
 	>"${tmp_root}/last-stdout" 2>&1
 code=$?
 set -e
@@ -136,7 +136,7 @@ else
 fi
 
 set +e
-"${cli}" 1 '^TestDoesNotExistAfterAMove6055$' -- ./internal/mcp/ -count=1 \
+"${cli}" 1 '^TestDoesNotExistAfterAMove6055$' -- ./internal/query/toolcatalog/ -count=1 \
 	>"${tmp_root}/last-stdout" 2>&1
 code=$?
 set -e

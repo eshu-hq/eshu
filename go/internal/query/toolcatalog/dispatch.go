@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -51,6 +52,7 @@ func Resolve(toolName string, args map[string]any) (Request, error) {
 	// A discriminator variant (when one matches) replaces the base route
 	// wholesale: method, path, query keys, and body keys.
 	method, pathTemplate, queryParams, bodyKeys := entry.Method, entry.Path, entry.Query, entry.BodyKeys
+variantSearch:
 	for _, variant := range entry.Variants {
 		got, isString := args[variant.Arg].(string)
 		if !isString {
@@ -59,6 +61,7 @@ func Resolve(toolName string, args map[string]any) (Request, error) {
 		for _, want := range variant.Values {
 			if got == want {
 				method, pathTemplate, queryParams, bodyKeys = variant.Method, variant.Path, variant.Query, variant.BodyKeys
+				break variantSearch
 			}
 		}
 	}
@@ -86,6 +89,9 @@ func Resolve(toolName string, args map[string]any) (Request, error) {
 	if len(queryParams) > 0 {
 		req.Query = make(map[string]string, len(queryParams))
 		for _, q := range queryParams {
+			if q.Key == "fields" || q.Arg == "fields" {
+				continue
+			}
 			if q.Arg != "" {
 				if text := firstArgText(args, q.Arg); text != "" {
 					req.Query[q.Key] = text
@@ -100,6 +106,9 @@ func Resolve(toolName string, args map[string]any) (Request, error) {
 	if len(bodyKeys) > 0 {
 		req.Body = make(map[string]any, len(bodyKeys))
 		for _, b := range bodyKeys {
+			if b.Key == "fields" || b.Arg == "fields" {
+				continue
+			}
 			if b.Arg != "" {
 				if raw, present := args[b.Arg]; present && raw != nil {
 					req.Body[b.Key] = raw
@@ -144,7 +153,7 @@ func stringify(v any) string {
 		}
 		return "false"
 	case float64:
-		return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%f", t), "0"), ".")
+		return strconv.FormatFloat(t, 'f', -1, 64)
 	case float32:
 		return stringify(float64(t))
 	case int:
