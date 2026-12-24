@@ -47,7 +47,7 @@
 // (the shared handler-span seam), and telemetry (the metadata-rows counter); it MUST NOT import the query root, or root
 // would cycle back through its own compatibility aliases in
 // language_alias.go, which import this package for the Handler type alias
-// and the forwarders cmd/api and cmd/mcp-server wiring still use. See
+// and the forwarders cmd/api wiring still use. See
 // README.md for the file layout and
 // move evidence.
 package language

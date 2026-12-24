@@ -439,7 +439,7 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 		"scripts/test-stage-failure-diagnostics.sh",
 		"specs/ci-pr-workflows.d/golden-corpus-gate.yml",
 	}
-	goPR := []string{"go/internal/mcp/handler.go"}
+	goPR := []string{"go/internal/query/toolcatalog/dispatch.go"}
 
 	checkSomeFilter := func(wf, key string) {
 		t.Helper()

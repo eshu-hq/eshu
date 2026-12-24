@@ -46,7 +46,7 @@ const (
 // large enough that an `ORDER BY n.uid LIMIT $limit` page with no uid range
 // predicate does not. It drives the production Backfill entry point through
 // the production Neo4jReader policy (10s deadline), so the shape under test is
-// exactly what cmd/api and cmd/mcp-server run at boot.
+// exactly what cmd/api run at boot.
 //
 // It applies Eshu's full NornicDB schema once, before seeding an empty
 // store, as production bootstrap does. That matters: on NornicDB 1.5.x the

@@ -22,7 +22,7 @@
 // and the advisory/impact subpackages -- never on root package query
 // itself, which would create an import cycle: root's
 // compat_supply_chain.go imports this package for the compatibility
-// aliases cmd/api and cmd/mcp-server still use.
+// aliases cmd/api still use.
 //
 // A handler-owned failure answers a fixed per-step message, never the
 // backend error text (#7674): writeStageFailure logs stage_failed, or

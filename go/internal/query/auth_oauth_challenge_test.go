@@ -144,7 +144,7 @@ func (f *fakeOAuthChallengePolicy) OAuthChallenge(context.Context) (string, stri
 // exercises the real production entry point
 // (AuthMiddlewareWithScopedTokensGovernanceAuditAndOAuthChallenge) against
 // the already-auth-gated mux, proving the CHALLENGE SHAPE the same way
-// cmd/mcp-server's actual /api/v0/* routes would once wired — see this
+// the MCP satellite's actual /api/v0/* routes would once wired — see this
 // package's proof notes for why the literal POST /mcp/message transport
 // route is out of scope here (issue #5168/F-7 gates that route at all).
 func TestAuthMiddlewareWithOAuthChallenge_Unauthenticated_AddsResourceMetadata(t *testing.T) {

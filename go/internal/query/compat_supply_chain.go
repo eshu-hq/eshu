@@ -20,7 +20,7 @@ import (
 // collides with the new go/internal/query/supply subpackage (dirgate's
 // sibling-word naming rule). Only the right-hand sides below point at the new
 // supply/chain paths; every left-hand alias spelling is unchanged, so
-// cmd/api, cmd/mcp-server, the staying supply-chain handlers/probes/tests,
+// cmd/api, the staying supply-chain handlers/probes/tests,
 // internal/serviceintelhttp, internal/cli, and internal/storage tests keep
 // compiling unchanged. Three labeled sections below match the three files
 // this replaces.
@@ -28,7 +28,7 @@ import (
 // === Hub aliases (formerly supply_chain_hub_alias.go) ===
 
 // This section preserves the root package query surface cmd/api,
-// cmd/mcp-server, staying stores, and staying tests still use for the
+// the MCP satellite, staying stores, and staying tests still use for the
 // supply-chain hub. The implementation moved to
 // internal/query/supply/chain (#6060 lane A); these aliases forward
 // unchanged so those call sites compile without touching other lanes.
@@ -211,14 +211,14 @@ func stringMapVal(payload map[string]any, key string) map[string]string {
 
 // PostgresSecurityAlertReconciliationStore reads active provider alert
 // reconciliation facts from Postgres. Its home is supply/chain/alerts/
-// (PostgresStore); this alias keeps the cmd/api and cmd/mcp-server wiring
+// (PostgresStore); this alias keeps the cmd/api wiring
 // spelling query.PostgresSecurityAlertReconciliationStore unchanged. See
 // #6642.
 type PostgresSecurityAlertReconciliationStore = alerts.PostgresStore
 
 // NewPostgresSecurityAlertReconciliationStore creates the Postgres-backed
 // provider alert reconciliation read model. Its home is supply/chain/alerts/
-// (NewPostgresStore); this forwarder keeps cmd/api and cmd/mcp-server wiring
+// (NewPostgresStore); this forwarder keeps cmd/api wiring
 // calling query.NewPostgresSecurityAlertReconciliationStore unchanged, passing
 // the *sql.DB main always passed (it satisfies alerts.Queryer). See #6642.
 func NewPostgresSecurityAlertReconciliationStore(db alerts.Queryer) PostgresSecurityAlertReconciliationStore {
@@ -228,7 +228,7 @@ func NewPostgresSecurityAlertReconciliationStore(db alerts.Queryer) PostgresSecu
 // PostgresSecurityAlertReconciliationAggregateStore reads aggregate counts
 // directly from reducer-owned reconciliation facts. Its home is
 // supply/chain/alerts/ (PostgresAggregateStore); this alias keeps the cmd/api
-// and cmd/mcp-server wiring spelling
+// and the MCP satellite wiring spelling
 // query.PostgresSecurityAlertReconciliationAggregateStore unchanged. See
 // #6642.
 type PostgresSecurityAlertReconciliationAggregateStore = alerts.PostgresAggregateStore
@@ -236,7 +236,7 @@ type PostgresSecurityAlertReconciliationAggregateStore = alerts.PostgresAggregat
 // NewPostgresSecurityAlertReconciliationAggregateStore creates the
 // Postgres-backed aggregate store. Its home is supply/chain/alerts/
 // (NewPostgresAggregateStore); this forwarder keeps cmd/api and
-// cmd/mcp-server wiring calling
+// the MCP satellite wiring calling
 // query.NewPostgresSecurityAlertReconciliationAggregateStore unchanged,
 // passing the *sql.DB main always passed (it satisfies
 // alerts.AggregateQueryer). See #6642.
@@ -326,7 +326,7 @@ var (
 // === Advisory aliases (formerly supply_chain_advisory_alias.go) ===
 
 // This section preserves the root package query surface cmd/api and
-// cmd/mcp-server still use for the advisory read models. The implementation
+// the MCP satellite still use for the advisory read models. The implementation
 // moved to internal/query/supply/chain/advisory (#6060 lane A); these aliases
 // forward unchanged so the wiring call sites compile without touching other
 // lanes. The hub PR3 owns the final alias surface for this family (handler
@@ -372,7 +372,7 @@ var (
 // === Impact aliases (formerly supply_chain_impact_alias.go) ===
 
 // This section preserves the root package query surface cmd/api,
-// cmd/mcp-server, the staying supply-chain handlers, probes, and tests still
+// the MCP satellite, the staying supply-chain handlers, probes, and tests still
 // use for the impact read-model types. The declarations moved to
 // internal/query/supply/chain/impact (#6060 lane A); these aliases forward
 // unchanged so the staying call sites compile without touching other lanes.
@@ -425,7 +425,7 @@ type SupplyChainRuntimeEnvironmentCandidate = impact.RuntimeEnvironmentCandidate
 type VulnerabilitySuppressionMutationResult = impact.VulnerabilitySuppressionMutationResult
 
 // The remaining aliases preserve the root package query surface cmd/api,
-// cmd/mcp-server, internal/serviceintelhttp, internal/cli, and
+// the MCP satellite, internal/serviceintelhttp, internal/cli, and
 // internal/storage tests still use for the impact read models. The
 // declarations moved to internal/query/supply/chain/impact (#6060 lane A);
 // these aliases forward unchanged so those call sites compile without

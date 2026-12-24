@@ -31,7 +31,7 @@ the unit tests that need only hub symbols moved with them, reaching this
 store directly. Root package `query` keeps the capability matrix rows
 (`contract_supply_chain.go`) and the `SupplyChainHandler` compatibility alias
 plus the store alias/constructor stanza (both in the single compat bucket
-`compat_supply_chain.go`, #6642) `cmd/api` and `cmd/mcp-server` still call as
+`compat_supply_chain.go`, #6642) `cmd/api` and `the MCP satellite` still call as
 `query.NewPostgresAdvisory*`. Root performs capability registration
 deliberately: root owns the router and always links into the production
 binary.

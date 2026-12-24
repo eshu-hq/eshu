@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	resultshape "github.com/eshu-hq/eshu/go/internal/mcp/result/shape"
+	resultshape "github.com/eshu-hq/eshu/go/internal/query/resultshape"
 )
 
 // marshalIndentNoHTML renders v as 2-space-indented JSON without HTML escaping

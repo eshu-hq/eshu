@@ -9,5 +9,5 @@ producers:
     - git-service-catalog-core
 disposition: unconsumed
 no_reducer_reason: No decode-side consumer today; the service-catalog correlation decodes only entity, ownership, repository_link, and operational_link.
-no_reducer_evidence: go/internal/mcp/kind_disclosure_ledger.go (kindDisclosureEntries)
+no_reducer_evidence: no-consumer search over reducer, projector, query, and storage trees; kind-disclosure ledger retired with internal/mcp (#13258)
 declaration: go/internal/facts/service_catalog.go:104

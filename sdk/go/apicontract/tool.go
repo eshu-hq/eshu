@@ -4,7 +4,7 @@
 package apicontract
 
 // ToolDefinition describes one MCP tool exposed to clients. It mirrors the
-// dependency-neutral toolcontract.ToolDefinition the core MCP server builds
+// toolcatalog.ToolDefinition core builds
 // its tools/list responses from, so a thin client can decode that response
 // without importing the core. Tool ordering, routing, dispatch, and
 // authorization stay server-side; only the advertised shape is published.

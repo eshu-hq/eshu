@@ -18,7 +18,7 @@
 // itself, which would create an import cycle: root's
 // content_read_alias.go imports contentread for the ContentHandler,
 // ContentHybridRanker, ContentResultReranker, and FileContent compatibility
-// aliases cmd/api and cmd/mcp-server still use.
+// aliases cmd/api still use.
 //
 // What deliberately did NOT move: the ContentReader store implementation and
 // every content_reader_*.go file stay in root. ContentReader is shared

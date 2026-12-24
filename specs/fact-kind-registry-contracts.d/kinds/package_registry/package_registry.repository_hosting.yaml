@@ -9,5 +9,5 @@ producers:
     - collector-package-registry
 disposition: unconsumed
 no_reducer_reason: Registry feed topology with no graph consumer; it does not advance the package-to-source provenance backbone and none is planned.
-no_reducer_evidence: go/internal/mcp/kind_disclosure_ledger.go (#5458 KEEP DISCLOSURE entry)
+no_reducer_evidence: no-consumer search over reducer, projector, query, and storage trees; kind-disclosure ledger retired with internal/mcp (#13258)
 declaration: go/internal/facts/supply/chain/package_registry.go:122

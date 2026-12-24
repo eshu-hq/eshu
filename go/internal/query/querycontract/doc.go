@@ -112,6 +112,6 @@
 // DocumentationCorrelationID it also calls. Root keeps a type alias and thin
 // function forwarders at every original declaration site that still has a
 // root caller (the WWW-Authenticate lookup's only caller moved with it, so
-// it keeps none), and cmd/mcp-server, auth_constructors.go, and every
+// it keeps none), and the MCP satellite, auth_constructors.go, and every
 // other existing caller compile unchanged.
 package querycontract // Shared-seam home for #6060 family moves: root, impact/ and the family packages must share these seams without an import cycle. The #6597 split extracted nine leaves into subpackages (kubernetes/, rowvalue/, code/, entity/, evidence/, visualization/, answer/, taxonomy/ and repository/); the #6642 evidence-authz pre-slice adds one root file (relationship_evidence_authz.go) under a Dirgate-Growth trailer, the cap's sanctioned growth path -- never a baseline edit.

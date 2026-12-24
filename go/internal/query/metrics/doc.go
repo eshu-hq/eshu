@@ -33,5 +33,5 @@
 // The package moved out of the root query package for #6642. Root keeps
 // MetricsHandler, the source and config types, the Prometheus constructor
 // and RequestMetricsMiddleware in metrics_alias.go for cmd/api and
-// cmd/mcp-server until the #6642 alias sweep.
+// the MCP satellite until the #6642 alias sweep.
 package metrics

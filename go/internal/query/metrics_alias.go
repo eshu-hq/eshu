@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package query //nolint:dirgate // B5 root alias shim for #6642: the platform-metrics aliases must live in package query so the APIRouter field and the cmd/api and cmd/mcp-server wiring compile unchanged.
+package query //nolint:dirgate // B5 root alias shim for #6642: the platform-metrics aliases must live in package query so the APIRouter field and the cmd/api wiring compile unchanged.
 
 import (
 	"net/http"
@@ -10,7 +10,7 @@ import (
 )
 
 // metrics_alias.go is the root alias shim for the platform-metrics family,
-// which moved to internal/query/metrics (#6642). cmd/api and cmd/mcp-server
+// which moved to internal/query/metrics (#6642). cmd/api
 // build the handler, its Prometheus source, and the request-metrics
 // middleware through package query, and the APIRouter field names the
 // handler, so these stay until the #6642 alias sweep.

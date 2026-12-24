@@ -66,7 +66,7 @@ func TestActiveIssuers_ExcludesAmbiguousSharedIssuer(t *testing.T) {
 
 // TestActiveIssuers_NilResolver proves a nil *Resolver (the shape
 // newOIDCBearerResolver returns when ESHU_AUTH_RESOURCE_URI is unset, wrapped
-// in a query.ScopedTokenResolver interface — see cmd/api and cmd/mcp-server's
+// in a query.ScopedTokenResolver interface — see cmd/api's
 // oidc_bearer_wiring.go) does not panic when a caller asks for its active
 // issuers before checking for nil.
 func TestActiveIssuers_NilResolver(t *testing.T) {

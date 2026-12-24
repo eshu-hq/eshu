@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/cli/mcpsetup"
 	"github.com/eshu-hq/eshu/go/internal/cli/reposelector"
 	"github.com/eshu-hq/eshu/go/internal/cli/scan"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 	"github.com/spf13/cobra"
 )
 
@@ -74,7 +74,7 @@ func hostedSetupDeps(client *APIClient) hosted.Deps {
 		Health:    func() error { return hostedHealthProbe(client) },
 		Ready:     func() error { return hostedProbe(client, hosted.ReadyzPath) },
 		Readiness: func() (scan.ReadinessVerdict, error) { return hostedReadinessVerdict(client) },
-		ListTools: mcp.ReadOnlyTools,
+		ListTools: toolcatalog.ReadOnlyTools,
 		ListRepos: func() (hosted.RepositoryList, error) { return hostedRepositoryList(client) },
 	}
 }

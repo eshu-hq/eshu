@@ -46,7 +46,7 @@ import score
 
 SURFACES = score.SURFACES
 _REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
-_CORPUS = _REPO_ROOT / "go/internal/mcp/router/eval/testdata/corpus.json"
+_CORPUS = pathlib.Path(__file__).with_name("corpus.json")  # frozen copy of the satellite router eval corpus (#13258)
 _TASKS = pathlib.Path(__file__).with_name("tasks.json")
 _PROMPT = (
     "Answer the question using the Eshu MCP tools only. Do not guess: base the "

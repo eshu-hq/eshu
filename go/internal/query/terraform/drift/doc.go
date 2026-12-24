@@ -29,7 +29,7 @@
 // The package moved out of the root query package for #6642. Root keeps
 // TerraformConfigStateDriftHandler and
 // NewPostgresTerraformConfigStateDriftFindingStore in terraform_drift_alias.go
-// for cmd/api and cmd/mcp-server until the #6642 alias sweep.
+// for cmd/api until the #6642 alias sweep.
 //
 // A failed store read never echoes the backend error: a stale or timed-out
 // reader answers the retryable 503, a client cancel 499, and anything else a

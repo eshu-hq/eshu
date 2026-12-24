@@ -21,7 +21,7 @@ import (
 // forwards to the canonical home. New code must import language directly.
 
 // LanguageQueryHandler is the language-query handler family type. Its home
-// is language/; this alias keeps cmd/api's and cmd/mcp-server's
+// is language/; this alias keeps cmd/api's
 // wiring_router.go struct literals, internal/mcp's dispatch tests, and
 // staying root tests spelling query.LanguageQueryHandler unchanged.
 type LanguageQueryHandler = language.Handler

@@ -12,7 +12,7 @@ registry with its validator. It intentionally does not import
 - Initial SDK module semver: `v0.1.x` (proposed; tag cut by maintainer per
   `RELEASING.md` after this lane merges)
 - Wire sources: `go/internal/query/querycontract` (envelope, truth, profile,
-  freshness), `go/internal/mcp/contract/tool` (tool definition),
+  freshness), `go/internal/query/toolcatalog` (tool definition),
   `go/internal/envregistry` (client entries, validator)
 - Golden pins: `testdata/golden/*.json`, generated from the live core types;
   the core drift tests (`apicontract_drift_test.go` in each source package)

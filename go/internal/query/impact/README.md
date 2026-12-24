@@ -332,7 +332,7 @@ declarations (rule 4 retires the old names, so every qualified caller inside
 | `ImpactRepoIDAllowed` | `RepoIDAllowed` |
 
 The root alias in `family_impact_shim.go` keeps its pre-move spelling
-(`type ImpactHandler = impact.Handler`) so `cmd/api`/`cmd/mcp-server` wiring
+(`type ImpactHandler = impact.Handler`) so the API wiring
 and the ~260 `query.ImpactHandler`/`ImpactHandler` call sites across
 `internal/query` compile unchanged; only this package's own declarations and
 their direct qualified callers moved. `deployment.ImpactRepoIDAllowed` is a

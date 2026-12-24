@@ -23,7 +23,7 @@ const (
 // its twin into querycontract's shared capability registry from
 // capability_matrix.go's init() (a leaf this move must not edit), for
 // production and for
-// go/internal/mcp/dispatch_query_playbooks_authz_test.go. The two literals
+// the satellite's playbook dispatch authz tests. The two literals
 // must be kept byte-identical by hand until a follow-up lane threads them
 // through one shared declaration, the way root's hardcoded-secret
 // registration already calls querycontract.HardcodedSecretSupport;

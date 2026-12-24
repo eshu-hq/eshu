@@ -6,7 +6,6 @@
 query_plan:
   - 'specs/ci-images.v1.json'
   - 'go/internal/query/**'
-  - 'go/internal/mcp/methodology_live_test.go'
   - 'specs/live-tests.v1.yaml'
   - 'specs/live-tests.d/**'
   - 'scripts/lib/live_tests_registry.py'

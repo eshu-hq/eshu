@@ -12,7 +12,7 @@ Owns the handler, the answer packet assembly (`answer_packet.go`,
 `answer_packet_metadata.go`), the substance/runtime guardrails
 (`guardrails.go`), and the SSE serving path (`sse.go`). The engine
 (`Asker`) is injected — built by `internal/askwiring` for cmd/api and
-cmd/mcp-server. The answer/evidence vocabulary lives in
+the MCP satellite. The answer/evidence vocabulary lives in
 `internal/query/querycontract`; auth gates live in `internal/query/auth`.
 
 ## Layout

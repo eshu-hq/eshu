@@ -65,7 +65,7 @@ flowchart LR
 | Understand how a repo becomes graph nodes | `collector/`, `parser/`, `projector/` |
 | Diagnose a stuck queue | `queue/`, `recovery/`, `status/` |
 | Add a new HTTP endpoint | `query/`, then `cmd/api/` |
-| Add a new MCP tool | `mcp/`, then `cmd/mcp-server/` |
+| Add a new MCP tool | `mcp/`, then `the MCP satellite/` |
 | Add a new IaC extractor | `relationships/`, then `correlation/rules/` |
 | Add a new metric or span | `telemetry/` (then thread through callers) |
 | Tune NornicDB compatibility | `storage/cypher/`, `storage/neo4j/`, plus the relevant ADR |

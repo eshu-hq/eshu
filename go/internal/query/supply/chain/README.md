@@ -51,7 +51,7 @@ graph-error sweeps, the `factschema_decode_supplychain.go` decoder, and
 the lane-B packet envelope (`investigation_packet_*.go`). Root owns the
 router and always links into the production binary, so capability
 registration and the `SupplyChainHandler` compatibility alias
-(`compat_supply_chain.go`) live there. `cmd/api` and `cmd/mcp-server`
+(`compat_supply_chain.go`) live there. `cmd/api` and `the MCP satellite`
 construct the handler as `query.SupplyChainHandler` exactly as before. The
 OpenAPI path fragments for this family live in
 `go/internal/query/openapi/paths/supply/chain/`, assembled by

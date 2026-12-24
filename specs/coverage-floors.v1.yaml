@@ -696,48 +696,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/ifa/throughput: 79
   github.com/eshu-hq/eshu/go/internal/ifa: 72
   github.com/eshu-hq/eshu/go/internal/linkcandidates: 96
-  github.com/eshu-hq/eshu/go/internal/mcp/access/posture: 92
-  github.com/eshu-hq/eshu/go/internal/mcp/admission/decisions: 80
-  github.com/eshu-hq/eshu/go/internal/mcp/alerts: 94
-  github.com/eshu-hq/eshu/go/internal/mcp/ask: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/cicd: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/cloud: 66
-  github.com/eshu-hq/eshu/go/internal/mcp/code/dead: 78
-  github.com/eshu-hq/eshu/go/internal/mcp/code/divergence: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/code/flow: 75
-  github.com/eshu-hq/eshu/go/internal/mcp/code/intel: 95
-  github.com/eshu-hq/eshu/go/internal/mcp/code/owners: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/code/quality: 75
-  github.com/eshu-hq/eshu/go/internal/mcp/container/image: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/content: 93
-  github.com/eshu-hq/eshu/go/internal/mcp/contract/route: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/documentation: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/ecosystem: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/entity/resolution: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/freshness: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/iac/management: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/impact: 93
-  github.com/eshu-hq/eshu/go/internal/mcp/infra/inventory: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/infra/search: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/investigation: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/kubernetes: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/observability/coverage: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/package/registry: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/playbooks: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/relationships: 97
-  github.com/eshu-hq/eshu/go/internal/mcp/replatforming: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/result/shape: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/router/eval: 97
-  github.com/eshu-hq/eshu/go/internal/mcp/router/rank: 94
-  github.com/eshu-hq/eshu/go/internal/mcp/router: 93
-  github.com/eshu-hq/eshu/go/internal/mcp/runtime/declaration: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/semantic: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/service/context: 79
-  github.com/eshu-hq/eshu/go/internal/mcp/service: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/supply/chain/evidence: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/supply/chain/impact: 100
-  github.com/eshu-hq/eshu/go/internal/mcp/visualization: 100
-  github.com/eshu-hq/eshu/go/internal/mcp: 88
   github.com/eshu-hq/eshu/go/internal/oci/registry: 84
   github.com/eshu-hq/eshu/go/internal/oidcbearer: 73
   github.com/eshu-hq/eshu/go/internal/oidclogin: 61

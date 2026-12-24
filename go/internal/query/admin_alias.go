@@ -26,7 +26,7 @@ import (
 // reads/mutations moved to admin/provider/config/; the Postgres store moved
 // to admin/store/; the shared audit/permission glue moved to admin/audit/.
 // Names the rest of the program still spells `query.X` (APIRouter wiring,
-// cmd/api and cmd/mcp-server constructors, staying callers and tests) alias
+// cmd/api constructors, staying callers and tests) alias
 // here so the move touches no caller outside the family.
 //
 // One home per symbol: nothing here implements behavior, it only aliases or
@@ -39,24 +39,24 @@ import (
 type AdminHandler = admin.Handler
 
 // AdminStore is the admin Postgres port. Its home is admin/ (implemented in
-// admin/store/); this alias keeps the cmd/api and cmd/mcp-server wiring
+// admin/store/); this alias keeps the cmd/api wiring
 // spelling query.AdminStore unchanged. See #6060.
 type AdminStore = admin.Store
 
 // AdminDeadLetterListHandler mounts only the bounded dead-letter read
-// surface. Its home is admin/; this alias keeps the cmd/mcp-server wiring
+// surface. Its home is admin/; this alias keeps the API wiring
 // spelling query.AdminDeadLetterListHandler unchanged. See #6060.
 type AdminDeadLetterListHandler = admin.DeadLetterListHandler
 
 // AdminInputInvalidFactListHandler mounts only the bounded
 // reducer_input_invalid_facts read surface. Its home is admin/; this alias
-// keeps the cmd/mcp-server wiring spelling
+// keeps the API wiring spelling
 // query.AdminInputInvalidFactListHandler unchanged. See #6060.
 type AdminInputInvalidFactListHandler = admin.InputInvalidFactListHandler
 
 // AdminChangedSincePoisonedLinksHandler mounts only the bounded
 // changed_since_scope_cursor poisoned/retrying link read surface (#7290).
-// Its home is admin/; this alias keeps the cmd/mcp-server wiring spelling
+// Its home is admin/; this alias keeps the API wiring spelling
 // query.AdminChangedSincePoisonedLinksHandler unchanged. See #6060.
 type AdminChangedSincePoisonedLinksHandler = admin.ChangedSincePoisonedLinksHandler
 
@@ -146,7 +146,7 @@ type ReindexRequester = admin.ReindexRequester
 // NewPostgresAdminStore constructs an AdminStore backed by Postgres and wires
 // the shared meter-provider instruments onto it, so the retire-unclaimed
 // counter (eshu-hq/eshu#10532) emits on the API path. Its home is
-// admin/store/; this forwarder keeps the cmd/api and cmd/mcp-server wiring
+// admin/store/; this forwarder keeps the cmd/api wiring
 // calling query.NewPostgresAdminStore unchanged. See #6060. Nil instruments
 // keeps the store uninstrumented.
 func NewPostgresAdminStore(db *sql.DB, instruments *telemetry.Instruments) AdminStore {

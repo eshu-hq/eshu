@@ -13,7 +13,7 @@ workflows:
   - go/internal/replaycoverage/**
   - go/internal/cigates/**
   - go/internal/query/**
-  - go/internal/mcp/**
+  - go/internal/query/toolcatalog/**
   - go/internal/scopedtoken/**
   - go/internal/replay/inputtape/**
   - go/internal/replay/parserfixture/**

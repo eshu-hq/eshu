@@ -73,7 +73,7 @@ destuttered (`visualization_packet_handler.go` -> `handler.go`, etc.) and
 `VisualizationHandler` renamed to `Handler` at its declaration, with every
 method name otherwise unchanged. Root keeps every pre-move exported spelling
 through a stanza in the new `visualization_alias.go`: the `VisualizationHandler`
-type alias (cmd/api's and cmd/mcp-server's wiring_router.go struct literals,
+type alias (cmd/api's and the API wiring_router.go struct literals,
 handler.go's `APIRouter` field), the `Packet`, `View`,
 and `View*` aliases and the three `Build*`/`Build*FromMap`
 forwarders (the staying `visualization_packet_surface_test.go` and

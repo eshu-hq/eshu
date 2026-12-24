@@ -29,7 +29,7 @@ gates:
     blocking: true
     triggers:
       - "go/internal/query/**"
-      - "go/internal/mcp/**"
+      - "go/internal/query/toolcatalog/**"
       - "go/internal/scopedtoken/**"
       - "specs/authorization-catalog.v1.yaml"
       - "specs/authorization-replay-coverage.v1.yaml"

@@ -13,8 +13,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/mcp"
 	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 	"github.com/eshu-hq/eshu/go/internal/replay/apirecording"
 	"github.com/eshu-hq/eshu/go/internal/replay/mcpreplay"
 )
@@ -45,9 +45,50 @@ func queryPlaybookHandler() http.Handler {
 }
 
 // mcpMessageHandler returns an in-process MCP message handler backed by the
-// query-playbook handler. It is the replay seam for MCP tool calls.
+// query-playbook handler. It is the replay seam for MCP tool calls. The real
+// MCP transport lives in the eshu-mcp satellite (#13258); this double speaks
+// the same standalone-POST tools/call shape by dispatching through
+// toolcatalog against the real query handler, so the recorded structured
+// content is the query handler's own envelope.
 func mcpMessageHandler() http.Handler {
-	return mcp.InProcessMessageHandler(queryPlaybookHandler(), slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	queryHandler := queryPlaybookHandler()
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var rpc struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params struct {
+				Name      string         `json:"name"`
+				Arguments map[string]any `json:"arguments"`
+			} `json:"params"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&rpc); err != nil || rpc.Method != "tools/call" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		envelope, value, isErr, err := toolcatalog.RunReadOnlyTool(r.Context(), queryHandler, rpc.Params.Name, rpc.Params.Arguments, "", logger)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"jsonrpc": "2.0", "id": rpc.ID,
+				"error": map[string]any{"code": -32603, "message": err.Error()},
+			})
+			return
+		}
+		structured := value
+		if envelope != nil {
+			structured = envelope
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"jsonrpc": "2.0", "id": rpc.ID,
+			"result": map[string]any{
+				"content":           []any{map[string]any{"type": "text", "text": "ok"}},
+				"structuredContent": structured,
+				"isError":           isErr,
+			},
+		})
+	})
 }
 
 // toolCalls is the representative MCP call set the golden asserts on. It

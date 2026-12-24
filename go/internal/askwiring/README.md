@@ -1,8 +1,9 @@
 # askwiring
 
 Shared engine-construction and narration-posture wiring for the Ask Eshu
-feature. Both `cmd/api` and `cmd/mcp-server` import this package so the
-default-off semantics and engine lifecycle are implemented once.
+feature. `coreserve` and the in-tree API commands (`cmd/core-api`,
+`cmd/eshu-local-api`) import this package so the default-off semantics and
+engine lifecycle are implemented once.
 
 ## Responsibilities
 

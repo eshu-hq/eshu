@@ -185,9 +185,10 @@ const (
 	// The string value is "reason" -- the same short label as
 	// MetricDimensionReason, which the metricDimensionKeys registry
 	// deduplicates on -- but the constant exists so this counter's closed
-	// vocabulary is anchored to the contract instead of living only in
-	// go/internal/mcp's unexported mcpAuthDenyReason* constants, which are the
-	// producers.
+	// vocabulary is anchored to the contract. The producer is the eshu-mcp
+	// satellite's transport-auth layer since #13258 retired the in-tree MCP
+	// transport; core keeps the label contract so dashboards and alerts keep
+	// one vocabulary.
 	MetricDimensionMCPTransportAuthDenyReason = "reason"
 	// MetricDimensionAuthPath labels every eshu_dp_gcp_freshness_events_total
 	// series with a bounded four-value enum: "shared_token" or "oidc" (the

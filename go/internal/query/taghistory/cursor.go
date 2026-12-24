@@ -87,7 +87,7 @@ const unscopedAudience = "all-scopes"
 //   - Not the credential. A scoped token rotated for the same user carries the
 //     same grants, and invalidating an in-flight page on a rotation would break
 //     legitimate paging for no security gain.
-//   - Not the principal. cmd/api and the standalone cmd/mcp-server can resolve
+//   - Not the principal. cmd/api and the standalone the MCP satellite can resolve
 //     one human through different credential paths, and this design already
 //     promises that a cursor the API issued opens on any replica holding the
 //     same DEK. A principal-bound cursor would silently break that.

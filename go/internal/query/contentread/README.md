@@ -25,7 +25,7 @@ Dependencies).
 Root package `query` keeps compatibility aliases and forwarders
 (`content_read_alias.go`) for `ContentHandler`, `ContentHybridRanker`,
 `ContentResultReranker`, `FileContent`, `NewContentHybridRanker`, and the
-three search page bounds, so `cmd/api` and `cmd/mcp-server` build unchanged.
+three search page bounds, so `cmd/api` and `the MCP satellite` build unchanged.
 Root also keeps the OpenAPI `content` path constants and the capability
 registrations -- they stay in root deliberately, since root owns the router
 and always links into the production binary.

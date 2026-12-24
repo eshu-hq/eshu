@@ -11,7 +11,7 @@ import (
 // handler family (#6642, modelled on freshness_alias.go and
 // work_item_alias.go). Its catalog, resolver, validation, and handler files
 // moved to playbook/. The QueryPlaybookHandler type alias keeps handler.go's
-// `Playbooks *QueryPlaybookHandler` field, cmd/api's and cmd/mcp-server's
+// `Playbooks *QueryPlaybookHandler` field, cmd/api's
 // wiring_router.go, root doc.go, and the apirecording/mcpreplay replay
 // tests compiling unchanged; the PlaybookCatalog/PlaybookCatalogVersions/
 // PlaybookToolNames/LookupPlaybook func forwarders have their own real
@@ -34,9 +34,7 @@ import (
 
 // QueryPlaybookHandler is the query-playbook handler family type. Its home
 // is playbook/; this alias keeps handler.go's `Playbooks *QueryPlaybookHandler`
-// field, cmd/api's and cmd/mcp-server's wiring, and
-// go/internal/mcp/demo_playbook_parity_test.go spelling
-// query.QueryPlaybookHandler unchanged.
+// field and cmd/api's wiring spelling query.QueryPlaybookHandler unchanged.
 type QueryPlaybookHandler = playbook.Handler
 
 // QueryPlaybook is a deterministic, bounded, versioned description of a

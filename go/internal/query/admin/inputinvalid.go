@@ -25,7 +25,7 @@ const (
 
 // InputInvalidFactListHandler mounts only the bounded
 // reducer_input_invalid_facts read surface (issue #4630), mirroring
-// AdminDeadLetterListHandler's read-only mount for cmd/mcp-server (which has
+// AdminDeadLetterListHandler's read-only mount for the MCP satellite (which has
 // no full Handler exposing mutations).
 type InputInvalidFactListHandler struct {
 	Store       ReadStore

@@ -6,7 +6,7 @@
 #
 # The sweep itself is scripts/run-auth-mcp-e2e.sh --module catalog-sweep (issue
 # #5167): it derives the tool -> route -> class policy from the Go
-# route-policy predicates (`go test ./internal/mcp -run TestCatalogSweepPolicy`,
+# route-policy predicates (`go test ./internal/query/toolcatalog -run TestCatalogSweepPolicy`,
 # the same enumeration TestEveryMCPReachableRouteIsScopedOrAnnotated gates
 # on -- never a hand-maintained list), boots the standard
 # ${ESHU_DEPLOY_CHECKOUT}/compose/docker-compose.e2e.yaml profile

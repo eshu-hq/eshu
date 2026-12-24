@@ -6,7 +6,7 @@
 //
 // It carries the response envelope, truth, and profile shapes from
 // go/internal/query/querycontract (envelope.go, profile.go, freshness.go),
-// the MCP tool-definition shape from go/internal/mcp/contract/tool, and the
+// the MCP tool-definition shape from go/internal/query/toolcatalog, and the
 // client-scoped environment-variable registry data plus its pure validator
 // from go/internal/envregistry. Every JSON field name, tag, and enum value is
 // pinned byte-for-byte to the core types by the committed goldens in

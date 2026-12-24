@@ -109,7 +109,7 @@ if rg -q 'docker run .* (postgres|neo4j)@sha256:' "$work/live.log"; then
  printf 'live methodology runner pulled an upstream Docker Hub image\n' >&2
  exit 1
 fi
-for test in TestQueryMethodologyPostgresLive TestImportDependencyMethodologyLive TestImportDependencyMethodologyMCPTerminalCapLive TestQueryplanProfileFlagsUnboundedVarLength TestPilotArtifactFiles; do
+for test in TestQueryMethodologyPostgresLive TestImportDependencyMethodologyLive TestQueryplanProfileFlagsUnboundedVarLength TestPilotArtifactFiles; do
  rg -q -- "-run \^$test" "$work/live.log" || { printf 'live stage omitted %s\n' "$test" >&2; exit 1; }
 done
 for event in zero skip fail; do
@@ -154,7 +154,6 @@ for family in query graph-schema postgres-schema live-helper combined; do
  printf 'selection %s: static and live proof selected\n' "$family"
 done
 for fixture in \
- go/internal/mcp/methodology_live_test.go \
  go/internal/query/methodology_graph_artifact_live_test.go \
  go/internal/query/methodology_graph_cases_live_test.go \
  go/internal/query/methodology_graph_cycle_cap_live_test.go \

@@ -18,11 +18,10 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
-	"github.com/eshu-hq/eshu/go/internal/mcp/router"
 	obsassets "github.com/eshu-hq/eshu/go/internal/query/observability/assets"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // capturedToolRequest is one HTTP request the production MCP router sent for a
@@ -91,7 +90,7 @@ func replayedCapabilities() (map[string]bool, map[string]string) {
 }
 
 // toolRequestShapes dispatches tool through the production router with every
-// argument map the router probes with (router.RouteProbeArguments: the
+// argument map the router probes with (toolcatalog.ProbeArguments: the
 // example, the stand-in map whose repo_id is the "<repo_id>" name
 // selector, and the empty map), plus each enum value and boolean of the schema
 // and a non-zero integer offset set on, and each property dropped from, the
@@ -110,7 +109,7 @@ func toolRequestShapes(tool string, schema any) []capturedToolRequest {
 	})
 	logger := slog.New(slog.DiscardHandler)
 	for _, args := range expandedToolArguments(schema) {
-		_, _, _, _ = mcp.RunReadOnlyTool(context.Background(), capture, tool, args, "", logger)
+		_, _, _, _ = toolcatalog.RunReadOnlyTool(context.Background(), capture, tool, args, "", logger)
 	}
 	return out
 }
@@ -123,7 +122,7 @@ const replayOffset = 25
 
 // expandedToolArguments is the argument set toolRequestShapes dispatches.
 func expandedToolArguments(schema any) []map[string]any {
-	base := router.RouteProbeArguments(schema)
+	base := toolcatalog.ProbeArguments(schema)
 	out := append([]map[string]any{}, base...)
 	raw, err := json.Marshal(schema)
 	if err != nil {
@@ -253,7 +252,7 @@ func buildToolReplays(t *testing.T, covered map[string]bool) []toolReplay {
 		t.Fatalf("LoadMatrix: %v", err)
 	}
 	schemas := map[string]any{}
-	for _, tool := range mcp.ReadOnlyTools() {
+	for _, tool := range toolcatalog.ReadOnlyTools() {
 		schemas[tool.Name] = tool.InputSchema
 	}
 	type job struct {

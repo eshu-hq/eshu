@@ -15,7 +15,7 @@ import "net/http"
 //
 // policy used to be hardcoded to the fail-closed zero value here, which was
 // invisible until #6450's residual item 1 closed and the scoped-bearer branch
-// started reading it: cmd/mcp-server reaches authMiddlewareWithRoutePolicy
+// started reading it: the MCP satellite reaches authMiddlewareWithRoutePolicy
 // only through this function, so a hardcoded zero value would have refused
 // every all-scope bearer on every grant-bound MCP route in every deployment,
 // local_no_policy included. It is a parameter so mcp-server can thread the

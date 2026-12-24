@@ -459,24 +459,6 @@ linters:
       - path: 'internal/collector/repo/git/source_stream\.go'
         linters:
           - funlen
-      - path: 'internal/mcp/dispatch\.go'
-        linters:
-          - funlen
-      - path: 'internal/mcp/tools_codebase\.go'
-        linters:
-          - funlen
-      - path: 'internal/mcp/tools_content\.go'
-        linters:
-          - funlen
-      - path: 'internal/mcp/tools_runtime\.go'
-        linters:
-          - funlen
-      - path: 'internal/mcp/tools_supply_chain\.go'
-        linters:
-          - funlen
-      - path: 'internal/mcp/tools_supply_chain_aggregates\.go'
-        linters:
-          - funlen
       - path: 'internal/parser/go_package_interface_prescan\.go'
         linters:
           - funlen
@@ -862,7 +844,7 @@ linters:
       - path: 'internal/collector/servicecatalog/'
         linters:
           - wrapcheck
-      # Exports registry, graph batch/schema, MCP server, projector
+      # Exports registry, graph batch/schema, tool catalog, projector
       # service, relationships tfstatebackend, search layers,
       # semanticdocs, status, telemetry logging, and workflowimage
       # are at the boundary with the read/runtime surface.
@@ -872,7 +854,7 @@ linters:
       - path: 'internal/graph/'
         linters:
           - wrapcheck
-      - path: 'internal/mcp/'
+      - path: 'internal/query/toolcatalog/'
         linters:
           - wrapcheck
       - path: 'internal/projector/'

@@ -45,7 +45,7 @@ const (
 //
 // It moved out of root package query (#6060 lane A L2); root keeps the
 // CodeownersOwnershipHandler compatibility alias (family_codeowners_shim.go)
-// so cmd/api, cmd/mcp-server, and staying tests construct it unchanged.
+// so cmd/api and staying tests construct it unchanged.
 type Handler struct {
 	Neo4j        querycontract.GraphQuery
 	Content      querycontract.ContentStore

@@ -92,7 +92,7 @@ var IncidentRoutingFamilyDeclaration = contract.Declare(contract.Family{
 	TruthProfile:           "provider_gated",
 	ProviderKeyIndependent: false,
 	Kinds: []contract.Kind{
-		{Kind: "incident_routing.applied_alert_route", PayloadSchema: "sdk/go/factschema/schema/incident_routing.applied_alert_route.v1.schema.json", Disposition: "unconsumed", NoReducerReason: "Round-2 verified no real consumer: searches for the kind constant and wire literal across reducer, projector, query, storage, and relationships trees returned no consumption.", NoReducerEvidence: "go/internal/mcp/kind_disclosure_ledger.go (kindDisclosureEntries, #5474 backfill)"},
+		{Kind: "incident_routing.applied_alert_route", PayloadSchema: "sdk/go/factschema/schema/incident_routing.applied_alert_route.v1.schema.json", Disposition: "unconsumed", NoReducerReason: "Round-2 verified no real consumer: searches for the kind constant and wire literal across reducer, projector, query, storage, and relationships trees returned no consumption.", NoReducerEvidence: "no-consumer search over reducer, projector, query, and storage trees; kind-disclosure ledger retired with internal/mcp (#13258)"},
 		{Kind: "incident_routing.applied_pagerduty_resource", PayloadSchema: "sdk/go/factschema/schema/incident_routing.applied_pagerduty_resource.v1.schema.json"},
 		{Kind: "incident_routing.coverage_warning", PayloadSchema: "sdk/go/factschema/schema/incident_routing.coverage_warning.v1.schema.json"},
 		{Kind: "incident_routing.observed_pagerduty_escalation_policy", PayloadSchema: "sdk/go/factschema/schema/incident_routing.observed_pagerduty_escalation_policy.v1.schema.json"},

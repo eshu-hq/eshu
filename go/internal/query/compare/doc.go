@@ -29,6 +29,6 @@
 // registers it for this package's own tests.
 //
 // The package moved out of the root query package for #6642. Root keeps
-// CompareHandler in compare_alias.go for cmd/api and cmd/mcp-server until the
+// CompareHandler in compare_alias.go for cmd/api until the
 // #6642 alias sweep.
 package compare

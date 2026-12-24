@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 const fakeBearerToken = "eshu_live_SUPERSECRET_abc123def456ghi789"
@@ -409,7 +409,7 @@ func (e *fakeErr) Error() string { return e.msg }
 
 func TestVerificationLocalStdioSkipsEndpointStages(t *testing.T) {
 	t.Parallel()
-	report := RunVerification("snippet", mcp.ReadOnlyTools, nil, nil, "")
+	report := RunVerification("snippet", toolcatalog.ReadOnlyTools, nil, nil, "")
 	byStage := stageMap(report)
 	if !byStage[StageConfigGenerated].OK {
 		t.Fatal("config generated stage should pass")
@@ -430,7 +430,7 @@ func TestVerificationLocalStdioSkipsEndpointStages(t *testing.T) {
 
 func TestVerificationHostedAllStages(t *testing.T) {
 	t.Parallel()
-	report := RunVerification("snippet", mcp.ReadOnlyTools, okHealth{}, okQuery{}, "")
+	report := RunVerification("snippet", toolcatalog.ReadOnlyTools, okHealth{}, okQuery{}, "")
 	if !report.AllOK() {
 		t.Fatalf("hosted verification should pass, got %+v", report.Stages)
 	}
@@ -438,7 +438,7 @@ func TestVerificationHostedAllStages(t *testing.T) {
 
 func TestVerificationUnreachableFails(t *testing.T) {
 	t.Parallel()
-	report := RunVerification("snippet", mcp.ReadOnlyTools, failingHealth{}, okQuery{}, "")
+	report := RunVerification("snippet", toolcatalog.ReadOnlyTools, failingHealth{}, okQuery{}, "")
 	byStage := stageMap(report)
 	if byStage[StageClientReachable].OK {
 		t.Fatal("reachable stage should fail when health probe errors")
@@ -451,7 +451,7 @@ func TestVerificationUnreachableFails(t *testing.T) {
 func TestVerificationHealthIsNotQuerySuccess(t *testing.T) {
 	t.Parallel()
 	// Reachable but the first query fails: report must distinguish the two.
-	report := RunVerification("snippet", mcp.ReadOnlyTools, okHealth{}, failQuery{}, "")
+	report := RunVerification("snippet", toolcatalog.ReadOnlyTools, okHealth{}, failQuery{}, "")
 	byStage := stageMap(report)
 	if !byStage[StageClientReachable].OK {
 		t.Fatal("reachable stage should pass")
@@ -466,7 +466,7 @@ func TestVerificationHealthIsNotQuerySuccess(t *testing.T) {
 
 func TestVerificationEmptySnippetFails(t *testing.T) {
 	t.Parallel()
-	report := RunVerification("", mcp.ReadOnlyTools, nil, nil, "")
+	report := RunVerification("", toolcatalog.ReadOnlyTools, nil, nil, "")
 	byStage := stageMap(report)
 	if byStage[StageConfigGenerated].OK {
 		t.Fatal("config generated stage must fail when snippet is empty")

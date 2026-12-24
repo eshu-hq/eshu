@@ -69,7 +69,7 @@
 // tests), and storage/postgres (the concrete Postgres adapters and their row
 // types); it MUST NOT import the query root, or root would cycle back through
 // its own compatibility aliases in iac_alias.go, which import this package
-// for the type aliases and forwarders that root, cmd/api, and cmd/mcp-server
+// for the type aliases and forwarders that root, cmd/api, and the MCP satellite
 // wiring still use. See README.md for the file layout
 // and move evidence.
 package iac

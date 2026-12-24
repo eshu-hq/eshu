@@ -443,7 +443,7 @@
 // best-effort batch writer persisted at reduction time, and returns them
 // deterministically ordered (decided_at DESC, fact_id ASC, missing_field ASC)
 // with a schema_version envelope. InputInvalidFactListHandler mounts only
-// this read (no admin mutations) for cmd/mcp-server, mirroring
+// this read (no admin mutations) for the MCP satellite, mirroring
 // DeadLetterListHandler.
 //
 // TagHistoryHandler serves GET /api/v0/images/tag-history (issue #5459): a

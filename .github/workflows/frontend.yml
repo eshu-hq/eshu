@@ -105,7 +105,6 @@ on:
       - go/internal/oidcbearer/**
       - go/internal/githublogin/**
       - go/internal/query/**
-      - go/internal/mcp/**
       - specs/ci-pr-workflows.d/frontend.yml
       - '!go/**/*_test.go'
   workflow_dispatch:

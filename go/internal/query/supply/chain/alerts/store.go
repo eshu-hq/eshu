@@ -26,7 +26,7 @@ const factKind = "reducer_security_alert_reconciliation"
 // Queryer is the narrow *sql.DB surface PostgresStore needs. Exported
 // because it is NewPostgresStore's parameter type: root's
 // NewPostgresSecurityAlertReconciliationStore forwarder in
-// compat_supply_chain.go, and in turn cmd/api and cmd/mcp-server wiring
+// compat_supply_chain.go, and in turn cmd/api wiring
 // (which pass a *sql.DB), must be able to name it.
 type Queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)

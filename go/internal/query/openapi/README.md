@@ -43,7 +43,7 @@ clause, the `paths/<family>` and `openapi/schema` import paths, and (for the
 one renamed file) the file name changed — the string content each
 constant assembles is unchanged. The query root keeps `OpenAPISpec`,
 `ServeOpenAPI`, `ServeSwaggerUI`, and `ServeReDoc` as thin forwards in
-`handler.go` so existing callers (`cmd/api`, `cmd/mcp-server`) needed no
+`handler.go` so existing callers (`cmd/api`, `the MCP satellite`) needed no
 changes.
 
 Verification for this move: `go build ./internal/query/...` and

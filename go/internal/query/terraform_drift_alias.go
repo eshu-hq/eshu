@@ -11,7 +11,7 @@ import (
 
 // terraform_drift_alias.go is the root alias shim for the Terraform
 // config-vs-state drift family, which moved to internal/query/terraform/drift
-// (#6642). cmd/api and cmd/mcp-server build the handler and its store through
+// (#6642). cmd/api build the handler and its store through
 // package query, so these stay until the #6642 alias sweep.
 
 // TerraformConfigStateDriftHandler serves the Terraform config-vs-state drift

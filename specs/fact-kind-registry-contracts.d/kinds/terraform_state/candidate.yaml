@@ -9,5 +9,5 @@ producers:
     - git-core
 disposition: unconsumed
 no_reducer_reason: Intentionally not consumed; the terraform-state canonical extractor documents it as unhandled.
-no_reducer_evidence: go/internal/mcp/kind_disclosure_ledger.go (kindDisclosureEntries); projector terraform-state extractor doc comment
+no_reducer_evidence: no-consumer search over reducer, projector, query, and storage trees; kind-disclosure ledger retired with internal/mcp (#13258); projector terraform-state extractor doc comment
 declaration: go/internal/facts/cloud/terraform_state.go:106

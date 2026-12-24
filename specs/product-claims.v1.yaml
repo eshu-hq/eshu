@@ -157,7 +157,7 @@ claims:
     deterministic_evidence_source: "Graph-backed query handlers and MCP routing tests prove the deterministic blast-radius read path."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/query ./internal/query/iac ./internal/mcp -run 'Test.*Blast|Test.*Change' -count=1"
+      command: "cd go && go test ./internal/query ./internal/query/iac ./internal/query/toolcatalog -run 'Test.*Blast|Test.*Change' -count=1"
       signals:
         - capability: platform_impact.blast_radius
           kind: compose_e2e
@@ -179,7 +179,7 @@ claims:
     deterministic_evidence_source: "Relationship extraction, query, and MCP tests verify deterministic re-platforming readiness before any external assistant handoff."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/query ./internal/query/iac ./internal/mcp ./internal/relationships -run 'Test.*Replatform|Test.*Unmanaged|Test.*Terraform' -count=1"
+      command: "cd go && go test ./internal/query ./internal/query/iac ./internal/query/toolcatalog ./internal/relationships -run 'Test.*Replatform|Test.*Unmanaged|Test.*Terraform' -count=1"
       signals:
         - capability: replatforming.plan.readiness
           kind: go_test
@@ -195,20 +195,20 @@ claims:
       - id: capability_catalog.list
         claimed_maturity: general_availability
     truth_level: exact
-    owner_packages: [internal/mcp, internal/capabilitycatalog]
-    implementation_paths: [go/internal/mcp, go/internal/capabilitycatalog]
+    owner_packages: [internal/query/toolcatalog, internal/capabilitycatalog]
+    implementation_paths: [go/internal/query/toolcatalog, go/internal/capabilitycatalog]
     mcp_surfaces: [get_capability_catalog]
     deterministic_evidence_source: "ReadOnlyTools count tests and the capability catalog artifact prove the read-only MCP registry count without provider keys."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/mcp -run '^TestReadOnlyTools$' -count=1"
+      command: "cd go && go test ./internal/query/toolcatalog -run '^TestReadOnlyTools$' -count=1"
       surface_counts:
         - category: mcp_tool
           count: 219
       signals:
         - capability: capability_catalog.list
           kind: go_test
-          ref: ./internal/mcp
+          ref: ./internal/query/toolcatalog
 
   - id: readme.operations-visibility.freshness
     source:
@@ -267,15 +267,15 @@ claims:
       - id: capability_catalog.list
         claimed_maturity: general_availability
     truth_level: exact
-    owner_packages: [internal/capabilitycatalog, internal/query, internal/mcp]
-    implementation_paths: [go/internal/capabilitycatalog, go/internal/query, go/internal/mcp, apps/console]
+    owner_packages: [internal/capabilitycatalog, internal/query, internal/query/toolcatalog]
+    implementation_paths: [go/internal/capabilitycatalog, go/internal/query, go/internal/query/toolcatalog, apps/console]
     api_surfaces: [GET /api/v0/capabilities]
     mcp_surfaces: [get_capability_catalog]
     console_surfaces: [CapabilityMatrixPage]
     deterministic_evidence_source: "API, MCP, and console tests compare against the same embedded capability catalog artifact."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/query ./internal/mcp ./cmd/capability-inventory -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs' -count=1"
+      command: "cd go && go test ./internal/query ./internal/query/toolcatalog ./cmd/capability-inventory -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs' -count=1"
       artifact: go/internal/capabilitycatalog/data/catalog.generated.json
       signals:
         - capability: capability_catalog.list
@@ -292,13 +292,13 @@ claims:
       - id: capability_catalog.list
         claimed_maturity: general_availability
     truth_level: exact
-    owner_packages: [internal/mcp, internal/capabilitycatalog]
-    implementation_paths: [go/internal/mcp, go/internal/capabilitycatalog]
+    owner_packages: [internal/query/toolcatalog, internal/capabilitycatalog]
+    implementation_paths: [go/internal/query/toolcatalog, go/internal/capabilitycatalog]
     mcp_surfaces: [get_capability_catalog]
     deterministic_evidence_source: "MCP runtime tests route get_capability_catalog to the same bounded catalog endpoint backed by the embedded artifact."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/mcp ./internal/capabilitycatalog -run 'Test.*Capability|TestVerify' -count=1"
+      command: "cd go && go test ./internal/query/toolcatalog ./internal/capabilitycatalog -run 'Test.*Capability|TestVerify' -count=1"
       artifact: go/internal/capabilitycatalog/data/catalog.generated.json
       signals:
         - capability: capability_catalog.list

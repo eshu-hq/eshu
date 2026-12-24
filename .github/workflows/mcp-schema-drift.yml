@@ -149,7 +149,7 @@ jobs:
               - 'scripts/lib/go-test-run-guard.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
 
-      # Unrelated _test.go outside go/internal/mcp cannot affect MCP tool count or tests.
+      # Unrelated _test.go outside go/internal/query/toolcatalog cannot affect MCP tool count or tests.
       - name: Filter non-test files for MCP checks
         id: non_test
         uses: dorny/paths-filter@v3
@@ -167,13 +167,13 @@ jobs:
           predicate-quantifier: 'some'
           filters: |
             mcp_tree:
-              - 'go/internal/mcp/**'
+              - 'go/internal/query/toolcatalog/**'
 
   # ── Gate 1: Tool count ──
   mcp-tool-count:
     if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'mcp-tool-count')) && (github.event_name != 'pull_request' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_mcp == 'true') || needs.changes.outputs.lockstep == 'true')) }}
     name: Verify ReadOnlyTools count
-    # 10 minutes, as mcp-router-eval below (#11815): restoring the shared ~5.6 GB
+    # 10 minutes (#11815): restoring the shared ~5.6 GB
     # build cache took up to 4m27s, and the pre-warm plus test build add over a
     # minute, so the former 5-minute cap cancelled runs whose test had passed.
     timeout-minutes: 10
@@ -214,7 +214,7 @@ jobs:
         # loudly if the pattern matches fewer than the expected 1 test,
         # instead of the bare `go test -run` exiting 0 on a zero-match
         # rename/move.
-        run: ../scripts/go-test-run-guard.sh 1 '^TestReadOnlyTools$' -- ./internal/mcp/ -count=1
+        run: ../scripts/go-test-run-guard.sh 1 '^TestReadOnlyTools$' -- ./internal/query/toolcatalog/ -count=1
 
   # ── Gate 2: Capability matrix reconciliation + artifact staleness ──
   # Runs in parallel with mcp-tool-count (no data dependency) so both
@@ -330,56 +330,4 @@ jobs:
 
       - name: Run MCP test suite
         working-directory: go
-        run: go test ./internal/mcp/... -count=1 -timeout 120s
-
-  # ── Gate 4: Router eval corpus and routing accuracy report ──
-  # Report-only for accuracy (#8756): the test prints top-1 and top-5 routing
-  # accuracy and every miss to the job summary and never fails on them. It does
-  # fail on a malformed corpus or an expected tool that is not registered.
-  mcp-router-eval:
-    if: ${{ (github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'mcp-router-eval')) && (github.event_name != 'pull_request' || ((needs.changes.outputs.code == 'true' && needs.changes.outputs.go_mcp == 'true') || needs.changes.outputs.lockstep == 'true')) }}
-    name: MCP router eval report
-    timeout-minutes: 10
-    runs-on: ubuntu-24.04
-    needs: [changes]
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-
-      - name: Restore Go build cache
-        uses: actions/cache/restore@v4
-        with:
-          path: /tmp/eshu-ci/go-build
-          key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
-            ${{ runner.os }}-${{ runner.arch }}-gobuild-
-
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: go/go.mod
-          cache-dependency-path: go/go.sum
-          # cache: false: setup-go would store the build cache a second time
-          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
-          cache: false
-
-      - name: Pre-warm Go modules
-        run: scripts/ci/go-mod-download-retry.sh
-
-      - name: Run router eval and publish the report
-        working-directory: go
-        env:
-          ESHU_ROUTER_EVAL_REPORT: ${{ runner.temp }}/router-eval-report.txt
-        shell: bash
-        run: |
-          set -euo pipefail
-          # go_test_run_guard (#6055) fails loudly if the pattern matches
-          # fewer than the expected 3 tests instead of a zero-match exit 0.
-          ../scripts/go-test-run-guard.sh 3 '^(TestCorpusMatchesRegistry|TestUnregisteredExpectedToolFailsTheGate|TestRoutingAccuracyReport)$' -- ./internal/mcp/router/eval/ -count=1
-          {
-            echo '### MCP router routing accuracy (report-only)'
-            echo '```text'
-            cat "${ESHU_ROUTER_EVAL_REPORT}"
-            echo '```'
-          } >> "${GITHUB_STEP_SUMMARY}"
+        run: go test ./internal/query/toolcatalog/... -count=1 -timeout 120s

@@ -18,7 +18,7 @@
 // never on root
 // package query itself, which would create an import cycle: root's
 // compat_supply_chain.go imports this package for the compatibility
-// aliases cmd/api and cmd/mcp-server still use.
+// aliases cmd/api still use.
 //
 // Two contracts callers must hold. A store reading through
 // EvidenceQueryer must return rows for the exact

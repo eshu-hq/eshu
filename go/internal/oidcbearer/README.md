@@ -83,7 +83,7 @@ builds a go-oidc verifier during interactive login), but nothing verified an
 
 ### Why a TTL, not a push notification
 
-`cmd/api` and `cmd/mcp-server` are independent processes with no shared
+`cmd/api` and `the MCP satellite` are independent processes with no shared
 event bus. A provider CRUD write in one process cannot signal the other
 in-process. The TTL is therefore the only honest cross-process consistency
 mechanism: both processes converge on the same provider set within one TTL
@@ -100,7 +100,7 @@ importing `internal/storage/postgres`, which this package's dependency
 contract (`oidclogin`, `go-oidc/v3`, `internal/query` — nothing else) rules
 out, mirroring how `cmd/api`'s `oidcDBProviderResolver` (not `oidclogin`
 itself) is the one place that bridges `internal/storage/postgres` reads into
-an `oidclogin`-shaped interface. `cmd/api` and `cmd/mcp-server` each build
+an `oidclogin`-shaped interface. `cmd/api` and `the MCP satellite` each build
 their own DB-backed `ProviderSource` and combine it with
 `NewEnvProviderSource`'s output via `ComposeProviderSources`.
 

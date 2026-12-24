@@ -232,7 +232,7 @@ func serveGenerationsThroughBearerMiddleware(
 }
 
 // serveThroughBearerMiddleware wraps next in the same route-policy-carrying
-// middleware cmd/mcp-server wires and serves one bearer request through it.
+// middleware the MCP satellite wires and serves one bearer request through it.
 func serveThroughBearerMiddleware(
 	t *testing.T,
 	req *http.Request,

@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/cli/mcpsetup"
 	"github.com/eshu-hq/eshu/go/internal/cli/scan"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // secretToken is a recognizable bearer value used to prove it is never printed.
@@ -60,7 +60,7 @@ func okDeps() Deps {
 		Health:    func() error { return nil },
 		Ready:     func() error { return nil },
 		Readiness: func() (scan.ReadinessVerdict, error) { return readyVerdict(), nil },
-		ListTools: mcp.ReadOnlyTools,
+		ListTools: toolcatalog.ReadOnlyTools,
 		ListRepos: func() (RepositoryList, error) { return repoList("acme/api"), nil },
 	}
 }
@@ -296,8 +296,8 @@ func TestSetupNilScopeMatchReportsMissing(t *testing.T) {
 // as mcp-unavailable, whether the seam returns nothing or is not wired at all.
 func TestSetupMCPUnavailableCategory(t *testing.T) {
 	t.Parallel()
-	for name, list := range map[string]func() []mcp.ToolDefinition{
-		"empty tool surface": func() []mcp.ToolDefinition { return nil },
+	for name, list := range map[string]func() []toolcatalog.ToolDefinition{
+		"empty tool surface": func() []toolcatalog.ToolDefinition { return nil },
 		"unwired seam":       nil,
 	} {
 		deps := okDeps()

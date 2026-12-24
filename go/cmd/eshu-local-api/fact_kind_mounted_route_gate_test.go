@@ -11,13 +11,12 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
 )
 
 // factKindRegistrySpecPath resolves the committed
 // specs/fact-kind-registry.v1.yaml path from this test file's location
 // (cmd/eshu-local-api -> cmd -> go -> repo root -> specs), mirroring
-// readSurfaceGateSpecsDir in go/internal/mcp/read_surface_consumer_existence_test.go.
+// readSurfaceGateSpecsDir in the retired internal/mcp read-surface gate.
 func factKindRegistrySpecPath(t *testing.T) string {
 	t.Helper()
 	_, file, _, ok := runtime.Caller(0)
@@ -30,7 +29,7 @@ func factKindRegistrySpecPath(t *testing.T) string {
 // TestFactKindMountedRouteGateCatchesDocumentedButUnmountedRoute is the
 // codex-review P1 fix on #5335/#5359: the family half of
 // TestFactKindRegistryReadSurfacesResolveToLiveRoutes
-// (go/internal/mcp/read_surface_consumer_existence_test.go) only ever checked
+// (the retired internal/mcp read-surface gate) only ever checked
 // each read_surface literal against
 // capabilitycatalog.LoadSurfaceInventory -- the DOCUMENTED surface inventory
 // derived from the served OpenAPI spec (query.OpenAPISpec() by way of
@@ -97,7 +96,7 @@ func TestFactKindMountedRouteGateCatchesDocumentedButUnmountedRoute(t *testing.T
 // production-wired *http.ServeMux (newFullyWiredTestRouter + APIRouter.Mount)
 // -- not merely appear in the documented surface inventory, which
 // TestFactKindRegistryReadSurfacesResolveToLiveRoutes already checks in
-// go/internal/mcp. Riding the same credential-free `go test ./cmd/eshu-local-api` floor
+// Riding the same credential-free `go test ./cmd/eshu-local-api` floor
 // as every other Go package test; no separate workflow.
 //
 // Scope note: this reuses newFullyWiredTestRouter's construction, which wires
@@ -111,7 +110,7 @@ func TestFactKindMountedRouteGateCatchesDocumentedButUnmountedRoute(t *testing.T
 func TestFactKindReadSurfacesAreActuallyMountedOnRealRouter(t *testing.T) {
 	t.Parallel()
 
-	surfaces, err := mcp.LoadFactKindRegistryReadSurfaces(factKindRegistrySpecPath(t))
+	surfaces, err := loadFactKindRegistryReadSurfaces(factKindRegistrySpecPath(t))
 	if err != nil {
 		t.Fatalf("LoadFactKindRegistryReadSurfaces: %v", err)
 	}

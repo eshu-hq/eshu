@@ -17,7 +17,7 @@ const testImageRef = "ghcr.io/eshu-hq/demo:1.0.0"
 
 // The production Sealer is the deployment DEK. This assertion is what keeps the
 // interface and *secretcrypto.Keyring from drifting apart: cmd/api and
-// cmd/mcp-server assign the concrete type into the handler's Sealer field, and
+// the MCP satellite assign the concrete type into the handler's Sealer field, and
 // a signature change there would otherwise only surface at those two call
 // sites.
 var _ Sealer = (*secretcrypto.Keyring)(nil)

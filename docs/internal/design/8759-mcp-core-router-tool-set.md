@@ -398,7 +398,7 @@ With this list it reports 10 tools and 16176 bytes (limit 40960).
 Corpus cross-check, from the repository root:
 
 ```bash
-python3 -I -c "import json;c=json.load(open('go/internal/mcp/router/eval/testdata/corpus.json'))['questions'];print(len(c),len({q['expected'] for q in c}))"
+python3 -I -c "import json;c=json.load(open('<eshu-mcp satellite router eval corpus>'))['questions'];print(len(c),len({q['expected'] for q in c}))"
 ```
 
 It prints `200 166`.

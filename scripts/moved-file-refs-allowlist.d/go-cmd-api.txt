@@ -58,7 +58,6 @@ go/internal/collector/repo/git/delta_baseline_test.go:go/cmd/api/main.go
 go/internal/collector/repo/git/selection_baseline_test.go:go/cmd/api/main.go
 go/internal/collector/repo/git/selection_delta_test.go:go/cmd/api/main.go
 go/internal/collector/repo/git/selection_sync_isolation_test.go:go/cmd/api/main.go
-go/internal/mcp/read_surface_route_serves_data_test.go:go/cmd/api/fact_kind_mounted_route_gate_test.go
 go/internal/projector/canonical/import_extract_test.go:go/cmd/api/main.go
 go/internal/query/auth_scoped_routes_impact_change_surface_test.go:go/cmd/api/wiring.go
 go/internal/query/cloud_inventory_readback_test.go:go/cmd/api/wiring_handlers.go

@@ -9,7 +9,7 @@ import (
 
 // observability_coverage_alias.go is the root alias shim for the
 // observability-coverage family, which moved to
-// internal/query/observability/coverage (#6642). cmd/api and cmd/mcp-server
+// internal/query/observability/coverage (#6642). cmd/api
 // build the handler and its store through package query, and the APIRouter
 // field names the handler, so these stay until the #6642 alias sweep.
 

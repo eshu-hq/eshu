@@ -182,7 +182,7 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 		"go/internal/README.md",
 		"go/internal/collector/README.md",
 		"go/internal/facts/README.md",
-		"go/internal/mcp/README.md",
+		"go/internal/query/toolcatalog/README.md",
 		"go/internal/parser/README.md",
 		"go/internal/projector/README.md",
 		"go/internal/query/README.md",

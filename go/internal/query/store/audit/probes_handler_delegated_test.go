@@ -19,8 +19,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/askwiring"
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 	"github.com/eshu-hq/eshu/go/internal/semanticprofile"
 )
 
@@ -307,7 +307,7 @@ func routerRequests(call scriptedCall) []innerRequest {
 	_ = json.Unmarshal(raw, &args)
 	sink := &innerSink{}
 	ctx := context.WithValue(context.Background(), innerSinkKey{}, sink)
-	_, _, _, _ = mcp.RunReadOnlyTool(ctx, delegatedInner, call.tool, args, "", slog.New(slog.DiscardHandler))
+	_, _, _, _ = toolcatalog.RunReadOnlyTool(ctx, delegatedInner, call.tool, args, "", slog.New(slog.DiscardHandler))
 	return sink.requests
 }
 

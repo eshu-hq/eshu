@@ -7,10 +7,72 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"gopkg.in/yaml.v3"
 )
+
+// factKindReadSurfaceNone is the literal sentinel
+// specs/fact-kind-registry.v1.yaml uses for a family with no read surface.
+const factKindReadSurfaceNone = "none"
+
+// factKindRegistryFamiliesFile is the minimal shape read from
+// specs/fact-kind-registry.v1.yaml: only the family-level read_surface field.
+type factKindRegistryFamiliesFile struct {
+	Families map[string]struct {
+		ReadSurface string `yaml:"read_surface"`
+	} `yaml:"families"`
+}
+
+// loadFactKindRegistryReadSurfaces reads the family-level read_surface field
+// from specs/fact-kind-registry.v1.yaml, keyed by family name. Families with
+// no read_surface or the "none" sentinel are omitted. A missing or malformed
+// file is an error: a silent empty read would falsely report every family as
+// covered. This loader lived in internal/mcp until that package retired to
+// the eshu-mcp satellite (#13258); this gate is its remaining consumer.
+func loadFactKindRegistryReadSurfaces(path string) (map[string]string, error) {
+	raw, err := os.ReadFile(path) // #nosec G304 -- path is the committed fact-kind registry under specs/, resolved by the test from its own file location
+	if err != nil {
+		return nil, fmt.Errorf("read fact-kind registry %s: %w", path, err)
+	}
+	var parsed factKindRegistryFamiliesFile
+	if err := yaml.Unmarshal(raw, &parsed); err != nil {
+		return nil, fmt.Errorf("parse fact-kind registry %s: %w", path, err)
+	}
+	if len(parsed.Families) == 0 {
+		return nil, fmt.Errorf("fact-kind registry %s: no families found", path)
+	}
+	out := make(map[string]string, len(parsed.Families))
+	for family, entry := range parsed.Families {
+		surface := strings.TrimSpace(entry.ReadSurface)
+		if surface == "" || surface == factKindReadSurfaceNone {
+			continue
+		}
+		out[family] = surface
+	}
+	return out, nil
+}
+
+// splitAPIRouteSurface splits a "METHOD /path" surface name into an uppercase
+// HTTP method and slash-separated path segments with the trailing slash
+// stripped, for positional route-template matching.
+func splitAPIRouteSurface(surface string) (method string, segments []string, ok bool) {
+	parts := strings.SplitN(strings.TrimSpace(surface), " ", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return "", nil, false
+	}
+	method = strings.ToUpper(parts[0])
+	path := strings.TrimSuffix(parts[1], "/")
+	segments = strings.Split(strings.Trim(path, "/"), "/")
+	return method, segments, true
+}
+
+// isRoutePathParamSegment reports whether segment is a "{param}"-style
+// template placeholder.
+func isRoutePathParamSegment(segment string) bool {
+	return strings.HasPrefix(segment, "{") && strings.HasSuffix(segment, "}") && len(segment) > 2
+}
 
 // routePathParamPlaceholder is the literal path segment substituted for every
 // "{param}"-style template segment when a fact-kind-registry read_surface
@@ -26,13 +88,13 @@ const routePathParamPlaceholder = "x"
 // concrete path *http.ServeMux can match against a registered wildcard
 // pattern.
 func syntheticRequestForRouteSurface(surface string) (*http.Request, error) {
-	method, segments, ok := mcp.SplitAPIRouteSurface(surface)
+	method, segments, ok := splitAPIRouteSurface(surface)
 	if !ok {
 		return nil, fmt.Errorf("read_surface %q is not a well-formed \"METHOD /path\" literal", surface)
 	}
 	concrete := make([]string, len(segments))
 	for i, seg := range segments {
-		if mcp.IsRoutePathParamSegment(seg) {
+		if isRoutePathParamSegment(seg) {
 			concrete[i] = routePathParamPlaceholder
 			continue
 		}
@@ -45,9 +107,7 @@ func syntheticRequestForRouteSurface(surface string) (*http.Request, error) {
 // factKindReadSurfaceMounted reports whether a fact-kind-registry
 // read_surface literal resolves to a route actually registered on mux --
 // not merely documented in the OpenAPI-derived surface inventory
-// (capabilitycatalog.LoadSurfaceInventory,
-// TestFactKindRegistryReadSurfacesResolveToLiveRoutes's denominator in
-// go/internal/mcp/read_surface_consumer_existence_test.go), the two being
+// (capabilitycatalog.LoadSurfaceInventory), the two being
 // capable of drifting apart: a route can be declared in an
 // internal/query/openapi/paths/<family>/ fragment (and so appear in the
 // served OpenAPI spec)

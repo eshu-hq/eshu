@@ -31,7 +31,7 @@ import (
 	"strings"
 	"time"
 
-	resultshape "github.com/eshu-hq/eshu/go/internal/mcp/result/shape"
+	resultshape "github.com/eshu-hq/eshu/go/internal/query/resultshape"
 )
 
 func main() {

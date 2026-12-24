@@ -30,7 +30,7 @@ fragment (`openapi/paths/repository/runtime_declarations.go`), the
 cross-cutting auth and graph-error sweeps, and the router mount
 (`handler.go`, `auth_scoped_routes.go`). Root owns the router and always
 links into the production binary, so capability registration lives there.
-`cmd/api` and `cmd/mcp-server` construct the handler directly.
+`cmd/api` and `the MCP satellite` construct the handler directly.
 
 ## Comparison contract
 
@@ -58,7 +58,7 @@ cross-tenant rows.
 
 ## Exported surface
 
-- `Handler` -- root `handler.go` field, `cmd/api` and `cmd/mcp-server`
+- `Handler` -- root `handler.go` field, `cmd/api` and `the MCP satellite`
   wiring, staying root tests.
 - `LoadSection`, `Section`, `RuntimeSummary` -- the repository context
   section (`repository/context.go`).

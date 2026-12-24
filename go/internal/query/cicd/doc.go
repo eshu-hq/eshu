@@ -39,6 +39,6 @@
 //
 // The package moved out of the root query package for #6642. Root keeps
 // CICDHandler and the store aliases in cicd_alias.go for cmd/api,
-// cmd/mcp-server, and the staying read-model route tests until the #6642
+// the MCP satellite, and the staying read-model route tests until the #6642
 // alias sweep.
 package cicd
