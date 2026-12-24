@@ -64,9 +64,9 @@ component version pair).
 Check: the release digest is quoted in the cutover issue and resolves from a
 clean pull.
 
-## 4. Deploy to QA through iac-eks-eshu
+## 4. Deploy to staging through the GitOps deployment repository
 
-Deploy via the GitOps repo (`iac-eks-eshu`), not `kubectl`, with ArgoCD sync
+Deploy via your GitOps repository, not `kubectl`, with ArgoCD sync
 (prune included). The owner merges and syncs deployment PRs; agents hold at
 read-only cluster access unless the cutover issue grants more, and MUST NEVER
 create a dual-producer situation (old and new producers claiming the same
