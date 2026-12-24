@@ -35,4 +35,7 @@
 // single source of truth for tooling that must cover the full collector fleet
 // (readiness reports, promotion proofs, fleet hygiene); adding a collector means
 // updating that one list.
+//
+// Symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/scope for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package scope

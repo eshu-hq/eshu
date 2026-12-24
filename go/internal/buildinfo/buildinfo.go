@@ -3,37 +3,34 @@
 
 package buildinfo
 
-import (
-	"runtime/debug"
-	"strings"
-)
+import sdkbuildinfo "github.com/eshu-hq/eshu-sdk/runtimecontract/buildinfo"
 
 // Version is injected at build time via ldflags. Source builds default to dev.
 var Version = "dev"
 
-// AppVersion returns the normalized application version used by runtime and API
-// surfaces. Linker-injected versions win; otherwise module-aware Go installs
-// can report the main module version embedded in build info.
-func AppVersion() string {
-	info, ok := debug.ReadBuildInfo()
-	return normalizeAppVersion(Version, info, ok)
+func init() {
+	syncBuildVersion(&Version, &sdkbuildinfo.Version)
 }
 
-// normalizeAppVersion centralizes version precedence so ldflags, go install
-// module versions, and local source builds report consistently.
-func normalizeAppVersion(rawVersion string, info *debug.BuildInfo, ok bool) string {
-	version := strings.TrimSpace(rawVersion)
-	if version != "" && version != "dev" {
-		return version
+// syncBuildVersion reconciles the core and SDK Version variables at init
+// (single-threaded) so either -ldflags -X stamp reaches both readers.
+func syncBuildVersion(coreVersion, sdkVersion *string) {
+	if *coreVersion != "dev" && *sdkVersion == "dev" {
+		*sdkVersion = *coreVersion
+	} else if *coreVersion == "dev" && *sdkVersion != "dev" {
+		*coreVersion = *sdkVersion
 	}
-	if version == "dev" && ok && info != nil {
-		moduleVersion := strings.TrimSpace(info.Main.Version)
-		if moduleVersion != "" && moduleVersion != "(devel)" {
-			return moduleVersion
-		}
+}
+
+// AppVersion returns the normalized application version used by runtime and API
+// surfaces. It delegates to the SDK buildinfo package; when a sequential test
+// mutated Version, the mutation is propagated for the duration of the call.
+func AppVersion() string {
+	if Version == sdkbuildinfo.Version {
+		return sdkbuildinfo.AppVersion()
 	}
-	if version == "" {
-		return "dev"
-	}
-	return version
+	prev := sdkbuildinfo.Version
+	sdkbuildinfo.Version = Version
+	defer func() { sdkbuildinfo.Version = prev }()
+	return sdkbuildinfo.AppVersion()
 }
