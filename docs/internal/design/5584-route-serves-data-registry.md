@@ -10,23 +10,23 @@ only 6 of 17 handler structs, so the shipped fix is the registry-first
 domain→store/label registry built by reading each store's actual SQL/Cypher,
 with the backing map validated against it.
 
-Artifacts (all in `go/internal/mcp/`):
+Artifacts (all in go/internal/mcp/):
 
-- `route_serves_data_registry.go` — `domainDataSignatures`: one
+- route_serves_data_registry.go — `domainDataSignatures`: one
   discriminative signature per reducer domain (SQL fact-kind literals,
   Cypher label anchors, or `facts.<Kind>FactKind` identifiers when the SQL
   is built from the Go constant), plus the registry types.
-- `route_serves_data_registry_routes.go` — `routeServesDataRegistry`: one
+- route_serves_data_registry_routes.go — `routeServesDataRegistry`: one
   entry per route naming the real registration line, handler struct,
   method, read-path files, and per-domain evidence citations.
-- `route_serves_data_registry_check.go` — the verification engine: map
+- route_serves_data_registry_check.go — the verification engine: map
   cross-check (gate A), structural/citation verification against real
   source (gate B), the map-independent anti-poison scan (gate C), and
   signature-set closure.
-- `route_serves_data_registry_test.go` — the gate
-  (`TestRouteServesDataRegistryHonestStateGreen`) and the BITES proofs
-  (`TestRouteServesDataRegistryBITES_PoisonedMapGoesRed`,
-  `TestRouteServesDataRegistryBITES_PoisonedRegistryGoesRed`).
+- route_serves_data_registry_test.go — the gate
+  (TestRouteServesDataRegistryHonestStateGreen) and the BITES proofs
+  (TestRouteServesDataRegistryBITES_PoisonedMapGoesRed,
+  TestRouteServesDataRegistryBITES_PoisonedRegistryGoesRed).
 
 ## Serving semantics
 
@@ -116,9 +116,9 @@ The gate's independence from the backing map is tiered, not absolute:
 No-Regression Evidence: the #7098 citation repoint (kind-list marker moved
 from `documentation_read_model.go` to `documentation_facts.go`) changes no
 query, route, or registry behavior — the disclosure and the served rows are
-identical before and after. `TestRouteServesDataRegistryHonestStateGreen`
+identical before and after. TestRouteServesDataRegistryHonestStateGreen
 was RED on the stale citation and is GREEN after the repoint; the full
-`go/internal/mcp` package suite passes.
+go/internal/mcp package suite passes.
 
 No-Observability-Change: registry citations carry no spans, metrics, or logs;
 no telemetry was added, removed, or renamed by this repoint.
@@ -177,7 +177,7 @@ no telemetry was added, removed, or renamed by this repoint.
 No-Regression Evidence: no runtime query, Cypher, SQL, index, or handler
 behavior changes in this PR — the new files are compile-time registry data
 plus test-time verification that reads committed source files; the touched
-production surface (`read_surface_route_serves_data.go`) changed only a doc
+production surface (read_surface_route_serves_data.go) changed only a doc
 comment. Gate runtime:
 `go test ./internal/mcp -run TestRouteServesDataRegistry -count=1` completes
 in under one second on the full 19-route × 25-domain matrix.
