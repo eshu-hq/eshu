@@ -1,0 +1,66 @@
+name: Bug report
+description: Something in Eshu is broken. For a wrong answer with a report bundle, use the "Wrong answer" form instead.
+title: "Bug: <short summary>"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for filing this. Please search open issues first in case the
+        problem is already tracked.
+
+        Do not use this form for security problems. Report those privately
+        through [GitHub Private Vulnerability Reporting](https://github.com/eshu-hq/eshu/security/advisories/new)
+        — see [SECURITY.md](https://github.com/eshu-hq/eshu/blob/main/SECURITY.md).
+
+        If Eshu returned an answer you know is wrong and you can attach a
+        report bundle, use the "Wrong answer" form instead; it is faster to
+        reproduce.
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened?
+      description: What you ran, and what went wrong. Paste the exact error or unexpected output.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+      description: The behavior or output you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Commands or steps a maintainer can follow to see the same failure.
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Eshu version
+      description: Release version, commit, or image tag. If you built from source, give the commit.
+      placeholder: v0.1.0, commit abc1234, or "main as of 2026-01-01"
+    validations:
+      required: false
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Deployment shape (Helm, Compose, local), and anything relevant about the data sources involved. Do not paste credentials or private source code.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched open issues and did not find this problem already tracked.
+          required: true
+        - label: This is not a security problem (those go through Private Vulnerability Reporting).
+          required: true

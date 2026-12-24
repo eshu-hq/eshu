@@ -1,0 +1,42 @@
+name: Feature request
+description: Suggest a capability Eshu does not have yet.
+title: "Feature: <short summary>"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the suggestion. Please search open issues first in case
+        the request is already tracked.
+
+        If this proposes closing a gap found while comparing Eshu to a
+        competitor, use the "Competitive audit gap" form instead; it asks
+        for the evidence a gap needs before it becomes work.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what stops you today? Name the workflow, not just the missing piece.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: What should Eshu do instead? Cover the user-visible behavior; leave the internal design open unless you have a specific reason.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds you use today, or other shapes this could take.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched open issues and did not find this request already tracked.
+          required: true
