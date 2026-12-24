@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/evidencebundle"
@@ -297,6 +298,24 @@ func TestWriteBundleReportsAnUnwritablePath(t *testing.T) {
 	}
 }
 
+type errWriter struct{ err error }
+
+func (w errWriter) Write([]byte) (int, error) { return 0, w.err }
+
+func TestWriteBundleReportsWriterFailure(t *testing.T) {
+	sentinel := errors.New("broken pipe")
+	err := WriteBundle(errWriter{err: sentinel}, []byte("{}\n"), "")
+	if err == nil {
+		t.Fatal("WriteBundle() error = nil for a failing writer")
+	}
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("error %v does not wrap the writer error", err)
+	}
+	if !strings.Contains(err.Error(), "write evidence bundle") {
+		t.Fatalf("error = %v, want it to name the write step", err)
+	}
+}
+
 func TestReadBundleInputPrefersThePathOverTheReader(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "bundle.json")
 	if err := os.WriteFile(path, []byte(`{"from":"file"}`), 0o600); err != nil {
@@ -328,6 +347,20 @@ func TestReadBundleInputReportsAMissingFile(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "read evidence bundle") {
 		t.Fatalf("error = %v, want it to name the read step", err)
+	}
+}
+
+func TestReadBundleInputReportsReaderFailure(t *testing.T) {
+	sentinel := errors.New("stdin closed")
+	_, err := ReadBundleInput(iotest.ErrReader(sentinel), "")
+	if err == nil {
+		t.Fatal("ReadBundleInput() error = nil for a failing reader")
+	}
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("error %v does not wrap the reader error", err)
+	}
+	if !strings.Contains(err.Error(), "read evidence bundle stdin") {
+		t.Fatalf("error = %v, want it to name the stdin read step", err)
 	}
 }
 
