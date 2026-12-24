@@ -15,13 +15,13 @@ import (
 
 	metricdata "go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	queuestore "github.com/eshu-hq/eshu/go/internal/storage/postgres/queue"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // TestTFStateOverlayTextsDerive is the hermetic shape guard for the

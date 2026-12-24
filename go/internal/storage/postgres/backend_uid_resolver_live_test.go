@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 func TestPostgresTerraformBackendUIDResolverRoundTripLive(t *testing.T) {

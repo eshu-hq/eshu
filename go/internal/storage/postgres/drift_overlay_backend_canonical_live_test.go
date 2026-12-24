@@ -16,10 +16,10 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // pre11901ActiveTerraformBackendCanonicalQuery is the exact pre-#11901 overlay

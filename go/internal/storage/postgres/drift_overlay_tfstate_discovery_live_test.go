@@ -17,9 +17,9 @@ import (
 
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 type discoveryOverlaySeedFact struct {

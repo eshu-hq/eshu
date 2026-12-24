@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // Closed read labels for TerraformDriftReadDeltaUnion, one per overlay
@@ -50,7 +50,7 @@ var (
 	_ tfstatebackend.TerraformBackendQuery      = TerraformDriftOverlay{}
 	_ tfstatebackend.BatchTerraformBackendQuery = TerraformDriftOverlay{}
 	_ tfstatebackend.StateKeyBackendQuery       = TerraformDriftOverlay{}
-	_ coretfstate.BackendFactReader          = TerraformDriftOverlay{}
+	_ coretfstate.BackendFactReader             = TerraformDriftOverlay{}
 )
 
 // sink names where one entry point records its overlay decisions.
