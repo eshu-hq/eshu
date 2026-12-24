@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # verify-route-coverage.sh — fail if a NEW HTTP route registered via HandleFunc
-# in go/internal/query/ or go/cmd/eshu-local-api/ lacks handler test coverage.
+# in go/internal/query/ lacks handler test coverage.
 #
 # In CI, compares against the PR base ref (GITHUB_BASE_REF). Locally, compares
 # against origin/main. Routes that pre-date the base ref are not flagged.
@@ -23,18 +23,15 @@ if [ -z "$repo_root" ]; then
 fi
 
 query_dir="${repo_root}/go/internal/query"
-api_dir="${repo_root}/go/cmd/eshu-local-api"
 
 # A moved-away or renamed surface must fail loudly, not vanish from route
 # coverage checking (#6055): both scan paths below (the git-diff path and the
 # no-base-ref fallback) end in an empty file list — indistinguishable from a
-# genuinely quiet PR — when either directory no longer exists at all.
-for required_dir in "$query_dir" "$api_dir"; do
-  if [ ! -d "$required_dir" ]; then
-    printf 'verify-route-coverage: %s does not exist; route coverage cannot be checked\n' "$required_dir" >&2
-    exit 1
-  fi
-done
+# genuinely quiet PR — when query_dir no longer exists at all.
+if [ ! -d "$query_dir" ]; then
+  printf 'verify-route-coverage: %s does not exist; route coverage cannot be checked\n' "$query_dir" >&2
+  exit 1
+fi
 
 # On a pull_request run diff against the merge ref's first parent, not the moved
 # base tip: a file main touched after the ref was built is not this PR's change
@@ -142,23 +139,23 @@ print_failure() {
 get_changed_files() {
   if [ -n "$base" ]; then
     (git -C "$repo_root" diff --name-only --diff-filter=AMR -z "$base" HEAD -- \
-       "$query_dir" "$api_dir" 2>/dev/null
+       "$query_dir" 2>/dev/null
      git -C "$repo_root" diff --name-only --diff-filter=AMR -z HEAD -- \
-       "$query_dir" "$api_dir" 2>/dev/null
+       "$query_dir" 2>/dev/null
      git -C "$repo_root" diff --name-only --diff-filter=AMR -z --cached -- \
-       "$query_dir" "$api_dir" 2>/dev/null) \
+       "$query_dir" 2>/dev/null) \
     | tr '\0' '\n' | sort -u | grep -v '_test\.go$' | grep -v '/testdata/' | grep '\.go$' | \
     while IFS= read -r f; do [ -n "$f" ] && echo "${repo_root}/${f}"; done
   else
     # Recursive (not -maxdepth 1, #6055): a handler that moved into a
-    # subdirectory of query_dir/api_dir must still be found when no base ref
+    # subdirectory of query_dir must still be found when no base ref
     # is available and every route is being checked.
     # !testdata/** for the same reason parseReducerDir and globFilesRecursive
     # exclude it in this PR: filepath/`find -maxdepth 1` never crossed into a
     # subdirectory, so making this recursive newly exposes fixture handlers that
     # must not be treated as real routes.
     rg --files --glob '*.go' --glob '!*_test.go' --glob '!**/testdata/**' \
-      "$query_dir" "$api_dir" 2>/dev/null
+      "$query_dir" 2>/dev/null
   fi
 }
 

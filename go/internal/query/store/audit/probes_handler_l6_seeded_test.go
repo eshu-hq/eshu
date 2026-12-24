@@ -166,15 +166,16 @@ func TestIncidentSectionRouteGuardsCatchEachPlantedFailure(t *testing.T) {
 
 // TestPortGuardReadsTheCoreAPIReportWiring is the seeded pair for the port
 // guard's second composition root: the report handler's ports come from
-// mountCoreServiceIntelligence (cmd/core-api/main_wiring.go). GREEN: the
-// guard finds the three ports and the wired report handler sets them all.
-// RED: a report handler with its incident source removed reports that port.
+// buildServiceIntelligenceReportHandler (go/coreserve/service_intelligence.go).
+// GREEN: the guard finds the three ports and the wired report handler sets
+// them all. RED: a report handler with its incident source removed reports
+// that port.
 func TestPortGuardReadsTheCoreAPIReportWiring(t *testing.T) {
 	spec := probedHandlerPorts[reflect.TypeFor[serviceintelhttp.ReportHandler]()]
 	ports := productionPorts(t)[spec.literal]
 	for _, field := range []string{"Entities", "Incidents", "SupplyChain"} {
 		if !slices.Contains(ports, field) {
-			t.Fatalf("the port guard does not read %s.%s from the core-api wiring: %v", spec.literal, field, ports)
+			t.Fatalf("the port guard does not read %s.%s from the coreserve wiring: %v", spec.literal, field, ports)
 		}
 	}
 	wired := wiredReportHandler(&audit.Recorder{}, &audit.GraphRecorder{}, false)

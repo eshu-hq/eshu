@@ -65,7 +65,7 @@ func checkOwnershipCoverage(r *report, ops map[string]operation, ownership map[s
 	for key := range ops {
 		switch channel, ok := ownership[key]; {
 		case !ok:
-			r.violate("%s: in the OpenAPI spec but has no row in CUTOVER_OWNERSHIP.md", key)
+			r.violate("%s: in the OpenAPI spec but has no row in testdata/route_channels.json", key)
 		case channel != channelRead && channel != channelMutation:
 			r.violate("%s: unknown ownership channel %q", key, channel)
 		}

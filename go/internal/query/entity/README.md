@@ -296,8 +296,8 @@ drivers.
 
 ## Verification
 
-Run focused `entity` tests, then root `query`, `queryplan`, `mcp`,
-`./cmd/core-api/...`, and `./cmd/eshu-local-api/...` suites, plus whole-module
+Run focused `entity` tests, then root `query`, `queryplan`, and
+`./cmd/core-api/...` suites, plus whole-module
 build and vet. Run `scripts/verify-package-docs.sh` and
 `scripts/verify-query-plan-regression.sh` whenever this package or its Cypher
 builders change. The `query-source-coverage.yaml` and `handler-hot-cypher.yaml`

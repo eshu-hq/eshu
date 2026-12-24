@@ -143,7 +143,7 @@ func TestJoinCoreServersDrainsBothOnCancel(t *testing.T) {
 	}
 	cancel()
 
-	if err := joinCoreServers(ctx, cancel, primary, primaryErrCh, commitErrCh, timeout); err != nil {
+	if err := joinCoreServers(ctx, cancel, primary, primaryErrCh, commitErrCh, timeout, nil); err != nil {
 		t.Fatalf("joinCoreServers() error = %v, want nil (graceful drain)", err)
 	}
 	for name, ch := range map[string]<-chan getResult{"primary": primaryRes, "commit": commitRes} {
@@ -187,7 +187,7 @@ func TestJoinCoreServersCancelsCommitOnMainError(t *testing.T) {
 	primaryErrCh := make(chan error, 1)
 	primaryErrCh <- boom
 
-	if err := joinCoreServers(ctx, cancel, primary, primaryErrCh, commitErrCh, timeout); !errors.Is(err, boom) {
+	if err := joinCoreServers(ctx, cancel, primary, primaryErrCh, commitErrCh, timeout, nil); !errors.Is(err, boom) {
 		t.Fatalf("joinCoreServers() error = %v, want %v", err, boom)
 	}
 	select {
@@ -217,7 +217,7 @@ func TestJoinCoreServersShutsDownPrimaryOnCommitError(t *testing.T) {
 	commitErrCh := make(chan error, 1)
 	commitErrCh <- commitBoom
 
-	if err := joinCoreServers(ctx, cancel, primary, primaryErrCh, commitErrCh, timeout); !errors.Is(err, commitBoom) {
+	if err := joinCoreServers(ctx, cancel, primary, primaryErrCh, commitErrCh, timeout, nil); !errors.Is(err, commitBoom) {
 		t.Fatalf("joinCoreServers() error = %v, want %v", err, commitBoom)
 	}
 	joinTestServeExited(t, "primary", primaryErrCh)
@@ -242,7 +242,7 @@ func TestJoinCoreServersDarkLaneDrainsOnCancel(t *testing.T) {
 	go func() { primaryErrCh <- primary.Serve(primaryLn) }()
 	cancel()
 
-	if err := joinCoreServers(ctx, cancel, primary, primaryErrCh, nil, timeout); err != nil {
+	if err := joinCoreServers(ctx, cancel, primary, primaryErrCh, nil, timeout, nil); err != nil {
 		t.Fatalf("joinCoreServers(dark) error = %v, want nil (graceful drain)", err)
 	}
 	joinTestServeExited(t, "primary", primaryErrCh)
@@ -263,7 +263,7 @@ func TestJoinCoreServersDarkLaneReportsPrimaryError(t *testing.T) {
 	primaryErrCh := make(chan error, 1)
 	primaryErrCh <- boom
 
-	if err := joinCoreServers(ctx, cancel, primary, primaryErrCh, nil, timeout); !errors.Is(err, boom) {
+	if err := joinCoreServers(ctx, cancel, primary, primaryErrCh, nil, timeout, nil); !errors.Is(err, boom) {
 		t.Fatalf("joinCoreServers(dark) error = %v, want %v", err, boom)
 	}
 	select {

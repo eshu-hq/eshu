@@ -173,23 +173,20 @@ winners_report_path() {
 	fi
 }
 
-# start_satellite_api <winners> launches the frozen satellite eshu-api with
+# start_satellite_api <winners> launches the pinned standalone eshu-api with
 # ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=<winners> and waits for its /readyz
 # to answer 200. The satellite serves the findings list itself from the read
-# model the flag selects at mux build (not via the core), so each leg needs
-# its own satellite process, like the core. One log per leg: the winners-leg
-# restart must not truncate the legacy satellite's log, which is evidence for
-# the legacy sweep. The satellite serves nothing coreless (it exits 1 without
-# --core-base-url), so a 240s timeout here with a start log showing the
-# missing flag is the RED signature of issue #11170. Status diagnostics
-# (GATE_STATUS_DIAGNOSTIC_DIR) are scoped to the legacy leg (#11643): only the
-# legacy satellite runs under the diagnostic report wrapper and records the
-# client report arg, and stop_satellite_api shuts it down gracefully so it
-# writes server.json before the winners leg restarts a plain satellite (a
-# second wrapped satellite would overwrite that report on its own shutdown). The
-# satellite honors only -addr (it ignores the in-tree ESHU_API_ADDR and
-# defaults to :8080), so the gate port travels on the flag; without it
-# /readyz is probed on a port nothing listens on.
+# model the flag selects at mux build, so each leg needs its own satellite
+# process. One log per leg: the winners-leg restart must not truncate the
+# legacy satellite's log, which is evidence for the legacy sweep. Status
+# diagnostics (GATE_STATUS_DIAGNOSTIC_DIR) are scoped to the legacy leg
+# (#11643): only the legacy satellite runs under the diagnostic report wrapper
+# and records the client report arg, and stop_satellite_api shuts it down
+# gracefully so it writes server.json before the winners leg restarts a plain
+# satellite (a second wrapped satellite would overwrite that report on its own
+# shutdown). The satellite honors only -addr (it ignores the in-tree
+# ESHU_API_ADDR and defaults to :8080), so the gate port travels on the flag;
+# without it /readyz is probed on a port nothing listens on.
 start_satellite_api() {
 	local winners="$1"
 	# One log per leg: the winners-leg restart must not truncate the legacy
@@ -201,11 +198,11 @@ start_satellite_api() {
 		status_diagnostic_api_active=1
 		start_bg "api-${leg}" api_pid env ESHU_STATUS_DIAGNOSTIC_REPORT="${GATE_STATUS_DIAGNOSTIC_DIR}/server.json" \
 			"ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=${winners}" "${bin_dir}/eshu-api" \
-			-addr=":${GATE_API_PORT}" --core-base-url="http://127.0.0.1:${GATE_CORE_PORT}"
+			-addr=":${GATE_API_PORT}"
 		gate_report_args+=(-diagnostic-client-report "${GATE_STATUS_DIAGNOSTIC_DIR}/client.json")
 	else
 		start_bg "api-${leg}" api_pid env "ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=${winners}" "${bin_dir}/eshu-api" \
-			-addr=":${GATE_API_PORT}" --core-base-url="http://127.0.0.1:${GATE_CORE_PORT}"
+			-addr=":${GATE_API_PORT}"
 	fi
 	if command -v lsof >/dev/null 2>&1; then
 		sleep 0.2 # give the process a moment to finish exec() before lsof inspects it
@@ -288,11 +285,11 @@ start_mcp_server() {
 
 # winners_metrics_url prints the Prometheus endpoint the winners leg's route
 # coverage scrapes (issue #11784). The read-route counter is recorded by the
-# process that answers the impact reads, and that is eshu-api: the gate's
-# eshu-api (built from go/cmd/eshu-local-api) wires its own impact stores and
-# serves /metrics on its API listener. No gate process reads ESHU_METRICS_ADDR
-# (eshu-core-api also mounts /metrics on its own listener), so a separate
-# metrics port is bound by nothing and every scrape of it is refused.
+# process that answers the impact reads, and that is eshu-api: the satellite
+# wires its own impact stores and serves /metrics on its API listener. No gate
+# process reads ESHU_METRICS_ADDR (eshu-core-api also mounts /metrics on its
+# own listener), so a separate metrics port is bound by nothing and every
+# scrape of it is refused.
 winners_metrics_url() {
 	printf 'http://127.0.0.1:%s/metrics' "${GATE_API_PORT}"
 }

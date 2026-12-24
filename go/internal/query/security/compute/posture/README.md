@@ -19,10 +19,9 @@ exposure enrichment (`internal/security/exposure` over the graph-backed
 active ECS task, Lambda function, and Kubernetes workload digest references,
 fail-closed on unknown runtime exposure), response-byte budget enforcement,
 `pagination.Metadata` emission, and OTel handler telemetry. SQL storage lives
-in `internal/storage/postgres/cloudposture`. Both core wiring
-(`wireCoreCloudPostureSecurityHandlers`) and `cmd/eshu-local-api`
-(`wireCloudPostureSecurityHandlers`) bind the graph reader whenever one is
-configured and leave `ECRReferences` nil otherwise, which keeps the
+in `internal/storage/postgres/cloudposture`. Core wiring
+(`wireCoreCloudPostureSecurityHandlers`) binds the graph reader whenever one is
+configured and leaves `ECRReferences` nil otherwise, which keeps the
 `ecr_runtime_exposure`/`enrichment_unconfigured` omission. Active Lambda and
 backend `CloudResource` references inherit materialized `exposure_tier` values,
 while active ECS tasks or Kubernetes workloads without a materialized

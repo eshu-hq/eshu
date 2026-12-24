@@ -57,8 +57,8 @@ import (
 // falling back to the live catalog query while unready (route
 // "live_fallback"); false forces the live catalog query directly (route
 // "live_forced") without probing rollup state. Callers populate the flag
-// from the environment the same way both live satellite paths do
-// (serve_router.go, cmd/eshu-local-api wiring_handlers.go):
+// from the environment the same way the live satellite path does
+// (serve_router.go):
 // advisory.RollupReadEnabled(getenv(advisory.RollupReadEnv)). The target
 // deployment maintains advisory_catalog_rollup through the
 // maintainer/rollup pipeline, so the admission matches both live

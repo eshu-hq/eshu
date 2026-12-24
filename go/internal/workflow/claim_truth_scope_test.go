@@ -294,7 +294,6 @@ func TestTruthSurfacesReadNoWorkflowState(t *testing.T) {
 		"go/internal/query/toolcatalog",
 		"go/internal/metrics/env",
 		"go/internal/query",
-		"go/cmd/eshu-local-api",
 	}
 	markers := []string{
 		"go/internal/workflow\"",

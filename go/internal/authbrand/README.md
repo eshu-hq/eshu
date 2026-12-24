@@ -13,7 +13,7 @@ Owns the validation of those two values and the derivation of the label and
 icon hint returned by `GET /api/v0/auth/providers`. It does not store them
 (`go/internal/storage/postgres`), accept them over HTTP
 (`go/internal/query/admin/provider/config`), or list providers
-(`go/cmd/eshu-local-api` and `go/internal/core/auth`).
+(`go/internal/core/auth`).
 
 ## Exported surface
 

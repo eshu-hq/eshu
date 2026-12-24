@@ -36,9 +36,10 @@ import (
 // adapters it calls).
 const productionRouterGlob = "../../serve_*.go"
 
-// coreAPIWiringFile builds the handlers core-api mounts beside the router
-// (mountCoreServiceIntelligence builds the service intelligence report).
-const coreAPIWiringFile = "../../../../cmd/core-api/main_wiring.go"
+// serviceIntelWiringFile builds the service intelligence report handler
+// outside query's serve_*.go (buildServiceIntelligenceReportHandler in
+// go/coreserve/service_intelligence.go).
+const serviceIntelWiringFile = "../../../../coreserve/service_intelligence.go"
 
 const (
 	profileNotAStore     = "the query profile, not a store; empty means ProfileProduction, and a route the production profile rejects sets ProfileLocalAuthoritative in its probe"
@@ -175,7 +176,7 @@ func productionPorts(t *testing.T) map[string][]string {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no composition-root files at %s: %v", productionRouterGlob, err)
 	}
-	files = append(files, coreAPIWiringFile)
+	files = append(files, serviceIntelWiringFile)
 	ports := map[string][]string{}
 	add := func(typeName, field string) {
 		if !slices.Contains(ports[typeName], field) {

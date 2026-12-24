@@ -3,7 +3,7 @@
 
 // Package askwiring builds the Ask Eshu engine and returns a wired
 // [ask.Handler] for the API surfaces that serve Ask (coreserve, used by the
-// API satellites, and cmd/core-api / cmd/eshu-local-api in this repo).
+// eshu-api satellite).
 //
 // It is the single source of truth for engine construction, narration-posture
 // derivation, and default-off semantics, so every surface wires the engine

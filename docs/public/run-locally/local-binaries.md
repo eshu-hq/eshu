@@ -80,7 +80,7 @@ that the local Eshu service needs to supervise.
 Do not use `go install .../cmd/eshu@latest` as your local setup path. That
 command fails because `go/go.mod` contains local `replace` directives, and even
 a standalone CLI build does not install `eshu-ingester`, `eshu-reducer`,
-`eshu-bootstrap-index`, `eshu-core-api`, `eshu-local-api`, or the other helper
+`eshu-bootstrap-index`, `eshu-core-api`, `eshu-api`, or the other helper
 binaries that local service mode expects on `PATH`.
 
 Plain `go install` names binaries after the command directory, so `./cmd/core-api`
@@ -99,9 +99,9 @@ it also clones and builds the pinned satellite releases of `eshu-hq/eshu-mcp`
 
 The script installs:
 
-- owner and API binaries: `eshu`, `eshu-core-api`, `eshu-local-api`, plus the
-  pinned satellite builds `eshu-api` (`eshu-hq/eshu-api`) and `eshu-mcp-server`
-  (`eshu-hq/eshu-mcp`)
+- owner and API binaries: `eshu`, `eshu-core-api` (headless lifecycle and
+  commit intake), plus the pinned satellite builds `eshu-api`
+  (`eshu-hq/eshu-api`) and `eshu-mcp-server` (`eshu-hq/eshu-mcp`)
 - indexing and runtime binaries: `eshu-bootstrap-index`, `eshu-ingester`,
   `eshu-reducer`, `eshu-projector`
 - collector and control-plane binaries: `eshu-workflow-coordinator`,
@@ -176,8 +176,8 @@ Eshu service MCP and the Compose MCP service.
 
 Read-side CLI commands such as `eshu list`, `eshu stats`, and
 `eshu analyze ...` call the HTTP API. Use Docker Compose from
-[eshu-deploy](https://github.com/eshu-hq/eshu-deploy) or start `eshu-core-api`
-(`eshu api start`) against Postgres and your configured graph backend when you
-need those API-backed commands. If you run the satellite `eshu-api` dispatch
-proxy directly, pass `--core-base-url` (or set `ESHU_CORE_BASE_URL`) pointing at
-a running `eshu-core-api`.
+[eshu-deploy](https://github.com/eshu-hq/eshu-deploy) or start the `eshu-api`
+satellite (`eshu api start`) against Postgres and Neo4j when you need those
+API-backed commands. `eshu-core-api` is headless (bootstrap seeding, OIDC
+session refresh, `:8089` commit intake, and `/health`, `/readyz`, `/metrics`
+probes only) and does not serve `/api/*` query routes.

@@ -12,7 +12,7 @@ service.
 This command owns two test-only endpoints: `GET /health` and strict
 `GET /api/v1/query_range`. Eshu's metric-name mapping, source configuration,
 range bounds, response decoding, and public API remain in
-`go/internal/query` and `go/cmd/eshu-local-api`.
+`go/internal/query` and `go/internal/metrics/env`.
 
 ## Exported surface
 
@@ -40,5 +40,5 @@ OpenTelemetry providers or Eshu product metrics.
 ## Related docs
 
 - `go/internal/query/metrics/prometheus.go` owns the production range client.
-- `go/internal/metrics/env` selects the configured Prometheus/Mimir target (wired by `go/cmd/eshu-local-api/metrics_source.go`).
+- `go/internal/metrics/env` selects the configured Prometheus/Mimir target.
 - `scripts/verify-golden-corpus-gate.sh` runs the deployed proof.

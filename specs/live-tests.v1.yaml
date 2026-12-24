@@ -15,8 +15,8 @@ legacy_scheduled_exemptions:
   baseline_main: 101cd4f6ab7b72ff01f018ad52112e3a9955168b
   steward: linuxdynasty
   tracking_issue: 7533
-  count: 392
-  sha256: 4b55f6477a67e7ad5f0d68fc7b02d50a4c40fdb41b850e87ead8b25dc4d653a2
+  count: 391
+  sha256: cce9a12024e38ecd305451b58ee0cde81743bb70b40965825d286e7132807fa7
 
 purpose: >
   Classify every live backend proof in go/ as graph CI, PostgreSQL CI,
@@ -117,7 +117,7 @@ design: >
 non_dsn_proofs:
   - file: go/cmd/ci-gates/transfer_proof_test.go
     reason: round-trips the ci-gates transfer-proof description through formatTransferProof and parseTransferProof in memory and rejects malformed variants; no env read, no backend
-  - file: go/cmd/eshu-local-api/ask_local_proof_test.go
+  - file: go/internal/askwiring/local_proof_test.go
     reason: drives the real Ask Eshu router, auth, engine, and provider adapter against a local httptest stub provider and a controllable tool handler; no DeepSeek credentials, no graph or PostgreSQL backend
   - file: go/internal/capabilitycatalog/budget_proof_test.go
     reason: checks CheckBudgetProof against in-memory budget matrices and proof artifacts; no env read, no backend

@@ -28,9 +28,7 @@ const (
 	// be reachable off the machine.
 	mcpSessionAPIBindAddress = "127.0.0.1"
 	// mcpSessionStartupTimeout bounds the wait for session child readiness:
-	// /health for eshu-core-api, /healthz for eshu-local-api, /health for
-	// the satellite. Core mounts GET /health (shallow process check) plus
-	// the backend-gated GET /readyz; it has no /healthz.
+	// /health for eshu-api and /health for the MCP satellite.
 	mcpSessionStartupTimeout = 2 * time.Minute
 	// mcpSessionPollInterval is how often the session readiness wait re-checks.
 	mcpSessionPollInterval = 200 * time.Millisecond
@@ -47,15 +45,13 @@ const (
 	mcpBridgeRequestTimeout = 5 * time.Minute
 )
 
-// MCPSession is a running MCP session: a loopback session API child that
-// serves the workspace stores plus the satellite eshu-mcp-server child that
-// answers MCP clients against it. The session API is eshu-core-api on Neo4j
-// and eshu-local-api on NornicDB or an unset backend; the satellite reads it
-// through -core-base-url either way. The session talks to the API directly;
-// the api-satellite is not a middle hop. Whoever serves an MCP session
-// spawns one: the owner-booted stdio path, the attach-stdio path, and the
-// owner-attached HTTP path each own their session and tear it down when the
-// session ends. The satellite holds no Postgres pool; the session API does.
+// MCPSession is a running MCP session: a loopback session eshu-api child that
+// serves the workspace stores against Neo4j plus the satellite eshu-mcp-server
+// child that answers MCP clients against it through -core-base-url. Whoever
+// serves an MCP session spawns one: the owner-booted stdio path, the
+// attach-stdio path, and the owner-attached HTTP path each own their session
+// and tear it down when the session ends. The MCP satellite holds no Postgres
+// pool; the session API does.
 type MCPSession struct {
 	coreCmd             *exec.Cmd
 	coreName            string
@@ -65,13 +61,11 @@ type MCPSession struct {
 	apiKey              string
 }
 
-// StartMCPSession spawns a session API on a kernel-reserved loopback port,
-// waits for its readiness, then spawns the satellite eshu-mcp-server on a
-// second reserved loopback port against it. The session API is eshu-core-api
-// on Neo4j (waits /health) and eshu-local-api on NornicDB or an unset
-// backend (waits /healthz); the satellite gets -core-base-url pointing at
-// the session base either way. A failure after a child has started stops
-// what it started, so a failed session never leaves a child behind.
+// StartMCPSession spawns a session eshu-api on a kernel-reserved loopback
+// port (Neo4j only), waits for its /health readiness, then spawns the
+// satellite eshu-mcp-server on a second reserved loopback port against it via
+// -core-base-url. A failure after a child has started stops what it started,
+// so a failed session never leaves a child behind.
 func StartMCPSession(ctx context.Context, dsn string, runtimeConfig RuntimeConfig, graph *ManagedGraph, layout eshulocal.Layout) (*MCPSession, error) {
 	coreCmd, coreName, baseURL, err := startMCPSessionCore(ctx, dsn, runtimeConfig, graph, layout)
 	if err != nil {
@@ -110,31 +104,15 @@ func StartMCPSession(ctx context.Context, dsn string, runtimeConfig RuntimeConfi
 	}, nil
 }
 
-// startMCPSessionCore spawns one session API on a reserved loopback port and
-// waits for it to answer readiness. The session API follows the graph
-// backend: eshu-core-api on Neo4j, eshu-local-api on NornicDB or an unset
-// backend (the lightweight owner carries none). Core takes the listen
-// address on -addr only (go/cmd/core-api) and reads no ESHU_API_ADDR from
-// the environment, so its env layering is empty; the local API takes the
-// listen address on ESHU_API_ADDR (go/cmd/eshu-local-api) and no flag, so
-// its env layering carries the loopback address through the same
-// ChildOverrides. Either child is waited on its own readiness route (/health
-// for core, /healthz for the local API). The child name travels with the
-// command so Children and supervision report the binary that was spawned.
-// It stops the child when the wait fails, so callers only own a child on
-// success.
-//
-// The guard below refuses before reserving a port or spawning anything: any
-// other backend value names no session API, so spawning would only burn the
-// readiness wait on a child that can never serve.
+// startMCPSessionCore spawns one session eshu-api on a reserved loopback port
+// and waits for it to answer /health. Only Neo4j is supported for local MCP
+// sessions; any other backend refuses before reserving a port or spawning.
 func startMCPSessionCore(ctx context.Context, dsn string, runtimeConfig RuntimeConfig, graph *ManagedGraph, layout eshulocal.Layout) (*exec.Cmd, string, string, error) {
 	switch runtimeConfig.GraphBackend {
 	case querycontract.GraphBackendNeo4j:
-		return startMCPSessionCoreAPI(ctx, dsn, runtimeConfig, graph, layout)
-	case querycontract.GraphBackendNornicDB, "":
-		return startMCPSessionLocalAPI(ctx, dsn, runtimeConfig, graph, layout)
+		return startMCPSessionAPI(ctx, dsn, runtimeConfig, graph, layout)
 	default:
-		return nil, "", "", fmt.Errorf("MCP sessions need ESHU_GRAPH_BACKEND=neo4j (eshu-core-api) or nornicdb/unset (eshu-local-api), got backend %q with profile %q",
+		return nil, "", "", fmt.Errorf("MCP sessions require ESHU_GRAPH_BACKEND=neo4j (eshu-api) or Docker Compose, got backend %q with profile %q",
 			runtimeConfig.GraphBackend, runtimeConfig.Profile)
 	}
 }
@@ -156,8 +134,7 @@ func mcpSatelliteSessionEnv(layout eshulocal.Layout, runtimeConfig RuntimeConfig
 }
 
 // Children returns the session children for supervision alongside the owner's
-// own children. The API name is the binary the session spawned, not a fixed
-// constant, so supervision reports eshu-local-api on NornicDB sessions.
+// own children.
 func (s *MCPSession) Children() []Child {
 	return []Child{{name: s.coreName, cmd: s.coreCmd}, {name: "eshu-mcp-server", cmd: s.satelliteCmd}}
 }
@@ -400,7 +377,7 @@ func RunAttachedMCPHTTP(ctx context.Context, layout eshulocal.Layout, host strin
 var mcpSessionReservePort = reserveMCPSessionLoopbackPort
 
 // mcpSessionWaitHTTP polls a session child health URL until it answers 200
-// or the timeout expires: the session eshu-core-api /health after its spawn,
+// or the timeout expires: the session eshu-api /health after its spawn,
 // the satellite /health after its spawn. Transport errors are retried rather
 // than returned, because the child is still starting when the first attempts
 // fail. It is a variable so session tests prove the wiring without serving

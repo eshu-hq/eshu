@@ -70,7 +70,6 @@ github.com/eshu-hq/eshu/go/cmd/bootstrap-data-plane	7.22
 github.com/eshu-hq/eshu/go/internal/query/openapi	6.21
 github.com/eshu-hq/eshu/go/internal/ifa/graphdump	6.06
 github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer	5.54
-github.com/eshu-hq/eshu/go/cmd/eshu-local-api	5.48
 github.com/eshu-hq/eshu/go/internal/parser/gradle	5.11
 github.com/eshu-hq/eshu/go/cmd/replay-coverage-gate	4.80
 github.com/eshu-hq/eshu/go/internal/collector/repo/git/runtime/declaration	4.76

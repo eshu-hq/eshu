@@ -50,10 +50,9 @@ const askRoute = "/api/v0/ask"
 // equal what the production MCP router builds for the same tool and
 // arguments.
 //
-// Limits: delegatedInner stands in for the mounted API handler that
-// cmd/core-api (coreDeferredHandler) and cmd/eshu-local-api (apiHandler) pass
-// as BuildAskHandler's inProcessHandler; no pin checks that those call sites
-// pass the mounted mux rather than a stub. A scoped-grant variant never
+// Limits: delegatedInner stands in for the mounted API handler that the API
+// runtime passes as BuildAskHandler's inProcessHandler; no pin checks that
+// call sites pass the mounted mux rather than a stub. A scoped-grant variant never
 // reaches an inner dispatch: the engine refuses an authenticated caller whose
 // request carries no Authorization header, and the probe sets the grant on
 // the context only, so scoped variants are held to zero reads but their

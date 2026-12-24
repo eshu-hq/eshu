@@ -23,8 +23,8 @@ var ErrSetupCredentialsConsumed = errors.New("setup bootstrap credentials have a
 
 // SetupStore is the query-layer port for the first-run setup wizard
 // (epic #4962, issue #4965, issue #12776). It never touches secretcrypto or
-// DEK material directly — that stays in the cmd/api / core/auth adapter,
-// mirroring the split go/cmd/eshu-local-api/seed_initial_admin.go already uses
+// DEK material directly — that stays in the core/auth adapter,
+// mirroring the split go/cmd/core-api/seed.go already uses
 // (handlers depend on ports, not concrete backend drivers). Every method here
 // receives or returns already-hashed/already-verified values, the same "caller
 // hashes/seals, store only persists" split LocalIdentityStore uses.

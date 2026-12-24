@@ -105,8 +105,8 @@ func catalogRollupAdmissionRouteCount(t *testing.T, reader *sdkmetric.ManualRead
 // TestSupplyChainReadAdmissionRoutesCatalogThroughRollupReadModel pins all
 // three catalog routes through the D6 admission (#12329): the admission must
 // carry the rollup read-model flag to the catalog port the way it already
-// carries the winners flag to the impact ports, matching both live satellite
-// paths (serve_router.go, cmd/eshu-local-api wiring_handlers.go).
+// carries the winners flag to the impact ports, matching the live satellite
+// wiring path (serve_router.go).
 func TestSupplyChainReadAdmissionRoutesCatalogThroughRollupReadModel(t *testing.T) {
 	t.Parallel()
 
@@ -205,9 +205,8 @@ func TestSupplyChainReadAdmissionRoutesCatalogThroughRollupReadModel(t *testing.
 // the live core satellite router through BuildCoreRouter (serve_router.go) with
 // each representative ESHU_ADVISORY_CATALOG_ROLLUP_READ_ENABLED value and
 // asserts that NewSupplyChainReadAdmissionWithReadStore yields the exact same
-// ReadFromRollup setting as router.SupplyChain.AdvisoryCatalog. Package
-// cmd/eshu-local-api/wiring_handlers.go cannot be imported from internal/query
-// and uses the same advisory.RollupReadEnabled(getenv(advisory.RollupReadEnv))
+// ReadFromRollup setting as router.SupplyChain.AdvisoryCatalog. Satellite
+// callers use the same advisory.RollupReadEnabled(getenv(advisory.RollupReadEnv))
 // call.
 func TestSupplyChainReadAdmissionCatalogRollupParityWithSatellites(t *testing.T) {
 	t.Parallel()

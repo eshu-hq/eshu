@@ -47,7 +47,7 @@ type operation struct {
 	shared []any
 }
 
-// key renders the operation the way CUTOVER_OWNERSHIP.md names routes.
+// key renders the operation the way testdata/route_channels.json names routes.
 func (o operation) key() string {
 	return strings.ToUpper(o.method) + " " + o.path
 }

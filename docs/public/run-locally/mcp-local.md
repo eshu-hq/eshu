@@ -41,26 +41,24 @@ For an HTTP MCP endpoint backed by the same running local service, use:
 eshu mcp start --workspace-root /path/to/repo --transport http --host 127.0.0.1 --port 8081
 ```
 
-That spawns a session API (`eshu-core-api` on Neo4j, or `eshu-local-api` when
-`ESHU_GRAPH_BACKEND` is `nornicdb` or unset) plus the satellite `eshu-mcp-server`
-at your host:port and waits on both (Ctrl-C stops both). Without
-`--workspace-root`, the satellite is exec'd directly and needs a core API to
-read through: start `eshu-core-api` (via `eshu api start`) and point at it, or
-rely on the CLI default (the resolved API base URL, `http://localhost:8080` out
-of the box). If you front it with standalone `eshu-api`, start `eshu-api` with
-`--core-base-url` (or `ESHU_CORE_BASE_URL`) pointing at `eshu-core-api`:
+That spawns a session `eshu-api` against Neo4j (`ESHU_GRAPH_BACKEND=neo4j`)
+plus the satellite `eshu-mcp-server` at your host:port and waits on both
+(Ctrl-C stops both); non-Neo4j local sessions are refused and should use Docker
+Compose instead. Without `--workspace-root`, the satellite is exec'd directly
+and needs an `eshu-api` instance to read through: start `eshu-api` (via
+`eshu api start` or Docker Compose) and point at it, or rely on the CLI default
+(the resolved API base URL, `http://localhost:8080` out of the box):
 
 ```bash
 eshu mcp start --transport http --host 127.0.0.1 --port 8081 --core-base-url http://127.0.0.1:8080
 ```
 
-Under the hood, every local MCP session runs a loopback session API
-(`eshu-core-api` on Neo4j, or `eshu-local-api` on NornicDB/unset) plus the
-pinned satellite `eshu-mcp-server` (`scripts/install-local-binaries.sh`
-builds it from `ESHU_MCP_REF`); stdio sessions add a bridge that forwards
-JSON-RPC lines to the satellite. The client-visible surface is unchanged:
-`eshu mcp start` over stdio still attaches-or-boots, and no client config
-migration is needed.
+Under the hood, every Neo4j-backed local MCP session runs a loopback session
+`eshu-api` plus the pinned satellite `eshu-mcp-server`
+(`scripts/install-local-binaries.sh` builds both from `ESHU_API_REF` and
+`ESHU_MCP_REF`); stdio sessions add a bridge that forwards JSON-RPC lines to
+the satellite. The client-visible surface is unchanged: `eshu mcp start` over
+stdio still attaches-or-boots, and no client config migration is needed.
 
 The legacy `--transport sse` value is accepted as an alias for the HTTP
 transport.

@@ -428,7 +428,7 @@ binary still trying the old path.
   and a gated `NewPostgresAggregateStoreWithReadStore`, threaded from the
   existing `readImpactFromWinners` gate through `serve_adapters_data.go`,
   `d6_read_admission_wire.go`, and the service-intelligence mount
-  (`main_wiring.go`/`main.go`); scoped-token calls stay on the legacy CTE
+  (former core-api main_wiring.go / `main.go`); scoped-token calls stay on the legacy CTE
   by construction, mirroring the list read. Winners count, priority and
   severity buckets, and all five inventory dimensions read
   `supply_chain_impact_canonical_winners` with the same 20-argument shape

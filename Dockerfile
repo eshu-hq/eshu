@@ -45,17 +45,8 @@ COPY sdk/go/factschema/ ./sdk/go/factschema/
 
 # Build all Go binaries. xx-go sets GOARCH, CGO_ENABLED, and CC automatically
 # for the target platform. CGO is required for tree-sitter parser bindings.
-# D13 (#9669 removal prep, checklist row 11) RETARGET (#11453): the eshu-api
-# repo owns the api build, so the in-tree `./cmd/api` build below is dropped
-# and the digest-pinned satellite release binary ships at the old installed
-# path instead (the #9679 mcp-server precedent: the api-satellite stage
-# below). Rollback is the v0.6.0 release image. Exception: the
-# eshu-local-api build further below keeps the relocated serving source
-# (./cmd/eshu-local-api, moved out of ./cmd/api under #11514) for the
-# session API the supervisor spawns on NornicDB or an unset backend. It is
-# NornicDB-owner-bound (it inherits the owner's Postgres and graph
-# environment, ESHU_API_ADDR plus /healthz). It never ships at the
-# eshu-api path.
+# The eshu-api satellite repo owns the HTTP API server (api-satellite stage
+# below); go/cmd/core-api builds the headless eshu-core-api binary.
 RUN cd go \
     && export CGO_ENABLED=1 \
     && export GOFLAGS="-buildvcs=false" \
@@ -71,8 +62,7 @@ RUN cd go \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-webhook-intake ./cmd/webhook-intake \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-bootstrap-data-plane ./cmd/bootstrap-data-plane \
     && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-admin-status ./cmd/admin-status \
-    && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-core-api ./cmd/core-api \
-    && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-local-api ./cmd/eshu-local-api
+    && xx-go build -trimpath -ldflags="${LDFLAGS}" -o /go-bin/eshu-core-api ./cmd/core-api
 
 # mcp-satellite: the extracted MCP server (#9670). The in-tree go/cmd/mcp-server
 # is gone, but the E2E fresh stack (compose/docker-compose.e2e.yaml under
@@ -88,18 +78,16 @@ RUN cd go \
 # Like the mocks below, this stage MUST stay before "Production stage".
 FROM ghcr.io/eshu-hq/eshu-mcp:0.2.18@sha256:d673543b9bf4fef7b28f9ac1174111e4907381adb5222d58a64fd18d928e8382 AS mcp-satellite
 
-# api-satellite: the extracted API dispatch surface (#11453). The in-tree
-# api tree is gone from the builder above (#11456 removed go/cmd/api);
-# the E2E fresh stack and the
-# release image keep serving the dispatch contract from this digest-pinned
-# satellite release binary at the old installed path. Satellite build
-# 45658098 (post-v0.6.0, commit 4565809840f689d552d2674a771e28a35326359c);
-# rollback is the v0.6.0 release image. The satellite takes -addr (default
-# :8080) and requires --core-base-url (eshu-hq/eshu-api cmd/eshu-api/main.go):
-# a bare `eshu-api` with no --core-base-url exits 1 fail-closed, so stacks
-# must keep passing the core origin explicitly. It serves GET /health (plus
-# the core-gated GET /readyz); it has no /healthz.
-FROM ghcr.io/eshu-hq/eshu-api:sha-4565809840f689d552d2674a771e28a35326359c@sha256:2a2eaf511d3b0237603a6ff612d72cf1a4423cc1bd911472045dd649cbe7208a AS api-satellite
+# api-satellite: the extracted standalone HTTP API server (#11453, #13260).
+# The in-tree api tree is gone from the builder above (#11456 removed
+# go/cmd/api); the E2E fresh stack and the release image keep serving the HTTP
+# API contract from this digest-pinned satellite release binary at the old
+# installed path. Satellite build 43c84204 (commit
+# 43c8420496463f3c0f896f86cb04b671a64eedf9) serves standalone directly against
+# Postgres and Neo4j: it takes -addr (default :8080) and no --core-base-url
+# flag (eshu-hq/eshu-api cmd/eshu-api/main.go). It serves GET /health and
+# GET /readyz; it has no /healthz.
+FROM ghcr.io/eshu-hq/eshu-api:sha-43c8420496463f3c0f896f86cb04b671a64eedf9@sha256:db6bb1615127e28efef6700fc4345542bd54b59aea676734c415c196f21d409b AS api-satellite
 
 # mock-oidc-idp: E2E-only synthetic OIDC IdP (issue #4971), built and shipped
 # as its own image, never as part of the product image below. A no-auth,
@@ -265,18 +253,14 @@ COPY --from=builder /go-bin/ /usr/local/bin/
 # ["/usr/local/bin/eshu-mcp-server"], so the satellite binary keeps its old
 # path. Same contract the gate serves (scripts/lib/golden-corpus-host-helpers.sh).
 COPY --from=mcp-satellite /eshu-mcp /usr/local/bin/eshu-mcp-server
-# Removed in-tree API server replaced by the pinned satellite release
-# (#11453): the satellite binary keeps the old installed path, so existing
-# `eshu-api` commands keep resolving. It must be started with an explicit
-# --core-base-url pointing at the core origin; without one it exits 1
-# fail-closed.
+# Removed in-tree API server replaced by the pinned standalone satellite
+# release (#11453, #13260): the satellite binary keeps the old installed
+# path, so existing `eshu-api` commands keep resolving and boot standalone
+# without --core-base-url.
 COPY --from=api-satellite /eshu-api /usr/local/bin/eshu-api
-# Release-image entrypoint (issue #11453): maps ESHU_CORE_BASE_URL to
-# --core-base-url when the container starts `eshu-api` without the flag, so
-# `docker run -e ESHU_CORE_BASE_URL=... <image>` boots the satellite against
-# that core. An explicit --core-base-url, and any other command, execs
-# untouched; `eshu-api` with neither fails closed (exit 1) with a usage
-# naming both forms.
+# Release-image entrypoint (#11453, #13260): boots `eshu-api` standalone
+# and strips retired --core-base-url flags (ignoring ESHU_CORE_BASE_URL) so
+# legacy callers still boot cleanly; every other command execs untouched.
 COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
@@ -296,16 +280,11 @@ WORKDIR /data
 USER eshu
 ENTRYPOINT ["docker-entrypoint.sh"]
 
-# Health check. The satellite serves GET /health (shallow liveness) plus the
-# core-gated GET /readyz; it has no /healthz, so the probe uses /health.
+# Health check. The satellite serves GET /health (shallow liveness) plus
+# GET /readyz; it has no /healthz, so the probe uses /health.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD curl -fsS http://localhost:8080/health || exit 1
 
-# Default command - the API dispatch satellite behind the unchanged `eshu-api`
-# path. The entrypoint maps ESHU_CORE_BASE_URL to --core-base-url; without
-# the env or an explicit flag the run exits 1 with a usage naming both
-# forms, so stacks that relied on the old bare default must now pass the core
-# origin one of those two ways (migration from the in-tree default that
-# served :8080 with no flag; in-repo stacks already pass --core-base-url:
-# the reachability proof compose and the gate scripts).
+# Default command - the standalone API satellite behind the unchanged
+# `eshu-api` path. Boots on :8080 with no --core-base-url flag required.
 CMD ["eshu-api"]

@@ -19,11 +19,6 @@ Middleware placement is owned by callers:
 
 - `go/internal/query/serve.go` wraps the `*http.ServeMux` inside `WrapCoreAuth`
   (so `auth.AuthContext` is already populated on the request context).
-- `go/cmd/eshu-local-api/wiring.go` places `readcache.Middleware` between
-  `query.RequestMetricsMiddleware` (outer) and
-  `pgaccess.WithCheckpoint` (inner) so cache hits and coalesced joiners skip
-  Postgres writer checkpoints while still emitting per-route request metrics
-  and `Server-Timing`.
 
 ## Layout
 
