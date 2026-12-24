@@ -65,16 +65,9 @@ func TestContractEncodeAdoptionRatchet(t *testing.T) {
 		// The SBOM attestation emitter moved to the extracted satellite
 		// (eshu-hq/eshu#10450), which owns its encoder adoption; no
 		// sbom/document or sbom/runtime adoption target remains in-tree.
-		{
-			path: "cicdrun/github_actions_fixture.go",
-			calls: []string{
-				"EncodeCICDArtifact",
-				"EncodeCICDEnvironmentObservation",
-				"EncodeCICDRun",
-				"EncodeCICDStep",
-				"EncodeCICDTriggerEdge",
-			},
-		},
+		// The CI/CD run emitter moved to the extracted satellite
+		// (eshu-hq/eshu-collector-cicd-run, eshu-hq/eshu#13257), which owns
+		// its encoder adoption; no cicdrun adoption target remains in-tree.
 		// The security-alerts emitter moved to the extracted satellite
 		// (eshu-hq/eshu#10620), which owns its encoder adoption; no
 		// securityalerts adoption target remains in-tree.

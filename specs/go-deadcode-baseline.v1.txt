@@ -510,14 +510,6 @@ internal/collector/repo/git/workflow/image/facts.go:24:6: unreachable func: Curr
 internal/collector/repo/gitlab/client.go:67:6: unreachable func: ClassOf
 internal/collector/repo/runtime/declaration/emitter.go:101:6: unreachable func: Emit
 internal/collector/scannercomponent/manifest.go:230:6: unreachable func: RequiredGrantsFor
-internal/collector/sdk/http.go:150:6: unreachable func: ShouldRetryStatus
-internal/collector/sdk/http.go:155:6: unreachable func: DoJSON
-internal/collector/sdk/http.go:195:6: unreachable func: buildRequest
-internal/collector/sdk/http.go:224:6: unreachable func: joinURLPath
-internal/collector/sdk/http.go:237:6: unreachable func: statusError
-internal/collector/sdk/http.go:259:6: unreachable func: withRequestOperation
-internal/collector/sdk/http.go:273:6: unreachable func: decodeBody
-internal/collector/sdk/http.go:289:6: unreachable func: closeBody
 internal/collector/sdk/tls.go:123:6: unreachable func: systemCertPool
 internal/collector/sdk/tls.go:133:6: unreachable func: appendCACert
 internal/collector/sdk/tls.go:56:21: unreachable func: TLSOptions.configured

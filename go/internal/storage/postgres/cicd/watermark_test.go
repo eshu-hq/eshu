@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -125,8 +126,35 @@ func TestCICDRunWatermarkStoreLoadRejectsInvalidKey(t *testing.T) {
 	t.Parallel()
 
 	store := NewCICDRunWatermarkStore(&cicdWatermarkTestDB{})
-	if _, _, err := store.Load(context.Background(), WatermarkKey{}); err == nil {
-		t.Fatalf("Load() error = nil, want validation error")
+	if _, ok, err := store.Load(context.Background(), WatermarkKey{}); err == nil || ok {
+		t.Fatalf("Load() = (ok=%v, err=%v), want (false, validation error)", ok, err)
+	}
+}
+
+func TestCICDRunWatermarkStoreLoadWrapsDriverErrors(t *testing.T) {
+	t.Parallel()
+
+	key := WatermarkKey{ScopeID: "scope-1", Repository: "octo/repo"}
+	validRow := []any{"200", "generation-1", int64(5), time.Date(2026, 7, 24, 0, 0, 0, 0, time.UTC)}
+	wantErr := errors.New("boom")
+
+	for _, tc := range []struct {
+		name string
+		db   *cicdWatermarkTestDB
+	}{
+		{name: "query error", db: &cicdWatermarkTestDB{queryErr: wantErr}},
+		{name: "empty rows error", db: &cicdWatermarkTestDB{rowsErr: wantErr}},
+		{name: "scan error", db: &cicdWatermarkTestDB{queryRows: [][]any{validRow}, scanErr: wantErr}},
+		{name: "post-scan rows error", db: &cicdWatermarkTestDB{queryRows: [][]any{validRow}, rowsErr: wantErr}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			store := NewCICDRunWatermarkStore(tc.db)
+			if _, ok, err := store.Load(context.Background(), key); ok || !errors.Is(err, wantErr) {
+				t.Fatalf("Load() = (ok=%v, err=%v), want (false, wrapping %v)", ok, err, wantErr)
+			}
+		})
 	}
 }
 
@@ -171,6 +199,14 @@ func TestWatermarkKeyAndValueValidation(t *testing.T) {
 			t.Errorf("%s: Validate() = %v, want nil", tc.name, err)
 		}
 	}
+	if err := (Watermark{
+		Key:          base.Key,
+		LastRunID:    "run-42",
+		GenerationID: base.GenerationID,
+		FencingToken: base.FencingToken,
+	}).Validate(); !errors.Is(err, strconv.ErrSyntax) {
+		t.Fatalf("non-decimal last_run_id Validate() error = %v, want wrapped %v", err, strconv.ErrSyntax)
+	}
 }
 
 func TestCICDRunWatermarkStoreRequiresDatabase(t *testing.T) {
@@ -178,8 +214,8 @@ func TestCICDRunWatermarkStoreRequiresDatabase(t *testing.T) {
 
 	store := CICDRunWatermarkStore{}
 	key := WatermarkKey{ScopeID: "scope-1", Repository: "octo/repo"}
-	if _, _, err := store.Load(context.Background(), key); err == nil {
-		t.Fatalf("Load() error = nil, want database-required error")
+	if _, ok, err := store.Load(context.Background(), key); err == nil || ok {
+		t.Fatalf("Load() = (ok=%v, err=%v), want (false, database-required error)", ok, err)
 	}
 	err := store.Save(context.Background(), Watermark{
 		Key: key, LastRunID: "1", GenerationID: "g", FencingToken: 1,
@@ -195,6 +231,9 @@ type cicdWatermarkTestDB struct {
 	execs       []cicdWatermarkExec
 	execResults []sql.Result
 	queryRows   [][]any
+	queryErr    error
+	scanErr     error
+	rowsErr     error
 }
 
 func (database *cicdWatermarkTestDB) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
@@ -208,7 +247,14 @@ func (database *cicdWatermarkTestDB) ExecContext(_ context.Context, query string
 }
 
 func (database *cicdWatermarkTestDB) QueryContext(_ context.Context, _ string, _ ...any) (db.Rows, error) {
-	return &cicdWatermarkFakeRows{rows: database.queryRows}, nil
+	if database.queryErr != nil {
+		return nil, database.queryErr
+	}
+	return &cicdWatermarkFakeRows{
+		rows:    database.queryRows,
+		scanErr: database.scanErr,
+		rowsErr: database.rowsErr,
+	}, nil
 }
 
 type cicdWatermarkExec struct {
@@ -224,8 +270,10 @@ func (r cicdWatermarkRowsResult) RowsAffected() (int64, error) { return r.rowsAf
 // cicdWatermarkFakeRows implements the db.Rows seam over a canned row
 // set for tests, mirroring the AWS checkpoint store test's fake DB shape.
 type cicdWatermarkFakeRows struct {
-	rows [][]any
-	idx  int
+	rows    [][]any
+	idx     int
+	scanErr error
+	rowsErr error
 }
 
 func (r *cicdWatermarkFakeRows) Next() bool {
@@ -233,6 +281,9 @@ func (r *cicdWatermarkFakeRows) Next() bool {
 }
 
 func (r *cicdWatermarkFakeRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
 	row := r.rows[r.idx]
 	if len(row) != len(dest) {
 		return errors.New("cicdWatermarkFakeRows: column count mismatch")
@@ -253,6 +304,6 @@ func (r *cicdWatermarkFakeRows) Scan(dest ...any) error {
 	return nil
 }
 
-func (r *cicdWatermarkFakeRows) Err() error { return nil }
+func (r *cicdWatermarkFakeRows) Err() error { return r.rowsErr }
 
 func (r *cicdWatermarkFakeRows) Close() error { return nil }

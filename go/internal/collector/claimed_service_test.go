@@ -282,8 +282,12 @@ func TestClaimedServiceHonorsSDKProviderFailureRetryAfter(t *testing.T) {
 			return nil
 		},
 	}
-	httpErr := sdk.HTTPError{Provider: "test", StatusCode: 429, RetryAfter: wantDelay}
-	source := &stubClaimedSource{err: sdk.ClassifyProviderFailure("test", httpErr, sdk.StatusPolicy{}, sdk.FailureRetryable)}
+	source := &stubClaimedSource{err: structuredProviderFailure{
+		provider:   "test",
+		class:      string(sdk.FailureRateLimited),
+		statusCode: 429,
+		retryAfter: wantDelay,
+	}}
 	service := testClaimedService(now, claim, scope.CollectorGit, store, source, &stubClaimedCommitter{})
 
 	if err := service.Run(ctx); err != nil {
