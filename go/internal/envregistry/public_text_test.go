@@ -39,11 +39,12 @@ func TestPublicTextStripsTrackerReferences(t *testing.T) {
 }
 
 // TestRenderedReferenceCarriesNoTrackerReferences keeps the committed public
-// reference free of raw issue numbers and internal review labels. Entry
+// reference free of raw issue numbers, internal review labels, and standalone
+// delivery labels such as "Stage 2B", "PR3c", or "S1:". Entry
 // descriptions may keep them for maintainers; the renderer must drop them.
 func TestRenderedReferenceCarriesNoTrackerReferences(t *testing.T) {
 	t.Parallel()
-	banned := regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_&/-])(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]{3,6}\b|\barbiter\b|\bB-(?:7|12)\b|\bIfá\b`)
+	banned := regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9_&/-])(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]{3,6}\b|\barbiter\b|\bB-(?:7|12)\b|\bIfá\b|\bPR[0-9][0-9a-z-]*\b|\bS[0-9]+:|\bStage\s+[0-9]`)
 	pages, err := Default().RenderPages()
 	if err != nil {
 		t.Fatalf("render reference pages: %v", err)

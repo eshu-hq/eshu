@@ -57,7 +57,7 @@ func publicText(description string) string {
 		if cleaned == "" {
 			return ""
 		}
-		prefix := match[:strings.Index(match, "(")]
+		prefix, _, _ := strings.Cut(match, "(")
 		return prefix + "(" + cleaned + ")"
 	})
 	return strings.TrimSpace(stripInternalRefs(out))
