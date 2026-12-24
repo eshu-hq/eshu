@@ -19,7 +19,7 @@ import (
 var ErrPushRefused = errors.New("push refused by review-attest")
 
 // captureCommand is the flagless capture a refusal tells the agent to run.
-const captureCommand = "go -C go run ./cmd/ci-gates review-attest capture"
+const captureCommand = "go -C go run ./internal/devcmd/ci-gates review-attest capture"
 
 // PrePushInput is what git hands a pre-push hook.
 type PrePushInput struct {

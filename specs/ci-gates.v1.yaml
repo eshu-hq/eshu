@@ -97,7 +97,7 @@ hygiene_hooks:
   - id: go-test-changed
     reason: "local-only changed-package go vet + go test pre-push floor (with tree-SHA stamp reuse from make verify / make pre-push); CI enforces go-core-complete and go-race-complete over the full module"
   - id: naming-glue-gate
-    reason: "model-judged glued-compound directory name check (naming.md rule 3); pre-commit-only by design; it is model-judged, advisory in CI and fails open (see go/cmd/naming-glue-gate/README.md)"
+    reason: "model-judged glued-compound directory name check (naming.md rule 3); pre-commit-only by design; it is model-judged, advisory in CI and fails open (see go/internal/devcmd/naming-glue-gate/README.md)"
 
 # ─── NON-GATE WORKFLOWS ──────────────────────────────────────────────────────
 # .github/workflows/*.yml files that are deliberately NOT PR gates (deploy,

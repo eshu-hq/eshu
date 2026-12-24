@@ -227,8 +227,8 @@ class ProofEnumerationTest(unittest.TestCase):
 
     def test_xiv_space_path_is_enumerated_whole(self) -> None:
         # Split on whitespace, the tail of this path equals a declared entry.
-        declared = self.repo.write("go/cmd/ci-gates/transfer_proof_test.go")
-        spaced = self.repo.write("sdk/go/evil go/cmd/ci-gates/transfer_proof_test.go", GATED)
+        declared = self.repo.write("go/internal/devcmd/ci-gates/transfer_proof_test.go")
+        spaced = self.repo.write("sdk/go/evil go/internal/devcmd/ci-gates/transfer_proof_test.go", GATED)
         self.assertIn(spaced, self.repo.files())
         self.assert_red(ledger(entry(declared)), f"first: [{spaced!r}]")
         # No row or entry can name it, so the file can only be renamed.

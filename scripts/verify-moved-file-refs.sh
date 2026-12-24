@@ -338,8 +338,14 @@ while IFS="${tab}" read -r kind old new; do
     # unprefixed needle is a substring of the prefixed one, so it still catches
     # every "go/"-prefixed citation. The violation key below keeps using ${old},
     # so existing allowlist entries are unaffected.
+    #
+    # Anchor the left edge to a path-segment boundary so a vacated prefix like
+    # "cmd/ci-gates/await.go" does not match a repointed path whose directory
+    # name merely ends in that segment ("go/internal/devcmd/ci-gates/await.go").
+    needle="${old#go/}"
+    escaped_needle="$(printf '%s' "${needle}" | sed -e 's/[][\.^$*+?(){}|]/\\&/g')"
     set +e
-    hits="$(git grep -n -F -- "${old#go/}" -- . "${exclusions[@]}" 2>"${tmp_dir}/grep-err.txt")"
+    hits="$(git grep -n -E -- "(^|[^A-Za-z0-9_-])${escaped_needle}" -- . "${exclusions[@]}" 2>"${tmp_dir}/grep-err.txt")"
     grep_status=$?
     set -e
     case "${grep_status}" in
@@ -383,7 +389,7 @@ if [ "${violations}" -gt 0 ]; then
   # between the 512-byte pipe buffer and 64 KB DEADLOCKS. macOS bash 3.2 never
   # had that writer change, which is why this survived local runs. A hang here
   # would strike exactly when the gate found a violation and tried to explain
-  # it. printf is a builtin: no pipe, no fork, no deadlock. cmd/heredoc-budget
+  # it. printf is a builtin: no pipe, no fork, no deadlock. internal/devcmd/heredoc-budget
   # is the blocking gate that enforces this. Wording below is split, not
   # trimmed.
   printf '\n' >&2

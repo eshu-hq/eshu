@@ -199,13 +199,13 @@ build_hook() {
 	bin="${cache_dir}/ci-gates-review-attest-$(printf '%s' "${script_root}" | cksum | cut -d' ' -f1)"
 	tmp_bin="${bin}.$$"
 	if [ "${stage}" = "offline" ]; then
-		build_output="$(GOPROXY=off go -C "${script_root}/go" build -buildvcs=false -o "${tmp_bin}" ./cmd/ci-gates 2>&1)" || {
+		build_output="$(GOPROXY=off go -C "${script_root}/go" build -buildvcs=false -o "${tmp_bin}" ./internal/devcmd/ci-gates 2>&1)" || {
 			rm -f "${tmp_bin}"
 			build_cause="offline build failed: $(printf '%s\n' "${build_output}" | awk 'NF { last = $0 } END { print last }')"
 			return 1
 		}
 	else
-		build_output="$(go -C "${script_root}/go" build -buildvcs=false -o "${tmp_bin}" ./cmd/ci-gates 2>&1)" || {
+		build_output="$(go -C "${script_root}/go" build -buildvcs=false -o "${tmp_bin}" ./internal/devcmd/ci-gates 2>&1)" || {
 			rm -f "${tmp_bin}"
 			build_cause="build failed: $(printf '%s\n' "${build_output}" | awk 'NF { last = $0 } END { print last }')"
 			return 1

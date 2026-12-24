@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Thin wrapper: select CI gates for the changed paths in this working tree.
-# Delegates to `go run ./cmd/ci-gates select` from the go/ directory.
+# Delegates to `go run ./internal/devcmd/ci-gates select` from the go/ directory.
 #
 # Usage: scripts/dev/select-gates.sh [--base <ref>] [--tier <tier>]
 #                                     [--paths-from <file|->]
@@ -13,6 +13,6 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 registry="${repo_root}/specs/ci-gates.v1.yaml"
 
-exec go -C "${repo_root}/go" run ./cmd/ci-gates select \
+exec go -C "${repo_root}/go" run ./internal/devcmd/ci-gates select \
 	--registry "${registry}" \
 	"$@"

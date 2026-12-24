@@ -229,7 +229,7 @@ Measured scale (all **exists**):
   — `contract.go:36-53`; B-5 context in `perfcontract/doc.go:1-31`.
 - **Path-triggered gate registry:** `specs/ci-gates.v1.yaml:1-30` (single source
   of truth mapping changed paths → gates); selection via
-  `scripts/dev/select-gates.sh:1-18` → `go run ./cmd/ci-gates select`;
+  `scripts/dev/select-gates.sh:1-18` → `go run ./internal/devcmd/ci-gates select`;
   registry model in `go/internal/cigates/registry.go:1-100`
   (Tier/Category/Requirements).
 - **Fail-closed coverage-gate template:**
@@ -685,7 +685,7 @@ Decision:
 - **Binary + package:** `go/cmd/ifa` (the deployable/CLI) + `go/internal/ifa`
   (the library), matching the existing **gate pattern** used by
   `go/cmd/golden-corpus-gate`, `go/cmd/replay-coverage-gate`, and
-  `go/cmd/ci-gates`. Ifá registers in the path-triggered gate registry
+  `go/internal/devcmd/ci-gates`. Ifá registers in the path-triggered gate registry
   `specs/ci-gates.v1.yaml` with an appropriate Tier/Category
   (`registry.go:1-100`), advisory first then blocking, mirroring
   `replaycoverage` progression.

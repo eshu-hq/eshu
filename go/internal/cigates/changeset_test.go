@@ -25,7 +25,7 @@ func TestIsShellScriptPath(t *testing.T) {
 		"",
 		"scripts/",
 		"scripts/lib/go-toolchain.sh.bak",
-		"go/cmd/ci-gates/main.go",
+		"go/internal/devcmd/ci-gates/main.go",
 		"specs/ci-images.v1.json",
 		"README.md",
 	}
@@ -54,7 +54,7 @@ func TestIsJSONConfigPath(t *testing.T) {
 		"",
 		"configs/",
 		"specs/ci-images.v1.json.bak",
-		"go/cmd/ci-gates/main.go",
+		"go/internal/devcmd/ci-gates/main.go",
 		"scripts/dev/pre-push.sh",
 		"README.md",
 	}
@@ -73,7 +73,7 @@ func TestAllShellChanged(t *testing.T) {
 	if !allShellChanged([]string{"scripts/dev/pre-push.sh", "go/internal/x/deploy.sh"}) {
 		t.Error("allShellChanged(shell-only) = false, want true")
 	}
-	if allShellChanged([]string{"scripts/dev/pre-push.sh", "go/cmd/ci-gates/main.go"}) {
+	if allShellChanged([]string{"scripts/dev/pre-push.sh", "go/internal/devcmd/ci-gates/main.go"}) {
 		t.Error("allShellChanged(mixed shell+code) = true, want false")
 	}
 	if allShellChanged([]string{"specs/ci-images.v1.json"}) {
@@ -89,7 +89,7 @@ func TestAllJSONConfigChanged(t *testing.T) {
 	if !allJSONConfigChanged([]string{"specs/ci-images.v1.json", "docker-compose.yaml"}) {
 		t.Error("allJSONConfigChanged(json+yaml) = false, want true")
 	}
-	if allJSONConfigChanged([]string{"specs/ci-images.v1.json", "go/cmd/ci-gates/main.go"}) {
+	if allJSONConfigChanged([]string{"specs/ci-images.v1.json", "go/internal/devcmd/ci-gates/main.go"}) {
 		t.Error("allJSONConfigChanged(mixed config+code) = true, want false")
 	}
 	if allJSONConfigChanged([]string{"scripts/dev/pre-push.sh"}) {
@@ -148,7 +148,7 @@ func TestShellOnlyKeepsProvenConsumerLanes(t *testing.T) {
 		}
 	}
 	// A mixed shell+code change is not shell-only: the lanes stay.
-	mixed := []string{"scripts/dev/precommit-go.sh", "go/cmd/ci-gates/main.go"}
+	mixed := []string{"scripts/dev/precommit-go.sh", "go/internal/devcmd/ci-gates/main.go"}
 	if sel := selectGate(goLaneGate("go-build", "go-core", "go/**"), mixed, TierPrePR); !sel.Selected {
 		t.Errorf("mixed shell+code must keep selecting go-build: %s", sel.Reason)
 	}

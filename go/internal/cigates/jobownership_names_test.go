@@ -52,7 +52,7 @@ func TestJobOwnershipFullyTemplatedNameIsOwnedByUnclaimedDeclaredName(t *testing
 }
 
 // TestJobOwnershipCIJobIsDroppedWhenCheckNamesIsSet pins await's precedence
-// (go/cmd/ci-gates/await.go resolveRequiredGateWorkflows): a row with a
+// (go/internal/devcmd/ci-gates/await.go resolveRequiredGateWorkflows): a row with a
 // non-empty check_names list waits for those names only and ignores ci.job.
 func TestJobOwnershipCIJobIsDroppedWhenCheckNamesIsSet(t *testing.T) {
 	t.Parallel()

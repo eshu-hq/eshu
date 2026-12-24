@@ -244,7 +244,7 @@ These are the original workflow comments in source order.
       # rows are what make that invariant asserted rather than incidental
       # (#6200).
 # Least privilege: the gate only checks out and reads the repo.
-      # The validators below run `go run ./cmd/ci-gates` (registry lockstep
+      # The validators below run `go run ./internal/devcmd/ci-gates` (registry lockstep
       # cases), so this job needs the same toolchain and module pre-warm as the
       # matrix jobs; without it a cold runner fetches modules un-retried inside
       # a validator (#6706 review).

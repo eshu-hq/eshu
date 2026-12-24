@@ -1,6 +1,6 @@
 # Dirgate-Growth Trailer
 
-The directory gate (`go/cmd/dirgate`, issue #6054) caps a Go package directory
+The directory gate (`go/internal/devcmd/dirgate`, issue #6054) caps a Go package directory
 at 40 non-test `.go` files. The cap is a ratchet derived from git on every run,
 plus two small write-once baselines for what already existed. A directory may
 not grow past `max(40, its count at the base)` unless the commit that adds the
@@ -159,8 +159,8 @@ default branch registry, so the job is advisory there.
 
 ## Baselines
 
-`go/cmd/dirgate/baseline-cap.tsv` lists every directory over 40 files when the
-baseline was cut (`dir<TAB>count`). `go/cmd/dirgate/baseline-naming.tsv` lists
+`go/internal/devcmd/dirgate/baseline-cap.tsv` lists every directory over 40 files when the
+baseline was cut (`dir<TAB>count`). `go/internal/devcmd/dirgate/baseline-naming.tsv` lists
 every file that collided with a sibling subpackage (`dir<TAB>file`). Both are
 write-once:
 
@@ -173,7 +173,7 @@ write-once:
 Generate both from a tree with `dirgate baseline`. The output is deterministic.
 
 ```bash
-cd go && go run ./cmd/dirgate -repo .. -base-ref origin/main baseline
+cd go && go run ./internal/devcmd/dirgate -repo .. -base-ref origin/main baseline
 ```
 
 Run it once at landing and again after any rebase, so the real tree is GREEN with
@@ -194,5 +194,5 @@ the cap. The gate prints a note for each marker that is not a live naming escape
 ```bash
 bash scripts/verify-dirgate.sh --pre-push   # what make pre-push runs
 bash scripts/verify-dirgate.sh --ci         # the merge ref against HEAD^1
-cd go && go test ./cmd/dirgate/ -count=1    # the seeded RED and GREEN cases
+cd go && go test ./internal/devcmd/dirgate/ -count=1    # the seeded RED and GREEN cases
 ```

@@ -9,15 +9,15 @@
 # time_file, dc_pid, peak_rss_kib, peak_gomemlimit, active_gomemlimit, and
 # tu_ran before calling run_testutil_pass.
 #
-# Why a second scoped pass: Pass 1 runs `deadcode -test ./cmd/...`, whose roots
-# are cmd/ mains and cmd/ tests. Shared test helpers under internal/testutil/...
-# that only internal/** tests call have no call path from ./cmd/... and would
-# otherwise be reported as unreachable. Pass 2 discovers only internal/testutil
-# packages plus every module package that transitively depends on them (via
-# non-test Imports, TestImports, or XTestImports), and runs
-# `deadcode -test -filter ^<mod>/internal/testutil(/|$)` over that bounded set.
-# Because Pass 1 and Pass 2 run sequentially and Pass 2 skips unrelated
-# internal packages, peak RSS stays bounded by max(Pass 1, Pass 2).
+# Why a second scoped pass: Pass 1 runs `deadcode -test ./cmd/... ./internal/devcmd/...`,
+# whose roots are cmd/ and internal/devcmd/ mains and tests. Shared test helpers
+# under internal/testutil/... that only internal/** tests call have no call path
+# from those roots and would otherwise be reported as unreachable. Pass 2
+# discovers only internal/testutil packages plus every module package that
+# transitively depends on them (via non-test Imports, TestImports, or
+# XTestImports), and runs `deadcode -test -filter ^<mod>/internal/testutil(/|$)`
+# over that bounded set. Because Pass 1 and Pass 2 run sequentially and Pass 2
+# skips unrelated internal packages, peak RSS stays bounded by max(Pass 1, Pass 2).
 
 # max_kib <a> <b> prints the larger non-empty numeric KiB value, or nothing.
 max_kib() {
@@ -47,12 +47,12 @@ record_peak() {
 }
 
 # testutil_pass_enabled <pkgs> <module_dir>: true when the verifier is running
-# its default ./cmd/... scope on a Go module that contains internal/testutil.
-# Explicit ESHU_DEADCODE_PKGS overrides (such as ./... in the test harness or a
-# single-command local check) run Pass 1 alone.
+# its default ./cmd/... ./internal/devcmd/... scope on a Go module that contains
+# internal/testutil. Explicit ESHU_DEADCODE_PKGS overrides (such as ./... in the
+# test harness or a single-command local check) run Pass 1 alone.
 testutil_pass_enabled() {
   local scope_pkgs="$1" mod_dir="$2"
-  [ "${scope_pkgs}" = "./cmd/..." ] && [ -f "${mod_dir}/go.mod" ] && [ -d "${mod_dir}/internal/testutil" ]
+  [ "${scope_pkgs}" = "./cmd/... ./internal/devcmd/..." ] && [ -f "${mod_dir}/go.mod" ] && [ -d "${mod_dir}/internal/testutil" ]
 }
 
 # strip_testutil_findings <in_file> <out_file> removes findings whose module-

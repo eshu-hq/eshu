@@ -27,7 +27,7 @@ load_contexts() {
 	if [[ -n "${PRE_ENQUEUE_CI_GATES:-}" ]]; then
 		read -r -a cmd <<<"${PRE_ENQUEUE_CI_GATES}"
 	else
-		cmd=(go -C "${root}/go" run ./cmd/ci-gates)
+		cmd=(go -C "${root}/go" run ./internal/devcmd/ci-gates)
 	fi
 	registry="${PRE_ENQUEUE_REGISTRY:-${root}/specs/ci-gates.v1.yaml}"
 	ruleset_contexts=()

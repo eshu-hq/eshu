@@ -306,7 +306,7 @@ func TestLoadTrackedPaths_IgnoresAnAmbientGitDir(t *testing.T) {
 // that function no other test can see. Its sibling above proves GIT_DIR is
 // dropped; delete GIT_DIR from the retargeting map and that case goes red. ADD
 // GIT_INDEX_FILE to the same map — the obvious one-line "finish the scrub"
-// edit — and every test in this package and in cmd/ci-gates stayed green
+// edit — and every test in this package and in internal/devcmd/ci-gates stayed green
 // before this case existed, while the gate silently stopped doing its job.
 //
 // Why the asymmetry is correct rather than an oversight: a pre-commit hook

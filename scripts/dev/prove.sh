@@ -134,7 +134,7 @@ common_path_wall=$((SECONDS - common_path_start))
 # even though gate selection failed. A selection failure is a real error, not an
 # expected "docker absent" condition, so fail loudly instead of skipping.
 select_ok=1
-if ! explain="$(go -C "${go_dir}" run ./cmd/ci-gates select \
+if ! explain="$(go -C "${go_dir}" run ./internal/devcmd/ci-gates select \
 	--registry "${registry}" --base "${base}" --tier pre-pr --category exactness --explain 2>&1)"; then
 	printf '\nprove: `ci-gates select` FAILED — cannot determine Layer 2 gate selection.\n' >&2
 	printf '%s\n' "${explain}" >&2

@@ -138,7 +138,7 @@ if SHIM_OMIT=graph-cases run_shim missing-graph-cases --live; then printf 'missi
 run_shim stale-graph-cases --live
 if SHIM_OMIT=graph-cases run_shim stale-graph-cases --live; then printf 'old graph cases concealed omitted producer\n' >&2; exit 1; fi
 # The real selector must cover query-only, schema-only and combined tree paths.
-(cd "$repo_root/go" && go build -o "$work/ci-gates" ./cmd/ci-gates)
+(cd "$repo_root/go" && go build -o "$work/ci-gates" ./internal/devcmd/ci-gates)
 for family in query graph-schema postgres-schema live-helper combined; do
  case "$family" in
   query) printf '%s\n' go/internal/query/cloud_resource_list_store.go > "$work/paths" ;;

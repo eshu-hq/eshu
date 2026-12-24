@@ -22,7 +22,7 @@ check_parser_relationship_trigger_parity() {
 
 	selection="$(
 		printf '%s\n' "${ledger_path}" |
-			(cd "${repo_root}/go" && go run ./cmd/ci-gates select \
+			(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
 				--registry "${registry}" --tier pre-pr --paths-from - --explain)
 	)"
 	printf '%s\n' "${selection}" |
@@ -55,7 +55,7 @@ check_parser_relationship_trigger_parity() {
 		"parser-relationship-kit registry triggers omit Markdown docs scanned for stale Cargo selectors"
 	selection="$(
 		printf '%s\n' "${docs_path}" |
-			(cd "${repo_root}/go" && go run ./cmd/ci-gates select \
+			(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
 				--registry "${registry}" --tier pre-pr --paths-from - --explain)
 	)"
 	printf '%s\n' "${selection}" |

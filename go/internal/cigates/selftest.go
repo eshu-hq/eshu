@@ -109,7 +109,7 @@ func parsePrePush(registryPath, gateID string, gf gateFile) (deferred, floor boo
 //   - local==nil requires a non-empty ci_only_reason (CI-only gate).
 //   - local!=nil requires at least one of Command/TestCommand: a local block
 //     with neither is representable but meaningless -- executeGates
-//     (go/cmd/ci-gates/execute.go) runs zero steps for it and still prints
+//     (go/internal/devcmd/ci-gates/execute.go) runs zero steps for it and still prints
 //     "PASS <gate>", indistinguishable from a gate that actually ran and
 //     passed (#6149 follow-up item 8 review, P1).
 //   - self_test_triggers requires a distinct, non-empty test_command.

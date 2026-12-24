@@ -374,7 +374,7 @@ case "${cmd}" in
 		# Directory-size and naming gate (issue #6054), pre-commit variant:
 		# judges the directories of the staged files against the merge base.
 		# The commit message does not exist yet, so a growth trailer is only a
-		# note here; pre-push and CI enforce it. See go/cmd/dirgate/README.md.
+		# note here; pre-push and CI enforce it. See go/internal/devcmd/dirgate/README.md.
 		bash "${repo_root}/scripts/verify-dirgate.sh" --pre-commit "$@"
 		exit "$?"
 		;;

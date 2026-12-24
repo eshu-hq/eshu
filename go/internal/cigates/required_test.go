@@ -37,7 +37,7 @@ func TestAllBlockingGates_CoversEveryPathSelectedGate(t *testing.T) {
 	}
 	// A sample of path-selected subsets must each be fully covered.
 	for _, changed := range [][]string{
-		{"go/cmd/ci-gates/await.go"},
+		{"go/internal/devcmd/ci-gates/await.go"},
 		{"docs/public/guides/collector-authoring.md"},
 		{"scripts/verify-performance-evidence.sh"},
 	} {

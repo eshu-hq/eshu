@@ -15,23 +15,26 @@ const (
 	awsSDKConfigPkg   = "ext:github.com/aws/aws-sdk-go-v2/config"
 	awsSDKSTSCredsPkg = "ext:github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	cmdTree           = "go/cmd/..."
+	devcmdTree        = "go/internal/devcmd/..."
 )
 
-// minCmdPackages guards against go/cmd moving and the command-closure check
-// seeing nothing (#12597).
+// minCmdPackages guards against go/cmd or go/internal/devcmd moving and the
+// command-closure check seeing nothing (#12597).
 const minCmdPackages = 40
 
 // commandAWSSDKClosureImports returns findings for every package under
-// go/cmd/... whose production or test import closure reaches the heavy AWS
-// SDK v2 packages (service/..., config, credentials/stscreds), along with the
-// count of checked packages under go/cmd/....
+// go/cmd/... and go/internal/devcmd/... whose production or test import
+// closure reaches the heavy AWS SDK v2 packages (service/..., config,
+// credentials/stscreds), along with the count of checked packages across both
+// trees.
 func (r *repository) commandAWSSDKClosureImports() ([]string, int) {
 	isForbidden := func(imported string) bool {
 		return matches(imported, awsSDKServicePkg) ||
 			matches(imported, awsSDKConfigPkg) ||
 			matches(imported, awsSDKSTSCredsPkg)
 	}
-	cmds := r.subjects(cmdTree)
+	cmds := slices.Concat(r.subjects(cmdTree), r.subjects(devcmdTree))
+	slices.Sort(cmds)
 	var found []string
 	for _, dir := range cmds {
 		pkg := r.packages[dir]
@@ -74,7 +77,7 @@ func TestCmdPackagesDoNotImportAWSSDK(t *testing.T) {
 	}
 	findings, checked := repo.commandAWSSDKClosureImports()
 	if checked < minCmdPackages {
-		t.Fatalf("checked %d packages under %s, want at least %d", checked, cmdTree, minCmdPackages)
+		t.Fatalf("checked %d packages under %s and %s, want at least %d", checked, cmdTree, devcmdTree, minCmdPackages)
 	}
 	for _, finding := range findings {
 		t.Error(finding)
@@ -99,24 +102,27 @@ func expect(t *testing.T, got []string, err error, want string) {
 func TestCommandAWSSDKClosureImportsFixtures(t *testing.T) {
 	t.Parallel()
 	root := writeTree(t, map[string]string{
-		"go/go.mod":                           "module example.test/go\n",
-		"go/cmd/webhook-intake/main.go":       "package main\n\nfunc main() {}\n",
-		"go/cmd/workflow-coordinator/main.go": "package main\n\nfunc main() {}\n",
-		"go/cmd/baz/qux/main.go":              "package main\n\nimport _ \"github.com/aws/aws-sdk-go-v2/service/s3\"\n\nfunc main() {}\n",
-		"go/cmd/cfg-user/main.go":             "package main\n\nimport (\n\t_ \"github.com/aws/aws-sdk-go-v2/config\"\n\t_ \"github.com/aws/aws-sdk-go-v2/credentials/stscreds\"\n)\n\nfunc main() {}\n",
+		"go/go.mod":                             "module example.test/go\n",
+		"go/cmd/webhook-intake/main.go":         "package main\n\nfunc main() {}\n",
+		"go/cmd/workflow-coordinator/main.go":   "package main\n\nfunc main() {}\n",
+		"go/cmd/baz/qux/main.go":                "package main\n\nimport _ \"github.com/aws/aws-sdk-go-v2/service/s3\"\n\nfunc main() {}\n",
+		"go/cmd/cfg-user/main.go":               "package main\n\nimport (\n\t_ \"github.com/aws/aws-sdk-go-v2/config\"\n\t_ \"github.com/aws/aws-sdk-go-v2/credentials/stscreds\"\n)\n\nfunc main() {}\n",
+		"go/internal/devcmd/clean-tool/main.go": "package main\n\nfunc main() {}\n",
+		"go/internal/devcmd/aws-tool/main.go":   "package main\n\nimport _ \"github.com/aws/aws-sdk-go-v2/service/sts\"\n\nfunc main() {}\n",
 	})
 	repo, err := loadRepository(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, checked := repo.commandAWSSDKClosureImports()
-	if checked != 4 {
-		t.Fatalf("checked = %d, want 4", checked)
+	if checked != 6 {
+		t.Fatalf("checked = %d, want 6", checked)
 	}
 	want := []string{
 		"go/cmd/baz/qux/main.go:3 imports ext:github.com/aws/aws-sdk-go-v2/service/s3",
 		"go/cmd/cfg-user/main.go:4 imports ext:github.com/aws/aws-sdk-go-v2/config",
 		"go/cmd/cfg-user/main.go:5 imports ext:github.com/aws/aws-sdk-go-v2/credentials/stscreds",
+		"go/internal/devcmd/aws-tool/main.go:3 imports ext:github.com/aws/aws-sdk-go-v2/service/sts",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("findings = %q, want %q", got, want)

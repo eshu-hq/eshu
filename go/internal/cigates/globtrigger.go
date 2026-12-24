@@ -274,7 +274,7 @@ func (t *trackedPaths) matchesAny(pattern string) bool {
 
 // hasGlobTrigger reports whether any gate carries a non-literal trigger. It
 // gates the enumeration: a registry of purely literal triggers (and the
-// gates-less fixtures cmd/ci-gates validates) needs no tracked path set, and
+// gates-less fixtures internal/devcmd/ci-gates validates) needs no tracked path set, and
 // must not fail merely because it was pointed at a tree git does not track.
 func (r *Registry) hasGlobTrigger() bool {
 	for _, g := range r.Gates {

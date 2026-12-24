@@ -152,7 +152,7 @@ class RecordTest(unittest.TestCase):
 
     def test_a_report_with_null_commands_still_records(self) -> None:
         # ci-gates marshals a nil command list as `null` when no gate was
-        # selected (go/cmd/ci-gates/run_report.go); iterating it crashed the
+        # selected (go/internal/devcmd/ci-gates/run_report.go); iterating it crashed the
         # recorder and dropped the whole run.
         (self.dir / "gates.json").write_text('{"schema_version": "v1", "commands": null}')
         result = self.record()

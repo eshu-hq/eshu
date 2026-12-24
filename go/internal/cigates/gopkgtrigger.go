@@ -68,7 +68,7 @@ var goPackageSubcommands = map[string]struct{}{
 // mcp-test-suite each run `go test` on the tool-catalog packages, selected
 // by their `go/**` trigger.
 // #6054 raised this from 26 to 27: go-dir-gate's local.test_command now runs
-// `go test ./cmd/dirgate/` (the derived-ratchet gate replaced the shell mirror),
+// `go test ./internal/devcmd/dirgate/` (the derived-ratchet gate replaced the shell mirror),
 // and the row carries `go/**` as a trigger.
 // #7859 raised this from 27 to 28: slim-migration-uniqueness runs
 // `go test ./internal/storage/postgres/migrations/`, selected by that
@@ -102,14 +102,14 @@ var goPackageSubcommands = map[string]struct{}{
 // #12036 raised this from 29 to 30: agents-invariants runs `go test` on
 // ./internal/invariants, selected by its `go/**` trigger.
 // #12130 raised this from 30 to 31: review-attest-pre-push runs `go test` on
-// ./internal/review/attestation and ./cmd/ci-gates.
+// ./internal/review/attestation and ./internal/devcmd/ci-gates.
 // #12384 raised this from 31 to 32: go-lint's local.test_command now also runs
 // `go test -count=1 .` from tools/golangci-lint-eshu (the `.` package argument
 // resolves to the working directory), and the row carries
 // "tools/golangci-lint-eshu/**" as a trigger.
 // #12612 raised this from 32 to 33: the restored heredoc-budget row runs
-// `go run ./cmd/heredoc-budget` (and its package test as the self-test), and
-// the row carries `go/cmd/heredoc-budget/**` as a trigger.
+// `go run ./internal/devcmd/heredoc-budget` (and its package test as the self-test), and
+// the row carries `go/internal/devcmd/heredoc-budget/**` as a trigger.
 const goPackageGateCount = 32
 
 // argTrimCutset strips shell punctuation that can adhere to a token once a

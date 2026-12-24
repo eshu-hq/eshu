@@ -3,7 +3,7 @@
 # the ordered registry fragments. Never commit these views as a second registry.
 ci_gates_fragment_paths() {
   local root="$1" repo="$2"
-  (cd "${repo}/go" && go run ./cmd/ci-gates fragments --registry "${root}")
+  (cd "${repo}/go" && go run ./internal/devcmd/ci-gates fragments --registry "${root}")
 }
 
 ci_gates_flat_view() {
@@ -44,7 +44,7 @@ ci_gates_flat_view() {
     rm -f "${body}" "${flat}"
     return 1
   fi
-  if ! (cd "${code_repo}/go" && go run ./cmd/ci-gates compare --left "${root}" --right "${flat}" >/dev/null); then
+  if ! (cd "${code_repo}/go" && go run ./internal/devcmd/ci-gates compare --left "${root}" --right "${flat}" >/dev/null); then
     rm -f "${body}" "${flat}"
     return 1
   fi

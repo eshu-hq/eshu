@@ -131,7 +131,7 @@ cp "${repo_root}/scripts/lib/test-pre-enqueue-check-fake-ci-gates.sh" "${work}/b
 chmod +x "${work}/bin/ci-gates"
 # The check script reads the ruleset-required set from ci-gates (#9094); the
 # fake serves the per-case lists. One case below unsets this to run the real
-# `go run ./cmd/ci-gates` against specs/ci-gates.v1.yaml.
+# `go run ./internal/devcmd/ci-gates` against specs/ci-gates.v1.yaml.
 export PRE_ENQUEUE_CI_GATES="${work}/bin/ci-gates"
 # The publish skill's check-shape.sh is installed by the eshu-agent-kit and is
 # not present where this runs in CI, so a fake serves the same contract

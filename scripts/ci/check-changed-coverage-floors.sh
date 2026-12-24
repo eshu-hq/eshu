@@ -114,6 +114,16 @@ fi
 sed -n '/^env_gated:$/,/^packages:$/p' "${floors}" |
 	sed -n 's/^  - //p' >"${tmp_root}/gated.txt"
 
+has_go_files() {
+	local dir="$1"
+	local f
+	[[ -d "${dir}" ]] || return 1
+	for f in "${dir}"/*.go; do
+		[[ -e "${f}" ]] && return 0
+	done
+	return 1
+}
+
 test_pkgs=()
 changed_pkgs=()
 while IFS= read -r reldir || [[ -n "${reldir}" ]]; do
@@ -121,9 +131,15 @@ while IFS= read -r reldir || [[ -n "${reldir}" ]]; do
 	if [[ "${reldir}" == "." ]]; then
 		import="${module}"
 		relpkg="."
+		pkg_dir="${repo_root}/go"
 	else
 		import="${module}/${reldir}"
 		relpkg="./${reldir}"
+		pkg_dir="${repo_root}/go/${reldir}"
+	fi
+	if ! has_go_files "${pkg_dir}"; then
+		printf 'check-changed-coverage-floors: SKIP %s (no .go files remain at HEAD)\n' "${import}"
+		continue
 	fi
 	if grep -Fxq -- "${import}" "${tmp_root}/gated.txt"; then
 		printf 'check-changed-coverage-floors: SKIP %s is env_gated (hermetic job does not test it)\n' "${import}"
@@ -134,7 +150,7 @@ while IFS= read -r reldir || [[ -n "${reldir}" ]]; do
 done <"${tmp_root}/rel-dirs.txt"
 
 if [[ "${#test_pkgs[@]}" -eq 0 ]]; then
-	printf 'check-changed-coverage-floors: only env_gated packages changed; nothing to check\n'
+	printf 'check-changed-coverage-floors: no testable changed packages remain; nothing to check\n'
 	exit 0
 fi
 

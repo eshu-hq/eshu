@@ -449,7 +449,7 @@ New in #6054. The `dirgate` job.
       #
       # setup-go sets cache: false. The Go module cache is not needed for `go run`
       # of the tool, and the prewarm-ordering check rejects a caching setup-go step
-      # whose dependency path it cannot resolve. `go test ./cmd/dirgate/` does fetch
+      # whose dependency path it cannot resolve. `go test ./internal/devcmd/dirgate/` does fetch
       # gopkg.in/yaml.v3 for the workflow test, a few small modules, uncached.
 ```
 

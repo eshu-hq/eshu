@@ -117,7 +117,7 @@ repos:
       # blind spot filename-stutter's parent-repeat check and dirgate's
       # file-placement check both miss: a brand-new directory whose OWN name
       # glues two full words together (workloadinstance, iamcantargets,
-      # taghistory all landed uncaught). See go/cmd/naming-glue-gate/doc.go
+      # taghistory all landed uncaught). See go/internal/devcmd/naming-glue-gate/doc.go
       # for why this needs a model rather than a maintained word list, and
       # README.md there for why it fails open on a missing key or API error
       # (an infrastructure problem, not a naming violation) and stays
@@ -270,7 +270,7 @@ repos:
         # specs/ci-gates.d/ holds every gate row, and scripts/ holds the commands and
         # the modules they import, so an edit or a new module there runs the drift
         # check at commit time (#9615); about 1.5 s warm.
-        files: '^(specs/ci-gates\.v1\.yaml|specs/ci-gates\.d/.*|specs/trivy-skip-dirs\.txt|specs/ci-docs-set-patterns\.txt|specs/ci-docs-lockstep-paths\.txt|go/internal/cigates/.*|go/cmd/ci-gates/.*|\.pre-commit-config\.yaml|scripts/.*|\.github/workflows/.*\.ya?ml|\.github/leaf-code-filter\.yml|\.github/leaf-lockstep-filter\.yml|\.github/leaf-query-plan-filter\.yml|\.github/leaf-go-core-filter\.yml)$'
+        files: '^(specs/ci-gates\.v1\.yaml|specs/ci-gates\.d/.*|specs/trivy-skip-dirs\.txt|specs/ci-docs-set-patterns\.txt|specs/ci-docs-lockstep-paths\.txt|go/internal/cigates/.*|go/internal/devcmd/ci-gates/.*|\.pre-commit-config\.yaml|scripts/.*|\.github/workflows/.*\.ya?ml|\.github/leaf-code-filter\.yml|\.github/leaf-lockstep-filter\.yml|\.github/leaf-query-plan-filter\.yml|\.github/leaf-go-core-filter\.yml)$'
         pass_filenames: false
         require_serial: true
 

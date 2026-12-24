@@ -54,7 +54,7 @@ run_remote_validation_k8s_case() {
 	while IFS='|' read -r trigger representative; do
 		selection="$(
 			printf '%s\n' "${representative}" |
-				(cd "${repo_root}/go" && go run ./cmd/ci-gates select \
+				(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
 					--registry "${registry}" --tier pre-pr --paths-from - --explain)
 		)"
 		if printf '%s\n' "${selection}" |
@@ -78,7 +78,7 @@ K8S_PROOF_PATHS
 	fixture='tests/fixtures/governance_k8s_two_team_proof/good/provenance.json'
 	selection="$(
 		printf '%s\n' "${fixture}" |
-			(cd "${repo_root}/go" && go run ./cmd/ci-gates select \
+			(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
 				--registry "${registry}" --tier pre-pr --paths-from - --explain)
 	)"
 	if printf '%s\n' "${selection}" |

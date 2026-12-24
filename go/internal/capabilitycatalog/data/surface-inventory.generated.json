@@ -2800,11 +2800,6 @@
     },
     {
       "category": "command",
-      "name": "ci-gates",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
       "name": "collector-component-extension",
       "readiness": "implemented"
     },
@@ -2845,16 +2840,6 @@
     },
     {
       "category": "command",
-      "name": "dirgate",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
-      "name": "doc-comment-lint",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
       "name": "docs-cli-env-refs",
       "readiness": "implemented"
     },
@@ -2881,11 +2866,6 @@
     {
       "category": "command",
       "name": "golden-corpus-gate",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
-      "name": "heredoc-budget",
       "readiness": "implemented"
     },
     {
@@ -2939,22 +2919,12 @@
     },
     {
       "category": "command",
-      "name": "naming-glue-gate",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
       "name": "parser-admission-doc",
       "readiness": "implemented"
     },
     {
       "category": "command",
       "name": "payload-usage-manifest",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
-      "name": "pr-watch",
       "readiness": "implemented"
     },
     {

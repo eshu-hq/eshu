@@ -6,7 +6,7 @@ change regardless of surface.
 
 | If you touched | Minimum verification |
 | --- | --- |
-| CI gate registry (`specs/ci-gates.v1.yaml`), `internal/cigates`, `cmd/ci-gates`, `.pre-commit-config.yaml`, `scripts/dev/pre-pr.sh`, or `.github/workflows/*` | `cd go && go test ./internal/cigates ./cmd/ci-gates -count=1`, `bash scripts/verify-ci-gates-registry.sh --drift`, and `bash scripts/test-verify-ci-gates-registry.sh` |
+| CI gate registry (`specs/ci-gates.v1.yaml`), `internal/cigates`, `internal/devcmd/ci-gates`, `.pre-commit-config.yaml`, `scripts/dev/pre-pr.sh`, or `.github/workflows/*` | `cd go && go test ./internal/cigates ./internal/devcmd/ci-gates -count=1`, `bash scripts/verify-ci-gates-registry.sh --drift`, and `bash scripts/test-verify-ci-gates-registry.sh` |
 | Answer-quality scorecard criteria, CLI, or docs | `cd go && go test ./internal/answerquality -count=1`, `cd go && go test ./cmd/eshu -run 'TestAnswerQualityScorecardCommand' -count=1`, and the docs build |
 | Ask Eshu answer path, guardrail, or local proof | `scripts/test-verify-ask-eshu-local-proof.sh`, `scripts/verify-ask-eshu-local-proof.sh`, and the docs build (see [Ask Eshu Local Proof](ask-eshu-local-proof.md)) |
 | Competitive parity gate criteria, CLI, or docs | `cd go && go test ./internal/competitiveparity -count=1`, `cd go && go test ./cmd/eshu -run 'TestCompetitiveParity|TestRootCommandIncludesCompetitiveParity' -count=1`, `cd go && go run ./cmd/eshu competitive-parity validate --repo-root .. --json`, and the docs build |

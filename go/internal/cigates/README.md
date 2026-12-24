@@ -1,6 +1,6 @@
 # cigates
 
-`cigates` is the typed core of the CI gate registry ([#4213](https://github.com/eshu-hq/eshu/issues/4213), drift [#4220](https://github.com/eshu-hq/eshu/issues/4220)). It provides the loader, selector, validator, drift checker, and glob matcher that back the `cmd/ci-gates` CLI and the `scripts/dev/select-gates.sh` / `scripts/dev/run-selected-gates.sh` wrappers.
+`cigates` is the typed core of the CI gate registry ([#4213](https://github.com/eshu-hq/eshu/issues/4213), drift [#4220](https://github.com/eshu-hq/eshu/issues/4220)). It provides the loader, selector, validator, drift checker, and glob matcher that back the `internal/devcmd/ci-gates` CLI and the `scripts/dev/select-gates.sh` / `scripts/dev/run-selected-gates.sh` wrappers.
 
 Workflow ownership follows executable `run:` steps in directly invoked local composite actions. Nested local actions are rejected with both action names, so unsupported nesting cannot hide a script from the ownership check.
 
@@ -188,14 +188,14 @@ What the harness does not cover is written down on `EvaluatePublisher` itself:
 the shell flags it runs under, the environment it does not model, the `gh`
 spellings a bash function cannot intercept (all of which fail closed, because
 PATH holds nothing), and the fact that GitHub's API is not modelled at all.
-`cmd/ci-gates` uses the same harness through `TerminalPublisherRun` and
+`internal/devcmd/ci-gates` uses the same harness through `TerminalPublisherRun` and
 `EvaluatePublisher` rather than keeping a second copy, so there is one
 mechanism to defeat rather than two that can be defeated separately -- which
 is precisely how round 4's finding got through.
 
 `error` still blocks the merge, so the carve-out changes what
 the status says, not whether it holds the PR. The classification itself lives
-in `cmd/ci-gates`; this package only holds the publisher to the arm it implies.
+in `internal/devcmd/ci-gates`; this package only holds the publisher to the arm it implies.
 `DriftCheck` rejects an
 aggregator that runs directly on pull-request code, lacks serialized per-head
 concurrency and first-step invalidation, lacks the declared source, uses

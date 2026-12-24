@@ -220,7 +220,7 @@ step_race() {
 		case "${seen}" in *" ${rel} "*) continue ;; esac
 		seen="${seen}${rel} "
 		dirs+=("${rel}")
-	done < <(changed_go_files | ( cd "${go_dir}" && go run ./cmd/ci-gates uncovered \
+	done < <(changed_go_files | ( cd "${go_dir}" && go run ./internal/devcmd/ci-gates uncovered \
 		--registry "${repo_root}/specs/ci-gates.v1.yaml" --category race --tier pre-pr --paths-from - ) )
 	if [[ ${#dirs[@]} -eq 0 ]]; then
 		printf 'scoped race: no changed Go packages outside the registry race gates\n'

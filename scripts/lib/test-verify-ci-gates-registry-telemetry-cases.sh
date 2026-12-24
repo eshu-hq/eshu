@@ -29,7 +29,7 @@ check_telemetry_coverage_trigger_parity() {
 		'scripts/test-verify-telemetry-coverage.sh'; do
 		telemetry_selection="$(
 			printf '%s\n' "${telemetry_input}" |
-				(cd "${repo_root}/go" && go run ./cmd/ci-gates select \
+				(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
 					--registry "${registry}" --tier pre-pr --paths-from - --explain)
 		)"
 		printf '%s\n' "${telemetry_selection}" |

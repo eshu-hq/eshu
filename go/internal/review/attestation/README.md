@@ -37,7 +37,7 @@ The package exposes the contract in `doc.go`.
 | `orders/` | Owner-order tokens: grammar, consume, terminal mint (see its README) |
 | `testrepo/` | Scratch git repositories for the tests of `lanes/` and `orders/` |
 
-`lanes/` and `orders/` import this package. `go/cmd/ci-gates` wires them into
+`lanes/` and `orders/` import this package. `go/internal/devcmd/ci-gates` wires them into
 `PrePushDeps`, so this package never imports them.
 
 ## Decision flow

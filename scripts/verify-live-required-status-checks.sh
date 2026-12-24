@@ -42,7 +42,7 @@ if [[ -n "${expected_source}" ]]; then
 else
 	(
 		cd "${repo_root}/go"
-		go run ./cmd/ci-gates contexts --registry "${registry_path}" --ruleset-only --json
+		go run ./internal/devcmd/ci-gates contexts --registry "${registry_path}" --ruleset-only --json
 	) >"${tmp_dir}/expected-source.json"
 fi
 

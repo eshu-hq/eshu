@@ -93,7 +93,7 @@ usage() {
 		'  PRE_ENQUEUE_REPO      owner/name override (default: gh repo view)' \
 		'  PRE_ENQUEUE_REMOTE    git remote to fetch from (default: origin)' \
 		'  PRE_ENQUEUE_CI_GATES  ci-gates command, split on whitespace with no quoting' \
-		'                        (default: go -C <repo>/go run ./cmd/ci-gates)' \
+		'                        (default: go -C <repo>/go run ./internal/devcmd/ci-gates)' \
 		'  PRE_ENQUEUE_REGISTRY  registry path (default: <repo>/specs/ci-gates.v1.yaml)' \
 		'  PRE_ENQUEUE_CHECK_SHAPE  check-shape.sh path (default: the kit-installed' \
 		'                        .claude/skills/eshu-publish or .agents/skills copy in this' \

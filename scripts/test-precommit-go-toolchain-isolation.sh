@@ -8,7 +8,7 @@
 # go/go.mod pins `go 1.26.6`. On a developer host whose own `go` is older (1.26.5
 # at the time of writing), GOTOOLCHAIN=auto re-execs the downloaded 1.26.6
 # toolchain, and that switched process exports GOROOT to every child it spawns —
-# including go/cmd/ci-gates, which shells each gate command out through /bin/sh
+# including go/internal/devcmd/ci-gates, which shells each gate command out through /bin/sh
 # with the environment it inherited.
 #
 # precommit-go.sh's tool installs run from the CALLER's working directory, which
@@ -380,7 +380,7 @@ fi
 # ---------------------------------------------------------------------------
 # The same leak reaches ci-gates commands, not just this script.
 #
-# go/cmd/ci-gates shells each gate command out through /bin/sh with the
+# go/internal/devcmd/ci-gates shells each gate command out through /bin/sh with the
 # environment it inherited, so a gate that runs `go` from a module OUTSIDE go/
 # hits the identical mismatch: the host driver builds against a GOROOT exported
 # by a switched newer toolchain and every package fails with
