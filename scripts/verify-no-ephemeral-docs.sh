@@ -3,7 +3,7 @@
 # files and prevent PR-log evidence markers or PR-changelog H2 sections from
 # being appended to go/**/*.md or docs/public/**/*.md.
 #
-# Enforces four rules on newly added files and newly added lines:
+# Enforces five rules on newly added files and newly added lines:
 #   1. No new files under docs/internal/evidence/, docs/internal/arbiter/,
 #      docs/superpowers/, docs/plans/; no raw .sql packets or fork-ruling /
 #      review-limit / dated-review / implementation-plan / target-tree dumps
@@ -19,6 +19,12 @@
 #      or docs/public/**/*.md (excluding testdata/ and reference/generated/).
 #   4. No newly added code-review round annotations (`review round <N>`,
 #      case-insensitive) inside docs/public/**/*.md (excluding generated/).
+#   5. No newly added raw tracker references (`#NNNN` or `owner/repo#NNNN`)
+#      inside the hand-maintained metric catalogs
+#      docs/public/reference/telemetry/metrics*.md. Operators read these
+#      tables; a bare issue number tells them nothing. The generated
+#      environment-variable reference gets the same guarantee from its
+#      renderer (go/internal/envregistry publicText).
 #
 # Proof belongs in the GitHub PR description or CI workflow artifacts. Arbiter
 # rulings and extraction checklists belong in GitHub issue comments.
@@ -66,6 +72,8 @@ trap 'rm -rf "$tmp_dir"' EXIT
 marker_re='(^|[[:space:]])[*_]*(Performance Evidence|Benchmark Evidence|No-Regression Evidence|Observability Evidence|No-Observability-Change)([[:space:]]*(\([^()]*\)|\[[^\[\]]*\]))?[*_]*[[:space:]]*:'
 heading_re='^##[[:space:]]+((Evidence|Evidence Notes|Current Hot-Path Evidence|Move evidence|Runtime Scaffolding Evidence|Performance Evidence)[[:space:]]*$|.*#[0-9]{3,5}([^0-9]|$))'
 review_round_re='\breview[[:space:]_-]+round[[:space:]_-]+[0-9]+\b'
+issue_ref_re='(^|[^[:alnum:]_&/-])([[:alnum:]_.-]+/[[:alnum:]_.-]+)?#[0-9]{3,6}([^0-9]|$)'
+issue_ref_msg='added raw tracker reference in a public metric catalog; describe the behavior instead of citing an issue number'
 
 failures=0
 fail_msg() {
@@ -91,6 +99,13 @@ is_public_markdown() {
   case "$rel" in
     docs/public/reference/generated/*|docs/public/reference/env-registry/*|*/testdata/*|*/generated/*) return 1 ;;
     docs/public/*.md) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+is_metric_catalog_markdown() {
+  case "$1" in
+    docs/public/reference/telemetry/metrics*.md) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -177,6 +192,17 @@ scan_added_lines_for_file() {
       fail_msg "${rel}: added code-review round annotation in public docs; keep internal review-round shorthand out of docs/public/"
     elif [ "$rg_rc" -gt 1 ]; then
       printf 'verify-no-ephemeral-docs: rg failed scanning review-round markers in %s (exit %s)\n' "$rel" "$rg_rc" >&2
+      exit 2
+    fi
+  fi
+
+  if is_metric_catalog_markdown "$rel"; then
+    rg_rc=0
+    rg --no-config -q -e "$issue_ref_re" "$scan_file" || rg_rc=$?
+    if [ "$rg_rc" -eq 0 ]; then
+      fail_msg "${rel}: ${issue_ref_msg}"
+    elif [ "$rg_rc" -gt 1 ]; then
+      printf 'verify-no-ephemeral-docs: rg failed scanning tracker references in %s (exit %s)\n' "$rel" "$rg_rc" >&2
       exit 2
     fi
   fi
@@ -296,6 +322,26 @@ else
             fail_msg "${hit_file}: added code-review round annotation in public docs; keep internal review-round shorthand out of docs/public/"
           fi
         done <"$rr_names"
+      fi
+
+      # Check raw tracker references in the public metric catalogs.
+      ref_hits="${tmp_dir}/issue-ref-hits.txt"
+      ref_tab_re="^[^${tab}]+${tab}.*${issue_ref_re}"
+      rg_rc=0
+      rg --no-config --no-filename --no-line-number -e "$ref_tab_re" "$added_md" >"$ref_hits" || rg_rc=$?
+      if [ "$rg_rc" -gt 1 ]; then
+        printf 'verify-no-ephemeral-docs: rg failed scanning added tracker references (exit %s)\n' "$rg_rc" >&2
+        exit 2
+      fi
+      if [ -s "$ref_hits" ]; then
+        ref_names="${tmp_dir}/issue-ref-names.txt"
+        awk -F'\t' '{ print $1 }' "$ref_hits" | sort -u >"$ref_names"
+        while IFS= read -r hit_file; do
+          [ -n "$hit_file" ] || continue
+          if is_metric_catalog_markdown "$hit_file"; then
+            fail_msg "${hit_file}: ${issue_ref_msg}"
+          fi
+        done <"$ref_names"
       fi
     fi
   fi

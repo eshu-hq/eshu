@@ -67,6 +67,14 @@ cover.
 3. Run `go test ./internal/envregistry -count=1`. If you added a variable read
    in a `coreScanFiles` file, the coverage test enforces it is declared.
 
+Descriptions may cite tracker numbers for maintainers. The renderer passes
+each description through `publicText` (`public_text.go`), which drops raw
+issue references such as `(#7047)` or `eshu-hq/eshu#8877` together with the
+planning labels that travel with them (`Stage 2B`, `PR3b-2`, `item 3`,
+review-ruling labels). `TestRenderedReferenceCarriesNoTrackerReferences`
+fails if a rendered page still carries one, so write descriptions that read
+correctly once the reference is removed.
+
 The checked-in reference is also guarded by
 `bash scripts/verify-env-registry-doc.sh` and its hermetic mirror
 `bash scripts/test-generate-env-registry-doc.sh`. The verifier fails when

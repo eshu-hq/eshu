@@ -67,5 +67,5 @@ change regardless of surface.
 | New or changed telemetry registration, pipeline stage, or `docs/internal/observability/telemetry-coverage.md` row (the X2 coverage gate) | `scripts/test-verify-telemetry-coverage.sh` and `scripts/verify-telemetry-coverage.sh` |
 | New or changed operator dashboard, dashboard panel, or `docs/public/observability/dashboards/eshu-operator-overview.json` (the X4 dashboard generator) | `scripts/test-generate-operator-dashboard.sh` and `scripts/generate-operator-dashboard.sh` (re-generates the committed dashboard JSON; the test mirror asserts the committed artifact matches) |
 | Go source, comments, package contracts, or generated docs | `cd go && golangci-lint run ./...` |
-| Root marketing site (Cloudflare Pages) | `npm test` (unit) plus `npm run site:review` (desktop + mobile browser gate documented in the repo-root `CLOUDFLARE_PAGES.md`) |
+| Root marketing site (Cloudflare Pages) | `npm test` (unit) plus `npm run site:review` (desktop + mobile browser gate documented in the `docs/internal/cloudflare-pages.md`) |
 | Repo hygiene gates | `git diff --check` |

@@ -49,24 +49,10 @@ size and machine speed.
    docker compose up --build
    ```
 
-4. In another terminal, point the host CLI at the Compose stores if you want to
-   launch another scan from your shell (Neo4j is the supported canonical
-   deployment backend):
-
-   ```bash
-   export ESHU_GRAPH_BACKEND=neo4j
-   export NEO4J_URI=bolt://localhost:7687
-   export NEO4J_USERNAME=neo4j
-   export NEO4J_PASSWORD=change-me
-   export DEFAULT_DATABASE=neo4j
-   export ESHU_NEO4J_DATABASE=neo4j
-   export ESHU_POSTGRES_DSN=postgresql://eshu:change-me@localhost:15432/eshu
-   export ESHU_CONTENT_STORE_DSN=postgresql://eshu:change-me@localhost:15432/eshu
-   ```
-
-   If you are running the local NornicDB compatibility overlay instead of Neo4j,
-   set `ESHU_GRAPH_BACKEND=nornicdb`, `DEFAULT_DATABASE=nornic`, and
-   `ESHU_NEO4J_DATABASE=nornic`.
+4. Optional: to launch another scan from your shell instead of waiting for
+   the Compose bootstrap, open another terminal and point the host CLI at the
+   Compose stores with the environment block in
+   [Host CLI into Compose stores](../use/index-repositories.md#host-cli-into-compose-stores).
 
 5. Run a scan and wait for readiness:
 
@@ -90,13 +76,11 @@ The exact counts depend on the repository set.
 
 ## Failure Hints
 
-- If repositories are missing, confirm each selected directory exists under
-  `ESHU_FILESYSTEM_HOST_ROOT`.
-- If Compose cannot mount the path, use an absolute non-symlinked path visible
-  to Docker.
-- If indexing is slow, create a discovery advisory before changing timeouts or
-  worker counts.
-- If generated or vendored files dominate the scan, add `.eshuignore` rules.
+- Repositories missing, or Compose cannot mount the path:
+  [Compose mount problems](../operate/troubleshooting.md#compose-mount-problems).
+- Indexing is slow, or generated and vendored files dominate the scan:
+  [Slow or noisy repositories](../operate/troubleshooting.md#slow-or-noisy-repositories)
+  and [.eshuignore](../reference/eshuignore.md).
 
 ## Read Next
 

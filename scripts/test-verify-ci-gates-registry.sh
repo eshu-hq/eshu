@@ -238,6 +238,18 @@ scripts_tree_gates="$(
 [[ "${scripts_tree_gates}" -gt "${pr_wide_gates}" ]] ||
 	fail "a scripts/ path must select more gates than a PR-wide path (scripts-file-cap)"
 
+# A Markdown path under docs/internal/ also selects the docs-tree gates
+# (markdown-file-cap, docs-build-changed, no-ephemeral-docs, and the like), so
+# the Cloudflare Pages runbook there selects its surface gate plus that set.
+docs_internal_md_gates="$(
+	printf 'docs/internal/zz-docs-tree-probe.md\n' |
+		(cd "${repo_root}/go" && go run ./cmd/ci-gates select \
+			--registry "${registry}" --tier pre-push --paths-from - --explain) |
+		rg --count '^SELECTED[[:space:]]+' || true
+)"
+[[ "${docs_internal_md_gates}" -gt "${pr_wide_gates}" ]] ||
+	fail "a docs/internal Markdown path must select more gates than a PR-wide path (docs-tree gates)"
+
 for sql_fixture in \
 	'scripts/lib/console-retained-create-proof-schema.sql' \
 	'scripts/lib/console-retained-verify-public-identity.sql'; do
@@ -285,15 +297,17 @@ select_explain() {
 			--registry "${registry}" --tier pre-push --paths-from - --explain)
 }
 
-for cloudflare_input in '.nvmrc' 'CLOUDFLARE_PAGES.md'; do
+for cloudflare_input in '.nvmrc' 'docs/internal/cloudflare-pages.md'; do
 	require_inventory_path_line "${frontend_pull_request_paths}" "${cloudflare_input}" \
 		"frontend pull_request paths omit Cloudflare Pages input"
 	require_path_line "${frontend_site_gate}" "${cloudflare_input}" \
 		"frontend-site registry triggers omit Cloudflare Pages input"
 
 	selection="$(select_explain "${cloudflare_input}")"
-	[[ "$(printf '%s\n' "${selection}" | rg --count '^SELECTED[[:space:]]+' || true)" == "$((1 + pr_wide_gates))" ]] ||
-		fail "Cloudflare Pages input must select its surface gate plus the ${pr_wide_gates} PR-wide gate(s) (${cloudflare_input})"
+	baseline_gates="${pr_wide_gates}"
+	[[ "${cloudflare_input}" == docs/internal/*.md ]] && baseline_gates="${docs_internal_md_gates}"
+	[[ "$(printf '%s\n' "${selection}" | rg --count '^SELECTED[[:space:]]+' || true)" == "$((1 + baseline_gates))" ]] ||
+		fail "Cloudflare Pages input must select its surface gate plus the ${baseline_gates} baseline gate(s) for its tree (${cloudflare_input})"
 	printf '%s\n' "${selection}" |
 		rg '^SELECTED[[:space:]]+frontend-site[[:space:]]' >/dev/null ||
 		fail "Cloudflare Pages input did not select frontend-site (${cloudflare_input})"

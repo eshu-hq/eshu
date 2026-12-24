@@ -43,7 +43,10 @@ It can ingest and correlate:
 
 - source symbols, imports, calls, references, inheritance, complexity,
   dead-code candidates, control/data flow, and structural fingerprints across
-  22 source languages
+  20 programming languages (C, C++, C#, Dart, Elixir, Go, Groovy, Haskell,
+  Java, JavaScript, Kotlin, Perl, PHP, Python, Ruby, Rust, Scala, SQL, Swift,
+  and TypeScript, including TSX); see the
+  [parser support matrix](languages/support-maturity.md)
 - Terraform/HCL, Terragrunt, Kubernetes, Helm, Kustomize, CloudFormation,
   ArgoCD, Flux, Crossplane, and Docker Compose configuration
 - dependencies across 13+ package ecosystems, container images from 7 registries
@@ -64,10 +67,10 @@ It can ingest and correlate:
 - cross-repo references such as module sources, image names, repository URLs,
   deployment config, and shared resources
 
-The same query and truth model is exposed through 194 read-only MCP tools (with
-context-saving `router` modes), 296 HTTP API routes, 41 CLI command families,
-and a 42-page self-hosted Console with built-in OIDC/SAML/GitHub SSO, TOTP MFA,
-RBAC, and audit logs.
+The same query and truth model is exposed through 219 read-only MCP tools (a
+`router` surface collapses them into `find_tool` and `call_tool` to save
+context), the HTTP API, the `eshu` CLI, and a self-hosted Console with built-in
+OIDC/SAML/GitHub SSO, TOTP MFA, RBAC, and audit logs.
 
 ## Questions It Helps With
 
@@ -93,9 +96,16 @@ label that boundary instead of pretending every answer is exact. See
 - collectors observe source truth and emit versioned facts
 - Postgres stores facts, queues, content, status, and recovery state
 - reducers admit evidence, correlate it, and materialize graph truth
-- Neo4j is the supported canonical graph backend; NornicDB is secondary and
-  not supported for deployment (decision #7331)
-- handlers and MCP tools read through bounded query contracts
+- Neo4j is the supported canonical graph backend; NornicDB is a local
+  development store and is not supported for deployment
+- the core read API, `eshu-core-api`, answers bounded queries from Postgres
+  and Neo4j
+- the MCP server (`eshu-mcp-server`) and the satellite HTTP API (`eshu-api`)
+  forward reads to that API, and the Console and CLI call the HTTP API; the
+  MCP server holds no database connection of its own
+
+New to these terms? The [Glossary](glossary.md) defines fact, reducer,
+projection, claim, fencing token, blast radius, and the rest in plain English.
 
 Backends are supported only when they satisfy Eshu's capability contract for the
 target profile. Start with [Architecture](architecture.md),

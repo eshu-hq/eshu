@@ -214,6 +214,32 @@ test_commented_nav_entries_do_not_hide_orphan() {
   assert_contains "metadata check passed" "${out}"
 }
 
+test_not_in_nav_pages_pass_without_menu_entry() {
+  local root="${tmp_root}/not-in-nav"
+  local out="${tmp_root}/not-in-nav.out"
+  seed_repo "${root}"
+  write_doc "${root}" "reference/runbook.md" "reference" "false" "false"
+  write_doc "${root}" "reference/runbook/step-one.md" "reference" "false" "false"
+  write_doc "${root}" "reference/legacy-backend-tuning.md" "reference" "false" "false"
+  write_doc "${root}" "reference/still-orphaned.md" "reference" "false" "false"
+  printf 'not_in_nav: |\n  /reference/runbook.md\n  /reference/runbook/\n  # a comment line\n  /reference/legacy-backend-*.md\n' >>"${root}/docs/mkdocs.yml"
+  if run_verifier "${root}" "${out}"; then
+    echo "test-docs-catalog: expected a page outside not_in_nav to still fail (RED)" >&2
+    exit 1
+  fi
+  assert_contains "reference/still-orphaned.md: orphaned public page not linked in docs/mkdocs.yml nav" "${out}"
+  if rg -q --fixed-strings "reference/runbook/step-one.md: orphaned" "${out}"; then
+    echo "test-docs-catalog: expected a not_in_nav directory page to pass" >&2
+    cat "${out}" >&2
+    exit 1
+  fi
+
+  rm "${root}/docs/public/reference/still-orphaned.md"
+  run_verifier "${root}" "${out}"
+  assert_contains "metadata check passed" "${out}"
+  assert_contains "(3 listed under not_in_nav)" "${out}"
+}
+
 test_valid_catalog_passes
 test_missing_required_file_fails
 test_bad_type_fails
@@ -222,5 +248,6 @@ test_unterminated_metadata_block_fails
 test_orphan_public_page_fails_and_wiring_recovers
 test_missing_mkdocs_yml_fails_closed
 test_commented_nav_entries_do_not_hide_orphan
+test_not_in_nav_pages_pass_without_menu_entry
 
 echo "test-docs-catalog: all tests passed"

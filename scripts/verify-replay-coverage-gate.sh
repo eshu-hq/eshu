@@ -20,7 +20,7 @@
 # Env:
 #   RCOV_REPORT_OUT  report artifact path. Absolute paths are honoured as-is.
 #                    When unset, blocking runs refresh the committed
-#                    replay-coverage-report.json at the repo root, while
+#                    specs/replay-coverage-report.json, while
 #                    advisory runs write a temp file so they cannot rewrite
 #                    the committed report's "blocking": true back to false.
 set -euo pipefail
@@ -50,7 +50,7 @@ tmp_report=""
 if [[ -n "${RCOV_REPORT_OUT:-}" ]]; then
 	report_out="${RCOV_REPORT_OUT}"
 elif [[ -n "${blocking}" ]]; then
-	report_out="replay-coverage-report.json"
+	report_out="specs/replay-coverage-report.json"
 else
 	report_out="$(mktemp "${TMPDIR:-/tmp}/replay-coverage-report.XXXXXX")"
 	tmp_report="${report_out}"
@@ -85,7 +85,7 @@ fi
 (cd go && go_test_run_guard 6 'Test(AuthorizationReplayCoverageContract|SecretsIAMPostureSummaryScopedGrant|AuthMiddlewareWithScopedTokensAllowsSecretsIAMRoutes)' -- ./internal/query -count=1)
 
 # The committed C-7 artifacts: dashboard (docs-discoverable %-covered + gap
-# list) and JSON report (replay-coverage-report.json). The unit proof above
+# list) and JSON report (specs/replay-coverage-report.json). The unit proof above
 # runs TestCommittedDashboardIsCurrent and TestCommittedReportIsCurrent, which
 # render both in memory in blocking mode and compare against the committed
 # bytes, so a stale artifact fails before this point — the in-place refresh

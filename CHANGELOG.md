@@ -1,31 +1,77 @@
 # Changelog
 
-Eshu's release-by-release changelog. Per-version release notes with the full
-set of merged pull requests, verification gates, and runtime evidence live
-under `docs/public/releases/v*.md`. The index of stable releases is at
-`docs/public/releases/index.md`. This file is the rolling change log for the
-in-flight release train, the place where a maintainer can find the most
-recent shipped work grouped by feature area.
+Eshu's rolling change log. Every merged pull request adds an entry under
+`## Unreleased`; the highlights at the top summarize what users and operators
+will notice. Tagged release notes live under `docs/public/releases/`, indexed
+at `docs/public/releases/index.md`.
 
 ## Unreleased
 
-### `go/coreserve` `v0.9.28` parent re-pin (`569125d3186e`, 587 migrations)
+### Highlights for users and operators
 
-- **Align `go/coreserve` parent pin to `569125d3186e` (`v0.0.0-20261222160311-569125d3186e`)**
-  (refs [#13145](https://github.com/eshu-hq/eshu/issues/13145), [#13146](https://github.com/eshu-hq/eshu/issues/13146), [#13160](https://github.com/eshu-hq/eshu/issues/13160), [#13173](https://github.com/eshu-hq/eshu/pull/13173)).
-  Carries pure image consumption-key fence gating (#13145, #13167), supply-chain
-  readiness transaction-local `setJITOff`, both-anchor plan fixes, and
-  release-verified OS/Go semver `precise` classification (#13146, #13172,
-  #13170), `package_manifest_consumption_backfill` `domain_family` pruning
-  (#13160, #13161) and drain/backstop/CI/ArgoCD `domain_family` pruning (#13152,
-  #13154), delta-active tfstate discovery overlay (#13173), Stage 2B-1 default-on
-  promotion (#12921, #13164), deferred `ClaimBatch` stale payload probes and
-  `source_heads` optimization (#11941, #13171), `resolved_relationships` Rule A
-  retention (#13162), retirement exclusion from deferred backfill (#13168), and
-  pins `587` embedded migration ledger rows (+4 over `v0.9.27`: `547`–`550`,
-  #11941, #13163, pure concurrent `fact_work_items` / `ingestion_scopes`
-  active-queue index migrations with zero table, column, or grant deltas) with
-  `200` exported names and `go/apilib v0.5.2` unchanged.
+These are the changes most likely to affect you. Each one has a full entry
+further down this section.
+
+- **Deployment assets moved to `eshu-deploy`.** The Helm chart, Docker Compose
+  files, and deployment docs no longer live in this repository. Clone
+  [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) to run Eshu.
+- **The core API starts without an encryption key.** If
+  `ESHU_AUTH_SECRET_ENC_KEY` is unset, `eshu-core-api` now starts in a degraded
+  mode instead of refusing to boot. Writes that need sealed secrets (provider
+  credentials, TOTP enrollment) fail closed until you set the key.
+- **Stricter admin API input.** Admin JSON request bodies now reject unknown
+  fields and trailing data, and `eshu admin facts` flags match the admin API.
+- **Sign-in fixes.** SAML sign-in no longer panics or misreads the NameID on an
+  incomplete assertion, and SAML uses the upstream `crewjam/saml` library again.
+- **Supply-chain answers are more precise.** A VEX statement that names one
+  alias now suppresses the whole advisory group, retracted findings say so in
+  their priority output, and a rejected-only finding no longer takes its CVSS
+  score from the rejected record.
+- **Security alerts scale to large organizations.** Organizations with more
+  than 100 repositories are collected in shards, one failing repository no
+  longer blocks the rest, and an empty answer waits for reconciliation instead
+  of reading as "no alerts".
+- **More dependency sources.** Gradle version catalogs, NuGet central package
+  files, `uv.lock`, pip constraints files, Scala `build.sbt`, `.npmrc` registry
+  URLs, and declared runtime versions (the `engines` and `packageManager`
+  fields of `package.json`, and the `go` and `toolchain` lines of `go.mod`) now
+  become facts. Gradle version selectors are no longer read as exact versions.
+- **Safer stored content.** `.yarnrc.yml` and `*.tfvars` files are stored
+  redacted, and graph or Postgres failures no longer echo statement text,
+  connection targets, or server messages back to callers.
+- **Leaner MCP responses.** Service story, workload and service context, and
+  `trace_deployment_chain` stay inside the MCP response budget by default and
+  offer a drill-down for the full detail.
+
+### `go/coreserve` re-pins (for maintainers)
+
+Each row moves the published `go/coreserve` module to a newer core commit so
+`eshu-api` and `eshu-core-api` serve the same code and expect the same
+database migrations. Deploy the core commit's migrations before, or together
+with, the matching `eshu-api` release. The tracking issue or pull request
+lists everything a re-pin carries.
+
+| `go/coreserve` | Core commit | Embedded migrations | Tracking |
+| --- | --- | --- | --- |
+| `v0.9.28` | `569125d3186e` | 587 | [#13145](https://github.com/eshu-hq/eshu/issues/13145) |
+| `v0.9.27` | `410c937a7830` | 583 | [#13150](https://github.com/eshu-hq/eshu/pull/13150) |
+| `v0.9.25` | `cd94a04f39a6` | 582 | [#13075](https://github.com/eshu-hq/eshu/issues/13075) |
+| `v0.9.23` | `79ea024dea43` | 555 | [#12920](https://github.com/eshu-hq/eshu/issues/12920) |
+| `v0.9.22` | `40e6120c7afb` | 526 | [#12781](https://github.com/eshu-hq/eshu/pull/12781) |
+| `v0.9.21` | `7f5819033046` | 513 | [#12519](https://github.com/eshu-hq/eshu/pull/12519) |
+| `v0.9.20` | `287771d6d959` | 512 | [#12459](https://github.com/eshu-hq/eshu/issues/12459) |
+| `v0.9.19` | `ca144f438a77` | 509 | [#12454](https://github.com/eshu-hq/eshu/issues/12454) |
+| `v0.9.18` | `ea3186af0e61` | 506 | [#12236](https://github.com/eshu-hq/eshu/issues/12236) |
+| `v0.9.17` | `f53e709c884c` | 504 | [#12415](https://github.com/eshu-hq/eshu/issues/12415) |
+| `v0.9.15` | `a785f747707b` | 500 | [#12235](https://github.com/eshu-hq/eshu/issues/12235) |
+| `v0.9.14` | `5bbb7e7a89bd` | 498 | [#12415](https://github.com/eshu-hq/eshu/issues/12415) |
+| `v0.9.13` | `9759df51a618` | 490 | [#12404](https://github.com/eshu-hq/eshu/issues/12404) |
+| `v0.9.12` | `b6c9244e4a0b` | 490 | [#12303](https://github.com/eshu-hq/eshu/issues/12303) |
+| `v0.9.11` | `fe7412f880ed` | 486 | [#12222](https://github.com/eshu-hq/eshu/issues/12222) |
+| `v0.9.10` | `9f4dc03f254b` | 477 | [#12319](https://github.com/eshu-hq/eshu/issues/12319) |
+| `v0.9.9` | `b0ace498de8c` | 476 | [#12319](https://github.com/eshu-hq/eshu/issues/12319) |
+| `v0.9.8` | `887822079957` | 475 | — |
+| `v0.9.7` | `db6deb4e5fa1` | 471 | [#12275](https://github.com/eshu-hq/eshu/issues/12275) |
 
 ### gosec pin moves to `v2.31.0`
 
@@ -36,84 +82,6 @@ recent shipped work grouped by feature area.
   [#11241](https://github.com/eshu-hq/eshu/issues/11241) is gone from every pin
   site. The CI tools image still bakes v2.27.1 until it is rebuilt and
   republished with the new pin.
-
-### `go/coreserve` `v0.9.27` parent re-pin (`410c937a7830`, 583 migrations)
-
-- **Align `go/coreserve` parent pin to `410c937a7830` (`v0.0.0-20261222012913-410c937a7830`)**
-  (refs [#13150](https://github.com/eshu-hq/eshu/pull/13150), [#13147](https://github.com/eshu-hq/eshu/pull/13147), [#13151](https://github.com/eshu-hq/eshu/pull/13151)).
-  Carries the image-ref `$14` advisory gate and `eshu.component.instance.v1`
-  `component_config` unwrap for `vulnerability_intelligence` (#13150, #13144),
-  wait-free search-index retention batches (#13151), Postgres and coordinator
-  fixes (#13141, #13140, #13129, #13133), and pins `583` embedded migration
-  ledger rows (+1 over `v0.9.26`: `546_relationship_generations_active_idx.sql`,
-  #13147, concurrent partial covering index on `relationship_generations` with
-  zero table, column, or grant deltas) with `200` exported names and
-  `go/apilib v0.5.2` unchanged.
-
-### `go/coreserve` `v0.9.25` parent re-pin (`cd94a04f39a6`, 582 migrations)
-
-- **Align `go/coreserve` parent pin to `cd94a04f39a6` (`v0.0.0-20261221152705-cd94a04f39a6`)**
-  (refs [#13075](https://github.com/eshu-hq/eshu/issues/13075), [#13119](https://github.com/eshu-hq/eshu/issues/13119)).
-  Carries OS package target resolution for image-anchored readiness (#13075),
-  tfstate cross-stack and drift evidence `fact_records` pruning by
-  `domain_family` (#13119), `advisory_group_members` advisory filter widening
-  (#13092), `ClaimBatch` single-detoast keys (#13099), runtime-admin OpenAPI
-  Slice 3 contracts and tests (#13083), Gen-1 supports backfill, dirty fence,
-  and readiness-gate retirement with retired dirty/audit table drops in
-  migration `545` (#13107, #13116), and pins `582` embedded migration ledger
-  rows (+6 over `v0.9.24`: `540`–`545`) with `198` exported names and
-  `go/apilib v0.5.2` unchanged. Drops the stale
-  `supply_chain_impact_finding_supports_backfill` readiness assertion from
-  `service_intelligence_wiring_test.go` for the retired gate.
-
-### `go/coreserve` `v0.9.23` parent re-pin (`79ea024dea43`, 555 migrations)
-
-- **Align `go/coreserve` parent pin to `79ea024dea43` (`v0.0.0-20261218160029-79ea024dea43`) and grant `fact_records.domain_family`**
-  (refs [#12920](https://github.com/eshu-hq/eshu/issues/12920), [#11944](https://github.com/eshu-hq/eshu/issues/11944)).
-  Adds `domain_family` to `fact_records` SELECT grants in `CodeFlowReadGrants`,
-  `CodeContentReadGrants`, and `go/internal/core/admin/mutation` probe shapes
-  (`contentProbeShapeGrants`/`shapes_generated.go`) for post-`524`
-  LIST-partitioned `fact_records` and partition-pruned code-flow/content reads,
-  keeps `SecurityFindingsCoverageReadGrants` unchanged, updates live fixtures
-  and fail-closed proofs, narrows `repository_retirements` (`108 -> 105` rows,
-  #12937, #12944), and pins `555` embedded migration ledger rows (+29 over
-  `v0.9.22`: `501`–`528`, including `517b` and `523b`, no `518`) with `196`
-  exported names and `go/apilib v0.5.1`.
-
-### `go/coreserve` `v0.9.22` parent re-pin (`40e6120c7afb`, 526 migrations)
-
-- **Align `go/coreserve` parent pin to `40e6120c7afb` (`v0.0.0-20261214032247-40e6120c7afb`) and `go/apilib v0.5.1`**
-  (refs [#12781](https://github.com/eshu-hq/eshu/pull/12781), [#12788](https://github.com/eshu-hq/eshu/pull/12788), [#12790](https://github.com/eshu-hq/eshu/pull/12790), [#12794](https://github.com/eshu-hq/eshu/pull/12794), [#12797](https://github.com/eshu-hq/eshu/pull/12797), [#12799](https://github.com/eshu-hq/eshu/pull/12799)).
-  Carries auth/setup Wave 1–2: default-tenant SSO discovery and branding
-  (#12774, #12778), built-in authorization catalog roles (#12775), permanent
-  setup seal with `ESHU_SETUP_TOKEN` and reopen-setup CLI (#12776),
-  declarative identity provider reconciliation (#12777), and SSO browser
-  sessions for personal MCP API tokens (#12783), with `526` embedded migration
-  ledger rows (+13 over `v0.9.21`: `489`–`500b`), `go/apilib v0.5.1` (tagged at
-  `40e6120c7afb` for `TerminalFailureAckListFilter.Offset`, #12760), and the
-  exact 195 exported names unchanged.
-
-### `go/coreserve` `v0.9.21` parent re-pin (`7f5819033046`, 513 migrations)
-
-- **Align `go/coreserve` parent pin to `7f5819033046` (`v0.0.0-20261211140133-7f5819033046`)**
-  (refs [#12519](https://github.com/eshu-hq/eshu/pull/12519), [#12514](https://github.com/eshu-hq/eshu/pull/12514), [#12488](https://github.com/eshu-hq/eshu/pull/12488), [#12528](https://github.com/eshu-hq/eshu/pull/12528), [#12534](https://github.com/eshu-hq/eshu/pull/12534)).
-  Carries the single-pass stamped `group_by=management_origin` summary rewrite
-  (#12519), compute posture / remediation progress / Trusted Advisor / SSM EOL
-  surfaces (#12458, #12514), remediation/security-group/Cloudflare edge APIs
-  (#12505), AWS freshness trigger burst-bound deferral migration `488` (#12488,
-  #12516), reducer retraction, warning-coverage reconciliation & advisory-lock
-  fixes (#12526–#12528, #12534), and `513` embedded migration ledger rows (+1
-  over `v0.9.20`: `488`) with the exact 195 exported names unchanged.
-
-### `go/coreserve` `v0.9.20` parent re-pin (`287771d6d959`, 512 migrations)
-
-- **Align `go/coreserve` parent pin to `287771d6d959` (`v0.0.0-20261211050056-287771d6d959`)**
-  (refs [#12459](https://github.com/eshu-hq/eshu/issues/12459), [#12513](https://github.com/eshu-hq/eshu/pull/12513)).
-  Carries the raw `n.uid` impact anchor fix (#12513), cloud `management_origin`
-  origin-inputs satellite migrations `485`–`487` (#12444, #12511), enriched
-  findings/exposure bridges (#12455, #12456), Go `1.26.12` +
-  `klauspost/compress v1.20.2` (#12501, #12512), and `512` embedded migration
-  ledger rows (+3 over `v0.9.19`) with the exact 195 exported names unchanged.
 
 ### Directory gate repair for `go/cmd/reducer`
 
@@ -160,217 +128,6 @@ recent shipped work grouped by feature area.
   wrong code (counting toward lockout) while logging one
   `local identity totp verification skipped; totp secret keyring not
   configured` warning per attempt; recovery-code login is unaffected.
-
-### coreserve re-pin carries degraded nil-keyring startup and strict JSON decoding
-
-- **coreserve re-pins the parent to `db6deb4e5fa1` (`v0.0.0-20261207114903-db6deb4e5fa1`) for `go/coreserve/v0.9.7`**
-  ([#12275](https://github.com/eshu-hq/eshu/issues/12275)). An unset DEK now
-  builds nil-keyring wiring with no error instead of failing startup (#12273),
-  so coreserve consumers start degraded and secret-backed writes fail closed
-  until the DEK is set; a malformed DEK still fails `BuildAuthWiring` with
-  `configure provider secret keyring`. The pin also carries strict JSON request
-  body decoding (#12278), embeds 471 migration ledger rows (+6 over `v0.9.6`:
-  migrations `441`–`446`; a database behind `db6deb4e5fa1` probes
-  `AdminMutationSchemaIncompatible`, so core must migrate to `db6deb4e5fa1`
-  before or alongside booting `v0.9.7`), keeps the exact 195 exported names and
-  `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
-
-### coreserve re-pin to 887822079957 for v0.9.8
-
-- **coreserve re-pins the parent to `887822079957` (`v0.0.0-20261207181353-887822079957`) for `go/coreserve/v0.9.8`**.
-  The pin carries multi-cloud DNS record serving (#12224), enriched
-  cloud/IaC resource listing (#12269, #12223), and advisory-evidence detail
-  projection (#12331) alongside the earlier degraded nil-keyring startup
-  (#12273) and strict JSON request body decoding (#12278).
-  It embeds 475 migration ledger rows (+4 over `v0.9.7`: migrations `447`–`450`;
-  a database behind `887822079957` probes `AdminMutationSchemaIncompatible`,
-  so core must migrate to `887822079957` before or alongside booting `v0.9.8`),
-  keeps the exact 195 exported names and `go/apilib v0.5.0` (no further
-  `go/apilib` change in this pin range), and leaves admin/reader grant
-  manifests unchanged.
-
-### coreserve re-pin to b0ace498de8c for v0.9.9
-
-- **coreserve re-pins the parent from `887822079957` to `b0ace498de8c` (`v0.0.0-20261207193737-b0ace498de8c`) for `go/coreserve/v0.9.9`**
-  ([#12319](https://github.com/eshu-hq/eshu/issues/12319)). The pin carries
-  dynamic active-predicate `RouteWinners` SQL and composite winners index
-  migration `451` (#12313, #12338), `search_file_content` repo-level trigram
-  prefilter and unordered fast path bumping internal
-  `ContentSearchReadAdmission` `v0 -> v1` (`10 -> 12` methods; #12314, #12337),
-  and `CloudResource` parity in `resolve_entity` (#12315, #12334) alongside
-  satellite config decode in security-alert target decode (#12343). It embeds
-  476 migration ledger rows (+1 over `v0.9.8`: migration `451`,
-  `451_supply_chain_impact_winners_repo_severity_priority_idx.sql`; a database
-  behind `b0ace498de8c` probes `AdminMutationSchemaIncompatible`, so core must
-  migrate to `b0ace498de8c` before or alongside booting `v0.9.9`), keeps the
-  exact 195 exported names (zero new exported names or signature changes) and
-  `go/apilib v0.5.0`, and leaves admin/reader grant manifests unchanged.
-
-### coreserve re-pin to ca144f438a77 for v0.9.19
-
-- **coreserve re-pins the parent from `ea3186af0e61` to `ca144f438a77` (`v0.0.0-20261210225027-ca144f438a77`) for `go/coreserve/v0.9.19`**
-  ([#12454](https://github.com/eshu-hq/eshu/issues/12454), [#12457](https://github.com/eshu-hq/eshu/issues/12457), [#12459](https://github.com/eshu-hq/eshu/issues/12459), [#12460](https://github.com/eshu-hq/eshu/issues/12460), [#12461](https://github.com/eshu-hq/eshu/issues/12461), [#12462](https://github.com/eshu-hq/eshu/issues/12462), [#12463](https://github.com/eshu-hq/eshu/issues/12463), [#12467](https://github.com/eshu-hq/eshu/pull/12467), [#12468](https://github.com/eshu-hq/eshu/pull/12468), [#12472](https://github.com/eshu-hq/eshu/pull/12472), [#12474](https://github.com/eshu-hq/eshu/pull/12474), [#12480](https://github.com/eshu-hq/eshu/pull/12480), [#12483](https://github.com/eshu-hq/eshu/pull/12483)).
-  The pin brings exact 509-migration lockstep with `main` (+3 over `v0.9.18`:
-  migration `482` for cloud vulnerability posture and Trusted Advisor read
-  models plus concurrent migrations `483`–`484` replacing
-  `fact_work_items_cross_scope_source_v4_idx` with `v5` for
-  `cloud_resource_ownership_correlation`; a database behind `ca144f438a77`
-  probes `AdminMutationSchemaIncompatible`), includes scan-lapse-safe
-  longitudinal vulnerability diff and Jira remediation verification (#12457),
-  CODEOWNERS catch-all precedence and bulk reads (#12460), anchored
-  `trace_resource_to_code` lookups (#12461), ECR/Lambda/GitOps ownership
-  bridges (#12462), and batch `POST /api/v0/ownership/resolve` + MCP
-  `resolve_resource_owners` (#12463), and keeps the exact 195 exported names
-  (zero new exported names or signature changes), `go/apilib v0.5.0`,
-  unchanged admin grant manifests (`repository_retirements` stays at 108 rows),
-  an indirect first-party `github.com/eshu-hq/eshu-sdk/factschema` bump
-  (`v0.1.0-rc.21 -> v0.1.0-rc.22`), and 0 new third-party modules.
-
-### coreserve re-pin to ea3186af0e61 for v0.9.18
-
-- **coreserve re-pins the parent from `f53e709c884c` to `ea3186af0e61` (`v0.0.0-20261210190937-ea3186af0e61`) for `go/coreserve/v0.9.18`**
-  ([#12236](https://github.com/eshu-hq/eshu/issues/12236), [#12237](https://github.com/eshu-hq/eshu/issues/12237), [#12452](https://github.com/eshu-hq/eshu/pull/12452), [#12466](https://github.com/eshu-hq/eshu/pull/12466)).
-  The pin brings exact 506-migration lockstep with `main` (+2 over `v0.9.17`:
-  concurrent migrations `480`–`481` for `incidents_current` fleet browse and
-  provider/status read indexes; a database behind `ea3186af0e61` probes
-  `AdminMutationSchemaIncompatible`), includes Neo4j observability/PagerDuty
-  topology materialization (#12236), 7 fleet observability/PagerDuty HTTP/MCP
-  endpoints, and parallel story/investigation/incident enrichers (#12237), and
-  keeps the exact 195 exported names (zero new exported names or signature
-  changes), `go/apilib v0.5.0`, unchanged admin grant manifests
-  (`repository_retirements` stays at 108 rows), and 0 new third-party modules.
-
-### coreserve re-pin to f53e709c884c for v0.9.17
-
-- **coreserve re-pins the parent from `a785f747707b` to `f53e709c884c` (`v0.0.0-20261210074907-f53e709c884c`) for `go/coreserve/v0.9.17`**
-  ([#12415](https://github.com/eshu-hq/eshu/issues/12415), [#12438](https://github.com/eshu-hq/eshu/issues/12438), [#12443](https://github.com/eshu-hq/eshu/pull/12443), [#12445](https://github.com/eshu-hq/eshu/issues/12445), [#12447](https://github.com/eshu-hq/eshu/pull/12447), [#12449](https://github.com/eshu-hq/eshu/pull/12449)).
-  The pin brings exact 504-migration lockstep with `main` (+4 over `v0.9.15`:
-  migrations `476`–`479` for runtime-context/EPSS partial indexes,
-  materialized `legacy_facts` in `container_image_identity_current_supports`,
-  and concurrent covering index `supply_chain_impact_winners_rollup_cover_idx`;
-  a database behind `f53e709c884c` probes `AdminMutationSchemaIncompatible`),
-  includes stamped cloud summary liveness (#12443) and single-pass `GROUPING SETS`
-  posture aggregate optimizations (#12449), and keeps the exact 195 exported
-  names (zero new exported names or signature changes), `go/apilib v0.5.0`,
-  unchanged admin (`repository_retirements` stays at 108 rows) and reader grant
-  manifests, and 0 new third-party modules.
-
-### coreserve re-pin to a785f747707b for v0.9.15
-
-- **coreserve re-pins the parent from `5bbb7e7a89bd` to `a785f747707b` (`v0.0.0-20261210013224-a785f747707b`) for `go/coreserve/v0.9.15`**
-  ([#12235](https://github.com/eshu-hq/eshu/issues/12235), [#12415](https://github.com/eshu-hq/eshu/issues/12415), [#12439](https://github.com/eshu-hq/eshu/issues/12439), [#12440](https://github.com/eshu-hq/eshu/pull/12440), [#12441](https://github.com/eshu-hq/eshu/pull/12441), [#12442](https://github.com/eshu-hq/eshu/pull/12442)).
-  The pin brings exact 500-migration lockstep with `main` (+2 over `v0.9.14`:
-  `474_observability_pagerduty_read_models.sql` adding
-  `observability_assets_current`, `pagerduty_entities_current`, and
-  `incidents_current` with `ON DELETE CASCADE` on `ingestion_scopes(scope_id)`,
-  and `475_backfill_repository_content_coverage_summaries.sql` idempotently
-  backfilling pre-existing repository coverage rollups; a database behind
-  `a785f747707b` probes `AdminMutationSchemaIncompatible`), batches container
-  image and SBOM attestation lookup legs with per-leg degradation and Postgres
-  `57014` `store_timeout` classification on
-  `GET /api/v0/security/cve/{cve_id}/correlation`, serves unscoped
-  `GET /api/v0/cloud/resources/summary` counts directly from Neo4j
-  `:CloudResource` nodes, collapses `GET /api/v0/security/posture` distinct
-  affected repository and package counts into single-pass `GROUPING SETS` over
-  winners, updates indirect `github.com/eshu-hq/eshu-sdk/factschema` to
-  `v0.1.0-rc.21`, and keeps the exact 195 exported names (zero new exported
-  names or signature changes), `go/apilib v0.5.0`, unchanged admin
-  (`repository_retirements` stays at 108 rows) and reader grant manifests, and
-  0 new third-party modules.
-
-### coreserve re-pin to 5bbb7e7a89bd for v0.9.14
-
-- **coreserve re-pins the parent from `9759df51a618` to `5bbb7e7a89bd` (`v0.0.0-20261209170812-5bbb7e7a89bd`) for `go/coreserve/v0.9.14`**
-  ([#12415](https://github.com/eshu-hq/eshu/issues/12415), [#12416](https://github.com/eshu-hq/eshu/issues/12416), [#12417](https://github.com/eshu-hq/eshu/issues/12417), [#12418](https://github.com/eshu-hq/eshu/issues/12418), [#12419](https://github.com/eshu-hq/eshu/issues/12419), [#12420](https://github.com/eshu-hq/eshu/issues/12420), [#12425](https://github.com/eshu-hq/eshu/pull/12425), [#12432](https://github.com/eshu-hq/eshu/pull/12432)).
-  The pin brings exact 498-migration lockstep with `main` (+8 over `v0.9.13`:
-  migrations `466`–`473`, covering live Kubernetes read models/indexes, cloud
-  resource ownership/origin indexes, secret-line ARN exclusion, and pre-computed
-  repository content-coverage summaries; a database behind `5bbb7e7a89bd` probes
-  `AdminMutationSchemaIncompatible`), adds canonical `pagination` envelopes
-  across list endpoints, mounts `GET /api/v0/security/findings/summary`,
-  `GET /api/v0/security/cve/{cve_id}/correlation`, `GET /api/v0/security/posture`,
-  `GET /api/v0/security/remediation/top-actions`, and live Kubernetes read
-  routes inside `NewCoreServeMux`, updates the `repository_retirements` admin
-  grant manifest (`106 -> 108` rows for `repository_content_coverage_summaries`),
-  and keeps the exact 195 exported names (zero new exported names or signature
-  changes), `go/apilib v0.5.0`, unchanged reader grant manifests, and 0 new
-  third-party modules.
-
-### coreserve re-pin to 9759df51a618 for v0.9.13
-
-- **coreserve re-pins the parent from `b6c9244e4a0b` to `9759df51a618` (`v0.0.0-20261208233242-9759df51a618`) for `go/coreserve/v0.9.13`**
-  ([#12404](https://github.com/eshu-hq/eshu/issues/12404), [#12405](https://github.com/eshu-hq/eshu/issues/12405), [#12406](https://github.com/eshu-hq/eshu/pull/12406)).
-  The pin preserves exact 490-migration lockstep with `main` (0 new migrations
-  over `v0.9.12`), mounts graph-only `GET /api/v0/security/findings` inside
-  `NewCoreServeMux`, and adds the 7th `active_security_findings` section to
-  `POST /api/v0/impact/host-blast-radius`. It keeps the exact 195 exported
-  names (zero new exported names or signature changes), `go/apilib v0.5.0`,
-  unchanged admin/reader grant manifests, and 0 new third-party modules.
-
-### coreserve re-pin to b6c9244e4a0b for v0.9.12
-
-- **coreserve re-pins the parent from `fe7412f880ed` to `b6c9244e4a0b` (`v0.0.0-20261208100949-b6c9244e4a0b`) for `go/coreserve/v0.9.12`**
-  ([#12303](https://github.com/eshu-hq/eshu/issues/12303), [#12306](https://github.com/eshu-hq/eshu/issues/12306), [#12316](https://github.com/eshu-hq/eshu/issues/12316), [#12317](https://github.com/eshu-hq/eshu/issues/12317), [#12372](https://github.com/eshu-hq/eshu/pull/12372), [#12396](https://github.com/eshu-hq/eshu/pull/12396)).
-  The pin brings exact 490-migration lockstep with `main` (+4 over `v0.9.11`:
-  migrations `462`–`465`, widening `dns_records_current.provider` for Cloudflare
-  and updating cross-scope completion indexes/producers, so
-  `ProbeAdminMutationSchema` on downstream consumers never returns
-  `AdminMutationSchemaUnknown` against a `b6c9244e4a0b`-migrated database; a
-  database behind `b6c9244e4a0b` probes `AdminMutationSchemaIncompatible`, so
-  core must migrate before or alongside booting `v0.9.12`), enables
-  `provider="cloudflare"` on `GET /api/v0/cloud/inventory` and
-  `GET /api/v0/cloud/dns-records` (alongside `#12393`), and adds the graph-only
-  `GET /api/v0/security/toxic-combinations` and
-  `POST /api/v0/impact/host-blast-radius` routes (`#12306`, `#12396`). It keeps
-  the exact 195 exported names (zero new exported names or signature changes),
-  `go/apilib v0.5.0`, unchanged admin/reader grant manifests, and 0 new
-  third-party modules.
-
-### coreserve re-pin to fe7412f880ed for v0.9.11
-
-- **coreserve re-pins the parent from `9f4dc03f254b` to `fe7412f880ed` (`v0.0.0-20261208055543-fe7412f880ed`) for `go/coreserve/v0.9.11`**
-  ([#12222](https://github.com/eshu-hq/eshu/issues/12222), [#12229](https://github.com/eshu-hq/eshu/issues/12229)).
-  The pin brings exact 486-migration lockstep with `main` (+9 over `v0.9.10`:
-  migrations `453`–`461`, covering deployment-config indexing `#12308`/`#12357`,
-  cross-stack Terraform & tag correlation `#12307`/`#12355`, SSM host lookup
-  indexes `#12310`/`#12358`/`#12377`, and `460_dns_records_current_scope_keyset_idx.sql`
-  from `#12222`/`#12368`, so `ProbeAdminMutationSchema` on downstream consumers
-  never returns `AdminMutationSchemaUnknown` against a `fe7412f880ed`-migrated
-  database; a database behind `fe7412f880ed` probes
-  `AdminMutationSchemaIncompatible`, so core must migrate before or alongside
-  booting `v0.9.11`) and carries bidirectional repository-to-deployed-infrastructure
-  tracing (`GET /api/v0/repositories/{repo_id}/deployed-infrastructure` plus
-  live cloud/state/DNS provenance in story and reverse-trace surfaces, #12222,
-  #12368), deployment-config inventory (`POST /api/v0/deployment-config/query`,
-  #12357), Phase 2 indirect exposure/broad IAM (#12354), VPC lateral reachability
-  and unified `LOGS_TO` (#12367), GLAD removal (#12370), and query/reducer fixes
-  (#12365, #12359, #12374, #12377, #12380, #12391). It keeps the exact 195
-  exported names (zero new exported names or signature changes), `go/apilib v0.5.0`,
-  unchanged admin/reader grant manifests, and 0 new third-party modules.
-
-### coreserve re-pin to 9f4dc03f254b for v0.9.10
-
-- **coreserve re-pins the parent from `b0ace498de8c` to `9f4dc03f254b` (`v0.0.0-20261207234405-9f4dc03f254b`) for `go/coreserve/v0.9.10`**
-  ([#12319](https://github.com/eshu-hq/eshu/issues/12319)). The pin brings
-  exact 477-migration lockstep with `main` (+1 over `v0.9.9`: migration `452`,
-  `452_terraform_catalog_declarations.sql` from `#12225`/`#12342`, projecting
-  Terraform provider and module catalog declarations so
-  `ProbeAdminMutationSchema` on downstream consumers never returns
-  `AdminMutationSchemaUnknown` against a `9f4dc03f254b`-migrated database; a
-  database behind `9f4dc03f254b` probes `AdminMutationSchemaIncompatible`, so
-  core must migrate before or alongside booting `v0.9.10`) and carries
-  index-ordered `CloudResource` prefix seeks (`BuildCloudResourceSeekQuery`,
-  zero `Sort`/`Top`) plus `n.uid STARTS WITH` prefix lookup via
-  `cloud_resource_uid_unique` (#12363, #12315, #12334), KEV and reachability
-  rank filters in impact queries (#12350, #12259), AWS image-reference
-  deployment evidence in `GroupedInventoryByEnvironment` (#12347, #12341),
-  NVD CPE-to-Maven/SSM bridging and Java EOL catalog (#12348), Ansible/Packer
-  runtime extraction (#12345, #12309), scoped security-alert supports drain
-  (#12346), Cloudflare collector/fact/edge registration (#12336, #12301), and
-  delta-union fact-rows cap OpenAPI wording alignment (#12349).
-  It keeps the exact 195 exported names (zero new exported names or signature
-  changes), `go/apilib v0.5.0`, unchanged admin/reader grant manifests, and 0
-  new third-party modules.
 
 ### Readiness dependency gap ignores central version declarations
 

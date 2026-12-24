@@ -1,63 +1,62 @@
 # Releasing The SDK Modules
 
-This document covers tagging `sdk/go/collector`, `sdk/go/factschema`, and
-`sdk/go/apicontract` — the three public Go subdirectory modules. External
-collector authors pin `collector` and `factschema`; thin API clients (the
-extracted `eshu-cli` Tier-2 families under #8874) pin `apicontract`. For the
-core Eshu release (`vX.Y.Z` at the repository root: Docker image and CLI
-binaries; the deployment Helm chart moved to `eshu-deploy`), use the
-`eshu-release` skill instead; that flow is unrelated to the SDK module tags
-described here.
+This page explains how to tag the three public Go modules that live inside
+this repository:
 
-All three SDK modules are Go
-[subdirectory modules](https://go.dev/ref/mod#vcs-branch): each has its own
-`go.mod` inside the monorepo, and each is tagged independently with a
-`<module-dir>/vX.Y.Z` git tag rather than a bare `vX.Y.Z` tag. This is the
-standard mechanism the Go module proxy uses to resolve `go get
-github.com/eshu-hq/eshu/sdk/go/collector@vX.Y.Z` (or any of the three module
-paths) to the right subtree at the right commit, without requiring a
-whole-repository release.
+| Module | Who pins it |
+| --- | --- |
+| `sdk/go/collector` | Authors of external collectors. |
+| `sdk/go/factschema` | Authors of external collectors, alongside `collector`. |
+| `sdk/go/apicontract` | Thin API clients, such as the command families in `eshu-cli`. |
 
-## Who does this
+The core Eshu release (a bare `vX.Y.Z` tag that publishes the Docker image and
+CLI binaries) is a separate process with its own checklist. The deployment Helm
+chart is released from [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 
-Tagging is a coordinator-controlled, outward-facing action: once a tag is
-pushed, the Go module proxy (`proxy.golang.org`) caches that module version
-permanently, so a mistake cannot be un-pushed. An executor preparing an SDK
-release change (changelog, docs, CI) does **not** run `git tag` or
-`git push origin <tag>`. The executor's PR states the exact commands and
-versions in its description; a maintainer runs them after the PR merges.
+Each SDK module is a Go
+[subdirectory module](https://go.dev/ref/mod#vcs-branch): it has its own
+`go.mod` inside this repository and its own tag of the form
+`<module-dir>/vX.Y.Z`. That is how the Go module proxy resolves
+`go get github.com/eshu-hq/eshu/sdk/go/collector@vX.Y.Z` to the right
+directory at the right commit without a whole-repository release.
 
-## Preconditions before tagging
+## Who tags a release
 
-1. The PR containing the release-worthy change (CHANGELOG entry, schema
-   change, new decode function, etc.) is merged to `main`.
-2. `.github/workflows/factschema-diff.yml` is green on `main` for a
-   `sdk/go/factschema` release — it is this module's `buf breaking`
-   equivalent and will catch an unbumped major before the tag is cut. Re-run
-   it locally against the last release tag once one exists:
-   `bash scripts/verify-factschema-diff.sh` (pass `-base-ref
-   sdk/go/factschema/v<last>` once a prior tag exists; before the first tag,
-   the default merge-base-against-`origin/main` behavior is correct). For a
-   `sdk/go/apicontract` release the equivalent gate is the golden drift
-   pair: `go test ./... -count=1` inside `sdk/go/apicontract` plus
-   `go test -count=1` in each core source package
-   (`go/internal/query/querycontract`, `go/internal/mcp/contract/tool`,
-   `go/internal/envregistry`) — the committed `testdata/golden/*.json`
-   pins must match the live core types on both sides with no `go/internal`
-   import in the module.
-3. The CHANGELOG's top `[Unreleased]` section is renamed to the chosen
-   version with today's date, per the convention documented in
-   `sdk/go/collector/CHANGELOG.md`, `sdk/go/factschema/CHANGELOG.md`, and
-   `sdk/go/apicontract/CHANGELOG.md`.
-4. `docs/public/extend/sdk-compatibility.md` gains a row for the new version
-   combination (SDK module version, core release, wire protocol, fixture-pack
-   version) before or in the same PR as the tag. The `apicontract` row lives
-   in that page's API wire-contract section instead of the combination
-   table: it has no fixture pack and no collector wire protocol.
+Only a maintainer pushes SDK tags. Once a tag is pushed, the Go module proxy
+(`proxy.golang.org`) caches that version permanently, so a mistake cannot be
+taken back.
 
-## Tag commands
+A contributor preparing a release opens a pull request with the changelog,
+docs, and CI changes, and lists the exact tag commands and versions in its
+description. A maintainer runs those commands after the pull request merges.
 
-From a clean, fast-forwarded `main` checkout (not a stale worktree):
+## Check before you tag
+
+1. The pull request with the release-worthy change (changelog entry, schema
+   change, new decode function) is merged to `main`.
+2. The compatibility gate for the module is green on `main`:
+   - `sdk/go/factschema`: `.github/workflows/factschema-diff.yml` catches a
+     breaking change that was not given a major version bump. To re-run it
+     locally against the last release, use
+     `bash scripts/verify-factschema-diff.sh -base-ref sdk/go/factschema/v<last>`.
+   - `sdk/go/apicontract`: run `go test ./... -count=1` inside
+     `sdk/go/apicontract`, then `go test -count=1` in each core package that
+     feeds it (`go/internal/query/querycontract`,
+     `go/internal/mcp/contract/tool`, `go/internal/envregistry`). The
+     committed `testdata/golden/*.json` files must match the live core types
+     on both sides, and the module must not import `go/internal`.
+3. The module's `CHANGELOG.md` (`sdk/go/collector/`, `sdk/go/factschema/`, or
+   `sdk/go/apicontract/`) has its `[Unreleased]` section renamed to the new
+   version and today's date.
+4. `docs/public/extend/sdk-compatibility.md` has a row for the new version
+   (SDK module version, core release, wire protocol, fixture-pack version),
+   added before or in the same pull request as the tag. The `apicontract` row
+   goes in that page's API wire-contract section, because it has no fixture
+   pack or collector wire protocol.
+
+## Tag the release
+
+Start from a clean, up-to-date `main` checkout, not a stale worktree:
 
 ```bash
 git fetch origin
@@ -68,8 +67,8 @@ git pull --ff-only
 git rev-parse HEAD
 ```
 
-Tag each module independently, at the same commit if cutting several together,
-using the Go subdirectory-module tag format:
+Tag each module on its own. When you release several together, tag them at the
+same commit:
 
 ```bash
 git tag sdk/go/collector/vX.Y.Z <sha>
@@ -77,8 +76,7 @@ git tag sdk/go/factschema/vX.Y.Z <sha>
 git tag sdk/go/apicontract/vX.Y.Z <sha>
 ```
 
-Push each tag (each tag push is a separate, irreversible action against the
-public module proxy):
+Push each tag. Every push is a separate action that cannot be undone:
 
 ```bash
 git push origin sdk/go/collector/vX.Y.Z
@@ -86,10 +84,10 @@ git push origin sdk/go/factschema/vX.Y.Z
 git push origin sdk/go/apicontract/vX.Y.Z
 ```
 
-## Verifying the tag is fetchable
+## Confirm the tag resolves
 
-Prove the tag resolves through the real Go module proxy from a scratch module
-outside the repository (the acceptance criterion in #4583):
+From a scratch module outside the repository, fetch each new version through
+the public Go module proxy:
 
 ```bash
 mkdir -p /tmp/eshu-sdk-proxy-check && cd /tmp/eshu-sdk-proxy-check
@@ -99,33 +97,30 @@ go get github.com/eshu-hq/eshu/sdk/go/factschema@vX.Y.Z
 go get github.com/eshu-hq/eshu/sdk/go/apicontract@vX.Y.Z
 ```
 
-A successful `go get` prints the resolved module version and updates
-`go.mod`/`go.sum`; a failure means the tag path, `go.mod` module line, or
-proxy cache disagree and must be fixed before announcing the release.
+A successful `go get` prints the resolved version and updates `go.mod` and
+`go.sum`. A failure means the tag path, the module line in `go.mod`, or the
+proxy cache disagree. Fix that before you announce the release.
 
-## Initial versions for the first tags
+## How the first versions were chosen
 
-| Module | Chosen version | Reasoning |
+| Module | First version | Why |
 | --- | --- | --- |
-| `sdk/go/collector` | `v0.1.0` | `docs/public/extend/community-extension-authoring.md` has stated the collector SDK's semver line is `v0.1.x` since the SDK was scaffolded; this is the first tag on that already-documented line, so it starts at the first release inside it rather than `v0.1.1+` or a re-numbered line. |
-| `sdk/go/factschema` | `v0.1.0` | The module is new (scaffolded in #4567) with no prior tag; following the same `v0.1.x` convention as `sdk/go/collector` for a first public release of a Go module keeps the two SDK modules' initial version schemes consistent, even though they version independently afterward. |
-| `sdk/go/apicontract` | `v0.1.0` | First tag of the API wire-contract module (scaffolded in #9529, Refs #9509, part of #6707) for the #8874 Tier-2 CLI population. Same `v0.1.x` convention as its siblings for a first public release of a Go module, versioned independently afterward. |
+| `sdk/go/collector` | `v0.1.0` | The collector SDK docs had promised a `v0.1.x` line since the SDK was created, so the first tag starts that line. |
+| `sdk/go/factschema` | `v0.1.0` | A new module with no earlier tag. Starting at `v0.1.0` keeps it in step with `collector`, though the two version independently afterward. |
+| `sdk/go/apicontract` | `v0.1.0` | The first tag of the API wire-contract module, using the same convention as its siblings. |
 
-All three are `v0.x` releases: per Go module semantics, `v0` carries no
-backward-compatibility guarantee between minor versions, which matches these
-modules' actual maturity (in-tree consumers are the primary user; the
-external-collector story is what #4583 and #4572 exist to prove). Move either
-module to `v1.0.0` only after an external, out-of-tree consumer has
-successfully pinned and upgraded across at least one release, per normal
-Go module versioning guidance.
+All three are `v0` releases. Under Go module rules, `v0` promises no backward
+compatibility between minor versions, which matches where these modules are
+today: code inside this repository is still their main user. Move a module to
+`v1.0.0` only after an external consumer outside this repository has pinned it
+and upgraded across at least one release.
 
 ## After tagging
 
-1. Confirm `go get ... @vX.Y.Z` succeeds from the scratch module above and
-   paste the output in the release announcement or tracking issue.
-2. Update `examples/collector-extensions/scorecard/go.mod`'s comment (see
-   `examples/collector-extensions/scorecard/README.md`, "Pinning story") if
-   the tagged version changes what an external consumer's `go.mod` should
-   `require`.
-3. Add the new row to `docs/public/extend/sdk-compatibility.md` if it was not
-   already added pre-tag.
+1. Run the `go get` check above and paste its output into the release
+   announcement or tracking issue.
+2. If the new version changes what an external consumer should `require`,
+   update the comment in `examples/collector-extensions/scorecard/go.mod` (see
+   "Pinning story" in `examples/collector-extensions/scorecard/README.md`).
+3. Add the row to `docs/public/extend/sdk-compatibility.md` if it was not added
+   before the tag.

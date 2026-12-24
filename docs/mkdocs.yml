@@ -25,6 +25,14 @@ theme:
         icon: material/weather-sunny
         name: Switch to light mode
 
+# Contributor runbooks and notes for the unsupported NornicDB backend stay
+# built (code comments, scripts, and other pages link to them) but have no
+# menu entry. scripts/verify-docs-catalog.sh reads this block.
+not_in_nav: |
+  /reference/local-testing.md
+  /reference/local-testing/
+  /reference/nornicdb-*.md
+
 nav:
   - Get Started:
     - Docs Home: index.md
@@ -91,6 +99,7 @@ nav:
       - Deployment Topology: concepts/flows/deployment-topology.md
     - Why Eshu: why-eshu.md
     - Use Cases: use-cases.md
+    - Glossary: glossary.md
     - Testing & Conformance:
       - How Eshu Proves Itself: concepts/how-eshu-proves-itself.md
       - The Ifá Conformance Platform: concepts/ifa-conformance-platform.md
@@ -265,47 +274,6 @@ nav:
       - Hybrid Retrieval Production Gate: reference/hybrid-retrieval-production-gate.md
       - Replay Coverage Dashboard: reference/generated/replay-coverage.md
       - Code Coverage Report: reference/code-coverage.md
-      - Local Testing:
-        - Overview: reference/local-testing.md
-        - Quick Verification Matrix: reference/local-testing/quick-verification-matrix.md
-        - Live PostgreSQL Readiness Shards: reference/local-testing/live-postgres-readiness-shards.md
-        - Live PostgreSQL Readiness Hermetic Job: reference/local-testing/live-postgres-readiness-hermetic.md
-        - First Five Minutes Benchmark: reference/local-testing/first-five-minutes-benchmark.md
-        - Demo TTFA Benchmark: reference/local-testing/demo-ttfa-benchmark.md
-        - Answer Quality Scorecard: reference/local-testing/answer-quality-scorecard.md
-        - Ask Eshu Local Proof: reference/local-testing/ask-eshu-local-proof.md
-        - Evidence Packet Dogfood Benchmark: reference/local-testing/evidence-packet-dogfood.md
-        - Competitive Parity Gate: reference/local-testing/competitive-parity-gate.md
-        - Remote Collector E2E: reference/local-testing/remote-collector-e2e.md
-        - Remote Remediation Benchmark: reference/local-testing/remote-remediation-benchmark.md
-        - Remote Collector Hosted Profiles: reference/local-testing/remote-collector-hosted-profiles.md
-        - Remote Compose Suite Harness: reference/local-testing/remote-compose-suite-harness.md
-        - Remote Representative Acceptance: reference/local-testing/remote-representative-acceptance.md
-        - Representative Corpus Suite: reference/local-testing/representative-corpus-suite.md
-        - Golden Corpus Gate (B-7): reference/local-testing/golden-corpus-gate.md
-        - Fleet Acceptance Gate: reference/local-testing/fleet-acceptance-gate.md
-        - Read API Latency Gate: reference/local-testing/read-api-latency-gate.md
-        - Read API Latency Gate Work Budgets: reference/local-testing/read-api-latency-gate-budgets.md
-        - Read API Latency Gate Seed Notes: reference/local-testing/read-api-latency-gate-seed.md
-        - Pre-commit Hooks: reference/local-testing/pre-commit-hooks.md
-        - Pre-Push Merge Step: reference/local-testing/pre-push-merge.md
-        - Gate Timing: reference/local-testing/gate-timing.md
-        - Cgo C Dialect Flag: reference/local-testing/cgo-cflags.md
-        - CI Go Build Cache: reference/local-testing/ci-go-build-cache.md
-        - Pre-PR Documentation Fast Path: reference/local-testing/pre-pr-docs-fastpath.md
-        - Pre-PR Execution: reference/local-testing/pre-pr-execution.md
-        - PR Scheduling: reference/local-testing/pr-scheduling.md
-        - Verification Proof Notes: reference/local-testing/proof-notes.md
-        - Scale Benchmark Artifact: reference/local-testing/scale-benchmark-artifact.md
-        - Collector Live Smokes: reference/local-testing/collector-live-smokes.md
-        - Public Collector Proof: reference/local-testing/public-collector-proof.md
-        - Verification Gates: reference/local-testing/verification-gates.md
-        - Main Health Watcher: reference/local-testing/main-health-watcher.md
-        - Pre-Merge Check: reference/local-testing/pre-merge-check.md
-        - Discovery Advisory: reference/local-testing/discovery-advisory.md
-        - Profiling And Concurrency: reference/local-testing/profiling-and-concurrency.md
-        - Performance Evidence Gate: reference/local-testing/performance-evidence-gate.md
-        - Dirgate-Growth Trailer: reference/local-testing/dirgate-growth-trailer.md
       - Cloud Validation: reference/cloud-validation.md
       - Remote E2E Runtime State: reference/remote-e2e-runtime-state.md
     - Local Host & Capabilities:
@@ -340,15 +308,6 @@ nav:
       - Dead Code Language Maturity: reference/dead-code-language-maturity.md
       - Graph Backend Installation: reference/graph-backend-installation.md
       - Graph Backend Operations: reference/graph-backend-operations.md
-      - NornicDB Tuning: reference/nornicdb-tuning.md
-      - NornicDB Pitfalls: reference/nornicdb-pitfalls.md
-      - NornicDB Upstream Defects: reference/nornicdb-upstream-defects.md
-      - NornicDB Query-Shape Pitfalls: reference/nornicdb-query-pitfalls.md
-      - NornicDB ORDER BY/LIMIT After Aggregate: reference/nornicdb-aggregate-order-limit.md
-      - NornicDB Empty-Group Phantom Row: reference/nornicdb-empty-group-phantom.md
-      - NornicDB Path-Predicate Pitfalls: reference/nornicdb-path-predicate-pitfalls.md
-      - NornicDB Write-Shape Pitfalls: reference/nornicdb-write-shape-pitfalls.md
-      - NornicDB Order-Limit Pitfalls: reference/nornicdb-order-limit-pitfalls.md
       - Cypher Performance: reference/cypher-performance.md
       - Import Dependency Prefix Reads: reference/cypher-import-dependency-prefix.md
       - Scoped Grant Predicates: reference/cypher-scoped-grant-predicates.md
@@ -362,7 +321,6 @@ nav:
     - Relationship Mapping Observability: reference/relationship-mapping-observability.md
     - Deployable-Unit Correlation: reference/deployable-unit-correlation.md
     - ".eshuignore": reference/eshuignore.md
-    - Troubleshooting: reference/troubleshooting.md
     - Console Bundle Budget: reference/console-bundle-budget.md
     - Telemetry:
       - Overview: reference/telemetry/index.md

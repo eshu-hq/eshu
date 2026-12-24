@@ -275,4 +275,30 @@ git -C "${pub_rr_ok_dir}" add . && git -C "${pub_rr_ok_dir}" commit -q -m "add r
 run_case "review round annotation in generated/internal docs passes" 0 "${pub_rr_ok_dir}"
 run_case "review round annotation in generated/internal docs passes in --files mode" 0 "${pub_rr_ok_dir}" --files docs/public/reference/generated/out.md docs/internal/design/note.md
 
+# 14. Raw tracker references added to a public metric catalog fail (RED); the
+#     same text elsewhere in docs/public and a Markdown anchor pass (GREEN).
+ref_dir="$(init_repo metric-catalog-ref)"
+mkdir -p "${ref_dir}/docs/public/reference/telemetry"
+printf '# Metrics\n\n| Metric | Use |\n| --- | --- |\n| `eshu_dp_demo_total` | Demo volume. |\n' >"${ref_dir}/docs/public/reference/telemetry/metrics-demo.md"
+git -C "${ref_dir}" add . && git -C "${ref_dir}" commit -q -m "seed catalog"
+printf '| `eshu_dp_demo_seconds` | Demo latency (#7047). |\n' >>"${ref_dir}/docs/public/reference/telemetry/metrics-demo.md"
+git -C "${ref_dir}" add . && git -C "${ref_dir}" commit -q -m "add tracker reference"
+run_case "tracker reference in metric catalog rejected" 1 "${ref_dir}"
+assert_err_contains "tracker reference file named" "docs/public/reference/telemetry/metrics-demo.md"
+run_case "tracker reference in metric catalog rejected in --files mode" 1 "${ref_dir}" --files docs/public/reference/telemetry/metrics-demo.md
+
+ref_q_dir="$(init_repo metric-catalog-qualified-ref)"
+mkdir -p "${ref_q_dir}/docs/public/reference/telemetry"
+printf '# Metrics\n\nSee eshu-hq/eshu#8877 for the cutover.\n' >"${ref_q_dir}/docs/public/reference/telemetry/metrics.md"
+git -C "${ref_q_dir}" add . && git -C "${ref_q_dir}" commit -q -m "add qualified tracker reference"
+run_case "qualified tracker reference in metric catalog rejected" 1 "${ref_q_dir}"
+
+ref_ok_dir="$(init_repo metric-catalog-ref-exempt)"
+mkdir -p "${ref_ok_dir}/docs/public/reference/telemetry" "${ref_ok_dir}/docs/public/operate"
+printf '# Metrics\n\nSee [logs](logs.md#field-1234) for details.\n' >"${ref_ok_dir}/docs/public/reference/telemetry/metrics.md"
+printf '# Ops\n\nFixed in #7047.\n' >"${ref_ok_dir}/docs/public/operate/ops.md"
+git -C "${ref_ok_dir}" add . && git -C "${ref_ok_dir}" commit -q -m "anchor and out-of-scope reference"
+run_case "anchor in metric catalog and reference outside it pass" 0 "${ref_ok_dir}"
+run_case "anchor in metric catalog and reference outside it pass in --files mode" 0 "${ref_ok_dir}" --files docs/public/reference/telemetry/metrics.md docs/public/operate/ops.md
+
 printf 'test-verify-no-ephemeral-docs: all cases passed\n'

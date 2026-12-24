@@ -24,7 +24,7 @@ Eshu syncs each repository, then walks its file tree honoring `.gitignore` and `
 
 Each file is routed to the appropriate parser:
 
-- **Source code** — tree-sitter and native Go grammars extract functions, classes, imports, inheritance, and call relationships across 20+ languages
+- **Source code** — tree-sitter and native Go grammars extract functions, classes, imports, inheritance, and call relationships across 20 programming languages
 - **Terraform / HCL** — dedicated HCL parser extracts resources, modules, variables, and module source references
 - **Kubernetes / Helm / Kustomize** — YAML parser identifies workloads, services, config maps, and overlay relationships
 - **ArgoCD** — Application and ApplicationSet manifests are parsed to extract deployment targets, sync policies, and source repos

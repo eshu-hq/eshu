@@ -34,12 +34,26 @@ flowchart LR
   projector --> reducer
   projector --> cypher
   reducer --> cypher
-  cypher --> graph[(graph backend)]
+  cypher --> graph[(Neo4j graph)]
   facts --> postgres[(postgres)]
-  api --> graph
-  api --> postgres
-  mcp[mcp-server] --> api
+  coreapi[eshu-core-api] --> graph
+  coreapi --> postgres
+  api[eshu-api satellite] -->|forwards reads| coreapi
+  mcp[eshu-mcp-server satellite] -->|HTTP tool calls| coreapi
 ```
+
+`eshu-core-api` (`cmd/core-api`) is the read API that opens Postgres and
+Neo4j. The MCP server ships from the `eshu-mcp` repository as
+`eshu-mcp-server`; it registers the 219 read-only tools defined in
+`internal/mcp` (`ReadOnlyTools`, pinned by `TestReadOnlyTools`) and sends each
+tool call to the core read API over HTTP through `-core-base-url`. In local
+workspace mode the supervisor starts a per-session read API
+(`cmd/eshu-local-api`, or `eshu-core-api` on Neo4j) and points the MCP server
+at it.
+
+The parser registry (`internal/parser`) covers 20 programming languages
+(TypeScript and TSX count once) plus infrastructure and configuration formats;
+`docs/public/languages/support-maturity.md` is the per-language matrix.
 
 ## Per-package documentation convention
 

@@ -70,7 +70,7 @@ coverage regressions block; omit it only for local exploratory reports.
 | `-blocking` | `false` | fail on any uncovered/unresolved/stale surface |
 
 The committed dashboard and the committed JSON report
-(`replay-coverage-report.json` at the repo root) are held in lockstep by
+(`specs/replay-coverage-report.json`) are held in lockstep by
 `TestCommittedDashboardIsCurrent` and `TestCommittedReportIsCurrent`, which
 render both in blocking mode and compare against the committed bytes;
 regenerate them after a coverage-moving change with

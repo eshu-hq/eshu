@@ -17,8 +17,8 @@ claims:
     source:
       path: README.md
       line: 69
-      quote: "| Code intelligence | Find symbols, callers, call chains, imports, inheritance, complexity, and dead-code candidates across 20+ languages. <!-- capability-state: id=code_search.symbol_lookup state=general_availability --> <!-- product-claim: id=readme.code-intelligence.language-breadth --> |"
-    claim_text: "Code intelligence covers symbols, callers, call chains, imports, inheritance, complexity, and dead-code candidates across 20+ languages."
+      quote: "| Code intelligence | Find symbols, callers, call chains, imports, inheritance, complexity, and dead-code candidates across 20 programming languages, plus Terraform, Kubernetes, Helm, and other infrastructure formats. <!-- capability-state: id=code_search.symbol_lookup state=general_availability --> <!-- product-claim: id=readme.code-intelligence.language-breadth --> |"
+    claim_text: "Code intelligence covers symbols, callers, call chains, imports, inheritance, complexity, and dead-code candidates across 20 programming languages plus infrastructure formats."
     capabilities:
       - id: code_search.symbol_lookup
         claimed_maturity: general_availability

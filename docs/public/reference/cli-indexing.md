@@ -107,4 +107,4 @@ install source-language dependencies.
 ## Related Docs
 
 - [CLI Reference](cli-reference.md)
-- [Troubleshooting](troubleshooting.md)
+- [Troubleshooting](../operate/troubleshooting.md)
