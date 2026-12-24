@@ -17,13 +17,15 @@ var (
 func TestSDKAliasParity(t *testing.T) {
 	t.Parallel()
 
-	if got, want := FailureText(nil), sdkqueue.FailureText(nil); got != want {
-		t.Fatalf("FailureText(nil) = %q, want %q", got, want)
+	// Pin historic empty-input outputs from base commit 93fdea6fba alongside
+	// SDK alias-identity checks.
+	if got, want := FailureText(nil), sdkqueue.FailureText(nil); got != want || got != "" {
+		t.Fatalf("FailureText(nil) = %q (sdk=%q), want empty", got, want)
 	}
-	if len(RenderBlockageLines(nil)) != len(sdkqueue.RenderBlockageLines(nil)) {
-		t.Fatal("RenderBlockageLines(nil) diverged from pinned runtimecontract SDK")
+	if got := RenderBlockageLines(nil); len(got) != 0 || len(sdkqueue.RenderBlockageLines(nil)) != 0 {
+		t.Fatalf("RenderBlockageLines(nil) = %v, want empty", got)
 	}
-	if CloneFailure(nil) != sdkqueue.CloneFailure(nil) {
-		t.Fatal("CloneFailure(nil) diverged from pinned runtimecontract SDK")
+	if CloneFailure(nil) != nil || sdkqueue.CloneFailure(nil) != nil {
+		t.Fatal("CloneFailure(nil) != nil")
 	}
 }

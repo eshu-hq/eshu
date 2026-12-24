@@ -22,18 +22,67 @@ var (
 func TestSDKAliasParity(t *testing.T) {
 	t.Parallel()
 
-	if LayerCanonicalAsset != sdktruth.LayerCanonicalAsset ||
-		TierRuntimeConfirmed != sdktruth.TierRuntimeConfirmed {
-		t.Fatal("truth constant alias diverged from pinned runtimecontract SDK")
+	// Pin historic wire literals from base commit 93fdea6fba alongside SDK
+	// alias-identity checks so SDK constant drift fails this test.
+	layers := []struct {
+		name string
+		got  Layer
+		sdk  sdktruth.Layer
+		want Layer
+	}{
+		{"LayerSourceDeclaration", LayerSourceDeclaration, sdktruth.LayerSourceDeclaration, "source_declaration"},
+		{"LayerAppliedDeclaration", LayerAppliedDeclaration, sdktruth.LayerAppliedDeclaration, "applied_declaration"},
+		{"LayerObservedResource", LayerObservedResource, sdktruth.LayerObservedResource, "observed_resource"},
+		{"LayerCanonicalAsset", LayerCanonicalAsset, sdktruth.LayerCanonicalAsset, "canonical_asset"},
 	}
-	gotLayer, err := ParseLayer(string(LayerCanonicalAsset))
-	wantLayer, wantErr := sdktruth.ParseLayer(string(sdktruth.LayerCanonicalAsset))
-	if err != nil || wantErr != nil || gotLayer != wantLayer {
+	for _, tc := range layers {
+		if tc.got != tc.sdk || tc.got != tc.want {
+			t.Fatalf("%s = %q (sdk=%q), want %q", tc.name, tc.got, tc.sdk, tc.want)
+		}
+	}
+
+	tiers := []struct {
+		name string
+		got  DeploymentTruthTier
+		sdk  sdktruth.DeploymentTruthTier
+		want DeploymentTruthTier
+	}{
+		{"TierRuntimeConfirmed", TierRuntimeConfirmed, sdktruth.TierRuntimeConfirmed, "runtime_confirmed"},
+		{"TierProvenanceCIDeclared", TierProvenanceCIDeclared, sdktruth.TierProvenanceCIDeclared, "provenance_ci_declared"},
+		{"TierDeclaredRef", TierDeclaredRef, sdktruth.TierDeclaredRef, "declared_ref"},
+		{"TierConfigOnly", TierConfigOnly, sdktruth.TierConfigOnly, "config_only"},
+	}
+	for _, tc := range tiers {
+		if tc.got != tc.sdk || tc.got != tc.want {
+			t.Fatalf("%s = %q (sdk=%q), want %q", tc.name, tc.got, tc.sdk, tc.want)
+		}
+	}
+
+	bases := []struct {
+		name string
+		got  ProvenanceBasis
+		sdk  sdktruth.ProvenanceBasis
+		want ProvenanceBasis
+	}{
+		{"ProvenanceBasisSourceContent", ProvenanceBasisSourceContent, sdktruth.ProvenanceBasisSourceContent, "source_content"},
+		{"ProvenanceBasisGraphProjection", ProvenanceBasisGraphProjection, sdktruth.ProvenanceBasisGraphProjection, "graph_projection"},
+		{"ProvenanceBasisAssertion", ProvenanceBasisAssertion, sdktruth.ProvenanceBasisAssertion, "assertion"},
+		{"ProvenanceBasisDerived", ProvenanceBasisDerived, sdktruth.ProvenanceBasisDerived, "derived"},
+	}
+	for _, tc := range bases {
+		if tc.got != tc.sdk || tc.got != tc.want {
+			t.Fatalf("%s = %q (sdk=%q), want %q", tc.name, tc.got, tc.sdk, tc.want)
+		}
+	}
+
+	gotLayer, err := ParseLayer("canonical_asset")
+	wantLayer, wantErr := sdktruth.ParseLayer("canonical_asset")
+	if err != nil || wantErr != nil || gotLayer != wantLayer || gotLayer != "canonical_asset" {
 		t.Fatalf("ParseLayer() = (%q, %v), want (%q, %v)", gotLayer, err, wantLayer, wantErr)
 	}
-	gotTier, err := ParseDeploymentTruthTier(string(TierRuntimeConfirmed))
-	wantTier, wantErr := sdktruth.ParseDeploymentTruthTier(string(sdktruth.TierRuntimeConfirmed))
-	if err != nil || wantErr != nil || gotTier != wantTier {
+	gotTier, err := ParseDeploymentTruthTier("runtime_confirmed")
+	wantTier, wantErr := sdktruth.ParseDeploymentTruthTier("runtime_confirmed")
+	if err != nil || wantErr != nil || gotTier != wantTier || gotTier != "runtime_confirmed" {
 		t.Fatalf("ParseDeploymentTruthTier() = (%q, %v), want (%q, %v)", gotTier, err, wantTier, wantErr)
 	}
 }

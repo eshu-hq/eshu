@@ -20,9 +20,21 @@ var (
 func TestSDKAliasParity(t *testing.T) {
 	t.Parallel()
 
-	if MaxRecentWarnings != sdktfstate.MaxRecentWarnings ||
-		MaxRecentWarningsTotal != sdktfstate.MaxRecentWarningsTotal {
-		t.Fatal("tfstate constant alias diverged from pinned runtimecontract SDK")
+	// Pin historic bounds from base commit 93fdea6fba alongside SDK
+	// alias-identity checks.
+	limits := []struct {
+		name string
+		got  int
+		sdk  int
+		want int
+	}{
+		{"MaxRecentWarnings", MaxRecentWarnings, sdktfstate.MaxRecentWarnings, 50},
+		{"MaxRecentWarningsTotal", MaxRecentWarningsTotal, sdktfstate.MaxRecentWarningsTotal, 200},
+	}
+	for _, tc := range limits {
+		if tc.got != tc.sdk || tc.got != tc.want {
+			t.Fatalf("%s = %d (sdk=%d), want %d", tc.name, tc.got, tc.sdk, tc.want)
+		}
 	}
 	if ReportJSONFrom(Report{}) != sdktfstate.ReportJSONFrom(sdktfstate.Report{}) {
 		t.Fatal("ReportJSONFrom(zero) diverged from pinned runtimecontract SDK")

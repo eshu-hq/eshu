@@ -17,13 +17,18 @@ var (
 func TestSDKAliasParity(t *testing.T) {
 	t.Parallel()
 
-	totals := map[string]int{"active": 2, "failed": 1}
-	if got, want := FormatTotals(totals), sdkshared.FormatTotals(totals); got != want {
-		t.Fatalf("FormatTotals() = %q, want %q", got, want)
+	// Pin historic wire formatting from base commit 93fdea6fba alongside SDK
+	// alias-identity checks.
+	if got, want := FormatTotals(nil), sdkshared.FormatTotals(nil); got != want || got != "none" {
+		t.Fatalf("FormatTotals(nil) = %q (sdk=%q), want %q", got, want, "none")
 	}
-	got := CountMap([]NamedCount{{Name: "a", Count: 1}})
-	want := sdkshared.CountMap([]sdkshared.NamedCount{{Name: "a", Count: 1}})
-	if got["a"] != want["a"] {
-		t.Fatalf("CountMap() = %v, want %v", got, want)
+	totals := map[string]int{"active": 2, "failed": 1}
+	if got, want := FormatTotals(totals), sdkshared.FormatTotals(totals); got != want || got != "active=2 failed=1" {
+		t.Fatalf("FormatTotals() = %q (sdk=%q), want %q", got, want, "active=2 failed=1")
+	}
+	got := CountMap([]NamedCount{{Name: "a", Count: 1}, {Name: "a", Count: 2}})
+	want := sdkshared.CountMap([]sdkshared.NamedCount{{Name: "a", Count: 1}, {Name: "a", Count: 2}})
+	if got["a"] != want["a"] || got["a"] != 3 {
+		t.Fatalf("CountMap() = %v (sdk=%v), want a=3", got, want)
 	}
 }

@@ -20,13 +20,31 @@ var (
 func TestSDKAliasParity(t *testing.T) {
 	t.Parallel()
 
-	if ExtractionAvailable != sdksemantic.ExtractionAvailable ||
-		ExtractionDisabledByPolicy != sdksemantic.ExtractionDisabledByPolicy {
-		t.Fatal("semantic constant alias diverged from pinned runtimecontract SDK")
+	// Pin historic wire state and reason literals from base commit 93fdea6fba
+	// alongside SDK alias-identity checks.
+	literals := []struct {
+		name string
+		got  string
+		sdk  string
+		want string
+	}{
+		{"ExtractionUnavailable", ExtractionUnavailable, sdksemantic.ExtractionUnavailable, "unavailable"},
+		{"ExtractionAvailable", ExtractionAvailable, sdksemantic.ExtractionAvailable, "available"},
+		{"ExtractionAvailableButDisabledForScope", ExtractionAvailableButDisabledForScope, sdksemantic.ExtractionAvailableButDisabledForScope, "available_but_disabled_for_scope"},
+		{"ExtractionDisabledByPolicy", ExtractionDisabledByPolicy, sdksemantic.ExtractionDisabledByPolicy, "disabled_by_policy"},
+		{"ExtractionProviderUnhealthy", ExtractionProviderUnhealthy, sdksemantic.ExtractionProviderUnhealthy, "provider_unhealthy"},
+		{"ExtractionReasonProviderNotConfigured", ExtractionReasonProviderNotConfigured, sdksemantic.ExtractionReasonProviderNotConfigured, "provider_not_configured"},
+		{"ExtractionReasonPolicyDisabled", ExtractionReasonPolicyDisabled, sdksemantic.ExtractionReasonPolicyDisabled, "policy_disabled"},
 	}
+	for _, tc := range literals {
+		if tc.got != tc.sdk || tc.got != tc.want {
+			t.Fatalf("%s = %q (sdk=%q), want %q", tc.name, tc.got, tc.sdk, tc.want)
+		}
+	}
+
 	got := DefaultExtractionStatus()
 	want := sdksemantic.DefaultExtractionStatus()
-	if got.State != want.State || RenderExtractionLine(got) != sdksemantic.RenderExtractionLine(want) {
-		t.Fatalf("DefaultExtractionStatus() = %+v, want %+v", got, want)
+	if got.State != want.State || got.State != "unavailable" || RenderExtractionLine(got) != sdksemantic.RenderExtractionLine(want) {
+		t.Fatalf("DefaultExtractionStatus() = %+v, want State=%q (%+v)", got, "unavailable", want)
 	}
 }

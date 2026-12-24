@@ -12,14 +12,26 @@ import (
 func TestSDKAliasParity(t *testing.T) {
 	t.Parallel()
 
-	if SpanGrafanaFetch != sdkobservability.SpanGrafanaFetch ||
-		SpanGrafanaObserve != sdkobservability.SpanGrafanaObserve ||
-		SpanLokiFetch != sdkobservability.SpanLokiFetch ||
-		SpanLokiObserve != sdkobservability.SpanLokiObserve ||
-		SpanPrometheusMimirFetch != sdkobservability.SpanPrometheusMimirFetch ||
-		SpanPrometheusMimirObserve != sdkobservability.SpanPrometheusMimirObserve ||
-		SpanTempoFetch != sdkobservability.SpanTempoFetch ||
-		SpanTempoObserve != sdkobservability.SpanTempoObserve {
-		t.Fatal("observability span constant alias diverged from pinned runtimecontract SDK")
+	// Pin historic observability span literals from base commit 93fdea6fba
+	// alongside SDK alias-identity checks.
+	literals := []struct {
+		name string
+		got  string
+		sdk  string
+		want string
+	}{
+		{"SpanGrafanaFetch", SpanGrafanaFetch, sdkobservability.SpanGrafanaFetch, "grafana.fetch"},
+		{"SpanGrafanaObserve", SpanGrafanaObserve, sdkobservability.SpanGrafanaObserve, "grafana.observe"},
+		{"SpanLokiFetch", SpanLokiFetch, sdkobservability.SpanLokiFetch, "loki.fetch"},
+		{"SpanLokiObserve", SpanLokiObserve, sdkobservability.SpanLokiObserve, "loki.observe"},
+		{"SpanPrometheusMimirFetch", SpanPrometheusMimirFetch, sdkobservability.SpanPrometheusMimirFetch, "prometheus_mimir.fetch"},
+		{"SpanPrometheusMimirObserve", SpanPrometheusMimirObserve, sdkobservability.SpanPrometheusMimirObserve, "prometheus_mimir.observe"},
+		{"SpanTempoFetch", SpanTempoFetch, sdkobservability.SpanTempoFetch, "tempo.fetch"},
+		{"SpanTempoObserve", SpanTempoObserve, sdkobservability.SpanTempoObserve, "tempo.observe"},
+	}
+	for _, tc := range literals {
+		if tc.got != tc.sdk || tc.got != tc.want {
+			t.Fatalf("%s = %q (sdk=%q), want %q", tc.name, tc.got, tc.sdk, tc.want)
+		}
 	}
 }
