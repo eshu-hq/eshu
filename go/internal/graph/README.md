@@ -441,6 +441,9 @@ relies on for every other label in `uidConstraintLabels`.
 
 ## SDK alias ownership
 
-Leaf symbols (cypher, entity, infra search key) in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/graph` for core callers
-(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
-behavior change.
+Leaf symbols (cypher, entity) in this package alias
+`github.com/eshu-hq/eshu-sdk/runtimecontract/graph` for core callers
+(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero behavior
+change. `schema_infra_search_key.go` stays byte-identical to the frozen graph
+schema, with lockstep parity against the SDK package enforced by
+`TestInfraSearchKeyMatchesSDK`.

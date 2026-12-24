@@ -48,6 +48,9 @@
 // indexed label in a shape it cannot read, so an unrecognized shape is loud
 // rather than silently unguarded.
 //
-// Leaf symbols (cypher, entity, infra search key) in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/graph for core callers (eshu-sdk#143 AC3);
-// behavior is owned by the SDK package with zero behavior change.
+// Leaf symbols (cypher, entity) in this package alias
+// github.com/eshu-hq/eshu-sdk/runtimecontract/graph for core callers
+// (eshu-sdk#143 AC3); behavior is owned by the SDK package with zero behavior
+// change. schema_infra_search_key.go stays byte-identical to the frozen graph
+// schema and is lockstep-tested against the SDK package.
 package graph

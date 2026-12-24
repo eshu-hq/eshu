@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 )
 
 // infraSearchKeyIndexStatement is the exact #7245 DDL the ruling fixed: one
@@ -125,5 +127,56 @@ func TestIsInfraSearchKeyLabel(t *testing.T) {
 	labels[0] = "Mutated"
 	if InfraSearchKeyLabels()[0] == "Mutated" {
 		t.Fatal("InfraSearchKeyLabels() returned the shared slice; want a copy")
+	}
+}
+
+// TestInfraSearchKeyMatchesSDK pins the core schema_infra_search_key.go
+// constants, label list (exact order and values), and label membership
+// predicate to github.com/eshu-hq/eshu-sdk/runtimecontract/graph so core and
+// SDK cannot drift while schema_infra_search_key.go stays byte-identical to
+// the frozen graph schema (eshu-sdk#143 AC3).
+func TestInfraSearchKeyMatchesSDK(t *testing.T) {
+	t.Parallel()
+
+	stringConsts := []struct {
+		name string
+		got  string
+		want string
+	}{
+		{"InfraSearchKeyIndexName", InfraSearchKeyIndexName, sdkgraph.InfraSearchKeyIndexName},
+		{"InfraSearchKeyProperty", InfraSearchKeyProperty, sdkgraph.InfraSearchKeyProperty},
+		{"InfraSearchOverflowNo", InfraSearchOverflowNo, sdkgraph.InfraSearchOverflowNo},
+		{"InfraSearchOverflowProperty", InfraSearchOverflowProperty, sdkgraph.InfraSearchOverflowProperty},
+		{"InfraSearchOverflowYes", InfraSearchOverflowYes, sdkgraph.InfraSearchOverflowYes},
+	}
+	for _, tc := range stringConsts {
+		if tc.got != tc.want {
+			t.Errorf("%s = %q, want SDK %q", tc.name, tc.got, tc.want)
+		}
+	}
+	if InfraSearchKeyMaxChars != sdkgraph.InfraSearchKeyMaxChars {
+		t.Errorf("InfraSearchKeyMaxChars = %d, want SDK %d", InfraSearchKeyMaxChars, sdkgraph.InfraSearchKeyMaxChars)
+	}
+
+	gotLabels := InfraSearchKeyLabels()
+	wantLabels := sdkgraph.InfraSearchKeyLabels()
+	if !slices.Equal(gotLabels, wantLabels) {
+		t.Fatalf("InfraSearchKeyLabels() = %v, want SDK %v", gotLabels, wantLabels)
+	}
+
+	for _, label := range gotLabels {
+		got := IsInfraSearchKeyLabel(label)
+		want := sdkgraph.IsInfraSearchKeyLabel(label)
+		if !got || got != want {
+			t.Errorf("IsInfraSearchKeyLabel(%q) = %v, want true (SDK=%v)", label, got, want)
+		}
+	}
+
+	for _, label := range []string{"", "Function", "Repository", "cloudresource", "CloudResource ", "UnknownLabel"} {
+		got := IsInfraSearchKeyLabel(label)
+		want := sdkgraph.IsInfraSearchKeyLabel(label)
+		if got || got != want {
+			t.Errorf("IsInfraSearchKeyLabel(%q) = %v, want false (SDK=%v)", label, got, want)
+		}
 	}
 }
