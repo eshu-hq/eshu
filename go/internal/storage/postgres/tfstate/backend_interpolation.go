@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 type terraformBackendFactContext struct {
@@ -26,10 +26,10 @@ func terraformBackendCandidatesFromContext(
 	repoID string,
 	repoLocalPath string,
 	contextValue terraformBackendFactContext,
-) []terraformstate.DiscoveryCandidate {
-	return terraformstate.EvaluateBackendConfig(
+) []coretfstate.DiscoveryCandidate {
+	return coretfstate.EvaluateBackendConfig(
 		repoID,
-		terraformstate.BackendConfigContext{
+		coretfstate.BackendConfigContext{
 			Backends:      contextValue.Backends,
 			Variables:     contextValue.Variables,
 			Locals:        contextValue.Locals,

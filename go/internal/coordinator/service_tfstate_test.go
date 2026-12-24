@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -155,7 +155,7 @@ func TestServiceRunActiveModeSkipsTerraformStateGraphWait(t *testing.T) {
 
 	now := time.Date(2026, time.May, 10, 12, 10, 0, 0, time.UTC)
 	planner := &fakeTerraformStatePlanner{
-		err: terraformstate.WaitingOnGitGenerationError{RepoIDs: []string{"platform-infra"}},
+		err: coretfstate.WaitingOnGitGenerationError{RepoIDs: []string{"platform-infra"}},
 	}
 	store := &fakeStore{
 		instances: []workflow.CollectorInstance{testServiceTerraformStateInstance(now)},

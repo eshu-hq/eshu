@@ -17,16 +17,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
-	"github.com/eshu-hq/eshu/go/internal/redact"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	awscloud "github.com/eshu-hq/eshu/go/internal/storage/postgres/aws/cloud"
-	"github.com/eshu-hq/eshu/go/internal/terraformschema"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
+	"github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 func openAWSCloudProofDB(t *testing.T, opts ...postgresproof.OpenOption) (context.Context, *sql.DB) {
@@ -102,7 +102,14 @@ INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, domain_fa
 VALUES ($1, $2, $3, 'file', fact_domain_family('file'), $4, 'git', $4, $5, $5, $6::jsonb)`, "fact-"+repoID+"-backend", scopeID, genID, "file:"+repoID+":backend.tf", now, string(backendPayload))
 }
 
-func parseAndInsertRealTfstateGeneration(
+// insertTfstateGenerationFacts seeds one state-snapshot generation whose
+// terraform_state_resource fact replicates, field for field, the envelope
+// shape captured from the production Terraform-state parser for an
+// aws_ecs_service resource (address, attributes, correlation anchors,
+// stable fact identity) before the parser moved to the satellite
+// collector (#13256). Only the parameters vary per generation, so the
+// shape is synthesized locally instead of replaying one cassette per call.
+func insertTfstateGenerationFacts(
 	ctx context.Context,
 	t *testing.T,
 	db *sql.DB,
@@ -115,55 +122,69 @@ func parseAndInsertRealTfstateGeneration(
 	now time.Time,
 ) {
 	t.Helper()
-	resolver, err := terraformstate.LoadPackagedSchemaResolver(terraformschema.DefaultSchemaDir())
-	if err != nil {
-		t.Fatalf("LoadPackagedSchemaResolver: %v", err)
-	}
-	rKey, err := redact.NewKey([]byte("live-proof-redaction-key"))
-	if err != nil {
-		t.Fatalf("NewKey: %v", err)
-	}
-	rules, err := redact.NewRuleSet("tfstate-v1", []string{"password"})
-	if err != nil {
-		t.Fatalf("NewRuleSet: %v", err)
-	}
 	stGen, err := scope.NewTerraformStateSnapshotGeneration(stScope.ScopeID, serial, lineage, now)
 	if err != nil {
 		t.Fatalf("NewTerraformStateSnapshotGeneration: %v", err)
 	}
-	rawState := fmt.Sprintf(`{
-		"version": 4,
-		"serial": %d,
-		"lineage": %q,
-		"resources": [{
-			"module": "module.ecs",
-			"mode": "managed",
-			"type": "aws_ecs_service",
-			"name": %q,
-			"provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
-			"instances": [{
-				"schema_version": 0,
-				"attributes": {
-					"id": %q,
-					"name": %q,
-					"cluster": %q
-				}
-			}]
-		}]
-	}`, serial, lineage, svcName, serviceARN, svcName, clusterARN)
-	parsed, err := terraformstate.Parse(ctx, strings.NewReader(rawState), terraformstate.ParseOptions{
-		Scope:          stScope,
-		Generation:     stGen,
-		Source:         terraformstate.StateKey{BackendKind: terraformstate.BackendS3, Locator: fmt.Sprintf("s3://%s/%s", bucket, key)},
-		ObservedAt:     now,
-		RedactionKey:   rKey,
-		RedactionRules: rules,
-		SchemaResolver: resolver,
-		FencingToken:   serial,
-	})
-	if err != nil {
-		t.Fatalf("terraformstate.Parse: %v", err)
+	locator := fmt.Sprintf("s3://%s/%s", bucket, key)
+	address := "module.ecs.aws_ecs_service." + svcName
+	stableKey := "terraform_state_resource:resource:" + address
+	schemaVersion, _ := cloud.TerraformStateSchemaVersion("terraform_state_resource")
+	resourceFact := facts.Envelope{
+		FactID: facts.StableID("TerraformStateFact", map[string]any{
+			"fact_kind":     "terraform_state_resource",
+			"stable_key":    stableKey,
+			"scope_id":      stScope.ScopeID,
+			"generation_id": stGen.GenerationID,
+		}),
+		ScopeID:          stScope.ScopeID,
+		GenerationID:     stGen.GenerationID,
+		FactKind:         "terraform_state_resource",
+		StableFactKey:    stableKey,
+		SchemaVersion:    schemaVersion,
+		CollectorKind:    string(scope.CollectorTerraformState),
+		FencingToken:     serial,
+		SourceConfidence: facts.SourceConfidenceObserved,
+		ObservedAt:       now,
+		Payload: map[string]any{
+			"address": address,
+			"attributes": map[string]any{
+				"id":      serviceARN,
+				"name":    svcName,
+				"cluster": clusterARN,
+			},
+			"correlation_anchors": []any{
+				map[string]any{
+					"anchor_kind": "id",
+					"value_hash": facts.StableID("TerraformStateCorrelationAnchor", map[string]any{
+						"anchor_kind": "id",
+						"value":       serviceARN,
+					}),
+				},
+				map[string]any{
+					"anchor_kind": "name",
+					"value_hash": facts.StableID("TerraformStateCorrelationAnchor", map[string]any{
+						"anchor_kind": "name",
+						"value":       svcName,
+					}),
+				},
+			},
+			"mode":     "managed",
+			"module":   "module.ecs",
+			"name":     svcName,
+			"provider": `provider["registry.terraform.io/hashicorp/aws"]`,
+			"type":     "aws_ecs_service",
+		},
+		SourceRef: facts.Ref{
+			SourceSystem:   string(scope.CollectorTerraformState),
+			ScopeID:        stScope.ScopeID,
+			GenerationID:   stGen.GenerationID,
+			FactKey:        stableKey,
+			SourceURI:      "terraform_state:s3:" + tfstate.LocatorHash(tfstate.StateKey{BackendKind: tfstate.BackendS3, Locator: locator}),
+			SourceRecordID: address,
+		},
 	}
+	parsedFacts := []facts.Envelope{resourceFact}
 
 	mustExecLiveSQL(ctx, t, db, "upsert state scope", `
 INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
@@ -174,7 +195,7 @@ ON CONFLICT (scope_id) DO UPDATE SET active_generation_id = CASE WHEN $5 = 'acti
 INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, activated_at, status, payload)
 VALUES ($1, $2, 'snapshot', $3, $3, $3, $4, '{}'::jsonb)`, stGen.GenerationID, stScope.ScopeID, now, status)
 
-	for _, env := range parsed.Facts {
+	for _, env := range parsedFacts {
 		if env.FactKind != "terraform_state_resource" {
 			continue
 		}
@@ -220,19 +241,19 @@ func TestECSTfstateStoreLiveRealParseAndSupersededGenerations(t *testing.T) {
 	}
 
 	// Superseded serial 1 (stale service name + old ARN) MUST NOT be returned.
-	parseAndInsertRealTfstateGeneration(ctx, t, db, ownedScope, 1, "lin-owned", "superseded",
+	insertTfstateGenerationFacts(ctx, t, db, ownedScope, 1, "lin-owned", "superseded",
 		bucket, keyOwned, "orders-stale", clusterARN,
 		"arn:aws:ecs:us-east-1:123456789012:service/prod/orders-stale", false, now.Add(-time.Hour))
 	// Active serial 2 with real AWS provider v5 attributes.id ARN.
 	wantARN := "arn:aws:ecs:us-east-1:123456789012:service/prod/orders"
-	parseAndInsertRealTfstateGeneration(ctx, t, db, ownedScope, 2, "lin-owned", "active",
+	insertTfstateGenerationFacts(ctx, t, db, ownedScope, 2, "lin-owned", "active",
 		bucket, keyOwned, "orders", clusterARN, wantARN, false, now)
 	// Active tombstoned service MUST NOT be returned.
-	parseAndInsertRealTfstateGeneration(ctx, t, db, ownedScope, 3, "lin-tomb", "superseded",
+	insertTfstateGenerationFacts(ctx, t, db, ownedScope, 3, "lin-tomb", "superseded",
 		bucket, keyOwned, "orders-tomb", clusterARN,
 		"arn:aws:ecs:us-east-1:123456789012:service/prod/orders-tomb", true, now)
 	// Ambiguous backend scope (two config repos own the same state locator).
-	parseAndInsertRealTfstateGeneration(ctx, t, db, ambigScope, 1, "lin-ambig", "active",
+	insertTfstateGenerationFacts(ctx, t, db, ambigScope, 1, "lin-ambig", "active",
 		bucket, keyAmbig, "billing", clusterARN,
 		"arn:aws:ecs:us-east-1:123456789012:service/prod/billing", false, now)
 

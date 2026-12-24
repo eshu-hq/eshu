@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // Closed read labels for TerraformDriftReadDeltaUnion, one per overlay
@@ -34,7 +34,7 @@ const (
 // wiring site from the site's FactStore and wire the value itself into
 // the resolver, discovery, and evidence-loader ports: it satisfies
 // tfstatebackend.TerraformBackendQuery and
-// terraformstate.BackendFactReader, and its LoadDriftConfig feeds the
+// coretfstate.BackendFactReader, and its LoadDriftConfig feeds the
 // evidence loader's OverlaidConfig seam. A nil Store fails every entry
 // closed.
 type TerraformDriftOverlay struct {
@@ -50,7 +50,7 @@ var (
 	_ tfstatebackend.TerraformBackendQuery      = TerraformDriftOverlay{}
 	_ tfstatebackend.BatchTerraformBackendQuery = TerraformDriftOverlay{}
 	_ tfstatebackend.StateKeyBackendQuery       = TerraformDriftOverlay{}
-	_ terraformstate.BackendFactReader          = TerraformDriftOverlay{}
+	_ coretfstate.BackendFactReader             = TerraformDriftOverlay{}
 )
 
 // sink names where one entry point records its overlay decisions.
@@ -385,7 +385,7 @@ func scanDriftLocalCandidateRow(rows db.Rows) (driftOverlayRow, error) {
 
 // driftFactsCandidates decodes surviving fact rows into discovery candidates,
 // merging each repo's file contexts first in deterministic sorted-repo order.
-func driftFactsCandidates(rows []driftOverlayRow) ([]terraformstate.DiscoveryCandidate, error) {
+func driftFactsCandidates(rows []driftOverlayRow) ([]coretfstate.DiscoveryCandidate, error) {
 	contexts := map[string]tfstate.TerraformBackendFactContext{}
 	for _, row := range rows {
 		repoID := strings.TrimSpace(row.repoID)
@@ -403,7 +403,7 @@ func driftFactsCandidates(rows []driftOverlayRow) ([]terraformstate.DiscoveryCan
 		repos = append(repos, repoID)
 	}
 	sort.Strings(repos)
-	var candidates []terraformstate.DiscoveryCandidate
+	var candidates []coretfstate.DiscoveryCandidate
 	for _, repoID := range repos {
 		candidates = append(candidates, tfstate.TerraformBackendCandidatesFromContext(repoID, "", contexts[repoID])...)
 	}
@@ -412,8 +412,8 @@ func driftFactsCandidates(rows []driftOverlayRow) ([]terraformstate.DiscoveryCan
 
 // driftTerragruntCandidates decodes surviving Terragrunt remote_state rows
 // into discovery candidates through the shared tfstate decoder.
-func driftTerragruntCandidates(rows []driftOverlayRow) ([]terraformstate.DiscoveryCandidate, error) {
-	var candidates []terraformstate.DiscoveryCandidate
+func driftTerragruntCandidates(rows []driftOverlayRow) ([]coretfstate.DiscoveryCandidate, error) {
+	var candidates []coretfstate.DiscoveryCandidate
 	for _, row := range rows {
 		decoded, err := tfstate.DecodeTerragruntRemoteStateCandidates(row.repoID, row.repoLocalPath, row.payload)
 		if err != nil {
@@ -430,8 +430,8 @@ func driftLocalCandidates(
 	rows []driftOverlayRow,
 	approved tfstate.LocalStateCandidateApprovalSet,
 	seen map[string]struct{},
-) []terraformstate.DiscoveryCandidate {
-	var candidates []terraformstate.DiscoveryCandidate
+) []coretfstate.DiscoveryCandidate {
+	var candidates []coretfstate.DiscoveryCandidate
 	for _, row := range rows {
 		candidate, ok := approved.Build(row.repoID, row.relativePath, row.repoLocalPath)
 		if !ok {

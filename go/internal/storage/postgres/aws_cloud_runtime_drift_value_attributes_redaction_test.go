@@ -18,7 +18,8 @@ import (
 // happy-path attribute population these are the failure counterpart to.
 
 // redactionMarkerJSON renders the exact JSON object shape the terraform-state
-// collector's redactionMap (go/internal/collector/terraformstate/identity.go)
+// collector's redactionMap (the satellite
+// eshu-hq/eshu-collector-terraform-state collector)
 // and the AWS-cloud satellite's RedactString/ClassifyStackOutput
 // both persist in place of a
 // fail-closed-redacted scalar: {"marker": "redacted:hmac-sha256:...",

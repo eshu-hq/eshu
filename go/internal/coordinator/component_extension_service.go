@@ -15,7 +15,6 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/component/activation"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/egress"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/aws/freshness"
@@ -24,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/coordinator/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -284,7 +284,7 @@ func (s Service) scheduleTerraformStateActivationDerivedScopes(
 		PlanKey:    planKey,
 	})
 	if err != nil {
-		if terraformstate.IsWaitingOnGitGeneration(err) {
+		if coretfstate.IsWaitingOnGitGeneration(err) {
 			s.logTerraformStateWait(instance, err)
 			return nil
 		}

@@ -200,7 +200,7 @@ func isDigestField(location string) bool {
 // only kuberneteslive's resolved_image_digest, which is CRI-normalized into
 // the bare "repo@sha256:<digest>" form
 // (sdk/go/factschema/kuberneteslive/v1/pod_template.go,
-// go/internal/collector/kuberneteslive/envelope.go). Every other digest
+// the satellite kubernetes-live envelope). Every other digest
 // field — ociregistry's digest/resolved_digest/subject_digest,
 // vulnerabilityintelligence's image_digest/cache_snapshot_digest,
 // sbomattestation's subject_digest, and so on — is a bare digest by
@@ -260,7 +260,7 @@ func digestFieldValueIsWellFormed(location, value string) bool {
 	}
 	// The split is on the FIRST "@", mirroring the production normalizer
 	// this field's value comes from: NormalizeCRIImageID
-	// (go/internal/collector/kuberneteslive/envelope.go) uses
+	// (the satellite kubernetes-live envelope) uses
 	// strings.Cut(trimmed, "@") and requires the remainder to start with
 	// "sha256:". A value with more than one "@" therefore leaves a
 	// non-digest remainder in production and is rejected there. Splitting
@@ -284,7 +284,7 @@ func digestFieldValueIsWellFormed(location, value string) bool {
 // reference@digest pair. It also proves the carve-out rejects malformed
 // shapes within the allowed field itself — uppercase hex, a trailing "@"
 // with no digest, and more than one "@" all still fail, matching
-// NormalizeCRIImageID (go/internal/collector/kuberneteslive/envelope.go),
+// NormalizeCRIImageID (the satellite kubernetes-live envelope),
 // which splits on the FIRST "@" and requires the remainder to start with
 // "sha256:".
 func TestDigestFieldValueIsWellFormedHandlesRefDigestShape(t *testing.T) {
@@ -354,7 +354,7 @@ func TestDigestFieldValueIsWellFormedHandlesRefDigestShape(t *testing.T) {
 			want:     false,
 		},
 		{
-			// go/internal/collector/kuberneteslive/envelope.go's
+			// the satellite kubernetes-live envelope's
 			// NormalizeCRIImageID splits on the FIRST "@" via strings.Cut and
 			// requires the remainder to start with "sha256:". A second "@"
 			// leaves "2@sha256:..." as the remainder, which does not, so

@@ -18,7 +18,7 @@ import (
 // surfaced (the same class of bug the k8s and oci_registry migrations hit
 // first): the B-7 golden-corpus cassette (testdata/cassettes/terraformstate/
 // supply-chain-demo.json) must carry the shape the CURRENT collector emitter
-// produces (go/internal/collector/terraformstate/*.go), because the projector
+// produces (the satellite Terraform-state parser), because the projector
 // now decodes each terraform_state fact through the typed factschema seam. A
 // cassette payload whose required field is absent, or whose fact_kind string
 // does not match the wire constant, dead-letters the whole fact through the
@@ -51,7 +51,7 @@ func TestTerraformStateCassetteDecodesCleanlyThroughSeam(t *testing.T) {
 	// catch).
 	if len(quarantined) != 0 {
 		for _, q := range quarantined {
-			t.Errorf("cassette fact %s (%s) quarantined as input_invalid on field %q; the cassette payload has drifted from the current collector emitter's shape — reconcile testdata/cassettes/terraformstate/supply-chain-demo.json to go/internal/collector/terraformstate/*.go", q.FactID, q.FactKind, q.Field)
+			t.Errorf("cassette fact %s (%s) quarantined as input_invalid on field %q; the cassette payload has drifted from the current collector emitter's shape — reconcile testdata/cassettes/terraformstate/supply-chain-demo.json to the satellite Terraform-state parser", q.FactID, q.FactKind, q.Field)
 		}
 		t.FailNow()
 	}
@@ -83,7 +83,7 @@ func TestTerraformStateCassetteDecodesCleanlyThroughSeam(t *testing.T) {
 // TestTerraformStateCassetteResourcesCarryDriftAttributes locks in that the
 // golden-corpus cassette's terraform_state_resource facts carry the classified
 // attributes object the CURRENT collector emits unconditionally
-// (go/internal/collector/terraformstate/resources.go emitResourceInstance writes
+// (the satellite Terraform-state parser emitResourceInstance writes
 // payload["attributes"]). The Wave 4b cassette reconciliation once dropped this
 // object; the projector ignores attributes, so no projector test caught the loss.
 // But the Postgres query-time drift loaders join Terraform state to observed

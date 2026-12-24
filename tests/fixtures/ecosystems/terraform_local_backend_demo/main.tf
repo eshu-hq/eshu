@@ -11,7 +11,7 @@ terraform {
   # Deliberately bare: no explicit `path` attribute. Terraform's own
   # documented default applies -- "terraform.tfstate" relative to the root
   # module directory (https://developer.hashicorp.com/terraform/language/backend/local)
-  # -- and issue #5594's fix (go/internal/collector/terraformstate/backend_config_local.go)
+  # -- and issue #5594's fix (go/internal/tfstate/backend_config_local.go)
   # applies that same default when resolving config-vs-state drift ownership
   # for a `backend "local" {}` block that omits `path`. This file sits at
   # this repo's ROOT, so the resolved locator is exactly

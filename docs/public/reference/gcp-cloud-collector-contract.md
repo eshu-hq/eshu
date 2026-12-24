@@ -20,11 +20,11 @@ The first fixture-testable slice is implemented: the `gcp_cloud_resource`,
 `gcp_collection_warning` source fact kinds
 (`go/internal/facts/cloud/gcp.go`), the Cloud Asset Inventory parser, identity
 normalizer, redaction policy, envelope builders, generation accumulator with
-fencing, and scoped telemetry instruments (`go/internal/collector/gcpcloud`).
+fencing, and scoped telemetry instruments (satellite `eshu-hq/eshu-collector-gcp-cloud`).
 This slice is fixture-driven and makes no live Google Cloud calls.
 
 The second slice adds fixture-driven runtime scaffolding: a `collector.Source`
-implementation (`go/internal/collector/gcpcloud/gcpruntime`) that drains Cloud
+implementation (satellite GCP runtime) that drains Cloud
 Asset Inventory pages through a `PageProvider` seam, fences generations, and
 emits the scoped telemetry. Production claimed-live wiring now lives in the
 extracted satellite (`eshu-hq/eshu-collector-gcp-cloud`, issue #8856): it selects one enabled
@@ -117,7 +117,7 @@ facts feed only `dns_record_materialization`, and `gcp_collection_warning`
 facts only mark an IAM binding generation partial; none of them mint graph,
 service, or routing truth by themselves.
 
-Command Runtime Evidence: `go test ./internal/collector/gcpcloud/... -count=1` proves fixture mode remains available and tests build the `gcpruntime.LiveClient` runner without live Google Cloud credentials. Claimed-live collection runs from the satellite, whose own gates prove claim binding, generation echo, and source-URI stamping.
+Command Runtime Evidence: the satellite's own gates prove fixture mode, the live-client runner build without live Google Cloud credentials, claim binding, generation echo, and source-URI stamping; core proves the host side with `go test ./internal/coordinator/gcp/... ./internal/synth/gcp -count=1`.
 
 Chart Deployment Evidence: `go test ./internal/runtime -run 'TestHelmGCPCloudCollectorDeployment' -count=1` proves the chart renders no GCP Deployment by default, and when enabled the Deployment runs the satellite-provided image at the same binary path with claimed-live args.
 
@@ -200,7 +200,7 @@ responses, not local repository observations.
 The parser drops the raw `resource.data` blob at the redaction choke point, but
 each supported asset type can recover a bounded, redaction-safe slice of it
 through a per-asset-type extractor registry
-(`go/internal/collector/gcpcloud/extractor/registry.go`). Each asset type registers an
+(satellite extractor registry). Each asset type registers an
 `AssetAttributeExtractor` in its own `extractor_<type>.go` file (or group `<resource>.go`)
 via `init()`, so new types fan out without a shared parser switch. The parser hands the extractor
 the raw `resource.data` transiently; the extractor returns only:

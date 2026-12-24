@@ -30,8 +30,8 @@ fixtures accept it.
 - Owns: the Terraform state reducer-facing contract (`RuntimeContract`,
   `PublishedCheckpoint`) and its `Validate` shape.
 - Does not own: live Terraform state collection or graph writes. Source-local
-  graph writes live in `internal/projector`; collector parsing lives in
-  `internal/collector/terraformstate`.
+  graph writes live in `internal/projector`; collector state-file parsing
+  lives in the satellite `eshu-hq/eshu-collector-terraform-state` parser.
 
 ## Exported surface
 

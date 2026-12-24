@@ -75,7 +75,6 @@ the right name when adding a new stage.
 | tfstate.collector.* (claim/parse/emit) | go/internal/telemetry/contract.go | `eshu_dp_tfstate_snapshots_observed_total`, `eshu_dp_tfstate_resources_emitted_total`, `eshu_dp_tfstate_outputs_emitted_total`, `eshu_dp_tfstate_modules_emitted_total`, `eshu_dp_tfstate_warnings_emitted_total`, `eshu_dp_tfstate_redactions_applied_total`, `eshu_dp_tfstate_s3_conditional_get_not_modified_total`, `eshu_dp_tfstate_parse_duration_seconds` | span tfstate |
 | webhook.handle / webhook.store | go/internal/telemetry/contract.go, go/internal/webhook/intake/spans.go | `eshu_dp_webhook_request_duration_seconds`, `eshu_dp_webhook_store_duration_seconds` | span webhook |
 | oci_registry.scan / oci_registry.api_call | go/internal/telemetry/contract.go | `eshu_dp_oci_registry_scan_duration_seconds` | span OCI |
-| kubernetes_live.snapshot / kubernetes_live.api_call | go/internal/telemetry/contract.go | `eshu_dp_kubernetes_list_duration_seconds` | span Kubernetes |
 | vault_live.snapshot | go/internal/telemetry/contract.go | `No-Observability-Change: Vault snapshot metrics share SecretsIAMSource* counters and span is parent-only` | span vault |
 | package_registry.observe / package_registry.fetch | go/internal/telemetry/contract.go | `eshu_dp_package_registry_observe_duration_seconds` | span package registry |
 | aws.collector.claim.process | go/internal/telemetry/contract.go | `eshu_dp_aws_scan_duration_seconds` | span AWS |
@@ -124,7 +123,6 @@ Each documented bucket set maps a short name to the exact boundary values in `go
 | --- | --- |
 | collector-seconds | 0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60 |
 | workflow-claim-wait-seconds | 0, 0.1, 0.5, 1, 5, 10, 30, 60, 300, 900, 1800, 3600 |
-| tfstate-snapshot-bytes | 1024, 10240, 102400, 1048576, 10485760, 52428800, 104857600 |
 | repository-catalog-load-rows | 0, 10, 50, 100, 250, 500, 1000, 2500, 5000, 10000 |
 | repository-catalog-load-payload-bytes | 1024, 10240, 102400, 1048576, 10485760, 52428800, 104857600, 268435456 |
 | tfstate-parse-seconds | 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10 |

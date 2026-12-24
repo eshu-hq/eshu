@@ -16,9 +16,9 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -41,7 +41,7 @@ func TestClaimedServiceUsesClassifiedCollectFailure(t *testing.T) {
 			return nil
 		},
 	}
-	source := &stubClaimedSource{err: terraformstate.WaitingOnGitGenerationError{RepoIDs: []string{"platform-infra"}}}
+	source := &stubClaimedSource{err: tfstate.WaitingOnGitGenerationError{RepoIDs: []string{"platform-infra"}}}
 	service := testClaimedService(now, claim, scope.CollectorTerraformState, store, source, &stubClaimedCommitter{})
 
 	if err := service.Run(ctx); err != nil {

@@ -1995,11 +1995,11 @@
           "list_dns_records"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/collector/gcpcloud ./internal/reducer/... ./internal/query -count=1"
+          "cd go \u0026\u0026 go test ./internal/synth/gcp ./internal/reducer/... ./internal/query -count=1"
         ],
         "fixture_refs": [
           "docs/public/reference/gcp-cloud-collector-contract.md",
-          "go/internal/collector/gcpcloud/testdata"
+          "testdata/cassettes/gcpcloud"
         ],
         "truth_profile": "provider_gated"
       }
@@ -2197,10 +2197,10 @@
           "list_kubernetes_correlations"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/collector/kuberneteslive ./internal/reducer/... ./internal/query -count=1"
+          "cd go \u0026\u0026 go test ./internal/reducer/... ./internal/query -count=1"
         ],
         "fixture_refs": [
-          "go/internal/collector/kuberneteslive/testdata"
+          "testdata/cassettes/kuberneteslive"
         ],
         "truth_profile": "provider_gated"
       }

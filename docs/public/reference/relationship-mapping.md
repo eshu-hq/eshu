@@ -276,7 +276,7 @@ directory — produced no config-side candidate at all. Ownership resolution for
 that backend was therefore always **No owner**, permanently, regardless of
 whether a real owning repository existed: `MATCHES_STATE` could never form for
 a bare local backend no matter what. `backendConfigCandidate`
-(`go/internal/collector/terraformstate/backend_config.go`) now also derives a
+(`go/internal/tfstate/backend_config.go`) now also derives a
 `BackendLocal` candidate, applying Terraform's own default when the attribute
 is absent, so these repos can reach **Resolved** and materialize
 `MATCHES_STATE` for the first time. This changes which candidates are

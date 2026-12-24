@@ -16,10 +16,10 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // pre11901ActiveTerraformBackendCanonicalQuery is the exact pre-#11901 overlay
@@ -446,7 +446,7 @@ FROM generate_series(1, 3000) AS g`, baseTime)
 
 	// End-to-end overlay resolution for the delta-active scope.
 	overlay := TerraformDriftOverlay{Store: NewFactStore(SQLDB{DB: sqlDB})}
-	deltaHash := terraformstate.ScopeLocatorHash(terraformstate.BackendS3, "s3://ov-bucket/delta.tfstate")
+	deltaHash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://ov-bucket/delta.tfstate")
 	resolved, err := overlay.ListTerraformBackendsByLocator(ctx, "s3", deltaHash)
 	if err != nil {
 		t.Fatalf("ListTerraformBackendsByLocator(delta) error = %v", err)
@@ -460,7 +460,7 @@ FROM generate_series(1, 3000) AS g`, baseTime)
 
 	t.Run("listTerraformBackendCanonicalRowsQuery", func(t *testing.T) {
 		rec := &canonicalRecordingQueryer{inner: SQLDB{DB: sqlDB}}
-		alphaHash := terraformstate.ScopeLocatorHash(terraformstate.BackendS3, "s3://ov-bucket/alpha.tfstate")
+		alphaHash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://ov-bucket/alpha.tfstate")
 		got, err := (tfstate.PostgresTerraformBackendQuery{DB: rec}).ListTerraformBackendsByLocator(ctx, "s3", alphaHash)
 		if err != nil {
 			t.Fatalf("ListTerraformBackendsByLocator(alpha) error = %v", err)

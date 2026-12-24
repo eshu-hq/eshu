@@ -12,14 +12,14 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 func (r TerraformStateBackendFactReader) filteredTerraformStateCandidates(
 	ctx context.Context,
-	filters []terraformstate.DiscoveryBackendFilter,
+	filters []coretfstate.DiscoveryBackendFilter,
 	seen map[string]struct{},
-) ([]terraformstate.DiscoveryCandidate, error) {
+) ([]coretfstate.DiscoveryCandidate, error) {
 	if len(filters) == 0 {
 		return nil, nil
 	}
@@ -38,7 +38,7 @@ func (r TerraformStateBackendFactReader) filteredTerraformStateCandidates(
 	start := time.Now()
 	ctx = db.WithQuerySummary(ctx, terraformBackendReadFiltered)
 
-	var candidates []terraformstate.DiscoveryCandidate
+	var candidates []coretfstate.DiscoveryCandidate
 	rows, err := r.DB.QueryContext(ctx, listTerraformBackendFactsByFilterQuery, filterJSON)
 	if err != nil {
 		recordBackendRead(ctx, r.Instruments, terraformBackendReadFiltered, r.Caller, start, true)
@@ -73,7 +73,7 @@ type terraformStateBackendFilterQueryItem struct {
 	Region      string `json:"region"`
 }
 
-func terraformStateBackendFiltersJSON(filters []terraformstate.DiscoveryBackendFilter) (string, error) {
+func terraformStateBackendFiltersJSON(filters []coretfstate.DiscoveryBackendFilter) (string, error) {
 	items := make([]terraformStateBackendFilterQueryItem, 0, len(filters))
 	for _, filter := range filters {
 		items = append(items, terraformStateBackendFilterQueryItem{
@@ -90,7 +90,7 @@ func terraformStateBackendFiltersJSON(filters []terraformstate.DiscoveryBackendF
 	return string(raw), nil
 }
 
-func scanTerraformBackendCandidateRows(rows db.Rows) ([]terraformstate.DiscoveryCandidate, error) {
+func scanTerraformBackendCandidateRows(rows db.Rows) ([]coretfstate.DiscoveryCandidate, error) {
 	defer func() { _ = rows.Close() }()
 	contexts := map[string]terraformBackendFactContext{}
 	order := make([]string, 0)
@@ -110,7 +110,7 @@ func scanTerraformBackendCandidateRows(rows db.Rows) ([]terraformstate.Discovery
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	var candidates []terraformstate.DiscoveryCandidate
+	var candidates []coretfstate.DiscoveryCandidate
 	for _, repoID := range order {
 		// This filter-driven read is scoped by DiscoveryBackendFilter, which
 		// is S3-shaped only (bucket/key/region; see
@@ -123,9 +123,9 @@ func scanTerraformBackendCandidateRows(rows db.Rows) ([]terraformstate.Discovery
 	return candidates, nil
 }
 
-func scanTerragruntRemoteStateCandidateRows(rows db.Rows) ([]terraformstate.DiscoveryCandidate, error) {
+func scanTerragruntRemoteStateCandidateRows(rows db.Rows) ([]coretfstate.DiscoveryCandidate, error) {
 	defer func() { _ = rows.Close() }()
-	var candidates []terraformstate.DiscoveryCandidate
+	var candidates []coretfstate.DiscoveryCandidate
 	for rows.Next() {
 		rowCandidates, scanErr := scanTerragruntRemoteStateCandidates(rows)
 		if scanErr != nil {
@@ -140,14 +140,14 @@ func scanTerragruntRemoteStateCandidateRows(rows db.Rows) ([]terraformstate.Disc
 }
 
 func cleanTerraformStateBackendFilters(
-	filters []terraformstate.DiscoveryBackendFilter,
-) []terraformstate.DiscoveryBackendFilter {
-	cleaned := make([]terraformstate.DiscoveryBackendFilter, 0, len(filters))
-	seen := map[terraformstate.DiscoveryBackendFilter]struct{}{}
+	filters []coretfstate.DiscoveryBackendFilter,
+) []coretfstate.DiscoveryBackendFilter {
+	cleaned := make([]coretfstate.DiscoveryBackendFilter, 0, len(filters))
+	seen := map[coretfstate.DiscoveryBackendFilter]struct{}{}
 	for _, filter := range filters {
-		item := terraformstate.DiscoveryBackendFilter{
+		item := coretfstate.DiscoveryBackendFilter{
 			TargetScopeID: strings.TrimSpace(filter.TargetScopeID),
-			BackendKind:   terraformstate.BackendKind(strings.ToLower(strings.TrimSpace(string(filter.BackendKind)))),
+			BackendKind:   coretfstate.BackendKind(strings.ToLower(strings.TrimSpace(string(filter.BackendKind)))),
 			Bucket:        strings.TrimSpace(filter.Bucket),
 			Key:           strings.Trim(strings.TrimSpace(filter.Key), "/"),
 			Region:        strings.ToLower(strings.TrimSpace(filter.Region)),
@@ -165,11 +165,11 @@ func cleanTerraformStateBackendFilters(
 }
 
 func appendMatchingTerraformStateCandidates(
-	out []terraformstate.DiscoveryCandidate,
+	out []coretfstate.DiscoveryCandidate,
 	seen map[string]struct{},
-	candidates []terraformstate.DiscoveryCandidate,
-	filters []terraformstate.DiscoveryBackendFilter,
-) []terraformstate.DiscoveryCandidate {
+	candidates []coretfstate.DiscoveryCandidate,
+	filters []coretfstate.DiscoveryBackendFilter,
+) []coretfstate.DiscoveryCandidate {
 	for _, candidate := range candidates {
 		matched, ok := terraformStateCandidateWithFilter(candidate, filters)
 		if !ok {
@@ -186,11 +186,11 @@ func appendMatchingTerraformStateCandidates(
 }
 
 func appendTerraformStateCandidatesWithFilterEnrichment(
-	out []terraformstate.DiscoveryCandidate,
+	out []coretfstate.DiscoveryCandidate,
 	seen map[string]struct{},
-	candidates []terraformstate.DiscoveryCandidate,
-	filters []terraformstate.DiscoveryBackendFilter,
-) []terraformstate.DiscoveryCandidate {
+	candidates []coretfstate.DiscoveryCandidate,
+	filters []coretfstate.DiscoveryBackendFilter,
+) []coretfstate.DiscoveryCandidate {
 	for _, candidate := range candidates {
 		if matched, ok := terraformStateCandidateWithFilter(candidate, filters); ok {
 			candidate = matched
@@ -206,9 +206,9 @@ func appendTerraformStateCandidatesWithFilterEnrichment(
 }
 
 func terraformStateCandidateWithFilter(
-	candidate terraformstate.DiscoveryCandidate,
-	filters []terraformstate.DiscoveryBackendFilter,
-) (terraformstate.DiscoveryCandidate, bool) {
+	candidate coretfstate.DiscoveryCandidate,
+	filters []coretfstate.DiscoveryBackendFilter,
+) (coretfstate.DiscoveryCandidate, bool) {
 	if len(filters) == 0 {
 		return candidate, true
 	}
@@ -224,12 +224,12 @@ func terraformStateCandidateWithFilter(
 		}
 		return candidate, true
 	}
-	return terraformstate.DiscoveryCandidate{}, false
+	return coretfstate.DiscoveryCandidate{}, false
 }
 
 func terraformStateFilterMatchesCandidate(
-	filter terraformstate.DiscoveryBackendFilter,
-	candidate terraformstate.DiscoveryCandidate,
+	filter coretfstate.DiscoveryBackendFilter,
+	candidate coretfstate.DiscoveryCandidate,
 ) bool {
 	if filter.BackendKind != "" && candidate.State.BackendKind != filter.BackendKind {
 		return false
@@ -260,8 +260,8 @@ func terraformStateS3LocatorBucketKey(locator string) (string, string, bool) {
 }
 
 func terraformStateFilterKeyMatchesCandidate(
-	filter terraformstate.DiscoveryBackendFilter,
-	candidate terraformstate.DiscoveryCandidate,
+	filter coretfstate.DiscoveryBackendFilter,
+	candidate coretfstate.DiscoveryCandidate,
 ) bool {
 	if filter.Key == "" {
 		return true

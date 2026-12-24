@@ -90,11 +90,11 @@ See [Supply chain](supply-chain.md#score-refresh) for what follows from that.
 | Collector | Lives in | One scope is | Snapshot | Record kinds | Checked |
 |---|---|---|---|---|---|
 | AWS | `eshu-collector-aws-cloud` at `3b9f26b`; planning in `collector/awscloud` | Planned here as one account, region, and service kind | Not determined. No tombstones are emitted | `aws_resource`, `aws_relationship`, and posture kinds. `aws_ssm_host_application` and `aws_ssm_host_platform` have builders and no live caller | No |
-| GCP | `eshu-collector-gcp-cloud` at `d430ed1`. `collector/gcpcloud` here duplicates part of it | One configured scope | Full | `gcp_cloud_resource`, `gcp_cloud_relationship`, and IAM kinds | No |
+| GCP | `eshu-collector-gcp-cloud` at `d430ed1` (in-tree `collector/gcpcloud` removed in #13256; host scope vocabulary lives in `coordinator/gcp`) | One configured scope | Full | `gcp_cloud_resource`, `gcp_cloud_relationship`, and IAM kinds | No |
 | Azure | `eshu-collector-azure-cloud` at `2e9752d` | One tenant, scope kind, provider scope, family, bucket, and lane (`azure:<tenant>:...`) | Not determined | `azure_cloud_resource`, `azure_cloud_relationship`, and six more | Partly |
 | Terraform state | `eshu-collector-terraform-state` at `959816f`; scope built in `scope/tfstate.go` | One state file (`state_snapshot:<backend>:<hash of the locator>`) | One per read, on bootstrap and on a schedule, skipped while the serial is unchanged. A config-only git change triggers no read | `terraform_state_*` | Yes |
 | Vault | `eshu-collector-vault-live` at `187f42b` | One Vault cluster and namespace | One per run, skipped when unchanged in coverage | Secrets and identity kinds read by `secrets_iam_trust_chain` | No |
-| Kubernetes | `eshu-collector-kubernetes-live` at `90ccea4`. `collector/kuberneteslive` here has no program that runs it | One cluster | Full, skipped when unchanged in coverage | `kubernetes_live.namespace`, `kubernetes_live.pod_template`, `kubernetes_live.relationship`, `kubernetes_live.warning`, and others | No |
+| Kubernetes | `eshu-collector-kubernetes-live` at `90ccea4` (in-tree `collector/kuberneteslive` removed in #13256; parity cassette lives under `collector/extensionhost/testdata`) | One cluster | Full, skipped when unchanged in coverage | `kubernetes_live.namespace`, `kubernetes_live.pod_template`, `kubernetes_live.relationship`, `kubernetes_live.warning`, and others | No |
 
 ## Runtime and delivery
 
@@ -112,6 +112,6 @@ See [Supply chain](supply-chain.md#score-refresh) for what follows from that.
   `cloud_asset_resolution`. No collector repository sets the payload field that
   routes a record to a correlation. `documentation_materialization` is queued
   by the projector since #12262 (see [Code](code.md)).
-- Which process runs AWS and GCP collection in a given deployment. The
-  code exists in both places and the choice is deployment configuration.
+- Which process runs AWS collection in a given deployment. The code
+  exists in both places and the choice is deployment configuration.
 - How deleted resources are represented by the cloud collectors.

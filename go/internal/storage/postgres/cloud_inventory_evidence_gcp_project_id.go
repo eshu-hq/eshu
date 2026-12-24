@@ -6,12 +6,10 @@ package postgres
 import "strings"
 
 // gcpProjectIDFromFullResourceName derives a GCP project id from a Cloud
-// Asset Inventory full resource name by finding a "projects/<id>" segment,
-// mirroring go/internal/collector/gcpcloud.ProjectIDFromFullName (a different
-// package this loader does not import, to keep the storage layer independent
-// of collector internals; the two are intentionally kept as small, easily
-// diffed, independently tested duplicates of the same parsing rule -- see
-// TestGCPProjectIDFromFullResourceNameMatchesCollectorDerivation). It returns
+// Asset Inventory full resource name by finding a "projects/<id>" segment.
+// The storage layer keeps this small parsing rule local instead of importing
+// a collector package (see
+// TestGCPProjectIDFromFullResourceNameDerivation). It returns
 // "" when no "projects/" segment is present, which is the correct answer for
 // an organization- or folder-level asset that genuinely has no project.
 //

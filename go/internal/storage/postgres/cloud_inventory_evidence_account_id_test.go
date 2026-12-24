@@ -7,7 +7,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/gcpcloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
 )
@@ -158,45 +157,43 @@ func TestPostgresCloudInventoryEvidenceLoaderRejectsMalformedRequiredIdentityFor
 	}
 }
 
-// TestGCPProjectIDFromFullResourceNameMatchesCollectorDerivation is a parity
-// pin between this loader's local gcpProjectIDFromFullResourceName and the
-// collector's canonical go/internal/collector/gcpcloud.ProjectIDFromFullName.
-// The two are intentionally independent, small, duplicated implementations of
-// the same parsing rule (this package does not import the collector package
-// for this purpose, keeping the storage layer independent of collector
-// internals); this test is what keeps them from silently drifting apart.
-func TestGCPProjectIDFromFullResourceNameMatchesCollectorDerivation(t *testing.T) {
+// TestGCPProjectIDFromFullResourceNameDerivation pins this loader's local
+// gcpProjectIDFromFullResourceName parsing rule: the segment after the FIRST
+// literal "projects" segment, or "" when no such segment exists. The storage
+// layer keeps its own small implementation instead of importing a collector
+// package, so the expected values are stated explicitly per case.
+func TestGCPProjectIDFromFullResourceNameDerivation(t *testing.T) {
 	t.Parallel()
 
-	cases := []string{
-		"//compute.googleapis.com/projects/p/zones/z/instances/i",
-		"//cloudresourcemanager.googleapis.com/organizations/123456",
-		"//cloudresourcemanager.googleapis.com/folders/789",
-		"",
-		"projects/only-project-segment",
-		"//bigquery.googleapis.com/projects/proj-a/datasets/d/tables/t",
+	cases := map[string]string{
+		"//compute.googleapis.com/projects/p/zones/z/instances/i":    "p",
+		"//cloudresourcemanager.googleapis.com/organizations/123456": "",
+		"//cloudresourcemanager.googleapis.com/folders/789":          "",
+		"":                              "",
+		"projects/only-project-segment": "only-project-segment",
+		"//bigquery.googleapis.com/projects/proj-a/datasets/d/tables/t":         "proj-a",
+		"//storage.googleapis.com/projects/_/buckets/my-bucket":                 "_",
+		"//cloudresourcemanager.googleapis.com/projects/host-proj":              "host-proj",
+		"//example.com/locations/global/things/x":                               "",
+		"//compute.googleapis.com/projects/my-project/zones/us1/instances/vm-1": "my-project",
 		// Trailing slash immediately after the project id: the id itself is
 		// still a distinct segment before the trailing empty one.
-		"//compute.googleapis.com/projects/trailing-project/",
-		// Multiple "projects/" segments in one name: both implementations must
-		// agree on which one wins (the FIRST occurrence, since both loops return
-		// on first match) rather than silently diverging on the later one.
-		"//storage.googleapis.com/projects/outer-project/buckets/b/projects/inner-project",
-		// Empty id immediately after "projects/": a malformed name whose segment
-		// right after "projects" is itself empty. Both implementations must
-		// return the same (empty) string rather than one panicking or one
-		// returning a different sentinel.
-		"//compute.googleapis.com/projects//zones/z/instances/i",
-		// Unusual casing: "Projects" (capital P) must NOT match "projects" in
-		// either implementation -- both must agree on returning "" rather than
-		// one being case-sensitive and the other not.
-		"//compute.googleapis.com/Projects/p/zones/z/instances/i",
+		"//compute.googleapis.com/projects/trailing-project/": "trailing-project",
+		// Multiple "projects/" segments in one name: the FIRST occurrence
+		// wins, because the loop returns on first match.
+		"//storage.googleapis.com/projects/outer-project/buckets/b/projects/inner-project": "outer-project",
+		// Empty id immediately after "projects/": a malformed name whose
+		// segment right after "projects" is itself empty returns "" rather
+		// than panicking or returning a different sentinel.
+		"//compute.googleapis.com/projects//zones/z/instances/i": "",
+		// Unusual casing: "Projects" (capital P) must NOT match the literal
+		// "projects" segment.
+		"//compute.googleapis.com/Projects/p/zones/z/instances/i": "",
 	}
-	for _, fullResourceName := range cases {
-		want := gcpcloud.ProjectIDFromFullName(fullResourceName)
+	for fullResourceName, want := range cases {
 		got := gcpProjectIDFromFullResourceName(fullResourceName)
 		if got != want {
-			t.Errorf("gcpProjectIDFromFullResourceName(%q) = %q, want %q (collector derivation)", fullResourceName, got, want)
+			t.Errorf("gcpProjectIDFromFullResourceName(%q) = %q, want %q", fullResourceName, got, want)
 		}
 	}
 }
@@ -207,8 +204,8 @@ func TestGCPProjectIDFromFullResourceNameMatchesCollectorDerivation(t *testing.T
 // empty" case -- sdk/go/factschema/gcp/v1/resource.go) but whose
 // full_resource_name DOES embed a "projects/<id>" segment must still resolve a
 // non-blank AccountID via the fallback, matching what the collector's own
-// go/internal/collector/gcpcloud.ProjectIDFromFullName would have derived at
-// emission time. Without this, a resource the collector's own derivation would
+// emission-time "projects/<id>" segment derivation would have produced.
+// Without this, a resource the collector's own derivation would
 // have identified vanishes from every project_id-filtered read while still
 // appearing under an unscoped provider=gcp read -- a real, closable gap, not
 // the genuine org/folder exclusion the next test documents.

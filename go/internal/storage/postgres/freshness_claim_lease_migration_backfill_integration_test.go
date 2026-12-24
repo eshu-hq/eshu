@@ -13,9 +13,8 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/catalog"
-	gcpfreshness "github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/freshness"
 	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
+	gcpfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/aws"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/gcp"
 )
@@ -182,7 +181,7 @@ func TestAWSGCPFreshnessClaimLeaseMigrationBackfillsStuckClaimedRowsIntegration(
 
 	stuckGCPTrigger, err := gcpfreshness.NewStoredTrigger(gcpfreshness.Trigger{
 		EventID:         "evt-pre-existing-stuck",
-		Kind:            catalog.EventKindAssetChange,
+		Kind:            gcpfreshness.EventKindAssetChange,
 		ParentScopeKind: "project",
 		ParentScopeID:   "demo-project-pre-existing-stuck",
 		AssetType:       "compute.googleapis.com/Instance",
@@ -240,7 +239,7 @@ func TestAWSGCPFreshnessClaimLeaseMigrationBackfillsStuckClaimedRowsIntegration(
 	if reclaimedGCP[0].TriggerID != stuckGCPTrigger.TriggerID {
 		t.Fatalf("reclaimedGCP[0].TriggerID = %q, want %q", reclaimedGCP[0].TriggerID, stuckGCPTrigger.TriggerID)
 	}
-	if reclaimedGCP[0].Status != catalog.TriggerStatusQueued {
-		t.Fatalf("reclaimedGCP[0].Status = %q, want %q", reclaimedGCP[0].Status, catalog.TriggerStatusQueued)
+	if reclaimedGCP[0].Status != gcpfreshness.TriggerStatusQueued {
+		t.Fatalf("reclaimedGCP[0].Status = %q, want %q", reclaimedGCP[0].Status, gcpfreshness.TriggerStatusQueued)
 	}
 }

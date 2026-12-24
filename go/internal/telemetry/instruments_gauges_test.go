@@ -375,30 +375,6 @@ func TestRegisterFairnessKeyDepthGauges(t *testing.T) {
 	}
 }
 
-// TestRegisterTfstateSchemaResolverEntries proves nil skipping, value
-// reporting, and duplicate-registration failure.
-func TestRegisterTfstateSchemaResolverEntries(t *testing.T) {
-	t.Parallel()
-
-	meter, _ := gaugeTestMeter()
-	if err := RegisterTfstateSchemaResolverEntries(nil, func() int { return 1 }); err != nil {
-		t.Fatalf("nil meter err = %v, want nil skip", err)
-	}
-	if err := RegisterTfstateSchemaResolverEntries(meter, nil); err != nil {
-		t.Fatalf("nil counter err = %v, want nil skip", err)
-	}
-	meter, reader := gaugeTestMeter()
-	if err := RegisterTfstateSchemaResolverEntries(meter, func() int { return 7 }); err != nil {
-		t.Fatalf("register err = %v, want nil", err)
-	}
-	if got := collectIntGauges(t, reader)["eshu_dp_tfstate_schema_resolver_entries"]; got != 7 {
-		t.Fatalf("resolver entries = %d, want 7", got)
-	}
-	if err := RegisterTfstateSchemaResolverEntries(flakyTestMeter(1), func() int { return 7 }); err == nil {
-		t.Fatal("failing registration succeeded, want the SDK error")
-	}
-}
-
 // TestRecordGOMEMLIMIT proves nil skipping, that the gauge reports the
 // runtime's effective memory limit (including one set by the GOMEMLIMIT
 // environment variable, which ConfigureMemoryLimit reports as 0; #9567), that

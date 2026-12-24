@@ -11,15 +11,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/filters"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
-// TerraformStateCandidates answers terraformstate.BackendFactReader over the
+// TerraformStateCandidates answers coretfstate.BackendFactReader over the
 // delta overlay: the backend-facts, Terragrunt remote_state, local-candidate,
 // and filtered discovery legs all share one read-only repeatable-read snapshot
 // (and its single delta-target lookup) and merge base-full files back in
@@ -27,8 +27,8 @@ import (
 // delta-active, zero base scans run.
 func (o TerraformDriftOverlay) TerraformStateCandidates(
 	ctx context.Context,
-	query terraformstate.DiscoveryQuery,
-) ([]terraformstate.DiscoveryCandidate, error) {
+	query coretfstate.DiscoveryQuery,
+) ([]coretfstate.DiscoveryCandidate, error) {
 	if o.Store == nil {
 		return nil, fmt.Errorf("terraform drift overlay store is required")
 	}
@@ -46,7 +46,7 @@ func (o TerraformDriftOverlay) TerraformStateCandidates(
 		return nil, err
 	}
 	sink := o.sink(terraformDriftReadBackendFacts)
-	var candidates []terraformstate.DiscoveryCandidate
+	var candidates []coretfstate.DiscoveryCandidate
 	err = o.Store.withDeltaOverlaySnapshot(ctx, func(snapshot *deltaOverlaySnapshot) error {
 		seen := map[string]struct{}{}
 		if len(repoIDs) > 0 {
@@ -82,9 +82,9 @@ func (o TerraformDriftOverlay) repoDiscoveryCandidatesOnSnapshot(
 	baseQueries discoveryOverlayBaseQueries,
 	repoIDs []string,
 	approved tfstate.LocalStateCandidateApprovalSet,
-	backendFilters []terraformstate.DiscoveryBackendFilter,
+	backendFilters []coretfstate.DiscoveryBackendFilter,
 	seen map[string]struct{},
-) ([]terraformstate.DiscoveryCandidate, error) {
+) ([]coretfstate.DiscoveryCandidate, error) {
 	args := []any{repoIDs}
 	rows, _, _, err := o.overlaidRowsOnSnapshot(
 		ctx, snapshot, sink, tfstate.ActiveTerraformBackendFactsQuery, baseQueries.backendFacts, args, scanDriftFactsRow,
@@ -127,9 +127,9 @@ func (o TerraformDriftOverlay) filteredDiscoveryCandidatesOnSnapshot(
 	snapshot *deltaOverlaySnapshot,
 	sink deltaOverlayTelemetry,
 	baseQueries discoveryOverlayBaseQueries,
-	backendFilters []terraformstate.DiscoveryBackendFilter,
+	backendFilters []coretfstate.DiscoveryBackendFilter,
 	seen map[string]struct{},
-) ([]terraformstate.DiscoveryCandidate, error) {
+) ([]coretfstate.DiscoveryCandidate, error) {
 	filterJSON, err := tfstate.TerraformStateBackendFiltersJSON(backendFilters)
 	if err != nil {
 		return nil, err
@@ -147,9 +147,9 @@ func (o TerraformDriftOverlay) queryFilteredDiscoveryCandidates(
 	sink deltaOverlayTelemetry,
 	baseQueries discoveryOverlayBaseQueries,
 	filterJSON string,
-	backendFilters []terraformstate.DiscoveryBackendFilter,
+	backendFilters []coretfstate.DiscoveryBackendFilter,
 	seen map[string]struct{},
-) ([]terraformstate.DiscoveryCandidate, error) {
+) ([]coretfstate.DiscoveryCandidate, error) {
 	args := []any{filterJSON}
 	rows, _, _, err := o.overlaidRowsOnSnapshot(
 		ctx, snapshot, sink, tfstate.ActiveTerraformBackendFactsByFilterQuery, baseQueries.filteredBackend, args, scanDriftFactsRow,

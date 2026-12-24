@@ -232,7 +232,7 @@ hops) depends on the GCP impersonation / Workload-Identity trust layer tracked i
 
 No-Regression Evidence: `go test ./internal/reducer/... -run 'GCP.*Grant|GCPSecret|GCPBroad|GCPNarrow'
 -count=1`, `go test ./internal/collector/secretsiam -run GCP -count=1`,
-`go test ./internal/collector/gcpcloud -run GCPSecretsIAM -count=1`, and
+the satellite GCP collector secrets/IAM extraction gates, and
 `go test ./internal/facts -run SecretsIAM -count=1`. Bench
 `BenchmarkSecretsIAMGCPGrantObservations` = 12.7 ms/op for 4,000 grants over
 2,000 principals — bounded O(P+G), no new Cypher (the GCP grants surface as

@@ -5,7 +5,7 @@
 # golden-corpus-local-backend.sh — issue #5594 golden-corpus coverage for a
 # bare `backend "local" {}` block (no explicit `path`).
 #
-# A BackendLocal locator (go/internal/collector/terraformstate/backend_config_local.go)
+# A BackendLocal locator (go/internal/tfstate/backend_config_local.go)
 # is an ABSOLUTE PATH built from the fixture repo's real git-checkout root, and
 # this orchestrator stages every fixture inside a fresh `mktemp -d` working
 # directory on every run (see corpus_dir/ESHU_FILESYSTEM_ROOT above), so that

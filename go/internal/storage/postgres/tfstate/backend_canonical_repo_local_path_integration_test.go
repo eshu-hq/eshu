@@ -12,7 +12,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // Regression coverage for the P0 review finding on issue #5594's local-backend
@@ -177,7 +177,7 @@ func TestPostgresTerraformBackendQueryRepoLocalPathJoinIsRepoScopedAndLatest(t *
 	query := PostgresTerraformBackendQuery{DB: tfstateSQLDB{db: db}}
 
 	alphaLocator := "/repos/alpha/env/prod/terraform.tfstate"
-	alphaHash := terraformstate.ScopeLocatorHash(terraformstate.BackendLocal, alphaLocator)
+	alphaHash := coretfstate.ScopeLocatorHash(coretfstate.BackendLocal, alphaLocator)
 	alphaRows, err := query.ListTerraformBackendsByLocator(context.Background(), "local", alphaHash)
 	if err != nil {
 		t.Fatalf("ListTerraformBackendsByLocator(alpha) error = %v, want nil", err)
@@ -191,7 +191,7 @@ func TestPostgresTerraformBackendQueryRepoLocalPathJoinIsRepoScopedAndLatest(t *
 	}
 
 	betaLocator := "/repos/beta/env/prod/terraform.tfstate"
-	betaHash := terraformstate.ScopeLocatorHash(terraformstate.BackendLocal, betaLocator)
+	betaHash := coretfstate.ScopeLocatorHash(coretfstate.BackendLocal, betaLocator)
 	betaRows, err := query.ListTerraformBackendsByLocator(context.Background(), "local", betaHash)
 	if err != nil {
 		t.Fatalf("ListTerraformBackendsByLocator(beta) error = %v, want nil", err)
@@ -209,7 +209,7 @@ func TestPostgresTerraformBackendQueryRepoLocalPathJoinIsRepoScopedAndLatest(t *
 	// but assert it directly too so a future regression that duplicates rows
 	// without breaking the two assertions above still gets caught.
 	staleLocator := "/repos/alpha-STALE/env/prod/terraform.tfstate"
-	staleHash := terraformstate.ScopeLocatorHash(terraformstate.BackendLocal, staleLocator)
+	staleHash := coretfstate.ScopeLocatorHash(coretfstate.BackendLocal, staleLocator)
 	staleRows, err := query.ListTerraformBackendsByLocator(context.Background(), "local", staleHash)
 	if err != nil {
 		t.Fatalf("ListTerraformBackendsByLocator(stale) error = %v, want nil", err)

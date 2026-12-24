@@ -43,7 +43,7 @@ const (
 	// loaded provider-schema bundle does not carry (#5870).
 	//
 	// Exported, along with the two reasons below, because the emitter lives in
-	// go/internal/collector/terraformstate and this package decides the
+	// the satellite Terraform-state collector and this package decides the
 	// severity/actionability for the pair. Two private copies of the same
 	// literals drift silently: a typo on either side falls through to
 	// ok=false and the row loses its operator meaning with nothing failing

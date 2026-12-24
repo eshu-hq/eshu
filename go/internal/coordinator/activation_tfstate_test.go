@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/component"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/component/activation"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/component/extension"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -36,14 +36,14 @@ func (f fakeTerraformStateActivationGitReadiness) GitGenerationCommitted(_ conte
 }
 
 type fakeTerraformStateActivationBackendReader struct {
-	candidates []terraformstate.DiscoveryCandidate
+	candidates []coretfstate.DiscoveryCandidate
 	err        error
 }
 
 func (f fakeTerraformStateActivationBackendReader) TerraformStateCandidates(
 	context.Context,
-	terraformstate.DiscoveryQuery,
-) ([]terraformstate.DiscoveryCandidate, error) {
+	coretfstate.DiscoveryQuery,
+) ([]coretfstate.DiscoveryCandidate, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -155,10 +155,10 @@ func TestScheduleComponentExtensionWorkDerivesTerraformStateScopes(t *testing.T)
 		TerraformStatePlanner: tfstate.WorkPlanner{
 			GitReadiness: fakeTerraformStateActivationGitReadiness{ready: map[string]bool{"repo-app": true}},
 			BackendFacts: fakeTerraformStateActivationBackendReader{
-				candidates: []terraformstate.DiscoveryCandidate{{
-					Source: terraformstate.DiscoveryCandidateSourceGraph,
+				candidates: []coretfstate.DiscoveryCandidate{{
+					Source: coretfstate.DiscoveryCandidateSourceGraph,
 					RepoID: "repo-app",
-					State:  terraformstate.StateKey{BackendKind: terraformstate.BackendS3, Locator: gitLocator},
+					State:  coretfstate.StateKey{BackendKind: coretfstate.BackendS3, Locator: gitLocator},
 					Region: "us-east-1",
 				}},
 			},

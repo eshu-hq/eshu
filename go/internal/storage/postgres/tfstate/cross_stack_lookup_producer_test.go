@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -18,13 +19,11 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/redact"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	pgarray "github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
-	"github.com/eshu-hq/eshu/go/internal/terraformschema"
 )
 
 func TestCrossStackSQLContractsSnapshotLineageAndTombstoneFilter(t *testing.T) {
@@ -52,106 +51,10 @@ func TestCrossStackSQLContractsSnapshotLineageAndTombstoneFilter(t *testing.T) {
 func TestPostgresCrossStackLookupRealCollectorFactsProducerConsumer(t *testing.T) {
 	t.Parallel()
 
-	resolver, err := terraformstate.LoadPackagedSchemaResolver(terraformschema.DefaultSchemaDir())
-	if err != nil {
-		t.Fatalf("LoadPackagedSchemaResolver() error = %v", err)
-	}
-
 	appHash := expectedLocatorHash("tfstate-org", "app/terraform.tfstate")
 	netHash := expectedLocatorHash("tfstate-org", "network/terraform.tfstate")
 	const lineage = "lin-real-snapshot-001"
 	tgARN := "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/real-app/abc123"
-
-	rawStateJSON := `{
-		"version": 4,
-		"serial": 42,
-		"lineage": "` + lineage + `",
-		"resources": [
-			{
-				"mode": "data",
-				"type": "aws_lb_target_group",
-				"name": "shared",
-				"provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
-				"instances": [{
-					"attributes": {
-						"id": "` + tgARN + `",
-						"arn": "` + tgARN + `",
-						"name": "real-app"
-					}
-				}]
-			},
-			{
-				"mode": "managed",
-				"type": "aws_autoscaling_group",
-				"name": "this",
-				"module": "module.app",
-				"provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
-				"instances": [{
-					"attributes": {
-						"id": "asg-real-app",
-						"name": "asg-real-app",
-						"tags": [
-							{"key": "TerraformStack", "value": "payments", "propagate_at_launch": true}
-						]
-					}
-				}]
-			},
-			{
-				"mode": "managed",
-				"type": "aws_s3_bucket",
-				"name": "tagged",
-				"provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
-				"instances": [{
-					"attributes": {
-						"id": "tagged-bucket-real",
-						"bucket": "tagged-bucket-real",
-						"tags_all": {
-							"TerraformStack": "payments",
-							"Service": "checkout"
-						}
-					}
-				}]
-			},
-			{
-				"mode": "managed",
-				"type": "custom_unknown_resource",
-				"name": "redacted_tags",
-				"provider": "provider[\"registry.terraform.io/example/custom\"]",
-				"instances": [{
-					"attributes": {
-						"id": "cust-1",
-						"tags_all": {
-							"TerraformStack": "secret-stack",
-							"Service": "secret-service"
-						}
-					}
-				}]
-			},
-			{
-				"mode": "data",
-				"type": "terraform_remote_state",
-				"name": "network",
-				"provider": "provider[\"terraform.io/builtin/terraform\"]",
-				"instances": [{
-					"attributes": {
-						"backend": "s3",
-						"config": {
-							"value": {
-								"bucket": "tfstate-org",
-								"key": "network/terraform.tfstate",
-								"region": "us-east-1"
-							}
-						},
-						"outputs": {
-							"value": {
-								"vpc_id": "vpc-real"
-							}
-						}
-					}
-				}]
-			}
-		]
-	}`
 
 	observedAt := time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC)
 	scopeVal, scopeErr := scope.NewTerraformStateSnapshotScope("repo-scope-app", "s3", "s3://tfstate-org/app/terraform.tfstate", nil)
@@ -165,33 +68,18 @@ func TestPostgresCrossStackLookupRealCollectorFactsProducerConsumer(t *testing.T
 	}
 	genID := genVal.GenerationID
 
-	parsed, err := terraformstate.Parse(context.Background(), strings.NewReader(rawStateJSON), terraformstate.ParseOptions{
-		Scope:      scopeVal,
-		Generation: genVal,
-		Source: terraformstate.StateKey{
-			BackendKind: terraformstate.BackendS3,
-			Locator:     "s3://tfstate-org/app/terraform.tfstate",
-		},
-		FencingToken: 42,
-		ObservedAt:   observedAt,
-		RedactionKey: func() redact.Key {
-			k, kErr := redact.NewKey([]byte("0123456789abcdef0123456789abcdef"))
-			if kErr != nil {
-				t.Fatalf("redact.NewKey() error = %v", kErr)
-			}
-			return k
-		}(),
-		RedactionRules: func() redact.RuleSet {
-			rs, rErr := redact.NewRuleSet("v1-test", []string{"password"})
-			if rErr != nil {
-				t.Fatalf("redact.NewRuleSet() error = %v", rErr)
-			}
-			return rs
-		}(),
-		SchemaResolver: resolver,
-	})
+	// Replay the committed parser-output cassette (testdata) captured from
+	// the production Terraform-state parser for this test's state fixture
+	// before the parser moved to the satellite collector (#13256). The
+	// cassette preserves the real redaction objects and tag observations
+	// the parser emitted, which the assertions below depend on.
+	rawCassette, err := os.ReadFile("testdata/cross_stack_producer_cassette.json")
 	if err != nil {
-		t.Fatalf("terraformstate.Parse() error = %v", err)
+		t.Fatalf("ReadFile(cassette) error = %v", err)
+	}
+	var cassetteFacts []facts.Envelope
+	if err := json.Unmarshal(rawCassette, &cassetteFacts); err != nil {
+		t.Fatalf("Unmarshal(cassette) error = %v", err)
 	}
 
 	var (
@@ -202,7 +90,7 @@ func TestPostgresCrossStackLookupRealCollectorFactsProducerConsumer(t *testing.T
 		remoteStateRow  []byte
 		tagObsRows      [][]any
 	)
-	for _, env := range parsed.Facts {
+	for _, env := range cassetteFacts {
 		raw, mErr := json.Marshal(env.Payload)
 		if mErr != nil {
 			t.Fatalf("json.Marshal(%s) error = %v", env.FactKind, mErr)
@@ -244,7 +132,7 @@ func TestPostgresCrossStackLookupRealCollectorFactsProducerConsumer(t *testing.T
 		t.Fatalf("snapshot lineage = %q, want %q", snapshotLineage, lineage)
 	}
 	if dataTGRow == nil || asgRow == nil || s3TaggedRow == nil || remoteStateRow == nil || len(tagObsRows) == 0 {
-		t.Fatalf("missing parsed collector rows: tg=%v asg=%v s3=%v remote=%v obs=%d", dataTGRow != nil, asgRow != nil, s3TaggedRow != nil, remoteStateRow != nil, len(tagObsRows))
+		t.Fatalf("missing cassette collector rows: tg=%v asg=%v s3=%v remote=%v obs=%d", dataTGRow != nil, asgRow != nil, s3TaggedRow != nil, remoteStateRow != nil, len(tagObsRows))
 	}
 
 	// Verify real collector scope hash equals expectedLocatorHash

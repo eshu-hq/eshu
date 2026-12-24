@@ -19,7 +19,7 @@ import (
 // attribute values, with no filesystem dependency, so its ScopeLocatorHash
 // is knowable when the snapshot is authored and can be a literal in
 // testdata/golden/e2e-20repo-snapshot.json. A BackendLocal candidate's
-// locator (go/internal/collector/terraformstate/backend_config_local.go) is
+// locator (go/internal/tfstate/backend_config_local.go) is
 // instead an ABSOLUTE PATH built from the repository's real git-checkout
 // root, and scripts/verify-golden-corpus-gate.sh runs every fixture repo
 // inside a fresh `mktemp -d` working directory, so that absolute path (and
@@ -53,9 +53,9 @@ const localBackendDefaultStatePath = "terraform.tfstate"
 //	scopeID = "state_snapshot:local:" + sha256_hex("local\x00" + absoluteLocator)
 //
 // This mirrors terraformstate.ScopeLocatorHash(BackendLocal, absoluteLocator)
-// (go/internal/collector/terraformstate/identity.go) composed with
+// (go/internal/tfstate/identity.go) composed with
 // backendConfigLocalCandidate's directory join
-// (go/internal/collector/terraformstate/backend_config_local.go) for the
+// (go/internal/tfstate/backend_config_local.go) for the
 // specific, deliberately simple case this fixture uses (root-level backend
 // block, default path). The formula is duplicated here rather than imported
 // because go/cmd/golden-corpus-gate intentionally has no dependency on

@@ -17,8 +17,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost"
 	"github.com/eshu-hq/eshu/go/internal/collector/sdk"
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/vulnsource"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 
@@ -258,10 +258,10 @@ func TestBoundedFailureClassesMatchTheCollectorWriters(t *testing.T) {
 	check(scope.CollectorVulnerabilityIntelligence, declared(t, "vulnsource", namePrefix("ErrorClass"), nil))
 	check(scope.CollectorScannerWorker, declared(t, "collector/scannercomponent", typedAs("FailureClass"), nil))
 
-	if got := methodCount(t, "collector/terraformstate", "FailureClass"); got != 1 {
-		t.Errorf("terraformstate declares %d FailureClass methods, want 1; tie the new class here", got)
+	if got := methodCount(t, "tfstate", "FailureClass"); got != 1 {
+		t.Errorf("tfstate declares %d FailureClass methods, want 1; tie the new class here", got)
 	}
-	check(scope.CollectorTerraformState, []string{terraformstate.WaitingOnGitGenerationError{}.FailureClass()})
+	check(scope.CollectorTerraformState, []string{tfstate.WaitingOnGitGenerationError{}.FailureClass()})
 
 	// The SDK holds the five provider classes plus the Jira policy classes.
 	sdkWriter := declared(t, "collector/sdk", typedAs("FailureClass"), nil)

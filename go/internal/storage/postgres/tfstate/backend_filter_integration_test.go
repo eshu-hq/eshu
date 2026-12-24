@@ -14,8 +14,8 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 func openBackendFilter12902LiveSchema(t *testing.T, ctx context.Context) *sql.DB {
@@ -250,16 +250,16 @@ VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)`,
 	exec("analyze tables", `ANALYZE ingestion_scopes, scope_generations, fact_records`)
 
 	reader := TerraformStateBackendFactReader{DB: tfstateSQLDB{db: sqlDB}}
-	filter := terraformstate.DiscoveryBackendFilter{
+	filter := coretfstate.DiscoveryBackendFilter{
 		TargetScopeID: "aws-prod",
-		BackendKind:   terraformstate.BackendS3,
+		BackendKind:   coretfstate.BackendS3,
 		Bucket:        "tfstate-12902",
 		Region:        "us-east-1",
 	}
 
 	// 1. Filtered discovery (both backend + terragrunt filter queries).
-	filtered, err := reader.TerraformStateCandidates(ctx, terraformstate.DiscoveryQuery{
-		BackendFilters: []terraformstate.DiscoveryBackendFilter{filter},
+	filtered, err := reader.TerraformStateCandidates(ctx, coretfstate.DiscoveryQuery{
+		BackendFilters: []coretfstate.DiscoveryBackendFilter{filter},
 	})
 	if err != nil {
 		t.Fatalf("filtered TerraformStateCandidates() error = %v, want nil", err)
@@ -282,10 +282,10 @@ VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)`,
 	}
 
 	// 2. Repo-scoped discovery + local candidate query.
-	repoCandidates, err := reader.TerraformStateCandidates(ctx, terraformstate.DiscoveryQuery{
+	repoCandidates, err := reader.TerraformStateCandidates(ctx, coretfstate.DiscoveryQuery{
 		RepoIDs:                     []string{"repo-git-infra", "repo-nongit-decoy"},
 		IncludeLocalStateCandidates: true,
-		ApprovedLocalCandidates: []terraformstate.LocalStateCandidateRef{{
+		ApprovedLocalCandidates: []coretfstate.LocalStateCandidateRef{{
 			RepoID:        "repo-git-infra",
 			RelativePath:  "env/local/terraform.tfstate",
 			TargetScopeID: "aws-prod",
@@ -334,7 +334,7 @@ VALUES ($1, $2, $3, $4, $1, 'git', $1, $5, $5, $6::jsonb)`,
 	}
 
 	// 4. EXPLAIN plans filter collector_kind = 'git' and materialize matching_backend_generations.
-	filterJSON, err := terraformStateBackendFiltersJSON([]terraformstate.DiscoveryBackendFilter{filter})
+	filterJSON, err := terraformStateBackendFiltersJSON([]coretfstate.DiscoveryBackendFilter{filter})
 	if err != nil {
 		t.Fatalf("terraformStateBackendFiltersJSON() error = %v", err)
 	}

@@ -26,8 +26,8 @@
 //   - ADR docs/public/services/collector-terraform-state.md
 //   - Issue #169
 //   - State-side address shape:
-//     normalizedParseOptions/resourceAddress in
-//     go/internal/collector/terraformstate/identity.go
+//     normalizedParseOptions/resourceAddress in the satellite
+//     eshu-hq/eshu-collector-terraform-state parser
 //   - Parser emission site:
 //     parseTerraformBlocks in go/internal/parser/hcl/parser.go
 package tfstate

@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // fixtureBackendFact builds a backend JSON array compatible with the
@@ -34,8 +34,8 @@ func fixtureBackendFact(backendKind, bucket, key, region string) []byte {
 // drive the SUT with the same composite key the resolver receives at runtime.
 // This MUST stay scope-aligned (see ScopeLocatorHash and issue #203).
 func expectedLocatorHash(bucket, key string) string {
-	return terraformstate.ScopeLocatorHash(
-		terraformstate.BackendS3,
+	return coretfstate.ScopeLocatorHash(
+		coretfstate.BackendS3,
 		"s3://"+bucket+"/"+key,
 	)
 }
@@ -292,7 +292,7 @@ func TestPostgresTerraformBackendQueryPropagatesQueryError(t *testing.T) {
 // out of a state-snapshot scope ID (built by
 // scope.NewTerraformStateSnapshotScope, which uses hashStateLocator) and
 // hands it to the resolver, which calls this adapter. Before the fix the
-// adapter recomputed candidate hashes with terraformstate.LocatorHash and
+// adapter recomputed candidate hashes with coretfstate.LocatorHash and
 // the two hashes diverged for empty VersionID by exactly one trailing null
 // byte, silently rejecting every drift candidate with
 // ErrNoConfigRepoOwnsBackend. This test wires the real production hash path
@@ -308,7 +308,7 @@ func TestPostgresTerraformBackendQueryMatchesScopeIDDerivedHash(t *testing.T) {
 	// Build the scope ID exactly as the production state-side path does.
 	scopeValue, err := scope.NewTerraformStateSnapshotScope(
 		"repo-scope-test",
-		string(terraformstate.BackendS3),
+		string(coretfstate.BackendS3),
 		locator,
 		nil,
 	)
@@ -317,7 +317,7 @@ func TestPostgresTerraformBackendQueryMatchesScopeIDDerivedHash(t *testing.T) {
 	}
 	scopeHash := strings.TrimPrefix(
 		scopeValue.ScopeID,
-		"state_snapshot:"+string(terraformstate.BackendS3)+":",
+		"state_snapshot:"+string(coretfstate.BackendS3)+":",
 	)
 
 	observed := time.Date(2026, time.May, 11, 14, 0, 0, 0, time.UTC)
@@ -335,7 +335,7 @@ func TestPostgresTerraformBackendQueryMatchesScopeIDDerivedHash(t *testing.T) {
 
 	rows, err := query.ListTerraformBackendsByLocator(
 		context.Background(),
-		string(terraformstate.BackendS3),
+		string(coretfstate.BackendS3),
 		scopeHash,
 	)
 	if err != nil {
@@ -368,7 +368,7 @@ func TestPostgresTerraformBackendQueryAmbiguousScopeIDDerivedHash(t *testing.T) 
 
 	scopeValue, err := scope.NewTerraformStateSnapshotScope(
 		"repo-scope-test",
-		string(terraformstate.BackendS3),
+		string(coretfstate.BackendS3),
 		locator,
 		nil,
 	)
@@ -377,7 +377,7 @@ func TestPostgresTerraformBackendQueryAmbiguousScopeIDDerivedHash(t *testing.T) 
 	}
 	scopeHash := strings.TrimPrefix(
 		scopeValue.ScopeID,
-		"state_snapshot:"+string(terraformstate.BackendS3)+":",
+		"state_snapshot:"+string(coretfstate.BackendS3)+":",
 	)
 
 	observed := time.Date(2026, time.May, 11, 14, 0, 0, 0, time.UTC)
@@ -405,7 +405,7 @@ func TestPostgresTerraformBackendQueryAmbiguousScopeIDDerivedHash(t *testing.T) 
 
 	rows, err := query.ListTerraformBackendsByLocator(
 		context.Background(),
-		string(terraformstate.BackendS3),
+		string(coretfstate.BackendS3),
 		scopeHash,
 	)
 	if err != nil {
@@ -438,11 +438,11 @@ func TestPostgresTerraformBackendQueryRejectsLocatorHashWithVersionDigest(t *tes
 
 	// The buggy hash a pre-fix call site would produce: LocatorHash with empty
 	// VersionID, which differs from ScopeLocatorHash by one trailing null byte.
-	buggyHash := terraformstate.LocatorHash(terraformstate.StateKey{
-		BackendKind: terraformstate.BackendS3,
+	buggyHash := coretfstate.LocatorHash(coretfstate.StateKey{
+		BackendKind: coretfstate.BackendS3,
 		Locator:     locator,
 	})
-	scopeAlignedHash := terraformstate.ScopeLocatorHash(terraformstate.BackendS3, locator)
+	scopeAlignedHash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, locator)
 	if buggyHash == scopeAlignedHash {
 		t.Fatalf("LocatorHash and ScopeLocatorHash must differ for empty VersionID; "+
 			"this test cannot exercise the bug if they agree. got %q == %q",
@@ -464,7 +464,7 @@ func TestPostgresTerraformBackendQueryRejectsLocatorHashWithVersionDigest(t *tes
 
 	rows, err := query.ListTerraformBackendsByLocator(
 		context.Background(),
-		string(terraformstate.BackendS3),
+		string(coretfstate.BackendS3),
 		buggyHash,
 	)
 	if err != nil {

@@ -109,7 +109,7 @@ type Resource struct {
 	// Attributes is the collector's classified Terraform resource-attribute
 	// object (arn, id, self_link, and other provider-specific keys). The
 	// collector emits it unconditionally on every terraform_state_resource
-	// fact (go/internal/collector/terraformstate/resources.go emitResourceInstance).
+	// fact (the satellite Terraform-state parser emitResourceInstance).
 	// It is UNTYPED because the key set is provider- and resource-type-specific;
 	// it is carried as a pass-through so the contract round-trips it losslessly.
 	// The Postgres drift loaders read arn/id/self_link out of this object to

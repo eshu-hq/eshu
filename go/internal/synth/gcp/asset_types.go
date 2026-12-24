@@ -6,7 +6,7 @@ package gcp
 // assetTypeInventory is the static Cloud Asset Inventory asset-type
 // vocabulary this generator synthesizes resources against. It is a literal
 // copy of the asset-type strings registered with
-// go/internal/collector/gcpcloud's typed-depth extractor registry
+// the satellite GCP collector's typed-depth extractor registry
 // (RegisterAssetExtractor call sites), not an import of that package: this
 // module must not import collector internals (issue #4581, Contract System
 // v1 §3.5), so the inventory is a deliberately duplicated, bounded constant

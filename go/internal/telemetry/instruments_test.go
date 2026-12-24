@@ -221,7 +221,6 @@ func TestNewInstrumentsNoError(t *testing.T) {
 	assert.NotNil(t, inst.SharedProjectionStepDuration, "SharedProjectionStepDuration histogram should be registered")
 	assert.NotNil(t, inst.DocumentationDriftGenerationDuration, "DocumentationDriftGenerationDuration histogram should be registered")
 	assert.NotNil(t, inst.IaCReachabilityMaterializationDuration, "IaCReachabilityMaterializationDuration histogram should be registered")
-	assert.NotNil(t, inst.TerraformStateSnapshotBytes, "TerraformStateSnapshotBytes histogram should be registered")
 	assert.NotNil(t, inst.TerraformStateParseDuration, "TerraformStateParseDuration histogram should be registered")
 	assert.NotNil(t, inst.DependencyListDuration, "DependencyListDuration histogram should be registered")
 	assert.NotNil(t, inst.DependencyListErrors, "DependencyListErrors counter should be registered")

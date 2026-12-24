@@ -12,7 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/catalog"
+	"github.com/eshu-hq/eshu/go/internal/coordinator/gcp"
+	"github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -201,12 +202,12 @@ func intakeRoutes() []intakeRoute {
 		{
 			name: "gcp", path: "/api/v1/webhook/intake/gcp",
 			payload: map[string]any{
-				"api_version": "v1", "event_id": "evt-1", "kind": string(catalog.EventKindAssetChange),
-				"parent_scope_kind": string(catalog.ParentScopeProject), "parent_scope_id": "demo-project",
+				"api_version": "v1", "event_id": "evt-1", "kind": string(freshness.EventKindAssetChange),
+				"parent_scope_kind": string(gcp.ParentScopeProject), "parent_scope_id": "demo-project",
 				"asset_type": "compute.googleapis.com/Instance", "location": "us-central1-a",
 				"observed_at": "2026-05-15T10:00:00Z",
 			},
-			provider: "gcp_freshness", eventKind: string(catalog.EventKindAssetChange),
+			provider: "gcp_freshness", eventKind: string(freshness.EventKindAssetChange),
 			failStore: func(s *testStoreSet) { s.gcp.err = errPostgresDown },
 		},
 		{

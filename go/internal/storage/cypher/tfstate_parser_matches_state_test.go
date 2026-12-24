@@ -5,18 +5,20 @@ package cypher
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
-	"github.com/eshu-hq/eshu/go/internal/redact"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend/canonicalwriter"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 type fakeBackendCanonicalQueryer struct {
@@ -106,34 +108,30 @@ func (noopConfigMatchResolver) CountConfigMatchCandidates(
 }
 
 // TestRealTerraformStateParserSnapshotResolvesOwnershipAndWritesMatchesState
-// proves end-to-end across terraformstate.Parse -> scope.NewTerraformStateSnapshotScope
-// -> canonical.BuildMaterialization -> ResolveTerraformStateOwnership ->
-// PostgresTerraformBackendQuery -> MATCHES_STATE write that a real parsed state
-// snapshot (whose payload locator_hash includes VersionID separator) still matches
-// backend_canonical.go's version-agnostic ScopeLocatorHash byte-for-byte.
+// proves end-to-end across scope.NewTerraformStateSnapshotScope ->
+// canonical.BuildMaterialization -> ResolveTerraformStateOwnership ->
+// PostgresTerraformBackendQuery -> MATCHES_STATE write that a satellite
+// parser state snapshot, replayed from the committed testdata cassettes
+// (captured from the production Terraform-state parser before it left
+// core, #13256; payload locator_hash includes the VersionID separator),
+// still matches backend_canonical.go's version-agnostic ScopeLocatorHash
+// byte-for-byte.
 func TestRealTerraformStateParserSnapshotResolvesOwnershipAndWritesMatchesState(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
 		name      string
 		versionID string
+		cassette  string
 	}{
-		{name: "unversioned s3 state", versionID: ""},
-		{name: "versioned s3 state", versionID: "ver-99"},
+		{name: "unversioned s3 state", versionID: "", cassette: "testdata/tfstate_parser_matches_state_unversioned.json"},
+		{name: "versioned s3 state", versionID: "ver-99", cassette: "testdata/tfstate_parser_matches_state_versioned.json"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
 			locator := "s3://prod-tfstate/app/terraform.tfstate"
-			wantScopeHash := terraformstate.ScopeLocatorHash(terraformstate.BackendS3, locator)
-			redactionKey, err := redact.NewKey([]byte("test-redaction-key"))
-			if err != nil {
-				t.Fatalf("NewKey() error = %v", err)
-			}
-			rules, err := redact.NewRuleSet("test-schema", []string{"password"})
-			if err != nil {
-				t.Fatalf("NewRuleSet() error = %v", err)
-			}
+			wantScopeHash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, locator)
 			sc, err := scope.NewTerraformStateSnapshotScope("repo-app", "s3", locator, nil)
 			if err != nil {
 				t.Fatalf("NewTerraformStateSnapshotScope() error = %v", err)
@@ -144,38 +142,9 @@ func TestRealTerraformStateParserSnapshotResolvesOwnershipAndWritesMatchesState(
 				t.Fatalf("NewTerraformStateSnapshotGeneration() error = %v", err)
 			}
 
-			stateJSON := `{
-				"format_version": "1.0",
-				"terraform_version": "1.9.8",
-				"serial": 3,
-				"lineage": "lin-real-1",
-				"resources": [{
-					"mode": "managed",
-					"type": "aws_instance",
-					"name": "web",
-					"provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
-					"instances": [{
-						"attributes": {
-							"arn": "arn:aws:ec2:us-east-1:123456789012:instance/i-123456"
-						}
-					}]
-				}]
-			}`
+			cassetteFacts := loadTfstateParserCassette(t, tc.cassette)
 
-			parsed, err := terraformstate.Parse(context.Background(), strings.NewReader(stateJSON), terraformstate.ParseOptions{
-				Scope:          sc,
-				Generation:     gen,
-				Source:         terraformstate.StateKey{BackendKind: terraformstate.BackendS3, Locator: locator, VersionID: tc.versionID},
-				ObservedAt:     observedAt,
-				RedactionKey:   redactionKey,
-				RedactionRules: rules,
-				FencingToken:   1,
-			})
-			if err != nil {
-				t.Fatalf("terraformstate.Parse() error = %v", err)
-			}
-
-			mat, quarantined, err := canonical.BuildMaterialization(sc, gen, parsed.Facts)
+			mat, quarantined, err := canonical.BuildMaterialization(sc, gen, cassetteFacts)
 			if err != nil {
 				t.Fatalf("BuildMaterialization() error = %v", err)
 			}
@@ -229,4 +198,24 @@ func TestRealTerraformStateParserSnapshotResolvesOwnershipAndWritesMatchesState(
 			}
 		})
 	}
+}
+
+// loadTfstateParserCassette replays one committed parser-output cassette:
+// the exact fact envelopes the production Terraform-state parser emitted
+// for this test's state fixture, captured before the parser moved to the
+// satellite collector (#13256).
+func loadTfstateParserCassette(t *testing.T, path string) []facts.Envelope {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile(%q) error = %v", path, err)
+	}
+	var envelopes []facts.Envelope
+	if err := json.Unmarshal(raw, &envelopes); err != nil {
+		t.Fatalf("Unmarshal cassette %q error = %v", path, err)
+	}
+	if len(envelopes) == 0 {
+		t.Fatalf("cassette %q contains no facts", path)
+	}
+	return envelopes
 }

@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // Thin exports for the parent-package delta-overlay entry points
@@ -47,7 +47,7 @@ func TerraformBackendCandidatesFromContext(
 	repoID string,
 	repoLocalPath string,
 	contextValue TerraformBackendFactContext,
-) []terraformstate.DiscoveryCandidate {
+) []coretfstate.DiscoveryCandidate {
 	return terraformBackendCandidatesFromContext(repoID, repoLocalPath, contextValue)
 }
 
@@ -59,7 +59,7 @@ func MatchingBackendRowsFromCandidates(
 	scopeID string,
 	generationID string,
 	observedAt time.Time,
-	candidates []terraformstate.DiscoveryCandidate,
+	candidates []coretfstate.DiscoveryCandidate,
 	backendKind string,
 	locatorHash string,
 ) []tfstatebackend.TerraformBackendRow {
@@ -74,7 +74,7 @@ func AppendMatchingBackendRowsByKeysFromCandidates(
 	scopeID string,
 	generationID string,
 	observedAt time.Time,
-	candidates []terraformstate.DiscoveryCandidate,
+	candidates []coretfstate.DiscoveryCandidate,
 	keySet map[tfstatebackend.BackendLocatorKey]struct{},
 ) {
 	appendMatchingBackendRowsByKeysFromCandidates(out, repoID, scopeID, generationID, observedAt, candidates, keySet)
@@ -323,7 +323,7 @@ const TerraformBackendReadFiltered = terraformBackendReadFiltered
 // TerraformStateBackendFiltersJSON encodes normalized discovery backend
 // filters for the SQL filter queries. See terraformStateBackendFiltersJSON.
 func TerraformStateBackendFiltersJSON(
-	filters []terraformstate.DiscoveryBackendFilter,
+	filters []coretfstate.DiscoveryBackendFilter,
 ) (string, error) {
 	return terraformStateBackendFiltersJSON(filters)
 }
@@ -335,7 +335,7 @@ func DecodeTerragruntRemoteStateCandidates(
 	repoID string,
 	repoLocalPath string,
 	rawRemoteStates []byte,
-) ([]terraformstate.DiscoveryCandidate, error) {
+) ([]coretfstate.DiscoveryCandidate, error) {
 	return decodeTerragruntRemoteStateCandidates(repoID, repoLocalPath, rawRemoteStates)
 }
 
@@ -348,7 +348,7 @@ type LocalStateCandidateApprovalSet struct {
 // NewLocalStateCandidateApprovalSet builds an approval set from configured
 // local-state candidate references. See approvedLocalStateCandidateSet.
 func NewLocalStateCandidateApprovalSet(
-	refs []terraformstate.LocalStateCandidateRef,
+	refs []coretfstate.LocalStateCandidateRef,
 ) LocalStateCandidateApprovalSet {
 	return LocalStateCandidateApprovalSet{entries: approvedLocalStateCandidateSet(refs)}
 }
@@ -364,26 +364,26 @@ func (s LocalStateCandidateApprovalSet) Build(
 	repoID string,
 	relativePath string,
 	repoRoot string,
-) (terraformstate.DiscoveryCandidate, bool) {
+) (coretfstate.DiscoveryCandidate, bool) {
 	return buildLocalStateCandidate(repoID, relativePath, repoRoot, s.entries)
 }
 
 // CleanTerraformStateBackendFilters normalizes backend filters. See
 // cleanTerraformStateBackendFilters.
 func CleanTerraformStateBackendFilters(
-	filters []terraformstate.DiscoveryBackendFilter,
-) []terraformstate.DiscoveryBackendFilter {
+	filters []coretfstate.DiscoveryBackendFilter,
+) []coretfstate.DiscoveryBackendFilter {
 	return cleanTerraformStateBackendFilters(filters)
 }
 
 // AppendMatchingTerraformStateCandidates appends unseen candidates matching
 // one of filters. See appendMatchingTerraformStateCandidates.
 func AppendMatchingTerraformStateCandidates(
-	out []terraformstate.DiscoveryCandidate,
+	out []coretfstate.DiscoveryCandidate,
 	seen map[string]struct{},
-	candidates []terraformstate.DiscoveryCandidate,
-	filters []terraformstate.DiscoveryBackendFilter,
-) []terraformstate.DiscoveryCandidate {
+	candidates []coretfstate.DiscoveryCandidate,
+	filters []coretfstate.DiscoveryBackendFilter,
+) []coretfstate.DiscoveryCandidate {
 	return appendMatchingTerraformStateCandidates(out, seen, candidates, filters)
 }
 
@@ -391,10 +391,10 @@ func AppendMatchingTerraformStateCandidates(
 // candidates with filter enrichment. See
 // appendTerraformStateCandidatesWithFilterEnrichment.
 func AppendTerraformStateCandidatesWithFilterEnrichment(
-	out []terraformstate.DiscoveryCandidate,
+	out []coretfstate.DiscoveryCandidate,
 	seen map[string]struct{},
-	candidates []terraformstate.DiscoveryCandidate,
-	filters []terraformstate.DiscoveryBackendFilter,
-) []terraformstate.DiscoveryCandidate {
+	candidates []coretfstate.DiscoveryCandidate,
+	filters []coretfstate.DiscoveryBackendFilter,
+) []coretfstate.DiscoveryCandidate {
 	return appendTerraformStateCandidatesWithFilterEnrichment(out, seen, candidates, filters)
 }

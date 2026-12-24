@@ -25,8 +25,8 @@
 //
 // This package imports only sdk/go/factschema (the contracts module),
 // go/internal/facts, go/internal/replay, and go/internal/replay/cassette. It
-// does not, and must not, import go/internal/collector/gcpcloud or any other
-// collector internal package (Contract System v1 §3.5): assetTypeInventory
+// does not, and must not, import any collector internal package
+// (Contract System v1 §3.5): assetTypeInventory
 // (asset_types.go) is a deliberately duplicated, static copy of the GCP
 // typed-depth extractor registry's asset-type vocabulary, refreshed by hand
 // rather than imported.
@@ -41,7 +41,7 @@
 // fact-kind and asset-type shape against the recorded GCP cassette
 // (testdata/cassettes/gcpcloud/supply-chain-demo.json). It is skipped by
 // default and in CI, following the same env-var-gated live-smoke precedent as
-// go/internal/collector/gcpcloud/gcpruntime/liveclient_smoke_test.go.
+// the satellite GCP runtime liveclient smoke test.
 //
 // DefaultDemoOrgProfile formalizes the demo/conformance corpus identity scheme
 // already used by scripts/verify-golden-corpus-gate.sh: ESHU_GITHUB_ORG=acme

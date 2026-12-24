@@ -77,6 +77,30 @@ func TestKubernetesLiveFactKindRegistry(t *testing.T) {
 	}
 }
 
+func TestKubernetesLiveFamilyDeclarationProducerIsSatellite(t *testing.T) {
+	t.Parallel()
+
+	if got, want := len(KubernetesLiveFamilyDeclaration.Producers), 1; got != want {
+		t.Fatalf("len(Producers) = %d, want %d", got, want)
+	}
+	producer := KubernetesLiveFamilyDeclaration.Producers[0]
+	if producer.ID != "collector-kubernetes-live" {
+		t.Fatalf("Producer.ID = %q, want collector-kubernetes-live", producer.ID)
+	}
+	if producer.Repository != "eshu-hq/eshu-collector-kubernetes-live" {
+		t.Fatalf("Producer.Repository = %q, want eshu-hq/eshu-collector-kubernetes-live", producer.Repository)
+	}
+	if producer.Path != "." {
+		t.Fatalf("Producer.Path = %q, want .", producer.Path)
+	}
+	if producer.PlannedRepository != "" {
+		t.Fatalf("Producer.PlannedRepository = %q, want empty after satellite cutover", producer.PlannedRepository)
+	}
+	if producer.AuthorityMode != "core_issued_grant" {
+		t.Fatalf("Producer.AuthorityMode = %q, want core_issued_grant", producer.AuthorityMode)
+	}
+}
+
 func TestKubernetesPodTemplateSchemaVersionIsRC20Minor(t *testing.T) {
 	t.Parallel()
 

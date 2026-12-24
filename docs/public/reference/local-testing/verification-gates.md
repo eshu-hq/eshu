@@ -74,7 +74,7 @@ telemetry.
 ```bash
 cd go
 
-go test ./internal/collector/terraformstate -count=1 -run TestParseStream_PeakMemoryGate
+go test ./internal/tfstate -count=1
 
 go test ./internal/oci/registry ./internal/coordinator/oci/registry -count=1 -v
 
@@ -88,17 +88,10 @@ normalization plus the coordinator planners that resolve targets into it.
 Provider emission, client fault behavior, and live provider smokes belong to
 the satellites.
 
-Terraform-state parser trend and large-state proof:
-
-```bash
-cd go
-go test -bench=BenchmarkParseStream_LargeState -benchmem -run=^$ \
-  ./internal/collector/terraformstate
-
-ESHU_TFSTATE_100MIB_PROOF=true \
-  go test ./internal/collector/terraformstate -count=1 \
-  -run TestParseStreamLargeState100MiBStreamingProof -timeout 300s
-```
+Terraform-state parser trend and large-state proof now run in the
+`eshu-hq/eshu-collector-terraform-state` satellite, which owns the parser
+(#13256); core keeps the backend and discovery contract proof in
+`go test ./internal/tfstate -count=1`.
 
 ## Local-Authoritative Gates
 

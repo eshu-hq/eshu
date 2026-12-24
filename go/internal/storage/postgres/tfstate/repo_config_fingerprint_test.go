@@ -6,7 +6,7 @@ package tfstate
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 func TestSummarizeRepoTerraformConfigFingerprintsAndCandidates(t *testing.T) {
@@ -39,7 +39,7 @@ func TestSummarizeRepoTerraformConfigFingerprintsAndCandidates(t *testing.T) {
 	if got, want := len(baseSummary.Backends), 1; got != want {
 		t.Fatalf("len(Backends) = %d, want %d", got, want)
 	}
-	wantHash := terraformstate.ScopeLocatorHash(terraformstate.BackendS3, "s3://tf-state-prod/app/terraform.tfstate")
+	wantHash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://tf-state-prod/app/terraform.tfstate")
 	if baseSummary.Backends[0].LocatorHash != wantHash {
 		t.Fatalf("Backends[0].LocatorHash = %q, want %q", baseSummary.Backends[0].LocatorHash, wantHash)
 	}

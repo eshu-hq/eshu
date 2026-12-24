@@ -6,17 +6,15 @@ package query
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
-	"github.com/eshu-hq/eshu/go/internal/redact"
 	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
-	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 // pagerDutyMatrixFixture holds the repository ids and fact ids the #7463 matrix
@@ -259,8 +257,8 @@ func seedPagerDutyRoutingMatrix(ctx context.Context, t *testing.T, db *sql.DB) p
 	observed("f-obs-pa-tomb", "PA", "g-pd", at, true)
 	observed("f-obs-pa-old", "PA", "g-pd-old", at, false)
 
-	// Applied resources, parsed from Terraform state by the production parser.
-	applied := parseAppliedPagerDutyState(t, at)
+	// Applied resources, replayed from the parser-output cassette.
+	applied := loadAppliedPagerDutyCassette(t)
 	seedMatrixFact(ctx, t, db, "f-app-pa", "s-tf", "g-tf", applied.service, at.Add(-2*time.Hour), false)
 	seedMatrixFact(ctx, t, db, "f-app-team-pa", "s-tf", "g-tf", applied.team, at, false)
 	seedMatrixFact(ctx, t, db, "f-warn-user", "s-tf", "g-tf", applied.warning, at, false)
@@ -326,42 +324,24 @@ type appliedPagerDutyFacts struct {
 	service, team, warning facts.Envelope
 }
 
-// parseAppliedPagerDutyState runs the production Terraform-state parser over a
-// state holding a pagerduty_service and a pagerduty_team that share the id PA,
-// and an unsupported pagerduty_user that yields the coverage warning.
-func parseAppliedPagerDutyState(t *testing.T, at time.Time) appliedPagerDutyFacts {
+// loadAppliedPagerDutyCassette replays the committed parser-output
+// cassette (testdata/pagerduty_applied_tfstate_cassette.json, captured
+// from the production Terraform-state parser before it moved to the
+// satellite collector, #13256) for a state holding a pagerduty_service
+// and a pagerduty_team that share the id PA, and an unsupported
+// pagerduty_user that yields the coverage warning.
+func loadAppliedPagerDutyCassette(t *testing.T) appliedPagerDutyFacts {
 	t.Helper()
-	state := `{"serial":1,"lineage":"lineage-7463","resources":[
-		{"mode":"managed","type":"pagerduty_service","name":"payments","module":"module.pagerduty","provider":"provider[\"registry.terraform.io/PagerDuty/pagerduty\"]","instances":[{"attributes":{"id":"PA","name":"Payments","escalation_policy":"PDEP1","alert_creation":"create_alerts_and_incidents"}}]},
-		{"mode":"managed","type":"pagerduty_team","name":"payments","module":"module.pagerduty","provider":"provider[\"registry.terraform.io/PagerDuty/pagerduty\"]","instances":[{"attributes":{"id":"PA","name":"Payments Team"}}]},
-		{"mode":"managed","type":"pagerduty_user","name":"owner","module":"module.pagerduty","provider":"provider[\"registry.terraform.io/PagerDuty/pagerduty\"]","instances":[{"attributes":{"id":"PDUSER1"}}]}
-	]}`
-	key, err := redact.NewKey([]byte("test-redaction-key"))
+	raw, err := os.ReadFile("testdata/pagerduty_applied_tfstate_cassette.json")
 	if err != nil {
-		t.Fatalf("redact.NewKey() error = %v", err)
+		t.Fatalf("ReadFile(cassette) error = %v", err)
 	}
-	rules, err := redact.NewRuleSet("test-schema", []string{"password"})
-	if err != nil {
-		t.Fatalf("redact.NewRuleSet() error = %v", err)
-	}
-	scopeValue, err := scope.NewTerraformStateSnapshotScope("repo-scope-7463", "s3", "s3://tfstate-prod/services/payments/terraform.tfstate", nil)
-	if err != nil {
-		t.Fatalf("NewTerraformStateSnapshotScope() error = %v", err)
-	}
-	generation, err := scope.NewTerraformStateSnapshotGeneration(scopeValue.ScopeID, 1, "lineage-7463", at)
-	if err != nil {
-		t.Fatalf("NewTerraformStateSnapshotGeneration() error = %v", err)
-	}
-	result, err := terraformstate.Parse(context.Background(), strings.NewReader(state), terraformstate.ParseOptions{
-		Scope: scopeValue, Generation: generation,
-		Source:     terraformstate.StateKey{BackendKind: terraformstate.BackendS3, Locator: "s3://tfstate-prod/services/payments/terraform.tfstate"},
-		ObservedAt: at, RedactionKey: key, RedactionRules: rules, FencingToken: 1,
-	})
-	if err != nil {
-		t.Fatalf("terraformstate.Parse() error = %v", err)
+	var cassetteFacts []facts.Envelope
+	if err := json.Unmarshal(raw, &cassetteFacts); err != nil {
+		t.Fatalf("Unmarshal(cassette) error = %v", err)
 	}
 	var out appliedPagerDutyFacts
-	for _, env := range result.Facts {
+	for _, env := range cassetteFacts {
 		switch {
 		case env.FactKind == factsincident.IncidentRoutingAppliedPagerDutyResourceFactKind && env.Payload["resource_class"] == "service":
 			out.service = env
@@ -372,7 +352,7 @@ func parseAppliedPagerDutyState(t *testing.T, at time.Time) appliedPagerDutyFact
 		}
 	}
 	if out.service.FactKind == "" || out.team.FactKind == "" || out.warning.FactKind == "" {
-		t.Fatalf("parser did not emit the applied service, team and coverage warning: %#v", result.Facts)
+		t.Fatalf("cassette did not carry the applied service, team and coverage warning: %#v", cassetteFacts)
 	}
 	if out.service.Payload["provider_object_id"] != "PA" {
 		t.Fatalf("applied service provider_object_id = %#v, want PA", out.service.Payload["provider_object_id"])

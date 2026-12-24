@@ -18,7 +18,7 @@ import (
 // argoCDTrackingIDAnnotationKey is the ArgoCD annotation key
 // (argocd.argoproj.io/tracking-id) the kubernetes_live.pod_template
 // collector allowlists onto payload.annotations (#5471 F2,
-// go/internal/collector/kuberneteslive/clientgo/client.go
+// the satellite kubernetes-live client
 // identityAnnotationAllowlist). It is the declared->live identity binding
 // key PostgresKubernetesPodTemplateStore anchors on.
 const argoCDTrackingIDAnnotationKey = "argocd.argoproj.io/tracking-id"

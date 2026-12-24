@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	gcpscope "github.com/eshu-hq/eshu/go/internal/coordinator/gcp"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -292,5 +293,32 @@ func TestValidateClaimSchedulerConfigurationRejectsInvalidConfiguration(t *testi
 	}
 	if !strings.Contains(err.Error(), desired.InstanceID) {
 		t.Fatalf("ValidateClaimSchedulerConfiguration() error = %v, want it to name the offending instance %q", err, desired.InstanceID)
+	}
+}
+
+func TestWithDefaultsDerivesScopeIDViaCoordinatorGCPScope(t *testing.T) {
+	t.Parallel()
+
+	got := gcpScopeConfiguration{
+		ParentScopeKind: "project",
+		ParentScopeID:   "project-alpha",
+		CredentialRef:   "credential-handle",
+	}.withDefaults()
+
+	want := gcpscope.DeriveScopeID(
+		gcpscope.ParentScopeProject, "project-alpha", got.AssetTypeFamily, got.ContentFamily, got.LocationBucket,
+	)
+	if got.ScopeID != want {
+		t.Fatalf("ScopeID = %q, want %q from coordinator/gcp DeriveScopeID", got.ScopeID, want)
+	}
+	if got.ScopeID != "gcp:project:project-alpha:mixed:resource:global" {
+		t.Fatalf("ScopeID = %q, want gcp:project:project-alpha:mixed:resource:global", got.ScopeID)
+	}
+	if err := got.validate(); err != nil {
+		t.Fatalf("validate() error = %v, want nil for a project parent scope kind", err)
+	}
+	invalid := gcpScopeConfiguration{ParentScopeKind: "bogus", ParentScopeID: "project-alpha"}
+	if err := invalid.validate(); err == nil {
+		t.Fatal("validate() error = nil, want rejection of an unknown parent_scope_kind")
 	}
 }

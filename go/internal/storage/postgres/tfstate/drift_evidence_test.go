@@ -17,7 +17,7 @@ import (
 
 // fixtureStatePayload returns the JSON shape the collector emits for one
 // terraform_state_resource fact, mirroring
-// readInstance in go/internal/collector/terraformstate/resources.go.
+// readInstance in the satellite Terraform-state parser.
 func fixtureStatePayload(address, resourceType, name, attributesJSON string) []byte {
 	if attributesJSON == "" {
 		attributesJSON = "{}"

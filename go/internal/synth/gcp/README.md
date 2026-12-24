@@ -24,7 +24,7 @@ without provider access").
 2. Builds `Options.ResourceCount` `gcp_cloud_resource` facts, cycling through
    the static `assetTypeInventory` (`asset_types.go`) — a duplicated copy of
    the GCP typed-depth extractor registry's asset-type vocabulary
-   (`go/internal/collector/gcpcloud`'s `RegisterAssetExtractor` call sites),
+   (the satellite GCP collector's `RegisterAssetExtractor` call sites),
    not a live import of that package.
 3. Derives `gcp_cloud_relationship`, `gcp_collection_warning`,
    `gcp_dns_record`, and `gcp_iam_policy_observation` facts from the
@@ -165,7 +165,7 @@ ESHU_SYNTH_GCP_PARITY=1 go test ./internal/synth/gcp/... -run TestParitySyntheti
 ```
 
 This follows the same operator-gated live-smoke precedent as
-`go/internal/collector/gcpcloud/gcpruntime/liveclient_smoke_test.go`'s
+the satellite GCP runtime liveclient smoke test's
 `ESHU_GCP_LIVE_SMOKE` gate —
 credential-free here (no live GCP account is needed; only the maintainer's
 local checkout), but deliberately excluded from the default and CI test runs
@@ -179,5 +179,5 @@ the real extractor registry changes.
   `testdata/cassettes/gcpcloud/supply-chain-demo.json` load, and no
   credential of any kind.
 - No redaction step: nothing sensitive is ever produced.
-- Does not import `go/internal/collector/gcpcloud` or any other collector
+- Does not import any collector
   internal package (Contract System v1 §3.5).

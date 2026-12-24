@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/gcpcloud"
-	gcpfreshness "github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/freshness"
 	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
+	"github.com/eshu-hq/eshu/go/internal/coordinator/gcp"
+	gcpfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/webhook"
 )
 
@@ -245,7 +245,7 @@ func (r GCPIntakeRequest) toTrigger() (gcpfreshness.Trigger, error) {
 	trigger := gcpfreshness.Trigger{
 		EventID:         strings.TrimSpace(r.EventID),
 		Kind:            gcpfreshness.EventKind(strings.TrimSpace(r.Kind)),
-		ParentScopeKind: gcpcloud.ParentScopeKind(strings.TrimSpace(r.ParentScopeKind)),
+		ParentScopeKind: gcp.ParentScopeKind(strings.TrimSpace(r.ParentScopeKind)),
 		ParentScopeID:   strings.TrimSpace(r.ParentScopeID),
 		AssetType:       strings.TrimSpace(r.AssetType),
 		Location:        strings.TrimSpace(r.Location),

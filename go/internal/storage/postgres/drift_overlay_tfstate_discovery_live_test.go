@@ -17,9 +17,9 @@ import (
 
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 type discoveryOverlaySeedFact struct {
@@ -132,7 +132,7 @@ VALUES ($1, 'repository:repo-drift', 'sync', true, $2,
 	seedDiscoveryOverlayFacts(t, ctx, database, generationID, all)
 }
 
-func discoveryCandidateLocators(candidates []terraformstate.DiscoveryCandidate) []string {
+func discoveryCandidateLocators(candidates []coretfstate.DiscoveryCandidate) []string {
 	locators := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
 		locators = append(locators, candidate.State.Locator)
@@ -141,7 +141,7 @@ func discoveryCandidateLocators(candidates []terraformstate.DiscoveryCandidate) 
 	return locators
 }
 
-func requireDiscoveryLocators(t *testing.T, label string, got []terraformstate.DiscoveryCandidate, want []string) {
+func requireDiscoveryLocators(t *testing.T, label string, got []coretfstate.DiscoveryCandidate, want []string) {
 	t.Helper()
 	gotLocators := discoveryCandidateLocators(got)
 	wantSorted := slices.Clone(want)
@@ -209,18 +209,18 @@ func TestTerraformStateDiscoveryOverlayReadsLive(t *testing.T) {
 		repoID      = "repo-drift"
 	)
 
-	repoQuery := terraformstate.DiscoveryQuery{
+	repoQuery := coretfstate.DiscoveryQuery{
 		RepoIDs:                     []string{repoID},
 		IncludeLocalStateCandidates: true,
-		ApprovedLocalCandidates: []terraformstate.LocalStateCandidateRef{
+		ApprovedLocalCandidates: []coretfstate.LocalStateCandidateRef{
 			{RepoID: repoID, RelativePath: "env/prod/terraform.tfstate", TargetScopeID: "aws-prod"},
 			{RepoID: repoID, RelativePath: "env/added/terraform.tfstate", TargetScopeID: "aws-prod"},
 		},
 	}
-	filterQuery := terraformstate.DiscoveryQuery{
-		BackendFilters: []terraformstate.DiscoveryBackendFilter{{
+	filterQuery := coretfstate.DiscoveryQuery{
+		BackendFilters: []coretfstate.DiscoveryBackendFilter{{
 			TargetScopeID: "aws-prod",
-			BackendKind:   terraformstate.BackendS3,
+			BackendKind:   coretfstate.BackendS3,
 			Bucket:        "drift-bucket",
 			Region:        "us-east-1",
 		}},
@@ -384,7 +384,7 @@ func logDiscoveryOverlayPlans(
 	phase string,
 	includeBase bool,
 	repoIDs []string,
-	backendFilters []terraformstate.DiscoveryBackendFilter,
+	backendFilters []coretfstate.DiscoveryBackendFilter,
 ) {
 	t.Helper()
 	filterJSON, err := tfstate.TerraformStateBackendFiltersJSON(backendFilters)

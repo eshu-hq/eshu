@@ -5,7 +5,7 @@ source collection, discovery pruning, fact emission, registry/cloud collectors, 
 
 Most instruments are registered in `go/internal/telemetry/instruments.go`.
 Terraform-state discovery registers `eshu_dp_tfstate_discovery_candidates_total` in
-`go/internal/collector/terraformstate/metrics.go`; workflow-coordinator loop metrics live in `go/internal/coordinator/metrics.go`.
+`go/internal/tfstate/discovery_metrics.go`; workflow-coordinator loop metrics live in `go/internal/coordinator/metrics.go`.
 
 ## Git, Discovery, And Fact Streaming
 
@@ -384,7 +384,7 @@ metric labels. Access Analyzer finding aggregate buckets are counted through
 `kind` is one of `asset_change`, `asset_deleted`, or `unknown`. Raw CAI asset
 names, parent scope ids, and push payload bodies stay out of metric labels;
 see the normalization contract in
-`go/internal/collector/gcpcloud/freshness/README.md`. GCP resource,
+`go/internal/coordinator/gcp/freshness/README.md`. GCP resource,
 relationship, and materialization metrics are documented in
 [Reducer And Storage Metrics](metrics-reducer-storage.md).
 

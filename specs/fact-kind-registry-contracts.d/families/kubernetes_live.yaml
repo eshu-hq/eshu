@@ -32,9 +32,8 @@ kinds:
     - kubernetes_live.warning
 producers:
     - id: collector-kubernetes-live
-      repository: eshu-hq/eshu
-      path: go/internal/collector/kuberneteslive
-      planned_repository: eshu-hq/eshu-collector-kubernetes-live
+      repository: eshu-hq/eshu-collector-kubernetes-live
+      path: .
       authority_mode: core_issued_grant
       kinds:
         - kubernetes_live.config_map_metadata

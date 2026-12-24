@@ -17,8 +17,8 @@ and it does not write graph truth.
 | Binary | `/usr/local/bin/collector` in the satellite image (`ghcr.io/eshu-hq/eshu-collector-terraform-state`) |
 | Kubernetes shape | component-extension activation (seeded); legacy optional `Deployment` chart template kept |
 | Command package | `eshu-hq/eshu-collector-terraform-state` (extracted; in-tree `go/cmd/collector-terraform-state/` removed) |
-| Parser package | `go/internal/collector/terraformstate/` (core-owned kernel) |
-| Claim adapter | `go/internal/collector/tfstateruntime/` (core-owned) |
+| Parser package | satellite `eshu-hq/eshu-collector-terraform-state` |
+| Claim adapter | satellite `eshu-hq/eshu-collector-terraform-state` |
 
 ## Workflow
 

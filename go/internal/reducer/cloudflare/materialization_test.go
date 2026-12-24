@@ -440,7 +440,7 @@ func TestHandlerRealProductionGCPForwardingRuleWithoutIPAddressReturnsNoMatching
 				"target": "34.120.10.5", "normalized_target": "34.120.10.5",
 			}),
 		}},
-		// Matches real go/internal/collector/gcpcloud/extractor_forwarding_rule.go shape: no ip_address key.
+		// Matches the real satellite GCP forwarding-rule extractor shape: no ip_address key.
 		OriginLookup: fakeOriginCandidateLookup{candidates: []cloudflare.OriginCandidateFact{
 			gcpResourceFact("gcp:demo:global:compute", "demo", "global", "compute.googleapis.com/ForwardingRule",
 				"//compute.googleapis.com/projects/demo/global/forwardingRules/fr-prod",

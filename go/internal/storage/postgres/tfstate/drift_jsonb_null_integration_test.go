@@ -12,8 +12,8 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // Regression coverage for the production query bug surfaced by the chunk
@@ -170,7 +170,7 @@ func TestPostgresTerraformBackendQuerySurvivesNullTerraformBackendsPath(t *testi
 	// DSN-gated test actually ran against a real Postgres, masked locally
 	// because it skips without ESHU_POSTGRES_DSN set. Caught auditing the
 	// live-Postgres proof for issue #5594.
-	hash := terraformstate.ScopeLocatorHash(terraformstate.BackendS3, "s3://jsonb-null-bucket/prod/terraform.tfstate")
+	hash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://jsonb-null-bucket/prod/terraform.tfstate")
 
 	query := PostgresTerraformBackendQuery{DB: tfstateSQLDB{db: db}}
 	rows, err := query.ListTerraformBackendsByLocator(context.Background(), "s3", hash)

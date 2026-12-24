@@ -4,17 +4,13 @@
 package reducer
 
 import (
-	"context"
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/redact"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
-	"github.com/eshu-hq/eshu/go/internal/scope"
-	"github.com/eshu-hq/eshu/go/internal/terraformschema"
 )
 
 const ecsBindingTestAccount = "111122223333"
@@ -403,63 +399,23 @@ func TestExtractWorkloadECSBindingNoServicesSkipsCensus(t *testing.T) {
 	_ = tally
 }
 
+// ecsBindingRealTfstateClaimFixture replays the committed parser-output
+// cassette (testdata/ecs_binding_tfstate_cassette.json, captured from the
+// production Terraform-state parser before it moved to the satellite
+// collector, #13256) for an aws_ecs_service state snapshot and derives the
+// ECS tfstate claim from its terraform_state_resource fact, so the binding
+// proof still runs on the exact payload shape the parser emits.
 func ecsBindingRealTfstateClaimFixture(t *testing.T, repoID string) cloudjoin.ECSTfstateClaim {
 	t.Helper()
-	resolver, err := terraformstate.LoadPackagedSchemaResolver(terraformschema.DefaultSchemaDir())
+	raw, err := os.ReadFile("testdata/ecs_binding_tfstate_cassette.json")
 	if err != nil {
-		t.Fatalf("LoadPackagedSchemaResolver: %v", err)
+		t.Fatalf("ReadFile(cassette): %v", err)
 	}
-	key, err := redact.NewKey([]byte("ecs-binding-test-redaction-key"))
-	if err != nil {
-		t.Fatalf("NewKey: %v", err)
+	var cassetteFacts []facts.Envelope
+	if err := json.Unmarshal(raw, &cassetteFacts); err != nil {
+		t.Fatalf("Unmarshal cassette: %v", err)
 	}
-	rules, err := redact.NewRuleSet("tfstate-v1", []string{"password"})
-	if err != nil {
-		t.Fatalf("NewRuleSet: %v", err)
-	}
-	stScope, err := scope.NewTerraformStateSnapshotScope("", "s3", "s3://prod-tfstate/orders/terraform.tfstate", nil)
-	if err != nil {
-		t.Fatalf("NewTerraformStateSnapshotScope: %v", err)
-	}
-	observedAt := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
-	stGen, err := scope.NewTerraformStateSnapshotGeneration(stScope.ScopeID, 42, "lineage-orders", observedAt)
-	if err != nil {
-		t.Fatalf("NewTerraformStateSnapshotGeneration: %v", err)
-	}
-	rawState := `{
-		"version": 4,
-		"serial": 42,
-		"lineage": "lineage-orders",
-		"resources": [{
-			"module": "module.ecs",
-			"mode": "managed",
-			"type": "aws_ecs_service",
-			"name": "orders",
-			"provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
-			"instances": [{
-				"schema_version": 0,
-				"attributes": {
-					"id": "arn:aws:ecs:us-east-1:111122223333:service/prod/orders",
-					"name": "orders",
-					"cluster": "arn:aws:ecs:us-east-1:111122223333:cluster/prod"
-				}
-			}]
-		}]
-	}`
-	parsed, err := terraformstate.Parse(context.Background(), strings.NewReader(rawState), terraformstate.ParseOptions{
-		Scope:          stScope,
-		Generation:     stGen,
-		Source:         terraformstate.StateKey{BackendKind: terraformstate.BackendS3, Locator: "s3://prod-tfstate/orders/terraform.tfstate"},
-		ObservedAt:     observedAt,
-		RedactionKey:   key,
-		RedactionRules: rules,
-		SchemaResolver: resolver,
-		FencingToken:   42,
-	})
-	if err != nil {
-		t.Fatalf("terraformstate.Parse: %v", err)
-	}
-	for _, env := range parsed.Facts {
+	for _, env := range cassetteFacts {
 		if env.FactKind != "terraform_state_resource" {
 			continue
 		}
@@ -488,7 +444,7 @@ func ecsBindingRealTfstateClaimFixture(t *testing.T, repoID string) cloudjoin.EC
 			ServiceARN: serviceARN,
 		}
 	}
-	t.Fatal("parsed tfstate produced no terraform_state_resource fact")
+	t.Fatal("cassette tfstate produced no terraform_state_resource fact")
 	return cloudjoin.ECSTfstateClaim{}
 }
 

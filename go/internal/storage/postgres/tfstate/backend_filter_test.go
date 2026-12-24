@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 func TestTerraformStateBackendFactReaderReturnsFilteredS3CandidatesAcrossRepos(t *testing.T) {
@@ -47,10 +47,10 @@ func TestTerraformStateBackendFactReaderReturnsFilteredS3CandidatesAcrossRepos(t
 
 	candidates, err := reader.TerraformStateCandidates(
 		context.Background(),
-		terraformstate.DiscoveryQuery{
-			BackendFilters: []terraformstate.DiscoveryBackendFilter{{
+		coretfstate.DiscoveryQuery{
+			BackendFilters: []coretfstate.DiscoveryBackendFilter{{
 				TargetScopeID: "platform-qa-aws",
-				BackendKind:   terraformstate.BackendS3,
+				BackendKind:   coretfstate.BackendS3,
 				Bucket:        "example-platform-qa-terraform-state",
 				Region:        "us-east-1",
 			}},
@@ -120,10 +120,10 @@ func TestTerraformStateBackendFactReaderFiltersS3CandidatesByExactKey(t *testing
 
 	candidates, err := reader.TerraformStateCandidates(
 		context.Background(),
-		terraformstate.DiscoveryQuery{
-			BackendFilters: []terraformstate.DiscoveryBackendFilter{{
+		coretfstate.DiscoveryQuery{
+			BackendFilters: []coretfstate.DiscoveryBackendFilter{{
 				TargetScopeID: "aws-e2e",
-				BackendKind:   terraformstate.BackendS3,
+				BackendKind:   coretfstate.BackendS3,
 				Bucket:        "remote-e2e-tfstate",
 				Key:           "services/api/terraform.tfstate",
 				Region:        "us-east-1",
@@ -193,11 +193,11 @@ func TestTerraformStateBackendFactReaderUnionsRepoScopedAndFilteredS3Candidates(
 
 	candidates, err := reader.TerraformStateCandidates(
 		context.Background(),
-		terraformstate.DiscoveryQuery{
+		coretfstate.DiscoveryQuery{
 			RepoIDs: []string{"repo-infra"},
-			BackendFilters: []terraformstate.DiscoveryBackendFilter{{
+			BackendFilters: []coretfstate.DiscoveryBackendFilter{{
 				TargetScopeID: "platform-qa-aws",
-				BackendKind:   terraformstate.BackendS3,
+				BackendKind:   coretfstate.BackendS3,
 				Bucket:        "example-platform-qa-terraform-state",
 				Region:        "us-east-1",
 			}},
@@ -210,7 +210,7 @@ func TestTerraformStateBackendFactReaderUnionsRepoScopedAndFilteredS3Candidates(
 	if got, want := len(candidates), 3; got != want {
 		t.Fatalf("len(candidates) = %d, want %d", got, want)
 	}
-	locators := map[string]terraformstate.DiscoveryCandidate{}
+	locators := map[string]coretfstate.DiscoveryCandidate{}
 	for _, candidate := range candidates {
 		locators[candidate.State.Locator] = candidate
 	}
@@ -249,15 +249,15 @@ func TestTerraformStateBackendFactReaderBatchesMultipleBackendFilters(t *testing
 
 	_, err := reader.TerraformStateCandidates(
 		context.Background(),
-		terraformstate.DiscoveryQuery{
-			BackendFilters: []terraformstate.DiscoveryBackendFilter{
+		coretfstate.DiscoveryQuery{
+			BackendFilters: []coretfstate.DiscoveryBackendFilter{
 				{
-					BackendKind: terraformstate.BackendS3,
+					BackendKind: coretfstate.BackendS3,
 					Bucket:      "example-platform-qa-terraform-state",
 					Region:      "us-east-1",
 				},
 				{
-					BackendKind: terraformstate.BackendS3,
+					BackendKind: coretfstate.BackendS3,
 					Bucket:      "example-platform-prod-terraform-state",
 					Region:      "us-east-1",
 				},

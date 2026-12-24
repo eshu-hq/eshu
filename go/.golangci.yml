@@ -723,10 +723,6 @@ linters:
       - path: 'internal/app/'
         linters:
           - wrapcheck
-      # Collector Kubernetes live is at the boundary with Kubernetes APIs.
-      - path: 'internal/collector/kuberneteslive/'
-        linters:
-          - wrapcheck
       # Query handlers are at the boundary between HTTP and the
       # graph/content stores.
       - path: 'internal/query/'
@@ -737,15 +733,6 @@ linters:
       - path: 'internal/coordinator/'
         linters:
           - wrapcheck
-      # The terraform state collector is at the boundary with upstream
-      # provider APIs.
-      - path: 'internal/collector/terraformstate/'
-        linters:
-          - wrapcheck
-      # The GCP cloud collector is at the boundary with upstream provider APIs.
-      - path: 'internal/collector/gcpcloud/'
-        linters:
-          - wrapcheck
       # Runtime config and status surface are at the boundary with
       # the host process and operator-facing read paths.
       - path: 'internal/runtime/'
@@ -753,9 +740,6 @@ linters:
           - wrapcheck
       # The remaining collector families are at the boundary with
       # upstream document/runtime providers.
-      - path: 'internal/collector/tfstateruntime/'
-        linters:
-          - wrapcheck
       - path: 'internal/collector/repo/git/docs/'
         linters:
           - wrapcheck

@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 type recordingConfigMatchResolver struct {
@@ -46,7 +46,7 @@ func TestCanonicalNodeWriterMatchesAndTracksStateAcceptance(t *testing.T) {
 	t.Parallel()
 
 	prodLocator := "s3://mono-tfstate/envs/prod/terraform.tfstate"
-	prodHash := terraformstate.ScopeLocatorHash(terraformstate.BackendS3, prodLocator)
+	prodHash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, prodLocator)
 	prodBackendUID := content.CanonicalEntityID("repo-mono", "envs/prod/backend.tf", "TerraformBackend", "s3", 2)
 	observedAt := time.Date(2026, time.December, 7, 1, 0, 0, 0, time.UTC)
 

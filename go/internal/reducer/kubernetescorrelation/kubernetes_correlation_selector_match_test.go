@@ -21,7 +21,7 @@ import (
 // relationship handling and lands as an ambiguous, provenance-only,
 // never-exact decision.
 //
-// This test cannot import go/internal/collector/kuberneteslive directly:
+// This test cannot import the satellite kubernetes-live collector directly:
 // that package imports go/internal/collector, which imports
 // go/internal/workflow, which imports go/internal/reducer, so importing it
 // from a reducer test is an import cycle. Going through
