@@ -57,6 +57,11 @@ func TestProjectUnmatchedPathsAndEmptyCollections(t *testing.T) {
 			in:    `{"results":[],"count":0,"repo_id":"r1"}`,
 			want:  `{"results":[],"count":0}`,
 		},
+		"rows under an unknown key are not a collection": {
+			paths: []string{"repo_id"},
+			in:    `{"things":[{"id":1}],"repo_id":"r1","note":"n"}`,
+			want:  `{"repo_id":"r1"}`,
+		},
 		"empty buckets survive a top-level-only selection": {
 			paths: []string{"repo_id"},
 			in:    `{"candidate_buckets":{"dead":[]},"repo_id":"r1","note":"n"}`,
