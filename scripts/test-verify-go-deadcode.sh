@@ -3,17 +3,12 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # Seeded RED/GREEN proof for scripts/verify-go-deadcode.sh (#12383, #12594).
-# The ratchet cases build a scratch Go module (module example.test/seed)
-# with one main package and one helper package and run the real deadcode
-# binary through the verifier's documented seams, so the real tree is never
-# written. The memory cases run a fake deadcode binary against two hermetic
-# seams -- ESHU_DEADCODE_MEMINFO (a meminfo file the fake rewrites) and
-# ESHU_DEADCODE_TIME_BIN (a fake GNU time that writes a fixed max RSS) --
-# so every printed memory value has an exact expected value. One case uses
-# the real GNU time with a fake that kills itself, the kernel OOM-kill
-# shape. Every assertion prints one ok, not ok, or skip line through one
-# helper, and the suite pins its expected assertion count (skips are
-# subtracted). Needs go, deadcode, rg, and GNU time on Linux.
+# Ratchet cases build scratch Go modules and run the real deadcode binary via
+# documented seams without writing the real tree. Memory cases run a fake
+# deadcode binary against ESHU_DEADCODE_MEMINFO and ESHU_DEADCODE_TIME_BIN so
+# printed memory figures have exact expected values; one case uses real GNU
+# time with a self-killing fake (kernel OOM-kill shape). Assertions report via
+# verdict and pin expected_assertions (minus skips). Needs go, deadcode, rg.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,7 +17,7 @@ verifier="${repo_root}/scripts/verify-go-deadcode.sh"
 pass=0
 fail=0
 skips=0
-expected_assertions=66 # pinned; update when adding or removing a case
+expected_assertions=70 # pinned; update when adding or removing a case
 note_ok() { printf 'ok - %s\n' "$1"; pass=$((pass + 1)); }
 note_fail() { printf 'not ok - %s\n' "$1" >&2; fail=$((fail + 1)); }
 note_skip() { printf 'skip - %s (%s)\n' "$1" "$2"; skips=$((skips + 1)); }
@@ -168,6 +163,28 @@ fi
 BASELINE_OVERRIDE="${scratch}/no-such-baseline.txt" \
   run_case 2 "RED: missing baseline fails closed" "baseline not found"
 assert_contains "missing-baseline output carries the FIX: restore line" "${out}" "FIX: restore"
+
+# --- Default pkgs: ./cmd/... + ./internal/devcmd/... + testutil Pass 2 --------
+dc_mod="${tmp_root}/devcmd"
+mkdir -p "${dc_mod}/cmd/app" "${dc_mod}/internal/devcmd/gate" "${dc_mod}/internal/only" "${dc_mod}/internal/testutil"
+printf 'module example.test/dc\n\ngo 1.22\n' >"${dc_mod}/go.mod"
+printf 'package main\n\nimport "example.test/dc/internal/only"\n\nfunc main() { only.FromCmd() }\n' >"${dc_mod}/cmd/app/main.go"
+printf 'package main\n\nimport "example.test/dc/internal/only"\n\nfunc main() { only.FromDevCmd() }\n' >"${dc_mod}/internal/devcmd/gate/main.go"
+printf 'package only\n\nfunc FromCmd() {}\nfunc FromDevCmd() {}\n' >"${dc_mod}/internal/only/only.go"
+printf 'package only\n\nimport (\n\t"testing"\n\t"example.test/dc/internal/testutil"\n)\n\nfunc TestOnly(t *testing.T) { testutil.FromTest() }\n' >"${dc_mod}/internal/only/only_test.go"
+printf 'package testutil\n\nfunc FromTest() {}\n' >"${dc_mod}/internal/testutil/tu.go"
+: >"${dc_mod}/baseline.txt"
+rc=0
+ESHU_DEADCODE_REPO_ROOT="${dc_mod}" ESHU_DEADCODE_MODULE_DIR="${dc_mod}" ESHU_DEADCODE_BASELINE="${dc_mod}/baseline.txt" \
+  bash "${verifier}" >"${out}" 2>&1 || rc=$?
+assert_run "GREEN: default pkgs keeps cmd, internal/devcmd, and testutil funcs live" 0 "PASS"
+assert_contains "default pkgs enables internal/testutil Pass 2" "${out}" "deadcode memory: pass=testutil "
+printf 'package only\n\nfunc FromCmd() {}\nfunc FromDevCmd() {}\nfunc TrulyUnused() {}\n' >"${dc_mod}/internal/only/only.go"
+rc=0
+ESHU_DEADCODE_REPO_ROOT="${dc_mod}" ESHU_DEADCODE_MODULE_DIR="${dc_mod}" ESHU_DEADCODE_BASELINE="${dc_mod}/baseline.txt" \
+  bash "${verifier}" >"${out}" 2>&1 || rc=$?
+assert_run "RED: default pkgs still flags genuinely unused func" 1 "TrulyUnused"
+assert_not_contains "RED: internal/devcmd-only func is not flagged as deadcode" "${out}" "FromDevCmd"
 
 # --- Memory budget and peak-memory report (#12594) ---------------------------
 # A fake deadcode records the GOMEMLIMIT it receives, can drive the seam

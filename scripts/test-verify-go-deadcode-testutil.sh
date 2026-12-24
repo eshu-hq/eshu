@@ -4,27 +4,18 @@
 #
 # Seeded RED/GREEN proof for internal/testutil reachability in
 # scripts/verify-go-deadcode.sh (#12627). Builds scratch Go modules with the
-# default package set (./cmd/...) and runs the real deadcode binary so the
-# scoped internal/testutil pass is proven end to end:
+# default package set (./cmd/... ./internal/devcmd/...) and runs the real
+# deadcode binary so the scoped internal/testutil pass is proven end to end:
 #   - internal/testutil helpers called only by internal/** tests (direct,
-#     external _test, or transitive through a non-testutil helper) stay live,
+#     external _test, transitive helper, or 2-hop XTestImports chain) stay live,
 #   - internal/testutil helpers called only by cmd/** tests or mains stay live,
-#   - truly uncalled internal/testutil helpers (both inside imported packages
-#     and inside completely unimported test-less packages) are still reported,
-#   - non-testutil dead code in internal/ (including internal/testutil2/) is
-#     still reported by Pass 1,
+#   - truly uncalled internal/testutil helpers (imported or orphan) fail,
+#   - non-testutil dead code in internal/ (including internal/testutil2/) fails,
 #   - --print-current stdout stays findings-only while stderr logs pass=cmd,
 #     pass=testutil, and one overall peak line carrying max(Pass 1, Pass 2) RSS,
-#   - Pass 2 defaults to GOMEMLIMIT=6GiB when ESHU_DEADCODE_GOMEMLIMIT is unset,
-#     explicit ESHU_DEADCODE_GOMEMLIMIT overrides both passes, explicit
-#     ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT overrides Pass 2, and invalid
-#     ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT fails closed (exit 2),
-#   - a Pass 2 deadcode failure fails closed (exit 2),
-#   - a 2-hop XTestImports chain stays live only via the fixed-point closure,
-#   - the -filter regex escapes module-path metacharacters and stays anchored,
-#   - peak and interrupted lines log the winning/active pass's gomemlimit,
-#   - an awk failure during scope discovery fails closed (exit 2), never a
-#     silent Pass 2 skip.
+#   - Pass 2 defaults to GOMEMLIMIT=6GiB, honors GOMEMLIMIT/TESTUTIL_GOMEMLIMIT
+#     overrides, and fails closed (exit 2) on invalid knobs, Pass 2 errors, or
+#     awk scope-discovery failures; -filter escapes module metacharacters.
 # Every assertion reports through verdict and pins expected_assertions.
 set -euo pipefail
 
@@ -89,7 +80,7 @@ assert_fixed_contains() {
 # --- Seed module covering all internal/testutil reachability shapes ----------
 mod="${tmp_root}/mod"
 mkdir -p \
-  "${mod}/cmd/app" \
+  "${mod}/cmd/app" "${mod}/internal/devcmd/tool" \
   "${mod}/internal/prod" \
   "${mod}/internal/testutil" \
   "${mod}/internal/testutil/shared" \
@@ -102,6 +93,7 @@ mkdir -p \
   "${mod}/internal/consumer2"
 
 printf 'module example.test/tu.mod\n\ngo 1.22\n' >"${mod}/go.mod"
+printf 'package main\n\nfunc main() {}\n' >"${mod}/internal/devcmd/tool/main.go"
 
 # cmd/app imports internal/prod and internal/testutil2 (non-testutil), plus
 # internal/testutil/shared in its _test.go (so Pass 1 loads shared).
@@ -220,9 +212,10 @@ assert_eq "ratchet passes (exit 0) once true dead funcs are baselined" "${rc}" "
 
 # --- Edge case: orphan-only module (zero importers, zero testutil tests) -----
 orphan_mod="${tmp_root}/orphan-mod"
-mkdir -p "${orphan_mod}/cmd/app" "${orphan_mod}/internal/testutil/orphan"
+mkdir -p "${orphan_mod}/cmd/app" "${orphan_mod}/internal/devcmd/tool" "${orphan_mod}/internal/testutil/orphan"
 printf 'module example.test/orphan\n\ngo 1.22\n' >"${orphan_mod}/go.mod"
 printf 'package main\n\nfunc main() {}\n' >"${orphan_mod}/cmd/app/main.go"
+printf 'package main\n\nfunc main() {}\n' >"${orphan_mod}/internal/devcmd/tool/main.go"
 printf 'package orphan\n\nfunc AloneDead() {}\n' >"${orphan_mod}/internal/testutil/orphan/a.go"
 : >"${orphan_mod}/baseline.txt"
 rc=0
@@ -291,7 +284,7 @@ assert_contains "pass=cmd line reports Pass 1 1024MiB" \
 assert_contains "pass=testutil line reports Pass 2 3072MiB" \
   "${pc_stderr}" "deadcode memory: pass=testutil packages=[0-9]+ max_rss=3072MiB "
 assert_contains "Pass 1 deadcode receives default GOMEMLIMIT=8GiB" \
-  "${call_file}" "^8GiB -test \./cmd/\.\.\.$"
+  "${call_file}" "^8GiB -test \./cmd/\.\.\. \./internal/devcmd/\.\.\.$"
 assert_contains "Pass 2 deadcode receives default GOMEMLIMIT=6GiB when unset" \
   "${call_file}" "^6GiB -test -filter "
 assert_contains "pass=cmd line logs default gomemlimit=8GiB" \
@@ -331,7 +324,7 @@ FAKE_CALLS="${call_file}" \
   bash "${verifier}" --print-current >"${pc_stdout}" 2>"${pc_stderr}" || rc=$?
 assert_eq "explicit ESHU_DEADCODE_GOMEMLIMIT two-pass run succeeds" "${rc}" "0"
 assert_contains "explicit ESHU_DEADCODE_GOMEMLIMIT=3GiB reaches Pass 1" \
-  "${call_file}" "^3GiB -test \./cmd/\.\.\.$"
+  "${call_file}" "^3GiB -test \./cmd/\.\.\. \./internal/devcmd/\.\.\.$"
 assert_contains "explicit ESHU_DEADCODE_GOMEMLIMIT=3GiB overrides Pass 2" \
   "${call_file}" "^3GiB -test -filter "
 assert_contains "pass=cmd line logs overridden gomemlimit=3GiB" \
@@ -351,7 +344,7 @@ FAKE_CALLS="${call_file}" \
   bash "${verifier}" --print-current >"${pc_stdout}" 2>"${pc_stderr}" || rc=$?
 assert_eq "explicit ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT run succeeds" "${rc}" "0"
 assert_contains "Pass 1 keeps ESHU_DEADCODE_GOMEMLIMIT=3GiB when testutil limit is set" \
-  "${call_file}" "^3GiB -test \./cmd/\.\.\.$"
+  "${call_file}" "^3GiB -test \./cmd/\.\.\. \./internal/devcmd/\.\.\.$"
 assert_contains "Pass 2 uses explicit ESHU_DEADCODE_TESTUTIL_GOMEMLIMIT=4GiB" \
   "${call_file}" "^4GiB -test -filter "
 assert_contains "pass=testutil line logs explicit testutil gomemlimit=4GiB" \
@@ -404,10 +397,11 @@ assert_contains "Pass 2 failure names the internal/testutil pass" \
 
 # --- Metachar module: filter escapes + and dots, anchor excludes testutil2 --
 meta_mod="${tmp_root}/meta-mod"
-mkdir -p "${meta_mod}/cmd/app" "${meta_mod}/internal/testutil/shared" \
+mkdir -p "${meta_mod}/cmd/app" "${meta_mod}/internal/devcmd/tool" "${meta_mod}/internal/testutil/shared" \
   "${meta_mod}/internal/testutil2" "${meta_mod}/internal/consumer"
 printf 'module example.com/mod+1\n\ngo 1.22\n' >"${meta_mod}/go.mod"
 printf 'package main\n\nfunc main() {}\n' >"${meta_mod}/cmd/app/main.go"
+printf 'package main\n\nfunc main() {}\n' >"${meta_mod}/internal/devcmd/tool/main.go"
 printf 'package shared\n\nfunc MetaLive() {}\n' >"${meta_mod}/internal/testutil/shared/shared.go"
 printf 'package testutil2\n\nfunc MetaSibling() {}\n' >"${meta_mod}/internal/testutil2/sib.go"
 printf 'package consumer\n\nfunc Impl() {}\n' >"${meta_mod}/internal/consumer/consumer.go"

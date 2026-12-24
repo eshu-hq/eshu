@@ -2,19 +2,20 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2025-2026 eshu-hq
 #
-# verify-go-deadcode.sh -- whole-program deadcode ratchet over go/cmd/...
-# plus a scoped internal/testutil reachability pass (#12383, #12627). Runs
-# golang.org/x/tools/cmd/deadcode against the committed baseline
-# specs/go-deadcode-baseline.v1.txt and fails only on NEWLY unreachable
-# functions, so audited debt cannot grow while old findings stay
+# verify-go-deadcode.sh -- whole-program deadcode ratchet over go/cmd/... and
+# go/internal/devcmd/... plus a scoped internal/testutil reachability pass
+# (#12383, #12627). Runs golang.org/x/tools/cmd/deadcode against the committed
+# baseline specs/go-deadcode-baseline.v1.txt and fails only on NEWLY
+# unreachable functions, so audited debt cannot grow while old findings stay
 # grandfathered until pruned.
 #
-# Two-pass reachability (#12627): under default ESHU_DEADCODE_PKGS=./cmd/...,
-# Pass 1 runs `deadcode -test ./cmd/...` (excluding internal/testutil/ findings
-# when Pass 2 runs) and Pass 2 runs `deadcode -test -filter ^<mod>/internal/testutil(/|$)`
-# over only internal/testutil/... and module packages that transitively depend
-# on them (discovered in scripts/lib/deadcode-testutil.sh). Helpers called only
-# by internal/** tests stay live, truly unused internal/testutil helpers are
+# Two-pass reachability (#12627): under default ESHU_DEADCODE_PKGS
+# ("./cmd/... ./internal/devcmd/..."), Pass 1 runs deadcode -test over that
+# scope (excluding internal/testutil/ findings when Pass 2 runs) and Pass 2
+# runs `deadcode -test -filter ^<mod>/internal/testutil(/|$)` over only
+# internal/testutil/... and module packages that transitively depend on them
+# (discovered in scripts/lib/deadcode-testutil.sh). Helpers called only by
+# internal/** tests stay live, truly unused internal/testutil helpers are
 # still caught, and peak RSS stays bounded by max(Pass 1, Pass 2).
 #
 # deadcode always exits 0 (findings are stdout, not failures), so this
@@ -32,13 +33,12 @@
 # ESHU_DEADCODE_MODULE_DIR the Go module to analyze (default:
 # <root>/go), ESHU_DEADCODE_BASELINE the baseline file (default:
 # <root>/specs/go-deadcode-baseline.v1.txt), ESHU_DEADCODE_PKGS the
-# package list (default: ./cmd/...), ESHU_DEADCODE_BIN the binary,
-# ESHU_DEADCODE_VERSION the pin for the fallback install,
+# package list (default: ./cmd/... ./internal/devcmd/...), ESHU_DEADCODE_BIN
+# the binary, ESHU_DEADCODE_VERSION the pin for the fallback install,
 # ESHU_DEADCODE_MEMINFO the meminfo file (default /proc/meminfo),
 # ESHU_DEADCODE_TIME_BIN the GNU time binary (default /usr/bin/time), and
 # ESHU_DEADCODE_PROC_ROOT the proc root (default /proc) for VmHWM peaks.
-# --print-current prints the normalized current findings (harness seam,
-# exit 0).
+# --print-current prints normalized current findings (harness seam, exit 0).
 #
 # Memory (#12594, #12597, #12627): the whole-tree analysis loads every
 # dependency of every command with syntax. Before #12597, cmd/webhook-intake
@@ -95,7 +95,7 @@ script_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repo_root="$(cd "${ESHU_DEADCODE_REPO_ROOT:-${script_root}}" && pwd -P)"
 module_dir="${ESHU_DEADCODE_MODULE_DIR:-${repo_root}/go}"
 baseline="${ESHU_DEADCODE_BASELINE:-${repo_root}/specs/go-deadcode-baseline.v1.txt}"
-pkgs="${ESHU_DEADCODE_PKGS:-./cmd/...}"
+pkgs="${ESHU_DEADCODE_PKGS:-./cmd/... ./internal/devcmd/...}"
 version="${ESHU_DEADCODE_VERSION:-v0.52.0}"
 
 tmp_root="$(mktemp -d)"
