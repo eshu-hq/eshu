@@ -64,7 +64,7 @@ component version pair).
 Check: the release digest is quoted in the cutover issue and resolves from a
 clean pull.
 
-## 4. Deploy to staging through the GitOps deployment repository
+## 4. Deploy to QA through the GitOps deployment repository
 
 Deploy via your GitOps repository, not `kubectl`, with ArgoCD sync
 (prune included). The owner merges and syncs deployment PRs; agents hold at
