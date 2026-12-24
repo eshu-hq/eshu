@@ -154,6 +154,7 @@ func (s *floorStubConn) BeginTx(_ context.Context, opts driver.TxOptions) (drive
 	}
 	return floorStubTx{}, nil
 }
+
 func (s *floorStubConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	if !strings.Contains(query, "public.eshu_schema_migrations") || len(args) != 1 || args[0].Value != AdminMutationIncompatibleFloorVariant {
 		return nil, errors.New("unexpected floor query or args")

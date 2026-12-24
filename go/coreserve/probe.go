@@ -121,7 +121,7 @@ func AdminMutationSchemaProbeGrants() []AdminMutationGrant {
 func ProbeAdminMutationSchema(ctx context.Context, db *sql.DB, grants []AdminMutationGrant) (AdminMutationSchemaReport, error) {
 	report, err := mutation.ProbeSchema(ctx, db, grants)
 	if err != nil {
-		return AdminMutationSchemaReport{}, err //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+		return AdminMutationSchemaReport{}, err //nolint:wrapcheck // identity forwarder: callers get core's error unchanged (#13259).
 	}
 	if !report.LedgerRead {
 		return report, nil
@@ -231,6 +231,8 @@ func applyFloorCompatibility(
 			floorCount++
 		case AdminMutationFindingMigrationMissing:
 			missingCount++
+		default:
+			// Other finding kinds are preserved as-is without cap tracking.
 		}
 	}
 
