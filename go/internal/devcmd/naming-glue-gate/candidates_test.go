@@ -5,6 +5,9 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -122,5 +125,58 @@ func TestNewDirectoriesFromListsSkipsMixedCase(t *testing.T) {
 	got := newDirectoriesFromLists(old, cur)
 	if len(got) != 0 {
 		t.Fatalf("newDirectoriesFromLists() = %+v, want empty (mixed case is not the glue shape)", got)
+	}
+}
+
+func TestBasenameWithoutSlash(t *testing.T) {
+	if got := basename("workloadinstance"); got != "workloadinstance" {
+		t.Fatalf("basename(workloadinstance) = %q, want %q", got, "workloadinstance")
+	}
+}
+
+func TestRealGitRunnerDirectories(t *testing.T) {
+	dir := t.TempDir()
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	runGit("init", "-q")
+	runGit("config", "user.email", "test@example.test")
+	runGit("config", "user.name", "Test")
+
+	pkgDir := filepath.Join(dir, "go", "internal", "devcmd", "sampletool")
+	if err := os.MkdirAll(pkgDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(pkgDir, "main.go"), []byte("package main\n"), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	runGit("add", "-A")
+	runGit("commit", "-qm", "init")
+
+	runner := NewGitRunner(dir)
+	got, err := runner.Directories("HEAD", "go/internal")
+	if err != nil {
+		t.Fatalf("Directories(go/internal): %v", err)
+	}
+	want := []string{"go", "go/internal", "go/internal/devcmd", "go/internal/devcmd/sampletool"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Directories(go/internal) = %v, want %v", got, want)
+	}
+
+	empty, err := runner.Directories("HEAD", "nonexistent")
+	if err != nil {
+		t.Fatalf("Directories(nonexistent): %v", err)
+	}
+	if len(empty) != 0 {
+		t.Fatalf("Directories(nonexistent) = %v, want empty", empty)
+	}
+
+	if _, err := runner.Directories("no-such-ref", "go/internal"); err == nil {
+		t.Fatal("Directories(no-such-ref) error = nil, want non-nil")
 	}
 }
