@@ -16,7 +16,7 @@
 // permission-catalog predicates), and tracing (the per-route HTTP span) --
 // never on root package query itself, which would create an import cycle:
 // root's semantic_search_alias.go imports this package for the compatibility
-// aliases cmd/api and cmd/mcp-server still use.
+// aliases cmd/api still use.
 //
 // A failed scope resolution or retrieval answers through
 // writeSemanticSearchFailure (failure.go): the shared reader verdict from

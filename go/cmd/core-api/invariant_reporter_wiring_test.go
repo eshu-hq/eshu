@@ -12,12 +12,11 @@ import (
 )
 
 // TestInvariantViolationReporterWired pins the #12388 wiring for the core-api
-// binary, both construction sites: serveFullAPI in main.go and the
-// HTTP-disabled path in http_disabled.go. Every non-test Go file in this
-// package that builds telemetry instruments must install the production
-// invariant violation reporter after the build, because the telemetry package
-// itself cannot import go/internal/invariant (leaf ban). A path that drops or
-// reorders the line logs violations without counting them on
+// binary. Every non-test Go file in this package that builds telemetry
+// instruments must install the production invariant violation reporter after
+// the build, because the telemetry package itself cannot import
+// go/internal/invariant (leaf ban). A path that drops or reorders the line
+// logs violations without counting them on
 // eshu_dp_runtime_invariant_violations_total.
 func TestInvariantViolationReporterWired(t *testing.T) {
 	t.Parallel()

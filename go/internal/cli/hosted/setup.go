@@ -10,7 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/cli/evidredact"
 	"github.com/eshu-hq/eshu/go/internal/cli/mcpsetup"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // SetupOptions captures the resolved hosted-setup inputs. ServiceURL and APIKey
@@ -135,7 +135,7 @@ func ExecuteSetup(deps Deps, opts SetupOptions) (Result, error) {
 }
 
 // visibleTools resolves the MCP tool surface, tolerating a nil seam.
-func visibleTools(list func() []mcp.ToolDefinition) []mcp.ToolDefinition {
+func visibleTools(list func() []toolcatalog.ToolDefinition) []toolcatalog.ToolDefinition {
 	if list == nil {
 		return nil
 	}

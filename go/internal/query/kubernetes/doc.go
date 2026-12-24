@@ -59,7 +59,7 @@
 //
 // The package moved out of the root query package for #6642. Root keeps
 // KubernetesHandler, PostgresKubernetesRuntimeWorkloadStore and both store
-// constructors in kubernetes_alias.go for cmd/api, cmd/mcp-server and the
+// constructors in kubernetes_alias.go for cmd/api and the
 // supply-chain port assertion until the #6642 alias sweep.
 //
 // A failed store read never echoes the backend error: a stale or timed-out

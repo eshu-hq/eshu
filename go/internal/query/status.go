@@ -362,7 +362,7 @@ func (h *StatusHandler) getIndexStatus(w http.ResponseWriter, r *http.Request) {
 	// failure or a missing row answers the fixed 500, the same mapping the
 	// scoped path of this route uses. A nil GraphQuery keeps the historical
 	// 200 with repository_count 0: with no query wired there is no read to
-	// fail. No production wiring does this: cmd/api and cmd/mcp-server
+	// fail. No production wiring does this: cmd/api
 	// always wire a Neo4jReader, so a deployment without a graph driver
 	// fails its count through the driverless reader and answers the fixed
 	// 500, never a silent 0.

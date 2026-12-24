@@ -19,9 +19,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/cgo-cflags.sh"
 # including the satellite clone below.
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/golden-corpus-git.sh"
 
-# ESHU_MCP_REF pins the eshu-mcp satellite release whose serving binary the
-# gates run after the in-tree removal (#9670). Tag, not a branch: reproducible.
+# ESHU_MCP_REF and ESHU_API_REF pin the satellite releases whose serving
+# binaries the gates run after in-tree retirement (#9670, #11453, #13260).
 : "${ESHU_MCP_REF:=v0.2.18}"
+: "${ESHU_API_REF:=43c8420496463f3c0f896f86cb04b671a64eedf9}"
 
 # build_satellite_bin clones the satellite at ESHU_MCP_REF and builds
 # ./cmd/eshu-mcp as ${bin_dir}/eshu-mcp-server. The satellite replaced the
@@ -40,32 +41,30 @@ build_satellite_bin() {
 		|| die "build satellite mcp-server ${ESHU_MCP_REF} failed"
 }
 
+# build_satellite_api_bin clones eshu-hq/eshu-api at ESHU_API_REF and builds
+# ./cmd/eshu-api as ${bin_dir}/eshu-api.
+build_satellite_api_bin() {
+	local src_dir="${work_dir}/eshu-api-src"
+	rm -rf "${src_dir}"
+	mkdir -p "${src_dir}"
+	golden_corpus_git -C "${src_dir}" init -q || die "init eshu-api workdir failed"
+	golden_corpus_git -C "${src_dir}" remote add origin https://github.com/eshu-hq/eshu-api.git || die "add eshu-api remote failed"
+	golden_corpus_git -C "${src_dir}" fetch --depth 1 origin "${ESHU_API_REF}" || die "fetch eshu-api ${ESHU_API_REF} failed"
+	golden_corpus_git -C "${src_dir}" checkout -q FETCH_HEAD || die "checkout eshu-api ${ESHU_API_REF} failed"
+	echo "eshu-api ${ESHU_API_REF} resolved to $(git -C "${src_dir}" rev-parse HEAD)"
+	eshu_export_cgo_cflags
+	CGO_ENABLED=1 go -C "${src_dir}" build -trimpath -o "${bin_dir}/eshu-api" ./cmd/eshu-api \
+		|| die "build satellite api ${ESHU_API_REF} failed"
+}
+
 build_bin() {
 	local cmd="$1"
 	if [[ "${cmd}" == "mcp-server" ]]; then
 		build_satellite_bin
 		return
 	fi
-	if [[ "${cmd}" == "local-api" ]]; then
-		# #11514 session half: the relocated ./cmd/eshu-local-api tree built
-		# under the surviving interim name, so the gate's default-leg
-		# consumer references the name the session half keeps — never the
-		# eshu-api identity #11456 deletes. Same cgo posture as the api
-		# build below.
-		eshu_export_cgo_cflags
-		CGO_ENABLED=1 go -C go build -o "${bin_dir}/eshu-local-api" "./cmd/eshu-local-api" \
-			|| die "build local-api failed"
-		return
-	fi
-	# #11514 session half: the serving sources moved to ./cmd/eshu-local-api.
-	# The read-api-latency gate still measures that in-tree serving path
-	# under the eshu-api install name (out of #11513 scope): the
-	# golden-corpus gate selects its shell via build_query_shell and never
-	# calls this branch. Removing this build is still a #11456 blocker.
 	if [[ "${cmd}" == "api" ]]; then
-		eshu_export_cgo_cflags
-		CGO_ENABLED=1 go -C go build -o "${bin_dir}/eshu-api" "./cmd/eshu-local-api" \
-			|| die "build api failed"
+		build_satellite_api_bin
 		return
 	fi
 	eshu_export_cgo_cflags

@@ -10,7 +10,7 @@ import (
 
 // RepositoryHandler is the repository-handler family type. The
 // implementation moved to internal/query/repository for #6060 (lane B B3);
-// this alias keeps the APIRouter wiring, the cmd/api and cmd/mcp-server
+// this alias keeps the APIRouter wiring, the cmd/api
 // constructors, and every staying caller compiling unchanged.
 type RepositoryHandler = repository.Handler
 

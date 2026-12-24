@@ -59,7 +59,7 @@ unexported: this package's tests pin them in-package
 moved from the root scope/aggregates tests, bodies verbatim, names
 requalified). `Queryer` and `AggregateQueryer` are exported because they are
 the constructor parameter types root's forwarders in
-`compat_supply_chain.go` (and, through those, `cmd/api`/`cmd/mcp-server`
+`compat_supply_chain.go` (and, through those, the API
 wiring) must be able to name; `StringMapVal` is exported because root's
 `sbom_attestation_attachments.go` and `sbom_attestation_attachment_rows.go`
 still call it, through the `stringMapVal` forward in

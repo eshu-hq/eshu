@@ -31,10 +31,7 @@ record_fail() {
   fi
 }
 
-# setup_repo creates a minimal git repo with a testable query package. Both
-# query_dir and api_dir must exist (#6055's existence guard requires it, the
-# same as the real repository), even for a fixture that puts no handler
-# under go/cmd/eshu-local-api.
+# setup_repo creates a minimal git repo with a testable query package.
 #
 # The `git init` and baseline commit are load-bearing, not decoration. The
 # verifier picks its branch with
@@ -49,7 +46,6 @@ setup_repo() {
   local name="$1"
   local dir="${tmp_root}/${name}"
   mkdir -p "${dir}/go/internal/query"
-  mkdir -p "${dir}/go/cmd/eshu-local-api"
   mkdir -p "${dir}/scripts"
 
   # Copy verifier to the test repo

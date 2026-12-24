@@ -109,10 +109,9 @@ matrix here.
 
 The service boundary is explicit:
 
-- `go/cmd/eshu-local-api/` (NornicDB/unset session serving; the dispatch
-  surface itself ships from the eshu-api satellite, `go/cmd/api/` deleted
-  by `eshu-hq/eshu#11456`)
-- `go/cmd/core-api/` (Neo4j session serving)
+- `go/cmd/core-api/` (headless bootstrap seeding, OIDC session refresh, `:8089`
+  commit intake, and `:8080` `/health`, `/readyz`, `/metrics` probes; HTTP query
+  serving ships from the `eshu-api` satellite)
 - `go/cmd/bootstrap-index/`
 - `go/cmd/ingester/`
 - `go/cmd/reducer/`

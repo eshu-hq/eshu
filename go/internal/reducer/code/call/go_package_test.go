@@ -52,11 +52,11 @@ func TestExtractCodeCallRowsResolvesGoBareCallWithinDirectoryBeforeRepoAmbiguity
 			FactKind: "file",
 			Payload: map[string]any{
 				"repo_id":       "repo-go",
-				"relative_path": "go/cmd/mcp-server/wiring.go",
+				"relative_path": "go/cmd/reducer/wiring.go",
 				"parsed_file_data": map[string]any{
-					"path": "go/cmd/mcp-server/wiring.go",
+					"path": "go/cmd/reducer/wiring.go",
 					"functions": []any{
-						map[string]any{"name": "wireAPI", "line_number": 27, "end_line": 116, "uid": "content-entity:mcp-wire"},
+						map[string]any{"name": "wireAPI", "line_number": 27, "end_line": 116, "uid": "content-entity:reducer-wire"},
 					},
 				},
 			},

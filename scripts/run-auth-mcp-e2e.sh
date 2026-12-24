@@ -27,11 +27,11 @@
 #                                  opt-in scoped-token full-catalog sweep: it
 #                                  derives the tool -> route -> class policy from
 #                                  the Go route-policy predicates
-#                                  (`go test ./internal/mcp -run
+#                                  (`go test ./internal/query/toolcatalog -run
 #                                  TestCatalogSweepPolicy`), mints a personal token
 #                                  granted on ONE seeded repository, calls EVERY
 #                                  tools/list tool with the checked-in arguments in
-#                                  go/internal/mcp/testdata/catalog_sweep_args.json,
+#                                  go/internal/query/toolcatalog/testdata/catalog_sweep_args.json,
 #                                  and prints a tool/route/expected/actual table
 #                                  (also written to
 #                                  e2e-artifacts/auth-mcp-e2e-catalog-sweep.txt). A
@@ -104,7 +104,7 @@ if [[ "$runner_module" == "catalog-sweep" ]]; then
   mkdir -p "$repo_root/e2e-artifacts"
   rm -f "$policy_out"
   echo "run-auth-mcp-e2e: deriving the catalog-sweep policy from the Go route policy"
-  (cd "$repo_root/go" && ESHU_CATALOG_SWEEP_POLICY_OUT="$policy_out" go test ./internal/mcp -run '^TestCatalogSweepPolicy$' -count=1)
+  (cd "$repo_root/go" && ESHU_CATALOG_SWEEP_POLICY_OUT="$policy_out" go test ./internal/query/toolcatalog -run '^TestCatalogSweepPolicy$' -count=1)
   if [[ ! -s "$policy_out" ]]; then
     echo "run-auth-mcp-e2e: TestCatalogSweepPolicy wrote no policy at $policy_out" >&2
     exit 1

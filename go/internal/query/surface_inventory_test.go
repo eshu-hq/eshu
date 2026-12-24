@@ -121,7 +121,7 @@ func TestSurfaceInventoryHandlerRejectsBadLimit(t *testing.T) {
 // gated, and one foundation-only collector, and the API returns each with the
 // readiness lane the embedded artifact declares. The MCP side (that
 // get_surface_inventory resolves to this same route) is proven in
-// internal/mcp by TestSurfaceInventoryToolResolvesToAPIRoute, and the console
+// internal/query/toolcatalog by TestCatalogSweepPolicy, and the console
 // loader reads the same route, so the three surfaces share one source of truth.
 func TestSurfaceInventoryReadinessParity(t *testing.T) {
 	t.Parallel()

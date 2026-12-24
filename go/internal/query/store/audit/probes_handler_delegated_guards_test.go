@@ -22,8 +22,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/askwiring"
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
 	"github.com/eshu-hq/eshu/go/internal/query/ask"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // askImportPath is the package that declares ask.Handler.
@@ -42,7 +42,7 @@ const askHandlerBuilderDir = "internal/askwiring"
 // Ask engine may dispatch that no matrix capability owns. A delegated read
 // through one of them is declared by no capability, so this list may only
 // shrink: a new orphan tool fails, and an entry that gains an owner or leaves
-// mcp.ReadOnlyTools fails as stale. Burning it down means giving each tool a
+// toolcatalog.ReadOnlyTools fails as stale. Burning it down means giving each tool a
 // capability row whose declaration the audit can check.
 var delegateToolsWithoutCapability = []string{
 	"get_collector_readiness", "get_entity_content", "get_entity_context", "get_file_content",
@@ -249,7 +249,7 @@ func nonTestGoSources(t *testing.T, root string) map[string][]byte {
 // only the Asker and Logger fields, BuildAskHandler keeps its production
 // signature, and production builds an ask.Handler at exactly one site, inside
 // BuildAskHandler. The serve_*.go port guard does not see the Ask handler, which
-// cmd/core-api and cmd/eshu-local-api build through askwiring.
+// API runtimes build through askwiring.
 func TestDelegatedPortPin(t *testing.T) {
 	for _, problem := range structFieldProblems(reflect.TypeFor[ask.Handler](), askHandlerFields) {
 		t.Error(problem)
@@ -288,14 +288,14 @@ func reachProblems(tools []string, owned map[string]bool, listed []string) []str
 }
 
 // TestDelegatedReachIsOwned is the reach pin: every tool the Ask engine can
-// dispatch (mcp.ReadOnlyTools minus ask) has an owning capability whose
+// dispatch (toolcatalog.ReadOnlyTools minus ask) has an owning capability whose
 // declaration answers for that inner read, or sits in the shrink-only orphan
 // list. An owner's declaration is audited only once that capability is probed
 // (capability_catalog.list, owner of the scripted get_capability_catalog call,
 // is still waived). The pin assumes the engine dispatches only the tools it is
 // offered; the engine does not check a provider's tool name against that set
 // yet, which PR #11844 (#11840) fixes. Until then a tool outside
-// mcp.ReadOnlyTools still fails at the router, which knows only those tools.
+// toolcatalog.ReadOnlyTools still fails at the router, which knows only those tools.
 func TestDelegatedReachIsOwned(t *testing.T) {
 	matrix, err := capabilitycatalog.LoadMatrix(filepath.Join(repoRoot(t), "specs"))
 	if err != nil {
@@ -308,7 +308,7 @@ func TestDelegatedReachIsOwned(t *testing.T) {
 		}
 	}
 	var tools []string
-	for _, tool := range mcp.ReadOnlyTools() {
+	for _, tool := range toolcatalog.ReadOnlyTools() {
 		tools = append(tools, tool.Name)
 	}
 	for _, problem := range reachProblems(tools, owned, delegateToolsWithoutCapability) {

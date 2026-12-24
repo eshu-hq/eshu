@@ -12,7 +12,6 @@ flowchart LR
   B --> D[rank.Walk]
   C --> D
   D -->|page ids, rank_walk block| A
-  E[MCP response budget] -->|kept prefix| F[rank.TrimWalk]
 ```
 
 The route handlers (`query/codequery`, `query/contentread`) fetch the window

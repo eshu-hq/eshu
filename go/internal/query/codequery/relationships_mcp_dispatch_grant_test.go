@@ -8,9 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
-	relationshiptools "github.com/eshu-hq/eshu/go/internal/mcp/relationships"
 	"github.com/eshu-hq/eshu/go/internal/query/testutil"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // TestCodeRelationshipsMCPDispatchRejectsUngrantedRepoSelector composes the
@@ -32,24 +31,20 @@ func TestCodeRelationshipsMCPDispatchRejectsUngrantedRepoSelector(t *testing.T) 
 		for _, backend := range relGrantBackends() {
 			t.Run(queryType+"/"+string(backend), func(t *testing.T) {
 				t.Parallel()
-				request, handled, err := relationshiptools.CodeRoute("analyze_code_relationships", routecontract.Arguments{
+				request, err := toolcatalog.Resolve("analyze_code_relationships", map[string]any{
 					"query_type": queryType,
 					"target":     relGrantOtherName,
 					"repo_id":    codeGrantOtherRepo,
 				})
-				if err != nil || !handled {
-					t.Fatalf("CodeRoute() = (_, %v, %v), want handled without error", handled, err)
+				if err != nil {
+					t.Fatalf("Resolve() error = %v, want nil", err)
 				}
 				if got, want := request.Path, "/api/v0/code/relationships"; got != want {
 					t.Fatalf("dispatch Path = %q, want %q", got, want)
 				}
 				auth := testutil.CodeGrantScopedAuthContext([]string{codeGrantGrantedRepo})
 				fixture := newRelGrantFixture(backend)
-				body, ok := request.Body.(map[string]any)
-				if !ok {
-					t.Fatalf("dispatch Body = %T, want map[string]any", request.Body)
-				}
-				rec := fixture.serve(t, body, &auth)
+				rec := fixture.serve(t, request.Body, &auth)
 				if got, want := rec.Code, http.StatusBadRequest; got != want {
 					t.Fatalf("status = %d, want %d; body = %s", got, want, rec.Body.String())
 				}

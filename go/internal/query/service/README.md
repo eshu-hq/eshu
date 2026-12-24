@@ -14,7 +14,7 @@ fragments documenting the service routes live in `openapi/paths/service/`,
 which scripts/verify-openapi.sh reaches by scanning that tree recursively.
 
 The `CatalogHandler` struct keeps its `Content`, `Correlations`,
-and `Profile` dependencies; `cmd/api` and `cmd/mcp-server` wire it through
+and `Profile` dependencies; `cmd/api` and `the MCP satellite` wire it through
 the root `query.ServiceCatalogHandler` alias unchanged.
 
 ## Ownership boundary
@@ -86,7 +86,7 @@ imports the query root or graph drivers.
 ## Verification
 
 Run focused `service` tests, then root `query`, `queryplan`, `mcp`,
-`cmd/api`, and `cmd/mcp-server` suites, plus whole-module build and vet.
+`cmd/api`, and `the MCP satellite` suites, plus whole-module build and vet.
 Run `scripts/verify-package-docs.sh` whenever this package changes. The B-7
 cassettes and B-12 snapshot must stay byte-identical: this family moves
 code, never Cypher text or queue/projection behavior. The

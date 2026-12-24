@@ -7,7 +7,7 @@
 import type { McpJsonRpcResult } from "./authMcpE2EJsonRpc.ts";
 
 // SweepClass is the route class the Go route policy assigns a call
-// (go/internal/mcp/dispatch_catalog_sweep_policy_test.go derives it from
+// (go/internal/query/toolcatalog/catalog_sweep_policy_test.go derives it from
 // ScopedHTTPRouteSupportsTenantFilter / IsSharedKeyOnlyRoute /
 // IsPendingRowFilteringRoute, never from a hand-copied list).
 export type SweepClass = "allowlisted" | "shared_key_only" | "pending_row_filtering";
@@ -211,7 +211,7 @@ export function coverageProblems(
   for (const name of [...live].sort()) {
     if (!inPolicy.has(name)) {
       problems.push(
-        `tool ${name} is listed by tools/list but has no entry in go/internal/mcp/testdata/catalog_sweep_args.json`,
+        `tool ${name} is listed by tools/list but has no entry in go/internal/query/toolcatalog/testdata/catalog_sweep_args.json`,
       );
     }
   }

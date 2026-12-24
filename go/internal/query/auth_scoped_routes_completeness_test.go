@@ -151,7 +151,7 @@ func TestScopedTokenAllowlistCompleteness(t *testing.T) {
 // real implemented surface.
 //
 // All three maps are package-level vars in this package, so this literal-map
-// disjointness check lives here rather than in the go/internal/mcp
+// disjointness check lives here rather than in the toolcatalog
 // exhaustiveness test, which only sees the exported surface slices. The one
 // parameterized Group B entry, GET /api/v0/evidence/relationships/{id}, was
 // cleared by the #5167 F-6 W6 cloud/aws family workstream

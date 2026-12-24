@@ -19,7 +19,7 @@ import (
 // evidence lists and the six documentation reads. Each store reads through
 // the guarded PostgreSQL reader (the content reader and the documentation
 // finding aggregate store are both built on it in cmd/api and
-// cmd/mcp-server), so each route answers the fence 503 first. Before the
+// the MCP satellite), so each route answers the fence 503 first. Before the
 // slice each one wrote a fixed 500 through its own error writer with no
 // fence and no cancel handling.
 func semanticDocumentationFailureRoutes() []statusFailureRoute {

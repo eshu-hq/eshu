@@ -49,8 +49,7 @@ const UnsealedCursorVersion = 2
 // Beware the nil-interface trap when wiring one: assigning a nil
 // *secretcrypto.Keyring to a Sealer field yields a NON-nil interface holding a
 // nil pointer, which would panic on the first Seal. Wire it behind an explicit
-// `if keyring != nil` guard (cmd/eshu-local-api/wiring.go does; the removed MCP
-// entrypoint did the same, eshu-hq/eshu#9670).
+// `if keyring != nil` guard in API runtime wiring.
 type Sealer interface {
 	Seal(plaintext, aad []byte) (string, error)
 	Open(envelope string, aad []byte) ([]byte, error)
@@ -87,7 +86,7 @@ const unscopedAudience = "all-scopes"
 //   - Not the credential. A scoped token rotated for the same user carries the
 //     same grants, and invalidating an in-flight page on a rotation would break
 //     legitimate paging for no security gain.
-//   - Not the principal. cmd/api and the standalone cmd/mcp-server can resolve
+//   - Not the principal. cmd/api and the standalone the MCP satellite can resolve
 //     one human through different credential paths, and this design already
 //     promises that a cursor the API issued opens on any replica holding the
 //     same DEK. A principal-bound cursor would silently break that.

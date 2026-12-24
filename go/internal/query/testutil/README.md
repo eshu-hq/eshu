@@ -121,8 +121,7 @@ See `doc.go` for the godoc contract.
   overrides).
   The catalog, image, CI/CD, and declared/observed routing answers honor the
   repository-grant arrays and anchor scope their stores bind. Root's
-  core-router incident tests and `cmd/eshu-local-api`'s incident wiring test
-  share it.
+  core-router incident tests use it.
 - `MockLanguageQueryGraphReader` — minimal `querycontract.GraphQuery` double
   answering `Run`/`RunSingle` from `Rows`; package query forwards it as
   `mockLanguageQueryGraphReader`.

@@ -21,7 +21,7 @@
 //
 // The package moved out of the root query package for #6642. Root keeps
 // ObservabilityCoverageHandler and NewPostgresObservabilityCoverageCorrelationStore
-// in observability_coverage_alias.go for cmd/api and cmd/mcp-server until the #6642
+// in observability_coverage_alias.go for cmd/api until the #6642
 // alias sweep.
 //
 // A failed store read never echoes the backend error: a stale or timed-out

@@ -99,7 +99,7 @@ func init() {
 	rootCmd.AddCommand(startAlias)
 }
 
-// runAttachedMCPHTTP spawns a session eshu-core-api plus the satellite MCP server
+// runAttachedMCPHTTP spawns a session eshu-api plus the satellite MCP server
 // for --transport http with --workspace-root and waits on both. It is a
 // variable so tests can prove the delegation without binding ports or
 // spawning processes.
@@ -171,7 +171,7 @@ func runMCPStart(cmd *cobra.Command, args []string) error {
 		printError("eshu-mcp-server binary not found in PATH.")
 		fmt.Println("\nThe satellite MCP server is a separate binary. Either:")
 		fmt.Println("  1. Install it with scripts/install-local-binaries.sh (pinned ESHU_MCP_REF build),")
-		fmt.Println("  2. Start an eshu-core-api and pass its URL with --core-base-url, or")
+		fmt.Println("  2. Start an eshu-api and pass its URL with --core-base-url, or")
 		fmt.Println("  3. Use --workspace-root so this command starts a session API for you.")
 		return fmt.Errorf("eshu-mcp-server not found")
 	}
@@ -243,21 +243,21 @@ func normalizeMCPTransport(raw string) (string, error) {
 	}
 }
 
-// serviceCoreAPIBinary is the pool-owner core binary the local `api start`
-// and `serve start` delegates exec. eshu-core-api reads its listen address
-// from --addr only, so both delegates carry the CLI's --host/--port there;
-// the ESHU_API_ADDR export stays as the runtime env contract readers outside
-// the exec'd binary rely on.
-const serviceCoreAPIBinary = "eshu-core-api"
+// serviceAPIBinary is the HTTP API satellite binary the local `api start`
+// and `serve start` delegates exec. eshu-api reads its listen address from
+// --addr, so both delegates carry the CLI's --host/--port there; the
+// ESHU_API_ADDR export stays as the runtime env contract readers outside the
+// exec'd binary rely on.
+const serviceAPIBinary = "eshu-api"
 
 func runAPIStart(cmd *cobra.Command, args []string) error {
 	host, _ := cmd.Flags().GetString("host")
 	port, _ := cmd.Flags().GetInt("port")
 
-	binary, err := procexec.LookPath(serviceCoreAPIBinary)
+	binary, err := procexec.LookPath(serviceAPIBinary)
 	if err != nil {
-		printError("eshu-core-api binary not found in PATH.")
-		return fmt.Errorf("eshu-core-api not found")
+		printError("eshu-api binary not found in PATH.")
+		return fmt.Errorf("eshu-api not found")
 	}
 
 	addr := fmt.Sprintf("%s:%d", host, port)
@@ -265,17 +265,17 @@ func runAPIStart(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	fmt.Printf("Starting Eshu HTTP API on %s...\n", addr)
-	return procexec.Exec(binary, []string{serviceCoreAPIBinary, "--addr=" + addr}, procexec.Environ()) // #nosec G204 -- binary is LookPath("eshu-core-api"); args literal
+	return procexec.Exec(binary, []string{serviceAPIBinary, "--addr=" + addr}, procexec.Environ()) // #nosec G204 -- binary is LookPath("eshu-api"); args literal
 }
 
 func runServeStart(cmd *cobra.Command, args []string) error {
 	host, _ := cmd.Flags().GetString("host")
 	port, _ := cmd.Flags().GetInt("port")
 
-	binary, err := procexec.LookPath(serviceCoreAPIBinary)
+	binary, err := procexec.LookPath(serviceAPIBinary)
 	if err != nil {
-		printError("eshu-core-api binary not found in PATH.")
-		return fmt.Errorf("eshu-core-api not found")
+		printError("eshu-api binary not found in PATH.")
+		return fmt.Errorf("eshu-api not found")
 	}
 
 	addr := fmt.Sprintf("%s:%d", host, port)
@@ -283,7 +283,7 @@ func runServeStart(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	fmt.Printf("Starting Eshu service (HTTP API + MCP) on %s...\n", addr)
-	return procexec.Exec(binary, []string{serviceCoreAPIBinary, "--addr=" + addr}, procexec.Environ()) // #nosec G204 -- binary is LookPath("eshu-core-api"); args literal
+	return procexec.Exec(binary, []string{serviceAPIBinary, "--addr=" + addr}, procexec.Environ()) // #nosec G204 -- binary is LookPath("eshu-api"); args literal
 }
 
 func init() {

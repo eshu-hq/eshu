@@ -32,7 +32,7 @@
 // not check that referenced artifacts (cassette families, fixture repos,
 // playbook IDs, or query-shape keys) actually exist — that referential
 // integrity is the job of the package's test suite, which cross-checks the
-// manifest against query.PlaybookCatalog() and
+// manifest against playbook.Catalog() and
 // testdata/golden/e2e-20repo-snapshot.json so the manifest can never silently
 // drift from the corpus and read surfaces it claims to pin down.
 package demospec

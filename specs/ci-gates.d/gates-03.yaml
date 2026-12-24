@@ -88,7 +88,7 @@ gates:
     blocking: true
     triggers:
       - "go/internal/query/**"
-      - "go/internal/mcp/**"
+      - "go/internal/query/toolcatalog/**"
       - "go/internal/serviceintelhttp/**"
       - "specs/surface-inventory.v1.yaml"
       - "specs/capability-catalog.v1.yaml"
@@ -122,12 +122,11 @@ gates:
     name: Verify Route Coverage
     category: exactness
     layer: contract
-    purpose: "Fails when a new HTTP route in go/internal/query or go/cmd/eshu-local-api has no test that references its handler."
+    purpose: "Fails when a new HTTP route in go/internal/query has no test that references its handler."
     tier: pre-pr
     blocking: true
     triggers:
       - "go/internal/query/**"
-      - "go/cmd/eshu-local-api/**"
       - "scripts/test-verify-route-coverage.sh"
       - "scripts/verify-route-coverage.sh"
       - "scripts/lib/test-verify-route-coverage-diff-cases.sh"
@@ -220,7 +219,7 @@ gates:
       - "go/internal/collector/**"
       - "go/internal/evidencecontinuity/**"
       - "go/internal/facts/**"
-      - "go/internal/mcp/**"
+      - "go/internal/query/toolcatalog/**"
       - "go/internal/query/**"
       - "go/internal/relationships/**"
       - "scripts/test-verify-evidence-continuity.sh"

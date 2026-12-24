@@ -11,7 +11,6 @@
 github.com/eshu-hq/eshu/go/internal/storage/postgres	172.06
 github.com/eshu-hq/eshu/go/internal/collector/git/content	162.36
 github.com/eshu-hq/eshu/go/internal/content/artifacts	144.59
-github.com/eshu-hq/eshu/go/internal/mcp	130.82
 github.com/eshu-hq/eshu/go/internal/ifa	118.87
 github.com/eshu-hq/eshu/go/internal/ifa/materializededges	110.26
 github.com/eshu-hq/eshu/go/internal/reducer/retirement	109.23
@@ -49,7 +48,6 @@ github.com/eshu-hq/eshu/go/internal/query/testutil/graph	16.60
 github.com/eshu-hq/eshu/go/cmd/bootstrap-index	16.50
 github.com/eshu-hq/eshu/go/internal/query/search/unscoped	16.45
 github.com/eshu-hq/eshu/go/internal/facts	15.72
-github.com/eshu-hq/eshu/go/internal/mcp/router/rank	15.26
 github.com/eshu-hq/eshu/go/cmd/pr-watch	15.08
 github.com/eshu-hq/eshu/go/internal/query/testutil/failure	14.55
 github.com/eshu-hq/eshu/go/internal/replay/recordpseudo	14.42
@@ -72,7 +70,6 @@ github.com/eshu-hq/eshu/go/cmd/bootstrap-data-plane	7.22
 github.com/eshu-hq/eshu/go/internal/query/openapi	6.21
 github.com/eshu-hq/eshu/go/internal/ifa/graphdump	6.06
 github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer	5.54
-github.com/eshu-hq/eshu/go/cmd/eshu-local-api	5.48
 github.com/eshu-hq/eshu/go/internal/parser/gradle	5.11
 github.com/eshu-hq/eshu/go/cmd/replay-coverage-gate	4.80
 github.com/eshu-hq/eshu/go/internal/collector/repo/git/runtime/declaration	4.76
@@ -102,7 +99,6 @@ github.com/eshu-hq/eshu/go/internal/cli/admin	2.55
 github.com/eshu-hq/eshu/go/internal/query/impact/deployment	2.48
 github.com/eshu-hq/eshu/go/internal/synth/gcp	2.36
 github.com/eshu-hq/eshu/go/internal/eshulocal	2.32
-github.com/eshu-hq/eshu/go/internal/mcp/router	2.31
 github.com/eshu-hq/eshu/go/internal/query/codequery/deadcode	2.30
 github.com/eshu-hq/eshu/go/internal/reducer/containerimage	2.30
 github.com/eshu-hq/eshu/go/internal/query/impact	2.28

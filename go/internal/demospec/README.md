@@ -48,8 +48,8 @@ positive `MinimumResults` with a missing, blank, or misnamed `ResultsField`
 
 - `gopkg.in/yaml.v3` for parsing.
 - No internal Eshu package dependency at the loader level. The package's test
-  suite (not the loader) imports `go/internal/query` to check playbook IDs
-  against `query.PlaybookCatalog()` — a test-only dependency, so `demospec`
+  suite (not the loader) imports `go/internal/query/playbook` to check playbook IDs
+  against `playbook.Catalog()` — a test-only dependency, so `demospec`
   itself stays import-cycle-free relative to `query`.
 
 ## Telemetry
@@ -69,7 +69,7 @@ read path; it emits no metrics, spans, or logs.
   `testdata/cassettes/<family>/supply-chain-demo.json`, every
   `artifacts.repos[]` entry resolves to a directory under
   `tests/fixtures/ecosystems/`, every `kind: playbook` ref is a real
-  `query.PlaybookCatalog()` ID, and every `kind: mcp/cli/http` ref matches a
+  `playbook.Catalog()` ID, and every `kind: mcp/cli/http` ref matches a
   key in `testdata/golden/e2e-20repo-snapshot.json`'s `query_shapes` — is
   proven only by `manifest_test.go`'s `TestDemoFirstAnswers`. Do not assume a
   manifest that parses is a manifest that is correct.

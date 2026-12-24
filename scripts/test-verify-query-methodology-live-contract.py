@@ -15,10 +15,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKER = ROOT / "scripts/lib/verify-query-methodology-live-contract.py"
-MCP_ROOT = "TestImportDependencyMethodologyMCPTerminalCapLive"
-MCP_REASON = (
-    "reason: isolated Neo4j MCP terminal-cap root; required PASS event "
-    "in blocking query-plan-regression"
+GRAPH_ROOT = "TestImportDependencyMethodologyLive"
+GRAPH_REASON = (
+    "reason: isolated Neo4j import-dependency graph root; required PASS "
+    "event in blocking query-plan-regression"
 )
 PG_REASON = (
     "reason: isolated PostgreSQL emitted-statement root; required PASS "
@@ -34,7 +34,6 @@ FILES = (
     "scripts/verify-query-plan-regression.sh",
     ".github/workflows/test.yml",
     ".github/actions/ci-verify-contracts/action.yml",
-    "go/internal/mcp/methodology_live_test.go",
     *(f"go/internal/query/methodology_graph_{part}_live_test.go" for part in (
         "artifact", "cases", "cycle_cap", "fixture", "measure", "oracle", "profile"
     )),
@@ -101,8 +100,7 @@ class ContractTest(unittest.TestCase):
         """A change to any proof input must invoke the static hook."""
         pattern = self.hook_file_pattern()
         owned = (
-            "go/internal/mcp/methodology_live_test.go",
-            "go/internal/query/methodology_graph_cases_live_test.go",
+                    "go/internal/query/methodology_graph_cases_live_test.go",
             "go/internal/queryplan/pilot_contract.go",
             "go/internal/graph/schema_neo4j.go",
             "go/internal/storage/postgres/migrations/070_cloud_resource_owner_page_index.sql",
@@ -214,17 +212,18 @@ class ContractTest(unittest.TestCase):
 
         healthy_config = config.read_text()
         planted_config = healthy_config.replace(
-            r"|go/internal/mcp/methodology_live_test\.go", "", 1
+            r"go/internal/query/methodology_graph_live_test\.go|", "", 1
+        ) if r"go/internal/query/methodology_graph_live_test\.go|" in healthy_config else healthy_config.replace(
+            r"specs/live-tests\.v1\.yaml|", "", 1
         )
         self.assertNotEqual(planted_config, healthy_config)
         config.write_text(planted_config)
-        missed = run_hook("go/internal/mcp/methodology_live_test.go")
+        missed = run_hook("specs/live-tests.v1.yaml")
         self.assertIn("Skipped", missed.stdout)
         config.write_text(healthy_config)
 
         for name in (
-            "go/internal/mcp/methodology_live_test.go",
-            "specs/live-tests.v1.yaml",
+                    "specs/live-tests.v1.yaml",
             "specs/live-tests.d/live-tests-01.yaml",
             "scripts/lib/live_tests_registry.py",
             ".pre-commit-config.yaml",
@@ -242,14 +241,14 @@ class ContractTest(unittest.TestCase):
                 self.assertIn("Passed", result.stdout)
                 self.assertNotIn("Skipped", result.stdout)
 
-        source = self.root / "go/internal/mcp/methodology_live_test.go"
+        source = self.root / "go/internal/query/methodology_graph_live_test.go"
         source.write_text(
             source.read_text().replace(
                 "//go:build queryplan_profile_live", "//go:build integration", 1
             )
         )
-        git("add", "go/internal/mcp/methodology_live_test.go")
-        result = run_hook("go/internal/mcp/methodology_live_test.go")
+        git("add", "go/internal/query/methodology_graph_live_test.go")
+        result = run_hook("go/internal/query/methodology_graph_live_test.go")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("actual build tag differs", result.stdout + result.stderr)
 
@@ -259,14 +258,14 @@ class ContractTest(unittest.TestCase):
     def test_missing_or_unknown_runner(self) -> None:
         self.mutate(
             "specs/live-tests.d/live-tests-01.yaml",
-            MCP_REASON + "\n    runner: query-methodology",
-            MCP_REASON + "\n    runner: phantom",
+            GRAPH_REASON + "\n    runner: query-methodology",
+            GRAPH_REASON + "\n    runner: phantom",
         )
         self.assertNotEqual(self.check().returncode, 0)
 
     def test_wrong_tag(self) -> None:
         self.mutate(
-            "go/internal/mcp/methodology_live_test.go",
+            "go/internal/query/methodology_graph_live_test.go",
             "//go:build queryplan_profile_live",
             "//go:build integration",
         )
@@ -284,7 +283,7 @@ class ContractTest(unittest.TestCase):
     def test_removed_runner_invocation(self) -> None:
         self.mutate(
             "scripts/verify-query-methodology.sh",
-            "methodology_live_test_run TestImportDependencyMethodologyMCPTerminalCapLive",
+            "methodology_live_test_run TestImportDependencyMethodologyLive",
             "# methodology live invocation removed",
         )
         self.assertNotEqual(self.check().returncode, 0)
@@ -300,27 +299,27 @@ class ContractTest(unittest.TestCase):
     def test_missing_runner(self) -> None:
         self.mutate(
             "specs/live-tests.d/live-tests-01.yaml",
-            MCP_REASON + "\n    runner: query-methodology",
-            MCP_REASON,
+            GRAPH_REASON + "\n    runner: query-methodology",
+            GRAPH_REASON,
         )
         self.assertNotEqual(self.check().returncode, 0)
 
     def test_wrong_package(self) -> None:
-        self.mutate("go/internal/mcp/methodology_live_test.go", "package mcp", "package query")
+        self.mutate("go/internal/query/methodology_graph_live_test.go", "package query", "package other")
         self.assertNotEqual(self.check().returncode, 0)
 
     def test_wrong_backend(self) -> None:
         self.mutate(
             "specs/live-tests.d/live-tests-01.yaml",
-            MCP_REASON + "\n    runner: query-methodology\n    backends: neo4j",
-            MCP_REASON + "\n    runner: query-methodology\n    backends: both",
+            GRAPH_REASON + "\n    runner: query-methodology\n    backends: neo4j",
+            GRAPH_REASON + "\n    runner: query-methodology\n    backends: both",
         )
         self.assertNotEqual(self.check().returncode, 0)
 
     def test_omitted_root(self) -> None:
         self.mutate(
-            "go/internal/mcp/methodology_live_test.go",
-            "func TestImportDependencyMethodologyMCPTerminalCapLive(t *testing.T)",
+            "go/internal/query/methodology_graph_live_test.go",
+            "func TestImportDependencyMethodologyLive(t *testing.T)",
             "func TestRenamedMethodology(t *testing.T)",
         )
         self.assertNotEqual(self.check().returncode, 0)
@@ -338,9 +337,9 @@ class ContractTest(unittest.TestCase):
         source = path.read_text()
         start = source.index("  - id: query-plan-regression\n")
         before, body = source[:start], source[start:]
-        anchor = '      - "go/internal/mcp/methodology_live_test.go"'
+        anchor = '      - "scripts/lib/verify-query-methodology-live-contract.py"'
         self.assertIn(anchor, body)
-        replacement = '      - "go/internal/mcp/other_live_test.go"'
+        replacement = '      - "scripts/lib/other-contract.py"'
         path.write_text(before + body.replace(anchor, replacement, 1))
         self.assertNotEqual(self.check().returncode, 0)
 
@@ -416,16 +415,16 @@ class ContractTest(unittest.TestCase):
         (module / "go.mod").write_text("module example.com/methodology-event-proof\n\ngo 1.26.0\n")
         (module / "proof_test.go").write_text(
             'package proof\nimport ("os"; "testing")\n'
-            'func TestImportDependencyMethodologyMCPTerminalCapLive(t *testing.T) { '
+            'func TestImportDependencyMethodologyLive(t *testing.T) { '
             'switch os.Getenv("PROOF_MODE") { case "skip": t.Skip("planted"); '
             'case "fail": t.Fatal("planted") } }\n'
         )
         events = self.root / "real-events.jsonl"
         for mode, selected, expected in (
-            ("pass", MCP_ROOT, True),
+            ("pass", GRAPH_ROOT, True),
             ("zero", "TestNoSuchRoot", False),
-            ("skip", MCP_ROOT, False),
-            ("fail", MCP_ROOT, False),
+            ("skip", GRAPH_ROOT, False),
+            ("fail", GRAPH_ROOT, False),
         ):
             with self.subTest(mode=mode):
                 environment = os.environ.copy()
@@ -436,7 +435,7 @@ class ContractTest(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode == 0, mode != "fail", result.stderr)
                 events.write_text(result.stdout)
-                checked = self.check("--events", str(events), "--root-name", MCP_ROOT)
+                checked = self.check("--events", str(events), "--root-name", GRAPH_ROOT)
                 self.assertEqual(checked.returncode == 0, expected, checked.stderr)
 
     def test_removed_pass_event_guard(self) -> None:
@@ -468,7 +467,7 @@ class ContractTest(unittest.TestCase):
         self.assertNotEqual(self.check().returncode, 0)
 
     def test_go_json_events(self) -> None:
-        root_name = "TestImportDependencyMethodologyMCPTerminalCapLive"
+        root_name = "TestImportDependencyMethodologyLive"
         events = self.root / "events.jsonl"
         for name, lines, passes in (
             (

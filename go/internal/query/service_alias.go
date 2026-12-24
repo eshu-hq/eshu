@@ -24,7 +24,7 @@ import (
 
 // ServiceCatalogHandler is the service-catalog handler family type. Its home
 // is service/; this alias keeps the APIRouter wiring and the cmd/api and
-// cmd/mcp-server constructors spelling query.ServiceCatalogHandler
+// the MCP satellite constructors spelling query.ServiceCatalogHandler
 // unchanged. See #6060.
 type ServiceCatalogHandler = service.CatalogHandler
 

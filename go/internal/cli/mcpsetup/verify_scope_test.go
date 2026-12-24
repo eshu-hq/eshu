@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // TestVerificationToolCountNamesItsScope proves the tools-visible detail says
@@ -15,7 +15,7 @@ import (
 // advertise fewer, so a router-surface user is not misled by the number.
 func TestVerificationToolCountNamesItsScope(t *testing.T) {
 	t.Parallel()
-	report := RunVerification("snippet", mcp.ReadOnlyTools, nil, nil, "")
+	report := RunVerification("snippet", toolcatalog.ReadOnlyTools, nil, nil, "")
 	detail := stageMap(report)[StageToolsVisible].Detail
 	for _, want := range []string{"registered in this build", "ESHU_MCP_TOOL_SURFACE"} {
 		if !strings.Contains(detail, want) {

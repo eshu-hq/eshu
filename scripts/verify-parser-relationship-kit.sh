@@ -105,9 +105,7 @@ is_language_query_source() {
   local path="$1"
   case "$path" in
     go/internal/query/language*.go|\
-go/internal/query/*language*.go|\
-go/internal/mcp/*language*.go|\
-go/internal/mcp/language*.go) ;;
+go/internal/query/*language*.go) ;;
     *) return 1 ;;
   esac
   case "$path" in
@@ -125,7 +123,7 @@ go/internal/mcp/language*.go) ;;
     # pushed-down files-by-language read for the repository-tree endpoint, called
     # only from repository/tree.go, and its own doc comment notes the language
     # match is "identical to the by-language inventory reads". execute_language
-    # _query lives in go/internal/mcp and never reaches it, so a change here does
+    # _query is served by the satellite dispatch and never reaches it, so a change here does
     # not change the DSL that language-query-dsl.md documents.
     */content_reader_language.go) return 1 ;;
     # code_dead_code_language_maturity.go is dead-code maturity source, not the

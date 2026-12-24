@@ -6,9 +6,9 @@ package main
 // CLI incremental-freshness parity tests (issue #1804, parent #1797).
 //
 // These tests close the API/MCP/CLI parity triangle for incremental freshness.
-// The API and MCP surfaces are compared in go/internal/mcp/freshness_parity*.go
-// against a shared query.FreshnessHandler; the MCP tools there are proven pure
-// transport into that handler. This file proves the CLI is the SAME pure
+// The API and MCP surfaces both dispatch into a shared
+// query.FreshnessHandler; the MCP tools are pure transport into that handler
+// (the transport itself lives in the eshu-mcp satellite since #13258). This file proves the CLI is the SAME pure
 // transport: it serves the IDENTICAL query.FreshnessHandler over an httptest
 // server, drives the CLI fetch path (the exact code `eshu freshness generations`
 // and `eshu freshness changed-since` run), and asserts the CLI-consumed envelope

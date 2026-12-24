@@ -952,7 +952,7 @@
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query ./internal/mcp"
+          "ref": "./internal/query ./internal/query/toolcatalog"
         },
         {
           "kind": "integration_test",
@@ -1131,7 +1131,7 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/query ./internal/mcp"
+          "ref": "./internal/query ./internal/query/toolcatalog"
         },
         {
           "kind": "remote_validation",
@@ -1507,11 +1507,11 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/mcp/code/intel"
+          "ref": "./internal/query/codequery"
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query/codequery"
+          "ref": "./internal/query/toolcatalog"
         },
         {
           "kind": "integration_test",
@@ -2145,11 +2145,11 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/mcp"
+          "ref": "./internal/query"
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query"
+          "ref": "./internal/query/toolcatalog"
         }
       ],
       "docs": [
@@ -2840,11 +2840,11 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/mcp"
+          "ref": "./internal/query"
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query"
+          "ref": "./internal/query/toolcatalog"
         },
         {
           "kind": "remote_validation",
@@ -2923,11 +2923,11 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/mcp"
+          "ref": "./internal/query"
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query"
+          "ref": "./internal/query/toolcatalog"
         },
         {
           "kind": "remote_validation",
@@ -3005,11 +3005,11 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/mcp"
+          "ref": "./internal/query"
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query"
+          "ref": "./internal/query/toolcatalog"
         }
       ],
       "console": false,
@@ -3084,11 +3084,11 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/mcp"
+          "ref": "./internal/query"
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query"
+          "ref": "./internal/query/toolcatalog"
         },
         {
           "kind": "remote_validation",
@@ -4025,11 +4025,11 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/mcp"
+          "ref": "./internal/query"
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query"
+          "ref": "./internal/query/toolcatalog"
         },
         {
           "kind": "integration_test",
@@ -7998,11 +7998,11 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/mcp"
+          "ref": "./internal/query"
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query"
+          "ref": "./internal/query/toolcatalog"
         }
       ],
       "console": false,
@@ -8072,11 +8072,11 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/mcp"
+          "ref": "./internal/query"
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query"
+          "ref": "./internal/query/toolcatalog"
         },
         {
           "kind": "integration_test",
@@ -8351,11 +8351,11 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/mcp"
+          "ref": "./internal/query"
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query"
+          "ref": "./internal/query/toolcatalog"
         },
         {
           "kind": "integration_test",
@@ -8632,11 +8632,11 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/mcp/ownership"
+          "ref": "./internal/query/ownership"
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query/ownership"
+          "ref": "./internal/query/toolcatalog"
         }
       ],
       "console": false,
@@ -9637,15 +9637,15 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/mcp"
-        },
-        {
-          "kind": "go_test",
           "ref": "./internal/query"
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query ./internal/mcp"
+          "ref": "./internal/query ./internal/query/toolcatalog"
+        },
+        {
+          "kind": "go_test",
+          "ref": "./internal/query/toolcatalog"
         }
       ],
       "console": false,
@@ -11099,11 +11099,11 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/mcp"
+          "ref": "./internal/query"
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query"
+          "ref": "./internal/query/toolcatalog"
         }
       ],
       "docs": [
@@ -11170,11 +11170,11 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/mcp"
+          "ref": "./internal/query"
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query"
+          "ref": "./internal/query/toolcatalog"
         },
         {
           "kind": "go_test",
@@ -12549,11 +12549,11 @@
       "proof_signals": [
         {
           "kind": "go_test",
-          "ref": "./internal/mcp"
+          "ref": "./internal/query"
         },
         {
           "kind": "go_test",
-          "ref": "./internal/query"
+          "ref": "./internal/query/toolcatalog"
         },
         {
           "kind": "integration_test",

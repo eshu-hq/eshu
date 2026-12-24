@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/mcp"
 	"github.com/eshu-hq/eshu/go/internal/query/kubernetes"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // dispatchStore serves one live row and one summary bucket to any filter.
@@ -53,7 +53,7 @@ func TestMCPLiveResourceToolsServeWithoutOptionalFilters(t *testing.T) {
 		"list_kubernetes_resources":  {"limit": float64(5)},
 		"count_kubernetes_resources": {"group_by": "kind", "limit": float64(5)},
 	} {
-		envelope, _, isError, err := mcp.RunReadOnlyTool(context.Background(), mux, tool, args, "", logger)
+		envelope, _, isError, err := toolcatalog.RunReadOnlyTool(context.Background(), mux, tool, args, "", logger)
 		if err != nil {
 			t.Fatalf("%s dispatch error = %v", tool, err)
 		}

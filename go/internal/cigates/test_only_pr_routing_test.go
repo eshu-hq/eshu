@@ -206,8 +206,8 @@ func TestTestOnlyPRsSkipGoSecurityAndUnrelatedMCPFilters(t *testing.T) {
 	if mcpSelected([]string{"go/internal/query/supply/chain/impact/multi_support_parity_live_test.go"}) {
 		t.Error("mcp-schema-drift go_mcp unexpectedly selected unrelated _test.go-only PR")
 	}
-	if !mcpSelected([]string{"go/internal/mcp/tools_test.go"}) {
-		t.Error("mcp-schema-drift go_mcp must still select go/internal/mcp/*_test.go")
+	if !mcpSelected([]string{"go/internal/query/toolcatalog/catalog_test.go"}) {
+		t.Error("mcp-schema-drift go_mcp must still select go/internal/query/toolcatalog/*_test.go")
 	}
 	if !mcpSelected([]string{"go/internal/query/store.go"}) {
 		t.Error("mcp-schema-drift go_mcp must still select production Go PR")
@@ -216,7 +216,7 @@ func TestTestOnlyPRsSkipGoSecurityAndUnrelatedMCPFilters(t *testing.T) {
 	if !strings.Contains(mcpText, "go_mcp: ${{ steps.go_mcp.outputs.go_mcp == 'true' && (steps.non_test.outputs.non_test == 'true' || steps.mcp_tree.outputs.mcp_tree == 'true') }}") {
 		t.Error("mcp-schema-drift.yml missing go_mcp combined output expression")
 	}
-	if strings.Count(mcpText, "needs.changes.outputs.go_mcp == 'true'") < 3 {
+	if strings.Count(mcpText, "needs.changes.outputs.go_mcp == 'true'") < 2 {
 		t.Error("mcp-schema-drift.yml Go MCP jobs must gate on needs.changes.outputs.go_mcp == 'true'")
 	}
 }

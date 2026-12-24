@@ -78,9 +78,8 @@ func routeCoverageAllowances() map[string]map[string]string {
 }
 
 // sectionSourceProbes drives each section source a sectionRoutes entry names
-// through its production construction (cmd/core-api/main_wiring.go:
-// serviceIntelligenceAggregates and mountCoreServiceIntelligence), once per
-// winners read gate state.
+// through its production construction (go/coreserve/service_intelligence.go:
+// buildServiceIntelligenceReportHandler), once per winners read gate state.
 func sectionSourceProbes() []probe {
 	var out []probe
 	for _, winners := range []bool{false, true} {

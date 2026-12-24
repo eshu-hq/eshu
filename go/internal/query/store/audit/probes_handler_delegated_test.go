@@ -19,8 +19,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/askwiring"
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
 	"github.com/eshu-hq/eshu/go/internal/query/store/audit"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 	"github.com/eshu-hq/eshu/go/internal/semanticprofile"
 )
 
@@ -50,10 +50,9 @@ const askRoute = "/api/v0/ask"
 // equal what the production MCP router builds for the same tool and
 // arguments.
 //
-// Limits: delegatedInner stands in for the mounted API handler that
-// cmd/core-api (coreDeferredHandler) and cmd/eshu-local-api (apiHandler) pass
-// as BuildAskHandler's inProcessHandler; no pin checks that those call sites
-// pass the mounted mux rather than a stub. A scoped-grant variant never
+// Limits: delegatedInner stands in for the mounted API handler that the API
+// runtime passes as BuildAskHandler's inProcessHandler; no pin checks that
+// call sites pass the mounted mux rather than a stub. A scoped-grant variant never
 // reaches an inner dispatch: the engine refuses an authenticated caller whose
 // request carries no Authorization header, and the probe sets the grant on
 // the context only, so scoped variants are held to zero reads but their
@@ -307,7 +306,7 @@ func routerRequests(call scriptedCall) []innerRequest {
 	_ = json.Unmarshal(raw, &args)
 	sink := &innerSink{}
 	ctx := context.WithValue(context.Background(), innerSinkKey{}, sink)
-	_, _, _, _ = mcp.RunReadOnlyTool(ctx, delegatedInner, call.tool, args, "", slog.New(slog.DiscardHandler))
+	_, _, _, _ = toolcatalog.RunReadOnlyTool(ctx, delegatedInner, call.tool, args, "", slog.New(slog.DiscardHandler))
 	return sink.requests
 }
 

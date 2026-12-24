@@ -103,7 +103,7 @@ require_workflow_path "live gate mutex"                "scripts/lib/live-gate-lo
 # binary's cmd package nor the tool-surface package it wraps was ever in this
 # filter — the gate's own MCP assertion was unverifiable at PR review time.
 require_workflow_path "MCP server binary (#5538)"      "go/cmd/mcp-server/**"
-require_workflow_path "MCP tool surface (#5538)"       "go/internal/mcp/**"
+require_workflow_path "MCP tool surface (#5538)"       "go/internal/query/toolcatalog/**"
 
 # The pure, no-I/O assertion core behind the already-triggered
 # go/cmd/golden-corpus-gate/** — every Evaluate* function that turns an
@@ -297,10 +297,8 @@ require_workflow_path "collector extraction readiness catalog (#5538)" "go/inter
 
 # query/status_governance.go imports governanceaudit directly and calls
 # GovernanceAudit.Summary() to fill get_hosted_governance_status.audit.
-# cmd/eshu-local-api/wiring_router.go wires a real store
-# (newGovernanceAuditStore / auditstore.NewGovernanceAuditStore); the removed
-# MCP entrypoint did the same (eshu-hq/eshu#9670)
-# unconditionally -- no opt-in flag gates it, unlike governanceauditasync
+# query.CoreGovernanceAuditStore wires a real store unconditionally -- no
+# opt-in flag gates it, unlike governanceauditasync
 # (excluded below: that async sink only fires behind a scoped-token/OIDC-bearer
 # read this gate's static ESHU_API_KEY auth never resolves).
 require_workflow_path "governance audit summary (#5538)" "go/internal/governanceaudit/**"

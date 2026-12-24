@@ -264,5 +264,26 @@ class ShapeSelectionTest(unittest.TestCase):
                              "server_default")
 
 
+class LocalCorpusTest(unittest.TestCase):
+    """The runner loads the frozen corpus.json beside run_eval.py (#13258)."""
+
+    def test_corpus_path_is_the_local_frozen_copy(self) -> None:
+        self.assertEqual(
+            run_eval._CORPUS,
+            pathlib.Path(run_eval.__file__).with_name("corpus.json"))
+        self.assertNotIn("internal/mcp", str(run_eval._CORPUS))
+        self.assertTrue(run_eval._CORPUS.is_file())
+
+    def test_load_tasks_resolves_every_listed_task(self) -> None:
+        tasks = run_eval.load_tasks({})
+        listed = json.loads(run_eval._TASKS.read_text())["tasks"]
+        self.assertEqual([task.task_id for task, _ in tasks], listed)
+        by_id = {task.task_id: task for task, _ in tasks}
+        self.assertEqual(by_id["code-lookup-001"].expected, "find_symbol")
+        for task, question in tasks:
+            self.assertTrue(task.expected)
+            self.assertTrue(question)
+
+
 if __name__ == "__main__":
     unittest.main()

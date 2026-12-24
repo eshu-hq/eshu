@@ -4,7 +4,6 @@
 package auth
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -125,17 +124,6 @@ func TestDrainedGroupCLedgers(t *testing.T) {
 			t.Errorf("restricted session denied grant-bound route with %q, want admission", got)
 		}
 	})
-	t.Run("denial signal install mark read", func(t *testing.T) {
-		ctx, denied := WithScopedRouteDenialSignal(context.Background())
-		if denied() {
-			t.Fatal("fresh signal reads denied, want false")
-		}
-		MarkScopedRouteDenied(ctx)
-		if !denied() {
-			t.Fatal("marked signal reads admitted, want true")
-		}
-		MarkScopedRouteDenied(context.Background())
-	})
 }
 
 // pathOf splits a "METHOD /path" surface name back to its path half.
@@ -234,5 +222,89 @@ func TestScopedAuthAdminMutationRouteIncludesSetupComplete(t *testing.T) {
 	}
 	if ScopedAuthAdminMutationRoute(request(http.MethodGet, "/api/v0/auth/setup/complete")) {
 		t.Fatal("GET /api/v0/auth/setup/complete must not be classified as ScopedAuthAdminMutationRoute")
+	}
+}
+
+// TestScopedMCPTransportRoute pins the #5168 transport classification the
+// tenant-filter allowlist admits: only GET /sse (session establishment) and
+// POST /mcp/message (JSON-RPC dispatch) are MCP transport routes; every
+// other method/path pairing is not, so the transport cannot be widened by
+// an unreviewed method.
+func TestScopedMCPTransportRoute(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		method, path string
+		want         bool
+	}{
+		{http.MethodGet, "/sse", true},
+		{http.MethodPost, "/mcp/message", true},
+		{http.MethodPost, "/sse", false},
+		{http.MethodGet, "/mcp/message", false},
+		{http.MethodDelete, "/mcp/message", false},
+		{http.MethodGet, "/api/v0/repositories", false},
+		{http.MethodGet, "/sse/extra", false},
+	} {
+		if got := scopedMCPTransportRoute(request(tc.method, tc.path)); got != tc.want {
+			t.Errorf("scopedMCPTransportRoute(%s %s) = %v, want %v", tc.method, tc.path, got, tc.want)
+		}
+		// The exported allowlist must agree with the transport predicate on
+		// transport routes, since scoped callers reach tools through it.
+		if tc.want && !ScopedHTTPRouteSupportsTenantFilter(request(tc.method, tc.path)) {
+			t.Errorf("ScopedHTTPRouteSupportsTenantFilter(%s %s) = false, want true for an MCP transport route", tc.method, tc.path)
+		}
+	}
+}
+
+// TestSharedKeyOnlyRouteSurfacesExcludesHTTPOnly pins the exported surface
+// ledger: every SharedKeyOnlyRoutes entry is exported except the explicitly
+// HTTP-only suppressions mutation, which stays in the authorization ledger
+// but off the MCP-reachable surface.
+func TestSharedKeyOnlyRouteSurfacesExcludesHTTPOnly(t *testing.T) {
+	t.Parallel()
+
+	const httpOnlySurface = "POST /api/v0/supply-chain/impact/suppressions"
+	if _, ok := HttpOnlySharedKeyOnlyRoutes[httpOnlySurface]; !ok {
+		t.Fatalf("HttpOnlySharedKeyOnlyRoutes missing %q", httpOnlySurface)
+	}
+	for surface := range HttpOnlySharedKeyOnlyRoutes {
+		if _, ok := SharedKeyOnlyRoutes[surface]; !ok {
+			t.Errorf("HttpOnlySharedKeyOnlyRoutes entry %q is not a shared-key-only route", surface)
+		}
+	}
+
+	surfaces := SharedKeyOnlyRouteSurfaces()
+	if len(surfaces) != len(SharedKeyOnlyRoutes)-len(HttpOnlySharedKeyOnlyRoutes) {
+		t.Fatalf("len(SharedKeyOnlyRouteSurfaces()) = %d, want %d", len(surfaces), len(SharedKeyOnlyRoutes)-len(HttpOnlySharedKeyOnlyRoutes))
+	}
+	seen := make(map[string]bool, len(surfaces))
+	for _, surface := range surfaces {
+		if surface == httpOnlySurface {
+			t.Errorf("SharedKeyOnlyRouteSurfaces() includes HTTP-only surface %q", surface)
+		}
+		if _, ok := SharedKeyOnlyRoutes[surface]; !ok {
+			t.Errorf("SharedKeyOnlyRouteSurfaces() includes %q, which is not in SharedKeyOnlyRoutes", surface)
+		}
+		seen[surface] = true
+	}
+	if !seen["POST /api/v0/code/cypher"] {
+		t.Error("SharedKeyOnlyRouteSurfaces() missing MCP-reachable \"POST /api/v0/code/cypher\"")
+	}
+}
+
+// TestPendingRowFilteringRouteSurfacesMatchesLedger pins the export to the
+// literal ledger: the exported surfaces are exactly the ledger keys (the
+// closed, empty ledger exports no surfaces).
+func TestPendingRowFilteringRouteSurfacesMatchesLedger(t *testing.T) {
+	t.Parallel()
+
+	surfaces := PendingRowFilteringRouteSurfaces()
+	if len(surfaces) != len(PendingRowFilteringRoutes) {
+		t.Fatalf("len(PendingRowFilteringRouteSurfaces()) = %d, want ledger size %d", len(surfaces), len(PendingRowFilteringRoutes))
+	}
+	for _, surface := range surfaces {
+		if _, ok := PendingRowFilteringRoutes[surface]; !ok {
+			t.Errorf("PendingRowFilteringRouteSurfaces() includes %q, which is not in the ledger", surface)
+		}
 	}
 }

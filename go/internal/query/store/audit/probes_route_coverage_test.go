@@ -15,8 +15,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
-	"github.com/eshu-hq/eshu/go/internal/mcp/router"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
+	"github.com/eshu-hq/eshu/go/internal/testutil/toolprobe"
 )
 
 // partialHandlerCapabilities names the capabilities whose handler probes run
@@ -158,7 +158,7 @@ func capabilityToolDispatches(matrix capabilitycatalog.Matrix, src sourceRoutes)
 		mux.HandleFunc(pattern, func(http.ResponseWriter, *http.Request) {})
 	}
 	schemas := map[string]any{}
-	for _, tool := range mcp.ReadOnlyTools() {
+	for _, tool := range toolcatalog.ReadOnlyTools() {
 		schemas[tool.Name] = tool.InputSchema
 	}
 	var out []toolDispatch
@@ -192,8 +192,8 @@ func toolRequests(tool string, schema any) []*http.Request {
 		_, _ = w.Write([]byte(`{}`))
 	})
 	logger := slog.New(slog.DiscardHandler)
-	for _, args := range router.RouteProbeArguments(schema) {
-		_, _, _, _ = mcp.RunReadOnlyTool(context.Background(), capture, tool, args, "", logger)
+	for _, args := range toolprobe.Arguments(schema) {
+		_, _, _, _ = toolcatalog.RunReadOnlyTool(context.Background(), capture, tool, args, "", logger)
 	}
 	return requests
 }

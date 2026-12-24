@@ -9,7 +9,7 @@
 #   scripts/go-test-run-guard.sh <min_matches> <run_pattern> -- <go-test-args...>
 #
 # Example (mirrors mcp-schema-drift.yml's ReadOnlyTools count check):
-#   scripts/go-test-run-guard.sh 1 '^TestReadOnlyTools$' -- ./internal/mcp/ -count=1
+#   scripts/go-test-run-guard.sh 1 '^TestReadOnlyTools$' -- ./internal/query/toolcatalog/ -count=1
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

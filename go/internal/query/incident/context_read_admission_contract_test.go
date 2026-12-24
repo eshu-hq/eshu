@@ -100,7 +100,7 @@ func TestIncidentContextReadAdmissionWireShapesAreSealed(t *testing.T) {
 // today (store.NewStoreWithReadStore, with its catalog, CI/CD and image ports
 // attached by query.NewPostgresIncidentContextStoreWithReadStore, plus
 // store.NewPostgresIncidentRepositoryAuthorizerWithReadStore in
-// go/cmd/eshu-local-api/wiring_handlers.go). This test file may import the store — the
+// go/internal/query/serve_router.go). This test file may import the store — the
 // pin file itself must not, per this package's ownership rule — so the
 // witness pair lives here: the concrete Postgres context store and the
 // concrete Postgres repository authorizer jointly serve the pinned reads, so

@@ -25,7 +25,7 @@ import (
 // forwards to the canonical home. New code must import entity directly.
 
 // EntityHandler is the entity-handler family type. Its home is entity/;
-// this alias keeps the APIRouter wiring and the cmd/api and cmd/mcp-server
+// this alias keeps the APIRouter wiring and the cmd/api
 // constructors spelling query.EntityHandler unchanged. See #6060.
 type EntityHandler = entity.Handler
 

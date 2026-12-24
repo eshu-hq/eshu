@@ -12,7 +12,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/eshu-hq/eshu/go/internal/cli/mcpsetup"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // writef writes formatted output and drops the write error, matching the
@@ -153,7 +153,7 @@ func RitualVerification(results []Result) (mcpsetup.VerifyReport, error) {
 	if err != nil {
 		return mcpsetup.VerifyReport{}, fmt.Errorf("render local stdio mcp setup snippet: %w", err)
 	}
-	mcpReport := mcpsetup.RunVerification(snippet, mcp.ReadOnlyTools, nil, nil, "")
+	mcpReport := mcpsetup.RunVerification(snippet, toolcatalog.ReadOnlyTools, nil, nil, "")
 	report.Stages = append(report.Stages, mcpReport.Stages...)
 	return report, nil
 }

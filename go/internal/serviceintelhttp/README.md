@@ -37,7 +37,7 @@ the handler stays testable without a database.
 
 `serviceintelhttp` imports `query`, `serviceintel`, `reducer`, and
 `storage/postgres`. `serviceintel` imports `query`. `query` imports none of them.
-The route is mounted by `cmd/api` and `cmd/mcp-server` (which already import
+The route is mounted by `cmd/api` and `the MCP satellite` (which already import
 `query`), not by the `query` router, so `query` never depends on this package.
 
 ## Behaviour

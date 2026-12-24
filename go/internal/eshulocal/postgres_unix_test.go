@@ -87,10 +87,10 @@ func TestEmbeddedPostgresConfigAvoidsV1LifecycleKeys(t *testing.T) {
 // Sources for the list, to check it against when a process is added:
 //   - internal/cli/localsupervisor/host.go starts eshu-reducer and
 //     eshu-ingester as supervised children, and StartMCPSession starts one
-//     session eshu-core-api per MCP session (the satellite eshu-mcp-server
+//     session eshu-api per MCP session (the satellite eshu-mcp-server
 //     holds no pool; it reads through the session API).
 //   - cmd/eshu/gotchas-read-surface-commands.md documents `eshu vuln-scan repo`
-//     attaching to a running owner and launching eshu-core-api plus
+//     attaching to a running owner and launching eshu-api plus
 //     eshu-bootstrap-index against that owner's Postgres.
 func TestLocalPostgresPoolHoldersCoverEveryLocalProcessThatOpensAPool(t *testing.T) {
 	t.Parallel()
@@ -98,11 +98,11 @@ func TestLocalPostgresPoolHoldersCoverEveryLocalProcessThatOpensAPool(t *testing
 	want := []string{
 		"eshu-reducer",
 		"eshu-ingester",
-		"eshu-core-api",
-		"eshu-core-api", // vulnscan one-shot; shares the binary with the session child.
+		"eshu-api",
+		"eshu-api", // vulnscan one-shot; shares the binary with the session child.
 		"eshu-bootstrap-index",
 	}
-	// Compare multisets, not sets: two holders share the eshu-core-api
+	// Compare multisets, not sets: two holders share the eshu-api
 	// binary, so a set fold would let a swapped duplicate pass silently.
 	got := make(map[string]int, len(localPostgresPoolHolders))
 	for _, holder := range localPostgresPoolHolders {

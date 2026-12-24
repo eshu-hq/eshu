@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -238,7 +238,7 @@ func TestProbeRegistryStubMatchesLocalContract(t *testing.T) {
 	if err := json.Unmarshal([]byte(probeRegistryStubTools), &stubTools); err != nil {
 		t.Fatalf("parse probeRegistryStubTools: %v", err)
 	}
-	liveTools := mcp.ReadOnlyTools()
+	liveTools := toolcatalog.ReadOnlyTools()
 	for _, tool := range stubTools.Result.Tools {
 		found := false
 		for _, live := range liveTools {
@@ -248,7 +248,7 @@ func TestProbeRegistryStubMatchesLocalContract(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Errorf("stub tool %q missing from mcp.ReadOnlyTools()", tool.Name)
+			t.Errorf("stub tool %q missing from toolcatalog.ReadOnlyTools()", tool.Name)
 		}
 	}
 }

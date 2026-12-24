@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/ask/catalog"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // inventoryFor builds a minimal surface-inventory JSON for the given MCP tool
@@ -31,7 +31,7 @@ func TestToolset_NilCatalog(t *testing.T) {
 	t.Parallel()
 
 	schema := map[string]any{"type": "object", "properties": map[string]any{}}
-	defs := []mcp.ToolDefinition{
+	defs := []toolcatalog.ToolDefinition{
 		{Name: "zebra_tool", Description: "desc z", InputSchema: schema},
 		{Name: "alpha_tool", Description: "desc a", InputSchema: schema},
 		{Name: "middle_tool", Description: "desc m", InputSchema: schema},
@@ -75,7 +75,7 @@ func TestToolset_InputSchemaRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	schema := map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "string"}}}
-	defs := []mcp.ToolDefinition{
+	defs := []toolcatalog.ToolDefinition{
 		{Name: "mapped_tool", Description: "has real schema", InputSchema: schema},
 		{Name: "nonmap_tool", Description: "has bad schema", InputSchema: "not-a-map"},
 		{Name: "nil_schema_tool", Description: "nil schema", InputSchema: nil},
@@ -135,7 +135,7 @@ func TestToolset_UnknownCostSortsLast(t *testing.T) {
 	}
 
 	schema := map[string]any{"type": "object"}
-	defs := []mcp.ToolDefinition{
+	defs := []toolcatalog.ToolDefinition{
 		{Name: "zzz_unknown", Description: "not in catalog", InputSchema: schema},
 		{Name: "alpha_known", Description: "in catalog", InputSchema: schema},
 		{Name: "beta_known", Description: "in catalog", InputSchema: schema},

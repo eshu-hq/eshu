@@ -99,7 +99,7 @@ func AuthMiddlewareWithScopedTokensAndGovernanceAudit(
 }
 
 // AuthMiddlewareWithScopedTokensGovernanceAuditAndEnforcement is the
-// production variant used by cmd/mcp-server. Unlike the legacy constructors —
+// production variant used by the MCP satellite. Unlike the legacy constructors —
 // which derive dev-mode-open from the shared key alone — it takes the explicit
 // wiring-computed authEnforcementConfigured predicate (shared key OR
 // scoped-token file OR OIDC bearer audience configured) so a
@@ -179,7 +179,7 @@ func AuthMiddlewareWithScopedTokensGovernanceAuditEnforcementOAuthChallengeAndAl
 
 // AuthMiddlewareWithScopedTokensGovernanceAuditEnforcementOAuthChallengeAllowedReadAuditAndRoutePolicy
 // is the constructor above plus an explicit route policy, and it is what
-// cmd/mcp-server wires. The policy decides whether an all-scope bearer may
+// the MCP satellite wires. The policy decides whether an all-scope bearer may
 // enter a grant-bound allowlisted route (#6450 residual item 1); the sibling
 // above keeps the fail-closed zero value, which is the right default for a
 // caller that has not thought about it and the wrong one for mcp-server, whose
@@ -228,7 +228,7 @@ func AuthMiddlewareWithScopedTokensAndRoutePolicy(
 // handlers do not apply repository grants before counts and limits and no
 // data-plane table carries a tenant column to fall back on.
 //
-// It lives here, not in cmd/api where it started, because cmd/mcp-server needs
+// It lives here, not in cmd/api where it started, because the MCP satellite needs
 // the same answer. Two commands deriving the same posture from the same
 // environment variable through two private copies is how they drift, and the
 // drift is silent: nothing fails, one surface just stays open a release longer
@@ -277,7 +277,7 @@ func normalizeGovernanceMode(mode string) string {
 // credential is admitted on the routes whose handlers filter reads by the
 // caller's repository or scope grant. It asks
 // ScopedRoutePolicyForGovernanceMode, the same function cmd/api and
-// cmd/mcp-server pass the same config to, so an operator reading the status
+// the MCP satellite pass the same config to, so an operator reading the status
 // route sees the decision the middleware is actually making.
 func governanceAllScopeRoutePolicy(config GovernanceStatusConfig) map[string]any {
 	state := "refused"

@@ -5,6 +5,8 @@ package askwiring
 
 import (
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // TestToolsetExcludingAsk_NoAskTool asserts that toolsetExcludingAsk never
@@ -45,5 +47,40 @@ func TestToolsetExcludingAsk_ContainsReadTools(t *testing.T) {
 		if !byName[name] {
 			t.Errorf("toolsetExcludingAsk: expected read tool %q to be present, but it is missing", name)
 		}
+	}
+}
+
+// TestToolsetExcludingAsk_MirrorsToolcatalog pins the #13258 wiring: the
+// engine toolset is built from query/toolcatalog's ReadOnlyTools (the
+// successor to the retired internal/mcp surface), with exactly the "ask"
+// tool removed and no other tool added or dropped.
+func TestToolsetExcludingAsk_MirrorsToolcatalog(t *testing.T) {
+	t.Parallel()
+
+	want := make(map[string]bool)
+	askAdvertised := false
+	for _, def := range toolcatalog.ReadOnlyTools() {
+		if def.Name == "ask" {
+			askAdvertised = true
+			continue
+		}
+		want[def.Name] = true
+	}
+	if !askAdvertised {
+		t.Fatal("toolcatalog.ReadOnlyTools() no longer advertises \"ask\"; the exclusion this test pins is no longer exercised")
+	}
+
+	tools := toolsetExcludingAsk(nil)
+	if len(tools) != len(want) {
+		t.Fatalf("toolsetExcludingAsk returned %d tools, want %d (toolcatalog read-only tools minus ask)", len(tools), len(want))
+	}
+	for _, tool := range tools {
+		if !want[tool.Name] {
+			t.Errorf("toolsetExcludingAsk returned tool %q, which toolcatalog does not advertise as read-only (or is ask)", tool.Name)
+		}
+		delete(want, tool.Name)
+	}
+	for missing := range want {
+		t.Errorf("toolsetExcludingAsk dropped toolcatalog read-only tool %q", missing)
 	}
 }

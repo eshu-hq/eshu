@@ -8,8 +8,8 @@ the response budget. It writes the count when dispatch ends, in a `defer`, so a
 timeout, a cancellation, an early refusal, and a panic all count.
 
 The dispatcher is not only the MCP transport. The ask engine runs its tools
-through `mcp.RunReadOnlyTool`, which calls the same dispatcher in process, and
-both `cmd/eshu-local-api` (as well as the `eshu-api` satellite) and the `eshu-mcp-server` satellite wire the ask engine. Every ask-engine tool
+through `toolcatalog.RunReadOnlyTool`, and both the `eshu-api` satellite and
+the `eshu-mcp-server` satellite wire the ask engine. Every ask-engine tool
 run is therefore counted too, in whichever process served the ask request, and no
 label tells it apart from a client `tools/call`. `eshu_dp_mcp_response_bytes`
 has the same property. The examples select the MCP server process with

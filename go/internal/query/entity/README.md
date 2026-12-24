@@ -23,7 +23,7 @@ The `Handler` struct keeps its `Neo4j`, `Content`,
 `CICDRunCorrelations`, `ContainerImageIdentities`, `SBOMAttachments`,
 `Profile`, `Logger`, `Instruments`, and optional `InfraSearchKey`
 dependencies, respelled onto the leaf ports (`querycontract`, `supplychain`,
-`infra/fulltext`); `cmd/api` and `cmd/mcp-server` wire it through the root
+`infra/fulltext`); `cmd/api` and `the MCP satellite` wire it through the root
 `query.EntityHandler` alias unchanged.
 
 CloudResource resolution (#12315): `type="cloud_resource"` and the omit-type
@@ -296,8 +296,8 @@ drivers.
 
 ## Verification
 
-Run focused `entity` tests, then root `query`, `queryplan`, `mcp`,
-`./cmd/core-api/...`, and `./cmd/eshu-local-api/...` suites, plus whole-module
+Run focused `entity` tests, then root `query`, `queryplan`, and
+`./cmd/core-api/...` suites, plus whole-module
 build and vet. Run `scripts/verify-package-docs.sh` and
 `scripts/verify-query-plan-regression.sh` whenever this package or its Cypher
 builders change. The `query-source-coverage.yaml` and `handler-hot-cypher.yaml`

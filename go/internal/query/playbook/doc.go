@@ -24,7 +24,7 @@
 // taxonomy); it MUST NOT import the query root, or root would cycle back
 // through its own compatibility aliases in query_playbook_alias.go, which
 // import this package for the type aliases and forwarders that root, the
-// staying investigation_workflow family, and the cmd/api and cmd/mcp-server
+// staying investigation_workflow family, and the cmd/api
 // wiring still use. See README.md for the file layout
 // and move evidence.
 package playbook

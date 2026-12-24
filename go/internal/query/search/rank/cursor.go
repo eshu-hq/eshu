@@ -65,7 +65,7 @@ func (c cursor) encode() string {
 	payload[0] = cursorVersion
 	payload[1] = c.tool
 	payload[2] = c.lane
-	// #nosec G115 -- c.count is always 0..WindowSize (200): Walk refuses a window of more than WindowSize rows, and parseCursor and Advance refuse a count past it, so the uint16 conversion cannot truncate.
+	// #nosec G115 -- c.count is always 0..WindowSize (200): Walk refuses a window of more than WindowSize rows, and parseCursor refuses a count past it, so the uint16 conversion cannot truncate.
 	binary.BigEndian.PutUint16(payload[3:5], uint16(c.count))
 	copy(payload[5:21], c.basis[:])
 	binary.BigEndian.PutUint64(payload[21:29], c.digest.a)
@@ -117,30 +117,4 @@ func knownCode(codes map[string]byte, code byte) bool {
 		}
 	}
 	return false
-}
-
-// Advance returns the cursor that resumes after ids, given the page cursor
-// the page was served from (Page.PageCursor). ids must be a prefix of that
-// page's rows, in any order, each id once; a repeated id is refused because
-// it would count one row as two. The MCP response budget uses it to cut a page
-// to the rows that fit and still hand the client a cursor that reads every
-// dropped row on the next page.
-func Advance(pageCursor string, ids []string) (string, error) {
-	c, err := parseCursor(pageCursor)
-	if err != nil {
-		return "", err
-	}
-	if c.count+len(ids) > WindowSize {
-		return "", invalid(ReasonMalformed, "rank_cursor advanced past the ranked window")
-	}
-	seen := make(map[string]struct{}, len(ids))
-	for _, id := range ids {
-		if _, dup := seen[id]; dup || id == "" {
-			return "", invalid(ReasonMalformed, "rank_cursor cannot advance over a repeated or empty row id")
-		}
-		seen[id] = struct{}{}
-	}
-	c.digest = c.digest.add(ids)
-	c.count += len(ids)
-	return c.encode(), nil
 }

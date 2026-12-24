@@ -43,8 +43,6 @@ workflows:
   - go/cmd/audit-preflight/testdata/gitnexus-missing.md
   - go/cmd/audit-preflight/testdata/graphify-foundation-exists.md
   - go/cmd/audit-preflight/testdata/incomplete.md
-  - go/cmd/eshu-local-api/CUTOVER_OWNERSHIP.md
-  - go/cmd/eshu-local-api/READ_TRANSPORT_CENSUS.md
   - go/cmd/eshu/cli_extraction_inventory.md
   - go/cmd/eshu/testdata/8874-eshu-cli-contract.md
   - go/cmd/ifa/README.md
@@ -62,9 +60,6 @@ workflows:
   - go/internal/ifa/README.md
   - go/internal/ifa/materializededges/README.md
   - go/internal/ifa/testdata/5998-rationale-relative-path.md
-  - go/internal/mcp/access/posture/README.md
-  - go/internal/mcp/code/dead/README.md
-  - go/internal/mcp/ecosystem/README.md
   - go/internal/parser/dart/README.md
   - go/internal/projector/access/posture/README.md
   - go/internal/query/openapi/paths/catalog/README.md

@@ -8,7 +8,7 @@ import (
 )
 
 // This file preserves the root package query surface cmd/api,
-// cmd/mcp-server, staying stores, and staying tests still use for the
+// the MCP satellite, staying stores, and staying tests still use for the
 // codeowners-ownership family. The implementation moved to
 // internal/query/codeowners (#6060 lane A L2); this alias forwards
 // unchanged so those call sites compile without touching other lanes.

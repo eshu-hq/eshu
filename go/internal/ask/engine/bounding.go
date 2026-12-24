@@ -13,8 +13,8 @@ import (
 )
 
 // MCP dispatch error codes the engine recognises as runaway-read signals. They
-// mirror the codes emitted by the mcp dispatch response-budget and deadline
-// guards (go/internal/mcp/dispatch_budget.go, dispatch_timeout.go). The engine
+// mirror the codes emitted by the satellite dispatcher's response-budget and
+// deadline guards. The engine
 // converts a tool result carrying one of these into a bounded continuation
 // packet instead of an opaque unsupported outcome.
 const (

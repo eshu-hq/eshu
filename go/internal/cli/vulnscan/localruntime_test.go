@@ -339,8 +339,8 @@ func TestPrepareVulnScanLocalRuntimeRefusesUnsupportedBackendBeforeSpawn(t *test
 				t.Fatal("prepareLocalRuntime() error = nil, want backend-requirement refusal")
 			}
 			msg := err.Error()
-			if !strings.Contains(msg, "neo4j") || !strings.Contains(msg, "eshu-core-api") {
-				t.Fatalf("refusal error = %q, want it to name the neo4j/eshu-core-api backend requirement", msg)
+			if !strings.Contains(msg, "neo4j") || !strings.Contains(msg, "eshu-api") {
+				t.Fatalf("refusal error = %q, want it to name the neo4j/eshu-api backend requirement", msg)
 			}
 			if strings.Contains(msg, "timed out") {
 				t.Fatalf("refusal error = %q, want pre-spawn refusal, not a health-wait timeout", msg)
@@ -353,17 +353,15 @@ func TestPrepareVulnScanLocalRuntimeRefusesUnsupportedBackendBeforeSpawn(t *test
 	}
 }
 
-// TestStartLocalCoreSpawnsCoreAPIBinary proves the one-shot vulnscan serve
-// child is eshu-core-api on -addr, not the retired ./cmd/api one-shot build
-// and not the eshu-api satellite (which exits fail-closed without
-// --core-base-url). It calls the real startLocalCoreAPI with a fake
-// eshu-core-api on PATH — no seam doubles — so a spawn-name regression fails
-// here instead of at scan time.
-func TestStartLocalCoreSpawnsCoreAPIBinary(t *testing.T) {
+// TestStartLocalCoreSpawnsAPIBinary proves the one-shot vulnscan serve
+// child is eshu-api on -addr. It calls the real startLocalCoreAPI with a fake
+// eshu-api on PATH — no seam doubles — so a spawn-name regression fails here
+// instead of at scan time.
+func TestStartLocalCoreSpawnsAPIBinary(t *testing.T) {
 	binDir := t.TempDir()
-	fake := filepath.Join(binDir, "eshu-core-api")
+	fake := filepath.Join(binDir, "eshu-api")
 	if err := os.WriteFile(fake, []byte("#!/bin/sh\nsleep 30\n"), 0o755); err != nil {
-		t.Fatalf("write fake eshu-core-api: %v", err)
+		t.Fatalf("write fake eshu-api: %v", err)
 	}
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
@@ -382,7 +380,7 @@ func TestStartLocalCoreSpawnsCoreAPIBinary(t *testing.T) {
 		_ = cmd.Wait()
 	})
 
-	wantArgs := []string{"eshu-core-api", "-addr=" + wantAddr}
+	wantArgs := []string{"eshu-api", "-addr=" + wantAddr}
 	if len(cmd.Args) != len(wantArgs) || cmd.Args[0] != wantArgs[0] || cmd.Args[1] != wantArgs[1] {
 		t.Fatalf("cmd.Args = %v, want %v", cmd.Args, wantArgs)
 	}

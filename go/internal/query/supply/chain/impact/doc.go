@@ -27,7 +27,7 @@
 // truth --
 // never on root package query itself, which would create an import cycle:
 // root's compat_supply_chain.go imports this package for the
-// compatibility aliases cmd/api, cmd/mcp-server, internal/serviceintelhttp,
+// compatibility aliases cmd/api, internal/serviceintelhttp,
 // and internal/cli still use.
 //
 // Three contracts callers must hold. A findings-list caller must scope the

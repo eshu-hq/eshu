@@ -252,8 +252,8 @@ type QueryShape struct {
 	//
 	// This is a per-shape assertion choice, not a property of any transport:
 	// MCP dispatch itself always sends Accept: application/eshu.envelope+json
-	// on every HTTP call it makes (go/internal/mcp/dispatch.go:65,
-	// unconditional). It is this gate's own harness that decides whether an
+	// on every HTTP call it makes (the satellite dispatcher, and
+	// toolcatalog.RunReadOnlyTool in core, both unconditionally). It is this gate's own harness that decides whether an
 	// individual shape sees the envelope or not, driven by this field on both
 	// sides — the HTTP client sends the envelope Accept header only when
 	// Envelope is true (query.go:68's `if shape.Envelope`), and the MCP

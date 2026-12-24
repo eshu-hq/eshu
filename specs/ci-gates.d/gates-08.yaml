@@ -28,7 +28,7 @@ gates:
       - "go/cmd/mock-prometheus-mimir/**"
       - "go/cmd/mock-openai-compatible/**"
       - "go/internal/demospec/**"
-      - "go/internal/mcp/**"
+      - "go/internal/query/toolcatalog/**"
       - "go/internal/goldengate/**"
       - "go/internal/graph/**"
       - "go/internal/graphowner/**"

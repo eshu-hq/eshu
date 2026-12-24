@@ -204,7 +204,7 @@ func TestDefaultRegistryIncludesScopedTokenRegistryFile(t *testing.T) {
 
 // TestDefaultRegistryIncludesGovernanceMode covers the one governance variable
 // that changes enforcement instead of only status readback: cmd/api and
-// cmd/mcp-server both derive the all-scope route opening from it, and public
+// the MCP satellite both derive the all-scope route opening from it, and public
 // documentation cites it by name, which the docs-cli-env-refs ratchet accepts
 // only for a registered variable.
 func TestDefaultRegistryIncludesGovernanceMode(t *testing.T) {
@@ -452,26 +452,11 @@ func TestDefaultRegistryIncludesStage2B1FlagsDefaultTrue(t *testing.T) {
 	}
 }
 
-func TestDefaultRegistryCoreAPIHTTPDisabledEnumContract(t *testing.T) {
+func TestDefaultRegistryRetiresCoreAPIHTTPDisabled(t *testing.T) {
 	t.Parallel()
 	const name = "ESHU_CORE_API_HTTP_DISABLED"
-	r := Default()
-	entry, ok := r.Lookup(name)
-	if !ok {
-		t.Fatalf("%s missing from default registry", name)
-	}
-	if entry.Type != VarEnum || entry.Default != "0" || entry.Subsystem != "api" {
-		t.Fatalf("%s metadata = (%q, %q, %q), want (enum, 0, api)", name, entry.Type, entry.Default, entry.Subsystem)
-	}
-	for _, valid := range []string{"0", "1"} {
-		if findings := r.Validate(map[string]string{name: valid}, false); len(findings) != 0 {
-			t.Errorf("Validate(%s=%q) = %+v, want none", name, valid, findings)
-		}
-	}
-	for _, invalid := range []string{"true", "TRUE", "t", "false", "yes", " 1 ", "1\n"} {
-		if findings := r.Validate(map[string]string{name: invalid}, false); len(findings) == 0 {
-			t.Errorf("Validate(%s=%q) returned no findings, want invalid_value", name, invalid)
-		}
+	if entry, ok := Default().Lookup(name); ok {
+		t.Fatalf("%s still registered (%+v); headless mode is core-api's sole behavior after #13260", name, entry)
 	}
 }
 

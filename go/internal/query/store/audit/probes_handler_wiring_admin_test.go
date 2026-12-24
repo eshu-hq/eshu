@@ -42,8 +42,8 @@ var (
 		"Clock": "the audit-event clock, not a store; nil uses the wall clock",
 	}}
 	adminIdentityReadPorts = handlerPorts{literal: "AdminIdentityReadHandler", unset: map[string]string{
-		"Store": "wired outside serve_router.go by cmd/eshu-local-api/admin_identity_reads.go; wiredAdminIdentityReadHandler wires it on recordingDB",
-		"Audit": "wired outside serve_router.go by cmd/eshu-local-api/admin_identity_reads.go; wiredAdminIdentityReadHandler wires it on the probe Recorder",
+		"Store": "wired outside serve_router.go by the API runtime; wiredAdminIdentityReadHandler wires it on recordingDB",
+		"Audit": "wired outside serve_router.go by the API runtime; wiredAdminIdentityReadHandler wires it on the probe Recorder",
 	}}
 )
 
@@ -104,8 +104,8 @@ func wiredAdminRetirementHandler(store *audit.Recorder) *query.AdminRetirementHa
 }
 
 // probeAdminGovernanceAuditReader adapts auditstore.GovernanceAuditReader to
-// adminidentity.GovernanceAuditReadAdmission, mirroring adminGovernanceAuditReader
-// in cmd/eshu-local-api/admin_identity_reads.go.
+// adminidentity.GovernanceAuditReadAdmission, mirroring the API runtime's
+// governance audit reader adapter.
 type probeAdminGovernanceAuditReader struct {
 	store auditstore.GovernanceAuditReader
 }
@@ -141,11 +141,9 @@ func (a probeAdminGovernanceAuditReader) SummarizeAuditEventsForTenant(
 	return a.store.SummaryForTenant(ctx, tenantID)
 }
 
-// wiredAdminIdentityReadHandler builds AdminIdentityReadHandler as
-// newAdminIdentityReadHandlerWithAuditReadStore in
-// cmd/eshu-local-api/admin_identity_reads.go does: the identity subject read
-// admission over recordingDB and the governance audit reader over the SQL
-// recorder.
+// wiredAdminIdentityReadHandler builds AdminIdentityReadHandler with the
+// identity subject read admission over recordingDB and the governance audit
+// reader over the SQL recorder.
 func wiredAdminIdentityReadHandler(store *audit.Recorder) *query.AdminIdentityReadHandler {
 	writer := recordingDB(store)
 	return &query.AdminIdentityReadHandler{

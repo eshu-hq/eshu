@@ -47,7 +47,7 @@ func TestToolsetExcludingAskBlocksRecursiveDispatch(t *testing.T) {
 		mu.Unlock()
 		_, _ = io.WriteString(w, `{"data":{"matches":[]},"truth":null,"error":null}`)
 	})
-	runner := engine.NewMCPRunner(leaf, "Bearer test", nil)
+	runner := engine.NewToolRunner(leaf, "Bearer test", nil)
 	adapter := &recursiveAskAdapter{}
 	eng, err := engine.New(adapter, runner, toolsetExcludingAsk(nil), engine.DefaultOptions())
 	if err != nil {

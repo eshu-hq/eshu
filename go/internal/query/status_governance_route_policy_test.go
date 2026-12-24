@@ -42,7 +42,7 @@ func TestGovernanceStatusReadbackAgreesWithAllScopeAdmission(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		// mode is the raw ESHU_GOVERNANCE_MODE value, handed to both surfaces
-		// exactly as cmd/api and cmd/mcp-server hand it to them.
+		// exactly as cmd/api hand it to them.
 		mode       string
 		wantMode   string
 		wantPolicy string

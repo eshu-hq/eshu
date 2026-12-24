@@ -1,8 +1,9 @@
 # Go Runtime
 
-The Go module owns the Eshu runtime: CLI, API, MCP server, ingester, reducer,
-workflow coordinator, local owner mode, storage adapters, parser support, and
-query surfaces.
+The Go module owns the core Eshu runtime binaries and packages: CLI, headless
+`core-api`, ingester, reducer, workflow coordinator, local owner mode, storage
+adapters, parser support, and shared query packages. Standalone `eshu-api` and
+`eshu-mcp-server` ship from their satellite repositories.
 
 Use [Local Testing](../docs/public/reference/local-testing.md) for the focused
 gate that matches the surface you touched. The root README and local runbooks
@@ -36,20 +37,24 @@ flowchart LR
   reducer --> cypher
   cypher --> graph[(Neo4j graph)]
   facts --> postgres[(postgres)]
-  coreapi[eshu-core-api] --> graph
-  coreapi --> postgres
-  api[eshu-api satellite] -->|forwards reads| coreapi
-  mcp[eshu-mcp-server satellite] -->|HTTP tool calls| coreapi
+  coreapi[eshu-core-api] --> postgres
+  api[eshu-api satellite] --> graph
+  api --> postgres
+  mcp[eshu-mcp-server satellite] -->|HTTP tool calls| api
 ```
 
-`eshu-core-api` (`cmd/core-api`) is the read API that opens Postgres and
-Neo4j. The MCP server ships from the `eshu-mcp` repository as
-`eshu-mcp-server`; it registers the 219 read-only tools defined in
-`internal/mcp` (`ReadOnlyTools`, pinned by `TestReadOnlyTools`) and sends each
-tool call to the core read API over HTTP through `-core-base-url`. In local
-workspace mode the supervisor starts a per-session read API
-(`cmd/eshu-local-api`, or `eshu-core-api` on Neo4j) and points the MCP server
-at it.
+`eshu-core-api` (`cmd/core-api`) is the headless core daemon opening bounded
+Postgres only: it runs admin bootstrap seeding, background OIDC session
+refresh, probes (`/health`, `/readyz`, `/metrics`), and optional internal
+commit-claim intake (`:8089`), with no Neo4j driver and no HTTP query mux.
+Standalone `eshu-api` (from the `eshu-api` repository) serves all HTTP query
+and auth routes directly against Postgres and Neo4j. `eshu-mcp-server` (from
+the `eshu-mcp` repository) serves the read-only MCP tool catalog (mirrored as
+219 tools in `internal/query/toolcatalog`, `ReadOnlyTools`, pinned by
+`TestReadOnlyTools`, for in-process Ask Eshu and audit/gate checks) and routes
+HTTP tool calls to `eshu-api` via `-core-base-url`. In local workspace mode,
+the supervisor starts standalone `eshu-api` (never retired
+`cmd/eshu-local-api`) and points `eshu-mcp-server` at it.
 
 The parser registry (`internal/parser`) covers 20 programming languages
 (TypeScript and TSX count once) plus infrastructure and configuration formats;

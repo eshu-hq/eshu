@@ -7,8 +7,8 @@ import (
 	"context"
 
 	"github.com/eshu-hq/eshu/go/internal/ask/provider"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
 	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // scriptedAdapter replays a pre-configured sequence of Completion values, one
@@ -128,15 +128,15 @@ func (a *scriptedStreamingAdapter) CompleteStream(_ context.Context, _ []provide
 // must advertise the tools they call. extra adds fixture-only tool names that
 // are not in the MCP catalog.
 func testAdvertisedTools(extra ...string) []provider.Tool {
-	defs := mcp.ReadOnlyTools()
-	filtered := make([]mcp.ToolDefinition, 0, len(defs))
+	defs := toolcatalog.ReadOnlyTools()
+	filtered := make([]toolcatalog.ToolDefinition, 0, len(defs))
 	for _, d := range defs {
 		if d.Name != "ask" {
 			filtered = append(filtered, d)
 		}
 	}
 	for _, name := range extra {
-		filtered = append(filtered, mcp.ToolDefinition{Name: name})
+		filtered = append(filtered, toolcatalog.ToolDefinition{Name: name})
 	}
 	return Toolset(nil, filtered)
 }

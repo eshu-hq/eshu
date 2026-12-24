@@ -11,7 +11,7 @@ operator/admin workflows, and hosts the `doctor` diagnostic.
 
 This binary owns the Cobra command tree, flag parsing, and local Eshu service
 orchestration. It does not own service runtime internals:
-`eshu api start` execs `eshu-core-api` and `eshu mcp start` execs `eshu-mcp-server`.
+`eshu api start` execs `eshu-api` and `eshu mcp start` execs `eshu-mcp-server`.
 `eshu graph start` owns the local-authoritative supervisor and discovers
 `eshu-reducer` and `eshu-ingester` via `PATH`.
 
@@ -22,7 +22,7 @@ outside it. Service launch detail: `eshu mcp start` stdio and standalone HTTP
 exec into `local-host mcp-stdio` and `eshu-mcp-server`
 (`-addr`/`-core-base-url`); the `--workspace-root` HTTP path instead delegates
 in-process to `localsupervisor.RunAttachedMCPHTTP`, which supervises a session
-API (`eshu-core-api` on Neo4j, `eshu-local-api` otherwise) plus the satellite.
+`eshu-api` (Neo4j) plus the satellite.
 The satellite address travels on flags, never
 on `ESHU_MCP_ADDR` (retired).
 

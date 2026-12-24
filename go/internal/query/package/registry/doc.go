@@ -19,7 +19,7 @@
 // (exact-int64 fact payload decoding) leaves -- never on root package
 // query itself, which would create an import cycle:
 // root's package_registry_alias.go imports this package for the
-// Handler/CorrelationRow compatibility aliases cmd/api and cmd/mcp-server
+// Handler/CorrelationRow compatibility aliases cmd/api
 // still use.
 //
 // This family's six capabilities stay registered in root package query

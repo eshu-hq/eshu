@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 const (
@@ -368,7 +368,7 @@ func writeFindings(stdout io.Writer, findings []capabilitycatalog.Finding) {
 
 // mcpSignals collects the live MCP tool registry into reconciliation signals.
 func mcpSignals() capabilitycatalog.Signals {
-	tools := mcp.ReadOnlyTools()
+	tools := toolcatalog.ReadOnlyTools()
 	names := make(map[string]bool, len(tools))
 	for _, tool := range tools {
 		names[tool.Name] = true

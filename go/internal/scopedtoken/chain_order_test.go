@@ -34,7 +34,7 @@ func (f *fakeChainResolver) ResolveScopedToken(context.Context, string) (auth.Au
 // TestChainResolversOrderIdentityBearerFile proves issue #5162's required
 // chain shape: identity (opaque hash) resolver first, then the IdP bearer
 // resolver, then the file-registry resolver — matching cmd/api and
-// cmd/mcp-server wiring's scopedtoken.ChainResolvers(identity, bearer, file)
+// the MCP satellite wiring's scopedtoken.ChainResolvers(identity, bearer, file)
 // call. A resolver earlier in the chain that finds nothing (ok=false,
 // err=nil) must fall through to the next; the LAST resolver to match (or
 // error) determines the final result, and every resolver strictly before

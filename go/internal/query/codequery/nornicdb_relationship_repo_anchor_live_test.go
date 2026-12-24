@@ -26,7 +26,7 @@
 // established that in production this is NOT the default path: config
 // loading (loadGraphBackend -> querycontract.ParseGraphBackend("")) resolves
 // an unset ESHU_GRAPH_BACKEND to GraphBackendNornicDB before CodeHandler is
-// ever constructed, so both cmd/api and cmd/mcp-server always pass a
+// ever constructed, so both cmd/api always pass a
 // concrete non-empty value; CodeHandler.graphBackend()'s own "" -> Neo4j
 // fallback (a *different* default than ParseGraphBackend's) is reachable
 // only from code, like this test, that constructs CodeHandler directly

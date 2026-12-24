@@ -22,7 +22,7 @@ import (
 
 // FreshnessHandler is the freshness-drilldown handler family type. Its home
 // is freshness/; this alias keeps handler.go's `Freshness *FreshnessHandler`
-// field, cmd/api's and cmd/mcp-server's wiring, and staying root tests
+// field, cmd/api's wiring, and staying root tests
 // (auth_all_scope_bearer_two_tenant_test.go, service_changed_since_grant_test.go)
 // spelling query.FreshnessHandler unchanged.
 type FreshnessHandler = freshness.Handler
@@ -64,18 +64,18 @@ type FreshnessTransition = freshness.Transition
 
 // GenerationLifecycleReader reads one bounded, ordered page of scope
 // generation lifecycle drilldown rows. Its home is freshness/; cmd/api's and
-// cmd/mcp-server's wiring keep spelling query.GenerationLifecycleReader
+// the API wiring keep spelling query.GenerationLifecycleReader
 // unchanged.
 type GenerationLifecycleReader = freshness.GenerationLifecycleReader
 
 // ChangedSinceReader computes one bounded changed-since delta summary. Its
-// home is freshness/; cmd/api's and cmd/mcp-server's wiring keep spelling
+// home is freshness/; cmd/api's wiring keep spelling
 // query.ChangedSinceReader unchanged.
 type ChangedSinceReader = freshness.ChangedSinceReader
 
 // ServiceChangedSinceReader computes one bounded service-scope
 // changed-since delta summary. Its home is freshness/; cmd/api's and
-// cmd/mcp-server's wiring keep spelling query.ServiceChangedSinceReader
+// the API wiring keep spelling query.ServiceChangedSinceReader
 // unchanged.
 type ServiceChangedSinceReader = freshness.ServiceChangedSinceReader
 

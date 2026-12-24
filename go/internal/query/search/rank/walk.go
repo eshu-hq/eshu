@@ -99,8 +99,7 @@ type Page struct {
 	Lane, Order string
 	// IDs are this page's row ids in walk order.
 	IDs []string
-	// PageCursor is the cursor this page was served from. Advance(PageCursor,
-	// a prefix of IDs) mints the cursor that resumes after that prefix.
+	// PageCursor is the cursor this page was served from.
 	PageCursor string
 	// NextCursor resumes after this page; it is empty at the window end.
 	NextCursor string

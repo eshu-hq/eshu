@@ -24,7 +24,7 @@ var (
 		"Profile": profileNotAStore,
 	}, unset: map[string]string{
 		"Cursors": "the continuation-token sealer, not a store: serve_router.go leaves it nil and only " +
-			"cmd/eshu-local-api/wiring.go assigns the deployment keyring; Seal and Open read nothing",
+			"the API runtime assigns the deployment keyring; Seal and Open read nothing",
 	}}
 	graphLaneRuntimeDeclarationPorts = handlerPorts{literal: "runtimedeclaration.Handler", omitted: map[string]string{
 		"Profile": profileNotAStore, "Instruments": instrumentsNotAStore,

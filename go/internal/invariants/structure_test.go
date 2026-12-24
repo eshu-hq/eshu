@@ -122,13 +122,14 @@ func noInit(root, dir string) ([]string, error) {
 }
 
 const (
-	mcpRouteContractImport = "github.com/eshu-hq/eshu/go/internal/mcp/contract/route"
-	projectorIntentImport  = "github.com/eshu-hq/eshu/go/internal/projector/intent"
+	projectorIntentImport = "github.com/eshu-hq/eshu/go/internal/projector/intent"
+
+	// retiredMCPImportPrefix is the import path family retired to the
+	// eshu-mcp satellite in #13258. No core Go file may import it again.
+	retiredMCPImportPrefix = "github.com/eshu-hq/eshu/go/internal/mcp"
 
 	minReducerSubdirs     = 28
-	minMCPRoutePackages   = 24
 	minNamespacePackages  = 15
-	minMCPFamilyPackages  = 11
 	minProjectorSinglePkg = 11
 )
 
@@ -309,31 +310,6 @@ func discoverNamespacePackages(t *testing.T) []string {
 	return dirs
 }
 
-func discoverMCPFamilyPackages(t *testing.T) []string {
-	t.Helper()
-	files, err := walkGoFiles(repoRoot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seen := map[string]bool{}
-	for _, file := range files {
-		if !strings.HasPrefix(file.repoRel, "go/internal/mcp/") || strings.HasSuffix(file.repoRel, "_test.go") {
-			continue
-		}
-		dir := path.Dir(file.repoRel)
-		if hasAnyTreePrefix(dir, "go/internal/mcp/router", "go/internal/mcp/contract", "go/internal/mcp/result") {
-			continue
-		}
-		seen[dir] = true
-	}
-	var dirs []string
-	for dir := range seen {
-		dirs = append(dirs, dir)
-	}
-	slices.Sort(dirs)
-	return dirs
-}
-
 func hasAnyTreePrefix(dir string, prefixes ...string) bool {
 	for _, prefix := range prefixes {
 		if dir == prefix || strings.HasPrefix(dir, prefix+"/") {
@@ -348,23 +324,87 @@ func TestNoDirgateSuppression(t *testing.T) {
 	runStructureCheck(t, reducerSubdirs(t), minReducerSubdirs, "reducer subpackages", dirgateSuppressions)
 }
 
-func TestMCPRouteSelectionIsPure(t *testing.T) {
+// TestInternalMCPRetired pins the #13258 satellite extraction: the in-tree
+// MCP transport is gone and no core Go file imports it. Tool names and the
+// Ask engine's in-process dispatch come from internal/query/toolcatalog;
+// the eshu-mcp satellite owns registration, routing, and transport.
+func TestInternalMCPRetired(t *testing.T) {
 	t.Parallel()
-	dirs := discoverProdImportPackages(t, "go/internal/mcp/", mcpRouteContractImport, map[string]bool{
-		"go/internal/mcp":        true,
-		"go/internal/mcp/router": true,
-	})
-	runStructureCheck(t, dirs, minMCPRoutePackages, "MCP route-selection packages", selectionPurity)
+	if _, err := os.Stat(filepath.Join(repoRoot, "go", "internal", "mcp")); !os.IsNotExist(err) {
+		t.Fatalf("go/internal/mcp still exists (stat err=%v); the MCP transport retired to the eshu-mcp satellite in #13258", err)
+	}
+	files, err := walkGoFiles(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, file := range files {
+		parsed, err := parser.ParseFile(fset, file.disk, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("parse %s: %v", file.repoRel, err)
+		}
+		for _, spec := range parsed.Imports {
+			value, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				t.Fatalf("%s: %v", file.repoRel, err)
+			}
+			if value == retiredMCPImportPrefix || strings.HasPrefix(value, retiredMCPImportPrefix+"/") {
+				t.Errorf("%s imports retired %s; use internal/query/toolcatalog or the satellite surface", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
+			}
+		}
+	}
+}
+
+// TestEshuLocalAPIRetired pins the #13260 retirement: go/cmd/eshu-local-api
+// is deleted, no Go file imports it, and go/cmd/core-api stays headless (no
+// Neo4j driver import and no query.NewCoreServeMux call).
+func TestEshuLocalAPIRetired(t *testing.T) {
+	t.Parallel()
+	if _, err := os.Stat(filepath.Join(repoRoot, "go", "cmd", "eshu-local-api")); !os.IsNotExist(err) {
+		t.Fatalf("go/cmd/eshu-local-api still exists (stat err=%v); retired in #13260", err)
+	}
+	const retiredLocalAPIPrefix = "github.com/eshu-hq/eshu/go/cmd/eshu-local-api"
+	files, err := walkGoFiles(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, file := range files {
+		parsed, err := parser.ParseFile(fset, file.disk, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("parse %s: %v", file.repoRel, err)
+		}
+		isCoreAPI := strings.HasPrefix(file.repoRel, "go/cmd/core-api/") && !strings.HasSuffix(file.repoRel, "_test.go")
+		for _, spec := range parsed.Imports {
+			value, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				t.Fatalf("%s: %v", file.repoRel, err)
+			}
+			if value == retiredLocalAPIPrefix || strings.HasPrefix(value, retiredLocalAPIPrefix+"/") {
+				t.Errorf("%s imports retired %s", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
+			}
+			if isCoreAPI && strings.Contains(value, "neo4j") {
+				t.Errorf("%s imports %s; go/cmd/core-api is headless after #13260 and must not wire Neo4j", file.repoRel, value)
+			}
+		}
+		if isCoreAPI {
+			raw, err := os.ReadFile(file.disk)
+			if err != nil {
+				t.Fatalf("read %s: %v", file.repoRel, err)
+			}
+			if strings.Contains(string(raw), "NewCoreServeMux") {
+				t.Errorf("%s references NewCoreServeMux; go/cmd/core-api is headless after #13260", file.repoRel)
+			}
+			if strings.Contains(string(raw), "ESHU_CORE_API_HTTP_DISABLED") {
+				t.Errorf("%s references ESHU_CORE_API_HTTP_DISABLED; headless mode is core-api's sole behavior after #13260", file.repoRel)
+			}
+		}
+	}
 }
 
 func TestNamespacePackagesAreDocumentationOnly(t *testing.T) {
 	t.Parallel()
 	runStructureCheck(t, discoverNamespacePackages(t), minNamespacePackages, "documentation-only namespace packages", documentationOnly)
-}
-
-func TestMCPFamiliesDoNotRegisterInInit(t *testing.T) {
-	t.Parallel()
-	runStructureCheck(t, discoverMCPFamilyPackages(t), minMCPFamilyPackages, "MCP family packages", noInit)
 }
 
 func TestProjectorLeavesExportOneBuilder(t *testing.T) {

@@ -21,7 +21,7 @@ import (
 // which wraps this package's read-retry policy (neo4j_read_policy.go) and has
 // no querycontract/auth-style leaf a family package could import without
 // an import cycle back through root (root's package_registry_alias.go already
-// imports the registry family for the compatibility aliases cmd/api and cmd/mcp-server
+// imports the registry family for the compatibility aliases cmd/api
 // need). Extracting Neo4jReader into its own leaf, the way GraphQuery's other
 // dependencies were, is possible but is shared query-layer infrastructure
 // every handler family uses, not a package-registry-only concern, so it is

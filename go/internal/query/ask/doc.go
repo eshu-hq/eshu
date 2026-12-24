@@ -18,6 +18,6 @@
 // The package moved out of the root query package for #6642. Root keeps
 // AskHandler and the answer aliases in ask_alias.go for handler wiring, the
 // impact shim, and the staying auth test until the #6642 alias sweep.
-// Construction for cmd/api and cmd/mcp-server lives in internal/askwiring,
+// Construction for cmd/api lives in internal/askwiring,
 // which imports this package directly.
 package ask

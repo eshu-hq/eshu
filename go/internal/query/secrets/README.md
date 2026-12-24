@@ -83,7 +83,7 @@ identifiers keep their pre-move spelling too.
 Root keeps every pre-move spelling that a caller outside the family still
 uses through a stanza in the new `secrets_alias.go`: the `SecretsIAMHandler`
 type alias, the five unexported capability consts, and the six Postgres/Graph
-store constructor forwarders cmd/api's and cmd/mcp-server's wiring call.
+store constructor forwarders cmd/api's and the API wiring call.
 
 Test disposition: `secrets_iam_grant_posture_test.go`, `secrets_iam_posture_test.go`,
 and `secrets_iam_test.go` moved verbatim (destuttered to `grant_posture_test.go`,

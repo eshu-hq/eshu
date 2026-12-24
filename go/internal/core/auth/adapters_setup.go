@@ -17,6 +17,8 @@ import (
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 )
 
 // corePostgresSetupAdapter is the core-owned Postgres setup admission
@@ -189,11 +191,20 @@ func mapCoreSetupAdminError(err error) error {
 	}
 }
 
-// recordCoreAuthSecretOpenResult notes one bootstrap-envelope open. The
-// retired per-open metric no longer exists repo-wide, so this stays a
-// documented no-op rather than inventing a replacement signal; the wizard
-// funnel itself is covered by eshu_dp_auth_setup_wizard_total.
-func recordCoreAuthSecretOpenResult(_ context.Context, _ *telemetry.Instruments, _ error) {
+// recordCoreAuthSecretOpenResult records one eshu_dp_auth_secret_open_total
+// observation for opening a sealed bootstrap-credential envelope.
+func recordCoreAuthSecretOpenResult(ctx context.Context, instruments *telemetry.Instruments, err error) {
+	if instruments == nil || instruments.AuthSecretOpenTotal == nil {
+		return
+	}
+	result := "success"
+	if err != nil {
+		result = "error"
+	}
+	instruments.AuthSecretOpenTotal.Add(ctx, 1, metric.WithAttributes(
+		attribute.String(telemetry.MetricDimensionOperation, "onetime_admin_credential"),
+		attribute.String(telemetry.MetricDimensionResult, result),
+	))
 }
 
 // coreBootstrapCredentialPayload is the sealed envelope's plaintext shape:

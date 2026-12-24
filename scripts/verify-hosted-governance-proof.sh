@@ -66,7 +66,7 @@ if [[ "${list_only}" == "true" ]]; then
 	print_step "semantic queue no-provider planning" \
 		"go_test_run_guard 2 '${semantic_queue_pattern}' -- ./internal/semanticqueue -count=1"
 	print_step "scoped-token MCP governance parity" \
-		"go_test_run_guard 7 '${mcp_pattern}' -- ./internal/mcp -count=1"
+		"go_test_run_guard 7 '${mcp_pattern}' -- ./internal/query/toolcatalog -count=1"
 	print_step "hosted governance retention-state proof self-test" \
 		"scripts/test-verify-hosted-governance-retention-proof.sh"
 	print_step "hosted auth audit and revocation proof self-test" \
@@ -115,7 +115,7 @@ run_step() {
 	run_step "semantic queue no-provider planning" \
 		go_test_run_guard 2 "${semantic_queue_pattern}" -- ./internal/semanticqueue -count=1
 	run_step "scoped-token MCP governance parity" \
-		go_test_run_guard 7 "${mcp_pattern}" -- ./internal/mcp -count=1
+		go_test_run_guard 7 "${mcp_pattern}" -- ./internal/query/toolcatalog -count=1
 )
 
 run_step "hosted security posture verifier self-test" \

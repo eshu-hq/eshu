@@ -5,7 +5,7 @@
 //
 // Run with `scripts/run-auth-mcp-e2e.sh --module catalog-sweep`. The module:
 //   1. loads the tool -> route -> class policy the Go test
-//      TestCatalogSweepPolicy (go/internal/mcp) derived from the route-policy
+//      TestCatalogSweepPolicy (go/internal/query/toolcatalog) derived from the route-policy
 //      predicates, so the expectation cannot drift from the Go source of truth;
 //   2. seeds a role whose grants cover every feature/data class plus a
 //      repository target for ONE seeded repository, and a second, ungranted
@@ -71,7 +71,7 @@ export async function loadSweepPolicy(path: string): Promise<SweepPolicy> {
   if (path === "") {
     throw new Error(
       "ESHU_E2E_CATALOG_SWEEP_POLICY is unset; run through scripts/run-auth-mcp-e2e.sh --module catalog-sweep, " +
-        "which derives the policy with `go test ./internal/mcp -run TestCatalogSweepPolicy`",
+        "which derives the policy with `go test ./internal/query/toolcatalog -run TestCatalogSweepPolicy`",
     );
   }
   const policy = JSON.parse(await readFile(path, "utf8")) as SweepPolicy;

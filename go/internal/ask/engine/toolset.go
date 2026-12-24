@@ -8,7 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/ask/catalog"
 	"github.com/eshu-hq/eshu/go/internal/ask/provider"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // costRank returns an integer sort key for a catalog cost class. Known costs
@@ -38,7 +38,7 @@ func schemaAsMap(v any) map[string]any {
 }
 
 // Toolset builds a []provider.Tool from a slice of MCP tool definitions,
-// ordered cheapest-first using the catalog. For each mcp.ToolDefinition, the
+// ordered cheapest-first using the catalog. For each toolcatalog.ToolDefinition, the
 // corresponding provider.Tool carries the same Name and Description; InputSchema
 // is converted from any to map[string]any (if the underlying value is already a
 // map[string]any it is reused directly; any other value, including nil, yields an
@@ -48,7 +48,7 @@ func schemaAsMap(v any) map[string]any {
 // high), with ties broken by Name for determinism. Tools absent from the catalog
 // are placed after all catalog-known entries, also sorted by Name. A nil catalog
 // treats every tool as unknown-cost and returns tools ordered by Name.
-func Toolset(cat *catalog.Catalog, defs []mcp.ToolDefinition) []provider.Tool {
+func Toolset(cat *catalog.Catalog, defs []toolcatalog.ToolDefinition) []provider.Tool {
 	out := make([]provider.Tool, 0, len(defs))
 
 	// Build a cost lookup from the catalog. A nil catalog leaves this empty so

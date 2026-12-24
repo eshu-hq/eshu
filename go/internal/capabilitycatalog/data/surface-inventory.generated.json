@@ -1769,7 +1769,7 @@
           "list_secrets_iam_identity_trust_chains"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/query ./internal/mcp -count=1",
+          "cd go \u0026\u0026 go test ./internal/query ./internal/query/toolcatalog -count=1",
           "scripts/verify-fact-kind-registry.sh"
         ],
         "fixture_refs": [
@@ -1863,7 +1863,7 @@
           "list_ci_cd_run_correlations"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/reducer/... ./internal/query ./internal/mcp -count=1",
+          "cd go \u0026\u0026 go test ./internal/reducer/... ./internal/query ./internal/query/toolcatalog -count=1",
           "scripts/verify-fact-kind-registry.sh"
         ],
         "fixture_refs": [
@@ -1944,7 +1944,7 @@
           "list_documentation_findings"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/collector ./internal/query ./internal/mcp/... -count=1",
+          "cd go \u0026\u0026 go test ./internal/collector ./internal/query ./internal/query/toolcatalog/... -count=1",
           "scripts/verify-fact-kind-registry.sh"
         ],
         "fixture_refs": [
@@ -2047,7 +2047,7 @@
           "list_service_catalog_correlations"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/collector ./internal/query ./internal/mcp -count=1",
+          "cd go \u0026\u0026 go test ./internal/collector ./internal/query ./internal/query/toolcatalog -count=1",
           "scripts/verify-parser-relationship-kit.sh"
         ],
         "fixture_refs": [
@@ -2099,7 +2099,7 @@
           "list_observability_coverage"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/reducer ./internal/query ./internal/mcp -count=1",
+          "cd go \u0026\u0026 go test ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1",
           "scripts/verify-fact-kind-registry.sh"
         ],
         "fixture_refs": [
@@ -2140,7 +2140,7 @@
           "list_work_item_evidence"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/query ./internal/mcp -count=1",
+          "cd go \u0026\u0026 go test ./internal/query ./internal/query/toolcatalog -count=1",
           "scripts/verify-fact-kind-registry.sh"
         ],
         "fixture_refs": [
@@ -2246,7 +2246,7 @@
           "list_observability_coverage"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/reducer ./internal/query ./internal/mcp -count=1",
+          "cd go \u0026\u0026 go test ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1",
           "scripts/verify-fact-kind-registry.sh"
         ],
         "fixture_refs": [
@@ -2288,7 +2288,7 @@
           "list_container_image_identities"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/oci/registry ./internal/coordinator/oci/registry ./internal/reducer ./internal/query ./internal/mcp -count=1"
+          "cd go \u0026\u0026 go test ./internal/oci/registry ./internal/coordinator/oci/registry ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
           "testdata/cassettes/ociregistry/supply-chain-demo.json"
@@ -2329,7 +2329,7 @@
           "list_package_registry_packages"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/packageidentity ./internal/coordinator/registry/package ./internal/reducer ./internal/query ./internal/mcp -count=1"
+          "cd go \u0026\u0026 go test ./internal/packageidentity ./internal/coordinator/registry/package ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
           "testdata/cassettes/packageregistry/supply-chain-demo.json"
@@ -2372,7 +2372,7 @@
           "get_incident_context"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/reducer ./internal/query ./internal/mcp -count=1",
+          "cd go \u0026\u0026 go test ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1",
           "scripts/verify-fact-kind-registry.sh"
         ],
         "fixture_refs": [
@@ -2424,7 +2424,7 @@
           "list_observability_coverage"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/reducer ./internal/query ./internal/mcp -count=1",
+          "cd go \u0026\u0026 go test ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1",
           "scripts/verify-fact-kind-registry.sh"
         ],
         "fixture_refs": [
@@ -2468,7 +2468,7 @@
           "list_sbom_attestation_attachments"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/coordinator/sbom/... ./internal/reducer ./internal/query ./internal/mcp -count=1"
+          "cd go \u0026\u0026 go test ./internal/coordinator/sbom/... ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
           "docs/public/reference/collector-reducer-readiness.md#implemented-collector-lanes"
@@ -2501,7 +2501,7 @@
           "list_supply_chain_impact_findings"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/collector/scannercomponent ./internal/collector/extensionhost ./internal/reducer ./internal/query ./internal/mcp -count=1"
+          "cd go \u0026\u0026 go test ./internal/collector/scannercomponent ./internal/collector/extensionhost ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
           "docs/public/reference/security-intelligence.md#scanner-worker",
@@ -2540,7 +2540,7 @@
           "list_security_alert_reconciliations"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/coordinator/security/alert ./internal/reducer ./internal/query ./internal/mcp -count=1"
+          "cd go \u0026\u0026 go test ./internal/coordinator/security/alert ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
           "docs/public/reference/security-intelligence.md#provider-security-alerts",
@@ -2575,7 +2575,7 @@
           "search_semantic_context"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/collector/extensionhost ./internal/query ./internal/mcp -count=1"
+          "cd go \u0026\u0026 go test ./internal/collector/extensionhost ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
           "go/internal/query/documentation-semantic-observations-readback.md"
@@ -2625,7 +2625,7 @@
           "list_observability_coverage"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/reducer ./internal/query ./internal/mcp -count=1"
+          "cd go \u0026\u0026 go test ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
           "docs/public/reference/observability-evidence.md"
@@ -2668,7 +2668,7 @@
           "list_iac_resources"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/query ./internal/mcp -count=1",
+          "cd go \u0026\u0026 go test ./internal/query ./internal/query/toolcatalog -count=1",
           "scripts/verify-fact-kind-registry.sh"
         ],
         "fixture_refs": [
@@ -2708,7 +2708,7 @@
           "list_secrets_iam_identity_trust_chains"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/reducer/... ./internal/query ./internal/mcp -count=1"
+          "cd go \u0026\u0026 go test ./internal/reducer/... ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
           "docs/public/reference/secrets-iam-posture-collector-contract.md",
@@ -2754,7 +2754,7 @@
           "list_supply_chain_impact_findings"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/coordinator/vulnerability ./internal/reducer ./internal/query ./internal/mcp -count=1"
+          "cd go \u0026\u0026 go test ./internal/coordinator/vulnerability ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
           "docs/public/reference/collector-reducer-readiness.md#vulnerability-intelligence-promotion-proof"
@@ -2861,11 +2861,6 @@
     {
       "category": "command",
       "name": "eshu",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
-      "name": "eshu-local-api",
       "readiness": "implemented"
     },
     {

@@ -19,6 +19,7 @@ const (
 	pendingRoutesFile = "testdata/pending_routes.json"
 	limitAliasesFile  = "testdata/limit_aliases.json"
 	contAliasesFile   = "testdata/continuation_aliases.json"
+	routeChannelsFile = "testdata/route_channels.json"
 )
 
 // scalarCategories are the only reasons a read route may skip list
@@ -78,6 +79,17 @@ func loadLedgers(t *testing.T) ledgers {
 	readCanonical(t, pendingRoutesFile, &out.pending)
 	readCanonical(t, limitAliasesFile, &out.aliases)
 	readCanonical(t, contAliasesFile, &out.continuations)
+	return out
+}
+
+// loadOwnership loads the canonical "METHOD /path" -> channel map.
+func loadOwnership(t *testing.T) map[string]string {
+	t.Helper()
+	var out map[string]string
+	readCanonical(t, routeChannelsFile, &out)
+	if len(out) == 0 {
+		t.Fatalf("%s has no route rows", routeChannelsFile)
+	}
 	return out
 }
 

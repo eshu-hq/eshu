@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 func TestSemanticExtractionContractUsesRegisteredEvidenceTools(t *testing.T) {
@@ -29,7 +29,7 @@ func TestSemanticExtractionContractUsesRegisteredEvidenceTools(t *testing.T) {
 	}
 
 	registered := map[string]struct{}{}
-	for _, tool := range mcp.ReadOnlyTools() {
+	for _, tool := range toolcatalog.ReadOnlyTools() {
 		registered[tool.Name] = struct{}{}
 	}
 	declared := map[string]struct{}{}

@@ -348,8 +348,8 @@
 // data, not executable code: Resolve turns a playbook plus declared inputs into
 // a ResolvedPlaybook of fully specified, bounded calls without reading any
 // external or live-backend state, so equal inputs always yield an equal result.
-// PlaybookCatalog is the versioned source of truth, PlaybookCatalogVersions
-// pins catalog identity, and PlaybookToolNames lets the mcp package cross-check
+// playbook.Catalog is the versioned source of truth, playbook.CatalogVersions
+// pins catalog identity, and playbook.ToolNames lets consumers cross-check
 // every referenced tool against the read-only registry without an import cycle.
 // QueryPlaybookHandler exposes the same catalog and resolver through read-only
 // API/MCP/CLI surfaces with workflow-plan truth; those surfaces do not execute
@@ -443,7 +443,7 @@
 // best-effort batch writer persisted at reduction time, and returns them
 // deterministically ordered (decided_at DESC, fact_id ASC, missing_field ASC)
 // with a schema_version envelope. InputInvalidFactListHandler mounts only
-// this read (no admin mutations) for cmd/mcp-server, mirroring
+// this read (no admin mutations) for the MCP satellite, mirroring
 // DeadLetterListHandler.
 //
 // TagHistoryHandler serves GET /api/v0/images/tag-history (issue #5459): a

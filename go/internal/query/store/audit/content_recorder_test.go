@@ -15,7 +15,7 @@ import (
 
 // newContentRecorder returns the production content store wired to a SQL
 // recorder. ContentReader is the only production querycontract.ContentStore
-// (cmd/eshu-local-api wires it into every handler's Content field), and it
+// (wired into every handler's Content field by query.BuildCoreRouter), and it
 // reads Postgres through a db.ReadStore, so the recorder captures the exact
 // statements each port method issues and Classify attributes them: a
 // content_files or content_entities read reports content_search, and a catalog

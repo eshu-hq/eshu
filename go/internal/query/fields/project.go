@@ -38,9 +38,6 @@ var controlKeys = map[string]bool{
 // so a projected row keeps them.
 var rowMarkers = []string{"page_position", "source_cache_clipped", "docstring_clipped"}
 
-// IsCollectionKey reports whether key is a top-level data key that holds rows.
-func IsCollectionKey(key string) bool { return collectionKeys[key] }
-
 // Project returns data restricted to s. It returns data unchanged when s is
 // empty and never mutates data. data is a decoded JSON value.
 func (s Set) Project(data any) any {

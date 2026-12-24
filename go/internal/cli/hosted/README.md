@@ -70,10 +70,10 @@ points. Around them:
   network posture probe is never reached from here. Token masking is
   `internal/cli/evidredact`'s `RedactToken` (`mcpsetup.RedactToken` is
   only its deprecated alias).
-- `internal/query` — `PlaybookCatalog()`, a pure in-process list, is the single
+- `internal/query/playbook` — `Catalog()`, a pure in-process list, is the single
   source of truth for starter prompts and playbooks.
-- `internal/mcp` — `ToolDefinition` appears only as the `Deps.ListTools` return
-  type. This package never calls into `internal/mcp`.
+- `internal/query/toolcatalog` — `ToolDefinition` appears only as the `Deps.ListTools` return
+  type. This package never calls into `internal/query/toolcatalog`.
 
 ## Network and environment surface
 
@@ -92,8 +92,8 @@ points. Around them:
   touches the filesystem.
 
 The transitive import graph does pull in packages that do network and file I/O
-(`internal/query` reaches storage and collector code). None of it is reachable
-from the calls this package makes — `PlaybookCatalog()` returns a literal.
+(`internal/query/toolcatalog` reaches storage and collector code). None of it is reachable
+from the calls this package makes — `playbook.Catalog()` returns a literal.
 
 ## Redaction: what it covers and what it does not
 

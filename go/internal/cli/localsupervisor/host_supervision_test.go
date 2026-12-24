@@ -142,7 +142,7 @@ func TestRunOwnedLocalHostWithLayoutAuthoritativeWatchStartsReducerAndIngester(t
 }
 
 // TestRunOwnedLocalHostWithLayoutMCPStdioStartsSessionAndBridges proves the
-// owner-booted stdio path supervises a session (loopback eshu-core-api plus
+// owner-booted stdio path supervises a session (loopback eshu-api plus
 // satellite) next to the reducer and ingester, and hands the session to the
 // bridge that owns the process stdio.
 func TestRunOwnedLocalHostWithLayoutMCPStdioStartsSessionAndBridges(t *testing.T) {
@@ -278,7 +278,7 @@ func TestRunOwnedLocalHostWithLayoutMCPStdioStartsSessionAndBridges(t *testing.T
 		t.Fatalf("RunOwnedHostWithLayout() error = %v, want nil", err)
 	}
 
-	wantChildren := []string{"eshu-reducer", "eshu-ingester", "eshu-core-api", "eshu-mcp-server"}
+	wantChildren := []string{"eshu-reducer", "eshu-ingester", "eshu-api", "eshu-mcp-server"}
 	if !slices.Equal(started, wantChildren) {
 		t.Fatalf("started children = %#v, want %#v", started, wantChildren)
 	}

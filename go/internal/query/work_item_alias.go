@@ -21,7 +21,7 @@ import (
 // forwards to the canonical home. New code must import workitem directly.
 
 // WorkItemHandler is the work-item evidence handler family type. Its home is
-// workitem/; this alias keeps cmd/api's and cmd/mcp-server's wiring_router.go
+// workitem/; this alias keeps cmd/api's wiring_router.go
 // struct literals, internal/mcp's dispatch tests, and staying root tests
 // spelling query.WorkItemHandler unchanged.
 type WorkItemHandler = workitem.Handler
@@ -52,7 +52,7 @@ type PostgresWorkItemEvidenceStore = workitem.PostgresEvidenceStore
 
 // NewPostgresWorkItemEvidenceStore creates a Postgres-backed work-item
 // evidence store. Its home is workitem/; this forwarder keeps cmd/api's and
-// cmd/mcp-server's wiring calling query.NewPostgresWorkItemEvidenceStore
+// the API wiring calling query.NewPostgresWorkItemEvidenceStore
 // unchanged. Both production call sites pass *sql.DB, so the forwarder
 // narrows to that concrete type rather than re-exporting the leaf's
 // unexported workItemEvidenceQueryer interface. See #6642.

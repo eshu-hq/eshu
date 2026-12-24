@@ -20,7 +20,7 @@ Root package `query` keeps compatibility aliases and forwarders
 (`package_registry_alias.go`) for `PackageRegistryHandler`,
 `PackageRegistryCorrelationRow`, `PostgresPackageRegistryCorrelationStore`,
 `GraphPackageRegistryAggregateStore`, and their two constructors, so
-`cmd/api` and `cmd/mcp-server` build unchanged. Root also keeps this family's
+`cmd/api` and `the MCP satellite` build unchanged. Root also keeps this family's
 six capability registrations (`contract_package_registry.go`,
 `contract_capability_matrix.go`) -- they stay in root deliberately, since root
 owns the router and always links into the production binary. This package's
@@ -98,7 +98,7 @@ was introduced by any of the drops.
 
 Root's `package_registry_alias.go` now aliases every pre-move exported
 spelling to this package's destuttered names (`type PackageRegistryHandler =
-registry.Handler`, and so on); `cmd/api` and `cmd/mcp-server` compile
+registry.Handler`, and so on); `cmd/api` and `the MCP satellite` compile
 unchanged. The two other importers,
 `go/internal/query/package_registry_family_test_doubles_test.go` and
 `go/internal/query/queryplan_legacy_production_binding_test.go`, were
@@ -288,13 +288,13 @@ step with a canary fault, a client cancel, and a stale reader.
 From `go/`:
 
 ```
-go test ./internal/query/... ./cmd/api ./cmd/mcp-server ./internal/mcp -count=1
+go test ./internal/query/... ./cmd/api ./the MCP satellite ./internal/mcp -count=1
 go test ./internal/query/package/registry -count=1 -v
 go test ./internal/queryplan/ -count=1
 go vet ./...
 ```
 
-`cmd/api`/`cmd/mcp-server` are included because `Handler`'s compatibility
+the API are included because `Handler`'s compatibility
 alias is exactly the surface an accidental unexported-symbol dependency would
 break silently; `internal/queryplan` is included because this move's file
 renames and receiver-type renames re-pin two query-plan manifests.

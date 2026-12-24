@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,7 +18,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 func TestSweepOperationsUsesMethodPathAndBody(t *testing.T) {
@@ -140,17 +139,59 @@ func TestConcurrentPilotSweepOverlapsRequestsWithoutMeter(t *testing.T) {
 	}
 }
 
-func TestSweepOperationsUsesRealMCPTransport(t *testing.T) {
+// mcpTransportDouble serves one JSON-RPC tools/call shape backed by
+// toolcatalog dispatch against queryMux. The real MCP transport lives in
+// the eshu-mcp satellite (#13258); this double proves the sweep speaks the
+// MCP pilot contract end to end without an in-tree MCP server.
+func mcpTransportDouble(t *testing.T, queryMux http.Handler) http.Handler {
+	t.Helper()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var rpc struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params struct {
+				Name      string         `json:"name"`
+				Arguments map[string]any `json:"arguments"`
+			} `json:"params"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&rpc); err != nil || rpc.Method != "tools/call" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, value, isErr, err := toolcatalog.RunReadOnlyTool(r.Context(), queryMux, rpc.Params.Name, rpc.Params.Arguments, "", nil)
+		if err != nil {
+			t.Errorf("transport double dispatch %s: %v", rpc.Params.Name, err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		id := rpc.ID
+		if len(id) == 0 {
+			id = json.RawMessage("1")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"jsonrpc": "2.0",
+			"id":      id,
+			"result": map[string]any{
+				"content":           []any{map[string]any{"type": "text", "text": "ok"}},
+				"structuredContent": value,
+				"isError":           isErr,
+			},
+		})
+	})
+}
+
+func TestSweepOperationsUsesMCPTransportDouble(t *testing.T) {
 	queryMux := http.NewServeMux()
 	queryMux.HandleFunc("GET /api/v0/index-status", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = fmt.Fprintf(w, `{"version":"test","status":"ready","repository_count":%d,"queue":{}}`, SeedStoryRepositoryCount)
 	})
-	server := httptest.NewServer(mcp.NewServer(queryMux, slog.Default()).Handler(http.NewServeMux()))
+	server := httptest.NewServer(mcpTransportDouble(t, queryMux))
 	defer server.Close()
 	op := Operation{Method: http.MethodPost, Path: "/mcp/message", Body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_index_status","arguments":{}}}`, MCP: true, Expect: "mcp_index_status"}
 	results, err := SweepRoutes(SweepOptions{BaseURL: server.URL, MCPBaseURL: server.URL, Routes: []string{"MCP get_index_status"}, Operations: map[string]Operation{"MCP get_index_status": op}, Iterations: 1, Timeout: time.Second})
 	if err != nil || len(results) != 1 || !results[0].Exercised || results[0].HardFailed {
-		t.Fatalf("real transport: results=%+v err=%v", results, err)
+		t.Fatalf("transport double: results=%+v err=%v", results, err)
 	}
 }
 

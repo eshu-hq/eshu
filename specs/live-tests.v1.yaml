@@ -15,8 +15,8 @@ legacy_scheduled_exemptions:
   baseline_main: 101cd4f6ab7b72ff01f018ad52112e3a9955168b
   steward: linuxdynasty
   tracking_issue: 7533
-  count: 392
-  sha256: 4b55f6477a67e7ad5f0d68fc7b02d50a4c40fdb41b850e87ead8b25dc4d653a2
+  count: 391
+  sha256: cce9a12024e38ecd305451b58ee0cde81743bb70b40965825d286e7132807fa7
 
 purpose: >
   Classify every live backend proof in go/ as graph CI, PostgreSQL CI,
@@ -117,7 +117,7 @@ design: >
 non_dsn_proofs:
   - file: go/cmd/ci-gates/transfer_proof_test.go
     reason: round-trips the ci-gates transfer-proof description through formatTransferProof and parseTransferProof in memory and rejects malformed variants; no env read, no backend
-  - file: go/cmd/eshu-local-api/ask_local_proof_test.go
+  - file: go/internal/askwiring/local_proof_test.go
     reason: drives the real Ask Eshu router, auth, engine, and provider adapter against a local httptest stub provider and a controllable tool handler; no DeepSeek credentials, no graph or PostgreSQL backend
   - file: go/internal/capabilitycatalog/budget_proof_test.go
     reason: checks CheckBudgetProof against in-memory budget matrices and proof artifacts; no env read, no backend
@@ -125,8 +125,6 @@ non_dsn_proofs:
     reason: TestSandboxRealTesseract skips unless ESHU_OCR_SANDBOX_PROOF=1, which scripts/prove-ocr-sandbox.sh sets inside the OCR sandbox image; .github/workflows/ocr-sandbox-proof.yml runs it on proof-surface pushes, weekly, and on demand, so it is gated on a sandbox image, not a database DSN
   - file: go/internal/content/dependency_identity_sbt_proof_test.go
     reason: runs the real sbt parser over the checked-in build.sbt fixture and multi-project manifests it writes to a temp dir, and mints identities in process; no env read, no backend
-  - file: go/internal/mcp/read_surface_query_proof_test.go
-    reason: evaluates the language-parity read-surface claims against the committed language ledger under specs, the in-package proof registry, and the repository's Go test declarations; no env read, no backend
   - file: go/internal/query/admin/provider/config/termination_transport_shim_proof_test.go
     reason: byte-compares the termination transport shim with the relay over httptest servers backed by an in-memory fake store, including cancel and store-failure paths; no env read, no backend
   - file: go/internal/query/entity/workload_runtime_topology_proof_test.go

@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// Incident runtime wiring fixture (#11848). Root query's core-router tests and
-// cmd/eshu-local-api's handler-wiring test both build the incident handler
+// Incident runtime wiring fixture (#11848). Root query's core-router tests
+// build the incident handler
 // through its production constructor over one *sql.DB and drive an incident
 // whose PagerDuty service URL matches catalog operational links. The answers
 // below route the incident store's direct reads plus its injected catalog,
