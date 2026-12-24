@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -243,11 +244,27 @@ func checkPending(r *report, key string, recorded, expected []string) {
 }
 
 // checkCitation requires "path:line" naming an existing repo file with at
-// least that many lines.
+// least that many lines, or "path#Symbol" naming an existing repo file that
+// contains the symbol identifier. The symbol form is preferred for new rows:
+// the doc-citations gate rejects branch-added raw line citations, while a
+// symbol anchor stays valid across edits that keep the symbol.
 func checkCitation(citation string) error {
+	if path, symbol, ok := strings.Cut(citation, "#"); ok {
+		if path == "" || symbol == "" {
+			return fmt.Errorf("want repo-relative path#Symbol, got %q", citation)
+		}
+		raw, err := os.ReadFile(filepath.Join(filepath.FromSlash(repoRoot), filepath.FromSlash(path)))
+		if err != nil {
+			return fmt.Errorf("read %s: %w", path, err)
+		}
+		if !regexp.MustCompile(`\b` + regexp.QuoteMeta(symbol) + `\b`).Match(raw) {
+			return fmt.Errorf("%s does not contain symbol %q named by the citation", path, symbol)
+		}
+		return nil
+	}
 	path, lineText, ok := strings.Cut(citation, ":")
 	if !ok || path == "" {
-		return fmt.Errorf("want repo-relative path:line, got %q", citation)
+		return fmt.Errorf("want repo-relative path:line or path#Symbol, got %q", citation)
 	}
 	line, err := strconv.Atoi(lineText)
 	if err != nil || line < 1 {

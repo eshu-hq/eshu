@@ -218,7 +218,7 @@ func TestLiveSnapshotCarriesDomainBacklogTruncation(t *testing.T) {
 
 // TestFetchLiveSnapshotDecodesDomainBacklogTruncation covers the json tag,
 // which the mapping test above cannot: the status route serializes the flag
-// as domain_backlogs_truncated (internal/status/json.go).
+// as domain_backlogs_truncated (internal/status/sdk_alias.go).
 func TestFetchLiveSnapshotDecodesDomainBacklogTruncation(t *testing.T) {
 	bodies := fullStatusBodies()
 	bodies[PipelineEndpoint] = `{"health": {"state": "degraded"}, "domain_backlogs_truncated": true}`

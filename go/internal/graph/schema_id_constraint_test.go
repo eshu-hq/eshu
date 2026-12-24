@@ -4,10 +4,11 @@
 package graph
 
 import (
-	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"regexp"
 	"slices"
 	"testing"
+
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 )
 
 // TestHasIDUniquenessConstraintFollowsTheSchemaDDL checks the derived set

@@ -5,10 +5,11 @@ package graph
 
 import (
 	"fmt"
-	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 	"regexp"
 	"slices"
 	"testing"
+
+	sdkgraph "github.com/eshu-hq/eshu-sdk/runtimecontract/graph"
 )
 
 // TestHasUIDUniquenessConstraintMatchesSchemaDDL pins the reader-facing

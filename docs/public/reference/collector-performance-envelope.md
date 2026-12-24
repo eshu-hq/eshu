@@ -45,7 +45,7 @@ claim  -> ingest        -> emit        -> project
 ## Per-Collector Table
 
 Rows are in `scope.AllCollectorKinds()` order
-(`go/internal/scope/scope.go:130`). The emit column is the measured
+(`go/internal/scope/collector_kind.go`, `AllCollectorKinds`). The emit column is the measured
 microbenchmark cost (Apple M4 Pro, `benchtime=1x`) from `BenchmarkEmit` (#3797),
 reported as `ns/op | facts/op`. `ns/op` is the cost of **one emit operation over
 a scope's whole fact batch**, not the cost of a single fact: each `BenchmarkEmit`

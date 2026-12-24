@@ -36,7 +36,8 @@ var scalarCategories = []string{
 
 // scalarEntry is one scalar-only allowlist row. Arrays pins the array
 // properties measured in the 200 schema; Bound cites the repo-relative
-// file:line that caps them and is required when Arrays is non-empty.
+// file:line (legacy rows) or file#Symbol (new rows) that caps them and is
+// required when Arrays is non-empty.
 //
 // Fields are declared in key order so the canonical encoding is sorted.
 type scalarEntry struct {
