@@ -45,13 +45,6 @@ func NewToolRunner(handler http.Handler, authHeader string, logger *slog.Logger)
 	}
 }
 
-// NewMCPRunner is the pre-#13258 name for NewToolRunner, kept so external
-// wiring compiled against the old constructor keeps working while it
-// migrates. New code should use NewToolRunner.
-func NewMCPRunner(handler http.Handler, authHeader string, logger *slog.Logger) Runner {
-	return NewToolRunner(handler, authHeader, logger)
-}
-
 // Run dispatches the named read-only tool call in-process and returns a
 // RunResult describing the outcome.
 //

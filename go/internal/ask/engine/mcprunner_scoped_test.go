@@ -22,7 +22,7 @@ func (f fakeScopedResolver) ResolveScopedToken(_ context.Context, token string) 
 	return query.AuthContext{}, false, nil
 }
 
-// TestMCPRunner_ScopedCaller_CannotReachNonScopedRoute is the cross-tenant leak
+// TestToolRunner_ScopedCaller_CannotReachNonScopedRoute is the cross-tenant leak
 // regression test for scoped Ask (#3300). It proves that when the in-process
 // runner dispatches through the scoped-auth-wrapped handler under a scoped
 // caller's token, a tool mapped to a route OUTSIDE the scoped allowlist is
@@ -44,7 +44,7 @@ func (f fakeScopedResolver) ResolveScopedToken(_ context.Context, token string) 
 // tenant-filtered may stay on the ledger with a reason and a tool description
 // that discloses the 403. But which routes those are is not settled, so a
 // pending route is still the wrong control to pin this assertion to.)
-func TestMCPRunner_ScopedCaller_CannotReachNonScopedRoute(t *testing.T) {
+func TestToolRunner_ScopedCaller_CannotReachNonScopedRoute(t *testing.T) {
 	t.Parallel()
 
 	const adminKey = "admin-secret"
@@ -62,7 +62,7 @@ func TestMCPRunner_ScopedCaller_CannotReachNonScopedRoute(t *testing.T) {
 	})
 
 	authed := query.AuthMiddlewareWithScopedTokens(adminKey, fakeScopedResolver{scopedToken: scopedTok}, inner)
-	runner := NewMCPRunner(authed, "Bearer "+adminKey, nil)
+	runner := NewToolRunner(authed, "Bearer "+adminKey, nil)
 
 	// Scoped caller → non-allowlisted route: must be denied by the gate before
 	// the inner handler executes. This is the leak that must stay closed.

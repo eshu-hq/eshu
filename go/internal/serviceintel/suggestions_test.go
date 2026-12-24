@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/query/evidence"
+	"github.com/eshu-hq/eshu/go/internal/query/playbook"
 )
 
 func investigationsByBasis(r Report, basis InvestigationBasis) []SuggestedInvestigation {
@@ -302,7 +303,7 @@ func TestSectionFallbacksLinkAPlaybook(t *testing.T) {
 		if spec.Fallback.Playbook == "" {
 			t.Fatalf("section %q fallback must link a query playbook", spec.Kind)
 		}
-		if _, ok := query.LookupPlaybook(spec.Fallback.Playbook); !ok {
+		if _, ok := playbook.Lookup(spec.Fallback.Playbook); !ok {
 			t.Fatalf("section %q fallback playbook %q does not exist", spec.Kind, spec.Fallback.Playbook)
 		}
 	}

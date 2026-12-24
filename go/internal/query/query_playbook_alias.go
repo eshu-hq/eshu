@@ -10,24 +10,16 @@ import (
 // query_playbook_alias.go is the root alias shim for the query-playbook
 // handler family (#6642, modelled on freshness_alias.go and
 // work_item_alias.go). Its catalog, resolver, validation, and handler files
-// moved to playbook/. The QueryPlaybookHandler type alias keeps handler.go's
-// `Playbooks *QueryPlaybookHandler` field, cmd/api's
-// wiring_router.go, root doc.go, and the apirecording/mcpreplay replay
-// tests compiling unchanged; the PlaybookCatalog/PlaybookCatalogVersions/
-// PlaybookToolNames/LookupPlaybook func forwarders have their own real
-// callers outside the family -- internal/answerquality/report_score.go and
-// internal/serviceintel/suggestions.go (LookupPlaybook),
-// internal/cli/hosted/onboard.go (PlaybookCatalog) -- plus
-// internal/demospec/manifest_test.go (PlaybookCatalog),
-// internal/mcp/query_playbook_registry_test.go (PlaybookToolNames) and
-// go/internal/mcp/{answer_parity_gen2_test.go,demo_playbook_parity_test.go}
-// in test code. This move touches no caller outside the family. The staying
-// investigation_workflow.go and
-// investigation_workflow_catalog.go (#6642 keeps that family in root for a
-// later lane) reach the playbook helpers they use through this file's type
-// aliases and unexported forwarders, and root's envelope_aliases.go keeps its own
-// CapabilityQueryPlaybooks = "query.playbooks" literal unchanged rather than
-// forwarding here -- see README.md's Move evidence for why.
+// moved to playbook/. The type aliases below keep handler.go's
+// `Playbooks *QueryPlaybookHandler` field, cmd/api's wiring_router.go, root
+// doc.go, and the staying investigation_workflow*.go files compiling
+// unchanged. Catalog accessors (Catalog, CatalogVersions, ToolNames,
+// Lookup) are called on the playbook leaf directly; the root func
+// forwarders retired with the in-tree MCP transport (#13258), their last
+// production callers having already moved to the leaf. Root's
+// envelope_aliases.go keeps its own CapabilityQueryPlaybooks =
+// "query.playbooks" literal unchanged rather than forwarding here -- see
+// README.md's Move evidence for why.
 //
 // One home per symbol: nothing here implements behavior, it only aliases or
 // forwards to the canonical home. New code must import playbook directly.
@@ -39,8 +31,7 @@ type QueryPlaybookHandler = playbook.Handler
 
 // QueryPlaybook is a deterministic, bounded, versioned description of a
 // common starter-prompt or cookbook workflow. Its home is playbook/
-// (playbook.Definition); go/internal/mcp/answer_parity_gen2_test.go keeps
-// spelling query.QueryPlaybook unchanged.
+// (playbook.Definition).
 type QueryPlaybook = playbook.Definition
 
 // PlaybookInputType enumerates the value kinds a playbook input accepts. Its
@@ -121,46 +112,8 @@ type PlaybookVersionRef = playbook.VersionRef
 type ResolvedCall = playbook.ResolvedCall
 
 // ResolvedPlaybook is the deterministic output of resolving a playbook
-// against concrete inputs. Its home is playbook/ (unchanged spelling);
-// go/internal/mcp/answer_parity_gen2_test.go keeps spelling
-// query.ResolvedPlaybook unchanged.
+// against concrete inputs. Its home is playbook/ (unchanged spelling).
 type ResolvedPlaybook = playbook.ResolvedPlaybook
-
-// PlaybookCatalog returns the versioned, deterministic catalog of query
-// playbooks. Its home is playbook/ (playbook.Catalog);
-// internal/cli/hosted/onboard.go is its production caller, and
-// internal/demospec/manifest_test.go and
-// go/internal/mcp/answer_parity_gen2_test.go keep spelling
-// query.PlaybookCatalog unchanged in test code.
-func PlaybookCatalog() []QueryPlaybook {
-	return playbook.Catalog()
-}
-
-// PlaybookCatalogVersions returns the catalog identity as an ordered slice
-// of (ID, Version) pairs. Its home is playbook/ (playbook.CatalogVersions);
-// no caller outside the family spells this today, kept so root's pre-move
-// exported surface stays whole.
-func PlaybookCatalogVersions() []PlaybookVersionRef {
-	return playbook.CatalogVersions()
-}
-
-// PlaybookToolNames returns the sorted, de-duplicated set of first-class
-// tool names referenced by any catalog step or drilldown. Its home is
-// playbook/ (playbook.ToolNames); go/internal/mcp/answer_parity_gen2_test.go
-// keeps spelling query.PlaybookToolNames unchanged.
-func PlaybookToolNames() []string {
-	return playbook.ToolNames()
-}
-
-// LookupPlaybook returns the catalog playbook with the given ID and whether
-// it was found. Its home is playbook/ (playbook.Lookup);
-// internal/answerquality/report_score.go and
-// internal/serviceintel/suggestions.go are its production callers, and
-// go/internal/mcp/{answer_parity_gen2_test.go,demo_playbook_parity_test.go}
-// keep spelling query.LookupPlaybook unchanged in test code.
-func LookupPlaybook(id string) (QueryPlaybook, bool) {
-	return playbook.Lookup(id)
-}
 
 // boolParam declares a constant boolean flag argument. Its home is
 // playbook/, exported there as BoolParam because

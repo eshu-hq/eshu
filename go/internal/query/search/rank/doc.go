@@ -34,8 +34,6 @@
 // order on every replica. Score bits are stable per CPU architecture only, so
 // replicas of mixed architectures can answer order_changed on every page.
 //
-// Advance and TrimWalk let the MCP response budget cut a page to a prefix
-// and still return a cursor that resumes at the first dropped row.
 // RecordPage and RecordError record eshu_dp_query_rank_cursor_total and the
 // search.rank_cursor.* request-span attributes.
 package rank

@@ -4,7 +4,6 @@
 package query
 
 import (
-	"context"
 	"net/http"
 
 	"github.com/eshu-hq/eshu/go/internal/query/auth"
@@ -13,7 +12,7 @@ import (
 // This file bridges the D13 (#9669) row-2 leaf-2b drain: the Group C auth
 // ledgers (the shared-key-only and pending-row-filtering ledgers, the
 // scoped-token allowlist decision and its MCP surfaces, the
-// browser-session/all-scope route policy, and the route-denial signal) live
+// browser-session/all-scope route policy) live
 // in query/auth now. Every name below delegates to that single home, so the
 // in-tree middleware, the root tests, and the MCP exhaustiveness gate keep
 // compiling and behaving exactly as before with no duplicated ledger.
@@ -95,13 +94,6 @@ func browserSessionRouteDenialReason(r *http.Request, authCtx AuthContext, polic
 // decision. Single home: auth.ScopedBearerRouteDenialReason.
 func scopedBearerRouteDenialReason(r *http.Request, authCtx AuthContext, policy BrowserSessionRoutePolicy) string {
 	return auth.ScopedBearerRouteDenialReason(r, authCtx, policy)
-}
-
-// markScopedRouteDenied marks the route-denial signal
-// WithScopedRouteDenialSignal installed, if any. Single home:
-// auth.MarkScopedRouteDenied.
-func markScopedRouteDenied(ctx context.Context) {
-	auth.MarkScopedRouteDenied(ctx)
 }
 
 // The per-family matcher forwarders below exist for the root matcher unit

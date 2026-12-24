@@ -4,7 +4,6 @@
 package resultshape
 
 import (
-	"context"
 	"fmt"
 	"strings"
 )
@@ -48,19 +47,4 @@ func OrDual(mode Mode) Mode {
 		return Structured
 	}
 	return Dual
-}
-
-type contextKey struct{}
-
-// WithOverride returns ctx carrying mode as the result shape for the request
-// being served.
-func WithOverride(ctx context.Context, mode Mode) context.Context {
-	return context.WithValue(ctx, contextKey{}, mode)
-}
-
-// FromContext returns the shape WithOverride stored in ctx, and false when ctx
-// carries none.
-func FromContext(ctx context.Context) (Mode, bool) {
-	mode, ok := ctx.Value(contextKey{}).(Mode)
-	return mode, ok && mode != ""
 }

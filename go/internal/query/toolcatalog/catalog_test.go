@@ -9,6 +9,8 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/testutil/toolprobe"
 )
 
 // TestReadOnlyTools pins the exact captured tool count. Adding or removing
@@ -196,7 +198,7 @@ func TestResolveNeverForwardsFields(t *testing.T) {
 	}
 	resolved := 0
 	for _, tool := range ReadOnlyTools() {
-		for _, candidate := range ProbeArguments(tool.InputSchema) {
+		for _, candidate := range toolprobe.Arguments(tool.InputSchema) {
 			args := make(map[string]any, len(candidate)+1)
 			for key, value := range candidate {
 				args[key] = value
@@ -223,11 +225,17 @@ func TestResolveNeverForwardsFields(t *testing.T) {
 		"explain_dependency_path", "get_file_lines",
 		"list_runtime_version_declarations", "list_deployment_config_inventory",
 	} {
-		tool, ok := Lookup(name)
-		if !ok {
-			t.Fatalf("Lookup(%s) missing", name)
+		var tool ToolDefinition
+		for _, candidate := range ReadOnlyTools() {
+			if candidate.Name == name {
+				tool = candidate
+				break
+			}
 		}
-		args := ProbeArguments(tool.InputSchema)[1]
+		if tool.Name == "" {
+			t.Fatalf("ReadOnlyTools() missing %s", name)
+		}
+		args := toolprobe.Arguments(tool.InputSchema)[1]
 		args["fields"] = []any{"name"}
 		req, resolveErr := Resolve(name, args)
 		if resolveErr != nil {

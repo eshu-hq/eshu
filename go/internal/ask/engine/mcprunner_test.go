@@ -44,12 +44,12 @@ func findCodeRunnerHandler(t *testing.T) http.Handler {
 	})
 }
 
-func TestMCPRunnerRunsReadOnlyTool(t *testing.T) {
+func TestToolRunnerRunsReadOnlyTool(t *testing.T) {
 	t.Parallel()
 
 	handler := findCodeRunnerHandler(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	runner := NewMCPRunner(handler, "", logger)
+	runner := NewToolRunner(handler, "", logger)
 
 	res, err := runner.Run(context.Background(), "find_code", map[string]any{
 		"query":   "main",
@@ -66,12 +66,12 @@ func TestMCPRunnerRunsReadOnlyTool(t *testing.T) {
 	}
 }
 
-func TestMCPRunnerNilLoggerUsesDiscard(t *testing.T) {
+func TestToolRunnerNilLoggerUsesDiscard(t *testing.T) {
 	t.Parallel()
 
 	handler := findCodeRunnerHandler(t)
-	// A nil logger must not panic; NewMCPRunner should replace it with a discard logger.
-	runner := NewMCPRunner(handler, "", nil)
+	// A nil logger must not panic; NewToolRunner should replace it with a discard logger.
+	runner := NewToolRunner(handler, "", nil)
 
 	res, err := runner.Run(context.Background(), "find_code", map[string]any{
 		"query":   "main",
@@ -85,10 +85,10 @@ func TestMCPRunnerNilLoggerUsesDiscard(t *testing.T) {
 	}
 }
 
-func TestMCPRunnerUnknownToolErrors(t *testing.T) {
+func TestToolRunnerUnknownToolErrors(t *testing.T) {
 	t.Parallel()
 
-	runner := NewMCPRunner(http.NewServeMux(), "", nil)
+	runner := NewToolRunner(http.NewServeMux(), "", nil)
 
 	_, err := runner.Run(context.Background(), "definitely_not_a_tool", nil)
 	if err == nil {

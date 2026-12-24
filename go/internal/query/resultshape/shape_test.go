@@ -4,7 +4,6 @@
 package resultshape
 
 import (
-	"context"
 	"strings"
 	"testing"
 )
@@ -32,15 +31,5 @@ func TestOrDual(t *testing.T) {
 	}
 	if OrDual(Mode("bogus")) != Dual || OrDual(Mode("Structured")) != Dual {
 		t.Fatal("OrDual must map any value that is not exactly dual or structured to Dual")
-	}
-}
-
-func TestContextCarrier(t *testing.T) {
-	t.Parallel()
-	if _, ok := FromContext(context.Background()); ok {
-		t.Fatal("empty context reported a shape")
-	}
-	if got, ok := FromContext(WithOverride(context.Background(), Structured)); !ok || got != Structured {
-		t.Fatalf("FromContext = (%q, %v), want structured", got, ok)
 	}
 }

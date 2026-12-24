@@ -11,13 +11,13 @@ import (
 	"testing"
 )
 
-// BenchmarkMCPRunnerCredentialBinding compares the existing header-only runner
+// BenchmarkToolRunnerCredentialBinding compares the existing header-only runner
 // path with a captured request using the same in-process response and token.
-func BenchmarkMCPRunnerCredentialBinding(b *testing.B) {
+func BenchmarkToolRunnerCredentialBinding(b *testing.B) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, `{"data":null,"truth":null,"error":null}`)
 	})
-	runner := NewMCPRunner(handler, "Bearer caller", nil)
+	runner := NewToolRunner(handler, "Bearer caller", nil)
 	args := map[string]any{"query": "x", "repo_id": "r"}
 	outer := httptest.NewRequest(http.MethodPost, "/api/v0/ask", nil)
 	outer.Header.Set("Authorization", "Bearer caller")

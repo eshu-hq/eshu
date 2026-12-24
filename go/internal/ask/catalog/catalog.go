@@ -66,8 +66,8 @@ type Entry struct {
 	Cost CostClass
 	// Intents are the curated phrases copied from the Annotation overlay by
 	// Annotate. An annotated MCP tool holds 3 to 8 phrases; an API route, or an
-	// entry before Annotate, holds none. Treat the slice as read-only: Entries
-	// returns shallow copies that share it.
+	// entry before Annotate, holds none. Treat the slice as read-only: the
+	// catalog copies that expose entries share it.
 	Intents []string
 	// Canonical is the overlay's preferred-in-family flag, copied by Annotate.
 	// One MCP tool per family sets it; it is false for routes and unfamilied tools.
@@ -138,13 +138,6 @@ func (c *Catalog) sort() {
 	})
 }
 
-// Entries returns a sorted copy of the catalog entries.
-func (c *Catalog) Entries() []Entry {
-	out := make([]Entry, len(c.entries))
-	copy(out, c.entries)
-	return out
-}
-
 // Annotate applies the curated overlay onto the catalog entries in place. An
 // entry with no overlay match keeps the conservative BackendUnknown/CostHigh
 // defaults and is reported by Unannotated.
@@ -213,7 +206,8 @@ func costRank(c CostClass) int {
 // CheapestFirst returns the entries ordered cheapest cost first, ties broken by
 // (Kind, Name). This is the planner's default preference order.
 func (c *Catalog) CheapestFirst() []Entry {
-	out := c.Entries() // already (Kind, Name) sorted
+	out := make([]Entry, len(c.entries))
+	copy(out, c.entries) // already (Kind, Name) sorted
 	sort.SliceStable(out, func(i, j int) bool {
 		return costRank(out[i].Cost) < costRank(out[j].Cost)
 	})

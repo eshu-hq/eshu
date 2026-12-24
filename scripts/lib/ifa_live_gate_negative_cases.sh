@@ -101,7 +101,7 @@ ifa_live_gate_negative_seams=(
 	'go/internal/parser/registry.go'
 	'go/internal/query/openapi/spec.go'
 	'go/internal/telemetry/instruments.go'
-	'go/internal/mcp/server.go'
+	'go/internal/query/toolcatalog/catalog.go'
 	'go/internal/ifa/saturation/saturation.go'
 	'go/internal/ifa/throughput/throughput.go'
 	'scripts/lib/live-gate-lock.sh'

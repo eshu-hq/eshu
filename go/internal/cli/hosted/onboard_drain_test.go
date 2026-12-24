@@ -11,7 +11,7 @@ import (
 
 // TestStarterPlaybooksDrainsQueryImport pins the onboarding artifact seam
 // after the #9669 row-3 drain: starter workflows project the playbook
-// catalog leaf (the same catalog query.PlaybookCatalog forwards), never the
+// catalog leaf directly, never the
 // handler package. The catalog is the single source of truth for
 // first-class starter workflows, so an empty projection fails here instead
 // of shipping an artifact with no starter workflows.
