@@ -24,8 +24,6 @@ never through a Go import.
   `gcp:<parent_kind>:<parent_id>:<asset_family>:<content_family>:<location_bucket>`.
 - `AssetTypeFamily` - the bounded service family for a CAI asset type.
 - `LocationBucket` - the normalized location bucket (`global` when blank).
-- `ProjectIDFromFullName` - the project id segment of a CAI full resource
-  name.
 - `CollectorKind` - the durable `gcp` collector-kind value.
 
 ## Invariants

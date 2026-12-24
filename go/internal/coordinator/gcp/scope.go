@@ -86,22 +86,3 @@ func LocationBucket(location string) string {
 	}
 	return strings.ToLower(trimmed)
 }
-
-// ProjectIDFromFullName extracts the project id segment from a Cloud Asset
-// Inventory full resource name such as
-// "//compute.googleapis.com/projects/my-project/zones/.../instances/vm-1".
-// It returns an empty string when the full resource name carries no projects
-// segment.
-func ProjectIDFromFullName(fullName string) string {
-	trimmed := strings.TrimSpace(fullName)
-	if trimmed == "" {
-		return ""
-	}
-	segments := strings.Split(trimmed, "/")
-	for i := 0; i < len(segments)-1; i++ {
-		if segments[i] == "projects" {
-			return segments[i+1]
-		}
-	}
-	return ""
-}

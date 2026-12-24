@@ -36,20 +36,6 @@ func TestNormalizeLocationBucket(t *testing.T) {
 	}
 }
 
-func TestProjectIDFromFullName(t *testing.T) {
-	cases := map[string]string{
-		"//compute.googleapis.com/projects/my-project/zones/us-central1-a/instances/vm-1": "my-project",
-		"//storage.googleapis.com/projects/_/buckets/my-bucket":                           "_",
-		"//cloudresourcemanager.googleapis.com/projects/host-proj":                        "host-proj",
-		"//example.com/locations/global/things/x":                                         "",
-	}
-	for name, want := range cases {
-		if got := ProjectIDFromFullName(name); got != want {
-			t.Fatalf("ProjectIDFromFullName(%q) = %q, want %q", name, got, want)
-		}
-	}
-}
-
 func TestDeriveScopeID(t *testing.T) {
 	got := DeriveScopeID(ParentScopeProject, "my-project", "compute", "metadata", "us-central1")
 	want := "gcp:project:my-project:compute:metadata:us-central1"

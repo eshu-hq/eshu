@@ -3,10 +3,7 @@
 
 package tfstate
 
-import (
-	"fmt"
-	"strings"
-)
+import "fmt"
 
 const candidatePlanningIDPrefix = "terraform_state_candidate:"
 
@@ -17,10 +14,4 @@ func CandidatePlanningID(candidate DiscoveryCandidate) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("%s%s:%s", candidatePlanningIDPrefix, candidate.State.BackendKind, locatorHash(candidate.State)), nil
-}
-
-// IsCandidatePlanningID reports whether id uses the pre-read Terraform-state
-// candidate planning identity namespace.
-func IsCandidatePlanningID(id string) bool {
-	return strings.HasPrefix(strings.TrimSpace(id), candidatePlanningIDPrefix)
 }

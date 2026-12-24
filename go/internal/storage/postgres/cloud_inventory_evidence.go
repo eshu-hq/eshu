@@ -89,9 +89,8 @@ type cloudInventorySourceFactMapping struct {
 	// provider identity (rawIdentity, the same value cloudInventoryRecordFromRow
 	// already reads from the SQL COALESCE) when accountIDKey's payload value is
 	// blank. Only GCP sets this: full_resource_name embeds "projects/<id>/" for
-	// any project-scoped asset (the same segment
-	// go/internal/coordinator/gcp.ProjectIDFromFullName derives at emission
-	// time into project_id in the common case), so a blank project_id key can
+	// any project-scoped asset (the same segment the collector derives at
+	// emission time into project_id in the common case), so a blank project_id key can
 	// still often be recovered here even when the collector's own derivation
 	// somehow didn't populate it. It does NOT close every gap: an asset whose
 	// full_resource_name has no "projects/" segment at all (an org- or
