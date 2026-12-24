@@ -327,11 +327,8 @@ func isTimeType(goType types.Type) bool {
 }
 
 func isNilableType(goType types.Type) bool {
-	if _, ok := types.Unalias(goType).(*types.Pointer); ok {
-		return true
-	}
 	switch goType.Underlying().(type) {
-	case *types.Slice, *types.Map:
+	case *types.Pointer, *types.Slice, *types.Map:
 		return true
 	}
 	return false

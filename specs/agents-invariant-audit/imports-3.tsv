@@ -273,10 +273,10 @@ f2da96ccad	not-a-ban	`/readyz` only checks the current migration receipt, core s
 c656d5e5ee	ban	internal/telemetry
 25da26f530	not-a-ban	Adding derivation to the snapshot creates a two-pass dependency that is hard to test.
 de4f4915fd	ban	internal/status @siblings !internal/status/shared
-22cd8cb131	ban	nonstd !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/changedsince !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/generation !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/shared
+22cd8cb131	ban	from:internal/status/changedsince nonstd !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/changedsince ; from:internal/status/generation nonstd !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/generation ; from:internal/status/shared nonstd !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/shared
 1f7ab249f5	not-a-ban	Unlike the other six leaves, no function here is called from root `status.go`/`json.go`/`report.go` today — `internal/query/freshness` is the only real consumer, importing this package's types directl
 b5871a8aa1	ban	internal/status @siblings !internal/status/shared
-4d8cb0535b	ban	nonstd !internal/status/shared !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/cloud !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/queue
+4d8cb0535b	ban	from:internal/status/cloud nonstd !internal/status/shared !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/cloud ; from:internal/status/queue nonstd !internal/status/shared !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/queue
 dbd3ba95c4	ban	internal/status @siblings !internal/status/cloud !internal/status/shared
 ae1d5c00e2	ban	internal/status
 9b091cb469	ban	internal/collector/...
