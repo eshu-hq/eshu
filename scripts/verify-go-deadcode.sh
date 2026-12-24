@@ -259,9 +259,9 @@ watch_memory() {
     kill -0 "${parent}" 2>/dev/null || exit 0
     cur="$(mem_available_mib)"
     if [ -n "${cur}" ] && [ "${cur}" -lt "${min}" ]; then min="${cur}"; fi
-    printf '%s' "${min}" >"${mem_min_file}"
+    printf '%s' "${min}" >"${mem_min_file}.tmp" && mv -f "${mem_min_file}.tmp" "${mem_min_file}"
     swap="$(meminfo_mib SwapFree)"
-    printf '%s %s %s' "${cur:-0}" "${swap:-0}" "${min}" >"${mem_last_file}"
+    printf '%s %s %s' "${cur:-0}" "${swap:-0}" "${min}" >"${mem_last_file}.tmp" && mv -f "${mem_last_file}.tmp" "${mem_last_file}"
     tick=$((tick + 1))
     if [ "${tick}" -ge "${mem_interval}" ]; then
       tick=0
