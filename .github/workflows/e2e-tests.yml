@@ -103,18 +103,18 @@ jobs:
           LDFLAGS="-X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${VERSION}"
           CGO_ENABLED=1 go build -ldflags "${LDFLAGS}" -o "${BIN_DIR}/eshu-bootstrap-index" ./cmd/bootstrap-index
           CGO_ENABLED=1 go build -ldflags "${LDFLAGS}" -o "${BIN_DIR}/eshu-ingester" ./cmd/ingester
-          # D13: the in-tree ./cmd/api relay is gone. eshu-api builds from
-          # satellite source at the frozen cutover SHA (no satellite release
-          # carries the full surface yet). stdlib-only: CGO off, no LDFLAGS
-          # Version stamping (the satellite has no buildinfo package).
-          ESHU_API_REF="${ESHU_API_REF:-c041d7ec95e41cba1c9874c8dc098af6a2f994f8}"
+          # #11453/#13260: the in-tree API is gone. eshu-api builds from the
+          # pinned standalone satellite commit (CGO_ENABLED=1 is required for
+          # tree-sitter parser bindings pulled in via coreserve; CGO_CFLAGS
+          # sets -std=gnu17 at workflow env level).
+          ESHU_API_REF="${ESHU_API_REF:-43c8420496463f3c0f896f86cb04b671a64eedf9}"
           rm -rf "${RUNNER_TEMP}/eshu-api-src"
           git init -q "${RUNNER_TEMP}/eshu-api-src"
           git -C "${RUNNER_TEMP}/eshu-api-src" remote add origin https://github.com/eshu-hq/eshu-api.git
           git -C "${RUNNER_TEMP}/eshu-api-src" fetch --depth 1 origin "${ESHU_API_REF}"
           git -C "${RUNNER_TEMP}/eshu-api-src" checkout -q FETCH_HEAD
           echo "eshu-api ${ESHU_API_REF} resolved to $(git -C "${RUNNER_TEMP}/eshu-api-src" rev-parse HEAD)"
-          CGO_ENABLED=0 go -C "${RUNNER_TEMP}/eshu-api-src" build -trimpath -ldflags "-s -w" -o "${BIN_DIR}/eshu-api" ./cmd/eshu-api
+          CGO_ENABLED=1 go -C "${RUNNER_TEMP}/eshu-api-src" build -trimpath -ldflags "-s -w" -o "${BIN_DIR}/eshu-api" ./cmd/eshu-api
           CGO_ENABLED=1 go build -ldflags "${LDFLAGS}" -o "${BIN_DIR}/eshu-reducer" ./cmd/reducer
 
       - name: Start Docker-backed graph and Postgres
@@ -181,18 +181,15 @@ jobs:
           eshu-bootstrap-index
 
       - name: Verify API health
-        # D13: the in-tree API is gone; this probes the satellite binary
-        # built above. No core exists in this workflow, so /readyz must fail
-        # closed (503, no Retry-After); /health stays 200 credential-free.
-        # Query-truth proof lives in the satellite repo and the cutover lane.
+        # #11453/#13260: the in-tree API is gone; this probes the standalone
+        # eshu-api satellite built above. Standalone eshu-api takes no
+        # --core-base-url flag and serves /health and /readyz credential-free.
         run: |
-          eshu-api --core-base-url=http://127.0.0.1:9 &
+          eshu-api &
           API_PID=$!
           sleep 3
           curl -fsS http://localhost:8080/health
-          code="$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:8080/readyz)"
-          test "${code}" = "503" || { echo "readyz=${code}, want 503"; exit 1; }
-          if curl -sSI http://localhost:8080/readyz | grep -qi 'retry-after'; then echo "readyz must not send Retry-After"; exit 1; fi
+          curl -fsS http://localhost:8080/readyz
           kill $API_PID || true
 
       - name: Tear down Docker services

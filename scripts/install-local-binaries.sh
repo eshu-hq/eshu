@@ -74,19 +74,20 @@ main() {
     CGO_ENABLED=0 go -C "$MCP_SRC_DIR" build -trimpath -o "$INSTALL_DIR/eshu-mcp-server" ./cmd/eshu-mcp
     rm -rf "$MCP_SRC_DIR"
 
-    # #11453/#13260: the HTTP API server lives in the eshu-api satellite. The
-    # installer builds the pinned satellite release under `eshu-api`.
-    # ESHU_API_REF pins the promoted build commit (a sha tag has no git ref,
-    # so fetch it by SHA); override only to measure another satellite build.
-    # The satellite release builds with CGO_ENABLED=0.
-    : "${ESHU_API_REF:=4565809840f689d552d2674a771e28a35326359c}"
+    # #11453/#13260: the HTTP API server lives in the standalone eshu-api
+    # satellite. The installer builds the pinned satellite release under
+    # `eshu-api`. ESHU_API_REF pins the promoted build commit (a sha tag has
+    # no git ref, so fetch it by SHA); override only to measure another
+    # satellite build. CGO_ENABLED=1 is required for the tree-sitter parser
+    # bindings pulled in via coreserve (CGO_CFLAGS exported above).
+    : "${ESHU_API_REF:=43c8420496463f3c0f896f86cb04b671a64eedf9}"
     API_SRC_DIR="$(mktemp -d)"
     git init -q "$API_SRC_DIR"
     git -C "$API_SRC_DIR" remote add origin https://github.com/eshu-hq/eshu-api.git
     git -C "$API_SRC_DIR" fetch --depth 1 origin "$ESHU_API_REF"
     git -C "$API_SRC_DIR" checkout -q FETCH_HEAD
     echo "eshu-api $ESHU_API_REF resolved to $(git -C "$API_SRC_DIR" rev-parse HEAD)"
-    CGO_ENABLED=0 go -C "$API_SRC_DIR" build -trimpath -o "$INSTALL_DIR/eshu-api" ./cmd/eshu-api
+    CGO_ENABLED=1 go -C "$API_SRC_DIR" build -trimpath -o "$INSTALL_DIR/eshu-api" ./cmd/eshu-api
     rm -rf "$API_SRC_DIR"
 
     echo "Installed Eshu binaries to $INSTALL_DIR"

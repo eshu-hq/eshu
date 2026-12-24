@@ -12,8 +12,8 @@ import (
 )
 
 // TestBootstrapLocalIdentityEnvSeededSetsMustChangePassword proves the
-// env-seeded bootstrap path (go/cmd/api/seed_initial_admin.go
-// seedBootstrapAdminFromEnv) threads MustChangePassword=true all the way
+// env-seeded bootstrap path (go/cmd/core-api/seed.go
+// seedCoreBootstrapAdminFromEnv) threads MustChangePassword=true all the way
 // through BootstrapLocalIdentity into the credential INSERT (issue #4976).
 func TestBootstrapLocalIdentityEnvSeededSetsMustChangePassword(t *testing.T) {
 	t.Parallel()

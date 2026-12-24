@@ -56,7 +56,7 @@ const (
 // appender from the Postgres handle the caller supplies. appender is nil only when db
 // is nil (defensive; every real call site always has an open connection),
 // matching every other governance-audit call site in this codebase (see
-// go/cmd/core-api/seed_audit.go's auditBootstrapModeChoice), which
+// go/cmd/core-api/seed_audit.go's auditCoreBootstrapModeChoice), which
 // never fails the primary operation because audit wiring is unavailable.
 // Returns GovernanceAuditAppender, the CLI-local audit interface declared
 // above: credential.go hashes with its own CLI-local identityHash, so no
@@ -72,7 +72,7 @@ func newAdminCredentialAuditAppender(database db.ExecQueryer) GovernanceAuditApp
 // auditBootstrapCredentialRetrieved records a retrieval attempt of the
 // one-time bootstrap admin credential via `eshu admin initial-credential`,
 // success or failure — mirroring go/cmd/core-api/seed_audit.go's
-// auditBootstrapCredentialGenerated, which audits both outcomes of its own
+// auditCoreBootstrapCredentialGenerated, which audits both outcomes of its own
 // operation, not only success. Retrieval is repeatable until the
 // credential's first login consumes it, so that an attempt happened, when,
 // and whether it succeeded must all be durably recorded (epic #4962

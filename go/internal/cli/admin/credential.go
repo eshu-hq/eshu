@@ -48,10 +48,11 @@ const (
 )
 
 // BootstrapCredentialPayload is the plaintext bundle sealed inside the
-// bootstrap credential envelope. It mirrors go/cmd/core-api/seed.go's
-// bootstrapCredentialPayload JSON shape; that file is in `package main` and
-// cannot be imported, so this struct's field tags must stay byte-for-byte
-// identical to the sealing side's.
+// bootstrap credential envelope. It mirrors the anonymous struct
+// (`username`, `password`, `recovery_code`) sealed in
+// go/cmd/core-api/seed.go (seedCoreBootstrapAdminGenerated); that file is
+// in `package main` and cannot be imported, so this struct's JSON field
+// tags must stay byte-for-byte identical to the sealing side's.
 type BootstrapCredentialPayload struct {
 	Username     string `json:"username"`
 	Password     string `json:"password"`
@@ -356,7 +357,7 @@ func identityHash(value string) string {
 // newLocalIdentityFactorID returns a fresh opaque MFA factor identifier for
 // the recovery-code factor a reset re-enrolls (issue #5602), matching the
 // "id_<32 hex chars>" shape go/cmd/core-api/seed.go's
-// newBootstrapID uses for every other bootstrap-identity primary key. That
+// newCoreBootstrapID uses for every other bootstrap-identity primary key. That
 // file is in `package main` and cannot be imported (see
 // BootstrapCredentialPayload's doc comment above), so this is a small
 // independent implementation of the same shape.

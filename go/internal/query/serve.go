@@ -232,8 +232,8 @@ func mountCoreReadiness(mux *http.ServeMux, db *sql.DB, verifyGraph func(context
 // MountCoreMux registers the full serving surface on a bare mux: every
 // APIRouter route plus the backend-gated /readyz probe. /health comes from
 // APIRouter.Mount (shallow process check). No auth here: NewCoreServeMux
-// wraps the result in the middleware chain, and the frozen served-method
-// test probes this bare mux directly.
+// wraps the result in the middleware chain, while NewCoreTestMux exposes
+// this bare mux directly for route-registration and probe tests.
 func MountCoreMux(mux *http.ServeMux, router *APIRouter, db *sql.DB, verifyGraph func(context.Context) error) {
 	router.Mount(mux)
 	mountCoreReadiness(mux, db, verifyGraph)
@@ -265,8 +265,8 @@ func WrapCoreAuth(next http.Handler, deps CoreServeDeps) http.Handler {
 
 // NewCoreServeMux builds the production serving mux: full handler wiring,
 // extra cycle-forced mounts, the backend-gated probe, and the auth chain.
-// The returned handler answers the whole frozen served-method set from
-// stores directly; it never dials another API backend (no-loop invariant).
+// The returned handler answers every registered query route from stores
+// directly; it never dials another API backend (no-loop invariant).
 func NewCoreServeMux(deps CoreServeDeps) (http.Handler, error) {
 	if _, err := readcache.ConfigFromEnv(getenvOrFunc(deps.Getenv)); err != nil {
 		return nil, fmt.Errorf("configure query read cache: %w", err)
@@ -286,11 +286,11 @@ func NewCoreServeMux(deps CoreServeDeps) (http.Handler, error) {
 }
 
 // NewCoreTestMux builds the bare serving mux (no auth, no live backends)
-// for the frozen served-method test. Every handler is non-nil so every
-// frozen path registers; stores stay nil because the test probes mux
-// registration (405 on bogus method) without executing handlers. The ask
-// engine lives in the binary (import cycle), so the test mounts the
-// default-off handler itself, mirroring main's extras.
+// for route-registration and readiness tests. Every handler is non-nil so
+// every route registers; stores stay nil for tests that inspect mux
+// registration or readiness verdicts without executing store-backed
+// handlers. The ask engine lives in the caller (import cycle), so this
+// helper mounts the default-off AskHandler itself.
 func NewCoreTestMux() (*http.ServeMux, error) {
 	router, err := BuildCoreRouter(CoreServeDeps{Profile: ProfileProduction})
 	if err != nil {

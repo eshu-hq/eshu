@@ -22,7 +22,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/golden-corpus-git.sh"
 # ESHU_MCP_REF and ESHU_API_REF pin the satellite releases whose serving
 # binaries the gates run after in-tree retirement (#9670, #11453, #13260).
 : "${ESHU_MCP_REF:=v0.2.18}"
-: "${ESHU_API_REF:=4565809840f689d552d2674a771e28a35326359c}"
+: "${ESHU_API_REF:=43c8420496463f3c0f896f86cb04b671a64eedf9}"
 
 # build_satellite_bin clones the satellite at ESHU_MCP_REF and builds
 # ./cmd/eshu-mcp as ${bin_dir}/eshu-mcp-server. The satellite replaced the
@@ -52,7 +52,8 @@ build_satellite_api_bin() {
 	golden_corpus_git -C "${src_dir}" fetch --depth 1 origin "${ESHU_API_REF}" || die "fetch eshu-api ${ESHU_API_REF} failed"
 	golden_corpus_git -C "${src_dir}" checkout -q FETCH_HEAD || die "checkout eshu-api ${ESHU_API_REF} failed"
 	echo "eshu-api ${ESHU_API_REF} resolved to $(git -C "${src_dir}" rev-parse HEAD)"
-	CGO_ENABLED=0 go -C "${src_dir}" build -trimpath -o "${bin_dir}/eshu-api" ./cmd/eshu-api \
+	eshu_export_cgo_cflags
+	CGO_ENABLED=1 go -C "${src_dir}" build -trimpath -o "${bin_dir}/eshu-api" ./cmd/eshu-api \
 		|| die "build satellite api ${ESHU_API_REF} failed"
 }
 

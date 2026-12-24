@@ -148,7 +148,7 @@ services:
     restart: on-failure
 
   eshu:
-    command: ["/usr/local/bin/eshu-api", "--core-base-url=http://core-api:8080"]
+    command: ["/usr/local/bin/eshu-api"]
     depends_on:
       core-api:
         condition: service_started
