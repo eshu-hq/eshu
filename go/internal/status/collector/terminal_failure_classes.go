@@ -89,10 +89,8 @@ var registryFailureClasses = []string{
 //     (extracted eshu-hq/eshu-collector-jira satellite's source, formerly
 //     collector/jira/source.go) over sdk.StatusPolicy for 401 and 403, 404,
 //     and 410.
-//   - aws: permission_denied, unsupported_permission, stale_fence (the
-//     extracted satellite eshu-hq/eshu-collector-aws-cloud's scanner failure
-//     vocabulary, persisted through
-//     storage/postgres/cloud/aws/scan_status_types.go).
+//   - aws: permission_denied, unsupported_permission, stale_fence
+//     (eshu-hq/eshu-collector-aws-cloud; storage/postgres/cloud/aws/scan_status_types.go).
 //   - oci_registry, sbom_attestation: registryFailureClasses.
 //   - package_registry: registryFailureClasses plus
 //     registry_metadata_too_large (the extracted package-registry
