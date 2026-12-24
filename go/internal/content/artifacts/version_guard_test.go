@@ -35,7 +35,7 @@ import (
 var extractorPins = []extractorPin{
 	{
 		Version:      1,
-		CorpusDigest: "eaf25c3aafb3bdd9543b74e8ec7e75f5c55b54b491ee37e083ea6c75f7295a9e",
+		CorpusDigest: "251a894dd4bf7827db18f6970831762af09330f3657527ed107ad067b5dd1ba1",
 		OutputDigest: "badfc9c31e94cb891ab26f26f7b722b2db917582c974a17466239d144b028577",
 		Window:       hydrationWindow{ListLimit: 5000, AllowanceWholeWindow: -1},
 	},

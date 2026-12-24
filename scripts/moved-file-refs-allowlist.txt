@@ -381,3 +381,9 @@ sdk/go/factschema/CHANGELOG.md:docs/internal/design/advisory-intelligence-correl
 
 # Released changelog entry citing a shipped closed-issue design spec (#11680); historical release notes are kept verbatim.
 CHANGELOG.md:docs/internal/design/391-observability-coverage-correlation.md
+
+# #13256: the comment names the GCP extractor registry this branch deleted.
+# The referencing file is deleted wholesale by sibling Leaf 1A (#13255),
+# which owns the awscloud tree; editing it here would collide with that
+# leaf. The reference dies with the file in 1A.
+go/internal/collector/awscloud/extractor.go:go/internal/collector/gcpcloud/extractor/registry.go

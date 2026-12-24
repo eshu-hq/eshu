@@ -2267,7 +2267,7 @@ lists everything a re-pin carries.
   (https://developer.hashicorp.com/terraform/language/backend/local) —
   produced no config-side `DiscoveryCandidate` at all:
   `EvaluateBackendConfig`/`backendConfigCandidate`
-  (`go/internal/collector/terraformstate/backend_config.go`) only derived a
+  (`go/internal/tfstate/backend_config.go`) only derived a
   candidate for `s3` backends, so every drift candidate for a local backend
   was rejected with `failure_class: no_config_repo_owns_backend`, with or
   without an explicit `path`. `backendConfigCandidate` now also derives a
@@ -2359,7 +2359,7 @@ lists everything a re-pin carries.
   has no way to reproduce or observe that path. Applying "the same" default
   here would mean guessing a working directory Eshu cannot see, which the
   correlation-truth rules forbid without stronger evidence. Left unchanged:
-  `go/internal/collector/terraformstate/source_terragrunt.go`'s
+  `go/internal/tfstate/terragrunt_candidate.go`'s
   `terragruntRemoteStateLocalCandidate` continues to require an explicit,
   literal, absolute `path` for its (separately security-gated, operator-approval-required)
   local-state-reading candidate; the ownership-join path never modeled
@@ -2427,7 +2427,7 @@ lists everything a re-pin carries.
     `terraform_config_state_drift.go` call-site row and a dedicated row for
     the new `terraform_config_state_drift_unresolved_owner.go` file). Also
     closed a stale X1 gap surfaced while adding this row: an earlier commit
-    on this branch (`go/internal/collector/terraformstate/backend_config_local.go`)
+    on this branch (`go/internal/tfstate/backend_config_local.go`)
     had landed without its own X1 coverage row; added a
     `No-Observability-Change:` row for it in the same change. Verified with
     `bash scripts/test-verify-telemetry-coverage.sh` (15/15) and
@@ -2553,7 +2553,7 @@ lists everything a re-pin carries.
   is the repo owner's to run, not restated as proven here.
   For the first failure: built an offline reproduction
   (`TestEvaluateBackendConfigLocalBackendThroughRealParser`,
-  `go/internal/collector/terraformstate/backend_config_local_parser_integration_test.go`)
+  `go/internal/tfstate/backend_config_local_parser_integration_test.go`)
   that parses the real fixture `.tf` content with the real
   `go/internal/parser/hcl` package and feeds the result straight into
   `EvaluateBackendConfig` -- no hand-built row, unlike every pre-existing
@@ -2914,8 +2914,6 @@ lists everything a re-pin carries.
   different resources): checked, not assumed, that this collision can only
   threaten the STATE side of a pairing -- the HCL parser routes `data`
   blocks into a separate `terraform_data_sources` bucket the drift loader's
-  config-side query never reads, but the collector's `resourceAddress`
-  (`internal/collector/terraformstate/identity.go`) does prefix `"data."`
   config-side query never reads, but the satellite
   `eshu-hq/eshu-collector-terraform-state` parser's `resourceAddress`
   does prefix `"data."`
@@ -2952,7 +2950,6 @@ lists everything a re-pin carries.
   Config-side rows never carry one (the parser has no per-instance
   information, only a static resource block), while state-side rows for a
   `count`/`for_each` resource ALWAYS do
-  (`internal/collector/terraformstate/identity.go` appends `[index:<N>]` or
   (the satellite `eshu-hq/eshu-collector-terraform-state` parser's
   `resourceAddress` appends `[index:<N>]` or
   `[key:<hash>]`). So a config-only `aws_instance.web` could never equal a
