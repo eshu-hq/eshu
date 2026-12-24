@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/testutil/toolprobe"
@@ -245,6 +246,40 @@ func TestResolveNeverForwardsFields(t *testing.T) {
 		_, inBody := req.Body["fields"]
 		if inQuery || inBody {
 			t.Fatalf("Resolve(%s) forwarded fields: query=%v body=%v", name, req.Query, req.Body)
+		}
+	}
+}
+
+// TestResolveFieldsValidation pins the sibling F4 rule: a valid "fields"
+// array (or null) is accepted and stripped, never forwarded; a malformed
+// "fields" value (non-array, non-string element, invalid path) is rejected
+// with an error naming the tool instead of being silently dropped.
+func TestResolveFieldsValidation(t *testing.T) {
+	t.Parallel()
+	for _, valid := range []any{nil, []string{"name"}, []any{"name", "metadata.kind"}, []any{}} {
+		req, err := Resolve("find_code", map[string]any{"query": "x", "fields": valid})
+		if err != nil {
+			t.Errorf("Resolve(fields=%#v) error = %v, want accepted", valid, err)
+			continue
+		}
+		if _, ok := req.Query["fields"]; ok {
+			t.Errorf("Resolve(fields=%#v) forwarded fields into Query", valid)
+		}
+		if _, ok := req.Body["fields"]; ok {
+			t.Errorf("Resolve(fields=%#v) forwarded fields into Body", valid)
+		}
+	}
+	for _, malformed := range []any{42, true, "name", map[string]any{"name": true}, []any{42}, []any{""}, []any{"a..b"}} {
+		_, err := Resolve("find_code", map[string]any{"query": "x", "fields": malformed})
+		if err == nil {
+			t.Errorf("Resolve(fields=%#v) error = nil, want rejection", malformed)
+			continue
+		}
+		if !errors.Is(err, ErrInvalidFields) {
+			t.Errorf("Resolve(fields=%#v) error = %v, want ErrInvalidFields", malformed, err)
+		}
+		if !strings.Contains(err.Error(), "find_code") {
+			t.Errorf("Resolve(fields=%#v) error = %v, want it to name the tool", malformed, err)
 		}
 	}
 }
