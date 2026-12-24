@@ -57,3 +57,23 @@ func TestRenderedReferenceCarriesNoTrackerReferences(t *testing.T) {
 		}
 	}
 }
+
+// TestRenderedReferenceCarriesNoDanglingPlanningFragments catches a
+// parenthetical that survives tracker stripping as a bare planning verb, such
+// as "(wires the derive)" left behind by "(#8155 PR3b-2c-2 wires the derive)",
+// and any parenthetical emptied down to nothing.
+func TestRenderedReferenceCarriesNoDanglingPlanningFragments(t *testing.T) {
+	t.Parallel()
+	dangling := regexp.MustCompile(`(?i)\((?:wires|adds|lands|introduced|introduces|ships|follows)\b[^()]*\)|\(\s*[,;/]?\s*\)`)
+	pages, err := Default().RenderPages()
+	if err != nil {
+		t.Fatalf("render reference pages: %v", err)
+	}
+	for _, page := range pages {
+		for _, loc := range dangling.FindAllStringIndex(page.Content, -1) {
+			start := max(loc[0]-40, 0)
+			end := min(loc[1]+40, len(page.Content))
+			t.Errorf("%s carries a dangling planning parenthetical: %q", page.Path, page.Content[start:end])
+		}
+	}
+}
