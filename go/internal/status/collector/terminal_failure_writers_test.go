@@ -258,6 +258,9 @@ func TestBoundedFailureClassesMatchTheCollectorWriters(t *testing.T) {
 	check(scope.CollectorVulnerabilityIntelligence, declared(t, "vulnsource", namePrefix("ErrorClass"), nil))
 	check(scope.CollectorScannerWorker, declared(t, "collector/scannercomponent", typedAs("FailureClass"), nil))
 
+	if got := methodCount(t, "tfstate", "FailureClass"); got != 1 {
+		t.Errorf("tfstate declares %d FailureClass methods, want 1; tie the new class here", got)
+	}
 	check(scope.CollectorTerraformState, []string{tfstate.WaitingOnGitGenerationError{}.FailureClass()})
 
 	// The SDK holds the five provider classes plus the Jira policy classes.

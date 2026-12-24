@@ -54,7 +54,6 @@ func bucketAuditTable() []bucketAuditEntry {
 
 		// ---- collector fetch histograms ----
 		{MetricName: "eshu_dp_oci_registry_scan_duration_seconds", Buckets: []float64{0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120}},
-		{MetricName: "eshu_dp_kubernetes_list_duration_seconds", Buckets: []float64{0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120}},
 		{MetricName: "eshu_dp_dependency_list_duration_seconds", Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}},
 		{MetricName: "eshu_dp_manifest_dependency_list_duration_seconds", Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}, Note: "same sub-second store-read shape as the dependency list"},
 		{MetricName: "eshu_dp_package_registry_observe_duration_seconds", Buckets: []float64{0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60}},
@@ -169,7 +168,6 @@ func bucketAuditTable() []bucketAuditEntry {
 		// ---- count / size histograms (non-_seconds) ----
 		{MetricName: "eshu_dp_reducer_input_invalid_fact_write_batch_size", Buckets: []float64{0, 1, 2, 5, 10, 25, 50, 100, 250, 500}},
 		{MetricName: "eshu_dp_gcp_freshness_fanout_scope_count", Buckets: []float64{1, 2, 4, 8, 16, 32, 64}},
-		{MetricName: "eshu_dp_tfstate_snapshot_bytes", Buckets: []float64{1024, 10240, 102400, 1048576, 10485760, 52428800, 104857600}},
 		{MetricName: "eshu_dp_repository_catalog_load_rows", Buckets: []float64{0, 10, 50, 100, 250, 500, 1000, 2500, 5000, 10000}},
 		{MetricName: "eshu_dp_repository_catalog_load_payload_bytes", Buckets: []float64{1024, 10240, 102400, 1048576, 10485760, 52428800, 104857600, 268435456}},
 		{MetricName: "eshu_dp_scanner_worker_target_count", Buckets: []float64{1, 10, 100, 1000, 10000, 100000}},
