@@ -216,9 +216,8 @@ func TestExtractObservedContainerImages(t *testing.T) {
 
 // TestExtractObservedContainerImagesNeverLeaksNonImageFields mirrors the
 // declared-side security proof for the observed (AWS-reported) container
-// shape, which the ECS collector already carries environment/secrets on
-// (see go/internal/collector/awscloud/service/ecs/scanner.go
-// containerMaps).
+// shape, which the ECS collector satellite already carries environment/secrets
+// on.
 func TestExtractObservedContainerImagesNeverLeaksNonImageFields(t *testing.T) {
 	t.Parallel()
 

@@ -25,8 +25,7 @@ import (
 // image_uri by definition, so an observed side reporting
 // package_type="Image" with no image_uri is unobservable evidence, not
 // absent evidence. It is reachable: when GetFunction returns a nil output the
-// AWS client falls back to the ListFunctions FunctionConfiguration
-// (go/internal/collector/awscloud/service/lambda/awssdk/client.go),
+// AWS satellite falls back to the ListFunctions FunctionConfiguration,
 // which carries PackageType but no Code block, so mapFunction yields
 // PackageType "Image" with an empty ImageURI.
 //

@@ -4,11 +4,8 @@
 package contract
 
 import (
-	"context"
-	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
@@ -67,39 +64,6 @@ func AssertFactShape(t *testing.T, contract CollectorContract, envelopes []facts
 	t.Helper()
 	AssertFactKinds(t, contract, envelopes)
 	AssertRequiredPayloadKeys(t, contract, envelopes)
-}
-
-// ScanFunc is the signature shared by all awscloud service scanners.
-type ScanFunc func(ctx context.Context, boundary awscloud.Boundary) ([]facts.Envelope, error)
-
-// AssertRejectsMismatchedServiceKind asserts that scan rejects a boundary with
-// a non-matching ServiceKind and the error message mentions the kind.
-func AssertRejectsMismatchedServiceKind(t *testing.T, scan ScanFunc, correctBoundary awscloud.Boundary, wrongServiceKind string) {
-	t.Helper()
-	boundary := correctBoundary
-	boundary.ServiceKind = wrongServiceKind
-	_, err := scan(context.Background(), boundary)
-	if err == nil {
-		t.Errorf("scan with service_kind=%q returned nil error, want service kind mismatch", wrongServiceKind)
-		return
-	}
-	if !strings.Contains(strings.ToLower(err.Error()), strings.ToLower(wrongServiceKind)) &&
-		!strings.Contains(strings.ToLower(err.Error()), "service_kind") {
-		t.Errorf("scan error = %v, want reference to %q or service_kind", err, wrongServiceKind)
-	}
-}
-
-// AssertRequiresClient asserts that scan rejects a nil/missing client.
-func AssertRequiresClient(t *testing.T, scan ScanFunc, boundary awscloud.Boundary) {
-	t.Helper()
-	_, err := scan(context.Background(), boundary)
-	if err == nil {
-		t.Errorf("scan with nil client returned nil error, want client-required error")
-		return
-	}
-	if !strings.Contains(strings.ToLower(err.Error()), "client") {
-		t.Errorf("scan error = %v, want client-required message", err)
-	}
 }
 
 // EnvelopeCounts returns a map of fact_kind -> count for diagnostic output.

@@ -11,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud/catalog"
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud/checkpoint"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
@@ -51,14 +49,14 @@ func TestAWSPaginationCheckpointStoreSaveRejectsOlderFence(t *testing.T) {
 
 	database := &awsCheckpointStoreTestDB{execResults: []sql.Result{awsCheckpointRowsResult{rowsAffected: 0}}}
 	store := NewAWSPaginationCheckpointStore(database)
-	err := store.Save(context.Background(), checkpoint.Checkpoint{
+	err := store.Save(context.Background(), Checkpoint{
 		Key:        testAWSCheckpointKey(),
 		PageToken:  "token-1",
 		PageNumber: 2,
 		UpdatedAt:  time.Date(2026, 5, 13, 12, 0, 0, 0, time.UTC),
 	})
-	if !errors.Is(err, checkpoint.ErrStaleFence) {
-		t.Fatalf("Save() error = %v, want ErrStaleFence", err)
+	if !errors.Is(err, ErrCheckpointStaleFence) {
+		t.Fatalf("Save() error = %v, want ErrCheckpointStaleFence", err)
 	}
 	if len(database.execs) != 1 {
 		t.Fatalf("exec count = %d, want 1", len(database.execs))
@@ -131,7 +129,7 @@ func TestAWSPaginationCheckpointStoreRecordsStableEventKinds(t *testing.T) {
 		t.Fatalf("Collect() error = %v, want nil", err)
 	}
 	assertAWSCheckpointCounter(t, rm, map[string]string{
-		telemetry.MetricDimensionService:   catalog.ServiceECR,
+		telemetry.MetricDimensionService:   "ecr",
 		telemetry.MetricDimensionAccount:   "123456789012",
 		telemetry.MetricDimensionRegion:    "us-east-1",
 		telemetry.MetricDimensionOperation: "DescribeImages",
@@ -139,7 +137,7 @@ func TestAWSPaginationCheckpointStoreRecordsStableEventKinds(t *testing.T) {
 		telemetry.MetricDimensionResult:    "success",
 	})
 	assertAWSCheckpointCounter(t, rm, map[string]string{
-		telemetry.MetricDimensionService:   catalog.ServiceECR,
+		telemetry.MetricDimensionService:   "ecr",
 		telemetry.MetricDimensionAccount:   "123456789012",
 		telemetry.MetricDimensionRegion:    "us-east-1",
 		telemetry.MetricDimensionOperation: "all",
@@ -160,13 +158,13 @@ func TestAWSPaginationCheckpointStoreRecordEventAllowsPartialInstruments(t *test
 	store.recordEvent(context.Background(), testAWSCheckpointScope(), "DescribeImages", "save", "success")
 }
 
-func testAWSCheckpointKey() checkpoint.Key {
-	return checkpoint.Key{
-		Scope: checkpoint.Scope{
+func testAWSCheckpointKey() CheckpointKey {
+	return CheckpointKey{
+		Scope: CheckpointScope{
 			CollectorInstanceID: "aws-prod",
 			AccountID:           "123456789012",
 			Region:              "us-east-1",
-			ServiceKind:         catalog.ServiceECR,
+			ServiceKind:         "ecr",
 			GenerationID:        "generation-1",
 			FencingToken:        4,
 		},
@@ -175,7 +173,7 @@ func testAWSCheckpointKey() checkpoint.Key {
 	}
 }
 
-func testAWSCheckpointScope() checkpoint.Scope {
+func testAWSCheckpointScope() CheckpointScope {
 	return testAWSCheckpointKey().Scope
 }
 

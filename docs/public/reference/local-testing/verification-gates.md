@@ -76,10 +76,6 @@ cd go
 
 go test ./internal/collector/terraformstate -count=1 -run TestParseStream_PeakMemoryGate
 
-go test ./internal/collector/awscloud/awsruntime \
-  -run 'TestClaimedSourceRecordsEmissionCounters|TestClaimedSourceRecordsScanStatusWithAPICallStats' \
-  -count=1 -v
-
 go test ./internal/oci/registry ./internal/coordinator/oci/registry -count=1 -v
 
 go test ./internal/packageidentity ./internal/coordinator/registry/package -count=1 -v

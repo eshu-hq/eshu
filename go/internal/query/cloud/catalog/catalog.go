@@ -11,8 +11,8 @@ import (
 
 // Closed provider values served by the catalog and the grouped endpoints.
 const (
-	// ProviderAWS identifies Amazon Web Services catalog entries composed
-	// from the collector awscloud/catalog registry.
+	// ProviderAWS identifies Amazon Web Services catalog entries owned in
+	// aws_snapshot_*.go for facts emitted by eshu-collector-aws-cloud.
 	ProviderAWS = "aws"
 	// ProviderCloudflare identifies Cloudflare catalog entries composed from
 	// the reducer/cloudflare *NodeRow builders.

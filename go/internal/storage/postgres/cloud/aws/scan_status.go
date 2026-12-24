@@ -11,8 +11,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud"
 )
 
 const awsScanStatusSchemaSQL = `
@@ -245,7 +243,7 @@ func (s AWSScanStatusStore) EnsureSchema(ctx context.Context) error {
 }
 
 // StartAWSScan records a running AWS claim before credentials or API calls.
-func (s AWSScanStatusStore) StartAWSScan(ctx context.Context, start awscloud.ScanStatusStart) error {
+func (s AWSScanStatusStore) StartAWSScan(ctx context.Context, start ScanStatusStart) error {
 	if s.database == nil {
 		return fmt.Errorf("aws scan status database is required")
 	}
@@ -266,8 +264,8 @@ func (s AWSScanStatusStore) StartAWSScan(ctx context.Context, start awscloud.Sca
 		start.Boundary.ScopeID,
 		start.Boundary.GenerationID,
 		start.Boundary.FencingToken,
-		awscloud.ScanStatusRunning,
-		awscloud.ScanCommitPending,
+		ScanStatusRunning,
+		ScanCommitPending,
 		startedAt,
 	)
 	if err != nil {
@@ -277,7 +275,7 @@ func (s AWSScanStatusStore) StartAWSScan(ctx context.Context, start awscloud.Sca
 }
 
 // ObserveAWSScan records scanner-side completion evidence for a claim.
-func (s AWSScanStatusStore) ObserveAWSScan(ctx context.Context, observation awscloud.ScanStatusObservation) error {
+func (s AWSScanStatusStore) ObserveAWSScan(ctx context.Context, observation ScanStatusObservation) error {
 	if s.database == nil {
 		return fmt.Errorf("aws scan status database is required")
 	}
@@ -299,7 +297,7 @@ func (s AWSScanStatusStore) ObserveAWSScan(ctx context.Context, observation awsc
 		observation.Boundary.FencingToken,
 		strings.TrimSpace(observation.Status),
 		strings.TrimSpace(observation.FailureClass),
-		awscloud.SanitizeScanStatusMessage(observation.FailureMessage),
+		SanitizeScanStatusMessage(observation.FailureMessage),
 		observation.APICallCount,
 		observation.ThrottleCount,
 		observation.WarningCount,
@@ -317,7 +315,7 @@ func (s AWSScanStatusStore) ObserveAWSScan(ctx context.Context, observation awsc
 }
 
 // CommitAWSScan records the durable fact-commit outcome for a claim.
-func (s AWSScanStatusStore) CommitAWSScan(ctx context.Context, commit awscloud.ScanStatusCommit) error {
+func (s AWSScanStatusStore) CommitAWSScan(ctx context.Context, commit ScanStatusCommit) error {
 	if s.database == nil {
 		return fmt.Errorf("aws scan status database is required")
 	}
@@ -339,7 +337,7 @@ func (s AWSScanStatusStore) CommitAWSScan(ctx context.Context, commit awscloud.S
 		commit.Boundary.FencingToken,
 		strings.TrimSpace(commit.CommitStatus),
 		strings.TrimSpace(commit.FailureClass),
-		awscloud.SanitizeScanStatusMessage(commit.FailureMessage),
+		SanitizeScanStatusMessage(commit.FailureMessage),
 		completedAt,
 	)
 	if err != nil {
@@ -348,7 +346,7 @@ func (s AWSScanStatusStore) CommitAWSScan(ctx context.Context, commit awscloud.S
 	return validateAWSScanStatusMutation(result)
 }
 
-func validateAWSScanBoundary(boundary awscloud.Boundary) error {
+func validateAWSScanBoundary(boundary Boundary) error {
 	switch {
 	case strings.TrimSpace(boundary.CollectorInstanceID) == "":
 		return fmt.Errorf("aws scan status requires collector_instance_id")
@@ -373,7 +371,7 @@ func validateAWSScanStatusMutation(result sql.Result) error {
 		return fmt.Errorf("read AWS scan status mutation result: %w", err)
 	}
 	if rowsAffected == 0 {
-		return awscloud.ErrScanStatusStaleFence
+		return ErrScanStatusStaleFence
 	}
 	return nil
 }

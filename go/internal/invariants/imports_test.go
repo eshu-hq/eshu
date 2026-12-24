@@ -17,7 +17,9 @@ import (
 const repoRoot = "../../.."
 
 // minBans guards against a truncated or emptied ledger passing silently.
-const minBans = 1400
+// Lowered from 1400 -> 1200 in #13255 after the stranded AWS cloud collector
+// tree was deleted and its bans transitioned to gone (1279 enforced bans remain).
+const minBans = 1200
 
 // matches reports whether the import name imported falls under pattern.
 func matches(imported, pattern string) bool {

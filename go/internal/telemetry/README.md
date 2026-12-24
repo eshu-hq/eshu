@@ -296,6 +296,8 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `AWSTagObservationsEmitted` | `eshu_dp_aws_tag_observations_emitted_total` |
 | `AWSFreshnessEvents` | `eshu_dp_aws_freshness_events_total` |
 | `AWSOrgAccessSkipped` | `eshu_dp_aws_org_access_skipped_total` |
+| `AWSScanStatusStaleFence` | `eshu_dp_aws_scan_status_stale_fence_total` |
+| `AWSScanDuration` | `eshu_dp_aws_scan_duration_seconds` |
 | `CrossRepoEvidenceLoaded` | `eshu_dp_cross_repo_evidence_loaded_total` |
 | `CrossRepoEdgesResolved` | `eshu_dp_cross_repo_edges_resolved_total` |
 | `CrossRepoActivationFenced` | `eshu_dp_cross_repo_activation_fenced_total` |

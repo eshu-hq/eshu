@@ -6,35 +6,31 @@ package freshness
 import (
 	"slices"
 	"testing"
-
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud/awsruntime"
-	_ "github.com/eshu-hq/eshu/go/internal/collector/awscloud/awsruntime/bindings"
 )
 
-// TestSupportedServiceKindsMatchScannerRegistry pins the host-owned
-// scheduling vocabulary to the scanner registry as sets. Trigger validation
-// and target-scope authorization accept exactly the service kinds the runtime
-// can scan: a kind the registry drops must fail here before a trigger for it
-// can be planned, and a kind the host invents must fail before the planner
-// schedules unscannable work.
-//
-// Transition pin: the blank bindings import above populates the registry for
-// this test binary only. Retire this test with the registry when the scanner
-// tree is deleted (Lane 2); the host list then stands alone beside the
-// satellite Contract.
-func TestSupportedServiceKindsMatchScannerRegistry(t *testing.T) {
+// TestSupportedServiceKindsAreSortedAndValid pins the host-owned scheduling
+// vocabulary invariants after the in-tree scanner registry was retired: the
+// supported list is non-empty, sorted, deduplicated, and consistent with
+// SupportsServiceKind.
+func TestSupportedServiceKindsAreSortedAndValid(t *testing.T) {
 	t.Parallel()
 
 	host := append([]string(nil), SupportedServiceKinds()...)
+	if len(host) == 0 {
+		t.Fatal("SupportedServiceKinds() is empty")
+	}
 	if !slices.IsSorted(host) {
 		t.Fatal("SupportedServiceKinds() is not sorted")
 	}
-	registry := append([]string(nil), awsruntime.SupportedServiceKinds()...)
-	slices.Sort(registry)
-	if !slices.Equal(host, registry) {
-		t.Fatalf("host vocabulary differs from scanner registry:\nhost-only: %q\nregistry-only: %q", onlyIn(host, registry), onlyIn(registry, host))
-	}
+	seen := make(map[string]struct{}, len(host))
 	for _, kind := range host {
+		if kind == "" {
+			t.Fatal("SupportedServiceKinds() contains an empty service kind")
+		}
+		if _, dup := seen[kind]; dup {
+			t.Fatalf("SupportedServiceKinds() contains duplicate %q", kind)
+		}
+		seen[kind] = struct{}{}
 		if !SupportsServiceKind(kind) {
 			t.Fatalf("SupportsServiceKind(%q) = false, want true", kind)
 		}
@@ -84,14 +80,4 @@ func TestNormalizationKindsAreSupported(t *testing.T) {
 			t.Fatalf("SupportsServiceKind(%q) = false, want true (emitted by EventBridge normalization)", kind)
 		}
 	}
-}
-
-func onlyIn(have, want []string) []string {
-	var out []string
-	for _, kind := range have {
-		if !slices.Contains(want, kind) {
-			out = append(out, kind)
-		}
-	}
-	return out
 }

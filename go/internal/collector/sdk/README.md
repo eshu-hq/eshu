@@ -189,10 +189,9 @@ collector client or workflow failure kernel.
 
 Generated and vendor-owned cloud/platform clients are also intentional
 exceptions to the first-party HTTP SDK adoption target. The follow-up scan `rg
---files go/internal/collector/awscloud
-go/internal/collector/gcpcloud go/internal/collector/kuberneteslive | rg
-'(^|/)(client|liveclient)\.go$|clientgo/client\.go$|awssdk/client\.go$'`
-separates AWS SDK adapters, GCP's documented unimplemented live seam, and
+--files go/internal/collector/gcpcloud go/internal/collector/kuberneteslive | rg
+'(^|/)(client|liveclient)\.go$|clientgo/client\.go$'`
+separates GCP's documented unimplemented live seam and Kubernetes's `client-go`
 Kubernetes `client-go` from duplicated first-party REST boilerplate. Azure left
 the scan target with the #8853 POC-retirement removal: its fixture-only runtime
 and gated `LiveProviderFactory` now live in the `eshu-collector-azure-cloud`

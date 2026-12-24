@@ -1,12 +1,10 @@
 # AWS Collector Scanner Coverage
 
 Use this page for the AWS `service_kind` values backed by production scanner
-adapters. Each scanner self-registers from
-`go/internal/collector/awscloud/service/<svc>/runtimebind/init()`. The
-collector-aws-cloud command pulls every binding through
-`go/internal/collector/awscloud/awsruntime/bindings/bindings.go`, and the
-runtime entry point `awsruntime.DefaultScannerFactory.Scanner` dispatches
-through the resulting registry.
+adapters in the `eshu-hq/eshu-collector-aws-cloud` satellite. The core host
+maintains the canonical scheduling vocabulary in
+`go/internal/coordinator/aws/freshness/servicekinds.go` and the query-side
+resource-type catalog in `go/internal/query/cloud/catalog/`.
 
 The collector is metadata-only. It emits reported facts for reducer admission.
 It does not mutate AWS resources, read protected payloads, or write graph truth.

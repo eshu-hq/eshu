@@ -9,9 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud"
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud/catalog"
-	lambdasvc "github.com/eshu-hq/eshu/go/internal/collector/awscloud/service/lambda"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/redact"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
@@ -19,6 +18,15 @@ import (
 
 func TestAWSLambdaCommitDoesNotPersistPlaintextEnvironmentValues(t *testing.T) {
 	t.Parallel()
+
+	const (
+		accountID              = "123456789012"
+		region                 = "us-east-1"
+		serviceKind            = "lambda"
+		scopeID                = "aws:123456789012:us-east-1:lambda"
+		generationID           = "aws:123456789012:us-east-1:lambda:1"
+		redactionPolicyVersion = "aws-launch-2026-05-14"
+	)
 
 	observedAt := time.Date(2026, time.May, 14, 12, 30, 0, 0, time.UTC)
 	databaseURL := "postgres://user:password@example.internal/app"
@@ -28,36 +36,54 @@ func TestAWSLambdaCommitDoesNotPersistPlaintextEnvironmentValues(t *testing.T) {
 		t.Fatalf("NewKey() error = %v, want nil", err)
 	}
 
-	boundary := awscloud.Boundary{
-		AccountID:           "123456789012",
-		Region:              "us-east-1",
-		ServiceKind:         catalog.ServiceLambda,
-		ScopeID:             "aws:123456789012:us-east-1:lambda",
-		GenerationID:        "aws:123456789012:us-east-1:lambda:1",
-		CollectorInstanceID: "aws-prod",
-		FencingToken:        42,
-		ObservedAt:          observedAt,
-	}
-	scanner := lambdasvc.Scanner{
-		Client: lambdaNoPlaintextClient{
-			functions: []lambdasvc.Function{{
-				ARN:         "arn:aws:lambda:us-east-1:123456789012:function:api",
-				Name:        "api",
-				PackageType: "Zip",
-				Runtime:     "nodejs20.x",
-				Environment: map[string]string{
-					"DATABASE_URL": databaseURL,
-					"LOG_LEVEL":    logLevel,
-				},
-			}},
-		},
-		RedactionKey: key,
+	redactEnv := func(envKey, raw string) map[string]any {
+		redacted := redact.String(raw, "sensitive_env", envKey, key)
+		return map[string]any{
+			"marker":          redacted.Marker,
+			"reason":          redacted.Reason,
+			"source":          redacted.Source,
+			"ruleset_version": redactionPolicyVersion,
+		}
 	}
 
-	envelopes, err := scanner.Scan(context.Background(), boundary)
-	if err != nil {
-		t.Fatalf("Scan() error = %v, want nil", err)
-	}
+	functionARN := "arn:aws:lambda:us-east-1:123456789012:function:api"
+	stableKey := facts.StableID(cloud.AWSResourceFactKind, map[string]any{"account_id": accountID, "region": region, "arn": functionARN})
+	envelopes := []facts.Envelope{{
+		FactID:           "fact-aws-lambda-redacted-1",
+		ScopeID:          scopeID,
+		GenerationID:     generationID,
+		FactKind:         cloud.AWSResourceFactKind,
+		StableFactKey:    stableKey,
+		SchemaVersion:    "1.0.0",
+		CollectorKind:    string(scope.CollectorAWS),
+		FencingToken:     42,
+		ObservedAt:       observedAt,
+		SourceConfidence: facts.SourceConfidenceReported,
+		SourceRef: facts.Ref{
+			SourceSystem:   string(scope.CollectorAWS),
+			ScopeID:        scopeID,
+			GenerationID:   generationID,
+			FactKey:        stableKey,
+			SourceRecordID: functionARN,
+		},
+		Payload: map[string]any{
+			"account_id":    accountID,
+			"region":        region,
+			"service_kind":  serviceKind,
+			"resource_type": "aws_lambda_function",
+			"resource_id":   functionARN,
+			"arn":           functionARN,
+			"name":          "api",
+			"attributes": map[string]any{
+				"package_type": "Zip",
+				"runtime":      "nodejs20.x",
+				"environment": map[string]any{
+					"DATABASE_URL": redactEnv("DATABASE_URL", databaseURL),
+					"LOG_LEVEL":    redactEnv("LOG_LEVEL", logLevel),
+				},
+			},
+		},
+	}}
 
 	db := &fakeTransactionalDB{
 		tx: &fakeTx{},
@@ -69,25 +95,25 @@ func TestAWSLambdaCommitDoesNotPersistPlaintextEnvironmentValues(t *testing.T) {
 	store.Now = func() time.Time { return observedAt }
 
 	scopeValue := scope.IngestionScope{
-		ScopeID:       boundary.ScopeID,
+		ScopeID:       scopeID,
 		SourceSystem:  string(scope.CollectorAWS),
 		ScopeKind:     scope.KindRegion,
 		CollectorKind: scope.CollectorAWS,
-		PartitionKey:  "aws:123456789012:us-east-1:lambda",
+		PartitionKey:  scopeID,
 		Metadata: map[string]string{
-			"account_id":   boundary.AccountID,
-			"region":       boundary.Region,
-			"service_kind": boundary.ServiceKind,
+			"account_id":   accountID,
+			"region":       region,
+			"service_kind": serviceKind,
 		},
 	}
 	generation := scope.ScopeGeneration{
-		GenerationID:  boundary.GenerationID,
-		ScopeID:       boundary.ScopeID,
+		GenerationID:  generationID,
+		ScopeID:       scopeID,
 		ObservedAt:    observedAt,
 		IngestedAt:    observedAt,
 		Status:        scope.GenerationStatusPending,
 		TriggerKind:   scope.TriggerKindSnapshot,
-		FreshnessHint: boundary.GenerationID,
+		FreshnessHint: generationID,
 	}
 	if err := store.CommitScopeGeneration(
 		context.Background(),
@@ -106,29 +132,7 @@ func TestAWSLambdaCommitDoesNotPersistPlaintextEnvironmentValues(t *testing.T) {
 		databaseURL,
 		logLevel,
 	})
-	assertExecArgsContain(t, argLists, awscloud.RedactionPolicyVersion)
-}
-
-type lambdaNoPlaintextClient struct {
-	functions []lambdasvc.Function
-}
-
-func (c lambdaNoPlaintextClient) ListFunctions(context.Context) ([]lambdasvc.Function, error) {
-	return c.functions, nil
-}
-
-func (c lambdaNoPlaintextClient) ListAliases(
-	context.Context,
-	lambdasvc.Function,
-) ([]lambdasvc.Alias, error) {
-	return nil, nil
-}
-
-func (c lambdaNoPlaintextClient) ListEventSourceMappings(
-	context.Context,
-	lambdasvc.Function,
-) ([]lambdasvc.EventSourceMapping, error) {
-	return nil, nil
+	assertExecArgsContain(t, argLists, redactionPolicyVersion)
 }
 
 func assertExecArgsContain(t *testing.T, argLists [][]any, needle string) {

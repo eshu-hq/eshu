@@ -103,18 +103,17 @@ API fixes in collector code. Those belong downstream.
 
 ## AWS Scanner Registration
 
-AWS service scanners under `go/internal/collector/awscloud/service/<svc>/`
-self-register with the runtime through a sibling `runtimebind/` sub-package.
-A new scanner adds:
+AWS service scanners live in the extracted `eshu-hq/eshu-collector-aws-cloud`
+satellite repository and self-register with its runtime through a sibling
+`runtimebind/` sub-package. A new scanner adds:
 
 - `service/<svc>/runtimebind/bind.go` calling `awsruntime.Register` from
   `init()`.
 - `service/<svc>/runtimebind/` package docs (`doc.go`, `README.md`)
   and a `bind_test.go` that asserts the binding resolves via
   `awsruntime.LookupBuilder`.
-- One underscore-import line appended to
-  `go/internal/collector/awscloud/awsruntime/bindings/bindings.go`. That file
-  is marked `merge=union` in `.gitattributes` so parallel scanner PRs do not
+- One underscore-import line appended to the satellite's runtime bindings
+  aggregator (`bindings.go`), kept sorted so parallel scanner PRs do not
   collide.
 
 There is no want-list to edit. The supported-service guard is derived: the
@@ -152,8 +151,8 @@ Every relationship a scanner emits must carry a `target_type` that names a
 resource family Eshu can resolve, or the edge dangles and never joins its
 target node. The dominant historical scanner defect was an empty `target_type`,
 a `target_type` that is not a real resource family, or an ARN-keyed target keyed
-by a bare name. The `internal/collector/awscloud/internal/relguard` test-support
-package mechanizes the contract so it is no longer a per-PR review burden:
+by a bare name. The satellite's `relguard` test-support package mechanizes the
+contract so it is no longer a per-PR review burden:
 
 - A repo-level static guard (`TestLiveScannerTreeHasNoGraphJoinDefects`) AST-walks
   the scanner tree and fails when any statically resolvable `target_type` literal

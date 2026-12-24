@@ -11,62 +11,58 @@ import (
 	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	conformance "github.com/eshu-hq/eshu-sdk/collector/conformance"
 	"github.com/eshu-hq/eshu-sdk/factschema"
+	awsv1 "github.com/eshu-hq/eshu-sdk/factschema/aws/v1"
+	iamv1 "github.com/eshu-hq/eshu-sdk/factschema/iam/v1"
 	"github.com/eshu-hq/eshu/go/internal/collector/access/posture"
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud"
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud/catalog"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	factsidentity "github.com/eshu-hq/eshu/go/internal/facts/identity"
 )
 
-// emitterConformanceCase names one internal fact emitter and builds a REAL
-// envelope from it (no hand-built map[string]any stand-in), so the payload
-// under test is exactly what the collector actually emits at runtime.
+// emitterConformanceCase names one fact kind and builds a real encoded
+// envelope from the public SDK factschema encoder (for satellite-owned AWS
+// kinds) or the in-tree emitter (for aws_iam_principal), so the payload under
+// test is produced by the live encoder/emitter rather than a hand-built map.
 type emitterConformanceCase struct {
-	// name identifies the subtest; it is also the fact kind's wire string,
-	// which doubles as the committed schema's base filename
-	// (schema/<name>.v1.schema.json) and the key both the conformance
-	// validator and factschema.SchemaBytes look up by.
 	name  string
 	build func() (facts.Envelope, error)
 }
 
-// emitterConformanceCases lists the internal AWS/IAM/S3 fact emitters this
-// test proves against their own committed JSON Schema. This closes the gap a
-// prior review flagged: CompileSchema and the fixture-pack payloads prove the
-// *validator* understands every checked-in schema construct, but nothing
-// proved a real emitter's *actual output* satisfies its own schema until this
-// test. Adding a new emitter here is the direct way to extend that proof.
 func emitterConformanceCases() []emitterConformanceCase {
 	return []emitterConformanceCase{
 		{
 			name: cloud.AWSSecurityGroupRuleFactKind,
 			build: func() (facts.Envelope, error) {
-				return awscloud.NewSecurityGroupRuleEnvelope(securityGroupRuleObservation())
+				payload, err := factschema.EncodeAWSSecurityGroupRule(securityGroupRulePayload())
+				return facts.Envelope{FactKind: cloud.AWSSecurityGroupRuleFactKind, Payload: payload}, err
 			},
 		},
 		{
 			name: cloud.EC2InstancePostureFactKind,
 			build: func() (facts.Envelope, error) {
-				return awscloud.NewEC2InstancePostureEnvelope(ec2InstancePostureObservation())
+				payload, err := factschema.EncodeEC2InstancePosture(ec2InstancePosturePayload())
+				return facts.Envelope{FactKind: cloud.EC2InstancePostureFactKind, Payload: payload}, err
 			},
 		},
 		{
 			name: cloud.AWSIAMPermissionFactKind,
 			build: func() (facts.Envelope, error) {
-				return awscloud.NewIAMPermissionEnvelope(iamPermissionObservation())
+				payload, err := factschema.EncodeAWSIAMPermission(iamPermissionPayload())
+				return facts.Envelope{FactKind: cloud.AWSIAMPermissionFactKind, Payload: payload}, err
 			},
 		},
 		{
 			name: cloud.AWSResourcePolicyPermissionFactKind,
 			build: func() (facts.Envelope, error) {
-				return awscloud.NewResourcePolicyPermissionEnvelope(resourcePolicyPermissionObservation())
+				payload, err := factschema.EncodeAWSResourcePolicyPermission(resourcePolicyPermissionPayload())
+				return facts.Envelope{FactKind: cloud.AWSResourcePolicyPermissionFactKind, Payload: payload}, err
 			},
 		},
 		{
 			name: cloud.S3BucketPostureFactKind,
 			build: func() (facts.Envelope, error) {
-				return awscloud.NewS3BucketPostureEnvelope(s3BucketPostureObservation())
+				payload, err := factschema.EncodeS3BucketPosture(s3BucketPosturePayload())
+				return facts.Envelope{FactKind: cloud.S3BucketPostureFactKind, Payload: payload}, err
 			},
 		},
 		{
@@ -78,14 +74,10 @@ func emitterConformanceCases() []emitterConformanceCase {
 	}
 }
 
-// TestEmitterPayloadsConformToCommittedSchemas builds one real envelope per
-// named emitter and validates its payload against the committed JSON Schema
-// for that exact fact kind, through the same dependency-free conformance
-// validator an out-of-tree collector's own CI runs
-// (sdk/go/collector/conformance, via ValidatePayloadSchemas). Passing here is
-// the direct "the schema matches what the emitter emits" proof; see
-// TestEmitterPayloadMissingRequiredFieldFailsConformance for the fail-closed
-// half of that proof.
+// TestEmitterPayloadsConformToCommittedSchemas builds one real encoded payload
+// per fact kind and validates it against the committed JSON Schema through the
+// same dependency-free conformance validator an out-of-tree collector's own CI
+// runs (sdk/go/collector/conformance, via ValidatePayloadSchemas).
 func TestEmitterPayloadsConformToCommittedSchemas(t *testing.T) {
 	t.Parallel()
 
@@ -117,10 +109,7 @@ func TestEmitterPayloadsConformToCommittedSchemas(t *testing.T) {
 
 // TestEmitterPayloadMissingRequiredFieldFailsConformance proves the proof
 // above has teeth: every checked-in schema in emitterConformanceCases
-// requires account_id (the AWS account boundary every one of these fact
-// kinds anchors to). Stripping it from a real emitter's payload MUST fail
-// conformance validation; if this test ever passed, the positive test above
-// would not actually be exercising payload-shape validation.
+// requires account_id. Stripping it MUST fail conformance validation.
 func TestEmitterPayloadMissingRequiredFieldFailsConformance(t *testing.T) {
 	t.Parallel()
 
@@ -156,10 +145,6 @@ func TestEmitterPayloadMissingRequiredFieldFailsConformance(t *testing.T) {
 	}
 }
 
-// singleFactResult wraps one fact kind/payload pair in the minimal
-// collector.Result shape ValidatePayloadSchemas inspects: it reads only
-// Facts[i].Kind and Facts[i].Payload, so no claim, generation, or protocol
-// metadata is required to exercise payload-schema validation in isolation.
 func singleFactResult(kind string, payload map[string]any) sdkcollector.Result {
 	return sdkcollector.Result{
 		Facts: []sdkcollector.Fact{{
@@ -169,13 +154,6 @@ func singleFactResult(kind string, payload map[string]any) sdkcollector.Result {
 	}
 }
 
-// clonePayload returns a shallow copy of payload so a test can add or delete a
-// top-level key on the copy without mutating the envelope the emitter produced
-// (which other subtests or a shared fixture may still reference). The copy is
-// shallow: nested slice and map values are shared with the original, so a
-// caller must not mutate a nested value in place — under t.Parallel that would
-// race a reader of the original envelope. The only mutation this helper is
-// built for is deleting a required top-level key to prove the negative case.
 func clonePayload(payload map[string]any) map[string]any {
 	cloned := make(map[string]any, len(payload))
 	for key, value := range payload {
@@ -184,125 +162,147 @@ func clonePayload(payload map[string]any) map[string]any {
 	return cloned
 }
 
-// awsBoundary builds a valid awscloud.Boundary for one AWS service kind, the
-// common identity every awscloud emitter observation requires.
-func awsBoundary(serviceKind string, observedAt time.Time) awscloud.Boundary {
-	return awscloud.Boundary{
+func strPtr(v string) *string { return &v }
+func boolPtr(v bool) *bool    { return &v }
+func intPtr(v int) *int       { return &v }
+func int32Ptr(v int32) *int32 { return &v }
+
+func securityGroupRulePayload() awsv1.SecurityGroupRule {
+	return awsv1.SecurityGroupRule{
 		AccountID:           "123456789012",
 		Region:              "us-east-1",
-		ServiceKind:         serviceKind,
-		ScopeID:             "aws:123456789012:us-east-1",
-		GenerationID:        "aws:123456789012:us-east-1:" + serviceKind + ":1",
-		CollectorInstanceID: "aws-prod",
-		FencingToken:        42,
-		ObservedAt:          observedAt,
+		ServiceKind:         strPtr("ec2"),
+		CollectorInstanceID: strPtr("aws-prod"),
+		RuleID:              strPtr("sgr-123"),
+		GroupID:             "sg-123",
+		GroupOwnerID:        strPtr("123456789012"),
+		Direction:           "ingress",
+		IPProtocol:          "tcp",
+		FromPort:            int32Ptr(443),
+		ToPort:              int32Ptr(443),
+		SourceKind:          "cidr_ipv4",
+		SourceValue:         "0.0.0.0/0",
+		Description:         strPtr("public https"),
+		IsInternet:          boolPtr(true),
+		IsAllProtocols:      boolPtr(false),
+		IsAllPorts:          boolPtr(false),
+		CorrelationAnchors:  []string{"sg-123", "sgr-123"},
 	}
 }
 
-func securityGroupRuleObservation() awscloud.SecurityGroupRuleObservation {
-	fromPort := int32(443)
-	toPort := int32(443)
-	return awscloud.SecurityGroupRuleObservation{
-		Boundary:     awsBoundary(catalog.ServiceEC2, time.Date(2026, 5, 13, 12, 0, 0, 0, time.UTC)),
-		RuleID:       "sgr-123",
-		GroupID:      "sg-123",
-		GroupOwnerID: "123456789012",
-		IsEgress:     false,
-		IPProtocol:   "tcp",
-		FromPort:     &fromPort,
-		ToPort:       &toPort,
-		CIDRIPv4:     "0.0.0.0/0",
-		Description:  "public https",
-	}
-}
-
-func ec2InstancePostureObservation() awscloud.EC2InstancePostureObservation {
-	imdsv2 := true
-	hopLimit := int32(1)
-	userData := true
-	volumeEncrypted := true
-	return awscloud.EC2InstancePostureObservation{
-		Boundary:                awsBoundary(catalog.ServiceEC2, time.Date(2026, 5, 31, 18, 30, 0, 0, time.UTC)),
-		ARN:                     "arn:aws:ec2:us-east-1:123456789012:instance/i-1234567890abcdef0",
-		InstanceID:              "i-1234567890abcdef0",
-		State:                   "running",
-		IMDSv2Required:          &imdsv2,
-		HTTPEndpoint:            "enabled",
-		HTTPPutResponseHopLimit: &hopLimit,
-		UserDataPresent:         &userData,
-		DetailedMonitoring:      true,
-		EBSOptimized:            true,
-		PublicIPAssociated:      true,
-		PublicIPAddress:         "203.0.113.10",
-		InstanceProfileARN:      "arn:aws:iam::123456789012:instance-profile/app",
-		Tenancy:                 "default",
-		NitroEnclaveEnabled:     true,
-		BlockDevices: []awscloud.EC2BlockDevicePosture{{
-			DeviceName:          "/dev/xvda",
-			VolumeID:            "vol-0abc",
-			DeleteOnTermination: true,
-			Status:              "attached",
-			Encrypted:           &volumeEncrypted,
+func ec2InstancePosturePayload() awsv1.EC2InstancePosture {
+	return awsv1.EC2InstancePosture{
+		AccountID:                 "123456789012",
+		Region:                    "us-east-1",
+		ServiceKind:               strPtr("ec2"),
+		CollectorInstanceID:       strPtr("aws-prod"),
+		ResourceType:              strPtr("aws_ec2_instance"),
+		ARN:                       strPtr("arn:aws:ec2:us-east-1:123456789012:instance/i-1234567890abcdef0"),
+		InstanceID:                strPtr("i-1234567890abcdef0"),
+		State:                     strPtr("running"),
+		IMDSv2Required:            boolPtr(true),
+		IMDSHTTPEndpoint:          strPtr("enabled"),
+		IMDSHTTPPutHopLimit:       int32Ptr(1),
+		UserDataPresent:           boolPtr(true),
+		DetailedMonitoringEnabled: boolPtr(true),
+		EBSOptimized:              boolPtr(true),
+		PublicIPAssociated:        boolPtr(true),
+		PublicIPAddress:           strPtr("203.0.113.10"),
+		InstanceProfileARN:        strPtr("arn:aws:iam::123456789012:instance-profile/app"),
+		Tenancy:                   strPtr("default"),
+		NitroEnclaveEnabled:       boolPtr(true),
+		BlockDevices: []awsv1.BlockDevice{{
+			DeviceName:          strPtr("/dev/xvda"),
+			VolumeID:            strPtr("vol-0abc"),
+			DeleteOnTermination: boolPtr(true),
+			Status:              strPtr("attached"),
+			Encrypted:           boolPtr(true),
 		}},
+		CorrelationAnchors: []string{
+			"arn:aws:ec2:us-east-1:123456789012:instance/i-1234567890abcdef0",
+			"i-1234567890abcdef0",
+		},
 	}
 }
 
-func iamPermissionObservation() awscloud.IAMPermissionObservation {
-	return awscloud.IAMPermissionObservation{
-		Boundary:      awsBoundary(catalog.ServiceIAM, time.Date(2026, 5, 13, 12, 0, 0, 0, time.UTC)),
-		PrincipalARN:  "arn:aws:iam::123456789012:role/eshu-runtime",
-		PrincipalType: catalog.ResourceTypeIAMRole,
-		PolicySource:  catalog.IAMPolicySourceInline,
-		PolicyName:    "inline-escalate",
-		StatementSID:  "AllowPassRole",
-		Effect:        "Allow",
-		Actions:       []string{"iam:PassRole"},
-		Resources:     []string{"arn:aws:iam::123456789012:role/*"},
+func iamPermissionPayload() iamv1.Permission {
+	return iamv1.Permission{
+		AccountID:              "123456789012",
+		Region:                 "us-east-1",
+		ServiceKind:            strPtr("iam"),
+		CollectorInstanceID:    strPtr("aws-prod"),
+		PrincipalARN:           "arn:aws:iam::123456789012:role/eshu-runtime",
+		PrincipalType:          strPtr("aws_iam_role"),
+		PolicySource:           "inline",
+		PolicyName:             strPtr("inline-escalate"),
+		StatementSID:           strPtr("AllowPassRole"),
+		Effect:                 "Allow",
+		Actions:                []string{"iam:passrole"},
+		Resources:              []string{"arn:aws:iam::123456789012:role/*"},
+		ConditionOperatorCount: intPtr(0),
+		HasConditions:          boolPtr(false),
+		IsWildcardAction:       boolPtr(false),
+		IsWildcardResource:     boolPtr(false),
 	}
 }
 
-func resourcePolicyPermissionObservation() awscloud.ResourcePolicyPermissionObservation {
-	return awscloud.ResourcePolicyPermissionObservation{
-		Boundary:            awsBoundary(catalog.ServiceS3, time.Date(2026, 5, 31, 12, 0, 0, 0, time.UTC)),
-		ResourceARN:         "arn:aws:s3:::eshu-shared-bucket",
-		ResourceType:        catalog.ResourceTypeS3Bucket,
-		StatementSID:        "AllowPartner",
-		Effect:              "Allow",
-		Actions:             []string{"s3:GetObject"},
-		Resources:           []string{"arn:aws:s3:::eshu-shared-bucket/*"},
-		PrincipalARNs:       []string{"arn:aws:iam::111122223333:role/partner"},
-		PrincipalAccountIDs: []string{"111122223333"},
-		PrincipalTypes:      []string{catalog.ResourcePolicyPrincipalTypeAWS},
-		IsCrossAccount:      true,
+func resourcePolicyPermissionPayload() iamv1.ResourcePolicyPermission {
+	return iamv1.ResourcePolicyPermission{
+		AccountID:              "123456789012",
+		Region:                 "us-east-1",
+		ServiceKind:            strPtr("s3"),
+		CollectorInstanceID:    strPtr("aws-prod"),
+		ResourceARN:            "arn:aws:s3:::eshu-shared-bucket",
+		ResourceType:           "aws_s3_bucket",
+		PolicySource:           strPtr("resource_policy"),
+		Effect:                 "Allow",
+		Actions:                []string{"s3:getobject"},
+		Resources:              []string{"arn:aws:s3:::eshu-shared-bucket/*"},
+		ConditionOperatorCount: intPtr(0),
+		PrincipalAccountIDs:    []string{"111122223333"},
+		PrincipalARNs:          []string{"arn:aws:iam::111122223333:role/partner"},
+		PrincipalTypes:         []string{"aws"},
+		HasConditions:          boolPtr(false),
+		IsWildcardAction:       boolPtr(false),
+		IsWildcardResource:     boolPtr(false),
+		IsPublic:               boolPtr(false),
+		IsCrossAccount:         boolPtr(true),
 	}
 }
 
-func s3BucketPostureObservation() awscloud.S3BucketPostureObservation {
-	trueVal := true
-	falseVal := false
-	return awscloud.S3BucketPostureObservation{
-		Boundary:                    awsBoundary(catalog.ServiceS3, time.Date(2026, 5, 14, 17, 30, 0, 0, time.UTC)),
-		BucketARN:                   "arn:aws:s3:::orders-artifacts",
-		BucketName:                  "orders-artifacts",
-		BlockPublicACLs:             &trueVal,
-		IgnorePublicACLs:            &trueVal,
-		BlockPublicPolicy:           &trueVal,
-		RestrictPublicBuckets:       &trueVal,
-		BlockPublicAccessAllEnabled: &trueVal,
-		DefaultEncryptionEnabled:    true,
-		EncryptionAlgorithms:        []string{"aws:kms"},
-		SSEKMSKeyARN:                "arn:aws:kms:us-east-1:123456789012:key/orders",
-		BucketKeyEnabled:            true,
-		VersioningStatus:            "Enabled",
-		VersioningEnabled:           true,
-		ObjectOwnership:             []string{"BucketOwnerEnforced"},
-		ACLDisabled:                 true,
-		LoggingEnabled:              true,
-		LoggingTargetBucket:         "orders-logs",
-		ReplicationEnabled:          true,
-		PolicyPresent:               true,
-		PolicyGrantsPublic:          &falseVal,
-		PolicyGrantsCrossAccount:    &trueVal,
+func s3BucketPosturePayload() awsv1.S3BucketPosture {
+	return awsv1.S3BucketPosture{
+		AccountID:                "123456789012",
+		Region:                   "us-east-1",
+		ServiceKind:              strPtr("s3"),
+		CollectorInstanceID:      strPtr("aws-prod"),
+		BucketARN:                strPtr("arn:aws:s3:::orders-artifacts"),
+		BucketName:               strPtr("orders-artifacts"),
+		BlockPublicACLs:          boolPtr(true),
+		IgnorePublicACLs:         boolPtr(true),
+		BlockPublicPolicy:        boolPtr(true),
+		RestrictPublicBuckets:    boolPtr(true),
+		BlockPublicAccessAll:     boolPtr(true),
+		DefaultEncryptionEnabled: boolPtr(true),
+		EncryptionAlgorithms:     []string{"aws:kms"},
+		SSEKMSKeyARN:             strPtr("arn:aws:kms:us-east-1:123456789012:key/orders"),
+		BucketKeyEnabled:         boolPtr(true),
+		VersioningStatus:         strPtr("Enabled"),
+		VersioningEnabled:        boolPtr(true),
+		MFADeleteEnabled:         boolPtr(false),
+		ObjectOwnership:          []string{"BucketOwnerEnforced"},
+		ACLDisabled:              boolPtr(true),
+		LoggingEnabled:           boolPtr(true),
+		LoggingTargetBucket:      strPtr("orders-logs"),
+		ReplicationEnabled:       boolPtr(true),
+		PolicyPresent:            boolPtr(true),
+		PolicyGrantsPublic:       boolPtr(false),
+		PolicyGrantsCrossAccount: boolPtr(true),
+		CorrelationAnchors: []string{
+			"arn:aws:s3:::orders-artifacts",
+			"orders-artifacts",
+			"s3://orders-artifacts",
+		},
 	}
 }
 

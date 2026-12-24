@@ -11,10 +11,9 @@ progress.
 ## Ownership boundary
 
 - `AWSPaginationCheckpointStore` owns `aws_scan_pagination_checkpoints`: it
-  implements `checkpoint.Store`
-  (`internal/collector/awscloud/checkpoint`) so `awsruntime` scanners can
-  `Load`/`Save`/`Complete` a resume marker and `ExpireStale` prior-generation
-  checkpoints for one claim boundary.
+  implements `CheckpointStore` so AWS scanners can `Load`/`Save`/`Complete` a
+  resume marker and `ExpireStale` prior-generation checkpoints for one claim
+  boundary.
 - `AWSScanStatusStore` owns `aws_scan_status`: `StartAWSScan`,
   `ObserveAWSScan`, and `CommitAWSScan` record the running/succeeded/failed
   lifecycle and commit outcome the `/admin/status` surface reads.
@@ -26,10 +25,15 @@ override).
 
 ## Exported surface
 
-- `AWSPaginationCheckpointStore` with `NewAWSPaginationCheckpointStore(database db.ExecQueryer)`.
+- `AWSPaginationCheckpointStore` with `NewAWSPaginationCheckpointStore(database db.ExecQueryer)`,
+  `CheckpointStore`, `CheckpointScope`, `CheckpointKey`, `Checkpoint`,
+  `CheckpointScopeFromBoundary`, `ErrCheckpointStaleFence`.
   `Load`, `Save`, `Complete`, `ExpireStale`, `EnsureSchema`.
   `AWSPaginationCheckpointSchemaSQL()` returns the DDL.
-- `AWSScanStatusStore` with `NewAWSScanStatusStore(database db.ExecQueryer)`.
+- `AWSScanStatusStore` with `NewAWSScanStatusStore(database db.ExecQueryer)`,
+  `Boundary`, `ScanStatusStart`, `ScanStatusObservation`, `ScanStatusCommit`,
+  `ErrScanStatusStaleFence`, `SanitizeScanStatusMessage`, and status/commit
+  constants.
   `StartAWSScan`, `ObserveAWSScan`, `CommitAWSScan`, `EnsureSchema`.
   `AWSScanStatusSchemaSQL()` returns the DDL.
 
@@ -38,9 +42,6 @@ See `doc.go` for the godoc contract.
 ## Dependencies
 
 - `internal/storage/postgres/db` for the shared `ExecQueryer` contract.
-- `internal/collector/awscloud` and `internal/collector/awscloud/checkpoint`
-  for the domain types (`Boundary`, `checkpoint.Key`/`Scope`/`Checkpoint`)
-  these stores persist.
 - `internal/telemetry` (`AWSPaginationCheckpointStore` only) for the
   checkpoint-event counter.
 

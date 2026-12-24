@@ -21,23 +21,18 @@ HTTP, no SQL, no Cypher.
   entries as zero-count rows over observed grouped counts fetched first from
   Neo4j (unscoped non-origin fast path) or the Postgres owner ledger (scoped
   callers and `management_origin` filters). Catalog rows carry no tenant data,
-  so they never widen a scoped grant. The AWS half is a generated literal
-  snapshot (`aws_snapshot_*.go`) of the single-owner collector
-  `awscloud/catalog` registry: the query tree must not import the collector
-  tree (`TestCmdPackagesDoNotImportAWSCloudOrSDK`), so the compiler-checked
-  pairing lives in the registry and `TestCloudCatalogSnapshotInSync` in the
-  collector catalog keeps the snapshot byte-identical (regenerate with
-  `UPDATE_CLOUDCATALOG_SNAPSHOT=1`). The Cloudflare side is drift-gated by
-  `TestCloudflareCatalogMatchesNodeRowBuilders` here, which AST-scans
-  `reducer/cloudflare/node_rows.go` so a 7th `*NodeRow` builder fails without a
-  catalog entry.
+  so they never widen a scoped grant. The AWS half (`aws_snapshot_*.go`) is the
+  canonical query-side static catalog of AWS `(service_kind, resource_type)`
+  pairs emitted by the `eshu-collector-aws-cloud` satellite. The Cloudflare side
+  is drift-gated by `TestCloudflareCatalogMatchesNodeRowBuilders` here, which
+  AST-scans `reducer/cloudflare/node_rows.go` so a 7th `*NodeRow` builder fails
+  without a catalog entry.
 - **AWS relationship verbs:** `POST /api/v0/relationships/edges` validates
   dynamic `AWS_*` topology verbs against this package before interpolating the
-  canonical mixed-case relationship type into Cypher. The verb lists in
-  `aws_relationship_verbs_a.go` and `aws_relationship_verbs_b.go` are kept in
-  byte-exact lockstep with `Relationship*` constants in
-  `go/internal/collector/awscloud/catalog` by
-  `aws_relationship_verbs_sync_test.go`.
+  canonical mixed-case relationship type into Cypher. The verb lists live in
+  `aws_relationship_verbs_a.go` and `aws_relationship_verbs_b.go` and are
+  validated for sorting, uniqueness, and `AWS_` prefixing by
+  `TestAWSRelationshipVerbsSortedUniqueAndCaseInsensitiveLookup`.
 
 ## Exported surface
 
@@ -64,4 +59,4 @@ None; this package holds static read-only catalogs and lookup tables.
 
 ## Verification
 
-Run `(cd go && go test -race -count=1 ./internal/query/cloud/catalog ./internal/collector/awscloud/catalog)`.
+Run `(cd go && go test -race -count=1 ./internal/query/cloud/catalog)`.

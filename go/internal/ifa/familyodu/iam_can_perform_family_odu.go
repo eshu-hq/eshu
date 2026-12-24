@@ -363,9 +363,8 @@ var iamCanPerformFamilyPermissions = []iamCanPerformFamilyPermissionFixture{
 // string the expected-edge fixture cannot independently check.
 //
 // The permission half MUST include resources, not-actions, and condition
-// keys, not just principal:source:effect:actions: the collector's stable
-// identity (NewIAMPermissionEnvelope in
-// go/internal/collector/awscloud/iam_permission_envelope.go) folds actions,
+// keys, not just principal:source:effect:actions: the AWS satellite's stable
+// identity (NewIAMPermissionEnvelope in eshu-collector-aws-cloud) folds actions,
 // effect, not_actions, not_resources, policy coordinates, principal, region,
 // resources, statement SID, and the condition summary into StableID, and the
 // replay ingest upserts ON CONFLICT (domain_family, fact_id) with fact_id derived from

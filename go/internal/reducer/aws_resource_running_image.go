@@ -13,12 +13,10 @@ import (
 // enrichment (issue #5450). Each set carries two aliases deliberately: the
 // literal short form the golden-corpus awscloud cassette
 // (testdata/cassettes/awscloud/supply-chain-demo.json) and issue #5450 itself
-// name ("ecs.task" / "lambda.function"), and the live collector's own
-// catalog.ResourceTypeECSTask / catalog.ResourceTypeLambdaFunction constants
-// ("aws_ecs_task" / "aws_lambda_function", go/internal/collector/awscloud/
-// catalog/compute.go). The reducer package does not import
-// the collector package (package-boundary rule), so the constants are
-// duplicated here as literals rather than imported; gating on both aliases
+// name ("ecs.task" / "lambda.function"), and the AWS satellite's canonical
+// resource_type tokens ("aws_ecs_task" / "aws_lambda_function"). The reducer
+// package does not import collector packages (package-boundary rule), so the
+// constants are kept here as literals; gating on both aliases
 // keeps the enrichment correct for real production resource_type values AND
 // exercised by the existing fixture without requiring either side to change.
 var (

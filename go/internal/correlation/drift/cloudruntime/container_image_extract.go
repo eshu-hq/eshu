@@ -105,10 +105,9 @@ func ExtractDeclaredContainerImages(containerDefinitions any) ContainerImageExtr
 // a decoded []any of per-container maps -- and extracts ONLY the "image"
 // field of each container, bounded at MaxContainerImagesPerResource.
 //
-// The AWS collector's ecs.task_definition containers shape carries
+// The AWS collector satellite's ecs.task_definition containers shape carries
 // "environment" (redacted) and "secrets" (name/valueFrom references) fields
-// alongside "image" (see
-// go/internal/collector/awscloud/service/ecs/scanner.go containerMaps);
+// alongside "image";
 // this function reads only the "image" key off each element and never
 // touches any other key, so those fields never reach the drift evidence
 // surface. A non-[]any input, a non-map element, or a missing/blank "image"

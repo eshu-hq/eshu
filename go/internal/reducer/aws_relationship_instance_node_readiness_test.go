@@ -10,7 +10,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/awscloud/catalog"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -155,25 +154,24 @@ func TestAWSRelationshipDoesNotWaitForInstanceNodesWhenNoAMIEdgeIsPresent(t *tes
 }
 
 // The doc comment on relationshipTypeEC2InstanceUsesAMI cites this test by name
-// as the thing keeping the duplicated constant honest, so it has to exist and it
-// has to actually compare the two values. A drift here does not fail loudly: the
-// gate simply stops recognising the AMI edge and #5717's silent edge loss
-// returns with every other test still green.
-func TestAWSRelationshipInstanceNodeGateMatchesTheCollectorConstant(t *testing.T) {
+// as the thing keeping the wire-contract constants honest. A drift here does
+// not fail loudly: the gate simply stops recognising the AMI or launch-template
+// edge and #5717's silent edge loss returns with every other test still green.
+func TestAWSRelationshipInstanceNodeGateMatchesWireConstants(t *testing.T) {
 	t.Parallel()
 
-	if relationshipTypeEC2InstanceUsesAMI != catalog.RelationshipEC2InstanceUsesAMI {
+	if relationshipTypeEC2InstanceUsesAMI != "ec2_instance_uses_ami" {
 		t.Fatalf(
-			"reducer copy %q has drifted from catalog.RelationshipEC2InstanceUsesAMI %q; the readiness gate would stop firing silently",
+			"reducer constant %q has drifted from wire verb %q; the readiness gate would stop firing silently",
 			relationshipTypeEC2InstanceUsesAMI,
-			catalog.RelationshipEC2InstanceUsesAMI,
+			"ec2_instance_uses_ami",
 		)
 	}
-	if relationshipTypeEC2InstanceUsesLaunchTemplate != catalog.RelationshipEC2InstanceUsesLaunchTemplate {
+	if relationshipTypeEC2InstanceUsesLaunchTemplate != "ec2_instance_uses_launch_template" {
 		t.Fatalf(
-			"reducer copy %q has drifted from catalog.RelationshipEC2InstanceUsesLaunchTemplate %q; the readiness gate would stop firing silently",
+			"reducer constant %q has drifted from wire verb %q; the readiness gate would stop firing silently",
 			relationshipTypeEC2InstanceUsesLaunchTemplate,
-			catalog.RelationshipEC2InstanceUsesLaunchTemplate,
+			"ec2_instance_uses_launch_template",
 		)
 	}
 }
@@ -184,7 +182,7 @@ func TestAWSRelationshipLaunchTemplateEdgeRequiresEC2InstanceNodePhase(t *testin
 	ltRel := awsRelationshipEnvelope(map[string]any{
 		"account_id":         "111122223333",
 		"region":             "us-east-1",
-		"relationship_type":  catalog.RelationshipEC2InstanceUsesLaunchTemplate,
+		"relationship_type":  relationshipTypeEC2InstanceUsesLaunchTemplate,
 		"source_resource_id": "i-0000000000000001",
 		"target_resource_id": "lt-0123456789abcdef0",
 		"target_type":        "aws_ec2_launch_template",
@@ -226,13 +224,13 @@ func TestAWSRelationshipLaunchTemplateReadinessGateContention(t *testing.T) {
 		// Duplicate collector-emitted ID-keyed launch-template relationships (empty TargetARN, PR #125 shape).
 		awsRelationshipEnvelope(map[string]any{
 			"account_id": accountID, "region": region,
-			"relationship_type":  catalog.RelationshipEC2InstanceUsesLaunchTemplate,
+			"relationship_type":  relationshipTypeEC2InstanceUsesLaunchTemplate,
 			"source_resource_id": "i-0abc1234def567890", "source_arn": ec2ARN,
 			"target_resource_id": "lt-0123456789abcdef0", "target_type": "aws_ec2_launch_template",
 		}),
 		awsRelationshipEnvelope(map[string]any{
 			"account_id": accountID, "region": region,
-			"relationship_type":  catalog.RelationshipEC2InstanceUsesLaunchTemplate,
+			"relationship_type":  relationshipTypeEC2InstanceUsesLaunchTemplate,
 			"source_resource_id": "i-0abc1234def567890", "source_arn": ec2ARN,
 			"target_resource_id": "lt-0123456789abcdef0", "target_type": "aws_ec2_launch_template",
 		}),
@@ -304,8 +302,8 @@ func TestAWSRelationshipLaunchTemplateReadinessGateContention(t *testing.T) {
 
 	rows := writer.lastRows()
 	if len(rows) != 1 || rows[0]["source_uid"] != wantSrc || rows[0]["target_uid"] != wantDst ||
-		rows[0]["relationship_type"] != catalog.RelationshipEC2InstanceUsesLaunchTemplate {
-		t.Fatalf("converged edge rows = %#v, want single %s (%s -> %s)", rows, catalog.RelationshipEC2InstanceUsesLaunchTemplate, wantSrc, wantDst)
+		rows[0]["relationship_type"] != relationshipTypeEC2InstanceUsesLaunchTemplate {
+		t.Fatalf("converged edge rows = %#v, want single %s (%s -> %s)", rows, relationshipTypeEC2InstanceUsesLaunchTemplate, wantSrc, wantDst)
 	}
 }
 

@@ -260,9 +260,8 @@ actual deployed-artifact difference.
 
 Terraform's `container_definitions` attribute is a JSON-encoded STRING that
 can carry `environment` variables and `secrets` ARN/valueFrom references
-alongside `image`; the AWS collector's own `ecs.task_definition` cloud fact
-carries the same `environment`/`secrets` shape (see
-`go/internal/collector/awscloud/service/ecs/scanner.go` `containerMaps`).
+alongside `image`; the AWS collector satellite's `ecs.task_definition` cloud
+fact carries the same `environment`/`secrets` shape (`containerMaps`).
 `ExtractDeclaredContainerImages` and `ExtractObservedContainerImages` are the
 ONLY functions permitted to read either shape, and both decode into a
 struct/read a map key that keeps ONLY `image` -- every other field is

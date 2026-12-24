@@ -93,13 +93,6 @@ runs:
       working-directory: go
       shell: bash
       run: golangci-lint run ./...
-    # Seeded RED/GREEN proof for the depguard rule
-    # awscloud-service-no-credentials. "Lint Go" above already covers the real
-    # tree, so this skips the script's tree half.
-    - name: Test awscloud credential depguard rule
-      if: ${{ !cancelled() && (inputs.mode != 'smoke' || contains(fromJSON(inputs.gates), 'go-lint')) }}
-      shell: bash
-      run: bash scripts/test-golangci-awscloud-credentials.sh --skip-tree
     # Seeded RED/GREEN proof for the #12384 eshu analyzers through the real
     # golangci-lint binary; "Lint Go" above covers the real tree.
     - name: Test eshu custom analyzers
