@@ -38,7 +38,7 @@ chmod +x "${stub_bin}/go"
 # Fixture repo: module example.com/go, packages alpha (floor 80) and gated.
 make_repo() {
 	local dir="$1"
-	mkdir -p "${dir}/go/alpha" "${dir}/go/gated" "${dir}/specs" "${dir}/scripts"
+	mkdir -p "${dir}/go/alpha" "${dir}/go/gated" "${dir}/specs" "${dir}/scripts/lib"
 	printf 'module example.com/go\n\ngo 1.24\n' >"${dir}/go/go.mod"
 	printf 'package alpha\n' >"${dir}/go/alpha/a.go"
 	printf 'package gated\n' >"${dir}/go/gated/g.go"
@@ -51,6 +51,7 @@ packages:
   example.com/go/alpha: 80
 YAML
 	cp "${verifier}" "${dir}/scripts/verify-coverage-floors.sh"
+	cp "${repo_root}/scripts/lib/gate-fix-hint.sh" "${dir}/scripts/lib/gate-fix-hint.sh"
 	chmod +x "${dir}/scripts/verify-coverage-floors.sh"
 	git -C "${dir}" init -b main >/dev/null 2>&1
 	git -C "${dir}" -c user.email=t@t -c user.name=t add -A
@@ -169,6 +170,62 @@ if [[ "${status}" -ne 0 ]]; then
 	record_pass "go test failure fails the check"
 else
 	record_fail "go test failure must fail the check"
+fi
+
+# Case 7: vacated/deleted package directory is skipped instead of passing a
+# nonexistent directory to go test, while surviving packages with a deleted
+# file are still tested.
+repo7="${tmp_root}/repo7"
+base7="$(make_repo "${repo7}")"
+mkdir -p "${repo7}/go/removed"
+printf 'package removed\n' >"${repo7}/go/removed/r.go"
+printf 'package alpha\n' >"${repo7}/go/alpha/extra.go"
+git -C "${repo7}" -c user.email=t@t -c user.name=t add -A
+git -C "${repo7}" -c user.email=t@t -c user.name=t commit -qm "add removed pkg and alpha extra"
+base7="$(git -C "${repo7}" rev-parse HEAD)"
+git -C "${repo7}" rm -q go/removed/r.go go/alpha/extra.go
+git -C "${repo7}" -c user.email=t@t -c user.name=t commit -qm "delete removed pkg and one file in alpha"
+: >"${tmp_root}/go-args.txt"
+status=0
+run_glue "${repo7}" "${glue}" --base-rev "${base7}" || status=$?
+if [[ "${status}" -eq 0 ]]; then
+	record_pass "vacated package directory skipped while surviving package passes"
+else
+	record_fail "vacated package directory case exits ${status}, want 0"
+fi
+if rg --fixed-strings --quiet -- "./removed" "${tmp_root}/go-args.txt"; then
+	record_fail "glue must not pass vacated package directory to go test"
+else
+	record_pass "glue skips vacated package directory"
+fi
+if rg --fixed-strings --quiet -- "./alpha" "${tmp_root}/go-args.txt"; then
+	record_pass "glue still tests surviving package after file deletion"
+else
+	record_fail "glue must still test surviving package when a file is deleted"
+fi
+
+# Case 8: only a vacated package directory changed -> pass without go test.
+repo8="${tmp_root}/repo8"
+base8="$(make_repo "${repo8}")"
+mkdir -p "${repo8}/go/removed"
+printf 'package removed\n' >"${repo8}/go/removed/r.go"
+git -C "${repo8}" -c user.email=t@t -c user.name=t add -A
+git -C "${repo8}" -c user.email=t@t -c user.name=t commit -qm "add removed pkg"
+base8="$(git -C "${repo8}" rev-parse HEAD)"
+git -C "${repo8}" rm -q go/removed/r.go
+git -C "${repo8}" -c user.email=t@t -c user.name=t commit -qm "delete removed pkg"
+: >"${tmp_root}/go-args.txt"
+status=0
+run_glue "${repo8}" "${glue}" --base-rev "${base8}" || status=$?
+if [[ "${status}" -eq 0 ]]; then
+	record_pass "removed-only package change passes without testing"
+else
+	record_fail "removed-only package change exits ${status}, want 0"
+fi
+if [[ -s "${tmp_root}/go-args.txt" ]]; then
+	record_fail "glue must not invoke go test for removed-only package changes"
+else
+	record_pass "glue skips go test for removed-only package changes"
 fi
 
 if [[ "${FAIL}" -ne 0 ]]; then

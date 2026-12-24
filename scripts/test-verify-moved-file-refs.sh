@@ -338,6 +338,40 @@ check "guard: a single-parent HEAD on a pull request still sees the move" 1 "$rc
 check_output "guard: single-parent HEAD names the moved path" "go/internal/reducer/widget.go" "$out"
 rm -rf "$repo"
 
+# 12. SEGMENT BOUNDARY. Moving go/cmd/<tool>/foo.go to
+#     go/internal/devcmd/<tool>/foo.go makes the unprefixed vacated needle
+#     "cmd/<tool>/foo.go" a substring of the repointed path
+#     "go/internal/devcmd/<tool>/foo.go". The gate must require a left
+#     path-segment boundary so repointed references pass while genuinely
+#     dangling "go/cmd/<tool>/foo.go" or "cmd/<tool>/foo.go" references fail.
+repo="$(new_repo)"
+mkdir -p "$repo/go/cmd/demo"
+printf 'package main\n' >"$repo/go/cmd/demo/run.go"
+printf 'See go/cmd/demo/run.go and cmd/demo/run.go\n' >"$repo/docs/guide.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm "add cmd demo"
+base_sha="$(git -C "$repo" rev-parse HEAD)"
+mkdir -p "$repo/go/internal/devcmd/demo"
+git -C "$repo" mv go/cmd/demo/run.go go/internal/devcmd/demo/run.go
+printf 'See go/internal/devcmd/demo/run.go and internal/devcmd/demo/run.go\n' >"$repo/docs/guide.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm "move cmd demo to internal/devcmd"
+set +e
+out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$base_sha" 2>&1)"
+rc=$?
+set -e
+check "segment boundary: repointed devcmd path does not falsely match vacated cmd path" 0 "$rc"
+printf 'Stale: go/cmd/demo/run.go\n' >>"$repo/docs/guide.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm "reintroduce stale go/cmd reference"
+set +e
+out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$base_sha" 2>&1)"
+rc=$?
+set -e
+check "segment boundary: genuine go/cmd reference still fails" 1 "$rc"
+check_output "segment boundary: names the moved go/cmd path" "go/cmd/demo/run.go" "$out"
+rm -rf "$repo"
+
 # Markdown-path cases (11-11d) live in test-verify-moved-file-refs-md.sh.
 
 mirror_finish "test-verify-moved-file-refs"

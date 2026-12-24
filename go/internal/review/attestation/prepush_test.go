@@ -77,7 +77,7 @@ func TestAgentPushWithoutAReceiptIsRefusedAndTellsHowToFixIt(t *testing.T) {
 	if !errors.Is(r.err, ErrPushRefused) {
 		t.Fatalf("err = %v, want ErrPushRefused", r.err)
 	}
-	for _, want := range []string{paths.Receipt, "review-attest capture", "no receipt"} {
+	for _, want := range []string{paths.Receipt, "go -C go run ./internal/devcmd/ci-gates review-attest capture", "no receipt"} {
 		if !strings.Contains(r.stderr, want) {
 			t.Fatalf("stderr missing %q:\n%s", want, r.stderr)
 		}

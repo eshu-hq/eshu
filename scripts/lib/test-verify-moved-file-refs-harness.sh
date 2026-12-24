@@ -21,6 +21,7 @@ harness_dir="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 repo_scripts="$(cd "${harness_dir}/.." && pwd)"
 gate="${repo_scripts}/verify-moved-file-refs.sh"
 helper="${repo_scripts}/lib/gate-diff-base.sh"
+fix_hint="${repo_scripts}/lib/gate-fix-hint.sh"
 failures=0
 
 check() {
@@ -56,6 +57,7 @@ new_repo() {
   mkdir -p "$dir/scripts/lib" "$dir/go/internal/reducer" "$dir/docs"
   cp "$gate" "$dir/scripts/verify-moved-file-refs.sh"
   cp "$helper" "$dir/scripts/lib/gate-diff-base.sh"
+  cp "$fix_hint" "$dir/scripts/lib/gate-fix-hint.sh"
   printf 'package reducer\n' >"$dir/go/internal/reducer/widget.go"
   printf 'See go/internal/reducer/widget.go for the widget family.\n' >"$dir/docs/design.md"
   git -C "$dir" add -A

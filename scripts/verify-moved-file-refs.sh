@@ -338,8 +338,14 @@ while IFS="${tab}" read -r kind old new; do
     # unprefixed needle is a substring of the prefixed one, so it still catches
     # every "go/"-prefixed citation. The violation key below keeps using ${old},
     # so existing allowlist entries are unaffected.
+    #
+    # Anchor the left edge to a path-segment boundary so a vacated prefix like
+    # "cmd/ci-gates/await.go" does not match a repointed path whose directory
+    # name merely ends in that segment ("go/internal/devcmd/ci-gates/await.go").
+    needle="${old#go/}"
+    escaped_needle="$(printf '%s' "${needle}" | sed -e 's/[][\.^$*+?(){}|]/\\&/g')"
     set +e
-    hits="$(git grep -n -F -- "${old#go/}" -- . "${exclusions[@]}" 2>"${tmp_dir}/grep-err.txt")"
+    hits="$(git grep -n -E -- "(^|[^A-Za-z0-9_-])${escaped_needle}" -- . "${exclusions[@]}" 2>"${tmp_dir}/grep-err.txt")"
     grep_status=$?
     set -e
     case "${grep_status}" in
