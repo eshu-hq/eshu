@@ -13,13 +13,20 @@ Security fixes target the latest release only.
 
 Do not open a public GitHub issue for security problems.
 
-Instead:
+Report privately through [GitHub Private Vulnerability Reporting for
+`eshu-hq/eshu`](https://github.com/eshu-hq/eshu/security/advisories/new).
+That is the canonical private disclosure channel for this repository, and
+it matches the organization-wide policy in
+[`eshu-hq/.github`](https://github.com/eshu-hq/.github/blob/main/SECURITY.md).
 
-1. Use [GitHub private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability) if enabled for this repository.
-2. If private reporting is unavailable, contact the maintainers privately before disclosure.
-3. Include the impact, reproduction steps, affected components, and any suggested mitigation.
+Include the impact, reproduction steps, affected components, and any
+suggested mitigation. If the report concerns a different `eshu-hq`
+repository, use that repository's Security tab when private reporting is
+enabled there, or the `eshu-hq/eshu` channel above and name the affected
+repository.
 
-We aim to acknowledge reports promptly and coordinate disclosure after a fix is available.
+We aim to acknowledge reports promptly and coordinate disclosure after a
+fix is available.
 
 ## Disclosure Guidelines
 
