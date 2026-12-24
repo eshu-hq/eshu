@@ -113,6 +113,20 @@ func entries() ([]toolEntry, error) {
 				loadError = fmt.Errorf("toolcatalog: duplicate tool %q in artifact", t.Name)
 				return
 			}
+			// A malformed body-key constant must fail the load loudly;
+			// Resolve would otherwise silently drop the key at dispatch.
+			bodyKeySets := [][]bodyKey{t.BodyKeys}
+			for _, variant := range t.Variants {
+				bodyKeySets = append(bodyKeySets, variant.BodyKeys)
+			}
+			for _, keys := range bodyKeySets {
+				for _, b := range keys {
+					if len(b.Const) > 0 && !json.Valid(b.Const) {
+						loadError = fmt.Errorf("toolcatalog: tool %q body key %q has malformed const JSON %q", t.Name, b.Key, b.Const)
+						return
+					}
+				}
+			}
 			byName[t.Name] = t
 		}
 		loaded = a.Tools
@@ -156,13 +170,21 @@ func Names() []string {
 	return names
 }
 
-// Lookup returns the definition for one tool name.
+// Lookup returns the definition for one tool name. It unmarshals only
+// that tool's input schema instead of every tool's.
 func Lookup(name string) (ToolDefinition, bool) {
-	tools := ReadOnlyTools()
-	for _, t := range tools {
-		if t.Name == name {
-			return t, true
+	if _, err := entries(); err != nil {
+		panic(err)
+	}
+	entry, ok := byName[name]
+	if !ok {
+		return ToolDefinition{}, false
+	}
+	var schema any
+	if len(entry.InputSchema) > 0 {
+		if err := json.Unmarshal(entry.InputSchema, &schema); err != nil {
+			panic(fmt.Errorf("toolcatalog: tool %q input schema: %w", entry.Name, err))
 		}
 	}
-	return ToolDefinition{}, false
+	return ToolDefinition{Name: entry.Name, Description: entry.Description, InputSchema: schema}, true
 }

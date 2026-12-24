@@ -57,6 +57,7 @@ var probePaths = []string{
 	"go/internal/parser/rust/README.md",
 	"go/internal/projector/README.md",
 	"go/internal/query/README.md",
+	"go/internal/query/toolcatalog/README.md",
 	"go/internal/relationships/README.md",
 	"go/internal/runtime/README.md",
 	"go/internal/status/README.md",
