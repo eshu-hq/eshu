@@ -7,7 +7,7 @@
 # workflow's exploded .jobs object (jq -s, so the program reads .[]).
 # Output: one line per violation; empty output means every PR job stays
 # build-only, read-only, and pinned to canonical mirror/builder images.
-# Kept in its own file for the 512-byte heredoc budget (go/cmd/heredoc-budget).
+# Kept in its own file for the 512-byte heredoc budget (go/internal/devcmd/heredoc-budget).
   def action: (.uses // "") | tostring | (split("@")[0] // "") | ascii_downcase;
   def inputs($name): [(.with // {}) | to_entries[] | select(.key | ascii_downcase == $name) | .value];
   ["IMAGE_PLATFORMS", "CI_BUILDKIT_IMAGE", "ESHU_GO_IMAGE", "ESHU_ALPINE_IMAGE", "ESHU_XX_IMAGE"] as $pinned_env

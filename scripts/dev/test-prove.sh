@@ -89,8 +89,8 @@ forbid "coverage must not pass -blocking" " -blocking"
 # Layer 2 selection: via `ci-gates select`, never `ci-gates run` (whose own
 # local.command for these two gate ids is the hermetic mirror above, not the
 # real Docker matrix).
-require_code "path selection via ci-gates select" "run ./cmd/ci-gates select"
-forbid "must not delegate the Docker matrix to ci-gates run" "cmd/ci-gates run"
+require_code "path selection via ci-gates select" "run ./internal/devcmd/ci-gates select"
+forbid "must not delegate the Docker matrix to ci-gates run" "internal/devcmd/ci-gates run"
 require_code "explain-based SELECTED parsing" "^SELECTED"
 require_code "ifa-determinism gate id read from selection" '"ifa-determinism"'
 require_code "ifa-dead-letter-matrix gate id read from selection" '"ifa-dead-letter-matrix"'

@@ -11,7 +11,7 @@ check_kit_pin_installer_selects_kit_gates() {
 	for gate in codex-goal-continuation; do
 		selection="$(
 			printf '%s\n' "${script}" |
-				(cd "${repo_root}/go" && go run ./cmd/ci-gates select \
+				(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
 					--registry "${registry}" --tier pre-pr --paths-from - --explain)
 		)"
 		printf '%s\n' "${selection}" |

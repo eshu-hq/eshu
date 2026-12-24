@@ -68,7 +68,7 @@ func TestTierSRedCases(t *testing.T) {
 		{"agent-rule path", map[string]string{"AGENTS.md": "new rule\n"}, "AGENTS.md"},
 		{"composite action file", map[string]string{".github/actions/foo/action.yml": "runs:\n  using: composite\n"}, "excluded path"},
 		{"review package test", map[string]string{"go/internal/review/attestation/notes_test.go": "package attestation\n"}, "excluded path"},
-		{"ci-gates command test", map[string]string{"go/cmd/ci-gates/extra_test.go": "package main\n"}, "excluded path"},
+		{"ci-gates command test", map[string]string{"go/internal/devcmd/ci-gates/extra_test.go": "package main\n"}, "excluded path"},
 		{"cigates test", map[string]string{"go/internal/cigates/extra_test.go": "package cigates\n"}, "excluded path"},
 		{"bootstrap hooks script", map[string]string{"scripts/dev/bootstrap-hooks.sh": "echo hooks\n"}, "excluded path"},
 		{"pre-push adapter", map[string]string{"scripts/dev/pre-push-review-attest.sh": "echo adapter\n"}, "excluded path"},

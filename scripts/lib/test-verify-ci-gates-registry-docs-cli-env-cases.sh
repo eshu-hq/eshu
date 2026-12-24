@@ -142,7 +142,7 @@ check_docs_cli_env_refs_trigger_parity() {
     else
       probe="${input}"
     fi
-    selection="$(printf '%s\n' "${probe}" | (cd "${repo_root}/go" && go run ./cmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain))"
+    selection="$(printf '%s\n' "${probe}" | (cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain))"
     printf '%s\n' "${selection}" |
       rg '^SELECTED[[:space:]]+docs-cli-env-refs[[:space:]]' >/dev/null ||
       fail "${probe} does not select docs-cli-env-refs (via trigger ${input})"
@@ -154,14 +154,14 @@ check_docs_cli_env_refs_trigger_parity() {
   # The known consumers that motivated the gate: docs pages and the CLI/env
   # code whose references they cite must select it, not merely match a line.
   for input in 'docs/public/reference/cli-reference.md' 'go/cmd/eshu/docs.go' 'go/internal/cli/firstrun/classify.go' 'go/internal/envregistry/entries.go' 'scripts/test-verify-docs-cli-env-refs.sh' 'scripts/lib/test-verify-docs-cli-env-refs-segment-cases.sh'; do
-    selection="$(printf '%s\n' "${input}" | (cd "${repo_root}/go" && go run ./cmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain))"
+    selection="$(printf '%s\n' "${input}" | (cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain))"
     printf '%s\n' "${selection}" |
       rg '^SELECTED[[:space:]]+docs-cli-env-refs[[:space:]]' >/dev/null ||
       fail "${input} does not select docs-cli-env-refs"
   done
 
   for input in 'go/cmd/docs-cli-env-refs/main.go' 'go/internal/capabilitycatalog/data/surface-inventory.generated.json'; do
-    selection="$(printf '%s\n' "${input}" | (cd "${repo_root}/go" && go run ./cmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain))"
+    selection="$(printf '%s\n' "${input}" | (cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain))"
     printf '%s\n' "${selection}" |
       rg '^SELECTED[[:space:]]+capability-surface-inventory[[:space:]]' >/dev/null ||
       fail "${input} does not select capability-surface-inventory"

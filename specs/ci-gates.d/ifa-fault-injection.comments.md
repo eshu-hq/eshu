@@ -216,7 +216,7 @@
       # these explicit is what ties the coverage row to a gate that re-runs (#6200).
       # The job runs as a fifteen-shard matrix, so GitHub never emits a check
       # literally named "fault-injection" -- only "fault-injection (shard N/15)".
-      # cmd/ci-gates/await.go falls back to the job name when check_names is
+      # internal/devcmd/ci-gates/await.go falls back to the job name when check_names is
       # empty and then matches on exact string equality, so leaving this out
       # resolves the required check to MISSING forever: every PR touching an
       # ifa-fault-injection trigger path would be unmergeable, and worse, the

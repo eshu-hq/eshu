@@ -12,7 +12,7 @@ every spent token.
 |---|---|
 | Token format v1, validation, atomic spend | Minting `kind=prompt` tokens (the eshu-agent-kit prompt hook) |
 | The `push it` line grammar (`Line`) in Go | The ref rules and the order in which checkers run (`attestation.PrePush`) |
-| The terminal mint (`MintTerminal`) and its refusal of agent callers | The `ci-gates review-attest owner-order` flags (`go/cmd/ci-gates`) |
+| The terminal mint (`MintTerminal`) and its refusal of agent callers | The `ci-gates review-attest owner-order` flags (`go/internal/devcmd/ci-gates`) |
 
 ## Layout
 

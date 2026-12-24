@@ -76,7 +76,7 @@ for seam in "${ifa_live_gate_common_seams[@]}"; do
 		|| fail "ifa-fault-injection registry entry omits IFA proof input: ${trigger}"
 	selection="$(printf '%s\n' "${concrete_path}" | (
 		cd "${repo_root}/go" || exit
-		go run ./cmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain
+		go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain
 	))"
 	for gate in ifa-determinism ifa-fault-injection; do
 		_ifa_det_text_matches "${selection}" --quiet -- "^SELECTED[[:space:]]+${gate}[[:space:]]" \
@@ -130,7 +130,7 @@ for seam in "${ifa_live_gate_fault_only_seams[@]}"; do
 		|| fail "ifa-fault-injection registry entry omits fault-only input: ${trigger}"
 	selection="$(printf '%s\n' "${concrete_path}" | (
 		cd "${repo_root}/go" || exit
-		go run ./cmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain
+		go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain
 	))"
 	_ifa_det_text_matches "${selection}" --quiet '^SELECTED[[:space:]]+ifa-fault-injection[[:space:]]' \
 		|| fail "${concrete_path} does not select ifa-fault-injection through the real registry matcher"
@@ -157,7 +157,7 @@ for seam in "${ifa_live_gate_determinism_only_seams[@]}"; do
 		|| fail "ifa-determinism registry entry omits determinism-only input: ${trigger}"
 	selection="$(printf '%s\n' "${concrete_path}" | (
 		cd "${repo_root}/go" || exit
-		go run ./cmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain
+		go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain
 	))"
 	_ifa_det_text_matches "${selection}" --quiet '^SELECTED[[:space:]]+ifa-determinism[[:space:]]' \
 		|| fail "${concrete_path} does not select ifa-determinism through the real registry matcher"
@@ -183,7 +183,7 @@ for negative_path in "${ifa_live_gate_negative_seams[@]}"; do
 		|| fail "negative control names a path that no longer exists, so it proves nothing: ${negative_path}"
 	selection="$(printf '%s\n' "${negative_path}" | (
 		cd "${repo_root}/go" || exit
-		go run ./cmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain
+		go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain
 	))"
 	for gate in ifa-determinism ifa-fault-injection; do
 		if printf '%s\n' "${selection}" | rg --quiet -- "^SELECTED[[:space:]]+${gate}[[:space:]]"; then
@@ -212,7 +212,7 @@ for negative_gate_seam in "${ifa_live_gate_negative_gate_seams[@]}"; do
 		|| fail "per-gate negative control names a path that no longer exists, so it proves nothing: ${negative_path}"
 	selection="$(printf '%s\n' "${negative_path}" | (
 		cd "${repo_root}/go" || exit
-		go run ./cmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain
+		go run ./internal/devcmd/ci-gates select --registry "${registry}" --tier pre-pr --paths-from - --explain
 	))"
 	_ifa_det_text_matches "${selection}" --quiet -- "^SELECTED[[:space:]]+${required_gate}[[:space:]]" \
 		|| fail "per-gate negative control no longer selects ${required_gate}, so its forbidden half proves nothing: ${negative_path}"

@@ -67,7 +67,7 @@ gate_count="$(awk '/^gates:/{inside=1;next} inside && /^  - id: /{n++} inside &&
 
 	# The by-layer index comes from internal/cigates, where the layer
 	# questions are defined (#7337), so the generator never copies them.
-	(cd "${repo_root}/go" && go run ./cmd/ci-gates layers --registry "${registry}")
+	(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates layers --registry "${registry}")
 	printf '\n## All gates\n\n'
 	printf '| Gate id | Name | Category | Tier | Blocking | Local execution | CI workflow / job | Triggers |\n'
 	printf '| --- | --- | --- | --- | --- | --- | --- | --- |\n'

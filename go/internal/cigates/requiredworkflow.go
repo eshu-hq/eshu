@@ -282,7 +282,7 @@ func validateTrustedAggregator(
 				))
 			}
 		}
-		// The step builds ./cmd/ci-gates and runs the binary rather than
+		// The step builds ./internal/devcmd/ci-gates and runs the binary rather than
 		// using `go run`, which does NOT propagate the compiled binary's exit
 		// status (`go help run`; a probe confirms os.Exit(10) surfaces as 1).
 		// Matching only the literal "ci-gates await" missed that built form.
@@ -295,9 +295,9 @@ func validateTrustedAggregator(
 			// Match the INVOCATION, not the words: this step's own comment
 			// explains why `go run` is wrong, and a bare phrase match fires
 			// on that explanation.
-			if strings.Contains(step.Run, "go run ./cmd/ci-gates") {
+			if strings.Contains(step.Run, "go run ./internal/devcmd/ci-gates") {
 				errs = append(errs, fmt.Errorf(
-					"required status context %q: await step must build ./cmd/ci-gates and execute the binary, "+
+					"required status context %q: await step must build ./internal/devcmd/ci-gates and execute the binary, "+
 						"not `go run` -- go run does not propagate the binary's exit status, so the publisher's "+
 						"exit-code branching would silently collapse to one outcome",
 					check.Context,
@@ -350,7 +350,7 @@ func validateTrustedAggregator(
 	}
 	commandText := commands.String()
 	// "ci-gates" plus "await" rather than the joined literal: the step now
-	// builds ./cmd/ci-gates and executes the binary, so the two words are no
+	// builds ./internal/devcmd/ci-gates and executes the binary, so the two words are no
 	// longer adjacent. See the awaitIndex detection above for why `go run` is
 	// not used here.
 	for _, required := range []string{"ci-gates", "await", "/statuses/", "context=" + check.Context} {

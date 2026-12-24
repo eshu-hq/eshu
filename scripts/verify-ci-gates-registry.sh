@@ -52,7 +52,7 @@ case "${1:-}" in
 		;;
 esac
 
-(cd "${repo_root}/go" && go run ./cmd/ci-gates validate \
+(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates validate \
 	--registry "${registry}" --repo-root "${repo_root}" --drift) || gate_fail_with_fix \
   "ci gate registry is inconsistent with the repository" \
   "fix specs/ci-gates.v1.yaml (script/workflow paths, triggers, path-filter coverage), then re-run bash scripts/verify-ci-gates-registry.sh"

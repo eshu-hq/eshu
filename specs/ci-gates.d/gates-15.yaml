@@ -430,7 +430,7 @@ gates:
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
       - "go/internal/cigates/**"
-      - "go/cmd/ci-gates/**"
+      - "go/internal/devcmd/ci-gates/**"
       # #10139: `ci-gates validate` derives the generated collector output set
       # from this manifest and generator and checks that collector-entrypoints-
       # generated covers it, so a PR changing either must run the check locally.
@@ -530,7 +530,7 @@ gates:
       - "scripts/lib/cgo-cflags.sh"
       - "specs/ci-gates.v1.yaml"
       - "go/internal/cigates/**"
-      - "go/cmd/ci-gates/**"
+      - "go/internal/devcmd/ci-gates/**"
       - "scripts/dev/pre-pr.sh"
       - "scripts/dev/pre-push.sh"
       - "scripts/test-pre-push.sh"

@@ -5,7 +5,7 @@
 # before forking the reader; macOS's 512-byte pipe buffer means any body
 # strictly between 512 bytes and the ~64 KB pipe-buffer ceiling deadlocks
 # under that bash even though the same script runs fine under macOS's stock
-# /bin/bash 3.2. The heredoc-budget gate (go/cmd/heredoc-budget) fails a
+# /bin/bash 3.2. The heredoc-budget gate (go/internal/devcmd/heredoc-budget) fails a
 # change that adds a NEW file with an over-budget heredoc, or that INCREASES
 # an already-baselined file's over-budget heredoc count. A file's count may
 # stay the same or decrease (burn-down progress) without failing the gate.
@@ -17,11 +17,9 @@
 # (#5085). A quoted heredoc never expands and keeps the full 512-byte budget.
 #
 # Regenerate with:
-#   cd go && go run ./cmd/heredoc-budget -baseline ../scripts/heredoc-budget-baseline.txt -update
+#   cd go && go run ./internal/devcmd/heredoc-budget -baseline ../scripts/heredoc-budget-baseline.txt -update
 #
 # <relative/path> <count-of-heredocs-over-budget>
 scripts/lib/golden-corpus-phase-timings.sh 1
-scripts/run-k8s-two-team-governance-proof.sh 1
 scripts/run-two-team-governance-proof.sh 1
 scripts/verify-hosted-auth-audit-proof.sh 1
-scripts/verify-hosted-governance-helm-proof.sh 1

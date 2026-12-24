@@ -55,7 +55,7 @@ excluded_paths:
     - "scripts/lib/"
     - "docs/public/reference/local-testing/"
     - "go/internal/review/"
-    - "go/cmd/ci-gates/"
+    - "go/internal/devcmd/ci-gates/"
     - "go/internal/cigates/"
   exact:
     - ".pre-commit-config.yaml"

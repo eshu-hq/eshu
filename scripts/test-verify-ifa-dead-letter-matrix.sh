@@ -307,7 +307,7 @@ if (
 	fail "diagnostic guard accepts a bypassed producer-outcome condition"
 fi
 rm -f "${diagnostic_probe}"
-# The static mirror runs `go run ./cmd/ci-gates` inside its validators, so it
+# The static mirror runs `go run ./internal/devcmd/ci-gates` inside its validators, so it
 # needs the same setup-go + pre-warm as the matrix jobs (#6706 review).
 assert_prewarm_before_run static-mirror \
 	'  static-mirror:' '  determinism-matrix:' \

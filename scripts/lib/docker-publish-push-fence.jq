@@ -7,7 +7,7 @@
 # per step that could push or sign an image on a pull_request event; no
 # output means every such step carries the exact no-PR fence. Kept in its
 # own file so the program is not a heredoc over the 512-byte budget
-# (go/cmd/heredoc-budget).
+# (go/internal/devcmd/heredoc-budget).
   def action: (.uses // "") | tostring | (split("@")[0] // "") | ascii_downcase;
   def inputs($name): [(.with // {}) | to_entries[] | select(.key | ascii_downcase == $name) | .value];
   def cache_ok: type == "string" and test(

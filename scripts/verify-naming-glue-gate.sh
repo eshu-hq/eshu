@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Glued-compound directory-name gate (naming.md rule 3), model-judged --
-# see go/cmd/naming-glue-gate/doc.go for the full contract.
+# see go/internal/devcmd/naming-glue-gate/doc.go for the full contract.
 #
 # Modes:
 #   --staged        pre-commit: compares HEAD against the current staged
@@ -11,7 +11,7 @@
 #                    script always exits 0, since this is the first
 #                    non-deterministic gate in the repo and stays advisory
 #                    at merge time until its false-positive rate is measured
-#                    against real PRs (see go/cmd/naming-glue-gate/README.md).
+#                    against real PRs (see go/internal/devcmd/naming-glue-gate/README.md).
 #
 # DEEPSEEK_API_KEY missing or unreachable fails OPEN in both modes (the
 # underlying tool's own behavior, not re-implemented here): an
@@ -41,7 +41,7 @@ esac
 
 build_dir="$(mktemp -d)"
 trap 'rm -rf "$build_dir"' EXIT
-(cd go && go build -o "$build_dir/naming-glue-gate" ./cmd/naming-glue-gate)
+(cd go && go build -o "$build_dir/naming-glue-gate" ./internal/devcmd/naming-glue-gate)
 
 "$build_dir/naming-glue-gate" \
   -repo-root "$repo_root" \

@@ -175,9 +175,9 @@ blocks 'go/internal/storage/postgres/q.sql' 'eshu-postgres-rigor'
 blocks 'go/internal/reducer/run.go' 'eshu-correlation-truth'
 blocks 'go/internal/query/handler.go' 'eshu-mcp-call-rigor'
 
-# The *.go fallback. Nothing above claims go/cmd/ci-gates, so before it existed
+# The *.go fallback. Nothing above claims go/internal/devcmd/ci-gates, so before it existed
 # these produced no nudge at all.
-blocks 'go/cmd/ci-gates/await.go' 'golang-engineering'
+blocks 'go/internal/devcmd/ci-gates/await.go' 'golang-engineering'
 blocks 'go/cmd/api/main.go' 'golang-engineering'
 blocks 'go/internal/parser/parse.go' 'golang-engineering'
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Directory-size and naming gate (issue #6054): a thin wrapper over go/cmd/dirgate,
+# Directory-size and naming gate (issue #6054): a thin wrapper over go/internal/devcmd/dirgate,
 # which holds the one implementation of the rule. The cap is a ratchet derived
-# from git each run, plus two write-once baselines. See go/cmd/dirgate/README.md.
+# from git each run, plus two write-once baselines. See go/internal/devcmd/dirgate/README.md.
 #
 # Usage:
 #   scripts/verify-dirgate.sh --ci                     merge ref vs its first parent (HEAD^1)
@@ -51,4 +51,4 @@ export ESHU_DIRGATE_BASE="${ESHU_DIRGATE_BASE:-${ESHU_PRE_PUSH_BASE:-}}"
 # `go run` from go/ builds the tool from the module's own sources; GOROOT is
 # unset because a stale exported GOROOT breaks the toolchain.
 cd "${repo_root}/go"
-exec env -u GOROOT go run ./cmd/dirgate -repo "${repo_root}" "${tool_mode}" "$@"
+exec env -u GOROOT go run ./internal/devcmd/dirgate -repo "${repo_root}" "${tool_mode}" "$@"

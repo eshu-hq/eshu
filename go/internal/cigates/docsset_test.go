@@ -118,7 +118,7 @@ func TestContentTreesStaySelectable(t *testing.T) {
 func TestDocsSetSkipsCodeGatedJobs(t *testing.T) {
 	t.Parallel()
 	docsOnly := []string{"docs/public/guide.md"}
-	mixed := []string{"docs/public/guide.md", "go/cmd/ci-gates/main.go"}
+	mixed := []string{"docs/public/guide.md", "go/internal/devcmd/ci-gates/main.go"}
 	for job := range codeGatedCIJobs {
 		gate := Gate{
 			ID:       "code-lane",
@@ -350,7 +350,7 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		return (code && race) || lockstep
 	}
 	for _, path := range []string{
-		"README.md", "docs/public/guide.md", "go/cmd/ci-gates/README.md",
+		"README.md", "docs/public/guide.md", "go/internal/devcmd/ci-gates/README.md",
 		"docs/public/reference/local-testing/live-postgres-readiness-shards.md",
 		"specs/live-postgres-readiness-weights.v2.json",
 		"specs/live-postgres-readiness-weights.v1.json",

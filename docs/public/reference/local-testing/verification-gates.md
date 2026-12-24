@@ -325,7 +325,7 @@ a blocking check with a seeded RED/GREEN self-test (#12129):
 `exported-doc-comments` has two parts, both scoped to lines the branch added or
 changed. revive's `exported` rule (`go/.golangci-exported.yml`) runs through
 `golangci-lint --new-from-rev` and fails a missing doc comment or one that does
-not start with the identifier. `go/cmd/doc-comment-lint` fails a placeholder
+not start with the identifier. `go/internal/devcmd/doc-comment-lint` fails a placeholder
 that revive accepts: an empty comment, `// TODO`, `// Foo ...`, or the
 identifier alone. The scope is new code because a whole-tree run found 662
 existing exported identifiers without a good comment (2026-12-04), and the rule

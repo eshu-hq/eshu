@@ -31,7 +31,7 @@ type ownershipJob struct {
 // checkJobOwnership is drift check 13: in every workflow that at least one
 // BLOCKING gate names in ci.workflow, every job must be owned or covered.
 //
-// Why: `ci-gates await` (go/cmd/ci-gates/await.go matchingChecks) waits only
+// Why: `ci-gates await` (go/internal/devcmd/ci-gates/await.go matchingChecks) waits only
 // for checks whose NAME a registry row declares (ci.job, or each check_names
 // entry). A job in a blocking-gate workflow that no row declares, and that no
 // declared job needs, can fail and nothing blocks the merge. PR #7807 merged
@@ -248,7 +248,7 @@ func collectScalars(node *yaml.Node, out *strings.Builder) {
 
 // declaredCheckNames returns every check name a gate row or a required status
 // context declares for workflow, with the precedence `ci-gates await` applies
-// (go/cmd/ci-gates/await.go resolveRequiredGateWorkflows): a row with a
+// (go/internal/devcmd/ci-gates/await.go resolveRequiredGateWorkflows): a row with a
 // non-empty check_names list waits for those names only and ignores ci.job.
 func declaredCheckNames(reg *Registry, workflow string) []string {
 	var names []string

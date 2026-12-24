@@ -10,7 +10,7 @@
 #
 # revive's exported rule fails an exported function, method, type, const or var
 # with no doc comment, and one whose comment does not start with its name. It
-# accepts a placeholder such as "// Foo ..."; go/cmd/doc-comment-lint rejects
+# accepts a placeholder such as "// Foo ..."; go/internal/devcmd/doc-comment-lint rejects
 # those. Pinned to the golangci-lint version in .golangci.yml.
 version: "2"
 

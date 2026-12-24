@@ -10,13 +10,6 @@
 # construction. See tools/golangci-lint-eshu/README.md, 'Ratchet semantics'.
 # Regenerate: ESHU_UPDATE_BASELINES=1 go test -run TestUpdateBaselines
 # -count=1 . (in tools/golangci-lint-eshu).
-cmd/ci-gates/bash_resolver_test.go TestBashAtLeast44_FakeNewBash:gosec:61b80a2ed1ec
-cmd/ci-gates/bash_resolver_test.go TestBashAtLeast44_FakeOldBash:gosec:61b80a2ed1ec
-cmd/ci-gates/bash_resolver_test.go TestGateSubprocessEnvNoFallbackKeepsPath:gosec:61b80a2ed1ec
-cmd/ci-gates/bash_resolver_test.go TestGateSubprocessEnvWithNoFallbackKeepsPath:gosec:08451e4b2339
-cmd/ci-gates/bash_resolver_test.go TestGateSubprocessEnvWithSteersFallback:gosec:37eae80914b7
-cmd/ci-gates/bash_resolver_test.go TestGateSubprocessEnvWithSteersFallback:gosec:72d59adf23d0
-cmd/ci-gates/main.go readPathsFrom:errcheck:f2ccb85ecea4
 cmd/eshu/evidence_bundle_api_parity_test.go TestEvidenceBundleAPIRouteMatchesCLILiveExport:gosec:cb3d1d2db7f0
 cmd/eshu/report_cmd_test.go asCommandExitError:errorlint:b27d42f16a9b
 cmd/fact-kind-registry/evidence.go collectReducerAliases/func#1:nilerr:c17d04693eef
@@ -244,6 +237,13 @@ internal/coordinator/oci_registry_service.go <file>:dirgate:6217ef8e84c7
 internal/coordinator/sbom_attestation_service.go <file>:dirgate:6217ef8e84c7
 internal/coordinator/security_alert_service.go <file>:dirgate:6217ef8e84c7
 internal/core/admin/mutation/shapes_live_test.go TestRelationShapesRegenerateLive:gosec:1458945ecf58
+internal/devcmd/ci-gates/bash_resolver_test.go TestBashAtLeast44_FakeNewBash:gosec:61b80a2ed1ec
+internal/devcmd/ci-gates/bash_resolver_test.go TestBashAtLeast44_FakeOldBash:gosec:61b80a2ed1ec
+internal/devcmd/ci-gates/bash_resolver_test.go TestGateSubprocessEnvNoFallbackKeepsPath:gosec:61b80a2ed1ec
+internal/devcmd/ci-gates/bash_resolver_test.go TestGateSubprocessEnvWithNoFallbackKeepsPath:gosec:08451e4b2339
+internal/devcmd/ci-gates/bash_resolver_test.go TestGateSubprocessEnvWithSteersFallback:gosec:37eae80914b7
+internal/devcmd/ci-gates/bash_resolver_test.go TestGateSubprocessEnvWithSteersFallback:gosec:72d59adf23d0
+internal/devcmd/ci-gates/main.go readPathsFrom:errcheck:f2ccb85ecea4
 internal/doctruth/verifier_terraform.go NormalizeTerraformAddressClaim:gocritic:e36326043258
 internal/exports/sarif.go <file>:filelength:e4a51c4f2f02
 internal/github/app/mint.go decodeToken:wrapcheck:a2568aaa35e7

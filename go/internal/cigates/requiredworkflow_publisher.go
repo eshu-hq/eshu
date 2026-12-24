@@ -20,12 +20,12 @@ import (
 // requiredworkflow_publishcontract.go asserts what it posted. See those files
 // for why (#6218 review rounds 2-4).
 
-// awaitExit*Code mirror the exit codes in go/cmd/ci-gates/await_outcome.go.
+// awaitExit*Code mirror the exit codes in go/internal/devcmd/ci-gates/await_outcome.go.
 // Duplicated rather than imported because those constants are unexported in
 // package main; every pair is asserted against the real source in
 // TestStillRunningCodeMatchesAwaitContract,
 // TestGateCancelledCodeMatchesAwaitContract and
-// TestPublisherMirrorsEveryAwaitExitCode (go/cmd/ci-gates), so they cannot
+// TestPublisherMirrorsEveryAwaitExitCode (go/internal/devcmd/ci-gates), so they cannot
 // drift apart.
 const (
 	awaitExitPassedCode        = 0

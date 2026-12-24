@@ -19,7 +19,7 @@
 // The two checkers are seams. This package defines their request and verdict
 // types and refusing defaults (NoLanes, NoOwnerOrders); the real checkers live
 // in the subpackages attestation/lanes and attestation/orders, which import this
-// package, and go/cmd/ci-gates wires them into PrePushDeps. That direction keeps
+// package, and go/internal/devcmd/ci-gates wires them into PrePushDeps. That direction keeps
 // the import graph acyclic.
 //
 // When an agent push names several refs, every ref's rules are checked before

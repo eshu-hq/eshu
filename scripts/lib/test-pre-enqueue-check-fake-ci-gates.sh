@@ -3,7 +3,7 @@
 # Copyright (c) 2025-2026 eshu-hq
 #
 # Fake `ci-gates` for scripts/dev/test-pre-enqueue-check.sh (#9094). The real
-# binary is `go run ./cmd/ci-gates`; this stand-in serves the two context lists
+# binary is `go run ./internal/devcmd/ci-gates`; this stand-in serves the two context lists
 # the check script reads, so a case can model a manifest without compiling Go:
 #   ci-gates contexts --registry <path>                 -> contexts-full.txt
 #   ci-gates contexts --registry <path> --ruleset-only  -> contexts-ruleset.txt

@@ -36,7 +36,7 @@ jobs:
       - name: Await blockers
         if: ${{ github.event.action == 'completed' }}
         run: |
-          go build -o "${RUNNER_TEMP}/ci-gates-bin" ./cmd/ci-gates
+          go build -o "${RUNNER_TEMP}/ci-gates-bin" ./internal/devcmd/ci-gates
           "${RUNNER_TEMP}/ci-gates-bin" await
       - name: Publish terminal
         if: ${{ github.event.action == 'completed' && !cancelled() }}

@@ -76,7 +76,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 export ESHU_REVIEW_ATTEST_FORCE_AGENT=1
 
 note "building ci-gates for the agent's own capture"
-go -C "${repo_root}/go" build -buildvcs=false -o "${real_work}/ci-gates" ./cmd/ci-gates
+go -C "${repo_root}/go" build -buildvcs=false -o "${real_work}/ci-gates" ./internal/devcmd/ci-gates
 ci_gates="${real_work}/ci-gates"
 
 git init -q --bare "${work}/remote.git"

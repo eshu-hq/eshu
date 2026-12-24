@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Core bash implementation of the Markdown 500-line file cap under go/ and docs/
 # (issue #6187). Modelled on the dirgate ledger gate, which #6054 retired (the
-# directory cap is now derived from git; see go/cmd/dirgate). This file keeps
+# directory cap is now derived from git; see go/internal/devcmd/dirgate). This file keeps
 # the ledger shape, the CLI shape and the test-mirror shape that gate had.
 #
 # Why this exists as its own checker rather than a config change: the Go cap

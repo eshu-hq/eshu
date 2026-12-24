@@ -333,7 +333,7 @@ func TestDocsOnlyAggregateIsPlannable(t *testing.T) {
 		{"skill-fragments/operating-standard.md"},
 		{"expected/gemini-cli/GEMINI.md"},
 		{"docs/mkdocs.yml"},
-		{"docs/public/reference/local-testing.md", "go/cmd/ci-gates/main.go"},
+		{"docs/public/reference/local-testing.md", "go/internal/devcmd/ci-gates/main.go"},
 	}
 	// Every lockstep test input must keep its lanes plannable and
 	// runnable: the manifest is the carve-out's code-equivalence list,

@@ -181,7 +181,7 @@ Derive this list rather than trusting a copy of it. Selection is data-driven
 
 ```bash
 printf '%s\n' docs/public/reference/local-testing.md README.md \
-  | go -C go run ./cmd/ci-gates select --registry ../specs/ci-gates.v1.yaml \
+  | go -C go run ./internal/devcmd/ci-gates select --registry ../specs/ci-gates.v1.yaml \
       --tier pre-pr --category exactness,telemetry,hygiene,docs --paths-from -
 ```
 

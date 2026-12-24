@@ -20,7 +20,7 @@ script uses the ambient `gh` authentication. On a machine where the active
 `gh` account cannot read the repository, prefix `GH_TOKEN` as shown above.
 `PRE_ENQUEUE_REPO=owner/name` overrides the repository slug from `gh repo view`, and
 `PRE_ENQUEUE_REMOTE` overrides the git remote (default `origin`). The script reads
-the ruleset-required contexts by running `go -C go run ./cmd/ci-gates contexts`,
+the ruleset-required contexts by running `go -C go run ./internal/devcmd/ci-gates contexts`,
 so it needs Go on `PATH`. `PRE_ENQUEUE_CI_GATES` replaces that command and
 `PRE_ENQUEUE_REGISTRY` the registry path. The script splits
 `PRE_ENQUEUE_CI_GATES` on whitespace and honors no quoting, so a path or
@@ -75,7 +75,7 @@ The self-test is hermetic. A fake `gh` on `PATH`
 rejects `gh pr checks --json` as `gh` 2.46.0 does. A fake `ci-gates`
 (`scripts/lib/test-pre-enqueue-check-fake-ci-gates.sh`) serves the per-case
 ruleset and manifest context lists, and one case runs the real
-`go run ./cmd/ci-gates` against `specs/ci-gates.v1.yaml`. The `shape` and `closing` cases live in `scripts/lib/test-pre-enqueue-check-body-cases.sh`. The kit is not installed in the CI job that runs the self-test, so a fake `check-shape.sh` (`scripts/lib/test-pre-enqueue-check-fake-check-shape.sh`, set through `PRE_ENQUEUE_CHECK_SHAPE`) speaks the real contract; `PRE_ENQUEUE_REAL_CHECK_SHAPE=<path>` also runs two cases through the real script. The checks-arm cases live in
+`go run ./internal/devcmd/ci-gates` against `specs/ci-gates.v1.yaml`. The `shape` and `closing` cases live in `scripts/lib/test-pre-enqueue-check-body-cases.sh`. The kit is not installed in the CI job that runs the self-test, so a fake `check-shape.sh` (`scripts/lib/test-pre-enqueue-check-fake-check-shape.sh`, set through `PRE_ENQUEUE_CHECK_SHAPE`) speaks the real contract; `PRE_ENQUEUE_REAL_CHECK_SHAPE=<path>` also runs two cases through the real script. The checks-arm cases live in
 `scripts/lib/test-pre-enqueue-check-checks-cases.sh` and the `reviewd` handshake
 cases in `scripts/lib/test-pre-enqueue-check-reviewd-cases.sh`. The
 superseded-attempt cases (attempt 1 red, attempt 2 green, the disposition, the

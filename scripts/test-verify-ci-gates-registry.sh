@@ -61,7 +61,7 @@ require() {
 bash -n "${script}" || fail "verify-ci-gates-registry.sh has a syntax error"
 
 require "strict mode"    "set -euo pipefail"          "${script}"
-require "validate call"  "go run ./cmd/ci-gates validate" "${script}"
+require "validate call"  "go run ./internal/devcmd/ci-gates validate" "${script}"
 require "registry arg"   "--registry"                  "${script}"
 require "repo-root arg"  "--repo-root"                 "${script}"
 require "drift flag"     "--drift"                     "${script}"
@@ -103,7 +103,7 @@ ci_gate_registry_test_command="$(
 while IFS= read -r registry_test_input; do
 	selection="$(
 		printf '%s\n' "${registry_test_input}" |
-			(cd "${repo_root}/go" && go run ./cmd/ci-gates select \
+			(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
 				--registry "${registry}" --tier pre-pr --paths-from - --explain)
 	)"
 	printf '%s\n' "${selection}" |
@@ -184,7 +184,7 @@ while IFS='|' read -r sourced_gate sourced_lib sourced_tier sourced_trigger; do
 		"${sourced_gate} registry triggers omit the trigger covering a scripts/lib helper it uses"
 	sourced_selection="$(
 		printf '%s\n' "${sourced_lib}" |
-			(cd "${repo_root}/go" && go run ./cmd/ci-gates select \
+			(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
 				--registry "${registry}" --tier "${sourced_tier}" --paths-from - --explain)
 	)"
 	printf '%s\n' "${sourced_selection}" |
@@ -220,7 +220,7 @@ check_docs_cli_env_refs_trigger_parity
 # five with a number, not a reason (#5612).
 pr_wide_gates="$(
 	printf 'zz-pr-wide-probe.unmatched\n' |
-		(cd "${repo_root}/go" && go run ./cmd/ci-gates select \
+		(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
 			--registry "${registry}" --tier pre-push --paths-from - --explain) |
 		rg --count '^SELECTED[[:space:]]+' || true
 )"
@@ -231,7 +231,7 @@ pr_wide_gates="$(
 # fixtures select their surface gate plus every PR-wide gate plus that one.
 scripts_tree_gates="$(
 	printf 'scripts/zz-scripts-tree-probe.unmatched\n' |
-		(cd "${repo_root}/go" && go run ./cmd/ci-gates select \
+		(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
 			--registry "${registry}" --tier pre-push --paths-from - --explain) |
 		rg --count '^SELECTED[[:space:]]+' || true
 )"
@@ -243,7 +243,7 @@ scripts_tree_gates="$(
 # the Cloudflare Pages runbook there selects its surface gate plus that set.
 docs_internal_md_gates="$(
 	printf 'docs/internal/zz-docs-tree-probe.md\n' |
-		(cd "${repo_root}/go" && go run ./cmd/ci-gates select \
+		(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
 			--registry "${registry}" --tier pre-push --paths-from - --explain) |
 		rg --count '^SELECTED[[:space:]]+' || true
 )"
@@ -258,7 +258,7 @@ for sql_fixture in \
 
 	selection="$(
 		printf '%s\n' "${sql_fixture}" |
-			(cd "${repo_root}/go" && go run ./cmd/ci-gates select \
+			(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
 				--registry "${registry}" --tier pre-push --paths-from - --explain)
 	)"
 	[[ "$(printf '%s\n' "${selection}" | rg --count '^SELECTED[[:space:]]+' || true)" == "$((1 + scripts_tree_gates))" ]] ||
@@ -293,7 +293,7 @@ frontend_eslint_gate="$(
 
 select_explain() {
 	printf '%s\n' "$1" |
-		(cd "${repo_root}/go" && go run ./cmd/ci-gates select \
+		(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
 			--registry "${registry}" --tier pre-push --paths-from - --explain)
 }
 
@@ -453,7 +453,7 @@ check_ci_gate_generator_input_coverage_capability_surface
 #       that .pre-commit-config.yaml / .github/workflows stay in lockstep ─────
 
 printf 'test-verify-ci-gates-registry: running live validate --drift on committed registry...\n'
-(cd "${repo_root}/go" && go run ./cmd/ci-gates validate \
+(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates validate \
 	--registry "${registry}" \
 	--repo-root "${repo_root}" \
 	--drift) || fail "live validate --drift failed — see errors above"

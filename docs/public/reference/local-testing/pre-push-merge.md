@@ -97,8 +97,8 @@ The merge step does not change `ci-gates review-attest`. A review receipt
 binds the reviewed diff, not the merge. Run it with no flags:
 
 ```bash
-go -C go run ./cmd/ci-gates review-attest capture
-go -C go run ./cmd/ci-gates review-attest verify
+go -C go run ./internal/devcmd/ci-gates review-attest capture
+go -C go run ./internal/devcmd/ci-gates review-attest verify
 ```
 
 - Without `--base`, capture stores the sha of `git merge-base origin/main HEAD`.

@@ -54,7 +54,7 @@ func newLaneFixture(t *testing.T) laneFixture {
 var conflictFiles = []string{
 	"docs/conf.md", "docs/conf2.md", "docs/conf3.md",
 	"go/pkg/conf.go", "go/pkg/conf2.go", "go/pkg/gated.go", "scripts/named.sh",
-	"go/internal/review/attestation/prepush.go", "go/cmd/ci-gates/review_attest.go",
+	"go/internal/review/attestation/prepush.go", "go/internal/devcmd/ci-gates/review_attest.go",
 	"go/internal/cigates/registry.go", "scripts/dev/bootstrap-hooks.sh",
 	"scripts/dev/pre-push-review-attest.sh", "scripts/lib/review-attest-fallback.sh",
 }

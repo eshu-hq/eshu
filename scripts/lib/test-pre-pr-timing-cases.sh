@@ -6,7 +6,7 @@
 # scripts/lib/test-pre-push-timing-cases.sh, for pre-pr.sh's step_test:
 #   T3  go fails        -> the step is FAIL and the driver exits non-zero.
 #   T4  go passes but the timing log cannot be written -> the step is PASS.
-# The scoped race step also tees, but it calls `go run ./cmd/ci-gates` to pick
+# The scoped race step also tees, but it calls `go run ./internal/devcmd/ci-gates` to pick
 # its packages, which a stand-in `go` cannot answer, so it is not driven here.
 
 # shellcheck disable=SC2154  # fail, temp_root, repo_root, script: the caller's.

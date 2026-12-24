@@ -10,7 +10,7 @@ behavior beyond naming the boundary.
 | `chain/` | `chain` | The supply-chain fact families: OCI registry, package registry, SBOM/attestation, vulnerability intelligence, and vulnerability suppression. See `chain/README.md` for the boundary. |
 
 `supplychain` is a named already-fixed violation in
-`go/cmd/naming-glue-gate/prompt.go`; `supply/chain` is its destuttered form,
+`go/internal/devcmd/naming-glue-gate/prompt.go`; `supply/chain` is its destuttered form,
 matching `go/internal/query/supply/chain`. The facts root's
 `compat_supply_chain.go` keeps every pre-move exported spelling for callers
 that still reach these names as `facts.X`.

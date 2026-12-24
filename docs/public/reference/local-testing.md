@@ -156,7 +156,7 @@ never dirties the tree. After the clean full review, capture a receipt with no
 flags:
 
 ```bash
-go -C go run ./cmd/ci-gates review-attest capture
+go -C go run ./internal/devcmd/ci-gates review-attest capture
 ```
 
 Run `verify` the same way after `make pre-push`. Capture stores the merge-base

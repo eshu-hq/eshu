@@ -115,7 +115,7 @@ design: >
 # detector cross-checks these entries, and #12600's runtime check fails any
 # whose tests skip or report no pass where their runner runs them.
 non_dsn_proofs:
-  - file: go/cmd/ci-gates/transfer_proof_test.go
+  - file: go/internal/devcmd/ci-gates/transfer_proof_test.go
     reason: round-trips the ci-gates transfer-proof description through formatTransferProof and parseTransferProof in memory and rejects malformed variants; no env read, no backend
   - file: go/internal/askwiring/local_proof_test.go
     reason: drives the real Ask Eshu router, auth, engine, and provider adapter against a local httptest stub provider and a controllable tool handler; no DeepSeek credentials, no graph or PostgreSQL backend
