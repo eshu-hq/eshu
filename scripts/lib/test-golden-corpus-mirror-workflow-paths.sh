@@ -39,4 +39,10 @@ fi
 [[ ! -e "${repo_root}/go/internal/mcp" ]] ||
 	fail "go/internal/mcp must stay retired; restore the toolcatalog workflow path instead"
 
+[[ -f "${repo_root}/go/internal/status/tfstate/sdk_alias.go" ]] ||
+	fail "go/internal/status/tfstate/sdk_alias.go must exist for the tfstatewarning workflow-path comment"
+if rg --fixed-strings --quiet -- 'internal/status/tfstate/tfstate.go' "${lib}"; then
+	fail "golden-corpus-mirror-workflow-paths.sh must not reference retired internal/status/tfstate/tfstate.go"
+fi
+
 printf 'test-golden-corpus-mirror-workflow-paths: pass\n'

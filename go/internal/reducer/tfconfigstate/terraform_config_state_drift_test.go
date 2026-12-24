@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -464,5 +465,26 @@ func TestParseDriftIntentScope(t *testing.T) {
 				t.Fatalf("locator = %q, want %q", locator, tc.wantLocator)
 			}
 		})
+	}
+}
+
+func TestParseDriftIntentScopeAcceptsAliasedSnapshotScope(t *testing.T) {
+	t.Parallel()
+
+	snap, err := scope.NewTerraformStateSnapshotScope(
+		"repo-scope-1",
+		"s3",
+		"s3://tfstate-prod/envs/prod.tfstate",
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("NewTerraformStateSnapshotScope() error = %v", err)
+	}
+	backend, locator, err := parseDriftIntentScope(reducercontract.Intent{ScopeID: snap.ScopeID})
+	if err != nil {
+		t.Fatalf("parseDriftIntentScope(%q) error = %v", snap.ScopeID, err)
+	}
+	if backend != "s3" || locator == "" {
+		t.Fatalf("parseDriftIntentScope(%q) = (%q, %q), want backend s3 and non-empty locator", snap.ScopeID, backend, locator)
 	}
 }
