@@ -3,35 +3,6 @@
 
 package envregistry
 
-// collectorFrameworkEntries returns the five standard hosted-collector framework
-// variables for one collector. The lease/poll/heartbeat names are passed
-// explicitly because collectors are inconsistent about the "_COLLECTOR_" infix;
-// the registry records the exact names each collector reads. Defaults match
-// internal/workflow/defaults.go (lease 60s, heartbeat 20s) and the common 1s
-// poll interval; pass a non-empty pollDefault to override the common 1s default.
-func collectorFrameworkEntries(subsystem, instanceID, ownerID, pollInterval, pollDefault, leaseTTL, heartbeat string) []Entry {
-	if pollDefault == "" {
-		pollDefault = "1s"
-	}
-	entries := make([]Entry, 0, 5)
-	if instanceID != "" {
-		entries = append(entries, Entry{Name: instanceID, Type: VarString, Subsystem: subsystem, Description: "Instance ID selecting this collector instance from ESHU_COLLECTOR_INSTANCES_JSON."})
-	}
-	if ownerID != "" {
-		entries = append(entries, Entry{Name: ownerID, Type: VarString, Subsystem: subsystem, Description: "Lease owner identifier; defaults to the hostname."})
-	}
-	if pollInterval != "" {
-		entries = append(entries, Entry{Name: pollInterval, Type: VarDuration, Default: pollDefault, Subsystem: subsystem, Description: "Poll interval for discovering targets."})
-	}
-	if leaseTTL != "" {
-		entries = append(entries, Entry{Name: leaseTTL, Type: VarDuration, Default: "60s", Subsystem: subsystem, Description: "Workflow claim lease TTL."})
-	}
-	if heartbeat != "" {
-		entries = append(entries, Entry{Name: heartbeat, Type: VarDuration, Default: "20s", Subsystem: subsystem, Description: "Claim heartbeat interval; must be less than the lease TTL."})
-	}
-	return entries
-}
-
 // collectorEntries declares the hosted-collector production configuration
 // variables. ESHU_COMPONENT_* and ESHU_COLLECTOR_INSTANCES_JSON are intentionally
 // absent here because they are already declared in coreEntries (component and
