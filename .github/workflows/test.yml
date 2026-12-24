@@ -133,7 +133,8 @@ jobs:
             printf '%s\n' 'mode=full' 'reuse=false' 'workflows=[]' 'jobs={}' 'gates=[]' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          (cd go && go build -o "${RUNNER_TEMP}/ci-gates-bin" ./internal/devcmd/ci-gates)
+          ci_gates_pkg=./internal/devcmd/ci-gates; [[ -d go/internal/devcmd/ci-gates ]] || ci_gates_pkg=./cmd/ci-gates
+          (cd go && go build -o "${RUNNER_TEMP}/ci-gates-bin" "${ci_gates_pkg}")
           "${RUNNER_TEMP}/ci-gates-bin" pr-plan \
             --registry specs/ci-gates.v1.yaml \
             --repo-root . \

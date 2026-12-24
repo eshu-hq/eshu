@@ -124,6 +124,25 @@ def check_pr_plan_transfer_mode_sentinels(source: str) -> None:
             raise ValueError(f"pr-plan {mode} sentinel admits another mode or hides failure")
 
 
+def check_pr_plan_trusted_bootstrap(source: str) -> None:
+    """Require pr-plan to resolve ci-gates across default-branch layout transitions."""
+    section = re.search(
+        r"^  pr-plan:\n(.*?)(?=^  [a-z0-9-]+:\n|\Z)",
+        source,
+        re.MULTILINE | re.DOTALL,
+    )
+    if section is None:
+        raise ValueError("pr-plan job missing")
+    body = section.group(1)
+    if (
+        "ci_gates_pkg=./internal/devcmd/ci-gates; "
+        "[[ -d go/internal/devcmd/ci-gates ]] || ci_gates_pkg=./cmd/ci-gates"
+    ) not in body or '(cd go && go build -o "${RUNNER_TEMP}/ci-gates-bin" "${ci_gates_pkg}")' not in body:
+        raise ValueError(
+            "pr-plan must resolve ci-gates against both ./internal/devcmd/ci-gates and ./cmd/ci-gates for trusted default-branch checkouts"
+        )
+
+
 def check_pr_plan_schema(caller: str) -> None:
     """Exercise the production jq guard with valid and seeded invalid plans."""
     for token in (
@@ -197,9 +216,28 @@ def main() -> None:
     central = (WORKFLOWS / "test.yml").read_text(encoding="utf-8")
     if "  pr-plan:\n" not in central or "ci-gates-bin\" pr-plan" not in central:
         raise ValueError("Build Test has no trusted PR planner")
+    check_pr_plan_trusted_bootstrap(central)
     check_full_mode_sentinel(central)
     check_pr_plan_full_mode_sentinel(central)
     check_pr_plan_transfer_mode_sentinels(central)
+    for hard_only in (
+        '(cd go && go build -o "${RUNNER_TEMP}/ci-gates-bin" ./internal/devcmd/ci-gates)',
+        '(cd go && go build -o "${RUNNER_TEMP}/ci-gates-bin" ./cmd/ci-gates)',
+    ):
+        broken = central.replace(
+            'ci_gates_pkg=./internal/devcmd/ci-gates; [[ -d go/internal/devcmd/ci-gates ]] || ci_gates_pkg=./cmd/ci-gates\n'
+            '          (cd go && go build -o "${RUNNER_TEMP}/ci-gates-bin" "${ci_gates_pkg}")',
+            hard_only,
+            1,
+        )
+        if broken == central:
+            raise ValueError("pr-plan trusted bootstrap seed did not alter the workflow")
+        try:
+            check_pr_plan_trusted_bootstrap(broken)
+        except ValueError:
+            pass
+        else:
+            raise ValueError("pr-plan trusted bootstrap accepted a single-layout hardcoded path")
     if concurrency_fields(central).get("group") == POSTGRES_GROUP:
         raise ValueError("Postgres leaf concurrency group collides with Build Test")
     for lane in ("go-core", "go-race"):
