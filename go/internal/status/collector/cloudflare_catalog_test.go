@@ -12,11 +12,14 @@ import (
 func TestDefaultCatalogMetadataIncludesCloudflare(t *testing.T) {
 	t.Parallel()
 
-	meta, ok := defaultCatalogMetadata()[string(scope.CollectorCloudflare)]
-	if !ok {
-		t.Fatal("defaultCatalogMetadata() missing cloudflare")
+	for _, entry := range DefaultCatalog() {
+		if entry.CollectorKind != string(scope.CollectorCloudflare) {
+			continue
+		}
+		if entry.DisplayName != "Cloudflare" || !entry.ClaimDriven || entry.SourceScope != "account" {
+			t.Fatalf("cloudflare catalog entry = %+v, want {Cloudflare true account}", entry)
+		}
+		return
 	}
-	if meta.displayName != "Cloudflare" || !meta.claimDriven || meta.sourceScope != "account" {
-		t.Fatalf("cloudflare catalog metadata = %+v, want {Cloudflare true account}", meta)
-	}
+	t.Fatal("DefaultCatalog() missing cloudflare")
 }

@@ -98,20 +98,17 @@ func TestServeHTTPLoadFailureHidesBackendText(t *testing.T) {
 	}
 }
 
-// TestServeHTTPRenderFailureHidesBackendText proves a failing renderer answers
-// the fixed render message and never the renderer's error text.
-func TestServeHTTPRenderFailureHidesBackendText(t *testing.T) {
+// TestWriteReadFailureRenderMessageHidesBackendText proves the render-failure
+// answer is the fixed render message and never the renderer's error text. The
+// SDK handler's render-error branch is exactly this WriteReadFailure call with
+// RenderFailureMessage; the unexported renderer seam it uses is SDK-internal,
+// so core pins the exported delegate (eshu-sdk#143 AC3).
+func TestWriteReadFailureRenderMessageHidesBackendText(t *testing.T) {
 	captureLogs(t)
-	opts := HTTPHandlerOptions{render: func(Report, string) ([]byte, string, error) {
-		return nil, "", errors.New(failureCanary)
-	}}
-	handler, err := NewHTTPHandler(failureReader{}, opts)
-	if err != nil {
-		t.Fatalf("NewHTTPHandler() error = %v", err)
-	}
 	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/admin/status", nil)
 
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin/status", nil))
+	WriteReadFailure(rec, req, errors.New(failureCanary), RenderFailureMessage)
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", rec.Code)

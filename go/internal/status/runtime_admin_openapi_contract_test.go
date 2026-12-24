@@ -6,7 +6,6 @@ package status
 import (
 	"encoding/json"
 	"os"
-	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -83,7 +82,7 @@ func TestRuntimeAdminOpenAPIStatusReportMatchesGoWireType(t *testing.T) {
 
 	doc := loadRuntimeAdminOpenAPI(t)
 	checker := newGoWireChecker(doc, statusReportNonNullGuarantees)
-	checker.compare(reflect.TypeOf(statusReportJSON{}), doc.component(t, "StatusReport"), "")
+	checker.compare(sdkStatusReportType(t), doc.component(t, "StatusReport"), "")
 	for path := range statusReportNonNullGuarantees {
 		if !checker.used[path] {
 			checker.errs = append(checker.errs, path+": stale non-null guarantee; the field is omitempty, nullable, or gone")

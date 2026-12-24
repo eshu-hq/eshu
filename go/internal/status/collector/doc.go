@@ -105,4 +105,7 @@
 // by byte-for-byte goldens at internal/status/testdata/render_json_golden.json,
 // render_text_golden.txt, and render_json_key_paths_golden.txt. A golden
 // failure is an API break to justify, not a golden to regenerate reflexively.
+//
+// Symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/status/collector for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package collector

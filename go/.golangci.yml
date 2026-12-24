@@ -520,9 +520,6 @@ linters:
       - path: 'internal/reducer/workload_materializer\.go'
         linters:
           - funlen
-      - path: 'internal/status/health\.go'
-        linters:
-          - funlen
       - path: 'internal/storage/cypher/semantic/entity/writer\.go'
         linters:
           - funlen

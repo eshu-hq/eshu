@@ -108,4 +108,7 @@
 // MaxOperatorDriftCollectorFamilies, and CollectorFamiliesTruncated reports the cut.
 // It performs no I/O, so the operator-control-plane API route and MCP tool add no
 // database or graph cost beyond the snapshot the caller already loaded.
+//
+// Symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/status for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package status

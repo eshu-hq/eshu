@@ -237,9 +237,9 @@ func TestContractShapesSlice2Status(t *testing.T) {
 
 	t.Run("semantic audit counts name owner keys", func(t *testing.T) {
 		t.Parallel()
-		// Owner: go/internal/status/semantic/extraction_observability_json.go:69
-		// extractionAuditJSON projects both arrays through
-		// shared.NamedCountsJSON (go/internal/status/shared/wire.go:11),
+		// Owner: runtimecontract/status/semantic extractionAuditJSON (via
+		// go/internal/status/semantic/sdk_alias.go) projects both arrays through
+		// shared.NamedCountsJSON (go/internal/status/shared/sdk_alias.go:18),
 		// whose wire shape is {name, count}.
 		doc := fragment(t, Semantic, "Semantic")
 		schema := schemaAt(t, doc, "/api/v0/status/semantic-extraction", "get")

@@ -407,7 +407,6 @@ status endpoints:
 - `go/internal/runtime/status_server.go`
 - `go/internal/runtime/http_server.go`
 - `go/internal/runtime/recovery_handler.go`
-- `go/internal/status/http.go`
-- `go/internal/status/json.go`
+- `go/internal/status/sdk_alias.go` (aliases `github.com/eshu-hq/eshu-sdk/runtimecontract/status`)
 
 Runtime metrics are documented in [Telemetry Metrics](telemetry/metrics.md).
