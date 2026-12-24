@@ -115,3 +115,53 @@ func TestAWSCloudTrailActivitySummaryFamilyDeclarationReadOnly(t *testing.T) {
 	}
 	t.Fatalf("AWSFamilyDeclaration missing %q", AWSCloudTrailActivitySummaryFactKind)
 }
+
+// TestCloudUnconsumedKindsCiteRetiredDisclosureLedger pins the #13258
+// evidence rewrite across the AWS, Azure, and Terraform-state families:
+// each unconsumed kind cites the no-consumer search (Terraform kinds keep
+// the projector extractor note) instead of the retired internal/mcp
+// kind-disclosure ledger.
+func TestCloudUnconsumedKindsCiteRetiredDisclosureLedger(t *testing.T) {
+	t.Parallel()
+
+	const wantEvidence = "no-consumer search over reducer, projector, query, and storage trees; kind-disclosure ledger retired with internal/mcp (#13258)"
+	const wantTerraformEvidence = wantEvidence + "; projector terraform-state extractor doc comment"
+	cases := []struct {
+		family   string
+		kinds    []string
+		evidence string
+	}{
+		{"AWS", []string{AWSTagObservationFactKind}, wantEvidence},
+		{"Azure", []string{AzureCollectionWarningFactKind}, wantEvidence},
+		{"TerraformState", []string{TerraformStateCandidateFactKind, TerraformStateWarningFactKind}, wantTerraformEvidence},
+	}
+	byFamily := map[string]map[string][2]string{
+		"AWS":            {},
+		"Azure":          {},
+		"TerraformState": {},
+	}
+	for _, k := range AWSFamilyDeclaration.Kinds {
+		byFamily["AWS"][k.Kind] = [2]string{string(k.Disposition), k.NoReducerEvidence}
+	}
+	for _, k := range AzureFamilyDeclaration.Kinds {
+		byFamily["Azure"][k.Kind] = [2]string{string(k.Disposition), k.NoReducerEvidence}
+	}
+	for _, k := range TerraformStateFamilyDeclaration.Kinds {
+		byFamily["TerraformState"][k.Kind] = [2]string{string(k.Disposition), k.NoReducerEvidence}
+	}
+	for _, tc := range cases {
+		for _, want := range tc.kinds {
+			got, ok := byFamily[tc.family][want]
+			if !ok {
+				t.Errorf("%s family declaration missing %q", tc.family, want)
+				continue
+			}
+			if got[0] != "unconsumed" {
+				t.Errorf("%s %s Disposition = %q, want unconsumed", tc.family, want, got[0])
+			}
+			if got[1] != tc.evidence {
+				t.Errorf("%s %s NoReducerEvidence = %q, want %q", tc.family, want, got[1], tc.evidence)
+			}
+		}
+	}
+}

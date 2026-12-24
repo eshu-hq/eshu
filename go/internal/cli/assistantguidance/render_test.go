@@ -5,8 +5,12 @@ package assistantguidance
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/cli/mcpsetup"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // fakeBearerToken mirrors the credential-shaped literal go/cmd/eshu's MCP setup
@@ -260,4 +264,35 @@ func TestGuidanceBodyStatesIndexedFileRule(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestRitualVerificationCountsToolcatalogTools pins the #13258 wiring:
+// RitualVerification feeds mcpsetup the query/toolcatalog read-only surface
+// (successor to the retired internal/mcp surface), so the tools-visible
+// stage passes and names that surface's exact tool count.
+func TestRitualVerificationCountsToolcatalogTools(t *testing.T) {
+	e := newTestEngine(t)
+	results, err := e.Install(SupportedPlatforms())
+	if err != nil {
+		t.Fatalf("install: %v", err)
+	}
+
+	report, err := RitualVerification(results)
+	if err != nil {
+		t.Fatalf("RitualVerification: %v", err)
+	}
+	wantDetail := fmt.Sprintf("%d tools registered in this build", len(toolcatalog.ReadOnlyTools()))
+	for _, stage := range report.Stages {
+		if stage.Stage != mcpsetup.StageToolsVisible {
+			continue
+		}
+		if !stage.OK {
+			t.Fatalf("tools visible stage = %+v, want OK against the toolcatalog surface", stage)
+		}
+		if !strings.HasPrefix(stage.Detail, wantDetail) {
+			t.Fatalf("tools visible detail = %q, want prefix %q (toolcatalog.ReadOnlyTools count)", stage.Detail, wantDetail)
+		}
+		return
+	}
+	t.Fatal("RitualVerification report has no tools visible stage")
 }
