@@ -37,8 +37,12 @@ func TestClaimedServiceTerminalFailurePersistsStructuredClassification(t *testin
 			return nil
 		},
 	}
-	httpErr := sdk.HTTPError{Provider: "jira", StatusCode: 400, Message: "Bad Request"}
-	source := &stubClaimedSource{err: sdk.ClassifyProviderFailure("jira", httpErr, sdk.StatusPolicy{}, sdk.FailureRetryable)}
+	source := &stubClaimedSource{err: structuredProviderFailure{
+		provider:   "jira",
+		class:      string(sdk.FailureTerminal),
+		statusCode: 400,
+		terminal:   true,
+	}}
 	service := testClaimedService(now, claim, scope.CollectorGit, store, source, &stubClaimedCommitter{})
 
 	if err := service.Run(ctx); err != nil {
@@ -90,8 +94,11 @@ func TestClaimedServiceRetryableFailurePersistsStructuredClassification(t *testi
 			return nil
 		},
 	}
-	httpErr := sdk.HTTPError{Provider: "jira", StatusCode: 429, Message: "Too Many Requests"}
-	source := &stubClaimedSource{err: sdk.ClassifyProviderFailure("jira", httpErr, sdk.StatusPolicy{}, sdk.FailureRetryable)}
+	source := &stubClaimedSource{err: structuredProviderFailure{
+		provider:   "jira",
+		class:      string(sdk.FailureRateLimited),
+		statusCode: 429,
+	}}
 	service := testClaimedService(now, claim, scope.CollectorGit, store, source, &stubClaimedCommitter{})
 
 	if err := service.Run(ctx); err != nil {
@@ -183,8 +190,11 @@ func TestClaimedServiceBudgetExhaustedKeepsCarriedClass(t *testing.T) {
 			return nil
 		},
 	}
-	httpErr := sdk.HTTPError{Provider: "jira", StatusCode: 429, Message: "Too Many Requests"}
-	source := &stubClaimedSource{err: sdk.ClassifyProviderFailure("jira", httpErr, sdk.StatusPolicy{}, sdk.FailureRetryable)}
+	source := &stubClaimedSource{err: structuredProviderFailure{
+		provider:   "jira",
+		class:      string(sdk.FailureRateLimited),
+		statusCode: 429,
+	}}
 	service := testClaimedService(now, claim, scope.CollectorGit, store, source, &stubClaimedCommitter{})
 	service.MaxAttempts = 3
 
@@ -205,6 +215,25 @@ func TestClaimedServiceBudgetExhaustedKeepsCarriedClass(t *testing.T) {
 		t.Fatalf("FailureStatusCode = %d, want 429", got.FailureStatusCode)
 	}
 }
+
+// structuredProviderFailure is a test-only provider error implementing the
+// structural failure interfaces ClaimedService reads (FailureClass,
+// FailureStatusCode, TerminalFailure, RetryAfterDelay).
+type structuredProviderFailure struct {
+	provider   string
+	class      string
+	statusCode int
+	terminal   bool
+	retryAfter time.Duration
+}
+
+func (e structuredProviderFailure) Error() string {
+	return e.provider + " provider failure: " + e.class
+}
+func (e structuredProviderFailure) FailureClass() string           { return e.class }
+func (e structuredProviderFailure) FailureStatusCode() int         { return e.statusCode }
+func (e structuredProviderFailure) TerminalFailure() bool          { return e.terminal }
+func (e structuredProviderFailure) RetryAfterDelay() time.Duration { return e.retryAfter }
 
 // refinedClassFailure is a claim failure whose class is a collector-refined
 // "<class>.<reason>" token, the shape an extracted collector reports through

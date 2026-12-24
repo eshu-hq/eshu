@@ -41,7 +41,6 @@ packages:
   github.com/eshu-hq/eshu/go/cmd/bootstrap-index: 68
   github.com/eshu-hq/eshu/go/cmd/capability-inventory: 78
   github.com/eshu-hq/eshu/go/cmd/ci-gates: 56
-  github.com/eshu-hq/eshu/go/cmd/collector-cicd-run: 63
   github.com/eshu-hq/eshu/go/cmd/collector-component-extension: 67
   github.com/eshu-hq/eshu/go/cmd/collector-document-import: 68
   github.com/eshu-hq/eshu/go/cmd/collector-git: 26
@@ -544,10 +543,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/collector/awscloud/service/xray/runtimebind: 100
   github.com/eshu-hq/eshu/go/internal/collector/awscloud/service/xray: 85
   github.com/eshu-hq/eshu/go/internal/collector/awscloud: 89
-  github.com/eshu-hq/eshu/go/internal/collector/cicdrun/ghactionsruntime: 83
-  github.com/eshu-hq/eshu/go/internal/collector/cicdrun/gitlabciruntime: 72
-  github.com/eshu-hq/eshu/go/internal/collector/cicdrun/runwatermark: 100
-  github.com/eshu-hq/eshu/go/internal/collector/cicdrun: 82
   github.com/eshu-hq/eshu/go/internal/collector/claim/store: 98
   github.com/eshu-hq/eshu/go/internal/collector/conformance/contract/gen: 88
   github.com/eshu-hq/eshu/go/internal/collector/conformance/contract: 72

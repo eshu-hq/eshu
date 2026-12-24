@@ -32,8 +32,8 @@ import (
 //     internal/projector/canonical/oci_registry.go.
 //   - ci_cd_run_correlation -> ci_cd_run. Its intent is triggered by ci.run
 //     evidence (internal/projector/cicd/run/correlation/reducer_intent.go),
-//     emitted by the hosted CI collectors under scope.CollectorCICDRun
-//     (internal/collector/cicdrun/ghactionsruntime and .../gitlabciruntime).
+//     emitted by the CI/CD run satellite collector under scope.CollectorCICDRun
+//     (eshu-hq/eshu-collector-cicd-run).
 //
 // A producer domain absent from this map resolves to no collector kind and is
 // SKIPPED rather than guessed. That is a known gap, not a silent pass: the

@@ -193,27 +193,33 @@ func TestObservabilityCollectorsAreSatelliteOwned(t *testing.T) {
 	}
 }
 
-func TestCICDRunCollectorBinaryIsBuiltInstalledAndDocumented(t *testing.T) {
+func TestCICDRunCollectorIsSatelliteOwned(t *testing.T) {
 	t.Parallel()
 
-	for file, want := range map[string]string{
-		"Dockerfile":                        "-o /go-bin/eshu-collector-cicd-run ./cmd/collector-cicd-run",
-		"scripts/install-local-binaries.sh": "go build -trimpath -ldflags=\"$LDFLAGS\" -o \"$INSTALL_DIR/eshu-collector-cicd-run\" ./cmd/collector-cicd-run",
-		"go/cmd/README.md":                  "`eshu-collector-cicd-run`",
-		"docs/public/deployment/service-runtimes-collectors.md":        "CI/CD Run Collector",
-		"docs/public/reference/environment-collectors-supply-chain.md": "ESHU_CICD_RUN_COLLECTOR_INSTANCE_ID",
+	// #13257: the in-tree CI/CD run command, source package, and image build
+	// are gone after completing satellite extraction to
+	// eshu-hq/eshu-collector-cicd-run (hosted through
+	// eshu-collector-component-extension). Nothing in-tree may build, name, or
+	// register the retired monolith binary.
+	for file, forbidden := range map[string]string{
+		"Dockerfile":                                    "./cmd/collector-cicd-run",
+		"scripts/install-local-binaries.sh":             "./cmd/collector-cicd-run",
+		"go/cmd/README.md":                              "`eshu-collector-cicd-run`",
+		"go/internal/envregistry/entries_collectors.go": `"collector-cicd-run"`,
+		"go/internal/envregistry/pages.go":              `"collector-cicd-run"`,
 	} {
 		content := readRepositoryFile(t, "../../..", file)
-		if !strings.Contains(content, want) {
-			t.Fatalf("%s missing %q", file, want)
+		if strings.Contains(content, forbidden) {
+			t.Fatalf("%s still references in-tree %q, want satellite-only execution", file, forbidden)
 		}
 	}
-	for file, want := range map[string]string{
-		"helm/eshu/templates/deployment-cicd-run-collector.yaml": "/usr/local/bin/eshu-collector-cicd-run",
-	} {
-		content := readRepositoryFile(t, deployCheckoutRoot(t), file)
-		if !strings.Contains(content, want) {
-			t.Fatalf("%s missing %q", file, want)
-		}
+	runtimes := readRepositoryFile(t, "../../..", "docs/public/deployment/service-runtimes-collectors.md")
+	if !strings.Contains(runtimes, "CI/CD Run Collector (satellite)") {
+		t.Fatal("service-runtimes-collectors.md lost the CI/CD Run Collector (satellite) row")
+	}
+	envCollectors := readRepositoryFile(t, "../../..", "docs/public/reference/environment-collectors-supply-chain.md")
+	const wantSatelliteNote = "eshu-hq/eshu-collector-cicd-run"
+	if !strings.Contains(envCollectors, wantSatelliteNote) {
+		t.Fatalf("environment-collectors-supply-chain.md lost the %q satellite note", wantSatelliteNote)
 	}
 }

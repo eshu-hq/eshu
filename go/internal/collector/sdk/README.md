@@ -2,11 +2,11 @@
 
 ## Purpose
 
-`internal/collector/sdk` holds shared first-party collector helpers for bounded
-HTTP execution, safe provider failures, retry-after parsing, and common
-failure-class decisions. It exists to keep provider collectors focused on source
-truth, pagination, normalization, and redaction instead of duplicating the same
-kernel code.
+`internal/collector/sdk` holds shared first-party collector helpers for base URL
+validation, bounded HTTP clients, custom-CA TLS trust, retry-after parsing,
+bounded workflow failure-class constants, and transient transport-error
+classification. It exists to keep in-tree collectors focused on source truth
+instead of duplicating low-level HTTP and transport kernel helpers.
 
 ## Ownership boundary
 
@@ -20,11 +20,9 @@ surfaces, or extension-host process protocols.
 See `doc.go` for the godoc package contract. The public surface includes:
 
 - `Version` for the first internal SDK contract line.
-- `FailureClass`, shared failure constants, `StatusPolicy`, and
-  `ProviderFailure`.
-- `HTTPError`, `HTTPDoer`, `JSONRequest`, including custom body decoders,
-  `ParseBaseURL`, `DefaultHTTPClient`, `ParseRetryAfter`,
-  `ParseRetryAfterHeader`, `ShouldRetryStatus`, and `DoJSON`.
+- `FailureClass` and the shared bounded workflow failure-class constants.
+- `ParseBaseURL`, `DefaultHTTPClient`, `ParseRetryAfter`, and
+  `HTTPClientWithTLS` (`TLSOptions`, `TLSMode`).
 - `IsTransientTransportError` classifies connection-level failures (connection
   reset/refused/aborted, broken pipe, unexpected EOF, network timeout) that a
   collector should retry after backoff. It is false for parent-context
@@ -38,43 +36,6 @@ See `doc.go` for the godoc package contract. The public surface includes:
   which a collector must stop retrying the same source and return the failure
   as fatal, so persistent misconfiguration crash-loops instead of idling.
 
-## Endpoint operation tokens (#8258)
-
-A failed claim records `failure_operation` per failed claim. The value comes
-from the error chain (`ProviderFailure.WithOperation`) or falls back to the
-claim stage (`collect_failure`, `commit_failure`, `identity_mismatch`). Each
-provider call site passes a bounded endpoint token so the row names the
-endpoint that failed instead of the stage fallback.
-
-Mechanics: `JSONRequest.Operation` carries the token for one call. `DoJSON`
-stamps it onto every `HTTPError` the call returns, including errors built by a
-custom `StatusError` hook that leave `Operation` empty (a hook-set token wins).
-`ClassifyProviderFailure` preserves the carried token onto the returned
-`ProviderFailure`; a cause with no token keeps a blank operation and claim
-handling falls back to its stage token.
-
-Token contract: every token is a short `[a-z0-9_]` identifier of at most 64
-characters (`WithOperation` sanitizes and truncates). Tokens name the endpoint
-shape, never a raw URL path, query string, request-specific ID, repository,
-organization, or credential. Dynamic paths (a Jira issue key, a PagerDuty
-incident ID, a Tempo tag name, a Loki label name) map to one fixed token for
-the shape.
-
-Vocabulary (owner: each provider client maps its endpoints; this list is the
-shared reference):
-
-- Jira: `search_issues`, `read_changelog`, `read_remote_links`,
-  `list_projects`, `list_issue_types`, `list_statuses`, `list_fields`,
-  `list_workflows`.
-- PagerDuty: `list_incidents`, `list_log_entries`, `list_change_events`,
-  `list_services`, `read_service`, `list_service_integrations`.
-- Prometheus/Mimir: `list_targets`, `list_rules`.
-- Tempo: `probe_echo`, `list_tags`, `list_tag_values`.
-- Grafana: `search_resources`, `list_datasources`, `list_alert_rules`.
-- Loki: `list_labels`, `list_label_values`, `list_series`, `list_rules`.
-- GitHub Dependabot: `list_repo_alerts` (per-repository endpoint),
-  `list_org_alerts` (organization-wide endpoint).
-
 ## Dependencies
 
 The package depends only on the Go standard library. It intentionally imports no
@@ -87,17 +48,12 @@ metrics, and low-cardinality labels in their owning collector packages.
 
 ## Gotchas / invariants
 
-- `HTTPError.Error` never includes provider response bodies.
-- `DoJSON` retries only statuses selected by `ShouldRetryStatus` or the caller's
-  override, and it closes every response body before retrying or returning.
-- `JSONRequest.Decode` lets a provider keep YAML or non-standard payload
-  parsing local while still using the shared request, retry, status, and
-  body-close path.
 - `ParseBaseURL` rejects credential-bearing URLs before any request can be
   built.
-- `HTTPError.RetryAfterDelay` and `ProviderFailure.RetryAfterDelay` expose
-  parsed provider retry guidance to claim-aware collectors without making the
-  SDK sleep or mutate workflow state.
+- `HTTPClientWithTLS` rejects combining a custom CA bundle with
+  `InsecureSkipVerify` so callers cannot silently weaken trust.
+- `IsTransientTransportError` returns false once the parent context is done or
+  when the error wraps `context.Canceled`.
 - Provider collectors may wrap these helpers, but source-specific redaction and
   warning semantics stay local to the provider package.
 
@@ -145,10 +101,9 @@ ServiceMonitors, command flags, environment variables, health routes, status
 routes, scrape labels, or runtime profiles for `collector-prometheus-mimir` or
 `collector-loki`.
 
-Line-count marker (#2366): the GitHub REST collectors (`securityalerts` and
-`cicdrun/ghactionsruntime`) now reuse SDK failure constants, bounded default
-HTTP clients, base URL validation, `HTTPError` wrappers, and `Retry-After`
-parsing. GitHub `rel=next` cursor validation, `X-RateLimit-Reset` handling, and
+Line-count marker (#2366): first-party GitHub REST collectors reused SDK
+failure constants, bounded default HTTP clients, base URL validation,
+`HTTPError` wrappers, and `Retry-After` parsing prior to satellite extraction. GitHub `rel=next` cursor validation, `X-RateLimit-Reset` handling, and
 GitHub Actions `UseNumber` decoding remain provider-owned. This intentionally
 keeps the local GitHub traversal files and leaves the production Go diff at 20
 net added lines while deleting the local GitHub Actions `Retry-After` parser.

@@ -58,8 +58,8 @@ func TestValidateCICDRunCollectorConfigurationRejectsUnsafeShape(t *testing.T) {
 
 // TestValidateCICDRunCollectorConfigurationAcceptsOmittedMaxRuns proves the
 // #5338 PR B default: an omitted/zero max_runs must pass this validation
-// layer (the ghactionsruntime collector resolves it to its own default of
-// 10 downstream), not be rejected the way it was when max_runs was a
+// layer (the satellite collector resolves it to its own default of 10
+// downstream), not be rejected the way it was when max_runs was a
 // mandatory field.
 func TestValidateCICDRunCollectorConfigurationAcceptsOmittedMaxRuns(t *testing.T) {
 	t.Parallel()
@@ -93,8 +93,7 @@ func TestValidateCICDRunCollectorConfigurationRejectsNegativeMaxRuns(t *testing.
 // validateCICDRunTargetConfiguration hard-rejected any provider other than
 // "github_actions" and required repository to be EXACTLY two "/"-segments,
 // so a gitlab_ci target's collector instance configuration would fail
-// CollectorInstance.Validate() before parseCICDRunRuntimeConfiguration
-// (cmd/collector-cicd-run/config.go) ever got a chance to route it.
+// CollectorInstance.Validate() before the satellite collector could route it.
 func TestValidateCICDRunCollectorConfigurationAcceptsBoundedGitLabCITargets(t *testing.T) {
 	t.Parallel()
 

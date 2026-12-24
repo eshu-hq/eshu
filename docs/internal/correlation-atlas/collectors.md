@@ -100,7 +100,7 @@ See [Supply chain](supply-chain.md#score-refresh) for what follows from that.
 
 | Collector | Lives in | One scope is | Snapshot | Record kinds | Checked |
 |---|---|---|---|---|---|
-| CI/CD runs | `go/cmd/collector-cicd-run` here, and `eshu-collector-cicd-run` at `28b40ae`. Which one a deployment runs was not determined | One configured target repository | A window of the most recent runs | `ci.run`, `ci.job`, `ci.step`, `ci.artifact`, `ci.pipeline_definition`, `ci.trigger_edge`, `ci.environment_observation`, `ci.deployment_event`, `ci.warning` | No |
+| CI/CD runs | `eshu-collector-cicd-run` at `23f0928` (in-tree `collector-cicd-run` removed in #13257) | One configured target repository | A window of the most recent runs | `ci.run`, `ci.job`, `ci.step`, `ci.artifact`, `ci.pipeline_definition`, `ci.trigger_edge`, `ci.environment_observation`, `ci.deployment_event`, `ci.warning` | No |
 | Service catalog | Inside the git collector | The repository it was read from | Follows the repository snapshot | `service_catalog.*` | No |
 | PagerDuty | `eshu-collector-pagerduty` at `5bb5254` | One account | A lookback window per run | `incident.*`, `change.record`, incident routing kinds | No |
 | Jira | `eshu-collector-jira` at `0eafdcf` | One site | A lookback window per run | `work_item.*` | No |
@@ -112,6 +112,6 @@ See [Supply chain](supply-chain.md#score-refresh) for what follows from that.
   `cloud_asset_resolution`. No collector repository sets the payload field that
   routes a record to a correlation. `documentation_materialization` is queued
   by the projector since #12262 (see [Code](code.md)).
-- Which process runs AWS, GCP, and CI/CD collection in a given deployment. The
+- Which process runs AWS and GCP collection in a given deployment. The
   code exists in both places and the choice is deployment configuration.
 - How deleted resources are represented by the cloud collectors.

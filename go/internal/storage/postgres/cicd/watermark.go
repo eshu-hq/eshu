@@ -5,13 +5,73 @@ package cicdstore
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
-	"github.com/eshu-hq/eshu/go/internal/collector/cicdrun/runwatermark"
 )
+
+// ErrStaleFence reports that the row already stored for that scope+repository
+// outranks a watermark write: an older claim of the same generation, or a
+// different generation that observed an older run.
+var ErrStaleFence = errors.New("ci/cd run watermark stale fence")
+
+// WatermarkKey identifies one polled CI/CD run target: the ingestion scope and
+// repository for which a bounded run window is tracked.
+type WatermarkKey struct {
+	ScopeID    string
+	Repository string
+}
+
+// Validate rejects an incomplete key before it reaches storage.
+func (k WatermarkKey) Validate() error {
+	if strings.TrimSpace(k.ScopeID) == "" {
+		return fmt.Errorf("ci/cd run watermark scope_id is required")
+	}
+	if strings.TrimSpace(k.Repository) == "" {
+		return fmt.Errorf("ci/cd run watermark repository is required")
+	}
+	return nil
+}
+
+// Watermark is the persisted marker recording the newest provider run ID a
+// claim observed for one WatermarkKey, fenced by the claim that wrote it.
+type Watermark struct {
+	Key          WatermarkKey
+	LastRunID    string
+	GenerationID string
+	FencingToken int64
+	UpdatedAt    time.Time
+}
+
+// Validate rejects an incomplete watermark before it reaches storage.
+func (w Watermark) Validate() error {
+	if err := w.Key.Validate(); err != nil {
+		return err
+	}
+	if strings.TrimSpace(w.LastRunID) == "" {
+		return fmt.Errorf("ci/cd run watermark last_run_id is required")
+	}
+	if _, err := strconv.ParseInt(w.LastRunID, 10, 64); err != nil {
+		return fmt.Errorf("ci/cd run watermark last_run_id must be a decimal run id: %w", err)
+	}
+	if strings.TrimSpace(w.GenerationID) == "" {
+		return fmt.Errorf("ci/cd run watermark generation_id is required")
+	}
+	if w.FencingToken <= 0 {
+		return fmt.Errorf("ci/cd run watermark fencing_token must be positive")
+	}
+	return nil
+}
+
+// WatermarkStore persists claim-fenced CI/CD run watermarks.
+type WatermarkStore interface {
+	Load(context.Context, WatermarkKey) (Watermark, bool, error)
+	Save(context.Context, Watermark) error
+}
 
 const cicdRunWatermarkSchemaSQL = `
 CREATE TABLE IF NOT EXISTS cicd_run_watermarks (
@@ -69,9 +129,8 @@ WHERE (cicd_run_watermarks.generation_id = EXCLUDED.generation_id
 `
 
 // CICDRunWatermarkStore persists claim-fenced CI/CD run watermarks in
-// Postgres, closing the #5429 cross-cycle gap-detection watermark
-// (go/internal/collector/cicdrun/runwatermark) across process restarts and
-// collector replicas. Inside one generation it mirrors
+// Postgres, closing the #5429 cross-cycle gap-detection watermark across
+// process restarts and collector replicas. Inside one generation it mirrors
 // AWSPaginationCheckpointStore's fencing pattern (a Save carrying a fencing
 // token older than the stored row is rejected); across generations it orders by
 // run ID. Load has no generation/fencing predicate: unlike an AWS
@@ -109,35 +168,35 @@ func (s CICDRunWatermarkStore) EnsureSchema(ctx context.Context) error {
 // wrote it.
 func (s CICDRunWatermarkStore) Load(
 	ctx context.Context,
-	key runwatermark.Key,
-) (runwatermark.Watermark, bool, error) {
+	key WatermarkKey,
+) (Watermark, bool, error) {
 	if s.database == nil {
-		return runwatermark.Watermark{}, false, fmt.Errorf("ci/cd run watermark database is required")
+		return Watermark{}, false, fmt.Errorf("ci/cd run watermark database is required")
 	}
 	if err := key.Validate(); err != nil {
-		return runwatermark.Watermark{}, false, err
+		return Watermark{}, false, err
 	}
 	rows, err := s.database.QueryContext(ctx, loadCICDRunWatermarkQuery, key.ScopeID, key.Repository)
 	if err != nil {
-		return runwatermark.Watermark{}, false, fmt.Errorf("load ci/cd run watermark: %w", err)
+		return Watermark{}, false, fmt.Errorf("load ci/cd run watermark: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return runwatermark.Watermark{}, false, fmt.Errorf("load ci/cd run watermark: %w", err)
+			return Watermark{}, false, fmt.Errorf("load ci/cd run watermark: %w", err)
 		}
-		return runwatermark.Watermark{}, false, nil
+		return Watermark{}, false, nil
 	}
 	var lastRunID, generationID string
 	var fencingToken int64
 	var updatedAt time.Time
 	if err := rows.Scan(&lastRunID, &generationID, &fencingToken, &updatedAt); err != nil {
-		return runwatermark.Watermark{}, false, fmt.Errorf("scan ci/cd run watermark: %w", err)
+		return Watermark{}, false, fmt.Errorf("scan ci/cd run watermark: %w", err)
 	}
 	if err := rows.Err(); err != nil {
-		return runwatermark.Watermark{}, false, fmt.Errorf("load ci/cd run watermark: %w", err)
+		return Watermark{}, false, fmt.Errorf("load ci/cd run watermark: %w", err)
 	}
-	return runwatermark.Watermark{
+	return Watermark{
 		Key:          key,
 		LastRunID:    lastRunID,
 		GenerationID: generationID,
@@ -147,10 +206,10 @@ func (s CICDRunWatermarkStore) Load(
 }
 
 // Save upserts a watermark. Inside one generation, a fencing token strictly
-// older than the stored row's is rejected with runwatermark.ErrStaleFence and an
+// older than the stored row's is rejected with ErrStaleFence and an
 // equal one succeeds (idempotent redelivery). Across generations, a run ID
 // older than the stored row's is rejected the same way.
-func (s CICDRunWatermarkStore) Save(ctx context.Context, value runwatermark.Watermark) error {
+func (s CICDRunWatermarkStore) Save(ctx context.Context, value Watermark) error {
 	if s.database == nil {
 		return fmt.Errorf("ci/cd run watermark database is required")
 	}
@@ -179,7 +238,7 @@ func (s CICDRunWatermarkStore) Save(ctx context.Context, value runwatermark.Wate
 		return fmt.Errorf("read ci/cd run watermark mutation result: %w", err)
 	}
 	if rowsAffected == 0 {
-		return runwatermark.ErrStaleFence
+		return ErrStaleFence
 	}
 	return nil
 }
@@ -191,4 +250,4 @@ func (s CICDRunWatermarkStore) now() time.Time {
 	return time.Now().UTC()
 }
 
-var _ runwatermark.Store = CICDRunWatermarkStore{}
+var _ WatermarkStore = CICDRunWatermarkStore{}

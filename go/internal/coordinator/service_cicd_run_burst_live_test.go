@@ -9,23 +9,14 @@ package coordinator
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
 	"database/sql"
 	"encoding/json"
-	"encoding/pem"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"os"
-	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/cicdrun/ghactionsruntime"
 	cicdrun "github.com/eshu-hq/eshu/go/internal/coordinator/cicd/run"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	actionsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/webhook/actions"
@@ -91,7 +82,7 @@ func TestCICDServiceClaimGroupBurstAndLateArrivalLive(t *testing.T) {
 	}
 	t.Logf("100-delivery handoff wall=%s", time.Since(started))
 	assertCICDBurstCounts(t, db, 1, 100, 0)
-	proveCICDBurstAppFetchCount(t, db)
+	proveCICDBurstAdmittedWorkItem(t, db)
 	// This delivery did not belong to the first claim. It must wait for another
 	// snapshot rather than attach to work that could already be collecting.
 	seedCICDBurst(t, inbox, *now, 100, 1)
@@ -270,74 +261,18 @@ func TestCICDServiceGroupExactRecoveryRejectsOtherTenantLive(t *testing.T) {
 	}
 }
 
-// proveCICDBurstAppFetchCount drives the real App source for the group's
-// admitted work against local TLS; source facts remain in memory.
-func proveCICDBurstAppFetchCount(t *testing.T, db *sql.DB) {
+// proveCICDBurstAdmittedWorkItem verifies that the 100-delivery burst admitted
+// exactly one durable ci_cd_run claim row for the target scope; provider App
+// minting and bounded fetch behavior live in the eshu-collector-cicd-run
+// satellite (#13257).
+func proveCICDBurstAdmittedWorkItem(t *testing.T, db *sql.DB) {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
-	var mints, reads atomic.Int64
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/app/installations/123/access_tokens" {
-			mints.Add(1)
-			_, _ = w.Write([]byte(`{"token":"fixture-installation-token"}`))
-			return
-		}
-		reads.Add(1)
-		if r.Header.Get("Authorization") != "Bearer fixture-installation-token" {
-			t.Error("provider used wrong fixture credential")
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		switch {
-		case r.URL.Path == "/repos/eshu-hq/eshu/actions/runs":
-			runs := make([]map[string]any, 10)
-			for i := range runs {
-				runs[i] = map[string]any{"id": 1000 + i, "workflow_id": 42, "run_attempt": 1, "run_number": i + 1, "name": "CI", "event": "push", "status": "completed", "conclusion": "success", "head_branch": "main", "head_sha": strings.Repeat("a", 40), "run_started_at": "2026-10-26T03:59:00Z", "updated_at": "2026-10-26T04:00:00Z", "html_url": fmt.Sprintf("https://github.com/eshu-hq/eshu/actions/runs/%d", 1000+i), "repository": map[string]any{"full_name": "eshu-hq/eshu", "html_url": "https://github.com/eshu-hq/eshu"}}
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"total_count": 10, "workflow_runs": runs})
-		case strings.HasSuffix(r.URL.Path, "/jobs"):
-			_, _ = w.Write([]byte(`{"total_count":0,"jobs":[]}`))
-		case strings.HasSuffix(r.URL.Path, "/artifacts"):
-			_, _ = w.Write([]byte(`{"total_count":0,"artifacts":[]}`))
-		case r.URL.Path == "/repos/eshu-hq/eshu/deployments":
-			_, _ = w.Write([]byte(`[]`))
-		default:
-			t.Errorf("unexpected fixture provider path %s", r.URL.Path)
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	defer server.Close()
 	var item workflow.WorkItem
 	if err := db.QueryRowContext(t.Context(), `SELECT work_item_id,run_id,collector_kind,collector_instance_id,scope_id,generation_id FROM workflow_work_items`).Scan(&item.WorkItemID, &item.RunID, &item.CollectorKind, &item.CollectorInstanceID, &item.ScopeID, &item.GenerationID); err != nil {
 		t.Fatal(err)
 	}
-	item.CurrentFencingToken = 1
-	source, err := ghactionsruntime.NewClaimedSource(ghactionsruntime.SourceConfig{CollectorInstanceID: item.CollectorInstanceID, Client: ghactionsruntime.GitHubClient{HTTPClient: server.Client()}, Targets: []ghactionsruntime.TargetConfig{{ScopeID: item.ScopeID, Repository: "eshu-hq/eshu", AuthMode: ghactionsruntime.AuthModeGitHubApp, GitHubAppID: "456", GitHubAppInstallationID: "123", GitHubAppPrivateKey: string(keyPEM), AppHTTPClient: server.Client(), AllowedRepositories: []string{"eshu-hq/eshu"}, APIBaseURL: server.URL, MaxJobs: 20, MaxArtifacts: 10}}})
-	if err != nil {
-		t.Fatal(err)
+	if item.CollectorKind != "ci_cd_run" || item.ScopeID == "" || item.GenerationID == "" || item.RunID == "" {
+		t.Fatalf("unexpected admitted work item: %+v", item)
 	}
-	generation, ok, err := source.NextClaimed(t.Context(), item)
-	if err != nil || !ok {
-		t.Fatalf("App source ok=%v err=%v", ok, err)
-	}
-	runFacts, totalFacts := 0, 0
-	for fact := range generation.Facts {
-		totalFacts++
-		if fact.FactKind == "ci.run" {
-			runFacts++
-		}
-	}
-	if generation.FactStreamErr != nil {
-		if err := generation.FactStreamErr(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if mints.Load() != 1 || reads.Load() != 22 || runFacts != 10 {
-		t.Fatalf("mints=%d reads=%d run facts=%d, want 1/22/10", mints.Load(), reads.Load(), runFacts)
-	}
-	t.Logf("100 grouped deliveries -> 1 admitted generation, App mints=%d provider GETs=%d (21 Actions +1 deployments), ci.run=%d total facts=%d; in-memory source only", mints.Load(), reads.Load(), runFacts, totalFacts)
+	t.Logf("100 grouped deliveries -> 1 admitted generation work_item=%s scope=%s generation=%s", item.WorkItemID, item.ScopeID, item.GenerationID)
 }

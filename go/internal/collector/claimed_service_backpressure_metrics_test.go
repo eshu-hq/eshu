@@ -215,7 +215,10 @@ func TestClaimedServiceGenericSDKRetryableFailureNotCountedAsThrottle(t *testing
 			return nil
 		},
 	}
-	source := &stubClaimedSource{err: sdk.NewProviderFailure("test", sdk.FailureRetryable, false, errors.New("upstream 500"))}
+	source := &stubClaimedSource{err: structuredProviderFailure{
+		provider: "test",
+		class:    string(sdk.FailureRetryable),
+	}}
 	service := testClaimedService(now, claim, scope.CollectorGit, store, source, &stubClaimedCommitter{})
 	instruments, reader := newBackpressureInstruments(t)
 	service.Instruments = instruments
@@ -255,7 +258,10 @@ func TestClaimedServiceSDKRateLimitedCountedAsThrottle(t *testing.T) {
 			return nil
 		},
 	}
-	source := &stubClaimedSource{err: sdk.NewProviderFailure("test", sdk.FailureRateLimited, false, errors.New("429"))}
+	source := &stubClaimedSource{err: structuredProviderFailure{
+		provider: "test",
+		class:    string(sdk.FailureRateLimited),
+	}}
 	service := testClaimedService(now, claim, scope.CollectorGit, store, source, &stubClaimedCommitter{})
 	instruments, reader := newBackpressureInstruments(t)
 	service.Instruments = instruments

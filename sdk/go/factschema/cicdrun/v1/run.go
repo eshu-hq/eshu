@@ -4,20 +4,17 @@
 package v1
 
 // Run is the schema-version-1 typed payload for the "ci.run" fact kind: one
-// provider CI/CD run execution (go/internal/collector/cicdrun.runEnvelope).
+// provider CI/CD run execution (eshu-collector-cicd-run).
 //
-// Provider and RunID are the required identity fields: the collector's
-// sharedPayload always sets Provider, and runEnvelope always sets RunID from
-// the provider's own run identifier
-// (go/internal/collector/cicdrun/github_actions_fixture.go:190-223). Together
+// Provider and RunID are the required identity fields: the collector always
+// sets Provider and RunID from the provider's own run identifier. Together
 // with RunAttempt they form the reducer's own join key
 // (CICDRunKeyFromParts/go/internal/reducer/cicdrun/ci_cd_run_correlation_decode.go:363-377) that keys
 // every other ci_cd_run kind's evidence back to its owning run; a fact
 // missing either segment could never join to its run, so a decode-time
 // guarantee here replaces the pre-typing empty-string join-key collapse.
 // RunAttempt stays OPTIONAL because the collector already defaults an absent
-// attempt to "1" (go/internal/collector/cicdrun/envelope.go:110-115,
-// defaultCICDRunAttempt mirrors it on the reducer's read side) — the decode
+// attempt to "1" (defaultCICDRunAttempt mirrors it on the reducer's read side) — the decode
 // seam must not require a key the collector's own contract treats as
 // defaultable.
 type Run struct {
@@ -137,8 +134,7 @@ type Run struct {
 }
 
 // Artifact is the schema-version-1 typed payload for the "ci.artifact" fact
-// kind: one artifact emitted by a provider run
-// (go/internal/collector/cicdrun.artifactEnvelope).
+// kind: one artifact emitted by a provider run (eshu-collector-cicd-run).
 //
 // Provider and RunID are required for the same run-join-key reason as Run
 // above: artifactEnvelope always sets both via sharedPayload, and the

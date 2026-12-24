@@ -186,7 +186,7 @@ func addGCPImageReference(byRef map[string]containerImageRefEvidence, envelope f
 // addCICDArtifactImageReference decodes one ci.artifact envelope through the
 // typed seam. A missing required field (provider, run_id) is routed through
 // factdecode.PartitionDecodeFailures for quarantine. The real ci.artifact collector
-// (go/internal/collector/cicdrun) never emits an "image_ref" payload key —
+// (eshu-hq/eshu-collector-cicd-run) never emits an "image_ref" payload key —
 // only artifact_type and artifact_digest — so this only reads the digest path;
 // the pre-typing raw imageRef fallback branch matched no real payload and is
 // dropped rather than re-added as an unmodeled struct field.

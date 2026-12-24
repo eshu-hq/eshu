@@ -19,7 +19,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/cicdrun/runwatermark"
 	cicdstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/cicd"
 )
 
@@ -38,21 +37,21 @@ func TestCICDRunWatermarkGuardAcrossGenerationsLive(t *testing.T) {
 		wantErr    error
 		wantRun    string
 	}{
-		{name: "same generation older fence newer run", generation: "gen-1", fence: 1, runID: "300", wantErr: runwatermark.ErrStaleFence, wantRun: "200"},
+		{name: "same generation older fence newer run", generation: "gen-1", fence: 1, runID: "300", wantErr: cicdstore.ErrStaleFence, wantRun: "200"},
 		{name: "same generation equal fence", generation: "gen-1", fence: 2, runID: "200", wantRun: "200"},
 		{name: "same generation newer fence", generation: "gen-1", fence: 3, runID: "250", wantRun: "250"},
 		{name: "next generation first attempt", generation: "gen-2", fence: 1, runID: "300", wantRun: "300"},
 		{name: "other generation same run", generation: "gen-2", fence: 1, runID: "200", wantRun: "200"},
-		{name: "other generation older run higher fence", generation: "gen-0", fence: 9, runID: "150", wantErr: runwatermark.ErrStaleFence, wantRun: "200"},
+		{name: "other generation older run higher fence", generation: "gen-0", fence: 9, runID: "150", wantErr: cicdstore.ErrStaleFence, wantRun: "200"},
 		{name: "run ids order numerically", generation: "gen-2", fence: 1, runID: "1000", wantRun: "1000"},
 	}
 	for index, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			key := runwatermark.Key{ScopeID: fmt.Sprintf("ci-cd:github-actions:guard/%d", index), Repository: "guard/repo"}
-			if err := store.Save(ctx, runwatermark.Watermark{Key: key, LastRunID: "200", GenerationID: "gen-1", FencingToken: 2}); err != nil {
+			key := cicdstore.WatermarkKey{ScopeID: fmt.Sprintf("ci-cd:github-actions:guard/%d", index), Repository: "guard/repo"}
+			if err := store.Save(ctx, cicdstore.Watermark{Key: key, LastRunID: "200", GenerationID: "gen-1", FencingToken: 2}); err != nil {
 				t.Fatalf("seed Save() error = %v", err)
 			}
-			err := store.Save(ctx, runwatermark.Watermark{Key: key, LastRunID: tc.runID, GenerationID: tc.generation, FencingToken: tc.fence})
+			err := store.Save(ctx, cicdstore.Watermark{Key: key, LastRunID: tc.runID, GenerationID: tc.generation, FencingToken: tc.fence})
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("Save() error = %v, want %v", err, tc.wantErr)
 			}
@@ -75,7 +74,7 @@ func TestCICDRunWatermarkConcurrentGenerationsKeepTheNewestRunLive(t *testing.T)
 	p := openReprojectProof(t)
 	store := cicdstore.NewCICDRunWatermarkStore(SQLDB{DB: p.db})
 	ctx := context.Background()
-	key := runwatermark.Key{ScopeID: "ci-cd:github-actions:guard/concurrent", Repository: "guard/repo"}
+	key := cicdstore.WatermarkKey{ScopeID: "ci-cd:github-actions:guard/concurrent", Repository: "guard/repo"}
 
 	const writers = 32
 	const newestRun = 1000 + writers - 1
@@ -87,7 +86,7 @@ func TestCICDRunWatermarkConcurrentGenerationsKeepTheNewestRunLive(t *testing.T)
 		go func() {
 			defer group.Done()
 			<-start
-			errs[writer] = store.Save(ctx, runwatermark.Watermark{
+			errs[writer] = store.Save(ctx, cicdstore.Watermark{
 				Key: key, LastRunID: strconv.Itoa(1000 + writer),
 				GenerationID: fmt.Sprintf("gen-%d", writer), FencingToken: int64(writers - writer),
 			})
@@ -97,7 +96,7 @@ func TestCICDRunWatermarkConcurrentGenerationsKeepTheNewestRunLive(t *testing.T)
 	group.Wait()
 
 	for writer, err := range errs {
-		if err != nil && !errors.Is(err, runwatermark.ErrStaleFence) {
+		if err != nil && !errors.Is(err, cicdstore.ErrStaleFence) {
 			t.Fatalf("writer %d Save() error = %v, want nil or ErrStaleFence", writer, err)
 		}
 	}

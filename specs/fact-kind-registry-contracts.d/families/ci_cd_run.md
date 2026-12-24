@@ -11,7 +11,7 @@
 
 | Producer | Repository | Path | Planned repository | Authority | Emitted kinds |
 | --- | --- | --- | --- | --- | --- |
-| `collector-cicd-run` | `eshu-hq/eshu` | `go/internal/collector/cicdrun` | `eshu-hq/eshu-collector-cicd-run` | `core_issued_grant` | `ci.artifact, ci.deployment_event, ci.environment_observation, ci.job, ci.pipeline_definition, ci.run, ci.step, ci.trigger_edge, ci.warning` |
+| `collector-cicd-run` | `eshu-hq/eshu-collector-cicd-run` | `.` | `` | `core_issued_grant` | `ci.artifact, ci.deployment_event, ci.environment_observation, ci.job, ci.pipeline_definition, ci.run, ci.step, ci.trigger_edge, ci.warning` |
 | `git-core` | `eshu-hq/eshu` | `go/internal/collector/repo` | `` | `core_owned` | `ci.workflow_image_evidence` |
 
 ## Kinds

@@ -36,7 +36,7 @@ var transientErrnos = []error{
 // context.Canceled, so operator shutdown and caller cancellation are never
 // retried. TLS or certificate failures, DNS "not found", malformed responses,
 // and HTTP status errors are not transport errors and return false; status
-// handling stays with StatusPolicy.
+// handling stays with the caller.
 //
 // A bare io.EOF is transient only when it is wrapped in a *url.Error, which is
 // how net/http reports a server that closed the connection before sending a

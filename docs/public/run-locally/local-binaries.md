@@ -106,7 +106,7 @@ The script installs:
   `eshu-reducer`, `eshu-projector`
 - collector and control-plane binaries: `eshu-workflow-coordinator`,
   `eshu-collector-git`, `eshu-collector-component-extension`,
-  `eshu-collector-cicd-run`, `eshu-webhook-intake` (other collectors ship in
+  `eshu-webhook-intake` (other collectors ship in
   their dedicated satellite repositories — see [REPOSITORIES.md](https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md))
 - operator helpers: `eshu-bootstrap-data-plane`, `eshu-admin-status`
 

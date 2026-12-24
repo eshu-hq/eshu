@@ -163,12 +163,12 @@ s=io.open(p).read()
 i=s.index("  - id: go-fmt\n")
 t='      - "go/**"\n'
 j=s.index(t,i)+len(t)
-io.open(p,"w").write(s[:j]+'      - "go/cmd/collector-cicd-run/README.md"\n'+s[j:])
+io.open(p,"w").write(s[:j]+'      - "go/cmd/collector-git/README.md"\n'+s[j:])
 PY
 if out="$(run_scratch 2>&1)"; then
 	no "guard 2 should fail when a code-gated trigger is swallowed by '!**/*.md'"
 else
-	if rg -F "trigger 'go/cmd/collector-cicd-run/README.md' is swallowed by the code filter's own negations" < <(printf '%s\n' "${out}") >/dev/null; then
+	if rg -F "trigger 'go/cmd/collector-git/README.md' is swallowed by the code filter's own negations" < <(printf '%s\n' "${out}") >/dev/null; then
 		ok "guard 2 fails and names the swallowed nested-markdown trigger"
 	else
 		no "guard 2 failed for the wrong reason; got:"

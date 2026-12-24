@@ -74,8 +74,8 @@ leave an emitted-but-unread kind typed only when its consumer lands.
 ## Two collector origins, one family
 
 `Run`, `Artifact`, `EnvironmentObservation`, `TriggerEdge`, and `Step` are
-emitted by the `ci_cd_run` collector's GitHub Actions provider path
-(`go/internal/collector/cicdrun`) and consumed by the reducer's
+emitted by the `ci_cd_run` satellite collector
+(`eshu-hq/eshu-collector-cicd-run`) and consumed by the reducer's
 `ci_cd_run_correlation` domain (`go/internal/reducer/cicdrun`, issue #6061).
 `WorkflowImageEvidence` is emitted by a
 DIFFERENT collector — the git collector's static workflow-file scanner

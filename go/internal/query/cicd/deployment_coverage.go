@@ -39,8 +39,8 @@ const (
 
 // deploymentCoverageWarningReasons are the ci.warning reasons the GitHub
 // Actions collector emits when provider deployments were omitted from a
-// generation (ghactionsruntime/source_deployments.go): the token lacked the
-// Deployments read permission, or the deployments list was truncated.
+// generation (eshu-collector-cicd-run): the token lacked the Deployments read
+// permission, or the deployments list was truncated.
 var deploymentCoverageWarningReasons = []string{"deployment_permission_denied", "deployments_truncated"}
 
 var errDeploymentCoverageUnanchored = errors.New("deployment coverage requires a repository_id or scope_id anchor")

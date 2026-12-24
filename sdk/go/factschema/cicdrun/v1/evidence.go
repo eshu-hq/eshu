@@ -5,8 +5,7 @@ package v1
 
 // EnvironmentObservation is the schema-version-1 typed payload for the
 // "ci.environment_observation" fact kind: one environment or deployment-gate
-// observation reported by a provider run/job
-// (go/internal/collector/cicdrun.environmentEnvelope).
+// observation reported by a provider run/job (eshu-collector-cicd-run).
 //
 // Provider and RunID are required for the same run-join-key reason as
 // Run/Artifact: environmentEnvelope always sets both via sharedPayload, and
@@ -31,8 +30,7 @@ type EnvironmentObservation struct {
 
 	// Environment is the observed environment/deployment-gate name (for
 	// example "prod"). Optional: the collector only emits this fact when the
-	// job carries a non-blank environment
-	// (go/internal/collector/cicdrun/github_actions_fixture.go:91-97), but a
+	// job carries a non-blank environment, but a
 	// present-but-empty value on replay is still a valid observed value, not
 	// malformed input.
 	Environment *string `json:"environment,omitempty"`
@@ -47,7 +45,7 @@ type EnvironmentObservation struct {
 
 // TriggerEdge is the schema-version-1 typed payload for the "ci.trigger_edge"
 // fact kind: one explicit run trigger or upstream run edge reported by the
-// provider (go/internal/collector/cicdrun.triggerEnvelope).
+// provider (eshu-collector-cicd-run).
 //
 // Provider and RunID are required for the same run-join-key reason as the
 // other kinds in this file: triggerEnvelope always sets both via
@@ -69,8 +67,7 @@ type TriggerEdge struct {
 
 	// TriggerKind classifies the trigger edge (for example
 	// "workflow_call"). Optional: the collector only emits a trigger fact
-	// when TriggerKind, SourceProvider, and SourceRunID are all present
-	// (go/internal/collector/cicdrun/github_actions_fixture.go:130-139), but
+	// when TriggerKind, SourceProvider, and SourceRunID are all present, but
 	// the field stays optional here because it is not a reducer join key —
 	// only Provider/RunID/RunAttempt are.
 	TriggerKind *string `json:"trigger_kind,omitempty"`
@@ -86,7 +83,7 @@ type TriggerEdge struct {
 }
 
 // Step is the schema-version-1 typed payload for the "ci.step" fact kind: one
-// step under a provider job (go/internal/collector/cicdrun.stepEnvelope).
+// step under a provider job (eshu-collector-cicd-run).
 //
 // Provider and RunID are required for the same run-join-key reason as the
 // other kinds in this file: stepEnvelope always sets both via sharedPayload,

@@ -466,10 +466,10 @@ require "graph-populated smoke" "-required-node-labels"
 if rg --quiet --fixed-strings -- 'drain-advisory-domains="code_calls"' "${script}"; then
 	fail "code_calls must no longer be quarantined as an advisory drain domain (#3865 fixed)"
 fi
-# B-10 cassettes without an in-tree collector ride cicd-run aliases (one
-# alias per spec; the loop keeps this file under the 500-line cap).
+# B-10 cassettes without an in-tree collector ride component-extension aliases
+# (one alias per spec; the loop keeps this file under the 500-line cap).
 for alias_spec in grafana:grafana prometheus-mimir:prometheusmimir pagerduty:pagerduty oci-registry:ociregistry package-registry:packageregistry security-alerts:securityalerts azure:azurecloud gcp:gcpcloud kubernetes-live:kuberneteslive sbom-attestation:sbomattestation; do
-	require "${alias_spec%%:*}-cassette-replay alias" "${alias_spec%%:*}-cassette-replay:collector-cicd-run:${alias_spec##*:}"
+	require "${alias_spec%%:*}-cassette-replay alias" "${alias_spec%%:*}-cassette-replay:collector-component-extension:${alias_spec##*:}"
 done
 
 # The B-13 (#3859) drain gate lives in the gate binary; the orchestrator must run

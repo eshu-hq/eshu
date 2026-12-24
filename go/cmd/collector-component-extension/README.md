@@ -21,8 +21,10 @@ relationships derived from extension facts.
 ## Exported surface
 
 The command package exposes no library API. Its internal wiring centers on
-`loadRuntimeConfig`, `buildClaimedService`, and `newClaimID`; godoc in
-`doc.go` describes the binary contract.
+`loadRuntimeConfig`, `buildClaimedService`, `buildCassetteService`, and
+`newClaimID`; godoc in `doc.go` describes the binary contract. Passing
+`-mode=cassette -cassette-file=<path>` runs credential-free cassette replay
+through `collector.Service` for the golden-corpus gate.
 
 ## Dependencies
 
