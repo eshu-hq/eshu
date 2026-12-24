@@ -10,7 +10,9 @@ landing: false
 # Index repositories
 
 Indexing turns source code, infrastructure files, docs, and deployment config
-into Eshu facts, content, and graph relationships.
+into Eshu facts, content, and graph relationships. This page lists the ways to
+start indexing. For a guided first pass through the Compose path, follow the
+[Index Repositories tutorial](../tutorials/index-repositories.md).
 
 ## Before you begin
 
@@ -81,9 +83,9 @@ Use `index` when you only need to launch `eshu-bootstrap-index`:
 eshu index .
 ```
 
-If you are running the local NornicDB compatibility overlay instead of Neo4j,
-set `ESHU_GRAPH_BACKEND=nornicdb`, `DEFAULT_DATABASE=nornic`, and
-`ESHU_NEO4J_DATABASE=nornic`.
+If you are running the local NornicDB development overlay instead of Neo4j
+(not supported for deployment), set `ESHU_GRAPH_BACKEND=nornicdb`,
+`DEFAULT_DATABASE=nornic`, and `ESHU_NEO4J_DATABASE=nornic`.
 
 ## Start a local Eshu service
 

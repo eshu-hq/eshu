@@ -107,4 +107,4 @@ install source-language dependencies.
 ## Related Docs
 
 - [CLI Reference](cli-reference.md)
-- [Troubleshooting](troubleshooting.md)
+- [Operate Eshu](../operate/index.md), which starts symptom-first troubleshooting

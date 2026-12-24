@@ -64,7 +64,7 @@ func defaultCell(e Entry) string {
 }
 
 func notesCell(e Entry) string {
-	parts := []string{e.Description}
+	parts := []string{publicText(e.Description)}
 	if e.Type == VarEnum && len(e.Allowed) > 0 {
 		parts = append(parts, "Allowed: "+strings.Join(backtickEach(e.Allowed), ", ")+".")
 	}

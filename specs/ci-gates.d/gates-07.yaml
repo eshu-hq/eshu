@@ -16,9 +16,9 @@ gates:
       - "tsconfig*.json"
       - "wrangler.jsonc"
       # src/cloudflareConfig.test.ts (part of `npm test`) asserts the .nvmrc pin
-      # and the CLOUDFLARE_PAGES.md Node-version row in lockstep (#5798).
+      # and the docs/internal/cloudflare-pages.md Node-version row in lockstep (#5798).
       - ".nvmrc"
-      - "CLOUDFLARE_PAGES.md"
+      - "docs/internal/cloudflare-pages.md"
       # Root vite.config.ts sets `exclude` with no `include`, so vitest's default
       # pattern collects scripts/marketing-review-runtime.test.mjs from the repo
       # root - and `npm test` is this gate's own command. That test imports

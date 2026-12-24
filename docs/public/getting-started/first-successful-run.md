@@ -36,45 +36,24 @@ for the distinction between `/healthz`, `/readyz`, and indexing readiness.
 
 ## Run with local Compose
 
-1. From an [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout (which
-   holds the Docker Compose and Helm assets), expose the host directory that
-   contains your repository and select it by name:
+The [Local Compose first run](../tutorials/first-successful-run.md) tutorial
+walks through this path step by step, including the readiness signals to check
+before you index again. In short, from an
+[eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout:
 
-   ```bash
-   export ESHU_FILESYSTEM_HOST_ROOT="$HOME/src"
-   export ESHU_REPOSITORY_RULES_JSON='{"exact":["payments-api"]}'
-   export ESHU_API_KEY="local-compose-token"
-   docker compose up -d
-   ```
+```bash
+export ESHU_FILESYSTEM_HOST_ROOT="$HOME/src"
+export ESHU_REPOSITORY_RULES_JSON='{"exact":["payments-api"]}'
+export ESHU_API_KEY="local-compose-token"
+docker compose up -d
+docker compose exec eshu eshu first-run /data/repos/payments-api
+```
 
-   Replace `$HOME/src` and `payments-api` with your own values. The API can
-   become healthy while the one-shot bootstrap is still indexing. Verify that
-   the completed index is reusable before running another indexing command:
-
-   ```bash
-   docker compose ps --all bootstrap-index
-   docker compose exec eshu eshu workspace status
-   docker compose exec eshu eshu list
-   ```
-
-   Continue when bootstrap shows `Exited (0)` and the API is healthy. `workspace
-   status` must report healthy state, no outstanding queue work, a
-   completed or active generation, and no failed or dead-letter stage or domain
-   work. `list` must contain `payments-api` with `local_path` set to
-   `/data/repos/payments-api`; these are the signals `first-run` uses for reuse.
-2. Run the guided check inside the Compose API service with the managed `local_path` reported by `list`:
-
-   ```bash
-   docker compose exec eshu eshu first-run /data/repos/payments-api
-   ```
-
-3. Confirm the result from the same service container:
-
-   ```bash
-   docker compose exec eshu eshu index-status
-   docker compose exec eshu eshu list
-   docker compose exec eshu eshu stats payments-api
-   ```
+Replace `$HOME/src` and `payments-api` with your own values. The API can
+become healthy while the one-shot bootstrap is still indexing; `first-run`
+waits for the index to drain and reuses it instead of indexing twice. Confirm
+the result with `docker compose exec eshu eshu index-status` and
+`docker compose exec eshu eshu stats payments-api`.
 
 ## Run with local binaries
 
@@ -185,14 +164,23 @@ again.
 
 ## Troubleshoot a failed run
 
-| Path | Symptom | What to do |
-| --- | --- | --- |
-| Local Compose | API is unreachable, or the repository is missing or stale | Fix unhealthy services and check the host-directory mount (`ESHU_FILESYSTEM_HOST_ROOT`) and selector. Pass the managed `local_path` from `eshu list` to `first-run`. |
-| Local binaries | Commands or MCP repository status are missing | Reinstall local binaries if needed. Reapply `eshu mcp setup --platform <client>`, restart your client in the target workspace, then call `get_index_status` and bounded `list_indexed_repositories` again. |
-| Hosted | The API returns 401 or 403, or the repository is missing or stale | Make the client and server `ESHU_API_KEY` values match. Rerun `eshu hosted-setup --platform <client> --repository payments-api`, then `eshu list`. |
+[Troubleshooting](../operate/troubleshooting.md) covers each symptom. The
+common first-run failures are:
 
-For deeper recovery, use [Troubleshooting](../operate/troubleshooting.md), the
-[MCP guide](../guides/mcp-guide.md), or [Index repositories](../use/index-repositories.md).
+- `eshu` or a helper binary is missing:
+  [Install and PATH](../operate/troubleshooting.md#install-and-path).
+- Compose cannot see the repository:
+  [Compose mount problems](../operate/troubleshooting.md#compose-mount-problems).
+  Pass the managed `local_path` from `eshu list` to `first-run`.
+- The API returns 401 or 403:
+  [API or MCP auth errors](../operate/troubleshooting.md#api-or-mcp-auth-errors).
+- Health is green but the repository is missing or stale:
+  [Health green, answers stale](../operate/troubleshooting.md#health-green-answers-stale).
+
+For local binaries, reapply `eshu mcp setup --platform <client>`, restart your
+client in the target workspace, then call `get_index_status` and a bounded
+`list_indexed_repositories` again. See also the [MCP guide](../guides/mcp-guide.md)
+and [Index repositories](../use/index-repositories.md).
 
 ## Prove the stack is working with an evidence bundle
 

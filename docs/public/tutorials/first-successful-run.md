@@ -88,15 +88,16 @@ wait for the index to drain and rerun it.
 
 ## Troubleshoot the run
 
-- If the API is unreachable, run `docker compose ps`, fix unhealthy services,
-  and rerun the container-executed guided check.
-- If the repository is missing, check `ESHU_FILESYSTEM_HOST_ROOT`, the Docker
-  mount at `/fixtures`, and the exact directory name in
-  `ESHU_REPOSITORY_RULES_JSON`.
-- If the API returns 401 or 403, make the client and server `ESHU_API_KEY`
-  values match.
-- If health is green but the repository result is stale, wait for
-  `eshu index-status` to drain. Health alone does not prove indexing readiness.
+If the guided check fails, find the symptom in
+[Troubleshooting](../operate/troubleshooting.md):
+
+- the API is unreachable or the repository is missing:
+  [Compose mount problems](../operate/troubleshooting.md#compose-mount-problems)
+  (check the exact directory name in `ESHU_REPOSITORY_RULES_JSON` too);
+- the API returns 401 or 403:
+  [API or MCP auth errors](../operate/troubleshooting.md#api-or-mcp-auth-errors);
+- health is green but the result is stale:
+  [Health green, answers stale](../operate/troubleshooting.md#health-green-answers-stale).
 
 ## Clean up
 

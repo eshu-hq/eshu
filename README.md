@@ -66,7 +66,7 @@ These map to the capability families in the `get_capability_catalog` MCP tool an
 
 | Capability area | What you get |
 | --- | --- |
-| Code intelligence | Find symbols, callers, call chains, imports, inheritance, complexity, and dead-code candidates across 20+ languages. <!-- capability-state: id=code_search.symbol_lookup state=general_availability --> <!-- product-claim: id=readme.code-intelligence.language-breadth --> |
+| Code intelligence | Find symbols, callers, call chains, imports, inheritance, complexity, and dead-code candidates across 20 programming languages, plus Terraform, Kubernetes, Helm, and other infrastructure formats. <!-- capability-state: id=code_search.symbol_lookup state=general_availability --> <!-- product-claim: id=readme.code-intelligence.language-breadth --> |
 | Organizational knowledge & doc truth | Connect repositories, Markdown and Confluence docs, Jira work items, PagerDuty incidents, service catalogs (Backstage, OpsLevel, Cortex), and observability metadata into one service story, and verify documentation claims against live repo and graph truth (`eshu docs verify`). <!-- capability-state: id=documentation_findings.list state=general_availability --> <!-- capability-state: id=incident.context.read state=general_availability --> <!-- product-claim: id=readme.org-knowledge.doc-truth --> |
 | Code-to-cloud tracing | Trace source code toward cloud infrastructure, attach evidence to each observed hop, and report an explicit unresolved gap when required bridge evidence is missing. <!-- capability-state: id=code_to_cloud.trace_exposure_path state=general_availability --> <!-- product-claim: id=readme.code-to-cloud.evidence-continuity --> |
 | Supply-chain traceability | Track dependencies across 13 package ecosystems, reconcile 4 advisory sources (CISA KEV, FIRST EPSS, OSV, NVD), and follow SBOM-to-image attachments with subject-digest evidence. These reads are served by external collectors (package registry, container registry, CI/CD, SBOM/attestation, advisory feeds, provider security alerts) that are off in a default deploy: enable them with `ESHU_COLLECTOR_INSTANCES_JSON` plus provider credentials, otherwise the `list_*` supply-chain tools return well-formed empty pages. <!-- capability-state: id=supply_chain.impact_findings.list state=gated --> <!-- product-claim: id=readme.supply-chain.default-gated --> |
@@ -80,6 +80,27 @@ These map to the capability families in the `get_capability_catalog` MCP tool an
 
 The Go code coverage badge links to an advisory package report. It is one signal, not a replacement
 for end-to-end fixture and replay verification.
+
+New to the vocabulary (facts, reducer, projection, blast radius)? The
+[Glossary](docs/public/glossary.md) defines each term in plain English.
+
+## See It In The Console
+
+The self-hosted Console puts the same graph in front of people who do not
+want to write queries. The Impact page shows the blast radius of a change to
+one service, with the evidence behind every edge:
+
+![Eshu Console Impact page showing the blast radius of checkout-service: direct and transitive impact edges to checkout-assets, payments-api, and ledger-service, with truth and freshness labels](docs/public/assets/console-impact-blast-radius.png)
+
+The Code graph page traces calls and imports for one symbol and shows where
+each relationship came from:
+
+![Eshu Console Code graph page showing handleCheckout with CALLS and IMPORTS edges to chargeCard and validateCart, plus module, import, call, and dead-symbol counts](docs/public/assets/console-code-graph.png)
+
+Both captures come from the Console in this repository
+([apps/console/](apps/console/)) running against the sample data its page
+tests use. See [Console first five minutes](docs/public/getting-started/console-first-five-minutes.md)
+to start it against your own index.
 
 ## Quickstart
 
@@ -97,7 +118,7 @@ eshu mcp setup --platform claude   # or cursor, vscode, codex
 Paste the printed snippet into your client config, open your repository as the
 workspace, restart your client, and ask it to list the indexed repositories.
 To keep your assistant's tool list compact, set `ESHU_MCP_TOOL_SURFACE=router`
-in the MCP server's `env` block to collapse the 186 tools into `find_tool` and
+in the MCP server's `env` block to collapse the 219 tools into `find_tool` and
 `call_tool` (see [Tool Surface](docs/public/reference/mcp-reference.md#tool-surface)).
 
 ### Option 2: Try the full stack with zero credentials (seeded synthetic org)
@@ -162,6 +183,7 @@ Git repos only — no cloud credentials required), or follow
 | Monitor, debug, or troubleshoot a deployment | [Operate Eshu](docs/public/operate/index.md) · [Troubleshooting](docs/public/operate/troubleshooting.md) |
 | Understand the architecture and data flows | [How Eshu works](docs/public/concepts/how-it-works.md) · [Flow Atlas](docs/public/concepts/flows/index.md) |
 | Look up CLI commands, HTTP API, or MCP tools | [CLI Reference](docs/public/reference/cli-reference.md) · [HTTP API](docs/public/reference/http-api.md) · [MCP Reference](docs/public/reference/mcp-reference.md) |
+| Look up a term such as fact, reducer, or blast radius | [Glossary](docs/public/glossary.md) |
 | Contribute or work on Eshu with an AI agent | [Contributing](CONTRIBUTING.md) · [Code with agents](docs/public/guides/coding-with-agents.md) |
 
 ## Runnable Examples
@@ -183,8 +205,9 @@ Two self-contained example trees live in [examples/](examples/):
 Parsers and collectors read your repos, docs, infra files, images, packages,
 and runtime signals. They emit versioned facts into Postgres instead of writing
 the graph directly. The reducer claims that queued work, links the evidence,
-and writes the canonical graph. You read it back through the HTTP API, the MCP
-server, the Console, or the CLI. See
+and writes the canonical graph. One read API, `eshu-core-api`, reads Postgres
+and the graph. The MCP server, the satellite HTTP API, the Console, and the CLI
+all reach your data through it, so every surface returns the same answer. See
 [How Eshu works](docs/public/concepts/how-it-works.md) and
 [Architecture](docs/public/architecture.md).
 
@@ -192,32 +215,105 @@ server, the Console, or the CLI. See
 flowchart LR
   Sources["Sources: code, docs, registries, cloud, runtime"]
   Intake["Ingester, collectors, scanner worker, webhooks"]
-  Pg[("Postgres: versioned facts and queues")]
-  Reducer["Reducer / resolution engine"]
-  Graph[("Graph backend: Neo4j primary (NornicDB local)")]
-  API["HTTP API & Console"]
-  MCP["MCP server"]
+  Pg[("Postgres: versioned facts, queues, content")]
+  Reducer["Reducer"]
+  Graph[("Neo4j graph")]
+  Core["Core read API: eshu-core-api"]
+  API["HTTP API: eshu-api"]
+  MCP["MCP server: eshu-mcp-server"]
+  Console["Console"]
   CLI["CLI"]
   Sources --> Intake
   Intake -->|"versioned facts"| Pg
   Pg -->|"queued work"| Reducer
   Reducer -->|"linked graph"| Graph
-  Reducer --> Pg
-  API --> Graph
-  API --> Pg
-  MCP --> Graph
-  MCP --> Pg
+  Reducer -->|"read models"| Pg
+  Core --> Graph
+  Core --> Pg
+  API -->|"forwards reads"| Core
+  MCP -->|"tool calls over HTTP"| Core
+  Console --> API
   CLI -->|"normal reads"| API
 ```
 
+The MCP server holds no database connection of its own. In a deployment it
+reads through `eshu-core-api`; on a laptop, `eshu mcp start` starts a
+per-workspace read API over embedded local storage and the MCP server reads
+through that instead.
+
 ### Repository Map
 
-Eshu spans 31 repositories in `eshu-hq`: this core, the API, CLI, and MCP
-server, shared libraries, runtime workers, deployment assets in
-[eshu-deploy](https://github.com/eshu-hq/eshu-deploy), and 19 read-only
-collectors. Collectors only observe outside systems and emit facts; the reducer
-owns the linked truth. See [REPOSITORIES.md](REPOSITORIES.md) for the full map
-and [Collector And Reducer Readiness](docs/public/reference/collector-reducer-readiness.md)
+Eshu spans 33 repositories in `eshu-hq`: this core, the API, CLI, and MCP
+server, the shared SDK, five platform services, deployment assets in
+[eshu-deploy](https://github.com/eshu-hq/eshu-deploy), 19 read-only
+collectors, and three tooling and experimental repositories. Collectors only
+observe outside systems and emit facts; the reducer in this core owns the
+linked truth.
+
+```mermaid
+flowchart TB
+  subgraph Core["Core"]
+    eshu["eshu: parsers, facts, reducer, query, eshu-core-api, docs"]
+  end
+  subgraph Satellites["Required satellites"]
+    api["eshu-api"]
+    mcp["eshu-mcp"]
+    cli["eshu-cli"]
+    sdk["eshu-sdk"]
+    deploy["eshu-deploy"]
+  end
+  subgraph Platform["Platform services"]
+    ingester["eshu-ingester"]
+    webhook["eshu-webhook"]
+    workflow["eshu-workflow"]
+    scanner["eshu-scanner-worker"]
+    exthost["eshu-extension-host"]
+  end
+  subgraph Collectors["Optional collectors (19)"]
+    subgraph CloudInfra["Cloud and infrastructure"]
+      aws["aws-cloud"]
+      azure["azure-cloud"]
+      gcp["gcp-cloud"]
+      k8s["kubernetes-live"]
+      tfstate["terraform-state"]
+      vault["vault-live"]
+    end
+    subgraph CodeSec["Code, CI, and supply-chain security"]
+      cicd["cicd-run"]
+      oci["oci-registry"]
+      pkg["package-registry"]
+      sbom["sbom-attestation"]
+      vuln["vulnerability-intelligence"]
+      alerts["security-alerts"]
+    end
+    subgraph ObsOps["Observability, operations, and knowledge"]
+      grafana["grafana"]
+      prom["prometheus-mimir"]
+      loki["loki"]
+      tempo["tempo"]
+      pagerduty["pagerduty"]
+      jira["jira"]
+      confluence["confluence"]
+    end
+  end
+  subgraph Tooling["Tooling and experimental"]
+    agentkit["eshu-agent-kit"]
+    automations["eshu-automations"]
+    cloudflare["eshu-collector-cloudflare"]
+  end
+  Collectors -->|"facts"| eshu
+  Platform -->|"facts and work"| eshu
+  api -->|"read API"| eshu
+  mcp -->|"read API"| eshu
+  cli -->|"HTTP"| api
+  sdk -.->|"shared contracts"| Collectors
+  deploy -.->|"Helm and Compose"| eshu
+  automations -.->|"REST and MCP"| api
+```
+
+Collector boxes drop the `eshu-collector-` prefix to stay readable. See
+[REPOSITORIES.md](REPOSITORIES.md) for one line on every repository and
+[Collector And Reducer Readiness](docs/public/reference/collector-reducer-readiness.md)
 before enabling an optional collector family.
 
 ## Configuration & Operations
@@ -244,7 +340,7 @@ then [Start Here](docs/public/start-here.md), then [Connect MCP](docs/public/mcp
 
 - **Getting started** — [Demo Mode](docs/public/getting-started/demo-mode.md), [First Successful Run](docs/public/getting-started/first-successful-run.md), and [Run locally](docs/public/run-locally/index.md).
 - **Guides & Tutorials** — [Tutorials](docs/public/tutorials/index.md), [Use Eshu](docs/public/use/index.md), and [All Guides](docs/public/guides/index.md).
-- **Concepts & Architecture** — [Understand Eshu](docs/public/understand/index.md), [How Eshu works](docs/public/concepts/how-it-works.md), [Architecture](docs/public/architecture.md), and [Flow Atlas](docs/public/concepts/flows/index.md).
+- **Concepts & Architecture** — [Understand Eshu](docs/public/understand/index.md), [How Eshu works](docs/public/concepts/how-it-works.md), [Architecture](docs/public/architecture.md), [Flow Atlas](docs/public/concepts/flows/index.md), and the [Glossary](docs/public/glossary.md).
 - **Deployment & Operations** — [Deploy Eshu](docs/public/deployment/index.md), [Operate Eshu](docs/public/operate/index.md), and [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 - **Reference** — [Reference Home](docs/public/reference/index.md), [CLI](docs/public/reference/cli-reference.md), [HTTP API](docs/public/reference/http-api.md), and [MCP](docs/public/reference/mcp-reference.md).
 - **Extending & Project** — [Extend Eshu](docs/public/extend/index.md), [Decisions](docs/public/decisions/index.md), and [Contributing](docs/public/contributing.md).
@@ -266,7 +362,7 @@ Build and test from the Go module root (pinned in `go/go.mod`):
 `cd go && go test ./cmd/eshu -count=1`. From the repo root, `make help` lists
 targets, `make pre-push` runs the fast checks, `make pre-pr` runs the fuller
 set, and `make prove` needs no credentials. See [DEVELOPING.md](DEVELOPING.md)
-and the [Local Testing Runbook](docs/public/reference/local-testing.md).
+and [TESTING.md](TESTING.md).
 
 Most code lives in [go/](go/), the web Console lives in
 [apps/console/](apps/console/), runnable demos and reference extensions live in

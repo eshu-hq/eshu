@@ -5,7 +5,7 @@ This repository publishes two static Cloudflare Pages surfaces:
 1. **Product site (`geteshu.com`)** — the Vite React site at the repository root,
    built into `site-dist`.
 2. **Documentation site (`docs.geteshu.com`)** — the MkDocs Material site under
-   `docs/public/`, built into `docs/site` and deployed by
+   `docs/public/`, built into the gitignored docs/site directory and deployed by
    `.github/workflows/deploy-root-docs.yml`.
 
 ## Product Site (`geteshu.com`)
@@ -56,7 +56,7 @@ Flags:
 - `npm run site:review -- --no-build` reuses an existing `site-dist`.
 - `npm run site:review -- --keep-build` keeps `site-dist` after the run.
 
-Artifacts (screenshots plus a `marketing-review.json` summary) are written to
+Artifacts (screenshots plus a marketing-review.json summary) are written to
 `site-review-artifacts/`, which is gitignored. Do not commit those binaries.
 
 The pass/fail logic lives in `src/marketingReview.ts` and is unit-tested by
@@ -95,7 +95,7 @@ The Pages output directory is also declared in `wrangler.jsonc`:
 ## Documentation Site (`docs.geteshu.com`)
 
 The documentation site is built with MkDocs Material from `docs/mkdocs.yml`
-(`site_url: https://docs.geteshu.com/`, output directory `docs/site`).
+(`site_url: https://docs.geteshu.com/`, output directory docs/site, which is gitignored).
 
 ### Local Build
 
@@ -108,7 +108,7 @@ uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
 
 `.github/workflows/deploy-root-docs.yml` runs `mkdocs build --strict --clean` on
 pushes to `main` touching `docs/**` (and on manual `workflow_dispatch`). Its
-opt-in `deploy-cloudflare-pages` job publishes `docs/site` to the Cloudflare
+opt-in `deploy-cloudflare-pages` job publishes the built docs/site directory to the Cloudflare
 Pages project `eshu-docs` via `cloudflare/wrangler-action@v3` when enabled:
 
 | GitHub setting | Kind | Purpose |

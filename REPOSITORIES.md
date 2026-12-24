@@ -1,6 +1,6 @@
 # Repository Map
 
-Eshu is split across 31 repositories in the
+Eshu is split across 33 repositories in the
 [`eshu-hq`](https://github.com/eshu-hq) organization. That's a lot of repos,
 so here's the full list with one friendly line on each. The
 [README](README.md) is the front door and gives you a first path. Come here
@@ -28,7 +28,6 @@ the linked truth. Before you enable a collector family, have a read of
 - [eshu-cli](https://github.com/eshu-hq/eshu-cli) — the command-line client you run from your terminal.
 - [eshu-mcp](https://github.com/eshu-hq/eshu-mcp) — the MCP server your AI assistants talk to.
 - [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) — shared client and contract libraries the other repos build on.
-- [eshu-agent-kit](https://github.com/eshu-hq/eshu-agent-kit) — helpers for coding agents that use Eshu.
 
 ## Runtime services and workers
 
@@ -72,6 +71,14 @@ the linked truth. Before you enable a collector family, have a read of
 - [eshu-collector-prometheus-mimir](https://github.com/eshu-hq/eshu-collector-prometheus-mimir) — reads Prometheus and Mimir targets.
 - [eshu-collector-loki](https://github.com/eshu-hq/eshu-collector-loki) — reads Loki log-signal metadata.
 - [eshu-collector-tempo](https://github.com/eshu-hq/eshu-collector-tempo) — reads Tempo trace-signal metadata.
+
+## Tooling and experimental
+
+These are not part of a standard deployment.
+
+- [eshu-agent-kit](https://github.com/eshu-hq/eshu-agent-kit) — shared skills, rules, and hooks for coding agents working on Eshu repositories.
+- [eshu-automations](https://github.com/eshu-hq/eshu-automations) — security automations, webhook sinks, and a Slack bot built on Eshu's read-only REST and MCP APIs.
+- [eshu-collector-cloudflare](https://github.com/eshu-hq/eshu-collector-cloudflare) — an experimental collector that turns Cloudflare edge and Zero Trust configuration into facts.
 
 ## Keeping this map current
 

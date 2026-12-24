@@ -17,6 +17,7 @@ restarting the resolution engine will not fix repository discovery.
 
 | Symptom | Owning runtime | First command or signal | Recovery guide |
 | --- | --- | --- | --- |
+| `eshu` or a helper binary is not on `PATH` | Local install | `command -v eshu eshu-ingester eshu-reducer` | [Install and PATH](#install-and-path) |
 | Answers look stale even though health is green | Ingester or Resolution Engine | `GET /api/v0/index-status` and `GET /admin/status` | [Health green, answers stale](#health-green-answers-stale) |
 | Reducer queue depth or oldest age keeps growing | Resolution Engine | `GET /admin/status` queue depth & dead-letter counts | [Stuck Reducer Queue Runbook](stuck-reducer-queue-runbook.md) |
 | Indexing is slow or skips repositories | Ingester | `eshu index <repo> --discovery-report` + ingester logs | [Slow or noisy repositories](#slow-or-noisy-repositories) |
@@ -24,6 +25,21 @@ restarting the resolution engine will not fix repository discovery.
 | Pod stays NotReady or `/readyz` fails | Schema Bootstrap / Target Pod | `GET /readyz` (`status_schema` check) | [Health or readiness check fails](#health-or-readiness-check-fails) |
 | Graph-backed query returns `503`, `504`, or `500` | Graph backend (Neo4j / NornicDB) | `ESHU_GRAPH_BACKEND` + `query.graph_read.error` logs | [Graph query timeouts or failures](#graph-query-timeouts-or-failures) |
 | Local Compose cannot see repositories | Local Compose mount | `ESHU_FILESYSTEM_HOST_ROOT` absolute path check | [Compose mount problems](#compose-mount-problems) |
+
+## Install and PATH
+
+Local source checkouts should use the local binary installer, which builds the
+CLI, the local runtime services, and the pinned satellite binaries:
+
+```bash
+./scripts/install-local-binaries.sh
+export PATH="$(go env GOPATH)/bin:$PATH"
+```
+
+`go install github.com/eshu-hq/eshu/go/cmd/eshu@latest` installs only the CLI.
+It does not install helper binaries such as `eshu-ingester`, `eshu-reducer`,
+or `eshu-mcp-server`, which `eshu graph start` and `eshu mcp start` look up on
+`PATH`. See [Local binaries](../run-locally/local-binaries.md).
 
 ## Health green, answers stale
 
@@ -110,7 +126,7 @@ Every long-running Eshu pod probes `/readyz`, which verifies that the Postgres
 ## Deeper runbooks
 
 - [3 AM Operator Runbook](3am-operator-runbook.md)
-- [Troubleshooting Reference](../reference/troubleshooting.md)
 - [Tuning Playbook](tuning-playbook.md)
 - [Graph Backend Operations](../reference/graph-backend-operations.md)
-- [Local Testing](../reference/local-testing.md)
+- [Service Workflows](../reference/service-workflows.md)
+- [Telemetry Overview](../reference/telemetry/index.md)

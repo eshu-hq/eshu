@@ -30,7 +30,7 @@ on:
       - tsconfig*.json
       - wrangler.jsonc
       - .nvmrc
-      - CLOUDFLARE_PAGES.md
+      - docs/internal/cloudflare-pages.md
       - scripts/marketing-review.mjs
       - scripts/marketing-review-runtime.mjs
       - scripts/marketing-review-runtime.test.mjs

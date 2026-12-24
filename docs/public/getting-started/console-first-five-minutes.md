@@ -28,6 +28,11 @@ By the end you will have:
 6. An OIDC identity provider added, tested, and enabled from
    **Admin -> Identity & Access**.
 
+Once you are signed in, pages such as **Code graph** trace one symbol's calls
+and imports with the evidence behind each edge:
+
+![The Console Code graph page for handleCheckout in checkout-service, with CALLS and IMPORTS edges and an analyzer panel showing location, graph degree, and exact evidence](../assets/console-code-graph.png)
+
 ## Prerequisites
 
 - Docker and Docker Compose.

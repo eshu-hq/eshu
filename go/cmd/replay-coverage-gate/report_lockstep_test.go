@@ -26,7 +26,7 @@ var updateReport = flag.Bool("update-report", false, "regenerate the committed r
 // relative to the repository root. The blocking CI run rewrites it in place,
 // so only this hermetic comparison (render in memory, never touch the file)
 // keeps the committed bytes honest.
-const committedReportRelPath = "replay-coverage-report.json"
+const committedReportRelPath = "specs/replay-coverage-report.json"
 
 // TestCommittedReportIsCurrent is the lockstep gate for the JSON report: the
 // committed report must equal what the live coverage marshals in blocking

@@ -9,6 +9,12 @@
 // docs/public/reference/env-registry/, rendered by RenderPages and capped at
 // PageLineCap lines each).
 //
+// Entry descriptions may cite tracker numbers for maintainers. Every rendered
+// notes cell passes through publicText, which drops raw issue references
+// ("#7047", "eshu-hq/eshu#8877") and the planning labels that travel with
+// them, so the public reference reads as operator documentation.
+// TestRenderedReferenceCarriesNoTrackerReferences fails on any survivor.
+//
 // Scope: the registry covers the core platform subsystems (postgres, graph,
 // runtime, api, mcp, collector, reducer, projector, coordinator, semantic,
 // component) and the hosted-collector production configuration. The

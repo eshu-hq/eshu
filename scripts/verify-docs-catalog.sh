@@ -268,13 +268,59 @@ else
     ' "${repo_root}/docs/mkdocs.yml"
   )
 
+  # Pages listed under mkdocs `not_in_nav` are built and stay reachable by
+  # link, but deliberately have no menu entry (contributor runbooks and
+  # unsupported-backend notes). Only the block-scalar form is read:
+  #   not_in_nav: |
+  #     /reference/local-testing/
+  # A leading `/` anchors a pattern at docs/public; a trailing `/` matches a
+  # whole directory; `*` is a glob.
+  unlisted_patterns=()
+  while IFS= read -r pattern; do
+    [[ -n "${pattern}" ]] || continue
+    unlisted_patterns+=("${pattern}")
+  done < <(
+    awk '
+      /^not_in_nav:[[:space:]]*\|[-+]?[[:space:]]*$/ { in_block = 1; next }
+      in_block && /^[^[:space:]]/ { in_block = 0 }
+      in_block {
+        line = $0
+        sub(/^[[:space:]]+/, "", line)
+        sub(/[[:space:]]+$/, "", line)
+        if (line != "" && line !~ /^#/) print line
+      }
+    ' "${repo_root}/docs/mkdocs.yml"
+  )
+
+  is_unlisted_page() {
+    local rel="$1" pattern glob
+    for pattern in "${unlisted_patterns[@]}"; do
+      glob="${pattern}"
+      [[ "${glob}" == */ ]] && glob="${glob}*"
+      # The right-hand side is intentionally unquoted: it is a glob.
+      # shellcheck disable=SC2053
+      if [[ "${glob}" == /* ]]; then
+        [[ "${rel}" == ${glob#/} ]] && return 0
+      elif [[ "${rel}" == ${glob} || "${rel}" == */${glob} ]]; then
+        return 0
+      fi
+    done
+    return 1
+  }
+
   public_pages=0
+  unlisted_pages=0
   while IFS= read -r rel; do
     public_pages=$((public_pages + 1))
-    if [[ -z "${nav_pages[${rel}]:-}" ]]; then
-      log "${rel}: orphaned public page not linked in docs/mkdocs.yml nav"
-      failures=$((failures + 1))
+    if [[ -n "${nav_pages[${rel}]:-}" ]]; then
+      continue
     fi
+    if is_unlisted_page "${rel}"; then
+      unlisted_pages=$((unlisted_pages + 1))
+      continue
+    fi
+    log "${rel}: orphaned public page not linked in docs/mkdocs.yml nav"
+    failures=$((failures + 1))
   done < <(cd "${docs_root}" && rg --files -g '*.md' | sort)
 fi
 
@@ -283,4 +329,4 @@ if [[ "${failures}" -ne 0 ]]; then
   exit 1
 fi
 
-log "metadata check passed for ${#required_pages[@]} required page(s) and ${public_pages} public nav page(s)"
+log "metadata check passed for ${#required_pages[@]} required page(s) and ${public_pages} public nav page(s) (${unlisted_pages:-0} listed under not_in_nav)"
