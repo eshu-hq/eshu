@@ -141,7 +141,7 @@ func TestAdminMutationOperationsRegistry(t *testing.T) {
 		{coreserve.AdminMutationDeadLetter, "dead_letter", "/api/v0/admin/dead-letter", true, 6},
 		{coreserve.AdminMutationSkip, "skip", "/api/v0/admin/skip", true, 8},
 		{coreserve.AdminMutationReindex, "reindex", "/api/v0/admin/reindex", true, 11},
-		{coreserve.AdminMutationRepositoryRetirements, "repository_retirements", "/api/v0/admin/repository-retirements", true, 105},
+		{coreserve.AdminMutationRepositoryRetirements, "repository_retirements", "/api/v0/admin/repository-retirements", true, 17},
 		{coreserve.AdminMutationScopeRetirements, "scope_retirements", "/api/v0/admin/scope-retirements", true, 17},
 		{coreserve.AdminMutationNVDBaselineTripClose, "nvd_baseline_trip_close", "/api/v0/admin/nvd-baseline-trip/close", true, 3},
 	}
@@ -242,40 +242,15 @@ func firstTableRow(t *testing.T, grants []coreserve.AdminMutationGrant) int {
 
 // TestAdminMutationDeleteRows pins the one table-level privilege: refinalize
 // and recover_generations each carry exactly three DELETE rows, and
-// repository-retirements carries forty, each a table row with no columns
-// that renders as a table GRANT, and no other operation carries one. A
-// DELETE row that names columns, or a column privilege that names none, is
-// refused before any SQL. The retirement role never erases its own
-// tombstone: no DELETE row names repository_retirements.
+// repository-retirements carries one (repository_reindex_requests, slimmed in
+// #10822/#13242 when S5 cutover moved inline purge to the reducer runner), each
+// a table row with no columns that renders as a table GRANT, and no other
+// operation carries one. A DELETE row that names columns, or a column
+// privilege that names none, is refused before any SQL. The retirement role
+// never erases its own tombstone: no DELETE row names repository_retirements.
 func TestAdminMutationDeleteRows(t *testing.T) {
 	wantTables := []string{"fact_work_items", "graph_projection_phase_state", "shared_projection_acceptance"}
-	wantRetirementTables := []string{
-		"code_fingerprint_band", "code_function_fingerprint",
-		"collector_generation_dead_letters", "config_artifact_fence_pending",
-		"config_artifact_paths", "content_entities",
-		"content_file_ref_delta_bases", "content_file_ref_deltas",
-		"content_file_references", "content_files",
-		"crossplane_satisfied_by_redrive_state",
-		"crossplane_satisfied_by_redrive_target_ledger",
-		"function_graph_ids",
-		"function_sources", "function_summaries", "infra_resource_entities",
-		"infra_resource_entity_dirty_repos", "ingestion_scopes",
-		"package_manifest_consumption_key_dirty_scopes",
-		"package_manifest_consumption_keys", "package_registry_identity_keys",
-		"projection_decision_evidence", "projection_decisions",
-		"reducer_readiness_waits", "reducer_waiting_items",
-		"relationship_candidates", "relationship_evidence_facts",
-		"relationship_generations", "relationship_reference_candidate_keys",
-		"repository_content_coverage_summaries",
-		"repository_refs", "repository_reindex_requests",
-		"repository_selection_observations",
-		"security_alert_reconciliation_keys",
-		"service_materialization_generations", "shared_projection_intents",
-		"shared_projection_unroutable_intents",
-		"supply_chain_impact_asset_dirty_triggers",
-		"supply_chain_impact_scope_pass_state",
-		"supply_chain_impact_write_admission",
-	}
+	wantRetirementTables := []string{"repository_reindex_requests"}
 	for _, op := range coreserve.AdminMutationOperations() {
 		var tables []string
 		for _, g := range op.Grants {

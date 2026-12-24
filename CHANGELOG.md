@@ -53,6 +53,7 @@ lists everything a re-pin carries.
 
 | `go/coreserve` | Core commit | Embedded migrations | Tracking |
 | --- | --- | --- | --- |
+| `v0.9.29` | `495ec0002259` | 590 (min-version floor) | [#13259](https://github.com/eshu-hq/eshu/issues/13259), [#13258](https://github.com/eshu-hq/eshu/issues/13258), [#13255](https://github.com/eshu-hq/eshu/issues/13255)–[#13257](https://github.com/eshu-hq/eshu/issues/13257), [#13252](https://github.com/eshu-hq/eshu/issues/13252), [#13242](https://github.com/eshu-hq/eshu/pull/13242) |
 | `v0.9.28` | `569125d3186e` | 587 | [#13145](https://github.com/eshu-hq/eshu/issues/13145) |
 | `v0.9.27` | `410c937a7830` | 583 | [#13150](https://github.com/eshu-hq/eshu/pull/13150) |
 | `v0.9.25` | `cd94a04f39a6` | 582 | [#13075](https://github.com/eshu-hq/eshu/issues/13075) |
