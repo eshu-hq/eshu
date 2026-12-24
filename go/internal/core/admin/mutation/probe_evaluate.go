@@ -38,7 +38,7 @@ var expectedMigrations = sync.OnceValue(func() []expectedMigration {
 var findingKindOrder = []SchemaFindingKind{
 	FindingSchemaMissing, FindingRelationMissing, FindingColumnMissing, FindingColumnType,
 	FindingColumnRequired, FindingPrivilegeMissing, FindingMigrationMissing,
-	FindingMigrationChanged, FindingMigrationUnrecognized,
+	FindingIncompatibleFloor, FindingMigrationChanged, FindingMigrationUnrecognized,
 }
 
 // relationKey identifies one table.
@@ -185,26 +185,34 @@ func evaluate(grants []Grant, cat catalog, expected []expectedMigration) SchemaR
 	return report
 }
 
-// evaluateLedger compares the ledger with the embedded migrations, sets the
-// report's missing, changed and unrecognized totals over the full set before
-// any cap, and returns at most maxMigrationFindings findings per
-// kind: missing and changed in embed order, unrecognized in path order.
+// evaluateLedger enforces minimum-version migration compatibility and explicit
+// breaking-DDL floors. It sets the report's missing, changed, and unrecognized
+// totals over the full ledger before any cap, and returns at most
+// maxMigrationFindings findings per kind: missing and changed in embed order,
+// incompatible-floor markers in path order.
 //
 // A migration counts as applied when the ledger has a row for its path under
-// any variant; a full row must carry the current checksum or an accepted
-// alias. A path the library does not embed is unrecognized: the probe
-// cannot tell a later trigger, function or data migration from one that
-// changes a probed column, and any probed column change shows as its own
-// finding.
+// any non-marker variant; a full row must carry the current checksum or an
+// accepted alias. Applied paths the library does not embed are newer additive
+// migrations: they are counted in MigrationsUnrecognized for observability and
+// remain compatible (emitting no finding). A row with
+// variant == IncompatibleFloorVariant declares a breaking-schema floor: if its
+// path is empty or not embedded by this binary, the probe fails closed with
+// FindingIncompatibleFloor (SchemaIncompatible).
 func evaluateLedger(ledger []ledgerRow, expected []expectedMigration, report *SchemaReport) []SchemaFinding {
 	applied := map[string]map[string]string{}
+	floors := map[string]struct{}{}
 	for _, r := range ledger {
+		if r.Variant == IncompatibleFloorVariant {
+			floors[r.Path] = struct{}{}
+			continue
+		}
 		if applied[r.Path] == nil {
 			applied[r.Path] = map[string]string{}
 		}
 		applied[r.Path][r.Variant] = r.Checksum
 	}
-	var missing, changed, unrecognized []SchemaFinding
+	var missing, incompatibleFloors, changed []SchemaFinding
 	embedded := make(map[string]bool, len(expected))
 	for _, m := range expected {
 		embedded[m.Path] = true
@@ -220,18 +228,24 @@ func evaluateLedger(ledger []ledgerRow, expected []expectedMigration, report *Sc
 			changed = appendCapped(changed, SchemaFinding{Kind: FindingMigrationChanged, Migration: m.Path})
 		}
 	}
-	var extra []string
-	for p := range applied {
-		if !embedded[p] {
-			extra = append(extra, p)
+	var floorPaths []string
+	for p := range floors {
+		if p == "" || !embedded[p] {
+			floorPaths = append(floorPaths, p)
 		}
 	}
-	slices.Sort(extra)
-	report.MigrationsUnrecognized = len(extra)
-	for _, p := range extra {
-		unrecognized = appendCapped(unrecognized, SchemaFinding{Kind: FindingMigrationUnrecognized, Migration: p})
+	slices.Sort(floorPaths)
+	for _, p := range floorPaths {
+		incompatibleFloors = appendCapped(incompatibleFloors, SchemaFinding{Kind: FindingIncompatibleFloor, Migration: p})
 	}
-	return slices.Concat(missing, changed, unrecognized)
+	extra := 0
+	for p := range applied {
+		if !embedded[p] {
+			extra++
+		}
+	}
+	report.MigrationsUnrecognized = extra
+	return slices.Concat(missing, incompatibleFloors, changed)
 }
 
 // appendCapped appends f unless findings already holds the cap.

@@ -309,26 +309,26 @@ It checks the manifest plus those rows:
 - Each function signature a function row names exists and the role holds EXECUTE on it (misses carry the signature text in `Relation`). The shape table also covers the table columns the host library's code reader manifests name.
 - For an INSERT row, no other column of the table is NOT NULL without a
   default, identity or generation.
-- The ledger holds a row for every migration `migrations.BootstrapDefinitions`
-  embeds. A full row's checksum must be current or an accepted alias
-  (`migrations.IsSupersededChecksum`); a migration with only a non-full
-  variant row counts as applied.
+- The ledger holds an applied row (any non-marker variant) for every
+  migration `migrations.BootstrapDefinitions` embeds; full checksums must
+  match or use an accepted alias (`migrations.IsSupersededChecksum`). Newer
+  additive paths are counted in `MigrationsUnrecognized` and stay compatible
+  unless a `variant = 'incompatible_floor'` (`IncompatibleFloorVariant`)
+  marker names an unembedded path.
 
 Verdicts:
 
 | Verdict | When |
 | --- | --- |
-| `incompatible` | A schema, table, column, column type, privilege or embedded migration is missing or wrong, an INSERT would need another column, or the ledger could not be read |
-| `unknown` | Only the ledger differs: a path the library does not embed (a later trigger, function or data migration), or a changed full checksum |
-| `compatible` | Nothing above |
+| `incompatible` | A schema, table, column, column type, privilege, or embedded migration is missing/wrong, an INSERT needs another column, the ledger is unreadable, or an `incompatible_floor` marker names an unembedded path |
+| `unknown` | Only an embedded migration's full checksum differs |
+| `compatible` | Nothing above (including databases ahead with newer additive migrations) |
 
-A database ahead of the library pin probes `unknown`; a library ahead of the
-database probes `incompatible` until the migration runs, the same bar core's
-own readiness sets. A database bootstrapped without the migration tracker
-has no ledger and probes `incompatible`. Findings are sorted, deduplicated
-per column, and capped at 16 per migration kind. The report's
-`MigrationsMissing`, `MigrationsChanged` and `MigrationsUnrecognized` totals
-count every migration of their kind, past the cap.
+A database ahead with additive migrations probes `compatible`; a database
+behind the binary's embedded floor or past an unembedded `incompatible_floor`
+marker probes `incompatible`. Findings are sorted, deduplicated per column,
+and capped at 16 per migration kind; `MigrationsMissing`, `MigrationsChanged`,
+and `MigrationsUnrecognized` carry uncapped totals.
 
 The probe runs at most four fixed SELECT statements in one transaction
 opened read-only at repeatable read and always rolled back; the sequence

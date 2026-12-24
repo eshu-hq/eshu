@@ -15,23 +15,35 @@ type SchemaVerdict string
 
 // The three schema probe outcomes, from best to worst.
 const (
-	// SchemaCompatible means every probed object, column, privilege and
-	// migration matched.
+	// SchemaCompatible means every probed object, column, privilege, and
+	// minimum required migration matched, and no incompatible_floor marker
+	// exceeds this binary's embedded migrations. Newer additive migrations
+	// beyond the embedded set are compatible.
 	SchemaCompatible SchemaVerdict = "compatible"
-	// SchemaUnknown means nothing the probe checks is wrong, but the
-	// migration ledger holds a change the library cannot classify: a
-	// migration it does not embed, or an applied migration whose recorded
-	// checksum differs. The host chooses its policy; it is not fatal here.
+	// SchemaUnknown means nothing the probe checks is incompatible, but an
+	// embedded migration's recorded checksum differs from the expected
+	// checksum and its accepted aliases. The host chooses its policy; it is
+	// not fatal here.
 	SchemaUnknown SchemaVerdict = "unknown"
 	// SchemaIncompatible means a probed object, column, column type,
-	// privilege or embedded migration is missing or wrong.
+	// privilege, or embedded migration is missing or wrong, or the ledger
+	// carries an explicit incompatible_floor marker above this binary's
+	// embedded migration set.
 	SchemaIncompatible SchemaVerdict = "incompatible"
 )
 
 // SchemaFindingKind names one kind of schema probe finding.
 type SchemaFindingKind string
 
-// The finding kinds. The first seven are incompatible; the last two are
+// IncompatibleFloorVariant is the eshu_schema_migrations.variant value that
+// records an explicit breaking-schema floor for rare destructive DDL bumps.
+// A row with this variant names a migration path (or floor token) that every
+// consumer MUST embed to be compatible with the database. Consumers whose
+// embedded migration set does not include that path fail closed with
+// FindingIncompatibleFloor (SchemaIncompatible).
+const IncompatibleFloorVariant = "incompatible_floor"
+
+// The finding kinds. The first eight are incompatible; the last two are
 // unknown.
 const (
 	// FindingSchemaMissing: a probed schema does not exist.
@@ -57,11 +69,17 @@ const (
 	FindingPrivilegeMissing SchemaFindingKind = "privilege_missing"
 	// FindingMigrationMissing: an embedded migration has no ledger row.
 	FindingMigrationMissing SchemaFindingKind = "migration_missing"
+	// FindingIncompatibleFloor: the migration ledger holds an explicit
+	// incompatible_floor marker naming a path that this binary does not
+	// embed, so the database has crossed a breaking DDL floor above the
+	// consumer's supported ceiling.
+	FindingIncompatibleFloor SchemaFindingKind = "incompatible_floor"
 	// FindingMigrationChanged: an embedded migration's full ledger row has
 	// a checksum that is neither current nor an accepted alias.
 	FindingMigrationChanged SchemaFindingKind = "migration_changed"
-	// FindingMigrationUnrecognized: the ledger holds a path the library
-	// does not embed, such as a later trigger, function or data migration.
+	// FindingMigrationUnrecognized: legacy finding kind for an unembedded
+	// ledger path. Newer additive migrations no longer emit this finding
+	// under minimum-version compatibility; kept for wire-value stability.
 	FindingMigrationUnrecognized SchemaFindingKind = "migration_unrecognized"
 )
 
@@ -115,8 +133,10 @@ type SchemaReport struct {
 	// MigrationsChanged counts embedded migrations whose full ledger row has
 	// a checksum that is neither current nor an accepted alias.
 	MigrationsChanged int
-	// MigrationsUnrecognized counts ledger paths the library does not
-	// embed.
+	// MigrationsUnrecognized counts applied ledger paths the library does
+	// not embed (newer additive migrations beyond this binary's minimum
+	// floor). Additive migrations do not emit findings or degrade the
+	// verdict unless accompanied by an unembedded incompatible_floor marker.
 	MigrationsUnrecognized int
 }
 
@@ -169,8 +189,11 @@ func SchemaProbeGrants() []Grant {
 // schema, table, sequence, function signature, column and column type the
 // rows name exists with its expected shape, that the role holds every
 // privilege the rows grant plus SchemaProbeGrants, that every table an
-// INSERT row names accepts an insert of only those columns, and that the
-// migration ledger holds every migration the library embeds.
+// INSERT row names accepts an insert of only those columns, that the
+// migration ledger holds every minimum required migration the library embeds,
+// and that no explicit incompatible_floor marker names a path this library
+// does not embed. Newer additive migrations beyond the embedded set are
+// compatible.
 //
 // The probe runs a small set of fixed SELECT statements in one read-only,
 // repeatable-read transaction that it always rolls back. It uses the OID

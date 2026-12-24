@@ -218,16 +218,32 @@ func TestSchemaProbeLive(t *testing.T) {
 			t.Fatalf("MigrationsMissing = %d, want 1", report.MigrationsMissing)
 		}
 	})
-	t.Run("unrecognized migration", func(t *testing.T) {
+	t.Run("newer additive migration passes", func(t *testing.T) {
 		pool := db.probePool(t, retireRole)
-		const future = "go/internal/storage/postgres/migrations/999_probe_future_trigger.sql"
+		const future = "go/internal/storage/postgres/migrations/999_probe_future_additive.sql"
 		schemaChange(t, `INSERT INTO eshu_schema_migrations (path, variant, checksum_sha256) VALUES ('`+future+`', 'full', 'x')`,
 			`DELETE FROM eshu_schema_migrations WHERE path = '`+future+`'`)
 		report := db.probe(t, pool, retire)
-		requireFindings(t, report, mutation.SchemaUnknown, mutation.SchemaFinding{Kind: mutation.FindingMigrationUnrecognized, Migration: future})
+		requireFindings(t, report, mutation.SchemaCompatible)
 		if report.MigrationsUnrecognized != 1 {
 			t.Fatalf("MigrationsUnrecognized = %d, want 1", report.MigrationsUnrecognized)
 		}
+	})
+	t.Run("breaking floor above ceiling fails closed", func(t *testing.T) {
+		pool := db.probePool(t, retireRole)
+		const breaking = "go/internal/storage/postgres/migrations/999_probe_breaking_floor.sql"
+		schemaChange(t,
+			`INSERT INTO eshu_schema_migrations (path, variant, checksum_sha256) VALUES ('`+breaking+`', '`+mutation.IncompatibleFloorVariant+`', 'breaking-ddl')`,
+			`DELETE FROM eshu_schema_migrations WHERE path = '`+breaking+`' AND variant = '`+mutation.IncompatibleFloorVariant+`'`)
+		report := db.probe(t, pool, retire)
+		requireFindings(t, report, mutation.SchemaIncompatible, mutation.SchemaFinding{Kind: mutation.FindingIncompatibleFloor, Migration: breaking})
+	})
+	t.Run("breaking floor satisfied by embedded migration passes", func(t *testing.T) {
+		pool := db.probePool(t, retireRole)
+		schemaChange(t,
+			`INSERT INTO eshu_schema_migrations (path, variant, checksum_sha256) VALUES ('`+ledgerPath+`', '`+mutation.IncompatibleFloorVariant+`', 'breaking-ddl')`,
+			`DELETE FROM eshu_schema_migrations WHERE path = '`+ledgerPath+`' AND variant = '`+mutation.IncompatibleFloorVariant+`'`)
+		requireFindings(t, db.probe(t, pool, retire), mutation.SchemaCompatible)
 	})
 	t.Run("changed migration checksum", func(t *testing.T) {
 		pool := db.probePool(t, retireRole)

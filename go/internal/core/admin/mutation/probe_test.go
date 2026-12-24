@@ -124,6 +124,7 @@ func TestSchemaVerdictPrecedence(t *testing.T) {
 		mutation.FindingColumnRequired:        mutation.SchemaIncompatible,
 		mutation.FindingPrivilegeMissing:      mutation.SchemaIncompatible,
 		mutation.FindingMigrationMissing:      mutation.SchemaIncompatible,
+		mutation.FindingIncompatibleFloor:     mutation.SchemaIncompatible,
 		mutation.FindingMigrationChanged:      mutation.SchemaUnknown,
 		mutation.FindingMigrationUnrecognized: mutation.SchemaUnknown,
 		"a_kind_from_the_future":              mutation.SchemaIncompatible,

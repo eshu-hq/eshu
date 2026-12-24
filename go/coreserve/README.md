@@ -336,14 +336,43 @@ report incompatible, and the Postgres-legged impact routes then serve
 503 until the grants land. No SQL migration ships with the manifest;
 role grants belong to the operator and the consumer's boot probe.
 
+## Expand-and-contract migration compatibility
+
+Core (`eshu`) and `eshu-api` release independently under an expand-and-contract
+database migration contract (#13259):
+
+- **Minimum-version floor (`>= min_version`):** `ProbeAdminMutationSchema`
+  requires every migration embedded at the pinned parent commit to be recorded
+  in `public.eshu_schema_migrations` (plus exact catalog shape and privilege
+  checks for every probed object). A database behind the pin fails closed with
+  `AdminMutationSchemaIncompatible` (`AdminMutationFindingMigrationMissing`).
+- **Additive forward compatibility:** Newer additive migrations applied by core
+  (new tables, nullable/defaulted columns, concurrent indexes, triggers that do
+  not break probed shapes or grants) remain `AdminMutationSchemaCompatible`.
+  `SchemaReport.MigrationsUnrecognized` still counts extra applied ledger rows
+  for observability without returning `unknown` or 503ing API lanes.
+- **Explicit breaking-DDL floor (`incompatible_floor`):** For rare destructive
+  DDL bumps that an older consumer cannot safely run against (dropping or
+  retyping columns, incompatible semantic/trigger changes), the breaking
+  migration inserts a floor marker row into `public.eshu_schema_migrations`
+  with `variant = 'incompatible_floor'` (`AdminMutationIncompatibleFloorVariant`)
+  and `path` naming the breaking migration:
+  `INSERT INTO eshu_schema_migrations (path, variant, checksum_sha256) VALUES ('go/internal/storage/postgres/migrations/<NNN>_<name>.sql', 'incompatible_floor', 'breaking-ddl') ON CONFLICT (path, variant) DO NOTHING;`
+  Any consumer whose pinned parent commit does not embed that path fails closed
+  with `AdminMutationSchemaIncompatible` (`AdminMutationFindingIncompatibleFloor`).
+  Consumers at or past that migration satisfy the floor and stay compatible.
+  Because the marker uses the existing `path` and `variant` columns of
+  `eshu_schema_migrations`, no new role grant is required.
+
 ## Versioning
 
-The parent pin follows the migration ledger of the database the consumer
-boots against, not the head of main. `ProbeAdminMutationSchema` answers
-incompatible for a database behind the pin and unknown for one that
-records a migration the pin does not embed. The pin therefore lags main
-on purpose: pinning a main migration that the consumer's database has not
-applied would fail the consumer's boot probe.
+`ProbeAdminMutationSchema` enforces minimum-version compatibility against the
+pinned parent commit's embedded migrations: databases behind the pin fail
+closed (`incompatible`), databases ahead of the pin with additive migrations
+stay `compatible`, and databases carrying an unembedded `incompatible_floor`
+marker fail closed (`incompatible`). Re-pin `go/coreserve` only when a consumer
+needs new core APIs, grant deltas, or a breaking floor — never for additive
+migrations alone.
 
 Tag sequence (coordinator cuts the tag; this branch creates neither tags
 nor the PR):

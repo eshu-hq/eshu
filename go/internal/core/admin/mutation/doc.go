@@ -121,14 +121,15 @@
 // DELETE rows), has_sequence_privilege (for sequence rows, in a statement
 // that runs only when a row names a sequence) and has_function_privilege
 // (for function rows, keyed by to_regprocedure once per named signature),
-// and reads the ledger only
-// when the catalog shows the role can. SchemaReport.Verdict is
-// SchemaIncompatible for any missing or wrong object, privilege or
-// embedded migration, SchemaUnknown when only the ledger holds a change
-// the library cannot classify (a path it does not embed, or a changed
-// checksum), and SchemaCompatible otherwise. Unknown is not fatal here;
-// the host chooses its policy. Every probed role, the audit role included,
-// holds SchemaProbeGrants on top of its manifest.
+// and reads the ledger only when the catalog shows the role can.
+// SchemaReport.Verdict is SchemaIncompatible for any missing or wrong
+// object, privilege, or embedded migration, or any explicit
+// incompatible_floor marker row naming a path the library does not embed;
+// SchemaUnknown when only an embedded migration's recorded checksum differs;
+// and SchemaCompatible otherwise (newer additive migrations beyond the
+// embedded floor remain compatible). Unknown is not fatal here; the host
+// chooses its policy. Every probed role, the audit role included, holds
+// SchemaProbeGrants on top of its manifest.
 //
 // No-observability-change: the package adds no metric, span, or log key.
 // ProbeSchema logs nothing and returns its report as data.

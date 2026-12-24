@@ -4,10 +4,16 @@
 package coreserve
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"fmt"
+	"slices"
+	"sync"
 
 	"github.com/eshu-hq/eshu/go/internal/core/admin/mutation"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/boundederr"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/migrations"
 )
 
 // Admin mutation schema probe (v0.3.0): the read-only compatibility check a
@@ -31,16 +37,24 @@ type (
 // AdminMutationSchemaVerdict values.
 const (
 	// AdminMutationSchemaCompatible means every probed object, privilege,
-	// and embedded migration is present as expected.
+	// and minimum required migration is present and no incompatible_floor
+	// marker exceeds the pinned parent commit's embedded migrations. Newer
+	// additive migrations beyond the pinned set are compatible.
 	AdminMutationSchemaCompatible = mutation.SchemaCompatible
-	// AdminMutationSchemaUnknown means the ledger records migrations this
-	// library does not embed or with a changed checksum, as on a database
-	// bootstrapped by a newer core than the pinned parent commit.
+	// AdminMutationSchemaUnknown means an embedded migration's recorded
+	// checksum differs from the expected checksum and accepted aliases.
 	AdminMutationSchemaUnknown = mutation.SchemaUnknown
 	// AdminMutationSchemaIncompatible means an object, privilege, or
-	// embedded migration is missing, as on a database behind the pin.
+	// required migration is missing, or the ledger carries an explicit
+	// incompatible_floor marker above the pinned parent commit.
 	AdminMutationSchemaIncompatible = mutation.SchemaIncompatible
 )
+
+// AdminMutationIncompatibleFloorVariant is the eshu_schema_migrations.variant
+// value that records an explicit breaking-schema floor for rare destructive
+// DDL bumps. Any consumer whose embedded migration set does not include the
+// marker's path fails closed with AdminMutationFindingIncompatibleFloor.
+const AdminMutationIncompatibleFloorVariant = "incompatible_floor"
 
 // AdminMutationSchemaFindingKind values, in report sort order.
 const (
@@ -63,11 +77,16 @@ const (
 	// AdminMutationFindingMigrationMissing is an embedded migration with
 	// no ledger row.
 	AdminMutationFindingMigrationMissing = mutation.FindingMigrationMissing
+	// AdminMutationFindingIncompatibleFloor is an explicit breaking-schema
+	// floor marker in eshu_schema_migrations whose path is not embedded at
+	// the pinned parent commit.
+	AdminMutationFindingIncompatibleFloor AdminMutationSchemaFindingKind = "incompatible_floor"
 	// AdminMutationFindingMigrationChanged is a ledger row whose checksum
 	// is neither current nor an accepted alias.
 	AdminMutationFindingMigrationChanged = mutation.FindingMigrationChanged
-	// AdminMutationFindingMigrationUnrecognized is a ledger path this
-	// library does not embed.
+	// AdminMutationFindingMigrationUnrecognized is the legacy finding kind
+	// for an unembedded ledger path. Newer additive migrations no longer
+	// emit this finding; kept for wire-value stability.
 	AdminMutationFindingMigrationUnrecognized = mutation.FindingMigrationUnrecognized
 )
 
@@ -90,14 +109,186 @@ func AdminMutationSchemaProbeGrants() []AdminMutationGrant {
 // named schema, table, column, and column type exists with its expected
 // shape, the role holds every privilege the rows grant plus
 // AdminMutationSchemaProbeGrants, every INSERT row's table accepts an insert
-// of only those columns, and the migration ledger holds every migration
-// embedded at the pinned parent commit.
+// of only those columns, the migration ledger holds every minimum required
+// migration embedded at the pinned parent commit, and no explicit
+// incompatible_floor marker names an unembedded path. Newer additive
+// migrations beyond the pinned parent commit remain compatible.
 //
-// It runs at most three fixed SELECT statements in one read-only,
-// repeatable-read transaction that it always rolls back, and it logs
-// nothing; the caller bounds ctx. Input refused before any SQL returns an
-// error matching ErrAdminMutationSchemaProbeInput. A probe that ran returns
-// a report and a nil error whatever its verdict.
+// It runs read-only, repeatable-read transactions that it always rolls back,
+// and it logs nothing; the caller bounds ctx. Input refused before any SQL
+// returns an error matching ErrAdminMutationSchemaProbeInput. A probe that
+// ran returns a report and a nil error whatever its verdict.
 func ProbeAdminMutationSchema(ctx context.Context, db *sql.DB, grants []AdminMutationGrant) (AdminMutationSchemaReport, error) {
-	return mutation.ProbeSchema(ctx, db, grants) //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+	report, err := mutation.ProbeSchema(ctx, db, grants)
+	if err != nil {
+		return AdminMutationSchemaReport{}, err //nolint:wrapcheck // identity forwarder: callers get core's error unchanged.
+	}
+	if !report.LedgerRead {
+		return report, nil
+	}
+	floors, err := readIncompatibleFloors(ctx, db)
+	if err != nil {
+		return AdminMutationSchemaReport{}, err
+	}
+	return applyFloorCompatibility(report, floors, embeddedMigrationPaths()), nil
+}
+
+const (
+	// probeIncompatibleFloorQuery reads explicit breaking-schema floor markers
+	// alongside whether each path also carries a non-marker applied receipt.
+	// Uses only the path and variant columns granted by SchemaProbeGrants.
+	probeIncompatibleFloorQuery = `SELECT path, bool_or(variant <> $1)
+FROM public.eshu_schema_migrations
+WHERE path IN (
+	SELECT path FROM public.eshu_schema_migrations WHERE variant = $1
+)
+GROUP BY path
+ORDER BY path`
+
+	maxFloorFindings = 16
+)
+
+type incompatibleFloorRow struct {
+	path       string
+	hasApplied bool
+}
+
+var embeddedMigrationPaths = sync.OnceValue(func() map[string]bool {
+	defs := migrations.BootstrapDefinitions()
+	out := make(map[string]bool, len(defs))
+	for _, d := range defs {
+		out[d.Path] = true
+	}
+	return out
+})
+
+var floorFindingOrder = []AdminMutationSchemaFindingKind{
+	AdminMutationFindingSchemaMissing,
+	AdminMutationFindingRelationMissing,
+	AdminMutationFindingColumnMissing,
+	AdminMutationFindingColumnType,
+	AdminMutationFindingColumnRequired,
+	AdminMutationFindingPrivilegeMissing,
+	AdminMutationFindingMigrationMissing,
+	AdminMutationFindingIncompatibleFloor,
+	AdminMutationFindingMigrationChanged,
+	AdminMutationFindingMigrationUnrecognized,
+}
+
+func readIncompatibleFloors(ctx context.Context, db *sql.DB) ([]incompatibleFloorRow, error) {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return nil, fmt.Errorf("schema probe: begin floor check transaction: %w", boundederr.Wrap(err))
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	rows, err := tx.QueryContext(ctx, probeIncompatibleFloorQuery, AdminMutationIncompatibleFloorVariant)
+	if err != nil {
+		return nil, fmt.Errorf("schema probe: read incompatible floors: %w", boundederr.Wrap(err))
+	}
+	var out []incompatibleFloorRow
+	for rows.Next() {
+		var r incompatibleFloorRow
+		if err := rows.Scan(&r.path, &r.hasApplied); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("schema probe: scan incompatible floors: %w", boundederr.Wrap(err))
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, fmt.Errorf("schema probe: read incompatible floors: %w", boundederr.Wrap(err))
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("schema probe: read incompatible floors: %w", boundederr.Wrap(err))
+	}
+	return out, nil
+}
+
+// applyFloorCompatibility reconciles a ProbeSchema report to minimum-version
+// plus explicit incompatible-floor compatibility. It is idempotent whether the
+// pinned parent commit predates or already includes #13259.
+func applyFloorCompatibility(
+	report AdminMutationSchemaReport,
+	floors []incompatibleFloorRow,
+	embedded map[string]bool,
+) AdminMutationSchemaReport {
+	found := make(map[AdminMutationSchemaFinding]struct{}, len(report.Findings))
+	hadUnrecognizedFinding := false
+	floorCount := 0
+	missingCount := 0
+	for _, f := range report.Findings {
+		if f.Kind == AdminMutationFindingMigrationUnrecognized {
+			hadUnrecognizedFinding = true
+			continue
+		}
+		if _, exists := found[f]; exists {
+			continue
+		}
+		found[f] = struct{}{}
+		switch f.Kind {
+		case AdminMutationFindingIncompatibleFloor:
+			floorCount++
+		case AdminMutationFindingMigrationMissing:
+			missingCount++
+		}
+	}
+
+	sortedFloors := slices.Clone(floors)
+	slices.SortFunc(sortedFloors, func(a, b incompatibleFloorRow) int {
+		return cmp.Compare(a.path, b.path)
+	})
+	for _, fl := range sortedFloors {
+		if fl.path == "" || !embedded[fl.path] {
+			f := AdminMutationSchemaFinding{Kind: AdminMutationFindingIncompatibleFloor, Migration: fl.path}
+			if _, exists := found[f]; !exists && floorCount < maxFloorFindings {
+				found[f] = struct{}{}
+				floorCount++
+			}
+			if !fl.hasApplied && hadUnrecognizedFinding && report.MigrationsUnrecognized > 0 {
+				report.MigrationsUnrecognized--
+			}
+			continue
+		}
+		if !fl.hasApplied {
+			f := AdminMutationSchemaFinding{Kind: AdminMutationFindingMigrationMissing, Migration: fl.path}
+			if _, exists := found[f]; !exists {
+				report.MigrationsMissing++
+				if missingCount < maxFloorFindings {
+					found[f] = struct{}{}
+					missingCount++
+				}
+			}
+		}
+	}
+
+	if len(found) == 0 {
+		report.Findings = nil
+		return report
+	}
+	out := make([]AdminMutationSchemaFinding, 0, len(found))
+	for f := range found {
+		out = append(out, f)
+	}
+	slices.SortFunc(out, func(a, b AdminMutationSchemaFinding) int {
+		return cmp.Or(
+			cmp.Compare(floorKindRank(a.Kind), floorKindRank(b.Kind)),
+			cmp.Compare(a.Schema, b.Schema),
+			cmp.Compare(a.Relation, b.Relation),
+			cmp.Compare(a.Column, b.Column),
+			cmp.Compare(a.Privilege, b.Privilege),
+			cmp.Compare(a.Migration, b.Migration),
+			cmp.Compare(a.Expected, b.Expected),
+			cmp.Compare(a.Actual, b.Actual),
+		)
+	})
+	report.Findings = out
+	return report
+}
+
+func floorKindRank(k AdminMutationSchemaFindingKind) int {
+	if i := slices.Index(floorFindingOrder, k); i >= 0 {
+		return i
+	}
+	return len(floorFindingOrder)
 }

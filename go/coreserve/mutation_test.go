@@ -435,8 +435,10 @@ func TestAdminMutationWireValues(t *testing.T) {
 		{string(coreserve.AdminMutationFindingColumnRequired), "column_required"},
 		{string(coreserve.AdminMutationFindingPrivilegeMissing), "privilege_missing"},
 		{string(coreserve.AdminMutationFindingMigrationMissing), "migration_missing"},
+		{string(coreserve.AdminMutationFindingIncompatibleFloor), "incompatible_floor"},
 		{string(coreserve.AdminMutationFindingMigrationChanged), "migration_changed"},
 		{string(coreserve.AdminMutationFindingMigrationUnrecognized), "migration_unrecognized"},
+		{coreserve.AdminMutationIncompatibleFloorVariant, "incompatible_floor"},
 		{string(coreserve.AdminMutationPrivilegeUsage), "USAGE"},
 		{string(coreserve.AdminMutationPrivilegeSelect), "SELECT"},
 		{string(coreserve.AdminMutationPrivilegeInsert), "INSERT"},
@@ -475,6 +477,13 @@ func TestAdminMutationWireValues(t *testing.T) {
 	}
 	if unknown.Verdict() != coreserve.AdminMutationSchemaUnknown {
 		t.Errorf("unrecognized-migration report verdict = %q; want unknown", unknown.Verdict())
+	}
+	incompatibleFloor := coreserve.AdminMutationSchemaReport{
+		LedgerRead: true,
+		Findings:   []coreserve.AdminMutationSchemaFinding{{Kind: coreserve.AdminMutationFindingIncompatibleFloor}},
+	}
+	if incompatibleFloor.Verdict() != coreserve.AdminMutationSchemaIncompatible {
+		t.Errorf("incompatible-floor report verdict = %q; want incompatible", incompatibleFloor.Verdict())
 	}
 	if (coreserve.AdminMutationSchemaReport{LedgerRead: true}).Verdict() != coreserve.AdminMutationSchemaCompatible {
 		t.Error("clean report with the ledger read is not compatible")

@@ -387,13 +387,15 @@
 // the guard protects are open. ContextWithAuthContext stays unexported, so
 // a host cannot inject an arbitrary principal.
 //
-// Probe and pin: ProbeAdminMutationSchema compares the database with the
-// migrations embedded at the pinned parent commit. A database bootstrapped
-// by a newer core probes unknown, and one behind the pin probes
-// incompatible. The probe checks a DELETE row as a table privilege. Because
-// the probe follows the pin, a host that moves to a newer tag needs a core
-// database at or past that tag's pin first, for every operation, including
-// the ones it already ran.
+// Probe and pin: ProbeAdminMutationSchema enforces minimum-version
+// compatibility against the migrations embedded at the pinned parent commit:
+// a database behind the pin probes incompatible, a database with newer
+// additive migrations stays compatible (counted in MigrationsUnrecognized),
+// and an explicit incompatible_floor marker row in eshu_schema_migrations
+// naming an unembedded path fails closed with
+// AdminMutationFindingIncompatibleFloor. The probe checks a DELETE row as a
+// table privilege. A host moving to a newer tag still needs the database at
+// or past that tag's pin first.
 //
 // Governance posture: consumers must derive CoreServeDeps.Governance from
 // GovernanceStatusConfigFromEnv, as core-api does, and not leave it zero. The
@@ -458,11 +460,12 @@
 // readiness transaction-local setJITOff, both-anchor plan fixes, and
 // release-verified OS/Go semver precise classification (#13146, #13170, #13172),
 // Stage 2B-1 default-on promotion (#12921/#13164), resolved_relationships Rule A
-// retention (#13162), delta-active tfstate discovery overlay (#13173), 200 exported
-// names (unchanged vs v0.9.27), and 587 migration rows (+4 vs v0.9.27: 547-550
-// concurrent fact_work_items/ingestion_scopes active-queue index migrations,
-// #11941/#13163, zero table/column/grant deltas; DBs behind 569125d3186e probe
-// AdminMutationSchemaIncompatible). No parent go/v* tag is cut; consumers pin
+// retention (#13162), delta-active tfstate discovery overlay (#13173), 202 exported
+// names (+2 in #13259: AdminMutationFindingIncompatibleFloor and
+// AdminMutationIncompatibleFloorVariant), and minimum-version schema compatibility
+// over the pinned 587 migrations (DBs behind 569125d3186e or past an unembedded
+// incompatible_floor marker probe AdminMutationSchemaIncompatible; newer additive
+// migrations stay compatible). No parent go/v* tag is cut; consumers pin
 // go/coreserve/vX.Y.Z, not a fork; go/apilib stays v0.5.2 (clean tag #13051).
 //
 // Observability: pure delegation. This package defines no new metric,
