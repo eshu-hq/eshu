@@ -37,19 +37,19 @@
 //
 // scripts/verify-read-api-latency-gate.sh is the orchestrator: it brings up
 // the Docker Compose Postgres+Neo4j stack, builds the in-tree eshu-core-api,
-// the frozen satellite eshu-api and this binary, seeds (including supply
-// chain impact finding facts rebuilt into the winners read model through
-// the maintainer's own full resweep and infra read model reconciliation over
-// seeded dirty repositories via inventory.MirrorRepo), starts the core,
-// then the satellite
-// against --core-base-url and the MCP server, runs this binary to sweep the
-// legacy leg, restarts the core and the satellite with
+// the pinned standalone satellite eshu-api, eshu-mcp-server, and this binary,
+// seeds the backends (including supply chain impact finding facts rebuilt into
+// the winners read model through the maintainer's own full resweep and infra
+// read model reconciliation over seeded dirty repositories via
+// inventory.MirrorRepo), starts eshu-core-api, standalone eshu-api (with -addr
+// only, serving HTTP reads directly against Postgres and Neo4j), and the MCP
+// server against eshu-api, runs this binary to sweep the legacy leg, restarts
+// eshu-core-api and standalone eshu-api with
 // ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ set, proves the winners leg serves the
 // seeded supports truth through the supports-table oracle
 // (-verify-winners-oracle, issue #11644; the legacy findings page is vacuous by
-// contract since the PR-C2 write-stop),
-// re-sweeps the winners leg into separate reports, and tears the stack down
-// (issue #11170).
+// contract since the PR-C2 write-stop), re-sweeps the winners leg into
+// separate reports, and tears the stack down (issue #11170).
 //
 // -runs (default 1) repeats the counted sweep per route: run 1 follows the
 // warmup probes, and runs 2..-runs are later passes issued with no additional

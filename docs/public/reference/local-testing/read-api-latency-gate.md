@@ -7,8 +7,8 @@ full-graph scan) or #6794 (status/readiness routes paying an expensive per-scope
 
 **Status: local only.** No CI job runs this gate or its two shell tests: the
 workflow was deleted in `c77c2630aa` and the latency registry rows were retired.
-The script requires Neo4j (issue #11170): eshu-core-api only starts on the pinned
-Neo4j backend, and the satellite the gate measures serves nothing without a core.
+The script requires Neo4j (issue #11170): Neo4j is the only supported graph
+backend, and the runner fails closed on any other backend.
 Run it with `bash scripts/verify-read-api-latency-gate.sh`. A NornicDB comparison
 is a separate issue, not this gate's job.
 
@@ -72,19 +72,20 @@ lanes never exercise.
    `UNWIND range(0, $count - 1)` once seeded a single node per label on
    NornicDB without an error (see
    [NornicDB Write-Shape Pitfalls](../nornicdb-write-shape-pitfalls.md)).
-4. Starts the in-tree `eshu-core-api` against the seeded backends, then the
-   frozen satellite `eshu-api` against `--core-base-url` (the satellite serves
-   nothing coreless — issue #11170), then the satellite MCP server, with
-   `pg_stat_statements` loaded into Postgres by
+4. Starts the in-tree `eshu-core-api` and the pinned standalone satellite
+   `eshu-api` (`-addr` only, serving HTTP reads directly against the seeded
+   Postgres and Neo4j backends), then starts the satellite MCP server against
+   `eshu-api`, with `pg_stat_statements` loaded into Postgres by
    `docker-compose.read-api-latency-gate.yaml`. The gate
    creates the extension, proves it collects, and refuses a stack that runs more
    than 2 statements per second while idle (a new poller in the API has to be
    understood, not absorbed into the budgets). It sweeps the legacy leg, labels
    that leg's findings page measured or vacuous in the log (the legacy page is
    vacuous by contract since the #10880 PR-C2 write-stop: it reads
-   `fact_records`, which holds no finding facts), then restarts the core with
-   `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=true` and — after proving the winners
-   leg serves the seeded truth through a supports-table oracle independent of
+   `fact_records`, which holds no finding facts), then restarts `eshu-core-api`
+   and standalone `eshu-api` with `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=true`
+   and — after proving the winners leg serves the seeded truth through a
+   supports-table oracle independent of
    the read API (`-verify-winners-oracle`: supports rows and canonical groups
    read straight from `supply_chain_impact_finding_supports`, checked against
    the relayed snapshot) plus the 503-to-200 grouped

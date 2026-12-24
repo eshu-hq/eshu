@@ -9,13 +9,13 @@
 # facts rebuilt into the winners read model), then sweeps every no-arg GET
 # route's p95 latency against testdata/benchmarks/read-api-route-budgets.txt.
 #
-# Serving order is seed -> core (backend-gated /readyz) -> satellite (proxied
-# /readyz against --core-base-url) -> MCP -> sweep (issue #11170: the
-# satellite serves nothing coreless, so starting it without a core can never
-# pass). A second sweep leg restarts the core and the satellite with
-# ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=true and re-sweeps the same corpus
-# into separate -winners reports after proving the winners leg serves the
-# seeded supports truth through a read-API-independent oracle (issue #11644).
+# Serving order is seed -> eshu-core-api (/readyz) -> standalone eshu-api
+# (-addr only, serving HTTP reads directly against Postgres+Neo4j rather than
+# proxying to core) -> MCP -> sweep. A second sweep leg restarts eshu-core-api
+# and standalone eshu-api with ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=true and
+# re-sweeps the same corpus into separate -winners reports after proving the
+# winners leg serves the seeded supports truth through a read-API-independent
+# oracle (issue #11644).
 #
 # Unlike the golden corpus gate, this gate seeds directly via bulk SQL/Cypher
 # writes (SeedPostgres/SeedGraph) instead of driving the real
@@ -48,10 +48,9 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${repo_root}"
 
-# Neo4j is the supported backend (#7331) and the only one eshu-core-api
-# starts on (anything else fails its startup guard); the satellite leg needs
-# a core, so the gate runs the Neo4j leg. There is no nornicdb leg: a core
-# cannot serve on it, and the satellite cannot serve without a core.
+# Neo4j is the supported graph backend (#7331) and the only one this gate
+# allows (require_neo4j_backend_for_core fails closed on any other backend).
+# There is no nornicdb leg.
 : "${ESHU_GRAPH_BACKEND:=neo4j}"
 # Port defaults below are deliberately NOT 15532/7789/7576/18082: 15532 is
 # scripts/verify-ifa-replay-drive.sh's own default (a real, confirmed
@@ -242,10 +241,9 @@ log_dir="${work_dir}/logs"
 mkdir -p "${bin_dir}" "${log_dir}"
 
 export ESHU_GRAPH_BACKEND
-# Fail fast on a backend eshu-core-api cannot start on (issue #11170): the
-# satellite leg needs a core, and a core fails closed at startup anywhere but
-# Neo4j. Waiting until the core /readyz poll to discover this would burn the
-# Compose stack and 240s per run.
+# Fail fast on a non-Neo4j backend before starting Compose (issue #11170):
+# waiting until the /readyz poll to discover an unsupported backend would burn
+# the Compose stack and 240s per run.
 require_neo4j_backend_for_core
 # Exported (not just inline-prefixed on one `docker compose up` call): every
 # docker compose invocation below (the postgres/graph up, the separate
@@ -438,9 +436,9 @@ log "seed (${GATE_TOTAL_SCOPES} scopes, ${GATE_NODES_PER_LABEL} nodes/infra-labe
 	-granted-api-key "${GATE_GRANTED_API_KEY}" -scoped-tokens-file "${ESHU_SCOPED_TOKENS_FILE}" \
 	|| die "seed failed (see the reason printed above)"
 
-# Two phases, like a real deploy: seed first, THEN start the core. The
-# satellite proxies every read to the core, so the core must be serving
-# before the satellite's /readyz can answer (issue #11170).
+# Two phases, like a real deploy: seed first, THEN start eshu-core-api,
+# standalone eshu-api (-addr only, serving HTTP reads directly against the
+# seeded backends), and eshu-mcp-server (pointing at eshu-api).
 log "start eshu-core-api (legacy leg: winners-read off)"
 start_core_api false
 start_satellite_api false
@@ -463,9 +461,9 @@ require_grouped_inventory 503 service_id
 require_grouped_inventory 503 workload_id
 require_grouped_inventory 503 environment
 
-# The winners flag is read once at mux build, so the winners leg restarts the
-# core and the satellite (which serves the findings list itself, not via the
-# core); the MCP server stays up on the unmoved satellite address.
+# The winners flag is read once at startup, so the winners leg restarts
+# eshu-core-api and standalone eshu-api; the MCP server stays up on the
+# unmoved eshu-api address.
 log "restart core + satellite (winners leg: winners-read on)"
 stop_core_api
 start_core_api true
