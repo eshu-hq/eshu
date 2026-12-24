@@ -31,7 +31,7 @@ fixtures accept it.
   `PublishedCheckpoint`) and its `Validate` shape.
 - Does not own: live Terraform state collection or graph writes. Source-local
   graph writes live in `internal/projector`; collector parsing lives in
-  `internal/collector/terraformstate`.
+  `internal/tfstate`.
 
 ## Exported surface
 

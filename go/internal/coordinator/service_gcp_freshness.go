@@ -12,8 +12,8 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/gcpcloud"
-	"github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/freshness"
+	gcpscope "github.com/eshu-hq/eshu/go/internal/coordinator/gcp"
+	"github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/gcp"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -80,7 +80,7 @@ type gcpFreshnessEventCounter interface {
 // gcpFreshnessFanOutRecorder records the number of scopes one GCP freshness
 // trigger fanned out to. A GCP CAI asset-change event carries no
 // content_family signal (see Trigger/Target in
-// go/internal/collector/gcpcloud/freshness/types.go), so one trigger
+// go/internal/coordinator/gcp/freshness/types.go), so one trigger
 // legitimately resolves to more than one configured scope; this histogram
 // gives an operator the fan-out cardinality distribution at 3 AM.
 type gcpFreshnessFanOutRecorder interface {
@@ -306,8 +306,8 @@ func resolveGCPFreshnessScopeIDs(
 	instances []workflow.CollectorInstance,
 ) []gcpFreshnessInstanceMatch {
 	target := trigger.Target()
-	assetFamily := gcpcloud.AssetTypeFamily(target.AssetType)
-	locationBucket := gcpcloud.LocationBucket(target.Location)
+	assetFamily := gcpscope.AssetTypeFamily(target.AssetType)
+	locationBucket := gcpscope.LocationBucket(target.Location)
 	var matches []gcpFreshnessInstanceMatch
 	for _, instance := range instances {
 		if !shouldScheduleGCPFreshness(instance) {
@@ -336,7 +336,7 @@ func shouldScheduleGCPFreshness(instance workflow.CollectorInstance) bool {
 // content family sharing the tuple must be scheduled (#4338).
 func matchingGCPFreshnessScopeIDs(
 	scopes []gcp.ConfiguredScope,
-	parentScopeKind gcpcloud.ParentScopeKind,
+	parentScopeKind gcpscope.ParentScopeKind,
 	parentScopeID string,
 	assetFamily string,
 	locationBucket string,

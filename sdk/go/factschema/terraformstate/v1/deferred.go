@@ -65,7 +65,7 @@ type Candidate struct {
 // "terraform_state_provider_binding" fact kind (Contract System v1 §3.1).
 //
 // A provider binding records which provider a resource instance is bound to in
-// state (go/internal/collector/terraformstate/providers.go). The emitter fails
+// state (the satellite Terraform-state parser). The emitter fails
 // closed on an empty resource_address or provider_address (it returns early
 // without emitting), so those two are REQUIRED join keys — an absent one is a
 // binding that cannot connect a resource to a provider. The parsed provider
@@ -102,7 +102,7 @@ type ProviderBinding struct {
 // "terraform_state_warning" fact kind (Contract System v1 §3.1).
 //
 // A warning records a non-fatal Terraform-state collection condition
-// (go/internal/collector/terraformstate/warning_fact.go). The emitter fails
+// (the satellite Terraform-state parser). The emitter fails
 // closed on a blank warning_kind, reason, or source, so those three are
 // REQUIRED. Severity and Actionability are OPTIONAL: the emitter adds them only
 // when the warning kind classifies. The warning carries additional free-form

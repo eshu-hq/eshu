@@ -127,6 +127,6 @@ Not claimed today:
   Terragrunt, so it has no way to observe that generated working directory.
   Applying the same default here would mean guessing a path Eshu cannot see,
   so it is left unresolved rather than guessed
-  (`go/internal/collector/terraformstate/source_terragrunt.go`'s
+  (`go/internal/tfstate/terragrunt_candidate.go`'s
   `terragruntRemoteStateLocalCandidate` continues to require an explicit,
   literal, absolute `path`).

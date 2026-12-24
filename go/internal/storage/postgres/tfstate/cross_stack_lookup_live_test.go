@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -18,13 +19,10 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/redact"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
-	"github.com/eshu-hq/eshu/go/internal/terraformschema"
 )
 
 func openCrossStackLiveSchema(tb testing.TB, ctx context.Context) *sql.DB {
@@ -70,19 +68,6 @@ func TestPostgresCrossStackLookupLiveQueriesAndIndexes(t *testing.T) {
 		if _, err := db.ExecContext(ctx, stmt, args...); err != nil {
 			t.Fatalf("%s: %v", label, err)
 		}
-	}
-
-	resolver, err := terraformstate.LoadPackagedSchemaResolver(terraformschema.DefaultSchemaDir())
-	if err != nil {
-		t.Fatalf("LoadPackagedSchemaResolver: %v", err)
-	}
-	rKey, err := redact.NewKey([]byte("cross-stack-live-proof-redaction-key"))
-	if err != nil {
-		t.Fatalf("NewKey: %v", err)
-	}
-	rRules, err := redact.NewRuleSet("live-v1", []string{"password"})
-	if err != nil {
-		t.Fatalf("NewRuleSet: %v", err)
 	}
 
 	// Seed repo-app and repo-net so BackendResolver + HCL remote_state fallback + external modules resolve!
@@ -166,7 +151,7 @@ VALUES ($1, $2, $3, 'file', $4, 'git', $4, $5, $5, $6::jsonb)`,
 		tgARN      = "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/live/1"
 	)
 
-	// Scope 1: parsed through real collector/terraformstate.Parse (NO lineage in resource payloads!)
+	// Scope 1: replayed from the parser-output cassette (NO lineage in resource payloads!)
 	appScopeVal, err := scope.NewTerraformStateSnapshotScope(repoAppScope, "s3", appLocator, nil)
 	if err != nil {
 		t.Fatalf("NewTerraformStateSnapshotScope(app): %v", err)
@@ -186,70 +171,18 @@ INSERT INTO scope_generations
 VALUES ($1, $2, 'sync', $3, $3, 'active', $3)`,
 		appGenVal.GenerationID, appScopeVal.ScopeID, now)
 
-	rawAppState := `{
-		"version": 4,
-		"serial": 10,
-		"lineage": "` + lineageApp + `",
-		"resources": [
-			{
-				"mode": "data",
-				"type": "aws_lb_target_group",
-				"name": "shared",
-				"provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
-				"instances": [{
-					"attributes": {"id": "` + tgARN + `", "arn": "` + tgARN + `", "name": "live-tg"}
-				}]
-			},
-			{
-				"mode": "managed",
-				"type": "aws_autoscaling_group",
-				"name": "this",
-				"module": "module.app",
-				"provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
-				"instances": [{
-					"attributes": {"id": "asg-live-app", "name": "asg-live-app"}
-				}]
-			},
-			{
-				"mode": "managed",
-				"type": "aws_s3_bucket",
-				"name": "tagged",
-				"provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
-				"instances": [{
-					"attributes": {
-						"id": "live-tagged-bucket",
-						"tags_all": {"TerraformStack": "payments", "Service": "checkout"}
-					}
-				}]
-			},
-			{
-				"mode": "data",
-				"type": "terraform_remote_state",
-				"name": "network",
-				"provider": "provider[\"terraform.io/builtin/terraform\"]",
-				"instances": [{
-					"attributes": {
-						"backend": "s3",
-						"config": {"value": {"bucket": "tfstate-live", "key": "net/terraform.tfstate"}}
-					}
-				}]
-			}
-		]
-	}`
-	parsedApp, err := terraformstate.Parse(ctx, strings.NewReader(rawAppState), terraformstate.ParseOptions{
-		Scope:          appScopeVal,
-		Generation:     appGenVal,
-		Source:         terraformstate.StateKey{BackendKind: terraformstate.BackendS3, Locator: appLocator},
-		ObservedAt:     now,
-		RedactionKey:   rKey,
-		RedactionRules: rRules,
-		SchemaResolver: resolver,
-		FencingToken:   1,
-	})
+	// Replay the committed parser-output cassette (testdata) captured from
+	// the production Terraform-state parser for this test's app state
+	// fixture before the parser moved to the satellite collector (#13256).
+	rawCassette, err := os.ReadFile("testdata/cross_stack_live_app_cassette.json")
 	if err != nil {
-		t.Fatalf("terraformstate.Parse(app): %v", err)
+		t.Fatalf("ReadFile(cassette): %v", err)
 	}
-	for i, env := range parsedApp.Facts {
+	var cassetteFacts []facts.Envelope
+	if err := json.Unmarshal(rawCassette, &cassetteFacts); err != nil {
+		t.Fatalf("Unmarshal(cassette): %v", err)
+	}
+	for i, env := range cassetteFacts {
 		raw, mErr := json.Marshal(env.Payload)
 		if mErr != nil {
 			t.Fatalf("Marshal(%s): %v", env.FactKind, mErr)

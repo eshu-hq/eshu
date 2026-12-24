@@ -1,0 +1,130 @@
+[
+  {
+    "FactID": "d2bdb28ef5e7e55c0b7141400822c8ef24797da91c3bc1ba86d8fbd9f34b26f8",
+    "ScopeID": "state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945",
+    "GenerationID": "terraform_state:state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945:lineage-orders:serial:42",
+    "FactKind": "terraform_state_snapshot",
+    "StableFactKey": "terraform_state_snapshot:snapshot",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 42,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-09-01T12:00:00Z",
+    "Payload": {
+      "backend_kind": "s3",
+      "format_version": "",
+      "lineage": "lineage-orders",
+      "locator_hash": "af29b4dcb6c9c48bde0e121bdd22a34d5a0c59f6e61bbfdbeb8cc9ccb5cf0173",
+      "serial": 42,
+      "source_size_bytes": 0,
+      "terraform_version": ""
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945",
+      "GenerationID": "terraform_state:state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945:lineage-orders:serial:42",
+      "FactKey": "terraform_state_snapshot:snapshot",
+      "SourceURI": "terraform_state:s3:af29b4dcb6c9c48bde0e121bdd22a34d5a0c59f6e61bbfdbeb8cc9ccb5cf0173",
+      "SourceRecordID": "af29b4dcb6c9c48bde0e121bdd22a34d5a0c59f6e61bbfdbeb8cc9ccb5cf0173"
+    }
+  },
+  {
+    "FactID": "c856eb64ceb3be380fd5c6b156ba412fdd2dfca6cf51d65fec402ba7e9739880",
+    "ScopeID": "state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945",
+    "GenerationID": "terraform_state:state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945:lineage-orders:serial:42",
+    "FactKind": "terraform_state_module",
+    "StableFactKey": "terraform_state_module:module:module.ecs:resource:module.ecs.aws_ecs_service.orders",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 42,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-09-01T12:00:00Z",
+    "Payload": {
+      "module_address": "module.ecs",
+      "resource_count": 1
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945",
+      "GenerationID": "terraform_state:state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945:lineage-orders:serial:42",
+      "FactKey": "terraform_state_module:module:module.ecs:resource:module.ecs.aws_ecs_service.orders",
+      "SourceURI": "terraform_state:s3:af29b4dcb6c9c48bde0e121bdd22a34d5a0c59f6e61bbfdbeb8cc9ccb5cf0173",
+      "SourceRecordID": "module.ecs:resource:module.ecs.aws_ecs_service.orders"
+    }
+  },
+  {
+    "FactID": "882739bef01f524129946fb564cbba87419d58ec864f41e7b851ee2cb777d6e0",
+    "ScopeID": "state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945",
+    "GenerationID": "terraform_state:state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945:lineage-orders:serial:42",
+    "FactKind": "terraform_state_provider_binding",
+    "StableFactKey": "terraform_state_provider_binding:provider_binding:module.ecs.aws_ecs_service.orders:1f4f09691e52a9d5da1aa7e0ffb551f3134c5206d50858bfbbaaf04381e0fc06",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 42,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-09-01T12:00:00Z",
+    "Payload": {
+      "provider_address": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "provider_hostname": "registry.terraform.io",
+      "provider_namespace": "hashicorp",
+      "provider_source_address": "registry.terraform.io/hashicorp/aws",
+      "provider_type": "aws",
+      "resource_address": "module.ecs.aws_ecs_service.orders"
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945",
+      "GenerationID": "terraform_state:state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945:lineage-orders:serial:42",
+      "FactKey": "terraform_state_provider_binding:provider_binding:module.ecs.aws_ecs_service.orders:1f4f09691e52a9d5da1aa7e0ffb551f3134c5206d50858bfbbaaf04381e0fc06",
+      "SourceURI": "terraform_state:s3:af29b4dcb6c9c48bde0e121bdd22a34d5a0c59f6e61bbfdbeb8cc9ccb5cf0173",
+      "SourceRecordID": "module.ecs.aws_ecs_service.orders:provider:1f4f09691e52a9d5da1aa7e0ffb551f3134c5206d50858bfbbaaf04381e0fc06"
+    }
+  },
+  {
+    "FactID": "4c3ef2844a3fdae6b067360bb55583543c50d7b50266b99b2d98861872c80210",
+    "ScopeID": "state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945",
+    "GenerationID": "terraform_state:state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945:lineage-orders:serial:42",
+    "FactKind": "terraform_state_resource",
+    "StableFactKey": "terraform_state_resource:resource:module.ecs.aws_ecs_service.orders",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 42,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-09-01T12:00:00Z",
+    "Payload": {
+      "address": "module.ecs.aws_ecs_service.orders",
+      "attributes": {
+        "cluster": "arn:aws:ecs:us-east-1:111122223333:cluster/prod",
+        "id": "arn:aws:ecs:us-east-1:111122223333:service/prod/orders",
+        "name": "orders"
+      },
+      "correlation_anchors": [
+        {
+          "anchor_kind": "id",
+          "value_hash": "41bd8e88174f59c925e5e1d0b99d7089bb4a1462560f96a423652d103eb68f39"
+        },
+        {
+          "anchor_kind": "name",
+          "value_hash": "42eb010d3963c6e0335b0a500ee1ec80ebb3d2bb3aacef35d4c0d2fd11549ccd"
+        }
+      ],
+      "mode": "managed",
+      "module": "module.ecs",
+      "name": "orders",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "type": "aws_ecs_service"
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945",
+      "GenerationID": "terraform_state:state_snapshot:s3:29df0d3b525e31cc151631ed26d5a057f6f8cf8045e52b7eee67ce4b2cf06945:lineage-orders:serial:42",
+      "FactKey": "terraform_state_resource:resource:module.ecs.aws_ecs_service.orders",
+      "SourceURI": "terraform_state:s3:af29b4dcb6c9c48bde0e121bdd22a34d5a0c59f6e61bbfdbeb8cc9ccb5cf0173",
+      "SourceRecordID": "module.ecs.aws_ecs_service.orders"
+    }
+  }
+]

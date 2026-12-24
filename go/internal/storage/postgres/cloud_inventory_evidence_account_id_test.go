@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/gcpcloud"
+	"github.com/eshu-hq/eshu/go/internal/coordinator/gcp"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	reducercloudinventory "github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
 )
@@ -160,7 +160,7 @@ func TestPostgresCloudInventoryEvidenceLoaderRejectsMalformedRequiredIdentityFor
 
 // TestGCPProjectIDFromFullResourceNameMatchesCollectorDerivation is a parity
 // pin between this loader's local gcpProjectIDFromFullResourceName and the
-// collector's canonical go/internal/collector/gcpcloud.ProjectIDFromFullName.
+// collector's canonical go/internal/collector/gcp.ProjectIDFromFullName.
 // The two are intentionally independent, small, duplicated implementations of
 // the same parsing rule (this package does not import the collector package
 // for this purpose, keeping the storage layer independent of collector
@@ -193,7 +193,7 @@ func TestGCPProjectIDFromFullResourceNameMatchesCollectorDerivation(t *testing.T
 		"//compute.googleapis.com/Projects/p/zones/z/instances/i",
 	}
 	for _, fullResourceName := range cases {
-		want := gcpcloud.ProjectIDFromFullName(fullResourceName)
+		want := gcp.ProjectIDFromFullName(fullResourceName)
 		got := gcpProjectIDFromFullResourceName(fullResourceName)
 		if got != want {
 			t.Errorf("gcpProjectIDFromFullResourceName(%q) = %q, want %q (collector derivation)", fullResourceName, got, want)
@@ -207,7 +207,7 @@ func TestGCPProjectIDFromFullResourceNameMatchesCollectorDerivation(t *testing.T
 // empty" case -- sdk/go/factschema/gcp/v1/resource.go) but whose
 // full_resource_name DOES embed a "projects/<id>" segment must still resolve a
 // non-blank AccountID via the fallback, matching what the collector's own
-// go/internal/collector/gcpcloud.ProjectIDFromFullName would have derived at
+// go/internal/collector/gcp.ProjectIDFromFullName would have derived at
 // emission time. Without this, a resource the collector's own derivation would
 // have identified vanishes from every project_id-filtered read while still
 // appearing under an unscoped provider=gcp read -- a real, closable gap, not

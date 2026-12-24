@@ -13,9 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/catalog"
-	gcpfreshness "github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/freshness"
 	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
+	gcpfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/webhook"
 	"github.com/eshu-hq/eshu/go/internal/webhook/intake"
 )
@@ -64,7 +63,7 @@ func (fakeIntakeGCPStore) StoreTrigger(_ context.Context, trigger gcpfreshness.T
 	return gcpfreshness.StoredTrigger{
 		Trigger:   trigger,
 		TriggerID: "gcp-1",
-		Status:    catalog.TriggerStatusQueued,
+		Status:    gcpfreshness.TriggerStatusQueued,
 	}, nil
 }
 

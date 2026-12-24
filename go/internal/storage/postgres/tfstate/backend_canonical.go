@@ -13,9 +13,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // Closed read labels for eshu_dp_terraform_backend_canonical_read_duration_seconds
@@ -86,7 +86,7 @@ func recordBackendRead(ctx context.Context, inst *telemetry.Instruments, read, c
 
 // listTerraformBackendCanonicalRowsQuery returns one row per terraform_backends
 // fact emitted into a sealed repo_snapshot generation. The adapter decodes the
-// JSON array in Go, converts each entry into a terraformstate.StateKey via the
+// JSON array in Go, converts each entry into a coretfstate.StateKey via the
 // shared parser-fact helper, and filters in-memory by the requested
 // (backend_kind, locator_hash) pair.
 //
@@ -244,7 +244,7 @@ ORDER BY backend.repo_id ASC, fact.scope_id ASC, fact.generation_id ASC, fact.ob
 // PostgresTerraformBackendQuery answers
 // tfstatebackend.TerraformBackendQuery from durable parser facts. The adapter
 // reads terraform_backends rows out of fact_records, recomputes each row's
-// safe locator hash with terraformstate.ScopeLocatorHash, and returns every
+// safe locator hash with coretfstate.ScopeLocatorHash, and returns every
 // row whose composite (backend_kind, locator_hash) matches the caller. The
 // adapter never deduplicates owners: the resolver depends on seeing every
 // matching repo so it can return ErrAmbiguousBackendOwner when more than one
@@ -270,7 +270,7 @@ type PostgresTerraformBackendQuery struct {
 
 // ListTerraformBackendsByLocator returns every sealed config-side
 // terraform_backend row whose (backend_kind, locator_hash) matches the input.
-// The locator hash on each row mirrors terraformstate.ScopeLocatorHash
+// The locator hash on each row mirrors coretfstate.ScopeLocatorHash
 // applied to the parser-side backend block (BackendKind + Locator only,
 // version-agnostic). The state side hashes the locator the same way when
 // scope.NewTerraformStateSnapshotScope builds the durable scope ID, so the
@@ -370,7 +370,7 @@ func matchingBackendRowsFromCandidates(
 	scopeID string,
 	generationID string,
 	observedAt time.Time,
-	candidates []terraformstate.DiscoveryCandidate,
+	candidates []coretfstate.DiscoveryCandidate,
 	backendKind string,
 	locatorHash string,
 ) []tfstatebackend.TerraformBackendRow {
@@ -404,13 +404,13 @@ func appendMatchingBackendRowsByKeysFromCandidates(
 	scopeID string,
 	generationID string,
 	observedAt time.Time,
-	candidates []terraformstate.DiscoveryCandidate,
+	candidates []coretfstate.DiscoveryCandidate,
 	keySet map[tfstatebackend.BackendLocatorKey]struct{},
 ) {
 	for _, candidate := range candidates {
 		gotKind := strings.TrimSpace(string(candidate.State.BackendKind))
 		// Use ScopeLocatorHash, NOT LocatorHash, for the canonical join key (issue #203).
-		gotHash := terraformstate.ScopeLocatorHash(candidate.State.BackendKind, candidate.State.Locator)
+		gotHash := coretfstate.ScopeLocatorHash(candidate.State.BackendKind, candidate.State.Locator)
 		key := tfstatebackend.BackendLocatorKey{BackendKind: gotKind, LocatorHash: gotHash}
 		if _, wanted := keySet[key]; !wanted {
 			continue

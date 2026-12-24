@@ -7,7 +7,7 @@ import "strings"
 
 // gcpProjectIDFromFullResourceName derives a GCP project id from a Cloud
 // Asset Inventory full resource name by finding a "projects/<id>" segment,
-// mirroring go/internal/collector/gcpcloud.ProjectIDFromFullName (a different
+// mirroring go/internal/coordinator/gcp.ProjectIDFromFullName (a different
 // package this loader does not import, to keep the storage layer independent
 // of collector internals; the two are intentionally kept as small, easily
 // diffed, independently tested duplicates of the same parsing rule -- see

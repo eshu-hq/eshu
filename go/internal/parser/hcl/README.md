@@ -145,7 +145,7 @@ durable `repository` fact already has an established `local_path` field
 meaning the repo checkout root, and reusing that name here would recreate the
 exact collision this split exists to avoid. A bare `backend "local" {}` with
 no `path` attribute omits `state_path` entirely — the config-vs-state drift
-resolver (`go/internal/collector/terraformstate.EvaluateBackendConfig`)
+resolver (`go/internal/tfstate.EvaluateBackendConfig`)
 applies Terraform's own default in that case, not this parser package.
 
 Terraform resource attribute extraction (`terraform_resource_attributes.go`)

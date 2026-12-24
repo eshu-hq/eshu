@@ -30,7 +30,6 @@ var pipelineSleepBannedDirs = []string{
 // files under go/ (golang-engineering/SKILL.md). Adding a new compat_*.go fails
 // the test; deleting a listed file fails until its entry is removed here.
 var allowedCompatFiles = map[string]bool{
-	"go/internal/collector/gcpcloud/compat_extractor.go":             true,
 	"go/internal/parser/golang/compat_prescan.go":                    true,
 	"go/internal/parser/javascript/compat_test.go":                   true,
 	"go/internal/query/compat_evidence.go":                           true,

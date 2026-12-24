@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	"github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
@@ -158,13 +158,13 @@ INSERT INTO fact_records (
 		"region":            "us-east-1",
 		"region_is_literal": true,
 	}
-	evalRes := terraformstate.EvaluateBackendConfig("repository:infra-prod", terraformstate.BackendConfigContext{
+	evalRes := tfstate.EvaluateBackendConfig("repository:infra-prod", tfstate.BackendConfigContext{
 		Backends: []map[string]any{backendBlock},
 	})
 	if len(evalRes.Candidates) != 1 {
 		t.Fatalf("EvaluateBackendConfig candidates = %+v, want 1", evalRes.Candidates)
 	}
-	exactLoc := terraformstate.ScopeLocatorHash(evalRes.Candidates[0].State.BackendKind, evalRes.Candidates[0].State.Locator)
+	exactLoc := tfstate.ScopeLocatorHash(evalRes.Candidates[0].State.BackendKind, evalRes.Candidates[0].State.Locator)
 	insertFact("snap-state", stateScope, "gen-state", "terraform_state_snapshot", "terraform_state", map[string]any{
 		"backend_kind":       "s3",
 		"locator_hash":       exactLoc,

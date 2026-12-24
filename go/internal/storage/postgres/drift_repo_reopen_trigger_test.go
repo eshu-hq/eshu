@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -602,7 +602,7 @@ func TestConfigStateDriftRepositoryTriggerFingerprintGateAndOwnership(t *testing
 	if got := counterTotal(rm, "eshu_dp_correlation_drift_intents_enqueued_total"); got != 1 {
 		t.Fatalf("eshu_dp_correlation_drift_intents_enqueued_total = %d, want 1", got)
 	}
-	_ = terraformstate.BackendS3
+	_ = coretfstate.BackendS3
 }
 
 func TestProjectorQueueAckDispatchesRepositoryTriggerWhenKindRepository(t *testing.T) {

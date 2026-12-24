@@ -22,7 +22,7 @@ import (
 // found: config-side rows never carry a per-instance index at all (the
 // parser has no state to know how many instances a `count`/`for_each` block
 // produces), while state-side rows for an indexed resource DO
-// (internal/collector/terraformstate/identity.go emits "[index:<N>]" or
+// (internal/tfstate/identity.go emits "[index:<N>]" or
 // "[key:<hash>]"). Without stripping, a config-only key like
 // "aws_instance.web" never equals a state-only "aws_instance.web[index:0]"
 // -- pairSpuriousModuleMismatches was a silent no-op for every

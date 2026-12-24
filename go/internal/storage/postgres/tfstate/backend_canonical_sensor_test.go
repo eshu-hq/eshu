@@ -12,8 +12,8 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // sensorInstruments builds Instruments wired to a manual reader so emission
@@ -231,8 +231,8 @@ func TestTerraformBackendFilteredReadEmitsErrorSample(t *testing.T) {
 		Instruments: sensorInstruments(t, reader),
 	}
 
-	_, err := store.TerraformStateCandidates(ctx, terraformstate.DiscoveryQuery{
-		BackendFilters: []terraformstate.DiscoveryBackendFilter{{BackendKind: terraformstate.BackendS3}},
+	_, err := store.TerraformStateCandidates(ctx, coretfstate.DiscoveryQuery{
+		BackendFilters: []coretfstate.DiscoveryBackendFilter{{BackendKind: coretfstate.BackendS3}},
 	})
 	if err == nil {
 		t.Fatal("TerraformStateCandidates() error = nil, want query failure")
@@ -273,7 +273,7 @@ func TestTerraformBackendReadsEmitNoSampleWithoutSQL(t *testing.T) {
 	if _, err := query.ListTerraformBackendsByLocator(ctx, "  ", "any-hash"); err == nil {
 		t.Fatal("ListTerraformBackendsByLocator() error = nil, want blank rejection")
 	}
-	if _, err := store.TerraformStateCandidates(ctx, terraformstate.DiscoveryQuery{}); err != nil {
+	if _, err := store.TerraformStateCandidates(ctx, coretfstate.DiscoveryQuery{}); err != nil {
 		t.Fatalf("TerraformStateCandidates() error = %v, want nil", err)
 	}
 
@@ -291,8 +291,8 @@ func TestTerraformBackendFilteredReadEmitsFilteredSample(t *testing.T) {
 		Instruments: sensorInstruments(t, reader),
 	}
 
-	_, err := store.TerraformStateCandidates(ctx, terraformstate.DiscoveryQuery{
-		BackendFilters: []terraformstate.DiscoveryBackendFilter{{BackendKind: terraformstate.BackendS3}},
+	_, err := store.TerraformStateCandidates(ctx, coretfstate.DiscoveryQuery{
+		BackendFilters: []coretfstate.DiscoveryBackendFilter{{BackendKind: coretfstate.BackendS3}},
 	})
 	if err != nil {
 		t.Fatalf("TerraformStateCandidates() error = %v, want nil", err)
@@ -343,8 +343,8 @@ func TestTerraformBackendCanonicalReadLabelsStayBounded(t *testing.T) {
 
 func TestTerraformBackendFilteredReadEmitsErrorOnScanAndTerragruntFailures(t *testing.T) {
 	t.Parallel()
-	filters := terraformstate.DiscoveryQuery{
-		BackendFilters: []terraformstate.DiscoveryBackendFilter{{BackendKind: terraformstate.BackendS3}},
+	filters := coretfstate.DiscoveryQuery{
+		BackendFilters: []coretfstate.DiscoveryBackendFilter{{BackendKind: coretfstate.BackendS3}},
 	}
 	for _, tc := range []struct {
 		name      string

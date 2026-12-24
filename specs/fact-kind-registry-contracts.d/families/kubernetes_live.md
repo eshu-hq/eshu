@@ -11,7 +11,7 @@
 
 | Producer | Repository | Path | Planned repository | Authority | Emitted kinds |
 | --- | --- | --- | --- | --- | --- |
-| `collector-kubernetes-live` | `eshu-hq/eshu` | `go/internal/collector/kuberneteslive` | `eshu-hq/eshu-collector-kubernetes-live` | `core_issued_grant` | `kubernetes_live.config_map_metadata, kubernetes_live.external_secret, kubernetes_live.gateway_route, kubernetes_live.gitops_application, kubernetes_live.hpa, kubernetes_live.ingress, kubernetes_live.namespace, kubernetes_live.network_policy, kubernetes_live.node, kubernetes_live.pdb, kubernetes_live.persistent_volume, kubernetes_live.persistent_volume_claim, kubernetes_live.platform_resource, kubernetes_live.pod_template, kubernetes_live.relationship, kubernetes_live.secret_metadata, kubernetes_live.service, kubernetes_live.warning` |
+| `collector-kubernetes-live` | `eshu-hq/eshu-collector-kubernetes-live` | `.` | `` | `core_issued_grant` | `kubernetes_live.config_map_metadata, kubernetes_live.external_secret, kubernetes_live.gateway_route, kubernetes_live.gitops_application, kubernetes_live.hpa, kubernetes_live.ingress, kubernetes_live.namespace, kubernetes_live.network_policy, kubernetes_live.node, kubernetes_live.pdb, kubernetes_live.persistent_volume, kubernetes_live.persistent_volume_claim, kubernetes_live.platform_resource, kubernetes_live.pod_template, kubernetes_live.relationship, kubernetes_live.secret_metadata, kubernetes_live.service, kubernetes_live.warning` |
 
 ## Kinds
 

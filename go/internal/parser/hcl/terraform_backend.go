@@ -28,7 +28,7 @@ var discoverySafeBackendAttributes = map[string]struct{}{
 // the attribute under the same key would silently overwrite the file path
 // with the state-file locator, breaking every consumer that reads row["path"]
 // expecting the file path (backendModuleDir's variable/local scoping in
-// go/internal/collector/terraformstate/backend_config_resolution.go). The
+// go/internal/tfstate/backend_config_resolution.go). The
 // attribute is stored under "state_path" instead so both values survive.
 // "state_path" was chosen over an earlier "local_path" candidate because the
 // durable `repository` fact ALREADY has an established, differently-scoped

@@ -16,7 +16,7 @@ import (
 // cassette's shape (issue #4581 acceptance criterion: "a maintainer-run
 // parity check comparing synthetic vs recorded shape for GCP"), following
 // the operator-gated live-smoke precedent (e.g.
-// go/internal/collector/gcpcloud/gcpruntime/liveclient_smoke_test.go's
+// the satellite GCP runtime liveclient smoke test's
 // ESHU_GCP_LIVE_SMOKE gate):
 // it is SKIPPED by default and in CI, and only runs when a maintainer sets
 // ESHU_SYNTH_GCP_PARITY=1 locally.
@@ -37,7 +37,7 @@ import (
 //     unknown to the generator) would mean a real GCP fact kind exists that
 //     this generator's contract has not accounted for.
 //  2. Every asset type the recorded cassette observes AND that has a
-//     registered typed-depth extractor in go/internal/collector/gcpcloud
+//     registered typed-depth extractor in the satellite GCP collector
 //     must appear in this package's static assetTypeInventory
 //     (asset_types.go). The recorded cassette also carries plain
 //     CAI-observed asset types with no registered extractor (referenced only
@@ -91,7 +91,7 @@ func TestParitySyntheticVsRecordedGCPShape(t *testing.T) {
 
 // recordedNonExtractorAssetTypes lists asset types the recorded GCP demo
 // cassette observes that have NO registered typed-depth extractor in
-// go/internal/collector/gcpcloud as of this generator's authoring — they
+// the satellite GCP collector as of this generator's authoring — they
 // appear in the recording only as bare CAI resources or relationship targets
 // (e.g. "compute.googleapis.com/Image" is a disk's source image, referenced
 // by extractor_disk.go but never itself the subject of

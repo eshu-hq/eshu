@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // Port assertion: the active-only canonical reader also answers the
@@ -24,7 +24,7 @@ var _ tfstatebackend.StateKeyBackendQuery = PostgresTerraformBackendQuery{}
 // never equal an exact locator hash (those hash "s3://..."), and the
 // remote-state edge row marks it with resolution_mode=unique_key_fallback.
 func StateKeyLocatorHash(backendKind, stateKey string) string {
-	return terraformstate.ScopeLocatorHash(terraformstate.BackendKind(backendKind), "key:"+stateKey)
+	return coretfstate.ScopeLocatorHash(coretfstate.BackendKind(backendKind), "key:"+stateKey)
 }
 
 // ListTerraformBackendsByStateKeys scans the active canonical backend rows
@@ -140,7 +140,7 @@ func appendStateKeyOwnersFromContext(
 	contextValue terraformBackendFactContext,
 	keySet map[tfstatebackend.BackendStateKey]struct{},
 ) {
-	candidates := terraformstate.EvaluateBackendStateKeys(repoID, terraformstate.BackendConfigContext{
+	candidates := coretfstate.EvaluateBackendStateKeys(repoID, coretfstate.BackendConfigContext{
 		Backends:      contextValue.Backends,
 		Variables:     contextValue.Variables,
 		Locals:        contextValue.Locals,
@@ -154,7 +154,7 @@ func appendStateKeyOwnersFromContext(
 		}
 		locatorHash := StateKeyLocatorHash(kind, candidate.StateKey)
 		if candidate.BucketExact {
-			locatorHash = terraformstate.ScopeLocatorHash(candidate.BackendKind, "s3://"+candidate.Bucket+"/"+candidate.StateKey)
+			locatorHash = coretfstate.ScopeLocatorHash(candidate.BackendKind, "s3://"+candidate.Bucket+"/"+candidate.StateKey)
 		}
 		out[key] = append(out[key], tfstatebackend.StateKeyOwner{
 			Row: tfstatebackend.TerraformBackendRow{

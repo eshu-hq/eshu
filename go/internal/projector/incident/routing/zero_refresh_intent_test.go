@@ -107,7 +107,7 @@ func TestBuildIncidentRoutingZeroRefreshReducerIntentSuppressed(t *testing.T) {
 // collector allowlist (#12436): the PagerDuty collector observes routing
 // and incidents, and the terraform_state collector emits
 // incident_routing.applied_pagerduty_resource
-// (go/internal/collector/terraformstate/pagerduty_applied.go).
+// (the satellite Terraform-state parser PagerDuty applied path).
 func TestIncidentRoutingZeroRefreshCollectorsClosedSet(t *testing.T) {
 	t.Parallel()
 	want := []scope.CollectorKind{scope.CollectorPagerDuty, scope.CollectorTerraformState}

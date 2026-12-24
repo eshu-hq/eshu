@@ -26,38 +26,10 @@ func TestContractEncodeAdoptionRatchet(t *testing.T) {
 		// extracted satellites (eshu-hq/eshu#10620), which own their encoder
 		// adoption; no registry/oci or registry/package adoption target
 		// remains in-tree.
-		{
-			path:  "terraformstate/parser.go",
-			calls: []string{"EncodeTerraformStateSnapshot"},
-		},
-		{
-			path:  "terraformstate/resources.go",
-			calls: []string{"EncodeTerraformStateResource"},
-		},
-		{
-			path:  "terraformstate/modules.go",
-			calls: []string{"EncodeTerraformStateModule"},
-		},
-		{
-			path:  "terraformstate/outputs.go",
-			calls: []string{"EncodeTerraformStateOutput"},
-		},
-		{
-			path:  "terraformstate/tags.go",
-			calls: []string{"EncodeTerraformStateTagObservation"},
-		},
-		{
-			path:  "terraformstate/providers.go",
-			calls: []string{"EncodeTerraformStateProviderBinding"},
-		},
-		{
-			path:  "terraformstate/warnings.go",
-			calls: []string{"EncodeTerraformStateWarning"},
-		},
-		{
-			path:  "terraformstate/warning_fact.go",
-			calls: []string{"EncodeTerraformStateWarning"},
-		},
+		// The Terraform-state emitters moved to the extracted satellite
+		// (eshu-hq/eshu-collector-terraform-state, #13256), which owns their
+		// encoder adoption; no terraformstate adoption target remains
+		// in-tree. The repo/git candidate emitter below stays in core.
 		{
 			path:  "repo/git/tfstate_candidate.go",
 			calls: []string{"EncodeTerraformStateCandidate"},
@@ -74,14 +46,6 @@ func TestContractEncodeAdoptionRatchet(t *testing.T) {
 		// The PagerDuty emitter moved to the extracted satellite
 		// (eshu-hq/eshu-collector-pagerduty, cutover #8863), which owns its
 		// encoder adoption; no pagerduty adoption target remains in-tree.
-		{
-			path: "terraformstate/pagerduty_applied.go",
-			calls: []string{
-				"EncodeIncidentRoutingAppliedAlertRoute",
-				"EncodeIncidentRoutingAppliedPagerDutyResource",
-				"EncodeIncidentRoutingCoverageWarning",
-			},
-		},
 		{
 			path: "document/export/facts.go",
 			calls: []string{

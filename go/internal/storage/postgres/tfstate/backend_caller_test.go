@@ -11,8 +11,8 @@ import (
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // TestNormalizeTerraformBackendCaller pins the closed caller vocabulary for
@@ -152,8 +152,8 @@ func TestBackendCanonicalReadEmitsCallerTuple(t *testing.T) {
 			Instruments: sensorInstruments(t, reader),
 			Caller:      TerraformBackendCallerIngester,
 		}
-		_, err := store.TerraformStateCandidates(ctx, terraformstate.DiscoveryQuery{
-			BackendFilters: []terraformstate.DiscoveryBackendFilter{{BackendKind: terraformstate.BackendS3}},
+		_, err := store.TerraformStateCandidates(ctx, coretfstate.DiscoveryQuery{
+			BackendFilters: []coretfstate.DiscoveryBackendFilter{{BackendKind: coretfstate.BackendS3}},
 		})
 		if err != nil {
 			t.Fatalf("TerraformStateCandidates() error = %v, want nil", err)
@@ -170,8 +170,8 @@ func TestBackendCanonicalReadEmitsCallerTuple(t *testing.T) {
 			Instruments: sensorInstruments(t, reader),
 			Caller:      TerraformBackendCallerBootstrapIndex,
 		}
-		_, err := store.TerraformStateCandidates(ctx, terraformstate.DiscoveryQuery{
-			BackendFilters: []terraformstate.DiscoveryBackendFilter{{BackendKind: terraformstate.BackendS3}},
+		_, err := store.TerraformStateCandidates(ctx, coretfstate.DiscoveryQuery{
+			BackendFilters: []coretfstate.DiscoveryBackendFilter{{BackendKind: coretfstate.BackendS3}},
 		})
 		if err == nil {
 			t.Fatal("TerraformStateCandidates() error = nil, want query failure")
@@ -292,8 +292,8 @@ func TestEveryCallerConstantReachesEmission(t *testing.T) {
 				Instruments: sensorInstruments(t, reader),
 				Caller:      caller,
 			}
-			_, err := store.TerraformStateCandidates(ctx, terraformstate.DiscoveryQuery{
-				BackendFilters: []terraformstate.DiscoveryBackendFilter{{BackendKind: terraformstate.BackendS3}},
+			_, err := store.TerraformStateCandidates(ctx, coretfstate.DiscoveryQuery{
+				BackendFilters: []coretfstate.DiscoveryBackendFilter{{BackendKind: coretfstate.BackendS3}},
 			})
 			if err != nil {
 				t.Fatalf("TerraformStateCandidates() error = %v, want nil", err)

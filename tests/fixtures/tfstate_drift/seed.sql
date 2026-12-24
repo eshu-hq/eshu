@@ -13,7 +13,7 @@
 --
 -- ============================================================================
 -- Locator hash table (precomputed against terraformstate.ScopeLocatorHash —
--- see go/internal/collector/terraformstate/identity.go). The drift resolver
+-- see go/internal/tfstate/identity.go). The drift resolver
 -- join key is intentionally version-agnostic; do NOT regenerate these with
 -- terraformstate.LocatorHash, which carries VersionID. Regenerate by
 -- running the helper in tests/fixtures/tfstate_drift/README.md if the hash

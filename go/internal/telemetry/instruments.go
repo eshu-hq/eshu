@@ -781,10 +781,6 @@ type Instruments struct {
 	OCIRegistryTagsObserved                   metric.Int64Counter
 	OCIRegistryManifestsObserved              metric.Int64Counter
 	OCIRegistryReferrersObserved              metric.Int64Counter
-	KubernetesLiveAPICalls                    metric.Int64Counter
-	KubernetesLiveResourcesListed             metric.Int64Counter
-	KubernetesLiveFactsEmitted                metric.Int64Counter
-	KubernetesLiveWarnings                    metric.Int64Counter
 	SecretsIAMGraphNodesWritten               metric.Int64Counter
 	SecretsIAMGraphEdgesWritten               metric.Int64Counter
 	SecretsIAMGraphSkipped                    metric.Int64Counter
@@ -2796,7 +2792,7 @@ type Instruments struct {
 	// operator-visible signal and the log carries the diagnostic detail.
 	//
 	// Owned by terraformstate.compositeCaptureLoggingRecorder
-	// (go/internal/collector/tfstateruntime/composite_capture_recorder.go).
+	// (the satellite Terraform-state runtime composite capture recorder).
 	// Tolerates a nil Instruments handle so fixtures and early-bootstrap
 	// paths stay operable.
 	DriftSchemaUnknownComposite metric.Int64Counter
@@ -2849,10 +2845,8 @@ type Instruments struct {
 	CollectorObserveDuration        metric.Float64Histogram
 	WorkflowClaimWaitDuration       metric.Float64Histogram
 	TerraformStateClaimWaitDuration metric.Float64Histogram
-	TerraformStateSnapshotBytes     metric.Int64Histogram
 	TerraformStateParseDuration     metric.Float64Histogram
 	OCIRegistryScanDuration         metric.Float64Histogram
-	KubernetesLiveListDuration      metric.Float64Histogram
 	// RepositoryCatalogLoadRows records rows returned by one cross-scope
 	// repository catalog load, labeled by the calling reducer domain (#9567).
 	RepositoryCatalogLoadRows metric.Int64Histogram
@@ -5338,38 +5332,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register OCIRegistryReferrersObserved counter: %w", err)
 	}
 
-	inst.KubernetesLiveAPICalls, err = meter.Int64Counter(
-		"eshu_dp_kubernetes_api_calls_total",
-		metric.WithDescription("Total Kubernetes live API calls by operation and result"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register KubernetesLiveAPICalls counter: %w", err)
-	}
-
-	inst.KubernetesLiveResourcesListed, err = meter.Int64Counter(
-		"eshu_dp_kubernetes_resources_listed_total",
-		metric.WithDescription("Total Kubernetes live resources listed by resource scope and result"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register KubernetesLiveResourcesListed counter: %w", err)
-	}
-
-	inst.KubernetesLiveFactsEmitted, err = meter.Int64Counter(
-		"eshu_dp_kubernetes_facts_emitted_total",
-		metric.WithDescription("Total Kubernetes live facts emitted by fact kind"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register KubernetesLiveFactsEmitted counter: %w", err)
-	}
-
-	inst.KubernetesLiveWarnings, err = meter.Int64Counter(
-		"eshu_dp_kubernetes_warnings_total",
-		metric.WithDescription("Total Kubernetes live warnings emitted by reason"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register KubernetesLiveWarnings counter: %w", err)
-	}
-
 	inst.SecretsIAMGraphNodesWritten, err = meter.Int64Counter(
 		"eshu_dp_secrets_iam_graph_nodes_written_total",
 		metric.WithDescription("Total secrets/IAM graph projection nodes written by node type"),
@@ -7539,17 +7501,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register GraphWriteBackpressureWaitDuration histogram: %w", err)
 	}
 
-	tfstateSnapshotByteBuckets := []float64{1024, 10240, 102400, 1048576, 10485760, 52428800, 104857600}
-	inst.TerraformStateSnapshotBytes, err = meter.Int64Histogram(
-		"eshu_dp_tfstate_snapshot_bytes",
-		metric.WithDescription("Terraform state snapshot source size in bytes"),
-		metric.WithUnit("By"),
-		metric.WithExplicitBucketBoundaries(tfstateSnapshotByteBuckets...),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register TerraformStateSnapshotBytes histogram: %w", err)
-	}
-
 	repositoryCatalogRowBuckets := []float64{0, 10, 50, 100, 250, 500, 1000, 2500, 5000, 10000}
 	inst.RepositoryCatalogLoadRows, err = meter.Int64Histogram(
 		"eshu_dp_repository_catalog_load_rows",
@@ -7612,17 +7563,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register OCIRegistryScanDuration histogram: %w", err)
-	}
-
-	kubernetesLiveListBuckets := []float64{0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120}
-	inst.KubernetesLiveListDuration, err = meter.Float64Histogram(
-		"eshu_dp_kubernetes_list_duration_seconds",
-		metric.WithDescription("Kubernetes live resource list duration by resource scope"),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(kubernetesLiveListBuckets...),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register KubernetesLiveListDuration histogram: %w", err)
 	}
 
 	dependencyListBuckets := []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
@@ -11315,37 +11255,11 @@ func AttrBudgetReason(v string) attribute.KeyValue {
 }
 
 // AttrCompositeSkipReason returns a reason attribute for
-// eshu_dp_drift_schema_unknown_composite_total. The value must come from the
-// closed enum in terraformstate (CompositeCaptureSkipReason* constants) so
-// cardinality stays bounded.
+// eshu_dp_drift_schema_unknown_composite_total. The value must come from
+// the satellite parser's closed composite-skip reason enum so cardinality
+// stays bounded.
 func AttrCompositeSkipReason(v string) attribute.KeyValue {
 	return attribute.String(MetricDimensionCompositeSkipReason, v)
-}
-
-// RegisterTfstateSchemaResolverEntries registers the
-// eshu_dp_tfstate_schema_resolver_entries observable gauge. The supplied
-// counter is invoked on every scrape and must report the number of Terraform
-// resource types currently held in memory by the collector's provider-schema
-// resolver. Operators read this gauge to size the collector pod for the
-// startup-loaded schema footprint; the resolver is loaded once at startup and
-// held for the process lifetime, so the value is stable per process.
-//
-// A nil meter or nil counter returns nil without registering anything; the
-// caller is responsible for skipping the call when the runtime resolver does
-// not implement SchemaResolverEntryCounter.
-func RegisterTfstateSchemaResolverEntries(meter metric.Meter, counter func() int) error {
-	if meter == nil || counter == nil {
-		return nil
-	}
-	_, err := meter.Int64ObservableGauge(
-		"eshu_dp_tfstate_schema_resolver_entries",
-		metric.WithDescription("Number of Terraform resource types covered by the loaded provider-schema resolver in the collector process"),
-		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
-			o.Observe(int64(counter()))
-			return nil
-		}),
-	)
-	return err
 }
 
 // RecordGOMEMLIMIT registers eshu_dp_gomemlimit_bytes, which reports the Go

@@ -43,7 +43,7 @@ See `doc.go` for the godoc contract.
 
 ## Dependencies
 
-`internal/collector/terraformstate` supplies `DiscoveryResolver`,
+`internal/tfstate` supplies `DiscoveryResolver`,
 `ParseDiscoveryConfig`, `CandidatePlanningID`, and the two port interfaces.
 `scope` and `workflow` provide stable identities and durable row contracts.
 This package does not import its parent, and it holds no shared helper with

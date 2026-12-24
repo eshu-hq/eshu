@@ -9,7 +9,7 @@ Current metric sources:
 - `go/internal/runtime/metrics.go` for `eshu_runtime_*` status metrics.
 - `go/internal/runtime/postgres/telemetry.go` for API/MCP reader access stage and pool metrics when reader access is wired.
 - `go/internal/telemetry/instruments.go` for most `eshu_dp_*` instruments.
-- `go/internal/collector/terraformstate/metrics.go` for Terraform-state discovery candidate metrics.
+- `go/internal/tfstate/discovery_metrics.go` for Terraform-state discovery candidate metrics.
 - `go/internal/coordinator/metrics.go` for workflow-coordinator loop metrics.
 
 ## Reading Metrics

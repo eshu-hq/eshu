@@ -50,7 +50,7 @@
 //
 // The required set of each struct is grounded in the actual collector
 // emitters (go/internal/collector/pagerduty/envelope.go and config_envelope.go,
-// go/internal/collector/terraformstate/pagerduty_applied.go): a field is
+// the satellite Terraform-state parser PagerDuty applied path): a field is
 // required only where the emitter emits it unconditionally, and optional where
 // the emitter emits it conditionally (for example the applied resource's
 // provider_object_id, which a name-only routing resource omits).

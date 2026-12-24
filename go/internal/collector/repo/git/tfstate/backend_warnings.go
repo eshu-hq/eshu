@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/model"
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 )
@@ -34,16 +34,16 @@ func EmitTerraformStateBackendExpressionWarnings(
 func terraformStateBackendExpressionWarnings(
 	repoID string,
 	fileData []map[string]any,
-) []terraformstate.BackendExpressionWarning {
+) []coretfstate.BackendExpressionWarning {
 	contextValue := terraformStateBackendConfigContext(fileData)
 	if len(contextValue.Backends) == 0 {
 		return nil
 	}
-	return terraformstate.EvaluateBackendConfig(repoID, contextValue).Warnings
+	return coretfstate.EvaluateBackendConfig(repoID, contextValue).Warnings
 }
 
-func terraformStateBackendConfigContext(fileData []map[string]any) terraformstate.BackendConfigContext {
-	contextValue := terraformstate.BackendConfigContext{}
+func terraformStateBackendConfigContext(fileData []map[string]any) coretfstate.BackendConfigContext {
+	contextValue := coretfstate.BackendConfigContext{}
 	for _, file := range fileData {
 		contextValue.Backends = append(contextValue.Backends, terraformBackendConfigRows(file["terraform_backends"])...)
 		contextValue.Variables = append(contextValue.Variables, terraformBackendConfigRows(file["terraform_variables"])...)
@@ -73,12 +73,12 @@ func terraformStateBackendExpressionWarningEnvelope(
 	scopeID string,
 	generationID string,
 	observedAt time.Time,
-	warning terraformstate.BackendExpressionWarning,
+	warning coretfstate.BackendExpressionWarning,
 ) facts.Envelope {
 	payload := map[string]any{
-		"warning_kind":         terraformstate.BackendWarningKindUnresolvedExpression,
+		"warning_kind":         coretfstate.BackendWarningKindUnresolvedExpression,
 		"reason":               strings.TrimSpace(warning.Reason),
-		"source":               terraformstate.BackendWarningSourceTerraformBackend,
+		"source":               coretfstate.BackendWarningSourceTerraformBackend,
 		"repo_id":              strings.TrimSpace(warning.RepoID),
 		"backend_kind":         strings.TrimSpace(warning.BackendKind),
 		"attribute_name":       strings.TrimSpace(warning.AttributeName),
@@ -89,8 +89,8 @@ func terraformStateBackendExpressionWarningEnvelope(
 		"line_number":          warning.LineNumber,
 		"expression_hash":      strings.TrimSpace(warning.ExpressionHash),
 	}
-	if classification, ok := terraformstate.ClassifyWarning(
-		terraformstate.BackendWarningKindUnresolvedExpression,
+	if classification, ok := coretfstate.ClassifyWarning(
+		coretfstate.BackendWarningKindUnresolvedExpression,
 		warning.Reason,
 	); ok {
 		payload["severity"] = classification.Severity

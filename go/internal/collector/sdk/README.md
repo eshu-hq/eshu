@@ -188,11 +188,10 @@ token minting before claimed provider collectors run; it is not a hosted source
 collector client or workflow failure kernel.
 
 Generated and vendor-owned cloud/platform clients are also intentional
-exceptions to the first-party HTTP SDK adoption target. The follow-up scan `rg
---files go/internal/collector/gcpcloud go/internal/collector/kuberneteslive | rg
-'(^|/)(client|liveclient)\.go$|clientgo/client\.go$'`
-separates GCP's documented unimplemented live seam and Kubernetes `client-go`
-from duplicated first-party REST boilerplate. Azure left
+exceptions to the first-party HTTP SDK adoption target. AWS, GCP, and
+Kubernetes live left the scan target with their satellite extractions
+(AWS in-tree tree removed by #13266; GCP and Kubernetes live in #8856
+and #8859, in-tree trees removed by #13256). Azure left
 the scan target with the #8853 POC-retirement removal: its fixture-only runtime
 and gated `LiveProviderFactory` now live in the `eshu-collector-azure-cloud`
 satellite. These packages keep official SDK/client-go, fixture, or gated live-client boundaries

@@ -45,6 +45,6 @@ own their own observability.
 
 ## Related docs
 
-- `go/internal/collector/terraformstate/README.md`
+- `go/internal/tfstate/README.md`
 - `go/internal/status/README.md`
 - `docs/public/services/collector-terraform-state-operations.md`

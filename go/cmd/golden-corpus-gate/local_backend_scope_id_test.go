@@ -7,12 +7,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	"github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // TestComputeLocalBackendScopeIDMatchesScopeLocatorHash pins the
 // gate-local hash formula against the REAL production formula
-// (terraformstate.ScopeLocatorHash), imported here only for the test (the
+// (tfstate.ScopeLocatorHash), imported here only for the test (the
 // production gate binary does not depend on go/internal/collector — see
 // computeLocalBackendScopeID's doc comment). If either formula changes in a
 // way that breaks the join, this test catches it locally, without needing a
@@ -22,7 +22,7 @@ func TestComputeLocalBackendScopeIDMatchesScopeLocatorHash(t *testing.T) {
 
 	repoLocalPath := filepath.FromSlash("/repos/terraform_local_backend_demo")
 	wantLocator := filepath.Join(repoLocalPath, "terraform.tfstate")
-	wantHash := terraformstate.ScopeLocatorHash(terraformstate.BackendLocal, wantLocator)
+	wantHash := tfstate.ScopeLocatorHash(tfstate.BackendLocal, wantLocator)
 	wantScopeID := "state_snapshot:local:" + wantHash
 
 	got, err := computeLocalBackendScopeID(repoLocalPath)

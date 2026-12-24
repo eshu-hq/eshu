@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	gcpcatalog "github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/catalog"
-	gcpfreshness "github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/freshness"
 	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
+	gcpscope "github.com/eshu-hq/eshu/go/internal/coordinator/gcp"
+	gcpfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/aws/freshness"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/gcp"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -165,8 +165,8 @@ func TestScheduleGCPFreshnessWorkContinuesPastOneAssignmentFailure(t *testing.T)
 	now := time.Date(2026, time.July, 4, 9, 30, 0, 0, time.UTC)
 	failingTrigger, err := gcpfreshness.NewStoredTrigger(gcpfreshness.Trigger{
 		EventID:         "event-fail",
-		Kind:            gcpcatalog.EventKindAssetChange,
-		ParentScopeKind: gcpcatalog.ParentScopeProject,
+		Kind:            gcpfreshness.EventKindAssetChange,
+		ParentScopeKind: gcpscope.ParentScopeProject,
 		ParentScopeID:   "project-fail",
 		AssetType:       "compute.googleapis.com/Instance",
 		Location:        "us-central1",
@@ -177,8 +177,8 @@ func TestScheduleGCPFreshnessWorkContinuesPastOneAssignmentFailure(t *testing.T)
 	}
 	okTrigger, err := gcpfreshness.NewStoredTrigger(gcpfreshness.Trigger{
 		EventID:         "event-ok",
-		Kind:            gcpcatalog.EventKindAssetChange,
-		ParentScopeKind: gcpcatalog.ParentScopeProject,
+		Kind:            gcpfreshness.EventKindAssetChange,
+		ParentScopeKind: gcpscope.ParentScopeProject,
 		ParentScopeID:   "project-ok",
 		AssetType:       "compute.googleapis.com/Instance",
 		Location:        "us-central1",
@@ -364,8 +364,8 @@ func TestRunReapExpiredGCPFreshnessClaimsRecordsMetricsAndReclaims(t *testing.T)
 	now := time.Date(2026, time.July, 4, 11, 0, 0, 0, time.UTC)
 	reclaimed, err := gcpfreshness.NewStoredTrigger(gcpfreshness.Trigger{
 		EventID:         "event-reclaimed",
-		Kind:            gcpcatalog.EventKindAssetChange,
-		ParentScopeKind: gcpcatalog.ParentScopeProject,
+		Kind:            gcpfreshness.EventKindAssetChange,
+		ParentScopeKind: gcpscope.ParentScopeProject,
 		ParentScopeID:   "project-alpha",
 		AssetType:       "compute.googleapis.com/Instance",
 		Location:        "us-central1-a",

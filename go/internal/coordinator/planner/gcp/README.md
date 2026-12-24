@@ -19,8 +19,8 @@ network, credential, or database work.
 The root `internal/coordinator` package keeps service scheduling order, the
 clock and plan-key cadence, tenant-grant authorization, durable open-target
 admission, GCP freshness trigger claim/handoff/reap, retries, queue and lease
-behavior, and telemetry. `internal/collector/gcpcloud` owns provider calls and
-fact emission after a worker claims the planned item.
+behavior, and telemetry. The satellite GCP collector owns provider calls
+and fact emission after a worker claims the planned item.
 
 ## Exported surface
 
@@ -45,8 +45,8 @@ See `doc.go` for the godoc contract.
 ## Dependencies
 
 - `internal/coordinator/planner/contract` validates safe plan keys.
-- `internal/collector/gcpcloud` and `internal/collector/gcpcloud/gcpruntime`
-  supply parent-scope-kind validation and scope-ID derivation.
+- `internal/coordinator/gcp` supplies parent-scope-kind validation and
+  scope-ID derivation.
 - `internal/facts` builds stable generation IDs.
 - `internal/scope` supplies the GCP collector kind.
 - `internal/workflow` supplies collector instance validation and durable run

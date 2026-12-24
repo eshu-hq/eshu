@@ -4,7 +4,6 @@
 # Columns (tab-separated): dir<TAB>count. dir is relative to go/ and held more than 40 non-test .go files.
 cmd/reducer	49
 internal/collector/awscloud	154
-internal/collector/gcpcloud	96
 internal/collector/repo/git	68
 internal/mcp	89
 internal/parser	45

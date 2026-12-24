@@ -86,7 +86,7 @@ type PodTemplate struct {
 	// a live workload back to its declared source without relying on a
 	// shared image digest (#5471 F2). This schema places no upper bound on
 	// map size or value length; the collector (see
-	// go/internal/collector/kuberneteslive/clientgo, identityAnnotationAllowlist)
+	// the satellite kubernetes-live client, identityAnnotationAllowlist)
 	// is responsible for the allowlist because raw Kubernetes annotation
 	// values are unbounded and can embed secret material (e.g.
 	// kubectl.kubernetes.io/last-applied-configuration). Optional: absent

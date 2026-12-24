@@ -16,7 +16,7 @@ import (
 // group_version_resource for a declared kind+namespace+name identity anchor
 // (#5639). It intentionally covers only the workload-shaped kinds the
 // kubernetes_live.pod_template collector actually observes
-// (go/internal/collector/kuberneteslive/clientgo): a kind outside this map
+// (the satellite kubernetes-live client): a kind outside this map
 // produces NO anchor at all (DeclaredObjectAnchors fails closed) rather than
 // guessing a resource plural that the collector never emits. Widening this
 // map to a new kind requires confirming the collector's own informer/watch

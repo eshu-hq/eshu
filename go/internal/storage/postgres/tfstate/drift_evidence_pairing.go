@@ -84,7 +84,7 @@ import (
 //     `count`/`for_each` produces (configRowFromParserEntry builds
 //     addresses as exactly `TYPE.NAME`, nothing more). State-side rows for
 //     an indexed resource ALWAYS carry one — the collector's own
-//     resourceAddress (internal/collector/terraformstate/identity.go)
+//     resourceAddress (internal/tfstate/identity.go)
 //     appends "[index:<N>]" for a `count` instance or "[key:<hash>]" for a
 //     `for_each` instance. Without stripping, a config-only "aws_instance.web"
 //     could never equal a state-only "aws_instance.web[index:0]" —
@@ -106,7 +106,7 @@ import (
 // loader never reads, so a config-only row can never carry a
 // "data." prefix. The collector DOES emit a "data."-prefixed
 // terraform_state_resource fact for a state-side data source
-// (internal/collector/terraformstate/identity.go's resourceAddress,
+// (internal/tfstate/identity.go's resourceAddress,
 // `if resource.Mode == "data" { prefix += "data." }`), so a state-only row
 // legitimately can. Preserving the prefix here — rather than special-casing
 // it away — keeps such a row from silently colliding with an unrelated

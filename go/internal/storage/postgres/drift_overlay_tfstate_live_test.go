@@ -21,7 +21,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
@@ -199,7 +199,7 @@ func TestTerraformDriftOverlayReadsLive(t *testing.T) {
 		repoID      = "repo-drift"
 	)
 	bucket, key := "drift-bucket", "envs/prod.tfstate"
-	hash := terraformstate.ScopeLocatorHash(terraformstate.BackendS3, "s3://"+bucket+"/"+key)
+	hash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://"+bucket+"/"+key)
 	stateScope := "state_snapshot:s3:" + hash
 
 	backendQuery := f.overlay
@@ -232,7 +232,7 @@ func TestTerraformDriftOverlayReadsLive(t *testing.T) {
 			t.Errorf("%s: removed_from_config candidates = %d, want %d", phase, got, wantRemoved)
 		}
 		if phase == "delta" {
-			candidates, err := f.overlay.TerraformStateCandidates(ctx, terraformstate.DiscoveryQuery{RepoIDs: []string{repoID}})
+			candidates, err := f.overlay.TerraformStateCandidates(ctx, coretfstate.DiscoveryQuery{RepoIDs: []string{repoID}})
 			if err != nil {
 				t.Fatalf("%s: TerraformStateCandidates() error = %v", phase, err)
 			}
@@ -243,8 +243,8 @@ func TestTerraformDriftOverlayReadsLive(t *testing.T) {
 			if candidate.RepoID != repoID {
 				t.Errorf("%s: candidate RepoID = %q, want %q", phase, candidate.RepoID, repoID)
 			}
-			if candidate.State.BackendKind != terraformstate.BackendS3 {
-				t.Errorf("%s: candidate backend kind = %q, want %q", phase, candidate.State.BackendKind, terraformstate.BackendS3)
+			if candidate.State.BackendKind != coretfstate.BackendS3 {
+				t.Errorf("%s: candidate backend kind = %q, want %q", phase, candidate.State.BackendKind, coretfstate.BackendS3)
 			}
 			if want := "s3://" + bucket + "/" + key; candidate.State.Locator != want {
 				t.Errorf("%s: candidate locator = %q, want %q", phase, candidate.State.Locator, want)
@@ -519,7 +519,7 @@ func TestAWSRuntimeDriftEvidenceOverlaidAnchorSeesBaseConfigLive(t *testing.T) {
 
 	resolver := tfstatebackend.NewResolver(f.overlay)
 	bucket, key := "drift-bucket", "envs/prod.tfstate"
-	hash := terraformstate.ScopeLocatorHash(terraformstate.BackendS3, "s3://"+bucket+"/"+key)
+	hash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://"+bucket+"/"+key)
 	anchor, err := resolver.ResolveConfigCommitForBackend(ctx, "s3", hash)
 	if err != nil {
 		t.Fatalf("ResolveConfigCommitForBackend() error = %v", err)

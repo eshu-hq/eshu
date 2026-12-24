@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -39,7 +39,7 @@ func (s Service) scheduleTerraformStateWork(
 			PlanKey:    s.scheduledPlanKey(instance, observedAt, interval),
 		})
 		if err != nil {
-			if terraformstate.IsWaitingOnGitGeneration(err) {
+			if coretfstate.IsWaitingOnGitGeneration(err) {
 				s.logTerraformStateWait(instance, err)
 				continue
 			}

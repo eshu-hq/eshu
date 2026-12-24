@@ -208,7 +208,7 @@ func ec2InstanceScalarDecode(attributes map[string]any, sourceKey string) valueA
 // collector-specific encoding detail. The terraform-state collector already
 // counts every redaction at emission time via the
 // eshu_dp_tfstate_redactions_applied_total{reason} counter (see
-// go/internal/collector/tfstateruntime/metrics.go); this function only stops
+// the satellite Terraform-state runtime); this function only stops
 // that already-recorded condition from being misread as comparable data
 // downstream, so it does not need its own counter.
 // The trailing degraded flag separates the redacted case from the absent one.

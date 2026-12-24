@@ -201,7 +201,7 @@
 //     path resolves into Terragrunt's ephemeral `.terragrunt-cache` working
 //     directory, which a static parser cannot observe or default against) is
 //     one instance of this same no_config_repo_owns_backend class, not a
-//     special case — see go/internal/collector/terraformstate/source_terragrunt.go.
+//     special case — see go/internal/tfstate/terragrunt_candidate.go.
 //
 //     Post-deployment volume watch (recorded, not yet a defect): the
 //     disproof above is about per-key write CADENCE — one row per

@@ -19,11 +19,11 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/tfconfigstate"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // TestDriftReadsLiveBaselineSingleGeneration guards the legacy
@@ -54,7 +54,7 @@ func TestDriftReadsLiveBaselineSingleGeneration(t *testing.T) {
 		repoID      = "repo-drift"
 	)
 	bucket, key := "drift-bucket", "envs/prod.tfstate"
-	hash := terraformstate.ScopeLocatorHash(terraformstate.BackendS3, "s3://"+bucket+"/"+key)
+	hash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://"+bucket+"/"+key)
 	stateScope := "state_snapshot:s3:" + hash
 
 	backendQuery := PostgresTerraformBackendQuery{DB: counter}
@@ -226,7 +226,7 @@ VALUES ('repository:repo-drift', 'repository', 'git', 'repo-drift', 'git', 'repo
 INSERT INTO ingestion_scopes
     (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id)
 VALUES ($1, 'state_snapshot', 'terraform-state', $1, 'terraform-state', $1, $2, $2, 'active', 'st-gen-1')`,
-		"state_snapshot:s3:"+terraformstate.ScopeLocatorHash(terraformstate.BackendS3, "s3://drift-bucket/envs/prod.tfstate"), now)
+		"state_snapshot:s3:"+coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://drift-bucket/envs/prod.tfstate"), now)
 
 	exec("seed gen-full", `
 INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, source_commit_sha, observed_at, ingested_at, activated_at, status)
@@ -241,7 +241,7 @@ VALUES ('gen-delta', 'repository:repo-drift', 'sync', true, 'commit-delta',
 	exec("seed st-gen-1", `
 INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
 VALUES ('st-gen-1', $1, 'sync', $2, $2, 'active')`,
-		"state_snapshot:s3:"+terraformstate.ScopeLocatorHash(terraformstate.BackendS3, "s3://drift-bucket/envs/prod.tfstate"), now)
+		"state_snapshot:s3:"+coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://drift-bucket/envs/prod.tfstate"), now)
 
 	insertFileFact := func(factID, generationID, stableKey, payload string) {
 		t.Helper()
@@ -274,7 +274,7 @@ VALUES ($1, 'repository:repo-drift', $2, 'file', $3, 'git', $3, $4, $4, $5::json
 		`{"repo_id":"repo-drift","relative_path":"outputs.tf","parsed_file_data":`+
 			`{"terraform_resources":[],"terraform_modules":[]}}`)
 
-	stateScope := "state_snapshot:s3:" + terraformstate.ScopeLocatorHash(terraformstate.BackendS3, "s3://drift-bucket/envs/prod.tfstate")
+	stateScope := "state_snapshot:s3:" + coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://drift-bucket/envs/prod.tfstate")
 	exec("seed state snapshot", `
 INSERT INTO fact_records
     (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)

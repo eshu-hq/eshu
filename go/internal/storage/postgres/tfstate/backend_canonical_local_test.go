@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // fixtureLocalBackendFact builds a `backend "local" {}` parser-fact row.
@@ -38,7 +38,7 @@ func fixtureLocalBackendFact(backendFilePath, statePath string) []byte {
 // `path` attribute must resolve ownership against Terraform's own default
 // location ("terraform.tfstate" relative to the root module directory), not
 // silently produce zero candidates. The state side hashes the absolute path
-// terraformstate.LocalStateSource actually opens
+// coretfstate.LocalStateSource actually opens
 // (repoLocalPath + moduleDir + "terraform.tfstate"); this test proves the
 // config-side adapter reproduces the identical hash from the parsed backend
 // block plus the repository's local_path fact.
@@ -48,7 +48,7 @@ func TestPostgresTerraformBackendQueryResolvesBareLocalBackendDefaultPath(t *tes
 	repoLocalPath := filepath.FromSlash("/repos/platform-infra")
 	backendFilePath := filepath.Join(repoLocalPath, "env", "prod", "main.tf")
 	wantLocator := filepath.Join(repoLocalPath, "env", "prod", "terraform.tfstate")
-	hash := terraformstate.ScopeLocatorHash(terraformstate.BackendLocal, wantLocator)
+	hash := coretfstate.ScopeLocatorHash(coretfstate.BackendLocal, wantLocator)
 	observed := time.Date(2026, time.July, 20, 9, 0, 0, 0, time.UTC)
 
 	db := &fakeExecQueryer{
@@ -88,7 +88,7 @@ func TestPostgresTerraformBackendQueryResolvesExplicitLocalBackendPath(t *testin
 	repoLocalPath := filepath.FromSlash("/repos/platform-infra")
 	backendFilePath := filepath.Join(repoLocalPath, "env", "prod", "main.tf")
 	wantLocator := filepath.Join(repoLocalPath, "env", "prod", "custom.tfstate")
-	hash := terraformstate.ScopeLocatorHash(terraformstate.BackendLocal, wantLocator)
+	hash := coretfstate.ScopeLocatorHash(coretfstate.BackendLocal, wantLocator)
 	observed := time.Date(2026, time.July, 20, 9, 0, 0, 0, time.UTC)
 
 	db := &fakeExecQueryer{
@@ -122,7 +122,7 @@ func TestPostgresTerraformBackendQuerySkipsLocalBackendWithoutRepoLocalPath(t *t
 
 	backendFilePath := "/repos/platform-infra/env/prod/main.tf"
 	wantLocator := "/repos/platform-infra/env/prod/terraform.tfstate"
-	hash := terraformstate.ScopeLocatorHash(terraformstate.BackendLocal, wantLocator)
+	hash := coretfstate.ScopeLocatorHash(coretfstate.BackendLocal, wantLocator)
 	observed := time.Date(2026, time.July, 20, 9, 0, 0, 0, time.UTC)
 
 	db := &fakeExecQueryer{

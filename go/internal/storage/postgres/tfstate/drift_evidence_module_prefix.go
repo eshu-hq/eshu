@@ -27,7 +27,7 @@
 //   - Issue #169
 //   - State-side address shape:
 //     normalizedParseOptions/resourceAddress in
-//     go/internal/collector/terraformstate/identity.go
+//     go/internal/tfstate/identity.go
 //   - Parser emission site:
 //     parseTerraformBlocks in go/internal/parser/hcl/parser.go
 package tfstate

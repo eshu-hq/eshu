@@ -24,7 +24,6 @@ github.com/eshu-hq/eshu/go/internal/query	75.37
 github.com/eshu-hq/eshu/go/internal/query/store/audit	156.3
 github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog	69.12
 github.com/eshu-hq/eshu/go/internal/storage/cypher	68.84
-github.com/eshu-hq/eshu/go/internal/collector/terraformstate	63.31
 github.com/eshu-hq/eshu/go/internal/storage/postgres/config/artifacts	55.33
 github.com/eshu-hq/eshu/go/internal/testutil/postgresproof	48.84
 github.com/eshu-hq/eshu/go/internal/workflow/parity/contention	47.28

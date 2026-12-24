@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 func TestTerraformStateBackendFactReaderReturnsS3Candidates(t *testing.T) {
@@ -38,7 +38,7 @@ func TestTerraformStateBackendFactReaderReturnsS3Candidates(t *testing.T) {
 
 	candidates, err := reader.TerraformStateCandidates(
 		context.Background(),
-		terraformstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
+		coretfstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
 	)
 	if err != nil {
 		t.Fatalf("TerraformStateCandidates() error = %v, want nil", err)
@@ -48,13 +48,13 @@ func TestTerraformStateBackendFactReaderReturnsS3Candidates(t *testing.T) {
 		t.Fatalf("len(candidates) = %d, want %d", got, want)
 	}
 	candidate := candidates[0]
-	if got, want := candidate.Source, terraformstate.DiscoveryCandidateSourceGraph; got != want {
+	if got, want := candidate.Source, coretfstate.DiscoveryCandidateSourceGraph; got != want {
 		t.Fatalf("candidate.Source = %q, want %q", got, want)
 	}
 	if got, want := candidate.RepoID, "repo-infra"; got != want {
 		t.Fatalf("candidate.RepoID = %q, want %q", got, want)
 	}
-	if got, want := candidate.State.BackendKind, terraformstate.BackendS3; got != want {
+	if got, want := candidate.State.BackendKind, coretfstate.BackendS3; got != want {
 		t.Fatalf("candidate.State.BackendKind = %q, want %q", got, want)
 	}
 	if got, want := candidate.State.Locator, "s3://app-tfstate-prod/services/api/terraform.tfstate"; got != want {
@@ -121,7 +121,7 @@ func TestTerraformStateBackendFactReaderSkipsNonExactCandidates(t *testing.T) {
 
 	candidates, err := reader.TerraformStateCandidates(
 		context.Background(),
-		terraformstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
+		coretfstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
 	)
 	if err != nil {
 		t.Fatalf("TerraformStateCandidates() error = %v, want nil", err)
@@ -157,7 +157,7 @@ func TestTerraformStateBackendFactReaderDoesNotCarryDynamicDynamoDBTable(t *test
 
 	candidates, err := reader.TerraformStateCandidates(
 		context.Background(),
-		terraformstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
+		coretfstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
 	)
 	if err != nil {
 		t.Fatalf("TerraformStateCandidates() error = %v, want nil", err)
@@ -188,10 +188,10 @@ func TestTerraformStateBackendFactReaderReturnsApprovedGitLocalCandidates(t *tes
 
 	candidates, err := reader.TerraformStateCandidates(
 		context.Background(),
-		terraformstate.DiscoveryQuery{
+		coretfstate.DiscoveryQuery{
 			RepoIDs:                     []string{"platform-infra"},
 			IncludeLocalStateCandidates: true,
-			ApprovedLocalCandidates: []terraformstate.LocalStateCandidateRef{{
+			ApprovedLocalCandidates: []coretfstate.LocalStateCandidateRef{{
 				RepoID:        "platform-infra",
 				RelativePath:  "env/prod/terraform.tfstate",
 				TargetScopeID: "aws-prod",
@@ -206,10 +206,10 @@ func TestTerraformStateBackendFactReaderReturnsApprovedGitLocalCandidates(t *tes
 		t.Fatalf("len(candidates) = %d, want %d", got, want)
 	}
 	candidate := candidates[0]
-	if got, want := candidate.Source, terraformstate.DiscoveryCandidateSourceGitLocalFile; got != want {
+	if got, want := candidate.Source, coretfstate.DiscoveryCandidateSourceGitLocalFile; got != want {
 		t.Fatalf("Source = %q, want %q", got, want)
 	}
-	if got, want := candidate.State.BackendKind, terraformstate.BackendLocal; got != want {
+	if got, want := candidate.State.BackendKind, coretfstate.BackendLocal; got != want {
 		t.Fatalf("BackendKind = %q, want %q", got, want)
 	}
 	if got, want := candidate.State.Locator, "/repos/platform-infra/env/prod/terraform.tfstate"; got != want {
@@ -243,11 +243,11 @@ func TestTerraformStateBackendFactReaderReturnsApprovedGitLocalCandidates(t *tes
 func TestTerraformStatePriorSnapshotReaderReturnsETagByLocatorHash(t *testing.T) {
 	t.Parallel()
 
-	stateKey := terraformstate.StateKey{
-		BackendKind: terraformstate.BackendS3,
+	stateKey := coretfstate.StateKey{
+		BackendKind: coretfstate.BackendS3,
 		Locator:     "s3://app-tfstate-prod/services/api/terraform.tfstate",
 	}
-	locatorHash := terraformstate.LocatorHash(stateKey)
+	locatorHash := coretfstate.LocatorHash(stateKey)
 	db := &fakeExecQueryer{
 		queryResponses: []queueFakeRows{{
 			rows: [][]any{{
@@ -261,7 +261,7 @@ func TestTerraformStatePriorSnapshotReaderReturnsETagByLocatorHash(t *testing.T)
 
 	metadata, err := reader.TerraformStatePriorSnapshotMetadata(
 		context.Background(),
-		[]terraformstate.StateKey{stateKey},
+		[]coretfstate.StateKey{stateKey},
 	)
 	if err != nil {
 		t.Fatalf("TerraformStatePriorSnapshotMetadata() error = %v, want nil", err)
@@ -315,7 +315,7 @@ func TestTerraformStateBackendFactReaderReturnsTerragruntRemoteStateCandidates(t
 
 	candidates, err := reader.TerraformStateCandidates(
 		context.Background(),
-		terraformstate.DiscoveryQuery{RepoIDs: []string{"platform-infra"}},
+		coretfstate.DiscoveryQuery{RepoIDs: []string{"platform-infra"}},
 	)
 	if err != nil {
 		t.Fatalf("TerraformStateCandidates() error = %v, want nil", err)
@@ -324,7 +324,7 @@ func TestTerraformStateBackendFactReaderReturnsTerragruntRemoteStateCandidates(t
 		t.Fatalf("len(candidates) = %d, want %d", got, want)
 	}
 	candidate := candidates[0]
-	if got, want := candidate.State.BackendKind, terraformstate.BackendS3; got != want {
+	if got, want := candidate.State.BackendKind, coretfstate.BackendS3; got != want {
 		t.Fatalf("BackendKind = %q, want %q (must NEVER be terragrunt)", got, want)
 	}
 	if got, want := candidate.State.Locator, "s3://app-tfstate-prod/services/api/terraform.tfstate"; got != want {
@@ -370,7 +370,7 @@ func TestTerraformStateBackendFactReaderResolvesLocalTerragruntCandidateRepoRela
 
 	candidates, err := reader.TerraformStateCandidates(
 		context.Background(),
-		terraformstate.DiscoveryQuery{RepoIDs: []string{"platform-infra"}},
+		coretfstate.DiscoveryQuery{RepoIDs: []string{"platform-infra"}},
 	)
 	if err != nil {
 		t.Fatalf("TerraformStateCandidates() error = %v, want nil", err)
@@ -379,7 +379,7 @@ func TestTerraformStateBackendFactReaderResolvesLocalTerragruntCandidateRepoRela
 		t.Fatalf("len(candidates) = %d, want %d (out-of-repo path must be rejected)", got, want)
 	}
 	candidate := candidates[0]
-	if got, want := candidate.State.BackendKind, terraformstate.BackendLocal; got != want {
+	if got, want := candidate.State.BackendKind, coretfstate.BackendLocal; got != want {
 		t.Fatalf("BackendKind = %q, want %q", got, want)
 	}
 	if got, want := candidate.RelativePath, "env/prod/terraform.tfstate"; got != want {
@@ -401,7 +401,7 @@ func TestTerraformStateBackendFactReaderPropagatesQueryErrors(t *testing.T) {
 
 	_, err := reader.TerraformStateCandidates(
 		context.Background(),
-		terraformstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
+		coretfstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
 	)
 	if err == nil {
 		t.Fatal("TerraformStateCandidates() error = nil, want non-nil")
@@ -467,7 +467,7 @@ func TestTerraformStateGitReadinessCheckerReturnsFalseWithoutActiveGeneration(t 
 func TestBuildLocalStateCandidateGuards(t *testing.T) {
 	t.Parallel()
 
-	approved := approvedLocalStateCandidateSet([]terraformstate.LocalStateCandidateRef{{
+	approved := approvedLocalStateCandidateSet([]coretfstate.LocalStateCandidateRef{{
 		RepoID:        "repo-a",
 		RelativePath:  "env/prod/terraform.tfstate",
 		TargetScopeID: "aws-prod",

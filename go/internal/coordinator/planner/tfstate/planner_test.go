@@ -5,15 +5,12 @@ package tfstate
 
 import (
 	"context"
-	"io"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
-	"github.com/eshu-hq/eshu/go/internal/collector/tfstateruntime"
-	"github.com/eshu-hq/eshu/go/internal/redact"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -48,20 +45,20 @@ func TestWorkPlannerSchedulesTerraformStateSeedWorkItems(t *testing.T) {
 	item := items[0]
 	expectedScope, err := scope.NewTerraformStateSnapshotScope(
 		"platform-infra",
-		string(terraformstate.BackendS3),
+		string(coretfstate.BackendS3),
 		"s3://tfstate-prod/services/api/terraform.tfstate",
 		map[string]string{"repo_id": "platform-infra"},
 	)
 	if err != nil {
 		t.Fatalf("NewTerraformStateSnapshotScope() error = %v, want nil", err)
 	}
-	expectedCandidateID, err := terraformstate.CandidatePlanningID(terraformstate.DiscoveryCandidate{
-		State: terraformstate.StateKey{
-			BackendKind: terraformstate.BackendS3,
+	expectedCandidateID, err := coretfstate.CandidatePlanningID(coretfstate.DiscoveryCandidate{
+		State: coretfstate.StateKey{
+			BackendKind: coretfstate.BackendS3,
 			Locator:     "s3://tfstate-prod/services/api/terraform.tfstate",
 			VersionID:   "version-123",
 		},
-		Source: terraformstate.DiscoveryCandidateSourceSeed,
+		Source: coretfstate.DiscoveryCandidateSourceSeed,
 		RepoID: "platform-infra",
 		Region: "us-east-1",
 	})
@@ -94,6 +91,14 @@ func TestWorkPlannerSchedulesTerraformStateSeedWorkItems(t *testing.T) {
 	}
 }
 
+// TestTerraformStatePlannedWorkItemIsRuntimeCompatible proves the
+// planned work item's identity is exactly the identity the claimed
+// collector runtime resolves back to a discovery candidate: the
+// resolver rebuilds the seed candidate, its CandidatePlanningID equals
+// the item's generation and source-run ids, and the state generation the
+// collector will open for that candidate carries the lineage/serial
+// freshness hint. The claiming runtime itself now lives in the satellite
+// collector (#13256); this test pins the host side of that seam.
 func TestTerraformStatePlannedWorkItemIsRuntimeCompatible(t *testing.T) {
 	t.Parallel()
 
@@ -108,49 +113,40 @@ func TestTerraformStatePlannedWorkItemIsRuntimeCompatible(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PlanTerraformStateWork() error = %v, want nil", err)
 	}
-	key, err := redact.NewKey([]byte("runtime-redaction-key"))
-	if err != nil {
-		t.Fatalf("NewKey() error = %v, want nil", err)
-	}
-	source := tfstateruntime.ClaimedSource{
-		Resolver: terraformstate.DiscoveryResolver{
-			Config: terraformstate.DiscoveryConfig{
-				Seeds: []terraformstate.DiscoverySeed{{
-					Kind:      terraformstate.BackendS3,
-					Bucket:    "tfstate-prod",
-					Key:       "services/api/terraform.tfstate",
-					Region:    "us-east-1",
-					RepoID:    "platform-infra",
-					VersionID: "version-123",
-				}},
-			},
-		},
-		SourceFactory: &plannerStateFactory{
-			source: &plannerStateSource{
-				key: terraformstate.StateKey{
-					BackendKind: terraformstate.BackendS3,
-					Locator:     "s3://tfstate-prod/services/api/terraform.tfstate",
-					VersionID:   "version-123",
-				},
-				state:      `{"serial":17,"lineage":"lineage-123","resources":[]}`,
-				observedAt: observedAt,
-			},
-		},
-		RedactionKey: key,
-		Clock:        func() time.Time { return observedAt },
-	}
 	item := items[0]
-	item.Status = workflow.WorkItemStatusClaimed
-	item.CurrentFencingToken = 41
 
-	collected, ok, err := source.NextClaimed(context.Background(), item)
+	resolver := coretfstate.DiscoveryResolver{
+		Config: coretfstate.DiscoveryConfig{
+			Seeds: []coretfstate.DiscoverySeed{{
+				Kind:      coretfstate.BackendS3,
+				Bucket:    "tfstate-prod",
+				Key:       "services/api/terraform.tfstate",
+				Region:    "us-east-1",
+				RepoID:    "platform-infra",
+				VersionID: "version-123",
+			}},
+		},
+	}
+	candidates, err := resolver.Resolve(context.Background())
 	if err != nil {
-		t.Fatalf("NextClaimed() error = %v, want nil", err)
+		t.Fatalf("Resolve() error = %v, want nil", err)
 	}
-	if !ok {
-		t.Fatal("NextClaimed() ok = false, want true")
+	if len(candidates) != 1 {
+		t.Fatalf("len(candidates) = %d, want 1", len(candidates))
 	}
-	if got, want := collected.Generation.FreshnessHint, "lineage=lineage-123 serial=17"; got != want {
+	planningID, err := coretfstate.CandidatePlanningID(candidates[0])
+	if err != nil {
+		t.Fatalf("CandidatePlanningID() error = %v, want nil", err)
+	}
+	if planningID != item.GenerationID || planningID != item.SourceRunID {
+		t.Fatalf("CandidatePlanningID = %q, want item generation/source-run %q/%q", planningID, item.GenerationID, item.SourceRunID)
+	}
+
+	generation, err := scope.NewTerraformStateSnapshotGeneration(item.ScopeID, 17, "lineage-123", observedAt)
+	if err != nil {
+		t.Fatalf("NewTerraformStateSnapshotGeneration() error = %v, want nil", err)
+	}
+	if got, want := generation.FreshnessHint, "lineage=lineage-123 serial=17"; got != want {
 		t.Fatalf("FreshnessHint = %q, want %q", got, want)
 	}
 }
@@ -263,29 +259,4 @@ func testTerraformStateCollectorInstance(observedAt time.Time) workflow.Collecto
 		CreatedAt:      observedAt,
 		UpdatedAt:      observedAt,
 	}
-}
-
-type plannerStateFactory struct {
-	source *plannerStateSource
-}
-
-func (f *plannerStateFactory) OpenSource(context.Context, terraformstate.DiscoveryCandidate) (terraformstate.StateSource, error) {
-	return f.source, nil
-}
-
-type plannerStateSource struct {
-	key        terraformstate.StateKey
-	state      string
-	observedAt time.Time
-}
-
-func (s *plannerStateSource) Identity() terraformstate.StateKey {
-	return s.key
-}
-
-func (s *plannerStateSource) Open(context.Context) (io.ReadCloser, terraformstate.SourceMetadata, error) {
-	return io.NopCloser(strings.NewReader(s.state)), terraformstate.SourceMetadata{
-		ObservedAt: s.observedAt,
-		Size:       int64(len(s.state)),
-	}, nil
 }

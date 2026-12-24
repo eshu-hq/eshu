@@ -78,15 +78,15 @@ func NewTerraformStateSnapshotGeneration(
 
 // hashStateLocator returns the version-agnostic durable hash embedded in the
 // state-snapshot scope ID. The formula MUST stay identical to
-// terraformstate.ScopeLocatorHash (go/internal/collector/terraformstate/identity.go);
+// tfstate.ScopeLocatorHash (go/internal/tfstate/identity.go);
 // the drift resolver compares the two byte-for-byte, and any divergence
 // silently rejects every drift candidate with ErrNoConfigRepoOwnsBackend
 // (issue #203). The contract is locked by
 // TestScopeLocatorHashAgreesWithStateSnapshotScopeID under
-// go/internal/collector/terraformstate (file
+// go/internal/tfstate (file
 // locator_hash_scope_alignment_test.go).
 //
-// scope cannot import terraformstate (collector imports scope, not the
+// scope cannot import tfstate (tfstate imports scope, not the
 // reverse), so the alignment is enforced by the cross-package contract test
 // rather than a shared helper.
 func hashStateLocator(backendKind, locator string) string {

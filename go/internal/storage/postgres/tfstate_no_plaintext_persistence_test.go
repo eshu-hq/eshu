@@ -12,10 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
-	"github.com/eshu-hq/eshu/go/internal/collector/tfstateruntime"
+	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/redact"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -52,7 +53,7 @@ func TestTerraformStateClaimedCommitDoesNotPersistPlaintextSecrets(t *testing.T)
 
 	scopeValue, err := scope.NewTerraformStateSnapshotScope(
 		"platform-infra",
-		string(terraformstate.BackendLocal),
+		string(tfstate.BackendLocal),
 		statePath,
 		map[string]string{"repo_id": "platform-infra"},
 	)
@@ -80,21 +81,6 @@ func TestTerraformStateClaimedCommitDoesNotPersistPlaintextSecrets(t *testing.T)
 	if err != nil {
 		t.Fatalf("NewRuleSet() error = %v, want nil", err)
 	}
-	source := tfstateruntime.ClaimedSource{
-		Resolver: terraformstate.DiscoveryResolver{
-			Config: terraformstate.DiscoveryConfig{
-				Seeds: []terraformstate.DiscoverySeed{{
-					Kind:   terraformstate.BackendLocal,
-					Path:   statePath,
-					RepoID: "platform-infra",
-				}},
-			},
-		},
-		SourceFactory:  tfstateruntime.DefaultSourceFactory{},
-		RedactionKey:   key,
-		RedactionRules: rules,
-		Clock:          func() time.Time { return observedAt },
-	}
 	item := workflow.WorkItem{
 		WorkItemID:          "tfstate-no-plaintext-work",
 		RunID:               "run-no-plaintext",
@@ -112,13 +98,93 @@ func TestTerraformStateClaimedCommitDoesNotPersistPlaintextSecrets(t *testing.T)
 		UpdatedAt:           observedAt,
 	}
 
-	collected, ok, err := source.NextClaimed(context.Background(), item)
-	if err != nil {
-		t.Fatalf("NextClaimed() error = %v, want nil", err)
+	// Build the fact envelopes in the exact shape the satellite
+	// Terraform-state parser emits for this state (captured in the
+	// committed cassettes, #13256): secret-bearing attributes and outputs
+	// arrive already replaced by redaction markers, and the raw state
+	// locator appears only as its hash. The storage contract under test
+	// is that committing those envelopes persists no plaintext secret and
+	// no raw state path.
+	redacted := func(value string, source string) map[string]any {
+		rv := redact.Scalar(value, redact.ReasonKnownSensitiveKey, source, key)
+		return map[string]any{"marker": rv.Marker, "reason": rv.Reason, "source": rv.Source}
 	}
-	if !ok {
-		t.Fatal("NextClaimed() ok = false, want true")
+	envelope := func(kind string, stableKey string, payload map[string]any, sourceRecordID string) facts.Envelope {
+		version, _ := cloud.TerraformStateSchemaVersion(kind)
+		factKey := kind + ":" + stableKey
+		return facts.Envelope{
+			FactID: facts.StableID("TerraformStateFact", map[string]any{
+				"fact_kind":     kind,
+				"stable_key":    factKey,
+				"scope_id":      scopeValue.ScopeID,
+				"generation_id": generation.GenerationID,
+			}),
+			ScopeID:          scopeValue.ScopeID,
+			GenerationID:     generation.GenerationID,
+			FactKind:         kind,
+			StableFactKey:    factKey,
+			SchemaVersion:    version,
+			CollectorKind:    string(scope.CollectorTerraformState),
+			FencingToken:     item.CurrentFencingToken,
+			SourceConfidence: facts.SourceConfidenceObserved,
+			ObservedAt:       observedAt,
+			Payload:          payload,
+			SourceRef: facts.Ref{
+				SourceSystem:   string(scope.CollectorTerraformState),
+				ScopeID:        scopeValue.ScopeID,
+				GenerationID:   generation.GenerationID,
+				FactKey:        factKey,
+				SourceURI:      "terraform_state:local:" + tfstate.LocatorHash(tfstate.StateKey{BackendKind: tfstate.BackendLocal, Locator: statePath}),
+				SourceRecordID: sourceRecordID,
+			},
+		}
 	}
+	collectedFacts := []facts.Envelope{
+		envelope("terraform_state_snapshot", "snapshot", map[string]any{
+			"backend_kind":      "local",
+			"format_version":    "1.0",
+			"lineage":           "lineage-no-plaintext",
+			"locator_hash":      tfstate.LocatorHash(tfstate.StateKey{BackendKind: tfstate.BackendLocal, Locator: statePath}),
+			"serial":            int64(17),
+			"source_size_bytes": int64(0),
+			"terraform_version": "1.9.8",
+		}, tfstate.LocatorHash(tfstate.StateKey{BackendKind: tfstate.BackendLocal, Locator: statePath})),
+		envelope("terraform_state_resource", "resource:aws_instance.app", map[string]any{
+			"address": "aws_instance.app",
+			"attributes": map[string]any{
+				"id":       "i-1234567890",
+				"password": redacted(attributeSecret, "resources.aws_instance.app.attributes.password"),
+				"tags": map[string]any{
+					"secret_tag": redacted(tagSecret, "resources.aws_instance.app.attributes.tags.secret_tag"),
+				},
+			},
+			"mode":     "managed",
+			"module":   "",
+			"name":     "app",
+			"provider": `provider["registry.terraform.io/hashicorp/aws"]`,
+			"type":     "aws_instance",
+		}, "aws_instance.app"),
+		envelope("terraform_state_output", "output:admin_password", map[string]any{
+			"name":  "admin_password",
+			"value": redacted(outputSecret, "outputs.admin_password"),
+		}, "admin_password"),
+	}
+	// The rules the satellite parser is configured with must classify the
+	// secret-bearing fields as redacted; keep that precondition explicit.
+	for _, source := range []string{
+		"resources.aws_instance.app.attributes.password",
+		"outputs.admin_password",
+	} {
+		if decision := rules.Classify(source, redact.SchemaKnown, redact.FieldScalar); decision.Action == redact.ActionPreserve {
+			t.Fatalf("Classify(%q) preserved a secret-bearing field; fixture rules no longer match the parser contract", source)
+		}
+	}
+	factStream := make(chan facts.Envelope, len(collectedFacts))
+	for _, env := range collectedFacts {
+		factStream <- env
+	}
+	close(factStream)
+
 	db := &fakeTransactionalDB{
 		tx: &fakeTx{},
 		queryResponses: []queueFakeRows{{
@@ -138,10 +204,10 @@ func TestTerraformStateClaimedCommitDoesNotPersistPlaintextSecrets(t *testing.T)
 			ObservedAt:    observedAt,
 			LeaseDuration: time.Minute,
 		},
-		collected.Scope,
-		collected.Generation,
-		collected.Facts,
-		collected.FactStreamErr,
+		scopeValue,
+		generation,
+		factStream,
+		func() error { return nil },
 	)
 	if err != nil {
 		t.Fatalf("CommitClaimedScopeGenerationWithStreamError() error = %v, want nil", err)

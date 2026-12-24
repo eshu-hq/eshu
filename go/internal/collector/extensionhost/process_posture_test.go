@@ -147,7 +147,7 @@ func TestProcessRunnerKubernetesPostureFactsReachValidator(t *testing.T) {
 
 func kubernetesPostureParityPayload(t *testing.T, kind string) map[string]any {
 	t.Helper()
-	path := filepath.Join("..", "kuberneteslive", "testdata", "8859-parity-kubernetes-live.json")
+	path := filepath.Join("testdata", "8859-parity-kubernetes-live.json")
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

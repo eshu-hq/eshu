@@ -15,7 +15,7 @@ import (
 
 	metricdata "go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
@@ -168,7 +168,7 @@ func seedDriftOverlayLiveFixture(t *testing.T, ctx context.Context, database *sq
 			t.Fatalf("%s: %v", what, err)
 		}
 	}
-	stateScope := "state_snapshot:s3:" + terraformstate.ScopeLocatorHash(terraformstate.BackendS3, "s3://drift-bucket/envs/prod.tfstate")
+	stateScope := "state_snapshot:s3:" + coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://drift-bucket/envs/prod.tfstate")
 
 	exec("seed config scope", `
 INSERT INTO ingestion_scopes

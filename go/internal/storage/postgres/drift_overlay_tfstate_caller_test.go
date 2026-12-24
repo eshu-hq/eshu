@@ -12,7 +12,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -61,9 +61,9 @@ func TestTerraformDriftOverlayFilteredReadEmitsCaller(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.December, 22, 12, 0, 0, 0, time.UTC)
-	filterQuery := terraformstate.DiscoveryQuery{
-		BackendFilters: []terraformstate.DiscoveryBackendFilter{
-			{TargetScopeID: "aws-prod", BackendKind: terraformstate.BackendS3, Bucket: "b1", Region: "us-east-1"},
+	filterQuery := coretfstate.DiscoveryQuery{
+		BackendFilters: []coretfstate.DiscoveryBackendFilter{
+			{TargetScopeID: "aws-prod", BackendKind: coretfstate.BackendS3, Bucket: "b1", Region: "us-east-1"},
 		},
 	}
 

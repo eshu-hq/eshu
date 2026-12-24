@@ -11,8 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/gcpcloud"
-	"github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/gcpruntime"
+	gcpscope "github.com/eshu-hq/eshu/go/internal/coordinator/gcp"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/contract"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -236,8 +235,8 @@ func (s gcpScopeConfiguration) withDefaults() gcpScopeConfiguration {
 	out.LocationBucket = firstNonEmpty(strings.TrimSpace(out.LocationBucket), "global")
 	out.CredentialRef = strings.TrimSpace(out.CredentialRef)
 	if out.ScopeID == "" {
-		out.ScopeID = gcpruntime.DeriveScopeID(
-			gcpcloud.ParentScopeKind(out.ParentScopeKind),
+		out.ScopeID = gcpscope.DeriveScopeID(
+			gcpscope.ParentScopeKind(out.ParentScopeKind),
 			out.ParentScopeID,
 			out.AssetTypeFamily,
 			out.ContentFamily,
@@ -249,7 +248,7 @@ func (s gcpScopeConfiguration) withDefaults() gcpScopeConfiguration {
 
 func (s gcpScopeConfiguration) validate() error {
 	switch {
-	case !gcpcloud.ParentScopeKind(s.ParentScopeKind).Valid():
+	case !gcpscope.ParentScopeKind(s.ParentScopeKind).Valid():
 		return fmt.Errorf("invalid parent_scope_kind %q", s.ParentScopeKind)
 	case s.ParentScopeID == "":
 		return fmt.Errorf("parent_scope_id is required")

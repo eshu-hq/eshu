@@ -11,10 +11,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 func parseRemoteStateReads(rows []rawStateFactRow) []tfstatecloud.RemoteStateReadEvidence {
@@ -61,13 +61,13 @@ func remoteStateLocatorHash(backendKind string, cfg map[string]any) string {
 	}
 	var locator string
 	switch backendKind {
-	case string(terraformstate.BackendS3):
+	case string(coretfstate.BackendS3):
 		bucket := strings.TrimSpace(CoerceJSONString(cfg["bucket"]))
 		key := strings.TrimSpace(CoerceJSONString(cfg["key"]))
 		if bucket != "" && key != "" {
 			locator = "s3://" + bucket + "/" + key
 		}
-	case string(terraformstate.BackendLocal):
+	case string(coretfstate.BackendLocal):
 		p := strings.TrimSpace(CoerceJSONString(cfg["path"]))
 		if p != "" {
 			locator = p
@@ -89,7 +89,7 @@ func remoteStateLocatorHash(backendKind string, cfg map[string]any) string {
 	if locator == "" {
 		return ""
 	}
-	return terraformstate.ScopeLocatorHash(terraformstate.BackendKind(backendKind), locator)
+	return coretfstate.ScopeLocatorHash(coretfstate.BackendKind(backendKind), locator)
 }
 
 func applyRemoteStateBackendResolutions(
@@ -394,9 +394,9 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 // from a terraform_data_sources row's remote_state_locator map (issue
 // #12701). It returns an empty key unless the key is a literal: the unique-key
 // fallback never resolves an interpolated key. Only S3 is supported, matching
-// terraformstate.EvaluateBackendStateKeys on the owner side.
+// coretfstate.EvaluateBackendStateKeys on the owner side.
 func remoteStateKeyLocator(backendKind string, entry map[string]any) (stateKey, bucket string, bucketExact bool) {
-	if backendKind != string(terraformstate.BackendS3) {
+	if backendKind != string(coretfstate.BackendS3) {
 		return "", "", false
 	}
 	locator, _ := entry["remote_state_locator"].(map[string]any)

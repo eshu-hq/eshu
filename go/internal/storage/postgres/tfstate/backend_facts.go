@@ -13,8 +13,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/filters"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 // TerraformStateBackendFactReader reads Git-observed Terraform backend facts
@@ -45,7 +45,7 @@ type TerraformStateGitReadinessChecker struct {
 	DB db.Queryer
 }
 
-// GitGenerationCommitted implements terraformstate.GitReadinessChecker.
+// GitGenerationCommitted implements coretfstate.GitReadinessChecker.
 func (c TerraformStateGitReadinessChecker) GitGenerationCommitted(
 	ctx context.Context,
 	repoID string,
@@ -76,21 +76,21 @@ func (c TerraformStateGitReadinessChecker) GitGenerationCommitted(
 	return ready, nil
 }
 
-// TerraformStatePriorSnapshotMetadata implements terraformstate.PriorSnapshotMetadataReader.
+// TerraformStatePriorSnapshotMetadata implements coretfstate.PriorSnapshotMetadataReader.
 func (r TerraformStatePriorSnapshotReader) TerraformStatePriorSnapshotMetadata(
 	ctx context.Context,
-	states []terraformstate.StateKey,
-) (map[terraformstate.StateKey]terraformstate.PriorSnapshotMetadata, error) {
+	states []coretfstate.StateKey,
+) (map[coretfstate.StateKey]coretfstate.PriorSnapshotMetadata, error) {
 	if r.DB == nil {
 		return nil, fmt.Errorf("terraform state prior snapshot database is required")
 	}
-	byHash := map[string]terraformstate.StateKey{}
+	byHash := map[string]coretfstate.StateKey{}
 	hashes := make([]string, 0, len(states))
 	for _, state := range states {
-		if state.BackendKind != terraformstate.BackendS3 {
+		if state.BackendKind != coretfstate.BackendS3 {
 			continue
 		}
-		hash := terraformstate.LocatorHash(state)
+		hash := coretfstate.LocatorHash(state)
 		if _, ok := byHash[hash]; ok {
 			continue
 		}
@@ -98,7 +98,7 @@ func (r TerraformStatePriorSnapshotReader) TerraformStatePriorSnapshotMetadata(
 		hashes = append(hashes, hash)
 	}
 	if len(hashes) == 0 {
-		return map[terraformstate.StateKey]terraformstate.PriorSnapshotMetadata{}, nil
+		return map[coretfstate.StateKey]coretfstate.PriorSnapshotMetadata{}, nil
 	}
 
 	rows, err := r.DB.QueryContext(ctx, listTerraformStatePriorSnapshotMetadataQuery, hashes)
@@ -107,7 +107,7 @@ func (r TerraformStatePriorSnapshotReader) TerraformStatePriorSnapshotMetadata(
 	}
 	defer func() { _ = rows.Close() }()
 
-	metadata := map[terraformstate.StateKey]terraformstate.PriorSnapshotMetadata{}
+	metadata := map[coretfstate.StateKey]coretfstate.PriorSnapshotMetadata{}
 	for rows.Next() {
 		var locatorHash string
 		var etag string
@@ -122,7 +122,7 @@ func (r TerraformStatePriorSnapshotReader) TerraformStatePriorSnapshotMetadata(
 		if _, seen := metadata[state]; seen {
 			continue
 		}
-		metadata[state] = terraformstate.PriorSnapshotMetadata{ETag: etag, GenerationID: generationID}
+		metadata[state] = coretfstate.PriorSnapshotMetadata{ETag: etag, GenerationID: generationID}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list terraform state prior snapshot metadata: %w", err)
@@ -130,11 +130,11 @@ func (r TerraformStatePriorSnapshotReader) TerraformStatePriorSnapshotMetadata(
 	return metadata, nil
 }
 
-// TerraformStateCandidates implements terraformstate.BackendFactReader.
+// TerraformStateCandidates implements coretfstate.BackendFactReader.
 func (r TerraformStateBackendFactReader) TerraformStateCandidates(
 	ctx context.Context,
-	query terraformstate.DiscoveryQuery,
-) ([]terraformstate.DiscoveryCandidate, error) {
+	query coretfstate.DiscoveryQuery,
+) ([]coretfstate.DiscoveryCandidate, error) {
 	if r.DB == nil {
 		return nil, fmt.Errorf("terraform state backend facts database is required")
 	}
@@ -155,7 +155,7 @@ func (r TerraformStateBackendFactReader) TerraformStateCandidates(
 	if err != nil {
 		return nil, fmt.Errorf("list terraform state backend facts: %w", err)
 	}
-	candidates := make([]terraformstate.DiscoveryCandidate, 0, len(rowCandidates))
+	candidates := make([]coretfstate.DiscoveryCandidate, 0, len(rowCandidates))
 	seen := map[string]struct{}{}
 	candidates = appendTerraformStateCandidatesWithFilterEnrichment(candidates, seen, rowCandidates, filters)
 	terragruntCandidates, err := r.terragruntRemoteStateCandidates(ctx, repoIDs, seen, filters)
@@ -186,8 +186,8 @@ func (r TerraformStateBackendFactReader) terragruntRemoteStateCandidates(
 	ctx context.Context,
 	repoIDs []string,
 	seen map[string]struct{},
-	filters []terraformstate.DiscoveryBackendFilter,
-) ([]terraformstate.DiscoveryCandidate, error) {
+	filters []coretfstate.DiscoveryBackendFilter,
+) ([]coretfstate.DiscoveryCandidate, error) {
 	if len(repoIDs) == 0 {
 		return nil, nil
 	}
@@ -197,7 +197,7 @@ func (r TerraformStateBackendFactReader) terragruntRemoteStateCandidates(
 	}
 	defer func() { _ = rows.Close() }()
 
-	var candidates []terraformstate.DiscoveryCandidate
+	var candidates []coretfstate.DiscoveryCandidate
 	for rows.Next() {
 		rowCandidates, scanErr := scanTerragruntRemoteStateCandidates(rows)
 		if scanErr != nil {
@@ -217,7 +217,7 @@ func (r TerraformStateBackendFactReader) terragruntRemoteStateCandidates(
 // paths for local-backend candidates; rows from a generation that lacks a
 // repository fact arrive with an empty repoLocalPath, which the resolver
 // rejects for local backends but tolerates for S3 backends.
-func scanTerragruntRemoteStateCandidates(rows db.Rows) ([]terraformstate.DiscoveryCandidate, error) {
+func scanTerragruntRemoteStateCandidates(rows db.Rows) ([]coretfstate.DiscoveryCandidate, error) {
 	var repoID string
 	var repoLocalPath string
 	var rawRemoteStates []byte
@@ -231,15 +231,15 @@ func decodeTerragruntRemoteStateCandidates(
 	repoID string,
 	repoLocalPath string,
 	rawRemoteStates []byte,
-) ([]terraformstate.DiscoveryCandidate, error) {
+) ([]coretfstate.DiscoveryCandidate, error) {
 	var entries []map[string]any
 	if err := json.Unmarshal(rawRemoteStates, &entries); err != nil {
 		return nil, fmt.Errorf("decode terragrunt_remote_states for repo %q: %w", repoID, err)
 	}
 
-	candidates := make([]terraformstate.DiscoveryCandidate, 0, len(entries))
+	candidates := make([]coretfstate.DiscoveryCandidate, 0, len(entries))
 	for _, entry := range entries {
-		candidate, ok := terraformstate.TerragruntRemoteStateCandidate(repoID, repoLocalPath, entry)
+		candidate, ok := coretfstate.TerragruntRemoteStateCandidate(repoID, repoLocalPath, entry)
 		if !ok {
 			continue
 		}
@@ -250,9 +250,9 @@ func decodeTerragruntRemoteStateCandidates(
 
 func (r TerraformStateBackendFactReader) localStateCandidates(
 	ctx context.Context,
-	query terraformstate.DiscoveryQuery,
+	query coretfstate.DiscoveryQuery,
 	seen map[string]struct{},
-) ([]terraformstate.DiscoveryCandidate, error) {
+) ([]coretfstate.DiscoveryCandidate, error) {
 	if !query.IncludeLocalStateCandidates || len(query.ApprovedLocalCandidates) == 0 {
 		return nil, nil
 	}
@@ -270,7 +270,7 @@ func (r TerraformStateBackendFactReader) localStateCandidates(
 	}
 	defer func() { _ = rows.Close() }()
 
-	var candidates []terraformstate.DiscoveryCandidate
+	var candidates []coretfstate.DiscoveryCandidate
 	for rows.Next() {
 		candidate, ok, scanErr := scanTerraformStateLocalCandidate(rows, approved)
 		if scanErr != nil {
@@ -292,7 +292,7 @@ func (r TerraformStateBackendFactReader) localStateCandidates(
 	return candidates, nil
 }
 
-func approvedLocalStateCandidateSet(refs []terraformstate.LocalStateCandidateRef) map[localCandidateKey]string {
+func approvedLocalStateCandidateSet(refs []coretfstate.LocalStateCandidateRef) map[localCandidateKey]string {
 	approved := map[localCandidateKey]string{}
 	for _, ref := range refs {
 		key := localCandidateKey{
@@ -315,12 +315,12 @@ type localCandidateKey struct {
 func scanTerraformStateLocalCandidate(
 	rows db.Rows,
 	approved map[localCandidateKey]string,
-) (terraformstate.DiscoveryCandidate, bool, error) {
+) (coretfstate.DiscoveryCandidate, bool, error) {
 	var repoID string
 	var relativePath string
 	var repoRoot string
 	if err := rows.Scan(&repoID, &relativePath, &repoRoot); err != nil {
-		return terraformstate.DiscoveryCandidate{}, false, err
+		return coretfstate.DiscoveryCandidate{}, false, err
 	}
 	candidate, ok := buildLocalStateCandidate(repoID, relativePath, repoRoot, approved)
 	return candidate, ok, nil
@@ -331,29 +331,29 @@ func buildLocalStateCandidate(
 	relativePath string,
 	repoRoot string,
 	approved map[localCandidateKey]string,
-) (terraformstate.DiscoveryCandidate, bool) {
+) (coretfstate.DiscoveryCandidate, bool) {
 	key := localCandidateKey{
 		repoID:       strings.TrimSpace(repoID),
 		relativePath: cleanFactRelativePath(relativePath),
 	}
 	if !isSafeFactRelativePath(key.relativePath) {
-		return terraformstate.DiscoveryCandidate{}, false
+		return coretfstate.DiscoveryCandidate{}, false
 	}
 	targetScopeID, ok := approved[key]
 	if !ok {
-		return terraformstate.DiscoveryCandidate{}, false
+		return coretfstate.DiscoveryCandidate{}, false
 	}
 	repoRoot = strings.TrimSpace(repoRoot)
 	if repoRoot == "" {
-		return terraformstate.DiscoveryCandidate{}, false
+		return coretfstate.DiscoveryCandidate{}, false
 	}
 	absolutePath := filepath.Clean(filepath.Join(repoRoot, filepath.FromSlash(key.relativePath)))
-	return terraformstate.DiscoveryCandidate{
-		State: terraformstate.StateKey{
-			BackendKind: terraformstate.BackendLocal,
+	return coretfstate.DiscoveryCandidate{
+		State: coretfstate.StateKey{
+			BackendKind: coretfstate.BackendLocal,
 			Locator:     absolutePath,
 		},
-		Source:        terraformstate.DiscoveryCandidateSourceGitLocalFile,
+		Source:        coretfstate.DiscoveryCandidateSourceGitLocalFile,
 		TargetScopeID: strings.TrimSpace(targetScopeID),
 		RepoID:        key.repoID,
 		RelativePath:  key.relativePath,

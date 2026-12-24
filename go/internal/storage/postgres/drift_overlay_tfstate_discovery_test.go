@@ -15,7 +15,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -146,7 +146,7 @@ func TestTerraformDriftOverlayDiscoveryUnitPaths(t *testing.T) {
 
 	t.Run("nil store fails closed", func(t *testing.T) {
 		t.Parallel()
-		_, err := (TerraformDriftOverlay{}).TerraformStateCandidates(context.Background(), terraformstate.DiscoveryQuery{
+		_, err := (TerraformDriftOverlay{}).TerraformStateCandidates(context.Background(), coretfstate.DiscoveryQuery{
 			RepoIDs: []string{"repo-a"},
 		})
 		if err == nil {
@@ -158,7 +158,7 @@ func TestTerraformDriftOverlayDiscoveryUnitPaths(t *testing.T) {
 		t.Parallel()
 		stub := &discoveryStubDB{}
 		overlay := TerraformDriftOverlay{Store: NewFactStore(stub)}
-		got, err := overlay.TerraformStateCandidates(context.Background(), terraformstate.DiscoveryQuery{})
+		got, err := overlay.TerraformStateCandidates(context.Background(), coretfstate.DiscoveryQuery{})
 		if err != nil {
 			t.Fatalf("TerraformStateCandidates() error = %v", err)
 		}
@@ -204,14 +204,14 @@ func TestTerraformDriftOverlayDiscoveryUnitPaths(t *testing.T) {
 			},
 		}
 		overlay := TerraformDriftOverlay{Store: NewFactStore(stub).WithInstruments(inst)}
-		got, err := overlay.TerraformStateCandidates(context.Background(), terraformstate.DiscoveryQuery{
+		got, err := overlay.TerraformStateCandidates(context.Background(), coretfstate.DiscoveryQuery{
 			RepoIDs:                     []string{"repo-a"},
 			IncludeLocalStateCandidates: true,
-			ApprovedLocalCandidates: []terraformstate.LocalStateCandidateRef{
+			ApprovedLocalCandidates: []coretfstate.LocalStateCandidateRef{
 				{RepoID: "repo-a", RelativePath: "env/prod/terraform.tfstate", TargetScopeID: "aws-prod"},
 			},
-			BackendFilters: []terraformstate.DiscoveryBackendFilter{
-				{TargetScopeID: "aws-prod", BackendKind: terraformstate.BackendS3, Bucket: "b1", Region: "us-east-1"},
+			BackendFilters: []coretfstate.DiscoveryBackendFilter{
+				{TargetScopeID: "aws-prod", BackendKind: coretfstate.BackendS3, Bucket: "b1", Region: "us-east-1"},
 			},
 		})
 		if err != nil {
@@ -232,10 +232,10 @@ func TestTerraformDriftOverlayDiscoveryUnitPaths(t *testing.T) {
 		t.Parallel()
 		stub := &discoveryStubDB{responses: []discoveryStubResponse{{}, {}, {}}}
 		overlay := TerraformDriftOverlay{Store: NewFactStore(stub)}
-		_, err := overlay.TerraformStateCandidates(context.Background(), terraformstate.DiscoveryQuery{
+		_, err := overlay.TerraformStateCandidates(context.Background(), coretfstate.DiscoveryQuery{
 			RepoIDs:                     []string{"repo-a"},
 			IncludeLocalStateCandidates: false,
-			ApprovedLocalCandidates: []terraformstate.LocalStateCandidateRef{
+			ApprovedLocalCandidates: []coretfstate.LocalStateCandidateRef{
 				{RepoID: "repo-a", RelativePath: "env/prod/terraform.tfstate", TargetScopeID: "aws-prod"},
 			},
 		})
@@ -254,7 +254,7 @@ func TestTerraformDriftOverlayDiscoveryUnitPaths(t *testing.T) {
 
 		cases := []struct {
 			name        string
-			query       terraformstate.DiscoveryQuery
+			query       coretfstate.DiscoveryQuery
 			responses   []discoveryStubResponse
 			wantErrSub  string
 			wantMetric  string
@@ -263,14 +263,14 @@ func TestTerraformDriftOverlayDiscoveryUnitPaths(t *testing.T) {
 		}{
 			{
 				name:       "backend facts query error",
-				query:      terraformstate.DiscoveryQuery{RepoIDs: []string{"repo-a"}},
+				query:      coretfstate.DiscoveryQuery{RepoIDs: []string{"repo-a"}},
 				responses:  []discoveryStubResponse{{err: boom}},
 				wantErrSub: "db boom",
 				wantErrIs:  boom,
 			},
 			{
 				name:  "backend facts decode error",
-				query: terraformstate.DiscoveryQuery{RepoIDs: []string{"repo-a"}},
+				query: coretfstate.DiscoveryQuery{RepoIDs: []string{"repo-a"}},
 				responses: []discoveryStubResponse{
 					{rows: [][]any{{"repo-a", badJSON, "f1", "s1", "g1", "k:f1", false, "backend.tf", now}}},
 					{},
@@ -280,7 +280,7 @@ func TestTerraformDriftOverlayDiscoveryUnitPaths(t *testing.T) {
 			},
 			{
 				name:  "terragrunt query error",
-				query: terraformstate.DiscoveryQuery{RepoIDs: []string{"repo-a"}},
+				query: coretfstate.DiscoveryQuery{RepoIDs: []string{"repo-a"}},
 				responses: []discoveryStubResponse{
 					{},
 					{},
@@ -291,7 +291,7 @@ func TestTerraformDriftOverlayDiscoveryUnitPaths(t *testing.T) {
 			},
 			{
 				name:  "terragrunt decode error",
-				query: terraformstate.DiscoveryQuery{RepoIDs: []string{"repo-a"}},
+				query: coretfstate.DiscoveryQuery{RepoIDs: []string{"repo-a"}},
 				responses: []discoveryStubResponse{
 					{},
 					{},
@@ -302,10 +302,10 @@ func TestTerraformDriftOverlayDiscoveryUnitPaths(t *testing.T) {
 			},
 			{
 				name: "local candidate query error",
-				query: terraformstate.DiscoveryQuery{
+				query: coretfstate.DiscoveryQuery{
 					RepoIDs:                     []string{"repo-a"},
 					IncludeLocalStateCandidates: true,
-					ApprovedLocalCandidates:     []terraformstate.LocalStateCandidateRef{{RepoID: "repo-a", RelativePath: "a.tfstate", TargetScopeID: "aws"}},
+					ApprovedLocalCandidates:     []coretfstate.LocalStateCandidateRef{{RepoID: "repo-a", RelativePath: "a.tfstate", TargetScopeID: "aws"}},
 				},
 				responses:  []discoveryStubResponse{{}, {}, {}, {err: boom}},
 				wantErrSub: "db boom",
@@ -313,8 +313,8 @@ func TestTerraformDriftOverlayDiscoveryUnitPaths(t *testing.T) {
 			},
 			{
 				name: "filtered backend query error records error metric",
-				query: terraformstate.DiscoveryQuery{
-					BackendFilters: []terraformstate.DiscoveryBackendFilter{{BackendKind: terraformstate.BackendS3, Bucket: "b1"}},
+				query: coretfstate.DiscoveryQuery{
+					BackendFilters: []coretfstate.DiscoveryBackendFilter{{BackendKind: coretfstate.BackendS3, Bucket: "b1"}},
 				},
 				responses:  []discoveryStubResponse{{err: boom}},
 				wantErrSub: "list filtered terraform state backend facts",
@@ -323,8 +323,8 @@ func TestTerraformDriftOverlayDiscoveryUnitPaths(t *testing.T) {
 			},
 			{
 				name: "filtered backend decode error records error metric",
-				query: terraformstate.DiscoveryQuery{
-					BackendFilters: []terraformstate.DiscoveryBackendFilter{{BackendKind: terraformstate.BackendS3, Bucket: "b1"}},
+				query: coretfstate.DiscoveryQuery{
+					BackendFilters: []coretfstate.DiscoveryBackendFilter{{BackendKind: coretfstate.BackendS3, Bucket: "b1"}},
 				},
 				responses: []discoveryStubResponse{
 					{rows: [][]any{{"repo-a", badJSON, "f1", "s1", "g1", "k:f1", false, "backend.tf", now}}},
@@ -336,8 +336,8 @@ func TestTerraformDriftOverlayDiscoveryUnitPaths(t *testing.T) {
 			},
 			{
 				name: "filtered terragrunt query error records error metric",
-				query: terraformstate.DiscoveryQuery{
-					BackendFilters: []terraformstate.DiscoveryBackendFilter{{BackendKind: terraformstate.BackendS3, Bucket: "b1"}},
+				query: coretfstate.DiscoveryQuery{
+					BackendFilters: []coretfstate.DiscoveryBackendFilter{{BackendKind: coretfstate.BackendS3, Bucket: "b1"}},
 				},
 				responses:  []discoveryStubResponse{{}, {}, {err: boom}},
 				wantErrSub: "list filtered terragrunt remote_state facts",
@@ -346,8 +346,8 @@ func TestTerraformDriftOverlayDiscoveryUnitPaths(t *testing.T) {
 			},
 			{
 				name: "filtered terragrunt decode error records error metric",
-				query: terraformstate.DiscoveryQuery{
-					BackendFilters: []terraformstate.DiscoveryBackendFilter{{BackendKind: terraformstate.BackendS3, Bucket: "b1"}},
+				query: coretfstate.DiscoveryQuery{
+					BackendFilters: []coretfstate.DiscoveryBackendFilter{{BackendKind: coretfstate.BackendS3, Bucket: "b1"}},
 				},
 				responses: []discoveryStubResponse{
 					{},

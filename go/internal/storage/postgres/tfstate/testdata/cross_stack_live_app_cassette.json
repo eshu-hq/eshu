@@ -1,0 +1,472 @@
+[
+  {
+    "FactID": "8e0d8ad322dfc11a0c21c5f78dc238ae79f1b11bc0fbf3548abc37f5c7c6aad6",
+    "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+    "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+    "FactKind": "terraform_state_snapshot",
+    "StableFactKey": "terraform_state_snapshot:snapshot",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 1,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-12-07T16:00:00Z",
+    "Payload": {
+      "backend_kind": "s3",
+      "format_version": "",
+      "lineage": "lin-live-app-1",
+      "locator_hash": "66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985",
+      "serial": 10,
+      "source_size_bytes": 0,
+      "terraform_version": ""
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+      "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+      "FactKey": "terraform_state_snapshot:snapshot",
+      "SourceURI": "terraform_state:s3:66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985",
+      "SourceRecordID": "66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985"
+    }
+  },
+  {
+    "FactID": "ea4399a381517de28715aa4eaf8a56d36a2fdbc42f6c86a9d4136fb937877f7b",
+    "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+    "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+    "FactKind": "terraform_state_provider_binding",
+    "StableFactKey": "terraform_state_provider_binding:provider_binding:data.aws_lb_target_group.shared:1f4f09691e52a9d5da1aa7e0ffb551f3134c5206d50858bfbbaaf04381e0fc06",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 1,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-12-07T16:00:00Z",
+    "Payload": {
+      "provider_address": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "provider_hostname": "registry.terraform.io",
+      "provider_namespace": "hashicorp",
+      "provider_source_address": "registry.terraform.io/hashicorp/aws",
+      "provider_type": "aws",
+      "resource_address": "data.aws_lb_target_group.shared"
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+      "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+      "FactKey": "terraform_state_provider_binding:provider_binding:data.aws_lb_target_group.shared:1f4f09691e52a9d5da1aa7e0ffb551f3134c5206d50858bfbbaaf04381e0fc06",
+      "SourceURI": "terraform_state:s3:66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985",
+      "SourceRecordID": "data.aws_lb_target_group.shared:provider:1f4f09691e52a9d5da1aa7e0ffb551f3134c5206d50858bfbbaaf04381e0fc06"
+    }
+  },
+  {
+    "FactID": "189e3d5169b810be27dedfeb5700a84da208e9ad90b08554e2cb80625892f69b",
+    "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+    "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+    "FactKind": "terraform_state_resource",
+    "StableFactKey": "terraform_state_resource:resource:data.aws_lb_target_group.shared",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 1,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-12-07T16:00:00Z",
+    "Payload": {
+      "address": "data.aws_lb_target_group.shared",
+      "attributes": {
+        "arn": "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/live/1",
+        "id": "arn:aws:elasticloadbalancing:us-east-1:111122223333:targetgroup/live/1",
+        "name": "live-tg"
+      },
+      "correlation_anchors": [
+        {
+          "anchor_kind": "arn",
+          "value_hash": "259fb350655efa9f4185b7c039be1c36b647abca2a8414bfb37a835dab6081ed"
+        },
+        {
+          "anchor_kind": "id",
+          "value_hash": "73770cfa3bf58769519b384b2133d928d9507b32befd84f0525f69ba40d4c90e"
+        },
+        {
+          "anchor_kind": "name",
+          "value_hash": "654d9c05cb4cfa061e2972a9f09b17ef17c2d662a39b9ecd9b8651e0c0332ad6"
+        }
+      ],
+      "mode": "data",
+      "module": "",
+      "name": "shared",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "type": "aws_lb_target_group"
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+      "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+      "FactKey": "terraform_state_resource:resource:data.aws_lb_target_group.shared",
+      "SourceURI": "terraform_state:s3:66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985",
+      "SourceRecordID": "data.aws_lb_target_group.shared"
+    }
+  },
+  {
+    "FactID": "6bed4e0c0002ea7d52dac276e5738be64c782a0f57947a7e4b03b1d76f819d7d",
+    "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+    "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+    "FactKind": "terraform_state_module",
+    "StableFactKey": "terraform_state_module:module:module.app:resource:module.app.aws_autoscaling_group.this",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 1,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-12-07T16:00:00Z",
+    "Payload": {
+      "module_address": "module.app",
+      "resource_count": 1
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+      "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+      "FactKey": "terraform_state_module:module:module.app:resource:module.app.aws_autoscaling_group.this",
+      "SourceURI": "terraform_state:s3:66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985",
+      "SourceRecordID": "module.app:resource:module.app.aws_autoscaling_group.this"
+    }
+  },
+  {
+    "FactID": "57a03b0f9669f1c2ab73146c2dfc793f5c60176a5c7187a17da067cb55e08372",
+    "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+    "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+    "FactKind": "terraform_state_provider_binding",
+    "StableFactKey": "terraform_state_provider_binding:provider_binding:module.app.aws_autoscaling_group.this:1f4f09691e52a9d5da1aa7e0ffb551f3134c5206d50858bfbbaaf04381e0fc06",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 1,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-12-07T16:00:00Z",
+    "Payload": {
+      "provider_address": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "provider_hostname": "registry.terraform.io",
+      "provider_namespace": "hashicorp",
+      "provider_source_address": "registry.terraform.io/hashicorp/aws",
+      "provider_type": "aws",
+      "resource_address": "module.app.aws_autoscaling_group.this"
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+      "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+      "FactKey": "terraform_state_provider_binding:provider_binding:module.app.aws_autoscaling_group.this:1f4f09691e52a9d5da1aa7e0ffb551f3134c5206d50858bfbbaaf04381e0fc06",
+      "SourceURI": "terraform_state:s3:66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985",
+      "SourceRecordID": "module.app.aws_autoscaling_group.this:provider:1f4f09691e52a9d5da1aa7e0ffb551f3134c5206d50858bfbbaaf04381e0fc06"
+    }
+  },
+  {
+    "FactID": "7270d8d7da44793957994b006c651be0954fd0efdf8c88ed66583580942692be",
+    "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+    "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+    "FactKind": "terraform_state_resource",
+    "StableFactKey": "terraform_state_resource:resource:module.app.aws_autoscaling_group.this",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 1,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-12-07T16:00:00Z",
+    "Payload": {
+      "address": "module.app.aws_autoscaling_group.this",
+      "attributes": {
+        "id": "asg-live-app",
+        "name": "asg-live-app"
+      },
+      "correlation_anchors": [
+        {
+          "anchor_kind": "id",
+          "value_hash": "0935fa6e96d8063b18e1ac6408d7d96d3f4f9bd88233dea27da69f743c1b7d5d"
+        },
+        {
+          "anchor_kind": "name",
+          "value_hash": "dd0dd2ed56c62a204478d792737e1666246a7bf7402aa6ac79f3a4a573f5c936"
+        }
+      ],
+      "mode": "managed",
+      "module": "module.app",
+      "name": "this",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "type": "aws_autoscaling_group"
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+      "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+      "FactKey": "terraform_state_resource:resource:module.app.aws_autoscaling_group.this",
+      "SourceURI": "terraform_state:s3:66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985",
+      "SourceRecordID": "module.app.aws_autoscaling_group.this"
+    }
+  },
+  {
+    "FactID": "1b29c3a11c1cb0568fbbb22fd9e698f33b8d424597aa134bfd84848b0bbd039f",
+    "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+    "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+    "FactKind": "terraform_state_tag_observation",
+    "StableFactKey": "terraform_state_tag_observation:tag_observation:aws_s3_bucket.tagged:tags_all:1999f3ebc19d6daceb0c78892f066df9e48c12dc625d9391597d8eb524daf5be",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 1,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-12-07T16:00:00Z",
+    "Payload": {
+      "resource_address": "aws_s3_bucket.tagged",
+      "tag_key": {
+        "marker": "redacted:hmac-sha256:ff3e2edacb69642e566bc5a7e579160e1bbd6a2ea10f47e117144b266a1937c2",
+        "reason": "unknown_provider_schema",
+        "source": "resources.aws_s3_bucket.tagged.attributes.tags_all.key:1999f3ebc19d6daceb0c78892f066df9e48c12dc625d9391597d8eb524daf5be.key"
+      },
+      "tag_key_hash": "1999f3ebc19d6daceb0c78892f066df9e48c12dc625d9391597d8eb524daf5be",
+      "tag_source": "tags_all",
+      "tag_value": {
+        "marker": "redacted:hmac-sha256:6f246d8acee5bc5c139939fd894293b165d58e79275eb0c2e6cbc51845d7f46a",
+        "reason": "unknown_provider_schema",
+        "source": "resources.aws_s3_bucket.tagged.attributes.tags_all.key:1999f3ebc19d6daceb0c78892f066df9e48c12dc625d9391597d8eb524daf5be.value"
+      }
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+      "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+      "FactKey": "terraform_state_tag_observation:tag_observation:aws_s3_bucket.tagged:tags_all:1999f3ebc19d6daceb0c78892f066df9e48c12dc625d9391597d8eb524daf5be",
+      "SourceURI": "terraform_state:s3:66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985",
+      "SourceRecordID": "tag_observation:aws_s3_bucket.tagged:tags_all:1999f3ebc19d6daceb0c78892f066df9e48c12dc625d9391597d8eb524daf5be"
+    }
+  },
+  {
+    "FactID": "3a515432228aa499e7a0535a0191e687ec730e2e53d35f739e623440b9aeade4",
+    "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+    "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+    "FactKind": "terraform_state_tag_observation",
+    "StableFactKey": "terraform_state_tag_observation:tag_observation:aws_s3_bucket.tagged:tags_all:a4dfa92a84924e0dbbf51ae2283c1e1d9420e5f9f64f7b973ea31c3815b1ef90",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 1,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-12-07T16:00:00Z",
+    "Payload": {
+      "resource_address": "aws_s3_bucket.tagged",
+      "tag_key": {
+        "marker": "redacted:hmac-sha256:f1b7323231a75ea2fd66f09cc475b5b79c0a4bf98189b035e402d0662ef3076d",
+        "reason": "unknown_provider_schema",
+        "source": "resources.aws_s3_bucket.tagged.attributes.tags_all.key:a4dfa92a84924e0dbbf51ae2283c1e1d9420e5f9f64f7b973ea31c3815b1ef90.key"
+      },
+      "tag_key_hash": "a4dfa92a84924e0dbbf51ae2283c1e1d9420e5f9f64f7b973ea31c3815b1ef90",
+      "tag_source": "tags_all",
+      "tag_value": {
+        "marker": "redacted:hmac-sha256:3280a2eecbc312882f4257663c10f04c7dc913cacc020929321a69c02f3ba90a",
+        "reason": "unknown_provider_schema",
+        "source": "resources.aws_s3_bucket.tagged.attributes.tags_all.key:a4dfa92a84924e0dbbf51ae2283c1e1d9420e5f9f64f7b973ea31c3815b1ef90.value"
+      }
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+      "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+      "FactKey": "terraform_state_tag_observation:tag_observation:aws_s3_bucket.tagged:tags_all:a4dfa92a84924e0dbbf51ae2283c1e1d9420e5f9f64f7b973ea31c3815b1ef90",
+      "SourceURI": "terraform_state:s3:66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985",
+      "SourceRecordID": "tag_observation:aws_s3_bucket.tagged:tags_all:a4dfa92a84924e0dbbf51ae2283c1e1d9420e5f9f64f7b973ea31c3815b1ef90"
+    }
+  },
+  {
+    "FactID": "b6f08326165062a8f6088afe10739ddf42d3140358311fab2e534677accecf5b",
+    "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+    "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+    "FactKind": "terraform_state_provider_binding",
+    "StableFactKey": "terraform_state_provider_binding:provider_binding:aws_s3_bucket.tagged:1f4f09691e52a9d5da1aa7e0ffb551f3134c5206d50858bfbbaaf04381e0fc06",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 1,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-12-07T16:00:00Z",
+    "Payload": {
+      "provider_address": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "provider_hostname": "registry.terraform.io",
+      "provider_namespace": "hashicorp",
+      "provider_source_address": "registry.terraform.io/hashicorp/aws",
+      "provider_type": "aws",
+      "resource_address": "aws_s3_bucket.tagged"
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+      "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+      "FactKey": "terraform_state_provider_binding:provider_binding:aws_s3_bucket.tagged:1f4f09691e52a9d5da1aa7e0ffb551f3134c5206d50858bfbbaaf04381e0fc06",
+      "SourceURI": "terraform_state:s3:66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985",
+      "SourceRecordID": "aws_s3_bucket.tagged:provider:1f4f09691e52a9d5da1aa7e0ffb551f3134c5206d50858bfbbaaf04381e0fc06"
+    }
+  },
+  {
+    "FactID": "e2c3f69fcf94c0f4596ff382615f41f1cfe3a5238459aaee9aae8fb8272db127",
+    "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+    "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+    "FactKind": "terraform_state_resource",
+    "StableFactKey": "terraform_state_resource:resource:aws_s3_bucket.tagged",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 1,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-12-07T16:00:00Z",
+    "Payload": {
+      "address": "aws_s3_bucket.tagged",
+      "attributes": {
+        "id": "live-tagged-bucket"
+      },
+      "correlation_anchors": [
+        {
+          "anchor_kind": "id",
+          "value_hash": "12da367645e0822c8d0fc42248e1e72f2b211300a506ae4fe126fcfbb23ab99d"
+        }
+      ],
+      "mode": "managed",
+      "module": "",
+      "name": "tagged",
+      "provider": "provider[\"registry.terraform.io/hashicorp/aws\"]",
+      "type": "aws_s3_bucket"
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+      "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+      "FactKey": "terraform_state_resource:resource:aws_s3_bucket.tagged",
+      "SourceURI": "terraform_state:s3:66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985",
+      "SourceRecordID": "aws_s3_bucket.tagged"
+    }
+  },
+  {
+    "FactID": "8a60c0846b579bf4b738f4597281539cd7601704a50286533f0e77d3cc68f1ae",
+    "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+    "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+    "FactKind": "terraform_state_provider_binding",
+    "StableFactKey": "terraform_state_provider_binding:provider_binding:data.terraform_remote_state.network:43fa4607e4c916cc51664a8fedaff079ec5fdcbb8b248ab02fbd4d9907fb89ed",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 1,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-12-07T16:00:00Z",
+    "Payload": {
+      "provider_address": "provider[\"terraform.io/builtin/terraform\"]",
+      "provider_hostname": "terraform.io",
+      "provider_namespace": "builtin",
+      "provider_source_address": "terraform.io/builtin/terraform",
+      "provider_type": "terraform",
+      "resource_address": "data.terraform_remote_state.network"
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+      "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+      "FactKey": "terraform_state_provider_binding:provider_binding:data.terraform_remote_state.network:43fa4607e4c916cc51664a8fedaff079ec5fdcbb8b248ab02fbd4d9907fb89ed",
+      "SourceURI": "terraform_state:s3:66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985",
+      "SourceRecordID": "data.terraform_remote_state.network:provider:43fa4607e4c916cc51664a8fedaff079ec5fdcbb8b248ab02fbd4d9907fb89ed"
+    }
+  },
+  {
+    "FactID": "4f6c824e4b6794e1477a2080c7f62e61bb716da9fca9924bc8b5ea841bc66173",
+    "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+    "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+    "FactKind": "terraform_state_resource",
+    "StableFactKey": "terraform_state_resource:resource:data.terraform_remote_state.network",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 1,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-12-07T16:00:00Z",
+    "Payload": {
+      "address": "data.terraform_remote_state.network",
+      "attributes": {
+        "backend": {
+          "marker": "redacted:hmac-sha256:5c3ea729a210796d0a2579ddda4277f858dafc87524c77774a17b637c46fdc88",
+          "reason": "unknown_provider_schema",
+          "source": "resources.data.terraform_remote_state.network.attributes.backend"
+        }
+      },
+      "mode": "data",
+      "module": "",
+      "name": "network",
+      "provider": "provider[\"terraform.io/builtin/terraform\"]",
+      "type": "terraform_remote_state"
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+      "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+      "FactKey": "terraform_state_resource:resource:data.terraform_remote_state.network",
+      "SourceURI": "terraform_state:s3:66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985",
+      "SourceRecordID": "data.terraform_remote_state.network"
+    }
+  },
+  {
+    "FactID": "e2ebac47779bcb6d1f33e1e9c65c8bfddfbe5bc375d8f9bb0a4fc08634fc7309",
+    "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+    "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+    "FactKind": "terraform_state_warning",
+    "StableFactKey": "terraform_state_warning:warning:provider_schema_not_covered:resources.terraform_remote_state:provider_not_in_schema_bundle",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 1,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-12-07T16:00:00Z",
+    "Payload": {
+      "actionability": "provider_schema_support",
+      "occurrence_count": 1,
+      "provider": "terraform",
+      "reason": "provider_not_in_schema_bundle",
+      "resource_type": "terraform_remote_state",
+      "severity": "warning",
+      "source": "resources.terraform_remote_state",
+      "warning_kind": "provider_schema_not_covered"
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+      "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+      "FactKey": "terraform_state_warning:warning:provider_schema_not_covered:resources.terraform_remote_state:provider_not_in_schema_bundle",
+      "SourceURI": "terraform_state:s3:66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985",
+      "SourceRecordID": "resources.terraform_remote_state"
+    }
+  },
+  {
+    "FactID": "8f19a79bd383af6ff12d22713caceff08b5ee4ac5831af15adb5163650594e0c",
+    "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+    "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+    "FactKind": "terraform_state_warning",
+    "StableFactKey": "terraform_state_warning:warning:unsupported_composite_attribute:resources.terraform_remote_state.attributes.config:schema_unknown",
+    "SchemaVersion": "1.0.0",
+    "CollectorKind": "terraform_state",
+    "FencingToken": 1,
+    "SourceConfidence": "observed",
+    "ObservedAt": "2026-12-07T16:00:00Z",
+    "Payload": {
+      "actionability": "provider_schema_support",
+      "attribute_key": "config",
+      "occurrence_count": 1,
+      "reason": "schema_unknown",
+      "resource_type": "terraform_remote_state",
+      "severity": "warning",
+      "source": "resources.terraform_remote_state.attributes.config",
+      "warning_kind": "unsupported_composite_attribute"
+    },
+    "IsTombstone": false,
+    "SourceRef": {
+      "SourceSystem": "terraform_state",
+      "ScopeID": "state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66",
+      "GenerationID": "terraform_state:state_snapshot:s3:7dbf17a48733de248944c72a69c41d4d106fa68a3a21820ca61ad40e7350ee66:lin-live-app-1:serial:10",
+      "FactKey": "terraform_state_warning:warning:unsupported_composite_attribute:resources.terraform_remote_state.attributes.config:schema_unknown",
+      "SourceURI": "terraform_state:s3:66a992b2ab2c8e31f8ee3106addf7045cea36ef860476c7c1ca787cc6355e985",
+      "SourceRecordID": "resources.terraform_remote_state.attributes.config"
+    }
+  }
+]

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
@@ -99,9 +99,9 @@ VALUES ($1, $2, $3, $4, fact_domain_family($4), $1, 'git', $1, $5, $5, $6::jsonb
 		}]}}`,
 	})
 
-	uniqueHash := terraformstate.ScopeLocatorHash(terraformstate.BackendS3, "s3://tf12220-uid-bucket/prod/terraform.tfstate")
-	dupHash := terraformstate.ScopeLocatorHash(terraformstate.BackendS3, "s3://tf12220-dup-bucket/dup/terraform.tfstate")
-	mixedHash := terraformstate.ScopeLocatorHash(terraformstate.BackendS3, "s3://tf12220-mixed-bucket/mixed/terraform.tfstate")
+	uniqueHash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://tf12220-uid-bucket/prod/terraform.tfstate")
+	dupHash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://tf12220-dup-bucket/dup/terraform.tfstate")
+	mixedHash := coretfstate.ScopeLocatorHash(coretfstate.BackendS3, "s3://tf12220-mixed-bucket/mixed/terraform.tfstate")
 	wantUID := content.CanonicalEntityID("tf12220-uid-unique", "envs/prod/backend.tf", "TerraformBackend", "s3", 7)
 
 	resolver := tfstatebackend.NewResolver(query)

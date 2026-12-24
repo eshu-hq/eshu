@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -33,8 +33,8 @@ type PlanRequest struct {
 // planner never observes BackendTerragrunt and does not need a separate
 // scheduler shape to fan out Terragrunt sources.
 type WorkPlanner struct {
-	GitReadiness terraformstate.GitReadinessChecker
-	BackendFacts terraformstate.BackendFactReader
+	GitReadiness coretfstate.GitReadinessChecker
+	BackendFacts coretfstate.BackendFactReader
 }
 
 // PlanTerraformStateWork resolves exact Terraform-state candidates and returns
@@ -49,11 +49,11 @@ func (p WorkPlanner) PlanTerraformStateWork(
 	if err := workflow.ValidateTerraformStateCollectorConfiguration(request.Instance.Configuration); err != nil {
 		return workflow.Run{}, nil, err
 	}
-	discoveryConfig, err := terraformstate.ParseDiscoveryConfig(request.Instance.Configuration)
+	discoveryConfig, err := coretfstate.ParseDiscoveryConfig(request.Instance.Configuration)
 	if err != nil {
 		return workflow.Run{}, nil, err
 	}
-	candidates, err := (terraformstate.DiscoveryResolver{
+	candidates, err := (coretfstate.DiscoveryResolver{
 		Config:       discoveryConfig,
 		GitReadiness: p.GitReadiness,
 		BackendFacts: p.BackendFacts,
@@ -149,7 +149,7 @@ func terraformStateTriggerKind(instance workflow.CollectorInstance) workflow.Tri
 
 func terraformStateRequestedScopeSet(
 	instance workflow.CollectorInstance,
-	candidates []terraformstate.DiscoveryCandidate,
+	candidates []coretfstate.DiscoveryCandidate,
 ) string {
 	type requestedCandidate struct {
 		ScopeID     string `json:"scope_id"`
@@ -169,7 +169,7 @@ func terraformStateRequestedScopeSet(
 		if err != nil {
 			continue
 		}
-		candidateID, err := terraformstate.CandidatePlanningID(candidate)
+		candidateID, err := coretfstate.CandidatePlanningID(candidate)
 		if err != nil {
 			continue
 		}
@@ -192,7 +192,7 @@ func terraformStateRequestedScopeSet(
 
 func terraformStateWorkItem(
 	instance workflow.CollectorInstance,
-	candidate terraformstate.DiscoveryCandidate,
+	candidate coretfstate.DiscoveryCandidate,
 	runID string,
 	observedAt time.Time,
 ) (workflow.WorkItem, error) {
@@ -200,7 +200,7 @@ func terraformStateWorkItem(
 	if err != nil {
 		return workflow.WorkItem{}, err
 	}
-	candidateID, err := terraformstate.CandidatePlanningID(candidate)
+	candidateID, err := coretfstate.CandidatePlanningID(candidate)
 	if err != nil {
 		return workflow.WorkItem{}, err
 	}
@@ -229,7 +229,7 @@ func terraformStateWorkItem(
 	return item, nil
 }
 
-func terraformStateCandidateScope(candidate terraformstate.DiscoveryCandidate) (scope.IngestionScope, error) {
+func terraformStateCandidateScope(candidate coretfstate.DiscoveryCandidate) (scope.IngestionScope, error) {
 	metadata := map[string]string{}
 	if repoID := strings.TrimSpace(candidate.RepoID); repoID != "" {
 		metadata["repo_id"] = repoID

@@ -149,15 +149,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/collector/extensionhost/remote/claim: 88
   github.com/eshu-hq/eshu/go/internal/collector/extensionhost/vulnerability: 96
   github.com/eshu-hq/eshu/go/internal/collector/extensionhost: 89
-  github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/catalog: 0
-  github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/extractor/serverless: 96
-  github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/extractor: 0
-  github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/freshness: 86
-  github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/gcpruntime: 77
-  github.com/eshu-hq/eshu/go/internal/collector/gcpcloud: 95
   github.com/eshu-hq/eshu/go/internal/collector/git/content: 91
-  github.com/eshu-hq/eshu/go/internal/collector/kuberneteslive/clientgo: 81
-  github.com/eshu-hq/eshu/go/internal/collector/kuberneteslive: 81
   github.com/eshu-hq/eshu/go/internal/collector/preflight/archive: 85
   github.com/eshu-hq/eshu/go/internal/collector/preflight/diagram: 83
   github.com/eshu-hq/eshu/go/internal/collector/preflight/manifest: 88
@@ -191,8 +183,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/collector/scannercomponent: 94
   github.com/eshu-hq/eshu/go/internal/collector/sdk: 82
   github.com/eshu-hq/eshu/go/internal/collector/servicecatalog: 88
-  github.com/eshu-hq/eshu/go/internal/collector/terraformstate: 76
-  github.com/eshu-hq/eshu/go/internal/collector/tfstateruntime: 81
   github.com/eshu-hq/eshu/go/internal/collector: 82
   github.com/eshu-hq/eshu/go/internal/competitiveparity: 87
   github.com/eshu-hq/eshu/go/internal/component: 85

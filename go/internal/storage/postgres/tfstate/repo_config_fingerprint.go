@@ -14,10 +14,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 const repoTerraformConfigFingerprintDomain = "eshu.config_state_drift.repo_reopen.v1"
@@ -262,7 +262,7 @@ func SummarizeRepoTerraformConfig(
 			if err != nil {
 				continue
 			}
-			locatorHash := terraformstate.ScopeLocatorHash(candidate.State.BackendKind, locator)
+			locatorHash := coretfstate.ScopeLocatorHash(candidate.State.BackendKind, locator)
 			backendsByScope[scopeValue.ScopeID] = RepoTerraformBackendTarget{
 				ScopeID:     scopeValue.ScopeID,
 				BackendKind: backendKind,

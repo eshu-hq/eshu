@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/catalog"
-	"github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/freshness"
+	gcpscope "github.com/eshu-hq/eshu/go/internal/coordinator/gcp"
+	"github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/gcp"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -67,8 +67,8 @@ func TestServiceRunActiveModeFansOutGCPFreshnessTriggerAcrossMultipleInstances(t
 	now := time.Date(2026, time.July, 3, 6, 0, 0, 0, time.UTC)
 	trigger, err := freshness.NewStoredTrigger(freshness.Trigger{
 		EventID:         "event-1",
-		Kind:            catalog.EventKindAssetChange,
-		ParentScopeKind: catalog.ParentScopeProject,
+		Kind:            freshness.EventKindAssetChange,
+		ParentScopeKind: gcpscope.ParentScopeProject,
 		ParentScopeID:   "project-alpha",
 		AssetType:       "compute.googleapis.com/Instance",
 		Location:        "us-central1",
@@ -185,8 +185,8 @@ func TestServiceRunActiveModeCoalescesGCPFreshnessTriggersForSameInstance(t *tes
 	now := time.Date(2026, time.July, 3, 6, 30, 0, 0, time.UTC)
 	triggerAlpha, err := freshness.NewStoredTrigger(freshness.Trigger{
 		EventID:         "event-alpha",
-		Kind:            catalog.EventKindAssetChange,
-		ParentScopeKind: catalog.ParentScopeProject,
+		Kind:            freshness.EventKindAssetChange,
+		ParentScopeKind: gcpscope.ParentScopeProject,
 		ParentScopeID:   "project-alpha",
 		AssetType:       "compute.googleapis.com/Instance",
 		Location:        "us-central1",
@@ -197,8 +197,8 @@ func TestServiceRunActiveModeCoalescesGCPFreshnessTriggersForSameInstance(t *tes
 	}
 	triggerBeta, err := freshness.NewStoredTrigger(freshness.Trigger{
 		EventID:         "event-beta",
-		Kind:            catalog.EventKindAssetChange,
-		ParentScopeKind: catalog.ParentScopeProject,
+		Kind:            freshness.EventKindAssetChange,
+		ParentScopeKind: gcpscope.ParentScopeProject,
 		ParentScopeID:   "project-beta",
 		AssetType:       "compute.googleapis.com/Instance",
 		Location:        "us-central1",

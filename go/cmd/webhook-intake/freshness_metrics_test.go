@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/catalog"
-	gcpfreshness "github.com/eshu-hq/eshu/go/internal/collector/gcpcloud/freshness"
 	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
+	"github.com/eshu-hq/eshu/go/internal/coordinator/gcp"
+	gcpfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -33,7 +33,7 @@ type coalescingGCPStore struct{}
 
 func (coalescingGCPStore) StoreTrigger(_ context.Context, trigger gcpfreshness.Trigger, _ time.Time) (gcpfreshness.StoredTrigger, error) {
 	return gcpfreshness.StoredTrigger{
-		Trigger: trigger, TriggerID: "gcp-1", Status: catalog.TriggerStatusQueued, DuplicateCount: 1,
+		Trigger: trigger, TriggerID: "gcp-1", Status: gcpfreshness.TriggerStatusQueued, DuplicateCount: 1,
 	}, nil
 }
 
@@ -89,8 +89,8 @@ func TestIntakeHostEmitsFreshnessActionSeries(t *testing.T) {
 			"observed_at": "2026-05-15T10:00:00Z",
 		},
 		"/api/v1/webhook/intake/gcp": {
-			"api_version": "v1", "event_id": "evt-1", "kind": string(catalog.EventKindAssetChange),
-			"parent_scope_kind": string(catalog.ParentScopeProject), "parent_scope_id": "demo-project",
+			"api_version": "v1", "event_id": "evt-1", "kind": string(gcpfreshness.EventKindAssetChange),
+			"parent_scope_kind": string(gcp.ParentScopeProject), "parent_scope_id": "demo-project",
 			"asset_type": "compute.googleapis.com/Instance", "location": "us-central1-a",
 			"observed_at": "2026-05-15T10:00:00Z",
 		},

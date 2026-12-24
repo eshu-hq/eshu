@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/terraformstate"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 func TestTerraformStateBackendFactReaderResolvesVariableDefaultCandidate(t *testing.T) {
@@ -44,7 +44,7 @@ func TestTerraformStateBackendFactReaderResolvesVariableDefaultCandidate(t *test
 
 	candidates, err := reader.TerraformStateCandidates(
 		context.Background(),
-		terraformstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
+		coretfstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
 	)
 	if err != nil {
 		t.Fatalf("TerraformStateCandidates() error = %v, want nil", err)
@@ -100,7 +100,7 @@ func TestTerraformStateBackendFactReaderResolvesVariableDefaultAcrossModuleFiles
 
 	candidates, err := reader.TerraformStateCandidates(
 		context.Background(),
-		terraformstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
+		coretfstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
 	)
 	if err != nil {
 		t.Fatalf("TerraformStateCandidates() error = %v, want nil", err)
@@ -160,7 +160,7 @@ func TestTerraformStateBackendFactReaderResolvesLocalTemplateCandidate(t *testin
 
 	candidates, err := reader.TerraformStateCandidates(
 		context.Background(),
-		terraformstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
+		coretfstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
 	)
 	if err != nil {
 		t.Fatalf("TerraformStateCandidates() error = %v, want nil", err)
@@ -262,7 +262,7 @@ func TestTerraformStateBackendFactReaderRejectsUnresolvedExpressions(t *testing.
 
 			candidates, err := reader.TerraformStateCandidates(
 				context.Background(),
-				terraformstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
+				coretfstate.DiscoveryQuery{RepoIDs: []string{"repo-infra"}},
 			)
 			if err != nil {
 				t.Fatalf("TerraformStateCandidates() error = %v, want nil", err)
@@ -306,9 +306,9 @@ func TestTerraformStateBackendFactReaderFiltersResolvedVariableCandidate(t *test
 
 	candidates, err := reader.TerraformStateCandidates(
 		context.Background(),
-		terraformstate.DiscoveryQuery{BackendFilters: []terraformstate.DiscoveryBackendFilter{{
+		coretfstate.DiscoveryQuery{BackendFilters: []coretfstate.DiscoveryBackendFilter{{
 			TargetScopeID: "aws-prod",
-			BackendKind:   terraformstate.BackendS3,
+			BackendKind:   coretfstate.BackendS3,
 			Bucket:        "app-tfstate-prod",
 			Key:           "services/api/terraform.tfstate",
 			Region:        "us-east-1",
