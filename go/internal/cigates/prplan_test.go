@@ -240,7 +240,7 @@ func TestPlanPRWorkflowsMarkdownNegation(t *testing.T) {
 	defs := []PRWorkflowDefinition{
 		{File: "e2e-tests.yml", Name: "End-to-end Tests", Synchronize: true, Paths: []string{"go/**", "!**/*.md"}, Jobs: []string{"test"}},
 	}
-	got, err := PlanPRWorkflows(defs, []string{"go/cmd/collector-cicd-run/README.md"}, false, "main", "full", nil)
+	got, err := PlanPRWorkflows(defs, []string{"go/cmd/collector-git/README.md"}, false, "main", "full", nil)
 	if err != nil {
 		// A docs-only PR that selects nothing is a valid empty plan only in
 		// reuse mode; in full mode the planner errors, which still proves the
@@ -253,7 +253,7 @@ func TestPlanPRWorkflowsMarkdownNegation(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatalf("nested markdown selected heavy jobs: %#v", got)
 	}
-	got, err = PlanPRWorkflows(defs, []string{"go/cmd/collector-cicd-run/main.go"}, false, "main", "full", nil)
+	got, err = PlanPRWorkflows(defs, []string{"go/cmd/collector-git/main.go"}, false, "main", "full", nil)
 	if err != nil || !slices.Equal(got["e2e-tests.yml"], []string{"test"}) {
 		t.Fatalf("go source must still select the heavy workflow: %#v, %v", got, err)
 	}
@@ -486,7 +486,7 @@ func TestDocsOnlyPathsSkipHeavyFragments(t *testing.T) {
 		}
 		defs = append(defs, parsed[0])
 	}
-	nestedMD := []string{"go/cmd/collector-cicd-run/README.md"}
+	nestedMD := []string{"go/cmd/collector-git/README.md"}
 	got, _ := PlanPRWorkflows(defs, nestedMD, false, "main", "full", nil)
 	if len(got) != 0 {
 		t.Fatalf("nested markdown must not select heavy workflows: %#v", got)
@@ -522,12 +522,12 @@ func TestDocsOnlyPathsSkipHeavyFragments(t *testing.T) {
 	if _, ok := got["build.yml"]; ok {
 		t.Fatalf("readiness weights JSON must not select build.yml: %#v", got)
 	}
-	goJSON := []string{"go/cmd/collector-cicd-run/config.json"}
+	goJSON := []string{"go/cmd/collector-git/config.json"}
 	got, err = PlanPRWorkflows(defs, goJSON, false, "main", "full", nil)
 	if err != nil || len(got["e2e-tests.yml"]) == 0 {
 		t.Fatalf("go-tree JSON stays code and must still select e2e: %#v, %v", got, err)
 	}
-	control := []string{"go/cmd/collector-cicd-run/main.go"}
+	control := []string{"go/cmd/collector-git/main.go"}
 	got, err = PlanPRWorkflows(defs, control, false, "main", "full", nil)
 	if err != nil || len(got) == 0 {
 		t.Fatalf("go source must still select heavy workflows: %#v, %v", got, err)

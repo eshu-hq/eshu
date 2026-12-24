@@ -48,10 +48,11 @@ var collectorEntries = func() []Entry {
 	// entries for those subsystems. The satellites read their own
 	// activation config through the component-extension host.
 
-	// Collectors whose poll/lease/heartbeat omit the "_COLLECTOR_" infix.
-	add(collectorFrameworkEntries("collector-cicd-run",
-		"ESHU_CICD_RUN_COLLECTOR_INSTANCE_ID", "ESHU_CICD_RUN_COLLECTOR_OWNER_ID",
-		"ESHU_CICD_RUN_POLL_INTERVAL", "", "ESHU_CICD_RUN_CLAIM_LEASE_TTL", "ESHU_CICD_RUN_HEARTBEAT_INTERVAL")...)
+	// The CI/CD run collector moved to its extracted satellite
+	// (eshu-hq/eshu-collector-cicd-run) with eshu-hq/eshu#13257: no in-tree
+	// binary reads its framework variables anymore, so this registry carries no
+	// entries for collector-cicd-run. The satellite runs through the
+	// component-extension host.
 	// The OCI-registry, package-registry, and security-alerts collectors moved
 	// to their extracted satellites with eshu-hq/eshu#10620: no in-tree binary
 	// reads their framework or target variables anymore, so this registry

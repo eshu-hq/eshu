@@ -145,10 +145,9 @@ ServiceMonitors, command flags, environment variables, health routes, status
 routes, scrape labels, or runtime profiles for `collector-prometheus-mimir` or
 `collector-loki`.
 
-Line-count marker (#2366): the GitHub REST collectors (`securityalerts` and
-`cicdrun/ghactionsruntime`) now reuse SDK failure constants, bounded default
-HTTP clients, base URL validation, `HTTPError` wrappers, and `Retry-After`
-parsing. GitHub `rel=next` cursor validation, `X-RateLimit-Reset` handling, and
+Line-count marker (#2366): first-party GitHub REST collectors reused SDK
+failure constants, bounded default HTTP clients, base URL validation,
+`HTTPError` wrappers, and `Retry-After` parsing prior to satellite extraction. GitHub `rel=next` cursor validation, `X-RateLimit-Reset` handling, and
 GitHub Actions `UseNumber` decoding remain provider-owned. This intentionally
 keeps the local GitHub traversal files and leaves the production Go diff at 20
 net added lines while deleting the local GitHub Actions `Retry-After` parser.

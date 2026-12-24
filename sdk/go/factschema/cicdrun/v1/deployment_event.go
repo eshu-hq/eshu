@@ -27,8 +27,8 @@ package v1
 // through environment.Canonical
 // (for example "production" -> "prod") to produce the correlation's
 // environment, stamped environment_evidence="deploy_event" on the
-// run-correlation read model. The collector emitter is
-// go/internal/collector/cicdrun/github_actions_deployments.go.
+// run-correlation read model. The collector emitter lives in
+// eshu-hq/eshu-collector-cicd-run.
 //
 // Provider, DeploymentID, Environment, and SHA are required because GitHub's
 // Deployments API always returns all four on every deployment object: the

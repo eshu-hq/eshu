@@ -109,7 +109,7 @@ var CICDRunFamilyDeclaration = contract.Declare(contract.Family{
 		{Kind: "ci.workflow_image_evidence", PayloadSchema: "sdk/go/factschema/schema/ci.workflow_image_evidence.v1.schema.json"},
 	},
 	Producers: []contract.Producer{
-		{ID: "collector-cicd-run", Repository: "eshu-hq/eshu", Path: "go/internal/collector/cicdrun", PlannedRepository: "eshu-hq/eshu-collector-cicd-run", AuthorityMode: "core_issued_grant", Kinds: []string{"ci.artifact", "ci.deployment_event", "ci.environment_observation", "ci.job", "ci.pipeline_definition", "ci.run", "ci.step", "ci.trigger_edge", "ci.warning"}},
+		{ID: "collector-cicd-run", Repository: "eshu-hq/eshu-collector-cicd-run", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"ci.artifact", "ci.deployment_event", "ci.environment_observation", "ci.job", "ci.pipeline_definition", "ci.run", "ci.step", "ci.trigger_edge", "ci.warning"}},
 		{ID: "git-core", Repository: "eshu-hq/eshu", Path: "go/internal/collector/repo", AuthorityMode: "core_owned", Kinds: []string{"ci.workflow_image_evidence"}},
 	},
 })

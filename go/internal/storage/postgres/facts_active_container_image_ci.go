@@ -242,8 +242,8 @@ LIMIT $4
 // foreign build provenance into a repository-scoped intent.
 //
 // Evidence decay is expected and already true of BUILT_FROM's CI tier: a run
-// that ages out of the bounded run window (runwatermark.Watermark, see
-// go/internal/collector/cicdrun/runwatermark/types.go) is retracted like any
+// that ages out of the bounded run window (cicdstore.Watermark, see
+// go/internal/storage/postgres/cicd/watermark.go) is retracted like any
 // other fact once no longer active, and the DERIVED_FROM edge it anchored
 // retracts on the next refresh of the owning repository's generation
 // (retract-first-per-generation, projectContainerImageDerivedFromEdges).

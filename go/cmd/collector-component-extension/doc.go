@@ -35,4 +35,8 @@
 // verified manifest, claims flow through the claim-plane client, commits
 // take the plane commit fence, slot-scope run reads stay on core Postgres,
 // and live-grant re-reads go through the cutover gate.
+//
+// Passing -mode=cassette -cassette-file=<path> switches the binary to
+// credential-free replay over a recorded JSON cassette file through
+// collector.Service for the golden-corpus gate.
 package main

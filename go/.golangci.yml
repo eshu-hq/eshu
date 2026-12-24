@@ -811,9 +811,6 @@ linters:
       - path: 'internal/collector/repo/git/docs/'
         linters:
           - wrapcheck
-      - path: 'internal/collector/cicdrun/'
-        linters:
-          - wrapcheck
       - path: 'internal/collector/awscloud/awsruntime/'
         linters:
           - wrapcheck

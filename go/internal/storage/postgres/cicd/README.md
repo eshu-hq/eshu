@@ -6,23 +6,22 @@ gap-detection watermark across process restarts and collector replicas.
 ## Purpose
 
 `cicd` (package `cicdstore`) persists one durable watermark per
-`(scope_id, repository)` target: the newest GitHub Actions run ID a claim
-cycle observed, plus the generation and fencing token that wrote it. It
-implements `internal/collector/cicdrun/runwatermark.Store`, and
-`cmd/collector-cicd-run`'s claimed-service wiring is its only production
-caller.
+`(scope_id, repository)` target: the newest CI/CD run ID a claim cycle
+observed, plus the generation and fencing token that wrote it. It owns the
+`WatermarkKey`, `Watermark`, `WatermarkStore`, and `ErrStaleFence` domain types
+after the in-tree `ci_cd_run` collector retired to `eshu-collector-cicd-run`
+(#13257).
 
 It moved out of the postgres root under #6693; the store, DDL constant, and
 schema-SQL accessor kept their exact names.
 
 ## Ownership boundary
 
-This package owns the `cicd_run_watermarks` table's DDL and the
+This package owns the `cicd_run_watermarks` table's DDL, the `WatermarkKey` /
+`Watermark` / `WatermarkStore` / `ErrStaleFence` contract, and the
 `CICDRunWatermarkStore` read/write surface. It does not own the embedded
 bootstrap migration (`migrations/078_cicd_run_watermarks.sql`, owned by the
-sibling `migrations` package) or the `runwatermark.Key` /
-`runwatermark.Watermark` / `runwatermark.Store` domain types (owned by
-`internal/collector/cicdrun/runwatermark`). `TestCICDRunWatermarkSchemaMatchesBootstrapMigration`,
+sibling `migrations` package). `TestCICDRunWatermarkSchemaMatchesBootstrapMigration`,
 which proves this package's DDL constant matches the embedded migration,
 stays in the postgres root because it asserts against root's
 `BootstrapDefinitions` bootstrap registry -- the same placement
@@ -31,19 +30,19 @@ stays in the postgres root because it asserts against root's
 
 ## Exported surface
 
+- `WatermarkKey`, `Watermark`, `WatermarkStore`, and `ErrStaleFence`.
 - `CICDRunWatermarkStore` with `NewCICDRunWatermarkStore(database db.ExecQueryer)`.
 - `Load(ctx, key)` returns the stored watermark for a key regardless of which
   generation wrote it.
 - `Save(ctx, value)` upserts a watermark. Inside one generation, a fencing
-  token strictly older than the stored row's is rejected with
-  `runwatermark.ErrStaleFence`. Across generations, an older run ID is rejected
-  the same way.
+  token strictly older than the stored row's is rejected with `ErrStaleFence`.
+  Across generations, an older run ID is rejected the same way.
 - `EnsureSchema(ctx)` applies the CI/CD run watermark DDL (an idempotent
   convenience; production bootstrap applies the DDL through the embedded
   migration instead).
 - `CICDRunWatermarkSchemaSQL()` returns the DDL text.
 
-Every symbol keeps the exact name, method set, and semantics it had in the
+Every store symbol keeps the exact name, method set, and semantics it had in the
 root package. There are no aliases left behind in root and no forwarding
 wrappers here.
 
@@ -51,24 +50,18 @@ wrappers here.
 
 - `internal/storage/postgres/db` -- `db.ExecQueryer` for the store's database
   handle.
-- `internal/collector/cicdrun/runwatermark` -- `runwatermark.Key`,
-  `runwatermark.Watermark`, `runwatermark.Store`, `runwatermark.ErrStaleFence`.
-- `database/sql`, `context`, `fmt`, `time` -- standard library.
+- `database/sql`, `context`, `errors`, `fmt`, `strconv`, `strings`, `time` --
+  standard library.
 
-Beyond those two, it imports no Eshu package -- not even the postgres root. A
-`cicd` import of root (or of any package that imports root) would create an
-import cycle.
+Beyond `internal/storage/postgres/db`, it imports no Eshu package -- not even
+the postgres root. A `cicd` import of root (or of any package that imports root)
+would create an import cycle.
 
 ## Telemetry
 
-`CICDRunWatermarkStore` emits no metrics or spans of its own. Gap detection
-is observed through `ghactionsruntime`'s existing
-`eshu_dp_ci_cd_run_partial_generations_total{reason="runs_backfill_gap"}` and
-`ci_cd_run.observe` span error recording, which cover both a detected gap and
-a store I/O failure. A failed `Load` fails the claim and records on the observe
-span. A failed or stale `Save` runs after the commit, so it never fails the
-claim: it counts on `eshu_dp_workflow_claim_commit_observer_failures_total` and
-adds the `claimed_generation_commit_observer_failed` span event. A dedicated load/save/stale-fence event counter mirroring
+`CICDRunWatermarkStore` emits no metrics or spans of its own. Callers observe
+store errors and stale-fence refusals through their own collector or workflow
+telemetry. A dedicated load/save/stale-fence event counter mirroring
 `eshu_dp_aws_pagination_checkpoint_events_total` was scoped out of #5429;
 wire one if per-store-operation telemetry becomes necessary.
 
@@ -79,10 +72,10 @@ wire one if per-store-operation telemetry becomes necessary.
   `AWSPaginationCheckpointStore` in the postgres root uses. Across generations it
   must order by numeric `last_run_id`, because each generation's tokens restart
   at 1 (#10063).
-- `Load` must NEVER gain a `generation_id`/`fencing_token` predicate:
-  `ghactionsruntime` reads a PRIOR generation's watermark from a LATER
-  generation's claim to detect a cross-cycle gap, so scoping `Load` to one
-  generation would make gap detection permanently blind.
+- `Load` must NEVER gain a `generation_id`/`fencing_token` predicate: a later
+  generation reads a prior generation's watermark to detect a cross-cycle gap,
+  so scoping `Load` to one generation would make gap detection permanently
+  blind.
 - Keep `migrations/078_cicd_run_watermarks.sql` and
   `CICDRunWatermarkSchemaSQL()` in lockstep; the root-resident
   `TestCICDRunWatermarkSchemaMatchesBootstrapMigration` proves it.

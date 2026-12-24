@@ -12,8 +12,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
-	"github.com/eshu-hq/eshu/go/internal/collector/cicdrun/runwatermark"
 )
 
 func TestCICDRunWatermarkSchemaSQL(t *testing.T) {
@@ -45,9 +43,9 @@ func TestCICDRunWatermarkStoreSaveThenLoadRoundTrips(t *testing.T) {
 		},
 	}
 	store := NewCICDRunWatermarkStore(database)
-	key := runwatermark.Key{ScopeID: "ci-cd:github-actions:example/repo", Repository: "example/repo"}
+	key := WatermarkKey{ScopeID: "ci-cd:github-actions:example/repo", Repository: "example/repo"}
 
-	if err := store.Save(context.Background(), runwatermark.Watermark{
+	if err := store.Save(context.Background(), Watermark{
 		Key: key, LastRunID: "200", GenerationID: "generation-1", FencingToken: 5,
 	}); err != nil {
 		t.Fatalf("Save() error = %v, want nil", err)
@@ -70,7 +68,7 @@ func TestCICDRunWatermarkStoreLoadMissReturnsNotFound(t *testing.T) {
 
 	database := &cicdWatermarkTestDB{}
 	store := NewCICDRunWatermarkStore(database)
-	_, ok, err := store.Load(context.Background(), runwatermark.Key{ScopeID: "scope-1", Repository: "octo/repo"})
+	_, ok, err := store.Load(context.Background(), WatermarkKey{ScopeID: "scope-1", Repository: "octo/repo"})
 	if err != nil {
 		t.Fatalf("Load() error = %v, want nil", err)
 	}
@@ -81,20 +79,20 @@ func TestCICDRunWatermarkStoreLoadMissReturnsNotFound(t *testing.T) {
 
 // TestCICDRunWatermarkStoreSaveRejectsOlderFence proves the store-level
 // fencing guard: a superseded claim (0 rows affected because the SQL WHERE
-// guard blocked the update) must surface runwatermark.ErrStaleFence, the
-// same contract awscloud/checkpoint's Postgres store proves.
+// guard blocked the update) must surface ErrStaleFence, the same contract
+// awscloud/checkpoint's Postgres store proves.
 func TestCICDRunWatermarkStoreSaveRejectsOlderFence(t *testing.T) {
 	t.Parallel()
 
 	database := &cicdWatermarkTestDB{execResults: []sql.Result{cicdWatermarkRowsResult{rowsAffected: 0}}}
 	store := NewCICDRunWatermarkStore(database)
-	err := store.Save(context.Background(), runwatermark.Watermark{
-		Key:          runwatermark.Key{ScopeID: "scope-1", Repository: "octo/repo"},
+	err := store.Save(context.Background(), Watermark{
+		Key:          WatermarkKey{ScopeID: "scope-1", Repository: "octo/repo"},
 		LastRunID:    "100",
 		GenerationID: "generation-1",
 		FencingToken: 2,
 	})
-	if !errors.Is(err, runwatermark.ErrStaleFence) {
+	if !errors.Is(err, ErrStaleFence) {
 		t.Fatalf("Save() error = %v, want ErrStaleFence", err)
 	}
 	if len(database.execs) != 1 {
@@ -118,7 +116,7 @@ func TestCICDRunWatermarkStoreSaveRejectsInvalidWatermark(t *testing.T) {
 	t.Parallel()
 
 	store := NewCICDRunWatermarkStore(&cicdWatermarkTestDB{})
-	if err := store.Save(context.Background(), runwatermark.Watermark{}); err == nil {
+	if err := store.Save(context.Background(), Watermark{}); err == nil {
 		t.Fatalf("Save() error = nil, want validation error")
 	}
 }
@@ -127,8 +125,51 @@ func TestCICDRunWatermarkStoreLoadRejectsInvalidKey(t *testing.T) {
 	t.Parallel()
 
 	store := NewCICDRunWatermarkStore(&cicdWatermarkTestDB{})
-	if _, _, err := store.Load(context.Background(), runwatermark.Key{}); err == nil {
+	if _, _, err := store.Load(context.Background(), WatermarkKey{}); err == nil {
 		t.Fatalf("Load() error = nil, want validation error")
+	}
+}
+
+func TestWatermarkKeyAndValueValidation(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		key  WatermarkKey
+	}{
+		{"missing scope_id", WatermarkKey{Repository: "octo/repo"}},
+		{"missing repository", WatermarkKey{ScopeID: "scope-1"}},
+		{"missing both", WatermarkKey{}},
+	} {
+		if err := tc.key.Validate(); err == nil {
+			t.Errorf("%s: Validate() = nil, want error", tc.name)
+		}
+	}
+	base := Watermark{
+		Key:          WatermarkKey{ScopeID: "scope-1", Repository: "octo/repo"},
+		LastRunID:    "42",
+		GenerationID: "generation-1",
+		FencingToken: 1,
+	}
+	for _, tc := range []struct {
+		name    string
+		mutate  func(Watermark) Watermark
+		wantErr bool
+	}{
+		{"complete", func(w Watermark) Watermark { return w }, false},
+		{"missing last_run_id", func(w Watermark) Watermark { w.LastRunID = ""; return w }, true},
+		{"non-decimal last_run_id", func(w Watermark) Watermark { w.LastRunID = "run-42"; return w }, true},
+		{"missing generation_id", func(w Watermark) Watermark { w.GenerationID = ""; return w }, true},
+		{"non-positive fencing_token", func(w Watermark) Watermark { w.FencingToken = 0; return w }, true},
+		{"negative fencing_token", func(w Watermark) Watermark { w.FencingToken = -1; return w }, true},
+	} {
+		err := tc.mutate(base).Validate()
+		if tc.wantErr && err == nil {
+			t.Errorf("%s: Validate() = nil, want error", tc.name)
+		}
+		if !tc.wantErr && err != nil {
+			t.Errorf("%s: Validate() = %v, want nil", tc.name, err)
+		}
 	}
 }
 
@@ -136,11 +177,11 @@ func TestCICDRunWatermarkStoreRequiresDatabase(t *testing.T) {
 	t.Parallel()
 
 	store := CICDRunWatermarkStore{}
-	key := runwatermark.Key{ScopeID: "scope-1", Repository: "octo/repo"}
+	key := WatermarkKey{ScopeID: "scope-1", Repository: "octo/repo"}
 	if _, _, err := store.Load(context.Background(), key); err == nil {
 		t.Fatalf("Load() error = nil, want database-required error")
 	}
-	err := store.Save(context.Background(), runwatermark.Watermark{
+	err := store.Save(context.Background(), Watermark{
 		Key: key, LastRunID: "1", GenerationID: "g", FencingToken: 1,
 	})
 	if err == nil {
@@ -148,7 +189,7 @@ func TestCICDRunWatermarkStoreRequiresDatabase(t *testing.T) {
 	}
 }
 
-var _ runwatermark.Store = CICDRunWatermarkStore{}
+var _ WatermarkStore = CICDRunWatermarkStore{}
 
 type cicdWatermarkTestDB struct {
 	execs       []cicdWatermarkExec

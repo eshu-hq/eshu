@@ -25,9 +25,8 @@ import (
 //     internal/projector/canonical/oci_registry.go.
 //   - ci_cd_run_correlation -> ci_cd_run. Its intent is triggered by ci.run
 //     evidence (internal/projector/cicd/run/correlation/reducer_intent.go),
-//     emitted by the hosted CI collectors under scope.CollectorCICDRun
-//     (internal/collector/cicdrun/ghactionsruntime and
-//     .../gitlabciruntime).
+//     emitted by the CI/CD run satellite collector under scope.CollectorCICDRun
+//     (eshu-hq/eshu-collector-cicd-run).
 //
 // The values are plain strings so this leaf package does not import the
 // scope package; producer_kinds_test pins them against the scope constants.

@@ -61,7 +61,7 @@ the linked truth. Before you enable a collector family, have a read of
 
 ## Collectors: delivery and work
 
-- [eshu-collector-cicd-run](https://github.com/eshu-hq/eshu-collector-cicd-run) — follows your CI/CD runs and jobs.
+- [eshu-collector-cicd-run](https://github.com/eshu-hq/eshu-collector-cicd-run) — follows your CI/CD runs, jobs, artifacts, and deployments (satellite-hosted through `eshu-collector-component-extension`).
 - [eshu-collector-jira](https://github.com/eshu-hq/eshu-collector-jira) — reads Jira work items.
 - [eshu-collector-pagerduty](https://github.com/eshu-hq/eshu-collector-pagerduty) — reads PagerDuty incidents.
 - [eshu-collector-confluence](https://github.com/eshu-hq/eshu-collector-confluence) — reads your Confluence docs.

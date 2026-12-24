@@ -299,9 +299,6 @@ evidence (No-Regression and No-Observability-Change) for this section lives in
   and optional live configuration source facts for downstream correlation.
 - `observability/tempo` subpackage — live Tempo trace-signal metadata collection for source
   instances, tag names, bounded tag values, and coverage warnings.
-- `cicdrun` subpackage — fixture-backed CI/CD provider normalization and
-  reported-confidence run, job, step, artifact, trigger, environment, and
-  warning fact-envelope construction for the `ci_cd_run` collector family
 - `servicecatalog` subpackage — Backstage, OpsLevel, and Cortex manifest
   normalization for the `service_catalog` collector family. The Git collector
   calls it only for repo-hosted catalog descriptors and emits provenance-only

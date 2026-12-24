@@ -25,7 +25,6 @@ exact binary set on `PATH`.
 | `eshu-bootstrap-data-plane` | `bootstrap-data-plane/` | One-shot data-plane setup |
 | `eshu-collector-git` | `collector-git/` | Local git-collector helper |
 | `eshu-collector-component-extension` | `collector-component-extension/` | Long-running process-backed component extension collector |
-| `eshu-collector-cicd-run` | `collector-cicd-run/` | Long-running hosted GitHub Actions CI/CD run collector |
 | `eshu-collector-document-import` | `collector-document-import/` | One-shot disabled-by-default reviewed-image OCR drain (no deployment) |
 | `eshu-collector-media-import` | `collector-media-import/` | One-shot disabled-by-default QA-tier-only reviewed-audio transcript drain (no deployment) |
 | `eshu-webhook-intake` | `webhook-intake/` | Long-running core intake host for the extracted webhook satellite |
@@ -48,7 +47,6 @@ flowchart LR
   bootstrap -.one-shot.-> reducer
   workflow[workflow-coordinator] --> postgres
   component[collector-component-extension] --> postgres
-  cicd[collector-cicd-run] --> postgres
   intake[webhook-intake host] --> postgres
   localapi[eshu-local-api] --> postgres
   localapi --> graph

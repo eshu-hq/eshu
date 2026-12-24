@@ -24,9 +24,8 @@ kinds:
     - ci.workflow_image_evidence
 producers:
     - id: collector-cicd-run
-      repository: eshu-hq/eshu
-      path: go/internal/collector/cicdrun
-      planned_repository: eshu-hq/eshu-collector-cicd-run
+      repository: eshu-hq/eshu-collector-cicd-run
+      path: .
       authority_mode: core_issued_grant
       kinds:
         - ci.artifact

@@ -66,29 +66,17 @@ func ValidateCICDRunCollectorConfiguration(raw string) error {
 	return nil
 }
 
-// cicdRunProviderGitHubActions and cicdRunProviderGitLabCI mirror
-// go/internal/collector/cicdrun.ProviderGitHubActions/ProviderGitLabCI as
-// plain strings: this package cannot import the collector package (it would
-// be a dependency-direction violation — internal/workflow is imported BY
-// internal/collector, not the reverse), so the provider identifier is
-// duplicated here rather than shared. cicd_run_config_test.go's
-// TestCICDRunCollectorInstanceValidationUsesCICDRunConfig and
-// go/cmd/collector-cicd-run's own provider switch
-// (parseCICDRunRuntimeConfiguration) are what keep the two string sets in
-// sync; a typo in either place fails loudly (an unrecognized provider is
-// rejected, never silently accepted).
+// cicdRunProviderGitHubActions and cicdRunProviderGitLabCI mirror the
+// provider identifiers accepted by the eshu-collector-cicd-run satellite
+// (github_actions, gitlab_ci) as plain strings so workflow validation stays
+// self-contained.
 const (
 	cicdRunProviderGitHubActions = "github_actions"
 	cicdRunProviderGitLabCI      = "gitlab_ci"
 )
 
-// cicdRunAuthModeTokenEnv and cicdRunAuthModeHostMinted mirror
-// go/internal/collector/cicdrun/ghactionsruntime.AuthModeTokenEnv/AuthModeHostMinted
-// as plain strings, for the same dependency-direction reason as the provider
-// constants above: the lane in go/cmd/collector-cicd-run pins the sync
-// behaviorally (its unknown-mode and never-mix tests fail against either
-// side drifting), so a typo here fails loudly instead of silently changing
-// which credential shape a target selects.
+// cicdRunAuthModeTokenEnv and cicdRunAuthModeHostMinted mirror the auth_mode
+// vocabulary accepted by eshu-collector-cicd-run as plain strings.
 const (
 	cicdRunAuthModeTokenEnv   = "token_env"
 	cicdRunAuthModeHostMinted = "host_minted"
@@ -108,9 +96,8 @@ func validateCICDRunTargetConfiguration(target cicdRunTargetConfiguration) error
 	}
 	// GitHub Actions repositories are always exactly "owner/repo" (two
 	// segments); GitLab CI projects may nest under any number of subgroups
-	// ("group/subgroup/project", three or more segments) — see
-	// go/internal/collector/cicdrun/gitlabciruntime's normalizeProjectPath,
-	// which this validation must accept the same shapes as.
+	// ("group/subgroup/project", three or more segments), matching the
+	// eshu-collector-cicd-run satellite's project-path normalization.
 	var repository string
 	if provider == cicdRunProviderGitLabCI {
 		repository = normalizeCICDProjectPath(target.Repository)
@@ -132,12 +119,10 @@ func validateCICDRunTargetConfiguration(target cicdRunTargetConfiguration) error
 	if !cicdRepositoryAllowed(repository, target.AllowedRepositories, provider) {
 		return fmt.Errorf("repository must be listed in allowed_repositories")
 	}
-	// An omitted/zero max_runs is valid here: the runtime collector resolves
-	// it to its own default (10, see defaultMaxRuns in
-	// go/internal/collector/cicdrun/ghactionsruntime/source.go and
-	// go/internal/collector/cicdrun/gitlabciruntime/source.go) rather than
-	// requiring every target config to spell out a limit. Only an explicit
-	// out-of-range value (negative, or above the hard cap) is rejected.
+	// An omitted/zero max_runs is valid here: the satellite collector resolves
+	// it to its own default (10) rather than requiring every target config to
+	// spell out a limit. Only an explicit out-of-range value (negative, or
+	// above the hard cap) is rejected.
 	if target.MaxRuns < 0 || target.MaxRuns > maxCICDRunLimit {
 		return fmt.Errorf("max_runs must be between 0 and %d (0 uses the default of 10)", maxCICDRunLimit)
 	}
@@ -146,8 +131,7 @@ func validateCICDRunTargetConfiguration(target cicdRunTargetConfiguration) error
 	}
 	// max_artifacts is a GitHub-Actions-only bound: GitLab's Jobs API reports
 	// job artifacts inline on the job with no separate paginated endpoint to
-	// bound (see gitlabciruntime's README.md), so it is not required — and
-	// not read — for a gitlab_ci target.
+	// bound, so it is not required — and not read — for a gitlab_ci target.
 	if provider == cicdRunProviderGitHubActions {
 		if target.MaxArtifacts <= 0 || target.MaxArtifacts > maxCICDArtifactLimit {
 			return fmt.Errorf("max_artifacts must be between 1 and %d", maxCICDArtifactLimit)
@@ -254,9 +238,8 @@ func validateCICDURL(field, raw string, requireHTTPS bool) error {
 // providers' allowed-list checks; the caller passes the already
 // provider-normalized candidate ("repository" or "project path") and this
 // re-normalizes each allowed-list entry the SAME way the candidate was
-// normalized, matching go/internal/collector/cicdrun/ghactionsruntime and
-// gitlabciruntime's own validateTarget normalization of AllowedRepositories/
-// AllowedProjectPaths.
+// normalized, matching the eshu-collector-cicd-run satellite's allowlist
+// normalization.
 func cicdRepositoryAllowed(repository string, allowed []string, provider string) bool {
 	for _, value := range allowed {
 		if normalizeCICDRepositoryForProvider(value, provider) == repository {
@@ -304,8 +287,7 @@ func normalizeCICDRepository(repository string) string {
 
 // normalizeCICDProjectPath normalizes a GitLab CI "namespace/project" locator
 // (or "group/subgroup/.../project" for a project nested under any number of
-// subgroups) — at least two "/"-segments, unlike GitHub's exactly two. Mirrors
-// go/internal/collector/cicdrun/gitlabciruntime's normalizeProjectPath.
+// subgroups) — at least two "/"-segments, unlike GitHub's exactly two.
 func normalizeCICDProjectPath(projectPath string) string {
 	trimmed := strings.ToLower(strings.Trim(strings.TrimSpace(projectPath), "/"))
 	trimmed = strings.TrimSuffix(trimmed, ".git")

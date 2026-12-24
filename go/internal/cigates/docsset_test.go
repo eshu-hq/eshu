@@ -16,7 +16,7 @@ func TestIsDocsSetPath(t *testing.T) {
 	t.Parallel()
 	docs := []string{
 		"docs/public/guide.md",
-		"go/cmd/collector-cicd-run/README.md",
+		"go/cmd/collector-git/README.md",
 		"README.md",
 		"CHANGELOG.md",
 		"skill-fragments/operating-standard.md",
@@ -36,7 +36,7 @@ func TestIsDocsSetPath(t *testing.T) {
 		}
 	}
 	code := []string{
-		"go/cmd/collector-cicd-run/main.go",
+		"go/cmd/collector-git/main.go",
 		"go/internal/capabilitycatalog/data/catalog.generated.json",
 		"sdk/go/collector/fixture.json",
 		"specs/ci-images.v1.json",
@@ -296,14 +296,14 @@ func TestLockstepPathsMatchManifest(t *testing.T) {
 
 func TestTriggerMatchesChangedPathKeepsMixedPRsWhole(t *testing.T) {
 	t.Parallel()
-	if !MatchGlob("go/**", "go/cmd/collector-cicd-run/README.md") {
+	if !MatchGlob("go/**", "go/cmd/collector-git/README.md") {
 		t.Fatal("sanity: go/** must still glob-match the README at the matcher level")
 	}
 	gate := Gate{Triggers: []string{"go/**"}}
-	if gateMatchesAnyPath(gate, []string{"go/cmd/collector-cicd-run/README.md"}) {
+	if gateMatchesAnyPath(gate, []string{"go/cmd/collector-git/README.md"}) {
 		t.Fatal("nested markdown alone must not select a go/** gate")
 	}
-	if !gateMatchesAnyPath(gate, []string{"go/cmd/collector-cicd-run/README.md", "go/cmd/collector-cicd-run/main.go"}) {
+	if !gateMatchesAnyPath(gate, []string{"go/cmd/collector-git/README.md", "go/cmd/collector-git/main.go"}) {
 		t.Fatal("a mixed docs+code PR must still select the gate")
 	}
 	docsGate := Gate{Triggers: []string{"go/**", "docs/**/*.md"}}

@@ -69,55 +69,50 @@ on a new App credential.
 
 ## CI/CD Run Collector
 
-The CI/CD run collector selects an enabled, claim-capable `ci_cd_run`
-instance from `ESHU_COLLECTOR_INSTANCES_JSON`. Each target requires
-`provider`, `scope_id`, `repository`, and `allowed_repositories`. GitHub
-Actions targets accept one of three exclusive credential shapes:
-`auth_mode: "token_env"` (the default) resolves `token_env` once at startup;
-`auth_mode: "host_minted"` reads a host-managed `host_token_file` for each
-claim, verifying its `token` and `scope_id` and failing closed if it is stale
-or unreadable; `auth_mode: "github_app"` resolves `github_app_id_env`,
+CI/CD run collection runs from its extracted satellite
+(`eshu-hq/eshu-collector-cicd-run`) hosted through
+`eshu-collector-component-extension` (#13257); the in-tree
+`collector-cicd-run` binary was removed. Each configured `ci_cd_run` target
+requires `provider`, `scope_id`, `repository` (or GitHub `organization`), and
+optional `allowed_repositories`. GitHub Actions targets accept one of three
+exclusive credential shapes: `auth_mode: "token_env"` (the default) resolves
+`token_env` from the satellite environment; `auth_mode: "host_minted"` uses a
+per-claim installation token injected by the component-extension host on the
+request config; `auth_mode: "github_app"` resolves `github_app_id_env`,
 `github_app_installation_id_env`, and `github_app_private_key_env` from private
-pod environment variables and mints one installation token per claim. The
-App installation needs Actions read permission on the target repository.
-GitLab CI retains its `token_env` requirement and ignores GitHub-only fields.
-GitHub `max_jobs` and `max_artifacts` must each be 1–500; `max_runs` is 0–100 with zero taking the
-runtime default. Optional `api_base_url` overrides require HTTPS because the
-runtime sends the bearer token to that endpoint.
+environment variables and mints one installation token per claim. The App
+installation needs Actions read permission on the target repository. GitLab CI
+retains its `token_env` requirement and ignores GitHub-only fields. GitHub
+`max_jobs` and `max_artifacts` must each be 1–500; `max_runs` is 0–100 with
+zero taking the runtime default (10). Optional `api_base_url` overrides require
+HTTPS because the runtime sends the bearer token to that endpoint.
 
-The webhook listener verifies GitHub HMAC signatures for `workflow_run` and
+The webhook intake host verifies GitHub HMAC signatures for `workflow_run` and
 `workflow_job`, then stores their bounded identities in the durable Actions
 inbox. An exact duplicate delivery returns HTTP 202 without changing its
 inbox row; a signed retry that reuses a delivery ID for a different run or job
 returns HTTP 409 and leaves the original row intact. The coordinator admits
-collection only for matching configured GitHub repository scopes. Enable the listener and App credential wiring in the
-deployment configuration; scheduled bounded collection remains the backfill
-path for missed events. An inbox entry only triggers collection: the collector
-fetches authoritative run, job, and artifact metadata and emits only `ci.*`
-source facts. Reducers own graph and correlation truth.
+collection only for matching configured GitHub repository scopes. Enable the
+listener and App credential wiring in the deployment configuration; scheduled
+bounded collection remains the backfill path for missed events. An inbox entry
+only triggers collection: the satellite fetches authoritative run, job,
+artifact, and deployment metadata and emits only `ci.*` source facts. Reducers
+own graph and correlation truth.
 
 Every claim cycle collects the target's most recent runs, one fully
 populated fact-set per run, up to `max_runs` (an omitted or zero `max_runs`
 defaults to 10; the hard cap is 100). Each run's facts are keyed by provider
 run ID, so re-collecting the same window on a later cycle is an idempotent
-upsert at projection rather than requiring a persistent watermark or cursor.
-When the fetched runs page is full — meaning GitHub may have additional runs
-beyond the window `max_runs` bounds — the collector emits a `ci.warning` fact
-with `reason: "runs_truncated"` (mirroring the existing
-`partial_jobs_payload` warning for a truncated jobs page) and increments
-`eshu_dp_ci_cd_run_partial_generations_total{reason="runs_truncated"}`.
-Widening `max_runs` (up to the 100 cap) shrinks the window between
-collection cycles that a single `runs_truncated` warning can span.
+upsert at projection. When the fetched runs page is truncated — meaning GitHub
+may have additional runs beyond the window `max_runs` bounds — the satellite
+emits a `ci.warning` fact with `reason: "runs_truncated"` and marks the
+generation partial. Widening `max_runs` (up to the 100 cap) shrinks the window
+between collection cycles that a single `runs_truncated` warning can span.
 
-| Variable | Default | Read by | Purpose |
-| --- | --- | --- | --- |
-| `ESHU_CICD_RUN_COLLECTOR_INSTANCE_ID` | required when more than one enabled CI/CD run instance exists | collector-cicd-run | Selects the claim-capable `ci_cd_run` instance. |
-| `ESHU_CICD_RUN_POLL_INTERVAL` | `1s` | collector-cicd-run | Delay between empty workflow-claim polls. |
-| `ESHU_CICD_RUN_CLAIM_LEASE_TTL` | `60s` | collector-cicd-run | Lease TTL used when claiming and refreshing work. |
-| `ESHU_CICD_RUN_HEARTBEAT_INTERVAL` | `20s` | collector-cicd-run | Heartbeat interval for active workflow claims. Must be less than the claim lease TTL. |
-| `ESHU_CICD_RUN_COLLECTOR_OWNER_ID` | host/process-derived | collector-cicd-run | Owner label written into workflow claim rows. |
-
+Worker-side claim polling, lease TTL, heartbeat, and host-minted GitHub App
+configuration are owned by `collector-component-extension` (see the
+[Environment Variable Reference](env-registry/collectors-platform.md#collector-component-extension)).
 Static tokens and App private keys must come from private environment variables
-named by the target references. Host-minted tokens come from the scoped
-`host_token_file` read for each claim. Never put resolved values, private repository names,
-run URLs, artifact names, or copied payloads in public files or metric labels.
+named by the target references; never put resolved values, private repository
+names, run URLs, artifact names, or copied payloads in public files or metric
+labels.

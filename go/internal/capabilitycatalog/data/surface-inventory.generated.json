@@ -1831,11 +1831,11 @@
       "category": "collector",
       "name": "ci_cd_run",
       "readiness": "partial",
-      "owner": "internal/collector/cicdrun",
+      "owner": "eshu-hq/eshu-collector-cicd-run",
       "docs": [
         "reference/collector-reducer-readiness.md"
       ],
-      "notes": "Fixture normalizer, reducer correlation, hosted binary, and chart values exist; live target proof for the deployed chart shape is pending.",
+      "notes": "Extracted to the eshu-collector-cicd-run satellite (eshu-hq/eshu-collector-cicd-run, issue #13257) and hosted through eshu-collector-component-extension: the in-tree command, source package, and image build are gone. Fact kinds, webhook-wake planning, reducer correlation, and read surfaces stay core-owned and covered.",
       "collector_contract": {
         "fact_kinds": [
           "ci.artifact",
@@ -1863,11 +1863,12 @@
           "list_ci_cd_run_correlations"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./cmd/collector-cicd-run ./internal/collector/cicdrun ./internal/reducer/... ./internal/query ./internal/mcp -count=1"
+          "cd go \u0026\u0026 go test ./internal/reducer/... ./internal/query ./internal/mcp -count=1",
+          "scripts/verify-fact-kind-registry.sh"
         ],
         "fixture_refs": [
           "docs/public/reference/collector-reducer-readiness.md",
-          "go/internal/collector/cicdrun/testdata"
+          "testdata/cassettes/cicdrun"
         ],
         "truth_profile": "fixture_gated"
       }
@@ -2800,11 +2801,6 @@
     {
       "category": "command",
       "name": "ci-gates",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
-      "name": "collector-cicd-run",
       "readiness": "implemented"
     },
     {

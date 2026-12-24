@@ -32,7 +32,6 @@ var coreScanFiles = []string{
 	"cmd/reducer/producer_activation_wiring.go",
 	"cmd/reducer/relationship_backstop_wiring.go",
 	"cmd/reducer/delegated_admin_wiring.go",
-	"cmd/collector-cicd-run/config.go",
 	"internal/metrics/env/source.go",
 	"internal/collector/claim/store/select.go",
 	"cmd/collector-component-extension/config.go",
