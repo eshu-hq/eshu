@@ -50,3 +50,9 @@ This package is telemetry declarations — see Purpose.
 
 - `go/internal/telemetry/contract/README.md`
 - `go/internal/telemetry/README.md`
+
+## SDK alias ownership
+
+Symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract/thirdparty` for core callers
+(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
+behavior change.

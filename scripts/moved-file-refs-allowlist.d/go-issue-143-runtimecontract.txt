@@ -1,0 +1,5 @@
+# eshu-sdk#143 AC3: synthetic test-script fixture paths. These scripts create
+# temporary fixture repos containing a file at the vacated path on purpose;
+# the path is fixture input, not a reference to the deleted in-tree file.
+scripts/test-agent-hooks.sh:go/internal/telemetry/contract/cicd.go
+scripts/test-verify-collector-authoring-gate.sh:go/internal/telemetry/contract/thirdparty/jira.go

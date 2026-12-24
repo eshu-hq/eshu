@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/tools/go/packages"
+
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -356,6 +358,39 @@ func telemetrySourceFiles(t *testing.T) []telemetrySource {
 	}
 	if !sawContract {
 		t.Fatalf("no Go source found under %s/contract; the contract declarations moved and this scan would be empty", root)
+	}
+	// The MetricDimension* literals moved to the pinned SDK telemetrycontract
+	// packages (eshu-sdk#143 AC3); scan their source from the module cache too
+	// so both audit directions still compare against the real definitions.
+	loaded, loadErr := packages.Load(&packages.Config{
+		Mode: packages.NeedName | packages.NeedFiles,
+		Dir:  ".",
+		Env:  append(os.Environ(), "GOWORK=off"),
+	}, "github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract",
+		"github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract/observability",
+		"github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract/thirdparty")
+	if loadErr != nil {
+		t.Fatalf("load SDK telemetrycontract packages: %v", loadErr)
+	}
+	sdkFiles := 0
+	for _, pkg := range loaded {
+		if len(pkg.Errors) > 0 {
+			t.Fatalf("load SDK telemetrycontract packages: %v", pkg.Errors)
+		}
+		for _, path := range pkg.GoFiles {
+			if strings.HasSuffix(path, "_test.go") {
+				continue
+			}
+			content, readErr := os.ReadFile(path) // #nosec G304 -- path comes from the pinned module cache
+			if readErr != nil {
+				t.Fatalf("read SDK source %s: %v", path, readErr)
+			}
+			files = append(files, telemetrySource{rel: "sdk:" + pkg.PkgPath + "/" + filepath.Base(path), content: string(content)})
+			sdkFiles++
+		}
+	}
+	if sdkFiles == 0 {
+		t.Fatalf("no SDK telemetrycontract source loaded; the dimension scan would miss the moved literals")
 	}
 	return files
 }

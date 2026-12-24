@@ -231,4 +231,7 @@
 // Resource identifiers that may carry sensitive names use SafeResourceLogAttrs
 // before they enter logs, which preserves correlation through a deterministic
 // fingerprint and bounded type fields without copying the raw identifier.
+//
+// Contract and logging leaf symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package telemetry

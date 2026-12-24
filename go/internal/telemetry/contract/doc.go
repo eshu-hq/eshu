@@ -29,4 +29,7 @@
 // longer control registration order — root registration.go's explicit
 // registrationSteps slice does — and are kept only for history and to match
 // the owner-approved target tree.
+//
+// Symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package contract

@@ -15,9 +15,9 @@ the right name when adding a new stage.
 | --- | --- | --- | --- |
 | collector.observe | go/internal/telemetry/contract.go | `eshu_dp_collector_observe_duration_seconds` | span collector |
 | collector.stream | go/internal/telemetry/contract.go | `eshu_dp_collector_observe_duration_seconds` | span collector |
-| collector.claimed_run | go/internal/telemetry/contract/collector_run.go (`SpanCollectorClaimedRun`) | `eshu_dp_workflow_claim_run_duration_seconds` | span collector |
-| collector.snapshot_stage | go/internal/telemetry/contract/collector_stage.go (`SpanCollectorSnapshotStage`) | `eshu_dp_collector_snapshot_stage_duration_seconds` | span collector |
-| bootstrap.collector_cycle | go/internal/telemetry/contract/bootstrap_ingestion.go (`SpanBootstrapCollectorCycle`) | `eshu_dp_bootstrap_pipeline_phase_seconds` | span bootstrap |
+| collector.claimed_run | go/internal/telemetry/contract/sdk_alias.go (`SpanCollectorClaimedRun`) | `eshu_dp_workflow_claim_run_duration_seconds` | span collector |
+| collector.snapshot_stage | go/internal/telemetry/contract/sdk_alias.go (`SpanCollectorSnapshotStage`) | `eshu_dp_collector_snapshot_stage_duration_seconds` | span collector |
+| bootstrap.collector_cycle | go/internal/telemetry/contract/sdk_alias.go (`SpanBootstrapCollectorCycle`) | `eshu_dp_bootstrap_pipeline_phase_seconds` | span bootstrap |
 | scope.assign | go/internal/telemetry/contract.go | `eshu_dp_scope_assign_duration_seconds` | span scope |
 | fact.emit | go/internal/telemetry/contract.go | `eshu_dp_fact_emit_duration_seconds` | span fact |
 | projector.run | go/internal/telemetry/contract.go | `eshu_dp_projector_run_duration_seconds` | span projector |
@@ -54,14 +54,14 @@ the right name when adding a new stage.
 | reducer.iam_can_perform_materialization | go/internal/telemetry/contract.go | `eshu_dp_iam_can_perform_edges_total` | span reducer |
 | reducer.secrets_iam_graph_projection | go/internal/telemetry/contract.go | `eshu_dp_secrets_iam_graph_nodes_written_total` | span reducer |
 | reducer.secrets_iam_trust_chain | go/internal/telemetry/contract.go | `eshu_dp_secrets_iam_reducer_trust_chains_total` | span reducer |
-| reducer.advisory_catalog_rollup | go/internal/telemetry/contract/supply_chain.go (`SpanReducerAdvisoryCatalogRollup`) | `eshu_dp_advisory_catalog_rollup_runs_total`, `eshu_dp_advisory_catalog_rollup_duration_seconds` | span reducer |
-| content_search_index.finalize | go/internal/telemetry/contract/content_search_index_finalize.go (`SpanContentSearchIndexFinalize`) | `eshu_dp_content_search_index_finalize_runs_total`, `eshu_dp_content_search_index_finalize_duration_seconds`, `eshu_dp_content_search_index_finalize_last_success_unixtime` | span reducer |
+| reducer.advisory_catalog_rollup | go/internal/telemetry/contract/sdk_alias.go (`SpanReducerAdvisoryCatalogRollup`) | `eshu_dp_advisory_catalog_rollup_runs_total`, `eshu_dp_advisory_catalog_rollup_duration_seconds` | span reducer |
+| content_search_index.finalize | go/internal/telemetry/contract/sdk_alias.go (`SpanContentSearchIndexFinalize`) | `eshu_dp_content_search_index_finalize_runs_total`, `eshu_dp_content_search_index_finalize_duration_seconds`, `eshu_dp_content_search_index_finalize_last_success_unixtime` | span reducer |
 | canonical.write | go/internal/telemetry/contract.go | `eshu_dp_canonical_write_duration_seconds` | span canonical |
 | canonical.projection | go/internal/telemetry/contract.go | `eshu_dp_canonical_projection_duration_seconds` | span canonical |
 | canonical.retract | go/internal/telemetry/contract.go | `eshu_dp_canonical_projection_duration_seconds` | span canonical |
 | ingestion.evidence_discovery | go/internal/telemetry/contract.go | `eshu_dp_evidence_facts_discovered_total` | span ingestion |
-| ingestion.commit.claim_fence | go/internal/telemetry/contract/ingestion_claim_fence.go (`SpanIngestionCommitClaimFence`) | `eshu_dp_ingestion_claim_fence_rejections_total`, `eshu_dp_ingestion_commit_pin_slack_seconds` | span ingestion |
-| workflow.work_items.stats_analyze | go/internal/telemetry/contract/workflow_claim_stats.go (`SpanWorkflowWorkItemsStatsAnalyze`) | `eshu_dp_workflow_work_items_stats_analyze_total` | span workflow |
+| ingestion.commit.claim_fence | go/internal/telemetry/contract/sdk_alias.go (`SpanIngestionCommitClaimFence`) | `eshu_dp_ingestion_claim_fence_rejections_total`, `eshu_dp_ingestion_commit_pin_slack_seconds` | span ingestion |
+| workflow.work_items.stats_analyze | go/internal/telemetry/contract/sdk_alias.go (`SpanWorkflowWorkItemsStatsAnalyze`) | `eshu_dp_workflow_work_items_stats_analyze_total` | span workflow |
 | iac_reachability.materialize | go/internal/telemetry/contract.go | `eshu_dp_iac_reachability_materialization_duration_seconds` | span IaC |
 | reducer.sql_relationship_materialization | go/internal/telemetry/contract.go | `eshu_dp_postgres_query_duration_seconds` | span reducer |
 | reducer.inheritance_materialization | go/internal/telemetry/contract.go | `eshu_dp_postgres_query_duration_seconds` | span reducer |
@@ -69,7 +69,7 @@ the right name when adding a new stage.
 | reducer.code_import_repo_edge | go/internal/telemetry/contract.go | `eshu_dp_code_import_repo_edges_total` | span reducer |
 | shared_acceptance.lookup | go/internal/telemetry/contract.go | `eshu_dp_shared_acceptance_lookup_duration_seconds` | span shared acceptance |
 | shared_acceptance.upsert | go/internal/telemetry/contract.go | `eshu_dp_shared_acceptance_upsert_duration_seconds` | span shared acceptance |
-| query.* (handler spans) | go/internal/telemetry/contract.go (`SpanQuery*` block), go/internal/telemetry/contract/z_observability_coverage.go | `eshu_dp_api_request_duration_seconds` | span query |
+| query.* (handler spans) | go/internal/telemetry/contract.go (`SpanQuery*` block), go/internal/telemetry/contract/sdk_alias.go | `eshu_dp_api_request_duration_seconds` | span query |
 | tfstate.collector.* (claim/parse/emit) | go/internal/telemetry/contract.go | `eshu_dp_tfstate_snapshots_observed_total`, `eshu_dp_tfstate_resources_emitted_total`, `eshu_dp_tfstate_outputs_emitted_total`, `eshu_dp_tfstate_modules_emitted_total`, `eshu_dp_tfstate_warnings_emitted_total`, `eshu_dp_tfstate_redactions_applied_total`, `eshu_dp_tfstate_s3_conditional_get_not_modified_total`, `eshu_dp_tfstate_parse_duration_seconds` | span tfstate |
 | webhook.handle / webhook.store | go/internal/telemetry/contract.go, go/internal/webhook/intake/spans.go | `eshu_dp_webhook_request_duration_seconds`, `eshu_dp_webhook_store_duration_seconds` | span webhook |
 | oci_registry.scan / oci_registry.api_call | go/internal/telemetry/contract.go | `eshu_dp_oci_registry_scan_duration_seconds` | span OCI |

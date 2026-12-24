@@ -124,7 +124,6 @@ func TestSeverityNumberMapping(t *testing.T) {
 		logFn    func(*slog.Logger, context.Context)
 		expected float64
 	}{
-		{"DEBUG maps to 5", func(l *slog.Logger, ctx context.Context) { l.DebugContext(ctx, "d") }, 5},
 		{"INFO maps to 9", func(l *slog.Logger, ctx context.Context) { l.InfoContext(ctx, "i") }, 9},
 		{"WARN maps to 13", func(l *slog.Logger, ctx context.Context) { l.WarnContext(ctx, "w") }, 13},
 		{"ERROR maps to 17", func(l *slog.Logger, ctx context.Context) { l.ErrorContext(ctx, "e") }, 17},
@@ -146,13 +145,10 @@ func TestSeverityNumberMapping(t *testing.T) {
 			b, err := NewBootstrap("test-service")
 			require.NoError(t, err)
 
-			handler := slog.NewJSONHandler(&buf, &slog.HandlerOptions{
-				Level:       slog.LevelDebug,
-				ReplaceAttr: unifiedReplaceAttr,
-			})
-			tracingHandler := &TraceHandler{inner: handler}
-			logger := slog.New(tracingHandler)
-			_ = b // bootstrap not needed for this sub-test
+			// NewLoggerWithWriter logs at Info and above; the DEBUG severity
+			// mapping is covered white-box in the SDK telemetrycontract tests
+			// (eshu-sdk#143 AC3).
+			logger := NewLoggerWithWriter(b, "api", "api", &buf)
 
 			tc.logFn(logger, ctx)
 
@@ -235,23 +231,17 @@ func TestAcceptanceStaleCountAttr(t *testing.T) {
 func TestTraceHandlerWithAttrs(t *testing.T) {
 	var buf bytes.Buffer
 
-	handler := slog.NewJSONHandler(&buf, &slog.HandlerOptions{
-		Level:       slog.LevelInfo,
-		ReplaceAttr: unifiedReplaceAttr,
-	})
-	tracingHandler := &TraceHandler{inner: handler}
+	b, err := NewBootstrap("test-service")
+	require.NoError(t, err)
 
-	// Add attributes via WithAttrs
-	withAttrs := tracingHandler.WithAttrs([]slog.Attr{
+	logger := NewLoggerWithWriter(b, "api", "api", &buf).With(
 		slog.String("request_id", "req-123"),
-	})
-
-	logger := slog.New(withAttrs)
+	)
 	logger.Info("test message")
 
 	output := buf.String()
 	var logEntry map[string]interface{}
-	err := json.Unmarshal([]byte(output), &logEntry)
+	err = json.Unmarshal([]byte(output), &logEntry)
 	require.NoError(t, err)
 
 	assert.Equal(t, "req-123", logEntry["request_id"])
@@ -289,14 +279,10 @@ func TestFailureClassAttr(t *testing.T) {
 func TestTraceHandlerWithGroup(t *testing.T) {
 	var buf bytes.Buffer
 
-	handler := slog.NewJSONHandler(&buf, &slog.HandlerOptions{
-		Level:       slog.LevelInfo,
-		ReplaceAttr: unifiedReplaceAttr,
-	})
-	tracingHandler := &TraceHandler{inner: handler}
+	b, err := NewBootstrap("test-service")
+	require.NoError(t, err)
 
-	grouped := tracingHandler.WithGroup("test_group")
-	logger := slog.New(grouped)
+	logger := NewLoggerWithWriter(b, "api", "api", &buf).WithGroup("test_group")
 	logger.Info("test message", slog.String("inner_key", "inner_value"))
 
 	output := buf.String()
