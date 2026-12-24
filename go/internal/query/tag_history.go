@@ -73,10 +73,9 @@ type TagHistoryHandler struct {
 	Neo4j   GraphQuery
 	Profile QueryProfile
 	// Cursors seals and opens the continuation token: the deployment DEK
-	// (*secretcrypto.Keyring, ESHU_AUTH_SECRET_ENC_KEY(_FILE)), wired in
-	// cmd/eshu-local-api/wiring.go behind an explicit non-nil guard (a nil *Keyring in
-	// this interface is a NON-nil Sealer that panics on first use; the
-	// removed MCP entrypoint wired it the same way, eshu-hq/eshu#9670).
+	// (*secretcrypto.Keyring, ESHU_AUTH_SECRET_ENC_KEY(_FILE)), wired by
+	// API runtimes behind an explicit non-nil guard (a nil *Keyring in
+	// this interface is a NON-nil Sealer that panics on first use).
 	//
 	// Nil means no DEK is configured. Grant-filtered paging then fails closed
 	// per taghistory.Sealer; callers with nothing withheld are unaffected.

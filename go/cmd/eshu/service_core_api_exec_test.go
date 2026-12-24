@@ -11,20 +11,19 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// TestRunAPIStartExecsCoreAPIWithAddr proves the `eshu api start` delegate is
-// the pool-owner core binary, with the CLI's --host/--port carried on the
-// --addr flag eshu-core-api actually reads (it takes no ESHU_API_ADDR env).
-func TestRunAPIStartExecsCoreAPIWithAddr(t *testing.T) {
+// TestRunAPIStartExecsAPIWithAddr proves the `eshu api start` delegate is
+// the eshu-api binary, with the CLI's --host/--port carried on --addr.
+func TestRunAPIStartExecsAPIWithAddr(t *testing.T) {
 	t.Setenv("ESHU_API_ADDR", "")
 
 	restore, calls := stubServiceRuntime()
 	defer restore()
 	calls.inheritEnv = true
 
-	const resolved = "/tmp/eshu-core-api"
+	const resolved = "/tmp/eshu-api"
 	calls.lookPath = func(binary string) (string, error) {
-		if binary != "eshu-core-api" {
-			t.Fatalf("LookPath(%q), want eshu-core-api", binary)
+		if binary != "eshu-api" {
+			t.Fatalf("LookPath(%q), want eshu-api", binary)
 		}
 		return resolved, nil
 	}
@@ -50,26 +49,26 @@ func TestRunAPIStartExecsCoreAPIWithAddr(t *testing.T) {
 	if calls.binary != resolved {
 		t.Fatalf("exec binary = %q, want %q", calls.binary, resolved)
 	}
-	if len(calls.args) == 0 || calls.args[0] != "eshu-core-api" {
-		t.Fatalf("exec argv[0] = %#v, want eshu-core-api", calls.args)
+	if len(calls.args) == 0 || calls.args[0] != "eshu-api" {
+		t.Fatalf("exec argv[0] = %#v, want eshu-api", calls.args)
 	}
 	assertArgValue(t, calls.args, "--addr", "127.0.0.1:9090")
 	assertEnvValue(t, calls.env, "ESHU_API_ADDR", "127.0.0.1:9090")
 }
 
-// TestRunServeStartExecsCoreAPIWithAddr proves the `eshu serve start`
-// delegate is the same pool-owner core binary with the same --addr wiring.
-func TestRunServeStartExecsCoreAPIWithAddr(t *testing.T) {
+// TestRunServeStartExecsAPIWithAddr proves the `eshu serve start`
+// delegate is the same eshu-api binary with the same --addr wiring.
+func TestRunServeStartExecsAPIWithAddr(t *testing.T) {
 	t.Setenv("ESHU_API_ADDR", "")
 
 	restore, calls := stubServiceRuntime()
 	defer restore()
 	calls.inheritEnv = true
 
-	const resolved = "/tmp/eshu-core-api"
+	const resolved = "/tmp/eshu-api"
 	calls.lookPath = func(binary string) (string, error) {
-		if binary != "eshu-core-api" {
-			t.Fatalf("LookPath(%q), want eshu-core-api", binary)
+		if binary != "eshu-api" {
+			t.Fatalf("LookPath(%q), want eshu-api", binary)
 		}
 		return resolved, nil
 	}
@@ -95,16 +94,16 @@ func TestRunServeStartExecsCoreAPIWithAddr(t *testing.T) {
 	if calls.binary != resolved {
 		t.Fatalf("exec binary = %q, want %q", calls.binary, resolved)
 	}
-	if len(calls.args) == 0 || calls.args[0] != "eshu-core-api" {
-		t.Fatalf("exec argv[0] = %#v, want eshu-core-api", calls.args)
+	if len(calls.args) == 0 || calls.args[0] != "eshu-api" {
+		t.Fatalf("exec argv[0] = %#v, want eshu-api", calls.args)
 	}
 	assertArgValue(t, calls.args, "--addr", "127.0.0.1:9091")
 	assertEnvValue(t, calls.env, "ESHU_API_ADDR", "127.0.0.1:9091")
 }
 
-// TestRunAPIStartCoreAPIMissingFromPath proves a missing core binary fails
+// TestRunAPIStartAPIMissingFromPath proves a missing API binary fails
 // before any exec, naming the binary the operator must install.
-func TestRunAPIStartCoreAPIMissingFromPath(t *testing.T) {
+func TestRunAPIStartAPIMissingFromPath(t *testing.T) {
 	restore, calls := stubServiceRuntime()
 	defer restore()
 	calls.lookPath = func(string) (string, error) {
@@ -116,14 +115,14 @@ func TestRunAPIStartCoreAPIMissingFromPath(t *testing.T) {
 	}
 
 	err := runAPIStart(newAPIStartTestCommand(), nil)
-	if err == nil || !strings.Contains(err.Error(), "eshu-core-api") {
-		t.Fatalf("runAPIStart() error = %v, want eshu-core-api complaint", err)
+	if err == nil || !strings.Contains(err.Error(), "eshu-api") {
+		t.Fatalf("runAPIStart() error = %v, want eshu-api complaint", err)
 	}
 }
 
-// TestRunServeStartCoreAPIMissingFromPath proves a missing core binary fails
+// TestRunServeStartAPIMissingFromPath proves a missing API binary fails
 // the serve delegate before any exec, mirroring the api-delegate coverage.
-func TestRunServeStartCoreAPIMissingFromPath(t *testing.T) {
+func TestRunServeStartAPIMissingFromPath(t *testing.T) {
 	restore, calls := stubServiceRuntime()
 	defer restore()
 	calls.lookPath = func(string) (string, error) {
@@ -135,8 +134,8 @@ func TestRunServeStartCoreAPIMissingFromPath(t *testing.T) {
 	}
 
 	err := runServeStart(newServeStartTestCommand(), nil)
-	if err == nil || !strings.Contains(err.Error(), "eshu-core-api") {
-		t.Fatalf("runServeStart() error = %v, want eshu-core-api complaint", err)
+	if err == nil || !strings.Contains(err.Error(), "eshu-api") {
+		t.Fatalf("runServeStart() error = %v, want eshu-api complaint", err)
 	}
 }
 

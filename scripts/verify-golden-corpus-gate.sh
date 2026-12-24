@@ -377,11 +377,11 @@ golden_aggregate_counts_oracle="${log_dir}/persisted-aggregate-counts.json"
 	die "persisted aggregate-count oracle failed"
 golden_aggregate_counts_capture "${golden_aggregate_counts_oracle}"
 
-# #11513 (refs #11456/#11467/#11514): core-api on Neo4j, eshu-local-api on
-# NornicDB; either serves GATE_API_PORT, so the MCP core-base-url is unchanged.
+# Query truth runs through the pinned eshu-api satellite on Neo4j (#13260),
+# serving GATE_API_PORT so the MCP core-base-url is unchanged.
 golden_metrics_source_start
 golden_ask_source_start
-# Resweep (#10880) plus backend-split query shell (#11513).
+# Resweep (#10880) plus query shell.
 start_api_with_winners_resweep
 
 log "B-7 suppression producer truth: B-expired -> hidden -> A-expired"

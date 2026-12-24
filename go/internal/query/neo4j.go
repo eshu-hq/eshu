@@ -58,11 +58,8 @@ func newCodeGraphReader(driver codeGraphDriver, database string, options ...Neo4
 }
 
 // GraphConfigured reports whether r has a live driver or session factory
-// wired, as opposed to merely being a non-nil *Neo4jReader. NewNeo4jReader is
-// called unconditionally by cmd/eshu-local-api/wiring.go (the removed MCP entrypoint
-// did the same; eshu-hq/eshu#9670), even when openQueryGraph returns a nil
-// driver for local_lightweight or ESHU_DISABLE_NEO4J=true
-// (cmd/eshu-local-api/wiring_graph.go), so a driverless
+// wired, as opposed to merely being a non-nil *Neo4jReader. NewNeo4jReader can
+// be constructed with a nil driver when ESHU_DISABLE_NEO4J=true, so a driverless
 // *Neo4jReader is a normal production shape, not a test-only edge case. A
 // caller comparing a GraphQuery field to nil cannot detect this; it must ask
 // GraphConfigured instead (#5761 F1). A nil receiver reports false rather

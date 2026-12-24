@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Command eshu-core-api is the Wave-6 core serving binary (step-3 gating
-// ruling D1). It serves the full forwarded query surface from stores
-// directly: flag parsing, store wiring, and ListenAndServe only. Route
-// registration, the auth middleware chain, and handler wiring live in
-// go/internal/query (serve.go); this package mounts only the
-// import-cycle-forced extras (CLI-support handlers, the service-intelligence
-// report, and the ask engine) on the constructor's bare mux.
-//
-// One-way no-loop invariant (ruling D3): this binary takes no
-// --core-base-url flag and never dials any API backend. Traffic flows one
-// way, satellite into this Service. The satellite keeps its own
-// --core-base-url flag; pointing this binary at itself or at another API
-// origin is not possible by construction.
+// Command eshu-core-api is the headless core lifecycle and commit-intake
+// binary. It opens bounded Postgres and telemetry only, seeds bootstrap
+// identities and declarative providers, runs optional OIDC session refresh,
+// serves POST /workflow.v1/CommitClaimFacts on ESHU_COMMIT_LISTEN when
+// configured, and exposes only GET /health, GET /readyz (Postgres ping), and
+// /metrics on --addr.
 package main
 
 import (
@@ -23,6 +16,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -32,10 +26,9 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
-	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/askwiring"
 	"github.com/eshu-hq/eshu/go/internal/core/auth"
 	"github.com/eshu-hq/eshu/go/internal/invariant"
 	"github.com/eshu-hq/eshu/go/internal/query"
@@ -53,11 +46,9 @@ const (
 
 // coreStores bundles the long-lived backend handles serve opens once.
 type coreStores struct {
-	postgres    *sql.DB
-	graphDriver neo4jdriver.DriverWithContext
-	graphConfig internalruntime.Neo4jConfig
-	telemetry   *telemetry.Providers
-	shutdown    func()
+	postgres  *sql.DB
+	telemetry *telemetry.Providers
+	shutdown  func()
 }
 
 // openCorePostgres opens core-api's bounded Postgres pool (#12064) so driver
@@ -71,13 +62,12 @@ func openCorePostgres(
 	return internalruntime.OpenBoundedPostgres(ctx, getenv, logger)
 }
 
-// openCoreStores bootstraps telemetry and opens Postgres and, when openGraph
-// is true, the pinned Neo4j driver. The caller owns the returned cleanup.
+// openCoreStores bootstraps telemetry and opens bounded Postgres. The caller
+// owns the returned cleanup.
 func openCoreStores(
 	ctx context.Context,
 	getenv func(string) string,
 	logger *slog.Logger,
-	openGraph bool,
 ) (*coreStores, error) {
 	bootstrap, err := telemetry.NewBootstrap("eshu-core-api")
 	if err != nil {
@@ -92,35 +82,13 @@ func openCoreStores(
 		_ = providers.Shutdown(context.Background())
 		return nil, fmt.Errorf("open postgres: %w", err)
 	}
-	var (
-		driver   neo4jdriver.DriverWithContext
-		neo4jCfg internalruntime.Neo4jConfig
-	)
-	if openGraph {
-		driver, neo4jCfg, err = internalruntime.OpenNeo4jDriver(ctx, getenv)
-		if err != nil {
-			_ = rawDB.Close()
-			_ = providers.Shutdown(context.Background())
-			return nil, fmt.Errorf("open neo4j driver: %w", err)
-		}
-		logger.Info("backends connected",
-			telemetry.EventAttr("runtime.backends.connected"),
-			slog.String("neo4j_uri", neo4jCfg.URI),
-			slog.String("neo4j_database", neo4jCfg.DatabaseName))
-	} else {
-		logger.Info("backends connected",
-			telemetry.EventAttr("runtime.backends.connected"),
-			slog.Bool("graph_skipped", true))
-	}
+	logger.Info("backends connected",
+		telemetry.EventAttr("runtime.backends.connected"),
+		slog.Bool("graph_skipped", true))
 	return &coreStores{
-		postgres:    rawDB,
-		graphDriver: driver,
-		graphConfig: neo4jCfg,
-		telemetry:   providers,
+		postgres:  rawDB,
+		telemetry: providers,
 		shutdown: func() {
-			if driver != nil {
-				_ = driver.Close(context.Background())
-			}
 			_ = rawDB.Close()
 			_ = providers.Shutdown(context.Background())
 		},
@@ -133,25 +101,6 @@ func (s *coreStores) close() {
 		return
 	}
 	s.shutdown()
-}
-
-// coreDeferredHandler holds the fully-wrapped handler for the ask engine's
-// in-process runner. The engine is built before the final handler exists;
-// Set installs it once the auth chain is wrapped.
-type coreDeferredHandler struct {
-	next http.Handler
-}
-
-// Set installs the final handler.
-func (h *coreDeferredHandler) Set(next http.Handler) { h.next = next }
-
-// ServeHTTP dispatches through the installed handler.
-func (h *coreDeferredHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if h.next == nil {
-		http.Error(w, "core api is starting", http.StatusServiceUnavailable)
-		return
-	}
-	h.next.ServeHTTP(w, r)
 }
 
 func main() {
@@ -190,248 +139,138 @@ func printCoreAPIVersion(stderr *os.File) {
 	_, _ = fmt.Fprintln(stderr, "eshu-core-api dev")
 }
 
-// serve wires stores, mounts the surface, and runs ListenAndServe until the
-// process context ends.
-// coreRuntimeConfig parses the required runtime posture: query profile and
-// pinned Neo4j backend. Anything else fails startup before stores open.
-func coreRuntimeConfig(getenv func(string) string) (query.QueryProfile, query.GraphBackend, error) {
-	profile, err := query.ParseQueryProfile(strings.TrimSpace(getenv("ESHU_QUERY_PROFILE")))
-	if err != nil {
-		return "", "", fmt.Errorf("parse ESHU_QUERY_PROFILE: %w", err)
-	}
-	if profile == "" {
-		profile = query.ProfileProduction
-	}
-	backend, err := query.ParseGraphBackend(strings.TrimSpace(getenv("ESHU_GRAPH_BACKEND")))
-	if err != nil {
-		return "", "", fmt.Errorf("parse ESHU_GRAPH_BACKEND: %w", err)
-	}
-	if backend != query.GraphBackendNeo4j {
-		return "", "", fmt.Errorf("eshu-core-api requires the pinned Neo4j backend (ESHU_GRAPH_BACKEND=neo4j), got %q", backend)
-	}
-	return profile, backend, nil
-}
-
-// adminProofExternalFromEnv reports whether the core mux leaves the
-// apilib-owned proof-read routes (the shared-projection tuning report and
-// the work-items query) unmounted for an external apilib host to serve.
-// Only the exact value "1" opts out; every other value keeps every admin
-// route mounted in core.
-func adminProofExternalFromEnv(getenv func(string) string) bool {
-	return strings.TrimSpace(getenv("ESHU_CORE_ADMIN_PROOF_EXTERNAL")) == "1"
-}
-
+// serve runs eshu-core-api in its sole headless mode: bounded Postgres and
+// telemetry, admin bootstrap seeding and declarative provider reconciliation,
+// OIDC session refresh, the optional :8089 CommitClaimFacts listener, and
+// GET /health, GET /readyz (Postgres ping), and /metrics on addr.
 func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger, addr string) error {
-	if apiHTTPDisabledFromEnv(getenv) {
-		return serveHTTPDisabled(ctx, getenv, logger, addr)
-	}
-	return serveFullAPI(ctx, getenv, logger, addr)
-}
-
-func serveFullAPI(ctx context.Context, getenv func(string) string, logger *slog.Logger, addr string) error {
-	profile, backend, err := coreRuntimeConfig(getenv)
-	if err != nil {
-		return err
-	}
-
-	// Differential capture opens before any datastore so a half-configured
-	// capture fails closed here instead of serving uncaptured.
-	captureSession, err := openCoreCapture(getenv, logger)
-	if err != nil {
-		return err
-	}
-	defer closeCoreCapture(captureSession, logger)
-
-	stores, err := openCoreStores(ctx, getenv, logger, true)
+	stores, err := openCoreStores(ctx, getenv, logger)
 	if err != nil {
 		return err
 	}
 	defer stores.close()
 	rawDB := stores.postgres
-	driver := stores.graphDriver
-	neo4jCfg := stores.graphConfig
+	providers := stores.telemetry
 
-	apiKey, err := internalruntime.ResolveAPIKey(getenv)
-	if err != nil {
-		return fmt.Errorf("resolve api key: %w", err)
-	}
 	instruments, err := telemetry.NewInstruments(otel.Meter(telemetry.DefaultSignalName))
 	if err != nil {
 		return fmt.Errorf("register query instruments: %w", err)
 	}
 	invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))
-	graphReader := newCoreGraphReader(driver, neo4jCfg.DatabaseName, logger, instruments, captureSession)
 
 	auditStore := query.CoreGovernanceAuditStore(rawDB, instruments, logger)
 	appender := query.CoreGovernanceAuditAppender(auditStore)
-
-	scopedAuth, err := auth.BuildScopedTokenChain(ctx, auth.ScopedTokenDeps{
-		Getenv:      getenv,
-		DB:          rawDB,
-		Instruments: instruments,
-		Logger:      logger,
-		APIKey:      apiKey,
-		// HTTPClient serves OIDC bearer discovery and JWKS fetches only. Same
-		// status-quo-ante posture as ProbeHTTPClient and LoginHTTPClient below:
-		// a plain 15-second client with no dial guard adopted yet. Passing nil
-		// fails startup when ESHU_AUTH_RESOURCE_URI is configured.
-		HTTPClient: &http.Client{Timeout: 15 * time.Second},
-	})
-	if err != nil {
-		return err
-	}
-
-	governance := query.GovernanceStatusConfigFromEnv(getenv, apiKey != "")
-	cookieSecure, err := query.ValidateCookieSecureMode(strings.TrimSpace(getenv(query.CookieSecureModeEnv)))
-	if err != nil {
-		return fmt.Errorf("configure cookie secure mode: %w", err)
-	}
-	bootstrapMode, err := auth.LoadBootstrapMode(getenv)
-	if err != nil {
-		return fmt.Errorf("configure setup wizard: %w", err)
-	}
-	componentPolicy := componentPolicyFromCoreEnv(getenv)
-
-	authWiring, err := auth.BuildWiring(auth.Deps{
-		Getenv:          getenv,
-		DB:              rawDB,
-		Instruments:     instruments,
-		CookieSecure:    cookieSecure,
-		BootstrapMode:   bootstrapMode,
-		GovernanceAudit: auditStore,
-		Logger:          logger,
-		// ProbeHTTPClient serves provider connection-test probes only.
-		// This host has not yet adopted a dial guard: the plain client is
-		// status-quo-ante (15s matches the slowest prior probe timeout),
-		// and a core-side guard is tracked as a follow-up. Passing nil
-		// would silently disable test-connection/enable (503).
-		ProbeHTTPClient: &http.Client{Timeout: 15 * time.Second},
-		// LoginHTTPClient serves OIDC/GitHub login egress only. Same
-		// status-quo-ante posture as the probe client above: a plain
-		// 15-second client with no dial guard adopted yet. Passing nil
-		// would silently disable OIDC and GitHub login (503).
-		LoginHTTPClient: &http.Client{Timeout: 15 * time.Second},
-	})
-	if err != nil {
-		return fmt.Errorf("wire auth handlers: %w", err)
-	}
 
 	if err := seedCoreIdentities(ctx, rawDB, getenv, instruments, logger, appender); err != nil {
 		return err
 	}
 
-	// The ask engine dispatches inner tool calls through the fully-wrapped
-	// handler; install it once built below.
-	inner := &coreDeferredHandler{}
-	askResult := askwiring.BuildAskHandler(getenv, inner, apiKey, logger)
-	posture := askwiring.BuildNarrationPosture(getenv, askResult.AdapterReady())
-
-	metricsSource, err := newCoreMetricsSource(getenv)
-	if err != nil {
-		return fmt.Errorf("resolve metrics time-series source: %w", err)
-	}
-
-	readImpactFromWinners := resolveSupplyChainImpactWinnersRead(getenv, logger)
-
-	deps := query.CoreServeDeps{
-		DB:                        rawDB,
-		Graph:                     graphReader,
-		GraphVerify:               driver.VerifyConnectivity,
-		GraphDriven:               true,
-		GraphBackend:              backend,
-		Metrics:                   metricsSource,
-		Profile:                   profile,
-		APIKey:                    apiKey,
-		ScopedTokenResolver:       scopedAuth.Resolver,
-		BrowserSessionResolver:    auth.NewBrowserSessionResolver(rawDB, instruments),
-		AuthEnforcementConfigured: scopedAuth.EnforcementConfigured,
-		Governance:                governance,
-		GovernanceAudit:           appender,
-		ComponentHome:             strings.TrimSpace(getenv("ESHU_COMPONENT_HOME")),
-		ComponentPolicy:           componentPolicy,
-		CookieSecure:              cookieSecure,
-		BootstrapMode:             bootstrapMode,
-		Getenv:                    getenv,
-		Instruments:               instruments,
-		Logger:                    logger,
-		NarrationPosture:          posture,
-		Auth:                      authWiring,
-		AdminProofExternal:        adminProofExternalFromEnv(getenv),
-		ExtraMounts: []func(*http.ServeMux, *query.APIRouter){
-			mountCoreCLISupport,
-			mountCoreServiceIntelligence(rawDB, logger, readImpactFromWinners, instruments),
-			mountCoreAsk(askResult.Handler),
-			mountCoreMetrics(stores.telemetry.PrometheusHandler),
-		},
-	}
-	mux, err := query.NewCoreServeMux(deps)
-	if err != nil {
-		return fmt.Errorf("build serving mux: %w", err)
-	}
-	inner.Set(mux)
-
-	handler := http.Handler(mux)
-	if limiter := auth.NewOIDCRateLimiter(getenv, instruments); limiter != nil {
-		handler = limiter.Middleware(handler)
-	}
-	handler = wrapCoreAPIMiddleware(handler, readCoreSunsetDate(getenv))
-
-	if err := startCoreOIDCSessionRefresh(ctx, getenv, rawDB, instruments, logger); err != nil {
-		return err
-	}
-
-	// The commit listener drains on the child context: a primary failure
-	// stops it via stopListener, and a process signal stops it via the
-	// parent ctx. joinCoreServers owns both directions.
 	listenerCtx, stopListener := context.WithCancel(ctx)
 	defer stopListener()
+
+	if err := startCoreOIDCSessionRefresh(listenerCtx, getenv, rawDB, instruments, logger); err != nil {
+		return err
+	}
 
 	commitErrCh, err := startCoreCommitListener(listenerCtx, getenv, rawDB, instruments, logger)
 	if err != nil {
 		return err
 	}
 
-	server := newCoreAPIServer(addr, handler)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		stopListener()
+		_ = awaitCommitResult(commitErrCh)
+		return fmt.Errorf("listen %s: %w", addr, err)
+	}
+
+	handler := newCoreProbeMetricsMux(rawDB, providers.PrometheusHandler)
+	server := newCoreAPIServer(ln.Addr().String(), handler)
 	logger.Info("core api listening",
-		telemetry.EventAttr("runtime.server.listening"), slog.String("addr", addr))
+		telemetry.EventAttr("runtime.server.listening"),
+		slog.String("addr", ln.Addr().String()),
+	)
 	primaryErrCh := make(chan error, 1)
-	go func() { primaryErrCh <- server.ListenAndServe() }()
-	return joinCoreServers(ctx, stopListener, server, primaryErrCh, commitErrCh, coreShutdownTimeout(getenv))
+	go func() { primaryErrCh <- server.Serve(ln) }()
+	return joinCoreServers(ctx, stopListener, server, primaryErrCh, commitErrCh, coreShutdownTimeout(getenv), instruments)
 }
 
-// newCoreAPIServer constructs the :8080 HTTP server shared by full serving
-// and ESHU_CORE_API_HTTP_DISABLED=1 headless probe mode (#13181).
-// ReadHeaderTimeout and ReadTimeout bound slow-loris headers and stalled
-// request bodies (including up to 8 MiB POST /api/v0/report/bundle/capture).
-// IdleTimeout is explicit so net/http does not fall back to ReadTimeout (30s)
-// and shrink satellite keep-alive pools. WriteTimeout stays zero because this
-// server serves POST /api/v0/ask SSE streams (ask/sse.go) and 5-minute+ admin
-// refinalize/recover-generations drains (DefaultRefinalizeDrainTimeout).
+// startCoreOIDCSessionRefresh starts the background OIDC active-session
+// revocation refresh worker when configured. A nil worker (the feature is
+// off) starts nothing and reports no error.
+func startCoreOIDCSessionRefresh(
+	ctx context.Context,
+	getenv func(string) string,
+	rawDB *sql.DB,
+	instruments *telemetry.Instruments,
+	logger *slog.Logger,
+) error {
+	worker, err := auth.NewOIDCSessionRefreshWorker(getenv, rawDB, instruments, logger)
+	if err != nil {
+		return fmt.Errorf("configure oidc session refresh: %w", err)
+	}
+	if worker == nil {
+		return nil
+	}
+	go worker.Run(ctx)
+	logger.Info("oidc session refresh worker started",
+		telemetry.EventAttr("auth.oidc.session_refresh.started"))
+	return nil
+}
+
+// coreShutdownTimeout reads the graceful shutdown timeout, defaulting to
+// 30 s on unset or invalid input.
+func coreShutdownTimeout(getenv func(string) string) time.Duration {
+	if getenv != nil {
+		if raw := strings.TrimSpace(getenv("ESHU_API_SHUTDOWN_TIMEOUT")); raw != "" {
+			if d, err := time.ParseDuration(raw); err == nil {
+				return d
+			}
+		}
+	}
+	return defaultShutdown
+}
+
+// newCoreAPIServer constructs the :8080 probe/metrics HTTP server with
+// bounded read and idle timeouts (#13181).
 func newCoreAPIServer(addr string, handler http.Handler) *http.Server {
 	return &http.Server{
 		Addr:              addr,
 		Handler:           handler,
 		ReadHeaderTimeout: coreAPIReadHeaderTimeout,
 		ReadTimeout:       coreAPIReadTimeout,
-		WriteTimeout:      0, // disable for POST /api/v0/ask SSE streams (ask/sse.go) and 5m+ refinalize/recover-generations drains (DefaultRefinalizeDrainTimeout)
+		WriteTimeout:      0,
 		IdleTimeout:       coreAPIIdleTimeout,
 	}
 }
 
-// coreServeFailed reports whether a ListenAndServe return must fail the
-// process. http.ErrServerClosed is the clean shutdown path; any other
-// return means the socket never served, and running on without it would
-// look healthy while the satellite proxy has no core URL.
+// coreServeFailed reports whether a Serve/ListenAndServe return must fail the
+// process. http.ErrServerClosed is the clean shutdown path.
 func coreServeFailed(err error) bool {
 	return err != nil && !errors.Is(err, http.ErrServerClosed)
 }
 
 // shutdownCoreServer drains the primary server under the shared shutdown
-// deadline so in-flight requests complete instead of truncating.
-func shutdownCoreServer(primary *http.Server, shutdownTimeout time.Duration) error {
+// deadline so in-flight requests complete instead of truncating, recording
+// eshu_dp_shutdown_duration_seconds when instruments are wired.
+func shutdownCoreServer(primary *http.Server, shutdownTimeout time.Duration, instruments *telemetry.Instruments) error {
+	start := time.Now()
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer shutdownCancel()
-	return primary.Shutdown(shutdownCtx)
+	err := primary.Shutdown(shutdownCtx)
+	if instruments != nil && instruments.APIShutdownDuration != nil {
+		result := "success"
+		if err != nil {
+			if errors.Is(shutdownCtx.Err(), context.DeadlineExceeded) {
+				result = "timeout"
+			} else {
+				result = "error"
+			}
+		}
+		instruments.APIShutdownDuration.Record(context.Background(), time.Since(start).Seconds(),
+			metric.WithAttributes(telemetry.AttrResult(result)))
+	}
+	return err
 }
 
 // awaitCommitResult waits for the commit listener to finish. A nil channel
@@ -446,19 +285,7 @@ func awaitCommitResult(commitErrCh <-chan error) error {
 
 // joinCoreServers joins the primary server and the commit listener after
 // the first of them — or the process context — finishes, so no return
-// abandons the other server mid-flight:
-//
-//   - ctx done: shut down the primary, await commit completion, return the
-//     first fatal error (primary shutdown first, then commit).
-//   - primary failed: cancel the listener scope unconditionally — gating
-//     the cancel deadlocks when the listener is enabled, because the
-//     commit watcher drains on ctx while the join waits for it (#10338) —
-//     then await commit completion and report the primary error.
-//   - commit failed: shut down the primary, await it, and report the
-//     commit error first.
-//
-// A nil commitErrCh is the dark lane: the select never takes the commit
-// branch and the await is a no-op.
+// abandons the other server mid-flight.
 func joinCoreServers(
 	ctx context.Context,
 	cancel context.CancelFunc,
@@ -466,10 +293,11 @@ func joinCoreServers(
 	primaryErrCh <-chan error,
 	commitErrCh <-chan error,
 	shutdownTimeout time.Duration,
+	instruments *telemetry.Instruments,
 ) error {
 	select {
 	case <-ctx.Done():
-		primaryErr := shutdownCoreServer(primary, shutdownTimeout)
+		primaryErr := shutdownCoreServer(primary, shutdownTimeout, instruments)
 		commitErr := awaitCommitResult(commitErrCh)
 		if coreServeFailed(primaryErr) {
 			return primaryErr
@@ -489,7 +317,7 @@ func joinCoreServers(
 		return commitErr
 	case err := <-commitErrCh:
 		cancel()
-		primaryErr := shutdownCoreServer(primary, shutdownTimeout)
+		primaryErr := shutdownCoreServer(primary, shutdownTimeout, instruments)
 		if coreServeFailed(err) {
 			return err
 		}

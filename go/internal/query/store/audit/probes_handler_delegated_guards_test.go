@@ -249,7 +249,7 @@ func nonTestGoSources(t *testing.T, root string) map[string][]byte {
 // only the Asker and Logger fields, BuildAskHandler keeps its production
 // signature, and production builds an ask.Handler at exactly one site, inside
 // BuildAskHandler. The serve_*.go port guard does not see the Ask handler, which
-// cmd/core-api and cmd/eshu-local-api build through askwiring.
+// API runtimes build through askwiring.
 func TestDelegatedPortPin(t *testing.T) {
 	for _, problem := range structFieldProblems(reflect.TypeFor[ask.Handler](), askHandlerFields) {
 		t.Error(problem)

@@ -192,7 +192,6 @@ gates:
       - "go/cmd/reducer/**"
       - "go/cmd/bootstrap-index/**"
       - "go/cmd/core-api/**"
-      - "go/cmd/eshu-local-api/**"
       - "specs/backend-divergence-allowlist.v1.yaml"
       - "scripts/verify-golden-corpus-gate.sh"
       - "scripts/test-verify-golden-corpus-gate.sh"

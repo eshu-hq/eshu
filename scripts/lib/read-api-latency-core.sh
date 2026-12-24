@@ -288,11 +288,11 @@ start_mcp_server() {
 
 # winners_metrics_url prints the Prometheus endpoint the winners leg's route
 # coverage scrapes (issue #11784). The read-route counter is recorded by the
-# process that answers the impact reads, and that is eshu-api: the gate's
-# eshu-api (built from go/cmd/eshu-local-api) wires its own impact stores and
-# serves /metrics on its API listener. No gate process reads ESHU_METRICS_ADDR
-# (eshu-core-api also mounts /metrics on its own listener), so a separate
-# metrics port is bound by nothing and every scrape of it is refused.
+# process that answers the impact reads, and that is eshu-api: the satellite
+# wires its own impact stores and serves /metrics on its API listener. No gate
+# process reads ESHU_METRICS_ADDR (eshu-core-api also mounts /metrics on its
+# own listener), so a separate metrics port is bound by nothing and every
+# scrape of it is refused.
 winners_metrics_url() {
 	printf 'http://127.0.0.1:%s/metrics' "${GATE_API_PORT}"
 }

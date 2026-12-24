@@ -17,8 +17,8 @@ This leaf owns the operator sequencing only:
 The tombstone store and phase-1 fence live in
 `go/internal/storage/postgres` (#7766 foundation). This leaf never writes
 SQL. The trigger is the single production caller of `RetirementFencer`;
-it is constructed from the API writer in
-`go/cmd/eshu-local-api/wiring_router.go` and mounted through the query `APIRouter`.
+it is constructed from the API writer in `go/internal/query/serve_router.go`
+and mounted through the query `APIRouter`.
 
 `MountRetireRepository` registers the same route behind
 `admin.RequireSharedPrincipal` for a host that does not run core's

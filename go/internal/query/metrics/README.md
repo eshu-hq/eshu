@@ -10,9 +10,9 @@ errors for every API and MCP route. See `doc.go` for the contract.
 
 Owns the time-series route, its metric allow-list, the Prometheus/Mimir
 `query_range` client, and the request-metrics middleware. Where the source
-comes from (`internal/metrics/env`, wired by `cmd/eshu-local-api/metrics_source.go`
-and `cmd/core-api/metrics_source.go`) and which muxes the middleware wraps
-(`cmd/api`, `the MCP satellite`) are decided outside this package.
+comes from (`internal/metrics/env`, consumed by `go/coreserve` and the
+`eshu-api` satellite) and which muxes the middleware wraps are decided outside
+this package.
 
 ## Layout
 

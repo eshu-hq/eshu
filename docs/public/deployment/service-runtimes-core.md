@@ -25,7 +25,8 @@ before restarting services or reindexing.
 
 | Runtime | Command | Owns | Helm template |
 | --- | --- | --- | --- |
-| API | `eshu api start --host 0.0.0.0 --port <service.port>` | HTTP query/admin reads plus the all-scopes vulnerability-suppression policy mutation. | `deployment.yaml` |
+| API | Satellite `eshu-hq/eshu-api` (`eshu api start --host 0.0.0.0 --port <service.port>`) | HTTP query/admin reads, auth/ask/CLI-support routes, and the all-scopes vulnerability-suppression policy mutation. | `deployment.yaml` |
+| Core Lifecycle & Commit Host | `/usr/local/bin/eshu-core-api` | Headless bootstrap admin seeding, declarative provider reconciliation, OIDC session refresh, `:8089` `CommitClaimFacts` intake, and `:8080` `/health`, `/readyz` (Postgres), `/metrics` probes (no HTTP query mux, no Neo4j read driver). | `deployment-core-api.yaml` |
 | MCP Server | Helm: `eshu mcp start --transport http`; satellite `eshu-hq/eshu-mcp` | MCP transport over the query surface. | `deployment-mcp-server.yaml` |
 | Ingester | `/usr/local/bin/eshu-ingester` | Repository workspace, sync, parsing, fact emission. | `statefulset.yaml` |
 | Resolution Engine | `/usr/local/bin/eshu-reducer` | Reducer queue, projection, replay, retry, recovery. | `deployment-resolution-engine.yaml` |

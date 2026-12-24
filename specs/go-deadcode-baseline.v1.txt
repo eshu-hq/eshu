@@ -45,8 +45,6 @@ apilib/admin/terminalfailures.go:194:6: unreachable func: ServeAcknowledgementsQ
 apilib/readyz.go:102:6: unreachable func: MountReadiness
 apilib/readyz.go:50:6: unreachable func: writeReadinessVerdict
 apilib/readyz.go:70:6: unreachable func: checkReadiness
-cmd/eshu-local-api/read_transport_conformance.go:104:6: unreachable func: RunReadTransportConformance
-cmd/eshu-local-api/read_transport_conformance.go:92:29: unreachable func: ConformanceReport.Clean
 internal/answerquality/report_corpus.go:172:6: unreachable func: honestCompleteReport
 internal/answerquality/report_corpus.go:181:6: unreachable func: honestStaleReport
 internal/answerquality/report_corpus.go:207:6: unreachable func: completeSectionInputs

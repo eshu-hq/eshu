@@ -417,12 +417,6 @@ linters:
       - path: 'internal/reducer/code/call/projection/selection\.go'
         linters:
           - funlen
-      - path: 'cmd/eshu-local-api/wiring\.go'
-        linters:
-          - funlen
-      - path: 'cmd/eshu-local-api/wiring_router\.go'
-        linters:
-          - funlen
       - path: 'cmd/bootstrap-index/bootstrap_collector\.go'
         linters:
           - funlen

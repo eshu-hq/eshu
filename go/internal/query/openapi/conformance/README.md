@@ -4,15 +4,13 @@
 
 This package is a test-only gate. It fails when a read-only HTTP route in the
 served OpenAPI document returns a list without declaring bounded pagination,
-and when a route is called scalar without proof. The MCP sibling,
-`internal/mcp/conformance`, gates the read-only tools with the same facet
-vocabulary and reads this package's scalar allowlist.
+and when a route is called scalar without proof.
 
 ## What the gate measures
 
 For every operation in `openapi.Spec()`:
 
-- The route must have a row in `go/cmd/eshu-local-api/CUTOVER_OWNERSHIP.md`.
+- The route must have a row in `testdata/route_channels.json`.
   Rows with `channel=mutation` are skipped. Only `GET /api/v0/docs` and
   `GET /api/v0/redoc` may have a row without an operation.
 - A read route is compliant when it declares all of these:
@@ -80,4 +78,3 @@ ESHU_PAGINATION_LEDGER_BASE="$(git merge-base HEAD origin/main)" \
 ## Related docs
 
 - [OpenAPI assembly](../README.md)
-- [MCP tool conformance](../../../mcp/conformance/README.md)

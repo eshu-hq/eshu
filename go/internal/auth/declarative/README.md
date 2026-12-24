@@ -18,7 +18,7 @@ and operations.
 | Convergence, disable lifecycle, mapping sync, audit emission | This package (`reconcile.go`, `disable.go`) |
 | Sealing, row locks, revision storage | `go/internal/storage/postgres` (`IdentitySubjectStore`) |
 | Login-button branding rules | `go/internal/authbrand` |
-| Startup ordering | `go/cmd/core-api`, `go/cmd/eshu-local-api` wiring |
+| Startup ordering | `go/cmd/core-api` wiring |
 
 The package never opens a sealed secret and never imports the HTTP query
 tree. The configuration and secret JSON it stores mirror the Admin API write

@@ -24,11 +24,9 @@ import (
 
 const (
 	// localCoreBinaryName is the one-shot API binary this command spawns. It
-	// is eshu-core-api (go/cmd/core-api), which serves the Neo4j backend and
-	// answers /health on its -addr flag. The retired ./cmd/api one-shot
-	// build is never on this spawn path after #11514; neither is the bare
-	// `eshu-api` satellite, which exits fail-closed without --core-base-url.
-	localCoreBinaryName = "eshu-core-api"
+	// is the eshu-api satellite, which serves the Neo4j backend and answers
+	// /health on its -addr flag.
+	localCoreBinaryName = "eshu-api"
 	// LocalAPIBindAddress is the loopback address the one-shot API binds. The
 	// runtime this command starts is for a single local scan, so it must never
 	// be reachable off the machine.
@@ -116,14 +114,12 @@ func prepareLocalRuntime(ctx context.Context, workspaceRoot string, stderr io.Wr
 		}
 	}
 
-	// The one-shot serve binary follows the owner graph backend:
-	// eshu-core-api on Neo4j. Any other backend names no surviving binary,
-	// so this refuses before reserving a port or spawning anything — a
-	// just-started owner is stopped first — instead of burning the
-	// health-wait timeout on a child that can never serve.
+	// The one-shot serve binary follows the owner graph backend: eshu-api on
+	// Neo4j. Any other backend refuses before reserving a port or spawning
+	// anything — a just-started owner is stopped first.
 	if runtimeConfig.GraphBackend != querycontract.GraphBackendNeo4j {
 		_ = stopLocalRuntime(nil, ownerCmd)
-		return LocalRuntime{}, fmt.Errorf("vuln-scan local runtime needs ESHU_GRAPH_BACKEND=neo4j (eshu-core-api), got backend %q with profile %q",
+		return LocalRuntime{}, fmt.Errorf("vuln-scan local runtime needs ESHU_GRAPH_BACKEND=neo4j (eshu-api), got backend %q with profile %q",
 			runtimeConfig.GraphBackend, runtimeConfig.Profile)
 	}
 
@@ -329,10 +325,8 @@ func startLocalOwner(ctx context.Context, layout eshulocal.Layout) (*exec.Cmd, e
 	return cmd, nil
 }
 
-// startLocalCoreAPI launches the one-shot eshu-core-api child with the
-// owner-derived environment. Core takes the listen address on -addr
-// (go/cmd/core-api), so the address travels on argv — mirroring the MCP
-// session core spawn — and no ESHU_API_ADDR layering is composed here.
+// startLocalCoreAPI launches the one-shot eshu-api child with the
+// owner-derived environment. The listen address travels on -addr.
 func startLocalCoreAPI(apiAddr string, env []string) (*exec.Cmd, error) {
 	//nolint:wrapcheck // StartChildProcess already names the child it failed to start
 	return localsupervisor.StartChildProcess(localCoreBinaryName, []string{localCoreBinaryName, "-addr=" + apiAddr}, env)

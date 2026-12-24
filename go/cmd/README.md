@@ -48,12 +48,10 @@ flowchart LR
   workflow[workflow-coordinator] --> postgres
   component[collector-component-extension] --> postgres
   intake[webhook-intake host] --> postgres
-  localapi[eshu-local-api] --> postgres
-  localapi --> graph
   coreapi[eshu-core-api] --> postgres
-  coreapi --> graph
-  mcp[eshu-mcp-server satellite] --> coreapi
-  mcp --> localapi
+  api[eshu-api satellite] --> postgres
+  api --> graph
+  mcp[eshu-mcp-server satellite] --> api
 ```
 
 For the full lifecycle of any one binary, open its `README.md`.

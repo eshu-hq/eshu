@@ -80,8 +80,7 @@ type MutationHandler struct {
 	// secondary guard a no-op rather than a new hard dependency for the
 	// primary enable path, which is still gated by the mandatory
 	// test-connection pass above. In production this is always wired
-	// alongside Store, backed by the same database as
-	// ReadHandler.Store (see cmd/eshu-local-api/wiring.go).
+	// alongside Store, backed by the same database as ReadHandler.Store.
 	ReadStore ReadStore
 }
 

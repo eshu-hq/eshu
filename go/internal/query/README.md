@@ -297,7 +297,7 @@ the owning package's README instead of expanding this index.
 
 Handlers depend on the `GraphQuery` and `ContentStore` ports, not on
 `neo4jdriver.DriverWithContext` or `*sql.DB` directly. `Neo4jReader` and
-`ContentReader` are wired in `cmd/eshu-local-api/wiring.go`.
+`ContentReader` are wired in `serve_router.go` and `go/coreserve`.
 
 ### Runtime status projections
 

@@ -104,8 +104,7 @@ mkdir -p \
 printf 'module example.test/tu.mod\n\ngo 1.22\n' >"${mod}/go.mod"
 
 # cmd/app imports internal/prod and internal/testutil2 (non-testutil), plus
-# internal/testutil/shared in its _test.go (so Pass 1 loads shared, just like
-# cmd/eshu-local-api loads internal/testutil/postgresproof in the real repo).
+# internal/testutil/shared in its _test.go (so Pass 1 loads shared).
 printf 'package main\n\nimport (\n\t"example.test/tu.mod/internal/prod"\n\t"example.test/tu.mod/internal/testutil2"\n)\n\nfunc main() {\n\tprod.LiveProd()\n\ttestutil2.LiveSibling()\n}\n' \
   >"${mod}/cmd/app/main.go"
 printf 'package main\n\nimport (\n\t"testing"\n\t"example.test/tu.mod/internal/testutil/shared"\n)\n\nfunc TestCmd(t *testing.T) { shared.CmdTestOnly() }\n' \

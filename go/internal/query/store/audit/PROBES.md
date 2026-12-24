@@ -55,13 +55,13 @@ limits.
   builders in the `probes_handler_wiring*_test.go` files (`supplyChainBuild`
   is in `probes_handler_nostore_test.go`), which mirror the
   handler literals in the `go/internal/query/serve_*.go` composition-root
-  files and `cmd/core-api/main_wiring.go`: every Postgres port goes on the SQL recorder and every graph port on
+  files and `go/coreserve/service_intelligence.go`: every Postgres port goes on the SQL recorder and every graph port on
   the graph recorder. A port a probe leaves unset records nothing, so the audit
   would pass a declaration that omits the stores behind it (the package
   registry collector readiness and the semantic search vector watermark went
   undeclared that way). `TestHandlerProbesWireEveryProductionPort` (in
   `probes_handler_ports_test.go`) guards against it. It parses the
-  `serve_*.go` files and `cmd/core-api/main_wiring.go` (the intelligence
+  `serve_*.go` files and `go/coreserve/service_intelligence.go` (the intelligence
   report's composition root) for the fields each handler literal sets,
   the fields set later through a handler parameter (`InfraHandler.SearchKey`,
   `EntityHandler.InfraSearchKey`),
@@ -202,7 +202,7 @@ Four guards hold the class to its shape:
 
 - A section-source probe in `probes()` drives
   `serviceintelhttp.DurableSupplyChainEvidenceSource` over
-  `impact.PostgresAggregateStore`, built as `cmd/core-api/main_wiring.go`
+  `impact.PostgresAggregateStore`, built as `go/coreserve/service_intelligence.go`
   builds it, with the winners read gate off and on.
 - A holder pin: `reachedCapabilities` records the declared function that holds
   each capability constant (`sourceRoutes.holders`). The guard fails when the

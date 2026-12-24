@@ -68,9 +68,8 @@ func sourceBackendForTruthBasis(basis querycontract.TruthBasis) string {
 
 // This compile-time pin proves *ContentReader still satisfies the port
 // language.searchLanguageEntities type-asserts content stores against.
-// *ContentReader is the only production content store (cmd/eshu-local-api/wiring.go
-// wires NewContentReader(db); the removed MCP entrypoint did the same,
-// eshu-hq/eshu#9670); this line fails
+// *ContentReader is the only production content store (query.BuildCoreRouter
+// wires NewContentReader(db)); this line fails
 // `go build`, not only `go test`, the moment it stops satisfying the port.
 // It moved from language/metadata.go (#6642) because ContentReader is a
 // later lane's family and the leaf must never name it.

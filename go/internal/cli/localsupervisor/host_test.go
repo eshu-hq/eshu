@@ -20,7 +20,7 @@ import (
 )
 
 // TestRunAttachedLocalMCPStdioUsesRecordedPostgresPort proves attach-stdio
-// serves a session (loopback eshu-core-api plus satellite) on the recorded
+// serves a session (loopback eshu-api plus satellite) on the recorded
 // Postgres port, with the bridge owning the process stdio.
 func TestRunAttachedLocalMCPStdioUsesRecordedPostgresPort(t *testing.T) {
 	layout := eshulocal.Layout{

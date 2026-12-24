@@ -168,13 +168,11 @@ bash "${repo_root}/scripts/lib/test-golden-corpus-suppression-sequencing.sh" || 
 unset aggregate_counts_lib relationship_evidence_lib
 require "projector drain" "eshu-projector"
 require "reducer drain" "eshu-reducer"
-# The query-truth shell split (core-api on Neo4j, eshu-local-api on NornicDB,
-# never the eshu-api identity) moved out of the orchestrator into
-# scripts/lib/golden-corpus-query-shell.sh; its build/start invocations, the
-# per-backend /readyz failure messages, and the binary-absence static half are
-# asserted in scripts/lib/golden-corpus-query-shell-cases.sh (#11513). The
-# production winners resweep (#10880) still runs first inside the helper; only
-# the serving identity changed, not the resweep.
+# The query-truth shell (pinned eshu-api satellite on Neo4j, #13260) lives in
+# scripts/lib/golden-corpus-query-shell.sh; its build/start invocations and
+# /readyz failure message are asserted in
+# scripts/lib/golden-corpus-query-shell-cases.sh. The production winners
+# resweep (#10880) still runs first inside the helper.
 # shellcheck disable=SC2016  # the needle is the literal orchestrator source line
 require_invocation "api for query truth" "start_api_with_winners_resweep"
 # The delegation to the backend split is asserted in

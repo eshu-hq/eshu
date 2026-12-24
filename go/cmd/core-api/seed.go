@@ -24,7 +24,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -251,6 +253,11 @@ func finishCoreBootstrapSeed(
 				telemetry.EventAttr("auth.bootstrap_seed.error"), slog.String("error", err.Error()))
 		}
 	}
+	if instruments != nil && instruments.AuthBootstrapSeedTotal != nil {
+		instruments.AuthBootstrapSeedTotal.Add(ctx, 1, metric.WithAttributes(
+			attribute.String(telemetry.MetricDimensionOutcome, outcome),
+		))
+	}
 	auditCoreBootstrapModeChoice(ctx, auditAppender, outcome)
 	return err
 }
@@ -317,15 +324,35 @@ func newCoreBootstrapID() string {
 	return "id_" + hex.EncodeToString(buf[:])
 }
 
-// recordCoreAuthSecretSealResult notes one bootstrap-credential seal. The
-// retired per-seal metric no longer exists repo-wide, so this stays a
-// documented no-op rather than inventing a replacement signal.
-func recordCoreAuthSecretSealResult(_ context.Context, _ *telemetry.Instruments, _ error) {
+// recordCoreAuthSecretSealResult records one eshu_dp_auth_secret_seal_total
+// observation for the bootstrap-credential seal operation.
+func recordCoreAuthSecretSealResult(ctx context.Context, instruments *telemetry.Instruments, err error) {
+	if instruments == nil || instruments.AuthSecretSealTotal == nil {
+		return
+	}
+	result := "success"
+	if err != nil {
+		result = "error"
+	}
+	instruments.AuthSecretSealTotal.Add(ctx, 1, metric.WithAttributes(
+		attribute.String(telemetry.MetricDimensionOperation, "onetime_admin_credential"),
+		attribute.String(telemetry.MetricDimensionResult, result),
+	))
 }
 
-// recordCoreAuthBootstrapCredentialGenerated notes one generated-credential
-// observation. Same retired-metric rationale as the seal result.
-func recordCoreAuthBootstrapCredentialGenerated(_ context.Context, _ *telemetry.Instruments, _ bool) {
+// recordCoreAuthBootstrapCredentialGenerated records one
+// eshu_dp_auth_bootstrap_credential_generated_total observation.
+func recordCoreAuthBootstrapCredentialGenerated(ctx context.Context, instruments *telemetry.Instruments, inserted bool) {
+	if instruments == nil || instruments.AuthBootstrapCredentialGeneratedTotal == nil {
+		return
+	}
+	result := "already_provisioned"
+	if inserted {
+		result = "generated"
+	}
+	instruments.AuthBootstrapCredentialGeneratedTotal.Add(ctx, 1, metric.WithAttributes(
+		attribute.String(telemetry.MetricDimensionResult, result),
+	))
 }
 
 func logCoreAlreadyProvisioned(logger *slog.Logger) {

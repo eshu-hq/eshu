@@ -4,9 +4,9 @@ Blocking, credential-free, Docker-free CI gate for issue
 [#5335](https://github.com/eshu-hq/eshu/issues/5335). It targets the epic's
 dominant defect class: a ledger row or a query claiming a capability with no
 real consumer behind it — a typo'd label, a renamed tool, or a UNION branch
-naming a relationship type nobody ever writes. All three halves ride the
-existing Go package test floor (`go test ./internal/mcp ./internal/query
-./internal/replaycoverage ./cmd/eshu-local-api`); there is no separate workflow.
+naming a relationship type nobody ever writes. All halves ride the
+existing Go package test floor (`go test ./internal/query
+./internal/replaycoverage`); there is no separate workflow.
 
 ## GATE 1 — read-surface consumer existence
 
@@ -86,11 +86,9 @@ documented route gets a live 404. That gap was a #5359 codex-review P1 finding
 against this gate's own domain: an advertised-but-unservable route would pass
 GATE 1 as long as it stayed in the spec.
 
-`go/cmd/eshu-local-api/fact_kind_mounted_route_gate.go` closes it with a second,
+`go/internal/query/fact_kind_mounted_route_gate_test.go` closes it with a second,
 independent check: `TestFactKindReadSurfacesAreActuallyMountedOnRealRouter`
-(`go/cmd/eshu-local-api/fact_kind_mounted_route_gate_test.go`) builds the real production
-router (`newFullyWiredTestRouter`, the same construction
-`TestNewRouterWiresEveryFieldOrDocumentsWhyNot` uses), mounts it onto a real
+builds the real production router (`query.BuildCoreRouter`), mounts it onto a real
 `*http.ServeMux`, and for every fact-kind read_surface literal asks the mux
 itself — via the stdlib's own `(*http.ServeMux).Handler(req)` — whether a
 synthetic request for that route resolves to a registered pattern. An empty
@@ -102,14 +100,12 @@ nil-ing `router.CICD` and confirming the gate fails for
 its one owned route while the documented inventory would still call it
 implemented.
 
-This test rides `go test ./cmd/eshu-local-api/...`, the same credential-free floor as
+This test rides `go test ./internal/query/...`, the same credential-free floor as
 every other Go package test — no separate workflow.
 
-**Residual scope limit:** `newFullyWiredTestRouter` wires everything
-`newRouter` wires, but not the two routes `wireAPI`
-(`cmd/eshu-local-api/wiring.go`) mounts directly onto the outer `apiMux` outside
-`APIRouter.Mount` (`POST /api/v0/ask`, the `serviceintelhttp.ReportHandler`
-report route) — see `routerFieldsNotWiredByNewRouter`'s `"Ask"` entry. No
+**Residual scope limit:** `query.BuildCoreRouter` wires everything
+`APIRouter.Mount` owns, but not the two cycle-forced routes mounted directly onto
+the outer `apiMux` (`POST /api/v0/ask`, `serviceintelhttp.ReportHandler`). No
 fact-kind read_surface names either route today, so this does not currently
 narrow the gate's coverage; a future read_surface pointed at one of those two
 routes would need the test's router construction extended to mount them too.
