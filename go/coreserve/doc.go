@@ -438,39 +438,36 @@
 //
 // Module discipline: this directory is its own module (github.com/eshu-hq/eshu/go/coreserve)
 // with no replace directives; the parent require pins the pseudo-version
-// v0.0.0-20261222160311-569125d3186e (main commit 569125d3186e, v0.9.28),
+// v0.0.0-20261224135937-495ec0002259 (main commit 495ec0002259, v0.9.29),
 // supplying all exported mounts, builders, readers, Ask/CLI-support/service-intel
 // seams, ScopedTokenDeps.HTTPClient (DB and HTTPClient required when
 // ESHU_AUTH_RESOURCE_URI is set; nil fails closed without http.DefaultClient),
-// nil-keyring startup (#12273), strict JSON (#12278), DNS/cloud/IaC (#12224-#12363),
-// Phase 2 (#12354-#12377), deployed infra (#12222), Cloudflare (#12303),
-// toxic-combo/blast-radius (#12306), security findings (#12405), live k8s (#12232),
-// DevSecOps (#12415-#12449), observability/PagerDuty (#12235-#12466), cloud
-// posture/vuln diff/ownership/origin/freshness (#12444, #12454-#12519),
-// auth/setup SSO/seal (#12774-#12783), fact_records domain_family LIST
-// partitioning and pruned readers (#11944, #12920, #12927; domain_family on
-// CodeFlowReadGrants and CodeContentReadGrants), narrowed repository_retirements
-// (108->105 rows, #12937, #12944), standalone scope retirements (#13057, #13073),
-// cloud/SG/KEV (#13059/#13061-#13063), image-anchored OS package readiness (#13075),
-// tfstate/fact_records domain_family pruning (#13119-#13133, #13152/#13154,
-// #13160/#13161), advisory_group_members (#13092), ClaimBatch single-detoast and
-// deferred stale probes (#13099, #11941/#13171), runtime-admin OpenAPI Slice 3
-// (#13083), Gen-1 backfill/readiness retirement (#13107/#13116, migration 545),
-// NVD baseline trip close (#11135, #13131; thirteenth admin mutation), image-ref
-// $14 advisory gate and v1 component_config unwrap (#13150, #13144), wait-free
-// search-index retention (#13151), postgres/coordinator fixes (#13140-#13141,
-// #13153/#13156, #13168), pure image consumption-key fence gating (#13145/#13167),
-// readiness transaction-local setJITOff, both-anchor plan fixes, and
-// release-verified OS/Go semver precise classification (#13146, #13170, #13172),
-// Stage 2B-1 default-on promotion (#12921/#13164), resolved_relationships Rule A
-// retention (#13162), delta-active tfstate discovery overlay (#13173), 202 exported
-// names (+2 in #13259: AdminMutationFindingIncompatibleFloor and
-// AdminMutationIncompatibleFloorVariant), and minimum-version schema compatibility
-// over the pinned parent module's embedded migrations (DBs behind 569125d3186e or
-// past an unembedded incompatible_floor marker probe incompatible; unrecognized
-// variants fail closed; newer additive migrations stay compatible). No parent
-// go/v* tag is cut; consumers pin go/coreserve/vX.Y.Z, not a fork; go/apilib
-// stays v0.5.2 (clean tag #13051).
+// nil-keyring startup (#12273), strict JSON (#12278), DNS/cloud/IaC/Phase 2/
+// deployed-infra/Cloudflare/toxic-combo/security/k8s/DevSecOps/observability/
+// posture/ownership (#12222-#12519), auth/setup SSO/seal (#12774-#12783),
+// fact_records domain_family LIST partitioning and pruned readers (#11944,
+// #12920-#13161; domain_family on CodeFlowReadGrants and CodeContentReadGrants),
+// standalone scope retirements (#13057, #13073), cloud/SG/KEV/OS-target/
+// advisory-groups (#13048-#13092), ClaimBatch single-detoast and deferred stale
+// probes (#13099, #11941/#13171), runtime-admin OpenAPI Slice 3 (#13083),
+// Gen-1 backfill/readiness retirement (#13107/#13116, migration 545), NVD
+// baseline trip close (#11135, #13131; thirteenth admin mutation), pause/resume
+// controls (#10829/#13174, migration 551), and configurable trip_rate_per_hour
+// plus raised max_in_flight_years ceiling (#13252/#13253), image-ref $14/
+// wait-free retention/readiness setJITOff/semver precise/Stage 2B-1/Rule A/
+// tfstate overlay (#13140-#13173), repository retirement S5 cutover (#10822/
+// #13242, migration 552; runner default-on, API mark+fence handoff, slimming
+// repository_retirements from 105 to 17 rows and 40 to 1 DELETE row), carry
+// table enrichment anchor (#13189/#13221, migration 553), stranded in-tree
+// collector retirements (#13255-#13257), go/internal/mcp retirement shrinking
+// the transitive closure (#13258; query keeps toolcatalog and resultshape),
+// 202 exported names (+2 vs v0.9.28 in #13259: AdminMutationFindingIncompatibleFloor
+// and AdminMutationIncompatibleFloorVariant), and minimum-version schema
+// compatibility over the pinned parent module's embedded migrations (DBs behind
+// 495ec0002259 or past an unembedded incompatible_floor marker probe incompatible;
+// unrecognized variants fail closed; newer additive migrations stay compatible).
+// No parent go/v* tag is cut; consumers pin go/coreserve/vX.Y.Z, not a fork;
+// go/apilib stays v0.5.2 (clean tag #13051).
 //
 // Observability: pure delegation. This package defines no new metric,
 // span, log, status field, env var, queue, worker, lease, batch, runtime
