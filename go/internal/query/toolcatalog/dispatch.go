@@ -18,11 +18,22 @@ import (
 	"strings"
 	"time"
 
+	queryfields "github.com/eshu-hq/eshu/go/internal/query/fields"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 // ErrUnknownTool reports a tool name absent from the catalog.
 var ErrUnknownTool = errors.New("unknown tool")
+
+// ErrInvalidFields reports a malformed "fields" argument. The wrapping
+// error names the tool and the shape fault.
+var ErrInvalidFields = errors.New("invalid fields argument")
+
+// partialCapableToolName is the only tool whose handler can answer its own
+// deadline with a bounded partial envelope (#7008). Any other tool reusing
+// the deadline_truncated field name must not silently opt into
+// success-on-timeout.
+const partialCapableToolName = "investigate_code_topic"
 
 // dispatchTimeout bounds one inner read, matching the deterministic 30s
 // default the retired in-tree dispatch used.
@@ -40,7 +51,8 @@ type Request struct {
 // query handler serves. Path placeholders ({arg}) are filled from args with
 // path escaping; a missing or empty placeholder argument is an error naming
 // it, before any request is built. The "fields" argument (an MCP
-// presentation filter the satellite applies) is never forwarded to a route.
+// presentation filter the satellite applies) is never forwarded to a
+// route, but a malformed value is rejected rather than silently dropped.
 func Resolve(toolName string, args map[string]any) (Request, error) {
 	if _, err := entries(); err != nil {
 		return Request{}, err
@@ -48,6 +60,9 @@ func Resolve(toolName string, args map[string]any) (Request, error) {
 	entry, ok := byName[toolName]
 	if !ok {
 		return Request{}, fmt.Errorf("%w: %s", ErrUnknownTool, toolName)
+	}
+	if err := validateFieldsArg(toolName, args); err != nil {
+		return Request{}, err
 	}
 	// A discriminator variant (when one matches) replaces the base route
 	// wholesale: method, path, query keys, and body keys.
@@ -124,6 +139,38 @@ variantSearch:
 		}
 	}
 	return req, nil
+}
+
+// validateFieldsArg checks the "fields" argument shape the retired
+// internal/mcp split accepted: absent or null, a []string, or a []any of
+// strings whose paths parse. The value is only validated — Resolve never
+// forwards it into Request.Query or Request.Body.
+func validateFieldsArg(toolName string, args map[string]any) error {
+	raw, present := args["fields"]
+	if !present {
+		return nil
+	}
+	var paths []string
+	switch values := raw.(type) {
+	case nil:
+	case []string:
+		paths = values
+	case []any:
+		paths = make([]string, len(values))
+		for index, value := range values {
+			path, ok := value.(string)
+			if !ok {
+				return fmt.Errorf("toolcatalog: tool %q: %w: fields[%d] must be a string", toolName, ErrInvalidFields, index)
+			}
+			paths[index] = path
+		}
+	default:
+		return fmt.Errorf("toolcatalog: tool %q: %w: fields must be an array of strings", toolName, ErrInvalidFields)
+	}
+	if _, err := queryfields.Parse(paths); err != nil {
+		return fmt.Errorf("toolcatalog: tool %q: %w: %w", toolName, ErrInvalidFields, err)
+	}
+	return nil
 }
 
 // firstArgText returns the stringified value of the first present argument
@@ -232,6 +279,18 @@ func RunReadOnlyTool(
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	if err := dispatchCtx.Err(); err != nil {
+		// #7008: a handler that answered its own deadline with a bounded
+		// partial envelope (deadline_truncated) already wrote the useful
+		// truth into the recorder; surface it instead of the timeout
+		// error. A parent cancellation never takes this path — the
+		// caller is gone, so no one can read the partial — and anything
+		// else keeps the wrapped context error.
+		if errors.Is(err, context.DeadlineExceeded) {
+			if envelope, ok := deadlinePartialEnvelope(rec, toolName); ok {
+				logger.Debug("toolcatalog dispatch deadline exceeded; surfacing bounded partial", "tool", toolName)
+				return envelope, nil, false, nil
+			}
+		}
 		return nil, nil, false, fmt.Errorf("toolcatalog: tool %q dispatch: %w", toolName, err)
 	}
 	if envelope, ok := parseCanonicalEnvelope(rec.Body.Bytes()); ok {
@@ -245,6 +304,33 @@ func RunReadOnlyTool(
 		return nil, rec.Body.String(), false, nil
 	}
 	return nil, value, false, nil
+}
+
+// deadlinePartialEnvelope returns the recorder's envelope when it is a
+// valid 2xx canonical envelope from the partial-capable tool whose data
+// carries deadline_truncated. It reports false for anything else — a
+// missing or unparseable body, a non-2xx status, a non-envelope payload,
+// an envelope without the marker, or any other tool — so those keep the
+// timeout verdict.
+func deadlinePartialEnvelope(rec *httptest.ResponseRecorder, toolName string) (*querycontract.ResponseEnvelope, bool) {
+	if toolName != partialCapableToolName {
+		return nil, false
+	}
+	if rec.Code < 200 || rec.Code >= 300 {
+		return nil, false
+	}
+	envelope, ok := parseCanonicalEnvelope(rec.Body.Bytes())
+	if !ok || envelope == nil {
+		return nil, false
+	}
+	data, ok := envelope.Data.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	if marked, _ := data["deadline_truncated"].(bool); !marked {
+		return nil, false
+	}
+	return envelope, true
 }
 
 // parseCanonicalEnvelope decodes body as a canonical response envelope when
