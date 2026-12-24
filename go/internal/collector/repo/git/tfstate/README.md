@@ -25,8 +25,7 @@ both sides need lives in `go/internal/collector/repo/git/model`.
 
 ## Notes
 
-The name is `tfstate`, not `tfstate`: `collector/terraformstate` already
-exists and this package imports it for backend-config parsing.
+This package imports `go/internal/tfstate` for backend-config parsing.
 
 `tfstate_candidate.go` stayed in git. It logs through
 `NativeRepositorySnapshotter`, so moving it here would close a cycle back into
