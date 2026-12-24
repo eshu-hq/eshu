@@ -160,7 +160,7 @@ func TestControlPlaneCollectorFamilyWorstVerdictCarriesItsRuntimeFields(t *testi
 		LastObservedAt:  time.Date(2026, 6, 19, 1, 0, 0, 0, time.UTC),
 	}
 
-	families := rollupOperatorCollectorFamilies([]collector.PromotionProof{healthy, failed})
+	families := collector.RollupFamilyProofs([]collector.PromotionProof{healthy, failed})
 	if len(families) != 1 {
 		t.Fatalf("families len = %d, want 1", len(families))
 	}

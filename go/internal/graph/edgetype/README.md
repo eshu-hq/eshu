@@ -69,3 +69,9 @@ registry.
 ## Related docs
 
 - `docs/public/reference/cypher-performance.md` — hot-path Cypher rules.
+
+## SDK alias ownership
+
+Symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/graph/edgetype` for core callers
+(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
+behavior change.

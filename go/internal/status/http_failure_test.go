@@ -98,20 +98,29 @@ func TestServeHTTPLoadFailureHidesBackendText(t *testing.T) {
 	}
 }
 
-// TestServeHTTPRenderFailureHidesBackendText proves a failing renderer answers
-// the fixed render message and never the renderer's error text.
-func TestServeHTTPRenderFailureHidesBackendText(t *testing.T) {
+// TestWriteReadFailureRenderMessageHidesBackendText proves the render-failure
+// answer is the fixed render message and never the renderer's error text. The
+// SDK handler's render-error branch at runtimecontract/status/http.go:67-70 is
+// exactly this WriteReadFailure call with RenderFailureMessage.
+//
+// At runtimecontract v0.1.0-rc.1 that branch cannot be reached through the
+// exported API: RawSnapshot and Report hold no float64; every RenderJSON
+// payload float derives from time.Duration.Seconds(); every timestamp is
+// rendered as an RFC3339 string; and the status tree has no custom JSON or
+// text marshaler. A pathological-fill probe of RawSnapshot (year-10000 times,
+// MaxInt64 durations, and NaN-capable values where representable) still
+// returned err=nil from RenderJSON. The delegate pin is therefore the strongest
+// core-side proof, not equivalent end-to-end ServeHTTP coverage. If a future
+// SDK adds a data-sourced float64, raw time.Time, any, json.RawMessage, or a
+// custom marshaler to the statusReportJSON tree, this pin is no longer
+// sufficient; the package-internal end-to-end render-seam test is tracked in
+// eshu-hq/eshu-sdk#152.
+func TestWriteReadFailureRenderMessageHidesBackendText(t *testing.T) {
 	captureLogs(t)
-	opts := HTTPHandlerOptions{render: func(Report, string) ([]byte, string, error) {
-		return nil, "", errors.New(failureCanary)
-	}}
-	handler, err := NewHTTPHandler(failureReader{}, opts)
-	if err != nil {
-		t.Fatalf("NewHTTPHandler() error = %v", err)
-	}
 	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/admin/status", nil)
 
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/admin/status", nil))
+	WriteReadFailure(rec, req, errors.New(failureCanary), RenderFailureMessage)
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", rec.Code)

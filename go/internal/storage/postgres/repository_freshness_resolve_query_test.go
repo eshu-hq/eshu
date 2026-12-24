@@ -8,10 +8,13 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+
+	"golang.org/x/tools/go/packages"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
@@ -105,50 +108,14 @@ func TestRepositoryFreshnessResolveQueryHasNoCaseCandidateArm(t *testing.T) {
 }
 
 // TestRepositoryFreshnessExcludedScopeKindsCoverEveryDeclaredScopeKind pins
-// that every ScopeKind constant declared in go/internal/scope/scope.go is
+// that every ScopeKind constant declared in the pinned SDK scope package is
 // explicitly accounted for in repositoryFreshnessResolveQuery's Arm 2 denylist
 // (every kind except KindRepository). A newly added ScopeKind fails this test
 // until its repository-fact eligibility is deliberately decided.
 func TestRepositoryFreshnessExcludedScopeKindsCoverEveryDeclaredScopeKind(t *testing.T) {
 	t.Parallel()
 
-	scopeFile := filepath.Join("..", "..", "scope", "scope.go")
-	fset := token.NewFileSet()
-	parsed, err := parser.ParseFile(fset, scopeFile, nil, 0)
-	if err != nil {
-		t.Fatalf("parse %s: %v", scopeFile, err)
-	}
-	declared := map[scope.ScopeKind]struct{}{}
-	for _, decl := range parsed.Decls {
-		gen, ok := decl.(*ast.GenDecl)
-		if !ok || gen.Tok != token.CONST {
-			continue
-		}
-		for _, spec := range gen.Specs {
-			vs, ok := spec.(*ast.ValueSpec)
-			if !ok {
-				continue
-			}
-			ident, ok := vs.Type.(*ast.Ident)
-			if !ok || ident.Name != "ScopeKind" {
-				continue
-			}
-			for i, val := range vs.Values {
-				lit, ok := val.(*ast.BasicLit)
-				if !ok || lit.Kind != token.STRING {
-					continue
-				}
-				unquoted, err := strconv.Unquote(lit.Value)
-				if err != nil {
-					t.Fatalf("unquote %s: %v", vs.Names[i].Name, err)
-				}
-				declared[scope.ScopeKind(unquoted)] = struct{}{}
-			}
-		}
-	}
-	if len(declared) == 0 {
-		t.Fatalf("found 0 ScopeKind constants in %s", scopeFile)
-	}
+	declared := declaredScopeKinds(t)
 
 	const marker = "scope.scope_kind NOT IN ("
 	start := strings.Index(repositoryFreshnessResolveQuery, marker)
@@ -182,12 +149,12 @@ func TestRepositoryFreshnessExcludedScopeKindsCoverEveryDeclaredScopeKind(t *tes
 			continue
 		}
 		if _, ok := excluded[kind]; !ok {
-			t.Errorf("ScopeKind %q declared in %s is missing from repositoryFreshnessResolveQuery Arm 2 denylist", kind, scopeFile)
+			t.Errorf("ScopeKind %q declared in the pinned SDK scope package is missing from repositoryFreshnessResolveQuery Arm 2 denylist", kind)
 		}
 	}
 	for kind := range excluded {
 		if _, exists := declared[kind]; !exists {
-			t.Errorf("excluded ScopeKind %q is no longer declared in %s", kind, scopeFile)
+			t.Errorf("excluded ScopeKind %q is no longer declared in the pinned SDK scope package", kind)
 		}
 	}
 }
@@ -266,4 +233,64 @@ func TestRepositoryFreshnessRepositoryFactsRestrictedToGitProducer(t *testing.T)
 	if hits == 0 {
 		t.Fatalf("found 0 contract.Producer declarations for fact_kind \"repository\" under %s", factsRoot)
 	}
+}
+
+// declaredScopeKinds returns every ScopeKind constant declared in the pinned
+// SDK scope package source. The constants moved there in eshu-sdk#143 AC3
+// (core go/internal/scope now aliases them), so this reads the exact module
+// version go.mod pins from the module cache instead of the alias file.
+func declaredScopeKinds(t *testing.T) map[scope.ScopeKind]struct{} {
+	t.Helper()
+	loaded, err := packages.Load(&packages.Config{
+		Mode: packages.NeedName | packages.NeedFiles,
+		Dir:  ".",
+		Env:  append(os.Environ(), "GOWORK=off"),
+	}, "github.com/eshu-hq/eshu-sdk/runtimecontract/scope")
+	if err != nil {
+		t.Fatalf("load SDK scope package: %v", err)
+	}
+	if len(loaded) != 1 || len(loaded[0].Errors) > 0 {
+		t.Fatalf("load SDK scope package: got %d packages, errors %v", len(loaded), loaded)
+	}
+	declared := map[scope.ScopeKind]struct{}{}
+	for _, scopeFile := range loaded[0].GoFiles {
+		if strings.HasSuffix(scopeFile, "_test.go") {
+			continue
+		}
+		parsed, parseErr := parser.ParseFile(token.NewFileSet(), scopeFile, nil, 0)
+		if parseErr != nil {
+			t.Fatalf("parse %s: %v", scopeFile, parseErr)
+		}
+		for _, decl := range parsed.Decls {
+			gen, ok := decl.(*ast.GenDecl)
+			if !ok || gen.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range gen.Specs {
+				vs, ok := spec.(*ast.ValueSpec)
+				if !ok {
+					continue
+				}
+				ident, ok := vs.Type.(*ast.Ident)
+				if !ok || ident.Name != "ScopeKind" {
+					continue
+				}
+				for i, val := range vs.Values {
+					lit, ok := val.(*ast.BasicLit)
+					if !ok || lit.Kind != token.STRING {
+						continue
+					}
+					unquoted, unquoteErr := strconv.Unquote(lit.Value)
+					if unquoteErr != nil {
+						t.Fatalf("unquote %s: %v", vs.Names[i].Name, unquoteErr)
+					}
+					declared[scope.ScopeKind(unquoted)] = struct{}{}
+				}
+			}
+		}
+	}
+	if len(declared) == 0 {
+		t.Fatalf("found 0 ScopeKind constants in pinned SDK scope package")
+	}
+	return declared
 }

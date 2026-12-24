@@ -42,4 +42,7 @@
 // Timestamp formats a database timestamp as RFC3339 UTC, or the empty
 // string for a zero value — the same shape the generation lifecycle
 // drilldown's own timestamp helper promises to keep in lockstep.
+//
+// Symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/status/changedsince for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package changedsince

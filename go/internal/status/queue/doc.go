@@ -25,4 +25,7 @@
 // 240 characters each so a single oversized failure cannot dominate the
 // status output. FailureSnapshot values are rendered only in status
 // payloads and must never be promoted to metric labels.
+//
+// Symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/status/queue for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package queue

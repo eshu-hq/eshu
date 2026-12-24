@@ -117,7 +117,6 @@ LINE docs/internal/design/5385-workload-identity-key.md go/internal/storage/post
 LINE docs/internal/design/9209-c3-acceptance.sql go/internal/reducer/supplychain/core/evaluation.go:83
 LINE docs/public/reference/collector-performance-envelope.md go/internal/collector/emit_bench_test.go:88
 LINE docs/public/reference/collector-performance-envelope.md go/internal/collector/emit_bench_test.go:88
-LINE docs/public/reference/collector-performance-envelope.md go/internal/scope/scope.go:130
 LINE go/coreserve/answer_quality_test.go go/internal/query/serve.go:244
 LINE go/internal/correlation/drift/tfconfigstate/README.md go/internal/correlation/engine/engine.go:25
 LINE go/internal/correlation/drift/tfconfigstate/README.md go/internal/correlation/model/types.go:65
@@ -184,8 +183,6 @@ LINE go/internal/query/openapi/conformance/testdata/scalar_routes.json go/intern
 LINE go/internal/query/openapi/conformance/testdata/scalar_routes.json go/internal/reducer/secretsiam/secrets_iam_trust_chain.go:32
 LINE go/internal/query/openapi/conformance/testdata/scalar_routes.json go/internal/relationships/resolver.go:206
 LINE go/internal/query/openapi/conformance/testdata/scalar_routes.json go/internal/serviceintelhttp/supply_chain_source.go:128
-LINE go/internal/query/openapi/conformance/testdata/scalar_routes.json go/internal/status/answer_narration.go:48
-LINE go/internal/query/openapi/conformance/testdata/scalar_routes.json go/internal/status/operator_control_plane.go:197
 LINE go/internal/query/openapi/conformance/testdata/scalar_routes.json go/internal/storage/postgres/oidc_login.go:20
 LINE go/internal/query/openapi/conformance/testdata/scalar_routes.json go/internal/storage/postgres/oidc_login.go:20
 LINE go/internal/query/openapi/conformance/testdata/scalar_routes.json go/internal/storage/postgres/status_queries.go:84
@@ -195,10 +192,7 @@ LINE go/internal/query/openapi/paths/status/contract_shapes_lane5_test.go go/int
 LINE go/internal/query/openapi/paths/status/contract_shapes_lane5_test.go go/internal/query/status_governance.go:125
 LINE go/internal/query/openapi/paths/status/contract_shapes_slice2_test.go go/internal/query/aws_materialization_status.go:144
 LINE go/internal/query/openapi/paths/status/contract_shapes_slice2_test.go go/internal/query/aws_materialization_status.go:144
-LINE go/internal/query/openapi/paths/status/contract_shapes_slice2_test.go go/internal/status/semantic/extraction_observability_json.go:69
-LINE go/internal/query/openapi/paths/status/contract_shapes_slice2_test.go go/internal/status/shared/wire.go:11
 LINE go/internal/query/openapi/paths/status/shared_shapes.go go/internal/query/aws_materialization_status.go:144
-LINE go/internal/reducer/tfconfigstate/terraform_config_state_drift.go go/internal/scope/tfstate.go:33
 LINE go/internal/replay/concurrentreplay/README.md go/internal/ifa/odu.go:21
 LINE go/internal/replay/concurrentreplay/factslicesource.go go/internal/ifa/odu.go:21
 LINE go/internal/replay/concurrentreplay/factslicesource.go go/internal/storage/postgres/facts.go:96

@@ -500,7 +500,7 @@
       "supported_states",
       "validator_reason_codes"
     ],
-    "bound": "go/internal/status/answer_narration.go:48",
+    "bound": "go/internal/status/sdk_alias.go#AnswerNarrationSupportedStates",
     "category": "status_probe",
     "reason": "Reports answer narration capability; its arrays are closed supported-state, reason, and validator code sets."
   },
@@ -585,7 +585,7 @@
       "reducer_domains",
       "retry_policies"
     ],
-    "bound": "go/internal/status/operator_control_plane.go:197",
+    "bound": "go/internal/status/sdk_alias.go#MaxOperatorDriftCollectorFamilies",
     "category": "status_probe",
     "reason": "Reports the operator control plane; reducer domains use DomainLimit 256, catalog drift rows and retired instances are capped with truncation flags, and health reasons are capped."
   },

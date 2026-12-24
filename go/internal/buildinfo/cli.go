@@ -7,12 +7,18 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	sdkbuildinfo "github.com/eshu-hq/eshu-sdk/runtimecontract/buildinfo"
 )
 
 // PrintVersionFlag writes the application version for direct service binary
-// version probes. It returns handled=false for every argument shape except a
-// single --version or -v flag so callers can continue normal startup.
+// version probes. It delegates to the SDK helper when both Version vars
+// agree (the state init guarantees); a post-init test mutation is served
+// read-only so concurrent readers never observe a borrowed SDK var.
 func PrintVersionFlag(args []string, stdout io.Writer, applicationName string) (bool, error) {
+	if Version == sdkbuildinfo.Version {
+		return sdkbuildinfo.PrintVersionFlag(args, stdout, applicationName)
+	}
 	if len(args) != 1 {
 		return false, nil
 	}

@@ -5,6 +5,7 @@ package status
 
 import (
 	"fmt"
+	"go/types"
 	"math"
 	"os"
 	"reflect"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/tools/go/packages"
 	"gopkg.in/yaml.v3"
 )
 
@@ -266,7 +268,10 @@ func walkSchemaNodes(node any, pointer string, visit func(pointer string, node m
 // matches the absence of omitempty, scalar types agree, and a field that can
 // encode null (a nil slice, map, or pointer without omitempty) is either
 // nullable in the schema or recorded in nonNull with the builder that
-// guarantees it is never nil.
+// guarantees it is never nil. It inspects the wire type through go/types
+// because statusReportJSON now lives in the pinned SDK package
+// (eshu-sdk#143 AC3); every check below is the 1:1 translation of the former
+// reflect-based comparison against the same unexported type.
 type goWireChecker struct {
 	doc     openAPIDoc
 	nonNull map[string]string
@@ -282,60 +287,117 @@ func (c *goWireChecker) fail(path, format string, args ...any) {
 	c.errs = append(c.errs, fmt.Sprintf("%s: %s", path, fmt.Sprintf(format, args...)))
 }
 
-var timeReflectType = reflect.TypeOf(time.Time{})
+// sdkStatusReportType loads statusReportJSON from the pinned SDK status
+// package (hermetic from the module cache) as a go/types.Type.
+func sdkStatusReportType(t *testing.T) types.Type {
+	t.Helper()
+	loaded, err := packages.Load(&packages.Config{
+		Mode: packages.NeedName | packages.NeedFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo | packages.NeedDeps | packages.NeedImports,
+		Dir:  ".",
+		Env:  append(os.Environ(), "GOWORK=off"),
+	}, "github.com/eshu-hq/eshu-sdk/runtimecontract/status")
+	if err != nil {
+		t.Fatalf("load SDK status package: %v", err)
+	}
+	if len(loaded) != 1 || len(loaded[0].Errors) > 0 {
+		t.Fatalf("load SDK status package: got %d packages, errors %v", len(loaded), loaded)
+	}
+	obj := loaded[0].Types.Scope().Lookup("statusReportJSON")
+	if obj == nil {
+		t.Fatal("pinned SDK status package has no statusReportJSON type")
+	}
+	return obj.Type()
+}
 
-func (c *goWireChecker) compare(goType reflect.Type, node map[string]any, path string) {
+func derefTypes(goType types.Type) types.Type {
+	for {
+		goType = types.Unalias(goType)
+		if ptr, ok := goType.(*types.Pointer); ok {
+			goType = ptr.Elem()
+			continue
+		}
+		return goType
+	}
+}
+
+func isTimeType(goType types.Type) bool {
+	named, ok := types.Unalias(goType).(*types.Named)
+	return ok && named.Obj() != nil && named.Obj().Pkg() != nil &&
+		named.Obj().Pkg().Path() == "time" && named.Obj().Name() == "Time"
+}
+
+func isNilableType(goType types.Type) bool {
+	switch goType.Underlying().(type) {
+	case *types.Pointer, *types.Slice, *types.Map:
+		return true
+	}
+	return false
+}
+
+func (c *goWireChecker) compare(goType types.Type, node map[string]any, path string) {
 	schema, err := c.doc.resolve(node)
 	if err != nil {
 		c.fail(path, "%v", err)
 		return
 	}
-	for goType.Kind() == reflect.Pointer {
-		goType = goType.Elem()
-	}
+	goType = derefTypes(goType)
 	expect := func(want string) {
 		if !hasType(schema, want) {
 			c.fail(path, "Go type %s encodes %s but the schema type is %v", goType, want, schemaTypes(schema))
 		}
 	}
-	switch goType.Kind() {
-	case reflect.Struct:
-		if goType == timeReflectType {
-			expect("string")
-			return
-		}
-		c.compareStruct(goType, schema, path)
-	case reflect.Slice, reflect.Array:
+	if isTimeType(goType) {
+		expect("string")
+		return
+	}
+	switch underlying := goType.Underlying().(type) {
+	case *types.Struct:
+		c.compareStruct(goType, underlying, schema, path)
+	case *types.Slice:
 		expect("array")
 		items, ok := schema["items"].(map[string]any)
 		if !ok {
 			c.fail(path, "array schema has no items")
 			return
 		}
-		c.compare(goType.Elem(), items, path)
-	case reflect.Map:
+		c.compare(underlying.Elem(), items, path)
+	case *types.Array:
+		expect("array")
+		items, ok := schema["items"].(map[string]any)
+		if !ok {
+			c.fail(path, "array schema has no items")
+			return
+		}
+		c.compare(underlying.Elem(), items, path)
+	case *types.Map:
 		expect("object")
 		extra, ok := schema["additionalProperties"].(map[string]any)
 		if !ok {
 			c.fail(path, "Go map %s needs an additionalProperties schema", goType)
 			return
 		}
-		c.compare(goType.Elem(), extra, path)
-	case reflect.String:
-		expect("string")
-	case reflect.Bool:
-		expect("boolean")
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		expect("integer")
-	case reflect.Float32, reflect.Float64:
-		expect("number")
+		c.compare(underlying.Elem(), extra, path)
+	case *types.Basic:
+		switch underlying.Kind() {
+		case types.String, types.UntypedString:
+			expect("string")
+		case types.Bool, types.UntypedBool:
+			expect("boolean")
+		case types.Int, types.Int8, types.Int16, types.Int32, types.Int64,
+			types.Uint, types.Uint8, types.Uint16, types.Uint32, types.Uint64, types.Uintptr,
+			types.UntypedInt:
+			expect("integer")
+		case types.Float32, types.Float64, types.UntypedFloat:
+			expect("number")
+		default:
+			c.fail(path, "unsupported Go kind %v", underlying.Kind())
+		}
 	default:
-		c.fail(path, "unsupported Go kind %s", goType.Kind())
+		c.fail(path, "unsupported Go type %s", goType)
 	}
 }
 
-func (c *goWireChecker) compareStruct(goType reflect.Type, schema map[string]any, path string) {
+func (c *goWireChecker) compareStruct(goType types.Type, structType *types.Struct, schema map[string]any, path string) {
 	if !hasType(schema, "object") {
 		c.fail(path, "Go struct %s but the schema type is %v", goType, schemaTypes(schema))
 		return
@@ -343,7 +405,7 @@ func (c *goWireChecker) compareStruct(goType reflect.Type, schema map[string]any
 	props := schemaProperties(schema)
 	required := requiredNames(schema)
 	seen := map[string]bool{}
-	for _, field := range goJSONFields(goType) {
+	for _, field := range goJSONFields(structType) {
 		seen[field.name] = true
 		fieldPath := joinJSONPath(path, field.name)
 		propNode, ok := props[field.name].(map[string]any)
@@ -357,8 +419,7 @@ func (c *goWireChecker) compareStruct(goType reflect.Type, schema map[string]any
 		case !field.omitempty && !required[field.name]:
 			c.fail(fieldPath, "always emitted (no omitempty) but missing from required")
 		}
-		kind := field.typ.Kind()
-		nilable := kind == reflect.Slice || kind == reflect.Map || kind == reflect.Pointer
+		nilable := isNilableType(field.typ)
 		nullable := hasType(propNode, "null")
 		switch {
 		case nullable && field.omitempty:
@@ -390,35 +451,39 @@ func (c *goWireChecker) compareStruct(goType reflect.Type, schema map[string]any
 type goJSONField struct {
 	name      string
 	omitempty bool
-	typ       reflect.Type
+	typ       types.Type
 }
 
 // goJSONFields lists the fields encoding/json emits for a struct type,
 // flattening untagged embedded structs the way encoding/json does.
-func goJSONFields(goType reflect.Type) []goJSONField {
+func goJSONFields(structType *types.Struct) []goJSONField {
 	var out []goJSONField
-	for index := range goType.NumField() {
-		field := goType.Field(index)
-		tag := field.Tag.Get("json")
+	for index := range structType.NumFields() {
+		field := structType.Field(index)
+		tag := reflect.StructTag(structType.Tag(index)).Get("json")
 		if tag == "-" {
 			continue
 		}
 		name, options, _ := strings.Cut(tag, ",")
-		if field.Anonymous && name == "" && field.Type.Kind() == reflect.Struct {
-			out = append(out, goJSONFields(field.Type)...)
-			continue
+		if field.Embedded() && name == "" {
+			if _, isPtr := types.Unalias(field.Type()).(*types.Pointer); !isPtr {
+				if embedded, ok := field.Type().Underlying().(*types.Struct); ok {
+					out = append(out, goJSONFields(embedded)...)
+					continue
+				}
+			}
 		}
-		if !field.IsExported() {
+		if !field.Exported() {
 			continue
 		}
 		if name == "" {
-			name = field.Name
+			name = field.Name()
 		}
 		optionList := strings.Split(options, ",")
 		out = append(out, goJSONField{
 			name:      name,
 			omitempty: slices.Contains(optionList, "omitempty") || slices.Contains(optionList, "omitzero"),
-			typ:       field.Type,
+			typ:       field.Type(),
 		})
 	}
 	return out

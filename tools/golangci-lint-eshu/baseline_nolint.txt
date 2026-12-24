@@ -300,7 +300,6 @@ internal/relationships/confidence_calibration_corpus_test.go <file>:filelength:2
 internal/replay/recorder/recorder_test.go TestRecordedCassetteMatchesGolden:gosec:5156fceee4b7
 internal/replay/schema/schema_test.go TestCassetteSchemaMatchesGolden/func#1:gosec:339cc8597886
 internal/runtime/compose_defaults_test.go TestRepositoryDocumentationStandardsAreEnforced:gocritic:c4a7e00918bb
-internal/status/tfstate/json.go warningSummaryRowJSON:staticcheck:2cf4ad73a8a2
 internal/storage/cypher/edge/materialized/single_type_families.go <file>:filelength:5570f5d6f762
 internal/storage/cypher/edge/writer/iam_can_perform_test.go TestIAMCanPerformEdgeWriterKeepsActionsOutOfMergeKey:gocritic:9993a236672e
 internal/storage/cypher/edge/writer/iam_escalation_test.go TestIAMEscalationEdgeWriterKeepsPrimitiveOutOfMergeKey:gocritic:9993a236672e

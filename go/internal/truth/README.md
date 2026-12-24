@@ -131,3 +131,9 @@ None. This is a pure value-type package with no runtime I/O.
   tier semantics, what qualifies per tier, and consumer surfaces
 - `go/internal/reducer/README.md` — reducer domain registration and
   `Contract` usage
+
+## SDK alias ownership
+
+Symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/truth` for core callers
+(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
+behavior change.

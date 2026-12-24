@@ -55,7 +55,7 @@ metric label sets, and status response payloads.
   causes the value to diverge from the build artifact and confuses operator
   dashboards.
 - An empty or whitespace-only `-ldflags` override collapses to `"dev"`
-  (`buildinfo.go:28`). Treat `"dev"` as a non-release source build in
+  (`buildinfo.go:58`). Treat `"dev"` as a non-release source build in
   dashboards and alerts.
 - The default `"dev"` value is also the signal to check Go build info. A binary
   installed with `go install ...@v1.2.3` can report `v1.2.3` even without
@@ -72,3 +72,9 @@ metric label sets, and status response payloads.
 - `docs/public/reference/local-testing.md` — build commands
 - Dockerfile — release builds inject the version value via `--build-arg`
   passed to `-ldflags`
+
+## SDK alias ownership
+
+Symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/buildinfo` for core callers
+(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
+behavior change.

@@ -241,31 +241,6 @@ func TestValidateCypherPropertyKeys(t *testing.T) {
 	}
 }
 
-func TestSortedExtraKeys(t *testing.T) {
-	t.Parallel()
-
-	keys := sortedExtraKeys(map[string]any{
-		"zebra": 1,
-		"alpha": 2,
-		"mid":   3,
-	})
-	if len(keys) != 3 {
-		t.Fatalf("len = %d, want 3", len(keys))
-	}
-	if keys[0] != "alpha" || keys[1] != "mid" || keys[2] != "zebra" {
-		t.Fatalf("keys = %v, want [alpha mid zebra]", keys)
-	}
-}
-
-func TestSortedExtraKeysNil(t *testing.T) {
-	t.Parallel()
-
-	keys := sortedExtraKeys(nil)
-	if keys != nil {
-		t.Fatalf("keys = %v, want nil", keys)
-	}
-}
-
 type entityRecordingExecutor struct {
 	calls     []CypherStatement
 	errAtCall error

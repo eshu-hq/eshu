@@ -154,3 +154,9 @@ operator status text, with no new metric, span, or log field.
 
 - `docs/internal/naming.md` — the nesting rules this leaf was created under
 - Issue #6775 — the `internal/status` nest that introduced this package
+
+## SDK alias ownership
+
+Symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/status/collector` for core callers
+(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
+behavior change.

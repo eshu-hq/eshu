@@ -25,4 +25,7 @@
 // class an older pod's registry lacks; the older pod returns the row with its
 // stored value rather than failing the whole audit page (#6574). UnknownEnums
 // names the fields that held such a value so the reader can log them.
+//
+// Symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/governanceaudit for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package governanceaudit

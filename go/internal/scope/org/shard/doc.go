@@ -29,4 +29,7 @@
 //
 // The package depends only on the standard library so the coordinator,
 // collector, and query packages can import it without a cycle.
+//
+// Symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/scope/org/shard for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package shard

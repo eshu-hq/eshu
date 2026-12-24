@@ -29,7 +29,7 @@ import (
 // The LIKE predicate is constant-prefix; Postgres uses an index scan when the
 // scope_id index exists. The query intentionally does NOT filter on the
 // scope's collector_kind because the contract is scope-id-prefix-based per
-// scope/tfstate.go:33-40 — adding a second filter would silently drop scopes
+// scope/tfstate.go (NewTerraformStateSnapshotScope) — adding a second filter would silently drop scopes
 // that happened to be authored by a different collector kind.
 const listActiveStateSnapshotScopesQuery = `
 SELECT scope.scope_id, scope.active_generation_id

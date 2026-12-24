@@ -30,4 +30,7 @@
 // RFC3339 UTC, or empty for a zero value, and is the shared timestamp shape
 // this contract and the changedsince family's own timestamp helper promise
 // to keep in lockstep.
+//
+// Symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/status/generation for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package generation

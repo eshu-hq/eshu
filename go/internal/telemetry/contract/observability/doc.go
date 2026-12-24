@@ -13,4 +13,7 @@
 // or any other go/internal/* package. Root registration.go registers every
 // span here into the ordered spanNames slice; root compat_observability.go
 // re-exports every name as a root telemetry.* compat alias.
+//
+// Symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract/observability for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package observability

@@ -327,7 +327,7 @@ func (h TerraformConfigStateDriftHandler) writeAmbiguousOwner(
 }
 
 // driftIntentScopePrefix is the canonical state_snapshot scope prefix per
-// go/internal/scope/tfstate.go:33-40. The scope shape is
+// go/internal/scope/tfstate.go (NewTerraformStateSnapshotScope). The scope shape is
 // state_snapshot:<backend_kind>:<locator_hash> where locator_hash is a
 // hex-safe value with no embedded colons.
 const driftIntentScopePrefix = "state_snapshot:"

@@ -28,4 +28,7 @@
 // internal/storage/cypher cloud resource edge writers) and the observability
 // coverage family. These are open sets that cannot be enumerated as constants,
 // and the enforcement test skips them deliberately.
+//
+// Symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/graph/edgetype for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package edgetype

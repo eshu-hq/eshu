@@ -14,4 +14,7 @@
 // span here into the ordered spanNames slice, and the vaultlive
 // metric-dimension into metricDimensionKeys; root compat_thirdparty.go
 // re-exports every name as a root telemetry.* compat alias.
+//
+// Symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract/thirdparty for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package thirdparty

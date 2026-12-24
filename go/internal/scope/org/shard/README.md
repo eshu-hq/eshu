@@ -71,3 +71,9 @@ shard counts and sizes on their own logs and spans.
 ## Related docs
 
 - `docs/public/reference/security-intelligence-provider-alert-parity.md` (org targets and sharding)
+
+## SDK alias ownership
+
+Symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/scope/org/shard` for core callers
+(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
+behavior change.

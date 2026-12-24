@@ -256,8 +256,8 @@ b5350a68c5	not-a-ban	`url.ParseQuery` decodes the target's query string upstream
 5d54317747	ban	internal/reducer/...
 5615496868	not-a-ban	- Symptom: `/readyz` returns 503 → one of the readiness probes failed; the response body names the failing dependency.
 55aba08940	not-a-ban	- **Do not add global singletons** — `runtime` is imported by many binaries; package-level `var` state (not constants) creates cross-binary coupling that breaks isolated tests and multi-binary runs in
-637a32ad2e	ban	nonstd
-c640811b44	ban	nonstd
+637a32ad2e	ban	nonstd !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/scope/org/shard
+c640811b44	ban	nonstd !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/scope/selection
 c3fb17eead	ban	internal/storage/... internal/graph/... internal/storage/cypher/... ext:github.com/neo4j/neo4j-go-driver ext:github.com/jackc/pgx std:database/sql internal/telemetry/... ext:go.opentelemetry.io/otel
 19324d55c8	ban	std:net/http
 a5a98f26e0	none	bans a hosted dependency as a category, naming no module to deny
@@ -273,10 +273,10 @@ f2da96ccad	not-a-ban	`/readyz` only checks the current migration receipt, core s
 c656d5e5ee	ban	internal/telemetry
 25da26f530	not-a-ban	Adding derivation to the snapshot creates a two-pass dependency that is hard to test.
 de4f4915fd	ban	internal/status @siblings !internal/status/shared
-22cd8cb131	ban	nonstd
+22cd8cb131	ban	from:internal/status/changedsince nonstd !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/changedsince ; from:internal/status/generation nonstd !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/generation ; from:internal/status/shared nonstd !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/shared
 1f7ab249f5	not-a-ban	Unlike the other six leaves, no function here is called from root `status.go`/`json.go`/`report.go` today — `internal/query/freshness` is the only real consumer, importing this package's types directl
 b5871a8aa1	ban	internal/status @siblings !internal/status/shared
-4d8cb0535b	ban	nonstd !internal/status/shared
+4d8cb0535b	ban	from:internal/status/cloud nonstd !internal/status/shared !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/cloud ; from:internal/status/queue nonstd !internal/status/shared !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/queue
 dbd3ba95c4	ban	internal/status @siblings !internal/status/cloud !internal/status/shared
 ae1d5c00e2	ban	internal/status
 9b091cb469	ban	internal/collector/...
@@ -286,7 +286,7 @@ ae1d5c00e2	ban	internal/status
 3a7fd22f5d	ban	internal/status
 af86ca04ad	ban	internal/status/... !self
 7690f3dc54	ban	internal/status @siblings !internal/status/shared
-4f3b446ef1	ban	nonstd !internal/status/shared !internal/tfstatewarning
+4f3b446ef1	ban	nonstd !internal/status/shared !internal/tfstatewarning !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/status/tfstate
 8ad5ffb1c6	not-a-ban	Note the #5459 tag-observation `first_observed_at` deliberately does NOT use a deferred MATCH: even across the group boundary a deferred multi-label MATCH proved unreliable in the live golden pipeline
 b6406b304d	not-a-ban	A separate #6634 exception admits only the two exact atomic RUNS_ON cleanup-and-upsert groups: matched row chunks and operations are required, and other statements in a cross-repo group must be known
 3fb91109fc	not-a-ban	- **Package source hints are weak evidence** — `package_registry_canonical_writer.go` writes package identity, package version identity, and package-native dependency identity (the node-only upserts);
@@ -442,7 +442,7 @@ b759a77504	ban	from:repo,!self self
 9c41b41ee5	not-a-ban	Tests outside this package never repoint a process-global logger: `log.SetOutput`, `log.SetFlags`, `log.SetPrefix`, `slog.SetDefault`, a function value of any of those, or `.SetOutput`/`.SetFlags`/`.S
 a247fc5a0d	ban	from:repo,!self self
 983e304fb7	ban	internal/storage/...
-08c2261c5a	ban	nonstd
+08c2261c5a	ban	nonstd !ext:github.com/eshu-hq/eshu-sdk/runtimecontract/tfstatewarning
 281770d28f	ban	from:sdk/go/collector self
 f581a78b83	ban	nonstd !ext:github.com/eshu-hq/eshu-sdk/collector
 0f39b04271	ban	internal/runtime/... internal/storage/... internal/query/... internal/graph/... internal/collector/...

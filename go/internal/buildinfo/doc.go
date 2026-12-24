@@ -12,4 +12,7 @@
 // blank application names fall back to "eshu".
 //
 // Fixture (Refs #10981): go-only trigger-table proof marker; no behavior change.
+//
+// Symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/buildinfo for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package buildinfo

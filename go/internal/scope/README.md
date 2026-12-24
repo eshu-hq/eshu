@@ -168,3 +168,9 @@ This package emits no metrics, spans, or logs.
 - `docs/public/architecture.md` — scope and generation identity in the pipeline
 - `docs/public/deployment/service-runtimes.md` — ingester and projector runtime
   lanes
+
+## SDK alias ownership
+
+Symbols in this package alias `github.com/eshu-hq/eshu-sdk/runtimecontract/scope` for core callers
+(eshu-sdk#143 AC3); behavior is owned by the SDK package with zero
+behavior change.

@@ -25,4 +25,7 @@
 // The package is evidence only. Nothing here deletes, hides, or retires a
 // scope. It depends only on the standard library so the collector, storage,
 // and status packages can all import it without a cycle.
+//
+// Symbols in this package alias github.com/eshu-hq/eshu-sdk/runtimecontract/scope/selection for core callers (eshu-sdk#143 AC3);
+// behavior is owned by the SDK package with zero behavior change.
 package selection

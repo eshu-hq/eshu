@@ -4,11 +4,21 @@
 package collector
 
 import (
+	"go/ast"
+	"go/constant"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+
+	"golang.org/x/tools/go/packages"
+
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 // terminalFailureGaugeName is the gauge whose failure_class label the operator
@@ -29,18 +39,167 @@ var failureClassBoundDocs = map[string]bool{
 	"../../../../docs/internal/observability/telemetry-coverage-runtime-surfaces.md": false,
 }
 
+// sdkFailureClassSets holds the unexported failure-class sets read from the
+// pinned SDK package source (eshu-sdk#143 AC3). The sets moved to
+// runtimecontract/status/collector, so core reads them from the AST of the
+// exact module version go.mod pins instead of weakening these lockstep tests.
+type sdkFailureClassSets struct {
+	common        []string
+	extensionHost []string
+	kind          map[string][]string
+	pattern       string
+}
+
+// loadSDKFailureClassSets parses terminal_failure_classes.go from the pinned
+// SDK collector package (hermetic from the module cache via go/packages) and
+// evaluates its string-slice and per-kind map literals.
+func loadSDKFailureClassSets(t *testing.T) sdkFailureClassSets {
+	t.Helper()
+	loaded, err := packages.Load(&packages.Config{
+		Mode: packages.NeedName | packages.NeedFiles | packages.NeedTypes,
+		Dir:  ".",
+		Env:  append(os.Environ(), "GOWORK=off"),
+	}, "github.com/eshu-hq/eshu-sdk/runtimecontract/status/collector",
+		"github.com/eshu-hq/eshu-sdk/runtimecontract/scope")
+	if err != nil {
+		t.Fatalf("load SDK packages: %v", err)
+	}
+	var collectorPkg, scopePkg *packages.Package
+	for _, pkg := range loaded {
+		if len(pkg.Errors) > 0 {
+			t.Fatalf("load SDK packages: %v", pkg.Errors)
+		}
+		if strings.HasSuffix(pkg.PkgPath, "status/collector") {
+			collectorPkg = pkg
+		}
+		if strings.HasSuffix(pkg.PkgPath, "runtimecontract/scope") {
+			scopePkg = pkg
+		}
+	}
+	if collectorPkg == nil || scopePkg == nil {
+		t.Fatalf("SDK packages not loaded: %v", loaded)
+	}
+	scopeConsts := map[string]string{}
+	for _, name := range scopePkg.Types.Scope().Names() {
+		if c, ok := scopePkg.Types.Scope().Lookup(name).(*types.Const); ok && c.Val().Kind() == constant.String {
+			scopeConsts[name] = constant.StringVal(c.Val())
+		}
+	}
+	var srcFile string
+	for _, f := range collectorPkg.GoFiles {
+		if filepath.Base(f) == "terminal_failure_classes.go" {
+			srcFile = f
+		}
+	}
+	if srcFile == "" {
+		t.Fatal("terminal_failure_classes.go not found in pinned SDK collector package")
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), srcFile, nil, 0)
+	if err != nil {
+		t.Fatalf("parse %s: %v", srcFile, err)
+	}
+	vars := map[string]ast.Expr{}
+	for _, decl := range file.Decls {
+		gd, ok := decl.(*ast.GenDecl)
+		if !ok || gd.Tok != token.VAR {
+			continue
+		}
+		for _, spec := range gd.Specs {
+			vs, ok := spec.(*ast.ValueSpec)
+			if ok && len(vs.Names) == 1 && len(vs.Values) == 1 {
+				vars[vs.Names[0].Name] = vs.Values[0]
+			}
+		}
+	}
+	var evalSlice func(ast.Expr) []string
+	evalSlice = func(expr ast.Expr) []string {
+		switch e := expr.(type) {
+		case *ast.CompositeLit:
+			var out []string
+			for _, elt := range e.Elts {
+				if lit, ok := elt.(*ast.BasicLit); ok {
+					v, _ := strconv.Unquote(lit.Value)
+					out = append(out, v)
+				}
+			}
+			return out
+		case *ast.Ident:
+			if target, ok := vars[e.Name]; ok {
+				return evalSlice(target)
+			}
+		case *ast.CallExpr:
+			if sel, ok := e.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Clone" && len(e.Args) == 1 {
+				return evalSlice(e.Args[0])
+			}
+			if id, ok := e.Fun.(*ast.Ident); ok && id.Name == "append" && len(e.Args) >= 1 {
+				out := evalSlice(e.Args[0])
+				for _, arg := range e.Args[1:] {
+					if lit, ok := arg.(*ast.BasicLit); ok {
+						v, _ := strconv.Unquote(lit.Value)
+						out = append(out, v)
+					}
+				}
+				return out
+			}
+		}
+		t.Fatalf("unsupported failure-class expression %T in pinned SDK source", expr)
+		return nil
+	}
+	sets := sdkFailureClassSets{kind: map[string][]string{}}
+	if expr, ok := vars["commonFailureClasses"]; ok {
+		sets.common = evalSlice(expr)
+	}
+	if expr, ok := vars["extensionHostFailureClasses"]; ok {
+		sets.extensionHost = evalSlice(expr)
+	}
+	if expr, ok := vars["kindFailureClasses"]; ok {
+		if lit, ok := expr.(*ast.CompositeLit); ok {
+			for _, elt := range lit.Elts {
+				kv, ok := elt.(*ast.KeyValueExpr)
+				if !ok {
+					continue
+				}
+				call, ok := kv.Key.(*ast.CallExpr)
+				if !ok || len(call.Args) != 1 {
+					t.Fatalf("unsupported kindFailureClasses key %T", kv.Key)
+				}
+				sel, ok := call.Args[0].(*ast.SelectorExpr)
+				if !ok {
+					t.Fatalf("unsupported kindFailureClasses key arg %T", call.Args[0])
+				}
+				kind, ok := scopeConsts[sel.Sel.Name]
+				if !ok {
+					t.Fatalf("scope constant %s not found in pinned SDK scope package", sel.Sel.Name)
+				}
+				sets.kind[kind] = evalSlice(kv.Value)
+			}
+		}
+	}
+	if expr, ok := vars["extensionFailureClassPattern"]; ok {
+		if call, ok := expr.(*ast.CallExpr); ok && len(call.Args) == 1 {
+			if lit, ok := call.Args[0].(*ast.BasicLit); ok {
+				sets.pattern, _ = strconv.Unquote(lit.Value)
+			}
+		}
+	}
+	if len(sets.common) == 0 || len(sets.extensionHost) == 0 || len(sets.kind) == 0 || sets.pattern == "" {
+		t.Fatalf("incomplete failure-class sets read from pinned SDK: %+v", sets)
+	}
+	return sets
+}
+
 // kindOwnFailureClassCount counts the distinct classes that first-party kinds
 // add beyond the common and extension host classes.
-func kindOwnFailureClassCount() int {
+func kindOwnFailureClassCount(sets sdkFailureClassSets) int {
 	shared := make(map[string]struct{})
-	for _, class := range commonFailureClasses {
+	for _, class := range sets.common {
 		shared[class] = struct{}{}
 	}
-	for _, class := range extensionHostFailureClasses {
+	for _, class := range sets.extensionHost {
 		shared[class] = struct{}{}
 	}
 	own := make(map[string]struct{})
-	for _, classes := range kindFailureClasses {
+	for _, classes := range sets.kind {
 		for _, class := range classes {
 			if _, ok := shared[class]; !ok {
 				own[class] = struct{}{}
@@ -91,12 +250,13 @@ func failureClassBoundUnits(doc string) []string {
 // so adding a class fails this test until the docs are updated with it.
 func TestTerminalFailureDocCountsMatchTheCode(t *testing.T) {
 	t.Parallel()
+	sets := loadSDKFailureClassSets(t)
 	bounded := len(BoundedFailureClasses())
-	own := kindOwnFailureClassCount()
-	if got := len(commonFailureClasses) + len(extensionHostFailureClasses) + own + 1; got != bounded {
+	own := kindOwnFailureClassCount(sets)
+	if got := len(sets.common) + len(sets.extensionHost) + own + 1; got != bounded {
 		t.Fatalf("common %d + extension host %d + first-party %d + extension_defined 1 = %d, want %d: "+
 			"the class sets overlap, so the split the docs state cannot add up",
-			len(commonFailureClasses), len(extensionHostFailureClasses), own, got, bounded)
+			len(sets.common), len(sets.extensionHost), own, got, bounded)
 	}
 	checks := []struct {
 		name        string
@@ -116,11 +276,11 @@ func TestTerminalFailureDocCountsMatchTheCode(t *testing.T) {
 		},
 		{
 			"classes every kind shares", regexp.MustCompile(`(\d+) classes every kind shares`),
-			len(commonFailureClasses), true, "len(commonFailureClasses)",
+			len(sets.common), true, "len(commonFailureClasses)",
 		},
 		{
 			"classes the extension host writes", regexp.MustCompile(`(\d+) the extension host writes`),
-			len(extensionHostFailureClasses), true, "len(extensionHostFailureClasses)",
+			len(sets.extensionHost), true, "len(extensionHostFailureClasses)",
 		},
 		{
 			"classes first-party kinds add", regexp.MustCompile(`(\d+) more that individual first-party kinds add`),
@@ -167,7 +327,12 @@ func TestTerminalFailureDocCountsMatchTheCode(t *testing.T) {
 // cannot leave its classes unreachable while the tests for other kinds pass.
 func TestKindFailureClassesNameFirstPartyKinds(t *testing.T) {
 	t.Parallel()
-	for kind, classes := range kindFailureClasses {
+	sets := loadSDKFailureClassSets(t)
+	firstPartyKinds := map[string]struct{}{}
+	for _, kind := range scope.AllCollectorKinds() {
+		firstPartyKinds[string(kind)] = struct{}{}
+	}
+	for kind, classes := range sets.kind {
 		if _, ok := firstPartyKinds[kind]; !ok {
 			t.Errorf("kindFailureClasses key %q is not a first-party collector kind", kind)
 		}
@@ -183,6 +348,7 @@ func TestKindFailureClassesNameFirstPartyKinds(t *testing.T) {
 // leaf stays free of collector runtime imports in shipped code.
 func TestExtensionFailureClassPatternMatchesTheHost(t *testing.T) {
 	t.Parallel()
+	sets := loadSDKFailureClassSets(t)
 	src, err := os.ReadFile("../../collector/extensionhost/failure.go")
 	if err != nil {
 		t.Fatalf("read extension host failure.go: %v", err)
@@ -191,7 +357,7 @@ func TestExtensionFailureClassPatternMatchesTheHost(t *testing.T) {
 	if m == nil {
 		t.Fatal("extensionhost failureClassPattern declaration not found; update this test with the host")
 	}
-	if got, want := extensionFailureClassPattern.String(), string(m[1]); got != want {
+	if got, want := sets.pattern, string(m[1]); got != want {
 		t.Fatalf("status pattern %q differs from the extension host pattern %q", got, want)
 	}
 }
