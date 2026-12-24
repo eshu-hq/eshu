@@ -78,8 +78,8 @@ func TestApplyFloorCompatibility(t *testing.T) {
 				{Kind: AdminMutationFindingMigrationUnrecognized, Migration: breakingPath},
 			},
 		}
-		floors := []incompatibleFloorRow{{path: breakingPath, hasApplied: false}}
-		got := applyFloorCompatibility(in, floors, embedded)
+		rows := []ledgerVariantRow{{path: breakingPath, hasApplied: false, hasFloor: true}}
+		got := applyFloorCompatibility(in, rows, embedded)
 		want := []AdminMutationSchemaFinding{
 			{Kind: AdminMutationFindingIncompatibleFloor, Migration: breakingPath},
 		}
@@ -93,8 +93,8 @@ func TestApplyFloorCompatibility(t *testing.T) {
 
 	t.Run("breaking floor satisfied by embedded migration passes", func(t *testing.T) {
 		in := AdminMutationSchemaReport{LedgerRead: true, MigrationsExpected: 1}
-		floors := []incompatibleFloorRow{{path: embeddedPath, hasApplied: true}}
-		got := applyFloorCompatibility(in, floors, embedded)
+		rows := []ledgerVariantRow{{path: embeddedPath, hasApplied: true, hasFloor: true}}
+		got := applyFloorCompatibility(in, rows, embedded)
 		if got.Verdict() != AdminMutationSchemaCompatible || got.Findings != nil {
 			t.Fatalf("got %+v, want compatible with nil findings", got)
 		}
@@ -102,8 +102,8 @@ func TestApplyFloorCompatibility(t *testing.T) {
 
 	t.Run("embedded floor marker without applied receipt fails closed as missing", func(t *testing.T) {
 		in := AdminMutationSchemaReport{LedgerRead: true, MigrationsExpected: 1}
-		floors := []incompatibleFloorRow{{path: embeddedPath, hasApplied: false}}
-		got := applyFloorCompatibility(in, floors, embedded)
+		rows := []ledgerVariantRow{{path: embeddedPath, hasApplied: false, hasFloor: true}}
+		got := applyFloorCompatibility(in, rows, embedded)
 		want := []AdminMutationSchemaFinding{
 			{Kind: AdminMutationFindingMigrationMissing, Migration: embeddedPath},
 		}
@@ -123,16 +123,77 @@ func TestApplyFloorCompatibility(t *testing.T) {
 				{Kind: AdminMutationFindingIncompatibleFloor, Migration: breakingPath},
 			},
 		}
-		floors := []incompatibleFloorRow{{path: breakingPath, hasApplied: false}}
-		got := applyFloorCompatibility(in, floors, embedded)
+		rows := []ledgerVariantRow{{path: breakingPath, hasApplied: false, hasFloor: true}}
+		got := applyFloorCompatibility(in, rows, embedded)
 		if got.Verdict() != AdminMutationSchemaIncompatible || !reflect.DeepEqual(got.Findings, in.Findings) {
 			t.Fatalf("got %+v, want idempotent %+v", got.Findings, in.Findings)
+		}
+	})
+
+	t.Run("unknown variant on unembedded path is never dropped and fails closed", func(t *testing.T) {
+		in := AdminMutationSchemaReport{
+			LedgerRead:             true,
+			MigrationsExpected:     1,
+			MigrationsUnrecognized: 2,
+			Findings: []AdminMutationSchemaFinding{
+				{Kind: AdminMutationFindingMigrationUnrecognized, Migration: additivePath},
+				{Kind: AdminMutationFindingMigrationUnrecognized, Migration: breakingPath},
+			},
+		}
+		rows := []ledgerVariantRow{{path: breakingPath, hasApplied: false, hasUnknownVariant: true}}
+		got := applyFloorCompatibility(in, rows, embedded)
+		want := []AdminMutationSchemaFinding{
+			{Kind: AdminMutationFindingMigrationUnrecognized, Migration: breakingPath},
+		}
+		if got.Verdict() != AdminMutationSchemaUnknown || !reflect.DeepEqual(got.Findings, want) {
+			t.Fatalf("got verdict=%q findings=%+v, want unknown %+v", got.Verdict(), got.Findings, want)
+		}
+		if got.MigrationsUnrecognized != 2 {
+			t.Fatalf("MigrationsUnrecognized = %d, want 2", got.MigrationsUnrecognized)
+		}
+	})
+
+	t.Run("unknown variant on embedded path without applied receipt fails closed as missing and unrecognized", func(t *testing.T) {
+		// Pre-re-pin parent treated unknown variant as applied, emitting no findings.
+		in := AdminMutationSchemaReport{LedgerRead: true, MigrationsExpected: 1}
+		rows := []ledgerVariantRow{{path: embeddedPath, hasApplied: false, hasUnknownVariant: true}}
+		got := applyFloorCompatibility(in, rows, embedded)
+		want := []AdminMutationSchemaFinding{
+			{Kind: AdminMutationFindingMigrationMissing, Migration: embeddedPath},
+			{Kind: AdminMutationFindingMigrationUnrecognized, Migration: embeddedPath},
+		}
+		if got.Verdict() != AdminMutationSchemaIncompatible || !reflect.DeepEqual(got.Findings, want) {
+			t.Fatalf("got verdict=%q findings=%+v, want incompatible %+v", got.Verdict(), got.Findings, want)
+		}
+		if got.MigrationsMissing != 1 || got.MigrationsUnrecognized != 1 {
+			t.Fatalf("totals missing=%d unrecognized=%d, want 1 each", got.MigrationsMissing, got.MigrationsUnrecognized)
+		}
+
+		// Idempotent when post-re-pin parent already emitted both findings.
+		again := applyFloorCompatibility(got, rows, embedded)
+		if !reflect.DeepEqual(again, got) {
+			t.Fatalf("post-re-pin reconciliation differed:\n got  %+v\n want %+v", again, got)
+		}
+	})
+
+	t.Run("unknown variant alongside embedded applied receipt still fails closed", func(t *testing.T) {
+		in := AdminMutationSchemaReport{LedgerRead: true, MigrationsExpected: 1}
+		rows := []ledgerVariantRow{{path: embeddedPath, hasApplied: true, hasUnknownVariant: true}}
+		got := applyFloorCompatibility(in, rows, embedded)
+		want := []AdminMutationSchemaFinding{
+			{Kind: AdminMutationFindingMigrationUnrecognized, Migration: embeddedPath},
+		}
+		if got.Verdict() != AdminMutationSchemaUnknown || !reflect.DeepEqual(got.Findings, want) {
+			t.Fatalf("got verdict=%q findings=%+v, want unknown %+v", got.Verdict(), got.Findings, want)
+		}
+		if got.MigrationsMissing != 0 || got.MigrationsUnrecognized != 1 {
+			t.Fatalf("totals missing=%d unrecognized=%d, want 0 and 1", got.MigrationsMissing, got.MigrationsUnrecognized)
 		}
 	})
 }
 
 type floorStubConnector struct {
-	rows   []incompatibleFloorRow
+	rows   []ledgerVariantRow
 	txErr  error
 	gotOpt driver.TxOptions
 }
@@ -156,7 +217,12 @@ func (s *floorStubConn) BeginTx(_ context.Context, opts driver.TxOptions) (drive
 }
 
 func (s *floorStubConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
-	if !strings.Contains(query, "public.eshu_schema_migrations") || len(args) != 1 || args[0].Value != AdminMutationIncompatibleFloorVariant {
+	if !strings.Contains(query, "public.eshu_schema_migrations") ||
+		!strings.Contains(query, "variant NOT IN ($1, $2, $3)") ||
+		len(args) != 3 ||
+		args[0].Value != probeFullVariant ||
+		args[1].Value != probeDeferredVariant ||
+		args[2].Value != AdminMutationIncompatibleFloorVariant {
 		return nil, errors.New("unexpected floor query or args")
 	}
 	return &floorStubRows{rows: s.c.rows}, nil
@@ -168,35 +234,42 @@ func (floorStubTx) Commit() error   { return nil }
 func (floorStubTx) Rollback() error { return nil }
 
 type floorStubRows struct {
-	rows []incompatibleFloorRow
+	rows []ledgerVariantRow
 	idx  int
 }
 
-func (r *floorStubRows) Columns() []string { return []string{"path", "has_applied"} }
-func (r *floorStubRows) Close() error      { return nil }
+func (r *floorStubRows) Columns() []string {
+	return []string{"path", "has_applied", "has_floor", "has_unknown_variant"}
+}
+func (r *floorStubRows) Close() error { return nil }
 func (r *floorStubRows) Next(dest []driver.Value) error {
 	if r.idx >= len(r.rows) {
 		return io.EOF
 	}
 	dest[0] = r.rows[r.idx].path
 	dest[1] = r.rows[r.idx].hasApplied
+	dest[2] = r.rows[r.idx].hasFloor
+	dest[3] = r.rows[r.idx].hasUnknownVariant
 	r.idx++
 	return nil
 }
 
-// TestReadIncompatibleFloorsUsesReadOnlyRepeatableReadTx verifies the floor
-// query opens a read-only repeatable-read transaction, reads rows cleanly, and
-// wraps driver errors with bounded fixed text.
-func TestReadIncompatibleFloorsUsesReadOnlyRepeatableReadTx(t *testing.T) {
+// TestReadNonAppliedLedgerRowsUsesReadOnlyRepeatableReadTx verifies the ledger
+// variant query opens a read-only repeatable-read transaction, reads rows
+// cleanly, and wraps driver errors with bounded fixed text.
+func TestReadNonAppliedLedgerRowsUsesReadOnlyRepeatableReadTx(t *testing.T) {
 	conn := &floorStubConnector{
-		rows: []incompatibleFloorRow{{path: "999_breaking.sql", hasApplied: true}},
+		rows: []ledgerVariantRow{
+			{path: "999_breaking.sql", hasApplied: true, hasFloor: true},
+			{path: "999_unknown.sql", hasApplied: false, hasUnknownVariant: true},
+		},
 	}
 	db := sql.OpenDB(conn)
 	t.Cleanup(func() { _ = db.Close() })
 
-	got, err := readIncompatibleFloors(context.Background(), db)
+	got, err := readNonAppliedLedgerRows(context.Background(), db)
 	if err != nil {
-		t.Fatalf("readIncompatibleFloors: %v", err)
+		t.Fatalf("readNonAppliedLedgerRows: %v", err)
 	}
 	if !conn.gotOpt.ReadOnly || conn.gotOpt.Isolation != driver.IsolationLevel(sql.LevelRepeatableRead) {
 		t.Fatalf("tx opts = %+v, want ReadOnly repeatable read", conn.gotOpt)
@@ -209,7 +282,7 @@ func TestReadIncompatibleFloorsUsesReadOnlyRepeatableReadTx(t *testing.T) {
 	failConn := &floorStubConnector{txErr: sentinel}
 	failDB := sql.OpenDB(failConn)
 	t.Cleanup(func() { _ = failDB.Close() })
-	_, err = readIncompatibleFloors(context.Background(), failDB)
+	_, err = readNonAppliedLedgerRows(context.Background(), failDB)
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("err = %v, want wrapped sentinel", err)
 	}

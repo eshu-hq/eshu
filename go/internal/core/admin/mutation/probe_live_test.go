@@ -245,6 +245,59 @@ func TestSchemaProbeLive(t *testing.T) {
 			`DELETE FROM eshu_schema_migrations WHERE path = '`+ledgerPath+`' AND variant = '`+mutation.IncompatibleFloorVariant+`'`)
 		requireFindings(t, db.probe(t, pool, retire), mutation.SchemaCompatible)
 	})
+	t.Run("deferred variant satisfies embedded receipt", func(t *testing.T) {
+		pool := db.probePool(t, retireRole)
+		var variant, checksum string
+		var appliedAt time.Time
+		if err := db.admin.QueryRowContext(db.ctx,
+			`DELETE FROM eshu_schema_migrations WHERE path = $1 RETURNING variant, checksum_sha256, applied_at`, ledgerPath,
+		).Scan(&variant, &checksum, &appliedAt); err != nil {
+			t.Fatalf("delete latest ledger row: %v", err)
+		}
+		db.exec(`INSERT INTO eshu_schema_migrations (path, variant, checksum_sha256) VALUES ($1, 'deferred', 'deferred-sha')`, ledgerPath)
+		t.Cleanup(func() {
+			db.exec(`DELETE FROM eshu_schema_migrations WHERE path = $1 AND variant = 'deferred'`, ledgerPath)
+			db.exec(`INSERT INTO eshu_schema_migrations (path, variant, checksum_sha256, applied_at) VALUES ($1, $2, $3, $4)`,
+				ledgerPath, variant, checksum, appliedAt)
+		})
+		requireFindings(t, db.probe(t, pool, retire), mutation.SchemaCompatible)
+	})
+	t.Run("unknown variant on unembedded path fails closed", func(t *testing.T) {
+		pool := db.probePool(t, retireRole)
+		const bogus = "go/internal/storage/postgres/migrations/999_probe_unknown_variant.sql"
+		schemaChange(t,
+			`INSERT INTO eshu_schema_migrations (path, variant, checksum_sha256) VALUES ('`+bogus+`', 'incompatible_floro', 'x')`,
+			`DELETE FROM eshu_schema_migrations WHERE path = '`+bogus+`' AND variant = 'incompatible_floro'`)
+		report := db.probe(t, pool, retire)
+		requireFindings(t, report, mutation.SchemaUnknown, mutation.SchemaFinding{Kind: mutation.FindingMigrationUnrecognized, Migration: bogus})
+		if report.MigrationsUnrecognized != 1 {
+			t.Fatalf("MigrationsUnrecognized = %d, want 1", report.MigrationsUnrecognized)
+		}
+	})
+	t.Run("unknown variant does not satisfy embedded receipt", func(t *testing.T) {
+		pool := db.probePool(t, retireRole)
+		var variant, checksum string
+		var appliedAt time.Time
+		if err := db.admin.QueryRowContext(db.ctx,
+			`DELETE FROM eshu_schema_migrations WHERE path = $1 RETURNING variant, checksum_sha256, applied_at`, ledgerPath,
+		).Scan(&variant, &checksum, &appliedAt); err != nil {
+			t.Fatalf("delete latest ledger row: %v", err)
+		}
+		db.exec(`INSERT INTO eshu_schema_migrations (path, variant, checksum_sha256) VALUES ($1, 'unknown_variant', 'x')`, ledgerPath)
+		t.Cleanup(func() {
+			db.exec(`DELETE FROM eshu_schema_migrations WHERE path = $1 AND variant = 'unknown_variant'`, ledgerPath)
+			db.exec(`INSERT INTO eshu_schema_migrations (path, variant, checksum_sha256, applied_at) VALUES ($1, $2, $3, $4)`,
+				ledgerPath, variant, checksum, appliedAt)
+		})
+		report := db.probe(t, pool, retire)
+		requireFindings(t, report, mutation.SchemaIncompatible,
+			mutation.SchemaFinding{Kind: mutation.FindingMigrationMissing, Migration: ledgerPath},
+			mutation.SchemaFinding{Kind: mutation.FindingMigrationUnrecognized, Migration: ledgerPath},
+		)
+		if report.MigrationsMissing != 1 || report.MigrationsUnrecognized != 1 {
+			t.Fatalf("totals missing=%d unrecognized=%d, want 1 each", report.MigrationsMissing, report.MigrationsUnrecognized)
+		}
+	})
 	t.Run("changed migration checksum", func(t *testing.T) {
 		pool := db.probePool(t, retireRole)
 		var checksum string

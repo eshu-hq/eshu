@@ -154,4 +154,86 @@ func TestEvaluateMinimumVersionAndIncompatibleFloor(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("deferred variant satisfies embedded and additive receipts", func(t *testing.T) {
+		cat := compatibleCatalog()
+		idx := slices.IndexFunc(cat.Ledger, func(r mutation.LedgerRow) bool { return r.Path == last.Path })
+		cat.Ledger[idx] = mutation.LedgerRow{Path: last.Path, Variant: "deferred", Checksum: "deferred-sha"}
+		cat.Ledger = append(cat.Ledger, mutation.LedgerRow{Path: additiveA, Variant: "deferred", Checksum: "aaa"})
+		report := mutation.Evaluate(grants, cat, expected)
+		requireFindings(t, report, mutation.SchemaCompatible)
+		if report.MigrationsMissing != 0 || report.MigrationsUnrecognized != 1 {
+			t.Fatalf("unexpected totals: %+v", report)
+		}
+	})
+
+	for _, variant := range []string{"incompatible_floro", "unknown_variant", "", " ", "full "} {
+		t.Run("unknown variant on unembedded path fails closed/"+variant, func(t *testing.T) {
+			cat := compatibleCatalog()
+			cat.Ledger = append(cat.Ledger,
+				mutation.LedgerRow{Path: breakingA, Variant: variant, Checksum: "x"},
+			)
+			report := mutation.Evaluate(grants, cat, expected)
+			requireFindings(t, report, mutation.SchemaUnknown,
+				mutation.SchemaFinding{Kind: mutation.FindingMigrationUnrecognized, Migration: breakingA})
+			if report.MigrationsUnrecognized != 1 {
+				t.Fatalf("MigrationsUnrecognized = %d, want 1", report.MigrationsUnrecognized)
+			}
+		})
+
+		t.Run("unknown variant does not satisfy embedded receipt/"+variant, func(t *testing.T) {
+			cat := compatibleCatalog()
+			idx := slices.IndexFunc(cat.Ledger, func(r mutation.LedgerRow) bool { return r.Path == last.Path })
+			cat.Ledger[idx] = mutation.LedgerRow{Path: last.Path, Variant: variant, Checksum: "x"}
+			report := mutation.Evaluate(grants, cat, expected)
+			requireFindings(t, report, mutation.SchemaIncompatible,
+				mutation.SchemaFinding{Kind: mutation.FindingMigrationMissing, Migration: last.Path},
+				mutation.SchemaFinding{Kind: mutation.FindingMigrationUnrecognized, Migration: last.Path},
+			)
+			if report.MigrationsMissing != 1 || report.MigrationsUnrecognized != 1 {
+				t.Fatalf("totals missing=%d unrecognized=%d, want 1 each", report.MigrationsMissing, report.MigrationsUnrecognized)
+			}
+		})
+	}
+
+	t.Run("unknown variant alongside valid embedded full row still fails closed", func(t *testing.T) {
+		cat := compatibleCatalog()
+		cat.Ledger = append(cat.Ledger,
+			mutation.LedgerRow{Path: last.Path, Variant: "incompatible_floro", Checksum: "x"},
+		)
+		report := mutation.Evaluate(grants, cat, expected)
+		requireFindings(t, report, mutation.SchemaUnknown,
+			mutation.SchemaFinding{Kind: mutation.FindingMigrationUnrecognized, Migration: last.Path})
+		if report.MigrationsMissing != 0 || report.MigrationsUnrecognized != 1 {
+			t.Fatalf("totals missing=%d unrecognized=%d, want 0 and 1", report.MigrationsMissing, report.MigrationsUnrecognized)
+		}
+	})
+
+	t.Run("unknown variant findings are sorted and capped", func(t *testing.T) {
+		const n = 20
+		cat := compatibleCatalog()
+		for i := n - 1; i >= 0; i-- {
+			cat.Ledger = append(cat.Ledger, mutation.LedgerRow{
+				Path:     fmt.Sprintf("go/internal/storage/postgres/migrations/%03d_unknown_variant.sql", 900+i),
+				Variant:  "incompatible_floro",
+				Checksum: "x",
+			})
+		}
+		report := mutation.Evaluate(grants, cat, expected)
+		if report.Verdict() != mutation.SchemaUnknown {
+			t.Fatalf("verdict = %q, want unknown", report.Verdict())
+		}
+		if report.MigrationsUnrecognized != n {
+			t.Fatalf("MigrationsUnrecognized = %d, want %d", report.MigrationsUnrecognized, n)
+		}
+		if len(report.Findings) != mutation.MaxMigrationFindings {
+			t.Fatalf("findings = %d, want cap %d", len(report.Findings), mutation.MaxMigrationFindings)
+		}
+		for i, f := range report.Findings {
+			wantPath := fmt.Sprintf("go/internal/storage/postgres/migrations/%03d_unknown_variant.sql", 900+i)
+			if f.Kind != mutation.FindingMigrationUnrecognized || f.Migration != wantPath {
+				t.Fatalf("finding %d = %+v, want migration_unrecognized %s", i, f, wantPath)
+			}
+		}
+	})
 }

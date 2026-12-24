@@ -234,4 +234,100 @@ LIMIT 1`,
 			t.Fatalf("satisfied breaking-floor DB report = %+v; want 0 findings", report)
 		}
 	})
+
+	t.Run("deferred variant satisfies required migration receipt", func(t *testing.T) {
+		if _, err := c.admin.ExecContext(ctx,
+			`DELETE FROM public.eshu_schema_migrations WHERE path = $1 AND variant = $2`,
+			latestPath, latestVariant,
+		); err != nil {
+			t.Fatalf("delete required migration row: %v", err)
+		}
+		if _, err := c.admin.ExecContext(ctx,
+			`INSERT INTO public.eshu_schema_migrations (path, variant, checksum_sha256) VALUES ($1, 'deferred', 'deferred-sha')`,
+			latestPath,
+		); err != nil {
+			t.Fatalf("insert deferred migration row: %v", err)
+		}
+		t.Cleanup(func() {
+			cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if _, err := c.admin.ExecContext(cleanupCtx,
+				`DELETE FROM public.eshu_schema_migrations WHERE path = $1 AND variant = 'deferred'`,
+				latestPath,
+			); err != nil {
+				t.Errorf("delete deferred migration row: %v", err)
+			}
+			if _, err := c.admin.ExecContext(cleanupCtx,
+				`INSERT INTO public.eshu_schema_migrations (path, variant, checksum_sha256, applied_at) VALUES ($1, $2, $3, $4) ON CONFLICT (path, variant) DO NOTHING`,
+				latestPath, latestVariant, latestChecksum, latestApplied,
+			); err != nil {
+				t.Errorf("restore required migration row: %v", err)
+			}
+		})
+		report := requireVerdict(ctx, t, pool, grants, coreserve.AdminMutationSchemaCompatible)
+		if len(report.Findings) != 0 || report.MigrationsMissing != 0 {
+			t.Fatalf("deferred receipt DB report = %+v; want compatible with 0 findings", report)
+		}
+	})
+
+	t.Run("unknown variant on unembedded path fails closed", func(t *testing.T) {
+		const typoPath = "go/internal/storage/postgres/migrations/999_coreserve_probe_unknown_variant.sql"
+		if _, err := c.admin.ExecContext(ctx,
+			`INSERT INTO public.eshu_schema_migrations (path, variant, checksum_sha256) VALUES ($1, 'incompatible_floro', 'x')`,
+			typoPath,
+		); err != nil {
+			t.Fatalf("insert unknown variant row: %v", err)
+		}
+		t.Cleanup(func() {
+			cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if _, err := c.admin.ExecContext(cleanupCtx,
+				`DELETE FROM public.eshu_schema_migrations WHERE path = $1 AND variant = 'incompatible_floro'`,
+				typoPath,
+			); err != nil {
+				t.Errorf("delete unknown variant row: %v", err)
+			}
+		})
+		report := requireVerdict(ctx, t, pool, grants, coreserve.AdminMutationSchemaUnknown)
+		if !hasFinding(report, coreserve.AdminMutationFindingMigrationUnrecognized) {
+			t.Fatalf("unknown-variant DB report = %+v; want migration_unrecognized finding", report)
+		}
+	})
+
+	t.Run("unknown variant does not satisfy required migration receipt", func(t *testing.T) {
+		if _, err := c.admin.ExecContext(ctx,
+			`DELETE FROM public.eshu_schema_migrations WHERE path = $1 AND variant = $2`,
+			latestPath, latestVariant,
+		); err != nil {
+			t.Fatalf("delete required migration row: %v", err)
+		}
+		if _, err := c.admin.ExecContext(ctx,
+			`INSERT INTO public.eshu_schema_migrations (path, variant, checksum_sha256) VALUES ($1, 'unknown_variant', 'x')`,
+			latestPath,
+		); err != nil {
+			t.Fatalf("insert unknown variant row: %v", err)
+		}
+		t.Cleanup(func() {
+			cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if _, err := c.admin.ExecContext(cleanupCtx,
+				`DELETE FROM public.eshu_schema_migrations WHERE path = $1 AND variant = 'unknown_variant'`,
+				latestPath,
+			); err != nil {
+				t.Errorf("delete unknown variant row: %v", err)
+			}
+			if _, err := c.admin.ExecContext(cleanupCtx,
+				`INSERT INTO public.eshu_schema_migrations (path, variant, checksum_sha256, applied_at) VALUES ($1, $2, $3, $4) ON CONFLICT (path, variant) DO NOTHING`,
+				latestPath, latestVariant, latestChecksum, latestApplied,
+			); err != nil {
+				t.Errorf("restore required migration row: %v", err)
+			}
+		})
+		report := requireVerdict(ctx, t, pool, grants, coreserve.AdminMutationSchemaIncompatible)
+		if !hasFinding(report, coreserve.AdminMutationFindingMigrationMissing) ||
+			!hasFinding(report, coreserve.AdminMutationFindingMigrationUnrecognized) ||
+			report.MigrationsMissing != 1 {
+			t.Fatalf("unknown-variant embedded DB report = %+v; want migration_missing + migration_unrecognized", report)
+		}
+	})
 }

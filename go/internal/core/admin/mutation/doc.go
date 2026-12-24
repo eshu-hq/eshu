@@ -123,13 +123,18 @@
 // (for function rows, keyed by to_regprocedure once per named signature),
 // and reads the ledger only when the catalog shows the role can.
 // SchemaReport.Verdict is SchemaIncompatible for any missing or wrong
-// object, privilege, or embedded migration, or any explicit
-// incompatible_floor marker row naming a path the library does not embed;
-// SchemaUnknown when only an embedded migration's recorded checksum differs;
-// and SchemaCompatible otherwise (newer additive migrations beyond the
-// embedded floor remain compatible). Unknown is not fatal here; the host
-// chooses its policy. Every probed role, the audit role included, holds
-// SchemaProbeGrants on top of its manifest.
+// object, privilege, or embedded migration (only ledger variants "full" and
+// "deferred" satisfy applied receipts), or any explicit incompatible_floor
+// marker row naming a path the library does not embed; SchemaUnknown when an
+// embedded migration's recorded full checksum differs or a ledger row carries
+// an unrecognized variant outside {"full", "deferred", "incompatible_floor"};
+// and SchemaCompatible otherwise (newer additive migrations applied under
+// "full" or "deferred" beyond the embedded floor remain compatible). Unknown
+// is not fatal here; the host chooses its policy. Breaking DDL that omits an
+// incompatible_floor marker without altering probed shapes or variants relies
+// on expand-and-contract migration discipline and is not mechanically
+// detectable from the ledger alone. Every probed role, the audit role
+// included, holds SchemaProbeGrants on top of its manifest.
 //
 // No-observability-change: the package adds no metric, span, or log key.
 // ProbeSchema logs nothing and returns its report as data.

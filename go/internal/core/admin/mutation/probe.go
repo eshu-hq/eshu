@@ -16,14 +16,18 @@ type SchemaVerdict string
 // The three schema probe outcomes, from best to worst.
 const (
 	// SchemaCompatible means every probed object, column, privilege, and
-	// minimum required migration matched, and no incompatible_floor marker
-	// exceeds this binary's embedded migrations. Newer additive migrations
-	// beyond the embedded set are compatible.
+	// minimum required migration matched, no incompatible_floor marker
+	// exceeds this binary's embedded migrations, and no ledger row carries
+	// a variant outside the closed allowlist {"full", "deferred",
+	// "incompatible_floor"}. Newer additive migrations applied under "full"
+	// or "deferred" beyond the embedded set are compatible.
 	SchemaCompatible SchemaVerdict = "compatible"
 	// SchemaUnknown means nothing the probe checks is incompatible, but an
 	// embedded migration's recorded checksum differs from the expected
-	// checksum and its accepted aliases. The host chooses its policy; it is
-	// not fatal here.
+	// checksum and its accepted aliases, or a ledger row carries an
+	// unrecognized variant outside {"full", "deferred",
+	// "incompatible_floor"}. The host chooses its policy; it is not fatal
+	// here.
 	SchemaUnknown SchemaVerdict = "unknown"
 	// SchemaIncompatible means a probed object, column, column type,
 	// privilege, or embedded migration is missing or wrong, or the ledger
@@ -77,9 +81,11 @@ const (
 	// FindingMigrationChanged: an embedded migration's full ledger row has
 	// a checksum that is neither current nor an accepted alias.
 	FindingMigrationChanged SchemaFindingKind = "migration_changed"
-	// FindingMigrationUnrecognized: legacy finding kind for an unembedded
-	// ledger path. Newer additive migrations no longer emit this finding
-	// under minimum-version compatibility; kept for wire-value stability.
+	// FindingMigrationUnrecognized: a ledger row carries an unrecognized
+	// variant outside the closed allowlist {"full", "deferred",
+	// "incompatible_floor"}. Unrecognized variants never satisfy applied
+	// receipts and never return SchemaCompatible. Newer additive migrations
+	// applied under "full" or "deferred" do not emit this finding.
 	FindingMigrationUnrecognized SchemaFindingKind = "migration_unrecognized"
 )
 
@@ -133,10 +139,12 @@ type SchemaReport struct {
 	// MigrationsChanged counts embedded migrations whose full ledger row has
 	// a checksum that is neither current nor an accepted alias.
 	MigrationsChanged int
-	// MigrationsUnrecognized counts applied ledger paths the library does
-	// not embed (newer additive migrations beyond this binary's minimum
-	// floor). Additive migrations do not emit findings or degrade the
-	// verdict unless accompanied by an unembedded incompatible_floor marker.
+	// MigrationsUnrecognized counts distinct ledger paths that are either
+	// newer additive migrations applied under "full"/"deferred" beyond this
+	// binary's embedded floor or carry an unrecognized variant outside
+	// {"full", "deferred", "incompatible_floor"}. Additive paths under
+	// allowed variants do not emit findings; unrecognized variants emit
+	// FindingMigrationUnrecognized.
 	MigrationsUnrecognized int
 }
 
@@ -190,10 +198,15 @@ func SchemaProbeGrants() []Grant {
 // rows name exists with its expected shape, that the role holds every
 // privilege the rows grant plus SchemaProbeGrants, that every table an
 // INSERT row names accepts an insert of only those columns, that the
-// migration ledger holds every minimum required migration the library embeds,
-// and that no explicit incompatible_floor marker names a path this library
-// does not embed. Newer additive migrations beyond the embedded set are
-// compatible.
+// migration ledger holds an allowed applied receipt ("full" or "deferred")
+// for every minimum required migration the library embeds, no explicit
+// incompatible_floor marker names a path this library does not embed, and no
+// ledger row carries an unrecognized variant outside {"full", "deferred",
+// "incompatible_floor"}. Newer additive migrations applied under "full" or
+// "deferred" beyond the embedded set are compatible. Breaking DDL that omits
+// an incompatible_floor marker without changing probed shapes or variants is
+// governed by expand-and-contract migration discipline and cannot be detected
+// from the ledger alone.
 //
 // The probe runs a small set of fixed SELECT statements in one read-only,
 // repeatable-read transaction that it always rolls back. It uses the OID

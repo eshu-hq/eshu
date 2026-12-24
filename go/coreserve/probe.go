@@ -37,12 +37,16 @@ type (
 // AdminMutationSchemaVerdict values.
 const (
 	// AdminMutationSchemaCompatible means every probed object, privilege,
-	// and minimum required migration is present and no incompatible_floor
-	// marker exceeds the pinned parent commit's embedded migrations. Newer
-	// additive migrations beyond the pinned set are compatible.
+	// and minimum required migration is present under an allowed applied
+	// variant ("full" or "deferred"), no incompatible_floor marker exceeds
+	// the pinned parent commit's embedded migrations, and no ledger row
+	// carries a variant outside {"full", "deferred", "incompatible_floor"}.
+	// Newer additive migrations beyond the pinned set remain compatible.
 	AdminMutationSchemaCompatible = mutation.SchemaCompatible
 	// AdminMutationSchemaUnknown means an embedded migration's recorded
-	// checksum differs from the expected checksum and accepted aliases.
+	// checksum differs from the expected checksum and accepted aliases, or
+	// a ledger row carries an unrecognized variant outside {"full",
+	// "deferred", "incompatible_floor"}.
 	AdminMutationSchemaUnknown = mutation.SchemaUnknown
 	// AdminMutationSchemaIncompatible means an object, privilege, or
 	// required migration is missing, or the ledger carries an explicit
@@ -84,9 +88,12 @@ const (
 	// AdminMutationFindingMigrationChanged is a ledger row whose checksum
 	// is neither current nor an accepted alias.
 	AdminMutationFindingMigrationChanged = mutation.FindingMigrationChanged
-	// AdminMutationFindingMigrationUnrecognized is the legacy finding kind
-	// for an unembedded ledger path. Newer additive migrations no longer
-	// emit this finding; kept for wire-value stability.
+	// AdminMutationFindingMigrationUnrecognized is emitted when a ledger
+	// row carries an unrecognized variant outside {"full", "deferred",
+	// "incompatible_floor"}. Unrecognized variants never satisfy applied
+	// receipts and never return AdminMutationSchemaCompatible. Newer
+	// additive migrations under "full" or "deferred" do not emit this
+	// finding.
 	AdminMutationFindingMigrationUnrecognized = mutation.FindingMigrationUnrecognized
 )
 
@@ -109,10 +116,15 @@ func AdminMutationSchemaProbeGrants() []AdminMutationGrant {
 // named schema, table, column, and column type exists with its expected
 // shape, the role holds every privilege the rows grant plus
 // AdminMutationSchemaProbeGrants, every INSERT row's table accepts an insert
-// of only those columns, the migration ledger holds every minimum required
-// migration embedded at the pinned parent commit, and no explicit
-// incompatible_floor marker names an unembedded path. Newer additive
-// migrations beyond the pinned parent commit remain compatible.
+// of only those columns, the migration ledger holds an allowed applied
+// receipt ("full" or "deferred") for every minimum required migration
+// embedded at the pinned parent commit, no explicit incompatible_floor marker
+// names an unembedded path, and no ledger row carries an unrecognized variant
+// outside {"full", "deferred", "incompatible_floor"}. Newer additive
+// migrations under "full" or "deferred" beyond the pinned parent commit
+// remain compatible. Breaking DDL that omits an incompatible_floor marker
+// without altering probed shapes or variants relies on expand-and-contract
+// migration discipline and is not detectable from the ledger alone.
 //
 // It runs read-only, repeatable-read transactions that it always rolls back,
 // and it logs nothing; the caller bounds ctx. Input refused before any SQL
@@ -126,21 +138,29 @@ func ProbeAdminMutationSchema(ctx context.Context, db *sql.DB, grants []AdminMut
 	if !report.LedgerRead {
 		return report, nil
 	}
-	floors, err := readIncompatibleFloors(ctx, db)
+	nonApplied, err := readNonAppliedLedgerRows(ctx, db)
 	if err != nil {
 		return AdminMutationSchemaReport{}, err
 	}
-	return applyFloorCompatibility(report, floors, embeddedMigrationPaths()), nil
+	return applyFloorCompatibility(report, nonApplied, embeddedMigrationPaths()), nil
 }
 
 const (
-	// probeIncompatibleFloorQuery reads explicit breaking-schema floor markers
-	// alongside whether each path also carries a non-marker applied receipt.
-	// Uses only the path and variant columns granted by SchemaProbeGrants.
-	probeIncompatibleFloorQuery = `SELECT path, bool_or(variant <> $1)
+	probeFullVariant     = "full"
+	probeDeferredVariant = "deferred"
+
+	// probeNonAppliedLedgerQuery reads every path carrying any variant outside
+	// the closed applied allowlist ("full", "deferred"), summarizing whether
+	// that path also has an allowed applied receipt, an incompatible_floor
+	// marker, or an unrecognized variant. Uses only the path and variant
+	// columns already granted by SchemaProbeGrants.
+	probeNonAppliedLedgerQuery = `SELECT path,
+       bool_or(variant IN ($1, $2)),
+       bool_or(variant = $3),
+       bool_or(variant NOT IN ($1, $2, $3))
 FROM public.eshu_schema_migrations
 WHERE path IN (
-	SELECT path FROM public.eshu_schema_migrations WHERE variant = $1
+	SELECT path FROM public.eshu_schema_migrations WHERE variant NOT IN ($1, $2)
 )
 GROUP BY path
 ORDER BY path`
@@ -148,9 +168,11 @@ ORDER BY path`
 	maxFloorFindings = 16
 )
 
-type incompatibleFloorRow struct {
-	path       string
-	hasApplied bool
+type ledgerVariantRow struct {
+	path              string
+	hasApplied        bool
+	hasFloor          bool
+	hasUnknownVariant bool
 }
 
 var embeddedMigrationPaths = sync.OnceValue(func() map[string]bool {
@@ -175,21 +197,27 @@ var floorFindingOrder = []AdminMutationSchemaFindingKind{
 	AdminMutationFindingMigrationUnrecognized,
 }
 
-func readIncompatibleFloors(ctx context.Context, db *sql.DB) ([]incompatibleFloorRow, error) {
+func readNonAppliedLedgerRows(ctx context.Context, db *sql.DB) ([]ledgerVariantRow, error) {
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 	if err != nil {
 		return nil, fmt.Errorf("schema probe: begin floor check transaction: %w", boundederr.Wrap(err))
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	rows, err := tx.QueryContext(ctx, probeIncompatibleFloorQuery, AdminMutationIncompatibleFloorVariant)
+	rows, err := tx.QueryContext(
+		ctx,
+		probeNonAppliedLedgerQuery,
+		probeFullVariant,
+		probeDeferredVariant,
+		AdminMutationIncompatibleFloorVariant,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("schema probe: read incompatible floors: %w", boundederr.Wrap(err))
 	}
-	var out []incompatibleFloorRow
+	var out []ledgerVariantRow
 	for rows.Next() {
-		var r incompatibleFloorRow
-		if err := rows.Scan(&r.path, &r.hasApplied); err != nil {
+		var r ledgerVariantRow
+		if err := rows.Scan(&r.path, &r.hasApplied, &r.hasFloor, &r.hasUnknownVariant); err != nil {
 			_ = rows.Close()
 			return nil, fmt.Errorf("schema probe: scan incompatible floors: %w", boundederr.Wrap(err))
 		}
@@ -206,20 +234,22 @@ func readIncompatibleFloors(ctx context.Context, db *sql.DB) ([]incompatibleFloo
 }
 
 // applyFloorCompatibility reconciles a ProbeSchema report to minimum-version
-// plus explicit incompatible-floor compatibility. It is idempotent whether the
-// pinned parent commit predates or already includes #13259.
+// compatibility, explicit incompatible-floor markers, and closed-allowlist
+// ledger variant validation. It is idempotent whether the pinned parent commit
+// predates or already includes #13259.
 func applyFloorCompatibility(
 	report AdminMutationSchemaReport,
-	floors []incompatibleFloorRow,
+	rows []ledgerVariantRow,
 	embedded map[string]bool,
 ) AdminMutationSchemaReport {
 	found := make(map[AdminMutationSchemaFinding]struct{}, len(report.Findings))
-	hadUnrecognizedFinding := false
+	parentUnrecognized := map[string]bool{}
 	floorCount := 0
 	missingCount := 0
+	unrecognizedCount := 0
 	for _, f := range report.Findings {
 		if f.Kind == AdminMutationFindingMigrationUnrecognized {
-			hadUnrecognizedFinding = true
+			parentUnrecognized[f.Migration] = true
 			continue
 		}
 		if _, exists := found[f]; exists {
@@ -236,30 +266,41 @@ func applyFloorCompatibility(
 		}
 	}
 
-	sortedFloors := slices.Clone(floors)
-	slices.SortFunc(sortedFloors, func(a, b incompatibleFloorRow) int {
+	sortedRows := slices.Clone(rows)
+	slices.SortFunc(sortedRows, func(a, b ledgerVariantRow) int {
 		return cmp.Compare(a.path, b.path)
 	})
-	for _, fl := range sortedFloors {
-		if fl.path == "" || !embedded[fl.path] {
-			f := AdminMutationSchemaFinding{Kind: AdminMutationFindingIncompatibleFloor, Migration: fl.path}
-			if _, exists := found[f]; !exists && floorCount < maxFloorFindings {
-				found[f] = struct{}{}
-				floorCount++
+	for _, r := range sortedRows {
+		if r.hasFloor {
+			if r.path == "" || !embedded[r.path] {
+				f := AdminMutationSchemaFinding{Kind: AdminMutationFindingIncompatibleFloor, Migration: r.path}
+				if _, exists := found[f]; !exists && floorCount < maxFloorFindings {
+					found[f] = struct{}{}
+					floorCount++
+				}
+				if !r.hasApplied && !r.hasUnknownVariant && parentUnrecognized[r.path] && report.MigrationsUnrecognized > 0 {
+					report.MigrationsUnrecognized--
+				}
 			}
-			if !fl.hasApplied && hadUnrecognizedFinding && report.MigrationsUnrecognized > 0 {
-				report.MigrationsUnrecognized--
-			}
-			continue
 		}
-		if !fl.hasApplied {
-			f := AdminMutationSchemaFinding{Kind: AdminMutationFindingMigrationMissing, Migration: fl.path}
+		if embedded[r.path] && !r.hasApplied {
+			f := AdminMutationSchemaFinding{Kind: AdminMutationFindingMigrationMissing, Migration: r.path}
 			if _, exists := found[f]; !exists {
 				report.MigrationsMissing++
 				if missingCount < maxFloorFindings {
 					found[f] = struct{}{}
 					missingCount++
 				}
+			}
+		}
+		if r.hasUnknownVariant {
+			f := AdminMutationSchemaFinding{Kind: AdminMutationFindingMigrationUnrecognized, Migration: r.path}
+			if _, exists := found[f]; !exists && unrecognizedCount < maxFloorFindings {
+				found[f] = struct{}{}
+				unrecognizedCount++
+			}
+			if embedded[r.path] && !parentUnrecognized[r.path] {
+				report.MigrationsUnrecognized++
 			}
 		}
 	}
