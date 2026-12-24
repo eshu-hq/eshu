@@ -2916,6 +2916,9 @@ lists everything a re-pin carries.
   blocks into a separate `terraform_data_sources` bucket the drift loader's
   config-side query never reads, but the collector's `resourceAddress`
   (`internal/collector/terraformstate/identity.go`) does prefix `"data."`
+  config-side query never reads, but the satellite
+  `eshu-hq/eshu-collector-terraform-state` parser's `resourceAddress`
+  does prefix `"data."`
   onto a state-side data source's address with no mode filter on the
   state-side query. Separately confirmed this collector's actual
   `for_each`/`count` addressing never emits the literal-dot-in-index shape
@@ -2950,6 +2953,8 @@ lists everything a re-pin carries.
   information, only a static resource block), while state-side rows for a
   `count`/`for_each` resource ALWAYS do
   (`internal/collector/terraformstate/identity.go` appends `[index:<N>]` or
+  (the satellite `eshu-hq/eshu-collector-terraform-state` parser's
+  `resourceAddress` appends `[index:<N>]` or
   `[key:<hash>]`). So a config-only `aws_instance.web` could never equal a
   state-only `aws_instance.web[index:0]` -- `pairSpuriousModuleMismatches`
   silently never paired ANY indexed resource, regardless of module
