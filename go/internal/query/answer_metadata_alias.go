@@ -9,6 +9,5 @@ import "github.com/eshu-hq/eshu/go/internal/query/querycontract/answer"
 // story and investigation responses. The implementation moved to
 // querycontract for #6060 so handler-family subpackages can attach it without
 // importing this package, and on to querycontract/answer for #6597; this alias
-// keeps root's own handlers and internal/mcp, which names
-// query.AnswerMetadata, compiling unchanged.
+// keeps root's own handlers spelling query.AnswerMetadata unchanged.
 type AnswerMetadata = answer.AnswerMetadata

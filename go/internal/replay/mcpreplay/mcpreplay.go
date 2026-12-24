@@ -39,8 +39,9 @@ func DefaultOptions() apirecording.Options {
 	return apirecording.DefaultOptions().WithRedactedKeys()
 }
 
-// RecordToolCalls drives each call through msgHandler (obtained from
-// [mcp.InProcessMessageHandler]), extracts the structured content from the
+// RecordToolCalls drives each call through msgHandler (an in-process MCP
+// message handler, such as a toolcatalog-backed double in tests), extracts
+// the structured content from the
 // JSON-RPC result, canonicalizes it, and returns a Recording with
 // Transport=TransportMCP. The handler must be backed by deterministic,
 // in-process query logic so no live backend is required.

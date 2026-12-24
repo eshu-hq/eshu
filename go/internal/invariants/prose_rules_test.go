@@ -76,7 +76,6 @@ var stdlibShadowBannedNames = map[string]bool{
 var allowedStdlibShadowPackages = map[string]bool{
 	"go/internal/collector/preflight/archive":         true,
 	"go/internal/collector/repo/git/workflow/image":   true,
-	"go/internal/mcp/container":                       true,
 	"go/internal/parser/json":                         true,
 	"go/internal/parser/sql":                          true,
 	"go/internal/projector/cloud/aws/image":           true,

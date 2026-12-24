@@ -11,7 +11,7 @@ reads share with the entity layer, and the deployment/config/workflow
 evidence shaping behind the story responses. The `Handler` struct
 keeps its `Neo4j`, `Content`, `CICDRunCorrelations`,
 `ServiceCatalogCorrelations`, `Freshness`, `Selections`, `Profile`, `Logger`, and
-`Instruments` dependencies; `cmd/api` and `cmd/mcp-server` wire it through the root
+`Instruments` dependencies; `cmd/api` and `the MCP satellite` wire it through the root
 `query.RepositoryHandler` alias unchanged. The OpenAPI fragments
 documenting the repository routes live in `openapi/paths/repository/`
 (the B2 precedent for family moves): the census co-move assumed room the
@@ -315,7 +315,7 @@ drivers.
 ## Verification
 
 Run focused `repository` tests, then root `query`, `queryplan`, `mcp`,
-`cmd/api`, and `cmd/mcp-server` suites, plus whole-module build and vet.
+`cmd/api`, and `the MCP satellite` suites, plus whole-module build and vet.
 Run `scripts/verify-package-docs.sh` whenever this package changes. The B-7
 cassettes and B-12 snapshot must stay byte-identical: this family moves
 code, never Cypher text or queue/projection behavior. The

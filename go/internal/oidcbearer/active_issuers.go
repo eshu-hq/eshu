@@ -24,7 +24,7 @@ import (
 // authorization server would be dishonest.
 //
 // A nil *Resolver (the shape callers hold when ESHU_AUTH_RESOURCE_URI is
-// unset — see cmd/api and cmd/mcp-server's oidc_bearer_wiring.go) returns
+// unset — see cmd/api's oidc_bearer_wiring.go) returns
 // nil rather than panicking. This never triggers a synchronous rebuild: it
 // reads whatever snapshot currentAndMaybeRebuild currently has cached
 // (possibly momentarily stale by up to the configured TTL) and lets that

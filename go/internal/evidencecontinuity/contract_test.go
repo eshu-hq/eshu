@@ -61,7 +61,7 @@ func TestValidatorChecksReferencedSurfaces(t *testing.T) {
 			APIRoutes:    []string{"POST /api/v0/missing"},
 			MCPTools:     []string{"missing_tool"},
 			SourceFact:   ProofRef{Ref: "go test ./internal/query"},
-			Continuity:   ContinuityProofs{Projection: ProofRef{Ref: "go test ./internal/query"}, API: ProofRef{Ref: "go test ./internal/query"}, MCP: ProofRef{Ref: "go test ./internal/mcp"}},
+			Continuity:   ContinuityProofs{Projection: ProofRef{Ref: "go test ./internal/query"}, API: ProofRef{Ref: "go test ./internal/query"}, MCP: ProofRef{Ref: "go test ./internal/query/toolcatalog"}},
 			EmptyStates:  EmptyStateProofs{NoProvider: ProofRef{Ref: "go test ./internal/query"}, NoCollector: ProofRef{Ref: "go test ./internal/query"}, Empty: ProofRef{Ref: "go test ./internal/query"}},
 			NegativeCase: []NegativeProof{{Case: "empty_evidence", Ref: "go test ./internal/query"}, {Case: "missing_evidence", Ref: "go test ./internal/query"}, {Case: "stale_evidence", Ref: "go test ./internal/query"}, {Case: "truncated_evidence", Ref: "go test ./internal/query"}, {Case: "inaccessible_evidence", Ref: "go test ./internal/query"}},
 		}},
@@ -86,7 +86,7 @@ func TestValidatorRejectsMCPToolOutsideCapability(t *testing.T) {
 			Continuity: ContinuityProofs{
 				Projection: ProofRef{Ref: "go test ./internal/query"},
 				API:        ProofRef{Ref: "go test ./internal/query"},
-				MCP:        ProofRef{Ref: "go test ./internal/mcp"},
+				MCP:        ProofRef{Ref: "go test ./internal/query/toolcatalog"},
 			},
 			EmptyStates: EmptyStateProofs{
 				NoProvider:  ProofRef{Ref: "go test ./internal/query"},
@@ -129,7 +129,7 @@ func TestValidatorRejectsAPIRouteOutsideCapability(t *testing.T) {
 			Continuity: ContinuityProofs{
 				Projection: ProofRef{Ref: "go test ./internal/query -run '^(TestBuildDeploymentTraceArtifactLineageSkipsImplicitOnlyEvidence)$' -count=1"},
 				API:        ProofRef{Ref: "go test ./internal/query -run '^(TestTraceDeploymentChain_LocalLightweightReturnsStructuredUnsupportedCapability)$' -count=1"},
-				MCP:        ProofRef{Ref: "go test ./internal/mcp -run '^(TestResolveRouteMapsTraceDeploymentChain)$' -count=1"},
+				MCP:        ProofRef{Ref: "go test ./internal/query/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"},
 			},
 			EmptyStates: EmptyStateProofs{
 				NoProvider:  ProofRef{Ref: "go test ./internal/query -run '^(TestTraceDeploymentChain_LocalLightweightReturnsStructuredUnsupportedCapability)$' -count=1"},
@@ -251,7 +251,7 @@ func TestValidatorRejectsBroadProofRefs(t *testing.T) {
 			Continuity: ContinuityProofs{
 				Projection: ProofRef{Ref: "go test ./internal/query -run '^(TestBuildDeploymentTraceArtifactLineageSkipsImplicitOnlyEvidence)$' -count=1"},
 				API:        ProofRef{Ref: "go test ./internal/query -run '^(TestTraceDeploymentChain_LocalLightweightReturnsStructuredUnsupportedCapability)$' -count=1"},
-				MCP:        ProofRef{Ref: "go test ./internal/mcp -run '^(TestResolveRouteMapsTraceDeploymentChain)$' -count=1"},
+				MCP:        ProofRef{Ref: "go test ./internal/query/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"},
 			},
 			EmptyStates: EmptyStateProofs{
 				NoProvider:  ProofRef{Ref: "go test ./internal/query -run '^(TestTraceDeploymentChain_LocalLightweightReturnsStructuredUnsupportedCapability)$' -count=1"},
@@ -291,7 +291,7 @@ func TestValidatorRejectsWrongPropertyValues(t *testing.T) {
 			Continuity: ContinuityProofs{
 				Projection: ProofRef{Ref: "go test ./internal/query -run '^(TestBuildDeploymentTraceArtifactLineageSkipsImplicitOnlyEvidence)$' -count=1"},
 				API:        ProofRef{Ref: "go test ./internal/query -run '^(TestTraceDeploymentChain_LocalLightweightReturnsStructuredUnsupportedCapability)$' -count=1"},
-				MCP:        ProofRef{Ref: "go test ./internal/mcp -run '^(TestResolveRouteMapsTraceDeploymentChain)$' -count=1"},
+				MCP:        ProofRef{Ref: "go test ./internal/query/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"},
 			},
 			EmptyStates: EmptyStateProofs{
 				NoProvider:  ProofRef{Ref: "go test ./internal/query -run '^(TestTraceDeploymentChain_LocalLightweightReturnsStructuredUnsupportedCapability)$' -count=1"},

@@ -12,7 +12,7 @@ import (
 )
 
 // compat_evidence.go is the root alias shim for the evidence handler family,
-// which moved to internal/query/evidence (#6642). cmd/api and cmd/mcp-server
+// which moved to internal/query/evidence (#6642). cmd/api
 // build the handler as query.EvidenceHandler, the APIRouter field names it,
 // and the staying evidence tests drive it, so the aliases below keep those
 // call sites compiling unchanged until the #6642 alias sweep repoints them.
@@ -20,7 +20,7 @@ import (
 // === Handler aliases ===
 //
 // This section preserves the root package query surface cmd/api,
-// cmd/mcp-server, and the staying tests still use for the evidence handler.
+// the MCP satellite, and the staying tests still use for the evidence handler.
 // The implementation moved to internal/query/evidence; these aliases forward
 // unchanged.
 

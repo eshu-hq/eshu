@@ -24,7 +24,7 @@ type PostgresAggregateStore struct {
 // AggregateQueryer is the narrow *sql.DB surface PostgresAggregateStore
 // needs. Exported because it is NewPostgresAggregateStore's parameter type:
 // root's NewPostgresSecurityAlertReconciliationAggregateStore forwarder in
-// compat_supply_chain.go, and in turn cmd/api and cmd/mcp-server wiring
+// compat_supply_chain.go, and in turn cmd/api wiring
 // (which pass a *sql.DB), must be able to name it.
 type AggregateQueryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)

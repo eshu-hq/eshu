@@ -246,8 +246,8 @@ Measured scale (all **exists**):
   design with children #1230/#1227/#1226/#1229, covering proof architecture,
   corpus families, runtime/collector/reducer matrices, API/MCP/CLI readback
   parity, observability, evidence-packet schema, and failure policy.
-- **Exists (cross-surface only):** `go/internal/mcp/answer_parity_test.go:6-31`
-  proves HTTP/MCP/CLI agree on the canonical envelope for the **same** graph;
+- **Exists (cross-surface only):** the eshu-mcp satellite's answer-parity
+  tests prove HTTP/MCP/CLI agree on the canonical envelope for the **same** graph;
   `go/conformance/conformance_test.go` proves offline deterministic replay.
 - **Correction — partial prior coverage exists (was overstated as a void).**
   `go/internal/replay/schedulereplay/scenario_test.go` already loads a committed

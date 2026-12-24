@@ -158,7 +158,7 @@ var AWSFamilyDeclaration = contract.Declare(contract.Family{
 		{Kind: "aws_resource_policy_permission", PayloadSchema: "sdk/go/factschema/schema/aws_resource_policy_permission.v1.schema.json"},
 		{Kind: "aws_security_group_rule", PayloadSchema: "sdk/go/factschema/schema/aws_security_group_rule.v1.schema.json"},
 		{Kind: "aws_service_attempt", PayloadSchema: "sdk/go/factschema/schema/aws_service_attempt.v1.schema.json"},
-		{Kind: "aws_tag_observation", Disposition: "unconsumed", NoReducerReason: "Round-2 verified no real consumer: searches for the kind constant and wire literal across reducer, projector, query, storage, and relationships trees returned no consumption.", NoReducerEvidence: "go/internal/mcp/kind_disclosure_ledger.go (kindDisclosureEntries, #5474 backfill)"},
+		{Kind: "aws_tag_observation", Disposition: "unconsumed", NoReducerReason: "Round-2 verified no real consumer: searches for the kind constant and wire literal across reducer, projector, query, storage, and relationships trees returned no consumption.", NoReducerEvidence: "no-consumer search over reducer, projector, query, and storage trees; kind-disclosure ledger retired with internal/mcp (#13258)"},
 		{Kind: "aws_warning", PayloadSchema: "sdk/go/factschema/schema/aws_warning.v1.schema.json"},
 	},
 	Producers: []contract.Producer{

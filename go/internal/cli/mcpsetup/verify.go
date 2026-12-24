@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // VerifyStage names one independently-reported verification step.
@@ -76,7 +76,7 @@ type QueryProber interface {
 // toolLister returns the visible MCP tool definitions. The local binary embeds
 // the read-only tool surface, so verification reuses it directly. Only the
 // count is used, to prove the surface is non-empty.
-type toolLister func() []mcp.ToolDefinition
+type toolLister func() []toolcatalog.ToolDefinition
 
 // RunVerification executes the staged checks and returns the report. snippet is
 // the generated config (empty means generation failed). health and query may be
@@ -88,7 +88,7 @@ type toolLister func() []mcp.ToolDefinition
 // for token posture without a personal token) so a hosted skip does not
 // mislabel itself with the local-stdio default. An empty querySkipReason keeps
 // that default.
-func RunVerification(snippet string, tools func() []mcp.ToolDefinition, health HealthProber, query QueryProber, querySkipReason string) VerifyReport {
+func RunVerification(snippet string, tools func() []toolcatalog.ToolDefinition, health HealthProber, query QueryProber, querySkipReason string) VerifyReport {
 	var report VerifyReport
 
 	// Stage 1: config generated.

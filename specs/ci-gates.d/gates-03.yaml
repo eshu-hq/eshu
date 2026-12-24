@@ -88,7 +88,7 @@ gates:
     blocking: true
     triggers:
       - "go/internal/query/**"
-      - "go/internal/mcp/**"
+      - "go/internal/query/toolcatalog/**"
       - "go/internal/serviceintelhttp/**"
       - "specs/surface-inventory.v1.yaml"
       - "specs/capability-catalog.v1.yaml"
@@ -220,7 +220,7 @@ gates:
       - "go/internal/collector/**"
       - "go/internal/evidencecontinuity/**"
       - "go/internal/facts/**"
-      - "go/internal/mcp/**"
+      - "go/internal/query/toolcatalog/**"
       - "go/internal/query/**"
       - "go/internal/relationships/**"
       - "scripts/test-verify-evidence-continuity.sh"

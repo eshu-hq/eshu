@@ -85,7 +85,7 @@ Root keeps every pre-move exported spelling through a stanza in the new
 `FreshnessNextCheck`/`FreshnessCausality`/`FreshnessCauseStatus`/
 `FreshnessGenerations`/`FreshnessPendingProjection`/`FreshnessTransition`
 type aliases, the `GenerationLifecycleReader`/`ChangedSinceReader`/
-`ServiceChangedSinceReader` port aliases cmd/api's and cmd/mcp-server's
+`ServiceChangedSinceReader` port aliases cmd/api's and the MCP satellite's
 wiring need, all eight `FreshnessCause*` const aliases, and the
 `WithFreshnessCause`/`ValidFreshnessCause`/`FreshnessCauseNextCheck`/
 `freshnessCausalityFromRawAndReport`/`freshnessNextCheckAsRecommendedCall`

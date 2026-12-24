@@ -20,7 +20,7 @@ import "github.com/eshu-hq/eshu/go/internal/query/visualization"
 
 // VisualizationHandler is the visualization-packet derivation handler
 // family type. Its home is visualization/; this alias keeps cmd/api's and
-// cmd/mcp-server's wiring_router.go struct literals, handler.go's APIRouter
+// the API wiring_router.go struct literals, handler.go's APIRouter
 // field, and internal/mcp's visualization_packet_surface_test.go spelling
 // query.VisualizationHandler unchanged.
 type VisualizationHandler = visualization.Handler

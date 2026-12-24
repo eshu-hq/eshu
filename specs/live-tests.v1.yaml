@@ -125,8 +125,6 @@ non_dsn_proofs:
     reason: TestSandboxRealTesseract skips unless ESHU_OCR_SANDBOX_PROOF=1, which scripts/prove-ocr-sandbox.sh sets inside the OCR sandbox image; .github/workflows/ocr-sandbox-proof.yml runs it on proof-surface pushes, weekly, and on demand, so it is gated on a sandbox image, not a database DSN
   - file: go/internal/content/dependency_identity_sbt_proof_test.go
     reason: runs the real sbt parser over the checked-in build.sbt fixture and multi-project manifests it writes to a temp dir, and mints identities in process; no env read, no backend
-  - file: go/internal/mcp/read_surface_query_proof_test.go
-    reason: evaluates the language-parity read-surface claims against the committed language ledger under specs, the in-package proof registry, and the repository's Go test declarations; no env read, no backend
   - file: go/internal/query/admin/provider/config/termination_transport_shim_proof_test.go
     reason: byte-compares the termination transport shim with the relay over httptest servers backed by an in-memory fake store, including cancel and store-failure paths; no env read, no backend
   - file: go/internal/query/entity/workload_runtime_topology_proof_test.go

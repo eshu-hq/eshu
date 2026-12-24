@@ -11,7 +11,7 @@ import (
 
 // TestScopedRoutePolicyAllowsOwnerConsoleOnlyOutsideHostedMultiTenant pins the
 // mode table cmd/api reads its all-scope opening from. The mapping itself
-// moved into internal/query when cmd/mcp-server needed the same answer
+// moved into internal/query when the MCP satellite needed the same answer
 // (#6450 residual item 1); this test stays in cmd/eshu-local-api because what it is
 // really asserting is which posture THIS command ships with, and wrapAPIAuth
 // is the caller that decides that.

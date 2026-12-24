@@ -96,7 +96,7 @@ func assertOpenAPISurfaceGate(t *testing.T, root string) {
 // select the openapi-surface gate.
 var openAPISurfaceRequiredTriggers = []string{
 	"go/internal/query/**",
-	"go/internal/mcp/**",
+	"go/internal/query/toolcatalog/**",
 	"go/internal/serviceintelhttp/**",
 }
 
@@ -234,15 +234,15 @@ func TestOpenAPISurfaceGateRejectsWeakenedRegistration(t *testing.T) {
 		}
 	}
 	for label, mutated := range map[string]string{
-		"not blocking":        seed("    blocking: true\n", "    blocking: false\n"),
-		"wrong command":       seed(`command: "bash scripts/verify-openapi.sh"`, `command: "true"`),
-		"not in floor":        seed("      pre_push: floor\n", "      pre_push: pre-pr\n"),
-		"missing gate":        seed("  - id: openapi-surface\n", "  - id: openapi-surface-renamed\n"),
-		"no query trigger":    seed("      - \"go/internal/query/**\"\n", ""),
-		"no mcp trigger":      seed("      - \"go/internal/mcp/**\"\n", ""),
-		"no serviceintelhttp": seed("      - \"go/internal/serviceintelhttp/**\"\n", ""),
-		"ci-heavy tier":       seed("    tier: pre-pr\n", "    tier: ci-heavy\n"),
-		"manual tier":         seed("    tier: pre-pr\n", "    tier: manual\n"),
+		"not blocking":           seed("    blocking: true\n", "    blocking: false\n"),
+		"wrong command":          seed(`command: "bash scripts/verify-openapi.sh"`, `command: "true"`),
+		"not in floor":           seed("      pre_push: floor\n", "      pre_push: pre-pr\n"),
+		"missing gate":           seed("  - id: openapi-surface\n", "  - id: openapi-surface-renamed\n"),
+		"no query trigger":       seed("      - \"go/internal/query/**\"\n", ""),
+		"no toolcatalog trigger": seed("      - \"go/internal/query/toolcatalog/**\"\n", ""),
+		"no serviceintelhttp":    seed("      - \"go/internal/serviceintelhttp/**\"\n", ""),
+		"ci-heavy tier":          seed("    tier: pre-pr\n", "    tier: ci-heavy\n"),
+		"manual tier":            seed("    tier: pre-pr\n", "    tier: manual\n"),
 	} {
 		t.Run(label, func(t *testing.T) {
 			if mutated == original {

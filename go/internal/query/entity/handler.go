@@ -49,7 +49,7 @@ type Handler struct {
 	// for the GET /api/v0/entities/{entity_id}/context content fallback
 	// (getEntityContextFromContent, context_content.go). It is
 	// interface-typed rather than a concrete type or func value because
-	// assertRouterFieldsWired (cmd/api, cmd/mcp-server wiring completeness
+	// assertRouterFieldsWired (cmd/api wiring completeness
 	// tests) only inspects reflect.Interface-kind fields; a nil value here
 	// is refused with a 503 rather than silently returning empty
 	// relationship lists (#6060).

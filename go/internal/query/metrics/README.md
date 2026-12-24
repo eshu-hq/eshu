@@ -12,7 +12,7 @@ Owns the time-series route, its metric allow-list, the Prometheus/Mimir
 `query_range` client, and the request-metrics middleware. Where the source
 comes from (`internal/metrics/env`, wired by `cmd/eshu-local-api/metrics_source.go`
 and `cmd/core-api/metrics_source.go`) and which muxes the middleware wraps
-(`cmd/api`, `cmd/mcp-server`) are decided outside this package.
+(`cmd/api`, `the MCP satellite`) are decided outside this package.
 
 ## Layout
 

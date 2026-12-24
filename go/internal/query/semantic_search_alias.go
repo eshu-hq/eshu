@@ -14,7 +14,7 @@ import (
 
 // SemanticSearchHandler exposes bounded curated search-document retrieval. The
 // implementation moved to internal/query/semanticsearch (#6060); this alias
-// preserves the compatibility surface for cmd/api, cmd/mcp-server, and root's
+// preserves the compatibility surface for cmd/api and root's
 // own tests, none of which import the family package directly. The alias
 // carries the handler's exported methods (Mount) and fields unchanged; it
 // cannot forward unexported helpers, and none of those cross this boundary.

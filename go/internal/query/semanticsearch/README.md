@@ -20,7 +20,7 @@ or the HTTP span helper — those live in `auth`, `querycontract`, and
 Root package `query` keeps compatibility aliases and forwarders
 (`semantic_search_alias.go`) for `SemanticSearchHandler`, the index and hybrid
 port types, the snapshot and scope-resolver types, and their constructors, so
-`cmd/api` and `cmd/mcp-server` build unchanged. Root also performs this family's
+`cmd/api` and `the MCP satellite` build unchanged. Root also performs this family's
 capability registration (`contract_capability_matrix.go`), deliberately: root
 owns the router and always links into the production binary. This package's own
 tests register it themselves from `main_test.go`'s `TestMain`, because they

@@ -39,7 +39,7 @@ cross-cutting auth and graph-error sweeps, and the
 `CodeownersOwnershipHandler` compatibility alias
 (`family_codeowners_shim.go`). Root owns the router and always links into
 the production binary, so capability registration and the alias live
-there. `cmd/api` and `cmd/mcp-server` construct the handler as
+there. `cmd/api` and `the MCP satellite` construct the handler as
 `query.CodeownersOwnershipHandler` exactly as before.
 
 ## Precedence contract

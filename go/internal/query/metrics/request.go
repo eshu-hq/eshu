@@ -27,7 +27,7 @@ const apiRequestMeterName = "eshu/go/internal/query"
 // apiRequestInstruments holds the per-endpoint duration histogram and server
 // error counter. The instrument names match the canonical definitions in
 // go/internal/telemetry/instruments.go; the query package records to them
-// through the global meter provider that cmd/api and cmd/mcp-server install via
+// through the global meter provider that cmd/api install via
 // telemetry.NewProviders, the same way queryHandlerTracer pulls the global
 // tracer provider. This keeps recording self-contained so the MCP server, which
 // does not build a telemetry.Instruments value, records the same metrics.
@@ -209,7 +209,7 @@ func recordAPIRequest(r *http.Request, route string, status int, elapsed time.Du
 // status and trip the repo's no-direct-status-write guard (see
 // server_status_guard_test.go), so it stays as-is. No production instance
 // exists: the only such shape in the tree, the MCP 202 in
-// internal/mcp/server_sse.go, serves POST /mcp/message outside this
+// the satellite's SSE server, serves POST /mcp/message outside this
 // middleware (only /api/ is wrapped).
 type statusCapturingResponseWriter struct {
 	http.ResponseWriter

@@ -65,17 +65,18 @@ var goPackageSubcommands = map[string]struct{}{
 // storage/postgres package's enrollment guard and carries that package's
 // directory as a trigger.
 // The job-ownership rows raised this from 24 to 26: mcp-tool-count and
-// mcp-test-suite each run `go test` on ./internal/mcp, selected by their
-// `go/**` trigger.
+// mcp-test-suite each run `go test` on the tool-catalog packages, selected
+// by their `go/**` trigger.
 // #6054 raised this from 26 to 27: go-dir-gate's local.test_command now runs
 // `go test ./cmd/dirgate/` (the derived-ratchet gate replaced the shell mirror),
 // and the row carries `go/**` as a trigger.
 // #7859 raised this from 27 to 28: slim-migration-uniqueness runs
 // `go test ./internal/storage/postgres/migrations/`, selected by that
 // package's whole directory as a trigger.
-// #8756 raised this from 28 to 29: mcp-router-eval runs `go test` on
-// ./internal/mcp/router/eval/, and carries go/internal/mcp/** (which holds that
-// package) as a trigger.
+// #8756 raised this from 28 to 29: mcp-router-eval ran `go test` on the
+// router eval package. #13258 retired that gate with the in-tree MCP
+// transport (the satellite owns router evaluation), lowering the count
+// by one.
 // #10988 raised this from 31 to 32: golden-corpus-mirror's local.command and
 // local.test_command now run `go test ./cmd/golden-corpus-gate -run
 // TestGoldenCorpusMirrorContract` (the converted hermetic self-test), and the
@@ -109,7 +110,7 @@ var goPackageSubcommands = map[string]struct{}{
 // #12612 raised this from 32 to 33: the restored heredoc-budget row runs
 // `go run ./cmd/heredoc-budget` (and its package test as the self-test), and
 // the row carries `go/cmd/heredoc-budget/**` as a trigger.
-const goPackageGateCount = 33
+const goPackageGateCount = 32
 
 // argTrimCutset strips shell punctuation that can adhere to a token once a
 // command is split on whitespace: quotes, and the parentheses of a subshell.

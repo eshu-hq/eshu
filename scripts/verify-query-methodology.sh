@@ -120,7 +120,6 @@ export ESHU_QUERY_METHODOLOGY_CALIBRATED=1
 export ESHU_QUERY_METHODOLOGY_REPORT="$artifact_dir/neo4j-cases.json"
 export ESHU_NEO4J_URI="bolt://127.0.0.1:$graph_port" ESHU_NEO4J_USERNAME=neo4j ESHU_NEO4J_PASSWORD="$password" ESHU_NEO4J_DATABASE=neo4j
 methodology_live_test_run TestImportDependencyMethodologyLive queryplan_profile_live ./internal/query 10m
-methodology_live_test_run TestImportDependencyMethodologyMCPTerminalCapLive queryplan_profile_live ./internal/mcp 5m
 go_test_run_guard 1 '^TestQueryplanProfileFlagsUnboundedVarLength$' -- -tags queryplan_profile_live ./internal/query -count=1 -v -timeout=5m
 [[ -s "$ESHU_QUERY_METHODOLOGY_POSTGRES_ARTIFACT" && -s "$ESHU_QUERY_METHODOLOGY_GRAPH_ARTIFACT" && -s "$ESHU_QUERY_METHODOLOGY_REPORT" ]] || { printf 'missing required produced artifact\n' >&2; exit 1; }
 go_test_run_guard 1 '^TestPilotArtifactFiles$' -- ./internal/queryplan -count=1 -v

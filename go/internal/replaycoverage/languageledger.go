@@ -34,9 +34,9 @@ type LanguageLedger struct {
 // LanguageLedgerEntry is one language from the ledger. The scoreboard keys on
 // the language name and does not consume the ledger's feature/source-file
 // fields. ReadSurfaces is consumed by the #5335 read-surface consumer
-// existence gate (go/internal/mcp/read_surface_consumer_existence_test.go),
-// which resolves each label against a live MCP tool, Go symbol, or HTTP
-// route so a language row cannot claim a read surface with no real consumer.
+// existence gate, which resolves each label against a live MCP tool
+// (toolcatalog), Go symbol, or HTTP route so a language row cannot claim a
+// read surface with no real consumer.
 type LanguageLedgerEntry struct {
 	// Language is the stable language name (e.g. "go", "rust", "argocd").
 	Language string

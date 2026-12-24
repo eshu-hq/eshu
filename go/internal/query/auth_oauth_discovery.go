@@ -134,7 +134,7 @@ type OAuthProtectedResourceHandler struct {
 	Issuers OAuthAuthorizationServerLister
 	// Resource is the canonical resource identifier (RFC 8707,
 	// ESHU_AUTH_RESOURCE_URI). Empty means "IdP bearer validation is not
-	// configured at all" (see cmd/api and cmd/mcp-server's
+	// configured at all" (see cmd/api's
 	// newOIDCBearerResolver: this env var unset disables that whole
 	// feature), so the route answers 404 even if legacy OIDC/SAML browser
 	// login providers exist without bearer-token support wired.

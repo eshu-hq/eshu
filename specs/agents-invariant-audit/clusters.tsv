@@ -69,15 +69,15 @@ f84b043227	compiler	Go rejects a method declared outside the receiver type's pac
 f6138023d4	not-checkable	UTC timestamps and deterministic IDs are run-time behaviour the planner tests assert.
 786e3ef881	nav
 b401de1465	nav
-c6c957d831	documented:go/internal/mcp/access/posture/README.md:24	reports `handled=false` for every other tool
+c6c957d831	not-checkable	Target package retired to the eshu-mcp satellite (#13258); the rule now lives in the satellite tree, outside this audit corpus.
 b86fd5fb72	gate:agents-invariants
 c1eb7c355d	not-checkable	It lists the proof a change must carry, which is a property of a change rather than of the tree.
 d83901663c	not-checkable	It asks the author to confirm a root switch case before adding a tool, a step in a change.
 de5ae692f0	not-checkable	It explains why this package must not execute requests, with no single structural form to check.
-111288ad24	documented:go/internal/mcp/access/posture/README.md:63	`Route` returns a fresh query map per call
-af261d3017	documented:go/internal/mcp/access/posture/README.md:15	global route fanout, the private adapter, HTTP dispatch
-4395f4df89	documented:go/internal/mcp/access/posture/README.md:56	Numeric coercion follows `routecontract.Arguments.IntOr`
-53a1738a69	documented:go/internal/mcp/code/dead/README.md:84	Family membership is an explicit name switch, never a prefix match
+111288ad24	not-checkable	Target package retired to the eshu-mcp satellite (#13258); the rule now lives in the satellite tree, outside this audit corpus.
+af261d3017	not-checkable	Target package retired to the eshu-mcp satellite (#13258); the rule now lives in the satellite tree, outside this audit corpus.
+4395f4df89	not-checkable	Target package retired to the eshu-mcp satellite (#13258); the rule now lives in the satellite tree, outside this audit corpus.
+53a1738a69	not-checkable	Target package retired to the eshu-mcp satellite (#13258); the rule now lives in the satellite tree, outside this audit corpus.
 f3143b4f4c	not-checkable	A lead-in line for a command block that states no rule of its own.
 c65fa72651	describes-gate:package-docs
 bdbdcda707	not-checkable	It lists the proof a change must carry, which is a property of a change rather than of the tree.
@@ -87,10 +87,10 @@ c44fe1b185	not-checkable	Whether a request key is read by the handler depends on
 2eaae8b780	not-checkable	A default change is judged against handler behaviour and the advertised schema at review time.
 eb81f3a433	not-checkable	Whether a request key is read by the handler depends on handler behaviour across two packages.
 d800847d6e	not-checkable	It asks the author to confirm a root switch case before adding a tool, a step in a change.
-59e2f6a173	documented:go/internal/mcp/code/dead/doc.go:10	global route fanout, the private adapter, HTTP dispatch, authorization
-4613790352	documented:go/internal/mcp/code/dead/README.md:84	Family membership is an explicit name switch, never a prefix match
+59e2f6a173	not-checkable	Target package retired to the eshu-mcp satellite (#13258); the rule now lives in the satellite tree, outside this audit corpus.
+4613790352	not-checkable	Target package retired to the eshu-mcp satellite (#13258); the rule now lives in the satellite tree, outside this audit corpus.
 5e961c2238	describes-gate:package-docs
-0550ec5a04	documented:go/internal/mcp/ecosystem/README.md:48	`Tools` returns fresh definitions
+0550ec5a04	not-checkable	Target package retired to the eshu-mcp satellite (#13258); the rule now lives in the satellite tree, outside this audit corpus.
 9024e3c329	not-checkable	It explains why order tests compare sequences, and states no rule of its own.
 594b29d547	not-checkable	A guard is weakened by an edit to a test, which no check at one revision can observe.
 60e4011e4c	documented:go/internal/parser/dart/README.md:14	The parent parser package still owns registry dispatch

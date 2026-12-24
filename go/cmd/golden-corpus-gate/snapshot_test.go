@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 	"github.com/eshu-hq/eshu/go/internal/query/visualization"
 	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 )
@@ -411,7 +411,7 @@ func TestGoldenSnapshotCoversEveryMCPTool(t *testing.T) {
 		t.Fatalf("LoadSnapshot() error = %v", err)
 	}
 
-	for _, tool := range mcp.ReadOnlyTools() {
+	for _, tool := range toolcatalog.ReadOnlyTools() {
 		if _, ok := snap.QueryShapes.MCP[tool.Name]; !ok {
 			t.Errorf("query_shapes.mcp missing %s", tool.Name)
 		}
@@ -492,7 +492,7 @@ func TestGoldenSnapshotCLIShapesAssertParityMetadata(t *testing.T) {
 }
 
 func mcpToolExists(name string) bool {
-	for _, tool := range mcp.ReadOnlyTools() {
+	for _, tool := range toolcatalog.ReadOnlyTools() {
 		if tool.Name == name {
 			return true
 		}

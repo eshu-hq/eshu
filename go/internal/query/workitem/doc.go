@@ -29,7 +29,7 @@
 // decode seam), and go/internal/facts (the work_item fact-kind registry); it
 // MUST NOT import the query root, or root would cycle back through its own
 // compatibility aliases in work_item_alias.go, which import this package for
-// the Handler type alias and the forwarders cmd/api and cmd/mcp-server wiring
+// the Handler type alias and the forwarders cmd/api wiring
 // still use. See README.md for the file layout and move evidence (the
 // "Move evidence" section).
 //

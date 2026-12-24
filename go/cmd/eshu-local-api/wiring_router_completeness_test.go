@@ -20,14 +20,14 @@ import (
 // field of query.APIRouter AND every interface-typed field one level inside
 // each wired handler, rather than one more hand-written
 // `if router.X == nil` assertion. The #5143 regression this targets --
-// Repositories.Freshness shipped wired on cmd/api but not cmd/mcp-server,
+// Repositories.Freshness shipped wired on cmd/api but not the MCP satellite,
 // 503ing get_repository_freshness on the standalone MCP binary -- was a
 // nested field (RepositoryHandler.Freshness), not a missing top-level
 // APIRouter field, so the sweep MUST go one level deep to actually catch
 // that regression class; a top-level-only sweep was tried first and
 // verified NOT to catch it. It was guarded afterward only by per-field
 // assertions (see TestNewRouterMountsPostgresBackedHandlers in
-// wiring_test.go and its cmd/mcp-server twin), which only catch a
+// wiring_test.go and its the MCP satellite twin), which only catch a
 // regression on a field someone remembered to assert. This test instead
 // fails on any top-level nil pointer field or nested nil interface field
 // that is not in routerFieldsNotWiredByNewRouter, so a new field --

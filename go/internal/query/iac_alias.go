@@ -16,8 +16,8 @@ import (
 // family (#6642 Part A, modelled on freshness_alias.go and
 // language_alias.go). Its method files moved to iac/. Names the rest of the
 // program still spells `query.X` (handler.go's struct field, cmd/api's and
-// cmd/mcp-server's wiring, auth_scoped_routes_iac.go, non-family staying
-// files in this package, internal/mcp's replatforming parity tests, and
+// the API wiring, auth_scoped_routes_iac.go, non-family staying
+// files in this package, the replatforming parity tests, and
 // staying root tests) alias here so the move touches no caller outside the
 // family.
 //
@@ -26,7 +26,7 @@ import (
 
 // IaCHandler is the IaC-quality/replatforming handler family type. Its home
 // is iac/; this alias keeps handler.go's `IaC *IaCHandler` field, cmd/api's
-// and cmd/mcp-server's wiring, internal/mcp's replatforming parity tests, and
+// and the API wiring, the replatforming parity tests, and
 // staying root tests spelling query.IaCHandler unchanged.
 type IaCHandler = iac.Handler
 
@@ -38,21 +38,21 @@ type IaCInventoryStore = iac.InventoryStore
 
 // IaCManagementStore reads reducer-materialized unmanaged-cloud-resource and
 // replatforming-selector facts. Its home is iac/; cmd/api's and
-// cmd/mcp-server's wiring keep spelling query.IaCManagementStore unchanged.
+// the API wiring keep spelling query.IaCManagementStore unchanged.
 type IaCManagementStore = iac.ManagementStore
 
 // IaCManagementFilter scopes an IaC management read. Its home is iac/;
-// internal/mcp's replatforming parity fixtures keep spelling
+// the replatforming parity fixtures keep spelling
 // query.IaCManagementFilter unchanged.
 type IaCManagementFilter = iac.ManagementFilter
 
 // IaCManagementFindingRow is one unmanaged/replatforming-candidate finding
-// row. Its home is iac/; internal/mcp's replatforming parity fixtures keep
+// row. Its home is iac/; the replatforming parity fixtures keep
 // spelling query.IaCManagementFindingRow unchanged.
 type IaCManagementFindingRow = iac.ManagementFindingRow
 
 // IaCManagementEvidenceRow is one bounded evidence atom attached to an IaC
-// management finding. Its home is iac/; internal/mcp's replatforming parity
+// management finding. Its home is iac/; the replatforming parity
 // fixtures keep spelling query.IaCManagementEvidenceRow unchanged.
 type IaCManagementEvidenceRow = iac.ManagementEvidenceRow
 
@@ -91,12 +91,12 @@ type IaCInventorySearch = iac.InventorySearch
 type IaCInventorySummary = iac.InventorySummary
 
 // PostgresIaCInventoryStore adapts Postgres to IaCInventoryStore. Its home is
-// iac/; cmd/api's and cmd/mcp-server's wiring construct it through
+// iac/; cmd/api's wiring construct it through
 // NewPostgresIaCInventoryStore below.
 type PostgresIaCInventoryStore = iac.PostgresIaCInventoryStore
 
 // NewPostgresIaCInventoryStore constructs the Postgres-backed
-// IaCInventoryStore adapter. Its home is iac/; cmd/api's and cmd/mcp-server's
+// IaCInventoryStore adapter. Its home is iac/; cmd/api's
 // wiring keep spelling query.NewPostgresIaCInventoryStore unchanged. db
 // satisfies iac's unexported inventoryQueryer interface structurally, so this
 // forwarder can spell the concrete *sql.DB type without importing that
@@ -106,26 +106,26 @@ func NewPostgresIaCInventoryStore(db *sql.DB) PostgresIaCInventoryStore {
 }
 
 // PostgresIaCManagementStore adapts Postgres to IaCManagementStore. Its home
-// is iac/; cmd/api's and cmd/mcp-server's wiring construct it through
+// is iac/; cmd/api's wiring construct it through
 // NewPostgresIaCManagementStore below.
 type PostgresIaCManagementStore = iac.PostgresIaCManagementStore
 
 // NewPostgresIaCManagementStore constructs the Postgres-backed
 // IaCManagementStore adapter. Its home is iac/; cmd/api's and
-// cmd/mcp-server's wiring keep spelling query.NewPostgresIaCManagementStore
+// the API wiring keep spelling query.NewPostgresIaCManagementStore
 // unchanged.
 func NewPostgresIaCManagementStore(db *sql.DB) *PostgresIaCManagementStore {
 	return iac.NewPostgresIaCManagementStore(db)
 }
 
 // PostgresIaCReachabilityStore adapts Postgres to IaCReachabilityStore. Its
-// home is iac/; cmd/api's and cmd/mcp-server's wiring construct it through
+// home is iac/; cmd/api's wiring construct it through
 // NewPostgresIaCReachabilityStore below.
 type PostgresIaCReachabilityStore = iac.PostgresIaCReachabilityStore
 
 // NewPostgresIaCReachabilityStore constructs the Postgres-backed
 // IaCReachabilityStore adapter. Its home is iac/; cmd/api's and
-// cmd/mcp-server's wiring keep spelling query.NewPostgresIaCReachabilityStore
+// the API wiring keep spelling query.NewPostgresIaCReachabilityStore
 // unchanged.
 func NewPostgresIaCReachabilityStore(db *sql.DB) *PostgresIaCReachabilityStore {
 	return iac.NewPostgresIaCReachabilityStore(db)
@@ -158,7 +158,7 @@ const (
 )
 
 // AllReplatformingSourceStates lists every closed source-state value in
-// stable order. Its home is iac/; internal/mcp's replatforming parity test
+// stable order. Its home is iac/; the replatforming parity test
 // keeps spelling query.AllReplatformingSourceStates unchanged.
 func AllReplatformingSourceStates() []ReplatformingSourceState {
 	return iac.AllReplatformingSourceStates()

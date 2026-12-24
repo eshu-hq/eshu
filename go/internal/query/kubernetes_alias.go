@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package query //nolint:dirgate // B5 root alias shim for #6642: the Kubernetes correlation aliases must live in package query so the APIRouter field, the supply-chain port assertion, and the cmd/api and cmd/mcp-server wiring compile unchanged.
+package query //nolint:dirgate // B5 root alias shim for #6642: the Kubernetes correlation aliases must live in package query so the APIRouter field, the supply-chain port assertion, and the cmd/api wiring compile unchanged.
 
 import (
 	"database/sql"
@@ -11,7 +11,7 @@ import (
 
 // kubernetes_alias.go is the root alias shim for the Kubernetes correlation
 // family, which moved to internal/query/kubernetes (#6642). cmd/api and
-// cmd/mcp-server build the handler and both stores through package query, and
+// the MCP satellite build the handler and both stores through package query, and
 // the APIRouter field names the handler, so these stay until the #6642 alias
 // sweep.
 

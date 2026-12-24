@@ -59,7 +59,7 @@ func TestAuthMiddlewareAllScopesBrowserSessionSplitAcrossLedger(t *testing.T) {
 // The bearer shapes matter more here than anywhere else in the table: GET /sse
 // and POST /mcp/message are how an MCP client authenticates, and a bearer is
 // the credential it actually presents. This is the pair of routes where
-// cmd/mcp-server's newly threaded route policy decides admission.
+// the MCP satellite's newly threaded route policy decides admission.
 func TestAuthMiddlewareAllScopesBrowserSessionSplitOnUnledgeredTransportRoutes(t *testing.T) {
 	t.Parallel()
 

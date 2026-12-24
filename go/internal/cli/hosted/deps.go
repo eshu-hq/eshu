@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/cli/apierr"
 	"github.com/eshu-hq/eshu/go/internal/cli/scan"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // HealthPath is the deployed liveness probe path served by the satellite and
@@ -77,7 +77,7 @@ type Deps struct {
 	Readiness func() (scan.ReadinessVerdict, error)
 	// ListTools returns the visible MCP tool surface. It is resolved in-process
 	// from the CLI's own tool registry, not over the network.
-	ListTools func() []mcp.ToolDefinition
+	ListTools func() []toolcatalog.ToolDefinition
 	// ListRepos runs the bounded repositories query at ReposPath, used for scope
 	// enumeration and as the final useful-answer proof.
 	ListRepos func() (RepositoryList, error)

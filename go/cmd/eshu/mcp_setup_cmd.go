@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/eshu-hq/eshu/go/internal/cli/mcpsetup"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // mcpSetupLongHelp is the `eshu mcp setup` (and `eshu m`) long help text. It
@@ -189,7 +189,7 @@ func mcpSetupVerify(cmd *cobra.Command, platform *mcpsetup.Platform, req mcpsetu
 		health = apiHealthProber{client: client}
 	}
 
-	report := mcpsetup.RunVerification(snippet, mcp.ReadOnlyTools, health, query, querySkipReason)
+	report := mcpsetup.RunVerification(snippet, toolcatalog.ReadOnlyTools, health, query, querySkipReason)
 	fmt.Print(postureVerifyHeader(req) + mcpsetup.RenderVerifyReport(report))
 	if !report.AllOK() {
 		return fmt.Errorf("mcp setup verification failed")

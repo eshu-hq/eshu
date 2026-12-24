@@ -20,7 +20,7 @@ import (
 	factsincident "github.com/eshu-hq/eshu/go/internal/facts/incident"
 	"github.com/eshu-hq/eshu/go/internal/facts/semantic"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
@@ -225,7 +225,7 @@ func enumerateReducerDomains() []string {
 
 // enumerateMCPTools returns every read-only MCP tool name from the registry.
 func enumerateMCPTools() []string {
-	tools := mcp.ReadOnlyTools()
+	tools := toolcatalog.ReadOnlyTools()
 	names := make([]string, 0, len(tools))
 	for _, tool := range tools {
 		names = append(names, tool.Name)

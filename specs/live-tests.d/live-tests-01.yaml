@@ -1,10 +1,4 @@
 tests:
-  - file: go/internal/mcp/methodology_live_test.go
-    tag: queryplan_profile_live
-    class: dedicated_ci
-    reason: isolated Neo4j MCP terminal-cap root; required PASS event in blocking query-plan-regression
-    runner: query-methodology
-    backends: neo4j
   - file: go/internal/query/methodology_graph_artifact_live_test.go
     tag: queryplan_profile_live
     class: dedicated_ci

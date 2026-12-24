@@ -5,13 +5,13 @@ capabilities:
     profiles:
       local_lightweight:
         max_truth_level: exact
-        verification: [{go_test: ./internal/query}, {go_test: ./internal/mcp}]
+        verification: [{go_test: ./internal/query}, {go_test: ./internal/query/toolcatalog}]
       local_authoritative:
         max_truth_level: exact
-        verification: [{go_test: ./internal/query}, {go_test: ./internal/mcp}]
+        verification: [{go_test: ./internal/query}, {go_test: ./internal/query/toolcatalog}]
       local_full_stack:
         max_truth_level: exact
-        verification: [{go_test: ./internal/query}, {go_test: ./internal/mcp}]
+        verification: [{go_test: ./internal/query}, {go_test: ./internal/query/toolcatalog}]
       production:
         max_truth_level: exact
-        verification: [{go_test: ./internal/query}, {go_test: ./internal/mcp}]
+        verification: [{go_test: ./internal/query}, {go_test: ./internal/query/toolcatalog}]

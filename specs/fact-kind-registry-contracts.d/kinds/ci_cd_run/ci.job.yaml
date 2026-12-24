@@ -9,5 +9,5 @@ producers:
     - collector-cicd-run
 disposition: unconsumed
 no_reducer_reason: Emitted by the CI/CD collector with no reducer decode call today (deferred by design).
-no_reducer_evidence: go/internal/mcp/kind_disclosure_ledger.go (kindDisclosureEntries)
+no_reducer_evidence: no-consumer search over reducer, projector, query, and storage trees; kind-disclosure ledger retired with internal/mcp (#13258)
 declaration: go/internal/facts/ci_cd_run.go:103

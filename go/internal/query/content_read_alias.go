@@ -10,7 +10,7 @@ import (
 // ContentHandler serves HTTP endpoints for reading file and entity content
 // from the Postgres content store. The implementation moved to
 // internal/query/contentread (#6060); this alias preserves the compatibility
-// surface for cmd/api, cmd/mcp-server, and root's own tests, none of which
+// surface for cmd/api and root's own tests, none of which
 // import the family package directly. The alias carries ContentHandler's
 // exported methods (Mount) and fields unchanged; it cannot forward unexported
 // helpers, but none of those cross this boundary.
@@ -38,7 +38,7 @@ const (
 )
 
 // NewContentHybridRanker builds a content-search hybrid re-ranker. cmd/api
-// and cmd/mcp-server call this through package query rather than contentread
+// and the MCP satellite call this through package query rather than contentread
 // directly (#6060); it forwards unchanged to
 // contentread.NewContentHybridRanker.
 func NewContentHybridRanker(enabled bool) *ContentHybridRanker {

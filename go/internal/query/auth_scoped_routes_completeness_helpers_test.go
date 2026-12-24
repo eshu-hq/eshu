@@ -159,7 +159,7 @@ func openAPIBrowserSessionOnlyRoutes(t *testing.T) map[string]struct{} {
 // as false: it stays off the tenant-filter allowlist entirely, reachable only
 // by shared-key and all-scope callers. See IsSharedKeyOnlyRoute
 // (auth_scoped_routes_shared_key_only.go) for the production accessor the
-// go/internal/mcp exhaustiveness gate uses on dispatched requests.
+// toolcatalog catalog-sweep gate uses on dispatched requests.
 func openAPISharedKeyOnlyRoutes(t *testing.T) map[string]struct{} {
 	t.Helper()
 	return openAPIBoolMarkerRoutes(t, "x-shared-key-only")

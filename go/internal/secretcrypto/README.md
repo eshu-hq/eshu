@@ -12,7 +12,7 @@ consumer imports this package rather than reimplementing the primitive.
 One consumer is not a secret at rest: the tag-history continuation cursor
 (#6564) is sealed in flight so a scoped caller cannot choose where its next
 page starts. It reaches the `query` package through an interface rather than
-an import, and it makes `cmd/mcp-server` a DEK consumer alongside `cmd/api`.
+an import, and it makes `the MCP satellite` a DEK consumer alongside `cmd/api`.
 
 Before this package, `go/internal` had no reversible encryption at all.
 `bcrypt` (one-way password hashing) and `go/internal/redact` (irreversible

@@ -42,7 +42,7 @@ const semanticSearchIngestionScopePrefix = scope.GitRepositoryScopePrefix
 //
 // The nil-resolver path is the exception, and it is the degenerate local/test
 // wiring: with no resolver there is no mapping to rebind to at all. Both
-// services wire one (cmd/api and cmd/mcp-server).
+// services wire one (cmd/api).
 func (h *SemanticSearchHandler) resolveScope(
 	ctx context.Context,
 	requestedID string,

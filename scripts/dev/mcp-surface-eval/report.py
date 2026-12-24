@@ -177,8 +177,7 @@ def main(argv: list[str]) -> int:
                 "result files have different shapes: report one shape at a time "
                 "from separate private --out directories")
         data[client] = loaded
-    corpus = json.loads((pathlib.Path(__file__).resolve().parents[3] /
-                         "go/internal/mcp/router/eval/testdata/corpus.json"
+    corpus = json.loads((pathlib.Path(__file__).with_name("corpus.json")
                          ).read_text())["questions"]
     expected = {q["id"]: q["expected"] for q in corpus}
     print("## Clients\n\n" + clients_table(data))

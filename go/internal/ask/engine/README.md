@@ -84,10 +84,13 @@ construction via `SetNarrationPosture` and `SetLogger` before serving requests.
 The engine holds no mutable session state; each `Ask` call owns its own
 conversation thread.
 
-## MCP-backed Runner
+## Tool Runner
 
-`NewMCPRunner(handler, authHeader, logger)` returns the production `Runner`. It
-calls `mcp.RunReadOnlyTool` in-process: no network socket is opened.
+`NewToolRunner(handler, authHeader, logger)` returns the production `Runner`.
+It calls `toolcatalog.RunReadOnlyTool` in-process against the query API
+handler directly: no network socket is opened and no MCP server is involved
+(the transport lives in the eshu-mcp satellite). `NewMCPRunner` remains as a
+compatibility alias.
 `ContextWithCallerRequestCredentials` captures an immutable, filtered credential
 snapshot from the accepted HTTP Ask request. Each inner call receives the same
 Authorization header, Eshu session cookie(s), and CSRF header through a fresh

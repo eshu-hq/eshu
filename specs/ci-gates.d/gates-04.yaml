@@ -101,7 +101,7 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-      - "go/internal/mcp/**"
+      - "go/internal/query/toolcatalog/**"
       - "specs/capability-catalog.v1.yaml"
       - "specs/capability-matrix.v1.yaml"
       - "specs/surface-inventory.v1.yaml"
@@ -134,7 +134,7 @@ gates:
   # jobs of mcp-schema-drift.yml. Both had no row, so a failing MCP test never
   # blocked a merge. Their `if:` skips them on a docs-only pull request and
   # runs them on push; the triggers are go/** and sdk/go/**
-  # because the MCP package tests import the rest of the Go module and the two
+  # because the tool-catalog tests import the rest of the Go module and the two
   # SDK modules it replaces from ../sdk. Green across the 90 most recent runs
   # of the workflow (push and pull_request).
   - id: mcp-tool-count
@@ -152,7 +152,7 @@ gates:
       - "scripts/ci/go-mod-download-retry.sh"
       - ".github/workflows/mcp-schema-drift.yml"
     local:
-      command: "cd go && go test ./internal/mcp/ -run '^TestReadOnlyTools$' -count=1"
+      command: "cd go && go test ./internal/query/toolcatalog/ -run '^TestReadOnlyTools$' -count=1"
       test_command: ""
     ci:
       workflow: mcp-schema-drift.yml
@@ -165,7 +165,7 @@ gates:
     name: Full MCP test suite
     category: exactness
     layer: unit
-    purpose: "Runs every test under the MCP server packages so a broken tool handler or envelope fails before merge."
+    purpose: "Runs every test under the core tool-catalog packages so a broken tool route or envelope fails before merge."
     tier: pre-pr
     blocking: true
     triggers:
@@ -174,7 +174,7 @@ gates:
       - "scripts/ci/go-mod-download-retry.sh"
       - ".github/workflows/mcp-schema-drift.yml"
     local:
-      command: "cd go && go test ./internal/mcp/... -count=1 -timeout 120s"
+      command: "cd go && go test ./internal/query/toolcatalog/... ./internal/query/resultshape/... -count=1 -timeout 120s"
       test_command: ""
     ci:
       workflow: mcp-schema-drift.yml
@@ -183,30 +183,6 @@ gates:
       - go
     ci_only_reason: ""
 
-  - id: mcp-router-eval
-    name: MCP router eval report
-    category: exactness
-    layer: contract
-    purpose: "Fails on a malformed router eval corpus or an unregistered expected tool; prints top-1 and top-5 routing accuracy and misses, report-only (#8756)."
-    tier: pre-pr
-    blocking: true
-    triggers:
-      - "go/internal/ask/catalog/**"
-      - "go/internal/mcp/**"
-      - "go/internal/capabilitycatalog/data/surface-inventory.generated.json"
-      - "scripts/go-test-run-guard.sh"
-      - "scripts/lib/go-test-run-guard.sh"
-      - "scripts/ci/go-mod-download-retry.sh"
-      - ".github/workflows/mcp-schema-drift.yml"
-    local:
-      command: "cd go && go test ./internal/mcp/router/eval/ -count=1 -v"
-      test_command: ""
-    ci:
-      workflow: mcp-schema-drift.yml
-      job: "MCP router eval report"
-    requirements:
-      - go
-    ci_only_reason: ""
 
   - id: capability-inventory
     name: Capability Inventory Verify
@@ -218,7 +194,7 @@ gates:
     triggers:
       - "go/cmd/capability-inventory/**"
       - "go/internal/capabilitycatalog/**"
-      - "go/internal/mcp/**"
+      - "go/internal/query/toolcatalog/**"
       - "specs/capability-catalog.v1.yaml"
       - "specs/capability-matrix.v1.yaml"
       - "specs/capability-matrix/**"
@@ -395,7 +371,6 @@ gates:
     blocking: true
     triggers:
       - "go/internal/query/**"
-      - "go/internal/mcp/methodology_live_test.go"
       - "specs/live-tests.v1.yaml"
       - "specs/live-tests.d/**"
       - "scripts/lib/live_tests_registry.py"
@@ -455,7 +430,6 @@ gates:
     triggers:
       - "specs/ci-images.v1.json"
       - "go/internal/query/**"
-      - "go/internal/mcp/methodology_live_test.go"
       - "specs/live-tests.v1.yaml"
       - "specs/live-tests.d/**"
       - "scripts/lib/live_tests_registry.py"
@@ -555,7 +529,7 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-      - "go/internal/mcp/**"
+      - "go/internal/query/toolcatalog/**"
       - "specs/capability-catalog.v1.yaml"
       - "specs/capability-budget-proof.v1.yaml"
       - "scripts/test-verify-capability-budget-proof.sh"
@@ -613,7 +587,7 @@ gates:
     blocking: true
     triggers:
       - "go/cmd/**"
-      - "go/internal/mcp/**"
+      - "go/internal/query/toolcatalog/**"
       - "go/internal/capabilitycatalog/data/surface-inventory.generated.json"
       - "specs/surface-inventory.v1.yaml"
       - "specs/capability-catalog.v1.yaml"
@@ -659,7 +633,7 @@ gates:
     # this gate's CI job.
     generator_inputs:
       - "go/cmd/**"
-      - "go/internal/mcp/**"
+      - "go/internal/query/toolcatalog/**"
       - "apps/console/src/App.tsx"
       - "apps/console/src/appRoutes.tsx"
       - "apps/console/src/appLazyPages.ts"

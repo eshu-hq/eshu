@@ -11,7 +11,7 @@ import (
 // reads. The implementation moved to internal/query/packagereg (#6060) and
 // then, with the family's own name/export destutter, to
 // internal/query/package/registry (#6642 Part D); this alias preserves the
-// compatibility surface for cmd/api, cmd/mcp-server, and root's own tests,
+// compatibility surface for cmd/api and root's own tests,
 // none of which import the family package directly. The alias carries
 // registry.Handler's exported methods (Mount) and fields unchanged; it
 // cannot forward unexported helpers, but none of those cross this boundary.
@@ -30,7 +30,7 @@ type PostgresPackageRegistryCorrelationStore = registry.PostgresCorrelationStore
 type GraphPackageRegistryAggregateStore = registry.GraphAggregateStore
 
 // NewPostgresPackageRegistryCorrelationStore constructs the Postgres-backed
-// PackageRegistryCorrelationStore. cmd/api and cmd/mcp-server call this
+// PackageRegistryCorrelationStore. cmd/api call this
 // through package query rather than the registry family package directly
 // (#6060); it forwards unchanged to registry.NewPostgresCorrelationStore.
 func NewPostgresPackageRegistryCorrelationStore(db registry.CorrelationQueryer) PostgresPackageRegistryCorrelationStore {
@@ -38,7 +38,7 @@ func NewPostgresPackageRegistryCorrelationStore(db registry.CorrelationQueryer) 
 }
 
 // NewGraphPackageRegistryAggregateStore constructs the graph-backed
-// PackageRegistryAggregateStore. cmd/api and cmd/mcp-server call this through
+// PackageRegistryAggregateStore. cmd/api call this through
 // package query rather than the registry family package directly (#6060); it
 // forwards unchanged to registry.NewGraphAggregateStore.
 func NewGraphPackageRegistryAggregateStore(graph GraphQuery) GraphPackageRegistryAggregateStore {

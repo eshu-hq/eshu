@@ -204,7 +204,7 @@ func TestDefaultRegistryIncludesScopedTokenRegistryFile(t *testing.T) {
 
 // TestDefaultRegistryIncludesGovernanceMode covers the one governance variable
 // that changes enforcement instead of only status readback: cmd/api and
-// cmd/mcp-server both derive the all-scope route opening from it, and public
+// the MCP satellite both derive the all-scope route opening from it, and public
 // documentation cites it by name, which the docs-cli-env-refs ratchet accepts
 // only for a registered variable.
 func TestDefaultRegistryIncludesGovernanceMode(t *testing.T) {

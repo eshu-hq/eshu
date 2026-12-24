@@ -190,9 +190,9 @@ func TestAuthMiddlewareWithScopedTokensAllowsGroupARepositoryRoutes(t *testing.T
 // TestAuthMiddlewareWithScopedTokensAllowsGroupARepositoryOrgRepoSlug is the
 // #5167 PR #5324 review regression (P1): a scoped caller addressing a Group A
 // route by an org/repo-style selector must reach the grant-filtering handler,
-// not be 403'd by the allowlist matcher. The MCP dispatchers build the path
-// with url.PathEscape (github.com/eshu-hq/eshu/go/internal/mcp/
-// dispatch_repositories.go), so an "org/order-service" selector arrives as the
+// not be 403'd by the allowlist matcher. MCP dispatch builds the path with
+// url.PathEscape (toolcatalog.Resolve in core; the satellite dispatcher
+// does the same), so an "org/order-service" selector arrives as the
 // single escaped segment "org%2Forder-service". http.NewRequest decodes
 // r.URL.Path back to "org/order-service" (a slash reappears) but preserves the
 // escaped form in r.URL.RawPath/EscapedPath(); scopedRepositorySingleResourceRoute

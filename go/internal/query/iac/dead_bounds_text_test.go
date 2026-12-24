@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/mcp"
 	"github.com/eshu-hq/eshu/go/internal/query/openapi"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // TestDeadIaCPublicBoundTextMatchesTheConstants keeps every client-facing
@@ -49,7 +49,7 @@ func TestDeadIaCPublicBoundTextMatchesTheConstants(t *testing.T) {
 	post := spec.Paths["/api/v0/iac/dead"].Post
 
 	var toolDescription, toolRepoIDs string
-	for _, tool := range mcp.ReadOnlyTools() {
+	for _, tool := range toolcatalog.ReadOnlyTools() {
 		if tool.Name != "find_dead_iac" {
 			continue
 		}

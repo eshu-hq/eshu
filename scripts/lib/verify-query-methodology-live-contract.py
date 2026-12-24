@@ -23,12 +23,8 @@ GRAPH_FILES = (
     "methodology_graph_profile_live_test.go",
 )
 GRAPH_ROOT = "TestImportDependencyMethodologyLive"
-MCP_ROOT = "TestImportDependencyMethodologyMCPTerminalCapLive"
 PG_ROOT = "TestQueryMethodologyPostgresLive"
 EXPECTED = {
-    "go/internal/mcp/methodology_live_test.go": (
-        "queryplan_profile_live", "mcp", MCP_ROOT, "neo4j"
-    ),
     **{
         f"go/internal/query/{name}": (
             "queryplan_profile_live",
@@ -53,7 +49,7 @@ def require(condition: bool, message: str) -> None:
 def check_events(path: Path, root_name: str) -> None:
     """Require one real Go JSON run and PASS for a selected root."""
     require(
-        root_name in (GRAPH_ROOT, MCP_ROOT, PG_ROOT),
+        root_name in (GRAPH_ROOT, PG_ROOT),
         f"unknown methodology root: {root_name}",
     )
     runs = 0
@@ -176,7 +172,6 @@ def check_static(root: Path) -> None:
     for name, tag, package, timeout in (
         (PG_ROOT, "integration", "./internal/query", "5m"),
         (GRAPH_ROOT, "queryplan_profile_live", "./internal/query", "10m"),
-        (MCP_ROOT, "queryplan_profile_live", "./internal/mcp", "5m"),
     ):
         call = f"methodology_live_test_run {name} {tag} {package} {timeout}"
         require(
@@ -185,7 +180,7 @@ def check_static(root: Path) -> None:
         )
     calls = re.findall(r"^methodology_live_test_run (\S+)", runner, re.M)
     require(
-        calls == [PG_ROOT, GRAPH_ROOT, MCP_ROOT],
+        calls == [PG_ROOT, GRAPH_ROOT],
         f"methodology runner selected roots differ: {calls}",
     )
     for setup in (
@@ -246,7 +241,6 @@ def check_static(root: Path) -> None:
             "    blocking: true",
             "      workflow: test.yml",
             '      job: "verify-contracts"',
-            '      - "go/internal/mcp/methodology_live_test.go"',
             '      - "scripts/lib/verify-query-methodology-live-contract.py"',
             '      - "scripts/test-verify-query-methodology-live-contract.py"',
             '      - "scripts/lib/query-methodology-comparison-identity.py"',

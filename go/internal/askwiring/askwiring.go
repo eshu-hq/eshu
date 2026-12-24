@@ -16,8 +16,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/ask/governance"
 	"github.com/eshu-hq/eshu/go/internal/ask/provider"
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
-	"github.com/eshu-hq/eshu/go/internal/mcp"
 	"github.com/eshu-hq/eshu/go/internal/query/ask"
+	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 	"github.com/eshu-hq/eshu/go/internal/semanticprofile"
 	"github.com/eshu-hq/eshu/go/internal/status"
 )
@@ -83,7 +83,7 @@ func (r HandlerResult) AdapterReady() bool { return r.Handler.Asker != nil }
 // When all conditions are met and the engine is built, returns a fully-wired
 // handler whose SetPosture injects the governed posture into the engine.
 // inProcessHandler must be the fully-mounted application mux; the engine's
-// MCPRunner dispatches tool calls in-process through it.
+// tool runner dispatches tool calls in-process through it.
 //
 // Callers MUST call SetPosture after BuildNarrationPosture so the engine
 // narrates only when ResolvePosture returns Available (default-closed). The
@@ -127,14 +127,14 @@ func BuildAskHandler(
 
 	tools := toolsetExcludingAsk(cat)
 
-	// The bearer token used by the in-process runner to authorize MCP tool
-	// calls on behalf of the system (shared-token path).
+	// The bearer token used by the in-process runner to authorize tool calls
+	// on behalf of the system (shared-token path).
 	authHeader := ""
 	if apiKey != "" {
 		authHeader = "Bearer " + apiKey
 	}
 
-	runner := engine.NewMCPRunner(inProcessHandler, authHeader, logger)
+	runner := engine.NewToolRunner(inProcessHandler, authHeader, logger)
 
 	opts := ResolveEngineOptions(getenv, logger)
 	eng, err := engine.New(adapt, runner, tools, opts)
@@ -318,8 +318,8 @@ func buildAskCatalog() (*catalog.Catalog, error) {
 // name it did not advertise, so a model that still names "ask" never reaches the
 // runner (issue #11840).
 func toolsetExcludingAsk(cat *catalog.Catalog) []provider.Tool {
-	defs := mcp.ReadOnlyTools()
-	filtered := make([]mcp.ToolDefinition, 0, len(defs))
+	defs := toolcatalog.ReadOnlyTools()
+	filtered := make([]toolcatalog.ToolDefinition, 0, len(defs))
 	for _, d := range defs {
 		if d.Name == "ask" {
 			continue

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package query //nolint:dirgate // B5 root alias shim for #6642: the CI/CD run-correlation aliases must live in package query so the APIRouter field, the cmd/api and cmd/mcp-server wiring, and the staying read-model route tests compile unchanged.
+package query //nolint:dirgate // B5 root alias shim for #6642: the CI/CD run-correlation aliases must live in package query so the APIRouter field, the cmd/api wiring, and the staying read-model route tests compile unchanged.
 
 import (
 	"database/sql"
@@ -11,7 +11,7 @@ import (
 )
 
 // cicd_alias.go is the root alias shim for the CI/CD run correlation family,
-// which moved to internal/query/cicd (#6642). cmd/api and cmd/mcp-server
+// which moved to internal/query/cicd (#6642). cmd/api
 // build the handler and its Postgres stores through package query, and the
 // APIRouter field names the handler, so this stays until the #6642 alias
 // sweep.

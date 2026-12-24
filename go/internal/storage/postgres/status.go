@@ -87,7 +87,7 @@ func (s StatusStore) StartupError() error {
 // (see status_read_telemetry.go) wherever the store backs operator status and
 // metrics surfaces: the hosted runtimes (app.NewHostedWithStatusServer /
 // runtime.NewStatusAdminServer) and the API/MCP path wired by cmd/api and
-// cmd/mcp-server's newStatusStore. instruments may be nil; recording is a no-op
+// the MCP satellite's newStatusStore. instruments may be nil; recording is a no-op
 // in that case.
 func NewInstrumentedStatusStore(queryer db.Queryer, instruments *telemetry.Instruments) StatusStore {
 	store := NewStatusStore(queryer)

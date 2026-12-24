@@ -29,7 +29,7 @@ import (
 // types-only hoist alongside WriteUnauthorized, which needs it: only the
 // interface moved. PostureOAuthChallengePolicy, DeriveAuthPosture, and
 // OAuthProtectedResourceHandler all stay in root untouched; root keeps a
-// type alias here so cmd/mcp-server and auth_constructors.go compile
+// type alias here so the MCP satellite and auth_constructors.go compile
 // unchanged.
 type OAuthChallengePolicy interface {
 	OAuthChallenge(ctx context.Context) (metadataURL, scope string, ok bool)

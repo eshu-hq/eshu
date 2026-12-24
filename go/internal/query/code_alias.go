@@ -9,6 +9,6 @@ import (
 
 // CodeHandler is the code-handler family type. The implementation moved to
 // internal/query/codequery for #6060 (lane A); this alias keeps the
-// APIRouter wiring, the cmd/api and cmd/mcp-server constructors, and every
+// APIRouter wiring, the cmd/api constructors, and every
 // staying caller compiling unchanged.
 type CodeHandler = codequery.CodeHandler

@@ -21,7 +21,7 @@ import (
 // forwards to the canonical home. New code must import secrets directly.
 
 // SecretsIAMHandler is the secrets/IAM handler family type. Its home is
-// secrets/; this alias keeps cmd/api's and cmd/mcp-server's wiring_router.go
+// secrets/; this alias keeps cmd/api's wiring_router.go
 // struct literals and staying root tests spelling query.SecretsIAMHandler
 // unchanged.
 type SecretsIAMHandler = secrets.Handler
@@ -43,7 +43,7 @@ const (
 // secretsIAMQueryer mirrors the bounded read surface (secretsIAMReadQueryer /
 // secretsIAMIdentityTrustChainQueryer) the five Postgres store constructors
 // below require. It is declared locally, not imported, because both leaf
-// interfaces are unexported: cmd/api's and cmd/mcp-server's wiring pass a
+// interfaces are unexported: cmd/api's wiring pass a
 // *sql.DB, which satisfies this shape and therefore the leaf's identical
 // unexported interfaces structurally.
 type secretsIAMQueryer interface {
@@ -52,7 +52,7 @@ type secretsIAMQueryer interface {
 
 // NewPostgresSecretsIAMIdentityTrustChainStore forwards to
 // secrets.NewPostgresIAMIdentityTrustChainStore. Its home is secrets/; this
-// wrapper keeps cmd/api's and cmd/mcp-server's wiring calling the
+// wrapper keeps cmd/api's wiring calling the
 // package-local name unchanged.
 func NewPostgresSecretsIAMIdentityTrustChainStore(db secretsIAMQueryer) secrets.PostgresIAMIdentityTrustChainStore {
 	return secrets.NewPostgresIAMIdentityTrustChainStore(db)
@@ -60,7 +60,7 @@ func NewPostgresSecretsIAMIdentityTrustChainStore(db secretsIAMQueryer) secrets.
 
 // NewPostgresSecretsIAMPrivilegePostureObservationStore forwards to
 // secrets.NewPostgresIAMPrivilegePostureObservationStore. Its home is
-// secrets/; this wrapper keeps cmd/api's and cmd/mcp-server's wiring calling
+// secrets/; this wrapper keeps cmd/api's wiring calling
 // the package-local name unchanged.
 func NewPostgresSecretsIAMPrivilegePostureObservationStore(db secretsIAMQueryer) secrets.PostgresIAMPrivilegePostureObservationStore {
 	return secrets.NewPostgresIAMPrivilegePostureObservationStore(db)
@@ -68,7 +68,7 @@ func NewPostgresSecretsIAMPrivilegePostureObservationStore(db secretsIAMQueryer)
 
 // NewPostgresSecretsIAMSecretAccessPathStore forwards to
 // secrets.NewPostgresIAMSecretAccessPathStore. Its home is secrets/; this
-// wrapper keeps cmd/api's and cmd/mcp-server's wiring calling the
+// wrapper keeps cmd/api's wiring calling the
 // package-local name unchanged.
 func NewPostgresSecretsIAMSecretAccessPathStore(db secretsIAMQueryer) secrets.PostgresIAMSecretAccessPathStore {
 	return secrets.NewPostgresIAMSecretAccessPathStore(db)
@@ -76,7 +76,7 @@ func NewPostgresSecretsIAMSecretAccessPathStore(db secretsIAMQueryer) secrets.Po
 
 // NewPostgresSecretsIAMPostureGapStore forwards to
 // secrets.NewPostgresIAMPostureGapStore. Its home is secrets/; this wrapper
-// keeps cmd/api's and cmd/mcp-server's wiring calling the package-local name
+// keeps cmd/api's wiring calling the package-local name
 // unchanged.
 func NewPostgresSecretsIAMPostureGapStore(db secretsIAMQueryer) secrets.PostgresIAMPostureGapStore {
 	return secrets.NewPostgresIAMPostureGapStore(db)
@@ -84,7 +84,7 @@ func NewPostgresSecretsIAMPostureGapStore(db secretsIAMQueryer) secrets.Postgres
 
 // NewPostgresSecretsIAMPostureSummaryStore forwards to
 // secrets.NewPostgresIAMPostureSummaryStore. Its home is secrets/; this
-// wrapper keeps cmd/api's and cmd/mcp-server's wiring calling the
+// wrapper keeps cmd/api's wiring calling the
 // package-local name unchanged.
 func NewPostgresSecretsIAMPostureSummaryStore(db secretsIAMQueryer) secrets.PostgresIAMPostureSummaryStore {
 	return secrets.NewPostgresIAMPostureSummaryStore(db)
@@ -92,7 +92,7 @@ func NewPostgresSecretsIAMPostureSummaryStore(db secretsIAMQueryer) secrets.Post
 
 // NewGraphSecretsIAMGrantPostureStore forwards to
 // secrets.NewGraphIAMGrantPostureStore. Its home is secrets/; this wrapper
-// keeps cmd/api's and cmd/mcp-server's wiring calling the package-local name
+// keeps cmd/api's wiring calling the package-local name
 // unchanged.
 func NewGraphSecretsIAMGrantPostureStore(graph GraphQuery) secrets.GraphIAMGrantPostureStore {
 	return secrets.NewGraphIAMGrantPostureStore(graph)

@@ -36,7 +36,7 @@ func TestAuthMiddleware_AllowedScopedReadEmitsExactlyOneEvent(t *testing.T) {
 	// The permissive route policy is required, not incidental: since #6450's
 	// residual item 1 closed, an all-scope bearer on a grant-bound route is
 	// refused before the ALLOWED emission site unless the deployment opted in,
-	// and this test is about what a successful read emits. cmd/mcp-server
+	// and this test is about what a successful read emits. the MCP satellite
 	// derives the same policy from ESHU_GOVERNANCE_MODE.
 	handler := AuthMiddlewareWithScopedTokensGovernanceAuditEnforcementOAuthChallengeAllowedReadAuditAndRoutePolicy(
 		"", resolver, mockHandler(), nil, false, nil, allowedAudit,

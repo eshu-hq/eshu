@@ -103,7 +103,7 @@ require_workflow_path "live gate mutex"                "scripts/lib/live-gate-lo
 # binary's cmd package nor the tool-surface package it wraps was ever in this
 # filter — the gate's own MCP assertion was unverifiable at PR review time.
 require_workflow_path "MCP server binary (#5538)"      "go/cmd/mcp-server/**"
-require_workflow_path "MCP tool surface (#5538)"       "go/internal/mcp/**"
+require_workflow_path "MCP tool surface (#5538)"       "go/internal/query/toolcatalog/**"
 
 # The pure, no-I/O assertion core behind the already-triggered
 # go/cmd/golden-corpus-gate/** — every Evaluate* function that turns an

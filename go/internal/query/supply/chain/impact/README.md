@@ -35,7 +35,7 @@ investigation-packet files), the `Handler` struct, and the probes
 (`*_probe.go`, `findings_scope.go`). Root package `query` keeps only the
 capability matrix rows (`contract_supply_chain.go`) and the compatibility
 alias file (`compat_supply_chain.go`, #6642) with the store types,
-constructors, and read-model types `cmd/api`, `cmd/mcp-server`,
+constructors, and read-model types `cmd/api`, `the MCP satellite`,
 `internal/serviceintelhttp`, and `internal/cli`
 still call as `query.NewPostgres*` / `query.SupplyChainImpact*`.
 Root performs capability registration deliberately: root owns the

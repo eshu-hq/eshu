@@ -48,7 +48,7 @@ type ChangedSincePoisonedLinkFilter = apilibadmin.ChangedSincePoisonedLinkFilter
 
 // ChangedSincePoisonedLinksHandler mounts only the bounded changed-since
 // poisoned/retrying link read surface, mirroring DeadLetterListHandler and
-// InputInvalidFactListHandler's read-only mounts for cmd/mcp-server (which
+// InputInvalidFactListHandler's read-only mounts for the MCP satellite (which
 // has no full Handler exposing mutations).
 type ChangedSincePoisonedLinksHandler struct {
 	Store       ReadStore
