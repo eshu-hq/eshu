@@ -105,7 +105,7 @@ func IsWaitingOnGitGeneration(err error) bool {
 // Git-observed backend facts. It does not open or probe state backends.
 func (r DiscoveryResolver) Resolve(ctx context.Context) ([]DiscoveryCandidate, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("terraform state discovery: %w", err)
 	}
 	if r.Tracer != nil {
 		var span trace.Span

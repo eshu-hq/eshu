@@ -6,6 +6,7 @@ package tfstate
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"go.opentelemetry.io/otel/metric"
 
@@ -26,7 +27,7 @@ func NewDiscoveryMetrics(meter metric.Meter) (DiscoveryMetrics, error) {
 		metric.WithDescription("Total Terraform state discovery candidates resolved by source"),
 	)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("register terraform state discovery candidates counter: %w", err)
 	}
 	return otelDiscoveryMetrics{candidates: candidates}, nil
 }

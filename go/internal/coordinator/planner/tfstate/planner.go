@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 

@@ -21,3 +21,11 @@ for fixture_inventory_entry in "${corpus_fixtures[@]}"; do
 	[[ -n "$(ls -A "${fixture_inventory_dir}")" ]] || fail "corpus_fixtures entry '${fixture_inventory_entry}' stages an empty directory"
 done
 unset fixture_inventory_dupes fixture_inventory_entry fixture_inventory_dir
+# golden-corpus-local-backend.sh cites the core BackendLocal locator; keep that
+# citation pointing at the file that actually defines it after the #13256 move
+# from collector/terraformstate to internal/tfstate.
+grep -Fq 'go/internal/tfstate/backend_config_local.go' \
+	"${repo_root}/scripts/lib/golden-corpus-local-backend.sh" ||
+	fail "golden-corpus-local-backend.sh must cite go/internal/tfstate/backend_config_local.go"
+[[ -f "${repo_root}/go/internal/tfstate/backend_config_local.go" ]] ||
+	fail "go/internal/tfstate/backend_config_local.go cited by golden-corpus-local-backend.sh does not exist"

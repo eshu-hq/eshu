@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 func TestCloudResourceExtendedEnrichmentSummaryOriginAndEXPLAINLive(t *testing.T) {

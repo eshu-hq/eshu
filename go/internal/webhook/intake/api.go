@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	gcpfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
 	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
+	gcpfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/webhook"
 	"go.opentelemetry.io/otel/trace"

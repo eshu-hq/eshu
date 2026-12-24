@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
+	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/gcp"
 	gcpfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
-	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
 	"github.com/eshu-hq/eshu/go/internal/webhook"
 )
 

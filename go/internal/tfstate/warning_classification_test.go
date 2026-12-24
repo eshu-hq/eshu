@@ -6,7 +6,6 @@ package tfstate_test
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
@@ -91,21 +90,5 @@ func TestClassifyWarningRejectsUnsupportedPair(t *testing.T) {
 
 	if classification, ok := tfstate.ClassifyWarning("unsupported_composite_attribute", "known_sensitive_key"); ok {
 		t.Fatalf("ClassifyWarning() = %+v, true; want unsupported pair rejected", classification)
-	}
-}
-
-func assertWarningClassification(
-	t *testing.T,
-	warning facts.Envelope,
-	severity string,
-	actionability string,
-) {
-	t.Helper()
-
-	if got := warning.Payload["severity"]; got != severity {
-		t.Fatalf("severity = %#v, want %#v in warning payload %#v", got, severity, warning.Payload)
-	}
-	if got := warning.Payload["actionability"]; got != actionability {
-		t.Fatalf("actionability = %#v, want %#v in warning payload %#v", got, actionability, warning.Payload)
 	}
 }

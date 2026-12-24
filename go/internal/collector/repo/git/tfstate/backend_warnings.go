@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/model"
-	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
+	coretfstate "github.com/eshu-hq/eshu/go/internal/tfstate"
 )
 
 func TerraformStateBackendExpressionWarningFactCount(repoID string, fileData []map[string]any) int {
