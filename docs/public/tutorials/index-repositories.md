@@ -75,9 +75,9 @@ size and machine speed.
    eshu index "$ESHU_FILESYSTEM_HOST_ROOT/payments-api"
    ```
 
-   `eshu scan` is currently available only in the pinned
-   `v0.0.3-pre-release-21` release, pending
-   [#13290](https://github.com/eshu-hq/eshu/issues/13290).
+   `eshu scan` remains available only in the pinned `v0.0.3-pre-release-21`
+   release, tracked in
+   [#13312](https://github.com/eshu-hq/eshu/issues/13312).
 
 6. Check the results:
 

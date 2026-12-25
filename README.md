@@ -280,10 +280,17 @@ The user-facing CLI has completed its move out of core into standalone
 - **Core `eshu`** (built from this repository) owns admin, graph, index,
   `mcp start`, and component commands. Superseded user commands were retired
   from core `main`.
-- **Deferred commands:** `docs verify` (waiting on a core HTTP/SDK truth
-  contract) and remaining non-Day-1 EXTRACT stubs remain tracked in
-  [#13290](https://github.com/eshu-hq/eshu/issues/13290) (and remain available
-  in pinned `v0.0.3-pre-release-21` if needed today).
+- **Deferred commands:** `eshu docs verify` (tracked in
+  [#13311](https://github.com/eshu-hq/eshu/issues/13311)), `eshu vuln-scan repo`
+  local-runtime autostart (tracked in
+  [#13313](https://github.com/eshu-hq/eshu/issues/13313); configured-service
+  `eshu vuln-scan repo` and `provider-parity` ship in `eshu-cli v0.2.2+`), and
+  the 10 remaining non-Day-1 commands (`scan`, `first-run`,
+  `first-run-benchmark`, `hosted-setup`, `hosted-onboard`, `assistant`,
+  `investigation`, `evidence`, `competitive-parity`, and
+  `evidence-packet-dogfood`, tracked in
+  [#13312](https://github.com/eshu-hq/eshu/issues/13312)) remain available in
+  pinned `v0.0.3-pre-release-21` if needed today.
 
 Both core `eshu` and standalone `eshu-cli` install a binary named `eshu`. If you
 keep both on one machine, check your `PATH` order (`which -a eshu`) or install
@@ -336,7 +343,7 @@ notes before upgrading.
 | Graph backend | Neo4j is the only supported deployed graph backend. Local workspace binaries run an embedded store for single-repo development. |
 | HTTP API and MCP server | Supported |
 | Local MCP over stdio from a source build | Supported via `./scripts/install-local-binaries.sh` (embedded PostgreSQL 18.6.1) |
-| Standalone CLI (`eshu-cli`) & core `eshu` | Standalone `eshu-cli` (`v0.2.2+`, installed by `scripts/install.sh`) owns user commands including `mcp setup`, `mcp tools`, `demo`, and `vuln-scan`; core `eshu` owns admin, graph, index, `mcp start`, and component commands (`docs verify` and remaining non-Day-1 EXTRACT stubs remain tracked in [#13290](https://github.com/eshu-hq/eshu/issues/13290)) |
+| Standalone CLI (`eshu-cli`) & core `eshu` | Standalone `eshu-cli` (`v0.2.2+`, installed by `scripts/install.sh`) owns user commands including `mcp setup`, `mcp tools`, `demo`, `demo-benchmark`, and `vuln-scan` (`provider-parity` + configured-service `repo`; local-runtime autostart tracked in [#13313](https://github.com/eshu-hq/eshu/issues/13313)); core `eshu` owns admin, graph, index, `mcp start`, and component commands (`docs verify` tracked in [#13311](https://github.com/eshu-hq/eshu/issues/13311); 10 remaining non-Day-1 commands tracked in [#13312](https://github.com/eshu-hq/eshu/issues/13312)) |
 | Workflow coordinator (`eshu-workflow`) | Runs as the standalone [eshu-workflow](https://github.com/eshu-hq/eshu-workflow) planning and scheduling service (in-tree coordinator retired from core) |
 | Optional collectors | Varies; see [Collector and reducer readiness](docs/public/reference/collector-reducer-readiness.md) |
 

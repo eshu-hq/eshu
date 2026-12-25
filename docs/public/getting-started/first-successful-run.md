@@ -20,9 +20,8 @@ drained index, waits for indexing completeness, and runs a bounded query. Pass
 ## Before you begin
 
 Want to try Eshu first with zero credentials on a seeded synthetic organization?
-Run `eshu demo up` (available in pinned `v0.0.3-pre-release-21` pending
-[#13290](https://github.com/eshu-hq/eshu/issues/13290)) using
-[Demo Mode](demo-mode.md) instead.
+Install standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.2+`)
+and run `eshu demo up` using [Demo Mode](demo-mode.md) instead.
 
 Choose the path that matches the service you will use:
 
@@ -78,20 +77,19 @@ curl -sf -H "Authorization: Bearer $ESHU_API_KEY" http://localhost:8080/api/v0/i
 ```
 
 The core `eshu` container ships only the admin, graph, `index`, and `mcp start`
-commands. For `eshu list`, `eshu stats`, and `eshu index-status` from your
-host, install standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install).
-`eshu first-run`, `eshu hosted-setup`, and `eshu evidence` are currently
-available only in the pinned `v0.0.3-pre-release-21` release, pending
-[#13290](https://github.com/eshu-hq/eshu/issues/13290).
+commands. For `eshu list`, `eshu stats`, `eshu index-status`, `eshu demo`, and
+`eshu mcp setup` from your host, install standalone
+[`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install) (`v0.2.2+`).
+`eshu first-run`, `eshu hosted-setup`, and `eshu evidence` remain available
+only in the pinned `v0.0.3-pre-release-21` release, tracked in
+[#13312](https://github.com/eshu-hq/eshu/issues/13312).
 
 ## Run with local binaries
 
-!!! note "Known issue"
-    On current `main`, `eshu mcp start` and `eshu graph start` fail during
-    local bootstrap because a migration needs Postgres 18 and the embedded
-    local Postgres is version 16
-    ([#13281](https://github.com/eshu-hq/eshu/issues/13281)). Use the Compose
-    path until that issue closes.
+Local binary mode runs embedded PostgreSQL 18.6.1 and embedded NornicDB inside
+the workspace owner. If an existing workspace still has a PostgreSQL 16 data
+directory from an earlier build, startup fails closed and prints manual reset
+instructions.
 
 Install the local commands and put them on `PATH`. You need Go 1.26.x and a C
 compiler for CGO (Xcode Command Line Tools or `build-essential`):
@@ -141,9 +139,9 @@ ports, and recovery details.
    eshu hosted-setup --platform claude --repository payments-api
    ```
 
-   Add `--json` for the canonical scripting envelope. `hosted-setup` is
-   currently available only in the pinned `v0.0.3-pre-release-21` release,
-   pending [#13290](https://github.com/eshu-hq/eshu/issues/13290).
+   Add `--json` for the canonical scripting envelope. `hosted-setup` remains
+   available only in the pinned `v0.0.3-pre-release-21` release, tracked in
+   [#13312](https://github.com/eshu-hq/eshu/issues/13312).
 3. Query the hosted service through the same remote settings with standalone
    [`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install):
 
@@ -201,7 +199,7 @@ content evidence. Verify it with the surface for your selected runtime:
   exported `ESHU_SERVICE_URL` and `ESHU_API_KEY` select that service. The
   pinned `v0.0.3-pre-release-21` release also offers `eshu hosted-setup
   --platform <client> --repository payments-api`
-  ([#13290](https://github.com/eshu-hq/eshu/issues/13290)).
+  ([#13312](https://github.com/eshu-hq/eshu/issues/13312)).
 
 If local status is `progressing`, follow its reasons and wait for it to drain.
 If it is `degraded` or `stalled`, use the diagnostics below before asking
@@ -230,9 +228,9 @@ and [Index repositories](../use/index-repositories.md).
 ## Prove the stack is working with an evidence bundle
 
 Export a live evidence bundle when you need stack-wide repository, queue, and
-provider state beyond the first bounded answer. `eshu evidence` is currently
-available only in the pinned `v0.0.3-pre-release-21` release, pending
-[#13290](https://github.com/eshu-hq/eshu/issues/13290):
+provider state beyond the first bounded answer. `eshu evidence` remains
+available only in the pinned `v0.0.3-pre-release-21` release, tracked in
+[#13312](https://github.com/eshu-hq/eshu/issues/13312):
 
 ```bash
 eshu evidence bundle export --live --out evidence-bundle.json
