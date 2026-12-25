@@ -2,15 +2,18 @@
 
 ## Purpose
 
-`internal/coordinator/planner` groups the coordinator's workflow-planning
-implementations and their shared plan-key contract under one readable path.
+`internal/coordinator/planner` groups the coordinator planner packages
+that remain in tree after the workflow-coordinator service moved to
+the eshu-workflow satellite (#8875): `contract` (the shared scheduler
+plan-key grammar) and `component/extension` (component-extension
+source-evidence planning).
 
 ## Ownership boundary
 
-This directory is a namespace, not a runtime layer. Leaf packages turn bounded
-requests into deterministic workflow rows. The parent `internal/coordinator`
-package continues to own scheduling order, durable admission, retries, queue
-and lease behavior, and telemetry.
+This directory is a namespace, not a runtime layer. Leaf packages turn
+bounded requests into deterministic workflow rows. No in-tree service
+schedules them; scheduling, admission, retries, and telemetry live in
+the satellite.
 
 ## Exported surface
 
@@ -25,17 +28,13 @@ None. The namespace package contains documentation only.
 
 ## Telemetry
 
-None. Leaf planners emit no telemetry; coordinator runtime operations retain
-their existing signals.
+None. Leaf planners emit no telemetry.
 
 ## Gotchas / invariants
 
 - Do not put orchestration or shared mutable state in this namespace package.
 - A leaf must not import the parent coordinator package.
-- Keep request types with their leaf planners unless a separately reviewed
-  ownership change establishes a neutral contract.
 
 ## Related docs
 
 - `go/internal/coordinator/README.md`
-- `docs/internal/design/naming-remediation.md`

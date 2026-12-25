@@ -19,21 +19,6 @@ tests:
     class: postgres_ci
     reason: "#7529 disposable PostgreSQL 18 proofs of the package-manifest backfill leadership lock (one candidate owns a pass, a crashed owner is taken over) and the single-connection pool (no starvation), enrolled in the live-postgres-readiness runner; the env-gated pair moved out of the hermetic package_manifest_backfill_test.go so this ledger can classify it. Upper-bound timing: in the local sixteen-proof runner the two proofs took 0.05s and 0.02s of test time (2.4s wall with a warm build cache) on postgres:18-alpine on tmpfs on 2026-10-03; an earlier run on a loaded laptop took under 1s; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/coordinator/activation_derived_scopes_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9311 real coordinator Service and PostgreSQL admission proof that a vulnerability activation's derived OSV scopes ride a second run beside the open host scope, re-plan idempotently, and admit once under two concurrent coordinators"
-    runner: live-postgres-readiness
-  - file: go/internal/coordinator/activation_go_modules_fence_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10055 real coordinator Service and PostgreSQL proof that a fence lock timeout leaves no run row, so the next reconcile re-reads the page and retries instead of waiting a rotation"
-    runner: live-postgres-readiness
-  - file: go/internal/coordinator/service_cicd_run_burst_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9146 real coordinator Service and PostgreSQL inbox/admission proof for a 100-delivery claim group, late arrival, independent coordinators, and partial ACK recovery"
-    runner: live-postgres-readiness
   - file: go/internal/reducer/freshness/links/lock_timeout_live_test.go
     tag: ~
     class: postgres_ci

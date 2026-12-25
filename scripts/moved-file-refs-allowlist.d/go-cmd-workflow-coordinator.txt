@@ -1,0 +1,39 @@
+# #8875 removal of the in-tree workflow-coordinator service: references
+# the deleted `go/cmd/workflow-coordinator` tree and coordinator root
+# service leaves behind.
+#
+# There is no in-tree successor path: reconcile, scheduling, admission,
+# and reap loops moved to the eshu-workflow satellite, so no repoint
+# target exists in this repo. Live in-tree pointers that must keep
+# resolving (package READMEs, telemetry coverage rows, fact-kind
+# evidence, scheduler contract, lint/deadcode baselines, surface
+# inventory) are repointed or pruned in the same change; what stays
+# below is the deliberate historical record, one synthetic test
+# fixture, and public docs whose repoint rides a later docs wave.
+# Refs eshu-hq/eshu#8875.
+
+# Immutable agent-invariant audit ledger. Each row records the tree as
+# it stood at audit time; regenerating with
+# `python3 scripts/audit-agents-invariants.py --write` reproduces these
+# rows unchanged, so the citations are the frozen audit record, not
+# live pointers.
+specs/agents-invariant-audit/ledger.tsv:go/internal/coordinator/oci/registry/planner.go
+specs/agents-invariant-audit/ledger.tsv:go/internal/coordinator/package_registry_service.go
+specs/agents-invariant-audit/ledger.tsv:go/internal/coordinator/planner/aws/freshness/planner.go
+specs/agents-invariant-audit/ledger.tsv:go/internal/coordinator/registry/package/scheduler.go
+
+# Synthetic test fixture. The AWS SDK closure test builds an in-memory
+# file tree; the path is a fixture identity for a hosted command main,
+# never read from disk. Renaming it would change what the test proves
+# about per-command closure accounting.
+go/internal/invariants/aws_sdk_closure_test.go:go/cmd/workflow-coordinator/main.go
+
+# Public operator docs deferred to the docs wave. These pages describe
+# the deployed coordinator contract (reconcile interval, loop metrics,
+# reachability plan) that the eshu-workflow satellite now owns; the
+# satellite-facing rewrite is tracked outside this removal, and editing
+# the recorded contract here without it would strand operators.
+docs/public/operate/go-reachability-operator-plan.md:go/cmd/workflow-coordinator/README.md
+docs/public/reference/environment-collectors.md:go/cmd/workflow-coordinator/README.md
+docs/public/reference/telemetry/metrics-ingestion-collectors.md:go/internal/coordinator/metrics.go
+docs/public/reference/telemetry/metrics.md:go/internal/coordinator/metrics.go

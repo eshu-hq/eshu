@@ -12,7 +12,7 @@ this package never opens database connections.
 
 ```mermaid
 flowchart LR
-  COORD["internal/coordinator\nService.Run"] --> WF["internal/workflow\nStore interface + types"]
+  COORD["eshu-workflow satellite\ncoordinator service"] --> WF["internal/workflow\nStore interface + types"]
   ING["ingester collectors\nClaimNextEligible / CompleteClaim"] --> WF
   WF --> PG["internal/storage/postgres\nWorkflowControlStore"]
   PG --> RUNS["workflow_runs / work_items\n/ claims / collector_instances\n(Postgres)"]
@@ -61,7 +61,7 @@ Types in this package flow through four phases of the workflow control plane:
    the `FencingToken` for optimistic concurrency. Hosted claim-aware collectors
    also copy tenant, workspace, subject-class, and policy-revision identity into
    the mutation so storage can re-check the active grant at fact commit time.
-   The coordinator's `ControlStore.ReapExpiredClaims` reclaims ownership of
+   The satellite coordinator's `ControlStore.ReapExpiredClaims` reclaims ownership of
    claims whose `LeaseExpiresAt` has passed.
 
 4. **Run progress and completeness** — reducer phases publish checkpoints that

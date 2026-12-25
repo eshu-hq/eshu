@@ -15,8 +15,9 @@ read-only scan and were not re-read.
 These rules apply to every collector that runs through the extension host.
 
 - The planner in this repository mints one snapshot id per scheduled interval
-  for each configured collector (`coordinator/planner/component/extension/planner.go`,
-  `coordinator/scheduled_work.go`). The collector echoes that id.
+  for each configured collector (`coordinator/planner/component/extension/planner.go`);
+  the scheduling loop that drove it moved to the eshu-workflow satellite with
+  #8875. The collector echoes that id.
 - The collector may return a freshness value with its records. When it returns
   none, every run that has records stores a new snapshot.
 - The commit path decides whether to store. `Matches` in

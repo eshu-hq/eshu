@@ -32,7 +32,6 @@ exact binary set on `PATH`.
 | `eshu-collector-media-import` | `collector-media-import/` | One-shot disabled-by-default QA-tier-only reviewed-audio transcript drain (no deployment) |
 | `eshu-webhook-intake` | `webhook-intake/` | Long-running core intake host for the extracted webhook satellite |
 | `eshu-admin-status` | `admin-status/` | Admin/status read helper |
-| `eshu-workflow-coordinator` | `workflow-coordinator/` | Long-running workflow coordinator |
 | `capability-inventory` | `capability-inventory/` | Generate/verify the capability catalog artifact (dev/CI tool) |
 | `audit-preflight` | `audit-preflight/` | Validate competitive-audit issues against the preflight contract (dev/CI tool) |
 | `fact-envelope-adapter` | `fact-envelope-adapter/` | Generate/verify the shared fact-envelope adapter artifact (dev/CI tool) |
@@ -48,7 +47,7 @@ flowchart LR
   reducer --> graph[(graph backend)]
   bootstrap[bootstrap-index] -.one-shot.-> ingester
   bootstrap -.one-shot.-> reducer
-  workflow[workflow-coordinator] --> postgres
+  workflow[eshu-workflow satellite] --> postgres
   component[collector-component-extension] --> postgres
   intake[webhook-intake host] --> postgres
   coreapi[eshu-core-api] --> postgres

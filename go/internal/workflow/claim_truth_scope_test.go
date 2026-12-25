@@ -19,7 +19,8 @@ import (
 //
 // Code-inspection verdict (2026-11-05, worktree drive/8875-truth-census):
 // the claim path cannot affect reducer/graph/API/MCP fact truth because
-//   - the moving leaf (go/internal/workflow, go/cmd/workflow-coordinator)
+//   - the moving leaf (go/internal/workflow; go/cmd/workflow-coordinator
+//     was removed under #8875 when the service moved to the satellite)
 //     emits no facts: zero production imports of the facts packages;
 //   - coordinator planners use the facts package as a deterministic
 //     identity function only (facts.StableID for workflow generation IDs);
@@ -87,8 +88,7 @@ func truthScopeGoFiles(t *testing.T, root, relDir string) []string {
 
 // TestClaimPathEmitsNoFacts guards the scoping verdict: the moving leaf
 // emits no facts. Any production import of a fact-definition, decode, or
-// fact-persistence package from go/internal/workflow or
-// go/cmd/workflow-coordinator fails this test.
+// fact-persistence package from go/internal/workflow fails this test.
 func TestClaimPathEmitsNoFacts(t *testing.T) {
 	t.Parallel()
 
@@ -101,7 +101,7 @@ func TestClaimPathEmitsNoFacts(t *testing.T) {
 
 	fset := token.NewFileSet()
 	var violations []string
-	for _, dir := range []string{"go/internal/workflow", "go/cmd/workflow-coordinator"} {
+	for _, dir := range []string{"go/internal/workflow"} {
 		for _, rel := range truthScopeGoFiles(t, root, dir) {
 			f, err := parser.ParseFile(fset, filepath.Join(root, rel), nil, parser.ImportsOnly)
 			if err != nil {

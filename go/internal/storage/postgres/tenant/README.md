@@ -13,7 +13,7 @@ This package owns the `tenants`, `workspaces`, `tenant_scope_grants`, and
 grant validation and normalization. The parent `postgres` package keeps the
 schema bootstrap registry (embedded migrations are the source of truth),
 the identity bootstrap that writes the first tenant rows, and the remaining
-store families. `cmd/api`, `the MCP satellite`, and `cmd/workflow-coordinator`
+store families. `cmd/api`, `the MCP satellite`, and the eshu-workflow satellite
 own wiring: they construct the store and call it.
 
 ## Exported surface

@@ -4,8 +4,7 @@
 
 `app` is the thin shell every Eshu hosted binary uses to load runtime config,
 build lifecycle hooks, and run a `Runner`. It keeps `cmd/*/main.go` short and
-uniform across the ingester, reducer, projector, and workflow-coordinator
-binaries. Backing config, admin handlers, and metrics endpoints live in
+uniform across the ingester, reducer, and projector binaries. Backing config, admin handlers, and metrics endpoints live in
 `internal/runtime` and are composed in here, not redefined.
 
 ## Where this fits in the pipeline
@@ -16,7 +15,6 @@ flowchart TB
     A["cmd/ingester\nmain.go"]
     B["cmd/reducer\nmain.go"]
     C["cmd/projector\nmain.go"]
-    D["cmd/workflow-coordinator\nmain.go"]
   end
 
   subgraph app["internal/app"]

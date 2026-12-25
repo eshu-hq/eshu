@@ -28,7 +28,8 @@ import (
 //     generation is the scope's active generation AND that generation's status
 //     is 'active'. The scopes carrying image manifests are the OCI registry
 //     collector's, planned with scope.CollectorOCIRegistry by
-//     internal/coordinator/oci/registry/planner.go and projected by
+//     the eshu-workflow satellite's OCI registry planner (in-tree planner
+//     removed with #8875) and projected by
 //     internal/projector/canonical/oci_registry.go.
 //   - ci_cd_run_correlation -> ci_cd_run. Its intent is triggered by ci.run
 //     evidence (internal/projector/cicd/run/correlation/reducer_intent.go),

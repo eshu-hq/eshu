@@ -99,13 +99,6 @@ internal/collector/repo/git/selection_cli.go removeGitShallowLock:nilerr:f0911c8
 internal/collector/repo/git/snapshot_native.go NativeRepositorySnapshotter.SnapshotRepository:ineffassign:22ff421cf308
 internal/collector/repo/git/source_processing.go GitSource.processRepo:gocritic:24b1b83c8c98
 internal/collector/repo/git/source_test.go <file>:filelength:9858d60273f3
-internal/coordinator/cicd_run_service.go <file>:dirgate:6217ef8e84c7
-internal/coordinator/component_activation_config.go <file>:dirgate:6217ef8e84c7
-internal/coordinator/component_extension_service.go <file>:dirgate:6217ef8e84c7
-internal/coordinator/metrics.go max:gocritic:9c37a7863f07
-internal/coordinator/oci_registry_service.go <file>:dirgate:6217ef8e84c7
-internal/coordinator/sbom_attestation_service.go <file>:dirgate:6217ef8e84c7
-internal/coordinator/security_alert_service.go <file>:dirgate:6217ef8e84c7
 internal/devcmd/ci-gates/bash_resolver_test.go TestBashAtLeast44_FakeNewBash:gosec:61b80a2ed1ec
 internal/devcmd/ci-gates/bash_resolver_test.go TestBashAtLeast44_FakeOldBash:gosec:61b80a2ed1ec
 internal/devcmd/ci-gates/bash_resolver_test.go TestGateSubprocessEnvNoFallbackKeepsPath:gosec:61b80a2ed1ec

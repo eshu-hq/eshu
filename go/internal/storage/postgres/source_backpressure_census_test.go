@@ -24,10 +24,6 @@ import (
 var sourceSystemFamilyCensusAllowlist = map[string]string{
 	"planner/component/extension/planner.go|sourceSystem": "component extension: source_system is the activation host claim of one " +
 		"instance's config, so one (collector_kind, collector_instance_id) family serves one source",
-	"activation_derived_scopes.go|config.Host.SourceSystem": "feeds the activation-derived planner (pinned above) and is gated by " +
-		"checkActivationHost to equal the vulnerability_intelligence collector kind",
-	"component_extension_service.go|config.Host.SourceSystem": "records the host-mismatch refusal error for checkActivationHost; " +
-		"not a work item",
 	"vulnerability/activation_derivation.go|sourceSystem": "activation-derived vulnerability work: the planner refuses a foreign " +
 		"source system (TestActivationDerivedWorkRefusesForeignSourceSystem), pinning it to the instance's one host source",
 }
@@ -104,7 +100,7 @@ func TestWorkflowFamilySourceCensusIsSingleSource(t *testing.T) {
 	if err != nil {
 		t.Fatalf("walk coordinator sources: %v", err)
 	}
-	if constantSites < 10 {
+	if constantSites < 4 {
 		t.Fatalf("census found only %d collector-kind constant sites; the walk or parser is broken", constantSites)
 	}
 	for key := range sourceSystemFamilyCensusAllowlist {

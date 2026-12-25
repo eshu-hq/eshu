@@ -1105,8 +1105,3 @@ tests:
     class: verified_scheduled
     reason: "#12470 disposable PostgreSQL scaled-perf proof: the shipped AWS freshness claim statement and status backlog read at 50,000 triggers with 10,000 queued (2,500 oldest deferred, and all deferred) must stay inside explicit median budgets, the claim must use aws_freshness_triggers_status_received_idx in its custom plan, and the status read must keep deferred rows out of the age and count them; the pre-change claim and status statements are derived from the shipped text and timed on the same rows, with EXPLAIN (ANALYZE, BUFFERS) plans logged; runs in PR-triggered postgres-scheduled readiness group on a disposable database holding the store's own DDL"
     runner: postgres-scheduled
-  - file: go/internal/coordinator/service_aws_freshness_component_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12470 postgres-scheduled coordinator group; real coordinator Service and PostgreSQL proof that a burst of AWS freshness triggers routed to one component activation admits one work item per min-interval bucket and defers later triggers with not_before instead of losing them, and that a trigger arriving while the activation is open in another run is re-admitted after that run closes; disposable bootstrapped database per test"
-    runner: postgres-scheduled

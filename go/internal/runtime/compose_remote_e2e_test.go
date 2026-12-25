@@ -226,12 +226,13 @@ func TestHostedWorkerCommandsStartPprofServer(t *testing.T) {
 	// component-extension host binary since #9999, so the host's main carries
 	// its pprof assertion. The OCI-registry, package-registry, and
 	// security-alerts collectors likewise run satellite binaries since #10620,
-	// so their mains carry no assertion either.
+	// so their mains carry no assertion either. The workflow coordinator has
+	// no in-tree main since #8875 (moved to the satellite), so it carries no
+	// in-tree pprof assertion either.
 	for _, sourcePath := range []string{
 		"go/cmd/collector-git/main.go",
 		"go/cmd/collector-component-extension/main.go",
 		"go/cmd/projector/main.go",
-		"go/cmd/workflow-coordinator/main.go",
 	} {
 		content := readRepositoryFile(t, "../../..", sourcePath)
 		for _, want := range []string{

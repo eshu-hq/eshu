@@ -98,7 +98,7 @@ JOB_STEPS = {
         "Create fresh pagerduty_entities database", "Run pagerduty_entities proofs",
         "Create fresh cloud_posture database", "Run cloud_posture proofs",
         "Create fresh supply_readmodel database", "Run supply_readmodel proofs", *READ_MODEL_PROOF_STEPS,
-        "Run reducer_lock_session proofs", "Run coordinator proofs", "Upload bulk proof streams",
+        "Run reducer_lock_session proofs", "Upload bulk proof streams",
     ),
     "scheduled-storage": (
         *_JOB_PREAMBLE,
