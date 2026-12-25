@@ -74,7 +74,16 @@ hosted documentation ingestion until a reviewed extractor slice enables them.
   paths in `Result`.
 - Active SVG/script/event-handler references and `javascript:`, `data:`, and
   `vbscript:` URL scheme references fail closed with
-  `unsupported_active_content`.
+  `unsupported_active_content`. Scheme checks (`url_scheme.go`) first decode
+  character references, trim leading/trailing C0 controls, and remove
+  internal ASCII tab/newline (WHATWG URL rules), so obfuscated schemes such
+  as `java&#x09;script:` do not slip past.
+- Inline `data:` URLs are parsed as RFC 2397 headers in one linear pass:
+  whitespace after `;` and quoted parameter values stay in the header, while
+  whitespace immediately after `data:` stays benign prose. An omitted media
+  type (`data:,...`, `data:;base64,...`) fails closed rather than relying on
+  the RFC 2397 `text/plain` default; explicitly inert types such as
+  `image/png` and `text/plain` stay benign in the text scan.
 - Include directives, XML entities, and external resource references are counted
   and classified, not followed.
 - A safe preflight result is not approval to ingest. It only means this guard

@@ -323,55 +323,6 @@ func TestPreflightBlocksActiveContentURLSchemes(t *testing.T) {
 	}
 }
 
-func TestClassifyReferenceBlocksActiveContentSchemes(t *testing.T) {
-	t.Parallel()
-
-	active := []string{
-		"javascript:alert(1)",
-		"data:text/html;base64,PHNjcmlwdD4=",
-		"data:image/svg+xml;base64,PHN2Zz4=",
-		"vbscript:msgbox(1)",
-		"DATA:text/html,blocked",
-		"VbScript:msgbox(1)",
-		"JaVaScRiPt:alert(1)",
-		"  data:text/html,blocked",
-		" javascript:alert(1)",
-		"\tvbscript:msgbox(1)",
-		"\n data:text/html,blocked",
-	}
-	for _, value := range active {
-		value := value
-		t.Run("active/"+value, func(t *testing.T) {
-			t.Parallel()
-
-			rec := newTestRecorder()
-			rec.classifyReference(value)
-			result := rec.finalize()
-			if result.ActiveContentCount != 1 {
-				t.Fatalf("classifyReference(%q) ActiveContentCount = %d, want 1", value, result.ActiveContentCount)
-			}
-			if result.Safe {
-				t.Fatalf("classifyReference(%q) Safe = true, want false", value)
-			}
-		})
-	}
-
-	inert := []string{"docs/guide.svg", "#fragment", "./local.png", "data", "database:5432"}
-	for _, value := range inert {
-		value := value
-		t.Run("inert/"+value, func(t *testing.T) {
-			t.Parallel()
-
-			rec := newTestRecorder()
-			rec.classifyReference(value)
-			result := rec.finalize()
-			if result.ActiveContentCount != 0 || !result.Safe {
-				t.Fatalf("classifyReference(%q) = %#v, want safe with no active content", value, result)
-			}
-		})
-	}
-}
-
 func TestPreflightScanTextBlocksVBScriptAndDataURLs(t *testing.T) {
 	t.Parallel()
 

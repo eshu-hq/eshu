@@ -319,7 +319,8 @@ func (r *recorder) scanText(text string) {
 			break
 		}
 	}
-	if strings.Contains(lower, "javascript:") || strings.Contains(lower, "vbscript:") || hasActiveDataURL(lower) || strings.Contains(lower, "<script") || strings.Contains(lower, "onload=") {
+	schemeText := normalizeSchemeText(text)
+	if strings.Contains(schemeText, "javascript:") || strings.Contains(schemeText, "vbscript:") || hasActiveDataURL(schemeText) || strings.Contains(lower, "<script") || strings.Contains(lower, "onload=") {
 		r.activeContent()
 	}
 	if hasExternalReference(lower) {
@@ -328,22 +329,6 @@ func (r *recorder) scanText(text string) {
 	if hasSensitiveMarker(lower) {
 		r.result.SensitiveValueCount++
 		r.warn(WarningSensitiveValueRedacted)
-	}
-}
-
-// classifyReference classifies one href/src/data reference value. Callers may
-// pass untrimmed attribute values, so whitespace and case are normalized here
-// before the active-content scheme check.
-func (r *recorder) classifyReference(value string) {
-	lower := strings.ToLower(strings.TrimSpace(value))
-	if strings.HasPrefix(lower, "javascript:") ||
-		strings.HasPrefix(lower, "data:") ||
-		strings.HasPrefix(lower, "vbscript:") {
-		r.activeContent()
-		return
-	}
-	if hasExternalReference(lower) {
-		r.externalReference()
 	}
 }
 
@@ -405,65 +390,6 @@ func formatForSource(sourceName string) string {
 	default:
 		return ""
 	}
-}
-
-// hasActiveDataURL reports whether lower-cased diagram text contains a
-// data: URL whose media type can carry active content, as opposed to a
-// benign "data:" label or an embedded raster image. A data URL starts its
-// own token, so "metadata:" does not match; it has no space after the
-// colon, so a label like "data: value" does not match; and its token
-// carries the comma that separates the URL metadata from its payload.
-// Draw.io and Excalidraw sources routinely embed inert raster images as
-// data:image/png or data:image/jpeg strings in free text and attributes, so
-// the text scan flags only active-capable media types; reference attributes
-// stay stricter and reject every data: scheme in classifyReference.
-func hasActiveDataURL(lower string) bool {
-	for offset := 0; offset < len(lower); {
-		index := strings.Index(lower[offset:], "data:")
-		if index < 0 {
-			return false
-		}
-		index += offset
-		after := lower[index+len("data:"):]
-		offset = index + len("data:")
-		if index > 0 && isSchemeChar(lower[index-1]) {
-			continue
-		}
-		token := after
-		if end := strings.IndexAny(after, " \t\r\n\"'<>()[]{}"); end >= 0 {
-			token = after[:end]
-		}
-		if token != "" && strings.Contains(token, ",") && isActiveDataMediaType(token) {
-			return true
-		}
-	}
-	return false
-}
-
-// isActiveDataMediaType reports whether the metadata segment of a data URL
-// token (the part before the payload comma) names a media type that can
-// carry script or markup. An empty segment is treated as active because the
-// payload type is then ambiguous to this metadata-only guard.
-func isActiveDataMediaType(token string) bool {
-	mediaType := token
-	if end := strings.IndexAny(mediaType, ";,"); end >= 0 {
-		mediaType = mediaType[:end]
-	}
-	switch mediaType {
-	case "", "text/html", "image/svg+xml", "application/xhtml+xml",
-		"application/xml", "text/xml", "text/javascript",
-		"application/javascript", "text/ecmascript", "application/ecmascript":
-		return true
-	}
-	return strings.HasSuffix(mediaType, "+xml") ||
-		strings.Contains(mediaType, "script") ||
-		strings.Contains(mediaType, "html")
-}
-
-// isSchemeChar reports whether c can appear in a URL scheme, which means a
-// following "data:" is the tail of a longer word rather than a scheme.
-func isSchemeChar(c byte) bool {
-	return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.'
 }
 
 func hasExternalReference(text string) bool {
