@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 
@@ -487,14 +488,5 @@ func resultFor(materialization graph.Materialization) graph.Result {
 }
 
 func cloneStringMap(input map[string]string) map[string]string {
-	if input == nil {
-		return nil
-	}
-
-	cloned := make(map[string]string, len(input))
-	for key, value := range input {
-		cloned[key] = value
-	}
-
-	return cloned
+	return maps.Clone(input)
 }

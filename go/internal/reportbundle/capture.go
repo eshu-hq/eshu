@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"sort"
 	"strings"
@@ -337,14 +338,10 @@ func mergeTargetParams(params, fromTarget map[string]any) map[string]any {
 }
 
 func copyParams(params map[string]any) map[string]any {
-	if params == nil {
+	if len(params) == 0 {
 		return map[string]any{}
 	}
-	out := make(map[string]any, len(params))
-	for k, v := range params {
-		out[k] = v
-	}
-	return out
+	return maps.Clone(params)
 }
 
 func emptyMapIfNil(m map[string]any) map[string]any {

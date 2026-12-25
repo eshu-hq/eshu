@@ -4,6 +4,7 @@
 package git
 
 import (
+	"maps"
 	"path/filepath"
 	"sort"
 	"time"
@@ -220,11 +221,7 @@ func cloneIntMap(input map[string]int) map[string]int {
 	if len(input) == 0 {
 		return nil
 	}
-	output := make(map[string]int, len(input))
-	for key, value := range input {
-		output[key] = value
-	}
-	return output
+	return maps.Clone(input)
 }
 
 func maxInt(left int, right int) int {

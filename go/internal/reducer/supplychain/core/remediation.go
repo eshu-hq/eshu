@@ -4,6 +4,7 @@
 package core
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/packageidentity"
@@ -449,9 +450,7 @@ func cloneFixedVersionBranches(values []FixedVersionBranch) []FixedVersionBranch
 	if len(values) == 0 {
 		return nil
 	}
-	out := make([]FixedVersionBranch, len(values))
-	copy(out, values)
-	return out
+	return slices.Clone(values)
 }
 
 func fixedVersionSourceForPatch(

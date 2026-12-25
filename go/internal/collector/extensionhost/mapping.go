@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash"
+	"maps"
 	"slices"
 	"strings"
 
@@ -126,11 +127,7 @@ func cloneConfig(input map[string]any) map[string]any {
 	if len(input) == 0 {
 		return nil
 	}
-	cloned := make(map[string]any, len(input))
-	for key, value := range input {
-		cloned[key] = value
-	}
-	return cloned
+	return maps.Clone(input)
 }
 
 type snapshotFreshnessFact struct {

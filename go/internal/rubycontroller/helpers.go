@@ -4,6 +4,7 @@
 package rubycontroller
 
 import (
+	"slices"
 	"sort"
 	"strings"
 )
@@ -159,7 +160,10 @@ func normalizeBases(bases []string) []resolvedBase {
 }
 
 func cloneChain(chain []string) []string {
-	return append([]string(nil), chain...)
+	if len(chain) == 0 {
+		return nil
+	}
+	return slices.Clone(chain)
 }
 
 func cloneVisited(visited map[string]struct{}) map[string]struct{} {

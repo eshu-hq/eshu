@@ -4,9 +4,11 @@
 package terraformschema
 
 import (
+	"cmp"
 	"compress/gzip"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -258,11 +260,7 @@ func copyAttributeMap(attrs map[string]AttributeSchema) map[string]AttributeSche
 	if len(attrs) == 0 {
 		return map[string]AttributeSchema{}
 	}
-	cloned := make(map[string]AttributeSchema, len(attrs))
-	for key, value := range attrs {
-		cloned[key] = value
-	}
-	return cloned
+	return maps.Clone(attrs)
 }
 
 func isStringAttribute(attr AttributeSchema) bool {
@@ -271,8 +269,5 @@ func isStringAttribute(attr AttributeSchema) bool {
 }
 
 func valueOrDefault(value string, fallback string) string {
-	if value == "" {
-		return fallback
-	}
-	return value
+	return cmp.Or(value, fallback)
 }

@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 
@@ -296,9 +297,7 @@ func cloneGitRefs(refs []GitRef) []GitRef {
 	if len(refs) == 0 {
 		return nil
 	}
-	cloned := make([]GitRef, len(refs))
-	copy(cloned, refs)
-	return cloned
+	return slices.Clone(refs)
 }
 
 func repositoryDefaultBranch(refs []GitRef) string {

@@ -5,6 +5,7 @@ package objects
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"sort"
 	"strings"
@@ -110,11 +111,7 @@ func copyLabels(labels map[string]string) map[string]string {
 	if len(labels) == 0 {
 		return nil
 	}
-	out := make(map[string]string, len(labels))
-	for k, v := range labels {
-		out[k] = v
-	}
-	return out
+	return maps.Clone(labels)
 }
 
 // argoAppFromAnnotations returns the Argo CD application name from the

@@ -6,6 +6,7 @@ package exposure
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -214,9 +215,7 @@ func cloneStrings(in []string) []string {
 	if len(in) == 0 {
 		return nil
 	}
-	out := make([]string, len(in))
-	copy(out, in)
-	return out
+	return slices.Clone(in)
 }
 
 // ClassifySource returns the taint-source spec for a function carrying the given

@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -241,9 +242,7 @@ func clonePredicates(preds []SinkPredicate) []SinkPredicate {
 	if len(preds) == 0 {
 		return nil
 	}
-	out := make([]SinkPredicate, len(preds))
-	copy(out, preds)
-	return out
+	return slices.Clone(preds)
 }
 
 // MatchSink reports the first catalog spec recognizing an edge of relationship

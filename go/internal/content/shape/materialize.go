@@ -5,7 +5,9 @@ package shape
 
 import (
 	"fmt"
+	"maps"
 	pathpkg "path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -367,14 +369,7 @@ func cloneBoolPtr(value *bool) *bool {
 }
 
 func cloneStringMap(input map[string]string) map[string]string {
-	if input == nil {
-		return nil
-	}
-	cloned := make(map[string]string, len(input))
-	for key, value := range input {
-		cloned[key] = value
-	}
-	return cloned
+	return maps.Clone(input)
 }
 
 func cloneAnyMap(input map[string]any) map[string]any {
@@ -402,10 +397,10 @@ func cloneAnySlice(input []any) []any {
 }
 
 func cloneStringSlice(input []string) []string {
-	if input == nil {
+	if len(input) == 0 {
 		return nil
 	}
-	return append([]string(nil), input...)
+	return slices.Clone(input)
 }
 
 func cloneAnyValue(value any) any {

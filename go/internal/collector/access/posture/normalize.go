@@ -4,6 +4,7 @@
 package posture
 
 import (
+	"maps"
 	"sort"
 	"strings"
 )
@@ -105,9 +106,5 @@ func cloneAnyMap(input map[string]any) map[string]any {
 	if len(input) == 0 {
 		return nil
 	}
-	output := make(map[string]any, len(input))
-	for key, value := range input {
-		output[key] = value
-	}
-	return output
+	return maps.Clone(input)
 }
