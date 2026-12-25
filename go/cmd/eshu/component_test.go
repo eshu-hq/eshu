@@ -205,7 +205,7 @@ func TestComponentExportInstancesFailsClosedOnUnsetStaticEnv(t *testing.T) {
 	cmdOK := newComponentExportInstancesCmd()
 	cmdOK.SetOut(&out)
 	cmdOK.SetErr(&errBuf)
-	cmdOK.SetArgs([]string{"--static-instances-env", "ESHU_TEST_SET_EXPORT_INSTANCES_ENV"})
+	cmdOK.SetArgs([]string{"--component-home", t.TempDir(), "--static-instances-env", "ESHU_TEST_SET_EXPORT_INSTANCES_ENV"})
 	if err := cmdOK.Execute(); err != nil {
 		t.Fatalf("Execute(set static env) error = %v", err)
 	}

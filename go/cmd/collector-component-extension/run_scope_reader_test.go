@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -33,6 +34,12 @@ func (s *stubCoreRunReader) GetRunRequestedScopeSet(_ context.Context, _ string)
 	return s.raw, s.err
 }
 
+type runScopeRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (fn runScopeRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return fn(req)
+}
+
 func TestSelectRunScopeSetReaderUsesClaimPlaneGetRunStatus(t *testing.T) {
 	t.Parallel()
 
@@ -51,7 +58,7 @@ func TestSelectRunScopeSetReaderUsesClaimPlaneGetRunStatus(t *testing.T) {
 	}
 
 	var planeCalls atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/workflow.v1/GetRunStatus" {
 			http.NotFound(w, r)
 			return
@@ -89,11 +96,19 @@ func TestSelectRunScopeSetReaderUsesClaimPlaneGetRunStatus(t *testing.T) {
 			},
 			"as_of": now,
 		})
-	}))
-	t.Cleanup(server.Close)
+	})
 
 	coreReader := &stubCoreRunReader{err: errors.New("core Postgres must not be called on claim-plane cutover")}
-	client := workflow.NewClaimPlaneClient(server.URL, server.Client())
+	httpClient := &http.Client{
+		Transport: runScopeRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			resp := rec.Result()
+			resp.Request = req
+			return resp, nil
+		}),
+	}
+	client := workflow.NewClaimPlaneClient("http://claim-plane.test", httpClient)
 	reader := selectRunScopeSetReader(coreReader, store.Selection{
 		Backend: store.BackendClaimPlane,
 		Pinner:  client,
@@ -160,6 +175,41 @@ func TestSelectRunScopeSetReaderUsesClaimPlaneGetRunStatus(t *testing.T) {
 	}
 	if got := planeCalls.Load(); got != 5 {
 		t.Fatalf("claim-plane GetRunStatus calls = %d, want 5", got)
+	}
+
+	// Concurrent readers share the single ClaimPlaneClient without data races.
+	var wg sync.WaitGroup
+	errCh := make(chan error, 16)
+	for i := range 16 {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			if idx%2 == 0 {
+				if _, err := osvResolver(context.Background(), workflow.WorkItem{
+					RunID:         "run-osv",
+					ScopeID:       osvScopeID,
+					CollectorKind: scope.CollectorVulnerabilityIntelligence,
+				}); err != nil {
+					errCh <- err
+				}
+				return
+			}
+			if _, err := targetResolver(context.Background(), workflow.WorkItem{
+				RunID:         "run-go",
+				ScopeID:       goScopeID,
+				CollectorKind: scope.CollectorScannerWorker,
+			}); err != nil {
+				errCh <- err
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("concurrent claim-plane resolver error = %v", err)
+	}
+	if got := coreReader.calls.Load(); got != 0 {
+		t.Fatalf("core Postgres run reader calls after concurrent pass = %d, want 0", got)
 	}
 }
 
