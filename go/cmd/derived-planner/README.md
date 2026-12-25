@@ -12,10 +12,18 @@ and work items exclusively to the `eshu-workflow` satellite over the versioned
 
 This command owns process startup, environment configuration, core PostgreSQL
 adapter wiring, claim-plane HTTP client wiring, `derivedplanner.Registry`
-registration (Vulnerability Intelligence in Phase 1 and Go Reachability
-`scanner_worker` activations in Phase 2), health/readiness/metrics HTTP
-serving via `internal/app` and `internal/runtime`, and graceful shutdown on
-`SIGINT`/`SIGTERM`.
+registration (Vulnerability Intelligence in Phase 1, Go Reachability
+`scanner_worker` activations in Phase 2, and `package_registry`,
+`terraform_state`, generic `component_extension` activations, plus opt-in
+`security_alert` org-scoped planning via `--enable-security-alert-org` in
+Phase 3), health/readiness/metrics HTTP serving via `internal/app` and
+`internal/runtime`, and graceful shutdown on `SIGINT`/`SIGTERM`.
+
+`scanner_image` (running-image discovery + tenant-grant stamping) is
+explicitly deferred (`DEFER:`) until discovery reads no longer join
+claim-plane/hosted tables (`collector_instances`, `tenant_scope_grants`,
+`role_policy_state`) in core SQL and admission no longer couples
+`workflow_runs`/work-items/targets/cursors in one core transaction.
 
 It does not run workflow claim tables, leases, heartbeats, fencing, or reaping
 (`eshu-workflow` ADR-0001), and it does not re-plan static targets owned by
@@ -41,10 +49,15 @@ Executable entrypoint (`package main`) supporting `--version` (`eshu-derived-pla
 
 ## Dependencies
 
-- `internal/derivedplanner`, `internal/derivedplanner/vulnerability`, and
-  `internal/derivedplanner/reachability`.
-- `internal/storage/postgres`, `internal/storage/postgres/vulnerability`, and
-  `internal/storage/postgres/gomodules`.
+- `internal/derivedplanner`, `internal/derivedplanner/vulnerability`,
+  `internal/derivedplanner/reachability`,
+  `internal/derivedplanner/packageregistry`,
+  `internal/derivedplanner/tfstate`,
+  `internal/derivedplanner/componentextension`, and
+  `internal/derivedplanner/securityalert`.
+- `internal/storage/postgres`, `internal/storage/postgres/vulnerability`,
+  `internal/storage/postgres/gomodules`, and
+  `internal/storage/postgres/security/alerts/retirement`.
 - `internal/workflow` (`ClaimPlaneClient`).
 - `internal/app`, `internal/runtime`, `internal/telemetry`, `internal/invariant`.
 

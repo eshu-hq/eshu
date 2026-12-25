@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -359,6 +360,20 @@ func extractRunScopes(requestedCollector, raw string) (scope.CollectorKind, stri
 			Targets             []struct {
 				ScopeID string `json:"scope_id"`
 			} `json:"targets"`
+			Candidates []struct {
+				ScopeID string `json:"scope_id"`
+			} `json:"candidates"`
+			ComponentID      string `json:"component_id"`
+			ComponentVersion string `json:"component_version"`
+			ManifestDigest   string `json:"manifest_digest"`
+			ConfigHandle     string `json:"config_handle"`
+			Host             *struct {
+				SourceSystem string `json:"source_system"`
+				Scope        struct {
+					ID   string `json:"id"`
+					Kind string `json:"kind"`
+				} `json:"scope"`
+			} `json:"host"`
 		}
 		if err := json.Unmarshal([]byte(trimmed), &doc); err != nil {
 			return "", "", nil
@@ -377,6 +392,24 @@ func extractRunScopes(requestedCollector, raw string) (scope.CollectorKind, stri
 		rawScopes = append(rawScopes, doc.ScopeIDs...)
 		for _, target := range doc.Targets {
 			rawScopes = append(rawScopes, target.ScopeID)
+		}
+		for _, candidate := range doc.Candidates {
+			rawScopes = append(rawScopes, candidate.ScopeID)
+		}
+		if doc.Host != nil && strings.TrimSpace(doc.Host.Scope.ID) != "" {
+			rawScopes = append(rawScopes, doc.Host.Scope.ID)
+		} else if len(rawScopes) == 1 && strings.TrimSpace(rawScopes[0]) == "" &&
+			strings.TrimSpace(doc.ComponentID) != "" &&
+			strings.TrimSpace(doc.ComponentVersion) != "" &&
+			strings.TrimSpace(doc.ManifestDigest) != "" &&
+			strings.TrimSpace(doc.ConfigHandle) != "" {
+			rawScopes = append(rawScopes, "component:"+facts.StableID("ComponentExtensionWorkflow", map[string]any{
+				"component_id":      strings.TrimSpace(doc.ComponentID),
+				"component_version": strings.TrimSpace(doc.ComponentVersion),
+				"manifest_digest":   strings.TrimSpace(doc.ManifestDigest),
+				"config_handle":     strings.TrimSpace(doc.ConfigHandle),
+				"plan_key":          "",
+			}))
 		}
 		return kind, instanceID, dedupeNonBlankStrings(rawScopes)
 	default:

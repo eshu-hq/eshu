@@ -89,6 +89,33 @@ func filterRequestedScopeSetObject(trimmed string, survivingScopes map[string]st
 		}
 		obj["targets"] = encodedTargets
 	}
+	if rawCandidates, ok := obj["candidates"]; ok {
+		recognized = true
+		var candidates []json.RawMessage
+		if err := json.Unmarshal(rawCandidates, &candidates); err != nil {
+			return "", fmt.Errorf("filter requested_scope_set candidates: %w", err)
+		}
+		keptCandidates := make([]json.RawMessage, 0, len(candidates))
+		for _, rawCandidate := range candidates {
+			var meta struct {
+				ScopeID string `json:"scope_id"`
+			}
+			if err := json.Unmarshal(rawCandidate, &meta); err != nil {
+				return "", fmt.Errorf("filter requested_scope_set candidate: %w", err)
+			}
+			if _, keep := survivingScopes[strings.TrimSpace(meta.ScopeID)]; keep {
+				keptCandidates = append(keptCandidates, rawCandidate)
+			}
+		}
+		if len(keptCandidates) > 0 {
+			keptAny = true
+		}
+		encodedCandidates, err := json.Marshal(keptCandidates)
+		if err != nil {
+			return "", fmt.Errorf("encode filtered requested_scope_set candidates: %w", err)
+		}
+		obj["candidates"] = encodedCandidates
+	}
 	if rawScopeIDs, ok := obj["scope_ids"]; ok {
 		recognized = true
 		var scopeIDs []string

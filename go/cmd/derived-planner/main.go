@@ -6,7 +6,9 @@ package main
 import (
 	"context"
 	"database/sql"
+	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -21,7 +23,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/app"
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
 	"github.com/eshu-hq/eshu/go/internal/derivedplanner"
+	derivedext "github.com/eshu-hq/eshu/go/internal/derivedplanner/componentextension"
+	derivedpkgreg "github.com/eshu-hq/eshu/go/internal/derivedplanner/packageregistry"
 	derivedreach "github.com/eshu-hq/eshu/go/internal/derivedplanner/reachability"
+	derivedsecalert "github.com/eshu-hq/eshu/go/internal/derivedplanner/securityalert"
+	derivedtfstate "github.com/eshu-hq/eshu/go/internal/derivedplanner/tfstate"
 	derivedvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/invariant"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
@@ -39,13 +45,31 @@ func main() {
 		return
 	}
 
-	if err := run(context.Background()); err != nil {
+	if err := run(context.Background(), os.Args[1:]); err != nil {
 		slog.Error("derived-planner failed", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(parent context.Context) error {
+func parsePlannerFlags(args []string) (bool, error) {
+	fs := flag.NewFlagSet("eshu-derived-planner", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	enableSecurityAlertOrg := fs.Bool(
+		"enable-security-alert-org",
+		false,
+		"Enable core derived planning for org-scoped security_alert instances (requires eshu-workflow org-scope skip guard).",
+	)
+	if err := fs.Parse(args); err != nil {
+		return false, fmt.Errorf("parse derived-planner flags: %w", err)
+	}
+	return *enableSecurityAlertOrg, nil
+}
+
+func run(parent context.Context, args []string) error {
+	enableSecurityAlertOrg, err := parsePlannerFlags(args)
+	if err != nil {
+		return err
+	}
 	bootstrap, err := telemetry.NewBootstrap("derived-planner")
 	if err != nil {
 		return fmt.Errorf("telemetry bootstrap: %w", err)
@@ -72,6 +96,7 @@ func run(parent context.Context) error {
 	if err != nil {
 		return err
 	}
+	cfg.EnableSecurityAlertOrg = enableSecurityAlertOrg
 
 	sqlDB, err := runtimecfg.OpenPostgresForWorkload(parent, os.Getenv, runtimecfg.PostgresWorkloadCoordinator)
 	if err != nil {
@@ -97,8 +122,9 @@ func run(parent context.Context) error {
 	}
 
 	service := derivedplanner.Service{
-		ClaimPlane: claimPlane,
-		Registry:   registry,
+		ClaimPlane:                 claimPlane,
+		Registry:                   registry,
+		ComponentActivationPlanner: &derivedext.Planner{Logger: logger},
 		Config: derivedplanner.Config{
 			ReconcileInterval: cfg.ReconcileInterval,
 		},
@@ -150,7 +176,25 @@ func buildPlannerRegistry(
 	}
 	buildReachabilityAdapters(sqlDB, reachPlanner, tracer, instruments)
 
-	return derivedplanner.NewRegistry(vulnPlanner, reachPlanner)
+	pkgRegPlanner := &derivedpkgreg.Planner{Logger: logger}
+	buildPackageRegistryAdapters(sqlDB, pkgRegPlanner)
+
+	tfstatePlanner := &derivedtfstate.Planner{Logger: logger}
+	buildTerraformStateAdapters(sqlDB, tfstatePlanner, instruments, logger)
+
+	secAlertPlanner := &derivedsecalert.Planner{Logger: logger}
+	buildSecurityAlertAdapters(sqlDB, secAlertPlanner, tracer, instruments, logger)
+
+	planners := []derivedplanner.FamilyPlanner{
+		vulnPlanner,
+		reachPlanner,
+		pkgRegPlanner,
+		tfstatePlanner,
+	}
+	if cfg.EnableSecurityAlertOrg {
+		planners = append(planners, secAlertPlanner)
+	}
+	return derivedplanner.NewRegistry(planners...)
 }
 
 func claimPlaneRequestObserver(instruments *telemetry.Instruments) workflow.ClaimPlaneObserver {
