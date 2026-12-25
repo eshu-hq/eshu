@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	sdkgeneration "github.com/eshu-hq/eshu-sdk/runtimecontract/status/generation"
+	"github.com/eshu-hq/eshu/go/internal/testutil/sdklockstep"
 )
 
 var (
@@ -21,23 +22,18 @@ var (
 func TestSDKAliasParity(t *testing.T) {
 	t.Parallel()
 
-	// Pin historic numeric limits and transition wire rendering from base
-	// commit 93fdea6fba alongside SDK alias-identity checks.
-	limits := []struct {
-		name string
-		got  int
-		sdk  int
-		want int
-	}{
-		{"DefaultLifecycleLimit", DefaultLifecycleLimit, sdkgeneration.DefaultLifecycleLimit, 50},
-		{"MaxLifecycleLimit", MaxLifecycleLimit, sdkgeneration.MaxLifecycleLimit, 500},
-		{"MaxLifecycleOffset", MaxLifecycleOffset, sdkgeneration.MaxLifecycleOffset, 10000},
-	}
-	for _, tc := range limits {
-		if tc.got != tc.sdk || tc.got != tc.want {
-			t.Fatalf("%s = %d (sdk=%d), want %d", tc.name, tc.got, tc.sdk, tc.want)
-		}
-	}
+	// Pin every exported wire constant against its historic literal from base
+	// commit 93fdea6fba and assert SDK/local count lockstep.
+	sdklockstep.Verify(t, sdklockstep.Spec{
+		LocalPkg: "github.com/eshu-hq/eshu/go/internal/status/generation",
+		SDKPkg:   "github.com/eshu-hq/eshu-sdk/runtimecontract/status/generation",
+		Pins: map[string]sdklockstep.Pin{
+			"DefaultLifecycleLimit": {Local: DefaultLifecycleLimit, SDK: sdkgeneration.DefaultLifecycleLimit, Want: 50},
+			"MaxLifecycleLimit":     {Local: MaxLifecycleLimit, SDK: sdkgeneration.MaxLifecycleLimit, Want: 500},
+			"MaxLifecycleOffset":    {Local: MaxLifecycleOffset, SDK: sdkgeneration.MaxLifecycleOffset, Want: 10000},
+		},
+	})
+
 	if got, want := TransitionsText(nil), sdkgeneration.TransitionsText(nil); got != want || got != "none" {
 		t.Fatalf("TransitionsText(nil) = %q (sdk=%q), want %q", got, want, "none")
 	}

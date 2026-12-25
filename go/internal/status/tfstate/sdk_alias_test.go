@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	sdktfstate "github.com/eshu-hq/eshu-sdk/runtimecontract/status/tfstate"
+	"github.com/eshu-hq/eshu/go/internal/testutil/sdklockstep"
 )
 
 var (
@@ -20,22 +21,17 @@ var (
 func TestSDKAliasParity(t *testing.T) {
 	t.Parallel()
 
-	// Pin historic bounds from base commit 93fdea6fba alongside SDK
-	// alias-identity checks.
-	limits := []struct {
-		name string
-		got  int
-		sdk  int
-		want int
-	}{
-		{"MaxRecentWarnings", MaxRecentWarnings, sdktfstate.MaxRecentWarnings, 50},
-		{"MaxRecentWarningsTotal", MaxRecentWarningsTotal, sdktfstate.MaxRecentWarningsTotal, 200},
-	}
-	for _, tc := range limits {
-		if tc.got != tc.sdk || tc.got != tc.want {
-			t.Fatalf("%s = %d (sdk=%d), want %d", tc.name, tc.got, tc.sdk, tc.want)
-		}
-	}
+	// Pin every exported wire constant against its historic literal from base
+	// commit 93fdea6fba and assert SDK/local count lockstep.
+	sdklockstep.Verify(t, sdklockstep.Spec{
+		LocalPkg: "github.com/eshu-hq/eshu/go/internal/status/tfstate",
+		SDKPkg:   "github.com/eshu-hq/eshu-sdk/runtimecontract/status/tfstate",
+		Pins: map[string]sdklockstep.Pin{
+			"MaxRecentWarnings":      {Local: MaxRecentWarnings, SDK: sdktfstate.MaxRecentWarnings, Want: 50},
+			"MaxRecentWarningsTotal": {Local: MaxRecentWarningsTotal, SDK: sdktfstate.MaxRecentWarningsTotal, Want: 200},
+		},
+	})
+
 	if ReportJSONFrom(Report{}) != sdktfstate.ReportJSONFrom(sdktfstate.Report{}) {
 		t.Fatal("ReportJSONFrom(zero) diverged from pinned runtimecontract SDK")
 	}

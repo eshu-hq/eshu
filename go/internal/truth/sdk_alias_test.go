@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	sdktruth "github.com/eshu-hq/eshu-sdk/runtimecontract/truth"
+	"github.com/eshu-hq/eshu/go/internal/testutil/sdklockstep"
 )
 
 var (
@@ -22,58 +23,26 @@ var (
 func TestSDKAliasParity(t *testing.T) {
 	t.Parallel()
 
-	// Pin historic wire literals from base commit 93fdea6fba alongside SDK
-	// alias-identity checks so SDK constant drift fails this test.
-	layers := []struct {
-		name string
-		got  Layer
-		sdk  sdktruth.Layer
-		want Layer
-	}{
-		{"LayerSourceDeclaration", LayerSourceDeclaration, sdktruth.LayerSourceDeclaration, "source_declaration"},
-		{"LayerAppliedDeclaration", LayerAppliedDeclaration, sdktruth.LayerAppliedDeclaration, "applied_declaration"},
-		{"LayerObservedResource", LayerObservedResource, sdktruth.LayerObservedResource, "observed_resource"},
-		{"LayerCanonicalAsset", LayerCanonicalAsset, sdktruth.LayerCanonicalAsset, "canonical_asset"},
-	}
-	for _, tc := range layers {
-		if tc.got != tc.sdk || tc.got != tc.want {
-			t.Fatalf("%s = %q (sdk=%q), want %q", tc.name, tc.got, tc.sdk, tc.want)
-		}
-	}
-
-	tiers := []struct {
-		name string
-		got  DeploymentTruthTier
-		sdk  sdktruth.DeploymentTruthTier
-		want DeploymentTruthTier
-	}{
-		{"TierRuntimeConfirmed", TierRuntimeConfirmed, sdktruth.TierRuntimeConfirmed, "runtime_confirmed"},
-		{"TierProvenanceCIDeclared", TierProvenanceCIDeclared, sdktruth.TierProvenanceCIDeclared, "provenance_ci_declared"},
-		{"TierDeclaredRef", TierDeclaredRef, sdktruth.TierDeclaredRef, "declared_ref"},
-		{"TierConfigOnly", TierConfigOnly, sdktruth.TierConfigOnly, "config_only"},
-	}
-	for _, tc := range tiers {
-		if tc.got != tc.sdk || tc.got != tc.want {
-			t.Fatalf("%s = %q (sdk=%q), want %q", tc.name, tc.got, tc.sdk, tc.want)
-		}
-	}
-
-	bases := []struct {
-		name string
-		got  ProvenanceBasis
-		sdk  sdktruth.ProvenanceBasis
-		want ProvenanceBasis
-	}{
-		{"ProvenanceBasisSourceContent", ProvenanceBasisSourceContent, sdktruth.ProvenanceBasisSourceContent, "source_content"},
-		{"ProvenanceBasisGraphProjection", ProvenanceBasisGraphProjection, sdktruth.ProvenanceBasisGraphProjection, "graph_projection"},
-		{"ProvenanceBasisAssertion", ProvenanceBasisAssertion, sdktruth.ProvenanceBasisAssertion, "assertion"},
-		{"ProvenanceBasisDerived", ProvenanceBasisDerived, sdktruth.ProvenanceBasisDerived, "derived"},
-	}
-	for _, tc := range bases {
-		if tc.got != tc.sdk || tc.got != tc.want {
-			t.Fatalf("%s = %q (sdk=%q), want %q", tc.name, tc.got, tc.sdk, tc.want)
-		}
-	}
+	// Pin every exported wire constant against its historic literal from base
+	// commit 93fdea6fba and assert SDK/local count lockstep.
+	sdklockstep.Verify(t, sdklockstep.Spec{
+		LocalPkg: "github.com/eshu-hq/eshu/go/internal/truth",
+		SDKPkg:   "github.com/eshu-hq/eshu-sdk/runtimecontract/truth",
+		Pins: map[string]sdklockstep.Pin{
+			"LayerAppliedDeclaration":        {Local: LayerAppliedDeclaration, SDK: sdktruth.LayerAppliedDeclaration, Want: "applied_declaration"},
+			"LayerCanonicalAsset":            {Local: LayerCanonicalAsset, SDK: sdktruth.LayerCanonicalAsset, Want: "canonical_asset"},
+			"LayerObservedResource":          {Local: LayerObservedResource, SDK: sdktruth.LayerObservedResource, Want: "observed_resource"},
+			"LayerSourceDeclaration":         {Local: LayerSourceDeclaration, SDK: sdktruth.LayerSourceDeclaration, Want: "source_declaration"},
+			"ProvenanceBasisAssertion":       {Local: ProvenanceBasisAssertion, SDK: sdktruth.ProvenanceBasisAssertion, Want: "assertion"},
+			"ProvenanceBasisDerived":         {Local: ProvenanceBasisDerived, SDK: sdktruth.ProvenanceBasisDerived, Want: "derived"},
+			"ProvenanceBasisGraphProjection": {Local: ProvenanceBasisGraphProjection, SDK: sdktruth.ProvenanceBasisGraphProjection, Want: "graph_projection"},
+			"ProvenanceBasisSourceContent":   {Local: ProvenanceBasisSourceContent, SDK: sdktruth.ProvenanceBasisSourceContent, Want: "source_content"},
+			"TierConfigOnly":                 {Local: TierConfigOnly, SDK: sdktruth.TierConfigOnly, Want: "config_only"},
+			"TierDeclaredRef":                {Local: TierDeclaredRef, SDK: sdktruth.TierDeclaredRef, Want: "declared_ref"},
+			"TierProvenanceCIDeclared":       {Local: TierProvenanceCIDeclared, SDK: sdktruth.TierProvenanceCIDeclared, Want: "provenance_ci_declared"},
+			"TierRuntimeConfirmed":           {Local: TierRuntimeConfirmed, SDK: sdktruth.TierRuntimeConfirmed, Want: "runtime_confirmed"},
+		},
+	})
 
 	gotLayer, err := ParseLayer("canonical_asset")
 	wantLayer, wantErr := sdktruth.ParseLayer("canonical_asset")
