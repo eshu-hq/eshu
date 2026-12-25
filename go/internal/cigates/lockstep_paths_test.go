@@ -47,6 +47,8 @@ var probePaths = []string{
 	"go/README.md",
 	"go/cmd/collector-git/README.md",
 	"go/internal/README.md",
+	"go/internal/apicontract/README.md",
+	"go/internal/apicontract/toolcatalog/README.md",
 	"go/internal/capabilitycatalog/README.md",
 	"go/internal/collector/repo/README.md",
 	"go/internal/coordinator/README.md",

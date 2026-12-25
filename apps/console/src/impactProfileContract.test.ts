@@ -21,17 +21,38 @@ function repoOpenAPISpec(): Record<string, unknown> {
 describe("impact profile OpenAPI contract", () => {
   it("declares profile, possibly_affected, and the detection_profile echo on the findings route", () => {
     const spec = repoOpenAPISpec();
-    const paths = spec.paths as Record<string, { get?: { parameters?: Array<{ name?: string; in?: string; schema?: { enum?: string[] } }>; responses?: Record<string, { content?: Record<string, { schema?: { properties?: Record<string, { enum?: string[] }> } }> }> } }>;
+    const paths = spec.paths as Record<
+      string,
+      {
+        get?: {
+          parameters?: Array<{ name?: string; in?: string; schema?: { enum?: string[] } }>;
+          responses?: Record<
+            string,
+            {
+              content?: Record<
+                string,
+                { schema?: { properties?: Record<string, { enum?: string[] }> } }
+              >;
+            }
+          >;
+        };
+      }
+    >;
     const findingsGet = paths["/api/v0/supply-chain/impact/findings"]?.get;
     expect(findingsGet).toBeDefined();
 
-    const profileParam = findingsGet?.parameters?.find((p) => p.name === "profile" && p.in === "query");
+    const profileParam = findingsGet?.parameters?.find(
+      (p) => p.name === "profile" && p.in === "query",
+    );
     expect(profileParam?.schema?.enum).toEqual(["precise", "comprehensive"]);
 
-    const statusParam = findingsGet?.parameters?.find((p) => p.name === "impact_status" && p.in === "query");
+    const statusParam = findingsGet?.parameters?.find(
+      (p) => p.name === "impact_status" && p.in === "query",
+    );
     expect(statusParam?.schema?.enum).toContain("possibly_affected");
 
-    const responseProps = findingsGet?.responses?.["200"]?.content?.["application/json"]?.schema?.properties;
+    const responseProps =
+      findingsGet?.responses?.["200"]?.content?.["application/json"]?.schema?.properties;
     expect(responseProps?.detection_profile?.enum).toEqual(["precise", "comprehensive"]);
   });
 });
