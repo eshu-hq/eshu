@@ -143,6 +143,7 @@ func (p *Planner) Plan(ctx context.Context, input derivedplanner.PlanInput) ([]d
 		return nil, fmt.Errorf("plan go reachability derived scopes for %q: %w", instance.InstanceID, err)
 	}
 
+	expectedRunID := coordreach.RunID(instance, planKey)
 	planned := derivedplanner.PlannedRun{
 		Run:   run,
 		Items: items,
@@ -151,14 +152,14 @@ func (p *Planner) Plan(ctx context.Context, input derivedplanner.PlanInput) ([]d
 				return nil
 			}
 			p.recordDerivedScopesPlanned(cbCtx, instance, outcome.InsertedWorkItems)
-			p.logPlannedPage(cbCtx, instance, planKey, page, skipped, len(items), outcome.InsertedWorkItems)
+			p.logPlannedPage(cbCtx, instance, expectedRunID, planKey, page, skipped, len(items), outcome.InsertedWorkItems)
 			return nil
 		},
 		OnNoWork: func(cbCtx context.Context) error {
 			if !p.claimNoWorkLogOnce(instance.InstanceID, planKey) {
 				return nil
 			}
-			p.logPlannedPage(cbCtx, instance, planKey, page, skipped, 0, 0)
+			p.logPlannedPage(cbCtx, instance, expectedRunID, planKey, page, skipped, 0, 0)
 			return nil
 		},
 	}
@@ -284,6 +285,7 @@ func (p *Planner) warnGoRotationOutgrowsRetention(
 func (p *Planner) logPlannedPage(
 	ctx context.Context,
 	instance workflow.CollectorInstance,
+	runID string,
 	planKey string,
 	page scannercomponent.GoModuleRepositoryPage,
 	skipped map[string]int,
@@ -297,6 +299,7 @@ func (p *Planner) logPlannedPage(
 		ctx, "derived planner planned derived scopes for component activation",
 		"collector_kind", instance.CollectorKind,
 		"collector_instance_id", instance.InstanceID,
+		"run_id", runID,
 		"plan_key", planKey,
 		"planned_work_items", plannedCount,
 		"enqueued_work_items", enqueuedCount,

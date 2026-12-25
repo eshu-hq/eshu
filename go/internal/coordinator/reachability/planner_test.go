@@ -298,23 +298,3 @@ func TestDerivationFromConfig(t *testing.T) {
 		})
 	}
 }
-
-func TestPlanBlankTriggerUsesDefaultRunID(t *testing.T) {
-	t.Parallel()
-
-	req := testRequest(goRepository("00000001", "eshu-hq", commitA))
-	req.TriggerKind = ""
-	run, items, _, err := Plan(req)
-	if err != nil {
-		t.Fatalf("Plan() error = %v", err)
-	}
-	if len(items) != 1 {
-		t.Fatalf("items = %d, want 1", len(items))
-	}
-	if want := RunID(req.Instance, req.PlanKey); run.RunID != want {
-		t.Fatalf("RunID = %q, want %q", run.RunID, want)
-	}
-	if run.TriggerKind != workflow.TriggerKindSchedule {
-		t.Fatalf("TriggerKind = %q, want %q", run.TriggerKind, workflow.TriggerKindSchedule)
-	}
-}

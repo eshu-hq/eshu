@@ -148,6 +148,9 @@ func TestPlannerTelemetryOnlyFiresOnInsertedAdmissionAndOncePerNoWorkPlanKey(t *
 	if got := strings.Count(emptyLog.String(), "planned_work_items=0"); got != 1 {
 		t.Fatalf("same-bucket OnNoWork log count = %d, want 1", got)
 	}
+	if !strings.Contains(emptyLog.String(), "run_id=scanner_worker:go-reach-1:schedule:derived:go-modules-scheduled-") {
+		t.Fatalf("OnNoWork log missing deterministic run_id:\n%s", emptyLog.String())
+	}
 	nextDayPlans, err := emptyPlanner.Plan(t.Context(), derivedplanner.PlanInput{
 		Instance:          inst,
 		ObservedAt:        now.Add(24 * time.Hour),
