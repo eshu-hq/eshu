@@ -1044,7 +1044,7 @@ retracted and rebuilt rather than rewritten in place.
    and a committed evidence suite. `searchbench/retrieval_proof_test.go:210` goes further and
    **fails the suite** if a workload handle's id does not already start with
    `workload:` — the search layer requires a pre-built id rather than assembling
-   one. `cli/hookpreflight/preflight.go:251` is a user-typed selector forwarded
+   one. The retired cli/hookpreflight/preflight.go was a user-typed selector forwarded
    as a tool argument, not an identifier either.
 
    They are carriers, and forcing them through a `WorkloadID` would be wrong.
@@ -1059,7 +1059,7 @@ retracted and rebuilt rather than rewritten in place.
    the same shape: there are **three** non-test sites that build a
    `{Kind, ID}` pair with kind `workload` — two graph handles and one `Scope`
    (`searchdocs/project.go:283`,
-   `searchdocs/semantic_context.go:52`, `cli/hookpreflight/preflight.go:251`) and
+   `searchdocs/semantic_context.go:52`, and the retired cli/hookpreflight/preflight.go) and
    a separate set that merely *joins or carries* one, of which
    `searchbench/evidence.go:354` is one among several. Giving a single number to
    two different categories is the same class of error as the inventory it is
@@ -1306,7 +1306,7 @@ differently.**
 entity/workload_handlers.go, 404 on miss). It is a required body field on
 `POST /api/v0/compare/environments` (go/internal/query/compare/handler.go, `MATCH (w:Workload) WHERE
 w.id = $workload_id` at `:160`, no name fallback). The CLI rejects a label
-containing `:` (`isShareSafeLabel` at `go/internal/cli/opdigest/digest.go:244`,
+containing `:` (`isShareSafeLabel` at the retired go/internal/cli/opdigest/digest.go,
 reached via `normalizeScope` at `:200`, whose guard at `:223` is the call site;
 note `:91` is the `Scope` doc comment, which lists
 `workload:name` as a *valid* target rather than a rejection), so
