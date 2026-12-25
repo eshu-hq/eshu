@@ -36,9 +36,8 @@ involved at any point.
 
 From your `eshu-deploy` checkout, configure the `eshu` checkout root in `.env`
 or your shell environment per the
-[eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
-(and set `ESHU_DEPLOY_CHECKOUT` when invoking Compose with
-`--project-directory` pointing at your `eshu` checkout), then run:
+[eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md),
+then run:
 
 ```bash
 eshu demo up
