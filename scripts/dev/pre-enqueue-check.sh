@@ -89,7 +89,7 @@ usage() {
 		'                        read the repo prefix it, e.g.' \
 		'                        GH_TOKEN=$(gh auth token --user <account>) scripts/dev/pre-enqueue-check.sh ...' \
 		'  ESHU_REVIEWD_AUTHORS  comma-separated GitHub logins trusted to post reviewd' \
-		'                        verdict markers (default: linuxdynasty,reviewd[bot],eshu-reviewd[bot])' \
+		'                        verdict markers (default: reviewd[bot],eshu-reviewd[bot])' \
 		'  PRE_ENQUEUE_REPO      owner/name override (default: gh repo view)' \
 		'  PRE_ENQUEUE_REMOTE    git remote to fetch from (default: origin)' \
 		'  PRE_ENQUEUE_CI_GATES  ci-gates command, split on whitespace with no quoting' \
@@ -346,11 +346,11 @@ else
 	total_threads="$(jq "${rt}.totalCount" <<<"${threads_json}")"
 	# Check the latest non-dismissed reviewd review on HEAD from an authorized
 	# posting identity (ESHU_REVIEWD_AUTHORS, default
-	# linuxdynasty,reviewd[bot],eshu-reviewd[bot]). Match head and verdict
+	# reviewd[bot],eshu-reviewd[bot]). Match head and verdict
 	# markers on trimmed full lines (stripping \r) so prose quoting a marker or
 	# another author forging a clean marker never cancels a real blocking
 	# verdict; fail closed on jq or allowlist errors.
-	reviewd_authors_csv="${ESHU_REVIEWD_AUTHORS:-linuxdynasty,reviewd[bot],eshu-reviewd[bot]}"
+	reviewd_authors_csv="${ESHU_REVIEWD_AUTHORS:-reviewd[bot],eshu-reviewd[bot]}"
 	# shellcheck disable=SC2016 # jq variables, not shell expansions.
 	reviewd_verdict="$(jq -r \
 		--arg m "<!-- reviewd:head=${want} -->" \
