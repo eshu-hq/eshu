@@ -72,7 +72,8 @@ hosted documentation ingestion until a reviewed extractor slice enables them.
 
 - Preflight never stores raw diagram text, labels, URLs, source names, or include
   paths in `Result`.
-- Active SVG/script/event-handler and JavaScript references fail closed with
+- Active SVG/script/event-handler references and `javascript:`, `data:`, and
+  `vbscript:` URL scheme references fail closed with
   `unsupported_active_content`.
 - Include directives, XML entities, and external resource references are counted
   and classified, not followed.
