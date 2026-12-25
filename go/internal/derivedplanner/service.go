@@ -341,6 +341,7 @@ func (s Service) enqueueSurvivingItems(
 			insertedScopes[scopeID] = struct{}{}
 		case ScopeAdmissionAlreadyPresent:
 			alreadyPresentScopes[scopeID] = struct{}{}
+		case ScopeAdmissionConflictDropped, ScopeAdmissionAmbiguous:
 		}
 	}
 
@@ -356,7 +357,7 @@ func (s Service) enqueueSurvivingItems(
 	for _, item := range tracked {
 		n, enqueueErr := s.ClaimPlane.EnqueueWorkItemsAdmission(ctx, []workflow.WorkItem{item})
 		if enqueueErr != nil {
-			return nil, nil, nil, 0, enqueueErr
+			return nil, nil, nil, 0, fmt.Errorf("enqueue tracked work item: %w", enqueueErr)
 		}
 		totalInserted += n
 		if n > 0 {
@@ -369,7 +370,7 @@ func (s Service) enqueueSurvivingItems(
 	if len(bulk) > 0 {
 		n, enqueueErr := s.ClaimPlane.EnqueueWorkItemsAdmission(ctx, bulk)
 		if enqueueErr != nil {
-			return nil, nil, nil, 0, enqueueErr
+			return nil, nil, nil, 0, fmt.Errorf("enqueue bulk work items: %w", enqueueErr)
 		}
 		totalInserted += n
 		switch {
