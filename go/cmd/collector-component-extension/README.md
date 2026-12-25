@@ -179,9 +179,11 @@ bound:
   `ESHU_EXTENSIONHOST_CUTOVER_PRODUCER_VERSION` set, both equal to the
   verified component manifest: the remote client proves under exactly that
   holder identity. A mismatch fails startup naming only the variable.
-- Slot-scope run reads stay on core Postgres by explicit carve-out: the
-  resolver binds the core control store in every mode because the plane has
-  no run-row route.
+- Slot-scope, Go reachability derived-target, and Go reachability GitHub App
+  installation-key run reads resolve `requested_scope_set` from the claim
+  plane over `workflow.v1` `GetRunStatus` (mapping `not_found` to
+  `workflow.ErrRunNotFound`), so derived runs admitted by
+  `eshu-derived-planner` never consult core Postgres `workflow_runs`.
 - Live-grant re-reads route through the cutover gate; the backing authority
   (the on-disk registry) is unchanged.
 

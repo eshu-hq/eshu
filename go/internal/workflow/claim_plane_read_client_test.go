@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -237,7 +238,61 @@ func TestClaimPlaneClientReadRoutesMapNotFound(t *testing.T) {
 	if err == nil {
 		t.Fatal("get run status succeeded, want not-found error")
 	}
+	if !errors.Is(err, ErrRunNotFound) {
+		t.Fatalf("not-found err = %v, want errors.Is(ErrRunNotFound)", err)
+	}
 	if errors.Is(err, ErrClaimRejected) {
 		t.Fatalf("not-found err = %v, must not read as a fence rejection", err)
+	}
+
+	_, err = client.GetRunCompleteness(context.Background(), "run-1")
+	if err == nil {
+		t.Fatal("get run completeness succeeded, want not-found error")
+	}
+	if !errors.Is(err, ErrRunNotFound) {
+		t.Fatalf("completeness not-found err = %v, want errors.Is(ErrRunNotFound)", err)
+	}
+	if errors.Is(err, ErrClaimRejected) {
+		t.Fatalf("completeness not-found err = %v, must not read as a fence rejection", err)
+	}
+}
+
+func TestClaimPlaneClientGetRunStatusLargePayloadAndOverflowBound(t *testing.T) {
+	// Verify payloads above the historical 1 MiB limit succeed cleanly under
+	// the raised 16 MiB cap (large JSON-escaped requested_scope_set documents).
+	largeScopeSet := `{"targets":["` + strings.Repeat("a", 1200*1024) + `"]}`
+	largeServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"run": map[string]any{
+				"run_id":              "run-large",
+				"trigger_kind":        "schedule",
+				"status":              "collection_active",
+				"requested_collector": "vulnerability_intelligence",
+				"requested_scope_set": largeScopeSet,
+				"created_at":          time.Now().UTC().Format(time.RFC3339),
+			},
+		})
+	}))
+	defer largeServer.Close()
+
+	client := NewClaimPlaneClient(largeServer.URL, largeServer.Client())
+	got, err := client.GetRunStatus(context.Background(), "run-large")
+	if err != nil {
+		t.Fatalf("GetRunStatus(>1MiB) error = %v", err)
+	}
+	if got.Run.RequestedScopeSet != largeScopeSet {
+		t.Fatalf("RequestedScopeSet length = %d, want %d", len(got.Run.RequestedScopeSet), len(largeScopeSet))
+	}
+
+	// Verify responses exceeding claimPlaneMaxResponseBytes fail explicitly
+	// instead of silently truncating JSON.
+	prevLimit := claimPlaneMaxResponseBytes
+	claimPlaneMaxResponseBytes = 256
+	defer func() { claimPlaneMaxResponseBytes = prevLimit }()
+
+	_, err = client.GetRunStatus(context.Background(), "run-large")
+	if err == nil || !strings.Contains(err.Error(), "response body exceeded 256 bytes") {
+		t.Fatalf("GetRunStatus(overflow) error = %v, want explicit response-exceeded error", err)
 	}
 }

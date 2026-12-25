@@ -114,22 +114,44 @@ func buildClaimedService(
 		return collector.ClaimedService{}, err
 	}
 	grantHome := config.ComponentHome
-	// controlStore is the core workflow control store. It serves the
-	// slot-scope resolver's run-row reads in every mode: the claim plane
-	// has no run-row route, so the enabled path keeps those reads on core
-	// by explicit carve-out below, never by falling through to whichever
-	// store serves claims. Installation selection reads the same rows.
+	// controlStore is the core workflow control store used when the worker
+	// stays on core Postgres. When cutover selects the claim plane, claim
+	// mutations and run-scope reads (slot-scope transport, Go reachability
+	// targets, and Go reachability installation selection) route over
+	// workflow.v1 so core Postgres workflow_runs is never consulted on the
+	// extracted path.
 	controlStore := postgres.NewWorkflowControlStore(database)
 	// Instruments lets the claim-grant leg's latch transitions reach the
 	// eshu_dp_workflow_claim_pacing_* series; a nil value silences them (#10882).
 	controlStore.Instruments = instruments
+	// The CoreOnlyReason lift is reserved for the designed enabled path:
+	// the flag is on, the holder is pinned to the verified manifest, and
+	// the routes below (claim-plane run reads, fenced committer, cutover
+	// grant re-read) are all bound. Any other URL-set state keeps the
+	// refusal (#8875).
+	coreOnlyReason := "reads workflow_runs.requested_scope_set from core Postgres for slot scopes"
+	if config.Cutover.enabled {
+		coreOnlyReason = ""
+	}
+	claimStore, err := store.New(context.Background(), store.Options{
+		Service:        "collector-component-extension",
+		Getenv:         getenv,
+		Postgres:       controlStore,
+		CoreOnlyReason: coreOnlyReason,
+		Logger:         logger,
+		Instruments:    instruments,
+	})
+	if err != nil {
+		return collector.ClaimedService{}, err
+	}
+	runScopeReader := selectRunScopeSetReader(controlStore, claimStore)
 	// Host-minted App tokens are optional: when the operator configures all
 	// three GitHub App variables the host mints one installation token per
 	// claim for the security-alerts activation; otherwise the static config
 	// path applies. A malformed mapping fails startup closed here. A derived
 	// Go reachability scope selects its installation from the remote stored in
 	// its run row.
-	tokenProvider, err := tokenProviderFromEnv(getenv, extensionhost.GoReachabilityInstallationKey(controlStore))
+	tokenProvider, err := tokenProviderFromEnv(getenv, extensionhost.GoReachabilityInstallationKey(runScopeReader))
 	if err != nil {
 		return collector.ClaimedService{}, err
 	}
@@ -154,26 +176,6 @@ func buildClaimedService(
 	carryForward, err := awsCarryForward(
 		config.CollectorKind, getenv, database, config.Manifest.Metadata.ID, instruments, logger, tracer,
 	)
-	if err != nil {
-		return collector.ClaimedService{}, err
-	}
-	// The CoreOnlyReason lift is reserved for the designed enabled path:
-	// the flag is on, the holder is pinned to the verified manifest, and
-	// the routes below (core run reads, fenced committer, cutover grant
-	// re-read) are all bound. Any other URL-set state keeps the refusal
-	// (#8875): the resolver reads workflow_runs rows only core holds.
-	coreOnlyReason := "reads workflow_runs.requested_scope_set from core Postgres for slot scopes"
-	if config.Cutover.enabled {
-		coreOnlyReason = ""
-	}
-	claimStore, err := store.New(context.Background(), store.Options{
-		Service:        "collector-component-extension",
-		Getenv:         getenv,
-		Postgres:       controlStore,
-		CoreOnlyReason: coreOnlyReason,
-		Logger:         logger,
-		Instruments:    instruments,
-	})
 	if err != nil {
 		return collector.ClaimedService{}, err
 	}
@@ -211,17 +213,12 @@ func buildClaimedService(
 		Config:               config.ExtensionConfig,
 		Runner:               runner,
 		MaxExecutionDuration: config.MaxExecutionDuration,
-		// Stay-core carve-out: slot-scope run rows live only in core
-		// Postgres, so the resolver stays bound to controlStore even
-		// when claims flow through the plane client above. The plane
-		// client cannot serve these reads (it has no run-row route),
-		// which keeps a misbinding a compile error, not a wrong
-		// answer at runtime.
-		ScopeQueryResolver: vulnerability.SlotScopeQueryResolver(controlStore),
-		// A Go reachability scope id names no URL, so its commit and remote
-		// reach the component from the same core run row, under the same
-		// carve-out (#10027).
-		DerivedTargetResolver: extensionhost.GoReachabilityTargetResolver(controlStore),
+		// Slot-scope and Go reachability run-row reads follow the selected
+		// claim store: core Postgres on the in-tree path, and workflow.v1
+		// GetRunStatus on the claim-plane cutover path so derived runs
+		// admitted by eshu-derived-planner resolve without shared tables.
+		ScopeQueryResolver:    vulnerability.SlotScopeQueryResolver(runScopeReader),
+		DerivedTargetResolver: extensionhost.GoReachabilityTargetResolver(runScopeReader),
 		// StatusTelemetry turns the extension's SDK status rows into the
 		// eshu_dp_component_extension_* instruments and one bounded log
 		// line per claim result (#8908); an extracted collector emits no
@@ -319,4 +316,27 @@ func newClaimID() string {
 	}
 	next := atomic.AddUint64(&fallbackClaimSequence, 1)
 	return fmt.Sprintf("component-extension-claim-fallback-%d-%d", time.Now().UTC().UnixNano(), next)
+}
+
+type runScopeSetReader interface {
+	GetRunRequestedScopeSet(ctx context.Context, runID string) (string, error)
+}
+
+type claimPlaneRunScopeSetReader struct {
+	client *workflow.ClaimPlaneClient
+}
+
+func (r claimPlaneRunScopeSetReader) GetRunRequestedScopeSet(ctx context.Context, runID string) (string, error) {
+	report, err := r.client.GetRunStatus(ctx, runID)
+	if err != nil {
+		return "", fmt.Errorf("read claim-plane run scope set for %q: %w", runID, err)
+	}
+	return report.Run.RequestedScopeSet, nil
+}
+
+func selectRunScopeSetReader(controlStore runScopeSetReader, claimStore store.Selection) runScopeSetReader {
+	if claimStore.Backend == store.BackendClaimPlane && claimStore.Pinner != nil {
+		return claimPlaneRunScopeSetReader{client: claimStore.Pinner}
+	}
+	return controlStore
 }

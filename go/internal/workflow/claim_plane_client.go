@@ -17,6 +17,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
+// claimPlaneMaxResponseBytes bounds a single HTTP response body read from the
+// workflow claim plane. 16 MiB accommodates large GetRunStatus payloads with
+// JSON-escaped requested_scope_set documents while still bounding memory.
+var claimPlaneMaxResponseBytes int64 = 16 << 20
+
 // Claim-plane client seam (Stage-1b, #8875).
 //
 // ClaimPlaneClient implements ControlStore over the versioned workflow.v1
@@ -132,9 +137,12 @@ func (c *ClaimPlaneClient) roundTrip(
 		return transportOutcome(err), fmt.Errorf("claim-plane %s: do: %w", operation, err)
 	}
 	defer func() { _ = response.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	raw, err := io.ReadAll(io.LimitReader(response.Body, claimPlaneMaxResponseBytes+1))
 	if err != nil {
 		return transportOutcome(err), fmt.Errorf("claim-plane %s: read: %w", operation, err)
+	}
+	if int64(len(raw)) > claimPlaneMaxResponseBytes {
+		return ClaimPlaneOutcomeDecodeError, fmt.Errorf("claim-plane %s: response body exceeded %d bytes", operation, claimPlaneMaxResponseBytes)
 	}
 	if response.StatusCode != http.StatusOK {
 		var envelope claimPlaneEnvelope
@@ -189,12 +197,18 @@ func (e *claimPlaneError) Unwrap() error {
 
 // claimPlaneMapError maps a protocol envelope to a caller error.
 // Fenced-away epochs collapse to ErrClaimRejected so callers keep the
-// in-tree contract: drop the stale item and keep polling.
+// in-tree contract: drop the stale item and keep polling. Run-status
+// not_found envelopes wrap ErrRunNotFound so claim-plane run readers
+// classify missing runs identically to the core Postgres store.
 func claimPlaneMapError(operation string, envelope claimPlaneEnvelope) error {
 	err := &claimPlaneError{operation: operation, code: envelope.Code, message: envelope.Message}
 	switch envelope.Code {
 	case "stale_fence", "lease_expired", "claim_conflict":
 		err.wrapped = ErrClaimRejected
+	case "not_found":
+		if operation == "GetRunStatus" || operation == "GetRunCompleteness" {
+			err.wrapped = ErrRunNotFound
+		}
 	}
 	return err
 }

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,25 +30,27 @@ import (
 // compile error, and TestComponentRequiredFlagNamesAreRegistered covers what
 // the compiler cannot see.
 const (
-	componentHomeFlag                    = "component-home"
-	componentTrustModeFlag               = "trust-mode"
-	componentAllowIDFlag                 = "allow-id"
-	componentAllowPublisherFlag          = "allow-publisher"
-	componentRevokeIDFlag                = "revoke-id"
-	componentRevokePublisherFlag         = "revoke-publisher"
-	componentCosignBinaryFlag            = "cosign-binary"
-	componentProvenanceIdentityFlag      = "provenance-certificate-identity"
-	componentProvenanceIssuerFlag        = "provenance-oidc-issuer"
-	componentProvenancePredicateTypeFlag = "provenance-predicate-type"
-	componentCoreVersionFlag             = "core-version"
-	componentModeFlag                    = "mode"
-	componentClaimsFlag                  = "claims"
-	componentConfigFlag                  = "config"
-	componentJSONFlag                    = "json"
-	componentDryRunFlag                  = "dry-run"
-	componentFixtureFlag                 = "fixture"
-	componentInitOutputFlag              = "output"
-	componentSchemaCheckFlag             = "check"
+	componentHomeFlag                     = "component-home"
+	componentTrustModeFlag                = "trust-mode"
+	componentAllowIDFlag                  = "allow-id"
+	componentAllowPublisherFlag           = "allow-publisher"
+	componentRevokeIDFlag                 = "revoke-id"
+	componentRevokePublisherFlag          = "revoke-publisher"
+	componentCosignBinaryFlag             = "cosign-binary"
+	componentProvenanceIdentityFlag       = "provenance-certificate-identity"
+	componentProvenanceIssuerFlag         = "provenance-oidc-issuer"
+	componentProvenancePredicateTypeFlag  = "provenance-predicate-type"
+	componentCoreVersionFlag              = "core-version"
+	componentModeFlag                     = "mode"
+	componentClaimsFlag                   = "claims"
+	componentConfigFlag                   = "config"
+	componentJSONFlag                     = "json"
+	componentDryRunFlag                   = "dry-run"
+	componentFixtureFlag                  = "fixture"
+	componentInitOutputFlag               = "output"
+	componentSchemaCheckFlag              = "check"
+	componentExportOutFlag                = "out"
+	componentExportStaticInstancesEnvFlag = "static-instances-env"
 
 	componentExtractionReadinessVerboseFlag = "verbose"
 )
@@ -133,6 +136,7 @@ func init() {
 		Args:  cobra.NoArgs,
 		RunE:  runComponentInitCollector,
 	}
+	exportInstancesCmd := newComponentExportInstancesCmd()
 
 	addComponentHomeFlag(inspectCmd)
 	addComponentHomeFlag(verifyCmd)
@@ -165,7 +169,21 @@ func init() {
 	initCollectorCmd.Flags().String(componentInitOutputFlag, "", "Output directory; defaults to ./<component-id>")
 
 	initCmd.AddCommand(initCollectorCmd)
-	componentCmd.AddCommand(initCmd, inspectCmd, verifyCmd, installCmd, listCmd, enableCmd, disableCmd, uninstallCmd, conformCmd)
+	componentCmd.AddCommand(initCmd, inspectCmd, verifyCmd, installCmd, listCmd, enableCmd, disableCmd, uninstallCmd, conformCmd, exportInstancesCmd)
+}
+
+func newComponentExportInstancesCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "export-instances",
+		Short: "Export verified claims-enabled component activations and static instances as workflow.v1 instances JSON",
+		Args:  cobra.NoArgs,
+		RunE:  runComponentExportInstances,
+	}
+	addComponentHomeFlag(cmd)
+	addOptionalTrustFlags(cmd)
+	cmd.Flags().String(componentExportOutFlag, "-", "Output file path for exported workflow.v1 instances JSON (or - for stdout)")
+	cmd.Flags().String(componentExportStaticInstancesEnvFlag, "", "Optional environment variable holding static collector instances JSON to merge")
+	return cmd
 }
 
 func init() {
@@ -366,6 +384,32 @@ func runComponentSchemaVersions(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	return clicomponent.RunSchemaVersions(cmd.OutOrStdout(), asJSON, check)
+}
+
+func runComponentExportInstances(cmd *cobra.Command, _ []string) error {
+	outPath, err := cmd.Flags().GetString(componentExportOutFlag)
+	if err != nil {
+		return err
+	}
+	staticEnv, err := cmd.Flags().GetString(componentExportStaticInstancesEnvFlag)
+	if err != nil {
+		return err
+	}
+	staticJSON := ""
+	if envName := strings.TrimSpace(staticEnv); envName != "" {
+		val, ok := os.LookupEnv(envName)
+		if !ok {
+			return fmt.Errorf("static instances environment variable %q is not set", envName)
+		}
+		staticJSON = val
+	}
+	return clicomponent.RunExportInstances(cmd.OutOrStdout(), clicomponent.ExportInstancesOptions{
+		Home:                componentHomeFromFlags(cmd),
+		Policy:              componentPolicyFromFlags(cmd),
+		StaticInstancesJSON: staticJSON,
+		OutPath:             outPath,
+		ErrWriter:           cmd.ErrOrStderr(),
+	})
 }
 
 func addComponentHomeFlag(cmd *cobra.Command) {
