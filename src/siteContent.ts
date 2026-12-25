@@ -1,5 +1,6 @@
 import { collectorCategories, collectors, readinessLegend } from "./siteContentCollectors";
 import { commandDemos, demoTrace, heroTraces, quickstartTabs } from "./siteContentDemos";
+import { siteFacts } from "./siteContentFacts";
 import {
   architectureDocHref,
   demoDocHref,
@@ -44,6 +45,7 @@ export type {
 
 /** Complete, machine-aligned launch content assembled from focused modules. */
 export const siteContent = {
+  facts: siteFacts,
   nav: [
     { label: "By role", href: "#roles" },
     { label: "Capabilities", href: "#capabilities" },
@@ -116,7 +118,7 @@ export const siteContent = {
       heading: "Open Source",
       links: [
         { label: "eshu-hq/eshu", href: githubHref },
-        { label: "All 31 Repositories", href: repositoriesHref },
+        { label: `All ${siteFacts.productRepos} Product Repositories`, href: repositoriesHref },
         { label: "GitHub Organization", href: orgHref },
         { label: "Security Policy", href: securityHref },
         { label: "MIT License", href: licenseHref },

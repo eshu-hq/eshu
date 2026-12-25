@@ -1,3 +1,4 @@
+import { siteFacts } from "./siteContentFacts";
 import type { CollectorCategory, CollectorItem, ReadinessLegendItem } from "./siteContentTypes";
 
 /** Plain-English legend explaining the four machine-verified collector status badges. */
@@ -36,8 +37,9 @@ export const collectorCategories: readonly ("All" | CollectorCategory)[] = [
 ];
 
 /**
- * All 24 collector lanes tracked in surface-inventory.generated.json.
- * Every collector is strictly read-only and stays off by default until configured.
+ * All tracked intake and collector lanes in surface-inventory.generated.json:
+ * built-in Git/IaC and platform intake lanes plus 19 optional standalone
+ * collectors and 1 experimental Cloudflare collector (off by default).
  */
 export const collectors: readonly CollectorItem[] = [
   {
@@ -45,8 +47,7 @@ export const collectors: readonly CollectorItem[] = [
     lane: "git",
     category: "Core & Intake",
     readiness: "implemented",
-    summary:
-      "Indexes 22 source languages, 9+ IaC formats, lockfiles, CODEOWNERS, Backstage/OpsLevel/Cortex catalogs, and repo docs.",
+    summary: `Built-in intake for ${siteFacts.programmingLanguages} programming languages, config & 9+ IaC formats, lockfiles, CODEOWNERS, Backstage/OpsLevel/Cortex catalogs, and repo docs.`,
   },
   {
     name: "Scanner Worker",

@@ -1,9 +1,25 @@
+// @vitest-environment node
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { siteContent } from "./siteContent";
+
+function readRepoFile(relativePath: string): string {
+  return readFileSync(resolve(__dirname, "..", relativePath), "utf8");
+}
+
+function readPngDimensions(relativePath: string): { width: number; height: number } {
+  const buf = readFileSync(resolve(__dirname, "..", relativePath));
+  const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  expect(buf.subarray(0, 8).equals(pngSignature)).toBe(true);
+  expect(buf.subarray(12, 16).toString("ascii")).toBe("IHDR");
+  return {
+    width: buf.readUInt32BE(16),
+    height: buf.readUInt32BE(20),
+  };
+}
 
 describe("siteContent", () => {
   it("exposes accurate launch positioning, primary CTAs, and zero internal links", () => {
@@ -21,8 +37,37 @@ describe("siteContent", () => {
 
     const serialized = JSON.stringify(siteContent);
     expect(serialized).not.toContain("docs/internal/");
-    expect(serialized).not.toContain("147 MCP tools");
-    expect(serialized).not.toContain("147 tools");
+    expect(serialized).toContain("eshu-api");
+    expect(serialized).toContain("eshu-mcp");
+    expect(serialized).toContain("eshu-cli");
+  });
+
+  it("blocks stale counts and pre-decoupling phrasing across index.html, siteContent, and PlatformSections", () => {
+    const indexHtml = readRepoFile("index.html");
+    const platformSections = readRepoFile("src/PlatformSections.tsx");
+    const combined = `${indexHtml}\n${JSON.stringify(siteContent)}\n${platformSections}`;
+
+    for (const stale of [
+      "173",
+      "147 MCP tools",
+      "147 tools",
+      "42 Console",
+      "42-page Console",
+      "42 product & admin pages",
+      "31 repositories",
+      "31 Repositories",
+      "31-repo",
+      "31 org repos",
+      "31 microservices",
+      "24 collectors",
+      "24 read-only collector",
+      "22 languages",
+      "22 langs",
+      "22 source languages",
+      "One core stack",
+    ]) {
+      expect(combined, `stale reference found: ${stale}`).not.toContain(stale);
+    }
   });
 
   it("does not include named vendor comparisons", () => {
@@ -40,19 +85,63 @@ describe("siteContent", () => {
     }
   });
 
-  it("matches verified platform surface counts, readiness legend, and all 24 collector lanes", () => {
+  it("matches single-source-of-truth facts against repo ground truth and index.html metadata", () => {
+    const { facts } = siteContent;
     const metricsByLabel = Object.fromEntries(siteContent.metrics.map((m) => [m.label, m.value]));
-    expect(metricsByLabel["Read-only MCP tools"]).toBe("173");
-    expect(metricsByLabel["HTTP API routes"]).toBe("281");
-    expect(metricsByLabel["Correlation pipelines"]).toBe("88");
-    expect(metricsByLabel["Console UI pages"]).toBe("42");
-    expect(metricsByLabel["Source languages"]).toBe("22");
-    expect(metricsByLabel["Read-only collectors"]).toBe("24");
+
+    const surfaceInventory = JSON.parse(
+      readRepoFile("go/internal/capabilitycatalog/data/surface-inventory.generated.json"),
+    ) as { surfaces: Array<{ category: string; name: string }> };
+    const catalog = JSON.parse(
+      readRepoFile("go/internal/capabilitycatalog/data/catalog.generated.json"),
+    ) as { entries: unknown[] };
+    const appRoutePathsSrc = readRepoFile("apps/console/src/appRoutePaths.ts");
+    const appRouteCount = [...appRoutePathsSrc.matchAll(/^\s+[a-zA-Z0-9_]+:\s*"/gm)].length;
+    const repositoriesDoc = readRepoFile("REPOSITORIES.md");
+    const readmeDoc = readRepoFile("README.md");
+
+    const apiRouteCount = surfaceInventory.surfaces.filter(
+      (s) => s.category === "api_route",
+    ).length;
+    const reducerDomainCount = surfaceInventory.surfaces.filter(
+      (s) => s.category === "reducer_domain",
+    ).length;
+    const cliCommandCount = surfaceInventory.surfaces.filter(
+      (s) => s.category === "command",
+    ).length;
+    const inventoryCollectorLanes = surfaceInventory.surfaces
+      .filter((s) => s.category === "collector")
+      .map((s) => s.name)
+      .sort();
+
+    expect(facts.mcpToolsRegistered).toBe(228);
+    expect(facts.mcpToolsProductionProfile).toBe(224);
+    expect(readmeDoc).toContain(`${facts.mcpToolsRegistered}-tool registry`);
+    expect(readmeDoc).toContain(`${facts.mcpToolsProductionProfile}`);
+
+    expect(facts.httpApiRoutes).toBe(apiRouteCount);
+    expect(facts.correlationPipelines).toBe(reducerDomainCount);
+    expect(facts.consolePages).toBe(appRouteCount);
+    expect(facts.programmingLanguages).toBe(20);
+    expect(facts.optionalStandaloneCollectors).toBe(19);
+    expect(facts.experimentalCollectors).toBe(1);
+    expect(facts.productRepos).toBe(33);
+    expect(facts.orgRepos).toBe(38);
+    expect(facts.verifiedCapabilities).toBe(catalog.entries.length);
+    expect(facts.cliCommandFamilies).toBe(cliCommandCount);
+
+    expect(repositoriesDoc).toContain(`${facts.productRepos} product repositories`);
+    expect(repositoriesDoc).toContain(`for ${facts.orgRepos} in total`);
+
+    expect(metricsByLabel["Read-only MCP tools"]).toBe(String(facts.mcpToolsRegistered));
+    expect(metricsByLabel["HTTP API routes"]).toBe(String(facts.httpApiRoutes));
+    expect(metricsByLabel["Correlation pipelines"]).toBe(String(facts.correlationPipelines));
+    expect(metricsByLabel["Console UI pages"]).toBe(String(facts.consolePages));
+    expect(metricsByLabel["Programming languages"]).toBe(String(facts.programmingLanguages));
+    expect(metricsByLabel["Optional collectors"]).toBe(String(facts.optionalStandaloneCollectors));
 
     expect(siteContent.readinessLegend).toHaveLength(4);
-    expect(siteContent.collectors).toHaveLength(24);
-    const lanes = new Set(siteContent.collectors.map((c) => c.lane));
-    expect(lanes.size).toBe(24);
+    expect(siteContent.collectors.map((c) => c.lane).sort()).toEqual(inventoryCollectorLanes);
     const cloudflare = siteContent.collectors.find((c) => c.lane === "cloudflare");
     expect(cloudflare).toMatchObject({
       category: "Cloud & IaC",
@@ -60,28 +149,63 @@ describe("siteContent", () => {
       readiness: "gated",
     });
 
-    const indexHtml = readFileSync(resolve(__dirname, "..", "index.html"), "utf8");
-    expect(indexHtml).toContain(`${siteContent.collectors.length} read-only collector lanes`);
-
-    const surfaceInventory = JSON.parse(
-      readFileSync(
-        resolve(
-          __dirname,
-          "..",
-          "go/internal/capabilitycatalog/data/surface-inventory.generated.json",
-        ),
-        "utf8",
-      ),
-    ) as { surfaces: Array<{ category: string; name: string }> };
-    const inventoryCollectorLanes = surfaceInventory.surfaces
-      .filter((s) => s.category === "collector")
-      .map((s) => s.name)
-      .sort();
-    expect(siteContent.collectors.map((c) => c.lane).sort()).toEqual(inventoryCollectorLanes);
-    expect(metricsByLabel["Read-only collectors"]).toBe(String(inventoryCollectorLanes.length));
-    expect(siteContent.pipeline[0]?.label).toBe(
-      `Sources & ${inventoryCollectorLanes.length} collectors`,
+    const indexHtml = readRepoFile("index.html");
+    const normalizedHtml = indexHtml.replace(/\s+/g, " ");
+    expect(normalizedHtml).toContain(`<title>${facts.pageTitle}</title>`);
+    expect(normalizedHtml).toContain(`name="description" content="${facts.metaDescription}"`);
+    expect(normalizedHtml).toContain(`<link rel="canonical" href="${facts.canonicalUrl}" />`);
+    expect(normalizedHtml).toContain('<meta property="og:type" content="website" />');
+    expect(normalizedHtml).toContain(`<meta property="og:url" content="${facts.canonicalUrl}" />`);
+    expect(normalizedHtml).toContain(
+      `<meta property="og:site_name" content="${facts.siteName}" />`,
     );
+    expect(normalizedHtml).toContain(`<meta property="og:title" content="${facts.ogTitle}" />`);
+    expect(normalizedHtml).toContain(
+      `<meta property="og:description" content="${facts.ogDescription}" />`,
+    );
+    expect(normalizedHtml).toContain(
+      `<meta property="og:image" content="${facts.socialPreviewUrl}" />`,
+    );
+    expect(normalizedHtml).toContain(
+      `<meta property="og:image:width" content="${facts.socialPreviewWidth}" />`,
+    );
+    expect(normalizedHtml).toContain(
+      `<meta property="og:image:height" content="${facts.socialPreviewHeight}" />`,
+    );
+    expect(normalizedHtml).toContain(
+      `<meta property="og:image:alt" content="${facts.socialPreviewAlt}" />`,
+    );
+    expect(normalizedHtml).toContain('<meta name="twitter:card" content="summary_large_image" />');
+    expect(normalizedHtml).toContain(`<meta name="twitter:title" content="${facts.ogTitle}" />`);
+    expect(normalizedHtml).toContain(
+      `<meta name="twitter:description" content="${facts.ogDescription}" />`,
+    );
+    expect(normalizedHtml).toContain(
+      `<meta name="twitter:image" content="${facts.socialPreviewUrl}" />`,
+    );
+    expect(normalizedHtml).toContain('<link rel="icon" href="/favicon.ico"');
+  });
+
+  it("ships crawlable robots.txt, sitemap.xml, favicon.ico, and exact 1200x630 social preview PNG", () => {
+    const { facts } = siteContent;
+    const robots = readRepoFile("public/robots.txt");
+    expect(robots).toContain("User-agent: *");
+    expect(robots).toContain("Allow: /");
+    expect(robots).toContain(`Sitemap: ${facts.siteUrl}/sitemap.xml`);
+
+    const sitemap = readRepoFile("public/sitemap.xml");
+    expect(sitemap).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
+    expect(sitemap).toContain(`<loc>${facts.canonicalUrl}</loc>`);
+    expect(sitemap).toContain(`<loc>${facts.docsSiteUrl}</loc>`);
+
+    const favicon = readFileSync(resolve(__dirname, "..", "public/favicon.ico"));
+    expect(favicon.subarray(0, 4).equals(Buffer.from([0x00, 0x00, 0x01, 0x00]))).toBe(true);
+
+    const dimensions = readPngDimensions("public/brand/eshu-social-preview-1200x630.png");
+    expect(dimensions).toEqual({
+      width: facts.socialPreviewWidth,
+      height: facts.socialPreviewHeight,
+    });
   });
 
   it("includes organizational roles, rollout phases, Day-2 ops facts, and valid hero traces", () => {

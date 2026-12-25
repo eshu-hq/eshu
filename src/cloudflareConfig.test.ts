@@ -5,7 +5,7 @@
 // for filesystem assertions and was observed to leave node:path helpers such as
 // `join` unresolved on drifted installs (#3104). Pin this file to the node
 // environment so it always runs against real Node globals.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -28,6 +28,12 @@ describe("Cloudflare Pages configuration", () => {
 
     expect(wranglerConfig).toContain('"pages_build_output_dir": "./site-dist"');
     expect(wranglerConfig).not.toMatch(/^\s*"main"\s*:/m);
+  });
+
+  it("ships static robots.txt, sitemap.xml, and favicon.ico under public/ so Pages serves them directly instead of SPA fallback", () => {
+    for (const relPath of ["public/robots.txt", "public/sitemap.xml", "public/favicon.ico"]) {
+      expect(existsSync(join(process.cwd(), relPath)), `missing ${relPath}`).toBe(true);
+    }
   });
 
   it("documents that Workers Builds are not part of the release gate", () => {

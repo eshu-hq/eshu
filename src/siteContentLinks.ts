@@ -1,7 +1,7 @@
 /** Primary GitHub repository for Eshu core and docs. */
 export const githubHref = "https://github.com/eshu-hq/eshu";
 
-/** GitHub organization holding all 31 Eshu repositories. */
+/** GitHub organization holding all 33 product (38 total) Eshu repositories. */
 export const orgHref = "https://github.com/eshu-hq";
 
 /** Deployment repository holding Helm charts, Docker Compose, and GitOps examples. */
@@ -13,7 +13,7 @@ export const deployHref = "https://github.com/eshu-hq/eshu-deploy";
  */
 export const docsHref = "https://github.com/eshu-hq/eshu/blob/main/docs/public/index.md";
 
-/** Repository map covering core, satellites, workers, and 19 collectors. */
+/** Repository map covering core, satellites, workers, and 19 optional + 1 experimental collectors. */
 export const repositoriesHref = "https://github.com/eshu-hq/eshu/blob/main/REPOSITORIES.md";
 
 /** Demo mode guide (zero-credential synthetic organization). */
