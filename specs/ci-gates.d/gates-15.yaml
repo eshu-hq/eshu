@@ -520,7 +520,6 @@ gates:
       - "scripts/ci/resolve-image-scan-ref.sh"
       - "scripts/test-resolve-image-scan-ref.sh"
       - "scripts/test-build-release-transitive-skip.py"
-      - "scripts/lib/gha_if_eval.py"
     # #9621: the machine-readable file classes whose changes can alter the
     # regenerated ci-gates.md. The drift check fails when no trigger matches
     # one.
@@ -593,7 +592,6 @@ gates:
       - "scripts/ci/resolve-image-scan-ref.sh"
       - "scripts/test-resolve-image-scan-ref.sh"
       - "scripts/test-build-release-transitive-skip.py"
-      - "scripts/lib/gha_if_eval.py"
     local:
       command: "bash scripts/verify-ci-gates-registry.sh --drift"
       pre_push: floor

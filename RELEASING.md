@@ -21,13 +21,14 @@ binaries and stages a *draft* release, while `Publish Image`
 SBOM and publishes the release.
 
 No image or release publishes without a person approving it on GitHub
-([#12181](https://github.com/eshu-hq/eshu/issues/12181)). On a `v*` tag push,
-and on a manual `workflow_dispatch` run that targets a `v*` tag with
-`mode=release`, the `release-approval` job in `docker-publish.yml` requests
-the `release-publish` GitHub Environment, whose required reviewer must
-approve before any publish job (image, mock, and console pushes, moving-tag
-promotion, SBOM attach and release publication) may run. A rejected approval
-fails the publish jobs closed and the draft release stays a draft.
+([#12181](https://github.com/eshu-hq/eshu/issues/12181)). On a tag push,
+and on a manual `workflow_dispatch` run that targets any tag (including a
+bare-semver tag like `1.2.3`) with `mode=release`, the `release-approval`
+job in `docker-publish.yml` requests the `release-publish` GitHub
+Environment, whose required reviewer must approve before any publish job
+(image, mock, and console pushes, moving-tag promotion, SBOM attach and
+release publication) may run. A rejected approval fails the publish jobs
+closed and the draft release stays a draft.
 
 To approve, open the `Publish Image` run for the tag, review the pending
 deployment, and approve it. The approval wait consumes no CI minutes; GitHub

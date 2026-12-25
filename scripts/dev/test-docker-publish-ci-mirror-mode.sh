@@ -45,7 +45,7 @@ job_condition() {
 expected_release_condition() {
   local guard="github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release')"
   # #12181: every publish job runs only when nothing failed, nothing was
-  # cancelled, and the release-approval gate succeeded (v* tag run, human
+  # cancelled, and the release-approval gate succeeded (tag run, human
   # approved) or skipped (non-tag run, which needs no approval). The status
   # functions also defeat the implicit success() wrap, so the skipped gate
   # on non-tag runs lets the existing guard decide.
@@ -55,7 +55,7 @@ expected_release_condition() {
       printf '${{ %s }}\n' "${guard}"
       ;;
     release-approval)
-      printf '${{ startsWith(github.ref, '\''refs/tags/v'\'') && (github.event_name == '\''push'\'' || (github.event_name == '\''workflow_dispatch'\'' && inputs.mode == '\''release'\'')) }}\n'
+      printf '${{ startsWith(github.ref, '\''refs/tags/'\'') && (github.event_name == '\''push'\'' || (github.event_name == '\''workflow_dispatch'\'' && inputs.mode == '\''release'\'')) }}\n'
       ;;
     verify-satellite-gates)
       printf '${{ %s && needs.changes.outputs.satellites == '\''true'\'' }}\n' "${guard}"

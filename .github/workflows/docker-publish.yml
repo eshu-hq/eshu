@@ -73,17 +73,17 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BEFORE_SHA: ${{ github.event.before }}
         run: bash scripts/ci/select-docker-publish-lanes.sh
-  # #12181: human approval gate for v* tag publishes. This job runs on v*
-  # tag pushes and on workflow_dispatch runs that target a v* tag with
-  # mode=release, where the release-publish environment's required reviewer
-  # must approve before it succeeds. Every publish job below needs it and
-  # runs only when it succeeded (tag run, approved) or skipped (non-tag
-  # run, which needs no approval), so a rejected or expired approval fails
-  # the publish jobs closed. The approval wait does not count against
-  # timeout-minutes (execution only); GitHub cancels the run when nobody
-  # approves within 30 days.
+  # #12181: human approval gate for tag publishes. This job runs on tag
+  # pushes and on workflow_dispatch runs that target a tag (v-prefixed or
+  # bare semver) with mode=release, where the release-publish environment's
+  # required reviewer must approve before it succeeds. Every publish job
+  # below needs it and runs only when it succeeded (tag run, approved) or
+  # skipped (non-tag run, which needs no approval), so a rejected or expired
+  # approval fails the publish jobs closed. The approval wait does not count
+  # against timeout-minutes (execution only); GitHub cancels the run when
+  # nobody approves within 30 days.
   release-approval:
-    if: ${{ startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) }}
+    if: ${{ startsWith(github.ref, 'refs/tags/') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) }}
     timeout-minutes: 5
     runs-on: ubuntu-24.04
     permissions:
@@ -192,7 +192,7 @@ jobs:
             ${{ steps.pins.outputs.extra_args }} \
             .
   build-and-push-image:
-    # #12181: on v* tag pushes this job waits for release-approval; see that job.
+    # #12181: on tag pushes this job waits for release-approval; see that job.
     needs: [changes, release-approval]
     if: ${{ !failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' }}
     env:
@@ -349,7 +349,7 @@ jobs:
   # metadata-action, no moving or semver tags — and there is no
   # cosign/SBOM/promote tail: these are test fixtures, not release artifacts.
   build-and-push-mock-images:
-    # #12181: on v* tag pushes this job waits for release-approval; see that job.
+    # #12181: on tag pushes this job waits for release-approval; see that job.
     needs: [changes, release-approval]
     if: ${{ !failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.mocks == 'true' }}
     env:
@@ -436,7 +436,7 @@ jobs:
   # (go/cmd/console) on FROM scratch. Tags are eshu-hq/eshu-console:sha-<SHA>
   # so deployments pin immutable digests and trivy-image resolves tag_style=sha.
   build-and-push-console-image:
-    # #12181: on v* tag pushes this job waits for release-approval; see that job.
+    # #12181: on tag pushes this job waits for release-approval; see that job.
     needs: [changes, release-approval]
     if: ${{ !failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.console == 'true' }}
     env:
@@ -504,7 +504,7 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
   promote-moving-tags:
-    # #12181: on v* tag pushes this job waits for release-approval; see that job.
+    # #12181: on tag pushes this job waits for release-approval; see that job.
     needs: [changes, build-and-push-image, release-approval]
     if: ${{ !failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') }}
     timeout-minutes: 10
@@ -609,7 +609,7 @@ jobs:
   # attaches the SBOM, verifies every asset, then publishes (eshu#12715).
   attach-release-sbom:
     name: Publish Release (attach image SBOM)
-    # #12181: on v* tag pushes this job waits for release-approval; see that job.
+    # #12181: on tag pushes this job waits for release-approval; see that job.
     needs: [changes, build-and-push-image, release-approval]
     if: ${{ !failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && github.ref_type == 'tag' }}
     # Covers the 30-minute wait for build.yml's draft in release-publish.sh.
