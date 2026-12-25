@@ -82,10 +82,14 @@ hosted documentation ingestion until a reviewed extractor slice enables them.
   media type alone (the part before the first `;` or `,`): the parameters
   of an inert media type are never read, so a later `data:` token is always
   found, and an active media type then splits on the first `,` regardless
-  of quotes (Fetch Standard), so whitespace after `;` stays in the header
-  but an unclosed quote cannot hide the payload comma. Whitespace
-  immediately after `data:` stays benign prose, and slash-less labels such
-  as `html_report` are not media types. An omitted media type
+  of quotes or `<`, `>`, and C0/`0x7f` bytes in parameters (Fetch
+  Standard), so whitespace after `;` stays in the header but an unclosed
+  quote cannot hide the payload comma. Leading HTTP whitespace (space or
+  tab) immediately after `data:` is stripped before the media type is read
+  (MIME Sniffing): an explicit active MIME type after it fails closed,
+  while prose or an empty media type after it (`data: , foo`,
+  `data: ;base64,ignored`) stays benign, and slash-less labels such as
+  `html_report` are not media types. An omitted media type
   (`data:,...`, `data:;base64,...`) fails closed rather than relying on
   the RFC 2397 `text/plain` default; explicitly inert types such as
   `image/png` and `text/plain` stay benign in the text scan.

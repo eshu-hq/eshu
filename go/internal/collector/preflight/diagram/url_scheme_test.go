@@ -36,6 +36,20 @@ func TestHasActiveDataURLRFC2397Headers(t *testing.T) {
 		`data:,PHNjcmlwdD4=`,
 		`data:;base64,PHNjcmlwdD4=`,
 		`data: ;base64,ignored data:text/html,blocked`,
+		// NF4: '<', '>', and C0/0x7f bytes inside parameters do not
+		// stop Fetch from splitting an active data: URL on the first ','.
+		`data:text/html;a="<";base64,PHNjcmlwdD4=`,
+		`data:text/html;a="<",<img src=x onerror=alert(1)>`,
+		`data:text/html;a=">";base64,PHNjcmlwdD4=`,
+		"data:text/html;a=\x01;base64,PHNjcmlwdD4=",
+		"data:text/html;a=\x7f;base64,PHNjcmlwdD4=",
+		// NF5: MIME Sniffing strips leading HTTP whitespace after
+		// data:, so an explicit active MIME type there fails closed.
+		`data: text/html;base64,PHNjcmlwdD4=`,
+		`data: image/svg+xml;base64,PHN2Zz4=`,
+		"data:\ttext/html,blocked",
+		`data:  text/html ;base64,PHNjcmlwdD4=`,
+		`data: text/html ;base64,PHNjcmlwdD4=`,
 	}
 	for _, in := range active {
 		if !hasActiveDataURL(strings.ToLower(in)) {
@@ -65,6 +79,16 @@ func TestHasActiveDataURLRFC2397Headers(t *testing.T) {
 		// fallback must not flag them.
 		`data:html_report, v2`,
 		`data:script_step, init`,
+		// NF5: leading whitespace followed by prose, an empty media
+		// type, or an explicit inert MIME type stays benign.
+		`data: value, metadata: owner`,
+		`data: html_report, v2`,
+		`data: , foo`,
+		`data: ;base64,ignored`,
+		`data: ; base64, ignored`,
+		`data: image/png;base64,iVBORw0KGgo=`,
+		`data: text/plain,hello`,
+		`data: `,
 	}
 	for _, in := range benign {
 		if hasActiveDataURL(strings.ToLower(in)) {
@@ -86,6 +110,10 @@ func TestHasActiveDataURLLinearOnAdversarialInput(t *testing.T) {
 		// NF1: an unclosed quote must not suppress the payload comma
 		// search or make each candidate rescan the tail.
 		"repeated_unclosed_quote": strings.Repeat(`data:text/html;a="`, 32768),
+		// NF4/NF5: nested data: backtracks must advance monotonically.
+		"repeated_nested_data":          strings.Repeat("data:foo=data:", 32768),
+		"repeated_spaced_nested_data":   strings.Repeat("data: foo=data:", 32768),
+		"repeated_spaced_empty_headers": strings.Repeat("data: ;", 32768),
 	}
 	for name, in := range inputs {
 		start := time.Now()
@@ -260,6 +288,70 @@ func TestPreflightBlocksSwallowedActiveDataURLs(t *testing.T) {
 				t.Fatalf("result = %#v, want unsafe with active content", result)
 			}
 			assertWarning(t, result, WarningUnsupportedActiveContent)
+		})
+	}
+}
+
+// NF4: '<', '>', and C0 bytes inside the parameters of an active data:
+// URL do not prevent Fetch from splitting on the first ','; NF5: leading
+// HTTP whitespace after data: is stripped before MIME parsing, so an
+// explicit active MIME type after it executes in browsers.
+func TestPreflightBlocksParamTerminatorAndSpacedDataURLs(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct{ name, sourceName, body string }{
+		{"excalidraw_param_lt_base64", "a.excalidraw", `{"elements":[{"link":"data:text/html;a=\"<\";base64,PHNjcmlwdD4="}]}`},
+		{"excalidraw_param_lt_markup", "a.excalidraw", `{"elements":[{"link":"data:text/html;a=\"<\",<img src=x onerror=alert(1)>"}]}`},
+		{"excalidraw_param_gt_base64", "a.excalidraw", `{"elements":[{"link":"data:text/html;a=\">\";base64,PHNjcmlwdD4="}]}`},
+		{"excalidraw_param_c0_base64", "a.excalidraw", `{"elements":[{"link":"data:text/html;a=\u0001;base64,PHNjcmlwdD4="}]}`},
+		{"svg_animate_values_param_lt_entity", "a.svg", `<svg><a href="x"><animate attributeName="href" values="data:text/html;a=&lt;;base64,PHNjcmlwdD4="/></a></svg>`},
+		{"mermaid_click_param_c0", "a.mmd", "flowchart LR\nA[api]-->B[db]\nclick A \"data:text/html;a=\x01;base64,PHNjcmlwdD4=\"\n"},
+		{"excalidraw_spaced_html", "a.excalidraw", `{"elements":[{"link":"data: text/html;base64,PHNjcmlwdD4="}]}`},
+		{"excalidraw_spaced_svg", "a.excalidraw", `{"elements":[{"link":"data: image/svg+xml;base64,PHN2Zz4="}]}`},
+		{"mermaid_click_spaced_html", "a.mmd", "flowchart LR\nA[api]-->B[db]\nclick A \"data: text/html;base64,PHNjcmlwdD4=\"\n"},
+		{"svg_animate_values_spaced_svg", "a.svg", `<svg><a href="x"><animate attributeName="href" values="data: image/svg+xml;base64,PHN2Zz4="/></a></svg>`},
+	}
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			result, err := Preflight(context.Background(), tt.sourceName,
+				bytes.NewReader([]byte(tt.body)), int64(len(tt.body)), Options{})
+			if err != nil {
+				t.Fatalf("Preflight() error = %v, want nil", err)
+			}
+			if result.Safe || result.ActiveContentCount == 0 {
+				t.Fatalf("result = %#v, want unsafe with active content", result)
+			}
+			assertWarning(t, result, WarningUnsupportedActiveContent)
+		})
+	}
+}
+
+// NF5: leading whitespace after data: followed only by prose or an empty
+// media type is not an executable data: URL and must stay safe through
+// the production Preflight path.
+func TestPreflightSpacedBenignDataLabelsStaySafe(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct{ name, sourceName, body string }{
+		{"plantuml_spaced_value_metadata", "a.puml", "@startuml\nnote right: data: value, metadata: owner\ncomponent API\n@enduml\n"},
+		{"excalidraw_spaced_empty_comma", "a.excalidraw", `{"type":"excalidraw","elements":[{"type":"text","text":"data: , foo"}],"appState":{}}`},
+		{"excalidraw_spaced_empty_semicolon", "a.excalidraw", `{"type":"excalidraw","elements":[{"type":"text","text":"data: ;base64,ignored"}],"appState":{}}`},
+		{"mermaid_spaced_html_report", "a.mmd", "flowchart LR\nA[data: html_report, v2]-->B[db]\n"},
+	}
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			result, err := Preflight(context.Background(), tt.sourceName,
+				bytes.NewReader([]byte(tt.body)), int64(len(tt.body)), Options{})
+			if err != nil {
+				t.Fatalf("Preflight() error = %v, want nil", err)
+			}
+			if !result.Safe || result.ActiveContentCount != 0 {
+				t.Fatalf("result = %#v, want safe for benign spaced data label", result)
+			}
 		})
 	}
 }
