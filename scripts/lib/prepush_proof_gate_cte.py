@@ -2,6 +2,7 @@
 # Copyright (c) 2025-2026 eshu-hq
 """Removed-SQL-CTE comment stripping and single-word test reference matching."""
 
+import posixpath
 import re
 
 _RE_BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
@@ -152,3 +153,35 @@ def match_removed_cte_hit(repo_dir, path, lineno, ident, content, file_cache, sh
     if not prev:
         return False
     return matches_removed_cte_ref(ident, content, context="\n".join(reversed(prev)))
+
+
+def cte_applies_to_test(test_path, source_files, live_files):
+    """Return True when a removed CTE from source_files must be checked against test_path.
+
+    Any CTE removed from a still-existing file (present in live_files) is checked
+    repo-wide across all untouched *_test.go files. A CTE removed exclusively from
+    wholly deleted file(s) is checked only against untouched *_test.go files in
+    the deleted file(s)' own directory/package, avoiding cross-package false
+    positives when a retired package is wholly deleted while still failing closed
+    if a stale test remains in the deleted file's directory.
+    """
+    if any(src in live_files for src in source_files):
+        return True
+    test_dir = posixpath.dirname(test_path)
+    return any(posixpath.dirname(src) == test_dir for src in source_files)
+
+
+def cte_grep_pathspecs(removed_ctes, live_files):
+    """Return git grep pathspecs covering every *_test.go that cte_applies_to_test can match."""
+    dirs = set()
+    for srcs in removed_ctes.values():
+        if any(src in live_files for src in srcs):
+            return ["*_test.go"]
+        for src in srcs:
+            d = posixpath.dirname(src)
+            if not d:
+                return ["*_test.go"]
+            dirs.add(f"{d}/*_test.go")
+    if not dirs or len(dirs) > 100:
+        return ["*_test.go"]
+    return sorted(dirs)

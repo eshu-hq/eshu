@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/apicontract"
 )
 
 func TestInstallNornicDBCopiesVerifiedBinary(t *testing.T) {
@@ -455,4 +457,33 @@ func TestNilVersionReaderIsRejectedBeforeAnyWork(t *testing.T) {
 			t.Fatalf("ManagedBinaryIfPresent() error = %q, want it to name the missing VersionReader", err.Error())
 		}
 	})
+}
+
+func TestInstallRecordsAPIContractGraphBackend(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test uses a Unix executable script")
+	}
+
+	t.Setenv("ESHU_HOME", t.TempDir())
+	source := writeFakeNornicDBBinary(t, "NornicDB v1.0.42\n")
+	wantBackend := string(apicontract.GraphBackendNornicDB)
+
+	installed, err := Install(Options{From: source, ReadVersion: execNornicDBVersion})
+	if err != nil {
+		t.Fatalf("Install() error = %v", err)
+	}
+	if installed.Backend != wantBackend {
+		t.Fatalf("Result.Backend = %q, want %q", installed.Backend, wantBackend)
+	}
+	raw, err := os.ReadFile(installed.ManifestPath)
+	if err != nil {
+		t.Fatalf("os.ReadFile(manifest) error = %v", err)
+	}
+	var manifest installManifest
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatalf("json.Unmarshal(manifest) error = %v", err)
+	}
+	if manifest.Backend != wantBackend {
+		t.Fatalf("manifest.Backend = %q, want %q", manifest.Backend, wantBackend)
+	}
 }

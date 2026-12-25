@@ -162,6 +162,66 @@ EOF
   assert_contains "HEAD CTE definition scan: git cat-file --batch: simulated cat-file failure" "${out}"
 }
 
+# RED CTE-6: deleting a .go file containing CTE foo_rows while an untouched
+# *_test.go in the SAME directory references foo_rows MUST STILL FAIL
+# removed-sql-refs.
+test_red_deleted_file_cte_same_dir_stale_test_blocks() {
+  local dir="${tmp_root}/red-cte-deleted-same-dir" out="${tmp_root}/red-cte-deleted-same-dir.out"
+  init_fixture_repo "${dir}"
+  cte_fixture_base_file "${dir}" "go/internal/storage/postgres/deleted_query.go" \
+    'package postgres
+const deletedQuery = `
+WITH foo_rows AS (
+  SELECT id FROM claims
+)
+SELECT id FROM foo_rows
+`'
+  cte_fixture_base_file "${dir}" "go/internal/storage/postgres/deleted_query_test.go" \
+    'package postgres
+import "testing"
+func TestDeletedQueryMentionsFooRows(t *testing.T) { _ = "foo_rows" }'
+  rm -f "${dir}/go/internal/storage/postgres/deleted_query.go"
+  git_in "${dir}" add -A
+  git_in "${dir}" commit -q -m "delete deleted_query.go leaving stale same-dir test"
+  expect_fail "${dir}" "${out}" "deleted file CTE still referenced by same-dir test" \
+    "[FAIL] removed-sql-refs (requirement: live-postgres)" \
+    "go/internal/storage/postgres/deleted_query_test.go" "foo_rows"
+}
+
+# GREEN CTE-7: wholly deleting a retired package directory (.go + its tests)
+# containing CTE package_registry must NOT false-positive on an untouched
+# *_test.go in a different package (sdk/go/factschema/schema_gen_test.go).
+test_green_deleted_package_cte_does_not_flag_other_package_test() {
+  local dir="${tmp_root}/green-cte-deleted-pkg" out="${tmp_root}/green-cte-deleted-pkg.out"
+  init_fixture_repo "${dir}"
+  mkdir -p "${dir}/go/internal/query/supply" "${dir}/sdk/go/factschema"
+  cte_fixture_base_file "${dir}" "go/internal/query/supply/readiness_query.go" \
+    'package supply
+const readinessQuery = `
+WITH package_registry AS (
+  SELECT id FROM packages
+)
+SELECT id FROM package_registry
+`'
+  cte_fixture_base_file "${dir}" "go/internal/query/supply/readiness_query_test.go" \
+    'package supply
+import "testing"
+func TestReadinessQuery(t *testing.T) { _ = "package_registry" }'
+  cte_fixture_base_file "${dir}" "sdk/go/factschema/schema_gen_test.go" \
+    'package factschema
+import "testing"
+func TestSchemaMentionsPackageRegistry(t *testing.T) { _ = "package_registry" }'
+  rm -rf "${dir}/go/internal/query/supply"
+  git_in "${dir}" add -A
+  git_in "${dir}" commit -q -m "retire entire go/internal/query/supply package"
+  if ! run_gate "${dir}" "${out}"; then
+    echo "test-prepush-proof-gate: expected whole-package deletion not to flag unrelated package test" >&2
+    sed -n '1,120p' "${out}" >&2
+    exit 1
+  fi
+  assert_contains "prepush-proof-gate: PASS" "${out}"
+}
+
 run_cte_still_defined_suite() {
   test_green_removed_cte_still_defined_elsewhere
   test_green_removed_cte_still_defined_in_sql
@@ -170,4 +230,6 @@ run_cte_still_defined_suite() {
   test_red_removed_cte_only_in_test_file
   test_red_removed_cte_only_in_worktree
   test_red_head_cte_cat_file_failure_fails_closed
+  test_red_deleted_file_cte_same_dir_stale_test_blocks
+  test_green_deleted_package_cte_does_not_flag_other_package_test
 }
