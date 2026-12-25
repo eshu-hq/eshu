@@ -69,14 +69,18 @@ Start here and adjust from measurements:
 The local Compose stack in
 [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) runs about ten containers:
 Postgres, the graph store, schema and bootstrap jobs, the API, a headless core
-lifecycle process, the MCP server, the ingester, the workflow coordinator, the
-resolution engine, and the projector. The Neo4j variant
+lifecycle process, the MCP server, the ingester, the resolution engine, and the
+projector. The workflow coordinator is profile-gated in Compose: it runs as the
+standalone `eshu-workflow` runtime only when you enable its profile. The Neo4j
+variant
 (`compose/docker-compose.neo4j.yml`) starts Neo4j with a 512 MiB heap and a
 512 MiB page cache by default (configurable via the Neo4j memory overrides in
 [Compose test environment variables](../reference/environment-compose-tests.md)).
 
-No minimum laptop size has been measured and published. Give Docker Desktop as
-much memory as you can spare, index a handful of repositories first, and
+No minimum laptop size has been measured and published. The
+[Kubernetes prerequisites](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/prerequisites.md)
+guide suggests `2–4` vCPU and `8–16 GiB` of RAM in total for laptop evaluation,
+so give Docker Desktop in that range, index a handful of repositories first, and
 watch `docker stats` while the first index runs. The first start also builds
 every image from source, which needs several gigabytes of free disk for the Go
 build cache and image layers.

@@ -30,6 +30,16 @@ eshu mcp setup --platform claude   # or cursor, vscode, codex
 eshu graph start --workspace-root "$PWD"
 ```
 
+`eshu mcp setup` is owned by standalone
+[`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install), not the core binary
+this step builds. `hosted-setup` is available only in the pinned
+`v0.0.3-pre-release-21` release
+([#13290](https://github.com/eshu-hq/eshu/issues/13290)). On current `main`,
+`eshu graph start` fails during local bootstrap because a migration needs
+Postgres 18 and the embedded local Postgres is version 16
+([#13281](https://github.com/eshu-hq/eshu/issues/13281)); use the Docker
+Desktop path below until that issue closes.
+
 See [Local binaries](../run-locally/local-binaries.md) and
 [Local MCP](../run-locally/mcp-local.md) for the full local workflow.
 
@@ -91,6 +101,15 @@ $env:ESHU_API_KEY = "<your-api-token>"
 `hosted-setup` takes the HTTP API URL (port `8080` on the local stack), while
 `mcp setup --hosted` takes the MCP server's base URL (port `8081` on the local
 stack). Behind a hosted ingress both usually share one host.
+
+`mcp setup` belongs to standalone
+[`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install); the `eshu.exe`
+built above from core doesn't include it. `hosted-setup` is available only in the
+pinned `v0.0.3-pre-release-21` release
+([#13290](https://github.com/eshu-hq/eshu/issues/13290)), and hosted URL
+generation is tracked in
+[#13284](https://github.com/eshu-hq/eshu/issues/13284). Until that lands, paste
+the inline client snippets from [Connect MCP](../mcp/index.md#copy-paste-client-configs).
 
 For a hosted deployment using personal tokens instead of a shared key, set
 `$env:ESHU_MCP_TOKEN` and pass `--auth token` instead of `--auth shared-key`.

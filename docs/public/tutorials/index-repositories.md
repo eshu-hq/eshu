@@ -33,10 +33,10 @@ size and machine speed.
   (no `~`, and avoid macOS `/tmp`). Each repository needs its `.git`
   directory.
 - Standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install) on
-  `PATH` for host CLI commands (`eshu scan`, `eshu index-status`, `eshu list`,
+  `PATH` for host read commands (`eshu index-status`, `eshu list`,
   `eshu stats`), plus local helper binaries from
   [eshu](https://github.com/eshu-hq/eshu) when running core-owned local
-  commands.
+  commands such as `eshu index`.
 
 ## Steps
 
@@ -67,13 +67,17 @@ size and machine speed.
    Compose stores with the environment block in
    [Host CLI into Compose stores](../use/index-repositories.md#host-cli-into-compose-stores).
 
-5. Run a scan of one of the selected repositories and wait for readiness.
-   Pass the repository's path, not the `eshu-deploy` checkout you are
-   standing in:
+5. Index one of the selected repositories with the core `eshu index` command
+   and wait for readiness. Pass the repository's path, not the `eshu-deploy`
+   checkout you are standing in:
 
    ```bash
-   eshu scan "$ESHU_FILESYSTEM_HOST_ROOT/payments-api"
+   eshu index "$ESHU_FILESYSTEM_HOST_ROOT/payments-api"
    ```
+
+   `eshu scan` is currently available only in the pinned
+   `v0.0.3-pre-release-21` release, pending
+   [#13290](https://github.com/eshu-hq/eshu/issues/13290).
 
 6. Check the results:
 

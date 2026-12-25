@@ -169,14 +169,14 @@ downgrading the answer.
 
 Eshu ships from 33 repositories: 30 that make up the product and three
 tooling and experimental ones. This core holds the parsers, fact store,
-projector, reducer, workflow coordinator, headless `eshu-core-api`, the Console
-source (`apps/console`), and docs. `eshu-api` owns the HTTP query, auth, Ask
+projector, reducer, headless `eshu-core-api`, the Console source
+(`apps/console`), and docs. `eshu-api` owns the HTTP query, auth, Ask
 Eshu, and canonical OpenAPI surface.
 
 ```mermaid
 flowchart TB
   subgraph Core["Core"]
-    eshu["eshu: parsers, facts, reducer, projector, workflow, eshu-core-api, docs"]
+    eshu["eshu: parsers, facts, reducer, projector, eshu-core-api, docs"]
   end
   subgraph Satellites["Required satellites"]
     api["eshu-api"]

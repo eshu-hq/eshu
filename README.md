@@ -67,6 +67,8 @@ ask in plain English and shows where each answer came from.
 
 *Console demo mode with built-in demo fixtures. No real workspace data.*
 
+*Demo mode currently shows illustrative org-scale hero numbers (128 repos / 64 services) alongside its 6-repo local fixture sidebar; alignment is tracked in [eshu-hq/eshu#13291](https://github.com/eshu-hq/eshu/issues/13291).*
+
 ### Truth Labels
 
 Every answer carries one of five labels, so you know how much to trust it.
@@ -187,16 +189,23 @@ claude mcp add --transport sse eshu http://localhost:8081/sse \
 
 **Antigravity** (`mcp_config.json`, opened from the MCP servers panel)
 
+Antigravity supports Streamable HTTP (`/mcp`), not the legacy HTTP+SSE `/sse`
+endpoint that the pinned `0.2.18` `eshu-mcp` serves. Bridge it over stdio with
+`mcp-remote` (set `ESHU_MCP_TOKEN` in the environment the client launches from):
+
 ```json
 {
   "mcpServers": {
     "eshu": {
-      "serverUrl": "http://localhost:8081/sse",
-      "headers": { "Authorization": "Bearer <your ESHU_API_KEY>" }
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://localhost:8081/sse", "--header", "Authorization: Bearer ${ESHU_MCP_TOKEN}"]
     }
   }
 }
 ```
+
+Once you run `eshu-mcp` `main` or the next release, the native config
+`"serverUrl": "http://localhost:8081/mcp"` (Streamable HTTP) works directly.
 
 Then ask your assistant to list the indexed repositories. Claude Code stores
 the header in its MCP config, so prefer a scoped token on shared machines; see
@@ -257,8 +266,8 @@ binary, then generate a client snippet (`eshu mcp setup --platform claude`, or
 `cursor`, `vscode`, `codex`, `generic`). `eshu mcp setup` prints a snippet for
 you to paste; it doesn't edit client files unless you pass `--write`. It
 doesn't support Antigravity yet
-([#13284](https://github.com/eshu-hq/eshu/issues/13284)); use the SSE config
-above instead.
+([#13284](https://github.com/eshu-hq/eshu/issues/13284)); use the Antigravity
+`mcp-remote` config above instead.
 
 > [!IMPORTANT]
 > On current `main`, `eshu mcp start` and `eshu graph start` fail during local
@@ -281,6 +290,10 @@ The user-facing CLI has completed its move out of core into standalone
   are currently available in the pinned `v0.0.3-pre-release-21` release while
   core/`eshu-cli` ownership is reconciled in
   [#13290](https://github.com/eshu-hq/eshu/issues/13290).
+
+Both core `eshu` and standalone `eshu-cli` install a binary named `eshu`. If you
+keep both on one machine, check your `PATH` order (`which -a eshu`) or install
+`eshu-cli` under a distinct alias.
 
 To write your own collector, use the GA Go modules in
 [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) (`github.com/eshu-hq/eshu-sdk/collector`,
