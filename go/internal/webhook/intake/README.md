@@ -72,7 +72,9 @@ flowchart LR
   failures never poison conflict state) and returning
   `webhook.ErrActionsDeliveryConflict` (HTTP 409 `delivery_conflict`) if a
   non-empty `DeliveryID` is replayed with a different normalized trigger
-  identity.
+  identity inside the process-local bounded FIFO window (default 10,000
+  entries; restarts, eviction past capacity, and cross-replica redeliveries
+  admit through `workflow.v1` rather than returning 409).
 - Malformed `ci_cd_run` collector configuration fails closed with
   `ErrClaimPlaneUnavailable` (HTTP 503) instead of dropping deliveries as 202
   `ignored`.

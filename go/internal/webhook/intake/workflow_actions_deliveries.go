@@ -19,9 +19,13 @@ type actionsDeliveryEntry struct {
 }
 
 // actionsDeliveryTracker remembers recent GitHub Actions delivery identities
-// in a bounded FIFO ring so a redelivery reusing a DeliveryID with a different
-// normalized trigger identity fails closed with webhook.ErrActionsDeliveryConflict
-// (HTTP 409 delivery_conflict), matching the retired Postgres inbox contract.
+// in a process-local, bounded FIFO ring (default 10,000 entries) so an
+// in-process redelivery reusing a DeliveryID with a different normalized
+// trigger identity fails closed with webhook.ErrActionsDeliveryConflict
+// (HTTP 409 delivery_conflict). Because the tracker is process-local and
+// capacity-bounded rather than backed by a durable table, restarts, FIFO
+// eviction past capacity, and cross-replica redeliveries admit through
+// workflow.v1 instead of returning 409.
 //
 // Callers reserve the DeliveryID atomically before any claim-plane I/O and
 // release the reservation via the returned finish callback: commit=true
