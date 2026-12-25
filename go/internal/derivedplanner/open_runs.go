@@ -15,7 +15,9 @@ import (
 )
 
 const (
-	defaultOpenRunPageSize = 200
+	// defaultOpenRunPageSize matches the workflow.v1 ListRuns server maximum
+	// so open-run snapshots minimize round trips under high run volume.
+	defaultOpenRunPageSize = 1000
 	defaultMaxOpenRunPages = 50
 )
 
@@ -41,13 +43,15 @@ type openScopeKey struct {
 }
 
 // OpenRunIndex is a bounded point-in-time snapshot of non-terminal runs
-// reported by the workflow.v1 claim plane. It answers both full open-run
-// deduplication (all non-terminal statuses) and active-collection in-flight
-// probes (collection_pending and collection_active).
+// reported by the workflow.v1 claim plane. It indexes both core object
+// requested_scope_set documents and eshu-workflow array requested_scope_set
+// documents (["scope-a"], RequestedCollector = instanceID), and tracks the
+// owning run IDs per scope so replay on a matching own RunID is never
+// short-circuited.
 type OpenRunIndex struct {
 	runs                 map[string]workflow.RunStatus
-	openScopes           map[openScopeKey]struct{}
-	collectionOpenScopes map[openScopeKey]struct{}
+	openScopes           map[openScopeKey]map[string]struct{}
+	collectionOpenScopes map[openScopeKey]map[string]struct{}
 	totalRuns            int
 }
 
@@ -56,8 +60,8 @@ type OpenRunIndex struct {
 func NewOpenRunIndex(runs []workflow.Run) OpenRunIndex {
 	idx := OpenRunIndex{
 		runs:                 make(map[string]workflow.RunStatus, len(runs)),
-		openScopes:           make(map[openScopeKey]struct{}),
-		collectionOpenScopes: make(map[openScopeKey]struct{}),
+		openScopes:           make(map[openScopeKey]map[string]struct{}),
+		collectionOpenScopes: make(map[openScopeKey]map[string]struct{}),
 	}
 	for _, run := range runs {
 		idx.recordRun(run)
@@ -79,8 +83,8 @@ func loadOpenRunIndex(
 	}
 	idx := OpenRunIndex{
 		runs:                 make(map[string]workflow.RunStatus),
-		openScopes:           make(map[openScopeKey]struct{}),
-		collectionOpenScopes: make(map[openScopeKey]struct{}),
+		openScopes:           make(map[openScopeKey]map[string]struct{}),
+		collectionOpenScopes: make(map[openScopeKey]map[string]struct{}),
 	}
 	pagesRead := 0
 	for _, status := range nonTerminalRunStatuses {
@@ -131,32 +135,67 @@ func (idx OpenRunIndex) HasOpenRun(runID string) bool {
 // HasOpenScope reports whether scopeID is covered by any non-terminal run for
 // the given collector kind and instance ID.
 func (idx OpenRunIndex) HasOpenScope(kind scope.CollectorKind, instanceID, scopeID string) bool {
-	if len(idx.openScopes) == 0 {
-		return false
-	}
-	key := openScopeKey{
-		collectorKind: scope.CollectorKind(strings.TrimSpace(string(kind))),
-		instanceID:    strings.TrimSpace(instanceID),
-		scopeID:       strings.TrimSpace(scopeID),
-	}
-	_, ok := idx.openScopes[key]
-	return ok
+	return idx.HasOpenScopeExcludingRun(kind, instanceID, scopeID, "")
+}
+
+// HasOpenScopeExcludingRun reports whether scopeID is covered by any
+// non-terminal run other than excludeRunID for the given collector kind and
+// instance ID. It checks both kind-qualified entries (core object scope sets)
+// and kind-wildcard entries (eshu-workflow array scope sets where
+// RequestedCollector carries the instance ID).
+func (idx OpenRunIndex) HasOpenScopeExcludingRun(
+	kind scope.CollectorKind,
+	instanceID string,
+	scopeID string,
+	excludeRunID string,
+) bool {
+	return hasScopeInIndex(idx.openScopes, kind, instanceID, scopeID, excludeRunID)
 }
 
 // HasCollectionOpenScope reports whether scopeID is covered by a run still in
 // collection_pending or collection_active status for the given collector kind
 // and instance ID.
 func (idx OpenRunIndex) HasCollectionOpenScope(kind scope.CollectorKind, instanceID, scopeID string) bool {
-	if len(idx.collectionOpenScopes) == 0 {
+	return hasScopeInIndex(idx.collectionOpenScopes, kind, instanceID, scopeID, "")
+}
+
+func hasScopeInIndex(
+	index map[openScopeKey]map[string]struct{},
+	kind scope.CollectorKind,
+	instanceID string,
+	scopeID string,
+	excludeRunID string,
+) bool {
+	if len(index) == 0 {
 		return false
 	}
-	key := openScopeKey{
-		collectorKind: scope.CollectorKind(strings.TrimSpace(string(kind))),
-		instanceID:    strings.TrimSpace(instanceID),
-		scopeID:       strings.TrimSpace(scopeID),
+	trimmedKind := scope.CollectorKind(strings.TrimSpace(string(kind)))
+	trimmedInstance := strings.TrimSpace(instanceID)
+	trimmedScope := strings.TrimSpace(scopeID)
+	trimmedExclude := strings.TrimSpace(excludeRunID)
+	if trimmedInstance == "" || trimmedScope == "" {
+		return false
 	}
-	_, ok := idx.collectionOpenScopes[key]
-	return ok
+	check := func(k scope.CollectorKind) bool {
+		owners := index[openScopeKey{
+			collectorKind: k,
+			instanceID:    trimmedInstance,
+			scopeID:       trimmedScope,
+		}]
+		for ownerRunID := range owners {
+			if trimmedExclude != "" && ownerRunID == trimmedExclude {
+				continue
+			}
+			return true
+		}
+		return false
+	}
+	if trimmedKind != "" && check(trimmedKind) {
+		return true
+	}
+	// eshu-workflow array scope-sets carry RequestedCollector = instanceID
+	// without a collector kind; those entries are stored under kind == "".
+	return check("")
 }
 
 // recordRun indexes one non-terminal run and its extracted scope set.
@@ -174,12 +213,11 @@ func (idx *OpenRunIndex) recordRun(run workflow.Run) {
 		}
 		idx.runs[runID] = run.Status
 	}
-	kind := scope.CollectorKind(strings.TrimSpace(run.RequestedCollector))
-	instanceID, scopes := extractRunScopes(run.RequestedScopeSet)
-	if kind == "" || instanceID == "" || len(scopes) == 0 {
+	kind, instanceID, scopes := extractRunScopes(run.RequestedCollector, run.RequestedScopeSet)
+	if instanceID == "" || len(scopes) == 0 {
 		return
 	}
-	idx.recordScopes(kind, instanceID, scopes, isCollectionOpenStatus(run.Status))
+	idx.recordScopes(kind, instanceID, runID, scopes, isCollectionOpenStatus(run.Status))
 }
 
 // recordAdmitted indexes a run and its surviving work items after claim-plane
@@ -199,18 +237,25 @@ func (idx *OpenRunIndex) recordAdmitted(run workflow.Run, items []workflow.WorkI
 		idx.recordScopes(
 			item.CollectorKind,
 			strings.TrimSpace(item.CollectorInstanceID),
+			runID,
 			[]string{strings.TrimSpace(item.ScopeID)},
 			true,
 		)
 	}
 }
 
-func (idx *OpenRunIndex) recordScopes(kind scope.CollectorKind, instanceID string, scopes []string, collectionOpen bool) {
+func (idx *OpenRunIndex) recordScopes(
+	kind scope.CollectorKind,
+	instanceID string,
+	runID string,
+	scopes []string,
+	collectionOpen bool,
+) {
 	if idx.openScopes == nil {
-		idx.openScopes = make(map[openScopeKey]struct{})
+		idx.openScopes = make(map[openScopeKey]map[string]struct{})
 	}
 	if collectionOpen && idx.collectionOpenScopes == nil {
-		idx.collectionOpenScopes = make(map[openScopeKey]struct{})
+		idx.collectionOpenScopes = make(map[openScopeKey]map[string]struct{})
 	}
 	for _, scopeID := range scopes {
 		scopeID = strings.TrimSpace(scopeID)
@@ -222,9 +267,15 @@ func (idx *OpenRunIndex) recordScopes(kind scope.CollectorKind, instanceID strin
 			instanceID:    instanceID,
 			scopeID:       scopeID,
 		}
-		idx.openScopes[key] = struct{}{}
+		if idx.openScopes[key] == nil {
+			idx.openScopes[key] = make(map[string]struct{}, 1)
+		}
+		idx.openScopes[key][runID] = struct{}{}
 		if collectionOpen {
-			idx.collectionOpenScopes[key] = struct{}{}
+			if idx.collectionOpenScopes[key] == nil {
+				idx.collectionOpenScopes[key] = make(map[string]struct{}, 1)
+			}
+			idx.collectionOpenScopes[key][runID] = struct{}{}
 		}
 	}
 }
@@ -245,49 +296,77 @@ func isCollectionOpenStatus(status workflow.RunStatus) bool {
 	return status == workflow.RunStatusCollectionPending || status == workflow.RunStatusCollectionActive
 }
 
-// extractRunScopes parses the collector_instance_id and planned scope IDs from
-// a run's requested_scope_set JSON document. It supports the standard planner
-// shapes (targets[].scope_id, scope_ids[], and single scope_id) so future
-// derived families work without modifying the engine.
-func extractRunScopes(raw string) (string, []string) {
+// extractRunScopes parses collector kind, collector_instance_id, and planned
+// scope IDs from both supported requested_scope_set wire formats:
+//
+//  1. eshu-workflow TargetPlanner array format:
+//     RequestedScopeSet = ["scope-a", "scope-b"], RequestedCollector = instanceID
+//     (returned with collectorKind == "" so lookups match by (instanceID, scopeID)).
+//  2. Core planner object format:
+//     RequestedScopeSet = {"collector_instance_id":"...", "targets":[{"scope_id":"..."}]}
+//     (also supports scope_ids[] and single scope_id), RequestedCollector = collectorKind.
+func extractRunScopes(requestedCollector, raw string) (scope.CollectorKind, string, []string) {
 	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" || trimmed[0] != '{' {
-		return "", nil
+	if trimmed == "" {
+		return "", "", nil
 	}
-	var doc struct {
-		CollectorInstanceID string   `json:"collector_instance_id"`
-		ScopeID             string   `json:"scope_id"`
-		ScopeIDs            []string `json:"scope_ids"`
-		Targets             []struct {
-			ScopeID string `json:"scope_id"`
-		} `json:"targets"`
-	}
-	if err := json.Unmarshal([]byte(trimmed), &doc); err != nil {
-		return "", nil
-	}
-	instanceID := strings.TrimSpace(doc.CollectorInstanceID)
-	if instanceID == "" {
-		return "", nil
-	}
-	seen := make(map[string]struct{}, len(doc.Targets)+len(doc.ScopeIDs)+1)
-	out := make([]string, 0, len(doc.Targets)+len(doc.ScopeIDs)+1)
-	add := func(id string) {
-		id = strings.TrimSpace(id)
-		if id == "" {
-			return
+	switch trimmed[0] {
+	case '[':
+		var arr []string
+		if err := json.Unmarshal([]byte(trimmed), &arr); err != nil {
+			return "", "", nil
 		}
-		if _, dup := seen[id]; dup {
-			return
+		instanceID := strings.TrimSpace(requestedCollector)
+		if instanceID == "" {
+			return "", "", nil
 		}
-		seen[id] = struct{}{}
-		out = append(out, id)
+		return "", instanceID, dedupeNonBlankStrings(arr)
+	case '{':
+		var doc struct {
+			CollectorInstanceID string   `json:"collector_instance_id"`
+			ScopeID             string   `json:"scope_id"`
+			ScopeIDs            []string `json:"scope_ids"`
+			Targets             []struct {
+				ScopeID string `json:"scope_id"`
+			} `json:"targets"`
+		}
+		if err := json.Unmarshal([]byte(trimmed), &doc); err != nil {
+			return "", "", nil
+		}
+		instanceID := strings.TrimSpace(doc.CollectorInstanceID)
+		kind := scope.CollectorKind(strings.TrimSpace(requestedCollector))
+		if instanceID == "" {
+			instanceID = strings.TrimSpace(requestedCollector)
+			kind = ""
+		}
+		if instanceID == "" {
+			return "", "", nil
+		}
+		rawScopes := make([]string, 0, len(doc.Targets)+len(doc.ScopeIDs)+1)
+		rawScopes = append(rawScopes, doc.ScopeID)
+		rawScopes = append(rawScopes, doc.ScopeIDs...)
+		for _, target := range doc.Targets {
+			rawScopes = append(rawScopes, target.ScopeID)
+		}
+		return kind, instanceID, dedupeNonBlankStrings(rawScopes)
+	default:
+		return "", "", nil
 	}
-	add(doc.ScopeID)
-	for _, id := range doc.ScopeIDs {
-		add(id)
+}
+
+func dedupeNonBlankStrings(values []string) []string {
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		if _, dup := seen[value]; dup {
+			continue
+		}
+		seen[value] = struct{}{}
+		out = append(out, value)
 	}
-	for _, target := range doc.Targets {
-		add(target.ScopeID)
-	}
-	return instanceID, out
+	return out
 }

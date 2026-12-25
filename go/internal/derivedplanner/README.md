@@ -55,8 +55,15 @@ ADR-0001).
 ## Gotchas / invariants
 
 - **Fail closed on claim-plane uncertainty**: if `ListCollectorInstances` or
-  `ListRuns` fails, or if `ListRuns` exceeds `MaxOpenRunPages`, `ReconcileOnce`
-  returns an error before any family plans or commits state.
+  `ListRuns` fails, or if `ListRuns` exceeds `MaxOpenRunPages` (page size
+  default `1000`, server max), `ReconcileOnce` returns an error before any
+  family plans or commits state.
+- **Replay-safe open-run guard**: never short-circuit admission when a
+  non-terminal run matches `plan.Run.RunID` (always replay idempotent
+  `CreateRun` + `EnqueueWorkItemsAdmission` so partial failures recover); only
+  drop scopes covered by a *different* non-terminal run. `OpenRunIndex` parses
+  both `eshu-workflow` array scope-sets (`["scope"]`,
+  `RequestedCollector = instanceID`) and core object scope-sets.
 - **No pre-admission state advance**: `PlannedRun.OnAdmitted` runs strictly
   after `CreateRun` and `EnqueueWorkItemsAdmission` succeed. Transport errors
   never advance cursors, watermarks, slot progress, or baseline plan rows.

@@ -30,7 +30,7 @@ type Config struct {
 	// schedule.DefaultReconcileInterval (30s).
 	ReconcileInterval time.Duration
 	// OpenRunPageSize bounds each ClaimPlane.ListRuns page. Non-positive
-	// defaults to 200.
+	// defaults to 1000 (workflow.v1 server max).
 	OpenRunPageSize int
 	// MaxOpenRunPages caps total ClaimPlane.ListRuns pages read per tick
 	// across all non-terminal statuses. Exceeding the cap fails closed with
@@ -213,26 +213,16 @@ func (s Service) admitPlan(
 		return fmt.Errorf("planned run for %q has blank run_id", instance.InstanceID)
 	}
 
-	// Open-run guard: skip admission if this exact run ID is already
-	// non-terminal, or drop any work item whose scope is already covered by a
-	// non-terminal run for this (collector_kind, instance_id).
-	if openRuns.HasOpenRun(plan.Run.RunID) {
-		s.Metrics.recordOpenGuardDropped(ctx, kind, len(plan.Items))
-		if plan.OnAdmitted != nil {
-			return plan.OnAdmitted(ctx, AdmissionOutcome{
-				RunID:              plan.Run.RunID,
-				RequestedItems:     len(plan.Items),
-				AdmittedScopes:     map[string]struct{}{},
-				SkippedByOpenGuard: true,
-			})
-		}
-		return nil
-	}
-
+	// Open-run guard: drop any work item whose scope is already covered by a
+	// DIFFERENT non-terminal run for this (collector_kind, instance_id).
+	// Never short-circuit on a matching own RunID: if CreateRun succeeded (or
+	// timed out ambiguously) and EnqueueWorkItems failed on a prior tick,
+	// replaying idempotent CreateRun + EnqueueWorkItemsAdmission recovers the
+	// missing work items instead of permanently dropping them.
 	surviving := make([]workflow.WorkItem, 0, len(plan.Items))
 	dropped := 0
 	for _, item := range plan.Items {
-		if openRuns.HasOpenScope(item.CollectorKind, item.CollectorInstanceID, item.ScopeID) {
+		if openRuns.HasOpenScopeExcludingRun(item.CollectorKind, item.CollectorInstanceID, item.ScopeID, plan.Run.RunID) {
 			dropped++
 			continue
 		}

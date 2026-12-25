@@ -13,7 +13,10 @@ Scope: `go/internal/derivedplanner/`. Root `AGENTS.md` rules apply first.
   `Registry` (`scope.CollectorKind`).
 - Never advance family state (`OnAdmitted`) before `CreateRun` and
   `EnqueueWorkItemsAdmission` succeed.
-- Keep `OpenRunIndex` pagination bounded (`MaxOpenRunPages`) and fail closed
-  when the cap is exceeded or pagination makes no progress (repeated cursor).
+- Keep `OpenRunIndex` pagination bounded (`MaxOpenRunPages`, default page size
+  `1000`) and fail closed when the cap is exceeded or pagination makes no
+  progress (repeated cursor). Never short-circuit replay on matching own
+  `RunID`; only drop scopes covered by a different non-terminal run, parsing
+  both `eshu-workflow` array scope-sets and core object scope-sets.
 - Never put scope IDs, CVE IDs, or instance configurations into metric labels
   or span attributes.
