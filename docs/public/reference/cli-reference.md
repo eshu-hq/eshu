@@ -10,11 +10,19 @@ eshu help
 
 ## Command Model
 
-The `eshu` binary has three public command shapes:
+Eshu splits CLI ownership across two binaries:
 
-- local commands start or attach to local Eshu runtimes
-- API-backed commands call the HTTP API
-- compatibility commands stay visible and return replacement guidance
+- **Standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli)** owns
+  user-facing API, query, and client-setup commands (including `eshu mcp setup`,
+  repository queries, impact analysis, playbooks, reports, and hosted
+  onboarding). Superseded user commands were retired from the core repository.
+- **Core `eshu`** (built from this repository) owns local runtime, indexing,
+  admin, and component commands (`admin`, `api`, `component`, `graph`, `help`,
+  `index`, `install`, `mcp start`, `serve`, `version`, `w`, and `watch`).
+- **Pinned `v0.0.3-pre-release-21`:** `demo`, `docs verify`, and `vuln-scan`
+  are currently available in the pinned `v0.0.3-pre-release-21` release while
+  core/`eshu-cli` ownership is reconciled in
+  [#13290](https://github.com/eshu-hq/eshu/issues/13290).
 
 CLI read commands use the HTTP API, not MCP. MCP is the assistant and IDE
 integration surface.
@@ -34,27 +42,27 @@ plain local source builds without a version override report `dev`.
 
 ## Command Families
 
-| Family | Starts with | Use |
-| --- | --- | --- |
-| Local setup and runtime | `eshu graph`, `eshu mcp`, `eshu api`, `eshu serve`, `eshu install nornicdb` | [Local binaries](../run-locally/local-binaries.md), [Graph Backend Operations](graph-backend-operations.md), [Service Runtimes](../deployment/service-runtimes.md), and [MCP Guide](../guides/mcp-guide.md) |
-| Guided onboarding & demo | `eshu demo`, `eshu first-run`, `eshu first-run report` | Runs a credential-free synthetic demo stack (`eshu demo up\|status\|down`) or checks a live stack and returns one bounded query (`eshu first-run`). See [Demo Mode](../getting-started/demo-mode.md) and [First-Run Evidence](first-run-evidence.md). |
-| Indexing and workspace management | `eshu scan`, `eshu index`, `eshu watch`, `eshu workspace`, `eshu list`, `eshu stats`, `eshu index-status` | [CLI Indexing](cli-indexing.md) and [Index Repositories](../use/index-repositories.md) |
-| Code search and analysis | `eshu find`, `eshu analyze`, `eshu query` | [CLI Analysis](cli-analysis.md), [Ask Code Questions](../use/code-questions.md), and [Language Query DSL](language-query-dsl.md) |
-| Query playbooks | `eshu playbooks list`, `eshu playbooks resolve` | Lists deterministic query playbooks and resolves a playbook ID plus `--input key=value` pairs into bounded API calls. |
-| Ecosystem overview | `eshu ecosystem overview` | Reads `GET /api/v0/ecosystem/overview` (`eshu ecosystem index` and `eshu ecosystem status` remain compatibility stubs). |
-| Pre-change impact and developer plan | `eshu change impact`, `eshu change plan` | Calls `/api/v0/impact/pre-change` or `/api/v0/impact/developer-change-plan` from a git diff (`--base`/`--head`) or `--file` paths (requires `--repo-id`). Exits non-zero on stale, partial, or truncated evidence. |
-| Code-to-cloud tracing | `eshu trace service`, `eshu map` | [Trace Infrastructure](../use/trace-infrastructure.md) and [Relationship Mapping](relationship-mapping.md) |
-| Security intelligence | `eshu vuln-scan repo`, `eshu vuln-scan provider-parity` | [Security Intelligence](security-intelligence.md) and [Vulnerability Parity Gate](vulnerability-parity-gate.md) |
-| Documentation truth | `eshu docs verify` | Local Markdown claim verification plus optional API-backed container-image truth checks (separate from Git collector doc ingestion). |
-| Operator digest and service reports | `eshu report`, `eshu service-report` | Offline renderers: `eshu report` builds an `operator_digest.v1` summary (`--json`, `--artifact-out`), and `eshu service-report` composes a service report from captured `get_service_story` JSON (`--from`, `--supply-chain-from`, `--json`). See [Operator Digest Contract](operator-digest.md). |
-| Investigation evidence packets | `eshu investigation export` | Exports a deterministic `investigation_evidence_packet.v2` (`--format json\|md\|html`, `--out <path>`) for `supply_chain_impact`, `deployable_unit`, or `drift` with `--subject key=value`. See [Investigation Evidence Packet Contract](investigation-evidence-packet.md). |
-| Portable evidence bundle | `eshu evidence bundle export`, `eshu evidence bundle validate` | Exports and validates redacted `evidence_bundle.v1` snapshots (offline fixture or `--live` stack-wide status routes). See [Portable Evidence Bundle](evidence-bundle.md). |
-| Hosted onboarding | `eshu hosted-setup`, `eshu hosted-onboard` | Runs staged hosted checks (`hosted-setup`) and onboards a team and repository rules onto a deployed service (`hosted-onboard`), emitting a redacted artifact with URLs, starter prompts, and playbooks. See [Hosted Project Onboarding](../deployment/hosted-onboarding.md). |
-| Admin and status | `eshu admin`, API-backed status reads | [HTTP API Status/Admin](http-api/status-admin.md), [Runtime Admin API](runtime-admin-api.md), and [CLI K.I.S.S.](cli-kiss.md) |
-| Components | `eshu component` | Scaffolds, inspects, verifies, installs, enables, and manages collector/runtime component packages, producer grants, hosted inventory/diagnostics, and extraction readiness (`--json`, `--dry-run`). See [Component Package Manager](component-package-manager.md). |
-| System and configuration | `eshu doctor`, `eshu config`, `eshu neo4j setup`, `eshu version` | [CLI System And Configuration](cli-system.md), [Configuration](configuration.md), and [Environment Variables](environment-variables.md) |
-| Assistant guidance | `eshu assistant install`, `eshu assistant status`, `eshu assistant uninstall`, `eshu assistant hook preflight` | [Assistant Guidance Install](assistant-guidance.md) and [Assistant Fast-Path Hook Contract](assistant-fast-path-hooks.md) |
-| Compatibility and shortcuts | old names such as `eshu clean`, `eshu delete`, `eshu add-package`, plus shortcuts such as `eshu i` and `eshu ls` | Compatibility stubs print replacement guidance. Prefer the command-family docs above for current workflows. |
+| Family | Owner | Starts with | Use |
+| --- | --- | --- | --- |
+| Local setup and runtime | Core `eshu` (`mcp setup` in `eshu-cli`) | `eshu graph`, `eshu mcp start`, `eshu mcp setup`, `eshu api`, `eshu serve`, `eshu install nornicdb` | [Local binaries](../run-locally/local-binaries.md), [Graph Backend Operations](graph-backend-operations.md), [Service Runtimes](../deployment/service-runtimes.md), and [MCP Guide](../guides/mcp-guide.md) |
+| Guided onboarding & demo | `eshu-cli` (`demo` in pinned `v0.0.3-pre-release-21`, `#13290`) | `eshu demo`, `eshu first-run`, `eshu first-run report` | Runs a credential-free synthetic demo stack (`eshu demo up\|status\|down`) or checks a live stack and returns one bounded query (`eshu first-run`). See [Demo Mode](../getting-started/demo-mode.md) and [First-Run Evidence](first-run-evidence.md). |
+| Indexing and workspace management | Core `eshu` (`index`, `watch`, `w`) / `eshu-cli` (`scan`, `workspace`, `list`, `stats`, `index-status`) | `eshu scan`, `eshu index`, `eshu watch`, `eshu workspace`, `eshu list`, `eshu stats`, `eshu index-status` | [CLI Indexing](cli-indexing.md) and [Index Repositories](../use/index-repositories.md) |
+| Code search and analysis | `eshu-cli` | `eshu find`, `eshu analyze`, `eshu query` | [CLI Analysis](cli-analysis.md), [Ask Code Questions](../use/code-questions.md), and [Language Query DSL](language-query-dsl.md) |
+| Query playbooks | `eshu-cli` | `eshu playbooks list`, `eshu playbooks resolve` | Lists deterministic query playbooks and resolves a playbook ID plus `--input key=value` pairs into bounded API calls. |
+| Ecosystem overview | `eshu-cli` | `eshu ecosystem overview` | Reads `GET /api/v0/ecosystem/overview` (`eshu ecosystem index` and `eshu ecosystem status` remain compatibility stubs). |
+| Pre-change impact and developer plan | `eshu-cli` | `eshu change impact`, `eshu change plan` | Calls `/api/v0/impact/pre-change` or `/api/v0/impact/developer-change-plan` from a git diff (`--base`/`--head`) or `--file` paths (requires `--repo-id`). Exits non-zero on stale, partial, or truncated evidence. |
+| Code-to-cloud tracing | `eshu-cli` | `eshu trace service`, `eshu map` | [Trace Infrastructure](../use/trace-infrastructure.md) and [Relationship Mapping](relationship-mapping.md) |
+| Security intelligence | Pinned `v0.0.3-pre-release-21` (`#13290`) | `eshu vuln-scan repo`, `eshu vuln-scan provider-parity` | [Security Intelligence](security-intelligence.md) and [Vulnerability Parity Gate](vulnerability-parity-gate.md) |
+| Documentation truth | Pinned `v0.0.3-pre-release-21` (`#13290`) | `eshu docs verify` | Local Markdown claim verification plus optional API-backed container-image truth checks (separate from Git collector doc ingestion). |
+| Operator digest and service reports | `eshu-cli` | `eshu report`, `eshu service-report` | Offline renderers: `eshu report` builds an `operator_digest.v1` summary (`--json`, `--artifact-out`), and `eshu service-report` composes a service report from captured `get_service_story` JSON (`--from`, `--supply-chain-from`, `--json`). See [Operator Digest Contract](operator-digest.md). |
+| Investigation evidence packets | `eshu-cli` | `eshu investigation export` | Exports a deterministic `investigation_evidence_packet.v2` (`--format json\|md\|html`, `--out <path>`) for `supply_chain_impact`, `deployable_unit`, or `drift` with `--subject key=value`. See [Investigation Evidence Packet Contract](investigation-evidence-packet.md). |
+| Portable evidence bundle | `eshu-cli` | `eshu evidence bundle export`, `eshu evidence bundle validate` | Exports and validates redacted `evidence_bundle.v1` snapshots (offline fixture or `--live` stack-wide status routes). See [Portable Evidence Bundle](evidence-bundle.md). |
+| Hosted onboarding | `eshu-cli` | `eshu hosted-setup`, `eshu hosted-onboard` | Runs staged hosted checks (`hosted-setup`) and onboards a team and repository rules onto a deployed service (`hosted-onboard`), emitting a redacted artifact with URLs, starter prompts, and playbooks. See [Hosted Project Onboarding](../deployment/hosted-onboarding.md). |
+| Admin and status | Core `eshu` | `eshu admin`, API-backed status reads | [HTTP API Status/Admin](http-api/status-admin.md), [Runtime Admin API](runtime-admin-api.md), and [CLI K.I.S.S.](cli-kiss.md) |
+| Components | Core `eshu` | `eshu component` | Scaffolds, inspects, verifies, installs, enables, and manages collector/runtime component packages, producer grants, hosted inventory/diagnostics, and extraction readiness (`--json`, `--dry-run`). See [Component Package Manager](component-package-manager.md). |
+| System and configuration | `eshu-cli` (`version` in both) | `eshu doctor`, `eshu config`, `eshu neo4j setup`, `eshu version` | [CLI System And Configuration](cli-system.md), [Configuration](configuration.md), and [Environment Variables](environment-variables.md) |
+| Assistant guidance | `eshu-cli` | `eshu assistant install`, `eshu assistant status`, `eshu assistant uninstall`, `eshu assistant hook preflight` | [Assistant Guidance Install](assistant-guidance.md) and [Assistant Fast-Path Hook Contract](assistant-fast-path-hooks.md) |
+| Compatibility and shortcuts | `eshu-cli` | old names such as `eshu clean`, `eshu delete`, `eshu add-package`, plus shortcuts such as `eshu i` and `eshu ls` | Compatibility stubs print replacement guidance. Prefer the command-family docs above for current workflows. |
 
 ### Maintainer Verification And Benchmark Commands
 

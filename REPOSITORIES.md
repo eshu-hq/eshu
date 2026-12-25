@@ -1,18 +1,23 @@
 # Repository Map
 
-Eshu is split across 33 repositories in the
-[`eshu-hq`](https://github.com/eshu-hq) organization. That's a lot of repos,
-so here's the full list with one friendly line on each. The
-[README](README.md) is the front door and gives you a first path. Come here
-when you're trying to work out which repo owns the piece you're looking at.
+Eshu is split across 33 product repositories in the
+[`eshu-hq`](https://github.com/eshu-hq) organization. The organization also
+holds its profile repository (`.github`) and four supporting forks and test
+fixtures (`embedded-postgres`, `saml`, `tree-sitter-elixir`, and
+`eshu-go-reachability-fixture`), for 38 in total. Here's the full product list
+with one friendly line on each. The [README](README.md) is the front door and
+gives you a first path. Come here when you're trying to work out which repo
+owns the piece you're looking at.
 
-A few tips before you dive in. Start with `eshu` itself. It holds the core
-and the docs, and most questions end there. If you want to run the system,
-you'll also need `eshu-deploy`.
+A few tips before you dive in. Start with `eshu` itself. It holds the core,
+the Console source, and the docs, and most questions end there. If you want to
+run the system, you'll also need `eshu-deploy`.
 
-The satellites hold pieces that were pulled out of the core so they can be
-built, released, and run on their own. That's the API, the CLI, the MCP
-server, a handful of workers, and the shared libraries.
+The satellites hold pieces that are being pulled out of the core so they can
+be built, released, and run on their own. That's the API, the CLI, the MCP
+server, a handful of workers, and the shared libraries. Some of them are still
+mid-move: [Architecture](docs/public/architecture.md#see-what-runs-where) has a
+table of which runtime runs from which image today.
 
 Collectors are simpler. Each one reads a single outside system, like a cloud
 account, a registry, or a tracker, and hands Eshu facts. Facts are just
@@ -21,18 +26,83 @@ source facts. The reducer, the worker that joins facts into the graph, owns
 the linked truth. Before you enable a collector family, have a read of
 [Collector And Reducer Readiness](docs/public/reference/collector-reducer-readiness.md).
 
+## The map at a glance
+
+Collector boxes drop the `eshu-collector-` prefix to stay readable.
+
+```mermaid
+flowchart TB
+  subgraph Core["Core"]
+    eshu["eshu: parsers, facts, reducer, projector, eshu-core-api, Console source, docs"]
+  end
+  subgraph Satellites["Required satellites"]
+    api["eshu-api"]
+    mcp["eshu-mcp"]
+    cli["eshu-cli"]
+    sdk["eshu-sdk"]
+    deploy["eshu-deploy"]
+  end
+  subgraph Platform["Platform services"]
+    ingester["eshu-ingester (skeleton)"]
+    webhook["eshu-webhook"]
+    workflow["eshu-workflow"]
+    scanner["eshu-scanner-worker"]
+    exthost["eshu-extension-host"]
+  end
+  subgraph Collectors["Optional collectors (19)"]
+    subgraph CloudInfra["Cloud and infrastructure"]
+      aws["aws-cloud"]
+      azure["azure-cloud"]
+      gcp["gcp-cloud"]
+      k8s["kubernetes-live"]
+      tfstate["terraform-state"]
+      vault["vault-live"]
+    end
+    subgraph CodeSec["Code, CI, and supply-chain security"]
+      cicd["cicd-run"]
+      oci["oci-registry"]
+      pkg["package-registry"]
+      sbom["sbom-attestation"]
+      vuln["vulnerability-intelligence"]
+      alerts["security-alerts"]
+    end
+    subgraph ObsOps["Observability, operations, and knowledge"]
+      grafana["grafana"]
+      prom["prometheus-mimir"]
+      loki["loki"]
+      tempo["tempo"]
+      pagerduty["pagerduty"]
+      jira["jira"]
+      confluence["confluence"]
+    end
+  end
+  subgraph Tooling["Tooling and experimental"]
+    agentkit["eshu-agent-kit"]
+    automations["eshu-automations"]
+    cloudflare["eshu-collector-cloudflare"]
+  end
+  Collectors -->|"facts"| eshu
+  Platform -->|"facts and work"| eshu
+  api -->|"reads Postgres and Neo4j"| eshu
+  mcp -->|"HTTP"| api
+  cli -->|"HTTP"| api
+  sdk -.->|"shared contracts"| Collectors
+  deploy -.->|"Helm and Compose"| eshu
+  automations -.->|"REST and MCP"| api
+```
+
 ## Core, clients, and libraries
 
-- [eshu](https://github.com/eshu-hq/eshu) — this repo: git ingestion, parsing, fact storage, DDL migrations, reduction, graph/read-model projection, workflow coordination, headless `eshu-core-api` (admin bootstrap, OIDC refresh, commit-claim intake), and docs.
-- [eshu-api](https://github.com/eshu-hq/eshu-api) — the standalone HTTP query, authentication, Ask Eshu, and canonical OpenAPI service, reading Postgres and Neo4j directly.
-- [eshu-cli](https://github.com/eshu-hq/eshu-cli) — the command-line client you run from your terminal.
-- [eshu-mcp](https://github.com/eshu-hq/eshu-mcp) — the MCP server your AI assistants talk to.
-- [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) — shared client and contract libraries the other repos build on.
+- [eshu](https://github.com/eshu-hq/eshu) — this repo: Git ingestion, parsing, fact storage, database migrations, the reducer, graph and read-model projection, the headless `eshu-core-api` lifecycle process (admin bootstrap, sign-in session refresh, health probes), the Console source in `apps/console`, and the docs. Its core `eshu` binary owns admin, graph, index, `mcp start`, and component commands (`demo`, `docs verify`, and `vuln-scan` are available in pinned `v0.0.3-pre-release-21` pending [#13290](https://github.com/eshu-hq/eshu/issues/13290)).
+- [eshu-api](https://github.com/eshu-hq/eshu-api) — the HTTP API: queries, authentication, Ask Eshu, and the canonical OpenAPI document. It reads Postgres and Neo4j directly.
+- [eshu-cli](https://github.com/eshu-hq/eshu-cli) — the standalone command-line client that owns user CLI commands (including `eshu mcp setup` and API queries).
+- [eshu-mcp](https://github.com/eshu-hq/eshu-mcp) — the MCP server your AI assistants talk to (219 read-only tools in the verified core catalog; pinned `v0.2.18` ships 180 tools with the 2-tool router over SSE, while `main` expands to 228 tools — 224 under the opt-in production query profile — with Streamable HTTP and a 3-tool router).
+- [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) — the GA Go modules (`github.com/eshu-hq/eshu-sdk/collector`, `factschema`, `apicontract`, `runtimecontract`, and `wirecontract`) that collectors and the other repos build on.
 
 ## Runtime services and workers
 
-- [eshu-ingester](https://github.com/eshu-hq/eshu-ingester) — the intake step that accepts and batches incoming items. It's an early skeleton today, not a running service yet.
-- [eshu-workflow](https://github.com/eshu-hq/eshu-workflow) — schedules collectors and hands out their work.
+- [eshu-ingester](https://github.com/eshu-hq/eshu-ingester) — the intake step that accepts and batches incoming items. It's an early skeleton today, not a running service yet; Git intake runs from the core image.
+- [eshu-workflow](https://github.com/eshu-hq/eshu-workflow) — the standalone workflow planning and scheduling service for collectors and derived work (the in-tree workflow coordinator has been removed from core).
 - [eshu-webhook](https://github.com/eshu-hq/eshu-webhook) — takes in verified webhooks when something changes.
 - [eshu-extension-host](https://github.com/eshu-hq/eshu-extension-host) — runs approved extension collectors safely.
 - [eshu-scanner-worker](https://github.com/eshu-hq/eshu-scanner-worker) — does the heavy security scanning and emits what it finds as facts.
@@ -60,7 +130,7 @@ the linked truth. Before you enable a collector family, have a read of
 
 ## Collectors: delivery and work
 
-- [eshu-collector-cicd-run](https://github.com/eshu-hq/eshu-collector-cicd-run) — follows your CI/CD runs, jobs, artifacts, and deployments (satellite-hosted through `eshu-collector-component-extension`).
+- [eshu-collector-cicd-run](https://github.com/eshu-hq/eshu-collector-cicd-run) — follows your CI/CD runs, jobs, artifacts, and deployments. It runs inside the core's component-extension collector host rather than as its own service.
 - [eshu-collector-jira](https://github.com/eshu-hq/eshu-collector-jira) — reads Jira work items.
 - [eshu-collector-pagerduty](https://github.com/eshu-hq/eshu-collector-pagerduty) — reads PagerDuty incidents.
 - [eshu-collector-confluence](https://github.com/eshu-hq/eshu-collector-confluence) — reads your Confluence docs.

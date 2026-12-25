@@ -52,7 +52,7 @@ only in diagnostics sections and local graph debugging.
 - Use `inspect_call_graph_metrics` for recursive and hub-function prompts
   instead of diagnostics-only Cypher.
 
-## Aggregate Fan-Out Audit (#574)
+## Aggregate Fan-Out Audit
 
 This section tracks the audit requested by
 [#574](https://github.com/eshu-hq/eshu/issues/574): every list-shaped MCP tool

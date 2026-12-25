@@ -233,7 +233,7 @@ script.
   `stats_reset` value in the first part of the report.
 - Save each report to a file before you reset. Postgres keeps no history.
 
-## 24 Hour Capture For #7596
+## 24 Hour Capture
 
 Use this to find statements that stay hidden in a daily cycle.
 

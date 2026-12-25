@@ -25,9 +25,18 @@ size and machine speed.
 
 ## Prerequisites
 
-- A local checkout of [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) with Docker Compose installed.
-- Repository paths available on the host.
-- Local helper binaries on `PATH` when using host CLI commands (installed from [eshu](https://github.com/eshu-hq/eshu)).
+- Docker with Compose v2, plus local checkouts of
+  [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) (Compose files under
+  `compose/`) and [eshu](https://github.com/eshu-hq/eshu) (the `Dockerfile`
+  the images build from).
+- Repository paths available on the host under one absolute parent directory
+  (no `~`, and avoid macOS `/tmp`). Each repository needs its `.git`
+  directory.
+- Standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install) on
+  `PATH` for host CLI commands (`eshu scan`, `eshu index-status`, `eshu list`,
+  `eshu stats`), plus local helper binaries from
+  [eshu](https://github.com/eshu-hq/eshu) when running core-owned local
+  commands.
 
 ## Steps
 
@@ -43,9 +52,13 @@ size and machine speed.
    export ESHU_REPOSITORY_RULES_JSON='{"exact":["payments-api","payments-infra"]}'
    ```
 
-3. From your `eshu-deploy` checkout, start the full local stack:
+3. From your `eshu-deploy` checkout (cloned alongside your `eshu` checkout, or
+   with the `eshu` repo path set in `.env`), point Compose at the stack file,
+   then start the full local stack. It is for local development only: ports are
+   published on all interfaces with placeholder passwords.
 
    ```bash
+   export COMPOSE_FILE=compose/docker-compose.yaml
    docker compose up --build
    ```
 
@@ -54,10 +67,12 @@ size and machine speed.
    Compose stores with the environment block in
    [Host CLI into Compose stores](../use/index-repositories.md#host-cli-into-compose-stores).
 
-5. Run a scan and wait for readiness:
+5. Run a scan of one of the selected repositories and wait for readiness.
+   Pass the repository's path, not the `eshu-deploy` checkout you are
+   standing in:
 
    ```bash
-   eshu scan .
+   eshu scan "$ESHU_FILESYSTEM_HOST_ROOT/payments-api"
    ```
 
 6. Check the results:

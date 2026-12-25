@@ -332,8 +332,8 @@ The sizing rule until the timed run lands:
 - The 500 GiB PVC stays. Even at ten times the store it holds six times the
   data plus room for transaction logs.
 
-The full reference points and the procedure that produces the rebuild peaks are
-in [Timed graph rebuild on QA](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/graph-rebuild-qa-timed.md).
+See [Graph Rebuild From Facts](../operate/graph-rebuild-from-facts.md) for the
+rebuild procedure and operator measurements.
 
 ## Telemetry
 

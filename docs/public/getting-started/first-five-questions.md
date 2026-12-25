@@ -50,7 +50,7 @@ To run the HTTP examples below against your running demo stack
 from your `eshu-deploy` checkout once in your shell:
 
 ```bash
-DEMO_TOKEN="$(docker compose -p eshu-demo -f docker-compose.demo.yaml exec -T eshu printenv ESHU_API_KEY)"
+DEMO_TOKEN="$(docker compose -p eshu-demo -f compose/docker-compose.demo.yaml exec -T eshu printenv ESHU_API_KEY)"
 ```
 
 Alternatively, connect an MCP client to the demo MCP endpoint and ask your

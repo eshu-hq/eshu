@@ -29,8 +29,8 @@ emails, and tokens in local shell config only.
 Run live Confluence proof through the satellite release image with the same
 target shape (host, credentials passed by `token_env`/`email_env` name
 reference, bounded space or page-tree scope, page/total-page limits).
-The satellite's own CI and the QA activation cutover record
-(eshu-hq/eshu#8855) carry the bounded-space fetch, `documentation_*`
+The satellite's own CI and extraction verification records carry the
+bounded-space fetch, `documentation_*`
 emission, and no-credential-material proof. The satellite emits no metrics
 or traces of its own, so resource and health evidence comes from the
 component-extension host. There is no remaining in-tree `go test` smoke for
@@ -48,8 +48,8 @@ in local shell config only.
 Run live Jira proof through the satellite release image with the same target
 shape (site, credentials passed by `token_env`/`email_env` name reference,
 bounded JQL scope, issue/changelog/remote-link limits, updated lookback).
-The satellite's own CI and the QA activation cutover record (eshu-hq/eshu#8858)
-carry the bounded-window fetch, changelog/remote-link/metadata, `work_item.*`
+The satellite's own CI and extraction verification records carry the
+bounded-window fetch, changelog/remote-link/metadata, `work_item.*`
 emission, and no-credential-material proof. There is no remaining in-tree
 `go test` smoke for Jira.
 

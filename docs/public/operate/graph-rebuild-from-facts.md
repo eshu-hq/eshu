@@ -61,12 +61,7 @@ and every query counts them.
 So: wipe when the graph may hold state your restored Postgres cannot account
 for. Skip the wipe only when the graph is already gone or already empty.
 
-Wiping means recreating the graph's storage — the active `nornicdb_v132_data`
-Compose volume or the NornicDB PVC — not issuing a delete query. Recreating the volume is faster
-than deleting several million nodes in batches, and it is more complete: it
-clears indexes and constraints too, which a delete sweep leaves behind. It also
-keeps the destructive step where an operator can see it, rather than behind an
-HTTP route.
+Wiping means recreating the graph's storage (the Neo4j data volume or database, or the local development store's volume) rather than issuing a delete query. Recreating the volume is faster than deleting several million nodes in batches, clears indexes and constraints too, and keeps the destructive step explicit where an operator controls it rather than behind an HTTP route.
 
 That last point is deliberate. Eshu's recovery code holds no graph write
 credential at all — the recovery package re-enqueues queue work and nothing else.
@@ -79,8 +74,7 @@ the volume.
 
 ## The procedure
 
-The commands below use Docker Compose. On Kubernetes the shape is identical:
-scale the writers to zero, delete and recreate the NornicDB PVC, scale back up.
+Run the Docker Compose commands from an [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout cloned alongside `eshu` (with `export COMPOSE_FILE=compose/docker-compose.neo4j.yml` for Neo4j, the supported deployed backend, or `compose/docker-compose.yaml` for the local development store). On Kubernetes, scale the graph writers to zero, recreate the Neo4j database or volume with your Neo4j tooling, and scale back up.
 
 ### 1. Stop everything that writes to the graph
 
@@ -89,25 +83,21 @@ docker compose stop eshu mcp-server ingester resolution-engine projector \
   workflow-coordinator component-extension-collector
 ```
 
-Leave `postgres` running. It holds the facts you are about to rebuild from.
+Drop `component-extension-collector` on the Neo4j stack (it is not defined there). Leave `postgres` running — it holds the facts you are rebuilding from.
 
 ### 2. Restore Postgres, if that is why you are here
 
-Use your own backup tooling. Eshu does not ship a restore wrapper, and
-`scripts/restore-eshu-backup.sh` exists only to say so.
-
-If the graph is what failed and Postgres was never touched, skip this step.
+Use your own backup tooling (`scripts/restore-eshu-backup.sh` is a pointer only). Skip this step if Postgres was untouched.
 
 ### 3. Wipe the graph
 
 ```bash
-docker compose rm -sf nornicdb
-docker volume rm "$(docker compose config --format json \
-  | jq -r '.name')_nornicdb_v132_data"
-docker compose up -d nornicdb
+docker compose rm -sf neo4j
+docker volume rm "$(docker compose config --format json | jq -r '.name')_neo4j_data"
+docker compose up -d neo4j
 ```
 
-Skip this step only if the graph is already gone.
+For the local development store (`compose/docker-compose.yaml`), replace `neo4j` and `_neo4j_data` with `nornicdb` and `_nornicdb_v132_data`. Skip this step if the graph is already gone.
 
 ### 4. Reapply graph schema — do not skip this
 
@@ -476,12 +466,13 @@ skipped.
 
 Size your recovery time objective against a measurement from your own corpus.
 Run `scripts/verify-graph-rebuild-from-facts.sh` against it and use what it
-prints. For maintainer QA-scale timed runs, see the internal runbooks under
-`docs/internal/runbooks/` and the conditions in
+prints. The measurement conditions are in
 [Performance SLO contract](../reference/performance-slo-contract.md#graph-rebuild-from-facts).
 
 ## Related pages
 
+- [Backup and restore](backup-and-restore.md) — what to back up, and the
+  restore order this procedure slots into.
 - [Hosted backup and restore proof](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/backup-restore-proof.md)
   — the evidence packet a hosted restore drill produces. This page is the
   procedure; that one validates the summary of having run it.

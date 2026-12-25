@@ -249,8 +249,8 @@ the incident-routing reducer, graph writer, and API/MCP readback consume the
 satellite's `incident_routing.*` and `incident.record` kinds since the #8863
 cutover removed the in-tree collector as the production correlation path
 (#10619 deleted the in-tree command, source package, and image build). That
-proof is tracked by the satellite's own CI, the QA activation cutover record
-(eshu-hq/eshu#8863), the Helm component-extension contract tests in
+proof is tracked by the satellite's own CI, the extraction verification record,
+the Helm component-extension contract tests in
 `go/internal/runtime`, and
 `scripts/verify-remote-e2e-pagerduty-component-extension.sh`. See
 [Collector Repository Migration Policy](collector-extraction-policy.md) for the

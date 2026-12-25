@@ -25,7 +25,7 @@ row counts are one impact finding or one story response per focused fixture.
 No graph backend, Bolt session, Postgres queue row, scanner worker, hosted
 collector claim, or external provider call is involved.
 
-## Issue #1668 Operational Anchors
+## Operational Anchors
 
 Supply-chain impact findings may attach reducer-proven service and environment
 anchors after package impact is established, but only through explicit

@@ -91,7 +91,7 @@ incoming deployment-artifact edges, repository dependency rows, and provisioning
 source chains, sorted by relationship type then source.
 
 A name that matches several workloads returns HTTP 409 with `error.code=ambiguous`, `data=null`, and
-candidates that each carry a `next_selector` (the `service_id` to pass next). It never picks the first match; `repo` separates only services in different repositories. A candidate marked `legacy_id: true` is a leftover name-only workload from the identity change; see [Service story ambiguity](selector-and-read-failures.md#service-story-ambiguity-8797).
+candidates that each carry a `next_selector` (the `service_id` to pass next). It never picks the first match; `repo` separates only services in different repositories. A candidate marked `legacy_id: true` is a leftover name-only workload from the identity change; see [Service story ambiguity](selector-and-read-failures.md#service-story-ambiguity).
 
 Service and repository story `documentation_overview` may include
 `target_documentation` when the documentation read model has admissible
@@ -306,9 +306,9 @@ cd go && go test ./internal/query -run 'TestServiceStoryDossierUsesAggregateAPIC
 cd go && go test ./internal/mcp -run TestDispatchToolServiceStorySpecCountsMatchQueryReadback -count=1
 ```
 
-## Story read cost (#7126)
+## Story read cost
 
-Moved. See [Story read cost](story-read-cost.md#story-read-cost-7126) for the
+Moved. See [Story read cost](story-read-cost.md#story-read-cost) for the
 bounded-read contracts, budgets, and measurements.
 
 ## Investigation packets

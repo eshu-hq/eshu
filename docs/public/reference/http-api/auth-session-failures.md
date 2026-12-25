@@ -20,7 +20,7 @@ route does.
   `context.Canceled` and the request's own context was canceled; a cancel
   from inside the server is still a `500`. No route documents `499` in the
   OpenAPI spec, because the client has already gone. See
-  [Failed and canceled query reads](../telemetry/traces.md#failed-and-canceled-query-reads-7626).
+  [Failed and canceled query reads](../telemetry/traces.md#failed-and-canceled-query-reads).
 - A step that fails with no error of its own still answers `500` with its
   fixed message and records a fixed cause on the span. These steps are a
   SAML request id or relay state that hashed to empty, a resolved SAML

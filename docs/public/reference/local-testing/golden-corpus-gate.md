@@ -1,4 +1,4 @@
-# Golden Corpus Gate (B-7)
+# Golden Corpus Gate
 
 !!! note "NornicDB legs are off in CI"
     By owner order (2026-11-05) the NornicDB corpus cell and the NornicDB
@@ -28,7 +28,7 @@ The gate asserts the four B-7 acceptance buckets:
 | (a) drains | `fact_work_items` residual rows and `shared_projection_intents` nonterminal rows both reach their snapshot bound. The `shared_projection_intents` check is the decisive one — a zero `fact_work_items` queue alone misses held projection intents (see #3859). To avoid passing on an *unreduced* pipeline, the drain is **populated-then-drained**: it is accepted only after the reducer has been observed to emit the `repo_dependency` domain (`-require-populated-domains`), so a poll that fires before the reducer starts cannot read an empty `0/0` and pass. The `repo_dependency` subset is reported because it is the primary drain signal. |
 | (b) graph truth | Required correlations exist (`rc-1` deployable-unit, `rc-3` cross-repo `DEPENDS_ON`, ...). Per-label node and per-relationship edge counts are reported against the snapshot tolerances. No node or edge property may hold an unresolved `row.<key>` token, the text NornicDB stores when a writer omits an `UNWIND` row key it reads (#6782). |
 | (c) query truth | Canonical HTTP responses (`GET /api/v0/repositories`, `GET /api/v0/status/operator-control-plane`) carry their required shape. |
-| (d) timing | The total pipeline wall time stays within a budget multiple, and — when the orchestrator supplies per-phase timings (B-11, #3804) — each gated phase stays within its `e2e-baseline.json` baseline. See [Macro per-phase regression (B-11)](#macro-per-phase-regression-b-11). |
+| (d) timing | The total pipeline wall time stays within a budget multiple, and — when the orchestrator supplies per-phase timings (B-11, #3804) — each gated phase stays within its `e2e-baseline.json` baseline. See [Macro per-phase regression](#macro-per-phase-regression). |
 
 Before cassette replay, the orchestrator also runs a bounded Postgres lifecycle
 proof for container image identity demotion (#5853). It publishes one current
@@ -76,7 +76,7 @@ advisory-only before it is proven, pass an explicit comma-separated subset
 (e.g. `-required-correlations=rc-3,rc-1,rc-2,rc-4`) instead of `all`; an empty
 value blocks nothing.
 
-## Macro per-phase regression (B-11)
+## Macro per-phase regression
 
 B-2 (#3795) catches a per-*function* `ns/op` regression with benchstat; B-11
 (#3804) catches a per-*phase* wall-clock regression that no single benchmark
@@ -156,7 +156,7 @@ backend matches the documented contract, and fix Eshu (or file the backend
 defect) accordingly. The first Neo4j run (#6782) found two such divergences: a
 Neo4j-only `shortestPath()` error on a self-recursive call chain, and a
 NornicDB-only bogus `source_tool` written from a missing UNWIND row key. See
-[Backend Conformance](../backend-conformance.md#b-7-golden-corpus-on-both-backends).
+[Backend Conformance](../backend-conformance.md#golden-corpus-on-both-backends).
 The cross-run lock below applies to both backends, so run them one after the
 other on one host.
 

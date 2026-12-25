@@ -1,4 +1,4 @@
-# Story read cost (#7126)
+# Story read cost
 
 Story routes keep their Postgres reads bounded as corpora grow; this page
 records the read shapes, row caps, and measured costs. Route contracts stay on

@@ -283,10 +283,9 @@ configuration.
   set `ESHU_ACTIVATION_OBLIGATION_CONSUMER_ENABLED=false` to restore
   pending-until-retention behavior; see [Resolution Engine](../services/resolution-engine.md) "Activation obligations".
   Tune it with `ESHU_ACTIVATION_OBLIGATION_LEASE` (default `30m`,
-  arbiter-ruled #7638 item-2 interim until a corpus-scale targeted p99
-  measurement proves the pass far below the deadline; a `work_pending`
-  finalize shortens the lease to a fixed 5s requeue regardless of this value
-  or the poll interval, #12581),
+  conservative interim bound until corpus-scale targeted p99 measurements prove
+  the pass far below the deadline; a `work_pending` finalize shortens the lease
+  to a fixed 5s requeue regardless of this value or the poll interval),
   `ESHU_ACTIVATION_OBLIGATION_POLL_INTERVAL` (default `10s`), and
   `ESHU_ACTIVATION_OBLIGATION_WORKERS` (default `1`); an unparsable or
   non-positive value falls back to its default without failing startup.
@@ -411,7 +410,7 @@ stay on primary; see
 ### Per-Lane Horizontal Scaling
 
 - Scale each worker lane's Deployment replicas independently based on its own domain queue depth (`eshu_dp_queue_depth`) and execution duration (`eshu_dp_reducer_run_duration_seconds`). For example, scale `reducer-vuln-impact` during NVD/advisory bursts or `reducer-code-search` during large repository backfills without adding replicas to unrelated domains.
-- Disjoint `ESHU_REDUCER_CLAIM_DOMAINS` filters guarantee zero cross-lane domain stealing; within a lane, multiple replicas share `FOR UPDATE SKIP LOCKED` batch claiming and main-table conflict-domain lease fencing safely. Claim-path scaling (#12918 / #12919) eliminated `LOCK TABLE fact_work_items IN EXCLUSIVE MODE`, retired `fact_work_item_leases` dual-writes, moved `ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED` onto the async gauge refresher, and consolidated `ClaimBatch` to single-scan/single-window execution (`#11941` physical hot/cold split DDL remains deferred per `#12844`); see [Local Performance Envelope](../reference/local-performance-envelope.md#postgres-fact-and-queue-growth-envelope-2698).
+- Disjoint `ESHU_REDUCER_CLAIM_DOMAINS` filters guarantee zero cross-lane domain stealing; within a lane, multiple replicas share `FOR UPDATE SKIP LOCKED` batch claiming and main-table conflict-domain lease fencing safely. Claim-path scaling (#12918 / #12919) eliminated `LOCK TABLE fact_work_items IN EXCLUSIVE MODE`, retired `fact_work_item_leases` dual-writes, moved `ESHU_REDUCER_BATCH_CLAIM_FUNNEL_ENABLED` onto the async gauge refresher, and consolidated `ClaimBatch` to single-scan/single-window execution (`#11941` physical hot/cold split DDL remains deferred per `#12844`); see [Local Performance Envelope](../reference/local-performance-envelope.md#postgres-fact-and-queue-growth-envelope).
 - Size `ESHU_POSTGRES_MAX_OPEN_CONNS` per Deployment so the sum across all worker replicas plus the maintenance lane (and its dedicated 1-connection secret-lines lock pool) stays inside the Postgres `max_connections` budget.
 - Keep the isolated maintenance lane at one replica for steady state; every maintenance loop is lease-guarded if a second standby replica is run during rolling upgrades.
 

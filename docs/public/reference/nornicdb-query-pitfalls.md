@@ -179,7 +179,7 @@ go test ./internal/storage/cypher -run TestCodeCallRetractStatementsUseSingleSou
 ESHU_REPLAY_TIER_LIVE=1 bash ../scripts/verify-replay-tier.sh   # TestReducerCodeCallEdgeRetractGraphTruth, v1.3.3
 ```
 
-### Dispatch-Ordering Refinement: A Hoisted Retract Can Run Before Its Own Dependency (#5680)
+### Dispatch-Ordering Refinement: A Hoisted Retract Can Run Before Its Own Dependency
 
 Probed while fixing #5680: `nornicdb.PhaseGroupExecutor`'s mixed-phase
 dispatcher (`executeGroupedChunksWithDrain`,
@@ -525,7 +525,7 @@ handler itself from its own caller/callee set.
 
 ## Pitfall: A Label Predicate's Clause Position Decides Whether It Is Evaluated
 
-### Observed shape on v1.3.3 (#6786 X11)
+### Observed shape on v1.3.3
 
 On `timothyswt/nornicdb-cpu-bge:v1.3.3` a label predicate is evaluated or
 ignored depending on the clause it is attached to, and never errors:

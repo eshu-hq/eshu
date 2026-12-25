@@ -1,6 +1,13 @@
 # Graph Backend Installation
 
-Use this page only when you need a separate NornicDB binary for explicit
+Neo4j is the only supported graph backend for deployments. Run Neo4j 5.23 or
+later yourself (or use the Neo4j Compose stack in
+[eshu-deploy](https://github.com/eshu-hq/eshu-deploy)), set
+`ESHU_GRAPH_BACKEND=neo4j`, and point the graph connection variables at it.
+NornicDB is a local development store only and is not supported for
+deployment.
+
+Use the rest of this page only when you need a separate NornicDB binary for explicit
 process-mode testing. Normal local Eshu does not need it: the checkout
 installer builds the owner `eshu` binary with `-tags nolocalllm`, and
 `eshu graph start` runs embedded NornicDB inside that process.

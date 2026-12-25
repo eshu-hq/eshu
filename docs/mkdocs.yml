@@ -37,6 +37,7 @@ nav:
   - Get Started:
     - Docs Home: index.md
     - Start Here: start-here.md
+    - For Engineering Leaders: for-leaders.md
     - First Successful Run: getting-started/first-successful-run.md
     - Console First Five Minutes: getting-started/console-first-five-minutes.md
     - Demo Mode: getting-started/demo-mode.md
@@ -444,6 +445,8 @@ nav:
     - Telemetry: operate/telemetry.md
     - Freshness and Convergence: operate/freshness-convergence.md
     - Tuning Playbook: operate/tuning-playbook.md
+    - Sizing and Resource Footprint: operate/sizing.md
+    - Backup and Restore: operate/backup-and-restore.md
     - "3 AM Operator Runbook": operate/3am-operator-runbook.md
     - Stuck Reducer Queue Runbook: operate/stuck-reducer-queue-runbook.md
     - Hosted Operations Runbook: operate/hosted-operations-runbook.md

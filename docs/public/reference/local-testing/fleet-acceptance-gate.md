@@ -83,8 +83,8 @@ parse, or is not positive, fails the test; it never falls back to the default.
 `ESHU_FLEET_GATE_MAX_ELAPSED=1ms` is a quick way to see `elapsed_bound` fail.
 
 This is a bound on the local pipeline. It is not the fleet freshness SLO: that
-is the time from an upstream publish to a finding in QA, per source, which the
-arbiter sets on #9875.
+is the time from an upstream publish to a finding in a live cluster, per source,
+which maintainers set per deployment.
 
 ## The stage clock
 
@@ -119,8 +119,8 @@ classifier, so the pair also runs without a database.
 
 ## What it does not cover
 
-These need QA and are not part of this gate:
+These require a live multi-day cluster run and are not part of this gate:
 
 - per-source time from upstream publish to finding, for OSV and KEV;
-- the bound per source or for the fleet, which the arbiter sets;
+- the bound per source or for the fleet, which maintainers set per deployment;
 - a second run on a different day, so one lucky rotation slot cannot pass it.

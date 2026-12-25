@@ -339,10 +339,9 @@ evidence the harness is broken.
 
 Record the rendered table, both backend image digests, the commit, the
 `eshu-api` binary sha256, seed options, `GATE_RUNS`/`GATE_ITERATIONS`/
-warmup counts, `machine_profile`, and the exact commands in a committed
-`docs/internal/evidence/*.md` file — the raw JSON reports are operator-local
-run artifacts (they may carry corpus-sized sample arrays) and are never
-committed.
+warmup counts, `machine_profile`, and the exact commands in the PR description
+or CI workflow artifacts — the raw JSON reports are operator-local run
+artifacts (they may carry corpus-sized sample arrays) and are never committed.
 
 ## Budgets
 

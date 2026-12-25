@@ -114,7 +114,7 @@ For a parallel code-topic read, `query.code_topic_partition` children identify
 each bounded PostgreSQL probe. See [Code-topic probe traces](code-topic-probes.md)
 for the parent, duration, and privacy contract.
 
-### Failed and canceled query reads (#7626)
+### Failed and canceled query reads
 
 Query routes that end a failed read through `tracing.WriteServerFailure` or
 `tracing.ServerFailureEnvelope` mark the request span in one of two ways. A
@@ -197,7 +197,7 @@ A configured reader returning no signal uses `not_signaled`, matching the fresh
 no-op truth envelope. Keyword mode skips that probe. These child spans do not record query text,
 repository or scope IDs, document IDs, user IDs, or vector identity.
 
-### In-request hybrid re-rank (#7746)
+### In-request hybrid re-rank
 
 `find_code`, `search_entity_content`, and `search_file_content` emit
 `query.hybrid_rerank` as a child of the request span when the in-request hybrid

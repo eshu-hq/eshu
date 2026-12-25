@@ -151,7 +151,7 @@ enforced entirely through those inner dispatches.
 
 **Follow-ups (out of scope for this PR):** Tier-2 Cypher/SQL sandbox wiring.
 
-## Answer-narration status seam — hot-path evidence (issue #3263 follow-up)
+## Answer-narration status seam — hot-path evidence
 
 `StatusHandler.NarrationPosture` is an optional `func() status.AnswerNarrationStatus`
 field that wires `GET /api/v0/status/answer-narration` to the in-memory

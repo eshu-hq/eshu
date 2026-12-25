@@ -25,7 +25,7 @@ required. Cold start means starting from stopped processes.
 Memory budgets must be measured for each profile. `local_authoritative`
 measurements include the Eshu host process plus graph backend.
 
-### `eshu mcp start` default owner profile (#3026)
+### `eshu mcp start` default owner profile
 
 `eshu mcp start`, when it starts its own owner, now selects `local_authoritative`
 by default (previously `local_lightweight`). This trades the Postgres-only cold
@@ -47,7 +47,7 @@ default-selection change only, not a change to either profile's runtime path.
   timed against the `local_authoritative` row. Stop and profile if cold start
   exceeds the `15s` envelope by more than `10%`.
 
-### `make prove` credential-free common path budget (#4397)
+### `make prove` credential-free common path budget
 
 `make prove` (`scripts/dev/prove.sh`) is the credential-free local mirror of
 the Ifá CI gate: the Ifá contract-layer test, both Docker-matrix hermetic
@@ -75,7 +75,7 @@ budgeted.
   prove-latency policies.
 - Target: the `make prove` credential-free common path stays under `5s`.
 
-### Compose local hash semantic-search default (#3324)
+### Compose local hash semantic-search default
 
 Docker Compose now defaults API, MCP, and reducer to
 `ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER=auto_hash`. This is a first-run selector
@@ -137,8 +137,7 @@ backend, runtime knobs, retry counts, and dead letters.
   single-threaded drains, disabled concurrent writers, or batch size `1` are
   diagnostics unless the serial path is the proven permanent contract.
 - Record performance and observability evidence in the **PR description**
-  (never in ephemeral files under `docs/internal/evidence/` or appended to
-  versioned docs).
+  (never in ephemeral committed evidence files or appended to versioned docs).
 
 Hot-path PRs must use one performance marker consumed by
 `scripts/verify-performance-evidence.sh`:
@@ -177,7 +176,7 @@ Existing proof that feeds this envelope:
 | `hosted-small` | Split API, MCP, ingester, reducer, workflow coordinator, and a bounded collector set. | `/admin/status` terminal queue proof, fact and queue row-count readback, p95 claim latency, graph-write timing, retry/dead-letter counts, and bounded collector status. |
 | `hosted-growth` | Many claim-driven collectors, larger fact tables, and high-cardinality shared projection domains. | Dedicated Postgres partition or index proof, per-family collector fairness proof, provider throttle/backpressure proof, and shared projection contention proof. |
 
-### Reducer Conflict-Domain Audit (#2697)
+### Reducer Conflict-Domain Audit
 
 Reducer truth still follows the durable flow:
 
@@ -198,7 +197,7 @@ Issue #2755 (merged) closed the generic shared projection selection gap: hashed
 shared domains now select indexed `partition_hash` candidates rather than
 scanning pending rows by domain and filtering partition membership in memory.
 Issue #2751 audited which high-cardinality shared domains can use that
-foundation; see [Partition-Key Proof Beyond CALLS (#2751)](#partition-key-proof-beyond-calls-2751)
+foundation; see [Partition-Key Proof Beyond CALLS](#partition-key-proof-beyond-calls)
 below. Until each named domain's per-domain implementation ticket lands, Eshu
 must not claim broad intra-repository parallel graph writes for the inheritance,
 SQL relationship, rationale, documentation, or other high-cardinality shared
@@ -216,7 +215,7 @@ retract, retry, and dead-letter behavior. Until those land, resource domains
 stay on the explicit `resource_scope` fallback and Eshu must not claim
 per-resource parallel graph writes.
 
-### Partition-Key Proof Beyond CALLS (#2751)
+### Partition-Key Proof Beyond CALLS
 
 CALLS has the strongest file-scoped partition-key foundation: its edge originates
 at `source`, and its delta retract anchors on `source.path` / `source.repo_id`,
@@ -255,7 +254,7 @@ precursor that must land before documentation is promoted). No domain is promote
 in #2751 itself, and none is promoted by lowering worker counts, batch size, or
 graph-writer concurrency.
 
-### Postgres Fact And Queue Growth Envelope (#2698)
+### Postgres Fact And Queue Growth Envelope
 
 Postgres currently owns facts, queue rows, status, content, recovery state,
 generation retention, workflow control, and shared projection intents. The
@@ -319,7 +318,7 @@ scaling changes have shipped:
   (`TestClaimBatchSortCollapseExplainLive`) to `~31 ms` (`31.04–31.09 ms`
   gate-empty, `31.52–31.72 ms` gate-nonempty). Stage 2 physical hot/cold split
   DDL (`fact_work_items_history`, `#11941`) remains deferred per `#12844` after
-  Bar #4 missed its `< 15 ms` and `> 90%` buffer targets on QA-shaped corpora.
+  Bar #4 missed its `< 15 ms` and `> 90%` buffer targets on large benchmark corpora.
 - **4+1 stateless reducer lanes and shared `*maintgate.Gate` (`#11939` /
   `#11951`, `#12922` / `#12934` / `#12938`):** Production splits the resolution
   engine into four disjoint stateless worker lanes
@@ -333,7 +332,7 @@ scaling changes have shipped:
   fail-closed `probe_error`, and `60s` lock-session `statement_timeout`),
   emitting `eshu_dp_reducer_maintenance_gate_pauses_total{loop,reason}`.
 
-### Monorepo Search Term-Skew Envelope And Read-Pool Separation (#11944)
+### Monorepo Search Term-Skew Envelope And Read-Pool Separation
 
 The persisted BM25 posting table (`eshu_search_index_terms`) is hash-partitioned
 into 64 leaves (`eshu_search_index_terms_p00`..`p63`) by `scope_id`. In large
@@ -392,7 +391,7 @@ autovacuum debt on that single leaf partition.
   `eshu_dp_postgres_reader_lsn_fenced_decisions_total{decision}` and
   `eshu_dp_postgres_reader_lsn_fenced_wait_duration_seconds`.
 
-### Collector Fairness And Provider Backpressure (#2699)
+### Collector Fairness And Provider Backpressure
 
 The workflow package has a deterministic weighted round-robin
 `FamilyFairnessScheduler`, and workflow work items persist `fairness_key` for

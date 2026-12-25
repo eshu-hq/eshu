@@ -185,11 +185,13 @@ limits:
 ## Docker Compose Policy Shape
 
 The workflow coordinator consumes a narrow extension egress policy before it
-plans component-extension claims:
+plans component-extension claims. Run these commands from your `eshu-deploy`
+checkout (cloned alongside your `eshu` checkout, or with the `eshu` repo path
+set in `.env`):
 
 ```bash
 export ESHU_HOSTED_EXTENSION_EGRESS_POLICY_JSON='{"mode":"restricted","extensions":[{"component_id":"dev.example.collector.scorecard","decision":"allow"}]}'
-docker compose --profile workflow-coordinator up --build workflow-coordinator
+docker compose -f compose/docker-compose.yaml --profile workflow-coordinator up --build workflow-coordinator
 ```
 
 Missing policy denies component-extension claims. A denied activation also
@@ -208,7 +210,7 @@ until this shape becomes a private operator input:
 
 ```bash
 export ESHU_HOSTED_EXTENSION_POLICY_FILE=./private/hosted-extension-policy.yaml
-docker compose --profile workflow-coordinator up --build workflow-coordinator
+docker compose -f compose/docker-compose.yaml --profile workflow-coordinator up --build workflow-coordinator
 ```
 
 Example policy file:

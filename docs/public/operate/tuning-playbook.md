@@ -1,8 +1,12 @@
 # Tuning Playbook
 
 Use this page when Eshu is running but answers are stale, indexing is slow, or
-graph writes are timing out. This is the operator path. Deep knob details live
-in [NornicDB Tuning](../reference/nornicdb-tuning.md).
+graph writes are timing out. This is the operator path. Neo4j is the supported
+deployed graph backend, so the graph sections below start with Neo4j. Measured
+Neo4j sizing lives in
+[Graph backend operations](../reference/graph-backend-operations.md); notes for
+the local development graph store live in
+[NornicDB Tuning](../reference/nornicdb-tuning.md).
 
 ## First Rule
 
@@ -58,7 +62,7 @@ Fix the repository scope first.
 
 ## Graph Write Timeout
 
-Graph write timeouts usually need NornicDB evidence, not a blind timeout bump.
+Graph write timeouts need evidence, not a blind timeout bump.
 
 Collect:
 
@@ -67,12 +71,45 @@ Collect:
 - grouped statement count.
 - timeout duration.
 - queue state.
-- NornicDB image or binary version.
+- graph backend and version (Neo4j edition and version, or the local store
+  build).
 - Eshu commit.
 
-Then use [NornicDB Tuning](../reference/nornicdb-tuning.md). Raise
+On Neo4j, compare the failing write against `eshu_dp_neo4j_query_duration_seconds`
+for the same runtime and operation, then work through
+[Neo4j Tuning](#neo4j-tuning). On the local development store, use
+[NornicDB Tuning](../reference/nornicdb-tuning.md). Raise
 `ESHU_CANONICAL_WRITE_TIMEOUT` only for a focused correctness-validation lane
 unless the evidence proves the hosted default needs to change.
+
+## Neo4j Tuning
+
+Neo4j performance mostly comes down to memory: the page cache holds graph data
+and indexes, and the heap holds query working state.
+
+| Setting | Where | Guidance |
+| --- | --- | --- |
+| Page cache (`server.memory.pagecache.size`) | Neo4j config | Size it to hold the store plus indexes with headroom. Check the store size under `/data` and the page-cache hit ratio before you change it. |
+| Heap (`server.memory.heap.initial_size`, `server.memory.heap.max_size`) | Neo4j config | Set initial and max to the same value. Raise it when you see long GC pauses or out-of-memory errors on large traversals, not before. |
+| Local Compose memory | Heap and page-cache overrides in `compose/docker-compose.neo4j.yml` (see [Compose test environment variables](../reference/environment-compose-tests.md)) | Defaults are 512 MiB each, enough for a handful of repositories. Raise them before indexing a large corpus on a laptop. |
+| Eshu driver pool | `ESHU_NEO4J_MAX_CONNECTION_POOL_SIZE`, `ESHU_NEO4J_CONNECTION_ACQUISITION_TIMEOUT` | Raise the pool only when traces show time spent waiting for a connection. A larger pool does not fix slow queries. |
+| Driver timeouts | `ESHU_NEO4J_SOCKET_CONNECT_TIMEOUT`, `ESHU_NEO4J_VERIFY_TIMEOUT`, `ESHU_NEO4J_MAX_CONNECTION_LIFETIME` | Change only for network problems between Eshu and Neo4j, such as a load balancer that drops idle connections. |
+
+What to watch:
+
+- `eshu_dp_neo4j_query_duration_seconds` by `job` and `operation`. Reducer
+  `write` and `write_group` and API `read` are the main paths.
+- Neo4j container memory and CPU next to the reducer queue depth.
+- Neo4j's own query log for any statement that runs far longer than its peers.
+
+The reference measurements in
+[Graph backend operations](../reference/graph-backend-operations.md) show
+reducer writes and API reads averaging from single-digit to tens of
+milliseconds while a full reducer queue drains. If yours are far slower, check
+memory first, then the slow statements, before touching Eshu worker counts.
+
+After a Neo4j restore or wipe, reapply the graph schema before you rebuild;
+see [Rebuild the graph from facts](graph-rebuild-from-facts.md).
 
 ## Queue Backlog
 
@@ -132,8 +169,8 @@ instead.
 
 ## High Memory
 
-Check whether pressure is in Eshu, Postgres, NornicDB, or generated source
-inputs.
+Check whether pressure is in Eshu, Postgres, the graph backend, or generated
+source inputs.
 
 For Compose:
 
@@ -149,7 +186,12 @@ kubectl -n eshu top pods
 kubectl -n eshu describe pod -l app.kubernetes.io/instance=eshu
 ```
 
-If NornicDB is rebuilding search indexes after restart, confirm
+On Neo4j, compare the container's working set with the configured heap plus
+page cache; a working set well above that sum points at off-heap memory, not
+the page cache.
+
+On the local development store, if it is rebuilding search indexes after
+restart, confirm
 `NORNICDB_SEARCH_BM25_ENABLED=false`,
 `NORNICDB_SEARCH_VECTOR_ENABLED=false`,
 `NORNICDB_PERSIST_SEARCH_INDEXES=false`, and

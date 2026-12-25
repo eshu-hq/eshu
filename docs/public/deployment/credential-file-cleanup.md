@@ -7,9 +7,6 @@ written before that release can still hold the verbatim file. This page is the
 one-shot cleanup for them: the run order, the read-only census, the purge SQL,
 the exit signal, and what the cleanup cannot reach.
 
-The design and the measurements behind it are in the #8813 records
-(`docs/internal/design/8813-credential-file-exposure*.md`).
-
 ## When the re-collection is enough
 
 The release moves the parser registry fingerprint, so a forced full snapshot of

@@ -166,7 +166,7 @@ census fails closed on any shard whose restore section shows neither a hit
 nor a miss. The first post-fix census (4 runs: 2 all-hit, 2 all-miss) is the
 evidence that the count waits on #9632.
 
-## Pre-fix eviction evidence gap (#9706)
+## Pre-fix eviction evidence gap
 
 Whether LRU eviction alone removed the pre-#9632 `gobuild-` entry cannot be
 proven from the exposed APIs, and this is accepted as a permanent gap. The

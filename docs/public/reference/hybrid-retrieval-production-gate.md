@@ -132,9 +132,8 @@ existing behavior:
 
 ## Public-safe evidence
 
-Checked-in evidence lives under
-[`docs/internal/evidence/searchbench-evidence/`](https://github.com/eshu-hq/eshu/tree/main/docs/internal/evidence/searchbench-evidence)
-and must be reproducible without credentials or private source. A gate evaluation records
+Gate evidence is recorded in PR descriptions and CI workflow artifacts and must
+be reproducible without credentials or private source. A gate evaluation records
 the profile, the corpus band and commit, the measured metrics and p95, the
 vector coverage, and the resulting decision.
 

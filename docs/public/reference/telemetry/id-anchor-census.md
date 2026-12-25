@@ -22,10 +22,9 @@ The census is one read-only `AllNodesScan` through the reducer's graph read
 port. The reducer takes one pass at startup, then one per
 `ESHU_ID_ANCHOR_CENSUS_POLL_INTERVAL` (default `1h`), each under an
 `ESHU_ID_ANCHOR_CENSUS_TIMEOUT` deadline (default `2m`). It records the result
-after the pass, so a scrape never reads the graph. The scan took about 1.95 s
-over 1,130,424 nodes (898,874 with an id) on QA, image sha-57167b0, on
-2026-10-08. It runs on Neo4j only; set `ESHU_ID_ANCHOR_CENSUS_ENABLED=false` to
-turn it off.
+after the pass, so a scrape never reads the graph. In a benchmark run, the scan
+took about 1.95 s over 1,130,424 nodes (898,874 with an id) on 2026-10-08. It
+runs on Neo4j only; set `ESHU_ID_ANCHOR_CENSUS_ENABLED=false` to turn it off.
 
 The value is a snapshot of one read transaction, not a point in time. A node
 written during the scan may or may not be counted. A failed or timed-out pass

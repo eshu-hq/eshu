@@ -1,12 +1,12 @@
 # Read-Surface Consumer-Existence Gate
 
-Blocking, credential-free, Docker-free CI gate for issue
-[#5335](https://github.com/eshu-hq/eshu/issues/5335). It targets the epic's
+Blocking, credential-free, Docker-free CI gate that targets a
 dominant defect class: a ledger row or a query claiming a capability with no
 real consumer behind it — a typo'd label, a renamed tool, or a UNION branch
-naming a relationship type nobody ever writes. All halves ride the
-existing Go package test floor (`go test ./internal/query
-./internal/replaycoverage`); there is no separate workflow.
+naming a relationship type nobody ever writes. After the read-surface
+extraction, core runs the ledger checks under `go/internal/replaycoverage`
+while the HTTP/MCP route and consumer-existence checks live in the standalone
+`eshu-api` and `eshu-mcp` repositories.
 
 ## GATE 1 — read-surface consumer existence
 
@@ -22,30 +22,19 @@ labels (`execute_language_query`, `entity_context`, `content_relationships`,
 `go/internal/replaycoverage/languageledger.go`'s `LoadLanguageLedger` parses
 the field into `LanguageLedgerEntry.ReadSurfaces`.
 
-`go/internal/mcp/read_surface_consumer_existence.go` defines a closed,
-hand-maintained backing map (`languageParityReadSurfaceBacking`) from each
-label to a live artifact:
+The MCP read-surface consumer-existence backing map in `eshu-mcp`
+(`languageParityReadSurfaceBacking`) maps each label to a live artifact:
 
-- **`mcp_tool`** — the label (or its alias) must be a `tool.Name` in
-  `ReadOnlyTools()`. Seven of the nine labels equal their tool name directly,
-  so the ref equals the label. Two of those are literal case strings in
-  `dispatch.go`'s own switch (`execute_language_query`,
-  `trace_route_callers`). `find_dead_code` is claimed and selected by
-  `deadcodetools.Route` (`go/internal/mcp/code/dead`),
-  `trace_deployment_chain` and
-  `trace_resource_to_code` are claimed and selected by `impacttools.Route`
-  (`go/internal/mcp/impact`), and `get_code_relationship_story` and
-  `list_relationship_edges` by `relationshiptools`; in each case a thin root
-  adapter (the `deadCodeRoute` function in `dispatch.go`,
-  `dispatch_impact.go`, `dispatch_relationship_edges.go`, or
-  `dispatch_relationships.go`) copies the child's request into the global
-  dispatch fanout rather than using the shared case-string switch.
+- **`mcp_tool`** — the label (or its alias) must be a registered `tool.Name` in
+  the read-only tool catalog. Seven of the nine labels equal their tool name
+  directly, so the ref equals the label (`execute_language_query`,
+  `trace_route_callers`, `find_dead_code`, `trace_deployment_chain`,
+  `trace_resource_to_code`, `get_code_relationship_story`, and
+  `list_relationship_edges`), routed through the MCP dispatch family handlers.
   `entity_context` aliases to the `get_entity_context` tool.
-- **`go_symbol`** — `content_relationships` aliases to the unexported
-  `query.buildContentRelationshipSet` symbol. `query.ReadSurfaceGoSymbolBackings`
-  (`go/internal/query/content_relationships_read_surface_backing.go`) holds a
-  direct compile-time reference to that symbol, so a rename or removal fails
-  `go build` package-wide, not just a test.
+- **`go_symbol`** — `content_relationships` aliases to the API content-relationship
+  builder symbol in `eshu-api`, held by a direct compile-time reference so a
+  rename or removal fails `go build` package-wide, not just a test.
 - **`api_route`** — reserved for a future label; no language-parity label
   uses it today.
 
@@ -74,45 +63,36 @@ side matches positionally regardless of its name (so
 `TestFactKindRegistryReadSurfacesResolveToLiveRoutes` (above) only proves a
 fact-kind read_surface literal is *documented* — it matches
 `capabilitycatalog.LoadSurfaceInventory`, the OpenAPI-derived inventory
-generated from the served spec (`query.OpenAPISpec()` by way of
-`cmd/capability-inventory`'s `enumerateAPIRoutes`). `verify-openapi.sh` keeps
-that spec in parity with `HandleFunc` *declarations* in the
-`go/internal/query/openapi/paths/<family>/` fragments
-source files, not with what production wiring actually mounts on the API
-router's `*http.ServeMux` — a route can be declared (and so documented) while
-the handler that would serve it is never assigned onto `query.APIRouter`, in
-which case `APIRouter.Mount` silently skips it and a caller following the
-documented route gets a live 404. That gap was a #5359 codex-review P1 finding
-against this gate's own domain: an advertised-but-unservable route would pass
-GATE 1 as long as it stayed in the spec.
+generated from the served spec (`go/internal/apicontract/openapispec` and
+`eshu-api`'s OpenAPI builder). `verify-openapi.sh` keeps that spec in parity
+with declared OpenAPI path fragments, not with what production wiring actually
+mounts on the API router's `*http.ServeMux` — a route can be declared (and so
+documented) while the handler that would serve it is never assigned onto the
+API router, in which case a caller following the documented route gets a live
+404.
 
-`go/internal/query/fact_kind_mounted_route_gate_test.go` closes it with a second,
-independent check: `TestFactKindReadSurfacesAreActuallyMountedOnRealRouter`
-builds the real production router (`query.BuildCoreRouter`), mounts it onto a real
-`*http.ServeMux`, and for every fact-kind read_surface literal asks the mux
-itself — via the stdlib's own `(*http.ServeMux).Handler(req)` — whether a
-synthetic request for that route resolves to a registered pattern. An empty
-returned pattern is conclusive: the route is not being served, regardless of
-what the spec says. `TestFactKindMountedRouteGateCatchesDocumentedButUnmountedRoute`
-is the regression test that proves this check actually discriminates
-documented-but-unmounted routes from genuinely live ones, by deliberately
-nil-ing `router.CICD` and confirming the gate fails for
-its one owned route while the documented inventory would still call it
-implemented.
+`eshu-api`'s mounted-route gate (`TestFactKindReadSurfacesAreActuallyMountedOnRealRouter`)
+closes this gap with a second, independent check: it builds the real production
+router, mounts it onto a real `*http.ServeMux`, and for every fact-kind
+read_surface literal asks the mux itself — via the stdlib's own
+`(*http.ServeMux).Handler(req)` — whether a synthetic request for that route
+resolves to a registered pattern. An empty returned pattern is conclusive: the
+route is not being served, regardless of what the spec says.
+`TestFactKindMountedRouteGateCatchesDocumentedButUnmountedRoute` is the
+regression test that proves this check actually discriminates documented-but-unmounted
+routes from genuinely live ones.
 
-This test rides `go test ./internal/query/...`, the same credential-free floor as
-every other Go package test — no separate workflow.
+This test runs as part of `eshu-api`'s credential-free Go test suite.
 
-**Residual scope limit:** `query.BuildCoreRouter` wires everything
-`APIRouter.Mount` owns, but not the two cycle-forced routes mounted directly onto
-the outer `apiMux` (`POST /api/v0/ask`, `serviceintelhttp.ReportHandler`). No
-fact-kind read_surface names either route today, so this does not currently
-narrow the gate's coverage; a future read_surface pointed at one of those two
-routes would need the test's router construction extended to mount them too.
+**Residual scope limit:** The mounted-route check covers every route wired by
+the main API router mount, excluding outer-mux routes mounted directly
+(`POST /api/v0/ask`, service-intelligence report handler). No fact-kind
+read_surface names either route today; a future read_surface pointed at one of
+them would extend the router construction to mount them too.
 
 ### Grandfathering
 
-`go/internal/mcp/read_surface_grandfather.go` mirrors
+The read-surface grandfather map mirrors
 `go/internal/queryplan/grandfathered_non_hot.go`'s landing mechanism: a
 closed map from `"<language>:<label>"` (or family name) to a digest of the
 row's exact claim. Editing the row changes the digest and un-grandfathers it.
@@ -121,9 +101,8 @@ consumer today.
 
 ## GATE 2 — scoped edge-materialization gate
 
-`go/internal/query/impact/edge_materialization_gate.go` audits the
-target_type-scoped blast-radius Cypher constants in
-`go/internal/query/impact/blast_radius.go` (the six queries feeding
+The `eshu-api` impact edge-materialization gate audits the
+target_type-scoped blast-radius Cypher constants (the six queries feeding
 `blastRadiusAffected`'s switch, plus the shared tier-lookup query).
 
 For each, `extractRelationshipTypeTokens` tokenizes every relationship-type
@@ -177,10 +156,10 @@ Two anti-false-green mitigations:
 
 ### Scope limits
 
-- Only the Cypher constants in `go/internal/query/impact/blast_radius.go` that feed
-  `blastRadiusAffected`'s switch are audited — not every "impact"-named
-  query in the package (`go/internal/query/impact/handler.go`'s dependency-path explainer,
-  `go/internal/query/impact/exposure_path.go`, and similar are out of v1 scope).
+- Only the blast-radius Cypher constants in `eshu-api`'s impact package that
+  feed `blastRadiusAffected`'s switch are audited — not every "impact"-named
+  query in the package (dependency-path explainer, exposure-path queries, and
+  similar are out of v1 scope).
 - Node labels are not extracted or checked, only relationship types.
 
 ## Related gates
@@ -192,13 +171,13 @@ Two anti-false-green mitigations:
 - `go/internal/queryplan/grandfathered_non_hot.go` — the grandfather landing
   mechanism this gate mirrors.
 
-## GATE 3 — route-serves-data consistency (#5474 D1)
+## GATE 3 — route-serves-data consistency
 
-`go/internal/mcp/read_surface_route_serves_data.go` adds a new gate that
-closes the #5480 defect class: a registry family's `read_surface` route can be
-live and mounted (so the #5359 gate stays green) while serving data from an
-entirely different reducer domain — the `kubernetes_live` → `cloud/resources`
-mis-mapping is the canonical example.
+The route-serves-data consistency gate closes the #5480 defect class: a
+registry family's `read_surface` route can be live and mounted (so the #5359
+gate stays green) while serving data from an entirely different reducer domain
+— the `kubernetes_live` → `cloud/resources` mis-mapping is the canonical
+example.
 
 ### Backing map
 
@@ -242,8 +221,7 @@ A failure names BOTH fix paths:
 
 ### BITES proof
 
-`TestRouteServesDataBITES_KubernetesLiveCloudResourcesMismatch`
-(`go/internal/mcp/read_surface_route_serves_data_test.go`) reproduces the
+`TestRouteServesDataBITES_KubernetesLiveCloudResourcesMismatch` reproduces the
 #5480 defect class on purpose:
 
 1. **Baseline-green:** `kubernetes_live`'s real route
@@ -259,8 +237,8 @@ Follows the baseline-green-then-break pattern from the #5359 BITES precedent.
 
 ### Mount
 
-Rides `go test ./internal/mcp`, the same credential-free floor as every other
-package test. No separate workflow.
+Runs as part of the credential-free Go test suite for the owning satellite
+repository (`eshu-api` / `eshu-mcp`). No separate workflow.
 
 ### Self-certification caveat
 
@@ -278,14 +256,13 @@ reference the Kubernetes correlation store while `KubernetesHandler`/
 routes is tracked in issue #5584; until it lands, every route other than that
 one pair remains self-certifying by design-for-now.
 
-## GATE 4 — per-kind consumer existence (#5474 D2)
+## GATE 4 — per-kind consumer existence
 
-`go/internal/mcp/kind_disclosure_ledger.go` and
-`go/internal/mcp/kind_consumer_existence_test.go` add a new gate walking every
-fact kind in the generated registry (`facts.FactKindRegistry()`) and asserting
-each kind either has a detectable consumer or an explicit disclosure entry.
+The per-kind consumer-existence gate walks every fact kind in the generated
+registry (`facts.FactKindRegistry()`) and asserts each kind either has a
+detectable consumer or an explicit disclosure entry.
 
-### Consumer taxonomy (v3, #5474 signal rebuild round 2)
+### Consumer taxonomy (v3)
 
 v1 of this gate treated `PayloadSchema` non-empty (a checked-in JSON Schema
 file *path*) and a fully-populated `ReducerDomain`/`ProjectionHook`/
@@ -295,9 +272,8 @@ actually reads the kind: `terraform_state_candidate` carries a non-empty
 `PayloadSchema` and a full pipeline triple despite
 `go/internal/projector/canonical/terraform_state.go` (`terraformStateSnapshot`) documenting it as
 intentionally unhandled, so v1 passed it (and every kind sharing that shape)
-for the wrong reason. `go/internal/mcp/kind_real_consumer*.go` replaces both
-signals with real source-code evidence. A kind passes if it has at least one
-of these:
+for the wrong reason. The v3 real-consumer signals replace both with source-code
+evidence. A kind passes if it has at least one of these:
 
 1. **Decode seam** — a local `decode<Kind>` wrapper (payloadusage's own
    derivation, reused via `payloadusage.ParseDecodeSeamsGlob` across the
@@ -314,8 +290,8 @@ of these:
    deliberately outside the versioned-admission regime but still consumed.
 3. **Query-layer raw SQL / identifier evidence** — a literal
    `fact_kind = '<kind>'` / `fact_kind IN (...)` SQL predicate, or a
-   `facts.<Kind>` constant reference, in `go/internal/query` (the read-surface
-   serving layer only — a `storage/postgres` filter, such as
+   `facts.<Kind>` constant reference, in the `eshu-api` read-surface serving
+   layer only (a `storage/postgres` filter, such as
    `tfstate_backend_queries.go`'s backend-path-resolution join on
    `terraform_state_candidate`, does NOT count; that precedent comes from
    `package_registry.vulnerability_hint`, which stayed disclosed while its
@@ -351,8 +327,8 @@ of these:
    `azure_resource_change` (`cloud_identity_policy_evidence.go:85`,
    `cloud_resource_change_evidence.go:90`) are the concrete round-2 cases.
 7. **`array.Of`-bound fact-kind slice** (round 2, `arrayBoundSliceFactKinds`) —
-   a package-level `<name> = []string{"a", "b", ...}` declaration in
-   `go/internal/query` that is passed as `array.Of(<name>)` into a live
+   a package-level `<name> = []string{"a", "b", ...}` declaration in the
+   `eshu-api` query layer that is passed as `array.Of(<name>)` into a live
    query — the parameterized sibling of signal 3's literal
    `fact_kind = '<kind>'` match, for a `fact_kind = ANY($N::text[])` bind.
    `vulnerability.source_snapshot`
@@ -461,8 +437,9 @@ round-1 RED state: all four subtests, plus
 
 ### Mount
 
-Rides `go test ./internal/mcp`, the same credential-free floor as every other
-package test. No separate workflow.
+Runs as part of the credential-free Go test suite in the owning satellite
+repository (`eshu-mcp` / `eshu-api`; `go/internal/mcp` was retired from core).
+No separate workflow.
 
 ## Related gates
 

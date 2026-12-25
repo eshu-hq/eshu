@@ -244,7 +244,7 @@ belongs in the API/MCP/Ask/search implementation slices, but every capability
 must have cataloged role, action, scope, and data-class metadata before it ships
 as part of the v1 user-management model.
 
-## Supply-chain impact reads (#10880)
+## Supply-chain impact reads
 
 The three impact capabilities still read from mixed stores — none is
 winners-only. Measured at `origin/main` `8b7156f110` from

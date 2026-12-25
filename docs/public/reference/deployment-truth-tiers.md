@@ -162,7 +162,7 @@ The `runtime_confirmed` tier is calibrated at **0.95** — higher than the
 direct observation, not a config-derived inference. This calibration point
 is recorded in the [confidence calibration reference](confidence-calibration.md).
 
-## Version resolution reuse (#5469)
+## Version resolution reuse
 
 `supply_chain_impact` findings also disclose `version_resolution_tier` and
 `version_resolution_corroboration[]` (`go/internal/query/supply/chain/impact/version_resolution.go`).

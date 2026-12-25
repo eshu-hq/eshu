@@ -353,8 +353,9 @@ No label carries a canonical key, scope, repository, or CVE.
   drain; `consume` points at the dirty-log delete; `sweep_start` means over the
   cap; rising `claim` means a slow begin or try-lock round trip. The
   `build_active_facts` cost model is one index descent plus kept facts' heap
-  rows per dirty identifier (~13 on QA), so slowness at ordinary counts means a
-  lost index or grown kept set. Peak-watermark verdicts read the window max of
+  rows per dirty identifier (~13 in benchmark runs), so slowness at ordinary
+  counts means a lost index or grown kept set. Peak-watermark verdicts read the
+  window max of
   per-instant `min()` across instances, never one instance's max.
 - Then read the dirty log. `dirty_log_depth` should return to near zero after
   each keyed tick, and `dirty_log_oldest_age_seconds` bounds how far a winner

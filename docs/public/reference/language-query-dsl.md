@@ -420,18 +420,11 @@ language, omits that entity type, or returns only a lower-authority fallback.
 
 When adding or promoting language-query support:
 
-1. Update the Go registry or handler enum that accepts the `language` or
-   `entity_type` value. The accepted-language set is `supportedLanguages` in
-   `go/internal/query/language/registry.go` — that is the file to edit when
-   adding or removing an accepted language. The alias table behind the `jsx`
-   and `tsx` normalizations above, and the coverage maps, live separately in
-   `go/internal/query/querycontract/taxonomy/language.go` so every
-   handler-family subpackage, this one included, can reach them.
-   `language/registry.go` calls `taxonomy` directly as
-   `canonicalLanguage` and `NormalizedVariants`; root package `query` (#6642)
-   does not re-export the taxonomy helpers itself, it forwards to this
-   package's own spellings (`normalizedLanguageVariants`) for its own staying
-   callers.
+1. Update the Go language-query registry and alias tables in the standalone
+   `eshu-api` repository (which owns the `/api/v0/code/language-query` handler
+   and accepted-language registry after the query extraction) so the accepted
+   `language` and `entity_type` values, alias normalizations (`jsx`, `tsx`),
+   and coverage maps stay in sync.
 2. Add focused HTTP or MCP coverage for the accepted value, unsupported-value
    error behavior, limit handling, and deterministic result shape.
 3. State whether the entity type is graph-backed, graph-first with content

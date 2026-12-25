@@ -52,6 +52,6 @@ means pre-shingle payloads still in the store, `equality_duplicate` means
 the exact surface already claimed the pair). Climbing
 `candidate_budget_exhausted` means pairs are waiting on budget, not failing.
 Drain, lease, retry, and dead-letter behavior ride the shared reducer
-signals (see [Telemetry Overview](index.md)); the domain's own proof is
-contention, retry, idempotency, and dead-letter evidence under
-`docs/internal/evidence/`.
+signals (see [Telemetry Overview](index.md)); the domain's own proof covers
+contention, retry, idempotency, and dead-letter cases in its automated test
+suite and PR verification notes.

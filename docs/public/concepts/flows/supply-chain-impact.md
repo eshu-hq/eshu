@@ -31,9 +31,9 @@ flowchart TB
   Guard --> Fan["Holder fan-out reopen\nflag live items, enqueue missing,\nwildcard * above CVE cap"]
   Fan -->|"ReopenHolderDetailed\nresets attempt=0, class=NULL"| RQ["Same reducer queue\nconsumers re-run"]
   Guard -->|"coalesced asset trigger"| AssetQ["Asset dirty triggers\nsupply_chain_impact_asset_dirty_triggers\nSKIP LOCKED + claim_until + version CAS"]
-  Intent -.->|"Stage 2B-1 cutover (default-on):\nvuln-intel:// skips finding writes\nand global FindHolderScopes"| CatIdx["Catalog & asset key indexes\nvuln_catalog_* / asset_*_keys\n+ winners cve_owner_idx"]
+  Intent -.->|"Catalog/asset index path (default-on):\nvuln-intel:// skips finding writes\nand global FindHolderScopes"| CatIdx["Catalog & asset key indexes\nvuln_catalog_* / asset_*_keys\n+ winners cve_owner_idx"]
   CatIdx -.->|"set-based invalidation\n(fail-closed readiness gate)"| AssetQ
-  AssetQ -->|"ReopenHolderDetailed\n(Stage 2A alongside FindHolderScopes;\nStage 2B-1 asset-owned eval)"| RQ
+  AssetQ -->|"ReopenHolderDetailed\n(asset-owned evaluation)"| RQ
 ```
 
 ## Walk
@@ -66,20 +66,20 @@ flowchart TB
 10. **Holder fan-out.** Reopen every holder scope: flag live items for
     replay, enqueue missing ones, reopen dead letters in full. State rides
     on the item so the continuation drains across passes.
-11. **Asset dirty-trigger consumer (Stage 2A).** Producers coalesce per-asset
+11. **Asset dirty-trigger consumer.** Producers coalesce per-asset
     invalidations into `supply_chain_impact_asset_dirty_triggers` (`dirty_version`).
     Multi-worker `FOR UPDATE SKIP LOCKED` consumers claim leases (`claim_owner`,
     `claim_until`), hand active assets to `fact_work_items` via
-    `ReopenHolderDetailed` (running alongside `FindHolderScopes` until Stage 2B),
+    `ReopenHolderDetailed`,
     defer `manifest_dependency`-only markers safely, back off transient failures
     via `claim_until`, and delete completed triggers with a lease-and-version
     CAS (`dirty_version = $2 AND claim_owner = $3`). The standalone v1
     `owner_scope_fill`, `stable_key_fill`, and `key_presence_fill` loops and
-    the Gen-1 supports backfill with its readiness gate are deleted
-    (#12921); the online `known_exploited` fill
+    the Gen-1 supports backfill with its readiness gate have been removed;
+    the online `known_exploited` fill
     (`startKnownExploitedFillIfEnabled`) still runs beside the winners
     maintainer.
-12. **Catalog/asset index cutover (Stage 2B-1, default-on).** Guarded behind
+12. **Catalog and asset key index evaluation (default-on).** Guarded behind
     default-true flags (`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`,
     `ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED`, and
     `ESHU_SUPPLY_CHAIN_IMPACT_VULN_INTEL_CUTOVER_ENABLED`; set any to `false` to
@@ -107,7 +107,7 @@ flowchart TB
   the remainder carried).
 - Asset dirty-trigger queue (`supply_chain_impact_asset_dirty_triggers`
   `claim_until` lease and transient backoff window).
-- Stage 2B-1 catalog/asset convergence gate
+- Catalog/asset index convergence gate
   (`supply_chain_impact_catalog_asset_index_not_ready` non-counting deferral
   until convergence completes).
 - Winners single-owner lease and the shared commit lock (millisecond

@@ -73,7 +73,7 @@ values, all of which are the tool `terraform`. Normalizing those down to a
 single `source_tool` token is exactly the work of #3999; the mapping below is
 the target.
 
-### #5441: declared-revision properties on the five canonical repo-relationship edges
+### Declared-revision properties on the five canonical repo-relationship edges
 
 [#5441](https://github.com/eshu-hq/eshu/issues/5441) added two further
 properties, narrower in scope than the three above: they are allowlisted onto

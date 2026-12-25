@@ -90,7 +90,7 @@ expectation inverted while the old single-statement query returned zero rows on
 NornicDB. After #6690 they pass on both backends, so that workflow is retired
 and the end-to-end matrix is their gate.
 
-## B-7 Golden Corpus On Both Backends
+## Golden Corpus On Both Backends
 
 The B-7 golden corpus gate (`scripts/verify-golden-corpus-gate.sh`) runs the
 real pipeline end to end and diffs the graph and every HTTP/MCP query shape

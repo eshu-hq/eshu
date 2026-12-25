@@ -302,7 +302,7 @@ section already documents: the `MATCHES_STATE` edge silently disappears from
 the graph on a **No owner** cycle, and the drift-findings read surface now
 says why, distinguishable from a scope that resolved cleanly with zero drift.
 
-### Version-Agnostic `ScopeLocatorHash`, Broadened `MATCHES_STATE`, And `TRACKS_STATE` (#12217, #12220)
+### Version-Agnostic `ScopeLocatorHash`, Broadened `MATCHES_STATE`, And `TRACKS_STATE`
 
 `MATCHES_STATE` and `TRACKS_STATE` ownership lookup
 (`go/internal/storage/cypher/canonical/terraform/state_match.go`) matches

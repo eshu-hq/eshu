@@ -8,10 +8,10 @@ console answers) can present a short human answer while keeping the machine-
 readable envelope as the source of truth, the truth labels intact, and the
 evidence handles addressable.
 
-The implementation lives in `go/internal/query/querycontract/answer/packet.go`.
+The implementation lives in `go/internal/apicontract/answer/packet.go`.
 It builds on the truth and error contracts in
-`go/internal/query/querycontract/truth.go` and the evidence-citation contract in
-`go/internal/query/querycontract/evidence/citation.go`.
+`go/internal/apicontract/truth.go` and the evidence-citation contract in
+`go/internal/apicontract/evidence/citation.go`.
 Read the [Truth Label Protocol](truth-label-protocol.md) first: the answer
 packet does not redefine truth, it classifies and surfaces the truth the query
 layer already produced.

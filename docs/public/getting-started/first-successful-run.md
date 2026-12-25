@@ -20,7 +20,9 @@ drained index, waits for indexing completeness, and runs a bounded query. Pass
 ## Before you begin
 
 Want to try Eshu first with zero credentials on a seeded synthetic organization?
-Run `eshu demo up` using [Demo Mode](demo-mode.md) instead.
+Run `eshu demo up` (available in pinned `v0.0.3-pre-release-21` pending
+[#13290](https://github.com/eshu-hq/eshu/issues/13290)) using
+[Demo Mode](demo-mode.md) instead.
 
 Choose the path that matches the service you will use:
 
@@ -38,18 +40,35 @@ for the distinction between `/healthz`, `/readyz`, and indexing readiness.
 
 The [Local Compose first run](../tutorials/first-successful-run.md) tutorial
 walks through this path step by step, including the readiness signals to check
-before you index again. In short, from an
-[eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout:
+before you index again.
+
+You need two checkouts: [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)
+holds the Compose files under `compose/`, and
+[eshu](https://github.com/eshu-hq/eshu) holds the `Dockerfile` the images build
+from. `ESHU_FILESYSTEM_HOST_ROOT` must be an absolute path (no `~`, and avoid
+macOS `/tmp`), and each repository under it needs its `.git` directory.
+
+!!! warning "Local development only"
+    The default Compose stack publishes its ports on all interfaces with
+    placeholder passwords and a publicly known encryption key. Don't run it on
+    a shared or untrusted network.
+
+From your `eshu-deploy` checkout (cloned alongside `eshu`, or with the `eshu`
+checkout path set in `.env` per the
+[eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)):
 
 ```bash
+export COMPOSE_FILE=compose/docker-compose.yaml   # lets the bare commands below find the stack
 export ESHU_FILESYSTEM_HOST_ROOT="$HOME/src"
 export ESHU_REPOSITORY_RULES_JSON='{"exact":["payments-api"]}'
-export ESHU_API_KEY="local-compose-token"
-docker compose up -d
+export ESHU_API_KEY="$(openssl rand -hex 24)"
+docker compose up -d --build
 docker compose exec eshu eshu first-run /data/repos/payments-api
 ```
 
-Replace `$HOME/src` and `payments-api` with your own values. The API can
+Replace `$HOME/src` and `payments-api` with your own values. The HTTP API
+listens on `http://localhost:8080` and the MCP server on
+`http://localhost:8081`. The API can
 become healthy while the one-shot bootstrap is still indexing; `first-run`
 waits for the index to drain and reuses it instead of indexing twice. Confirm
 the result with `docker compose exec eshu eshu index-status` and
@@ -57,15 +76,24 @@ the result with `docker compose exec eshu eshu index-status` and
 
 ## Run with local binaries
 
-Install the local commands and put them on `PATH`:
+!!! note "Known issue"
+    On current `main`, `eshu mcp start` and `eshu graph start` fail during
+    local bootstrap because a migration needs Postgres 18 and the embedded
+    local Postgres is version 16
+    ([#13281](https://github.com/eshu-hq/eshu/issues/13281)). Use the Compose
+    path until that issue closes.
+
+Install the local commands and put them on `PATH`. You need Go 1.26.x and a C
+compiler for CGO (Xcode Command Line Tools or `build-essential`):
 
 ```bash
 ./scripts/install-local-binaries.sh
 export PATH="$(go env GOPATH)/bin:$PATH"
 ```
 
-Generate an MCP client configuration for the local stdio process (pass
-`claude`, `cursor`, `vscode`, or `codex` to `--platform`):
+Generate an MCP client configuration for the local stdio process using
+standalone [eshu-cli](https://github.com/eshu-hq/eshu-cli) (pass `claude`,
+`cursor`, `vscode`, or `codex` to `--platform`):
 
 ```bash
 eshu mcp setup --platform claude   # or cursor, vscode, codex
@@ -127,7 +155,12 @@ docker compose exec eshu eshu mcp setup --hosted --platform claude --service-url
 ```
 
 Copy the printed snippet into your client's MCP configuration and restart the
-client with `ESHU_API_KEY` in its environment before asking a question.
+client with `ESHU_API_KEY` in its environment before asking a question. You can
+also skip the generator and paste a ready-made HTTP+SSE config for Claude Code,
+Cursor, VS Code, or Antigravity from
+[Connect MCP](../mcp/index.md#copy-paste-client-configs); all of them point at
+`http://localhost:8081/sse` for the currently pinned `0.2.18` Compose stack
+(Streamable HTTP `POST /mcp` ships in the next `eshu-mcp` release).
 
 ### Local binaries
 

@@ -15,7 +15,7 @@ route does.
   The request span stays Unset and carries an `eshu.request.client_canceled`
   event with no exception. No route documents `499` in the OpenAPI spec,
   because the client has already gone. See
-  [Failed and canceled query reads](../telemetry/traces.md#failed-and-canceled-query-reads-7626).
+  [Failed and canceled query reads](../telemetry/traces.md#failed-and-canceled-query-reads).
 - A step whose generator returned an empty value with no error of its own
   still answers `500` with its fixed message; it never reads as a cancel.
 - The existing `400`, `401`, `403`, `404`, `409`, and `422` answers, and the

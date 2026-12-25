@@ -52,7 +52,7 @@ except at the ledger finalize described below. The
 request span stays Unset and carries an `eshu.request.client_canceled` event
 with no exception. No route documents `499` in the OpenAPI spec, because the
 client has already gone. See
-[Failed and canceled query reads](../telemetry/traces.md#failed-and-canceled-query-reads-7626).
+[Failed and canceled query reads](../telemetry/traces.md#failed-and-canceled-query-reads).
 
 ## Inspection reads
 

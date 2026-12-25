@@ -14,7 +14,7 @@ not a fence or graph-availability verdict with `500` and the fixed message
 `repository selector lookup failed`, recorded on the request span, rather than
 `400`. An unmatched selector stays `404` and an ambiguous one answers `409`
 with the structured candidate body ([Repository selector ambiguity
-(#10655)](#repository-selector-ambiguity-10655)).
+](#repository-selector-ambiguity)).
 
 The graph-backed `repo_id` selectors map the same lookup failure to the same
 `500`: every `/api/v0/code/*` route that takes `repo_id` (including
@@ -275,7 +275,7 @@ straight from the call. Outside the guard:
   (`w.Write`, `Encode`) in the handler itself.
 
 The telemetry effects are in
-[Failed and canceled query reads](../telemetry/traces.md#failed-and-canceled-query-reads-7626).
+[Failed and canceled query reads](../telemetry/traces.md#failed-and-canceled-query-reads).
 
 ## Supply-chain read failures
 
@@ -299,7 +299,7 @@ neither line. A `context.Canceled` from an inner context while the request is
 still live is a server fault and answers `500` with `stage_failed`. See
 [Logging](../logging.md) for both events.
 
-## Repository selector ambiguity (#10655)
+## Repository selector ambiguity
 
 A repository selector that matches more than one repository answers `409`
 with `error.code=ambiguous` on every route that resolves it through the shared
@@ -383,7 +383,7 @@ present only on `ref_not_indexed`. To read the indexed snapshot, repeat the
 request without `ref`. The request span carries an
 `eshu.repository.ref_conflict` event whose only attribute is the code.
 
-## Service story ambiguity (#8797)
+## Service story ambiguity
 
 `GET /api/v0/services/{service_name}/story` answers `409` with
 `error.code=ambiguous` when the selector matches more than one workload. The

@@ -1,25 +1,16 @@
 # Bootstrap Runtime Services
 
-Use this page for the two bootstrap paths: schema bootstrap and one-shot
-bootstrap indexing. Use [Service Runtimes](service-runtimes.md) for the full
-runtime map.
+Use this page for the two bootstrap paths: schema bootstrap and one-shot bootstrap indexing (see [Service Runtimes](service-runtimes.md) for the full map). Neo4j is the only supported graph backend for deployments (`ESHU_GRAPH_BACKEND=neo4j` by default in Helm); NornicDB notes here apply only to local development stores and the unsupported bundled chart lane.
 
 ## Schema Bootstrap
 
-`eshu-bootstrap-data-plane` applies Postgres migrations and graph-backend
-schema DDL, then exits. Historical migrations may backfill or update application
-tables; ordinary collection and indexing run in other services.
-
-It owns this sequence:
+`eshu-bootstrap-data-plane` applies Postgres migrations and graph-backend schema DDL, then exits. Historical migrations may backfill or update application tables; ordinary collection and indexing run in other services. It owns this sequence:
 
 1. Apply Postgres storage schema.
 2. Apply graph constraints and indexes through the configured backend.
-3. Record the graph backend, schema fingerprint, and explicit compatibility
-   list only after every graph statement succeeds.
-4. Exit with code `0` on success.
+3. Record the graph backend, schema fingerprint, and compatibility list once every graph statement succeeds, then exit `0`.
 
-Invalid graph backend values fail startup. Invalid or non-positive graph schema
-statement timeouts fail before DDL runs.
+Invalid graph backend values or non-positive graph schema statement timeouts fail startup before DDL runs.
 
 Postgres records successful SQL files in the current schema's
 `eshu_schema_migrations` table by path, variant, and checksum. A later run skips
@@ -290,7 +281,7 @@ non-zero `eshu_dp_infra_inventory_dirty_repos`.
 
 Helm renders `helm/eshu/templates/job-schema-bootstrap.yaml` from the eshu-deploy checkout (`$ESHU_DEPLOY_CHECKOUT`, [chart README](https://github.com/eshu-hq/eshu-deploy/blob/main/helm/eshu/README.md)). With `schemaBootstrap.useHelmHooks=true`, the Job runs as a pre-install/pre-upgrade hook. Do not attach schema verification to every runtime pod; repeated graph schema checks can saturate a large existing backend during rolling updates.
 
-Do not combine Helm-hook schema bootstrap with bundled NornicDB:
+If you test the unsupported bundled NornicDB lane, don't combine it with Helm-hook schema bootstrap:
 
 ```yaml
 schemaBootstrap:

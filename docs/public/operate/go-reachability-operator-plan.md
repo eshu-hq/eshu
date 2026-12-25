@@ -52,14 +52,14 @@ A re-fire under the same `--request-id` is an exact no-op: the existing run id
 probes planned first, so neither the fence nor admission runs twice. A genuinely
 new attempt uses a new request id, and the run record explains why.
 
-## QA firing sequence
+## Operator firing sequence
 
 1. **Dry run first.** Capture the JSON outcome document and paste it into the run record.
 2. **Apply a reviewed in-cluster Job** using the workflow-coordinator image at
-   the then-current QA pin and the coordinator's own settings, RBAC, and DB role
-   (control route). Record the manifest, job name, image digest, and flags in
-   the run record **before** applying. Fire on QA only; this lane ships no
-   manifest for any other cluster.
+   the deployment's current pinned digest and the coordinator's own settings,
+   RBAC, and DB role (control route). Record the manifest, job name, image
+   digest, and flags in the run record **before** applying. Test in a
+   non-production environment first before applying to a production cluster.
 3. **Read back the audit line.** Every attempt logs
    `workflow coordinator planned go reachability scope for operator request`
    with `plan_key`, `run_id`, `scope_id`, short `commit`, `outcome`,
@@ -92,6 +92,4 @@ the slot-page outcome when it lands.
 ## Related pages
 
 - [Service Runtimes](../deployment/service-runtimes.md)
-- `go/internal/coordinator/README.md`
-- `go/internal/coordinator/reachability/README.md`
-- `go/cmd/workflow-coordinator/README.md`
+- Standalone [`eshu-workflow`](https://github.com/eshu-hq/eshu-workflow) repository (owns the workflow coordinator and reachability planning loop)

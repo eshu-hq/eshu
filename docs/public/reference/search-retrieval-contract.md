@@ -248,7 +248,7 @@ ContentHybridRerankRanksAllRowsOfAMaximumPage` covers entity and file pages of
 span with `search.rerank.tool` set to `search_entity_content` or
 `search_file_content`, plus `search.rerank.rows` and `search.rerank.applied`.
 
-### Cross-page relevance walk (`rank_cursor`, #7746)
+### Cross-page relevance walk (`rank_cursor`)
 
 The re-ranks above order rows inside one offset page. An opt-in `rank_cursor`
 on `find_code` or `search_entity_content` pages a fixed window instead: the

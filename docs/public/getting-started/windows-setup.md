@@ -35,16 +35,28 @@ See [Local binaries](../run-locally/local-binaries.md) and
 
 ## Recommended: Docker Desktop with `eshu-deploy` (full stack)
 
-If you want the full HTTP API, Console UI, MCP server, Postgres, and Neo4j
-without building Go binaries on Windows, run Docker Desktop (with the WSL2
-backend enabled) from an [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)
-checkout:
+If you want the full HTTP API, Console UI, MCP server, and Postgres without
+building Go binaries on Windows, run Docker Desktop (with the WSL2 backend
+enabled). You need two checkouts:
+[eshu-deploy](https://github.com/eshu-hq/eshu-deploy) holds the Compose files
+under `compose/`, and [eshu](https://github.com/eshu-hq/eshu) holds the
+`Dockerfile` the images build from. The default stack runs a local development
+graph store; Neo4j, the supported deployed backend, uses
+`compose/docker-compose.neo4j.yml`.
 
 ```powershell
+git clone https://github.com/eshu-hq/eshu.git
 git clone https://github.com/eshu-hq/eshu-deploy.git
+$env:ESHU_API_KEY = "<a long random string>"
 cd eshu-deploy
-docker compose up -d
+# Set the eshu checkout path and host repository directory in .env
+# (see the eshu-deploy Docker Compose guide linked below), then start:
+docker compose -f compose/docker-compose.yaml up -d --build
 ```
+
+The HTTP API listens on `http://localhost:8080` and the MCP server on
+`http://localhost:8081`. This stack is for local development only: it publishes
+ports on all interfaces with placeholder passwords.
 
 Follow
 [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
@@ -73,11 +85,15 @@ profile settings) and verify connectivity against a shared-key stack:
 ```powershell
 $env:ESHU_API_KEY = "<your-api-token>"
 .\eshu.exe hosted-setup --service-url http://localhost:8080
-.\eshu.exe mcp setup --hosted --service-url http://localhost:8080 --shared-key --verify
+.\eshu.exe mcp setup --hosted --service-url http://localhost:8081 --auth shared-key --verify
 ```
 
+`hosted-setup` takes the HTTP API URL (port `8080` on the local stack), while
+`mcp setup --hosted` takes the MCP server's base URL (port `8081` on the local
+stack). Behind a hosted ingress both usually share one host.
+
 For a hosted deployment using personal tokens instead of a shared key, set
-`$env:ESHU_MCP_TOKEN` and omit `--shared-key`.
+`$env:ESHU_MCP_TOKEN` and pass `--auth token` instead of `--auth shared-key`.
 
 If you want to run `eshu` without a path prefix, add the directory containing
 `eshu.exe` to your Windows `PATH`.

@@ -10,11 +10,11 @@ v2 packet is a *self-contained artifact* that separates the evidence layers so
 each can be audited on its own.
 
 The schema identifier is `investigation_evidence_packet.v2`. The contract types
-live in `go/internal/query/querycontract/packet/envelope.go`,
-`go/internal/query/querycontract/packet/build.go`, and
-`go/internal/query/querycontract/packet/validate.go`. The
+live in `go/internal/apicontract/packet/envelope.go`,
+`go/internal/apicontract/packet/build.go`, and
+`go/internal/apicontract/packet/validate.go`. The
 packet reuses the existing truth, freshness, and evidence-handle contracts from
-`contract.go` and `evidence/citation.go` rather than redefining them.
+`go/internal/apicontract/` and `go/internal/apicontract/evidence/citation.go` rather than redefining them.
 
 Read the [Truth Label Protocol](truth-label-protocol.md) and
 [Answer Packet Contract](answer-packets.md) first: the v2 packet does not invent

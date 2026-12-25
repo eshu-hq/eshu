@@ -68,7 +68,7 @@ trigger is armed. A different
 55000, or the trigger's constraint under another code, keeps its ordinary terminal classification.
 Until the trigger exists nothing raises this error and the counter stays at 0.
 
-## The reject trigger and its roll (#10880 PR-C2 k)
+## The reject trigger and its roll
 
 Migration 355 installs `BEFORE INSERT OR UPDATE ON fact_records FOR EACH ROW WHEN (NEW.fact_kind =
 'reducer_supply_chain_impact_finding')`, which raises with SQLSTATE 55000, constraint
