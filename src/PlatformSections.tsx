@@ -35,7 +35,9 @@ export function CapabilityExplorerSection(): React.JSX.Element {
       aria-labelledby="capabilities-title"
     >
       <div className="section-heading">
-        <span className="section-kicker">162 verified capabilities</span>
+        <span className="section-kicker">
+          {siteContent.facts.verifiedCapabilities} verified capabilities
+        </span>
         <h2 id="capabilities-title">One platform across every engineering layer</h2>
         <p>
           Explore what Eshu indexes and proves across code, supply chain, cloud exposure, IaC drift,
@@ -86,7 +88,7 @@ export function CapabilityExplorerSection(): React.JSX.Element {
   );
 }
 
-/** Compact 4-column desktop integration matrix for all 24 read-only collectors. */
+/** Compact 4-column desktop integration matrix for built-in intake and optional collectors. */
 export function CollectorEcosystemSection(): React.JSX.Element {
   const [selectedCategory, setSelectedCategory] = useState<"All" | CollectorCategory>("All");
   const [showAllCollectors, setShowAllCollectors] = useState(false);
@@ -114,7 +116,9 @@ export function CollectorEcosystemSection(): React.JSX.Element {
       <div className="section-heading section-heading--split">
         <div>
           <span className="section-kicker">
-            {siteContent.collectors.length} collector lanes · 31 org repos
+            {siteContent.facts.optionalStandaloneCollectors} optional +{" "}
+            {siteContent.facts.experimentalCollectors} experimental collectors · built-in Git/IaC ·{" "}
+            {siteContent.facts.productRepos} product repos ({siteContent.facts.orgRepos} org)
           </span>
           <h2 id="collectors-title">Read-only collectors, off by default</h2>
           <p>
@@ -188,7 +192,7 @@ export function CollectorEcosystemSection(): React.JSX.Element {
           >
             {showAllCollectors
               ? "Show fewer collectors"
-              : `Show all ${siteContent.collectors.length} collector lanes`}
+              : `Show all ${siteContent.collectors.length} intake & collector lanes`}
           </button>
         </div>
       ) : null}
@@ -308,11 +312,14 @@ export function SurfacesSection(): React.JSX.Element {
             <div className="bento-mini-visual" aria-label="MCP router context savings">
               <div className="router-row">
                 <span className="router-pill">full</span>
-                <code>173 tools advertised directly</code>
+                <code>
+                  {siteContent.facts.mcpToolsRegistered} tools (
+                  {siteContent.facts.mcpToolsProductionProfile} prod) advertised directly
+                </code>
               </div>
               <div className="router-row router-row--highlight">
                 <span className="router-pill router-pill--teal">router</span>
-                <code>find_tool + call_tool · minimal context tokens</code>
+                <code>find_tool + call_tool + batch_call_tools · minimal context tokens</code>
               </div>
               <div className="router-row">
                 <span className="router-pill">structured</span>

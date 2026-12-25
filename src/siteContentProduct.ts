@@ -1,4 +1,4 @@
-import { collectors } from "./siteContentCollectors";
+import { siteFacts } from "./siteContentFacts";
 import type {
   CapabilityTab,
   MetricStat,
@@ -7,37 +7,37 @@ import type {
   SurfaceItem,
 } from "./siteContentTypes";
 
-/** Machine-verified headline platform counts from surface-inventory.generated.json. */
+/** Machine-verified headline platform counts from siteFacts and surface-inventory.generated.json. */
 export const metrics: readonly MetricStat[] = [
   {
-    value: "173",
+    value: String(siteFacts.mcpToolsRegistered),
     label: "Read-only MCP tools",
-    detail: "Plus full, router & core_router modes",
+    detail: `${siteFacts.mcpToolsProductionProfile} in production profile · full, router & core_router`,
   },
   {
-    value: "281",
+    value: String(siteFacts.httpApiRoutes),
     label: "HTTP API routes",
-    detail: "Versioned OpenAPI contract",
+    detail: "Served by standalone eshu-api (OpenAPI)",
   },
   {
-    value: "88",
+    value: String(siteFacts.correlationPipelines),
     label: "Correlation pipelines",
-    detail: "Run inside one reducer worker (not 88 pods)",
+    detail: `Run inside one reducer worker (not ${siteFacts.correlationPipelines} pods)`,
   },
   {
-    value: "42",
+    value: String(siteFacts.consolePages),
     label: "Console UI pages",
     detail: "With OIDC, SAML, RBAC & TOTP MFA",
   },
   {
-    value: "22",
-    label: "Source languages",
-    detail: "Plus 9+ IaC & GitOps formats",
+    value: String(siteFacts.programmingLanguages),
+    label: "Programming languages",
+    detail: "Plus config, SQL & 9+ IaC formats",
   },
   {
-    value: String(collectors.length),
-    label: "Read-only collectors",
-    detail: "Off by default; enable only what you use",
+    value: String(siteFacts.optionalStandaloneCollectors),
+    label: "Optional collectors",
+    detail: `+ ${siteFacts.experimentalCollectors} experimental Cloudflare & built-in Git/IaC`,
   },
 ];
 
@@ -47,14 +47,13 @@ export const capabilityTabs: readonly CapabilityTab[] = [
     id: "code",
     label: "Code & Flow",
     headline: "Cross-repo call graphs, data flow, and copy-paste drift detection.",
-    summary:
-      "Works on Day 1 from Git alone. Native Go and tree-sitter parsers index 22 languages with symbol resolution, control/data flow, dead-code detection, and parallel-implementation tracking.",
+    summary: `Works on Day 1 from Git alone. Native Go and tree-sitter parsers index ${siteFacts.programmingLanguages} programming languages plus config and IaC formats with symbol resolution, control/data flow, dead-code detection, and parallel-implementation tracking.`,
     highlights: [
       {
-        title: "22 languages + cross-repo symbol graphs",
+        title: `${siteFacts.programmingLanguages} programming languages + config & IaC`,
         tag: "Git only · Day 1",
         description:
-          "Go, Python, TypeScript, TSX, JavaScript, Java, Kotlin, Scala, C, C++, C#, Rust, Ruby, PHP, Swift, Dart, Elixir, Haskell, Perl, Groovy, SQL, and JSON config — with per-edge resolution provenance.",
+          "Go, Python, TypeScript/TSX, JavaScript/JSX, Java, Kotlin, Scala, C, C++, C#, Rust, Ruby, PHP, Swift, Dart, Elixir, Haskell, Perl, Groovy, and SQL — plus Terraform, Helm, Kubernetes, and config formats with per-edge resolution provenance.",
       },
       {
         title: "Trace data & control flow across functions",
@@ -224,8 +223,7 @@ export const capabilityTabs: readonly CapabilityTab[] = [
       {
         title: "Context-saving MCP tool router",
         tag: "full · router · core_router",
-        description:
-          "Serve all 173 tools or collapse discovery into find_tool + call_tool (with structured single-copy payloads) so Claude Code, Cursor, VS Code, and Codex stay fast and lean.",
+        description: `Serve all ${siteFacts.mcpToolsRegistered} tools (${siteFacts.mcpToolsProductionProfile} in production profile) over Streamable HTTP or collapse discovery into find_tool + call_tool + batch_call_tools so Claude Code, Cursor, VS Code, and Codex stay fast and lean.`,
       },
       {
         title: "Pre-change impact & developer plans",
@@ -247,9 +245,8 @@ export const capabilityTabs: readonly CapabilityTab[] = [
 export const pipeline: readonly PipelineStep[] = [
   {
     step: "01",
-    label: `Sources & ${collectors.length} collectors`,
-    detail:
-      "Read-only intake across repos, registries, cloud APIs, CI/CD, incidents, and observability metadata.",
+    label: "Built-in Git/IaC & optional collectors",
+    detail: `Built-in Git/IaC intake plus ${siteFacts.optionalStandaloneCollectors} optional standalone collectors and ${siteFacts.experimentalCollectors} experimental Cloudflare collector across registries, cloud APIs, CI/CD, incidents, and observability metadata.`,
   },
   {
     step: "02",
@@ -259,7 +256,7 @@ export const pipeline: readonly PipelineStep[] = [
   },
   {
     step: "03",
-    label: "88 correlation pipelines",
+    label: `${siteFacts.correlationPipelines} correlation pipelines`,
     detail:
       "Idempotent reducer workers admit evidence, link cross-source entities, and gate edges on readiness.",
   },
@@ -271,9 +268,9 @@ export const pipeline: readonly PipelineStep[] = [
   },
   {
     step: "05",
-    label: "MCP, CLI, API & Console",
+    label: "eshu-api, eshu-mcp, eshu-cli & Console",
     detail:
-      "One query contract with truth envelopes, freshness labels, and refusal when evidence is missing.",
+      "Standalone eshu-api reads Postgres and Neo4j directly; eshu-mcp, eshu-cli, and the Console share one truth-labeled read contract.",
   },
 ];
 
@@ -281,18 +278,18 @@ export const pipeline: readonly PipelineStep[] = [
 export const surfaces: readonly SurfaceItem[] = [
   {
     title: "MCP Server",
-    metric: "173 read-only tools",
+    metric: `${siteFacts.mcpToolsRegistered} read-only tools (${siteFacts.mcpToolsProductionProfile} prod)`,
     description:
-      "Give AI coding assistants verified organizational context over stdio or HTTP/SSE with built-in context-budget controls.",
+      "Standalone eshu-mcp gives AI coding assistants verified organizational context over Streamable HTTP (POST /mcp) or local stdio with built-in context-budget controls.",
     bullets: [
-      "Tool surface modes: full, router (find_tool/call_tool), and core_router",
+      "Tool surface modes: full, router (find_tool/call_tool/batch_call_tools), and core_router",
       "Single-copy structured result shape for Claude Code and Codex",
-      "Works with Claude Code, Cursor, VS Code, Codex, and any MCP client",
+      "Works with Claude Code, Cursor, VS Code, Codex, Antigravity, and any MCP client",
     ],
   },
   {
     title: "Self-Hosted Console",
-    metric: "42 product & admin pages",
+    metric: `${siteFacts.consolePages} product & admin pages`,
     description:
       "Read-only web UI for visual graph exploration, security triage, operations, and built-in enterprise governance — all MIT.",
     bullets: [
@@ -303,20 +300,20 @@ export const surfaces: readonly SurfaceItem[] = [
   },
   {
     title: "CLI",
-    metric: "41 command families",
+    metric: `${siteFacts.cliCommandFamilies} command families`,
     description:
-      "Run zero-credential demos, local repo scans, SARIF/VEX vulnerability checks, pre-change plans, and doc verification.",
+      "Standalone eshu-cli owns user queries and client setup (eshu mcp setup) against eshu-api, while core eshu handles admin, indexing, graph, and component commands.",
     bullets: [
-      "eshu demo up, eshu first-run, eshu trace service, eshu map",
-      "eshu vuln-scan repo (--export sarif|vex), eshu change plan, eshu docs verify",
+      "eshu-cli: eshu mcp setup, repository & service queries, and API reads",
+      "Core eshu: admin, graph, index, mcp start, and component management",
       "Portable JSON/Markdown/HTML evidence packets, operator digests & redacted bundles",
     ],
   },
   {
     title: "HTTP API",
-    metric: "281 OpenAPI routes",
+    metric: `${siteFacts.httpApiRoutes} OpenAPI routes`,
     description:
-      "Same bounded query model and authorization passthrough as MCP, versioned under /api/v0 and /api/v1.",
+      "Standalone eshu-api reads Neo4j and Postgres directly, serving the same bounded query model and authorization passthrough under /api/v0 and /api/v1.",
     bullets: [
       "Canonical { data, truth, error } envelopes with explicit freshness and omissions",
       "Code-flow endpoints (CFG, PDG, reaching-def, taint-path) and Ask Eshu streaming",
@@ -325,7 +322,7 @@ export const surfaces: readonly SurfaceItem[] = [
   },
   {
     title: "Go Collector SDK & Host",
-    metric: "31-repo modular org",
+    metric: `${siteFacts.productRepos} product repos (${siteFacts.orgRepos} org)`,
     description:
       "Build and run out-of-tree read-only collectors without importing Eshu core, managed with fail-closed producer grants.",
     bullets: [
@@ -355,7 +352,6 @@ export const principles: readonly PrincipleItem[] = [
   },
   {
     title: "MIT-licensed & self-hosted",
-    description:
-      "Run locally on a laptop or deploy to Kubernetes via eshu-deploy with zero outbound vendor telemetry. Enterprise SSO, RBAC, audit logs, and all 162 verified capabilities ship in open source.",
+    description: `Run locally on a laptop or deploy to Kubernetes via eshu-deploy with zero outbound vendor telemetry. Enterprise SSO, RBAC, audit logs, and all ${siteFacts.verifiedCapabilities} verified capabilities ship in open source.`,
   },
 ];

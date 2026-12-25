@@ -1,10 +1,15 @@
+import { siteFacts } from "./siteContentFacts";
 import type { CommandDemo, DemoNode, HeroTrace, QuickstartTab } from "./siteContentTypes";
 
 /** Six-node layered topology rendered in the interactive 2D hero evidence graph. */
 export const demoTrace = {
   service: "checkout-api",
   nodes: [
-    { id: "code", label: "checkout-api", detail: "22 langs · call graph" },
+    {
+      id: "code",
+      label: "checkout-api",
+      detail: `${siteFacts.programmingLanguages} langs · call graph`,
+    },
     { id: "supply-chain", label: "go.mod + SBOM", detail: "13+ pkg · 7 registries" },
     { id: "iac", label: "payments-rds.tf", detail: "9+ IaC & GitOps" },
     { id: "cloud", label: "IAM & AWS Sinks", detail: "Secrets · 0.0.0.0/0" },
@@ -211,8 +216,7 @@ export const quickstartTabs: readonly QuickstartTab[] = [
     badge: "Docker Compose & Helm",
     prerequisites:
       "Requires Docker Compose or Kubernetes + Helm (pulls prebuilt GHCR images — no Go toolchain needed)",
-    description:
-      "Run the full API, MCP server, ingester, reducer, 42-page Console UI, Postgres, and Neo4j stack locally or as a shared team service.",
+    description: `Run standalone eshu-api, standalone eshu-mcp, core intake & reducer, the ${siteFacts.consolePages}-page Console UI, Postgres, and Neo4j locally or as a shared team service.`,
     commands: [
       "git clone https://github.com/eshu-hq/eshu-deploy && cd eshu-deploy",
       'export ESHU_FILESYSTEM_HOST_ROOT="$HOME/src"',
@@ -235,7 +239,7 @@ export const quickstartTabs: readonly QuickstartTab[] = [
       "./scripts/install-local-binaries.sh",
       'export PATH="$(go env GOPATH)/bin:$PATH"',
       "eshu mcp setup --platform claude    # or cursor, vscode, codex",
-      "# Optional: set ESHU_MCP_TOOL_SURFACE=router in the MCP client server env to collapse 173 tools to find_tool + call_tool",
+      `# Optional: set ESHU_MCP_TOOL_SURFACE=router in the MCP client server env to collapse ${siteFacts.mcpToolsRegistered} tools to find_tool + call_tool + batch_call_tools`,
       '# Open your repo, restart your IDE, and ask: "Use Eshu to trace this service"',
     ],
     note: "eshu mcp start attaches to your workspace's local owner and indexes the open repo automatically. Hosted deployments detect OIDC/SSO or token auth.",

@@ -1,3 +1,4 @@
+import { siteFacts } from "./siteContentFacts";
 import type { OpsFact, RoleScenario, RolloutPhase } from "./siteContentTypes";
 
 /** Real-world prompts & evidence answers across six organizational roles. */
@@ -106,12 +107,12 @@ export const rolloutPhases: readonly RolloutPhase[] = [
     phase: "Day 1",
     timeframe: "15 minutes · Zero cloud credentials",
     title: "Index your Git repositories",
-    requirements: "Core stack (Docker Compose or local CLI) + read-only Git access",
+    requirements: "Decoupled stack (eshu-deploy Compose/Helm or local CLI) + read-only Git access",
     unlocks: [
-      "Cross-repo code graph across 22 languages + dead code & code divergence",
+      `Cross-repo code graph across ${siteFacts.programmingLanguages} programming languages + config/IaC, dead code & code divergence`,
       "IaC & GitOps map (Terraform, Helm, K8s, ArgoCD, Flux, Crossplane, Compose)",
       "Backstage/OpsLevel/Cortex service catalogs, CODEOWNERS & doc truth checks",
-      "173 read-only MCP tools in Claude Code, Cursor, VS Code & Codex",
+      `${siteFacts.mcpToolsRegistered} read-only MCP tools (${siteFacts.mcpToolsProductionProfile} in production profile) via standalone eshu-mcp for Claude Code, Cursor, VS Code & Codex`,
     ],
   },
   {
@@ -143,9 +144,8 @@ export const rolloutPhases: readonly RolloutPhase[] = [
 /** Day-2 deployment and operations facts written directly for sysadmins. */
 export const opsFacts: readonly OpsFact[] = [
   {
-    title: "One core stack — not 31 microservices",
-    detail:
-      "Deploy the core stack from eshu-deploy via Docker Compose or Helm (API, MCP, ingester, reducer worker, Console UI, Postgres, Neo4j). All 88 correlation pipelines run inside the reducer; optional collectors are enabled one by one.",
+    title: "Decoupled services, deployed together via eshu-deploy",
+    detail: `Deploy via Docker Compose or Helm from eshu-deploy: core intake and reducer (running all ${siteFacts.correlationPipelines} correlation pipelines in one worker), standalone eshu-api reading Postgres and Neo4j directly, standalone eshu-mcp, standalone eshu-cli, and the ${siteFacts.consolePages}-page Console UI. All ${siteFacts.optionalStandaloneCollectors} optional standalone collectors plus ${siteFacts.experimentalCollectors} experimental Cloudflare collector stay off until enabled.`,
   },
   {
     title: "Rebuildable graph from durable Postgres facts",
