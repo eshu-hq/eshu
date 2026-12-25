@@ -328,8 +328,8 @@ surfaces:
       The in-tree producer (go/cmd/collector-tempo,
       go/internal/collector/observability/tempo) was removed after the
       satellite cutover (#9172); collection runs from
-      eshu-hq/eshu-collector-tempo while the eshu-workflow satellite plans tempo since #8875
-      claims and the reducer/query surfaces still serve the fact kinds.
+      eshu-hq/eshu-collector-tempo while the eshu-workflow satellite plans tempo claims
+      since #8875 and the reducer/query surfaces still serve the fact kinds.
     collector_contract:
       fact_kinds: *observability_fact_kinds
       projection_surfaces: [observability_coverage_correlation]

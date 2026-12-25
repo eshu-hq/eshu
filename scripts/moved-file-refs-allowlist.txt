@@ -381,3 +381,9 @@ sdk/go/factschema/CHANGELOG.md:docs/internal/design/advisory-intelligence-correl
 
 # Released changelog entry citing a shipped closed-issue design spec (#11680); historical release notes are kept verbatim.
 CHANGELOG.md:docs/internal/design/391-observability-coverage-correlation.md
+
+# #8875 workflow-coordinator removal: the changed_name declaration test is a
+# deliberate negative fixture asserting the declaration no longer cites the
+# retired in-tree service file, so the vacated path must be named verbatim;
+# repointing it to the surviving drain would invert the assertion.
+go/internal/facts/supply/chain/vulnerability_intelligence_test.go:go/internal/coordinator/service_osv_delta_replan.go
