@@ -67,24 +67,9 @@ CONSTANT_MANAGED = frozenset({
 CHILD_ONLY_DSN = "ESHU_CHANGED_SINCE_LINK_CHILD_DSN"
 CHILD_ONLY_FILE = "go/internal/reducer/freshness/links/process_live_test.go"
 
-CHAIN = "go/internal/query/supply/chain/"
-IMPACT = CHAIN + "impact/"
-FILTER = CHAIN + "runtime_filter_live_test.go"
-PLAN = CHAIN + "runtime_filter_plan_live_test.go"
-WORKLOAD = CHAIN + "runtime_filter_workload_id_shape_live_test.go"
-AUTHORITY = CHAIN + "suppression_authority_live_test.go"
-# Reviewed source call edges for #8835. Keep this independent of generated pins:
-# deleting a marker or regenerating cannot silently shrink the required proof.
-REQUIRED_HELPER_CONSUMERS = {
-    IMPACT + "suppression_plan_proof_live_test.go": (
-        IMPACT + "suppression_paths_performance_live_test.go",),
-    CHAIN + "runtime_context_scope_live_test.go": (FILTER, PLAN, WORKLOAD),
-    CHAIN + "runtime_normalization_live_test.go": (FILTER,),
-    CHAIN + "runtime_repository_precedence_live_test.go": (FILTER,),
-    CHAIN + "suppression_authority_adversarial_live_test.go": (AUTHORITY,),
-    CHAIN + "suppression_authority_assertions_live_test.go": (AUTHORITY,),
-    CHAIN + "suppression_authority_scoped_live_test.go": (AUTHORITY,),
-}
+# Reviewed source call edges for #8835. The prior supply-chain query helpers
+# retired with go/internal/query/ (#13261).
+REQUIRED_HELPER_CONSUMERS: dict[str, tuple[str, ...]] = {}
 
 ACK_VARS = frozenset({
     "ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DISPOSABLE",

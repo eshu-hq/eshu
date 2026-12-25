@@ -327,8 +327,8 @@ class ScheduledRunnerTest(unittest.TestCase):
             removed = "        ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN: "
             removed += "postgres://eshu:change-me@localhost:15432/"
             removed += "postgres?sslmode=disable\n"
-            # #9488: disposable_storage moved to the storage action.
-            self.assertEqual(action.read_text().count(removed), 2)
+            # #9488/#13261: disposable_storage moved to storage action; disposable_query retired.
+            self.assertEqual(action.read_text().count(removed), 1)
             action.write_text(action.read_text().replace(removed, "", 1))
             with self.assertRaisesRegex(ValueError, "missing admin DSN"):
                 MODULE.verify_inventory(root, inventory)
@@ -418,13 +418,13 @@ class ScheduledRunnerTest(unittest.TestCase):
                     bundle, inventory, allow_local_simulation=True
                 )
             ack_stream.write_text(saved_ack)
-            (bundle / "disposable_query.jsonl").unlink()
-            with self.assertRaisesRegex(ValueError, "missing.*disposable_query"):
+            (bundle / "disposable_storage.jsonl").unlink()
+            with self.assertRaisesRegex(ValueError, "missing.*disposable_storage"):
                 MODULE.verify_proof_bundle(
                     bundle, inventory, allow_local_simulation=True
                 )
-            (bundle / "disposable_query.jsonl").write_text("not-json\n")
-            with self.assertRaisesRegex(ValueError, "event.*disposable_query"):
+            (bundle / "disposable_storage.jsonl").write_text("not-json\n")
+            with self.assertRaisesRegex(ValueError, "event.*disposable_storage"):
                 MODULE.verify_proof_bundle(
                     bundle, inventory, allow_local_simulation=True
                 )
@@ -474,9 +474,6 @@ class ScheduledRunnerTest(unittest.TestCase):
                 event_path.write_text(json.dumps({"pull_request": {"head": {"sha": "d" * 40}}}))
                 with self.assertRaisesRegex(ValueError, "reviewed head SHA"):
                     MODULE.verify_hosted_environment(manifest)
-
-    def test_disposable_query_group_timeout_is_12m(self) -> None:
-        self.assertEqual(MODULE.GROUP_TIMEOUTS.get("disposable_query"), "12m")
 
     def test_disposable_storage_group_timeout_is_10m(self) -> None:
         self.assertEqual(MODULE.GROUP_TIMEOUTS.get("disposable_storage"), "10m")

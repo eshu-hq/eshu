@@ -138,16 +138,6 @@ tests:
     class: ci
     reason: "#12231 seeded Neo4j proof for the live Kubernetes topology GraphWriter: retry-idempotent node and MATCH-MATCH-MERGE edge writes for all seven intra-cluster edge types, no fabricated endpoint, complete-snapshot stale node and edge retraction that spares another cluster and KubernetesWorkload nodes, by-source partial retraction, and PROFILE NodeIndexSeek anchoring; Neo4j-only matching canonical graph backend support; measured 8.26s locally against pinned Neo4j 2026-community"
     backends: neo4j
-  - file: go/internal/storage/cypher/kubernetes/topology/reader_grant_live_test.go
-    tag: live_nornicdb_answer_truth
-    class: ci
-    reason: "#12232 seeded Neo4j proof that live Kubernetes topology and binding grants run in Cypher before LIMIT: scoped tokens keep granted Workload, Namespace, CloudResource (stamped source scope_id matched against the scope half of the grant only, #12427, or USES owner; legacy unstamped node by USES only), DNSRecord (scope, owning repo, routed owner), Repository and WorkloadInstance neighbors behind 500+ foreign rows, grant_filtered equals the exact distinct withheld count, and an ungranted repo binding reads nothing (RED on the post-filter reader: shown=[], DNS starved, cloud dropped, binding evicted to 500 foreign keys); Neo4j-only matching canonical graph backend support; measured 2.73s to 9.46s locally against pinned Neo4j 2026-community"
-    backends: neo4j
-  - file: go/internal/storage/cypher/kubernetes/topology/reader_profile_live_test.go
-    tag: live_nornicdb_answer_truth
-    class: ci
-    reason: "#12232 seeded Neo4j PROFILE proof for the live Kubernetes topology reader: every GraphTopologyReader hop statement and every repo and target binding statement, under scoped and unscoped grant parameters, anchors on an index seek with no AllNodesScan, NodeByLabelScan, or CartesianProduct, the unscoped withheld subquery costs zero db hits, and the production reader returns every seeded neighbor; Neo4j-only matching canonical graph backend support; measured 4.62s to 12.01s locally against pinned Neo4j 2026-community"
-    backends: neo4j
   - file: go/internal/storage/cypher/module_concurrency_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci
@@ -205,10 +195,6 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/cypher/repo_dependency_source_tool_live_test.go
-    tag: live_nornicdb_answer_truth
-    class: ci
-    reason: deterministic seeded answer-truth proof; runs on both backends in the live-backend CI job
   - file: go/internal/storage/cypher/repository_retirement_cascade_live_test.go
     tag: ~
     class: scheduled
@@ -227,16 +213,6 @@ tests:
     tag: live_nornicdb_answer_truth
     class: ci
     reason: "#7245 backfill and writer-overhead measurement on the 181,929-node infra label shape measured in the QA environment; skips unless ESHU_INFRA_SEARCH_KEY_SCALE=1, so the CI leg only compiles and skips it (0.0 s); timings are logged, never asserted"
-    backends: neo4j
-  - file: go/internal/query/infra/fulltext/differential_live_test.go
-    tag: live_nornicdb_answer_truth
-    class: ci
-    reason: "#7245 PR-2 seeded Neo4j differential: for 67 request bodies, unscoped and under a scoped grant, the full-text statement the real handler emits returns the same fixture rows as the legacy statement (key overflow, 8,000/8,001 code-point keys, case, Lucene specials, whitespace, unicode, U+001F, duplicate rows, multi-label, non-string fields, data_type fallback, :: equality, categories, kind filters, USES and MATCHES_STATE grants), and queries past fulltext.MaxQueryRunes keep the legacy statement; NornicDB has no infra_search_key_ft, so the file is Neo4j-only; local run 15.9 s"
-    backends: neo4j
-  - file: go/internal/query/infra/fulltext/readiness_live_test.go
-    tag: live_nornicdb_answer_truth
-    class: ci
-    reason: "#7245 PR-2 seeded Neo4j proof of the readiness probe: a CloudResource or KustomizeOverlay node a posture or base_refs writer creates with no searched field, and an overflow-marked node, do not hold readiness off, while an unkeyed node with any one of the twelve searched fields (string or not) does; CountUnkeyed still counts every flagless node; Neo4j-only; local run 2.9 s"
     backends: neo4j
   - file: go/internal/storage/cypher/retrying_executor_live_test.go
     tag: ~

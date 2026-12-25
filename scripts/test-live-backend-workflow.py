@@ -83,7 +83,6 @@ class FanInTest(unittest.TestCase):
                     "scripts/test-live-backend-lifecycle.py",
                     "scripts/test-live-backend-workflow.py",
                     "scripts/test-postgres-scheduled-contract.py",
-                    "scripts/test-postgres-scheduled-contract-disposable-query.py",
                     "scripts/test-postgres-scheduled-workflow.py",
                     "scripts/test-postgres-scheduled-preambles.py",
                     "scripts/test-postgres-scheduled-runner.py",

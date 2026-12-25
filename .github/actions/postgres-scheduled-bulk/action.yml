@@ -121,53 +121,6 @@ runs:
         test -z "$effective_config"
         proof_status="$(git -C .. status --porcelain --untracked-files=all)"
         test -z "$proof_status"
-    - name: Run disposable query proofs
-      working-directory: go
-      env:
-        ESHU_TEST_CONTENT_INDEX_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
-        ESHU_TEST_CONTENT_INDEX_POSTGRES_DISPOSABLE: "1"
-        ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/postgres?sslmode=disable
-        ESHU_TEST_DOCUMENTATION_INDEX_POSTGRES_DISPOSABLE: "1"
-      shell: bash
-      run: |
-        set -euo pipefail
-        test -z "${GOFLAGS:-}"
-        test -z "${GOWORK:-}"
-        effective_config="$(go env GOFLAGS GOWORK)"
-        test -z "$effective_config"
-        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
-        test -z "$proof_status"
-        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group disposable_query)"
-        go test -json -race -count=1 -timeout=12m ./internal/query -run "${selector}" | tee "${RUNNER_TEMP}/disposable_query.jsonl"
-        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/disposable_query.jsonl" --group disposable_query
-        effective_config="$(go env GOFLAGS GOWORK)"
-        test -z "$effective_config"
-        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
-        test -z "$proof_status"
-    - name: Create fresh admin database
-      shell: bash
-      run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_admin_scheduled'
-    - name: Run admin proofs
-      shell: bash
-      working-directory: go
-      env:
-        ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_admin_scheduled?sslmode=disable
-        ESHU_ADMIN_REPLAY_FENCE_LIVE: "1"
-      run: |
-        set -euo pipefail
-        test -z "${GOFLAGS:-}"
-        test -z "${GOWORK:-}"
-        effective_config="$(go env GOFLAGS GOWORK)"
-        test -z "$effective_config"
-        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
-        test -z "$proof_status"
-        selector="$(python3 ../scripts/lib/postgres_scheduled_runner.py --selector --group admin)"
-        go test -json -race -count=1 -timeout=6m ./internal/query/admin -run "${selector}" | tee "${RUNNER_TEMP}/admin.jsonl"
-        python3 ../scripts/lib/postgres_scheduled_runner.py --events "${RUNNER_TEMP}/admin.jsonl" --group admin
-        effective_config="$(go env GOFLAGS GOWORK)"
-        test -z "$effective_config"
-        proof_status="$(git -C .. status --porcelain --untracked-files=all)"
-        test -z "$proof_status"
     - name: Create fresh completion database
       shell: bash
       run: docker exec "${{ inputs.postgres_container }}" psql -v ON_ERROR_STOP=1 -U eshu -d postgres -c 'CREATE DATABASE eshu_completion_scheduled'
@@ -736,7 +689,6 @@ runs:
       with:
         name: scheduled-proof-streams-bulk-${{ github.run_id }}-${{ github.run_attempt }}
         path: |
-          ${{ runner.temp }}/admin.jsonl
           ${{ runner.temp }}/completion.jsonl
           ${{ runner.temp }}/declarative_auth.jsonl
           ${{ runner.temp }}/reachability.jsonl
@@ -744,7 +696,6 @@ runs:
           ${{ runner.temp }}/crossplane.jsonl
           ${{ runner.temp }}/infra_inventory.jsonl
           ${{ runner.temp }}/disposable_gate.jsonl
-          ${{ runner.temp }}/disposable_query.jsonl
           ${{ runner.temp }}/container_image_retention.jsonl
           ${{ runner.temp }}/containerimage.jsonl
           ${{ runner.temp }}/supply_chain_index.jsonl

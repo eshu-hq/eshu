@@ -47,10 +47,6 @@ TABLE = {
         "go/internal/storage/postgres/retention/relationships/purge_interplay_live_test.go": (
             "TestSweepYieldsToAPurgeInFlightLive",
         ),
-        "go/internal/storage/postgres/retention/relationships/served_contract_live_test.go": (
-            "TestSweptResolvedIDAnswersTheExistingNotFoundLive",
-            "TestSweepLeavesReopenFingerprintByteEqualLive",
-        ),
         "go/internal/storage/postgres/retention/relationships/state_change_live_test.go": (
             "TestStateChangeAfterTheCensusIsIneligibleLive",
             "TestActivationBlocksBehindTheBatchRowLockLive",

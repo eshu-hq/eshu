@@ -46,8 +46,6 @@ workflows:
   - go/cmd/eshu/cli_extraction_inventory.md
   - go/cmd/eshu/testdata/8874-eshu-cli-contract.md
   - go/cmd/ifa/README.md
-  - go/coreserve/README.md
-  - go/internal/ask/catalog/README.md
   - go/internal/cli/demo/README.md
   - go/internal/cli/hookpreflight/README.md
   - go/internal/collector/README.md
@@ -62,8 +60,6 @@ workflows:
   - go/internal/ifa/testdata/5998-rationale-relative-path.md
   - go/internal/parser/dart/README.md
   - go/internal/projector/access/posture/README.md
-  - go/internal/query/openapi/paths/catalog/README.md
-  - go/internal/query/repository/README.md
   - go/internal/reducer/README.md
   - go/internal/reducer/awscloud/README.md
   - go/internal/reducer/testdata/5998-rationale-relative-path.md

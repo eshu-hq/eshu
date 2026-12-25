@@ -12,30 +12,6 @@
       "TestScanningAlertSweepSafetyMatrixLive"
     ]
   },
-  "go/internal/storage/postgres/supply/readmodel/cicd_coverage_live_test.go": {
-    "group": "supply_readmodel",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel",
-    "tests": [
-      "TestCICDDeploymentCoverageLive"
-    ]
-  },
-  "go/internal/storage/postgres/supply/readmodel/plans_live_test.go": {
-    "group": "supply_readmodel",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel",
-    "tests": [
-      "TestSupplyChainReadModelDeepCursorSeekLive",
-      "TestSupplyChainReadModelEndpointsExplainAndPageLive",
-      "TestSupplyChainReadModelsIndexPlansLive"
-    ]
-  },
-  "go/internal/storage/postgres/supply/readmodel/posture_tenant_live_test.go": {
-    "group": "supply_readmodel",
-    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel",
-    "tests": [
-      "TestSBOMComponentsCrossTenantArrayIntersectionLive",
-      "TestServicePostureLivePostgres"
-    ]
-  },
   "go/internal/storage/postgres/supply/readmodel/store_live_test.go": {
     "group": "supply_readmodel",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/readmodel",

@@ -31,8 +31,7 @@ on:
       - go/internal/cli/**
       - go/internal/replaycoverage/**
       - go/internal/cigates/**
-      - go/internal/query/**
-      - go/internal/scopedtoken/**
+      - go/internal/apicontract/toolcatalog/**
       - go/internal/replay/inputtape/**
       - go/internal/replay/parserfixture/**
       - go/internal/replay/schedulereplay/**

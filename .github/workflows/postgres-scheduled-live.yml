@@ -89,7 +89,6 @@ jobs:
       - name: Check exact enrollment and negative cases
         run: |
           python3 scripts/test-postgres-scheduled-contract.py
-          python3 scripts/test-postgres-scheduled-contract-disposable-query.py
           python3 scripts/test-postgres-scheduled-workflow.py
           python3 scripts/test-postgres-scheduled-runner.py
           python3 scripts/test-postgres-scheduled-rerun.py
@@ -577,7 +576,6 @@ jobs:
           path: |
             ${{ runner.temp }}/proof-bundle/manifest.json
             ${{ runner.temp }}/proof-bundle/artifact_sources.json
-            ${{ runner.temp }}/proof-bundle/admin.jsonl
             ${{ runner.temp }}/proof-bundle/completion.jsonl
             ${{ runner.temp }}/proof-bundle/declarative_auth.jsonl
             ${{ runner.temp }}/proof-bundle/reachability.jsonl
@@ -585,7 +583,6 @@ jobs:
             ${{ runner.temp }}/proof-bundle/crossplane.jsonl
             ${{ runner.temp }}/proof-bundle/infra_inventory.jsonl
             ${{ runner.temp }}/proof-bundle/disposable_gate.jsonl
-            ${{ runner.temp }}/proof-bundle/disposable_query.jsonl
             ${{ runner.temp }}/proof-bundle/disposable_storage.jsonl
             ${{ runner.temp }}/proof-bundle/ack_family.jsonl
             ${{ runner.temp }}/proof-bundle/claim.jsonl

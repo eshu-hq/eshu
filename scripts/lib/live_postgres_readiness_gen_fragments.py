@@ -159,7 +159,7 @@ FRAGMENT_NAMES = (
 # fourth cut moves two entries earlier into part5 (part4 492 lines, part5 312
 # lines); eight fragments pinned.
 FRAGMENT_BOUNDARIES = (
-    "go/internal/query/security_alert_target_set_postgres_live_test.go",
+    "go/internal/reducer/status/summary/contention_live_test.go",
     "go/internal/storage/postgres/activation/recovery_live_test.go",
     "go/internal/storage/postgres/content_writer_metadata_only_redarm_live_test.go",
     "go/internal/storage/postgres/kev_first_explain_live_test.go",

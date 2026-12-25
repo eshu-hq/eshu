@@ -100,7 +100,6 @@ gates:
       - ".github/actions/postgres-scheduled-readiness/action.yml"
       - ".github/actions/postgres-scheduled-storage/action.yml"
       - "scripts/test-postgres-scheduled-contract.py"
-      - "scripts/test-postgres-scheduled-contract-disposable-query.py"
       - "scripts/test-postgres-scheduled-fragments.py"
       - "scripts/test-postgres-scheduled-matrix.py"
       - "scripts/test-postgres-scheduled-preambles.py"
@@ -127,7 +126,7 @@ gates:
       - ".github/workflows/live-backend-tests.yml"
     local:
       command: "bash scripts/verify-live-tests-ledger.sh"
-      test_command: "bash scripts/verify-live-postgres-readiness-drift.sh && bash scripts/test-verify-live-postgres-readiness-drift.sh && python3 scripts/test-live-postgres-readiness-shards.py -k WorkflowWiringTest && bash scripts/test-verify-live-tests-ledger.sh && python3 scripts/test-nornic-conformance-events.py && bash scripts/test-run-live-backend-tests.sh && python3 scripts/test-live-backend-shards.py && python3 scripts/test-live-backend-lifecycle.py && python3 scripts/test-live-backend-workflow.py && python3 scripts/test-postgres-scheduled-contract.py && python3 scripts/test-postgres-scheduled-contract-disposable-query.py && python3 scripts/test-postgres-scheduled-workflow.py && python3 scripts/test-postgres-scheduled-preambles.py && python3 scripts/test-postgres-scheduled-runner.py && python3 scripts/test-postgres-scheduled-matrix.py && python3 scripts/test-postgres-scheduled-fragments.py && python3 scripts/test-postgres-scheduled-ledger-policy.py && python3 scripts/test-ifa-scheduled-events.py && python3 scripts/test-ifa-scheduled-manifest.py && python3 scripts/test-ifa-scheduled-bundle.py && python3 scripts/test-ifa-scheduled-ledger-policy.py && python3 scripts/test-delta-union-scheduled.py"
+      test_command: "bash scripts/verify-live-postgres-readiness-drift.sh && bash scripts/test-verify-live-postgres-readiness-drift.sh && python3 scripts/test-live-postgres-readiness-shards.py -k WorkflowWiringTest && bash scripts/test-verify-live-tests-ledger.sh && python3 scripts/test-nornic-conformance-events.py && bash scripts/test-run-live-backend-tests.sh && python3 scripts/test-live-backend-shards.py && python3 scripts/test-live-backend-lifecycle.py && python3 scripts/test-live-backend-workflow.py && python3 scripts/test-postgres-scheduled-contract.py && python3 scripts/test-postgres-scheduled-workflow.py && python3 scripts/test-postgres-scheduled-preambles.py && python3 scripts/test-postgres-scheduled-runner.py && python3 scripts/test-postgres-scheduled-matrix.py && python3 scripts/test-postgres-scheduled-fragments.py && python3 scripts/test-postgres-scheduled-ledger-policy.py && python3 scripts/test-ifa-scheduled-events.py && python3 scripts/test-ifa-scheduled-manifest.py && python3 scripts/test-ifa-scheduled-bundle.py && python3 scripts/test-ifa-scheduled-ledger-policy.py && python3 scripts/test-delta-union-scheduled.py"
     ci:
       workflow: live-backend-tests.yml
       job: "static-mirror (ledger and runner probes)"
@@ -186,7 +185,6 @@ gates:
       - "scripts/lib/cgo-cflags.sh"
       - "go/internal/graph/**"
       - "go/internal/backendconformance/**"
-      - "go/internal/queryplan/**"
       - "go/cmd/golden-corpus-gate/**"
       - "go/cmd/projector/**"
       - "go/cmd/reducer/**"
@@ -213,8 +211,8 @@ gates:
       - "specs/ci-images.v1.json"
       - "scripts/lib/ci_image_compose_signature.py"
     local:
-      command: "rm -rf /tmp/eshu-diff-corpus && ESHU_DIFFERENTIAL_CAPTURE=1 ESHU_DIFFERENTIAL_CAPTURE_DIR=/tmp/diff-capture/neo4j ESHU_REPOS_DIR=/tmp/eshu-diff-corpus ESHU_GRAPH_BACKEND=neo4j bash scripts/verify-golden-corpus-gate.sh && (cd go && go run ./cmd/golden-corpus-gate -phase=statement-coverage -coverage-manifest=internal/queryplan/testdata/statement-builders.yaml -coverage-dirs=/tmp/diff-capture/neo4j && go run ./cmd/golden-corpus-gate -phase=writer-coverage -coverage-dirs=/tmp/diff-capture/neo4j)"
-      test_command: "bash scripts/test-verify-golden-corpus-gate.sh && (cd go && go test ./cmd/golden-corpus-gate -run 'TestBackendDiff|TestRunBackendDiff|TestStatementCoverage|TestRunStatementCoverage|TestWriterCoverage|TestAnchorCensus' -count=1 && go test ./internal/graph/anchor -count=1 && go test ./internal/backendconformance -run 'TestComputeStatementCoverage' -count=1 && go test ./internal/queryplan -run 'TestDiscoverStatementBuilders|TestValidateBuilderManifest|TestStatementBuildersManifestMatchesProduction' -count=1)"
+      command: "rm -rf /tmp/eshu-diff-corpus && ESHU_DIFFERENTIAL_CAPTURE=1 ESHU_DIFFERENTIAL_CAPTURE_DIR=/tmp/diff-capture/neo4j ESHU_REPOS_DIR=/tmp/eshu-diff-corpus ESHU_GRAPH_BACKEND=neo4j bash scripts/verify-golden-corpus-gate.sh && (cd go && go run ./cmd/golden-corpus-gate -phase=statement-coverage -coverage-manifest=internal/backendconformance/statementmanifest/testdata/statement-builders.yaml -coverage-dirs=/tmp/diff-capture/neo4j && go run ./cmd/golden-corpus-gate -phase=writer-coverage -coverage-dirs=/tmp/diff-capture/neo4j)"
+      test_command: "bash scripts/test-verify-golden-corpus-gate.sh && (cd go && go test ./cmd/golden-corpus-gate -run 'TestBackendDiff|TestRunBackendDiff|TestStatementCoverage|TestRunStatementCoverage|TestWriterCoverage|TestAnchorCensus' -count=1 && go test ./internal/graph/anchor -count=1 && go test ./internal/backendconformance -run 'TestComputeStatementCoverage' -count=1 && go test ./internal/backendconformance/statementmanifest -count=1)"
     ci:
       workflow: golden-corpus-gate.yml
       job: "differential nornicdb vs neo4j"
@@ -238,9 +236,7 @@ gates:
       - "go/internal/cli/**"
       - "go/internal/replaycoverage/**"
       - "go/internal/cigates/**"
-      - "go/internal/query/**"
-      - "go/internal/query/toolcatalog/**"
-      - "go/internal/scopedtoken/**"
+      - "go/internal/apicontract/toolcatalog/**"
       - "go/internal/goldengate/**"
       - "go/internal/replay/parserfixture/**"
       - "go/internal/replay/inputtape/**"

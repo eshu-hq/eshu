@@ -313,7 +313,7 @@ c051bb11f3	not-a-ban	This family triggers on fact presence alone; a family that 
 060d75cda7	not-a-ban	- **Package registry reads stay anchored** — `registry.Handler` in `package/registry/handler.go` must require `limit` plus a route-specific anchor before graph reads: package lookups use `package_id`
 0916bd5599	not-a-ban	- **MATCHES_STATE disjunct's "at most one edge" invariant closed a real tenant-visibility leak, not just a theoretical one (#5623 P0 review follow-up)** — the MATCHES_STATE disjunct above assumes a `T
 a01025bb4c	not-a-ban	- **Change import dependency investigation** → keep normal import, package, direct Python file-cycle, and cross-module call prompts on `POST /api/v0/code/imports/investigate`.
-0f3ff9051a	depguard	query-no-graph-driver ext:github.com/neo4j/neo4j-go-driver
+0f3ff9051a	ban	ext:github.com/neo4j/neo4j-go-driver
 7d3d3b2e24	not-a-ban	Entries are either preserved with headings demoted one level (`##` to `###`) from a single-file AGENTS.md, or split out of this file's own "Invariants this package enforces" section above: the normati
 db9de7e908	ban	from:self/... internal/query
 567c411c4d	ban	internal/query/admin/identity internal/query/admin/provider/config internal/query/admin/store
@@ -344,7 +344,7 @@ f8d6efc2b3	not-a-ban	A consumer with no row proves nothing when its snapshot is 
 30b4a58cf0	not-a-ban	Every store or scan error in the three handlers goes through `Dependencies.WriteGraphReadError` before the 500 fallback, including the cross-repo consumer-evidence read and the investigation coverage
 8c6e2e15de	not-a-ban	- The four QP-CODE-IMPORT entry ids stay bound to their readers; keep counts, key bounds, and result limits on any rewrite.
 890747c181	ban	internal/query/codequery internal/query
-47e976759e	depguard	query-no-graph-driver ext:github.com/neo4j/neo4j-go-driver
+47e976759e	ban	ext:github.com/neo4j/neo4j-go-driver
 ac9875c449	ban	internal/query
 b01bcfeed5	ban	internal/query
 8fe898f284	not-a-ban	Preserve the shared-snapshot sequence through the guarded reader contract: it reserves and fences four connections, opens one read-only repeatable-read exporter, imports its snapshot before each worke
@@ -365,10 +365,10 @@ d1dffce092	ban	internal/query/... !internal/query/querycontract !self/...
 f6eb617701	ban	internal/query
 4158394eec	not-a-ban	- `main_test.go`'s `TestMain` registering the three capabilities through `ChangedSinceSupport()`/`GenerationLifecycleSupport()`/ `ServiceChangedSinceSupport()` is NOT redundant with root's `init()` re
 00d9ac5d71	not-a-ban	The handler has no service-catalog correlation dependency; do not reintroduce one as a pre-read fence, and do not refuse a scoped caller over a dependency the route does not call.
-72d483100e	depguard	query-no-graph-driver ext:github.com/neo4j/neo4j-go-driver
+72d483100e	ban	ext:github.com/neo4j/neo4j-go-driver
 117245a37e	ban	internal/query
 fefe8fe373	ban	internal/query
-9b03ea4eb6	depguard	query-no-graph-driver ext:github.com/neo4j/neo4j-go-driver ; internal/query
+9b03ea4eb6	ban	ext:github.com/neo4j/neo4j-go-driver internal/query
 baf701d5ad	ban	from:internal/query/impact/deployment self ; from:internal/query/impact/ownership self
 42417e042e	ban	internal/query
 c938a667a1	ban	internal/query internal/query/impact ext:github.com/neo4j/neo4j-go-driver

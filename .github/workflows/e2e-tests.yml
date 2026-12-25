@@ -103,10 +103,9 @@ jobs:
           LDFLAGS="-X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${VERSION}"
           CGO_ENABLED=1 go build -ldflags "${LDFLAGS}" -o "${BIN_DIR}/eshu-bootstrap-index" ./cmd/bootstrap-index
           CGO_ENABLED=1 go build -ldflags "${LDFLAGS}" -o "${BIN_DIR}/eshu-ingester" ./cmd/ingester
-          # #11453/#13260: the in-tree API is gone. eshu-api builds from the
-          # pinned standalone satellite commit (CGO_ENABLED=1 is required for
-          # tree-sitter parser bindings pulled in via coreserve; CGO_CFLAGS
-          # sets -std=gnu17 at workflow env level).
+          # #11453/#13260/#13261: the in-tree API is gone. eshu-api builds from the
+          # pinned standalone satellite commit (CGO_CFLAGS sets -std=gnu17 at
+          # workflow env level).
           ESHU_API_REF="${ESHU_API_REF:-43c8420496463f3c0f896f86cb04b671a64eedf9}"
           rm -rf "${RUNNER_TEMP}/eshu-api-src"
           git init -q "${RUNNER_TEMP}/eshu-api-src"

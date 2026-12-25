@@ -103,11 +103,11 @@ aa5d9e9877	not-checkable	The manifest family count is queryplan data with no rul
 7097073d39	nav
 251bd757d2	not-checkable	Whether a doc comment is useful or a placeholder is a judgement about prose.
 47c73a9adf	describes-gate:golden-corpus-differential
-1bda2c858b	documented:go/internal/query/compare/doc.go:27	Capability and Support declare the route's capability row once
+1bda2c858b	not-checkable	go/internal/query/compare retired to eshu-api in #13261
 a75bfc3c95	nav
-316020c975	documented:go/internal/query/openapi/paths/catalog/README.md:33	added here but not wired into `spec.go` never reaches API consumers
-216381a134	describes-gate:openapi-surface
-711f3c43b4	describes-gate:openapi-surface
+316020c975	not-checkable	go/internal/query/openapi retired to eshu-api in #13261
+216381a134	not-checkable	openapi-surface gate retired with go/internal/query in #13261
+711f3c43b4	not-checkable	openapi-surface gate retired with go/internal/query in #13261
 c281a6c5cd	describes-gate:filename-stutter
 53f56899d5	describes-gate:go-vet
 14d1e91c56	nav

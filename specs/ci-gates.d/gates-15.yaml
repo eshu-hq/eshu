@@ -291,7 +291,6 @@ gates:
       - "go/internal/storage/**"
       - "go/internal/reducer/**"
       - "go/internal/collector/**"
-      - "go/internal/query/**"
       - "go/internal/runtime/**"
       - "scripts/verify-performance-evidence.sh"
       - "scripts/lib/gate-diff-base.sh"
@@ -356,9 +355,6 @@ gates:
       - "scripts/lib/ci-gates-resolved-fixtures.sh"
       - "go/cmd/ingester/**"
       - "go/cmd/projector/**"
-      # Keep the unique sql_table blast-radius branch proof selected for
-      # query-only PRs (#5409, #6182).
-      - "go/internal/query/**"
       - "go/internal/replay/**"
       - "go/internal/reducer/**"
       - "go/internal/storage/cypher/**"
@@ -470,8 +466,6 @@ gates:
       - ".github/leaf-lockstep-filter.yml"
       - ".github/leaf-go-core-filter.yml"
       - ".github/leaf-go-race-filter.yml"
-      - ".github/leaf-query-plan-filter.yml"
-      - "scripts/ci/test-query-plan-filter-superset.py"
       - "scripts/test-verify-ci-gates-registry.sh"
       - "scripts/lib/gate-fix-hint.sh"
       - "scripts/verify-live-required-status-checks.sh"

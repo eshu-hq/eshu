@@ -1,127 +1,8 @@
 tests:
-  - file: go/internal/query/supply_chain_impact_kubernetes_runtime_probe_performance_live_test.go
-    tag: integration
-    class: scheduled
-    reason: full-stack cost unmeasured on this tree; promote to blocking after a measured green run
-  - file: go/internal/query/supply_chain_impact_kubernetes_runtime_probe_performance_postgres_live_test.go
-    tag: integration
-    class: scheduled
-    reason: full-stack cost unmeasured on this tree; promote to blocking after a measured green run
-  - file: go/internal/query/supply_chain_impact_runtime_digest_route_live_test.go
-    tag: integration
-    class: scheduled
-    reason: full-stack cost unmeasured on this tree; promote to blocking after a measured green run
-  - file: go/internal/query/readiness_subject_digest_shape_a_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12268 disposable PostgreSQL 18 proof that pure SubjectDigest and ImageRef readiness queries (both ListReadinessQuery and listCurrentReadinessQuery, under custom and generic plans) avoid package_manifest_consumption_keys, package_registry_active, package_consumption_correlation_active, and package_registry_warning_active executions, filter scanner_worker CTEs via ingestion_scopes.collector_kind, use workflow_runs_vuln_intel_latest_idx, exclude non-matching collector_kind decoys, and keep 8-column 0-diff row parity across anchored combinations; runs in postgres-scheduled disposable_query group"
-    runner: postgres-scheduled
-  - file: go/internal/query/active_generation_dependency_count_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#10826 disposable PostgreSQL 18 proof that the repository dependency count joins the active relationship generation over all eight dependency types: rows in superseded, pending, or deleted generations do not count, a non-dependency relationship type does not count while CORRELATES_DEPLOYABLE_UNIT does, the count is the distinct union of active generations across scopes and a per-scope mutant is caught, and EXPLAIN (ANALYZE, BUFFERS) over 210,000 populated resolved rows stays index-led on resolved_relationships; runs in PR-triggered postgres-scheduled disposable_query group"
-    runner: postgres-scheduled
-  - file: go/internal/query/cloud_resource_extended_summary_origin_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12223 disposable PostgreSQL 18 proof of effective management_origin filtering across list, summary, and enrichment, owning_repo_id and terraform_state_address resolution, scoped tenant isolation, and EXPLAIN (ANALYZE, BUFFERS) index-scan/buffer/latency budgets at 2,000+ rows; runs in PR-triggered postgres-scheduled disposable_query group"
-    runner: postgres-scheduled
-  - file: go/internal/query/resource_types_postgres_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12360 disposable PostgreSQL 18 proof that the triple-grouped resource-type summary and service_kind summary dimension return the Go-oracle groups over a 20,000-owner corpus, include_catalog merges catalog zero-count rows before paging, scoped totals stay grant-exact, SummarizeCloudResourceTypes returns identical totals across legacy, stamped-only, and fully stamped marker states for every management_origin filter, and EXPLAIN (ANALYZE, BUFFERS) after ANALYZE scans graph_node_owner through an index with no sequential owner scan; runs in PR-triggered postgres-scheduled disposable_query group"
-    runner: postgres-scheduled
-  - file: go/internal/query/inventory_origin_summary_12419_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12419 disposable PostgreSQL 18 proof that payloadcore.CloudResourceUID vs cloudinventory.ResolveProviderIdentity keyspace bridging and active terraform_state_resource ARN matching hydrate management_origin=applied in list, enrichment, and summary, count_cloud_resources group_by=provider normalizes aws/gcp/azure/cloudflare, and EXPLAIN (ANALYZE, BUFFERS) stays SubPlan-free and hits migrations 467-470; runs in PR-triggered postgres-scheduled disposable_query group"
-    runner: postgres-scheduled
-  - file: go/internal/query/posture_aggregates_plan_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12415 disposable PostgreSQL 18 scaled A/B before/after proof at 2,500-scope and 2,000-winner cardinality with explicit 250 ms execution-time and buffer-reduction budgets covering migration 478 materialized legacy_facts + single-pass GROUPING SETS + first_value in CountContainerImageIdentities, candidate_facts + GROUPING SETS in CountSecurityAlertReconciliations, and migration 479 covering Index Only Scan (Heap Fetches: 0, >2x buffer reduction) in AggregateWinnersUnscopedCombinedCountQuery; runs in PR-triggered postgres-scheduled disposable_query group"
-    runner: postgres-scheduled
-  - file: go/internal/query/summary_stamped_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12438 disposable PostgreSQL proof that the stamped count_cloud_resources summary query and the shipped legacy fact-join builder return identical groups and totals across superseded generation, tombstoned winner, AppSync payload in both directions, deleted scope, inactive generation, shared uid with a superseded winner, in-grant and out-of-grant scoped callers, management_origin branches, and owning-repo batches, plus fail-closed unstamped row exclusion and a losing-retry owner upsert that cannot move stamped keys; local runs took about 2.3s; runs in PR-triggered postgres-scheduled disposable_query group"
-    runner: postgres-scheduled
-  - file: go/internal/query/summary_stamped_scale_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12438 disposable PostgreSQL scaled-perf and accuracy guard at production owner cardinality (44,000 CloudResource owners, 33,000 live distributed across four account scopes, plus filler scopes so scope joins plan as probes) that the exact stamped and legacy summary builders return identical groups and totals on stamped owner rows, asserts the stamped warm median from alternating A/B repeats stays inside the 300 ms budget for the account_id, provider, and resource_type shapes, and requires the stamped EXPLAIN (ANALYZE, BUFFERS) plan to touch no fact_records and no sequential scope-table scan; absolute production latency on production hardware stays post-deploy #12415 check 6 because the disposable fact heap cannot reproduce the production fact_records size; runs in PR-triggered postgres-scheduled disposable_query group"
-    runner: postgres-scheduled
-  - file: go/internal/query/summary_origin_stamped_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12444 disposable PostgreSQL proof that the fully stamped (owner stamps plus cloud_resource_origin_inputs) summary and origin-list builders return results identical to the shipped legacy fact-backed builders across identity uid/raw legs, Azure case-fold, GCP URL normalization, tfstate arn/self_link/id-only scan-vs-lateral divergence, mode=data, tombstone, superseded generation, a tombstoned tfstate arn that must not count as applied evidence (#12565), the multi-scope newest-ungranted/older-granted grant-exactness case, observed-list tfstate arn and multi-cloud grant cases (#12563) where each granted live match removes the owner and an arn-carrying GCP identity stays observed because the multi-cloud leg admits only owners with no arn (the anti-join SQL shape itself is pinned by the hermetic TestStampedObservedListFiltersTfstateWithAntiJoin), every caller grant shape, owning-repo batches, and post-supersede materializer repair pruning; runs in PR-triggered postgres-scheduled disposable_query group"
-    runner: postgres-scheduled
-  - file: go/internal/query/summary_origin_stamped_scale_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12444 disposable PostgreSQL scaled guard at 44,000 owners / 33,000 live with parity-cardinality materialized origin inputs: fully stamped group_by=management_origin and management_origin=applied builders return the seed-formula groups with no fact_records plan node, per-owner (leg, match_key) index probes, and warm medians inside the 300 ms budget; the eight stamped group shapes also plan below the default jit_above_cost (#12532) with the server setting pinned, and the all-scope and scoped management_origin=applied and declared summaries (#12565) are likewise asserted to plan below it with each origin leg CTE scanned once, and the all-scope and scoped management_origin=observed list pages (#12563) plan below it with no JIT section; runs in PR-triggered postgres-scheduled disposable_query group"
-    runner: postgres-scheduled
   - file: go/internal/storage/postgres/graph/owner/origin_backfill_live_test.go
     tag: ~
     class: scheduled
     reason: "#12444 live PostgreSQL materializer proof in an isolated schema: active identity/tfstate facts expand into the five origin legs with Azure/GCP key normalization and config-repo fallback, tombstone carried, superseded generation excluded, re-run is a no-op, and superseding a generation prunes its rows on repair; gated on ESHU_GRAPH_NODE_OWNER_BACKFILL_LIVE like the sibling owner backfill proof (backfill_live_test.go, also scheduled) — promote to blocking with timing evidence"
-  - file: go/internal/query/state_resource_browse_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12223 disposable PostgreSQL 18 proof of real tfstatev1 cassette state-resource decoding, 73-scope shared-address limit=1 keyset pagination, backend and state-resource facet/total parity across CTE and infra_resource_entities read-model paths, and scoped tenant isolation through GET /api/v0/iac/resources; runs in PR-triggered postgres-scheduled disposable_query group"
-    runner: postgres-scheduled
-  - file: go/internal/query/winners_read_default_env_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12095 disposable PostgreSQL 18 proof that default unset ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ serves count, inventory, grouped inventory, findings, and advisory evidence from the maintained supports/winners read models when migration 358 leaves zero legacy impact finding facts on a post-PR-C2 generation while explicit false routes to legacy fact_records; runs in postgres-scheduled disposable_query group"
-    runner: postgres-scheduled
-  - file: go/internal/query/findings_winners_route_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12313 disposable PostgreSQL 18 proof exercising RouteWinners (BuildListFindingsFromWinnersQuery) via PostgresFindingStore across ecosystem case-fold, advisory_id, subject_digest, repository+severity ordering, keyset cursor CTE, suppression expiry parity with ListFindingsFromWinnersQuery, and migration 451 composite index Index Scan with zero Sort, zero Seq Scan, and zero JIT under force_generic_plan; runs in postgres-scheduled disposable_query group"
-    runner: postgres-scheduled
-  - file: go/internal/query/advisory_evidence_package_kind_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#9474 hermetic PostgreSQL 18 proof of the split advisory-evidence package legs: a lone cve-with-package_id row is returned with no affected_package sibling, a tombstoned sibling does not suppress it, a non-affected_package reference row carrying purl is returned, and both five-kind partial indexes are probed in the seed/matched CTEs with no fact_records seq scan; isolated schema per test with cleanup on pass and fail; local runs took 0.2-0.7s; runs in postgres-scheduled disposable_query group"
-    runner: postgres-scheduled
-  - file: go/internal/query/advisory_evidence_impact_repo_probe_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "#9487 hermetic PostgreSQL 18 executing proof of the repository-first impact branch: repository scope resolves the live finding while a stale-generation sibling and a tombstone stay excluded, repository+service hit and miss behave, and a workload-only scope resolves; RED-first with a planted branch1 ON TRUE mutation leaking the stale CVE; isolated schema per test with cleanup on pass and fail; local runs took 0.03-0.8s — promote to blocking with repeated timing evidence"
-  - file: go/internal/query/advisory_evidence_recognizer_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "#10410 hermetic PostgreSQL 18 executing proof of the structural evidence-route recognizer: CVE and GHSA seeds pull PYSEC, distro, and colon-errata facts reached only via aliases, direct PYSEC lookup resolves, and upstream-only, related-only, and two-hop alias ids stay out; RED-first against the origin/main CVE/GHSA/OSV allowlist; isolated schema per test with cleanup on pass and fail; local runs took 0.4-0.6s — promote to blocking with repeated timing evidence"
-  - file: go/internal/query/advisory_evidence_recognizer_handler_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "#10410 hermetic PostgreSQL 18 HTTP proof through the production store and shipped SQL: CVE seeding serves PYSEC facts over the evidence route, lowercase pysec and debian-cve lookups resolve uppercase records, and the single-advisory route groups the PYSEC record under its CVE canonical id; isolated schema with cleanup on pass and fail; local runs took 0.4-0.6s — promote to blocking with repeated timing evidence"
-  - file: go/internal/query/advisory_evidence_recognizer_plan_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "#10410 hermetic PostgreSQL 18 EXPLAIN proof of the structural recognizer: the seed/matched CTEs probe the three identity v2 lookup indexes (plus package/purl v2) with no fact_records seq scan for CVE and PYSEC lookups; isolated schema with cleanup on pass and fail; local runs took 0.4-0.6s — promote to blocking with repeated timing evidence"
-  - file: go/internal/query/incident/store/review_grant_prelimit_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "#11871 hermetic PostgreSQL 18 RED-first proof that scoped incident review reads bind the grant before LIMIT (in-grant rows survive an out-of-grant-filled window, slug matching is case-insensitive, unscoped reads stay complete) — promote to blocking with repeated timing evidence"
-  - file: go/internal/query/incident/store/review_grant_scope_matrix_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "#11871 hermetic PostgreSQL 18 proof of the review grant scope matrix for pull requests and work items (in-grant visible, out-of-grant invisible, empty grant reads nothing) — promote to blocking with repeated timing evidence"
-  - file: go/internal/query/incident/store/review_grant_plan_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "#11871 hermetic PostgreSQL 18 plan proof that the review grant predicates ride indexes with no fact_records seq scan and unscoped reads match legacy rows — promote to blocking with repeated timing evidence"
-  - file: go/internal/query/tag_history_nornicdb_live_test.go
-    tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/query/tag_history_refill_scale_neo4j_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "#6705 corpus-scale Neo4j proof for the tag-history refill loop: seeds 5,000 and 10,000 ContainerImage nodes plus 850-observation withheld and granted histories, so it costs real wall time to seed and is env-gated by ESHU_TAG_HISTORY_REFILL_SCALE_LIVE rather than a build tag — promote to blocking with repeated timing evidence"
-    backends: neo4j
   - file: go/internal/reducer/legacy_workload_retirement_live_test.go
     tag: live_nornicdb_answer_truth
     class: ci
@@ -235,15 +116,6 @@ tests:
     tag: live_nornicdb_answer_truth
     class: ci
     reason: "nonce-scoped #7285 concurrency matrix rows 2, 3, 5 and 6 (phase-boundary interleaving, zombie attempt, 50-session first-creation MERGE, cross-scope retract race); every interleaving has one required end state, so the assertions are deterministic; local neo4j:2026-community runs took 8.9s-26.4s for the file on a shared host at load average 54-86 (the 50-session MERGE race pays driver deadlock-retry backoff); runs on both backends in the live-backend CI job"
-  - file: go/internal/reducer/repository_retry_live_test.go
-    tag: live_nornicdb_answer_truth
-    class: ci
-    reason: "deterministic nonce-scoped #7285 projector-retry proof (every reducer edge family survives a same-generation re-projection under the atomic-group and phase-group executors; property map equals a fresh projection); local neo4j:2026-community runs took 2.5s warm and 26.9s with a cold schema apply on a loaded shared host; runs on both backends in the live-backend CI job"
-  - file: go/internal/reducer/repository_stub_live_test.go
-    tag: live_nornicdb_answer_truth
-    class: ci
-    reason: "deterministic nonce-scoped #7446 proof that the path-less Repository stub the repo_dependency and submodule_pin writers MERGE-create under a retired id is counted (eshu_dp_canonical_repository_stubs_created_total{writer=repo_dependency} = 1, the canonical repository stub created INFO log, 0 for a write to a live target), never puts two Repository nodes at one path, is what QueryRepoDependencies returns, and is reaped by the Repository orphan sweep once both owners retract by evidence_source; it reads Bolt summary NodesCreated counters and is pinned to Neo4j, the supported graph backend, so the counter has no NornicDB live proof; local neo4j:2026-community runs took 0.35s-0.42s for the lifecycle test on a shared host"
-    backends: neo4j
   - file: go/internal/reducer/workload_instance_retraction_live_test.go
     tag: ~
     class: scheduled
@@ -277,22 +149,6 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/replay/offlinetier/import_cycle_flags_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "deterministic #7346 graph-truth proof for the flag-consuming file_import_cycles reader; seeds IMPORTS edges with the projector's flag properties plus one legacy edge with none and reads them through the production imports.CycleRows and response shaper; a never-written flag property must come back as unknown (flags_unknown), never runtime, and type-only, deferred and ./x cases must close no cycle; env-gated by ESHU_REPLAY_TIER_LIVE; local NornicDB v1.3.3 run took 2.93s and the pinned Neo4j run 1.62s at the head rebased onto the merged carriage change — promote to blocking with timing evidence"
-  - file: go/internal/replay/offlinetier/go_package_cycles_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "deterministic #7347 graph-truth proof for the Go package lift of file_import_cycles; seeds Go IMPORTS edges with the projector's source_package property plus one legacy edge with none and reads them through the production imports.CycleRows and response shaper with language=go; a never-written source_package must exclude the edge as package-unknown (counted, never collapsed), same-package files must report one collapsed cycle, and the diamond arm must close nothing; env-gated by ESHU_REPLAY_TIER_LIVE; unmeasured cost — promote to blocking with timing evidence"
-  - file: go/internal/replay/offlinetier/ts_package_cycles_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "deterministic #7348 graph-truth proof for the TS/JS package lift of file_import_cycles; seeds TS IMPORTS edges with the projector's source_package property plus one legacy edge with none and reads them through the production imports.CycleRows and response shaper with language=typescript; a never-written source_package must exclude the edge as package-unknown (counted, never collapsed), same-package files must report one collapsed cycle, and the diamond arm must close nothing; env-gated by ESHU_REPLAY_TIER_LIVE; unmeasured cost — promote to blocking with timing evidence"
-  - file: go/internal/replay/offlinetier/java_package_cycles_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "deterministic #7349 graph-truth proof for the Java package lift of file_import_cycles; seeds Java IMPORTS edges at class level with the projector's source_package property plus one legacy edge with none and reads them through the production collapsed Java fetch, imports.CycleRows, and response shaper with language=java; the collapsed fetch must derive target packages, pre-filter the legacy edge, and report one collapsed cycle with the on-demand, static-member, and diamond legs closing nothing; env-gated by ESHU_REPLAY_TIER_LIVE; unmeasured cost — promote to blocking with timing evidence"
   - file: go/internal/replay/offlinetier/delta_tier_gitlab_live_test.go
     tag: ~
     class: scheduled

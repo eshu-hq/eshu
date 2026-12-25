@@ -68,10 +68,6 @@ GROUP_TIMEOUTS = {
     # proof, so 15m keeps about 2x headroom inside the 40 min job cap.
     "readiness_c": "12m",
     "fanout": "15m",
-    # Disposable query runs 30+ live query proofs (including two 44k-owner
-    # scale proofs) under -race, reaching 310-360s+ and hitting the 6m default
-    # on hosted runners (#12527, #12529). Give 2x headroom inside the 60m cap.
-    "disposable_query": "12m",
     # #12614: the scaled trust-chain proof (1M decoy rows) adds ~91 s under
     # -race locally to a group that ran 96.8 s hosted (job 150580764822);
     # projected hosted 213-279 s. 10m keeps about 2x headroom and still fires
@@ -194,8 +190,6 @@ def verify_inventory(root: Path, inventory: dict[str, dict[str, object]]) -> Non
             for name in extras.get(group, ()):
                 if step.count(f"{name}: {dsn}") != 1:
                     raise ValueError(f"secondary DSN differs for {group}")
-            if group == "admin" and step.count('ESHU_ADMIN_REPLAY_FENCE_LIVE: "1"') != 1:
-                raise ValueError("admin replay fence opt-in missing")
             if group == "search" and step.count('ESHU_SEARCH_INDEX_PARTITION_LIVE: "1"') != 1:
                 raise ValueError("search partition opt-in missing")
             if group == "freshness_links_a":

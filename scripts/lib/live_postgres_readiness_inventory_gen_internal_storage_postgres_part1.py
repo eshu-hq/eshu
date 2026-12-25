@@ -85,9 +85,6 @@ TABLE = {
         "go/internal/storage/postgres/alert_fanout_cursor_live_test.go": (
             "TestSecurityAlertFanoutCursorLive",
         ),
-        "go/internal/storage/postgres/alert_orphaned_scope_retirement_live_test.go": (
-            "TestOrphanedSecurityAlertScopeRetirementLive",
-        ),
         "go/internal/storage/postgres/alert_read_state_commit_live_test.go": (
             "TestSecurityAlertReadStateLiveCommit",
         ),
@@ -99,12 +96,6 @@ TABLE = {
         ),
         "go/internal/storage/postgres/alert_shard_planner_cost_live_test.go": (
             "TestShardPlannerScanCostLive",
-        ),
-        "go/internal/storage/postgres/alert_shard_retirement_live_test.go": (
-            "TestShardRetirementLive",
-        ),
-        "go/internal/storage/postgres/alert_shard_split_merge_live_test.go": (
-            "TestShardSplitMergeLive",
         ),
         "go/internal/storage/postgres/aws_cloud_runtime_drift_state_arn_differential_live_test.go": (
             "TestAWSCloudRuntimeDriftStateARNJoinMatchesReferenceLive",

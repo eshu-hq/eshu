@@ -255,14 +255,6 @@ repos:
       # triggers for the trivy-fs and ci-gate-registry gates; they are listed
       # again here so this hook's own drift coverage does not silently skip on
       # an edit to either file alone.)
-      - id: query-methodology-static
-        name: query methodology production contracts
-        entry: scripts/verify-query-methodology.sh --static
-        language: script
-        files: '^(go/internal/(query|queryplan)/.*|go/internal/graph/schema.*\.go|go/internal/storage/postgres/migrations/.*|specs/live-tests\.v1\.yaml|specs/live-tests\.d/.*\.yaml|scripts/lib/live_tests_registry\.py|\.pre-commit-config\.yaml|\.github/workflows/test\.yml|\.github/actions/ci-verify-contracts/action\.yml|scripts/(test-)?verify-query-methodology\.sh|scripts/(lib/verify-live-tests-ledger|lib/verify-query-methodology-live-contract|test-verify-query-methodology-live-contract|lib/query-methodology-comparison-identity|test-query-methodology-comparison-identity)\.py|scripts/lib/(go-test-run-guard|live-gate-lock|test-verify-query-methodology-(go|docker))\.sh)$'
-        pass_filenames: false
-        require_serial: true
-
       - id: gate-registry-drift
         name: ci-gate registry + hook/workflow drift
         entry: scripts/verify-ci-gates-registry.sh --drift
@@ -270,7 +262,7 @@ repos:
         # specs/ci-gates.d/ holds every gate row, and scripts/ holds the commands and
         # the modules they import, so an edit or a new module there runs the drift
         # check at commit time (#9615); about 1.5 s warm.
-        files: '^(specs/ci-gates\.v1\.yaml|specs/ci-gates\.d/.*|specs/trivy-skip-dirs\.txt|specs/ci-docs-set-patterns\.txt|specs/ci-docs-lockstep-paths\.txt|go/internal/cigates/.*|go/internal/devcmd/ci-gates/.*|\.pre-commit-config\.yaml|scripts/.*|\.github/workflows/.*\.ya?ml|\.github/leaf-code-filter\.yml|\.github/leaf-lockstep-filter\.yml|\.github/leaf-query-plan-filter\.yml|\.github/leaf-go-core-filter\.yml)$'
+        files: '^(specs/ci-gates\.v1\.yaml|specs/ci-gates\.d/.*|specs/trivy-skip-dirs\.txt|specs/ci-docs-set-patterns\.txt|specs/ci-docs-lockstep-paths\.txt|go/internal/cigates/.*|go/internal/devcmd/ci-gates/.*|\.pre-commit-config\.yaml|scripts/.*|\.github/workflows/.*\.ya?ml|\.github/leaf-code-filter\.yml|\.github/leaf-lockstep-filter\.yml|\.github/leaf-go-core-filter\.yml)$'
         pass_filenames: false
         require_serial: true
 

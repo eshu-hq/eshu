@@ -46,9 +46,6 @@ PROOF_STEPS = {
         "Run storage contention shard 3 proofs",
         "Run storage contention shard 4 proofs",
     ),
-    "github.com/eshu-hq/eshu/go/internal/query": (
-        "Run story target-support semantics proof",
-    ),
     "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait": (
         "Run readiness wait ledger proofs",
     ),

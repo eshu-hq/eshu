@@ -199,10 +199,6 @@ TABLE = {
         "go/internal/storage/postgres/supply_chain_impact_first_seen_11031_live_test.go": (
             "TestSupplyChainImpactFirstSeenStamp11031Live",
         ),
-        "go/internal/storage/postgres/supply_chain_impact_fleet_gate_9875_live_test.go": (
-            "TestFleetAcceptanceGateKEVReachesServiceRollup9875Live",
-            "TestFleetAcceptanceGateFailsWhenEvidenceIsWithheld9875Live",
-        ),
         "go/internal/storage/postgres/supply_chain_impact_go_evidence_lock_live_test.go": (
             "TestGoEvidenceFenceBetweenLoadAndWriteAbortsThePassLive",
             "TestGoEvidenceFenceWaitsForAPassHoldingTheSharedLockLive",

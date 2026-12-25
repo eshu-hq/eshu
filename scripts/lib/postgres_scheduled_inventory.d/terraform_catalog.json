@@ -4,8 +4,6 @@
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog",
     "tests": [
       "TestTerraformCatalogLiveConcurrentReplaceAndRead",
-      "TestTerraformCatalogLiveEndToEndVersionSkewAndGrants",
-      "TestTerraformCatalogLiveExplainPlansAndBudgets",
       "TestTerraformCatalogLiveSameGenerationConcurrentReplay"
     ]
   }

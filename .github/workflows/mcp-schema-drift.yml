@@ -149,7 +149,7 @@ jobs:
               - 'scripts/lib/go-test-run-guard.sh'
               - 'scripts/ci/go-mod-download-retry.sh'
 
-      # Unrelated _test.go outside go/internal/query/toolcatalog cannot affect MCP tool count or tests.
+      # Unrelated _test.go outside go/internal/apicontract/toolcatalog cannot affect MCP tool count or tests.
       - name: Filter non-test files for MCP checks
         id: non_test
         uses: dorny/paths-filter@v3
@@ -167,7 +167,7 @@ jobs:
           predicate-quantifier: 'some'
           filters: |
             mcp_tree:
-              - 'go/internal/query/toolcatalog/**'
+              - 'go/internal/apicontract/toolcatalog/**'
 
   # ── Gate 1: Tool count ──
   mcp-tool-count:
@@ -214,7 +214,7 @@ jobs:
         # loudly if the pattern matches fewer than the expected 1 test,
         # instead of the bare `go test -run` exiting 0 on a zero-match
         # rename/move.
-        run: ../scripts/go-test-run-guard.sh 1 '^TestReadOnlyTools$' -- ./internal/query/toolcatalog/ -count=1
+        run: ../scripts/go-test-run-guard.sh 1 '^TestReadOnlyTools$' -- ./internal/apicontract/toolcatalog/ -count=1
 
   # ── Gate 2: Capability matrix reconciliation + artifact staleness ──
   # Runs in parallel with mcp-tool-count (no data dependency) so both
@@ -330,4 +330,4 @@ jobs:
 
       - name: Run MCP test suite
         working-directory: go
-        run: go test ./internal/query/toolcatalog/... -count=1 -timeout 120s
+        run: go test ./internal/apicontract/toolcatalog/... ./internal/apicontract/resultshape/... -count=1 -timeout 120s

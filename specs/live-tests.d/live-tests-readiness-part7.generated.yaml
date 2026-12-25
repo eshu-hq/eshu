@@ -34,11 +34,6 @@ tests:
     class: postgres_ci
     reason: "#11031 disposable PostgreSQL 18 proof of the durable set-once finding first-seen stamp: a seeded NVD advisory with a known published_at drives the real finding build and the production writer, the publish-to-finding lag equals first-seen minus publish at the pinned write time, a rewrite with an advanced clock keeps the original stamp, a backfilled historical advisory is stamped but excluded from the steady-state cohort, and concurrent first claims of one key leave exactly one stamp row; enrolled in the live-postgres-readiness runner; wall time is logged, not gated"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/supply_chain_impact_fleet_gate_9875_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#9875 fleet acceptance gate on disposable PostgreSQL 18: an advisory, a KEV listing, and an owned package on a catalogued service drain through the real SupplyChainImpactHandler and queue, the keyed winners tick, and the grouped inventory HTTP route; the service bucket must be complete with the KEV-scored critical winner, the unmapped control must sit in the unattributed bucket, and source commit to rollup read must stay within ESHU_FLEET_GATE_MAX_ELAPSED (default 30s); withholding the KEV, affected_package, or service mapping fact must fail the gate; reads ESHU_FLEET_GATE_PROOF_DSN with its disposable opt-in; the service rollup reads profile=comprehensive; the same run expects the default (precise) profile to answer the same rollup from the supports table (supports are unconditionally ready since #12921 retired the readiness gate)"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/supply_chain_impact_go_evidence_lock_live_test.go
     tag: ~
     class: postgres_ci

@@ -66,33 +66,6 @@ gates:
     # gate a PR could go all-green while the wire-contract module failed to
     # build/test, drifted from gofmt, or started importing go/internal.
 
-  - id: go-apilib
-    name: "Go: apilib build/test/vet/fmt/boundary"
-    category: exactness
-    layer: contract
-    purpose: "Builds, tests, vets, and formats the nested apilib Go module, and blocks it from importing internal-only code."
-    tier: pre-pr
-    blocking: true
-    triggers:
-      - "go/apilib/**"
-      - ".github/workflows/sdk-go.yml"
-      - "scripts/ci/install-apt-packages.sh"
-      - "scripts/ci/go-mod-download-retry.sh"
-    local:
-      command: "cd go/apilib && go build ./... && go test -race ./... -count=1 && go vet ./... && test -z \"$(gofmt -l .)\" && ! go list -deps ./... | rg -q 'eshu-hq/eshu/go/internal'"
-      test_command: ""
-    ci:
-      workflow: sdk-go.yml
-      job: "Go: apilib"
-    requirements:
-      - go
-    ci_only_reason: ""
-    # go/apilib is its own go.mod nested under go/, resolved independently of
-    # the go/ app module that test.yml's working-directory: go covers. Without
-    # this gate a PR could go all-green while the nested module failed to
-    # build/test, drifted from gofmt, or started importing go/internal
-    # (which the satellite-facing module must never depend on).
-
   - id: mcp-schema-drift
     name: MCP Schema Drift
     category: exactness
@@ -101,7 +74,7 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-      - "go/internal/query/toolcatalog/**"
+      - "go/internal/apicontract/toolcatalog/**"
       - "specs/capability-catalog.v1.yaml"
       - "specs/capability-matrix.v1.yaml"
       - "specs/surface-inventory.v1.yaml"
@@ -152,7 +125,7 @@ gates:
       - "scripts/ci/go-mod-download-retry.sh"
       - ".github/workflows/mcp-schema-drift.yml"
     local:
-      command: "cd go && go test ./internal/query/toolcatalog/ -run '^TestReadOnlyTools$' -count=1"
+      command: "cd go && go test ./internal/apicontract/toolcatalog/ -run '^TestReadOnlyTools$' -count=1"
       test_command: ""
     ci:
       workflow: mcp-schema-drift.yml
@@ -174,7 +147,7 @@ gates:
       - "scripts/ci/go-mod-download-retry.sh"
       - ".github/workflows/mcp-schema-drift.yml"
     local:
-      command: "cd go && go test ./internal/query/toolcatalog/... ./internal/query/resultshape/... -count=1 -timeout 120s"
+      command: "cd go && go test ./internal/apicontract/toolcatalog/... ./internal/apicontract/resultshape/... -count=1 -timeout 120s"
       test_command: ""
     ci:
       workflow: mcp-schema-drift.yml
@@ -194,7 +167,7 @@ gates:
     triggers:
       - "go/cmd/capability-inventory/**"
       - "go/internal/capabilitycatalog/**"
-      - "go/internal/query/toolcatalog/**"
+      - "go/internal/apicontract/toolcatalog/**"
       - "specs/capability-catalog.v1.yaml"
       - "specs/capability-matrix.v1.yaml"
       - "specs/capability-matrix/**"
@@ -361,114 +334,6 @@ gates:
       - go
     ci_only_reason: ""
 
-  - id: query-methodology-static
-    hook_id: query-methodology-static
-    name: Verify Query Methodology Contracts
-    category: exactness
-    layer: contract
-    purpose: "Checks pilot contracts, emitted production variants and PostgreSQL execution-site coverage."
-    tier: pre-commit
-    blocking: true
-    triggers:
-      - "go/internal/query/**"
-      - "specs/live-tests.v1.yaml"
-      - "specs/live-tests.d/**"
-      - "scripts/lib/live_tests_registry.py"
-      - ".github/workflows/test.yml"
-      - ".github/actions/ci-verify-contracts/action.yml"
-      - ".github/leaf-query-plan-filter.yml"
-      - "scripts/ci/test-query-plan-filter-superset.py"
-      - ".pre-commit-config.yaml"
-      - "scripts/lib/verify-live-tests-ledger.py"
-      - "scripts/lib/verify-query-methodology-live-contract.py"
-      - "scripts/test-verify-query-methodology-live-contract.py"
-      - "scripts/lib/query-methodology-comparison-identity.py"
-      - "scripts/test-query-methodology-comparison-identity.py"
-      - "go/internal/queryplan/**"
-      - "go/internal/graph/schema*.go"
-      - "go/internal/storage/postgres/migrations/**"
-      - "scripts/verify-query-methodology.sh"
-      - "scripts/test-verify-query-methodology.sh"
-      - "scripts/lib/test-verify-query-methodology-*.sh"
-      - "scripts/lib/go-test-run-guard.sh"
-      - "scripts/lib/live-gate-lock.sh"
-    self_test_triggers:
-      - "scripts/lib/live_tests_registry.py"
-      - ".github/workflows/test.yml"
-      - ".github/actions/ci-verify-contracts/action.yml"
-      - ".github/leaf-query-plan-filter.yml"
-      - "scripts/ci/test-query-plan-filter-superset.py"
-      - ".pre-commit-config.yaml"
-      - "scripts/lib/verify-live-tests-ledger.py"
-      - "scripts/lib/verify-query-methodology-live-contract.py"
-      - "scripts/test-verify-query-methodology-live-contract.py"
-      - "scripts/lib/query-methodology-comparison-identity.py"
-      - "scripts/test-query-methodology-comparison-identity.py"
-      - "scripts/verify-query-methodology.sh"
-      - "scripts/test-verify-query-methodology.sh"
-      - "scripts/lib/test-verify-query-methodology-*.sh"
-      - "scripts/lib/go-test-run-guard.sh"
-      - "scripts/lib/live-gate-lock.sh"
-    local:
-      command: "bash scripts/verify-query-methodology.sh --static"
-      test_command: "python3 scripts/test-query-methodology-comparison-identity.py && python3 scripts/test-verify-query-methodology-live-contract.py && bash scripts/test-verify-query-methodology.sh && python3 scripts/ci/test-query-plan-filter-superset.py"
-      pre_push: floor
-    ci:
-      workflow: test.yml
-      job: "verify-contracts"
-    requirements:
-      - go
-    ci_only_reason: ""
-
-  - id: query-plan-regression
-    name: Verify Query Plan Regression
-    category: exactness
-    layer: performance
-    purpose: "Runs a live Neo4j PROFILE proof plus manifest-binding tests to catch query-plan regressions and index misses."
-    tier: pre-pr
-    blocking: true
-    triggers:
-      - "specs/ci-images.v1.json"
-      - "go/internal/query/**"
-      - "specs/live-tests.v1.yaml"
-      - "specs/live-tests.d/**"
-      - "scripts/lib/live_tests_registry.py"
-      - ".github/workflows/test.yml"
-      - ".github/actions/ci-verify-contracts/action.yml"
-      - ".github/leaf-query-plan-filter.yml"
-      - "scripts/ci/test-query-plan-filter-superset.py"
-      - ".pre-commit-config.yaml"
-      - "scripts/lib/verify-live-tests-ledger.py"
-      - "scripts/lib/verify-query-methodology-live-contract.py"
-      - "scripts/test-verify-query-methodology-live-contract.py"
-      - "scripts/lib/query-methodology-comparison-identity.py"
-      - "scripts/test-query-methodology-comparison-identity.py"
-      - "go/internal/queryplan/**"
-      - "go/internal/graph/schema*.go"
-      - "go/internal/storage/postgres/migrations/**"
-      - "scripts/verify-query-methodology.sh"
-      - "scripts/test-verify-query-methodology.sh"
-      - "scripts/lib/test-verify-query-methodology-*.sh"
-      - "go/internal/storage/cypher/**"
-      - "scripts/test-verify-query-plan-regression.sh"
-      - "scripts/lib/test-queryplan-profile-image-contract.py"
-      - "scripts/verify-query-plan-regression.sh"
-      - "scripts/verify-query-plan-profile.sh"
-      - "scripts/lib/go-test-run-guard.sh"
-      - "scripts/lib/live-gate-lock.sh"
-      - "scripts/lib/ci-gates-resolved-fixtures.sh"
-    local:
-      command: "bash scripts/verify-query-plan-regression.sh"
-      test_command: "bash scripts/test-verify-query-plan-regression.sh"
-      pre_push: deferred
-      pre_push_reason: "The expanded #7881 targeted stage took 291s (4m51s) in local calibration, including disposable PostgreSQL/Neo4j correctness, paired plans and timings, and legacy PROFILE proof. It is deferred from the fast floor, runs in `make pre-pr`/`make pre-pr-full`, and blocks merge via test.yml's verify-contracts job (required-gates-complete). Run this selected live stage before pushing a covered change."
-    ci:
-      workflow: test.yml
-      job: "verify-contracts"
-    requirements:
-      - go
-    ci_only_reason: ""
-
   - id: scale-corpus-suite
     name: Verify Scale Corpus Suite
     category: exactness
@@ -529,7 +394,7 @@ gates:
     tier: pre-pr
     blocking: true
     triggers:
-      - "go/internal/query/toolcatalog/**"
+      - "go/internal/apicontract/toolcatalog/**"
       - "specs/capability-catalog.v1.yaml"
       - "specs/capability-budget-proof.v1.yaml"
       - "scripts/test-verify-capability-budget-proof.sh"
@@ -587,7 +452,8 @@ gates:
     blocking: true
     triggers:
       - "go/cmd/**"
-      - "go/internal/query/toolcatalog/**"
+      - "go/internal/apicontract/toolcatalog/**"
+      - "go/internal/apicontract/openapispec/**"
       - "go/internal/capabilitycatalog/data/surface-inventory.generated.json"
       - "specs/surface-inventory.v1.yaml"
       - "specs/capability-catalog.v1.yaml"
@@ -595,7 +461,6 @@ gates:
       - "go/internal/scope/**"
       - "go/internal/collector/**"
       - "go/internal/reducer/**"
-      - "go/internal/query/**"
       - "go/internal/facts/**"
       - "scripts/dev/precommit-go.sh"
       - "scripts/lib/capability-stub-satellite.sh"
@@ -622,10 +487,9 @@ gates:
     # RequireAuth, fetched with the admin/all-scope bearer; GET /health rides
     # explicitly beside it because the satellite serves liveness outside the
     # assembled document). Where no live satellite is configured the gates
-    # serve the same fragments from the in-tree assembly
-    # (go/internal/query/openapi, the source the satellite assembles) behind
-    # the RequireAuth-shaped stub in go/cmd/capability-inventory/stub_satellite.go,
-    # so go/internal/query/** stays a generator input through the double;
+    # serve the same OpenAPI snapshot from go/internal/apicontract/openapispec
+    # behind the RequireAuth-shaped stub in go/cmd/capability-inventory/stub_satellite.go,
+    # so go/internal/apicontract/openapispec/** stays a generator input through the double;
     # collector fact kinds from go/internal/facts (an unmapped kind fails
     # verify); the overlay/spec shaping from the two spec rows. Reconciler-
     # logic changes inside go/internal/capabilitycatalog rely on CI: the
@@ -633,14 +497,14 @@ gates:
     # this gate's CI job.
     generator_inputs:
       - "go/cmd/**"
-      - "go/internal/query/toolcatalog/**"
+      - "go/internal/apicontract/toolcatalog/**"
+      - "go/internal/apicontract/openapispec/**"
       - "apps/console/src/App.tsx"
       - "apps/console/src/appRoutes.tsx"
       - "apps/console/src/appLazyPages.ts"
       - "apps/console/src/pages/**"
       - "go/internal/scope/**"
       - "go/internal/reducer/**"
-      - "go/internal/query/**"
       - "go/internal/facts/**"
       - "go/cmd/capability-inventory/stub_satellite.go"
       - "specs/surface-inventory.v1.yaml"

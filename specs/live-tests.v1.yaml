@@ -15,8 +15,8 @@ legacy_scheduled_exemptions:
   baseline_main: 101cd4f6ab7b72ff01f018ad52112e3a9955168b
   steward: linuxdynasty
   tracking_issue: 7533
-  count: 391
-  sha256: cce9a12024e38ecd305451b58ee0cde81743bb70b40965825d286e7132807fa7
+  count: 263
+  sha256: 64338f465594ecdba70e6511c4d4ea4abd053027ed8c0bb64966e1446873e074
 
 purpose: >
   Classify every live backend proof in go/ as graph CI, PostgreSQL CI,
@@ -117,20 +117,12 @@ design: >
 non_dsn_proofs:
   - file: go/internal/devcmd/ci-gates/transfer_proof_test.go
     reason: round-trips the ci-gates transfer-proof description through formatTransferProof and parseTransferProof in memory and rejects malformed variants; no env read, no backend
-  - file: go/internal/askwiring/local_proof_test.go
-    reason: drives the real Ask Eshu router, auth, engine, and provider adapter against a local httptest stub provider and a controllable tool handler; no DeepSeek credentials, no graph or PostgreSQL backend
   - file: go/internal/capabilitycatalog/budget_proof_test.go
     reason: checks CheckBudgetProof against in-memory budget matrices and proof artifacts; no env read, no backend
   - file: go/internal/collector/document/ocr/tesseract/sandbox_proof_test.go
     reason: TestSandboxRealTesseract skips unless ESHU_OCR_SANDBOX_PROOF=1, which scripts/prove-ocr-sandbox.sh sets inside the OCR sandbox image; .github/workflows/ocr-sandbox-proof.yml runs it on proof-surface pushes, weekly, and on demand, so it is gated on a sandbox image, not a database DSN
   - file: go/internal/content/dependency_identity_sbt_proof_test.go
     reason: runs the real sbt parser over the checked-in build.sbt fixture and multi-project manifests it writes to a temp dir, and mints identities in process; no env read, no backend
-  - file: go/internal/query/admin/provider/config/termination_transport_shim_proof_test.go
-    reason: byte-compares the termination transport shim with the relay over httptest servers backed by an in-memory fake store, including cancel and store-failure paths; no env read, no backend
-  - file: go/internal/query/entity/workload_runtime_topology_proof_test.go
-    reason: compares the legacy and fail-closed bounded topology selection over in-memory edge fixtures; no env read, no backend
-  - file: go/internal/query/supply/chain/impact/readiness_repo_arm_scope_proof_test.go
-    reason: its only test compares the spliced pre-7088 readiness SQL text with ListReadinessQuery without a database; its other helpers serve readiness_package_manifest_repo_scope_live_test.go, which has its own postgres_ci row
   - file: go/internal/reducer/containerimage/unmapped_config_proof_test.go
     reason: defines no Test func; it holds RunUnmappedConfigWarningRepositoryProof, which only container_image_identity_unmapped_config_postgres_live_test.go calls, so the PostgreSQL run and its DSN gate belong to that file's verified_scheduled row
   - file: go/internal/reducer/iamcan/retirement_retract_proof_test.go

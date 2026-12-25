@@ -139,34 +139,9 @@ coverage:
   - {surface: "cli_surface:eshu component inventory --json", scenario: cli_golden, scenario_type: baseline, ref: "eshu component inventory --json", proof_gate: golden-corpus-gate-neo4j}
   - {surface: "cli_surface:eshu hosted-onboard --json", scenario: cli_golden, scenario_type: baseline, ref: "eshu hosted-onboard --json", proof_gate: golden-corpus-gate-neo4j}
 
-  # C-10 (#4189): authorization-catalog scoped-token coverage. Live permission
-  # families with capability prefixes each get an in-grant and out-of-grant row;
-  # the authz-scoped-route-tests proof gate loads the real catalog and ledger and
-  # includes a broadened-scope regression that fails on cross-tenant leakage.
-  - {surface: authz_family:admin_recovery:in_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: admin_recovery:in_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:admin_recovery:out_of_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: admin_recovery:out_of_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:ask_search:in_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: ask_search:in_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:ask_search:out_of_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: ask_search:out_of_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:audit_export:in_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: audit_export:in_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:audit_export:out_of_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: audit_export:out_of_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:cloud_iac:in_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: cloud_iac:in_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:cloud_iac:out_of_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: cloud_iac:out_of_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:docs_semantic:in_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: docs_semantic:in_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:docs_semantic:out_of_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: docs_semantic:out_of_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:operations_status:in_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: operations_status:in_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:operations_status:out_of_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: operations_status:out_of_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:operator_dead_letters:in_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: operator_dead_letters:in_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:operator_dead_letters:out_of_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: operator_dead_letters:out_of_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:repository_content:in_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: repository_content:in_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:repository_content:out_of_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: repository_content:out_of_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:roles_grants:in_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: roles_grants:in_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:roles_grants:out_of_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: roles_grants:out_of_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:secrets_iam:in_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: secrets_iam:in_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:secrets_iam:out_of_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: secrets_iam:out_of_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:service_runtime:in_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: service_runtime:in_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:service_runtime:out_of_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: service_runtime:out_of_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:supply_chain:in_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: supply_chain:in_grant, proof_gate: authz-scoped-route-tests}
-  - {surface: authz_family:supply_chain:out_of_grant, scenario: authz_scoped_route, scenario_type: baseline, ref: supply_chain:out_of_grant, proof_gate: authz-scoped-route-tests}
+  # C-10 (#4189): HTTP/MCP route authorization handlers and scoped-route contract
+  # tests moved to eshu-hq/eshu-api (#13261); authz_family surfaces are exempted
+  # at the satellite boundary in exemptions below.
 
   # C-3 (#4175): parser-backing-ledger parsers. Each fixture is an R-7 parser
   # envelope recording (provenance-bearing) produced by the real parser over a
@@ -224,23 +199,23 @@ coverage:
   # DECLARES_CODEOWNER correlation the read_surface row above proves, mirroring
   # the dependencies.list -> rc-9 precedent immediately below.
   - {surface: "capability:codeowners.ownership.list", scenario: correlation, scenario_type: baseline, ref: "rc-157", proof_gate: golden-corpus-gate-neo4j}
-  - {surface: "capability:ownership.resource.resolve", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/ownership/resolve_test.go", proof_gate: go-test-race}
+  - {surface: "capability:ownership.resource.resolve", scenario: capability_claim, scenario_type: baseline, ref: "ownership.resource.resolve", proof_gate: capability-inventory}
   - {surface: "capability:runtime_declaration.version.list", scenario: api_mcp_golden, scenario_type: baseline, ref: "POST /api/v0/runtime-declarations/query", proof_gate: golden-corpus-gate-neo4j}
   - {surface: "capability:dependencies.list", scenario: correlation, scenario_type: baseline, ref: "rc-9", proof_gate: golden-corpus-gate-neo4j}
-  - {surface: "capability:manifest.dependencies.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/manifest/handler_test.go", proof_gate: go-test-race}
-  - {surface: "capability:terraform_catalog.providers.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/terraform/catalog/handler_test.go", proof_gate: go-test-race}
-  - {surface: "capability:terraform_catalog.modules.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/terraform/catalog/handler_test.go", proof_gate: go-test-race}
+  - {surface: "capability:manifest.dependencies.list", scenario: capability_claim, scenario_type: baseline, ref: "manifest.dependencies.list", proof_gate: capability-inventory}
+  - {surface: "capability:terraform_catalog.providers.list", scenario: capability_claim, scenario_type: baseline, ref: "terraform_catalog.providers.list", proof_gate: capability-inventory}
+  - {surface: "capability:terraform_catalog.modules.list", scenario: capability_claim, scenario_type: baseline, ref: "terraform_catalog.modules.list", proof_gate: capability-inventory}
   - {surface: "capability:kubernetes.correlations.list", scenario: correlation, scenario_type: baseline, ref: "rc-4", proof_gate: golden-corpus-gate-neo4j}
-  - {surface: "capability:kubernetes.resources.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/kubernetes/resources_handler_test.go", proof_gate: go-test-race}
-  - {surface: "capability:kubernetes.resources.summary", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/kubernetes/resources_handler_test.go", proof_gate: go-test-race}
-  - {surface: "capability:kubernetes.topology.get", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/kubernetes/topology_test.go", proof_gate: go-test-race}
-  - {surface: "capability:observability.dashboards.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/observability/assets/handler_test.go", proof_gate: go-test-race}
-  - {surface: "capability:observability.rules.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/observability/assets/handler_test.go", proof_gate: go-test-race}
-  - {surface: "capability:observability.signals.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/observability/assets/handler_test.go", proof_gate: go-test-race}
-  - {surface: "capability:incident.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/incident/fleet_handler_test.go", proof_gate: go-test-race}
-  - {surface: "capability:incident.pagerduty.services.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/incident/fleet_handler_test.go", proof_gate: go-test-race}
-  - {surface: "capability:incident.pagerduty.escalation_policies.list", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/incident/fleet_handler_test.go", proof_gate: go-test-race}
-  - {surface: "capability:incident.pagerduty.oncall.read", scenario: go_test, scenario_type: baseline, ref: "go/internal/query/incident/fleet_handler_test.go", proof_gate: go-test-race}
+  - {surface: "capability:kubernetes.resources.list", scenario: capability_claim, scenario_type: baseline, ref: "kubernetes.resources.list", proof_gate: capability-inventory}
+  - {surface: "capability:kubernetes.resources.summary", scenario: capability_claim, scenario_type: baseline, ref: "kubernetes.resources.summary", proof_gate: capability-inventory}
+  - {surface: "capability:kubernetes.topology.get", scenario: capability_claim, scenario_type: baseline, ref: "kubernetes.topology.get", proof_gate: capability-inventory}
+  - {surface: "capability:observability.dashboards.list", scenario: capability_claim, scenario_type: baseline, ref: "observability.dashboards.list", proof_gate: capability-inventory}
+  - {surface: "capability:observability.rules.list", scenario: capability_claim, scenario_type: baseline, ref: "observability.rules.list", proof_gate: capability-inventory}
+  - {surface: "capability:observability.signals.list", scenario: capability_claim, scenario_type: baseline, ref: "observability.signals.list", proof_gate: capability-inventory}
+  - {surface: "capability:incident.list", scenario: capability_claim, scenario_type: baseline, ref: "incident.list", proof_gate: capability-inventory}
+  - {surface: "capability:incident.pagerduty.services.list", scenario: capability_claim, scenario_type: baseline, ref: "incident.pagerduty.services.list", proof_gate: capability-inventory}
+  - {surface: "capability:incident.pagerduty.escalation_policies.list", scenario: capability_claim, scenario_type: baseline, ref: "incident.pagerduty.escalation_policies.list", proof_gate: capability-inventory}
+  - {surface: "capability:incident.pagerduty.oncall.read", scenario: capability_claim, scenario_type: baseline, ref: "incident.pagerduty.oncall.read", proof_gate: capability-inventory}
   - {surface: "capability:package_registry.correlations.list", scenario: correlation, scenario_type: baseline, ref: "rc-9", proof_gate: golden-corpus-gate-neo4j}
   - {surface: "capability:package_registry.dependencies.list", scenario: correlation, scenario_type: baseline, ref: "rc-25", proof_gate: golden-corpus-gate-neo4j}
   - {surface: "capability:package_registry.dependency_chains.list", scenario: correlation, scenario_type: baseline, ref: "rc-9", proof_gate: golden-corpus-gate-neo4j}
@@ -1072,6 +1047,58 @@ exemptions:
   # write path and the cost scenario above (ssm_host_inventory_cost_test.go)
   # drives it. This comment records the removal so the exemption's history
   # stays auditable.
+
+  # eshu-hq/eshu#13261: HTTP/MCP route authorization handlers and scoped-route
+  # contract tests moved to eshu-hq/eshu-api; no in-tree query route handlers
+  # remain in eshu-hq/eshu to execute authz_scoped_route against.
+  - surface: authz_family:admin_recovery:in_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:admin_recovery:out_of_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:ask_search:in_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:ask_search:out_of_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:audit_export:in_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:audit_export:out_of_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:cloud_iac:in_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:cloud_iac:out_of_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:docs_semantic:in_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:docs_semantic:out_of_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:operations_status:in_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:operations_status:out_of_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:operator_dead_letters:in_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:operator_dead_letters:out_of_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:repository_content:in_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:repository_content:out_of_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:roles_grants:in_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:roles_grants:out_of_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:secrets_iam:in_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:secrets_iam:out_of_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:service_runtime:in_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:service_runtime:out_of_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:supply_chain:in_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
+  - surface: authz_family:supply_chain:out_of_grant
+    reason: "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
 
 # C-11 (#4364): language-parser coverage scoreboard. The denominator is every
 # language in specs/language-feature-parity-ledger.v1.yaml (32 languages). This
