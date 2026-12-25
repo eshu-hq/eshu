@@ -296,4 +296,4 @@ gate_api_ref="$(sed -n 's/.*ESHU_API_REF:=\([^}]*\)}.*/\1/p' "${host_helpers_scr
 [[ -n "${local_api_ref}" ]] || fail "missing ESHU_API_REF default in scripts/install-local-binaries.sh"
 [[ "${local_api_ref}" == "${gate_api_ref}" ]] || fail "ESHU_API_REF drift: install-local-binaries.sh=${local_api_ref} vs golden-corpus-host-helpers.sh=${gate_api_ref}"
 
-printf 'PASS: scripts/test-install-sh.sh (4-target matrix, default HOME, TMPDIR cleanup, tampered/missing/malformed/duplicate SHA256SUMS, invalid ESHU_VERSION, unsupported OS/arch, ESHU_MCP_REF/ESHU_API_REF lockstep)\n'
+printf 'PASS: scripts/test-install-sh.sh (4-target matrix, default HOME, TMPDIR cleanup, tampered/missing/malformed/duplicate SHA256SUMS, SHA256SUMS.txt fallback, REPO_SLUG, invalid ESHU_VERSION, unsupported OS/arch, ESHU_MCP_REF/ESHU_API_REF lockstep)\n'

@@ -335,8 +335,8 @@ notes before upgrading.
 | Kubernetes (Helm) | Chart 0.1.0 (oci://ghcr.io/eshu-hq/charts/eshu --version 0.1.0); see the [Helm quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md) |
 | Graph backend | Neo4j is the only supported deployed graph backend. Local workspace binaries run an embedded store for single-repo development. |
 | HTTP API and MCP server | Supported |
-| Local MCP over stdio from a source build | Blocked on `main` by [#13281](https://github.com/eshu-hq/eshu/issues/13281) |
-| Standalone CLI (`eshu-cli`) & core `eshu` | Standalone `eshu-cli` owns user commands (including `mcp setup`); core `eshu` owns admin, graph, index, `mcp start`, and component commands (`demo`, `docs verify`, `vuln-scan` are not in core `v0.1.0` and remain only in pinned `v0.0.3-pre-release-21`, pending [#13290](https://github.com/eshu-hq/eshu/issues/13290)) |
+| Local MCP over stdio from a source build | Supported via `./scripts/install-local-binaries.sh` (embedded PostgreSQL 18.6.1) |
+| Standalone CLI (`eshu-cli`) & core `eshu` | Standalone `eshu-cli` (`v0.2.2+`, installed by `scripts/install.sh`) owns user commands including `mcp setup`, `mcp tools`, `demo`, and `vuln-scan`; core `eshu` owns admin, graph, index, `mcp start`, and component commands (`docs verify` and remaining non-Day-1 EXTRACT stubs remain tracked in [#13290](https://github.com/eshu-hq/eshu/issues/13290)) |
 | Workflow coordinator (`eshu-workflow`) | Runs as the standalone [eshu-workflow](https://github.com/eshu-hq/eshu-workflow) planning and scheduling service (in-tree coordinator retired from core) |
 | Optional collectors | Varies; see [Collector and reducer readiness](docs/public/reference/collector-reducer-readiness.md) |
 
