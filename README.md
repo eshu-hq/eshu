@@ -45,7 +45,7 @@ or layers.
 in Postgres, the reducer links them into the Neo4j graph, and `eshu-api` reads
 both stores directly to serve the Console, `eshu-mcp`, and `eshu-cli`.
 
-![Eshu architecture: your systems feed intake services, eshu-workflow, and 19 optional read-only collectors. They emit facts into Postgres. The reducer links evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](docs/public/assets/eshu-architecture.svg)
+![Eshu architecture: your systems feed intake services, eshu-workflow, and 20 optional read-only collectors. They emit facts into Postgres. The reducer links evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](docs/public/assets/eshu-architecture.svg)
 
 **An answer you can check.** One MCP tool call returns the data plus a truth
 envelope: how sure Eshu is, how fresh the evidence is, and what was left out.
@@ -96,7 +96,7 @@ contract.
 | Security and IAM posture | Surface hardcoded secrets, secret-access paths, and IAM trust and privilege chains with the evidence behind each finding. <!-- capability-state: id=security.hardcoded_secrets state=general_availability --> <!-- capability-state: id=secrets_iam.secret_access_paths.list state=general_availability --> <!-- product-claim: id=readme.security-iam.evidence-backed-findings --> |
 | Change-risk analysis | Ask for blast radius, shared dependencies, change surface, and direct versus transitive relationships before a change lands. <!-- capability-state: id=platform_impact.blast_radius state=general_availability --> <!-- product-claim: id=readme.change-risk.blast-radius --> |
 | IaC and re-platforming | Find unmanaged resources, propose Terraform import plans, and compose multi-cloud re-platforming plans. <!-- capability-state: id=replatforming.plan.readiness state=general_availability --> <!-- product-claim: id=readme.replatforming.plan-readiness --> |
-| AI assistant context | Serve indexed truth through 219 read-only MCP tools in the verified core catalog (`eshu-mcp` `v0.2.18` ships 180 tools with the 2-tool router; `eshu-mcp` `main` expands the registry to 228 tools, or 224 when opt-in `ESHU_MCP_QUERY_PROFILE=production` is set, and adds `batch_call_tools` to the router), so Claude, Codex, Cursor, VS Code, Antigravity, and other clients answer with evidence instead of guessing. <!-- capability-state: id=capability_catalog.list state=general_availability --> <!-- product-claim: id=readme.mcp-tool-count.indexed-truth --> |
+| AI assistant context | Serve indexed truth through 219 read-only MCP tools in the verified core catalog (`eshu-mcp` `v0.3.0` ships the 228-tool registry, or 224 when opt-in `ESHU_MCP_QUERY_PROFILE=production` is set, over Streamable HTTP `POST /mcp`, with `batch_call_tools` in router mode), so Claude, Codex, Cursor, VS Code, Antigravity, and other clients answer with evidence instead of guessing. <!-- capability-state: id=capability_catalog.list state=general_availability --> <!-- product-claim: id=readme.mcp-tool-count.indexed-truth --> |
 | Operations visibility | Track ingestion, reducer queues, graph writes, runtime drift, freshness, health, metrics, traces, and logs. <!-- capability-state: id=freshness.changed_since state=general_availability --> <!-- product-claim: id=readme.operations-visibility.freshness --> |
 | Extensibility | Add parsers, collectors, package-registry sources, Terraform providers, and language support with fixture-backed tests. |
 
@@ -145,15 +145,14 @@ deployed backend, use `compose/docker-compose.neo4j.yml` as described in the
 
 ### Connect your AI assistant
 
-The currently pinned Compose image (`ghcr.io/eshu-hq/eshu-mcp:0.2.18`) serves
-MCP over HTTP+SSE at `http://localhost:8081/sse` (with `POST /mcp/message`).
-Streamable HTTP (`POST /mcp`) is implemented on `eshu-mcp` `main` and ships in
-the next `eshu-mcp` release. Send your `ESHU_API_KEY` as a bearer token:
+`eshu-mcp` `v0.3.0` serves MCP over Streamable HTTP at
+`http://localhost:8081/mcp` (`POST /mcp`). Send your `ESHU_API_KEY` as a
+bearer token:
 
 **Claude Code**
 
 ```bash
-claude mcp add --transport sse eshu http://localhost:8081/sse \
+claude mcp add --transport http eshu http://localhost:8081/mcp \
   --header "Authorization: Bearer $ESHU_API_KEY"
 ```
 
@@ -163,7 +162,7 @@ claude mcp add --transport sse eshu http://localhost:8081/sse \
 {
   "mcpServers": {
     "eshu": {
-      "url": "http://localhost:8081/sse",
+      "url": "http://localhost:8081/mcp",
       "headers": { "Authorization": "Bearer ${env:ESHU_API_KEY}" }
     }
   }
@@ -179,8 +178,8 @@ claude mcp add --transport sse eshu http://localhost:8081/sse \
   ],
   "servers": {
     "eshu": {
-      "type": "sse",
-      "url": "http://localhost:8081/sse",
+      "type": "http",
+      "url": "http://localhost:8081/mcp",
       "headers": { "Authorization": "Bearer ${input:eshu-api-key}" }
     }
   }
@@ -189,31 +188,26 @@ claude mcp add --transport sse eshu http://localhost:8081/sse \
 
 **Antigravity** (`mcp_config.json`, opened from the MCP servers panel)
 
-Antigravity supports Streamable HTTP (`/mcp`), not the legacy HTTP+SSE `/sse`
-endpoint that the pinned `0.2.18` `eshu-mcp` serves. Bridge it over stdio with
-`mcp-remote` (set `ESHU_MCP_TOKEN` in the environment the client launches from):
+Antigravity connects over Streamable HTTP (`/mcp`) directly (set
+`ESHU_MCP_TOKEN` in the environment the client launches from):
 
 ```json
 {
   "mcpServers": {
     "eshu": {
-      "command": "npx",
-      "args": ["-y", "mcp-remote", "http://localhost:8081/sse", "--header", "Authorization: Bearer ${ESHU_MCP_TOKEN}"]
+      "serverUrl": "http://localhost:8081/mcp",
+      "headers": { "Authorization": "Bearer ${ESHU_MCP_TOKEN}" }
     }
   }
 }
 ```
 
-Once you run `eshu-mcp` `main` or the next release, the native config
-`"serverUrl": "http://localhost:8081/mcp"` (Streamable HTTP) works directly.
-
 Then ask your assistant to list the indexed repositories. Claude Code stores
 the header in its MCP config, so prefer a scoped token on shared machines; see
 [MCP client authentication](docs/public/operate/mcp-client-auth.md). To keep the
-tool list short, set `ESHU_MCP_TOOL_SURFACE=router` on the MCP server. In the
-pinned `0.2.18` release (and core's env registry) that shows 2 router tools
-(`find_tool`, `call_tool`); `eshu-mcp` `main` adds `batch_call_tools` as a
-third router tool. The default surface is `full`. See
+tool list short, set `ESHU_MCP_TOOL_SURFACE=router` on the MCP server. In
+`eshu-mcp` `v0.3.0` router mode shows 3 router tools (`find_tool`,
+`call_tool`, and `batch_call_tools`). The default surface is `full`. See
 [Connect MCP](docs/public/mcp/index.md).
 
 ### Option 1: prebuilt `eshu` binary (no Go toolchain)
@@ -226,17 +220,17 @@ checksums.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.sh \
-  | ESHU_VERSION=v0.0.3-pre-release-21 sh
+  | ESHU_VERSION=v0.1.0 sh
 export PATH="$HOME/.local/bin:$PATH"
 eshu --version
 ```
 
 Use it to query a running Compose or hosted stack (`ESHU_SERVICE_URL`, default
-`http://localhost:8080`). `eshu demo up` (available in the pinned
-`v0.0.3-pre-release-21` release while CLI ownership is reconciled in
-[#13290](https://github.com/eshu-hq/eshu/issues/13290)) boots a seeded synthetic
-organization, but its overlay still mounts fixtures from an `eshu` checkout and
-the CLI doesn't look under `compose/`. Until
+`http://localhost:8080`). `eshu demo up` is not in core `v0.1.0`; it remains
+available only in the earlier pinned `v0.0.3-pre-release-21` release while CLI
+ownership is reconciled in [#13290](https://github.com/eshu-hq/eshu/issues/13290),
+and it boots a seeded synthetic organization, but its overlay still mounts
+fixtures from an `eshu` checkout and the CLI doesn't look under `compose/`. Until
 [#13283](https://github.com/eshu-hq/eshu/issues/13283) is fixed, set both paths
 (the issue tracks the remaining overlay fixes):
 
@@ -267,7 +261,7 @@ binary, then generate a client snippet (`eshu mcp setup --platform claude`, or
 you to paste; it doesn't edit client files unless you pass `--write`. It
 doesn't support Antigravity yet
 ([#13284](https://github.com/eshu-hq/eshu/issues/13284)); use the Antigravity
-`mcp-remote` config above instead.
+config above instead.
 
 > [!IMPORTANT]
 > On current `main`, `eshu mcp start` and `eshu graph start` fail during local
@@ -286,10 +280,10 @@ The user-facing CLI has completed its move out of core into standalone
 - **Core `eshu`** (built from this repository) owns admin, graph, index,
   `mcp start`, and component commands. Superseded user commands were retired
   from core `main`.
-- **Pinned `v0.0.3-pre-release-21`:** `demo`, `docs verify`, and `vuln-scan`
-  are currently available in the pinned `v0.0.3-pre-release-21` release while
-  core/`eshu-cli` ownership is reconciled in
-  [#13290](https://github.com/eshu-hq/eshu/issues/13290).
+- **Not in core `v0.1.0`:** `demo`, `docs verify`, and `vuln-scan` were retired
+  from core and are not yet in `eshu-cli`; they remain available only in the
+  earlier pinned `v0.0.3-pre-release-21` release while core/`eshu-cli`
+  ownership is reconciled in [#13290](https://github.com/eshu-hq/eshu/issues/13290).
 
 Both core `eshu` and standalone `eshu-cli` install a binary named `eshu`. If you
 keep both on one machine, check your `PATH` order (`which -a eshu`) or install
@@ -309,29 +303,30 @@ To write your own collector, use the GA Go modules in
 | **A developer or AI-agent builder** | [Connect MCP](docs/public/mcp/index.md) | [MCP reference](docs/public/reference/mcp-reference.md) · [HTTP API](docs/public/reference/http-api.md) · [CLI reference](docs/public/reference/cli-reference.md) · [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) |
 | **A contributor** | [Contributing](CONTRIBUTING.md) | [Developer guide](DEVELOPING.md) · [Testing guide](TESTING.md) · [Code with agents](docs/public/guides/coding-with-agents.md) |
 
-## Built 100% With AI — Engineered To Zero-Bypass Standards
+## How Eshu Was Built with 100% AI
 
-Eshu's code is written 100% by AI coding agents. A human maintainer owns the
-architecture, the data model, and every release decision. The quality bar is
-enforced by CI checks and review gates:
+Eshu's code and tests are written by AI coding agents. A human maintainer owns
+the architecture, the data invariants, and every release decision, and sets
+the problems the agents work on.
 
-- **Golden corpora.** Parsers and correlations are checked against fixed sample
-  repositories with known-correct answers.
-- **Independent review.** Changes are reviewed by a model from a different
-  provider than the one that wrote them.
-- **No bypassed checks.** CI runs formatting, lint, license headers, file-size
-  caps, doc checks, and the test suites. A failing check gets fixed, never
-  skipped.
-- **Honest answers.** When evidence is missing, the product says so through its
-  truth labels instead of filling the gap.
+- **Golden corpora and replay.** Parsers and correlations run against fixed
+  sample repositories with known-correct answers, plus deterministic replay
+  suites that must reproduce the same result on every run.
+- **Live integration gates.** Changes that touch storage or the graph run
+  against real Postgres and Neo4j instances, not only mocks.
+- **Independent review.** Every change is reviewed before merge by a model
+  from a different provider than the one that wrote it.
+- **Zero-bypass CI.** Formatting, lint, race, mutation and dead-code checks,
+  security scans, and claim-ledger checks must pass; a failing check gets
+  fixed, never skipped.
 
 See [How Eshu proves itself](docs/public/concepts/how-eshu-proves-itself.md),
 [Contributing](CONTRIBUTING.md), and [Testing](TESTING.md).
 
 ## Maturity At A Glance
 
-Eshu is pre-release software. Pin versions and read the release notes before
-upgrading.
+Core `v0.1.0` is Eshu's first non-prerelease release, and the project is still
+on `0.x` lines. Pin versions and read the release notes before upgrading.
 
 | Area | Status |
 | --- | --- |
@@ -340,7 +335,7 @@ upgrading.
 | Graph backend | Neo4j is the only supported deployed graph backend. Local workspace binaries run an embedded store for single-repo development. |
 | HTTP API and MCP server | Supported |
 | Local MCP over stdio from a source build | Blocked on `main` by [#13281](https://github.com/eshu-hq/eshu/issues/13281) |
-| Standalone CLI (`eshu-cli`) & core `eshu` | Standalone `eshu-cli` owns user commands (including `mcp setup`); core `eshu` owns admin, graph, index, `mcp start`, and component commands (`demo`, `docs verify`, `vuln-scan` are available in pinned `v0.0.3-pre-release-21` pending [#13290](https://github.com/eshu-hq/eshu/issues/13290)) |
+| Standalone CLI (`eshu-cli`) & core `eshu` | Standalone `eshu-cli` owns user commands (including `mcp setup`); core `eshu` owns admin, graph, index, `mcp start`, and component commands (`demo`, `docs verify`, `vuln-scan` are not in core `v0.1.0` and remain only in pinned `v0.0.3-pre-release-21`, pending [#13290](https://github.com/eshu-hq/eshu/issues/13290)) |
 | Workflow coordinator (`eshu-workflow`) | Runs as the standalone [eshu-workflow](https://github.com/eshu-hq/eshu-workflow) planning and scheduling service (in-tree coordinator retired from core) |
 | Optional collectors | Varies; see [Collector and reducer readiness](docs/public/reference/collector-reducer-readiness.md) |
 

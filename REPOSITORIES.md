@@ -93,10 +93,10 @@ flowchart TB
 
 ## Core, clients, and libraries
 
-- [eshu](https://github.com/eshu-hq/eshu) — this repo: Git ingestion, parsing, fact storage, database migrations, the reducer, graph and read-model projection, the headless `eshu-core-api` lifecycle process (admin bootstrap, sign-in session refresh, health probes), the Console source in `apps/console`, and the docs. Its core `eshu` binary owns admin, graph, index, `mcp start`, and component commands (`demo`, `docs verify`, and `vuln-scan` are available in pinned `v0.0.3-pre-release-21` pending [#13290](https://github.com/eshu-hq/eshu/issues/13290)).
+- [eshu](https://github.com/eshu-hq/eshu) — this repo: Git ingestion, parsing, fact storage, database migrations, the reducer, graph and read-model projection, the headless `eshu-core-api` lifecycle process (admin bootstrap, sign-in session refresh, health probes), the Console source in `apps/console`, and the docs. Its core `eshu` binary owns admin, graph, index, `mcp start`, and component commands (`demo`, `docs verify`, and `vuln-scan` are not in core `v0.1.0` and remain only in pinned `v0.0.3-pre-release-21`, pending [#13290](https://github.com/eshu-hq/eshu/issues/13290)).
 - [eshu-api](https://github.com/eshu-hq/eshu-api) — the HTTP API: queries, authentication, Ask Eshu, and the canonical OpenAPI document. It reads Postgres and Neo4j directly.
 - [eshu-cli](https://github.com/eshu-hq/eshu-cli) — the standalone command-line client that owns user CLI commands (including `eshu mcp setup` and API queries).
-- [eshu-mcp](https://github.com/eshu-hq/eshu-mcp) — the MCP server your AI assistants talk to (219 read-only tools in the verified core catalog; pinned `v0.2.18` ships 180 tools with the 2-tool router over SSE, while `main` expands to 228 tools — 224 under the opt-in production query profile — with Streamable HTTP and a 3-tool router).
+- [eshu-mcp](https://github.com/eshu-hq/eshu-mcp) — the MCP server your AI assistants talk to (219 read-only tools in the verified core catalog; `v0.3.0` ships the 228-tool registry — 224 under the opt-in production query profile — over Streamable HTTP `POST /mcp`, with `batch_call_tools` in the 3-tool router).
 - [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) — the GA Go modules (`github.com/eshu-hq/eshu-sdk/collector`, `factschema`, `apicontract`, `runtimecontract`, and `wirecontract`) that collectors and the other repos build on.
 
 ## Runtime services and workers

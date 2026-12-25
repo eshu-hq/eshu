@@ -189,8 +189,8 @@ claims:
     source:
       path: README.md
       line: 99
-      quote: "| AI assistant context | Serve indexed truth through 219 read-only MCP tools in the verified core catalog (`eshu-mcp` `v0.2.18` ships 180 tools with the 2-tool router; `eshu-mcp` `main` expands the registry to 228 tools, or 224 when opt-in `ESHU_MCP_QUERY_PROFILE=production` is set, and adds `batch_call_tools` to the router), so Claude, Codex, Cursor, VS Code, Antigravity, and other clients answer with evidence instead of guessing. <!-- capability-state: id=capability_catalog.list state=general_availability --> <!-- product-claim: id=readme.mcp-tool-count.indexed-truth --> |"
-    claim_text: "Eshu exposes indexed truth through 219 read-only MCP tools in the verified core catalog (with eshu-mcp v0.2.18 shipping 180 tools and eshu-mcp main expanding to 228 / 224 under opt-in production profile)."
+      quote: "| AI assistant context | Serve indexed truth through 219 read-only MCP tools in the verified core catalog (`eshu-mcp` `v0.3.0` ships the 228-tool registry, or 224 when opt-in `ESHU_MCP_QUERY_PROFILE=production` is set, over Streamable HTTP `POST /mcp`, with `batch_call_tools` in router mode), so Claude, Codex, Cursor, VS Code, Antigravity, and other clients answer with evidence instead of guessing. <!-- capability-state: id=capability_catalog.list state=general_availability --> <!-- product-claim: id=readme.mcp-tool-count.indexed-truth --> |"
+    claim_text: "Eshu exposes indexed truth through 219 read-only MCP tools in the verified core catalog (with eshu-mcp v0.3.0 shipping the 228-tool registry, or 224 under the opt-in production profile, over Streamable HTTP with batch_call_tools in router mode)."
     capabilities:
       - id: capability_catalog.list
         claimed_maturity: general_availability
@@ -198,7 +198,7 @@ claims:
     owner_packages: [internal/apicontract/toolcatalog, internal/capabilitycatalog]
     implementation_paths: [go/internal/apicontract/toolcatalog, go/internal/capabilitycatalog]
     mcp_surfaces: [get_capability_catalog]
-    deterministic_evidence_source: "ReadOnlyTools count tests and the capability catalog artifact prove the 219-tool verified core MCP catalog without provider keys; the companion parenthetical notes the shipped eshu-mcp v0.2.18 (180) and eshu-mcp main (228 / 224) registry counts."
+    deterministic_evidence_source: "ReadOnlyTools count tests and the capability catalog artifact prove the 219-tool verified core MCP catalog without provider keys; the companion parenthetical notes the shipped eshu-mcp v0.3.0 (228 / 224 under the opt-in production profile) registry counts."
     semantic_output: not_used
     proof:
       command: "cd go && go test ./internal/apicontract/toolcatalog -run '^TestReadOnlyTools$' -count=1"
