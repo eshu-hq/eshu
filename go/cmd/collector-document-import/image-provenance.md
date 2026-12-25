@@ -102,12 +102,13 @@ re-record in the same PR). Published tags `:seed-dce4ab7ef5-amd64` / `-arm64`:
 Tag digests verified with independent registry reads. Doc images unchanged
 (`:seed-ba038ecaf2` still current). Do NOT rebuild after the pin fill.
 
-## Republish builds (2026-12-25, #12320 current OCR pins)
+## Republish builds (2026-12-25, current OCR pins)
 
 Built from HEAD `6436506297` (the `Dockerfile.seed` stale-example fix on
 top of `b550f12c76`) so both seed images rebuild against the current
-`specs/satellite-pins/ocr.{amd64,arm64}.json` recorded by #10341
-(zlib `1.4-r0` / `libz.so.1.4`, zstd-libs `1.6.0-r1`). Build args per
+`specs/satellite-pins/ocr.{amd64,arm64}.json` recorded by #10450
+(zlib `1.4-r0` / `libz.so.1.4`) and #11511 (zstd-libs `1.6.0-r1`).
+Build args per
 arch, taken from the pin files: amd64 `EXPECT_BINARY_SHA256=38b441bd…`,
 `EXPECT_LIBS_SHA256=b96a3fb3…`; arm64 `EXPECT_BINARY_SHA256=62a760cd…`,
 `EXPECT_LIBS_SHA256=74a1b3d8…`; both `EXPECT_MODEL_SHA256=daa0c97d…`,
