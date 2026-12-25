@@ -99,3 +99,14 @@ func TestNewIngesterGoStaleEvidenceFencerObserver(t *testing.T) {
 	fencer.Observer(t.Context(), 1)
 	fencer.Observer(t.Context(), 0)
 }
+
+func TestIngesterGoStaleEvidenceCatchUpBucketProgression(t *testing.T) {
+	t.Parallel()
+
+	t0 := time.Date(2026, time.December, 25, 12, 0, 0, 0, time.UTC)
+	b0 := gomodules.StaleEvidenceCatchUpBucket(t0, ingesterGoStaleEvidenceCatchUpInterval, ingesterGoStaleEvidencePhaseOffset)
+	b1 := gomodules.StaleEvidenceCatchUpBucket(t0.Add(ingesterGoStaleEvidenceCatchUpInterval), ingesterGoStaleEvidenceCatchUpInterval, ingesterGoStaleEvidencePhaseOffset)
+	if b1 != b0+1 {
+		t.Fatalf("ingester catch-up buckets = (%d, %d), want consecutive progression", b0, b1)
+	}
+}

@@ -19,7 +19,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-const ingesterGoStaleEvidenceCatchUpInterval = 15 * time.Minute
+const (
+	ingesterGoStaleEvidenceCatchUpInterval = 15 * time.Minute
+	ingesterGoStaleEvidencePhaseOffset     = 0
+)
 
 type ingesterGoStaleEvidencePageSweeper interface {
 	SweepRotationPage(ctx context.Context, rotationBucket int64, observedAt time.Time) (gomodules.StaleEvidenceLifecycleResult, error)
@@ -63,14 +66,18 @@ func runIngesterGoStaleEvidenceCatchUpLoop(
 ) {
 	ticker := time.NewTicker(ingesterGoStaleEvidenceCatchUpInterval)
 	defer ticker.Stop()
-	var bucket int64
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
-			runIngesterGoStaleEvidenceCatchUpTick(ctx, sweeper, bucket, now.UTC(), logger)
-			bucket++
+			observedAt := now.UTC()
+			bucket := gomodules.StaleEvidenceCatchUpBucket(
+				observedAt,
+				ingesterGoStaleEvidenceCatchUpInterval,
+				ingesterGoStaleEvidencePhaseOffset,
+			)
+			runIngesterGoStaleEvidenceCatchUpTick(ctx, sweeper, bucket, observedAt, logger)
 		}
 	}
 }

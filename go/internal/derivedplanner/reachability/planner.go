@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -44,8 +45,18 @@ type GoModuleRepositoryReader interface {
 type Planner struct {
 	GoModuleRepositoryReader      GoModuleRepositoryReader
 	GenerationRetentionSoftCutoff time.Duration
-	Instruments                   *telemetry.Instruments
-	Logger                        *slog.Logger
+	// ExpectedFenceScanInterval pins the scan_interval that core lifecycle
+	// stale-evidence fencers (cmd/ingester and cmd/projector) use for their
+	// 2 * slotCount * scan_interval commit-skew bound. Zero defaults to
+	// coordreach.DefaultScanInterval (24h). Any activation specifying a
+	// different scan_interval fails closed so planner rotation and lifecycle
+	// fencing can never silently diverge.
+	ExpectedFenceScanInterval time.Duration
+	Instruments               *telemetry.Instruments
+	Logger                    *slog.Logger
+
+	noWorkLogMu      sync.Mutex
+	lastLoggedNoWork map[string]string
 }
 
 var _ derivedplanner.FamilyPlanner = (*Planner)(nil)
@@ -98,7 +109,7 @@ func (p *Planner) Plan(ctx context.Context, input derivedplanner.PlanInput) ([]d
 		reconcileInterval = schedule.DefaultReconcileInterval
 	}
 	interval := derivation.Interval()
-	if err := validateGoModuleInterval(interval, reconcileInterval); err != nil {
+	if err := validateGoModuleInterval(interval, reconcileInterval, p.expectedFenceScanInterval()); err != nil {
 		return nil, fmt.Errorf("plan go reachability derived scopes for %q: %w", instance.InstanceID, err)
 	}
 
@@ -125,25 +136,28 @@ func (p *Planner) Plan(ctx context.Context, input derivedplanner.PlanInput) ([]d
 		Instance:     instance,
 		ObservedAt:   observedAt,
 		PlanKey:      planKey,
-		TriggerKind:  coordreach.RequestTriggerKind(coordreach.PlanRequest{Instance: instance}),
 		Repositories: page.Repositories,
 	}
 	run, items, skipped, err := coordreach.Plan(req)
 	if err != nil {
 		return nil, fmt.Errorf("plan go reachability derived scopes for %q: %w", instance.InstanceID, err)
 	}
-	if len(items) > 0 {
-		p.recordDerivedScopesPlanned(ctx, instance, len(items))
-	}
 
 	planned := derivedplanner.PlannedRun{
 		Run:   run,
 		Items: items,
 		OnAdmitted: func(cbCtx context.Context, outcome derivedplanner.AdmissionOutcome) error {
+			if outcome.InsertedWorkItems <= 0 {
+				return nil
+			}
+			p.recordDerivedScopesPlanned(cbCtx, instance, outcome.InsertedWorkItems)
 			p.logPlannedPage(cbCtx, instance, planKey, page, skipped, len(items), outcome.InsertedWorkItems)
 			return nil
 		},
 		OnNoWork: func(cbCtx context.Context) error {
+			if !p.claimNoWorkLogOnce(instance.InstanceID, planKey) {
+				return nil
+			}
 			p.logPlannedPage(cbCtx, instance, planKey, page, skipped, 0, 0)
 			return nil
 		},
@@ -175,7 +189,27 @@ func checkActivationHost(config activation.Config, want scope.CollectorKind) err
 	return nil
 }
 
-func validateGoModuleInterval(interval, reconcileInterval time.Duration) error {
+func (p *Planner) expectedFenceScanInterval() time.Duration {
+	if p.ExpectedFenceScanInterval > 0 {
+		return p.ExpectedFenceScanInterval
+	}
+	return coordreach.DefaultScanInterval
+}
+
+func (p *Planner) claimNoWorkLogOnce(instanceID, planKey string) bool {
+	p.noWorkLogMu.Lock()
+	defer p.noWorkLogMu.Unlock()
+	if p.lastLoggedNoWork == nil {
+		p.lastLoggedNoWork = map[string]string{}
+	}
+	if p.lastLoggedNoWork[instanceID] == planKey {
+		return false
+	}
+	p.lastLoggedNoWork[instanceID] = planKey
+	return true
+}
+
+func validateGoModuleInterval(interval, reconcileInterval, expectedFenceInterval time.Duration) error {
 	if interval < minScanInterval {
 		return fmt.Errorf("derive_from_go_modules: %s %s must be at least %s",
 			schedule.ScanIntervalConfigKey, interval, minScanInterval)
@@ -190,6 +224,10 @@ func validateGoModuleInterval(interval, reconcileInterval time.Duration) error {
 	if interval%reconcileInterval != 0 {
 		return fmt.Errorf("derive_from_go_modules: %s %s must be an integer multiple of the reconcile interval %s",
 			schedule.ScanIntervalConfigKey, interval, reconcileInterval)
+	}
+	if expectedFenceInterval > 0 && interval != expectedFenceInterval {
+		return fmt.Errorf("derive_from_go_modules: %s %s must match lifecycle stale-evidence fence interval %s",
+			schedule.ScanIntervalConfigKey, interval, expectedFenceInterval)
 	}
 	return nil
 }

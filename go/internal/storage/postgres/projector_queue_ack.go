@@ -400,11 +400,19 @@ type GoStaleEvidenceFencer interface {
 	) (scannercomponent.StaleEvidenceFenceResult, error)
 }
 
+const (
+	goStaleEvidenceHookTimeout   = 2 * time.Second
+	goStaleFenceErrorLogInterval = time.Minute
+)
+
+var processGoStaleFenceErrorLog = newLogSampler(goStaleFenceErrorLogInterval, time.Now)
+
 // runGoStaleEvidenceFenceHook runs AFTER Ack's transaction commits so
 // FenceStaleGoEvidence opens its own transaction taking the exclusive
 // go-evidence advisory lock first (#11327) without holding any repository-scope
-// row lock from Ack. Only canonical git repository scopes invoke the fencer;
-// errors are logged and never revert an already-committed activation.
+// row lock from Ack. It detaches from Ack's tight 5 s budget under its own
+// bounded timeout and samples error logs so contention bursts cannot flood
+// logs or revert an already-committed activation.
 func (q ProjectorQueue) runGoStaleEvidenceFenceHook(
 	ctx context.Context,
 	work projector.ScopeGenerationWork,
@@ -417,22 +425,31 @@ func (q ProjectorQueue) runGoStaleEvidenceFenceHook(
 	if !ok {
 		return
 	}
-	result, err := q.GoStaleEvidenceFencer.FenceStaleGoEvidenceForRepository(ctx, repositoryID, observedAt)
+	hookCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), goStaleEvidenceHookTimeout)
+	defer cancel()
+	result, err := q.GoStaleEvidenceFencer.FenceStaleGoEvidenceForRepository(hookCtx, repositoryID, observedAt)
 	if err != nil {
-		slog.ErrorContext(
-			ctx, "projector ack stale go evidence fence failed",
-			telemetry.EventAttr("go_evidence.stale_fence_failed"),
-			telemetry.LogKeyScopeID, work.Scope.ScopeID,
-			telemetry.LogKeyGenerationID, work.Generation.GenerationID,
-			"fenced", result.Fenced,
-			"holders_reopened", result.HoldersReopened,
-			"error", err,
-		)
+		sampler := q.goStaleFenceErrorLog
+		if sampler == nil {
+			sampler = processGoStaleFenceErrorLog
+		}
+		if logged, suppressed := sampler.admit(); logged {
+			slog.ErrorContext(
+				hookCtx, "projector ack stale go evidence fence failed",
+				telemetry.EventAttr("go_evidence.stale_fence_failed"),
+				telemetry.LogKeyScopeID, work.Scope.ScopeID,
+				telemetry.LogKeyGenerationID, work.Generation.GenerationID,
+				"fenced", result.Fenced,
+				"holders_reopened", result.HoldersReopened,
+				"fence_errors_suppressed_since_last_log", suppressed,
+				"error", err,
+			)
+		}
 		return
 	}
 	if result.Fenced > 0 {
 		slog.InfoContext(
-			ctx, "projector ack fenced stale go evidence",
+			hookCtx, "projector ack fenced stale go evidence",
 			telemetry.EventAttr("go_evidence.stale_fenced"),
 			telemetry.LogKeyScopeID, work.Scope.ScopeID,
 			telemetry.LogKeyGenerationID, work.Generation.GenerationID,

@@ -111,6 +111,7 @@ type ProjectorQueue struct {
 	// processAckSkipLog, shared by every queue in the process; only tests set
 	// it, to own the clock.
 	ackSkipLog            *logSampler
+	goStaleFenceErrorLog  *logSampler
 	skipAckPostCommitWake bool // tests only: skip the #11228 re-wake, as a crash after the commit would
 }
 

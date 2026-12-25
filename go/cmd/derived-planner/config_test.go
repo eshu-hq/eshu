@@ -65,13 +65,18 @@ func TestLoadPlannerConfig(t *testing.T) {
 		if cfg.GenerationRetentionSoftCutoff != 72*time.Hour {
 			t.Fatalf("GenerationRetentionSoftCutoff = %s, want 72h", cfg.GenerationRetentionSoftCutoff)
 		}
-		// Invalid or non-positive retention cutoff falls back cleanly.
-		for _, bad := range []string{"", "0s", "-5h", "bad"} {
-			got := parseGenerationRetentionSoftCutoff(envMap(map[string]string{
+		// Blank retention cutoff uses the default positive cutoff.
+		defaultCutoff, err := parseGenerationRetentionSoftCutoff(envMap(map[string]string{}))
+		if err != nil || defaultCutoff <= 0 {
+			t.Fatalf("parseGenerationRetentionSoftCutoff(empty) = %s, %v; want positive default", defaultCutoff, err)
+		}
+		// Set-but-invalid or non-positive retention cutoff fails closed.
+		for _, bad := range []string{"0s", "-5h", "bad"} {
+			if _, err := loadPlannerConfig(envMap(map[string]string{
+				"ESHU_WORKFLOW_CLAIM_PLANE_URL":                "http://localhost:8090",
 				"ESHU_GENERATION_RETENTION_MAX_SUPERSEDED_AGE": bad,
-			}))
-			if got <= 0 {
-				t.Fatalf("parseGenerationRetentionSoftCutoff(%q) = %s, want positive fallback", bad, got)
+			})); err == nil {
+				t.Fatalf("loadPlannerConfig(retention=%q) succeeded, want fail-closed error", bad)
 			}
 		}
 	})
