@@ -78,10 +78,15 @@ hosted documentation ingestion until a reviewed extractor slice enables them.
   character references, trim leading/trailing C0 controls, and remove
   internal ASCII tab/newline (WHATWG URL rules), so obfuscated schemes such
   as `java&#x09;script:` do not slip past.
-- Inline `data:` URLs are parsed as RFC 2397 headers in one linear pass:
-  whitespace after `;` and quoted parameter values stay in the header, while
-  whitespace immediately after `data:` stays benign prose. An omitted media
-  type (`data:,...`, `data:;base64,...`) fails closed rather than relying on
+- Inline `data:` URLs are scanned in one linear pass that decides on the
+  media type alone (the part before the first `;` or `,`): the parameters
+  of an inert media type are never read, so a later `data:` token is always
+  found, and an active media type then splits on the first `,` regardless
+  of quotes (Fetch Standard), so whitespace after `;` stays in the header
+  but an unclosed quote cannot hide the payload comma. Whitespace
+  immediately after `data:` stays benign prose, and slash-less labels such
+  as `html_report` are not media types. An omitted media type
+  (`data:,...`, `data:;base64,...`) fails closed rather than relying on
   the RFC 2397 `text/plain` default; explicitly inert types such as
   `image/png` and `text/plain` stay benign in the text scan.
 - Include directives, XML entities, and external resource references are counted

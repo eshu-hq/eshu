@@ -61,6 +61,10 @@ func TestHasActiveDataURLRFC2397Headers(t *testing.T) {
 		`data:text/plain; charset=utf-8,hello`,
 		`data:text/html no comma here, prose follows`,
 		`data:text/html;`,
+		// NF2: non-MIME labels have no '/', so the script/html
+		// fallback must not flag them.
+		`data:html_report, v2`,
+		`data:script_step, init`,
 	}
 	for _, in := range benign {
 		if hasActiveDataURL(strings.ToLower(in)) {
@@ -78,6 +82,10 @@ func TestHasActiveDataURLLinearOnAdversarialInput(t *testing.T) {
 		"header_no_comma":      "data:text/html;" + strings.Repeat("a", 500_000),
 		"repeated_active_head": strings.Repeat("data:text/html;", 32768),
 		"repeated_benign":      strings.Repeat("data: value ", 40000),
+		"repeated_inert_semi":  strings.Repeat("data:image/png;", 32768),
+		// NF1: an unclosed quote must not suppress the payload comma
+		// search or make each candidate rescan the tail.
+		"repeated_unclosed_quote": strings.Repeat(`data:text/html;a="`, 32768),
 	}
 	for name, in := range inputs {
 		start := time.Now()
@@ -215,6 +223,69 @@ func TestClassifyReferenceBlocksActiveContentSchemes(t *testing.T) {
 			result := rec.finalize()
 			if result.ActiveContentCount != 0 || !result.Safe {
 				t.Fatalf("classifyReference(%q) = %#v, want safe with no active content", value, result)
+			}
+		})
+	}
+}
+
+// NF1: an unclosed quote in an active data: URL must not suppress the
+// payload comma (Fetch splits on the first ','), and an inert or
+// comma-less data: token must not swallow a later active data: URL on
+// the same string.
+func TestPreflightBlocksSwallowedActiveDataURLs(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct{ name, sourceName, body string }{
+		{"excalidraw_unclosed_quote_base64", "a.excalidraw", `{"elements":[{"link":"data:text/html;a=\"x;base64,PHNjcmlwdD4="}]}`},
+		{"excalidraw_unclosed_quote_markup", "a.excalidraw", `{"elements":[{"link":"data:text/html;a=\"x,<img src=x onerror=alert(1)>"}]}`},
+		{"drawio_style_inert_then_active", "a.drawio", `<mxfile><diagram><mxGraphModel><root><mxCell id="1" style="image=data:image/png;x=data:text/html;base64,PHNjcmlwdD4="/></root></mxGraphModel></diagram></mxfile>`},
+		{"svg_animate_values_inert_then_active", "a.svg", `<svg><a href="x"><animate attributeName="href" values="data:text/plain;charset=utf-8;data:text/html;base64,PHNjcmlwdD4="/></a></svg>`},
+		{"plantuml_inert_then_active", "a.puml", "@startuml\nnote right: data:text/plain; see data:text/html;base64,PHNjcmlwdD4=\n@enduml\n"},
+		{"plantuml_inert_quoted_then_active", "a.puml", "@startuml\nnote right: data:text/plain;a=\" data:text/html;base64,PHNjcmlwdD4=\n@enduml\n"},
+		{"plantuml_colon_then_active", "a.puml", "@startuml\nnote right: data:foo:data:text/html;base64,PHNjcmlwdD4=\n@enduml\n"},
+		{"plantuml_nested_after_equals", "a.puml", "@startuml\nnote right: data:foo=data:text/html;base64,PHNjcmlwdD4=\n@enduml\n"},
+		{"plantuml_nested_after_slash", "a.puml", "@startuml\nnote right: data:/data:text/html;base64,PHNjcmlwdD4=\n@enduml\n"},
+		{"mermaid_inert_click_then_active", "a.mmd", "flowchart LR\nA[api]-->B[db]\nclick A \"data:text/plain;a= \" \"data:text/html;base64,PHNjcmlwdD4=\"\n"},
+	}
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			result, err := Preflight(context.Background(), tt.sourceName,
+				bytes.NewReader([]byte(tt.body)), int64(len(tt.body)), Options{})
+			if err != nil {
+				t.Fatalf("Preflight() error = %v, want nil", err)
+			}
+			if result.Safe || result.ActiveContentCount == 0 {
+				t.Fatalf("result = %#v, want unsafe with active content", result)
+			}
+			assertWarning(t, result, WarningUnsupportedActiveContent)
+		})
+	}
+}
+
+// NF2: normalizeSchemeText strips newlines, so multiline prose labels
+// reach the media-type check without a '/'; they must stay safe.
+func TestPreflightBenignNonMIMEDataLabelsStaySafe(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct{ name, sourceName, body string }{
+		{"excalidraw_multiline_html_label", "a.excalidraw", `{"type":"excalidraw","elements":[{"type":"text","text":"data:\nhtml, css"}],"appState":{}}`},
+		{"excalidraw_multiline_script_label", "a.excalidraw", `{"type":"excalidraw","elements":[{"type":"text","text":"data:\nscript, logs"}],"appState":{}}`},
+		{"excalidraw_html_report_label", "a.excalidraw", `{"type":"excalidraw","elements":[{"type":"text","text":"data:html_report, v2"}],"appState":{}}`},
+		{"excalidraw_script_step_label", "a.excalidraw", `{"type":"excalidraw","elements":[{"type":"text","text":"data:script_step, init"}],"appState":{}}`},
+	}
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			result, err := Preflight(context.Background(), tt.sourceName,
+				bytes.NewReader([]byte(tt.body)), int64(len(tt.body)), Options{})
+			if err != nil {
+				t.Fatalf("Preflight() error = %v, want nil", err)
+			}
+			if !result.Safe || result.ActiveContentCount != 0 {
+				t.Fatalf("result = %#v, want safe for benign non-MIME data label", result)
 			}
 		})
 	}

@@ -61,18 +61,20 @@ func (r *recorder) classifyReference(value string) {
 // benign "data:" label or an embedded raster image. A data URL starts its
 // own token, so "metadata:" does not match, and it has no whitespace
 // immediately after the colon, so a label like "data: value" does not match.
-// The metadata header is parsed per RFC 2397 ([mediaType] *(; parameter)
-// up to the first payload comma): whitespace after ';' and quoted
-// parameter values such as charset="utf-8" stay part of the header.
-// Draw.io and Excalidraw sources routinely embed inert raster images as
-// data:image/png or data:image/jpeg strings in free text and attributes, so
-// the text scan flags only active-capable media types; reference attributes
-// stay stricter and reject every data: scheme in classifyReference.
+// Only the media type (the part before the first ';' or ',') decides
+// whether a header is active, so the scan never reads the parameters of
+// an inert media type: a later data: token after that ';' is always
+// found. Draw.io and Excalidraw sources routinely embed inert raster
+// images as data:image/png or data:image/jpeg strings in free text and
+// attributes, so the text scan flags only active-capable media types;
+// reference attributes stay stricter and reject every data: scheme in
+// classifyReference.
 //
-// The scan is a single forward pass: the search offset only moves forward,
-// each candidate header is scanned once, and scanning resumes after that
-// header (or after the byte that disqualified it), so delimiter-free input
-// such as a long run of repeated "data:" labels costs O(N), never O(N^2).
+// The scan is a single forward pass: the search offset only moves
+// forward past each candidate's own "data:" prefix, and scanning resumes
+// after that header (or at the byte that disqualified it), so
+// delimiter-free input such as a long run of repeated "data:" labels
+// costs O(N), never O(N^2).
 func hasActiveDataURL(lower string) bool {
 	for offset := 0; offset < len(lower); {
 		rel := strings.Index(lower[offset:], "data:")
@@ -90,12 +92,16 @@ func hasActiveDataURL(lower string) bool {
 		}
 		if c := lower[headerStart]; c <= ' ' {
 			// Whitespace or a control right after the colon is prose,
-			// not a URL header ("data: value").
+			// not a URL header ("data: value"). Consume a space/tab
+			// run directly so the lookahead bytes are not rescanned.
 			offset = headerStart
+			for offset < len(lower) && (lower[offset] == ' ' || lower[offset] == '\t') {
+				offset++
+			}
 			continue
 		}
-		resume, comma := scanDataURLHeader(lower, headerStart)
-		if comma >= 0 && isActiveDataMediaType(lower[headerStart:comma]) {
+		resume, active := scanDataURLHeader(lower, headerStart)
+		if active {
 			return true
 		}
 		offset = resume
@@ -103,77 +109,89 @@ func hasActiveDataURL(lower string) bool {
 	return false
 }
 
-// scanDataURLHeader scans one RFC 2397 data: metadata header starting at
-// start. It returns the offset where the caller should resume searching and
-// the index of the payload comma, or -1 when a token terminator (or end of
-// input) came first. Whitespace is part of the header in the parameter
-// section (after the first ';') or directly before a ';'/payload comma,
-// and a '"' opens a quoted parameter value only directly after '=';
-// commas inside such a quoted value do not end the header. Every byte
-// from start to the resume offset is examined once.
-func scanDataURLHeader(lower string, start int) (resume int, comma int) {
-	seenSemi := false
-	afterEquals := false
-	inQuote := false
+// scanDataURLHeader scans one data: header starting at start in two
+// phases and reports whether it is a complete active-content data URL.
+// Phase 1 reads only the media type, up to the first ',', ';', or token
+// terminator (':' included, since a MIME type/subtype never contains
+// one); spaces or tabs directly before a ';' or ',' still belong to the
+// header ("data:text/html ;base64,..."). On ',' the media type alone
+// decides. On ';' an inert media type stops the scan at once, so its
+// parameters are never read and a later data: token is always found,
+// while an active media type falls through to phase 2. The returned
+// resume offset is always at or past start, so the outer search
+// advances past this candidate on every iteration.
+func scanDataURLHeader(lower string, start int) (resume int, active bool) {
 	for i := start; i < len(lower); i++ {
-		c := lower[i]
-		if inQuote {
-			switch c {
-			case '\\':
-				i++ // quoted-pair: skip the escaped byte
-			case '"':
-				inQuote = false
-			}
-			continue
-		}
-		switch c {
+		switch c := lower[i]; c {
 		case ',':
-			return i + 1, i
+			return i + 1, isActiveDataMediaType(lower[start:i])
 		case ';':
-			seenSemi = true
-			afterEquals = false
-		case '=':
-			if seenSemi {
-				afterEquals = true
+			if !isActiveDataMediaType(lower[start:i]) {
+				return i + 1, false
 			}
-		case '"':
-			if !afterEquals {
-				return i, -1
-			}
-			inQuote = true
-			afterEquals = false
+			return scanActiveDataParams(lower, i+1)
 		case ' ', '\t':
-			if !seenSemi {
-				// Whitespace before the parameter section belongs to
-				// the header only when a ';' or the payload comma
-				// follows it ("data:text/html ;base64,..."); a word
-				// after the space is prose and ends the token. The
-				// lookahead bytes are consumed, never rescanned.
-				j := i
-				for j < len(lower) && (lower[j] == ' ' || lower[j] == '\t') {
-					j++
-				}
-				if j < len(lower) && lower[j] == ';' {
-					i = j - 1 // loop increment lands on the ';'
-					continue
-				}
-				if j < len(lower) && lower[j] == ',' {
-					return j + 1, j
-				}
-				return i, -1
+			// The whitespace belongs to the header only when a ';'
+			// or the payload comma follows it; a word after the
+			// space is prose and ends the token. Return j so the
+			// lookahead run is consumed, never rescanned.
+			j := i
+			for j < len(lower) && (lower[j] == ' ' || lower[j] == '\t') {
+				j++
 			}
-			// Parameter-section whitespace (for example "; charset=")
-			// stays in the header; afterEquals survives "= \"...\"".
-		case '<', '>', '(', ')', '[', ']', '{', '}', '\'':
-			return i, -1
+			if j < len(lower) && lower[j] == ';' {
+				if !isActiveDataMediaType(lower[start:i]) {
+					return j + 1, false
+				}
+				return scanActiveDataParams(lower, j+1)
+			}
+			if j < len(lower) && lower[j] == ',' {
+				return j + 1, isActiveDataMediaType(lower[start:i])
+			}
+			return j, false
+		case ':':
+			// This ':' may be the colon of a nested "data:" token
+			// whose letters were just scanned as media-type bytes
+			// ("data:foo=data:text/html,..."); resume at that
+			// token so it is examined on its own. Any match starts
+			// at or after start, so the offset still moves forward.
+			if i-4 >= start && lower[i-4:i] == "data" {
+				return i - 4, false
+			}
+			return i, false
+		case '<', '>', '(', ')', '[', ']', '{', '}', '\'', '"':
+			return i, false
 		default:
 			if c < 0x20 || c == 0x7f {
-				return i, -1
+				return i, false
 			}
-			afterEquals = false
 		}
 	}
-	return len(lower), -1
+	return len(lower), false
+}
+
+// scanActiveDataParams scans the parameter section of a header whose
+// media type is already known active, looking for the payload comma.
+// Per the Fetch Standard, a data: URL splits on the first ',' regardless
+// of quotes, so a quoted (or unclosed-quote) parameter value never
+// suppresses that comma; parameter whitespace such as "; charset=utf-8"
+// stays in the header. A hard terminator or end of input before any ','
+// means [start, stop) held no comma, so no complete data URL can start
+// inside it and resuming at stop stays O(N).
+func scanActiveDataParams(lower string, start int) (resume int, active bool) {
+	for i := start; i < len(lower); i++ {
+		switch c := lower[i]; c {
+		case ',':
+			return i + 1, true
+		case '<', '>':
+			return i, false
+		default:
+			if c < 0x20 || c == 0x7f {
+				return i, false
+			}
+		}
+	}
+	return len(lower), false
 }
 
 // isActiveDataMediaType reports whether the metadata header of a data URL
@@ -195,6 +213,12 @@ func isActiveDataMediaType(header string) bool {
 		"application/xml", "text/xml", "text/javascript",
 		"application/javascript", "text/ecmascript", "application/ecmascript":
 		return true
+	}
+	// The wildcard fallback applies only to a real MIME type/subtype:
+	// a slash-less label such as "html_report" or "script_step" is
+	// prose, not a media type.
+	if !strings.Contains(mediaType, "/") {
+		return false
 	}
 	return strings.HasSuffix(mediaType, "+xml") ||
 		strings.Contains(mediaType, "script") ||
