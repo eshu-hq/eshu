@@ -11,12 +11,14 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 const (
-	envClaimPlaneURL      = "ESHU_WORKFLOW_CLAIM_PLANE_URL"
-	envReconcileInterval  = "ESHU_WORKFLOW_COORDINATOR_RECONCILE_INTERVAL"
-	defaultClaimPlaneHTTP = 10 * time.Second
+	envClaimPlaneURL                    = "ESHU_WORKFLOW_CLAIM_PLANE_URL"
+	envReconcileInterval                = "ESHU_WORKFLOW_COORDINATOR_RECONCILE_INTERVAL"
+	envGenerationRetentionMaxSuperseded = "ESHU_GENERATION_RETENTION_MAX_SUPERSEDED_AGE"
+	defaultClaimPlaneHTTP               = 10 * time.Second
 )
 
 // unsupportedHostedEnvVars lists hosted multi-tenant boundary and egress
@@ -30,8 +32,10 @@ var unsupportedHostedEnvVars = []string{
 }
 
 type plannerConfig struct {
-	ClaimPlaneURL     string
-	ReconcileInterval time.Duration
+	ClaimPlaneURL                 string
+	ReconcileInterval             time.Duration
+	GenerationRetentionSoftCutoff time.Duration
+	EnableSecurityAlertOrg        bool
 }
 
 func loadPlannerConfig(getenv func(string) string) (plannerConfig, error) {
@@ -55,10 +59,30 @@ func loadPlannerConfig(getenv func(string) string) (plannerConfig, error) {
 	if err != nil {
 		return plannerConfig{}, err
 	}
+	retentionCutoff, err := parseGenerationRetentionSoftCutoff(getenv)
+	if err != nil {
+		return plannerConfig{}, err
+	}
 	return plannerConfig{
-		ClaimPlaneURL:     parsedURL.String(),
-		ReconcileInterval: interval,
+		ClaimPlaneURL:                 parsedURL.String(),
+		ReconcileInterval:             interval,
+		GenerationRetentionSoftCutoff: retentionCutoff,
 	}, nil
+}
+
+func parseGenerationRetentionSoftCutoff(getenv func(string) string) (time.Duration, error) {
+	raw := strings.TrimSpace(getenv(envGenerationRetentionMaxSuperseded))
+	if raw == "" {
+		return postgres.DefaultGenerationRetentionPolicy().MaxSupersededAge, nil
+	}
+	cutoff, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a Go duration: %w", envGenerationRetentionMaxSuperseded, err)
+	}
+	if cutoff <= 0 {
+		return 0, fmt.Errorf("%s must be positive", envGenerationRetentionMaxSuperseded)
+	}
+	return cutoff, nil
 }
 
 func parseReconcileInterval(getenv func(string) string) (time.Duration, error) {

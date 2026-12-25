@@ -10,20 +10,30 @@ reopens the scopes holding findings for that repository.
 
 ## Ownership boundary
 
-This package owns two reads and one write. The coordinator root owns the schedule and
-admission, and `coordinator/reachability` owns planning and the skew rule. It needs no
+This package owns two reads, one atomic retraction write, and the core
+lifecycle commit-skew fencer (`StaleEvidenceLifecycleFencer`) wired into
+`cmd/ingester` and `cmd/projector`. `derivedplanner/reachability` owns
+scheduled Go reachability planning over `workflow.v1`, and
+`coordinator/reachability` owns pure planning and the skew rule. It needs no
 migration.
 
 ## Exported surface
 
 - `Store`, `NewStore`, `Store.ListGoModuleRepositories`, `Store.WithHolderReopener`,
-  `Store.WithSupportsReadiness`, `Store.FenceStaleGoEvidence`, `HolderReopener`,
-  `SupportsReadiness` and `HolderStatement`.
+  `Store.WithGoEvidenceLockObserver`, `Store.FenceStaleGoEvidence`,
+  `HolderReopener`, `GoEvidenceLockObserver`, and `HolderStatement`.
+- `StaleEvidenceLifecycleFencer`, `NewStaleEvidenceLifecycleFencer`,
+  `StaleEvidenceLifecycleResult`, `StaleEvidenceFenceObserver`,
+  `GoModuleRepositoryLookup`, `GoModuleRotationPageReader`,
+  `StaleGoEvidenceWriter` — core ingest/projection commit-skew stale-evidence
+  evaluation and atomic retraction (single-repository post-Ack hook and bounded
+  rotation-page catch-up sweep without touching `workflow_runs`).
 - `Store.GetGoModuleRepository`, `GoModuleRepositoryRead`,
   `ErrGoModuleRepositoryNotFound`, `ErrGoModuleRepositoryNoActiveGeneration` —
   the single-repository read for the out-of-rotation operator path
-  (eshu-hq/eshu#10002): the same row the page read would return, with the
-  page's total-candidates count for the fencer's slot count.
+  (eshu-hq/eshu#10002) and the core post-Ack stale-evidence hook: the same row
+  the page read would return, with the page's total-candidates count for the
+  fencer's slot count.
 
 ## Dependencies
 

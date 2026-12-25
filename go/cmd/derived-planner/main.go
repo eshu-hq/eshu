@@ -5,7 +5,10 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -15,10 +18,16 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/app"
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
 	"github.com/eshu-hq/eshu/go/internal/derivedplanner"
+	derivedext "github.com/eshu-hq/eshu/go/internal/derivedplanner/componentextension"
+	derivedpkgreg "github.com/eshu-hq/eshu/go/internal/derivedplanner/packageregistry"
+	derivedreach "github.com/eshu-hq/eshu/go/internal/derivedplanner/reachability"
+	derivedsecalert "github.com/eshu-hq/eshu/go/internal/derivedplanner/securityalert"
+	derivedtfstate "github.com/eshu-hq/eshu/go/internal/derivedplanner/tfstate"
 	derivedvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/invariant"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
@@ -36,13 +45,31 @@ func main() {
 		return
 	}
 
-	if err := run(context.Background()); err != nil {
+	if err := run(context.Background(), os.Args[1:]); err != nil {
 		slog.Error("derived-planner failed", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(parent context.Context) error {
+func parsePlannerFlags(args []string) (bool, error) {
+	fs := flag.NewFlagSet("eshu-derived-planner", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	enableSecurityAlertOrg := fs.Bool(
+		"enable-security-alert-org",
+		false,
+		"Enable core derived planning for org-scoped security_alert instances (requires eshu-workflow org-scope skip guard).",
+	)
+	if err := fs.Parse(args); err != nil {
+		return false, fmt.Errorf("parse derived-planner flags: %w", err)
+	}
+	return *enableSecurityAlertOrg, nil
+}
+
+func run(parent context.Context, args []string) error {
+	enableSecurityAlertOrg, err := parsePlannerFlags(args)
+	if err != nil {
+		return err
+	}
 	bootstrap, err := telemetry.NewBootstrap("derived-planner")
 	if err != nil {
 		return fmt.Errorf("telemetry bootstrap: %w", err)
@@ -56,6 +83,7 @@ func run(parent context.Context) error {
 	}()
 
 	logger := telemetry.NewLogger(bootstrap, "derived-planner", "derived-planner")
+	tracer := providers.TracerProvider.Tracer(telemetry.DefaultSignalName)
 	meter := providers.MeterProvider.Meter(telemetry.DefaultSignalName)
 	instruments, err := telemetry.NewInstruments(meter)
 	if err != nil {
@@ -68,6 +96,7 @@ func run(parent context.Context) error {
 	if err != nil {
 		return err
 	}
+	cfg.EnableSecurityAlertOrg = enableSecurityAlertOrg
 
 	sqlDB, err := runtimecfg.OpenPostgresForWorkload(parent, os.Getenv, runtimecfg.PostgresWorkloadCoordinator)
 	if err != nil {
@@ -87,21 +116,15 @@ func run(parent context.Context) error {
 	claimPlane := workflow.NewClaimPlaneClient(cfg.ClaimPlaneURL, &http.Client{Timeout: defaultClaimPlaneHTTP})
 	claimPlane.Observe = claimPlaneRequestObserver(instruments)
 
-	vulnPlanner := &derivedvuln.Planner{
-		Instruments: instruments,
-		Metrics:     vulnMetrics,
-		Logger:      logger,
-	}
-	buildVulnerabilityAdapters(sqlDB, vulnPlanner)
-
-	registry, err := derivedplanner.NewRegistry(vulnPlanner)
+	registry, err := buildPlannerRegistry(sqlDB, cfg, tracer, instruments, vulnMetrics, logger)
 	if err != nil {
 		return fmt.Errorf("derived planner registry: %w", err)
 	}
 
 	service := derivedplanner.Service{
-		ClaimPlane: claimPlane,
-		Registry:   registry,
+		ClaimPlane:                 claimPlane,
+		Registry:                   registry,
+		ComponentActivationPlanner: &derivedext.Planner{Logger: logger},
 		Config: derivedplanner.Config{
 			ReconcileInterval: cfg.ReconcileInterval,
 		},
@@ -129,6 +152,49 @@ func run(parent context.Context) error {
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return application.Run(ctx)
+}
+
+func buildPlannerRegistry(
+	sqlDB *sql.DB,
+	cfg plannerConfig,
+	tracer trace.Tracer,
+	instruments *telemetry.Instruments,
+	vulnMetrics *derivedvuln.Metrics,
+	logger *slog.Logger,
+) (*derivedplanner.Registry, error) {
+	vulnPlanner := &derivedvuln.Planner{
+		Instruments: instruments,
+		Metrics:     vulnMetrics,
+		Logger:      logger,
+	}
+	buildVulnerabilityAdapters(sqlDB, vulnPlanner)
+
+	reachPlanner := &derivedreach.Planner{
+		GenerationRetentionSoftCutoff: cfg.GenerationRetentionSoftCutoff,
+		Instruments:                   instruments,
+		Logger:                        logger,
+	}
+	buildReachabilityAdapters(sqlDB, reachPlanner, tracer, instruments)
+
+	pkgRegPlanner := &derivedpkgreg.Planner{Logger: logger}
+	buildPackageRegistryAdapters(sqlDB, pkgRegPlanner)
+
+	tfstatePlanner := &derivedtfstate.Planner{Logger: logger}
+	buildTerraformStateAdapters(sqlDB, tfstatePlanner, instruments, logger)
+
+	secAlertPlanner := &derivedsecalert.Planner{Logger: logger}
+	buildSecurityAlertAdapters(sqlDB, secAlertPlanner, tracer, instruments, logger)
+
+	planners := []derivedplanner.FamilyPlanner{
+		vulnPlanner,
+		reachPlanner,
+		pkgRegPlanner,
+		tfstatePlanner,
+	}
+	if cfg.EnableSecurityAlertOrg {
+		planners = append(planners, secAlertPlanner)
+	}
+	return derivedplanner.NewRegistry(planners...)
 }
 
 func claimPlaneRequestObserver(instruments *telemetry.Instruments) workflow.ClaimPlaneObserver {

@@ -11,5 +11,8 @@
 // active generation fail with ErrGoModuleRepositoryNoActiveGeneration. It also
 // retracts a go-reachability generation the commit-skew rule names and reopens
 // the scopes holding findings for that repository, in one transaction, which is
-// the package's only write. The workflow coordinator is its only caller.
+// the package's only write. StaleEvidenceLifecycleFencer runs the commit-skew
+// evaluation and atomic retraction inside the core ingest/projection lifecycle
+// (post-Ack hook and periodic catch-up sweep) outside any repository-scope
+// transaction so lock order (#11327) is preserved.
 package gomodules

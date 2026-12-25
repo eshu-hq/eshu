@@ -17,6 +17,7 @@ import (
 // PlanInput carries the per-instance planning context into a FamilyPlanner.
 type PlanInput struct {
 	Instance          workflow.CollectorInstance
+	SiblingInstances  []workflow.CollectorInstance
 	ObservedAt        time.Time
 	ReconcileInterval time.Duration
 	OpenRuns          OpenRunIndex
@@ -107,11 +108,15 @@ type PlannedRun struct {
 }
 
 // FamilyPlanner plans derived-target workflow runs for one collector kind.
-// Future derived families (Go reachability, package_registry, security_alert,
-// terraform_state, component_extension) implement this interface and register
-// in Registry without changing Service.
 type FamilyPlanner interface {
 	CollectorKind() scope.CollectorKind
+	Plan(ctx context.Context, input PlanInput) ([]PlannedRun, error)
+}
+
+// ComponentActivationPlanner plans generic component-extension activation work
+// items across all collector kinds (for example terraform_state, loki, tempo,
+// pagerduty, scorecard, and vulnerability_intelligence host scopes).
+type ComponentActivationPlanner interface {
 	Plan(ctx context.Context, input PlanInput) ([]PlannedRun, error)
 }
 
