@@ -48,7 +48,9 @@ describe("siteContent", () => {
     const combined = `${indexHtml}\n${JSON.stringify(siteContent)}\n${platformSections}`;
 
     for (const stale of [
-      "173",
+      "173 tools",
+      "173 read-only",
+      "173 MCP",
       "147 MCP tools",
       "147 tools",
       "42 Console",
@@ -196,7 +198,9 @@ describe("siteContent", () => {
     const sitemap = readRepoFile("public/sitemap.xml");
     expect(sitemap).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
     expect(sitemap).toContain(`<loc>${facts.canonicalUrl}</loc>`);
-    expect(sitemap).toContain(`<loc>${facts.docsSiteUrl}</loc>`);
+    // Sitemaps must stay single-host per sitemaps.org, and docs.geteshu.com is
+    // currently returning HTTP 522 pending external Cloudflare setup (#13286).
+    expect(sitemap).not.toContain(facts.docsSiteUrl);
 
     const favicon = readFileSync(resolve(__dirname, "..", "public/favicon.ico"));
     expect(favicon.subarray(0, 4).equals(Buffer.from([0x00, 0x00, 0x01, 0x00]))).toBe(true);
