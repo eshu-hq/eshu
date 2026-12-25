@@ -225,27 +225,29 @@ mode shows 2 router tools on the embedded `0.2.18` (`find_tool`, `call_tool`)
 and 3 on standalone `eshu-mcp` `v0.3.0` (plus `batch_call_tools`). The default
 surface is `full`. See [Connect MCP](docs/public/mcp/index.md).
 
-### Option 1: prebuilt core `eshu` binary (no Go toolchain)
+### Option 1: prebuilt `eshu` CLI binary (no Go toolchain)
 
-The core release installer puts a SHA256-verified core `eshu` binary in
-`~/.local/bin` across 4 release targets (Linux `x86_64`/`arm64`, macOS
-`arm64`/`x86_64`). Pin the version for reproducibility: `releases/latest`
-resolves to `v0.1.0` with `SHA256SUMS`.
+The release installer puts a SHA256-verified standalone
+[`eshu-cli`](https://github.com/eshu-hq/eshu-cli) binary in `~/.local/bin`
+across all 4 release targets (Linux `x86_64`/`arm64`, macOS `arm64`/`x86_64`),
+verified against `SHA256SUMS` (with `SHA256SUMS.txt` fallback for pinned
+earlier `eshu-cli` tags):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.sh \
-  | ESHU_VERSION=v0.1.0 sh
+  | ESHU_VERSION=v0.2.2 sh
 export PATH="$HOME/.local/bin:$PATH"
 eshu --version
 ```
 
-This binary is the core runtime/admin/local-host CLI (`eshu mcp start`,
-`eshu graph`, `eshu admin`, `eshu component`). It does not include user query
-commands or `eshu demo up` — install standalone
-[`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install) to query a running
-Compose or hosted stack or run `eshu demo up`. Full local-service mode
-(`eshu graph start` and `eshu mcp start` with supervised `eshu-ingester`,
-`eshu-reducer`, `eshu-api`, and `eshu-mcp-server`) uses Option 2 below.
+Use it to query a running Compose or hosted stack (`ESHU_SERVICE_URL`, default
+`http://localhost:8080`), generate IDE MCP snippets (`eshu mcp setup --platform
+claude|cursor|vscode|codex|antigravity|generic`), inspect MCP tools (`eshu mcp
+tools`), run `eshu vuln-scan`, or launch the demo stack (`eshu demo up` from an
+`eshu-deploy` checkout, which probes `./compose/docker-compose.demo.yaml`). Full
+local-service mode (`eshu graph start` and `eshu mcp start` with supervised
+`eshu-ingester`, `eshu-reducer`, `eshu-api`, and `eshu-mcp-server`) uses Option
+2 below.
 
 See [Demo mode](docs/public/getting-started/demo-mode.md).
 
@@ -262,27 +264,26 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 ```
 
 Install the standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install)
-binary, then generate a client snippet (`eshu mcp setup --platform claude`, or
-`cursor`, `vscode`, `codex`, `generic`). `eshu mcp setup` prints a snippet for
-you to paste; it doesn't edit client files unless you pass `--write`. It
-doesn't support Antigravity yet
-([#13284](https://github.com/eshu-hq/eshu/issues/13284)); use the Antigravity
-config above instead.
+binary (or use Option 1 above), then generate a client snippet (`eshu mcp setup
+--platform claude`, or `cursor`, `vscode`, `codex`, `antigravity`, `generic`).
+`eshu mcp setup` prints a snippet for you to paste; it doesn't edit client
+files unless you pass `--write`.
 
 ### Which `eshu` binary?
 
 The user-facing CLI has completed its move out of core into standalone
 [eshu-cli](https://github.com/eshu-hq/eshu-cli):
 
-- **Standalone `eshu-cli`** owns user CLI commands (including `eshu mcp setup`,
-  repository queries, and API reads).
+- **Standalone `eshu-cli`** (installed by `scripts/install.sh`, `v0.2.2+`) owns
+  user CLI commands including repository queries, API reads, `eshu mcp setup` /
+  `eshu mcp tools`, `eshu demo`, `eshu demo-benchmark`, and `eshu vuln-scan`.
 - **Core `eshu`** (built from this repository) owns admin, graph, index,
   `mcp start`, and component commands. Superseded user commands were retired
   from core `main`.
-- **Not in core `v0.1.0`:** `demo`, `docs verify`, and `vuln-scan` were retired
-  from core and are not yet in `eshu-cli`; they remain available only in the
-  earlier pinned `v0.0.3-pre-release-21` release while core/`eshu-cli`
-  ownership is reconciled in [#13290](https://github.com/eshu-hq/eshu/issues/13290).
+- **Deferred commands:** `docs verify` (waiting on a core HTTP/SDK truth
+  contract) and remaining non-Day-1 EXTRACT stubs remain tracked in
+  [#13290](https://github.com/eshu-hq/eshu/issues/13290) (and remain available
+  in pinned `v0.0.3-pre-release-21` if needed today).
 
 Both core `eshu` and standalone `eshu-cli` install a binary named `eshu`. If you
 keep both on one machine, check your `PATH` order (`which -a eshu`) or install

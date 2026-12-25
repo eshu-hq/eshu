@@ -228,6 +228,61 @@ for bad_ver in ".." "." "v1.0.0?foo=bar" "v1.0.0/evil" "v1.0.0#frag"; do
   assert_no_installed_binary "${bad_ver_dest}"
 done
 
+# 7b. SHA256SUMS.txt fallback works for pinned older eshu-cli releases (e.g. v0.2.1),
+#     still rejects tampered binaries, and fails closed if neither checksum file exists.
+txt_dir="${work_dir}/release-sums-txt"
+mkdir -p "${txt_dir}"
+cp "${valid_dir}/eshu-linux-x86_64" "${txt_dir}/eshu-linux-x86_64"
+cp "${valid_dir}/SHA256SUMS" "${txt_dir}/SHA256SUMS.txt"
+txt_dest="${work_dir}/install-sums-txt"
+txt_out="${work_dir}/out-sums-txt.txt"
+if ! ESHU_OS=Linux \
+  ESHU_ARCH=x86_64 \
+  ESHU_INSTALL_DIR="${txt_dest}" \
+  ESHU_RELEASE_BASE_URL="file://${txt_dir}" \
+  sh "${install_script}" >"${txt_out}" 2>&1; then
+  cat "${txt_out}" >&2
+  fail "SHA256SUMS.txt fallback install failed"
+fi
+[[ -x "${txt_dest}/eshu" ]] || fail "expected binary installed via SHA256SUMS.txt fallback"
+[[ "$("${txt_dest}/eshu")" == "eshu-fixture:eshu-linux-x86_64" ]] || fail "unexpected binary output via SHA256SUMS.txt fallback"
+
+txt_tampered_dir="${work_dir}/release-sums-txt-tampered"
+cp -R "${txt_dir}" "${txt_tampered_dir}"
+printf '#!/bin/sh\necho tampered\n' >"${txt_tampered_dir}/eshu-linux-x86_64"
+txt_tampered_dest="${work_dir}/install-sums-txt-tampered"
+if ESHU_OS=Linux \
+  ESHU_ARCH=x86_64 \
+  ESHU_INSTALL_DIR="${txt_tampered_dest}" \
+  ESHU_RELEASE_BASE_URL="file://${txt_tampered_dir}" \
+  sh "${install_script}" >/dev/null 2>&1; then
+  fail "expected tampered binary against SHA256SUMS.txt fallback to fail"
+fi
+assert_no_installed_binary "${txt_tampered_dest}"
+
+no_sums_dir="${work_dir}/release-no-sums"
+mkdir -p "${no_sums_dir}"
+cp "${valid_dir}/eshu-linux-x86_64" "${no_sums_dir}/eshu-linux-x86_64"
+no_sums_dest="${work_dir}/install-no-sums"
+no_sums_err="${work_dir}/err-no-sums.txt"
+if ESHU_OS=Linux \
+  ESHU_ARCH=x86_64 \
+  ESHU_INSTALL_DIR="${no_sums_dest}" \
+  ESHU_RELEASE_BASE_URL="file://${no_sums_dir}" \
+  sh "${install_script}" >"${no_sums_err}" 2>&1; then
+  fail "expected missing SHA256SUMS and SHA256SUMS.txt to fail"
+fi
+if ! awk '/SHA256SUMS/ { found=1 } END { exit !found }' "${no_sums_err}"; then
+  cat "${no_sums_err}" >&2
+  fail "expected missing checksums error message"
+fi
+assert_no_installed_binary "${no_sums_dest}"
+
+# 7c. Default repository slug points to eshu-hq/eshu-cli.
+if ! awk '/^REPO_SLUG="eshu-hq\/eshu-cli"$/ { found=1 } END { exit !found }' "${install_script}"; then
+  fail "scripts/install.sh REPO_SLUG must target eshu-hq/eshu-cli"
+fi
+
 # 8. Local binary installer ESHU_MCP_REF and ESHU_API_REF stay in lockstep with the gate host helper.
 local_bin_script="${script_dir}/install-local-binaries.sh"
 host_helpers_script="${script_dir}/lib/golden-corpus-host-helpers.sh"

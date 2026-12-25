@@ -22,13 +22,14 @@ Choose the installer that matches how you run Eshu:
 
 | Installer | Needs Go toolchain | What it installs | When to use it |
 | --- | --- | --- | --- |
-| Release installer (`scripts/install.sh`) | No | Prebuilt core `eshu` runtime/admin/local-host binary (`~/.local/bin/eshu`, SHA256-verified: `eshu mcp start`, `eshu graph`, `eshu admin`, `eshu component`) | Installing the core runtime/admin/local-host binary without cloning or installing Go (for user query commands and `eshu demo up`, install [`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install)) |
-| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+) | `eshu` with embedded NornicDB plus `eshu-ingester`, `eshu-reducer`, `eshu-mcp-server`, `eshu-core-api`, and helper binaries | Developing Eshu or running full local-service `eshu graph start` and `eshu mcp start` with supervised helper binaries |
+| Release installer (`scripts/install.sh`) | No | Standalone prebuilt [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) binary (`~/.local/bin/eshu`, SHA256-verified) | Querying Docker Compose or hosted Eshu stacks, running `eshu demo up`, `eshu vuln-scan`, and configuring MCP clients (`eshu mcp setup`) |
+| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+) | Core `eshu` with embedded NornicDB plus `eshu-ingester`, `eshu-reducer`, `eshu-mcp-server`, `eshu-core-api`, and helper binaries | Developing Eshu or running full local-service `eshu graph start` and `eshu mcp start` with supervised helper binaries |
 
-To install the prebuilt core runtime/admin/local-host `eshu` binary for Linux
+If you only need the standalone `eshu` CLI to query a Docker Compose or hosted
+Eshu stack, configure MCP clients, or run `eshu demo up`, install the prebuilt
+[`eshu-cli`](https://github.com/eshu-hq/eshu-cli) release binary for Linux
 (`x86_64`, `arm64`) or macOS (`x86_64`, `arm64`) without cloning this
-repository or installing Go, run `scripts/install.sh` (user query commands and
-`eshu demo up` live in [`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install)):
+repository or installing Go:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.sh | sh
