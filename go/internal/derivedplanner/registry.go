@@ -22,17 +22,65 @@ type PlanInput struct {
 	OpenRuns          OpenRunIndex
 }
 
+// ScopeAdmissionOutcome classifies the claim-plane admission result for one
+// scope that survived the open-run guard.
+type ScopeAdmissionOutcome string
+
+const (
+	// ScopeAdmissionInserted means the claim plane newly inserted the work item
+	// for this scope in this admission call.
+	ScopeAdmissionInserted ScopeAdmissionOutcome = "inserted"
+	// ScopeAdmissionAlreadyPresent means EnqueueWorkItemsAdmission returned
+	// err == nil with inserted == 0 for a scope already owned by this same open
+	// RunID in OpenRunIndex (idempotent replay after a crash or ambiguous
+	// timeout between EnqueueWorkItems and OnAdmitted). Re-driving idempotent
+	// post-admission commits recovers cleanly, including for bootstrap
+	// instances whose plan key never rolls.
+	ScopeAdmissionAlreadyPresent ScopeAdmissionOutcome = "already_present"
+	// ScopeAdmissionConflictDropped means EnqueueWorkItemsAdmission returned
+	// err == nil with inserted == 0 for a scope not already owned by this open
+	// RunID (a rival run won the open-target conflict between ListRuns and
+	// EnqueueWorkItems). Post-admission commits MUST NOT advance for this scope.
+	ScopeAdmissionConflictDropped ScopeAdmissionOutcome = "conflict_dropped"
+	// ScopeAdmissionAmbiguous means a multi-item bulk batch returned a partial
+	// insert count (0 < inserted < len(batch)), so per-scope insert status
+	// cannot be proven from the batch count alone. Post-admission commits MUST
+	// NOT advance for ambiguous scopes.
+	ScopeAdmissionAmbiguous ScopeAdmissionOutcome = "ambiguous"
+)
+
 // AdmissionOutcome reports what the engine admitted to the workflow.v1 claim
-// plane for one PlannedRun. Post-admission callbacks inspect AdmittedScopes
-// and InsertedWorkItems so cursors, watermarks, refresh progress, and baseline
-// plan rows only commit work that actually survived admission.
+// plane for one PlannedRun. Post-admission callbacks inspect ScopeCommitted
+// (backed by per-scope AdmittedScopes) so cursors, watermarks, refresh
+// progress, and baseline plan rows only commit work that actually landed or
+// replayed cleanly under the owning RunID.
 type AdmissionOutcome struct {
-	RunID              string
-	RequestedItems     int
-	AdmittedItems      []workflow.WorkItem
-	AdmittedScopes     map[string]struct{}
-	InsertedWorkItems  int
-	SkippedByOpenGuard bool
+	RunID                string
+	RequestedItems       int
+	AdmittedItems        []workflow.WorkItem
+	AdmittedScopes       map[string]ScopeAdmissionOutcome
+	InsertedScopes       map[string]struct{}
+	AlreadyPresentScopes map[string]struct{}
+	InsertedWorkItems    int
+	SkippedByOpenGuard   bool
+}
+
+// ScopeCommitted reports whether scopeID has sufficient admission evidence to
+// drive idempotent post-admission commits: true when newly inserted
+// (ScopeAdmissionInserted) or replayed idempotently under the same already-open
+// RunID (ScopeAdmissionAlreadyPresent); false when dropped by the open-run
+// guard, conflict-dropped by a rival run, or ambiguous in a partial bulk batch.
+func (o AdmissionOutcome) ScopeCommitted(scopeID string) bool {
+	scopeID = strings.TrimSpace(scopeID)
+	if scopeID == "" {
+		return false
+	}
+	switch o.AdmittedScopes[scopeID] {
+	case ScopeAdmissionInserted, ScopeAdmissionAlreadyPresent:
+		return true
+	default:
+		return false
+	}
 }
 
 // PlannedRun is one workflow run and its work items returned by a
@@ -40,6 +88,13 @@ type AdmissionOutcome struct {
 type PlannedRun struct {
 	Run   workflow.Run
 	Items []workflow.WorkItem
+	// CommitTrackedScopes optionally names scope IDs whose post-admission
+	// commits require exact per-scope admission evidence (for example NVD
+	// baseline chunks, OSV delta replan scopes, and refresh-tracked rolling
+	// windows). Surviving items in CommitTrackedScopes are enqueued
+	// individually so EnqueueWorkItemsAdmission returns an exact 0-or-1
+	// inserted count per scope; remaining bulk items are enqueued in a batch.
+	CommitTrackedScopes map[string]struct{}
 	// OnAdmitted runs strictly after the open-run guard and claim-plane
 	// CreateRun + EnqueueWorkItemsAdmission succeed (or with
 	// SkippedByOpenGuard=true and empty AdmittedScopes when the open-run guard

@@ -5,13 +5,19 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/metric/noop"
 
+	coordvuln "github.com/eshu-hq/eshu/go/internal/coordinator/vulnerability"
 	derivedvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerability"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -66,6 +72,9 @@ func TestLoadPlannerConfig(t *testing.T) {
 		{name: "non-http scheme rejected", env: map[string]string{"ESHU_WORKFLOW_CLAIM_PLANE_URL": "ftp://localhost:8090"}},
 		{name: "non-positive interval rejected", env: map[string]string{"ESHU_WORKFLOW_CLAIM_PLANE_URL": "http://localhost:8090", "ESHU_WORKFLOW_COORDINATOR_RECONCILE_INTERVAL": "0s"}},
 		{name: "bad duration rejected", env: map[string]string{"ESHU_WORKFLOW_CLAIM_PLANE_URL": "http://localhost:8090", "ESHU_WORKFLOW_COORDINATOR_RECONCILE_INTERVAL": "not-a-duration"}},
+		{name: "hosted tenant boundary fails closed without echoing value", env: map[string]string{"ESHU_WORKFLOW_CLAIM_PLANE_URL": "http://localhost:8090", "ESHU_WORKFLOW_COORDINATOR_TENANT_BOUNDARY_JSON": `{"tenant_id":"secret-tenant"}`}, secret: "secret-tenant"},
+		{name: "hosted collector egress policy fails closed without echoing value", env: map[string]string{"ESHU_WORKFLOW_CLAIM_PLANE_URL": "http://localhost:8090", "ESHU_HOSTED_COLLECTOR_EGRESS_POLICY_JSON": `{"allow":"secret-egress"}`}, secret: "secret-egress"},
+		{name: "hosted extension egress policy fails closed without echoing value", env: map[string]string{"ESHU_WORKFLOW_CLAIM_PLANE_URL": "http://localhost:8090", "ESHU_HOSTED_EXTENSION_EGRESS_POLICY_JSON": `{"allow":"secret-ext"}`}, secret: "secret-ext"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -119,4 +128,172 @@ func TestBuildVulnerabilityAdaptersAndObserver(t *testing.T) {
 		t.Fatal("claimPlaneRequestObserver(valid) == nil")
 	}
 	obs(context.Background(), "ListRuns", workflow.ClaimPlaneOutcomeOK, 5*time.Millisecond)
+}
+
+type adapterProbeRows struct {
+	namedStatus     sql.NullString
+	effectiveID     sql.NullString
+	effectiveStatus sql.NullString
+	projectorFailed bool
+	reducerFailed   bool
+	reducerOpen     bool
+	since           sql.NullTime
+	drainedAt       sql.NullTime
+	done            bool
+}
+
+func (r *adapterProbeRows) Next() bool {
+	if r.done {
+		return false
+	}
+	r.done = true
+	return true
+}
+
+func (r *adapterProbeRows) Scan(dest ...any) error {
+	if len(dest) != 14 {
+		return fmt.Errorf("expected 14 core-only drain columns, got %d", len(dest))
+	}
+	*dest[0].(*sql.NullString) = r.namedStatus
+	*dest[1].(*sql.NullString) = r.effectiveID
+	*dest[2].(*sql.NullString) = r.effectiveStatus
+	*dest[3].(*bool) = r.projectorFailed
+	*dest[4].(*bool) = r.reducerFailed
+	*dest[5].(*bool) = r.reducerOpen
+	*dest[6].(*sql.NullTime) = r.since
+	*dest[7].(*sql.NullTime) = sql.NullTime{}
+	*dest[8].(*sql.NullString) = sql.NullString{}
+	*dest[9].(*sql.NullString) = sql.NullString{}
+	*dest[10].(*sql.NullString) = sql.NullString{}
+	*dest[11].(*sql.NullTime) = sql.NullTime{}
+	*dest[12].(*bool) = false
+	*dest[13].(*sql.NullTime) = r.drainedAt
+	return nil
+}
+
+func (r *adapterProbeRows) Err() error   { return nil }
+func (r *adapterProbeRows) Close() error { return nil }
+
+type recordingAdapterTx struct {
+	queries  []string
+	rows     *adapterProbeRows
+	queryErr error
+}
+
+func (t *recordingAdapterTx) ExecContext(_ context.Context, query string, _ ...any) (sql.Result, error) {
+	t.queries = append(t.queries, query)
+	return nil, nil
+}
+
+func (t *recordingAdapterTx) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	t.queries = append(t.queries, query)
+	if strings.Contains(query, "set_config") {
+		return &adapterProbeRows{done: true}, nil
+	}
+	if t.queryErr != nil {
+		return nil, t.queryErr
+	}
+	return t.rows, nil
+}
+
+func (t *recordingAdapterTx) Commit() error   { return nil }
+func (t *recordingAdapterTx) Rollback() error { return nil }
+
+type recordingAdapterBeginner struct {
+	tx *recordingAdapterTx
+}
+
+func (b recordingAdapterBeginner) Begin(context.Context) (db.Transaction, error) {
+	return b.tx, nil
+}
+
+func TestNVDBaselineDrainStoreAdapterNeverQueriesWorkflowWorkItems(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
+	key := coordvuln.NVDBaselineDrainKey{
+		ScopeID:      "vuln-intel://nvd/_baseline/nvdb-1/2002/0",
+		GenerationID: "gen-1",
+	}
+
+	cases := []struct {
+		name string
+		rows adapterProbeRows
+		want coordvuln.NVDBaselineDrainPhase
+	}{
+		{
+			name: "projecting",
+			rows: adapterProbeRows{
+				namedStatus:     sql.NullString{String: "pending", Valid: true},
+				effectiveID:     sql.NullString{String: "gen-1", Valid: true},
+				effectiveStatus: sql.NullString{String: "pending", Valid: true},
+				since:           sql.NullTime{Time: now.Add(-5 * time.Minute), Valid: true},
+			},
+			want: coordvuln.NVDBaselineDrainProjecting,
+		},
+		{
+			name: "reducing",
+			rows: adapterProbeRows{
+				namedStatus:     sql.NullString{String: "active", Valid: true},
+				effectiveID:     sql.NullString{String: "gen-1", Valid: true},
+				effectiveStatus: sql.NullString{String: "active", Valid: true},
+				reducerOpen:     true,
+				since:           sql.NullTime{Time: now.Add(-5 * time.Minute), Valid: true},
+			},
+			want: coordvuln.NVDBaselineDrainReducing,
+		},
+		{
+			name: "failed",
+			rows: adapterProbeRows{
+				namedStatus:     sql.NullString{String: "active", Valid: true},
+				effectiveID:     sql.NullString{String: "gen-1", Valid: true},
+				effectiveStatus: sql.NullString{String: "active", Valid: true},
+				reducerFailed:   true,
+				since:           sql.NullTime{Time: now.Add(-5 * time.Minute), Valid: true},
+			},
+			want: coordvuln.NVDBaselineDrainFailed,
+		},
+		{
+			name: "drained",
+			rows: adapterProbeRows{
+				namedStatus:     sql.NullString{String: "active", Valid: true},
+				effectiveID:     sql.NullString{String: "gen-1", Valid: true},
+				effectiveStatus: sql.NullString{String: "active", Valid: true},
+				drainedAt:       sql.NullTime{Time: now, Valid: true},
+			},
+			want: coordvuln.NVDBaselineDrainDrained,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rowsCopy := tc.rows
+			tx := &recordingAdapterTx{rows: &rowsCopy}
+			store := nvdBaselineDrainStore{beginner: recordingAdapterBeginner{tx: tx}}
+			got, err := store.ReadNVDBaselineDrain(context.Background(), key)
+			if err != nil {
+				t.Fatalf("ReadNVDBaselineDrain() error = %v", err)
+			}
+			if got.Phase != tc.want {
+				t.Fatalf("Phase = %q, want %q", got.Phase, tc.want)
+			}
+			for _, q := range tx.queries {
+				if strings.Contains(strings.ToLower(q), "workflow_work_items") {
+					t.Fatalf("derived-planner drain probe executed SQL referencing workflow_work_items (ADR-0001 violation): %s", q)
+				}
+			}
+		})
+	}
+
+	t.Run("wraps timeout as NVDBaselineDrainTimeoutError", func(t *testing.T) {
+		t.Parallel()
+		tx := &recordingAdapterTx{queryErr: &pgconn.PgError{Code: "57014", Message: "statement timeout"}}
+		store := nvdBaselineDrainStore{beginner: recordingAdapterBeginner{tx: tx}}
+		_, err := store.ReadNVDBaselineDrain(context.Background(), key)
+		var timeoutErr *coordvuln.NVDBaselineDrainTimeoutError
+		if !errors.As(err, &timeoutErr) {
+			t.Fatalf("err = %v, want *coordvuln.NVDBaselineDrainTimeoutError", err)
+		}
+	})
 }

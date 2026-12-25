@@ -55,13 +55,21 @@ Executable entrypoint (`package main`) supporting `--version` (`eshu-derived-pla
 
 ## Gotchas / invariants
 
+- **Self-hosted Phase 1 boundary**: Phase 1 `eshu-derived-planner` targets
+  self-hosted deployments only (no hosted tenant-grant stamping yet). Startup
+  fails closed if `ESHU_WORKFLOW_COORDINATOR_TENANT_BOUNDARY_JSON`,
+  `ESHU_HOSTED_COLLECTOR_EGRESS_POLICY_JSON`, or
+  `ESHU_HOSTED_EXTENSION_EGRESS_POLICY_JSON` is set.
 - Startup fails closed if `ESHU_WORKFLOW_CLAIM_PLANE_URL` is blank, malformed,
   carries credentials/path/query/fragment, or if
   `ESHU_WORKFLOW_COORDINATOR_RECONCILE_INTERVAL` is non-positive or unparsable.
-- Never echo raw `ESHU_WORKFLOW_CLAIM_PLANE_URL` in startup errors.
+- Never echo raw `ESHU_WORKFLOW_CLAIM_PLANE_URL` or hosted policy JSON values
+  in startup errors.
 - NVD baseline plan-row reads use `ReadNVDBaselinePlanRows` (reading only
-  `vulnerability_nvd_baseline_plans`); in-flight status comes strictly from
-  `workflow.v1` `ListRuns`.
+  `vulnerability_nvd_baseline_plans`) and drain probes use `ProbeCoreOnly`
+  (reading only `scope_generations` and `fact_work_items`); neither ever
+  queries `workflow_work_items`. In-flight and `claim_open` status come
+  strictly from `workflow.v1` `ListRuns` (`OpenRunIndex`).
 
 ## Related docs
 

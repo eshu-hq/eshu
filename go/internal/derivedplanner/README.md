@@ -31,8 +31,9 @@ ADR-0001).
 - `OpenRunIndex`: bounded snapshot of non-terminal runs and their covered
   scopes across `collection_pending`, `collection_active`,
   `collection_complete`, and `reducer_converging`.
-- `FamilyPlanner`, `Registry`, `PlanInput`, `PlannedRun`, `AdmissionOutcome`:
-  extension points for collector families to plug into the core planner loop.
+- `FamilyPlanner`, `Registry`, `PlanInput`, `PlannedRun`, `AdmissionOutcome`,
+  `ScopeAdmissionOutcome`: extension points for collector families to plug into
+  the core planner loop with exact per-scope admission outcomes.
 - `Config`, `Service`, `Metrics`: tick-loop configuration, runner, and
   OTel/Prometheus instruments.
 
@@ -58,12 +59,23 @@ ADR-0001).
   `ListRuns` fails, or if `ListRuns` exceeds `MaxOpenRunPages` (page size
   default `1000`, server max), `ReconcileOnce` returns an error before any
   family plans or commits state.
-- **Replay-safe open-run guard**: never short-circuit admission when a
-  non-terminal run matches `plan.Run.RunID` (always replay idempotent
-  `CreateRun` + `EnqueueWorkItemsAdmission` so partial failures recover); only
-  drop scopes covered by a *different* non-terminal run. `OpenRunIndex` parses
-  both `eshu-workflow` array scope-sets (`["scope"]`,
-  `RequestedCollector = instanceID`) and core object scope-sets.
+- **Replay-safe open-run guard with narrowed scope sets**: never short-circuit
+  admission when a non-terminal run matches `plan.Run.RunID` (always replay
+  idempotent `CreateRun` + `EnqueueWorkItemsAdmission` so partial failures
+  recover); only drop scopes covered by a *different* non-terminal run. When
+  one or more items are dropped, `plan.Run.RequestedScopeSet` is narrowed to
+  the surviving scopes before `CreateRun` (failing closed if a non-empty scope
+  set cannot be safely filtered). `OpenRunIndex` parses both `eshu-workflow`
+  array scope-sets (`["scope"]`, `RequestedCollector = instanceID`) and core
+  object scope-sets.
+- **Per-scope admission evidence & crash recovery**: scopes listed in
+  `PlannedRun.CommitTrackedScopes` are enqueued individually so each receives
+  an exact `ScopeAdmissionOutcome` (`inserted`, `already_present` on an
+  already-open own `RunID`, or `conflict_dropped` on a fresh-run conflict),
+  while remaining bulk items stay batched. `AdmissionOutcome.ScopeCommitted`
+  allows idempotent post-admission commits to recover after a crash between
+  `EnqueueWorkItems` and `OnAdmitted` (including bootstrap instances) without
+  ever committing scopes dropped by another open run or rival conflict.
 - **No pre-admission state advance**: `PlannedRun.OnAdmitted` runs strictly
   after `CreateRun` and `EnqueueWorkItemsAdmission` succeed. Transport errors
   never advance cursors, watermarks, slot progress, or baseline plan rows.

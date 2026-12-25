@@ -19,6 +19,16 @@ const (
 	defaultClaimPlaneHTTP = 10 * time.Second
 )
 
+// unsupportedHostedEnvVars lists hosted multi-tenant boundary and egress
+// environment variables registered in internal/envregistry. Phase 1 of
+// eshu-derived-planner targets self-hosted deployments without tenant-grant
+// stamping and fails closed at startup if any of these are configured.
+var unsupportedHostedEnvVars = []string{
+	"ESHU_WORKFLOW_COORDINATOR_TENANT_BOUNDARY_JSON",
+	"ESHU_HOSTED_COLLECTOR_EGRESS_POLICY_JSON",
+	"ESHU_HOSTED_EXTENSION_EGRESS_POLICY_JSON",
+}
+
 type plannerConfig struct {
 	ClaimPlaneURL     string
 	ReconcileInterval time.Duration
@@ -27,6 +37,11 @@ type plannerConfig struct {
 func loadPlannerConfig(getenv func(string) string) (plannerConfig, error) {
 	if getenv == nil {
 		return plannerConfig{}, fmt.Errorf("derived planner getenv is required")
+	}
+	for _, envVar := range unsupportedHostedEnvVars {
+		if strings.TrimSpace(getenv(envVar)) != "" {
+			return plannerConfig{}, fmt.Errorf("%s is set, but eshu-derived-planner Phase 1 supports self-hosted deployments only (no hosted tenant-grant stamping)", envVar)
+		}
 	}
 	rawURL := strings.TrimSpace(getenv(envClaimPlaneURL))
 	if rawURL == "" {

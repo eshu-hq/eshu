@@ -363,7 +363,7 @@ type nvdBaselineDrainStore struct {
 }
 
 func (s nvdBaselineDrainStore) ReadNVDBaselineDrain(ctx context.Context, key coordvuln.NVDBaselineDrainKey) (coordvuln.NVDBaselineDrainState, error) {
-	row, err := vulnerabilitystore.NewNVDBaselineDrainProbe(s.beginner).ReadNVDBaselineDrain(ctx, key.ScopeID, key.GenerationID)
+	row, err := vulnerabilitystore.NewNVDBaselineDrainProbe(s.beginner).ProbeCoreOnly(ctx, key.ScopeID, key.GenerationID)
 	if err != nil {
 		if errors.Is(err, vulnerabilitystore.ErrNVDBaselineDrainTimeout) {
 			return coordvuln.NVDBaselineDrainState{}, &coordvuln.NVDBaselineDrainTimeoutError{Err: err}

@@ -6,6 +6,8 @@ package derivedplanner_test
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,17 +19,35 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
+type fakeOpenScopeKey struct {
+	kind       scope.CollectorKind
+	instanceID string
+	scopeID    string
+}
+
 type fakeClaimPlane struct {
-	mu            sync.Mutex
-	instances     []workflow.CollectorInstance
-	listInstErr   error
-	listRunsFn    func(status workflow.RunStatus, limit int, cursor string) (workflow.RunPage, error)
-	createRunErr  error
-	enqueueErr    error
-	enqueueInsert int
-	listRunsCalls int
-	createdRuns   []workflow.Run
-	enqueuedItems [][]workflow.WorkItem
+	mu                    sync.Mutex
+	instances             []workflow.CollectorInstance
+	listInstErr           error
+	listRunsFn            func(status workflow.RunStatus, limit int, cursor string) (workflow.RunPage, error)
+	createRunErr          error
+	enqueueErr            error
+	enqueueInsertOverride *int
+	listRunsCalls         int
+	createdRuns           []workflow.Run
+	enqueuedItems         [][]workflow.WorkItem
+	runsByID              map[string]workflow.Run
+	workItemsByID         map[string]workflow.WorkItem
+	openScopes            map[fakeOpenScopeKey]string
+}
+
+func (f *fakeClaimPlane) seedOpenScope(kind scope.CollectorKind, instanceID, scopeID, runID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.openScopes == nil {
+		f.openScopes = make(map[fakeOpenScopeKey]string)
+	}
+	f.openScopes[fakeOpenScopeKey{kind: kind, instanceID: instanceID, scopeID: scopeID}] = runID
 }
 
 func (f *fakeClaimPlane) ListCollectorInstances(context.Context) ([]workflow.CollectorInstance, error) {
@@ -45,24 +65,48 @@ func (f *fakeClaimPlane) ListRuns(_ context.Context, status workflow.RunStatus, 
 	f.mu.Lock()
 	f.listRunsCalls++
 	fn := f.listRunsFn
-	f.mu.Unlock()
 	if fn != nil {
+		f.mu.Unlock()
 		return fn(status, limit, cursor)
 	}
-	return workflow.RunPage{}, nil
+	var matching []workflow.Run
+	for _, run := range f.runsByID {
+		if run.Status == status {
+			matching = append(matching, run)
+		}
+	}
+	f.mu.Unlock()
+	slices.SortFunc(matching, func(a, b workflow.Run) int {
+		return strings.Compare(a.RunID, b.RunID)
+	})
+	return workflow.RunPage{Runs: matching}, nil
 }
 
 func (f *fakeClaimPlane) CreateRun(_ context.Context, run workflow.Run) error {
+	if err := run.Validate(); err != nil {
+		return err
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.createRunErr != nil {
 		return f.createRunErr
 	}
 	f.createdRuns = append(f.createdRuns, run)
+	if f.runsByID == nil {
+		f.runsByID = make(map[string]workflow.Run)
+	}
+	if _, exists := f.runsByID[run.RunID]; !exists {
+		f.runsByID[run.RunID] = run
+	}
 	return nil
 }
 
 func (f *fakeClaimPlane) EnqueueWorkItemsAdmission(_ context.Context, items []workflow.WorkItem) (int, error) {
+	for _, item := range items {
+		if err := item.Validate(); err != nil {
+			return 0, err
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.enqueueErr != nil {
@@ -71,10 +115,33 @@ func (f *fakeClaimPlane) EnqueueWorkItemsAdmission(_ context.Context, items []wo
 	copied := make([]workflow.WorkItem, len(items))
 	copy(copied, items)
 	f.enqueuedItems = append(f.enqueuedItems, copied)
-	if f.enqueueInsert >= 0 {
-		return f.enqueueInsert, nil
+	if f.enqueueInsertOverride != nil {
+		return *f.enqueueInsertOverride, nil
 	}
-	return len(items), nil
+	if f.workItemsByID == nil {
+		f.workItemsByID = make(map[string]workflow.WorkItem)
+	}
+	if f.openScopes == nil {
+		f.openScopes = make(map[fakeOpenScopeKey]string)
+	}
+	inserted := 0
+	for _, item := range items {
+		if _, exists := f.workItemsByID[item.WorkItemID]; exists {
+			continue
+		}
+		key := fakeOpenScopeKey{
+			kind:       item.CollectorKind,
+			instanceID: item.CollectorInstanceID,
+			scopeID:    item.ScopeID,
+		}
+		if _, openExists := f.openScopes[key]; openExists {
+			continue
+		}
+		f.workItemsByID[item.WorkItemID] = item
+		f.openScopes[key] = item.RunID
+		inserted++
+	}
+	return inserted, nil
 }
 
 type stubFamilyPlanner struct {
@@ -157,7 +224,6 @@ func TestServiceIsolatesFamilyFailuresAndFiltersInstances(t *testing.T) {
 	deactivated.DeactivatedAt = now
 
 	plane := &fakeClaimPlane{
-		enqueueInsert: -1,
 		instances: []workflow.CollectorInstance{
 			disabled,
 			noClaims,
@@ -257,6 +323,8 @@ func TestServiceFailClosedOnClaimPlaneTransportFailure(t *testing.T) {
 							TriggerKind:        workflow.TriggerKindSchedule,
 							Status:             workflow.RunStatusCollectionPending,
 							RequestedCollector: string(scope.CollectorVulnerabilityIntelligence),
+							CreatedAt:          now,
+							UpdatedAt:          now,
 						},
 						Items: []workflow.WorkItem{
 							makeTestItem(scope.CollectorVulnerabilityIntelligence, "vuln-1", "run-1", "scope-1"),

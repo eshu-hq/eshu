@@ -234,33 +234,54 @@ func (s Service) admitPlan(
 	if len(surviving) == 0 {
 		if plan.OnAdmitted != nil {
 			return plan.OnAdmitted(ctx, AdmissionOutcome{
-				RunID:              plan.Run.RunID,
-				RequestedItems:     len(plan.Items),
-				AdmittedScopes:     map[string]struct{}{},
-				SkippedByOpenGuard: true,
+				RunID:                plan.Run.RunID,
+				RequestedItems:       len(plan.Items),
+				AdmittedScopes:       map[string]ScopeAdmissionOutcome{},
+				InsertedScopes:       map[string]struct{}{},
+				AlreadyPresentScopes: map[string]struct{}{},
+				SkippedByOpenGuard:   true,
 			})
 		}
 		return nil
 	}
 
+	survivingScopes := make(map[string]struct{}, len(surviving))
+	for _, item := range surviving {
+		if scopeID := strings.TrimSpace(item.ScopeID); scopeID != "" {
+			survivingScopes[scopeID] = struct{}{}
+		}
+	}
+
+	runToCreate := plan.Run
+	if dropped > 0 {
+		filteredScopeSet, err := filterRequestedScopeSet(plan.Run.RequestedScopeSet, survivingScopes)
+		if err != nil {
+			return fmt.Errorf("filter workflow run %q requested_scope_set: %w", plan.Run.RunID, err)
+		}
+		runToCreate.RequestedScopeSet = filteredScopeSet
+	}
+
 	// Admit through workflow.v1 strictly before invoking OnAdmitted so a
 	// claim-plane transport failure never advances cursors, watermarks, slot
 	// progress, or baseline plan rows.
-	if err := s.ClaimPlane.CreateRun(ctx, plan.Run); err != nil {
-		return fmt.Errorf("create workflow run %q: %w", plan.Run.RunID, err)
+	if err := s.ClaimPlane.CreateRun(ctx, runToCreate); err != nil {
+		return fmt.Errorf("create workflow run %q: %w", runToCreate.RunID, err)
 	}
-	inserted, err := s.ClaimPlane.EnqueueWorkItemsAdmission(ctx, surviving)
+
+	admittedScopes, insertedScopes, alreadyPresentScopes, inserted, err := s.enqueueSurvivingItems(
+		ctx, runToCreate.RunID, surviving, plan.CommitTrackedScopes, openRuns,
+	)
 	if err != nil {
-		return fmt.Errorf("enqueue workflow work items for run %q: %w", plan.Run.RunID, err)
+		return fmt.Errorf("enqueue workflow work items for run %q: %w", runToCreate.RunID, err)
 	}
 	s.Metrics.recordWorkItemsAdmitted(ctx, kind, inserted)
-	openRuns.recordAdmitted(plan.Run, surviving)
+	openRuns.recordAdmitted(runToCreate, surviving)
 
 	if s.Logger != nil {
 		s.Logger.InfoContext(ctx, "derived planner admitted workflow run",
 			"collector_kind", kind,
 			"collector_instance_id", instance.InstanceID,
-			"run_id", plan.Run.RunID,
+			"run_id", runToCreate.RunID,
 			"requested_items", len(plan.Items),
 			"surviving_items", len(surviving),
 			"inserted_work_items", inserted,
@@ -268,21 +289,106 @@ func (s Service) admitPlan(
 	}
 
 	if plan.OnAdmitted != nil {
-		admittedScopes := make(map[string]struct{}, len(surviving))
-		for _, item := range surviving {
-			if scopeID := strings.TrimSpace(item.ScopeID); scopeID != "" {
-				admittedScopes[scopeID] = struct{}{}
-			}
-		}
 		return plan.OnAdmitted(ctx, AdmissionOutcome{
-			RunID:             plan.Run.RunID,
-			RequestedItems:    len(plan.Items),
-			AdmittedItems:     surviving,
-			AdmittedScopes:    admittedScopes,
-			InsertedWorkItems: inserted,
+			RunID:                runToCreate.RunID,
+			RequestedItems:       len(plan.Items),
+			AdmittedItems:        surviving,
+			AdmittedScopes:       admittedScopes,
+			InsertedScopes:       insertedScopes,
+			AlreadyPresentScopes: alreadyPresentScopes,
+			InsertedWorkItems:    inserted,
 		})
 	}
 	return nil
+}
+
+func (s Service) enqueueSurvivingItems(
+	ctx context.Context,
+	runID string,
+	surviving []workflow.WorkItem,
+	commitTracked map[string]struct{},
+	openRuns *OpenRunIndex,
+) (
+	admittedScopes map[string]ScopeAdmissionOutcome,
+	insertedScopes map[string]struct{},
+	alreadyPresentScopes map[string]struct{},
+	totalInserted int,
+	err error,
+) {
+	admittedScopes = make(map[string]ScopeAdmissionOutcome, len(surviving))
+	insertedScopes = make(map[string]struct{})
+	alreadyPresentScopes = make(map[string]struct{})
+
+	var tracked []workflow.WorkItem
+	var bulk []workflow.WorkItem
+	for _, item := range surviving {
+		scopeID := strings.TrimSpace(item.ScopeID)
+		if _, ok := commitTracked[scopeID]; ok {
+			tracked = append(tracked, item)
+		} else {
+			bulk = append(bulk, item)
+		}
+	}
+
+	recordOutcome := func(item workflow.WorkItem, outcome ScopeAdmissionOutcome) {
+		scopeID := strings.TrimSpace(item.ScopeID)
+		if scopeID == "" {
+			return
+		}
+		admittedScopes[scopeID] = outcome
+		switch outcome {
+		case ScopeAdmissionInserted:
+			insertedScopes[scopeID] = struct{}{}
+		case ScopeAdmissionAlreadyPresent:
+			alreadyPresentScopes[scopeID] = struct{}{}
+		}
+	}
+
+	zeroInsertOutcome := func(item workflow.WorkItem) ScopeAdmissionOutcome {
+		if openRuns.HasOpenScopeForRun(item.CollectorKind, item.CollectorInstanceID, item.ScopeID, runID) {
+			return ScopeAdmissionAlreadyPresent
+		}
+		return ScopeAdmissionConflictDropped
+	}
+
+	// Enqueue commit-tracked items individually so EnqueueWorkItemsAdmission
+	// returns an unambiguous 0-or-1 insert count per scope.
+	for _, item := range tracked {
+		n, enqueueErr := s.ClaimPlane.EnqueueWorkItemsAdmission(ctx, []workflow.WorkItem{item})
+		if enqueueErr != nil {
+			return nil, nil, nil, 0, enqueueErr
+		}
+		totalInserted += n
+		if n > 0 {
+			recordOutcome(item, ScopeAdmissionInserted)
+		} else {
+			recordOutcome(item, zeroInsertOutcome(item))
+		}
+	}
+
+	if len(bulk) > 0 {
+		n, enqueueErr := s.ClaimPlane.EnqueueWorkItemsAdmission(ctx, bulk)
+		if enqueueErr != nil {
+			return nil, nil, nil, 0, enqueueErr
+		}
+		totalInserted += n
+		switch {
+		case n == len(bulk):
+			for _, item := range bulk {
+				recordOutcome(item, ScopeAdmissionInserted)
+			}
+		case n == 0:
+			for _, item := range bulk {
+				recordOutcome(item, zeroInsertOutcome(item))
+			}
+		default:
+			for _, item := range bulk {
+				recordOutcome(item, ScopeAdmissionAmbiguous)
+			}
+		}
+	}
+
+	return admittedScopes, insertedScopes, alreadyPresentScopes, totalInserted, nil
 }
 
 func (s Service) selectEligibleInstances(instances []workflow.CollectorInstance) map[scope.CollectorKind][]workflow.CollectorInstance {
