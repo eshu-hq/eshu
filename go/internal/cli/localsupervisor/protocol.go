@@ -234,12 +234,10 @@ func resolveSessionProfile(raw string) (querycontract.QueryProfile, error) {
 	if err != nil {
 		return "", fmt.Errorf("parse --profile: %w", err)
 	}
-	switch profile {
-	case querycontract.ProfileLocalAuthoritative, querycontract.ProfileLocalLightweight:
-		return profile, nil
-	default:
-		return "", fmt.Errorf("local-host session supports only %q or %q profiles, got %q", querycontract.ProfileLocalAuthoritative, querycontract.ProfileLocalLightweight, profile)
+	if profile != querycontract.ProfileLocalAuthoritative {
+		return "", fmt.Errorf("local-host session supports only %q (one-shot %s requires Neo4j), got %q", querycontract.ProfileLocalAuthoritative, sessionAPIBinaryName, profile)
 	}
+	return profile, nil
 }
 
 func validateSessionRuntime(requestedProfile querycontract.QueryProfile, runtimeConfig RuntimeConfig) error {

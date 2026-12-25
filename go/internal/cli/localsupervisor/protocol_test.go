@@ -983,3 +983,26 @@ func TestRunBootstrapIndexFailsClosed(t *testing.T) {
 		})
 	}
 }
+
+func TestRunSessionRejectsLocalLightweightProfile(t *testing.T) {
+	stubProtocolSeams(t)
+	BuildLayout = func(string) (eshulocal.Layout, error) {
+		t.Fatal("BuildLayout must not be called when --profile is unsupported")
+		return eshulocal.Layout{}, nil
+	}
+
+	var stdout bytes.Buffer
+	err := RunSession(context.Background(), SessionOptions{
+		Protocol:      ProtocolV1,
+		Profile:       string(querycontract.ProfileLocalLightweight),
+		WorkspaceRoot: "/workspace/lightweight",
+		Stdout:        &stdout,
+		Stderr:        io.Discard,
+	})
+	if err == nil || !strings.Contains(err.Error(), "local_authoritative") {
+		t.Fatalf("RunSession(local_lightweight) error = %v, want local_authoritative rejection", err)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want empty on rejected profile", stdout.String())
+	}
+}
