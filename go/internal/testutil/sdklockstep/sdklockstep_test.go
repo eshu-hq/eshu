@@ -6,6 +6,9 @@ package sdklockstep
 import (
 	"go/constant"
 	"go/token"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -270,6 +273,53 @@ func TestFromConstantBool(t *testing.T) {
 			t.Fatalf("expected %+v != %+v", got, opposite)
 		}
 	}
+}
+
+func TestPackageLoadEnvFrom(t *testing.T) {
+	t.Parallel()
+
+	sep := string(os.PathListSeparator)
+	goroot := filepath.Join(string(filepath.Separator), "opt", "go-toolchain")
+	gorootBin := filepath.Join(goroot, "bin")
+	usrBin := filepath.Join(string(filepath.Separator), "usr", "bin")
+
+	t.Run("empty_goroot_keeps_env_unchanged", func(t *testing.T) {
+		t.Parallel()
+		in := []string{"FOO=bar", "PATH=" + usrBin}
+		got := packageLoadEnvFrom(in, "")
+		if !slices.Equal(got, in) {
+			t.Fatalf("got %v, want %v", got, in)
+		}
+	})
+
+	t.Run("non_empty_goroot_prepends_bin_to_path", func(t *testing.T) {
+		t.Parallel()
+		in := []string{"FOO=bar", "PATH=" + usrBin}
+		got := packageLoadEnvFrom(in, goroot)
+		want := []string{"FOO=bar", "PATH=" + gorootBin + sep + usrBin}
+		if !slices.Equal(got, want) {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	})
+
+	t.Run("already_present_goroot_bin_not_duplicated", func(t *testing.T) {
+		t.Parallel()
+		in := []string{"PATH=" + usrBin + sep + gorootBin}
+		got := packageLoadEnvFrom(in, goroot)
+		if !slices.Equal(got, in) {
+			t.Fatalf("got %v, want %v", got, in)
+		}
+	})
+
+	t.Run("missing_path_appends_goroot_bin", func(t *testing.T) {
+		t.Parallel()
+		in := []string{"FOO=bar"}
+		got := packageLoadEnvFrom(in, goroot)
+		want := []string{"FOO=bar", "PATH=" + gorootBin}
+		if !slices.Equal(got, want) {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	})
 }
 
 func mustConst(t *testing.T, v any) constValue {

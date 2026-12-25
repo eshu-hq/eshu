@@ -10,7 +10,6 @@ import (
 	"go/types"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -177,15 +176,34 @@ func loadPackages(needSyntax bool, paths ...string) (map[string]*packages.Packag
 }
 
 func packageLoadEnv() []string {
-	gorootBin := filepath.Join(runtime.GOROOT(), "bin")
-	env := os.Environ()
-	for i, kv := range env {
-		if strings.HasPrefix(kv, "PATH=") {
-			env[i] = "PATH=" + gorootBin + string(os.PathListSeparator) + strings.TrimPrefix(kv, "PATH=")
-			return env
-		}
+	return packageLoadEnvFrom(os.Environ(), os.Getenv("GOROOT"))
+}
+
+func packageLoadEnvFrom(env []string, goroot string) []string {
+	goroot = strings.TrimSpace(goroot)
+	if goroot == "" {
+		return env
 	}
-	return append(env, "PATH="+gorootBin)
+	gorootBin := filepath.Clean(filepath.Join(goroot, "bin"))
+	out := append([]string(nil), env...)
+	for i, kv := range out {
+		if !strings.HasPrefix(kv, "PATH=") {
+			continue
+		}
+		pathVal := strings.TrimPrefix(kv, "PATH=")
+		for _, entry := range filepath.SplitList(pathVal) {
+			if entry != "" && filepath.Clean(entry) == gorootBin {
+				return out
+			}
+		}
+		if pathVal == "" {
+			out[i] = "PATH=" + gorootBin
+		} else {
+			out[i] = "PATH=" + gorootBin + string(os.PathListSeparator) + pathVal
+		}
+		return out
+	}
+	return append(out, "PATH="+gorootBin)
 }
 
 func extractExportedConsts(pkg *packages.Package, label string) (map[string]constValue, []string) {
