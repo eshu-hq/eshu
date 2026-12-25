@@ -14,8 +14,8 @@
 // and CodeInterprocEvidenceWriter against a live backend and reads each
 // optional property back with `IS NOT NULL`, the predicate readers use.
 //
-// Run it with the containers and flags documented in
-// repo_dependency_source_tool_live_test.go, selecting this test:
+// Run against a live graph container with ESHU_NEO4J_URI and
+// ESHU_LIVE_GRAPH_BACKEND (nornicdb or neo4j) set:
 //
 //	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:28000 go test ./internal/storage/cypher \
 //	  -tags live_nornicdb_answer_truth -run TestLiveSparseWriterRowsLeaveOptionalPropertiesNull -count=1 -v
@@ -167,14 +167,23 @@ func TestLiveSparseWriterRowsLeaveOptionalPropertiesNull(t *testing.T) {
 }
 
 // liveSourceToolGraph is a live Bolt session adapter that satisfies the
-// writer's Executor/GroupExecutor and schema bootstrap interfaces, and
-// retries transient backend errors so a busy container does not flake the
-// proof.
+// writer's Executor/GroupExecutor/CountedWriteExecutor/CountedWriteGroupExecutor
+// and schema bootstrap interfaces, and retries transient backend errors so a
+// busy container does not flake the proof.
 type liveSourceToolGraph struct {
 	driver   neo4jdriver.DriverWithContext
 	database string
 	backend  string
 }
+
+var (
+	_ graph.CypherExecutor                   = (*liveSourceToolGraph)(nil)
+	_ graph.BackendVersionQuerier            = (*liveSourceToolGraph)(nil)
+	_ sourcecypher.Executor                  = (*liveSourceToolGraph)(nil)
+	_ sourcecypher.GroupExecutor             = (*liveSourceToolGraph)(nil)
+	_ sourcecypher.CountedWriteExecutor      = (*liveSourceToolGraph)(nil)
+	_ sourcecypher.CountedWriteGroupExecutor = (*liveSourceToolGraph)(nil)
+)
 
 func openLiveSourceToolGraph(ctx context.Context, t *testing.T) *liveSourceToolGraph {
 	t.Helper()
@@ -245,6 +254,88 @@ func (g *liveSourceToolGraph) ExecuteGroup(ctx context.Context, stmts []sourcecy
 		params = append(params, stmt.Parameters)
 	}
 	return g.withRetry(ctx, func() error { return g.runWrite(ctx, cyphers, params) })
+}
+
+// ExecuteCountedWrite satisfies sourcecypher.CountedWriteExecutor for live
+// backend tests (#10938): run the mutating statement and report its
+// MatchedCountColumn value, failing closed unless exactly one row reports
+// the column — the same strictness as the production runner.
+func (g *liveSourceToolGraph) ExecuteCountedWrite(ctx context.Context, stmt sourcecypher.Statement) (int64, error) {
+	counts, err := g.ExecuteCountedWriteGroup(ctx, []sourcecypher.Statement{stmt})
+	if err != nil {
+		return 0, err
+	}
+	return counts[0], nil
+}
+
+// ExecuteCountedWriteGroup satisfies sourcecypher.CountedWriteGroupExecutor
+// for live backend tests (#10938): one managed write transaction reporting
+// one matched count per statement, aligned with stmts.
+func (g *liveSourceToolGraph) ExecuteCountedWriteGroup(ctx context.Context, stmts []sourcecypher.Statement) ([]int64, error) {
+	if len(stmts) == 0 {
+		return nil, nil
+	}
+	session := g.driver.NewSession(ctx, neo4jdriver.SessionConfig{AccessMode: neo4jdriver.AccessModeWrite, DatabaseName: g.database})
+	defer func() { _ = session.Close(ctx) }()
+
+	rawCounts, err := session.ExecuteWrite(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
+		counts := make([]int64, 0, len(stmts))
+		for _, stmt := range stmts {
+			result, runErr := tx.Run(ctx, stmt.Cypher, stmt.Parameters)
+			if runErr != nil {
+				return nil, runErr
+			}
+			count, collectErr := collectLiveMatchedCount(ctx, result)
+			if collectErr != nil {
+				return nil, collectErr
+			}
+			if _, consumeErr := result.Consume(ctx); consumeErr != nil {
+				return nil, consumeErr
+			}
+			counts = append(counts, count)
+		}
+		return counts, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	counts, ok := rawCounts.([]int64)
+	if !ok {
+		return nil, fmt.Errorf("counted write group returned an unexpected count shape")
+	}
+	return counts, sourcecypher.CountedWriteCounts(stmts, counts)
+}
+
+// collectLiveMatchedCount drains one counted write statement's RETURN rows
+// and returns its MatchedCountColumn value (#10938). A `RETURN count(...)`
+// template yields exactly one row on both supported backends; zero rows or
+// more than one fails the batch closed.
+func collectLiveMatchedCount(ctx context.Context, result neo4jdriver.ResultWithContext) (int64, error) {
+	var count int64
+	rows := 0
+	for result.Next(ctx) {
+		record := result.Record()
+		if record == nil {
+			continue
+		}
+		value, found := record.Get(sourcecypher.MatchedCountColumn)
+		if !found {
+			return 0, fmt.Errorf("counted write statement did not return %q", sourcecypher.MatchedCountColumn)
+		}
+		n, ok := sourcecypher.CountProbeIntValue(value)
+		if !ok {
+			return 0, fmt.Errorf("counted write statement returned a non-integer %q value", sourcecypher.MatchedCountColumn)
+		}
+		count = n
+		rows++
+	}
+	if err := result.Err(); err != nil {
+		return 0, err
+	}
+	if rows != 1 {
+		return 0, fmt.Errorf("counted write statement returned %d rows, want exactly 1", rows)
+	}
+	return count, nil
 }
 
 func (g *liveSourceToolGraph) runWrite(ctx context.Context, cyphers []string, params []map[string]any) error {
