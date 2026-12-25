@@ -17,6 +17,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'go/internal/eshulocal/**'
       - 'go/internal/storage/postgres/**'
       - 'go/go.mod'
       - 'go/go.sum'
@@ -54,7 +55,7 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'live-postgres-migrations') }}
     name: live-postgres-migrations (postgres18)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
 
       - name: Check out code
@@ -87,3 +88,10 @@ jobs:
 
       - name: Run migration proofs on disposable PostgreSQL
         run: bash scripts/run-live-postgres-migrations.sh '${{ github.run_id }}-${{ github.run_attempt }}'
+
+      - name: Run embedded PostgreSQL 18 migration proof
+        env:
+          ESHU_EMBEDDED_POSTGRES_LIVE: "1"
+        run: |
+          cd go
+          go test -v -count=1 -timeout=5m -run '^TestEmbeddedPostgresBootstrapMigrationsLive$' ./internal/eshulocal

@@ -59,9 +59,9 @@ func TestEmbeddedPostgresConfigAvoidsV1LifecycleKeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile(postgres_unix.go) error = %v, want nil", err)
 	}
-	for _, key := range []string{"Port(0)", "Storage(embeddedpostgres.Storage{", "StartTimeout(2 * time.Minute)"} {
+	for _, key := range []string{"Version(embeddedpostgres.V18)", `Locale("C")`, `Encoding("UTF8")`, "Port(0)", "Storage(embeddedpostgres.Storage{", "StartTimeout(2 * time.Minute)"} {
 		if !strings.Contains(string(source), key) {
-			t.Fatalf("postgres_unix.go does not contain %q; v2 requires Port(0) allocation, Storage, and a >= 2m start timeout", key)
+			t.Fatalf("postgres_unix.go does not contain %q; v2 requires V18, Locale(C), Encoding(UTF8), Port(0) allocation, Storage, and a >= 2m start timeout", key)
 		}
 	}
 	// Quoted keys: the prose comment above StartParameters names the same
@@ -495,4 +495,235 @@ func TestReadPostmasterLockFileWithSocketDirUsesUnixPath(t *testing.T) {
 	if want := postgresSocketPath(filepath.Join(root, "sock"), 54321); lock.socketPath != want {
 		t.Fatalf("lock.socketPath = %q, want %q", lock.socketPath, want)
 	}
+}
+
+func TestStartEmbeddedPostgresPreStartPGVersionGuard(t *testing.T) {
+	tests := []struct {
+		name           string
+		writePGVersion bool
+		pgVersion      string
+		wantVersionErr bool
+	}{
+		{
+			name:           "pg 16 fails before start with reset guidance",
+			writePGVersion: true,
+			pgVersion:      "16\n",
+			wantVersionErr: true,
+		},
+		{
+			name:           "pg 17 fails before start with reset guidance",
+			writePGVersion: true,
+			pgVersion:      "17\n",
+			wantVersionErr: true,
+		},
+		{
+			name:           "malformed PG_VERSION fails before start",
+			writePGVersion: true,
+			pgVersion:      "not-a-version\n",
+			wantVersionErr: true,
+		},
+		{
+			name:           "empty PG_VERSION fails before start",
+			writePGVersion: true,
+			pgVersion:      "   \n",
+			wantVersionErr: true,
+		},
+		{
+			name:           "pg 18 proceeds to runtime start",
+			writePGVersion: true,
+			pgVersion:      "18\n",
+			wantVersionErr: false,
+		},
+		{
+			name:           "missing PG_VERSION proceeds to runtime start",
+			writePGVersion: false,
+			wantVersionErr: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			layout := Layout{
+				WorkspaceID: "ws-pg-version",
+				PostgresDir: filepath.Join(root, "postgres"),
+				CacheDir:    filepath.Join(root, "cache"),
+				LogsDir:     filepath.Join(root, "logs"),
+			}
+			dataDir := filepath.Join(layout.PostgresDir, "data")
+			pgVersionPath := filepath.Join(dataDir, "PG_VERSION")
+			if tc.writePGVersion {
+				if err := os.MkdirAll(dataDir, 0o700); err != nil {
+					t.Fatalf("MkdirAll(dataDir) error = %v, want nil", err)
+				}
+				if err := os.WriteFile(pgVersionPath, []byte(tc.pgVersion), 0o600); err != nil {
+					t.Fatalf("WriteFile(PG_VERSION) error = %v, want nil", err)
+				}
+			}
+
+			origNew := newEmbeddedPostgres
+			t.Cleanup(func() { newEmbeddedPostgres = origNew })
+
+			startCalled := false
+			sentinelStartErr := errors.New("start reached")
+			newEmbeddedPostgres = func(embeddedpostgres.Config) embeddedPostgresRuntime {
+				return &stubEmbeddedPostgresRuntime{
+					startFn: func() error {
+						startCalled = true
+						return sentinelStartErr
+					},
+				}
+			}
+
+			_, err := StartEmbeddedPostgres(context.Background(), layout)
+			if tc.wantVersionErr {
+				if !errors.Is(err, ErrIncompatiblePostgresVersion) {
+					t.Fatalf("StartEmbeddedPostgres() error = %v, want ErrIncompatiblePostgresVersion", err)
+				}
+				if startCalled {
+					t.Fatal("runtime.Start() was called despite incompatible PG_VERSION")
+				}
+				if !strings.Contains(err.Error(), dataDir) {
+					t.Fatalf("error = %q, want dataDir %q named in guidance", err.Error(), dataDir)
+				}
+				if !strings.Contains(strings.ToLower(err.Error()), "remove") {
+					t.Fatalf("error = %q, want reset/remove guidance", err.Error())
+				}
+				// Must never auto-delete the existing data directory.
+				if _, statErr := os.Stat(pgVersionPath); statErr != nil {
+					t.Fatalf("Stat(%q) error = %v, want existing dataDir preserved without auto-delete", pgVersionPath, statErr)
+				}
+				return
+			}
+			if !errors.Is(err, sentinelStartErr) {
+				t.Fatalf("StartEmbeddedPostgres() error = %v, want %v", err, sentinelStartErr)
+			}
+			if !startCalled {
+				t.Fatal("runtime.Start() was not called for compatible/fresh dataDir")
+			}
+		})
+	}
+}
+
+func TestStartEmbeddedPostgresCleansUpRuntimeOnPostStartFailure(t *testing.T) {
+	t.Run("ping failure closes runtime before log and falls back to pg_ctl on close error", func(t *testing.T) {
+		root := t.TempDir()
+		layout := Layout{
+			WorkspaceID: "ws-ping-fail",
+			PostgresDir: filepath.Join(root, "postgres"),
+			CacheDir:    filepath.Join(root, "cache"),
+			LogsDir:     filepath.Join(root, "logs"),
+		}
+
+		origNew := newEmbeddedPostgres
+		origOpenLog := openPostgresStartupLogWriter
+		origPing := pingLocalPostgres
+		origPgCtl := pgCtlRunner
+		t.Cleanup(func() {
+			newEmbeddedPostgres = origNew
+			openPostgresStartupLogWriter = origOpenLog
+			pingLocalPostgres = origPing
+			pgCtlRunner = origPgCtl
+		})
+
+		var events []string
+		binariesDir := filepath.Join(root, "binaries")
+		newEmbeddedPostgres = func(embeddedpostgres.Config) embeddedPostgresRuntime {
+			return &stubEmbeddedPostgresRuntime{
+				info: embeddedpostgres.InstanceInfo{
+					Port:        15439,
+					BinariesDir: binariesDir,
+				},
+				closeFn: func() error {
+					events = append(events, "runtime-close")
+					return errors.New("supervisor already gone")
+				},
+			}
+		}
+		openPostgresStartupLogWriter = func(got Layout) (io.Writer, func()) {
+			writer, closeFn := postgresStartupLogWriter(got)
+			return writer, func() {
+				events = append(events, "log-close")
+				closeFn()
+			}
+		}
+		pingErr := errors.New("dial tcp 127.0.0.1:15439: connection refused")
+		pingLocalPostgres = func(context.Context, string) error {
+			return pingErr
+		}
+		var pgCtlBinary string
+		var pgCtlArgs []string
+		pgCtlRunner = func(binary string, args ...string) error {
+			events = append(events, "pg-ctl-stop")
+			pgCtlBinary = binary
+			pgCtlArgs = append([]string(nil), args...)
+			return nil
+		}
+
+		_, err := StartEmbeddedPostgres(context.Background(), layout)
+		if !errors.Is(err, pingErr) {
+			t.Fatalf("StartEmbeddedPostgres() error = %v, want %v", err, pingErr)
+		}
+		if want := []string{"runtime-close", "log-close", "pg-ctl-stop"}; !slices.Equal(events, want) {
+			t.Fatalf("cleanup sequence = %#v, want %#v", events, want)
+		}
+		wantBinary := filepath.Join(binariesDir, "bin", "pg_ctl")
+		if pgCtlBinary != wantBinary {
+			t.Fatalf("pg_ctl binary = %q, want %q", pgCtlBinary, wantBinary)
+		}
+		wantArgs := []string{"-D", filepath.Join(layout.PostgresDir, "data"), "stop", "-m", "fast"}
+		if !slices.Equal(pgCtlArgs, wantArgs) {
+			t.Fatalf("pg_ctl args = %#v, want %#v", pgCtlArgs, wantArgs)
+		}
+	})
+
+	t.Run("missing postmaster.pid closes runtime before log", func(t *testing.T) {
+		root := t.TempDir()
+		layout := Layout{
+			WorkspaceID: "ws-pid-fail",
+			PostgresDir: filepath.Join(root, "postgres"),
+			CacheDir:    filepath.Join(root, "cache"),
+			LogsDir:     filepath.Join(root, "logs"),
+		}
+
+		origNew := newEmbeddedPostgres
+		origOpenLog := openPostgresStartupLogWriter
+		origPing := pingLocalPostgres
+		t.Cleanup(func() {
+			newEmbeddedPostgres = origNew
+			openPostgresStartupLogWriter = origOpenLog
+			pingLocalPostgres = origPing
+		})
+
+		var events []string
+		newEmbeddedPostgres = func(embeddedpostgres.Config) embeddedPostgresRuntime {
+			return &stubEmbeddedPostgresRuntime{
+				info: embeddedpostgres.InstanceInfo{
+					Port: 15439,
+				},
+				closeFn: func() error {
+					events = append(events, "runtime-close")
+					return nil
+				},
+			}
+		}
+		openPostgresStartupLogWriter = func(got Layout) (io.Writer, func()) {
+			writer, closeFn := postgresStartupLogWriter(got)
+			return writer, func() {
+				events = append(events, "log-close")
+				closeFn()
+			}
+		}
+		pingLocalPostgres = func(context.Context, string) error {
+			return nil
+		}
+
+		_, err := StartEmbeddedPostgres(context.Background(), layout)
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("StartEmbeddedPostgres() error = %v, want os.ErrNotExist for missing postmaster.pid", err)
+		}
+		if want := []string{"runtime-close", "log-close"}; !slices.Equal(events, want) {
+			t.Fatalf("cleanup sequence = %#v, want %#v", events, want)
+		}
+	})
 }

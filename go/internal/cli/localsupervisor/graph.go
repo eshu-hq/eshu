@@ -90,7 +90,7 @@ func useProcessLocalNornicDB(getenv func(string) string, embeddedAvailable bool)
 	switch mode := strings.ToLower(strings.TrimSpace(getenv(localNornicDBRuntimeModeEnv))); mode {
 	case "", "embedded":
 		if !embeddedAvailable {
-			return false, fmt.Errorf("embedded NornicDB is not available in this Eshu build; rebuild with -tags nolocalllm or set %s=process", localNornicDBRuntimeModeEnv)
+			return false, embeddedLocalNornicDBUnavailableError()
 		}
 		return false, nil
 	case "process":
@@ -98,6 +98,13 @@ func useProcessLocalNornicDB(getenv func(string) string, embeddedAvailable bool)
 	default:
 		return false, fmt.Errorf("%s must be embedded or process, got %q", localNornicDBRuntimeModeEnv, mode)
 	}
+}
+
+func embeddedLocalNornicDBUnavailableError() error {
+	return fmt.Errorf(
+		"embedded NornicDB is not available in this Eshu build; run with %s=process (after installing NornicDB via `eshu install nornicdb --from <path>`), start MCP without a graph via `eshu mcp start --profile local_lightweight`, or install the local-service binaries from a checkout with `./scripts/install-local-binaries.sh`",
+		localNornicDBRuntimeModeEnv,
+	)
 }
 
 func generateLocalGraphPassword() (string, error) {

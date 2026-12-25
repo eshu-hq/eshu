@@ -111,7 +111,7 @@ func resolveOrphanPgCtl(dataDir string) (string, error) {
 // findV2CachedPgCtl locates pg_ctl inside the upstream v2 download cache for a
 // standard BuildLayout data directory (<layoutRoot>/postgres/data). The cache
 // shape is <layoutRoot>/cache/embedded-postgres/<entry>/<asset>/bin/pg_ctl,
-// where asset directories look like postgresql-16.15.1-<target>. A candidate
+// where asset directories look like postgresql-18.6.1-<target>. A candidate
 // counts only with a sibling .complete marker in the entry directory and an
 // asset whose major version matches <dataDir>/PG_VERSION. Data directories
 // under a custom CacheDir override do not resolve here and fall back to PATH;

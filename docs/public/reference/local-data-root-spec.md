@@ -63,7 +63,7 @@ repository selections for the local child ingester.
 
 `postgres/binaries/` is a legacy v1 checkout, left untouched so a workspace can
 still downgrade; the running server resolves `pg_ctl` from it only when it
-exists. Upstream v2 downloads PostgreSQL 16.15.1 bundles into
+exists. Upstream v2 downloads PostgreSQL 18.6.1 bundles into
 `cache/embedded-postgres/<entry>/<asset>/`, marked with a sibling `.complete`
 file per entry. That cache survives authoritative resets. The legacy
 `cache/embedded-postgres/embedded-postgres-binaries.txz` bundle no longer

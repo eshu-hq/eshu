@@ -143,6 +143,7 @@ gates:
     tier: ci-heavy
     blocking: true
     triggers:
+      - "go/internal/eshulocal/**"
       - "go/internal/storage/postgres/**"
       - "go/go.mod"
       - "go/go.sum"

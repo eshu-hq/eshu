@@ -220,7 +220,7 @@ func TestStopEmbeddedPostgresPrefersV2CacheOverPATH(t *testing.T) {
 		pgCtlRunner = originalRunner
 	}()
 
-	dataDir, wantBinary := v2CacheFixture(t, "16", "postgresql-16.15.1-aarch64-unknown-linux-gnu", true)
+	dataDir, wantBinary := v2CacheFixture(t, "18", "postgresql-18.6.1-aarch64-unknown-linux-gnu", true)
 	pgCtlLookPath = func(file string) (string, error) {
 		t.Fatal("LookPath() should not be called when the v2 cache holds a marked, version-matched pg_ctl")
 		return "", nil
@@ -239,6 +239,33 @@ func TestStopEmbeddedPostgresPrefersV2CacheOverPATH(t *testing.T) {
 	}
 }
 
+func TestStopEmbeddedPostgresStillReclaimsLegacyPG16Cache(t *testing.T) {
+	originalLookPath := pgCtlLookPath
+	originalRunner := pgCtlRunner
+	defer func() {
+		pgCtlLookPath = originalLookPath
+		pgCtlRunner = originalRunner
+	}()
+
+	dataDir, wantBinary := v2CacheFixture(t, "16", "postgresql-16.15.1-aarch64-unknown-linux-gnu", true)
+	pgCtlLookPath = func(file string) (string, error) {
+		t.Fatal("LookPath() should not be called when the v2 cache holds a marked PG16 pg_ctl for a PG16 orphan")
+		return "", nil
+	}
+	var gotBinary string
+	pgCtlRunner = func(binary string, args ...string) error {
+		gotBinary = binary
+		return nil
+	}
+
+	if err := StopEmbeddedPostgres(dataDir); err != nil {
+		t.Fatalf("StopEmbeddedPostgres() error = %v, want nil", err)
+	}
+	if gotBinary != wantBinary {
+		t.Fatalf("runner binary = %q, want legacy v2 cache %q", gotBinary, wantBinary)
+	}
+}
+
 func TestStopEmbeddedPostgresSkipsUnmarkedV2Cache(t *testing.T) {
 	originalLookPath := pgCtlLookPath
 	originalRunner := pgCtlRunner
@@ -247,7 +274,7 @@ func TestStopEmbeddedPostgresSkipsUnmarkedV2Cache(t *testing.T) {
 		pgCtlRunner = originalRunner
 	}()
 
-	dataDir, _ := v2CacheFixture(t, "16", "postgresql-16.15.1-aarch64-unknown-linux-gnu", false)
+	dataDir, _ := v2CacheFixture(t, "18", "postgresql-18.6.1-aarch64-unknown-linux-gnu", false)
 	pgCtlLookPath = func(file string) (string, error) {
 		if file != "pg_ctl" {
 			t.Fatalf("LookPath() file = %q, want %q", file, "pg_ctl")
@@ -276,7 +303,7 @@ func TestStopEmbeddedPostgresSkipsMajorVersionMismatch(t *testing.T) {
 		pgCtlRunner = originalRunner
 	}()
 
-	dataDir, _ := v2CacheFixture(t, "15", "postgresql-16.15.1-aarch64-unknown-linux-gnu", true)
+	dataDir, _ := v2CacheFixture(t, "16", "postgresql-18.6.1-aarch64-unknown-linux-gnu", true)
 	pgCtlLookPath = func(string) (string, error) { return "/tmp/pg_ctl", nil }
 	var gotBinary string
 	pgCtlRunner = func(binary string, args ...string) error {
