@@ -4,6 +4,11 @@ tests:
     class: postgres_ci
     reason: "#8779 review F3 disposable PostgreSQL proof that the bootstrap-index projector retires a delta whose union base is missing through the delta-baseline fence like the projector service does: the delta generation is superseded with the projector_delta_base_missing class and the scope gets a reindex watermark, instead of a generic Fail retry; isolated bootstrapped schema per test; wall time is logged, not gated"
     runner: live-postgres-readiness
+  - file: go/cmd/derived-planner/main_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#13294 live PostgreSQL contract proof for eshu-derived-planner: NVD baseline pause/resume control round-trip, rolling cursor reads, plan-row recording without touching workflow_work_items, and workflow.v1 HTTP submission through ClaimPlaneClient"
+    runner: live-postgres-readiness
   - file: go/cmd/ifa/enqueue_advisory_groups_supports_live_test.go
     tag: ~
     class: postgres_ci

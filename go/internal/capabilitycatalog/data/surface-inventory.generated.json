@@ -2840,6 +2840,11 @@
     },
     {
       "category": "command",
+      "name": "derived-planner",
+      "readiness": "implemented"
+    },
+    {
+      "category": "command",
       "name": "docs-cli-env-refs",
       "readiness": "implemented"
     },
