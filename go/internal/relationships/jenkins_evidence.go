@@ -4,6 +4,7 @@
 package relationships
 
 import (
+	"maps"
 	"regexp"
 	"strings"
 )
@@ -103,11 +104,7 @@ func cloneDetails(details map[string]any) map[string]any {
 	if len(details) == 0 {
 		return map[string]any{}
 	}
-	cloned := make(map[string]any, len(details))
-	for key, value := range details {
-		cloned[key] = value
-	}
-	return cloned
+	return maps.Clone(details)
 }
 
 func jenkinsSharedLibraries(parsedFileData map[string]any) []string {

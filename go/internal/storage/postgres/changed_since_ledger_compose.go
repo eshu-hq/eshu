@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"bytes"
+	"cmp"
 	"database/sql"
 	"sort"
 
@@ -105,10 +106,7 @@ func composeLedgerTouches(deltasByLink [][]ledgerDelta) map[string]*ledgerTouch 
 }
 
 func firstString(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
+	return cmp.Or(a, b)
 }
 
 // composeLedgerEntries reduces touches to end-to-end entries plus the keys

@@ -6,6 +6,7 @@ package graph
 import (
 	"context"
 	"fmt"
+	"maps"
 )
 
 // Record captures one source-local graph write candidate.
@@ -94,14 +95,5 @@ func (w *MemoryWriter) Write(_ context.Context, materialization Materialization)
 }
 
 func cloneStringMap(input map[string]string) map[string]string {
-	if input == nil {
-		return nil
-	}
-
-	cloned := make(map[string]string, len(input))
-	for key, value := range input {
-		cloned[key] = value
-	}
-
-	return cloned
+	return maps.Clone(input)
 }

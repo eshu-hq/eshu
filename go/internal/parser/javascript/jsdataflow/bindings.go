@@ -4,6 +4,7 @@
 package jsdataflow
 
 import (
+	"slices"
 	"strings"
 
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
@@ -237,7 +238,7 @@ func cloneParts(parts []string) []string {
 	if len(parts) == 0 {
 		return nil
 	}
-	return append([]string{}, parts...)
+	return slices.Clone(parts)
 }
 
 func appendPathPart(parts []string, part string) []string {

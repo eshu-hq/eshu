@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"sort"
 )
 
@@ -164,14 +165,7 @@ func (o CanonicalOptions) Clone() CanonicalOptions {
 // cloneStringMap returns an independent copy of m, preserving nil so a cloned
 // option set is behaviorally identical to its source.
 func cloneStringMap(m map[string]string) map[string]string {
-	if m == nil {
-		return nil
-	}
-	out := make(map[string]string, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
-	return out
+	return maps.Clone(m)
 }
 
 // Canonicalize decodes data as JSON and returns its canonical serialization

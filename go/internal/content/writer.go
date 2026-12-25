@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -210,16 +212,7 @@ func (w *MemoryWriter) Write(_ context.Context, materialization Materialization)
 }
 
 func cloneStringMap(input map[string]string) map[string]string {
-	if input == nil {
-		return nil
-	}
-
-	cloned := make(map[string]string, len(input))
-	for key, value := range input {
-		cloned[key] = value
-	}
-
-	return cloned
+	return maps.Clone(input)
 }
 
 // CanonicalEntityID returns a stable content-entity identifier.
@@ -285,10 +278,10 @@ func cloneAnySlice(input []any) []any {
 }
 
 func cloneStringSlice(input []string) []string {
-	if input == nil {
+	if len(input) == 0 {
 		return nil
 	}
-	return append([]string(nil), input...)
+	return slices.Clone(input)
 }
 
 func cloneAnyValue(value any) any {

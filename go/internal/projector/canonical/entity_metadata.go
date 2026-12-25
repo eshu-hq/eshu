@@ -3,6 +3,8 @@
 
 package canonical
 
+import "slices"
+
 func cloneAnyMap(input map[string]any) map[string]any {
 	if input == nil {
 		return nil
@@ -28,10 +30,10 @@ func cloneAnySlice(input []any) []any {
 }
 
 func cloneStringSlice(input []string) []string {
-	if input == nil {
+	if len(input) == 0 {
 		return nil
 	}
-	return append([]string(nil), input...)
+	return slices.Clone(input)
 }
 
 func cloneAnyValue(value any) any {

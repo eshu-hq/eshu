@@ -4,6 +4,7 @@
 package relationships
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -438,8 +439,5 @@ func sortedKeys(m map[string]struct{}) []string {
 }
 
 func coalesce(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
+	return cmp.Or(a, b)
 }
