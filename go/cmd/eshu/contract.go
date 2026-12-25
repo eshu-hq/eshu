@@ -3,7 +3,11 @@
 
 package main
 
-import "fmt"
+import (
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/cli/apierr"
+)
 
 type commandExitError struct {
 	message string
@@ -21,21 +25,48 @@ func (e commandExitError) ExitCode() int {
 	return e.code
 }
 
-func removedCommandError(command, guidance string) error {
-	printError(fmt.Sprintf("%q has been removed from the supported Go CLI contract.", command))
-	if guidance != "" {
-		fmt.Println(guidance)
+// traceExitCode maps canonical Eshu API envelope error codes to deterministic
+// process exit codes for component API commands and the #8874 wire-parity
+// contract.
+func traceExitCode(code string) int {
+	switch strings.TrimSpace(code) {
+	case "ambiguous":
+		return 3
+	case "index_building", "stale":
+		return 4
+	case "capability_degraded", "partial":
+		return 5
+	case "unsupported_capability":
+		return 6
+	case "invalid_argument", "not_found", "scope_not_found":
+		return 2
+	default:
+		return 1
 	}
-	return fmt.Errorf("%s removed from supported Go CLI contract", command)
 }
 
-// The bool envelope reader (traceBool) lived here until the component family
-// moved to go/internal/cli/component (#6139) and took its last caller in this
-// package with it -- the change families' callers had already left with
-// #6126. Its three surviving copies are boolValue in
-// go/internal/cli/change/envelope.go, go/internal/cli/freshness/values.go,
-// and go/internal/cli/component/values.go; TestEnvelopeReaderParity pins
-// those three to each other. It pins the other readers the same way, across
-// the internal/cli copies that declare them. None of them is declared in
-// trace.go any more: the trace extraction (#6059) removed the last of the
-// originals from this package.
+// traceErrorCodeFromTransport classifies a failed API call for component API
+// commands through the apierr.HTTPStatusError boundary.
+func traceErrorCodeFromTransport(err error) string {
+	if err != nil && strings.Contains(err.Error(), "connection refused") {
+		return "backend_unavailable"
+	}
+	if err != nil && strings.Contains(err.Error(), "request failed") {
+		return "backend_unavailable"
+	}
+	if status, ok := apierr.StatusCode(err); ok {
+		switch status {
+		case 400:
+			return "invalid_argument"
+		case 404:
+			return "not_found"
+		case 501:
+			return "unsupported_capability"
+		case 503:
+			return "backend_unavailable"
+		default:
+			return "api_error"
+		}
+	}
+	return "api_error"
+}

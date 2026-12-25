@@ -14,18 +14,14 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
-	"github.com/eshu-hq/eshu/go/internal/cli/demo"
 	"github.com/eshu-hq/eshu/go/internal/cli/graphinstall"
 	"github.com/spf13/cobra"
 )
 
-// cliContractRecordRel is the #8874 CLI-contract extraction record,
-// relative to the repository root. It resolves the three open questions
-// the census (cli_extraction_inventory.md, pinned by #9361) carried as
-// NOT_CHECKED: the oldest/newest supported core<->CLI version pairs plus
-// credential handling, the demo Compose overlay and manifest distribution
-// to an installed eshu-cli, and the name/versioning/discovery of the
-// future core local-host entrypoint for graph/watch.
+// cliContractRecordRel is the #8874/#9671 CLI-contract record, relative to
+// the repository root. It records the core<->CLI compatibility matrix,
+// credential handling, demo asset split, retained local-host boundary, and
+// install filesystem/fail-closed source policy after the Wave 2A cutover.
 //
 // The record lives in testdata beside this test (#10978: no gate may
 // require a committed input under docs/internal/evidence/). The path
@@ -45,15 +41,19 @@ var cliContractRecordMustName = []string{
 	"eshu-deploy",
 	"#8874",
 	"#9361",
-	"planned",
+	"#9671",
+	"cutover-complete",
 	"NOT_CHECKED",
 	"## Compatibility matrix",
-	"oldest",
-	"newest",
+	"Oldest",
+	"Newest",
 	"ESHU_API_KEY",
 	"ESHU_MCP_TOKEN",
 	"ESHU_COMPONENT_CORE_VERSION",
 	"ESHU_DEMO_COMPOSE_FILE",
+	"docker-compose.demo.yaml",
+	"specs/demo-first-answers.v1.yaml",
+	"eshu-demo",
 	"local-host",
 	"buildinfo.AppVersion()",
 	"traceExitCode",
@@ -93,29 +93,14 @@ func TestCLIContractRecordNamesAnchors(t *testing.T) {
 			t.Errorf("contract record %s does not name %q", cliContractRecordRel, want)
 		}
 	}
-}
-
-// TestCLIContractPinsDemoSeam binds the record's demo figures to the tree
-// constants, so rotating a figure in either direction fails instead of
-// silently describing an overlay the CLI no longer resolves.
-func TestCLIContractPinsDemoSeam(t *testing.T) {
-	t.Parallel()
-	text := readCLIContractRecord(t)
-	for _, want := range []string{
-		fmt.Sprintf("`%s`", demo.DefaultProject),
-		fmt.Sprintf("`%s`", demo.ComposeFileName),
-		fmt.Sprintf("`%s`", demo.ManifestPath),
-		fmt.Sprintf("`%s`", demo.EnvComposeFile),
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("contract record %s does not pin demo figure %s", cliContractRecordRel, want)
-		}
+	if strings.Contains(text, "holds a README only") {
+		t.Errorf("contract record %s still claims eshu-cli holds a README only; destination is populated and cut over (#11314/#9671)", cliContractRecordRel)
 	}
 }
 
 // TestCLIContractPinsWireParity binds the record's wire figures to the
 // tree: the envelope MIME the CLI negotiates and the shared exit-code
-// table the destination must preserve byte for byte on day one.
+// table retained in contract.go.
 func TestCLIContractPinsWireParity(t *testing.T) {
 	t.Parallel()
 	text := readCLIContractRecord(t)
@@ -167,32 +152,6 @@ func TestCLIContractSendsBearerCredential(t *testing.T) {
 	}
 }
 
-// TestCLIContractResolvesDemoComposeSeam pins the cross-repo seam
-// semantics the record promises an installed eshu-cli: an explicit
-// ESHU_DEMO_COMPOSE_FILE override wins, and a checkout without the overlay
-// fails with guidance that names the variable.
-func TestCLIContractResolvesDemoComposeSeam(t *testing.T) {
-	t.Parallel()
-
-	const override = "/opt/eshu/demo/docker-compose.demo.yaml"
-	if got, err := demo.ResolveComposeFile(t.TempDir(), func(key string) string {
-		if key == demo.EnvComposeFile {
-			return override
-		}
-		return ""
-	}); err != nil || got != override {
-		t.Fatalf("ResolveComposeFile(override) = %q, %v; want %q, nil", got, err, override)
-	}
-
-	_, err := demo.ResolveComposeFile(t.TempDir(), func(string) string { return "" })
-	if err == nil {
-		t.Fatal("ResolveComposeFile(bare temp dir) error = nil, want missing-overlay guidance")
-	}
-	if !strings.Contains(err.Error(), demo.EnvComposeFile) {
-		t.Errorf("ResolveComposeFile error = %q, want guidance naming %s", err, demo.EnvComposeFile)
-	}
-}
-
 // TestCLIContractKeepsLocalHostInternal pins the entrypoint boundary the
 // record keeps out of the cross-repo contract: local-host stays hidden with
 // exactly the watch and mcp-stdio subcommands the retained graph/watch
@@ -223,9 +182,9 @@ func TestCLIContractKeepsLocalHostInternal(t *testing.T) {
 	}
 }
 
-// TestCLIContractPinsVersionReporting pins the version basis the v0 matrix
-// converges on: the CLI reports buildinfo.AppVersion(), so a same-tree CLI
-// and core build always form the single tested pair.
+// TestCLIContractPinsVersionReporting pins the version basis: the CLI reports
+// buildinfo.AppVersion(), so a same-tree CLI and core build always report a
+// non-empty version.
 func TestCLIContractPinsVersionReporting(t *testing.T) {
 	t.Parallel()
 	if got := buildinfo.AppVersion(); got == "" {
@@ -234,11 +193,9 @@ func TestCLIContractPinsVersionReporting(t *testing.T) {
 }
 
 // TestCLIContractRecordsInstallFilesystemSeam pins the install extraction
-// conditions the census (cli_extraction_inventory.md) carries for
-// `install nornicdb`: the managed-home path, binary name, manifest path,
-// and the caller-supplied version-reader boundary the destination must
-// preserve so an installed eshu-cli verifies binaries against the same
-// home the core supervisor reads.
+// conditions for `install nornicdb`: the managed-home path, binary name,
+// manifest path, and the caller-supplied version-reader boundary so
+// `eshu-cli` and core verify binaries against the same home.
 func TestCLIContractRecordsInstallFilesystemSeam(t *testing.T) {
 	t.Parallel()
 	text := readCLIContractRecord(t)
@@ -260,12 +217,11 @@ func TestCLIContractRecordsInstallFilesystemSeam(t *testing.T) {
 }
 
 // TestCLIContractPinsInstallFailClosedPolicy pins the fail-closed source
-// policy the record promises moves unchanged: remote HTTP/HTTPS sources
-// require --sha256, and --full with --from is rejected. The record names
-// the exact guard strings, and this test drives the real guards so a
-// silent fail-open regression fails here instead of shipping to the
-// destination. The remote drive fails in normalizeInstallSHA256 before
-// any materialize, download, or filesystem write.
+// policy: remote HTTP/HTTPS sources require --sha256, and --full with --from
+// is rejected. The record names the exact guard strings, and this test drives
+// the real guards so a silent fail-open regression fails here. The remote
+// drive fails in normalizeInstallSHA256 before any materialize, download, or
+// filesystem write.
 func TestCLIContractPinsInstallFailClosedPolicy(t *testing.T) {
 	t.Parallel()
 	text := readCLIContractRecord(t)

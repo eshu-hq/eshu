@@ -90,13 +90,13 @@ rows:
       api: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestBuildSupplyChainImpactExplanationUsesEvidenceDerivedDependencyChainForMissingEvidence|TestBuildSupplyChainImpactExplanationReturnsRuntimePathAndMissingHops)$' -count=1"}
       mcp: {ref: "go test ./internal/apicontract/toolcatalog -run '^(TestResolveEvidenceContinuityTools)$' -count=1"}
     empty_states:
-      no_provider: {ref: "go test ./cmd/eshu -run '^(TestRunVulnScanRepoSurfacesServerNotConfiguredReadiness)$' -count=1"}
+      no_provider: {ref: "satellite:eshu-hq/eshu-cli:go test ./cmd/eshu -run '^(TestRunVulnScanRepoSurfacesServerNotConfiguredReadiness)$' -count=1"}
       no_collector: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestSupplyChainExplainImpactNoEvidenceSurfacesUnsupportedEcosystem)$' -count=1"}
       empty: {ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestSupplyChainExplainImpactNoEvidenceResponse)$' -count=1"}
     negative_cases:
       - {case: empty_evidence, ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestSupplyChainExplainImpactNoEvidenceResponse)$' -count=1"}
       - {case: missing_evidence, ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestBuildSupplyChainImpactExplanationUsesEvidenceDerivedDependencyChainForMissingEvidence)$' -count=1"}
-      - {case: stale_evidence, ref: "go test ./cmd/eshu -run '^(TestRunVulnScanRepoScopedModeFailsClosedOnStaleAdvisoryCache)$' -count=1"}
+      - {case: stale_evidence, ref: "satellite:eshu-hq/eshu-cli:go test ./cmd/eshu -run '^(TestRunVulnScanRepoScopedModeFailsClosedOnStaleAdvisoryCache)$' -count=1"}
       - {case: truncated_evidence, ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestSupplyChainExplainImpactRequiresBoundedInput)$' -count=1"}
       - {case: inaccessible_evidence, ref: "satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestSupplyChainExplainImpactNoEvidenceSurfacesPermissionHiddenSourceState)$' -count=1"}
     properties: *required_properties

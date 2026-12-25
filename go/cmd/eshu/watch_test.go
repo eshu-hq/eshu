@@ -90,33 +90,6 @@ func TestRunWatchUsesExplicitWorkspaceRootFlag(t *testing.T) {
 	}
 }
 
-func TestRunWorkspaceWatchUsesWorkspaceArgumentAsExplicitRoot(t *testing.T) {
-	workspaceRoot := t.TempDir()
-
-	restore, calls := stubWatchRuntime()
-	defer restore()
-
-	wantExecErr := errors.New("exec sentinel")
-	calls.executable = func() (string, error) { return "/tmp/eshu", nil }
-	calls.exec = func(binary string, args []string, env []string) error {
-		calls.binary = binary
-		calls.args = append([]string(nil), args...)
-		return wantExecErr
-	}
-
-	cmd := newWatchTestCommand()
-	err := runWorkspaceWatch(cmd, []string{workspaceRoot})
-	if !errors.Is(err, wantExecErr) {
-		t.Fatalf("runWorkspaceWatch() error = %v, want %v", err, wantExecErr)
-	}
-
-	wantWorkspaceRoot := mustEvalSymlinks(t, workspaceRoot)
-	wantArgs := []string{"eshu", "local-host", "watch", wantWorkspaceRoot}
-	if !reflect.DeepEqual(calls.args, wantArgs) {
-		t.Fatalf("exec args = %#v, want %#v", calls.args, wantArgs)
-	}
-}
-
 func TestRunWatchReturnsFriendlyErrorWhenExecutableMissing(t *testing.T) {
 	restore, calls := stubWatchRuntime()
 	defer restore()

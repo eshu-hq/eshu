@@ -23,8 +23,9 @@ and writing the `.env` file, normalizing a backend name into the three keys
 the runtime reads, and turning registry findings into a report. It does not
 own process wiring: reading cobra flags, resolving cobra output streams,
 calling `os.Environ`, reading the reset confirmation from stdin, or mapping a
-result to an exit code. Those stay in `go/cmd/eshu/config_cmd.go`, the cobra `RunE` wrappers, because
-`go/cmd/eshu` is `package main` and nothing can import it.
+result to an exit code. The `eshu config` user subcommand moved to
+`eshu-hq/eshu-cli` (`#9671`); `go/cmd/eshu/client.go` retains `ResolveValue`
+for core admin and component API clients.
 
 `Home` is the only function here that reads the process environment, and it
 reads two things: `ESHU_HOME`, and the platform's home variable by way of
@@ -133,8 +134,7 @@ returned errors the wrapper prints.
 
 ## Related docs
 
-- `go/cmd/eshu/config_cmd.go` -- the cobra wrappers; read these to see which
-  half of the command lives where
+- `go/cmd/eshu/client.go` -- core API client config resolution
 - `go/internal/envregistry/README.md` -- the `ESHU_*` registry
   `ValidateEnv` checks against
 - `docs/public/reference/env-registry.md` -- the index of the committed

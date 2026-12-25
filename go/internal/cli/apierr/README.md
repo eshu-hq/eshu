@@ -83,5 +83,3 @@ instrument. The commands that call it own their own operator-facing output.
 
 - `go/cmd/eshu/client.go` — the concrete `apiHTTPError` and the compile-time
   assertion binding it to `HTTPStatusError`
-- `go/internal/cli/servicereport/README.md` — the same "package main cannot be
-  imported" split, applied to a whole command family

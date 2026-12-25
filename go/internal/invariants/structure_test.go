@@ -159,6 +159,36 @@ var retiredQuerySurfaceDirs = []string{
 
 var retiredQuerySurfaceImportPrefixes = retiredImportPrefixes(retiredQuerySurfaceDirs)
 
+var retiredSupersededCLIDirs = []string{
+	"go/internal/cli/answerqualityscorecard",
+	"go/internal/cli/assistantguidance",
+	"go/internal/cli/change",
+	"go/internal/cli/compparity",
+	"go/internal/cli/demo",
+	"go/internal/cli/doctor",
+	"go/internal/cli/entitymap",
+	"go/internal/cli/evbundle",
+	"go/internal/cli/evidpacket",
+	"go/internal/cli/evidredact",
+	"go/internal/cli/firstrun",
+	"go/internal/cli/firstrunbench",
+	"go/internal/cli/freshness",
+	"go/internal/cli/hookpreflight",
+	"go/internal/cli/hosted",
+	"go/internal/cli/investigation",
+	"go/internal/cli/mcpsetup",
+	"go/internal/cli/opdigest",
+	"go/internal/cli/playbooks",
+	"go/internal/cli/report",
+	"go/internal/cli/reposelector",
+	"go/internal/cli/scan",
+	"go/internal/cli/servicereport",
+	"go/internal/cli/trace",
+	"go/internal/cli/vulnscan",
+}
+
+var retiredSupersededCLIImportPrefixes = retiredImportPrefixes(retiredSupersededCLIDirs)
+
 func retiredImportPrefixes(dirs []string) []string {
 	out := make([]string, len(dirs))
 	for i, rel := range dirs {
@@ -408,6 +438,41 @@ func TestQuerySurfaceRetired(t *testing.T) {
 			for _, prefix := range retiredQuerySurfaceImportPrefixes {
 				if value == prefix || strings.HasPrefix(value, prefix+"/") {
 					t.Errorf("%s imports retired %s (#13261)", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
+				}
+			}
+		}
+	}
+}
+
+// TestSupersededCLIRetired pins the #9671 Wave 2A retirement: every
+// user-facing CLI support package listed in retiredSupersededCLIDirs moved to
+// eshu-hq/eshu-cli and is deleted from core, and no Go file under go/ imports
+// any prefix in retiredSupersededCLIImportPrefixes.
+func TestSupersededCLIRetired(t *testing.T) {
+	t.Parallel()
+	for _, rel := range retiredSupersededCLIDirs {
+		if _, err := os.Stat(filepath.Join(repoRoot, filepath.FromSlash(rel))); !os.IsNotExist(err) {
+			t.Errorf("%s still exists (stat err=%v); retired to eshu-cli in #9671", rel, err)
+		}
+	}
+	files, err := walkGoFiles(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, file := range files {
+		parsed, err := parser.ParseFile(fset, file.disk, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("parse %s: %v", file.repoRel, err)
+		}
+		for _, spec := range parsed.Imports {
+			value, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				t.Fatalf("%s: %v", file.repoRel, err)
+			}
+			for _, prefix := range retiredSupersededCLIImportPrefixes {
+				if value == prefix || strings.HasPrefix(value, prefix+"/") {
+					t.Errorf("%s imports retired %s (#9671)", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
 				}
 			}
 		}

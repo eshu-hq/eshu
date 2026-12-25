@@ -89,8 +89,8 @@ func TestEmbeddedPostgresConfigAvoidsV1LifecycleKeys(t *testing.T) {
 //     eshu-ingester as supervised children, and StartMCPSession starts one
 //     session eshu-api per MCP session (the satellite eshu-mcp-server
 //     holds no pool; it reads through the session API).
-//   - cmd/eshu/gotchas-read-surface-commands.md documents `eshu vuln-scan repo`
-//     attaching to a running owner and launching eshu-api plus
+//   - external CLI workflows (such as `eshu vuln-scan repo` in eshu-cli) may
+//     attach to a running owner and launch a short-lived eshu-api plus
 //     eshu-bootstrap-index against that owner's Postgres.
 func TestLocalPostgresPoolHoldersCoverEveryLocalProcessThatOpensAPool(t *testing.T) {
 	t.Parallel()

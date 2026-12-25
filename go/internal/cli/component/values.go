@@ -11,24 +11,10 @@ import "strings"
 // missing or holds a different type, which is what lets a renderer print a
 // partial row instead of panicking on a server-side shape change.
 //
-// They were forked from go/cmd/eshu's traceMap / traceSlice / traceString /
-// traceInt, which could not be imported (package main) and which are gone
-// now: the component (#6139) and trace (#6059) extractions removed their last
-// cmd/eshu callers, and the originals with them. They are not the only
-// copies: sets with these same names live in
-// go/internal/cli/change/envelope.go, go/internal/cli/freshness/values.go,
-// and go/internal/cli/trace/value.go (which carries no boolValue), with the
-// entitymap family keeping a differently named set (without the bool reader)
-// in go/internal/cli/entitymap/values.go. Copying is deliberate rather than a
-// shared helper package: the reading shape is four lines and the coupling
-// would not be.
-//
-// An edit to any one set belongs in every set that has the reader you
-// touched. TestEnvelopeReaderParity in go/cmd/eshu compares each reader
-// across only the copies that reader has and goes red when one drifts, which
-// is the part a comment on its own cannot do;
-// TestEntityMapValueReadersAreTokenIdenticalToTraceHelpers pins the entitymap
-// set.
+// They were forked from go/cmd/eshu's legacy traceMap / traceSlice /
+// traceString / traceInt helpers during the #6139 component extraction. The
+// sibling read-only CLI packages moved to eshu-hq/eshu-cli in #9671, leaving
+// this package as the sole surviving in-tree copy.
 
 // mapValue returns parent[key] when it holds a JSON object, else nil.
 func mapValue(parent map[string]any, key string) map[string]any {
@@ -104,12 +90,7 @@ func boolValue(parent map[string]any, key string) bool {
 }
 
 // stringsValue coerces a decoded JSON array into its non-empty trimmed string
-// elements. It was forked from go/cmd/eshu's traceStrings, which left with
-// its last caller; its sibling copies are stringsValue in
-// go/internal/cli/trace/value.go and stringList in
-// go/internal/cli/entitymap/values.go. The strings role of
-// TestEnvelopeReaderParity in go/cmd/eshu compares this copy and trace's and
-// goes red when one drifts.
+// elements.
 func stringsValue(value any) []string {
 	switch typed := value.(type) {
 	case []string:

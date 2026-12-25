@@ -66,7 +66,7 @@ owner follow-up; this module syncs them once the registry owns them.
 
 `mcp setup` snippet generation needs no published shape and no remote call:
 it renders the config file from the setup request and platform alone
-(`go/internal/cli/mcpsetup/snippet.go` takes no tool definitions). The
+(`eshu-hq/eshu-cli`'s `mcpsetup` snippet renderer takes no tool definitions). The
 `--verify` tools-visible stage needs only the tool count, which a thin client
 serves from a remote `tools/list` response decoded into `ToolDefinition`
 instead of the in-process catalog. The shape is published for that decode;

@@ -4,7 +4,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -12,9 +11,7 @@ import (
 	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
 	"github.com/eshu-hq/eshu/go/internal/cli/localsupervisor"
 	"github.com/eshu-hq/eshu/go/internal/cli/procexec"
-	"github.com/eshu-hq/eshu/go/internal/cli/servicereport"
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
-	"github.com/eshu-hq/eshu/go/internal/serviceintel"
 	"github.com/spf13/cobra"
 )
 
@@ -52,20 +49,6 @@ func init() {
 	mcpStartCmd.Flags().String("profile", "", "Runtime profile for a new local owner: local_authoritative (default; embedded NornicDB graph for call-graph and Cypher answers) or local_lightweight (Postgres only, no graph). For a Neo4j-backed authoritative owner, set ESHU_QUERY_PROFILE and ESHU_GRAPH_BACKEND instead.")
 	mcpCmd.AddCommand(mcpStartCmd)
 
-	// mcp setup
-	mcpCmd.AddCommand(newMCPSetupCmd())
-
-	// mcp tools
-	mcpToolsCmd := &cobra.Command{
-		Use:   "tools",
-		Short: "List available MCP tools",
-		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Println("MCP tools are served by the Go MCP server.")
-			fmt.Println("Start the server with 'eshu mcp start' and connect via your IDE.")
-		},
-	}
-	mcpCmd.AddCommand(mcpToolsCmd)
-
 	// api start
 	apiStartCmd := &cobra.Command{
 		Use:   "start",
@@ -85,18 +68,6 @@ func init() {
 	serveStartCmd.Flags().String("host", "0.0.0.0", "Host to bind")
 	serveStartCmd.Flags().IntP("port", "p", 8080, "Port for the combined service")
 	serveCmd.AddCommand(serveStartCmd)
-
-	// Shortcut: eshu m -> mcp setup
-	rootCmd.AddCommand(newMCPSetupAliasCmd())
-
-	// Shortcut: eshu start -> mcp start (deprecated)
-	startAlias := &cobra.Command{
-		Use:        "start",
-		Short:      "Deprecated: use 'eshu mcp start' instead",
-		Deprecated: "use 'eshu mcp start' instead",
-		RunE:       runMCPStart,
-	}
-	rootCmd.AddCommand(startAlias)
 }
 
 // runAttachedMCPHTTP spawns a session eshu-api plus the satellite MCP server
@@ -284,74 +255,4 @@ func runServeStart(cmd *cobra.Command, args []string) error {
 	}
 	fmt.Printf("Starting Eshu service (HTTP API + MCP) on %s...\n", addr)
 	return procexec.Exec(binary, []string{serviceAPIBinary, "--addr=" + addr}, procexec.Environ()) // #nosec G204 -- binary is LookPath("eshu-api"); args literal
-}
-
-func init() {
-	rootCmd.AddCommand(newServiceReportCommand())
-}
-
-// newServiceReportCommand builds the offline service intelligence report
-// renderer. It composes an operator-ready report from a captured
-// get_service_story response without running an LLM interpretation path.
-func newServiceReportCommand() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "service-report",
-		Short: "Compose a service intelligence report from a captured service-story response",
-		Long: `service-report composes an operator-ready service intelligence report from a
-captured get_service_story response.
-
-It reads JSON from --from or stdin. The input is the response from the service
-story route (the standard {"data": ..., "truth": ...} envelope, or a bare
-dossier object). The command maps the dossier into the identity,
-code_to_runtime, and deployment_config sections, then composes the report. It
-runs no query, store, or LLM path: each section's truth is the captured truth,
-and sections with no supporting evidence stay visible as partial or unsupported
-with explicit limitations and bounded next calls.
-
-Supply-chain and incident sections are emitted unsupported unless their evidence
-is wired in; this slice sources only the service story.`,
-		Args:          cobra.NoArgs,
-		SilenceUsage:  true,
-		SilenceErrors: true,
-		RunE:          runServiceReport,
-	}
-	cmd.Flags().String("from", "", "Path to a captured service-story response JSON file (default: read stdin)")
-	cmd.Flags().String("supply-chain-from", "", "Optional path to a captured supply-chain impact inventory response JSON file")
-	cmd.Flags().Bool("json", false, "Emit the composed report as JSON")
-	return cmd
-}
-
-func runServiceReport(cmd *cobra.Command, _ []string) error {
-	path, _ := cmd.Flags().GetString("from")
-	supplyChainPath, _ := cmd.Flags().GetString("supply-chain-from")
-	jsonOut, _ := cmd.Flags().GetBool("json")
-
-	raw, err := servicereport.ReadInput(cmd.InOrStdin(), path)
-	if err != nil {
-		return err
-	}
-	dossier, truth, err := servicereport.ParseServiceStoryResponse(raw)
-	if err != nil {
-		return err
-	}
-
-	input := serviceintel.FromServiceStory(dossier, truth)
-	if section, err := servicereport.SupplyChainSection(supplyChainPath, input.Subject); err != nil {
-		return err
-	} else if section != nil {
-		input.Sections = append(input.Sections, *section)
-	}
-
-	report := serviceintel.Compose(input)
-
-	if jsonOut {
-		enc := json.NewEncoder(cmd.OutOrStdout())
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(report); err != nil {
-			return fmt.Errorf("write service report JSON: %w", err)
-		}
-		return nil
-	}
-	servicereport.RenderReport(cmd.OutOrStdout(), report)
-	return nil
 }

@@ -12,10 +12,30 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
 )
 
+func init() {
+	watchCmd := &cobra.Command{
+		Use:   "watch [path]",
+		Short: "Watch a local path for changes and update the graph",
+		Args:  cobra.MaximumNArgs(1),
+		RunE:  runWatch,
+	}
+	watchCmd.Flags().String("scope", "auto", "Watch scope: auto, repo, or workspace")
+	watchCmd.Flags().String("workspace-root", "", "Explicit workspace root for the local Eshu service")
+	rootCmd.AddCommand(watchCmd)
+
+	watchShortcutCmd := &cobra.Command{
+		Use:   "w [path]",
+		Short: "Shortcut for 'eshu watch'",
+		Args:  cobra.MaximumNArgs(1),
+		RunE:  runWatch,
+	}
+	watchShortcutCmd.Flags().String("scope", "auto", "Watch scope: auto, repo, or workspace")
+	watchShortcutCmd.Flags().String("workspace-root", "", "Explicit workspace root for the local Eshu service")
+	rootCmd.AddCommand(watchShortcutCmd)
+}
+
 // runWatch resolves the workspace root for a local path and hands off to the
-// retained core local-host entrypoint. It lives in this file, apart from the
-// pure-remote verbs in basic.go, so that file carries no eshulocal import and
-// the pure-remote subset can populate eshu-cli without a core handle.
+// retained core local-host entrypoint.
 func runWatch(cmd *cobra.Command, args []string) error {
 	path := "."
 	if len(args) > 0 {

@@ -147,8 +147,6 @@ internal/cigates/registry_layer.go:72:6: unreachable func: LayerQuestion
 internal/cigates/requiredworkflow_publishrun.go:161:6: unreachable func: EvaluatePublisher
 internal/cigates/requiredworkflow_publishrun.go:402:6: unreachable func: TerminalPublisherRun
 internal/cigates/requiredworkflow_publishrun.go:441:6: unreachable func: terminalPublisherSteps
-internal/cli/assistantguidance/engine.go:75:6: unreachable func: NewEngineWithFS
-internal/cli/assistantguidance/engine.go:80:18: unreachable func: Engine.Root
 internal/cli/localsupervisor/config.go:106:6: unreachable func: resolveLocalHostRuntimeConfig
 internal/cli/localsupervisor/mcpbridge.go:143:22: unreachable func: MCPSession.APIBaseURL
 internal/cli/localsupervisor/mcpbridge.go:149:22: unreachable func: MCPSession.SatelliteMessageURL

@@ -1,0 +1,24 @@
+# #9671 Wave 2A removal of superseded in-tree user CLI commands and orphan
+# go/internal/cli/* packages: historical audit corpus quotes and design notes
+# that cannot be edited without falsifying frozen records.
+#
+# The agents-invariant-audit corpus freezes the deleted AGENTS.md files at the
+# #12066 commit; its not-a-ban quotes, vacated assertions, and gone-row excerpts
+# must match that frozen corpus verbatim so scripts/audit-agents-invariants.py
+# passes.
+docs/internal/design/5385-workload-identity-key.md:go/internal/cli/opdigest/digest.go
+scripts/lib/agents_audit/ledger.py:go/internal/cli/hookpreflight/doc_lockstep_behavior_test.go
+scripts/lib/agents_audit/ledger.py:go/internal/cli/hookpreflight/doc_lockstep_literal_test.go
+specs/agents-invariant-audit/imports-1.tsv:go/cmd/eshu/hosted.go
+specs/agents-invariant-audit/imports-1.tsv:go/internal/cli/firstrun/index.go
+specs/agents-invariant-audit/imports-1.tsv:go/internal/cli/firstrun/signals.go
+specs/agents-invariant-audit/imports-1.tsv:go/internal/cli/trace/value.go
+specs/agents-invariant-audit/ledger.tsv:go/cmd/eshu/hosted.go
+specs/agents-invariant-audit/ledger.tsv:go/cmd/eshu/trace.go
+specs/agents-invariant-audit/ledger.tsv:go/internal/cli/evbundle/doc.go
+specs/agents-invariant-audit/ledger.tsv:go/internal/cli/evidredact/endpoint.go
+specs/agents-invariant-audit/ledger.tsv:go/internal/cli/firstrun/index.go
+specs/agents-invariant-audit/ledger.tsv:go/internal/cli/firstrun/signals.go
+specs/agents-invariant-audit/ledger.tsv:go/internal/cli/hookpreflight/doc_lockstep_behavior_test.go
+specs/agents-invariant-audit/ledger.tsv:go/internal/cli/hookpreflight/doc_lockstep_literal_test.go
+specs/agents-invariant-audit/ledger.tsv:go/internal/cli/trace/value.go

@@ -21,15 +21,20 @@ var rootCmd = &cobra.Command{
 	Use:     "eshu",
 	Short:   "Eshu -- code-to-cloud context graph",
 	Version: buildinfo.AppVersion(),
-	Long: `Eshu is both an MCP server and a CLI toolkit for code analysis.
+	Long: `Eshu core utility for administration, repair, component extensions, and local service supervision.
 
-For MCP Server Mode (AI assistants):
-  1. Run 'eshu mcp setup' to configure your IDE
-  2. Run 'eshu mcp start' to launch the server
+User-facing query, discovery, onboarding, and analysis commands live in the
+standalone eshu-cli repository (eshu-hq/eshu-cli).
 
-For CLI Toolkit Mode (direct usage):
-  eshu index .     -- Index your current directory
-  eshu list        -- List indexed repositories
+Core utility commands:
+  eshu admin ...       -- Administrative and Postgres repair operations
+  eshu component ...   -- Local component extension package & grant operations
+  eshu graph ...       -- Local graph backend sidecar lifecycle
+  eshu watch [path]    -- Watch a local workspace via the local-host supervisor
+  eshu index [path]    -- Run local bootstrap indexing via eshu-bootstrap-index
+  eshu mcp start       -- Start or attach the local MCP server
+  eshu api start       -- Launch the HTTP API server delegate
+  eshu serve start     -- Launch the combined service delegate
 
 Run 'eshu help' to see all available commands.`,
 	SilenceUsage:  true,
@@ -52,7 +57,6 @@ func init() {
 
 	rootCmd.AddCommand(versionCmd)
 	rootCmd.AddCommand(helpCmd)
-	rootCmd.AddCommand(doctorCmd)
 }
 
 var versionCmd = &cobra.Command{
@@ -72,10 +76,4 @@ var helpCmd = &cobra.Command{
 	Use:   "help",
 	Short: "Show the main help message",
 	RunE:  func(cmd *cobra.Command, args []string) error { return rootCmd.Help() },
-}
-
-var doctorCmd = &cobra.Command{
-	Use:   "doctor",
-	Short: "Run diagnostics to check system health and configuration",
-	RunE:  runDoctor,
 }

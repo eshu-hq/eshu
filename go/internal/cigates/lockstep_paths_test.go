@@ -28,7 +28,6 @@ var probePaths = []string{
 	"docs/public/extend/reference-pagerduty-extension.md",
 	"docs/public/guides/collector-authoring.md",
 	"docs/public/guides/fixture-ecosystems.md",
-	"docs/public/guides/mcp-guide.md",
 	"docs/public/index.md",
 	"docs/public/observability/dashboards/eshu-operator-overview.json",
 	"docs/public/reference/capability-catalog.md",
@@ -85,9 +84,6 @@ var probePaths = []string{
 // unclassified site fails the discovery test.
 var allowedUnresolvedReads = map[string]string{
 	"go/cmd/bootstrap-index/wiring_tfstate_resolvers_scan_test.go|path":                                                                   "own-package .go source via readOwnPackageSource (code)",
-	"go/cmd/eshu/vuln_scan_fixture_corpus_parser_test.go|path":                                                                            "testdata/vuln_scan_repo_fixtures corpus (code)",
-	"go/cmd/eshu/vuln_scan_supply_chain_demo_test.go|package-lock.json":                                                                   "examples/supply-chain-demo fixture (code)",
-	"go/cmd/eshu/vuln_scan_supply_chain_demo_test.go|package.json":                                                                        "examples/supply-chain-demo fixture (code)",
 	"go/cmd/ingester/wiring_canonical_writer_tfstate_resolvers_scan_test.go|path":                                                         "own-package .go source via readOwnPackageSource (code)",
 	"go/cmd/projector/runtime_wiring_tfstate_resolvers_scan_test.go|path":                                                                 "own-package .go source via readOwnPackageSource (code)",
 	"go/cmd/reducer/neo4j_wiring_test.go|sourcePath":                                                                                      "sibling .go source read (code)",
@@ -106,7 +102,6 @@ var allowedUnresolvedReads = map[string]string{
 	"go/internal/collector/repo/git/selection_copy_hidden_test.go|rel":                                                                    "synthetic registry-dotfile rel joined under nested/dir, os.Stat only under a t.TempDir() copy root (code, never docs-set)",
 	"go/internal/collector/repo/git/snapshot_copy_bound_commit_test.go|workflowPath":                                                      "synthetic workflow name in a tmpdir git repo (never committed)",
 	"go/internal/collector/repo/git/snapshot_source_commit_sha_test.go|FileTargets":                                                       "tmpdir repo file written then snapshotted (fixture)",
-	"go/internal/cli/demo/runtime_test.go|path":                                                                                           "deploy asset read from the pinned eshu-deploy checkout via ESHU_DEPLOY_CHECKOUT (#8871 in-tree removal)",
 	"go/internal/deploy/extraction_contract_test.go|helm/eshu/values.schema.json":                                                         "deploy asset read from the pinned eshu-deploy checkout via ESHU_DEPLOY_CHECKOUT (#8871 in-tree removal)",
 	"go/internal/runtime/compose_nornicdb_image_test.go|docs/kubernetes/helm-routing-and-storage-values.md":                               "deploy asset read from the pinned eshu-deploy checkout via ESHU_DEPLOY_CHECKOUT (#8871 in-tree removal)",
 	"go/internal/runtime/compose_nornicdb_image_test.go|docs/run-locally/docker-compose.md":                                               "deploy asset read from the pinned eshu-deploy checkout via ESHU_DEPLOY_CHECKOUT (#8871 in-tree removal)",

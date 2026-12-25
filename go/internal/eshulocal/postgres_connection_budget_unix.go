@@ -30,11 +30,11 @@ import (
 // and eshu-ingester). The two eshu-api entries are distinct concurrent
 // processes under one binary name: the MCP session child
 // (localsupervisor.StartMCPSession, one per stdio or owner-attached HTTP
-// session) and the short-lived loopback API that `eshu vuln-scan repo`
-// launches against a running Neo4j owner (vulnscan.prepareLocalRuntime); the
+// session) and a short-lived loopback API that external CLI workflows (such as
+// `eshu vuln-scan repo` in eshu-cli) launch against a running owner; the
 // satellite eshu-mcp-server holds no Postgres pool (it reads through the
-// session API), so it is not listed. The last entry is the vuln-scan
-// bootstrap-index child (cmd/eshu/gotchas-read-surface-commands.md). All five
+// session API), so it is not listed. The last entry is a concurrent
+// eshu-bootstrap-index child. All five
 // take the shared 30-connection default, so the worst case is concurrent, not
 // hypothetical.
 //

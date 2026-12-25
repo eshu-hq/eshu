@@ -1,7 +1,0 @@
-[package]
-name = "synthetic-vulnerable-cargo-repo"
-version = "1.0.0"
-edition = "2021"
-
-[dependencies]
-synthetic-cargo-vulnerable = "1.0.0"

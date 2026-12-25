@@ -38,7 +38,7 @@
 --   * CVE-2026-SYNTHETIC-NPM / GHSA-synthetic-npm-0001 exist on no feed.
 --   * synthetic-vulnerable-npm is the demo's own non-registry package.
 -- The literals match examples/supply-chain-demo/sbom/app.cdx.json and the
--- synthetic identifiers in go/cmd/eshu/vuln_scan_supply_chain_demo_test.go.
+-- synthetic identifiers in the eshu-hq/eshu-cli supply-chain demo tests.
 
 BEGIN;
 

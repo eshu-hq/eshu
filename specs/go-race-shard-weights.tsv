@@ -85,5 +85,4 @@ github.com/eshu-hq/eshu/go/internal/synth/gcp	2.36
 github.com/eshu-hq/eshu/go/internal/eshulocal	2.32
 github.com/eshu-hq/eshu/go/internal/reducer/containerimage	2.30
 github.com/eshu-hq/eshu/go/internal/graph/capture	2.10
-github.com/eshu-hq/eshu/go/internal/cli/hookpreflight	2.08
 github.com/eshu-hq/eshu/go/internal/parser/python	2.05
