@@ -187,8 +187,14 @@ func run(parent context.Context) error {
 	// fails an in-flight refresh read against a closed pool (#7064). stop
 	// runs first so the wait cannot block on a still-live context.
 	waitPostgresGauges := startPostgresQueueGauges(ctx, postgresRefresher)
+	waitGoStaleEvidence := startIngesterGoStaleEvidenceCatchUp(
+		ctx,
+		newIngesterGoStaleEvidenceFencer(newIngesterGoEvidenceFencer(instrumentedDB, instruments), instruments),
+		logger,
+	)
 	defer func() {
 		stop()
+		waitGoStaleEvidence()
 		waitPostgresGauges()
 	}()
 

@@ -21,8 +21,9 @@ func TestBuildIngesterProjectorServiceWiresGoEvidenceFencer(t *testing.T) {
 		t.Fatalf("buildIngesterProjectorService() error = %v", err)
 	}
 	queue, ok := svc.WorkSource.(postgres.ProjectorQueue)
-	if !ok || queue.GoEvidenceFencer == nil {
-		t.Fatalf("WorkSource = %T (GoEvidenceFencer=%v), want ProjectorQueue with non-nil GoEvidenceFencer", svc.WorkSource, queue.GoEvidenceFencer)
+	if !ok || queue.GoEvidenceFencer == nil || queue.GoStaleEvidenceFencer == nil {
+		t.Fatalf("WorkSource = %T (GoEvidenceFencer=%v, GoStaleEvidenceFencer=%v), want ProjectorQueue with both fencers wired",
+			svc.WorkSource, queue.GoEvidenceFencer, queue.GoStaleEvidenceFencer)
 	}
 	res, err := queue.GoEvidenceFencer.FenceStaleGoEvidence(
 		context.Background(),

@@ -108,7 +108,9 @@ func buildProjectorService(
 	projectorQueue.MaxRetryDelay = retryPolicy.MaxRetryDelay
 	projectorQueue.JitterFraction = retryPolicy.JitterFraction
 	projectorQueue.Instruments = instruments
-	projectorQueue.GoEvidenceFencer = newProjectorGoEvidenceFencer(database, instruments)
+	goEvidenceStore := newProjectorGoEvidenceFencer(database, instruments)
+	projectorQueue.GoEvidenceFencer = goEvidenceStore
+	projectorQueue.GoStaleEvidenceFencer = newProjectorGoStaleEvidenceFencer(goEvidenceStore, instruments)
 	// Closes the Crossplane cross-scope SATISFIED_BY XRD-lag false-negative
 	// window (issue #5476): after Ack activates a generation, re-drive any
 	// OTHER scope's unresolved Claims matching a newly-active XRD. See

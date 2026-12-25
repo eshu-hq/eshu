@@ -18,10 +18,10 @@ seam, bounded `OpenRunIndex` loading and scope-set extraction, the
 telemetry (`Metrics`).
 
 It does not own any collector-family planning logic or core PostgreSQL tables
-(each family adapter lives in its own subpackage, starting with
-`derivedplanner/vulnerability`), and it never reads or writes `workflow_runs`,
-`workflow_work_items`, or `workflow_claims` tables directly (`eshu-workflow`
-ADR-0001).
+(each family adapter lives in its own subpackage, including
+`derivedplanner/vulnerability` and `derivedplanner/reachability`), and it never
+reads or writes `workflow_runs`, `workflow_work_items`, or `workflow_claims`
+tables directly (`eshu-workflow` ADR-0001).
 
 ## Exported surface
 
@@ -88,5 +88,6 @@ ADR-0001).
 ## Related docs
 
 - `go/internal/derivedplanner/vulnerability/README.md`
+- `go/internal/derivedplanner/reachability/README.md`
 - `go/cmd/derived-planner/README.md`
 - `go/internal/workflow/README.md`

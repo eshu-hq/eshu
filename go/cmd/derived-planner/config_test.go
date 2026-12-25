@@ -15,9 +15,13 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/metric/noop"
 
+	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
 	coordvuln "github.com/eshu-hq/eshu/go/internal/coordinator/vulnerability"
+	derivedreach "github.com/eshu-hq/eshu/go/internal/derivedplanner/reachability"
 	derivedvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerability"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -45,17 +49,30 @@ func TestLoadPlannerConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("custom reconcile interval parsed", func(t *testing.T) {
+	t.Run("custom reconcile interval and retention cutoff parsed", func(t *testing.T) {
 		t.Parallel()
 		cfg, err := loadPlannerConfig(envMap(map[string]string{
 			"ESHU_WORKFLOW_CLAIM_PLANE_URL":                "https://workflow.internal:8443",
 			"ESHU_WORKFLOW_COORDINATOR_RECONCILE_INTERVAL": "45s",
+			"ESHU_GENERATION_RETENTION_MAX_SUPERSEDED_AGE": "72h",
 		}))
 		if err != nil {
 			t.Fatalf("loadPlannerConfig() error = %v", err)
 		}
 		if cfg.ReconcileInterval != 45*time.Second {
 			t.Fatalf("ReconcileInterval = %s, want 45s", cfg.ReconcileInterval)
+		}
+		if cfg.GenerationRetentionSoftCutoff != 72*time.Hour {
+			t.Fatalf("GenerationRetentionSoftCutoff = %s, want 72h", cfg.GenerationRetentionSoftCutoff)
+		}
+		// Invalid or non-positive retention cutoff falls back cleanly.
+		for _, bad := range []string{"", "0s", "-5h", "bad"} {
+			got := parseGenerationRetentionSoftCutoff(envMap(map[string]string{
+				"ESHU_GENERATION_RETENTION_MAX_SUPERSEDED_AGE": bad,
+			}))
+			if got <= 0 {
+				t.Fatalf("parseGenerationRetentionSoftCutoff(%q) = %s, want positive fallback", bad, got)
+			}
 		}
 	})
 
@@ -296,4 +313,73 @@ func TestNVDBaselineDrainStoreAdapterNeverQueriesWorkflowWorkItems(t *testing.T)
 			t.Fatalf("err = %v, want *coordvuln.NVDBaselineDrainTimeoutError", err)
 		}
 	})
+}
+
+func TestBuildPlannerRegistryRegistersVulnerabilityAndReachability(t *testing.T) {
+	t.Parallel()
+
+	registry, err := buildPlannerRegistry(nil, plannerConfig{
+		ClaimPlaneURL:                 "http://127.0.0.1:8090",
+		ReconcileInterval:             30 * time.Second,
+		GenerationRetentionSoftCutoff: 168 * time.Hour,
+	}, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("buildPlannerRegistry() error = %v", err)
+	}
+	for _, kind := range []scope.CollectorKind{
+		scope.CollectorVulnerabilityIntelligence,
+		scope.CollectorScannerWorker,
+	} {
+		planner, ok := registry.Lookup(kind)
+		if !ok || planner == nil {
+			t.Fatalf("registry missing %q (kinds=%v)", kind, registry.Kinds())
+		}
+	}
+	reachPlanner := &derivedreach.Planner{}
+	buildReachabilityAdapters(nil, reachPlanner, nil, nil)
+	if reachPlanner.GoModuleRepositoryReader == nil {
+		t.Fatal("buildReachabilityAdapters left GoModuleRepositoryReader nil")
+	}
+}
+
+type recordingReachQueryer struct {
+	queries []string
+}
+
+func (q *recordingReachQueryer) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	q.queries = append(q.queries, query)
+	return &emptyReachRows{}, nil
+}
+
+type emptyReachRows struct{}
+
+func (*emptyReachRows) Next() bool        { return false }
+func (*emptyReachRows) Scan(...any) error { return nil }
+func (*emptyReachRows) Err() error        { return nil }
+func (*emptyReachRows) Close() error      { return nil }
+
+func TestCoreOnlyGoModuleRepositoryReaderNeverQueriesWorkflowRuns(t *testing.T) {
+	t.Parallel()
+
+	queryer := &recordingReachQueryer{}
+	adapter := coreOnlyGoModuleRepositoryReader{store: gomodules.NewStore(queryer)}
+	_, err := adapter.ListGoModuleRepositories(context.Background(), scannercomponent.GoModuleRepositoryFilter{
+		RunID:          "scanner_worker:inst:schedule:derived:go-modules-20261225T000000Z",
+		RotationBucket: 0,
+		PageSize:       scannercomponent.GoModulePageSize,
+	})
+	if err != nil {
+		t.Fatalf("ListGoModuleRepositories() error = %v", err)
+	}
+	if len(queryer.queries) == 0 {
+		t.Fatal("expected pageQuery to run")
+	}
+	for _, q := range queryer.queries {
+		lower := strings.ToLower(q)
+		for _, forbidden := range []string{"workflow_runs", "workflow_work_items", "workflow_claims"} {
+			if strings.Contains(lower, forbidden) {
+				t.Fatalf("coreOnlyGoModuleRepositoryReader executed forbidden %s query: %s", forbidden, q)
+			}
+		}
+	}
 }

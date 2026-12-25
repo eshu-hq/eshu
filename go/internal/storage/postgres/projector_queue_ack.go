@@ -8,14 +8,17 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/activation"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -179,6 +182,7 @@ func (q ProjectorQueue) Ack(
 
 	q.runCrossplaneRedriveHook(ctx, work)
 	q.runConfigStateDriftTriggerHook(ctx, work)
+	q.runGoStaleEvidenceFenceHook(ctx, work, now)
 
 	return nil
 }
@@ -383,4 +387,77 @@ func (q ProjectorQueue) runCrossplaneRedriveHook(ctx context.Context, work proje
 			))
 		}
 	}
+}
+
+// GoStaleEvidenceFencer evaluates commit-skew stale go-reachability evidence
+// for one activated git repository scope strictly after Ack commits (#13294).
+// gomodules.StaleEvidenceLifecycleFencer implements it.
+type GoStaleEvidenceFencer interface {
+	FenceStaleGoEvidenceForRepository(
+		ctx context.Context,
+		repositoryID string,
+		observedAt time.Time,
+	) (scannercomponent.StaleEvidenceFenceResult, error)
+}
+
+// runGoStaleEvidenceFenceHook runs AFTER Ack's transaction commits so
+// FenceStaleGoEvidence opens its own transaction taking the exclusive
+// go-evidence advisory lock first (#11327) without holding any repository-scope
+// row lock from Ack. Only canonical git repository scopes invoke the fencer;
+// errors are logged and never revert an already-committed activation.
+func (q ProjectorQueue) runGoStaleEvidenceFenceHook(
+	ctx context.Context,
+	work projector.ScopeGenerationWork,
+	observedAt time.Time,
+) {
+	if q.GoStaleEvidenceFencer == nil {
+		return
+	}
+	repositoryID, ok := repositoryIDForGoStaleEvidence(work.Scope)
+	if !ok {
+		return
+	}
+	result, err := q.GoStaleEvidenceFencer.FenceStaleGoEvidenceForRepository(ctx, repositoryID, observedAt)
+	if err != nil {
+		slog.ErrorContext(
+			ctx, "projector ack stale go evidence fence failed",
+			telemetry.EventAttr("go_evidence.stale_fence_failed"),
+			telemetry.LogKeyScopeID, work.Scope.ScopeID,
+			telemetry.LogKeyGenerationID, work.Generation.GenerationID,
+			"fenced", result.Fenced,
+			"holders_reopened", result.HoldersReopened,
+			"error", err,
+		)
+		return
+	}
+	if result.Fenced > 0 {
+		slog.InfoContext(
+			ctx, "projector ack fenced stale go evidence",
+			telemetry.EventAttr("go_evidence.stale_fenced"),
+			telemetry.LogKeyScopeID, work.Scope.ScopeID,
+			telemetry.LogKeyGenerationID, work.Generation.GenerationID,
+			"fenced", result.Fenced,
+			"holders_reopened", result.HoldersReopened,
+		)
+	}
+}
+
+func repositoryIDForGoStaleEvidence(s scope.IngestionScope) (string, bool) {
+	if s.ScopeKind != scope.KindRepository || s.SourceSystem != "git" {
+		return "", false
+	}
+	candidates := []string{
+		s.Metadata["source_key"],
+		s.Metadata["repo_id"],
+	}
+	if trimmed, ok := strings.CutPrefix(s.ScopeID, scope.GitRepositoryScopePrefix); ok {
+		candidates = append(candidates, trimmed)
+	}
+	for _, candidate := range candidates {
+		candidate = strings.TrimSpace(candidate)
+		if _, err := scannercomponent.GoReachabilityScopeID(candidate); err == nil {
+			return candidate, true
+		}
+	}
+	return "", false
 }

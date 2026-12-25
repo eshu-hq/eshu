@@ -11,12 +11,14 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 const (
-	envClaimPlaneURL      = "ESHU_WORKFLOW_CLAIM_PLANE_URL"
-	envReconcileInterval  = "ESHU_WORKFLOW_COORDINATOR_RECONCILE_INTERVAL"
-	defaultClaimPlaneHTTP = 10 * time.Second
+	envClaimPlaneURL                    = "ESHU_WORKFLOW_CLAIM_PLANE_URL"
+	envReconcileInterval                = "ESHU_WORKFLOW_COORDINATOR_RECONCILE_INTERVAL"
+	envGenerationRetentionMaxSuperseded = "ESHU_GENERATION_RETENTION_MAX_SUPERSEDED_AGE"
+	defaultClaimPlaneHTTP               = 10 * time.Second
 )
 
 // unsupportedHostedEnvVars lists hosted multi-tenant boundary and egress
@@ -30,8 +32,9 @@ var unsupportedHostedEnvVars = []string{
 }
 
 type plannerConfig struct {
-	ClaimPlaneURL     string
-	ReconcileInterval time.Duration
+	ClaimPlaneURL                 string
+	ReconcileInterval             time.Duration
+	GenerationRetentionSoftCutoff time.Duration
 }
 
 func loadPlannerConfig(getenv func(string) string) (plannerConfig, error) {
@@ -56,9 +59,19 @@ func loadPlannerConfig(getenv func(string) string) (plannerConfig, error) {
 		return plannerConfig{}, err
 	}
 	return plannerConfig{
-		ClaimPlaneURL:     parsedURL.String(),
-		ReconcileInterval: interval,
+		ClaimPlaneURL:                 parsedURL.String(),
+		ReconcileInterval:             interval,
+		GenerationRetentionSoftCutoff: parseGenerationRetentionSoftCutoff(getenv),
 	}, nil
+}
+
+func parseGenerationRetentionSoftCutoff(getenv func(string) string) time.Duration {
+	fallback := postgres.DefaultGenerationRetentionPolicy().MaxSupersededAge
+	cutoff, err := time.ParseDuration(strings.TrimSpace(getenv(envGenerationRetentionMaxSuperseded)))
+	if err != nil || cutoff <= 0 {
+		return fallback
+	}
+	return cutoff
 }
 
 func parseReconcileInterval(getenv func(string) string) (time.Duration, error) {
