@@ -18,17 +18,6 @@ import (
 // entry needs a reason a capture through CaptureStandardLogger or
 // CaptureSlogDefault cannot serve.
 var allowedSinkSwaps = map[string]string{
-	// coreserve is its own Go module and pins a published go/ release that
-	// predates this package, so it cannot import it yet. The test is
-	// sequential and restores slog.Default itself. Migrate it to
-	// CaptureSlogDefault when coreserve's go.mod moves to a release that
-	// carries internal/testutil/logging, then drop this entry.
-	"coreserve/postgres_test.go#TestBoundedConnectorNilLoggerUsesDefault": "nested module cannot import testutil/logging until its go/ pin advances",
-	// coreserve_test is an external test package pinned by
-	// TestTestsImportNoInternalPackages and cannot import any internal/
-	// package (including internal/testutil/logging). The test is sequential
-	// and restores slog.Default via t.Cleanup.
-	"coreserve/ask_test.go#TestBuildAskNilLoggerFallsBackToSlogDefault": "external coreserve_test package cannot import internal/testutil/logging",
 	// Benchmarks: the captures take *testing.T, and these only silence the
 	// sink with io.Discard. go test runs benchmarks after every test has
 	// finished, so no capture can observe the swap, and io.Discard is safe

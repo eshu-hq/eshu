@@ -17,7 +17,6 @@ from replay_tier_routes import verify_routes
 PACKAGE_PREFIX = "github.com/eshu-hq/eshu/go/internal/"
 REPLAY_PACKAGE = PACKAGE_PREFIX + "replay/offlinetier"
 REDUCER_PACKAGE = PACKAGE_PREFIX + "reducer"
-QUERY_PACKAGE = PACKAGE_PREFIX + "query"
 ADDITIONAL_TIER_TESTS = {
     REPLAY_PACKAGE: {
         "TestOfflineReplayTierGraphTruth",
@@ -25,13 +24,6 @@ ADDITIONAL_TIER_TESTS = {
         "TestNornicDBChainedOptionalMatchEvaluatesSecondHop",
     },
     REDUCER_PACKAGE: {"TestReducerProvenanceReplayTombstoneGraphTruth"},
-}
-BLAST_TESTS = {
-    QUERY_PACKAGE: {
-        "TestSQLTableBlastRadiusEveryBranchContributesLive",
-        "TestSQLTableBlastRadiusMatchesNothingForUnknownTableLive",
-        "TestSQLTableBlastRadiusReportsUnseededBranchMissingLive",
-    },
 }
 SOURCE_PATH = "go/internal/replay/offlinetier/"
 RUNNER_PATH = "scripts/verify-replay-tier.sh"
@@ -206,42 +198,34 @@ def verify_source_guard_activation(source: str) -> None:
 
 
 def verify_runner(runner: str, selector: str) -> None:
-    """Bind both Go invocations to JSON and direct-exit checking."""
+    """Bind the Go invocation to JSON and direct-exit checking."""
     if runner.count("-run '" + selector + "'") != 1:
         raise ValueError("runner selector differs from the closed replay inventory")
-    if runner.count("-count=1 -v -json") != 2:
-        raise ValueError("both replay invocations must emit Go JSON events")
+    if runner.count("-count=1 -v -json") != 1:
+        raise ValueError("replay invocation must emit Go JSON events")
     required = (
         r'^python3 scripts/lib/replay_tier_enrollment\.py --root "\$\{repo_root\}" '
         r'--events "\$\{TIER_JSON\}" --go-exit "\$\{tier_status\}" '
         r'>"\$\{TIER_LOG\}" \|\| die ',
-        r'^python3 scripts/lib/replay_tier_enrollment\.py --root "\$\{repo_root\}" '
-        r'--events "\$\{BLAST_JSON\}" --go-exit "\$\{blast_status\}" '
-        r'--blast >"\$\{BLAST_LOG\}" \|\| die ',
         r'^\) >"\$\{TIER_JSON\}" 2>"\$\{TIER_ERR\}"$',
-        r'^\) >"\$\{BLAST_JSON\}" 2>"\$\{BLAST_ERR\}"$',
         r'^cat "\$\{TIER_JSON\}"$',
-        r'^cat "\$\{BLAST_JSON\}"$',
     )
     for pattern in required:
         if not re.search(pattern, runner, re.M):
             raise ValueError("runner event verifier, direct exit, or stderr separation disabled")
     guard = ('python3 scripts/lib/replay_tier_enrollment.py --root "${repo_root}" '
              '--reviewed-source')
-    if runner.count("\n" + guard + "\n") != 5:
+    if runner.count("\n" + guard + "\n") != 3:
         raise ValueError("runner reviewed-source checks are missing or bypassed")
     positions = [match.start() for match in re.finditer(re.escape("\n" + guard + "\n"), runner)]
     anchors = (
         'log "starting lean Neo4j container',
         'log "running focused offline replay tier tests',
         'python3 scripts/lib/replay_tier_enrollment.py --root "${repo_root}" --events "${TIER_JSON}"',
-        'log "running sql_table blast-radius branch proof',
-        'python3 scripts/lib/replay_tier_enrollment.py --root "${repo_root}" --events "${BLAST_JSON}"',
     )
     anchor_positions = [runner.index(anchor) for anchor in anchors]
     if not (positions[0] < anchor_positions[0] < positions[1] < anchor_positions[1]
-            < anchor_positions[2] < positions[2] < anchor_positions[3] < positions[3]
-            < anchor_positions[4] < positions[4]):
+            < anchor_positions[2] < positions[2]):
         raise ValueError("runner reviewed-source checks are out of order")
 
 
@@ -334,7 +318,6 @@ def main() -> int:
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--events", type=Path)
     parser.add_argument("--go-exit", type=int, default=0)
-    parser.add_argument("--blast", action="store_true")
     parser.add_argument("--routes", action="store_true")
     parser.add_argument("--reviewed-source", action="store_true")
     args = parser.parse_args()
@@ -346,7 +329,7 @@ def main() -> int:
         if args.routes:
             verify_routes(args.root)
         if args.events:
-            expected = BLAST_TESTS if args.blast else expected_tests(inventory)
+            expected = expected_tests(inventory)
             verify_events(args.events, expected, args.go_exit)
             verify_reviewed_source(args.root)
             for line in args.events.read_text(encoding="utf-8").splitlines():

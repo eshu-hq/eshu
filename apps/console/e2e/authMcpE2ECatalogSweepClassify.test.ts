@@ -193,7 +193,7 @@ describe("the disclosure pattern the Go test emits", () => {
   const goSource = readFileSync(
     resolve(
       dirname(fileURLToPath(import.meta.url)),
-      "../../../go/internal/query/toolcatalog/catalog_sweep_policy_test.go",
+      "../../../go/internal/apicontract/toolcatalog/catalog_test.go",
     ),
     "utf8",
   );

@@ -227,20 +227,9 @@ var truthScopeKnownReaders = map[string]string{
 	// Retirement disposition census: documents that workflow_work_items is
 	// kept because a later claim for a retired repo is refused at commit.
 	"go/internal/reducer/retirement/census.go": "retirement census",
-	// Standalone collector scope retirement census, dry-run row-count JSON key,
-	// and OpenAPI description (#12770): no truth-surface workflow query.
-	"go/internal/reducer/retirement/standalone_census.go":        "standalone retirement census",
-	"go/internal/query/admin/scoperetirement/handler.go":         "admin scope retirement dry-run row-count key",
-	"go/internal/query/openapi/paths/status/scope_retirement.go": "admin scope retirement OpenAPI description",
-	// Collection-state explanation queries (read-only SQL over scheduling
-	// tables for readiness/evidence surfaces).
-	"go/internal/query/container_image_candidate_explanation.go":                "collection-state explanation",
-	"go/internal/query/openapi/components_active_work_source.go":                "status description text",
-	"go/internal/query/security_alert_collection_state_postgres.go":             "collection-state explanation",
-	"go/internal/query/supply/chain/impact/readiness_postgres_query_targets.go": "readiness explanation",
-	// Parses DesiredCollectorInstance JSON for metrics-source selection;
-	// config shape only, no workflow state read.
-	"go/internal/metrics/env/source.go": "config-shape parse",
+	// Standalone collector scope retirement census (#12770): no truth-surface
+	// workflow query.
+	"go/internal/reducer/retirement/standalone_census.go": "standalone retirement census",
 }
 
 // truthScopePinnedReaderHits pins the per-marker workflow-state reference
@@ -256,27 +245,6 @@ var truthScopePinnedReaderHits = map[string]map[string]int{
 	"go/internal/reducer/retirement/standalone_census.go": {
 		"workflow_work_items": 2,
 	},
-	"go/internal/query/admin/scoperetirement/handler.go": {
-		"workflow_work_items": 1,
-	},
-	"go/internal/query/openapi/paths/status/scope_retirement.go": {
-		"workflow_work_items": 1,
-	},
-	"go/internal/query/container_image_candidate_explanation.go": {
-		"workflow_work_items": 1,
-	},
-	"go/internal/query/openapi/components_active_work_source.go": {
-		"workflow_work_items": 1,
-	},
-	"go/internal/query/security_alert_collection_state_postgres.go": {
-		"workflow_work_items": 5,
-	},
-	"go/internal/query/supply/chain/impact/readiness_postgres_query_targets.go": {
-		"workflow_runs": 1,
-	},
-	"go/internal/metrics/env/source.go": {
-		"go/internal/workflow\"": 1,
-	},
 }
 
 // TestTruthSurfacesReadNoWorkflowState guards the consumer half of the
@@ -291,9 +259,7 @@ func TestTruthSurfacesReadNoWorkflowState(t *testing.T) {
 	dirs := []string{
 		"go/internal/reducer",
 		"go/internal/graph",
-		"go/internal/query/toolcatalog",
-		"go/internal/metrics/env",
-		"go/internal/query",
+		"go/internal/apicontract",
 	}
 	markers := []string{
 		"go/internal/workflow\"",

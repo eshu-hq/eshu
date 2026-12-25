@@ -113,7 +113,7 @@ REGISTRY_GATE_CONTROL_LINES = """
 # current and future fragment, not merely the fragment used in one fixture.
 PREPR_SELECTOR = (
     r"^(go/cmd/(ingester|projector)/"
-    r"|go/internal/(query|replay|reducer|storage/cypher|storage/nornicdb"
+    r"|go/internal/(replay|reducer|storage/cypher|storage/nornicdb"
     r"|projector|graph|runtime)/"
     r"|testdata/cassettes/(replayoffline|replaydelta)/"
     r"|scripts/(verify-replay-tier|test-verify-replay-tier)\.sh"

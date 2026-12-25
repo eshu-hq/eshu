@@ -3,8 +3,6 @@
 
 package apicontract
 
-import "time"
-
 // FreshnessCause is the closed, prompt-facing reason a TruthFreshness state is
 // not fresh. It explains WHY an answer is stale, building, or unavailable so a
 // consumer can choose a bounded next check instead of treating the answer as
@@ -133,50 +131,4 @@ var freshnessCauseNextChecks = map[FreshnessCause]FreshnessNextCheck{
 func FreshnessCauseNextCheck(cause FreshnessCause) (FreshnessNextCheck, bool) {
 	check, ok := freshnessCauseNextChecks[cause]
 	return check, ok
-}
-
-// WithFreshnessCause attaches a proven freshness cause and its bounded next
-// check to a TruthEnvelope's freshness. It is the single, explicit path from a
-// known upstream signal to a wire cause. It is a no-op (and leaves freshness
-// untouched) when:
-//
-//   - the envelope is nil,
-//   - the freshness state is fresh (a fresh answer has no cause to explain), or
-//   - the cause is not a member of the closed enumeration.
-//
-// This is the guardrail behind the acceptance rule "no handler invents
-// freshness causes it cannot prove": a handler calls this only when it holds the
-// evidence, and an unprovable or invalid cause never reaches the envelope.
-func WithFreshnessCause(truth *TruthEnvelope, cause FreshnessCause) {
-	if truth == nil || truth.Freshness.State == FreshnessFresh || !ValidFreshnessCause(cause) {
-		return
-	}
-	truth.Freshness.Cause = cause
-	if check, ok := freshnessCauseNextChecks[cause]; ok {
-		next := check
-		truth.Freshness.NextCheck = &next
-	}
-}
-
-// NullableRFC3339 formats value for status payloads, returning nil for the
-// zero time so absent timestamps read as missing rather than as the epoch.
-// It lives here (not in a handler family) so the repository freshness read
-// and the status stayers share one rendering without importing each other
-// (#6060, lane B B3).
-func NullableRFC3339(value time.Time) any {
-	if value.IsZero() {
-		return nil
-	}
-	return value.Format(time.RFC3339)
-}
-
-// FormatCoverageTimestamp renders ts for coverage payloads, returning "" for
-// the zero time. It lives here (not in a handler family) so the repository
-// ref reads and the repository coverage/stats/branches reads share one
-// rendering without importing each other (#6060, lane B B3).
-func FormatCoverageTimestamp(ts time.Time) string {
-	if ts.IsZero() {
-		return ""
-	}
-	return ts.UTC().Format(time.RFC3339Nano)
 }

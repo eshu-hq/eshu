@@ -182,10 +182,10 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 		"go/internal/README.md",
 		"go/internal/collector/README.md",
 		"go/internal/facts/README.md",
-		"go/internal/query/toolcatalog/README.md",
+		"go/internal/apicontract/README.md",
+		"go/internal/apicontract/toolcatalog/README.md",
 		"go/internal/parser/README.md",
 		"go/internal/projector/README.md",
-		"go/internal/query/README.md",
 		"go/internal/reducer/README.md",
 		"go/internal/relationships/README.md",
 		"go/internal/runtime/README.md",
@@ -226,7 +226,7 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 	// placeholder comments; and the route-coverage registry gate fails a new
 	// HandleFunc route that has no handler test.
 	assertGoCoreLinterWorkflow(t, root)
-	assertOpenAPISurfaceGate(t, root)
+	assertFactKindRegistryGate(t, root)
 
 	// Every Go package directory under go/ must carry README.md
 	// alongside its doc.go. This is the new per-package convention; the

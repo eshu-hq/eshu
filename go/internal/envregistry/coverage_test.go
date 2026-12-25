@@ -32,13 +32,10 @@ var coreScanFiles = []string{
 	"cmd/reducer/producer_activation_wiring.go",
 	"cmd/reducer/relationship_backstop_wiring.go",
 	"cmd/reducer/delegated_admin_wiring.go",
-	"internal/metrics/env/source.go",
 	"internal/collector/claim/store/select.go",
 	"cmd/collector-component-extension/config.go",
 	"cmd/ingester/files_group_probe.go",
 	"internal/collector/repo/git/selection_pinned_refs.go",
-	"internal/query/readcache/config.go",
-	"internal/query/security/posture_timeout.go",
 	"internal/storage/postgres/wake/channels.go",
 }
 

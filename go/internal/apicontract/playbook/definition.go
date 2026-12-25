@@ -217,17 +217,6 @@ type Summary struct {
 	Description string `json:"description,omitempty"`
 }
 
-// ToSummary projects pb into its compact wire shape.
-func (pb Definition) ToSummary() Summary {
-	return Summary{
-		ID:           pb.ID,
-		Name:         pb.Name,
-		Version:      pb.Version,
-		PromptFamily: pb.PromptFamily,
-		Description:  pb.Description,
-	}
-}
-
 // ResolvedCall is one fully specified, bounded call produced by resolving a
 // playbook step against concrete inputs. Arguments hold concrete values only;
 // there is no remaining template to interpolate.

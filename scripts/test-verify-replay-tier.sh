@@ -22,36 +22,9 @@ has_serialized_package_command() {
 		"$1"
 }
 
-# has_blast_radius_command checks the gate also runs the sql_table blast-radius
-# branch proof (#5409) and its bite proof (#6204). All three tests skip unless
-# ESHU_REPLAY_TIER_LIVE=1, and
-# until #6182 the only thing setting it was this gate, whose package list and
-# -run allowlist named neither. A skipped test is indistinguishable from a
-# passing one in any summary a reviewer reads.
-has_blast_radius_command() {
-	rg --quiet '^[[:space:]]*go test -p=1 \./internal/query/ \\$' "$1" &&
-		rg --quiet "^[[:space:]]*-run 'TestSQLTableBlastRadiusEveryBranchContributesLive\|TestSQLTableBlastRadiusMatchesNothingForUnknownTableLive\|TestSQLTableBlastRadiusReportsUnseededBranchMissingLive' \\\\$" "$1"
-}
-
-# has_blast_radius_nonvacuity_guard checks the gate asserts all three tests
-# actually RAN. `go test -run` exits 0 when its regex matches nothing, so renaming a test
-# turns the proof into a no-op that reports success. That is #5974's shape,
-# where an assertion which never fired read as green for months -- and it failed
-# there because it called a binary the runner did not have, so the guard must
-# also refuse to run without rg rather than treat a missing tool as no-match.
-#
-# Every pattern below is anchored at line start through tab indentation only, so
-# a `# ` prefix breaks it. An unanchored whole-file search would keep passing
-# after the assertion was commented out, which is the shape that has let
-# load-bearing lines be deleted while their mirror stayed green.
-has_blast_radius_nonvacuity_guard() {
-	local name
-	for name in TestSQLTableBlastRadiusEveryBranchContributesLive \
-		TestSQLTableBlastRadiusMatchesNothingForUnknownTableLive \
-		TestSQLTableBlastRadiusReportsUnseededBranchMissingLive; do
-		rg --quiet "^\t${name}[; \\\\]" "$1" || return 1
-	done
-	rg --quiet '^\trg --quiet "\^--- PASS: \$\{required_test\} "' "$1" || return 1
+# has_rg_nonvacuity_guard checks the gate refuses to run without rg rather than
+# treating a missing binary as no-match (#5974).
+has_rg_nonvacuity_guard() {
 	rg --quiet '^command -v rg >/dev/null 2>&1 \|\| die' "$1"
 }
 
@@ -219,24 +192,20 @@ has_fragment_wiring() {
 	rg --fixed-strings --line-regexp --quiet 'schema_version: 1' "$1" || return 1
 	rg --fixed-strings --line-regexp --quiet -- '- file: verify-replay-tier.yml' "$1" || return 1
 	rg --fixed-strings --line-regexp --quiet '  synchronize: true' "$1" || return 1
-	for path in 'go/internal/query/**' scripts/test-verify-replay-tier.sh \
+	for path in 'go/internal/replay/**' scripts/test-verify-replay-tier.sh \
 		scripts/dev/pre-pr.sh scripts/ci/install-apt-packages.sh; do
 		rg --fixed-strings --line-regexp --quiet -- "  - ${path}" "$1" || return 1
 	done
 }
 
-# replay_registry_block prints only the replay-tier gate's rows. Twelve other
-# gates in the same registry also trigger on go/internal/query/**, so a
-# whole-file search for that line reports success whether or not THIS gate
-# carries it -- verified by deleting the trigger and watching an unscoped check
-# stay green.
+# replay_registry_block prints only the replay-tier gate's rows.
 replay_registry_block() {
 	awk '/^  - id: / { inside = ($0 == "  - id: replay-tier") } inside { print }' "$1"
 }
 
 has_registry_wiring() {
 	replay_registry_block "$1" |
-		rg --quiet '^[[:space:]]*- "go/internal/query/\*\*"$' &&
+		rg --quiet '^[[:space:]]*- "go/internal/replay/\*\*"$' &&
 		rg --quiet '^[[:space:]]*- "scripts/test-verify-replay-tier\.sh"$' "$1" &&
 		rg --quiet '^[[:space:]]*- "scripts/dev/pre-pr\.sh"$' "$1" &&
 		rg --quiet '^[[:space:]]*- "scripts/ci/install-apt-packages\.sh"$' "$1" &&
@@ -253,7 +222,7 @@ has_prepr_selector_parity() {
 	rg --quiet "^[[:space:]]+'\\^\\(.*\\)'[[:space:]]+\\\\$" <<<"${trigger}" || return 1
 	for required_path in \
 		'go/cmd/(ingester|projector)/' \
-		'go/internal/(query|replay|reducer|storage/cypher|storage/nornicdb|projector|graph|runtime)/' \
+		'go/internal/(replay|reducer|storage/cypher|storage/nornicdb|projector|graph|runtime)/' \
 		'testdata/cassettes/(replayoffline|replaydelta)/' \
 		'scripts/(verify-replay-tier|test-verify-replay-tier)\.sh' \
 		'scripts/dev/pre-pr\.sh' \
@@ -273,10 +242,8 @@ command -v rg >/dev/null 2>&1 || fail "missing required tool: rg"
 
 has_serialized_package_command "${script}" \
 	|| fail "shared-graph package test binaries must run sequentially with go test -p=1"
-has_blast_radius_command "${script}" \
-	|| fail "gate must run the sql_table blast-radius branch proof (#5409) and its bite proof (#6204), not only the replay tier (#6182)"
-has_blast_radius_nonvacuity_guard "${script}" \
-	|| fail "gate must assert all three blast-radius tests RAN; go test -run exits 0 on a regex matching nothing"
+has_rg_nonvacuity_guard "${script}" \
+	|| fail "gate must require rg for non-vacuity checks (#5974)"
 has_projection_boundary_nonvacuity_guard "${script}" \
 	|| fail "gate must assert both #6262 OPTIONAL MATCH boundary tests RAN; go test -run exits 0 on a regex matching nothing"
 has_provenance_tombstone_nonvacuity_guard "${script}" \
@@ -305,32 +272,10 @@ sed 's/^[[:space:]]*go test -p=1 /# go test -p=1 /' "${script}" >"${tmp}/script"
 if has_serialized_package_command "${tmp}/script"; then
 	fail "commented-out package serialization must not satisfy the guard"
 fi
-if has_blast_radius_command "${tmp}/script"; then
-	fail "commented-out blast-radius invocation must not satisfy the guard"
-fi
-sed '/rg --quiet "\^--- PASS: \${required_test} "/s/^/# /' "${script}" >"${tmp}/script-vacuous"
-if has_blast_radius_nonvacuity_guard "${tmp}/script-vacuous"; then
-	fail "commented-out non-vacuity assertion must not satisfy the guard"
-fi
 sed '/^command -v rg >\/dev\/null 2>&1 || die/s/^/# /' "${script}" >"${tmp}/script-no-rg"
-if has_blast_radius_nonvacuity_guard "${tmp}/script-no-rg"; then
+if has_rg_nonvacuity_guard "${tmp}/script-no-rg"; then
 	fail "gate must refuse to run without rg rather than read a missing tool as no-match (#5974)"
 fi
-# Each blast-radius test needs its own standing rename case. The #6204 bite
-# proof is the only standing check that the dead-branch DETECTION still bites,
-# and `go test -run` exits 0 on a regex matching nothing -- so a rename that
-# this mirror did not notice would drop the proof and report success.
-for blast_test in TestSQLTableBlastRadiusEveryBranchContributesLive \
-	TestSQLTableBlastRadiusMatchesNothingForUnknownTableLive \
-	TestSQLTableBlastRadiusReportsUnseededBranchMissingLive; do
-	sed "s/${blast_test}/${blast_test}Renamed/g" "${script}" >"${tmp}/script-renamed"
-	if has_blast_radius_command "${tmp}/script-renamed"; then
-		fail "renaming ${blast_test} must not satisfy the blast-radius invocation guard"
-	fi
-	if has_blast_radius_nonvacuity_guard "${tmp}/script-renamed"; then
-		fail "renaming ${blast_test} must not satisfy the blast-radius non-vacuity guard"
-	fi
-done
 # The #6262 selectors need their own standing mutation checks. Replacing either
 # exact test name must break both allowlist and PASS-line ownership.
 for projection_test in TestNornicDBFunctionProjectionEvaluatesAfterOptionalMatch \

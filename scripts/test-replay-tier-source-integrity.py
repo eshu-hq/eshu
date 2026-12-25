@@ -262,7 +262,7 @@ class ReplayTierSourceIntegrityTest(unittest.TestCase):
             source = runner.read_text(encoding="utf-8")
             guard = ('python3 scripts/lib/replay_tier_enrollment.py '
                      '--root "${repo_root}" --reviewed-source')
-            self.assertEqual(source.count(guard), 5)
+            self.assertEqual(source.count(guard), 3)
             runner.write_text(source.replace(guard, "exit 0\n" + guard, 1),
                               encoding="utf-8")
             inventory = checkout / INVENTORY_PATH

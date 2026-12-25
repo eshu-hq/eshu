@@ -487,7 +487,9 @@ import sys
 root = Path(sys.argv[1])
 sys.path.insert(0, str(root / "scripts/lib"))
 from replay_tier_routes import _prepr_selector
-assert _prepr_selector((root / "scripts/dev/pre-pr.sh").read_text()).match(".github/workflows/golden-corpus-gate.yml")
+sel = _prepr_selector((root / "scripts/dev/pre-pr.sh").read_text())
+assert sel.match(".github/workflows/golden-corpus-gate.yml")
+assert not sel.match("go/internal/query/foo.go")  # #13261: retired
 EOF
 
 printf 'PASS: pre-pr scheduling and fast local parser selection are pinned\n'

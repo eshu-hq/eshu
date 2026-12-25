@@ -122,28 +122,6 @@ func BuildReadiness(
 	}
 }
 
-// BuildReadinessUnavailable returns a readiness envelope used
-// when the readiness lookup itself failed. The findings page is still returned
-// to the caller but the envelope explicitly says coverage cannot be classified.
-func BuildReadinessUnavailable(
-	scope TargetScope,
-	findings []FindingResult,
-	truncated bool,
-) ReadinessEnvelope {
-	return ReadinessEnvelope{
-		State:           ReadinessStateReadinessUnavailable,
-		TargetScope:     scope,
-		EvidenceSources: []EvidenceFamily{},
-		MissingEvidence: []string{MissingEvidenceReadinessUnavailable},
-		Freshness:       FreshnessLabelUnknown,
-		Counts: ReadinessCounts{
-			FindingsReturned:  len(findings),
-			FindingsTruncated: truncated,
-			FindingsByStatus:  CountFindingsByStatus(findings),
-		},
-	}
-}
-
 func scopeRequiresOwnedPackages(scope TargetScope) bool {
 	return scope.RepositoryID != "" || scope.PackageID != ""
 }

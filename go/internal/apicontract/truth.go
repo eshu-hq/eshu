@@ -3,8 +3,6 @@
 
 package apicontract
 
-import "fmt"
-
 // TruthLevel describes how directly evidence supports an answer.
 type TruthLevel string
 
@@ -209,63 +207,6 @@ const (
 	// from an ErrorEnvelope or missing required evidence.
 	AnswerTruthUnsupported AnswerTruthClass = "unsupported"
 )
-
-// BuildTruthEnvelope builds truth metadata from the registered capability ceiling.
-func BuildTruthEnvelope(profile QueryProfile, capability string, basis TruthBasis, reason string) *TruthEnvelope {
-	if _, ok := CapabilitySupportFor(capability); !ok {
-		panic(fmt.Sprintf("query capability %q missing from capability matrix", capability))
-	}
-	basis = normalizeTruthBasis(profile, basis)
-	maxLevel := maxTruthLevel(capability, profile)
-	level := basisLevel(basis)
-	if maxLevel != nil {
-		level = MinTruthLevel(level, *maxLevel)
-	}
-	return &TruthEnvelope{
-		Level:      level,
-		Capability: capability,
-		Profile:    profile,
-		Basis:      basis,
-		Freshness:  TruthFreshness{State: FreshnessFresh},
-		Reason:     reason,
-	}
-}
-
-func basisLevel(basis TruthBasis) TruthLevel {
-	switch basis {
-	case TruthBasisAuthoritativeGraph, TruthBasisSemanticFacts, TruthBasisRuntimeState:
-		return TruthLevelExact
-	case TruthBasisContentIndex, TruthBasisHybrid:
-		return TruthLevelDerived
-	case TruthBasisNoBackendRead:
-		// Stated rather than left to the default arm below. A page produced
-		// without a read holds no evidence: it is not exact, and there is no
-		// content or relational state it was derived FROM. Fallback is the
-		// floor of the scale and the only honest level, and writing the case
-		// out makes that a declared contract instead of a by-product of the
-		// unrecognized-value catch-all.
-		return TruthLevelFallback
-	default:
-		return TruthLevelFallback
-	}
-}
-
-// MinTruthLevel returns the lower-authority truth level. An unrecognized value
-// ranks below the closed known vocabulary so callers cannot overstate truth.
-func MinTruthLevel(a, b TruthLevel) TruthLevel {
-	rank := map[TruthLevel]int{TruthLevelExact: 4, TruthLevelDerived: 3, TruthLevelPartial: 2, TruthLevelFallback: 1}
-	if rank[a] <= rank[b] {
-		return a
-	}
-	return b
-}
-
-func normalizeTruthBasis(profile QueryProfile, basis TruthBasis) TruthBasis {
-	if profile == ProfileLocalLightweight && basis == TruthBasisAuthoritativeGraph {
-		return TruthBasisHybrid
-	}
-	return basis
-}
 
 // NoBackendReadSourceBackend is the source_backend value a route reports on
 // the empty page a scoped caller with no repository grants gets. It is the

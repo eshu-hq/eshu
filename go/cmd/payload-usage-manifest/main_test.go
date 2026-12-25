@@ -51,8 +51,8 @@ func TestRunGenerateAgainstRealRepoProducesNonTrivialManifest(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &manifest); err != nil {
 		t.Fatalf("generate output is not valid JSON: %v\noutput:\n%s", err, stdout.String())
 	}
-	if len(manifest.Kinds) != 186 {
-		t.Fatalf("len(Kinds) = %d, want 186 (169 prior + 3 cloud vulnerability posture / Trusted Advisor kinds, #12454 + aws_warning, #12520 + aws_service_attempt, #12522 + code and secret scanning alerts, #12257 + package_registry.vulnerability_hint, #12729 + 6 Goal 5 active/registered kinds, #12262 + documentation_link, #12263 + aws_cloudtrail_activity_summary, #12858 + security_alert.scanning_coverage, #13065)", len(manifest.Kinds))
+	if len(manifest.Kinds) != 174 {
+		t.Fatalf("len(Kinds) = %d, want 174 (186 prior minus 12 query-only fact kinds whose readers moved out of eshu core when go/internal/query was retired, #13261)", len(manifest.Kinds))
 	}
 
 	var foundNonTrivial bool

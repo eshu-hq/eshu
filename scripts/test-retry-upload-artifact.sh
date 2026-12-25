@@ -190,60 +190,9 @@ w_passthrough_name_path() {
 	each_attempt "${w}" '^        name[[:space:]]*:\s*\$\{\{\s*inputs\.name\s*\}\}\s*(#.*)?$' &&
 		each_attempt "${w}" '^        path[[:space:]]*:\s*\$\{\{\s*inputs\.path\s*\}\}\s*(#.*)?$'
 }
-c_guard() {
-	local c="$1/${CONTRACTS_REL}" blk ablk; blk="$(step_block "${c}" 'Guard query methodology evidence exists')" || return 1
-	uniq_keys "${blk}" name id if shell run continue-on-error=0 uses=0 env=0 with=0 || return 1
-	ablk="$(step_block "${c}" 'attempt 1 of 3')" || return 1
-	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*\}\}\s*(#.*)?$' &&
-	[ "$(env_block "${blk}" | rg -c -- '^        [A-Za-z_0-9-]+[[:space:]]*:' || echo 0)" -eq 0 ] || return 1
-	printf '%s\n' "${blk}" | rg -qF 'qm-evidence-guard' &&
-		printf '%s\n' "${blk}" | rg -qF 'failing fast without retry' &&
-		printf '%s\n' "${blk}" | rg -qF "compgen -G '.proof-artifacts/query-methodology/*.json'" &&
-		printf '%s\n' "${ablk}" | rg -q -- "steps\\.qm-evidence-guard\\.outcome\\s*==\\s*'success'" && no_coe "${blk}"
-}
-c_attempts() {
-	local root="$1" c="${1}/${CONTRACTS_REL}" b1 b2 b3
-	ids_scoped "${c}" 'qm-evidence-upload' || return 1
-	b1="$(step_block "${c}" 'attempt 1 of 3')" || return 1
-	b2="$(step_block "${c}" 'attempt 2 of 3')" || return 1
-	b3="$(step_block "${c}" 'attempt 3 of 3')" || return 1
-	printf '%s\n' "${b1}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*&&\s*steps\.qm-evidence-guard\.outcome\s*==\s*.success.\s*\}\}\s*(#.*)?$' || return 1
-	printf '%s\n' "${b2}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*&&\s*steps\.qm-evidence-upload-1\.outcome\s*==\s*.failure.\s*\}\}\s*(#.*)?$' || return 1
-	printf '%s\n' "${b3}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*&&\s*steps\.qm-evidence-upload-2\.outcome\s*==\s*.failure.\s*\}\}\s*(#.*)?$' || return 1
-	[ "$(rg -v -- '^[[:space:]]*#' "${c}" | canon_keys | rg -c -- '^\s*uses[[:space:]]*:\s*actions/upload-artifact')" -eq 3 ] &&
-		each_attempt "${root}/${CONTRACTS_REL}" '^    (- |  )uses[[:space:]]*:\s*actions/upload-artifact@v4\s*(#.*)?$'
-}
-c_coe() { each_attempt "$1/${CONTRACTS_REL}" '^    (- |  )continue-on-error[[:space:]]*:\s*true\s*(#.*)?$'; }
-c_verify() { # step-scoped: name + 'failing closed' in the verify block, error flag in each attempt block.
-	local c="$1/${CONTRACTS_REL}" blk k; blk="$(step_block "${c}" 'Verify query methodology evidence archived (fail-closed)')" || return 1
-	for k in name path if-no-files-found; do with_one "${c}" "${k}" || return 1; done
-	printf '%s\n' "${blk}" | rg -qF 'failing closed' &&
-		each_attempt "${c}" '^        if-no-files-found[[:space:]]*:\s*error\s*(#.*)?$'
-}
-c_verify_env() {
-	local c="$1/${CONTRACTS_REL}" blk; blk="$(step_block "${c}" 'Verify query methodology evidence archived (fail-closed)')" || return 1
-	uniq_keys "${blk}" name if shell run env continue-on-error=0 id=0 uses=0 with=0 || return 1
-	[ "$(printf '%s\n' "${blk}" | rg -c -- '^        ATTEMPT_[123][[:space:]]*:')" -eq 3 ] || return 1
-	[ "$(env_block "${blk}" | rg -c -- '^        [A-Za-z_0-9-]+[[:space:]]*:' || echo 0)" -eq 3 ] || return 1
-	printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_1[[:space:]]*:\s*\$\{\{\s*steps\.qm-evidence-upload-1\.outcome\s*\}\}\s*(#.*)?$' &&
-		printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_2[[:space:]]*:\s*\$\{\{\s*steps\.qm-evidence-upload-2\.outcome\s*\}\}\s*(#.*)?$' &&
-		printf '%s\n' "${blk}" | rg -q -- '^        ATTEMPT_3[[:space:]]*:\s*\$\{\{\s*steps\.qm-evidence-upload-3\.outcome\s*\}\}\s*(#.*)?$' &&
-		printf '%s\n' "${blk}" | rg -q -- '^\s*exit 1\s*$' && no_coe "${blk}"
-}
-c_verify_pinned_ordered() {
-	local c="$1/${CONTRACTS_REL}" blk g a1 a2 a3 v; blk="$(step_block "${c}" 'Verify query methodology evidence archived (fail-closed)')" || return 1
-	uniq_keys "${blk}" if env with=0 || return 1
-	printf '%s\n' "${blk}" | rg -q -- '^    (- |  )if[[:space:]]*:\s*\$\{\{\s*always\(\)\s*&&\s*inputs\.mode\s*!=\s*.smoke.\s*&&\s*inputs\.query_plan\s*==\s*.true.\s*\}\}\s*(#.*)?$' || return 1
-	g="$(marker_line "${c}" 'Guard query methodology evidence exists')"
-	a1="$(marker_line "${c}" 'attempt 1 of 3')"
-	a2="$(marker_line "${c}" 'attempt 2 of 3')"
-	a3="$(marker_line "${c}" 'attempt 3 of 3')"
-	v="$(marker_line "${c}" 'Verify query methodology evidence archived (fail-closed)')"
-	[ -n "${g}" ] && [ -n "${a1}" ] && [ -n "${a2}" ] && [ -n "${a3}" ] && [ -n "${v}" ] &&
-		[ "${g}" -lt "${a1}" ] && [ "${a1}" -lt "${a2}" ] && [ "${a2}" -lt "${a3}" ] && [ "${a3}" -lt "${v}" ]
-}
-c_constraint_doc() {
-	rg -qF 'inlines the retry-upload-artifact shape' "$1/${CONTRACTS_REL}"
+c_no_raw_upload() { # ci-verify-contracts carries no raw actions/upload-artifact step (#13261 retired query-methodology archive).
+	local c="$1/${CONTRACTS_REL}"
+	! rg -v -- '^[[:space:]]*#' "${c}" | canon_keys | rg -q -- '^\s*uses[[:space:]]*:\s*actions/upload-artifact'
 }
 s_wiring() { # mirror step resolves by name; pins if/shell + anchored run:.
 	local blk; blk="$(step_block "$1/${CONTRACTS_REL}" 'Verify retry-upload-artifact mirror')" || return 1
@@ -302,27 +251,6 @@ b_verify() { # <root> <a1> <a2> <a3> <want-rc>
 		ARTIFACT_NAME="mirror-probe" bash "${body}" || rc=$?
 	[ "${rc}" -eq "${want_rc}" ]
 }
-cb_guard() { # <root> <have-file:0|1> <want-rc>: inlined contracts guard.
-	local root="$1" have_file="$2" want_rc="$3"
-	local dir body rc
-	dir="$(mktemp -d "${tmp_root}/cguard.XXXXXX")"
-	body="${dir}/cguard.sh"
-	extract_run_body "${root}/${CONTRACTS_REL}" 'Guard query methodology evidence exists' "${body}" || return 1
-	[ "${have_file}" -eq 1 ] && { mkdir -p "${dir}/.proof-artifacts/query-methodology"; printf '{}\n' >"${dir}/.proof-artifacts/query-methodology/evidence.json"; }
-	rc=0
-	(cd "${dir}" && bash "${body}") || rc=$?
-	[ "${rc}" -eq "${want_rc}" ]
-}
-cb_verify() { # <root> <a1> <a2> <a3> <want-rc>: inlined contracts verify.
-	local root="$1" a1="$2" a2="$3" a3="$4" want_rc="$5"
-	local dir body rc
-	dir="$(mktemp -d "${tmp_root}/cverify.XXXXXX")"
-	body="${dir}/cverify.sh"
-	extract_run_body "${root}/${CONTRACTS_REL}" 'Verify query methodology evidence archived' "${body}" || return 1
-	rc=0
-	ATTEMPT_1="${a1}" ATTEMPT_2="${a2}" ATTEMPT_3="${a3}" bash "${body}" || rc=$?
-	[ "${rc}" -eq "${want_rc}" ]
-}
 check_tree() { # check_tree <root>: every invariant; echoes PASS/FAIL, rc = failures.
 	local root="$1" saved_fail="${fail}" rc
 	fail=0
@@ -340,14 +268,8 @@ check_tree() { # check_tree <root>: every invariant; echoes PASS/FAIL, rc = fail
 	t "wrapper: verify always runs after all 3 attempts, in order" w_verify_always_ordered "${root}"
 	t "wrapper: attempt step ids are stable for chaining" w_step_ids "${root}"
 	t "wrapper: name/path passed through on all 3 attempts" w_passthrough_name_path "${root}"
-	t "contracts: inlined guard fails fast with no retry" c_guard "${root}"
-	t "contracts: inlined copy keeps 3 upload attempts chained failure-to-failure" c_attempts "${root}"
-	t "contracts: inlined copy fails closed with error-mode uploads" c_verify "${root}"
-	t "contracts: inlined copy documents the validator constraint" c_constraint_doc "${root}"
+	t "contracts: verify-contracts carries no raw upload-artifact step" c_no_raw_upload "${root}"
 	t "contracts: verify-contracts runs this mirror in CI" s_wiring "${root}"
-	t "contracts: inlined attempts stay continue-on-error" c_coe "${root}"
-	t "contracts: inlined verify binds each attempt (no name binding) and fails closed" c_verify_env "${root}"
-	t "contracts: inlined verify is pinned and ordered after all attempts" c_verify_pinned_ordered "${root}"
 	t "behavior: guard exits 1 on missing source with if-no-files-found=error" b_guard "${root}" error 0 1
 	t "behavior: guard exits 0 on missing source with warn (fallback, no fail)" b_guard "${root}" warn 0 0
 	t "behavior: guard exits 0 when a source matches (error mode)" b_guard "${root}" error 1 0
@@ -357,10 +279,6 @@ check_tree() { # check_tree <root>: every invariant; echoes PASS/FAIL, rc = fail
 	t "behavior: verify exits 0 when a retry succeeded" b_verify "${root}" failure failure success 0
 	t "behavior: verify exits 1 when all 3 attempts failed (fail-closed)" b_verify "${root}" failure failure failure 1
 	t "behavior: verify exits 1 when attempts never ran (guard failed upstream)" b_verify "${root}" skipped skipped skipped 1
-	t "behavior: contracts guard exits 1 with no evidence" cb_guard "${root}" 0 1
-	t "behavior: contracts guard exits 0 with evidence present" cb_guard "${root}" 1 0
-	t "behavior: contracts verify passes when a retry succeeded" cb_verify "${root}" failure success skipped 0
-	t "behavior: contracts verify fails closed when all attempts failed" cb_verify "${root}" failure failure failure 1
 	rc="${fail}"
 	fail=$((saved_fail + rc))
 	return "${rc}"
@@ -398,17 +316,15 @@ mut_default_comment() { # flip live default warn->error; keep a `default: warn` 
 }
 mut_default_quoted() { sed -i "s/^    default: warn\$/    default: 'warn'/" "$1/${WRAPPER_REL}"; }
 mut_default_trailing() { sed -i "s/^    default: warn\$/    default: warn  # still warn/" "$1/${WRAPPER_REL}"; }
-mut_inline_drop() { drop_step_block "$1/${CONTRACTS_REL}" 'Verify query methodology evidence archived (fail-closed)'; }
+mut_raw_upload_c() { printf '\n    - name: Raw upload\n      uses: actions/upload-artifact@v4\n' >>"$1/${CONTRACTS_REL}"; }
 mut_unwire() { sed -i "/${mirror_run//\//\\/}/d" "$1/${CONTRACTS_REL}"; }
 mut_verify_coe_w() { coe_into "$1/${WRAPPER_REL}" 'Verify artifact upload (fail-closed)'; }
-mut_verify_coe_c() { coe_into "$1/${CONTRACTS_REL}" 'Verify query methodology evidence archived (fail-closed)'; }
 mut_verify_coe_sp_w() { local f="$1/${WRAPPER_REL}" top; top="$(awk -v s="$(marker_line "${f}" 'Verify artifact upload (fail-closed)')" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${f}")"; sed -i "${top}a\\      continue-on-error : true" "${f}"; }
 dup_after() { # <file> <marker> <anchor> <line>: insert line after anchor within owning step.
 	local top aln; top="$(awk -v s="$(marker_line "$1" "$2")" 'NR<=s && /^    - /{t=NR} END{print t+0}' "$1")"
 	aln="$(awk -v s="${top}" -v a="$3" 'NR>s && $0 ~ a {print NR; exit}' "$1")"; sed -i "${aln}a\\$4" "$1"
 }
 mut_dup_if_w() { dup_after "$1/${WRAPPER_REL}" 'Verify artifact upload (fail-closed)' '^      if:' '      if: ${{ success() }}'; }
-mut_dup_if_c() { dup_after "$1/${CONTRACTS_REL}" 'Verify query methodology evidence archived (fail-closed)' '^      if:' '      if: ${{ success() }}'; }
 mut_dup_id() { dup_after "$1/${WRAPPER_REL}" 'Upload artifact (attempt 1 of 3)' '^      id:' '      id: shadow-duplicate'; }
 mut_verify_coe_q_w() { local f="$1/${WRAPPER_REL}" top; top="$(awk -v s="$(marker_line "${f}" 'Verify artifact upload (fail-closed)')" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${f}")"; sed -i "${top}a\\      \"continue-on-error\": true" "${f}"; }
 mut_quoted_id() { sed -i 's/^\( *\)id: upload-attempt-1/\1"id": upload-attempt-1/' "$1/${WRAPPER_REL}"; }
@@ -473,14 +389,12 @@ run_seed attempt-count mut_attempt_count 'FAIL: wrapper: exactly 3 upload-artifa
 run_seed remove-guard mut_guard 'FAIL: wrapper: attempt 1 runs only on guard success'
 run_seed passthrough mut_passthrough 'FAIL: wrapper: if-no-files-found passed through'
 run_seed default-comment mut_default_comment 'FAIL: wrapper: if-no-files-found passed through'
-run_seed inline-drop mut_inline_drop 'FAIL: contracts: inlined copy fails closed'
+run_seed raw-upload-contracts mut_raw_upload_c 'FAIL: contracts: verify-contracts carries no raw upload-artifact step'
 run_seed unwire-mirror mut_unwire 'FAIL: contracts: verify-contracts runs this mirror'
 run_seed verify-coe-wrapper mut_verify_coe_w 'FAIL: wrapper: fail-closed verify binds'
 run_seed verify-coe-spaced mut_verify_coe_sp_w 'FAIL: wrapper: fail-closed verify binds'
 run_seed verify-coe-quoted mut_verify_coe_q_w 'FAIL: wrapper: fail-closed verify binds'
-run_seed verify-coe-contracts mut_verify_coe_c 'FAIL: contracts: inlined verify binds each attempt'
 run_seed dup-if-wrapper mut_dup_if_w 'FAIL: wrapper: fail-closed verify binds'
-run_seed dup-if-contracts mut_dup_if_c 'FAIL: contracts: inlined verify binds each attempt'
 run_seed dup-id-attempt mut_dup_id 'FAIL: wrapper: attempt step ids are stable for chaining'
 run_seed wiring-off mut_wiring_off 'FAIL: contracts: verify-contracts runs this mirror'
 run_seed wiring-echo mut_wiring_echo 'FAIL: contracts: verify-contracts runs this mirror'

@@ -122,10 +122,7 @@ RUN set -eux; \
 # security-scan.yml already runs: eshu-security-scan-gates records >= v2.27.1
 # as the Go 1.26 SSA-recovery floor, and matching the consuming lane's pin is
 # what will make the baked binary provably cover that lane once converted.
-# go.mod replaces github.com/eshu-hq/eshu/go/apilib with ./apilib, so
-# `go mod download` must see that module's go.mod too.
 COPY go.mod go.sum /tmp/modsrc/
-COPY apilib/go.mod /tmp/modsrc/apilib/go.mod
 ENV GOMODCACHE=/opt/ci-go-mod \
     GOPROXY=file:///opt/ci-go-mod/cache/download,https://proxy.golang.org,direct
 RUN set -eux; \

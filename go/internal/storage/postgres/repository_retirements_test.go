@@ -310,3 +310,23 @@ func TestRetirementTombstoneRoundTripLive(t *testing.T) {
 		t.Fatalf("preview on empty scope = %+v, want zeros", preview)
 	}
 }
+
+func TestPageRetirementIsComplete(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		state string
+		want  bool
+	}{
+		{state: RetirementStateComplete, want: true},
+		{state: RetirementStatePending, want: false},
+		{state: RetirementStateFailed, want: false},
+		{state: "", want: false},
+	}
+	for _, tc := range cases {
+		got := (PageRetirement{State: tc.state}).IsComplete()
+		if got != tc.want {
+			t.Errorf("PageRetirement{State: %q}.IsComplete() = %v, want %v", tc.state, got, tc.want)
+		}
+	}
+}

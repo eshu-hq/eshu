@@ -3,7 +3,35 @@
 
 package toolcatalog
 
-import "testing"
+import (
+	"regexp"
+	"testing"
+)
+
+// catalogSweepDisclosurePattern is the regular expression a tool description
+// must match when its route refuses scoped tokens. Kept Go/JavaScript-portable
+// (no inline (?i) flag); case insensitivity is carried in
+// catalogSweepDisclosureFlags and verified by
+// apps/console/e2e/authMcpE2ECatalogSweepClassify.test.ts.
+const catalogSweepDisclosurePattern = `\b403\b|shared[- ]key|shared ESHU_API_KEY|refused`
+
+// catalogSweepDisclosureFlags is the JavaScript RegExp flag set paired with
+// catalogSweepDisclosurePattern.
+const catalogSweepDisclosureFlags = "i"
+
+func TestCatalogSweepDisclosurePatternCompiles(t *testing.T) {
+	t.Parallel()
+	re := regexp.MustCompile("(?" + catalogSweepDisclosureFlags + ")" + catalogSweepDisclosurePattern)
+	if !re.MatchString("Refused with a 403 for scoped tokens") {
+		t.Fatal("disclosure pattern did not match 403 refusal text")
+	}
+	if !re.MatchString("Shared-key callers only") {
+		t.Fatal("disclosure pattern did not match shared-key text")
+	}
+	if re.MatchString("Runs a Cypher query") {
+		t.Fatal("disclosure pattern unexpectedly matched plain tool description")
+	}
+}
 
 func TestReadOnlyTools(t *testing.T) {
 	t.Parallel()

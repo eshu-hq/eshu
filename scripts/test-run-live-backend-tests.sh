@@ -305,20 +305,21 @@ EOF
 # the live Neo4j contention and before/after scaled PROFILE proof for contributing-scope finding retraction; Neo4j-only)
 # (#10822: +1 neo4j ledger row for cmd/reducer/repository_retirement_graph_live_test.go,
 # the live Neo4j proof for staged repository retirement graph retraction and 2z residue census; Neo4j-only)
+# (#13261: -60 runs [20 nornicdb + 40 neo4j] after retiring go/internal/query/ live tests)
 mapfile -t plan < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend both)
-[[ "${#plan[@]}" == "137" ]] || fail "planned runs ${#plan[@]}, want 137 (34 nornicdb + 103 neo4j)"
+[[ "${#plan[@]}" == "77" ]] || fail "planned runs ${#plan[@]}, want 77 (14 nornicdb + 63 neo4j)"
 mapfile -t plan_nornicdb < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend nornicdb)
-[[ "${#plan_nornicdb[@]}" == "34" ]] || fail "nornicdb planned runs ${#plan_nornicdb[@]}, want 34"
+[[ "${#plan_nornicdb[@]}" == "14" ]] || fail "nornicdb planned runs ${#plan_nornicdb[@]}, want 14"
 mapfile -t plan_neo4j < <(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${script}" --backend neo4j)
-[[ "${#plan_neo4j[@]}" == "103" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 103"
-printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_context_workload_count_neo4j_live_test' ||
-	fail "materialized workload-count regression missing from neo4j plan"
-assert_workload_count_neo4j_only() {
-	! printf '%s\n' "$1" | rg -q '^nornicdb\|[^|]*\|.*repository_context_workload_count_neo4j_live_test'
+[[ "${#plan_neo4j[@]}" == "63" ]] || fail "neo4j planned runs ${#plan_neo4j[@]}, want 63"
+printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_retirement_graph_live_test' ||
+	fail "repository retirement graph regression missing from neo4j plan"
+assert_retirement_graph_neo4j_only() {
+	! printf '%s\n' "$1" | rg -q '^nornicdb\|[^|]*\|.*repository_retirement_graph_live_test'
 }
 printf -v nornicdb_plan_text '%s\n' "${plan_nornicdb[@]}"
-assert_workload_count_neo4j_only "${nornicdb_plan_text}" ||
-	fail "neo4j-only materialized workload-count regression scheduled on nornicdb"
+assert_retirement_graph_neo4j_only "${nornicdb_plan_text}" ||
+	fail "neo4j-only repository retirement graph regression scheduled on nornicdb"
 # Seed a misclassified ledger in a private mirror and prove the pin guard fails.
 seed_root="${seed_dir}/misclassified"
 mkdir -p "${seed_root}/scripts" "${seed_root}/specs"
@@ -326,34 +327,30 @@ cp "${script}" "${seed_root}/scripts/run-live-backend-tests.sh"
 ln -s "${repo_root}/scripts/lib" "${seed_root}/scripts/lib"
 ln -s "${repo_root}/go" "${seed_root}/go"
 awk '
-	/^  - file:/ { target = ($0 == "  - file: go/internal/query/repository_context_workload_count_neo4j_live_test.go") }
+	/^  - file:/ { target = ($0 == "  - file: go/cmd/reducer/repository_retirement_graph_live_test.go") }
 	target && /^    backends: neo4j$/ { print "    backends: both"; found = 1; next }
 	{ print }
 	END { if (!found) exit 1 }
-' "${flat_ledger}" >"${seed_root}/specs/live-tests.v1.yaml" || fail "could not seed workload-count backend drift"
+' "${flat_ledger}" >"${seed_root}/specs/live-tests.v1.yaml" || fail "could not seed retirement-graph backend drift"
 seeded_plan="$(ESHU_LIVE_RUNNER_SELFTEST=plan bash "${seed_root}/scripts/run-live-backend-tests.sh" --backend nornicdb)" ||
-	fail "could not plan misclassified workload-count row"
-assert_workload_count_neo4j_only "${seeded_plan}" &&
-	fail "misclassified workload-count row passed the neo4j-only guard"
-printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*ownership_neo4j_live_test' ||
-	fail "directory ownership regression missing from neo4j plan"
-printf '%s\n' "${plan_nornicdb[@]}" | rg -q '^nornicdb\|[^|]*\|.*ownership_neo4j_live_test' &&
-	fail "neo4j-only directory ownership regression scheduled on nornicdb"
-printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*trace_deployment_oci_bound_live_test' ||
-	fail "OCI registry-truth row-limit proof (#6590) missing from neo4j plan"
-printf '%s\n' "${plan_nornicdb[@]}" | rg -q '^nornicdb\|[^|]*\|.*trace_deployment_oci_bound_live_test' &&
-	fail "neo4j-only OCI registry-truth row-limit proof (#6590) scheduled on nornicdb"
+	fail "could not plan misclassified retirement-graph row"
+assert_retirement_graph_neo4j_only "${seeded_plan}" &&
+	fail "misclassified retirement-graph row passed the neo4j-only guard"
+printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*delete_effectiveness_live_test' ||
+	fail "relationship delete-effectiveness regression missing from neo4j plan"
+printf '%s\n' "${plan_nornicdb[@]}" | rg -q '^nornicdb\|[^|]*\|.*delete_effectiveness_live_test' &&
+	fail "neo4j-only relationship delete-effectiveness regression scheduled on nornicdb"
+printf '%s\n' "${plan_neo4j[@]}" | rg -q '^neo4j\|[^|]*\|.*repository_stub_live_test' ||
+	fail "repository stub reap regression missing from neo4j plan"
+printf '%s\n' "${plan_nornicdb[@]}" | rg -q '^nornicdb\|[^|]*\|.*repository_stub_live_test' &&
+	fail "neo4j-only repository stub reap regression scheduled on nornicdb"
 for backend in nornicdb neo4j; do
-	printf '%s\n' "${plan[@]}" | rg -q "^${backend}\\|[^|]*\\|.*context_uid_anchor_live_test" ||
-		fail "entity-context uid anchor regression missing from ${backend} plan"
+	printf '%s\n' "${plan[@]}" | rg -q "^${backend}\\|[^|]*\\|.*unwind_row_keys_live_test" ||
+		fail "unwind sparse row-key regression missing from ${backend} plan"
 done
-for multi in scoped_grant_live_test scoped_selector_live_test; do
+for multi in repository_retry_concurrency_live_test deployable_unit_verify_live_test; do
 	printf '%s\n' "${plan[@]}" | rg -q "^nornicdb\\|[^|]*\\|.*${multi}" || fail "${multi} missing from nornicdb plan"
 	printf '%s\n' "${plan[@]}" | rg -q "^neo4j\\|[^|]*\\|.*${multi}" || fail "${multi} missing from neo4j plan"
-done
-for pinned in complexity_list_answer_truth nornicdb_incoming_anchor; do
-	printf '%s\n' "${plan[@]}" | rg -q "^neo4j\\|[^|]*\\|.*${pinned}" &&
-		fail "${pinned} scheduled on neo4j despite nornicdb pin"
 done
 
 # Shards must partition the real ledger plan, including every multi-Test field.
