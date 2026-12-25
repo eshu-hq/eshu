@@ -55,7 +55,8 @@ plus the satellite. The satellite address travels on flags, never on
     fail-closed source policy)
   - `watch` and `w` (`watch.go`): re-exec `local-host watch` for a workspace
   - `local-host` (hidden, `local_host.go`): internal re-exec target (`watch`,
-    `mcp-stdio`) with signal handling over `internal/cli/localsupervisor`
+    `mcp-stdio`) and `local-host/v1` protocol (`handshake`, `session`,
+    `bootstrap-index`) with signal handling over `internal/cli/localsupervisor`
   - `index` (`basic.go`): launches `eshu-bootstrap-index` with optional
     `--force` and `--discovery-report` (`ESHU_DISCOVERY_REPORT`)
   - `mcp start`, `api start`, `serve start` (`service.go`): local/runtime

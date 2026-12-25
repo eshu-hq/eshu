@@ -62,7 +62,7 @@ Surviving visible top-level commands in `go/cmd/eshu`:
 | `install` | EXTRACT | RETAINED | Local backend tooling install (`nornicdb`) with `graphinstall` retained alongside `graph upgrade` and pinned install-seam/fail-closed source policy tests (`--sha256` required for remote sources, `--full` reserved, non-nil `VersionReader` required). |
 | `investigation` | EXTRACT | REMOVED | Evidence-packet export client moved to `eshu-cli`. |
 | `list` / `ls` | EXTRACT | REMOVED | Read-only repository listing clients moved to `eshu-cli`. |
-| `local-host` | RUNTIME | RETAINED | Hidden re-exec target (`watch`, `mcp-stdio`) for `graph start`, `watch`, `mcp start`; internal plumbing, follows the supervisor. Never user-typed. |
+| `local-host` | RUNTIME | RETAINED | Hidden re-exec target (`watch`, `mcp-stdio`) and `local-host/v1` protocol (`handshake`, `session`, `bootstrap-index`); internal plumbing, follows the supervisor. Never user-typed. |
 | `m` | EXTRACT | REMOVED | Shortcut for `mcp setup` moved to `eshu-cli`. |
 | `map` | EXTRACT | REMOVED | Bounded neighborhood client moved to `eshu-cli`. |
 | `mcp` | EXTRACT / RUNTIME | RETAINED (`start` only) | `setup` and `tools` removed (moved to `eshu-cli`). `start` stays as the local MCP runtime launcher (`local-host mcp-stdio`, attached HTTP session, or `eshu-mcp-server`). |

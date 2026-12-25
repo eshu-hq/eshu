@@ -5,8 +5,22 @@
 // workspace, starts embedded Postgres and (in the authoritative profile) a
 // NornicDB graph backend, supervises the ingester and reducer as child
 // processes, serves MCP sessions (a loopback session eshu-api against Neo4j
-// plus the satellite eshu-mcp-server with a stdio-to-HTTP bridge), and tears
-// all of it down again on exit.
+// plus the satellite eshu-mcp-server with a stdio-to-HTTP bridge), implements
+// the cross-repo local-host/v1 wire protocol (WriteHandshake, RunSession,
+// RunBootstrapIndex), and tears all of it down again on exit.
+//
+// The local-host/v1 protocol keeps Postgres DSNs and graph credentials confined
+// inside core: WriteHandshake announces protocol "local-host/v1" (version 1)
+// and commands ["handshake","session","bootstrap-index"]; RunSession attaches
+// to a healthy local owner or starts one (defaulting ESHU_GRAPH_BACKEND=neo4j
+// when unset), validates profile and Neo4j compatibility, spawns a one-shot
+// loopback eshu-api with owner-derived ChildEnv and forced file logs, writes
+// ONE redacted compact JSON SessionDiscoveryRecord to stdout (zero DSNs,
+// passwords, tokens, or raw env vars), and blocks until signal cancellation or
+// stdin EOF before stopping the one-shot eshu-api (and the owner only if
+// RunSession started it); RunBootstrapIndex attaches fail-closed to a healthy
+// running owner, builds ChildEnv internally, and runs eshu-bootstrap-index with
+// forwarded arguments, streaming stdio and propagating child exit status.
 //
 // One process owns one workspace at a time. RunOwnedHostWithLayout holds the
 // workspace owner lock for its whole run and writes an owner record naming the

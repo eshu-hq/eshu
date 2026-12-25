@@ -18,7 +18,7 @@
 //     fixture conformance with stable JSON output, classified errors, and
 //     dry-run planning
 //   - local graph sidecar and supervisor lifecycle (`graph logs|start|status|stop|upgrade`,
-//     `watch` / `w`, hidden `local-host watch|mcp-stdio`), plus managed backend
+//     `watch` / `w`, hidden `local-host watch|mcp-stdio|handshake|session|bootstrap-index`), plus managed backend
 //     installation (`install nornicdb`) with its pinned filesystem seam and
 //     fail-closed source policy
 //   - core runtime and bootstrap launchers (`index` execing `eshu-bootstrap-index`,
