@@ -235,7 +235,7 @@ earlier `eshu-cli` tags):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.sh \
-  | ESHU_VERSION=v0.2.2 sh
+  | ESHU_VERSION=v0.2.3 sh
 export PATH="$HOME/.local/bin:$PATH"
 eshu --version
 ```
@@ -274,23 +274,21 @@ files unless you pass `--write`.
 The user-facing CLI has completed its move out of core into standalone
 [eshu-cli](https://github.com/eshu-hq/eshu-cli):
 
-- **Standalone `eshu-cli`** (installed by `scripts/install.sh`, `v0.2.2+`) owns
-  user CLI commands including repository queries, API reads, `eshu mcp setup` /
-  `eshu mcp tools`, `eshu demo`, `eshu demo-benchmark`, and `eshu vuln-scan`.
-- **Core `eshu`** (built from this repository) owns admin, graph, index,
-  `mcp start`, and component commands. Superseded user commands were retired
-  from core `main`.
-- **Deferred commands:** `eshu docs verify` (tracked in
-  [#13311](https://github.com/eshu-hq/eshu/issues/13311)), `eshu vuln-scan repo`
-  local-runtime autostart (tracked in
-  [#13313](https://github.com/eshu-hq/eshu/issues/13313); configured-service
-  `eshu vuln-scan repo` and `provider-parity` ship in `eshu-cli v0.2.2+`), and
-  the 10 remaining non-Day-1 commands (`scan`, `first-run`,
-  `first-run-benchmark`, `hosted-setup`, `hosted-onboard`, `assistant`,
-  `investigation`, `evidence`, `competitive-parity`, and
-  `evidence-packet-dogfood`, tracked in
-  [#13312](https://github.com/eshu-hq/eshu/issues/13312)) remain available in
-  pinned `v0.0.3-pre-release-21` if needed today.
+- **Standalone `eshu-cli`** (installed by `scripts/install.sh`, `v0.2.3+`) owns
+  all user CLI commands with full parity: repository queries, API reads,
+  `eshu mcp setup`, `eshu mcp tools`, `eshu demo`, `eshu demo-benchmark`,
+  `eshu docs verify` (backed by core's versioned
+  `specs/docs-truth-surface.v1.json`; `--persist` stays core-internal),
+  `eshu vuln-scan` (`provider-parity`, configured-service `repo`, and automatic
+  local-runtime `repo` startup over core's redacted `local-host/v1` subprocess
+  protocol), plus `scan`, `first-run`, `first-run-benchmark`, `hosted-setup`,
+  `hosted-onboard`, `assistant`, `investigation`, `evidence`,
+  `evidence-packet-dogfood`, and `competitive-parity`.
+- **Core `eshu`** (built from this repository) owns local runtime, indexing,
+  admin, and component commands (`admin`, `api`, `component`, `graph`, `index`,
+  `install`, `mcp start`, `serve`, `watch`, and `w`). Superseded user commands
+  were retired from core `main`; in `eshu-cli`, only the 4 core-retained stubs
+  (`admin`, `graph`, `watch`, `w`) point back to the core `eshu` binary.
 
 Both core `eshu` and standalone `eshu-cli` install a binary named `eshu`. If you
 keep both on one machine, check your `PATH` order (`which -a eshu`) or install
@@ -343,7 +341,7 @@ notes before upgrading.
 | Graph backend | Neo4j is the only supported deployed graph backend. Local workspace binaries run an embedded store for single-repo development. |
 | HTTP API and MCP server | Supported |
 | Local MCP over stdio from a source build | Supported via `./scripts/install-local-binaries.sh` (embedded PostgreSQL 18.6.1) |
-| Standalone CLI (`eshu-cli`) & core `eshu` | Standalone `eshu-cli` (`v0.2.2+`, installed by `scripts/install.sh`) owns user commands including `mcp setup`, `mcp tools`, `demo`, `demo-benchmark`, and `vuln-scan` (`provider-parity` + configured-service `repo`; local-runtime autostart tracked in [#13313](https://github.com/eshu-hq/eshu/issues/13313)); core `eshu` owns admin, graph, index, `mcp start`, and component commands (`docs verify` tracked in [#13311](https://github.com/eshu-hq/eshu/issues/13311); 10 remaining non-Day-1 commands tracked in [#13312](https://github.com/eshu-hq/eshu/issues/13312)) |
+| Standalone CLI (`eshu-cli`) & core `eshu` | Standalone `eshu-cli` (`v0.2.3+`, installed by `scripts/install.sh`) ships full user CLI parity (`mcp setup`, `mcp tools`, `demo`, `demo-benchmark`, `docs verify`, `vuln-scan` with configured-service and automatic local-runtime modes, `scan`, `first-run`, `hosted-setup`, `hosted-onboard`, `assistant`, `investigation`, `evidence`, and benchmark commands); core `eshu` owns admin, graph, index, `mcp start`, watch, and component commands |
 | Workflow coordinator (`eshu-workflow`) | Runs as the standalone [eshu-workflow](https://github.com/eshu-hq/eshu-workflow) planning and scheduling service (in-tree coordinator retired from core) |
 | Optional collectors | Varies; see [Collector and reducer readiness](docs/public/reference/collector-reducer-readiness.md) |
 

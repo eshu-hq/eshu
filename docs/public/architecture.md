@@ -111,16 +111,17 @@ names in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 | Optional collectors | `eshu-collector-*` | per-collector images or the core image | `eshu-collector-*` | one key per collector, off by default | not in the default stack |
 
 For the CLI, standalone [eshu-cli](https://github.com/eshu-hq/eshu-cli)
-(`v0.2.2+`) owns user CLI commands (including `eshu mcp setup`,
-`eshu mcp tools`, `eshu demo`, `eshu demo-benchmark`, and `eshu vuln-scan` for
-`provider-parity` and configured-service `repo`; local-runtime autostart is
-tracked in [#13313](https://github.com/eshu-hq/eshu/issues/13313)), while the
-core `eshu` binary owns admin, graph, index, `mcp start`, and component
-commands (superseded user commands were retired from core `main`). Deferred
-commands — `eshu docs verify`
-([#13311](https://github.com/eshu-hq/eshu/issues/13311)) and 10 remaining
-non-Day-1 commands ([#13312](https://github.com/eshu-hq/eshu/issues/13312)) —
-remain available in the pinned `v0.0.3-pre-release-21` release.
+(`v0.2.3+`) ships full user CLI parity: API queries, `eshu mcp setup`,
+`eshu mcp tools`, `eshu demo`, `eshu demo-benchmark`, `eshu docs verify`
+(backed by core's versioned `specs/docs-truth-surface.v1.json`, with
+`--persist` staying core-internal), `eshu vuln-scan` (`provider-parity`,
+configured-service `repo`, and automatic local-runtime `repo` startup over
+core's redacted `local-host/v1` subprocess protocol), plus `scan`, `first-run`,
+`first-run-benchmark`, `hosted-setup`, `hosted-onboard`, `assistant`,
+`investigation`, `evidence`, `evidence-packet-dogfood`, and
+`competitive-parity`. The core `eshu` binary owns admin, graph, index,
+`mcp start`, watch, and component commands; only the 4 core-retained stubs
+(`admin`, `graph`, `watch`, `w`) in `eshu-cli` point back to core `eshu`.
 
 The API has one data-plane mutation: the all-scopes vulnerability-suppression
 policy endpoint. It commits an immutable fact generation and projector intent

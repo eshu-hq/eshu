@@ -18,7 +18,7 @@ involved at any point.
 ## Prerequisites
 
 - Docker with Compose v2.
-- Standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.2+`) on
+- Standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`) on
   your `PATH`. Install it with `scripts/install.sh` (see
   [Option 1 in the repository README](https://github.com/eshu-hq/eshu#option-1-prebuilt-eshu-cli-binary-no-go-toolchain)
   or [Local binaries](../run-locally/local-binaries.md#prebuilt-cli-installer-vs-checkout-source-build)),

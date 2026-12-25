@@ -150,7 +150,7 @@ endpoint that the embedded `0.2.18` `eshu-mcp` serves. Bridge it over stdio with
 
 Once you run standalone `eshu-mcp` `v0.3.0` (or another Streamable HTTP `/mcp`
 endpoint), standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli)
-`v0.2.2+` generates the native Antigravity config
+`v0.2.3+` generates the native Antigravity config
 (`~/.gemini/antigravity/mcp_config.json` with
 `"serverUrl": "http://localhost:8081/mcp"`) via
 `eshu mcp setup --platform antigravity --hosted` (alias `agy`). For the embedded
@@ -160,7 +160,7 @@ the indexed repositories.
 
 ## Client setup
 
-Print a client snippet with standalone `eshu-cli` (`v0.2.2+`):
+Print a client snippet with standalone `eshu-cli` (`v0.2.3+`):
 
 ```bash
 eshu mcp setup --platform claude   # or cursor, vscode, codex, antigravity (alias: agy), generic
@@ -193,7 +193,7 @@ For a deployed HTTP endpoint, keep the bearer token out of committed docs and
 shell history when possible. Set `ESHU_MCP_URL` to the deployed `mcp-server`
 URL and `ESHU_MCP_TOKEN` to the token issued for that endpoint.
 
-With standalone `eshu-cli` `v0.2.2+`, `eshu mcp setup --hosted --platform <client>`
+With standalone `eshu-cli` `v0.2.3+`, `eshu mcp setup --hosted --platform <client>`
 defaults to Streamable HTTP at `http://localhost:8081/mcp` (override with
 `--service-url` for a remote deployment), detects whether your deployment uses
 per-user tokens or SSO, and prints the matching env-var-reference snippet for

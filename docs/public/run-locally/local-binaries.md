@@ -22,8 +22,8 @@ Choose the installer that matches how you run Eshu:
 
 | Installer | Needs Go toolchain | What it installs | When to use it |
 | --- | --- | --- | --- |
-| Release installer (`scripts/install.sh`) | No | Standalone prebuilt [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) binary (`~/.local/bin/eshu`, SHA256-verified) | Querying Docker Compose or hosted Eshu stacks, running `eshu demo up`, `eshu vuln-scan`, and configuring MCP clients (`eshu mcp setup`) |
-| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+) | Core `eshu` with embedded NornicDB plus `eshu-ingester`, `eshu-reducer`, `eshu-mcp-server`, `eshu-core-api`, and helper binaries | Developing Eshu or running full local-service `eshu graph start` and `eshu mcp start` with supervised helper binaries |
+| Release installer (`scripts/install.sh`) | No | Standalone prebuilt [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) binary (`v0.2.3+`, `~/.local/bin/eshu`, SHA256-verified) | All user CLI commands: querying Docker Compose or hosted Eshu stacks, running `eshu demo up`, `eshu docs verify`, `eshu first-run`, `eshu vuln-scan`, `eshu hosted-setup`, `eshu evidence`, and configuring MCP clients (`eshu mcp setup`) |
+| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+) | Core `eshu` with embedded NornicDB plus `eshu-ingester`, `eshu-reducer`, `eshu-mcp-server`, `eshu-core-api`, and helper binaries | Developing Eshu, running full local-service `eshu graph start` and `eshu mcp start` with supervised helper binaries, or backing automatic local-runtime `eshu vuln-scan repo` sessions over core's redacted `local-host/v1` protocol |
 
 If you only need the standalone `eshu` CLI to query a Docker Compose or hosted
 Eshu stack, configure MCP clients, or run `eshu demo up`, install the prebuilt
