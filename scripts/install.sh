@@ -12,7 +12,7 @@
 #   ESHU_ARCH             Override uname -m (x86_64, amd64, arm64, aarch64)
 set -eu
 
-REPO_SLUG="eshu-hq/eshu"
+REPO_SLUG="eshu-hq/eshu-cli"
 tmp_dir=""
 staged_bin=""
 
@@ -76,30 +76,52 @@ resolve_base_url() {
   esac
 }
 
-download_file() {
+try_download_file() {
   url="$1"
   dest="$2"
   if command -v curl >/dev/null 2>&1; then
     case "$url" in
       https://*)
-        curl --proto '=https' --tlsv1.2 -fsSL -o "$dest" -- "$url" || fail "failed to download ${url}"
+        curl --proto '=https' --tlsv1.2 -fsSL -o "$dest" -- "$url" 2>/dev/null
         ;;
       *)
-        curl -fsSL -o "$dest" -- "$url" || fail "failed to download ${url}"
+        curl -fsSL -o "$dest" -- "$url" 2>/dev/null
         ;;
     esac
   elif command -v wget >/dev/null 2>&1; then
     case "$url" in
       https://*)
-        wget --https-only --secure-protocol=TLSv1_2 -qO "$dest" -- "$url" || fail "failed to download ${url}"
+        wget --https-only --secure-protocol=TLSv1_2 -qO "$dest" -- "$url" 2>/dev/null
         ;;
       *)
-        wget -qO "$dest" -- "$url" || fail "failed to download ${url}"
+        wget -qO "$dest" -- "$url" 2>/dev/null
         ;;
     esac
   else
     fail "curl or wget is required to download release assets"
   fi
+}
+
+download_file() {
+  url="$1"
+  dest="$2"
+  if ! try_download_file "$url" "$dest"; then
+    fail "failed to download ${url}"
+  fi
+}
+
+download_checksums() {
+  base="$1"
+  dest="$2"
+  if try_download_file "${base}/SHA256SUMS" "$dest"; then
+    return 0
+  fi
+  rm -f "$dest"
+  if try_download_file "${base}/SHA256SUMS.txt" "$dest"; then
+    return 0
+  fi
+  rm -f "$dest"
+  fail "failed to download SHA256SUMS or SHA256SUMS.txt from ${base}"
 }
 
 compute_sha256() {
@@ -161,7 +183,7 @@ main() {
   sums_file="${tmp_dir}/SHA256SUMS"
 
   download_file "${base_url}/${asset}" "$bin_file"
-  download_file "${base_url}/SHA256SUMS" "$sums_file"
+  download_checksums "$base_url" "$sums_file"
 
   if ! expected_sha="$(extract_expected_sha256 "$sums_file" "$asset")" || [ -z "$expected_sha" ]; then
     fail "asset '${asset}' is missing or invalid in SHA256SUMS; refusing to install"
