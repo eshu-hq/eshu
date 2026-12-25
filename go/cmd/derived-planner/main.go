@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -15,10 +16,12 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/app"
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
 	"github.com/eshu-hq/eshu/go/internal/derivedplanner"
+	derivedreach "github.com/eshu-hq/eshu/go/internal/derivedplanner/reachability"
 	derivedvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/invariant"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
@@ -56,6 +59,7 @@ func run(parent context.Context) error {
 	}()
 
 	logger := telemetry.NewLogger(bootstrap, "derived-planner", "derived-planner")
+	tracer := providers.TracerProvider.Tracer(telemetry.DefaultSignalName)
 	meter := providers.MeterProvider.Meter(telemetry.DefaultSignalName)
 	instruments, err := telemetry.NewInstruments(meter)
 	if err != nil {
@@ -87,14 +91,7 @@ func run(parent context.Context) error {
 	claimPlane := workflow.NewClaimPlaneClient(cfg.ClaimPlaneURL, &http.Client{Timeout: defaultClaimPlaneHTTP})
 	claimPlane.Observe = claimPlaneRequestObserver(instruments)
 
-	vulnPlanner := &derivedvuln.Planner{
-		Instruments: instruments,
-		Metrics:     vulnMetrics,
-		Logger:      logger,
-	}
-	buildVulnerabilityAdapters(sqlDB, vulnPlanner)
-
-	registry, err := derivedplanner.NewRegistry(vulnPlanner)
+	registry, err := buildPlannerRegistry(sqlDB, cfg, tracer, instruments, vulnMetrics, logger)
 	if err != nil {
 		return fmt.Errorf("derived planner registry: %w", err)
 	}
@@ -129,6 +126,31 @@ func run(parent context.Context) error {
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return application.Run(ctx)
+}
+
+func buildPlannerRegistry(
+	sqlDB *sql.DB,
+	cfg plannerConfig,
+	tracer trace.Tracer,
+	instruments *telemetry.Instruments,
+	vulnMetrics *derivedvuln.Metrics,
+	logger *slog.Logger,
+) (*derivedplanner.Registry, error) {
+	vulnPlanner := &derivedvuln.Planner{
+		Instruments: instruments,
+		Metrics:     vulnMetrics,
+		Logger:      logger,
+	}
+	buildVulnerabilityAdapters(sqlDB, vulnPlanner)
+
+	reachPlanner := &derivedreach.Planner{
+		GenerationRetentionSoftCutoff: cfg.GenerationRetentionSoftCutoff,
+		Instruments:                   instruments,
+		Logger:                        logger,
+	}
+	buildReachabilityAdapters(sqlDB, reachPlanner, tracer, instruments)
+
+	return derivedplanner.NewRegistry(vulnPlanner, reachPlanner)
 }
 
 func claimPlaneRequestObserver(instruments *telemetry.Instruments) workflow.ClaimPlaneObserver {

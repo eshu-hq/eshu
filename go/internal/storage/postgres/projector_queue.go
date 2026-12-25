@@ -84,6 +84,9 @@ type ProjectorQueue struct {
 	// cross-scope supply-chain impact holders before terminal Fail nulls
 	// active_generation_id (#11357).
 	GoEvidenceFencer GoEvidenceFencer
+	// GoStaleEvidenceFencer evaluates commit-skew stale go-reachability evidence
+	// after Ack commits a git repository generation (#13294). Nil is safe.
+	GoStaleEvidenceFencer GoStaleEvidenceFencer
 	// AckScopeLockTimeout bounds how long Ack waits for a row lock, mainly the
 	// scope row an ingestion commit holds while streaming facts. It must stay
 	// below the caller's Ack budget. Zero uses defaultProjectorAckLockTimeout.

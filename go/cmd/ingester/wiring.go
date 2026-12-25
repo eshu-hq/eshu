@@ -331,7 +331,9 @@ func buildIngesterProjectorService(
 	projectorQueue.MaxRetryDelay = retryPolicy.MaxRetryDelay
 	projectorQueue.JitterFraction = retryPolicy.JitterFraction
 	projectorQueue.Instruments = instruments
-	projectorQueue.GoEvidenceFencer = newIngesterGoEvidenceFencer(database, instruments)
+	goEvidenceStore := newIngesterGoEvidenceFencer(database, instruments)
+	projectorQueue.GoEvidenceFencer = goEvidenceStore
+	projectorQueue.GoStaleEvidenceFencer = newIngesterGoStaleEvidenceFencer(goEvidenceStore, instruments)
 	// #7127 PR-3b: with ESHU_CHANGED_SINCE_LINK_ENABLED on, Ack journals the
 	// activation it commits into the changed-since ledger, gated so it never
 	// waits on the reducer's journal pass. Off (the default) Ack sends no

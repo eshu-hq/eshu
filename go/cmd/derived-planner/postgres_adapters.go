@@ -10,14 +10,55 @@ import (
 	"fmt"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
 	coordvuln "github.com/eshu-hq/eshu/go/internal/coordinator/vulnerability"
+	derivedreach "github.com/eshu-hq/eshu/go/internal/derivedplanner/reachability"
 	derivedvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/vulnsource"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
+
+func buildReachabilityAdapters(
+	sqlDB *sql.DB,
+	planner *derivedreach.Planner,
+	tracer trace.Tracer,
+	instruments *telemetry.Instruments,
+) {
+	var queryer db.Queryer = postgres.SQLDB{DB: sqlDB}
+	if tracer != nil || instruments != nil {
+		queryer = &postgres.InstrumentedDB{
+			Inner:       postgres.SQLDB{DB: sqlDB},
+			Tracer:      tracer,
+			Instruments: instruments,
+			StoreName:   "go_module_repositories",
+		}
+	}
+	planner.GoModuleRepositoryReader = coreOnlyGoModuleRepositoryReader{
+		store: gomodules.NewStore(queryer),
+	}
+}
+
+// coreOnlyGoModuleRepositoryReader enforces ADR-0001 at the adapter boundary:
+// RunID is unconditionally cleared so gomodules.Store.ListGoModuleRepositories
+// never executes plannedRunQuery against workflow_runs.
+type coreOnlyGoModuleRepositoryReader struct {
+	store gomodules.Store
+}
+
+func (r coreOnlyGoModuleRepositoryReader) ListGoModuleRepositories(
+	ctx context.Context,
+	filter scannercomponent.GoModuleRepositoryFilter,
+) (scannercomponent.GoModuleRepositoryPage, error) {
+	filter.RunID = ""
+	return r.store.ListGoModuleRepositories(ctx, filter)
+}
 
 func buildVulnerabilityAdapters(sqlDB *sql.DB, planner *derivedvuln.Planner) {
 	pgDB := postgres.SQLDB{DB: sqlDB}

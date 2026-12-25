@@ -165,6 +165,15 @@ func run(parent context.Context) error {
 		defer redriveWG.Done()
 		runCrossplaneRedriveCatchUpLoop(ctx, crossplaneRedriveSweeper, logger)
 	}()
+	goStaleEvidenceSweeper := newProjectorGoStaleEvidenceFencer(
+		newProjectorGoEvidenceFencer(postgres.SQLDB{DB: db}, instruments),
+		instruments,
+	)
+	redriveWG.Add(1)
+	go func() {
+		defer redriveWG.Done()
+		runGoStaleEvidenceCatchUpLoop(ctx, goStaleEvidenceSweeper, logger)
+	}()
 
 	return runServiceAndJoinRedrive(ctx, service, stop, &redriveWG)
 }
