@@ -27,8 +27,12 @@ describe("KnowledgeHomePage", () => {
     renderHome(createDemoApiClient());
 
     expect(
-      await screen.findByText(/connected to 128 repositories, 64 services/),
+      await screen.findByText(/connected to 8 repositories, 8 services and 13 running instances/),
     ).toBeInTheDocument();
+    const browse = screen.getByRole("region", { name: "Browse your organization" });
+    expect(within(browse).getByRole("link", { name: /Services.*8/ })).toBeInTheDocument();
+    expect(within(browse).getByRole("link", { name: /Code.*8/ })).toBeInTheDocument();
+    expect(within(browse).getByRole("link", { name: /Infrastructure.*13/ })).toBeInTheDocument();
     expect(await screen.findByText("Knowledge is up to date.")).toBeInTheDocument();
     expect(
       await screen.findByText("6 urgent vulnerabilities affect software we run"),

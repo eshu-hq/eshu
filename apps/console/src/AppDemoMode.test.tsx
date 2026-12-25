@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, vi } from "vitest";
 
+import { demoCatalog, demoEcosystemOverview, demoIndexStatus } from "./api/demoHomeFixtures";
 import { App } from "./App";
 import { demoModel } from "./console/demoModel";
 
@@ -359,6 +360,59 @@ describe("App demo mode", () => {
       await screen.findByText("Showing 50 of 64 relationships (server cap 50)."),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Provenance")).toBeInTheDocument();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps Home hero, browse cards, sidebar status card, and Teams panel counts aligned in demo mode (#13291)", async () => {
+    renderDemoRoute("/");
+
+    const workloads = demoCatalog.workloads ?? [];
+    const expectedRepos = new Set(workloads.map((w) => w.repo_id).filter(Boolean)).size;
+    const expectedServices = workloads.length;
+    const expectedInstances = workloads.reduce((sum, w) => sum + (w.instance_count ?? 0), 0);
+
+    // Home hero summary matches the shared synthetic demo fixture set (never 128/64/212).
+    const heroSummary = `Eshu is connected to ${expectedRepos} repositories, ${expectedServices} services and ${expectedInstances} running instances across your organization.`;
+    expect(await screen.findByText(heroSummary)).toBeInTheDocument();
+    expect(screen.queryByText(/128 repositories/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/64 services/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/212 running instances/)).not.toBeInTheDocument();
+
+    // Browse cards match the same counts.
+    const browse = screen.getByRole("region", { name: "Browse your organization" });
+    expect(
+      within(browse).getByRole("link", { name: new RegExp(`Services.*${expectedServices}`) }),
+    ).toBeInTheDocument();
+    expect(
+      within(browse).getByRole("link", { name: new RegExp(`Code.*${expectedRepos}`) }),
+    ).toBeInTheDocument();
+    expect(
+      within(browse).getByRole("link", {
+        name: new RegExp(`Infrastructure.*${expectedInstances}`),
+      }),
+    ).toBeInTheDocument();
+
+    // Sidebar status card matches the same repository count.
+    const nav = screen.getByRole("navigation");
+    expect(within(nav).getByText(`${expectedRepos} repos`)).toBeInTheDocument();
+
+    // Teams panel service totals match the Home hero and browse Services count.
+    const teamsRegion = screen.getByRole("region", { name: "Teams & ownership" });
+    await within(teamsRegion).findByText("team-payments");
+    const teamCounts = [...teamsRegion.querySelectorAll(".kh-teams li span")].map((node) => {
+      const match = /^(\d+)\s+services?/.exec(node.textContent ?? "");
+      return match ? Number.parseInt(match[1] ?? "0", 10) : 0;
+    });
+    expect(teamCounts.reduce((sum, count) => sum + count, 0)).toBe(expectedServices);
+
+    // Underlying demo API fixtures and sidebar runtime model all agree.
+    expect(demoEcosystemOverview.repo_count).toBe(expectedRepos);
+    expect(demoEcosystemOverview.workload_count).toBe(expectedServices);
+    expect(demoEcosystemOverview.instance_count).toBe(expectedInstances);
+    expect(demoIndexStatus.repository_count).toBe(expectedRepos);
+    expect(demoModel.runtime.repositories).toBe(expectedRepos);
+    expect(demoModel.runtime.workloads).toBe(expectedServices);
+    expect(demoModel.runtime.instances).toBe(expectedInstances);
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 });
