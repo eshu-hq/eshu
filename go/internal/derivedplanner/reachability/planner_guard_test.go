@@ -5,6 +5,7 @@ package reachability
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
 	"strings"
 	"testing"
@@ -64,7 +65,7 @@ func TestPlannerTelemetryOnlyFiresOnInsertedAdmissionAndOncePerNoWorkPlanKey(t *
 	now := time.Date(2026, time.December, 25, 12, 0, 0, 0, time.UTC)
 	metricReader := sdkmetric.NewManualReader()
 	meterProvider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(metricReader))
-	t.Cleanup(func() { _ = meterProvider.Shutdown(t.Context()) })
+	t.Cleanup(func() { _ = meterProvider.Shutdown(context.Background()) })
 	instruments, err := telemetry.NewInstruments(meterProvider.Meter("test"))
 	if err != nil {
 		t.Fatalf("NewInstruments() error = %v", err)
