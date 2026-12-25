@@ -73,16 +73,17 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BEFORE_SHA: ${{ github.event.before }}
         run: bash scripts/ci/select-docker-publish-lanes.sh
-  # #12181: human approval gate for v* tag publishes. This job runs only on
-  # v* tag pushes, where the release-publish environment's required reviewer
+  # #12181: human approval gate for v* tag publishes. This job runs on v*
+  # tag pushes and on workflow_dispatch runs that target a v* tag with
+  # mode=release, where the release-publish environment's required reviewer
   # must approve before it succeeds. Every publish job below needs it and
-  # runs only when it succeeded (tag run, approved) or skipped
-  # (workflow_dispatch, which needs no approval), so a rejected or expired
-  # approval fails the publish jobs closed. The approval wait does not count
-  # against timeout-minutes (execution only); GitHub cancels the run when
-  # nobody approves within 30 days.
+  # runs only when it succeeded (tag run, approved) or skipped (non-tag
+  # run, which needs no approval), so a rejected or expired approval fails
+  # the publish jobs closed. The approval wait does not count against
+  # timeout-minutes (execution only); GitHub cancels the run when nobody
+  # approves within 30 days.
   release-approval:
-    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) }}
     timeout-minutes: 5
     runs-on: ubuntu-24.04
     permissions:
@@ -537,7 +538,10 @@ jobs:
         run: bash scripts/ci/promote-moving-tags.sh
   verify-reproducibility:
     needs: [changes, build-and-push-image]
-    if: ${{ github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' }}
+    # #12181: the explicit status functions defeat the implicit success()
+    # wrap, so the skipped release-approval gate on non-tag runs (a
+    # transitive upstream via build-and-push-image) does not skip this job.
+    if: ${{ !failure() && !cancelled() && needs.build-and-push-image.result == 'success' && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' }}
     env:
       LANE_APPLIES: ${{ needs.changes.outputs.image }}
     # The scanner destination builds were removed from eshu with #9741; the
@@ -607,7 +611,7 @@ jobs:
     name: Publish Release (attach image SBOM)
     # #12181: on v* tag pushes this job waits for release-approval; see that job.
     needs: [changes, build-and-push-image, release-approval]
-    if: ${{ !failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && github.ref_type == 'tag' }}
+    if: ${{ !failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped') && github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && github.ref_type == 'tag' }}
     # Covers the 30-minute wait for build.yml's draft in release-publish.sh.
     timeout-minutes: 45
     runs-on: ubuntu-24.04

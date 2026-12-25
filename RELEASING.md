@@ -15,22 +15,23 @@ chart is released from [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 
 ## Core releases and the `release-publish` approval gate
 
-Pushing a bare `vX.Y.Z` tag starts two workflows: `build.yml` compiles the
+Pushing a bare `vX.Y.Z` tag starts two release workflows: `build.yml` compiles the
 binaries and stages a *draft* release, while `Publish Image`
 (`docker-publish.yml`) builds and pushes the images, then attaches the image
 SBOM and publishes the release.
 
 No image or release publishes without a person approving it on GitHub
 ([#12181](https://github.com/eshu-hq/eshu/issues/12181)). On a `v*` tag push,
-the `release-approval` job in `docker-publish.yml` requests the
-`release-publish` GitHub Environment, whose required reviewer must approve
-before any publish job (image, mock, and console pushes, moving-tag
+and on a manual `workflow_dispatch` run that targets a `v*` tag with
+`mode=release`, the `release-approval` job in `docker-publish.yml` requests
+the `release-publish` GitHub Environment, whose required reviewer must
+approve before any publish job (image, mock, and console pushes, moving-tag
 promotion, SBOM attach and release publication) may run. A rejected approval
 fails the publish jobs closed and the draft release stays a draft.
 
 To approve, open the `Publish Image` run for the tag, review the pending
 deployment, and approve it. The approval wait consumes no CI minutes; GitHub
-cancels the run when nobody approves within 30 days. Manual
+cancels the run when nobody approves within 30 days. Non-tag branch
 `workflow_dispatch` runs and pull-request dry-run builds never request this
 approval and are not blocked by it.
 

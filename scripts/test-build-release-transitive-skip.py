@@ -6,10 +6,10 @@
 
 Parses workflow YAML via `yq -o=json` + stdlib `json` (no PyYAML dependency,
 so it runs inside the pinned `ci-tools` image) and evaluates GitHub Actions
-job `if:` expressions with GitHub Actions' real implicit-`success()` semantics:
-any `if:` expression without an explicit status-check function (`success()`,
-`failure()`, `cancelled()`, `always()`) is implicitly wrapped with `success()`,
-which returns false whenever ANY transitive upstream job in `needs` was skipped.
+job `if:` expressions through scripts/lib/gha_if_eval.py.
+
+The expression parser/evaluator lives in scripts/lib/gha_if_eval.py, split by
+responsibility to keep both files under the 500-line tooling cap.
 """
 
 from pathlib import Path
@@ -19,216 +19,14 @@ import subprocess
 import sys
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts" / "lib"))
 
-_STATUS_FUNCS = ("success", "failure", "cancelled", "always")
-_TOKEN_RE = re.compile(
-    r"\s*(?:('(?:[^']|'')*')|(==|!=|&&|\|\||!|\(|\)|,)|([A-Za-z_][A-Za-z0-9_.-]*))"
-)
+from gha_if_eval import eval_job_if, normalize_needs  # noqa: E402
 
 
 def load_yaml_via_yq(path: Path) -> dict:
     raw = subprocess.check_output(["yq", "-o=json", ".", str(path)], text=True)
     return json.loads(raw)
-
-
-def normalize_needs(raw) -> list[str]:
-    if raw is None:
-        return []
-    if isinstance(raw, str):
-        return [raw]
-    if isinstance(raw, list):
-        return [str(x) for x in raw]
-    raise AssertionError(f"unexpected needs shape: {raw!r}")
-
-
-def strip_expr_wrapper(expr: str) -> str:
-    s = expr.strip()
-    if s.startswith("${{") and s.endswith("}}"):
-        return s[3:-2].strip()
-    return s
-
-
-def has_status_function(expr: str) -> bool:
-    return bool(re.search(r"\b(?:success|failure|cancelled|always)\s*\(", expr))
-
-
-def tokenize(expr: str) -> list[tuple[str, str]]:
-    tokens: list[tuple[str, str]] = []
-    pos = 0
-    while pos < len(expr):
-        m = _TOKEN_RE.match(expr, pos)
-        if not m:
-            raise ValueError(f"unexpected token at {pos}: {expr[pos:pos+30]!r}")
-        if m.group(1) is not None:
-            tokens.append(("STR", m.group(1)[1:-1].replace("''", "'")))
-        elif m.group(2) is not None:
-            tokens.append(("OP", m.group(2)))
-        else:
-            tokens.append(("ID", m.group(3)))
-        pos = m.end()
-    return tokens
-
-
-class _Parser:
-    def __init__(self, tokens: list[tuple[str, str]], env: dict):
-        self.tokens = tokens
-        self.pos = 0
-        self.env = env
-
-    def peek(self):
-        return self.tokens[self.pos] if self.pos < len(self.tokens) else None
-
-    def take(self, kind=None, val=None):
-        tok = self.peek()
-        if tok is None or (kind and tok[0] != kind) or (val and tok[1] != val):
-            raise ValueError(f"expected {(kind, val)}, got {tok}")
-        self.pos += 1
-        return tok
-
-    def parse(self):
-        val = self.parse_or()
-        if self.peek() is not None:
-            raise ValueError(f"trailing token: {self.peek()}")
-        return val
-
-    def parse_or(self):
-        left = self.parse_and()
-        while self.peek() == ("OP", "||"):
-            self.take("OP", "||")
-            right = self.parse_and()
-            left = left if bool(left) else right
-        return left
-
-    def parse_and(self):
-        left = self.parse_eq()
-        while self.peek() == ("OP", "&&"):
-            self.take("OP", "&&")
-            right = self.parse_eq()
-            left = right if bool(left) else left
-        return left
-
-    def parse_eq(self):
-        left = self.parse_unary()
-        while self.peek() in (("OP", "=="), ("OP", "!=")):
-            _, op = self.take("OP")
-            right = self.parse_unary()
-            left = (left == right) if op == "==" else (left != right)
-        return left
-
-    def parse_unary(self):
-        if self.peek() == ("OP", "!"):
-            self.take("OP", "!")
-            return not bool(self.parse_unary())
-        return self.parse_primary()
-
-    def parse_primary(self):
-        tok = self.peek()
-        if tok == ("OP", "("):
-            self.take("OP", "(")
-            val = self.parse_or()
-            self.take("OP", ")")
-            return val
-        if tok and tok[0] == "STR":
-            return self.take("STR")[1]
-        if tok and tok[0] == "ID":
-            ident = self.take("ID")[1]
-            if self.peek() == ("OP", "("):
-                self.take("OP", "(")
-                args = []
-                if self.peek() != ("OP", ")"):
-                    args.append(self.parse_or())
-                    while self.peek() == ("OP", ","):
-                        self.take("OP", ",")
-                        args.append(self.parse_or())
-                self.take("OP", ")")
-                return self.call(ident, args)
-            if ident == "true":
-                return True
-            if ident == "false":
-                return False
-            if ident == "null":
-                return None
-            return self.lookup(ident)
-        raise ValueError(f"unexpected primary: {tok}")
-
-    def lookup(self, dotted: str):
-        cur = self.env
-        for part in dotted.split("."):
-            if isinstance(cur, dict) and part in cur:
-                cur = cur[part]
-            else:
-                return ""
-        return cur
-
-    def call(self, name: str, args: list):
-        fn = name.lower()
-        if fn == "cancelled":
-            return bool(self.env["_cancelled"])
-        if fn == "always":
-            return True
-        if fn == "success":
-            return bool(self.env["_implicit_success"])
-        if fn == "failure":
-            return bool(self.env["_any_failed"])
-        if fn == "startswith":
-            return str(args[0]).startswith(str(args[1]))
-        if fn == "fromjson":
-            return json.loads(str(args[0]))
-        if fn == "contains":
-            hay, needle = args[0], args[1]
-            if isinstance(hay, list):
-                return needle in hay
-            return str(needle).lower() in str(hay).lower()
-        raise ValueError(f"unsupported function: {name}")
-
-
-def eval_job_if(
-    jobs: dict,
-    job_name: str,
-    github: dict,
-    inputs: dict,
-    prior_results: dict[str, str],
-    outputs: dict[str, dict] | None = None,
-    cancelled: bool = False,
-) -> bool:
-    """Evaluate a job's `if:` using GitHub Actions implicit-success semantics."""
-    cfg = jobs[job_name]
-    # Collect all transitive upstream ancestors in the needs graph.
-    ancestors = set()
-    stack = list(normalize_needs(cfg.get("needs")))
-    while stack:
-        cur = stack.pop()
-        if cur in ancestors or cur not in jobs:
-            continue
-        ancestors.add(cur)
-        stack.extend(normalize_needs(jobs[cur].get("needs")))
-
-    ancestor_results = [prior_results[a] for a in ancestors]
-    implicit_success = (not cancelled) and all(r == "success" for r in ancestor_results)
-    any_failed = any(r == "failure" for r in ancestor_results)
-
-    raw_if = cfg.get("if")
-    if raw_if is None:
-        return implicit_success
-    expr = strip_expr_wrapper(str(raw_if))
-    if not has_status_function(expr) and not implicit_success:
-        return False
-
-    needs_ctx = {}
-    for dep in normalize_needs(cfg.get("needs")):
-        needs_ctx[dep] = {
-            "result": prior_results[dep],
-            "outputs": (outputs or {}).get(dep, {}),
-        }
-    env = {
-        "github": github,
-        "inputs": inputs,
-        "needs": needs_ctx,
-        "_cancelled": cancelled,
-        "_implicit_success": implicit_success,
-        "_any_failed": any_failed,
-    }
-    return bool(_Parser(tokenize(expr), env).parse())
 
 
 def verify_build_workflow(doc: dict, label: str) -> list[str]:
@@ -307,12 +105,17 @@ def verify_sibling_tag_workflows() -> list[str]:
     dp_jobs = dp["jobs"]
     if not eval_job_if(dp_jobs, "changes", tag_gh, {}, {}):
         errors.append("docker-publish.yml: changes skipped on tag push")
-    # eshu#12181: the release-approval gate runs on v* tag pushes only, and
-    # every publish job needs it.
+    # eshu#12181: the release-approval gate runs on v* tag pushes and on
+    # workflow_dispatch runs targeting a v* tag with mode=release, and every
+    # publish job needs it.
     if "release-approval" not in dp_jobs:
         errors.append("docker-publish.yml: missing release-approval job")
     elif not eval_job_if(dp_jobs, "release-approval", tag_gh, {}, {}):
         errors.append("docker-publish.yml: release-approval skipped on tag push")
+    # The gate is only real when it requests the release-publish
+    # environment: without it no human approval is required (false green).
+    if dp_jobs.get("release-approval", {}).get("environment") != "release-publish":
+        errors.append("docker-publish.yml: release-approval does not request the release-publish environment")
     for gated in (
         "build-and-push-image",
         "build-and-push-mock-images",
@@ -364,6 +167,18 @@ def verify_sibling_tag_workflows() -> list[str]:
         outputs=dp_out,
     ):
         errors.append("docker-publish.yml: attach-release-sbom ran on tag push with a failed image build")
+    # A skipped image build also keeps the release publisher skipped: the
+    # explicit needs.build-and-push-image.result == 'success' arm fails closed
+    # where !failure() alone would pass (a skip is not a failure).
+    if eval_job_if(
+        dp_jobs,
+        "attach-release-sbom",
+        tag_gh,
+        {},
+        {**approved, "build-and-push-image": "skipped"},
+        outputs=dp_out,
+    ):
+        errors.append("docker-publish.yml: attach-release-sbom ran on tag push with a skipped image build")
     # workflow_dispatch mode=release: the gate skips and non-tag runs proceed.
     dispatch_gh = {
         "event_name": "workflow_dispatch",
@@ -373,7 +188,7 @@ def verify_sibling_tag_workflows() -> list[str]:
     if "release-approval" in dp_jobs and eval_job_if(
         dp_jobs, "release-approval", dispatch_gh, {"mode": "release"}, {}
     ):
-        errors.append("docker-publish.yml: release-approval ran on workflow_dispatch")
+        errors.append("docker-publish.yml: release-approval ran on non-tag workflow_dispatch")
     if not eval_job_if(
         dp_jobs,
         "build-and-push-image",
@@ -383,6 +198,65 @@ def verify_sibling_tag_workflows() -> list[str]:
         outputs=dp_out,
     ):
         errors.append("docker-publish.yml: build-and-push-image skipped on dispatch when the gate skipped")
+    # workflow_dispatch targeting a v* tag with mode=release is a tag
+    # release: the gate runs and publishes wait for approval.
+    tag_dispatch_gh = {
+        "event_name": "workflow_dispatch",
+        "ref": "refs/tags/v0.9.0",
+        "ref_type": "tag",
+    }
+    if not eval_job_if(
+        dp_jobs, "release-approval", tag_dispatch_gh, {"mode": "release"}, {}
+    ):
+        errors.append("docker-publish.yml: release-approval skipped on tag workflow_dispatch mode=release")
+    if eval_job_if(
+        dp_jobs, "release-approval", tag_dispatch_gh, {"mode": "ci-mirrors-publish"}, {}
+    ):
+        errors.append("docker-publish.yml: release-approval ran on tag workflow_dispatch mirror mode")
+    if not eval_job_if(
+        dp_jobs,
+        "build-and-push-image",
+        tag_dispatch_gh,
+        {"mode": "release"},
+        approved,
+        outputs=dp_out,
+    ):
+        errors.append("docker-publish.yml: build-and-push-image skipped on approved tag dispatch")
+    if eval_job_if(
+        dp_jobs,
+        "build-and-push-image",
+        tag_dispatch_gh,
+        {"mode": "release"},
+        {"changes": "success", "release-approval": "failure"},
+        outputs=dp_out,
+    ):
+        errors.append("docker-publish.yml: build-and-push-image ran on tag dispatch with release-approval=failure")
+    # Non-tag dispatch: verify-reproducibility must not transitively skip via
+    # the skipped gate (a transitive upstream through build-and-push-image);
+    # its explicit status functions defeat the implicit success() wrap.
+    repro_priors = {
+        "changes": "success",
+        "release-approval": "skipped",
+        "build-and-push-image": "success",
+    }
+    if not eval_job_if(
+        dp_jobs,
+        "verify-reproducibility",
+        dispatch_gh,
+        {"mode": "release"},
+        repro_priors,
+        outputs=dp_out,
+    ):
+        errors.append("docker-publish.yml: verify-reproducibility skipped on dispatch when the image build succeeded")
+    if eval_job_if(
+        dp_jobs,
+        "verify-reproducibility",
+        dispatch_gh,
+        {"mode": "release"},
+        {**repro_priors, "build-and-push-image": "failure"},
+        outputs=dp_out,
+    ):
+        errors.append("docker-publish.yml: verify-reproducibility ran on dispatch with a failed image build")
     if eval_job_if(
         dp_jobs,
         "promote-moving-tags",
