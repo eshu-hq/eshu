@@ -5,7 +5,6 @@ package interproc
 
 import (
 	"runtime"
-	"slices"
 	"sort"
 	"sync"
 )
@@ -246,7 +245,9 @@ func clonePorts(in []Port) []Port {
 	if len(in) == 0 {
 		return nil
 	}
-	return slices.Clone(in)
+	out := make([]Port, len(in))
+	copy(out, in)
+	return out
 }
 
 // withSanitizer returns base unioned with a port's neutralized kinds.
