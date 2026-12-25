@@ -145,14 +145,15 @@ deployed backend, use `compose/docker-compose.neo4j.yml` as described in the
 
 ### Connect your AI assistant
 
-`eshu-mcp` `v0.3.0` serves MCP over Streamable HTTP at
-`http://localhost:8081/mcp` (`POST /mcp`). Send your `ESHU_API_KEY` as a
-bearer token:
+The local Docker Compose stack built from `eshu/Dockerfile` embeds
+`eshu-mcp` `0.2.18`, which serves MCP over legacy HTTP+SSE at
+`http://localhost:8081/sse` (`GET /sse` + `POST /mcp/message`). Send your
+`ESHU_API_KEY` as a bearer token:
 
 **Claude Code**
 
 ```bash
-claude mcp add --transport http eshu http://localhost:8081/mcp \
+claude mcp add --transport sse eshu http://localhost:8081/sse \
   --header "Authorization: Bearer $ESHU_API_KEY"
 ```
 
@@ -162,7 +163,7 @@ claude mcp add --transport http eshu http://localhost:8081/mcp \
 {
   "mcpServers": {
     "eshu": {
-      "url": "http://localhost:8081/mcp",
+      "url": "http://localhost:8081/sse",
       "headers": { "Authorization": "Bearer ${env:ESHU_API_KEY}" }
     }
   }
@@ -178,8 +179,8 @@ claude mcp add --transport http eshu http://localhost:8081/mcp \
   ],
   "servers": {
     "eshu": {
-      "type": "http",
-      "url": "http://localhost:8081/mcp",
+      "type": "sse",
+      "url": "http://localhost:8081/sse",
       "headers": { "Authorization": "Bearer ${input:eshu-api-key}" }
     }
   }
@@ -188,35 +189,47 @@ claude mcp add --transport http eshu http://localhost:8081/mcp \
 
 **Antigravity** (`mcp_config.json`, opened from the MCP servers panel)
 
-Antigravity connects over Streamable HTTP (`/mcp`) directly (set
-`ESHU_MCP_TOKEN` in the environment the client launches from):
+Antigravity supports Streamable HTTP (`/mcp`), not the legacy HTTP+SSE
+`/sse` endpoint that the embedded `0.2.18` serves. Bridge it over stdio with
+`mcp-remote` (set `ESHU_MCP_TOKEN` in the environment the client launches
+from):
 
 ```json
 {
   "mcpServers": {
     "eshu": {
-      "serverUrl": "http://localhost:8081/mcp",
-      "headers": { "Authorization": "Bearer ${ESHU_MCP_TOKEN}" }
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://localhost:8081/sse", "--header", "Authorization: Bearer ${ESHU_MCP_TOKEN}"]
     }
   }
 }
 ```
 
+> **Which endpoint am I using?** The snippets above target the local
+> Compose stack, whose embedded `eshu-mcp` `0.2.18` binary serves HTTP+SSE
+> at `GET /sse` + `POST /mcp/message` with 180 tools and the 2-tool router
+> (`find_tool`, `call_tool`). The standalone
+> `ghcr.io/eshu-hq/eshu-mcp:0.3.0` image (the default in the `eshu-deploy`
+> Helm chart `0.1.0`) instead serves Streamable HTTP at `POST /mcp`
+> (`--transport http` / `serverUrl: http://localhost:8081/mcp`), registers
+> 228 read-only tools (224 under `ESHU_MCP_QUERY_PROFILE=production`), and
+> provides the 3-tool router (`find_tool`, `call_tool`,
+> `batch_call_tools`).
+
 Then ask your assistant to list the indexed repositories. Claude Code stores
 the header in its MCP config, so prefer a scoped token on shared machines; see
 [MCP client authentication](docs/public/operate/mcp-client-auth.md). To keep the
-tool list short, set `ESHU_MCP_TOOL_SURFACE=router` on the MCP server. In
-`eshu-mcp` `v0.3.0` router mode shows 3 router tools (`find_tool`,
-`call_tool`, and `batch_call_tools`). The default surface is `full`. See
-[Connect MCP](docs/public/mcp/index.md).
+tool list short, set `ESHU_MCP_TOOL_SURFACE=router` on the MCP server. Router
+mode shows 2 router tools on the embedded `0.2.18` (`find_tool`, `call_tool`)
+and 3 on standalone `eshu-mcp` `v0.3.0` (plus `batch_call_tools`). The default
+surface is `full`. See [Connect MCP](docs/public/mcp/index.md).
 
 ### Option 1: prebuilt `eshu` binary (no Go toolchain)
 
 The release installer puts a SHA256-verified `eshu` binary in `~/.local/bin`
 across 4 release targets (Linux `x86_64`/`arm64`, macOS `arm64`/`x86_64`). Pin
-the version: until [#13282](https://github.com/eshu-hq/eshu/issues/13282) is
-fixed, the installer's default `latest` resolves to an old release without
-checksums.
+the version for reproducibility: `releases/latest` now resolves to `v0.1.0`
+with `SHA256SUMS`.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.sh \
@@ -325,8 +338,9 @@ See [How Eshu proves itself](docs/public/concepts/how-eshu-proves-itself.md),
 
 ## Maturity At A Glance
 
-Core `v0.1.0` is Eshu's first non-prerelease release, and the project is still
-on `0.x` lines. Pin versions and read the release notes before upgrading.
+Core `v0.1.0` is Eshu's first 0.1.x core release (and the first release >= 0.0.5),
+and the project is still on `0.x` lines. Pin versions and read the release
+notes before upgrading.
 
 | Area | Status |
 | --- | --- |

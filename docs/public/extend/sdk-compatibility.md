@@ -46,13 +46,14 @@ match the GA tags above; external collectors do not need to pin RCs.
 
 ## Published launch releases: core `v0.1.0`
 
-`eshu` `v0.1.0` (`6e394e1a61`, image `ghcr.io/eshu-hq/eshu:0.1.0`) is the first
-non-prerelease core release. Its version, `0.1.0`, falls inside `>= 0.0.5 < 0.2.0`,
-so it satisfies every published satellite's and collector's
-`spec.compatibleCore: ">=0.0.5 <0.2.0"` declaration natively. Leave
-`coreVersion` unset — no `"dev"` override is needed — and a `v0.1.0` release
-build is admitted on its own version. Earlier core tags were prereleases below
-`0.0.5`, which is why that override existed.
+`eshu` `v0.1.0` (`6e394e1a61`, image `ghcr.io/eshu-hq/eshu:0.1.0`) is the
+first 0.1.x core release (and the first release >= 0.0.5). Its version,
+`0.1.0`, falls inside `>= 0.0.5 < 0.2.0`, so it satisfies every published
+collector component's `spec.compatibleCore: ">=0.0.5 <0.2.0"` declaration
+natively. Leave `coreVersion` unset — no `"dev"` override is needed — and a
+`v0.1.0` release build is admitted on its own version. Earlier core tags
+(v0.0.1, v0.0.2, and v0.0.3-pre-release-*) were all below 0.0.5, which is
+why that override existed.
 
 | Group | Published launch releases |
 | --- | --- |
