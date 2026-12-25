@@ -365,9 +365,6 @@ linters:
       - path: 'cmd/reducer/main\.go'
         linters:
           - funlen
-      - path: 'cmd/workflow-coordinator/main\.go'
-        linters:
-          - funlen
       - path: 'internal/collector/repo/git/fact_builder\.go'
         linters:
           - funlen
@@ -475,14 +472,8 @@ linters:
       - path: 'internal/serviceintel/compose\.go'
         linters:
           - exhaustive
-      # Component readback handles a subset of error codes. The scanner-worker
-      # planner validates target-specific fields only for analyzer kinds that
-      # produce scheduled targets; the remaining kinds produce no planner
-      # targets. Both enums include additional values by design.
+      # Component readback handles a subset of error codes by design.
       - path: 'internal/component/readback\.go'
-        linters:
-          - exhaustive
-      - path: 'internal/coordinator/scanner/worker/planner\.go'
         linters:
           - exhaustive
       - path: 'internal/collector/repo/git/docs/archive_helpers\.go'

@@ -69,7 +69,6 @@ packages:
   github.com/eshu-hq/eshu/go/cmd/skillgen: 80
   github.com/eshu-hq/eshu/go/cmd/token-diff: 85
   github.com/eshu-hq/eshu/go/cmd/webhook-intake: 21
-  github.com/eshu-hq/eshu/go/cmd/workflow-coordinator: 38
   github.com/eshu-hq/eshu/go/conformance: 83
   github.com/eshu-hq/eshu/go/internal/accuracygate: 83
   github.com/eshu-hq/eshu/go/internal/admissionaudit: 85
@@ -182,30 +181,12 @@ packages:
   github.com/eshu-hq/eshu/go/internal/coordinator/cicd/run: 79
   github.com/eshu-hq/eshu/go/internal/coordinator/component/activation: 77
   github.com/eshu-hq/eshu/go/internal/coordinator/egress: 80
-  github.com/eshu-hq/eshu/go/internal/coordinator/environment: 0
-  github.com/eshu-hq/eshu/go/internal/coordinator/governance/audit: 0
-  github.com/eshu-hq/eshu/go/internal/coordinator/oci/registry: 82
-  github.com/eshu-hq/eshu/go/internal/coordinator/planner/aws/freshness: 75
-  github.com/eshu-hq/eshu/go/internal/coordinator/planner/aws/scheduled: 86
   github.com/eshu-hq/eshu/go/internal/coordinator/planner/component/extension: 83
   github.com/eshu-hq/eshu/go/internal/coordinator/planner/contract: 100
-  github.com/eshu-hq/eshu/go/internal/coordinator/planner/gcp: 93
-  github.com/eshu-hq/eshu/go/internal/coordinator/planner/grafana: 95
-  github.com/eshu-hq/eshu/go/internal/coordinator/planner/jira: 92
-  github.com/eshu-hq/eshu/go/internal/coordinator/planner/loki: 94
-  github.com/eshu-hq/eshu/go/internal/coordinator/planner/pagerduty: 92
-  github.com/eshu-hq/eshu/go/internal/coordinator/planner/prometheus: 93
-  github.com/eshu-hq/eshu/go/internal/coordinator/planner/tempo: 94
-  github.com/eshu-hq/eshu/go/internal/coordinator/planner/tfstate: 73
   github.com/eshu-hq/eshu/go/internal/coordinator/reachability: 94
-  github.com/eshu-hq/eshu/go/internal/coordinator/registry/package: 82
-  github.com/eshu-hq/eshu/go/internal/coordinator/sbom/attestation: 78
-  github.com/eshu-hq/eshu/go/internal/coordinator/scanner/worker: 83
   github.com/eshu-hq/eshu/go/internal/coordinator/schedule: 71
   github.com/eshu-hq/eshu/go/internal/coordinator/security/alert: 85
-  github.com/eshu-hq/eshu/go/internal/coordinator/semantic: 71
   github.com/eshu-hq/eshu/go/internal/coordinator/vulnerability: 93
-  github.com/eshu-hq/eshu/go/internal/coordinator: 83
   github.com/eshu-hq/eshu/go/internal/correlation/admission: 75
   github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory: 95
   github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime: 90
