@@ -15,6 +15,10 @@ import (
 // ErrIncompatibleLayoutVersion indicates the local data-root version is unsupported.
 var ErrIncompatibleLayoutVersion = errors.New("incompatible local data-root version")
 
+// ErrIncompatiblePostgresVersion indicates an existing embedded Postgres data
+// directory was initialized by an incompatible PostgreSQL major version.
+var ErrIncompatiblePostgresVersion = errors.New("incompatible embedded postgres version")
+
 // EnsureLayoutVersion creates the layout directories and validates the VERSION file.
 func EnsureLayoutVersion(layout Layout, currentVersion string) error {
 	if strings.TrimSpace(currentVersion) == "" {

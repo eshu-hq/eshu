@@ -31,8 +31,33 @@ func TestUseProcessLocalNornicDBRequiresEmbeddedForDefaultMode(t *testing.T) {
 	if err == nil {
 		t.Fatal("useProcessLocalNornicDB() error = nil, want embedded build guidance")
 	}
-	if !strings.Contains(err.Error(), "embedded NornicDB is not available") {
-		t.Fatalf("useProcessLocalNornicDB() error = %q, want embedded build guidance", err.Error())
+	assertEmbeddedNornicDBUnavailableMessage(t, err)
+}
+
+func TestEmbeddedLocalNornicDBUnavailableErrorActionableGuidance(t *testing.T) {
+	err := embeddedLocalNornicDBUnavailableError()
+	assertEmbeddedNornicDBUnavailableMessage(t, err)
+}
+
+func assertEmbeddedNornicDBUnavailableMessage(t *testing.T, err error) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("error = nil, want embedded NornicDB unavailable guidance")
+	}
+	msg := err.Error()
+	if strings.Contains(msg, "rebuild with -tags nolocalllm") {
+		t.Fatalf("error = %q, must not tell end users to rebuild with -tags nolocalllm", msg)
+	}
+	for _, want := range []string{
+		"embedded NornicDB is not available",
+		localNornicDBRuntimeModeEnv + "=process",
+		"eshu install nornicdb",
+		"--profile local_lightweight",
+		"./scripts/install-local-binaries.sh",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("error = %q, want user-actionable guidance mentioning %q", msg, want)
+		}
 	}
 }
 

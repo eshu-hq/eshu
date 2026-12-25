@@ -8,7 +8,9 @@
 // ${ESHU_HOME}/local/workspaces/<id>/ layout, the owner.lock flock protocol,
 // and the owner.json record. It also owns embedded Postgres startup recovery:
 // after owner.lock is held, StartEmbeddedPostgres can stop an ownerless live
-// postmaster.pid only when PID, socket, and Postgres protocol probes agree.
+// postmaster.pid only when PID, socket, and Postgres protocol probes agree, and
+// fails closed with ErrIncompatiblePostgresVersion before starting PostgreSQL
+// 18 if an existing data directory has PG_VERSION != 18.
 // Health probes dial "tcp://" endpoints over TCP and legacy Unix socket paths
 // over "unix". v2 writes its redacted log tail to LogsDir/postgres.log at
 // Close time; the live log stays in the runtime workdir.

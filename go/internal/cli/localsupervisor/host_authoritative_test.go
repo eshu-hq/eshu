@@ -5,6 +5,7 @@ package localsupervisor
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -312,8 +313,8 @@ func TestResetLocalAuthoritativeStatePreservesPostgresBinariesAndLogs(t *testing
 		filepath.Join(layout.GraphDir, "nornicdb", "graph.db"),
 		filepath.Join(layout.LogsDir, "graph-nornicdb.log"),
 		filepath.Join(layout.CacheDir, "repos", ".eshu-fixture-manifest"),
-		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-16.15.1-linux-arm64", ".complete"),
-		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-16.15.1-linux-arm64", "postgresql-16.15.1-linux-arm64", "bin", "pg_ctl"),
+		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-18.6.1-linux-arm64", ".complete"),
+		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-18.6.1-linux-arm64", "postgresql-18.6.1-linux-arm64", "bin", "pg_ctl"),
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatalf("MkdirAll() error = %v", err)
@@ -340,11 +341,143 @@ func TestResetLocalAuthoritativeStatePreservesPostgresBinariesAndLogs(t *testing
 	for _, path := range []string{
 		filepath.Join(layout.PostgresDir, "binaries", "bin", "pg_ctl"),
 		filepath.Join(layout.LogsDir, "graph-nornicdb.log"),
-		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-16.15.1-linux-arm64", ".complete"),
-		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-16.15.1-linux-arm64", "postgresql-16.15.1-linux-arm64", "bin", "pg_ctl"),
+		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-18.6.1-linux-arm64", ".complete"),
+		filepath.Join(layout.CacheDir, "embedded-postgres", "postgresql-18.6.1-linux-arm64", "postgresql-18.6.1-linux-arm64", "bin", "pg_ctl"),
 	} {
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("Stat(%q) error = %v, want preserved", path, err)
 		}
+	}
+}
+
+func TestRunOwnedHostWithLayoutClosesManagedPostgresOnBootstrapFailure(t *testing.T) {
+	tests := []struct {
+		name              string
+		profile           querycontract.QueryProfile
+		bootstrapErr      error
+		graphStartErr     error
+		graphBootstrapErr error
+		wantGraphShutdown bool
+	}{
+		{
+			name:         "postgres bootstrap failure closes embedded postgres",
+			profile:      querycontract.ProfileLocalLightweight,
+			bootstrapErr: errors.New("apply local postgres bootstrap: migration 515 failed"),
+		},
+		{
+			name:          "managed graph start failure closes embedded postgres",
+			profile:       querycontract.ProfileLocalAuthoritative,
+			graphStartErr: errors.New("start graph failed"),
+		},
+		{
+			name:              "graph bootstrap failure stops graph and closes embedded postgres",
+			profile:           querycontract.ProfileLocalAuthoritative,
+			graphBootstrapErr: errors.New("apply graph schema failed"),
+			wantGraphShutdown: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("ESHU_QUERY_PROFILE", string(tc.profile))
+
+			root := t.TempDir()
+			markerPath := filepath.Join(root, "pg-ctl-stop.marker")
+			ctlScript := filepath.Join(root, "pg_ctl")
+			scriptBody := "#!/bin/sh\nprintf '%s\\n' \"$*\" > '" + markerPath + "'\n"
+			if err := os.WriteFile(ctlScript, []byte(scriptBody), 0o700); err != nil {
+				t.Fatalf("WriteFile(pg_ctl) error = %v", err)
+			}
+			dataDir := filepath.Join(root, "postgres", "data")
+			if err := os.MkdirAll(dataDir, 0o700); err != nil {
+				t.Fatalf("MkdirAll(dataDir) error = %v", err)
+			}
+
+			origPrepare := localHostPrepareWorkspace
+			origReset := localHostResetAuthoritativeState
+			origStartPG := localHostStartEmbeddedPostgres
+			origBootstrap := localHostApplyBootstrap
+			origStartGraph := localHostStartManagedGraph
+			origGraphBootstrap := localHostApplyGraphBootstrap
+			t.Cleanup(func() {
+				localHostPrepareWorkspace = origPrepare
+				localHostResetAuthoritativeState = origReset
+				localHostStartEmbeddedPostgres = origStartPG
+				localHostApplyBootstrap = origBootstrap
+				localHostStartManagedGraph = origStartGraph
+				localHostApplyGraphBootstrap = origGraphBootstrap
+			})
+
+			localHostPrepareWorkspace = func(eshulocal.Layout) (*eshulocal.OwnerLock, error) {
+				return &eshulocal.OwnerLock{}, nil
+			}
+			localHostResetAuthoritativeState = func(eshulocal.Layout) error { return nil }
+			localHostStartEmbeddedPostgres = func(context.Context, eshulocal.Layout) (*eshulocal.ManagedPostgres, error) {
+				return &eshulocal.ManagedPostgres{
+					DSN:        "host=127.0.0.1 port=15439 user=eshu password=change-me dbname=postgres sslmode=disable",
+					Port:       15439,
+					DataDir:    dataDir,
+					SocketPath: "tcp://127.0.0.1:15439",
+					PID:        21,
+					CtlPath:    ctlScript,
+				}, nil
+			}
+			localHostApplyBootstrap = func(context.Context, string) error {
+				return tc.bootstrapErr
+			}
+
+			graphStopped := false
+			localHostStartManagedGraph = func(context.Context, eshulocal.Layout, RuntimeConfig) (*ManagedGraph, error) {
+				if tc.graphStartErr != nil {
+					return nil, tc.graphStartErr
+				}
+				return &ManagedGraph{
+					Backend:  querycontract.GraphBackendNornicDB,
+					Address:  "127.0.0.1",
+					BoltPort: 17687,
+					HTTPPort: 17474,
+					PID:      88,
+					shutdown: func(context.Context) error {
+						graphStopped = true
+						return nil
+					},
+				}, nil
+			}
+			localHostApplyGraphBootstrap = func(context.Context, RuntimeConfig, *ManagedGraph) error {
+				return tc.graphBootstrapErr
+			}
+
+			err := RunOwnedHostWithLayout(context.Background(), io.Discard, eshulocal.Layout{
+				WorkspaceID:     "workspace-id",
+				WorkspaceRoot:   root,
+				OwnerRecordPath: filepath.Join(root, "owner.json"),
+				PostgresDir:     filepath.Join(root, "postgres"),
+				CacheDir:        filepath.Join(root, "cache"),
+				LogsDir:         filepath.Join(root, "logs"),
+				GraphDir:        filepath.Join(root, "graph"),
+			}, ModeWatch)
+
+			wantErr := tc.bootstrapErr
+			if wantErr == nil {
+				wantErr = tc.graphStartErr
+			}
+			if wantErr == nil {
+				wantErr = tc.graphBootstrapErr
+			}
+			if !errors.Is(err, wantErr) {
+				t.Fatalf("RunOwnedHostWithLayout() error = %v, want %v", err, wantErr)
+			}
+
+			marker, readErr := os.ReadFile(markerPath)
+			if readErr != nil {
+				t.Fatalf("ReadFile(%q) error = %v, want managedPostgres.Close() to stop Postgres on failure", markerPath, readErr)
+			}
+			if got := string(marker); got != "-D "+dataDir+" stop -m fast\n" {
+				t.Fatalf("pg_ctl stop args = %q, want %q", got, "-D "+dataDir+" stop -m fast\n")
+			}
+			if tc.wantGraphShutdown && !graphStopped {
+				t.Fatal("managed graph shutdown was not called on graph bootstrap failure")
+			}
+		})
 	}
 }

@@ -22,11 +22,12 @@ import (
 )
 
 const (
-	localPostgresHost     = "127.0.0.1"
-	localPostgresUser     = "eshu"
-	localPostgresPassword = "change-me"
-	localPostgresDatabase = "postgres"
-	localQueryProfileName = "local_lightweight"
+	localPostgresHost            = "127.0.0.1"
+	localPostgresUser            = "eshu"
+	localPostgresPassword        = "change-me"
+	localPostgresDatabase        = "postgres"
+	localQueryProfileName        = "local_lightweight"
+	embeddedPostgresMajorVersion = 18
 )
 
 var (
@@ -35,6 +36,7 @@ var (
 	}
 	postmasterLockPostgresReady  = postgresReadyFromPostmasterLock
 	openPostgresStartupLogWriter = postgresStartupLogWriter
+	pingLocalPostgres            = pingLocalPostgresDB
 )
 
 // embeddedPostgresRuntime abstracts the upstream v2 lifecycle so unit tests
@@ -115,71 +117,116 @@ func StartEmbeddedPostgres(ctx context.Context, layout Layout) (*ManagedPostgres
 	if err := stopOrphanedPostgresFromLockFile(dataDir); err != nil {
 		return nil, err
 	}
+	if err := validateEmbeddedPostgresDataVersion(dataDir); err != nil {
+		return nil, err
+	}
 
 	postgresLog, closePostgresLog := openPostgresStartupLogWriter(layout)
 	// Do not defer closePostgresLog here: v2 defers its log tail to Close, so
 	// the file must stay open until the runtime is torn down. Every return
 	// below closes the runtime first and the log second; the success path
 	// hands the closer to ManagedPostgres for the same order.
-	closeAfterStop := func(runtime embeddedPostgresRuntime) {
+	runtime := newEmbeddedPostgres(embeddedPostgresConfig(dataDir, runtimeDir, cacheDir, postgresLog))
+	if err := runtime.Start(); err != nil {
 		_ = runtime.Close()
 		if closePostgresLog != nil {
 			closePostgresLog()
 		}
-	}
-
-	runtime := newEmbeddedPostgres(embeddedPostgresConfig(dataDir, runtimeDir, cacheDir, postgresLog))
-	if err := runtime.Start(); err != nil {
-		closeAfterStop(runtime)
 		return nil, fmt.Errorf("start embedded postgres: %w", err)
 	}
 	// Port(0) leaves allocation to v2, which retries bind conflicts natively;
 	// the allocated port is only known after Start.
 	info := runtime.Info()
-	port := int(info.Port)
-	if port <= 0 {
-		closeAfterStop(runtime)
-		return nil, fmt.Errorf("start embedded postgres: runtime reported invalid port %d", port)
+	ctlPath := ""
+	if strings.TrimSpace(info.BinariesDir) != "" {
+		ctlPath = filepath.Join(info.BinariesDir, "bin", "pg_ctl")
 	}
-
-	dsn := PostgresDSN(localPostgresHost, port)
-	db, err := sql.Open("pgx", dsn)
-	if err != nil {
-		closeAfterStop(runtime)
-		return nil, fmt.Errorf("open local postgres connection: %w", err)
-	}
-	defer func() { _ = db.Close() }()
-
-	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if err := db.PingContext(pingCtx); err != nil {
-		closeAfterStop(runtime)
-		return nil, fmt.Errorf("ping local postgres: %w", err)
-	}
-
-	pid, err := readPostmasterPID(dataDir)
-	if err != nil {
-		closeAfterStop(runtime)
-		return nil, err
-	}
-
-	return &ManagedPostgres{
-		DSN:     dsn,
-		Port:    port,
+	managed := &ManagedPostgres{
 		DataDir: dataDir,
 		// SocketDir stays as a legacy record field but is always empty:
 		// upstream v2 pins loopback TCP ("-h 127.0.0.1", see
 		// embedded_postgres.go) and rejects unix_socket_directories, so no
 		// socket directory is configured or created.
 		SocketDir: "",
-		// Health probes dial this endpoint; see SocketHealthy for the tcp://
-		// versus Unix-socket contract.
-		SocketPath: fmt.Sprintf("tcp://%s:%d", localPostgresHost, port),
-		PID:        pid,
-		CtlPath:    filepath.Join(info.BinariesDir, "bin", "pg_ctl"),
-		logCloser:  closePostgresLog,
-		runtime:    runtime,
-	}, nil
+		CtlPath:   ctlPath,
+		logCloser: closePostgresLog,
+		runtime:   runtime,
+	}
+
+	port := int(info.Port)
+	if port <= 0 {
+		_ = managed.Close()
+		return nil, fmt.Errorf("start embedded postgres: runtime reported invalid port %d", port)
+	}
+
+	dsn := PostgresDSN(localPostgresHost, port)
+	if err := pingLocalPostgres(ctx, dsn); err != nil {
+		_ = managed.Close()
+		return nil, err
+	}
+
+	pid, err := readPostmasterPID(dataDir)
+	if err != nil {
+		_ = managed.Close()
+		return nil, err
+	}
+
+	managed.DSN = dsn
+	managed.Port = port
+	// Health probes dial this endpoint; see SocketHealthy for the tcp://
+	// versus Unix-socket contract.
+	managed.SocketPath = fmt.Sprintf("tcp://%s:%d", localPostgresHost, port)
+	managed.PID = pid
+	return managed, nil
+}
+
+func pingLocalPostgresDB(ctx context.Context, dsn string) error {
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		return fmt.Errorf("open local postgres connection: %w", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := db.PingContext(pingCtx); err != nil {
+		return fmt.Errorf("ping local postgres: %w", err)
+	}
+	return nil
+}
+
+func validateEmbeddedPostgresDataVersion(dataDir string) error {
+	pgVersionPath := filepath.Join(dataDir, "PG_VERSION")
+	content, err := os.ReadFile(pgVersionPath) // #nosec G304 -- path is program-constructed from the embedded-postgres data directory
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("read embedded postgres PG_VERSION in %q: %w", dataDir, err)
+	}
+	raw := strings.TrimSpace(string(content))
+	major, err := strconv.Atoi(raw)
+	if err != nil || major <= 0 {
+		return fmt.Errorf(
+			"%w: %q has invalid PG_VERSION %q (expected PostgreSQL %d); remove the disposable local Postgres data directory and restart Eshu: rm -rf %q",
+			ErrIncompatiblePostgresVersion,
+			pgVersionPath,
+			raw,
+			embeddedPostgresMajorVersion,
+			dataDir,
+		)
+	}
+	if major != embeddedPostgresMajorVersion {
+		return fmt.Errorf(
+			"%w: data directory %q was initialized with PostgreSQL %d, but this Eshu version requires PostgreSQL %d; remove the disposable local Postgres data directory and restart Eshu: rm -rf %q",
+			ErrIncompatiblePostgresVersion,
+			dataDir,
+			major,
+			embeddedPostgresMajorVersion,
+			dataDir,
+		)
+	}
+	return nil
 }
 
 func embeddedPostgresConfig(
@@ -192,7 +239,7 @@ func embeddedPostgresConfig(
 		logs = io.Discard
 	}
 	return embeddedpostgres.DefaultConfig().
-		Version(embeddedpostgres.V16).
+		Version(embeddedpostgres.V18).
 		Username(localPostgresUser).
 		Password(localPostgresPassword).
 		Database(localPostgresDatabase).

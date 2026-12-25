@@ -35,7 +35,8 @@ This package owns:
   `ErrWorkspaceOwned`)
 - the `owner.json` record (`OwnerRecord`, `ReadOwnerRecord`, `WriteOwnerRecord`)
 - VERSION file lifecycle (`EnsureLayoutVersion`, `ReadLayoutVersion`,
-  `WriteLayoutVersion`, `ErrIncompatibleLayoutVersion`)
+  `WriteLayoutVersion`, `ErrIncompatibleLayoutVersion`,
+  `ErrIncompatiblePostgresVersion`)
 - startup admission (`PrepareWorkspace`, `StartupDeps`)
 - local service reclaim and stale-process detection (`ValidateOrReclaimOwner`,
   `ReclaimDeps`, `DefaultReclaimDeps`, `ProcessAlive`, `SocketHealthy`,
@@ -138,13 +139,17 @@ Embedded Postgres (Unix only, upstream v2):
   is held; the `LogsDir/postgres.log` file closes only after `runtime.Close()`
   finishes, because v2 writes its redacted 32 KiB tail to the logger at Close
   time.
-- `StartEmbeddedPostgres(ctx, layout)` — starts the embedded Postgres instance,
-  first stops an ownerless live workspace Postgres proven by `postmaster.pid`,
-  PID liveness, socket health, and a Postgres protocol ping, then starts v2
-  with `Port(0)` (v2 allocates the port and retries bind conflicts natively),
-  waits for a successful ping, and reads the postmaster PID. The start timeout
-  is 2 minutes to cover first-run Postgres bundle and supervisor downloads;
-  the stop timeout stays 10 seconds. Returns an error on Windows.
+- `StartEmbeddedPostgres(ctx, layout)` — starts the embedded Postgres 18
+  instance, first stops an ownerless live workspace Postgres proven by
+  `postmaster.pid`, PID liveness, socket health, and a Postgres protocol ping,
+  checks an existing `<dataDir>/PG_VERSION` before startup and fails with
+  `ErrIncompatiblePostgresVersion` (naming `dataDir` with manual reset guidance,
+  never auto-deleting or running `pg_upgrade`) when it is not PostgreSQL 18,
+  then starts v2 with `Port(0)` (v2 allocates the port and retries bind
+  conflicts natively), waits for a successful ping, and reads the postmaster
+  PID. The start timeout is 2 minutes to cover first-run Postgres bundle and
+  supervisor downloads; the stop timeout stays 10 seconds. Returns an error on
+  Windows.
 - `PostgresDSN(host, port)` — builds the loopback TCP connection string.
 - `LocalQueryProfile()` — returns `"local_lightweight"`.
 
@@ -155,7 +160,7 @@ Standard library only for cross-platform files. Platform-specific files pull in:
 - `golang.org/x/sys/unix` — flock and `Kill` on Unix
 - `github.com/fergusstrange/embedded-postgres/v2 v2.0.1` — Postgres binary
   lifecycle on Unix, required directly with no `replace` directive. v2 pins
-  PostgreSQL 16.15.1 and acquires the bundle through its default
+  PostgreSQL 18.6.1 and acquires the bundle through its default
   `DownloadProvider` (pinned-SHA manifest from
   `theseus-rs/postgresql-binaries`); the companion supervisor binary is
   released from `fergusstrange/embedded-postgres` with an upstream

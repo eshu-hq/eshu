@@ -148,7 +148,7 @@ jobs:
             export CGO_CFLAGS="-O2 -g -std=gnu17 -arch x86_64"
             export CGO_LDFLAGS="-arch x86_64"
           fi
-          go build -trimpath -ldflags="-s -w -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${VERSION}" -o ../dist/${{ matrix.artifact_name }} ./cmd/eshu
+          go build -tags nolocalllm -trimpath -ldflags="-s -w -X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${VERSION}" -o ../dist/${{ matrix.artifact_name }} ./cmd/eshu
           file "../dist/${{ matrix.artifact_name }}"
 
       - name: Test release installer (offline)

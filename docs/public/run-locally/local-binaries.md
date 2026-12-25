@@ -22,13 +22,13 @@ Choose the installer that matches how you run Eshu:
 
 | Installer | Needs Go toolchain | What it installs | When to use it |
 | --- | --- | --- | --- |
-| Release installer (`scripts/install.sh`) | No | Standalone prebuilt `eshu` CLI (`~/.local/bin/eshu`, SHA256-verified) | Querying Docker Compose or hosted Eshu stacks and running `eshu demo up` |
-| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+) | `eshu` with embedded NornicDB plus `eshu-ingester`, `eshu-reducer`, `eshu-mcp-server`, `eshu-core-api`, and helper binaries | Developing Eshu or running local embedded `eshu graph start` and `eshu mcp start` |
+| Release installer (`scripts/install.sh`) | No | Prebuilt core `eshu` runtime/admin/local-host binary (`~/.local/bin/eshu`, SHA256-verified: `eshu mcp start`, `eshu graph`, `eshu admin`, `eshu component`) | Installing the core runtime/admin/local-host binary without cloning or installing Go (for user query commands and `eshu demo up`, install [`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install)) |
+| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+) | `eshu` with embedded NornicDB plus `eshu-ingester`, `eshu-reducer`, `eshu-mcp-server`, `eshu-core-api`, and helper binaries | Developing Eshu or running full local-service `eshu graph start` and `eshu mcp start` with supervised helper binaries |
 
-If you only need the `eshu` CLI to query a Docker Compose or hosted Eshu stack
-or run `eshu demo up`, install the prebuilt release binary for Linux (`x86_64`,
-`arm64`) or macOS (`x86_64`, `arm64`) without cloning this repository or
-installing Go:
+To install the prebuilt core runtime/admin/local-host `eshu` binary for Linux
+(`x86_64`, `arm64`) or macOS (`x86_64`, `arm64`) without cloning this
+repository or installing Go, run `scripts/install.sh` (user query commands and
+`eshu demo up` live in [`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install)):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.sh | sh

@@ -225,12 +225,12 @@ mode shows 2 router tools on the embedded `0.2.18` (`find_tool`, `call_tool`)
 and 3 on standalone `eshu-mcp` `v0.3.0` (plus `batch_call_tools`). The default
 surface is `full`. See [Connect MCP](docs/public/mcp/index.md).
 
-### Option 1: prebuilt `eshu` binary (no Go toolchain)
+### Option 1: prebuilt core `eshu` binary (no Go toolchain)
 
-The release installer puts a SHA256-verified `eshu` binary in `~/.local/bin`
-across 4 release targets (Linux `x86_64`/`arm64`, macOS `arm64`/`x86_64`). Pin
-the version for reproducibility: `releases/latest` now resolves to `v0.1.0`
-with `SHA256SUMS`.
+The core release installer puts a SHA256-verified core `eshu` binary in
+`~/.local/bin` across 4 release targets (Linux `x86_64`/`arm64`, macOS
+`arm64`/`x86_64`). Pin the version for reproducibility: `releases/latest`
+resolves to `v0.1.0` with `SHA256SUMS`.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.sh \
@@ -239,21 +239,13 @@ export PATH="$HOME/.local/bin:$PATH"
 eshu --version
 ```
 
-Use it to query a running Compose or hosted stack (`ESHU_SERVICE_URL`, default
-`http://localhost:8080`). `eshu demo up` is not in core `v0.1.0`; it remains
-available only in the earlier pinned `v0.0.3-pre-release-21` release while CLI
-ownership is reconciled in [#13290](https://github.com/eshu-hq/eshu/issues/13290),
-and it boots a seeded synthetic organization, but its overlay still mounts
-fixtures from an `eshu` checkout and the CLI doesn't look under `compose/`. Until
-[#13283](https://github.com/eshu-hq/eshu/issues/13283) is fixed, set both paths
-(the issue tracks the remaining overlay fixes):
-
-```bash
-export ESHU_REPO_ROOT="$HOME/src/eshu"
-export ESHU_DEMO_COMPOSE_FILE="$HOME/src/eshu-deploy/compose/docker-compose.demo.yaml"
-eshu demo up      # waits for health, indexing, and queue drain, then prints a first answer
-eshu demo down    # removes the demo containers and volumes
-```
+This binary is the core runtime/admin/local-host CLI (`eshu mcp start`,
+`eshu graph`, `eshu admin`, `eshu component`). It does not include user query
+commands or `eshu demo up` — install standalone
+[`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install) to query a running
+Compose or hosted stack or run `eshu demo up`. Full local-service mode
+(`eshu graph start` and `eshu mcp start` with supervised `eshu-ingester`,
+`eshu-reducer`, `eshu-api`, and `eshu-mcp-server`) uses Option 2 below.
 
 See [Demo mode](docs/public/getting-started/demo-mode.md).
 
@@ -276,13 +268,6 @@ you to paste; it doesn't edit client files unless you pass `--write`. It
 doesn't support Antigravity yet
 ([#13284](https://github.com/eshu-hq/eshu/issues/13284)); use the Antigravity
 config above instead.
-
-> [!IMPORTANT]
-> On current `main`, `eshu mcp start` and `eshu graph start` fail during local
-> bootstrap because a migration needs Postgres 18 and the embedded local
-> Postgres is version 16
-> ([#13281](https://github.com/eshu-hq/eshu/issues/13281)). Use the Compose
-> path until that issue closes.
 
 ### Which `eshu` binary?
 

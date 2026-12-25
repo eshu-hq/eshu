@@ -7,7 +7,6 @@ package localsupervisor
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
 )
@@ -22,5 +21,5 @@ func embeddedLocalNornicDBAvailable() bool {
 // startEmbeddedLocalNornicDB returns actionable guidance when the caller asks a
 // plain Eshu build to use the library-mode runtime.
 func startEmbeddedLocalNornicDB(ctx context.Context, layout eshulocal.Layout) (*ManagedGraph, error) {
-	return nil, fmt.Errorf("embedded NornicDB is not available in this Eshu build; rebuild with -tags nolocalllm or set %s=process", localNornicDBRuntimeModeEnv)
+	return nil, embeddedLocalNornicDBUnavailableError()
 }
