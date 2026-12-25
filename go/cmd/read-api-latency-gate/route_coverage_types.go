@@ -3,10 +3,7 @@
 
 package main
 
-import (
-	"strings"
-	"time"
-)
+import "time"
 
 const (
 	impactProfileComprehensive = "comprehensive"
@@ -60,9 +57,9 @@ func impactRouteForCall(gate, granted bool, imageRef, profile string) impactRead
 		return routeLegacy
 	case granted:
 		return routeSupportsGrant
-	case strings.TrimSpace(imageRef) != "":
+	case imageRef != "":
 		return routeSupportsImage
-	case strings.EqualFold(strings.TrimSpace(profile), impactProfilePrecise):
+	case profile == impactProfilePrecise:
 		return routeWinnersSupplement
 	default:
 		return routeWinners
@@ -78,13 +75,12 @@ func impactExplainRoutesForCall(gate, granted bool, imageRef, cveID, advisoryID,
 	}
 	publicID = routeSupportsFindingID
 	selector = routeLegacy
-	if strings.TrimSpace(cveID) != "" || strings.TrimSpace(advisoryID) != "" {
+	if cveID != "" || advisoryID != "" {
 		selector = routeSupportsSelector
-	} else if strings.TrimSpace(findingID) != "" && strings.TrimSpace(imageRef) == "" {
+	} else if findingID != "" && imageRef == "" {
 		selector = routeSupportsSelector
 	}
-	if strings.TrimSpace(imageRef) != "" {
-		publicID = routeSupportsImage
+	if imageRef != "" {
 		selector = routeSupportsImage
 	}
 	return publicID, selector

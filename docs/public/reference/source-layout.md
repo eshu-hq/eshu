@@ -131,7 +131,7 @@ live in the repository today.
 | `go/internal/reducer/contract/` | dependency-neutral reducer domain, intent, result, and handler contracts |
 | `go/internal/relationships/` | infrastructure/deployment evidence extraction and resolution |
 | `go/internal/runtime/` | probes, admin/status surfaces, retry policy, lifecycle hooks |
-| `go/internal/runtime/profile/` | deployment profile (`production`, `local`, `offline`) and graph backend parsers |
+| `go/internal/runtime/profile/` | query profile (`local_lightweight`, `local_authoritative`, `local_full_stack`, `production`) and graph backend (`neo4j`, `nornicdb`) parsers |
 | `go/internal/scope/` | repository scope and generation identities |
 | `go/internal/status/` | pipeline lifecycle and request reporting |
 | `go/internal/storage/` | Postgres adapters plus backend-neutral Cypher graph writers and backend-specific graph adapters |

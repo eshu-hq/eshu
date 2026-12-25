@@ -13,7 +13,8 @@
 // NewAnswerPacket drops the proposed summary when the response envelope is nil
 // or carries an error.
 //
-// It imports its parent querycontract for TruthEnvelope, AnswerTruthClass, the
-// freshness types and the row helpers, and querycontract/evidence for citation
-// handles. The parent does not import it back.
+// It imports its parent go/internal/apicontract for TruthEnvelope,
+// AnswerTruthClass, freshness types, and row helpers, and
+// go/internal/apicontract/evidence for citation handles. The parent does not
+// import it back.
 package answer

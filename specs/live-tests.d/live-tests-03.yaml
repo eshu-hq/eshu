@@ -116,6 +116,15 @@ tests:
     tag: live_nornicdb_answer_truth
     class: ci
     reason: "nonce-scoped #7285 concurrency matrix rows 2, 3, 5 and 6 (phase-boundary interleaving, zombie attempt, 50-session first-creation MERGE, cross-scope retract race); every interleaving has one required end state, so the assertions are deterministic; local neo4j:2026-community runs took 8.9s-26.4s for the file on a shared host at load average 54-86 (the 50-session MERGE race pays driver deadlock-retry backoff); runs on both backends in the live-backend CI job"
+  - file: go/internal/reducer/repository_retry_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "deterministic nonce-scoped #7285 projector-retry proof (every reducer edge family survives a same-generation re-projection under the atomic-group and phase-group executors; defining repository edge verified directly in Cypher; property map equals a fresh projection); local neo4j:2026-community runs took 2.5s warm and 26.9s with a cold schema apply on a loaded shared host; runs on both backends in the live-backend CI job"
+  - file: go/internal/reducer/repository_stub_live_test.go
+    tag: live_nornicdb_answer_truth
+    class: ci
+    reason: "deterministic nonce-scoped #7446 proof that the path-less Repository stub the repo_dependency and submodule_pin writers MERGE-create under a retired id is counted (eshu_dp_canonical_repository_stubs_created_total{writer=repo_dependency} = 1, the canonical repository stub created INFO log, 0 for a write to a live target), never puts two Repository nodes at one path, is targeted by the outgoing DEPENDS_ON edge in the graph, and is reaped by the Repository orphan sweep once both owners retract by evidence_source; it reads Bolt summary NodesCreated counters and is pinned to Neo4j, the supported graph backend, so the counter has no NornicDB live proof; local neo4j:2026-community runs took 0.35s-0.42s for the lifecycle test on a shared host"
+    backends: neo4j
   - file: go/internal/reducer/workload_instance_retraction_live_test.go
     tag: ~
     class: scheduled

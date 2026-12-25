@@ -35,7 +35,6 @@ NEW_PIN_JOBS = {
     "sdk-go.yml#sdk-go-collector",
     "sdk-go.yml#sdk-go-apicontract",
     "sdk-go.yml#sdk-go-factschema",
-    "sdk-go.yml#go-apilib",
     "tagged-builds.yml#tagged-builds",
     "verify-ci-gate-registry.yml#test-verify",
     "verify-ci-gate-registry.yml#verify",
@@ -116,7 +115,6 @@ class ToolsWorkflowTest(unittest.TestCase):
         self.assertEqual(gate["name"], "Product Contract Gates")
         runs = "\n".join(step.get("run", "") for step in gate["steps"])
         for verifier in (
-            "scripts/verify-openapi.sh",
             "scripts/verify-edge-source-tool-coverage.sh",
             "scripts/verify-evidence-continuity.sh",
             "scripts/generate-contracttest.sh",

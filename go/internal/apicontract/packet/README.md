@@ -1,4 +1,4 @@
-# querycontract/packet
+# apicontract/packet
 
 Investigation evidence packet contract: the envelope every investigation
 family builds, the builders that fill it, and the render, validate, and
@@ -22,16 +22,14 @@ identity helpers that read it.
 
 ## Dependencies
 
-Inbound: the parent `query` package (envelope builders for the served packet
-routes, compat buckets, drift view) and the CLI `investigation`, `support`,
-and `compparity` packages. Sibling leaves do not import this package.
+Inbound: `cmd/eshu`, `internal/cli/investigation`, `internal/cli/hosted`,
+`internal/cli/compparity`, `internal/packetdogfood`, and sibling core tests.
+Sibling leaves (`answer`, `evidence`) do not import this package.
 
-Outbound: the parent `querycontract` (truth and freshness vocabulary) and the
-sibling `answer` and `evidence` leaves (packet answers, citation handles),
-plus the standard library. This package must not import the parent `query`
-package, or the parent's import of it becomes a cycle. The HTTP responders
-stay in `query` (`investigation_packet_api.go`,
-`investigation_packet_api_drift.go`): this leaf never touches `net/http`.
+Outbound: the parent `go/internal/apicontract` (truth and freshness
+vocabulary) and the sibling `answer` and `evidence` leaves (packet answers,
+citation handles), plus the standard library. This leaf never touches
+`net/http`; HTTP responders live in `eshu-api`.
 
 ## Telemetry
 

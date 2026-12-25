@@ -28,6 +28,8 @@ None.
 ## Gotchas / invariants
 
 - `openapi.generated.json.gz` is compressed with `gzip -9 -n` (no embedded mtime) for byte determinism.
+- To refresh the snapshot after route or schema changes in `eshu-api`, render the OpenAPI 3.0 JSON document from `eshu-api` and compress it into `openapi.generated.json.gz` with `gzip -9 -n`.
+- Verify the refreshed snapshot with `cd go && go test ./internal/apicontract/openapispec`.
 
 ## Related docs
 

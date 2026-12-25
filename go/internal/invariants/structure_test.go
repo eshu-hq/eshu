@@ -334,9 +334,9 @@ func TestNoDirgateSuppression(t *testing.T) {
 }
 
 // TestInternalMCPRetired pins the #13258 satellite extraction: the in-tree
-// MCP transport is gone and no core Go file imports it. Tool names and the
-// Ask engine's in-process dispatch come from internal/query/toolcatalog;
-// the eshu-mcp satellite owns registration, routing, and transport.
+// MCP transport is gone and no core Go file imports it. Tool names and schemas
+// come from internal/apicontract/toolcatalog; the eshu-mcp satellite owns
+// registration, routing, and transport.
 func TestInternalMCPRetired(t *testing.T) {
 	t.Parallel()
 	if _, err := os.Stat(filepath.Join(repoRoot, "go", "internal", "mcp")); !os.IsNotExist(err) {
