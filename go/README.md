@@ -2,8 +2,9 @@
 
 The Go module owns the core Eshu runtime binaries and packages: CLI, headless
 `core-api`, ingester, reducer, workflow coordinator, local owner mode, storage
-adapters, parser support, and shared query packages. Standalone `eshu-api` and
-`eshu-mcp-server` ship from their satellite repositories.
+adapters, parser support, and pure API/MCP wire-contract metadata. Standalone
+`eshu-api` (HTTP query, auth, Ask Eshu, OpenAPI) and `eshu-mcp-server` ship
+from their satellite repositories.
 
 Use [Local Testing](../docs/public/reference/local-testing.md) for the focused
 gate that matches the surface you touched. The root README and local runbooks
@@ -48,11 +49,10 @@ Postgres only: it runs admin bootstrap seeding, background OIDC session
 refresh, probes (`/health`, `/readyz`, `/metrics`), and optional internal
 commit-claim intake (`:8089`), with no Neo4j driver and no HTTP query mux.
 Standalone `eshu-api` (from the `eshu-api` repository) serves all HTTP query
-and auth routes directly against Postgres and Neo4j. `eshu-mcp-server` (from
-the `eshu-mcp` repository) serves the read-only MCP tool catalog (mirrored as
-219 tools in `internal/query/toolcatalog`, `ReadOnlyTools`, pinned by
-`TestReadOnlyTools`, for in-process Ask Eshu and audit/gate checks) and routes
-HTTP tool calls to `eshu-api` via `-core-base-url`. In local workspace mode,
+and auth routes directly against Postgres and Neo4j. `eshu-mcp-server` (from the `eshu-mcp` repository) serves the read-only MCP
+tool catalog (mirrored as 219 tools in `internal/apicontract/toolcatalog`,
+`ReadOnlyTools`, pinned by `TestReadOnlyTools`, for CLI and audit/gate checks)
+and routes HTTP tool calls to `eshu-api` via `-core-base-url`. In local workspace mode,
 the supervisor starts standalone `eshu-api` (never retired
 `cmd/eshu-local-api`) and points `eshu-mcp-server` at it.
 

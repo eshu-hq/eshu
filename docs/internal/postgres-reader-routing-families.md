@@ -14,9 +14,9 @@ line number, so they survive edits.
 | # | Family | Key files |
 |---|--------|-----------|
 | 2 | Facts filtered paging (query handlers only) | `go/internal/storage/postgres/facts_filtered.go` (`ListFactsByKind` variants) |
-| 24 | Content reads (files, entities) | `go/internal/query/content_reader.go` (`NewContentReader`), `go/internal/query/content_reader_entity.go` (`GetEntityContent`) |
+| 24 | Content reads (files, entities) | go/internal/query/content_reader.go (`NewContentReader`), go/internal/query/content_reader_entity.go (`GetEntityContent`) |
 | 27 | Status snapshots and ledger reads, behind a writer checkpoint | `go/internal/storage/postgres/status.go` (`NewStatusStore`), `go/internal/runtime/postgres/status_reader.go` (`NewSnapshotStatusReader`) |
-| 43 | IaC inventory read port | `go/internal/query/iac/inventory_postgres.go` (`PostgresIaCInventoryStore`) |
+| 43 | IaC inventory read port | go/internal/query/iac/inventory_postgres.go (`PostgresIaCInventoryStore`) |
 
 ## Split (S) — only the named half moves
 
@@ -55,7 +55,7 @@ and drift hooks
 (`go/internal/storage/postgres/projector_queue_ack.go`: `runCrossplaneRedriveHook`,
 `go/internal/storage/postgres/projector_queue_config_state_drift_trigger_hook.go`: `runConfigStateDriftTriggerHook`),
 dead-letter and replay handling
-(`go/internal/query/admin/store/replay.go`: `ReplayFailedWorkItems`,
+(go/internal/query/admin/store/replay.go: `ReplayFailedWorkItems`,
 `go/internal/recovery/replay.go`: `ReplayStore`, `ReplayFailed`), and phase-repair queueing
 (`go/internal/storage/postgres/graph_projection_phase_repair_queue.go`: `Enqueue`, `ListDue`, `Delete`).
 
@@ -88,7 +88,7 @@ scanner discovery and liveness reads feeding advance and admission
 content reads inside writer transactions.
 
 Auth (W*, checkpoint-bounded only):
-`go/internal/scopedtoken/identity.go` (`ResolveScopedToken`), identity subjects and tokens,
+go/internal/scopedtoken/identity.go (`ResolveScopedToken`), identity subjects and tokens,
 browser sessions, and OAuth flows. A stale replica changes allow into
 deny or revives a revoked token.
 

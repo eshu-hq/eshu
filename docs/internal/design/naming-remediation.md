@@ -315,7 +315,7 @@ For every parent-nest PR:
    landed or the ownership and scope have been resolved on #6627.
 
 Before moving `mcp/code/*`, revalidate the proposed grouping against the merged
-result of #6625, which moves query execution into `internal/query/codequery`
+result of #6625, which moves query execution into internal/query/codequery
 with analysis behind its `deadcode` leaf. Inspect the current MCP family
 responsibilities, registration and dispatch boundaries, imports, shared
 contracts, and handler-path references. Preserve the separation between MCP

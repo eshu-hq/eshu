@@ -301,7 +301,7 @@ without it falls back to the later steps in that order.
 
 The same rule covers the other diff-scoped gates. On a `pull_request` run
 `verify-moved-file-refs.sh`, `verify-parser-relationship-kit.sh`,
-`verify-route-coverage.sh`, `verify-telemetry-coverage.sh`,
+`verify-telemetry-coverage.sh`,
 `verify-exported-doc-comments.sh`,
 `verify-no-ephemeral-docs.sh`, and the Markdown and tooling line-cap ledger
 checks all follow the merge ref's first parent. Local runs keep their existing
@@ -320,7 +320,6 @@ a blocking check with a seeded RED/GREEN self-test (#12129):
 | PR text passes the publish skill's shape check | the `shape` arm of `scripts/dev/pre-enqueue-check.sh` | `scripts/dev/test-pre-enqueue-check.sh` |
 | No closing keyword unless the issue should close | the `closing` arm of the same script | same |
 | Every new or changed exported Go identifier has a useful doc comment | registry gate `exported-doc-comments`: `scripts/verify-exported-doc-comments.sh` | `scripts/test-exported-doc-comments.sh` |
-| A new HTTP route has a handler test | registry gate `route-coverage`: `scripts/verify-route-coverage.sh` | `scripts/test-verify-route-coverage.sh` and `scripts/test-gate-fetch-base-guard.sh` |
 
 `exported-doc-comments` has two parts, both scoped to lines the branch added or
 changed. revive's `exported` rule (`go/.golangci-exported.yml`) runs through

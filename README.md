@@ -205,9 +205,12 @@ Two self-contained example trees live in [examples/](examples/):
 Parsers and collectors read your repos, docs, infra files, images, packages,
 and runtime signals. They emit versioned facts into Postgres instead of writing
 the graph directly. The reducer claims that queued work, links the evidence,
-and writes the canonical graph. One read API, `eshu-core-api`, reads Postgres
-and the graph. The MCP server, the satellite HTTP API, the Console, and the CLI
-all reach your data through it, so every surface returns the same answer. See
+and writes the canonical graph and Postgres read models. The standalone HTTP API
+service, `eshu-api`, reads Postgres and Neo4j directly; the MCP server, the
+Console, and the CLI all reach your data through `eshu-api`, so every surface
+returns the same answer. This core repository also builds headless
+`eshu-core-api` for Postgres admin bootstrap, OIDC refresh, health/metrics
+probes, and optional internal commit-claim intake. See
 [How Eshu works](docs/public/concepts/how-it-works.md) and
 [Architecture](docs/public/architecture.md).
 
@@ -218,7 +221,7 @@ flowchart LR
   Pg[("Postgres: versioned facts, queues, content")]
   Reducer["Reducer"]
   Graph[("Neo4j graph")]
-  Core["Core read API: eshu-core-api"]
+  Core["Core lifecycle daemon: eshu-core-api"]
   API["HTTP API: eshu-api"]
   MCP["MCP server: eshu-mcp-server"]
   Console["Console"]
@@ -228,18 +231,17 @@ flowchart LR
   Pg -->|"queued work"| Reducer
   Reducer -->|"linked graph"| Graph
   Reducer -->|"read models"| Pg
-  Core --> Graph
-  Core --> Pg
-  API -->|"forwards reads"| Core
-  MCP -->|"tool calls over HTTP"| Core
+  Core -->|"bootstrap, OIDC refresh, probes"| Pg
+  API --> Graph
+  API --> Pg
+  MCP -->|"tool calls over HTTP"| API
   Console --> API
   CLI -->|"normal reads"| API
 ```
 
 The MCP server holds no database connection of its own. In a deployment it
-reads through `eshu-core-api`; on a laptop, `eshu mcp start` starts a
-per-workspace read API over embedded local storage and the MCP server reads
-through that instead.
+reads through `eshu-api`; on a laptop, `eshu mcp start` starts standalone
+`eshu-api` over embedded local storage and points `eshu-mcp-server` at it.
 
 ### Repository Map
 
@@ -253,7 +255,7 @@ linked truth.
 ```mermaid
 flowchart TB
   subgraph Core["Core"]
-    eshu["eshu: parsers, facts, reducer, query, eshu-core-api, docs"]
+    eshu["eshu: parsers, facts, reducer, projector, workflow, eshu-core-api, docs"]
   end
   subgraph Satellites["Required satellites"]
     api["eshu-api"]

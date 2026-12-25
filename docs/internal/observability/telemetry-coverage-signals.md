@@ -34,7 +34,6 @@ the right name when adding a new stage.
 | reducer.terraform_state_cloud_materialization | go/internal/telemetry/contract.go | `eshu_dp_tfstate_cloud_edges_total` | span reducer |
 | reducer.dns_record_materialization | go/internal/telemetry/contract.go | `eshu_dp_dns_record_materialization_records_total`, `eshu_dp_dns_record_materialization_edges_total` | span reducer |
 | reducer.cloudflare_resource_materialization | go/internal/telemetry/contract.go | `eshu_dp_cloudflare_matched_origins_total`, `eshu_dp_cloudflare_unresolved_origin_targets_total`, `eshu_dp_cloudflare_origin_bypass_findings_total` | span reducer |
-| query.cloud_dns_records | go/internal/telemetry/contract.go | `eshu_dp_api_request_duration_seconds`, `eshu_dp_postgres_query_duration_seconds` | span query |
 | reducer.gcp_relationship_materialization | go/internal/telemetry/contract.go | `eshu_dp_gcp_relationship_edges_total` | span reducer |
 | reducer.observability_coverage_materialization | go/internal/telemetry/contract.go | `eshu_dp_observability_coverage_edges_total` | span reducer |
 | reducer.iam_can_assume_materialization | go/internal/telemetry/contract.go | `eshu_dp_iam_can_assume_edges_total` | span reducer |
@@ -69,7 +68,6 @@ the right name when adding a new stage.
 | reducer.code_import_repo_edge | go/internal/telemetry/contract.go | `eshu_dp_code_import_repo_edges_total` | span reducer |
 | shared_acceptance.lookup | go/internal/telemetry/contract.go | `eshu_dp_shared_acceptance_lookup_duration_seconds` | span shared acceptance |
 | shared_acceptance.upsert | go/internal/telemetry/contract.go | `eshu_dp_shared_acceptance_upsert_duration_seconds` | span shared acceptance |
-| query.* (handler spans) | go/internal/telemetry/contract.go (`SpanQuery*` block), go/internal/telemetry/contract/sdk_alias.go | `eshu_dp_api_request_duration_seconds` | span query |
 | tfstate.collector.* (claim/parse/emit) | go/internal/telemetry/contract.go | `eshu_dp_tfstate_snapshots_observed_total`, `eshu_dp_tfstate_resources_emitted_total`, `eshu_dp_tfstate_outputs_emitted_total`, `eshu_dp_tfstate_modules_emitted_total`, `eshu_dp_tfstate_warnings_emitted_total`, `eshu_dp_tfstate_redactions_applied_total`, `eshu_dp_tfstate_s3_conditional_get_not_modified_total`, `eshu_dp_tfstate_parse_duration_seconds` | span tfstate |
 | webhook.handle / webhook.store | go/internal/telemetry/contract.go, go/internal/webhook/intake/spans.go | `eshu_dp_webhook_request_duration_seconds`, `eshu_dp_webhook_store_duration_seconds` | span webhook |
 | oci_registry.scan / oci_registry.api_call | go/internal/telemetry/contract.go | `eshu_dp_oci_registry_scan_duration_seconds` | span OCI |
@@ -80,7 +78,6 @@ the right name when adding a new stage.
 | aws.service.scan / aws.service.pagination.page | go/internal/telemetry/contract.go | `eshu_dp_aws_api_calls_total` | span AWS |
 | postgres.exec / postgres.query | go/internal/telemetry/contract.go | `eshu_dp_postgres_query_duration_seconds` | span dependency |
 | neo4j.execute | go/internal/telemetry/contract.go | `eshu_dp_neo4j_query_duration_seconds` | span dependency |
-| oidcbearer.resolve | go/internal/oidcbearer/telemetry.go | `eshu_dp_oidc_bearer_validation_total` | span query |
 | media.transcript_engine.run | go/internal/telemetry/contract.go (`SpanMediaTranscriptEngineRun`) | `eshu_dp_media_transcript_engine_duration_seconds` | span collector |
 
 <!-- eshu:metric:section=structured-log-keys -->
@@ -93,19 +90,17 @@ on phase at 3 AM.
 
 | stage | file:line | required metric name(s) | category |
 | --- | --- | --- | --- |
-| pipeline_phase (always) | go/internal/telemetry/logging.go | `eshu_dp_api_request_duration_seconds` (parent) | log phase |
+| pipeline_phase (always) | go/internal/telemetry/logging.go | No-Observability-Change: structured log phase key covering core pipeline stages (`eshu_dp_collector_observe_duration_seconds`, `eshu_dp_projector_run_duration_seconds`, `eshu_dp_reducer_run_duration_seconds`) | log phase |
 | phase: discovery | go/internal/telemetry/logging.go | `eshu_dp_discovery_dirs_skipped_total`, `eshu_dp_discovery_files_skipped_total` | log phase |
 | phase: parsing | go/internal/telemetry/logging.go | `eshu_dp_file_parse_duration_seconds`, `eshu_dp_files_parsed_total` | log phase |
 | phase: emission | go/internal/telemetry/logging.go | `eshu_dp_fact_emit_duration_seconds`, `eshu_dp_facts_emitted_total`, `eshu_dp_facts_committed_total` | log phase |
 | phase: projection | go/internal/telemetry/logging.go | `eshu_dp_projector_run_duration_seconds`, `eshu_dp_projector_stage_duration_seconds` | log phase |
 | phase: reduction | go/internal/telemetry/logging.go | `eshu_dp_reducer_run_duration_seconds`, `eshu_dp_reducer_executions_total` | log phase |
 | phase: shared | go/internal/telemetry/logging.go | `eshu_dp_shared_projection_cycles_total` | log phase |
-| phase: query | go/internal/telemetry/logging.go | `eshu_dp_api_request_duration_seconds` | log phase |
-| phase: serve | go/internal/telemetry/logging.go | `eshu_dp_api_request_duration_seconds` | log phase |
 | scope_id, scope_kind, generation_id, source_system | go/internal/telemetry/contract.go | (no metric; structured log fields) | log key |
 | collector_kind, domain, partition_key | go/internal/telemetry/contract.go | `eshu_dp_workflow_claim_run_duration_seconds` (parent) | log key |
 | failure_class | go/internal/telemetry/contract.go | `eshu_dp_workflow_claim_retries_total`, `eshu_dp_workflow_claim_provider_throttle_total` | log key |
-| request_id | go/internal/telemetry/contract.go | `eshu_dp_api_request_duration_seconds` (parent) | log key |
+| request_id | go/internal/telemetry/contract.go | (no metric; structured log correlation key) | log key |
 | acceptance.* (scope, unit, source_run, generation, stale_count) | go/internal/telemetry/contract.go | `eshu_dp_shared_acceptance_rows`, `eshu_dp_shared_projection_stale_intents_total` | log key |
 | resource.fingerprint, resource.identity_kind, resource.type | go/internal/telemetry/contract.go | (no metric; safe log fields) | log key |
 | drift.depth, drift.prior_config_addresses, drift.state_only_addresses, drift.addresses_promoted_to_removed_from_config | go/internal/telemetry/contract.go | `eshu_dp_correlation_drift_detected_total` | log key |
@@ -125,8 +120,6 @@ Each documented bucket set maps a short name to the exact boundary values in `go
 | repository-catalog-load-payload-bytes | 1024, 10240, 102400, 1048576, 10485760, 52428800, 104857600, 268435456 |
 | tfstate-parse-seconds | 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10 |
 | oci-registry-scan-seconds | 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120 |
-| supply-chain-impact-read-duration-seconds | 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 1.5, 2.5, 5, 10 |
-| dependency-list-seconds | 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10 |
 | fetch-duration-seconds | 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60 |
 | queue-wait-seconds | 0.001, 0.01, 0.1, 1, 5, 10, 30, 60, 300, 900, 1800, 3600, 21600 |
 | scanner-worker-scan-seconds | 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1200 |
@@ -163,11 +156,9 @@ Each documented bucket set maps a short name to the exact boundary values in `go
 | workflow-claim-run-seconds | 0.1, 0.5, 1, 5, 15, 30, 60, 120, 300, 600, 1200, 1800 |
 | pipeline-overlap-seconds | 1, 5, 10, 30, 60, 120, 300, 600, 1800 |
 | shutdown-duration-seconds | 0.5, 1, 2.5, 5, 10, 30, 60 |
-| relationship-breakdown-permit-wait-seconds | 0, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30 |
 | deferred-backfill-partition-workers-count | 1, 2, 4, 8, 16, 32 |
 | deferred-backfill-fact-count | 0, 10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000 |
 | reducer-input-invalid-fact-write-batch-size | 0, 1, 2, 5, 10, 25, 50, 100, 250, 500 |
-| query-input-invalid-facts-duration-seconds | 0, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10 |
 | code-fingerprint-seconds | 0, 0.0001, 0.0005, 0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5 |
 | lock-only-gate-lock-wait-seconds | 0, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 5, 10 |
 | webhook-claim-wait-seconds | 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600 |
@@ -176,4 +167,3 @@ Each documented bucket set maps a short name to the exact boundary values in `go
 | advisory-group-compute-seconds | 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5 |
 | advisory-group-watermark-wait-seconds | 1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600, 10800, 21600, 43200, 86400, 259200, 604800, 1209600 |
 | advisory-catalog-rollup-duration-seconds | 0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300 |
-| scoped-search-seconds | 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30 |

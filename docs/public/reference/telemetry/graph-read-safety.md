@@ -69,8 +69,9 @@ existed. #5762 gave it a complete `openapi/paths/code/graph.go` entry (request
 schema, response schema, and the `503`/`504` bounded-read responses) and
 removed it from `.github/openapi-known-drift.txt`; it now maps like every
 other guarded route and is proven by
-`TestOpenAPIDocumentsBoundedGraphReadFailuresOnEveryGuardedRoute`. The gap was
-not a scanner blind spot in `scripts/verify-openapi.sh` — the route's
+`TestOpenAPIDocumentsBoundedGraphReadFailuresOnEveryGuardedRoute` (now owned
+by the standalone `eshu-api` repository). The gap was not a scanner blind spot
+in the former OpenAPI verifier — the route's
 `mux.HandleFunc("POST /api/v0/code/visualize", ...)` registration (`code.go`)
 is a direct string literal, the same shape the verifier resolves for every
 other route — it was a stale, TODO-tagged entry in the known-drift suppression
@@ -81,9 +82,10 @@ different claims on equal footing: "this route is intentionally not part of
 the OpenAPI surface" (permanent) and "this route's fragment predates the
 verifier" (a deferred TODO wearing a permanent-exclusion entry). #5762 closed
 the marker-based shape of the second category and added a best-effort check
-against a fixed list of prose deferral phrases: `scripts/verify-openapi.sh`
-now fails before it evaluates any route drift if a known-drift comment line
-contains a TODO/TO-DO/FIXME/XXX/HACK/TBD/WIP-style deferral marker (including
+against a fixed list of prose deferral phrases in the OpenAPI drift verifier
+(now owned by `eshu-api`), failing before it evaluates any route drift if a
+known-drift comment line contains a TODO/TO-DO/FIXME/XXX/HACK/TBD/WIP-style
+deferral marker (including
 plural forms), one of a fixed set of prose deferral phrases such as
 "not written", "written yet", "pending", "predates", or "later", if a route
 entry has no preceding, substantive justification comment of its own, or if a

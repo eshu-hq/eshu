@@ -31,13 +31,13 @@ baseline manifest is unchanged.
   checked in.
 - **A new tool cannot be skipped.** The same test, part of the default
   `go test ./internal/mcp`, fails when a registered tool has no entry in
-  go/internal/mcp/testdata/catalog_sweep_args.json (the checked-in per-tool
+  eshu-api catalog_sweep_args.json (the checked-in per-tool
   minimal-argument table), when the table names a tool that is not registered,
   when a case resolves to a route no ledger classifies, and when a route that
   refuses scoped tokens is not disclosed in its tool description. The runner
   repeats the tool-name comparison against the live `tools/list`.
 - **A route promotion cannot go unnoticed.** Each case's route class is checked
-  in beside it, in go/internal/mcp/testdata/catalog_sweep_expected_classes.json
+  in beside it, in eshu-api catalog_sweep_expected_classes.json
   (keyed `<tool>/<label>`). The test derives the class from the live predicates
   and fails when it differs, so a route promoted off (or onto) a ledger stops
   `go test ./internal/mcp` until the case's arguments and accepted outcomes are

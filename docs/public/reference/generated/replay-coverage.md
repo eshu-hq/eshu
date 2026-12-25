@@ -10,7 +10,7 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 
 | Axis | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| authorization_catalog | 24 | 24 | 100.00% | 0 | 0 | 0 |
+| authorization_catalog | 24 | 24 | 100.00% | 0 | 0 | 24 |
 | Capability claims | 205 | 205 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (CLI) | 7 | 7 | 100.00% | 0 | 0 | 0 |
 | Read surfaces (API/MCP) | 31 | 31 | 100.00% | 0 | 0 | 2 |
@@ -21,13 +21,13 @@ Every non-exempt required surface maps to a committed scenario and the named pro
 | Retractable edge types (delta) | 91 | 92 | 98.91% | 1 | 0 | 0 |
 | Retractable node types (delta) | 116 | 116 | 100.00% | 0 | 0 | 1 |
 | Collectors | 16 | 16 | 100.00% | 0 | 0 | 10 |
-| **Total** | **544** | **545** | **99.82%** | **1** | **0** | **14** |
+| **Total** | **544** | **545** | **99.82%** | **1** | **0** | **38** |
 
 ## Coverage by scenario type
 
 | Scenario type | Satisfied | Total | % | Uncovered | Proof off | Exempt |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| baseline | 287 | 287 | 100.00% | 0 | 0 | 4 |
+| baseline | 287 | 287 | 100.00% | 0 | 0 | 28 |
 | cost | 36 | 36 | 100.00% | 0 | 0 | 1 |
 | crash | 2 | 2 | 100.00% | 0 | 0 | 0 |
 | delta_tombstone | 208 | 209 | 99.52% | 1 | 0 | 1 |
@@ -54,30 +54,30 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 
 | Surface | Scenario type | Scenario | Proof gate | Artifact / exemption reason |
 | --- | --- | --- | --- | --- |
-| `authz_family:admin_recovery:in_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `admin_recovery:in_grant` |
-| `authz_family:admin_recovery:out_of_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `admin_recovery:out_of_grant` |
-| `authz_family:ask_search:in_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `ask_search:in_grant` |
-| `authz_family:ask_search:out_of_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `ask_search:out_of_grant` |
-| `authz_family:audit_export:in_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `audit_export:in_grant` |
-| `authz_family:audit_export:out_of_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `audit_export:out_of_grant` |
-| `authz_family:cloud_iac:in_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `cloud_iac:in_grant` |
-| `authz_family:cloud_iac:out_of_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `cloud_iac:out_of_grant` |
-| `authz_family:docs_semantic:in_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `docs_semantic:in_grant` |
-| `authz_family:docs_semantic:out_of_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `docs_semantic:out_of_grant` |
-| `authz_family:operations_status:in_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `operations_status:in_grant` |
-| `authz_family:operations_status:out_of_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `operations_status:out_of_grant` |
-| `authz_family:operator_dead_letters:in_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `operator_dead_letters:in_grant` |
-| `authz_family:operator_dead_letters:out_of_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `operator_dead_letters:out_of_grant` |
-| `authz_family:repository_content:in_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `repository_content:in_grant` |
-| `authz_family:repository_content:out_of_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `repository_content:out_of_grant` |
-| `authz_family:roles_grants:in_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `roles_grants:in_grant` |
-| `authz_family:roles_grants:out_of_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `roles_grants:out_of_grant` |
-| `authz_family:secrets_iam:in_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `secrets_iam:in_grant` |
-| `authz_family:secrets_iam:out_of_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `secrets_iam:out_of_grant` |
-| `authz_family:service_runtime:in_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `service_runtime:in_grant` |
-| `authz_family:service_runtime:out_of_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `service_runtime:out_of_grant` |
-| `authz_family:supply_chain:in_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `supply_chain:in_grant` |
-| `authz_family:supply_chain:out_of_grant` | baseline | authz_scoped_route | authz-scoped-route-tests | `supply_chain:out_of_grant` |
+| `authz_family:admin_recovery:in_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:admin_recovery:out_of_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:ask_search:in_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:ask_search:out_of_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:audit_export:in_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:audit_export:out_of_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:cloud_iac:in_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:cloud_iac:out_of_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:docs_semantic:in_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:docs_semantic:out_of_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:operations_status:in_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:operations_status:out_of_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:operator_dead_letters:in_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:operator_dead_letters:out_of_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:repository_content:in_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:repository_content:out_of_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:roles_grants:in_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:roles_grants:out_of_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:secrets_iam:in_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:secrets_iam:out_of_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:service_runtime:in_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:service_runtime:out_of_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:supply_chain:in_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
+| `authz_family:supply_chain:out_of_grant` | baseline | exempt | — | Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261). |
 | `capability:admission_decisions.list` | baseline | capability_claim | capability-inventory | `admission_decisions.list` |
 | `capability:answer_narration.status` | baseline | capability_claim | capability-inventory | `answer_narration.status` |
 | `capability:ask.natural_language_answer` | baseline | capability_claim | capability-inventory | `ask.natural_language_answer` |
@@ -146,19 +146,19 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `capability:iac_management.propose_terraform_import_plan` | baseline | capability_claim | capability-inventory | `iac_management.propose_terraform_import_plan` |
 | `capability:iac_quality.dead_iac` | baseline | capability_claim | capability-inventory | `iac_quality.dead_iac` |
 | `capability:incident.context.read` | baseline | capability_claim | capability-inventory | `incident.context.read` |
-| `capability:incident.list` | baseline | go_test | go-test-race | `go/internal/query/incident/fleet_handler_test.go` |
-| `capability:incident.pagerduty.escalation_policies.list` | baseline | go_test | go-test-race | `go/internal/query/incident/fleet_handler_test.go` |
-| `capability:incident.pagerduty.oncall.read` | baseline | go_test | go-test-race | `go/internal/query/incident/fleet_handler_test.go` |
-| `capability:incident.pagerduty.services.list` | baseline | go_test | go-test-race | `go/internal/query/incident/fleet_handler_test.go` |
+| `capability:incident.list` | baseline | capability_claim | capability-inventory | `incident.list` |
+| `capability:incident.pagerduty.escalation_policies.list` | baseline | capability_claim | capability-inventory | `incident.pagerduty.escalation_policies.list` |
+| `capability:incident.pagerduty.oncall.read` | baseline | capability_claim | capability-inventory | `incident.pagerduty.oncall.read` |
+| `capability:incident.pagerduty.services.list` | baseline | capability_claim | capability-inventory | `incident.pagerduty.services.list` |
 | `capability:kubernetes.correlations.list` | baseline | correlation | golden-corpus-gate-neo4j | `rc-4` |
-| `capability:kubernetes.resources.list` | baseline | go_test | go-test-race | `go/internal/query/kubernetes/resources_handler_test.go` |
-| `capability:kubernetes.resources.summary` | baseline | go_test | go-test-race | `go/internal/query/kubernetes/resources_handler_test.go` |
-| `capability:kubernetes.topology.get` | baseline | go_test | go-test-race | `go/internal/query/kubernetes/topology_test.go` |
-| `capability:manifest.dependencies.list` | baseline | go_test | go-test-race | `go/internal/query/manifest/handler_test.go` |
+| `capability:kubernetes.resources.list` | baseline | capability_claim | capability-inventory | `kubernetes.resources.list` |
+| `capability:kubernetes.resources.summary` | baseline | capability_claim | capability-inventory | `kubernetes.resources.summary` |
+| `capability:kubernetes.topology.get` | baseline | capability_claim | capability-inventory | `kubernetes.topology.get` |
+| `capability:manifest.dependencies.list` | baseline | capability_claim | capability-inventory | `manifest.dependencies.list` |
 | `capability:observability.coverage.correlations.list` | baseline | capability_claim | capability-inventory | `observability.coverage.correlations.list` |
-| `capability:observability.dashboards.list` | baseline | go_test | go-test-race | `go/internal/query/observability/assets/handler_test.go` |
-| `capability:observability.rules.list` | baseline | go_test | go-test-race | `go/internal/query/observability/assets/handler_test.go` |
-| `capability:observability.signals.list` | baseline | go_test | go-test-race | `go/internal/query/observability/assets/handler_test.go` |
+| `capability:observability.dashboards.list` | baseline | capability_claim | capability-inventory | `observability.dashboards.list` |
+| `capability:observability.rules.list` | baseline | capability_claim | capability-inventory | `observability.rules.list` |
+| `capability:observability.signals.list` | baseline | capability_claim | capability-inventory | `observability.signals.list` |
 | `capability:operations.collector_readiness_status` | baseline | capability_claim | capability-inventory | `operations.collector_readiness_status` |
 | `capability:operations.collector_status` | baseline | capability_claim | capability-inventory | `operations.collector_status` |
 | `capability:operations.evidence_bundle_live` | baseline | capability_claim | capability-inventory | `operations.evidence_bundle_live` |
@@ -178,7 +178,7 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `capability:operator.replay_events.list` | baseline | capability_claim | capability-inventory | `operator.replay_events.list` |
 | `capability:operator.repository_catalog.lookup` | baseline | capability_claim | capability-inventory | `operator.repository_catalog.lookup` |
 | `capability:operator.work_items.list` | baseline | capability_claim | capability-inventory | `operator.work_items.list` |
-| `capability:ownership.resource.resolve` | baseline | go_test | go-test-race | `go/internal/query/ownership/resolve_test.go` |
+| `capability:ownership.resource.resolve` | baseline | capability_claim | capability-inventory | `ownership.resource.resolve` |
 | `capability:package_registry.correlations.list` | baseline | correlation | golden-corpus-gate-neo4j | `rc-9` |
 | `capability:package_registry.dependencies.list` | baseline | correlation | golden-corpus-gate-neo4j | `rc-25` |
 | `capability:package_registry.dependency_chains.list` | baseline | correlation | golden-corpus-gate-neo4j | `rc-9` |
@@ -274,8 +274,8 @@ Every ledger language is satisfied by corpus or parser fixture coverage.
 | `capability:symbol_graph.imports` | baseline | capability_claim | capability-inventory | `symbol_graph.imports` |
 | `capability:symbol_graph.inheritance` | baseline | correlation | golden-corpus-gate-neo4j | `rc-12` |
 | `capability:symbol_graph.language_entities` | baseline | capability_claim | capability-inventory | `symbol_graph.language_entities` |
-| `capability:terraform_catalog.modules.list` | baseline | go_test | go-test-race | `go/internal/query/terraform/catalog/handler_test.go` |
-| `capability:terraform_catalog.providers.list` | baseline | go_test | go-test-race | `go/internal/query/terraform/catalog/handler_test.go` |
+| `capability:terraform_catalog.modules.list` | baseline | capability_claim | capability-inventory | `terraform_catalog.modules.list` |
+| `capability:terraform_catalog.providers.list` | baseline | capability_claim | capability-inventory | `terraform_catalog.providers.list` |
 | `capability:terraform_config_state_drift.findings.list` | baseline | capability_claim | capability-inventory | `terraform_config_state_drift.findings.list` |
 | `capability:vault.inventory.list` | baseline | capability_claim | capability-inventory | `vault.inventory.list` |
 | `capability:visualization.graph_query` | baseline | capability_claim | capability-inventory | `visualization.graph_query` |

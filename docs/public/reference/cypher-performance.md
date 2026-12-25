@@ -66,9 +66,9 @@ If a benchmark is not load-bearing, say why in the tracked evidence note.
 graph writes, collectors, workers, leases, batching, concurrency primitives,
 Compose, Helm, pprof, and NornicDB knobs.
 
-`scripts/verify-query-plan-regression.sh` validates the static hot-path
-query-plan fixtures under `go/internal/queryplan/testdata/` against the NornicDB
-schema statement contract. The gate also parses every non-test Go file
+Query-layer Cypher plan regressions and HTTP handler manifests are owned by
+the standalone `eshu-api` repository; this core repository owns the graph-write
+statement manifest under `go/internal/backendconformance/statementmanifest/`.
 recursively beneath `go/internal/query` and compares each `Run` or `RunSingle` owner against
 `query-source-coverage.yaml` by file, enclosing symbol, and exact call count.
 Every callsite must link to registered hot entries or carry an explicit non-hot

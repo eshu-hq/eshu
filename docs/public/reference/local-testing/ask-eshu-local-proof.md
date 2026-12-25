@@ -39,23 +39,13 @@ scorecard path.
 
 ## Run The Proof
 
-```bash
-# Offline, CI-runnable, secret-safe. Drives the real ask runtime path with a
-# local stub provider, then scores the committed redacted scorecard fixture.
-scripts/verify-ask-eshu-local-proof.sh
+Ask Eshu runtime handlers and the local proof harness moved to the standalone
+`eshu-api` repository when `go/internal/ask` and `go/internal/askwiring` were
+retired from this core repository.
 
-# Print the proof commands without running them.
-scripts/verify-ask-eshu-local-proof.sh --list
-
-# Offline structural and redaction self-test for the harness itself.
-scripts/test-verify-ask-eshu-local-proof.sh
-```
-
-The harness runs these gates:
+This repository still validates the answer-quality scorecard fixture and CLI:
 
 ```bash
-cd go && go test ./internal/askwiring -run 'TestAskLocalProof' -count=1
-cd go && go test ./internal/query -run 'TestScopedHTTPRoute_Ask' -count=1
 cd go && go test ./cmd/eshu -run 'TestAskEshuLocalProofScorecardFixturePasses' -count=1
 cd go && go run ./cmd/eshu answer-quality-scorecard \
   --from cmd/eshu/testdata/ask-eshu-local-proof-scorecard.json
@@ -110,8 +100,7 @@ export ESHU_ASK_DEEPSEEK_API_KEY='<operator-local value>'
 export ESHU_SEMANTIC_PROVIDER_PROFILES_JSON='<operator-local provider profile JSON>'
 export ESHU_ASK_LOCAL_PROOF_BASE_URL='<operator-local Eshu API base URL>'
 export ESHU_ASK_LOCAL_PROOF_API_TOKEN='<operator-local API token>'
-
-scripts/verify-ask-eshu-local-proof.sh --deepseek
+# Run the live DeepSeek ask proof from the standalone eshu-api repository.
 ```
 
 This branch refuses to run unless the operator credential environment variables
@@ -146,9 +135,7 @@ or raw addresses. For the scorecard contract and the per-family proof, see
 ## Verification
 
 ```bash
-cd go && go test ./internal/askwiring ./internal/query ./cmd/eshu -count=1
-scripts/test-verify-ask-eshu-local-proof.sh
-scripts/verify-ask-eshu-local-proof.sh
+cd go && go test ./internal/answerquality ./internal/answernarration ./cmd/eshu -count=1
 ```
 
 Docs-only updates to this page still require the strict docs build and

@@ -41,7 +41,7 @@ Primary proof:
 - `go/internal/reducer/code/call/java_reflection_test.go`
 - `go/internal/reducer/code/call/materialization/routes_java_test.go`
 - `go/internal/query/codequery/deadcode/java_roots_test.go`
-- `go/internal/query/codequery/route_to_caller_java_test.go::TestHandleRouteToCallerResolvesJavaSpringHandler`
+- eshu-api (`TestHandleRouteToCallerResolvesJavaSpringHandler`)
 
 ## Declared JVM versions
 

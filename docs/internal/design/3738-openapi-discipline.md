@@ -7,14 +7,14 @@
 ## Problem
 
 The Eshu query API serves 200+ HTTP routes registered via `mux.HandleFunc` in
-`go/internal/query/` and `go/internal/serviceintelhttp/`. Each route must have a
+go/internal/query/ and go/internal/serviceintelhttp/. Each route must have a
 matching OpenAPI 3.0 fragment in `go/internal/query/openapi_paths_*.go`. Today
 there is no automated check that the two surfaces agree. Drift between registered
 routes and documented paths can accumulate silently.
 
 ## Decision
 
-Add a self-contained bash verifier (`scripts/verify-openapi.sh`) that extracts
+Add a self-contained bash verifier (scripts/verify-openapi.sh) that extracts
 both sets — HandleFunc routes and OpenAPI path entries — and exits non-zero on
 any drift. Wire the verifier into CI.
 
@@ -26,8 +26,8 @@ any drift. Wire the verifier into CI.
 - OpenAPI path definitions in `go/internal/query/openapi_paths_*.go`
 
 Both declared source directories must exist before the verifier scans.
-`go/internal/query` owns routes and every `openapi_paths_*.go` contract
-fragment; `go/internal/serviceintelhttp` owns an additional registered route.
+go/internal/query owns routes and every `openapi_paths_*.go` contract
+fragment; go/internal/serviceintelhttp owns an additional registered route.
 Omitting either directory can hide part of the comparison, so either absence
 exits nonzero. Directories that exist but contain no matching Go files remain a
 valid empty synthetic input.
@@ -61,7 +61,7 @@ A red selected gate blocks merge until the drift is resolved.
 
 ### Known-drift exclusions
 
-`.github/openapi-known-drift.txt` lists routes that are intentionally,
+.github/openapi-known-drift.txt lists routes that are intentionally,
 **permanently** not part of the OpenAPI surface — documentation UIs, and
 routes whose METHOD or path is computed at runtime or lives in a package
 outside the verifier's scan directories. One route per line in `METHOD /path`
@@ -80,7 +80,7 @@ have forced the fragment to be written (see
 for the full incident). An entry in this file must assert "this route is not
 OpenAPI," never "the OpenAPI fragment has not been written yet" — the second
 claim means the route belongs in `openapi_paths_*.go`, not here.
-`scripts/verify-openapi.sh` now enforces that distinction structurally,
+scripts/verify-openapi.sh now enforces that distinction structurally,
 before it evaluates route drift, and fails closed if any of the four checks
 below trips:
 
@@ -137,7 +137,7 @@ below trips:
    leading `#` before comparing (so `#Foo` and `# Foo`, or a doubled internal
    space, both count as the same justification, closed in #5762 follow-up
    P2-1). Four near-duplicate shapes still get through, each verified by
-   probing `scripts/verify-openapi.sh` directly (#5762 round 8): a case change,
+   probing scripts/verify-openapi.sh directly (#5762 round 8): a case change,
    a U+00A0 or U+200B in place of an ASCII space, `##Foo` against `#Foo`
    (exactly one `#` is stripped), and a non-adjacent A, B, A repeat, since only
    the immediately preceding justification is compared. Closing the A, B, A gap
@@ -146,9 +146,9 @@ below trips:
    character-class limits, not oversights, and the same "best-effort, not a
    closure guarantee" caveat that governs rule 2 applies here.
 
-`scripts/lib/test-verify-openapi-known-drift-cases.sh` and
-`scripts/lib/test-verify-openapi-known-drift-hardening-cases.sh` (both
-sourced by `scripts/test-verify-openapi.sh`) carry synthetic fixtures for all
+scripts/lib/test-verify-openapi-known-drift-cases.sh and
+scripts/lib/test-verify-openapi-known-drift-hardening-cases.sh (both
+sourced by scripts/test-verify-openapi.sh) carry synthetic fixtures for all
 four rules: a TODO-marked entry, its plural form, the TO-DO spelling, the
 HACK/TBD/WIP markers, two prose-deferral shapes, a bare unjustified entry, a
 bare `#` comment, two decoration-only comments (`####`, `# ---`), a route
@@ -179,7 +179,7 @@ does not reset the duplicate-detection state, and a case proving a
 `*_test.go` file's `HandleFunc` registration is excluded from the scan.
 
 Round 8 (#5762 follow-up) adds, in
-`scripts/lib/test-verify-openapi-scan-scope-cases.sh` and the two known-drift
+scripts/lib/test-verify-openapi-scan-scope-cases.sh and the two known-drift
 case files: fixtures for the other two globs on the scan-dir `rg --files` line
 (a `HandleFunc` in an `openapi_*.go` file, and one in a subpackage of a scan
 dir — round 7 called both unfixturable on a premise that a one-command check
@@ -212,11 +212,11 @@ for routes that are merely undocumented yet.
 - The verifier is self-contained (bash + rg + awk), requiring no Go compilation
   or external dependencies beyond what is already present in CI.
 - Routes whose METHOD/path is computed at runtime or lives outside scan dirs
-  must be listed in `.github/openapi-known-drift.txt`.
+  must be listed in .github/openapi-known-drift.txt.
 - A known-drift entry may never carry a deferral marker, a prose deferral
   phrase, lack a preceding justification comment, or repeat the immediately
   preceding justification once ASCII whitespace and the leading `#` are
-  normalized away (#5762) — `scripts/verify-openapi.sh` fails the whole gate on
+  normalized away (#5762) — scripts/verify-openapi.sh fails the whole gate on
   any of those four shapes before it evaluates route drift.
 
 ## Verification

@@ -47,7 +47,7 @@ repository-wide name guess. Both ship as `confidence = 0.95`. Eshu therefore
 cannot compute per-language call-resolution accuracy, which competitors publish.
 
 `confidence` already exists in the OpenAPI `Relationship` schema
-(`go/internal/query/openapi/components.go`) but is not populated from edge
+(go/internal/query/openapi/components.go) but is not populated from edge
 properties; `resolution_method` does not exist anywhere yet.
 
 ## 3. Non-Goals
@@ -143,7 +143,7 @@ becomes a row parameter rather than a literal, matching the existing
 
 ## 7. Composition With Envelope Truth Labels
 
-The answer-level `TruthEnvelope` (`go/internal/query/envelope_aliases.go`) describes the
+The answer-level `TruthEnvelope` (go/internal/query/envelope_aliases.go) describes the
 **provenance of the answer** (graph vs content index, freshness, backend).
 Per-edge `resolution_method` describes the **provenance of one edge inside that
 answer**. They are orthogonal and both are reported:
