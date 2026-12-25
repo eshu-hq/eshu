@@ -11,8 +11,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/eshu-hq/eshu/go/internal/apicontract/toolcatalog"
 	"github.com/eshu-hq/eshu/go/internal/cli/mcpsetup"
-	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // writef writes formatted output and drops the write error, matching the

@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/apicontract/toolcatalog"
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
-	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 func TestSemanticExtractionContractUsesRegisteredEvidenceTools(t *testing.T) {

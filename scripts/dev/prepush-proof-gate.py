@@ -302,8 +302,8 @@ def extract_removed_ctes_for_file(diff_text):
     return removed_names
 
 
-def check_removed_sql_refs(repo_dir, merge_base, changed_files):
-    changed_set = set(changed_files)
+def check_removed_sql_refs(repo_dir, merge_base, changed_files, added_or_modified=None):
+    changed_set, live_set = set(changed_files), set(changed_files if added_or_modified is None else added_or_modified)
     target_files = sorted(f for f in changed_set if f.endswith(".sql") or (f.endswith(".go") and not f.endswith("_test.go")))
     if not target_files:
         return None
@@ -334,7 +334,7 @@ def check_removed_sql_refs(repo_dir, merge_base, changed_files):
     grep_cmd = ["grep", "-n", "-I", "-w", "-F"]
     for ident in sorted(removed_ctes):
         grep_cmd.extend(["-e", ident])
-    gres = run_git(repo_dir, "-c", "core.quotepath=false", *grep_cmd, "HEAD", "--", "*_test.go")
+    gres = run_git(repo_dir, "-c", "core.quotepath=false", *grep_cmd, "HEAD", "--", *equiv_lib.cte_grep_pathspecs(removed_ctes, live_set))
     if gres.returncode not in (0, 1):
         return grep_fail(gres.stderr.strip())
 
@@ -347,7 +347,7 @@ def check_removed_sql_refs(repo_dir, merge_base, changed_files):
             continue
         path, lineno, content = parts
         for ident in sorted(removed_ctes):
-            if equiv_lib.match_removed_cte_hit(repo_dir, path, lineno, ident, content, file_cache, git_show_head):
+            if equiv_lib.cte_applies_to_test(path, removed_ctes[ident], live_set) and equiv_lib.match_removed_cte_hit(repo_dir, path, lineno, ident, content, file_cache, git_show_head):
                 triggers.update(removed_ctes[ident])
                 details.append(f"{path}:{lineno}: untouched test references removed SQL CTE '{ident}' (from {', '.join(removed_ctes[ident])})")
     if not details:
@@ -474,7 +474,7 @@ def main():
     failures = [
         f for f in (
             check_pr_live_enrollment(repo_dir, added_or_modified, merge_base),
-            check_removed_sql_refs(repo_dir, merge_base, changed_files),
+            check_removed_sql_refs(repo_dir, merge_base, changed_files, added_or_modified),
             check_focused_tests(repo_dir, merge_base, changed_files, added_or_modified, modified_same_path, proofreqs),
         )
         if f is not None

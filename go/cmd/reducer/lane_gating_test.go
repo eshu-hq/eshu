@@ -13,8 +13,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
+	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -94,7 +94,7 @@ func TestBuildReducerServiceDisablesGeneralMaintenanceOnDomainRestrictedLane(t *
 	env := map[string]string{
 		reducerClaimDomainsEnv:            string(reducer.DomainSupplyChainImpact),
 		reducerMaintenanceEnabledEnv:      "false",
-		queryProfileEnv:                   string(query.ProfileProduction),
+		queryProfileEnv:                   string(runtimeprofile.ProfileProduction),
 		statusSummaryWriterEnabledEnv:     "true",
 		generationRetentionEnabledEnv:     "false",
 		changedSinceLinkEnabledEnv:        "true",
@@ -164,7 +164,7 @@ func TestBuildReducerServiceDisablesGeneralMaintenanceOnDomainRestrictedLane(t *
 func TestBuildReducerServiceRejectsDisabledMaintenanceWithoutClaimDomainsInProduction(t *testing.T) {
 	t.Parallel()
 
-	for _, profile := range []string{"", string(query.ProfileProduction)} {
+	for _, profile := range []string{"", string(runtimeprofile.ProfileProduction)} {
 		profile := profile
 		t.Run("profile_"+profile, func(t *testing.T) {
 			t.Parallel()
@@ -224,7 +224,7 @@ func TestBuildReducerServiceRejectsDisabledMaintenanceWithoutClaimDomainsInProdu
 		t.Parallel()
 		env := map[string]string{
 			reducerMaintenanceEnabledEnv: "false",
-			queryProfileEnv:              string(query.ProfileLocalAuthoritative),
+			queryProfileEnv:              string(runtimeprofile.ProfileLocalAuthoritative),
 		}
 		db := &fakeReducerTransactionalDB{}
 		service, err := buildReducerService(

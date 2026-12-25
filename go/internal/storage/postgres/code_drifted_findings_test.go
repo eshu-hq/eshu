@@ -11,7 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	reducerderivedv1 "github.com/eshu-hq/eshu-sdk/factschema/reducerderived/v1"
-	"github.com/eshu-hq/eshu/go/internal/query/codedivergence"
+	"github.com/eshu-hq/eshu/go/internal/codedivergence"
 )
 
 // driftedFindingPayloadJSON encodes one admitted pair through the production

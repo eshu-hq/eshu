@@ -9,11 +9,11 @@ import (
 	"os"
 	"strings"
 
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
 	"github.com/eshu-hq/eshu/go/internal/cli/localsupervisor"
 	"github.com/eshu-hq/eshu/go/internal/cli/procexec"
 	"github.com/eshu-hq/eshu/go/internal/cli/servicereport"
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/serviceintel"
 	"github.com/spf13/cobra"
 )

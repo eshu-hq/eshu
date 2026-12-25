@@ -18,7 +18,7 @@ This package owns the meaning of an observation. It does not read or write
 Postgres (`internal/storage/postgres/membership` writes,
 `internal/storage/postgres` reads for freshness), decide which scopes a
 listing selects (`internal/collector/repo/git/membership`), or render the
-verdict (`internal/status`, `internal/query/repository`).
+verdict (`internal/status`, plus the HTTP read handlers moved to `eshu-api`).
 
 | Rule | Definition |
 |---|---|

@@ -102,9 +102,9 @@ the fold in `go/internal/coordinator/vulnerability/nvd_baseline_trip_latch.go`
   `stored_ahead` so a skewed replica or a poisoned row is visible to an
   operator. (5) Route the operator re-enable through
   `CloseNVDBaselineTrip` via `POST /api/v0/admin/nvd-baseline-trip/close`
-  (`go/internal/query/admin/nvd_baseline_trip.go`, per-route guarded mount
+  (go/internal/query/admin/nvd_baseline_trip.go, per-route guarded mount
   `MountCloseNVDBaselineTrip` behind `RequireSharedPrincipal`, Postgres latch
-  adapter in `go/internal/query/admin/store/nvd_baseline_trip.go`, #11135).
+  adapter in go/internal/query/admin/store/nvd_baseline_trip.go, #11135).
   The route strictly decodes `{baseline_run_id, reason, actor}`, refuses early
   closes before six quiet hourly samples with `422` (`close_refused` on
   `eshu_dp_nvd_baseline_trip_transitions_total`), clears an eligible open trip

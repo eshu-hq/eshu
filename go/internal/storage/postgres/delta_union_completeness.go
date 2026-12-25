@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"strings"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	"github.com/eshu-hq/eshu/go/internal/goldengate"
 )
 
@@ -163,7 +162,7 @@ func (s FactStore) readDeltaUnionActiveGenerations(
 		scannedScopes++
 		if scannedScopes > maxDeltaUnionActiveScopes {
 			_ = rows.Close()
-			return nil, &apilibadmin.DeltaUnionCapError{
+			return nil, &goldengate.DeltaUnionCapError{
 				Count:   maxDeltaUnionActiveScopes + 1,
 				Limit:   maxDeltaUnionActiveScopes,
 				Unit:    "scopes",
@@ -260,7 +259,7 @@ func (s FactStore) ReadDeltaUnionActive(
 		scanned++
 		if scanned > maxDeltaUnionActiveFactRows {
 			_ = factRows.Close()
-			return DeltaUnionActiveSnapshot{}, &apilibadmin.DeltaUnionCapError{
+			return DeltaUnionActiveSnapshot{}, &goldengate.DeltaUnionCapError{
 				Count:   maxDeltaUnionActiveFactRows + 1,
 				Limit:   maxDeltaUnionActiveFactRows,
 				Unit:    "fact rows",

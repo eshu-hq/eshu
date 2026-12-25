@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -19,26 +18,12 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	queryimpact "github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
-
-func listArgs11943(allowedScopes []string, now time.Time) []any {
-	return []any{
-		facts.ReducerSupplyChainImpactFindingFactKind,
-		"", "", "", "", "affected_exact", "", "", "", "", "",
-		"", "", "", 0, "", "", "priority_score_desc", 50, "", false,
-		array.Of([]string{}), array.Of(allowedScopes), now,
-		false, "", "", "", "", array.Of([]string{}),
-		// $31/$32: KEV and reachability filters (#12350); empty = unfiltered.
-		"", "",
-	}
-}
 
 var live11943Migrations = []string{
 	"ingestion_scopes", "scope_generations", "fact_records", "fact_records_domain_family_additive", "fact_work_items",
@@ -384,121 +369,5 @@ func TestSupplyChainImpactOwnerScopeAttributionWinnersAndIndexPlansLive(t *testi
 		if gotOwner != wantOwner {
 			t.Fatalf("winners[%s].owner_scope_id = %q, want %q", factID, gotOwner, wantOwner)
 		}
-	}
-
-	// Verify dual-compatible query parity and zero cross-tenant leakage on BOTH
-	// ListFindingsFromSupportsQuery and ListFindingsFromWinnersQuery.
-	runList := func(query string, allowedScopes []string) []string {
-		t.Helper()
-		rows, qerr := db.QueryContext(ctx, query, listArgs11943(allowedScopes, time.Now().UTC())...)
-		if qerr != nil {
-			t.Fatalf("list query failed: %v", qerr)
-		}
-		defer func() { _ = rows.Close() }()
-		var ids []string
-		for rows.Next() {
-			var findingID, conf, payload string
-			if err := rows.Scan(&findingID, &conf, &payload); err != nil {
-				t.Fatalf("scan finding: %v", err)
-			}
-			ids = append(ids, findingID)
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatalf("rows err: %v", err)
-		}
-		slices.Sort(ids)
-		return ids
-	}
-
-	for _, tc := range []struct {
-		name   string
-		scopes []string
-		want   []string
-	}{
-		{"tenant-a git", []string{"git-repository-scope:repository:tenant-a"}, []string{"finding:a-git", "finding:nvd-a"}},
-		{"tenant-a sbom", []string{"sbom://tenant-a/image-1"}, []string{"finding:a-sbom"}},
-		{"tenant-a aws-ssm", []string{"aws-ssm://111111111111/us-east-1"}, []string{"finding:a-ssm"}},
-		{"tenant-b git", []string{"git-repository-scope:repository:tenant-b"}, []string{"finding:b-git"}},
-		{"legacy empty owner", []string{"scope:legacy-a"}, []string{"finding:legacy-a"}},
-		{"vuln-intel unresolved only", []string{"vuln-intel://nvd/cve"}, []string{"finding:nvd-unresolved"}},
-	} {
-		if got := runList(queryimpact.ListFindingsFromSupportsQuery, tc.scopes); !slices.Equal(got, tc.want) {
-			t.Errorf("%s: supports = %v, want %v", tc.name, got, tc.want)
-		}
-		if got := runList(queryimpact.ListFindingsFromWinnersQuery, tc.scopes); !slices.Equal(got, tc.want) {
-			t.Errorf("%s: winners = %v, want %v", tc.name, got, tc.want)
-		}
-	}
-
-	// Seed 5,000 rows across 500 asset scopes so PG18 chooses index scans and
-	// prove EXPLAIN (ANALYZE, BUFFERS) uses both new partial owner_scope_id indexes.
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
-  partition_key, observed_at, ingested_at, status, active_generation_id, payload)
-SELECT 'git-repository-scope:repository:bulk-' || n, 'synthetic', 'synthetic', 'bulk-' || n, 'synthetic',
-       'bulk-' || n, NOW(), NOW(), 'active', 'gen:bulk-' || n, '{}'::jsonb
-FROM generate_series(1, 500) AS n`); err != nil {
-		t.Fatalf("seed bulk scopes: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at, payload)
-SELECT 'gen:bulk-' || n, 'git-repository-scope:repository:bulk-' || n, 'synthetic', NOW(), NOW(), 'active', NOW(), '{}'::jsonb
-FROM generate_series(1, 500) AS n`); err != nil {
-		t.Fatalf("seed bulk gens: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO supply_chain_impact_finding_supports (
-  fact_id, canonical_key, scope_id, generation_id, finding_id, has_payload_finding_id,
-  priority_score, source_confidence, suppression_state, impact_status, repository_id,
-  cve_id, package_id, priority_bucket, severity_bucket, payload, owner_scope_id)
-SELECT 'fact:bulk:' || n || ':' || k, 'key:bulk:' || n || ':' || k,
-       'git-repository-scope:repository:bulk-' || n, 'gen:bulk-' || n,
-       'finding:bulk:' || n || ':' || k, 1, (k * 9) % 100, 'observed', 'active', 'affected_exact',
-       'repository:bulk-' || n, 'CVE-2026-' || (2000 + k), 'pkg:npm/bulk-' || k, 'high', 'high',
-       jsonb_build_object('finding_id', 'finding:bulk:' || n || ':' || k, 'impact_status', 'affected_exact', 'priority_score', (k * 9) % 100),
-       'git-repository-scope:repository:bulk-' || n
-FROM generate_series(1, 500) AS n, generate_series(1, 10) AS k`); err != nil {
-		t.Fatalf("seed bulk supports: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `
-INSERT INTO supply_chain_impact_canonical_winners (
-  canonical_key, winner_fact_id, winner_scope_id, finding_id, priority_score, source_count,
-  impact_status, repository_id, cve_id, package_id, priority_bucket, severity_bucket,
-  suppression_state, payload, source_confidence, materialized_at, owner_scope_id)
-SELECT canonical_key, fact_id, scope_id, finding_id, priority_score, 1,
-       impact_status, repository_id, cve_id, package_id, priority_bucket, severity_bucket,
-       suppression_state, payload, source_confidence, NOW(), owner_scope_id
-FROM supply_chain_impact_finding_supports
-WHERE fact_id LIKE 'fact:bulk:%'`); err != nil {
-		t.Fatalf("seed bulk winners: %v", err)
-	}
-	for _, tbl := range []string{"supply_chain_impact_finding_supports", "supply_chain_impact_canonical_winners", "ingestion_scopes", "scope_generations"} {
-		if _, err := db.ExecContext(ctx, "ANALYZE "+tbl); err != nil {
-			t.Fatalf("ANALYZE %s: %v", tbl, err)
-		}
-	}
-
-	planArgs := listArgs11943([]string{"git-repository-scope:repository:bulk-42"}, time.Now().UTC())
-	supportsPlan := explainAnalyzeLines(t, ctx, db, queryimpact.ListFindingsFromSupportsQuery, planArgs...)
-	t.Logf("EXPLAIN (ANALYZE, BUFFERS) ListFindingsFromSupportsQuery:\n%s", supportsPlan)
-	for _, wantIdx := range []string{
-		"supply_chain_impact_finding_supports_owner_scope_idx",
-		"supply_chain_impact_finding_supports_legacy_scope_idx",
-	} {
-		if !strings.Contains(supportsPlan, wantIdx) {
-			t.Fatalf("supports plan missing %s:\n%s", wantIdx, supportsPlan)
-		}
-	}
-	if strings.Contains(supportsPlan, "Seq Scan on supply_chain_impact_finding_supports") {
-		t.Fatalf("supports plan fell back to Seq Scan:\n%s", supportsPlan)
-	}
-
-	winnersPlan := explainAnalyzeLines(t, ctx, db, queryimpact.ListFindingsFromWinnersQuery, planArgs...)
-	t.Logf("EXPLAIN (ANALYZE, BUFFERS) ListFindingsFromWinnersQuery:\n%s", winnersPlan)
-	if !strings.Contains(winnersPlan, "supply_chain_impact_canonical_winners_owner_scope_idx") {
-		t.Fatalf("winners plan did not use supply_chain_impact_canonical_winners_owner_scope_idx:\n%s", winnersPlan)
-	}
-	if strings.Contains(winnersPlan, "Seq Scan on supply_chain_impact_canonical_winners") {
-		t.Fatalf("winners plan fell back to Seq Scan:\n%s", winnersPlan)
 	}
 }

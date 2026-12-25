@@ -399,6 +399,8 @@ def grandfathered_live_tests(
 
 
 from prepush_proof_gate_cte import (  # noqa: E402,F401 — re-exported for callers
+    cte_applies_to_test,
+    cte_grep_pathspecs,
     match_removed_cte_hit,
     matches_removed_cte_ref,
     strip_cte_comments,

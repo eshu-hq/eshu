@@ -13,8 +13,6 @@ import (
 	"math/big"
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu/go/internal/samlauth"
 )
 
 // testSAMLSigningMaterialPEM generates a fresh RSA key and self-signed
@@ -76,13 +74,18 @@ func TestSealedSAMLProviderSecretRoundTripsThroughSamlauthOpen(t *testing.T) {
 		t.Fatalf("sealProviderSecret() error = %v", err)
 	}
 
-	configJSON := `{"entity_id":"https://idp.example.test","metadata_xml":"<md/>","service_provider_entity_id":"https://eshu.example.test/api/v0/auth/saml/providers/pc_saml_roundtrip_1/metadata","service_provider_acs_url":"https://eshu.example.test/api/v0/auth/saml/providers/pc_saml_roundtrip_1/acs"}`
-
-	provider, err := samlauth.ResolveSealedProviderConfig(kr, providerConfigID, revisionID, configJSON, sealed)
+	opened, err := kr.Open(sealed, []byte(providerSecretAAD(providerConfigID, revisionID)))
 	if err != nil {
-		t.Fatalf("samlauth.ResolveSealedProviderConfig() error = %v, want the storage-layer Seal and samlauth Open to agree on AAD", err)
+		t.Fatalf("kr.Open() error = %v", err)
 	}
-	if provider.ServiceProvider.Key == nil || provider.ServiceProvider.Certificate == nil {
-		t.Fatal("resolved provider missing SP signing material")
+	var decoded struct {
+		SPPrivateKey  string `json:"sp_private_key"`
+		SPCertificate string `json:"sp_certificate"`
+	}
+	if err := json.Unmarshal([]byte(opened), &decoded); err != nil {
+		t.Fatalf("unmarshal opened secret: %v", err)
+	}
+	if decoded.SPPrivateKey != keyPEM || decoded.SPCertificate != certPEM {
+		t.Fatal("round-tripped SP signing material mismatch")
 	}
 }

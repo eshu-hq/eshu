@@ -201,12 +201,6 @@ func appendSSMHostFacts(out []SeedSSMHostFact, a ssmHostAnchor, generationID, ta
 // ssmStr returns a pointer to s, for the reducer's optional string fields.
 func ssmStr(s string) *string { return &s }
 
-// ssmHostEnvelope wraps one planned fact in the envelope the reducer's
-// decoders take.
-func ssmHostEnvelope(f SeedSSMHostFact) facts.Envelope {
-	return facts.Envelope{FactID: f.FactID, FactKind: f.Kind, Payload: f.Payload}
-}
-
 // SelectedSSMHostRows applies the handler's active-fact predicates (the
 // fact-kind filter, and the join to the scope's active generation with
 // scope_generations.status = 'active') to the planned facts, and returns the

@@ -18,12 +18,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/coordinator/security/alert"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/query"
-	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/scope/org/shard"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/retirement"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/unread"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -369,34 +367,134 @@ func (e *shardE2E) runPhase(sources []*shardE2ESource, items []workflow.WorkItem
 	shardLiveProject(e.t, e.ctx, e.database)
 }
 
-// grantedReads returns what list and count answer for a scoped token whose
-// grant set is granted, on the provider-anchored read.
+const shardLiveGrantedReconciliationsCTE = `
+WITH security_alert_current AS (
+  SELECT
+      fact.fact_id,
+      fact.payload,
+      ROW_NUMBER() OVER (
+        PARTITION BY
+          COALESCE(NULLIF(fact.payload->>'provider', ''), 'unknown'),
+          COALESCE(NULLIF(fact.payload->>'provider_alert_id', ''), NULLIF(fact.payload->>'provider_alert_number', ''), 'unknown'),
+          COALESCE(NULLIF(fact.payload->>'provider_repository_id', ''), NULLIF(fact.payload->>'scope_id', ''), NULLIF(fact.payload->>'repository_id', ''), 'unknown'),
+          COALESCE(NULLIF(fact.payload->>'package_id', ''), 'unknown'),
+          COALESCE(NULLIF(fact.payload->'cve_ids', 'null'::jsonb), '[]'::jsonb),
+          COALESCE(NULLIF(fact.payload->'ghsa_ids', 'null'::jsonb), '[]'::jsonb)
+        ORDER BY
+          fact.observed_at DESC,
+          fact.ingested_at DESC,
+          CASE fact.payload->>'reconciliation_status'
+            WHEN 'stale' THEN 50
+            WHEN 'matched' THEN 40
+            WHEN 'unmatched' THEN 30
+            WHEN 'fixed' THEN 20
+            WHEN 'dismissed' THEN 20
+            WHEN 'provider_only' THEN 0
+            ELSE 10
+          END DESC,
+          fact.fact_id DESC
+      ) AS security_alert_current_rank
+  FROM fact_records AS fact
+  JOIN ingestion_scopes AS scope
+    ON scope.scope_id = fact.scope_id
+   AND scope.active_generation_id = fact.generation_id
+  JOIN scope_generations AS generation
+    ON generation.scope_id = fact.scope_id
+   AND generation.generation_id = fact.generation_id
+  WHERE fact.fact_kind = $1
+    AND fact.is_tombstone = FALSE
+    AND fact.domain_family = 'reducer_derived'
+    AND generation.status = 'active'
+    AND fact.payload->>'provider' = $2
+    AND (
+      COALESCE(cardinality($3::text[]), 0) = 0
+      OR fact.payload->>'repository_id' = ANY($3::text[])
+      OR fact.payload->>'provider_repository_id' = ANY($3::text[])
+      OR fact.payload->>'scope_id' = ANY($3::text[])
+      OR (strpos(fact.scope_id, '` + shard.Marker + `') > 0
+          AND split_part(fact.scope_id, '` + shard.Marker + `', 1) = ANY($3::text[]))
+    )
+)`
+
+// grantedReads returns the active reconciliation list length and count directly
+// from Postgres for a grant set using the shard-base grant predicate.
 func (e *shardE2E) grantedReads(granted ...string) (int, int) {
 	e.t.Helper()
-	rows, err := alerts.NewPostgresStore(e.database).ListSecurityAlertReconciliations(e.ctx, supplychain.SecurityAlertReconciliationFilter{
-		Provider: shardLiveProvider, Limit: 200, AllowedSourceRepositoryIDs: granted,
-	})
+	grantArg := array.Of(granted)
+	rows, err := e.database.QueryContext(e.ctx, shardLiveGrantedReconciliationsCTE+`
+SELECT fact_id
+FROM security_alert_current
+WHERE security_alert_current_rank = 1
+ORDER BY fact_id ASC
+LIMIT 200`, shardLiveReconciliationFactKind, shardLiveProvider, grantArg)
 	if err != nil {
 		e.t.Fatalf("granted list: %v", err)
 	}
-	count, err := alerts.NewPostgresAggregateStore(e.database).CountSecurityAlertReconciliations(e.ctx,
-		supplychain.SecurityAlertReconciliationAggregateFilter{Provider: shardLiveProvider, AllowedSourceRepositoryIDs: granted})
-	if err != nil {
+	defer func() { _ = rows.Close() }()
+	listed := 0
+	for rows.Next() {
+		var factID string
+		if err := rows.Scan(&factID); err != nil {
+			e.t.Fatalf("scan granted row: %v", err)
+		}
+		listed++
+	}
+	if err := rows.Err(); err != nil {
+		e.t.Fatalf("iterate granted rows: %v", err)
+	}
+
+	var total int
+	if err := e.database.QueryRowContext(e.ctx, shardLiveGrantedReconciliationsCTE+`
+SELECT COUNT(*)
+FROM security_alert_current
+WHERE security_alert_current_rank = 1`, shardLiveReconciliationFactKind, shardLiveProvider, grantArg).Scan(&total); err != nil {
 		e.t.Fatalf("granted count: %v", err)
 	}
-	return len(rows), count.TotalReconciliations
+	return listed, total
 }
 
-// collectionState reads one scope's empty-answer collection state through the
-// production query store, anchored on repository.
-func (e *shardE2E) collectionState(scopeID, repository string) supplychain.SecurityAlertTargetState {
+type shardCollectionState struct {
+	CommittedGeneration  bool
+	Retired              bool
+	UncollectedRequested []string
+}
+
+// collectionState reads one scope's committed/retired/target-set state directly
+// from ingestion_scopes and scope_generations in Postgres.
+func (e *shardE2E) collectionState(scopeID, repository string) shardCollectionState {
 	e.t.Helper()
-	states, err := query.NewPostgresSecurityAlertCollectionStateStoreWithReadStore(postgres.SQLDB{DB: e.database}).
-		SecurityAlertTargetStates(e.ctx, []string{scopeID}, []string{repository})
-	if err != nil || len(states) != 1 {
-		e.t.Fatalf("collection state of %s: %v (%d rows)", scopeID, err, len(states))
+	var state shardCollectionState
+	var uncollected array.StringArray
+	if err := e.database.QueryRowContext(e.ctx, `
+SELECT committed.generation_id IS NOT NULL AS committed,
+       COALESCE(ag.freshness_hint = $3, FALSE) AS retired,
+       COALESCE(ARRAY(
+           SELECT s
+           FROM unnest($2::text[]) AS s
+           WHERE jsonb_typeof(committed.target_set) = 'array'
+             AND NOT committed.target_set ? s
+           ORDER BY s
+       ), '{}'::text[]) AS uncollected
+FROM (SELECT $1::text AS scope_id) AS t
+LEFT JOIN LATERAL (
+    SELECT g.generation_id,
+           CASE WHEN cardinality($2::text[]) > 0 THEN g.payload -> '`+scope.SecurityAlertTargetSetPayloadKey+`' END AS target_set
+    FROM scope_generations g
+    WHERE g.scope_id = t.scope_id
+      AND g.status IN ('active', 'superseded', 'completed')
+    ORDER BY g.ingested_at DESC, g.generation_id DESC
+    LIMIT 1
+) committed ON TRUE
+LEFT JOIN ingestion_scopes sc ON sc.scope_id = t.scope_id
+LEFT JOIN scope_generations ag ON ag.generation_id = sc.active_generation_id`,
+		scopeID, array.Of([]string{repository}), shard.RetirementFreshnessHint,
+	).Scan(&state.CommittedGeneration, &state.Retired, &uncollected); err != nil {
+		e.t.Fatalf("collection state of %s: %v", scopeID, err)
 	}
-	return states[0]
+	if len(uncollected) > 0 {
+		state.UncollectedRequested = []string(uncollected)
+	}
+	return state
 }
 
 // reconcileActive writes the reducer reconciliation facts of a committed

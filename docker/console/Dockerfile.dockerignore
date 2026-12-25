@@ -8,9 +8,6 @@
 go/*
 !go/go.mod
 !go/go.sum
-!go/apilib/
-go/apilib/*
-!go/apilib/go.mod
 !go/cmd/
 go/cmd/*
 !go/cmd/console

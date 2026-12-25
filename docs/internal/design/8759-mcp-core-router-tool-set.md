@@ -114,7 +114,7 @@ comparison. Facts, each with its source:
    family's lowest-ranked non-canonical member with the canonical member. One
    swap per family. Record each swap under Deviations. The canonical member is
    the first entry of the family's `Members` slice in
-   `go/internal/ask/catalog/annotations_intents_families.go`.
+   go/internal/ask/catalog/annotations_intents_families.go.
 8. Take the first 10 after the swap. Record ranks 11 to 13 with scores. Run the
    over-budget check as a recorded check, not a reason to drop a tool:
 
@@ -174,7 +174,7 @@ more active days (4 against 2).
 ### Deviations
 
 One canonical swap (step 7). Step 7 was checked for every family in
-`go/internal/ask/catalog/annotations_intents_families.go`, not only the three
+go/internal/ask/catalog/annotations_intents_families.go, not only the three
 the earlier sample flagged. Only `repository-overview` triggers it:
 
 - `repository-overview` has canonical `get_repo_story`, which is eligible (2

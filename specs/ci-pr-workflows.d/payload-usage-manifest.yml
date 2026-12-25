@@ -6,7 +6,6 @@ workflows:
   synchronize: true
   paths:
   - go/internal/reducer/**
-  - go/internal/query/**
   - go/internal/projector/**
   - go/internal/storage/postgres/**
   - go/internal/relationships/**

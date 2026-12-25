@@ -205,9 +205,10 @@
 // exact Cypher statement shape behind a read: the fingerprint is a sha256 hash
 // and the head is a bounded statement text, both computed over the statement's
 // redacted shape (every numeric and string literal replaced by <REDACTED>,
-// booleans and null kept, comments dropped, whitespace collapsed; see
-// internal/query/graph/statement), so together they identify the statement
-// shape without recording a bound parameter value or an inline literal.
+// booleans and null kept, comments dropped, whitespace collapsed; implemented
+// by the query-side graph statement redactor moved to eshu-api), so together
+// they identify the statement shape without recording a bound parameter value
+// or an inline literal.
 // LogKeyGraphReadError (the query.graph_read.error log) is the one field that
 // carries driver text, for a read the backend failed outside the deadline and
 // availability classes: its first line passes through the same literal

@@ -15,7 +15,7 @@ Several SBOM attestation attachment evidence kinds
 need the SAME bounding discipline applied twice: once at reducer write time
 (`go/internal/reducer/sbomattest/sbom_attestation_attachment_evidence_bounds.go`, capping
 what gets persisted) and once defensively at query read time
-(`go/internal/query`, re-capping whatever was actually persisted — including
+(in `eshu-api`, re-capping whatever was actually persisted — including
 a legacy, pre-cap fact written before the write-time cap existed). Two
 independent implementations of "sort, dedupe, cap, count" is exactly the kind
 of pair that drifts silently when one side's tiebreak or cap changes and the

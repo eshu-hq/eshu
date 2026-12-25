@@ -7,18 +7,11 @@ package reducer_test
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"reflect"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/query/entity"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/query/repository"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
@@ -199,7 +192,7 @@ func TestLiveRepositoryRetryKeepsReducerEdges(t *testing.T) {
 				t.Fatalf("Repository element id changed %s -> %s: the retry deleted and recreated the node", elementBefore, got)
 			}
 			live.assertProjectorEdges(ctx, t, retryFixtureRepo, "gen-1")
-			live.assertQueryLayerDefiningRepo(ctx, t, repoID)
+			live.assertDefiningRepo(ctx, t, repoID)
 
 			// A new full generation that drops one file: reducer edges stay,
 			// and no stale projector-owned edge survives (arbiter shim step 4).
@@ -270,82 +263,24 @@ RETURN count(rel) AS count`, 0},
 	}
 }
 
-// assertQueryLayerDefiningRepo is API truth (arbiter ruling, RED shape item
-// 5): the production get_workload_context HTTP handler
-// (query/entity Handler.GetWorkloadContext, behind the MCP tool of that name)
-// reads the live graph and must answer with the workload's defining
-// repository. Its repo_id comes from the workload's incoming DEFINES edge, so
-// an empty-shell workload answers repo_id "".
-//
-// #5385: the fixture addresses the node by the constructor-minted scoped id
-// (the same inputs the materializer passes to workloadid.NewWorkloadID), and
-// the public handle leg proves the compat rung resolves to that same node.
-// The retired workload:<name> equation is not a valid selector: its stripped
-// remainder matches no node name, so it answers 404.
-func (l *repoRetryLive) assertQueryLayerDefiningRepo(ctx context.Context, t *testing.T, repoID string) {
+// assertDefiningRepo verifies directly in the graph that the materialized
+// workload node keeps its incoming DEFINES relationship from repoID (not an
+// empty-shell workload orphaned by a projector retry).
+func (l *repoRetryLive) assertDefiningRepo(ctx context.Context, t *testing.T, repoID string) {
 	t.Helper()
-	registerContextOverviewCapability.Do(func() {
-		// Production registers it from root package query's capability
-		// matrix, which this test binary does not link; use the same
-		// family declaration (query/entity main_test.go does the same).
-		querycontract.RegisterCapabilities(querycontract.CapabilityRegistration{
-			Capability: repository.ContextOverviewCapability, Support: repository.ContextOverviewSupport(),
-		})
-	})
-	handler := &entity.Handler{Neo4j: liveGraphQuery{exec: l.exec}, Profile: querycontract.ProfileLocalAuthoritative}
 	workloadID := l.workloadID(repoID, "payments")
 	if workloadID == "" {
 		t.Fatalf("workloadID(%q, payments) minted no id", repoID)
 	}
-	getContext := func(selector string) (string, string) {
-		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, "/api/v0/workloads/"+selector+"/context", nil).WithContext(ctx)
-		req.Header.Set("Accept", querycontract.EnvelopeMIMEType) // the {data, truth} shape MCP callers get
-		req.SetPathValue("workload_id", selector)
-		rec := httptest.NewRecorder()
-		handler.GetWorkloadContext(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("get_workload_context(%q) status = %d, want 200; body = %s", selector, rec.Code, rec.Body.String())
-		}
-		var body struct {
-			Data struct {
-				ID     string `json:"id"`
-				RepoID string `json:"repo_id"`
-			} `json:"data"`
-		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-			t.Fatalf("decode get_workload_context(%q) body %s: %v", selector, rec.Body.String(), err)
-		}
-		return body.Data.ID, body.Data.RepoID
+	rows, err := l.exec.readRows(ctx, `MATCH (r:Repository)-[:DEFINES]->(w:Workload {id: $workload_id})
+RETURN w.id AS id, r.id AS repo_id`, map[string]any{"workload_id": workloadID})
+	if err != nil {
+		t.Fatalf("read defining repository for workload %q: %v", workloadID, err)
 	}
-	if gotID, gotRepo := getContext(workloadID); gotID != workloadID || gotRepo != repoID {
-		t.Fatalf("get_workload_context = id %q repo_id %q, want %q defined by %q (empty-shell workload)",
-			gotID, gotRepo, workloadID, repoID)
+	if len(rows) != 1 || rows[0]["id"] != workloadID || rows[0]["repo_id"] != repoID {
+		t.Fatalf("defining repo for workload %q = %v, want single DEFINES from %q (empty-shell workload)",
+			workloadID, rows, repoID)
 	}
-	handle := workloadid.FormatWorkloadHandle("payments")
-	if gotID, gotRepo := getContext(handle); gotID != workloadID || gotRepo != repoID {
-		t.Fatalf("get_workload_context(%q) = id %q repo_id %q, want the scoped node %q defined by %q",
-			handle, gotID, gotRepo, workloadID, repoID)
-	}
-}
-
-// registerContextOverviewCapability registers the capability
-// get_workload_context gates on, once per test binary.
-var registerContextOverviewCapability sync.Once
-
-// liveGraphQuery is the query layer's GraphQuery port over the live driver.
-type liveGraphQuery struct{ exec provenanceReplayExecutor }
-
-func (q liveGraphQuery) Run(ctx context.Context, cypherText string, params map[string]any) ([]map[string]any, error) {
-	return q.exec.readRows(ctx, cypherText, params)
-}
-
-func (q liveGraphQuery) RunSingle(ctx context.Context, cypherText string, params map[string]any) (map[string]any, error) {
-	rows, err := q.exec.readRows(ctx, cypherText, params)
-	if err != nil || len(rows) == 0 {
-		return nil, err
-	}
-	return rows[0], nil
 }
 
 // TestLiveRepositoryRetryRefreshesProjectorProperties is the live half of

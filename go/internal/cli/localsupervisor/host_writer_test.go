@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 // TestRunOwnedHostWithLayoutWritesOperatorLinesToInjectedWriter is the only

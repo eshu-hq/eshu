@@ -53,7 +53,6 @@ require() {
 require "strict mode" "set -euo pipefail" "${script}"
 require "gate command" "go run ./cmd/replay-coverage-gate" "${script}"
 require "unit proof" "go test ./internal/replaycoverage/ ./cmd/replay-coverage-gate/" "${script}"
-require "authz proof" "Test(AuthorizationReplayCoverageContract|SecretsIAMPostureSummaryScopedGrant|AuthMiddlewareWithScopedTokensAllowsSecretsIAMRoutes)" "${script}"
 
 # All four registries are wired in: surface-inventory + fact-kind registry come
 # from the embedded artifacts the command loads, the parser ledger and capability
@@ -278,8 +277,6 @@ require_pr_path "workflow watches fact-kind registry" "specs/fact-kind-registry.
 require_pr_path "workflow watches golden assertions" "go/internal/goldengate/**"
 require_pr_path "workflow watches CLI command tree" "go/cmd/eshu/**"
 require_pr_path "workflow watches extracted CLI family packages" "go/internal/cli/**"
-require_pr_path "workflow watches query authz tests" "go/internal/query/**"
-require_pr_path "workflow watches scoped-token authz code" "go/internal/scopedtoken/**"
 require_pr_path "workflow watches ci gate loader" "go/internal/cigates/**"
 require_pr_path "workflow watches authorization catalog" "specs/authorization-catalog.v1.yaml"
 require_pr_path "workflow watches authorization replay proof" "specs/authorization-replay-coverage.v1.yaml"
@@ -348,7 +345,6 @@ rg --pcre2 --quiet -- '^  - id: golden-corpus-gate-neo4j\s*$' "${ci_gates}" ||
 require "ci registry known parser fixture proof gate" "id: parserfixture-tests" "${ci_gates}"
 require "ci registry known capability proof gate" "id: capability-inventory" "${ci_gates}"
 require "ci registry known capability docs proof gate" "id: capability-inventory-docs" "${ci_gates}"
-require "ci registry known authz proof gate" "id: authz-scoped-route-tests" "${ci_gates}"
 require "ci registry known replay tier proof gate" "id: replay-tier" "${ci_gates}"
 require "ci registry watches inputtape depth proofs" "go/internal/replay/inputtape/**" "${ci_gates}"
 require "ci registry watches schedule depth proofs" "go/internal/replay/schedulereplay/**" "${ci_gates}"
@@ -363,9 +359,6 @@ require "ci registry watches fact-kind registry" "specs/fact-kind-registry.v1.ya
 require "ci registry watches golden assertions" "go/internal/goldengate/**" "${ci_gates}"
 require "ci registry watches CLI command tree" "go/cmd/eshu/**" "${ci_gates}"
 require "ci registry watches extracted CLI family packages" "go/internal/cli/**" "${ci_gates}"
-require "ci registry watches query authz tests" "go/internal/query/**" "${ci_gates}"
-require "ci registry watches mcp authz tests" "go/internal/query/toolcatalog/**" "${ci_gates}"
-require "ci registry watches scoped-token authz code" "go/internal/scopedtoken/**" "${ci_gates}"
 require "ci registry watches ci gate loader" "go/internal/cigates/**" "${ci_gates}"
 require "ci registry watches authorization catalog" "specs/authorization-catalog.v1.yaml" "${ci_gates}"
 require "ci registry watches authorization replay proof" "specs/authorization-replay-coverage.v1.yaml" "${ci_gates}"

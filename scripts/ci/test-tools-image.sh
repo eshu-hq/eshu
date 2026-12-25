@@ -82,8 +82,6 @@ docker run --rm --platform "${platform}" \
     cd go
     go test ./internal/content/shape -run TestContentEntityBucketsMatchCollectorTwin -count=1
     go test -race ./internal/ifa/saturation/ -run "^Test" -count=1
-    cd ..
-    bash scripts/verify-openapi.sh
   '
 
 workspace_volume="$(docker volume create)"

@@ -42,7 +42,8 @@ returns the data object itself.
 
 `repo_id` is a selector, not a raw id. It is resolved through the same
 repository-selector path the rest of the code family uses
-(`ApplyRepositorySelectorForAccess` in `go/internal/query/codequery`),
+(`ApplyRepositorySelectorForAccess`, served by the `eshu-api` query service
+since `#13261` retired the in-tree `go/internal/query/` copy),
 before either backend is read, so a repository name resolves as readily as a
 canonical id -- and a
 NON-CANONICAL selector that resolves to no repository is rejected with `400`

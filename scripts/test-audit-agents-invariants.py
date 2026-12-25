@@ -302,20 +302,30 @@ def committed_cases() -> None:
     pairs = {(r[2], r[5].split("!")[0].split(" ")[0], r[8]) for r in found if r[0] == "import"}
     for name, prefix, target in (
         ("parent postgres", "go/internal/storage/postgres/", "go/internal/storage/postgres"),
-        ("codequery and root query", "go/internal/query/codequery/", "go/internal/query"),
         ("parent coordinator", "go/internal/coordinator/", "go/internal/coordinator"),
         ("root projector", "go/internal/projector/", "go/internal/projector"),
     ):
         hits = [p for p in pairs if p[0].startswith(prefix) and p[1] == target
                 and (p[2] == "compiler-cycle" or p[2].startswith(("depguard:", "gotest:")))]
         check(f"committed ledger holds the {name} rule", bool(hits), f"{len(found)} rows")
+    # go/internal/query/codequery retired with #13261; its ledger rows remain as gone.
+    retired_hits = [p for p in pairs if p[0].startswith("go/internal/query/codequery/")
+                    and p[1] == "go/internal/query" and p[2] == "gone"]
+    check("committed ledger records retired codequery and root query rule as gone",
+          bool(retired_hits), f"{len(found)} rows")
     # Rules that say "standard library only" ban every non-stdlib import, not
-    # only the repository's own packages.
-    stdlib_only = {"0b28ad7fa3", "5701d12ed2", "c78afe680d", "841f4e27a4", "e6241c04aa", "af5bea2446", "81404a8d08"}
+    # only the repository's own packages. go/apilib (81404a8d08) and
+    # go/internal/query/querycontract/provider/config (af5bea2446) retired with
+    # #13261 and remain recorded as gone with nonstd targets.
+    stdlib_only = {"0b28ad7fa3", "5701d12ed2", "c78afe680d", "841f4e27a4", "e6241c04aa"}
+    retired_stdlib_only = {"af5bea2446", "81404a8d08"}
     enforced = {r[1] for r in found if r[0] == "import" and r[5].startswith("nonstd")
                 and r[8] in (classify.GOTEST, "compiler-cycle")}
+    retired = {r[1] for r in found if r[0] == "import" and r[5].startswith("nonstd")
+               and r[8] == "gone"}
     check("committed ledger encodes the stdlib-only rules as nonstd",
-          stdlib_only <= enforced, str(sorted(stdlib_only - enforced)))
+          stdlib_only <= enforced and retired_stdlib_only <= retired,
+          str(sorted((stdlib_only - enforced) | (retired_stdlib_only - retired))))
 
 
 def main() -> int:

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/toolcatalog"
 )
 
 // VerifyStage names one independently-reported verification step.

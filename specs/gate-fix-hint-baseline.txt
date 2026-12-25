@@ -13,9 +13,7 @@
 verify-agent-canon.sh
 verify-agent-text-regrowth.sh
 verify-answer-demo-fixtures-sanitized.sh
-verify-apilib-require.sh
 verify-apk-floors.sh
-verify-ask-eshu-local-proof.sh
 verify-auth-mcp-e2e-manifest.sh
 verify-auth-mcp-e2e-sensitivity.sh
 verify-bench-regression.sh
@@ -75,10 +73,6 @@ verify-pagerduty-marketplace-readiness.sh
 verify-parser-relationship-kit.sh
 verify-payload-usage-manifest.sh
 verify-performance-evidence.sh
-verify-query-doc-commit-refs.sh
-verify-query-methodology.sh
-verify-query-plan-profile.sh
-verify-query-plan-regression.sh
 verify-queue-contract-coverage.sh
 verify-read-api-latency-gate.sh
 verify-reducer-perf-gate.sh
@@ -91,13 +85,11 @@ verify-remote-validation-artifacts.sh
 verify-replay-coverage-gate.sh
 verify-replay-tier.sh
 verify-required-doc-sections.sh
-verify-route-coverage.sh
 verify-runtime-image-tools.sh
 verify-scale-benchmark-artifact.sh
 verify-scale-corpus-suite.sh
 verify-scanner-digest-pins.sh
 verify-scope-prefix-single-source.sh
-verify-scoped-route-catalog-sweep.sh
 verify-skill-roundtrip.sh
 verify-skill-workflow-refs.sh
 verify-tagged-builds.sh

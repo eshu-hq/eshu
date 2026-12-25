@@ -23,8 +23,8 @@ claims:
       - id: code_search.symbol_lookup
         claimed_maturity: general_availability
     truth_level: exact
-    owner_packages: [internal/query]
-    implementation_paths: [go/internal/query, go/internal/parser]
+    owner_packages: [internal/parser, internal/apicontract]
+    implementation_paths: [go/internal/parser, go/internal/apicontract]
     mcp_surfaces: [find_symbol]
     deterministic_evidence_source: "Capability matrix proof signals, parser support docs, and query/package tests guard the deterministic code-intelligence surface."
     semantic_output: not_used
@@ -47,8 +47,8 @@ claims:
       - id: incident.context.read
         claimed_maturity: general_availability
     truth_level: derived
-    owner_packages: [internal/query]
-    implementation_paths: [go/internal/query, go/internal/doctruth]
+    owner_packages: [internal/doctruth, internal/apicontract]
+    implementation_paths: [go/internal/doctruth, go/internal/apicontract]
     mcp_surfaces: [list_documentation_findings, get_incident_context]
     deterministic_evidence_source: "Capability matrix proof signals and query/doctruth tests verify deterministic documentation findings and incident context reads."
     semantic_output: not_used
@@ -72,8 +72,8 @@ claims:
       - id: code_to_cloud.trace_exposure_path
         claimed_maturity: general_availability
     truth_level: derived
-    owner_packages: [internal/query]
-    implementation_paths: [go/internal/query, go/internal/reducer, go/internal/relationships]
+    owner_packages: [internal/reducer, internal/relationships]
+    implementation_paths: [go/internal/reducer, go/internal/relationships, go/internal/apicontract]
     reducer_paths: [go/internal/reducer]
     collector_paths: [go/internal/collector]
     mcp_surfaces: [trace_exposure_path]
@@ -96,8 +96,8 @@ claims:
       - id: supply_chain.impact_findings.list
         claimed_maturity: gated
     truth_level: exact
-    owner_packages: [internal/query]
-    implementation_paths: [go/internal/query, go/internal/collector]
+    owner_packages: [internal/collector, internal/capabilitycatalog]
+    implementation_paths: [go/internal/collector, go/internal/capabilitycatalog]
     collector_paths: [go/internal/collector]
     mcp_surfaces: [list_supply_chain_impact_findings]
     deterministic_evidence_source: "Capability maturity is gated by the catalog overlay, while collector-backed package/advisory/SBOM proof remains deterministic when configured."
@@ -126,8 +126,8 @@ claims:
       - id: secrets_iam.secret_access_paths.list
         claimed_maturity: general_availability
     truth_level: derived
-    owner_packages: [internal/query]
-    implementation_paths: [go/internal/query]
+    owner_packages: [internal/reducer, internal/apicontract]
+    implementation_paths: [go/internal/reducer, go/internal/apicontract]
     mcp_surfaces: [investigate_hardcoded_secrets, list_secrets_iam_secret_access_paths]
     deterministic_evidence_source: "Scanner, collector, reducer, and query tests verify deterministic evidence packets before any narration layer."
     semantic_output: not_used
@@ -151,8 +151,8 @@ claims:
       - id: platform_impact.blast_radius
         claimed_maturity: general_availability
     truth_level: derived
-    owner_packages: [internal/query]
-    implementation_paths: [go/internal/query]
+    owner_packages: [internal/apicontract, internal/relationships]
+    implementation_paths: [go/internal/apicontract, go/internal/relationships]
     mcp_surfaces: [find_blast_radius]
     deterministic_evidence_source: "Graph-backed query handlers and MCP routing tests prove the deterministic blast-radius read path."
     semantic_output: not_used
@@ -173,8 +173,8 @@ claims:
       - id: replatforming.plan.readiness
         claimed_maturity: general_availability
     truth_level: derived
-    owner_packages: [internal/query]
-    implementation_paths: [go/internal/query, go/internal/relationships]
+    owner_packages: [internal/relationships, internal/apicontract]
+    implementation_paths: [go/internal/relationships, go/internal/apicontract]
     mcp_surfaces: [compose_replatforming_plan]
     deterministic_evidence_source: "Relationship extraction, query, and MCP tests verify deterministic re-platforming readiness before any external assistant handoff."
     semantic_output: not_used
@@ -195,13 +195,13 @@ claims:
       - id: capability_catalog.list
         claimed_maturity: general_availability
     truth_level: exact
-    owner_packages: [internal/query/toolcatalog, internal/capabilitycatalog]
-    implementation_paths: [go/internal/query/toolcatalog, go/internal/capabilitycatalog]
+    owner_packages: [internal/apicontract/toolcatalog, internal/capabilitycatalog]
+    implementation_paths: [go/internal/apicontract/toolcatalog, go/internal/capabilitycatalog]
     mcp_surfaces: [get_capability_catalog]
     deterministic_evidence_source: "ReadOnlyTools count tests and the capability catalog artifact prove the read-only MCP registry count without provider keys."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/query/toolcatalog -run '^TestReadOnlyTools$' -count=1"
+      command: "cd go && go test ./internal/apicontract/toolcatalog -run '^TestReadOnlyTools$' -count=1"
       surface_counts:
         - category: mcp_tool
           count: 219
@@ -220,8 +220,8 @@ claims:
       - id: freshness.changed_since
         claimed_maturity: general_availability
     truth_level: exact
-    owner_packages: [internal/query, internal/status, internal/telemetry]
-    implementation_paths: [go/internal/query, go/internal/status, go/internal/telemetry]
+    owner_packages: [internal/status, internal/telemetry]
+    implementation_paths: [go/internal/status, go/internal/telemetry]
     mcp_surfaces: [get_changed_since]
     deterministic_evidence_source: "Status/query tests plus telemetry coverage verify operator-facing deterministic signals."
     semantic_output: not_used
@@ -267,8 +267,8 @@ claims:
       - id: capability_catalog.list
         claimed_maturity: general_availability
     truth_level: exact
-    owner_packages: [internal/capabilitycatalog, internal/query, internal/query/toolcatalog]
-    implementation_paths: [go/internal/capabilitycatalog, go/internal/query, go/internal/query/toolcatalog, apps/console]
+    owner_packages: [internal/capabilitycatalog, internal/apicontract, internal/apicontract/toolcatalog]
+    implementation_paths: [go/internal/capabilitycatalog, go/internal/apicontract, go/internal/apicontract/toolcatalog, apps/console]
     api_surfaces: [GET /api/v0/capabilities]
     mcp_surfaces: [get_capability_catalog]
     console_surfaces: [CapabilityMatrixPage]
@@ -292,13 +292,13 @@ claims:
       - id: capability_catalog.list
         claimed_maturity: general_availability
     truth_level: exact
-    owner_packages: [internal/query/toolcatalog, internal/capabilitycatalog]
-    implementation_paths: [go/internal/query/toolcatalog, go/internal/capabilitycatalog]
+    owner_packages: [internal/apicontract/toolcatalog, internal/capabilitycatalog]
+    implementation_paths: [go/internal/apicontract/toolcatalog, go/internal/capabilitycatalog]
     mcp_surfaces: [get_capability_catalog]
     deterministic_evidence_source: "MCP runtime tests route get_capability_catalog to the same bounded catalog endpoint backed by the embedded artifact."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/query/toolcatalog ./internal/capabilitycatalog -run 'Test.*Capability|TestVerify' -count=1"
+      command: "cd go && go test ./internal/apicontract/toolcatalog ./internal/capabilitycatalog -run 'Test.*Capability|TestVerify' -count=1"
       artifact: go/internal/capabilitycatalog/data/catalog.generated.json
       signals:
         - capability: capability_catalog.list

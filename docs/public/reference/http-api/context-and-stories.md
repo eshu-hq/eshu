@@ -3,10 +3,8 @@
 Use this page for entity resolution, context reads, incident/work-item evidence,
 catalog navigation, and response rules shared by story and deployment routes.
 
-The route list here is maintained by hand against the handlers in `go/internal/query`.
-No gate enforces doc-to-handler parity: `scripts/verify-route-coverage.sh`
-checks that a newly registered route has handler test coverage, not that this
-page lists it. When this page and `GET /api/v0/openapi.json` disagree, the spec wins.
+The route handlers live in the standalone `eshu-api` repository. When this page
+and `GET /api/v0/openapi.json` disagree, the served OpenAPI specification wins.
 
 ## Route Map
 

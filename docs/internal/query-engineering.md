@@ -1,6 +1,6 @@
 # Prove production query contracts (#7881)
 
-The query engineering pilot extends `internal/queryplan`'s existing manifest
+The query engineering pilot extends internal/queryplan's existing manifest
 and production binding. Its guarantee is correctness on declared fixtures and
 measured workload budgets. Static checks cannot certify arbitrary semantics or
 global optimality.
@@ -42,8 +42,8 @@ planner exception names its exact emitted variant, cost and evidence artifact.
 The manifest independently declares pilot membership. Removing a contract or
 required case must fail coverage. The generated `$artifact_dir/coverage.json` reports legacy
 and excluded families separately; pilot success is not universal query coverage.
-The executable schemas are `go/internal/queryplan/pilot_contract.go` and
-`pilot_evidence.go`; manifest entries link YAML contracts under the queryplan package’s testdata directory.
+The executable schemas are go/internal/queryplan/pilot_contract.go and
+pilot_evidence.go; manifest entries link YAML contracts under the queryplan package’s testdata directory.
 
 | Manifest family | Backend | Variants | Parameter cases |
 |---|---|---:|---:|
@@ -155,9 +155,9 @@ reason + exact paths), and the pin requires the base-vs-candidate diff to equal
 the declared set exactly — an undeclared differing file, a declared-but-
 identical file, and a declared path outside the pinned set all fail closed.
 Graph reader rewrites use `methodologyCommittedRewriteDeclaration` in
-`go/internal/query/methodology_identity_test.go`. PostgreSQL reader rewrites
+go/internal/query/methodology_identity_test.go. PostgreSQL reader rewrites
 use `methodologyCommittedPostgresReaderRewriteDeclaration` in
-`go/internal/query/methodology_postgres_rewrite_declaration_test.go`; its
+go/internal/query/methodology_postgres_rewrite_declaration_test.go; its
 migration pin remains strict. The run logs the declared files with their
 base/candidate blob SHAs, and the artifact records the differing
 base/candidate commits, so the paired sides are never mistaken for a same-code
@@ -165,7 +165,7 @@ comparison. The uncalibrated proof (request shapes, fixture oracle, statement
 registry, query-count budgets) still runs in full and still binds the rewrite.
 A PR that changes existing graph schema files on purpose follows the same
 procedure with `methodologyCommittedSchemaDeclaration`
-(`go/internal/query/methodology_schema_declaration_test.go`, issue + reason +
+(go/internal/query/methodology_schema_declaration_test.go, issue + reason +
 exact `go/internal/graph/schema*.go` paths). Only the graph schema tree pin
 applies it. The migrations tree keeps the strict pin. The declared files must
 be pinned schema files present at both revisions, the diff must equal the
@@ -178,7 +178,7 @@ its own change to the pin. A run in which both the schema declaration and the
 reader declaration are active fails closed: one PR may change pinned schema or
 pinned readers, not both. After merge the declared files agree with base and
 the declaration goes inert, like the reader declaration.
-`TestMethodologySchemaDeclarationGate` holds the seeded RED/GREEN arms.
+TestMethodologySchemaDeclarationGate holds the seeded RED/GREEN arms.
 PostgreSQL cold preparation discards plans; it does not evict operating-system
 or shared-buffer caches. Neo4j records first-pass and warm samples separately.
 The graph runner records actual calls for each of the 488 request shapes and
@@ -203,7 +203,7 @@ and coverage before becoming blocking.
 `bash scripts/verify-query-methodology.sh --static` is the pre-commit registry
 gate. Its live mode is selected through `query-plan-regression`, which runs
 in `make pre-pr` and in the `verify-contracts` PR and merge-group job. Both backend
-artifacts must validate as a complete set. `scripts/test-verify-query-methodology.sh`
+artifacts must validate as a complete set. scripts/test-verify-query-methodology.sh
 plants absent output and failed producers and exercises the real selector with
 query-only, each backend's schema-only, and combined-tree paths.
 

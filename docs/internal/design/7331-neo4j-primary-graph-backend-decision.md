@@ -92,7 +92,7 @@ The priority order is accuracy, then performance, then reliability.
 ## 5. Cypher compliance on Neo4j
 
 PR #6996 (under #6783, which stays open) added a statement inventory
-(`go/internal/queryplan/testdata/statement-builders.yaml`) and an opt-in
+(go/internal/queryplan/testdata/statement-builders.yaml) and an opt-in
 `golden-corpus-gate -phase=statement-coverage` that records which statements
 execute. This decision extends that work into a compliance gate on Neo4j:
 

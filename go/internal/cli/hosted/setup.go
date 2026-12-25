@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/apicontract/toolcatalog"
 	"github.com/eshu-hq/eshu/go/internal/cli/evidredact"
 	"github.com/eshu-hq/eshu/go/internal/cli/mcpsetup"
-	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // SetupOptions captures the resolved hosted-setup inputs. ServiceURL and APIKey

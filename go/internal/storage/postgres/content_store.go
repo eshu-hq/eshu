@@ -10,9 +10,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
+
+var likeEscapeReplacer = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+func escapeLikeLiteral(pattern string) string {
+	return likeEscapeReplacer.Replace(pattern)
+}
 
 const getFileContentQuery = `
 SELECT repo_id,
@@ -341,7 +346,7 @@ func buildFileSearchQuery(pattern string, repoID string, limit int) (string, []a
 	// escape, so the escape is what keeps %, _, and \ literal here exactly
 	// as on the primary search paths.
 	filters = append(filters, fmt.Sprintf("content ILIKE $%d", argIdx))
-	args = append(args, "%"+querycontract.EscapeLikeLiteral(pattern)+"%")
+	args = append(args, "%"+escapeLikeLiteral(pattern)+"%")
 	argIdx++
 
 	if strings.TrimSpace(repoID) != "" {
@@ -378,7 +383,7 @@ func buildEntitySearchQuery(pattern string, repoID string, limit int) (string, [
 
 	// Pre-escaped LIKE literal, as above (#10604).
 	filters = append(filters, fmt.Sprintf("source_cache ILIKE $%d", argIdx))
-	args = append(args, "%"+querycontract.EscapeLikeLiteral(pattern)+"%")
+	args = append(args, "%"+escapeLikeLiteral(pattern)+"%")
 	argIdx++
 
 	if strings.TrimSpace(repoID) != "" {

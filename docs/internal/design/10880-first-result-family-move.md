@@ -57,17 +57,17 @@ The recommendation in #10880 is confirmed on inspected evidence:
   Upsert and retraction commit together per (scope, generation). The
   kind is governed in `ReducerSupplyChainImpactFindingFactKind` in `go/internal/facts/reducer_derived.go` and the
   `reducer_derived` family declaration (same file, line 96).
-- **Read path (verified).** `go/internal/query/supply/chain/impact/`
+- **Read path (verified).** go/internal/query/supply/chain/impact/
   serves list, count/inventory aggregates, and explain. The list read
-  `ListFindingsFromWinnersQuery` (`findings_queries.go:127`) filters on
+  `ListFindingsFromWinnersQuery` (findings_queries.go:127) filters on
   the winners table but still `JOIN fact_records AS refetch ON
   refetch.fact_id = page.winner_fact_id` (line 277) for the payload —
   so the fact rows cannot be removed and the indexes cannot drop.
-  `go/internal/query/read-models.md` documents the same split (line 293:
+  go/internal/query/read-models.md documents the same split (line 293:
   aggregates "re-use the existing partial indexes on `fact_records`").
   Security-alert reconciliations are a **separate** family
   (`reducer_security_alert_reconciliation`,
-  `factKind` in `go/internal/query/supply/chain/alerts/store.go`) and are not part
+  `factKind` in go/internal/query/supply/chain/alerts/store.go) and are not part
   of this move.
 - **Graph absent (verified).** No projector Cypher writes impact
   findings; `go/internal/projector/runtime/` only queues
@@ -135,7 +135,7 @@ move completes winners instead.
   `fact_records` payload join is deleted. Explain keeps hydrating
   **collector** evidence facts by id from `fact_records` — that read
   is declared as `fact_records_collector` and does not keep any impact
-  index alive. Suppression overlay logic in `findings_queries.go`
+  index alive. Suppression overlay logic in findings_queries.go
   moves onto the stored payload unchanged.
 - Write stop (separate, later slice): the reducer keeps writing
   finding facts until readers are proven equal; then
@@ -152,7 +152,7 @@ move completes winners instead.
 One semantic risk is named, not waved away: winners holds one row per
 canonical (deduped) finding, while `fact_records` holds one row per
 (scope, generation) support. Readers already collapse to canonical
-(`read-models.md` line 404) and grant-filter on
+(read-models.md line 404) and grant-filter on
 `winner_scope_id`/`repository_id`, so behavior should be identical —
 but slice 2 must **prove** it on scoped-token and multi-support cases,
 not assume it. If proof shows a grant-visible support being hidden by
@@ -174,7 +174,7 @@ truth**", and a declared result table is the durable semantic truth
 for its family.
 
 Applied to the families the graph does not hold today (from
-`go/internal/facts/reducer_derived.go` and `read-models.md`): impact
+`go/internal/facts/reducer_derived.go` and read-models.md): impact
 findings, security-alert reconciliations, the four drift findings
 (AWS, multi-cloud, Terraform config-state, code-drifted), the three
 package correlations, CI/CD run correlations, Kubernetes correlations,
@@ -226,7 +226,7 @@ both extending existing machinery:
    generator already returns. This proves every capability declares,
    not that declarations are honest.
 2. **Honesty (code audit).** A lockstep test in the
-   `capability_lockstep_*_test.go` family (`go/internal/query/`)
+   `capability_lockstep_*_test.go` family (go/internal/query/)
    maps each capability's handler to the stores its SQL/Cypher
    actually names (table names in query constants, graph-reader
    calls) and fails when the used set is not a subset of the declared
@@ -246,9 +246,9 @@ both extending existing machinery:
 
 | Slice | Change | Files (primary) | Required proof |
 | --- | --- | --- | --- |
-| 0. Declare stores | `answering_stores` on all 162 matrix rows (6 unsorted classified from handlers); enum + `Entry` field; regenerate catalog; verify-mode finding; lockstep honesty test with seeded RED/GREEN | `specs/capability-matrix*.yaml`, `specs/capability-matrix/*.yaml`, `go/internal/capabilitycatalog/{matrix,catalog,reconcile}.go`, `go/cmd/capability-inventory/`, `go/internal/capabilitycatalog/data/catalog.generated.json`, `go/internal/query/answering_store_lockstep_test.go`, `docs/public/reference/capability-catalog.md` | `go run ./cmd/capability-inventory -mode verify` exit 0; seeded violation fails, clean tree passes; no behavior change (catalog JSON diff is additive only) |
+| 0. Declare stores | `answering_stores` on all 162 matrix rows (6 unsorted classified from handlers); enum + `Entry` field; regenerate catalog; verify-mode finding; lockstep honesty test with seeded RED/GREEN | `specs/capability-matrix*.yaml`, `specs/capability-matrix/*.yaml`, `go/internal/capabilitycatalog/{matrix,catalog,reconcile}.go`, `go/cmd/capability-inventory/`, `go/internal/capabilitycatalog/data/catalog.generated.json`, go/internal/query/answering_store_lockstep_test.go, `docs/public/reference/capability-catalog.md` | `go run ./cmd/capability-inventory -mode verify` exit 0; seeded violation fails, clean tree passes; no behavior change (catalog JSON diff is additive only) |
 | 1. Payload onto winners | New migration (landed 331/332) adds `payload JSONB` + winner `source_confidence`; resweep select carries payload; write-on-change comparison includes payload | `go/internal/storage/postgres/migrations/331_supply_chain_impact_winners_payload.sql`, `supply_chain_impact_canonical_winners_rebuild.go`, winner-select SQL home, `schema_order_test.go`, `supply_chain_impact_canonical_winners_schema_test.go` | Live rebuild test: stored payload byte-equal to winner fact payload across the filter matrix; resweep row counts (inserted/updated/unchanged) unchanged for a no-change second resweep; measure winners table + WAL growth from the JSONB column on the retained golden database and record it (prove-the-theory shim before slice 2) |
-| 2. Reader switch | List/explain/aggregates read winners only; delete the `fact_records` payload join; catalog: impact capabilities change `fact_records_reducer` → `read_table:supply_chain_impact_canonical_winners` (explain keeps `fact_records_collector` for evidence hydration) | `go/internal/query/supply/chain/impact/findings_queries.go` (+ siblings), `go/internal/query/read-models.md`, matrix rows for the three impact capabilities + regenerated catalog | **Golden-corpus equality**: `scripts/verify-golden-corpus-gate.sh` green with API **and** MCP impact answers byte-identical before/after; focused `go test ./internal/query/... -run SupplyChainImpact` incl. scoped-token multi-support cases (the named risk above) |
+| 2. Reader switch | List/explain/aggregates read winners only; delete the `fact_records` payload join; catalog: impact capabilities change `fact_records_reducer` → `read_table:supply_chain_impact_canonical_winners` (explain keeps `fact_records_collector` for evidence hydration) | go/internal/query/supply/chain/impact/findings_queries.go (+ siblings), go/internal/query/read-models.md, matrix rows for the three impact capabilities + regenerated catalog | **Golden-corpus equality**: `scripts/verify-golden-corpus-gate.sh` green with API **and** MCP impact answers byte-identical before/after; focused `go test ./internal/query/... -run SupplyChainImpact` incl. scoped-token multi-support cases (the named risk above) |
 | 3. Latency proof + write stop | Run the read-latency gate on the switched readers; then reducer stops writing finding facts (direct winners maintenance input), P2-style reject trigger migration; record before/after fact-table updates, index count, save time for the family | `scripts/verify-read-api-latency-gate.sh` output recorded in PR; `go/internal/reducer/supplychain/core/writer.go`, `writer_retract.go`, `go/internal/reducer/factwrite/` call sites, new reject-trigger migration, `go/internal/facts/reducer_derived.go` (kind disposition note) | `scripts/verify-read-api-latency-gate.sh`: impact routes within `testdata/benchmarks/read-api-route-budgets.txt` (count route budget 2000 ms today) with no regression vs the pre-switch run on the same seeded scale; concurrency: competing-writer live test on the new write path (fencing/retraction parity), per the queue-proof rule — row equality alone is not enough |
 | 4. Drop the ten indexes | Migration drops exactly the ten named `fact_records_supply_chain_impact_*` indexes; fix the stale "63 indexes" count in `docs/public/reference/postgres-tuning.md` from the same census | `go/internal/storage/postgres/migrations/*_drop_fact_records_supply_chain_impact_*_idx.sql` (the drop migrations), `schema_fact_records_supply_chain_impact_indexes.go`, `schema_order*_test.go`, `docs/public/reference/postgres-tuning.md` | Slice-3 latency report already recorded (gate: no slice 4 without it); live test proves plans for surviving readers name winners indexes; before/after table: fact updates/day for the kind = 0, index count 152→142 (live count re-read on the **read replica** at execution time), save-time delta measured on the golden database |
 
@@ -279,7 +279,7 @@ binary still trying the old path.
    allowed and likely).
 4. **Correlation families** (CI/CD run, Kubernetes, service-catalog,
    observability-coverage, workload identity) — same six-outcome
-   contract family in `read-models.md`; move together once one proves
+   contract family in read-models.md; move together once one proves
    the shape. `reducer_cloud_asset_resolution` is reducer-internal
    with no read surface and does not move.
 
@@ -351,7 +351,7 @@ binary still trying the old path.
   A reader-side fallback join was rejected: it would re-add the
   fact-table payload read slice 2 removed, to cover a window the
   backfill closes at deploy. Proof:
-  `TestFindingsWinnersPayloadBackfillServesWithoutResweepLive`
+  TestFindingsWinnersPayloadBackfillServesWithoutResweepLive
   resets winners to the 331 defaults, applies only 332, and reads
   legacy-equal pages with no resweep in between.
 - **Slice 2 landed for the list read** (`808865baee`):
@@ -360,7 +360,7 @@ binary still trying the old path.
   row via a canonical-key join. Live parity against the legacy fact
   read passes on ten filter cases including scoped-token repository
   and scope grants and live/expired suppressions
-  (`TestFindingsWinnersPayloadParityLive`) — the named multi-support
+  (TestFindingsWinnersPayloadParityLive) — the named multi-support
   risk did not materialize on this corpus. Aggregates, grouped
   inventory, and explain still read `fact_records`, and the runtime
   workload filter reads `reducer_workload_identity` facts in both
@@ -390,8 +390,8 @@ binary still trying the old path.
   finding-fact write transaction
   (`supply_chain_impact_canonical_winners_store.go`
   `supplyChainImpactTx`), and aggregates
-  (`aggregates_queries.go`), explain (`explain_postgres.go`), the
-  gate-off legacy list (`findings_split_queries.go`), and readiness
+  (aggregates_queries.go), explain (explain_postgres.go), the
+  gate-off legacy list (findings_split_queries.go), and readiness
   all still read finding facts. Stopping the fact write before those
   readers move would break them; the write stop therefore follows
   the aggregate/explain reader moves, not this lane. The rejected-
@@ -426,17 +426,17 @@ binary still trying the old path.
   `drive/10880-move-reducer-results`, unpushed): `PostgresAggregateStore`
   carries `ReadFromWinners` with `NewPostgresAggregateStoreWithReadModel`
   and a gated `NewPostgresAggregateStoreWithReadStore`, threaded from the
-  existing `readImpactFromWinners` gate through `serve_adapters_data.go`,
-  `d6_read_admission_wire.go`, and the service-intelligence mount
+  existing `readImpactFromWinners` gate through serve_adapters_data.go,
+  d6_read_admission_wire.go, and the service-intelligence mount
   (former core-api main_wiring.go / `main.go`); scoped-token calls stay on the legacy CTE
   by construction, mirroring the list read. Winners count, priority and
   severity buckets, and all five inventory dimensions read
   `supply_chain_impact_canonical_winners` with the same 20-argument shape
   (caller-auth args referenced, never consumed — the winners table never
   holds the derived protected branch). Live proof:
-  `TestAggregatesWinnersParityLive` (byte-identical envelopes across 7
+  TestAggregatesWinnersParityLive (byte-identical envelopes across 7
   filters x count + 5 dimensions, incl. live/expired suppressions and the
-  scoped fallback) plus `TestAggregatesWinnersReadGate` (routing pins for
+  scoped fallback) plus TestAggregatesWinnersReadGate (routing pins for
   the combined count statement and inventory). Capability
   `supply_chain.impact_findings.aggregate` is now declared mixed and the
   catalog regenerated + verified. Telemetry: No-Observability-Change — no
@@ -464,11 +464,11 @@ binary still trying the old path.
   row, about 2.8x over C on the empty filter. Totals and both bucket maps
   matched across A, B, and D for all four filters. `winner_groups` is a
   closed-vocabulary cross product, a few hundred rows at most. The four
-  live parity tests (`TestAggregatesWinnersParityLive`, both
-  `TestFindingsWinnersPayload*`, `TestGroupedInventoryStoreWinnersLive`)
+  live parity tests (TestAggregatesWinnersParityLive, both
+  `TestFindingsWinnersPayload*`, TestGroupedInventoryStoreWinnersLive)
   pass on D. Method: throwaway `generate_series` seed, not committed.
 - **Newly listed 2b blocker (found during slice 2b(i)):** the advisory
-  evidence reader (`go/internal/query/supply/chain/advisory/evidence_sql.go`
+  evidence reader (go/internal/query/supply/chain/advisory/evidence_sql.go
   `repo_probe` + `impact_candidates`) reads
   `reducer_supply_chain_impact_finding` facts directly. Decision 1's
   "advisory-evidence seeding" line did not name this reader; the write
@@ -484,9 +484,9 @@ binary still trying the old path.
 No-Regression Evidence: slices 1–2 above — live proofs
 `TestSupplyChainImpactWinnersResweepPayloadCarriedLive` (payload
 equality, payload-only rewrite, write-on-change counts),
-`TestFindingsWinnersPayloadParityLive` (byte-identical pages,
+TestFindingsWinnersPayloadParityLive (byte-identical pages,
 scoped-token grants), and
-`TestFindingsWinnersPayloadBackfillServesWithoutResweepLive`
+TestFindingsWinnersPayloadBackfillServesWithoutResweepLive
 (332-backfilled rows serve legacy-equal pages, no resweep) on
 disposable Postgres 18, plus the corrected 2,000-row shim against
 the path slice 2 replaced (resweep 92 ms; new path 9.57 then 7.56 ms

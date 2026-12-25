@@ -178,7 +178,11 @@ done
 # check is load-bearing, not defensive tidiness -- a renamed or deleted file
 # would leave a control that passes because it tests nothing, which is exactly
 # the false-green this issue exists to remove.
+(( ${#ifa_live_gate_negative_seams[@]} > 0 )) \
+	|| fail "ifa_live_gate_negative_seams must not be empty"
 for negative_path in "${ifa_live_gate_negative_seams[@]}"; do
+	[[ "${negative_path}" != go/internal/query/* ]] \
+		|| fail "negative control references retired go/internal/query/ path: ${negative_path}"
 	[[ -e "${repo_root}/${negative_path}" ]] \
 		|| fail "negative control names a path that no longer exists, so it proves nothing: ${negative_path}"
 	selection="$(printf '%s\n' "${negative_path}" | (

@@ -4,7 +4,7 @@
 package postgres_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #9019 disposable PostgreSQL 18 end-to-end proof of security-alert org-target sharding through the production planner, collector, claim-fenced commit, projector service, and query stores: an allowlist growing from 100 to 101 repositories splits into shard scopes and retires the base scope, shrinking back to 100 merges and retires both shards, and after every step list, count, and inventory return exactly one row per allowlisted repository while no unplanned scope contributes a row; a replayed reconciliation plans identical ids and no further retirement; two collector replicas commit the shards of one target concurrently; each proof creates and drops its own database from the bootstrap schema; about 3 to 8 s per subtest on PostgreSQL 18.6 locally; wall time is logged, not gated
+//eshu:readiness:reason #9019 disposable PostgreSQL 18 end-to-end proof of security-alert org-target sharding through the production planner, collector, claim-fenced commit, projector service, and direct SQL readbacks: an allowlist growing from 100 to 101 repositories splits into shard scopes and retires the base scope, shrinking back to 100 merges and retires both shards, and after every step list, count, and inventory return exactly one row per allowlisted repository while no unplanned scope contributes a row; a replayed reconciliation plans identical ids and no further retirement; two collector replicas commit the shards of one target concurrently; each proof creates and drops its own database from the bootstrap schema; about 3 to 8 s per subtest on PostgreSQL 18.6 locally; wall time is logged, not gated
 //eshu:readiness:env ESHU_POSTGRES_DSN
 
 import (

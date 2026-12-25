@@ -90,37 +90,6 @@ linters:
   settings:
     depguard:
       rules:
-        # Handlers depend on ports (GraphQuery, GraphWrite, ContentStore), not
-        # concrete backend drivers — docs/public/reference/source-layout.md.
-        # Denies the REAL driver module, not just the reserved
-        # internal/storage/neo4j path (which currently holds no Go code, so
-        # denying it alone would be decorative). Three query files own driver
-        # interaction and row-shaping decoding and are listed as exceptions, so
-        # this is a ratchet: the driver stays isolated there and no NEW query
-        # file may reach for it. Test files are excluded because the
-        # live/differential suites drive a real Bolt session on purpose; the
-        # handler-family subpackages (internal/query/<family>/) inherit the same
-        # test exclusion so moved backend-shape parity tests keep their
-        # intentional driver-type use.
-        query-no-graph-driver:
-          files:
-            - "**/internal/query/**"
-            - "!**/internal/query/*_test.go"
-            - "!**/internal/query/**/*_test.go"
-            - "!**/internal/query/neo4j.go"
-            - "!**/internal/query/neo4j_read_policy.go"
-            - "!**/internal/query/graph/rows/shape.go"
-          deny:
-            - pkg: github.com/neo4j/neo4j-go-driver
-              desc: query owns handlers and read surfaces; reach the graph through a port or an existing driver-owning file, not a new direct driver import
-            - pkg: github.com/eshu-hq/eshu/go/internal/storage/neo4j
-              desc: query owns handlers and read surfaces; reach the graph through a port, not the Neo4j driver
-        # storage/cypher is deliberately NOT denied to query. One file,
-        # internal/query/edge_materialization_coverage.go, imports it to read
-        # shared edge-type CONSTANTS so materialized-edge coverage is derived
-        # from the registry instead of probed from the graph. That is a
-        # constants dependency, not a handler reaching for a driver; denying it
-        # would fail legitimate code and the rule would get disabled, not fixed.
         relationships-no-storage:
           files:
             - "**/internal/relationships/**"
@@ -399,15 +368,6 @@ linters:
       - path: 'cmd/workflow-coordinator/main\.go'
         linters:
           - funlen
-      - path: 'internal/ask/catalog/annotations_routes\.go'
-        linters:
-          - funlen
-      - path: 'internal/ask/catalog/annotations_tools\.go'
-        linters:
-          - funlen
-      - path: 'internal/ask/sandbox/normalize\.go'
-        linters:
-          - funlen
       - path: 'internal/collector/repo/git/fact_builder\.go'
         linters:
           - funlen
@@ -446,59 +406,14 @@ linters:
       # pre-existing function, same
       # grandfathered status, new path -- as codequery/relationships.go
       # already is above after its own family move.
-      - path: 'internal/query/auth/scoped_routes\.go'
-        linters:
-          - funlen
-      - path: 'internal/query/codemodel/code_dead_code_analysis\.go'
-        linters:
-          - funlen
       # buildEntitySemanticSummary and BuildEntitySemanticProfile moved out of
       # internal/query/entity_summary.go and semantic_profile.go into the
       # entitysemantics leaf for #6060. Same pre-existing functions, same
       # grandfathered status, new path -- as codemodel and impact already are
       # above after their own family moves.
-      - path: 'internal/query/entitysemantics/entity_semantic_summary\.go'
-        linters:
-          - funlen
-      - path: 'internal/query/entitysemantics/entity_semantic_profile\.go'
-        linters:
-          - funlen
       # GraphResultMetadata moved out of internal/query/language_query_entities.go
       # into querycontract for #6060, then into querycontract/taxonomy's
       # result_metadata.go for #6597. Same pre-existing function, new path.
-      - path: 'internal/query/querycontract/taxonomy/result_metadata\.go'
-        linters:
-          - funlen
-      - path: 'internal/query/handler\.go'
-        linters:
-          - funlen
-      - path: 'internal/query/impact/trace_deployment\.go'
-        linters:
-          - funlen
-      - path: 'internal/query/infra\.go'
-        linters:
-          - funlen
-      - path: 'internal/query/investigation_workflow_catalog\.go'
-        linters:
-          - funlen
-      - path: 'internal/query/repository/handler\.go'
-        linters:
-          - funlen
-      - path: 'internal/query/repository/context\.go'
-        linters:
-          - funlen
-      - path: 'internal/query/repository/deployment_overview_story\.go'
-        linters:
-          - funlen
-      - path: 'internal/query/repository/semantic_profile\.go'
-        linters:
-          - funlen
-      - path: 'internal/query/service/query_enrichment\.go'
-        linters:
-          - funlen
-      - path: 'internal/query/supply/chain/findings_handler\.go'
-        linters:
-          - funlen
       - path: 'internal/reducer/crossrepo/cross_repo_resolution\.go'
         linters:
           - funlen
@@ -557,12 +472,6 @@ linters:
       # ReplatformingSourceState values; the full enum lives in
       # internal/truth/contract.go and the missing cases are
       # intentionally deferred to follow-up PRs.
-      - path: 'internal/query/metrics/handler\.go'
-        linters:
-          - exhaustive
-      - path: 'internal/query/iac/replatforming_waves\.go'
-        linters:
-          - exhaustive
       - path: 'internal/serviceintel/compose\.go'
         linters:
           - exhaustive
@@ -580,9 +489,6 @@ linters:
         linters:
           - exhaustive
       # Ask sandbox normalize handles a subset of scanner states.
-      - path: 'internal/ask/sandbox/normalize\.go'
-        linters:
-          - exhaustive
       # Answerquality score handles a subset of criterion names
       # and prompt families; the missing cases default to
       # conservative scoring.
@@ -622,9 +528,6 @@ linters:
       # Their store errors already carry the store operation and surface as
       # fail-closed handler responses; re-wrapping would change the error
       # text core-api shipped, which the extraction must not do.
-      - path: 'internal/core/auth/(adapters_[a-z_]+|scoped_token)\.go'
-        linters:
-          - wrapcheck
       # internal/cli/localsupervisor is the local Eshu service lifted out of
       # cmd/eshu (#6059). It is still the top of the call stack: cmd/eshu's
       # RunE returns its error straight to the operator, so the message a
@@ -698,9 +601,6 @@ linters:
           - wrapcheck
       # Query handlers are at the boundary between HTTP and the
       # graph/content stores.
-      - path: 'internal/query/'
-        linters:
-          - wrapcheck
       # Coordinator scheduling is at the boundary between runtime
       # and collector registry.
       - path: 'internal/coordinator/'
@@ -765,9 +665,6 @@ linters:
       - path: 'internal/graph/'
         linters:
           - wrapcheck
-      - path: 'internal/query/toolcatalog/'
-        linters:
-          - wrapcheck
       - path: 'internal/projector/'
         linters:
           - wrapcheck
@@ -811,27 +708,12 @@ linters:
           - wrapcheck
       # Scoped token identity, OIDC login, and SAML auth are at
       # the boundary with the upstream identity provider.
-      - path: 'internal/scopedtoken/'
-        linters:
-          - wrapcheck
-      - path: 'internal/oidclogin/'
-        linters:
-          - wrapcheck
-      - path: 'internal/samlauth/'
-        linters:
-          - wrapcheck
       # Extension conformance, component registry, and ask wiring
       # are at the boundary with the extension SDK.
       - path: 'internal/extensionconformance/'
         linters:
           - wrapcheck
       - path: 'internal/component/'
-        linters:
-          - wrapcheck
-      - path: 'internal/askwiring/'
-        linters:
-          - wrapcheck
-      - path: 'internal/ask/'
         linters:
           - wrapcheck
       # Remaining collector boundaries: service runner, document/ocr,
@@ -882,20 +764,17 @@ linters:
       - path: 'internal/graphbackpressure/'
         linters:
           - wrapcheck
-      - path: 'internal/queryplan/'
-        linters:
-          - wrapcheck
       # #12037 Part 2: deferInLoop is re-enabled repo-wide; these 6 legacy
       # files sit behind unrelated parser/live-enrollment lockstep gates and
       # stay shrink-only pinned in internal/invariants/golangci_hygiene_test.go.
-      - path: '(?:^|/)(?:internal/parser/javascript/syntax/imports\.go|internal/parser/python/aiohttp_tornado_routes_gathered\.go|internal/query/supply/chain/impact/readiness_release_scope_explain_live_test\.go|internal/storage/postgres/reducer_contention_gate_template_clone_isolated_test\.go|internal/storage/postgres/reducer_contention_gate_template_clone_test\.go|internal/testutil/postgresproof/database_live_test\.go)$'
+      - path: '(?:^|/)(?:internal/parser/javascript/syntax/imports\.go|internal/parser/python/aiohttp_tornado_routes_gathered\.go|internal/storage/postgres/reducer_contention_gate_template_clone_isolated_test\.go|internal/storage/postgres/reducer_contention_gate_template_clone_test\.go|internal/testutil/postgresproof/database_live_test\.go)$'
         text: '^deferInLoop:'
         linters:
           - gocritic
       # #12037 Part 2: weakCond is re-enabled repo-wide; these 27 legacy regex
       # nil-vs-len checks stay shrink-only pinned in
       # internal/invariants/golangci_hygiene_test.go.
-      - path: '(?:^|/)(?:internal/cigates/dockercache_wiring_test\.go|internal/cigates/glob\.go|internal/cigates/lockstep_discovery_scan_test\.go|internal/collector/extensionhost/nvd_baseline_commit_position_test\.go|internal/collector/git/content/marker_redactor\.go|internal/collector/git/content/marker_value\.go|internal/graph/anchor/proof\.go|internal/graph/schema_id_constraint\.go|internal/graph/schema_id_constraint_test\.go|internal/graph/schema_uid_constraint_test\.go|internal/parser/dbtsql/expressions\.go|internal/parser/elixir/runtime_evidence\.go|internal/query/codemodel/neo4j_entity_anchor_test\.go|internal/query/entity/context_anchor_neo4j_test\.go|internal/query/entity/context_anchor_uid_test\.go|internal/query/entity/context_anchor_wide_test\.go|internal/query/impact/change_surface_per_depth_test\.go|internal/query/testutil/graph/nornicdb_label_guard_pairing\.go|internal/storage/cypher/search_key_census_test\.go|internal/storage/cypher/unwind_bare_match_set_gate_test\.go|internal/storage/postgres/config/artifacts/fence_guard_test\.go|internal/storage/postgres/config/artifacts/versions_guard_test\.go|internal/storage/postgres/content_writer_sql_guard_test\.go|internal/storage/postgres/ddl_migration_parity_objects_test\.go|internal/storage/postgres/supply_chain_impact_fact_write_stop_trigger_test\.go|internal/storage/postgres/supply_chain_impact_supports_page_plan_live_test\.go|internal/storage/postgres/unchanged_guard_lockstep_test\.go)$'
+      - path: '(?:^|/)(?:internal/cigates/dockercache_wiring_test\.go|internal/cigates/glob\.go|internal/cigates/lockstep_discovery_scan_test\.go|internal/collector/extensionhost/nvd_baseline_commit_position_test\.go|internal/collector/git/content/marker_redactor\.go|internal/collector/git/content/marker_value\.go|internal/graph/anchor/proof\.go|internal/graph/schema_id_constraint\.go|internal/graph/schema_id_constraint_test\.go|internal/graph/schema_uid_constraint_test\.go|internal/parser/dbtsql/expressions\.go|internal/parser/elixir/runtime_evidence\.go|internal/storage/cypher/search_key_census_test\.go|internal/storage/cypher/unwind_bare_match_set_gate_test\.go|internal/storage/postgres/config/artifacts/fence_guard_test\.go|internal/storage/postgres/config/artifacts/versions_guard_test\.go|internal/storage/postgres/content_writer_sql_guard_test\.go|internal/storage/postgres/ddl_migration_parity_objects_test\.go|internal/storage/postgres/supply_chain_impact_fact_write_stop_trigger_test\.go|internal/storage/postgres/supply_chain_impact_supports_page_plan_live_test\.go|internal/storage/postgres/unchanged_guard_lockstep_test\.go)$'
         text: '^weakCond:'
         linters:
           - gocritic

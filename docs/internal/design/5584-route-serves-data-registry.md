@@ -114,7 +114,7 @@ The gate's independence from the backing map is tiered, not absolute:
 | documentation/facts | semantic_entity_materialization | the collected IN-list (`documentationCollectedFactKindSQLList` in query/documentation_facts.go) includes `semantic.documentation_observation`, so semantic rows return here too; the family's declared surface is the semantic route |
 
 No-Regression Evidence: the #7098 citation repoint (kind-list marker moved
-from `documentation_read_model.go` to `documentation_facts.go`) changes no
+from documentation_read_model.go to documentation_facts.go) changes no
 query, route, or registry behavior — the disclosure and the served rows are
 identical before and after. TestRouteServesDataRegistryHonestStateGreen
 was RED on the stale citation and is GREEN after the repoint; the full

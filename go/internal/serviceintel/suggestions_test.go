@@ -7,9 +7,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/query"
-	"github.com/eshu-hq/eshu/go/internal/query/evidence"
-	"github.com/eshu-hq/eshu/go/internal/query/playbook"
+	query "github.com/eshu-hq/eshu/go/internal/apicontract"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/evidence"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/playbook"
 )
 
 func investigationsByBasis(r Report, basis InvestigationBasis) []SuggestedInvestigation {

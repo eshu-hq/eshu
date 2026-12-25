@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
 	"github.com/eshu-hq/eshu/go/internal/graph"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 func TestApplyLocalGraphBootstrapAppliesNornicDBSchema(t *testing.T) {

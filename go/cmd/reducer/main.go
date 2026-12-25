@@ -28,7 +28,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/clock"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	cloudownership "github.com/eshu-hq/eshu/go/internal/reducer/cloud/ownership"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
@@ -45,6 +45,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychain/graphmodel"
 	supplyreadmodel "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/readmodel"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
+	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	clouddns "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns"
@@ -65,7 +66,7 @@ func buildReducerService(
 	cypherExec reducer.CypherExecutor,
 	intentStore *postgres.SharedIntentStore,
 	neo4jReader node.CypherReader,
-	graphReader querycontract.GraphQuery,
+	graphReader readport.GraphQuery,
 	getenv func(string) string,
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
@@ -85,7 +86,7 @@ func buildReducerServiceWithLSNReader(
 	cypherExec reducer.CypherExecutor,
 	intentStore *postgres.SharedIntentStore,
 	neo4jReader node.CypherReader,
-	graphReader querycontract.GraphQuery,
+	graphReader readport.GraphQuery,
 	getenv func(string) string,
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
@@ -298,7 +299,7 @@ func buildReducerServiceWithLSNReader(
 		logger.Info(
 			"reducer claims will wait for source-local projection drain",
 			"graph_backend", string(graphBackend),
-			"query_profile", string(querycontract.ProfileLocalAuthoritative),
+			"query_profile", string(runtimeprofile.ProfileLocalAuthoritative),
 		)
 	}
 	handlerTimeout, err := loadReducerHandlerTimeout(getenv)
@@ -580,7 +581,7 @@ func buildReducerServiceWithLSNReader(
 	}
 	serviceExecutor := leaseExpiryBarrier.wrapReducer(executor)
 
-	// graphReader already satisfies OrphanSweepReader (querycontract.GraphQuery.Run has
+	// graphReader already satisfies OrphanSweepReader (readport.GraphQuery.Run has
 	// the same shape) and is the same read port graphOrphanSweepRunnerFor uses.
 	edgeWriter := newSharedProjectionEdgeWriter(neo4jExec, neo4jBatchSize(getenv),
 		instruments, logger, graphReader, codeCallEdgeBatchSize, codeCallEdgeGroupBatchSize,

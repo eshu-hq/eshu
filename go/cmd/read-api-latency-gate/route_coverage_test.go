@@ -11,8 +11,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 )
 
 // TestRouteCoverageTableRoutesToItsDeclaredLabels is the GREEN half of the hermetic coverage: each
@@ -21,7 +19,7 @@ import (
 func TestRouteCoverageTableRoutesToItsDeclaredLabels(t *testing.T) {
 	t.Parallel()
 
-	if problems := routeCoverageProblems(routeCoverageRows(), impact.AllReadRoutes()); len(problems) != 0 {
+	if problems := routeCoverageProblems(routeCoverageRows(), allImpactReadRoutes()); len(problems) != 0 {
 		t.Fatalf("route coverage table problems:\n- %s", strings.Join(problems, "\n- "))
 	}
 }
@@ -33,7 +31,7 @@ func TestRouteCoverageCatchesPlantedViolations(t *testing.T) {
 
 	rows := routeCoverageRows()
 	t.Run("a new label with no request", func(t *testing.T) {
-		labels := append(impact.AllReadRoutes(), impact.ReadRoute("planted_new_route"))
+		labels := append(allImpactReadRoutes(), impactReadRoute("planted_new_route"))
 		problems := routeCoverageProblems(rows, labels)
 		if len(problems) != 1 || !strings.Contains(problems[0], "planted_new_route") {
 			t.Fatalf("problems = %v, want exactly the missing label", problems)
@@ -41,21 +39,21 @@ func TestRouteCoverageCatchesPlantedViolations(t *testing.T) {
 	})
 	t.Run("a request whose filter routes elsewhere", func(t *testing.T) {
 		planted := append([]routeCoverageRow(nil), rows...)
-		planted[0].Profile = impact.ProfilePrecise // routes to winners_supplement, declared winners
-		problems := routeCoverageProblems(planted, impact.AllReadRoutes())
+		planted[0].Profile = impactProfilePrecise // routes to winners_supplement, declared winners
+		problems := routeCoverageProblems(planted, allImpactReadRoutes())
 		if len(problems) == 0 {
 			t.Fatal("a request that routes to another label was accepted")
 		}
 	})
 	t.Run("a request declaring legacy", func(t *testing.T) {
 		planted := append([]routeCoverageRow(nil), rows...)
-		planted[0].Declared = []impact.ReadRoute{impact.RouteLegacy}
-		if problems := routeCoverageProblems(planted, impact.AllReadRoutes()); len(problems) == 0 {
+		planted[0].Declared = []impactReadRoute{routeLegacy}
+		if problems := routeCoverageProblems(planted, allImpactReadRoutes()); len(problems) == 0 {
 			t.Fatal("a request declaring the legacy route was accepted")
 		}
 	})
 	t.Run("a dropped request leaves its label uncovered", func(t *testing.T) {
-		if problems := routeCoverageProblems(rows[1:], impact.AllReadRoutes()); len(problems) == 0 {
+		if problems := routeCoverageProblems(rows[1:], allImpactReadRoutes()); len(problems) == 0 {
 			t.Fatal("dropping the winners request left no problem")
 		}
 	})
@@ -89,7 +87,7 @@ func TestParseRouteCounter(t *testing.T) {
 func TestRouteRiseComparator(t *testing.T) {
 	t.Parallel()
 
-	declared := []impact.ReadRoute{impact.RouteSupportsFindingID, impact.RouteSupportsSelector}
+	declared := []impactReadRoute{routeSupportsFindingID, routeSupportsSelector}
 	before := map[string]float64{"winners": 5}
 	clean := map[string]float64{"winners": 5, "supports_finding_id": 1, "supports_selector": 2}
 	if problems := routeRiseProblems("miss", before, clean, declared); len(problems) != 0 {

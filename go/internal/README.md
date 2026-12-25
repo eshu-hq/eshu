@@ -27,9 +27,9 @@ flowchart LR
     scope[scope]
     recovery[recovery]
   end
-  subgraph "Read / serve"
-    query[query]
-    mcp[mcp]
+  subgraph "Contracts & Lifecycle"
+    apicontract[apicontract]
+    bootstrapauth[core/bootstrapauth]
   end
   subgraph "Storage"
     cypher[storage/cypher]
@@ -52,9 +52,7 @@ flowchart LR
   cypher --> neo4j
   facts --> postgres
   queue --> postgres
-  query --> cypher
-  query --> postgres
-  mcp --> query
+  bootstrapauth --> postgres
   coordinator --> workflow
 ```
 
@@ -64,11 +62,10 @@ flowchart LR
 | --- | --- |
 | Understand how a repo becomes graph nodes | `collector/`, `parser/`, `projector/` |
 | Diagnose a stuck queue | `queue/`, `recovery/`, `status/` |
-| Add a new HTTP endpoint | `query/`, then `cmd/api/` |
-| Add a new MCP tool | `mcp/`, then `the MCP satellite/` |
+| Add a new HTTP endpoint or query handler | `eshu-api` satellite repository |
+| Add a new MCP tool | `eshu-mcp` satellite repository (and `apicontract/toolcatalog/` metadata) |
 | Add a new IaC extractor | `relationships/`, then `correlation/rules/` |
 | Add a new metric or span | `telemetry/` (then thread through callers) |
-| Tune NornicDB compatibility | `storage/cypher/`, `storage/neo4j/`, plus the relevant ADR |
 | Reason about correlation truth | `correlation/`, `correlation/engine/`, `correlation/admission/` |
 
 ## Per-package documentation convention

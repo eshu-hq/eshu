@@ -23,8 +23,8 @@ the linked truth. Before you enable a collector family, have a read of
 
 ## Core, clients, and libraries
 
-- [eshu](https://github.com/eshu-hq/eshu) — this repo: core parsing, facts, reducer, query, and docs.
-- [eshu-api](https://github.com/eshu-hq/eshu-api) — the HTTP API service, now living in its own repo.
+- [eshu](https://github.com/eshu-hq/eshu) — this repo: git ingestion, parsing, fact storage, DDL migrations, reduction, graph/read-model projection, workflow coordination, headless `eshu-core-api` (admin bootstrap, OIDC refresh, commit-claim intake), and docs.
+- [eshu-api](https://github.com/eshu-hq/eshu-api) — the standalone HTTP query, authentication, Ask Eshu, and canonical OpenAPI service, reading Postgres and Neo4j directly.
 - [eshu-cli](https://github.com/eshu-hq/eshu-cli) — the command-line client you run from your terminal.
 - [eshu-mcp](https://github.com/eshu-hq/eshu-mcp) — the MCP server your AI assistants talk to.
 - [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) — shared client and contract libraries the other repos build on.

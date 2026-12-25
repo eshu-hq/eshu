@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
+	openapi "github.com/eshu-hq/eshu/go/internal/apicontract/openapispec"
 	"github.com/eshu-hq/eshu/go/internal/doctruth"
-	"github.com/eshu-hq/eshu/go/internal/query/openapi"
 )
 
 // VerifyOptions is the resolved input for one `eshu docs verify` run. The CLI

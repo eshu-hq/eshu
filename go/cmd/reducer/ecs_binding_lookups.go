@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 )
 
@@ -18,7 +18,7 @@ import (
 // truth. One index-anchored read per intent, keyed by workload name
 // like the sibling lookup.
 type neo4jECSBindingInstanceLookup struct {
-	reader querycontract.GraphQuery
+	reader readport.GraphQuery
 }
 
 func (l neo4jECSBindingInstanceLookup) ListECSBindingInstanceEnvironments(
@@ -39,8 +39,8 @@ func (l neo4jECSBindingInstanceLookup) ListECSBindingInstanceEnvironments(
 	}
 	seen := make(map[string]map[string]struct{}, len(workloadNames))
 	for _, row := range rows {
-		name := querycontract.StringVal(row, "name")
-		env := strings.TrimSpace(querycontract.StringVal(row, "environment"))
+		name := readport.StringVal(row, "name")
+		env := strings.TrimSpace(readport.StringVal(row, "environment"))
 		if name == "" || env == "" {
 			continue
 		}

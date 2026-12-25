@@ -5,14 +5,12 @@ package postgres_test
 
 import (
 	"encoding/json"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/query"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // seedCarryMergePair seeds the suppression-carry merge world (#10408,
@@ -85,29 +83,39 @@ DELETE FROM fact_records WHERE scope_id = $1 AND generation_id = $2 AND fact_id 
 }
 
 // seedCarrySuppression creates an operator suppression with the given id,
-// scope anchor JSON, and timestamps through the real mutation endpoint. An
+// scope anchor JSON, and timestamps through the durable suppression store. An
 // empty expiresAt means timeless. It does not activate or seed the operator
 // item: successive mutations accumulate into newer generations, so the caller
 // finalizes once with activateCarryOperator.
 func (c *rekeyProof) seedCarrySuppression(id, scopeJSON, authoredAt, expiresAt, justification string) {
 	c.t.Helper()
-	handler := &query.SupplyChainHandler{SuppressionMutations: query.NewPostgresVulnerabilitySuppressionMutationStore(c.db)}
-	mux := http.NewServeMux()
-	handler.Mount(mux)
-	expiry := ""
-	if expiresAt != "" {
-		expiry = `,"expires_at":"` + expiresAt + `"`
+	observedAt, err := time.Parse(time.RFC3339, authoredAt)
+	if err != nil {
+		c.t.Fatalf("parse authored_at %q: %v", authoredAt, err)
 	}
-	body := `{"suppression_id":"` + id + `","justification":"` + justification + `","authored_at":"` + authoredAt + `"` +
-		expiry + `,"reason":"carry-10408","scope":{` + scopeJSON + `}}`
-	req := httptest.NewRequest(http.MethodPost, "/api/v0/supply-chain/impact/suppressions", strings.NewReader(body))
-	req = req.WithContext(query.ContextWithAuthContext(req.Context(), query.AuthContext{
-		Mode: query.AuthModeShared, SubjectClass: "shared_token", SubjectIDHash: "sha256:synthetic-operator", AllScopes: true,
-	}))
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		c.t.Fatalf("create suppression %s status = %d body = %s", id, rec.Code, rec.Body.String())
+	scope := map[string]any{}
+	if err := json.Unmarshal([]byte("{"+scopeJSON+"}"), &scope); err != nil {
+		c.t.Fatalf("parse suppression scope %q: %v", scopeJSON, err)
+	}
+	payload := map[string]any{
+		"suppression_id": id,
+		"source":         "eshu_policy",
+		"justification":  justification,
+		"author":         "shared_token",
+		"authored_at":    authoredAt,
+		"reason":         "carry-10408",
+		"scope":          scope,
+	}
+	if expiresAt != "" {
+		payload["expires_at"] = expiresAt
+	}
+	store := postgres.NewVulnerabilitySuppressionStore(postgres.SQLDB{DB: c.db})
+	if _, err := store.Upsert(c.ctx, postgres.VulnerabilitySuppressionMutation{
+		SuppressionID: id,
+		Payload:       payload,
+		ObservedAt:    observedAt,
+	}); err != nil {
+		c.t.Fatalf("create suppression %s: %v", id, err)
 	}
 }
 

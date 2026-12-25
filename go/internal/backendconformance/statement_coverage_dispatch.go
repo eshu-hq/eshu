@@ -6,7 +6,7 @@ package backendconformance
 import (
 	"regexp"
 
-	"github.com/eshu-hq/eshu/go/internal/queryplan"
+	queryplan "github.com/eshu-hq/eshu/go/internal/backendconformance/statementmanifest"
 )
 
 // singleLabelAnchor matches a read whose leading pattern is one variable

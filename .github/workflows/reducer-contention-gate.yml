@@ -450,20 +450,6 @@ jobs:
         # TestWriterLiveProofsRunInTheReducerContentionGate keeps this filter in
         # step with the proofs declared in the package's *_live_test.go files.
         run: go test ./internal/reducer/status/summary/ -run '^(TestWriterRowEqualsLiveStatementLive|TestWriterKilledMidPassKeepsTheOldRowLive|TestWriterCountsAGuardRejectionLive|TestWriterSkipsAMissingTableLive|TestWriterReplacesARowFromAnotherStatementLive|TestWriterPassRunsReadCommittedLive|TestSecondWriterSkipsWhileTheFirstHoldsTheLockLive|TestWritersBesideTheProductionClaimLoopLive|TestDrainActiveBackendsLive|TestReaderServesWhatTheWriterStoredEqualToLiveLive|TestReaderFallsBackAndNeverMixesWhenTheRowIsStaleLive|TestScrapeServesTheStoredRowAndNeverTheLiveStatementLive|TestScrapeStatementInventoryOnAnEmptyStoreLive|TestScrapeBytesEqualWithTheOmittedSectionsPopulatedLive|TestTerraformModelServedEqualToLiveLive|TestCoordinatorModelServedEqualToLiveLive|TestCoordinatorWritersBesideQueueTrafficLive|TestWriterKilledMidCompanionKeepsThePrimaryRowLive|TestWriterLiveProofsRunInTheReducerContentionGate|TestEnrollmentGuardRejectsAGapInTheGate|TestLiveProofMissingDSNFailsOnlyWhenRequired)$' -race -count=1 -timeout 600s -v
-      - name: Run story target-support semantics proof
-        working-directory: go
-        env:
-          ESHU_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu?sslmode=disable
-          ESHU_POSTGRES_DISPOSABLE: "1"
-        # TestServiceStoryTargetSupportSQLSemanticsLive (#6794) runs the story
-        # target-support statements against a seeded fixture: only each scope's
-        # own active generation counts, a repeated kind counts once, and the
-        # observed_at tie order and the source-only rollup match the pre-change
-        # statements. The parity lives in SQL, so it needs real Postgres.
-        run: |
-          set -o pipefail
-          go test ./internal/query/ -run '^TestServiceStoryTargetSupportSQLSemanticsLive$' -json -race -count=1 -timeout 180s -v | tee "${RUNNER_TEMP}/contention-query_story.jsonl"
-          python3 ../scripts/lib/reducer_contention_events.py --events "${RUNNER_TEMP}/contention-query_story.jsonl" --package github.com/eshu-hq/eshu/go/internal/query --select '^TestServiceStoryTargetSupportSQLSemanticsLive$'
       - name: Run readiness wait ledger proofs
         working-directory: go
         env:

@@ -1088,7 +1088,7 @@
         "delegated"
       ],
       "display_name": "Ask Eshu Natural-Language Answer",
-      "owner_package": "internal/ask",
+      "owner_package": "internal/apicontract/answer",
       "maturity": "gated",
       "derived_maturity": "general_availability",
       "maturity_reason": "Ask is default-off and requires ESHU_ASK_ENABLED plus an agent_reasoning provider profile; without both, the HTTP and MCP surfaces return unavailable instead of running the engine.",
@@ -2335,7 +2335,7 @@
         "content_search"
       ],
       "display_name": "Ci Cd Run Correlations List",
-      "owner_package": "internal/query",
+      "owner_package": "internal/collector",
       "maturity": "gated",
       "derived_maturity": "general_availability",
       "maturity_reason": "CI/CD run correlations are populated by the ci_cd_run collector polling the provider run API (for example GitHub Actions), which is off in a default deploy (no compose service, Helm enabled: false). It is enabled only by supplying ESHU_COLLECTOR_INSTANCES_JSON with a ci_cd_run instance plus a provider token; a default git-only deploy returns an empty page.",
@@ -7881,7 +7881,7 @@
         "read_table:workflow_work_items"
       ],
       "display_name": "Operations Status",
-      "owner_package": "internal/query",
+      "owner_package": "internal/status",
       "maturity": "general_availability",
       "derived_maturity": "general_availability",
       "surfaces": [
@@ -8667,7 +8667,7 @@
         "read_table:collector_instances"
       ],
       "display_name": "Package Registry Correlations List",
-      "owner_package": "internal/query",
+      "owner_package": "internal/collector",
       "maturity": "gated",
       "derived_maturity": "general_availability",
       "maturity_reason": "Package-registry correlations join git manifest evidence to registry package identities, so a correlation row persists only when the package_registry collector has populated those identities. That collector is off in a default deploy (no compose service, Helm enabled: false) and enabled only by supplying ESHU_COLLECTOR_INSTANCES_JSON with a package_registry instance plus registry credentials; a default git-only deploy returns an empty page.",
@@ -8752,7 +8752,7 @@
         "read_table:collector_instances"
       ],
       "display_name": "Package Registry Dependencies List",
-      "owner_package": "internal/query",
+      "owner_package": "internal/collector",
       "maturity": "gated",
       "derived_maturity": "general_availability",
       "maturity_reason": "Package-native registry dependencies are populated by the package_registry collector calling live registry APIs, which is off in a default deploy (no compose service, Helm enabled: false). It is enabled only by supplying ESHU_COLLECTOR_INSTANCES_JSON with a package_registry instance plus registry credentials; a default git-only deploy returns an empty page.",
@@ -8997,7 +8997,7 @@
         "read_table:collector_instances"
       ],
       "display_name": "Package Registry Packages List",
-      "owner_package": "internal/query",
+      "owner_package": "internal/collector",
       "maturity": "gated",
       "derived_maturity": "general_availability",
       "maturity_reason": "Package-registry package identities are populated by the package_registry collector calling live registry APIs, which is off in a default deploy (no compose service, Helm enabled: false). It is enabled only by supplying ESHU_COLLECTOR_INSTANCES_JSON with a package_registry instance plus registry credentials; a default git-only deploy returns an empty page.",
@@ -9082,7 +9082,7 @@
         "read_table:collector_instances"
       ],
       "display_name": "Package Registry Versions List",
-      "owner_package": "internal/query",
+      "owner_package": "internal/collector",
       "maturity": "gated",
       "derived_maturity": "general_availability",
       "maturity_reason": "Package-registry versions are populated by the package_registry collector calling live registry APIs, which is off in a default deploy (no compose service, Helm enabled: false). It is enabled only by supplying ESHU_COLLECTOR_INSTANCES_JSON with a package_registry instance plus registry credentials; a default git-only deploy returns an empty page.",
@@ -11065,7 +11065,7 @@
         "status_fixed"
       ],
       "display_name": "Investigation Workflows",
-      "owner_package": "internal/query",
+      "owner_package": "internal/apicontract/packet",
       "maturity": "general_availability",
       "derived_maturity": "general_availability",
       "surfaces": [
@@ -11136,7 +11136,7 @@
         "status_fixed"
       ],
       "display_name": "Query Playbooks",
-      "owner_package": "internal/query",
+      "owner_package": "internal/apicontract/playbook",
       "maturity": "general_availability",
       "derived_maturity": "general_availability",
       "surfaces": [
@@ -15046,7 +15046,7 @@
         "graph"
       ],
       "display_name": "Supply Chain Container Image Identities List",
-      "owner_package": "internal/query",
+      "owner_package": "internal/collector",
       "maturity": "gated",
       "derived_maturity": "general_availability",
       "maturity_reason": "Container image identities persist only when a git or cloud image ref matches an oci_registry digest or tag observation, so they require the oci_registry collector, which is off in a default deploy (no compose service, Helm enabled: false). It is enabled only by supplying ESHU_COLLECTOR_INSTANCES_JSON with an oci_registry instance plus container-registry credentials; a default git-only deploy returns an empty page.",
@@ -15324,7 +15324,7 @@
         "read_table:kubernetes_live_objects_current"
       ],
       "display_name": "Supply Chain Impact Findings List",
-      "owner_package": "internal/query",
+      "owner_package": "internal/collector",
       "maturity": "gated",
       "derived_maturity": "general_availability",
       "maturity_reason": "Supply-chain impact findings are seeded by the vulnerability_intelligence and security_alert collectors, which are off in a default deploy (no compose service, Helm enabled: false). They are enabled only by supplying ESHU_COLLECTOR_INSTANCES_JSON with those instances plus advisory-feed or provider credentials; a default git-only deploy returns an empty page whose readiness envelope reports not_configured rather than a false fresh-zero.",
@@ -15493,7 +15493,7 @@
         "graph"
       ],
       "display_name": "Supply Chain Sbom Attestation Attachments List",
-      "owner_package": "internal/query",
+      "owner_package": "internal/collector",
       "maturity": "gated",
       "derived_maturity": "general_availability",
       "maturity_reason": "SBOM and attestation attachments are populated by the sbom_attestation collector, which is off in a default deploy (no compose service, Helm enabled: false). It is enabled only by supplying ESHU_COLLECTOR_INSTANCES_JSON with the sbom_attestation instance plus SBOM document URLs or OCI referrer credentials; a default git-only deploy returns an empty page.",
@@ -15808,7 +15808,7 @@
         "read_table:workflow_work_items"
       ],
       "display_name": "Supply Chain Security Alert Reconciliations List",
-      "owner_package": "internal/query",
+      "owner_package": "internal/collector",
       "maturity": "gated",
       "derived_maturity": "general_availability",
       "maturity_reason": "Provider security alert reconciliations are built from security_alert.repository_alert facts emitted only by the security_alert collector, which is off in a default deploy (no compose service, Helm enabled: false). It is enabled only by supplying ESHU_COLLECTOR_INSTANCES_JSON with a security_alert instance plus provider credentials; a default git-only deploy returns an empty page.",
@@ -16579,7 +16579,7 @@
         "read_table:relationship_generations"
       ],
       "display_name": "Terraform Module Catalog",
-      "owner_package": "internal/query/terraform/catalog",
+      "owner_package": "internal/storage/postgres/terraform/catalog",
       "maturity": "general_availability",
       "derived_maturity": "general_availability",
       "surfaces": [
@@ -16656,7 +16656,7 @@
         "read_table:terraform_provider_declarations"
       ],
       "display_name": "Terraform Provider Catalog",
-      "owner_package": "internal/query/terraform/catalog",
+      "owner_package": "internal/storage/postgres/terraform/catalog",
       "maturity": "general_availability",
       "derived_maturity": "general_availability",
       "surfaces": [

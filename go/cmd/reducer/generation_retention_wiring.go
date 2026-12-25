@@ -13,9 +13,9 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/freshness/links"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
+	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	linkstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
@@ -143,12 +143,12 @@ func validateGenerationRetentionConfig(
 	if cfg.Enabled {
 		return nil
 	}
-	profile, err := querycontract.ParseQueryProfile(getenv(queryProfileEnv))
+	profile, err := runtimeprofile.ParseQueryProfile(getenv(queryProfileEnv))
 	if err != nil {
 		return err
 	}
 	switch profile {
-	case querycontract.ProfileLocalLightweight, querycontract.ProfileLocalAuthoritative, querycontract.ProfileLocalFullStack:
+	case runtimeprofile.ProfileLocalLightweight, runtimeprofile.ProfileLocalAuthoritative, runtimeprofile.ProfileLocalFullStack:
 		return nil
 	default:
 		return fmt.Errorf("%s=false requires an explicit local %s profile; production reducers must run generation retention", generationRetentionEnabledEnv, queryProfileEnv)

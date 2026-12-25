@@ -96,7 +96,7 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
             'python3 scripts/lib/replay_tier_enrollment.py --root "${repo_root}" '
             '--reviewed-source'
         )
-        self.assertEqual(runner.count(guard_line), 5)
+        self.assertEqual(runner.count(guard_line), 3)
         for changed in (
             runner.replace(guard_line, "# " + guard_line, 1),
             runner.replace(guard_line, guard_line + " || true", 1),

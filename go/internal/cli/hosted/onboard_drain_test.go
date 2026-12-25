@@ -6,7 +6,7 @@ package hosted
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/query/playbook"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/playbook"
 )
 
 // TestStarterPlaybooksDrainsQueryImport pins the onboarding artifact seam

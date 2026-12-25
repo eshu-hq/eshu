@@ -30,9 +30,6 @@ TABLE = {
             "TestDeriveRacingContentWritesNeverLabelsNewerContentLive",
             "TestDeriveTwoRepositoriesRunInParallelLive",
         ),
-        "go/internal/storage/postgres/config/artifacts/derive_s4_live_test.go": (
-            "TestDeriveStoredRowsEqualLivePathLive",
-        ),
         "go/internal/storage/postgres/config/artifacts/dirty_live_test.go": (
             "TestListDirtyFindsTheWalkersWorkLive",
             "TestListDirtyAgreesWithClassifyLive",

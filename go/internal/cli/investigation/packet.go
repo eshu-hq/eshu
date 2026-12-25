@@ -6,7 +6,7 @@ package investigation
 import (
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/packet"
 )
 
 // Request describes one `eshu investigation export` run after the CLI has read

@@ -4,10 +4,10 @@
 
 Holds the check that decides whether a post-login redirect destination is safe.
 
-It exists because that check used to exist four times, byte for byte:
-`safeGitHubReturnPath` in `internal/query`, `safeOIDCReturnPath` in
-`internal/query`, and `safeReturnPath` in each of `internal/githublogin` and
-`internal/oidclogin`. Four copies of one security check is the shape where
+It exists because that check used to exist four times, byte for byte, across
+the auth handlers retired to `eshu-api` (`safeGitHubReturnPath`,
+`safeOIDCReturnPath`, and `safeReturnPath` in the GitHub and OIDC login
+packages). Four copies of one security check is the shape where
 somebody tightens one and the other three quietly stay loose — and #5388 already
 names a candidate tightening (rejecting `..`), which would have meant finding
 and editing all four.

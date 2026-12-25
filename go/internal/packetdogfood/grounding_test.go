@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	query "github.com/eshu-hq/eshu/go/internal/apicontract"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/packet"
 	"github.com/eshu-hq/eshu/go/internal/packetdogfood"
-	"github.com/eshu-hq/eshu/go/internal/query"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 )
 
 // TestFixturePacketBudgetsAreAchievable grounds the dogfood benchmark's lower
@@ -83,20 +83,20 @@ func freshGraphTruth() *query.TruthEnvelope {
 
 func buildSupplyChainPacket(t *testing.T) packet.InvestigationEvidencePacket {
 	t.Helper()
-	result := query.SupplyChainImpactExplanationResult{
+	result := packet.ExplanationResult{
 		Outcome: "finding_explained",
-		Input:   query.SupplyChainImpactExplanationFilter{AdvisoryID: "GHSA-aaaa-bbbb-cccc", PackageID: "pkg:golang/example.com/vuln"},
-		Finding: &query.SupplyChainImpactFindingResult{
+		Input:   packet.ExplanationFilter{AdvisoryID: "GHSA-aaaa-bbbb-cccc", PackageID: "pkg:golang/example.com/vuln"},
+		Finding: &packet.FindingResult{
 			FindingID: "finding-1", AdvisoryID: "GHSA-aaaa-bbbb-cccc", PackageName: "example.com/vuln",
 			Status: "affected_exact", WorkloadIDs: []string{"workload:checkout"}, ServiceIDs: []string{"service:checkout"},
 			EvidenceFactIDs: []string{"fact-advisory"},
 		},
-		Path: []query.SupplyChainImpactPathHop{
+		Path: []packet.PathHop{
 			{Hop: "advisory", Status: "present", EvidenceFactIDs: []string{"fact-advisory"}},
 			{Hop: "service", Status: "present"},
 		},
-		Evidence:  []query.SupplyChainImpactEvidenceFactSummary{{FactID: "fact-advisory", FactKind: "vulnerability_advisory", SourceSystem: "osv"}},
-		Freshness: query.SupplyChainImpactExplanationFreshness{State: "fresh", LatestObservedAt: "2026-06-18T00:00:00Z"},
+		Evidence:  []packet.EvidenceFactSummary{{FactID: "fact-advisory", FactKind: "vulnerability_advisory", SourceSystem: "osv"}},
+		Freshness: packet.ExplanationFreshness{State: "fresh", LatestObservedAt: "2026-06-18T00:00:00Z"},
 	}
 	packet, err := packet.BuildSupplyChainImpactPacket(result, freshGraphTruth(), nil)
 	if err != nil {
@@ -107,12 +107,12 @@ func buildSupplyChainPacket(t *testing.T) packet.InvestigationEvidencePacket {
 
 func buildDeployableUnitPacket(t *testing.T) packet.InvestigationEvidencePacket {
 	t.Helper()
-	decisions := []query.AdmissionDecisionResult{
+	decisions := []packet.AdmissionDecisionResult{
 		{
 			DecisionID: "d1", Domain: "deployable_unit_correlation", State: "admitted", ScopeID: "s1", GenerationID: "g1",
 			AnchorKind: "repository", AnchorID: "repo-1", CandidateKind: "deployable_unit", CandidateID: "workload:checkout",
-			SourceHandles:  []query.AdmissionDecisionSourceHandle{{Kind: "deployment_config", ID: "fact-deploy-1", ScopeID: "s1"}},
-			CanonicalWrite: query.AdmissionDecisionCanonicalWrite{Eligible: true, Written: true, TargetKind: "CORRELATES_DEPLOYABLE_UNIT", TargetID: "workload:checkout"},
+			SourceHandles:  []packet.AdmissionDecisionSourceHandle{{Kind: "deployment_config", ID: "fact-deploy-1", ScopeID: "s1"}},
+			CanonicalWrite: packet.AdmissionDecisionCanonicalWrite{Eligible: true, Written: true, TargetKind: "CORRELATES_DEPLOYABLE_UNIT", TargetID: "workload:checkout"},
 		},
 	}
 	packet, err := packet.BuildDeployableUnitPacket(decisions, map[string]string{"scope_id": "s1", "generation_id": "g1"}, freshGraphTruth(), nil)

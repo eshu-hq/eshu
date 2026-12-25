@@ -39,10 +39,10 @@ The silent-omit surfaces identified in the terrain:
 
 | Story surface | Omitted link | File:line |
 | --- | --- | --- |
-| get_service_story evidence_graph | ci_cd/supply-chain links in Postgres | `service_story_seam.go:83-90`, `service_story_supply_chain.go:322-347` |
-| get_workload_story | ci_cd/image/package chain absent | `entity/workload_handlers.go` |
-| get_repo_story | publication/ownership/image links | `repository/story.go` |
-| trace_deployment_chain | image_ref→digest identity + which-CI-run-produced-image hop | `impact/trace_deployment.go`, `impact/trace_deployment_resources.go` |
+| get_service_story evidence_graph | ci_cd/supply-chain links in Postgres | service_story_seam.go:83-90, service_story_supply_chain.go:322-347 |
+| get_workload_story | ci_cd/image/package chain absent | entity/workload_handlers.go |
+| get_repo_story | publication/ownership/image links | repository/story.go |
+| trace_deployment_chain | image_ref→digest identity + which-CI-run-produced-image hop | impact/trace_deployment.go, impact/trace_deployment_resources.go |
 
 ## Decision
 
@@ -208,7 +208,7 @@ runtime cost and no graph schema change.
 
 | Story tool | Boundary domains | Reason |
 | --- | --- | --- |
-| get_service_story | **none** — `evidence_boundaries` is omitted from the response | Both candidate domains are fully served: ci_cd_run_correlation via the top-level `ci_cd_evidence` field, and container_image_identity via `code_to_runtime_trace`'s `image_package` segment (`service/story_trace_path.go:104-131`, backed by `supply_chain_evidence`, `service_story_supply_chain.go:314-347`). `evidence_graph` alone still omits ci_cd/supply-chain GRAPH edges — `buildServiceEvidenceGraph` (`service/story_evidence_graph.go`) builds nodes/edges from the workload context, not from a BUILT_FROM graph read, so container_image_identity's BUILT_FROM edges (projected since #5457) are not wired into it — but that is a narrower sub-surface gap, not a whole-tool boundary, so it is not disclosed as one |
+| get_service_story | **none** — `evidence_boundaries` is omitted from the response | Both candidate domains are fully served: ci_cd_run_correlation via the top-level `ci_cd_evidence` field, and container_image_identity via `code_to_runtime_trace`'s `image_package` segment (service/story_trace_path.go:104-131, backed by `supply_chain_evidence`, service_story_supply_chain.go:314-347). `evidence_graph` alone still omits ci_cd/supply-chain GRAPH edges — `buildServiceEvidenceGraph` (service/story_evidence_graph.go) builds nodes/edges from the workload context, not from a BUILT_FROM graph read, so container_image_identity's BUILT_FROM edges (projected since #5457) are not wired into it — but that is a narrower sub-surface gap, not a whole-tool boundary, so it is not disclosed as one |
 | get_workload_story | ci_cd_run_correlation, package_correlation_consumption | container_image_identity's BUILT_FROM projection (#5457) closed its gap; ci_cd_run_correlation stays Postgres-only, and package_correlation narrowed to its consumption slice (ownership/publication now project PUBLISHES) |
 | get_repo_story | **none** — `evidence_boundaries` is omitted from the response | container_image_identity, package_correlation_ownership, and package_correlation_publication all now project canonical graph edges (BUILT_FROM, PUBLISHES), closing every prior boundary for this surface |
 | trace_deployment_chain | ci_cd_run_correlation, container_image_identity | image_ref→digest identity + CI-run-produced-image hop invisible |

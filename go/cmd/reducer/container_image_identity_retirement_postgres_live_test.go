@@ -14,7 +14,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/containerimage"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -160,9 +159,8 @@ func TestContainerImageIdentityRetirementProductionPathLive(t *testing.T) {
 
 	labelRef := retirementLiveRegistry + "/" + retirementLiveRepository + "@" + retirementLiveLabelDigest
 	tagRef := retirementLiveTagRef
-	reader := query.NewPostgresContainerImageIdentityStore(db)
-	assertRetirementLiveIdentityCount(t, ctx, reader, labelRef, 1)
-	assertRetirementLiveIdentityCount(t, ctx, reader, tagRef, 1)
+	assertRetirementLiveIdentityCount(t, ctx, db, labelRef, 1)
+	assertRetirementLiveIdentityCount(t, ctx, db, tagRef, 1)
 
 	generationB := "generation:5854:registry:b"
 	seedRetirementLiveScope(
@@ -202,8 +200,8 @@ func TestContainerImageIdentityRetirementProductionPathLive(t *testing.T) {
 	if _, err := handler.Handle(ctx, intent); err != nil {
 		t.Fatalf("incomplete identity pass: %v", err)
 	}
-	assertRetirementLiveIdentityCount(t, ctx, reader, labelRef, 1)
-	assertRetirementLiveIdentityCount(t, ctx, reader, tagRef, 1)
+	assertRetirementLiveIdentityCount(t, ctx, db, labelRef, 1)
+	assertRetirementLiveIdentityCount(t, ctx, db, tagRef, 1)
 
 	generationC := "generation:5854:registry:c"
 	seedRetirementLiveScope(
@@ -218,8 +216,8 @@ func TestContainerImageIdentityRetirementProductionPathLive(t *testing.T) {
 	if _, err := handler.Handle(ctx, intent); err != nil {
 		t.Fatalf("authoritative deletion identity pass: %v", err)
 	}
-	assertRetirementLiveIdentityCount(t, ctx, reader, labelRef, 1)
-	assertRetirementLiveIdentityCount(t, ctx, reader, tagRef, 0)
+	assertRetirementLiveIdentityCount(t, ctx, db, labelRef, 1)
+	assertRetirementLiveIdentityCount(t, ctx, db, tagRef, 0)
 }
 
 func seedRetirementLiveWorkItem(
@@ -433,21 +431,22 @@ func retirementLiveWarning(
 func assertRetirementLiveIdentityCount(
 	t *testing.T,
 	ctx context.Context,
-	store query.PostgresContainerImageIdentityStore,
+	db *sql.DB,
 	imageRef string,
 	want int,
 ) {
 	t.Helper()
 
-	rows, err := store.ListContainerImageIdentities(ctx, query.ContainerImageIdentityFilter{
-		ImageRef: imageRef,
-		Limit:    10,
-	})
-	if err != nil {
+	var got int
+	if err := db.QueryRowContext(
+		ctx,
+		`SELECT count(DISTINCT identity_id) FROM container_image_identity_current_supports WHERE image_ref = $1`,
+		imageRef,
+	).Scan(&got); err != nil {
 		t.Fatalf("read identity %q: %v", imageRef, err)
 	}
-	if got := len(rows); got != want {
-		t.Fatalf("identity %q count = %d, want %d; rows = %#v", imageRef, got, want, rows)
+	if got != want {
+		t.Fatalf("identity %q count = %d, want %d", imageRef, got, want)
 	}
 }
 

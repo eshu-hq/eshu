@@ -80,11 +80,11 @@ func TestTestOnlyPRsSkipProductionOnlyWorkflowFragments(t *testing.T) {
 		}
 	}
 
-	// Production Go edit under go/internal/query/ must still select all production PR gates.
-	prodQuery := []string{"go/internal/query/supply/chain/impact/store.go"}
-	plannedProd, err := PlanPRWorkflows(defs, prodQuery, false, "main", "full", nil)
+	// Production Go edits must still select all production PR gates.
+	prodCore := []string{"go/cmd/mock-github/main.go", "go/internal/reducer/intent.go"}
+	plannedProd, err := PlanPRWorkflows(defs, prodCore, false, "main", "full", nil)
 	if err != nil {
-		t.Fatalf("PlanPRWorkflows(prod query): %v", err)
+		t.Fatalf("PlanPRWorkflows(prod core): %v", err)
 	}
 	for _, want := range []string{
 		"build.yml",
@@ -206,8 +206,8 @@ func TestTestOnlyPRsSkipGoSecurityAndUnrelatedMCPFilters(t *testing.T) {
 	if mcpSelected([]string{"go/internal/query/supply/chain/impact/multi_support_parity_live_test.go"}) {
 		t.Error("mcp-schema-drift go_mcp unexpectedly selected unrelated _test.go-only PR")
 	}
-	if !mcpSelected([]string{"go/internal/query/toolcatalog/catalog_test.go"}) {
-		t.Error("mcp-schema-drift go_mcp must still select go/internal/query/toolcatalog/*_test.go")
+	if !mcpSelected([]string{"go/internal/apicontract/toolcatalog/catalog_test.go"}) {
+		t.Error("mcp-schema-drift go_mcp must still select go/internal/apicontract/toolcatalog/*_test.go")
 	}
 	if !mcpSelected([]string{"go/internal/query/store.go"}) {
 		t.Error("mcp-schema-drift go_mcp must still select production Go PR")

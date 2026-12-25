@@ -79,11 +79,6 @@ tests:
     class: postgres_ci
     reason: "#10823 disposable PostgreSQL 18 probe of the wait-free relationship retention batch against the real #10820 repository purge: a purge parked mid-flight (it deleted the generation's evidence rows and waits on a candidate row held by another session) makes the batch skip that generation as lock_busy without waiting and without a lock timeout, leave every row of it whole, and still sweep a disjoint generation, and the purge completes once the holder lets go"
     runner: live-postgres-readiness
-  - file: go/internal/storage/postgres/retention/relationships/served_contract_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "#10823 disposable PostgreSQL 18 served-contract and reopen-fingerprint proof: the real evidence drilldown handler over the real ContentReader read model answers 200 for the resolved_id of a retained generation and, after a sweep that deletes the swept generation's evidence, candidate, resolved_relationships and generation rows, answers the existing 404 (relationship evidence not found) byte for byte what an id that never existed answers; and backfill.ResolvedInputFingerprintSQL stays byte-equal before and after a populated relationshipretention.Sweep deleting orphan resolved rows while active rows touching the same repositories stay untouched"
-    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/retention/relationships/state_change_live_test.go
     tag: ~
     class: postgres_ci

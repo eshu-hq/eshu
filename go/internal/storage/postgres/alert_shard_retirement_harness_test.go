@@ -14,8 +14,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	supplychain "github.com/eshu-hq/eshu/go/internal/query/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/securityalert"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -26,13 +24,14 @@ import (
 // The #9019 shard-retirement live proofs drive the production paths a shard
 // scope goes through: the claim-fenced ingestion commit (the #7926 successor
 // guard included), the projector service with the real projector runtime and
-// queue, the reducer-owned reconciliation fact writer, and the query stores the
-// list, count, and inventory routes read. Only the provider and the reducer's
-// decision step are replaced, by literal alerts and decisions.
+// queue, the reducer-owned reconciliation fact writer, and direct SQL readbacks
+// over the active reconciliation rows in Postgres. Only the provider and the
+// reducer's decision step are replaced, by literal alerts and decisions.
 
 const (
-	shardLiveBaseScopeID = "security-alert:github-org:acme"
-	shardLiveProvider    = "github_dependabot"
+	shardLiveBaseScopeID            = "security-alert:github-org:acme"
+	shardLiveProvider               = "github_dependabot"
+	shardLiveReconciliationFactKind = "reducer_security_alert_reconciliation"
 )
 
 // shardLiveAlert is one provider alert of one repository.
@@ -233,48 +232,102 @@ func shardLiveReconcile(t *testing.T, ctx context.Context, database *sql.DB, g s
 	}
 }
 
-// shardLiveReads returns what the list, count, and inventory stores answer for
-// the provider-anchored read the routes run, paging both list and inventory
-// to the end.
+const shardLiveCurrentReconciliationsCTE = `
+WITH security_alert_current AS (
+  SELECT
+      fact.fact_id,
+      fact.payload,
+      ROW_NUMBER() OVER (
+        PARTITION BY
+          COALESCE(NULLIF(fact.payload->>'provider', ''), 'unknown'),
+          COALESCE(NULLIF(fact.payload->>'provider_alert_id', ''), NULLIF(fact.payload->>'provider_alert_number', ''), 'unknown'),
+          COALESCE(NULLIF(fact.payload->>'provider_repository_id', ''), NULLIF(fact.payload->>'scope_id', ''), NULLIF(fact.payload->>'repository_id', ''), 'unknown'),
+          COALESCE(NULLIF(fact.payload->>'package_id', ''), 'unknown'),
+          COALESCE(NULLIF(fact.payload->'cve_ids', 'null'::jsonb), '[]'::jsonb),
+          COALESCE(NULLIF(fact.payload->'ghsa_ids', 'null'::jsonb), '[]'::jsonb)
+        ORDER BY
+          fact.observed_at DESC,
+          fact.ingested_at DESC,
+          CASE fact.payload->>'reconciliation_status'
+            WHEN 'stale' THEN 50
+            WHEN 'matched' THEN 40
+            WHEN 'unmatched' THEN 30
+            WHEN 'fixed' THEN 20
+            WHEN 'dismissed' THEN 20
+            WHEN 'provider_only' THEN 0
+            ELSE 10
+          END DESC,
+          fact.fact_id DESC
+      ) AS security_alert_current_rank
+  FROM fact_records AS fact
+  JOIN ingestion_scopes AS scope
+    ON scope.scope_id = fact.scope_id
+   AND scope.active_generation_id = fact.generation_id
+  JOIN scope_generations AS generation
+    ON generation.scope_id = fact.scope_id
+   AND generation.generation_id = fact.generation_id
+  WHERE fact.fact_kind = $1
+    AND fact.is_tombstone = FALSE
+    AND fact.domain_family = 'reducer_derived'
+    AND generation.status = 'active'
+    AND fact.payload->>'provider' = $2
+)`
+
+// shardLiveReads returns the active reconciliation list, total count, and
+// per-repository inventory directly from Postgres core tables.
 func shardLiveReads(t *testing.T, ctx context.Context, database *sql.DB) (listed []string, counted int, inventory map[string]int) {
 	t.Helper()
-	store := alerts.NewPostgresStore(database)
-	after := ""
-	for {
-		rows, err := store.ListSecurityAlertReconciliations(ctx, supplychain.SecurityAlertReconciliationFilter{
-			Provider: shardLiveProvider, Limit: 200, AfterReconciliationID: after,
-		})
-		if err != nil {
-			t.Fatalf("list: %v", err)
-		}
-		for _, row := range rows {
-			listed = append(listed, row.ProviderAlert.RepositoryID)
-			after = row.ReconciliationID
-		}
-		if len(rows) < 200 {
-			break
-		}
-	}
-	aggregate := alerts.NewPostgresAggregateStore(database)
-	filter := supplychain.SecurityAlertReconciliationAggregateFilter{Provider: shardLiveProvider}
-	count, err := aggregate.CountSecurityAlertReconciliations(ctx, filter)
+	listRows, err := database.QueryContext(ctx, shardLiveCurrentReconciliationsCTE+`
+SELECT COALESCE(NULLIF(payload->>'provider_repository_id', ''), NULLIF(payload->>'repository_id', ''))
+FROM security_alert_current
+WHERE security_alert_current_rank = 1
+ORDER BY fact_id ASC`, shardLiveReconciliationFactKind, shardLiveProvider)
 	if err != nil {
-		t.Fatalf("count: %v", err)
+		t.Fatalf("list active reconciliations: %v", err)
 	}
+	defer func() { _ = listRows.Close() }()
+	for listRows.Next() {
+		var repositoryID string
+		if err := listRows.Scan(&repositoryID); err != nil {
+			t.Fatalf("scan listed reconciliation: %v", err)
+		}
+		listed = append(listed, repositoryID)
+	}
+	if err := listRows.Err(); err != nil {
+		t.Fatalf("iterate listed reconciliations: %v", err)
+	}
+
+	if err := database.QueryRowContext(ctx, shardLiveCurrentReconciliationsCTE+`
+SELECT COUNT(*)
+FROM security_alert_current
+WHERE security_alert_current_rank = 1`, shardLiveReconciliationFactKind, shardLiveProvider).Scan(&counted); err != nil {
+		t.Fatalf("count active reconciliations: %v", err)
+	}
+
+	invRows, err := database.QueryContext(ctx, shardLiveCurrentReconciliationsCTE+`
+SELECT COALESCE(NULLIF(payload->>'provider_repository_id', ''), NULLIF(payload->>'repository_id', '')) AS repo_id,
+       COUNT(*)
+FROM security_alert_current
+WHERE security_alert_current_rank = 1
+GROUP BY repo_id
+ORDER BY repo_id ASC`, shardLiveReconciliationFactKind, shardLiveProvider)
+	if err != nil {
+		t.Fatalf("inventory active reconciliations: %v", err)
+	}
+	defer func() { _ = invRows.Close() }()
 	inventory = map[string]int{}
-	for offset := 0; ; offset += 200 {
-		buckets, err := aggregate.SecurityAlertReconciliationInventory(ctx, filter, supplychain.SecurityAlertReconciliationInventoryByRepository, 200, offset)
-		if err != nil {
-			t.Fatalf("inventory: %v", err)
+	for invRows.Next() {
+		var repoID string
+		var count int
+		if err := invRows.Scan(&repoID, &count); err != nil {
+			t.Fatalf("scan inventory row: %v", err)
 		}
-		for _, bucket := range buckets {
-			inventory[bucket.Value] = bucket.Count
-		}
-		if len(buckets) < 200 {
-			break
-		}
+		inventory[repoID] = count
 	}
-	return listed, count.TotalReconciliations, inventory
+	if err := invRows.Err(); err != nil {
+		t.Fatalf("iterate inventory rows: %v", err)
+	}
+	return listed, counted, inventory
 }
 
 // shardLiveActive returns the scope's active generation id ("" for none).

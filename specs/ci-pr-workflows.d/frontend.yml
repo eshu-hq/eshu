@@ -81,7 +81,6 @@ workflows:
   - docker-compose.yaml
   - Dockerfile
   - go/cmd/mock-oidc-idp/**
-  - go/internal/oidclogin/**
   - scripts/run-auth-mcp-e2e.sh
   - scripts/auth-mcp-e2e-runtime.mjs
   - scripts/verify-auth-mcp-e2e-sensitivity.sh
@@ -94,9 +93,6 @@ workflows:
   - docker-compose.e2e.mutation.yaml
   - testdata/golden/auth-mcp-e2e-baseline.json
   - go/cmd/mock-github/**
-  - go/internal/oidcbearer/**
-  - go/internal/githublogin/**
-  - go/internal/query/**
   - specs/ci-pr-workflows.d/frontend.yml
   # Go module test files under go/ are never compiled or consumed by frontend checks.
   - '!go/**/*_test.go'

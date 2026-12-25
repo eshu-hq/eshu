@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
 )
 
 // TestCapture_TruthEnvelopeVerbatimAndExcerptDropped proves the captured

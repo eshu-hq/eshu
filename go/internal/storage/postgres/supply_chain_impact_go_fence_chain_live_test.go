@@ -14,7 +14,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/query"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
@@ -90,20 +89,54 @@ WHERE s.scope_id = $1 AND s.cve_id = $2`,
 	return count
 }
 
-// goFenceWinnersForCVE rebuilds the canonical winners and returns the API rows
-// for one CVE id, so the eshu-hq/eshu#10095 verdict assertions read exactly
-// what the API serves.
-func goFenceWinnersForCVE(c *convergence, cveID string) []query.SupplyChainImpactFindingRow {
+type goFenceWinnerReachability struct {
+	State  string `json:"state"`
+	Source string `json:"source"`
+}
+
+type goFenceWinnerRow struct {
+	FindingID           string                     `json:"finding_id"`
+	RuntimeReachability string                     `json:"runtime_reachability"`
+	Reachability        *goFenceWinnerReachability `json:"reachability"`
+}
+
+// goFenceWinnersForCVE rebuilds the canonical winners and returns the rows
+// for one CVE id directly from supply_chain_impact_canonical_winners.
+func goFenceWinnersForCVE(c *convergence, cveID string) []goFenceWinnerRow {
 	c.t.Helper()
 	if err := (postgres.SupplyChainImpactWinnersStore{DB: postgres.SQLDB{DB: c.db}}).RebuildAllWinners(c.ctx); err != nil {
 		c.t.Fatalf("rebuild winners: %v", err)
 	}
-	rows, err := query.NewPostgresSupplyChainImpactFindingStoreWithReadModel(c.db, true).ListSupplyChainImpactFindings(c.ctx,
-		query.SupplyChainImpactFindingFilter{CVEID: cveID, IncludeSuppressed: true, Limit: 10})
+	rows, err := c.db.QueryContext(c.ctx, `
+SELECT finding_id, payload
+FROM supply_chain_impact_canonical_winners
+WHERE cve_id = $1`, cveID)
 	if err != nil {
-		c.t.Fatalf("list findings: %v", err)
+		c.t.Fatalf("query winners: %v", err)
 	}
-	return rows
+	defer func() { _ = rows.Close() }()
+	var out []goFenceWinnerRow
+	for rows.Next() {
+		var (
+			findingID string
+			payload   []byte
+		)
+		if err := rows.Scan(&findingID, &payload); err != nil {
+			c.t.Fatalf("scan winner: %v", err)
+		}
+		var row goFenceWinnerRow
+		if err := json.Unmarshal(payload, &row); err != nil {
+			c.t.Fatalf("unmarshal winner payload: %v", err)
+		}
+		if row.FindingID == "" {
+			row.FindingID = findingID
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		c.t.Fatalf("iterate winners: %v", err)
+	}
+	return out
 }
 
 // goFenceWinnersTableCount counts the canonical winners rows for one CVE id:

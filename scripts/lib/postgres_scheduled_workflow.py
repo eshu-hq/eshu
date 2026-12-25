@@ -80,8 +80,6 @@ JOB_STEPS = {
         "Create fresh containerimage database", "Run containerimage proofs",
         "Create fresh container_image_retention database", "Run container_image_retention proofs",
         "Run disposable golden corpus residual proof",
-        "Run disposable query proofs",
-        "Create fresh admin database", "Run admin proofs",
         "Create fresh completion database", "Run completion proofs",
         "Create fresh reachability database", "Run reachability proofs", "Create fresh declarative_auth database", "Run declarative_auth proofs",
         "Run secret_lines proofs",
@@ -325,7 +323,6 @@ def verify_setup_steps(setup_steps: list[str]) -> None:
         " Check exact enrollment and negative cases",
         "        run: |",
         "          python3 scripts/test-postgres-scheduled-contract.py",
-        "          python3 scripts/test-postgres-scheduled-contract-disposable-query.py",
         "          python3 scripts/test-postgres-scheduled-workflow.py",
         "          python3 scripts/test-postgres-scheduled-runner.py",
         "          python3 scripts/test-postgres-scheduled-rerun.py",
@@ -407,7 +404,6 @@ FRESHNESS_SCALE_PREAMBLE = (
 )
 
 GROUP_EXTRA_ENVS: dict[str, tuple[tuple[str, str], ...]] = {
-    "admin": (("ESHU_ADMIN_REPLAY_FENCE_LIVE", '"1"'),),
     "aws_cloud": (("ESHU_AWS_CLOUD_STORE_PROOF_DISPOSABLE", "'1'"),),
     "clouddns": (("ESHU_CLOUD_DNS_STORE_PROOF_DISPOSABLE", "'1'"),),
     "cloudflare": (("ESHU_CLOUDFLARE_STORE_PROOF_DISPOSABLE", "'1'"),),

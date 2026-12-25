@@ -110,7 +110,10 @@ var goPackageSubcommands = map[string]struct{}{
 // #12612 raised this from 32 to 33: the restored heredoc-budget row runs
 // `go run ./internal/devcmd/heredoc-budget` (and its package test as the self-test), and
 // the row carries `go/internal/devcmd/heredoc-budget/**` as a trigger.
-const goPackageGateCount = 32
+// #13261 retired go-apilib, hot-cypher-source-coverage, and
+// ask-overlay-inventory-coverage with the query/ask/apilib surface, dropping
+// the count from 32 to 29.
+const goPackageGateCount = 29
 
 // argTrimCutset strips shell punctuation that can adhere to a token once a
 // command is split on whitespace: quotes, and the parentheses of a subshell.

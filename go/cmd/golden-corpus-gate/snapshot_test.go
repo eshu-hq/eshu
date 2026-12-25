@@ -4,12 +4,10 @@
 package main
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
-	"github.com/eshu-hq/eshu/go/internal/query/visualization"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/toolcatalog"
 	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 )
 
@@ -343,14 +341,6 @@ func TestGoldenSnapshotPinsServiceStoryVisualizationIdentityFields(t *testing.T)
 	nodes, ok := graph["nodes"].([]any)
 	if !ok || len(nodes) < 2 {
 		t.Fatalf("derive_visualization_packet source evidence nodes = %#v, want at least two observations", graph["nodes"])
-	}
-	packet := visualization.BuildServiceStoryPacket(source, nil)
-	body, err := json.Marshal(map[string]any{"visualization_packet": packet})
-	if err != nil {
-		t.Fatalf("json.Marshal() error = %v", err)
-	}
-	if finding := EvaluateQueryShape("mcp:derive_visualization_packet", shape, body); !finding.OK {
-		t.Fatalf("derive_visualization_packet golden shape failed: %s", finding.Detail)
 	}
 }
 

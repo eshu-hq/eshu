@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/apicontract"
 	"github.com/eshu-hq/eshu/go/internal/reportbundle"
 )
 
@@ -402,5 +403,29 @@ func TestRequestErrorWithoutURLNeverEchoesParseInput(t *testing.T) {
 	}
 	if strings.Contains(got.Error(), deadURL) {
 		t.Errorf("requestErrorWithoutURL() = %q repeats the request URL", got)
+	}
+}
+
+func TestEnvelopeHelpersHandleAPIContractTypes(t *testing.T) {
+	t.Parallel()
+
+	if got := envelopeProfile(apicontract.ResponseEnvelope{}); got != "" {
+		t.Fatalf("envelopeProfile(nil truth) = %q, want empty", got)
+	}
+	wantProfile := apicontract.ProfileLocalAuthoritative
+	env := apicontract.ResponseEnvelope{
+		Data:  map[string]any{"truncated": true},
+		Truth: &apicontract.TruthEnvelope{Profile: wantProfile},
+	}
+	if got := envelopeProfile(env); got != wantProfile {
+		t.Fatalf("envelopeProfile(populated) = %q, want %q", got, wantProfile)
+	}
+	if !observedTruncation(env) {
+		t.Fatal("observedTruncation(truncated=true) = false, want true")
+	}
+	for _, data := range []any{nil, []string{"not-a-map"}, map[string]any{"truncated": false}, map[string]any{"truncated": "true"}} {
+		if observedTruncation(apicontract.ResponseEnvelope{Data: data}) {
+			t.Fatalf("observedTruncation(%#v) = true, want false", data)
+		}
 	}
 }

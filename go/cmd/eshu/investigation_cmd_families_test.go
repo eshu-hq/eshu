@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	query "github.com/eshu-hq/eshu/go/internal/apicontract"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/packet"
 	"github.com/eshu-hq/eshu/go/internal/cli/investigation"
-	"github.com/eshu-hq/eshu/go/internal/query"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 )
 
 func runExportWithDeps(t *testing.T, args []string, deps investigation.Deps) (string, error) {
@@ -40,8 +40,8 @@ func TestInvestigationExportDeployableUnit(t *testing.T) {
 		FetchAdmissionDecisions: func(_ investigation.Client, params url.Values) (investigation.AdmissionDecisionsEnvelope, error) {
 			gotParams = params
 			env := investigation.AdmissionDecisionsEnvelope{Truth: &query.TruthEnvelope{Level: query.TruthLevelExact, Basis: query.TruthBasisAuthoritativeGraph, Freshness: query.TruthFreshness{State: query.FreshnessFresh}}}
-			env.Data.Decisions = []query.AdmissionDecisionResult{
-				{DecisionID: "d1", Domain: "deployable_unit_correlation", State: "admitted", ScopeID: "s1", GenerationID: "g1", AnchorKind: "repository", AnchorID: "repo-1", CandidateKind: "deployable_unit", CandidateID: "w1", CanonicalWrite: query.AdmissionDecisionCanonicalWrite{Written: true, TargetKind: "CORRELATES_DEPLOYABLE_UNIT", TargetID: "w1"}},
+			env.Data.Decisions = []packet.AdmissionDecisionResult{
+				{DecisionID: "d1", Domain: "deployable_unit_correlation", State: "admitted", ScopeID: "s1", GenerationID: "g1", AnchorKind: "repository", AnchorID: "repo-1", CandidateKind: "deployable_unit", CandidateID: "w1", CanonicalWrite: packet.AdmissionDecisionCanonicalWrite{Written: true, TargetKind: "CORRELATES_DEPLOYABLE_UNIT", TargetID: "w1"}},
 			}
 			return env, nil
 		},

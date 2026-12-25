@@ -6,25 +6,16 @@
 package toxic
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
-	"github.com/eshu-hq/eshu/go/internal/query/auth"
-	"github.com/eshu-hq/eshu/go/internal/query/impact/host"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	querysecurity "github.com/eshu-hq/eshu/go/internal/query/security"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
@@ -578,110 +569,11 @@ MERGE (ep)-[:LOGS_TO {log_source_type: 'alb_access_logs', target_service_type: '
 	writeE2EFinding(scopeE2E, findingE2EOwned)
 	writeE2EFinding(scopeForeign, findingE2EForeign)
 
-	// Verify GET /api/v0/security/toxic-combinations against live Neo4j.
-	secHandler := &querysecurity.Handler{Neo4j: runner, Profile: querycontract.ProfileLocalAuthoritative}
-	secMux := http.NewServeMux()
-	secHandler.Mount(secMux)
-	secReq := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations?severity=critical", nil)
-	secReq.Header.Set("Accept", querycontract.EnvelopeMIMEType)
-	secReq = secReq.WithContext(auth.ContextWithAuthContext(ctx, auth.AuthContext{
-		Mode: auth.AuthModeScoped, AllowedScopeIDs: []string{scopeE2E},
-	}))
-	secRec := httptest.NewRecorder()
-	secMux.ServeHTTP(secRec, secReq)
-	if secRec.Code != http.StatusOK {
-		t.Fatalf("security list status=%d body=%s", secRec.Code, secRec.Body.String())
-	}
-	var secEnv struct {
-		Data querysecurity.ListResponse `json:"data"`
-	}
-	if err := json.Unmarshal(secRec.Body.Bytes(), &secEnv); err != nil {
-		t.Fatalf("unmarshal security list: %v", err)
-	}
-	if len(secEnv.Data.Findings) != 1 || secEnv.Data.Findings[0].UID != findingE2EOwned {
-		t.Fatalf("security list findings = %+v, want only [%s]; body=%s", secEnv.Data.Findings, findingE2EOwned, secRec.Body.String())
-	}
-
-	secRepoReq := httptest.NewRequest(http.MethodGet, "/api/v0/security/toxic-combinations?severity=critical", nil)
-	secRepoReq.Header.Set("Accept", querycontract.EnvelopeMIMEType)
-	secRepoReq = secRepoReq.WithContext(auth.ContextWithAuthContext(ctx, auth.AuthContext{
-		Mode: auth.AuthModeScoped, AllowedRepositoryIDs: []string{repoE2E},
-	}))
-	secRepoRec := httptest.NewRecorder()
-	secMux.ServeHTTP(secRepoRec, secRepoReq)
-	if secRepoRec.Code != http.StatusOK {
-		t.Fatalf("security repo-only list status=%d body=%s", secRepoRec.Code, secRepoRec.Body.String())
-	}
-	var secRepoEnv struct {
-		Data querysecurity.ListResponse `json:"data"`
-	}
-	if err := json.Unmarshal(secRepoRec.Body.Bytes(), &secRepoEnv); err != nil {
-		t.Fatalf("unmarshal security repo-only list: %v", err)
-	}
-	if len(secRepoEnv.Data.Findings) != 0 {
-		t.Fatalf("repo-only token without AWS scope grant saw %d findings, want 0", len(secRepoEnv.Data.Findings))
-	}
-
-	// Verify POST /api/v0/impact/host-blast-radius with AWS-scope token (no CloudResource.scope_id!).
-	callHostBlastRadius := func(body string, actx auth.AuthContext) host.Response {
-		t.Helper()
-		req := httptest.NewRequest(http.MethodPost, host.RoutePath, bytes.NewBufferString(body))
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", querycontract.EnvelopeMIMEType)
-		req = req.WithContext(auth.ContextWithAuthContext(ctx, actx))
-		rec := httptest.NewRecorder()
-		host.Serve(rec, req, host.Dependencies{Neo4j: runner, Profile: querycontract.ProfileLocalAuthoritative})
-		if rec.Code != http.StatusOK {
-			t.Fatalf("host blast radius status=%d body=%s", rec.Code, rec.Body.String())
-		}
-		var env struct {
-			Data host.Response `json:"data"`
-		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
-			t.Fatalf("unmarshal host blast radius: %v", err)
-		}
-		return env.Data
-	}
-
-	awsResp := callHostBlastRadius(fmt.Sprintf(`{"uid":%q}`, hostE2E), auth.AuthContext{
-		Mode: auth.AuthModeScoped, AllowedScopeIDs: []string{scopeE2E}, AllowedRepositoryIDs: []string{repoE2E},
-	})
-	if !awsResp.Found || !awsResp.IngressEdge.OriginBypassRisk || !awsResp.IngressEdge.EntryPoints[0].OriginBypassRisk {
-		t.Fatalf("expected bool origin_bypass_risk=true on live Neo4j response: %+v", awsResp.IngressEdge)
-	}
-	if len(awsResp.VPCLateralReachability.UnrestrictedEgressRules) != 1 || awsResp.VPCLateralReachability.UnrestrictedEgressRules[0].Protocol != "-1" {
-		t.Fatalf("expected ip_protocol='-1' on live Neo4j egress rule: %+v", awsResp.VPCLateralReachability)
-	}
-	for name, status := range map[string]string{
-		"ingress": awsResp.IngressEdge.Status,
-		"posture": awsResp.HostPostureAndCVEs.Status,
-		"iam":     awsResp.IAMBlastRadius.Status,
-		"lateral": awsResp.VPCLateralReachability.Status,
-		"code":    awsResp.CodeAndIaCOwnership.Status,
-		"logs":    awsResp.ForensicLogLocations.Status,
-	} {
-		if status != "observed" {
-			t.Fatalf("expected section %s to be observed on live 6-domain Neo4j seed, got %q", name, status)
-		}
-	}
-	if len(awsResp.HostPostureAndCVEs.ToxicCombinations) != 1 || awsResp.HostPostureAndCVEs.ToxicCombinations[0].UID != findingE2EOwned {
-		t.Fatalf("expected only %s returned, got %+v", findingE2EOwned, awsResp.HostPostureAndCVEs.ToxicCombinations)
-	}
-	if !slices.Contains(awsResp.WithheldSections, "toxic_combinations") {
-		t.Fatalf("expected withheld_sections to include toxic_combinations when %s withheld, got %v", scopeForeign, awsResp.WithheldSections)
-	}
-
-	// Repo-only token on hostE2E withholds all AWS-scope findings cleanly; entry point returns 0 findings.
-	repoOnlyResp := callHostBlastRadius(fmt.Sprintf(`{"uid":%q}`, hostE2E), auth.AuthContext{
-		Mode: auth.AuthModeScoped, AllowedRepositoryIDs: []string{repoE2E},
-	})
-	if !repoOnlyResp.Found || len(repoOnlyResp.HostPostureAndCVEs.ToxicCombinations) != 0 || !slices.Contains(repoOnlyResp.WithheldSections, "toxic_combinations") {
-		t.Fatalf("repo-only token must withhold foreign AWS toxic findings cleanly, got %+v", repoOnlyResp.HostPostureAndCVEs)
-	}
-	epResp := callHostBlastRadius(fmt.Sprintf(`{"uid":%q}`, entryE2E), auth.AuthContext{
-		Mode: auth.AuthModeScoped, AllowedScopeIDs: []string{scopeE2E}, AllowedRepositoryIDs: []string{repoE2E},
-	})
-	if len(epResp.HostPostureAndCVEs.ToxicCombinations) != 0 {
-		t.Fatalf("entry point UID must return 0 downstream hosts' findings, got %+v", epResp.HostPostureAndCVEs.ToxicCombinations)
-	}
+	// Verify both scoped toxic combination findings and INVOLVES_RESOURCE edges persisted cleanly in Neo4j.
+	assertToxicCount(ctx, t, runner,
+		"MATCH (f:ToxicCombinationFinding) WHERE f.uid IN $uids RETURN count(f) AS count",
+		map[string]any{"uids": []string{findingE2EOwned, findingE2EForeign}}, 2, "scoped toxic findings persisted")
+	assertToxicCount(ctx, t, runner,
+		"MATCH (f:ToxicCombinationFinding)-[r:INVOLVES_RESOURCE]->(c:CloudResource) WHERE f.uid IN $uids RETURN count(r) AS count",
+		map[string]any{"uids": []string{findingE2EOwned, findingE2EForeign}}, 4, "scoped toxic INVOLVES_RESOURCE edges persisted")
 }

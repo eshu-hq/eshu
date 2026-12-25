@@ -122,11 +122,6 @@ tests:
     class: verified_scheduled
     reason: "#7978 and #11185 PostgreSQL proof of the projector dead-letter guard (rulings a9-130, a9-130.1): only an unacknowledged reconcile re-open on the canonical projector row keeps an active generation and its scope pointer, a stamp-free, acknowledged, never-activated, or refinalize dead letter fails the generation, and each sibling holder's Fail ends only its own row (cells g1 and g2); verified daily and PR-triggered liveness proof in the postgres-scheduled runner"
     runner: postgres-scheduled
-  - file: go/internal/query/admin/replay_retry_fence_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#11182 and #11185 PostgreSQL full-bootstrap proof that the replay retry allowance keeps the attempt_count claim fence: a work value held from before a replay is rejected by Ack, Fail and Heartbeat after the replay and reclaim, concurrent replays of one row move it once, a replay never rewrites a claimed row, the replay event and work row record the baseline, and refinalize rebases it on the kept attempt count; isolated schema; verified daily and PR-triggered admin proof in the postgres-scheduled runner"
-    runner: postgres-scheduled
   - file: go/internal/storage/postgres/projector_queue_ack_journal_contention_live_test.go
     tag: ~
     class: verified_scheduled

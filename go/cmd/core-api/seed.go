@@ -17,8 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/core/auth"
-	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/core/bootstrapauth"
 	"github.com/eshu-hq/eshu/go/internal/secretcrypto"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -58,13 +57,13 @@ func SeedCoreAdminBootstrap(
 	getenv func(string) string,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-	auditAppender query.GovernanceAuditAppender,
+	auditAppender bootstrapauth.GovernanceAuditAppender,
 ) error {
 	tracer := otel.Tracer(telemetry.DefaultSignalName)
 	ctx, span := tracer.Start(ctx, "auth.bootstrap_seed")
 	defer span.End()
 
-	mode, err := auth.LoadBootstrapMode(getenv)
+	mode, err := bootstrapauth.LoadBootstrapMode(getenv)
 	if err != nil {
 		return finishCoreBootstrapSeed(ctx, span, instruments, logger, auditAppender, "error", err)
 	}
@@ -86,13 +85,13 @@ func SeedCoreAdminBootstrap(
 		return finishCoreBootstrapSeed(ctx, span, instruments, logger, auditAppender, outcome, err)
 	}
 	switch mode {
-	case auth.BootstrapModeSSOOnly, auth.BootstrapModeDisabled:
+	case bootstrapauth.BootstrapModeSSOOnly, bootstrapauth.BootstrapModeDisabled:
 		if logger != nil {
 			logger.Info("local admin bootstrap seeding skipped",
 				telemetry.EventAttr("auth.bootstrap_seed.skipped"), slog.String("mode", mode))
 		}
 		return finishCoreBootstrapSeed(ctx, span, instruments, logger, auditAppender, "skipped_"+mode, nil)
-	case auth.BootstrapModeGenerated:
+	case bootstrapauth.BootstrapModeGenerated:
 		outcome, err := seedCoreBootstrapAdminGenerated(ctx, store, getenv, now, logger, instruments, auditAppender)
 		return finishCoreBootstrapSeed(ctx, span, instruments, logger, auditAppender, outcome, err)
 	default:
@@ -147,7 +146,7 @@ func seedCoreBootstrapAdminGenerated(
 	now time.Time,
 	logger *slog.Logger,
 	instruments *telemetry.Instruments,
-	auditAppender query.GovernanceAuditAppender,
+	auditAppender bootstrapauth.GovernanceAuditAppender,
 ) (string, error) {
 	exists, err := store.HasBootstrappedLocalIdentity(ctx)
 	if err != nil {
@@ -202,7 +201,7 @@ func seedCoreBootstrapAdminGenerated(
 		TenantID:         pgstatus.BootstrapAdminTenantID,
 		WorkspaceID:      pgstatus.BootstrapAdminWorkspaceID,
 		SubjectIDHash:    record.SubjectIDHash,
-		UsernameHash:     query.IdentityHash(username),
+		UsernameHash:     bootstrapauth.IdentityHash(username),
 		SealedCredential: sealed,
 		KeyID:            keyID,
 		GeneratedAt:      now,
@@ -241,7 +240,7 @@ func finishCoreBootstrapSeed(
 	span trace.Span,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-	auditAppender query.GovernanceAuditAppender,
+	auditAppender bootstrapauth.GovernanceAuditAppender,
 	outcome string,
 	err error,
 ) error {
@@ -278,15 +277,15 @@ func newCoreBootstrapLocalIdentityRecord(
 		TenantID:               pgstatus.BootstrapAdminTenantID,
 		WorkspaceID:            pgstatus.BootstrapAdminWorkspaceID,
 		UserID:                 userID,
-		SubjectIDHash:          query.IdentityHash(username),
-		ProfileHandleHash:      query.IdentityHash(username),
+		SubjectIDHash:          bootstrapauth.IdentityHash(username),
+		ProfileHandleHash:      bootstrapauth.IdentityHash(username),
 		PasswordHash:           passwordHash,
 		PasswordAlgorithm:      "bcrypt",
-		PasswordParametersHash: query.IdentityHash("bcrypt"),
+		PasswordParametersHash: bootstrapauth.IdentityHash("bcrypt"),
 		MFAFactorID:            factorID,
 		MFAFactorKind:          coreBootstrapAdminMFAFactorKind,
 		RecoveryCodeHashes:     recoveryCodeHashes,
-		PolicyRevisionHash:     query.IdentityHash(pgstatus.BootstrapAdminTenantID + ":" + pgstatus.BootstrapAdminWorkspaceID),
+		PolicyRevisionHash:     bootstrapauth.IdentityHash(pgstatus.BootstrapAdminTenantID + ":" + pgstatus.BootstrapAdminWorkspaceID),
 		CreatedAt:              now,
 		MustChangePassword:     mustChangePassword,
 	}
@@ -296,26 +295,26 @@ func newCoreBootstrapLocalIdentityRecord(
 // ESHU_ADMIN_PASSWORD/ESHU_ADMIN_PASSWORD_FILE (file takes precedence).
 // ok is true only when both a username and a password resolved.
 func adminCredentialFromCoreEnv(getenv func(string) string) (username, password string, ok bool) {
-	username = auth.EnvOrEmpty(getenv, coreAdminUsernameEnv)
-	if path := auth.EnvOrEmpty(getenv, coreAdminPasswordFileEnv); path != "" {
+	username = bootstrapauth.EnvOrEmpty(getenv, coreAdminUsernameEnv)
+	if path := bootstrapauth.EnvOrEmpty(getenv, coreAdminPasswordFileEnv); path != "" {
 		if data, err := os.ReadFile(path); err == nil { // #nosec G304 -- path is operator-controlled via env, not request input
 			password = strings.TrimSpace(string(data))
 		}
 	} else {
-		password = auth.EnvOrEmpty(getenv, coreAdminPasswordEnv)
+		password = bootstrapauth.EnvOrEmpty(getenv, coreAdminPasswordEnv)
 	}
 	return username, password, username != "" && password != ""
 }
 
 // generateCoreBootstrapSecret returns a fresh crypto/rand base64url secret
-// of n raw bytes plus its query.IdentityHash.
+// of n raw bytes plus its bootstrapauth.IdentityHash.
 func generateCoreBootstrapSecret(n int) (secret, hash string, err error) {
 	buf := make([]byte, n)
 	if _, err := rand.Read(buf); err != nil {
 		return "", "", fmt.Errorf("generate bootstrap secret: %w", err)
 	}
 	secret = base64.RawURLEncoding.EncodeToString(buf)
-	return secret, query.IdentityHash(secret), nil
+	return secret, bootstrapauth.IdentityHash(secret), nil
 }
 
 func newCoreBootstrapID() string {

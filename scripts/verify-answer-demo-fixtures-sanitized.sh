@@ -30,11 +30,6 @@ targets=(
 	"apps/console/prototype"
 	"go/internal/parser/hcl"
 	"go/internal/parser/rust"
-	# go/internal/query is a whole-directory target since the #7803 sweep
-	# cleaned its environment tokens in comments (#7803 batch 2); the two
-	# former file targets and the old service/visualization subtrees stay
-	# covered without a path exception.
-	"go/internal/query"
 )
 
 pattern='api-node-|/Users/|TF__[A-Z]{2}\b|@[[:lower:]]{3}/|'"${PRIVATE_IDENTIFIER_PATTERN}"

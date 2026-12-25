@@ -53,10 +53,6 @@ tests:
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/query/supply/chain/impact/findings_protected_target_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "#9299 provisional protected-target proof de-enrolled from the readiness plan under drift-gate option A (PR #9544 steer 6530394665); always skips until #9468 opens the finding-authority gate so de-enrollment loses zero signal, local run skips clean in 0.00s — re-enroll post-refit when #9468 lands"
   - file: go/internal/storage/postgres/control_scanner_discovery_plan_live_test.go
     tag: ~
     class: scheduled
@@ -210,30 +206,15 @@ tests:
     class: verified_scheduled
     reason: "#12231: postgres-scheduled kubernetes_objects group; proves the live Kubernetes topology bridge CrossScopeStore reads only active-generation, non-tombstoned aws_resource facts and dns_records_current rows of the requested types, matches load balancers by case-folded DNS name, and keeps the aws_resource target-key GIN and DNS name/alias index plans on live PostgreSQL 18"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/kubernetes/live_objects_read_plans_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12232: postgres-scheduled kubernetes_objects group; proves the shipped list, keyset page, topology anchor, and grouped summary SQL over kubernetes_live_objects_current plans on the 466/471 indexes (browse, labels and image_refs GIN, environment browse, node_name, service_account, name trigram, object_id, pkey repo binding) with no sequential scan under bound-value plans, plus grant isolation, gap-free keyset paging, the kept unbound summary bucket with MAX(observed_at), and exact repo-binding pairs on live PostgreSQL 18"
-    runner: postgres-scheduled
   - file: go/internal/storage/postgres/observabilityassets/store_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#12235: postgres-scheduled observability_assets group; proves migration 474 observability_assets_current fencing-guarded upsert, replay idempotency, complete-generation stale-row pruning, partial-never-prunes, ON DELETE CASCADE, and indexed EXPLAIN (ANALYZE, BUFFERS) plans on live PostgreSQL 18"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/observabilityassets/read_plans_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12237: postgres-scheduled observability_assets group; proves the shipped BuildListAssetsQuery and BuildLookupAssetsQuery SQL over observability_assets_current plans on the migration 474 browse, state/severity, service_name, namespace, trigram, and primary-key indexes with zero sequential scans on live PostgreSQL 18"
-    runner: postgres-scheduled
   - file: go/internal/storage/postgres/pagerdutyentities/store_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#12235: postgres-scheduled pagerduty_entities group; proves migration 474 pagerduty_entities_current and incidents_current fencing-guarded upsert, replay idempotency, complete-generation stale-row pruning, ON DELETE CASCADE, and indexed EXPLAIN (ANALYZE, BUFFERS) plans on live PostgreSQL 18"
-    runner: postgres-scheduled
-  - file: go/internal/storage/postgres/pagerdutyentities/read_plans_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12237: postgres-scheduled pagerduty_entities group; proves the shipped BuildListPagerDutyEntitiesQuery and BuildListIncidentsQuery SQL over pagerduty_entities_current and incidents_current plans on the migration 474/480 browse, team GIN, service, scope, and provider/status indexes with zero sequential scans on live PostgreSQL 18"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/observabilityassets/store_zero_refresh_live_test.go
     tag: ~
@@ -280,21 +261,6 @@ tests:
     class: verified_scheduled
     reason: "#12257: postgres-scheduled supply_readmodel group; proves migration 497 sbom_components_current, security_scanning_alerts_current, cicd_runs_current, and cicd_deployments_current fencing-guarded upserts, identical-replay convergence, per-document SBOM prune, tombstoned sbom.document retraction under its fence, superseded late retries, stale-token skips, fenced tombstones, in-place scanning alert state change with no raw-secret column, deployment-only CI/CD generations, and concurrent same-scope SBOM writers serialized on the scope advisory lock with no deadlock and newest-generation, highest-token convergence in both forced commit orders, on live PostgreSQL 18"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/supply/readmodel/plans_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12257: postgres-scheduled supply_readmodel group; proves every migration 497 read-model filter shape plans on its named index with no sequential scan under EXPLAIN (ANALYZE, BUFFERS) over 20000 rows per table across 40 scopes, and that every non-primary-key index pg_indexes reports on the four tables (24) has a passing plan case, on live PostgreSQL 18"
-    runner: postgres-scheduled
-  - file: go/internal/storage/postgres/supply/readmodel/cicd_coverage_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12974: postgres-scheduled supply_readmodel group; proves the empty list_ci_cd_deployments coverage probe finds an anchor's cicd_runs_current scopes, reports only active non-tombstoned deployment_permission_denied/deployments_truncated ci.warning facts on those scopes' active generations, honors the caller grant, and plans without a sequential scan over 20000 runs and 4000 warnings, on live PostgreSQL 18"
-    runner: postgres-scheduled
-  - file: go/internal/storage/postgres/supply/readmodel/posture_tenant_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12259: postgres-scheduled supply_readmodel group; proves service-story posture SQL (Dependabot reconciliation top-level keys, active-generation deduplicated CVE/KEV/reachability via severity_bucket and backfill readiness, metadata-only secret scanning, exact counts + truncated flags, OR grants) and SBOM cross-tenant repository_ids/workload_ids array intersection on live PostgreSQL 18"
-    runner: postgres-scheduled
   - file: go/internal/storage/postgres/cloudflare/store_live_test.go
     tag: ~
     class: verified_scheduled
@@ -324,11 +290,6 @@ tests:
     tag: ~
     class: verified_scheduled
     reason: "#12307: postgres-scheduled tfstate group; proves CrossStackStore real collector/terraformstate producer facts with snapshot lineage lateral joins, redacted tag/remote_state safety plus HCL fallback, tombstone ARN filtering, multi-scope keyset pagination, and EXPLAIN (ANALYZE, BUFFERS) index anchoring (zero Seq Scan under auto and force_generic_plan) on live PostgreSQL 18 (measured 6.09s test, 7.441s package under -race)"
-    runner: postgres-scheduled
-  - file: go/internal/query/resource_list_stage_profile_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12489 disposable PostgreSQL 18 stage profile of GET /api/v0/cloud/resources on a 60,000-resource corpus: EXPLAIN (ANALYZE, BUFFERS) bounds on owner-ledger page selection (probe loops, root buffers) and Postgres enrichment (root buffers, at most one scope-generation index probe, no JIT) for unfiltered, provider, provider+type, and scoped variants; fails on the pre-#12489 query shapes (measured 18.6s test locally); runs in postgres-scheduled disposable_query group"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/shared_projection_lease_release_queue_live_test.go
     tag: ~
@@ -370,20 +331,10 @@ tests:
     class: verified_scheduled
     reason: "#12262: postgres-scheduled vault_readmodel group; proves migration 501 vault_inventory_current fenced upserts, identical-replay convergence, complete-snapshot prune, a superseded late retry, a partial generation that never prunes, a stale-token skip, a fenced tombstone delete, and two concurrent same-scope writers converging on the higher token (3 tests), on live PostgreSQL"
     runner: postgres-scheduled
-  - file: go/internal/storage/postgres/vault/readmodel/plans_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12262, #12264: postgres-scheduled vault_readmodel group; proves write statements use vault_inventory_current_pkey, all six secondary indexes serve their filter shapes, and all seven Wave 3 reader query shapes (scope keyset, cluster/namespace/kind, role_name, policy_name, kv_path, capabilities GIN, and scope-bound join PK lookup) use their target indexes with sequential scans enabled over 20000 rows across 40 scopes on live PostgreSQL"
-    runner: postgres-scheduled
   - file: go/internal/storage/postgres/workitem/readmodel/store_live_test.go
     tag: ~
     class: verified_scheduled
     reason: "#12262: postgres-scheduled workitem_readmodel group; proves migration 501 work_items_current fenced upserts, identical-replay convergence, a newer generation replacing a row without pruning issues it did not carry, a superseded late retry, a stale-token skip, a fenced tombstone delete, and two concurrent same-scope writers converging on the higher token (3 tests), on live PostgreSQL"
-    runner: postgres-scheduled
-  - file: go/internal/storage/postgres/workitem/readmodel/plans_live_test.go
-    tag: ~
-    class: verified_scheduled
-    reason: "#12262, #12263, #12264: postgres-scheduled workitem_readmodel group; proves write statements use work_items_current_pkey, all eleven secondary indexes (including 503 external_links GIN) serve their filter shapes, and all seven Wave 3 reader query shapes (detail by key, scoped detail, project/status, epic_key, labels GIN, scoped linked_repository_ids overlap GIN, and FTS websearch_to_tsquery) use their target indexes with sequential scans enabled over 20000 rows across 40 scopes on live PostgreSQL"
     runner: postgres-scheduled
   - file: go/internal/storage/postgres/nvd_baseline_undrained_generation_index_live_test.go
     tag: ~

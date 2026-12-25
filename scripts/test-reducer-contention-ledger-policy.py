@@ -11,7 +11,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parent.parent
-TARGET = "go/internal/query/service_story_target_support_live_test.go"
+TARGET = "go/internal/storage/postgres/readiness/wait/store_live_test.go"
 
 
 def promoted_ledger() -> str:

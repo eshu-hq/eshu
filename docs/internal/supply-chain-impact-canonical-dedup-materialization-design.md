@@ -2,7 +2,7 @@
 
 Status: proposed (design / plan)
 Issue: follow-up to #3389 (supply-chain read endpoints at scale), endpoint 2
-Owner surfaces: `go/internal/reducer`, `go/internal/query`,
+Owner surfaces: `go/internal/reducer`, go/internal/query,
 `go/internal/storage/postgres`, `schema/data-plane/postgres`
 
 ## 1. Problem (measured)
@@ -198,7 +198,7 @@ New pieces:
   - `fresh` when the canonical materialization backlog for the relevant scopes
     is drained,
   - `building`/`stale` with cause `reducer_backlog` (existing cause vocabulary,
-    `go/internal/query/querycontract/freshness.go`) when dirty keys are pending.
+    `go/internal/apicontract/freshness.go`) when dirty keys are pending.
 - `truth.level`/`truth.basis` stay `semantic_facts`/derived as today — the
   winner is still reducer-derived; we are not inventing new truth, only
   precomputing the selection the read already made.

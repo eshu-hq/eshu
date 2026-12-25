@@ -17,13 +17,13 @@ flowchart LR
   A["Collector-indexed\nfile content"] --> B["AnalyzeContext / Analyze\n(analyzer.go, references.go, compose.go)"]
   B --> C["[]Row\nReachability + Finding"]
   C --> D["CleanupRows\noperator filter"]
-  D --> E["Cleanup-truth handler\ninternal/query/iac"]
+  D --> E["Cleanup-truth handler\neshu-api"]
 ```
 
 `AnalyzeContext` is called from `MaterializeIaCReachability` in
 `internal/storage/postgres` after pre-filtering candidate files with
 `RelevantFile`. `Analyze` delegates to `AnalyzeContext(context.Background(), ...)`.
-`StreamAnalyzer` is used by the dead-IaC content fallback in `internal/query/iac`
+`StreamAnalyzer` is used by the dead-IaC content fallback (moved to `eshu-api`)
 to classify batched file loads without retaining raw `File.Content` strings
 across batches.
 
@@ -113,7 +113,7 @@ No ESHU-internal packages are imported.
 ## Telemetry
 
 This package does not emit metrics, spans, or structured logs. The
-cleanup-truth handler in `internal/query/iac` and `MaterializeIaCReachability`
+cleanup-truth handler (moved to `eshu-api`) and `MaterializeIaCReachability`
 in `internal/storage/postgres` own call-site instrumentation.
 
 ## Operational notes

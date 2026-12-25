@@ -9,8 +9,8 @@ import (
 	"encoding/hex"
 	"fmt"
 
+	querycodedivergence "github.com/eshu-hq/eshu/go/internal/codedivergence"
 	"github.com/eshu-hq/eshu/go/internal/correlation/model"
-	querycodedivergence "github.com/eshu-hq/eshu/go/internal/query/codedivergence"
 )
 
 // ReasonSimilarityBelowThreshold counts candidate pairs the exact-Jaccard

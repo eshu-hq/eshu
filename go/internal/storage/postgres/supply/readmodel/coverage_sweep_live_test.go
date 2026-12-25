@@ -91,10 +91,6 @@ func TestScanningAlertSweepSafetyMatrixLive(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("query and posture coverage isolation live", func(t *testing.T) {
-		verifyScanningAlertCoverageQueryAndPostureLive(ctx, t, db, store)
-	})
 }
 
 // TestScanningAlertSweepEmptyCompleteGenerationLive proves the store-level

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/core/auth"
+	"github.com/eshu-hq/eshu/go/internal/core/bootstrapauth"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -118,30 +118,21 @@ func noDEKGetenv(mode, username, password string) func(string) string {
 	}
 }
 
-// TestStartupCompositionNoDEKDegraded pins the eshu#11713 startup contract at
-// the layer that composes it (serveFullAPI calls auth.BuildWiring at main.go
-// wiring time, then SeedCoreAdminBootstrap at seed time): sso-only and
-// disabled deployments start without a DEK with skips, and generated mode
-// with an existing identity also starts without sealing anything new.
+// TestStartupCompositionNoDEKDegraded pins the eshu#11713 startup contract:
+// sso-only and disabled deployments start without a DEK with skips, and
+// generated mode with an existing identity also starts without sealing
+// anything new.
 func TestStartupCompositionNoDEKDegraded(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []string{auth.BootstrapModeSSOOnly, auth.BootstrapModeDisabled} {
+	for _, mode := range []string{bootstrapauth.BootstrapModeSSOOnly, bootstrapauth.BootstrapModeDisabled} {
 		getenv := noDEKGetenv(mode, "", "")
-		wiring, err := auth.BuildWiring(auth.Deps{Getenv: getenv})
-		if err != nil || wiring == nil {
-			t.Fatalf("mode %s: BuildWiring err = %v, want a wiring", mode, err)
-		}
 		if err := SeedCoreAdminBootstrap(context.Background(), &seedStubDB{}, getenv, nil, nil, nil); err != nil {
 			t.Fatalf("mode %s: seed without DEK err = %v, want skip", mode, err)
 		}
 	}
 
 	// Generated mode with an existing identity: no DEK needed, nothing sealed.
-	getenv := noDEKGetenv(auth.BootstrapModeGenerated, "", "")
-	wiring, err := auth.BuildWiring(auth.Deps{Getenv: getenv})
-	if err != nil || wiring == nil {
-		t.Fatalf("generated+existing: BuildWiring err = %v, want a wiring", err)
-	}
+	getenv := noDEKGetenv(bootstrapauth.BootstrapModeGenerated, "", "")
 	stub := &seedStubDB{count: 1}
 	if err := SeedCoreAdminBootstrap(context.Background(), stub, getenv, nil, nil, nil); err != nil {
 		t.Fatalf("generated+existing without DEK err = %v, want sealed_existing", err)
@@ -154,12 +145,8 @@ func TestStartupCompositionNoDEKDegraded(t *testing.T) {
 // data-encryption key.
 func TestStartupCompositionGeneratedFreshRequiresDEK(t *testing.T) {
 	t.Parallel()
-	getenv := noDEKGetenv(auth.BootstrapModeGenerated, "", "")
-	wiring, err := auth.BuildWiring(auth.Deps{Getenv: getenv})
-	if err != nil || wiring == nil {
-		t.Fatalf("BuildWiring err = %v, want a wiring (startup fails at seed, not wiring)", err)
-	}
-	err = SeedCoreAdminBootstrap(context.Background(), &seedStubDB{count: 0}, getenv, nil, nil, nil)
+	getenv := noDEKGetenv(bootstrapauth.BootstrapModeGenerated, "", "")
+	err := SeedCoreAdminBootstrap(context.Background(), &seedStubDB{count: 0}, getenv, nil, nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "requires a configured data-encryption key") {
 		t.Fatalf("generated+fresh without DEK err = %v, want requires-a-configured-data-encryption-key", err)
 	}
@@ -173,11 +160,7 @@ func TestStartupCompositionEnvSeededNoDEK(t *testing.T) {
 	previousBannerWriter := coreBootstrapBannerWriter
 	coreBootstrapBannerWriter = io.Discard
 	t.Cleanup(func() { coreBootstrapBannerWriter = previousBannerWriter })
-	getenv := noDEKGetenv(auth.BootstrapModeGenerated, "admin", "operator-supplied-password")
-	wiring, err := auth.BuildWiring(auth.Deps{Getenv: getenv})
-	if err != nil || wiring == nil {
-		t.Fatalf("BuildWiring err = %v, want a wiring", err)
-	}
+	getenv := noDEKGetenv(bootstrapauth.BootstrapModeGenerated, "admin", "operator-supplied-password")
 	stub := &seedStubDB{count: 0}
 	if err := SeedCoreAdminBootstrap(context.Background(), stub, getenv, nil, nil, nil); err != nil {
 		t.Fatalf("env-seeded without DEK err = %v, want nil", err)

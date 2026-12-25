@@ -343,7 +343,7 @@ function-append site.
 - Standard library only for non-tree-sitter adapters
 
 The parser package does not import `internal/projector`, `internal/reducer`,
-`internal/storage`, `internal/query`, or `internal/collector`.
+`internal/storage`, or `internal/collector`.
 
 ## Telemetry
 

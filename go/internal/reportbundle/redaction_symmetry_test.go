@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
 )
 
 // This file is the other half of the egress canary in

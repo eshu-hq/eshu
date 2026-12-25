@@ -72,7 +72,8 @@ metrics, spans, and structured logs.
   session (#6459); both need an `ActorIDHash` or `ServicePrincipalID`, and an
   emitter that has neither records `anonymous` instead. One credential maps
   to one class on every event (#6566): `actorClassForAuth` in
-  `internal/query/auth_audit.go` is the single mapping behind route denials,
+  `eshu-api` (`internal/query/auth_audit.go`, moved out of this repo in #13261)
+  is the single mapping behind route denials,
   allowed reads, identity mutations, and admin recovery actions. `operator`
   is identity-bearing too and is reserved for a human asserting an identity
   through an SSO login, which carries no resolved credential; a cookie
@@ -90,7 +91,7 @@ metrics, spans, and structured logs.
   `expired`, `wrong_audience`, `unknown_issuer`, `bad_signature`, `malformed`,
   `no_grants`, `jwks_fetch_failure`, and `grant_resolution_unavailable`,
   enforced by `auditableBearerDenialReasons` in
-  `internal/query/auth_audit.go`; an outcome outside it audits as
+  `eshu-api` (`internal/query/auth_audit.go`); an outcome outside it audits as
   `authentication_required`. Widening the set means adding it there too,
   otherwise a new denial kind silently reports as the generic reason. The
   distinctions matter operationally: a spike of `bad_signature` is a different

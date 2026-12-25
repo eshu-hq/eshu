@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/query/evidence"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/evidence"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/packet"
 )
 
 // FromServiceStory maps a get_service_story dossier response into the report

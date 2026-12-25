@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
-	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 func TestSweepOperationsUsesMethodPathAndBody(t *testing.T) {
@@ -158,12 +157,15 @@ func mcpTransportDouble(t *testing.T, queryMux http.Handler) http.Handler {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		_, value, isErr, err := toolcatalog.RunReadOnlyTool(r.Context(), queryMux, rpc.Params.Name, rpc.Params.Arguments, "", nil)
-		if err != nil {
-			t.Errorf("transport double dispatch %s: %v", rpc.Params.Name, err)
+		rec := httptest.NewRecorder()
+		queryMux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/index-status", nil))
+		var value any
+		if err := json.Unmarshal(rec.Body.Bytes(), &value); err != nil {
+			t.Errorf("transport double decode %s: %v", rpc.Params.Name, err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
+		isErr := rec.Code >= http.StatusBadRequest
 		id := rpc.ID
 		if len(id) == 0 {
 			id = json.RawMessage("1")

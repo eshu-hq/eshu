@@ -4,15 +4,12 @@
 package postgres_test
 
 import (
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/query"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // seedDropPair seeds the member-drop world: the committer holds a merged
@@ -123,29 +120,30 @@ func TestRekeyDropReopensFallbackSingletonHolderLive(t *testing.T) {
 }
 
 // seedRekeyOperator creates an accepted_risk suppression scoped to the given
-// advisory through the real mutation endpoint and seeds the operator item.
+// advisory through the durable suppression store and seeds the operator item.
 func (c *rekeyProof) seedRekeyOperator(advisory string) {
 	c.t.Helper()
-	handler := &query.SupplyChainHandler{SuppressionMutations: query.NewPostgresVulnerabilitySuppressionMutationStore(c.db)}
-	mux := http.NewServeMux()
-	handler.Mount(mux)
-	body := `{"suppression_id":"suppression-10408","justification":"accepted_risk","authored_at":"2026-10-31T11:30:00Z",
-		"reason":"compensating control","evidence_ref":"https://registry.example.com/evidence/10408","scope":{"advisory_id":"` + advisory + `"}}`
-	req := httptest.NewRequest(http.MethodPost, "/api/v0/supply-chain/impact/suppressions", strings.NewReader(body))
-	req = req.WithContext(query.ContextWithAuthContext(req.Context(), query.AuthContext{
-		Mode: query.AuthModeShared, SubjectClass: "shared_token", SubjectIDHash: "sha256:synthetic-operator", AllScopes: true,
-	}))
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		c.t.Fatalf("create suppression status = %d body = %s", rec.Code, rec.Body.String())
+	authoredAt := time.Date(2026, 10, 31, 11, 30, 0, 0, time.UTC)
+	store := postgres.NewVulnerabilitySuppressionStore(postgres.SQLDB{DB: c.db})
+	result, err := store.Upsert(c.ctx, postgres.VulnerabilitySuppressionMutation{
+		SuppressionID: "suppression-10408",
+		ObservedAt:    authoredAt,
+		Payload: map[string]any{
+			"suppression_id": "suppression-10408",
+			"source":         "eshu_policy",
+			"justification":  "accepted_risk",
+			"author":         "shared_token",
+			"authored_at":    authoredAt.Format(time.RFC3339),
+			"reason":         "compensating control",
+			"evidence_ref":   "https://registry.example.com/evidence/10408",
+			"scope":          map[string]any{"advisory_id": advisory},
+		},
+	})
+	if err != nil {
+		c.t.Fatalf("create suppression: %v", err)
 	}
-	var response query.VulnerabilitySuppressionMutationResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
-		c.t.Fatalf("decode suppression response: %v", err)
-	}
-	activateAdvisorySuppressionGeneration(c.t, c.ctx, c.db, response.GenerationID)
-	fanOutSeedItemAt(c.t, c.ctx, c.db, "operator:vulnerability_suppressions", response.GenerationID)
+	activateAdvisorySuppressionGeneration(c.t, c.ctx, c.db, result.GenerationID)
+	fanOutSeedItemAt(c.t, c.ctx, c.db, "operator:vulnerability_suppressions", result.GenerationID)
 }
 
 // TestRekeyDropReopensOperatorScopeLive pins the operator suppression scope as

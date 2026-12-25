@@ -3,10 +3,10 @@
   "blocking": true,
   "totals": {
     "total": 545,
-    "covered": 530,
+    "covered": 506,
     "uncovered": 1,
     "unresolved": 0,
-    "exempt": 14,
+    "exempt": 38,
     "proof_off": 0,
     "percent_satisfied": 99.82
   },
@@ -14,10 +14,10 @@
     {
       "registry": "authorization_catalog",
       "total": 24,
-      "covered": 24,
+      "covered": 0,
       "uncovered": 0,
       "unresolved": 0,
-      "exempt": 0,
+      "exempt": 24,
       "proof_off": 0,
       "percent_satisfied": 100
     },
@@ -126,10 +126,10 @@
     {
       "scenario_type": "baseline",
       "total": 287,
-      "covered": 283,
+      "covered": 259,
       "uncovered": 0,
       "unresolved": 0,
-      "exempt": 4,
+      "exempt": 28,
       "proof_off": 0,
       "percent_satisfied": 100
     },
@@ -189,241 +189,169 @@
       "registry": "authorization_catalog",
       "key": "authz_family:admin_recovery:in_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "admin_recovery:in_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"admin_recovery\" in_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/component-extensions"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:admin_recovery:out_of_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "admin_recovery:out_of_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"admin_recovery\" out_of_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/component-extensions"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:ask_search:in_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "ask_search:in_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"ask_search\" in_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers POST /api/v0/ask"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:ask_search:out_of_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "ask_search:out_of_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"ask_search\" out_of_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers POST /api/v0/ask"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:audit_export:in_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "audit_export:in_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"audit_export\" in_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/work-items/evidence"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:audit_export:out_of_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "audit_export:out_of_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"audit_export\" out_of_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/work-items/evidence"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:cloud_iac:in_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "cloud_iac:in_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"cloud_iac\" in_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/iac/resources"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:cloud_iac:out_of_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "cloud_iac:out_of_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"cloud_iac\" out_of_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/iac/resources"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:docs_semantic:in_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "docs_semantic:in_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"docs_semantic\" in_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/documentation/findings"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:docs_semantic:out_of_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "docs_semantic:out_of_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"docs_semantic\" out_of_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/documentation/findings"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:operations_status:in_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "operations_status:in_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"operations_status\" in_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/status/governance"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:operations_status:out_of_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "operations_status:out_of_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"operations_status\" out_of_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/status/governance"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:operator_dead_letters:in_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "operator_dead_letters:in_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"operator_dead_letters\" in_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers POST /api/v0/admin/dead-letters/query"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:operator_dead_letters:out_of_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "operator_dead_letters:out_of_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"operator_dead_letters\" out_of_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers POST /api/v0/admin/dead-letters/query"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:repository_content:in_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "repository_content:in_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"repository_content\" in_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers POST /api/v0/code/search"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:repository_content:out_of_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "repository_content:out_of_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"repository_content\" out_of_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers POST /api/v0/code/search"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:roles_grants:in_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "roles_grants:in_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"roles_grants\" in_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/capabilities"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:roles_grants:out_of_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "roles_grants:out_of_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"roles_grants\" out_of_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/capabilities"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:secrets_iam:in_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "secrets_iam:in_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"secrets_iam\" in_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/secrets-iam/posture-summary"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:secrets_iam:out_of_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "secrets_iam:out_of_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"secrets_iam\" out_of_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/secrets-iam/posture-summary"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:service_runtime:in_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "service_runtime:in_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"service_runtime\" in_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/services/payments/story"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:service_runtime:out_of_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "service_runtime:out_of_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"service_runtime\" out_of_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/services/payments/story"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:supply_chain:in_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "supply_chain:in_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"supply_chain\" in_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/supply-chain/impact/findings"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "authorization_catalog",
       "key": "authz_family:supply_chain:out_of_grant",
       "scenario_type": "baseline",
-      "status": "covered",
-      "scenario": "authz_scoped_route",
-      "ref": "supply_chain:out_of_grant",
-      "proof_gate": "authz-scoped-route-tests",
-      "detail": "authorization family \"supply_chain\" out_of_grant proof TestAuthorizationReplayCoverageContractRouteSamplesAllowScopedTokens in go/internal/query/authz_replay_coverage_contract_test.go covers GET /api/v0/supply-chain/impact/findings"
+      "status": "exempt",
+      "detail": "Satellite-owned HTTP/MCP authorization boundary: route authorization handlers and scoped-route contract tests moved to eshu-hq/eshu-api (#13261)."
     },
     {
       "registry": "capability_matrix",
@@ -1110,40 +1038,40 @@
       "key": "capability:incident.list",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "go_test",
-      "ref": "go/internal/query/incident/fleet_handler_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/query/incident/fleet_handler_test.go"
+      "scenario": "capability_claim",
+      "ref": "incident.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"incident.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
       "key": "capability:incident.pagerduty.escalation_policies.list",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "go_test",
-      "ref": "go/internal/query/incident/fleet_handler_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/query/incident/fleet_handler_test.go"
+      "scenario": "capability_claim",
+      "ref": "incident.pagerduty.escalation_policies.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"incident.pagerduty.escalation_policies.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
       "key": "capability:incident.pagerduty.oncall.read",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "go_test",
-      "ref": "go/internal/query/incident/fleet_handler_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/query/incident/fleet_handler_test.go"
+      "scenario": "capability_claim",
+      "ref": "incident.pagerduty.oncall.read",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"incident.pagerduty.oncall.read\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
       "key": "capability:incident.pagerduty.services.list",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "go_test",
-      "ref": "go/internal/query/incident/fleet_handler_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/query/incident/fleet_handler_test.go"
+      "scenario": "capability_claim",
+      "ref": "incident.pagerduty.services.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"incident.pagerduty.services.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
@@ -1160,40 +1088,40 @@
       "key": "capability:kubernetes.resources.list",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "go_test",
-      "ref": "go/internal/query/kubernetes/resources_handler_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/query/kubernetes/resources_handler_test.go"
+      "scenario": "capability_claim",
+      "ref": "kubernetes.resources.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"kubernetes.resources.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
       "key": "capability:kubernetes.resources.summary",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "go_test",
-      "ref": "go/internal/query/kubernetes/resources_handler_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/query/kubernetes/resources_handler_test.go"
+      "scenario": "capability_claim",
+      "ref": "kubernetes.resources.summary",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"kubernetes.resources.summary\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
       "key": "capability:kubernetes.topology.get",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "go_test",
-      "ref": "go/internal/query/kubernetes/topology_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/query/kubernetes/topology_test.go"
+      "scenario": "capability_claim",
+      "ref": "kubernetes.topology.get",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"kubernetes.topology.get\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
       "key": "capability:manifest.dependencies.list",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "go_test",
-      "ref": "go/internal/query/manifest/handler_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/query/manifest/handler_test.go"
+      "scenario": "capability_claim",
+      "ref": "manifest.dependencies.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"manifest.dependencies.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
@@ -1210,30 +1138,30 @@
       "key": "capability:observability.dashboards.list",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "go_test",
-      "ref": "go/internal/query/observability/assets/handler_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/query/observability/assets/handler_test.go"
+      "scenario": "capability_claim",
+      "ref": "observability.dashboards.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"observability.dashboards.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
       "key": "capability:observability.rules.list",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "go_test",
-      "ref": "go/internal/query/observability/assets/handler_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/query/observability/assets/handler_test.go"
+      "scenario": "capability_claim",
+      "ref": "observability.rules.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"observability.rules.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
       "key": "capability:observability.signals.list",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "go_test",
-      "ref": "go/internal/query/observability/assets/handler_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/query/observability/assets/handler_test.go"
+      "scenario": "capability_claim",
+      "ref": "observability.signals.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"observability.signals.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
@@ -1430,10 +1358,10 @@
       "key": "capability:ownership.resource.resolve",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "go_test",
-      "ref": "go/internal/query/ownership/resolve_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/query/ownership/resolve_test.go"
+      "scenario": "capability_claim",
+      "ref": "ownership.resource.resolve",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"ownership.resource.resolve\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
@@ -2390,20 +2318,20 @@
       "key": "capability:terraform_catalog.modules.list",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "go_test",
-      "ref": "go/internal/query/terraform/catalog/handler_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/query/terraform/catalog/handler_test.go"
+      "scenario": "capability_claim",
+      "ref": "terraform_catalog.modules.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"terraform_catalog.modules.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",
       "key": "capability:terraform_catalog.providers.list",
       "scenario_type": "baseline",
       "status": "covered",
-      "scenario": "go_test",
-      "ref": "go/internal/query/terraform/catalog/handler_test.go",
-      "proof_gate": "go-test-race",
-      "detail": "artifact present: go/internal/query/terraform/catalog/handler_test.go"
+      "scenario": "capability_claim",
+      "ref": "terraform_catalog.providers.list",
+      "proof_gate": "capability-inventory",
+      "detail": "capability \"terraform_catalog.providers.list\" matrix profile proofs present (supported=3 refusal=1)"
     },
     {
       "registry": "capability_matrix",

@@ -50,16 +50,18 @@ reducer's 74-package closure, and it survives the reducer split tracked under
 
 ## Sites that still build the string by hand
 
-Three read-side callers concatenate the public-handle prefix rather than taking
-a `WorkloadID`. They build **handles** (`workload:<name>`), not node ids, and
-the handle format did not move with the re-key — but they are listed here
-because the constructor invariant above would otherwise read as covering them:
+Three read-side callers (now housed in the standalone `eshu-api` repository
+after `#13261` retired `go/internal/query` from this module) concatenate the
+public-handle prefix rather than taking a `WorkloadID`. They build **handles**
+(`workload:<name>`), not node ids, and the handle format did not move with the
+re-key — they are listed here because the constructor invariant above applies
+to projected node ids and would otherwise read as covering read-side handles:
 
-| Site | What it builds | Why it stays |
+| Site (`eshu-api`) | What it builds | Why it stays |
 | --- | --- | --- |
-| `internal/query/impact/change_surface_resolvers.go` (`canonicalWorkloadIDCandidate`, exported as `impact.CanonicalWorkloadIDCandidate` via `seam.go`) | `"workload:" + target` for a bare target | Handle-rung input to the change-surface ladder: the bare name is matched within the caller grant, never as a node id. A scoped id passes through untouched (it already carries the prefix). |
-| `internal/query/entity/workload_context.go` (equality chain) | `selector == "workload:" + normalized` | Handle comparison for the identity-only fallback: the selector is user input (handle or bare name), matched against known workload names. Response `id` values come from the constructor. |
-| `internal/query/repository/catalog.go` (`catalogWorkloadKey` fallback) | `workload.ID[strings.LastIndex(workload.ID, ":")+1:]` when `Name` is empty | Merge-key fallback only, and the key is namespaced by `RepoID` first, so split siblings still split. The last segment is the bare name under both the legacy and the scoped id shape. Graph and identity rows normally carry `Name` and never reach the fallback. |
+| `eshu-api`: `internal/query/impact/change_surface_resolvers.go` (`canonicalWorkloadIDCandidate`, exported as `impact.CanonicalWorkloadIDCandidate` via `seam.go`) | `"workload:" + target` for a bare target | Handle-rung input to the change-surface ladder: the bare name is matched within the caller grant, never as a node id. A scoped id passes through untouched (it already carries the prefix). |
+| `eshu-api`: `internal/query/entity/workload_context.go` (equality chain) | `selector == "workload:" + normalized` | Handle comparison for the identity-only fallback: the selector is user input (handle or bare name), matched against known workload names. Response `id` values come from the constructor. |
+| `eshu-api`: `internal/query/repository/catalog.go` (`catalogWorkloadKey` fallback) | `workload.ID[strings.LastIndex(workload.ID, ":")+1:]` when `Name` is empty | Merge-key fallback only, and the key is namespaced by `RepoID` first, so split siblings still split. The last segment is the bare name under both the legacy and the scoped id shape. Graph and identity rows normally carry `Name` and never reach the fallback. |
 
 The remaining `workload:`-prefixed values that are neither node ids nor handles
 are the `shared_followup` / `reducer_workload_identity` entity keys

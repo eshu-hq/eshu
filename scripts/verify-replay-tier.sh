@@ -34,17 +34,14 @@ BOLT_PORT="${ESHU_REPLAY_TIER_BOLT_PORT:-7687}"
 log() { printf '[verify-replay-tier] %s\n' "$*"; }
 die() { printf '[verify-replay-tier] ERROR: %s\n' "$*" >&2; exit 1; }
 
-BLAST_LOG="${TMPDIR:-/tmp}/eshu-replay-tier-blast-$$.log"
 TIER_LOG="${TMPDIR:-/tmp}/eshu-replay-tier-main-$$.log"
 TIER_JSON="${TMPDIR:-/tmp}/eshu-replay-tier-main-$$.jsonl"
 TIER_ERR="${TMPDIR:-/tmp}/eshu-replay-tier-main-$$.stderr"
-BLAST_JSON="${TMPDIR:-/tmp}/eshu-replay-tier-blast-$$.jsonl"
-BLAST_ERR="${TMPDIR:-/tmp}/eshu-replay-tier-blast-$$.stderr"
 
 cleanup() {
 	# Always tear the container down, on every exit path.
 	docker rm -f "${CONTAINER_NAME}" >/dev/null 2>&1 || true
-	rm -f "${BLAST_LOG}" "${TIER_LOG}" "${TIER_JSON}" "${TIER_ERR}" "${BLAST_JSON}" "${BLAST_ERR}"
+	rm -f "${TIER_LOG}" "${TIER_JSON}" "${TIER_ERR}"
 }
 trap cleanup EXIT
 
@@ -53,7 +50,7 @@ command -v docker >/dev/null 2>&1 || die "docker is required"
 # green because an assertion called a binary the runner did not have, and
 # "command not found" looked the same as "the pattern did not match". Fail here
 # instead.
-command -v rg >/dev/null 2>&1 || die "rg is required for the blast-radius non-vacuity check"
+command -v rg >/dev/null 2>&1 || die "rg is required for the non-vacuity check"
 
 python3 scripts/lib/replay_tier_enrollment.py --root "${repo_root}" --reviewed-source
 graph_password="${NEO4J_PASSWORD:-change-me}"
@@ -147,53 +144,3 @@ done
 rg --quiet "^--- PASS: TestReducerProvenanceReplayTombstoneGraphTruth " "${TIER_LOG}" \
 	|| die "TestReducerProvenanceReplayTombstoneGraphTruth did not run: no exact PASS line, so the #6258 selector matched nothing or the test skipped. A skip is not a pass."
 log "offline replay tier PASSED against real Neo4j"
-
-# The sql_table blast-radius branch proof (#5409) lives in internal/query and
-# skips unless ESHU_REPLAY_TIER_LIVE=1. This script is the only thing in the
-# repo that sets that variable, and until #6182 internal/query was not in the
-# package list above and neither test name was in its -run allowlist. The tests
-# therefore ran nowhere automatic, and a skip reads as a pass in CI.
-#
-# It runs as its own invocation rather than joining the list above for two
-# reasons. It seeds and deletes its own probe5409* nodes in the same shared
-# graph, so it must not interleave with the exact node and edge assertions the
-# tier makes. And a separate invocation attributes a failure to the branch
-# proof rather than to the tier.
-# TestSQLTableBlastRadiusReportsUnseededBranchMissingLive is the #6204 bite
-# proof. The other two prove the branches match; only this one proves the
-# dead-branch DETECTION still works, by seeding eight of nine branches and
-# asserting the ninth comes back named. Before it existed, a refactor that
-# accumulated the missing list from the fixture table instead of the returned
-# rows would have kept both other tests green and gutted the detection -- which
-# is what the test #6201 renamed actually did.
-log "running sql_table blast-radius branch proof (#5409) and bite proof (#6204) against the same Neo4j"
-python3 scripts/lib/replay_tier_enrollment.py --root "${repo_root}" --reviewed-source
-blast_start="$(date +%s)"
-set +e
-(
-	cd go
-	go test -p=1 ./internal/query/ \
-		-run 'TestSQLTableBlastRadiusEveryBranchContributesLive|TestSQLTableBlastRadiusMatchesNothingForUnknownTableLive|TestSQLTableBlastRadiusReportsUnseededBranchMissingLive' \
-		-count=1 -v -json
-) >"${BLAST_JSON}" 2>"${BLAST_ERR}"
-blast_status=$?
-set -e
-cat "${BLAST_ERR}" >&2
-cat "${BLAST_JSON}"
-python3 scripts/lib/replay_tier_enrollment.py --root "${repo_root}" --events "${BLAST_JSON}" --go-exit "${blast_status}" --blast >"${BLAST_LOG}" || die "blast-radius event contract failed"
-python3 scripts/lib/replay_tier_enrollment.py --root "${repo_root}" --reviewed-source
-cat "${BLAST_LOG}"
-log "sql_table blast-radius wall-clock: $(( $(date +%s) - blast_start ))s"
-[[ ${blast_status} -eq 0 ]] || die "sql_table blast-radius branch proof failed (status ${blast_status})"
-
-# go test -run exits 0 when its regex matches nothing, so renaming either test
-# would turn this proof into a no-op that reports success. Require a PASS line
-# per test: a skip is not a pass.
-for required_test in \
-	TestSQLTableBlastRadiusEveryBranchContributesLive \
-	TestSQLTableBlastRadiusMatchesNothingForUnknownTableLive \
-	TestSQLTableBlastRadiusReportsUnseededBranchMissingLive; do
-	rg --quiet "^--- PASS: ${required_test} " "${BLAST_LOG}" \
-		|| die "${required_test} did not run: no '--- PASS: ${required_test}' line, so -run matched nothing or the test skipped. A skip is not a pass."
-done
-log "sql_table blast-radius branch proof PASSED (every UNION branch proven live)"

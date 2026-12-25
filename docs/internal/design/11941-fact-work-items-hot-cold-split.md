@@ -9,7 +9,7 @@ and all 3 live cross-scope triggers) and a monthly `RANGE (archived_at)`
 `fact_work_items_history` archive for terminal rows, using lock-bounded
 decoupling of the 6 remaining `ON DELETE CASCADE` FKs, two-phase MVCC-safe
 archival, Lock-Order Rule L1 promotions aligned with `#12937`'s per-scope
-fences, and updated `eshu-api` / `go/coreserve` manifests. Stage 2 DDL stays
+fences, and updated `eshu-api` / go/coreserve manifests. Stage 2 DDL stays
 DEFERRED: Bar #4 failed `> 90%` buffer and `< 15 ms` latency targets, and
 Pivots #1, #1b, #1c, and #3 have since merged on `main` (`7ae0f7a8b3`), leaving
 Bar #1 (`pg_stat_statements` reset and post-Stage-5 QA soak) plus Pivot #2
@@ -42,9 +42,9 @@ Measured QA telemetry (`2026-12-14`) quantifies the pressure:
   (`2026-11-26`) predates those merges, Bar #1 remains mandatory before any
   Stage 2 DDL.
 - **Admin API ownership settled:** `eshu-hq/eshu-api#69` closed `2026-12-07`,
-  anchoring operator mutation and read contracts in `go/coreserve/`
-  (`mutation.go`, `reader.go`), `go/internal/core/admin/mutation/`, and
-  `go/internal/query/admin/store/`.
+  anchoring operator mutation and read contracts in go/coreserve/
+  (mutation.go, `reader.go`), go/internal/core/admin/mutation/, and
+  go/internal/query/admin/store/.
 
 ## Options
 
@@ -187,7 +187,7 @@ row-lock pass:
    `go/internal/storage/postgres/repository_retirements_fence_sql.go`, executed
    in `repository_retirements_fence_attempt.go`, replacing retired
    `fenceLockTableQuery`):
-   - `retirementScopeGrants` (`go/internal/core/admin/mutation/repository_retirements.go`)
+   - `retirementScopeGrants` (go/internal/core/admin/mutation/repository_retirements.go)
      dropped table-level `DELETE` on `fact_work_items` in `#12937` (column
      `SELECT`/`UPDATE` authorize the row locks).
    - Under Stage 2, every history-to-active promotion CTE must take the shared
@@ -208,7 +208,7 @@ row-lock pass:
    - Holds ordered `FOR NO KEY UPDATE` row locks + exclusive per-scope advisory
      locks across enqueue, reset, and retirement; shared advisory locks on
      history promotions preserve the fence without `LOCK TABLE`.
-   - `refinalizeGrants` (`go/internal/core/admin/mutation/refinalize.go`) keeps
+   - `refinalizeGrants` (go/internal/core/admin/mutation/refinalize.go) keeps
      table-level `DELETE` on `fact_work_items` solely for deleting `succeeded`
      reducer rows (not `LOCK TABLE`). Inside the fenced tx,
      `refinalizeScopeProjectionsQuery`
@@ -284,25 +284,25 @@ rechecks. Every terminal read probe unions active + history (deduplicated on
 | `recoverWedgedActiveGenerationsQuery`, zombie heal, freshness reproject | `generation_liveness_sql.go`, `projector_queue_zombie_heal.go`, `generation_freshness_reproject.go` | Backlog `NOT EXISTS` and budget `MAX` reads cover active + history; canonical-projector upserts delete archived rows and carry `attempt_count`, `replay_attempt_baseline`, `liveness_recovery_attempts`, and reopen counters (`#11185`). |
 | `RecoveryStore.ReplayFailedWorkItems`, `poison.RecoverDeadLettersQuery` | `recovery.go`, `poison/liveness_sql.go` | Bounded `COLLATE "C"` promote of `dead_letter`/`failed` across active + history; preserves `#7130` fence, `ExcludeFailureClasses`, `Limit`, `poison_recovery_attempts`, `container_image_identity_v2/v3` latch, projector `GREATEST(attempt_count, 1)`, and `#11615` telemetry. |
 | Generation-supersede, retention sweep, rebuild reset | `projector_queue_marker_fence_sql.go`, `projector_queue_claim_sql.go`, `reducer_generation_filter_sql.go`, `generation_retention_chunk_query.go`, `rebuild/reset/reset.go` | Mark archived `dead_letter`/`failed` rows `superseded` on stale-generation retirement (and clear history on full rebuild reset) so stale failures never leak. |
-| Terminal read probes, floored listings, admin pre-reads | `backfill/reopen_sql.go`, `reducer_waiting_store.go`, `generation_lifecycle_sql.go`, `reducer_queue_batch_query.go`, `query/admin/store/unsafe_replay.go` | Read active + history (deduplicated by `work_item_id`) for floored reopen listings, producer-terminal probes, lifecycle counts, `projector_done` gates, and unsafe-target pre-reads. |
+| Terminal read probes, floored listings, admin pre-reads | `backfill/reopen_sql.go`, `reducer_waiting_store.go`, `generation_lifecycle_sql.go`, `reducer_queue_batch_query.go`, query/admin/store/unsafe_replay.go | Read active + history (deduplicated by `work_item_id`) for floored reopen listings, producer-terminal probes, lifecycle counts, `projector_done` gates, and unsafe-target pre-reads. |
 | `QueueObserverStore` | `go/internal/storage/postgres/queue_observer.go` | Reads only hot `fact_work_items` (every depth/age query filters active statuses). |
 | `StatusStore`, `activeWorkSummaryQuery` | `go/internal/storage/postgres/status.go`, `status_active_work_summary.go` | Active `backlog`/`blockage`/live counts stay on `fact_work_items`; `fact_work_history_counts`, `succeeded_count`, `total_count`, and `latestQueueFailureSelect` fold active + active-generation history (`#7009`). |
 
-#### `eshu-api` / `go/coreserve` admin manifest alignment (`eshu-hq/eshu-api#69`)
+#### `eshu-api` / go/coreserve admin manifest alignment (`eshu-hq/eshu-api#69`)
 
-Admin routes in `go/internal/query/admin/store/` (`postgres.go`, `queries.go`, `reader.go`,
-`replay.go`, `reopen.go`, `deadletters.go`, `unsafe_replay.go`) run under
-least-privilege roles in `go/internal/core/admin/mutation/` (re-exported by
-`go/coreserve/` `mutation.go`, `reader.go`). Every affected operation updates
+Admin routes in go/internal/query/admin/store/ (postgres.go, `queries.go`, `reader.go`,
+`replay.go`, reopen.go, deadletters.go, unsafe_replay.go) run under
+least-privilege roles in go/internal/core/admin/mutation/ (re-exported by
+go/coreserve/ mutation.go, `reader.go`). Every affected operation updates
 SQL and grants together:
 
-- `dead_letter` (`go/internal/core/admin/mutation/dead_letter.go`): column `SELECT`/`UPDATE` on `fact_work_items_history` for archived `failed`/`dead_letter` rows.
-- `skip` (`go/internal/core/admin/mutation/skip.go`): column `SELECT`/`UPDATE` on `fact_work_items_history` if legacy archived `failed` rows remain skippable; else active-only.
-- `reopen` (`go/internal/core/admin/mutation/reopen.go`): column `INSERT` on `fact_work_items` + column `SELECT` and table `DELETE` on `fact_work_items_history`.
-- `replay` (`go/internal/core/admin/mutation/replay.go`): column `INSERT` on `fact_work_items` + column `SELECT` and table `DELETE` on `fact_work_items_history` (preserving `fact_replay_events` audit insert and `#7130` fence).
-- `refinalize` (`go/internal/core/admin/mutation/refinalize.go`, shared with `recover_generations`): keeps table `DELETE` on `fact_work_items` strictly for `succeeded`-reducer cleanup (`LOCK TABLE` removed in `#12937`); adds column `SELECT` + table `DELETE` on `fact_work_items_history`.
-- `repository_retirements` (`go/internal/core/admin/mutation/repository_retirements.go`): no table `DELETE` on `fact_work_items` (dropped in `#12937` with the move to `FOR NO KEY UPDATE` row locks + per-scope advisory locks); adds column `SELECT`/`UPDATE` on `fact_work_items_history` (plus table `DELETE` if purge removes archived rows).
-- Admin read surface (`go/internal/query/admin/store/reader.go`, `ListWorkItems`, `ListReplayEvents`, `go/coreserve/`): `ListWorkItems` unions active + bounded history (deduplicated on `work_item_id`); read-only manifests gain column `SELECT` on `fact_work_items_history`.
+- `dead_letter` (go/internal/core/admin/mutation/dead_letter.go): column `SELECT`/`UPDATE` on `fact_work_items_history` for archived `failed`/`dead_letter` rows.
+- `skip` (go/internal/core/admin/mutation/skip.go): column `SELECT`/`UPDATE` on `fact_work_items_history` if legacy archived `failed` rows remain skippable; else active-only.
+- `reopen` (go/internal/core/admin/mutation/reopen.go): column `INSERT` on `fact_work_items` + column `SELECT` and table `DELETE` on `fact_work_items_history`.
+- `replay` (go/internal/core/admin/mutation/replay.go): column `INSERT` on `fact_work_items` + column `SELECT` and table `DELETE` on `fact_work_items_history` (preserving `fact_replay_events` audit insert and `#7130` fence).
+- `refinalize` (go/internal/core/admin/mutation/refinalize.go, shared with `recover_generations`): keeps table `DELETE` on `fact_work_items` strictly for `succeeded`-reducer cleanup (`LOCK TABLE` removed in `#12937`); adds column `SELECT` + table `DELETE` on `fact_work_items_history`.
+- `repository_retirements` (go/internal/core/admin/mutation/repository_retirements.go): no table `DELETE` on `fact_work_items` (dropped in `#12937` with the move to `FOR NO KEY UPDATE` row locks + per-scope advisory locks); adds column `SELECT`/`UPDATE` on `fact_work_items_history` (plus table `DELETE` if purge removes archived rows).
+- Admin read surface (go/internal/query/admin/store/reader.go, `ListWorkItems`, `ListReplayEvents`, go/coreserve/): `ListWorkItems` unions active + bounded history (deduplicated on `work_item_id`); read-only manifests gain column `SELECT` on `fact_work_items_history`.
 
 ### 4. Bar #4 PG18 diagnostic results, post-Stage-5 pivots, and proof plan
 
@@ -364,7 +364,7 @@ proof suite must still pass both gates on post-Stage-5 SQL:
      `poison.RecoverDeadLettersQuery`, and admin `replay` vs archival
      (Lock-Order Rule L1 `COLLATE "C"`), plus floored reopen listings
      (`backfill/reopen_sql.go`) and unsafe-target pre-reads
-     (`query/admin/store/unsafe_replay.go`);
+     (query/admin/store/unsafe_replay.go);
    - `recoverWedgedActiveGenerationsQuery`, zombie heal
      (`projector_queue_zombie_heal.go`), and freshness reproject
      (`generation_freshness_reproject.go`) after archival of the canonical
@@ -400,7 +400,7 @@ proof suite must still pass both gates on post-Stage-5 SQL:
   cross-table aware (Lock-Order Rule L1, shared scope-advisory lock on
   promotions, and overlap deduplication).
 - Decoupling 6 FKs moves fingerprint cleanup to app code + orphan sweep;
-  `eshu-api` / `go/coreserve` role manifests require coordinated rollout.
+  `eshu-api` / go/coreserve role manifests require coordinated rollout.
 
 ## Implementation plan (Stage 2 follow-up, DEFERRED)
 
@@ -412,8 +412,8 @@ proof suite must still pass both gates on post-Stage-5 SQL:
   `fact_work_items_history` partitioned parent + monthly manager, app-level
   fingerprint cleanup + orphan census, 6 isolated lock-bounded FK-drop
   migrations (no `fact_work_item_leases` FK remains after `529`).
-- **Stores (`go/internal/storage/postgres/`, `go/internal/query/admin/store/`,
-  `go/internal/core/admin/mutation/`, `go/coreserve/`):** Flagged two-phase
+- **Stores (`go/internal/storage/postgres/`, go/internal/query/admin/store/,
+  go/internal/core/admin/mutation/, go/coreserve/):** Flagged two-phase
   archival sweeper, enqueue `NOT EXISTS` guard, atomic promotion CTEs with
   shared `ReducerWorkItemScopeFenceLockNamespace` locks, updated
   `StatusStore`/`activeWorkSummaryQuery`/`ListWorkItems`, and role-grant proofs.
@@ -440,7 +440,7 @@ proof suite must still pass both gates on post-Stage-5 SQL:
       MODE` remains at `0` callers (`sqlguard`), and both per-scope row +
       advisory fences (`repository_retirements`, `refinalize`) fence history
       promotions cleanly.
-- [ ] Every affected `go/coreserve` / `go/internal/core/admin/mutation/`
+- [ ] Every affected go/coreserve / go/internal/core/admin/mutation/
       least-privilege role manifest passes live Postgres role-grant proofs.
 
 <details>
@@ -477,8 +477,8 @@ proof suite must still pass both gates on post-Stage-5 SQL:
     per-scope fences in `repository_retirements_fence_sql.go`,
     `repository_retirements_fence_attempt.go`, `rebuild/reset/claim_fence.go`,
     `lock/reducer_scope_fence.go`; grants in
-    `core/admin/mutation/repository_retirements.go` (no `fact_work_items`
-    `DELETE`) and `core/admin/mutation/refinalize.go` (`DELETE` retained for
+    core/admin/mutation/repository_retirements.go (no `fact_work_items`
+    `DELETE`) and core/admin/mutation/refinalize.go (`DELETE` retained for
     `succeeded`-reducer cleanup only).
 
 </details>

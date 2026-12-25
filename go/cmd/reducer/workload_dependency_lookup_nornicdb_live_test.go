@@ -12,8 +12,6 @@ import (
 	"time"
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
-
-	"github.com/eshu-hq/eshu/go/internal/query"
 )
 
 const workloadDependencyLookupLiveEnv = "ESHU_WORKLOAD_DEPENDENCY_LOOKUP_LIVE"
@@ -47,7 +45,7 @@ func TestWorkloadDependencyLookupReturnsIncomingOnlyEdgeLive(t *testing.T) {
 		cleanupWorkloadDependencyLookupEdge(t, cleanupCtx, driver, sourceID, targetID)
 	})
 
-	reader := query.NewNeo4jReader(driver, "nornic")
+	reader := neo4jSessionRunner{Driver: driver, DatabaseName: "nornic"}
 	directRows, err := reader.Run(ctx, `
 		MATCH (source:Repository)-[:DEPENDS_ON]->(target:Repository {id: $target_id})
 		RETURN source.id AS source_repo_id, target.id AS target_repo_id
@@ -133,7 +131,7 @@ func TestWorkloadDependencyLookupReadsExistingWorkloadEdgesLive(t *testing.T) {
 			map[string]any{"ids": []string{sourceID, targetID}})
 	})
 
-	reader := query.NewNeo4jReader(driver, "nornic")
+	reader := neo4jSessionRunner{Driver: driver, DatabaseName: "nornic"}
 	directRows, err := reader.Run(ctx, `
 		MATCH (source:Workload {id: $source_id})-[rel:DEPENDS_ON]->(target:Workload {id: $target_id})
 		RETURN rel

@@ -12,9 +12,24 @@ import (
 
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
-	contractrepository "github.com/eshu-hq/eshu/go/internal/query/querycontract/repository"
 )
+
+// PageRetirement is the bounded tombstone label one repository list row
+// carries. State and RetirementID come from the tombstone row; RetiredAt
+// is set only for complete rows (HasRetiredAt reports which).
+type PageRetirement struct {
+	State        string
+	Phase        string
+	RetirementID string
+	RetiredAt    time.Time
+	HasRetiredAt bool
+}
+
+// IsComplete reports whether the label is retirement history rather than
+// an in-flight retirement.
+func (l PageRetirement) IsComplete() bool {
+	return l.State == "complete"
+}
 
 // ReadRetirementSummary reads the bounded tombstone aggregate behind the
 // index-status repository_retirements block (#7766): per-state open-row
@@ -88,8 +103,8 @@ func (s RetirementStore) ReadRetirementSummary(ctx context.Context) (statuspkg.R
 func (s RetirementStore) ReadPageRetirements(
 	ctx context.Context,
 	repoIDs []string,
-) (map[string]contractrepository.PageRetirement, error) {
-	labels := make(map[string]contractrepository.PageRetirement, len(repoIDs))
+) (map[string]PageRetirement, error) {
+	labels := make(map[string]PageRetirement, len(repoIDs))
 	if len(repoIDs) == 0 {
 		return labels, nil
 	}
@@ -106,7 +121,7 @@ func (s RetirementStore) ReadPageRetirements(
 		if err := rows.Scan(&id, &repoID, &scopeID, &state, &phase, &retiredAt); err != nil {
 			return nil, fmt.Errorf("retirement page read scan: %w", err)
 		}
-		label := contractrepository.PageRetirement{
+		label := PageRetirement{
 			State:        state,
 			Phase:        phase,
 			RetirementID: id,

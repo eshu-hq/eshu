@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/apicontract/toolcatalog"
 	"github.com/eshu-hq/eshu/go/internal/cli/apierr"
 	"github.com/eshu-hq/eshu/go/internal/cli/scan"
-	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // HealthPath is the deployed liveness probe path served by the satellite and

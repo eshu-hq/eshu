@@ -210,7 +210,7 @@ class PostgresScheduledContractTests(unittest.TestCase):
         ("cloudflare", "storage/postgres/cloudflare",
          "ESHU_CLOUDFLARE_STORE_PROOF_DSN", (1, 2)),
         ("terraform_catalog", "storage/postgres/terraform/catalog",
-         "ESHU_TERRAFORM_CATALOG_PROOF_DSN", (1, 3)),
+         "ESHU_TERRAFORM_CATALOG_PROOF_DSN", (1, 2)),
         ("deploy_config", "storage/postgres/deploy/config",
          "ESHU_POSTGRES_TEST_DSN", (1, 2)),
         ("kubernetes_objects", "storage/postgres/kubernetes",
@@ -239,10 +239,6 @@ class PostgresScheduledContractTests(unittest.TestCase):
 
     def test_readiness_shape_a_and_workflow_control_paths_enrolled_in_pr_paths(self) -> None:
         for target in (
-            "go/internal/query/supply/chain/impact/readiness_package_consumption_query.go",
-            "go/internal/query/supply/chain/impact/readiness_postgres_query.go",
-            "go/internal/query/supply/chain/impact/readiness_postgres_query_source.go",
-            "go/internal/query/supply/chain/impact/readiness_postgres_query_source_scantier.go",
             "go/internal/storage/postgres/workflow_control_schema_sql.go",
         ):
             self.assertIn(target, CONTRACT.PR_PATHS)

@@ -14,10 +14,10 @@ package postgres_test
 // re-trigger edge.
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -66,22 +66,51 @@ WHERE f.cve_id = $1`,
 	return out
 }
 
+type enrichmentWinnerRow struct {
+	EPSSProbability     string   `json:"epss_probability"`
+	KnownExploited      bool     `json:"known_exploited"`
+	PriorityScore       int      `json:"priority_score"`
+	PriorityReasonCodes []string `json:"priority_reason_codes"`
+}
+
 // enrichmentWinner rebuilds the canonical winners and returns the surfaced
-// row for the convergence CVE.
-func (c *convergence) enrichmentWinner() query.SupplyChainImpactFindingRow {
+// row for the convergence CVE directly from supply_chain_impact_canonical_winners.
+func (c *convergence) enrichmentWinner() enrichmentWinnerRow {
 	c.t.Helper()
 	if err := (postgres.SupplyChainImpactWinnersStore{DB: postgres.SQLDB{DB: c.db}}).RebuildAllWinners(c.ctx); err != nil {
 		c.t.Fatalf("rebuild winners: %v", err)
 	}
-	store := query.NewPostgresSupplyChainImpactFindingStoreWithReadModel(c.db, true)
-	rows, err := store.ListSupplyChainImpactFindings(c.ctx, query.SupplyChainImpactFindingFilter{CVEID: convergenceCVE, IncludeSuppressed: true, Limit: 10})
+	rows, err := c.db.QueryContext(c.ctx, `
+SELECT priority_score, payload
+FROM supply_chain_impact_canonical_winners
+WHERE cve_id = $1`, convergenceCVE)
 	if err != nil {
-		c.t.Fatalf("list findings: %v", err)
+		c.t.Fatalf("query winners: %v", err)
 	}
-	if len(rows) != 1 {
-		c.t.Fatalf("winners = %d rows, want exactly one canonical finding", len(rows))
+	defer func() { _ = rows.Close() }()
+	var out []enrichmentWinnerRow
+	for rows.Next() {
+		var (
+			score   int
+			payload []byte
+		)
+		if err := rows.Scan(&score, &payload); err != nil {
+			c.t.Fatalf("scan winner: %v", err)
+		}
+		var row enrichmentWinnerRow
+		if err := json.Unmarshal(payload, &row); err != nil {
+			c.t.Fatalf("unmarshal winner payload: %v", err)
+		}
+		row.PriorityScore = score
+		out = append(out, row)
 	}
-	return rows[0]
+	if err := rows.Err(); err != nil {
+		c.t.Fatalf("iterate winners: %v", err)
+	}
+	if len(out) != 1 {
+		c.t.Fatalf("winners = %d rows, want exactly one canonical finding", len(out))
+	}
+	return out[0]
 }
 
 // activateGeneration supersedes the scope's current active generation and

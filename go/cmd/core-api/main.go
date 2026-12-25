@@ -29,9 +29,8 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/core/auth"
+	"github.com/eshu-hq/eshu/go/internal/core/bootstrapauth"
 	"github.com/eshu-hq/eshu/go/internal/invariant"
-	"github.com/eshu-hq/eshu/go/internal/query"
 	internalruntime "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -158,8 +157,7 @@ func serve(ctx context.Context, getenv func(string) string, logger *slog.Logger,
 	}
 	invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))
 
-	auditStore := query.CoreGovernanceAuditStore(rawDB, instruments, logger)
-	appender := query.CoreGovernanceAuditAppender(auditStore)
+	appender := bootstrapauth.GovernanceAuditStore(rawDB, instruments, logger)
 
 	if err := seedCoreIdentities(ctx, rawDB, getenv, instruments, logger, appender); err != nil {
 		return err
@@ -205,7 +203,7 @@ func startCoreOIDCSessionRefresh(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) error {
-	worker, err := auth.NewOIDCSessionRefreshWorker(getenv, rawDB, instruments, logger)
+	worker, err := bootstrapauth.NewOIDCSessionRefreshWorker(getenv, rawDB, instruments, logger)
 	if err != nil {
 		return fmt.Errorf("configure oidc session refresh: %w", err)
 	}

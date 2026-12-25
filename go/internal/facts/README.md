@@ -169,7 +169,7 @@ contract, including its private-data boundary; read its `doc.go` and
 The `docs/` package is named `docs`, not `documentation`, because `go/build`
 excludes every `.go` file in a package named `documentation`; see
 `docs/doc.go`. `supply/chain/` is nested rather than glued as `supplychain`
-per `docs/internal/naming.md` rule 3, matching `internal/query/supply/chain`.
+per `docs/internal/naming.md` rule 3, matching `eshu-api`'s `internal/query/supply/chain`.
 
 Those moves kept a transitional compatibility surface in this package
 (`compat_cloud.go`, `compat_supply_chain.go`, `compat_code.go`,

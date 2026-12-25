@@ -348,7 +348,7 @@ happened, and nothing downstream should lean on that half.
 ### The authorization layer is already paying for this
 
 This is the strongest evidence that the defect is real and current, and it was in the tree
-the whole time. `relationships_catalog_cypher.go:437-456` documents the exact mechanism —
+the whole time. relationships_catalog_cypher.go:437-456 documents the exact mechanism —
 "two repositories that define same-named workloads collapse to a single Workload node with
 last-writer-wins repo_id" — and then deliberately **under-authorizes** to contain it:
 
@@ -357,7 +357,7 @@ last-writer-wins repo_id" — and then deliberately **under-authorizes** to cont
 > workloads share a name … under-authorization is the fail-closed, acceptable outcome
 > here, never a leak.
 
-`infra_scope_grant.go:247-251` adds disjunct 5 for the same reason: "a name-collision
+infra_scope_grant.go:247-251 adds disjunct 5 for the same reason: "a name-collision
 Workload defined by two repositories materializes only ONE repo_id, so a grant for its
 OTHER defining repository is missed by the flat compare."
 
@@ -513,7 +513,7 @@ not cover: what cannot be checked at all. Section 4.4's "anchors composed at
 runtime" table is itself hand-maintained, and item 0's argument applies to it in
 full. The restructure reduces the hand-kept surface there from 27 rows to 4 and
 makes those 4 the ones where each member needs its own decision anyway, which is a
-large improvement rather than an escape. The generator at `impact_anchor_resolve.go`
+large improvement rather than an escape. The generator at impact_anchor_resolve.go
 is the sharpest case: a refactor could multiply the anchors it emits and nothing in
 section 4 would move.
 
@@ -533,7 +533,7 @@ population.
 | `workload:<name>` for the `DEPENDS_ON` target | `go/internal/reducer/dependency.go:76` |
 | `workload:<basename>` for the `shared_followup` fact, `reducer_domain: "workload_identity"` | `go/internal/collector/repo/git/followup_facts.go` (the `workload_identity` follow-up) |
 | `workload:<basename>` for the `shared_followup` fact **again**, `reducer_domain: "workload_materialization"` | `go/internal/collector/repo/git/followup_facts.go` (the `workload_materialization` follow-up) |
-| `"workload:" + workloadName` for the returned row's `id` | `go/internal/query/entity/workload_context.go` |
+| `"workload:" + workloadName` for the returned row's `id` | go/internal/query/entity/workload_context.go |
 
 **The two `followup_facts.go` rows are the same expression in the same file
 under two different reducer domains** (`:51` and `:187`), and an earlier revision
@@ -544,9 +544,9 @@ a hand-kept count. Section 4.7 named both envelopes correctly while this table
 named one; a generator cannot disagree with itself that way.
 
 **Constructing sites that also parse, and so live in 4.5:**
-`go/internal/query/repository/catalog.go` (idempotent re-prefix; originally line 213 of query/catalog.go before the #6060 package move),
-`go/internal/query/impact/change_surface_resolvers.go` (construct guarded by
-a prefix test at `:104`), and `go/internal/query/entity/workload_context.go`
+go/internal/query/repository/catalog.go (idempotent re-prefix; originally line 213 of query/catalog.go before the #6060 package move),
+go/internal/query/impact/change_surface_resolvers.go (construct guarded by
+a prefix test at `:104`), and go/internal/query/entity/workload_context.go
 (an equality chain whose third arm constructs). Outside `go/`,
 `apps/console/src/pages/VulnerabilitiesReachable.tsx:377` builds
 `` `workload:${workload.id.slice("wl:".length)}` `` — a console-side construction
@@ -564,7 +564,7 @@ the demo fixture", not "production breaks", and it is listed beside five
 production constructions only because it is a construction, not because it
 carries their risk.
 
-Applying that discipline is not optional in this document: `entity/handler.go`
+Applying that discipline is not optional in this document: entity/handler.go
 is marked dead on the production path and `dependency_domain` carries "zero
 production callers" for the same reason. A row without its reachability
 disposition reads as production risk by default, and this is the fourth site
@@ -604,7 +604,7 @@ One further site, and one that looks like a site and is not:
   this builds is `workload:workload:a->workload:b`. The three tests pass
   unprefixed fixture ids, so the doubling is invisible to the only code that runs
   it — which also means those tests do not pin the production id shape. This is
-  the same unreached-code pattern section 2 withdrew for `mutations.go`, and this
+  the same unreached-code pattern section 2 withdrew for mutations.go, and this
   document made the error twice.
 
 ### 4.2 Node property stamps
@@ -651,7 +651,7 @@ rg -nP -g '*.go' -g '!*_test.go' \
 ```
 
 **27 lines across 16 files at `2b9cca96d`** (28 anchors —
-`entity/workload_platform.go` carries two). `-P` is load-bearing: the
+entity/workload_platform.go carries two). `-P` is load-bearing: the
 `^(?!\s*//)` comment guard needs PCRE2. That guard also suppresses four doc
 comments describing the shape, so a comment-only edit to those lines does not
 move the count. The three path arguments are load-bearing too: dropping them and
@@ -663,15 +663,15 @@ One representative per anchor kind, because the kinds break differently:
 
 | Anchor kind | Representative | How a re-key breaks it |
 | --- | --- | --- |
-| Node-pattern property | `go/internal/query/entity/workload_handlers.go` | Matches nothing; the endpoint 404s. |
-| Denormalized `i.workload_id` | `go/internal/query/compare/handler.go` (`environmentSnapshot`), `go/internal/query/entity/workload_runtime_topology.go` | Covered by migration item 4; the second is under a query-plan pin. |
-| Id/name conflated in one clause | `go/internal/query/entity/handler.go` | The same parameter is tested against `w.name` **and** `w.id`, so after a re-key the name half still matches and the id half does not — the selector half-works, which is the worst shape to debug. |
-| Inequality exclusion | `go/internal/query/impact/change_surface_legacy.go` | `impacted.id <> $target_id` stops excluding the start node, so it **appears in its own impact set** — a wrong answer with no error. |
+| Node-pattern property | go/internal/query/entity/workload_handlers.go | Matches nothing; the endpoint 404s. |
+| Denormalized `i.workload_id` | go/internal/query/compare/handler.go (`environmentSnapshot`), go/internal/query/entity/workload_runtime_topology.go | Covered by migration item 4; the second is under a query-plan pin. |
+| Id/name conflated in one clause | go/internal/query/entity/handler.go | The same parameter is tested against `w.name` **and** `w.id`, so after a re-key the name half still matches and the id half does not — the selector half-works, which is the worst shape to debug. |
+| Inequality exclusion | go/internal/query/impact/change_surface_legacy.go | `impacted.id <> $target_id` stops excluding the start node, so it **appears in its own impact set** — a wrong answer with no error. |
 | List membership | `go/internal/query/catalog_workload_environments.go:60,68,86` | Silent empty result. |
 
-`entity/handler.go` is in the 27 but is **dead on the production path**:
+entity/handler.go is in the 27 but is **dead on the production path**:
 `serviceLookupWhereClause` has exactly two references in the tree, its own
-declaration and `service_context_endpoint_test.go:107`. Live count is 26.
+declaration and service_context_endpoint_test.go:107. Live count is 26.
 
 **A verified negative:** go/internal/mcp/ contains no workload-id-anchored
 Cypher at all. Its citations elsewhere in this document are argument
@@ -684,13 +684,13 @@ count covers them. They are rows because each needs its own decision:
 
 | Shape | Where | Note |
 | --- | --- | --- |
-| Property name from a Go variable | `go/internal/query/impact/change_surface_resolvers.go`, callers at `:29,32,41,42,80,83,88,93` | Builders carry no literal `id`; call sites carry no `$`. Neither end matches. |
-| Label, variable and parameter all dynamic | `go/internal/query/impact/deployment/impact_anchor_resolve.go` | **A generator, not a site** — it emits one anchor per label per property, and `Workload`/`WorkloadInstance` are in the label list. There is no count to state. |
-| Label-less `impacted.id <> $target_id`, can bind a Workload | `go/internal/query/impact/change_surface_traversal.go`, `impact/change_surface_legacy.go:126` | `:34` matches unlabelled `(impacted)` with the label predicate at `:36`; the legacy statement names both labels inside `any(label IN labels(impacted) …)`. **`:36` is textually present and operationally inert** — see below. |
-| Same `impacted.id <> $target_id` shape, but **`Repository`-anchored** | `go/internal/query/impact/change_surface_traversal.go`, `:42` | Both label `impacted` inline on the MATCH as `(impacted:Repository)`, so neither is label-less and neither names `Workload` or `WorkloadInstance`. `:18` is a `(start:Repository)<-[:DEPENDS_ON*]-(impacted:Repository)` traversal and cannot bind a workload at all. Listed only because they share the shape a reader would grep for. |
-| Label-less by-id anchors that can resolve a Workload | `go/internal/query/infra_relationship_filter.go` and the former entity.go read (moved under `go/internal/query/entity/` in the #6060 split) | `MATCH (n) WHERE n.id = $entity_id` and similar. This was the pre-#7006 read; `go/internal/query/infra_scope.go` now pins the label on the anchor. |
+| Property name from a Go variable | go/internal/query/impact/change_surface_resolvers.go, callers at `:29,32,41,42,80,83,88,93` | Builders carry no literal `id`; call sites carry no `$`. Neither end matches. |
+| Label, variable and parameter all dynamic | go/internal/query/impact/deployment/impact_anchor_resolve.go | **A generator, not a site** — it emits one anchor per label per property, and `Workload`/`WorkloadInstance` are in the label list. There is no count to state. |
+| Label-less `impacted.id <> $target_id`, can bind a Workload | go/internal/query/impact/change_surface_traversal.go, impact/change_surface_legacy.go:126 | `:34` matches unlabelled `(impacted)` with the label predicate at `:36`; the legacy statement names both labels inside `any(label IN labels(impacted) …)`. **`:36` is textually present and operationally inert** — see below. |
+| Same `impacted.id <> $target_id` shape, but **`Repository`-anchored** | go/internal/query/impact/change_surface_traversal.go, `:42` | Both label `impacted` inline on the MATCH as `(impacted:Repository)`, so neither is label-less and neither names `Workload` or `WorkloadInstance`. `:18` is a `(start:Repository)<-[:DEPENDS_ON*]-(impacted:Repository)` traversal and cannot bind a workload at all. Listed only because they share the shape a reader would grep for. |
+| Label-less by-id anchors that can resolve a Workload | go/internal/query/infra_relationship_filter.go and the former entity.go read (moved under go/internal/query/entity/ in the #6060 split) | `MATCH (n) WHERE n.id = $entity_id` and similar. This was the pre-#7006 read; go/internal/query/infra_scope.go now pins the label on the anchor. |
 
-**On `:36` being inert.** `impact/change_surface_traversal.go:150-156` states that the
+**On `:36` being inert.** impact/change_surface_traversal.go:150-156 states that the
 pinned NornicDB build "does not evaluate that clause position as a filter -- label tests
 there are silently dropped and every reachable node comes back", and that combining the
 `repo_id` and label predicates into one `WHERE` empties the traversal on the same build,
@@ -723,18 +723,18 @@ cite two lines each), and an earlier revision's
 
 | Site | Shape |
 | --- | --- |
-| `go/internal/query/repository/catalog.go` (was query/catalog.go:213) | **Both** a parse and a construct: an idempotent re-prefix, `"workload:" + TrimPrefix(name, "workload:")`. |
-| `go/internal/query/repository/catalog.go` (was query/catalog.go:214,332) | Pure parses. |
-| `go/internal/query/impact/change_surface_resolvers.go` | Construct guarded by a prefix test at `:104`; the construct itself is at `:107`. |
-| `go/internal/query/entity/workload_context.go` | Prefix parse — `strings.TrimPrefix(selector, "workload:")`, the only `TrimPrefix` in the function. |
-| `go/internal/query/entity/workload_context.go` | **Both.** `selector == normalized \|\| plainSelector == normalized \|\| selector == "workload:"+normalized` — the third arm constructs. An earlier revision filed this as a pure parse. |
-| `go/internal/query/repository_read_model_summary.go:114` | Prefix parse. |
-| `go/internal/query/content_reader_repository_catalog.go:107` | Prefix parse. |
-| `go/internal/query/entity/service_workload_resolution.go` | `HasPrefix(selector.ServiceName, "workload:")` gates whether an id-equality read fires at all — so it breaks twice over. |
-| `go/internal/query/supply/chain/impact/path.go` | Prefix parse. |
+| go/internal/query/repository/catalog.go (was query/catalog.go:213) | **Both** a parse and a construct: an idempotent re-prefix, `"workload:" + TrimPrefix(name, "workload:")`. |
+| go/internal/query/repository/catalog.go (was query/catalog.go:214,332) | Pure parses. |
+| go/internal/query/impact/change_surface_resolvers.go | Construct guarded by a prefix test at `:104`; the construct itself is at `:107`. |
+| go/internal/query/entity/workload_context.go | Prefix parse — `strings.TrimPrefix(selector, "workload:")`, the only `TrimPrefix` in the function. |
+| go/internal/query/entity/workload_context.go | **Both.** `selector == normalized \|\| plainSelector == normalized \|\| selector == "workload:"+normalized` — the third arm constructs. An earlier revision filed this as a pure parse. |
+| go/internal/query/repository_read_model_summary.go (moved to eshu-api) | Prefix parse. |
+| go/internal/query/content_reader_repository_catalog.go (moved to eshu-api) | Prefix parse. |
+| go/internal/query/entity/service_workload_resolution.go | `HasPrefix(selector.ServiceName, "workload:")` gates whether an id-equality read fires at all — so it breaks twice over. |
+| go/internal/query/supply/chain/impact/path.go | Prefix parse. |
 | `go/internal/reducer/payloadcore/identity.go` | Prefix parse — `SupplyChainWorkloadIDsFromPayload`, called through `supplyChainWorkloadIDsFromPayload` in `go/internal/reducer/supplychain/core/match.go`. |
-| `go/internal/query/supply/chain/impact/runtime_context_store.go` | The **query-side half of that pair**: `strings.HasPrefix(workloadID, "workload:")`, whose comment says it mirrors the reducer's extraction. A re-key breaks both halves; an earlier revision listed only the reducer half. |
-| `go/internal/query/impact/entity_map_resolver.go`, `:135` | Both call `canonicalWorkloadIDCandidate(from)` (defined at `impact/change_surface_resolvers.go:102`) and append a prefix-constructed resolver when it differs from the input. |
+| go/internal/query/supply/chain/impact/runtime_context_store.go | The **query-side half of that pair**: `strings.HasPrefix(workloadID, "workload:")`, whose comment says it mirrors the reducer's extraction. A re-key breaks both halves; an earlier revision listed only the reducer half. |
+| go/internal/query/impact/entity_map_resolver.go, `:135` | Both call `canonicalWorkloadIDCandidate(from)` (defined at impact/change_surface_resolvers.go:102) and append a prefix-constructed resolver when it differs from the input. |
 | `normalizeQualifiedIdentifier` (now go/internal/mcp/service/context/routes.go) | `normalizeQualifiedIdentifier` cuts at the **first** colon and returns the *tail*, so a three-part id becomes `<repo_id>:<name>` — a different break from a `HasPrefix` test. It **is** applied to workload selectors in production: the service-context selectors in go/internal/mcp/service/context/routes.go and the `serviceContextRoute` adapter in dispatch_service_selector.go, and go/internal/mcp/README.md describes it as stripping the `workload:` prefix. |
 | `canonicalWorkloadIdentifier` (now go/internal/mcp/service/context/routes.go) | `canonicalWorkloadIdentifier` also cuts at the first colon but returns the **whole value** when the head is `workload`, so it survives a re-key intact. Listed because it sits beside the previous row and an earlier revision cited it as the truncating one. |
 | `apps/console/src/api/impactDeploymentGraph.ts:453`, `:455` | `startsWith("workload-instance:")` and `startsWith("workload:")`. Outside `go/`, which the enumeration above does not cover. |
@@ -744,14 +744,14 @@ cite two lines each), and an earlier revision's
 | `apps/console/src/api/eshuGraphRelationships.ts:192` | **Strips** too: `trimmed.slice(prefix.length)` after a case-insensitive `startsWith`. |
 
 **Construct and parse are not disjoint** — `catalog.go:213`,
-`impact/change_surface_resolvers.go:102-108` and `entity/workload_context.go`
+impact/change_surface_resolvers.go:102-108 and entity/workload_context.go
 are all three — which is one more reason this could not have been fixed by adding
 rows to a flat "parse sites" list. Those hybrids stay here and are cross-referenced
 from 4.1 rather than moved, because a reader auditing parse behaviour needs to see
-them. Only `entity/workload_context.go`, a pure construction an earlier
+them. Only entity/workload_context.go, a pure construction an earlier
 revision filed here, actually moved.
 
-`go/internal/query/impact/entity_map_resolver.go` resolves by `{repo_id, name}` and would keep
+go/internal/query/impact/entity_map_resolver.go resolves by `{repo_id, name}` and would keep
 working — **but do not skip that file on the strength of this line.** Its
 `workload_instance` case at `:70-75` emits **three** resolvers, and the file also
 holds the two `canonicalWorkloadIDCandidate` callers in the table above.
@@ -815,8 +815,8 @@ attributed it to the wrong producer, fact kind, and field; the corrected reading
   (`const workloadIdentityFactKind = "reducer_workload_identity"`), and its
   persisted field is **`entity_keys`** — a JSON *array* (`:163`), not a scalar.
   Both readers unnest it accordingly:
-  `go/internal/query/repository_read_model_summary.go:96-97` and
-  `go/internal/query/content_reader_repository_catalog.go:89` both unnest
+  go/internal/query/repository_read_model_summary.go and
+  go/internal/query/content_reader_repository_catalog.go (moved to eshu-api) both unnest
   `payload->'entity_keys'` — the first with a comma join, the second with
   `CROSS JOIN`, each wrapping it in `coalesce(…, '[]'::jsonb)`. So the re-key
   surface here is the reducer writer's own key construction plus three SQL
@@ -829,7 +829,7 @@ attributed it to the wrong producer, fact kind, and field; the corrected reading
   own `entity_key` at `:188` — a different domain, so the two are not one thing
   and must not be cited as one.
 
-Either way the prefix is surfaced through `entity/workload_context.go` as the
+Either way the prefix is surfaced through entity/workload_context.go as the
 `materialization_status: "identity_only"` fallback (`:212`, `:269`) used
 precisely when a workload has no materialized graph node, and the supply-chain
 impact domain treats any `workload:`-prefixed key as workload-identity evidence.
@@ -1169,7 +1169,7 @@ retracted and rebuilt rather than rewritten in place.
    govern the whole of this section and are stated there rather than repeated
    here.
 
-   `mutations.go` needs no fix — it is unreachable (section 2) and its correct
+   mutations.go needs no fix — it is unreachable (section 2) and its correct
    disposition is deletion under the repo's own dead-code precedent, separately
    from this work.
 3. **Regenerate the golden artifacts** — the current literal counts are in
@@ -1180,34 +1180,34 @@ retracted and rebuilt rather than rewritten in place.
    likely to be missed, and the only one that fails *silently*. It is a
    denormalized scalar copy of the workload id on every instance node, and **at
    least five** read paths filter on it directly:
-   `go/internal/query/entity/workload_runtime_topology.go`
-   (`i.workload_id = $workload_id`), `go/internal/query/entity/service_workload_resolution.go`
-   (`w.id = i.workload_id`), `go/internal/query/compare/handler.go` (`environmentSnapshot`),
-   `go/internal/query/impact/entity_map_resolver.go` (the `workload_instance` case emits three
+   go/internal/query/entity/workload_runtime_topology.go
+   (`i.workload_id = $workload_id`), go/internal/query/entity/service_workload_resolution.go
+   (`w.id = i.workload_id`), go/internal/query/compare/handler.go (`environmentSnapshot`),
+   go/internal/query/impact/entity_map_resolver.go (the `workload_instance` case emits three
    resolvers; the rank-0 `id` and rank-1 `workload_id` ones both anchor on values
    the re-key moves, via `MATCH (n:WorkloadInstance {workload_id: $from})` at
-   `:168`), and `go/internal/query/impact/change_surface_resolvers.go` (the phase-2
+   `:168`), and go/internal/query/impact/change_surface_resolvers.go (the phase-2
    alternate-identity resolver, `changeSurfaceWorkloadInstanceResolverQuery("workload_id", …)`).
    Re-key the node without these and topology goes blank, environment compare
    degrades to "unsupported", entity-map and change-surface resolution stop
    matching, and nothing errors anywhere.
 
    An earlier revision said three, and section 4 disposes of
-   `entity_map_resolver.go` on the strength of one line (`:188` resolves by
+   entity_map_resolver.go on the strength of one line (`:188` resolves by
    `{repo_id, name}` and would keep working) in a way that reads as "skip this
    file". That is true of that line and false of the file. Treat a count in this
    document as a floor until re-derived.
 
-   A fourth site, `go/internal/query/impact/resource_investigation_reads.go`, only *projects*
+   A fourth site, go/internal/query/impact/resource_investigation_reads.go, only *projects*
    the scalar and uses it as the last fallback in
    `firstNonEmpty(resolved.id, workloadIDRaw, instanceID)` (`:151-161`), after a
    live `INSTANCE_OF` traversal that would return the correctly re-keyed id. It
    would most likely survive an unmigrated re-key, and its actual failure mode
    needs its own verification rather than being assumed to match the other three.
 
-   **`workload_runtime_topology.go` is under a committed query-plan gate, and
+   **workload_runtime_topology.go is under a committed query-plan gate, and
    this item edits the thing the gate pins.**
-   `go/internal/queryplan/testdata/hot-cypher.yaml:236-256` pins
+   `go/internal/queryplan/retired hot-cypher.yaml:236-256` pins
    `fetchWorkloadRuntimeTopology` by `source_sha256`, declares
    `required_anchors: WorkloadInstance.workload_id` and `required_schema:
    workload_instance_workload_id` (the index at
@@ -1221,15 +1221,15 @@ retracted and rebuilt rather than rewritten in place.
    dependency, not a string edit.
 
 5. **Update the parse sites** in section 4, with a test per site. Two deserve
-   naming: `go/internal/query/repository/catalog.go` (`catalogWorkloadKey` merges catalog rows by
+   naming: go/internal/query/repository/catalog.go (`catalogWorkloadKey` merges catalog rows by
    *name only*, so split siblings silently vanish from `/catalog`) and
    `normalizeQualifiedIdentifier` (now go/internal/mcp/service/context/routes.go) (`normalizeQualifiedIdentifier` cuts at the FIRST
    colon, so a three-part id becomes `<repo>:<name>` and 404s).
 
    The loud breaks are safer and already have error types: name-selector surfaces
    go ambiguous for collision names —
-   `go/internal/query/impact/deployment/workload_selection.go` (`errAmbiguousWorkloadSelector`)
-   and `go/internal/query/entity/service_workload_resolution.go` (`serviceWorkloadAmbiguousError`).
+   go/internal/query/impact/deployment/workload_selection.go (`errAmbiguousWorkloadSelector`)
+   and go/internal/query/entity/service_workload_resolution.go (`serviceWorkloadAmbiguousError`).
    The `repo`/`environment` narrowing arguments those surfaces already accept
    become mandatory for collision names.
 6. **Decide the `reducer_workload_identity` question** (section 8, question 3).
@@ -1302,9 +1302,9 @@ differently.**
 
 **Tier 1 — loud, and alias-fixable.** `workload_id` is a path parameter on
 `/api/v0/workloads/{workload_id}/context` and `/story`
-(`openapi/paths/search/entities.go`; handler matches `w.id` exactly at
-`entity/workload_handlers.go`, 404 on miss). It is a required body field on
-`POST /api/v0/compare/environments` (`go/internal/query/compare/handler.go`, `MATCH (w:Workload) WHERE
+(openapi/paths/search/entities.go; handler matches `w.id` exactly at
+entity/workload_handlers.go, 404 on miss). It is a required body field on
+`POST /api/v0/compare/environments` (go/internal/query/compare/handler.go, `MATCH (w:Workload) WHERE
 w.id = $workload_id` at `:160`, no name fallback). The CLI rejects a label
 containing `:` (`isShareSafeLabel` at `go/internal/cli/opdigest/digest.go:244`,
 reached via `normalizeScope` at `:200`, whose guard at `:223` is the call site;
@@ -1321,7 +1321,7 @@ itself. The tracing is careful and I believe it, but the document holds section 
 to a measured standard and these are not measured.
 
 The impact resolver tries id, then a
-`workload:`-prefixed candidate, then name (`impact/change_surface_resolvers.go:80-108`),
+`workload:`-prefixed candidate, then name (impact/change_surface_resolvers.go:80-108),
 so a stored prefixed handle matches none of the three after a re-key and resolves
 empty. MCP's `normalizeQualifiedIdentifier` cuts at the first colon
 (`normalizeQualifiedIdentifier` (now go/internal/mcp/service/context/routes.go)), turning a three-part id into `<repo_id>:<name>`.
@@ -1329,7 +1329,7 @@ Search documents persist `GraphHandles{Kind:"workload", ID}` in Postgres —
 written at `go/internal/searchdocs/project.go:283`, matched back at
 `go/internal/storage/postgres/search/index/store.go` (`BuildEshuSearchIndexQuery` and `searchIndexHandlePredicate`) — and stay stale until
 reindexed. The catalog read model *synthesizes* graph-shaped ids from the
-separate `reducer_workload_identity` scheme (`go/internal/query/repository/catalog.go`), so the Console is
+separate `reducer_workload_identity` scheme (go/internal/query/repository/catalog.go), so the Console is
 handed ids that would 404 against `/workloads/{id}/context`.
 
 **Tier 3 — silent, and NOT alias-fixable.** The **provider-asserted** wording
@@ -1419,7 +1419,7 @@ resolution step for tier 3, a search reindex, and doc updates in lockstep.
 
 **Option C, taken now rather than later. There is no separable quick fix.**
 
-An earlier revision recommended shipping a `mutations.go` fix immediately and
+An earlier revision recommended shipping a mutations.go fix immediately and
 independently. That recommendation is withdrawn: the path is unreachable
 (section 2). The live leak is the RUNS_ON **upsert** — `canonicalRunsOnUpsertCypher`
 traverses `DEFINES` then `INSTANCE_OF` with nothing scoping the instance, which
@@ -1483,5 +1483,5 @@ question 3 was answered on the issue afterwards. A later owner note
 identity migration; the companion document reconciles that note with the
 per-repo key this design proposes; its §3 records D1–D4, so none stay open.
 
-`mutations.go` has since been deleted from the tree, so section 2's account of
+mutations.go has since been deleted from the tree, so section 2's account of
 it is historical. No production code has been written for this issue.

@@ -114,28 +114,3 @@ tests:
     class: ci
     reason: "#8816 seeded Neo4j retract edge cases for the runtime_declaration_projection handler and RuntimeDeclarationWriter: a delta that shrinks a pin file, a renamed pin file, a full generation after the last pin file is deleted (a foreign evidence_source node survives), and one path retract over two repositories with crossed path lists (run-unique repository ids, cleanup on pass and fail); Neo4j-only for the same reason as runtime_declaration_live_test.go; local -race run of all five runtime declaration live tests took 3.06 s package wall"
     backends: neo4j
-  - file: go/internal/query/runtime/declaration/live_correctness_test.go
-    tag: live_nornicdb_answer_truth
-    class: ci
-    reason: "#8817 seeded Neo4j proof of the list route over the production upsert and schema: major_below lists only placeable declarations and names aliases and unresolved rows in partial_reasons, version_below compares minor and patch and names imprecise partials, scope_dir rows with composed filters, gapless keyset paging, scoped-grant isolation, and the one-repository section summary (run-unique repository ids, cleanup on pass and fail); Neo4j-only because Neo4j is the supported backend and the proof relies on its composite uniqueness constraint; local run of the six tests took 5.1 s package wall"
-    backends: neo4j
-  - file: go/internal/query/runtime/declaration/live_perf_test.go
-    tag: live_nornicdb_answer_truth
-    class: scheduled
-    reason: "#8817 p95 proof for the list route and the context section at 50,000 declarations across 5,000 repositories on the pinned Neo4j; slow by nature (seeds the corpus, then measures ten list scenarios plus the section at 100 iterations after warm-up; local run took 50.7 s package wall), so it runs in the scheduled live lane, not blocking"
-    backends: neo4j
-  - file: go/internal/query/codeowners/ownership_scale_live_test.go
-    tag: live_nornicdb_answer_truth
-    class: ci
-    reason: "#12460 seeded Neo4j scaled-perf and PROFILE proof over 1,000 repositories and 15,600 DECLARES_CODEOWNER edges: before/after 200-repo bulk vs sequential reads, first-page fleet aggregation, cursor page 2, owner_ref filter, 10k-edge overflow hydration with complete-repo trimming, before/after 100 batched 6-OR selectors vs sequential lookups, and catch-all co-owner precedence (run-unique repository/team IDs, cleanup on pass and fail)"
-    backends: neo4j
-  - file: go/internal/query/ownership/resolve_scale_live_test.go
-    tag: live_nornicdb_answer_truth
-    class: ci
-    reason: "#12463 seeded Neo4j scaled-perf and PROFILE proof over 520 repositories and a 100-item mixed batch (exact Terraform state/owning_repo_id/BUILT_FROM/direct repo + #12462 DERIVED_OWNED_BY CloudResource & OciRegistryRepository + no-CODEOWNERS + ambiguous + scoped ungranted redaction): proves zero unindexed label scans on Leg 1, <= 5 graph queries per 100-item batch, before/after sequential vs batched latencies with p95 <= 1,000ms, and zero cross-tenant existence oracle under scoped grants (run-unique prefixes, cleanup on pass and fail)"
-    backends: neo4j
-  - file: go/internal/query/ownership/resolve_ec2_scale_live_test.go
-    tag: live_nornicdb_answer_truth
-    class: ci
-    reason: "#12878 seeded Neo4j scaled-perf and PROFILE proof over 100 EC2 instances covering display_name projection and LaunchTemplate/ASG derived ownership inheritance (direct LT, direct ASG, ASG->LT, exact-beats-parent, fail-closed ambiguity, unowned, scoped ungranted isolation): proves zero NodeIndexScan/NodeByLabelScan/AllNodesScan on Leg 2 provenance and p95 <= 1,000ms for a 100-instance batch (run-unique prefixes, cleanup on pass and fail)"
-    backends: neo4j

@@ -24,8 +24,8 @@ import (
 	nornicserver "github.com/orneryd/nornicdb/pkg/server"
 	nornicstorage "github.com/orneryd/nornicdb/pkg/storage"
 
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 // embeddedLocalNornicDBAvailable reports that this Eshu binary was built with

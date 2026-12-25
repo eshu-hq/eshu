@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
 	"github.com/eshu-hq/eshu/go/internal/cli/graphinstall"
 	"github.com/eshu-hq/eshu/go/internal/cli/procexec"
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 func startProcessLocalNornicDB(ctx context.Context, layout eshulocal.Layout) (*ManagedGraph, error) {

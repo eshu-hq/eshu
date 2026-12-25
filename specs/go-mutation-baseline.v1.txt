@@ -59,14 +59,6 @@
 # changed. Runtime per chunk is (sites run + 1) package-test runs.
 #
 internal/projector/canonical/builder.go:70:28:cond
-internal/query/auth.go:202:13:logic
-internal/query/auth.go:321:10:bool
-internal/query/auth.go:331:10:bool
-internal/query/auth.go:45:30:bool
-internal/query/auth.go:46:30:bool
-internal/query/auth.go:47:30:bool
-internal/query/auth.go:48:30:bool
-internal/query/auth_audit.go:17:42:arith
 internal/reducer/admissiondecision/admission_decisions.go:135:12:cond
 internal/reducer/admissiondecision/admission_decisions.go:135:19:logic
 internal/reducer/admissiondecision/admission_decisions.go:135:37:cond

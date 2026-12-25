@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/sourcetool"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -81,7 +81,7 @@ func (c cachedGraphOrphanNodes) GraphOrphanNodeCounts(ctx context.Context) (map[
 func registerGraphBackedGauges(
 	instruments *telemetry.Instruments,
 	meter metric.Meter,
-	graphReader querycontract.GraphQuery,
+	graphReader readport.GraphQuery,
 	orphanObserver telemetry.GraphOrphanObserver,
 	getenv func(string) string,
 	logger *slog.Logger,
@@ -134,7 +134,7 @@ func registerProvenanceCoverageGauges(
 	refresher *snapshot.Refresher,
 	instruments *telemetry.Instruments,
 	meter metric.Meter,
-	graphReader querycontract.GraphQuery,
+	graphReader readport.GraphQuery,
 	getenv func(string) string,
 ) error {
 	store := edgewriter.NewProvenanceCountStore(graphReader)

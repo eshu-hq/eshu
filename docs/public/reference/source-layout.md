@@ -122,20 +122,16 @@ live in the repository today.
 | `go/internal/projector/service/catalog/` | service-catalog-correlation reducer-intent family builder |
 | `go/internal/projector/supply/chain/impact/` | supply-chain-impact reducer-intent family builder |
 | `go/internal/projector/workload/cloud/` | workload-cloud-relationship reducer-intent family builder |
-| `go/internal/query/` | HTTP query/admin handlers plus OpenAPI support |
-| `go/internal/query/package/registry/` | package-registry query handler family: package/version identity, package-native dependency edges, reducer-derived correlation, and inventory reads |
-| `go/internal/query/auth/` | request-scoped authorization bounds a query handler reads, and the context slot they travel in |
-| `go/internal/query/querycontract/` | dependency-neutral query profiles, envelopes, capability registry, and read ports |
-| `go/internal/query/decode/` | the query layer's classified fact-decode failure, defaulting an unexpected error to non-retryable |
-| `go/internal/query/selector/` | resolves a caller-supplied repository selector to one canonical repository id under the caller's access bounds |
-| `go/internal/query/tracing/` | the per-route span query HTTP reads emit, startable from a family subpackage without importing root |
-| `go/internal/query/testutil/` | test helpers shared by internal/query and its handler-family subpackages, in non-test files so they are importable |
-| `go/internal/query/semanticsearch/` | curated semantic-search handler family: bounded keyword/semantic/hybrid retrieval, scope resolution, graph reranking, snapshot caching, and the search-vector freshness downgrade |
+| `go/internal/apicontract/` | dependency-neutral HTTP/MCP response DTOs, evidence/answer/packet shapes, tool catalog metadata, and OpenAPI snapshot |
+| `go/internal/codedivergence/` | code-divergence data types and metadata-only suppression rules shared by reducer and storage |
+| `go/internal/core/bootstrapauth/` | headless `eshu-core-api` admin bootstrap, OIDC session refresh, and governance-audit helpers |
+| `go/internal/graph/readport/` | minimal graph read-port interfaces shared by capture and retirement adapters |
 | `go/internal/recovery/` | replay and repair domain logic |
 | `go/internal/reducer/` | cross-domain reduction and shared projection ownership |
 | `go/internal/reducer/contract/` | dependency-neutral reducer domain, intent, result, and handler contracts |
 | `go/internal/relationships/` | infrastructure/deployment evidence extraction and resolution |
 | `go/internal/runtime/` | probes, admin/status surfaces, retry policy, lifecycle hooks |
+| `go/internal/runtime/profile/` | query profile (`local_lightweight`, `local_authoritative`, `local_full_stack`, `production`) and graph backend (`neo4j`, `nornicdb`) parsers |
 | `go/internal/scope/` | repository scope and generation identities |
 | `go/internal/status/` | pipeline lifecycle and request reporting |
 | `go/internal/storage/` | Postgres adapters plus backend-neutral Cypher graph writers and backend-specific graph adapters |
@@ -151,7 +147,7 @@ live in the repository today.
 
 The service boundary is explicit in `go/cmd/`:
 
-- `api/`: HTTP API binary
+- `core-api/`: headless Postgres lifecycle daemon (admin bootstrap, OIDC refresh, probes, optional commit-claim intake)
 - `eshu/`: top-level CLI
 - `bootstrap-index/`: one-shot indexing seed
 - `collector-git/`: local collector verification runtime
@@ -188,78 +184,24 @@ added, it belongs under these Go packages.
 
 ## Query And Admin Ownership
 
-Read and operator surfaces live under:
+HTTP query handlers, authentication, Ask Eshu, and canonical OpenAPI assembly
+are owned by the standalone `eshu-api` satellite repository; MCP transport and
+tool execution are owned by the standalone `eshu-mcp` satellite repository.
 
-- `go/internal/query/`: HTTP handlers, root compatibility aliases, and OpenAPI
-- `go/internal/query/package/registry/`: package-registry handler family
-- `go/internal/query/auth/`: request-scoped authorization bounds and their
-  context slot
-- `go/internal/query/querycontract/`: response contracts, profile gates, and read ports
-- `go/internal/query/decode/`: classified fact-decode failure for query
-  handlers
-- `go/internal/query/selector/`: repository-selector resolution under
-  access bounds
-- `go/internal/query/tracing/`: the per-route query read span
-- `go/internal/query/testutil/`: importable test helpers shared by the
-  query packages
-- `go/internal/query/semanticsearch/`: curated semantic-search handler family
-- `go/internal/mcp/`: MCP ordered assembly, global route fanout and adapters,
-  dispatch, authorization, transport, timeouts, response budgets, envelopes,
-  and telemetry
-- `go/internal/mcp/admission/decisions/`: admission-decisions family
-  membership and pure dependency-neutral request selection
-- `go/internal/mcp/ask/`: Ask registration, family membership, and pure
-  dependency-neutral request selection
-- `go/internal/mcp/cicd/`: CI/CD run-correlation family membership and pure
-  dependency-neutral request selection
-- `go/internal/mcp/code/flow/`: code-flow family membership and pure
-  dependency-neutral request selection
-- `go/internal/mcp/code/intel/`: code-intelligence family membership and pure
-  dependency-neutral request selection
-- `go/internal/mcp/code/owners/`: CODEOWNERS ownership family membership and
-  pure dependency-neutral request selection
-- `go/internal/mcp/code/quality/`: complexity/quality family membership and
-  pure dependency-neutral request selection
-- `go/internal/mcp/container/image/`: container-image identity family membership
-  and pure dependency-neutral request selection
-- `go/internal/mcp/code/dead/`: dead-code family membership and pure
-  dependency-neutral request selection
-- `go/internal/mcp/entity/resolution/`: entity-resolution family membership
-  and pure dependency-neutral request selection
-- `go/internal/mcp/iac/management/`: IaC-management family membership and pure
-  dependency-neutral request selection
-- `go/internal/mcp/impact/`: impact-analysis family membership and pure
-  dependency-neutral request selection
-- `go/internal/mcp/infra/inventory/`: infrastructure-inventory family membership
-  and pure dependency-neutral request selection
-- `go/internal/mcp/infra/search/`: infrastructure-search family membership and
-  pure dependency-neutral request selection
-- `go/internal/mcp/kubernetes/`: Kubernetes-correlation family membership and
-  pure dependency-neutral request selection
-- `go/internal/mcp/observability/coverage/`: observability-coverage family
-  membership and pure dependency-neutral request selection
-- `go/internal/mcp/package/registry/`: package-registry family membership and
-  pure dependency-neutral request selection
-- `go/internal/mcp/relationships/`: relationship-family registrations, family
-  membership decisions, and pure dependency-neutral request selection
-- `go/internal/mcp/access/posture/`: secrets/IAM posture family membership and
-  pure dependency-neutral request selection
-- `go/internal/mcp/alerts/`: security-alert reconciliation family
-  membership and pure dependency-neutral request selection
-- `go/internal/mcp/service/context/`: service-context family membership and
-  pure dependency-neutral request selection
-- `go/internal/mcp/supply/chain/evidence/`: supply-chain-evidence family
-  membership and pure dependency-neutral request selection
-- `go/internal/mcp/supply/chain/impact/`: supply-chain-impact family membership
-  and pure dependency-neutral request selection
-- `go/internal/mcp/visualization/`: visualization registration, family
-  membership, and pure dependency-neutral request selection
+This core repository keeps only the pure contract/metadata slices and core
+runtime lifecycle surfaces:
+
+- `go/internal/apicontract/`: pure HTTP/MCP response DTOs, evidence/answer/packet
+  shapes, playbook metadata, result-shape helpers, tool-catalog metadata, and
+  checked-in OpenAPI snapshot used by the CLI and capability-inventory gates
+- `go/internal/core/bootstrapauth/`: headless `eshu-core-api` admin bootstrap
+  and OIDC session refresh helpers
 - `go/internal/runtime/`: `/healthz`, `/readyz`, `/metrics`, `/admin/status`,
-  retry policy, runtime lifecycle
+  retry policy, runtime lifecycle, and `profile/` parsers
 - `go/internal/status/`: request lifecycle and indexing completeness reporting
 
-The CLI delegates to the Go binaries and HTTP/query surfaces rather than
-embedding a second service stack.
+The CLI delegates read requests to `eshu-api` over HTTP rather than embedding
+a second query server.
 
 ## Storage Ownership
 

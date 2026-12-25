@@ -6,7 +6,7 @@ package backendconformance
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/queryplan"
+	queryplan "github.com/eshu-hq/eshu/go/internal/backendconformance/statementmanifest"
 )
 
 // A label-dispatch read (issue #7006) resolves one id by trying one

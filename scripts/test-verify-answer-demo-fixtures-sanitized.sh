@@ -64,9 +64,9 @@ new_repo() {
     esac
   done < <(gate_targets)
   # An empty parse (gate format drift) must fail loudly, never seed silently:
-  # the go/internal/query directory target anchors the parse output.
-  if [ ! -d "$dir/go/internal/query" ]; then
-    printf 'FAIL skeleton: go/internal/query missing, gate targets parse changed\n' >&2
+  # the go/internal/parser/hcl directory target anchors the parse output.
+  if [ ! -d "$dir/go/internal/parser/hcl" ]; then
+    printf 'FAIL skeleton: go/internal/parser/hcl missing, gate targets parse changed\n' >&2
     return 1
   fi
   printf '%s\n' "$dir"
@@ -97,13 +97,13 @@ check "api-node- name under apps/console/src is RED" 1 "$(run_gate "$repo")"
 
 # 2. RED: the same name in the widened Go fixture directory.
 repo="$(new_repo)"
-seed "$repo" go/internal/query/visualization/packet_test.go '"service_name": "api-node-boats",'
-check "api-node- name under go/internal/query/visualization is RED" 1 "$(run_gate "$repo")"
+seed "$repo" go/internal/parser/hcl/packet_test.go '"service_name": "api-node-boats",'
+check "api-node- name under go/internal/parser/hcl is RED" 1 "$(run_gate "$repo")"
 
-# 3. RED: the same name in a go/internal/query file (directory target).
+# 3. RED: the same name in a go/internal/parser/rust file (directory target).
 repo="$(new_repo)"
-seed "$repo" go/internal/query/entity_resolve_contract_test.go '{"name":"api-node-boats","type":"workload"}'
-check "api-node- name in go/internal/query file target is RED" 1 "$(run_gate "$repo")"
+seed "$repo" go/internal/parser/rust/entity_resolve_contract_test.go '{"name":"api-node-boats","type":"workload"}'
+check "api-node- name in go/internal/parser/rust file target is RED" 1 "$(run_gate "$repo")"
 
 # 4. RED: a machine user path in a covered fixture.
 repo="$(new_repo)"
@@ -115,8 +115,8 @@ check "/Users/ path under apps/console/src is RED" 1 "$(run_gate "$repo")"
 # carry the literal (the identifier gate scans added lines).
 env_prefix="ops-"
 repo="$(new_repo)"
-seed "$repo" go/internal/query/service/story_test.go "// measured on ${env_prefix}qa in staging"
-check "environment token under go/internal/query/service is RED" 1 "$(run_gate "$repo")"
+seed "$repo" go/internal/parser/hcl/story_test.go "// measured on ${env_prefix}qa in staging"
+check "environment token under go/internal/parser/hcl is RED" 1 "$(run_gate "$repo")"
 
 # 6. RED: the diagnostic names the offending path.
 repo="$(new_repo)"
@@ -136,9 +136,9 @@ repo="$(new_repo)"
 seed "$repo" apps/console/src/api/fixture.test.ts 'label: "api-demo-shop",' 'label: "iac-eks-gitops",' 'label: "terraform-stack-demo",'
 seed "$repo" apps/console/src/components/list.test.tsx 'node("viznode:source", "api-demo-shop", "source_repository");' 'node("viznode:target", "buyer-web", "workload");'
 seed "$repo" apps/console/src/e2e/route.test.ts 'url: "http://localhost/@fs/home/demo/fixture-worktree/node_modules/vite/env.mjs",'
-seed "$repo" go/internal/query/visualization/packet_test.go '"service_id": "workload:api-demo-shop",'
-seed "$repo" go/internal/query/service/story_test.go '"source_repo_name": "iac-eks-gitops",'
-seed "$repo" go/internal/query/entity_resolve_contract_test.go '{"name":"api-demo-shop","type":"workload"}'
+seed "$repo" go/internal/parser/hcl/packet_test.go '"service_id": "workload:api-demo-shop",'
+seed "$repo" go/internal/parser/hcl/story_test.go '"source_repo_name": "iac-eks-gitops",'
+seed "$repo" go/internal/parser/rust/entity_resolve_contract_test.go '{"name":"api-demo-shop","type":"workload"}'
 check "generic same-shape replacements are GREEN" 0 "$(run_gate "$repo")"
 
 # 8. GREEN: a clean tree passes.

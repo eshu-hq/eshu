@@ -77,14 +77,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/answernarration: 88
   github.com/eshu-hq/eshu/go/internal/answerquality: 90
   github.com/eshu-hq/eshu/go/internal/app: 73
-  github.com/eshu-hq/eshu/go/internal/ask/catalog: 97
-  github.com/eshu-hq/eshu/go/internal/ask/engine: 84
-  github.com/eshu-hq/eshu/go/internal/ask/facet: 95
-  github.com/eshu-hq/eshu/go/internal/ask/governance: 100
-  github.com/eshu-hq/eshu/go/internal/ask/provider: 89
-  github.com/eshu-hq/eshu/go/internal/ask/render: 98
-  github.com/eshu-hq/eshu/go/internal/ask/sandbox: 86
-  github.com/eshu-hq/eshu/go/internal/askwiring: 53
   github.com/eshu-hq/eshu/go/internal/auditpreflight: 100
   github.com/eshu-hq/eshu/go/internal/authsafe: 100
   github.com/eshu-hq/eshu/go/internal/backendconformance: 85
@@ -123,7 +115,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/cli/reposelector: 84
   github.com/eshu-hq/eshu/go/internal/cli/scan: 80
   github.com/eshu-hq/eshu/go/internal/cli/servicereport: 93
-  github.com/eshu-hq/eshu/go/internal/cli/support: 73
   github.com/eshu-hq/eshu/go/internal/cli/trace: 83
   github.com/eshu-hq/eshu/go/internal/cli/vulnscan: 64
   github.com/eshu-hq/eshu/go/internal/clock: 100
@@ -257,7 +248,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/facts: 90
   github.com/eshu-hq/eshu/go/internal/ghactionsref: 90
   github.com/eshu-hq/eshu/go/internal/github/app: 68
-  github.com/eshu-hq/eshu/go/internal/githublogin: 65
   github.com/eshu-hq/eshu/go/internal/goldengate: 90
   github.com/eshu-hq/eshu/go/internal/governanceaudit: 94
   github.com/eshu-hq/eshu/go/internal/governanceauditasync: 93
@@ -278,8 +268,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/ifa: 72
   github.com/eshu-hq/eshu/go/internal/linkcandidates: 96
   github.com/eshu-hq/eshu/go/internal/oci/registry: 84
-  github.com/eshu-hq/eshu/go/internal/oidcbearer: 73
-  github.com/eshu-hq/eshu/go/internal/oidclogin: 61
   github.com/eshu-hq/eshu/go/internal/packageidentity: 94
   github.com/eshu-hq/eshu/go/internal/packetdogfood: 93
   github.com/eshu-hq/eshu/go/internal/parser/c: 75
@@ -388,105 +376,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/projector/supply/chain/impact: 90
   github.com/eshu-hq/eshu/go/internal/projector/workload/cloud: 100
   github.com/eshu-hq/eshu/go/internal/projector: 85
-  github.com/eshu-hq/eshu/go/internal/proof/scheduling: 53
   github.com/eshu-hq/eshu/go/internal/proofofvalue: 92
-  github.com/eshu-hq/eshu/go/internal/query/admin/acknowledgement: 93
-  github.com/eshu-hq/eshu/go/internal/query/admin/audit: 31
-  github.com/eshu-hq/eshu/go/internal/query/admin/identity: 82
-  github.com/eshu-hq/eshu/go/internal/query/admin/provider/config: 78
-  github.com/eshu-hq/eshu/go/internal/query/admin/retirement: 92
-  github.com/eshu-hq/eshu/go/internal/query/admin/store: 65
-  github.com/eshu-hq/eshu/go/internal/query/admin: 88
-  github.com/eshu-hq/eshu/go/internal/query/ask: 75
-  github.com/eshu-hq/eshu/go/internal/query/auth/session: 24
-  github.com/eshu-hq/eshu/go/internal/query/auth: 51
-  github.com/eshu-hq/eshu/go/internal/query/capability: 70
-  github.com/eshu-hq/eshu/go/internal/query/cicd: 62
-  github.com/eshu-hq/eshu/go/internal/query/codedivergence: 73
-  github.com/eshu-hq/eshu/go/internal/query/codemodel: 89
-  github.com/eshu-hq/eshu/go/internal/query/codeowners: 94
-  github.com/eshu-hq/eshu/go/internal/query/codequery/chain: 68
-  github.com/eshu-hq/eshu/go/internal/query/codequery/deadcode: 88
-  github.com/eshu-hq/eshu/go/internal/query/codequery/imports: 73
-  github.com/eshu-hq/eshu/go/internal/query/codequery/metrics: 100
-  github.com/eshu-hq/eshu/go/internal/query/codequery/quality: 56
-  github.com/eshu-hq/eshu/go/internal/query/codequery/relationships/story: 16
-  github.com/eshu-hq/eshu/go/internal/query/codequery/relationships: 87
-  github.com/eshu-hq/eshu/go/internal/query/codequery/routes: 45
-  github.com/eshu-hq/eshu/go/internal/query/codequery/search: 18
-  github.com/eshu-hq/eshu/go/internal/query/codequery/visualization: 77
-  github.com/eshu-hq/eshu/go/internal/query/codequery: 85
-  github.com/eshu-hq/eshu/go/internal/query/codeshaping: 0
-  github.com/eshu-hq/eshu/go/internal/query/codetopicparallel: 82
-  github.com/eshu-hq/eshu/go/internal/query/compare: 87
-  github.com/eshu-hq/eshu/go/internal/query/contentread: 79
-  github.com/eshu-hq/eshu/go/internal/query/contract: 0
-  github.com/eshu-hq/eshu/go/internal/query/decode/workitem: 84
-  github.com/eshu-hq/eshu/go/internal/query/decode: 53
-  github.com/eshu-hq/eshu/go/internal/query/dependency: 93
-  github.com/eshu-hq/eshu/go/internal/query/entity/content/fallback: 15
-  github.com/eshu-hq/eshu/go/internal/query/entity: 83
-  github.com/eshu-hq/eshu/go/internal/query/entitysemantics: 45
-  github.com/eshu-hq/eshu/go/internal/query/evidence: 58
-  github.com/eshu-hq/eshu/go/internal/query/freshness: 93
-  github.com/eshu-hq/eshu/go/internal/query/graph/rows: 0
-  github.com/eshu-hq/eshu/go/internal/query/graph/statement: 98
-  github.com/eshu-hq/eshu/go/internal/query/iac: 81
-  github.com/eshu-hq/eshu/go/internal/query/impact/deployment: 87
-  github.com/eshu-hq/eshu/go/internal/query/impact/oci: 91
-  github.com/eshu-hq/eshu/go/internal/query/impact/ownership: 80
-  github.com/eshu-hq/eshu/go/internal/query/impact: 88
-  github.com/eshu-hq/eshu/go/internal/query/incident/model: 74
-  github.com/eshu-hq/eshu/go/internal/query/incident/store: 81
-  github.com/eshu-hq/eshu/go/internal/query/incident: 82
-  github.com/eshu-hq/eshu/go/internal/query/infra/fulltext: 81
-  github.com/eshu-hq/eshu/go/internal/query/kubernetes: 82
-  github.com/eshu-hq/eshu/go/internal/query/language: 78
-  github.com/eshu-hq/eshu/go/internal/query/local: 66
-  github.com/eshu-hq/eshu/go/internal/query/manifest: 81
-  github.com/eshu-hq/eshu/go/internal/query/metrics: 83
-  github.com/eshu-hq/eshu/go/internal/query/observability/coverage: 84
-  github.com/eshu-hq/eshu/go/internal/query/openapi: 10
-  github.com/eshu-hq/eshu/go/internal/query/package/registry: 85
-  github.com/eshu-hq/eshu/go/internal/query/playbook: 83
-  github.com/eshu-hq/eshu/go/internal/query/querycontract/answer: 99
-  github.com/eshu-hq/eshu/go/internal/query/querycontract/code: 0
-  github.com/eshu-hq/eshu/go/internal/query/querycontract/entity: 4
-  github.com/eshu-hq/eshu/go/internal/query/querycontract/evidence: 100
-  github.com/eshu-hq/eshu/go/internal/query/querycontract/kubernetes: 0
-  github.com/eshu-hq/eshu/go/internal/query/querycontract/packet: 80
-  github.com/eshu-hq/eshu/go/internal/query/querycontract/repository: 0
-  github.com/eshu-hq/eshu/go/internal/query/querycontract/rowvalue: 100
-  github.com/eshu-hq/eshu/go/internal/query/querycontract/taxonomy: 99
-  github.com/eshu-hq/eshu/go/internal/query/querycontract/visualization: 94
-  github.com/eshu-hq/eshu/go/internal/query/querycontract: 97
-  github.com/eshu-hq/eshu/go/internal/query/repository/readmodel: 98
-  github.com/eshu-hq/eshu/go/internal/query/repository: 86
-  github.com/eshu-hq/eshu/go/internal/query/repositoryartifacts: 76
-  github.com/eshu-hq/eshu/go/internal/query/runtime/declaration: 93
-  github.com/eshu-hq/eshu/go/internal/query/search/rank: 94
-  github.com/eshu-hq/eshu/go/internal/query/search/unscoped: 91
-  github.com/eshu-hq/eshu/go/internal/query/secrets: 65
-  github.com/eshu-hq/eshu/go/internal/query/selector: 65
-  github.com/eshu-hq/eshu/go/internal/query/semanticsearch: 83
-  github.com/eshu-hq/eshu/go/internal/query/service/evidence: 96
-  github.com/eshu-hq/eshu/go/internal/query/service: 79
-  github.com/eshu-hq/eshu/go/internal/query/supply/chain/advisory: 90
-  github.com/eshu-hq/eshu/go/internal/query/supply/chain/alerts: 94
-  github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact: 83
-  github.com/eshu-hq/eshu/go/internal/query/supply/chain: 83
-  github.com/eshu-hq/eshu/go/internal/query/support: 100
-  github.com/eshu-hq/eshu/go/internal/query/taghistory: 72
-  github.com/eshu-hq/eshu/go/internal/query/terraform/drift: 83
-  github.com/eshu-hq/eshu/go/internal/query/testutil/content: 16
-  github.com/eshu-hq/eshu/go/internal/query/testutil/failure: 81
-  github.com/eshu-hq/eshu/go/internal/query/testutil/graph: 59
-  github.com/eshu-hq/eshu/go/internal/query/testutil: 2
-  github.com/eshu-hq/eshu/go/internal/query/tracing: 95
-  github.com/eshu-hq/eshu/go/internal/query/visualization: 79
-  github.com/eshu-hq/eshu/go/internal/query/workitem: 68
-  github.com/eshu-hq/eshu/go/internal/query: 82
-  github.com/eshu-hq/eshu/go/internal/queryplan: 79
   github.com/eshu-hq/eshu/go/internal/queue: 79
   github.com/eshu-hq/eshu/go/internal/recovery: 77
   github.com/eshu-hq/eshu/go/internal/redact: 84
@@ -600,13 +490,11 @@ packages:
   github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend/canonicalwriter: 90
   github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend: 90
   github.com/eshu-hq/eshu/go/internal/relationships: 89
-  github.com/eshu-hq/eshu/go/internal/replay/apirecording: 77
   github.com/eshu-hq/eshu/go/internal/replay/cassette: 85
   github.com/eshu-hq/eshu/go/internal/replay/concurrentreplay: 90
   github.com/eshu-hq/eshu/go/internal/replay/crashreplay: 80
   github.com/eshu-hq/eshu/go/internal/replay/faultreplay: 85
   github.com/eshu-hq/eshu/go/internal/replay/inputtape: 80
-  github.com/eshu-hq/eshu/go/internal/replay/mcpreplay: 76
   github.com/eshu-hq/eshu/go/internal/replay/offlinetier: 73
   github.com/eshu-hq/eshu/go/internal/replay/parserfixture: 76
   github.com/eshu-hq/eshu/go/internal/replay/record: 100
@@ -622,11 +510,9 @@ packages:
   github.com/eshu-hq/eshu/go/internal/rubycontroller: 92
   github.com/eshu-hq/eshu/go/internal/runtime/postgres: 73
   github.com/eshu-hq/eshu/go/internal/runtime: 79
-  github.com/eshu-hq/eshu/go/internal/samlauth: 62
   github.com/eshu-hq/eshu/go/internal/scope/org/shard: 89
   github.com/eshu-hq/eshu/go/internal/scope/selection: 94
   github.com/eshu-hq/eshu/go/internal/scope: 80
-  github.com/eshu-hq/eshu/go/internal/scopedtoken: 81
   github.com/eshu-hq/eshu/go/internal/searchbench: 83
   github.com/eshu-hq/eshu/go/internal/searchbenchrun: 91
   github.com/eshu-hq/eshu/go/internal/searchdecay: 90
@@ -650,7 +536,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/semanticprofile: 76
   github.com/eshu-hq/eshu/go/internal/semanticqueue: 91
   github.com/eshu-hq/eshu/go/internal/serviceintel: 91
-  github.com/eshu-hq/eshu/go/internal/serviceintelhttp: 80
   github.com/eshu-hq/eshu/go/internal/sourcetool: 100
   github.com/eshu-hq/eshu/go/internal/status/changedsince: 0
   github.com/eshu-hq/eshu/go/internal/status/cloud: 0

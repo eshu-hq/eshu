@@ -4,7 +4,7 @@
 package investigation
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/packet"
 )
 
 // PacketFormat is a supported render format for an investigation evidence

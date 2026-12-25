@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -75,6 +76,8 @@ func (r *fakeReader) Run(_ context.Context, query string, _ map[string]any) ([]m
 	}
 	return r.rows, nil
 }
+
+var _ readport.GraphQuery = (*fakeReader)(nil)
 
 func (r *fakeReader) RunSingle(ctx context.Context, query string, params map[string]any) (map[string]any, error) {
 	rows, err := r.Run(ctx, query, params)
@@ -403,5 +406,26 @@ func TestAdapterStatementsExecuteAndCensus(t *testing.T) {
 	}
 	if _, _, err := graphadapter.New(graphadapter.Deps{}).RootReads(ctx, "repo-1", "/repo/one"); err == nil {
 		t.Fatal("unwired reader accepted for RootReads")
+	}
+}
+
+func TestDepsReaderBindsReadportGraphQuery(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeReader{rows: []map[string]any{{"count": int64(4)}}}
+	var reader readport.GraphQuery = fake
+	adapter := graphadapter.New(graphadapter.Deps{Reader: reader})
+	got, err := adapter.QueryCount(context.Background(), retirementrunner.GraphStatement{
+		Name:   "file_residue",
+		Cypher: "MATCH (f:File) RETURN count(f) AS count",
+	})
+	if err != nil {
+		t.Fatalf("QueryCount() error = %v", err)
+	}
+	if got != 4 {
+		t.Fatalf("QueryCount() = %d, want 4", got)
+	}
+	if len(fake.calls) != 1 || fake.calls[0] != "MATCH (f:File) RETURN count(f) AS count" {
+		t.Fatalf("reader calls = %v, want census Cypher query", fake.calls)
 	}
 }

@@ -15,7 +15,6 @@ import (
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/query/repository"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -91,8 +90,8 @@ func (l *repoRetryLive) stubCounters(t *testing.T, reader *sdkmetric.ManualReade
 }
 
 // assertStubRecreation drives the real writers at the retired id and asserts
-// the stub's shape, its signal, and the query read over it. It leaves the
-// stub in place, so the harness cleanup must remove it (#7445).
+// the stub's shape, its signal, and the outgoing DEPENDS_ON edge in the graph.
+// It leaves the stub in place, so the harness cleanup must remove it (#7445).
 func (l *repoRetryLive) assertStubRecreation(ctx context.Context, t *testing.T, p stubProof) {
 	t.Helper()
 	w := l.edgeWriter(p.instruments)
@@ -154,15 +153,16 @@ RETURN r.path AS path, r.evidence_source AS evidence_source, collect(type(rel)) 
 		t.Fatalf("new-id Repository at the path = %d, want 1", got)
 	}
 
-	// Query truth: the repository dependency read returns the target by the
-	// id the graph holds (the stub), and nothing at the re-keyed path.
-	deps, degraded, _ := repository.QueryRepoDependenciesBounded(ctx, liveEdgeReader{exec: l.exec},
+	// Graph truth: the outgoing DEPENDS_ON edge targets the path-less stub by
+	// the retired id, and nothing at the re-keyed path.
+	depRows, err := l.exec.readRows(ctx, `MATCH (:Repository {id: $repo_id})-[rel:DEPENDS_ON]->(target:Repository)
+RETURN type(rel) AS type, target.id AS target_id, target.path AS target_path`,
 		map[string]any{"repo_id": l.repoID(retryFixtureOther.name)})
-	if degraded {
-		t.Fatal("QueryRepoDependenciesBounded degraded")
+	if err != nil {
+		t.Fatalf("read outgoing DEPENDS_ON from %s: %v", l.repoID(retryFixtureOther.name), err)
 	}
-	if len(deps) != 1 || deps[0]["type"] != "DEPENDS_ON" || deps[0]["target_id"] != p.oldID {
-		t.Fatalf("QueryRepoDependenciesBounded = %v, want one DEPENDS_ON to %s", deps, p.oldID)
+	if len(depRows) != 1 || depRows[0]["type"] != "DEPENDS_ON" || depRows[0]["target_id"] != p.oldID || depRows[0]["target_path"] != nil {
+		t.Fatalf("outgoing DEPENDS_ON = %v, want one DEPENDS_ON to path-less stub %s", depRows, p.oldID)
 	}
 
 	// Negative: a repo_dependency to a live projected id creates no node.
@@ -173,15 +173,6 @@ RETURN r.path AS path, r.evidence_source AS evidence_source, collect(type(rel)) 
 	if got := l.count(ctx, t, `MATCH (r:Repository {path: $path}) RETURN count(r) AS count`, pathParams); got != 1 {
 		t.Fatalf("Repository nodes at the path after a live-target write = %d, want 1", got)
 	}
-}
-
-// RunSingle completes querycontract.GraphQuery for the query-truth read.
-func (r liveEdgeReader) RunSingle(ctx context.Context, query string, params map[string]any) (map[string]any, error) {
-	rows, err := r.exec.readRows(ctx, query, params)
-	if err != nil || len(rows) == 0 {
-		return nil, err
-	}
-	return rows[0], nil
 }
 
 // TestLiveRepositoryStubReapedAfterOwnerRetracts is the #7446 lifecycle

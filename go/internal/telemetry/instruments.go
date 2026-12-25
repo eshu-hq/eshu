@@ -1889,30 +1889,9 @@ type Instruments struct {
 	// No labels: the route is always scoped to one scope/generation, so a
 	// per-domain breakdown would not add diagnostic value over the existing
 	// structured request log.
-	QueryInputInvalidFactsDuration metric.Float64Histogram
 	// QueryInputInvalidFactsErrors counts failed reducer_input_invalid_facts
 	// reads (issue #4630). Labels: reason (a bounded enum: "timeout" or
 	// "store_error").
-	QueryInputInvalidFactsErrors metric.Int64Counter
-	// QueryChangedSincePoisonedLinksDuration records the wall-clock duration
-	// of the bounded changed_since_scope_cursor poisoned/retrying read
-	// (#7290, POST /api/v0/admin/changed-since/poisoned-links/query),
-	// regardless of outcome. No labels: the route is a bounded fleet-wide
-	// page, so a per-status breakdown would not add diagnostic value over the
-	// existing structured request log.
-	QueryChangedSincePoisonedLinksDuration metric.Float64Histogram
-	// QueryChangedSincePoisonedLinksErrors counts failed changed-since
-	// poisoned/retrying-link reads (#7290). Labels: reason (a bounded enum:
-	// "timeout" or "store_error").
-	QueryChangedSincePoisonedLinksErrors metric.Int64Counter
-	// RecoveryScopesSkipped counts scopes an operator refinalize
-	// (POST /api/v0/admin/recover-generations, POST /api/v0/admin/refinalize)
-	// considered but did not re-enqueue, so a partial graph rebuild is visible
-	// on a dashboard and not only in the HTTP response (issue #7116). Labels:
-	// reason, the closed recovery.SkipReason* set (no_recoverable_generation,
-	// newest_generation_not_failed, no_active_generation, unknown_scope). Never
-	// carries scope ids.
-	RecoveryScopesSkipped metric.Int64Counter
 	// RecoveryDeltaActiveScopes counts scopes an operator refinalize
 	// re-enqueued through a delta generation (issue #7797). A delta carries
 	// only the files that changed since its baseline, so after a graph wipe
@@ -2015,7 +1994,6 @@ type Instruments struct {
 	// the response; the response also carries relationships_complete=false
 	// with reason k8s_resource_candidate_scan_truncated_at_5000 for the
 	// specific request that hit it.
-	QueryK8sSelectCandidateScanTruncated metric.Int64Counter
 	// QueryOCIRegistryTruthTruncated counts bounded OCI registry-truth reads
 	// (POST /api/v0/impact/trace-deployment-chain) whose tag-observation or
 	// image-by-digest statement hit its LIMIT $row_limit and had to withhold
@@ -2029,135 +2007,6 @@ type Instruments struct {
 	// image_registry_truth_complete=false with reason
 	// oci_registry_truth_row_limit_reached and the withheld refs for the
 	// specific request that hit it.
-	QueryOCIRegistryTruthTruncated metric.Int64Counter
-	// QueryScopedGrantDenied counts a scoped caller's read decided closed on
-	// one of the #6786 Go-side grant-decision seams (GetEntityContext,
-	// FetchWorkloadContextForOperation, ResolveWorkloadSelector) --
-	// those routes stopped rendering the scoped grant as a Cypher predicate
-	// (NornicDB v1.3.3 could silently drop it) and now decide admission in
-	// Go instead, so this is the operator-visible replacement for what a
-	// backend-side WHERE denial used to leave no trace of at all. Labels:
-	// operation and reason.
-	//
-	// operation is the bounded caller-supplied value FetchWorkloadContextForOperation
-	// and ResolveWorkloadSelector are invoked with, not a fixed
-	// per-function constant -- GetEntityContext is the one exception, always
-	// "entity_context". The full closed set actually emitted, by call site:
-	// "entity_context" (GetEntityContext, handler.go), "workload_context"
-	// (fetchWorkloadContext, workload_context.go), "service_context"
-	// (fetchServiceWorkloadContext via GetServiceContext,
-	// service_context_handler.go), "service_story" (BuildServiceStoryEnvelope
-	// via GetServiceStory, service_story_handler.go), "service_investigation"
-	// (fetchServiceWorkloadContextWithSelector via InvestigateService,
-	// service_investigation.go), "deployment_trace" (fetchServiceTraceContext,
-	// family_impact_trace_deployment.go), and "deployment_trace_selector"
-	// (ResolveWorkloadSelector's own internal constant,
-	// workload_selection.go -- distinct from the
-	// "deployment_trace" its caller passes to the FOLLOW-UP
-	// FetchWorkloadContextForOperation call in the same request). Adding a
-	// caller with a new operation string does not require touching this
-	// list -- it is documentation of the current closed set, not a runtime
-	// enum -- but MUST update it in the same change so this comment does not
-	// drift from the emitted values again (see TestQueryScopedGrantDeniedOperationValues,
-	// entity, and TestResolveWorkloadSelectorOperationLabel, deployment,
-	// which each pin one call site's literal against this list).
-	//
-	// reason is "grant_denied" for an ordinary scoped-caller-not-granted-this-row
-	// outcome, expected at whatever rate scoped callers probe ids they cannot
-	// see. The scoped name reads filter by grant in Cypher first (#6801), so
-	// on those paths grant_denied counts only rows the backend returned despite
-	// that predicate; or "backend_anchor_mismatch" for a row whose own id/name did not
-	// match the request anchor at all -- never expected, and the 3 AM signal
-	// that a backend regressed the query's identity anchor, paired with a
-	// Warn log carrying the same reason.
-	//
-	// Only the top-level HTTP-visible decision points above count here, not
-	// every internal candidate-filtering pass that feeds one of them (e.g.
-	// FetchWorkloadRepositoryForAccess's DEFINES re-check, or
-	// HydrateResolvedEntityRepoIdentity's hydration re-check): those decide a
-	// component the top-level function still has to act on, and counting
-	// both would report one caller-visible denial as two or three. For the
-	// same reason a request that tries more than one lookup
-	// (fetchServiceWorkloadContext's name, id, and read-model fallbacks, or
-	// ResolveWorkloadSelector's id then name lookup) counts "grant_denied"
-	// at most once, and only when no lookup admitted a workload: a denied
-	// first lookup followed by an admitted second one is a successful
-	// request, not a denial (#6786 review).
-	QueryScopedGrantDenied metric.Int64Counter
-	// QueryImpactScopedPathsWithheld counts traversal paths (or whole
-	// answers) the #5167 impact routes withheld from a scoped caller because a
-	// node on them is not owned by the caller's grant (impact/ownership).
-	// Labels: route (the three POST /api/v0/impact/{trace-resource-to-code,
-	// explain-dependency-path, trace-exposure-path} patterns) and reason
-	// (ungranted_node, unchecked_over_cap, withheld_sink_class,
-	// anchor_ungranted). A rising unchecked_over_cap rate is the 3 AM signal
-	// that pages are larger than the ownership budget at the callers' grant
-	// sizes, so answers come back truncated.
-	QueryImpactScopedPathsWithheld metric.Int64Counter
-	// SupplyChainImpactReadRoute counts every supply-chain impact list, count,
-	// inventory, grouped-inventory and explain read statement by the read model its
-	// route function chose (#10880 PR-B2a): winners, winners_supplement (unscoped
-	// precise), supports_grant, supports_image, supports_finding_id (the public-id
-	// explain), supports_selector (the ungranted explain selector read: a CVE or an advisory
-	// driven from its own key's index, or a finding id with neither driven from the identity
-	// indexes, #11370), or legacy (the gate off). The label is bounded to those seven values. A refused
-	// list, count, inventory or grouped call still counts the route it tried, so an
-	// operator reads which route 503s; an explain counts only the statements it runs
-	// (a refused explain counts nothing). With the route span attribute it also names
-	// which statement shape ran.
-	SupplyChainImpactReadRoute metric.Int64Counter
-	// SupplyChainImpactReadDuration observes the wall time of one supply-chain
-	// impact read statement by the same route label, so a slow read is attributed
-	// to the read model that ran it and the QA reading (candidate counts and skew)
-	// can be tied to a route (#10880 PR-B2a). The duration covers the statement and
-	// the scan of its rows, plus the jit-off transaction on the routes that open one.
-	SupplyChainImpactReadDuration metric.Float64Histogram
-	// QueryImpactOwnershipCheckDuration observes one impact ownership
-	// statement's wall time (one chunk of at most ownership.ChunkSize = 50
-	// keys), labelled by route, node_label (WorkloadInstance, CloudResource,
-	// TerraformStateResource) and outcome (ok, error). It is the per-class
-	// cost the ownership budget in impact/ownership/budget.go is sized from.
-	QueryImpactOwnershipCheckDuration metric.Float64Histogram
-	// QueryResourceToCodeTraversalDuration observes the trace-resource-to-code
-	// graph-stage wall time (#7931 option C, observability only): traversal
-	// build plus the bounded graph run, excluding Go-side page shaping (which
-	// the query.resource_to_code.traversal span duration covers). Labelled by
-	// route (the POST /api/v0/impact/trace-resource-to-code pattern),
-	// node_label (the resolved anchor's closed Cypher label, never an id or
-	// name) and outcome (ok, error). Nil-tolerant emission: a nil Instruments
-	// or a nil histogram records nothing, so tests can build Handler without
-	// the full telemetry stack.
-	QueryResourceToCodeTraversalDuration metric.Float64Histogram
-	// QueryScopeGrantInlineCapped counts scoped-token reads whose grant set
-	// overflowed the SHAPE-A inline-map cap (maxScopeGrantInlineTerms,
-	// currently 128), so the USES and/or DEFINES-collision admission families
-	// were truncated (issue #5408). The infra reads truncate both families. The
-	// workload name reads (#6801; reasons workload_context_name and
-	// deployment_trace_selector) truncate DEFINES-collision admission only. Counted once per read, not once per clause: one
-	// request builds that disjunction more than once, and per-clause counting
-	// would report a single degraded read as three.
-	//
-	// The degradation is fail-closed — the token loses collision/USES
-	// admission for the overflow, so rows go missing but never appear that
-	// should not, and direct-ownership and DEPLOYMENT_SOURCE admission still
-	// apply. A non-zero rate is the 3 AM signal that a token is granted more
-	// than 128 repositories and its reads are quietly incomplete (missing
-	// infrastructure, or a missing DEFINES-only workload by name). The fix is
-	// to widen the cap or move that caller to an all-scopes token, not to treat
-	// the missing rows as absence.
-	QueryScopeGrantInlineCapped metric.Int64Counter
-	// InfraInventoryReads counts unscoped and scoped reads of the infra
-	// resource aggregate routes by which store served them (#6793). Labels:
-	// route (count, inventory) and source (read_model, graph). read_model
-	// means the Postgres infra_resource_entities table served the
-	// content-derived nodes, with one graph pass for the rest; graph means no
-	// table served the read: the caller is a scoped token, the read model is
-	// not ready (the backfill marker is not recorded yet, or a repository
-	// carries a rolling-upgrade fence mark), or the category resolves only
-	// graph-only labels (category=cloud). An unscoped graph share that does
-	// not fall to near zero after a deploy means the backfill never completed
-	// or fence marks are not draining (see InfraInventoryDirtyRepos).
-	InfraInventoryReads metric.Int64Counter
 	// InfraInventoryDerives counts content-writer derives of the infra read
 	// model by outcome (#6793): ok, ok_unfenced_session (the derive succeeded
 	// on a connection without the derive-aware writer setting, so the fence
@@ -2404,7 +2253,6 @@ type Instruments struct {
 	// GET /api/v0/terraform/providers and GET /api/v0/terraform/modules (#12225)
 	// by closed operation (list_providers, list_modules, excluded_providers,
 	// excluded_modules, module_consumer_counts, module_relationships) and outcome (ok, error).
-	TerraformCatalogQueryDuration metric.Float64Histogram
 	// CloudflareMatchedOrigins counts Cloudflare proxied DNS records matched to
 	// a unique AWS or GCP origin candidate (#12303) by bounded origin provider
 	// (aws, gcp) and resolution_mode (hostname_exact, ip_unique).
@@ -2805,7 +2653,6 @@ type Instruments struct {
 	// Owned by query.DependenciesHandler. Tolerates a nil Instruments handle so
 	// the handler stays operable when telemetry is not wired (tests, local
 	// lightweight profile).
-	DependencyListErrors metric.Int64Counter
 
 	// ManifestDependencyListErrors counts failed GET
 	// /api/v0/repository/manifest-dependencies store reads, including refused
@@ -2815,12 +2662,6 @@ type Instruments struct {
 	// Owned by query/manifest.Handler. Tolerates a nil Instruments handle so
 	// the handler stays operable when telemetry is not wired (tests, local
 	// lightweight profile).
-	ManifestDependencyListErrors metric.Int64Counter
-
-	// DeploymentConfigQueryErrors counts failed POST
-	// /api/v0/deployment-config/query reads (#12308). Owned by
-	// query/deploy/config.Handler; nil-tolerant.
-	DeploymentConfigQueryErrors metric.Int64Counter
 
 	// LiveActivityQueryErrors counts failed executions of the bounded
 	// live-activity Postgres query backing GET /api/v0/status/operations
@@ -2854,18 +2695,6 @@ type Instruments struct {
 	// one cross-scope repository catalog load, labeled by the calling reducer
 	// domain (#9567). It is the per-intent allocation driver to watch.
 	RepositoryCatalogLoadBytes metric.Int64Histogram
-	// DependencyListDuration measures GET /api/v0/dependencies graph read
-	// latency in seconds, labeled by the bounded `direction` (forward or
-	// reverse). Owned by query.DependenciesHandler; nil-tolerant.
-	DependencyListDuration metric.Float64Histogram
-	// ManifestDependencyListDuration measures GET
-	// /api/v0/repository/manifest-dependencies store read latency in
-	// seconds. Owned by query/manifest.Handler; nil-tolerant.
-	ManifestDependencyListDuration metric.Float64Histogram
-	// DeploymentConfigQueryDuration measures POST /api/v0/deployment-config/query
-	// read latency in seconds (#12308). Owned by query/deploy/config.Handler;
-	// nil-tolerant.
-	DeploymentConfigQueryDuration metric.Float64Histogram
 	// LiveActivityQueryDuration measures the bounded live-activity Postgres
 	// query duration in seconds for GET /api/v0/status/operations (#5137).
 	// Owned by postgres.LiveActivityStore; nil-tolerant.
@@ -3332,22 +3161,6 @@ type Instruments struct {
 	// NodesCreated write summary. A write to live targets records nothing.
 	CanonicalRepositoryStubsCreated metric.Int64Counter
 
-	// RelationshipBreakdownPermitWaitDuration measures time spent waiting for
-	// one of the four handler-wide relationship source-tool breakdown permits.
-	// RelationshipBreakdownQueued and RelationshipBreakdownInFlight expose the
-	// current number of callers waiting for and holding those permits. All three
-	// instruments are label-free because the limiter is one fixed conflict
-	// domain shared by every relationship-catalog request in the process.
-	RelationshipBreakdownPermitWaitDuration metric.Float64Histogram
-	RelationshipBreakdownQueued             metric.Int64UpDownCounter
-	RelationshipBreakdownInFlight           metric.Int64UpDownCounter
-	OIDCLoginThrottled                      metric.Int64Counter
-	// AuthIdentityStoreUnavailable counts credentials the API could not
-	// evaluate because the identity store (PostgreSQL) was unreachable or timed
-	// out, by failure_class (unavailable, timeout, topology) (#7586). Each is answered with
-	// a retryable 503, not a 401, so a rising count points an operator at
-	// PostgreSQL instead of at credentials.
-	AuthIdentityStoreUnavailable metric.Int64Counter
 	// Activation obligation consumer (#7584, reducer/maintenance and
 	// storage/postgres/activation): per-status row gauge and oldest open age
 	// sampled each cycle, claim age, finalize outcomes, woken rows,
@@ -3385,7 +3198,6 @@ type Instruments struct {
 	// bounded operation and result. Producers must never attach plaintext,
 	// ciphertext, or key material as attributes.
 	AuthSecretSealTotal metric.Int64Counter
-	AuthSecretOpenTotal metric.Int64Counter
 	// AuthBootstrapCredentialGeneratedTotal counts
 	// IdentitySubjectStore.GenerateBootstrapCredential outcomes by result
 	// ("generated" on a true first insert, "already_provisioned" on an
@@ -3401,14 +3213,12 @@ type Instruments struct {
 	// admin/denied, mfa/success, mfa/denied, error), so an operator can tell
 	// a legitimate completion from repeated wrong-credential guesses at the
 	// exposed claim step.
-	AuthSetupWizardTotal metric.Int64Counter
 	// AuthSignInPolicyGuardrailTotal counts every attempt to enable
 	// require_sso on a tenant's sign-in policy (issue #4968, epic #4962), by
 	// bounded decision value (allowed, denied_no_provider,
 	// denied_no_sso_proof). Lets an operator see guardrail rejections trying
 	// to lock a tenant out of local login without a proven SSO path, not just
 	// successful policy changes.
-	AuthSignInPolicyGuardrailTotal metric.Int64Counter
 	// AuthRequireSSOLoginGateTotal counts every local password login attempt
 	// evaluated against a tenant's require_sso policy (issue #4968, epic
 	// #4962), by bounded decision value (not_required, allowed_admin,
@@ -3423,7 +3233,6 @@ type Instruments struct {
 	// (break-glass does not depend on a readable policy), non-admins are
 	// denied (a non-admin's session depends on confirming require_sso is
 	// off, which an unreadable policy cannot do).
-	AuthRequireSSOLoginGateTotal       metric.Int64Counter
 	SharedAcceptanceUpsertDuration     metric.Float64Histogram
 	SharedAcceptanceLookupDuration     metric.Float64Histogram
 	SharedProjectionIntentWaitDuration metric.Float64Histogram
@@ -4004,38 +3813,31 @@ type Instruments struct {
 	// HardcodedSecretReads counts hardcoded-secret investigation reads by source
 	// (side_table or legacy_scan). Any legacy_scan means a bulk load has not yet
 	// published the side table as ready, and that read pays the full content scan.
-	HardcodedSecretReads metric.Int64Counter
 
 	// ContentSearchUnscoped counts unscoped file- and entity-content searches
 	// by table (content_files, content_entities) and outcome (exact,
 	// exhausted, partial). A rising partial share on one table means the work
 	// budget is cutting that route's searches short (#7730, #7009).
-	ContentSearchUnscoped metric.Int64Counter
 
 	// ContentSearchTailCancel counts trigram tails the server cancelled at
 	// their statement timeout inside an unscoped content search, by table.
-	ContentSearchTailCancel metric.Int64Counter
 
 	// ContentSearchStepCancel counts key-ordered windows (the probe and the
 	// continuation steps) the server cancelled at their statement timeout
 	// inside an unscoped content search, by table. A cancelled window advances
 	// nothing, so a rising rate means large documents are stopping walks.
-	ContentSearchStepCancel metric.Int64Counter
 
 	// ContentSearchNoProgress counts unscoped content searches, by table, that
 	// returned a partial result without advancing the cursor: resuming them
 	// repeats the identical request, so each one is a dead end for the caller.
-	ContentSearchNoProgress metric.Int64Counter
 
 	// ContentSearchUnscopedDuration records the SQL wall time of one unscoped
 	// content search, in seconds, labeled by table and outcome.
-	ContentSearchUnscopedDuration metric.Float64Histogram
 
 	// ContentSearchUnscopedOverrun records, in seconds, how far a cancelled
 	// statement ran past its own timeout in one unscoped content search,
 	// labeled by table. One candidate's recheck cannot be interrupted, so the
 	// distribution shows how large that effect is on the deployed corpus.
-	ContentSearchUnscopedOverrun metric.Float64Histogram
 
 	// ContentSearchScoped counts scoped file- and entity-content searches by
 	// operation (search_file_content_page, search_file_content_in_repos,
@@ -4047,11 +3849,9 @@ type Instruments struct {
 	// repo id, or any caller string. A rising context_deadline share past the
 	// #10606 threshold (1% over 7 days at >=1000 calls, or p95 >= 10 s) is
 	// the evidence that unlocks a query/timeout investigation.
-	ContentSearchScoped metric.Int64Counter
 
 	// ContentSearchScopedDuration records the SQL wall time of one scoped
 	// content search, in seconds, with the same labels as ContentSearchScoped.
-	ContentSearchScopedDuration metric.Float64Histogram
 
 	// WorkflowClaimRunDuration records the wall time of one claimed-service
 	// processing cycle (ClaimedService.processClaimed) in seconds, labeled by
@@ -4507,7 +4307,6 @@ type Instruments struct {
 	// oidcbearer.Resolver.ResolveScopedToken's doc comment). Never labeled
 	// with the raw token, issuer, or subject — those go to the paired
 	// structured log only.
-	OIDCBearerValidationTotal metric.Int64Counter
 	// CloudFormationPositionFallbacks counts every degraded-position row a
 	// CloudFormation adapter records when it cannot attribute a real
 	// per-entity line_number/end_line to a Parameters/Conditions/Resources/
@@ -6682,75 +6481,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register ReducerInputInvalidFactWriteErrors counter: %w", err)
 	}
 
-	queryDurationBuckets := []float64{0, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
-	inst.QueryInputInvalidFactsDuration, err = meter.Float64Histogram(
-		"eshu_dp_query_input_invalid_facts_duration_seconds",
-		metric.WithDescription("Duration of the bounded reducer_input_invalid_facts read (POST /api/v0/admin/input-invalid-facts/query), regardless of outcome"),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(queryDurationBuckets...),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register QueryInputInvalidFactsDuration histogram: %w", err)
-	}
-
-	inst.QueryInputInvalidFactsErrors, err = meter.Int64Counter(
-		"eshu_dp_query_input_invalid_facts_errors_total",
-		metric.WithDescription("Total failed reducer_input_invalid_facts reads, by reason (timeout/store_error)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register QueryInputInvalidFactsErrors counter: %w", err)
-	}
-
-	inst.QueryChangedSincePoisonedLinksDuration, err = meter.Float64Histogram(
-		"eshu_dp_query_changed_since_poisoned_links_duration_seconds",
-		metric.WithDescription("Duration of the bounded changed_since_scope_cursor poisoned/retrying read (POST /api/v0/admin/changed-since/poisoned-links/query), regardless of outcome"),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(queryDurationBuckets...),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register QueryChangedSincePoisonedLinksDuration histogram: %w", err)
-	}
-
-	inst.QueryChangedSincePoisonedLinksErrors, err = meter.Int64Counter(
-		"eshu_dp_query_changed_since_poisoned_links_errors_total",
-		metric.WithDescription("Total failed changed-since poisoned/retrying-link reads, by reason (timeout/store_error)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register QueryChangedSincePoisonedLinksErrors counter: %w", err)
-	}
-
-	inst.RecoveryScopesSkipped, err = meter.Int64Counter(
-		"eshu_dp_recovery_scopes_skipped_total",
-		metric.WithDescription("Total scopes an operator refinalize considered but did not re-enqueue, by reason (no_recoverable_generation/newest_generation_not_failed/no_active_generation/unknown_scope)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register RecoveryScopesSkipped counter: %w", err)
-	}
-
-	inst.QueryScopeGrantInlineCapped, err = meter.Int64Counter(
-		"eshu_dp_query_scope_grant_inline_capped_total",
-		metric.WithDescription(
-			"Total scoped-token reads (infra, and the workload name reads) whose grant set overflowed the SHAPE-A inline-map cap, "+
-				"truncating USES and/or DEFINES-collision admission (fail-closed: rows go missing, never extra); label reason carries the read surface",
-		),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register QueryScopeGrantInlineCapped counter: %w", err)
-	}
-
-	inst.InfraInventoryReads, err = meter.Int64Counter(
-		"eshu_dp_infra_inventory_reads_total",
-		metric.WithDescription(
-			"Total infra resource aggregate reads by route and serving store; "+
-				"source=read_model is the Postgres infra read model, source=graph is a graph-only read "+
-				"(scoped tokens, a read model that is not ready because the backfill marker is missing or a "+
-				"fence mark exists, or a graph-only category)",
-		),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register InfraInventoryReads counter: %w", err)
-	}
-
 	inst.InfraInventoryDerives, err = meter.Int64Counter(
 		"eshu_dp_infra_inventory_derives_total",
 		metric.WithDescription("Total content-writer derives of the infra read model by outcome (ok, ok_unfenced_session, skipped_not_installed, error)"),
@@ -6868,85 +6598,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register InfraInventoryDirtyOldestAge gauge: %w", err)
-	}
-
-	inst.QueryK8sSelectCandidateScanTruncated, err = meter.Int64Counter(
-		"eshu_dp_query_k8s_select_candidate_scan_truncated_total",
-		metric.WithDescription("Total k8s SELECTS relationship builds whose K8sResource candidate scan was truncated at the repository entity limit, by direction (outgoing/incoming)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register QueryK8sSelectCandidateScanTruncated counter: %w", err)
-	}
-
-	inst.QueryOCIRegistryTruthTruncated, err = meter.Int64Counter(
-		"eshu_dp_query_oci_registry_truth_truncated_total",
-		metric.WithDescription("Total bounded OCI registry-truth reads whose tag-observation or image-by-digest statement hit its row limit and withheld image refs, by reason (tag_observation_row_limit/image_row_limit)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register QueryOCIRegistryTruthTruncated counter: %w", err)
-	}
-
-	inst.QueryScopedGrantDenied, err = meter.Int64Counter(
-		"eshu_dp_query_scoped_grant_denied_total",
-		metric.WithDescription(
-			"Total scoped-caller reads decided closed by a #6786 Go-side grant decision (entity/workload context, deployment trace selector), "+
-				"by operation and reason (grant_denied: ordinary scoped denial; backend_anchor_mismatch: a returned row's own id/name did not match the request, a backend regression signal)",
-		),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register QueryScopedGrantDenied counter: %w", err)
-	}
-
-	inst.QueryImpactScopedPathsWithheld, err = meter.Int64Counter(
-		"eshu_dp_query_impact_scoped_paths_withheld_total",
-		metric.WithDescription(
-			"Total impact traversal paths or answers withheld from a scoped caller because a node is outside the grant, "+
-				"by route and reason (ungranted_node, unchecked_over_cap, withheld_sink_class, anchor_ungranted)",
-		),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register QueryImpactScopedPathsWithheld counter: %w", err)
-	}
-
-	inst.SupplyChainImpactReadRoute, err = meter.Int64Counter(
-		"eshu_dp_supply_chain_impact_read_route_total",
-		metric.WithDescription(
-			"Total supply-chain impact list, count, inventory, grouped-inventory and explain read statements by the read model the route function chose "+
-				"(route: winners, winners_supplement, supports_grant, supports_image, supports_finding_id, supports_selector, legacy)",
-		),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register SupplyChainImpactReadRoute counter: %w", err)
-	}
-
-	inst.SupplyChainImpactReadDuration, err = meter.Float64Histogram(
-		"eshu_dp_supply_chain_impact_read_duration_seconds",
-		metric.WithDescription("Wall time of one supply-chain impact list, count, inventory, grouped-inventory or explain read statement, by route (winners, winners_supplement, supports_grant, supports_image, supports_finding_id, supports_selector, legacy)"),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 1.5, 2.5, 5, 10),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register SupplyChainImpactReadDuration histogram: %w", err)
-	}
-
-	inst.QueryImpactOwnershipCheckDuration, err = meter.Float64Histogram(
-		"eshu_dp_query_impact_ownership_check_duration_seconds",
-		metric.WithDescription("Wall time of one impact scoped-grant ownership statement chunk, by route, node_label, and outcome"),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register QueryImpactOwnershipCheckDuration histogram: %w", err)
-	}
-
-	inst.QueryResourceToCodeTraversalDuration, err = meter.Float64Histogram(
-		"eshu_dp_query_resource_to_code_traversal_duration_seconds",
-		metric.WithDescription("Wall time of one trace-resource-to-code graph traversal stage (build plus bounded graph run), by route, start node_label, and outcome"),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register QueryResourceToCodeTraversalDuration histogram: %w", err)
 	}
 
 	inst.ProjectorInputInvalidFacts, err = meter.Int64Counter(
@@ -7142,16 +6793,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register TerraformCatalogDeclarationsProjected counter: %w", err)
-	}
-
-	inst.TerraformCatalogQueryDuration, err = meter.Float64Histogram(
-		"eshu_dp_terraform_catalog_query_duration_seconds",
-		metric.WithDescription("Postgres read duration behind Terraform provider and module catalog APIs by closed operation and outcome (#12225)"),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register TerraformCatalogQueryDuration histogram: %w", err)
 	}
 
 	inst.CloudflareMatchedOrigins, err = meter.Int64Counter(
@@ -7563,61 +7204,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register OCIRegistryScanDuration histogram: %w", err)
-	}
-
-	dependencyListBuckets := []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
-	inst.DependencyListDuration, err = meter.Float64Histogram(
-		"eshu_dp_dependency_list_duration_seconds",
-		metric.WithDescription("GET /api/v0/dependencies graph read duration by direction (forward or reverse)"),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(dependencyListBuckets...),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register DependencyListDuration histogram: %w", err)
-	}
-
-	inst.DependencyListErrors, err = meter.Int64Counter(
-		"eshu_dp_dependency_list_errors_total",
-		metric.WithDescription("Failed GET /api/v0/dependencies graph reads by direction (forward or reverse)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register DependencyListErrors counter: %w", err)
-	}
-
-	inst.ManifestDependencyListErrors, err = meter.Int64Counter(
-		"eshu_dp_manifest_dependency_list_errors_total",
-		metric.WithDescription("Failed GET /api/v0/repository/manifest-dependencies store reads"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register ManifestDependencyListErrors counter: %w", err)
-	}
-
-	inst.ManifestDependencyListDuration, err = meter.Float64Histogram(
-		"eshu_dp_manifest_dependency_list_duration_seconds",
-		metric.WithDescription("GET /api/v0/repository/manifest-dependencies store read duration"),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(dependencyListBuckets...),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register ManifestDependencyListDuration histogram: %w", err)
-	}
-
-	inst.DeploymentConfigQueryErrors, err = meter.Int64Counter(
-		"eshu_dp_deployment_config_query_errors_total",
-		metric.WithDescription("Failed POST /api/v0/deployment-config/query reads"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register DeploymentConfigQueryErrors counter: %w", err)
-	}
-
-	inst.DeploymentConfigQueryDuration, err = meter.Float64Histogram(
-		"eshu_dp_deployment_config_query_duration_seconds",
-		metric.WithDescription("POST /api/v0/deployment-config/query store read duration"),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(dependencyListBuckets...),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register DeploymentConfigQueryDuration histogram: %w", err)
 	}
 
 	// liveActivityQueryBuckets matches the documented file-parse-and-live-query-seconds
@@ -8291,9 +7877,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	if err := registerConfigArtifactReadInstruments(meter, inst); err != nil {
 		return nil, err
 	}
-	if err := registerAuthIdentityStoreUnavailable(meter, inst); err != nil {
-		return nil, err
-	}
 	if err := registerActivationObligationInstruments(meter, inst); err != nil {
 		return nil, err
 	}
@@ -8437,57 +8020,12 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, fmt.Errorf("register Neo4jQueryDuration histogram: %w", err)
 	}
 
-	relationshipBreakdownWaitBuckets := []float64{0, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30}
-	inst.RelationshipBreakdownPermitWaitDuration, err = meter.Float64Histogram(
-		"eshu_dp_relationship_breakdown_permit_wait_seconds",
-		metric.WithDescription("Time relationship catalog source-tool breakdown reads wait for a handler-wide graph-read permit"),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(relationshipBreakdownWaitBuckets...),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register RelationshipBreakdownPermitWaitDuration histogram: %w", err)
-	}
-
-	inst.RelationshipBreakdownQueued, err = meter.Int64UpDownCounter(
-		"eshu_dp_relationship_breakdown_queued",
-		metric.WithDescription("Current relationship catalog source-tool breakdown reads waiting for a graph-read permit"),
-		metric.WithUnit("{read}"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register RelationshipBreakdownQueued up/down counter: %w", err)
-	}
-
-	inst.RelationshipBreakdownInFlight, err = meter.Int64UpDownCounter(
-		"eshu_dp_relationship_breakdown_in_flight",
-		metric.WithDescription("Current relationship catalog source-tool breakdown reads holding a graph-read permit"),
-		metric.WithUnit("{read}"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register RelationshipBreakdownInFlight up/down counter: %w", err)
-	}
-
-	inst.OIDCLoginThrottled, err = meter.Int64Counter(
-		"eshu_dp_oidc_login_throttled_total",
-		metric.WithDescription("OIDC login requests rejected by per-IP or per-user rate limiter"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register OIDCLoginThrottled counter: %w", err)
-	}
-
 	inst.AuthSecretSealTotal, err = meter.Int64Counter(
 		"eshu_dp_auth_secret_seal_total",
 		metric.WithDescription("go/internal/secretcrypto Keyring.Seal calls by operation and result (success, error). Never carries plaintext, ciphertext, or key material."),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register AuthSecretSealTotal counter: %w", err)
-	}
-
-	inst.AuthSecretOpenTotal, err = meter.Int64Counter(
-		"eshu_dp_auth_secret_open_total",
-		metric.WithDescription("go/internal/secretcrypto Keyring.Open calls by operation and result (success, error). Never carries plaintext, ciphertext, or key material."),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register AuthSecretOpenTotal counter: %w", err)
 	}
 
 	inst.AuthBootstrapCredentialGeneratedTotal, err = meter.Int64Counter(
@@ -8504,30 +8042,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register AuthBootstrapSeedTotal counter: %w", err)
-	}
-
-	inst.AuthSetupWizardTotal, err = meter.Int64Counter(
-		"eshu_dp_auth_setup_wizard_total",
-		metric.WithDescription("First-run setup wizard (#4965) outcomes by bounded step_result value (claim_allowed, claim_denied, admin_allowed, admin_denied, mfa_allowed, mfa_denied, error)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register AuthSetupWizardTotal counter: %w", err)
-	}
-
-	inst.AuthSignInPolicyGuardrailTotal, err = meter.Int64Counter(
-		"eshu_dp_auth_sign_in_policy_guardrail_total",
-		metric.WithDescription("Tenant sign-in policy require_sso enable attempts by bounded decision value (allowed, denied_no_provider, denied_no_sso_proof)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register AuthSignInPolicyGuardrailTotal counter: %w", err)
-	}
-
-	inst.AuthRequireSSOLoginGateTotal, err = meter.Int64Counter(
-		"eshu_dp_auth_require_sso_login_gate_total",
-		metric.WithDescription("Local password login attempts evaluated against tenant require_sso policy by bounded decision value (not_required, allowed_admin, denied_non_admin, policy_read_error_admin_allowed, policy_read_error_fail_closed_non_admin)"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register AuthRequireSSOLoginGateTotal counter: %w", err)
 	}
 
 	inst.SharedAcceptanceUpsertDuration, err = meter.Float64Histogram(
@@ -9427,88 +8941,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 
-	inst.HardcodedSecretReads, err = meter.Int64Counter(
-		"eshu_dp_hardcoded_secret_reads_total",
-		metric.WithDescription("Hardcoded-secret investigation reads by source (side_table, legacy_scan). legacy_scan means the side table was not published ready and the read paid the full content scan."),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register HardcodedSecretReads counter: %w", err)
-	}
-
-	inst.ContentSearchUnscoped, err = meter.Int64Counter(
-		"eshu_dp_content_search_unscoped_total",
-		metric.WithDescription("Unscoped file- and entity-content searches by table (content_files, content_entities) and outcome (exact, exhausted, partial). partial means the work budget ended the search before the page was proven complete."),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register ContentSearchUnscoped counter: %w", err)
-	}
-
-	inst.ContentSearchTailCancel, err = meter.Int64Counter(
-		"eshu_dp_content_search_tail_cancel_total",
-		metric.WithDescription("Trigram tails the server cancelled at their statement timeout inside an unscoped content search, by table."),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register ContentSearchTailCancel counter: %w", err)
-	}
-
-	inst.ContentSearchStepCancel, err = meter.Int64Counter(
-		"eshu_dp_content_search_step_cancel_total",
-		metric.WithDescription("Key-ordered windows (probe and continuation steps) the server cancelled at their statement timeout inside an unscoped content search, by table. A cancelled window advances nothing."),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register ContentSearchStepCancel counter: %w", err)
-	}
-
-	inst.ContentSearchNoProgress, err = meter.Int64Counter(
-		"eshu_dp_content_search_no_progress_total",
-		metric.WithDescription("Unscoped content searches, by table, that returned a partial result without advancing the cursor; resuming such a call repeats the identical request."),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register ContentSearchNoProgress counter: %w", err)
-	}
-
-	contentSearchBuckets := []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
-	inst.ContentSearchUnscopedDuration, err = meter.Float64Histogram(
-		"eshu_dp_content_search_unscoped_duration_seconds",
-		metric.WithDescription("SQL wall time of one unscoped content search, by table and outcome."),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(contentSearchBuckets...),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register ContentSearchUnscopedDuration histogram: %w", err)
-	}
-
-	inst.ContentSearchUnscopedOverrun, err = meter.Float64Histogram(
-		"eshu_dp_content_search_unscoped_overrun_seconds",
-		metric.WithDescription("How far a cancelled statement ran past its own timeout in one unscoped content search, by table; 0 when none overran."),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(0, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register ContentSearchUnscopedOverrun histogram: %w", err)
-	}
-
-	// Buckets span 10 ms to 30 s so the approach to the 30 s dispatch
-	// deadline stays visible (#10606).
-	scopedSearchBuckets := []float64{0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30}
-	inst.ContentSearchScoped, err = meter.Int64Counter(
-		"eshu_dp_content_search_scoped_total",
-		metric.WithDescription("Scoped file- and entity-content searches by operation, scope class (single, multi), pattern class (trigram, no_trigram, short, wildcard), and outcome (ok, error, context_deadline, context_canceled)."),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register ContentSearchScoped counter: %w", err)
-	}
-
-	inst.ContentSearchScopedDuration, err = meter.Float64Histogram(
-		"eshu_dp_content_search_scoped_duration_seconds",
-		metric.WithDescription("SQL wall time of one scoped file- or entity-content search, by operation, scope class, pattern class, and outcome."),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(scopedSearchBuckets...),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register ContentSearchScopedDuration histogram: %w", err)
-	}
-
 	// Per-collector claimed-service run duration: wide enough for sub-second
 	// lightweight collectors and 30-minute heavyweight git snapshots, with fine
 	// resolution at the low end so fast no-op cycles are visible.
@@ -9586,19 +9018,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register StatusSnapshotReadDuration histogram: %w", err)
-	}
-
-	inst.OIDCBearerValidationTotal, err = meter.Int64Counter(
-		"eshu_dp_oidc_bearer_validation_total",
-		metric.WithDescription(
-			"IdP bearer-token (Authorization: Bearer <access_token>) validation "+
-				"outcomes by bounded outcome: valid, expired, wrong_audience, "+
-				"unknown_issuer, bad_signature, malformed, jwks_fetch_failure, "+
-				"no_grants.",
-		),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register OIDCBearerValidationTotal counter: %w", err)
 	}
 
 	inst.CloudFormationPositionFallbacks, err = meter.Int64Counter(

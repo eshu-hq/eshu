@@ -41,7 +41,7 @@ flowchart LR
   Pg[("Postgres\nfacts, queues, status, content")]
   Reducer["Resolution engine"]
   Graph[("Neo4j graph")]
-  Core["Core read API\neshu-core-api"]
+  Core["Core lifecycle daemon\neshu-core-api"]
   API["HTTP API\neshu-api"]
   MCP["MCP server\neshu-mcp-server"]
   CLI["CLI"]
@@ -51,10 +51,10 @@ flowchart LR
   Pg -->|"claimable work"| Reducer
   Reducer -->|"canonical nodes and edges"| Graph
   Reducer -->|"content and read models"| Pg
-  Core --> Graph
-  Core --> Pg
-  API -->|"forwards reads"| Core
-  MCP -->|"tool calls over HTTP"| Core
+  Core -->|"bootstrap, OIDC refresh, probes"| Pg
+  API --> Graph
+  API --> Pg
+  MCP -->|"tool calls over HTTP"| API
   CLI -->|"normal reads"| API
 ```
 
@@ -63,14 +63,17 @@ The main ownership rules are:
 - Intake owns source observation and immutable fact generations.
 - Postgres owns facts, queues, claims, status, content, and read models.
 - The resolution engine owns graph projection, retry, replay, and repair.
-- The core read API (`eshu-core-api`, built from this repository) owns bounded
-  reads from canonical graph and relational state.
+- Headless `eshu-core-api` (built from this repository) opens bounded Postgres
+  for admin bootstrap seeding, OIDC session refresh, health/metrics probes, and
+  optional internal commit-claim intake; it serves no HTTP query routes.
+- The standalone HTTP API satellite (`eshu-api`) owns all HTTP query,
+  authentication, Ask Eshu, and canonical OpenAPI routes, reading canonical
+  graph and relational state directly from Neo4j and Postgres.
 - The MCP server (`eshu-mcp-server`, from the `eshu-mcp` repository) exposes
-  219 read-only tools and turns each tool call into an HTTP request to the core
-  read API. It holds no database connection of its own.
-- The HTTP API satellite (`eshu-api`) forwards reads to the core read API.
-- Normal CLI read commands call the API. Local launcher and admin commands may
-  own embedded services or Compose-backed stores.
+  219 read-only tools and turns each tool call into an HTTP request to
+  `eshu-api`. It holds no database connection of its own.
+- Normal CLI read commands call `eshu-api`. Local launcher and admin commands
+  may own embedded services or Compose-backed stores.
 
 On a laptop, `eshu mcp start` runs the same shape at workspace scale: the local
 supervisor starts a per-session read API over the workspace's embedded stores
@@ -106,12 +109,11 @@ moving it into intake would split the truth owner.
 
 ```mermaid
 flowchart LR
-  User["User or automation"] --> API["HTTP API"]
+  User["User or automation"] --> API["HTTP API (eshu-api)"]
   Client["MCP client"] --> MCP["MCP server"]
   CLI["CLI"] --> API
-  API --> Core["Core read API"]
-  MCP -->|"HTTP"| Core
-  Core --> Query["Query handlers"]
+  MCP -->|"HTTP"| API
+  API --> Query["Query handlers"]
   Query --> Graph[("Canonical graph")]
   Query --> Pg[("Content, status, and read models")]
   Query --> Response["Bounded, truth-labeled response"]
@@ -128,13 +130,14 @@ downgrading the answer.
 ## See how the repositories fit together
 
 Eshu ships from 33 repositories: 30 that make up the product and three
-tooling and experimental ones. This core holds the parsers, fact store, reducer, query layer, core read
-API, and docs. Everything else either feeds it facts or reads from it.
+tooling and experimental ones. This core holds the parsers, fact store,
+projector, reducer, workflow coordinator, headless `eshu-core-api`, and docs.
+`eshu-api` owns the HTTP query, auth, Ask Eshu, and canonical OpenAPI surface.
 
 ```mermaid
 flowchart TB
   subgraph Core["Core"]
-    eshu["eshu: parsers, facts, reducer, query, eshu-core-api, docs"]
+    eshu["eshu: parsers, facts, reducer, projector, workflow, eshu-core-api, docs"]
   end
   subgraph Satellites["Required satellites"]
     api["eshu-api"]

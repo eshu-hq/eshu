@@ -8,21 +8,46 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
-// TestInfraSearchKeyLabelsMatchQueryTaxonomy keeps the schema's search-key
-// label set equal to the label set the infra search handler reads
-// (querycontract.AllInfraLabels). A label the handler searches without an
-// index, or an index on a label it never searches, fails here.
-func TestInfraSearchKeyLabelsMatchQueryTaxonomy(t *testing.T) {
+// TestInfraSearchKeyLabelsPinCanonicalTaxonomy keeps the schema's search-key
+// label set aligned with the canonical 27 infrastructure node labels.
+func TestInfraSearchKeyLabelsPinCanonicalTaxonomy(t *testing.T) {
 	t.Parallel()
 
 	got := graph.InfraSearchKeyLabels()
-	want := append([]string(nil), querycontract.AllInfraLabels...)
+	want := []string{
+		"ArgoCDApplication",
+		"ArgoCDApplicationSet",
+		"CloudFormationResource",
+		"CloudResource",
+		"CrossplaneComposition",
+		"CrossplaneXRD",
+		"HelmChart",
+		"HelmValues",
+		"K8sResource",
+		"KustomizeOverlay",
+		"TerraformBackend",
+		"TerraformBlock",
+		"TerraformCheck",
+		"TerraformDataSource",
+		"TerraformImport",
+		"TerraformLocal",
+		"TerraformLockProvider",
+		"TerraformModule",
+		"TerraformMovedBlock",
+		"TerraformOutput",
+		"TerraformProvider",
+		"TerraformRemovedBlock",
+		"TerraformResource",
+		"TerraformStateResource",
+		"TerraformVariable",
+		"TerragruntConfig",
+		"TerragruntDependency",
+	}
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
-		t.Fatalf("graph.InfraSearchKeyLabels() = %v, want querycontract.AllInfraLabels %v", got, want)
+		t.Fatalf("graph.InfraSearchKeyLabels() = %v, want %v", got, want)
 	}
 }

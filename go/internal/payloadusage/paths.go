@@ -173,14 +173,19 @@ type Paths struct {
 // surface added to Load is added here once and the test picks it up for
 // free instead of silently continuing to check only the old set.
 func decodeScanDirs(resolved Paths) []string {
-	return []string{
+	dirs := []string{
 		resolved.ReducerDir,
 		resolved.ProjectorDir,
-		resolved.QueryDir,
+	}
+	if strings.TrimSpace(resolved.QueryDir) != "" {
+		dirs = append(dirs, resolved.QueryDir)
+	}
+	dirs = append(dirs,
 		resolved.LoaderDir,
 		resolved.RelationshipsDir,
 		resolved.ReplayDir,
-	}
+	)
+	return dirs
 }
 
 // ResolvePaths fills every empty DIRECTORY/RepoRoot field of p with its default
@@ -247,9 +252,6 @@ func ResolvePaths(p Paths) Paths {
 	}
 	if strings.TrimSpace(resolved.ProjectorDir) == "" {
 		resolved.ProjectorDir = filepath.Join(resolved.RepoRoot, "go", "internal", "projector")
-	}
-	if strings.TrimSpace(resolved.QueryDir) == "" {
-		resolved.QueryDir = filepath.Join(resolved.RepoRoot, "go", "internal", "query")
 	}
 	if strings.TrimSpace(resolved.LoaderDir) == "" {
 		resolved.LoaderDir = filepath.Join(resolved.RepoRoot, "go", "internal", "storage", "postgres")

@@ -68,6 +68,21 @@ class LivePostgresReadinessGenFragmentsTests(unittest.TestCase):
         self.assertEqual(FRAGMENTS.fragment_index(cve_chunks), len(FRAGMENTS.FRAGMENT_BOUNDARIES))
         self.assertEqual(FRAGMENTS.fragment_index(engaged), len(FRAGMENTS.FRAGMENT_BOUNDARIES) - 1)
 
+    def test_part2_boundary_and_all_boundaries_exist_without_retired_query_paths(self) -> None:
+        cut = "go/internal/reducer/status/summary/contention_live_test.go"
+        self.assertEqual(FRAGMENTS.FRAGMENT_BOUNDARIES[0], cut)
+        self.assertEqual(FRAGMENTS.fragment_index(cut), 1)
+        self.assertEqual(FRAGMENTS.fragment_index("go/cmd/bootstrap-index/bootstrap_live_test.go"), 0)
+        for boundary in FRAGMENTS.FRAGMENT_BOUNDARIES:
+            self.assertFalse(
+                boundary.startswith("go/internal/query/"),
+                f"retired go/internal/query/ path in FRAGMENT_BOUNDARIES: {boundary}",
+            )
+            self.assertTrue(
+                (ROOT / boundary).is_file(),
+                f"FRAGMENT_BOUNDARIES path missing on disk: {boundary}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

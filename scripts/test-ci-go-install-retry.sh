@@ -261,7 +261,7 @@ wiring_case bare-spaces workflows/bench.yml sed -e "s|${benchstat_step}|run: go 
 check "seeded RED: planted 'go   install' (extra spaces) fails the guard" "$([ "${wiring_rc}" -eq 1 ] && echo 0 || echo 1)"
 wiring_case bare-composite actions/ci-go-core/action.yml sed -e 's|run: scripts/ci/go-mod-download-retry.sh tools/golangci-lint-filelength|run: go install foo@v1|'
 check "seeded RED: bare go install in the invoked composite fails the guard" "$([ "${wiring_rc}" -eq 1 ] && echo 0 || echo 1)"
-wiring_case bare-other-composite actions/ci-verify-contracts/action.yml sed -e 's|run: python -m pip install pre-commit==4.6.2|run: go install foo@v1|'
+wiring_case bare-other-composite actions/ci-verify-contracts/action.yml sed -e 's|run: scripts/test-security-scan-tee-status.sh|run: go install foo@v1|'
 check "seeded RED: bare go install in another composite fails the guard" "$([ "${wiring_rc}" -eq 1 ] && echo 0 || echo 1)"
 # shellcheck disable=SC2016 # The awk program must stay literal.
 wiring_case bare-block workflows/bench.yml awk -v step="${benchstat_step}" '

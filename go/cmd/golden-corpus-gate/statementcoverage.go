@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/backendconformance"
+	queryplan "github.com/eshu-hq/eshu/go/internal/backendconformance/statementmanifest"
 	"github.com/eshu-hq/eshu/go/internal/graph/capture"
-	"github.com/eshu-hq/eshu/go/internal/queryplan"
 )
 
 // maxReportedCoverageLines bounds each advisory list in the CI log, like

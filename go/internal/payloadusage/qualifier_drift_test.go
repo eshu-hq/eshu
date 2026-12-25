@@ -33,9 +33,6 @@ import (
 var decodePackageImports = map[string]string{
 	"github.com/eshu-hq/eshu-sdk/factschema":                   "factschema",
 	"github.com/eshu-hq/eshu/go/internal/reducer/schemadecode": "schemadecode",
-	// Shared work-item decode leaf (#6623); every importer aliases it
-	// workitemdecode so the manifest attributes its qualified seams.
-	"github.com/eshu-hq/eshu/go/internal/query/decode/workitem": "workitemdecode",
 }
 
 // decodeSurfaceDirs returns the six trees Load feeds to ScanDecodeUsage, by
@@ -254,8 +251,8 @@ func TestNoDecodeSeamIsReachedThroughAnUnknownQualifier(t *testing.T) {
 	}
 
 	dirs := decodeSurfaceDirs(t)
-	if len(dirs) != 6 {
-		t.Fatalf("decodeSurfaceDirs() = %d dirs, want 6: Load feeds six trees to ScanDecodeUsage, so add the new one here too", len(dirs))
+	if len(dirs) != 5 {
+		t.Fatalf("decodeSurfaceDirs() = %d dirs, want 5: Load feeds five core trees to ScanDecodeUsage, so add the new one here too", len(dirs))
 	}
 
 	parsedPerDir := make(map[string]int, len(dirs))

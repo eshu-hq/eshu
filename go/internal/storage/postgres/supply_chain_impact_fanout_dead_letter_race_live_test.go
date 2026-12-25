@@ -11,9 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/query/admin"
-	adminstore "github.com/eshu-hq/eshu/go/internal/query/admin/store"
-	"github.com/eshu-hq/eshu/go/internal/recovery"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
@@ -97,75 +94,6 @@ func TestReopenHolderDeadLetterTwoConcurrentReopensMoveItOnceLive(t *testing.T) 
 		t.Fatalf("outcomes = %v, want one dead_letter_reopened and one pending_noop", results)
 	}
 	assertGenuineReopen(t, deadLetterRead(t, ctx, db, id))
-}
-
-// TestReopenHolderDeadLetterRacesTheAdminReplayLive proves the fan-out reopen and
-// the operator replay endpoint's store statement never both move one dead
-// letter: exactly one of them moves it, the replay event exists only when the
-// replay moved it, and the row is pending either way. Eight holders race so
-// both orders occur.
-func TestReopenHolderDeadLetterRacesTheAdminReplayLive(t *testing.T) {
-	ctx, db := fanOutLiveDB(t)
-	store := deadLetterStore(db)
-	replay := adminstore.NewStore(db)
-	movers := map[string]int{}
-	for i := 0; i < 8; i++ {
-		scope := fmt.Sprintf("holder-replay-%d", i)
-		fanOutSeedScope(t, ctx, db, scope, "g1")
-		id := fanOutSeedItem(t, ctx, db, scope, "g1")
-		deadLetterSeed(t, ctx, db, id, supplychaincore.SupplyChainImpactFanOutFailureClass)
-
-		var (
-			wg        sync.WaitGroup
-			reopen    supplychaincore.FanOutReopen
-			reopenErr error
-			replayed  []admin.WorkItem
-			replayErr error
-		)
-		start := make(chan struct{})
-		wg.Add(2)
-		go func() {
-			defer wg.Done()
-			<-start
-			reopen, reopenErr = store.ReopenHolderDetailed(ctx, scope, fanOutLiveOrigin)
-		}()
-		go func() {
-			defer wg.Done()
-			<-start
-			replayed, replayErr = replay.ReplayFailedWorkItems(ctx, admin.ReplayWorkItemFilter{
-				WorkItemIDs: []string{id}, Limit: 1, ExcludeFailureClasses: recovery.UnsafeReplayFailureClasses(),
-			})
-		}()
-		close(start)
-		wg.Wait()
-		if reopenErr != nil || replayErr != nil {
-			t.Fatalf("holder %d: reopen err=%v replay err=%v", i, reopenErr, replayErr)
-		}
-		reopenMoved := reopen.Outcome == supplychaincore.FanOutDeadLetterReopened
-		replayMoved := len(replayed) == 1
-		if reopenMoved == replayMoved {
-			t.Fatalf("holder %d: reopen=%+v replayed=%d, want exactly one mover", i, reopen, len(replayed))
-		}
-		var events int
-		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM fact_replay_events WHERE work_item_id = $1`, id).Scan(&events); err != nil {
-			t.Fatal(err)
-		}
-		got := deadLetterRead(t, ctx, db, id)
-		switch {
-		case reopenMoved:
-			movers["fan-out"]++
-			if events != 0 {
-				t.Fatalf("holder %d: %d replay events after the fan-out moved the row", i, events)
-			}
-			assertGenuineReopen(t, got)
-		default:
-			movers["replay"]++
-			if events != 1 || got.status != "pending" || got.attempts != 4 || reopen.Outcome != supplychaincore.FanOutPendingNoop {
-				t.Fatalf("holder %d: replay moved it but events=%d row=%+v reopen=%+v", i, events, got, reopen)
-			}
-		}
-	}
-	t.Logf("movers across 8 races: %v", movers)
 }
 
 // TestReopenHolderDeadLetterInsideTheCallersTransactionLive proves the #10055

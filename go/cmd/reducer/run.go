@@ -19,9 +19,9 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/app"
 	"github.com/eshu-hq/eshu/go/internal/graph/anchor"
 	legacyworkload "github.com/eshu-hq/eshu/go/internal/graph/legacy/workload"
+	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/graphschemacompat"
 	"github.com/eshu-hq/eshu/go/internal/invariant"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/census"
@@ -252,7 +252,7 @@ func startGeneralMaintenanceLoops(
 	argoCDScopeIndexLockPool *sql.DB,
 	graphBackend runtimecfg.GraphBackend,
 	neo4jReader node.CypherReader,
-	graphReader querycontract.GraphQuery,
+	graphReader readport.GraphQuery,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 	gate *maintgate.Gate,
@@ -332,7 +332,7 @@ func startIDAnchorCensus(
 // Neo4j-only statement in every golden-corpus capture and show up as a backend
 // divergence. It falls back to the decorated reader when the raw port is not a
 // single-row reader, and returns nil when neither is configured.
-func idAnchorCensusReader(raw node.CypherReader, decorated querycontract.GraphQuery) anchor.RowReader {
+func idAnchorCensusReader(raw node.CypherReader, decorated readport.GraphQuery) anchor.RowReader {
 	if rowReader, ok := raw.(anchor.RowReader); ok {
 		return rowReader
 	}
@@ -354,7 +354,7 @@ func idAnchorCensusReader(raw node.CypherReader, decorated querycontract.GraphQu
 func legacyWorkloadRetirementHandler(
 	cypherExec reducer.CypherExecutor,
 	rawReader node.CypherReader,
-	decorated querycontract.GraphQuery,
+	decorated readport.GraphQuery,
 	backend runtimecfg.GraphBackend,
 	db *sql.DB,
 	instruments *telemetry.Instruments,

@@ -17,10 +17,10 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
 	"github.com/eshu-hq/eshu/go/internal/cpubudget"
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 // The supervisor's injection seams. Each is a variable so a test can replace

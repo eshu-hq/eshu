@@ -9,26 +9,18 @@ import (
 	"errors"
 	"log/slog"
 	"net"
-	"net/http"
-	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/jackc/pgx/v5/pgtype"
 	"go.opentelemetry.io/otel"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
-	"github.com/eshu-hq/eshu/go/internal/core/auth"
-	"github.com/eshu-hq/eshu/go/internal/query"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/core/bootstrapauth"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/boundederr"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/infra/inventory"
@@ -135,8 +127,7 @@ func (s *coreWireServer) serveConn(raw net.Conn, mode coreWireFailureMode, secre
 			}
 			if strings.Contains(parsedQuery, "content_files") && mode == coreWireFailEncode {
 				backend.Send(&pgproto3.ParameterDescription{ParameterOIDs: []uint32{
-					pgtype.TextArrayOID,
-					pgtype.Int4OID,
+					pgtype.TextOID,
 					pgtype.Int4OID,
 				}})
 				backend.Send(&pgproto3.NoData{})
@@ -226,29 +217,19 @@ func TestCorePostgresContentReaderBoundsSpanErrorsAndPreservesUnwrap(t *testing.
 				t.Fatalf("writer connect hook %q did not run on connect", inventory.WriterSessionSQL)
 			}
 
-			reader := query.NewContentReaderWithReadStore(pgstatus.NewSQLReadStore(rawDB))
+			instruments, err := telemetry.NewInstruments(otel.Meter(telemetry.DefaultSignalName))
+			if err != nil {
+				t.Fatalf("NewInstruments() error = %v", err)
+			}
+			store := pgstatus.NewContentStore(bootstrapauth.InstrumentedDB(rawDB, instruments, "content_store"))
 			switch tc.mode {
 			case coreWireFailClass22:
-				_, err = reader.CountRepositoriesByLanguage(
-					context.Background(),
-					[]string{tc.secretParam},
-					true,
-					nil,
-					nil,
-				)
+				_, err = store.GetFileContent(context.Background(), tc.secretParam, "README.md")
 			case coreWireFailEncode:
-				_, err = reader.ListRepositoriesByLanguage(
-					context.Background(),
-					[]string{"go"},
-					10,
-					4242424242,
-					true,
-					nil,
-					nil,
-				)
+				_, err = store.SearchFileContent(context.Background(), "go", "", 4242424242)
 			}
 			if err == nil {
-				t.Fatal("ContentReader query error = nil, want bounded statement error")
+				t.Fatal("ContentStore query error = nil, want bounded statement error")
 			}
 
 			// 1. Returned error must be bounded and never echo the request value.
@@ -324,95 +305,5 @@ func TestCorePostgresContentReaderBoundsSpanErrorsAndPreservesUnwrap(t *testing.
 				}
 			}
 		})
-	}
-}
-
-// TestCorePostgresAuthOutageReturns503WithRetryAfterAndTelemetry proves the
-// core-api Postgres opener + auth.BuildScopedTokenChain + auth middleware
-// answer a retryable 503 with Retry-After (never 401) and increment
-// eshu_dp_auth_identity_store_unavailable_total when Postgres refuses dials
-// after startup (#11802).
-func TestCorePostgresAuthOutageReturns503WithRetryAfterAndTelemetry(t *testing.T) {
-	wire := startCoreWireServer(t, coreWireFailClass22, "")
-	var logs bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&logs, nil))
-
-	rawDB, err := openCorePostgres(context.Background(), func(key string) string {
-		if key == "ESHU_POSTGRES_DSN" {
-			return wire.dsn
-		}
-		return ""
-	}, logger)
-	if err != nil {
-		t.Fatalf("openCorePostgres() error = %v", err)
-	}
-	t.Cleanup(func() { _ = rawDB.Close() })
-
-	// Close the listener and evict idle pool connections so the auth query must
-	// dial the closed port and observe a genuine refused connect.
-	_ = wire.listener.Close()
-	rawDB.SetMaxIdleConns(0)
-
-	reader := sdkmetric.NewManualReader()
-	instruments, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
-	if err != nil {
-		t.Fatalf("NewInstruments() error = %v", err)
-	}
-	scopedAuth, err := auth.BuildScopedTokenChain(context.Background(), auth.ScopedTokenDeps{
-		DB:          rawDB,
-		Instruments: instruments,
-		Logger:      logger,
-		HTTPClient:  &http.Client{Timeout: 15 * time.Second},
-	})
-	if err != nil {
-		t.Fatalf("BuildScopedTokenChain() error = %v", err)
-	}
-
-	handler := query.AuthMiddlewareWithScopedTokensGovernanceAuditAndEnforcement(
-		"",
-		scopedAuth.Resolver,
-		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			t.Fatal("downstream handler reached during Postgres outage")
-		}),
-		nil,
-		true,
-	)
-	req := httptest.NewRequest(http.MethodGet, "/api/v0/repositories", nil)
-	req.Header.Set("Authorization", "Bearer core-api-token")
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want 503 (body=%s)", rec.Code, rec.Body.String())
-	}
-	wantRetryAfter := strconv.Itoa(querycontract.BackendUnavailableRetryAfterSeconds)
-	if got := rec.Header().Get("Retry-After"); got != wantRetryAfter {
-		t.Fatalf("Retry-After = %q, want %q", got, wantRetryAfter)
-	}
-	if !strings.Contains(logs.String(), `"event_name":"auth.identity_store.unavailable"`) {
-		t.Fatalf("logs = %s, want auth.identity_store.unavailable", logs.String())
-	}
-
-	var rm metricdata.ResourceMetrics
-	if err := reader.Collect(context.Background(), &rm); err != nil {
-		t.Fatalf("collect metrics: %v", err)
-	}
-	var total int64
-	for _, sm := range rm.ScopeMetrics {
-		for _, m := range sm.Metrics {
-			if m.Name != "eshu_dp_auth_identity_store_unavailable_total" {
-				continue
-			}
-			sum, ok := m.Data.(metricdata.Sum[int64])
-			if !ok {
-				t.Fatalf("%s data = %T, want Sum[int64]", m.Name, m.Data)
-			}
-			for _, pt := range sum.DataPoints {
-				total += pt.Value
-			}
-		}
-	}
-	if total != 1 {
-		t.Fatalf("eshu_dp_auth_identity_store_unavailable_total = %d, want 1", total)
 	}
 }

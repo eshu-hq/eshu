@@ -9,7 +9,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/queryplan"
+	queryplan "github.com/eshu-hq/eshu/go/internal/backendconformance/statementmanifest"
 )
 
 // Identity-keyed read exemptions (#7233): an exemption names the builder

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 // TestValidate_PublicProfileWithPayloadsIsRejected is the redaction-safety

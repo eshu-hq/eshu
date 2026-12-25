@@ -32,8 +32,6 @@ var pipelineSleepBannedDirs = []string{
 var allowedCompatFiles = map[string]bool{
 	"go/internal/parser/golang/compat_prescan.go":                    true,
 	"go/internal/parser/javascript/compat_test.go":                   true,
-	"go/internal/query/compat_evidence.go":                           true,
-	"go/internal/query/compat_supply_chain.go":                       true,
 	"go/internal/reducer/compat_alias_retirement_bucket3_test.go":    true,
 	"go/internal/reducer/compat_alias_retirement_bucket4_test.go":    true,
 	"go/internal/reducer/compat_alias_retirement_bucket5_test.go":    true,
@@ -84,7 +82,6 @@ var allowedStdlibShadowPackages = map[string]bool{
 	"go/internal/projector/container":                 true,
 	"go/internal/projector/container/image":           true,
 	"go/internal/projector/runtime":                   true,
-	"go/internal/query/incident/sql":                  true,
 	"go/internal/runtime":                             true,
 	"go/internal/storage/cypher/cloud/aws/image":      true,
 	"go/internal/storage/postgres/supply/chain/index": true,

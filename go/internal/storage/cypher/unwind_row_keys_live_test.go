@@ -14,8 +14,8 @@
 // and CodeInterprocEvidenceWriter against a live backend and reads each
 // optional property back with `IS NOT NULL`, the predicate readers use.
 //
-// Run it with the containers and flags documented in
-// repo_dependency_source_tool_live_test.go, selecting this test:
+// Run against a live graph container with ESHU_NEO4J_URI and
+// ESHU_LIVE_GRAPH_BACKEND (nornicdb or neo4j) set:
 //
 //	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:28000 go test ./internal/storage/cypher \
 //	  -tags live_nornicdb_answer_truth -run TestLiveSparseWriterRowsLeaveOptionalPropertiesNull -count=1 -v
@@ -23,12 +23,20 @@ package cypher_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/graph"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/sharedintent"
+	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
+	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
 
 const liveSparsePrefix = "live-6782-sparse:"
@@ -156,4 +164,240 @@ func TestLiveSparseWriterRowsLeaveOptionalPropertiesNull(t *testing.T) {
 				check.name, check.property, rows[0]["value"], live.backend)
 		}
 	}
+}
+
+// liveSourceToolGraph is a live Bolt session adapter that satisfies the
+// writer's Executor/GroupExecutor/CountedWriteExecutor/CountedWriteGroupExecutor
+// and schema bootstrap interfaces, and retries transient backend errors so a
+// busy container does not flake the proof.
+type liveSourceToolGraph struct {
+	driver   neo4jdriver.DriverWithContext
+	database string
+	backend  string
+}
+
+var (
+	_ graph.CypherExecutor                   = (*liveSourceToolGraph)(nil)
+	_ graph.BackendVersionQuerier            = (*liveSourceToolGraph)(nil)
+	_ sourcecypher.Executor                  = (*liveSourceToolGraph)(nil)
+	_ sourcecypher.GroupExecutor             = (*liveSourceToolGraph)(nil)
+	_ sourcecypher.CountedWriteExecutor      = (*liveSourceToolGraph)(nil)
+	_ sourcecypher.CountedWriteGroupExecutor = (*liveSourceToolGraph)(nil)
+)
+
+func openLiveSourceToolGraph(ctx context.Context, t *testing.T) *liveSourceToolGraph {
+	t.Helper()
+	uri := strings.TrimSpace(os.Getenv("ESHU_NEO4J_URI"))
+	if uri == "" {
+		t.Fatal("ESHU_NEO4J_URI is required")
+	}
+	backend := strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_BACKEND"))
+	if backend == "" {
+		backend = string(graph.SchemaBackendNornicDB)
+	}
+	if backend != string(graph.SchemaBackendNornicDB) && backend != string(graph.SchemaBackendNeo4j) {
+		t.Fatalf("ESHU_LIVE_GRAPH_BACKEND = %q, want nornicdb or neo4j", backend)
+	}
+	database := strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_DATABASE"))
+	if database == "" {
+		database = "nornic"
+		if backend == string(graph.SchemaBackendNeo4j) {
+			database = "neo4j"
+		}
+	}
+	driver, err := neo4jdriver.NewDriverWithContext(uri, neo4jdriver.NoAuth())
+	if err != nil {
+		t.Fatalf("open driver: %v", err)
+	}
+	t.Cleanup(func() { _ = driver.Close(context.Background()) })
+	if err := driver.VerifyConnectivity(ctx); err != nil {
+		t.Fatalf("verify connectivity: %v", err)
+	}
+	live := &liveSourceToolGraph{driver: driver, database: database, backend: backend}
+	if err := graph.EnsureSchemaWithBackend(ctx, live, slog.New(slog.DiscardHandler), graph.SchemaBackend(backend)); err != nil {
+		t.Fatalf("ensure %s schema: %v", backend, err)
+	}
+	return live
+}
+
+// ExecuteCypher satisfies graph.CypherExecutor for schema bootstrap.
+func (g *liveSourceToolGraph) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
+	return g.withRetry(ctx, func() error { return g.runWrite(ctx, []string{stmt.Cypher}, []map[string]any{stmt.Parameters}) })
+}
+
+// QueryBackendVersion implements graph.BackendVersionQuerier against the live
+// backend, so this proof passes the #11535 version gate before the production
+// NornicDB schema applies (the Neo4j leg never consults it).
+func (g *liveSourceToolGraph) QueryBackendVersion(ctx context.Context) (string, error) {
+	rows, err := g.Run(ctx, graph.NornicDBBackendVersionCypher, nil)
+	if err != nil {
+		return "", fmt.Errorf("query nornicdb backend version: %w", err)
+	}
+	if len(rows) == 0 {
+		return "", fmt.Errorf("nornicdb backend version: dbms.components() returned no rows")
+	}
+	return graph.NornicDBComponentVersionFromCell(rows[0]["versions"])
+}
+
+// Execute satisfies sourcecypher.Executor with one auto-retried transaction.
+func (g *liveSourceToolGraph) Execute(ctx context.Context, stmt sourcecypher.Statement) error {
+	return g.ExecuteGroup(ctx, []sourcecypher.Statement{stmt})
+}
+
+// ExecuteGroup satisfies sourcecypher.GroupExecutor: one managed write
+// transaction, the same shape the reducer's grouped executor uses.
+func (g *liveSourceToolGraph) ExecuteGroup(ctx context.Context, stmts []sourcecypher.Statement) error {
+	cyphers := make([]string, 0, len(stmts))
+	params := make([]map[string]any, 0, len(stmts))
+	for _, stmt := range stmts {
+		cyphers = append(cyphers, stmt.Cypher)
+		params = append(params, stmt.Parameters)
+	}
+	return g.withRetry(ctx, func() error { return g.runWrite(ctx, cyphers, params) })
+}
+
+// ExecuteCountedWrite satisfies sourcecypher.CountedWriteExecutor for live
+// backend tests (#10938): run the mutating statement and report its
+// MatchedCountColumn value, failing closed unless exactly one row reports
+// the column — the same strictness as the production runner.
+func (g *liveSourceToolGraph) ExecuteCountedWrite(ctx context.Context, stmt sourcecypher.Statement) (int64, error) {
+	counts, err := g.ExecuteCountedWriteGroup(ctx, []sourcecypher.Statement{stmt})
+	if err != nil {
+		return 0, err
+	}
+	return counts[0], nil
+}
+
+// ExecuteCountedWriteGroup satisfies sourcecypher.CountedWriteGroupExecutor
+// for live backend tests (#10938): one managed write transaction reporting
+// one matched count per statement, aligned with stmts.
+func (g *liveSourceToolGraph) ExecuteCountedWriteGroup(ctx context.Context, stmts []sourcecypher.Statement) ([]int64, error) {
+	if len(stmts) == 0 {
+		return nil, nil
+	}
+	session := g.driver.NewSession(ctx, neo4jdriver.SessionConfig{AccessMode: neo4jdriver.AccessModeWrite, DatabaseName: g.database})
+	defer func() { _ = session.Close(ctx) }()
+
+	rawCounts, err := session.ExecuteWrite(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
+		counts := make([]int64, 0, len(stmts))
+		for _, stmt := range stmts {
+			result, runErr := tx.Run(ctx, stmt.Cypher, stmt.Parameters)
+			if runErr != nil {
+				return nil, runErr
+			}
+			count, collectErr := collectLiveMatchedCount(ctx, result)
+			if collectErr != nil {
+				return nil, collectErr
+			}
+			if _, consumeErr := result.Consume(ctx); consumeErr != nil {
+				return nil, consumeErr
+			}
+			counts = append(counts, count)
+		}
+		return counts, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	counts, ok := rawCounts.([]int64)
+	if !ok {
+		return nil, fmt.Errorf("counted write group returned an unexpected count shape")
+	}
+	return counts, sourcecypher.CountedWriteCounts(stmts, counts)
+}
+
+// collectLiveMatchedCount drains one counted write statement's RETURN rows
+// and returns its MatchedCountColumn value (#10938). A `RETURN count(...)`
+// template yields exactly one row on both supported backends; zero rows or
+// more than one fails the batch closed.
+func collectLiveMatchedCount(ctx context.Context, result neo4jdriver.ResultWithContext) (int64, error) {
+	var count int64
+	rows := 0
+	for result.Next(ctx) {
+		record := result.Record()
+		if record == nil {
+			continue
+		}
+		value, found := record.Get(sourcecypher.MatchedCountColumn)
+		if !found {
+			return 0, fmt.Errorf("counted write statement did not return %q", sourcecypher.MatchedCountColumn)
+		}
+		n, ok := sourcecypher.CountProbeIntValue(value)
+		if !ok {
+			return 0, fmt.Errorf("counted write statement returned a non-integer %q value", sourcecypher.MatchedCountColumn)
+		}
+		count = n
+		rows++
+	}
+	if err := result.Err(); err != nil {
+		return 0, err
+	}
+	if rows != 1 {
+		return 0, fmt.Errorf("counted write statement returned %d rows, want exactly 1", rows)
+	}
+	return count, nil
+}
+
+func (g *liveSourceToolGraph) runWrite(ctx context.Context, cyphers []string, params []map[string]any) error {
+	session := g.driver.NewSession(ctx, neo4jdriver.SessionConfig{AccessMode: neo4jdriver.AccessModeWrite, DatabaseName: g.database})
+	defer func() { _ = session.Close(ctx) }()
+	_, err := session.ExecuteWrite(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
+		for i, cypher := range cyphers {
+			result, err := tx.Run(ctx, cypher, params[i])
+			if err != nil {
+				return nil, err
+			}
+			if _, err := result.Consume(ctx); err != nil {
+				return nil, err
+			}
+		}
+		return nil, nil
+	})
+	return err
+}
+
+// Run executes a read Cypher query against the live backend.
+func (g *liveSourceToolGraph) Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	var rows []map[string]any
+	err := g.withRetry(ctx, func() error {
+		session := g.driver.NewSession(ctx, neo4jdriver.SessionConfig{AccessMode: neo4jdriver.AccessModeRead, DatabaseName: g.database})
+		defer func() { _ = session.Close(ctx) }()
+		result, err := session.Run(ctx, cypher, params)
+		if err != nil {
+			return err
+		}
+		records, err := result.Collect(ctx)
+		if err != nil {
+			return err
+		}
+		rows = make([]map[string]any, 0, len(records))
+		for _, record := range records {
+			rows = append(rows, record.AsMap())
+		}
+		return nil
+	})
+	return rows, err
+}
+
+func (g *liveSourceToolGraph) write(ctx context.Context, t *testing.T, cypher string, params map[string]any) {
+	t.Helper()
+	if err := g.withRetry(ctx, func() error { return g.runWrite(ctx, []string{cypher}, []map[string]any{params}) }); err != nil {
+		t.Fatalf("write %q: %v", cypher, err)
+	}
+}
+
+// withRetry retries transient backend errors a bounded number of times.
+func (g *liveSourceToolGraph) withRetry(ctx context.Context, fn func() error) error {
+	var err error
+	for attempt := 0; attempt < 5; attempt++ {
+		if err = fn(); err == nil || !neo4jdriver.IsRetryable(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return errors.Join(err, ctx.Err())
+		case <-time.After(time.Duration(attempt+1) * 200 * time.Millisecond):
+		}
+	}
+	return fmt.Errorf("after 5 attempts: %w", err)
 }

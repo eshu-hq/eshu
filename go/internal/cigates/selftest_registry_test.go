@@ -148,9 +148,6 @@ func TestCommittedRegistryProductInputsSkipDistinctSelfTests(t *testing.T) {
 		"index-key-guard-sweep": {
 			"go/internal/reducer/service.go",
 		},
-		"hot-cypher-source-coverage": {
-			"go/internal/query/service.go",
-		},
 		"no-ephemeral-docs": {
 			"docs/internal/evidence/note.md",
 		},

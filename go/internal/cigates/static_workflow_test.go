@@ -43,7 +43,6 @@ func TestRepositoryStaticContractWorkflowRunsSerialProductContracts(t *testing.T
 	}
 	content := string(raw)
 	for _, verifier := range []string{
-		"scripts/verify-openapi.sh",
 		"scripts/verify-edge-source-tool-coverage.sh",
 		"scripts/verify-evidence-continuity.sh",
 		"scripts/generate-contracttest.sh",
@@ -87,7 +86,6 @@ func TestRepositoryStaticContractWorkflowRunsSerialProductContracts(t *testing.T
 		"docs/public/observability/dashboards/eshu-operator-overview.json",
 		"docs/public/reference/env-registry.md",
 		"README.md",
-		".github/openapi-known-drift.txt",
 		".github/workflows/static-contract-gates.yml",
 	} {
 		matched := false

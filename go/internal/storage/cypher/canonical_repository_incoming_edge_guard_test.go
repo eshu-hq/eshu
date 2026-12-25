@@ -329,7 +329,9 @@ func TestRepositoryIncomingEdgesAreDeletedOnlyByTheirOwners(t *testing.T) {
 	// folded typed-relationship retracts over RepoDependencyRelationshipEdgeTypes),
 	// so a scanner regression that stops seeing them fails instead of passing.
 	// The bare retirement shape (#8173) is the second node delete.
-	if literals < 200 || deletes < 20 || nodeDeletes < 2 || incomingDeletes < 6 {
+	// After retiring go/internal/query/ (#13261), the core tree holds 146
+	// Repository Cypher strings (36 DELETE, 2 node deletes, 9 incoming deletes).
+	if literals < 100 || deletes < 20 || nodeDeletes < 2 || incomingDeletes < 6 {
 		t.Fatalf("scan reached %d strings, %d DELETE strings, %d node deletes, %d incoming deletes; the scan is not reaching the tree",
 			literals, deletes, nodeDeletes, incomingDeletes)
 	}

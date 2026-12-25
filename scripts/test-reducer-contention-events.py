@@ -68,9 +68,9 @@ class EventProofTest(unittest.TestCase):
         """A copied declaration cannot conceal a new or unselected test."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / "go/internal/query/proof_live_test.go"
+            source = root / "go/internal/storage/postgres/readiness/wait/proof_live_test.go"
             source.parent.mkdir(parents=True)
-            source.write_text("package query\nfunc TestStoryLive(t *testing.T) {}\n")
+            source.write_text("package wait\nfunc TestWaitLive(t *testing.T) {}\n")
             workflow = root / MODULE.WORKFLOW
             workflow.parent.mkdir(parents=True)
             actual_workflow = (
@@ -78,39 +78,39 @@ class EventProofTest(unittest.TestCase):
             ).read_text()
             workflow.write_text(
                 actual_workflow.replace(
-                    "-run '^TestServiceStoryTargetSupportSQLSemanticsLive$'",
-                    "-run '^TestStoryLive$'",
+                    "-run '^TestReadinessWait.*Live$'",
+                    "-run '^TestWaitLive$'",
                     1,
                 ).replace(
-                    "--select '^TestServiceStoryTargetSupportSQLSemanticsLive$'",
-                    "--select '^TestStoryLive$'",
+                    "--select '^TestReadinessWait.*Live$'",
+                    "--select '^TestWaitLive$'",
                     1,
                 )
             )
             inventory = {
-                "go/internal/query/proof_live_test.go": {
-                    "package": "github.com/eshu-hq/eshu/go/internal/query",
-                    "tests": ["TestStoryLive"],
+                "go/internal/storage/postgres/readiness/wait/proof_live_test.go": {
+                    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait",
+                    "tests": ["TestWaitLive"],
                 }
             }
             MODULE.verify_inventory(root, inventory)
             source.write_text(source.read_text() + "func TestNewLive(t *testing.T) {}\n")
             with self.assertRaisesRegex(ValueError, "source Test inventory changed"):
                 MODULE.verify_inventory(root, inventory)
-            inventory["go/internal/query/proof_live_test.go"]["tests"] = [
-                "TestNewLive", "TestStoryLive"
+            inventory["go/internal/storage/postgres/readiness/wait/proof_live_test.go"]["tests"] = [
+                "TestNewLive", "TestWaitLive"
             ]
             with self.assertRaisesRegex(ValueError, "unselected tests"):
                 MODULE.verify_inventory(root, inventory)
-            inventory["go/internal/query/proof_live_test.go"]["tests"] = [
-                "TestStoryLive"
+            inventory["go/internal/storage/postgres/readiness/wait/proof_live_test.go"]["tests"] = [
+                "TestWaitLive"
             ]
-            source.write_text("package query\nfunc TestStoryLive(t *testing.T) {}\n")
+            source.write_text("package wait\nfunc TestWaitLive(t *testing.T) {}\n")
             valid_workflow = workflow.read_text()
             workflow.write_text(
                 valid_workflow.replace(
                     'python3 ../scripts/lib/reducer_contention_events.py '
-                    '--events "${RUNNER_TEMP}/contention-query_story.jsonl"',
+                    '--events "${RUNNER_TEMP}/contention-readiness_wait.jsonl"',
                     "echo event verifier removed",
                     1,
                 )
@@ -119,7 +119,9 @@ class EventProofTest(unittest.TestCase):
                 MODULE.verify_inventory(root, inventory)
             workflow.write_text(
                 valid_workflow.replace(
-                    "go test ./internal/query/", "# go test ./internal/query/", 1
+                    "go test ./internal/storage/postgres/readiness/wait/",
+                    "# go test ./internal/storage/postgres/readiness/wait/",
+                    1,
                 )
             )
             with self.assertRaisesRegex(ValueError, "fail-closed"):
@@ -170,7 +172,6 @@ class EventProofTest(unittest.TestCase):
                 "contention-gate",
                 contract
                 + proof_step("Run reducer contention gate", "./internal/storage/postgres/", "^(TestMainLive)$", "contention-storage_postgres")
-                + proof_step("Run story target-support semantics proof", "./internal/query/", "^(TestStoryLive)$", "contention-query_story")
                 + proof_step("Run readiness wait ledger proofs", "./internal/storage/postgres/readiness/wait/", "^(TestWaitLive)$", "contention-readiness_wait"),
             )
             + job(
@@ -206,9 +207,6 @@ class EventProofTest(unittest.TestCase):
                     "func TestThirdShardLive(t *testing.T) {}\n"
                     "func TestFourthShardLive(t *testing.T) {}\n"
                 ),
-                "go/internal/query/proof_live_test.go": (
-                    "package query\nfunc TestStoryLive(t *testing.T) {}\n"
-                ),
                 "go/internal/storage/postgres/readiness/wait/proof_live_test.go": (
                     "package wait\nfunc TestWaitLive(t *testing.T) {}\n"
                 ),
@@ -221,10 +219,6 @@ class EventProofTest(unittest.TestCase):
                 "go/internal/storage/postgres/proof_live_test.go": {
                     "package": package,
                     "tests": ["TestFourthShardLive", "TestMainLive", "TestSecondHalfLive", "TestStressLive", "TestThirdShardLive"],
-                },
-                "go/internal/query/proof_live_test.go": {
-                    "package": "github.com/eshu-hq/eshu/go/internal/query",
-                    "tests": ["TestStoryLive"],
                 },
                 "go/internal/storage/postgres/readiness/wait/proof_live_test.go": {
                     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait",
@@ -276,7 +270,6 @@ class EventProofTest(unittest.TestCase):
 
         proof_steps = (
             "Run reducer contention gate",
-            "Run story target-support semantics proof",
             "Run readiness wait ledger proofs",
             "Run supply-chain and holder fan-out proofs",
             "Run fan-out stress proof",
@@ -382,8 +375,8 @@ class EventProofTest(unittest.TestCase):
             (
                 "merged step failure suppression",
                 alias_workflow.replace(
-                    f"      - name: {proof_steps[2]}\n",
-                    f"      - name: {proof_steps[2]}\n"
+                    f"      - name: {proof_steps[1]}\n",
+                    f"      - name: {proof_steps[1]}\n"
                     + "        <<: *soft_failure\n",
                     1,
                 ),
@@ -393,9 +386,9 @@ class EventProofTest(unittest.TestCase):
             (
                 "suppressing step shell",
                 change_step(
-                    proof_steps[2],
-                    f"      - name: {proof_steps[2]}\n",
-                    f"      - name: {proof_steps[2]}\n        shell: bash {{0}} || true\n",
+                    proof_steps[1],
+                    f"      - name: {proof_steps[1]}\n",
+                    f"      - name: {proof_steps[1]}\n        shell: bash {{0}} || true\n",
                 ),
             )
         )
@@ -416,14 +409,14 @@ class EventProofTest(unittest.TestCase):
         mutations.append(
             (
                 "suppressed verifier",
-                change_step(proof_steps[2], verifier, verifier.rstrip("\n") + " || true\n"),
+                change_step(proof_steps[1], verifier, verifier.rstrip("\n") + " || true\n"),
             )
         )
         mutations.append(
             (
                 "suppressed shell",
                 change_step(
-                    proof_steps[2],
+                    proof_steps[1],
                     "          set -o pipefail\n",
                     "          set +e\n          set -o pipefail\n",
                 ),

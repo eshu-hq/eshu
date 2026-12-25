@@ -208,6 +208,17 @@ GO
     "go/internal/storage/postgres/query_cte_test.go"
 }
 
+# RED 7b: removing a CTE from a MODIFIED file still fails closed across packages.
+test_red_modified_file_cte_blocks_other_package_test() {
+  local dir="${tmp_root}/red-mod-cte-cross-pkg" out="${tmp_root}/red-mod-cte-cross-pkg.out"
+  init_fixture_repo "${dir}"
+  cte_fixture_base_file "${dir}" "go/cmd/core-api/cross_pkg_cte_test.go" \
+    $'package main\nimport "testing"\nfunc TestCrossPkgActiveClaims(t *testing.T) { _ = "active_claims" }'
+  cte_fixture_remove_from_query "${dir}"
+  expect_fail "${dir}" "${out}" "modified-file removed CTE in other package" \
+    "[FAIL] removed-sql-refs (requirement: live-postgres)" "go/cmd/core-api/cross_pkg_cte_test.go" "active_claims"
+}
+
 # RED 8: production .go change with zero test files fails with committed doc pointers.
 test_red_prod_without_tests() {
   local dir="${tmp_root}/red-no-tests" out="${tmp_root}/red-no-tests.out"
@@ -451,6 +462,7 @@ test_red_pg_live_path_without_env_text
 test_red_readiness_disposable_trap
 test_red_readiness_b_disposable_trap
 test_red_removed_sql_cte_ref
+test_red_modified_file_cte_blocks_other_package_test
 run_cte_still_defined_suite
 test_red_prod_without_tests
 test_red_prod_with_unrelated_test
