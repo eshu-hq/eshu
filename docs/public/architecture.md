@@ -75,10 +75,13 @@ The main ownership rules are:
   graph and relational state directly from Neo4j and Postgres.
 - The MCP server (`eshu-mcp-server`, from the `eshu-mcp` repository) serves
   the read-only MCP tool catalog (219 tools in the verified core catalog; the
-  pinned `v0.2.18` image ships 180 tools with the 2-tool router over HTTP+SSE,
-  while `eshu-mcp` `main` expands to 228 tools — 224 under its opt-in
-  `production` query profile — with Streamable HTTP and `batch_call_tools`)
-  and turns each tool call into an HTTP request to `eshu-api`. It holds no
+  embedded `eshu-mcp` `0.2.18` in `eshu/Dockerfile` ships 180 tools with the
+  2-tool router over HTTP+SSE (`GET /sse` + `POST /mcp/message`), while shipped
+  standalone `eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`) expands to
+  228 tools — 224 under its opt-in `production` query profile — over
+  Streamable HTTP (`POST /mcp`) with a 3-tool router that adds
+  `batch_call_tools`) and
+  turns each tool call into an HTTP request to `eshu-api`. It holds no
   database connection of its own.
 - Normal CLI read commands call `eshu-api`. Local launcher and admin commands
   may own embedded services or Compose-backed stores.

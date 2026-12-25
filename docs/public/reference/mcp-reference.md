@@ -1,24 +1,25 @@
 # MCP Reference
 
 The MCP server exposes read-only tools over HTTP+SSE (`GET /sse` and
-`POST /mcp/message`) in the currently pinned Compose image
-(`ghcr.io/eshu-hq/eshu-mcp:0.2.18`), and over local `stdio` via `eshu mcp start`.
+`POST /mcp/message`) in the embedded `eshu-mcp` `0.2.18` Compose image (from
+`eshu/Dockerfile`), and over local `stdio` via `eshu mcp start`. Standalone
+`eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`) instead serves
 Streamable HTTP (`POST /mcp` and `DELETE /mcp`, with `GET /mcp` returning
-JSON-RPC `-32600` `SSE stream is not offered`) is implemented on `eshu-mcp`
-`main` and ships in the next `eshu-mcp` release. Health probes live on
+JSON-RPC `-32600` `SSE stream is not offered`). Health probes live on
 `GET /health` and `GET /healthz`. Tool dispatch calls the standalone `eshu-api`
 HTTP handlers, so MCP and HTTP share authorization passthrough, truth
 envelopes, pagination, and backend behavior.
 
 Core's verified contract catalog mirror under `go/internal/apicontract/toolcatalog`
-defines **219** read-only tools. The currently pinned `eshu-mcp` `v0.2.18`
-release ships **180** tools; `eshu-mcp` `main` (`contracts/tool-registry/v1/tools.json`)
-expands the registry to **228** read-only tools.
+defines **219** read-only tools. The embedded `eshu-mcp` `0.2.18` ships
+**180** tools; standalone `eshu-mcp` `v0.3.0`
+(`contracts/tool-registry/v1/tools.json`) expands the registry to **228**
+read-only tools.
 
 `tools/list` follows the server's query profile (`ESHU_QUERY_PROFILE` on the
 API, and the MCP server's opt-in query-profile environment variable documented
-in [eshu-mcp](https://github.com/eshu-hq/eshu-mcp)). On `eshu-mcp` `main`,
-leaving the query profile unset (`""`, default) advertises all **228**
+in [eshu-mcp](https://github.com/eshu-hq/eshu-mcp)). On standalone `eshu-mcp`
+`v0.3.0`, leaving the query profile unset (`""`, default) advertises all **228**
 registered tools, while opting into `production` advertises **224** tools —
 omitting the 4 experimental code-divergence tools (`compare_code_paths`,
 `find_code_divergence`, `investigate_code_divergence`, and
@@ -51,9 +52,9 @@ closed there, while a tool only the surface hides still dispatches.
 
 | Value | `tools/list` returns |
 | --- | --- |
-| `full` (default) | Every advertised tool (`180` in pinned `v0.2.18`; `219` in core's verified catalog; `228` on `eshu-mcp` `main`, or `224` with the opt-in `production` query profile), across several pages |
-| `router` | The 2 router tools (`find_tool` and `call_tool`) in pinned `v0.2.18` and core's env registry; `eshu-mcp` `main` adds `batch_call_tools` as a 3rd router tool |
-| `core_router` | 10 high-traffic core tools plus the router tools (`find_tool` and `call_tool`, plus `batch_call_tools` on `eshu-mcp` `main`) |
+| `full` (default) | Every advertised tool (`180` in embedded `0.2.18`; `219` in core's verified catalog; `228` on standalone `eshu-mcp` `v0.3.0`, or `224` with the opt-in `production` query profile), across several pages |
+| `router` | The 2 router tools (`find_tool` and `call_tool`) in embedded `0.2.18` and core's env registry; standalone `eshu-mcp` `v0.3.0` adds `batch_call_tools` as a 3rd router tool |
+| `core_router` | 10 high-traffic core tools plus the router tools (`find_tool` and `call_tool`, plus `batch_call_tools` on standalone `eshu-mcp` `v0.3.0`) |
 
 An unknown value makes the server refuse to start and log the allowed values.
 
@@ -63,7 +64,7 @@ A client can override the setting with a `surface` query parameter:
   carries `surface=router`, so every POST the client follows to that URL uses
   it. A POST that names its own `surface` overrides the session's value.
 - A stateless POST client sends `POST /mcp/message?surface=router` (or
-  `POST /mcp?surface=router` on `eshu-mcp` `main` Streamable HTTP). The value
+  `POST /mcp?surface=router` on `eshu-mcp` `v0.3.0` Streamable HTTP). The value
   applies to that request alone, so send it on every request that needs it.
 
 The value is trimmed and case-folded, like the environment variable, and a
@@ -73,7 +74,7 @@ the process setting or another client's requests. In Helm, set
 `mcpServer.env.ESHU_MCP_TOOL_SURFACE`.
 
 `router` and `core_router` use the `find_tool` and `call_tool` handlers (plus
-`batch_call_tools` on `eshu-mcp` `main`) and a lexical `find_tool` ranker built
+`batch_call_tools` on `eshu-mcp` `v0.3.0`) and a lexical `find_tool` ranker built
 once at startup on every surface (the server refuses to start on `router` or
 `core_router` if ranker construction fails). The default `full` mode advertises
 the full registry while still building the ranker once at startup so direct
@@ -85,8 +86,8 @@ tools defined in `eshu-mcp` (`contracts/tool-registry/v1/tool_definitions.json`,
 At startup the server logs `mcp tool surface`
 (`event_name=mcp.tool_surface.configured`) with `surface`, `tool_count`,
 `tools_list_bytes`, and the `router_ranker_*` fields. Router tools
-(`find_tool`, `call_tool`, and on `main` `batch_call_tools`) are router-owned
-and are not counted in the read-only registry total.
+(`find_tool`, `call_tool`, and `batch_call_tools` in `eshu-mcp` `v0.3.0`) are
+router-owned and are not counted in the read-only registry total.
 
 ## Call Rules
 
@@ -103,8 +104,8 @@ and are not counted in the read-only registry total.
 ## Tool Families
 
 Core's verified catalog (`go/internal/apicontract/toolcatalog/tools.generated.json`)
-holds 219 tools; `eshu-mcp` `v0.2.18` ships 180 and `eshu-mcp` `main`
-(`contracts/tool-registry/v1/tools.json`) registers 228. The public tool
+holds 219 tools; embedded `eshu-mcp` `0.2.18` ships 180 and standalone
+`v0.3.0` (`contracts/tool-registry/v1/tools.json`) registers 228. The public tool
 families are:
 
 | Family | Tools |
@@ -269,7 +270,7 @@ The `structured` shape drops the resource:
 
 Pass `?shape=dual` or `?shape=structured` on `GET /sse` (the whole SSE session;
 the `endpoint` event carries it into every POST), on `POST /mcp/message` (that
-request), or on `POST /mcp` on `eshu-mcp` `main` Streamable HTTP. Surrounding
+request), or on `POST /mcp` on `eshu-mcp` `v0.3.0` Streamable HTTP. Surrounding
 whitespace is trimmed and the value is case-insensitive; an unknown value gets
 a `400` that names the allowed values. A request parameter beats its session's
 parameter, which beats the process default. `ESHU_MCP_RESULT_SHAPE` sets the
@@ -465,14 +466,14 @@ version; otherwise the reply carries the latest version the server supports. A
 missing, malformed, or non-string `params.protocolVersion` counts as an
 unsupported request, so the handshake is answered, not rejected. The rule
 applies identically on HTTP+SSE (`POST /mcp/message` and `GET /sse`),
-Streamable HTTP (`POST /mcp` on `eshu-mcp` `main`), and local `stdio`.
+Streamable HTTP (`POST /mcp` on `eshu-mcp` `v0.3.0`), and local `stdio`.
 
-The currently pinned `eshu-mcp` `v0.2.18` image serves 2024-11-05 HTTP+SSE
-(`GET /sse` plus `POST /mcp/message`). `eshu-mcp` `main` (shipping in the next
-release) adds Streamable HTTP (`POST /mcp` for JSON-RPC requests and
-`DELETE /mcp` for session teardown; `GET /mcp` returns JSON-RPC `-32600`
-because server-initiated SSE streams are not offered on `/mcp`). Each POST
-decodes one JSON-RPC object.
+The embedded `eshu-mcp` `0.2.18` image serves 2024-11-05 HTTP+SSE
+(`GET /sse` plus `POST /mcp/message`). Standalone `eshu-mcp` `v0.3.0` adds
+Streamable HTTP (`POST /mcp` for JSON-RPC requests and `DELETE /mcp` for
+session teardown; `GET /mcp` returns JSON-RPC `-32600` because
+server-initiated SSE streams are not offered on `/mcp`). Each POST decodes
+one JSON-RPC object.
 
 The `structuredContent` field Eshu returns on tool results is an additive field
 that clients on older protocol revisions ignore. An `initialize` that requests

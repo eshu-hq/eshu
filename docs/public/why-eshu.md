@@ -86,10 +86,13 @@ Eshu indexes repositories plus opt-in, read-only collector evidence:
   [#13290](https://github.com/eshu-hq/eshu/issues/13290)).
 
 The same query and truth model reaches you through the `eshu-mcp` server (219
-read-only MCP tools in the verified core catalog; pinned `v0.2.18` ships 180
-tools with the 2-tool router `find_tool` / `call_tool` over SSE, while
-`eshu-mcp` `main` expands to 228 tools — 224 under the opt-in `production`
-profile — and adds `batch_call_tools` and Streamable HTTP), the HTTP API, the
+read-only MCP tools in the verified core catalog; the embedded `eshu-mcp`
+`0.2.18` in `eshu/Dockerfile` ships 180 tools with the 2-tool router
+`find_tool` / `call_tool` over HTTP+SSE (`GET /sse` + `POST /mcp/message`),
+while shipped standalone `eshu-mcp` `v0.3.0`
+(`ghcr.io/eshu-hq/eshu-mcp:0.3.0`) expands to 228 tools — 224 under the opt-in
+`production` profile — over Streamable HTTP (`POST /mcp`) with a 3-tool router
+that adds `batch_call_tools`), the HTTP API, the
 `eshu` CLI, and a self-hosted Console with built-in OIDC, SAML, and GitHub
 sign-in, TOTP multi-factor authentication, role-based access, and audit logs.
 

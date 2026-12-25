@@ -45,7 +45,7 @@ or layers.
 in Postgres, the reducer links them into the Neo4j graph, and `eshu-api` reads
 both stores directly to serve the Console, `eshu-mcp`, and `eshu-cli`.
 
-![Eshu architecture: your systems feed intake services, eshu-workflow, and 20 optional read-only collectors. They emit facts into Postgres. The reducer links evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](docs/public/assets/eshu-architecture.svg)
+![Eshu architecture: your systems feed intake services, eshu-workflow, and 20 read-only collectors (19 optional + 1 experimental). They emit facts into Postgres. The reducer links evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](docs/public/assets/eshu-architecture.svg)
 
 **An answer you can check.** One MCP tool call returns the data plus a truth
 envelope: how sure Eshu is, how fresh the evidence is, and what was left out.
@@ -346,7 +346,7 @@ notes before upgrading.
 | Area | Status |
 | --- | --- |
 | Local Docker Compose stack | Works for local development (via [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)) |
-| Kubernetes (Helm) | Pre-release charts (`0.0.x`). Always pass `--version`; see the [Helm quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md) |
+| Kubernetes (Helm) | Chart 0.1.0 (oci://ghcr.io/eshu-hq/charts/eshu --version 0.1.0); see the [Helm quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md) |
 | Graph backend | Neo4j is the only supported deployed graph backend. Local workspace binaries run an embedded store for single-repo development. |
 | HTTP API and MCP server | Supported |
 | Local MCP over stdio from a source build | Blocked on `main` by [#13281](https://github.com/eshu-hq/eshu/issues/13281) |

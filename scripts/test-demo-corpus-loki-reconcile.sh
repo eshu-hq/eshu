@@ -24,13 +24,32 @@ fail() {
 sh -n "$target" || fail "sh -n $target failed"
 
 # 2. The script must pin the release this lane carries and grant every
-# eshu-collector-loki v0.2.0 emitted kind.
+# eshu-collector-loki v0.2.0 emitted kind. Anchor the kind check to the
+# grant loop itself: a kind that survives only in a comment or log line
+# must not satisfy the guard.
 grep -qF 'component_version="0.2.0"' "$target" \
   || fail "$target does not pin component_version=\"0.2.0\""
+grant_loop_count=$(grep -cE '^[[:space:]]*for kind in .*; do[[:space:]]*$' "$target" || true)
+[ "$grant_loop_count" -eq 1 ] \
+  || fail "expected exactly 1 grant loop line in $target, found $grant_loop_count"
+grant_loop_line=$(grep -E '^[[:space:]]*for kind in .*; do[[:space:]]*$' "$target")
+grant_kinds_list=${grant_loop_line#*for kind in }
+grant_kinds_list=${grant_kinds_list%%;*}
 for kind in observability.source_instance observability.observed_log_signal observability.observed_rule observability.active_alert observability.coverage_warning; do
-  grep -qF "$kind" "$target" \
-    || fail "$target does not grant emitted kind $kind"
+  case " $grant_kinds_list " in
+    *" $kind "*) ;;
+    *) fail "$target grant loop does not grant emitted kind $kind" ;;
+  esac
 done
+grant_loop_body=$(awk '/^[[:space:]]*for kind in .*; do[[:space:]]*$/{flag=1; next} flag && /^[[:space:]]*done[[:space:]]*$/{flag=0} flag' "$target")
+printf '%s\n' "$grant_loop_body" | grep -qF '/usr/local/bin/eshu component grant' \
+  || fail "$target grant loop does not invoke /usr/local/bin/eshu component grant"
+# shellcheck disable=SC2016
+printf '%s\n' "$grant_loop_body" | grep -qF -- '--version "${component_version}"' \
+  || fail "$target grant invocation does not pass --version \"\${component_version}\""
+# shellcheck disable=SC2016
+printf '%s\n' "$grant_loop_body" | grep -qF -- '--kind "${kind}"' \
+  || fail "$target grant invocation does not pass --kind \"\${kind}\""
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

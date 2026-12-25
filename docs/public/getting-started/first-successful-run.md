@@ -166,8 +166,9 @@ client config for Claude Code, Cursor, VS Code, or Antigravity from
 [Connect MCP](../mcp/index.md#copy-paste-client-configs), and restart the client
 with `ESHU_API_KEY` in its environment before asking a question. The Claude
 Code, Cursor, and VS Code snippets point at `http://localhost:8081/sse` for the
-currently pinned `0.2.18` Compose stack (Streamable HTTP `POST /mcp` ships in
-the next `eshu-mcp` release). Antigravity doesn't support `/sse`, so its snippet
+embedded `eshu-mcp` `0.2.18` Compose stack (Streamable HTTP `POST /mcp` ships
+in standalone `eshu-mcp` `v0.3.0`, `ghcr.io/eshu-hq/eshu-mcp:0.3.0`).
+Antigravity doesn't support `/sse`, so its snippet
 uses the `mcp-remote` stdio bridge.
 
 ### Local binaries
