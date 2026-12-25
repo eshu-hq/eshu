@@ -64,7 +64,7 @@ run_mirror_mode_selftests() {
     file_order+=("${line}")
   done < <(awk '/^jobs:$/{ in_jobs = 1 } in_jobs && /^  [A-Za-z][A-Za-z0-9_-]*:$/{ print substr($0, 3, length($0) - 3) }' "${workflow}")
   [[ "${#file_order[@]}" -gt 0 ]] || fail 'seeded flips found no job headers in the workflow'
-  guarded_jobs=(changes verify-satellite-gates build-and-push-image
+  guarded_jobs=(changes release-approval verify-satellite-gates build-and-push-image
     build-and-push-mock-images build-and-push-console-image promote-moving-tags
     verify-reproducibility attach-release-sbom)
   for guarded in "${guarded_jobs[@]}"; do
@@ -197,6 +197,12 @@ run_mirror_mode_selftests() {
     "${scratch}/sbom-comment.yml" ||
     fail 'seeded release SBOM comment injection did not fire'
   expect_violation "${scratch}/sbom-comment.yml" 'attach-release-sbom release condition' 'release SBOM tag-guard removal'
+  # #12181: the approval gate without its release-publish environment
+  # requires no human approval, so removing it must fail naming it.
+  sed '/^    environment: release-publish$/d' "${workflow}" > "${scratch}/no-approval-env.yml"
+  rg -Fq 'environment: release-publish' "${scratch}/no-approval-env.yml" &&
+    fail 'seeded release-approval environment strip did not fire'
+  expect_violation "${scratch}/no-approval-env.yml" 'release-approval environment' 'release-approval environment removal'
 
   sed 's|run: bash scripts/dev/publish-ci-image-mirrors.sh publish|run: echo bypassed|' \
     "${workflow}" > "${scratch}/no-publish.yml"

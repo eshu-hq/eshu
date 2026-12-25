@@ -170,8 +170,8 @@ if rg -q 'draft[=:] ?false|gh release upload|action-gh-release' \
 fi
 
 require_workflow_pattern \
-	"needs.changes.outputs.image == 'true' && github.ref_type == 'tag'" \
-	'docker publish workflow must restrict release SBOM asset publishing to image tag releases'
+	"needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && github.ref_type == 'tag'" \
+	'docker publish workflow must restrict release SBOM asset publishing to successful image tag releases'
 
 require_workflow_pattern \
 	'uses: actions/attest@v4' \

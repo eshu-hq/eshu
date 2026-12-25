@@ -123,9 +123,10 @@ stop, and CI remains the non-bypassable gate.
   tag delete, so an agent can push a tag on an unmerged commit the remote
   already holds (a pushed feature branch), or delete a tag, there. A release
   tag on a main commit is in the same set and would pass anyway. The native
-  hook sees every tag ref. Nothing on GitHub blocks a tag publish today: there is no
-  tag ruleset and no approval step before the publish workflows run. Requiring
-  one is tracked in [#12181](https://github.com/eshu-hq/eshu/issues/12181).
+  hook sees every tag ref. A v* tag that reaches GitHub still cannot publish
+  without a person: the Publish Image workflow gates every v* tag publish job
+  on the `release-publish` GitHub Environment approval
+  ([#12181](https://github.com/eshu-hq/eshu/issues/12181)).
 - pre-commit hands a pre-push hook only the first ref that is not a delete and
   has commits the remote lacks. The Go decision checks every line it receives;
   under pre-commit that is one ref.

@@ -44,27 +44,39 @@ job_condition() {
 
 expected_release_condition() {
   local guard="github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'release')"
+  # #12181: every publish job runs only when nothing failed, nothing was
+  # cancelled, and the release-approval gate succeeded (tag run, human
+  # approved) or skipped (non-tag run, which needs no approval). The status
+  # functions also defeat the implicit success() wrap, so the skipped gate
+  # on non-tag runs lets the existing guard decide.
+  local gate="!failure() && !cancelled() && (needs.release-approval.result == 'success' || needs.release-approval.result == 'skipped')"
   case "$1" in
     changes)
       printf '${{ %s }}\n' "${guard}"
       ;;
+    release-approval)
+      printf '${{ startsWith(github.ref, '\''refs/tags/'\'') && (github.event_name == '\''push'\'' || (github.event_name == '\''workflow_dispatch'\'' && inputs.mode == '\''release'\'')) }}\n'
+      ;;
     verify-satellite-gates)
       printf '${{ %s && needs.changes.outputs.satellites == '\''true'\'' }}\n' "${guard}"
       ;;
-    build-and-push-image | verify-reproducibility)
-      printf '${{ %s && needs.changes.outputs.image == '\''true'\'' }}\n' "${guard}"
+    verify-reproducibility)
+      printf '${{ !failure() && !cancelled() && needs.build-and-push-image.result == '\''success'\'' && %s && needs.changes.outputs.image == '\''true'\'' }}\n' "${guard}"
+      ;;
+    build-and-push-image)
+      printf '${{ %s && %s && needs.changes.outputs.image == '\''true'\'' }}\n' "${gate}" "${guard}"
       ;;
     build-and-push-mock-images)
-      printf '${{ %s && needs.changes.outputs.mocks == '\''true'\'' }}\n' "${guard}"
+      printf '${{ %s && %s && needs.changes.outputs.mocks == '\''true'\'' }}\n' "${gate}" "${guard}"
       ;;
     build-and-push-console-image)
-      printf '${{ %s && needs.changes.outputs.console == '\''true'\'' }}\n' "${guard}"
+      printf '${{ %s && %s && needs.changes.outputs.console == '\''true'\'' }}\n' "${gate}" "${guard}"
       ;;
     promote-moving-tags)
-      printf '${{ %s && needs.changes.outputs.image == '\''true'\'' && needs.build-and-push-image.result == '\''success'\'' && ((github.event_name == '\''push'\'' && github.ref == '\''refs/heads/main'\'') || github.event_name == '\''workflow_dispatch'\'') }}\n' "${guard}"
+      printf '${{ %s && %s && needs.changes.outputs.image == '\''true'\'' && needs.build-and-push-image.result == '\''success'\'' && ((github.event_name == '\''push'\'' && github.ref == '\''refs/heads/main'\'') || github.event_name == '\''workflow_dispatch'\'') }}\n' "${gate}" "${guard}"
       ;;
     attach-release-sbom)
-      printf '${{ %s && needs.changes.outputs.image == '\''true'\'' && github.ref_type == '\''tag'\'' }}\n' "${guard}"
+      printf '${{ %s && %s && needs.changes.outputs.image == '\''true'\'' && needs.build-and-push-image.result == '\''success'\'' && github.ref_type == '\''tag'\'' }}\n' "${gate}" "${guard}"
       ;;
     *) fail "unknown release job: $1" ;;
   esac
@@ -195,7 +207,7 @@ for mirror_job in publish-ci-service-mirrors verify-public-ci-service-mirrors; d
 done
 
 # Release-plus-mirror job partition (PR-only jobs live in docker-publish-pr.yml).
-expected_jobs=(changes build-and-push-image build-and-push-mock-images
+expected_jobs=(changes release-approval build-and-push-image build-and-push-mock-images
   build-and-push-console-image promote-moving-tags verify-reproducibility
   verify-satellite-gates attach-release-sbom publish-ci-service-mirrors
   verify-public-ci-service-mirrors)
@@ -221,7 +233,7 @@ for job in "${expected_jobs[@]}"; do
     fail "${job} calls a reusable workflow instead of running pinned steps"
 done
 
-for job in changes build-and-push-image build-and-push-mock-images \
+for job in changes release-approval build-and-push-image build-and-push-mock-images \
   build-and-push-console-image promote-moving-tags verify-reproducibility \
   verify-satellite-gates attach-release-sbom; do
   condition="$(job_condition "${workflow}" "${job}")"
@@ -229,8 +241,15 @@ for job in changes build-and-push-image build-and-push-mock-images \
     fail "${job} release condition differs from its guarded exact shape"
 done
 sbom_condition="$(job_condition "${workflow}" attach-release-sbom)"
-[[ "${sbom_condition}" == *"needs.changes.outputs.image == 'true' && github.ref_type == 'tag'"* ]] ||
-  fail 'release SBOM job no longer requires an image tag release'
+[[ "${sbom_condition}" == *"needs.changes.outputs.image == 'true' && needs.build-and-push-image.result == 'success' && github.ref_type == 'tag'"* ]] ||
+  fail 'release SBOM job no longer requires a successful image tag release'
+# #12181: the approval gate is only real when it requests the
+# release-publish environment as a plain scalar; without it no human
+# approval is required and the gate is a false green.
+approval_env="$(yq -r '.jobs["release-approval"] | .environment | select(style == "")' "${workflow}")" ||
+  fail 'release-approval environment cannot be read from the workflow'
+[[ "${approval_env}" == "release-publish" ]] ||
+  fail 'release-approval environment is not the pinned release-publish gate'
 
 for spec in 'publish-ci-service-mirrors:ci-mirrors-publish' \
   'verify-public-ci-service-mirrors:ci-mirrors-verify-public'; do
@@ -284,7 +303,7 @@ for job in "${expected_jobs[@]}"; do
       expected_perms='[{"contents":"read","packages":"write"}]'
       ;;
     attach-release-sbom) expected_perms='[{"actions":"read","contents":"write"}]' ;;
-    verify-satellite-gates | verify-reproducibility | verify-public-ci-service-mirrors)
+    verify-satellite-gates | verify-reproducibility | verify-public-ci-service-mirrors | release-approval)
       expected_perms="${read_only_perms}"
       ;;
     *) fail "no pinned permissions for job: ${job}" ;;
