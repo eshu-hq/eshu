@@ -6,6 +6,7 @@
 import { modelFromSnapshot } from "./liveModel";
 import type { ConsoleModel, GraphModel, RelationshipRow, SeriesBundle } from "./types";
 import { uiTruth, uiFresh } from "./types";
+import { demoWorkspaceCounts } from "../api/demoWorkspaceFixture";
 
 function ramp(seed: number, n: number, base: number, amp: number, drift: number): number[] {
   let s = seed | 0;
@@ -119,10 +120,10 @@ export const demoModel: ConsoleModel = {
   source: "demo",
   runtime: {
     indexStatus: "complete",
-    repositories: 6,
-    workloads: 9,
-    platforms: 2,
-    instances: 14,
+    repositories: demoWorkspaceCounts.repositories,
+    workloads: demoWorkspaceCounts.workloads,
+    platforms: demoWorkspaceCounts.platforms,
+    instances: demoWorkspaceCounts.instances,
     queueOutstanding: 12,
     inFlight: 2,
     deadLetters: 0,
@@ -184,8 +185,8 @@ export const demoModel: ConsoleModel = {
     },
   ],
   languages: [
-    { language: "TypeScript", count: 3 },
-    { language: "Go", count: 2 },
+    { language: "TypeScript", count: 4 },
+    { language: "Go", count: 3 },
     { language: "Python", count: 1 },
   ],
   ingesters: [

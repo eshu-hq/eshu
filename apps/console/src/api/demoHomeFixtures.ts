@@ -14,22 +14,23 @@ import type { QueryPlaybooksWire } from "./contracts/wire/QueryPlaybooksWire";
 import type { StatusCollectorReadinessWire } from "./contracts/wire/StatusCollectorReadinessWire";
 import type { SupplyChainImpactFindingsCountWire } from "./contracts/wire/SupplyChainImpactFindingsCountWire";
 import type { DemoResult } from "./demoRouter";
+import { demoWorkloads, demoWorkspaceCounts } from "./demoWorkspaceFixture";
 
 const NOW = "2026-11-26T15:00:00Z";
 
 export const demoEcosystemOverview: EcosystemOverviewWire = {
-  repo_count: 128,
-  workload_count: 64,
-  platform_count: 9,
-  instance_count: 212,
+  repo_count: demoWorkspaceCounts.repositories,
+  workload_count: demoWorkspaceCounts.workloads,
+  platform_count: demoWorkspaceCounts.platforms,
+  instance_count: demoWorkspaceCounts.instances,
 };
 
 export const demoIndexStatus: IndexStatusWire = {
   status: "healthy",
   version: "demo",
   reasons: [],
-  repository_count: 128,
-  repository_count_by_state: { indexed: 126, stub: 2 },
+  repository_count: demoWorkspaceCounts.repositories,
+  repository_count_by_state: { indexed: demoWorkspaceCounts.repositories, stub: 0 },
   queue: {
     dead_letter: 0,
     failed: 0,
@@ -208,41 +209,6 @@ export const demoWorkflows: InvestigationWorkflowsWire = {
     },
   ],
 };
-
-type Workload = NonNullable<CatalogWire["workloads"]>[number];
-
-function workload(
-  name: string,
-  repo: string,
-  domain: string,
-  tier: string,
-  envs: readonly string[],
-): Workload {
-  return {
-    id: `workload:${name}`,
-    name,
-    kind: "service",
-    repo_id: `repository:${repo}`,
-    repo_name: repo,
-    environments: envs,
-    instance_count: envs.length,
-    same_name_siblings: 0,
-    tier,
-    category: "service",
-    domain,
-  };
-}
-
-const demoWorkloads: readonly Workload[] = [
-  workload("checkout-service", "checkout-service", "team-commerce", "tier-1", ["prod", "staging"]),
-  workload("payments-api", "payments-api", "team-payments", "tier-1", ["prod", "staging"]),
-  workload("ledger-service", "ledger-service", "team-payments", "tier-1", ["prod"]),
-  workload("search-api", "search-api", "team-discovery", "tier-1", ["prod", "staging"]),
-  workload("listing-indexer", "listing-indexer", "team-discovery", "tier-2", ["prod"]),
-  workload("notifications", "notifications", "team-platform", "tier-2", ["prod", "staging"]),
-  workload("auth-gateway", "auth-gateway", "team-platform", "tier-1", ["prod", "staging"]),
-  workload("reporting-jobs", "reporting-jobs", "team-data", "tier-3", ["prod"]),
-];
 
 export const demoCatalog: CatalogWire = {
   count: demoWorkloads.length,

@@ -32,9 +32,9 @@ const readyData: KnowledgeHomeData = {
 };
 
 describe("Home model", () => {
-  it("summarizes what Eshu knows in one plain sentence", () => {
+  it("summarizes what Eshu knows in one plain sentence derived from the shared demo catalog", () => {
     expect(knowledgeSummary(readyData)).toBe(
-      "Eshu is connected to 128 repositories, 64 services and 212 running instances across your organization.",
+      "Eshu is connected to 8 repositories, 8 services and 13 running instances across your organization.",
     );
   });
 
