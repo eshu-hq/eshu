@@ -131,7 +131,7 @@ export ESHU_API_KEY="$(openssl rand -hex 24)"          # shared key for the API 
 
 cd eshu-deploy
 docker compose -f compose/docker-compose.yaml up -d --build
-curl -fsS http://localhost:8080/healthz   # HTTP API
+curl -fsS http://localhost:8080/health    # HTTP API
 curl -fsS http://localhost:8081/healthz   # MCP server
 ```
 
