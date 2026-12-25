@@ -30,7 +30,7 @@ handlers, so they get the same answers.
   was canceled; a cancel from an inner context on a live request is still a
   `500`. `499` is not in the OpenAPI spec, because the client has already
   gone. See
-  [Failed and canceled query reads](../telemetry/traces.md#failed-and-canceled-query-reads-7626).
+  [Failed and canceled query reads](../telemetry/traces.md#failed-and-canceled-query-reads).
 - A reader-verdict `503` names the route's capability in `error.capability`:
   `platform_impact.environment_compare` or
   `semantic_search.curated_retrieval`.

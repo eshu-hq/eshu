@@ -1,6 +1,6 @@
 <!-- docs-catalog
 title: Connect MCP
-description: Shows how to connect Eshu to Codex, Claude, Cursor, VS Code, or another MCP client.
+description: Shows how to connect Eshu to Claude Code, Codex, Cursor, VS Code, Antigravity, or another MCP client, with copy-paste configs.
 type: how-to
 audience: practitioner
 entrypoint: true
@@ -9,10 +9,19 @@ landing: false
 
 # Connect MCP
 
-MCP is the assistant-facing path into Eshu. Use it when Claude, Codex, Cursor,
-VS Code, or another MCP client needs indexed code, dependency, supply-chain,
-deployment, and infrastructure context — answered with evidence instead of
-guesses.
+MCP (Model Context Protocol) is the assistant-facing path into Eshu. Use it
+when Claude, Codex, Cursor, VS Code, Antigravity, or another MCP client needs
+indexed code, dependency, supply-chain, deployment, and infrastructure context,
+answered with evidence instead of guesses.
+
+The verified core MCP catalog defines 219 read-only tools. The currently pinned
+`eshu-mcp` `v0.2.18` image ships 180 tools over HTTP+SSE (`GET /sse` and
+`POST /mcp/message`) with a 2-tool router (`find_tool`, `call_tool`). On
+`eshu-mcp` `main` (shipping in the next release), the registry expands to 228
+tools (all 228 advertised by default, or 224 when its opt-in `production` query
+profile is enabled to hide 4 experimental code-divergence tools), adds
+Streamable HTTP (`POST /mcp`, `DELETE /mcp`), and adds `batch_call_tools` to
+the router. The default tool surface is `full`.
 
 ## Ask by role
 
@@ -34,10 +43,16 @@ These map to the [tool families](../reference/mcp-reference.md) Eshu exposes.
 | --- | --- | --- |
 | Local service over stdio | You are using one workspace-local Eshu service. | `eshu mcp start --workspace-root <repo>` |
 | Local service over HTTP | You need a local URL backed by the same workspace owner. | `eshu mcp start --workspace-root <repo> --transport http --host 127.0.0.1 --port 8081` |
-| Docker Compose HTTP service | You want the full local API and MCP stack. | `http://localhost:8081` by default |
+| Docker Compose HTTP service | You want the full local API and MCP stack. | `http://localhost:8081/sse` on pinned `0.2.18` (`POST /mcp` on `eshu-mcp` `main`) |
 | Deployed HTTP service | You want assistants to query shared indexed state. | Deployed `mcp-server` runtime |
 
 ## Local service
+
+!!! note "Known issue"
+    On current `main`, `eshu mcp start` fails during local bootstrap because a
+    migration needs Postgres 18 and the embedded local Postgres is version 16
+    ([#13281](https://github.com/eshu-hq/eshu/issues/13281)). Use the Compose
+    service until that issue closes.
 
 ```bash
 eshu mcp start --workspace-root /path/to/repo
@@ -54,31 +69,104 @@ details.
 
 ## Compose service
 
-From an [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout:
+From an [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout cloned
+next to [eshu](https://github.com/eshu-hq/eshu) (or with the `eshu` checkout
+path set in `.env` per the
+[eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)):
 
 ```bash
-docker compose up -d
+export ESHU_API_KEY="$(openssl rand -hex 24)"  # shared key for the API and MCP
+docker compose -f compose/docker-compose.yaml up -d --build
 ```
 
 The Compose API listens on `http://localhost:8080` by default. The Compose MCP
 service listens on `http://localhost:8081` by default. Point MCP clients at the
-MCP service, not the API service.
+MCP service, not the API service. The local stack is for development only; see
+[First successful run](../getting-started/first-successful-run.md#run-with-local-compose).
+
+## Copy-paste client configs
+
+These configs connect to the local Compose MCP service (currently pinned to
+`ghcr.io/eshu-hq/eshu-mcp:0.2.18`) over HTTP+SSE at `http://localhost:8081/sse`,
+sending `ESHU_API_KEY` as a bearer token. Streamable HTTP (`POST /mcp`) is
+implemented on `eshu-mcp` `main` and ships in the next `eshu-mcp` release. For
+a deployed service, swap in its URL and a personal token (`ESHU_MCP_TOKEN`);
+see [MCP Client Authentication](../operate/mcp-client-auth.md).
+
+**Claude Code**
+
+```bash
+claude mcp add --transport sse eshu http://localhost:8081/sse \
+  --header "Authorization: Bearer $ESHU_API_KEY"
+```
+
+**Cursor** (`.cursor/mcp.json` in the project, or `~/.cursor/mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "eshu": {
+      "url": "http://localhost:8081/sse",
+      "headers": { "Authorization": "Bearer ${env:ESHU_API_KEY}" }
+    }
+  }
+}
+```
+
+**VS Code** (`.vscode/mcp.json`)
+
+```json
+{
+  "inputs": [
+    { "type": "promptString", "id": "eshu-api-key", "description": "Eshu API key", "password": true }
+  ],
+  "servers": {
+    "eshu": {
+      "type": "sse",
+      "url": "http://localhost:8081/sse",
+      "headers": { "Authorization": "Bearer ${input:eshu-api-key}" }
+    }
+  }
+}
+```
+
+**Antigravity** (`mcp_config.json`, opened from the MCP servers panel's raw
+config view)
+
+```json
+{
+  "mcpServers": {
+    "eshu": {
+      "serverUrl": "http://localhost:8081/sse",
+      "headers": { "Authorization": "Bearer <your ESHU_API_KEY>" }
+    }
+  }
+}
+```
+
+`eshu mcp setup` (owned by the standalone
+[eshu-cli](https://github.com/eshu-hq/eshu-cli) binary) doesn't generate
+Antigravity configs yet ([#13284](https://github.com/eshu-hq/eshu/issues/13284)),
+so use the block above. Restart or reload the client after you change its
+config, then ask it to list the indexed repositories.
 
 ## Client setup
 
-Print the local stdio client snippet with:
+Print the local stdio client snippet with standalone `eshu-cli`:
 
 ```bash
-eshu mcp setup --platform claude   # or cursor, vscode, codex
+eshu mcp setup --platform claude   # or cursor, vscode, codex, generic
 ```
 
-The command prints a config snippet; it does not edit client files for you.
-After updating your MCP client config, restart the client so it reloads the
-server entry.
+By default the command prints a config snippet. Pass `--write` to merge it into
+the client's config file instead. After updating your MCP client config,
+restart the client so it reloads the server entry.
 
-To reduce client tool-list context size, you can set `ESHU_MCP_TOOL_SURFACE=router`
-(advertises `find_tool` and `call_tool` only) or `core_router` (10 core tools plus
-the router). See [Tool Surface](../reference/mcp-reference.md#tool-surface).
+The default tool surface is `full`. To reduce client tool-list context size,
+set `ESHU_MCP_TOOL_SURFACE=router` (advertises the 2 router tools `find_tool`
+and `call_tool` in pinned `v0.2.18` and core's env registry; `eshu-mcp` `main`
+adds `batch_call_tools` as a 3rd router tool) or `core_router` (10 core tools
+plus the router tools). See [Tool Surface](../reference/mcp-reference.md#tool-surface).
 
 For Claude Code and Codex the snippet asks for the one-copy `structured` result
 shape: `?shape=structured` on a hosted URL, or an `ESHU_MCP_RESULT_SHAPE`

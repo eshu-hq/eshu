@@ -158,7 +158,7 @@ backend is healthy.
 | `ESHU_REDUCER_ADMISSION_RETRYING_HIGH_WATER_MARK` | `500` | Defers ingester reducer-intent admission once the count of reducer rows retrying with `failure_class = graph_write_timeout` reaches this value. Set to `0` to disable the graph-write backpressure gate. |
 | `ESHU_REDUCER_ADMISSION_RETRYING_LOW_WATER_MARK` | `100` | Hysteresis floor: admission resumes only after the graph-write-timeout retrying depth falls below this value. Must be less than the high-water mark. An unset or out-of-range value is clamped to one fifth of the high mark. |
 
-### Bootstrap-Index In-Flight Canonical Gate (Issue #4515, Lane B)
+### Bootstrap-Index In-Flight Canonical Gate
 
 `bootstrap-index` supports the same in-flight canonical write gate the reducer
 and projector use (`go/internal/graphbackpressure`), bounding concurrent

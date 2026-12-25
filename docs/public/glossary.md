@@ -14,6 +14,22 @@ page explains each one in plain English and links to the page that holds the
 exact contract. Terms are grouped by where you meet them, then listed
 alphabetically within each group.
 
+## Start here: 8 words you need
+
+If you read nothing else, these eight words get you through the README and the
+Console.
+
+| Word | In one line |
+| --- | --- |
+| [Evidence](#evidence) | The file, manifest, or record behind an answer, cited so you can check it. |
+| [Truth label](#truth-label) | The tag on every answer that says how sure Eshu is: `exact`, `derived`, `partial`, `fallback`, or `unsupported`. |
+| [Graph](#canonical-graph) | The linked map Eshu builds: services, code, infrastructure, and owners, joined by relationships. |
+| [Collector](#collector) | A read-only connector that reports what it sees in one outside system. |
+| [MCP](#mcp-model-context-protocol) | The standard way AI assistants call outside tools such as Eshu. |
+| [Blast radius](#blast-radius) | Everything that could be affected if you change one thing. |
+| [Freshness](#freshness) | How current an answer is compared with the latest observation. |
+| [SBOM](#sbom-software-bill-of-materials) | The ingredient list of a container image or application. |
+
 ## How data gets in
 
 ### Collector
@@ -43,10 +59,19 @@ One complete snapshot of a scope. When a collector re-reads a repository, it
 writes a new generation of facts. Older generations are kept for a while so
 Eshu can compare them and retire what disappeared.
 
+### IaC (infrastructure as code)
+
+Describing servers, networks, databases, and deployments in files that live in
+version control, instead of clicking through a console. Terraform, Helm charts,
+Kubernetes manifests, and CloudFormation are all IaC. Eshu parses them so it
+can link code to the infrastructure it runs on.
+
 ### Ingester
 
 The runtime that clones or syncs repositories, runs the parsers, and commits
-the resulting facts. It is the main intake path for source code.
+the resulting facts. It is the main intake path for source code. Today it runs
+from the core `eshu` container image; the separate `eshu-ingester` repository is
+an early skeleton.
 
 ### Parser
 
@@ -54,6 +79,13 @@ Code that reads one file format (Go, Python, Terraform, a Helm chart) and
 turns it into facts. Eshu ships parsers for 20 programming languages plus
 infrastructure and configuration formats. See
 [Parser support matrix](languages/support-maturity.md).
+
+### SBOM (software bill of materials)
+
+The ingredient list of a container image or application: every package and
+version inside it. Eshu reads SBOMs (CycloneDX and SPDX) and links them to the
+images they describe, so it can answer "which running images contain this
+vulnerable package?"
 
 ### Scope
 
@@ -101,6 +133,12 @@ writes its result, it includes its token, and the write is refused if a
 newer claim already holds a higher one. This stops a slow or paused worker
 from overwriting a newer worker's result after its claim has expired.
 
+### Idempotent
+
+Safe to repeat. An idempotent write gives the same result whether it runs once
+or five times, so a retried or replayed job can't create duplicates. Eshu's
+graph writes are idempotent, which is what makes retry and replay safe.
+
 ### Lease
 
 A time limit on a claim. The worker must renew it while it works. If the
@@ -146,19 +184,28 @@ function, the services that depend on a module, the workloads that share a
 database. Eshu separates direct impact from transitive impact (impact that
 arrives through another dependency) and shows the evidence for each link.
 
-![The Console Impact page for checkout-service, showing direct and transitive impact edges with truth and freshness labels](assets/console-impact-blast-radius.png)
-
 ### Change surface
 
 The set of code, configuration, and infrastructure a proposed change touches,
 before you count what depends on it. Blast radius starts from the change
 surface and walks outward.
 
-### Core read API
+### CVE, KEV, and EPSS
 
-`eshu-core-api`, the process that answers queries from Postgres and Neo4j.
-The MCP server, the HTTP API satellite, the Console, and the CLI all reach
-your data through it. See [Architecture](architecture.md).
+Three vulnerability terms that travel together. A **CVE** (Common
+Vulnerabilities and Exposures) is the public ID for one known vulnerability,
+such as `CVE-2021-44228`. **KEV** is CISA's Known Exploited Vulnerabilities
+catalog: CVEs attackers are actually using. **EPSS** (Exploit Prediction
+Scoring System, from FIRST) estimates how likely a CVE is to be exploited soon.
+Eshu reconciles these with OSV and NVD advisories to rank what to fix first.
+
+### eshu-api
+
+The HTTP API service. It reads Postgres and Neo4j directly and answers every
+query; the Console, the MCP server, and the CLI all reach your data through it,
+so every surface returns the same answer. A separate headless process,
+`eshu-core-api`, handles admin bootstrap, sign-in session refresh, and health
+probes and serves no query routes. See [Architecture](architecture.md).
 
 ### Evidence
 
@@ -175,9 +222,25 @@ fresh answer; indexing may still be catching up. See
 
 ### MCP (Model Context Protocol)
 
-The protocol AI assistants such as Claude, Cursor, VS Code, and Codex use to
-call tools. Eshu's MCP server exposes 219 read-only tools. See
-[Connect MCP](mcp/index.md).
+The protocol AI assistants such as Claude, Cursor, VS Code, Codex, and
+Antigravity use to call outside tools. Eshu's verified core MCP catalog defines
+219 read-only tools (`eshu-mcp` `v0.2.18` ships 180 tools over HTTP+SSE, while
+`eshu-mcp` `main` expands to 228 tools — all 228 advertised by default, or 224
+when its opt-in `production` query profile is enabled — and adds Streamable
+HTTP). See [Connect MCP](mcp/index.md).
+
+### Neo4j
+
+The graph database Eshu stores its linked map in. Neo4j is the only supported
+graph backend for deployments. Local single-repository development can use an
+embedded store instead.
+
+### Postgres (PostgreSQL)
+
+The relational database that holds everything Eshu observed: facts, work
+queues, status, content, and read models. It is Eshu's authoritative store; the
+graph can always be rebuilt from it. See
+[Backup and restore](operate/backup-and-restore.md).
 
 ### Profile
 
@@ -187,23 +250,59 @@ question says so instead of returning a weaker answer.
 
 ### Router surface
 
-An MCP setting (`ESHU_MCP_TOOL_SURFACE=router`) that shows your assistant two
-tools, `find_tool` and `call_tool`, instead of the full list, so the tool list
-takes less of the assistant's context.
+An MCP setting (`ESHU_MCP_TOOL_SURFACE=router`) that shows your assistant the
+router tools (`find_tool` and `call_tool` in pinned `v0.2.18` and core's env
+registry; `eshu-mcp` `main` adds `batch_call_tools` as a third router tool)
+instead of the full list, so the tool list takes less of the assistant's
+context. The default surface is `full`.
+
+### Service story
+
+Eshu's one-page explanation of a service: what it does, where its code lives,
+how it is deployed, what it depends on, who owns it, and which docs and
+incidents mention it, with the evidence for each part. Some pages call it a
+dossier. The `get_service_story` MCP tool returns it.
 
 ### Truth label
 
-The tag on every answer that says how much to trust it: `exact`, `derived`,
-`partial`, `fallback`, or `unsupported`. See
-[Truth labels](reference/truth-label-protocol.md).
+The tag on every answer that says how much to trust it. See
+[Truth labels](reference/truth-label-protocol.md) for the exact contract.
+
+| Label | Meaning |
+| --- | --- |
+| `exact` | Read straight from authoritative graph truth, such as a parsed call or a declared deployment. |
+| `derived` | Computed deterministically by linking indexed evidence. |
+| `partial` | Eshu hit its work budget before proving the answer complete. You get an ordered first page plus a cursor to continue. |
+| `fallback` | A useful lead from exploratory evidence, not authoritative for the question. |
+| `unsupported` | The running profile can't answer accurately, so Eshu refuses (`unsupported_capability`) instead of guessing. |
 
 ## Project and deployment terms
+
+### Helm
+
+The package manager for Kubernetes. A Helm chart bundles the manifests needed
+to run an application. Eshu's chart lives in
+[eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
+
+### OIDC and SAML
+
+Two standards for single sign-on. OIDC (OpenID Connect) and SAML let people
+sign in to the Eshu Console with the identity provider your company already
+uses, such as Okta, Entra ID, or Google, instead of a separate password.
 
 ### Satellite
 
 A repository split out of the core so it can be built and released on its
-own, such as `eshu-api`, `eshu-mcp`, or `eshu-cli`. Satellites read through
-the core rather than keeping their own copy of the data.
+own, such as `eshu-api`, `eshu-mcp`, or `eshu-cli`. Satellites share the same
+Postgres and Neo4j stores (directly for `eshu-api`, through `eshu-api` for the
+others) rather than keeping their own copy of the data.
+
+### Terraform
+
+A widely used IaC tool. You describe cloud resources in `.tf` files and
+Terraform creates and updates them. Eshu parses Terraform and, with the
+optional collector, Terraform state, so it can trace a cloud resource back to
+the module and repository that own it.
 
 ### Workspace
 

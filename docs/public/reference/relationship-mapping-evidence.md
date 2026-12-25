@@ -181,7 +181,7 @@ package's ownership boundary and the one preserved quirk
 (`ActionRepo`'s non-stripped trailing `@ref` for a two-segment
 `owner/repo@ref` value).
 
-### Declared-Revision Edge Properties (issue #5441)
+### Declared-Revision Edge Properties
 
 The `source_revision` and `first_party_ref_version` `Details` fields
 described above are, as of issue #5441, also persisted directly as

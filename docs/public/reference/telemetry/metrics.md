@@ -10,7 +10,7 @@ Current metric sources:
 - `go/internal/runtime/postgres/telemetry.go` for API/MCP reader access stage and pool metrics when reader access is wired.
 - `go/internal/telemetry/instruments.go` for most `eshu_dp_*` instruments.
 - `go/internal/tfstate/discovery_metrics.go` for Terraform-state discovery candidate metrics.
-- `go/internal/coordinator/metrics.go` for workflow-coordinator loop metrics.
+- Standalone [`eshu-workflow`](https://github.com/eshu-hq/eshu-workflow) for workflow-coordinator loop metrics.
 
 ## Reading Metrics
 
@@ -115,7 +115,7 @@ denied `pg_control_system()`, a failing replay query) answer `500`, not `503`, a
 are the operator signal for a permanent reader misconfiguration; `canceled` is a
 canceled context and is never a `503`. A client disconnect answers `499` on a
 route that fails through the server-failure helper, as
-[Failed and canceled query reads](traces.md#failed-and-canceled-query-reads-7626)
+[Failed and canceled query reads](traces.md#failed-and-canceled-query-reads)
 describes; a cancel from inside the server while the
 request is still live answers `500`. A `499` is not counted in
 `eshu_dp_api_request_errors_total`, which counts only `5xx`.

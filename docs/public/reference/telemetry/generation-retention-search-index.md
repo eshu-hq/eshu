@@ -14,7 +14,7 @@ pass-level retention series, the `predelete_search_index` and
 |---|---|---|
 | `eshu_dp_generation_retention_search_index_batches` | histogram | Search index pre-delete batch transactions (20,000 rows at most each) one pass committed before its prune transaction (#7427); a busy, ineligible or yielded attempt rolls back and is not counted. Two batches drain an empty generation; the default 2,000,000-row cap is about 100 full batches, and the same policy cap bounds one orphan sweep. Rows deleted land on `eshu_dp_generation_retention_rows_pruned_total{table="eshu_search_index_terms"|"eshu_search_index_documents"}`. The orphan sweep's rows are not counted here: see `eshu_dp_search_index_orphan_generations` and `eshu_dp_search_index_orphan_rows_swept_total` in [metrics](metrics.md). |
 
-## Superseded sweep (flagged, #8231)
+## Superseded sweep (flagged)
 
 Superseded generations stay retained while the fact-history hold keeps their
 facts, but nothing reads their search index rows: every reader joins the
@@ -67,7 +67,7 @@ path exists today. The index writer upserts are idempotent, so a rebuild
 converges without
 touching any other generation. There is no eager rebuild after a sweep.
 
-## Per-partition size census (#10874)
+## Per-partition size census
 
 After each due orphan sweep, still outside any retention transaction, the
 runner takes one catalog-only size pass over the 64 `eshu_search_index_terms`

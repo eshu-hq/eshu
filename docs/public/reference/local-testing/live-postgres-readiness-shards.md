@@ -464,7 +464,7 @@ the recorded precedent: five legs saturated at about 1270 s predicted mean
 with no guard-legal contiguous re-cut, so the relief was a sixth shard at
 unchanged prices, cap, and guards.
 
-### Slow-draw hold (#9532)
+### Slow-draw hold
 
 The shard plan remains at six shards with the 30-minute cap, no per-shard
 retry, and no timeout raise (#9532). The earlier 1.5x slow-draw premise was

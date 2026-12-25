@@ -5,7 +5,9 @@ source collection, discovery pruning, fact emission, registry/cloud collectors, 
 
 Most instruments are registered in `go/internal/telemetry/instruments.go`.
 Terraform-state discovery registers `eshu_dp_tfstate_discovery_candidates_total` in
-`go/internal/tfstate/discovery_metrics.go`; workflow-coordinator loop metrics live in `go/internal/coordinator/metrics.go`.
+`go/internal/tfstate/discovery_metrics.go`; workflow-coordinator loop metrics
+live in the standalone [`eshu-workflow`](https://github.com/eshu-hq/eshu-workflow)
+repository.
 
 ## Git, Discovery, And Fact Streaming
 

@@ -198,7 +198,7 @@ the scope's cursor and retried after min(30 min, 30 s × 2^(n-1)). At
 `link_poisoned` chain break: the scope keeps its state, is marked poisoned, and
 links again at its next full generation.
 
-### Activation obligations (#7584, on by default)
+### Activation obligations (on by default)
 
 A quiet repository generation can be activated by `ProjectorQueue.Ack` after
 the ingester's last deferred-maintenance pass already ran. Nothing then

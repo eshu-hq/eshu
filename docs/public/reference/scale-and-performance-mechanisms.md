@@ -42,7 +42,7 @@ one-term shape. The planner then estimates the probe without the literal term.
 The plan stops depending on the trigram estimates. Rows are byte-identical in
 the 13 measured cases.
 
-The numbers come from read-only statements on the shared QA reader. The three
+The numbers come from read-only statements on a benchmark read replica. The three
 rows with n=6 each ran one warm-up pair, then six interleaved pairs, in one
 session. The first two `decode` rows are ad hoc pairs with two observations per
 variant. The bad regime cannot be forced from a read-only session. The planner
@@ -132,7 +132,7 @@ Story and entity reads still load them.
 The names read dominated the slow traces. In the two slowest traces it took
 3,741 ms of 3,896 ms and 4,008 ms of 4,988 ms.
 
-Statement timings on the shared QA reader are read-only. The session ran one
+Statement timings on a benchmark read replica are read-only. The session ran one
 warm-up round and four rounds with alternating order. Planner statistics for
 `fact_records` were not recorded. The reader's cache was warm. Host load was
 not stated.

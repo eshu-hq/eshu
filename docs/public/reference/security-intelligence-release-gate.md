@@ -214,7 +214,7 @@ record the private URL in the Kubernetes evidence.
    is available, generate the aggregate-only comparison outside the repo and
    pass the file to `--provider-compare`. The harness records only the
    aggregate counts and the synthetic comparison id.
-11. **Run the `k8s` phase against the staging cluster.** Follow
+11. **Run the `k8s` phase against a target Kubernetes cluster.** Follow
    [Deploy To EKS](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/eks/index.md) for cluster setup. Use a private
    port-forward for `--api-base-url` so the harness can read
    `/admin/status?format=json` and `/api/v0/index-status`; pass

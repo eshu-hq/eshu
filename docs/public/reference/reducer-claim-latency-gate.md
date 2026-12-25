@@ -222,7 +222,7 @@ fields the evidence ladder requires (collector-complete, projection-complete,
 and queue-zero as separate timings, plus queue counts, retrying, dead letters,
 commit id, backend, and clean-volume state).
 
-## #3710 / #3725 Baseline Win
+## Baseline Win
 
 The deferred relationship-evidence backfill's **fact-LOAD** query was the
 dominant at-scale long pole feeding materialization readiness (#3710): a single

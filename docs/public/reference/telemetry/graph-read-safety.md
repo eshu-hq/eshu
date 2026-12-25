@@ -50,7 +50,7 @@ the replay window, onto `503` `backend_unavailable` with the fixed message
 not a timeout (authentication or TLS failure, connection refused, permission
 denied, a wrong topology, a missing checkpoint) stays a `500`. A client
 disconnect is not a `503` either; the server-failure helper answers it `499`, as
-[Failed and canceled query reads](traces.md#failed-and-canceled-query-reads-7626)
+[Failed and canceled query reads](traces.md#failed-and-canceled-query-reads)
 describes (#7674). See
 [HTTP API](../http-api.md#postgresql-reader-fence-failures).
 

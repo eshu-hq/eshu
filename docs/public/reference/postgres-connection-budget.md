@@ -60,7 +60,7 @@ by grouping `pg_stat_activity` on `client_addr` and joining to pod IPs, but
 treat that as a floor: a workload holding 1 connection now can still demand its
 full maximum during a burst.
 
-## Worked shape (from #11301)
+## Worked shape
 
 A deployed fleet with `max_connections = 100` and 3 reserved slots serves 97
 non-superuser connections. Its census showed about 32 pool-holding processes:

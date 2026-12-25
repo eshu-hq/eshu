@@ -1,4 +1,4 @@
-# NornicDB Upstream Defects `#400`–`#409`
+# NornicDB Upstream Defects
 
 The ten confirmed upstream defects (`orneryd/NornicDB#400`–`#409`) Eshu pins
 around on `timothyswt/nornicdb-cpu-bge:v1.3.3@sha256:81cedbf4…` (see

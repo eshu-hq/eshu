@@ -53,7 +53,7 @@ Not claimed today:
 - Dynamic symbol lookup and broad callback registry semantics remain non-exact
 - Variadic functions do not expose their variadic argument types
 
-## Dead-Code-Roots Walk Merge (issue #4870)
+## Dead-Code-Roots Walk Merge
 
 `Parse` previously ran two full-tree tree-sitter walks per file: the main
 payload walk, then a second `shared.WalkNamed` traversal inside

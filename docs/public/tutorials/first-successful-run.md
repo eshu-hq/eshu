@@ -25,25 +25,40 @@ Indexing time varies with repository size, enabled indexing features, and the lo
 machine. Continue from status evidence rather than an elapsed-time estimate.
 You need:
 
-- Docker Compose.
-- A local [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout (which holds the Docker Compose files).
-- The `eshu` checkout (or any repository you want to index) at `$HOME/src/eshu` or an equivalent parent and repository
-  path.
+- Docker with Compose v2.
+- A local [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout, which
+  holds the Compose files under `compose/`.
+- A local [eshu](https://github.com/eshu-hq/eshu) checkout at `$HOME/src/eshu`
+  or an equivalent path. The Compose images build from its `Dockerfile`, and
+  this tutorial also indexes it.
+- An absolute parent path for the repositories you index (no `~`, and avoid
+  macOS `/tmp`). Each repository needs its `.git` directory.
+
+!!! warning "Local development only"
+    The default Compose stack publishes its ports on all interfaces with
+    placeholder passwords and a publicly known encryption key. Don't run it on
+    a shared or untrusted network.
 
 For a different runtime shape, use the
 [first successful run chooser](../getting-started/first-successful-run.md).
 
 ## Start and verify Eshu
 
-1. From your `eshu-deploy` checkout, expose the parent directory containing the
-   repository you want to index and select it by its directory name:
+1. From your `eshu-deploy` checkout (cloned alongside your `eshu` checkout, or
+   with the `eshu` repo path set in `.env`), expose the parent directory
+   containing the repository you want to index and select it by its directory
+   name:
 
    ```bash
+   export COMPOSE_FILE=compose/docker-compose.yaml   # lets the bare commands below find the stack
    export ESHU_FILESYSTEM_HOST_ROOT="$HOME/src"
    export ESHU_REPOSITORY_RULES_JSON='{"exact":["eshu"]}'
-   export ESHU_API_KEY="local-compose-token"
-   docker compose up -d
+   export ESHU_API_KEY="$(openssl rand -hex 24)"
+   docker compose up -d --build
    ```
+
+   The first start builds every image from source, which takes several
+   minutes.
 
    Replace `$HOME/src` if your checkout has a different parent directory. Keep
    `eshu` in the selector only when that is the checkout's directory name.

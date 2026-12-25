@@ -269,7 +269,7 @@ independent — a page can be `truncated=false` while `publishers_truncated=true
 because the two reads are bounded separately; do not infer one from the
 other.
 
-### Scoped-token access (#5167 W5b)
+### Scoped-token access
 
 `/packages`, `/versions`, `/dependencies`, `/packages/count`, and
 `/packages/inventory` support scoped bearer tokens. Package/version/dependency

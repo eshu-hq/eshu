@@ -8,8 +8,8 @@ The short rule is unchanged: extensions may observe source truth and emit
 versioned facts. Reducers, projectors, graph writers, query handlers, and answer
 packet builders own canonical Eshu truth.
 
-For the cutover requirements and migration order of an existing in-tree
-collector, start with the
+For migrating an existing built-in collector into its own repository, start
+with the
 [Collector Repository Migration Policy](../reference/collector-extraction-policy.md).
 
 ## Choose The Boundary First
@@ -182,16 +182,26 @@ Trust policy and failure behavior live in
 
 ## Collector SDK Compatibility
 
-The first public collector SDK module lives at `sdk/go/collector` with Go module
-path `github.com/eshu-hq/eshu/sdk/go/collector`. It is a public compatibility
-boundary and must not import `github.com/eshu-hq/eshu/go/internal/...`.
+**Recommended for all new collectors:** import the GA Go modules published in
+[`eshu-hq/eshu-sdk`](https://github.com/eshu-hq/eshu-sdk):
 
-The initial SDK module semver line is `v0.1.x`. The initial wire protocol is
-`collector-sdk/v1alpha1`, and the checked-in JSON Schema artifact is
-`sdk/go/collector/schema/collector-sdk-v1alpha1.schema.json`. See
-[SDK Compatibility](sdk-compatibility.md) for the full SDK-version /
-core-release / wire-protocol / fixture-pack-version compatibility table and
-the exact tag versions to pin.
+- `github.com/eshu-hq/eshu-sdk/collector` (`collector/v0.2.0`) — collector
+  wire types, redaction helpers, validator, and conformance harness
+- `github.com/eshu-hq/eshu-sdk/factschema` (`factschema/v0.1.0`) — fact
+  envelope types and versioned payload schemas
+- `github.com/eshu-hq/eshu-sdk/apicontract` (`apicontract/v0.1.0`),
+  `runtimecontract` (`runtimecontract/v0.1.0`), and `wirecontract`
+  (`wirecontract/v0.1.0`) — shared API, runtime, and client wire contracts
+
+The older `github.com/eshu-hq/eshu/sdk/go/*` path inside the core repository is
+**legacy**. Existing worked examples under `examples/collector-extensions/`
+still reference it while migrating, and old and new import paths define
+distinct Go types. New collectors should depend on `github.com/eshu-hq/eshu-sdk/*`
+only and must never import `github.com/eshu-hq/eshu/go/internal/...`.
+
+The default collector wire protocol is `collector-sdk/v1alpha1`. See
+[SDK Compatibility](sdk-compatibility.md) for the full GA module table,
+legacy compatibility rows, and version-pinning policy.
 
 Use the SDK types and validator to emit:
 
@@ -210,15 +220,15 @@ credential-looking payload keys, unsupported tombstones, or conflicting
 duplicates. Exact duplicate facts are reported as idempotent duplicates.
 
 This SDK module does not launch extensions, claim workflow rows, or commit facts
-by itself. Those host-side contracts are separate implementation issues.
+by itself. Those host-side contracts are owned by the Eshu extension host.
 
-### Run conformance outside the monorepo
+### Run conformance in a standalone repository
 
-The conformance harness used by `eshu component conform` is also published as a
-public library at `github.com/eshu-hq/eshu/sdk/go/collector/conformance`. An
-out-of-tree collector repository can import it — alongside the
-`sdk/go/collector` types — and run conformance in its own CI without the `eshu`
-binary or any `github.com/eshu-hq/eshu/go/internal/...` package:
+The conformance harness used by `eshu component conform` is published as a
+public Go package at `github.com/eshu-hq/eshu-sdk/collector/conformance`. An
+external collector repository can import it alongside
+`github.com/eshu-hq/eshu-sdk/collector` and run conformance in its own CI
+without the `eshu` binary or any internal core package:
 
 ```go
 var manifest conformance.Manifest
@@ -238,13 +248,11 @@ if !report.OK() {
 results. It fails closed on unversioned fact kinds, missing proof metadata
 (identity, compatible-core range, digest-pinned artifact), undeclared or unsafe
 fixtures, an unsupported mode, or no fixtures, and emits the same
-`eshu.extension.conformance.v1` report the in-tree host produces. A worked
-example lives in
-`examples/collector-extensions/scorecard/conformance_harness_test.go`. The
-in-tree `eshu component conform` command remains the convenience wrapper that
-loads the manifest and fixture files from disk for you.
+`eshu.extension.conformance.v1` report the Eshu host produces. The
+`eshu component conform` CLI command remains a convenience wrapper that loads
+the manifest and fixture files from disk for you.
 
-### Validate payload shape against a pinned fixture pack
+### Validate payload shape against pinned fact schemas
 
 `conformance.Run` also validates fact **payload shape** when you supply
 `Request.PayloadSchemas` — a fact kind mapped to its JSON Schema bytes. A fixture
@@ -268,39 +276,14 @@ emittedFacts:
 ```
 
 The manifest kind remains namespaced and component-owned. The schema ref names
-the core fixture-pack shape the host should use for payload validation.
+the core payload schema shape the host should use for validation.
 
-The schemas ship as a versioned, importable **fixture pack** inside the contracts
-module, `github.com/eshu-hq/eshu/sdk/go/factschema/fixturepack`. Pin the
-`sdk/go/factschema` module at a released version and read the schema (and, if you
-want, the pack's own valid/invalid example payloads) from it:
-
-```go
-schema, _ := fixturepack.SchemaFor("aws_resource")
-report := conformance.Run(conformance.Request{
-    Manifest: manifest, // declares dev.acme.collector.aws_resource
-    Fixtures: []collector.Result{result}, // emits dev.acme.collector.aws_resource
-    Mode:     conformance.ModeFixture,
-    PayloadSchemas: map[string]json.RawMessage{
-        // Map YOUR namespaced kind to the aws_resource schema SHAPE. The bare
-        // core kind "aws_resource" is host-owned and reserved; you emit the
-        // same shape under your own namespaced kind. This is the extension
-        // contract, not a mismatch.
-        "dev.acme.collector.aws_resource": schema,
-    },
-})
-```
-
-The fixture-pack **version is the `sdk/go/factschema` module version** — one git
-tag, one lockstep release. Pinning that module at a tag pins the schemas and
-example payloads that were valid together at that tag, so a payload shape your
-collector can no longer satisfy surfaces as a failed conformance run in your own
-CI the moment you bump the pin, before the mismatch ever reaches a reducer. To
-cut a new pack, cut a `sdk/go/factschema` release. A worked, out-of-tree example
-that pins the pack and proves both the accept and the fail-closed path lives in
-`examples/collector-extensions/scorecard/fixturepack_pin_test.go`; see
-`sdk/go/factschema/fixturepack/README.md` for the accessor surface and the full
-versioning procedure.
+Versioned payload schemas ship inside the
+`github.com/eshu-hq/eshu-sdk/factschema` module. Pin `factschema` at a released
+version (for example `factschema/v0.1.0`) and load the target schema into
+`Request.PayloadSchemas` so any payload drift fails conformance in your own CI
+before it ever reaches a reducer. The schema version matches the `factschema`
+module tag — bumping that tag updates the schemas and example payloads together.
 
 The core host adapter lives in `go/internal/collector/extensionhost`. It is a
 claim-aware intake adapter, not a plugin API: core builds a bounded JSON

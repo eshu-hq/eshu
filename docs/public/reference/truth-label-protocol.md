@@ -4,8 +4,9 @@ Truth labels are the wire-level authority contract for HTTP API, MCP, and CLI
 responses. They tell clients whether a result is authoritative, derived from
 indexed state, or an explicitly bounded fallback.
 
-The query-response implementation lives in `go/internal/query/envelope_aliases.go`.
-Reducer materialization layer names live in `go/internal/truth`.
+The query-response envelope contract lives in `go/internal/apicontract/envelope.go`
+(and is served by `eshu-api`). Reducer materialization layer names live in
+`go/internal/truth`.
 
 ## Truth Levels
 
@@ -102,7 +103,7 @@ the catch-up; neither implies the data is wrong. Correctness is governed by
 next check, not discard it as false.
 
 The cause enumeration and the cause→`next_check` mapping live in
-`go/internal/query/querycontract/freshness.go`. Causes are wired into handlers
+`go/internal/apicontract/freshness.go`. Causes are wired into handlers
 incrementally; the metrics time-series handler is the first proof-of-contract
 (it attaches `missing_collector_completion` when no collector is reporting and
 `content_coverage_unavailable` when a metric has no indexed history yet).

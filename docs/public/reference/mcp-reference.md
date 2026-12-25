@@ -1,19 +1,29 @@
 # MCP Reference
 
-The MCP server exposes read-only tools over stdio and HTTP/SSE. Tool dispatch
-routes into the same `internal/query` HTTP handlers used by the API, so MCP and
-HTTP share authorization passthrough, truth envelopes, pagination, and backend
-behavior.
+The MCP server exposes read-only tools over HTTP+SSE (`GET /sse` and
+`POST /mcp/message`) in the currently pinned Compose image
+(`ghcr.io/eshu-hq/eshu-mcp:0.2.18`), and over local `stdio` via `eshu mcp start`.
+Streamable HTTP (`POST /mcp` and `DELETE /mcp`, with `GET /mcp` returning
+JSON-RPC `-32600` `SSE stream is not offered`) is implemented on `eshu-mcp`
+`main` and ships in the next `eshu-mcp` release. Health probes live on
+`GET /health` and `GET /healthz`. Tool dispatch calls the standalone `eshu-api`
+HTTP handlers, so MCP and HTTP share authorization passthrough, truth
+envelopes, pagination, and backend behavior.
 
-The code source of truth is `go/internal/mcp`: `ReadOnlyTools` registers tool
-definitions, `resolveRoute` maps tool names to HTTP routes, and dispatch tests
-prove every registered tool has a route.
+Core's verified contract catalog mirror under `go/internal/apicontract/toolcatalog`
+defines **219** read-only tools. The currently pinned `eshu-mcp` `v0.2.18`
+release ships **180** tools; `eshu-mcp` `main` (`contracts/tool-registry/v1/tools.json`)
+expands the registry to **228** read-only tools.
 
-`tools/list` follows the server's query profile (`ESHU_QUERY_PROFILE`): tools
-the capability matrix marks unsupported on production (the three code-divergence
-tools and `compare_code_paths`) are omitted from `tools/list` on a
-production-profile server instead of advertising calls that cannot succeed. The
-per-tool profile limits live in
+`tools/list` follows the server's query profile (`ESHU_QUERY_PROFILE` on the
+API, and the MCP server's opt-in query-profile environment variable documented
+in [eshu-mcp](https://github.com/eshu-hq/eshu-mcp)). On `eshu-mcp` `main`,
+leaving the query profile unset (`""`, default) advertises all **228**
+registered tools, while opting into `production` advertises **224** tools —
+omitting the 4 experimental code-divergence tools (`compare_code_paths`,
+`find_code_divergence`, `investigate_code_divergence`, and
+`report_code_divergence`) that are unsupported on production instead of
+advertising calls that cannot succeed. The per-tool profile limits live in
 [MCP Tool Contract Matrix](mcp-tool-contract-matrix.md).
 
 `tools/list` is paged, as the MCP specification allows. A page holds at most 50
@@ -41,19 +51,20 @@ closed there, while a tool only the surface hides still dispatches.
 
 | Value | `tools/list` returns |
 | --- | --- |
-| `full` (default) | Every registered tool, across several pages |
-| `router` | `find_tool` and `call_tool` only |
-| `core_router` | A small core set of high-traffic tools plus `find_tool` and `call_tool` |
+| `full` (default) | Every advertised tool (`180` in pinned `v0.2.18`; `219` in core's verified catalog; `228` on `eshu-mcp` `main`, or `224` with the opt-in `production` query profile), across several pages |
+| `router` | The 2 router tools (`find_tool` and `call_tool`) in pinned `v0.2.18` and core's env registry; `eshu-mcp` `main` adds `batch_call_tools` as a 3rd router tool |
+| `core_router` | 10 high-traffic core tools plus the router tools (`find_tool` and `call_tool`, plus `batch_call_tools` on `eshu-mcp` `main`) |
 
 An unknown value makes the server refuse to start and log the allowed values.
 
 A client can override the setting with a `surface` query parameter:
 
-- A client that only POSTs sends `POST /mcp/message?surface=router`. The value
-  applies to that request alone, so send it on every request that needs it.
 - An SSE client sends `GET /sse?surface=router`. The `endpoint` event then
   carries `surface=router`, so every POST the client follows to that URL uses
   it. A POST that names its own `surface` overrides the session's value.
+- A stateless POST client sends `POST /mcp/message?surface=router` (or
+  `POST /mcp?surface=router` on `eshu-mcp` `main` Streamable HTTP). The value
+  applies to that request alone, so send it on every request that needs it.
 
 The value is trimmed and case-folded, like the environment variable, and a
 whitespace-only value means no override. An unknown `surface` value gets a
@@ -61,20 +72,21 @@ whitespace-only value means no override. An unknown `surface` value gets a
 the process setting or another client's requests. In Helm, set
 `mcpServer.env.ESHU_MCP_TOOL_SURFACE`.
 
-`router` and `core_router` use the `find_tool` and `call_tool` handlers and a
-lexical `find_tool` ranker built once at startup on every surface (the server
-refuses to start on `router` or `core_router` if ranker construction fails).
-The default `full` mode advertises the full registry while still building the
-ranker once at startup so direct `find_tool` calls and per-request
-`?surface=router` overrides work without cold-start latency. `core_router`
-advertises `find_tool`, `call_tool`, and the 10 core tools defined in
-`go/internal/mcp/router/core.go`.
+`router` and `core_router` use the `find_tool` and `call_tool` handlers (plus
+`batch_call_tools` on `eshu-mcp` `main`) and a lexical `find_tool` ranker built
+once at startup on every surface (the server refuses to start on `router` or
+`core_router` if ranker construction fails). The default `full` mode advertises
+the full registry while still building the ranker once at startup so direct
+`find_tool` calls and per-request `?surface=router` overrides work without
+cold-start latency. `core_router` advertises the router tools plus the 10 core
+tools defined in `eshu-mcp` (`contracts/tool-registry/v1/tool_definitions.json`,
+`core_router_names`).
 
 At startup the server logs `mcp tool surface`
 (`event_name=mcp.tool_surface.configured`) with `surface`, `tool_count`,
-`tools_list_bytes`, and the `router_ranker_*` fields. `find_tool` and
-`call_tool` are router-owned and are not counted in the read-only registry
-total.
+`tools_list_bytes`, and the `router_ranker_*` fields. Router tools
+(`find_tool`, `call_tool`, and on `main` `batch_call_tools`) are router-owned
+and are not counted in the read-only registry total.
 
 ## Call Rules
 
@@ -90,7 +102,9 @@ total.
 
 ## Tool Families
 
-`go/internal/mcp/README.md` records the current registry count. The public tool
+Core's verified catalog (`go/internal/apicontract/toolcatalog/tools.generated.json`)
+holds 219 tools; `eshu-mcp` `v0.2.18` ships 180 and `eshu-mcp` `main`
+(`contracts/tool-registry/v1/tools.json`) registers 228. The public tool
 families are:
 
 | Family | Tools |
@@ -254,13 +268,14 @@ The `structured` shape drops the resource:
 ### Choosing the shape
 
 Pass `?shape=dual` or `?shape=structured` on `GET /sse` (the whole SSE session;
-the `endpoint` event carries it into every POST) or on `POST /mcp/message`
-(that request). Surrounding whitespace is trimmed and the value is
-case-insensitive; an unknown value gets a `400` that names the allowed values.
-A request parameter beats its session's parameter, which beats the process
-default. `ESHU_MCP_RESULT_SHAPE` sets the process default, stdio included, and
-defaults to `dual`; an unknown value refuses to start. Switch the connection or
-the process default back to `dual` to roll back.
+the `endpoint` event carries it into every POST), on `POST /mcp/message` (that
+request), or on `POST /mcp` on `eshu-mcp` `main` Streamable HTTP. Surrounding
+whitespace is trimmed and the value is case-insensitive; an unknown value gets
+a `400` that names the allowed values. A request parameter beats its session's
+parameter, which beats the process default. `ESHU_MCP_RESULT_SHAPE` sets the
+process default, stdio included, and defaults to `dual`; an unknown value
+refuses to start. Switch the connection or the process default back to `dual` to
+roll back.
 
 `eshu mcp setup --platform claude` and `--platform codex` emit the
 `structured` choice (`?shape=structured` on a hosted URL, an
@@ -449,24 +464,21 @@ client requests a version the server supports, the reply carries that same
 version; otherwise the reply carries the latest version the server supports. A
 missing, malformed, or non-string `params.protocolVersion` counts as an
 unsupported request, so the handshake is answered, not rejected. The rule
-applies identically on `POST /mcp/message`, an SSE session, and stdio.
+applies identically on HTTP+SSE (`POST /mcp/message` and `GET /sse`),
+Streamable HTTP (`POST /mcp` on `eshu-mcp` `main`), and local `stdio`.
 
-Eshu supports one version, `2024-11-05`, so every `initialize` is answered
-`2024-11-05`. It does not claim a later revision because it does not implement
-that revision's wire changes:
-
-| Revision | Change Eshu does not implement |
-| --- | --- |
-| `2025-03-26` | Streamable HTTP in place of HTTP+SSE, and JSON-RPC batching. Eshu serves `GET /sse` plus `POST /mcp/message` and decodes one JSON-RPC object per POST. |
-| `2025-06-18` | The `MCP-Protocol-Version` header on every HTTP request after `initialize`. Eshu reads no such header. |
+The currently pinned `eshu-mcp` `v0.2.18` image serves 2024-11-05 HTTP+SSE
+(`GET /sse` plus `POST /mcp/message`). `eshu-mcp` `main` (shipping in the next
+release) adds Streamable HTTP (`POST /mcp` for JSON-RPC requests and
+`DELETE /mcp` for session teardown; `GET /mcp` returns JSON-RPC `-32600`
+because server-initiated SSE streams are not offered on `/mcp`). Each POST
+decodes one JSON-RPC object.
 
 The `structuredContent` field Eshu returns on tool results is an additive field
-that clients on the older revision ignore; it does not make the server a
-`2025-06-18` server. A client that requests a newer version gets `2024-11-05`
-back and decides for itself whether to continue, as the lifecycle rule allows.
-An `initialize` that requests an unsupported version is logged once at info
-level (`mcp initialize requested an unsupported protocol version, answering
-with the server version`, with `requested_protocol_version` cut to 64 bytes and
+that clients on older protocol revisions ignore. An `initialize` that requests
+an unsupported version is logged once at info level (`mcp initialize requested
+an unsupported protocol version, answering with the server version`, with
+`requested_protocol_version` cut to 64 bytes and
 `negotiated_protocol_version`). No metric records it, because the requested
 value is client-chosen and would be an unbounded label.
 

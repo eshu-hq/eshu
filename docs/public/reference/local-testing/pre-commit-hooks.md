@@ -48,7 +48,7 @@ build as the host binary, and a mismatched toolchain fails `plugin.Open`.
 | `go-fmt` (`golangci-lint fmt --diff`) | commit | the gofumpt formatting gate |
 | `go-lint` (`golangci-lint run`) | commit | the `Lint Go` gate (errcheck, staticcheck, …) |
 | `go-file-cap` | commit | the 500-line file cap (the `filelength` plugin) |
-| `no-ephemeral-docs` | commit | `verify-no-ephemeral-docs.sh` — blocks new files under `docs/internal/evidence/`, `docs/internal/arbiter/`, `docs/superpowers/`, `docs/plans/`, `go/**/evidence-*.md`, and newly added PR evidence markers in `go/**/*.md` |
+| `no-ephemeral-docs` | commit | `verify-no-ephemeral-docs.sh` — blocks new ephemeral evidence, review, and plan files (including `go/**/evidence-*.md`) and newly added PR evidence markers in `go/**/*.md` |
 | `go-package-docs` | commit | `verify-package-docs.sh` (new packages need doc.go/README.md) |
 | `capability-surface-inventory` | commit | the `surface_stale` drift gate (run the generator after catalog/command changes) |
 | `review-attest-pre-push` | **push** | an agent push needs a matching review receipt; a human push passes with a logged line ([details below](#review-receipt-on-agent-pushes)). The first push-stage hook, so a later hook cannot dirty the tree before the check. |

@@ -10,8 +10,8 @@ unless the **GitHub PR description** includes both required markers:
 - One observability marker: `Observability Evidence:` or
   `No-Observability-Change:`.
 
-Do **not** commit ephemeral evidence files under `docs/internal/evidence/` or
-`go/**/evidence-*.md`, and do **not** append PR evidence markers to
+Do **not** commit ephemeral evidence files (`go/**/evidence-*.md` or internal
+evidence directories), and do **not** append PR evidence markers to
 `go/**/*.md` or `docs/public/**/*.md` — `scripts/verify-no-ephemeral-docs.sh`
 rejects both. Put raw `EXPLAIN` plans and timing logs in CI workflow artifacts
 and record durable architectural invariants in `go/<pkg>/README.md` or

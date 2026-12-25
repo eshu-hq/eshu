@@ -45,11 +45,9 @@ scripts/verify-pagerduty-marketplace-readiness.sh
 ```
 
 The reference component output matches the core PagerDuty fact contract;
-since the #8863 satellite cutover that parity is proven by the satellite's
-own CI and the QA activation cutover record (the in-tree `ReferenceComponent`
-parity test is deleted with the in-tree collector, #10619). Core holds the
-contract instead: `scripts/verify-fact-kind-registry.sh` plus
-`go test ./internal/reducer ./internal/query ./internal/mcp -count=1`.
+that parity is proven by the satellite's own CI and extraction verification
+records. Core holds the contract via `scripts/verify-fact-kind-registry.sh`
+and reducer unit tests (`go test ./internal/reducer/... -count=1`).
 
 ## Remote Compose Proof Harness
 

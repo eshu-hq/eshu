@@ -9,9 +9,12 @@ landing: false
 
 # Understand Eshu's system architecture
 
-Eshu turns source, infrastructure, deployment, supply-chain, cloud, and runtime
-observations into an evidence-backed graph. This page explains which runtime
-owns each stage and where correctness boundaries sit.
+Eshu is a self-hosted context graph. It turns source, infrastructure,
+deployment, supply-chain, cloud, and runtime observations into a linked graph
+where every relationship keeps its evidence. This page explains which runtime
+owns each stage, what runs where, and where correctness boundaries sit.
+
+![Eshu architecture: your systems feed intake services and 19 optional read-only collectors. They emit facts into Postgres. The reducer links evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](assets/eshu-architecture.svg)
 
 Start with [Understand Eshu](understand/index.md) for the shorter concept path.
 Use [Flow Atlas](concepts/flows/index.md) for every end-to-end diagram,
@@ -25,8 +28,9 @@ Eshu moves observations through four boundaries:
 1. Intake runtimes observe bounded source scopes and commit versioned facts.
 2. Durable queues make projection work claimable, retryable, and recoverable.
 3. The resolution engine materializes canonical graph and read-model truth.
-4. The core read API returns bounded, truth-labeled reads. The HTTP API, MCP
-   server, Console, and CLI are front ends over that one read path.
+4. `eshu-api` returns bounded, truth-labeled reads straight from Postgres and
+   Neo4j. The MCP server, Console, and CLI are front ends over that one read
+   path.
 
 Collectors and webhooks record source truth. They do not write canonical graph
 state directly. The resolution engine owns that decision so replay and repair
@@ -69,15 +73,49 @@ The main ownership rules are:
 - The standalone HTTP API satellite (`eshu-api`) owns all HTTP query,
   authentication, Ask Eshu, and canonical OpenAPI routes, reading canonical
   graph and relational state directly from Neo4j and Postgres.
-- The MCP server (`eshu-mcp-server`, from the `eshu-mcp` repository) exposes
-  219 read-only tools and turns each tool call into an HTTP request to
-  `eshu-api`. It holds no database connection of its own.
+- The MCP server (`eshu-mcp-server`, from the `eshu-mcp` repository) serves
+  the read-only MCP tool catalog (219 tools in the verified core catalog; the
+  pinned `v0.2.18` image ships 180 tools with the 2-tool router over HTTP+SSE,
+  while `eshu-mcp` `main` expands to 228 tools — 224 under its opt-in
+  `production` query profile — with Streamable HTTP and `batch_call_tools`)
+  and turns each tool call into an HTTP request to `eshu-api`. It holds no
+  database connection of its own.
 - Normal CLI read commands call `eshu-api`. Local launcher and admin commands
   may own embedded services or Compose-backed stores.
 
 On a laptop, `eshu mcp start` runs the same shape at workspace scale: the local
 supervisor starts a per-session read API over the workspace's embedded stores
-and points `eshu-mcp-server` at it.
+and points `eshu-mcp-server` at it. On current `main` that local bootstrap is
+blocked by an embedded Postgres version mismatch
+([#13281](https://github.com/eshu-hq/eshu/issues/13281)).
+
+## See what runs where
+
+Several runtimes still ship inside the core `ghcr.io/eshu-hq/eshu` image while
+their satellite repositories are extracted. The table maps each runtime to the
+image it runs from, the repository that owns its source, and its deployment
+names in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
+
+| Runtime | Binary | Image | Source repository | Helm values key | Compose service |
+| --- | --- | --- | --- | --- | --- |
+| HTTP API | `eshu-api` | `ghcr.io/eshu-hq/eshu-api` on Helm; the core image on Compose | `eshu-api` | `extractedApi` | `eshu` |
+| Headless core lifecycle (admin bootstrap, sign-in session refresh, probes) | `eshu-core-api` | core image | `eshu` | `api` (`headless: true`) | `core-api` |
+| MCP server | `eshu-mcp-server` | core image copies the binary from the pinned `ghcr.io/eshu-hq/eshu-mcp` image (`0.2.18`) | `eshu-mcp` | `mcpServer` | `mcp-server` |
+| Git intake and parsing | `eshu-ingester` | core image | `eshu` (the `eshu-ingester` repository is an early skeleton) | `ingester` | `ingester` |
+| Projector | `eshu-projector` | core image | `eshu` | see [Service Runtimes](deployment/service-runtimes.md) | `projector` |
+| Reducer (resolution engine) | `eshu-reducer` | core image | `eshu` | `resolutionEngine` | `resolution-engine` |
+| Workflow coordinator | `eshu-workflow` | `ghcr.io/eshu-hq/eshu-workflow` (standalone service; in-tree coordinator removed from core) | `eshu-workflow` | `workflowCoordinator` | `workflow-coordinator` |
+| Schema bootstrap | `eshu-bootstrap-data-plane` | core image | `eshu` | `schemaBootstrap` | `db-migrate` |
+| Webhook receiver | `eshu-webhook` | `ghcr.io/eshu-hq/eshu-webhook` | `eshu-webhook` | `webhookSatellite` | `webhook-satellite` |
+| Optional collectors | `eshu-collector-*` | per-collector images or the core image | `eshu-collector-*` | one key per collector, off by default | not in the default stack |
+
+For the CLI, standalone [eshu-cli](https://github.com/eshu-hq/eshu-cli) owns
+user CLI commands (including `eshu mcp setup`), while the core `eshu` binary
+owns admin, graph, index, `mcp start`, and component commands (superseded user
+commands were retired from core `main`). The `demo`, `docs verify`, and
+`vuln-scan` commands are currently available in the pinned
+`v0.0.3-pre-release-21` release while core/`eshu-cli` ownership is reconciled
+in [#13290](https://github.com/eshu-hq/eshu/issues/13290).
 
 The API has one data-plane mutation: the all-scopes vulnerability-suppression
 policy endpoint. It commits an immutable fact generation and projector intent
@@ -131,8 +169,9 @@ downgrading the answer.
 
 Eshu ships from 33 repositories: 30 that make up the product and three
 tooling and experimental ones. This core holds the parsers, fact store,
-projector, reducer, workflow coordinator, headless `eshu-core-api`, and docs.
-`eshu-api` owns the HTTP query, auth, Ask Eshu, and canonical OpenAPI surface.
+projector, reducer, workflow coordinator, headless `eshu-core-api`, the Console
+source (`apps/console`), and docs. `eshu-api` owns the HTTP query, auth, Ask
+Eshu, and canonical OpenAPI surface.
 
 ```mermaid
 flowchart TB
@@ -147,7 +186,7 @@ flowchart TB
     deploy["eshu-deploy"]
   end
   subgraph Platform["Platform services"]
-    ingester["eshu-ingester"]
+    ingester["eshu-ingester (skeleton)"]
     webhook["eshu-webhook"]
     workflow["eshu-workflow"]
     scanner["eshu-scanner-worker"]
@@ -187,8 +226,8 @@ flowchart TB
   end
   Collectors -->|"facts"| eshu
   Platform -->|"facts and work"| eshu
-  api -->|"read API"| eshu
-  mcp -->|"read API"| eshu
+  api -->|"reads Postgres and Neo4j"| eshu
+  mcp -->|"HTTP"| api
   cli -->|"HTTP"| api
   sdk -.->|"shared contracts"| Collectors
   deploy -.->|"Helm and Compose"| eshu
@@ -207,10 +246,10 @@ Query handlers depend on capability ports rather than database drivers.
 `GraphQuery` serves read-only traversal, `ContentStore` serves relational reads,
 and graph writes use the backend-neutral Cypher storage layer.
 
-**Neo4j** is the supported canonical graph backend for shared deployments,
-correctness proofs, and performance budgets. **NornicDB** is a local and
-embedded development store (for example via `eshu graph start`) and is not
-supported for deployment.
+**Neo4j** is the only supported graph backend for deployments, and the one
+correctness proofs and performance budgets run against. **NornicDB** is a local
+and embedded development store (for example via `eshu graph start`, and the
+default local Compose stack) and is not supported for deployment.
 
 `ESHU_GRAPH_BACKEND` selects the active adapter (`neo4j` or `nornicdb`; an empty
 value falls back to the local default, and an invalid value fails startup).
@@ -241,6 +280,7 @@ in an earlier one.
 | --- | --- |
 | End-to-end diagrams and flows | [Flow Atlas](concepts/flows/index.md) |
 | Deployment topologies and runtimes | [Deploy Eshu](deployment/index.md) and [Service Runtimes](deployment/service-runtimes.md) |
+| Sizing, backup, and recovery | [Sizing](operate/sizing.md), [Backup and restore](operate/backup-and-restore.md), and [Rebuild the graph from facts](operate/graph-rebuild-from-facts.md) |
 | Service workflows and operator checkpoints | [Service workflows](reference/service-workflows.md) |
 | Status, readiness, and failure surfaces | [Runtime admin API](reference/runtime-admin-api.md) |
 | Metrics, traces, logs, and correlation | [Telemetry](reference/telemetry/index.md) |

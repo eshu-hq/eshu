@@ -17,19 +17,41 @@ involved at any point.
 
 ## Prerequisites
 
-- Docker with Docker Compose.
-- The `eshu` CLI installed on your `PATH` (see [Local binaries](../run-locally/local-binaries.md)).
-- A local checkout of [eshu-deploy](https://github.com/eshu-hq/eshu-deploy), which holds `docker-compose.demo.yaml`.
+- Docker with Compose v2.
+- The pinned `v0.0.3-pre-release-21` `eshu` binary on your `PATH`. Follow the
+  pinned release installer command in the
+  [repository README](https://github.com/eshu-hq/eshu#option-1-prebuilt-eshu-binary-no-go-toolchain)
+  (pinning `v0.0.3-pre-release-21` until
+  [#13282](https://github.com/eshu-hq/eshu/issues/13282) is fixed; `demo`
+  currently lives in that pinned pre-release while core/`eshu-cli` ownership is
+  reconciled in [#13290](https://github.com/eshu-hq/eshu/issues/13290)).
+- A local checkout of [eshu-deploy](https://github.com/eshu-hq/eshu-deploy),
+  which holds `compose/docker-compose.demo.yaml`.
+- A local checkout of [eshu](https://github.com/eshu-hq/eshu) cloned alongside
+  `eshu-deploy`. The demo images build from its `Dockerfile`, and the overlay
+  mounts its fixtures and cassettes.
 
 ## Start the demo
 
-From your `eshu-deploy` checkout:
+`eshu demo up` looks for `docker-compose.demo.yaml` in the current directory
+and its parents, but `eshu-deploy` keeps it under `compose/`. Until
+[#13283](https://github.com/eshu-hq/eshu/issues/13283) is fixed, set the
+`eshu` checkout path and the explicit `compose/docker-compose.demo.yaml`
+overlay path as shown in the
+[repository README](https://github.com/eshu-hq/eshu#option-1-prebuilt-eshu-binary-no-go-toolchain),
+then run:
 
 ```bash
 eshu demo up
 ```
 
-On a warm image cache this reaches a correlated answer in a few minutes. The
+The issue also tracks the overlay paths that still assume an `eshu` checkout
+layout. If `up` fails on a missing fixture or `Dockerfile`, check the issue for
+the current workaround.
+
+The first run builds every image from source, so expect it to take much longer
+than later runs. On a warm image cache it reaches a correlated answer in a few
+minutes. The
 answer is real: the synthetic `acme` organization comes from the same fixture
 corpus that CI verifies on every change.
 
@@ -94,7 +116,8 @@ so you rarely need to re-run Compose by hand. Two common cases:
 - **Docker is not running.** Preflight fails before anything is started and
   names what it probed.
 - **Indexing does not settle.** `up` reports the last repository count it saw
-  and points at `docker compose -p eshu-demo -f docker-compose.demo.yaml logs`.
+  and points at `docker compose -p eshu-demo -f compose/docker-compose.demo.yaml logs`
+  (run it from your `eshu-deploy` checkout).
 
 ## Next
 

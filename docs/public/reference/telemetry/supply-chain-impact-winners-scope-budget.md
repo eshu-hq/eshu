@@ -6,9 +6,10 @@ have moved a winner, including the findings of a superseded generation: a
 stored winner's `source_count` counts every active copy, so a copy leaving
 with its generation still changes the winner.
 
-Before #11836 a keyed tick expanded every scope pair in its 5,000-row window
-in one statement. On QA a window of 2,110 scope marks read about 3.0 million
-supports rows, and that statement ran past the 120 s guard on every tick.
+Previously, a keyed tick expanded every scope pair in its 5,000-row window
+in one statement. On a large multi-million-row benchmark store, a window of
+2,110 scope marks read about 3.0 million supports rows, and that statement ran
+past the 120 s guard on every tick.
 
 ## How a keyed tick expands scope marks
 

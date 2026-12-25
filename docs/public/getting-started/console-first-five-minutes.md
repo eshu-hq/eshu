@@ -11,9 +11,9 @@ landing: false
 # Console First Five Minutes
 
 This guide takes an operator from `docker compose up` to a logged-in Console
-dashboard with a real identity provider connected. Every command below is
-copy-pasteable — no manual SQL, no environment variables you have to guess at.
-It is the Console/SSO companion to
+dashboard with a real identity provider connected. Plan on about half an hour
+the first time, most of it the first image build. It is the Console/SSO
+companion to
 [First Successful Run](first-successful-run.md), which covers the CLI and MCP
 indexing path instead.
 
@@ -28,15 +28,25 @@ By the end you will have:
 6. An OIDC identity provider added, tested, and enabled from
    **Admin -> Identity & Access**.
 
-Once you are signed in, pages such as **Code graph** trace one symbol's calls
-and imports with the evidence behind each edge:
+Once you are signed in, the home page lets anyone ask in plain English and
+shows where each answer came from. This capture uses the Console's built-in
+demo fixtures, not a real workspace:
 
-![The Console Code graph page for handleCheckout in checkout-service, with CALLS and IMPORTS edges and an analyzer panel showing location, graph degree, and exact evidence](../assets/console-code-graph.png)
+![Eshu Console home page in demo mode, with a Prospect demo banner reading Demo fixtures only; no real workspace or customer data is being queried, a What do you want to know? search box, audience filters, and suggested questions](../assets/console-home.png)
+
+!!! warning "Local development only"
+    This guide uses the default local Compose stack. It publishes ports on all
+    interfaces, uses placeholder passwords, and ships a fixed, publicly known
+    all-zero `ESHU_AUTH_SECRET_ENC_KEY`. Never use it in production. For a
+    shared service, use the
+    [Helm quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md).
 
 ## Prerequisites
 
-- Docker and Docker Compose.
-- Local checkouts of [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) (for the Docker Compose stack) and [eshu](https://github.com/eshu-hq/eshu) (for `apps/console` and the CLI).
+- Docker with Compose v2.
+- Local checkouts of [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) (for
+  the Compose files under `compose/`) and [eshu](https://github.com/eshu-hq/eshu)
+  (for the `Dockerfile` the images build from, `apps/console`, and the CLI).
 - Node.js and npm (CI pins Node 22 for this workspace — see
   `.github/workflows/frontend.yml`).
 - Optionally, a Go toolchain matching `go/go.mod` if you want to retrieve the
@@ -45,14 +55,22 @@ and imports with the evidence behind each edge:
 
 ## Step 1: Start the stack
 
-From your [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout:
+From your [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout
+(cloned next to your `eshu` checkout, or with the `eshu` repo path configured
+in `.env` per the
+[eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)),
+point Compose at the stack file once, then start it:
 
 ```bash
+export COMPOSE_FILE=compose/docker-compose.yaml   # lets the bare commands below find the stack
 docker compose up --build
 ```
 
+Keep `COMPOSE_FILE` exported in every terminal where you run `docker compose`
+for this guide.
+
 This starts the local Compose stack described in
-[Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md): Postgres, the configured graph backend (Neo4j is the supported canonical deployment backend; see [Architecture](../architecture.md)), schema
+[Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md): Postgres, a graph store (the default stack runs a local development store; Neo4j is the only supported deployed backend, see [Architecture](../architecture.md)), schema
 migration, workspace setup, bootstrap indexing, the HTTP API on
 `http://localhost:8080`, the MCP service on `http://localhost:8081`, the
 ingester, and the reducer. Leave this terminal running.

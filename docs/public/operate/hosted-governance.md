@@ -220,8 +220,8 @@ eshu hosted-setup --service-url "$ESHU_SERVICE_URL"
 ### Docker Compose
 
 ```bash
-# Load ESHU_API_KEY and any provider credentials from a private env file first.
-docker compose up --build eshu mcp-server
+# Run from your eshu-deploy checkout with ESHU_API_KEY and provider credentials loaded from a private env file.
+docker compose -f compose/docker-compose.yaml up --build eshu mcp-server
 eshu hosted-setup --service-url "$ESHU_SERVICE_URL"
 ```
 

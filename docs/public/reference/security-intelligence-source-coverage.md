@@ -127,7 +127,7 @@ excluded from every cohort, as are findings with no stamp, an empty or
 unparseable publish instant, or a publish instant after first-seen.
 Findings with `impact_status = 'not_affected_known_fixed'` are also excluded
 from every source cohort as the counted `known-fixed` exclusion
-(`impact_status <> 'not_affected_known_fixed'` in QA reads, via
+(`impact_status <> 'not_affected_known_fixed'` in benchmark reads, via
 `ClassifyPublishCohortSampleWithImpactStatus`): they measure remediation
 coverage, not publish-to-finding latency, while their first-seen stamps stay
 durable for remediation reads.
@@ -164,12 +164,11 @@ never restamp or pool across sources.
 
 `ghsa` stays provisional (`p50 <= 24h`, `p95 <= 7d`) on the
 non-retroactive cohort, not a user-facing freshness promise. The clean
-post-cutover cohort is non-retroactive, non-`known-fixed` GHSA-stamped
-findings with `published_at >= 2026-12-22T00:00:00Z`. It is re-ratified on
-the first post-cutover QA cohort read meeting the sufficiency floors
-(`n >= 100`, `>= 10` distinct CVEs, `>= 2` publish days), with no fixed
-observation soak; promotion to Approved requires a separate arbiter ruling
-on that read.
+cohort is non-retroactive, non-`known-fixed` GHSA-stamped findings with
+`published_at >= 2026-12-22T00:00:00Z`. It is re-ratified on the first
+cohort read meeting the sufficiency floors (`n >= 100`, `>= 10` distinct CVEs,
+`>= 2` publish days), with no fixed observation soak; promotion to Approved
+requires an explicit maintainer sign-off on that read.
 
 The Dec 1 per-finding non-retroactive breach (`p95 = 211.87h`, `n = 4,134`,
 `144` CVEs, `12` publish days; `214.57h` at
@@ -185,14 +184,14 @@ regardless of cohort size, never `pass`, `breach`, or `insufficient_cohort`.
 For approved and provisional sources, a cohort judges its source budget only
 when it holds at least 100 samples across at least 10 distinct CVEs and at
 least 2 publish days; a thinner cohort reads `insufficient_cohort`, never pass
-or breach. These budgets are QA cohort regression ceilings judged on a QA
+or breach. These budgets are cohort regression ceilings judged on a benchmark
 cohort read. There is no runtime lag metric or alert yet, and p99 and max stay
 report-only for every source.
 
 | Source | Tier | Budget |
 | --- | --- | --- |
 | `osv` | Approved regression ceiling | `p50 <= 2h`, `p95 <= 48h` |
-| `ghsa` | Provisional per-finding baseline on the non-retroactive cohort, not a user-facing freshness promise | `p50 <= 24h`, `p95 <= 7d`, excluding retroactive edits with `modified_at - published_at > 24h` ([#13186](https://github.com/eshu-hq/eshu/issues/13186)) and `not_affected_known_fixed` findings (`known-fixed`); canonical CVE re-keys preserve prior alias first-seen stamps ([#13212](https://github.com/eshu-hq/eshu/issues/13212), 2+9+1 classification); clean cohort `published_at >= 2026-12-22T00:00:00Z` by set-once `publish_source`; re-ratify on the first sufficient post-cutover QA read (`n >= 100`, `>= 10` CVEs, `>= 2` publish days), with promotion to Approved only under a separate arbiter ruling |
+| `ghsa` | Provisional per-finding baseline on the non-retroactive cohort, not a user-facing freshness promise | `p50 <= 24h`, `p95 <= 7d`, excluding retroactive edits with `modified_at - published_at > 24h` and `not_affected_known_fixed` findings (`known-fixed`); canonical CVE re-keys preserve prior alias first-seen stamps; clean cohort `published_at >= 2026-12-22T00:00:00Z` by set-once `publish_source`; re-ratify on the first sufficient cohort read (`n >= 100`, `>= 10` CVEs, `>= 2` publish days), with promotion to Approved only under explicit maintainer sign-off |
 | `nvd` | Observe-only, no numeric ceiling approved | Lags observed and reported only ([#13187](https://github.com/eshu-hq/eshu/issues/13187)) |
 | `cve_list` | Observe-only, no numeric ceiling approved | Lags observed and reported only ([#13188](https://github.com/eshu-hq/eshu/issues/13188)) |
 
