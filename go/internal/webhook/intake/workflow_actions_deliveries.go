@@ -12,14 +12,26 @@ import (
 
 const defaultActionsDeliveryTrackerCapacity = 10000
 
+type actionsDeliveryEntry struct {
+	trigger   webhook.ActionsTrigger
+	inFlight  int
+	committed bool
+}
+
 // actionsDeliveryTracker remembers recent GitHub Actions delivery identities
 // in a bounded FIFO ring so a redelivery reusing a DeliveryID with a different
 // normalized trigger identity fails closed with webhook.ErrActionsDeliveryConflict
 // (HTTP 409 delivery_conflict), matching the retired Postgres inbox contract.
+//
+// Callers reserve the DeliveryID atomically before any claim-plane I/O and
+// release the reservation via the returned finish callback: commit=true
+// promotes the identity into the bounded FIFO ring, whereas commit=false
+// (for example after a 503 claim-plane failure) rolls back an uncommitted
+// reservation once no identical in-flight delivery remains.
 type actionsDeliveryTracker struct {
 	mu      sync.Mutex
 	cap     int
-	entries map[string]webhook.ActionsTrigger
+	entries map[string]*actionsDeliveryEntry
 	ring    []string
 	next    int
 }
@@ -27,7 +39,7 @@ type actionsDeliveryTracker struct {
 func newActionsDeliveryTracker(capacity int) *actionsDeliveryTracker {
 	return &actionsDeliveryTracker{
 		cap:     capacity,
-		entries: make(map[string]webhook.ActionsTrigger),
+		entries: make(map[string]*actionsDeliveryEntry),
 	}
 }
 
@@ -43,38 +55,60 @@ func normalizeActionsTrigger(trigger webhook.ActionsTrigger) webhook.ActionsTrig
 	}
 }
 
-func (t *actionsDeliveryTracker) check(trigger webhook.ActionsTrigger) error {
+func (t *actionsDeliveryTracker) reserve(trigger webhook.ActionsTrigger) (func(commit bool), error) {
 	if t == nil || t.cap <= 0 || trigger.DeliveryID == "" {
-		return nil
+		return func(bool) {}, nil
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if existing, ok := t.entries[trigger.DeliveryID]; ok && existing != trigger {
-		return webhook.ErrActionsDeliveryConflict
+	entry, ok := t.entries[trigger.DeliveryID]
+	if ok {
+		if entry.trigger != trigger {
+			return nil, webhook.ErrActionsDeliveryConflict
+		}
+		entry.inFlight++
+	} else {
+		entry = &actionsDeliveryEntry{
+			trigger:  trigger,
+			inFlight: 1,
+		}
+		t.entries[trigger.DeliveryID] = entry
 	}
-	return nil
+	released := false
+	return func(commit bool) {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if released {
+			return
+		}
+		released = true
+		current, exists := t.entries[trigger.DeliveryID]
+		if !exists || current != entry {
+			return
+		}
+		entry.inFlight--
+		if commit {
+			if !entry.committed {
+				entry.committed = true
+				t.appendCommittedLocked(trigger.DeliveryID)
+			}
+			return
+		}
+		if !entry.committed && entry.inFlight == 0 {
+			delete(t.entries, trigger.DeliveryID)
+		}
+	}, nil
 }
 
-func (t *actionsDeliveryTracker) record(trigger webhook.ActionsTrigger) error {
-	if t == nil || t.cap <= 0 || trigger.DeliveryID == "" {
-		return nil
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if existing, ok := t.entries[trigger.DeliveryID]; ok {
-		if existing != trigger {
-			return webhook.ErrActionsDeliveryConflict
-		}
-		return nil
-	}
+func (t *actionsDeliveryTracker) appendCommittedLocked(deliveryID string) {
 	if len(t.ring) < t.cap {
-		t.ring = append(t.ring, trigger.DeliveryID)
-	} else {
-		evicted := t.ring[t.next]
-		delete(t.entries, evicted)
-		t.ring[t.next] = trigger.DeliveryID
-		t.next = (t.next + 1) % t.cap
+		t.ring = append(t.ring, deliveryID)
+		return
 	}
-	t.entries[trigger.DeliveryID] = trigger
-	return nil
+	evicted := t.ring[t.next]
+	if evictedEntry, ok := t.entries[evicted]; ok && evictedEntry.inFlight == 0 {
+		delete(t.entries, evicted)
+	}
+	t.ring[t.next] = deliveryID
+	t.next = (t.next + 1) % t.cap
 }

@@ -899,6 +899,77 @@ func TestWorkflowSubmitterActionsDeliveryConflict409EvictionAndRaceSafety(t *tes
 		}
 		wg.Wait()
 	})
+
+	t.Run("concurrent_conflicting_deliveries_never_double_admit", func(t *testing.T) {
+		t.Parallel()
+		inner := newActionsPlane()
+		entered := make(chan struct{})
+		release := make(chan struct{})
+		blockingPlane := &blockingListInstancesClaimPlane{
+			WorkflowClaimPlane: inner,
+			onList: func() {
+				select {
+				case entered <- struct{}{}:
+				default:
+				}
+				<-release
+			},
+		}
+		submitter, err := NewWorkflowSubmitter(blockingPlane, WorkflowSubmitterConfig{})
+		if err != nil {
+			t.Fatalf("NewWorkflowSubmitter() error = %v", err)
+		}
+
+		firstDone := make(chan error, 1)
+		go func() {
+			_, submitErr := submitter.SubmitActions(context.Background(), webhook.ActionsTrigger{
+				DeliveryID:   "deliv-toctou",
+				EventKind:    "workflow_run",
+				Action:       "completed",
+				RepositoryID: "1",
+				Repository:   "octo/repo",
+				RunID:        "100",
+			}, now)
+			firstDone <- submitErr
+		}()
+
+		<-entered
+		// Second conflicting delivery arrives while the first is in-flight
+		// inside ListCollectorInstances; it must fail closed with 409 conflict
+		// before touching the claim plane.
+		_, secondErr := submitter.SubmitActions(context.Background(), webhook.ActionsTrigger{
+			DeliveryID:   "deliv-toctou",
+			EventKind:    "workflow_run",
+			Action:       "completed",
+			RepositoryID: "2",
+			Repository:   "octo/other",
+			RunID:        "200",
+		}, now)
+		if !errors.Is(secondErr, webhook.ErrActionsDeliveryConflict) {
+			close(release)
+			t.Fatalf("concurrent conflicting SubmitActions() error = %v, want ErrActionsDeliveryConflict", secondErr)
+		}
+
+		close(release)
+		if firstErr := <-firstDone; firstErr != nil {
+			t.Fatalf("first SubmitActions() error = %v, want nil", firstErr)
+		}
+		if inner.createRunCalls != 1 || inner.enqueueCalls != 1 {
+			t.Fatalf("expected exactly one admitted run, got createRunCalls=%d enqueueCalls=%d", inner.createRunCalls, inner.enqueueCalls)
+		}
+	})
+}
+
+type blockingListInstancesClaimPlane struct {
+	WorkflowClaimPlane
+	onList func()
+}
+
+func (b *blockingListInstancesClaimPlane) ListCollectorInstances(ctx context.Context) ([]workflow.CollectorInstance, error) {
+	if b.onList != nil {
+		b.onList()
+	}
+	return b.WorkflowClaimPlane.ListCollectorInstances(ctx)
 }
 
 func TestWorkflowSubmitterOpenRunLoadTimeoutBoundsMultiPageScan(t *testing.T) {

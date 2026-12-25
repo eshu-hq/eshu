@@ -355,9 +355,13 @@ func (s *WorkflowSubmitter) SubmitActions(
 	receivedAt time.Time,
 ) (webhook.StoredActionsTrigger, error) {
 	normalized := normalizeActionsTrigger(trigger)
-	if err := s.actionsDeliveries.check(normalized); err != nil {
+	finishReservation, err := s.actionsDeliveries.reserve(normalized)
+	if err != nil {
 		return webhook.StoredActionsTrigger{}, err
 	}
+	committed := false
+	defer func() { finishReservation(committed) }()
+
 	now := receivedAt.UTC()
 	stored := webhook.StoredActionsTrigger{
 		ActionsTrigger: normalized,
@@ -374,9 +378,7 @@ func (s *WorkflowSubmitter) SubmitActions(
 		return webhook.StoredActionsTrigger{}, err
 	}
 	if len(matches) == 0 {
-		if err := s.actionsDeliveries.record(normalized); err != nil {
-			return webhook.StoredActionsTrigger{}, err
-		}
+		committed = true
 		s.logEvent(ctx, "webhook workflow target unauthorized",
 			slog.String("route", "actions"),
 			slog.String("reason", "unauthorized_target"),
@@ -398,9 +400,7 @@ func (s *WorkflowSubmitter) SubmitActions(
 	if err != nil {
 		return webhook.StoredActionsTrigger{}, err
 	}
-	if err := s.actionsDeliveries.record(normalized); err != nil {
-		return webhook.StoredActionsTrigger{}, err
-	}
+	committed = true
 	coalesced += moreCoalesced
 	stored.Status = webhook.TriggerStatusHandedOff
 	s.logAdmission(ctx, "actions", admitted, coalesced)
