@@ -147,10 +147,10 @@ fi
 # checker enumerated by name (docs/*, mkdocs.yml, .agents/*, .github/*.md,
 # *.md) - added once to the shared code filter (single-source consumption
 # stays intact, so guard 1 stays green) that happens to swallow an EXISTING
-# code-gated gate's trigger whole: '!go/internal/query/**' fully covers
-# query-plan-regression's "go/internal/query/**" trigger (ci.job
+# code-gated gate's trigger whole: '!go/internal/parser/**' fully covers
+# accuracy-golden-gate's "go/internal/parser/**" trigger (ci.job
 # "verify-contracts", code-gated in test.yml). A matcher hard-coded to
-# today's five negation cases cannot see this - "go/internal/query/**"
+# today's five negation cases cannot see this - "go/internal/parser/**"
 # matches none of them and falls through to "not swallowed", the exact false
 # "ok" the review flagged. The registry-driven matcher instead parses
 # whatever negations the filter actually carries, so it catches this without
@@ -162,14 +162,14 @@ with open(path) as f:
 	content = f.read()
 needle = "  - '!.agents/**'\n"
 assert content.count(needle) == 1, "expected exactly one !.agents/** negation line"
-mutated = needle + "  - '!go/internal/query/**'\n"
+mutated = needle + "  - '!go/internal/parser/**'\n"
 with open(path, "w") as f:
 	f.write(content.replace(needle, mutated, 1))
 PY
 if out="$(run_scratch 2>&1)"; then
 	no "guard 2 should fail when a NEW negation in the shared filter swallows an existing code-gated trigger whole"
 else
-	if rg -F "trigger 'go/internal/query/**' is swallowed by the code filter's own negations" < <(printf '%s\n' "${out}") >/dev/null; then
+	if rg -F "trigger 'go/internal/parser/**' is swallowed by the code filter's own negations" < <(printf '%s\n' "${out}") >/dev/null; then
 		ok "guard 2 fails and names the swallowed trigger for a NEW negation not in the old hard-coded case list"
 	else
 		no "guard 2 failed for the wrong reason; got:"
@@ -261,7 +261,7 @@ path = sys.argv[1]
 with open(path) as f:
 	content = f.read()
 pattern = re.compile(r"^([ \t]*)predicate-quantifier:.*\n", re.MULTILINE)
-assert len(pattern.findall(content)) >= 5, "one every plus at least four some lines expected in test.yml"
+assert len(pattern.findall(content)) >= 4, "one every plus at least three some lines expected in test.yml"
 open(path, "w").write(pattern.sub(lambda m: m.group(1) + "predicate-quantifier: 'all'\n", content, count=1))
 PY
 if out="$(run_scratch 2>&1)"; then
@@ -292,7 +292,7 @@ path, style = sys.argv[1], sys.argv[2]
 with open(path) as f:
 	content = f.read()
 pattern = re.compile(r"^([ \t]*)predicate-quantifier:.*\n", re.MULTILINE)
-assert len(pattern.findall(content)) >= 5, "one every plus at least four some lines expected in test.yml"
+assert len(pattern.findall(content)) >= 4, "one every plus at least three some lines expected in test.yml"
 with open(path, "w") as f:
 	f.write(pattern.sub(lambda m: m.group(1) + "predicate-quantifier: " + style + "\n", content, count=1))
 PYQ
@@ -313,7 +313,7 @@ import re, sys
 path = sys.argv[1]
 c = open(path).read()
 pat = re.compile(r"^[ \t]*predicate-quantifier:.*\n", re.MULTILINE)
-assert len(pat.findall(c)) >= 5, "one every plus at least four some lines expected in test.yml"
+assert len(pat.findall(c)) >= 4, "one every plus at least three some lines expected in test.yml"
 open(path, "w").write(pat.sub("", c, count=1))
 PYS
 # Split across two heredocs: one 590-byte body exceeds the 512-byte
