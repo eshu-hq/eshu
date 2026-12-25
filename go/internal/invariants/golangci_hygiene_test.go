@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -49,16 +48,12 @@ const (
 	// wrapcheck exclusion was deleted alongside the in-tree cicdrun package, and
 	// 150 -> 139 in #13255 when the 11 internal/collector/awscloud/ exclusions
 	// were deleted alongside the stranded awscloud scanner tree.
-	maxGolangciExclusionRules = 138
+	maxGolangciExclusionRules = 115
 
 	// maxNolintDirectives is the shrink-only ratchet ceiling for real //nolint
 	// directives across go/ (excluding testdata/ and string/doc literals,
 	// #12037 AC-1). Lower this constant whenever directives are retired.
 	maxNolintDirectives = 496
-
-	// maxQueryNoGraphDriverExemptFiles is the shrink-only ratchet ceiling for
-	// non-test files exempt from depguard rule query-no-graph-driver.
-	maxQueryNoGraphDriverExemptFiles = 3
 
 	// maxGocriticWholeFileExclusions is the shrink-only ratchet ceiling for
 	// files permitted to suppress all gocritic checks via linters.exclusions.rules
@@ -67,11 +62,11 @@ const (
 
 	// maxDeferInLoopExemptFiles is the shrink-only ratchet ceiling for files
 	// exempted from gocritic deferInLoop via text: '^deferInLoop:'.
-	maxDeferInLoopExemptFiles = 6
+	maxDeferInLoopExemptFiles = 5
 
 	// maxWeakCondExemptFiles is the shrink-only ratchet ceiling for files
 	// exempted from gocritic weakCond via text: '^weakCond:'.
-	maxWeakCondExemptFiles = 27
+	maxWeakCondExemptFiles = 21
 )
 
 // requiredGocriticEnabledChecks must never be added back to
@@ -95,7 +90,6 @@ var allowedGocriticWholeFileExclusions = []string{
 var allowedDeferInLoopFiles = []string{
 	"go/internal/parser/javascript/syntax/imports.go",
 	"go/internal/parser/python/aiohttp_tornado_routes_gathered.go",
-	"go/internal/query/supply/chain/impact/readiness_release_scope_explain_live_test.go",
 	"go/internal/storage/postgres/reducer_contention_gate_template_clone_isolated_test.go",
 	"go/internal/storage/postgres/reducer_contention_gate_template_clone_test.go",
 	"go/internal/testutil/postgresproof/database_live_test.go",
@@ -117,12 +111,6 @@ var allowedWeakCondFiles = []string{
 	"go/internal/graph/schema_uid_constraint_test.go",
 	"go/internal/parser/dbtsql/expressions.go",
 	"go/internal/parser/elixir/runtime_evidence.go",
-	"go/internal/query/codemodel/neo4j_entity_anchor_test.go",
-	"go/internal/query/entity/context_anchor_neo4j_test.go",
-	"go/internal/query/entity/context_anchor_uid_test.go",
-	"go/internal/query/entity/context_anchor_wide_test.go",
-	"go/internal/query/impact/change_surface_per_depth_test.go",
-	"go/internal/query/testutil/graph/nornicdb_label_guard_pairing.go",
 	"go/internal/storage/cypher/search_key_census_test.go",
 	"go/internal/storage/cypher/unwind_bare_match_set_gate_test.go",
 	"go/internal/storage/postgres/config/artifacts/fence_guard_test.go",
@@ -132,15 +120,6 @@ var allowedWeakCondFiles = []string{
 	"go/internal/storage/postgres/supply_chain_impact_fact_write_stop_trigger_test.go",
 	"go/internal/storage/postgres/supply_chain_impact_supports_page_plan_live_test.go",
 	"go/internal/storage/postgres/unchanged_guard_lockstep_test.go",
-}
-
-// allowedQueryNoGraphDriverFiles is the shrink-only allowlist of non-test Go
-// files under go/internal/query permitted to import github.com/neo4j/neo4j-go-driver
-// or github.com/eshu-hq/eshu/go/internal/storage/neo4j (#12037 Part 2).
-var allowedQueryNoGraphDriverFiles = []string{
-	"go/internal/query/graph/rows/shape.go",
-	"go/internal/query/neo4j.go",
-	"go/internal/query/neo4j_read_policy.go",
 }
 
 // nolintDirectivePattern matches real Go //nolint directives: either a comment
@@ -455,118 +434,6 @@ func gocriticHygieneProblems(
 	return found, nil
 }
 
-func queryNoGraphDriverProblems(root string, config []byte, allowed []string, maxExempt int) ([]string, error) {
-	var parsed golangciConfig
-	if err := yaml.Unmarshal(config, &parsed); err != nil {
-		return nil, fmt.Errorf("parse golangci config: %w", err)
-	}
-	var found []string
-	if !slices.Contains(parsed.Linters.Enable, "depguard") {
-		found = append(found, fmt.Sprintf("%s linters.enable must include depguard", golangciPath))
-	}
-	rule, ok := parsed.Linters.Settings.Depguard.Rules["query-no-graph-driver"]
-	if !ok {
-		return append(found, fmt.Sprintf("%s missing depguard rule query-no-graph-driver", golangciPath)), nil
-	}
-	deniedPkgs := map[string]bool{}
-	for _, d := range rule.Deny {
-		deniedPkgs[d.Pkg] = true
-	}
-	for _, requiredPkg := range []string{
-		"github.com/neo4j/neo4j-go-driver",
-		"github.com/eshu-hq/eshu/go/internal/storage/neo4j",
-	} {
-		if !deniedPkgs[requiredPkg] {
-			found = append(found, fmt.Sprintf("%s query-no-graph-driver must deny %s", golangciPath, requiredPkg))
-		}
-	}
-	if !slices.Contains(rule.Files, "**/internal/query/**") {
-		found = append(found, fmt.Sprintf("%s query-no-graph-driver must cover **/internal/query/**", golangciPath))
-	}
-
-	var nonTestExcluded []*regexp.Regexp
-	var nonTestGlobs []string
-	for _, g := range rule.Files {
-		rest, isNeg := strings.CutPrefix(g, "!")
-		if !isNeg || rest == "**/internal/query/*_test.go" || rest == "**/internal/query/**/*_test.go" {
-			continue
-		}
-		compiled, err := globRegex(rest)
-		if err != nil {
-			return nil, fmt.Errorf("depguard glob %q: %w", g, err)
-		}
-		nonTestExcluded = append(nonTestExcluded, compiled)
-		nonTestGlobs = append(nonTestGlobs, g)
-	}
-	if len(nonTestGlobs) > maxExempt {
-		found = append(found, fmt.Sprintf("%s query-no-graph-driver has %d non-test exemptions, exceeds ratchet ceiling %d", golangciPath, len(nonTestGlobs), maxExempt))
-	}
-
-	files, err := walkGoFilesIn(root, "go/internal/query")
-	if err != nil {
-		return nil, err
-	}
-	allowSet := sliceToSet(allowed)
-	globMatched := make([]bool, len(nonTestExcluded))
-	seenExempt := map[string]bool{}
-
-	for _, f := range files {
-		if strings.HasSuffix(f.repoRel, "_test.go") {
-			continue
-		}
-		fset := token.NewFileSet()
-		astFile, err := parser.ParseFile(fset, f.disk, nil, parser.ImportsOnly)
-		if err != nil {
-			return nil, fmt.Errorf("parse %s: %w", f.repoRel, err)
-		}
-		importsDriver := false
-		for _, spec := range astFile.Imports {
-			imp, err := strconv.Unquote(spec.Path.Value)
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", f.repoRel, err)
-			}
-			if imp == "github.com/neo4j/neo4j-go-driver" ||
-				strings.HasPrefix(imp, "github.com/neo4j/neo4j-go-driver/") ||
-				imp == "github.com/eshu-hq/eshu/go/internal/storage/neo4j" ||
-				strings.HasPrefix(imp, "github.com/eshu-hq/eshu/go/internal/storage/neo4j/") {
-				importsDriver = true
-				break
-			}
-		}
-		exempt := false
-		for idx, re := range nonTestExcluded {
-			if re.MatchString(f.repoRel) {
-				exempt = true
-				globMatched[idx] = true
-			}
-		}
-		if exempt {
-			seenExempt[f.repoRel] = true
-			if !allowSet[f.repoRel] {
-				found = append(found, fmt.Sprintf("%s query-no-graph-driver exempts %s outside shrink-only allowlist", golangciPath, f.repoRel))
-			}
-			if !importsDriver {
-				found = append(found, fmt.Sprintf("%s query-no-graph-driver exempts %s, which no longer imports a graph driver; remove it", golangciPath, f.repoRel))
-			}
-		} else if importsDriver {
-			found = append(found, fmt.Sprintf("%s imports a graph driver without query-no-graph-driver exemption", f.repoRel))
-		}
-	}
-
-	for idx, matched := range globMatched {
-		if !matched {
-			found = append(found, fmt.Sprintf("%s query-no-graph-driver exemption %q matches no non-test Go file under go/internal/query", golangciPath, nonTestGlobs[idx]))
-		}
-	}
-	for _, repoRel := range slices.Sorted(maps.Keys(allowSet)) {
-		if !seenExempt[repoRel] {
-			found = append(found, fmt.Sprintf("allowedQueryNoGraphDriverFiles lists %s, which is missing or no longer exempted in %s; shrink allowlist", repoRel, golangciPath))
-		}
-	}
-	slices.Sort(found)
-	return found, nil
-}
-
 func sliceToSet(items []string) map[string]bool {
 	out := make(map[string]bool, len(items))
 	for _, item := range items {
@@ -608,20 +475,6 @@ func TestGolangciGocriticChecksEnabledAndScoped(t *testing.T) {
 			deferInLoop: maxDeferInLoopExemptFiles,
 			weakCond:    maxWeakCondExemptFiles,
 		},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	report(t, found)
-}
-
-func TestGolangciQueryNoGraphDriverRatchet(t *testing.T) {
-	t.Parallel()
-	found, err := queryNoGraphDriverProblems(
-		repoRoot,
-		readRepoFile(t, golangciPath),
-		allowedQueryNoGraphDriverFiles,
-		maxQueryNoGraphDriverExemptFiles,
 	)
 	if err != nil {
 		t.Fatal(err)

@@ -1,2 +1,0 @@
-# Capabilities with no recorded-handler probe. The ceiling is zero (probeWaiverCeiling):
-# every capability is probed, so this list stays empty; a new capability lands with its probe.

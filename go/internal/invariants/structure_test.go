@@ -129,9 +129,27 @@ const (
 	retiredMCPImportPrefix = "github.com/eshu-hq/eshu/go/internal/mcp"
 
 	minReducerSubdirs     = 28
-	minNamespacePackages  = 15
+	minNamespacePackages  = 12
 	minProjectorSinglePkg = 11
 )
+
+var retiredQuerySurfaceDirs = []string{
+	"go/coreserve",
+	"go/apilib",
+	"go/internal/query",
+	"go/internal/ask",
+	"go/internal/askwiring",
+	"go/internal/core/auth",
+}
+
+var retiredQuerySurfaceImportPrefixes = []string{
+	"github.com/eshu-hq/eshu/go/coreserve",
+	"github.com/eshu-hq/eshu/go/apilib",
+	"github.com/eshu-hq/eshu/go/internal/query",
+	"github.com/eshu-hq/eshu/go/internal/ask",
+	"github.com/eshu-hq/eshu/go/internal/askwiring",
+	"github.com/eshu-hq/eshu/go/internal/core/auth",
+}
 
 var (
 	namespaceDocMarker = regexp.MustCompile(`(?i)\b(?:documentation(?:-only)?\s+namespace|namespace-only|path\s+namespace|projector\s+namespace|this\s+namespace\s+owns\s+no)\b`)
@@ -310,15 +328,6 @@ func discoverNamespacePackages(t *testing.T) []string {
 	return dirs
 }
 
-func hasAnyTreePrefix(dir string, prefixes ...string) bool {
-	for _, prefix := range prefixes {
-		if dir == prefix || strings.HasPrefix(dir, prefix+"/") {
-			return true
-		}
-	}
-	return false
-}
-
 func TestNoDirgateSuppression(t *testing.T) {
 	t.Parallel()
 	runStructureCheck(t, reducerSubdirs(t), minReducerSubdirs, "reducer subpackages", dirgateSuppressions)
@@ -349,7 +358,41 @@ func TestInternalMCPRetired(t *testing.T) {
 				t.Fatalf("%s: %v", file.repoRel, err)
 			}
 			if value == retiredMCPImportPrefix || strings.HasPrefix(value, retiredMCPImportPrefix+"/") {
-				t.Errorf("%s imports retired %s; use internal/query/toolcatalog or the satellite surface", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
+				t.Errorf("%s imports retired %s; use internal/apicontract/toolcatalog or the satellite surface", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
+			}
+		}
+	}
+}
+
+// TestQuerySurfaceRetired pins the #13261 retirement: go/coreserve, go/apilib,
+// go/internal/query, go/internal/ask, go/internal/askwiring, and
+// go/internal/core/auth are deleted and no Go file under go/ imports them.
+func TestQuerySurfaceRetired(t *testing.T) {
+	t.Parallel()
+	for _, rel := range retiredQuerySurfaceDirs {
+		if _, err := os.Stat(filepath.Join(repoRoot, filepath.FromSlash(rel))); !os.IsNotExist(err) {
+			t.Errorf("%s still exists (stat err=%v); retired to eshu-api in #13261", rel, err)
+		}
+	}
+	files, err := walkGoFiles(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, file := range files {
+		parsed, err := parser.ParseFile(fset, file.disk, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("parse %s: %v", file.repoRel, err)
+		}
+		for _, spec := range parsed.Imports {
+			value, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				t.Fatalf("%s: %v", file.repoRel, err)
+			}
+			for _, prefix := range retiredQuerySurfaceImportPrefixes {
+				if value == prefix || strings.HasPrefix(value, prefix+"/") {
+					t.Errorf("%s imports retired %s (#13261)", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
+				}
 			}
 		}
 	}
