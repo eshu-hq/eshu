@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	sdktfstatewarning "github.com/eshu-hq/eshu-sdk/runtimecontract/tfstatewarning"
+	"github.com/eshu-hq/eshu/go/internal/testutil/sdklockstep"
 )
 
 var _ *Classification = (*sdktfstatewarning.Classification)(nil)
@@ -14,28 +15,25 @@ var _ *Classification = (*sdktfstatewarning.Classification)(nil)
 func TestSDKAliasParity(t *testing.T) {
 	t.Parallel()
 
-	// Pin historic wire literals from base commit 93fdea6fba alongside SDK
-	// alias-identity checks.
-	literals := []struct {
-		name string
-		got  string
-		sdk  string
-		want string
-	}{
-		{"SeverityInfo", SeverityInfo, sdktfstatewarning.SeverityInfo, "info"},
-		{"SeverityWarning", SeverityWarning, sdktfstatewarning.SeverityWarning, "warning"},
-		{"SeverityBlocking", SeverityBlocking, sdktfstatewarning.SeverityBlocking, "blocking"},
-		{"ActionabilityProviderSchemaSupport", ActionabilityProviderSchemaSupport, sdktfstatewarning.ActionabilityProviderSchemaSupport, "provider_schema_support"},
-		{"ActionabilityBlockingEvidence", ActionabilityBlockingEvidence, sdktfstatewarning.ActionabilityBlockingEvidence, "blocking_evidence"},
-		{"WarningKindProviderSchemaNotCovered", WarningKindProviderSchemaNotCovered, sdktfstatewarning.WarningKindProviderSchemaNotCovered, "provider_schema_not_covered"},
-		{"ReasonProviderNotInSchemaBundle", ReasonProviderNotInSchemaBundle, sdktfstatewarning.ReasonProviderNotInSchemaBundle, "provider_not_in_schema_bundle"},
-		{"ReasonResourceTypeNotInSchemaBundle", ReasonResourceTypeNotInSchemaBundle, sdktfstatewarning.ReasonResourceTypeNotInSchemaBundle, "resource_type_not_in_schema_bundle"},
-	}
-	for _, tc := range literals {
-		if tc.got != tc.sdk || tc.got != tc.want {
-			t.Fatalf("%s = %q (sdk=%q), want %q", tc.name, tc.got, tc.sdk, tc.want)
-		}
-	}
+	// Pin every exported wire constant against its historic literal from base
+	// commit 93fdea6fba and assert SDK/local count lockstep.
+	sdklockstep.Verify(t, sdklockstep.Spec{
+		LocalPkg: "github.com/eshu-hq/eshu/go/internal/tfstatewarning",
+		SDKPkg:   "github.com/eshu-hq/eshu-sdk/runtimecontract/tfstatewarning",
+		Pins: map[string]sdklockstep.Pin{
+			"ActionabilityAcceptedGuardrail":         {Local: ActionabilityAcceptedGuardrail, SDK: sdktfstatewarning.ActionabilityAcceptedGuardrail, Want: "accepted_guardrail"},
+			"ActionabilityAcceptedNormalization":     {Local: ActionabilityAcceptedNormalization, SDK: sdktfstatewarning.ActionabilityAcceptedNormalization, Want: "accepted_normalization"},
+			"ActionabilityBlockingEvidence":          {Local: ActionabilityBlockingEvidence, SDK: sdktfstatewarning.ActionabilityBlockingEvidence, Want: "blocking_evidence"},
+			"ActionabilityProviderSchemaSupport":     {Local: ActionabilityProviderSchemaSupport, SDK: sdktfstatewarning.ActionabilityProviderSchemaSupport, Want: "provider_schema_support"},
+			"ActionabilitySourceNormalizationReview": {Local: ActionabilitySourceNormalizationReview, SDK: sdktfstatewarning.ActionabilitySourceNormalizationReview, Want: "source_normalization_review"},
+			"ReasonProviderNotInSchemaBundle":        {Local: ReasonProviderNotInSchemaBundle, SDK: sdktfstatewarning.ReasonProviderNotInSchemaBundle, Want: "provider_not_in_schema_bundle"},
+			"ReasonResourceTypeNotInSchemaBundle":    {Local: ReasonResourceTypeNotInSchemaBundle, SDK: sdktfstatewarning.ReasonResourceTypeNotInSchemaBundle, Want: "resource_type_not_in_schema_bundle"},
+			"SeverityBlocking":                       {Local: SeverityBlocking, SDK: sdktfstatewarning.SeverityBlocking, Want: "blocking"},
+			"SeverityInfo":                           {Local: SeverityInfo, SDK: sdktfstatewarning.SeverityInfo, Want: "info"},
+			"SeverityWarning":                        {Local: SeverityWarning, SDK: sdktfstatewarning.SeverityWarning, Want: "warning"},
+			"WarningKindProviderSchemaNotCovered":    {Local: WarningKindProviderSchemaNotCovered, SDK: sdktfstatewarning.WarningKindProviderSchemaNotCovered, Want: "provider_schema_not_covered"},
+		},
+	})
 
 	got, ok := Classify("provider_schema_not_covered", "provider_not_in_schema_bundle")
 	want, wantOK := sdktfstatewarning.Classify("provider_schema_not_covered", "provider_not_in_schema_bundle")

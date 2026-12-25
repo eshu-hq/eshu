@@ -7,31 +7,22 @@ import (
 	"testing"
 
 	sdktelemetrycontract "github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract"
+	"github.com/eshu-hq/eshu/go/internal/testutil/sdklockstep"
 )
 
 func TestSDKAliasParity(t *testing.T) {
 	t.Parallel()
 
-	// Pin historic telemetry contract literals from base commit 93fdea6fba
-	// alongside SDK alias-identity checks.
-	literals := []struct {
-		name string
-		got  string
-		sdk  string
-		want string
-	}{
-		{"CollectorRunOutcomeSuccess", CollectorRunOutcomeSuccess, sdktelemetrycontract.CollectorRunOutcomeSuccess, "success"},
-		{"ExtensionResultStateComplete", ExtensionResultStateComplete, sdktelemetrycontract.ExtensionResultStateComplete, "complete"},
-		{"SpanSecurityAlertFetch", SpanSecurityAlertFetch, sdktelemetrycontract.SpanSecurityAlertFetch, "security_alert.fetch"},
-		{"SpanCollectorSnapshotStage", SpanCollectorSnapshotStage, sdktelemetrycontract.SpanCollectorSnapshotStage, "collector.snapshot_stage"},
-		{"MetricDimensionStage", MetricDimensionStage, sdktelemetrycontract.MetricDimensionStage, "stage"},
-		{"MetricDimensionLanguage", MetricDimensionLanguage, sdktelemetrycontract.MetricDimensionLanguage, "language"},
-	}
-	for _, tc := range literals {
-		if tc.got != tc.sdk || tc.got != tc.want {
-			t.Fatalf("%s = %q (sdk=%q), want %q", tc.name, tc.got, tc.sdk, tc.want)
-		}
-	}
+	// Pin every exported wire constant against its historic literal from base
+	// commit 93fdea6fba and assert SDK/local count lockstep.
+	sdklockstep.Verify(t, sdklockstep.Spec{
+		LocalPkg: "github.com/eshu-hq/eshu/go/internal/telemetry/contract",
+		SDKPkg:   "github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract",
+		PeerPartitionPkgs: []string{
+			"github.com/eshu-hq/eshu/go/internal/telemetry",
+		},
+		Pins: sdklockstep.MergePins(t, sdkAliasMetricPins(), sdkAliasSpanPins()),
+	})
 
 	stageAttr := AttrStage("discover")
 	if stageAttr != sdktelemetrycontract.AttrStage("discover") ||

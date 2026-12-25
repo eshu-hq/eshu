@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	sdkqueue "github.com/eshu-hq/eshu-sdk/runtimecontract/status/queue"
+	"github.com/eshu-hq/eshu/go/internal/testutil/sdklockstep"
 )
 
 var (
@@ -17,8 +18,14 @@ var (
 func TestSDKAliasParity(t *testing.T) {
 	t.Parallel()
 
-	// Pin historic empty-input outputs from base commit 93fdea6fba alongside
-	// SDK alias-identity checks.
+	// Pin every exported wire constant against its historic literal from base
+	// commit 93fdea6fba and assert SDK/local count lockstep.
+	sdklockstep.Verify(t, sdklockstep.Spec{
+		LocalPkg: "github.com/eshu-hq/eshu/go/internal/status/queue",
+		SDKPkg:   "github.com/eshu-hq/eshu-sdk/runtimecontract/status/queue",
+		Pins:     map[string]sdklockstep.Pin{},
+	})
+
 	if got, want := FailureText(nil), sdkqueue.FailureText(nil); got != want || got != "" {
 		t.Fatalf("FailureText(nil) = %q (sdk=%q), want empty", got, want)
 	}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	sdkshared "github.com/eshu-hq/eshu-sdk/runtimecontract/status/shared"
+	"github.com/eshu-hq/eshu/go/internal/testutil/sdklockstep"
 )
 
 var (
@@ -17,8 +18,14 @@ var (
 func TestSDKAliasParity(t *testing.T) {
 	t.Parallel()
 
-	// Pin historic wire formatting from base commit 93fdea6fba alongside SDK
-	// alias-identity checks.
+	// Pin every exported wire constant against its historic literal from base
+	// commit 93fdea6fba and assert SDK/local count lockstep.
+	sdklockstep.Verify(t, sdklockstep.Spec{
+		LocalPkg: "github.com/eshu-hq/eshu/go/internal/status/shared",
+		SDKPkg:   "github.com/eshu-hq/eshu-sdk/runtimecontract/status/shared",
+		Pins:     map[string]sdklockstep.Pin{},
+	})
+
 	if got, want := FormatTotals(nil), sdkshared.FormatTotals(nil); got != want || got != "none" {
 		t.Fatalf("FormatTotals(nil) = %q (sdk=%q), want %q", got, want, "none")
 	}
