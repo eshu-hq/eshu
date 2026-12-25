@@ -174,7 +174,7 @@ invokes `Handler`.
   operator cannot drain poison by naming its class. An unscoped drain still
   carries the manual-review exclusion to the store, so a broad selector can
   never replay a poison row. Replaying those classes requires the forced admin
-  replay path (`internal/query`), not the drain.
+  replay path (moved to `eshu-api`), not the drain.
 - A `RefinalizeFilter` must state its breadth: a non-empty `ScopeIDs`, or
   `AllScopes`. An empty filter is rejected, and so is one setting both.
   `AllScopes` serves disaster recovery — rebuilding the graph from preserved

@@ -19,8 +19,8 @@ It is a leaf package imported by:
   and inheritance/IMPLEMENTS materialization row (issues #2223 and #2350).
 - `go/internal/storage/cypher` — derives `confidence` and `reason` from the
   method when writing the edge (issue #2224).
-- `go/internal/query` — surfaces `confidence` and `resolution_method` on
-  relationship/story answers (issue #2225).
+- `eshu-api` (moved out of `go/internal/query` in #13261) — surfaces
+  `confidence` and `resolution_method` on relationship/story answers (issue #2225).
 
 ## The vocabulary
 

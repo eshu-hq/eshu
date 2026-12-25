@@ -133,22 +133,38 @@ const (
 	minProjectorSinglePkg = 11
 )
 
+const retiredQuerySurfaceModulePrefix = "github.com/eshu-hq/eshu/"
+
 var retiredQuerySurfaceDirs = []string{
-	"go/coreserve",
 	"go/apilib",
-	"go/internal/query",
+	"go/coreserve",
 	"go/internal/ask",
 	"go/internal/askwiring",
+	"go/internal/cli/support",
+	"go/internal/core/admin",
 	"go/internal/core/auth",
+	"go/internal/githublogin",
+	"go/internal/metrics",
+	"go/internal/oidcbearer",
+	"go/internal/oidclogin",
+	"go/internal/proof",
+	"go/internal/query",
+	"go/internal/queryplan",
+	"go/internal/replay/apirecording",
+	"go/internal/replay/mcpreplay",
+	"go/internal/samlauth",
+	"go/internal/scopedtoken",
+	"go/internal/serviceintelhttp",
 }
 
-var retiredQuerySurfaceImportPrefixes = []string{
-	"github.com/eshu-hq/eshu/go/coreserve",
-	"github.com/eshu-hq/eshu/go/apilib",
-	"github.com/eshu-hq/eshu/go/internal/query",
-	"github.com/eshu-hq/eshu/go/internal/ask",
-	"github.com/eshu-hq/eshu/go/internal/askwiring",
-	"github.com/eshu-hq/eshu/go/internal/core/auth",
+var retiredQuerySurfaceImportPrefixes = retiredImportPrefixes(retiredQuerySurfaceDirs)
+
+func retiredImportPrefixes(dirs []string) []string {
+	out := make([]string, len(dirs))
+	for i, rel := range dirs {
+		out[i] = retiredQuerySurfaceModulePrefix + rel
+	}
+	return out
 }
 
 var (
@@ -364,9 +380,9 @@ func TestInternalMCPRetired(t *testing.T) {
 	}
 }
 
-// TestQuerySurfaceRetired pins the #13261 retirement: go/coreserve, go/apilib,
-// go/internal/query, go/internal/ask, go/internal/askwiring, and
-// go/internal/core/auth are deleted and no Go file under go/ imports them.
+// TestQuerySurfaceRetired pins the #13261 retirement: every query/API tree
+// listed in retiredQuerySurfaceDirs is deleted and no Go file under go/ imports
+// any prefix in retiredQuerySurfaceImportPrefixes.
 func TestQuerySurfaceRetired(t *testing.T) {
 	t.Parallel()
 	for _, rel := range retiredQuerySurfaceDirs {

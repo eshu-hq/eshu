@@ -48,9 +48,9 @@ positive `MinimumResults` with a missing, blank, or misnamed `ResultsField`
 
 - `gopkg.in/yaml.v3` for parsing.
 - No internal Eshu package dependency at the loader level. The package's test
-  suite (not the loader) imports `go/internal/query/playbook` to check playbook IDs
-  against `playbook.Catalog()` — a test-only dependency, so `demospec`
-  itself stays import-cycle-free relative to `query`.
+  suite (not the loader) imports `go/internal/apicontract/playbook` to check
+  playbook IDs against `playbook.Catalog()` — a test-only dependency, so
+  `demospec` itself stays import-cycle-free.
 
 ## Telemetry
 

@@ -174,33 +174,61 @@ FROM generate_series(1, 500) AS i`, b.scope, b.gen, b.repo, b.prefix); err != ni
 	}
 
 	// Helper: assert bidirectional EXCEPT ALL = 0/0 between supports and winners tables
-	// under the same tenant owner_scope_id / repository_id / scope_id filter.
+	// using the exact tenant grant and authority predicates from canonical
+	// ListFindingsFromSupportsQuery / ListFindingsFromWinnersQuery
+	// (eshu@48e489612c / eshu-api@c73fed18).
 	assertBidirectionalExceptAllZero := func(phase string, allowedRepos, allowedScopes []string) {
 		t.Helper()
 		args := []any{array.Of(allowedRepos), array.Of(allowedScopes)}
 		suppQ := `
 SELECT DISTINCT ON (s.canonical_key) s.finding_id, s.source_confidence, s.payload::text
-FROM supply_chain_impact_finding_supports s
-JOIN ingestion_scopes sc ON sc.scope_id = s.scope_id AND sc.active_generation_id = s.generation_id
-WHERE s.impact_status = 'affected_exact'
-  AND (
-    (s.owner_scope_id <> '' AND s.owner_scope_id = ANY($2::text[]))
-    OR (s.owner_scope_id = '' AND (
-      (s.repository_id <> '' AND s.repository_id = ANY($1::text[]))
-      OR s.scope_id = ANY($2::text[])
-    ))
-  )
-ORDER BY s.canonical_key, s.priority_score DESC, s.fact_id ASC`
+FROM (
+  SELECT * FROM supply_chain_impact_finding_supports
+  WHERE owner_scope_id = ANY($2::text[]) AND owner_scope_id <> ''
+  UNION ALL
+  SELECT * FROM supply_chain_impact_finding_supports
+  WHERE scope_id = ANY($2::text[]) AND owner_scope_id = ''
+  UNION ALL
+  SELECT * FROM supply_chain_impact_finding_supports
+  WHERE repository_id = ANY($1::text[])
+    AND repository_id <> ''
+    AND NOT COALESCE(
+      (owner_scope_id <> '' AND owner_scope_id = ANY($2::text[]))
+      OR (owner_scope_id = '' AND scope_id = ANY($2::text[])),
+      FALSE
+    )
+) AS s
+JOIN ingestion_scopes sc
+  ON sc.scope_id = s.scope_id AND sc.active_generation_id = s.generation_id
+JOIN scope_generations g
+  ON g.scope_id = s.scope_id AND g.generation_id = s.generation_id
+LEFT JOIN scanner_image_result_fact_classifications fc
+  ON fc.finding_fact_id = s.fact_id
+LEFT JOIN scanner_image_result_fact_associations fa
+  ON fa.finding_fact_id = s.fact_id
+WHERE g.status = 'active'
+  AND s.scope_id <> 'operator:vulnerability_suppressions'
+  AND fa.finding_fact_id IS NULL
+  AND s.scope_id NOT LIKE 'image://derived/%'
+  AND (fc.finding_fact_id IS NULL OR (fc.source_class = 'static' AND fc.lifecycle = 'active'))
+  AND s.impact_status = 'affected_exact'
+  AND s.suppression_state NOT IN ('not_affected','accepted_risk','false_positive','ignored','advisory_retracted')
+ORDER BY s.canonical_key,
+         s.priority_score DESC,
+         (COALESCE(s.payload->>'known_exploited', 'false') = 'true') DESC,
+         s.has_payload_finding_id DESC,
+         s.fact_id ASC`
 		winQ := `
 SELECT w.finding_id, w.source_confidence, w.payload::text
 FROM supply_chain_impact_canonical_winners w
-WHERE w.impact_status = 'affected_exact'
+WHERE w.winner_scope_id NOT LIKE 'image://derived/%'
+  AND w.impact_status = 'affected_exact'
+  AND w.suppression_state NOT IN ('not_affected','accepted_risk','false_positive','ignored','advisory_retracted')
   AND (
-    (w.owner_scope_id <> '' AND w.owner_scope_id = ANY($2::text[]))
-    OR (w.owner_scope_id = '' AND (
-      (w.repository_id <> '' AND w.repository_id = ANY($1::text[]))
-      OR w.winner_scope_id = ANY($2::text[])
-    ))
+    (COALESCE(cardinality($1::text[]), 0) = 0 AND COALESCE(cardinality($2::text[]), 0) = 0)
+    OR w.repository_id = ANY($1::text[])
+    OR (w.owner_scope_id = ANY($2::text[]) AND w.owner_scope_id <> '')
+    OR (w.owner_scope_id = '' AND w.winner_scope_id = ANY($2::text[]))
   )`
 		var suppMinusWin, winMinusSupp int
 		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM ((`+suppQ+`) EXCEPT ALL (`+winQ+`)) AS diff`, args...).Scan(&suppMinusWin); err != nil {

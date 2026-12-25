@@ -76,4 +76,4 @@ state disagreement.
 - `tests/fixtures/product_truth/README.md`
 - `docs/public/guides/coding-with-agents.md`
 - `go/internal/reducer/README.md`
-- `go/internal/query/README.md`
+- `go/internal/apicontract/README.md` (HTTP query handlers moved to `eshu-api`)

@@ -124,4 +124,4 @@ their own logs, status, responses, or scorecards.
 ## Related docs
 
 - `go/internal/answerquality/README.md`
-- `go/internal/query/README.md`
+- `go/internal/apicontract/README.md` (query handlers moved to `eshu-api`)

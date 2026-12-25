@@ -19,7 +19,7 @@ attachment via `WithRetryPolicies`.
 
 It does not own: queue persistence (that belongs to `internal/storage/postgres`),
 metric or span emission (that belongs to `internal/telemetry`), or HTTP routing
-(that belongs to `internal/query` and `internal/runtime`).
+(that belongs to `internal/runtime` and the standalone `eshu-api` service).
 
 See `docs/public/reference/source-layout.md` for the project-wide
 ownership table.
@@ -330,9 +330,8 @@ leaves the state untouched. The drilldown rides the text surface as
   no log. `/metrics` in `internal/runtime` reuses it. The 499 constant, the
   cancel event, and the cancel conjunction are redeclared from
   `query/querycontract` and `query/tracing` because importing them would pull
-  their large dependency closure into this package;
-  `TestStatusReadFailureMatchesQueryServerFailure` in `internal/query` pins
-  both copies together
+  their large dependency closure into this package (the query-side parity test
+  moved with `internal/query` to `eshu-api`)
 
 ### Retry policy helpers
 
@@ -365,8 +364,8 @@ and `Backlog` field that together give a quick one-line read on each component.
   severity/actionability classification shared with collector emission
 
 This package does not import `internal/telemetry`, `internal/storage`, or any
-HTTP routing packages. It is imported by `internal/query`, `internal/runtime`,
-and the CLI.
+HTTP routing packages. It is imported by `internal/runtime`, the CLI, and the
+standalone `eshu-api` service.
 
 ## Telemetry
 

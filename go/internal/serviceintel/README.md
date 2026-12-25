@@ -92,8 +92,10 @@ service-scoped incident records — `IncidentRecord` — into the
 
 ## Dependencies
 
-- `github.com/eshu-hq/eshu/go/internal/query` for `AnswerPacket`, `TruthEnvelope`,
-  `EvidenceCitationHandle`, `packet.EOLRisk`, and the truth-class enum.
+- `github.com/eshu-hq/eshu/go/internal/apicontract` (and its `answer`,
+  `evidence`, `packet`, and `playbook` subpackages) for `AnswerPacket`,
+  `TruthEnvelope`, `EvidenceCitationHandle`, `packet.EOLRisk`, and the
+  truth-class enum.
 
 `Report` and `FromSupplyChainInventory` also preserve optional deduplicated
 `eol_risks` surfaced from `supply_chain` inventory findings and flag lifecycle

@@ -163,7 +163,7 @@ The mechanism is worth stating because it generalises: `redactErrorEnvelope`
 does `redacted := *envelope` and then walks only `Details`. A struct copy takes
 every scalar field along, so any field not explicitly scanned afterwards is
 shipped as-is. `Message` is assigned a non-literal value at more than twenty
-sites in `internal/query` — some interpolating `err.Error()` directly, most
+query-side sites (moved to `eshu-api`) — some interpolating `err.Error()` directly, most
 passing a variable composed further up — so the rule lives at this egress
 boundary rather than at each composer.
 
@@ -288,7 +288,7 @@ would.
 The known cost, measured rather than assumed: Eshu's API does echo request
 parameters back into `data`. `GET /api/v0/supply-chain/impact/explain` returns
 the caller's filter at `data.input`
-(`go/internal/query/supply/chain/impact/explain.go::ExplanationResult`), and about a dozen
+(`eshu-api`: `internal/query/supply/chain/impact/explain.go::ExplanationResult`), and about a dozen
 routes echo `query`, `question`, `subject`, `environment`, or `intent`. So a
 credential a reporter typed into `--endpoint` is dropped from `query.params`
 and can still return through the server's echo. Closing that means treating

@@ -1,0 +1,908 @@
+{
+  "provenance": {
+    "description": "Exhaustive differential golden truth table for impactRouteForCall (32 combinations) and impactExplainRoutesForCall (64 combinations) derived from canonical impact.RouteForCall and impact.ExplainRoutesForCall prior to retiring go/internal/query in #13261.",
+    "canonical_sources": [
+      {
+        "repo": "eshu",
+        "commit": "48e489612c",
+        "path": "go/internal/query/supply/chain/impact/read_route.go",
+        "sha256": "8e3b78f8e67638ccab8aa60c07e02dc7bfaf5b07ddf14139b524fdf8d82d6432"
+      },
+      {
+        "repo": "eshu",
+        "commit": "48e489612c",
+        "path": "go/internal/query/supply/chain/impact/explain_supports.go",
+        "sha256": "4e18d48a2967136cfed282a1152121e47dfc69ee40d46ae2b85acdba01fb15f5"
+      },
+      {
+        "repo": "eshu-api",
+        "commit": "c73fed18",
+        "path": "internal/query/supply/chain/impact/read_route.go",
+        "sha256": "3a611be95786a5c93ac51e5b34eae9426a7865f0e11d52eacc897491e282fefe"
+      },
+      {
+        "repo": "eshu-api",
+        "commit": "c73fed18",
+        "path": "internal/query/supply/chain/impact/explain_supports.go",
+        "sha256": "775f2b001e46de0d8aff649eb08826e332005223475b24ca633bfbf324c01d02"
+      }
+    ]
+  },
+  "all_routes": [
+    "legacy",
+    "winners",
+    "winners_supplement",
+    "supports_grant",
+    "supports_image",
+    "supports_finding_id",
+    "supports_selector"
+  ],
+  "route_for_call": [
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "",
+      "profile": "",
+      "want": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "",
+      "profile": "precise",
+      "want": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "",
+      "profile": "comprehensive",
+      "want": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "",
+      "profile": "unknown",
+      "want": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "",
+      "want": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "precise",
+      "want": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "comprehensive",
+      "want": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "unknown",
+      "want": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "",
+      "profile": "",
+      "want": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "",
+      "profile": "precise",
+      "want": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "",
+      "profile": "comprehensive",
+      "want": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "",
+      "profile": "unknown",
+      "want": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "",
+      "want": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "precise",
+      "want": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "comprehensive",
+      "want": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "unknown",
+      "want": "legacy"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "",
+      "profile": "",
+      "want": "winners"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "",
+      "profile": "precise",
+      "want": "winners_supplement"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "",
+      "profile": "comprehensive",
+      "want": "winners"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "",
+      "profile": "unknown",
+      "want": "winners"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "",
+      "want": "supports_image"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "precise",
+      "want": "supports_image"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "comprehensive",
+      "want": "supports_image"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "unknown",
+      "want": "supports_image"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "",
+      "profile": "",
+      "want": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "",
+      "profile": "precise",
+      "want": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "",
+      "profile": "comprehensive",
+      "want": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "",
+      "profile": "unknown",
+      "want": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "",
+      "want": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "precise",
+      "want": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "comprehensive",
+      "want": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "profile": "unknown",
+      "want": "supports_grant"
+    }
+  ],
+  "explain_routes_for_call": [
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": false,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "legacy",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "legacy"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "supports_selector"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "supports_selector"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "supports_selector"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "supports_selector"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "supports_selector"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "supports_selector"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "supports_selector"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "supports_image"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "supports_image"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "supports_image"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "supports_image"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "supports_image"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "supports_image"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "supports_image"
+    },
+    {
+      "gate": true,
+      "granted": false,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_finding_id",
+      "want_selector": "supports_image"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    },
+    {
+      "gate": true,
+      "granted": true,
+      "image_ref": "ghcr.io/acme/app:1.0",
+      "cve_id": "CVE-2026-00001",
+      "advisory_id": "GHSA-xxxx-yyyy-zzzz",
+      "finding_id": "finding:00001",
+      "want_public_id": "supports_grant",
+      "want_selector": "supports_grant"
+    }
+  ]
+}

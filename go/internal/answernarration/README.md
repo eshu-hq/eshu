@@ -23,7 +23,7 @@ surfaces.
 
 ## Dependencies
 
-The package imports `internal/query` for `AnswerPacket` and `AnswerTruthClass`.
+The package imports `internal/apicontract` and `internal/apicontract/answer` for `AnswerPacket` and `AnswerTruthClass`.
 It uses only the Go standard library otherwise.
 
 ## Telemetry

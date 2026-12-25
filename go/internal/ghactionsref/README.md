@@ -14,7 +14,7 @@ need to agree on exactly how a ref splits, exactly which owner/repo a `uses:`
 value resolves to, and exactly which refs count as pinned: the
 reducer/graph-projection path (`go/internal/relationships`,
 `go/internal/reducer`, `go/internal/storage/cypher`) and the query/read-model
-path (`go/internal/query`). This package is the one place that logic lives so
+path (now in `eshu-api`). This package is the one place that logic lives so
 the two paths cannot re-diverge.
 
 ## Ownership boundary
@@ -57,8 +57,8 @@ response shapes -- those stay owned by the packages that call in.
   merely contains the `workflows` segment as a substring, a non-YAML suffix,
   or a bare extension with no basename (`.github/workflows/.yml`). Issue
   #5568's single exact-path gate, shared by `go/internal/content/shape`'s
-  content-entity identity gate and `go/internal/query`'s content-relationship
-  classifier so the two packages' workflow-path contracts cannot drift.
+  content-entity identity gate and the query-side content-relationship
+  classifier (moved to `eshu-api`) so the two packages' workflow-path contracts cannot drift.
 
 See `doc.go` for the full godoc contract.
 
@@ -98,7 +98,7 @@ response fields own their own telemetry.
   consolidation: for a plain two-segment `owner/repo@ref` action reference it
   does NOT strip `@ref` from its return value (`go/internal/relationships`'s
   pre-#5526 behavior, unchanged so the refactor stays behavior-preserving).
-  `go/internal/query`'s caller re-splits the result through `Parse` to get a
+  The query-side caller (moved to `eshu-api`) re-splits the result through `Parse` to get a
   clean slug; `go/internal/relationships`'s caller relies on downstream
   catalog matching being tolerant of the suffix. Do not "fix" this without
   filing a separate behavior-change issue and re-checking every consumer of

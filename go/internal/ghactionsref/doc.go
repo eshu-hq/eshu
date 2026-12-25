@@ -29,14 +29,14 @@
 // check that had drifted: go/internal/content/shape's content-entity
 // identity gate accepted a bare extension with no basename
 // (".github/workflows/.yml") because it checked only the file extension,
-// while go/internal/query's content-relationship classifier correctly
-// rejected it. Both packages now delegate here.
+// while the query-side content-relationship classifier (moved to eshu-api)
+// correctly rejected it. Both paths now delegate here.
 //
 // This package is intentionally a leaf: it imports nothing from
 // go/internal/*, so the reducer/graph-projection path
 // (go/internal/relationships, go/internal/reducer,
 // go/internal/storage/cypher), the query/read-model path
-// (go/internal/query), and the content-shaping path
+// (moved to eshu-api), and the content-shaping path
 // (go/internal/content/shape) depend on it without any risk of an import
 // cycle. It replaces independently maintained copies of the same @-index,
 // edge-target slug-detection, and workflow-path-gate logic:

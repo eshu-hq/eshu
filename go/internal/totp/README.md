@@ -10,8 +10,8 @@ package: standard library only (`crypto/hmac`, `crypto/sha1`,
 Before this package, Eshu's only MFA factor was recovery codes
 (`identity_mfa_recovery_codes`); there was no runtime TOTP verification.
 This package is the cryptographic primitive `go/internal/storage/postgres`
-(sealed-secret storage) and `go/internal/query` (enrollment/login endpoints)
-build on.
+(sealed-secret storage) and `eshu-api` (enrollment/login endpoints, moved out
+of this repo in #13261) build on.
 
 ## Exported surface
 

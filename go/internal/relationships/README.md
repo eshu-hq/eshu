@@ -460,7 +460,8 @@ present).
 
 `parseGitHubRefParts` (`first_party_refs.go`) delegates to the new leaf
 package `go/internal/ghactionsref`'s `Parse` -- the single ref-splitting
-implementation this package and `go/internal/query` both depend on, so the
+implementation this package and the query-side read model (moved to `eshu-api`)
+both depend on, so the
 reducer/graph-projection path and the query/read-model path cannot silently
 diverge on how a GitHub Actions `uses:` ref splits. The delegation is
 behavior-preserving: every existing evidence `Details` key this package

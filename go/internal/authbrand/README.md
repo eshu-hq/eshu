@@ -11,9 +11,8 @@ provider, and what the pre-auth page is allowed to show for it (#12774, epic
 
 Owns the validation of those two values and the derivation of the label and
 icon hint returned by `GET /api/v0/auth/providers`. It does not store them
-(`go/internal/storage/postgres`), accept them over HTTP
-(`go/internal/query/admin/provider/config`), or list providers
-(`go/internal/core/auth`).
+(`go/internal/storage/postgres`), accept them over HTTP, or list providers
+(those HTTP auth handlers moved to `eshu-api`).
 
 ## Exported surface
 
@@ -35,4 +34,4 @@ None. The package is pure and stateless; the callers own spans and logs.
 ## Related
 
 - Migration `499_identity_provider_configs_branding.sql`
-- `go/internal/query/auth_providers_handler.go` (`AuthProviderItem`)
+- `eshu-api`: `internal/query/auth_providers_handler.go` (`AuthProviderItem`, moved to `eshu-api`)

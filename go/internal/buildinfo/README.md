@@ -15,7 +15,7 @@ flowchart LR
   A["Release build\n-ldflags -X buildinfo.Version=..."] --> B["buildinfo.Version"]
   G["go install ...@version\nGo module build info"] --> C["buildinfo.AppVersion()"]
   B --> C
-  C --> D["internal/status\ninternal/runtime\ninternal/query\ninternal/mcp\ncmd/eshu"]
+  C --> D["internal/status\ninternal/runtime\ncmd/eshu"]
   C --> E["buildinfo.PrintVersionFlag()\nservice binaries"]
 ```
 
