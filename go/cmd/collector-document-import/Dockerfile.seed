@@ -33,7 +33,7 @@
 # come from specs/satellite-pins/ocr.<arch>.json. Local proof (linux/arm64):
 #   docker build -f go/cmd/collector-document-import/Dockerfile.seed \
 #     --build-arg EXPECT_BINARY_SHA256=62a760cd1c23d95211e7c42dddc761c2c9cb9488628941e9be6cd9b6748e9c77 \
-#     --build-arg EXPECT_LIBS_SHA256=8c31dbcc54632daf9221abacd24f5daa49bb19548bf71b800c5913b4e215a160 \
+#     --build-arg EXPECT_LIBS_SHA256=74a1b3d81a7c9629552065d8ba344a364ed79bf751514bbd874a7e78260c0916 \
 #     --build-arg EXPECT_MODEL_SHA256=daa0c97d651c19fba3b25e81317cd697e9908c8208090c94c3905381c23fc047 \
 #     --build-arg EXPECT_ENGINE_VERSION=5.5.0 \
 #     -t eshu-collector-document-import:local .

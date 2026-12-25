@@ -41,9 +41,9 @@ spec:
     # Dockerfile.seed (2026-11-06, both gates PASS per arch). Promotion
     # re-pins these entries to the pushed digests.
     - platform: linux/amd64
-      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:2e813571b2e23367cbf09e4fb8c1bff6028a81567c8d55001511a8e8f8a40ca5
+      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:1f5c4b85319aad295045b5fefe7a22f996716a07bbf387d1160b22d24e00e1d6
     - platform: linux/arm64
-      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:e15c3b8f1597537ca2661e6fbf5a26c2515a3c818be77e2f9e0e8770ae0e9d5d
+      image: ghcr.io/eshu-hq/eshu-collector-document-import@sha256:027266a23356c9d446ec54a304660326062ee240034e4725113af18a44e21617
   emittedFacts:
     - kind: documentation_document
       payloadSchemaRef: documentation_document

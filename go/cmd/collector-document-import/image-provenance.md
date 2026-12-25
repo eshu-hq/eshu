@@ -102,6 +102,37 @@ re-record in the same PR). Published tags `:seed-dce4ab7ef5-amd64` / `-arm64`:
 Tag digests verified with independent registry reads. Doc images unchanged
 (`:seed-ba038ecaf2` still current). Do NOT rebuild after the pin fill.
 
+## Republish builds (2026-12-25, current OCR pins)
+
+Built from HEAD `6436506297` (the `Dockerfile.seed` stale-example fix on
+top of `b550f12c76`) so both seed images rebuild against the current
+`specs/satellite-pins/ocr.{amd64,arm64}.json` recorded by #10450
+(zlib `1.4-r0` / `libz.so.1.4`) and #11511 (zstd-libs `1.6.0-r1`).
+Build args per
+arch, taken from the pin files: amd64 `EXPECT_BINARY_SHA256=38b441bd…`,
+`EXPECT_LIBS_SHA256=b96a3fb3…`; arm64 `EXPECT_BINARY_SHA256=62a760cd…`,
+`EXPECT_LIBS_SHA256=74a1b3d8…`; both `EXPECT_MODEL_SHA256=daa0c97d…`,
+`EXPECT_ENGINE_VERSION=5.5.0`. All in-image gates PASS (22-library set
+per arch). Published as single-platform manifests
+(`--provenance=false --sbom=false`) with tags
+`:seed-6436506297-amd64` / `-arm64`:
+
+- `seed-document-import:amd64`:
+  `sha256:1f5c4b85319aad295045b5fefe7a22f996716a07bbf387d1160b22d24e00e1d6`
+- `seed-document-import:arm64`:
+  `sha256:027266a23356c9d446ec54a304660326062ee240034e4725113af18a44e21617`
+
+Artifact smoke (2026-12-25, both arches; amd64 under qemu):
+`collector seed` from each pushed image exits 0, the seeded
+`engine/lib` carries `libz.so.1.4` whose sha256 equals the pin entry
+(amd64 `7dde1827…`, arm64 `d9484003…`), and each stamped manifest
+carries the pushed digest in its own platform slot. Tag digests
+verified with independent registry reads (`crane digest` and
+`docker buildx imagetools inspect` agree). `manifest.yaml`,
+`satellite_seed.go`, `manifest_test.go`, and the helm satellite
+activation fixture are re-pinned to the digests above. Media lane
+unchanged. Do NOT rebuild after the pin fill.
+
 ## Pin-fill protocol (read before rebuilding)
 
 `manifest.yaml` in the repository pins the digests above. The in-image
