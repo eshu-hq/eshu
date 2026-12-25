@@ -152,11 +152,11 @@ func TestCLIContractSendsBearerCredential(t *testing.T) {
 	}
 }
 
-// TestCLIContractKeepsLocalHostInternal pins the entrypoint boundary the
-// record keeps out of the cross-repo contract: local-host stays hidden with
-// exactly the watch and mcp-stdio subcommands the retained graph/watch
-// verbs re-exec, so extracting graph/watch while local-host stays would
-// ship a broken command.
+// TestCLIContractKeepsLocalHostInternal pins the hidden local-host entrypoint
+// boundary: local-host stays hidden with the retained watch and mcp-stdio
+// re-exec targets plus the versioned local-host/v1 protocol subcommands
+// (handshake, session, bootstrap-index), and the contract record names the
+// local-host/v1 protocol seam.
 func TestCLIContractKeepsLocalHostInternal(t *testing.T) {
 	lockCommandTree(t)
 
@@ -170,14 +170,27 @@ func TestCLIContractKeepsLocalHostInternal(t *testing.T) {
 	if !localHost.Hidden {
 		t.Error("local-host Hidden = false, want true: the re-exec target is never user-typed")
 	}
+	subByName := map[string]*cobra.Command{}
 	var names []string
 	for _, sub := range localHost.Commands() {
 		names = append(names, sub.Name())
+		subByName[sub.Name()] = sub
 	}
-	joined := strings.Join(names, ",")
-	for _, want := range []string{"watch", "mcp-stdio"} {
-		if !strings.Contains(joined, want) {
+	for _, want := range []string{"watch", "mcp-stdio", "handshake", "session", "bootstrap-index"} {
+		sub, ok := subByName[want]
+		if !ok {
 			t.Errorf("local-host subcommands = %v, want %q among them", names, want)
+			continue
+		}
+		if !sub.Hidden {
+			t.Errorf("local-host %s Hidden = false, want true", want)
+		}
+	}
+
+	text := readCLIContractRecord(t)
+	for _, want := range []string{"local-host/v1", "handshake", "session", "bootstrap-index"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("contract record %s does not pin local-host/v1 figure %q", cliContractRecordRel, want)
 		}
 	}
 }

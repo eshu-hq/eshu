@@ -12,10 +12,11 @@ exit. It also owns the read side an operator sees through
 `eshu graph status`, `eshu graph logs`, `eshu graph stop`, and
 `eshu graph upgrade`.
 
-Three CLI paths reach it: `eshu graph start` and `eshu watch` re-exec into
-`eshu local-host watch`, and `eshu mcp start` (stdio) re-execs into
-`eshu local-host mcp-stdio`. `eshu vuln scan` calls in directly to attach to or
-start an owner.
+Three internal re-exec paths reach it (`eshu graph start` and `eshu watch`
+re-exec into `eshu local-host watch`, and `eshu mcp start` stdio re-execs into
+`eshu local-host mcp-stdio`), and external CLI hosts such as `eshu-cli` drive
+the `local-host/v1` protocol through `eshu local-host handshake`,
+`eshu local-host session`, and `eshu local-host bootstrap-index`.
 
 ## Ownership boundary
 
@@ -72,10 +73,14 @@ belongs to `internal/cli/graphinstall`, which this package calls through
 
 ## Exported surface
 
-See `doc.go` for the godoc contract. The surface splits three ways:
+See `doc.go` for the godoc contract. The surface splits four ways:
 
 - **Owner lifecycle** — `RunOwnedHost`, `RunOwnedHostWithLayout`,
   `RunAttachedMCPStdio`, `HostMode`/`ModeWatch`/`ModeMCPStdio`, `BuildLayout`.
+- **`local-host/v1` protocol (`protocol.go`)** — `ProtocolV1`,
+  `ProtocolV1Version`, `ValidateProtocol`, `HandshakeRecord`, `WriteHandshake`,
+  `SessionDiscoveryRecord`, `SessionOptions`, `RunSession`,
+  `BootstrapIndexOptions`, `RunBootstrapIndex`.
 - **Graph subcommand logic** — `LayoutForWorkspaceRoot`, `StatusForLayout`,
   `StatusOutput`, `LogsForLayout`, `StopForLayout`, `UpgradeForLayout`,
   `ValidateProgressMode`, `ValidateLogMode`, `ReadGraphVersion`,

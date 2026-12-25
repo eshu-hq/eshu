@@ -107,15 +107,34 @@ oracle for the five demo questions.
 
 ## Local-host entrypoint
 
-`local-host` is hidden and stays in `eshu`: registration and signal
-handling only, with the supervisor in
-`go/internal/cli/localsupervisor`. It exposes `watch` and `mcp-stdio`
-subcommands; `graph start` and `watch` re-exec the exact argv
-`eshu local-host watch <workspace-root>` through `procexec`. The name,
-versioning, and discovery of a future versioned core `local-host`
-entrypoint that would let `graph`/`watch` verbs appear in `eshu-cli`
-is NOT a cross-repo contract yet, so `graph`, `watch`, and `w` stay
-RETAIN until that entrypoint exists and is pinned here.
+`local-host` is hidden and stays in `eshu`: registration, flag reading, and
+signal handling only, with the supervisor and protocol logic in
+`go/internal/cli/localsupervisor`. It exposes five hidden subcommands:
+
+- `watch` and `mcp-stdio` — internal re-exec targets for the retained
+  `graph start`, `watch`, `w`, and `mcp start` (stdio) commands
+  (`eshu local-host watch <workspace-root>` through `procexec`).
+- `handshake`, `session`, and `bootstrap-index` — the versioned
+  `local-host/v1` wire protocol (`#13313`) consumed by `eshu-cli`:
+  - `eshu local-host handshake --protocol local-host/v1` validates the protocol
+    and emits one compact JSON line announcing version `1` and the supported
+    commands `["handshake","session","bootstrap-index"]`.
+  - `eshu local-host session --protocol local-host/v1 [--profile local_authoritative] <workspace-root>`
+    attaches to an existing healthy local workspace owner or starts one
+    (defaulting `ESHU_GRAPH_BACKEND=neo4j` when unset), validates profile and
+    Neo4j backend compatibility, spawns a one-shot loopback `eshu-api` with
+    owner-derived `ChildEnv` confined inside core, emits ONE redacted
+    single-line JSON discovery record to `stdout` (zero Postgres DSNs,
+    passwords, tokens, or raw env vars), and blocks until signal cancellation
+    or `stdin` EOF before tearing down the one-shot `eshu-api` (and the owner
+    only if this session started it).
+  - `eshu local-host bootstrap-index --protocol local-host/v1 <workspace-root> [-- <bootstrap-args...>]`
+    attaches to the healthy running local owner (failing closed if absent or
+    unhealthy), builds `ChildEnv` internally inside core, runs
+    `eshu-bootstrap-index` resolved via `PATH`, streams stdout/stderr directly,
+    and propagates exit status.
+
+`graph`, `watch`, and `w` remain RETAIN in core alongside `local-host`.
 
 ## Install filesystem and source contract
 
@@ -147,11 +166,11 @@ and exit-code mapping stay in `go/cmd/eshu` (`package main`,
 `go/cmd/eshu/cli_extraction_contract_test.go` and
 `go/cmd/eshu/cli_extraction_inventory_test.go` pin every section above to the
 tree: record anchors, envelope MIME and exit table, live Bearer [REDACTED] and
-Accept headers, the hidden `local-host` boundary with its `watch` and
-`mcp-stdio` subcommands, the install filesystem seam with its fail-closed
-source policy and version-reader boundary, non-empty version reporting, and the
-post-removal survivor surface (failing closed if any retired EXTRACT/STUB user
-command is re-added to `go/cmd/eshu`).
+Accept headers, the hidden `local-host` boundary with its `watch`, `mcp-stdio`,
+and `local-host/v1` (`handshake`, `session`, `bootstrap-index`) subcommands,
+the install filesystem seam with its fail-closed source policy and
+version-reader boundary, non-empty version reporting, and the post-removal
+survivor surface (failing closed if any retired EXTRACT/STUB user command is
+re-added to `go/cmd/eshu`).
 
-NOT_CHECKED: vulnerability-response ownership inside `eshu-hq/eshu-cli` and
-any future `local-host/v1` cross-repo protocol.
+NOT_CHECKED: vulnerability-response ownership inside `eshu-hq/eshu-cli`.
