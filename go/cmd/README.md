@@ -31,6 +31,7 @@ exact binary set on `PATH`.
 | `eshu-collector-document-import` | `collector-document-import/` | One-shot disabled-by-default reviewed-image OCR drain (no deployment) |
 | `eshu-collector-media-import` | `collector-media-import/` | One-shot disabled-by-default QA-tier-only reviewed-audio transcript drain (no deployment) |
 | `eshu-webhook-intake` | `webhook-intake/` | Long-running core intake host for the extracted webhook satellite |
+| `eshu-derived-planner` | `derived-planner/` | Long-running core derived-target workflow planner over `workflow.v1` |
 | `eshu-admin-status` | `admin-status/` | Admin/status read helper |
 | `capability-inventory` | `capability-inventory/` | Generate/verify the capability catalog artifact (dev/CI tool) |
 | `audit-preflight` | `audit-preflight/` | Validate competitive-audit issues against the preflight contract (dev/CI tool) |

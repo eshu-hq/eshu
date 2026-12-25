@@ -138,8 +138,17 @@ func (c *ClaimPlaneClient) CreateRun(ctx context.Context, run Run) error {
 // empty batch is a no-op without a round trip, matching the in-tree store:
 // the server rejects empty batches as invalid.
 func (c *ClaimPlaneClient) EnqueueWorkItems(ctx context.Context, items []WorkItem) error {
+	_, err := c.EnqueueWorkItemsAdmission(ctx, items)
+	return err
+}
+
+// EnqueueWorkItemsAdmission admits work items idempotently through the server
+// and returns the count of newly inserted work items reported by the
+// workflow.v1 response. An empty batch is a no-op returning (0, nil) without
+// a round trip.
+func (c *ClaimPlaneClient) EnqueueWorkItemsAdmission(ctx context.Context, items []WorkItem) (int, error) {
 	if len(items) == 0 {
-		return nil
+		return 0, nil
 	}
 	wire := make([]claimPlaneWireItem, 0, len(items))
 	for _, item := range items {
@@ -149,8 +158,11 @@ func (c *ClaimPlaneClient) EnqueueWorkItems(ctx context.Context, items []WorkIte
 		Accepted          int `json:"accepted"`
 		InsertedWorkItems int `json:"inserted_work_items"`
 	}
-	return c.post(ctx, "EnqueueWorkItems", "/workflow.v1/EnqueueWorkItems",
-		map[string]any{"items": wire}, &response)
+	if err := c.post(ctx, "EnqueueWorkItems", "/workflow.v1/EnqueueWorkItems",
+		map[string]any{"items": wire}, &response); err != nil {
+		return 0, err
+	}
+	return response.InsertedWorkItems, nil
 }
 
 // ReconcileCollectorInstances declares the desired collector instances

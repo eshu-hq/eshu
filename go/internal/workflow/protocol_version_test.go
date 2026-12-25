@@ -31,6 +31,7 @@ var claimPlaneVersionedMethods = []string{
 	"CompleteClaim",
 	"CreateRun",
 	"EnqueueWorkItems",
+	"EnqueueWorkItemsAdmission",
 	"FailClaimRetryable",
 	"FailClaimTerminal",
 	"GetRunCompleteness",
@@ -218,6 +219,9 @@ func TestClaimPlaneClientPinsProtocolMajorOne(t *testing.T) {
 	}
 	if err := client.EnqueueWorkItems(ctx, []WorkItem{{}}); err != nil {
 		t.Fatalf("enqueue: %v", err)
+	}
+	if _, err := client.EnqueueWorkItemsAdmission(ctx, []WorkItem{{}}); err != nil {
+		t.Fatalf("enqueue admission: %v", err)
 	}
 	if err := client.ReconcileCollectorInstances(ctx, now, nil); err != nil {
 		t.Fatalf("reconcile instances: %v", err)

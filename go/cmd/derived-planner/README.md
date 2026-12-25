@@ -1,0 +1,70 @@
+# Derived-target workflow planner binary (`eshu-derived-planner`)
+
+## Purpose
+
+`eshu-derived-planner` is core's thin long-running derived-target planner
+process. It reads core PostgreSQL state for collector families whose targets
+are derived from facts, cursors, checkpoints, and controls, and submits runs
+and work items exclusively to the `eshu-workflow` satellite over the versioned
+`workflow.v1` HTTP protocol (`ESHU_WORKFLOW_CLAIM_PLANE_URL`).
+
+## Ownership boundary
+
+This command owns process startup, environment configuration, core PostgreSQL
+adapter wiring, claim-plane HTTP client wiring, `derivedplanner.Registry`
+registration (Vulnerability Intelligence in Phase 1), health/readiness/metrics
+HTTP serving via `internal/app` and `internal/runtime`, and graceful shutdown
+on `SIGINT`/`SIGTERM`.
+
+It does not run workflow claim tables, leases, heartbeats, fencing, or reaping
+(`eshu-workflow` ADR-0001), and it does not re-plan static targets owned by
+`eshu-workflow` `TargetPlanner`.
+
+## Exported surface
+
+Executable entrypoint (`package main`) supporting `--version` (`eshu-derived-planner`).
+
+## Configuration (canonical environment variables)
+
+- `ESHU_WORKFLOW_CLAIM_PLANE_URL` (required): base `http` or `https` URL of
+  the `eshu-workflow` `workflow.v1` claim plane (no path, query, fragment, or
+  embedded credentials).
+- `ESHU_WORKFLOW_COORDINATOR_RECONCILE_INTERVAL` (optional, default `30s`):
+  positive Go duration controlling the derived-target planning tick cadence.
+- `ESHU_POSTGRES_DSN` (or role-contract PostgreSQL environment variables read
+  by `internal/runtime.OpenPostgresForWorkload`).
+- `ESHU_LISTEN_ADDR` / `ESHU_METRICS_ADDR` (via `internal/runtime.LoadConfig`).
+
+## Dependencies
+
+- `internal/derivedplanner` and `internal/derivedplanner/vulnerability`.
+- `internal/storage/postgres` and `internal/storage/postgres/vulnerability`.
+- `internal/workflow` (`ClaimPlaneClient`).
+- `internal/app`, `internal/runtime`, `internal/telemetry`, `internal/invariant`.
+
+## Telemetry
+
+- Exposes `/healthz`, `/readyz`, `/metrics`, and `/status` via
+  `internal/app.NewHostedWithStatusServer`.
+- Binds `ClaimPlaneClient.Observe` to `eshu_dp_workflow_claim_plane_requests_total`
+  and `eshu_dp_workflow_claim_plane_request_duration_seconds`.
+- Emits derived-planner engine metrics (`internal/derivedplanner`),
+  vulnerability adapter metrics (`internal/derivedplanner/vulnerability`),
+  and canonical NVD baseline instruments (`internal/telemetry`).
+- Wires `invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))`.
+
+## Gotchas / invariants
+
+- Startup fails closed if `ESHU_WORKFLOW_CLAIM_PLANE_URL` is blank, malformed,
+  carries credentials/path/query/fragment, or if
+  `ESHU_WORKFLOW_COORDINATOR_RECONCILE_INTERVAL` is non-positive or unparsable.
+- Never echo raw `ESHU_WORKFLOW_CLAIM_PLANE_URL` in startup errors.
+- NVD baseline plan-row reads use `ReadNVDBaselinePlanRows` (reading only
+  `vulnerability_nvd_baseline_plans`); in-flight status comes strictly from
+  `workflow.v1` `ListRuns`.
+
+## Related docs
+
+- `go/internal/derivedplanner/README.md`
+- `go/internal/derivedplanner/vulnerability/README.md`
+- `go/cmd/README.md`
