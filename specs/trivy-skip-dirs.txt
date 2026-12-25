@@ -27,10 +27,6 @@
 # Order is preserved verbatim when this file is joined into the
 # --skip-dirs argument, but Trivy itself does not care about order.
 
-# Intentionally-vulnerable govuln test fixtures: they embed known CVEs to
-# test govuln scanning and MUST NOT be "fixed".
-go/cmd/eshu/testdata/vuln_scan_repo_fixtures
-
 # Replay parser-fixture source trees: synthetic Terraform/Kubernetes/
 # Dockerfile inputs that exist to exercise the parsers, not to deploy --
 # Trivy misconfig findings on them are noise, like tests/fixtures.

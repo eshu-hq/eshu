@@ -303,6 +303,10 @@ func unresolvedReferences(refs []reference, knownFlags map[string]map[string]str
 		case referenceKindEnv:
 			known = registry.Covers(ref.Value)
 		case referenceKindFlag:
+			if isRetiredSatelliteCLICommand(ref.Command, knownFlags) {
+				known = true
+				break
+			}
 			ref.Command, known = commandFlagTruth(ref.Command, ref.Value, knownFlags)
 		}
 		if !known {

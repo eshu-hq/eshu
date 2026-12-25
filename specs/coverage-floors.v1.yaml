@@ -29,7 +29,6 @@ schema_version: 1
 whole_module_floor: 74
 env_gated:
   - github.com/eshu-hq/eshu/go/cmd/read-api-latency-gate
-  - github.com/eshu-hq/eshu/go/internal/cli/demo
   - github.com/eshu-hq/eshu/go/internal/deploy
   - github.com/eshu-hq/eshu/go/internal/reducer/maintenance/census
   - github.com/eshu-hq/eshu/go/internal/runtime
@@ -85,38 +84,13 @@ packages:
   github.com/eshu-hq/eshu/go/internal/capabilitycatalog: 84
   github.com/eshu-hq/eshu/go/internal/cigates: 89
   github.com/eshu-hq/eshu/go/internal/cli/admin: 57
-  github.com/eshu-hq/eshu/go/internal/cli/answerqualityscorecard: 97
   github.com/eshu-hq/eshu/go/internal/cli/apierr: 100
-  github.com/eshu-hq/eshu/go/internal/cli/assistantguidance: 94
-  github.com/eshu-hq/eshu/go/internal/cli/change: 89
   github.com/eshu-hq/eshu/go/internal/cli/component: 41
-  github.com/eshu-hq/eshu/go/internal/cli/compparity: 86
   github.com/eshu-hq/eshu/go/internal/cli/config: 92
-  github.com/eshu-hq/eshu/go/internal/cli/demo: 71
   github.com/eshu-hq/eshu/go/internal/cli/docs: 42
-  github.com/eshu-hq/eshu/go/internal/cli/doctor: 82
-  github.com/eshu-hq/eshu/go/internal/cli/entitymap: 91
-  github.com/eshu-hq/eshu/go/internal/cli/evbundle: 97
-  github.com/eshu-hq/eshu/go/internal/cli/evidpacket: 100
-  github.com/eshu-hq/eshu/go/internal/cli/evidredact: 85
-  github.com/eshu-hq/eshu/go/internal/cli/firstrun: 85
-  github.com/eshu-hq/eshu/go/internal/cli/firstrunbench: 86
-  github.com/eshu-hq/eshu/go/internal/cli/freshness: 88
   github.com/eshu-hq/eshu/go/internal/cli/graphinstall: 66
-  github.com/eshu-hq/eshu/go/internal/cli/hookpreflight: 92
-  github.com/eshu-hq/eshu/go/internal/cli/hosted: 92
-  github.com/eshu-hq/eshu/go/internal/cli/investigation: 94
   github.com/eshu-hq/eshu/go/internal/cli/localsupervisor: 59
-  github.com/eshu-hq/eshu/go/internal/cli/mcpsetup: 83
-  github.com/eshu-hq/eshu/go/internal/cli/opdigest: 84
-  github.com/eshu-hq/eshu/go/internal/cli/playbooks: 96
   github.com/eshu-hq/eshu/go/internal/cli/procexec: 94
-  github.com/eshu-hq/eshu/go/internal/cli/report: 91
-  github.com/eshu-hq/eshu/go/internal/cli/reposelector: 84
-  github.com/eshu-hq/eshu/go/internal/cli/scan: 80
-  github.com/eshu-hq/eshu/go/internal/cli/servicereport: 93
-  github.com/eshu-hq/eshu/go/internal/cli/trace: 83
-  github.com/eshu-hq/eshu/go/internal/cli/vulnscan: 64
   github.com/eshu-hq/eshu/go/internal/clock: 100
   github.com/eshu-hq/eshu/go/internal/codeprovenance: 92
   github.com/eshu-hq/eshu/go/internal/collector/access/posture: 85

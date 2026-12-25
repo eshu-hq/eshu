@@ -94,7 +94,7 @@ test_registered_references_pass() {
   write_doc "${root}" "guide.md" \
     'Use `ESHU_API_KEY`.' \
     '```bash' \
-    'eshu docs verify docs/public --json' \
+    'eshu component list --json' \
     '```'
   : >"${baseline}"
   if run_verifier "${root}" "${baseline}" "${out}"; then
@@ -113,7 +113,7 @@ test_new_unknowns_fail() {
   write_doc "${root}" "guide.md" \
     'Use `ESHU_NOT_REGISTERED`.' \
     '```shell' \
-    'eshu docs verify --not-a-real-flag --workspace-root /repo' \
+    'eshu component list --not-a-real-flag --workspace-root /repo' \
     '```'
   : >"${baseline}"
   if run_verifier "${root}" "${baseline}" "${out}"; then
@@ -135,63 +135,63 @@ test_hostile_command_and_markdown_forms_fail() {
   write_doc "${root}" "unknown-command.md" \
     '```bash' \
     'eshu definitely-not-a-command --help' \
-    'eshu docs definitely-not-a-command --help' \
+    'eshu component definitely-not-a-command --help' \
     '```'
   write_doc "${root}" "quoted-flag.md" \
     '```bash' \
-    'eshu docs verify "--quoted-invalid"' \
+    'eshu component list "--quoted-invalid"' \
     '```'
   write_doc "${root}" "quoted-flag-value.md" \
     '```bash' \
-    'eshu docs verify "--quoted-value-invalid=two words"' \
+    'eshu component list "--quoted-value-invalid=two words"' \
     '```'
   write_doc "${root}" "unmatched-quote.md" \
     '```bash' \
-    'eshu docs verify --before-unmatched-invalid "unterminated' \
+    'eshu component list --before-unmatched-invalid "unterminated' \
     '```'
   write_doc "${root}" "quoted-hash.md" \
     '```bash' \
-    'eshu docs verify "#literal" --after-quoted-hash-invalid' \
-    'eshu docs verify \#literal --after-escaped-hash-invalid' \
+    'eshu component list "#literal" --after-quoted-hash-invalid' \
+    'eshu component list \#literal --after-escaped-hash-invalid' \
     '```'
   write_doc "${root}" "comment-operator.md" \
     '```bash' \
-    'eshu docs verify --before-comment-operator-invalid # explanation | example' \
+    'eshu component list --before-comment-operator-invalid # explanation | example' \
     '```'
   write_doc "${root}" "nested-fence.md" \
     '1. Nested example:' \
     '    ```bash' \
-    '    eshu docs verify --nested-invalid' \
+    '    eshu component list --nested-invalid' \
     '    ```'
   write_doc "${root}" "fence-close.md" \
     '```bash' \
     '```not-a-close' \
-    'eshu docs verify --after-suffix-invalid' \
+    'eshu component list --after-suffix-invalid' \
     '```'
   write_doc "${root}" "fence-close-nbsp.md" \
     '```bash' \
     $'```\u00a0' \
-    'eshu docs verify --after-nbsp-invalid' \
+    'eshu component list --after-nbsp-invalid' \
     '```'
   write_doc "${root}" "fence-close-over-indented.md" \
     '```bash' \
     '    ```' \
-    'eshu docs verify --after-over-indent-invalid' \
+    'eshu component list --after-over-indent-invalid' \
     '```'
   write_doc "${root}" "quoted-operators.md" \
     '```bash' \
-    'eshu docs verify "a|b" --quoted-pipe-invalid' \
-    "eshu docs verify 'a;b' --quoted-semicolon-invalid" \
-    'eshu docs verify a\&b --escaped-ampersand-invalid' \
+    'eshu component list "a|b" --quoted-pipe-invalid' \
+    "eshu component list 'a;b' --quoted-semicolon-invalid" \
+    'eshu component list a\&b --escaped-ampersand-invalid' \
     '```'
   write_doc "${root}" "literal-block.md" \
     '    ```bash' \
-    '    eshu docs verify --literal-block-ignored' \
+    '    eshu component list --literal-block-ignored' \
     '    ```'
   write_doc "${root}" "literal-list-block.md" \
     '    1. list-looking literal' \
     '       ```bash' \
-    '       eshu docs verify --literal-list-block-ignored' \
+    '       eshu component list --literal-list-block-ignored' \
     '       ```'
   : >"${baseline}"
   if run_verifier "${root}" "${baseline}" "${out}"; then
@@ -214,7 +214,7 @@ test_hostile_command_and_markdown_forms_fail() {
   # flag on the wrong side of an unbalanced quote and print no line at all.
   for quoted_case in quoted-pipe quoted-semicolon escaped-ampersand; do
     assert_output_line \
-      "^docs-cli-env-refs: quoted-operators\\.md cites unknown flag --${quoted_case}-invalid on command .eshu docs verify. \\(not in .*\\)$" \
+      "^docs-cli-env-refs: quoted-operators\\.md cites unknown flag --${quoted_case}-invalid on command .eshu component list. \\(not in .*\\)$" \
       "${out}" "${quoted_case} stays inside one command segment"
   done
   if rg --fixed-strings --quiet -- "literal-block.md" "${out}"; then
@@ -237,10 +237,10 @@ test_precision_exclusions_pass() {
     'Family `ESHU_WORKFLOW_COORDINATOR_*` is a prefix, not a variable.' \
     'Prose mentions --not-a-real-flag.' \
     '```text' \
-    'eshu docs verify --not-a-real-flag' \
+    'eshu component list --not-a-real-flag' \
     '```' \
     '```bash' \
-    'eshu docs verify \"--not-a-real-flag\"' \
+    'eshu component list \"--not-a-real-flag\"' \
     '```'
   : >"${baseline}"
   if run_verifier "${root}" "${baseline}" "${out}"; then

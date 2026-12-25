@@ -22,10 +22,15 @@ The package is a command and has no exported Go API. Its godoc contract is in
 
 ## Dependencies
 
-Environment-variable truth comes from `internal/envregistry`. Flag truth comes
-from command-specific Cobra help produced by a real built `eshu` binary rather
-than a copied allowlist. Files under the configured documentation root are read
-through `os.OpenRoot`; a link that escapes that root fails the scan.
+Environment-variable truth comes from `internal/envregistry`. Flag truth for
+retained core commands comes from command-specific Cobra help produced by a
+real built `eshu` binary rather than a copied allowlist. User-facing commands
+retired to `eshu-hq/eshu-cli` (`#9671`, recorded in
+`retiredSatelliteCLICommands` / `retiredSatelliteCLISubcommands`) are skipped
+when absent from the built core binary, while retained core commands and
+unknown commands remain strictly checked. Files under the configured
+documentation root are read through `os.OpenRoot`; a link that escapes that
+root fails the scan.
 
 ## Telemetry
 

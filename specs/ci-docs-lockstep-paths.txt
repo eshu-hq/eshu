@@ -26,7 +26,6 @@ docs/public/deployment/service-runtimes-collectors.md
 docs/public/deployment/service-runtimes.md
 docs/public/languages/admitted-files.md
 docs/public/operate/3am-operator-runbook.md
-docs/public/reference/assistant-fast-path-hooks.md
 docs/public/reference/env-registry.md
 docs/public/reference/environment-collectors-supply-chain.md
 docs/public/reference/environment-collectors.md
@@ -53,8 +52,6 @@ go/cmd/audit-preflight/testdata/incomplete.md
 go/cmd/eshu/cli_extraction_inventory.md
 go/cmd/eshu/testdata/8874-eshu-cli-contract.md
 go/cmd/ifa/README.md
-go/internal/cli/demo/README.md
-go/internal/cli/hookpreflight/README.md
 go/internal/collector/README.md
 go/internal/collector/preflight/archive/README.md
 go/internal/content/artifacts/README.md

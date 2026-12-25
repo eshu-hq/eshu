@@ -1,2 +1,0 @@
-# eshu-rpm-queryformat-v1
-synthetic-rpm-vulnerable|1.0.0|1.el9|0|x86_64

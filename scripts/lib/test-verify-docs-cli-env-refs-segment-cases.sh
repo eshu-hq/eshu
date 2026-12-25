@@ -14,23 +14,23 @@ test_pipeline_and_chain_segments_are_checked_per_command() {
   local out="${tmp_root}/segments.out"
   write_doc "${root}" "segments.md" \
     '```bash' \
-    'eshu docs verify --json | eshu definitely-not-a-command --not-a-real-flag' \
-    'eshu docs verify --json && eshu graph status --unknown-after-and' \
-    'eshu docs verify --json ; eshu graph status --unknown-after-semicolon' \
-    'cat input.json | eshu service-report --not-a-real-pipe-flag' \
+    'eshu component list --json | eshu definitely-not-a-command --not-a-real-flag' \
+    'eshu component list --json && eshu graph status --unknown-after-and' \
+    'eshu component list --json ; eshu graph status --unknown-after-semicolon' \
+    'cat input.json | eshu admin facts list --not-a-real-pipe-flag' \
     '```'
-  # --report-out is a real `eshu first-run` flag and is NOT an
-  # `eshu first-run-benchmark` flag. A splitter that folds later flags into the
-  # first command resolves it against first-run and this fixture passes.
+  # --component-home is a real `eshu component list` flag and is NOT an
+  # `eshu graph status` flag. A splitter that folds later flags into the
+  # first command resolves it against component list and this fixture passes.
   write_doc "${root}" "hostile-collision.md" \
     '```bash' \
-    'eshu first-run --json | eshu first-run-benchmark --report-out /tmp/first-run.md' \
+    'eshu component list --json | eshu graph status --component-home /tmp/components' \
     '```'
-  # The example named in #6108: --json belongs to first-run and --path belongs to
-  # first-run-benchmark, so folding the segments together reports a false failure.
+  # --json belongs to component list and --workspace-root belongs to
+  # graph status, so folding the segments together reports a false failure.
   write_doc "${root}" "valid-pipeline.md" \
     '```bash' \
-    'eshu first-run --json | eshu first-run-benchmark --path local_binary' \
+    'eshu component list --json | eshu graph status --workspace-root /repo' \
     '```'
   : >"${baseline}"
   if run_verifier "${root}" "${baseline}" "${out}"; then
@@ -48,12 +48,12 @@ test_pipeline_and_chain_segments_are_checked_per_command() {
     '^docs-cli-env-refs: segments\.md cites unknown flag --unknown-after-semicolon on command .eshu graph status. \(not in .*\)$' \
     "${out}" "semicolon-list segment keeps its own command"
   assert_output_line \
-    '^docs-cli-env-refs: segments\.md cites unknown flag --not-a-real-pipe-flag on command .eshu service-report. \(not in .*\)$' \
+    '^docs-cli-env-refs: segments\.md cites unknown flag --not-a-real-pipe-flag on command .eshu admin facts list. \(not in .*\)$' \
     "${out}" "Eshu segment after a non-Eshu pipeline stage is checked"
   assert_output_line \
-    '^docs-cli-env-refs: hostile-collision\.md cites unknown flag --report-out on command .eshu first-run-benchmark. \(not in .*\)$' \
+    '^docs-cli-env-refs: hostile-collision\.md cites unknown flag --component-home on command .eshu graph status. \(not in .*\)$' \
     "${out}" "hostile collision blames the segment that owns the flag"
-  assert_absent 'on command `eshu first-run`' "${out}" \
+  assert_absent 'on command `eshu component list`' "${out}" \
     "hostile collision does not misattribute the later flag to the earlier command"
   assert_absent "valid-pipeline.md" "${out}" \
     "a pipeline whose segments each own their flags stays green"
@@ -77,15 +77,15 @@ test_unsupported_shell_forms_stay_skipped() {
   local out="${tmp_root}/unsupported.out"
   write_doc "${root}" "unsupported.md" \
     '```bash' \
-    'eshu docs verify --json || eshu docs verify --not-a-real-flag-after-or' \
-    'eshu docs verify --json & eshu docs verify --not-a-real-flag-after-background' \
-    'eshu docs verify --json ;; eshu docs verify --not-a-real-flag-after-case' \
-    'eshu docs verify --json 2>&1 ; eshu docs verify --not-a-real-flag-after-redirect' \
-    'eshu docs verify --json $(echo a | eshu docs verify --not-a-real-flag-in-subst)' \
-    'eshu docs verify $(echo --not-a-real-flag-in-plain-subst )' \
-    '(eshu docs verify --json ; eshu docs verify --not-a-real-flag-in-subshell)' \
-    '| eshu docs verify --not-a-real-flag-after-leading-pipe' \
-    'eshu docs verify --not-a-real-flag-before-trailing-pipe |' \
+    'eshu component list --json || eshu component list --not-a-real-flag-after-or' \
+    'eshu component list --json & eshu component list --not-a-real-flag-after-background' \
+    'eshu component list --json ;; eshu component list --not-a-real-flag-after-case' \
+    'eshu component list --json 2>&1 ; eshu component list --not-a-real-flag-after-redirect' \
+    'eshu component list --json $(echo a | eshu component list --not-a-real-flag-in-subst)' \
+    'eshu component list $(echo --not-a-real-flag-in-plain-subst )' \
+    '(eshu component list --json ; eshu component list --not-a-real-flag-in-subshell)' \
+    '| eshu component list --not-a-real-flag-after-leading-pipe' \
+    'eshu component list --not-a-real-flag-before-trailing-pipe |' \
     '```'
   : >"${baseline}"
   if ESHU_TEST_PINNED_SKIPPED=9 run_verifier "${root}" "${baseline}" "${out}"; then
@@ -118,8 +118,8 @@ test_escaped_quote_does_not_hide_a_later_flag() {
   local out="${tmp_root}/escaped-quote.out"
   write_doc "${root}" "escaped-quote.md" \
     '```bash' \
-    'eshu docs verify "a\"|b" --not-a-real-flag-behind-escaped-quote' \
-    'eshu docs verify "a\\" | eshu graph status --not-a-real-flag-after-real-pipe' \
+    'eshu component list "a\"|b" --not-a-real-flag-behind-escaped-quote' \
+    'eshu component list "a\\" | eshu graph status --not-a-real-flag-after-real-pipe' \
     '```'
   : >"${baseline}"
   if run_verifier "${root}" "${baseline}" "${out}"; then
@@ -128,7 +128,7 @@ test_escaped_quote_does_not_hide_a_later_flag() {
     record_pass "a flag behind an escaped quote is still checked"
   fi
   assert_output_line \
-    '^docs-cli-env-refs: escaped-quote\.md cites unknown flag --not-a-real-flag-behind-escaped-quote on command .eshu docs verify. \(not in .*\)$' \
+    '^docs-cli-env-refs: escaped-quote\.md cites unknown flag --not-a-real-flag-behind-escaped-quote on command .eshu component list. \(not in .*\)$' \
     "${out}" "an escaped quote keeps the pipe inside one command segment"
   # The escaped backslash consumes only itself, so THIS closing quote really
   # closes and the pipe after it really is a boundary.
@@ -151,11 +151,11 @@ test_scan_coverage_pins_are_enforced() {
   # assertion itself.
   write_doc "${root}" "supported.md" \
     '```bash' \
-    'eshu docs verify --json | eshu graph status --workspace-root /repo' \
+    'eshu component list --json | eshu graph status --workspace-root /repo' \
     '```'
   write_doc "${root}" "unsupported.md" \
     '```bash' \
-    'eshu docs verify --json || eshu docs verify --json' \
+    'eshu component list --json || eshu component list --json' \
     '```'
   : >"${baseline}"
 
@@ -244,11 +244,11 @@ test_env_and_sudo_prefixed_commands_are_attributed() {
   local out="${tmp_root}/prefixed.out"
   write_doc "${root}" "prefixed.md" \
     '```bash' \
-    'ESHU_PPROF_ADDR=127.0.0.1:0 eshu docs verify --totally-not-a-real-flag' \
-    'sudo eshu docs verify --also-not-a-real-flag' \
-    'sudo ESHU_PPROF_ADDR=127.0.0.1:0 eshu docs verify --sudo-then-env-invalid' \
-    'ESHU_PPROF_ADDR=127.0.0.1:0 sudo eshu docs verify --env-then-sudo-invalid' \
-    'eshu docs verify --json | sudo eshu graph status --after-sudo-in-pipe-invalid' \
+    'ESHU_PPROF_ADDR=127.0.0.1:0 eshu component list --totally-not-a-real-flag' \
+    'sudo eshu component list --also-not-a-real-flag' \
+    'sudo ESHU_PPROF_ADDR=127.0.0.1:0 eshu component list --sudo-then-env-invalid' \
+    'ESHU_PPROF_ADDR=127.0.0.1:0 sudo eshu component list --env-then-sudo-invalid' \
+    'eshu component list --json | sudo eshu graph status --after-sudo-in-pipe-invalid' \
     '```'
   # Precision guard: `sudo` is stripped, not treated as a synonym for `eshu`.
   # A line whose real command is something else must stay out of scope even
@@ -267,8 +267,8 @@ test_env_and_sudo_prefixed_commands_are_attributed() {
   for prefixed_case in totally-not-a-real-flag also-not-a-real-flag \
     sudo-then-env-invalid env-then-sudo-invalid; do
     assert_output_line \
-      "^docs-cli-env-refs: prefixed\\.md cites unknown flag --${prefixed_case} on command .eshu docs verify. \\(not in .*\\)$" \
-      "${out}" "prefixed segment is attributed to eshu docs verify (--${prefixed_case})"
+      "^docs-cli-env-refs: prefixed\\.md cites unknown flag --${prefixed_case} on command .eshu component list. \\(not in .*\\)$" \
+      "${out}" "prefixed segment is attributed to eshu component list (--${prefixed_case})"
   done
   assert_output_line \
     '^docs-cli-env-refs: prefixed\.md cites unknown flag --after-sudo-in-pipe-invalid on command .eshu graph status. \(not in .*\)$' \

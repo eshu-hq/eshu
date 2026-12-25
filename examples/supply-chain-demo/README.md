@@ -10,8 +10,8 @@ Everything here is **synthetic and deterministic**. There are no real CVE ids,
 real package names, real registries, credentials, or provider data. The
 "vulnerable" package `synthetic-vulnerable-npm` and the advisory
 `CVE-2026-SYNTHETIC-NPM` / `GHSA-synthetic-npm-0001` do not exist on any real
-feed; they mirror the convention in
-`go/cmd/eshu/testdata/vuln_scan_repo_fixtures/`.
+feed; they mirror the synthetic vulnerability-scan fixture convention owned by
+`eshu-hq/eshu-cli`.
 
 ## What is in this directory
 
@@ -43,10 +43,9 @@ is a product failure.
 
 In short: **offline you can prove the dependency scan and the refusal**. The
 **full chain with the promoted CVE finding requires the Compose stack + seeded
-advisory facts**. The automated test for this demo
-(`go/cmd/eshu/vuln_scan_supply_chain_demo_test.go`) exercises the CLI flow
-against these exact fixtures and stubs the advisory envelope, which is how it can
-assert `ready_with_findings` without a live feed.
+advisory facts**. The automated CLI demo test (owned by `eshu-hq/eshu-cli`)
+exercises the CLI flow against these exact fixtures and stubs the advisory
+envelope, which is how it can assert `ready_with_findings` without a live feed.
 
 ## Part A — Offline (no Docker, no collectors)
 

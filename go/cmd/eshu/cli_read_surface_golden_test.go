@@ -20,6 +20,27 @@ func TestCLIReadSurfaceGoldensMatchCommandTree(t *testing.T) {
 		t.Fatalf("LoadSnapshot() error = %v", err)
 	}
 
+	// Retained core command stays verified against the golden CLI shape.
+	retained := struct {
+		snapshotKey string
+		commandPath string
+	}{
+		snapshotKey: "eshu component inventory --json",
+		commandPath: "component inventory",
+	}
+	shape, ok := snap.QueryShapes.CLI[retained.snapshotKey]
+	if !ok {
+		t.Fatalf("query_shapes.cli missing %s", retained.snapshotKey)
+	}
+	if !commandPathExists(retained.commandPath) {
+		t.Fatalf("query_shapes.cli[%s] points at missing command path %s", retained.snapshotKey, retained.commandPath)
+	}
+	if err := commandArgvAccepted(shape.Command); err != nil {
+		t.Fatalf("query_shapes.cli[%s] command %q is not runnable: %v", retained.snapshotKey, strings.Join(shape.Command, " "), err)
+	}
+
+	// Superseded user-facing read commands moved to eshu-hq/eshu-cli (#9671)
+	// and must not remain registered in the core binary.
 	for _, tc := range []struct {
 		snapshotKey string
 		commandPath string
@@ -29,20 +50,24 @@ func TestCLIReadSurfaceGoldensMatchCommandTree(t *testing.T) {
 		{snapshotKey: "eshu trace service --json", commandPath: "trace service"},
 		{snapshotKey: "eshu playbooks list", commandPath: "playbooks list"},
 		{snapshotKey: "eshu vuln-scan repo --json", commandPath: "vuln-scan repo"},
-		{snapshotKey: "eshu component inventory --json", commandPath: "component inventory"},
 		{snapshotKey: "eshu hosted-onboard --json", commandPath: "hosted-onboard"},
 	} {
-		shape, ok := snap.QueryShapes.CLI[tc.snapshotKey]
-		if !ok {
+		if _, ok := snap.QueryShapes.CLI[tc.snapshotKey]; !ok {
 			t.Fatalf("query_shapes.cli missing %s", tc.snapshotKey)
 		}
-		if !commandPathExists(tc.commandPath) {
-			t.Fatalf("query_shapes.cli[%s] points at missing command path %s", tc.snapshotKey, tc.commandPath)
-		}
-		if err := commandArgvAccepted(shape.Command); err != nil {
-			t.Fatalf("query_shapes.cli[%s] command %q is not runnable: %v", tc.snapshotKey, strings.Join(shape.Command, " "), err)
+		if commandPathExists(tc.commandPath) {
+			t.Fatalf("retired eshu-cli command path %q is still registered in core go/cmd/eshu", tc.commandPath)
 		}
 	}
+}
+
+func commandPathExists(commandPath string) bool {
+	tokens := strings.Fields(commandPath)
+	if len(tokens) == 0 {
+		return false
+	}
+	cmd, remaining, err := rootCmd.Find(tokens)
+	return err == nil && cmd != nil && cmd != rootCmd && len(remaining) == 0
 }
 
 func commandArgvAccepted(argv []string) error {

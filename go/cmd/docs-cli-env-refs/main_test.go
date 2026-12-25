@@ -469,3 +469,31 @@ func TestRootCommandFlagBaselineRoundTrip(t *testing.T) {
 		t.Fatalf("validateBaselineUpdate() after round trip error = %v", err)
 	}
 }
+
+func TestUnresolvedReferencesSkipsRetiredSatelliteCommandsOnly(t *testing.T) {
+	t.Parallel()
+
+	knownFlags := map[string]map[string]struct{}{
+		"":             {"--database": {}},
+		"graph":        {"--help": {}},
+		"graph/status": {"--workspace-root": {}},
+		"mcp":          {"--help": {}},
+		"mcp/start":    {"--transport": {}},
+	}
+	references := []reference{
+		{Kind: referenceKindFlag, Document: "a.md", Command: "trace/service", Value: "--env"},
+		{Kind: referenceKindFlag, Document: "a.md", Command: "mcp/setup", Value: "--platform"},
+		{Kind: referenceKindFlag, Document: "a.md", Command: "mcp/start", Value: "--bogus"},
+		{Kind: referenceKindFlag, Document: "a.md", Command: "definitely-not-a-command", Value: "--help"},
+		{Kind: referenceKindFlag, Document: "a.md", Command: "graph/status", Value: "--workspace-root"},
+	}
+
+	got := unresolvedReferences(references, knownFlags)
+	want := []reference{
+		{Kind: referenceKindFlag, Document: "a.md", Command: "definitely-not-a-command", Value: "--help"},
+		{Kind: referenceKindFlag, Document: "a.md", Command: "mcp/start", Value: "--bogus"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("unresolvedReferences() = %#v, want %#v", got, want)
+	}
+}

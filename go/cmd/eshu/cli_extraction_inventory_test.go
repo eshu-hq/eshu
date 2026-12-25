@@ -5,14 +5,81 @@ package main
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
 
-// TestExtractionInventoryCoversTopLevelCommands pins the #8874 contract
-// inventory to the real cobra tree: every visible top-level command must have
-// a classified row in cli_extraction_inventory.md, so a new command cannot
-// slip in unclassified and silently miss the eshu-cli cutover.
+// retainedTopLevelCommands is the exact post-#9671 visible top-level command
+// surface of the core `eshu` binary. Every user-facing EXTRACT/STUB command
+// moved to `eshu-hq/eshu-cli` and must not reappear here.
+var retainedTopLevelCommands = []string{
+	"admin",
+	"api",
+	"component",
+	"graph",
+	"index",
+	"install",
+	"mcp",
+	"serve",
+	"version",
+	"w",
+	"watch",
+}
+
+// retiredUserCommands are superseded EXTRACT/STUB commands now owned by
+// `eshu-hq/eshu-cli`. Re-adding any of them to core `go/cmd/eshu` fails closed.
+var retiredUserCommands = []string{
+	"add-package",
+	"analyze",
+	"answer-quality-scorecard",
+	"assistant",
+	"change",
+	"clean",
+	"competitive-parity",
+	"config",
+	"delete",
+	"demo",
+	"demo-benchmark",
+	"docs",
+	"doctor",
+	"ecosystem",
+	"evidence",
+	"evidence-packet-dogfood",
+	"finalize",
+	"find",
+	"first-run",
+	"first-run-benchmark",
+	"freshness",
+	"hosted-onboard",
+	"hosted-setup",
+	"i",
+	"index-status",
+	"investigation",
+	"list",
+	"ls",
+	"m",
+	"map",
+	"n",
+	"neo4j",
+	"playbooks",
+	"query",
+	"report",
+	"rm",
+	"scan",
+	"service-report",
+	"start",
+	"stats",
+	"trace",
+	"unwatch",
+	"vuln-scan",
+	"watching",
+	"workspace",
+}
+
+// TestExtractionInventoryCoversTopLevelCommands pins the #8874/#9671 inventory
+// to the real cobra tree: every visible top-level command must be in the
+// retained survivor set and have a classified row in cli_extraction_inventory.md.
 func TestExtractionInventoryCoversTopLevelCommands(t *testing.T) {
 	t.Parallel()
 	lockCommandTree(t)
@@ -23,7 +90,8 @@ func TestExtractionInventoryCoversTopLevelCommands(t *testing.T) {
 	}
 	doc := string(raw)
 
-	var missing []string
+	var actual []string
+	var missingFromDoc []string
 	for _, cmd := range rootCmd.Commands() {
 		if cmd.Hidden {
 			continue
@@ -32,12 +100,48 @@ func TestExtractionInventoryCoversTopLevelCommands(t *testing.T) {
 		if name == "help" || name == "completion" {
 			continue
 		}
+		actual = append(actual, name)
 		if !strings.Contains(doc, "`"+name+"`") {
-			missing = append(missing, name)
+			missingFromDoc = append(missingFromDoc, name)
 		}
 	}
-	if len(missing) > 0 {
-		t.Fatalf("inventory missing top-level commands: %v", missing)
+	slices.Sort(actual)
+	if len(missingFromDoc) > 0 {
+		t.Fatalf("inventory missing top-level commands: %v", missingFromDoc)
+	}
+	if !slices.Equal(actual, retainedTopLevelCommands) {
+		t.Fatalf("visible top-level commands = %v, want exact retained survivor set %v", actual, retainedTopLevelCommands)
+	}
+}
+
+// TestRetiredUserCommandsAreAbsent fails closed if any superseded EXTRACT/STUB
+// command owned by eshu-hq/eshu-cli is accidentally re-added to go/cmd/eshu.
+func TestRetiredUserCommandsAreAbsent(t *testing.T) {
+	t.Parallel()
+	lockCommandTree(t)
+
+	registered := map[string]bool{}
+	for _, cmd := range rootCmd.Commands() {
+		registered[cmd.Name()] = true
+	}
+	for _, retired := range retiredUserCommands {
+		if registered[retired] {
+			t.Errorf("retired eshu-cli command %q is registered in core go/cmd/eshu; user-facing commands belong in eshu-hq/eshu-cli (#9671)", retired)
+		}
+	}
+
+	// mcp retains only `start`; `setup` and `tools` moved to eshu-cli.
+	mcp, _, err := rootCmd.Find([]string{"mcp"})
+	if err != nil || mcp == nil || mcp.Name() != "mcp" {
+		t.Fatalf("rootCmd.Find(mcp) = %v, %v; want retained mcp launcher command", mcp, err)
+	}
+	var mcpSubs []string
+	for _, sub := range mcp.Commands() {
+		mcpSubs = append(mcpSubs, sub.Name())
+	}
+	slices.Sort(mcpSubs)
+	if want := []string{"start"}; !slices.Equal(mcpSubs, want) {
+		t.Fatalf("mcp subcommands = %v, want %v (setup/tools retired to eshu-cli)", mcpSubs, want)
 	}
 }
 
@@ -58,8 +162,8 @@ func TestExtractionInventoryMarksCoreOnlyAdmin(t *testing.T) {
 }
 
 // TestExtractionInventoryRecordsContracts pins the supporting surfaces the
-// cutover must preserve: the shared client flags, the exit-code table, and
-// the envelope env vars.
+// core binary and cutover contract preserve: the shared client flags, the
+// exit-code table, and the envelope MIME/env vars.
 func TestExtractionInventoryRecordsContracts(t *testing.T) {
 	t.Parallel()
 
@@ -82,9 +186,7 @@ func TestExtractionInventoryRecordsContracts(t *testing.T) {
 
 // TestExtractionInventoryAppliesArbiterRuling8874 pins the recorded arbiter
 // ruling for #8874: neo4j/install extract, graph/watch/w stay in core with
-// local-host, and demo splits its command from its Compose assets. If the
-// inventory is reverted to the pre-ruling DECIDE rows, each assertion names
-// the row that regressed.
+// local-host, and demo splits its command from its Compose assets.
 func TestExtractionInventoryAppliesArbiterRuling8874(t *testing.T) {
 	t.Parallel()
 

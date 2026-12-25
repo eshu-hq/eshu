@@ -9,7 +9,7 @@ surface, target, params, the verbatim `query.TruthEnvelope`, redacted response
 data plus its replay-equality digest, and evidence references — into one
 share-safe artifact a user attaches to a wrong-answer GitHub issue.
 
-This is the artifact `eshu report capture` (`go/cmd/eshu/report_cmd.go`)
+This is the artifact `eshu report capture` (owned by `eshu-hq/eshu-cli`)
 produces and `eshu report validate` checks. It is a sibling of, and
 deliberately separate from, `go/internal/evidencebundle`: that package owns a
 different artifact (`evidence_bundle.v1`, an operator-state demo/proof
@@ -327,7 +327,7 @@ full-egress canary, not that argument, is what keeps it true.
 The CLI follows the same rule. `eshu report capture` must put the reporter's
 real query string on the wire, and `net/http` quotes the whole request URL in
 its transport errors, so a wrong port used to print the credential to stderr.
-`requestErrorWithoutURL` (`go/cmd/eshu/report_cmd.go`) replaces the URL with the
+`requestErrorWithoutURL` (in `eshu-hq/eshu-cli`'s report command) replaces the URL with the
 bare endpoint path and keeps the transport cause. A 4xx/5xx body that echoes the
 URL back is not covered.
 

@@ -70,10 +70,10 @@ func TestSharedCommandTreeSurvivesConcurrentLookups(t *testing.T) {
 	t.Parallel()
 
 	paths := [][]string{
-		{"docs", "verify"},
+		{"admin", "facts", "list"},
 		{"component", "extraction-readiness"},
-		{"first-run-benchmark"},
-		{"trace", "service", "checkout"},
+		{"graph", "status"},
+		{"component", "inventory"},
 	}
 
 	var wg sync.WaitGroup
