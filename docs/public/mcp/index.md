@@ -153,7 +153,7 @@ endpoint), standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli)
 `v0.2.2+` generates the native Antigravity config
 (`~/.gemini/antigravity/mcp_config.json` with
 `"serverUrl": "http://localhost:8081/mcp"`) via
-`eshu mcp setup --platform antigravity` (alias `agy`). For the embedded
+`eshu mcp setup --platform antigravity --hosted` (alias `agy`). For the embedded
 `0.2.18` Compose stack on `/sse`, use the `mcp-remote` bridge block above.
 Restart or reload the client after you change its config, then ask it to list
 the indexed repositories.
@@ -166,10 +166,11 @@ Print a client snippet with standalone `eshu-cli` (`v0.2.2+`):
 eshu mcp setup --platform claude   # or cursor, vscode, codex, antigravity (alias: agy), generic
 ```
 
-By default the command prints a config snippet. Pass `--write` to merge it into
-the client's config file instead (for Antigravity,
-`~/.gemini/antigravity/mcp_config.json` with
-`"serverUrl": "http://localhost:8081/mcp"`). To list the tools advertised by a
+By default the command prints a local stdio config snippet. Pass `--hosted` for
+hosted Streamable HTTP (`http://localhost:8081/mcp`, or `--platform antigravity
+--hosted` to emit `"serverUrl": "http://localhost:8081/mcp"` for
+`~/.gemini/antigravity/mcp_config.json`), and pass `--write` to merge it into
+the client's config file instead. To list the tools advertised by a
 remote MCP server, run `eshu mcp tools`. After updating your MCP client config,
 restart the client so it reloads the server entry.
 
