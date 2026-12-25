@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
@@ -22,15 +23,17 @@ import (
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	awsfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/aws"
-	gcpfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/gcp"
-	incidentfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/incident"
 	webhookstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/webhook"
-	actionsstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/webhook/actions"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/webhook/intake"
+	"github.com/eshu-hq/eshu/go/internal/workflow"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 )
+
+// claimPlaneRequestTimeout bounds one workflow.v1 HTTP round trip to
+// eshu-workflow, matching hosted collectors' claim-plane request timeout.
+const claimPlaneRequestTimeout = 10 * time.Second
 
 func main() {
 	if handled, err := buildinfo.PrintVersionFlag(os.Args[1:], os.Stdout, "eshu-webhook-intake"); handled {
@@ -80,13 +83,15 @@ func run(parent context.Context) error {
 	}
 	defer func() { _ = db.Close() }()
 
-	// The intake host is the canonical owner of EnsureSchema for the five
-	// trigger tables (#8876). It serves every intake family unconditionally:
-	// unlike the listener, store presence is not gated on provider tokens
-	// because this host never faces providers — the satellite presents the
-	// Bearer and submits any family. A missing store would answer 503
-	// (keep for redelivery), so all five are always wired.
-	stores, err := openTriggerStores(parent, db, tracer, instruments)
+	// Repository webhooks stay on Postgres (webhook_triggers) for collector-git
+	// and ingester. AWS, GCP, incident (PagerDuty/Jira), and GitHub Actions
+	// webhooks submit directly to eshu-workflow over workflow.v1 (#13293); the
+	// four retired Postgres trigger tables are no longer opened or written here.
+	repositoryStore, err := openRepositoryTriggerStore(parent, db, tracer, instruments)
+	if err != nil {
+		return err
+	}
+	stores, err := buildIntakeStores(cfg, repositoryStore, logger, instruments)
 	if err != nil {
 		return err
 	}
@@ -109,47 +114,70 @@ func run(parent context.Context) error {
 	return service.Run(ctx)
 }
 
-// openTriggerStores opens the five Postgres trigger stores and runs
-// EnsureSchema on each, returning the bundle the intake API serves.
-// Every error aborts startup: serving intake without durable storage would
-// turn satellite submissions into 500s the provider must redeliver.
-func openTriggerStores(parent context.Context, db *sql.DB, tracer trace.Tracer, instruments *telemetry.Instruments) (intake.Stores, error) {
-	instrumented := func(storeName string) *postgres.InstrumentedDB {
-		return &postgres.InstrumentedDB{
-			Inner:       postgres.SQLDB{DB: db},
-			Tracer:      tracer,
-			Instruments: instruments,
-			StoreName:   storeName,
-		}
-	}
-
-	repository := webhookstore.NewWebhookTriggerStore(instrumented("webhook_triggers"))
+// openRepositoryTriggerStore opens the Postgres repository trigger store
+// (webhook_triggers) and runs EnsureSchema. Every error aborts startup so the
+// host never serves repository intake without durable storage.
+func openRepositoryTriggerStore(parent context.Context, db *sql.DB, tracer trace.Tracer, instruments *telemetry.Instruments) (intake.RepositoryStore, error) {
+	repository := webhookstore.NewWebhookTriggerStore(&postgres.InstrumentedDB{
+		Inner:       postgres.SQLDB{DB: db},
+		Tracer:      tracer,
+		Instruments: instruments,
+		StoreName:   "webhook_triggers",
+	})
 	if err := repository.EnsureSchema(parent); err != nil {
-		return intake.Stores{}, fmt.Errorf("webhook trigger schema: %w", err)
+		return nil, fmt.Errorf("webhook trigger schema: %w", err)
 	}
-	actions := actionsstore.NewStore(instrumented("cicd_actions_deliveries"))
-	if err := actions.EnsureSchema(parent); err != nil {
-		return intake.Stores{}, fmt.Errorf("actions delivery schema: %w", err)
+	return repository, nil
+}
+
+// buildIntakeStores binds the repository Postgres store and, when
+// ESHU_WORKFLOW_CLAIM_PLANE_URL is configured, routes AWS, GCP, incident, and
+// Actions webhooks directly to eshu-workflow over workflow.v1. When the claim
+// plane URL is unset, those four routes stay nil and fail closed with 503.
+func buildIntakeStores(
+	cfg webhookIntakeConfig,
+	repository intake.RepositoryStore,
+	logger *slog.Logger,
+	instruments *telemetry.Instruments,
+) (intake.Stores, error) {
+	claimPlaneURL := strings.TrimSpace(cfg.ClaimPlaneURL)
+	if claimPlaneURL == "" {
+		if logger != nil {
+			logger.Warn("webhook-intake starting without workflow claim plane; aws, gcp, incident, and actions routes will fail closed with 503",
+				slog.String("env", envClaimPlaneURL),
+			)
+		}
+		return intake.Stores{Repository: repository}, nil
 	}
-	incident := incidentfreshnessstore.NewIncidentFreshnessStore(instrumented("incident_freshness_triggers"))
-	if err := incident.EnsureSchema(parent); err != nil {
-		return intake.Stores{}, fmt.Errorf("incident freshness schema: %w", err)
+	client := workflow.NewClaimPlaneClient(claimPlaneURL, &http.Client{Timeout: claimPlaneRequestTimeout})
+	client.Observe = claimPlaneRequestObserver(instruments)
+	submitter, err := intake.NewWorkflowSubmitter(client, intake.WorkflowSubmitterConfig{
+		Logger: logger,
+	})
+	if err != nil {
+		return intake.Stores{}, fmt.Errorf("build workflow submitter: %w", err)
 	}
-	aws := awsfreshnessstore.NewAWSFreshnessStore(instrumented("aws_freshness_triggers"))
-	if err := aws.EnsureSchema(parent); err != nil {
-		return intake.Stores{}, fmt.Errorf("aws freshness schema: %w", err)
+	if logger != nil {
+		logger.Info("webhook-intake workflow claim plane configured",
+			slog.String("claim_plane_endpoint", claimPlaneURL),
+		)
 	}
-	gcp := gcpfreshnessstore.NewGCPFreshnessStore(instrumented("gcp_freshness_triggers"))
-	if err := gcp.EnsureSchema(parent); err != nil {
-		return intake.Stores{}, fmt.Errorf("gcp freshness schema: %w", err)
+	return submitter.Stores(repository), nil
+}
+
+// claimPlaneRequestObserver records eshu_dp_workflow_claim_plane_requests_total
+// and eshu_dp_workflow_claim_plane_request_duration_seconds for every
+// workflow.v1 call made by webhook-intake.
+func claimPlaneRequestObserver(instruments *telemetry.Instruments) workflow.ClaimPlaneObserver {
+	if instruments == nil || instruments.WorkflowClaimPlaneRequests == nil ||
+		instruments.WorkflowClaimPlaneRequestDuration == nil {
+		return nil
 	}
-	return intake.Stores{
-		Repository: repository,
-		Incident:   incident,
-		AWS:        aws,
-		GCP:        gcp,
-		Actions:    actions,
-	}, nil
+	return func(ctx context.Context, operation string, outcome workflow.ClaimPlaneOutcome, elapsed time.Duration) {
+		attrs := metric.WithAttributes(telemetry.AttrOperation(operation), telemetry.AttrOutcome(string(outcome)))
+		instruments.WorkflowClaimPlaneRequests.Add(ctx, 1, attrs)
+		instruments.WorkflowClaimPlaneRequestDuration.Record(ctx, elapsed.Seconds(), attrs)
+	}
 }
 
 // buildIntakeServer constructs core's authenticated versioned intake API

@@ -39,6 +39,7 @@ const (
 	codeInvalidTrigger        = "invalid_trigger"
 	codeDeliveryConflict      = "delivery_conflict"
 	codeStoreFailed           = "store_failed"
+	codeWorkflowUnavailable   = "workflow_unavailable"
 )
 
 // defaultMaxIntakeBodyBytes caps one intake request body at 1 MiB, matching
@@ -267,9 +268,23 @@ func (s *Server) writeStoreError(w http.ResponseWriter, r *http.Request, route s
 	})
 }
 
-// writeStoreFailure reports a durable-store failure as a 500 without store
-// internals so the provider redelivers.
+// writeStoreFailure reports a durable-store failure as a 500, or a
+// workflow.v1 claim-plane failure as a 503, without store internals so the
+// satellite or provider redelivers.
 func (s *Server) writeStoreFailure(w http.ResponseWriter, r *http.Request, route, provider string, err error) {
+	if errors.Is(err, ErrClaimPlaneUnavailable) {
+		s.logOutcome(r, "intake workflow claim plane unavailable",
+			slog.String("route", route),
+			slog.String("provider", provider),
+			slog.String("error", firstLine(err.Error())),
+		)
+		writeIntakeJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"api_version": APIVersionV1,
+			"code":        codeWorkflowUnavailable,
+			"error":       fmt.Sprintf("submit %s trigger to workflow claim plane", route),
+		})
+		return
+	}
 	s.logOutcome(r, "intake store failed",
 		slog.String("route", route),
 		slog.String("provider", provider),
