@@ -153,6 +153,10 @@ func resolveGCPWebhookMatches(
 	return matches
 }
 
+func gcpWebhookRunID(instanceID, planKey string) string {
+	return fmt.Sprintf("%s:%s:%s:%s", scope.CollectorGCP, strings.TrimSpace(instanceID), workflow.TriggerKindWebhook, planKey)
+}
+
 func planGCPWebhookMatches(
 	matches []gcpWebhookMatch,
 	open *openRunIndex,
@@ -163,9 +167,10 @@ func planGCPWebhookMatches(
 	coalesced := 0
 	for _, match := range matches {
 		instanceID := strings.TrimSpace(match.instance.InstanceID)
+		runID := gcpWebhookRunID(instanceID, planKey)
 		uncovered := make([]gcpScopeConfig, 0, len(match.scopes))
 		for _, sc := range match.scopes {
-			if open.hasScope(scope.CollectorGCP, instanceID, sc.ScopeID) {
+			if open.hasOtherRunCoveringScope(scope.CollectorGCP, instanceID, sc.ScopeID, runID) {
 				coalesced++
 				continue
 			}
@@ -190,7 +195,7 @@ func buildGCPWebhookPlan(
 	planKey string,
 ) (plannedWebhookRun, error) {
 	instanceID := strings.TrimSpace(instance.InstanceID)
-	runID := fmt.Sprintf("%s:%s:%s:%s", scope.CollectorGCP, instanceID, workflow.TriggerKindWebhook, planKey)
+	runID := gcpWebhookRunID(instanceID, planKey)
 	type requestedTarget struct {
 		ScopeID         string `json:"scope_id"`
 		ParentScopeKind string `json:"parent_scope_kind"`

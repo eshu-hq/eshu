@@ -4,8 +4,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -114,14 +116,22 @@ func TestBuildIntakeStoresRoutesWorkflowFamiliesToClaimPlane(t *testing.T) {
 		t.Fatalf("NewInstruments() error = %v", err)
 	}
 
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
 	cfg := webhookIntakeConfig{
 		IntakeToken:         "serve-token",
 		MaxRequestBodyBytes: defaultMaxWebhookIntakeBodyBytes,
 		ClaimPlaneURL:       claimPlane.URL,
 	}
-	stores, err := buildIntakeStores(cfg, fakeIntakeRepositoryStore{}, nil, instruments)
+	stores, err := buildIntakeStores(cfg, fakeIntakeRepositoryStore{}, logger, instruments)
 	if err != nil {
 		t.Fatalf("buildIntakeStores() error = %v", err)
+	}
+	if strings.Contains(logBuf.String(), claimPlane.URL) {
+		t.Fatalf("startup log echoed claim-plane URL: %s", logBuf.String())
+	}
+	if !strings.Contains(logBuf.String(), `"claim_plane_configured":true`) {
+		t.Fatalf("startup log missing claim_plane_configured flag: %s", logBuf.String())
 	}
 	server, err := buildIntakeServer(cfg, stores, nil, instruments, nil)
 	if err != nil {

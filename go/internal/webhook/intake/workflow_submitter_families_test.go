@@ -69,8 +69,8 @@ func TestWorkflowSubmitterAWSAdmitsCoalescesAndIsolatesTargets(t *testing.T) {
 	if storedReplay.DuplicateCount == 0 {
 		t.Fatalf("replay DuplicateCount = %d, want > 0", storedReplay.DuplicateCount)
 	}
-	if plane.createRunCalls != 1 || plane.enqueueCalls != 1 {
-		t.Fatalf("calls after replay: create=%d enqueue=%d, want 1/1", plane.createRunCalls, plane.enqueueCalls)
+	if len(plane.createdRuns) != 1 || len(plane.enqueued) != 1 {
+		t.Fatalf("durable rows after replay: runs=%d items=%d, want 1/1", len(plane.createdRuns), len(plane.enqueued))
 	}
 
 	other := awsfreshness.Trigger{
@@ -445,10 +445,12 @@ func TestWorkflowSubmitterActionsSelectsOnlyGitHubTargets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Actions replay error = %v", err)
 	}
-	if storedReplay.Status != webhook.TriggerStatusHandedOff || plane.createRunCalls != 1 {
-		t.Fatalf("Actions replay = (%s, creates=%d), want (handed_off, 1)", storedReplay.Status, plane.createRunCalls)
+	if storedReplay.Status != webhook.TriggerStatusHandedOff || len(plane.createdRuns) != 1 || len(plane.enqueued) != 1 {
+		t.Fatalf("Actions replay = (%s, runs=%d, items=%d), want (handed_off, 1, 1)",
+			storedReplay.Status, len(plane.createdRuns), len(plane.enqueued))
 	}
 
+	createsBeforeUnauth := plane.createRunCalls
 	storedUnauth, err := submitter.SubmitActions(context.Background(), webhook.ActionsTrigger{
 		DeliveryID:   "gh-deliv-3",
 		EventKind:    "workflow_run",
@@ -460,7 +462,8 @@ func TestWorkflowSubmitterActionsSelectsOnlyGitHubTargets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Actions unauthorized error = %v", err)
 	}
-	if storedUnauth.Status != webhook.TriggerStatusIgnored || plane.createRunCalls != 1 {
-		t.Fatalf("Actions unauthorized = (%s, creates=%d), want (ignored, 1)", storedUnauth.Status, plane.createRunCalls)
+	if storedUnauth.Status != webhook.TriggerStatusIgnored || plane.createRunCalls != createsBeforeUnauth {
+		t.Fatalf("Actions unauthorized = (%s, creates=%d), want (ignored, %d)",
+			storedUnauth.Status, plane.createRunCalls, createsBeforeUnauth)
 	}
 }

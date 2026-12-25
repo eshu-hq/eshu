@@ -6,6 +6,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func testIntakeEnv(values map[string]string) func(string) string {
@@ -152,6 +153,52 @@ func TestLoadWebhookIntakeConfigClaimPlaneURL(t *testing.T) {
 			}
 			if strings.Contains(err.Error(), "secret-pass") {
 				t.Fatalf("error %q leaked credential", err.Error())
+			}
+		})
+	}
+}
+
+func TestLoadWebhookIntakeConfigAWSFreshnessMinInterval(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := loadWebhookIntakeConfig(testIntakeEnv(map[string]string{
+		"ESHU_WEBHOOK_INTAKE_TOKEN": "serve-token",
+	}))
+	if err != nil {
+		t.Fatalf("default loadWebhookIntakeConfig() error = %v", err)
+	}
+	if cfg.AWSComponentMinInterval != time.Hour {
+		t.Fatalf("default AWSComponentMinInterval = %s, want 1h", cfg.AWSComponentMinInterval)
+	}
+
+	cfgCustom, err := loadWebhookIntakeConfig(testIntakeEnv(map[string]string{
+		"ESHU_WEBHOOK_INTAKE_TOKEN":                            "serve-token",
+		"ESHU_WORKFLOW_COORDINATOR_AWS_FRESHNESS_MIN_INTERVAL": "15m",
+	}))
+	if err != nil {
+		t.Fatalf("custom loadWebhookIntakeConfig() error = %v", err)
+	}
+	if cfgCustom.AWSComponentMinInterval != 15*time.Minute {
+		t.Fatalf("custom AWSComponentMinInterval = %s, want 15m", cfgCustom.AWSComponentMinInterval)
+	}
+
+	for name, raw := range map[string]string{
+		"too_short": "30s",
+		"too_long":  "25h",
+		"negative":  "-5m",
+		"invalid":   "not-a-duration",
+	} {
+		t.Run("rejects_"+name, func(t *testing.T) {
+			t.Parallel()
+			_, err := loadWebhookIntakeConfig(testIntakeEnv(map[string]string{
+				"ESHU_WEBHOOK_INTAKE_TOKEN":                            "serve-token",
+				"ESHU_WORKFLOW_COORDINATOR_AWS_FRESHNESS_MIN_INTERVAL": raw,
+			}))
+			if err == nil {
+				t.Fatalf("loadWebhookIntakeConfig(%s=%q) error = nil, want error", envAWSFreshnessMinInterval, raw)
+			}
+			if !strings.Contains(err.Error(), envAWSFreshnessMinInterval) {
+				t.Fatalf("error %q does not name %s", err.Error(), envAWSFreshnessMinInterval)
 			}
 		})
 	}

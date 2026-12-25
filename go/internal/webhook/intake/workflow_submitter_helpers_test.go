@@ -24,17 +24,20 @@ type fakeClaimPlane struct {
 	listInstErr   error
 	listInstCalls int
 
-	runsByStatus  map[workflow.RunStatus][]workflow.Run
-	listRunsErr   error
-	listRunsHook  func(status workflow.RunStatus, limit int, cursor string) (workflow.RunPage, error)
-	listRunsCalls int
+	runsByStatus      map[workflow.RunStatus][]workflow.Run
+	listRunsErr       error
+	listRunsHook      func(status workflow.RunStatus, limit int, cursor string) (workflow.RunPage, error)
+	listRunsCalls     int
+	lastListRunsLimit int
 
 	createRunErr   error
+	createRunHook  func(run workflow.Run) error
 	createRunCalls int
 	createdRuns    map[string]workflow.Run
 	createdOrder   []workflow.Run
 
 	enqueueErr   error
+	enqueueHook  func(items []workflow.WorkItem) error
 	enqueueCalls int
 	enqueued     map[string]workflow.WorkItem
 	enqueuedList []workflow.WorkItem
@@ -65,11 +68,20 @@ func (f *fakeClaimPlane) ListRuns(_ context.Context, status workflow.RunStatus, 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.listRunsCalls++
+	f.lastListRunsLimit = limit
 	if f.listRunsHook != nil {
 		return f.listRunsHook(status, limit, cursor)
 	}
 	if f.listRunsErr != nil {
 		return workflow.RunPage{}, f.listRunsErr
+	}
+	if status != "" {
+		if err := status.Validate(); err != nil {
+			return workflow.RunPage{}, fmt.Errorf("invalid status: %w", err)
+		}
+	}
+	if limit < 0 || limit > 1000 {
+		return workflow.RunPage{}, fmt.Errorf("limit must be between 0 and 1000, got %d", limit)
 	}
 	runs := f.runsByStatus[status]
 	if len(runs) == 0 {
@@ -85,7 +97,7 @@ func (f *fakeClaimPlane) ListRuns(_ context.Context, status workflow.RunStatus, 
 		return workflow.RunPage{}, nil
 	}
 	if limit <= 0 {
-		limit = len(runs)
+		limit = 100
 	}
 	end := offset + limit
 	nextCursor := ""
@@ -103,14 +115,45 @@ func (f *fakeClaimPlane) CreateRun(_ context.Context, run workflow.Run) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.createRunCalls++
+	if err := run.Validate(); err != nil {
+		return fmt.Errorf("invalid run: %w", err)
+	}
+	if f.createRunHook != nil {
+		if err := f.createRunHook(run); err != nil {
+			return err
+		}
+	}
 	if f.createRunErr != nil {
 		return f.createRunErr
 	}
-	if _, exists := f.createdRuns[run.RunID]; !exists {
-		f.createdRuns[run.RunID] = run
-		f.createdOrder = append(f.createdOrder, run)
-		f.runsByStatus[run.Status] = append(f.runsByStatus[run.Status], run)
+	if existing, exists := f.createdRuns[run.RunID]; exists {
+		// Mirror eshu-workflow/store/runs.go upsert: preserve existing Status
+		// and CreatedAt while updating TriggerKind, RequestedScopeSet,
+		// RequestedCollector, and UpdatedAt.
+		updated := existing
+		updated.TriggerKind = run.TriggerKind
+		updated.RequestedScopeSet = run.RequestedScopeSet
+		updated.RequestedCollector = run.RequestedCollector
+		updated.UpdatedAt = run.UpdatedAt
+		f.createdRuns[run.RunID] = updated
+		for i := range f.createdOrder {
+			if f.createdOrder[i].RunID == run.RunID {
+				f.createdOrder[i] = updated
+				break
+			}
+		}
+		bucket := f.runsByStatus[existing.Status]
+		for i := range bucket {
+			if bucket[i].RunID == run.RunID {
+				bucket[i] = updated
+				break
+			}
+		}
+		return nil
 	}
+	f.createdRuns[run.RunID] = run
+	f.createdOrder = append(f.createdOrder, run)
+	f.runsByStatus[run.Status] = append(f.runsByStatus[run.Status], run)
 	return nil
 }
 
@@ -118,6 +161,19 @@ func (f *fakeClaimPlane) EnqueueWorkItems(_ context.Context, items []workflow.Wo
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.enqueueCalls++
+	if len(items) == 0 {
+		return fmt.Errorf("enqueue items must not be empty")
+	}
+	for i := range items {
+		if err := items[i].Validate(); err != nil {
+			return fmt.Errorf("invalid work item %d: %w", i, err)
+		}
+	}
+	if f.enqueueHook != nil {
+		if err := f.enqueueHook(items); err != nil {
+			return err
+		}
+	}
 	if f.enqueueErr != nil {
 		return f.enqueueErr
 	}
@@ -128,6 +184,35 @@ func (f *fakeClaimPlane) EnqueueWorkItems(_ context.Context, items []workflow.Wo
 		}
 	}
 	return nil
+}
+
+// markRunStatus simulates eshu-workflow's ReconcileRuns transitioning a run to
+// another status (for example RunStatusComplete).
+func (f *fakeClaimPlane) markRunStatus(runID string, status workflow.RunStatus) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	run, ok := f.createdRuns[runID]
+	if !ok {
+		return
+	}
+	oldStatus := run.Status
+	run.Status = status
+	f.createdRuns[runID] = run
+	for i := range f.createdOrder {
+		if f.createdOrder[i].RunID == runID {
+			f.createdOrder[i] = run
+			break
+		}
+	}
+	oldBucket := f.runsByStatus[oldStatus]
+	filtered := oldBucket[:0]
+	for _, r := range oldBucket {
+		if r.RunID != runID {
+			filtered = append(filtered, r)
+		}
+	}
+	f.runsByStatus[oldStatus] = filtered
+	f.runsByStatus[status] = append(f.runsByStatus[status], run)
 }
 
 func awsCollectorInstance(id, account string, regions, services []string) workflow.CollectorInstance {

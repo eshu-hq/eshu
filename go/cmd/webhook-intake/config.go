@@ -8,6 +8,9 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/webhook/intake"
 )
 
 // defaultMaxWebhookIntakeBodyBytes caps one intake request body at 1 MiB,
@@ -17,6 +20,10 @@ const defaultMaxWebhookIntakeBodyBytes = int64(1 << 20)
 // envClaimPlaneURL names the canonical workflow.v1 claim-plane base URL
 // variable shared with hosted collectors (#8875, #13293).
 const envClaimPlaneURL = "ESHU_WORKFLOW_CLAIM_PLANE_URL"
+
+// envAWSFreshnessMinInterval sets the burst bound for AWS freshness triggers
+// routed to a component activation (#12470, #13293).
+const envAWSFreshnessMinInterval = "ESHU_WORKFLOW_COORDINATOR_AWS_FRESHNESS_MIN_INTERVAL"
 
 // webhookIntakeConfig carries the dedicated intake host's runtime settings.
 // It holds no provider secrets and no provider route paths: this host serves
@@ -36,6 +43,9 @@ type webhookIntakeConfig struct {
 	// trigger tables. When unset, repository intake still serves via
 	// Postgres and the four workflow-backed routes fail closed with 503.
 	ClaimPlaneURL string
+	// AWSComponentMinInterval bounds burst re-triggering of AWS component
+	// activation scans (default 1h, configurable within 1m..24h).
+	AWSComponentMinInterval time.Duration
 }
 
 func loadWebhookIntakeConfig(getenv func(string) string) (webhookIntakeConfig, error) {
@@ -50,15 +60,38 @@ func loadWebhookIntakeConfig(getenv func(string) string) (webhookIntakeConfig, e
 	if err != nil {
 		return webhookIntakeConfig{}, err
 	}
+	awsComponentMinInterval, err := awsFreshnessMinIntervalFromEnv(getenv)
+	if err != nil {
+		return webhookIntakeConfig{}, err
+	}
 	cfg := webhookIntakeConfig{
-		IntakeToken:         strings.TrimSpace(getenv("ESHU_WEBHOOK_INTAKE_TOKEN")),
-		MaxRequestBodyBytes: maxBody,
-		ClaimPlaneURL:       claimPlaneURL,
+		IntakeToken:             strings.TrimSpace(getenv("ESHU_WEBHOOK_INTAKE_TOKEN")),
+		MaxRequestBodyBytes:     maxBody,
+		ClaimPlaneURL:           claimPlaneURL,
+		AWSComponentMinInterval: awsComponentMinInterval,
 	}
 	if cfg.IntakeToken == "" {
 		return webhookIntakeConfig{}, fmt.Errorf("webhook intake token is required")
 	}
 	return cfg, nil
+}
+
+func awsFreshnessMinIntervalFromEnv(getenv func(string) string) (time.Duration, error) {
+	raw := strings.TrimSpace(getenv(envAWSFreshnessMinInterval))
+	if raw == "" {
+		return intake.DefaultAWSComponentMinInterval, nil
+	}
+	interval, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a valid Go duration", envAWSFreshnessMinInterval)
+	}
+	if interval < intake.MinAWSComponentMinInterval || interval > intake.MaxAWSComponentMinInterval {
+		return 0, fmt.Errorf(
+			"%s must be between %s and %s",
+			envAWSFreshnessMinInterval, intake.MinAWSComponentMinInterval, intake.MaxAWSComponentMinInterval,
+		)
+	}
+	return interval, nil
 }
 
 // intakeBodyBytesFromEnv resolves the intake body cap. Unset means the

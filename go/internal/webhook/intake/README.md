@@ -45,15 +45,29 @@ flowchart LR
   (`workflow_unavailable` on claim-plane failure), and generic store failures
   are 500 so satellites/providers redeliver.
 - `WorkflowSubmitter` submits `workflow.TriggerKindWebhook` runs with
-  `WebhookClaimPriority` (`0`, highest fair-claim tier) and deterministic
-  windowed plan keys + work-item IDs (`freshness-<bucket>-<targetHash>`) so
-  duplicate deliveries and concurrent replays converge idempotently while
-  distinct targets on the same collector instance do not collide on `RunID`.
+  `WebhookClaimPriority` (`-1`, strictly preempting scheduled work at `0` under
+  `claim_priority ASC`) and deterministic windowed plan keys + work-item IDs:
+  per-target `freshness-<bucket>-<targetHash>` for in-tree targets, and
+  per-instance `AWSComponentMinInterval` buckets (default `1h`, configurable
+  `1m..24h`, phase-staggered per instance) for AWS component activations so
+  EventBridge bursts do not re-trigger full component scans every 30s.
+- Same-`RunID` redeliveries never short-circuit before `CreateRun` +
+  `EnqueueWorkItems`: only a *different* non-terminal open run skips admission.
+  Re-driving `CreateRun` (upsert without resetting terminal status) and
+  `EnqueueWorkItems` (`ON CONFLICT DO NOTHING`) recovers partial admissions
+  where `CreateRun` succeeded and `EnqueueWorkItems` failed.
 - Non-terminal open-run guards walk `collection_pending`,
   `collection_active`, `collection_complete`, and `reducer_converging` via
-  `ListRuns` with bounded pagination, failing closed with
-  `ErrClaimPlaneUnavailable` on transport/server error, cursor loop, or page
-  cap exhaustion.
+  `ListRuns` (default page limit `1000`) with bounded pagination, failing
+  closed with `ErrClaimPlaneUnavailable` on transport/server error, cursor
+  loop, or page cap exhaustion. The parser indexes both core JSON object
+  `RequestedScopeSet` shapes (any Postgres `jsonb::text` key ordering) and
+  `eshu-workflow` coordinator JSON array shapes (`["scope-a", ...]`, resolving
+  collector kind from loaded instances or `sched-<family>-...`), warning on
+  unrecognized non-empty shapes without logging raw payloads.
+- Malformed `ci_cd_run` collector configuration fails closed with
+  `ErrClaimPlaneUnavailable` (HTTP 503) instead of dropping deliveries as 202
+  `ignored`.
 - Unauthorized/unmatched targets return `202` with `status="ignored"` without
   admitting runs or triggering `status="failed"` alerts.
 - Bearer secrets never appear in logs; only route, provider family, status,

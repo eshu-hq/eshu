@@ -6,6 +6,7 @@ package intake
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -263,19 +264,34 @@ func resolveActionsWebhookMatches(
 	instances []workflow.CollectorInstance,
 ) ([]actionsWebhookMatch, error) {
 	var matches []actionsWebhookMatch
+	var configErrs []error
 	for _, instance := range sortedInstances(instances) {
 		if !inTreeSchedulable(instance, scope.CollectorCICDRun) {
 			continue
 		}
 		scopes, err := cicdrun.ConfiguredGitHubScopes(instance.Configuration, repository)
 		if err != nil {
+			configErrs = append(configErrs, fmt.Errorf("collector instance %q: %w", instance.InstanceID, err))
 			continue
 		}
 		if len(scopes) > 0 {
 			matches = append(matches, actionsWebhookMatch{instance: instance, scopeIDs: scopes})
 		}
 	}
+	if len(configErrs) > 0 {
+		return nil, fmt.Errorf("%w: invalid ci_cd_run configuration: %w", ErrClaimPlaneUnavailable, errors.Join(configErrs...))
+	}
 	return matches, nil
+}
+
+func actionsWebhookRunID(instanceID, planKey string) string {
+	return fmt.Sprintf(
+		"%s:%s:%s:%s",
+		scope.CollectorCICDRun,
+		strings.TrimSpace(instanceID),
+		workflow.TriggerKindWebhook,
+		strings.TrimSpace(planKey),
+	)
 }
 
 func planActionsWebhookMatches(
@@ -289,9 +305,10 @@ func planActionsWebhookMatches(
 	coalesced := 0
 	for _, match := range matches {
 		instanceID := strings.TrimSpace(match.instance.InstanceID)
+		runID := actionsWebhookRunID(instanceID, planKey)
 		uncovered := make([]string, 0, len(match.scopeIDs))
 		for _, scopeID := range match.scopeIDs {
-			if open.hasScope(scope.CollectorCICDRun, instanceID, scopeID) {
+			if open.hasOtherRunCoveringScope(scope.CollectorCICDRun, instanceID, scopeID, runID) {
 				coalesced++
 				continue
 			}

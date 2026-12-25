@@ -19,6 +19,7 @@ import (
 	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/component/activation"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/planner/component/extension"
+	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -238,7 +239,8 @@ func planAWSWebhook(
 	stored awsfreshness.StoredTrigger,
 	instances []workflow.CollectorInstance,
 	observedAt time.Time,
-	planKey string,
+	coalesceWindow time.Duration,
+	componentMinInterval time.Duration,
 ) (plannedWebhookRun, bool, error) {
 	target := stored.Target()
 	ordered := sortedInstances(instances)
@@ -251,6 +253,7 @@ func planAWSWebhook(
 		if err != nil || !awsTargetAuthorized(target, scopes) {
 			continue
 		}
+		planKey := freshnessPlanKey(observedAt, coalesceWindow, "aws:"+stored.FreshnessKey)
 		plan, err := buildInTreeAWSPlan(instance, target, observedAt, planKey)
 		if err != nil {
 			return plannedWebhookRun{}, false, err
@@ -291,10 +294,24 @@ func planAWSWebhook(
 	if best == nil {
 		return plannedWebhookRun{}, false, nil
 	}
+	// Component activations scan the whole activation, not one EventBridge
+	// target, so bucket the plan key per instance over componentMinInterval
+	// (default 1h) with deterministic per-instance phase staggering (#12470).
+	phase := time.Duration(0)
+	if !best.Bootstrap {
+		phase = schedule.InstancePhaseOffset(best.InstanceID, componentMinInterval, coalesceWindow)
+	}
+	componentPlanKey := schedule.DerivedTargetPlanKeyWithPhase(
+		"freshness",
+		observedAt,
+		componentMinInterval,
+		phase,
+		schedule.PlanningModeRotating,
+	)
 	run, items, err := extension.WorkPlanner{}.PlanComponentExtensionWork(ctx, extension.PlanRequest{
 		Instance:    normalizedPlanInstance(*best, observedAt),
 		ObservedAt:  observedAt,
-		PlanKey:     planKey,
+		PlanKey:     componentPlanKey,
 		TriggerKind: workflow.TriggerKindWebhook,
 	})
 	if err != nil {

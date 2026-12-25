@@ -152,14 +152,15 @@ func buildIntakeStores(
 	client := workflow.NewClaimPlaneClient(claimPlaneURL, &http.Client{Timeout: claimPlaneRequestTimeout})
 	client.Observe = claimPlaneRequestObserver(instruments)
 	submitter, err := intake.NewWorkflowSubmitter(client, intake.WorkflowSubmitterConfig{
-		Logger: logger,
+		AWSComponentMinInterval: cfg.AWSComponentMinInterval,
+		Logger:                  logger,
 	})
 	if err != nil {
 		return intake.Stores{}, fmt.Errorf("build workflow submitter: %w", err)
 	}
 	if logger != nil {
 		logger.Info("webhook-intake workflow claim plane configured",
-			slog.String("claim_plane_endpoint", claimPlaneURL),
+			slog.Bool("claim_plane_configured", true),
 		)
 	}
 	return submitter.Stores(repository), nil

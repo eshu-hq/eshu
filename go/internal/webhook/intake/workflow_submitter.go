@@ -14,6 +14,7 @@ import (
 	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
 	gcpfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/gcp/freshness"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/webhook"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -25,13 +26,24 @@ import (
 var ErrClaimPlaneUnavailable = errors.New("workflow claim plane unavailable")
 
 const (
-	// WebhookClaimPriority is the highest fair-claim tier (configured_direct,
-	// ClaimPriority ASC = 0) so webhook freshness work preempts lower-rank
-	// derived and broad sweeps.
-	WebhookClaimPriority = 0
+	// WebhookClaimPriority strictly preempts scheduled and target-class work
+	// in eshu-workflow (scheduled work defaults to claim_priority = 0 and
+	// ClaimNext orders claim_priority ASC, so -1 claims ahead of scheduled
+	// runs and all lower-rank target classes).
+	WebhookClaimPriority = -1
+
+	// DefaultAWSComponentMinInterval is the default per-instance burst bound
+	// for AWS component-activation webhook runs (#12470, #13293).
+	DefaultAWSComponentMinInterval = time.Hour
+	// MinAWSComponentMinInterval is the shortest allowed AWS component burst
+	// bound.
+	MinAWSComponentMinInterval = time.Minute
+	// MaxAWSComponentMinInterval is the longest allowed AWS component burst
+	// bound.
+	MaxAWSComponentMinInterval = 24 * time.Hour
 
 	defaultCoalesceWindow  = schedule.DefaultReconcileInterval
-	defaultListRunsLimit   = 100
+	defaultListRunsLimit   = 1000
 	defaultMaxOpenRunPages = 20
 )
 
@@ -52,7 +64,14 @@ type WorkflowSubmitterConfig struct {
 	// of triggers targeting the same scope within one window coalesce onto one
 	// run and work item. Zero defaults to schedule.DefaultReconcileInterval (30s).
 	CoalesceWindow time.Duration
-	// OpenRunPageLimit is the page size passed to ListRuns. Zero defaults to 100.
+	// AWSComponentMinInterval bounds burst re-triggering for AWS component
+	// activations by bucketing plan keys per instance over this window instead
+	// of per-target CoalesceWindow. Zero defaults to
+	// DefaultAWSComponentMinInterval (1h); explicit values must lie within
+	// [MinAWSComponentMinInterval, MaxAWSComponentMinInterval] (1m..24h).
+	AWSComponentMinInterval time.Duration
+	// OpenRunPageLimit is the page size passed to ListRuns. Zero defaults to
+	// 1000 (the workflow.v1 server maximum).
 	OpenRunPageLimit int
 	// MaxOpenRunPages caps ListRuns pagination per non-terminal status.
 	// Reaching the cap with a non-empty NextCursor fails closed with
@@ -79,8 +98,20 @@ func NewWorkflowSubmitter(client WorkflowClaimPlane, cfg WorkflowSubmitterConfig
 	if cfg.CoalesceWindow <= 0 {
 		cfg.CoalesceWindow = defaultCoalesceWindow
 	}
+	if cfg.AWSComponentMinInterval == 0 {
+		cfg.AWSComponentMinInterval = DefaultAWSComponentMinInterval
+	}
+	if cfg.AWSComponentMinInterval < MinAWSComponentMinInterval || cfg.AWSComponentMinInterval > MaxAWSComponentMinInterval {
+		return nil, fmt.Errorf(
+			"aws component min interval must be between %s and %s, got %s",
+			MinAWSComponentMinInterval, MaxAWSComponentMinInterval, cfg.AWSComponentMinInterval,
+		)
+	}
 	if cfg.OpenRunPageLimit <= 0 {
 		cfg.OpenRunPageLimit = defaultListRunsLimit
+	}
+	if cfg.OpenRunPageLimit > defaultListRunsLimit {
+		return nil, fmt.Errorf("open run page limit must not exceed %d", defaultListRunsLimit)
 	}
 	if cfg.MaxOpenRunPages <= 0 {
 		cfg.MaxOpenRunPages = defaultMaxOpenRunPages
@@ -156,8 +187,14 @@ func (s *WorkflowSubmitter) SubmitAWS(
 	if err != nil {
 		return awsfreshness.StoredTrigger{}, err
 	}
-	planKey := freshnessPlanKey(receivedAt, s.cfg.CoalesceWindow, "aws:"+stored.FreshnessKey)
-	planned, ok, err := planAWSWebhook(ctx, stored, instances, receivedAt.UTC(), planKey)
+	planned, ok, err := planAWSWebhook(
+		ctx,
+		stored,
+		instances,
+		receivedAt.UTC(),
+		s.cfg.CoalesceWindow,
+		s.cfg.AWSComponentMinInterval,
+	)
 	if err != nil {
 		return awsfreshness.StoredTrigger{}, err
 	}
@@ -169,11 +206,12 @@ func (s *WorkflowSubmitter) SubmitAWS(
 		stored.Status = awsfreshness.TriggerStatus(webhook.TriggerStatusIgnored)
 		return stored, nil
 	}
-	open, err := s.loadOpenRuns(ctx)
+	instanceKinds := indexInstanceKinds(instances)
+	open, err := s.loadOpenRuns(ctx, instanceKinds)
 	if err != nil {
 		return awsfreshness.StoredTrigger{}, err
 	}
-	admitted, coalesced, err := s.admitPlanned(ctx, open, []plannedWebhookRun{planned})
+	admitted, coalesced, err := s.admitPlanned(ctx, open, instanceKinds, []plannedWebhookRun{planned})
 	if err != nil {
 		return awsfreshness.StoredTrigger{}, err
 	}
@@ -210,7 +248,8 @@ func (s *WorkflowSubmitter) SubmitGCP(
 		stored.Status = gcpfreshness.TriggerStatus(webhook.TriggerStatusIgnored)
 		return stored, nil
 	}
-	open, err := s.loadOpenRuns(ctx)
+	instanceKinds := indexInstanceKinds(instances)
+	open, err := s.loadOpenRuns(ctx, instanceKinds)
 	if err != nil {
 		return gcpfreshness.StoredTrigger{}, err
 	}
@@ -219,7 +258,7 @@ func (s *WorkflowSubmitter) SubmitGCP(
 	if err != nil {
 		return gcpfreshness.StoredTrigger{}, err
 	}
-	admitted, moreCoalesced, err := s.admitPlanned(ctx, open, plans)
+	admitted, moreCoalesced, err := s.admitPlanned(ctx, open, instanceKinds, plans)
 	if err != nil {
 		return gcpfreshness.StoredTrigger{}, err
 	}
@@ -262,11 +301,12 @@ func (s *WorkflowSubmitter) SubmitIncident(
 		stored.Status = webhook.TriggerStatusIgnored
 		return stored, nil
 	}
-	open, err := s.loadOpenRuns(ctx)
+	instanceKinds := indexInstanceKinds(instances)
+	open, err := s.loadOpenRuns(ctx, instanceKinds)
 	if err != nil {
 		return webhook.StoredIncidentFreshnessTrigger{}, err
 	}
-	admitted, coalesced, err := s.admitPlanned(ctx, open, []plannedWebhookRun{planned})
+	admitted, coalesced, err := s.admitPlanned(ctx, open, instanceKinds, []plannedWebhookRun{planned})
 	if err != nil {
 		return webhook.StoredIncidentFreshnessTrigger{}, err
 	}
@@ -309,7 +349,8 @@ func (s *WorkflowSubmitter) SubmitActions(
 		stored.Status = webhook.TriggerStatusIgnored
 		return stored, nil
 	}
-	open, err := s.loadOpenRuns(ctx)
+	instanceKinds := indexInstanceKinds(instances)
+	open, err := s.loadOpenRuns(ctx, instanceKinds)
 	if err != nil {
 		return webhook.StoredActionsTrigger{}, err
 	}
@@ -318,7 +359,7 @@ func (s *WorkflowSubmitter) SubmitActions(
 	if err != nil {
 		return webhook.StoredActionsTrigger{}, err
 	}
-	admitted, moreCoalesced, err := s.admitPlanned(ctx, open, plans)
+	admitted, moreCoalesced, err := s.admitPlanned(ctx, open, instanceKinds, plans)
 	if err != nil {
 		return webhook.StoredActionsTrigger{}, err
 	}
@@ -344,16 +385,14 @@ type plannedWebhookRun struct {
 func (s *WorkflowSubmitter) admitPlanned(
 	ctx context.Context,
 	open *openRunIndex,
+	instanceKinds map[string]scope.CollectorKind,
 	plans []plannedWebhookRun,
 ) (admitted int, coalesced int, err error) {
 	for _, plan := range plans {
-		if open.hasRun(plan.run.RunID) {
-			coalesced += len(plan.items)
-			continue
-		}
+		sameRunOpen := open.hasRun(plan.run.RunID)
 		uncovered := make([]workflow.WorkItem, 0, len(plan.items))
 		for _, item := range plan.items {
-			if open.hasScope(item.CollectorKind, item.CollectorInstanceID, item.ScopeID) {
+			if open.hasOtherRunCoveringScope(item.CollectorKind, item.CollectorInstanceID, item.ScopeID, plan.run.RunID) {
 				coalesced++
 				continue
 			}
@@ -369,8 +408,12 @@ func (s *WorkflowSubmitter) admitPlanned(
 		if err := s.client.EnqueueWorkItems(ctx, uncovered); err != nil {
 			return admitted, coalesced, fmt.Errorf("%w: enqueue work items for %q: %w", ErrClaimPlaneUnavailable, plan.run.RunID, err)
 		}
-		indexOpenRun(open, plan.run)
-		admitted += len(uncovered)
+		indexOpenRun(ctx, open, plan.run, instanceKinds, s.cfg.Logger)
+		if sameRunOpen {
+			coalesced += len(uncovered)
+		} else {
+			admitted += len(uncovered)
+		}
 	}
 	return admitted, coalesced, nil
 }

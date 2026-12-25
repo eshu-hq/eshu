@@ -73,9 +73,13 @@ See `doc.go` for the full godoc contract.
 - `ESHU_WORKFLOW_CLAIM_PLANE_URL` (optional; fail-closed per route when unset)
   — base URL (`http` or `https` scheme and host, no credentials/query/fragment/
   path) of `eshu-workflow`'s `workflow.v1` claim plane. Invalid values fail
-  startup without echoing the raw URL. When unset, repository intake continues
+  startup without echoing the raw URL, and startup logs emit only
+  `claim_plane_configured=true`. When unset, repository intake continues
   serving via Postgres while `aws`, `gcp`, `incident`, and `actions` return
   HTTP 503 so the satellite retains deliveries for redelivery.
+- `ESHU_WORKFLOW_COORDINATOR_AWS_FRESHNESS_MIN_INTERVAL` (default `1h`, range
+  `1m..24h`) — per-instance burst bound for AWS freshness webhooks routed to a
+  component activation (`#12470`, `#13293`). Invalid values fail startup.
 - Standard runtime config via `runtime.LoadConfig("webhook-intake")`
   (listen address, metrics address) and `runtime.OpenPostgres` (Postgres
   DSN).
@@ -107,7 +111,7 @@ See `doc.go` for the full godoc contract.
   `reason`, `status`.
 - Logs: structured intake outcomes through the intake server logger
   (route, provider family, status, machine-readable reason only — Bearer,
-  claim-plane credentials, and trigger identities never appear).
+  claim-plane URL/credentials, and trigger identities never appear).
 
 ## Gotchas / invariants
 
