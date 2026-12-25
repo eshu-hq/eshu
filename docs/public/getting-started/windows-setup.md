@@ -30,14 +30,12 @@ eshu mcp setup --platform claude   # or cursor, vscode, codex
 eshu graph start --workspace-root "$PWD"
 ```
 
-`eshu mcp setup` is owned by standalone
-[`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install) (`v0.2.2+`), not the
+`eshu mcp setup` and `eshu hosted-setup` are owned by standalone
+[`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install) (`v0.2.3+`), not the
 core binary this step builds. `eshu graph start` runs embedded PostgreSQL
 18.6.1 and embedded NornicDB; if an existing workspace still has a PostgreSQL
 16 data directory from an earlier build, startup fails closed and prints manual
-reset instructions. `hosted-setup` remains available only in the pinned
-`v0.0.3-pre-release-21` release
-([#13312](https://github.com/eshu-hq/eshu/issues/13312)).
+reset instructions.
 
 See [Local binaries](../run-locally/local-binaries.md) and
 [Local MCP](../run-locally/mcp-local.md) for the full local workflow.
@@ -101,16 +99,14 @@ $env:ESHU_API_KEY = "<your-api-token>"
 `mcp setup --hosted` takes the MCP server's base URL (port `8081` on the local
 stack). Behind a hosted ingress both usually share one host.
 
-`mcp setup` belongs to standalone
-[`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install) (`v0.2.2+`); the
-`eshu.exe` built above from core doesn't include it. In `eshu-cli v0.2.2+`,
+`mcp setup` and `hosted-setup` belong to standalone
+[`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install) (`v0.2.3+`); the
+`eshu.exe` built above from core doesn't include them. In `eshu-cli v0.2.3+`,
 `eshu mcp setup --hosted` defaults to `http://localhost:8081/mcp` and supports
 `--platform antigravity` (alias `agy`) alongside `claude`, `cursor`, `vscode`,
 `codex`, and `generic`. For the local Compose stack's embedded `0.2.18`
 HTTP+SSE endpoint (`/sse`), paste the inline client snippets from
-[Connect MCP](../mcp/index.md#copy-paste-client-configs). `hosted-setup`
-remains available only in the pinned `v0.0.3-pre-release-21` release
-([#13312](https://github.com/eshu-hq/eshu/issues/13312)).
+[Connect MCP](../mcp/index.md#copy-paste-client-configs).
 
 For a hosted deployment using personal tokens instead of a shared key, set
 `$env:ESHU_MCP_TOKEN` and pass `--auth token` instead of `--auth shared-key`.

@@ -20,7 +20,7 @@ drained index, waits for indexing completeness, and runs a bounded query. Pass
 ## Before you begin
 
 Want to try Eshu first with zero credentials on a seeded synthetic organization?
-Install standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.2+`)
+Install standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`)
 and run `eshu demo up` using [Demo Mode](demo-mode.md) instead.
 
 Choose the path that matches the service you will use:
@@ -77,12 +77,10 @@ curl -sf -H "Authorization: Bearer $ESHU_API_KEY" http://localhost:8080/api/v0/i
 ```
 
 The core `eshu` container ships only the admin, graph, `index`, and `mcp start`
-commands. For `eshu list`, `eshu stats`, `eshu index-status`, `eshu demo`, and
-`eshu mcp setup` from your host, install standalone
-[`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install) (`v0.2.2+`).
-`eshu first-run`, `eshu hosted-setup`, and `eshu evidence` remain available
-only in the pinned `v0.0.3-pre-release-21` release, tracked in
-[#13312](https://github.com/eshu-hq/eshu/issues/13312).
+commands. For `eshu list`, `eshu stats`, `eshu index-status`, `eshu demo`,
+`eshu mcp setup`, `eshu first-run`, `eshu hosted-setup`, and `eshu evidence`
+from your host, install standalone
+[`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install) (`v0.2.3+`).
 
 ## Run with local binaries
 
@@ -139,9 +137,9 @@ ports, and recovery details.
    eshu hosted-setup --platform claude --repository payments-api
    ```
 
-   Add `--json` for the canonical scripting envelope. `hosted-setup` remains
-   available only in the pinned `v0.0.3-pre-release-21` release, tracked in
-   [#13312](https://github.com/eshu-hq/eshu/issues/13312).
+   Add `--json` for the canonical scripting envelope. `eshu hosted-setup` ships
+   in standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install)
+   (`v0.2.3+`).
 3. Query the hosted service through the same remote settings with standalone
    [`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install):
 
@@ -196,10 +194,9 @@ content evidence. Verify it with the surface for your selected runtime:
   `eshu list` with standalone `eshu-cli` (the default `ESHU_SERVICE_URL` is
   `http://localhost:8080`).
 - For a hosted service, rerun `eshu list` with standalone `eshu-cli`; the
-  exported `ESHU_SERVICE_URL` and `ESHU_API_KEY` select that service. The
-  pinned `v0.0.3-pre-release-21` release also offers `eshu hosted-setup
-  --platform <client> --repository payments-api`
-  ([#13312](https://github.com/eshu-hq/eshu/issues/13312)).
+  exported `ESHU_SERVICE_URL` and `ESHU_API_KEY` select that service. You can
+  also run `eshu hosted-setup --platform <client> --repository payments-api`
+  with standalone `eshu-cli` (`v0.2.3+`).
 
 If local status is `progressing`, follow its reasons and wait for it to drain.
 If it is `degraded` or `stalled`, use the diagnostics below before asking
@@ -227,10 +224,10 @@ and [Index repositories](../use/index-repositories.md).
 
 ## Prove the stack is working with an evidence bundle
 
-Export a live evidence bundle when you need stack-wide repository, queue, and
-provider state beyond the first bounded answer. `eshu evidence` remains
-available only in the pinned `v0.0.3-pre-release-21` release, tracked in
-[#13312](https://github.com/eshu-hq/eshu/issues/13312):
+Export a live evidence bundle with standalone
+[`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install) (`v0.2.3+`) when you
+need stack-wide repository, queue, and provider state beyond the first bounded
+answer:
 
 ```bash
 eshu evidence bundle export --live --out evidence-bundle.json

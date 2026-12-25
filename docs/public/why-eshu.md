@@ -53,10 +53,10 @@ with evidence at every hop.
   [Vulnerability scanner confidence](reference/vulnerability-scanner-confidence.md)
   for per-language maturity.
 - **Repository scans:** `eshu vuln-scan repo` in standalone
-  [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.2+`) runs a
-  configured-service repository scan with SARIF v2.1.0 and VEX export
-  (local-runtime autostart without a configured service URL is tracked in
-  [#13313](https://github.com/eshu-hq/eshu/issues/13313)).
+  [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`) runs a
+  repository scan with SARIF v2.1.0 and VEX export against a configured service
+  URL or by starting a local workspace runtime automatically over core's
+  redacted `local-host/v1` protocol.
 
 These reads come from optional collectors that are off in a default deploy.
 See [Security intelligence](reference/security-intelligence.md).
@@ -82,9 +82,9 @@ Eshu indexes repositories plus opt-in, read-only collector evidence:
   items, service catalogs (Backstage, OpsLevel, Cortex), and metadata-only
   observability (Grafana, Prometheus or Mimir, Loki, Tempo).
 - **Documentation:** Markdown and Confluence claims, checked against live repo
-  and graph truth with `eshu docs verify` (available in pinned
-  `v0.0.3-pre-release-21`; standalone contract tracked in
-  [#13311](https://github.com/eshu-hq/eshu/issues/13311)).
+  and graph truth with `eshu docs verify` in standalone
+  [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`, backed by
+  core's versioned `specs/docs-truth-surface.v1.json` contract).
 
 The same query and truth model reaches you through the `eshu-mcp` server (219
 read-only MCP tools in the verified core catalog; the embedded `eshu-mcp`

@@ -67,17 +67,14 @@ size and machine speed.
    Compose stores with the environment block in
    [Host CLI into Compose stores](../use/index-repositories.md#host-cli-into-compose-stores).
 
-5. Index one of the selected repositories with the core `eshu index` command
-   and wait for readiness. Pass the repository's path, not the `eshu-deploy`
-   checkout you are standing in:
+5. Index one of the selected repositories with core `eshu index` (or run
+   `eshu scan` in standalone `eshu-cli` `v0.2.3+` to index and wait for
+   readiness). Pass the repository's path, not the `eshu-deploy` checkout you
+   are standing in:
 
    ```bash
    eshu index "$ESHU_FILESYSTEM_HOST_ROOT/payments-api"
    ```
-
-   `eshu scan` remains available only in the pinned `v0.0.3-pre-release-21`
-   release, tracked in
-   [#13312](https://github.com/eshu-hq/eshu/issues/13312).
 
 6. Check the results:
 

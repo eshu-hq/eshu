@@ -22,16 +22,20 @@ Commit-level pre-release engineering history remains in `git log`.
   ([#13287](https://github.com/eshu-hq/eshu/pull/13287)) — `eshu-workflow` is
   now the standalone workflow planning and scheduling service. Superseded
   user CLI commands have been retired from core
-  ([#13288](https://github.com/eshu-hq/eshu/pull/13288)): standalone `eshu-cli`
-  (`v0.2.2+`, installed by `scripts/install.sh`) owns user CLI commands
-  including `mcp setup`, `mcp tools`, `demo`, `demo-benchmark`, and
-  `vuln-scan` (configured-service mode and `provider-parity`), while core `eshu`
-  owns admin, graph, index, `mcp start`, and component commands (`docs verify`
-  is tracked in [#13311](https://github.com/eshu-hq/eshu/issues/13311), the 10
-  remaining non-Day-1 EXTRACT stubs in
-  [#13312](https://github.com/eshu-hq/eshu/issues/13312), and `vuln-scan repo`
-  local-runtime autostart in
-  [#13313](https://github.com/eshu-hq/eshu/issues/13313)).
+  ([#13288](https://github.com/eshu-hq/eshu/pull/13288)), and standalone
+  `eshu-cli` (`v0.2.3+`, installed by `scripts/install.sh`) now ships full user
+  CLI parity: `mcp setup`, `mcp tools`, `demo`, `demo-benchmark`, `docs verify`
+  (backed by core's versioned `specs/docs-truth-surface.v1.json`, with
+  `--persist` failing closed as core-internal), `vuln-scan` (`provider-parity`,
+  configured-service `repo`, and automatic local-runtime `repo` startup over
+  core's redacted `local-host/v1` subprocess protocol with no database
+  credentials or raw DSNs crossing into `eshu-cli`), plus all 10 remaining user
+  command families (`scan`, `first-run`, `first-run-benchmark`, `hosted-setup`,
+  `hosted-onboard`, `assistant`, `investigation`, `evidence`,
+  `evidence-packet-dogfood`, and `competitive-parity`). Zero deferred user CLI
+  commands remain; only the 4 core-retained stubs (`admin`, `graph`, `watch`,
+  `w`) point back to the core `eshu` binary alongside `index`, `mcp start`, and
+  `component`.
 - **Deployment assets moved to `eshu-deploy`.** The Helm chart, Docker Compose
   stacks, and Kubernetes deployment guides live in
   [eshu-hq/eshu-deploy](https://github.com/eshu-hq/eshu-deploy). Local Compose
@@ -150,14 +154,13 @@ Commit-level pre-release engineering history remains in `git log`.
   where env-file auth suffices; fresh generated-credential bootstrapping and
   all DB-backed SSO/TOTP workflows require the encryption key to be mounted
   ([#11713](https://github.com/eshu-hq/eshu/issues/11713)).
-- **Embedded PostgreSQL 18.6.1 upgrade and deferred CLI commands.** Core
+- **Embedded PostgreSQL 18.6.1 upgrade and standalone CLI parity.** Core
   `eshu mcp start` / `eshu graph start` now run embedded PostgreSQL 18.6.1
   (existing local PostgreSQL 16 data directories fail closed with manual reset
   instructions rather than auto-deleting). `scripts/install.sh` downloads
-  4-target standalone `eshu-cli` releases (`v0.2.2+`) with `SHA256SUMS` (and
-  `SHA256SUMS.txt` fallback for pinned older releases). Remaining deferred CLI
-  work is tracked in [#13311](https://github.com/eshu-hq/eshu/issues/13311)
-  (`docs verify`), [#13312](https://github.com/eshu-hq/eshu/issues/13312) (10
-  non-Day-1 EXTRACT stubs), and
-  [#13313](https://github.com/eshu-hq/eshu/issues/13313) (`vuln-scan repo`
-  local-runtime autostart).
+  4-target standalone `eshu-cli` releases (`v0.2.3+`) with `SHA256SUMS` (and
+  `SHA256SUMS.txt` fallback for pinned older releases). All user CLI commands
+  now ship in standalone `eshu-cli` — including `docs verify`, automatic
+  local-runtime `vuln-scan repo` over core's redacted `local-host/v1` protocol,
+  and the onboarding, evidence, assistant, scan, and benchmark families — with
+  no fallback to pinned pre-release builds required.
