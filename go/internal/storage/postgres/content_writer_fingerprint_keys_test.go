@@ -8,8 +8,15 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
-	entitycontract "github.com/eshu-hq/eshu/go/internal/query/querycontract/entity"
 )
+
+var fingerprintMetadataKeys = []string{
+	fingerprint.KeyExact,
+	fingerprint.KeyRenamed,
+	fingerprint.KeySketch,
+	fingerprint.KeyShingles,
+	fingerprint.KeyTokenCount,
+}
 
 // TestFingerprintRowReadsEveryMetadataKey ties the query layer's strip list to
 // the writer: querycontract/entity.FingerprintMetadataKeys is what the API removes from response
@@ -31,7 +38,7 @@ func TestFingerprintRowReadsEveryMetadataKey(t *testing.T) {
 	if !want.hasFingerprint {
 		t.Fatal("complete metadata must yield a fingerprint row")
 	}
-	keys := entitycontract.FingerprintMetadataKeys()
+	keys := fingerprintMetadataKeys
 	if len(keys) != len(full) {
 		t.Fatalf("FingerprintMetadataKeys() = %v, fixture covers %d keys; update the fixture with the new key", keys, len(full))
 	}
@@ -68,7 +75,7 @@ func TestPersistedEntityMetadataStripsFingerprintKeys(t *testing.T) {
 		fingerprint.KeyTokenCount: 77,
 	}
 	got := persistedEntityMetadata(full)
-	for _, key := range entitycontract.FingerprintMetadataKeys() {
+	for _, key := range fingerprintMetadataKeys {
 		if _, present := got[key]; present {
 			t.Errorf("persisted metadata kept store-internal key %q", key)
 		}

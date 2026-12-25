@@ -9,16 +9,16 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
+	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
+	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 	"github.com/eshu-hq/eshu/go/internal/searchembedruntime"
 )
 
-// fakeDrainReader is a scripted querycontract.GraphQuery proving the drained
+// fakeDrainReader is a scripted readport.GraphQuery proving the drained
 // reducer seams decode graph rows exactly as they did through package query.
-// query.GraphQuery is an alias of querycontract.GraphQuery, so a fake built
+// query.GraphQuery is an alias of readport.GraphQuery, so a fake built
 // against the contract also satisfies every pre-drain signature.
 type fakeDrainReader struct {
 	rows       []map[string]any
@@ -27,7 +27,7 @@ type fakeDrainReader struct {
 	lastParams map[string]any
 }
 
-var _ querycontract.GraphQuery = (*fakeDrainReader)(nil)
+var _ readport.GraphQuery = (*fakeDrainReader)(nil)
 
 func (f *fakeDrainReader) Run(_ context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 	f.lastCypher = cypher
@@ -175,7 +175,7 @@ func TestDrainProjectorDrainGateProfiles(t *testing.T) {
 		"neo4j authoritative skips":     {profile: "local_authoritative", backend: runtimecfg.GraphBackendNeo4j},
 		"unknown profile fails":         {profile: "bogus", backend: runtimecfg.GraphBackendNornicDB, wantErr: true},
 		"contract profile identical": {
-			profile: string(querycontract.ProfileLocalAuthoritative),
+			profile: string(runtimeprofile.ProfileLocalAuthoritative),
 			backend: runtimecfg.GraphBackendNornicDB,
 			want:    true,
 		},
@@ -256,7 +256,7 @@ func TestDrainApplyReducerCaptureNilSession(t *testing.T) {
 	if !reflect.DeepEqual(gotExec, exec) {
 		t.Fatalf("applyReducerCapture(nil) executor changed: %T", gotExec)
 	}
-	if gotReader != querycontract.GraphQuery(reader) {
+	if gotReader != readport.GraphQuery(reader) {
 		t.Fatalf("applyReducerCapture(nil) reader changed: %T", gotReader)
 	}
 	row, err := gotReader.RunSingle(context.Background(), "RETURN 1 AS n", nil)
@@ -312,11 +312,14 @@ func TestDrainSearchVectorBuildRunnerWiresDefaults(t *testing.T) {
 	if runner == nil {
 		t.Fatal("searchVectorBuildRunnerFor() = nil, want a runner for the hash embedder")
 	}
-	defaults := semanticsearch.DefaultPersistedLocalSemanticSearchHybridConfig()
-	if runner.Config.ProviderProfileID != defaults.ProviderProfileID ||
-		runner.Config.SourceClass != defaults.SourceClass ||
-		runner.Config.EmbeddingModelID != defaults.EmbeddingModelID ||
-		runner.Config.VectorIndexVersion != defaults.VectorIndexVersion {
-		t.Fatalf("runner config = %+v, want identity fields of %+v", runner.Config, defaults)
+	embeddingConfig, err := searchembedruntime.ConfigFromEnv(getenv, nil)
+	if err != nil {
+		t.Fatalf("ConfigFromEnv() error = %v", err)
+	}
+	if runner.Config.ProviderProfileID != embeddingConfig.ProviderProfileID ||
+		runner.Config.SourceClass != embeddingConfig.SourceClass ||
+		runner.Config.EmbeddingModelID != embeddingConfig.EmbeddingModelID ||
+		runner.Config.VectorIndexVersion != embeddingConfig.VectorIndexVersion {
+		t.Fatalf("runner config = %+v, want identity fields of %+v", runner.Config, embeddingConfig)
 	}
 }

@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/auth/declarative"
-	"github.com/eshu-hq/eshu/go/internal/query"
+	"github.com/eshu-hq/eshu/go/internal/core/bootstrapauth"
 	"github.com/eshu-hq/eshu/go/internal/secretcrypto"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -32,7 +32,7 @@ func seedCoreIdentities(
 	getenv func(string) string,
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
-	appender query.GovernanceAuditAppender,
+	appender bootstrapauth.GovernanceAuditAppender,
 ) error {
 	identityDB := db.ExecQueryer(pgstatus.SQLDB{DB: rawDB})
 	if err := SeedCoreAdminBootstrap(ctx, identityDB, getenv, instruments, logger, appender); err != nil {
@@ -54,7 +54,7 @@ func reconcileCoreDeclarativeProviders(
 	identityDB db.ExecQueryer,
 	getenv func(string) string,
 	logger *slog.Logger,
-	auditAppender query.GovernanceAuditAppender,
+	auditAppender bootstrapauth.GovernanceAuditAppender,
 ) error {
 	if strings.TrimSpace(getenv(declarative.FileEnv)) == "" {
 		return nil

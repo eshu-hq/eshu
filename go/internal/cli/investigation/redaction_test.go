@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/packet"
 	"github.com/eshu-hq/eshu/go/internal/cli/investigation"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 )
 
 // The packet contract advertises a share_safe_v2 redaction profile whose rules

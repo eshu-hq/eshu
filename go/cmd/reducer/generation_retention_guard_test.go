@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/query"
+	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -42,10 +42,10 @@ func TestBuildReducerServiceRejectsDisabledGenerationRetentionInProduction(t *te
 func TestBuildReducerServiceAllowsDisabledGenerationRetentionForLocalProfiles(t *testing.T) {
 	t.Parallel()
 
-	for _, profile := range []query.QueryProfile{
-		query.ProfileLocalLightweight,
-		query.ProfileLocalAuthoritative,
-		query.ProfileLocalFullStack,
+	for _, profile := range []runtimeprofile.QueryProfile{
+		runtimeprofile.ProfileLocalLightweight,
+		runtimeprofile.ProfileLocalAuthoritative,
+		runtimeprofile.ProfileLocalFullStack,
 	} {
 		profile := profile
 		t.Run(string(profile), func(t *testing.T) {
@@ -104,7 +104,7 @@ func TestBuildReducerServiceRejectsDisabledGenerationRetentionWithProductionProf
 			case generationRetentionEnabledEnv:
 				return "false"
 			case queryProfileEnv:
-				return string(query.ProfileProduction)
+				return string(runtimeprofile.ProfileProduction)
 			case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv:
 				return "false"
 			default:

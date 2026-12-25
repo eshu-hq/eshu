@@ -8,12 +8,12 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/apicontract/toolcatalog"
 	"github.com/eshu-hq/eshu/go/internal/cli/apierr"
 	"github.com/eshu-hq/eshu/go/internal/cli/hosted"
 	"github.com/eshu-hq/eshu/go/internal/cli/mcpsetup"
 	"github.com/eshu-hq/eshu/go/internal/cli/reposelector"
 	"github.com/eshu-hq/eshu/go/internal/cli/scan"
-	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 	"github.com/spf13/cobra"
 )
 

@@ -15,10 +15,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	query "github.com/eshu-hq/eshu/go/internal/apicontract"
 	"github.com/eshu-hq/eshu/go/internal/cli/localsupervisor"
 	"github.com/eshu-hq/eshu/go/internal/cli/procexec"
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
-	"github.com/eshu-hq/eshu/go/internal/query"
 )
 
 // stubGraphLayout points the graph subcommands at a fixed layout so a wrapper

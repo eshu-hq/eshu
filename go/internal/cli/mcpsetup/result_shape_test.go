@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	resultshape "github.com/eshu-hq/eshu/go/internal/query/resultshape"
+	resultshape "github.com/eshu-hq/eshu/go/internal/apicontract/resultshape"
 )
 
 var shapeTestPostures = map[string]AuthPosture{

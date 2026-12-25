@@ -8,9 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/core/auth"
+	"github.com/eshu-hq/eshu/go/internal/core/bootstrapauth"
 	"github.com/eshu-hq/eshu/go/internal/governanceaudit"
-	"github.com/eshu-hq/eshu/go/internal/query"
 	pgstatus "github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -31,7 +30,7 @@ const (
 // operation on an audit-append error.
 func auditCoreBootstrapModeChoice(
 	ctx context.Context,
-	appender query.GovernanceAuditAppender,
+	appender bootstrapauth.GovernanceAuditAppender,
 	outcome string,
 ) {
 	if appender == nil {
@@ -55,7 +54,7 @@ func auditCoreBootstrapModeChoice(
 // record; never the plaintext credential.
 func auditCoreBootstrapCredentialGenerated(
 	ctx context.Context,
-	appender query.GovernanceAuditAppender,
+	appender bootstrapauth.GovernanceAuditAppender,
 	keyID string,
 	genErr error,
 ) {
@@ -90,9 +89,9 @@ func coreBootstrapModeAuditReason(outcome string) (reason string, decision gover
 		return coreBootstrapAuditReasonGenerated, governanceaudit.DecisionAllowed
 	case "seeded_env":
 		return coreBootstrapAuditReasonModeSeededEnv, governanceaudit.DecisionAllowed
-	case "skipped_" + auth.BootstrapModeSSOOnly:
+	case "skipped_" + bootstrapauth.BootstrapModeSSOOnly:
 		return coreBootstrapAuditReasonModeSSOOnly, governanceaudit.DecisionAllowed
-	case "skipped_" + auth.BootstrapModeDisabled:
+	case "skipped_" + bootstrapauth.BootstrapModeDisabled:
 		return coreBootstrapAuditReasonModeDisabled, governanceaudit.DecisionAllowed
 	case "sealed_existing":
 		return coreBootstrapAuditReasonModeSealed, governanceaudit.DecisionAllowed

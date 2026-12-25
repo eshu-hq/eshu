@@ -14,13 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 )
 
 // winnersStandIn models the two halves of the winners freshness contract on one clock: the
 // maintainer's keyed tick stamps the watermark at the current time, and an aggregate read
-// refuses with 503 when the watermark is older than impact.WinnersFreshnessWindow, the
+// refuses with 503 when the watermark is older than winnersFreshnessWindow, the
 // predicate resolveAggregateFreshness applies. Each served request advances the clock, so a
 // sweep long enough to outlast the window ages the watermark the way the live legacy leg does.
 type winnersStandIn struct {
@@ -62,7 +61,7 @@ func (s *winnersStandIn) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.clock = s.clock.Add(s.perRequest)
-	if s.clock.Sub(s.watermark) > impact.WinnersFreshnessWindow {
+	if s.clock.Sub(s.watermark) > winnersFreshnessWindow {
 		http.Error(w, "supply-chain impact aggregates are unavailable: the winners read model is not fresh", http.StatusServiceUnavailable)
 		return
 	}
@@ -120,7 +119,7 @@ func TestWinnersWatermarkKeeperHoldsTheSweepInsideTheFreshnessWindow(t *testing.
 		t.Parallel()
 		standIn := newStandIn()
 		keeper := newWinnersWatermarkKeeper(standIn, nil)
-		keeper.now, keeper.interval = standIn.now, impact.WinnersFreshnessWindow+time.Minute
+		keeper.now, keeper.interval = standIn.now, winnersFreshnessWindow+time.Minute
 		if failed := sweepWinnersStandIn(t, standIn, 8, keeper.beforeRoute); len(failed) == 0 {
 			t.Fatal("a keeper slower than the freshness window kept the sweep fresh")
 		}
@@ -145,8 +144,8 @@ func TestWinnersWatermarkKeeperHoldsTheSweepInsideTheFreshnessWindow(t *testing.
 // window, so the watermark stays fresh across a route that runs as long as the interval itself.
 func TestWinnersKeeperIntervalLeavesHeadroomInTheWindow(t *testing.T) {
 	t.Parallel()
-	if 2*winnersKeeperInterval > impact.WinnersFreshnessWindow {
-		t.Fatalf("winnersKeeperInterval %s leaves under one interval of headroom in the %s window", winnersKeeperInterval, impact.WinnersFreshnessWindow)
+	if 2*winnersKeeperInterval > winnersFreshnessWindow {
+		t.Fatalf("winnersKeeperInterval %s leaves under one interval of headroom in the %s window", winnersKeeperInterval, winnersFreshnessWindow)
 	}
 }
 

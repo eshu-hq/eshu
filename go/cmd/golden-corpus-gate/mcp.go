@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
 )
 
 // mcpClient invokes MCP tools over the JSON-RPC endpoint POST /mcp/message, which

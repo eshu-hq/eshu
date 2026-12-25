@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/cpubudget"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -22,6 +21,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/poison"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintenance/retention"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
+	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 	sweeporphan "github.com/eshu-hq/eshu/go/internal/storage/cypher/sweep/orphan"
 	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -310,12 +310,12 @@ func loadReducerProjectorDrainGate(
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
-	profile, err := querycontract.ParseQueryProfile(getenv(queryProfileEnv))
+	profile, err := runtimeprofile.ParseQueryProfile(getenv(queryProfileEnv))
 	if err != nil {
 		return false, err
 	}
 	return graphBackend == runtimecfg.GraphBackendNornicDB &&
-		profile == querycontract.ProfileLocalAuthoritative, nil
+		profile == runtimeprofile.ProfileLocalAuthoritative, nil
 }
 
 func loadReducerWorkerCount(getenv func(string) string, graphBackend runtimecfg.GraphBackend) int {

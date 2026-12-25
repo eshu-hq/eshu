@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/query/ask"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
+	ask "github.com/eshu-hq/eshu/go/internal/apicontract/answer"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/packet"
 )
 
 // Compose arranges per-section answer evidence into a deterministic service

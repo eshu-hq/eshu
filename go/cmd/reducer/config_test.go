@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
+	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 )
 
 func TestLoadReducerQueueConfigUsesDefaults(t *testing.T) {
@@ -407,7 +407,7 @@ func TestLoadReducerProjectorDrainGate_NornicDBLocalAuthoritative(t *testing.T) 
 	got, err := loadReducerProjectorDrainGate(func(k string) string {
 		switch k {
 		case queryProfileEnv:
-			return string(query.ProfileLocalAuthoritative)
+			return string(runtimeprofile.ProfileLocalAuthoritative)
 		default:
 			return ""
 		}
@@ -426,7 +426,7 @@ func TestLoadReducerProjectorDrainGate_DisabledForNeo4j(t *testing.T) {
 	got, err := loadReducerProjectorDrainGate(func(k string) string {
 		switch k {
 		case queryProfileEnv:
-			return string(query.ProfileLocalAuthoritative)
+			return string(runtimeprofile.ProfileLocalAuthoritative)
 		default:
 			return ""
 		}

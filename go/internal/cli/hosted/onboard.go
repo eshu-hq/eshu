@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/apicontract/playbook"
 	"github.com/eshu-hq/eshu/go/internal/cli/evidredact"
 	"github.com/eshu-hq/eshu/go/internal/cli/mcpsetup"
-	"github.com/eshu-hq/eshu/go/internal/query/playbook"
 )
 
 // ScopedIsolationLimitation documents, in the artifact itself, the

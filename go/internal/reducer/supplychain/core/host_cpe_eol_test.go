@@ -12,7 +12,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	core "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
@@ -326,16 +325,25 @@ func TestLegacyEndToEndCPEHostSBOMSSMAndEOLSignals(t *testing.T) {
 		if err != nil {
 			t.Fatalf("json.Marshal: %v", err)
 		}
-		decoded, err := impact.DecodeFindingRow("fact-test", "high", payloadBytes)
-		if err != nil {
-			t.Fatalf("DecodeFindingRow: %v", err)
+		var decoded struct {
+			Provenance struct {
+				SubjectKind    string `json:"subject_kind"`
+				SubjectID      string `json:"subject_id"`
+				HostInstanceID string `json:"host_instance_id"`
+				EOLRisk        *struct {
+					Status string `json:"status"`
+				} `json:"eol_risk"`
+			} `json:"provenance"`
 		}
-		if decoded.SubjectKind != f.SubjectKind || decoded.SubjectID != f.SubjectID || decoded.HostInstanceID != f.HostInstanceID {
+		if err := json.Unmarshal(payloadBytes, &decoded); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		if decoded.Provenance.SubjectKind != f.SubjectKind || decoded.Provenance.SubjectID != f.SubjectID || decoded.Provenance.HostInstanceID != f.HostInstanceID {
 			t.Errorf("round-trip host/subject lost: got (%q, %q, %q), want (%q, %q, %q)",
-				decoded.SubjectKind, decoded.SubjectID, decoded.HostInstanceID, f.SubjectKind, f.SubjectID, f.HostInstanceID)
+				decoded.Provenance.SubjectKind, decoded.Provenance.SubjectID, decoded.Provenance.HostInstanceID, f.SubjectKind, f.SubjectID, f.HostInstanceID)
 		}
-		if f.EOLRisk != nil && (decoded.EOLRisk == nil || decoded.EOLRisk.Status != f.EOLRisk.Status) {
-			t.Errorf("round-trip EOLRisk lost: encoded=%+v decoded=%+v", f.EOLRisk, decoded.EOLRisk)
+		if f.EOLRisk != nil && (decoded.Provenance.EOLRisk == nil || decoded.Provenance.EOLRisk.Status != f.EOLRisk.Status) {
+			t.Errorf("round-trip EOLRisk lost: encoded=%+v decoded=%+v", f.EOLRisk, decoded.Provenance.EOLRisk)
 		}
 	}
 

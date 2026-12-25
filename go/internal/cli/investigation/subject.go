@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/packet"
 )
 
 // ParseSubjectFlags turns repeated `key=value` --subject entries into a scope

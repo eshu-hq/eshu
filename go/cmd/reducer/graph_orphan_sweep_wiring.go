@@ -22,7 +22,7 @@ import (
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
 	sweeporphan "github.com/eshu-hq/eshu/go/internal/storage/cypher/sweep/orphan"
@@ -52,7 +52,7 @@ type graphOrphanSweeper struct {
 
 func graphOrphanSweepRunnerFor(
 	executor sourcecypher.Executor,
-	reader querycontract.GraphQuery,
+	reader readport.GraphQuery,
 	leaseManager sharedintent.PartitionLeaseManager,
 	cfg graphOrphanSweepConfig,
 	fingerprints deployableUnitGapPostgres,
@@ -264,7 +264,7 @@ func repositoryRetirementGraphDepsFor(
 	database db.ExecQueryer,
 	edgeWriter *edgewriter.EdgeWriter,
 	executor sourcecypher.Executor,
-	reader querycontract.GraphQuery,
+	reader readport.GraphQuery,
 	graphWriters canonicalGraphWriters,
 	cypherExec reducer.CypherExecutor,
 	semanticExecutor sourcecypher.Executor,

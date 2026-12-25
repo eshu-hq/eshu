@@ -31,7 +31,7 @@ import (
 	"strings"
 	"time"
 
-	resultshape "github.com/eshu-hq/eshu/go/internal/query/resultshape"
+	resultshape "github.com/eshu-hq/eshu/go/internal/apicontract/resultshape"
 )
 
 func main() {
@@ -113,7 +113,7 @@ func parseFlags(args []string) (options, error) {
 	fs.StringVar(&o.diffLeft2, "diff-left2", "", "second-pairing nornicdb capture directory for multi-leg quorum mode (#6782): with -diff-right2, the gate fails only on divergences reproducing across both pairings")
 	fs.StringVar(&o.diffRight2, "diff-right2", "", "second-pairing neo4j capture directory for multi-leg quorum mode (#6782): with -diff-left2, the gate fails only on divergences reproducing across both pairings")
 	fs.IntVar(&o.diffExecutionsAdvisoryMax, "diff-executions-advisory-max", 0, "quorum mode only (#6941): ceiling on the reproduced advisory divergence total (scheduling-noise execution counts or row totals with agreeing results, plus reproduced transient-read and tie-order exclusions); above it the gate adds a required failing nornicdb_vs_neo4j_executions_ceiling finding instead of leaving the total unbounded. 0 (default) disables the ceiling; the existing nornicdb_vs_neo4j_executions advisory finding is unchanged either way")
-	fs.StringVar(&o.coverageManifest, "coverage-manifest", "go/internal/queryplan/testdata/statement-builders.yaml", "path to the checked-in statement builders manifest joined against capture recordings (#6783)")
+	fs.StringVar(&o.coverageManifest, "coverage-manifest", "go/internal/backendconformance/statementmanifest/testdata/statement-builders.yaml", "path to the checked-in statement builders manifest joined against capture recordings (#6783)")
 	fs.StringVar(&o.coverageDirs, "coverage-dirs", "", "comma-separated directories of differential capture recordings to cover, one per leg (recordings merge by backend); read by the statement-coverage and writer-coverage phases")
 	fs.StringVar(&o.deltaReaderStage, "delta-reader-stage", "delta", "delta-readers phase stage (#10022): full asserts every graph.delta_reader_assertions edge on the fixture's base full generation; delta asserts them after the delta generation is active")
 	fs.BoolVar(&o.deltaReaderIgnoreExpectedFailures, "delta-reader-ignore-expected-failures", false, "delta-readers phase (#10022): treat every edge as plainly required, ignoring expected_failure markers, to capture the RED of the open delta-reader defects")

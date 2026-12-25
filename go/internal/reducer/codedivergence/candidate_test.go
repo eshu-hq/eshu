@@ -6,7 +6,7 @@ package codedivergence
 import (
 	"testing"
 
-	querycodedivergence "github.com/eshu-hq/eshu/go/internal/query/codedivergence"
+	querycodedivergence "github.com/eshu-hq/eshu/go/internal/codedivergence"
 )
 
 // shingleSet builds a deterministic shingle set of size n starting at base.

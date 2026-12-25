@@ -13,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
+	openapi "github.com/eshu-hq/eshu/go/internal/apicontract/openapispec"
 	"github.com/eshu-hq/eshu/go/internal/capabilitycatalog"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/query/openapi"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 

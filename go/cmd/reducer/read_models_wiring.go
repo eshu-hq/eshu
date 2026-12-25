@@ -4,7 +4,7 @@
 package main
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	docgraph "github.com/eshu-hq/eshu/go/internal/reducer/documentation/graphmodel"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	incidentfinding "github.com/eshu-hq/eshu/go/internal/reducer/incidentfinding"
@@ -56,7 +56,7 @@ func newWorkItemGraphProjector(database db.ExecQueryer, writers canonicalGraphWr
 // bridge projector: the Postgres finding-key side table, the graph finding
 // index over the canonical reader, and the claimed edge writer. Without a
 // graph reader the bridge stays off.
-func newIncidentFindingProjector(database db.ExecQueryer, writers canonicalGraphWriters, graphReader querycontract.GraphQuery, instruments *telemetry.Instruments) *incidentfinding.Projector {
+func newIncidentFindingProjector(database db.ExecQueryer, writers canonicalGraphWriters, graphReader readport.GraphQuery, instruments *telemetry.Instruments) *incidentfinding.Projector {
 	if graphReader == nil {
 		return nil
 	}

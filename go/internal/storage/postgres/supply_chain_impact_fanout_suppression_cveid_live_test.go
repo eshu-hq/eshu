@@ -4,17 +4,13 @@
 package postgres_test
 
 import (
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/query"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
 // The #10019 acceptance fixture: an OS finding keyed by the UPSTREAM CVE,
@@ -99,31 +95,32 @@ func seedSupHolder(t *testing.T, c *convergence) {
 	fanOutSeedItem(t, c.ctx, c.db, supHolder, "g1")
 }
 
-// seedSupOperatorMutation posts a suppression mutation through the real
-// endpoint and returns its generation without activating it or seeding an
-// item. A repeat post with the same suppression id edits it (a re-scope or
-// a new reason) and mints the next generation.
+// seedSupOperatorMutation upserts a suppression mutation through the durable
+// suppression store and returns its generation without activating it or
+// seeding an item. A repeat upsert with the same suppression id edits it (a
+// re-scope or a new reason) and mints the next generation.
 func seedSupOperatorMutation(t *testing.T, c *convergence, suppressionID, cveID, reason string) string {
 	t.Helper()
-	handler := &query.SupplyChainHandler{SuppressionMutations: query.NewPostgresVulnerabilitySuppressionMutationStore(c.db)}
-	mux := http.NewServeMux()
-	handler.Mount(mux)
-	body := `{"suppression_id":"` + suppressionID + `","justification":"accepted_risk","authored_at":"2026-10-31T11:30:00Z",
-		"reason":` + strconv.Quote(reason) + `,"evidence_ref":"https://registry.example.com/evidence/10019","scope":{"cve_id":"` + cveID + `"}}`
-	req := httptest.NewRequest(http.MethodPost, "/api/v0/supply-chain/impact/suppressions", strings.NewReader(body))
-	req = req.WithContext(query.ContextWithAuthContext(req.Context(), query.AuthContext{
-		Mode: query.AuthModeShared, SubjectClass: "shared_token", SubjectIDHash: "sha256:synthetic-operator", AllScopes: true,
-	}))
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("post cve_id suppression status = %d body = %s", rec.Code, rec.Body.String())
+	authoredAt := time.Date(2026, 10, 31, 11, 30, 0, 0, time.UTC)
+	store := postgres.NewVulnerabilitySuppressionStore(postgres.SQLDB{DB: c.db})
+	result, err := store.Upsert(c.ctx, postgres.VulnerabilitySuppressionMutation{
+		SuppressionID: suppressionID,
+		ObservedAt:    authoredAt,
+		Payload: map[string]any{
+			"suppression_id": suppressionID,
+			"source":         "eshu_policy",
+			"justification":  "accepted_risk",
+			"author":         "shared_token",
+			"authored_at":    authoredAt.Format(time.RFC3339),
+			"reason":         reason,
+			"evidence_ref":   "https://registry.example.com/evidence/10019",
+			"scope":          map[string]any{"cve_id": cveID},
+		},
+	})
+	if err != nil {
+		t.Fatalf("upsert cve_id suppression: %v", err)
 	}
-	var response query.VulnerabilitySuppressionMutationResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
-		t.Fatalf("decode suppression response: %v", err)
-	}
-	return response.GenerationID
+	return result.GenerationID
 }
 
 // seedSupOperatorCVEID creates an accepted_risk suppression scoped by

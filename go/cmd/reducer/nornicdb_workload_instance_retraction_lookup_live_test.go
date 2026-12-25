@@ -59,7 +59,6 @@ import (
 	"time"
 
 	eshugraph "github.com/eshu-hq/eshu/go/internal/graph"
-	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 )
@@ -128,7 +127,7 @@ func TestLiveWorkloadInstanceRetractionLookupAnswerTruth(t *testing.T) {
 	// cmd/reducer's wiring passes to neo4jWorkloadInstanceRetractionLookup
 	// (see main.go's InstanceRetractionLookup wiring) -- no test-only
 	// reimplementation of the read path.
-	reader := query.NewNeo4jReader(driver, database)
+	reader := neo4jSessionRunner{Driver: driver, DatabaseName: database}
 	lookup := neo4jWorkloadInstanceRetractionLookup{reader: reader}
 
 	for _, tc := range []struct {

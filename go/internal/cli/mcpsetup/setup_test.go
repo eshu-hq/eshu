@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/toolcatalog"
 )
 
 const fakeBearerToken = "eshu_live_SUPERSECRET_abc123def456ghi789"

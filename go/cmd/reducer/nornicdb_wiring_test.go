@@ -11,8 +11,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/query"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
+	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -37,7 +37,7 @@ func TestBuildReducerServiceWiresNornicDBProjectorDrainGate(t *testing.T) {
 		case "ESHU_GRAPH_BACKEND":
 			return string(runtimecfg.GraphBackendNornicDB)
 		case queryProfileEnv:
-			return string(query.ProfileLocalAuthoritative)
+			return string(runtimeprofile.ProfileLocalAuthoritative)
 		case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv, repositoryRetirementRunnerEnabledEnv:
 			return "false"
 		default:
@@ -97,7 +97,7 @@ func TestBuildReducerServiceWiresExpectedSourceLocalProjectors(t *testing.T) {
 		case "ESHU_GRAPH_BACKEND":
 			return string(runtimecfg.GraphBackendNornicDB)
 		case queryProfileEnv:
-			return string(query.ProfileLocalAuthoritative)
+			return string(runtimeprofile.ProfileLocalAuthoritative)
 		case reducerExpectedSourceLocalProjectorsEnv:
 			return "878"
 		case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv, repositoryRetirementRunnerEnabledEnv:
@@ -128,7 +128,7 @@ func TestBuildReducerServiceWiresSemanticEntityClaimLimit(t *testing.T) {
 		case "ESHU_GRAPH_BACKEND":
 			return string(runtimecfg.GraphBackendNornicDB)
 		case queryProfileEnv:
-			return string(query.ProfileLocalAuthoritative)
+			return string(runtimeprofile.ProfileLocalAuthoritative)
 		case reducerSemanticEntityClaimLimitEnv:
 			return "4"
 		case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv, repositoryRetirementRunnerEnabledEnv:

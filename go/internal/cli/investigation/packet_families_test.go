@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/packet"
 	"github.com/eshu-hq/eshu/go/internal/cli/investigation"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 )
 
 func TestBuildPacketDeployableUnit(t *testing.T) {

@@ -13,12 +13,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 	advisoryrollup "github.com/eshu-hq/eshu/go/internal/reducer/advisory/rollup"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	pgaccess "github.com/eshu-hq/eshu/go/internal/runtime/postgres"
+	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	pgadvisoryrollup "github.com/eshu-hq/eshu/go/internal/storage/postgres/advisory/rollup"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -256,12 +256,12 @@ func validateReducerMaintenanceConfig(
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
-	profile, err := querycontract.ParseQueryProfile(getenv(queryProfileEnv))
+	profile, err := runtimeprofile.ParseQueryProfile(getenv(queryProfileEnv))
 	if err != nil {
 		return err
 	}
 	switch profile {
-	case querycontract.ProfileLocalLightweight, querycontract.ProfileLocalAuthoritative, querycontract.ProfileLocalFullStack:
+	case runtimeprofile.ProfileLocalLightweight, runtimeprofile.ProfileLocalAuthoritative, runtimeprofile.ProfileLocalFullStack:
 		return nil
 	default:
 		return fmt.Errorf("%s=false requires %s to be set or an explicit local %s profile; unrestricted production reducers must run maintenance",

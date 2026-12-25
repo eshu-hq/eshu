@@ -4,7 +4,7 @@
 package main
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudjoin"
 	"github.com/eshu-hq/eshu/go/internal/reducer/crossscope"
 	"github.com/eshu-hq/eshu/go/internal/reducer/iamcan"
@@ -69,11 +69,11 @@ func iamCanPerformCrossScopeTargetsFor(database db.Queryer) iamcan.CrossScopeTar
 
 // workloadInstanceExistenceFor wires the #6785 USES readiness gate's
 // graph-backed WorkloadInstance existence lookup.
-func workloadInstanceExistenceFor(graphReader querycontract.GraphQuery) workloadinstance.ExistenceLookup {
+func workloadInstanceExistenceFor(graphReader readport.GraphQuery) workloadinstance.ExistenceLookup {
 	return workloadinstance.GraphExistenceLookup{Graph: graphReader}
 }
 
-func provenanceWorkloadsFor(graphReader querycontract.GraphQuery) workloadinstance.ProvenanceWorkloadLookup {
+func provenanceWorkloadsFor(graphReader readport.GraphQuery) workloadinstance.ProvenanceWorkloadLookup {
 	if graphReader == nil {
 		return nil
 	}
@@ -82,7 +82,7 @@ func provenanceWorkloadsFor(graphReader querycontract.GraphQuery) workloadinstan
 
 func provenanceInstanceWriterFor(
 	cypherExec workloadinstance.CypherExecutor,
-	graphReader querycontract.GraphQuery,
+	graphReader readport.GraphQuery,
 ) workloadinstance.ProvenanceInstanceWriter {
 	if cypherExec == nil {
 		return nil

@@ -4,8 +4,8 @@
 package answerquality
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/query/evidence"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/evidence"
 	"github.com/eshu-hq/eshu/go/internal/serviceintel"
 )
 

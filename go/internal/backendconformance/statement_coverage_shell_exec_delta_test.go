@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/queryplan"
+	queryplan "github.com/eshu-hq/eshu/go/internal/backendconformance/statementmanifest"
 )
 
 // shellExecReadCallsite is the builder identity the coverage gate records
@@ -34,7 +34,7 @@ RETURN DISTINCT target.uid AS key`
 func TestStatementCoverageShellExecDeltaKeysExempt(t *testing.T) {
 	t.Parallel()
 
-	manifest, err := queryplan.LoadBuilderManifest("../queryplan/testdata/statement-builders.yaml")
+	manifest, err := queryplan.LoadBuilderManifest("statementmanifest/testdata/statement-builders.yaml")
 	if err != nil {
 		t.Fatalf("LoadBuilderManifest() error = %v", err)
 	}

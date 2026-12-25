@@ -20,9 +20,17 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/repository"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
+
+const repositoryDependencyRelationshipSQLList = "\t\t'DEPENDS_ON',\n" +
+	"\t\t'USES_MODULE',\n" +
+	"\t\t'DEPLOYS_FROM',\n" +
+	"\t\t'DISCOVERS_CONFIG_IN',\n" +
+	"\t\t'PROVISIONS_DEPENDENCY_FOR',\n" +
+	"\t\t'READS_CONFIG_FROM',\n" +
+	"\t\t'RUNS_ON',\n" +
+	"\t\t'CORRELATES_DEPLOYABLE_UNIT'"
 
 const relationshipGenerationsActiveIndexName = "relationship_generations_active_generation_idx"
 
@@ -259,7 +267,7 @@ type relGenReaderCase struct {
 }
 
 func relGenActiveReaderCases() []relGenReaderCase {
-	depTypes := repository.RepositoryDependencyRelationshipSQLList()
+	depTypes := repositoryDependencyRelationshipSQLList
 	return []relGenReaderCase{
 		{
 			name: "dep_count_hub",

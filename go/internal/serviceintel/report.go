@@ -4,10 +4,10 @@
 package serviceintel
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/query/ask"
-	"github.com/eshu-hq/eshu/go/internal/query/evidence"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
+	ask "github.com/eshu-hq/eshu/go/internal/apicontract/answer"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/evidence"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/packet"
 )
 
 // ReportSchema is the wire schema identifier for a service intelligence report.
@@ -172,7 +172,7 @@ type Report struct {
 	// report never reads as complete while sections are missing.
 	Partial bool `json:"partial"`
 	// TruthClass is the identity section's truth class, copied not reclassified.
-	TruthClass ask.AnswerTruthClass `json:"truth_class"`
+	TruthClass querycontract.AnswerTruthClass `json:"truth_class"`
 	// Truth is a copy of the identity section's TruthEnvelope, or nil when the
 	// identity anchor is unsupported.
 	Truth *querycontract.TruthEnvelope `json:"truth,omitempty"`

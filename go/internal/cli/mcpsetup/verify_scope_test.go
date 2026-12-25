@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/toolcatalog"
 )
 
 // TestVerificationToolCountNamesItsScope proves the tools-visible detail says

@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/query/evidence"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/answer"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/answer"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/evidence"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/packet"
 	"github.com/eshu-hq/eshu/go/internal/serviceintel"
 )
 

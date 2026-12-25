@@ -6,8 +6,8 @@ package reportbundle
 import (
 	"encoding/json"
 
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 // SchemaVersion is the stable schema identifier for wrong-answer report

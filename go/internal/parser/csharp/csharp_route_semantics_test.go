@@ -121,3 +121,25 @@ static string Dynamic() => "skip";
 		{"method": "PATCH", "path": "/sync", "handler": "Sync"},
 	})
 }
+
+func TestDefaultEngineParsePathCSharpComprehensiveFixtureRoutes(t *testing.T) {
+	t.Parallel()
+
+	repoRoot := filepath.Join("..", "..", "..", "..", "tests", "fixtures", "ecosystems", "csharp_comprehensive")
+	filePath := filepath.Join(repoRoot, "routes", "OrdersController.cs")
+
+	engine, err := parser.DefaultEngine()
+	if err != nil {
+		t.Fatalf("DefaultEngine() error = %v, want nil", err)
+	}
+
+	got, err := engine.ParsePath(repoRoot, filePath, false, parser.Options{})
+	if err != nil {
+		t.Fatalf("ParsePath(%q) error = %v, want nil", filePath, err)
+	}
+
+	parsertest.AssertFrameworksEqual(t, got, "aspnet")
+	parsertest.AssertNestedRouteEntriesEqual(t, got, "aspnet", []map[string]string{
+		{"method": "GET", "path": "/api/orders/{id}", "handler": "OrdersController.Get"},
+	})
+}

@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
 )
 
 // TestBundle_SchemaRoundTrip proves the wrong_answer_report.v1 schema is

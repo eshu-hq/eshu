@@ -6,10 +6,7 @@ package postgres_test
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -18,7 +15,6 @@ import (
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/supply/chain"
-	"github.com/eshu-hq/eshu/go/internal/query"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
@@ -125,28 +121,27 @@ func (c *convergence) seedHolder() {
 }
 
 // seedOperator creates an accepted_risk suppression for the advisory through the
-// real mutation endpoint, which writes the operator scope's generation.
+// Postgres suppression store, which writes the operator scope's generation.
 func (c *convergence) seedOperator() {
-	handler := &query.SupplyChainHandler{SuppressionMutations: query.NewPostgresVulnerabilitySuppressionMutationStore(c.db)}
-	mux := http.NewServeMux()
-	handler.Mount(mux)
-	body := `{"suppression_id":"suppression-9695","justification":"accepted_risk","authored_at":"2026-10-31T11:30:00Z",
-		"reason":"compensating control","evidence_ref":"https://registry.example.com/evidence/9695","scope":{"advisory_id":"` + convergenceCVE + `"}}`
-	req := httptest.NewRequest(http.MethodPost, "/api/v0/supply-chain/impact/suppressions", strings.NewReader(body))
-	req = req.WithContext(query.ContextWithAuthContext(req.Context(), query.AuthContext{
-		Mode: query.AuthModeShared, SubjectClass: "shared_token", SubjectIDHash: "sha256:synthetic-operator", AllScopes: true,
-	}))
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		c.t.Fatalf("create suppression status = %d body = %s", rec.Code, rec.Body.String())
+	store := postgres.NewVulnerabilitySuppressionStore(postgres.SQLDB{DB: c.db})
+	authoredAt := time.Date(2026, 10, 31, 11, 30, 0, 0, time.UTC)
+	result, err := store.Upsert(c.ctx, postgres.VulnerabilitySuppressionMutation{
+		SuppressionID: "suppression-9695",
+		ObservedAt:    authoredAt,
+		Payload: map[string]any{
+			"suppression_id": "suppression-9695",
+			"justification":  "accepted_risk",
+			"authored_at":    authoredAt.Format(time.RFC3339),
+			"reason":         "compensating control",
+			"evidence_ref":   "https://registry.example.com/evidence/9695",
+			"scope":          map[string]any{"advisory_id": convergenceCVE},
+		},
+	})
+	if err != nil {
+		c.t.Fatalf("create suppression: %v", err)
 	}
-	var response query.VulnerabilitySuppressionMutationResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
-		c.t.Fatalf("decode suppression response: %v", err)
-	}
-	activateAdvisorySuppressionGeneration(c.t, c.ctx, c.db, response.GenerationID)
-	fanOutSeedItemAt(c.t, c.ctx, c.db, convergenceOperator, response.GenerationID)
+	activateAdvisorySuppressionGeneration(c.t, c.ctx, c.db, result.GenerationID)
+	fanOutSeedItemAt(c.t, c.ctx, c.db, convergenceOperator, result.GenerationID)
 }
 
 // drain plays the reducer worker until the queue has nothing claimable. A
@@ -263,18 +258,29 @@ func (c *convergence) winnerState() string {
 	if err := (postgres.SupplyChainImpactWinnersStore{DB: postgres.SQLDB{DB: c.db}}).RebuildAllWinners(c.ctx); err != nil {
 		c.t.Fatalf("rebuild winners: %v", err)
 	}
-	store := query.NewPostgresSupplyChainImpactFindingStoreWithReadModel(c.db, true)
-	rows, err := store.ListSupplyChainImpactFindings(c.ctx, query.SupplyChainImpactFindingFilter{CVEID: convergenceCVE, IncludeSuppressed: true, Limit: 10})
+	rows, err := c.db.QueryContext(c.ctx, `SELECT suppression_state FROM supply_chain_impact_canonical_winners WHERE cve_id = $1`, convergenceCVE)
 	if err != nil {
-		c.t.Fatalf("list findings: %v", err)
+		c.t.Fatalf("list winners: %v", err)
 	}
-	if len(rows) != 1 {
-		c.t.Fatalf("winners = %d rows, want exactly one canonical finding", len(rows))
+	defer func() { _ = rows.Close() }()
+	var states []string
+	for rows.Next() {
+		var state string
+		if err := rows.Scan(&state); err != nil {
+			c.t.Fatal(err)
+		}
+		states = append(states, state)
 	}
-	if rows[0].Suppression == nil {
+	if err := rows.Err(); err != nil {
+		c.t.Fatal(err)
+	}
+	if len(states) != 1 {
+		c.t.Fatalf("winners = %d rows, want exactly one canonical finding", len(states))
+	}
+	if states[0] == "" {
 		return "active"
 	}
-	return rows[0].Suppression.State
+	return states[0]
 }
 
 func (c *convergence) wantCopies(want map[string]string) {

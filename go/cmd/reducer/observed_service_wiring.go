@@ -16,7 +16,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/clock"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/reducer/maintgate"
@@ -52,7 +52,7 @@ func buildObservedReducerService(
 	neo4jExecutor sourcecypher.Executor,
 	cypherExecutor reducer.CypherExecutor,
 	neo4jReader node.CypherReader,
-	graphReader querycontract.GraphQuery,
+	graphReader readport.GraphQuery,
 	getenv func(string) string,
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,

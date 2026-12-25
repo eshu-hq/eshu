@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/cicdrun"
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
@@ -64,7 +64,7 @@ type TaintLedger interface {
 type Deps struct {
 	EdgeWriter         *edgewriter.EdgeWriter
 	Executor           sourcecypher.Executor
-	Reader             querycontract.GraphQuery
+	Reader             readport.GraphQuery
 	SemanticWriter     semantic.EntityWriter
 	TaintWriter        *edgewriter.CodeTaintEvidenceWriter
 	TaintLedger        TaintLedger

@@ -9,7 +9,7 @@ import (
 	"sync"
 
 	"github.com/eshu-hq/eshu/go/internal/backendconformance"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	internalruntime "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
@@ -120,7 +120,7 @@ func (s *Session) ReaderIfConfigured(inner backendconformance.GraphQuery) backen
 	if s == nil {
 		return inner
 	}
-	if configured, ok := inner.(querycontract.GraphConfiguredReader); ok && !configured.GraphConfigured() {
+	if configured, ok := inner.(readport.GraphConfiguredReader); ok && !configured.GraphConfigured() {
 		return inner
 	}
 	return s.Reader(inner)

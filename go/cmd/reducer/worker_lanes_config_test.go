@@ -11,10 +11,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	worker "github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
+	runtimeprofile "github.com/eshu-hq/eshu/go/internal/runtime/profile"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -83,7 +83,7 @@ func TestBuildReducerServiceRejectsInvalidMaintenanceOnlyConfigurations(t *testi
 			env: map[string]string{
 				reducerWorkersEnv:            "0",
 				reducerMaintenanceEnabledEnv: "false",
-				queryProfileEnv:              string(query.ProfileProduction),
+				queryProfileEnv:              string(runtimeprofile.ProfileProduction),
 			},
 			wantContains: []string{reducerWorkersEnv, reducerMaintenanceEnabledEnv},
 		},
@@ -92,7 +92,7 @@ func TestBuildReducerServiceRejectsInvalidMaintenanceOnlyConfigurations(t *testi
 			env: map[string]string{
 				reducerWorkersEnv:            "0",
 				reducerMaintenanceEnabledEnv: "false",
-				queryProfileEnv:              string(query.ProfileLocalAuthoritative),
+				queryProfileEnv:              string(runtimeprofile.ProfileLocalAuthoritative),
 			},
 			wantContains: []string{reducerWorkersEnv, reducerMaintenanceEnabledEnv},
 		},
@@ -162,7 +162,7 @@ func TestCanonicalWorkerLanesParseAndWireWithoutMaintenance(t *testing.T) {
 				supplyChainImpactWinnersEnabledEnv: "false",
 				advisoryCatalogRollupEnabledEnv:    "false",
 				"ESHU_SECRET_LINES_REPAIR_ENABLED": "false",
-				queryProfileEnv:                    string(query.ProfileProduction),
+				queryProfileEnv:                    string(runtimeprofile.ProfileProduction),
 			}
 			getenv := func(key string) string { return env[key] }
 

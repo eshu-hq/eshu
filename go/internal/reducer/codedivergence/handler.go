@@ -12,7 +12,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	querycodedivergence "github.com/eshu-hq/eshu/go/internal/query/codedivergence"
+	querycodedivergence "github.com/eshu-hq/eshu/go/internal/codedivergence"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )

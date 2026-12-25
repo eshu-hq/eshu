@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	"github.com/eshu-hq/eshu/go/internal/goldengate"
 )
 
@@ -65,7 +64,7 @@ func TestFactStoreReadDeltaUnionActiveOverCapLive(t *testing.T) {
 
 	store := NewFactStore(SQLDB{DB: db})
 	snapshot, err := store.ReadDeltaUnionActive(ctx, []string{"scope-live-1"})
-	var overCap *apilibadmin.DeltaUnionCapError
+	var overCap *goldengate.DeltaUnionCapError
 	if !errors.As(err, &overCap) {
 		t.Fatalf("ReadDeltaUnionActive() error = %v, want *DeltaUnionCapError", err)
 	}
@@ -99,7 +98,7 @@ func openDeltaUnionScopeCapLiveDB(t *testing.T) (context.Context, *sql.DB) {
 // PostgreSQL 18: 2000 active scopes (1999 full-active + tail delta-active
 // scope-2000) succeeds without truncating scope-2000, and adding a 2001st
 // active scope (scope-0000, which previously pushed scope-2000 off LIMIT 2000)
-// fails closed with *apilibadmin.DeltaUnionCapError (Unit: "scopes",
+// fails closed with *goldengate.DeltaUnionCapError (Unit: "scopes",
 // AtLeast: true).
 func TestFactStoreReadDeltaUnionActiveScopeCapLive(t *testing.T) {
 	ctx, sqlDB := openDeltaUnionScopeCapLiveDB(t)
@@ -182,7 +181,7 @@ func TestFactStoreReadDeltaUnionActiveScopeCapLive(t *testing.T) {
 	}
 
 	overSnapshot, err := store.ReadDeltaUnionActive(ctx, nil)
-	var overCap *apilibadmin.DeltaUnionCapError
+	var overCap *goldengate.DeltaUnionCapError
 	if !errors.As(err, &overCap) {
 		t.Fatalf("ReadDeltaUnionActive() at 2001 scopes error = %v, want *DeltaUnionCapError", err)
 	}

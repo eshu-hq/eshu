@@ -13,8 +13,8 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/eshu-hq/eshu/go/internal/backendconformance"
+	queryplan "github.com/eshu-hq/eshu/go/internal/backendconformance/statementmanifest"
 	"github.com/eshu-hq/eshu/go/internal/graph/capture"
-	"github.com/eshu-hq/eshu/go/internal/queryplan"
 )
 
 // writeCoverageManifest records a two-builder manifest: one templated

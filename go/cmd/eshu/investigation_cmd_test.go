@@ -11,12 +11,12 @@ import (
 	"strings"
 	"testing"
 
+	query "github.com/eshu-hq/eshu/go/internal/apicontract"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/packet"
 	"github.com/eshu-hq/eshu/go/internal/cli/investigation"
-	"github.com/eshu-hq/eshu/go/internal/query"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/packet"
 )
 
-func runInvestigationExportCmd(t *testing.T, args []string, fetch func(investigation.Client, query.SupplyChainImpactExplanationFilter) (investigation.SupplyChainExplainEnvelope, error)) (string, error) {
+func runInvestigationExportCmd(t *testing.T, args []string, fetch func(investigation.Client, packet.ExplanationFilter) (investigation.SupplyChainExplainEnvelope, error)) (string, error) {
 	t.Helper()
 	prev := investigationExportDepsValue
 	investigationExportDepsValue = investigation.Deps{FetchSupplyChainExplain: fetch}
@@ -48,14 +48,14 @@ func explainTruthEnvelope() *query.TruthEnvelope {
 	}
 }
 
-func completeSupplyChainExplainResult() query.SupplyChainImpactExplanationResult {
-	return query.SupplyChainImpactExplanationResult{
+func completeSupplyChainExplainResult() packet.ExplanationResult {
+	return packet.ExplanationResult{
 		Outcome: "finding_explained",
-		Input: query.SupplyChainImpactExplanationFilter{
+		Input: packet.ExplanationFilter{
 			AdvisoryID: "GHSA-aaaa-bbbb-cccc",
 			PackageID:  "pkg:golang/example.com/vuln",
 		},
-		Finding: &query.SupplyChainImpactFindingResult{
+		Finding: &packet.FindingResult{
 			FindingID:       "finding-1",
 			AdvisoryID:      "GHSA-aaaa-bbbb-cccc",
 			PackageName:     "example.com/vuln",
@@ -64,21 +64,21 @@ func completeSupplyChainExplainResult() query.SupplyChainImpactExplanationResult
 			ServiceIDs:      []string{"service:checkout"},
 			EvidenceFactIDs: []string{"fact-advisory"},
 		},
-		Path: []query.SupplyChainImpactPathHop{
+		Path: []packet.PathHop{
 			{Hop: "advisory", Status: "present", EvidenceFactIDs: []string{"fact-advisory"}},
 			{Hop: "service", Status: "present"},
 		},
-		Evidence: []query.SupplyChainImpactEvidenceFactSummary{
+		Evidence: []packet.EvidenceFactSummary{
 			{FactID: "fact-advisory", FactKind: "vulnerability_advisory", SourceSystem: "osv"},
 		},
-		Freshness: query.SupplyChainImpactExplanationFreshness{State: "fresh", LatestObservedAt: "2026-06-18T00:00:00Z"},
+		Freshness: packet.ExplanationFreshness{State: "fresh", LatestObservedAt: "2026-06-18T00:00:00Z"},
 	}
 }
 
 func TestInvestigationExportSupplyChainJSON(t *testing.T) {
 	out, err := runInvestigationExportCmd(t,
 		[]string{"--family", "supply_chain_impact", "--subject", "advisory_id=GHSA-aaaa-bbbb-cccc", "--subject", "package_id=pkg:golang/example.com/vuln", "--format", "json"},
-		func(investigation.Client, query.SupplyChainImpactExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
+		func(investigation.Client, packet.ExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
 			return explainEnvelopeFromComplete(), nil
 		})
 	if err != nil {
@@ -100,10 +100,10 @@ func TestInvestigationExportSupplyChainJSON(t *testing.T) {
 }
 
 func TestInvestigationExportPassesSubjectToFilter(t *testing.T) {
-	var gotFilter query.SupplyChainImpactExplanationFilter
+	var gotFilter packet.ExplanationFilter
 	_, err := runInvestigationExportCmd(t,
 		[]string{"--family", "supply_chain_impact", "--subject", "advisory_id=GHSA-x", "--subject", "package_id=pkg:npm/y"},
-		func(_ investigation.Client, filter query.SupplyChainImpactExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
+		func(_ investigation.Client, filter packet.ExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
 			gotFilter = filter
 			return explainEnvelopeFromComplete(), nil
 		})
@@ -118,7 +118,7 @@ func TestInvestigationExportPassesSubjectToFilter(t *testing.T) {
 func TestInvestigationExportUnknownFamilyRefuses(t *testing.T) {
 	out, err := runInvestigationExportCmd(t,
 		[]string{"--family", "not_a_family", "--subject", "x=y", "--format", "json"},
-		func(investigation.Client, query.SupplyChainImpactExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
+		func(investigation.Client, packet.ExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
 			t.Fatal("fetch should not be called for an unknown family")
 			return investigation.SupplyChainExplainEnvelope{}, nil
 		})
@@ -137,7 +137,7 @@ func TestInvestigationExportUnknownFamilyRefuses(t *testing.T) {
 func TestInvestigationExportMissingScopeRefuses(t *testing.T) {
 	out, err := runInvestigationExportCmd(t,
 		[]string{"--family", "supply_chain_impact", "--subject", "advisory_id=GHSA-x", "--format", "json"},
-		func(investigation.Client, query.SupplyChainImpactExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
+		func(investigation.Client, packet.ExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
 			t.Fatal("fetch should not be called when scope is incomplete")
 			return investigation.SupplyChainExplainEnvelope{}, nil
 		})
@@ -156,7 +156,7 @@ func TestInvestigationExportMissingScopeRefuses(t *testing.T) {
 func TestInvestigationExportErrorEnvelopeRefuses(t *testing.T) {
 	out, err := runInvestigationExportCmd(t,
 		[]string{"--family", "supply_chain_impact", "--subject", "advisory_id=GHSA-x", "--subject", "package_id=pkg:npm/y", "--format", "json"},
-		func(investigation.Client, query.SupplyChainImpactExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
+		func(investigation.Client, packet.ExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
 			return investigation.SupplyChainExplainEnvelope{Error: &query.ErrorEnvelope{Code: query.ErrorCodeNotFound, Message: "no finding"}}, nil
 		})
 	if err != nil {
@@ -176,7 +176,7 @@ func TestInvestigationExportWritesFile(t *testing.T) {
 	path := filepath.Join(dir, "packet.md")
 	_, err := runInvestigationExportCmd(t,
 		[]string{"--family", "supply_chain_impact", "--subject", "advisory_id=GHSA-x", "--subject", "package_id=pkg:npm/y", "--format", "md", "--out", path},
-		func(investigation.Client, query.SupplyChainImpactExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
+		func(investigation.Client, packet.ExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
 			return explainEnvelopeFromComplete(), nil
 		})
 	if err != nil {
@@ -202,7 +202,7 @@ func TestInvestigationExportMaxSourceFactsWired(t *testing.T) {
 	// The explain result carries 3 evidence facts; --max-source-facts 1 must cap
 	// the packet's source-facts layer to 1 and mark it truncated.
 	envelope := explainEnvelopeFromComplete()
-	envelope.Data.Evidence = []query.SupplyChainImpactEvidenceFactSummary{
+	envelope.Data.Evidence = []packet.EvidenceFactSummary{
 		{FactID: "fact-1", FactKind: "k"},
 		{FactID: "fact-2", FactKind: "k"},
 		{FactID: "fact-3", FactKind: "k"},
@@ -210,7 +210,7 @@ func TestInvestigationExportMaxSourceFactsWired(t *testing.T) {
 	envelope.Data.Finding.EvidenceFactIDs = nil
 	out, err := runInvestigationExportCmd(t,
 		[]string{"--family", "supply_chain_impact", "--subject", "advisory_id=GHSA-x", "--subject", "package_id=pkg:npm/y", "--format", "json", "--max-source-facts", "1"},
-		func(investigation.Client, query.SupplyChainImpactExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
+		func(investigation.Client, packet.ExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
 			return envelope, nil
 		})
 	if err != nil {
@@ -231,7 +231,7 @@ func TestInvestigationExportMaxSourceFactsWired(t *testing.T) {
 func TestInvestigationExportUnsupportedProfileRefuses(t *testing.T) {
 	out, err := runInvestigationExportCmd(t,
 		[]string{"--family", "supply_chain_impact", "--subject", "advisory_id=GHSA-x", "--subject", "package_id=pkg:npm/y", "--format", "json"},
-		func(investigation.Client, query.SupplyChainImpactExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
+		func(investigation.Client, packet.ExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
 			return investigation.SupplyChainExplainEnvelope{}, &apiHTTPError{StatusCode: 501, Body: "unsupported_capability"}
 		})
 	if err != nil {
@@ -254,7 +254,7 @@ func TestInvestigationExportChmodsExistingFile(t *testing.T) {
 	}
 	_, err := runInvestigationExportCmd(t,
 		[]string{"--family", "supply_chain_impact", "--subject", "advisory_id=GHSA-x", "--subject", "package_id=pkg:npm/y", "--format", "json", "--out", path},
-		func(investigation.Client, query.SupplyChainImpactExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
+		func(investigation.Client, packet.ExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
 			return explainEnvelopeFromComplete(), nil
 		})
 	if err != nil {
@@ -272,7 +272,7 @@ func TestInvestigationExportChmodsExistingFile(t *testing.T) {
 func TestInvestigationExportAcceptsRemoteFlags(t *testing.T) {
 	_, err := runInvestigationExportCmd(t,
 		[]string{"--family", "supply_chain_impact", "--subject", "advisory_id=GHSA-x", "--subject", "package_id=pkg:npm/y", "--service-url", "http://example:8080", "--api-key", "k", "--format", "json"},
-		func(investigation.Client, query.SupplyChainImpactExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
+		func(investigation.Client, packet.ExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
 			return explainEnvelopeFromComplete(), nil
 		})
 	if err != nil {
@@ -283,7 +283,7 @@ func TestInvestigationExportAcceptsRemoteFlags(t *testing.T) {
 func TestInvestigationExportRejectsBadSubject(t *testing.T) {
 	_, err := runInvestigationExportCmd(t,
 		[]string{"--family", "supply_chain_impact", "--subject", "noequals", "--format", "json"},
-		func(investigation.Client, query.SupplyChainImpactExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
+		func(investigation.Client, packet.ExplanationFilter) (investigation.SupplyChainExplainEnvelope, error) {
 			return explainEnvelopeFromComplete(), nil
 		})
 	if err == nil {

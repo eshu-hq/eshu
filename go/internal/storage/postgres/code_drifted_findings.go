@@ -9,7 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
 	reducerderivedv1 "github.com/eshu-hq/eshu-sdk/factschema/reducerderived/v1"
-	"github.com/eshu-hq/eshu/go/internal/query/codedivergence"
+	"github.com/eshu-hq/eshu/go/internal/codedivergence"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"

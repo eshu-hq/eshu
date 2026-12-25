@@ -78,12 +78,6 @@ func TestReducerContentionPostgresProofsRunInTheReducerContentionGate(t *testing
 		t.Fatalf("%s no longer names this live-proof enrollment guard; update the guard reference in lockstep", workflowPath)
 	}
 
-	// #6794: the story target-support semantics proof lives in internal/query
-	// and runs as its own step of this gate, against the same Postgres.
-	if !bytes.Contains(workflow, []byte("go test ./internal/query/ -run '^TestServiceStoryTargetSupportSQLSemanticsLive$'")) {
-		t.Fatalf("%s no longer runs TestServiceStoryTargetSupportSQLSemanticsLive against Postgres", workflowPath)
-	}
-
 	// #11252: the storage/postgres suite runs as two jobs plus the stress step,
 	// so enrollment holds by union over every step that runs the package.
 	runFilter := "(?:" + strings.Join(reducerContentionGateRunFilters(t, string(workflow)), ")|(?:") + ")"

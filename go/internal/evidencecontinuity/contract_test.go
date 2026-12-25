@@ -51,6 +51,31 @@ func TestValidatorRejectsMissingDomainAndProofs(t *testing.T) {
 	mustContainFinding(t, findings, "missing_negative_proof", "inaccessible_evidence")
 }
 
+func TestSatelliteProofRefValidation(t *testing.T) {
+	t.Parallel()
+	valid := []string{
+		"satellite:eshu-hq/eshu-api:go test ./internal/query -run '^(TestFoo)$' -count=1",
+		"satellite:eshu-hq/eshu-api:go test ./internal/query/impact -run '^(TestA|TestB)$' -count=1",
+	}
+	for _, ref := range valid {
+		if !proofLike(ref) {
+			t.Errorf("proofLike(%q) = false, want true", ref)
+		}
+	}
+	invalid := []string{
+		"satellite:",
+		"satellite:eshu-api:go test ./internal/query -run '^(TestFoo)$' -count=1",
+		"satellite:eshu-hq/eshu-api:see README",
+		"satellite:eshu-hq/eshu-api:go test ./internal/query",
+		"satellite:eshu-hq/eshu-api:go test ./internal/query -run 'Test.*' -count=1",
+	}
+	for _, ref := range invalid {
+		if proofLike(ref) {
+			t.Errorf("proofLike(%q) = true, want false", ref)
+		}
+	}
+}
+
 func TestValidatorChecksReferencedSurfaces(t *testing.T) {
 	contract := Contract{
 		Version: "v1",

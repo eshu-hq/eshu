@@ -43,8 +43,8 @@ func TestLoadAgainstRealReducer(t *testing.T) {
 		t.Fatalf("Load() error = %v", err)
 	}
 
-	if len(manifest.Kinds) != 186 {
-		t.Fatalf("len(manifest.Kinds) = %d, want 186 (185 prior + security_alert.scanning_coverage, #13065); got %+v", len(manifest.Kinds), manifest.Kinds)
+	if len(manifest.Kinds) != 174 {
+		t.Fatalf("len(manifest.Kinds) = %d, want 174 (after retiring query-only decoders in #13261); got %+v", len(manifest.Kinds), manifest.Kinds)
 	}
 
 	var awsResource *KindManifest
@@ -208,8 +208,8 @@ func TestGateAgainstRealReducerAndSchemas(t *testing.T) {
 	if len(violations) != 0 {
 		t.Fatalf("Gate() found %d violation(s) against the real repository state, want 0:\n%s", len(violations), violationsString(violations))
 	}
-	if len(manifest.Kinds) != 186 {
-		t.Fatalf("len(manifest.Kinds) = %d, want 186", len(manifest.Kinds))
+	if len(manifest.Kinds) != 174 {
+		t.Fatalf("len(manifest.Kinds) = %d, want 174", len(manifest.Kinds))
 	}
 }
 
@@ -252,8 +252,8 @@ func TestGateCoversIncidentFamily(t *testing.T) {
 	if applied == nil {
 		t.Fatalf("%s not in manifest — the factschema_decode*.go glob is not picking up the incident decode wrappers, so the gate covers nothing for incident", wiredKind)
 	}
-	if applied.DecodeFunc != "decodeIncidentRoutingAppliedPagerDutyResource" {
-		t.Errorf("DecodeFunc = %q, want decodeIncidentRoutingAppliedPagerDutyResource", applied.DecodeFunc)
+	if applied.DecodeFunc != "DecodeIncidentRoutingAppliedPagerDutyResource" {
+		t.Errorf("DecodeFunc = %q, want DecodeIncidentRoutingAppliedPagerDutyResource", applied.DecodeFunc)
 	}
 
 	// Positive coverage: the handler's real field reads are captured.

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/apicontract/toolcatalog"
 	"github.com/eshu-hq/eshu/go/internal/cli/mcpsetup"
-	"github.com/eshu-hq/eshu/go/internal/query/toolcatalog"
 )
 
 // fakeBearerToken mirrors the credential-shaped literal go/cmd/eshu's MCP setup

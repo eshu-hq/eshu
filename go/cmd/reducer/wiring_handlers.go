@@ -16,7 +16,7 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	"github.com/eshu-hq/eshu/go/internal/graph/readport"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/awscloud"
 	tfstatecloud "github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate"
@@ -428,7 +428,7 @@ func buildReducerCodeEvidenceHandlers(
 	database db.ExecQueryer,
 	factStore postgres.FactStore,
 	graphWriters canonicalGraphWriters,
-	graphReader querycontract.GraphQuery,
+	graphReader readport.GraphQuery,
 	logger *slog.Logger,
 ) reducer.CodeEvidenceHandlers {
 	functionSummaryStore := postgres.NewFunctionSummaryStore(database)
@@ -474,7 +474,7 @@ func buildReducerCodeEvidenceHandlers(
 // (cross_scope_readiness_wiring.go).
 func buildReducerCrossScopeHandlers(
 	database db.ExecQueryer,
-	graphReader querycontract.GraphQuery,
+	graphReader readport.GraphQuery,
 	cypherExec reducer.CypherExecutor,
 	logger *slog.Logger,
 ) reducer.CrossScopeHandlers {

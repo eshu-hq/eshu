@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/query/playbook"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/playbook"
 )
 
 // TestDemoFirstAnswers is the failing-test-first referential-integrity oracle

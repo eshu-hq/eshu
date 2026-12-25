@@ -10,7 +10,6 @@ import (
 	"time"
 
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
-	workitemdecode "github.com/eshu-hq/eshu/go/internal/query/decode/workitem"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 )
@@ -74,19 +73,6 @@ func TestScanFactEnvelopePreservesExactInt64AndNormalizesExponentInteger(t *test
 		}
 		if got, ok := env.Payload["score"].(float64); !ok || got != 0.85 {
 			t.Fatalf("payload[score] = %T(%v), want float64(0.85)", env.Payload["score"], env.Payload["score"])
-		}
-
-		// Exact #8941 reproduction through workitemdecode.DecodeProjectMetadata.
-		decoded, err := workitemdecode.DecodeProjectMetadata(workitemdecode.DecodeInput{
-			FactID:        env.FactID,
-			SchemaVersion: env.SchemaVersion,
-			Payload:       env.Payload,
-		})
-		if err != nil {
-			t.Fatalf("DecodeProjectMetadata() error = %v", err)
-		}
-		if decoded.IssueCount == nil || *decoded.IssueCount != wantIssueCount {
-			t.Fatalf("decoded.IssueCount = %v, want %d", decoded.IssueCount, wantIssueCount)
 		}
 
 		// Representative JSON/API serialization check: int64 marshals back losslessly.

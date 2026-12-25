@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	queryimpact "github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factwrite"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -174,22 +173,35 @@ FROM generate_series(1, 500) AS i`, b.scope, b.gen, b.repo, b.prefix); err != ni
 		t.Fatalf("verify slice plan regression:\n%s", verifyPlan)
 	}
 
-	// Helper: assert bidirectional EXCEPT ALL = 0/0 between supports and winners queries.
+	// Helper: assert bidirectional EXCEPT ALL = 0/0 between supports and winners tables
+	// under the same tenant owner_scope_id / repository_id / scope_id filter.
 	assertBidirectionalExceptAllZero := func(phase string, allowedRepos, allowedScopes []string) {
 		t.Helper()
-		now := time.Now().UTC()
-		args := []any{
-			facts.ReducerSupplyChainImpactFindingFactKind,
-			"", "", "", "", "affected_exact", "", "", "", "", "",
-			"", "", "", 0, "", "", "priority_score_desc", 50, "", false,
-			array.Of(allowedRepos), array.Of(allowedScopes), now,
-			false, "", "", "", "", array.Of([]string{}),
-			// $31/$32: KEV and reachability filters (#12350); empty = unfiltered.
-			"", "",
-		}
-		// Wrap both production queries in bidirectional EXCEPT ALL over (finding_id, source_confidence, payload::text).
-		suppQ := `SELECT finding_id, source_confidence, payload::text FROM (` + queryimpact.ListFindingsFromSupportsQuery + `) AS s`
-		winQ := `SELECT finding_id, source_confidence, payload::text FROM (` + queryimpact.ListFindingsFromWinnersQuery + `) AS w`
+		args := []any{array.Of(allowedRepos), array.Of(allowedScopes)}
+		suppQ := `
+SELECT DISTINCT ON (s.canonical_key) s.finding_id, s.source_confidence, s.payload::text
+FROM supply_chain_impact_finding_supports s
+JOIN ingestion_scopes sc ON sc.scope_id = s.scope_id AND sc.active_generation_id = s.generation_id
+WHERE s.impact_status = 'affected_exact'
+  AND (
+    (s.owner_scope_id <> '' AND s.owner_scope_id = ANY($2::text[]))
+    OR (s.owner_scope_id = '' AND (
+      (s.repository_id <> '' AND s.repository_id = ANY($1::text[]))
+      OR s.scope_id = ANY($2::text[])
+    ))
+  )
+ORDER BY s.canonical_key, s.priority_score DESC, s.fact_id ASC`
+		winQ := `
+SELECT w.finding_id, w.source_confidence, w.payload::text
+FROM supply_chain_impact_canonical_winners w
+WHERE w.impact_status = 'affected_exact'
+  AND (
+    (w.owner_scope_id <> '' AND w.owner_scope_id = ANY($2::text[]))
+    OR (w.owner_scope_id = '' AND (
+      (w.repository_id <> '' AND w.repository_id = ANY($1::text[]))
+      OR w.winner_scope_id = ANY($2::text[])
+    ))
+  )`
 		var suppMinusWin, winMinusSupp int
 		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM ((`+suppQ+`) EXCEPT ALL (`+winQ+`)) AS diff`, args...).Scan(&suppMinusWin); err != nil {
 			t.Fatalf("%s (repos=%v scopes=%v) supports EXCEPT ALL winners: %v", phase, allowedRepos, allowedScopes, err)

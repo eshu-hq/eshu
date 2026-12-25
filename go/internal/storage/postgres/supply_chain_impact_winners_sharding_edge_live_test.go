@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	queryimpact "github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -81,7 +80,7 @@ VALUES (1, $1, 16, $2, $3, 'pin')`, s, ts, postgres.SupplyChainImpactWinnersCont
 			t.Fatalf("%s: shard_count = %d, want 1", label, sc)
 		}
 		var qwm time.Time
-		if err := h.db.QueryRowContext(h.ctx, queryimpact.SelectWinnersWatermarkQuery).Scan(&qwm); err != nil {
+		if err := h.db.QueryRowContext(h.ctx, selectWinnersWatermarkLiveQuery).Scan(&qwm); err != nil {
 			t.Fatalf("%s: SelectWinnersWatermarkQuery: %v", label, err)
 		}
 		return qwm.UTC()
@@ -269,7 +268,7 @@ ON CONFLICT (package_id, repository_id, subject_digest, c0, advisory_id) WHERE k
 		defer obsWG.Done()
 		for {
 			var wm time.Time
-			if err := h.db.QueryRowContext(obsCtx, queryimpact.SelectWinnersWatermarkQuery).Scan(&wm); err != nil {
+			if err := h.db.QueryRowContext(obsCtx, selectWinnersWatermarkLiveQuery).Scan(&wm); err != nil {
 				if !errors.Is(err, context.Canceled) {
 					blipErr.Store(fmt.Errorf("SelectWinnersWatermarkQuery blip during cutover: %w", err))
 				}
@@ -409,7 +408,7 @@ ON CONFLICT (marker_name) DO UPDATE SET contract_version = EXCLUDED.contract_ver
 	// shard 0 wakes due waiters even when globalWatermark == prevGlobal (tied-shard race).
 	const tiedWorkID = "wait-winners-11940-f4-tied"
 	var curGlobal time.Time
-	if err := h.db.QueryRowContext(h.ctx, queryimpact.SelectWinnersWatermarkQuery).Scan(&curGlobal); err != nil {
+	if err := h.db.QueryRowContext(h.ctx, selectWinnersWatermarkLiveQuery).Scan(&curGlobal); err != nil {
 		t.Fatalf("read global watermark: %v", err)
 	}
 	h.exec(`INSERT INTO fact_work_items (

@@ -13,7 +13,6 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/query"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
 )
@@ -67,17 +66,27 @@ func TestSupplyChainImpactWriterRetractsSupersededFindingsLive(t *testing.T) {
 	if err := postgres.NewSupplyChainImpactWinnersStore(postgres.SQLDB{DB: db}).RebuildAllWinners(ctx); err != nil {
 		t.Fatalf("rebuild winners: %v", err)
 	}
-	store := query.NewPostgresSupplyChainImpactFindingStoreWithReadModel(db, true)
-	findings, err := store.ListSupplyChainImpactFindings(ctx, query.SupplyChainImpactFindingFilter{
-		CVEID:             replaceSetLiveCVE,
-		IncludeSuppressed: true,
-		Limit:             10,
-	})
+	rows, err := db.QueryContext(ctx, `
+SELECT repository_id
+FROM supply_chain_impact_canonical_winners
+WHERE cve_id = $1`, replaceSetLiveCVE)
 	if err != nil {
-		t.Fatalf("query findings: %v", err)
+		t.Fatalf("query winners: %v", err)
 	}
-	if len(findings) != 1 || findings[0].RepositoryID != replaceSetLiveRepository {
-		t.Fatalf("query surface findings = %#v, want only the anchored finding", findings)
+	defer func() { _ = rows.Close() }()
+	var winnerRepos []string
+	for rows.Next() {
+		var repo string
+		if err := rows.Scan(&repo); err != nil {
+			t.Fatalf("scan winner repo: %v", err)
+		}
+		winnerRepos = append(winnerRepos, repo)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("iterate winner repos: %v", err)
+	}
+	if len(winnerRepos) != 1 || winnerRepos[0] != replaceSetLiveRepository {
+		t.Fatalf("winner repositories = %q, want only %q", winnerRepos, replaceSetLiveRepository)
 	}
 	if result.FactsRetracted != 2 {
 		t.Fatalf("FactsRetracted = %d, want 2 (repo-less twin + dropped package)", result.FactsRetracted)

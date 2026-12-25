@@ -7,10 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/query/ask"
-	"github.com/eshu-hq/eshu/go/internal/query/evidence"
-	"github.com/eshu-hq/eshu/go/internal/query/playbook"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/evidence"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/playbook"
 )
 
 // maxInvestigations bounds the suggested-investigation list so a report stays a
@@ -62,7 +61,7 @@ type SuggestedInvestigation struct {
 	// ExpectedTruthClass is the truth class the operator should expect the
 	// NextCall to yield. It is sourced from the section truth or the linked
 	// playbook, never invented.
-	ExpectedTruthClass ask.AnswerTruthClass `json:"expected_truth_class"`
+	ExpectedTruthClass querycontract.AnswerTruthClass `json:"expected_truth_class"`
 }
 
 // suggestInvestigations derives the bounded, de-duplicated, ordered guided
@@ -302,7 +301,7 @@ func citationHandleArgs(handles []evidence.EvidenceCitationHandle) []map[string]
 // (completing or refreshing it yields the same axis); otherwise a linked
 // playbook's terminal expected truth is used; otherwise authoritative resolution
 // is assumed. The class is never invented beyond these grounded sources.
-func expectedTruthClass(section ReportSection, call NextCall) ask.AnswerTruthClass {
+func expectedTruthClass(section ReportSection, call NextCall) querycontract.AnswerTruthClass {
 	if section.Answer.Truth != nil && section.Answer.TruthClass != "" {
 		return section.Answer.TruthClass
 	}
@@ -311,12 +310,12 @@ func expectedTruthClass(section ReportSection, call NextCall) ask.AnswerTruthCla
 			return class
 		}
 	}
-	return ask.AnswerTruthDeterministic
+	return querycontract.AnswerTruthDeterministic
 }
 
 // playbookTerminalTruth returns the terminal step's expected truth class for a
 // playbook, the truth the workflow is declared to reach.
-func playbookTerminalTruth(id string) (ask.AnswerTruthClass, bool) {
+func playbookTerminalTruth(id string) (querycontract.AnswerTruthClass, bool) {
 	definition, ok := playbook.Lookup(id)
 	if !ok || len(definition.Steps) == 0 {
 		return "", false

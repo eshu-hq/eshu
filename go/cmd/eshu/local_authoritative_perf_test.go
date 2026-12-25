@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
+	query "github.com/eshu-hq/eshu/go/internal/apicontract"
 	"github.com/eshu-hq/eshu/go/internal/cli/localsupervisor"
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
-	"github.com/eshu-hq/eshu/go/internal/query"
 )
 
 const localAuthoritativePerfGateEnv = "ESHU_LOCAL_AUTHORITATIVE_PERF"

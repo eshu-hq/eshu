@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
 )
 
 func TestGraphStatusForLayoutWithoutOwnerRecord(t *testing.T) {

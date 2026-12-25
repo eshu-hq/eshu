@@ -10,8 +10,6 @@ import (
 	"errors"
 	"net/http"
 	"time"
-
-	"github.com/eshu-hq/eshu/go/internal/query"
 )
 
 const (
@@ -60,7 +58,9 @@ func checkCorePostgresReadiness(ctx context.Context, rawDB *sql.DB) error {
 func newCoreProbeMetricsMux(rawDB *sql.DB, prometheusHandler http.Handler) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
-		query.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		writeCoreReadiness(w, checkCorePostgresReadiness(r.Context(), rawDB))

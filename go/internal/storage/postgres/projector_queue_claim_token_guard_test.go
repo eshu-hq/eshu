@@ -4,7 +4,6 @@
 package postgres
 
 import (
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -365,9 +364,6 @@ func TestNoWriterLowersProjectorAttemptCount(t *testing.T) {
 	t.Parallel()
 
 	decls := sqlDeclarations(t, ".", true)
-	for name, text := range sqlDeclarations(t, filepath.Join("..", "..", "query", "admin", "store"), false) {
-		decls[name] = text
-	}
 	scanned := 0
 	for name, text := range decls {
 		if strings.Contains(text, "'projector'") && strings.Contains(text, "attempt_count") {

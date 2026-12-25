@@ -10,7 +10,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/query/semanticsearch"
 	reducersearchvector "github.com/eshu-hq/eshu/go/internal/reducer/searchvector"
 	"github.com/eshu-hq/eshu/go/internal/searchembedruntime"
 	"github.com/eshu-hq/eshu/go/internal/searchvector"
@@ -33,11 +32,6 @@ func searchVectorBuildRunnerFor(
 	if !embeddingConfig.Enabled {
 		return nil, nil
 	}
-	vectorConfig := semanticsearch.DefaultPersistedLocalSemanticSearchHybridConfig()
-	vectorConfig.ProviderProfileID = embeddingConfig.ProviderProfileID
-	vectorConfig.SourceClass = embeddingConfig.SourceClass
-	vectorConfig.EmbeddingModelID = embeddingConfig.EmbeddingModelID
-	vectorConfig.VectorIndexVersion = embeddingConfig.VectorIndexVersion
 	scopeStateStore := postgres.NewEshuSearchVectorScopeStateStore(database)
 	return &reducersearchvector.SearchVectorBuildRunner{
 		Pending: searchVectorScopeStatePendingAdapter{store: scopeStateStore},
@@ -54,10 +48,10 @@ func searchVectorBuildRunnerFor(
 			PollInterval:       30 * time.Second,
 			ScopeLimit:         100,
 			DocumentLimit:      500,
-			ProviderProfileID:  vectorConfig.ProviderProfileID,
-			SourceClass:        vectorConfig.SourceClass,
-			EmbeddingModelID:   vectorConfig.EmbeddingModelID,
-			VectorIndexVersion: vectorConfig.VectorIndexVersion,
+			ProviderProfileID:  embeddingConfig.ProviderProfileID,
+			SourceClass:        embeddingConfig.SourceClass,
+			EmbeddingModelID:   embeddingConfig.EmbeddingModelID,
+			VectorIndexVersion: embeddingConfig.VectorIndexVersion,
 		},
 		Logger:         logger,
 		Instruments:    instruments,

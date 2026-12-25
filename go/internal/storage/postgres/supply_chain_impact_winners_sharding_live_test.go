@@ -15,10 +15,25 @@ import (
 	"testing"
 	"time"
 
-	queryimpact "github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
+
+const selectWinnersWatermarkLiveQuery = `
+WITH target AS (
+    SELECT MAX(shard_count) AS k
+    FROM supply_chain_impact_winners_materialization
+    WHERE singleton = 1
+)
+SELECT MIN(m.materialized_at)
+FROM supply_chain_impact_winners_materialization AS m
+CROSS JOIN target AS t
+WHERE m.singleton = 1
+  AND t.k IS NOT NULL
+  AND m.shard_id >= 0
+  AND m.shard_id < t.k
+GROUP BY t.k
+HAVING COUNT(*) = t.k`
 
 // TestSupplyChainImpactWinnersResweepShardedHashParityLive proves 100% identical
 // shard assignment between Go SupplyChainImpactWinnersShardID and PostgreSQL 18
@@ -159,7 +174,7 @@ func TestSupplyChainImpactWinnersResweepShardedWatermarkFailSafeLive(t *testing.
 
 	readQueryWatermark := func() (time.Time, bool) {
 		var ts sql.NullTime
-		err := h.db.QueryRowContext(h.ctx, queryimpact.SelectWinnersWatermarkQuery).Scan(&ts)
+		err := h.db.QueryRowContext(h.ctx, selectWinnersWatermarkLiveQuery).Scan(&ts)
 		if errors.Is(err, sql.ErrNoRows) || !ts.Valid {
 			return time.Time{}, false
 		}

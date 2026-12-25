@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/eshu-hq/eshu/go/internal/queryplan"
+	queryplan "github.com/eshu-hq/eshu/go/internal/backendconformance/statementmanifest"
 )
 
 // differentialQueryRecorder decorates a GraphQuery with differential capture.

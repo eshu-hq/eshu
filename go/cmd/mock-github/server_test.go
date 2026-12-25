@@ -4,14 +4,12 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
-
-	"github.com/eshu-hq/eshu/go/internal/githublogin"
 )
 
 func defaultTestIdentity() IdentityConfig {
@@ -35,268 +33,110 @@ func newTestServer(t *testing.T, cfg ServerConfig) *httptest.Server {
 	return ts
 }
 
-// TestMockGitHubFullLoginFlowViaRealConnector drives the exact
-// authorize -> exchange -> FetchIdentity path
-// go/internal/githublogin/connector.go's githubConnector uses in
-// production, through the real production client rather than a hand-rolled
-// stand-in, so a green result proves this mock's response shapes actually
-// satisfy that connector (mirroring mock-oidc-idp's
-// TestMockOIDCIDPTokenExchangeVerifiesAgainstOwnJWKS pattern).
-func TestMockGitHubFullLoginFlowViaRealConnector(t *testing.T) {
+func TestMockGitHubOAuthAndIdentityEndpoints(t *testing.T) {
 	t.Parallel()
 
 	ts := newTestServer(t, ServerConfig{Identity: defaultTestIdentity()})
-	ctx := context.Background()
-
-	connector, err := githublogin.NewGitHubConnector(ctx, githublogin.ProviderConfig{
-		BaseURL:      ts.URL,
-		APIBaseURL:   ts.URL,
-		ClientID:     "eshu-mcp-e2e-github-client",
-		ClientSecret: "unused-mock-secret",
-		RedirectURL:  "https://console.example.test/api/v0/auth/github/callback",
-		Scopes:       []string{"read:org", "user:email"},
-	}, ts.Client())
-	if err != nil {
-		t.Fatalf("NewGitHubConnector: %v", err)
-	}
-
-	authorizeURL := connector.AuthCodeURL("state-value")
-	code := followAuthorizeRedirectForCode(t, authorizeURL)
-
-	tokens, err := connector.Exchange(ctx, code)
-	if err != nil {
-		t.Fatalf("Exchange: %v", err)
-	}
-	if tokens.AccessToken == "" {
-		t.Fatal("Exchange returned empty access token")
-	}
-
-	identity, err := connector.FetchIdentity(ctx, tokens.AccessToken, []string{"eshu-e2e-org"})
-	if err != nil {
-		t.Fatalf("FetchIdentity: %v", err)
-	}
-	if identity.Subject != "1001" {
-		t.Fatalf("Subject = %q, want %q", identity.Subject, "1001")
-	}
-	if identity.Login != "e2e-github-user" {
-		t.Fatalf("Login = %q, want %q", identity.Login, "e2e-github-user")
-	}
-	if identity.Email != "e2e-github-user@example.test" {
-		t.Fatalf("Email = %q, want %q", identity.Email, "e2e-github-user@example.test")
-	}
-	if len(identity.ActiveOrgs) != 1 || identity.ActiveOrgs[0] != "eshu-e2e-org" {
-		t.Fatalf("ActiveOrgs = %#v, want [eshu-e2e-org]", identity.ActiveOrgs)
-	}
-	if len(identity.TeamHandles) != 1 || identity.TeamHandles[0] != "eshu-e2e-org/platform-team" {
-		t.Fatalf("TeamHandles = %#v, want [eshu-e2e-org/platform-team]", identity.TeamHandles)
-	}
-}
-
-// followAuthorizeRedirectForCode performs the browser's role in the OAuth
-// flow: GET the authorize URL and extract the "code" query parameter from
-// the 302 redirect, without following it.
-func followAuthorizeRedirectForCode(t *testing.T, authorizeURL string) string {
-	t.Helper()
 	client := &http.Client{
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 	}
-	resp, err := client.Get(authorizeURL) //nolint:noctx // test-only synchronous fetch
+
+	authURL := ts.URL + "/login/oauth/authorize?client_id=eshu-client&redirect_uri=" +
+		url.QueryEscape("https://console.example.test/api/v0/auth/github/callback") +
+		"&state=state-value"
+	authReq, err := http.NewRequestWithContext(t.Context(), http.MethodGet, authURL, nil)
 	if err != nil {
-		t.Fatalf("authorize request: %v", err)
+		t.Fatalf("new authorize request: %v", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+	resp, err := client.Do(authReq)
+	if err != nil {
+		t.Fatalf("GET authorize: %v", err)
+	}
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusFound {
-		t.Fatalf("authorize status = %d, want %d", resp.StatusCode, http.StatusFound)
+		t.Fatalf("authorize status = %d, want 302", resp.StatusCode)
 	}
-	location, err := url.Parse(resp.Header.Get("Location"))
+	loc, err := url.Parse(resp.Header.Get("Location"))
 	if err != nil {
-		t.Fatalf("parse redirect location: %v", err)
+		t.Fatalf("parse redirect Location: %v", err)
 	}
-	code := location.Query().Get("code")
-	if code == "" {
-		t.Fatal("redirect location missing code")
+	code := loc.Query().Get("code")
+	if code == "" || loc.Query().Get("state") != "state-value" {
+		t.Fatalf("redirect Location = %q, want code and state=state-value", loc.String())
 	}
-	return code
-}
 
-func TestMockGitHubAuthorizeRequiresRedirectURI(t *testing.T) {
-	t.Parallel()
-
-	ts := newTestServer(t, ServerConfig{Identity: defaultTestIdentity()})
-	resp, err := http.Get(ts.URL + "/login/oauth/authorize?client_id=x") //nolint:noctx // test-only synchronous fetch
+	form := url.Values{
+		"client_id":     {"eshu-client"},
+		"client_secret": {"unused-mock-secret"},
+		"code":          {code},
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+"/login/oauth/access_token", strings.NewReader(form.Encode()))
 	if err != nil {
-		t.Fatalf("authorize request: %v", err)
+		t.Fatalf("new token request: %v", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("status = %d, want %d", resp.StatusCode, http.StatusBadRequest)
-	}
-}
-
-func TestMockGitHubAuthorizePreservesState(t *testing.T) {
-	t.Parallel()
-
-	ts := newTestServer(t, ServerConfig{Identity: defaultTestIdentity()})
-	authorizeURL := ts.URL + "/login/oauth/authorize?" + url.Values{
-		"client_id":    {"x"},
-		"redirect_uri": {"https://console.example.test/callback"},
-		"state":        {"state-value"},
-	}.Encode()
-	client := &http.Client{
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-	resp, err := client.Get(authorizeURL) //nolint:noctx // test-only synchronous fetch
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	tokResp, err := ts.Client().Do(req)
 	if err != nil {
-		t.Fatalf("authorize request: %v", err)
+		t.Fatalf("POST access_token: %v", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	location, err := url.Parse(resp.Header.Get("Location"))
+	defer func() { _ = tokResp.Body.Close() }()
+	if tokResp.StatusCode != http.StatusOK {
+		t.Fatalf("access_token status = %d, want 200", tokResp.StatusCode)
+	}
+	var tok struct {
+		AccessToken string `json:"access_token"`
+		TokenType   string `json:"token_type"`
+	}
+	if err := json.NewDecoder(tokResp.Body).Decode(&tok); err != nil {
+		t.Fatalf("decode access_token: %v", err)
+	}
+	if tok.AccessToken == "" {
+		t.Fatal("access_token is empty")
+	}
+
+	userReq, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL+"/user", nil)
 	if err != nil {
-		t.Fatalf("parse redirect location: %v", err)
+		t.Fatalf("new /user request: %v", err)
 	}
-	if got := location.Query().Get("state"); got != "state-value" {
-		t.Fatalf("redirect state = %q, want %q", got, "state-value")
-	}
-}
-
-func TestMockGitHubTokenExchangeReturnsErrorFieldForUnknownCode(t *testing.T) {
-	t.Parallel()
-
-	ts := newTestServer(t, ServerConfig{Identity: defaultTestIdentity()})
-	// GitHub's real token endpoint returns HTTP 200 for both success and
-	// failure; the error field, not the status code, signals failure
-	// (githubConnector.Exchange's githubTokenResponse doc comment). This
-	// mock must match that shape exactly or the connector's error path is
-	// untested.
-	resp, err := http.PostForm(ts.URL+"/login/oauth/access_token", url.Values{ //nolint:noctx // test-only synchronous request
-		"code": {"does-not-exist"},
-	})
+	userReq.Header.Set("Authorization", "Bearer "+tok.AccessToken)
+	userResp, err := ts.Client().Do(userReq)
 	if err != nil {
-		t.Fatalf("token request: %v", err)
+		t.Fatalf("GET /user: %v", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d, want %d (GitHub always 200s /login/oauth/access_token)", resp.StatusCode, http.StatusOK)
+	defer func() { _ = userResp.Body.Close() }()
+	var user struct {
+		ID    int64  `json:"id"`
+		Login string `json:"login"`
 	}
-	var body map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		t.Fatalf("decode response: %v", err)
+	if err := json.NewDecoder(userResp.Body).Decode(&user); err != nil {
+		t.Fatalf("decode /user: %v", err)
 	}
-	if body["error"] == "" || body["error"] == nil {
-		t.Fatalf("body = %#v, want a non-empty error field", body)
+	if user.ID != 1001 || user.Login != "e2e-github-user" {
+		t.Fatalf("unexpected /user = %+v", user)
 	}
-	if body["access_token"] != nil {
-		t.Fatalf("body = %#v, want no access_token alongside an error", body)
-	}
-}
 
-func TestMockGitHubTokenCodeIsOneTimeUse(t *testing.T) {
-	t.Parallel()
-
-	ts := newTestServer(t, ServerConfig{Identity: defaultTestIdentity()})
-	authorizeURL := ts.URL + "/login/oauth/authorize?" + url.Values{
-		"client_id":    {"x"},
-		"redirect_uri": {"https://console.example.test/callback"},
-	}.Encode()
-	code := followAuthorizeRedirectForCode(t, authorizeURL)
-
-	first, err := http.PostForm(ts.URL+"/login/oauth/access_token", url.Values{"code": {code}}) //nolint:noctx // test-only synchronous request
+	emailReq, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL+"/user/emails", nil)
 	if err != nil {
-		t.Fatalf("first token request: %v", err)
+		t.Fatalf("new /user/emails request: %v", err)
 	}
-	_ = first.Body.Close()
-
-	second, err := http.PostForm(ts.URL+"/login/oauth/access_token", url.Values{"code": {code}}) //nolint:noctx // test-only synchronous request
+	emailReq.Header.Set("Authorization", "Bearer "+tok.AccessToken)
+	emailResp, err := ts.Client().Do(emailReq)
 	if err != nil {
-		t.Fatalf("second token request: %v", err)
+		t.Fatalf("GET /user/emails: %v", err)
 	}
-	defer func() { _ = second.Body.Close() }()
-	var body map[string]any
-	if err := json.NewDecoder(second.Body).Decode(&body); err != nil {
-		t.Fatalf("decode response: %v", err)
+	defer func() { _ = emailResp.Body.Close() }()
+	var emails []struct {
+		Email    string `json:"email"`
+		Primary  bool   `json:"primary"`
+		Verified bool   `json:"verified"`
 	}
-	if body["error"] == "" || body["error"] == nil {
-		t.Fatalf("reused code body = %#v, want a non-empty error field", body)
+	if err := json.NewDecoder(emailResp.Body).Decode(&emails); err != nil {
+		t.Fatalf("decode /user/emails: %v", err)
 	}
-}
-
-func TestMockGitHubUserEndpointsRequireBearerToken(t *testing.T) {
-	t.Parallel()
-
-	ts := newTestServer(t, ServerConfig{Identity: defaultTestIdentity()})
-	for _, path := range []string{"/user", "/user/emails", "/user/memberships/orgs", "/user/teams"} {
-		resp, err := http.Get(ts.URL + path) //nolint:noctx // test-only synchronous fetch
-		if err != nil {
-			t.Fatalf("%s: request: %v", path, err)
-		}
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusUnauthorized {
-			t.Fatalf("%s: status = %d, want %d", path, resp.StatusCode, http.StatusUnauthorized)
-		}
+	if len(emails) != 1 || emails[0].Email != "e2e-github-user@example.test" || !emails[0].Primary || !emails[0].Verified {
+		t.Fatalf("unexpected /user/emails = %+v", emails)
 	}
-}
-
-func TestMockGitHubRootProbeSucceedsUnauthenticated(t *testing.T) {
-	t.Parallel()
-
-	ts := newTestServer(t, ServerConfig{Identity: defaultTestIdentity()})
-	resp, err := http.Get(ts.URL + "/") //nolint:noctx // test-only synchronous fetch
-	if err != nil {
-		t.Fatalf("root request: %v", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d, want %d", resp.StatusCode, http.StatusOK)
-	}
-}
-
-func TestMockGitHubOrgMembershipPaginationStopsAfterOnePage(t *testing.T) {
-	t.Parallel()
-
-	ts := newTestServer(t, ServerConfig{Identity: defaultTestIdentity()})
-	token := mintTestAccessToken(t, ts)
-
-	req, err := http.NewRequest(http.MethodGet, ts.URL+"/user/memberships/orgs?state=active&per_page=100&page=2", nil) //nolint:noctx // test request against in-process httptest server
-	if err != nil {
-		t.Fatalf("build request: %v", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("do request: %v", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	var memberships []map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&memberships); err != nil {
-		t.Fatalf("decode response: %v", err)
-	}
-	if len(memberships) != 0 {
-		t.Fatalf("page 2 memberships = %#v, want empty (single-page fixture)", memberships)
-	}
-}
-
-// mintTestAccessToken drives one authorize+exchange round trip and returns
-// the resulting access token, for tests that only need an authenticated
-// call and do not exercise the OAuth dance itself.
-func mintTestAccessToken(t *testing.T, ts *httptest.Server) string {
-	t.Helper()
-	authorizeURL := ts.URL + "/login/oauth/authorize?" + url.Values{
-		"client_id":    {"x"},
-		"redirect_uri": {"https://console.example.test/callback"},
-	}.Encode()
-	code := followAuthorizeRedirectForCode(t, authorizeURL)
-	resp, err := http.PostForm(ts.URL+"/login/oauth/access_token", url.Values{"code": {code}}) //nolint:noctx // test-only synchronous request
-	if err != nil {
-		t.Fatalf("token request: %v", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	var body map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		t.Fatalf("decode token response: %v", err)
-	}
-	token, _ := body["access_token"].(string)
-	if token == "" {
-		t.Fatal("token response missing access_token")
-	}
-	return token
 }

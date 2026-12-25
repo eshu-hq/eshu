@@ -6,8 +6,6 @@ package main
 import (
 	"fmt"
 	"net/http"
-
-	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 )
 
 // The route coverage of the impact reads (#10880 PR-C2 n, arbiter-c2-n-armed section 1). The
@@ -50,7 +48,7 @@ type routeCoverageRow struct {
 	// (identity-first, #11370) on a public-id miss.
 	FindingID string
 	// Declared is the labels the request must raise by at least one, and the only ones it may.
-	Declared []impact.ReadRoute
+	Declared []impactReadRoute
 }
 
 // The seeded corpus the requests name: group 0 of the winners seed (see seed_winners.go).
@@ -73,44 +71,44 @@ const (
 // change the route: routeFor reads only the grant, the image reference and the profile.
 func routeCoverageRows() []routeCoverageRow {
 	return []routeCoverageRow{
-		{Name: "route:winners", Path: coverageFindingsPath + "?profile=comprehensive&limit=1&cve_id=" + coverageCVE, Caller: callerAdmin, Profile: impact.ProfileComprehensive, Declared: []impact.ReadRoute{impact.RouteWinners}},
-		{Name: "route:winners_supplement", Path: coverageFindingsPath + "?profile=precise&limit=1&cve_id=" + coverageCVE, Caller: callerAdmin, Profile: impact.ProfilePrecise, Declared: []impact.ReadRoute{impact.RouteWinnersSupplement}},
-		{Name: "route:supports_image", Path: coverageFindingsPath + "?profile=comprehensive&limit=1&image_ref=" + coverageImageRef, Caller: callerAdmin, ImageRef: coverageImageRef, Profile: impact.ProfileComprehensive, Declared: []impact.ReadRoute{impact.RouteSupportsImage}},
-		{Name: "route:supports_grant", Path: coverageFindingsPath + "?profile=comprehensive&limit=1&cve_id=" + coverageCVE, Caller: callerGranted, Profile: impact.ProfileComprehensive, Declared: []impact.ReadRoute{impact.RouteSupportsGrant}},
-		{Name: "route:supports_finding_id", Path: coverageExplainPath + "?finding_id=" + coverageFindingID, Caller: callerAdmin, Explain: true, Declared: []impact.ReadRoute{impact.RouteSupportsFindingID}},
-		{Name: "route:supports_selector", Path: coverageExplainPath + "?cve_id=" + coverageCVE + "&package_id=" + coveragePackage, Caller: callerAdmin, Explain: true, SelectorOnly: true, CVEID: coverageCVE, Declared: []impact.ReadRoute{impact.RouteSupportsSelector}},
-		{Name: "route:supports_finding_id_miss", Path: coverageExplainPath + "?finding_id=finding:no-such-finding&cve_id=" + coverageCVE, Caller: callerAdmin, Explain: true, Miss: true, CVEID: coverageCVE, Declared: []impact.ReadRoute{impact.RouteSupportsFindingID, impact.RouteSupportsSelector}},
-		{Name: "route:supports_identity", Path: coverageExplainPath + "?finding_id=finding:no-such-finding&package_id=" + coveragePackage, Caller: callerAdmin, Explain: true, Miss: true, FindingID: "finding:no-such-finding", Declared: []impact.ReadRoute{impact.RouteSupportsFindingID, impact.RouteSupportsSelector}},
+		{Name: "route:winners", Path: coverageFindingsPath + "?profile=comprehensive&limit=1&cve_id=" + coverageCVE, Caller: callerAdmin, Profile: impactProfileComprehensive, Declared: []impactReadRoute{routeWinners}},
+		{Name: "route:winners_supplement", Path: coverageFindingsPath + "?profile=precise&limit=1&cve_id=" + coverageCVE, Caller: callerAdmin, Profile: impactProfilePrecise, Declared: []impactReadRoute{routeWinnersSupplement}},
+		{Name: "route:supports_image", Path: coverageFindingsPath + "?profile=comprehensive&limit=1&image_ref=" + coverageImageRef, Caller: callerAdmin, ImageRef: coverageImageRef, Profile: impactProfileComprehensive, Declared: []impactReadRoute{routeSupportsImage}},
+		{Name: "route:supports_grant", Path: coverageFindingsPath + "?profile=comprehensive&limit=1&cve_id=" + coverageCVE, Caller: callerGranted, Profile: impactProfileComprehensive, Declared: []impactReadRoute{routeSupportsGrant}},
+		{Name: "route:supports_finding_id", Path: coverageExplainPath + "?finding_id=" + coverageFindingID, Caller: callerAdmin, Explain: true, Declared: []impactReadRoute{routeSupportsFindingID}},
+		{Name: "route:supports_selector", Path: coverageExplainPath + "?cve_id=" + coverageCVE + "&package_id=" + coveragePackage, Caller: callerAdmin, Explain: true, SelectorOnly: true, CVEID: coverageCVE, Declared: []impactReadRoute{routeSupportsSelector}},
+		{Name: "route:supports_finding_id_miss", Path: coverageExplainPath + "?finding_id=finding:no-such-finding&cve_id=" + coverageCVE, Caller: callerAdmin, Explain: true, Miss: true, CVEID: coverageCVE, Declared: []impactReadRoute{routeSupportsFindingID, routeSupportsSelector}},
+		{Name: "route:supports_identity", Path: coverageExplainPath + "?finding_id=finding:no-such-finding&package_id=" + coveragePackage, Caller: callerAdmin, Explain: true, Miss: true, FindingID: "finding:no-such-finding", Declared: []impactReadRoute{routeSupportsFindingID, routeSupportsSelector}},
 	}
 }
 
 // routeCoverageProblems checks rows against the real route functions and labels: every row routes
 // to exactly its declared labels, every label in labels except legacy has at least one row, and
 // no row declares legacy (the live sweep asserts that label rises by zero over the whole run).
-func routeCoverageProblems(rows []routeCoverageRow, labels []impact.ReadRoute) []string {
+func routeCoverageProblems(rows []routeCoverageRow, labels []impactReadRoute) []string {
 	var problems []string
-	covered := map[impact.ReadRoute]bool{}
+	covered := map[impactReadRoute]bool{}
 	for _, row := range rows {
 		granted := row.Caller == callerGranted
-		var want []impact.ReadRoute
+		var want []impactReadRoute
 		if row.Explain {
-			publicID, selector := impact.ExplainRoutesForCall(true, granted, row.ImageRef, row.CVEID, row.AdvisoryID, row.FindingID)
+			publicID, selector := impactExplainRoutesForCall(true, granted, row.ImageRef, row.CVEID, row.AdvisoryID, row.FindingID)
 			switch {
 			case row.SelectorOnly:
-				want = []impact.ReadRoute{selector}
+				want = []impactReadRoute{selector}
 			case row.Miss:
-				want = []impact.ReadRoute{publicID, selector}
+				want = []impactReadRoute{publicID, selector}
 			default:
-				want = []impact.ReadRoute{publicID}
+				want = []impactReadRoute{publicID}
 			}
 		} else {
-			want = []impact.ReadRoute{impact.RouteForCall(true, granted, row.ImageRef, row.Profile)}
+			want = []impactReadRoute{impactRouteForCall(true, granted, row.ImageRef, row.Profile)}
 		}
 		if !sameRoutes(want, row.Declared) {
 			problems = append(problems, fmt.Sprintf("request %s declares %v but the route functions answer %v for its filter", row.Name, row.Declared, want))
 		}
 		for _, label := range row.Declared {
-			if label == impact.RouteLegacy {
+			if label == routeLegacy {
 				problems = append(problems, fmt.Sprintf("request %s declares the legacy route: the live sweep asserts it never rises", row.Name))
 			}
 			covered[label] = true
@@ -120,18 +118,18 @@ func routeCoverageProblems(rows []routeCoverageRow, labels []impact.ReadRoute) [
 		}
 	}
 	for _, label := range labels {
-		if label != impact.RouteLegacy && !covered[label] {
+		if label != routeLegacy && !covered[label] {
 			problems = append(problems, fmt.Sprintf("route label %q has no declared sweep request: add one to routeCoverageRows", label))
 		}
 	}
 	return problems
 }
 
-func sameRoutes(a, b []impact.ReadRoute) bool {
+func sameRoutes(a, b []impactReadRoute) bool {
 	if len(a) != len(b) {
 		return false
 	}
-	seen := map[impact.ReadRoute]int{}
+	seen := map[impactReadRoute]int{}
 	for _, route := range a {
 		seen[route]++
 	}

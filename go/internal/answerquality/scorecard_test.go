@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/answernarration"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract"
-	"github.com/eshu-hq/eshu/go/internal/query/querycontract/answer"
+	querycontract "github.com/eshu-hq/eshu/go/internal/apicontract"
+	"github.com/eshu-hq/eshu/go/internal/apicontract/answer"
 )
 
 func TestDefaultSuiteCoversMajorAnswerFamilies(t *testing.T) {

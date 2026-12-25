@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/queryplan"
+	queryplan "github.com/eshu-hq/eshu/go/internal/backendconformance/statementmanifest"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 

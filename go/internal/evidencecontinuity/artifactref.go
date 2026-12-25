@@ -31,9 +31,32 @@ func proofLike(ref string) bool {
 	if rest, ok := strings.CutPrefix(ref, "artifact:"); ok {
 		return artifactRefWellformed(rest)
 	}
+	// A satellite-owned Go test proof (e.g., query/HTTP handler proofs moved
+	// to eshu-hq/eshu-api in #13261) carries the owning org/repo plus an exact
+	// `go test ... -run '^(Test...)$'` command.
+	if rest, ok := strings.CutPrefix(ref, "satellite:"); ok {
+		return satelliteRefWellformed(rest)
+	}
 	return strings.HasPrefix(ref, "scripts/") ||
 		strings.HasPrefix(ref, "bash scripts/") ||
 		strings.Contains(lower, "golden")
+}
+
+func satelliteRefWellformed(rest string) bool {
+	repo, cmd, ok := strings.Cut(strings.TrimSpace(rest), ":")
+	if !ok {
+		return false
+	}
+	owner, name, ok := strings.Cut(strings.TrimSpace(repo), "/")
+	if !ok || owner == "" || name == "" || strings.ContainsAny(repo, " \t\n") {
+		return false
+	}
+	cmd = strings.TrimSpace(cmd)
+	if !strings.HasPrefix(cmd, "go test ") {
+		return false
+	}
+	_, tests, ok := parseGoTestRef(cmd)
+	return ok && len(tests) > 0
 }
 
 // artifactURLWellformed requires a resolvable run URL: a registry host

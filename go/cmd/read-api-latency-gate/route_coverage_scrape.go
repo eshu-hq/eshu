@@ -13,8 +13,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-
-	"github.com/eshu-hq/eshu/go/internal/query/supply/chain/impact"
 )
 
 // impactReadRouteCounter is the exposition name of the per-route read counter the impact store
@@ -78,7 +76,7 @@ func scrapeRouteCounter(ctx context.Context, client *http.Client, metricsURL str
 
 // routeRiseProblems compares the counter before and after one request: every declared label must
 // have risen by at least one, and every other label by zero. An absent series reads as zero.
-func routeRiseProblems(name string, before, after map[string]float64, declared []impact.ReadRoute) []string {
+func routeRiseProblems(name string, before, after map[string]float64, declared []impactReadRoute) []string {
 	want := map[string]bool{}
 	for _, label := range declared {
 		want[string(label)] = true
@@ -114,8 +112,8 @@ func routeRiseProblems(name string, before, after map[string]float64, declared [
 // legacyRouteProblems requires the legacy route not to rise over the whole sweep: direct evidence
 // for the PR-C2 m inventory that nothing still reaches the legacy read.
 func legacyRouteProblems(before, after map[string]float64) []string {
-	if rise := after[string(impact.RouteLegacy)] - before[string(impact.RouteLegacy)]; rise != 0 {
-		return []string{fmt.Sprintf("route %q rose by %g over the sweep, want 0: a call still reaches the legacy read", impact.RouteLegacy, rise)}
+	if rise := after[string(routeLegacy)] - before[string(routeLegacy)]; rise != 0 {
+		return []string{fmt.Sprintf("route %q rose by %g over the sweep, want 0: a call still reaches the legacy read", routeLegacy, rise)}
 	}
 	return nil
 }

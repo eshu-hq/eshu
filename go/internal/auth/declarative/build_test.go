@@ -12,22 +12,16 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/authbrand"
-	"github.com/eshu-hq/eshu/go/internal/oidclogin"
-	"github.com/eshu-hq/eshu/go/internal/query/admin/audit"
+	"github.com/eshu-hq/eshu/go/internal/core/bootstrapauth"
 )
 
-// TestIdentityHashMatchesLoginHashes pins the local hash helper to the two
-// production hashes it must stay byte-identical with: the login grant
-// resolver hash (oidclogin.SHA256Hash) and the admin write-path hash
-// (audit.IdentityHash). If either drifts, declarative rows would dedupe or
-// resolve grants under a different hash than admin-created rows.
+// TestIdentityHashMatchesLoginHashes pins the local hash helper to
+// bootstrapauth.IdentityHash so declarative rows stay byte-identical with
+// core bootstrap hashing.
 func TestIdentityHashMatchesLoginHashes(t *testing.T) {
 	for _, value := range []string{"Eshu Developers", "example-org/platform", "https://idp.example.com", "  padded  "} {
-		if got, want := identityHash(value), oidclogin.SHA256Hash(value); got != want {
-			t.Fatalf("identityHash(%q) = %q, want oidclogin.SHA256Hash %q", value, got, want)
-		}
-		if got, want := identityHash(value), audit.IdentityHash(value); got != want {
-			t.Fatalf("identityHash(%q) = %q, want audit.IdentityHash %q", value, got, want)
+		if got, want := identityHash(value), bootstrapauth.IdentityHash(value); got != want {
+			t.Fatalf("identityHash(%q) = %q, want bootstrapauth.IdentityHash %q", value, got, want)
 		}
 	}
 	if got := identityHash("   "); got != "" {
@@ -80,11 +74,11 @@ func TestBuildGitHubDesired(t *testing.T) {
 	if len(desired.mappings) != 1 {
 		t.Fatalf("mappings = %+v, want one deduped mapping", desired.mappings)
 	}
-	wantHash := oidclogin.SHA256Hash("example-org/platform")
+	wantHash := bootstrapauth.IdentityHash("example-org/platform")
 	if desired.mappings[0].externalGroupHash != wantHash {
 		t.Fatalf("group hash = %q, want login hash %q", desired.mappings[0].externalGroupHash, wantHash)
 	}
-	if want := audit.IdentityHash("https://github.com|Iv1.example"); desired.keyHash != want {
+	if want := bootstrapauth.IdentityHash("https://github.com|Iv1.example"); desired.keyHash != want {
 		t.Fatalf("keyHash = %q, want admin-path %q", desired.keyHash, want)
 	}
 
@@ -123,10 +117,10 @@ func TestBuildOIDCDesiredPreservesGroupCase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildDesired: %v", err)
 	}
-	if want := oidclogin.SHA256Hash("Eshu Admins"); desired.mappings[0].externalGroupHash != want {
+	if want := bootstrapauth.IdentityHash("Eshu Admins"); desired.mappings[0].externalGroupHash != want {
 		t.Fatalf("group hash = %q, want %q", desired.mappings[0].externalGroupHash, want)
 	}
-	if want := audit.IdentityHash("https://idp.example.com/oauth2/default|okta-client"); desired.keyHash != want {
+	if want := bootstrapauth.IdentityHash("https://idp.example.com/oauth2/default|okta-client"); desired.keyHash != want {
 		t.Fatalf("keyHash = %q, want %q", desired.keyHash, want)
 	}
 }

@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
+	resultshape "github.com/eshu-hq/eshu/go/internal/apicontract/resultshape"
 	"github.com/eshu-hq/eshu/go/internal/cli/evidredact"
-	resultshape "github.com/eshu-hq/eshu/go/internal/query/resultshape"
 )
 
 // mcpServerKey is the server name Eshu registers in every MCP client config.
