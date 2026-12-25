@@ -72,8 +72,27 @@ hosted documentation ingestion until a reviewed extractor slice enables them.
 
 - Preflight never stores raw diagram text, labels, URLs, source names, or include
   paths in `Result`.
-- Active SVG/script/event-handler and JavaScript references fail closed with
-  `unsupported_active_content`.
+- Active SVG/script/event-handler references and `javascript:`, `data:`, and
+  `vbscript:` URL scheme references fail closed with
+  `unsupported_active_content`. Scheme checks (`url_scheme.go`) first decode
+  character references, trim leading/trailing C0 controls, and remove
+  internal ASCII tab/newline (WHATWG URL rules), so obfuscated schemes such
+  as `java&#x09;script:` do not slip past.
+- Inline `data:` URLs are scanned in one linear pass that decides on the
+  media type alone (the part before the first `;` or `,`): the parameters
+  of an inert media type are never read, so a later `data:` token is always
+  found, and an active media type then splits on the first `,` regardless
+  of quotes or `<`, `>`, and C0/`0x7f` bytes in parameters (Fetch
+  Standard), so whitespace after `;` stays in the header but an unclosed
+  quote cannot hide the payload comma. Leading HTTP whitespace (space or
+  tab) immediately after `data:` is stripped before the media type is read
+  (MIME Sniffing): an explicit active MIME type after it fails closed,
+  while prose or an empty media type after it (`data: , foo`,
+  `data: ;base64,ignored`) stays benign, and slash-less labels such as
+  `html_report` are not media types. An omitted media type
+  (`data:,...`, `data:;base64,...`) fails closed rather than relying on
+  the RFC 2397 `text/plain` default; explicitly inert types such as
+  `image/png` and `text/plain` stay benign in the text scan.
 - Include directives, XML entities, and external resource references are counted
   and classified, not followed.
 - A safe preflight result is not approval to ingest. It only means this guard

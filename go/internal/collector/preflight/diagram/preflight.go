@@ -54,7 +54,7 @@ const (
 	WarningTimeout WarningClass = "timeout"
 	// WarningUnsupportedRemoteInclude marks include or external-entity directives.
 	WarningUnsupportedRemoteInclude WarningClass = "unsupported_remote_include"
-	// WarningUnsupportedActiveContent marks script, event-handler, or JavaScript content.
+	// WarningUnsupportedActiveContent marks script, event-handler, or active-content URL scheme content.
 	WarningUnsupportedActiveContent WarningClass = "unsupported_active_content"
 	// WarningExternalReferenceSkipped marks external references that cannot be followed.
 	WarningExternalReferenceSkipped WarningClass = "external_reference_skipped"
@@ -288,9 +288,9 @@ func (r *recorder) classifyXMLStart(start xml.StartElement) {
 		switch {
 		case strings.HasPrefix(local, "on"):
 			r.activeContent()
-		case strings.EqualFold(local, "href") || strings.EqualFold(local, "src"):
+		case strings.EqualFold(local, "href") || strings.EqualFold(local, "src") || strings.EqualFold(local, "data"):
 			r.classifyReference(value)
-		case strings.EqualFold(local, "include") || strings.EqualFold(local, "data"):
+		case strings.EqualFold(local, "include"):
 			if hasExternalReference(value) {
 				r.externalReference()
 			}
@@ -319,7 +319,8 @@ func (r *recorder) scanText(text string) {
 			break
 		}
 	}
-	if strings.Contains(lower, "javascript:") || strings.Contains(lower, "<script") || strings.Contains(lower, "onload=") {
+	schemeText := normalizeSchemeText(text)
+	if strings.Contains(schemeText, "javascript:") || strings.Contains(schemeText, "vbscript:") || hasActiveDataURL(schemeText) || strings.Contains(lower, "<script") || strings.Contains(lower, "onload=") {
 		r.activeContent()
 	}
 	if hasExternalReference(lower) {
@@ -328,17 +329,6 @@ func (r *recorder) scanText(text string) {
 	if hasSensitiveMarker(lower) {
 		r.result.SensitiveValueCount++
 		r.warn(WarningSensitiveValueRedacted)
-	}
-}
-
-func (r *recorder) classifyReference(value string) {
-	lower := strings.ToLower(value)
-	if strings.HasPrefix(lower, "javascript:") {
-		r.activeContent()
-		return
-	}
-	if hasExternalReference(lower) {
-		r.externalReference()
 	}
 }
 

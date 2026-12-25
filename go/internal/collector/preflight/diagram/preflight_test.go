@@ -239,6 +239,198 @@ func TestPreflightResultJSONOmitsSourceAndDiagramText(t *testing.T) {
 	}
 }
 
+func TestPreflightBlocksActiveContentURLSchemes(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		sourceName string
+		body       string
+	}{
+		{
+			name:       "svg_href_data_text_html",
+			sourceName: "architecture.svg",
+			body:       `<svg><a href="data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg=="><text>x</text></a></svg>`,
+		},
+		{
+			name:       "svg_href_data_svg_xml",
+			sourceName: "architecture.svg",
+			body:       `<svg><image href="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="/></svg>`,
+		},
+		{
+			name:       "svg_href_vbscript",
+			sourceName: "architecture.svg",
+			body:       `<svg><a href="vbscript:msgbox(1)"><text>x</text></a></svg>`,
+		},
+		{
+			name:       "svg_src_data",
+			sourceName: "architecture.svg",
+			body:       `<svg><image src="data:text/html;base64,PHNjcmlwdD4="/></svg>`,
+		},
+		{
+			name:       "svg_object_data_attribute",
+			sourceName: "architecture.svg",
+			body:       `<svg><object data="data:text/html;base64,PHNjcmlwdD4="/></svg>`,
+		},
+		{
+			name:       "svg_href_mixed_case_data",
+			sourceName: "architecture.svg",
+			body:       `<svg><a href="DATA:text/html;base64,PHNjcmlwdD4="><text>x</text></a></svg>`,
+		},
+		{
+			name:       "svg_href_mixed_case_vbscript",
+			sourceName: "architecture.svg",
+			body:       `<svg><a href="VbScript:msgbox(1)"><text>x</text></a></svg>`,
+		},
+		{
+			name:       "svg_href_leading_whitespace_data",
+			sourceName: "architecture.svg",
+			body:       `<svg><a href="  data:text/html;base64,PHNjcmlwdD4="><text>x</text></a></svg>`,
+		},
+		{
+			name:       "svg_href_leading_whitespace_javascript",
+			sourceName: "architecture.svg",
+			body:       `<svg><a href=" javascript:alert(1)"><text>x</text></a></svg>`,
+		},
+		{
+			name:       "svg_src_leading_whitespace_vbscript",
+			sourceName: "architecture.svg",
+			body:       `<svg><image src="  vbscript:msgbox(1)"/></svg>`,
+		},
+		{
+			name:       "drawio_href_data",
+			sourceName: "architecture.drawio",
+			body:       `<mxfile><diagram><mxGraphModel><root><mxCell id="1"><a href="data:text/html;base64,PHNjcmlwdD4="/></mxCell></root></mxGraphModel></diagram></mxfile>`,
+		},
+	}
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			result, err := Preflight(context.Background(), tt.sourceName, bytes.NewReader([]byte(tt.body)), int64(len(tt.body)), Options{})
+			if err != nil {
+				t.Fatalf("Preflight() error = %v, want nil", err)
+			}
+			if result.Safe {
+				t.Fatalf("Safe = true, want false for active-content URL scheme; result=%#v", result)
+			}
+			if result.ActiveContentCount == 0 {
+				t.Fatalf("ActiveContentCount = 0, want > 0; result=%#v", result)
+			}
+			assertWarning(t, result, WarningUnsupportedActiveContent)
+		})
+	}
+}
+
+func TestPreflightScanTextBlocksVBScriptAndDataURLs(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		sourceName string
+		body       string
+	}{
+		{
+			name:       "plantuml_vbscript_note",
+			sourceName: "architecture.puml",
+			body:       "@startuml\nnote right: vbscript:msgbox(1)\n@enduml\n",
+		},
+		{
+			name:       "excalidraw_data_url_link",
+			sourceName: "architecture.excalidraw",
+			body:       `{"elements":[{"link":"data:text/html;base64,PHNjcmlwdD4="}]}`,
+		},
+		{
+			name:       "excalidraw_svg_data_url_link",
+			sourceName: "architecture.excalidraw",
+			body:       `{"elements":[{"link":"data:image/svg+xml;base64,PHN2Zz4="}]}`,
+		},
+		{
+			name:       "mermaid_data_url_click",
+			sourceName: "architecture.mmd",
+			body:       "flowchart LR\nA[api]-->B[db]\nclick A \"data:text/html;base64,PHNjcmlwdD4=\"\n",
+		},
+	}
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			result, err := Preflight(context.Background(), tt.sourceName, bytes.NewReader([]byte(tt.body)), int64(len(tt.body)), Options{})
+			if err != nil {
+				t.Fatalf("Preflight() error = %v, want nil", err)
+			}
+			if result.Safe || result.ActiveContentCount == 0 {
+				t.Fatalf("result = %#v, want unsafe with active content counted", result)
+			}
+			assertWarning(t, result, WarningUnsupportedActiveContent)
+		})
+	}
+}
+
+func TestPreflightBenignDataLabelsStaySafe(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		sourceName string
+		body       string
+	}{
+		{
+			name:       "mermaid_data_label",
+			sourceName: "architecture.mmd",
+			body:       "flowchart LR\nA[data: value]-->B[metadata: owner]\n",
+		},
+		{
+			name:       "plantuml_data_note",
+			sourceName: "architecture.puml",
+			body:       "@startuml\nnote right: data: value, metadata: owner\ncomponent API\n@enduml\n",
+		},
+		{
+			name:       "d2_data_label",
+			sourceName: "architecture.d2",
+			body:       "api: data: value\napi -> db\n",
+		},
+		{
+			name:       "excalidraw_data_label",
+			sourceName: "architecture.excalidraw",
+			body:       `{"type":"excalidraw","elements":[{"type":"text","text":"data: value"}],"appState":{}}`,
+		},
+		{
+			name:       "excalidraw_embedded_raster_image",
+			sourceName: "architecture.excalidraw",
+			body:       `{"type":"excalidraw","elements":[{"type":"image","fileId":"icon"}],"files":{"icon":{"mimeType":"image/png","dataURL":"data:image/png;base64,iVBORw0KGgo="}},"appState":{}}`,
+		},
+		{
+			name:       "drawio_embedded_raster_image_style",
+			sourceName: "architecture.drawio",
+			body:       `<mxfile><diagram><mxGraphModel><root><mxCell id="1" style="image;image=data:image/png;base64,iVBORw0KGgo="/></root></mxGraphModel></diagram></mxfile>`,
+		},
+	}
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			result, err := Preflight(context.Background(), tt.sourceName, bytes.NewReader([]byte(tt.body)), int64(len(tt.body)), Options{})
+			if err != nil {
+				t.Fatalf("Preflight() error = %v, want nil", err)
+			}
+			if !result.Safe || result.ActiveContentCount != 0 {
+				t.Fatalf("result = %#v, want safe for benign data label", result)
+			}
+		})
+	}
+}
+
+// newTestRecorder builds a recorder that classifies references in isolation,
+// without the TrimSpace that classifyXMLStart applies to XML attributes.
+func newTestRecorder() *recorder {
+	result := Result{Safe: true}
+	return &recorder{result: &result, seen: map[WarningClass]int{}}
+}
+
 func assertWarning(t *testing.T, result Result, class WarningClass) {
 	t.Helper()
 
