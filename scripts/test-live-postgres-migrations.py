@@ -34,22 +34,27 @@ class MigrationProofInventoryTest(unittest.TestCase):
             encoding="utf-8"
         )
         helper_paths = (
+            "go/internal/eshulocal/**",
             "scripts/ci/go-mod-download-retry.sh",
             "scripts/ci/install-apt-packages.sh",
             "scripts/testdata/live-postgres-migrations-fake-docker.sh",
             "scripts/testdata/live-postgres-migrations-fake-go.sh",
         )
-        for event in ("pull_request", "push"):
-            match = re.search(
-                rf"(?m)^  {event}:\n    branches: [^\n]+\n    paths:\n"
-                r"((?:      - '[^']+'\n)+)",
-                workflow,
-            )
-            self.assertIsNotNone(match, f"missing {event} path filter")
-            paths = set(re.findall(r"(?m)^      - '([^']+)'$", match.group(1)))
-            for helper in helper_paths:
-                with self.subTest(selector=event, helper=helper):
-                    self.assertIn(helper, paths)
+        self.assertRegex(
+            workflow,
+            r"(?m)^  workflow_call:\n",
+            "missing workflow_call trigger for PR gate planning",
+        )
+        match = re.search(
+            r"(?m)^  push:\n    branches: [^\n]+\n    paths:\n"
+            r"((?:      - '[^']+'\n)+)",
+            workflow,
+        )
+        self.assertIsNotNone(match, "missing push path filter")
+        paths = set(re.findall(r"(?m)^      - '([^']+)'$", match.group(1)))
+        for helper in helper_paths:
+            with self.subTest(selector="push", helper=helper):
+                self.assertIn(helper, paths)
 
         gate = re.search(
             r"(?ms)^  - id: live-postgres-migrations\n.*?"

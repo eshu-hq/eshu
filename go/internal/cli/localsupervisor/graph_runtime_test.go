@@ -51,8 +51,8 @@ func assertEmbeddedNornicDBUnavailableMessage(t *testing.T, err error) {
 	for _, want := range []string{
 		"embedded NornicDB is not available",
 		localNornicDBRuntimeModeEnv + "=process",
-		"eshu install nornicdb",
-		"--profile local_lightweight",
+		"eshu install nornicdb --from <path>",
+		"eshu mcp start --profile local_lightweight",
 		"./scripts/install-local-binaries.sh",
 	} {
 		if !strings.Contains(msg, want) {

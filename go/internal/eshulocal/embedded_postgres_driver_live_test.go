@@ -196,9 +196,9 @@ func TestEmbeddedPostgresBootstrapMigrationsLive(t *testing.T) {
 		_ = db.Close()
 		t.Fatalf("parse server_version_num %q: %v", serverVersionNumRaw, err)
 	}
-	if serverVersionNum < 180000 {
+	if serverVersionNum < 180000 || serverVersionNum >= 190000 {
 		_ = db.Close()
-		t.Fatalf("SHOW server_version_num = %d, want >= 180000 (PostgreSQL 18+)", serverVersionNum)
+		t.Fatalf("SHOW server_version_num = %d, want 18xxxx (PostgreSQL 18)", serverVersionNum)
 	}
 
 	if err := pgstorage.ApplyDefinitions(ctx, pgstorage.SQLDB{DB: db}, pgstorage.BootstrapDefinitions()); err != nil {
