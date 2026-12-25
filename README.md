@@ -209,8 +209,9 @@ from):
 > Compose stack, whose embedded `eshu-mcp` `0.2.18` binary serves HTTP+SSE
 > at `GET /sse` + `POST /mcp/message` with 180 tools and the 2-tool router
 > (`find_tool`, `call_tool`). The standalone
-> `ghcr.io/eshu-hq/eshu-mcp:0.3.0` image (the default in the `eshu-deploy`
-> Helm chart `0.1.0`) instead serves Streamable HTTP at `POST /mcp`
+> `ghcr.io/eshu-hq/eshu-mcp:0.3.0` image (when run directly, or when pinned
+> via `mcpServer.image` and `mcpServer.coreBaseURL` in the `eshu-deploy`
+> Helm chart) instead serves Streamable HTTP at `POST /mcp`
 > (`--transport http` / `serverUrl: http://localhost:8081/mcp`), registers
 > 228 read-only tools (224 under `ESHU_MCP_QUERY_PROFILE=production`), and
 > provides the 3-tool router (`find_tool`, `call_tool`,
