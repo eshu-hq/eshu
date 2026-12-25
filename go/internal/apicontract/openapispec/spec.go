@@ -19,6 +19,8 @@ var (
 	specBody string
 )
 
+const maxOpenAPISpecBytes = 16 << 20
+
 // Spec returns the embedded OpenAPI 3.0 JSON snapshot.
 func Spec() string {
 	specOnce.Do(func() {
@@ -27,9 +29,12 @@ func Spec() string {
 			panic("openapispec: invalid embedded gzip snapshot: " + err.Error())
 		}
 		defer func() { _ = gz.Close() }()
-		raw, err := io.ReadAll(gz)
+		raw, err := io.ReadAll(io.LimitReader(gz, maxOpenAPISpecBytes+1))
 		if err != nil {
 			panic("openapispec: read embedded snapshot: " + err.Error())
+		}
+		if len(raw) > maxOpenAPISpecBytes {
+			panic("openapispec: embedded snapshot exceeds size limit")
 		}
 		specBody = string(raw)
 	})

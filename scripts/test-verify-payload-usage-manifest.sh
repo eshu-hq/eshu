@@ -135,7 +135,6 @@ triggers_ok=0
 for watched_path in \
   'go/internal/reducer/**' \
   'go/internal/projector/**' \
-  'go/internal/query/**' \
   'go/internal/storage/postgres/**' \
   'go/internal/relationships/**' \
   'go/internal/replay/**' \

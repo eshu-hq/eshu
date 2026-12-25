@@ -20,12 +20,18 @@ type QueryProfile = runtimeprofile.QueryProfile
 type GraphBackend = runtimeprofile.GraphBackend
 
 const (
-	ProfileLocalLightweight   = runtimeprofile.ProfileLocalLightweight
+	// ProfileLocalLightweight identifies the lightweight local query profile.
+	ProfileLocalLightweight = runtimeprofile.ProfileLocalLightweight
+	// ProfileLocalAuthoritative identifies the authoritative local query profile.
 	ProfileLocalAuthoritative = runtimeprofile.ProfileLocalAuthoritative
-	ProfileLocalFullStack     = runtimeprofile.ProfileLocalFullStack
-	ProfileProduction         = runtimeprofile.ProfileProduction
+	// ProfileLocalFullStack identifies the full-stack local query profile.
+	ProfileLocalFullStack = runtimeprofile.ProfileLocalFullStack
+	// ProfileProduction identifies the production query profile.
+	ProfileProduction = runtimeprofile.ProfileProduction
 
-	GraphBackendNeo4j    = runtimeprofile.GraphBackendNeo4j
+	// GraphBackendNeo4j selects the canonical Neo4j graph backend.
+	GraphBackendNeo4j = runtimeprofile.GraphBackendNeo4j
+	// GraphBackendNornicDB selects the NornicDB graph backend.
 	GraphBackendNornicDB = runtimeprofile.GraphBackendNornicDB
 )
 

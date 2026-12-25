@@ -170,6 +170,8 @@ type ExplanationFreshness struct {
 	EvidenceFactCount int    `json:"evidence_fact_count"`
 }
 
+// HasBoundedScope reports whether the filter anchors on a finding ID or pairs
+// a CVE or advisory selector with at least one concrete target scope.
 func (f ExplanationFilter) HasBoundedScope() bool {
 	if strings.TrimSpace(f.FindingID) != "" {
 		return true
@@ -192,6 +194,8 @@ func (f ExplanationFilter) hasTargetScope() bool {
 		strings.TrimSpace(f.ServiceID) != ""
 }
 
+// ReadinessScope projects the filter's advisory and target selectors into a
+// TargetScope for readiness classification.
 func (f ExplanationFilter) ReadinessScope() TargetScope {
 	return TargetScope{
 		CVEID:         f.CVEID,
@@ -205,11 +209,6 @@ func (f ExplanationFilter) ReadinessScope() TargetScope {
 	}
 }
 
-// FindingResult is one reducer-owned vulnerability impact row
-// returned by the public API.
-//
-// Priority fields are reducer-owned triage metadata. They explain urgency but
-// never change impact_status, missing_evidence, or readiness truth.
 const (
 	// ServiceCatalogCorrelationMissingReason is the reason
 	// BuildFindingResult records when no service-catalog correlation
@@ -221,6 +220,11 @@ const (
 	ServiceCatalogAnchorMissingReason = "service/workload catalog anchor missing"
 )
 
+// FindingResult is one reducer-owned vulnerability impact row
+// returned by the public API.
+//
+// Priority fields are reducer-owned triage metadata. They explain urgency but
+// never change impact_status, missing_evidence, or readiness truth.
 type FindingResult struct {
 	FindingID             string                 `json:"finding_id"`
 	CVEID                 string                 `json:"cve_id,omitempty"`
