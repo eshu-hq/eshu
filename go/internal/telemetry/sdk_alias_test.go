@@ -15,8 +15,14 @@ var _ *Bootstrap = (*sdktelemetrycontract.Bootstrap)(nil)
 func TestSDKAliasParity(t *testing.T) {
 	t.Parallel()
 
-	// Pin every exported wire constant against its historic literal from base
-	// commit 93fdea6fba and assert SDK/local count lockstep.
+	// Pin every direct SDK alias exported by this package (contract.go and
+	// logging.go) against its historic literal from base commit 93fdea6fba and
+	// assert partitioned SDK lockstep with internal/telemetry/contract.
+	// Indirect re-exports in compat_contract.go, compat_thirdparty.go, and
+	// compat_observability.go are pinned in internal/telemetry/contract,
+	// internal/telemetry/contract/thirdparty, and
+	// internal/telemetry/contract/observability respectively and covered
+	// transitively.
 	sdklockstep.Verify(t, sdklockstep.Spec{
 		LocalPkg:               "github.com/eshu-hq/eshu/go/internal/telemetry",
 		SDKPkg:                 "github.com/eshu-hq/eshu-sdk/runtimecontract/telemetrycontract",

@@ -23,15 +23,22 @@ func TestCompareConstsFailureModes(t *testing.T) {
 	const (
 		strA sampleEnum = "alpha"
 		strB sampleEnum = "beta"
-		dur              = 5 * time.Minute
-		flt              = 0.95
+		dur             = 5 * time.Minute
+		flt             = 0.95
+		flag            = true
 	)
+
+	flagConst, err := fromConstant(constant.MakeBool(flag))
+	if err != nil {
+		t.Fatalf("fromConstant(bool): %v", err)
+	}
 
 	baseConsts := map[string]constValue{
 		"Alpha": mustConst(t, strA),
 		"Beta":  mustConst(t, strB),
 		"Dur":   mustConst(t, dur),
 		"Flt":   mustConst(t, flt),
+		"Flag":  flagConst,
 	}
 	basePins := func() map[string]Pin {
 		return map[string]Pin{
@@ -39,6 +46,7 @@ func TestCompareConstsFailureModes(t *testing.T) {
 			"Beta":  {Local: strB, SDK: strB, Want: "beta"},
 			"Dur":   {Local: dur, SDK: dur, Want: 5 * time.Minute},
 			"Flt":   {Local: flt, SDK: flt, Want: 0.95},
+			"Flag":  {Local: flag, SDK: flag, Want: true},
 		}
 	}
 
@@ -73,6 +81,14 @@ func TestCompareConstsFailureModes(t *testing.T) {
 		assertContainsAll(t, errs, "Alpha", "want historic literal", "alpha_drifted")
 	})
 
+	t.Run("bool_constant_drift_fails_loudly", func(t *testing.T) {
+		t.Parallel()
+		pins := basePins()
+		pins["Flag"] = Pin{Local: flag, SDK: flag, Want: false}
+		errs := compareConsts("local/pkg", "sdk/pkg", baseConsts, baseConsts, nil, pins)
+		assertContainsAll(t, errs, "Flag", "want historic literal", "false")
+	})
+
 	t.Run("sdk_adds_new_constant_fails_loudly", func(t *testing.T) {
 		t.Parallel()
 		sdk := map[string]constValue{
@@ -80,10 +96,11 @@ func TestCompareConstsFailureModes(t *testing.T) {
 			"Beta":  baseConsts["Beta"],
 			"Dur":   baseConsts["Dur"],
 			"Flt":   baseConsts["Flt"],
+			"Flag":  baseConsts["Flag"],
 			"Gamma": mustConst(t, "gamma"),
 		}
 		errs := compareConsts("local/pkg", "sdk/pkg", baseConsts, sdk, nil, basePins())
-		assertContainsAll(t, errs, "sdk/pkg.Gamma", "missing from pin table", "exports 5 constants")
+		assertContainsAll(t, errs, "sdk/pkg.Gamma", "missing from pin table", "exports 6 constants")
 	})
 
 	t.Run("local_adds_unpinned_constant_fails_loudly", func(t *testing.T) {
@@ -93,6 +110,7 @@ func TestCompareConstsFailureModes(t *testing.T) {
 			"Beta":       baseConsts["Beta"],
 			"Dur":        baseConsts["Dur"],
 			"Flt":        baseConsts["Flt"],
+			"Flag":       baseConsts["Flag"],
 			"LocalExtra": mustConst(t, "extra"),
 		}
 		errs := compareConsts("local/pkg", "sdk/pkg", local, baseConsts, nil, basePins())
@@ -119,7 +137,12 @@ func TestCompareConstsFailureModes(t *testing.T) {
 		t.Parallel()
 		partLocal := map[string]constValue{"Alpha": baseConsts["Alpha"]}
 		partPeer := map[string]map[string]constValue{
-			"peer/pkg": {"Beta": baseConsts["Beta"], "Dur": baseConsts["Dur"], "Flt": baseConsts["Flt"]},
+			"peer/pkg": {
+				"Beta": baseConsts["Beta"],
+				"Dur":  baseConsts["Dur"],
+				"Flt":  baseConsts["Flt"],
+				"Flag": baseConsts["Flag"],
+			},
 		}
 		partPins := map[string]Pin{"Alpha": {Local: strA, SDK: strA, Want: "alpha"}}
 		if errs := compareConsts("local/pkg", "sdk/pkg", partLocal, baseConsts, partPeer, partPins); len(errs) != 0 {
@@ -132,6 +155,7 @@ func TestCompareConstsFailureModes(t *testing.T) {
 			"Beta":  baseConsts["Beta"],
 			"Dur":   baseConsts["Dur"],
 			"Flt":   baseConsts["Flt"],
+			"Flag":  baseConsts["Flag"],
 			"Gamma": mustConst(t, "gamma"),
 		}
 		errs := compareConsts("local/pkg", "sdk/pkg", partLocal, sdkWithGap, partPeer, partPins)
@@ -139,7 +163,13 @@ func TestCompareConstsFailureModes(t *testing.T) {
 
 		// Overlap: peer also claims Alpha.
 		overlapPeer := map[string]map[string]constValue{
-			"peer/pkg": {"Alpha": baseConsts["Alpha"], "Beta": baseConsts["Beta"], "Dur": baseConsts["Dur"], "Flt": baseConsts["Flt"]},
+			"peer/pkg": {
+				"Alpha": baseConsts["Alpha"],
+				"Beta":  baseConsts["Beta"],
+				"Dur":   baseConsts["Dur"],
+				"Flt":   baseConsts["Flt"],
+				"Flag":  baseConsts["Flag"],
+			},
 		}
 		errs = compareConsts("local/pkg", "sdk/pkg", partLocal, baseConsts, overlapPeer, partPins)
 		assertContainsAll(t, errs, "claimed by both")
@@ -151,18 +181,18 @@ func TestCheckEndToEndRealPackages(t *testing.T) {
 
 	truthPins := func() map[string]Pin {
 		return map[string]Pin{
-			"LayerSourceDeclaration":           {Local: truth.LayerSourceDeclaration, SDK: sdktruth.LayerSourceDeclaration, Want: "source_declaration"},
-			"LayerAppliedDeclaration":          {Local: truth.LayerAppliedDeclaration, SDK: sdktruth.LayerAppliedDeclaration, Want: "applied_declaration"},
-			"LayerObservedResource":            {Local: truth.LayerObservedResource, SDK: sdktruth.LayerObservedResource, Want: "observed_resource"},
-			"LayerCanonicalAsset":              {Local: truth.LayerCanonicalAsset, SDK: sdktruth.LayerCanonicalAsset, Want: "canonical_asset"},
-			"TierRuntimeConfirmed":             {Local: truth.TierRuntimeConfirmed, SDK: sdktruth.TierRuntimeConfirmed, Want: "runtime_confirmed"},
-			"TierProvenanceCIDeclared":         {Local: truth.TierProvenanceCIDeclared, SDK: sdktruth.TierProvenanceCIDeclared, Want: "provenance_ci_declared"},
-			"TierDeclaredRef":                  {Local: truth.TierDeclaredRef, SDK: sdktruth.TierDeclaredRef, Want: "declared_ref"},
-			"TierConfigOnly":                   {Local: truth.TierConfigOnly, SDK: sdktruth.TierConfigOnly, Want: "config_only"},
-			"ProvenanceBasisSourceContent":     {Local: truth.ProvenanceBasisSourceContent, SDK: sdktruth.ProvenanceBasisSourceContent, Want: "source_content"},
-			"ProvenanceBasisGraphProjection":   {Local: truth.ProvenanceBasisGraphProjection, SDK: sdktruth.ProvenanceBasisGraphProjection, Want: "graph_projection"},
-			"ProvenanceBasisAssertion":         {Local: truth.ProvenanceBasisAssertion, SDK: sdktruth.ProvenanceBasisAssertion, Want: "assertion"},
-			"ProvenanceBasisDerived":           {Local: truth.ProvenanceBasisDerived, SDK: sdktruth.ProvenanceBasisDerived, Want: "derived"},
+			"LayerSourceDeclaration":         {Local: truth.LayerSourceDeclaration, SDK: sdktruth.LayerSourceDeclaration, Want: "source_declaration"},
+			"LayerAppliedDeclaration":        {Local: truth.LayerAppliedDeclaration, SDK: sdktruth.LayerAppliedDeclaration, Want: "applied_declaration"},
+			"LayerObservedResource":          {Local: truth.LayerObservedResource, SDK: sdktruth.LayerObservedResource, Want: "observed_resource"},
+			"LayerCanonicalAsset":            {Local: truth.LayerCanonicalAsset, SDK: sdktruth.LayerCanonicalAsset, Want: "canonical_asset"},
+			"TierRuntimeConfirmed":           {Local: truth.TierRuntimeConfirmed, SDK: sdktruth.TierRuntimeConfirmed, Want: "runtime_confirmed"},
+			"TierProvenanceCIDeclared":       {Local: truth.TierProvenanceCIDeclared, SDK: sdktruth.TierProvenanceCIDeclared, Want: "provenance_ci_declared"},
+			"TierDeclaredRef":                {Local: truth.TierDeclaredRef, SDK: sdktruth.TierDeclaredRef, Want: "declared_ref"},
+			"TierConfigOnly":                 {Local: truth.TierConfigOnly, SDK: sdktruth.TierConfigOnly, Want: "config_only"},
+			"ProvenanceBasisSourceContent":   {Local: truth.ProvenanceBasisSourceContent, SDK: sdktruth.ProvenanceBasisSourceContent, Want: "source_content"},
+			"ProvenanceBasisGraphProjection": {Local: truth.ProvenanceBasisGraphProjection, SDK: sdktruth.ProvenanceBasisGraphProjection, Want: "graph_projection"},
+			"ProvenanceBasisAssertion":       {Local: truth.ProvenanceBasisAssertion, SDK: sdktruth.ProvenanceBasisAssertion, Want: "assertion"},
+			"ProvenanceBasisDerived":         {Local: truth.ProvenanceBasisDerived, SDK: sdktruth.ProvenanceBasisDerived, Want: "derived"},
 		}
 	}
 
@@ -214,6 +244,31 @@ func TestFromConstantExactRationalFloat(t *testing.T) {
 	}
 	if !got.equal(want) {
 		t.Fatalf("got %+v != want %+v", got, want)
+	}
+}
+
+func TestFromConstantBool(t *testing.T) {
+	t.Parallel()
+
+	for _, b := range []bool{true, false} {
+		got, err := fromConstant(constant.MakeBool(b))
+		if err != nil {
+			t.Fatalf("fromConstant(%t): %v", b, err)
+		}
+		want, err := fromRuntimeValue(b)
+		if err != nil {
+			t.Fatalf("fromRuntimeValue(%t): %v", b, err)
+		}
+		if !got.equal(want) {
+			t.Fatalf("got %+v != want %+v", got, want)
+		}
+		opposite, err := fromRuntimeValue(!b)
+		if err != nil {
+			t.Fatalf("fromRuntimeValue(%t): %v", !b, err)
+		}
+		if got.equal(opposite) {
+			t.Fatalf("expected %+v != %+v", got, opposite)
+		}
 	}
 }
 

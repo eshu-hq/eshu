@@ -29,10 +29,24 @@ type Pin struct {
 // Spec describes an exhaustive wire-constant lockstep check between a local
 // core alias package and its pinned eshu-sdk/runtimecontract package.
 type Spec struct {
-	LocalPkg               string
-	SDKPkg                 string
-	Pins                   map[string]Pin
-	PeerPartitionPkgs      []string
+	// LocalPkg is the import path of the local alias package under test.
+	LocalPkg string
+	// SDKPkg is the import path of the pinned eshu-sdk/runtimecontract package.
+	SDKPkg string
+	// Pins maps each checked constant name to its local symbol, SDK symbol,
+	// and historic wire literal.
+	Pins map[string]Pin
+	// PeerPartitionPkgs lists sibling local packages whose direct SDKPkg
+	// aliases partition ownership of SDKPkg with LocalPkg. When non-empty,
+	// Check verifies that Pins plus all peers' direct SDKPkg aliases cover
+	// SDKPkg with no gaps, overlaps, or value drift, instead of requiring
+	// Pins alone to cover every constant in SDKPkg.
+	PeerPartitionPkgs []string
+	// LocalDirectAliasesOnly restricts local-package inspection to exported
+	// constants declared directly as aliases of SDKPkg (const X = sdk.X),
+	// excluding non-SDK constants and indirect re-exports from other local
+	// packages (which must be pinned in their owning packages and are covered
+	// transitively).
 	LocalDirectAliasesOnly bool
 }
 
