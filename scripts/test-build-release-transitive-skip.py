@@ -307,17 +307,88 @@ def verify_sibling_tag_workflows() -> list[str]:
     dp_jobs = dp["jobs"]
     if not eval_job_if(dp_jobs, "changes", tag_gh, {}, {}):
         errors.append("docker-publish.yml: changes skipped on tag push")
-    dp_out = {"changes": {"image": "true", "mocks": "true", "console": "true", "satellites": "true"}}
-    if not eval_job_if(
-        dp_jobs, "build-and-push-image", tag_gh, {}, {"changes": "success"}, outputs=dp_out
+    # eshu#12181: the release-approval gate runs on v* tag pushes only, and
+    # every publish job needs it.
+    if "release-approval" not in dp_jobs:
+        errors.append("docker-publish.yml: missing release-approval job")
+    elif not eval_job_if(dp_jobs, "release-approval", tag_gh, {}, {}):
+        errors.append("docker-publish.yml: release-approval skipped on tag push")
+    for gated in (
+        "build-and-push-image",
+        "build-and-push-mock-images",
+        "build-and-push-console-image",
+        "promote-moving-tags",
+        "attach-release-sbom",
     ):
-        errors.append("docker-publish.yml: build-and-push-image skipped on tag push")
+        if "release-approval" not in normalize_needs(dp_jobs[gated].get("needs")):
+            errors.append(f"docker-publish.yml: {gated} does not need release-approval")
+    dp_out = {"changes": {"image": "true", "mocks": "true", "console": "true", "satellites": "true"}}
+    approved = {"changes": "success", "release-approval": "success"}
+    if not eval_job_if(
+        dp_jobs, "build-and-push-image", tag_gh, {}, approved, outputs=dp_out
+    ):
+        errors.append("docker-publish.yml: build-and-push-image skipped on approved tag push")
+    for job in ("build-and-push-mock-images", "build-and-push-console-image"):
+        if not eval_job_if(dp_jobs, job, tag_gh, {}, approved, outputs=dp_out):
+            errors.append(f"docker-publish.yml: {job} skipped on approved tag push")
+    if not eval_job_if(
+        dp_jobs,
+        "attach-release-sbom",
+        tag_gh,
+        {},
+        {**approved, "build-and-push-image": "success"},
+        outputs=dp_out,
+    ):
+        errors.append("docker-publish.yml: attach-release-sbom skipped on approved tag push")
+    # A rejected or cancelled approval fails every publish job closed.
+    for gate_res in ("failure", "cancelled"):
+        denied = {"changes": "success", "release-approval": gate_res}
+        for job, priors in (
+            ("build-and-push-image", denied),
+            ("build-and-push-mock-images", denied),
+            ("build-and-push-console-image", denied),
+            ("attach-release-sbom", {**denied, "build-and-push-image": "success"}),
+        ):
+            if eval_job_if(dp_jobs, job, tag_gh, {}, priors, outputs=dp_out):
+                errors.append(
+                    f"docker-publish.yml: {job} ran on tag push"
+                    f" with release-approval={gate_res}"
+                )
+    # A failed image build keeps the release publisher skipped (!failure() arm).
+    if eval_job_if(
+        dp_jobs,
+        "attach-release-sbom",
+        tag_gh,
+        {},
+        {**approved, "build-and-push-image": "failure"},
+        outputs=dp_out,
+    ):
+        errors.append("docker-publish.yml: attach-release-sbom ran on tag push with a failed image build")
+    # workflow_dispatch mode=release: the gate skips and non-tag runs proceed.
+    dispatch_gh = {
+        "event_name": "workflow_dispatch",
+        "ref": "refs/heads/main",
+        "ref_type": "branch",
+    }
+    if "release-approval" in dp_jobs and eval_job_if(
+        dp_jobs, "release-approval", dispatch_gh, {"mode": "release"}, {}
+    ):
+        errors.append("docker-publish.yml: release-approval ran on workflow_dispatch")
+    if not eval_job_if(
+        dp_jobs,
+        "build-and-push-image",
+        dispatch_gh,
+        {"mode": "release"},
+        {"changes": "success", "release-approval": "skipped"},
+        outputs=dp_out,
+    ):
+        errors.append("docker-publish.yml: build-and-push-image skipped on dispatch when the gate skipped")
     if eval_job_if(
         dp_jobs,
         "promote-moving-tags",
         tag_gh,
         {},
-        {"changes": "success", "build-and-push-image": "success"},
+        {**approved, "build-and-push-image": "success"},
         outputs=dp_out,
     ):
         errors.append("docker-publish.yml: promote-moving-tags ran on tag push")
@@ -393,6 +464,35 @@ def run_negative_controls(build_doc: dict) -> list[str]:
     return errors
 
 
+def run_gate_negative_control() -> list[str]:
+    """eshu#12181: an ungated publish job must run on a tag push, so the
+    sibling denied-approval checks above bite instead of passing vacuously."""
+    errors: list[str] = []
+    doc = load_yaml_via_yq(REPO_ROOT / ".github" / "workflows" / "docker-publish.yml")
+    jobs = json.loads(json.dumps(doc["jobs"]))
+    jobs["build-and-push-image"]["needs"] = ["changes"]
+    jobs["build-and-push-image"]["if"] = (
+        "${{ github.event_name != 'pull_request' && "
+        "(github.event_name != 'workflow_dispatch' || inputs.mode == 'release') && "
+        "needs.changes.outputs.image == 'true' }}"
+    )
+    tag_gh = {
+        "event_name": "push",
+        "ref": "refs/tags/v0.0.3-pre-release-20",
+        "ref_type": "tag",
+    }
+    if not eval_job_if(
+        jobs,
+        "build-and-push-image",
+        tag_gh,
+        {},
+        {"changes": "success"},
+        outputs={"changes": {"image": "true"}},
+    ):
+        errors.append("negative control (ungated publish job) unexpectedly skipped on tag push")
+    return errors
+
+
 def main() -> int:
     build_path = REPO_ROOT / ".github" / "workflows" / "build.yml"
     build_doc = load_yaml_via_yq(build_path)
@@ -401,6 +501,7 @@ def main() -> int:
         verify_build_workflow(build_doc, "build.yml")
         + verify_sibling_tag_workflows()
         + run_negative_controls(build_doc)
+        + run_gate_negative_control()
         + verify_build_never_publishes(build_text, "build.yml")
         + run_publish_controls(build_text)
     )
@@ -410,7 +511,8 @@ def main() -> int:
         return 1
     print(
         "PASS: test-build-release-transitive-skip "
-        "(build.yml DAG, docker-publish.yml, security-scan.yml, negative+equivalent controls)"
+        "(build.yml DAG, docker-publish.yml approval gate, security-scan.yml,"
+        " negative+equivalent controls)"
     )
     return 0
 

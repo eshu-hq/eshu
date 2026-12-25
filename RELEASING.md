@@ -13,6 +13,27 @@ The core Eshu release (a bare `vX.Y.Z` tag that publishes the Docker image and
 CLI binaries) is a separate process with its own checklist. The deployment Helm
 chart is released from [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 
+## Core releases and the `release-publish` approval gate
+
+Pushing a bare `vX.Y.Z` tag starts two workflows: `build.yml` compiles the
+binaries and stages a *draft* release, while `Publish Image`
+(`docker-publish.yml`) builds and pushes the images, then attaches the image
+SBOM and publishes the release.
+
+No image or release publishes without a person approving it on GitHub
+([#12181](https://github.com/eshu-hq/eshu/issues/12181)). On a `v*` tag push,
+the `release-approval` job in `docker-publish.yml` requests the
+`release-publish` GitHub Environment, whose required reviewer must approve
+before any publish job (image, mock, and console pushes, moving-tag
+promotion, SBOM attach and release publication) may run. A rejected approval
+fails the publish jobs closed and the draft release stays a draft.
+
+To approve, open the `Publish Image` run for the tag, review the pending
+deployment, and approve it. The approval wait consumes no CI minutes; GitHub
+cancels the run when nobody approves within 30 days. Manual
+`workflow_dispatch` runs and pull-request dry-run builds never request this
+approval and are not blocked by it.
+
 Each SDK module is a Go
 [subdirectory module](https://go.dev/ref/mod#vcs-branch): it has its own
 `go.mod` inside this repository and its own tag of the form

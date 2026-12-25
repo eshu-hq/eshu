@@ -31,11 +31,15 @@
 # checked for one ref only. The Go command checks every line it is given, so a
 # native hook covers them all. CI stays the gate nobody can skip.
 #
-# NOT_COVERED: under pre-commit an agent tag push is checked only when pre-commit
-# runs the hook, and it does not for a tag on a commit the remote already has or
-# for any tag delete. The native hook sees every tag ref: an agent may create a
-# tag only on a commit already on origin/main, and never moves or deletes one. The
-# same gap covers the main/master delete refusal (pre-commit skips deletes).
+# NOT_COVERED (#12130; tag-publish backstop in #12181): under pre-commit an
+# agent tag push is checked only when pre-commit runs the hook, and it does not
+# for a tag on a commit the remote already has or for any tag delete. The native
+# hook sees every tag ref: an agent may create a tag only on a commit already
+# on origin/main, and never moves or deletes one. The same gap covers the
+# main/master delete refusal (pre-commit skips deletes). A v* tag that reaches
+# GitHub still cannot publish without a person: the Publish Image workflow
+# gates every v* tag publish job on the `release-publish` GitHub Environment
+# approval (#12181).
 #
 # The Go hook decides every push it can run, in two stages:
 #   1. Build ci-gates OFFLINE (GOPROXY=off, fixed in this script). A warm cache
