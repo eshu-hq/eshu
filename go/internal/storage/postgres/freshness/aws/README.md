@@ -13,7 +13,7 @@ completion. It is the `freshness/aws/` leaf of the storage/postgres split
 This package owns the DDL, upsert, claim, reap, and completion SQL for
 `aws_freshness_triggers`, and the `AWSFreshnessStore` type that runs them.
 `cmd/webhook-intake` builds the store to normalize and coalesce inbound AWS
-events; `cmd/workflow-coordinator` builds it to claim queued triggers, hand
+events; the eshu-workflow satellite builds it to claim queued triggers, hand
 them off to a planned workflow, or fail them. `internal/coordinator/aws/freshness`
 owns the `Trigger`/`StoredTrigger`/`TriggerStatus` domain types this package
 persists and reads back.
@@ -43,7 +43,7 @@ See `doc.go` for the godoc contract.
 
 ## Telemetry
 
-None of its own. `cmd/webhook-intake` and `cmd/workflow-coordinator` wrap
+None of its own. `cmd/webhook-intake` and the eshu-workflow satellite wrap
 the injected `db.ExecQueryer` in their own `InstrumentedDB`
 (`StoreName: "aws_freshness_triggers"`) before constructing this store, so
 call-level tracing and metrics are the caller's responsibility, not this
@@ -81,7 +81,7 @@ package's.
   It never writes `not_before`, so a new delivery for a deferred key stays
   deferred until the stored wait ends.
 - Do not import the parent `postgres` package: that is an import cycle.
-  `cmd/webhook-intake` and `cmd/workflow-coordinator` import this package
+  `cmd/webhook-intake` and the eshu-workflow satellite import this package
   directly instead.
 
 ## Related docs

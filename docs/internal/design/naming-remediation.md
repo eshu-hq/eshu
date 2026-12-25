@@ -184,12 +184,12 @@ semantics; the directory spelling does not change that format or its ownership.
   and runtime behavior remain unchanged.
 - **Component activation remains a shared contract outside the planner
   subtree.** `planner/component/extension` continues to use
-  `component/activation` for configuration parsing and values. Its five
-  production consumers are configuration construction
-  (`component_activation_config.go`), component-extension scheduling
-  eligibility and egress-policy checks (`component_extension_service.go`),
-  workflow planning (`go/internal/coordinator/planner/component/extension/planner.go`), governance audit
-  (`governance_audit.go`), and PagerDuty exclusion (`pagerduty_service.go`).
+  `component/activation` for configuration parsing and values. Its in-tree
+  production consumer is workflow planning
+  (`go/internal/coordinator/planner/component/extension/planner.go`); the
+  configuration-construction, component-extension scheduling, governance
+  audit, and PagerDuty exclusion consumers moved to the eshu-workflow
+  satellite with #8875.
   Preserve and document these dependencies. Activation must not import the
   planner or coordinator root. Moving its path must update every current
   consumer in the same PR; do not relocate the contract into the planner or

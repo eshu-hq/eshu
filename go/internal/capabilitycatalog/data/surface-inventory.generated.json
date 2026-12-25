@@ -2260,12 +2260,12 @@
       "category": "collector",
       "name": "oci_registry",
       "readiness": "implemented",
-      "owner": "internal/coordinator/oci/registry",
+      "owner": "eshu-hq/eshu-collector-oci-registry",
       "proof": "reference/collector-reducer-readiness.md#promotion-proof",
       "docs": [
         "reference/collector-reducer-readiness.md"
       ],
-      "notes": "The in-tree producer (go/cmd/collector-oci-registry, go/internal/collector/registry/oci) was removed after the satellite cutover (eshu-hq/eshu#10620); collection runs from eshu-hq/eshu-collector-oci-registry through the extension host while the coordinator still plans OCI registry claims and the reducer/query surfaces still serve the fact kinds.",
+      "notes": "The in-tree producer (go/cmd/collector-oci-registry, go/internal/collector/registry/oci) was removed after the satellite cutover (eshu-hq/eshu#10620); collection runs from eshu-hq/eshu-collector-oci-registry through the extension host while the eshu-workflow satellite plans OCI registry claims since #8875 and the reducer/query surfaces still serve the fact kinds.",
       "collector_contract": {
         "fact_kinds": [
           "oci_registry.image_descriptor",
@@ -2288,7 +2288,7 @@
           "list_container_image_identities"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/oci/registry ./internal/coordinator/oci/registry ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1"
+          "cd go \u0026\u0026 go test ./internal/oci/registry ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
           "testdata/cassettes/ociregistry/supply-chain-demo.json"
@@ -2300,12 +2300,12 @@
       "category": "collector",
       "name": "package_registry",
       "readiness": "implemented",
-      "owner": "internal/coordinator/registry/package",
+      "owner": "eshu-hq/eshu-collector-package-registry",
       "proof": "reference/collector-reducer-readiness.md#promotion-proof",
       "docs": [
         "reference/collector-reducer-readiness.md"
       ],
-      "notes": "The in-tree producer (go/cmd/collector-package-registry, go/internal/collector/registry/package) was removed after the satellite cutover (eshu-hq/eshu#10620); collection runs from eshu-hq/eshu-collector-package-registry through the extension host while the coordinator still plans package-registry claims and the reducer/query surfaces still serve the fact kinds.",
+      "notes": "The in-tree producer (go/cmd/collector-package-registry, go/internal/collector/registry/package) was removed after the satellite cutover (eshu-hq/eshu#10620); collection runs from eshu-hq/eshu-collector-package-registry through the extension host while the eshu-workflow satellite plans package-registry claims since #8875 and the reducer/query surfaces still serve the fact kinds.",
       "collector_contract": {
         "fact_kinds": [
           "package_registry.package",
@@ -2329,7 +2329,7 @@
           "list_package_registry_packages"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/packageidentity ./internal/coordinator/registry/package ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1"
+          "cd go \u0026\u0026 go test ./internal/packageidentity ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
           "testdata/cassettes/packageregistry/supply-chain-demo.json"
@@ -2438,12 +2438,12 @@
       "category": "collector",
       "name": "sbom_attestation",
       "readiness": "implemented",
-      "owner": "internal/coordinator/sbom",
+      "owner": "eshu-hq/eshu-collector-sbom-attestation",
       "proof": "reference/collector-reducer-readiness.md#promotion-proof",
       "docs": [
         "reference/collector-reducer-readiness.md"
       ],
-      "notes": "The in-tree producer (go/cmd/collector-sbom-attestation, go/cmd/collector-sbom-shadow, go/internal/collector/sbom) was removed after the satellite cutover (eshu-hq/eshu#10450); collection runs from eshu-hq/eshu-collector-sbom-attestation through the extension host while the coordinator still plans sbom attestation claims and the reducer/query surfaces still serve the fact kinds.",
+      "notes": "The in-tree producer (go/cmd/collector-sbom-attestation, go/cmd/collector-sbom-shadow, go/internal/collector/sbom) was removed after the satellite cutover (eshu-hq/eshu#10450); collection runs from eshu-hq/eshu-collector-sbom-attestation through the extension host while the eshu-workflow satellite plans sbom attestation claims since #8875 and the reducer/query surfaces still serve the fact kinds.",
       "collector_contract": {
         "fact_kinds": [
           "attestation.signature_verification",
@@ -2468,7 +2468,7 @@
           "list_sbom_attestation_attachments"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/coordinator/sbom/... ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1"
+          "cd go \u0026\u0026 go test ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
           "docs/public/reference/collector-reducer-readiness.md#implemented-collector-lanes"
@@ -2480,12 +2480,12 @@
       "category": "collector",
       "name": "scanner_worker",
       "readiness": "implemented",
-      "owner": "internal/coordinator/scanner/worker",
+      "owner": "eshu-hq/eshu-scanner-worker",
       "proof": "reference/collector-reducer-readiness.md#promotion-proof",
       "docs": [
         "reference/collector-reducer-readiness.md"
       ],
-      "notes": "The in-tree producer (go/cmd/scanner-worker, go/internal/collector/scannerworker) was removed from eshu in #9741 (#8878); the pinned scanner images are built and attested by eshu-hq/eshu-scanner-worker (release run 41401606694, main b18339cc43; #8878 box 10), while the coordinator still plans scanner_worker claims and the reducer/query surfaces still serve the fact kinds.",
+      "notes": "The in-tree producer (go/cmd/scanner-worker, go/internal/collector/scannerworker) was removed from eshu in #9741 (#8878); the pinned scanner images are built and attested by eshu-hq/eshu-scanner-worker (release run 41401606694, main b18339cc43; #8878 box 10), while the eshu-workflow satellite plans scanner_worker claims since #8875 and the reducer/query surfaces still serve the fact kinds.",
       "collector_contract": {
         "fact_kinds": [
           "scanner_worker.analysis",
@@ -2587,12 +2587,12 @@
       "category": "collector",
       "name": "tempo",
       "readiness": "implemented",
-      "owner": "internal/coordinator/planner/tempo",
+      "owner": "eshu-hq/eshu-collector-tempo",
       "proof": "reference/collector-reducer-readiness.md#promotion-proof",
       "docs": [
         "reference/collector-reducer-readiness.md"
       ],
-      "notes": "The in-tree producer (go/cmd/collector-tempo, go/internal/collector/observability/tempo) was removed after the satellite cutover (#9172); collection runs from eshu-hq/eshu-collector-tempo while the coordinator still plans tempo claims and the reducer/query surfaces still serve the fact kinds.",
+      "notes": "The in-tree producer (go/cmd/collector-tempo, go/internal/collector/observability/tempo) was removed after the satellite cutover (#9172); collection runs from eshu-hq/eshu-collector-tempo while the eshu-workflow satellite plans tempo since #8875 claims and the reducer/query surfaces still serve the fact kinds.",
       "collector_contract": {
         "fact_kinds": [
           "observability.active_alert",
@@ -2975,11 +2975,6 @@
     {
       "category": "command",
       "name": "webhook-intake",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
-      "name": "workflow-coordinator",
       "readiness": "implemented"
     },
     {

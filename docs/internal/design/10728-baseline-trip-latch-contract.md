@@ -60,7 +60,8 @@ the fold in `go/internal/coordinator/vulnerability/nvd_baseline_trip_latch.go`
   needs six fresh quiet hours.
 - Sample-due cadence (#12008). The service folds a new sample when the
   stored one is at least `nvdBaselineTripSampleInterval` old
-  (`go/internal/coordinator/service_nvd_baseline.go`): 52m30s, midway
+  (the in-tree baseline service moved to the eshu-workflow satellite with
+  #8875): 52m30s, midway
   between the 45-minute minimum spacing and the 60-minute mark, 7m30s clear
   of both. The plan tick that evaluates the threshold runs on the
   coordinator reconcile cadence, which is deploy-side configuration

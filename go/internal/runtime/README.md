@@ -18,7 +18,6 @@ flowchart TB
     B["cmd/ingester"]
     C["cmd/reducer"]
     D["cmd/projector"]
-    E["cmd/workflow-coordinator"]
   end
 
   subgraph runtime["internal/runtime"]

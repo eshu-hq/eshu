@@ -273,45 +273,30 @@ class PostgresScheduledContractTests(unittest.TestCase):
             self.assertIn(target, CONTRACT.PR_PATHS)
             self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
 
-    def test_coordinator_group_and_contract_entries(self) -> None:
-        self.assertEqual(
-            CONTRACT.PACKAGES["coordinator"],
-            "github.com/eshu-hq/eshu/go/internal/coordinator",
-        )
+    def test_coordinator_group_retired_with_in_tree_service(self) -> None:
+        # #8875: the in-tree workflow-coordinator service and its only
+        # scheduled live proof moved to the satellite, so the coordinator
+        # group no longer exists in the scheduled contract. The surviving
+        # pure planners under internal/coordinator remain PR trigger paths.
+        self.assertNotIn("coordinator", CONTRACT.PACKAGES)
+        self.assertNotIn("coordinator", CONTRACT.ADMIN_ENVS)
+        self.assertNotIn("coordinator", CONTRACT.MIN_GROUP_COUNTS)
         self.assertNotIn("coordinator", CONTRACT.DSNS)
-        self.assertEqual(
-            CONTRACT.ADMIN_ENVS["coordinator"],
-            ("ESHU_TEST_COORDINATOR_POSTGRES",),
+        self.assertFalse(
+            (ROOT / "scripts/lib/postgres_scheduled_inventory.d/coordinator.json").exists()
         )
-        self.assertEqual(CONTRACT.MIN_GROUP_COUNTS["coordinator"], (1, 2))
         for pattern in (
             "go/internal/coordinator/aws/freshness/*.go",
             "go/internal/coordinator/component/activation/*.go",
-            "go/internal/coordinator/component_extension_service.go",
-            "go/internal/coordinator/planner/aws/freshness/*.go",
             "go/internal/coordinator/planner/component/extension/*.go",
             "go/internal/coordinator/schedule/*.go",
-            "go/internal/coordinator/scheduled_work.go",
-            "go/internal/coordinator/service_aws_freshness.go",
-            "go/internal/coordinator/service_aws_freshness_component.go",
-            "go/internal/coordinator/service_maintenance.go",
-            "go/internal/storage/postgres/workflow_control_open_targets.go",
-            # Production dependencies of the two coordinator live proofs: the
-            # run lookup and run insert (workflow_control.go), admission
-            # (owned_target_slot_progress.go), inserted-scope and coordinator
-            # state storage, and the service wiring and configuration.
-            "go/internal/coordinator/component_activation_config.go",
-            "go/internal/coordinator/config.go",
-            "go/internal/coordinator/in_tree_schedulers.go",
-            "go/internal/coordinator/owned_target_slot_progress.go",
-            "go/internal/coordinator/service.go",
             "go/internal/storage/postgres/inserted_scopes.go",
             "go/internal/storage/postgres/workflow_control.go",
+            "go/internal/storage/postgres/workflow_control_open_targets.go",
             "go/internal/storage/postgres/workflow_coordinator_state.go",
         ):
             self.assertIn(pattern, CONTRACT.PR_PATHS)
             self.assertTrue(list(ROOT.glob(pattern)), f"pattern matched no files: {pattern}")
-        self.assertEqual(list(CONTRACT.PACKAGES)[-1], "coordinator")
 
     def test_reducer_lock_session_group_and_contract_entries(self) -> None:
         group, source = "reducer_lock_session", "go/cmd/reducer/package_manifest_backfill.go"

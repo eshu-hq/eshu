@@ -54,7 +54,7 @@ surfaces:
   - category: collector
     name: oci_registry
     readiness: implemented
-    owner: internal/coordinator/oci/registry
+    owner: eshu-hq/eshu-collector-oci-registry
     proof: reference/collector-reducer-readiness.md#promotion-proof
     docs: [reference/collector-reducer-readiness.md]
     notes: >-
@@ -62,13 +62,13 @@ surfaces:
       go/internal/collector/registry/oci) was removed after the satellite
       cutover (eshu-hq/eshu#10620); collection runs from
       eshu-hq/eshu-collector-oci-registry through the extension host while
-      the coordinator still plans OCI registry claims and the reducer/query
+      the eshu-workflow satellite plans OCI registry claims since #8875 and the reducer/query
       surfaces still serve the fact kinds.
     collector_contract:
       fact_kinds: [oci_registry.image_descriptor, oci_registry.image_index, oci_registry.image_manifest, oci_registry.image_referrer, oci_registry.image_tag_observation, oci_registry.repository, oci_registry.warning]
       projection_surfaces: [container_image_identity, sbom_attestation_attachment, supply_chain_impact]
       read_surfaces: [GET /api/v0/images, GET /api/v0/supply-chain/container-images/identities, get_container_image_identity_inventory, list_container_image_identities]
-      proof_gates: [cd go && go test ./internal/oci/registry ./internal/coordinator/oci/registry ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1]
+      proof_gates: [cd go && go test ./internal/oci/registry ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1]
       fixture_refs: [testdata/cassettes/ociregistry/supply-chain-demo.json]
       truth_profile: provider_gated
   - category: collector
@@ -127,7 +127,7 @@ surfaces:
   - category: collector
     name: package_registry
     readiness: implemented
-    owner: internal/coordinator/registry/package
+    owner: eshu-hq/eshu-collector-package-registry
     proof: reference/collector-reducer-readiness.md#promotion-proof
     docs: [reference/collector-reducer-readiness.md]
     notes: >-
@@ -135,19 +135,19 @@ surfaces:
       go/internal/collector/registry/package) was removed after the
       satellite cutover (eshu-hq/eshu#10620); collection runs from
       eshu-hq/eshu-collector-package-registry through the extension host
-      while the coordinator still plans package-registry claims and the
+      while the eshu-workflow satellite plans package-registry claims since #8875 and the
       reducer/query surfaces still serve the fact kinds.
     collector_contract:
       fact_kinds: [package_registry.package, package_registry.package_artifact, package_registry.package_dependency, package_registry.package_version, package_registry.registry_event, package_registry.repository_hosting, package_registry.source_hint, package_registry.vulnerability_hint, package_registry.warning]
       projection_surfaces: [package_source_correlation, supply_chain_impact]
       read_surfaces: [GET /api/v0/package-registry/correlations, GET /api/v0/package-registry/packages, list_package_registry_correlations, list_package_registry_packages]
-      proof_gates: [cd go && go test ./internal/packageidentity ./internal/coordinator/registry/package ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1]
+      proof_gates: [cd go && go test ./internal/packageidentity ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1]
       fixture_refs: [testdata/cassettes/packageregistry/supply-chain-demo.json]
       truth_profile: provider_gated
   - category: collector
     name: sbom_attestation
     readiness: implemented
-    owner: internal/coordinator/sbom
+    owner: eshu-hq/eshu-collector-sbom-attestation
     proof: reference/collector-reducer-readiness.md#promotion-proof
     docs: [reference/collector-reducer-readiness.md]
     notes: >-
@@ -155,13 +155,13 @@ surfaces:
       go/cmd/collector-sbom-shadow, go/internal/collector/sbom) was removed
       after the satellite cutover (eshu-hq/eshu#10450); collection runs from
       eshu-hq/eshu-collector-sbom-attestation through the extension host while
-      the coordinator still plans sbom attestation claims and the
+      the eshu-workflow satellite plans sbom attestation claims since #8875 and the
       reducer/query surfaces still serve the fact kinds.
     collector_contract:
       fact_kinds: [attestation.signature_verification, attestation.slsa_provenance, attestation.statement, sbom.component, sbom.dependency_relationship, sbom.document, sbom.external_reference, sbom.warning]
       projection_surfaces: [sbom_attestation_attachment, supply_chain_impact]
       read_surfaces: [GET /api/v0/supply-chain/sbom-attestations/attachments, GET /api/v0/supply-chain/sbom-attestations/attachments/count, GET /api/v0/supply-chain/sbom-attestations/attachments/inventory, list_sbom_attestation_attachments, count_sbom_attestation_attachments, get_sbom_attestation_attachment_inventory]
-      proof_gates: [cd go && go test ./internal/coordinator/sbom/... ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1]
+      proof_gates: [cd go && go test ./internal/reducer ./internal/query ./internal/query/toolcatalog -count=1]
       fixture_refs: [docs/public/reference/collector-reducer-readiness.md#implemented-collector-lanes]
       truth_profile: provider_gated
   - category: collector
@@ -244,7 +244,7 @@ surfaces:
   - category: collector
     name: scanner_worker
     readiness: implemented
-    owner: internal/coordinator/scanner/worker
+    owner: eshu-hq/eshu-scanner-worker
     proof: reference/collector-reducer-readiness.md#promotion-proof
     docs: [reference/collector-reducer-readiness.md]
     notes: >-
@@ -253,7 +253,7 @@ surfaces:
       (#8878); the pinned scanner images are built and attested by
       eshu-hq/eshu-scanner-worker (release run 41401606694, main
       b18339cc43; #8878 box 10), while the
-      coordinator still plans scanner_worker claims and the reducer/query
+      eshu-workflow satellite plans scanner_worker claims since #8875 and the reducer/query
       surfaces still serve the fact kinds.
     collector_contract:
       fact_kinds: [scanner_worker.analysis, scanner_worker.warning]
@@ -321,14 +321,14 @@ surfaces:
   - category: collector
     name: tempo
     readiness: implemented
-    owner: internal/coordinator/planner/tempo
+    owner: eshu-hq/eshu-collector-tempo
     proof: reference/collector-reducer-readiness.md#promotion-proof
     docs: [reference/collector-reducer-readiness.md]
     notes: >-
       The in-tree producer (go/cmd/collector-tempo,
       go/internal/collector/observability/tempo) was removed after the
       satellite cutover (#9172); collection runs from
-      eshu-hq/eshu-collector-tempo while the coordinator still plans tempo
+      eshu-hq/eshu-collector-tempo while the eshu-workflow satellite plans tempo since #8875
       claims and the reducer/query surfaces still serve the fact kinds.
     collector_contract:
       fact_kinds: *observability_fact_kinds

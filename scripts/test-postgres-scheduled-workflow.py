@@ -228,16 +228,14 @@ class PostgresScheduledWorkflowTests(unittest.TestCase):
             bulk_steps.index("Upload bulk proof streams"),
         )
 
-    def test_scheduled_bulk_enrolls_coordinator_step(self) -> None:
+    def test_scheduled_bulk_retires_coordinator_step(self) -> None:
+        # #8875: the coordinator group retired with the in-tree service,
+        # so the bulk leg runs no coordinator proof step.
         bulk_steps = WORKFLOW.JOB_STEPS["scheduled-bulk"]
-        self.assertIn("Run coordinator proofs", bulk_steps)
+        self.assertNotIn("Run coordinator proofs", bulk_steps)
         self.assertNotIn("Create fresh coordinator database", bulk_steps)
         self.assertLess(
             bulk_steps.index("Run cloud_posture proofs"),
-            bulk_steps.index("Run coordinator proofs"),
-        )
-        self.assertLess(
-            bulk_steps.index("Run coordinator proofs"),
             bulk_steps.index("Upload bulk proof streams"),
         )
 

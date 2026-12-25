@@ -43,7 +43,6 @@ PACKAGES = {
     "vault_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/vault/readmodel",
     "workitem_readmodel": "github.com/eshu-hq/eshu/go/internal/storage/postgres/workitem/readmodel",
     "reducer_lock_session": "github.com/eshu-hq/eshu/go/cmd/reducer",
-    "coordinator": "github.com/eshu-hq/eshu/go/internal/coordinator",
 }
 
 # #9488: the families that test ./internal/storage/postgres itself, outside
@@ -169,7 +168,6 @@ ADMIN_ENVS = {
         "ESHU_TEST_SECRETS_IAM_EXPANSION_POSTGRES",
     ),
     "reducer_lock_session": ("ESHU_TEST_REDUCER_LOCK_SESSION_POSTGRES",),
-    "coordinator": ("ESHU_TEST_COORDINATOR_POSTGRES",),
 }
 
 
@@ -220,7 +218,6 @@ MIN_GROUP_COUNTS: dict[str, tuple[int, int]] = {
     "vault_readmodel": (1, 3),
     "workitem_readmodel": (1, 3),
     "reducer_lock_session": (1, 1),
-    "coordinator": (1, 2),
 }
 
 EXPECTED_POSTGRES_SERVICE = [
@@ -292,19 +289,8 @@ PR_PATHS = {
     "go/internal/storage/postgres/cloud_inventory_identity_decode.go",
     "go/internal/coordinator/aws/freshness/*.go",
     "go/internal/coordinator/component/activation/*.go",
-    "go/internal/coordinator/component_activation_config.go",
-    "go/internal/coordinator/component_extension_service.go",
-    "go/internal/coordinator/config.go",
-    "go/internal/coordinator/in_tree_schedulers.go",
-    "go/internal/coordinator/owned_target_slot_progress.go",
-    "go/internal/coordinator/planner/aws/freshness/*.go",
     "go/internal/coordinator/planner/component/extension/*.go",
     "go/internal/coordinator/schedule/*.go",
-    "go/internal/coordinator/scheduled_work.go",
-    "go/internal/coordinator/service.go",
-    "go/internal/coordinator/service_aws_freshness.go",
-    "go/internal/coordinator/service_aws_freshness_component.go",
-    "go/internal/coordinator/service_maintenance.go",
     "go/internal/storage/postgres/inserted_scopes.go",
     "go/internal/storage/postgres/workflow_control.go",
     "go/internal/storage/postgres/workflow_control_open_targets.go",
