@@ -1,0 +1,1876 @@
+{
+  "schema_version": "docs-truth-surface.v1",
+  "core_commands": [
+    {
+      "path": [
+        "admin"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "collector-failure"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "collector-failure",
+        "acknowledge"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "collector-failure",
+        "list"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "facts"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "facts",
+        "backfill"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "facts",
+        "dead-letter"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "facts",
+        "decisions"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "facts",
+        "list"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "facts",
+        "replay"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "facts",
+        "replay-events"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "facts",
+        "skip"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "initial-credential"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "nvd-baseline"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "nvd-baseline",
+        "pause"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "nvd-baseline",
+        "resume"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "nvd-baseline",
+        "status"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "reindex"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "reopen-setup"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "repository"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "repository",
+        "retire"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "reset-initial-credential"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "scope"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "scope",
+        "retire"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "scope",
+        "retire-status"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "admin",
+        "tuning-report"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "api"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "api",
+        "start"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "component"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "component",
+        "conform"
+      ],
+      "allows_args": true
+    },
+    {
+      "path": [
+        "component",
+        "diagnostics"
+      ],
+      "allows_args": true
+    },
+    {
+      "path": [
+        "component",
+        "disable"
+      ],
+      "allows_args": true
+    },
+    {
+      "path": [
+        "component",
+        "enable"
+      ],
+      "allows_args": true
+    },
+    {
+      "path": [
+        "component",
+        "export-instances"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "component",
+        "extraction-readiness"
+      ],
+      "allows_args": true
+    },
+    {
+      "path": [
+        "component",
+        "grant"
+      ],
+      "allows_args": true
+    },
+    {
+      "path": [
+        "component",
+        "grants"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "component",
+        "index"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "component",
+        "index",
+        "verify"
+      ],
+      "allows_args": true
+    },
+    {
+      "path": [
+        "component",
+        "init"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "component",
+        "init",
+        "collector"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "component",
+        "inspect"
+      ],
+      "allows_args": true
+    },
+    {
+      "path": [
+        "component",
+        "install"
+      ],
+      "allows_args": true
+    },
+    {
+      "path": [
+        "component",
+        "inventory"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "component",
+        "list"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "component",
+        "revoke-grant"
+      ],
+      "allows_args": true
+    },
+    {
+      "path": [
+        "component",
+        "schema-versions"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "component",
+        "uninstall"
+      ],
+      "allows_args": true
+    },
+    {
+      "path": [
+        "component",
+        "verify"
+      ],
+      "allows_args": true
+    },
+    {
+      "path": [
+        "graph"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "graph",
+        "logs"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "graph",
+        "start"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "graph",
+        "status"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "graph",
+        "stop"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "graph",
+        "upgrade"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "index"
+      ],
+      "allows_args": true
+    },
+    {
+      "path": [
+        "install"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "install",
+        "nornicdb"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "mcp"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "mcp",
+        "start"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "serve"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "serve",
+        "start"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "version"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "w"
+      ],
+      "allows_args": true
+    },
+    {
+      "path": [
+        "watch"
+      ],
+      "allows_args": true
+    }
+  ],
+  "http_endpoints": [
+    {
+      "method": "POST",
+      "path": "/admin/refinalize"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/replay"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/status"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/backfill"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/changed-since/poisoned-links/query"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/collector-failures/acknowledge"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/collector-failures/acknowledgements/query"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/collector-failures/query"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/dead-letter"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/dead-letters/query"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/decisions/query"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/admin/delta-union/completeness"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/input-invalid-facts/query"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/nvd-baseline-trip/close"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/nvd-baseline/pause"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/nvd-baseline/resume"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/admin/nvd-baseline/status"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/recover-generations"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/refinalize"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/reindex"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/admin/reindex/progress"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/reopen"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/replay-events/query"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/repository-retirements"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/scope-retirements"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/admin/scope-retirements/{id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/admin/shared-projection/tuning-report"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/skip"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/work-items/query"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/admin/workflow-retire-unclaimed"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/answer-quality/score"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/ask"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/admin/api-tokens"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/admin/audit/events"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/admin/audit/summary"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/admin/idp-group-mappings"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/admin/idp-group-mappings"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v0/auth/admin/idp-group-mappings/{mapping_ref}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/admin/idp-providers"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/admin/provider-configs"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/admin/provider-configs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/admin/provider-configs/{provider_config_id}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/admin/provider-configs/{provider_config_id}"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/admin/provider-configs/{provider_config_id}/disable"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/admin/provider-configs/{provider_config_id}/enable"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/admin/provider-configs/{provider_config_id}/revert"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/admin/provider-configs/{provider_config_id}/revisions"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/admin/provider-configs/{provider_config_id}/test-connection"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/admin/role-assignments"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/admin/role-assignments"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/admin/role-assignments/revoke"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/admin/roles"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/admin/sign-in-policy"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v0/auth/admin/sign-in-policy"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v0/auth/browser-session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/browser-session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/browser-session"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v0/auth/browser-session/context"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/github/callback"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/github/login"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/local/api-tokens"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/api-tokens"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/api-tokens/{token_id}/revoke"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/api-tokens/{token_id}/rotate"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/bootstrap"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/break-glass"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/break-glass/session"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/local/invitations"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/invitations"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/invitations/accept"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/invitations/{invite_id}/revoke"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/login"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/mfa/totp/begin"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/mfa/totp/confirm"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/password/rotate"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/users/{user_id}/disable"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/users/{user_id}/mfa-reset"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/local/users/{user_id}/password"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/oidc/callback"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/oidc/login"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/profile"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/providers"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/saml/providers/{provider_id}/acs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/saml/providers/{provider_id}/login"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/saml/providers/{provider_id}/metadata"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/sessions"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/setup-state"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/setup/admin"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/setup/claim"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/setup/complete"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/auth/setup/mfa"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/auth/sign-in-policy"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/aws/runtime-drift/findings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/capabilities"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/catalog"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/ci-cd/deployments"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/ci-cd/run-correlations"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/ci-cd/run-correlations/count"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/ci-cd/run-correlations/inventory"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/ci-cd/runs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/cloud/dns-records"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/cloud/inventory"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/cloud/resource-types"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/cloud/resources"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/cloud/resources/summary"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/cloud/resources/{id}/relationships"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/cloud/runtime-drift/findings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/cloud/security-groups/rules"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/cloud/ssm-host-inventory"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/cloud/ssm-host-inventory/summary"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/bundles"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/call-chain"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/call-chain/compare"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/call-graph/metrics"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/complexity"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/cypher"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/dead-code"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/dead-code/cross-repo"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/dead-code/investigate"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/divergence/findings"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/divergence/investigate"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/divergence/report"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/flow/cfg-summary"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/flow/pdg-summary"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/flow/reaching-def"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/flow/taint-path"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/imports/investigate"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/language-query"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/quality/inspect"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/relationships"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/relationships/story"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/routes/callers"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/search"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/security/secrets/investigate"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/structure/inventory"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/symbols/search"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/topics/investigate"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/code/visualize"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/codeowners/ownership"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/collector-extraction-readiness"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/collector-extraction-readiness/{family}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/collector-readiness"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/collectors"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/compare/environments"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/component-extensions"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/component-extensions/{component_id}/diagnostics"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/content/dockerfile-installs/search"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/content/entities/read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/content/entities/search"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/content/files/lines"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/content/files/read"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/content/files/search"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/content/php-config/search"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/dependencies"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/deployment-config/query"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/docs"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/documentation/evidence-packets/{packet_id}/freshness"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/documentation/facts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/documentation/findings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/documentation/findings/count"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/documentation/findings/inventory"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/documentation/findings/{finding_id}/evidence-packet"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/documentation/search"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/ecosystem/dependency-graph"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/ecosystem/graph-summary"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/ecosystem/overview"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/entities/resolve"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/entities/{entity_id}/context"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/evidence/admission-decisions"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/evidence/bundle"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/evidence/citations"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/evidence/relationships/{resolved_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/fact-schema-versions"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/fact-schema-versions/{fact_kind}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/freshness/changed-since"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/freshness/generations"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/freshness/services/changed-since"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/graph/entities"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/iac/dead"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/iac/management-status"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/iac/management-status/explain"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/iac/resources"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/iac/terraform-import-plan/candidates"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/iac/unmanaged-resources"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/images"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/images/tag-history"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/impact/blast-radius"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/impact/change-surface"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/impact/change-surface/investigate"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/impact/contracts"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/impact/deployment-config-influence"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/impact/developer-change-plan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/impact/entity-map"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/impact/explain-dependency-path"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/impact/host-blast-radius"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/impact/pre-change"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/impact/resource-investigation"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/impact/trace-deployment-chain"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/impact/trace-exposure-path"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/impact/trace-resource-to-code"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/incidents"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/incidents/escalation-policies"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/incidents/oncall"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/incidents/services"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/incidents/{incident_id}/context"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/index-status"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/infra/relationships"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/infra/resources/count"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/infra/resources/inventory"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/infra/resources/search"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/ingesters"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/ingesters/{ingester}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/investigation-workflows"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/investigation-workflows/resolve"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/investigation/packet/render"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/investigations/deployable-unit/packet"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/investigations/drift/packet"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/investigations/services/{service_name}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/investigations/supply-chain/impact/packet"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/kubernetes/correlations"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/kubernetes/resources"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/kubernetes/resources/summary"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/kubernetes/topology/{object_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/metrics/timeseries"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/observability/coverage/correlations"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/observability/dashboards"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/observability/rules"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/observability/signals"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/ownership/resolve"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/package-registry/correlations"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/package-registry/dependencies"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/package-registry/dependency-chains"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/package-registry/packages"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/package-registry/packages/count"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/package-registry/packages/inventory"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/package-registry/versions"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/query-playbooks"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/query-playbooks/resolve"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/redoc"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/relationships/catalog"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/relationships/edges"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/replatforming/ownership-packets"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/replatforming/plans"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/replatforming/posture"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/replatforming/rogue-resources"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/replatforming/rollups"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/replatforming/selectors"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/report/bundle/capture"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/report/bundle/validate"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/repositories"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/repositories/by-language"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/repositories/by-language/count"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/repositories/language-inventory"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/repositories/{repo_id}/branches"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/repositories/{repo_id}/content"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/repositories/{repo_id}/context"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/repositories/{repo_id}/coverage"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/repositories/{repo_id}/deployed-infrastructure"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/repositories/{repo_id}/freshness"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/repositories/{repo_id}/stats"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/repositories/{repo_id}/story"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/repositories/{repo_id}/tree"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/repositories/{repo_id}/working-context"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/repository/manifest-dependencies"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/runtime-declarations/query"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/search/semantic"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/secrets-iam/identity-trust-chains"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/secrets-iam/posture-gaps"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/secrets-iam/posture-summary"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/secrets-iam/privilege-posture-observations"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/secrets-iam/secret-access-paths"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/cloudtrail/activity"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/compute-posture"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/compute-posture/summary"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/cve/{cve_id}/correlation"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/edge/cloudflare"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/findings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/findings/coverage"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/findings/summary"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/network/security-groups"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/posture"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/remediation/progress"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/remediation/resources"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/remediation/top-actions"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/toxic-combinations"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/trusted-advisor/checks"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/trusted-advisor/checks/summary"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/security/trusted-advisor/resources"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/semantic/code-hints"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/semantic/documentation-observations"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/service-catalog/correlations"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/service/report/compose"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/services/{service_name}/api-surface/endpoints"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/services/{service_name}/context"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/services/{service_name}/downstream-consumers"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/services/{service_name}/intelligence-report"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/services/{service_name}/story"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/status/answer-narration"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/status/collector-readiness"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/status/collectors"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/status/freshness-causality"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/status/governance"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/status/hosted-readiness"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/status/index"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/status/ingesters"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/status/ingesters/{ingester}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/status/operations"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/status/operator-control-plane"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/status/pipeline"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/status/semantic-extraction"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/advisories"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/advisories/evidence"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/code-scanning/alerts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/container-images/identities"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/container-images/identities/count"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/container-images/identities/inventory"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/impact/explain"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/impact/findings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/impact/findings/count"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/impact/inventory"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/supply-chain/impact/suppressions"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/sbom-attestations/attachments"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/sbom-attestations/attachments/count"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/sbom-attestations/attachments/inventory"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/sbom-components"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/secret-scanning/alerts"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/security-alerts/reconciliations"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/security-alerts/reconciliations/count"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/security-alerts/reconciliations/inventory"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/vulnerabilities/{advisory_id}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/supply-chain/vulnerability-scanner/contract"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/surface-inventory"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/terraform/config-state-drift/findings"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/terraform/modules"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/terraform/providers"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/vault/inventory"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v0/visualizations/derive"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/work-items"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/work-items/evidence"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/work-items/{work_item_key}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/workloads/{workload_id}/context"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v0/workloads/{workload_id}/story"
+    },
+    {
+      "method": "GET",
+      "path": "/health"
+    },
+    {
+      "method": "GET",
+      "path": "/healthz"
+    },
+    {
+      "method": "DELETE",
+      "path": "/mcp"
+    },
+    {
+      "method": "POST",
+      "path": "/mcp"
+    },
+    {
+      "method": "POST",
+      "path": "/mcp/message"
+    },
+    {
+      "method": "GET",
+      "path": "/metrics"
+    },
+    {
+      "method": "GET",
+      "path": "/readyz"
+    },
+    {
+      "method": "GET",
+      "path": "/sse"
+    }
+  ]
+}

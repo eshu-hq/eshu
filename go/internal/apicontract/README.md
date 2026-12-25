@@ -20,7 +20,7 @@ stores, Cypher builders, or server routing; those live in `eshu-api`.
 - `EnvelopeMIMEType` — `application/eshu.envelope+json`
 - `AnswerTruthClass`, `CapabilitySupport`, `DriftedAttributeView` — truth and capability metadata types
 - `QueryProfile`, `GraphBackend`, `ParseQueryProfile`, `ParseGraphBackend` — re-exports from `go/internal/runtime/profile`
-- Subpackages: `evidence`, `answer`, `packet`, `playbook`, `resultshape`, `toolcatalog`, `openapispec`
+- Subpackages: `docstruth`, `evidence`, `answer`, `packet`, `playbook`, `resultshape`, `toolcatalog`, `openapispec`
 
 See `doc.go` for the full godoc contract.
 
