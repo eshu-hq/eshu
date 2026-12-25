@@ -63,16 +63,26 @@ export ESHU_FILESYSTEM_HOST_ROOT="$HOME/src"
 export ESHU_REPOSITORY_RULES_JSON='{"exact":["payments-api"]}'
 export ESHU_API_KEY="$(openssl rand -hex 24)"
 docker compose up -d --build
-docker compose exec eshu eshu first-run /data/repos/payments-api
+# Optional: re-index one path with the core binary. The one-shot bootstrap
+# already indexes the repositories selected above.
+docker compose exec eshu eshu index /data/repos/payments-api
 ```
 
-Replace `$HOME/src` and `payments-api` with your own values. The HTTP API
-listens on `http://localhost:8080` and the MCP server on
-`http://localhost:8081`. The API can
-become healthy while the one-shot bootstrap is still indexing; `first-run`
-waits for the index to drain and reuses it instead of indexing twice. Confirm
-the result with `docker compose exec eshu eshu index-status` and
-`docker compose exec eshu eshu stats payments-api`.
+Replace `$HOME/src` and `payments-api` with your own values.
+The HTTP API listens on `http://localhost:8080` and the MCP server on
+`http://localhost:8081`. The API can become healthy while the one-shot
+bootstrap is still indexing, so check readiness before you ask questions:
+
+```bash
+curl -sf -H "Authorization: Bearer $ESHU_API_KEY" http://localhost:8080/api/v0/index-status
+```
+
+The core `eshu` container ships only the admin, graph, `index`, and `mcp start`
+commands. For `eshu list`, `eshu stats`, and `eshu index-status` from your
+host, install standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install).
+`eshu first-run`, `eshu hosted-setup`, and `eshu evidence` are currently
+available only in the pinned `v0.0.3-pre-release-21` release, pending
+[#13290](https://github.com/eshu-hq/eshu/issues/13290).
 
 ## Run with local binaries
 
@@ -131,8 +141,11 @@ ports, and recovery details.
    eshu hosted-setup --platform claude --repository payments-api
    ```
 
-   Add `--json` for the canonical scripting envelope.
-3. Query the hosted service through the same remote settings:
+   Add `--json` for the canonical scripting envelope. `hosted-setup` is
+   currently available only in the pinned `v0.0.3-pre-release-21` release,
+   pending [#13290](https://github.com/eshu-hq/eshu/issues/13290).
+3. Query the hosted service through the same remote settings with standalone
+   [`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install):
 
    ```bash
    eshu list
@@ -148,19 +161,14 @@ Follow only the instruction for the path you chose.
 
 ### Local Compose
 
-Generate the Local Compose HTTP configuration for your client (`claude`, `cursor`, `vscode`, or `codex`) with the exported `ESHU_API_KEY`:
-
-```bash
-docker compose exec eshu eshu mcp setup --hosted --platform claude --service-url http://localhost:8081 --auth shared-key
-```
-
-Copy the printed snippet into your client's MCP configuration and restart the
-client with `ESHU_API_KEY` in its environment before asking a question. You can
-also skip the generator and paste a ready-made HTTP+SSE config for Claude Code,
-Cursor, VS Code, or Antigravity from
-[Connect MCP](../mcp/index.md#copy-paste-client-configs); all of them point at
-`http://localhost:8081/sse` for the currently pinned `0.2.18` Compose stack
-(Streamable HTTP `POST /mcp` ships in the next `eshu-mcp` release).
+The core `eshu` container no longer ships `eshu mcp setup`. Paste a ready-made
+client config for Claude Code, Cursor, VS Code, or Antigravity from
+[Connect MCP](../mcp/index.md#copy-paste-client-configs), and restart the client
+with `ESHU_API_KEY` in its environment before asking a question. The Claude
+Code, Cursor, and VS Code snippets point at `http://localhost:8081/sse` for the
+currently pinned `0.2.18` Compose stack (Streamable HTTP `POST /mcp` ships in
+the next `eshu-mcp` release). Antigravity doesn't support `/sse`, so its snippet
+uses the `mcp-remote` stdio bridge.
 
 ### Local binaries
 
@@ -185,11 +193,14 @@ content evidence. Verify it with the surface for your selected runtime:
 - For local binaries, ask your assistant to call `get_index_status` with `{}`, then call
   `list_indexed_repositories` with `{"limit": 25, "offset": 0}`. Continue when
   the status is `healthy` and the bounded page includes the target repository.
-- For Local Compose, rerun `docker compose exec eshu eshu index-status` and
-  `docker compose exec eshu eshu list`.
-- For a hosted service, rerun `eshu hosted-setup --platform <client> --repository
-  payments-api` and `eshu list`; the exported `ESHU_SERVICE_URL` and
-  `ESHU_API_KEY` select that service.
+- For Local Compose, rerun the `curl` index-status check above, then run
+  `eshu list` with standalone `eshu-cli` (the default `ESHU_SERVICE_URL` is
+  `http://localhost:8080`).
+- For a hosted service, rerun `eshu list` with standalone `eshu-cli`; the
+  exported `ESHU_SERVICE_URL` and `ESHU_API_KEY` select that service. The
+  pinned `v0.0.3-pre-release-21` release also offers `eshu hosted-setup
+  --platform <client> --repository payments-api`
+  ([#13290](https://github.com/eshu-hq/eshu/issues/13290)).
 
 If local status is `progressing`, follow its reasons and wait for it to drain.
 If it is `degraded` or `stalled`, use the diagnostics below before asking
@@ -204,7 +215,7 @@ common first-run failures are:
   [Install and PATH](../operate/troubleshooting.md#install-and-path).
 - Compose cannot see the repository:
   [Compose mount problems](../operate/troubleshooting.md#compose-mount-problems).
-  Pass the managed `local_path` from `eshu list` to `first-run`.
+  Pass the managed `local_path` from `eshu list` to `eshu index`.
 - The API returns 401 or 403:
   [API or MCP auth errors](../operate/troubleshooting.md#api-or-mcp-auth-errors).
 - Health is green but the repository is missing or stale:
@@ -218,7 +229,9 @@ and [Index repositories](../use/index-repositories.md).
 ## Prove the stack is working with an evidence bundle
 
 Export a live evidence bundle when you need stack-wide repository, queue, and
-provider state beyond the first bounded answer:
+provider state beyond the first bounded answer. `eshu evidence` is currently
+available only in the pinned `v0.0.3-pre-release-21` release, pending
+[#13290](https://github.com/eshu-hq/eshu/issues/13290):
 
 ```bash
 eshu evidence bundle export --live --out evidence-bundle.json

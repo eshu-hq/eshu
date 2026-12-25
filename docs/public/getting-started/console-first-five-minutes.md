@@ -115,7 +115,7 @@ The API process prints the credential to its own stderr exactly once, on the
 boot where it generates it:
 
 ```bash
-docker compose logs eshu | grep -A6 "BOOTSTRAP ADMIN CREDENTIAL"
+docker compose logs core-api | grep -A6 "BOOTSTRAP ADMIN CREDENTIAL"
 ```
 
 You will see a block like:

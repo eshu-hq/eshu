@@ -37,6 +37,8 @@ Eshu says so instead of guessing.
 
 *The Console home page running on built-in demo fixtures. No real workspace data.*
 
+*Demo mode currently shows illustrative org-scale hero numbers (128 repos / 64 services) alongside its 6-repo local fixture sidebar; alignment is tracked in [eshu-hq/eshu#13291](https://github.com/eshu-hq/eshu/issues/13291).*
+
 ## Three scenes
 
 **An incident at 3 AM.** A database starts refusing connections. The on-call

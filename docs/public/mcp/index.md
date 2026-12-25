@@ -133,16 +133,23 @@ claude mcp add --transport sse eshu http://localhost:8081/sse \
 **Antigravity** (`mcp_config.json`, opened from the MCP servers panel's raw
 config view)
 
+Antigravity supports Streamable HTTP (`/mcp`), not the legacy HTTP+SSE `/sse`
+endpoint that the pinned `0.2.18` `eshu-mcp` serves. Bridge it over stdio with
+`mcp-remote` (set `ESHU_MCP_TOKEN` in the environment the client launches from):
+
 ```json
 {
   "mcpServers": {
     "eshu": {
-      "serverUrl": "http://localhost:8081/sse",
-      "headers": { "Authorization": "Bearer <your ESHU_API_KEY>" }
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://localhost:8081/sse", "--header", "Authorization: Bearer ${ESHU_MCP_TOKEN}"]
     }
   }
 }
 ```
+
+Once you run `eshu-mcp` `main` or the next release, the native config
+`"serverUrl": "http://localhost:8081/mcp"` (Streamable HTTP) works directly.
 
 `eshu mcp setup` (owned by the standalone
 [eshu-cli](https://github.com/eshu-hq/eshu-cli) binary) doesn't generate
@@ -180,14 +187,16 @@ For a deployed HTTP endpoint, keep the bearer token out of committed docs and
 shell history when possible. Set `ESHU_MCP_URL` to the deployed `mcp-server`
 URL and `ESHU_MCP_TOKEN` to the token issued for that endpoint.
 
-**Prefer `eshu mcp setup --hosted --platform <client>`** over the manual
-one-liners below: it detects whether your deployment uses per-user tokens or
-SSO and prints the matching env-var-reference snippet for Claude Code,
-Cursor, VS Code, Codex, or a generic client — never a raw secret, and never
-one interpolated into a CLI argument. See [MCP Client
-Authentication](../operate/mcp-client-auth.md) for the full posture model and
-per-client shapes. The manual commands below remain for clients or scripts
-that call `claude mcp add` / `codex mcp add` directly.
+**Prefer the inline client snippets above** until
+[#13284](https://github.com/eshu-hq/eshu/issues/13284) fixes hosted URL and port
+generation in `eshu mcp setup --hosted` and adds `--platform antigravity`. Once
+that lands, `eshu mcp setup --hosted --platform <client>` (standalone `eshu-cli`)
+detects whether your deployment uses per-user tokens or SSO and prints the
+matching env-var-reference snippet for Claude Code, Cursor, VS Code, Codex, or a
+generic client — never a raw secret, and never one interpolated into a CLI
+argument. See [MCP Client Authentication](../operate/mcp-client-auth.md) for the
+full posture model and per-client shapes. The manual commands below remain for
+clients or scripts that call `claude mcp add` / `codex mcp add` directly.
 
 > **Note:** HTTP transport requires configured credentials. All MCP HTTP
 > transport routes (`initialize`, `tools/list`, `ping`, and `GET /sse`) use the
