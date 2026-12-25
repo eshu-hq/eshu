@@ -85,15 +85,22 @@ func run(parent context.Context) error {
 
 	// Repository webhooks stay on Postgres (webhook_triggers) for collector-git
 	// and ingester. AWS, GCP, incident (PagerDuty/Jira), and GitHub Actions
-	// webhooks submit directly to eshu-workflow over workflow.v1 (#13293); the
-	// four retired Postgres trigger tables are no longer opened or written here.
+	// webhooks submit directly to eshu-workflow over workflow.v1 (#13293).
+	// When the workflow claim plane is configured, any remaining queued rows in
+	// the four retired Postgres trigger tables are drained into workflow.v1
+	// before serving HTTP; missing tables (42P01) are skipped cleanly.
 	repositoryStore, err := openRepositoryTriggerStore(parent, db, tracer, instruments)
 	if err != nil {
 		return err
 	}
-	stores, err := buildIntakeStores(cfg, repositoryStore, logger, instruments)
+	stores, submitter, err := buildIntakeStores(cfg, repositoryStore, logger, instruments)
 	if err != nil {
 		return err
+	}
+	if submitter != nil {
+		if err := drainRetiredTriggerTables(parent, db, submitter, logger, tracer, instruments); err != nil {
+			return fmt.Errorf("drain retired trigger tables: %w", err)
+		}
 	}
 	intakeServer, err := buildIntakeServer(cfg, stores, logger, instruments, tracer)
 	if err != nil {
@@ -139,7 +146,7 @@ func buildIntakeStores(
 	repository intake.RepositoryStore,
 	logger *slog.Logger,
 	instruments *telemetry.Instruments,
-) (intake.Stores, error) {
+) (intake.Stores, *intake.WorkflowSubmitter, error) {
 	claimPlaneURL := strings.TrimSpace(cfg.ClaimPlaneURL)
 	if claimPlaneURL == "" {
 		if logger != nil {
@@ -147,7 +154,7 @@ func buildIntakeStores(
 				slog.String("env", envClaimPlaneURL),
 			)
 		}
-		return intake.Stores{Repository: repository}, nil
+		return intake.Stores{Repository: repository}, nil, nil
 	}
 	client := workflow.NewClaimPlaneClient(claimPlaneURL, &http.Client{Timeout: claimPlaneRequestTimeout})
 	client.Observe = claimPlaneRequestObserver(instruments)
@@ -156,14 +163,15 @@ func buildIntakeStores(
 		Logger:                  logger,
 	})
 	if err != nil {
-		return intake.Stores{}, fmt.Errorf("build workflow submitter: %w", err)
+		return intake.Stores{}, nil, fmt.Errorf("build workflow submitter: %w", err)
 	}
 	if logger != nil {
 		logger.Info("webhook-intake workflow claim plane configured",
 			slog.Bool("claim_plane_configured", true),
 		)
 	}
-	return submitter.Stores(repository), nil
+	stores := submitter.Stores(repository)
+	return stores, submitter, nil
 }
 
 // claimPlaneRequestObserver records eshu_dp_workflow_claim_plane_requests_total

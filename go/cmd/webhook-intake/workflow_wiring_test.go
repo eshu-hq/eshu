@@ -123,9 +123,12 @@ func TestBuildIntakeStoresRoutesWorkflowFamiliesToClaimPlane(t *testing.T) {
 		MaxRequestBodyBytes: defaultMaxWebhookIntakeBodyBytes,
 		ClaimPlaneURL:       claimPlane.URL,
 	}
-	stores, err := buildIntakeStores(cfg, fakeIntakeRepositoryStore{}, logger, instruments)
+	stores, submitter, err := buildIntakeStores(cfg, fakeIntakeRepositoryStore{}, logger, instruments)
 	if err != nil {
 		t.Fatalf("buildIntakeStores() error = %v", err)
+	}
+	if submitter == nil {
+		t.Fatal("buildIntakeStores() submitter = nil, want non-nil when claim plane configured")
 	}
 	if strings.Contains(logBuf.String(), claimPlane.URL) {
 		t.Fatalf("startup log echoed claim-plane URL: %s", logBuf.String())
@@ -187,9 +190,12 @@ func TestBuildIntakeStoresWithoutClaimPlaneURLFailsClosedOnWorkflowRoutes(t *tes
 		IntakeToken:         "serve-token",
 		MaxRequestBodyBytes: defaultMaxWebhookIntakeBodyBytes,
 	}
-	stores, err := buildIntakeStores(cfg, fakeIntakeRepositoryStore{}, nil, nil)
+	stores, submitter, err := buildIntakeStores(cfg, fakeIntakeRepositoryStore{}, nil, nil)
 	if err != nil {
 		t.Fatalf("buildIntakeStores() error = %v", err)
+	}
+	if submitter != nil {
+		t.Fatal("buildIntakeStores() submitter != nil, want nil when claim plane URL unset")
 	}
 	server, err := buildIntakeServer(cfg, stores, nil, nil, nil)
 	if err != nil {

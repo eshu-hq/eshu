@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	awsfreshness "github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness"
@@ -42,9 +41,10 @@ const (
 	// bound.
 	MaxAWSComponentMinInterval = 24 * time.Hour
 
-	defaultCoalesceWindow  = schedule.DefaultReconcileInterval
-	defaultListRunsLimit   = 1000
-	defaultMaxOpenRunPages = 20
+	defaultCoalesceWindow     = schedule.DefaultReconcileInterval
+	defaultListRunsLimit      = 1000
+	defaultMaxOpenRunPages    = 20
+	defaultOpenRunLoadTimeout = 15 * time.Second
 )
 
 // WorkflowClaimPlane is the minimal workflow.v1 surface the intake submitter
@@ -77,6 +77,15 @@ type WorkflowSubmitterConfig struct {
 	// Reaching the cap with a non-empty NextCursor fails closed with
 	// ErrClaimPlaneUnavailable. Zero defaults to 20.
 	MaxOpenRunPages int
+	// OpenRunLoadTimeout bounds the aggregate wall time spent paginating
+	// ListRuns across all non-terminal statuses for one submission. Zero
+	// defaults to 15s; negative values are rejected.
+	OpenRunLoadTimeout time.Duration
+	// ActionsDeliveryTrackerCapacity caps the bounded FIFO cache of recent
+	// GitHub Actions delivery identities used to detect conflicting DeliveryID
+	// replays (HTTP 409 delivery_conflict). Zero defaults to 10000; negative
+	// values are rejected.
+	ActionsDeliveryTrackerCapacity int
 	// Logger receives structured submission outcomes. Nil disables logging.
 	Logger *slog.Logger
 }
@@ -86,8 +95,9 @@ type WorkflowSubmitterConfig struct {
 // workflow.v1 runs and work items on eshu-workflow without writing to legacy
 // core Postgres trigger tables.
 type WorkflowSubmitter struct {
-	client WorkflowClaimPlane
-	cfg    WorkflowSubmitterConfig
+	client            WorkflowClaimPlane
+	cfg               WorkflowSubmitterConfig
+	actionsDeliveries *actionsDeliveryTracker
 }
 
 // NewWorkflowSubmitter builds a fail-closed workflow.v1 submitter.
@@ -116,7 +126,23 @@ func NewWorkflowSubmitter(client WorkflowClaimPlane, cfg WorkflowSubmitterConfig
 	if cfg.MaxOpenRunPages <= 0 {
 		cfg.MaxOpenRunPages = defaultMaxOpenRunPages
 	}
-	return &WorkflowSubmitter{client: client, cfg: cfg}, nil
+	if cfg.OpenRunLoadTimeout < 0 {
+		return nil, fmt.Errorf("open run load timeout must not be negative, got %s", cfg.OpenRunLoadTimeout)
+	}
+	if cfg.OpenRunLoadTimeout == 0 {
+		cfg.OpenRunLoadTimeout = defaultOpenRunLoadTimeout
+	}
+	if cfg.ActionsDeliveryTrackerCapacity < 0 {
+		return nil, fmt.Errorf("actions delivery tracker capacity must not be negative, got %d", cfg.ActionsDeliveryTrackerCapacity)
+	}
+	if cfg.ActionsDeliveryTrackerCapacity == 0 {
+		cfg.ActionsDeliveryTrackerCapacity = defaultActionsDeliveryTrackerCapacity
+	}
+	return &WorkflowSubmitter{
+		client:            client,
+		cfg:               cfg,
+		actionsDeliveries: newActionsDeliveryTracker(cfg.ActionsDeliveryTrackerCapacity),
+	}, nil
 }
 
 // Stores returns an intake.Stores bundle with Repository kept on Postgres and
@@ -320,15 +346,21 @@ func (s *WorkflowSubmitter) SubmitIncident(
 
 // SubmitActions resolves every authorized GitHub Actions CI/CD run collector
 // instance for trigger.Repository, filters out scopes already covered by
-// non-terminal open runs, and admits webhook-triggered runs.
+// non-terminal open runs, and admits webhook-triggered runs. Reusing a
+// non-empty DeliveryID with a different normalized trigger identity fails
+// closed with webhook.ErrActionsDeliveryConflict.
 func (s *WorkflowSubmitter) SubmitActions(
 	ctx context.Context,
 	trigger webhook.ActionsTrigger,
 	receivedAt time.Time,
 ) (webhook.StoredActionsTrigger, error) {
+	normalized := normalizeActionsTrigger(trigger)
+	if err := s.actionsDeliveries.check(normalized); err != nil {
+		return webhook.StoredActionsTrigger{}, err
+	}
 	now := receivedAt.UTC()
 	stored := webhook.StoredActionsTrigger{
-		ActionsTrigger: trigger,
+		ActionsTrigger: normalized,
 		Status:         webhook.TriggerStatusQueued,
 		ReceivedAt:     now,
 		UpdatedAt:      now,
@@ -337,11 +369,14 @@ func (s *WorkflowSubmitter) SubmitActions(
 	if err != nil {
 		return webhook.StoredActionsTrigger{}, err
 	}
-	matches, err := resolveActionsWebhookMatches(trigger.Repository, instances)
+	matches, err := resolveActionsWebhookMatches(normalized.Repository, instances)
 	if err != nil {
 		return webhook.StoredActionsTrigger{}, err
 	}
 	if len(matches) == 0 {
+		if err := s.actionsDeliveries.record(normalized); err != nil {
+			return webhook.StoredActionsTrigger{}, err
+		}
 		s.logEvent(ctx, "webhook workflow target unauthorized",
 			slog.String("route", "actions"),
 			slog.String("reason", "unauthorized_target"),
@@ -354,13 +389,16 @@ func (s *WorkflowSubmitter) SubmitActions(
 	if err != nil {
 		return webhook.StoredActionsTrigger{}, err
 	}
-	planKey := freshnessPlanKey(now, s.cfg.CoalesceWindow, "actions:"+strings.ToLower(strings.TrimSpace(trigger.Repository)))
+	planKey := freshnessPlanKey(now, s.cfg.CoalesceWindow, "actions:"+normalized.Repository)
 	plans, coalesced, err := planActionsWebhookMatches(ctx, matches, open, now, planKey)
 	if err != nil {
 		return webhook.StoredActionsTrigger{}, err
 	}
 	admitted, moreCoalesced, err := s.admitPlanned(ctx, open, instanceKinds, plans)
 	if err != nil {
+		return webhook.StoredActionsTrigger{}, err
+	}
+	if err := s.actionsDeliveries.record(normalized); err != nil {
 		return webhook.StoredActionsTrigger{}, err
 	}
 	coalesced += moreCoalesced

@@ -137,23 +137,32 @@ func (s *WorkflowSubmitter) loadOpenRuns(
 	ctx context.Context,
 	instanceKinds map[string]scope.CollectorKind,
 ) (*openRunIndex, error) {
+	loadCtx := ctx
+	if s.cfg.OpenRunLoadTimeout > 0 {
+		var cancel context.CancelFunc
+		loadCtx, cancel = context.WithTimeout(ctx, s.cfg.OpenRunLoadTimeout)
+		defer cancel()
+	}
 	idx := newOpenRunIndex()
 	for _, status := range nonTerminalRunStatuses {
 		cursor := ""
 		seenCursors := make(map[string]struct{})
 		for pageNum := 0; ; pageNum++ {
+			if err := loadCtx.Err(); err != nil {
+				return nil, fmt.Errorf("%w: open-run load deadline exceeded (%s): %w", ErrClaimPlaneUnavailable, status, err)
+			}
 			if pageNum >= s.cfg.MaxOpenRunPages {
 				return nil, fmt.Errorf(
 					"%w: open-run pagination cap (%d pages) exceeded for status %q",
 					ErrClaimPlaneUnavailable, s.cfg.MaxOpenRunPages, status,
 				)
 			}
-			page, err := s.client.ListRuns(ctx, status, s.cfg.OpenRunPageLimit, cursor)
+			page, err := s.client.ListRuns(loadCtx, status, s.cfg.OpenRunPageLimit, cursor)
 			if err != nil {
 				return nil, fmt.Errorf("%w: list runs (%s): %w", ErrClaimPlaneUnavailable, status, err)
 			}
 			for _, run := range page.Runs {
-				indexOpenRun(ctx, idx, run, instanceKinds, s.cfg.Logger)
+				indexOpenRun(loadCtx, idx, run, instanceKinds, s.cfg.Logger)
 			}
 			next := strings.TrimSpace(page.NextCursor)
 			if next == "" {
@@ -263,7 +272,7 @@ func indexOpenRunObject(
 }
 
 func extractObjectScopeIDs(doc requestedScopeSetDoc) []string {
-	scopes := make([]string, 0, 1+len(doc.ScopeIDs)+len(doc.Targets))
+	var scopes []string
 	appendNonBlank := func(value string) {
 		if trimmed := strings.TrimSpace(value); trimmed != "" {
 			scopes = append(scopes, trimmed)

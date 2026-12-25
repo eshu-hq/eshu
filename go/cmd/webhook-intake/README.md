@@ -21,12 +21,18 @@ This binary owns serving core's intake API and:
   `incident` (PagerDuty/Jira), and `actions` (GitHub Actions) via
   `intake.WorkflowSubmitter` and `workflow.ClaimPlaneClient`.
 
-It no longer opens, runs `EnsureSchema` for, or writes the four retired
+It never runs `EnsureSchema` for or writes new rows to the four retired
 Postgres trigger tables (`aws_freshness_triggers`, `gcp_freshness_triggers`,
 `incident_freshness_triggers`, `cicd_actions_deliveries`), which lost their
-in-tree coordinator consumer in `#13287`. Those tables remain in place for a
-staged follow-up SQL `DROP TABLE` migration after staging and production drain
-to zero.
+in-tree coordinator consumer in `#13287`. When `ESHU_WORKFLOW_CLAIM_PLANE_URL`
+is configured, startup runs a bounded drain pass (`drainRetiredTriggerTables`)
+before serving HTTP: expired claims are reaped, remaining queued rows are
+forwarded to `eshu-workflow` over `workflow.v1` and marked handed off (or
+failed with `unauthorized_target`), missing tables (`SQLSTATE 42P01`) are
+skipped cleanly, and claim-plane or unexpected database errors abort startup so
+queued work is never silently abandoned. Those tables remain in place for a
+staged follow-up SQL `DROP TABLE` migration after staging and production
+confirm zero remaining rows.
 
 It does not own provider verification or normalization (satellite),
 collector claim/handoff (`collector-git`, `eshu-workflow`), fact emission, or
@@ -45,7 +51,12 @@ constructors:
 - `openRepositoryTriggerStore` — opens `webhook_triggers` and runs
   `EnsureSchema`
 - `buildIntakeStores` — wires repository Postgres store plus `WorkflowSubmitter`
-  over `workflow.ClaimPlaneClient` when `ESHU_WORKFLOW_CLAIM_PLANE_URL` is set
+  over `workflow.v1` (`workflow.ClaimPlaneClient`) when
+  `ESHU_WORKFLOW_CLAIM_PLANE_URL` is set
+- `drainRetiredTriggerTables` — bounded startup drain pass over the four
+  retired Postgres trigger tables before serving HTTP (skips missing `42P01`
+  tables, fails closed on claim-plane error, logs `aws_drained`, `gcp_drained`,
+  `incident_drained`, `actions_drained`)
 - `buildIntakeServer` — production `intake.Server` constructor
 - `newIntakeApplication` — admin mux plus HTTP server plus lifecycle
 
@@ -57,6 +68,10 @@ See `doc.go` for the full godoc contract.
   `WorkflowSubmitter`
 - `go/internal/workflow/` — `ClaimPlaneClient` (`workflow.v1` HTTP client)
 - `go/internal/storage/postgres/webhook/` — durable repository trigger store
+- `go/internal/storage/postgres/freshness/{aws,gcp,incident}/` and
+  `go/internal/storage/postgres/webhook/actions/` — read/reap/claim/complete
+  handles for the startup drain pass over the four retired trigger tables (no
+  `EnsureSchema` or new writes)
 - `go/internal/runtime/` — Postgres open, service config, admin mux, HTTP
   server, lifecycle
 - `go/internal/status/` plus `go/internal/storage/postgres/` — status reader
@@ -123,11 +138,36 @@ See `doc.go` for the full godoc contract.
   pagination cap exhaustion all answer HTTP 503.
 - Repository `EnsureSchema` failure aborts startup so repository intake never
   serves without durable storage.
-- Staged SQL table retirement: `aws_freshness_triggers`,
-  `gcp_freshness_triggers`, `incident_freshness_triggers`, and
-  `cicd_actions_deliveries` are intentionally left in historical migrations
-  until staging and production confirm zero remaining rows before a follow-up
-  `DROP TABLE` migration runs.
+- Staged SQL table retirement, operator drain verification, and rollback:
+  `aws_freshness_triggers`, `gcp_freshness_triggers`,
+  `incident_freshness_triggers`, and `cicd_actions_deliveries` are
+  intentionally left in historical migrations until staging and production
+  confirm zero remaining `queued` or `claimed` rows before applying the
+  follow-up `DROP TABLE` migration. On startup with
+  `ESHU_WORKFLOW_CLAIM_PLANE_URL` set, `eshu-webhook-intake` drains ready rows
+  and logs `aws_drained`, `gcp_drained`, `incident_drained`, and
+  `actions_drained`. Before running the follow-up `DROP TABLE` migration, wait
+  for any previously deferred `not_before` / `visible_at` windows or in-flight
+  claim leases to elapse, restart `eshu-webhook-intake` once to drain any newly
+  ready rows, and verify zero pending rows in Postgres:
+
+  ```sql
+  SELECT 'aws_freshness_triggers'      AS table_name, count(*) FILTER (WHERE status IN ('queued', 'claimed')) AS pending FROM aws_freshness_triggers
+  UNION ALL
+  SELECT 'gcp_freshness_triggers',                     count(*) FILTER (WHERE status IN ('queued', 'claimed')) FROM gcp_freshness_triggers
+  UNION ALL
+  SELECT 'incident_freshness_triggers',                count(*) FILTER (WHERE status IN ('queued', 'claimed')) FROM incident_freshness_triggers
+  UNION ALL
+  SELECT 'cicd_actions_deliveries',                    count(*) FILTER (WHERE status IN ('queued', 'claimed')) FROM cicd_actions_deliveries;
+  ```
+
+  Do not apply the follow-up `DROP TABLE` migration while any `pending > 0`.
+  **Rollback:** until the follow-up `DROP TABLE` migration runs, the four
+  retired tables remain intact and schema-compatible; rolling back simply
+  reverts the `eshu-webhook-intake` image (or unsets
+  `ESHU_WORKFLOW_CLAIM_PLANE_URL` during incident response so the four
+  workflow-backed routes fail closed with HTTP 503 and satellites retain
+  deliveries for redelivery).
 - Non-2xx responses signal failure but do not redeliver by themselves —
   GitHub does not automatically redeliver failed deliveries (an operator can
   redeliver from the provider within 3 days on GitHub.com, 7 on GHES), and

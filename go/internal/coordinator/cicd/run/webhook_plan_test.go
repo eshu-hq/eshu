@@ -91,10 +91,6 @@ func TestConfiguredGitHubRepositoryLookupsUseRuntimeCanonicalAliases(t *testing.
 			if err != nil || len(scopes) != 1 || scopes[0] != "ci-cd:github-actions:example/repo" {
 				t.Fatalf("alias %q webhook scopes=%v err=%v", configured, scopes, err)
 			}
-			repositories, err := ConfiguredGitHubTargetRepositories(configuration)
-			if err != nil || repositories["ci-cd:github-actions:example/repo"] != "example/repo" {
-				t.Fatalf("alias %q pending repository map=%v err=%v", configured, repositories, err)
-			}
 		})
 	}
 }

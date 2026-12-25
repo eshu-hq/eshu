@@ -692,4 +692,259 @@ func TestWorkflowSubmitterPriorityAndListRunsDefaultLimit(t *testing.T) {
 	if _, err := NewWorkflowSubmitter(plane, WorkflowSubmitterConfig{OpenRunPageLimit: 1001}); err == nil {
 		t.Fatal("NewWorkflowSubmitter(OpenRunPageLimit=1001) error = nil, want server-max error")
 	}
+	if _, err := NewWorkflowSubmitter(plane, WorkflowSubmitterConfig{OpenRunLoadTimeout: -time.Second}); err == nil {
+		t.Fatal("NewWorkflowSubmitter(OpenRunLoadTimeout=-1s) error = nil, want negative timeout error")
+	}
+	if _, err := NewWorkflowSubmitter(plane, WorkflowSubmitterConfig{ActionsDeliveryTrackerCapacity: -1}); err == nil {
+		t.Fatal("NewWorkflowSubmitter(ActionsDeliveryTrackerCapacity=-1) error = nil, want negative capacity error")
+	}
+}
+
+func TestWorkflowSubmitterActionsDeliveryConflict409EvictionAndRaceSafety(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 31, 10, 0, 5, 0, time.UTC)
+	newActionsPlane := func() *fakeClaimPlane {
+		return newFakeClaimPlane(cicdCollectorInstance("cicd-1",
+			map[string]any{
+				"provider":             "github_actions",
+				"scope_id":             "cicd:github:octo/repo",
+				"repository":           "octo/repo",
+				"allowed_repositories": []string{"octo/repo"},
+				"token_env":            "GH_TOKEN",
+				"max_jobs":             20,
+				"max_artifacts":        20,
+				"api_base_url":         "https://api.github.com",
+			},
+			map[string]any{
+				"provider":             "github_actions",
+				"scope_id":             "cicd:github:octo/other",
+				"repository":           "octo/other",
+				"allowed_repositories": []string{"octo/other"},
+				"token_env":            "GH_TOKEN",
+				"max_jobs":             20,
+				"max_artifacts":        20,
+				"api_base_url":         "https://api.github.com",
+			},
+		))
+	}
+
+	t.Run("same_delivery_id_same_identity_202_and_different_identity_409", func(t *testing.T) {
+		t.Parallel()
+		plane := newActionsPlane()
+		submitter, err := NewWorkflowSubmitter(plane, WorkflowSubmitterConfig{})
+		if err != nil {
+			t.Fatalf("NewWorkflowSubmitter() error = %v", err)
+		}
+		server := NewServer(ServerConfig{Token: "core-intake-token"}, submitter.Stores(&fakeRepositoryStore{}))
+
+		base := map[string]any{
+			"api_version":   "v1",
+			"provider":      "github",
+			"delivery_id":   "deliv-conflict-1",
+			"event_kind":    "workflow_run",
+			"action":        "completed",
+			"repository_id": "42",
+			"repository":    "octo/repo",
+			"run_id":        "9001",
+		}
+		rec1 := postIntake(t, server.Mux(), "/api/v1/webhook/intake/actions", base)
+		if rec1.Code != http.StatusAccepted {
+			t.Fatalf("first delivery status = %d (%s), want 202", rec1.Code, rec1.Body.String())
+		}
+
+		// Identical replay succeeds idempotently.
+		recReplay := postIntake(t, server.Mux(), "/api/v1/webhook/intake/actions", base)
+		if recReplay.Code != http.StatusAccepted {
+			t.Fatalf("idempotent replay status = %d (%s), want 202", recReplay.Code, recReplay.Body.String())
+		}
+
+		// Same DeliveryID with a different repository/run_id/action returns HTTP 409 delivery_conflict
+		// without hitting the claim plane.
+		listCallsBefore := plane.listInstCalls
+		for _, tc := range []struct {
+			name   string
+			mutate func(map[string]any)
+		}{
+			{"different_repository", func(m map[string]any) { m["repository"] = "octo/other" }},
+			{"different_run_id", func(m map[string]any) { m["run_id"] = "9002" }},
+			{"different_action", func(m map[string]any) { m["action"] = "requested" }},
+			{"different_event_kind", func(m map[string]any) { m["event_kind"] = "workflow_job"; m["job_id"] = "55" }},
+		} {
+			conflict := make(map[string]any, len(base))
+			for k, v := range base {
+				conflict[k] = v
+			}
+			tc.mutate(conflict)
+			recConflict := postIntake(t, server.Mux(), "/api/v1/webhook/intake/actions", conflict)
+			if recConflict.Code != http.StatusConflict {
+				t.Fatalf("%s: status = %d (%s), want 409", tc.name, recConflict.Code, recConflict.Body.String())
+			}
+			var body map[string]any
+			if err := json.Unmarshal(recConflict.Body.Bytes(), &body); err != nil {
+				t.Fatalf("%s: decode body: %v", tc.name, err)
+			}
+			if body["code"] != codeDeliveryConflict {
+				t.Fatalf("%s: code = %#v, want %q", tc.name, body["code"], codeDeliveryConflict)
+			}
+		}
+		if plane.listInstCalls != listCallsBefore {
+			t.Fatalf("conflicting deliveries called claim plane: listInstCalls=%d, want %d", plane.listInstCalls, listCallsBefore)
+		}
+	})
+
+	t.Run("claim_plane_503_does_not_poison_conflict_tracker", func(t *testing.T) {
+		t.Parallel()
+		plane := newActionsPlane()
+		plane.listInstErr = errors.New("claim plane unreachable")
+		submitter, err := NewWorkflowSubmitter(plane, WorkflowSubmitterConfig{})
+		if err != nil {
+			t.Fatalf("NewWorkflowSubmitter() error = %v", err)
+		}
+		trig := webhook.ActionsTrigger{
+			DeliveryID:   "deliv-retry-503",
+			EventKind:    "workflow_run",
+			Action:       "completed",
+			RepositoryID: "42",
+			Repository:   "octo/repo",
+			RunID:        "9001",
+		}
+		if _, err := submitter.SubmitActions(context.Background(), trig, now); !errors.Is(err, ErrClaimPlaneUnavailable) {
+			t.Fatalf("first SubmitActions() error = %v, want ErrClaimPlaneUnavailable", err)
+		}
+		plane.listInstErr = nil
+		other := trig
+		other.RunID = "9002"
+		if _, err := submitter.SubmitActions(context.Background(), other, now); err != nil {
+			t.Fatalf("SubmitActions() after 503 failure = %v, want nil (tracker must not be poisoned by 503)", err)
+		}
+		if _, err := submitter.SubmitActions(context.Background(), trig, now); !errors.Is(err, webhook.ErrActionsDeliveryConflict) {
+			t.Fatalf("conflicting SubmitActions() after success = %v, want ErrActionsDeliveryConflict", err)
+		}
+	})
+
+	t.Run("bounded_fifo_eviction_caps_memory", func(t *testing.T) {
+		t.Parallel()
+		plane := newActionsPlane()
+		submitter, err := NewWorkflowSubmitter(plane, WorkflowSubmitterConfig{
+			ActionsDeliveryTrackerCapacity: 3,
+		})
+		if err != nil {
+			t.Fatalf("NewWorkflowSubmitter() error = %v", err)
+		}
+		for i := 1; i <= 5; i++ {
+			_, err := submitter.SubmitActions(context.Background(), webhook.ActionsTrigger{
+				DeliveryID:   fmt.Sprintf("deliv-cap-%d", i),
+				EventKind:    "workflow_run",
+				Action:       "completed",
+				RepositoryID: "42",
+				Repository:   "octo/repo",
+				RunID:        fmt.Sprintf("%d", 1000+i),
+			}, now)
+			if err != nil {
+				t.Fatalf("SubmitActions(%d) error = %v", i, err)
+			}
+		}
+		if got := len(submitter.actionsDeliveries.entries); got != 3 {
+			t.Fatalf("tracker entries = %d, want capped at 3", got)
+		}
+		// deliv-cap-1 was evicted (cap=3 retains 3,4,5), so reusing it with a
+		// different RunID succeeds.
+		if _, err := submitter.SubmitActions(context.Background(), webhook.ActionsTrigger{
+			DeliveryID:   "deliv-cap-1",
+			EventKind:    "workflow_run",
+			Action:       "completed",
+			RepositoryID: "42",
+			Repository:   "octo/repo",
+			RunID:        "9999",
+		}, now); err != nil {
+			t.Fatalf("evicted delivery reuse error = %v, want nil", err)
+		}
+		// deliv-cap-5 is still retained, so conflicting RunID returns ErrActionsDeliveryConflict.
+		if _, err := submitter.SubmitActions(context.Background(), webhook.ActionsTrigger{
+			DeliveryID:   "deliv-cap-5",
+			EventKind:    "workflow_run",
+			Action:       "completed",
+			RepositoryID: "42",
+			Repository:   "octo/repo",
+			RunID:        "8888",
+		}, now); !errors.Is(err, webhook.ErrActionsDeliveryConflict) {
+			t.Fatalf("retained delivery conflict error = %v, want ErrActionsDeliveryConflict", err)
+		}
+	})
+
+	t.Run("concurrent_deliveries_race_free", func(t *testing.T) {
+		t.Parallel()
+		plane := newActionsPlane()
+		submitter, err := NewWorkflowSubmitter(plane, WorkflowSubmitterConfig{
+			ActionsDeliveryTrackerCapacity: 8,
+		})
+		if err != nil {
+			t.Fatalf("NewWorkflowSubmitter() error = %v", err)
+		}
+		var wg sync.WaitGroup
+		for i := 0; i < 16; i++ {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				_, _ = submitter.SubmitActions(context.Background(), webhook.ActionsTrigger{
+					DeliveryID:   fmt.Sprintf("deliv-race-%d", idx%4),
+					EventKind:    "workflow_run",
+					Action:       "completed",
+					RepositoryID: "42",
+					Repository:   "octo/repo",
+					RunID:        fmt.Sprintf("%d", 2000+(idx%2)),
+				}, now)
+			}(i)
+		}
+		wg.Wait()
+	})
+}
+
+func TestWorkflowSubmitterOpenRunLoadTimeoutBoundsMultiPageScan(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 31, 10, 0, 5, 0, time.UTC)
+	plane := newFakeClaimPlane(
+		awsCollectorInstance("aws-1", "123456789012", []string{"us-east-1"}, []string{"ec2"}),
+	)
+	var pagesFetched int
+	var mu sync.Mutex
+	plane.listRunsHook = func(_ workflow.RunStatus, _ int, cursor string) (workflow.RunPage, error) {
+		time.Sleep(15 * time.Millisecond)
+		mu.Lock()
+		pagesFetched++
+		pageNum := pagesFetched
+		mu.Unlock()
+		return workflow.RunPage{
+			Runs:       []workflow.Run{{RunID: fmt.Sprintf("r-%d", pageNum), Status: workflow.RunStatusCollectionPending}},
+			NextCursor: fmt.Sprintf("cursor-%d", pageNum),
+		}, nil
+	}
+
+	submitter, err := NewWorkflowSubmitter(plane, WorkflowSubmitterConfig{
+		OpenRunPageLimit:   1,
+		MaxOpenRunPages:    50,
+		OpenRunLoadTimeout: 35 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatalf("NewWorkflowSubmitter() error = %v", err)
+	}
+	_, err = submitter.SubmitAWS(context.Background(), awsfreshness.Trigger{
+		EventID:     "evt-timeout",
+		Kind:        awsfreshness.EventKindConfigChange,
+		AccountID:   "123456789012",
+		Region:      "us-east-1",
+		ServiceKind: "ec2",
+		ObservedAt:  now,
+	}, now)
+	if !errors.Is(err, ErrClaimPlaneUnavailable) {
+		t.Fatalf("SubmitAWS() error = %v, want ErrClaimPlaneUnavailable", err)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("SubmitAWS() error = %v, want wrapped context.DeadlineExceeded", err)
+	}
+	if plane.createRunCalls != 0 {
+		t.Fatalf("admitted run after open-run load timeout: createRunCalls = %d", plane.createRunCalls)
+	}
 }

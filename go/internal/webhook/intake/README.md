@@ -58,13 +58,21 @@ flowchart LR
   where `CreateRun` succeeded and `EnqueueWorkItems` failed.
 - Non-terminal open-run guards walk `collection_pending`,
   `collection_active`, `collection_complete`, and `reducer_converging` via
-  `ListRuns` (default page limit `1000`) with bounded pagination, failing
-  closed with `ErrClaimPlaneUnavailable` on transport/server error, cursor
-  loop, or page cap exhaustion. The parser indexes both core JSON object
-  `RequestedScopeSet` shapes (any Postgres `jsonb::text` key ordering) and
-  `eshu-workflow` coordinator JSON array shapes (`["scope-a", ...]`, resolving
-  collector kind from loaded instances or `sched-<family>-...`), warning on
-  unrecognized non-empty shapes without logging raw payloads.
+  `ListRuns` (default page limit `1000`) with bounded pagination and an
+  aggregate load timeout (`OpenRunLoadTimeout`, default `15s`), failing closed
+  with `ErrClaimPlaneUnavailable` on transport/server error, deadline
+  exceeded, cursor loop, or page cap exhaustion. The parser indexes both core
+  JSON object `RequestedScopeSet` shapes (any Postgres `jsonb::text` key
+  ordering) and `eshu-workflow` coordinator JSON array shapes (`["scope-a", ...]`,
+  resolving collector kind from loaded instances or `sched-<family>-...`),
+  warning on unrecognized non-empty shapes without logging raw payloads.
+- `SubmitActions` tracks recent GitHub Actions delivery identities in a
+  race-safe, bounded FIFO ring (`ActionsDeliveryTrackerCapacity`, default
+  `10000`), recording an identity only after admission succeeds (so 503
+  failures never poison conflict state) and returning
+  `webhook.ErrActionsDeliveryConflict` (HTTP 409 `delivery_conflict`) if a
+  non-empty `DeliveryID` is replayed with a different normalized trigger
+  identity.
 - Malformed `ci_cd_run` collector configuration fails closed with
   `ErrClaimPlaneUnavailable` (HTTP 503) instead of dropping deliveries as 202
   `ignored`.

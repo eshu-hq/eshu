@@ -18,9 +18,15 @@
 //     or eshu-workflow is unreachable, these four routes fail closed with HTTP
 //     503 so the satellite retains deliveries for redelivery.
 //
-// This host no longer opens or writes the four retired Postgres trigger tables
-// (aws_freshness_triggers, gcp_freshness_triggers, incident_freshness_triggers,
-// cicd_actions_deliveries); dropping those tables is staged for a follow-up SQL
-// migration after staging and production drain to zero. It serves no
-// provider-facing routes, emits no facts, and performs no graph writes.
+// This host never runs EnsureSchema or writes new rows to the four retired
+// Postgres trigger tables (aws_freshness_triggers, gcp_freshness_triggers,
+// incident_freshness_triggers, cicd_actions_deliveries). When
+// ESHU_WORKFLOW_CLAIM_PLANE_URL is configured, startup runs a bounded drain
+// pass over those four tables before serving HTTP, forwarding any remaining
+// queued rows to eshu-workflow over workflow.v1 and skipping missing tables
+// (SQLSTATE 42P01) cleanly; claim-plane failures abort startup so queued work
+// is never silently abandoned. Dropping those tables is staged for a follow-up
+// SQL migration after staging and production confirm zero remaining queued or
+// claimed rows. It serves no provider-facing routes, emits no facts, and
+// performs no graph writes.
 package main
