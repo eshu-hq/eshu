@@ -17,29 +17,19 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
-// Claim-plane client seam (Stage-1b, #8875).
-//
+// defaultClaimPlaneMaxResponseBytes bounds one claim-plane HTTP response body (16 MiB).
+const defaultClaimPlaneMaxResponseBytes int64 = 16 << 20
+
 // ClaimPlaneClient implements ControlStore over the versioned workflow.v1
-// HTTP protocol served by eshu-workflow, so core can cut over from the
-// in-tree Postgres store without changing callers. The wire shapes below
-// mirror the protocol table field-for-field but are declared locally: this
-// package takes no dependency on the satellite module, and the client is
-// purely additive — no existing constructor or behavior changes.
-//
-// Coverage: the claim path (ClaimNextEligible, Heartbeat, Complete,
-// Release, Fail x2, Pin), the read probe ListCollectorInstances, the
-// pacing consult CheckClaimPacing, the six control routes
-// (CreateRun, EnqueueWorkItems, ReconcileCollectorInstances,
-// UpsertCompletenessStates, ReconcileWorkflowRuns, ReapExpiredClaims in
-// claim_plane_control_client.go), and the five read/report routes
-// (GetRunStatus, ListRuns, GetRunCompleteness, QueueDepthSnapshot,
-// ReportRunProgress in claim_plane_read_client.go) travel over HTTP. Collectors construct it
-// through go/internal/collector/claim/store when
-// ESHU_WORKFLOW_CLAIM_PLANE_URL is set; the parity harness constructs it
-// directly.
+// HTTP protocol served by eshu-workflow, with wire types declared locally so
+// this package takes no dependency on the satellite module. It covers claim,
+// pacing, control (claim_plane_control_client.go), and read/report
+// (claim_plane_read_client.go) routes. Collectors construct it via
+// go/internal/collector/claim/store when ESHU_WORKFLOW_CLAIM_PLANE_URL is set.
 type ClaimPlaneClient struct {
-	baseURL    string
-	httpClient *http.Client
+	baseURL          string
+	httpClient       *http.Client
+	maxResponseBytes int64
 
 	// Observe, when set, receives one call per request with the protocol
 	// operation, its classified outcome, and the round-trip duration. The
@@ -132,9 +122,16 @@ func (c *ClaimPlaneClient) roundTrip(
 		return transportOutcome(err), fmt.Errorf("claim-plane %s: do: %w", operation, err)
 	}
 	defer func() { _ = response.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	maxBytes := c.maxResponseBytes
+	if maxBytes <= 0 {
+		maxBytes = defaultClaimPlaneMaxResponseBytes
+	}
+	raw, err := io.ReadAll(io.LimitReader(response.Body, maxBytes+1))
 	if err != nil {
 		return transportOutcome(err), fmt.Errorf("claim-plane %s: read: %w", operation, err)
+	}
+	if int64(len(raw)) > maxBytes {
+		return ClaimPlaneOutcomeDecodeError, fmt.Errorf("claim-plane %s: response body exceeded %d bytes", operation, maxBytes)
 	}
 	if response.StatusCode != http.StatusOK {
 		var envelope claimPlaneEnvelope
@@ -189,12 +186,18 @@ func (e *claimPlaneError) Unwrap() error {
 
 // claimPlaneMapError maps a protocol envelope to a caller error.
 // Fenced-away epochs collapse to ErrClaimRejected so callers keep the
-// in-tree contract: drop the stale item and keep polling.
+// in-tree contract: drop the stale item and keep polling. Run-status
+// not_found envelopes wrap ErrRunNotFound so claim-plane run readers
+// classify missing runs identically to the core Postgres store.
 func claimPlaneMapError(operation string, envelope claimPlaneEnvelope) error {
 	err := &claimPlaneError{operation: operation, code: envelope.Code, message: envelope.Message}
 	switch envelope.Code {
 	case "stale_fence", "lease_expired", "claim_conflict":
 		err.wrapped = ErrClaimRejected
+	case "not_found":
+		if operation == "GetRunStatus" || operation == "GetRunCompleteness" {
+			err.wrapped = ErrRunNotFound
+		}
 	}
 	return err
 }

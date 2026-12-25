@@ -187,3 +187,29 @@ printf '%s\n' '[]'
 	t.Setenv("COSIGN_ARGS_LOG", logPath)
 	return cosignPath, logPath
 }
+
+func TestComponentExportInstancesFailsClosedOnUnsetStaticEnv(t *testing.T) {
+	var out, errBuf bytes.Buffer
+	cmd := newComponentExportInstancesCmd()
+	cmd.SetOut(&out)
+	cmd.SetErr(&errBuf)
+	cmd.SetArgs([]string{"--static-instances-env", "ESHU_TEST_UNSET_EXPORT_INSTANCES_ENV"})
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), `static instances environment variable "ESHU_TEST_UNSET_EXPORT_INSTANCES_ENV" is not set`) {
+		t.Fatalf("Execute(unset static env) error = %v, want unset env error", err)
+	}
+
+	t.Setenv("ESHU_TEST_SET_EXPORT_INSTANCES_ENV", `[{"instance_id":"git-1","collector_kind":"git","mode":"scheduled","enabled":true,"claims_enabled":true,"configuration":{"source":"test"}}]`)
+	out.Reset()
+	errBuf.Reset()
+	cmdOK := newComponentExportInstancesCmd()
+	cmdOK.SetOut(&out)
+	cmdOK.SetErr(&errBuf)
+	cmdOK.SetArgs([]string{"--component-home", t.TempDir(), "--static-instances-env", "ESHU_TEST_SET_EXPORT_INSTANCES_ENV"})
+	if err := cmdOK.Execute(); err != nil {
+		t.Fatalf("Execute(set static env) error = %v", err)
+	}
+	if !strings.Contains(out.String(), `"instance_id":"git-1"`) {
+		t.Fatalf("stdout = %q, want exported git-1 instance", out.String())
+	}
+}

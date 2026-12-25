@@ -5,7 +5,7 @@
 The logic behind the `eshu component` command family, extracted from
 `go/cmd/eshu` (issue #6059, epic #6053) so it lives where tests can import
 it. It covers the local package-manager operations (inspect, verify, install,
-list, enable, disable, uninstall), the extension conformance runner wrapper,
+list, enable, disable, uninstall, export-instances), the extension conformance runner wrapper,
 index verification for publication gates, the collector scaffolder behind
 `component init collector`, the advisory extraction-readiness and
 schema-versions reports, and the API-backed inventory and diagnostics

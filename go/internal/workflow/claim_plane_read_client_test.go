@@ -7,8 +7,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -223,21 +227,118 @@ func TestClaimPlaneClientReportRunProgress(t *testing.T) {
 	}
 }
 
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (fn roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return fn(req)
+}
+
+func inMemoryClaimPlaneClient(handler http.Handler) *ClaimPlaneClient {
+	return NewClaimPlaneClient("http://claim-plane.test", &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			resp := rec.Result()
+			resp.Request = req
+			return resp, nil
+		}),
+	})
+}
+
 func TestClaimPlaneClientReadRoutesMapNotFound(t *testing.T) {
+	t.Parallel()
+
 	stub := &readReportStub{
 		t:      t,
 		status: http.StatusNotFound,
 		body:   map[string]any{"code": "not_found", "message": "run is gone"},
 	}
-	server := httptest.NewServer(stub.handler())
-	defer server.Close()
-	client := NewClaimPlaneClient(server.URL, server.Client())
+	client := inMemoryClaimPlaneClient(stub.handler())
 
 	_, err := client.GetRunStatus(context.Background(), "run-1")
 	if err == nil {
 		t.Fatal("get run status succeeded, want not-found error")
 	}
+	if !errors.Is(err, ErrRunNotFound) {
+		t.Fatalf("not-found err = %v, want errors.Is(ErrRunNotFound)", err)
+	}
 	if errors.Is(err, ErrClaimRejected) {
 		t.Fatalf("not-found err = %v, must not read as a fence rejection", err)
+	}
+
+	_, err = client.GetRunCompleteness(context.Background(), "run-1")
+	if err == nil {
+		t.Fatal("get run completeness succeeded, want not-found error")
+	}
+	if !errors.Is(err, ErrRunNotFound) {
+		t.Fatalf("completeness not-found err = %v, want errors.Is(ErrRunNotFound)", err)
+	}
+	if errors.Is(err, ErrClaimRejected) {
+		t.Fatalf("completeness not-found err = %v, must not read as a fence rejection", err)
+	}
+}
+
+func TestClaimPlaneClientGetRunStatusLargePayloadOverflowAndConcurrency(t *testing.T) {
+	t.Parallel()
+
+	// Verify payloads above the historical 1 MiB limit succeed cleanly under
+	// the raised 16 MiB cap (large JSON-escaped requested_scope_set documents).
+	largeScopeSet := `{"targets":["` + strings.Repeat("a", 1200*1024) + `"]}`
+	largeHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"run": map[string]any{
+				"run_id":              "run-large",
+				"trigger_kind":        "schedule",
+				"status":              "collection_active",
+				"requested_collector": "vulnerability_intelligence",
+				"requested_scope_set": largeScopeSet,
+				"created_at":          time.Now().UTC().Format(time.RFC3339),
+			},
+		})
+	})
+
+	client := inMemoryClaimPlaneClient(largeHandler)
+	var observed atomic.Int64
+	client.Observe = func(_ context.Context, op string, outcome ClaimPlaneOutcome, _ time.Duration) {
+		if op == "GetRunStatus" && outcome == ClaimPlaneOutcomeOK {
+			observed.Add(1)
+		}
+	}
+
+	// Exercise concurrent readers on the shared ClaimPlaneClient + Observe hook under -race.
+	var wg sync.WaitGroup
+	errCh := make(chan error, 8)
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got, err := client.GetRunStatus(context.Background(), "run-large")
+			if err != nil {
+				errCh <- err
+				return
+			}
+			if got.Run.RequestedScopeSet != largeScopeSet {
+				errCh <- errors.New("requested_scope_set mismatch")
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("concurrent GetRunStatus(>1MiB) error = %v", err)
+	}
+	if got := observed.Load(); got != 8 {
+		t.Fatalf("observed OK GetRunStatus calls = %d, want 8", got)
+	}
+
+	// Verify responses exceeding maxResponseBytes fail explicitly instead of
+	// silently truncating JSON (instance-scoped bound, zero global mutation).
+	boundedClient := inMemoryClaimPlaneClient(largeHandler)
+	boundedClient.maxResponseBytes = 256
+	_, err := boundedClient.GetRunStatus(context.Background(), "run-large")
+	if err == nil || !strings.Contains(err.Error(), "response body exceeded 256 bytes") {
+		t.Fatalf("GetRunStatus(overflow) error = %v, want explicit response-exceeded error", err)
 	}
 }

@@ -3,7 +3,7 @@
 
 // Package component holds the command bodies of the `eshu component` family:
 // registry operations (RunInspect, RunVerify, RunInstall, RunList, RunEnable,
-// RunDisable, RunUninstall), conformance runs (RunConform), index
+// RunDisable, RunUninstall, RunExportInstances), conformance runs (RunConform), index
 // verification (RunIndexVerify), the collector scaffolder (RunInitCollector),
 // the advisory readiness and schema reports (RunExtractionReadiness,
 // RunSchemaVersions), and the API-backed inventory/diagnostics readbacks

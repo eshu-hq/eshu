@@ -13,7 +13,7 @@
 // `-v`) and the retained core command surface:
 //   - admin/operator workflows (`admin collector-failure|facts|initial-credential|nvd-baseline|reindex|reopen-setup|repository|reset-initial-credential|scope|tuning-report`)
 //   - local component extension-host and core admission/grant/conformance
-//     commands (`component init collector|inspect|verify|install|conform|index verify|list|enable|disable|uninstall|grant|revoke-grant|grants|inventory|diagnostics|extraction-readiness|schema-versions`)
+//     commands (`component init collector|inspect|verify|install|conform|index verify|list|enable|disable|uninstall|export-instances|grant|revoke-grant|grants|inventory|diagnostics|extraction-readiness|schema-versions`)
 //     including #8909 grant-gated manifest inspection, verification, and
 //     fixture conformance with stable JSON output, classified errors, and
 //     dry-run planning
