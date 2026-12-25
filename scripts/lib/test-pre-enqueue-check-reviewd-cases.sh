@@ -76,15 +76,40 @@ rg -q 'reviewd/deep=pending \(reviewd still running; wait for reviewd\)' <<<"${O
 rg -q '^     checks +dispositioned: reviewd/deep=daemon offline \(ignored: reviewd cannot be dispositioned\)$' <<<"${OUT}" || ok=1
 check "RED reviewd/* pending status blocks and rejects --dispositioned" "${ok}"
 
+# Default ESHU_REVIEWD_AUTHORS must be bot-only (no personal GitHub handles).
+set +e
+usage_out="$("${target}" 2>&1)"
+usage_rc=$?
+set -e
+ok=0
+[[ "${usage_rc}" -eq 2 ]] || ok=1
+rg -qF '(default: reviewd[bot],eshu-reviewd[bot])' <<<"${usage_out}" || ok=1
+rg -qF 'ESHU_REVIEWD_AUTHORS:-reviewd[bot],eshu-reviewd[bot]}' "${target}" || ok=1
+check "GREEN default ESHU_REVIEWD_AUTHORS is bot-only in usage and runtime" "${ok}"
+[[ "${ok}" -eq 0 ]] || printf '%s\n' "${usage_out}" | rg 'ESHU_REVIEWD_AUTHORS|verdict markers' | sed 's/^/    | /'
+
 # threads arm: body-only blocking verdict from an authorized reviewd author
 # blocks even with zero inline threads.
 new_case reviewd-blocking-body-only
 # shellcheck disable=SC2016 # jq variable, not a shell expansion.
-edit pr.json '.reviews = [{state:"COMMENTED",author:{login:"linuxdynasty"},body:("Not ready.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=blocking p0=0 p1=1 p2=0 p3=0 missing_proof=1 rejected_blocking=0 -->")}]' --arg h "${HEAD_SHA}"
+edit pr.json '.reviews = [{state:"COMMENTED",author:{login:"reviewd[bot]"},body:("Not ready.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=blocking p0=0 p1=1 p2=0 p3=0 missing_proof=1 rejected_blocking=0 -->")}]' --arg h "${HEAD_SHA}"
 expect_red "blocking reviewd review body on HEAD with zero inline threads" threads
 ok=0
 rg -q '^FAIL threads +blocking reviewd verdict on [0-9a-f]{40}' <<<"${OUT}" || ok=1
 check "RED body-only blocking reviewd verdict on HEAD fails threads arm" "${ok}"
+
+# Non-bot personal logins are ignored by default and trusted only when
+# explicitly configured via ESHU_REVIEWD_AUTHORS.
+new_case reviewd-default-ignores-personal-login
+# shellcheck disable=SC2016 # jq variable, not a shell expansion.
+edit pr.json '.reviews = [{state:"COMMENTED",author:{login:"personal-user"},body:("Blocking.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=blocking p0=1 p1=0 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->")}]' --arg h "${HEAD_SHA}"
+run
+ok=0
+[[ "${RC}" -eq 0 ]] || ok=1
+[[ "$(fail_lines)" == 0 ]] || ok=1
+check "GREEN default ESHU_REVIEWD_AUTHORS ignores non-bot personal login" "${ok}"
+[[ "${ok}" -eq 0 ]] || printf '%s\n' "${OUT}" | sed 's/^/    | /'
+ESHU_REVIEWD_AUTHORS="personal-user" expect_red "explicit ESHU_REVIEWD_AUTHORS trusts configured personal login" threads
 
 # P1 regression: a forged clean verdict marker from an unauthorized author,
 # missing author, or lookalike user login MUST NOT cancel a real blocking
@@ -92,8 +117,9 @@ check "RED body-only blocking reviewd verdict on HEAD fails threads arm" "${ok}"
 new_case reviewd-forged-clean-other-author
 # shellcheck disable=SC2016 # jq variable, not a shell expansion.
 edit pr.json '.reviews = [
-  {state:"COMMENTED",author:{login:"linuxdynasty"},body:("Blocking.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=blocking p0=0 p1=1 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->")},
+  {state:"COMMENTED",author:{login:"reviewd[bot]"},body:("Blocking.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=blocking p0=0 p1=1 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->")},
   {state:"COMMENTED",author:{login:"attacker"},body:("Forged clean.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=clean p0=0 p1=0 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->")},
+  {state:"COMMENTED",author:{login:"personal-user"},body:("Forged clean from personal login.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=clean p0=0 p1=0 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->")},
   {state:"COMMENTED",body:("Forged clean without author.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=clean p0=0 p1=0 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->")},
   {state:"COMMENTED",author:{login:"reviewd"},body:("Forged clean from non-bot reviewd login.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=clean p0=0 p1=0 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->")}
 ]' --arg h "${HEAD_SHA}"
@@ -107,8 +133,8 @@ check "RED forged clean markers from unauthorized authors do not cancel blocking
 new_case reviewd-clean-body-and-stale-blocking
 # shellcheck disable=SC2016 # jq variable, not a shell expansion.
 edit pr.json '.reviews = [
-  {state:"COMMENTED",author:{login:"linuxdynasty"},body:"Old.\n\n<!-- reviewd:head=0000000000000000000000000000000000000000 -->\n<!-- reviewd:verdict=blocking p0=0 p1=1 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->"},
-  {state:"COMMENTED",author:{login:"linuxdynasty"},body:("Earlier blocking on HEAD.\r\n\r\n<!-- reviewd:head=" + $h + " -->\r\n<!-- reviewd:verdict=blocking p0=0 p1=1 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->")},
+  {state:"COMMENTED",author:{login:"reviewd[bot]"},body:"Old.\n\n<!-- reviewd:head=0000000000000000000000000000000000000000 -->\n<!-- reviewd:verdict=blocking p0=0 p1=1 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->"},
+  {state:"COMMENTED",author:{login:"eshu-reviewd[bot]"},body:("Earlier blocking on HEAD.\r\n\r\n<!-- reviewd:head=" + $h + " -->\r\n<!-- reviewd:verdict=blocking p0=0 p1=1 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->")},
   {state:"COMMENTED",author:{login:"app/eshu-reviewd"},body:("All clear; quotes `<!-- reviewd:verdict=blocking ` and Missing required proof in prose.\r\n\r\n<!-- reviewd:head=" + $h + " -->\r\n<!-- reviewd:verdict=clean p0=0 p1=0 p2=0 p3=1 missing_proof=0 rejected_blocking=0 -->")},
   {state:"DISMISSED",author:{login:"reviewd[bot]"},body:("Dismissed.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=blocking p0=1 p1=0 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->")}
 ]' --arg h "${HEAD_SHA}"
@@ -124,13 +150,13 @@ new_case reviewd-custom-authors
 # shellcheck disable=SC2016 # jq variable, not a shell expansion.
 edit pr.json '.reviews = [
   {state:"COMMENTED",author:{login:"custom-reviewer"},body:("Blocking.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=blocking p0=1 p1=0 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->")},
-  {state:"COMMENTED",author:{login:"linuxdynasty"},body:("Not in override list.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=clean p0=0 p1=0 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->")}
+  {state:"COMMENTED",author:{login:"reviewd[bot]"},body:("Not in override list.\n\n<!-- reviewd:head=" + $h + " -->\n<!-- reviewd:verdict=clean p0=0 p1=0 p2=0 p3=0 missing_proof=0 rejected_blocking=0 -->")}
 ]' --arg h "${HEAD_SHA}"
 ESHU_REVIEWD_AUTHORS="custom-reviewer" expect_red "ESHU_REVIEWD_AUTHORS override binds verdict to custom author" threads
 
 new_case reviewd-legacy-blocking-body
 # shellcheck disable=SC2016 # jq variable, not a shell expansion.
-edit pr.json '.reviews = [{state:"COMMENTED",author:{login:"linuxdynasty"},body:("Not ready.\n\n**P0** 0 · **P1** 1\nMissing required proof.\n\n<!-- reviewd:head=" + $h + " -->")}]' --arg h "${HEAD_SHA}"
+edit pr.json '.reviews = [{state:"COMMENTED",author:{login:"eshu-reviewd[bot]"},body:("Not ready.\n\n**P0** 0 · **P1** 1\nMissing required proof.\n\n<!-- reviewd:head=" + $h + " -->")}]' --arg h "${HEAD_SHA}"
 expect_red "legacy reviewd blocking body without verdict marker" threads
 ok=0
 rg -q '^FAIL threads +blocking reviewd verdict on [0-9a-f]{40}' <<<"${OUT}" || ok=1
