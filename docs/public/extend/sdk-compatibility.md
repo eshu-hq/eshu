@@ -44,6 +44,24 @@ the standalone `eshu-sdk` modules while its in-repo adoption finishes:
 The wire protocol (`collector-sdk/v1alpha1`) and payload schema major (`1`)
 match the GA tags above; external collectors do not need to pin RCs.
 
+## Published launch releases: core `v0.1.0`
+
+`eshu` `v0.1.0` (`6e394e1a61`, image `ghcr.io/eshu-hq/eshu:0.1.0`) is the
+first 0.1.x core release (and the first release >= 0.0.5). Its version,
+`0.1.0`, falls inside `>= 0.0.5 < 0.2.0`, so it satisfies every published
+collector component's `spec.compatibleCore: ">=0.0.5 <0.2.0"` declaration
+natively. Leave `coreVersion` unset — no `"dev"` override is needed — and a
+`v0.1.0` release build is admitted on its own version. Earlier core tags
+(v0.0.1, v0.0.2, and v0.0.3-pre-release-*) were all below 0.0.5, which is
+why that override existed.
+
+| Group | Published launch releases |
+| --- | --- |
+| Core | `eshu v0.1.0` (`ghcr.io/eshu-hq/eshu:0.1.0`) |
+| Satellites | `eshu-api v0.7.0`, `eshu-mcp v0.3.0`, `eshu-cli v0.2.0`, `eshu-ingester v0.2.0`, `eshu-webhook v0.2.0`, `eshu-workflow v0.3.0`, `eshu-extension-host v0.4.11` |
+| SDK GA modules (`eshu-sdk`) | `apicontract/v0.1.0`, `collector/v0.2.0`, `factschema/v0.1.0`, `runtimecontract/v0.1.0`, `wirecontract/v0.1.0` |
+| Collectors | All 20 published `eshu-collector-*` repositories, each declaring `compatibleCore: ">=0.0.5 <0.2.0"` |
+
 ## Legacy core module path (`eshu/sdk/go/*`)
 
 Before the standalone `eshu-sdk` repository shipped GA releases, collector SDK
@@ -121,7 +139,8 @@ For a new or migrated external collector:
    that reuses a core payload shape, and run `conformance.Run` with
    `Request.PayloadSchemas` (see
    [Validate payload shape against pinned fact schemas](community-extension-authoring.md#validate-payload-shape-against-pinned-fact-schemas)).
-3. Declare `spec.compatibleCore` in `manifest.yaml` for the target core range.
+3. Declare `spec.compatibleCore` in `manifest.yaml` for the target core range
+   (for core `v0.1.0`, `">=0.0.5 <0.2.0"`).
 4. Re-run conformance in your collector's CI before bumping either pin so any
    schema mismatch fails closed before reaching a reducer.
 

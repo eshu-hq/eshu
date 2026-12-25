@@ -23,7 +23,7 @@ set -eu
 component_home="${ESHU_COMPONENT_HOME:?ESHU_COMPONENT_HOME must be set}"
 instance="${ESHU_COMPONENT_COLLECTOR_INSTANCE_ID:?ESHU_COMPONENT_COLLECTOR_INSTANCE_ID must be set}"
 component_id="dev.eshu.collector.loki"
-component_version="0.1.2"
+component_version="0.2.0"
 component_publisher="eshu-hq"
 
 seed_dir="${component_home}/runtime/${instance}"
@@ -57,8 +57,8 @@ grep -qF "version: ${component_version}" "${seed_manifest}" || {
 	exit 1
 }
 
-log "record producer grants for the manifest's four emitted kinds"
-for kind in observability.source_instance observability.observed_log_signal observability.observed_rule observability.coverage_warning; do
+log "record producer grants for the manifest's five emitted kinds"
+for kind in observability.source_instance observability.observed_log_signal observability.observed_rule observability.coverage_warning observability.active_alert; do
 	/usr/local/bin/eshu component grant "${component_id}" \
 		--component-home "${component_home}" \
 		--version "${component_version}" \

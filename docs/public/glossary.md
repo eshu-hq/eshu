@@ -224,10 +224,13 @@ fresh answer; indexing may still be catching up. See
 
 The protocol AI assistants such as Claude, Cursor, VS Code, Codex, and
 Antigravity use to call outside tools. Eshu's verified core MCP catalog defines
-219 read-only tools (`eshu-mcp` `v0.2.18` ships 180 tools over HTTP+SSE, while
-`eshu-mcp` `main` expands to 228 tools — all 228 advertised by default, or 224
-when its opt-in `production` query profile is enabled — and adds Streamable
-HTTP). See [Connect MCP](mcp/index.md).
+219 read-only tools (the embedded `eshu-mcp` `0.2.18` in `eshu/Dockerfile`
+ships 180 tools over HTTP+SSE (`GET /sse` + `POST /mcp/message`) with a 2-tool
+router, while shipped standalone `eshu-mcp` `v0.3.0`
+(`ghcr.io/eshu-hq/eshu-mcp:0.3.0`) expands to 228 tools — all 228 advertised
+by default, or 224 when its opt-in `production` query profile is enabled —
+over Streamable HTTP (`POST /mcp`) with a 3-tool router). See
+[Connect MCP](mcp/index.md).
 
 ### Neo4j
 
@@ -251,8 +254,9 @@ question says so instead of returning a weaker answer.
 ### Router surface
 
 An MCP setting (`ESHU_MCP_TOOL_SURFACE=router`) that shows your assistant the
-router tools (`find_tool` and `call_tool` in pinned `v0.2.18` and core's env
-registry; `eshu-mcp` `main` adds `batch_call_tools` as a third router tool)
+router tools (`find_tool` and `call_tool` in embedded `0.2.18` and core's env
+registry; standalone `eshu-mcp` `v0.3.0` adds `batch_call_tools` as a third
+router tool)
 instead of the full list, so the tool list takes less of the assistant's
 context. The default surface is `full`.
 

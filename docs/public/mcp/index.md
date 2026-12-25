@@ -14,14 +14,15 @@ when Claude, Codex, Cursor, VS Code, Antigravity, or another MCP client needs
 indexed code, dependency, supply-chain, deployment, and infrastructure context,
 answered with evidence instead of guesses.
 
-The verified core MCP catalog defines 219 read-only tools. The currently pinned
-`eshu-mcp` `v0.2.18` image ships 180 tools over HTTP+SSE (`GET /sse` and
-`POST /mcp/message`) with a 2-tool router (`find_tool`, `call_tool`). On
-`eshu-mcp` `main` (shipping in the next release), the registry expands to 228
-tools (all 228 advertised by default, or 224 when its opt-in `production` query
-profile is enabled to hide 4 experimental code-divergence tools), adds
-Streamable HTTP (`POST /mcp`, `DELETE /mcp`), and adds `batch_call_tools` to
-the router. The default tool surface is `full`.
+The verified core MCP catalog defines 219 read-only tools. The embedded
+`eshu-mcp` `0.2.18` in `eshu/Dockerfile` (the local Compose stack) ships 180
+tools over HTTP+SSE (`GET /sse` and `POST /mcp/message`) with a 2-tool router
+(`find_tool`, `call_tool`). The shipped standalone `eshu-mcp` `v0.3.0`
+(`ghcr.io/eshu-hq/eshu-mcp:0.3.0`) expands the registry to 228 tools (all 228
+advertised by default, or 224 when its opt-in `production` query profile is
+enabled to hide 4 experimental code-divergence tools), serves Streamable HTTP
+(`POST /mcp`, `DELETE /mcp`), and adds `batch_call_tools` as a third router
+tool. The default tool surface is `full`.
 
 ## Ask by role
 
@@ -43,7 +44,7 @@ These map to the [tool families](../reference/mcp-reference.md) Eshu exposes.
 | --- | --- | --- |
 | Local service over stdio | You are using one workspace-local Eshu service. | `eshu mcp start --workspace-root <repo>` |
 | Local service over HTTP | You need a local URL backed by the same workspace owner. | `eshu mcp start --workspace-root <repo> --transport http --host 127.0.0.1 --port 8081` |
-| Docker Compose HTTP service | You want the full local API and MCP stack. | `http://localhost:8081/sse` on pinned `0.2.18` (`POST /mcp` on `eshu-mcp` `main`) |
+| Docker Compose HTTP service | You want the full local API and MCP stack. | `http://localhost:8081/sse` on embedded `0.2.18` (`POST /mcp` on standalone `eshu-mcp` `v0.3.0`) |
 | Deployed HTTP service | You want assistants to query shared indexed state. | Deployed `mcp-server` runtime |
 
 ## Local service
@@ -86,11 +87,12 @@ MCP service, not the API service. The local stack is for development only; see
 
 ## Copy-paste client configs
 
-These configs connect to the local Compose MCP service (currently pinned to
-`ghcr.io/eshu-hq/eshu-mcp:0.2.18`) over HTTP+SSE at `http://localhost:8081/sse`,
-sending `ESHU_API_KEY` as a bearer token. Streamable HTTP (`POST /mcp`) is
-implemented on `eshu-mcp` `main` and ships in the next `eshu-mcp` release. For
-a deployed service, swap in its URL and a personal token (`ESHU_MCP_TOKEN`);
+These configs connect to the local Compose MCP service (embedded
+`eshu-mcp` `0.2.18` from `eshu/Dockerfile`) over HTTP+SSE at
+`http://localhost:8081/sse`, sending `ESHU_API_KEY` as a bearer token.
+Streamable HTTP (`POST /mcp`) ships in standalone `eshu-mcp` `v0.3.0`
+(`ghcr.io/eshu-hq/eshu-mcp:0.3.0`). For a deployed service, swap in its URL
+and a personal token (`ESHU_MCP_TOKEN`);
 see [MCP Client Authentication](../operate/mcp-client-auth.md).
 
 **Claude Code**
@@ -134,7 +136,7 @@ claude mcp add --transport sse eshu http://localhost:8081/sse \
 config view)
 
 Antigravity supports Streamable HTTP (`/mcp`), not the legacy HTTP+SSE `/sse`
-endpoint that the pinned `0.2.18` `eshu-mcp` serves. Bridge it over stdio with
+endpoint that the embedded `0.2.18` `eshu-mcp` serves. Bridge it over stdio with
 `mcp-remote` (set `ESHU_MCP_TOKEN` in the environment the client launches from):
 
 ```json
@@ -148,7 +150,7 @@ endpoint that the pinned `0.2.18` `eshu-mcp` serves. Bridge it over stdio with
 }
 ```
 
-Once you run `eshu-mcp` `main` or the next release, the native config
+Once you run standalone `eshu-mcp` `v0.3.0`, the native config
 `"serverUrl": "http://localhost:8081/mcp"` (Streamable HTTP) works directly.
 
 `eshu mcp setup` (owned by the standalone
@@ -171,8 +173,9 @@ restart the client so it reloads the server entry.
 
 The default tool surface is `full`. To reduce client tool-list context size,
 set `ESHU_MCP_TOOL_SURFACE=router` (advertises the 2 router tools `find_tool`
-and `call_tool` in pinned `v0.2.18` and core's env registry; `eshu-mcp` `main`
-adds `batch_call_tools` as a 3rd router tool) or `core_router` (10 core tools
+and `call_tool` in embedded `0.2.18` and core's env registry; standalone
+`eshu-mcp` `v0.3.0` adds `batch_call_tools` as a 3rd router tool) or
+`core_router` (10 core tools
 plus the router tools). See [Tool Surface](../reference/mcp-reference.md#tool-surface).
 
 For Claude Code and Codex the snippet asks for the one-copy `structured` result
