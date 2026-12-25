@@ -287,10 +287,10 @@ func TestIntakeHostUnwiredFamilyReturns503(t *testing.T) {
 	}
 }
 
-// Store wiring fails closed without a database: openTriggerStores aborts
-// startup on the first EnsureSchema error instead of serving intake without
-// durable storage. A closed *sql.DB needs no live Postgres.
-func TestOpenTriggerStoresFailsClosedWithoutDatabase(t *testing.T) {
+// Store wiring fails closed without a database: openRepositoryTriggerStore
+// aborts startup on EnsureSchema failure instead of serving repository intake
+// without durable storage. A closed *sql.DB needs no live Postgres.
+func TestOpenRepositoryTriggerStoreFailsClosedWithoutDatabase(t *testing.T) {
 	t.Parallel()
 
 	db, err := sql.Open("pgx", "host=127.0.0.1 port=1 user=closed dbname=closed")
@@ -300,7 +300,7 @@ func TestOpenTriggerStoresFailsClosedWithoutDatabase(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatalf("db.Close() error = %v, want nil", err)
 	}
-	if _, err := openTriggerStores(context.Background(), db, nil, nil); err == nil {
-		t.Fatal("openTriggerStores() on a closed database = nil, want schema error")
+	if _, err := openRepositoryTriggerStore(context.Background(), db, nil, nil); err == nil {
+		t.Fatal("openRepositoryTriggerStore() on a closed database = nil, want schema error")
 	}
 }

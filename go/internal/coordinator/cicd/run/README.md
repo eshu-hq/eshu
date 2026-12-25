@@ -49,8 +49,7 @@ logs, and `/api/v0/index-status` surface.
   GitLab targets cannot be selected by a GitHub delivery. The same delivery
   and scope yield the same durable work identity across ACK crash recovery.
 - `ConfiguredGitHubScopes` maps an exact allowlisted repository to every
-  matching configured scope; `ConfiguredGitHubTargetRepositories` supports
-  pending-event priority in scheduled fallback.
+  matching configured scope.
 
 ## Related docs
 

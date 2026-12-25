@@ -208,25 +208,6 @@ func ConfiguredGitHubScopes(configuration, repository string) ([]string, error) 
 	return scopes, nil
 }
 
-// ConfiguredGitHubTargetRepositories maps every validated GitHub Actions
-// target scope to its configured repository for pending-delivery admission.
-func ConfiguredGitHubTargetRepositories(configuration string) (map[string]string, error) {
-	targets, err := parseCICDRunRuntimeTargets(configuration)
-	if err != nil {
-		return nil, err
-	}
-	if err := validateUniqueCICDRunTargets(targets); err != nil {
-		return nil, err
-	}
-	repositories := make(map[string]string)
-	for _, target := range targets {
-		if target.Provider == "github_actions" {
-			repositories[target.ScopeID] = shard.NormalizeRepository(target.Repository)
-		}
-	}
-	return repositories, nil
-}
-
 func validateUniqueCICDRunTargets(targets []cicdRunTargetConfiguration) error {
 	seen := make(map[string]struct{}, len(targets))
 	for _, target := range targets {

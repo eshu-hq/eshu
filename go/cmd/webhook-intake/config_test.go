@@ -6,6 +6,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func testIntakeEnv(values map[string]string) func(string) string {
@@ -94,5 +95,111 @@ func TestLoadWebhookIntakeConfigNeverLeaksToken(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), token) {
 		t.Fatalf("error %q contains the Bearer, want redacted", err.Error())
+	}
+}
+
+func TestLoadWebhookIntakeConfigClaimPlaneURL(t *testing.T) {
+	t.Parallel()
+
+	t.Run("unset_is_allowed", func(t *testing.T) {
+		t.Parallel()
+		cfg, err := loadWebhookIntakeConfig(testIntakeEnv(map[string]string{
+			"ESHU_WEBHOOK_INTAKE_TOKEN": "serve-token",
+		}))
+		if err != nil {
+			t.Fatalf("loadWebhookIntakeConfig() error = %v", err)
+		}
+		if cfg.ClaimPlaneURL != "" {
+			t.Fatalf("ClaimPlaneURL = %q, want empty", cfg.ClaimPlaneURL)
+		}
+	})
+
+	t.Run("normalizes_trailing_slash", func(t *testing.T) {
+		t.Parallel()
+		cfg, err := loadWebhookIntakeConfig(testIntakeEnv(map[string]string{
+			"ESHU_WEBHOOK_INTAKE_TOKEN":     "serve-token",
+			"ESHU_WORKFLOW_CLAIM_PLANE_URL": " https://workflow.internal:8443/ ",
+		}))
+		if err != nil {
+			t.Fatalf("loadWebhookIntakeConfig() error = %v", err)
+		}
+		if cfg.ClaimPlaneURL != "https://workflow.internal:8443" {
+			t.Fatalf("ClaimPlaneURL = %q, want https://workflow.internal:8443", cfg.ClaimPlaneURL)
+		}
+	})
+
+	for name, raw := range map[string]string{
+		"bad_scheme":    "ftp://workflow:8080",
+		"credentials":   "http://user:secret-pass@workflow:8080",
+		"missing_host":  "http://",
+		"non_ascii":     "http://wörkflow:8080",
+		"bad_port_zero": "http://workflow:0",
+		"bad_port_high": "http://workflow:70000",
+		"query":         "http://workflow:8080?x=1",
+		"fragment":      "http://workflow:8080#frag",
+		"path":          "http://workflow:8080/api",
+	} {
+		t.Run("rejects_"+name, func(t *testing.T) {
+			t.Parallel()
+			_, err := loadWebhookIntakeConfig(testIntakeEnv(map[string]string{
+				"ESHU_WEBHOOK_INTAKE_TOKEN":     "serve-token",
+				"ESHU_WORKFLOW_CLAIM_PLANE_URL": raw,
+			}))
+			if err == nil {
+				t.Fatalf("loadWebhookIntakeConfig(%s=%q) error = nil, want error", envClaimPlaneURL, raw)
+			}
+			if !strings.Contains(err.Error(), envClaimPlaneURL) {
+				t.Fatalf("error %q does not name %s", err.Error(), envClaimPlaneURL)
+			}
+			if strings.Contains(err.Error(), "secret-pass") {
+				t.Fatalf("error %q leaked credential", err.Error())
+			}
+		})
+	}
+}
+
+func TestLoadWebhookIntakeConfigAWSFreshnessMinInterval(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := loadWebhookIntakeConfig(testIntakeEnv(map[string]string{
+		"ESHU_WEBHOOK_INTAKE_TOKEN": "serve-token",
+	}))
+	if err != nil {
+		t.Fatalf("default loadWebhookIntakeConfig() error = %v", err)
+	}
+	if cfg.AWSComponentMinInterval != time.Hour {
+		t.Fatalf("default AWSComponentMinInterval = %s, want 1h", cfg.AWSComponentMinInterval)
+	}
+
+	cfgCustom, err := loadWebhookIntakeConfig(testIntakeEnv(map[string]string{
+		"ESHU_WEBHOOK_INTAKE_TOKEN":                            "serve-token",
+		"ESHU_WORKFLOW_COORDINATOR_AWS_FRESHNESS_MIN_INTERVAL": "15m",
+	}))
+	if err != nil {
+		t.Fatalf("custom loadWebhookIntakeConfig() error = %v", err)
+	}
+	if cfgCustom.AWSComponentMinInterval != 15*time.Minute {
+		t.Fatalf("custom AWSComponentMinInterval = %s, want 15m", cfgCustom.AWSComponentMinInterval)
+	}
+
+	for name, raw := range map[string]string{
+		"too_short": "30s",
+		"too_long":  "25h",
+		"negative":  "-5m",
+		"invalid":   "not-a-duration",
+	} {
+		t.Run("rejects_"+name, func(t *testing.T) {
+			t.Parallel()
+			_, err := loadWebhookIntakeConfig(testIntakeEnv(map[string]string{
+				"ESHU_WEBHOOK_INTAKE_TOKEN":                            "serve-token",
+				"ESHU_WORKFLOW_COORDINATOR_AWS_FRESHNESS_MIN_INTERVAL": raw,
+			}))
+			if err == nil {
+				t.Fatalf("loadWebhookIntakeConfig(%s=%q) error = nil, want error", envAWSFreshnessMinInterval, raw)
+			}
+			if !strings.Contains(err.Error(), envAWSFreshnessMinInterval) {
+				t.Fatalf("error %q does not name %s", err.Error(), envAWSFreshnessMinInterval)
+			}
+		})
 	}
 }
