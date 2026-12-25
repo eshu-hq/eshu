@@ -22,12 +22,11 @@ import (
 )
 
 const (
-	localPostgresHost            = "127.0.0.1"
-	localPostgresUser            = "eshu"
-	localPostgresPassword        = "change-me"
-	localPostgresDatabase        = "postgres"
-	localQueryProfileName        = "local_lightweight"
-	embeddedPostgresMajorVersion = 18
+	localPostgresHost     = "127.0.0.1"
+	localPostgresUser     = "eshu"
+	localPostgresPassword = "change-me"
+	localPostgresDatabase = "postgres"
+	localQueryProfileName = "local_lightweight"
 )
 
 var (
@@ -36,7 +35,6 @@ var (
 	}
 	postmasterLockPostgresReady  = postgresReadyFromPostmasterLock
 	openPostgresStartupLogWriter = postgresStartupLogWriter
-	pingLocalPostgres            = pingLocalPostgresDB
 )
 
 // embeddedPostgresRuntime abstracts the upstream v2 lifecycle so unit tests
@@ -180,55 +178,10 @@ func StartEmbeddedPostgres(ctx context.Context, layout Layout) (*ManagedPostgres
 	return managed, nil
 }
 
-func pingLocalPostgresDB(ctx context.Context, dsn string) error {
-	db, err := sql.Open("pgx", dsn)
-	if err != nil {
-		return fmt.Errorf("open local postgres connection: %w", err)
-	}
-	defer func() { _ = db.Close() }()
-
-	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if err := db.PingContext(pingCtx); err != nil {
-		return fmt.Errorf("ping local postgres: %w", err)
-	}
-	return nil
-}
-
-func validateEmbeddedPostgresDataVersion(dataDir string) error {
-	pgVersionPath := filepath.Join(dataDir, "PG_VERSION")
-	content, err := os.ReadFile(pgVersionPath) // #nosec G304 -- path is program-constructed from the embedded-postgres data directory
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return fmt.Errorf("read embedded postgres PG_VERSION in %q: %w", dataDir, err)
-	}
-	raw := strings.TrimSpace(string(content))
-	major, err := strconv.Atoi(raw)
-	if err != nil || major <= 0 {
-		return fmt.Errorf(
-			"%w: %q has invalid PG_VERSION %q (expected PostgreSQL %d); remove the disposable local Postgres data directory and restart Eshu: rm -rf %q",
-			ErrIncompatiblePostgresVersion,
-			pgVersionPath,
-			raw,
-			embeddedPostgresMajorVersion,
-			dataDir,
-		)
-	}
-	if major != embeddedPostgresMajorVersion {
-		return fmt.Errorf(
-			"%w: data directory %q was initialized with PostgreSQL %d, but this Eshu version requires PostgreSQL %d; remove the disposable local Postgres data directory and restart Eshu: rm -rf %q",
-			ErrIncompatiblePostgresVersion,
-			dataDir,
-			major,
-			embeddedPostgresMajorVersion,
-			dataDir,
-		)
-	}
-	return nil
-}
-
+// embeddedPostgresConfig builds the upstream v2 runtime configuration pinned
+// to PostgreSQL 18.6.1 (matching migrations 515/516) with explicit Locale("C")
+// and Encoding("UTF8") so fresh local clusters initialize as UTF-8 regardless
+// of inherited LANG/LC_* settings.
 func embeddedPostgresConfig(
 	dataDir string,
 	workParentDir string,
