@@ -903,7 +903,7 @@ func TestWorkflowSubmitterActionsDeliveryConflict409EvictionAndRaceSafety(t *tes
 	t.Run("concurrent_conflicting_deliveries_never_double_admit", func(t *testing.T) {
 		t.Parallel()
 		inner := newActionsPlane()
-		entered := make(chan struct{})
+		entered := make(chan struct{}, 1)
 		release := make(chan struct{})
 		blockingPlane := &blockingListInstancesClaimPlane{
 			WorkflowClaimPlane: inner,
