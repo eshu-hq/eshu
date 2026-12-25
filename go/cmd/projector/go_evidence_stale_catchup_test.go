@@ -98,3 +98,14 @@ func TestNewProjectorGoStaleEvidenceFencerObserver(t *testing.T) {
 	fencer.Observer(t.Context(), 1)
 	fencer.Observer(t.Context(), 0)
 }
+
+func TestProjectorGoStaleEvidenceCatchUpBucketProgression(t *testing.T) {
+	t.Parallel()
+
+	t0 := time.Date(2026, time.December, 25, 12, 0, 0, 0, time.UTC)
+	b0 := gomodules.StaleEvidenceCatchUpBucket(t0, goStaleEvidenceCatchUpInterval, projectorGoStaleEvidencePhaseOffset)
+	b1 := gomodules.StaleEvidenceCatchUpBucket(t0.Add(goStaleEvidenceCatchUpInterval), goStaleEvidenceCatchUpInterval, projectorGoStaleEvidencePhaseOffset)
+	if b1 != b0+1 || projectorGoStaleEvidencePhaseOffset == 0 {
+		t.Fatalf("projector catch-up buckets = (%d, %d) offset=%d, want non-zero phase offset and consecutive progression", b0, b1, projectorGoStaleEvidencePhaseOffset)
+	}
+}

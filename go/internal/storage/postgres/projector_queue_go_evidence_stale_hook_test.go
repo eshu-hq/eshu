@@ -23,11 +23,13 @@ import (
 )
 
 type goStaleEvidenceHookOrderFake struct {
-	mu       sync.Mutex
-	events   []string
-	repoIDs  []string
-	result   scannercomponent.StaleEvidenceFenceResult
-	fenceErr error
+	mu          sync.Mutex
+	events      []string
+	repoIDs     []string
+	hookCtxErrs []error
+	hasDeadline []bool
+	result      scannercomponent.StaleEvidenceFenceResult
+	fenceErr    error
 }
 
 func (f *goStaleEvidenceHookOrderFake) ExecContext(context.Context, string, ...any) (sql.Result, error) {
@@ -69,13 +71,16 @@ func (f *goStaleEvidenceHookOrderFake) Rollback() error {
 }
 
 func (f *goStaleEvidenceHookOrderFake) FenceStaleGoEvidenceForRepository(
-	_ context.Context,
+	ctx context.Context,
 	repositoryID string,
 	_ time.Time,
 ) (scannercomponent.StaleEvidenceFenceResult, error) {
+	_, hasDeadline := ctx.Deadline()
 	f.mu.Lock()
 	f.events = append(f.events, "hook-stale-go-fence")
 	f.repoIDs = append(f.repoIDs, repositoryID)
+	f.hookCtxErrs = append(f.hookCtxErrs, ctx.Err())
+	f.hasDeadline = append(f.hasDeadline, hasDeadline)
 	f.mu.Unlock()
 	return f.result, f.fenceErr
 }
@@ -297,6 +302,7 @@ func TestProjectorQueueAckGoStaleEvidenceHookLogging(t *testing.T) {
 				LeaseOwner:            "test-owner",
 				LeaseDuration:         time.Minute,
 				GoStaleEvidenceFencer: fake,
+				goStaleFenceErrorLog:  newLogSampler(time.Minute, func() time.Time { return time.Unix(1000, 0) }),
 			}
 			if err := queue.Ack(t.Context(), work, runtime.Result{}); err != nil {
 				t.Fatalf("Ack() error = %v", err)
@@ -313,5 +319,52 @@ func TestProjectorQueueAckGoStaleEvidenceHookLogging(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestProjectorQueueAckGoStaleEvidenceHookDetachedTimeoutAndErrorSampling(t *testing.T) {
+	now := time.Date(2026, time.December, 25, 12, 0, 0, 0, time.UTC)
+	buf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelInfo})
+	})
+	fake := &goStaleEvidenceHookOrderFake{fenceErr: errors.New("lock busy")}
+	sampler := newLogSampler(time.Minute, func() time.Time { return now })
+	queue := ProjectorQueue{
+		database:              fake,
+		LeaseOwner:            "test-owner",
+		LeaseDuration:         time.Minute,
+		GoStaleEvidenceFencer: fake,
+		goStaleFenceErrorLog:  sampler,
+	}
+	work := projector.ScopeGenerationWork{
+		WorkItemID: "work-repo-sample",
+		Scope: scope.IngestionScope{
+			ScopeID:      scope.GitRepositoryScopePrefix + "repository:r_1234abcd",
+			SourceSystem: "git",
+			ScopeKind:    scope.KindRepository,
+			Metadata:     map[string]string{"source_key": "repository:r_1234abcd"},
+		},
+		Generation: scope.ScopeGeneration{GenerationID: "gen-repo-sample"},
+	}
+	canceledCtx, cancel := context.WithCancel(t.Context())
+	cancel()
+	for range 3 {
+		queue.runGoStaleEvidenceFenceHook(canceledCtx, work, now)
+	}
+	if len(fake.hookCtxErrs) != 3 {
+		t.Fatalf("hook calls = %d, want 3", len(fake.hookCtxErrs))
+	}
+	for i := range 3 {
+		if fake.hookCtxErrs[i] != nil || !fake.hasDeadline[i] {
+			t.Fatalf("call %d ctxErr=%v hasDeadline=%v, want nil and true", i, fake.hookCtxErrs[i], fake.hasDeadline[i])
+		}
+	}
+	if got := strings.Count(buf.String(), "go_evidence.stale_fence_failed"); got != 1 {
+		t.Fatalf("sampled error log count = %d, want 1:\n%s", got, buf.String())
+	}
+	now = now.Add(2 * time.Minute)
+	queue.runGoStaleEvidenceFenceHook(canceledCtx, work, now)
+	if !strings.Contains(buf.String(), "fence_errors_suppressed_since_last_log=2") {
+		t.Fatalf("expected suppressed count=2 in logs:\n%s", buf.String())
 	}
 }

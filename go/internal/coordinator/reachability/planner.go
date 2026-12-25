@@ -89,7 +89,12 @@ func Plan(request PlanRequest) (workflow.Run, []workflow.WorkItem, map[string]in
 	}
 	trigger := RequestTriggerKind(request)
 	observedAt := request.ObservedAt.UTC()
-	runID := RunIDWithTrigger(request.Instance, request.PlanKey, trigger)
+	var runID string
+	if request.TriggerKind == "" {
+		runID = RunID(request.Instance, request.PlanKey)
+	} else {
+		runID = RunIDWithTrigger(request.Instance, request.PlanKey, trigger)
+	}
 	skipped := map[string]int{}
 	seen := make(map[string]struct{}, len(request.Repositories))
 	targets := make([]scannercomponent.GoReachabilityTarget, 0, len(request.Repositories))

@@ -58,20 +58,30 @@ func loadPlannerConfig(getenv func(string) string) (plannerConfig, error) {
 	if err != nil {
 		return plannerConfig{}, err
 	}
+	retentionCutoff, err := parseGenerationRetentionSoftCutoff(getenv)
+	if err != nil {
+		return plannerConfig{}, err
+	}
 	return plannerConfig{
 		ClaimPlaneURL:                 parsedURL.String(),
 		ReconcileInterval:             interval,
-		GenerationRetentionSoftCutoff: parseGenerationRetentionSoftCutoff(getenv),
+		GenerationRetentionSoftCutoff: retentionCutoff,
 	}, nil
 }
 
-func parseGenerationRetentionSoftCutoff(getenv func(string) string) time.Duration {
-	fallback := postgres.DefaultGenerationRetentionPolicy().MaxSupersededAge
-	cutoff, err := time.ParseDuration(strings.TrimSpace(getenv(envGenerationRetentionMaxSuperseded)))
-	if err != nil || cutoff <= 0 {
-		return fallback
+func parseGenerationRetentionSoftCutoff(getenv func(string) string) (time.Duration, error) {
+	raw := strings.TrimSpace(getenv(envGenerationRetentionMaxSuperseded))
+	if raw == "" {
+		return postgres.DefaultGenerationRetentionPolicy().MaxSupersededAge, nil
 	}
-	return cutoff
+	cutoff, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, fmt.Errorf("%s must be a Go duration: %w", envGenerationRetentionMaxSuperseded, err)
+	}
+	if cutoff <= 0 {
+		return 0, fmt.Errorf("%s must be positive", envGenerationRetentionMaxSuperseded)
+	}
+	return cutoff, nil
 }
 
 func parseReconcileInterval(getenv func(string) string) (time.Duration, error) {

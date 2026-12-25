@@ -414,6 +414,30 @@ func TestStaleEvidenceLifecycleFencerConcurrentIdempotency(t *testing.T) {
 	}
 }
 
+func TestStaleEvidenceCatchUpBucketWallClockProgressionAndPhaseOffset(t *testing.T) {
+	t.Parallel()
+
+	base := time.Date(2026, time.December, 25, 12, 0, 0, 0, time.UTC)
+	interval := 15 * time.Minute
+	b0 := StaleEvidenceCatchUpBucket(base, interval, 0)
+	b1 := StaleEvidenceCatchUpBucket(base.Add(interval), interval, 0)
+	b0Restart := StaleEvidenceCatchUpBucket(base, interval, 0)
+	if b0 <= 0 || b0 != b0Restart || b1 != b0+1 {
+		t.Fatalf("buckets = (%d, %d, restart=%d), want positive, restart-stable, and +1 per interval", b0, b1, b0Restart)
+	}
+	// Phase-offset caller (projector) visits distinct slot across typical fleet sizes.
+	projB0 := StaleEvidenceCatchUpBucket(base, interval, 997)
+	for _, slotCount := range []int64{2, 4, 8, 16, 100} {
+		if b0%slotCount == projB0%slotCount {
+			t.Fatalf("slotCount=%d collided between offset 0 (%d) and offset 997 (%d)", slotCount, b0, projB0)
+		}
+	}
+	// Non-positive interval falls back safely to 15m default.
+	if got := StaleEvidenceCatchUpBucket(base, 0, 0); got != b0 {
+		t.Fatalf("zero-interval fallback = %d, want %d", got, b0)
+	}
+}
+
 type recordingLifecycleQueryer struct {
 	onQuery func(string)
 }

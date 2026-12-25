@@ -22,8 +22,13 @@ import (
 // bounded rotation page of git repositories for commit-skew stale Go evidence
 // (#13294). Quiet repositories that moved off their measured commit once and
 // never receive another commit converge through this loop even without another
-// repository Ack.
-const goStaleEvidenceCatchUpInterval = 15 * time.Minute
+// repository Ack. projectorGoStaleEvidencePhaseOffset shifts the wall-clock
+// bucket relative to ingester (offset 0) so the two binaries do not sweep the
+// same page in lockstep.
+const (
+	goStaleEvidenceCatchUpInterval      = 15 * time.Minute
+	projectorGoStaleEvidencePhaseOffset = 997
+)
 
 type goStaleEvidencePageSweeper interface {
 	SweepRotationPage(ctx context.Context, rotationBucket int64, observedAt time.Time) (gomodules.StaleEvidenceLifecycleResult, error)
@@ -53,14 +58,18 @@ func runGoStaleEvidenceCatchUpLoop(
 ) {
 	ticker := time.NewTicker(goStaleEvidenceCatchUpInterval)
 	defer ticker.Stop()
-	var bucket int64
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
-			runGoStaleEvidenceCatchUpTick(ctx, sweeper, bucket, now.UTC(), logger)
-			bucket++
+			observedAt := now.UTC()
+			bucket := gomodules.StaleEvidenceCatchUpBucket(
+				observedAt,
+				goStaleEvidenceCatchUpInterval,
+				projectorGoStaleEvidencePhaseOffset,
+			)
+			runGoStaleEvidenceCatchUpTick(ctx, sweeper, bucket, observedAt, logger)
 		}
 	}
 }

@@ -80,6 +80,13 @@ core ingest/projection lifecycle in `cmd/ingester` and `cmd/projector`).
 - **Stale-evidence fencing moved to core lifecycle**: commit-skew retraction
   runs in `ProjectorQueue.Ack` and the projector/ingester catch-up sweep
   (`gomodules.StaleEvidenceLifecycleFencer`), never in this planner loop.
+  Because core lifecycle fencers compute the `2 * slotCount * scan_interval`
+  skew bound using `reachability.DefaultScanInterval` (`24h`), this planner
+  fails closed on any activation configuring a different `scan_interval`
+  unless `ExpectedFenceScanInterval` matches.
+- **Admission-gated telemetry**: derived-scope metrics and page INFO logs emit
+  only when `InsertedWorkItems > 0` (and at most once per `(instanceID, planKey)`
+  for empty pages), so 30 s reconcile ticks do not multiply metrics or logs.
 
 ## Related docs
 

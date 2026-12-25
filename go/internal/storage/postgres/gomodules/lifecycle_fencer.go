@@ -212,3 +212,19 @@ func normalizeObservedAt(observedAt time.Time) time.Time {
 	}
 	return observedAt.UTC()
 }
+
+// StaleEvidenceCatchUpBucket derives a restart-safe rotation bucket from UTC
+// wall-clock time plus a caller phase offset so restarts resume across the
+// fleet instead of resetting to bucket 0 and sibling catch-up sweepers
+// (ingester vs projector) sweep distinct pages instead of lockstep duplicates.
+func StaleEvidenceCatchUpBucket(
+	observedAt time.Time,
+	interval time.Duration,
+	callerPhaseOffset int64,
+) int64 {
+	if interval <= 0 {
+		interval = 15 * time.Minute
+	}
+	step := normalizeObservedAt(observedAt).UnixNano() / int64(interval)
+	return max(step+callerPhaseOffset, 0)
+}
