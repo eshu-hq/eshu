@@ -476,8 +476,17 @@ check "GREEN a body with no environment identifier passes the body arm" "${ok}"
 set +e
 "${target}" 100 abc123 >/dev/null 2>&1
 rc=$?
+usage_out="$("${target}" 2>&1)"
+usage_rc=$?
 set -e
 check "short SHA is a usage error (exit 2)" "$([[ "${rc}" -eq 2 ]] && echo 0 || echo 1)"
+
+ok=0
+[[ "${usage_rc}" -eq 2 ]] || ok=1
+rg -qF '(default: reviewd[bot],eshu-reviewd[bot])' <<<"${usage_out}" || ok=1
+rg -qF 'ESHU_REVIEWD_AUTHORS:-reviewd[bot],eshu-reviewd[bot]}' "${target}" || ok=1
+check "GREEN default ESHU_REVIEWD_AUTHORS is bot-only in usage and runtime" "${ok}"
+[[ "${ok}" -eq 0 ]] || printf '%s\n' "${usage_out}" | rg 'ESHU_REVIEWD_AUTHORS|verdict markers' | sed 's/^/    | /'
 
 printf '\ntest-pre-enqueue-check: %d passed, %d failed\n' "${pass}" "${fail}"
 [[ "${fail}" -eq 0 ]]

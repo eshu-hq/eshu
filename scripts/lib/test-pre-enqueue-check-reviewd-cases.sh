@@ -76,18 +76,6 @@ rg -q 'reviewd/deep=pending \(reviewd still running; wait for reviewd\)' <<<"${O
 rg -q '^     checks +dispositioned: reviewd/deep=daemon offline \(ignored: reviewd cannot be dispositioned\)$' <<<"${OUT}" || ok=1
 check "RED reviewd/* pending status blocks and rejects --dispositioned" "${ok}"
 
-# Default ESHU_REVIEWD_AUTHORS must be bot-only (no personal GitHub handles).
-set +e
-usage_out="$("${target}" 2>&1)"
-usage_rc=$?
-set -e
-ok=0
-[[ "${usage_rc}" -eq 2 ]] || ok=1
-rg -qF '(default: reviewd[bot],eshu-reviewd[bot])' <<<"${usage_out}" || ok=1
-rg -qF 'ESHU_REVIEWD_AUTHORS:-reviewd[bot],eshu-reviewd[bot]}' "${target}" || ok=1
-check "GREEN default ESHU_REVIEWD_AUTHORS is bot-only in usage and runtime" "${ok}"
-[[ "${ok}" -eq 0 ]] || printf '%s\n' "${usage_out}" | rg 'ESHU_REVIEWD_AUTHORS|verdict markers' | sed 's/^/    | /'
-
 # threads arm: body-only blocking verdict from an authorized reviewd author
 # blocks even with zero inline threads.
 new_case reviewd-blocking-body-only
