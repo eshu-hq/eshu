@@ -35,6 +35,7 @@ type plannerConfig struct {
 	ClaimPlaneURL                 string
 	ReconcileInterval             time.Duration
 	GenerationRetentionSoftCutoff time.Duration
+	EnableSecurityAlertOrg        bool
 }
 
 func loadPlannerConfig(getenv func(string) string) (plannerConfig, error) {

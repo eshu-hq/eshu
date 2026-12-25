@@ -47,12 +47,13 @@ func (c Config) reconcileInterval() time.Duration {
 
 // Service runs the core derived-target planning loop over workflow.v1.
 type Service struct {
-	ClaimPlane ClaimPlane
-	Registry   *Registry
-	Config     Config
-	Metrics    *Metrics
-	Logger     *slog.Logger
-	Now        func() time.Time
+	ClaimPlane                 ClaimPlane
+	Registry                   *Registry
+	ComponentActivationPlanner ComponentActivationPlanner
+	Config                     Config
+	Metrics                    *Metrics
+	Logger                     *slog.Logger
+	Now                        func() time.Time
 }
 
 // Run executes an immediate reconcile tick and then ticks every
@@ -109,8 +110,8 @@ func (s Service) ReconcileOnce(ctx context.Context, observedAt time.Time) error 
 		return err
 	}
 
-	byKind := s.selectEligibleInstances(instances)
-	if len(byKind) == 0 {
+	byKind, activationInstances := s.selectEligibleInstances(instances)
+	if len(byKind) == 0 && len(activationInstances) == 0 {
 		span.SetAttributes(
 			attribute.Int("derived_planner.eligible_instances", 0),
 			attribute.Int("derived_planner.families_run", 0),
@@ -128,9 +129,11 @@ func (s Service) ReconcileOnce(ctx context.Context, observedAt time.Time) error 
 		return err
 	}
 
-	totalEligible := 0
-	for _, list := range byKind {
-		totalEligible += len(list)
+	totalEligible := len(activationInstances)
+	if len(activationInstances) == 0 {
+		for _, list := range byKind {
+			totalEligible += len(list)
+		}
 	}
 	span.SetAttributes(
 		attribute.Int("derived_planner.eligible_instances", totalEligible),
@@ -139,6 +142,14 @@ func (s Service) ReconcileOnce(ctx context.Context, observedAt time.Time) error 
 	)
 
 	var familyErrs []error
+	if s.ComponentActivationPlanner != nil && len(activationInstances) > 0 {
+		if err := s.reconcileComponentActivations(ctx, activationInstances, observedAt, &openRuns); err != nil {
+			s.Metrics.recordFamilyRun(ctx, scope.CollectorKind("component_extension"), OutcomeError)
+			familyErrs = append(familyErrs, fmt.Errorf("family component_extension: %w", err))
+		} else {
+			s.Metrics.recordFamilyRun(ctx, scope.CollectorKind("component_extension"), OutcomeOK)
+		}
+	}
 	for _, kind := range s.Registry.Kinds() {
 		familyInstances := byKind[kind]
 		if len(familyInstances) == 0 {
@@ -179,6 +190,7 @@ func (s Service) reconcileFamily(
 	for _, instance := range instances {
 		plans, err := planner.Plan(ctx, PlanInput{
 			Instance:          instance,
+			SiblingInstances:  instances,
 			ObservedAt:        observedAt,
 			ReconcileInterval: interval,
 			OpenRuns:          *openRuns,
@@ -392,11 +404,46 @@ func (s Service) enqueueSurvivingItems(
 	return admittedScopes, insertedScopes, alreadyPresentScopes, totalInserted, nil
 }
 
-func (s Service) selectEligibleInstances(instances []workflow.CollectorInstance) map[scope.CollectorKind][]workflow.CollectorInstance {
+func (s Service) reconcileComponentActivations(
+	ctx context.Context,
+	instances []workflow.CollectorInstance,
+	observedAt time.Time,
+	openRuns *OpenRunIndex,
+) error {
+	interval := s.Config.reconcileInterval()
+	var instanceErrs []error
+	for _, instance := range instances {
+		plans, err := s.ComponentActivationPlanner.Plan(ctx, PlanInput{
+			Instance:          instance,
+			SiblingInstances:  instances,
+			ObservedAt:        observedAt,
+			ReconcileInterval: interval,
+			OpenRuns:          *openRuns,
+		})
+		if err != nil {
+			instanceErrs = append(instanceErrs, fmt.Errorf("instance %q: %w", instance.InstanceID, err))
+			continue
+		}
+		for _, plan := range plans {
+			if err := s.admitPlan(ctx, instance.CollectorKind, instance, plan, openRuns); err != nil {
+				instanceErrs = append(instanceErrs, fmt.Errorf("instance %q: %w", instance.InstanceID, err))
+			}
+		}
+	}
+	return errors.Join(instanceErrs...)
+}
+
+func (s Service) selectEligibleInstances(
+	instances []workflow.CollectorInstance,
+) (map[scope.CollectorKind][]workflow.CollectorInstance, []workflow.CollectorInstance) {
 	selected := make(map[scope.CollectorKind][]workflow.CollectorInstance)
+	var activationEligible []workflow.CollectorInstance
 	for _, instance := range instances {
 		if !instance.Enabled || !instance.ClaimsEnabled || !instance.DeactivatedAt.IsZero() {
 			continue
+		}
+		if s.ComponentActivationPlanner != nil {
+			activationEligible = append(activationEligible, instance)
 		}
 		if _, registered := s.Registry.Lookup(instance.CollectorKind); !registered {
 			continue
@@ -408,7 +455,13 @@ func (s Service) selectEligibleInstances(instances []workflow.CollectorInstance)
 			return strings.Compare(a.InstanceID, b.InstanceID)
 		})
 	}
-	return selected
+	slices.SortFunc(activationEligible, func(a, b workflow.CollectorInstance) int {
+		if c := strings.Compare(string(a.CollectorKind), string(b.CollectorKind)); c != 0 {
+			return c
+		}
+		return strings.Compare(a.InstanceID, b.InstanceID)
+	})
+	return selected, activationEligible
 }
 
 func (s Service) validate() error {
