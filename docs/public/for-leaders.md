@@ -102,9 +102,12 @@ Eshu is pre-release software. Plan an evaluation, not a big-bang rollout.
 - Answers are only as complete as the sources you connect. Eshu labels gaps
   rather than hiding them, so expect `partial`, `fallback`, or `unsupported`
   labels where data is missing.
-- Known setup issues are tracked in the open, for example the local
-  source-build path ([#13281](https://github.com/eshu-hq/eshu/issues/13281)) and
-  the demo overlay ([#13283](https://github.com/eshu-hq/eshu/issues/13283)).
+- Remaining deferred CLI commands (`eshu docs verify` in
+  [#13311](https://github.com/eshu-hq/eshu/issues/13311), 10 non-Day-1 commands
+  in [#13312](https://github.com/eshu-hq/eshu/issues/13312), and local-runtime
+  autostart for `eshu vuln-scan repo` in
+  [#13313](https://github.com/eshu-hq/eshu/issues/13313)) are tracked in the
+  open.
 
 ## How Eshu is built
 

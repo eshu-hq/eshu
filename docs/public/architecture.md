@@ -87,10 +87,8 @@ The main ownership rules are:
   may own embedded services or Compose-backed stores.
 
 On a laptop, `eshu mcp start` runs the same shape at workspace scale: the local
-supervisor starts a per-session read API over the workspace's embedded stores
-and points `eshu-mcp-server` at it. On current `main` that local bootstrap is
-blocked by an embedded Postgres version mismatch
-([#13281](https://github.com/eshu-hq/eshu/issues/13281)).
+supervisor starts a per-session read API over the workspace's embedded
+PostgreSQL 18.6.1 and NornicDB stores and points `eshu-mcp-server` at it.
 
 ## See what runs where
 
@@ -112,13 +110,17 @@ names in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 | Webhook receiver | `eshu-webhook` | `ghcr.io/eshu-hq/eshu-webhook` | `eshu-webhook` | `webhookSatellite` | `webhook-satellite` |
 | Optional collectors | `eshu-collector-*` | per-collector images or the core image | `eshu-collector-*` | one key per collector, off by default | not in the default stack |
 
-For the CLI, standalone [eshu-cli](https://github.com/eshu-hq/eshu-cli) owns
-user CLI commands (including `eshu mcp setup`), while the core `eshu` binary
-owns admin, graph, index, `mcp start`, and component commands (superseded user
-commands were retired from core `main`). The `demo`, `docs verify`, and
-`vuln-scan` commands are currently available in the pinned
-`v0.0.3-pre-release-21` release while core/`eshu-cli` ownership is reconciled
-in [#13290](https://github.com/eshu-hq/eshu/issues/13290).
+For the CLI, standalone [eshu-cli](https://github.com/eshu-hq/eshu-cli)
+(`v0.2.2+`) owns user CLI commands (including `eshu mcp setup`,
+`eshu mcp tools`, `eshu demo`, `eshu demo-benchmark`, and `eshu vuln-scan` for
+`provider-parity` and configured-service `repo`; local-runtime autostart is
+tracked in [#13313](https://github.com/eshu-hq/eshu/issues/13313)), while the
+core `eshu` binary owns admin, graph, index, `mcp start`, and component
+commands (superseded user commands were retired from core `main`). Deferred
+commands — `eshu docs verify`
+([#13311](https://github.com/eshu-hq/eshu/issues/13311)) and 10 remaining
+non-Day-1 commands ([#13312](https://github.com/eshu-hq/eshu/issues/13312)) —
+remain available in the pinned `v0.0.3-pre-release-21` release.
 
 The API has one data-plane mutation: the all-scopes vulnerability-suppression
 policy endpoint. It commits an immutable fact generation and projector intent

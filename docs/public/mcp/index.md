@@ -49,11 +49,9 @@ These map to the [tool families](../reference/mcp-reference.md) Eshu exposes.
 
 ## Local service
 
-!!! note "Known issue"
-    On current `main`, `eshu mcp start` fails during local bootstrap because a
-    migration needs Postgres 18 and the embedded local Postgres is version 16
-    ([#13281](https://github.com/eshu-hq/eshu/issues/13281)). Use the Compose
-    service until that issue closes.
+Local service mode runs embedded PostgreSQL 18.6.1 inside the workspace owner.
+If an existing workspace still has a PostgreSQL 16 data directory from an
+earlier build, startup fails closed and prints manual reset instructions.
 
 ```bash
 eshu mcp start --workspace-root /path/to/repo
@@ -150,25 +148,30 @@ endpoint that the embedded `0.2.18` `eshu-mcp` serves. Bridge it over stdio with
 }
 ```
 
-Once you run standalone `eshu-mcp` `v0.3.0`, the native config
-`"serverUrl": "http://localhost:8081/mcp"` (Streamable HTTP) works directly.
-
-`eshu mcp setup` (owned by the standalone
-[eshu-cli](https://github.com/eshu-hq/eshu-cli) binary) doesn't generate
-Antigravity configs yet ([#13284](https://github.com/eshu-hq/eshu/issues/13284)),
-so use the block above. Restart or reload the client after you change its
-config, then ask it to list the indexed repositories.
+Once you run standalone `eshu-mcp` `v0.3.0` (or another Streamable HTTP `/mcp`
+endpoint), standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli)
+`v0.2.2+` generates the native Antigravity config
+(`~/.gemini/antigravity/mcp_config.json` with
+`"serverUrl": "http://localhost:8081/mcp"`) via
+`eshu mcp setup --platform antigravity --hosted` (alias `agy`). For the embedded
+`0.2.18` Compose stack on `/sse`, use the `mcp-remote` bridge block above.
+Restart or reload the client after you change its config, then ask it to list
+the indexed repositories.
 
 ## Client setup
 
-Print the local stdio client snippet with standalone `eshu-cli`:
+Print a client snippet with standalone `eshu-cli` (`v0.2.2+`):
 
 ```bash
-eshu mcp setup --platform claude   # or cursor, vscode, codex, generic
+eshu mcp setup --platform claude   # or cursor, vscode, codex, antigravity (alias: agy), generic
 ```
 
-By default the command prints a config snippet. Pass `--write` to merge it into
-the client's config file instead. After updating your MCP client config,
+By default the command prints a local stdio config snippet. Pass `--hosted` for
+hosted Streamable HTTP (`http://localhost:8081/mcp`, or `--platform antigravity
+--hosted` to emit `"serverUrl": "http://localhost:8081/mcp"` for
+`~/.gemini/antigravity/mcp_config.json`), and pass `--write` to merge it into
+the client's config file instead. To list the tools advertised by a
+remote MCP server, run `eshu mcp tools`. After updating your MCP client config,
 restart the client so it reloads the server entry.
 
 The default tool surface is `full`. To reduce client tool-list context size,
@@ -190,16 +193,17 @@ For a deployed HTTP endpoint, keep the bearer token out of committed docs and
 shell history when possible. Set `ESHU_MCP_URL` to the deployed `mcp-server`
 URL and `ESHU_MCP_TOKEN` to the token issued for that endpoint.
 
-**Prefer the inline client snippets above** until
-[#13284](https://github.com/eshu-hq/eshu/issues/13284) fixes hosted URL and port
-generation in `eshu mcp setup --hosted` and adds `--platform antigravity`. Once
-that lands, `eshu mcp setup --hosted --platform <client>` (standalone `eshu-cli`)
-detects whether your deployment uses per-user tokens or SSO and prints the
-matching env-var-reference snippet for Claude Code, Cursor, VS Code, Codex, or a
+With standalone `eshu-cli` `v0.2.2+`, `eshu mcp setup --hosted --platform <client>`
+defaults to Streamable HTTP at `http://localhost:8081/mcp` (override with
+`--service-url` for a remote deployment), detects whether your deployment uses
+per-user tokens or SSO, and prints the matching env-var-reference snippet for
+Claude Code, Cursor, VS Code, Codex, Antigravity (`antigravity` or `agy`), or a
 generic client — never a raw secret, and never one interpolated into a CLI
-argument. See [MCP Client Authentication](../operate/mcp-client-auth.md) for the
-full posture model and per-client shapes. The manual commands below remain for
-clients or scripts that call `claude mcp add` / `codex mcp add` directly.
+argument. Use the inline HTTP+SSE snippets above when connecting to the local
+Compose stack's embedded `eshu-mcp` `0.2.18` (`/sse`), and see
+[MCP Client Authentication](../operate/mcp-client-auth.md) for the full posture
+model and per-client shapes. The manual commands below remain for clients or
+scripts that call `claude mcp add` / `codex mcp add` directly.
 
 > **Note:** HTTP transport requires configured credentials. All MCP HTTP
 > transport routes (`initialize`, `tools/list`, `ping`, and `GET /sse`) use the

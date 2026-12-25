@@ -18,36 +18,35 @@ involved at any point.
 ## Prerequisites
 
 - Docker with Compose v2.
-- The pinned `v0.0.3-pre-release-21` `eshu` binary on your `PATH`. Follow the
-  pinned release installer command in the
-  [repository README](https://github.com/eshu-hq/eshu#option-1-prebuilt-eshu-binary-no-go-toolchain)
-  (pinning `v0.0.3-pre-release-21` until
-  [#13282](https://github.com/eshu-hq/eshu/issues/13282) is fixed; `demo`
-  currently lives in that pinned pre-release while core/`eshu-cli` ownership is
-  reconciled in [#13290](https://github.com/eshu-hq/eshu/issues/13290)).
+- Standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.2+`) on
+  your `PATH`. Install it with `scripts/install.sh` (see
+  [Option 1 in the repository README](https://github.com/eshu-hq/eshu#option-1-prebuilt-eshu-cli-binary-no-go-toolchain)
+  or [Local binaries](../run-locally/local-binaries.md#prebuilt-cli-installer-vs-checkout-source-build)),
+  which downloads the SHA256-verified release binary for Linux or macOS
+  (`x86_64` or `arm64`).
 - A local checkout of [eshu-deploy](https://github.com/eshu-hq/eshu-deploy),
   which holds `compose/docker-compose.demo.yaml`.
 - A local checkout of [eshu](https://github.com/eshu-hq/eshu) cloned alongside
-  `eshu-deploy`. The demo images build from its `Dockerfile`, and the overlay
-  mounts its fixtures and cassettes.
+  `eshu-deploy` (or configured via `.env` per the
+  [eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)).
+  The demo images build from its `Dockerfile`, and the overlay mounts its
+  fixtures and cassettes.
 
 ## Start the demo
 
-`eshu demo up` looks for `docker-compose.demo.yaml` in the current directory
-and its parents, but `eshu-deploy` keeps it under `compose/`. Until
-[#13283](https://github.com/eshu-hq/eshu/issues/13283) is fixed, set the
-`eshu` checkout path and the explicit `compose/docker-compose.demo.yaml`
-overlay path as shown in the
-[repository README](https://github.com/eshu-hq/eshu#option-1-prebuilt-eshu-binary-no-go-toolchain),
+From your `eshu-deploy` checkout, configure the `eshu` checkout root in `.env`
+or your shell environment per the
+[eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md),
 then run:
 
 ```bash
 eshu demo up
 ```
 
-The issue also tracks the overlay paths that still assume an `eshu` checkout
-layout. If `up` fails on a missing fixture or `Dockerfile`, check the issue for
-the current workaround.
+`eshu demo up` resolves both `./docker-compose.demo.yaml` and
+`./compose/docker-compose.demo.yaml` from the current directory and its
+parents, and the `eshu-deploy` demo overlay anchors its build context and
+fixture mounts on your `eshu` and `eshu-deploy` checkout paths.
 
 The first run builds every image from source, so expect it to take much longer
 than later runs. On a warm image cache it reaches a correlated answer in a few
