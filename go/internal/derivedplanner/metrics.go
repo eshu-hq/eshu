@@ -22,6 +22,10 @@ const (
 	OutcomeSkip  = "skipped"
 )
 
+var derivedPlannerTickDurationBuckets = []float64{
+	0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120,
+}
+
 // Metrics holds the OTel/Prometheus instruments emitted by Service. All record
 // methods are nil-safe so unit tests can construct Service without a meter.
 type Metrics struct {
@@ -50,6 +54,7 @@ func NewMetrics(meter metric.Meter) (*Metrics, error) {
 		"eshu_dp_derived_planner_tick_duration_seconds",
 		metric.WithDescription("Wall duration of one derived-target planner reconcile tick in seconds"),
 		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(derivedPlannerTickDurationBuckets...),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register derived planner tick duration histogram: %w", err)

@@ -81,11 +81,7 @@ func loadOpenRunIndex(
 	if maxPages <= 0 {
 		maxPages = defaultMaxOpenRunPages
 	}
-	idx := OpenRunIndex{
-		runs:                 make(map[string]workflow.RunStatus),
-		openScopes:           make(map[openScopeKey]map[string]struct{}),
-		collectionOpenScopes: make(map[openScopeKey]map[string]struct{}),
-	}
+	idx := NewOpenRunIndex(nil)
 	pagesRead := 0
 	for _, status := range nonTerminalRunStatuses {
 		cursor := ""
