@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	scippb "github.com/scip-code/scip/bindings/go/scip"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -137,7 +138,14 @@ func TestOccurrenceLineSupportsTypedAndLegacyRanges(t *testing.T) {
 		t.Fatalf("occurrenceLine(multiLine) = %d, want %d", got, want)
 	}
 
-	legacy := &scippb.Occurrence{Range: []int32{2, 0, 2, 5}}
+	// Legacy wire field 1 (packed repeated int32 range = [2, 0, 2, 5]) emitted by pre-v0.10 SCIP indexers.
+	var legacyWire []byte
+	legacyWire = protowire.AppendTag(legacyWire, 1, protowire.BytesType)
+	legacyWire = protowire.AppendBytes(legacyWire, []byte{2, 0, 2, 5})
+	legacy := &scippb.Occurrence{}
+	if err := proto.Unmarshal(legacyWire, legacy); err != nil {
+		t.Fatalf("proto.Unmarshal(legacy range) error = %v, want nil", err)
+	}
 	if got, want := occurrenceLine(legacy), 3; got != want {
 		t.Fatalf("occurrenceLine(legacy) = %d, want %d", got, want)
 	}
