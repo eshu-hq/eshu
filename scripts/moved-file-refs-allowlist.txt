@@ -11,8 +11,7 @@
 # Add an entry only when repointing would make the document WRONG rather than
 # stale -- a recorded command transcript, or a dated evidence note describing
 # the tree as it stood at the time. A reference that is merely out of date is
-# not an exception: repoint it (without a `:NNN` line suffix, which
-# scripts/verify-doc-citations.sh refuses from a branch).
+# not an exception: repoint it (without a `:NNN` line suffix).
 #
 # Always say why in a comment above the entry.
 #
@@ -128,10 +127,8 @@ go/internal/query/querycontract/README.md:go/internal/query/querycontract/rowval
 # stood when they were written: the #5385 workload-identity design notes quote
 # its retract logic at lines 113-129, and the #6689/#6690 answer-truth evidence
 # records where the #408 defect lived. Repointing would falsify the record, and
-# there is no successor file to point at. The citations baseline keeps the
-# design notes' existing LINE rows for the same reason.
+# there is no successor file to point at.
 docs/internal/design/5385-workload-identity-key.md:go/internal/graph/mutations.go
-scripts/docs-citations-baseline.txt:go/internal/graph/mutations.go
 # #6818 tracing move evidence: this row pins the BEFORE state of the moved
 # file by its blob hash at the pre-move path, so the no-regression comparison
 # stays reproducible after the branch is gone. Repointing it to the new path
@@ -148,17 +145,12 @@ docs/internal/design/5385-workload-identity-key.md:go/internal/query/impacttrace
 # materialized_edge_*.go -> cypher/edge/materialized/*.go, materializededges/
 # materialized_edges_*.go -> stripped stems. The dated evidence notes, design
 # docs, audit record, and measurement transcript below describe the tree as it
-# stood when written; repointing would falsify the record. The citations
-# baseline keeps these documents' existing LINE rows for the same reason.
+# stood when written; repointing would falsify the record.
 docs/internal/design/2222-resolution-provenance-code-edges.md:go/internal/storage/cypher/edge_writer_code_call_labels.go
 docs/internal/evidence/5998-rationale-retract-probe-guard.md:go/internal/storage/cypher/edge_writer_logging.go
 docs/internal/evidence/5998-rationale-retract-probe-guard.md:go/internal/storage/cypher/edge_writer_rationale_labels.go
 docs/internal/measurements.jsonl:go/internal/storage/cypher/edge_writer_retract_repo.go
 go/internal/ifa/evidence-5993-materialized-edge-dispatch.md:go/internal/ifa/materializededges/materialized_edges_deployable_unit.go
-scripts/docs-citations-baseline.txt:go/internal/storage/cypher/edge_writer_logging.go
-scripts/docs-citations-baseline.txt:go/internal/storage/cypher/edge_writer_nil_fence_whole_scope_test.go
-scripts/docs-citations-baseline.txt:go/internal/storage/cypher/edge_writer_retract_repo.go
-scripts/docs-citations-baseline.txt:go/internal/storage/cypher/edge_writer_sql.go
 
 # #6695 repo leaf move: dated evidence notes that inventory the source paths
 # as they stood when those moves landed. Repointing would falsify the record
@@ -173,22 +165,7 @@ scripts/docs-citations-baseline.txt:go/internal/storage/cypher/edge_writer_sql.g
 # go/internal/collector/registry/oci/runtime/config_provenance.go,
 # go/internal/collector/registry/oci/identity.go, and
 # go/internal/collector/registry/oci/runtime/transport.go.
-# ... and the burn-down row that mirrors that citation. The baseline records the
-# doc's citation verbatim, so it necessarily carries the same historical path;
-# rewriting it here without rewriting the doc would desynchronise the two.
-scripts/docs-citations-baseline.txt:go/internal/collector/ociregistry/ociruntime/config_provenance.go
 
-# #6781 Part B: the terraform_state row of this dated integration matrix cites
-# the projector's canonical path alongside nine other file:line citations on the
-# SAME line. verify-doc-citations keys each LINE record by its containing line's
-# bytes, so repointing the projector path -- or de-lining it -- invalidates every
-# sibling citation on that row and the gate refuses to re-authorize them. The row
-# records the integration surface as it stood at #4786; editing it to satisfy one
-# gate would falsify a dated record and redden another.
-# ... and the burn-down row that mirrors that citation. The baseline records the
-# doc's citation verbatim, so it necessarily carries the same historical path;
-# rewriting it here without rewriting the doc would desynchronise the two.
-scripts/docs-citations-baseline.txt:go/internal/projector/tfstate_canonical.go
 # #6781 Part B split the projector root into five packages. The entries below
 # are dated records, not current-truth references: repointing them would
 # falsify what they state was true at the time they were written.
@@ -226,11 +203,6 @@ go/internal/storage/cypher/evidence-4367-iam-variable-retract.md:go/cmd/reducer/
 # file at the time each note was written. Repointing would falsify the
 # record of where that contract lived when #5167 landed. The live pointer is
 # go/internal/telemetry/contract/zzzz_service_changed_since.go.
-
-# #6777: synthetic fixture, not a reference. The test writes this path into a
-# temp repo to keep covering the gate's still-supported flat contract_*.go arm;
-# the nested contract/thirdparty/jira.go case sits beside it.
-scripts/test-verify-collector-authoring-gate.sh:go/internal/telemetry/contract_jira.go
 
 # The #6060 seam-promotion evidence note lists the files that PR promoted into
 # querycontract, as the tree stood then. #6597 later moved this one into

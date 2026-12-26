@@ -99,6 +99,26 @@ jobs:
           scripts/dev/test-pre-enqueue-check.sh
           scripts/test-pre-push-review-attest.sh
           python3 scripts/test-build-release-transitive-skip.py
+          bash scripts/test-verify-docs-refs.sh
+          bash scripts/ci/test-build-reproducibility-image.sh
+          bash scripts/ci/test-install-eshu-agent-kit.sh
+          bash scripts/ci/test-image-overrides.sh
+          python3 scripts/ci/test-tagged-build-budget.py
+          python3 scripts/ci/test_pr_plan_filter.py
+          bash scripts/dev/test-prove.sh
+          bash scripts/test-ci-image-compose.sh
+          bash scripts/test-docker-entrypoint.sh
+          bash scripts/test-go-test-run-guard.sh
+          bash scripts/test-install-local-binaries.sh
+          bash scripts/test-verify-tagged-builds.sh
+          bash scripts/test-gate-fetch-base-guard.sh
+          bash scripts/test-demo-corpus-orchestrator.sh
+          bash scripts/test-read-api-latency-core.sh
+          bash scripts/test-run-auth-e2e.sh
+          python3 scripts/test-status-diagnostic-artifacts.py
+          python3 scripts/test-status-diagnostic-resources.py
+          bash scripts/test-status-diagnostic-runner.sh
+          bash scripts/test-mcp-structured-consumers.sh
           (cd go && go test ./internal/cigates -count=1)
           python3 scripts/ci/test_pr_scheduling.py
 

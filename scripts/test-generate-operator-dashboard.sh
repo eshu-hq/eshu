@@ -180,6 +180,13 @@ else
   record_fail "queue-depth aggregation contract violated:${case10_fail}"
 fi
 
+# Case 10: focused unit tests for scripts/lib/operator-dashboard-metrics.sh.
+if bash "${repo_root}/scripts/lib/test-operator-dashboard-metrics.sh" >/dev/null; then
+  record_pass "operator-dashboard-metrics.sh unit tests pass"
+else
+  record_fail "operator-dashboard-metrics.sh unit tests failed"
+fi
+
 if [ "${FAIL}" -ne 0 ]; then
   printf 'generate-operator-dashboard tests FAILED: %d/%d\n' "${FAIL}" "$((PASS + FAIL))" >&2
   exit 1

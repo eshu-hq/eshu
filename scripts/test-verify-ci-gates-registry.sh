@@ -160,14 +160,9 @@ require_path_line "${e2e_gate}" "${backend_conformance_script}" \
 # The list is fed by heredoc (not a pipe) so `fail` exits this script rather
 # than a subshell; it is kept well under the 512-byte heredoc budget.
 #
-# "Depends on" deliberately covers more than `source`. maturity-drift-guard
-# never sources its helper: extract_corpus_fixtures() awk-parses the
-# corpus_fixtures=( ... ) array straight out of
-# scripts/lib/golden-corpus-fixtures.sh, so the helper's CONTENT decides which
-# fixture languages get graded. That inventory was split out of the gate
-# orchestrator to respect the 500-line file cap, which is precisely how its
-# trigger came to be missing — the same cap-driven extraction that created the
-# merge_group lib. A read-as-data dependency false-greens like a sourced one.
+# "Depends on" deliberately covers more than `source`: a gate that parses a
+# helper file as data (not only via `source`) depends on its content just like
+# a sourced library, so a missing trigger false-greens the same way.
 # The fourth field is the trigger STRING doing the selecting, not always the
 # helper's own path: #6200 globbed the scripts/lib/ Ifá surface, and a row that
 # could only name a literal would have pinned one filename in the registry to

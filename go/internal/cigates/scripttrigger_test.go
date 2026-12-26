@@ -252,9 +252,8 @@ func TestDriftCheck_InlineToolchainCommandSkipped(t *testing.T) {
 
 // sourcedScripts only resolves a `source`/`.` line whose LITERAL TEXT
 // contains "scripts/" (#5762 round 10, P2-1). A line that sources a computed
-// path through a variable — the shape scripts/verify-maturity-drift-guard.sh
-// and five other gate entry scripts use, 11 such lines in all, enumerated
-// with their gates in checkScriptTriggerCoverage's doc comment — is invisible
+// path through a variable — the shape several gate entry scripts use,
+// documented in checkScriptTriggerCoverage's doc comment — is invisible
 // to the walk, at any depth. "Entry script" there means the file a gate's
 // local.command or local.test_command names directly; counting the case libs
 // those transitively source raises the population to the 37 lines the same

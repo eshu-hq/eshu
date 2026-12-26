@@ -229,10 +229,9 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 	assertFactKindRegistryGate(t, root)
 
 	// Every Go package directory under go/ must carry README.md
-	// alongside its doc.go. This is the new per-package convention; the
-	// eshu-folder-doc-keeper skill plus scripts/verify-doc-claims.sh enforce
-	// the content shape, but presence is enforced here so a contributor
-	// adding a package cannot skip the docs.
+	// alongside its doc.go. This is the per-package convention; the
+	// folder-doc-keeper skill defines the content shape, while presence is
+	// enforced here so a contributor adding a package cannot skip the docs.
 	goDir := filepath.Join(root, "go")
 	containerDirs := map[string]struct{}{
 		filepath.Join(goDir):                                           {}, //nolint:gocritic // badCall: each map key is a distinct path; the linter flags single-arg filepath.Join as suspicious, but here each call joins a different suffix.

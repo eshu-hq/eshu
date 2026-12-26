@@ -79,15 +79,8 @@ exceeds the ceiling — so the set may shrink but never grow, blocking a new
 unverified `production:supported` row from being appended and regenerated in.
 `RenderRemoteValidationBaseline` ratchets the ceiling down on burn-down and
 never raises it. Regenerate the baseline (after committing real evidence,
-which shrinks it) with:
-
-```bash
-bash scripts/verify-remote-validation-artifacts.sh -update
-```
-
-`bash scripts/verify-remote-validation-artifacts.sh` runs the check; see
-[CI Gates Reference](../../../docs/internal/gates/registry.md) for the
-`remote-validation-artifacts` gate entry.
+which shrinks it) with `go run ./cmd/capability-inventory -mode remote-validation -update`
+(run from `go/`).
 
 ## Maturity
 

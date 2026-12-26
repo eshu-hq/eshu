@@ -178,7 +178,6 @@ collector gates are:
 ```bash
 scripts/verify-package-docs.sh
 scripts/verify-performance-evidence.sh
-scripts/verify-collector-authoring-gate.sh
 ```
 
 For in-progress branches, pair those with the focused Go tests for the touched

@@ -78,8 +78,7 @@ var pythonImportRE = regexp.MustCompile(`(?m)^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[
 //   - sourcedScripts (and therefore the transitive walk below) only resolves
 //     a `source`/`.` line whose LITERAL TEXT contains "scripts/". A line that
 //     sources a computed or variable path — for example
-//     `. "${script_dir}/lib/maturity-drift-guard-language-extensions.sh"` in
-//     scripts/verify-maturity-drift-guard.sh — is invisible to the walk, at
+//     `. "${script_dir}/lib/<helper>.sh"` — is invisible to the walk, at
 //     any depth: sourcedScriptRE never matches it, so the walk cannot find
 //     the file to check it against. Measured this session by walking every
 //     script reachable from a gate's own local.command/local.test_command (as
@@ -92,15 +91,10 @@ var pythonImportRE = regexp.MustCompile(`(?m)^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[
 //     #5762 exists to remove.) Counting only the lines in a gate's OWN entry
 //     script — the file its local.command or local.test_command names
 //     directly, NOT the case libs that file transitively sources — 11 such
-//     lines name a lib this way, reached by 7 gates:
-//     parser-relationship-kit, operator-dashboard and maturity-drift-guard
-//     (one line each), telemetry-coverage (two), and three gates reached
-//     through shared test harnesses — scripts/test-verify-golden-corpus-gate.sh
-//     carries five as the local.test_command of both golden-corpus-gate rows
-//     (the mirror exercises the same script through its
-//     TestGoldenCorpusMirrorContract go test since #10988, so it contributes
-//     no direct pair), and scripts/test-verify-ifa-fault-injection.sh carries
-//     one. That sharing is why 11 distinct lines make 16 gate-line pairs.
+//     lines named a lib this way when measured, reached by 7 gates (including
+//     parser-relationship-kit, operator-dashboard, telemetry-coverage, and
+//     shared test harnesses such as scripts/test-verify-golden-corpus-gate.sh
+//     and scripts/test-verify-ifa-fault-injection.sh).
 //     All 16 pairs resolve to
 //     a file that is independently an explicit trigger on that gate (verified
 //     against specs/ci-gates.v1.yaml), so no gate is false-green from this

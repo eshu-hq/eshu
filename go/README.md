@@ -81,9 +81,7 @@ Every Go package directory under `go/` carries two docs with separate jobs:
 The `eshu-folder-doc-keeper` skill at `.agents/skills/` defines the
 writing standards. The drift checker at
 `scripts/check-docs-stale.sh` warns when source moves under a stale
-README/doc.go pair. The slop gate at `scripts/verify-doc-claims.sh`
-confirms every backticked Go identifier appears in source and every
-file:line cite resolves correctly.
+README/doc.go pair.
 
 ## Dependencies
 
