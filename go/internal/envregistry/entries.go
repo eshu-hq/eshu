@@ -9,8 +9,9 @@ package envregistry
 // aliases), because that is a programming error in these files rather than a
 // runtime condition.
 func Default() *Registry {
-	all := make([]Entry, 0, len(coreEntries)+len(collectorEntries))
+	all := make([]Entry, 0, len(coreEntries)+len(ingestionEntries)+len(collectorEntries))
 	all = append(all, coreEntries...)
+	all = append(all, ingestionEntries...)
 	all = append(all, collectorEntries...)
 	r, err := New(all)
 	if err != nil {

@@ -195,10 +195,11 @@ func EnvironmentTruth(path string) []string {
 
 // environmentReferenceCandidates enumerates the environment reference pages to
 // read for path. For each ancestor directory it considers reference/,
-// docs/public/reference/, and docs/docs/reference/, taking both
-// environment-variables.md and the environment-*.md split pages, then adds the
-// same set relative to the working directory and its parent. Candidates are
-// deduplicated in discovery order; they are paths to try, not paths that exist.
+// docs/public/reference/, and docs/docs/reference/, taking
+// environment-variables.md, environment-*.md split pages, env-registry.md, and
+// generated env-registry/*.md pages, then adds the same set relative to the
+// working directory and its parent. Candidates are deduplicated in discovery
+// order; they are paths to try, not paths that exist.
 func environmentReferenceCandidates(path string) []string {
 	base := path
 	if info, err := os.Stat(path); err == nil && !info.IsDir() {
@@ -228,6 +229,8 @@ func environmentReferenceCandidates(path string) []string {
 		dirParts := append([]string{}, parts...)
 		add(append(dirParts, "environment-variables.md")...)
 		addPattern(append(dirParts, "environment-*.md")...)
+		add(append(dirParts, "env-registry.md")...)
+		addPattern(append(dirParts, "env-registry", "*.md")...)
 	}
 	for current := filepath.Clean(base); ; current = filepath.Dir(current) {
 		addReferenceSet(current, "reference")

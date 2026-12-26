@@ -153,11 +153,3 @@ These names may appear in older docs, scripts, or historical configs. They are n
 - `ESHU_MAX_CALLS_PER_FILE`
 
 If one of these looks necessary, identify which current Go stage owns the behavior before adding a replacement knob.
-
-## Legacy Unregistered Go Environment Variables
-
-Active Go runtime and collector variables pending registration in `go/internal/envregistry/` remain documented in three focused legacy tables:
-
-- [Ingestion, Queue, and Projection Legacy Variables](environment-ingestion-queues.md)
-- [Runtime and Storage Legacy Variables](environment-runtime-storage.md)
-- [Collector Legacy Variables](environment-collectors.md)
