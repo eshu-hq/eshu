@@ -235,7 +235,7 @@ func WatchCheckpointFromScopeCursor(snapshot ScopeCursorSnapshot) (WatchCheckpoi
 	cursorRV := strings.TrimSpace(snapshot.CursorValue)
 	serialRV := strings.TrimSpace(snapshot.Serial)
 	if cursorRV != "" && serialRV != "" && cursorRV != serialRV {
-		return WatchCheckpoint{}, fmt.Errorf("kubernetes freshness: cursor_value %q and serial %q disagree", cursorRV, serialRV)
+		return WatchCheckpoint{}, fmt.Errorf("kubernetes freshness: cursor_value and serial disagree")
 	}
 	rv := cursorRV
 	if rv == "" {

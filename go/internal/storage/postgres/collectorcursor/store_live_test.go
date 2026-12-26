@@ -187,7 +187,8 @@ INSERT INTO collector_scope_cursors (
 
 func explainPlanLines(t *testing.T, ctx context.Context, queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}, query string, args ...any) string {
+}, query string, args ...any,
+) string {
 	t.Helper()
 	rows, err := queryer.QueryContext(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+query, args...)
 	if err != nil {
