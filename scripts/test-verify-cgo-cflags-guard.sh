@@ -410,6 +410,10 @@ EOF
 	fi
 fi
 
+if rg --fixed-strings --quiet 'verify-dockerhub-login.sh' "${script_dir}/verify-cgo-cflags-guard.sh"; then
+	fail "verify-cgo-cflags-guard.sh must not cite retired verify-dockerhub-login.sh"
+fi
+
 if [ "$failures" -ne 0 ]; then
 	printf '%s case(s) failed\n' "$failures" >&2
 	exit 1

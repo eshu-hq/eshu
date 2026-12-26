@@ -101,11 +101,11 @@ root="$(cd "${script_dir}/.." && pwd)"
 # Entrypoints a developer runs directly live in a data file next to the library
 # (one repo-relative path per line, "#" comments allowed). Each must source the
 # library and call the export (the Makefile sets the same value itself). The
-# list is data rather than literal script paths here so verify-dockerhub-login.sh,
-# which follows every script path a workflow step names, does not read this
-# guard as a runner of those scripts. Read from the guard's own checkout, not
-# --root, so fixture trees need no copy. --entrypoints-file reads another list
-# (the mirror test uses it to plant a list that lost a line).
+# list is data rather than literal script paths here so static script-reference
+# scanners do not read this guard as a runner of those scripts. Read from the
+# guard's own checkout, not --root, so fixture trees need no copy.
+# --entrypoints-file reads another list (the mirror test uses it to plant a
+# list that lost a line).
 entry_file="${script_dir}/lib/cgo-cflags-entrypoints.txt"
 list_only=0
 

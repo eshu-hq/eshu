@@ -24,7 +24,6 @@ verify-codeql-setup.sh
 verify-collector-entrypoints-generated.sh
 verify-demo-compose-answers.sh
 verify-dirgate.sh
-verify-dockerhub-login.sh
 verify-docs-build-changed.sh
 verify-docs-catalog.sh
 verify-docs-cli-env-refs.sh
