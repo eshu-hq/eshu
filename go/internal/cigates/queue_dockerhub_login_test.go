@@ -149,6 +149,7 @@ func TestIsDockerHubLoginStep(t *testing.T) {
 		{"bare login fails", "docker/login-action@v3", nil, true},
 		{"empty registry fails", "docker/login-action@v3", map[string]string{"registry": ""}, true},
 		{"docker.io registry fails", "docker/login-action@v3", map[string]string{"registry": "docker.io"}, true},
+		{"uppercase DOCKER.IO registry fails", "docker/login-action@v3", map[string]string{"registry": "DOCKER.IO"}, true},
 	} {
 		if got := isDockerHubLoginStep(tc.uses, tc.with); got != tc.login {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.login)
@@ -327,7 +328,7 @@ func isDockerHubLoginStep(uses string, with map[string]string) bool {
 		return false
 	}
 	registry, ok := with["registry"]
-	return !ok || registry == "" || strings.Contains(registry, "docker.io")
+	return !ok || registry == "" || strings.Contains(strings.ToLower(registry), "docker.io")
 }
 
 // isDockerHubImage reports whether an image reference can pull from Docker Hub
