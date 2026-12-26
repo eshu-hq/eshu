@@ -93,6 +93,7 @@ func TestFactStoreLoadProjectionFactsPendingFastPathSkipsBaseRead(t *testing.T) 
 			{rows: deltaUnionDeltaRows()},
 			{rows: [][]any{{true, "commit-base", "commit-base", false, "pending", "gen-base-1"}}},
 			{rows: [][]any{{"scope-1", "gen-base-1", "active"}}},
+			{rows: [][]any{{"gen-base-1"}}}, // prior-chain facts existence probe (0 payload rows)
 		},
 	}
 
@@ -113,8 +114,8 @@ func TestFactStoreLoadProjectionFactsPendingFastPathSkipsBaseRead(t *testing.T) 
 	if got, want := len(loaded.Facts), 2; got != want {
 		t.Fatalf("loaded facts = %d, want %d (delta only, zero base rows)", got, want)
 	}
-	if got, want := len(db.queries), 4; got != want {
-		t.Fatalf("query count = %d, want %d (no base fact_records read)", got, want)
+	if got, want := len(db.queries), 5; got != want {
+		t.Fatalf("query count = %d, want %d (existence probe only, no base fact_records page read)", got, want)
 	}
 	if got := deltaUnionMetricCount(t, reader, string(projector.DeltaUnionFastPath)); got != 1 {
 		t.Fatalf("eshu_dp_projector_delta_union_total{outcome=fast_path} = %d, want 1", got)
@@ -122,6 +123,25 @@ func TestFactStoreLoadProjectionFactsPendingFastPathSkipsBaseRead(t *testing.T) 
 	kinds := deltaUnionFactsHistogramKinds(t, reader, string(projector.DeltaUnionFastPath))
 	if kinds["delta"] != 1 || kinds["base"] != 0 {
 		t.Fatalf("fast_path histogram kinds = %v, want delta=1 base=0", kinds)
+	}
+}
+
+func TestFactStoreLoadProjectionFactsPendingFastPathFailsClosedOnDrainedBaseFacts(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{}, // delta page statement_timeout
+			{rows: deltaUnionDeltaRows()},
+			{rows: [][]any{{true, "commit-base", "commit-base", false, "pending", "gen-base-1"}}},
+			{rows: [][]any{{"scope-1", "gen-base-1", "active"}}},
+			{rows: nil}, // gen-base-1 facts drained from fact_records
+		},
+	}
+	_, err := NewFactStore(db).LoadProjectionFacts(context.Background(), pendingDeltaLoadWork("gen-delta-1"))
+	var baseMissing *projector.DeltaBaseMissingError
+	if !errors.As(err, &baseMissing) {
+		t.Fatalf("LoadProjectionFacts(drained base) err = %v, want *projector.DeltaBaseMissingError", err)
 	}
 }
 

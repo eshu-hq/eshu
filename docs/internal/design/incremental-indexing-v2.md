@@ -137,8 +137,8 @@ type FileEntry struct {
 3. For fenced deltas (`DeltaBaselineCommitSHA != ""`), metadata-only chain verification confirms `[F, D1, ..., D(k-1)]` exists and is unpruned (zero base `fact_records` rows loaded; missing or pruned link still fails closed with `DeltaBaseMissingError`).
 4. The delta carries a valid `delta_generation: true` repository fact (missing flag still fails closed with `DeltaUnionScopeMismatch`).
 5. `requiresDeltaUnionForCrossFileCanonical(deltaFacts)` is `false` — inspecting BOTH `delta_relative_paths` and `delta_deleted_relative_paths` plus delta entities:
-   - Helm entities (`HelmTemplateValueUsage`, `HelmValueDefinition`, `HelmValues`, `HelmChart`) or paths matching `values*.yaml`, `values*.yml`, or `/templates/` (`templates/`) ending in `.yaml`/`.yml`/`.tpl`.
-   - Flux entities (`FluxKustomization`, `FluxGitRepository`, `FluxOCIRepository`, `FluxBucket`, `FluxHelmRelease`, `FluxHelmRepository`) or deleted `.yaml`/`.yml` files that could retire a Flux source/reconciler.
+   - Helm or Flux entities (`HelmTemplateValueUsage`, `HelmValueDefinition`, `HelmValues`, `HelmChart`, `Flux*`).
+   - Any changed or deleted `.yaml`/`.yml` file (covering Helm `values*.yaml`/`Chart.yaml`/`templates/*.yaml`, Flux CR manifests modified in place or deleted, and `atlantis.yaml`) or Helm `/templates/*.tpl` template helper.
 
 ### Convergence parity guarantees
 
@@ -162,7 +162,7 @@ Registered in `go/internal/telemetry/instruments_delta_union.go` and documented 
 
 - Exported `CompleteRunGateSQL` remains byte-for-byte unchanged (`NOT generation.is_delta`) for `eshu-api` drift parity.
 - New `ReachabilityRunGateSQL` retains the four reducer-work and zero-pending-intent predicates without `NOT generation.is_delta`, and excludes permanently unresolvable legacy unfenced non-incremental deltas.
-- `listPendingCodeReachabilityInputsSQL` selects `generation.is_delta` in `ready` and the outer `SELECT`, preserving verbatim `WITH ready AS MATERIALIZED (`, the two-arm `CROSS JOIN LATERAL (` (`code_calls` and `inheritance_edges`), `$1`/`$2` bind parameters (no `$3`), and `ORDER BY completed_at ASC, repository_id ASC LIMIT $1`. When refused deltas leave a batch short, `LoadPendingCodeReachabilityInputs` paginates forward via `(completed_at, repository_id)` keyset continuation (`listPendingCodeReachabilityInputsAfterSQL`, bounded to 10 pages) so refused deltas cannot starve healthy repositories.
+- `listPendingCodeReachabilityInputsSQL` selects `generation.is_delta` in `ready` and the outer `SELECT`, preserving verbatim `WITH ready AS MATERIALIZED (`, the two-arm `CROSS JOIN LATERAL (` (`code_calls` and `inheritance_edges`), `$1`/`$2` bind parameters (no `$3`), and `ORDER BY completed_at ASC, repository_id ASC LIMIT $1`. When refused deltas leave a batch short, `LoadPendingCodeReachabilityInputs` paginates forward via `(completed_at, repository_id)` keyset continuation (`listPendingCodeReachabilityInputsAfterSQL`) up to a 100-page safety cap (`maxPendingCodeReachabilityPages = 100`, scanning past 5,000 consecutive refusals at `limit=50`) and emits a structured `WARN` (`event_name="code_reachability.pending_scan_cap_reached"`) if that safety cap is exhausted while more candidates remain.
 
 ### Effective active edge algorithm (`go/internal/storage/postgres/code/reachability/loader_delta.go`)
 
@@ -199,7 +199,7 @@ Inside one `READ ONLY REPEATABLE READ` transaction for each delta candidate:
 
 ## 7. Non-Goals and Deferred Follow-Ups
 
-- Targeted Neo4j resolvers for Helm `HELM_VALUE_REFERENCE` or Flux `RECONCILES_FROM` (handled safely by automatic union fallback; modified non-Helm YAML files that remove a duplicate Flux CR without deleting the file heal on the next reconciliation sweep).
+- Targeted Neo4j resolvers for Helm `HELM_VALUE_REFERENCE` or Flux `RECONCILES_FROM` (handled safely by automatic union fallback on any changed or deleted `.yaml`/`.yml` or Helm `.tpl` path).
 - Atlantis `MANAGES` edge creation when a new Terraform directory is added without touching `atlantis.yaml` (heals on next full/reconcile sweep).
 - Reverse caller lookup in `code_call_materialization` for unchanged callers (#10023 gap 2; reachability rebinds unambiguously in `loader_delta.go`, and full reconciliation heals Neo4j edges).
 - Satellite repository changes in `eshu-api`, `eshu-mcp`, and `eshu-collector-git` (following the #13387 pure-Go `githost`/`gitsatellite` cutover, wiring `delta_incremental` over `gitsatellite.CollectRequest`, `prescancache` inside `eshu-collector-git`, and `fsmanifest` inside `githost/fscopy` lands once the external satellite binary accepts `delta_incremental`; core Postgres delta-chain readers, retention, `DeltaUnionFastPath`, and active delta reachability already serve generations emitted by both `collector/repo/git` and `githost`/`gitsatellite`).

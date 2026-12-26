@@ -209,7 +209,7 @@ func streamFacts(
 		snapshot.Reconcile,
 		snapshotDeclaresEmptyScope(snapshot),
 	)
-	if snapshot.Delta {
+	if snapshot.Delta && snapshot.DeltaIncremental {
 		markDeltaIncrementalRepositoryFact(&repoEnvelope)
 	}
 	w.Send(repoEnvelope)

@@ -22,6 +22,7 @@ func TestBuildStreamingGenerationEmitsDeltaMetadataAndDeletedTombstones(t *testi
 	repo := testCollectorRepositoryMetadata(repoPath)
 	snapshot := testCollectorSnapshot(repoPath, "package main\n", "digest-changed")
 	snapshot.Delta = true
+	snapshot.DeltaIncremental = true
 	snapshot.DeltaRelativePaths = []string{"app.py", "old/deleted.py"}
 	snapshot.DeletedRelativePaths = []string{"old/deleted.py"}
 
@@ -69,6 +70,33 @@ func TestBuildStreamingGenerationEmitsDeltaMetadataAndDeletedTombstones(t *testi
 	if !contentTombstoneSeen {
 		t.Fatal("missing content tombstone for deleted path")
 	}
+}
+
+func TestBuildStreamingGenerationOmitsDeltaIncrementalWhenNotIncremental(t *testing.T) {
+	t.Parallel()
+
+	repoPath := t.TempDir()
+	observedAt := time.Date(2026, time.June, 13, 5, 30, 0, 0, time.UTC)
+	repo := testCollectorRepositoryMetadata(repoPath)
+	snapshot := testCollectorSnapshot(repoPath, "package main\n", "digest-changed")
+	snapshot.Delta = true
+	snapshot.DeltaIncremental = false
+	snapshot.DeltaRelativePaths = []string{"app.py"}
+
+	collected := buildStreamingGeneration(repoPath, repo, "run-delta-legacy", observedAt, snapshot, false, "")
+	for _, envelope := range drainFactChannel(collected.Facts) {
+		if envelope.FactKind != "repository" {
+			continue
+		}
+		if got, want := envelope.Payload["delta_generation"], true; got != want {
+			t.Fatalf("delta_generation = %#v, want %#v", got, want)
+		}
+		if _, present := envelope.Payload["delta_incremental"]; present {
+			t.Fatalf("delta_incremental unexpectedly present on non-incremental delta: %#v", envelope.Payload["delta_incremental"])
+		}
+		return
+	}
+	t.Fatal("missing repository fact")
 }
 
 func TestBuildStreamingGenerationPreservesDeltaPathWhitespace(t *testing.T) {

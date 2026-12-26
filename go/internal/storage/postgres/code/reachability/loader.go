@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -110,7 +111,7 @@ WHERE scope_id = $1
 ORDER BY source_entity_id ASC, target_entity_id ASC, relationship_type ASC
 `
 
-const maxPendingCodeReachabilityPages = 10
+const maxPendingCodeReachabilityPages = 100
 
 type pendingCodeReachabilityCandidate struct {
 	scopeID      string
@@ -169,8 +170,9 @@ func (s *CodeReachabilityStore) loadPendingCodeReachabilityCandidatePage(
 // LoadPendingCodeReachabilityInputs loads bounded active-generation snapshots
 // whose completed traversed code-edge intents are newer than materialized
 // reachability. When a page contains refused delta candidates, it paginates
-// forward via keyset continuation up to a bounded page cap so older
-// base_unavailable deltas cannot starve newer healthy repositories.
+// forward via keyset continuation up to maxPendingCodeReachabilityPages and
+// emits a structured warning if the safety cap is exhausted while more
+// candidates remain.
 func (s *CodeReachabilityStore) LoadPendingCodeReachabilityInputs(
 	ctx context.Context,
 	limit int,
@@ -184,6 +186,9 @@ func (s *CodeReachabilityStore) LoadPendingCodeReachabilityInputs(
 		hasCursor         bool
 		afterCompletedAt  time.Time
 		afterRepositoryID string
+		pagesScanned      int
+		refusedDeltas     int
+		exhausted         bool
 	)
 	for page := 0; page < maxPendingCodeReachabilityPages && len(inputs) < limit; page++ {
 		candidates, err := s.loadPendingCodeReachabilityCandidatePage(
@@ -192,7 +197,9 @@ func (s *CodeReachabilityStore) LoadPendingCodeReachabilityInputs(
 		if err != nil {
 			return nil, err
 		}
+		pagesScanned++
 		if len(candidates) == 0 {
+			exhausted = true
 			break
 		}
 		last := candidates[len(candidates)-1]
@@ -218,6 +225,7 @@ func (s *CodeReachabilityStore) LoadPendingCodeReachabilityInputs(
 					return nil, err
 				}
 				if !ok {
+					refusedDeltas++
 					continue
 				}
 			} else {
@@ -260,8 +268,20 @@ func (s *CodeReachabilityStore) LoadPendingCodeReachabilityInputs(
 			})
 		}
 		if len(candidates) < limit {
+			exhausted = true
 			break
 		}
+	}
+	if pagesScanned == maxPendingCodeReachabilityPages && len(inputs) < limit && !exhausted && s.Logger != nil {
+		s.Logger.WarnContext(
+			ctx,
+			"code reachability pending scan reached page cap with refused deltas; healthy repositories may be delayed",
+			slog.String("event_name", "code_reachability.pending_scan_cap_reached"),
+			slog.Int("pages_scanned", pagesScanned),
+			slog.Int("refused_deltas", refusedDeltas),
+			slog.Int("returned_inputs", len(inputs)),
+			slog.Int("limit", limit),
+		)
 	}
 	return inputs, nil
 }

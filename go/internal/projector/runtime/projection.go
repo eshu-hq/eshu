@@ -108,6 +108,20 @@ func (r Result) ScopeGenerationKey() string {
 	return fmt.Sprintf("%s:%s", r.ScopeID, r.GenerationID)
 }
 
+// HasLiveRepository reports whether the underlying CanonicalWriter observes a
+// live Repository node for repoID in the canonical graph. Writers that do not
+// expose a presence probe default to true.
+func (r Runtime) HasLiveRepository(ctx context.Context, repoID string) (bool, error) {
+	type repoPresenceChecker interface {
+		HasLiveRepository(context.Context, string) (bool, error)
+	}
+	checker, ok := r.CanonicalWriter.(repoPresenceChecker)
+	if !ok {
+		return true, nil
+	}
+	return checker.HasLiveRepository(ctx, repoID)
+}
+
 func (Runtime) TraceSpanName() string {
 	return telemetry.SpanProjectorRun
 }
@@ -148,7 +162,7 @@ func (r Runtime) Project(ctx context.Context, scopeValue scope.IngestionScope, g
 
 	deltaMeta := DeltaProjectionContextFrom(ctx)
 	var allowedBaseIDs map[string]struct{}
-	if len(deltaMeta.BaseGenerationIDs) > 0 && generation.DeltaUnionBaseGenerationID != "" {
+	if len(deltaMeta.BaseGenerationIDs) > 0 {
 		allowedBaseIDs = make(map[string]struct{}, len(deltaMeta.BaseGenerationIDs))
 		for _, id := range deltaMeta.BaseGenerationIDs {
 			if id != "" {
@@ -295,10 +309,6 @@ type projection struct {
 	// ownedFactCount is how many input facts the projected generation owns;
 	// the rest came from the delta's union base (#8779).
 	ownedFactCount int
-}
-
-func buildProjection(scopeValue scope.IngestionScope, generation scope.ScopeGeneration, inputFacts []facts.Envelope) (projection, error) {
-	return buildProjectionWithChain(scopeValue, generation, inputFacts, nil)
 }
 
 func buildProjectionWithChain(

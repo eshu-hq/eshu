@@ -372,6 +372,9 @@ func (s FactStore) loadUnionWithMode(
 			}, nil
 		}
 		if !projector.RequiresDeltaUnionForCrossFileCanonical(loaded) {
+			if err := s.ensureFastPathPriorFactsPresent(ctx, scopeID, generationID, chain, target.Commits, len(loaded)); err != nil {
+				return projector.ProjectionFacts{}, err
+			}
 			s.recordDeltaUnion(ctx, scopeID, generationID, target.Commits, projector.DeltaUnionFastPath, 0, len(loaded), len(loaded))
 			return projector.ProjectionFacts{
 				Facts:          loaded,

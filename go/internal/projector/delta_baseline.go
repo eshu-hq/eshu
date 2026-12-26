@@ -115,9 +115,12 @@ const (
 // IsProjectableUnion reports whether outcome represents a valid union load
 // that Project may materialize over its resolved base chain.
 func (o DeltaUnionOutcome) IsProjectableUnion() bool {
-	return o == DeltaUnionBaseFound ||
-		o == DeltaUnionCrossFileFallback ||
-		o == DeltaUnionRebuild
+	switch o {
+	case DeltaUnionBaseFound, DeltaUnionCrossFileFallback, DeltaUnionRebuild:
+		return true
+	default:
+		return false
+	}
 }
 
 // DeltaBaselineOutcome is the closed result of one fence decision. The counted
@@ -167,8 +170,12 @@ const (
 
 // Refused reports whether the outcome refuses the delta.
 func (o DeltaBaselineOutcome) Refused() bool {
-	return o == DeltaBaselineRefusedActiveDiffers || o == DeltaBaselineRefusedNoActive ||
-		o == DeltaBaselineRefusedBaseMissing
+	switch o {
+	case DeltaBaselineRefusedActiveDiffers, DeltaBaselineRefusedNoActive, DeltaBaselineRefusedBaseMissing:
+		return true
+	default:
+		return false
+	}
 }
 
 // counted reports whether the outcome is a label of the fence counter.

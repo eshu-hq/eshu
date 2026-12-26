@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -139,6 +140,26 @@ func newCanonicalNodeWriter(
 // dead-lettering. This mirrors every other canonical graph writer; the
 // classification is not loosened here: genuinely terminal errors such as schema
 // constraint violations are returned unchanged and stay terminal.
+// HasLiveRepository reports whether the canonical graph currently holds the
+// Repository node for repoID. Uses the :Repository(id) unique anchor with
+// LIMIT 1 when the executor implements ProbeExecutor; returns (true, nil) when
+// probe support is absent on lightweight test executors.
+func (w *CanonicalNodeWriter) HasLiveRepository(ctx context.Context, repoID string) (bool, error) {
+	repoID = strings.TrimSpace(repoID)
+	if repoID == "" {
+		return true, nil
+	}
+	prober, ok := w.executor.(ProbeExecutor)
+	if !ok {
+		return true, nil
+	}
+	return prober.ExecuteProbe(ctx, Statement{
+		Operation:  "delta_fast_path_repo_presence_probe",
+		Cypher:     "MATCH (r:Repository {id: $repo_id}) RETURN r.id LIMIT 1",
+		Parameters: map[string]any{"repo_id": repoID},
+	})
+}
+
 func (w *CanonicalNodeWriter) Write(ctx context.Context, mat canonical.CanonicalMaterialization) error {
 	if mat.IsEmpty() {
 		return nil

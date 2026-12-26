@@ -21,8 +21,10 @@
 // whose reducer materialization work items succeeded, have zero pending
 // code_calls or inheritance_edges intents, and are not permanently
 // unresolvable legacy unfenced non-incremental deltas (ReachabilityRunGateSQL),
-// paginating past refused delta candidates via bounded keyset continuation so
-// older base_unavailable repos cannot starve newer healthy repositories.
+// paginating past refused delta candidates via keyset continuation up to a
+// 100-page safety cap (emitting a structured WARN log
+// code_reachability.pending_scan_cap_reached if the cap is exhausted while
+// more candidates remain).
 // CompleteRunGateSQL keeps the stricter full-generation predicate
 // (NOT generation.is_delta) unchanged for eshu-api's single-generation legacy
 // incoming dead-code drift parity. For active delta candidates, the loader

@@ -162,6 +162,7 @@ func (d deltaSyncLog) attrs() []any {
 // changed targets, deleted paths, fence commit, and union base.
 func applySelectedDelta(repository *SelectedRepository, delta GitSyncDelta) {
 	repository.Delta = true
+	repository.DeltaIncremental = true
 	repository.FileTargets = sortUniquePathStrings(append(repository.FileTargets, delta.ChangedFileTargets...))
 	repository.DeletedRelativePaths = sortUniquePathStrings(delta.DeletedRelativePaths)
 	repository.DeltaBaselineCommitSHA = delta.BaselineCommitSHA

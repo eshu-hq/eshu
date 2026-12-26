@@ -60,8 +60,8 @@ func cleanRepoRoot(raw string) string {
 }
 
 func orderedRepoRoots(preferred string, all []string) []string {
-	roots := make([]string, 0, len(all)+1)
-	seen := make(map[string]struct{}, len(all)+1)
+	roots := make([]string, 0, len(all))
+	seen := make(map[string]struct{}, len(all))
 	if p := cleanRepoRoot(preferred); p != "" {
 		roots = append(roots, p)
 		seen[p] = struct{}{}

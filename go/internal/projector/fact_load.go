@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path"
 	"strings"
 	"time"
@@ -104,16 +105,97 @@ func (f ProjectionFacts) WithProjectionContext(ctx context.Context) context.Cont
 
 // EffectiveProjectionMode returns the closed delta_projection_mode label for
 // this load, or "" for non-delta / legacy single-generation loads.
+// graphRepositoryPresenceChecker is an optional capability on ProjectionRunner
+// used to verify that a fast-path delta's predecessor repository still exists
+// in the canonical graph before skipping the base fact union.
+type graphRepositoryPresenceChecker interface {
+	HasLiveRepository(ctx context.Context, repoID string) (bool, error)
+}
+
+// fullUnionFactStore is an optional capability on FactStore that loads the
+// full delta chain union (bypassing the fast path) when the graph lacks the
+// predecessor repository (for example after a graph wipe or cold rebuild).
+type fullUnionFactStore interface {
+	LoadProjectionFactsFullUnion(ctx context.Context, work ScopeGenerationWork) (ProjectionFacts, error)
+}
+
+// ResolveFastPathGraphFallback reloads work via the full delta chain union
+// when loaded used the O(changed) fast path but runner reports that the
+// canonical graph does not currently hold the repository (e.g. wiped or cold
+// graph). Steady-state live repositories take one indexed PK probe and remain
+// on the fast path. Context cancellation returns the probe error directly;
+// absent-repository and non-canceled probe-error fallbacks emit structured
+// operator logs before reloading the full union.
+func ResolveFastPathGraphFallback(
+	ctx context.Context,
+	work ScopeGenerationWork,
+	loaded ProjectionFacts,
+	runner ProjectionRunner,
+	store FactStore,
+	logger *slog.Logger,
+) (ProjectionFacts, error) {
+	if !loaded.FastPath {
+		return loaded, nil
+	}
+	repoID := strings.TrimSpace(work.Scope.Metadata["repo_id"])
+	if repoID == "" {
+		return loaded, nil
+	}
+	checker, ok := runner.(graphRepositoryPresenceChecker)
+	if !ok {
+		return loaded, nil
+	}
+	fullStore, ok := store.(fullUnionFactStore)
+	if !ok {
+		return loaded, nil
+	}
+	present, err := checker.HasLiveRepository(ctx, repoID)
+	if err == nil && present {
+		return loaded, nil
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			return ProjectionFacts{}, err
+		}
+		if logger != nil {
+			logger.WarnContext(
+				ctx,
+				"projector delta fast-path graph presence probe failed; falling back to full union",
+				slog.String("event_name", "projector.delta_fast_path.graph_probe_fallback"),
+				slog.String("scope_id", work.Scope.ScopeID),
+				slog.String("generation_id", work.Generation.GenerationID),
+				slog.String("repo_id", repoID),
+				slog.String("reason", "probe_error"),
+				slog.Any("error", err),
+			)
+		}
+	} else if logger != nil {
+		logger.InfoContext(
+			ctx,
+			"projector delta fast-path repository absent from canonical graph; falling back to full union",
+			slog.String("event_name", "projector.delta_fast_path.graph_absent_fallback"),
+			slog.String("scope_id", work.Scope.ScopeID),
+			slog.String("generation_id", work.Generation.GenerationID),
+			slog.String("repo_id", repoID),
+			slog.String("reason", "repository_absent"),
+		)
+	}
+	return fullStore.LoadProjectionFactsFullUnion(ctx, work)
+}
+
 func (f ProjectionFacts) EffectiveProjectionMode() string {
 	if f.ProjectionMode != "" {
 		return f.ProjectionMode
 	}
-	switch {
-	case f.FastPath || f.UnionOutcome == DeltaUnionFastPath:
+	if f.FastPath {
 		return telemetry.DeltaProjectionModeFastPath
-	case f.UnionOutcome == DeltaUnionCrossFileFallback:
+	}
+	switch f.UnionOutcome {
+	case DeltaUnionFastPath:
+		return telemetry.DeltaProjectionModeFastPath
+	case DeltaUnionCrossFileFallback:
 		return telemetry.DeltaProjectionModeUnionCrossFileFallback
-	case f.UnionOutcome == DeltaUnionRebuild || f.UnionOutcome == DeltaUnionBaseFound:
+	case DeltaUnionRebuild, DeltaUnionBaseFound:
 		return telemetry.DeltaProjectionModeUnionRebuild
 	default:
 		return ""
@@ -122,32 +204,21 @@ func (f ProjectionFacts) EffectiveProjectionMode() string {
 
 // RequiresDeltaUnionForCrossFileCanonical reports whether a pending delta's
 // changed/deleted paths or emitted entities touch cross-file canonical Helm or
-// Flux rules that require full-repository union materialization rather than
-// the O(changed) delta fast path.
+// Flux rules (any changed or deleted YAML file or Helm template) that require
+// full-repository union materialization rather than the O(changed) fast path.
 func RequiresDeltaUnionForCrossFileCanonical(deltaFacts []facts.Envelope) bool {
-	deltaScope := facts.ParseDeltaScope(deltaFacts)
-	for _, p := range deltaScope.Changed {
-		if isHelmCrossFilePath(p) {
-			return true
-		}
-	}
-	for _, p := range deltaScope.Deleted {
-		if isHelmCrossFilePath(p) || isYAMLPath(p) {
-			return true
-		}
-	}
 	for i := range deltaFacts {
 		env := deltaFacts[i]
 		kind := strings.TrimSuffix(env.FactKind, "Fact")
 		switch kind {
 		case "repository":
 			for _, raw := range payloadStringList(env.Payload, "delta_relative_paths") {
-				if isHelmCrossFilePath(raw) {
+				if isCrossFileCanonicalPath(raw) {
 					return true
 				}
 			}
 			for _, raw := range payloadStringList(env.Payload, "delta_deleted_relative_paths") {
-				if isHelmCrossFilePath(raw) || isYAMLPath(raw) {
+				if isCrossFileCanonicalPath(raw) {
 					return true
 				}
 			}
@@ -155,15 +226,15 @@ func RequiresDeltaUnionForCrossFileCanonical(deltaFacts []facts.Envelope) bool {
 			if entityType, ok := env.Payload["entity_type"].(string); ok && isCrossFileCanonicalEntityType(entityType) {
 				return true
 			}
-			if rel, ok := env.Payload["relative_path"].(string); ok && isHelmCrossFilePath(rel) {
+			if rel, ok := env.Payload["relative_path"].(string); ok && isCrossFileCanonicalPath(rel) {
 				return true
 			}
 		case "file", "parsed_file_data":
-			if rel, ok := env.Payload["relative_path"].(string); ok && isHelmCrossFilePath(rel) {
+			if rel, ok := env.Payload["relative_path"].(string); ok && isCrossFileCanonicalPath(rel) {
 				return true
 			}
 		case "content":
-			if rel, ok := env.Payload["content_path"].(string); ok && isHelmCrossFilePath(rel) {
+			if rel, ok := env.Payload["content_path"].(string); ok && isCrossFileCanonicalPath(rel) {
 				return true
 			}
 		}
@@ -191,27 +262,20 @@ func isCrossFileCanonicalEntityType(entityType string) bool {
 	}
 }
 
-func isHelmCrossFilePath(raw string) bool {
+func isCrossFileCanonicalPath(raw string) bool {
 	cleaned := strings.ToLower(path.Clean(strings.TrimSpace(raw)))
-	if cleaned == "." || cleaned == "" {
+	switch cleaned {
+	case ".", "":
 		return false
 	}
-	base := path.Base(cleaned)
-	if strings.HasPrefix(base, "values") && (strings.HasSuffix(base, ".yaml") || strings.HasSuffix(base, ".yml")) {
+	switch path.Ext(cleaned) {
+	case ".yaml", ".yml":
 		return true
+	case ".tpl":
+		return strings.HasPrefix(cleaned, "templates/") || strings.Contains(cleaned, "/templates/")
+	default:
+		return false
 	}
-	if base == "chart.yaml" || base == "chart.yml" {
-		return true
-	}
-	if strings.HasPrefix(cleaned, "templates/") || strings.Contains(cleaned, "/templates/") {
-		return strings.HasSuffix(cleaned, ".yaml") || strings.HasSuffix(cleaned, ".yml") || strings.HasSuffix(cleaned, ".tpl")
-	}
-	return false
-}
-
-func isYAMLPath(raw string) bool {
-	lower := strings.ToLower(strings.TrimSpace(raw))
-	return strings.HasSuffix(lower, ".yaml") || strings.HasSuffix(lower, ".yml")
 }
 
 func payloadStringList(payload map[string]any, key string) []string {
@@ -219,7 +283,7 @@ func payloadStringList(payload map[string]any, key string) []string {
 		return nil
 	}
 	raw, ok := payload[key]
-	if !ok || raw == nil {
+	if !ok {
 		return nil
 	}
 	switch typed := raw.(type) {

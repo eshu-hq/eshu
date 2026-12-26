@@ -50,7 +50,6 @@
             "repo_slug": "eshu-hq/ifa-rationale-fixture",
             "source_run_id": "run-ifa-rationale-family-1",
             "delta_generation": true,
-            "delta_incremental": true,
             "delta_relative_paths": [
               "services/payments/charge.py"
             ],

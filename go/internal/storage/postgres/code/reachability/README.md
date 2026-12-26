@@ -94,9 +94,10 @@ whose reducer work items succeeded, have zero pending `code_calls` or
 (`ReachabilityRunGateSQL`). Among those, it picks runs whose watermark is
 missing, older than the run's newest completed intent, or stamped under an
 older verdict-schema epoch, ordered `completed_at ASC, repository_id ASC`, and
-paginates forward via bounded keyset continuation when a page contains refused
-delta candidates so older `base_unavailable` repos cannot starve newer healthy
-repositories.
+paginates forward via keyset continuation up to a 100-page safety cap when a
+page contains refused delta candidates, emitting a structured `WARN` log
+(`event_name="code_reachability.pending_scan_cap_reached"`) if that cap is
+exhausted while more candidates remain.
 
 For non-delta candidates, edge loading reads the single generation's completed
 `code_calls` and `inheritance_edges` intents directly. For active delta

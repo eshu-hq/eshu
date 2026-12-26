@@ -304,6 +304,9 @@ func (s Service) processWork(ctx context.Context, work ScopeGenerationWork, work
 
 	loadStart := time.Now()
 	loaded, err := s.FactStore.LoadProjectionFacts(projectCtx, work)
+	if err == nil && loaded.FastPath {
+		loaded, err = ResolveFastPathGraphFallback(projectCtx, work, loaded, s.Runner, s.FactStore, s.Logger)
+	}
 	var projectGeneration scope.ScopeGeneration
 	if err == nil {
 		projectGeneration, err = loaded.ProjectionGeneration(work.Generation)

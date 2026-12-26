@@ -677,3 +677,69 @@ func TestLoadPendingCodeReachabilityInputsPaginatesPastRefusedDeltas(t *testing.
 		t.Fatalf("expected non-transactional snapshot fallback warning once, got %d in:\n%s", got, logs.String())
 	}
 }
+
+func TestLoadPendingCodeReachabilityInputsDrainsPastTenRefusedPages(t *testing.T) {
+	t.Parallel()
+
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	pages := make([][][]any, 0, 13)
+	for i := range 12 {
+		pages = append(pages, [][]any{{
+			fmt.Sprintf("scope-bad-%d", i),
+			fmt.Sprintf("repo-bad-%d", i),
+			fmt.Sprintf("run-%d", i),
+			fmt.Sprintf("gen-%d", i),
+			t0.Add(time.Duration(i) * time.Second),
+			true,
+		}})
+	}
+	pages = append(pages, [][]any{{
+		"scope-good",
+		"repo-good",
+		"run-good",
+		"gen-good",
+		t0.Add(12 * time.Second),
+		false,
+	}})
+
+	store := NewCodeReachabilityStore(&paginationStubDB{t: t, candidatePages: pages})
+	inputs, err := store.LoadPendingCodeReachabilityInputs(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("LoadPendingCodeReachabilityInputs() error = %v", err)
+	}
+	if len(inputs) != 1 || inputs[0].RepositoryID != "repo-good" {
+		t.Fatalf("inputs = %+v, want [repo-good] after draining 12 refused pages", inputs)
+	}
+}
+
+func TestLoadPendingCodeReachabilityInputsLogsWarningAtPageCap(t *testing.T) {
+	t.Parallel()
+
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	pages := make([][][]any, 0, maxPendingCodeReachabilityPages+2)
+	for i := range maxPendingCodeReachabilityPages + 2 {
+		pages = append(pages, [][]any{{
+			fmt.Sprintf("scope-bad-%d", i),
+			fmt.Sprintf("repo-bad-%d", i),
+			fmt.Sprintf("run-%d", i),
+			fmt.Sprintf("gen-%d", i),
+			t0.Add(time.Duration(i) * time.Second),
+			true,
+		}})
+	}
+
+	var logs bytes.Buffer
+	store := NewCodeReachabilityStore(&paginationStubDB{t: t, candidatePages: pages})
+	store.Logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
+
+	inputs, err := store.LoadPendingCodeReachabilityInputs(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("LoadPendingCodeReachabilityInputs() error = %v", err)
+	}
+	if len(inputs) != 0 {
+		t.Fatalf("inputs = %+v, want empty when all scanned pages are refused", inputs)
+	}
+	if !strings.Contains(logs.String(), "code_reachability.pending_scan_cap_reached") {
+		t.Fatalf("expected scan-cap warning in logs, got:\n%s", logs.String())
+	}
+}

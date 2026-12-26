@@ -167,6 +167,7 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 		TerraformStateCandidates: tfstateCandidates,
 		OversizeSkippedFiles:     oversizeFiles,
 		Delta:                    repository.Delta,
+		DeltaIncremental:         repository.DeltaIncremental,
 		DeltaRelativePaths:       deltaRelativePaths,
 		DeletedRelativePaths:     deltaDeletedRelativePaths,
 		DeltaBaselineCommitSHA:   repository.DeltaBaselineCommitSHA,

@@ -45,16 +45,12 @@ func DeltaProjectionContextFrom(ctx context.Context) DeltaProjectionContext {
 	return meta
 }
 
-// validateFactBoundary admits one input fact into the projection of
+// validateFactBoundaryWithChain admits one input fact into the projection of
 // generation. A fact must belong to the projected scope and to the projected
 // generation, or, for a delta projected over its #7797 delta-base union, to
 // the union base named by generation.DeltaUnionBaseGenerationID (#8779) or one
 // of the verified prior chain links in allowedBaseIDs. Any other generation
 // fails the whole projection before any write.
-func validateFactBoundary(scopeValue scope.IngestionScope, generation scope.ScopeGeneration, fact facts.Envelope) error {
-	return validateFactBoundaryWithChain(scopeValue, generation, fact, nil)
-}
-
 func validateFactBoundaryWithChain(
 	scopeValue scope.IngestionScope,
 	generation scope.ScopeGeneration,

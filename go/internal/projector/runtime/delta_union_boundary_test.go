@@ -334,6 +334,34 @@ func TestProjectSetsPurgeEntitiesForZeroEntityModifiedFileAndEmitsDeltaTelemetry
 			t.Fatalf("projector logs missing %s:\n%s", want, logText)
 		}
 	}
+
+	// Non-delta runs (empty DeltaProjectionContext.Mode) must NOT record
+	// delta projection duration samples even when Instruments are configured.
+	readerNoDelta := sdkmetric.NewManualReader()
+	instrumentsNoDelta, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(readerNoDelta)).Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+	rtNoDelta := Runtime{
+		CanonicalWriter: &recordingCanonicalWriter{},
+		ContentWriter:   &recordingContentWriter{},
+		IntentWriter:    &recordingIntentWriter{},
+		Instruments:     instrumentsNoDelta,
+	}
+	if _, err := rtNoDelta.Project(context.Background(), boundaryDeltaScope(), gen, input); err != nil {
+		t.Fatalf("Project(no delta mode) error = %v", err)
+	}
+	var rmNoDelta metricdata.ResourceMetrics
+	if err := readerNoDelta.Collect(context.Background(), &rmNoDelta); err != nil {
+		t.Fatalf("readerNoDelta.Collect: %v", err)
+	}
+	for _, sm := range rmNoDelta.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name == "eshu_dp_projector_delta_projection_duration_seconds" {
+				t.Fatalf("unexpected delta projection duration metric recorded when Mode is empty")
+			}
+		}
+	}
 }
 
 func TestProjectAcceptsMultiLinkChainBaseGenerationsFromContext(t *testing.T) {
@@ -363,5 +391,39 @@ func TestProjectAcceptsMultiLinkChainBaseGenerationsFromContext(t *testing.T) {
 	stray := append(input, boundaryFileFact("fact-stray", boundaryScopeID, boundaryThirdGenID))
 	if _, err := rt.Project(ctx, boundaryDeltaScope(), gen, stray); err == nil {
 		t.Fatal("Project(stray generation outside chain) error = nil, want rejection")
+	}
+	// Context BaseGenerationIDs must NOT widen the boundary when the generation
+	// itself is not a union projection (DeltaUnionBaseGenerationID == "").
+	fastGen := boundaryDeltaGeneration()
+	if _, err := rt.Project(ctx, boundaryDeltaScope(), fastGen, input); err == nil {
+		t.Fatal("Project(fast-path generation with context BaseGenerationIDs and foreign facts) error = nil, want rejection")
+	}
+}
+
+type probeCanonicalWriter struct {
+	recordingCanonicalWriter
+	present bool
+	err     error
+}
+
+func (w *probeCanonicalWriter) HasLiveRepository(context.Context, string) (bool, error) {
+	return w.present, w.err
+}
+
+func TestRuntimeHasLiveRepositoryFallbackAndDelegation(t *testing.T) {
+	t.Parallel()
+
+	// Writers without a presence probe default to present=true.
+	rtDefault := Runtime{CanonicalWriter: &recordingCanonicalWriter{}}
+	present, err := rtDefault.HasLiveRepository(context.Background(), "repo-1")
+	if err != nil || !present {
+		t.Fatalf("HasLiveRepository(no probe) = (%v, %v), want (true, nil)", present, err)
+	}
+
+	// Writers implementing HasLiveRepository return their live answer.
+	rtProbe := Runtime{CanonicalWriter: &probeCanonicalWriter{present: false}}
+	present, err = rtProbe.HasLiveRepository(context.Background(), "repo-1")
+	if err != nil || present {
+		t.Fatalf("HasLiveRepository(probe false) = (%v, %v), want (false, nil)", present, err)
 	}
 }

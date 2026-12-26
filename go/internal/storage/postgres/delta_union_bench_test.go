@@ -83,6 +83,7 @@ func BenchmarkFactStoreLoadProjectionFactsFastPath(b *testing.B) {
 				{"gen-delta-1", true, "pending", "commit-new"},
 			}},
 			{rows: nil}, // retention probe: base intact
+			{rows: [][]any{{"gen-base-1"}, {"gen-active-1"}}}, // prior-chain facts existence probe
 		}
 		db := &fakeExecQueryer{queryResponses: responses}
 		loaded, err := NewFactStore(db).LoadProjectionFacts(context.Background(), work)

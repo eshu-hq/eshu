@@ -49,6 +49,7 @@ type SelectedRepository struct {
 	FileTargets          []string `json:"file_targets"`
 	GitRefs              []GitRef `json:"git_refs,omitempty"`
 	Delta                bool     `json:"delta,omitempty"`
+	DeltaIncremental     bool     `json:"delta_incremental,omitempty"`
 	DeletedRelativePaths []string `json:"deleted_relative_paths,omitempty"`
 	// DeltaBaselineCommitSHA is the commit a Delta selection was diffed from
 	// (#7319). Empty unless Delta is true.
@@ -250,6 +251,10 @@ type RepositorySnapshot struct {
 	// Delta marks snapshots that contain only file-scoped changes from a Git
 	// resync rather than a full repository view.
 	Delta bool `json:"delta,omitempty"`
+	// DeltaIncremental marks snapshots whose changed set was diffed
+	// incrementally from the active predecessor (v2 chain) rather than
+	// cumulatively from the root full generation.
+	DeltaIncremental bool `json:"delta_incremental,omitempty"`
 	// DeltaRelativePaths holds every repo-relative path touched by a delta
 	// generation, including deleted paths that have no parsed file payload.
 	DeltaRelativePaths []string `json:"delta_relative_paths,omitempty"`
