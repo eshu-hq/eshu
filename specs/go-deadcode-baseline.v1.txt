@@ -2150,7 +2150,7 @@ internal/vulnsource/cvelist_shard.go:132:6: unreachable func: CVEListShardGenera
 internal/vulnsource/cvelist_shard.go:28:6: unreachable func: CVEListShardForCVEID
 internal/vulnsource/cvelist_shard.go:40:6: unreachable func: splitCVEListID
 internal/vulnsource/cvelist_shard.go:73:6: unreachable func: CVEListDirtyShards
-internal/vulnsource/derived_scope.go:122:6: unreachable func: SlotScopePackageKeys
+internal/vulnsource/derived_scope.go:91:6: unreachable func: SlotScopePackageKeys
 internal/webhook/actions.go:109:6: unreachable func: actionsNumericID
 internal/webhook/actions.go:55:6: unreachable func: NormalizeGitHubActions
 internal/webhook/incident_freshness.go:172:6: unreachable func: supportedJiraIncidentFreshnessEvent
