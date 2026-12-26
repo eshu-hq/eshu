@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -159,5 +161,34 @@ func TestApicontractValidateVectorsMatchClientScope(t *testing.T) {
 				t.Fatalf("live Validate drifted from golden %s:\n got: %s\nwant: %s", name, raw, want)
 			}
 		})
+	}
+}
+
+var clientTrackerRefPattern = regexp.MustCompile(`#\d+|\bF-\d+\b`)
+
+// TestApicontractClientEntriesPublicDescriptions locks the public-facing
+// description hygiene of the published client variable table: no internal
+// issue/epic/phase tracker references, and ESHU_GRAPH_BACKEND documents Neo4j
+// as the canonical deployment backend while preserving the local runtime
+// default.
+func TestApicontractClientEntriesPublicDescriptions(t *testing.T) {
+	t.Parallel()
+	var sawGraphBackend bool
+	for _, entry := range apicontractClientSubset(t) {
+		if match := clientTrackerRefPattern.FindString(entry.Description); match != "" {
+			t.Errorf("%s description carries internal tracker ref %q: %q", entry.Name, match, entry.Description)
+		}
+		if entry.Name == "ESHU_GRAPH_BACKEND" {
+			sawGraphBackend = true
+			if entry.Default != "nornicdb" {
+				t.Errorf("ESHU_GRAPH_BACKEND default = %q, want %q (must match runtime fallback)", entry.Default, "nornicdb")
+			}
+			if !strings.Contains(entry.Description, "Neo4j is the canonical deployment backend") {
+				t.Errorf("ESHU_GRAPH_BACKEND description must state Neo4j is the canonical deployment backend: %q", entry.Description)
+			}
+		}
+	}
+	if !sawGraphBackend {
+		t.Fatal("ESHU_GRAPH_BACKEND missing from apicontract client subset")
 	}
 }
