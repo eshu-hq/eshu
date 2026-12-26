@@ -29,28 +29,20 @@ func testSatelliteBinary(t *testing.T) string {
 	if bin := strings.TrimSpace(os.Getenv(gitsatellite.BinaryEnv)); bin != "" {
 		return bin
 	}
-	return buildStubRecordSatellite(t, "walk-tree", "")
+	return buildStubRecordSatellite(t, "walk-tree")
 }
 
-func buildStubRecordSatellite(t *testing.T, mode, fixturePath string) string {
+func buildStubRecordSatellite(t *testing.T, mode string) string {
 	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
 	scriptPath := filepath.Join(t.TempDir(), "fake-git-satellite")
 	var b strings.Builder
 	b.WriteString("#!/bin/sh\n")
-	if mode == "fixture-file" {
-		// Fast POSIX stub for committed-fixture canonical/replay sweeps: avoids
-		// re-execing a -race-instrumented Go test binary 48 times while still
-		// exercising the real subprocess invocation and stdout JSON decode path.
-		b.WriteString("if [ \"$1\" != \"record\" ]; then echo 'expected record subcommand' >&2; exit 2; fi\n")
-		b.WriteString("exec cat " + shellQuote(fixturePath) + "\n")
-	} else {
-		exe, err := os.Executable()
-		if err != nil {
-			t.Fatalf("os.Executable: %v", err)
-		}
-		b.WriteString("export " + helperModeEnv + "=" + shellQuote(mode) + "\n")
-		b.WriteString("exec " + shellQuote(exe) + " -test.run=^TestParserFixtureSatelliteHelperProcess$ -- \"$@\"\n")
-	}
+	b.WriteString("export " + helperModeEnv + "=" + shellQuote(mode) + "\n")
+	b.WriteString("exec " + shellQuote(exe) + " -test.run=^TestParserFixtureSatelliteHelperProcess$ -- \"$@\"\n")
 	// #nosec G306 -- test helper executable script inside t.TempDir.
 	if err := os.WriteFile(scriptPath, []byte(b.String()), 0o755); err != nil {
 		t.Fatalf("write stub satellite: %v", err)
@@ -102,29 +94,42 @@ func runHelperRecord(mode string, args []string) {
 	case "invalid-fixture":
 		_, _ = os.Stdout.WriteString(`{"language":"git","schema_version":"1","scope":{"scope_id":"` + *scopeID + `","source_system":"git","scope_kind":"repository","collector_kind":"git","generation_id":"g1","observed_at":"2000-01-01T00:00:00Z","repo_id":"` + *repoID + `","facts":[{"fact_kind":"file","stable_fact_key":"file:` + *repoID + `:a.go","payload":{}}]}}`)
 		return
-	case "wrong-scope":
+	case "wrong-scope", "wrong-repo-id", "wrong-source-system", "wrong-scope-kind", "wrong-collector-kind":
+		sc := parserfixture.Scope{
+			ScopeID:       *scopeID,
+			SourceSystem:  "git",
+			ScopeKind:     "repository",
+			CollectorKind: "git",
+			GenerationID:  replay.DerivedGenerationID(*scopeID),
+			ObservedAt:    time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC),
+			RepoID:        *repoID,
+			Facts: []parserfixture.Fact{
+				{
+					FactKind:         "file",
+					StableFactKey:    "file:" + *repoID + ":a.go",
+					CollectorKind:    "git",
+					SourceConfidence: "observed",
+					SourceURI:        filepath.Join(*tree, "a.go"),
+					Payload:          map[string]any{"relative_path": "a.go"},
+				},
+			},
+		}
+		switch mode {
+		case "wrong-scope":
+			sc.ScopeID = "parser_fixture:unexpected"
+		case "wrong-repo-id":
+			sc.RepoID = "unexpected-repo"
+		case "wrong-source-system":
+			sc.SourceSystem = "github"
+		case "wrong-scope-kind":
+			sc.ScopeKind = "organization"
+		case "wrong-collector-kind":
+			sc.CollectorKind = "terraform"
+		}
 		emitStubFile(parserfixture.File{
 			Language:      "git",
 			SchemaVersion: parserfixture.SchemaVersionV1,
-			Scope: parserfixture.Scope{
-				ScopeID:       "parser_fixture:unexpected",
-				SourceSystem:  "git",
-				ScopeKind:     "repository",
-				CollectorKind: "git",
-				GenerationID:  replay.DerivedGenerationID("parser_fixture:unexpected"),
-				ObservedAt:    time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC),
-				RepoID:        *repoID,
-				Facts: []parserfixture.Fact{
-					{
-						FactKind:         "file",
-						StableFactKey:    "file:" + *repoID + ":a.go",
-						CollectorKind:    "git",
-						SourceConfidence: "observed",
-						SourceURI:        filepath.Join(*tree, "a.go"),
-						Payload:          map[string]any{"relative_path": "a.go"},
-					},
-				},
-			},
+			Scope:         sc,
 		})
 		return
 	case "sleep":

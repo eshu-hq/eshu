@@ -119,7 +119,27 @@ func TestEmitterFailsClosedOnSatelliteFailureModes(t *testing.T) {
 		{
 			name:           "mismatched scope_id fails closed",
 			mode:           "wrong-scope",
-			wantSubstrings: []string{"returned scope_id", "parser_fixture:unexpected"},
+			wantSubstrings: []string{"returned scope_id", "parser_fixture:unexpected", "parser_fixture:fail"},
+		},
+		{
+			name:           "mismatched repo_id fails closed",
+			mode:           "wrong-repo-id",
+			wantSubstrings: []string{"returned repo_id", "unexpected-repo", "fail"},
+		},
+		{
+			name:           "mismatched source_system fails closed",
+			mode:           "wrong-source-system",
+			wantSubstrings: []string{"returned source_system", "github", "git"},
+		},
+		{
+			name:           "mismatched scope_kind fails closed",
+			mode:           "wrong-scope-kind",
+			wantSubstrings: []string{"returned scope_kind", "organization", "repository"},
+		},
+		{
+			name:           "mismatched collector_kind fails closed",
+			mode:           "wrong-collector-kind",
+			wantSubstrings: []string{"returned collector_kind", "terraform", "git"},
 		},
 	}
 
@@ -129,7 +149,7 @@ func TestEmitterFailsClosedOnSatelliteFailureModes(t *testing.T) {
 				ScopeID:         "parser_fixture:fail",
 				RepoID:          "fail",
 				TreePath:        dir,
-				SatelliteBinary: buildStubRecordSatellite(t, tc.mode, ""),
+				SatelliteBinary: buildStubRecordSatellite(t, tc.mode),
 			})
 			if err != nil {
 				t.Fatalf("NewEmitter: %v", err)
@@ -151,7 +171,7 @@ func TestEmitterHonorsCustomGenerationIDAndEnvResolution(t *testing.T) {
 	dir := t.TempDir()
 	writeGoFile(t, filepath.Join(dir, "service.go"), "package svc\n")
 
-	stub := buildStubRecordSatellite(t, "walk-tree", "")
+	stub := buildStubRecordSatellite(t, "walk-tree")
 	t.Setenv(gitsatellite.BinaryEnv, stub)
 
 	const (
@@ -224,7 +244,7 @@ func TestEmitterDefaultGenerationIDAndRecordRoundTripParity(t *testing.T) {
 		ScopeID:         scopeID,
 		RepoID:          repoID,
 		TreePath:        dir,
-		SatelliteBinary: buildStubRecordSatellite(t, "walk-tree", ""),
+		SatelliteBinary: buildStubRecordSatellite(t, "walk-tree"),
 	})
 	if err != nil {
 		t.Fatalf("NewEmitter: %v", err)
@@ -265,7 +285,7 @@ func TestEmitterDefaultGenerationIDAndRecordRoundTripParity(t *testing.T) {
 func TestEmitterPropagatesContextCancellation(t *testing.T) {
 	dir := t.TempDir()
 	writeGoFile(t, filepath.Join(dir, "a.go"), "package a\n")
-	stub := buildStubRecordSatellite(t, "sleep", "")
+	stub := buildStubRecordSatellite(t, "sleep")
 
 	t.Run("pre_canceled", func(t *testing.T) {
 		em, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{

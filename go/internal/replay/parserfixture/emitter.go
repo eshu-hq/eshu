@@ -209,13 +209,8 @@ func (e *Emitter) emit(ctx context.Context) ([]facts.Envelope, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parserfixture: decode git satellite %q record output: %w", e.satelliteBinary, err)
 	}
-	if recorded.Scope.ScopeID != e.opts.ScopeID {
-		return nil, fmt.Errorf(
-			"parserfixture: git satellite %q returned scope_id %q, want %q",
-			e.satelliteBinary,
-			recorded.Scope.ScopeID,
-			e.opts.ScopeID,
-		)
+	if err := e.validateRecordedScope(recorded.Scope); err != nil {
+		return nil, err
 	}
 
 	sc := recorded.Scope
@@ -237,6 +232,50 @@ func (e *Emitter) emit(ctx context.Context) ([]facts.Envelope, error) {
 		return nil, fmt.Errorf("parserfixture: no parseable files under %q", e.opts.TreePath)
 	}
 	return envelopes, nil
+}
+
+func (e *Emitter) validateRecordedScope(sc Scope) error {
+	if sc.ScopeID != e.opts.ScopeID {
+		return fmt.Errorf(
+			"parserfixture: git satellite %q returned scope_id %q, want %q",
+			e.satelliteBinary,
+			sc.ScopeID,
+			e.opts.ScopeID,
+		)
+	}
+	if sc.RepoID != e.opts.RepoID {
+		return fmt.Errorf(
+			"parserfixture: git satellite %q returned repo_id %q, want %q",
+			e.satelliteBinary,
+			sc.RepoID,
+			e.opts.RepoID,
+		)
+	}
+	if sc.SourceSystem != parserFactSourceSystem {
+		return fmt.Errorf(
+			"parserfixture: git satellite %q returned source_system %q, want %q",
+			e.satelliteBinary,
+			sc.SourceSystem,
+			parserFactSourceSystem,
+		)
+	}
+	if sc.ScopeKind != parserFactScopeKind {
+		return fmt.Errorf(
+			"parserfixture: git satellite %q returned scope_kind %q, want %q",
+			e.satelliteBinary,
+			sc.ScopeKind,
+			parserFactScopeKind,
+		)
+	}
+	if sc.CollectorKind != parserFactCollectorKind {
+		return fmt.Errorf(
+			"parserfixture: git satellite %q returned collector_kind %q, want %q",
+			e.satelliteBinary,
+			sc.CollectorKind,
+			parserFactCollectorKind,
+		)
+	}
+	return nil
 }
 
 type boundedBuffer struct {
