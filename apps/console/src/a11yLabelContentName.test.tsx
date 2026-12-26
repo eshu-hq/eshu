@@ -95,7 +95,16 @@ async function auditLabelContentName(container: HTMLElement, label: string): Pro
 }
 
 describe("WCAG 2.5.3 label-content-name-mismatch across console surfaces", () => {
+  let svgUaStyle: HTMLStyleElement | null = null;
+
   beforeEach(() => {
+    // jsdom 31 scopes its HTML UA stylesheet to the XHTML namespace, leaving
+    // SVG <title>/<desc>/<metadata> with initial `display: inline` instead of
+    // non-rendered per SVG 2 §5.1.1. Restore the browser SVG UA rule so axe-core
+    // does not concatenate hidden SVG <title> text into visible button labels.
+    svgUaStyle = document.createElement("style");
+    svgUaStyle.textContent = "svg title, svg desc, svg metadata { display: none; }";
+    document.head.appendChild(svgUaStyle);
     const stubCtx = createStubCanvas2dContext();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(() => stubCtx);
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => stubRect);
@@ -105,6 +114,8 @@ describe("WCAG 2.5.3 label-content-name-mismatch across console surfaces", () =>
   });
 
   afterEach(() => {
+    svgUaStyle?.remove();
+    svgUaStyle = null;
     window.localStorage.clear();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
