@@ -23,14 +23,16 @@ const (
 // GraphBackend names one supported graph adapter.
 type GraphBackend string
 
-// Graph backends define the supported canonical and compatibility adapters.
+// Graph backends define the supported canonical and local embedded adapters.
 const (
-	// GraphBackendNeo4j selects the Neo4j compatibility adapter.
+	// GraphBackendNeo4j selects the canonical Neo4j graph backend.
 	GraphBackendNeo4j    GraphBackend = "neo4j"
 	GraphBackendNornicDB GraphBackend = "nornicdb"
 )
 
-// ParseGraphBackend validates raw against the supported adapters.
+// ParseGraphBackend validates raw against the supported adapters. An empty
+// value falls back to GraphBackendNornicDB to match the unset local process
+// default.
 func ParseGraphBackend(raw string) (GraphBackend, error) {
 	switch GraphBackend(strings.TrimSpace(raw)) {
 	case "":

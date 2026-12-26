@@ -1,5 +1,13 @@
 # API Wire-Contract SDK
 
+> **Legacy / Canonical Replacement:** `github.com/eshu-hq/eshu/sdk/go/apicontract`
+> is **legacy and in-tree gate input only** (not a mirror of `eshu-sdk`).
+> New external clients and satellites must import the canonical GA modules from
+> [`eshu-hq/eshu-sdk`](https://github.com/eshu-hq/eshu-sdk):
+> `github.com/eshu-hq/eshu-sdk/wirecontract@v0.1.0` and
+> `github.com/eshu-hq/eshu-sdk/apicontract@v0.1.0`. See
+> [SDK Compatibility](../../../docs/public/extend/sdk-compatibility.md).
+
 This module publishes the Eshu API wire shapes a thin client needs:
 the `{data, truth, error}` response envelope, truth and profile contracts,
 the MCP tool-definition shape, and the client-scoped environment-variable
@@ -11,12 +19,13 @@ registry with its validator. It intentionally does not import
 - Go module path: `github.com/eshu-hq/eshu/sdk/go/apicontract`
 - Initial SDK module semver: `v0.1.x` (proposed; tag cut by maintainer per
   `RELEASING.md` after this lane merges)
-- Wire sources: `go/internal/query/querycontract` (envelope, truth, profile,
-  freshness), `go/internal/query/toolcatalog` (tool definition),
+- Wire sources: `go/internal/apicontract` (envelope, truth, freshness),
+  `go/internal/runtime/profile` (query profile and graph backend),
+  `go/internal/apicontract/toolcatalog` (tool definition), and
   `go/internal/envregistry` (client entries, validator)
-- Golden pins: `testdata/golden/*.json`, generated from the live core types;
-  the core drift tests (`apicontract_drift_test.go` in each source package)
-  regenerate the comparison from the live side on every run
+- Golden pins: `testdata/golden/*.json`, checked by in-module parity tests
+  (`parity_test.go`) and the core drift test
+  (`go/internal/envregistry/apicontract_drift_test.go`) on every run
 
 The module version moves only when a ported shape or entry moves. A core
 change to any source shape must update the goldens and this module in the

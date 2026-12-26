@@ -1,16 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package log provides canonical slog attribute constructors for the Eshu data
-// plane. Every attribute function returns a slog.Attr with a stable key name.
-// Keys that overlap with the frozen telemetry contract reference
-// go/internal/telemetry constants directly so a key rename in the contract
-// automatically propagates to all log sites.
-//
-// Usage:
-//
-//	logger.ErrorContext(ctx, "msg", log.Err(err), log.CollectorKind(k))
-//	logger.InfoContext(ctx, "msg", log.ScopeID(sid), log.Domain(d))
 package log
 
 import (

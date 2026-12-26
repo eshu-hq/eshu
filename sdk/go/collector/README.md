@@ -1,5 +1,12 @@
 # Collector SDK
 
+> **Legacy / Canonical Replacement:** `github.com/eshu-hq/eshu/sdk/go/collector`
+> is **legacy and in-tree gate input only** (not a mirror of `eshu-sdk`).
+> New external collectors must import the canonical GA module from
+> [`eshu-hq/eshu-sdk`](https://github.com/eshu-hq/eshu-sdk):
+> `github.com/eshu-hq/eshu-sdk/collector@v0.2.0`. See
+> [SDK Compatibility](../../../docs/public/extend/sdk-compatibility.md).
+
 This module defines the public Go contracts for out-of-tree Eshu collector
 extensions. It intentionally does not import `github.com/eshu-hq/eshu/go/internal`
 packages. Core Eshu hosts validate these records before mapping them into the

@@ -36,12 +36,12 @@ README has the implementation details.
 
 ```bash
 git clone https://github.com/eshu-hq/eshu && cd eshu/go
-go test ./conformance -count=1
-$EDITOR conformance/testdata/starter-spec.yaml
+go test ./internal/conformance -count=1
+$EDITOR internal/conformance/testdata/starter-spec.yaml
 go run ./cmd/collector-<record-capable-collector> -mode=record \
-  -cassette-file=conformance/testdata/starter-cassette.json
-$EDITOR conformance/observe.go
-go test ./conformance -count=1
+  -cassette-file=internal/conformance/testdata/starter-cassette.json
+$EDITOR internal/conformance/observe.go
+go test ./internal/conformance -count=1
 ```
 
 The first and last commands are credential-free. The `-mode=record` command is
@@ -54,9 +54,9 @@ removal and `collector-aws-cloud` (pseudonymized, see
 in-tree record pilot remains; out-of-tree collectors should substitute their
 own record-capable binary after adding the same recorder seam.
 
-After recording real collector facts, update `conformance/observe.go` so
+After recording real collector facts, update `internal/conformance/observe.go` so
 `Observe` maps those fact kinds into the node, edge, correlation, property, and
-evidence observations expected by `conformance/testdata/starter-spec.yaml`.
+evidence observations expected by `internal/conformance/testdata/starter-spec.yaml`.
 The starter `Observe` seam intentionally rejects unknown fact kinds; leaving it
 on the neutral `starter.*` mapping makes the final conformance test fail against
 any real collector cassette.
@@ -313,7 +313,7 @@ pre-PR gate before pushing.
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-(cd go && go test ./conformance -count=1)
+(cd go && go test ./internal/conformance -count=1)
 (cd go && go test ./internal/replay/... -count=1)
 (cd go && go test ./cmd/replay-coverage-gate ./internal/replaycoverage -count=1)
 bash scripts/test-verify-replay-coverage-gate.sh

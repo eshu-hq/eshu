@@ -8,7 +8,7 @@ and zero Docker**, using the *same* assertion logic as the in-repo B-7
 golden-corpus gate — just a smaller corpus and an offline cassette replay
 instead of a live pipeline.
 
-A green `go test ./conformance` run is the credential-free deterministic proof
+A green `go test ./internal/conformance` run is the credential-free deterministic proof
 that [#4047](https://github.com/eshu-hq/eshu/issues/4047) uses for a collector's
 repository-cutover readiness criterion.
 
@@ -49,20 +49,20 @@ git clone https://github.com/eshu-hq/eshu && cd eshu/go
 
 # 2. Run the starter conformance suite — proves your toolchain reproduces the
 #    deterministic proof out of the box.
-go test ./conformance -count=1
+go test ./internal/conformance -count=1
 
 # 3. Describe what YOUR collector must project: edit the spec's node/edge counts,
 #    required correlations, required-node property floors, and self-loop bounds.
-$EDITOR conformance/testdata/starter-spec.yaml
+$EDITOR internal/conformance/testdata/starter-spec.yaml
 
 # 4. Record your own tape once, against your real API, with your own credentials
 #    (no Postgres, no Docker — the recorder commits nothing durable):
 go run ./cmd/collector-<your-collector> -mode=record \
-  -cassette-file=conformance/testdata/starter-cassette.json
+  -cassette-file=internal/conformance/testdata/starter-cassette.json
 
 # 5. Re-run credential-free. Green = your collector's extraction is conformant
 #    and reproducible.
-go test ./conformance -count=1
+go test ./internal/conformance -count=1
 ```
 
 If you change the starter fact kinds, also update the `Observe` mapping in
@@ -74,7 +74,7 @@ If you change the starter fact kinds, also update the `Observe` mapping in
 |------|---------|
 | `conformance.go` | `Run`, `replayFacts`, `LoadSpec`, and `Evaluate` (the shared-assertion driver). |
 | `observe.go` | `Observe` — the collector-specific fact → graph-observation seam. |
-| `conformance_test.go` | `TestConformance` (the headline) plus observation, regression-bites, evidence/edge-property, malformed-input, schema-validity, and determinism tests. |
+| `conformance_test.go` | The headline conformance test (TestConformance) plus observation, regression-bites, evidence/edge-property, malformed-input, schema-validity, and determinism tests. |
 | `testdata/starter-cassette.json` | The starter tape: a `hello-eshu` repo with two directories, three files, and one package dependency. Schema-valid against the R-3 cassette JSON Schema. |
 | `testdata/starter-spec.yaml` | The starter spec: the contributor-facing twin of the B-12 golden snapshot, parsed into `goldengate.Snapshot`. |
 
@@ -99,5 +99,5 @@ drift between your `Observe` model and real projection is caught upstream.
 ## Running
 
 ```bash
-cd go && go test ./conformance -count=1
+cd go && go test ./internal/conformance -count=1
 ```

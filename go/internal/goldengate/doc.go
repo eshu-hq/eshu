@@ -15,7 +15,7 @@
 //   - cmd/golden-corpus-gate wires the live pipeline (real Postgres, real
 //     NornicDB over Bolt, a running eshu-api/eshu-mcp-server), reads observed
 //     values from those systems, and feeds them to these functions.
-//   - the out-of-tree contributor conformance suite (go/conformance, issue
+//   - the out-of-tree contributor conformance suite (go/internal/conformance, issue
 //     #4112 / R-10) replays a committed cassette through the offline
 //     materialization seam with zero provider credentials and zero Docker,
 //     derives the same observed values in memory, and feeds them to these same

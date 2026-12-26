@@ -1,7 +1,7 @@
 # Standalone template collector image: pure-Go binary plus manifest and
 # fixture, built reproducibly with -trimpath. Replace the module path and the
 # COPY roots when this directory becomes a new repository root.
-FROM golang:1.26.5-alpine@sha256:0178a641fbb4858c5f1b48e34bdaabe0350a330a1b1149aabd498d0699ff5fb2 AS build
+FROM golang:1.26.12-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
 RUN apk add --no-cache ca-certificates
 WORKDIR /src
 COPY go.mod go.sum ./

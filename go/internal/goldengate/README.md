@@ -13,7 +13,7 @@ so nothing else could import them. Two consumers need the *same* logic:
 - **`cmd/golden-corpus-gate`** — the in-repo gate. Wires a live pipeline (real
   Postgres, real NornicDB over Bolt, a running `eshu-api` / `eshu-mcp-server`),
   reads observed values from those systems, and feeds them to these functions.
-- **`go/conformance`** — the out-of-tree contributor conformance suite
+- **`go/internal/conformance`** — the out-of-tree contributor conformance suite
   ([#4112](https://github.com/eshu-hq/eshu/issues/4112) / R-10). Replays a
   committed cassette through the offline materialization seam with **zero
   provider credentials and zero Docker**, derives the same observed values in

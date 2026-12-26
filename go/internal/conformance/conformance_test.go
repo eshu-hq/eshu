@@ -22,7 +22,7 @@ const (
 
 // TestConformance is the headline check a contributor runs from their own clone:
 //
-//	go test ./conformance -count=1
+//	go test ./internal/conformance -count=1
 //
 // It replays the starter cassette offline (zero provider credentials, zero
 // Docker), derives the projected node/edge/correlation observation in memory,

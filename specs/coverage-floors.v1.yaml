@@ -68,7 +68,6 @@ packages:
   github.com/eshu-hq/eshu/go/cmd/skillgen: 80
   github.com/eshu-hq/eshu/go/cmd/token-diff: 85
   github.com/eshu-hq/eshu/go/cmd/webhook-intake: 21
-  github.com/eshu-hq/eshu/go/conformance: 83
   github.com/eshu-hq/eshu/go/internal/accuracygate: 83
   github.com/eshu-hq/eshu/go/internal/admissionaudit: 85
   github.com/eshu-hq/eshu/go/internal/answerguardrail: 98
@@ -146,6 +145,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/competitiveparity: 87
   github.com/eshu-hq/eshu/go/internal/component: 85
   github.com/eshu-hq/eshu/go/internal/componentindex: 84
+  github.com/eshu-hq/eshu/go/internal/conformance: 83
   github.com/eshu-hq/eshu/go/internal/content/artifacts/prefilter: 96
   github.com/eshu-hq/eshu/go/internal/content/artifacts: 92
   github.com/eshu-hq/eshu/go/internal/content/shape: 90

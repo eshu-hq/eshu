@@ -27,8 +27,14 @@ See `doc.go` for the godoc contract.
 
 ## Dependencies
 
-- `github.com/eshu-hq/eshu/sdk/go/collector` - public SDK wire records and
-  validator.
+- `github.com/eshu-hq/eshu/sdk/go/collector` (via local `replace =>
+  ../../../sdk/go/collector`) — legacy monorepo CI wiring so this example
+  builds offline against the in-tree SDK package on the current branch.
+  External collectors must instead pin the canonical GA modules from
+  `eshu-hq/eshu-sdk` (`github.com/eshu-hq/eshu-sdk/collector@v0.2.0` and, when
+  using typed fact schemas, `github.com/eshu-hq/eshu-sdk/factschema@v0.1.0`)
+  with no `replace` directives; see
+  [SDK Compatibility](../../../docs/public/extend/sdk-compatibility.md).
 
 The package imports no Eshu `go/internal` packages.
 

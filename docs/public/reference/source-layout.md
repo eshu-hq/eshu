@@ -12,7 +12,7 @@ live in the repository today.
 
 | Path | Responsibility |
 | :--- | :--- |
-| `go/cmd/` | buildable binaries for API, MCP, CLI, ingester, reducer, bootstrap, and local verification runtimes |
+| `go/cmd/` | buildable binaries for CLI, headless `core-api`, console, ingester, reducer, bootstrap, developer/CI tools, and test mocks (`eshu-api` and `eshu-mcp-server` ship from their satellite repositories) |
 | `go/internal/app/` | runtime composition, configuration, and shared service wiring |
 | `go/internal/backendconformance/` | graph-backend conformance matrix parsing plus reusable `GraphQuery` and Cypher write corpora |
 | `go/internal/collector/` | Git collection, discovery, snapshotting, and fact shaping |
@@ -100,6 +100,7 @@ live in the repository today.
 | `go/internal/telemetry/` | OTEL tracing, metrics, and structured logging |
 | `go/internal/terraformschema/` | packaged Terraform provider schemas and schema loader |
 | `go/internal/truth/` | canonical truth contracts |
+| `go/pkg/` | shared importable data-plane helpers (`go/pkg/log` canonical `slog` attribute constructors) |
 | `deploy/` | deployment assets: Helm chart, minimal Kubernetes manifests, Argo CD examples, and local observability add-ons |
 | `docs/` | operator docs, architecture, workflows, runtime references, and language references |
 | `sdk/` | public extension SDK modules that stay independent from `go/internal` packages |
@@ -110,15 +111,20 @@ live in the repository today.
 The service boundary is explicit in `go/cmd/`:
 
 - `core-api/`: headless Postgres lifecycle daemon (admin bootstrap, OIDC refresh, probes, optional commit-claim intake)
+- `console/`: static HTTP server for the built Eshu Console SPA
 - `eshu/`: top-level CLI
+- `bootstrap-data-plane/`: one-shot Postgres migration and graph schema DDL setup
 - `bootstrap-index/`: one-shot indexing seed
+- `collector-component-extension/`: long-running process-backed component extension collector
 - `collector-git/`: local collector verification runtime
 - `collector-aws-cloud/` and `collector-terraform-state/` were extracted to
-  their satellite repositories (#8852, #8868) and removed from this
-  tree (#9312); they no longer build here
+  their satellite repositories and removed from this tree; they no longer build
+  here
+- `derived-planner/`: long-running derived-target workflow planner
 - `ingester/`: deployed ingestion runtime
 - `projector/`: local projector verification runtime
 - `reducer/`: deployed reduction and repair runtime
+- `webhook-intake/`: long-running core intake host for the extracted webhook satellite
 - `admin-status/`: local status renderer
 
 The normal runtime contract is implemented through these binaries. Do not

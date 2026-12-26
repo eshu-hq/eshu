@@ -6,8 +6,8 @@ directory as the new repository root, then rename once: module path,
 `metricsPrefix`. This template pins the published SDK pair from the
 sdk-compatibility row for core `>=0.0.5 <0.2.0`:
 
-- `github.com/eshu-hq/eshu/sdk/go/collector v0.2.0`
-- `github.com/eshu-hq/eshu/sdk/go/factschema v0.2.0`
+- `github.com/eshu-hq/eshu-sdk/collector v0.2.0`
+- `github.com/eshu-hq/eshu-sdk/factschema v0.1.0`
 
 Wire protocol: `collector-sdk/v1alpha1`. There are no `replace` directives:
 an out-of-tree clone resolves both modules through the Go module proxy.
