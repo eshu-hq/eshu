@@ -67,7 +67,8 @@ See `doc.go` for the full contract.
 ## Telemetry
 
 None. The package emits no metric, span or log. `ReadStats` carries counts and
-durations for the caller to log. The query package's `deployment_artifacts`
+durations (including `KustomizeYAMLDecodeErrors` for malformed Kustomize YAML
+files) for the caller to log. The query package's `deployment_artifacts`
 stage log line and the content store's `postgres.query` spans are unchanged.
 
 ## Gotchas / invariants

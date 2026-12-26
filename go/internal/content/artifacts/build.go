@@ -26,8 +26,12 @@ const ConfigPathsKey = "config_paths"
 // name-free build a stored read model keeps; the read-time name step is
 // StripRepositoryName on the name-scoped rows, then source_repo.
 func BuildConfigPaths(repoName string, files []File) map[string]any {
+	return buildConfigPathsWithStats(repoName, files, nil)
+}
+
+func buildConfigPathsWithStats(repoName string, files []File, stats *ReadStats) map[string]any {
 	configPaths := make([]map[string]any, 0)
-	configPaths = append(configPaths, extractKustomizeConfigPathRows(repoName, files)...)
+	configPaths = append(configPaths, extractKustomizeConfigPathRows(repoName, files, stats)...)
 	configPaths = append(configPaths, extractDockerComposeConfigPathRows(repoName, files)...)
 	configPaths = append(configPaths, extractHCLConfigAssetRows(repoName, files)...)
 	configPaths = append(configPaths, extractAnsibleConfigPathRows(repoName, files)...)

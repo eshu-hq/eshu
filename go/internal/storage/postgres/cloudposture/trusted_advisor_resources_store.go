@@ -124,8 +124,16 @@ func (s *TrustedAdvisorStore) ListResources(ctx context.Context, filter TrustedA
 		); err != nil {
 			return nil, fmt.Errorf("scan cloud_trusted_advisor_resources_current row: %w", err)
 		}
-		r.CorrelationAnchors = parseJSONStringSlice(anchorsRaw)
-		r.Metadata = parseJSONStringMap(metadataRaw)
+		anchors, err := parseJSONStringSlice(anchorsRaw)
+		if err != nil {
+			return nil, fmt.Errorf("decode cloud_trusted_advisor_resources_current correlation_anchors for %s: %w", r.DedupKey, err)
+		}
+		metadata, err := parseJSONStringMap(metadataRaw)
+		if err != nil {
+			return nil, fmt.Errorf("decode cloud_trusted_advisor_resources_current metadata for %s: %w", r.DedupKey, err)
+		}
+		r.CorrelationAnchors = anchors
+		r.Metadata = metadata
 		r.LastUpdatedAt = nullTimePtr(lastUpdated)
 		out = append(out, r)
 	}

@@ -4,6 +4,7 @@
 package yaml
 
 import (
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -84,17 +85,17 @@ func parseHelmTemplateValueUsages(source []byte) []map[string]any {
 // The body is decoded through the raw yaml.v3 node tree (not DecodeDocuments) so
 // each leaf carries its own source line. Sequence leaves use the dotted path of
 // the containing key, so `image.tag` and `ports` (a list) both resolve.
-func parseHelmValueDefinitions(source []byte) []map[string]any {
+func parseHelmValueDefinitions(source []byte) ([]map[string]any, error) {
 	var root yamlv3.Node
 	if err := yamlv3.Unmarshal(source, &root); err != nil {
-		return nil
+		return nil, fmt.Errorf("unmarshal helm value definitions: %w", err)
 	}
 	if len(root.Content) == 0 {
-		return nil
+		return nil, nil
 	}
 	document := root.Content[0]
 	if document.Kind != yamlv3.MappingNode {
-		return nil
+		return nil, nil
 	}
 
 	lineByPath := make(map[string]int)
@@ -102,7 +103,7 @@ func parseHelmValueDefinitions(source []byte) []map[string]any {
 	collectHelmValueLeaves(document, "", lineByPath, &order)
 
 	if len(order) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	sort.Strings(order)
@@ -114,7 +115,7 @@ func parseHelmValueDefinitions(source []byte) []map[string]any {
 			"lang":        "yaml",
 		})
 	}
-	return rows
+	return rows, nil
 }
 
 // collectHelmValueLeaves walks a values.yaml mapping/sequence node tree, emitting

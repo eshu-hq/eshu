@@ -4,10 +4,12 @@
 // Package terraformschema loads packaged Terraform provider schemas and
 // classifies resource types into ESHU-facing service and category labels.
 //
-// LoadProviderSchema reads gzipped or plain JSON produced by
-// `terraform providers schema -json`, merges metadata-nested attributes,
-// and returns a normalized ProviderSchemaInfo. InferIdentityKeys walks
-// known identity attribute patterns to pick stable name keys per resource.
+// LoadProviderSchema and LoadProviderSchemaFromFS read gzipped or plain JSON
+// produced by `terraform providers schema -json`, merge metadata-nested
+// attributes, and return a normalized ProviderSchemaInfo. Missing files return
+// (nil, nil); unreadable or malformed gzip/JSON schemas return a wrapped error.
+// InferIdentityKeys walks known identity attribute patterns to pick stable
+// name keys per resource.
 // ClassifyResourceCategory and ClassifyResourceService map raw resource
 // types onto exact resource classifications and the curated category and
 // service tables in categories.go.

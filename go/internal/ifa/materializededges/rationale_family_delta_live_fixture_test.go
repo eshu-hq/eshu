@@ -60,14 +60,17 @@ func TestRationaleDeltaCassettePinsFourFactRefreshAndSurvivors(t *testing.T) {
 		}
 	}
 
-	stage := stage.ProjectWorkloadStage(envelopes)
-	if got := stage.SourceRunPairs[ifa.RationaleFamilyRepoID]; got != ifa.RationaleFamilySourceRunID {
+	stageResult, err := stage.ProjectWorkloadStage(envelopes)
+	if err != nil {
+		t.Fatalf("ProjectWorkloadStage(envelopes) error = %v", err)
+	}
+	if got := stageResult.SourceRunPairs[ifa.RationaleFamilyRepoID]; got != ifa.RationaleFamilySourceRunID {
 		t.Fatalf("rationale delta repository source run = %q, want %q", got, ifa.RationaleFamilySourceRunID)
 	}
-	if len(stage.Intents) != 1 || stage.Intents[0].Domain != reducer.DomainRationaleMaterialization {
-		t.Fatalf("rationale delta stage intents = %#v, want one rationale materialization intent", stage.Intents)
+	if len(stageResult.Intents) != 1 || stageResult.Intents[0].Domain != reducer.DomainRationaleMaterialization {
+		t.Fatalf("rationale delta stage intents = %#v, want one rationale materialization intent", stageResult.Intents)
 	}
-	if intent := stage.Intents[0]; intent.ScopeID != ifa.RationaleFamilyScopeID || intent.GenerationID != ifa.RationaleFamilyDeltaGenerationID {
+	if intent := stageResult.Intents[0]; intent.ScopeID != ifa.RationaleFamilyScopeID || intent.GenerationID != ifa.RationaleFamilyDeltaGenerationID {
 		t.Fatalf("rationale delta intent scope/generation = %q/%q, want %q/%q",
 			intent.ScopeID, intent.GenerationID, ifa.RationaleFamilyScopeID, ifa.RationaleFamilyDeltaGenerationID)
 	}

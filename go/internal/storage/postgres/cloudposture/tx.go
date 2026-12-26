@@ -298,38 +298,38 @@ func nullFloat64Ptr(nf sql.NullFloat64) *float64 {
 	return &v
 }
 
-func parseJSONStringSlice(raw []byte) []string {
+func parseJSONStringSlice(raw []byte) ([]string, error) {
 	if len(raw) == 0 {
-		return nil
+		return nil, nil
 	}
 	var out []string
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil
+		return nil, fmt.Errorf("unmarshal json string slice: %w", err)
 	}
-	return out
+	return out, nil
 }
 
-func parseJSONInt32Slice(raw []byte) []int32 {
+func parseJSONInt32Slice(raw []byte) ([]int32, error) {
 	if len(raw) == 0 {
-		return nil
+		return nil, nil
 	}
 	var out []int32
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil
+		return nil, fmt.Errorf("unmarshal json int32 slice: %w", err)
 	}
-	return out
+	return out, nil
 }
 
-func parseJSONStringMap(raw []byte) map[string]string {
+func parseJSONStringMap(raw []byte) (map[string]string, error) {
 	if len(raw) == 0 {
-		return nil
+		return nil, nil
 	}
 	var out map[string]string
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil
+		return nil, fmt.Errorf("unmarshal json string map: %w", err)
 	}
 	if len(out) == 0 {
-		return nil
+		return nil, nil
 	}
-	return out
+	return out, nil
 }

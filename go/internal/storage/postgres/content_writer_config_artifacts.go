@@ -89,6 +89,20 @@ func (w ContentWriter) deriveConfigArtifacts(ctx context.Context, materializatio
 		"row_count", result.Rows,
 		"content_version", result.ContentVersion,
 	}
+	if result.Stats.KustomizeYAMLDecodeErrors > 0 {
+		attrs = append(attrs, "kustomize_yaml_decode_errors", result.Stats.KustomizeYAMLDecodeErrors)
+		logger := w.Logger
+		if logger == nil {
+			logger = slog.Default()
+		}
+		logger.WarnContext(ctx, "config artifact derive skipped malformed kustomize yaml",
+			slog.String(telemetry.LogKeyScopeID, materialization.ScopeID),
+			slog.String("generation_id", materialization.GenerationID),
+			slog.String("repo_id", materialization.RepoID),
+			slog.String(telemetry.LogKeyFailureClass, "malformed_kustomize_yaml"),
+			slog.Int("kustomize_yaml_decode_errors", result.Stats.KustomizeYAMLDecodeErrors),
+		)
+	}
 	if result.ErrorClass != "" {
 		attrs = append(attrs, "error_class", result.ErrorClass)
 	}

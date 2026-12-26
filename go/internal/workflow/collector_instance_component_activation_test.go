@@ -4,6 +4,8 @@
 package workflow
 
 import (
+	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -258,4 +260,103 @@ func TestDesiredCollectorInstanceValidateAcceptsComponentActivationForEveryKind(
 			})
 		}
 	}
+}
+
+func TestValidateComponentActivationConfigurationRejectsInvalidAndWrongTypedJSON(t *testing.T) {
+	t.Parallel()
+
+	t.Run("invalid JSON returns wrapped syntax error", func(t *testing.T) {
+		t.Parallel()
+		ok, err := validateComponentActivationConfiguration("{not-json")
+		if ok {
+			t.Fatalf("ok = true, want false")
+		}
+		if err == nil {
+			t.Fatal("err = nil, want wrapped *json.SyntaxError")
+		}
+		var syntaxErr *json.SyntaxError
+		if !errors.As(err, &syntaxErr) {
+			t.Fatalf("err = %v, want *json.SyntaxError", err)
+		}
+	})
+
+	t.Run("non-object JSON returns error", func(t *testing.T) {
+		t.Parallel()
+		for _, raw := range []string{"[]", "123", `"hello"`, "null"} {
+			ok, err := validateComponentActivationConfiguration(raw)
+			if ok || err == nil {
+				t.Fatalf("validateComponentActivationConfiguration(%s) = (%v, %v), want (false, error)", raw, ok, err)
+			}
+		}
+	})
+
+	t.Run("wrong-typed schema_version returns wrapped type error", func(t *testing.T) {
+		t.Parallel()
+		ok, err := validateComponentActivationConfiguration(`{"schema_version":123}`)
+		if ok {
+			t.Fatalf("ok = true, want false")
+		}
+		if err == nil {
+			t.Fatal("err = nil, want wrapped *json.UnmarshalTypeError")
+		}
+		var typeErr *json.UnmarshalTypeError
+		if !errors.As(err, &typeErr) {
+			t.Fatalf("err = %v, want *json.UnmarshalTypeError", err)
+		}
+	})
+
+	t.Run("wrong-typed component activation fields return wrapped type error", func(t *testing.T) {
+		t.Parallel()
+		for _, raw := range []string{
+			`{"schema_version":"eshu.component.instance.v1","component_id":123}`,
+			`{"schema_version":"eshu.component.instance.v1","runtime":"process"}`,
+		} {
+			ok, err := validateComponentActivationConfiguration(raw)
+			if !ok {
+				t.Fatalf("validateComponentActivationConfiguration(%s) ok = false, want true", raw)
+			}
+			if err == nil {
+				t.Fatalf("validateComponentActivationConfiguration(%s) err = nil, want wrapped *json.UnmarshalTypeError", raw)
+			}
+			var typeErr *json.UnmarshalTypeError
+			if !errors.As(err, &typeErr) {
+				t.Fatalf("validateComponentActivationConfiguration(%s) err = %v, want *json.UnmarshalTypeError", raw, err)
+			}
+		}
+	})
+
+	t.Run("legacy JSON objects without component schema_version fall through", func(t *testing.T) {
+		t.Parallel()
+		for _, raw := range []string{
+			`{"provider":"github"}`,
+			`{"runtime":"legacy-string"}`,
+			`{"schema_version":"legacy.v0"}`,
+			`{"schema_version":null}`,
+		} {
+			ok, err := validateComponentActivationConfiguration(raw)
+			if ok || err != nil {
+				t.Fatalf("validateComponentActivationConfiguration(%s) = (%v, %v), want (false, nil)", raw, ok, err)
+			}
+		}
+	})
+
+	t.Run("DesiredCollectorInstance.Validate rejects non-object and wrong-typed component configs", func(t *testing.T) {
+		t.Parallel()
+		for _, raw := range []string{
+			`[]`,
+			`{"schema_version":123}`,
+			`{"schema_version":"eshu.component.instance.v1","runtime":"process"}`,
+		} {
+			instance := DesiredCollectorInstance{
+				InstanceID:    "collector-git-primary",
+				CollectorKind: scope.CollectorGit,
+				Mode:          CollectorModeContinuous,
+				Enabled:       true,
+				Configuration: raw,
+			}
+			if err := instance.Validate(); err == nil {
+				t.Fatalf("Validate(%s) error = nil, want error", raw)
+			}
+		}
+	})
 }

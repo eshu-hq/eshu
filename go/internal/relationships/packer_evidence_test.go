@@ -4,9 +4,13 @@
 package relationships
 
 import (
+	"io"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestDiscoverPackerAnsibleAndBaseAMIEvidence(t *testing.T) {
@@ -235,5 +239,52 @@ build {
 	}
 	if !gotPackerAMI || !gotPackerPB || !gotTF || !gotHelm {
 		t.Fatalf("missing non-Ansible evidence packerAMI=%v packerPB=%v tf=%v helm=%v; got=%+v", gotPackerAMI, gotPackerPB, gotTF, gotHelm, evidence)
+	}
+}
+
+func TestDiscoverPackerEvidenceLogsMalformedTemplates(t *testing.T) {
+	logBuf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-ami",
+			Payload: map[string]any{
+				"relative_path": "packer/broken.pkr.hcl",
+				"content":       `source "amazon-ebs" "broken" {`,
+			},
+		},
+		{
+			ScopeID: "repo-ami",
+			Payload: map[string]any{
+				"relative_path": "packer/broken.pkr.json",
+				"content":       `{"builders": [`,
+			},
+		},
+		{
+			ScopeID: "repo-ami",
+			Payload: map[string]any{
+				"relative_path": "packer/legacy-broken.json",
+				"content":       `{"builders": [`,
+			},
+		},
+	}
+
+	evidence, stats := DiscoverEvidenceWithStats(envelopes, nil)
+	if len(evidence) != 0 {
+		t.Fatalf("len(evidence) = %d, want 0 for malformed templates", len(evidence))
+	}
+	if got, want := stats.PackerParseErrors.HCL, 1; got != want {
+		t.Fatalf("stats.PackerParseErrors.HCL = %d, want %d", got, want)
+	}
+	if got, want := stats.PackerParseErrors.JSON, 2; got != want {
+		t.Fatalf("stats.PackerParseErrors.JSON = %d, want %d", got, want)
+	}
+	logged := logBuf.String()
+	for _, wantPath := range []string{"packer/broken.pkr.hcl", "packer/broken.pkr.json", "packer/legacy-broken.json"} {
+		if !strings.Contains(logged, wantPath) {
+			t.Fatalf("expected structured WARN log mentioning %q, got %q", wantPath, logged)
+		}
 	}
 }

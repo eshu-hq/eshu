@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -264,6 +265,12 @@ func TestFindingStoreListAndNormalize(t *testing.T) {
 	}
 	if _, err := NewFindingStore(&stubDB{queryRows: &stubRows{err: sentinel}}).List(context.Background(), FindingFilter{}); !errors.Is(err, sentinel) {
 		t.Fatalf("rows.Err = %v", err)
+	}
+	badTagsVals := append([]any(nil), vals...)
+	badTagsVals[13] = []byte("{bad")
+	var syntaxErr *json.SyntaxError
+	if _, err := NewFindingStore(&stubDB{queryRows: &stubRows{values: [][]any{badTagsVals}}}).List(context.Background(), FindingFilter{}); !errors.As(err, &syntaxErr) {
+		t.Fatalf("corrupt image_tags err = %v, want wrapped *json.SyntaxError", err)
 	}
 
 	db := &stubDB{queryRows: &stubRows{values: [][]any{vals}}}

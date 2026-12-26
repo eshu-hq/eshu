@@ -45,7 +45,7 @@ func isKustomizationBaseName(lowerBase string) bool {
 	return lowerBase == "kustomization.yaml" || lowerBase == "kustomization.yml" || lowerBase == "kustomization"
 }
 
-func extractKustomizeConfigPathRows(repoName string, files []File) []map[string]any {
+func extractKustomizeConfigPathRows(repoName string, files []File, stats *ReadStats) []map[string]any {
 	index := buildKustomizeIndex(files)
 
 	kustomizationFiles := make([]string, 0)
@@ -58,9 +58,25 @@ func extractKustomizeConfigPathRows(repoName string, files []File) []map[string]
 
 	rows := make([]map[string]any, 0)
 	seen := map[string]struct{}{}
+	seenMalformed := map[string]struct{}{}
+	recordDecodeErr := func(relativePath string) {
+		if stats == nil {
+			return
+		}
+		if _, already := seenMalformed[relativePath]; already {
+			return
+		}
+		seenMalformed[relativePath] = struct{}{}
+		stats.KustomizeYAMLDecodeErrors++
+	}
 	for _, kustomizationPath := range kustomizationFiles {
-		for _, resourceFile := range collectKustomizeResourceFiles(index, kustomizationPath) {
-			for _, configPath := range extractPolicyDocumentConfigPaths(resourceFile.Content) {
+		for _, resourceFile := range collectKustomizeResourceFiles(index, kustomizationPath, recordDecodeErr) {
+			configPaths, err := extractPolicyDocumentConfigPaths(resourceFile.Content)
+			if err != nil {
+				recordDecodeErr(resourceFile.RelativePath)
+				continue
+			}
+			for _, configPath := range configPaths {
 				key := strings.Join([]string{repoName, resourceFile.RelativePath, configPath}, "|")
 				if _, ok := seen[key]; ok {
 					continue
@@ -78,7 +94,7 @@ func extractKustomizeConfigPathRows(repoName string, files []File) []map[string]
 	return rows
 }
 
-func collectKustomizeResourceFiles(index map[string]File, kustomizationPath string) []File {
+func collectKustomizeResourceFiles(index map[string]File, kustomizationPath string, onDecodeErr func(string)) []File {
 	resourceFiles := make([]File, 0)
 	visitedKustomizations := map[string]struct{}{}
 	seenResources := map[string]struct{}{}
@@ -98,7 +114,13 @@ func collectKustomizeResourceFiles(index map[string]File, kustomizationPath stri
 		if !ok {
 			return
 		}
-		refs := localKustomizeRefs(file.Content)
+		refs, err := localKustomizeRefs(file.Content)
+		if err != nil {
+			if onDecodeErr != nil {
+				onDecodeErr(current)
+			}
+			return
+		}
 		baseDir := path.Dir(current)
 		for _, ref := range refs {
 			resolved := CleanRelativePath(path.Join(baseDir, ref))
@@ -128,10 +150,10 @@ func collectKustomizeResourceFiles(index map[string]File, kustomizationPath stri
 	return resourceFiles
 }
 
-func localKustomizeRefs(content string) []string {
+func localKustomizeRefs(content string) ([]string, error) {
 	documents, err := DecodeYAMLMaps(content)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 
 	refs := make([]string, 0)
@@ -159,7 +181,7 @@ func localKustomizeRefs(content string) []string {
 		filtered = append(filtered, cleaned)
 	}
 	sort.Strings(filtered)
-	return filtered
+	return filtered, nil
 }
 
 // DecodeYAMLMaps decodes every non-empty document of a multi-document YAML
@@ -242,10 +264,10 @@ func isKustomizationFile(relativePath string) bool {
 	return isKustomizationBaseName(strings.ToLower(path.Base(relativePath)))
 }
 
-func extractPolicyDocumentConfigPaths(content string) []string {
+func extractPolicyDocumentConfigPaths(content string) ([]string, error) {
 	documents, err := DecodeYAMLMaps(content)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 
 	paths := make([]string, 0)
@@ -264,7 +286,7 @@ func extractPolicyDocumentConfigPaths(content string) []string {
 		})
 	}
 	sort.Strings(paths)
-	return paths
+	return paths, nil
 }
 
 func walkPolicyDocumentResources(value any, emit func(string)) {

@@ -132,7 +132,11 @@ func (s *AccountMetadataStore) List(ctx context.Context, filter AccountMetadataF
 		); err != nil {
 			return nil, fmt.Errorf("scan cloud_account_metadata_current row: %w", err)
 		}
-		r.Tags = parseJSONStringMap(tagsRaw)
+		tags, err := parseJSONStringMap(tagsRaw)
+		if err != nil {
+			return nil, fmt.Errorf("decode cloud_account_metadata_current tags for %s: %w", r.AccountID, err)
+		}
+		r.Tags = tags
 		out = append(out, r)
 	}
 	if err := rows.Err(); err != nil {
@@ -177,7 +181,11 @@ func (s *AccountMetadataStore) GetByAccountID(ctx context.Context, scopeIDs []st
 	if err := rows.Err(); err != nil {
 		return AccountMetadataRow{}, false, fmt.Errorf("iterate cloud_account_metadata_current row: %w", err)
 	}
-	r.Tags = parseJSONStringMap(tagsRaw)
+	tags, err := parseJSONStringMap(tagsRaw)
+	if err != nil {
+		return AccountMetadataRow{}, false, fmt.Errorf("decode cloud_account_metadata_current tags for %s: %w", r.AccountID, err)
+	}
+	r.Tags = tags
 	return r, true, nil
 }
 
