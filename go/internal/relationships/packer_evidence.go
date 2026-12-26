@@ -9,10 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/packer"
-
-	"github.com/hashicorp/hcl/v2/hclparse"
-	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/packer"
 )
 
 // PackerParseErrorStats counts malformed Packer templates skipped during
@@ -22,7 +19,7 @@ type PackerParseErrorStats struct {
 	JSON int
 }
 
-func isPackerArtifact(artifactType, filePath string, parsedFileData map[string]any, content string) bool {
+func isPackerArtifact(artifactType, filePath string, parsedFileData map[string]any, content string, stats *DiscoveryStats) bool {
 	if artifactType == "packer" {
 		return true
 	}
@@ -38,9 +35,14 @@ func isPackerArtifact(artifactType, filePath string, parsedFileData map[string]a
 	if strings.HasSuffix(lower, ".json") && strings.Contains(content, `"builders"`) {
 		var doc map[string]any
 		if err := json.Unmarshal([]byte(content), &doc); err != nil {
-			// Route malformed Packer-like JSON into discoverPackerEvidence so
-			// the decode error is counted and logged rather than silently dropped.
-			return true
+			if stats != nil {
+				stats.PackerParseErrors.JSON++
+			}
+			slog.Warn("failed to parse packer json template during relationship discovery",
+				slog.String("relative_path", filePath),
+				slog.Any("error", err),
+			)
+			return false
 		}
 		return packer.IsJSONDocument(filePath, doc)
 	}
@@ -48,13 +50,12 @@ func isPackerArtifact(artifactType, filePath string, parsedFileData map[string]a
 }
 
 func discoverPackerEvidence(
-	sourceRepoID, filePath, content string,
+	sourceRepoID, filePath string,
 	parsedFileData map[string]any,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
-	stats *DiscoveryStats,
 ) []EvidenceFact {
-	meta := packerMetadataFromPayloadOrContent(filePath, content, parsedFileData, stats)
+	meta := packerMetadataFromPayload(parsedFileData)
 	if len(meta) == 0 {
 		return nil
 	}
@@ -155,53 +156,16 @@ func matchPackerBaseAMIRef(
 	)
 }
 
-func packerMetadataFromPayloadOrContent(
-	filePath, content string,
-	parsedFileData map[string]any,
-	stats *DiscoveryStats,
-) map[string]any {
-	if len(parsedFileData) > 0 {
-		if meta, ok := parsedFileData["packer_metadata"].(map[string]any); ok && len(meta) > 0 {
-			return meta
-		}
-	}
-	if strings.TrimSpace(content) == "" {
+// packerMetadataFromPayload reads the parser-emitted packer_metadata map from
+// parsedFileData. Core never re-parses HCL or Packer JSON templates (#13355).
+func packerMetadataFromPayload(parsedFileData map[string]any) map[string]any {
+	if len(parsedFileData) == 0 {
 		return nil
 	}
-	if packer.IsHCLPath(filePath) {
-		p := hclparse.NewParser()
-		file, diags := p.ParseHCL([]byte(content), filePath)
-		if diags.HasErrors() || file == nil {
-			if stats != nil {
-				stats.PackerParseErrors.HCL++
-			}
-			slog.Warn("failed to parse packer hcl template during relationship discovery",
-				slog.String("relative_path", filePath),
-				slog.String("error", diags.Error()),
-			)
-			return nil
-		}
-		body, ok := file.Body.(*hclsyntax.Body)
-		if !ok {
-			return nil
-		}
-		return packer.ParseHCL(filePath, body, []byte(content)).Metadata
+	if meta, ok := parsedFileData["packer_metadata"].(map[string]any); ok && len(meta) > 0 {
+		return meta
 	}
-	var doc map[string]any
-	if err := json.Unmarshal([]byte(content), &doc); err != nil {
-		if stats != nil {
-			stats.PackerParseErrors.JSON++
-		}
-		slog.Warn("failed to parse packer json template during relationship discovery",
-			slog.String("relative_path", filePath),
-			slog.Any("error", err),
-		)
-		return nil
-	}
-	if !packer.IsJSONDocument(filePath, doc) {
-		return nil
-	}
-	return packer.ParseJSON(filePath, doc, []byte(content)).Metadata
+	return nil
 }
 
 func packerMetadataMaps(raw any) []map[string]any {

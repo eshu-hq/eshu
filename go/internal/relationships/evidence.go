@@ -181,9 +181,9 @@ func discoverFromEnvelopeWithIndex(
 	}
 
 	switch {
-	case isPackerArtifact(artifactType, filePath, parsedFileData, content):
+	case isPackerArtifact(artifactType, filePath, parsedFileData, content, stats):
 		evidence = append(evidence, discoverPackerEvidence(
-			sourceRepoID, filePath, content, parsedFileData, matcher, seen, stats,
+			sourceRepoID, filePath, parsedFileData, matcher, seen,
 		)...)
 	case isTerraformArtifact(artifactType, filePath):
 		evidence = append(evidence, discoverTerraformEvidence(

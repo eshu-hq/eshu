@@ -21,45 +21,43 @@ func TestDiscoverPackerAnsibleAndBaseAMIEvidence(t *testing.T) {
 			ScopeID: "repo-payments-ami",
 			Payload: map[string]any{
 				"relative_path": "packer/payments.pkr.hcl",
-				"content": `source "amazon-ebs" "payments" {
-  source_ami_filter {
-    filters = {
-      name = "golden-base-ami-*"
-    }
-    owners = ["123456789012"]
-  }
-}
-
-build {
-  sources = ["source.amazon-ebs.payments"]
-  provisioner "ansible" {
-    playbook_file = "playbooks/payments-ansible.yml"
-  }
-}
-`,
+				"parsed_file_data": map[string]any{
+					"packer_metadata": map[string]any{
+						"sources": []any{
+							map[string]any{
+								"type":                   "amazon-ebs",
+								"name":                   "payments",
+								"source_ami_filter_name": "golden-base-ami-*",
+							},
+						},
+						"ansible_playbooks": []any{
+							map[string]any{
+								"playbook_file": "playbooks/payments-ansible.yml",
+							},
+						},
+					},
+				},
 			},
 		},
 		{
 			ScopeID: "repo-web-ami",
 			Payload: map[string]any{
 				"relative_path": "packer/web.pkr.json",
-				"content": `{
-  "builders": [
-    {
-      "type": "amazon-ebs",
-      "source_ami_filter": {
-        "filters": { "name": "golden-base-ami-*" },
-        "owners": ["123456789012"]
-      }
-    }
-  ],
-  "provisioners": [
-    {
-      "type": "ansible",
-      "playbook_file": "playbooks/payments-ansible.yml"
-    }
-  ]
-}`,
+				"parsed_file_data": map[string]any{
+					"packer_metadata": map[string]any{
+						"sources": []any{
+							map[string]any{
+								"type":                   "amazon-ebs",
+								"source_ami_filter_name": "golden-base-ami-*",
+							},
+						},
+						"ansible_playbooks": []any{
+							map[string]any{
+								"playbook_file": "playbooks/payments-ansible.yml",
+							},
+						},
+					},
+				},
 			},
 		},
 	}
@@ -89,6 +87,70 @@ build {
 	}
 	if !hclAMI || !hclPlaybook || !jsonAMI || !jsonPlaybook {
 		t.Fatalf("missing Packer evidence hclAMI=%v hclPlaybook=%v jsonAMI=%v jsonPlaybook=%v; got=%+v", hclAMI, hclPlaybook, jsonAMI, jsonPlaybook, evidence)
+	}
+}
+
+func TestDiscoverPackerWithoutParsedMetadataEmitsNoEvidence(t *testing.T) {
+	t.Parallel()
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-payments-ami",
+			Payload: map[string]any{
+				"relative_path": "packer/payments.pkr.hcl",
+				"content": `source "amazon-ebs" "payments" {
+  source_ami_filter {
+    filters = { name = "golden-base-ami-*" }
+  }
+}
+build {
+  sources = ["source.amazon-ebs.payments"]
+  provisioner "ansible" {
+    playbook_file = "playbooks/payments-ansible.yml"
+  }
+}
+`,
+			},
+		},
+		{
+			ScopeID: "repo-web-ami",
+			Payload: map[string]any{
+				"relative_path": "packer/web.pkr.json",
+				"content": `{
+  "builders": [{ "type": "amazon-ebs", "source_ami_filter": { "filters": { "name": "golden-base-ami-*" } } }],
+  "provisioners": [{ "type": "ansible", "playbook_file": "playbooks/payments-ansible.yml" }]
+}`,
+			},
+		},
+	}
+
+	catalog := []CatalogEntry{
+		{RepoID: "repo-base-ami", Aliases: []string{"golden-base-ami"}},
+		{RepoID: "repo-payments-ansible", Aliases: []string{"payments-ansible"}},
+	}
+
+	if evidence := DiscoverEvidence(envelopes, catalog); len(evidence) != 0 {
+		t.Fatalf("expected zero Packer evidence when parsed_file_data.packer_metadata is absent, got %+v", evidence)
+	}
+}
+
+func TestIsPackerArtifactPredicates(t *testing.T) {
+	t.Parallel()
+
+	if !isPackerArtifact("", "packer/app.pkr.hcl", nil, "", nil) {
+		t.Fatal("expected .pkr.hcl path to be detected as Packer artifact")
+	}
+	if !isPackerArtifact("", "packer/app.pkr.json", nil, "", nil) {
+		t.Fatal("expected .pkr.json path to be detected as Packer artifact")
+	}
+	if !isPackerArtifact("", "packer/template.json", nil, `{"builders":[{"type":"amazon-ebs"}]}`, nil) {
+		t.Fatal("expected JSON document with known Packer builder to be detected as Packer artifact")
+	}
+	if isPackerArtifact("", "package.json", nil, `{"builders":[{"type":"amazon-ebs"}]}`, nil) {
+		t.Fatal("expected excluded package.json not to be detected as Packer artifact")
+	}
+	if isPackerArtifact("", "config/app.json", nil, `{"name":"web"}`, nil) {
+		t.Fatal("expected non-Packer JSON not to be detected as Packer artifact")
 	}
 }
 
@@ -165,17 +227,22 @@ func TestAnsiblePathDoesNotHijackPackerTerraformHelmAndHandlesBOMVault(t *testin
 			Payload: map[string]any{
 				"artifact_type": "ansible_playbook",
 				"relative_path": "playbooks/packer/payments.pkr.hcl",
-				"content": `source "amazon-ebs" "payments" {
-  source_ami_filter {
-    filters = { name = "golden-base-ami-*" }
-  }
-}
-build {
-  sources = ["source.amazon-ebs.payments"]
-  provisioner "ansible" {
-    playbook_file = "playbooks/payments-ansible.yml"
-  }
-}`,
+				"parsed_file_data": map[string]any{
+					"packer_metadata": map[string]any{
+						"sources": []any{
+							map[string]any{
+								"type":                   "amazon-ebs",
+								"name":                   "payments",
+								"source_ami_filter_name": "golden-base-ami-*",
+							},
+						},
+						"ansible_playbooks": []any{
+							map[string]any{
+								"playbook_file": "playbooks/payments-ansible.yml",
+							},
+						},
+					},
+				},
 			},
 		},
 		{
@@ -251,20 +318,6 @@ func TestDiscoverPackerEvidenceLogsMalformedTemplates(t *testing.T) {
 		{
 			ScopeID: "repo-ami",
 			Payload: map[string]any{
-				"relative_path": "packer/broken.pkr.hcl",
-				"content":       `source "amazon-ebs" "broken" {`,
-			},
-		},
-		{
-			ScopeID: "repo-ami",
-			Payload: map[string]any{
-				"relative_path": "packer/broken.pkr.json",
-				"content":       `{"builders": [`,
-			},
-		},
-		{
-			ScopeID: "repo-ami",
-			Payload: map[string]any{
 				"relative_path": "packer/legacy-broken.json",
 				"content":       `{"builders": [`,
 			},
@@ -275,16 +328,11 @@ func TestDiscoverPackerEvidenceLogsMalformedTemplates(t *testing.T) {
 	if len(evidence) != 0 {
 		t.Fatalf("len(evidence) = %d, want 0 for malformed templates", len(evidence))
 	}
-	if got, want := stats.PackerParseErrors.HCL, 1; got != want {
-		t.Fatalf("stats.PackerParseErrors.HCL = %d, want %d", got, want)
-	}
-	if got, want := stats.PackerParseErrors.JSON, 2; got != want {
+	if got, want := stats.PackerParseErrors.JSON, 1; got != want {
 		t.Fatalf("stats.PackerParseErrors.JSON = %d, want %d", got, want)
 	}
 	logged := logBuf.String()
-	for _, wantPath := range []string{"packer/broken.pkr.hcl", "packer/broken.pkr.json", "packer/legacy-broken.json"} {
-		if !strings.Contains(logged, wantPath) {
-			t.Fatalf("expected structured WARN log mentioning %q, got %q", wantPath, logged)
-		}
+	if !strings.Contains(logged, "packer/legacy-broken.json") {
+		t.Fatalf("expected structured WARN log mentioning %q, got %q", "packer/legacy-broken.json", logged)
 	}
 }
