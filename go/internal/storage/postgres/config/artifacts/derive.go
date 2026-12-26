@@ -256,6 +256,14 @@ func (d *Deriver) derive(ctx context.Context, req Request, result *Result) (outc
 	if err != nil {
 		return "", fmt.Errorf("derive config artifacts of %q: %w", req.RepoID, err)
 	}
+	if stats.KustomizeYAMLDecodeErrors > 0 && d.logger != nil {
+		d.logger.WarnContext(ctx, "config artifact derive skipped malformed kustomize yaml",
+			"repo_id", req.RepoID,
+			"trigger", string(req.Trigger),
+			"failure_class", "malformed_kustomize_yaml",
+			"kustomize_yaml_decode_errors", stats.KustomizeYAMLDecodeErrors,
+		)
+	}
 	rows, err := storedRows(built)
 	if err != nil {
 		return "", fmt.Errorf("derive config artifacts of %q: %w", req.RepoID, err)

@@ -4,8 +4,11 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 
@@ -15,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
+	contentartifacts "github.com/eshu-hq/eshu/go/internal/content/artifacts"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/config/artifacts"
 )
 
@@ -287,5 +291,38 @@ func TestNewConfigArtifactWriteDeriverRejectsPoolWithoutTransactions(t *testing.
 	)
 	if err == nil {
 		t.Fatal("NewConfigArtifactWriteDeriver() error = nil, want failure for a pool that cannot open transactions")
+	}
+}
+
+func TestContentWriterConfigArtifactDeriveWarnsOnMalformedKustomizeYAML(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+	database := withTransactions(&fakeExecQueryer{})
+	fake := &configArtifactFakeDeriver{
+		result: artifacts.Result{
+			Outcome:        artifacts.OutcomeOK,
+			Rows:           1,
+			ContentVersion: 4,
+			Stats: contentartifacts.ReadStats{
+				KustomizeYAMLDecodeErrors: 2,
+			},
+		},
+	}
+	writer := NewContentWriter(database).WithConfigArtifactDeriver(fake)
+	writer.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+
+	if _, err := writer.Write(context.Background(), configArtifactWriteMaterialization()); err != nil {
+		t.Fatalf("Write() error = %v", err)
+	}
+
+	logged := logs.String()
+	if !strings.Contains(logged, `"level":"WARN"`) ||
+		!strings.Contains(logged, `"failure_class":"malformed_kustomize_yaml"`) ||
+		!strings.Contains(logged, `"kustomize_yaml_decode_errors":2`) {
+		t.Fatalf("expected structured WARN log with kustomize_yaml_decode_errors=2, got %q", logged)
+	}
+	if !strings.Contains(logged, `"stage":"derive_config_artifacts"`) {
+		t.Fatalf("expected derive_config_artifacts stage log, got %q", logged)
 	}
 }

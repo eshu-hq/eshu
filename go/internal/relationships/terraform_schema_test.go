@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -387,6 +388,55 @@ func TestRegisterSchemaDrivenTerraformExtractorsLogsMalformedSchema(t *testing.T
 	logged := logBuf.String()
 	if !strings.Contains(logged, "broken.json") || !strings.Contains(logged, `"level":"WARN"`) {
 		t.Fatalf("expected structured WARN log mentioning broken.json, got %q", logged)
+	}
+}
+
+func TestEnsureDefaultTerraformSchemaExtractorsConcurrentColdStartRunsOnce(t *testing.T) {
+	t.Setenv("ESHU_TERRAFORM_SCHEMA_DIR", filepath.Join(t.TempDir(), "nonexistent-schemas"))
+	resetTerraformSchemaRegistryForTest()
+	t.Cleanup(resetTerraformSchemaRegistryForTest)
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-infra",
+			Payload: map[string]any{
+				"artifact_type": "terraform",
+				"relative_path": "main.tf",
+				"content": `resource "aws_wafv2_web_acl" "edge" {
+  name  = "prod-waf-acl"
+  scope = "REGIONAL"
+}`,
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-edge", Aliases: []string{"prod-waf-acl"}},
+	}
+
+	const workers = 8
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make(chan string, workers)
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			evidence := DiscoverEvidence(envelopes, catalog)
+			if len(evidence) != 1 || evidence[0].TargetRepoID != "repo-edge" {
+				errs <- "missing expected embedded schema evidence"
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for msg := range errs {
+		t.Fatal(msg)
+	}
+
+	if got := terraformSchemaFSRegisterCalls.Load(); got != 1 {
+		t.Fatalf("embedded schema bootstrap ran %d times across %d concurrent cold-start callers, want 1", got, workers)
 	}
 }
 

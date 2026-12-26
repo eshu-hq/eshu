@@ -28,11 +28,13 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  A["LoadProviderSchema\nschemaPath"] --> B{"file exists?"}
+  A["LoadProviderSchema /\nLoadProviderSchemaFromFS"] --> B{"file exists?"}
   B -- no --> C["return nil, nil"]
   B -- yes: .gz suffix --> D["gzip.NewReader\njson.NewDecoder"]
   B -- yes: plain --> E["json.NewDecoder"]
-  D & E --> F["schemaDocument\nProviderSchemas map"]
+  D & E --> ERR{"decode ok?"}
+  ERR -- no --> FAIL["return nil, wrapped err"]
+  ERR -- yes --> F["schemaDocument\nProviderSchemas map"]
   F --> G["iterate providerKeys\n(sorted)"]
   G --> H["merge metadata\nnested block attributes"]
   H --> I["ProviderSchemaInfo\nResourceTypes\nProviderResourceTypes"]

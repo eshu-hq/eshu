@@ -4,9 +4,12 @@
 package relationships
 
 func resetTerraformSchemaRegistryForTest() {
+	terraformSchemaBootstrapMu.Lock()
+	defer terraformSchemaBootstrapMu.Unlock()
 	terraformSchemaRegistryMu.Lock()
 	defer terraformSchemaRegistryMu.Unlock()
 
 	terraformResourceExtractors = map[string][]terraformResourceExtractor{}
 	terraformSchemaBootstrap = false
+	terraformSchemaFSRegisterCalls.Store(0)
 }
