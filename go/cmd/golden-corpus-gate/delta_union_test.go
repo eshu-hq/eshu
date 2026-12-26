@@ -167,8 +167,8 @@ func TestDeltaUnionPhaseRegistered(t *testing.T) {
 	if !phases["delta-union"] {
 		t.Fatal("phaseSet(all) omits delta-union")
 	}
-	if phases["backend-diff"] {
-		t.Fatal("phaseSet(all) must keep excluding opt-in backend-diff")
+	if phases["statement-coverage"] {
+		t.Fatal("phaseSet(all) must keep excluding opt-in statement-coverage")
 	}
 	if needsSnapshot(map[string]bool{"delta-union": true}) {
 		t.Fatal("pure -phase=delta-union must skip the snapshot load")

@@ -40,9 +40,9 @@ func TestGraphSchemaInventoryCommand(t *testing.T) {
 	var inventory graphInventoryFixture
 	require.NoError(t, json.Unmarshal(first.stdout, &inventory), string(first.stdout))
 	require.Equal(t, 1, inventory.FormatVersion)
-	require.Len(t, inventory.Backends, 2)
+	require.Len(t, inventory.Backends, 1)
 
-	wantBackends := []graph.SchemaBackend{graph.SchemaBackendNeo4j, graph.SchemaBackendNornicDB}
+	wantBackends := []graph.SchemaBackend{graph.SchemaBackendNeo4j}
 	for i, want := range wantBackends {
 		row := inventory.Backends[i]
 		require.Equal(t, string(want), row.Backend)

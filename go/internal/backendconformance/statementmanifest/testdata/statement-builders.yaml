@@ -1393,17 +1393,6 @@ builders:
       - ':'
       - '}) WHERE'
     source_sha256: bb30c8383a746746489be68fee4a8b793bf0645d18cc03018189c164edcea54b
-- file: internal/storage/nornicdb/phase_group_executor_drain.go
-  builders:
-  - symbol: (PhaseGroupExecutor).executeDrainLoop
-    count: 1
-    operation: sourcecypher.OperationCanonicalProbe
-    variants:
-    - {}
-    source_sha256: 859f49c5e59199350d80aaeae51ac46c535520583b5b30ece45921d83b9884a7
-    exempt: NornicDB-only path -- PhaseGroupExecutor is wired only when graphBackend
-      == GraphBackendNornicDB, so no Neo4j gated run executes it; drain and probe
-      texts derive from the caller's statement at runtime
 read_exemptions:
 - callsite: internal/storage/cypher/sweep/orphan/queries.go:(*OrphanSweepStore).readCandidateOrphanNodes
   anchor: WHERE n.evidence_source IS NOT NULL AND n.evidence_source <> 'projector/canonical'

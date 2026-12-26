@@ -50,13 +50,9 @@
 // targets, under its own evidence source with durable component-result reuse),
 // and hosts it
 // through app.NewHostedWithStatusServer so it exposes the shared `/healthz`,
-// `/readyz`, `/metrics`, and `/admin/status` admin surface. NornicDB reducer
-// workers default to NumCPU, while Neo4j remains capped lower by default; the
-// local-authoritative NornicDB profile also wires a reducer graph-drain gate for
-// code-call projection so graph write lanes do not compete unnecessarily.
-// NornicDB SQL relationship writes use one-statement autocommit because its
-// managed-transaction path can acknowledge UNWIND/MATCH/MERGE without
-// persisting the relationship; Neo4j retains grouped transaction dispatch.
+// `/readyz`, `/metrics`, and `/admin/status` admin surface. Reducer workers
+// default to min(NumCPU, 4) unless configured via ESHU_REDUCER_WORKERS, and
+// SQL relationship writes retain grouped transaction dispatch on Neo4j.
 // Shared-projection and code-call partition lease owners append hostname, PID,
 // and a boot nonce to their configured label prefixes so a new reducer process
 // cannot renew or release the prior process's active lease.

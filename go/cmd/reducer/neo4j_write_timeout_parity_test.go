@@ -9,26 +9,19 @@ import (
 	"testing"
 	"time"
 
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
-// TestSemanticEntityExecutorForGraphBackendBoundsNeo4jWritesLikeNornicDB pins
-// retry parity for a timed-out reducer semantic write, the one reducer path
-// NornicDB bounds with TimeoutExecutor: on both backends a group that outlives
+// TestSemanticEntityExecutorForGraphBackendBoundsNeo4jWrites pins retry
+// behavior for a timed-out reducer semantic write: a group that outlives
 // ESHU_CANONICAL_WRITE_TIMEOUT must end as a retryable graph_write_timeout.
-func TestSemanticEntityExecutorForGraphBackendBoundsNeo4jWritesLikeNornicDB(t *testing.T) {
+func TestSemanticEntityExecutorForGraphBackendBoundsNeo4jWrites(t *testing.T) {
 	t.Parallel()
 
-	for _, backend := range []runtimecfg.GraphBackend{runtimecfg.GraphBackendNeo4j, runtimecfg.GraphBackendNornicDB} {
-		t.Run(string(backend), func(t *testing.T) {
-			t.Parallel()
-			executor := semanticEntityExecutorForGraphBackend(
-				blockingNeo4jTimeoutExecutor{}, backend, reducerTransactionTimeout(backend, timeoutGetenv("20ms")), true,
-			)
-			requireRetryableGraphWriteTimeout(t, runBoundedCanonicalGroup(t, executor))
-		})
-	}
+	executor := semanticEntityExecutorForGraphBackend(
+		blockingNeo4jTimeoutExecutor{}, reducerTransactionTimeout(timeoutGetenv("20ms")),
+	)
+	requireRetryableGraphWriteTimeout(t, runBoundedCanonicalGroup(t, executor))
 }
 
 // TestSemanticEntityExecutorForGraphBackendBoundsUnsetNeo4jByDefault pins that
@@ -39,7 +32,7 @@ func TestSemanticEntityExecutorForGraphBackendBoundsUnsetNeo4jByDefault(t *testi
 
 	build := func(raw string) sourcecypher.Executor {
 		return semanticEntityExecutorForGraphBackend(
-			blockingNeo4jTimeoutExecutor{}, runtimecfg.GraphBackendNeo4j, reducerTransactionTimeout(runtimecfg.GraphBackendNeo4j, timeoutGetenv(raw)), false,
+			blockingNeo4jTimeoutExecutor{}, reducerTransactionTimeout(timeoutGetenv(raw)),
 		)
 	}
 	t.Run("unset wraps with default", func(t *testing.T) {

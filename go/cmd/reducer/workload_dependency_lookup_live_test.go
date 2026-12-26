@@ -20,7 +20,7 @@ const workloadDependencyLookupLiveEnv = "ESHU_WORKLOAD_DEPENDENCY_LOOKUP_LIVE"
 // lookup returns an incoming edge when its outgoing branch has no matches.
 func TestWorkloadDependencyLookupReturnsIncomingOnlyEdgeLive(t *testing.T) {
 	if strings.TrimSpace(os.Getenv(workloadDependencyLookupLiveEnv)) == "" {
-		t.Skipf("set %s=1 and ESHU_NEO4J_URI to run against an isolated NornicDB", workloadDependencyLookupLiveEnv)
+		t.Skipf("set %s=1 and ESHU_NEO4J_URI to run against an isolated Neo4j", workloadDependencyLookupLiveEnv)
 	}
 	uri := strings.TrimSpace(os.Getenv("ESHU_NEO4J_URI"))
 	if uri == "" {
@@ -45,7 +45,7 @@ func TestWorkloadDependencyLookupReturnsIncomingOnlyEdgeLive(t *testing.T) {
 		cleanupWorkloadDependencyLookupEdge(t, cleanupCtx, driver, sourceID, targetID)
 	})
 
-	reader := neo4jSessionRunner{Driver: driver, DatabaseName: "nornic"}
+	reader := neo4jSessionRunner{Driver: driver, DatabaseName: "neo4j"}
 	directRows, err := reader.Run(ctx, `
 		MATCH (source:Repository)-[:DEPENDS_ON]->(target:Repository {id: $target_id})
 		RETURN source.id AS source_repo_id, target.id AS target_repo_id
@@ -93,7 +93,7 @@ func TestWorkloadDependencyLookupReturnsIncomingOnlyEdgeLive(t *testing.T) {
 // production retract lookup returns evaluated repository IDs from the graph.
 func TestWorkloadDependencyLookupReadsExistingWorkloadEdgesLive(t *testing.T) {
 	if strings.TrimSpace(os.Getenv(workloadDependencyLookupLiveEnv)) == "" {
-		t.Skipf("set %s=1 and ESHU_NEO4J_URI to run against an isolated NornicDB", workloadDependencyLookupLiveEnv)
+		t.Skipf("set %s=1 and ESHU_NEO4J_URI to run against an isolated Neo4j", workloadDependencyLookupLiveEnv)
 	}
 	uri := strings.TrimSpace(os.Getenv("ESHU_NEO4J_URI"))
 	if uri == "" {
@@ -131,7 +131,7 @@ func TestWorkloadDependencyLookupReadsExistingWorkloadEdgesLive(t *testing.T) {
 			map[string]any{"ids": []string{sourceID, targetID}})
 	})
 
-	reader := neo4jSessionRunner{Driver: driver, DatabaseName: "nornic"}
+	reader := neo4jSessionRunner{Driver: driver, DatabaseName: "neo4j"}
 	directRows, err := reader.Run(ctx, `
 		MATCH (source:Workload {id: $source_id})-[rel:DEPENDS_ON]->(target:Workload {id: $target_id})
 		RETURN rel
@@ -207,7 +207,7 @@ func runWorkloadDependencyLookupCypher(
 	t.Helper()
 	session := driver.NewSession(ctx, neo4jdriver.SessionConfig{
 		AccessMode:   neo4jdriver.AccessModeWrite,
-		DatabaseName: "nornic",
+		DatabaseName: "neo4j",
 	})
 	defer func() { _ = session.Close(context.Background()) }()
 	result, err := session.Run(ctx, cypher, params)

@@ -19,7 +19,7 @@ const repoDependencyLeaseOwnerHelperEnv = "ESHU_TEST_REPO_DEPENDENCY_LEASE_OWNER
 func TestRepoDependencyLeaseOwnerDiffersAcrossProcessBoots(t *testing.T) {
 	if os.Getenv(repoDependencyLeaseOwnerHelperEnv) == "1" {
 		fmt.Println(loadRepoDependencyProjectionConfig(
-			func(string) string { return "" }, runtimecfg.GraphBackendNornicDB,
+			func(string) string { return "" }, runtimecfg.GraphBackendNeo4j,
 		).LeaseOwner)
 		return
 	}

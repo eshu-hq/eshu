@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 package main
 
@@ -17,7 +17,6 @@ import (
 	eshugraph "github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/semantic"
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -154,8 +153,8 @@ func TestLiveNeo4jSemanticWriterKeepsCanonicalFunctionOwnership(t *testing.T) {
 	executor := newReducerNeo4jExecutor(runner, nil)
 	canonicalWriter := sourcecypher.NewCanonicalNodeWriter(executor, 100, nil)
 	semanticWriter, err := semanticEntityWriterForGraphBackend(
-		semanticEntityExecutorForGraphBackend(executor, runtimecfg.GraphBackendNeo4j, 0, false),
-		100, runtimecfg.GraphBackendNeo4j, func(string) string { return "" }, nil,
+		semanticEntityExecutorForGraphBackend(executor, 0),
+		100, nil,
 	)
 	if err != nil {
 		t.Fatalf("semanticEntityWriterForGraphBackend(neo4j): %v", err)

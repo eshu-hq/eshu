@@ -59,7 +59,7 @@ receipts before running the Job; the inventory itself does not certify that a
 database is ready or apply any schema.
 
 The graph inventory has `format_version: 1` and a `backends` array with one row
-per backend in fixed order (`neo4j`, then `nornicdb`). Each row has `backend`,
+for Neo4j (`neo4j`). Each row has `backend`,
 `fingerprint`, `statement_count`, and `compatible_fingerprints` (present even
 when empty). Values come only from `graph.SchemaApplicationForBackend`, the
 same source the writer fence compares against. Like the migration inventory it
@@ -76,23 +76,20 @@ Resolved through `runtime.OpenPostgres`, `runtime.OpenNeo4jDriver`, and
   guaranteed subsequent `bootstrap-index` run can build them after the cold
   content load. It never drops existing indexes and must not be enabled for a
   deployment topology that omits bootstrap-index finalization.
-- ESHU_GRAPH_BACKEND — `neo4j` or `nornicdb`
+- ESHU_GRAPH_BACKEND — `neo4j`
 - ESHU_GRAPH_SCHEMA_STATEMENT_TIMEOUT — per graph DDL statement timeout,
   default `2m`
 - ESHU_GRAPH_SCHEMA_ADOPT_EXISTING — controls existing-schema adoption when the
-  Postgres graph schema marker is missing. Unset defaults to opportunistic
-  adoption for NornicDB and disabled adoption for Neo4j. Truthy values require
-  inspection support for either backend. False values disable adoption. Adoption
-  inspects `SHOW CONSTRAINTS` and `SHOW INDEXES`; if every current schema object
-  already exists and no object the schema drops (the `DROP CONSTRAINT`
-  statements, #7095 on Neo4j and #7097 on NornicDB) is still present, it marks the backend/fingerprint as
-  applied and skips the DDL pass. A still-present retired object makes
-  adoption incomplete so the DDL pass runs the drop. If only some NornicDB
-  objects are missing, the DDL pass forwards only those missing objects and
-  skips every inspected existing constraint/index before it reaches NornicDB. The inspection uses the
-  ESHU_GRAPH_SCHEMA_STATEMENT_TIMEOUT budget; only the inspection does. On
-  Neo4j the infra search key gate and the adoption marker write run after it,
-  outside that deadline.
+  Postgres graph schema marker is missing. Unset defaults to disabled adoption
+  on Neo4j. Truthy values require inspection support. False values disable
+  adoption. Adoption inspects `SHOW CONSTRAINTS` and `SHOW INDEXES`; if every
+  current schema object already exists and no retired object dropped by the
+  schema (#7095) is still present, it marks the backend/fingerprint as applied
+  and skips the DDL pass. A still-present retired object makes adoption
+  incomplete so the DDL pass runs the drop. The inspection uses the
+  ESHU_GRAPH_SCHEMA_STATEMENT_TIMEOUT budget; only the inspection does. The
+  infra search key gate and the adoption marker write run after it, outside
+  that deadline.
 - ESHU_GRAPH_SCHEMA_ADOPT_ONLY — opt-in, fail-closed adoption for a schema
   Job that must not issue graph DDL. When true, a missing or incompatible
   marker requires a complete inspected graph catalog. A missing inspector,
@@ -140,8 +137,7 @@ state read. The gate as a whole has no single deadline, so a large graph is
 not cut off by the adoption inspection's budget. A probe, backfill, or state
 read that times out fails the run with an error naming its stage and the
 variable to raise; a wait that times out fails it only when the state read
-does not show `ONLINE`.
-NornicDB runs none of this. Recovery:
+does not show `ONLINE`. Recovery:
 the runbook in `go/internal/graph/README.md`.
 
 ## Module import_key migration (#8168)
@@ -198,8 +194,7 @@ naming this binary. Lock scope is one batch. Rollback: `DROP CONSTRAINT
 module_import_key IF EXISTS` plus the previous release; `import_key` stays on
 the nodes and is harmless to it. The collapse is destructive (duplicate
 canonical nodes are deleted after their edges move) and was approved for
-canonical duplicates only. NornicDB is not supported for deployment and gets
-no populated-store migration; a fresh NornicDB graph needs none.
+canonical duplicates only.
 
 ## Repository normalized_remote_url backfill
 
@@ -350,23 +345,17 @@ failure class, and a bounded schema statement summary.
   them for the next retry.
 - after a successful graph schema apply, the binary marks the backend and schema
   fingerprint in Postgres. A later run with the same fingerprint skips graph
-  DDL instead of asking NornicDB to re-check every constraint/index against a
-  populated graph. Graph-writing runtimes read the latest marker before opening
-  writer adapters and refuse when their compiled fingerprint is neither exact
-  nor listed in `compatible_fingerprints`.
+  DDL instead of re-checking every constraint/index against a populated graph.
+  Graph-writing runtimes read the latest marker before opening writer adapters
+  and refuse when their compiled fingerprint is neither exact nor listed in
+  `compatible_fingerprints`.
 - rolling upgrades are exact-match by default. An additive schema change may
   populate `compatible_fingerprints` with older writer fingerprints that remain
   safe. A destructive schema change leaves that list empty so stale writers
   stop at startup instead of failing during graph writes.
-- existing-schema adoption is automatic for NornicDB when the Postgres marker is
-  missing. It is for deployments that already have the complete graph schema but
-  lack the Postgres fingerprint marker, such as upgrades from older chart/image
-  combinations. It compares the expected schema object names to
-  `SHOW CONSTRAINTS` and `SHOW INDEXES` before writing the marker. Set
-  `ESHU_GRAPH_SCHEMA_ADOPT_EXISTING=false` only when an operator intentionally
-  wants to force the full live DDL pass. An incomplete default inspection
-  applies only missing objects; it does not reissue existing NornicDB indexes
-  whose populated-index backfill is not idempotent in the pinned backend.
+- existing-schema adoption is opt-in via `ESHU_GRAPH_SCHEMA_ADOPT_EXISTING=true`
+  when the Postgres marker is missing. It compares the expected schema object
+  names to `SHOW CONSTRAINTS` and `SHOW INDEXES` before writing the marker.
 - version probes are pre-startup checks; keep `buildinfo.PrintVersionFlag` at
   the top of `main` so deployment diagnostics do not run DDL
 - each graph DDL statement runs under `ESHU_GRAPH_SCHEMA_STATEMENT_TIMEOUT`

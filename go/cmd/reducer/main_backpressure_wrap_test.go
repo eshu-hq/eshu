@@ -326,16 +326,11 @@ func (stubGroupExecutor) ExecuteGroup(_ context.Context, _ []sourcecypher.Statem
 
 // TestBuildReducerServiceMaxInFlightWrapsAllWriters proves that when
 // ESHU_GRAPH_WRITE_MAX_IN_FLIGHT is positive, buildReducerService succeeds
-// and the wiring does not panic — the backpressure wrap covers all writers
-// including the semantic entity writer that goes through ExecuteOnlyExecutor
-// when grouped writes are disabled.
+// and the backpressure wrap covers all writers.
 func TestBuildReducerServiceMaxInFlightWrapsAllWriters(t *testing.T) {
 	t.Parallel()
 
 	db := &fakeReducerTransactionalDB{}
-	// NornicDB backend with grouped writes DISABLED (ExecuteOnlyExecutor path)
-	// and MAX_IN_FLIGHT=2. Before the fix, Wrap happened after other writers
-	// were built, so MAX_IN_FLIGHT had no effect on them.
 	_, err := buildReducerService(
 		context.Background(),
 		db,
@@ -347,11 +342,9 @@ func TestBuildReducerServiceMaxInFlightWrapsAllWriters(t *testing.T) {
 		func(name string) string {
 			switch name {
 			case "ESHU_GRAPH_BACKEND":
-				return string(runtimecfg.GraphBackendNornicDB)
+				return string(runtimecfg.GraphBackendNeo4j)
 			case graphbackpressure.MaxInFlightEnv:
 				return "2"
-			case "ESHU_NORNICDB_CANONICAL_GROUPED_WRITES":
-				return "false"
 			case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv:
 				return "false"
 			default:
@@ -369,9 +362,8 @@ func TestBuildReducerServiceMaxInFlightWrapsAllWriters(t *testing.T) {
 }
 
 // TestBuildReducerServiceMaxInFlightWithGroupedWritesEnabled proves that when
-// ESHU_GRAPH_WRITE_MAX_IN_FLIGHT is positive AND grouped writes are enabled,
-// buildReducerService succeeds without error (the GroupExecutor path is
-// preserved).
+// ESHU_GRAPH_WRITE_MAX_IN_FLIGHT is positive, buildReducerService preserves
+// the GroupExecutor path.
 func TestBuildReducerServiceMaxInFlightWithGroupedWritesEnabled(t *testing.T) {
 	t.Parallel()
 
@@ -387,11 +379,9 @@ func TestBuildReducerServiceMaxInFlightWithGroupedWritesEnabled(t *testing.T) {
 		func(name string) string {
 			switch name {
 			case "ESHU_GRAPH_BACKEND":
-				return string(runtimecfg.GraphBackendNornicDB)
+				return string(runtimecfg.GraphBackendNeo4j)
 			case graphbackpressure.MaxInFlightEnv:
 				return "2"
-			case "ESHU_NORNICDB_CANONICAL_GROUPED_WRITES":
-				return "true"
 			case activationObligationConsumerEnabledEnv, producerActivationConsumerEnabledEnv:
 				return "false"
 			default:

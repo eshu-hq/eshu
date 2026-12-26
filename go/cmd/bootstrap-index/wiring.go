@@ -257,7 +257,7 @@ func openBootstrapCanonicalWriter(
 	rawExecutor := bootstrapNeo4jExecutor{
 		Driver:                 driver,
 		DatabaseName:           cfg.DatabaseName,
-		TxTimeout:              bootstrapCanonicalTransactionTimeout(graphBackend, getenv),
+		TxTimeout:              bootstrapCanonicalTransactionTimeout(getenv),
 		ProfileGroupStatements: profileGroupStatements,
 		Instruments:            instruments,
 	}
@@ -265,20 +265,13 @@ func openBootstrapCanonicalWriter(
 	// The shared in-flight canonical permit pool (issue #4515, Lane B) is
 	// constructed exactly ONCE here, per bootstrap-index run, and threaded
 	// into bootstrapCanonicalExecutorForGraphBackend so every concurrent
-	// canonical write this run performs — across every projector.Service
-	// worker and every concurrent chunk in the entity-phase fan-out
-	// (executeEntityPhaseGroupConcurrently) — draws from the same budget. See
-	// newBootstrapCanonicalGate and bootstrapCanonicalExecutorForGraphBackend
-	// for why the gate wraps the inner GroupExecutor layer rather than the
-	// outer per-phase-group call. Default unset ceiling (both
-	// ESHU_GRAPH_WRITE_MAX_IN_FLIGHT and
-	// ESHU_GRAPH_WRITE_CANONICAL_MAX_IN_FLIGHT) yields a nil gate, so behavior
-	// is unchanged until an operator opts in.
+	// canonical write this run performs draws from the same budget. Default
+	// unset ceiling yields a nil gate, so behavior is unchanged until an
+	// operator opts in.
 	canonicalGate := newBootstrapCanonicalGate(getenv, instruments)
 
 	executor, err := bootstrapCanonicalExecutorForGraphBackend(
 		rawExecutor,
-		graphBackend,
 		getenv,
 		tracer,
 		instruments,
@@ -309,41 +302,8 @@ func openBootstrapCanonicalWriter(
 	).WithRetiredRepositoryObserver(
 		bootstrapRetiredRepositoryObserver(database),
 	)
-	labelBatchSizes := map[string]int(nil)
-	orderedLabels := []string(nil)
-	fileBatchSize := 0
-	entityBatchSize := 0
-	batchedEntityContainment := false
-	if graphBackend == runtimecfg.GraphBackendNornicDB {
-		fileBatchSize, err = nornicDBPositiveIntEnv(getenv, nornicDBFileBatchSizeEnv, defaultNornicDBFileBatchSize)
-		if err != nil {
-			_ = closeBootstrapNeo4jDriver(driver)
-			return nil, nil, nil, err
-		}
-		entityBatchSize, err = nornicDBPositiveIntEnv(getenv, nornicDBEntityBatchSizeEnv, defaultNornicDBEntityBatchSize)
-		if err != nil {
-			_ = closeBootstrapNeo4jDriver(driver)
-			return nil, nil, nil, err
-		}
-		labelBatchSizes, err = nornicDBEntityLabelBatchSizes(getenv, entityBatchSize)
-		if err != nil {
-			_ = closeBootstrapNeo4jDriver(driver)
-			return nil, nil, nil, err
-		}
-		batchedEntityContainment, err = nornicDBBatchedEntityContainmentEnabled(getenv)
-		if err != nil {
-			_ = closeBootstrapNeo4jDriver(driver)
-			return nil, nil, nil, err
-		}
-		orderedLabels = orderedBootstrapEntityBatchLabels(labelBatchSizes)
-	}
 	writer = configureBootstrapCanonicalWriter(writer, bootstrapCanonicalWriterConfig{
-		GraphBackend:                      graphBackend,
-		FileBatchSize:                     fileBatchSize,
-		EntityBatchSize:                   entityBatchSize,
-		EntityLabelBatchSizes:             labelBatchSizes,
-		DisableNornicDBBatchedContainment: !batchedEntityContainment,
-		OrderedEntityLabelBatchSizeLabels: orderedLabels,
+		GraphBackend: graphBackend,
 	})
 
 	return writer, bootstrapNeo4jDriverCloser{Driver: driver, captureSession: captureSession}, &deployableUnitGapReader{
@@ -455,16 +415,6 @@ func (e bootstrapNeo4jExecutor) transactionConfigurers() []func(*neo4jdriver.Tra
 		return nil
 	}
 	return []func(*neo4jdriver.TransactionConfig){neo4jdriver.WithTxTimeout(e.TxTimeout)}
-}
-
-// bootstrapCanonicalTransactionTimeout returns the server-side transaction timeout for graph writes.
-// NornicDB keeps its ESHU_CANONICAL_WRITE_TIMEOUT default; Neo4j falls back
-// to its 300s default (issue #7471) unless the variable is explicitly configured.
-func bootstrapCanonicalTransactionTimeout(graphBackend runtimecfg.GraphBackend, getenv func(string) string) time.Duration {
-	if graphBackend == runtimecfg.GraphBackendNornicDB {
-		return nornicDBCanonicalWriteTimeout(getenv)
-	}
-	return neo4jCanonicalWriteTimeout(getenv)
 }
 
 func bootstrapNeo4jProfileGroupStatements(getenv func(string) string) (bool, error) {

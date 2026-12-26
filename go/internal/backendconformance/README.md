@@ -1,7 +1,8 @@
 # Backend Conformance
 
 `backendconformance` owns the reusable graph-backend proof harness for matrix
-validation plus deterministic read/write corpora.
+validation, deterministic Neo4j read/write corpora, and statement coverage
+analysis.
 
 ## Conformance flow
 
@@ -12,8 +13,8 @@ flowchart LR
     DefaultTests["default Go tests"]
     Corpora["DefaultReadCorpus + DefaultWriteCorpus"]
     LiveScript["scripts/verify_backend_conformance_live.sh"]
-    Bolt["real Bolt backend"]
-    Report["case results and profile gates"]
+    Bolt["Neo4j Bolt backend"]
+    Report["case results"]
 
     Matrix --> Parser
     Parser --> DefaultTests
@@ -26,95 +27,40 @@ flowchart LR
 ```
 
 The default test path validates contracts without a live database. The live
-script opts into the same corpora against Neo4j or NornicDB. Read cases assert a
-minimum row count or, with `WantRows`, the exact rows; the exact-row cases pin
-the reducer's value-flow cloud sink statements (#6690), the aggregation and
-optional-match shapes older NornicDB builds answered wrongly (#6689), and the
-semantic `:Module` write outcomes (#6965, #6968).
+script opts into the same corpora against Neo4j. Read cases assert a minimum
+row count or, with `WantRows`, the exact rows; the exact-row cases pin the
+reducer's value-flow cloud sink statements (#6690), answer-truth aggregation
+and optional-match shapes (#6689), and semantic `:Module` write outcomes
+(#6965).
 
 The package keeps two contracts together:
 
 - the machine-readable backend matrix in `specs/backend-conformance.v1.yaml`
-- the profile gates that track NornicDB promotion across local and production
-  shapes
 - the read and write corpora used to exercise `GraphQuery` and Cypher executor
   adapters, including atomic grouped writes and transaction-visibility cases
+- statement recording (`DifferentialRecorder`, `WrapGraphQuery`, `WrapExecutor`)
+  and coverage analysis (`ComputeStatementCoverage`) joined against the
+  checked-in `statementmanifest` builder inventory for the Neo4j
+  statement-coverage (#6783) and writer-coverage (#7212) gates
 
-Default Go tests validate the matrix and harness without starting Neo4j or
-NornicDB. `scripts/verify_backend_conformance_live.sh` turns on the opt-in live
-test and runs the corpora against a real Bolt endpoint for the NornicDB and
-Neo4j Compose lanes; the end-to-end workflow runs it on both backends.
+Default Go tests validate the matrix and harness without starting Neo4j.
+`scripts/verify_backend_conformance_live.sh` turns on the opt-in live test and
+runs the corpora against a real Neo4j Bolt endpoint.
 
 The live write corpus includes the source-local shape that matters for canonical
 projection parity: repository, directory, file, function, and
 `File-[:CONTAINS]->Function`. The live test runs the write corpus twice before
-readback so both official backends prove the relationship stays idempotent.
+readback to prove the relationship stays idempotent.
 
 ## Semantic Module write path (issue #6965, phase 4)
 
-Most write cases send the same Cypher to every backend. The semantic-entity
-write does not: the reducer runs MATCH-first templates on Neo4j and a
-MERGE-first rewrite on NornicDB. `WriteCorpusFor(backend)` therefore appends
-backend-dialect cases to `DefaultWriteCorpus`. `corpus_semantic_module.go`
-builds them by running the production `SemanticEntityWriter` for that backend
-through a recording executor, so each lane executes its real statements. The
-reads in `DefaultReadCorpus` then pin one outcome for both lanes: a Module row
-whose File is absent creates no Module; a present File yields one contained,
-uid-bearing Module; and a later canonical import upsert
-(`MERGE (m:Module {import_key})`, #8168) leaves a uid-NULL node, read back on
-its import_key. `go/cmd/reducer` pins the mirrored writer choice to the
+`WriteCorpusFor(BackendNeo4j)` appends the semantic `:Module` cases to
+`DefaultWriteCorpus`. `corpus_semantic_module.go` builds them by running the
+production `SemanticEntityWriter` wired for Neo4j through a recording executor,
+so the live corpus runs the exact production statements. The reads in
+`DefaultReadCorpus` pin the expected outcomes: a Module row whose File is
+absent creates no Module; a present File yields one contained, uid-bearing
+Module; and a later canonical import upsert
+(`MERGE (m:Module {import_key})`, #8168) creates a uid-NULL node read back on
+its `import_key`. `go/cmd/reducer` pins the mirrored writer choice to the
 reducer's own wiring.
-
-When a backend does not give the correct rows today, a read case can carry a
-`BackendOverride` (`corpus_override.go`) for that backend. The override pins
-the rows the backend actually returns and must name its tracking issue in
-`Divergence`. `RunReadCorpusFor(backend)` holds that backend to the pin and
-every other backend to `WantRows`, so both lanes stay deterministic. The
-NornicDB absent-file semantic Module pin sits under #6968; the canonical-import
-pin was removed by #8168, because the import_key MERGE no longer binds the
-stray semantic node. Both lanes were observed live
-returning exactly these rows; the reasoning, the commands, and the images are
-in retired evidence record.
-
-## Differential capture (issue #6782, slice 2)
-
-`differential.go` records per-statement fingerprints and result digests at the
-`GraphQuery` and sourcecypher executor seams for the NornicDB-vs-Neo4j
-comparison. The wrappers return the inner seam unchanged unless
-`ESHU_DIFFERENTIAL_CAPTURE=1`, so normal runs never allocate a record.
-
-Follow-up (failure comparison plus capability stripping): `CompareRecordings`
-also compares failed-execution counts per fingerprint, and `WrapExecutor`
-returns an execute-only recorder when inner lacks `GroupExecutor`. Still no
-hot-path change — production still runs unwrapped, and capture mode now
-preserves the sequential fallback exactly.
-
-Follow-up (bounded recording, #12106): a `DifferentialRecorder` streaming
-through `OnRecord` retains nothing in memory — `Added()` carries the count
-and `Records()` stays empty — while a recorder with no stream keeps
-retaining for in-memory callers. The recorder lives in
-`differential_recorder.go`.
-
-## Differential oracle (issue #6782, slice 3)
-
-`CompareRecordings` diffs recordings group by group with a named kind per
-divergence (`missing`, `results`, `executions`, `failures`, `rowcount`), so
-the allowlist excuses a named dialect divergence without ever excusing a
-result disagreement. `AdvisoryKind`/`SplitAdvisory` hold the `executions`
-and `rowcount` kinds advisory at the gate (#6782 permanent disposition as
-extended by the option-2 slice): agreeing result sets with different
-execution counts or row totals are drain-pass and poll-iteration noise that
-reproduces across quorum pairings because the backends drain at different
-speeds;
-`TopAdvisoryStatementReports` ranks those advisory divergences by statement
-(count descending, text ascending; a statement over
-`AdvisoryStatementMaxLen` runes is middle-elided and suffixed with an 8-hex
-SHA-256 digest so elided labels stay distinct) for the gate's advisory and
-ceiling findings (#6941). UNWIND batches and single-use IN-list filters explode into
-per-element groups (batch regrouping across runs pairs element-wise);
-fingerprints normalize the run generation stamp wherever it propagates
-(`generation_id` keys, `resolved_id` middles, `artifact_id` cells); digest
-rows canonicalize backend serialization (graph-object identity, list order,
-wall-clock columns, run-scoped lineage cells) while parameters stay strict.
-See `differential.go`, `differential_unwind.go`, and
-`differential_normalize.go`.

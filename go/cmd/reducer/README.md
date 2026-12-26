@@ -14,7 +14,7 @@ flowchart LR
   ProjQ --> Projector["internal/projector\n(source-local projection)"]
   Projector --> ReducerQ["Reducer queue\n(Postgres)"]
   ReducerQ --> Reducer["eshu-reducer\n(this binary)"]
-  Reducer --> Graph["Graph backend\n(Neo4j / NornicDB)"]
+  Reducer --> Graph["Graph backend\n(Neo4j)"]
   Reducer --> PhaseState["graph_projection_phase_state\n(Postgres)"]
   PhaseState --> SharedRunners["SharedProjectionRunner\nCodeCallProjectionRunner\nRepoDependencyProjectionRunner"]
   SharedRunners --> Graph
@@ -49,10 +49,9 @@ flowchart TB
 2. `runtimecfg.OpenPostgres` — Postgres connection from ESHU_POSTGRES_DSN.
 3. `postgres.NewQueueObserverStore` + `telemetry.RegisterObservableGauges`
    — queue-depth observable gauges (routed to a bounded read-only standby pool via `runtime/postgres.OpenStandbyGaugeReaderOrPrimary` when `ESHU_POSTGRES_READ_DSN` configures a distinct standby, falling back to primary otherwise; #11233).
-4. `openReducerNeo4jAdapters` — opens graph-backend driver; backend is
-   chosen by ESHU_GRAPH_BACKEND (default `neo4j`; set
-   `ESHU_GRAPH_BACKEND=nornicdb` explicitly for local embedded NornicDB
-   development). Invalid values fail at startup.
+4. `openReducerNeo4jAdapters` — opens the Neo4j Bolt driver; backend is
+   validated via `ESHU_GRAPH_BACKEND` (default `neo4j`). Invalid values fail at
+   startup.
 5. `buildReducerService` — loads all config, wires `DefaultHandlers`
    (including the Terraform config-vs-state drift adapters
    `TerraformBackendResolver`, `DriftEvidenceLoader`, and `DriftLogger`
@@ -141,8 +140,8 @@ All env vars parsed in `config.go` and `neo4j_wiring.go`.
 | `ESHU_REDUCER_HANDLER_TIMEOUT_OVERRIDES` | unset | Per-domain handler bounds as `domain=duration,domain=duration` (e.g. `workload_materialization=10m`). Unknown domains, negative durations, and unparsable values fail startup. An override replaces the default for that domain; an explicit `domain=0s` exempts the domain, via env or direct `Service` override. No shipped default is set: keep the bound unset until per-domain p99 evidence lands (see (#10866)). Documented deploy-step floor: `code_import_repo_edge=2m`, applied only after the whole-handler p99 is read off `eshu_dp_reducer_handler_duration_seconds{domain="code_import_repo_edge"}` (the replay covers only the ownership load; see #11082); this repo does not set that value — the deploy step applies it as an env override, and no manifest in this repo sets it |
 | `ESHU_REDUCER_MAX_RETRY_DELAY` | `1h` | Caps the exponential backoff term so a high attempt count cannot grow the delay unboundedly (#4450) |
 | `ESHU_REDUCER_RETRY_JITTER_FRACTION` | `0.1` | Fraction of `ESHU_REDUCER_RETRY_DELAY` used as the random jitter window added on top of the backoff term, breaking same-instant retry storms (#4450); `0` disables jitter |
-| `ESHU_REDUCER_WORKERS` | `NumCPU` NornicDB / `min(NumCPU,4)` Neo4j | Concurrent intent workers. Explicit `0` enables maintenance-only mode (#11939), skipping the `fact_work_items` claim/execute/ack loop while running maintenance side runners; requires `ESHU_REDUCER_MAINTENANCE_ENABLED=true` and neither `ESHU_REDUCER_CLAIM_DOMAIN` nor `ESHU_REDUCER_CLAIM_DOMAINS` set. |
-| `ESHU_REDUCER_BATCH_CLAIM_SIZE` | `workers` NornicDB / `workers×4 (max 64)` Neo4j | Items per claim batch |
+| `ESHU_REDUCER_WORKERS` | `min(NumCPU,4)` | Concurrent intent workers. Explicit `0` enables maintenance-only mode (#11939), skipping the `fact_work_items` claim/execute/ack loop while running maintenance side runners; requires `ESHU_REDUCER_MAINTENANCE_ENABLED=true` and neither `ESHU_REDUCER_CLAIM_DOMAIN` nor `ESHU_REDUCER_CLAIM_DOMAINS` set. |
+| `ESHU_REDUCER_BATCH_CLAIM_SIZE` | `workers×4 (max 64)` | Items per claim batch |
 | `ESHU_REDUCER_CLAIM_DOMAIN` | `""` (all domains) | Restrict claims to one `Domain`; kept for older single-lane deployments |
 | `ESHU_REDUCER_CLAIM_DOMAINS` | `""` (all domains) | Comma-separated `Domain` allowlist for a domain-specific reducer lane |
 | `ESHU_REDUCER_MAINTENANCE_ENABLED` | `true` | Disable general maintenance side runners on a domain-restricted lane (`ESHU_REDUCER_CLAIM_DOMAINS` set) without tripping the production retention guard (#10792). Disables `GenerationRetentionRunner`, `ChangedSinceLinkRunner`, `InfraInventoryReconcileRunner`, `ConfigArtifactWalkerRunner`, `GenerationLivenessRunner`, `PoisonLivenessRunner`, `GraphOrphanSweepRunner`, `CodeValueFlowStaleCleanupRunner`, `SearchVectorBuildRunner`, `SharedProjectionRunner`, `CodeCallProjectionRunner`, `RepoDependencyProjectionRunner`, `CodeReachabilityProjectionRunner`, `GraphProjectionPhaseRepairer`, `CollectorEvidenceSummaryMaintainer`, `CrossScopeCompletionRunner`, `ActivationObligationRunner`, `ProducerActivationRunner`, `RelationshipBackstopRunner`, `StatusSummaryWriter`, and the `run.go` general startup sweepers (`package_manifest_backfill`, `argocd_manifest_scope_index`, `relationship_maintenance_backstop`, `id_anchor_census`, `search_document_sweeper`, `config_state_drift_catchup_sweeper`, `stale_generation_sweeper`, `waiting_auditor`). Fails closed in production if `ESHU_REDUCER_CLAIM_DOMAINS` is empty. **Production invariant:** at least one reducer lane in production must keep `ESHU_REDUCER_MAINTENANCE_ENABLED=true`, otherwise generation retention, liveness sweep, poison recovery, and status-summary maintenance never run cluster-wide; disabling maintenance logs a startup `WARN`. |
@@ -157,7 +156,6 @@ present so a global legacy value cannot silently override a Helm lane allowlist.
 
 | Variable | Purpose |
 | --- | --- |
-| `ESHU_QUERY_PROFILE` | With ESHU_GRAPH_BACKEND=nornicdb, `local-authoritative` enables the projector drain gate |
 | `ESHU_REDUCER_EXPECTED_SOURCE_LOCAL_PROJECTORS` | Semantic-entity claims wait until this many source-local projectors have published |
 | `ESHU_REDUCER_SEMANTIC_ENTITY_CLAIM_LIMIT` | Optional cap on cross-scope semantic-entity claims; unset keeps the cap disabled |
 
@@ -250,11 +248,11 @@ never deferred, so the backlog cannot stall.
 | `ESHU_REPO_DEPENDENCY_PROJECTION_CYCLE_TIMEOUT` | `45s` |
 | `ESHU_REPO_DEPENDENCY_PROJECTION_BATCH_LIMIT` | `100` |
 | `ESHU_REPO_DEPENDENCY_PROJECTION_LEASE_OWNER` | `repo-dependency-projection-runner:<hostname>:<pid>:<boot-nonce>` |
-| `ESHU_REPO_DEPENDENCY_PROJECTION_WORKERS` | `4` on NornicDB; `1` on Neo4j |
+| `ESHU_REPO_DEPENDENCY_PROJECTION_WORKERS` | `1` |
 | `ESHU_REPO_DEPENDENCY_RETRACT_STATEMENT_TIMING` | `false` |
 
-Workers accept `1`, `2`, or `4`; invalid values fall back to the backend default
-of `4` on NornicDB or `1` on Neo4j. See the
+Workers accept `1`, `2`, or `4`; invalid values fall back to the default of `1`.
+See the
 [`internal/reducer` safety proof](../../internal/reducer/evidence-5122-repo-dependency-safety-proof.md)
 for the lock, timing, owner, and quarantine contract.
 
@@ -272,13 +270,7 @@ to the subsequent canonical upsert group, not to these retract statements.
 | `ESHU_CODE_CALL_EDGE_BATCH_SIZE` | `1000` | Code-call edge rows per graph write |
 | `ESHU_CODE_CALL_EDGE_GROUP_BATCH_SIZE` | `1` | Code-call grouped-write batch |
 | `ESHU_INHERITANCE_EDGE_GROUP_BATCH_SIZE` | `1` | Inheritance grouped-write batch |
-| `ESHU_SQL_RELATIONSHIP_EDGE_GROUP_BATCH_SIZE` | `1` | SQL relationship grouped-write batch on Neo4j; NornicDB routes SQL relationship writes through one-statement autocommit because its managed-transaction path acknowledges these writes without persisting edges (#5410) |
-
-NornicDB SQL relationship writes keep the same row batching, statement count,
-retry wrapper, backpressure permits, and worker concurrency as the grouped path.
-Only the driver transaction API changes. `MERGE` keeps duplicate delivery and
-retry idempotent, and production already used a group size of one, so the fix
-does not split a formerly atomic multi-statement SQL write.
+| `ESHU_SQL_RELATIONSHIP_EDGE_GROUP_BATCH_SIZE` | `1` | SQL relationship grouped-write batch on Neo4j |
 
 The canonical handler edge writer is also wired into the direct-emitted
 CODEOWNERS ownership domain, so `codeowners.ownership` facts can materialize
@@ -426,13 +418,11 @@ an explicit tested override case with a reason.
 | --- | --- | --- |
 | `ESHU_AWS_DELEGATED_ADMIN_ACCOUNTS` | unset (default-deny) | Comma-separated canonical 12-digit non-zero AWS account IDs authorized for delegated-admin `cloud_security_finding` admission (`delegated_admin_wiring.go`, #13074). Unset or empty quarantines all foreign-account findings as `input_invalid`; any empty or non-canonical segment fails reducer startup. |
 
-### NornicDB knobs (narrow seam)
+### Graph write timeouts
 
 | Variable | Purpose |
 | --- | --- |
-| `ESHU_CANONICAL_WRITE_TIMEOUT` | Per-write timeout for graph writes. NornicDB defaults to `30s`; Neo4j defaults to `300s` (#7471), and only an explicit non-positive duration leaves writes unbounded |
-| `ESHU_NORNICDB_CANONICAL_GROUPED_WRITES` | Enable NornicDB semantic grouped writes for conformance testing |
-| `ESHU_NORNICDB_SEMANTIC_ENTITY_LABEL_BATCH_SIZES` | Override label batch sizes for NornicDB semantic entity writes |
+| `ESHU_CANONICAL_WRITE_TIMEOUT` | Per-write timeout for Neo4j graph writes. Defaults to `300s` (#7471), and only an explicit non-positive duration leaves writes unbounded |
 
 ### Profiling
 
@@ -484,6 +474,5 @@ See [Gotchas and invariants](OPERATIONS.md#gotchas-and-invariants) for reducer r
 ## Related docs
 
 - [Service runtimes — Resolution Engine](../../../docs/public/deployment/service-runtimes.md#resolution-engine)
-- [NornicDB tuning](../../../docs/internal/nornicdb/tuning.md)
 - [Telemetry overview](../../../docs/public/reference/telemetry/index.md)
 - `go/internal/reducer/README.md`

@@ -69,8 +69,8 @@ func TestStartIDAnchorCensusDoesNotReadWhenNotApplicable(t *testing.T) {
 		cfg     idAnchorCensusConfig
 		backend runtimecfg.GraphBackend
 	}{
-		"nornicdb": {cfg, runtimecfg.GraphBackendNornicDB},
-		"disabled": {idAnchorCensusConfig{}, runtimecfg.GraphBackendNeo4j},
+		"non-neo4j": {cfg, runtimecfg.GraphBackend("other")},
+		"disabled":  {idAnchorCensusConfig{}, runtimecfg.GraphBackendNeo4j},
 	} {
 		logs := &bytes.Buffer{}
 		reader := &censusReader{}

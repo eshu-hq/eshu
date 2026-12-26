@@ -238,7 +238,6 @@ func run(
 	if adoptOnly {
 		adoptionMode = graphSchemaAdoptionRequired
 	}
-	var existingSchemaNames map[string]struct{}
 	if adoptionMode != graphSchemaAdoptionDisabled {
 		if nd.inspector == nil {
 			if adoptionMode == graphSchemaAdoptionRequired {
@@ -248,7 +247,7 @@ func run(
 				return fmt.Errorf("%s requires graph schema inspection support", graphSchemaAdoptExistingEnv)
 			}
 		} else {
-			adopted, actualNames, err := adoptExistingGraphSchema(ctx, statementTimeout, database, nd.inspector, logger, schemaApplication,
+			adopted, _, err := adoptExistingGraphSchema(ctx, statementTimeout, database, nd.inspector, logger, schemaApplication,
 				neo4jAdoptionGate(ctx, backend, keyRunner, logger, awaitSeconds))
 			if err != nil {
 				return err
@@ -259,13 +258,6 @@ func run(
 			if adoptOnly {
 				return fmt.Errorf("%s refused incomplete graph schema; graph DDL and marker were not applied", graphSchemaAdoptOnlyEnv)
 			}
-			existingSchemaNames = actualNames
-		}
-	}
-	if backend == graph.SchemaBackendNornicDB && len(existingSchemaNames) > 0 {
-		graphExecutor = &missingGraphSchemaExecutor{
-			executor:      graphExecutor,
-			existingNames: existingSchemaNames,
 		}
 	}
 	if backend == graph.SchemaBackendNeo4j {
@@ -382,8 +374,6 @@ func schemaBackendFromEnv(getenv func(string) string) (graph.SchemaBackend, erro
 	switch backend {
 	case runtimecfg.GraphBackendNeo4j:
 		return graph.SchemaBackendNeo4j, nil
-	case runtimecfg.GraphBackendNornicDB:
-		return graph.SchemaBackendNornicDB, nil
 	default:
 		return "", errors.New("unsupported graph backend for schema")
 	}

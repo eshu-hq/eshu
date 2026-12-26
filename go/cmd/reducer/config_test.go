@@ -6,7 +6,6 @@ package main
 import (
 	"bytes"
 	"log/slog"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -66,7 +65,7 @@ func TestLoadReducerWorkerCount_EnvOverride(t *testing.T) {
 			return "6"
 		}
 		return ""
-	}, runtimecfg.GraphBackendNornicDB)
+	}, runtimecfg.GraphBackendNeo4j)
 	if got != 6 {
 		t.Fatalf("got %d, want 6", got)
 	}
@@ -80,14 +79,6 @@ func TestLoadReducerWorkerCount_Neo4jDefaultCap(t *testing.T) {
 	}
 }
 
-func TestLoadReducerWorkerCount_NornicDBDefaultsToCPU(t *testing.T) {
-	t.Parallel()
-	got := loadReducerWorkerCount(func(string) string { return "" }, runtimecfg.GraphBackendNornicDB)
-	if want := expectedNornicDBReducerWorkers(); got != want {
-		t.Fatalf("got %d, want %d", got, want)
-	}
-}
-
 func TestLoadReducerWorkerCount_InvalidEnv(t *testing.T) {
 	t.Parallel()
 	got := loadReducerWorkerCount(func(k string) string {
@@ -95,9 +86,9 @@ func TestLoadReducerWorkerCount_InvalidEnv(t *testing.T) {
 			return "not-a-number"
 		}
 		return ""
-	}, runtimecfg.GraphBackendNornicDB)
-	if want := expectedNornicDBReducerWorkers(); got != want {
-		t.Fatalf("got %d, want %d for NornicDB fallback", got, want)
+	}, runtimecfg.GraphBackendNeo4j)
+	if got < 1 || got > 4 {
+		t.Fatalf("got %d, want 1-4 for Neo4j fallback", got)
 	}
 }
 
@@ -109,9 +100,9 @@ func TestRepoDependencyWorkersDoNotInheritMainReducerWorkers(t *testing.T) {
 			return "4"
 		}
 		return ""
-	}, runtimecfg.GraphBackendNornicDB)
-	if got := cfg.Workers; got != 4 {
-		t.Fatalf("repo dependency workers = %d, want proven default 4 when only %s is set", got, reducerWorkersEnv)
+	}, runtimecfg.GraphBackendNeo4j)
+	if got := cfg.Workers; got != 1 {
+		t.Fatalf("repo dependency workers = %d, want default 1 when only %s is set", got, reducerWorkersEnv)
 	}
 }
 
@@ -123,7 +114,7 @@ func TestLoadReducerBatchClaimSize_EnvOverride(t *testing.T) {
 			return "6"
 		}
 		return ""
-	}, 2, runtimecfg.GraphBackendNornicDB)
+	}, 2, runtimecfg.GraphBackendNeo4j)
 	if got != 6 {
 		t.Fatalf("got %d, want 6", got)
 	}
@@ -135,15 +126,6 @@ func TestLoadReducerBatchClaimSize_Neo4jDefault(t *testing.T) {
 	got := loadReducerBatchClaimSize(func(string) string { return "" }, 3, runtimecfg.GraphBackendNeo4j)
 	if got != 12 {
 		t.Fatalf("got %d, want 12", got)
-	}
-}
-
-func TestLoadReducerBatchClaimSize_NornicDBDefaultsToWorkerCount(t *testing.T) {
-	t.Parallel()
-
-	got := loadReducerBatchClaimSize(func(string) string { return "" }, 8, runtimecfg.GraphBackendNornicDB)
-	if got != 8 {
-		t.Fatalf("got %d, want 8", got)
 	}
 }
 
@@ -224,9 +206,9 @@ func TestLoadReducerBatchClaimSize_InvalidEnvFallsBackToBackendDefault(t *testin
 			return "nope"
 		}
 		return ""
-	}, 2, runtimecfg.GraphBackendNornicDB)
-	if got != 2 {
-		t.Fatalf("got %d, want 2 for NornicDB fallback", got)
+	}, 2, runtimecfg.GraphBackendNeo4j)
+	if got != 8 {
+		t.Fatalf("got %d, want 8 for Neo4j fallback", got)
 	}
 }
 
@@ -393,33 +375,6 @@ func TestLoadReducerClaimDomains_ReportsLegacySourceForEmptyDomain(t *testing.T)
 	}
 }
 
-func expectedNornicDBReducerWorkers() int {
-	n := runtime.GOMAXPROCS(0)
-	if n < 1 {
-		n = 1
-	}
-	return n
-}
-
-func TestLoadReducerProjectorDrainGate_NornicDBLocalAuthoritative(t *testing.T) {
-	t.Parallel()
-
-	got, err := loadReducerProjectorDrainGate(func(k string) string {
-		switch k {
-		case queryProfileEnv:
-			return string(runtimeprofile.ProfileLocalAuthoritative)
-		default:
-			return ""
-		}
-	}, runtimecfg.GraphBackendNornicDB)
-	if err != nil {
-		t.Fatalf("loadReducerProjectorDrainGate() error = %v, want nil", err)
-	}
-	if !got {
-		t.Fatal("loadReducerProjectorDrainGate() = false, want true")
-	}
-}
-
 func TestLoadReducerProjectorDrainGate_DisabledForNeo4j(t *testing.T) {
 	t.Parallel()
 
@@ -442,7 +397,7 @@ func TestLoadReducerProjectorDrainGate_DisabledForNeo4j(t *testing.T) {
 func TestLoadReducerProjectorDrainGate_DisabledWithoutLocalAuthoritativeProfile(t *testing.T) {
 	t.Parallel()
 
-	got, err := loadReducerProjectorDrainGate(func(string) string { return "" }, runtimecfg.GraphBackendNornicDB)
+	got, err := loadReducerProjectorDrainGate(func(string) string { return "" }, runtimecfg.GraphBackendNeo4j)
 	if err != nil {
 		t.Fatalf("loadReducerProjectorDrainGate() error = %v, want nil", err)
 	}
@@ -459,7 +414,7 @@ func TestLoadReducerProjectorDrainGate_InvalidProfile(t *testing.T) {
 			return "definitely-not-a-profile"
 		}
 		return ""
-	}, runtimecfg.GraphBackendNornicDB)
+	}, runtimecfg.GraphBackendNeo4j)
 	if err == nil {
 		t.Fatal("loadReducerProjectorDrainGate() error = nil, want non-nil")
 	}

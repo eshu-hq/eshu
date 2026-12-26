@@ -15,10 +15,8 @@ import (
 type BackendID string
 
 const (
-	// BackendNeo4j is the default Neo4j backend.
+	// BackendNeo4j is the canonical Neo4j backend.
 	BackendNeo4j BackendID = "neo4j"
-	// BackendNornicDB is the secondary local embedded NornicDB backend.
-	BackendNornicDB BackendID = "nornicdb"
 )
 
 // Classification describes how far a backend has progressed through the
@@ -73,11 +71,10 @@ const (
 
 // Matrix is the machine-readable backend conformance contract.
 type Matrix struct {
-	Version       string        `yaml:"version"`
-	UpdatedAt     string        `yaml:"updated_at"`
-	Owners        []string      `yaml:"owners"`
-	Backends      []Backend     `yaml:"backends"`
-	ProfileMatrix []ProfileGate `yaml:"profile_matrix"`
+	Version   string    `yaml:"version"`
+	UpdatedAt string    `yaml:"updated_at"`
+	Owners    []string  `yaml:"owners"`
+	Backends  []Backend `yaml:"backends"`
 }
 
 // Backend captures conformance status for one graph backend adapter.
@@ -173,9 +170,6 @@ func (m Matrix) Validate() error {
 	}
 	if defaults != 1 {
 		return fmt.Errorf("matrix must define exactly one default backend, got %d", defaults)
-	}
-	if err := m.validateProfileMatrix(); err != nil {
-		return err
 	}
 	return nil
 }

@@ -176,21 +176,6 @@ func TestRunFailsWhenTheIndexIsFailed(t *testing.T) {
 	}
 }
 
-// TestRunSkipsTheInfraSearchKeyOnNornicDB keeps NornicDB unchanged: no probe,
-// no backfill, no index-state read.
-func TestRunSkipsTheInfraSearchKeyOnNornicDB(t *testing.T) {
-	t.Parallel()
-
-	var events []string
-	var logs bytes.Buffer
-	if _, err := runWithGraphRunner(t, "nornicdb", &fakeGraphRunner{events: &events}, &events, &logs); err != nil {
-		t.Fatalf("run() error = %v", err)
-	}
-	if strings.Join(events, ",") != "ddl" {
-		t.Fatalf("events = %v, want only the DDL", events)
-	}
-}
-
 func markerWritten(db *fakeBootstrapDB) bool {
 	for _, exec := range db.execs {
 		if strings.Contains(exec.query, "graph_schema_applications") {

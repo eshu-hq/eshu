@@ -48,7 +48,7 @@ func TestWriteCountersAttachToSingleRecord(t *testing.T) {
 		reports: []sourcecypher.WriteCounters{{NodesCreated: 2, PropertiesSet: 3}},
 	}
 	stmt := sourcecypher.Statement{Cypher: "MERGE (n:File {path: $path})", Parameters: map[string]any{"path": "a"}}
-	if err := WrapExecutor(inner, recorder, "nornicdb").Execute(context.Background(), stmt); err != nil {
+	if err := WrapExecutor(inner, recorder, "neo4j").Execute(context.Background(), stmt); err != nil {
 		t.Fatal(err)
 	}
 	records := recorder.Records()
@@ -100,7 +100,7 @@ func TestWriteCountersSumRetrySurplusWithoutNewRecords(t *testing.T) {
 		reports: []sourcecypher.WriteCounters{{NodesCreated: 1}, {NodesCreated: 1}},
 	}
 	stmt := sourcecypher.Statement{Cypher: "MERGE (n) RETURN n"}
-	if err := WrapExecutor(inner, recorder, "nornicdb").Execute(context.Background(), stmt); err != nil {
+	if err := WrapExecutor(inner, recorder, "neo4j").Execute(context.Background(), stmt); err != nil {
 		t.Fatal(err)
 	}
 	records := recorder.Records()
@@ -116,7 +116,7 @@ func TestWriteCountersAbsentWithoutSeamReports(t *testing.T) {
 	t.Setenv("ESHU_DIFFERENTIAL_CAPTURE", "1")
 	recorder := NewDifferentialRecorder()
 	stmt := sourcecypher.Statement{Cypher: "MERGE (n) RETURN n"}
-	if err := WrapExecutor(&stubDifferentialExecutor{}, recorder, "nornicdb").Execute(context.Background(), stmt); err != nil {
+	if err := WrapExecutor(&stubDifferentialExecutor{}, recorder, "neo4j").Execute(context.Background(), stmt); err != nil {
 		t.Fatal(err)
 	}
 	records := recorder.Records()
@@ -125,15 +125,5 @@ func TestWriteCountersAbsentWithoutSeamReports(t *testing.T) {
 	}
 	if got := records[0].Counters; got != (sourcecypher.WriteCounters{}) {
 		t.Fatalf("record Counters = %+v, want zero without seam reports", got)
-	}
-}
-
-func TestCompareRecordingsIgnoresWriteCounters(t *testing.T) {
-	t.Parallel()
-	fp := DifferentialFingerprint{Statement: "MERGE (n) RETURN n", Parameters: `{}`}
-	a := []DifferentialRecord{{Backend: "nornicdb", Fingerprint: fp, Counters: sourcecypher.WriteCounters{NodesCreated: 1}}}
-	b := []DifferentialRecord{{Backend: "neo4j", Fingerprint: fp, Counters: sourcecypher.WriteCounters{NodesCreated: 7}}}
-	if diffs := CompareRecordings(a, b); len(diffs) != 0 {
-		t.Fatalf("differences = %v, want none: write counters must not move the closed slice-3 gate", diffs)
 	}
 }

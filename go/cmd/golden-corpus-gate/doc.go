@@ -46,18 +46,12 @@
 //     edges must stay lost until their defect is fixed (a surviving one fails
 //     as XPASS). Opt-in and excluded from "all": it needs the git-origin
 //     fixture the orchestrator stages.
-//   - backend-diff: the differential capture recordings from a NornicDB run
-//     and a Neo4j run agree, modulo the caller-supplied -diff-allowlist YAML
-//     (#6782). Opt-in and excluded from "all": it needs two backends' recording directories, and a run
-//     that recorded only one backend fails closed. With -diff-left2 and
-//     -diff-right2 the phase runs multi-leg quorum: only divergences
-//     reproducing across both pairings fail the gate. Execution-count
-//     divergences with agreeing results are advisory in both modes; in quorum
-//     mode, -diff-executions-advisory-max (#6941) caps the reproduced
-//     advisory total — above it, a required nornicdb_vs_neo4j_executions_ceiling
-//     finding fails the gate instead of the total growing unbounded.
+//   - statement-coverage: joins the Neo4j statement capture recordings
+//     against the checked-in statement-builders manifest (#6783). Opt-in and
+//     excluded from "all": it needs capture directories. It fails closed on an
+//     empty capture or any manifest builder never executed.
 //   - writer-coverage: a heuristic pre-filter (#7212) that reads the
-//     differential capture recordings for a statement writing a node id on a node
+//     Neo4j statement capture recordings for a statement writing a node id on a node
 //     with no uid-constrained or id-constrained label. It reports the shapes the
 //     tests in go/internal/graph/anchor cover. Opt-in and excluded from "all". It
 //     fails on an empty capture and on a capture with no id write.

@@ -9,27 +9,20 @@ import (
 	"testing"
 	"time"
 
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
-// TestProjectorCanonicalExecutorBoundsNeo4jWritesLikeNornicDB pins retry
-// parity for a timed-out projector canonical write: on both backends a
-// non-RUNS_ON group that outlives ESHU_CANONICAL_WRITE_TIMEOUT must end as a
-// retryable graph_write_timeout.
-func TestProjectorCanonicalExecutorBoundsNeo4jWritesLikeNornicDB(t *testing.T) {
+// TestProjectorCanonicalExecutorBoundsNeo4jWrites pins retry behavior for a
+// timed-out projector canonical write: a group that outlives
+// ESHU_CANONICAL_WRITE_TIMEOUT must end as a retryable graph_write_timeout.
+func TestProjectorCanonicalExecutorBoundsNeo4jWrites(t *testing.T) {
 	t.Parallel()
 
-	for _, backend := range []runtimecfg.GraphBackend{runtimecfg.GraphBackendNeo4j, runtimecfg.GraphBackendNornicDB} {
-		t.Run(string(backend), func(t *testing.T) {
-			t.Parallel()
-			getenv := timeoutGetenv("20ms")
-			executor := projectorCanonicalExecutorForGraphBackend(
-				blockingNeo4jTimeoutExecutor{}, backend, projectorNornicDBConfigForTest(t, getenv), getenv, nil, nil, nil,
-			)
-			requireRetryableGraphWriteTimeout(t, runBoundedCanonicalGroup(t, executor))
-		})
-	}
+	getenv := timeoutGetenv("20ms")
+	executor := projectorCanonicalExecutorForGraphBackend(
+		blockingNeo4jTimeoutExecutor{}, getenv, nil, nil, nil,
+	)
+	requireRetryableGraphWriteTimeout(t, runBoundedCanonicalGroup(t, executor))
 }
 
 // TestProjectorCanonicalExecutorBoundsUnsetNeo4jByDefault pins that an unset
@@ -42,7 +35,7 @@ func TestProjectorCanonicalExecutorBoundsUnsetNeo4jByDefault(t *testing.T) {
 		t.Helper()
 		getenv := timeoutGetenv(raw)
 		return projectorCanonicalExecutorForGraphBackend(
-			blockingNeo4jTimeoutExecutor{}, runtimecfg.GraphBackendNeo4j, projectorNornicDBConfigForTest(t, getenv), getenv, nil, nil, nil,
+			blockingNeo4jTimeoutExecutor{}, getenv, nil, nil, nil,
 		)
 	}
 	t.Run("unset wraps with default", func(t *testing.T) {

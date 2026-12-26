@@ -67,41 +67,28 @@ func TestLiveBackendConformance(t *testing.T) {
 		}
 	}()
 
-	// The write corpus carries backend-dialect cases (the semantic Module
-	// writes), built from the production writer this backend runs.
-	writeCorpus, err := WriteCorpusFor(BackendID(backend))
+	writeCorpus, err := WriteCorpusFor(BackendNeo4j)
 	if err != nil {
 		t.Fatalf("build %s write corpus: %v", backend, err)
 	}
 	for attempt := 1; attempt <= liveWriteAttempts; attempt++ {
 		attemptCtx, attemptCancel := context.WithTimeout(ctx, liveWriteAttemptTimeout)
-		if backend == runtimecfg.GraphBackendNornicDB {
-			if _, err := RunPhaseWriteCorpus(attemptCtx, executor, writeCorpus); err != nil {
-				attemptCancel()
-				t.Fatalf("run %s live write corpus attempt %d: %v", backend, attempt, err)
-			}
-		} else {
-			if _, err := RunWriteCorpus(attemptCtx, executor, writeCorpus); err != nil {
-				attemptCancel()
-				t.Fatalf("run %s live write corpus attempt %d: %v", backend, attempt, err)
-			}
+		if _, err := RunWriteCorpus(attemptCtx, executor, writeCorpus); err != nil {
+			attemptCancel()
+			t.Fatalf("run %s live write corpus attempt %d: %v", backend, attempt, err)
 		}
 		attemptCancel()
 	}
 
 	readCtx, readCancel := context.WithTimeout(ctx, liveReadTimeout)
 	defer readCancel()
-	report, err := RunReadCorpusFor(readCtx, executor, BackendID(backend), DefaultReadCorpus())
+	report, err := RunReadCorpus(readCtx, executor, DefaultReadCorpus())
 	if err != nil {
 		t.Fatalf("run %s live read corpus: %v", backend, err)
 	}
 	// One line per case, so a reader can see which cases actually ran on this
 	// backend rather than inferring it from a pass.
 	for _, result := range report.Results {
-		if result.Divergence != "" {
-			t.Logf("read case passed: %s (%d rows, pinned divergence %s)", result.Name, result.Rows, result.Divergence)
-			continue
-		}
 		t.Logf("read case passed: %s (%d rows)", result.Name, result.Rows)
 	}
 }
@@ -229,12 +216,6 @@ func (e liveCypherExecutor) ExecuteGroup(ctx context.Context, stmts []sourcecyph
 		return fmt.Errorf("execute write group: %w", err)
 	}
 	return nil
-}
-
-// ExecutePhaseGroup preserves the phase-group conformance surface used by the
-// NornicDB canonical write path.
-func (e liveCypherExecutor) ExecutePhaseGroup(ctx context.Context, stmts []sourcecypher.Statement) error {
-	return e.ExecuteGroup(ctx, stmts)
 }
 
 // cleanupLiveCorpus removes only nodes created by WriteCorpusFor, keeping

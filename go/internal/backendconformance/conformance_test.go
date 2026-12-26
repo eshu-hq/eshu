@@ -233,22 +233,6 @@ func TestDefaultReadCorpusVerifiesCanonicalFileEntityContainment(t *testing.T) {
 	}
 }
 
-func TestDefaultWriteCorpusRunsPhaseGroupedCanonicalCases(t *testing.T) {
-	t.Parallel()
-
-	executor := &recordingPhaseCypherExecutor{}
-	report, err := RunPhaseWriteCorpus(context.Background(), executor, DefaultWriteCorpus())
-	if err != nil {
-		t.Fatalf("RunPhaseWriteCorpus() error = %v", err)
-	}
-	if got, want := len(report.Results), len(DefaultWriteCorpus()); got != want {
-		t.Fatalf("result count = %d, want %d", got, want)
-	}
-	if got, want := executor.phaseCalls, len(DefaultWriteCorpus()); got != want {
-		t.Fatalf("phase call count = %d, want %d", got, want)
-	}
-}
-
 func TestWriteCorpusRequiresGroupedExecutorWhenCaseRequiresAtomicVisibility(t *testing.T) {
 	t.Parallel()
 
@@ -347,14 +331,4 @@ type executeOnlyRecorder struct{}
 
 func (executeOnlyRecorder) Execute(context.Context, sourcecypher.Statement) error {
 	return nil
-}
-
-type recordingPhaseCypherExecutor struct {
-	phaseCalls int
-	err        error
-}
-
-func (e *recordingPhaseCypherExecutor) ExecutePhaseGroup(context.Context, []sourcecypher.Statement) error {
-	e.phaseCalls++
-	return e.err
 }

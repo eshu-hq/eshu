@@ -8,10 +8,18 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/eshu-hq/eshu/go/internal/graph/capture"
+	"github.com/eshu-hq/eshu/go/internal/graphbackpressure"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+// canonicalWriteTimeoutEnv names the env var controlling Neo4j canonical write
+// timeouts.
+const canonicalWriteTimeoutEnv = "ESHU_CANONICAL_WRITE_TIMEOUT"
 
 // unboundedNeo4jWriteTimeoutEvent names the startup WARN logged when Neo4j
 // graph writes run without a transaction timeout.
@@ -24,6 +32,36 @@ const unboundedNeo4jWriteTimeoutEvent = "graph.write_timeout.unbounded"
 // the reference-corpus measurement is NOT_CHECKED on this machine. An
 // explicit non-positive duration keeps the deliberate unbounded opt-out.
 const defaultNeo4jCanonicalWriteTimeout = 300 * time.Second
+
+// bootstrapCanonicalTransactionTimeout returns the server-side transaction
+// timeout for bootstrap-index Neo4j graph writes.
+func bootstrapCanonicalTransactionTimeout(getenv func(string) string) time.Duration {
+	return neo4jCanonicalWriteTimeout(getenv)
+}
+
+// bootstrapCanonicalExecutorForGraphBackend wraps the raw Neo4j executor with
+// retry, instrumentation, write timeout, backpressure gate, and statement
+// capture (when enabled).
+func bootstrapCanonicalExecutorForGraphBackend(
+	rawExecutor sourcecypher.Executor,
+	getenv func(string) string,
+	tracer trace.Tracer,
+	instruments *telemetry.Instruments,
+	gate *sourcecypher.BackpressureGate,
+	captureSession *capture.Session,
+) (sourcecypher.Executor, error) {
+	instrumented := &sourcecypher.InstrumentedExecutor{
+		Inner: &sourcecypher.RetryingExecutor{
+			Inner:       rawExecutor,
+			MaxRetries:  3,
+			Instruments: instruments,
+		},
+		Tracer:      tracer,
+		Instruments: instruments,
+	}
+	bounded := boundNeo4jWrites(instrumented, bootstrapCanonicalTransactionTimeout(getenv))
+	return captureSession.Writer(graphbackpressure.WrapExecutorWithGate(bounded, gate)), nil
+}
 
 // neo4jCanonicalWriteTimeout returns the server-side transaction timeout for
 // Neo4j graph writes. A configured positive ESHU_CANONICAL_WRITE_TIMEOUT wins;
@@ -48,19 +86,18 @@ func neo4jCanonicalWriteTimeout(getenv func(string) string) time.Duration {
 	return parsed
 }
 
-// warnUnboundedNeo4jWriteTimeout logs one structured WARN when the graph
-// backend is Neo4j and the effective ESHU_CANONICAL_WRITE_TIMEOUT is zero,
-// which under the #7471 default happens only when the operator explicitly
-// opts out with a non-positive duration. In that state Neo4j writes have no
-// transaction timeout, so a hung write can outlive the lease that admitted
-// it; the WARN makes that visible to an operator at startup. NornicDB always
-// has a timeout and never warns.
+// warnUnboundedNeo4jWriteTimeout logs one structured WARN when the effective
+// ESHU_CANONICAL_WRITE_TIMEOUT is zero, which under the #7471 default happens
+// only when the operator explicitly opts out with a non-positive duration. In
+// that state Neo4j writes have no transaction timeout, so a hung write can
+// outlive the lease that admitted it; the WARN makes that visible to an
+// operator at startup.
 func warnUnboundedNeo4jWriteTimeout(
 	logger *slog.Logger,
 	graphBackend runtimecfg.GraphBackend,
 	getenv func(string) string,
 ) {
-	if logger == nil || graphBackend == runtimecfg.GraphBackendNornicDB || neo4jCanonicalWriteTimeout(getenv) > 0 {
+	if logger == nil || neo4jCanonicalWriteTimeout(getenv) > 0 {
 		return
 	}
 	logger.Warn(
@@ -71,13 +108,13 @@ func warnUnboundedNeo4jWriteTimeout(
 	)
 }
 
-// boundNeo4jWrites wraps a Neo4j graph-write executor in the TimeoutExecutor
-// NornicDB already uses on this path. Its client deadline fires at the
-// configured timeout, just before the server terminates the transaction, so a
-// write that outlives ESHU_CANONICAL_WRITE_TIMEOUT ends as a retryable
-// graph_write_timeout that requeues, not a terminal dead letter. The wrapper
-// forwards Execute, ExecuteGroup, and ExecuteProbe. A zero timeout (explicit
-// unbounded opt-out) returns inner unchanged.
+// boundNeo4jWrites wraps a Neo4j graph-write executor in TimeoutExecutor. Its
+// client deadline fires at the configured timeout, just before the server
+// terminates the transaction, so a write that outlives
+// ESHU_CANONICAL_WRITE_TIMEOUT ends as a retryable graph_write_timeout that
+// requeues, not a terminal dead letter. The wrapper forwards Execute,
+// ExecuteGroup, and ExecuteProbe. A zero timeout (explicit unbounded opt-out)
+// returns inner unchanged.
 func boundNeo4jWrites(inner sourcecypher.Executor, timeout time.Duration) sourcecypher.Executor {
 	if timeout <= 0 {
 		return inner

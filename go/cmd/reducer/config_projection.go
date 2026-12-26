@@ -84,6 +84,20 @@ func loadCodeCallProjectionConfig(getenv func(string) string) projection.RunnerC
 	}
 }
 
+const defaultRepoDependencyGraphQuiescenceBudget = 30 * time.Second
+
+func repoDependencyGraphQuiescenceBudget(getenv func(string) string) time.Duration {
+	raw := strings.TrimSpace(getenv(canonicalWriteTimeoutEnv))
+	if raw == "" {
+		return defaultRepoDependencyGraphQuiescenceBudget
+	}
+	parsed, err := time.ParseDuration(raw)
+	if err != nil || parsed <= 0 {
+		return defaultRepoDependencyGraphQuiescenceBudget
+	}
+	return parsed
+}
+
 func loadRepoDependencyProjectionConfig(
 	getenv func(string) string,
 	graphBackend runtimecfg.GraphBackend,
@@ -97,13 +111,13 @@ func loadRepoDependencyProjectionConfig(
 		PollInterval:          loadDurationOrDefault(getenv, repoDependencyProjectionPollIntervalEnv, defaultRepoDependencyProjectionPollInterval),
 		LeaseTTL:              loadDurationOrDefault(getenv, repoDependencyProjectionLeaseTTLEnv, defaultRepoDependencyProjectionLeaseTTL),
 		CycleTimeout:          loadDurationOrDefault(getenv, repoDependencyProjectionCycleTimeoutEnv, defaultRepoDependencyProjectionCycleTimeout),
-		GraphQuiescenceBudget: nornicDBCanonicalWriteTimeout(getenv),
+		GraphQuiescenceBudget: repoDependencyGraphQuiescenceBudget(getenv),
 		BatchLimit:            loadPositiveIntOrDefault(getenv, repoDependencyProjectionBatchLimitEnv, defaultRepoDependencyProjectionBatchLimit),
 		Workers:               loadRepoDependencyProjectionWorkers(getenv, graphBackend),
 	}
 }
 
-func loadRepoDependencyProjectionWorkers(getenv func(string) string, graphBackend runtimecfg.GraphBackend) int {
+func loadRepoDependencyProjectionWorkers(getenv func(string) string, _ runtimecfg.GraphBackend) int {
 	switch strings.TrimSpace(getenv(repoDependencyProjectionWorkersEnv)) {
 	case "1":
 		return 1
@@ -112,9 +126,6 @@ func loadRepoDependencyProjectionWorkers(getenv func(string) string, graphBacken
 	case "4":
 		return 4
 	default:
-		if graphBackend == runtimecfg.GraphBackendNornicDB {
-			return 4
-		}
 		return 1
 	}
 }

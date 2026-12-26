@@ -13,10 +13,8 @@ import (
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	phasegroup "github.com/eshu-hq/eshu/go/internal/storage/cypher/phase/group"
-	storagenornicdb "github.com/eshu-hq/eshu/go/internal/storage/nornicdb"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -25,7 +23,6 @@ type ingesterNeo4jExecutor struct {
 	DatabaseName           string
 	TxTimeout              time.Duration
 	ProfileGroupStatements bool
-	ProfileFileGroups      bool
 	Logger                 *slog.Logger
 	Instruments            *telemetry.Instruments
 }
@@ -81,28 +78,7 @@ func (e ingesterNeo4jExecutor) ExecuteGroup(ctx context.Context, stmts []sourcec
 		_ = session.Close(ctx)
 	}()
 
-	var probe *fileGroupProbe
-	if e.ProfileFileGroups {
-		probe = newFileGroupProbe(e.Logger, stmts)
-	}
 	rawCounts, err := session.ExecuteWrite(ctx, func(tx neo4jdriver.ManagedTransaction) (any, error) {
-		if probe != nil {
-			return probe.runAttempt(ctx, stmts, func(ctx context.Context, stmt sourcecypher.Statement) (fileResultConsumer, error) {
-				result, runErr := tx.Run(ctx, stmt.Cypher, stmt.Parameters)
-				if runErr != nil {
-					return nil, runErr
-				}
-				retirement := sourcecypher.CollectRetirementReport(ctx, stmt.Cypher, result)
-				return func(ctx context.Context) (fileResult, error) {
-					summary, consumeErr := result.Consume(ctx)
-					if consumeErr != nil {
-						return fileResult{}, consumeErr
-					}
-					sourcecypher.ReportRetirementWriteCounts(ctx, stmt.Cypher, stmt.Parameters, sourcecypher.WriteCountersFromSummary(summary.Counters()), retirement)
-					return ingesterStatementRetractionCounts(stmt, summary), nil
-				}, nil
-			})
-		}
 		counts := make([]sourcecypher.StatementRetractionCounts, 0, len(stmts))
 		err := phasegroup.ExecuteProfiledStatementGroup(ctx, stmts, func(ctx context.Context, stmt sourcecypher.Statement) error {
 			result, runErr := tx.Run(ctx, stmt.Cypher, stmt.Parameters)
@@ -125,9 +101,6 @@ func (e ingesterNeo4jExecutor) ExecuteGroup(ctx context.Context, stmts []sourcec
 		}
 		return counts, nil
 	}, e.transactionConfigurers()...)
-	if probe != nil {
-		probe.finish(ctx, err)
-	}
 	if err != nil {
 		return err
 	}
@@ -149,81 +122,13 @@ func ingesterStatementRetractionCounts(
 	}
 }
 
-// DrainWriteResult carries the result rows and graph-driver delete counters from
-// one bounded drain step. The counters feed reconciliation-drift telemetry in
-// executeDrainLoop; they match the counters that Execute/ExecuteGroup capture via
-// ResultSummary.Counters() on the non-drain path.
-type DrainWriteResult = storagenornicdb.DrainWriteResult
-
-// retractDrainReader executes a bounded drain step (RunWrite) in a write
-// session, returning the collected records and graph-driver delete counters.
-// It is implemented by ingesterNeo4jExecutor and used by
-// nornicDBPhaseGroupExecutor to drive the drain loop for unbounded
-// full-refresh DETACH DELETE statements on NornicDB. The bounded existence
-// probe that precedes a bare-label drain dispatches separately through
-// ingesterNeo4jExecutor.ExecuteProbe (sourcecypher.ProbeExecutor, #6852), not
-// through this seam.
-type retractDrainReader = storagenornicdb.DrainReader
-
-// RunWrite opens a write session, runs the supplied Cypher with the supplied
-// parameters, collects all result records and the graph-driver delete counters,
-// and returns them. It is used by the bounded drain loop in
-// nornicDBPhaseGroupExecutor to read the __drained counter and accumulate
-// NodesDeleted/RelationshipsDeleted for reconciliation-drift telemetry.
-func (e ingesterNeo4jExecutor) RunWrite(ctx context.Context, cypher string, params map[string]any) (DrainWriteResult, error) {
-	if e.Driver == nil {
-		return DrainWriteResult{}, fmt.Errorf("neo4j driver is required")
-	}
-
-	session := e.Driver.NewSession(ctx, neo4jdriver.SessionConfig{
-		AccessMode:   neo4jdriver.AccessModeWrite,
-		DatabaseName: e.DatabaseName,
-	})
-	defer func() {
-		_ = session.Close(ctx)
-	}()
-
-	result, err := session.Run(ctx, cypher, params, e.transactionConfigurers()...)
-	if err != nil {
-		return DrainWriteResult{}, err
-	}
-
-	var rows []map[string]any
-	for result.Next(ctx) {
-		record := result.Record()
-		row := make(map[string]any, len(record.Keys))
-		for _, key := range record.Keys {
-			val, _ := record.Get(key)
-			row[key] = val
-		}
-		rows = append(rows, row)
-	}
-	if err := result.Err(); err != nil {
-		return DrainWriteResult{}, err
-	}
-	summary, err := result.Consume(ctx)
-	if err != nil {
-		return DrainWriteResult{}, err
-	}
-	return DrainWriteResult{
-		Rows:                 rows,
-		NodesDeleted:         int64(summary.Counters().NodesDeleted()),
-		RelationshipsDeleted: int64(summary.Counters().RelationshipsDeleted()),
-	}, nil
-}
-
 // ExecuteProbe implements sourcecypher.ProbeExecutor (#6852): it runs stmt as
 // a read-only existence check and reports whether it matched at least one
 // row. AccessModeWrite for a read-only statement is deliberate, mirroring
 // go/cmd/reducer/neo4j_wiring.go's QueryCypherExists: the probe guards a
 // following DELETE decision, so it must observe the same leader-routed graph
 // state a write session would rather than risk a lagging-follower false
-// negative on a routed deployment. This is the seam
-// nornicdb.PhaseGroupExecutor.executeDrainLoop dispatches the bounded
-// bare-label retract existence probe through via PhaseGroupExecutor.Inner,
-// replacing the former DrainReader.RunProbe method, which bypassed
-// InstrumentedExecutor and so emitted neither a neo4j.execute_probe span nor
-// a Neo4jQueryDuration{operation=probe} point (#6822 follow-up).
+// negative on a routed deployment.
 func (e ingesterNeo4jExecutor) ExecuteProbe(ctx context.Context, stmt sourcecypher.Statement) (bool, error) {
 	if e.Driver == nil {
 		return false, fmt.Errorf("neo4j driver is required")
@@ -296,13 +201,10 @@ func (e ingesterNeo4jExecutor) transactionConfigurers() []func(*neo4jdriver.Tran
 	return []func(*neo4jdriver.TransactionConfig){neo4jdriver.WithTxTimeout(e.TxTimeout)}
 }
 
-// canonicalTransactionTimeout returns the server-side transaction timeout for graph writes.
-// NornicDB keeps its ESHU_CANONICAL_WRITE_TIMEOUT default; Neo4j falls back
-// to its 300s default (issue #7471) unless the variable is explicitly configured.
-func canonicalTransactionTimeout(graphBackend runtimecfg.GraphBackend, getenv func(string) string) time.Duration {
-	if graphBackend == runtimecfg.GraphBackendNornicDB {
-		return nornicDBCanonicalWriteTimeout(getenv)
-	}
+// canonicalTransactionTimeout returns the server-side transaction timeout for
+// Neo4j graph writes, falling back to the 300s default (issue #7471) unless
+// ESHU_CANONICAL_WRITE_TIMEOUT is explicitly configured.
+func canonicalTransactionTimeout(getenv func(string) string) time.Duration {
 	return neo4jCanonicalWriteTimeout(getenv)
 }
 
@@ -316,27 +218,6 @@ func neo4jProfileGroupStatements(getenv func(string) string) (bool, error) {
 		return false, fmt.Errorf("parse ESHU_NEO4J_PROFILE_GROUP_STATEMENTS=%q: %w", raw, err)
 	}
 	return enabled, nil
-}
-
-func ingesterGroupProfileOptions(
-	backend runtimecfg.GraphBackend,
-	getenv func(string) string,
-) (bool, bool, error) {
-	group, err := neo4jProfileGroupStatements(getenv)
-	if err != nil {
-		return false, false, err
-	}
-	if backend != runtimecfg.GraphBackendNornicDB {
-		return group, false, nil
-	}
-	file, err := fileGroupTimingEnabled(getenv)
-	if err != nil {
-		return false, false, err
-	}
-	if group && file {
-		return false, false, fmt.Errorf("%s and ESHU_NEO4J_PROFILE_GROUP_STATEMENTS cannot both be enabled", fileGroupTimingEnv)
-	}
-	return group, file, nil
 }
 
 type ingesterNeo4jDriverCloser struct {

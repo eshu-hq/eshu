@@ -346,10 +346,9 @@ func TestWrapBoundsConcurrency(t *testing.T) {
 }
 
 // TestWrapExecuteOnlyInnerDoesNotExposeGroup is the end-to-end regression for
-// issue #3652 P1: when inner is ExecuteOnlyExecutor
-// (ESHU_NORNICDB_CANONICAL_GROUPED_WRITES=false), Wrap must return a value that
-// does NOT implement GroupExecutor so WriteSemanticEntities falls through to
-// sequential execution.
+// issue #3652 P1: when inner is ExecuteOnlyExecutor, Wrap must return a value
+// that does NOT implement GroupExecutor so WriteSemanticEntities falls through
+// to sequential execution.
 func TestWrapExecuteOnlyInnerDoesNotExposeGroup(t *testing.T) {
 	t.Parallel()
 

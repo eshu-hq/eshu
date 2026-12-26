@@ -6,13 +6,9 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
-	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,24 +16,8 @@ import (
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/capture"
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
-
-func TestNornicDBTuningDocSemanticDefaultsMatchCode(t *testing.T) {
-	t.Parallel()
-
-	doc := readNornicDBTuningDoc(t)
-	gotDefault, ok := markdownTableDefault(doc, nornicDBSemanticEntityLabelBatchEnv)
-	if !ok {
-		t.Fatalf("nornicdb tuning doc missing %s", nornicDBSemanticEntityLabelBatchEnv)
-	}
-	wantDefault := formatSemanticLabelSizes(defaultNornicDBSemanticEntityLabelBatchSizes(0))
-	if gotDefault != wantDefault {
-		t.Fatalf("doc default for %s = %q, want %q", nornicDBSemanticEntityLabelBatchEnv, gotDefault, wantDefault)
-	}
-}
 
 // fakeNeo4jSession records cypher calls for assertion. probeFound/probeErr
 // script QueryCypherExists (#5998 rationale retract probe guard); probeCalls
@@ -82,59 +62,6 @@ func (s *fakeNeo4jSession) RunCypherGroup(ctx context.Context, stmts []sourcecyp
 func (s *fakeNeo4jSession) QueryCypherExists(_ context.Context, cypher string, params map[string]any) (bool, error) {
 	s.probeCalls = append(s.probeCalls, fakeCypherCall{Cypher: cypher, Parameters: params})
 	return s.probeFound, s.probeErr
-}
-
-func readNornicDBTuningDoc(t *testing.T) string {
-	t.Helper()
-
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller() failed")
-	}
-	docPath := filepath.Join(filepath.Dir(filename), "..", "..", "..", "docs", "internal", "nornicdb", "tuning.md")
-	contents, err := os.ReadFile(docPath)
-	if err != nil {
-		t.Fatalf("read nornicdb tuning doc: %v", err)
-	}
-	return string(contents)
-}
-
-func markdownTableDefault(markdown string, envName string) (string, bool) {
-	prefix := "| `" + envName + "` |"
-	for _, line := range strings.Split(markdown, "\n") {
-		if !strings.HasPrefix(line, prefix) {
-			continue
-		}
-		cells := strings.Split(line, "|")
-		if len(cells) < 4 {
-			return "", false
-		}
-		return normalizeMarkdownDefault(cells[2]), true
-	}
-	return "", false
-}
-
-func normalizeMarkdownDefault(defaultCell string) string {
-	return strings.ReplaceAll(strings.TrimSpace(defaultCell), "`", "")
-}
-
-func formatSemanticLabelSizes(labelSizes map[string]int) string {
-	labels := make([]string, 0, len(labelSizes))
-	for label := range labelSizes {
-		labels = append(labels, label)
-	}
-	slices.Sort(labels)
-
-	var builder strings.Builder
-	for i, label := range labels {
-		if i > 0 {
-			builder.WriteByte(',')
-		}
-		builder.WriteString(label)
-		builder.WriteByte('=')
-		fmt.Fprint(&builder, labelSizes[label])
-	}
-	return builder.String()
 }
 
 func TestReducerNeo4jExecutorExecutesStatement(t *testing.T) {
@@ -283,46 +210,19 @@ func (contextBlockingReducerExecutor) ExecuteGroup(ctx context.Context, _ []sour
 func TestSemanticEntityExecutorForGraphBackendKeepsNeo4jGroupedExecutor(t *testing.T) {
 	t.Parallel()
 
-	executor := semanticEntityExecutorForGraphBackend(&groupCapableReducerExecutor{}, runtimecfg.GraphBackendNeo4j, 0, false)
+	executor := semanticEntityExecutorForGraphBackend(&groupCapableReducerExecutor{}, 0)
 	if _, ok := executor.(sourcecypher.GroupExecutor); !ok {
 		t.Fatal("Neo4j semantic entity executor does not implement GroupExecutor")
-	}
-}
-
-func TestSemanticEntityExecutorForGraphBackendHidesGroupExecutorForNornicDB(t *testing.T) {
-	t.Parallel()
-
-	inner := &groupCapableReducerExecutor{}
-	executor := semanticEntityExecutorForGraphBackend(inner, runtimecfg.GraphBackendNornicDB, 0, false)
-	if _, ok := executor.(sourcecypher.GroupExecutor); ok {
-		t.Fatal("NornicDB semantic entity executor implements GroupExecutor, want execute-only surface")
-	}
-}
-
-func TestSemanticEntityExecutorForGraphBackendPreservesGroupedWritesForConformance(t *testing.T) {
-	t.Parallel()
-
-	inner := &groupCapableReducerExecutor{}
-	executor := semanticEntityExecutorForGraphBackend(inner, runtimecfg.GraphBackendNornicDB, 0, true)
-	ge, ok := executor.(sourcecypher.GroupExecutor)
-	if !ok {
-		t.Fatal("NornicDB semantic entity executor does not implement GroupExecutor when conformance grouped writes are enabled")
-	}
-	if err := ge.ExecuteGroup(context.Background(), []sourcecypher.Statement{{Cypher: "RETURN 1"}}); err != nil {
-		t.Fatalf("ExecuteGroup() error = %v, want nil", err)
-	}
-	if got, want := inner.groupCalls, 1; got != want {
-		t.Fatalf("inner groupCalls = %d, want %d", got, want)
 	}
 }
 
 func TestSemanticEntityExecutorForGraphBackendTimesOutGroupedWrites(t *testing.T) {
 	t.Parallel()
 
-	executor := semanticEntityExecutorForGraphBackend(contextBlockingReducerExecutor{}, runtimecfg.GraphBackendNornicDB, 10*time.Millisecond, true)
+	executor := semanticEntityExecutorForGraphBackend(contextBlockingReducerExecutor{}, 10*time.Millisecond)
 	ge, ok := executor.(sourcecypher.GroupExecutor)
 	if !ok {
-		t.Fatal("NornicDB grouped semantic entity executor does not implement GroupExecutor")
+		t.Fatal("Neo4j grouped semantic entity executor does not implement GroupExecutor")
 	}
 	err := ge.ExecuteGroup(context.Background(), []sourcecypher.Statement{{Cypher: "RETURN 1"}})
 	if !errors.Is(err, context.DeadlineExceeded) {
@@ -466,49 +366,6 @@ func extractFuncBody(source, signature string) (string, bool) {
 	return rest[:end], true
 }
 
-func TestNornicDBSemanticObservedExecutorLogsStatementDuration(t *testing.T) {
-	logs := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
-		return slog.NewJSONHandler(w, nil)
-	})
-
-	inner := &recordingReducerStatementExecutor{}
-	executor := nornicDBSemanticObservedExecutor{inner: inner}
-
-	err := executor.Execute(context.Background(), sourcecypher.Statement{
-		Operation: sourcecypher.OperationCanonicalUpsert,
-		Cypher:    "MERGE (n:Module {uid: $id})",
-		Parameters: map[string]any{
-			"rows": []map[string]any{
-				{"entity_id": "module-1"},
-				{"entity_id": "module-2"},
-			},
-			sourcecypher.StatementMetadataEntityLabelKey: "Module",
-			sourcecypher.StatementMetadataSummaryKey:     "semantic label=Module rows=2",
-		},
-	})
-	if err != nil {
-		t.Fatalf("Execute() error = %v", err)
-	}
-	if got, want := len(inner.calls), 1; got != want {
-		t.Fatalf("inner calls = %d, want %d", got, want)
-	}
-	logText := logs.String()
-	for _, want := range []string{
-		"nornicdb semantic statement completed",
-		"graph_backend",
-		"nornicdb",
-		"label",
-		"Module",
-		"rows",
-		"2",
-		"semantic label=Module rows=2",
-	} {
-		if !strings.Contains(logText, want) {
-			t.Fatalf("semantic statement log missing %q:\n%s", want, logText)
-		}
-	}
-}
-
 func openTestCaptureSession(t *testing.T, backend string) (*capture.Session, string) {
 	t.Helper()
 	t.Setenv("ESHU_DIFFERENTIAL_CAPTURE", "1")
@@ -535,7 +392,7 @@ func openTestCaptureSession(t *testing.T, backend string) (*capture.Session, str
 }
 
 func TestReducerCypherExecutorCapturesStatements(t *testing.T) {
-	session, dir := openTestCaptureSession(t, "nornicdb")
+	session, dir := openTestCaptureSession(t, "neo4j")
 	executor := newReducerCypherExecutor(&fakeNeo4jSession{}, nil, session)
 
 	if err := executor.ExecuteCypher(context.Background(), "MERGE (w:Workload {id: $workload_id})", map[string]any{"workload_id": "workload:my-api"}); err != nil {
@@ -545,8 +402,8 @@ func TestReducerCypherExecutorCapturesStatements(t *testing.T) {
 	if err != nil {
 		t.Fatalf("capture.LoadDir() error = %v", err)
 	}
-	if len(byBackend["nornicdb"]) != 1 {
-		t.Fatalf("captured nornicdb records = %d, want 1", len(byBackend["nornicdb"]))
+	if len(byBackend["neo4j"]) != 1 {
+		t.Fatalf("captured neo4j records = %d, want 1", len(byBackend["neo4j"]))
 	}
 }
 
@@ -558,7 +415,7 @@ func TestReducerCypherExecutorCapturesStatements(t *testing.T) {
 // seam must update this pin, not silently change the count.
 func TestReducerCypherExecutorRecordsEachRetryAttempt(t *testing.T) {
 	// No t.Parallel: openTestCaptureSession uses t.Setenv.
-	session, dir := openTestCaptureSession(t, "nornicdb")
+	session, dir := openTestCaptureSession(t, "neo4j")
 	runner := &fakeNeo4jSession{
 		errs: []error{
 			errors.New("Neo4jError: Neo.TransientError.Transaction.DeadlockDetected (deadlock cycle)"),
@@ -574,9 +431,9 @@ func TestReducerCypherExecutorRecordsEachRetryAttempt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("capture.LoadDir() error = %v", err)
 	}
-	records := byBackend["nornicdb"]
+	records := byBackend["neo4j"]
 	if len(records) != 2 {
-		t.Fatalf("captured nornicdb records = %d, want 2 (one per attempt)", len(records))
+		t.Fatalf("captured neo4j records = %d, want 2 (one per attempt)", len(records))
 	}
 	if records[0].Fingerprint != records[1].Fingerprint {
 		t.Fatalf("attempt fingerprints differ: %+v vs %+v", records[0].Fingerprint, records[1].Fingerprint)
@@ -602,7 +459,7 @@ func (fakeCaptureReader) RunSingle(context.Context, string, map[string]any) (map
 }
 
 func TestApplyReducerCaptureDecoratesBothSeams(t *testing.T) {
-	session, dir := openTestCaptureSession(t, "nornicdb")
+	session, dir := openTestCaptureSession(t, "neo4j")
 	exec, reader := applyReducerCapture(session, newReducerNeo4jExecutor(&fakeNeo4jSession{}, nil), fakeCaptureReader{})
 
 	if err := exec.Execute(context.Background(), sourcecypher.Statement{Cypher: "MERGE (w:Workload)"}); err != nil {
@@ -615,13 +472,13 @@ func TestApplyReducerCaptureDecoratesBothSeams(t *testing.T) {
 	if err != nil {
 		t.Fatalf("capture.LoadDir() error = %v", err)
 	}
-	if len(byBackend["nornicdb"]) != 2 {
-		t.Fatalf("captured nornicdb records = %d, want 2 (one write, one read)", len(byBackend["nornicdb"]))
+	if len(byBackend["neo4j"]) != 2 {
+		t.Fatalf("captured neo4j records = %d, want 2 (one write, one read)", len(byBackend["neo4j"]))
 	}
 }
 
 func TestReducerNeo4jDriverCloserClosesCaptureSession(t *testing.T) {
-	session, _ := openTestCaptureSession(t, "nornicdb")
+	session, _ := openTestCaptureSession(t, "neo4j")
 	closer := reducerNeo4jDriverCloser{captureSession: session}
 	if err := closer.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)

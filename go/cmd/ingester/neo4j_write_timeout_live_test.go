@@ -14,7 +14,6 @@ import (
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -55,7 +54,7 @@ func TestLiveNeo4jIngesterCanonicalWriteTimeoutRequeues(t *testing.T) {
 		}
 		return ""
 	}
-	writeTimeout := canonicalTransactionTimeout(runtimecfg.GraphBackendNeo4j, getenv)
+	writeTimeout := canonicalTransactionTimeout(getenv)
 	raw := ingesterNeo4jExecutor{Driver: driver, TxTimeout: writeTimeout}
 	setup := ingesterNeo4jExecutor{Driver: driver}
 
@@ -86,16 +85,7 @@ func TestLiveNeo4jIngesterCanonicalWriteTimeoutRequeues(t *testing.T) {
 
 	executor := canonicalExecutorForGraphBackend(
 		raw,
-		runtimecfg.GraphBackendNeo4j,
 		writeTimeout,
-		false,
-		defaultNornicDBPhaseGroupStatements,
-		defaultNornicDBFilePhaseStatements,
-		defaultNornicDBStructuralEdgePhaseStatements,
-		defaultNornicDBEntityPhaseStatements,
-		nil,
-		0,
-		defaultNornicDBCanonicalRetractBatchSize,
 		nil,
 		nil,
 		nil,

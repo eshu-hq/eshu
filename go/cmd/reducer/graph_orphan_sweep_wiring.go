@@ -279,7 +279,7 @@ func repositoryRetirementGraphDepsFor(
 		return graphadapter.Deps{}, nil
 	}
 	semanticWriter, err := semanticEntityWriterForGraphBackend(
-		semanticExecutor, neo4jBatchSize(getenv), graphBackend, getenv, nil)
+		semanticExecutor, neo4jBatchSize(getenv), nil)
 	if err != nil {
 		return graphadapter.Deps{}, fmt.Errorf("build retirement semantic entity writer: %w", err)
 	}

@@ -34,11 +34,10 @@ var ErrRecordingTooLarge = errors.New("differential recording exceeds byte cap")
 // never by phase.
 const capturePhaseEnvVar = "ESHU_DIFFERENTIAL_CAPTURE_PHASE"
 
-// knownBackends is the closed pair the diff understands. A recording
-// labeled anything else is a mislabeled run, and loading it onto either
-// side of the diff would compare the wrong backends, so [LoadDir] rejects
-// it instead of guessing.
-var knownBackends = map[string]bool{"nornicdb": true, "neo4j": true}
+// knownBackends is the closed set of supported backends. A recording labeled
+// anything else is a mislabeled run, so [OpenDirWithMaxBytes] and [LoadDir]
+// reject it instead of guessing.
+var knownBackends = map[string]bool{"neo4j": true}
 
 // storedRecord is one JSONL line: the capture phase plus the statement
 // record. The backend travels inside the record (set by the capture

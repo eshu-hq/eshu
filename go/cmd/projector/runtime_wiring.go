@@ -28,7 +28,6 @@ import (
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/infra/search"
-	storagenornicdb "github.com/eshu-hq/eshu/go/internal/storage/nornicdb"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/crossplane"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
@@ -39,9 +38,8 @@ import (
 )
 
 const (
-	projectorConnectionTimeout           = 10 * time.Second
-	defaultNornicDBCanonicalWriteTimeout = storagenornicdb.DefaultCanonicalWriteTimeout
-	canonicalWriteTimeoutEnv             = "ESHU_CANONICAL_WRITE_TIMEOUT"
+	projectorConnectionTimeout = 10 * time.Second
+	canonicalWriteTimeoutEnv   = "ESHU_CANONICAL_WRITE_TIMEOUT"
 )
 
 // buildCrossplaneRedriveSweeper constructs the Crossplane cross-scope
@@ -263,19 +261,12 @@ func openProjectorCanonicalWriter(
 	if err != nil {
 		return nil, nil, err
 	}
-	// Differential capture (#6782 slice 3) opens before any datastore so a
+	// Statement capture (#6783, #7212) opens before any datastore so a
 	// half-configured capture fails closed with nothing to leak: the flag
 	// without a directory errors here instead of running uncaptured.
 	captureSession, err := capture.Open(getenv, "projector")
 	if err != nil {
 		return nil, nil, fmt.Errorf("open differential capture: %w", err)
-	}
-	nornicDBConfig := projectorNornicDBConfig{}
-	if graphBackend == runtimecfg.GraphBackendNornicDB {
-		nornicDBConfig, err = loadProjectorNornicDBConfig(getenv)
-		if err != nil {
-			return nil, nil, err
-		}
 	}
 	// Re-checks the applied graph schema marker while this process runs, so a
 	// schema application recorded underneath an already-started projector stops
@@ -293,18 +284,11 @@ func openProjectorCanonicalWriter(
 	rawExecutor := projectorNeo4jExecutor{
 		Driver:       driver,
 		DatabaseName: cfg.DatabaseName,
-		TxTimeout:    projectorCanonicalTransactionTimeout(graphBackend, getenv),
+		TxTimeout:    projectorCanonicalTransactionTimeout(getenv),
 		Instruments:  instruments,
-	}
-	if nornicDBConfig.GroupedWritesRequested {
-		slog.Warn("NornicDB canonical grouped writes requested; committing per dependency phase — whole-materialization atomic is unsupported on NornicDB (#4027)",
-			"graph_backend", string(graphBackend),
-			"env_var", projectorNornicDBCanonicalGroupedWritesEnv)
 	}
 	executor := projectorCanonicalExecutorForGraphBackend(
 		rawExecutor,
-		graphBackend,
-		nornicDBConfig,
 		getenv,
 		tracer,
 		instruments,
@@ -324,7 +308,6 @@ func openProjectorCanonicalWriter(
 		database,
 		instruments,
 	)
-	writer = configureProjectorCanonicalWriter(writer, graphBackend, nornicDBConfig)
 
 	return writer,
 		projectorNeo4jDriverCloser{Driver: driver, captureSession: captureSession},
@@ -359,8 +342,7 @@ func decorateProjectorCanonicalWriter(
 }
 
 // newProjectorCanonicalNodeWriter builds the canonical writer with the #7245
-// infra search key dialect resolved from the configured graph backend: Neo4j
-// writes the key, NornicDB keeps its statements byte for byte.
+// infra search key dialect resolved from the configured graph backend.
 func newProjectorCanonicalNodeWriter(
 	executor sourcecypher.Executor,
 	graphBackend runtimecfg.GraphBackend,
@@ -377,9 +359,7 @@ func newProjectorCanonicalNodeWriter(
 // projectorRetiredRepositoryObserver invalidates the
 // deployable_unit_correlation reopen fingerprints of every repository the
 // path-conflict retirement deleted (#8316), so the next maintenance pass
-// re-opens the items that lost edges with the retired node. On NornicDB the
-// bare retirement reports no id and the observer never fires; the gap
-// reconciliation covers those losses.
+// re-opens the items that lost edges with the retired node.
 func projectorRetiredRepositoryObserver(database postgres.SQLDB) sourcecypher.RetiredRepositoryObserver {
 	fingerprints := postgres.NewRelationshipStore(database)
 	return func(ctx context.Context, repoIDs []string) error {
@@ -388,29 +368,10 @@ func projectorRetiredRepositoryObserver(database postgres.SQLDB) sourcecypher.Re
 	}
 }
 
-func projectorNornicDBCanonicalWriteTimeout(getenv func(string) string) time.Duration {
-	raw := strings.TrimSpace(getenv(canonicalWriteTimeoutEnv))
-	if raw == "" {
-		return defaultNornicDBCanonicalWriteTimeout
-	}
-	parsed, err := time.ParseDuration(raw)
-	if err != nil || parsed <= 0 {
-		return defaultNornicDBCanonicalWriteTimeout
-	}
-	return parsed
-}
-
 // projectorCanonicalTransactionTimeout returns the server-side transaction
-// timeout for projector graph writes. NornicDB keeps its
-// ESHU_CANONICAL_WRITE_TIMEOUT default; Neo4j falls back to its 300s default
-// (issue #7471) unless the variable is explicitly configured.
-func projectorCanonicalTransactionTimeout(
-	graphBackend runtimecfg.GraphBackend,
-	getenv func(string) string,
-) time.Duration {
-	if graphBackend == runtimecfg.GraphBackendNornicDB {
-		return projectorNornicDBCanonicalWriteTimeout(getenv)
-	}
+// timeout for projector graph writes, falling back to the 300s default
+// (issue #7471) unless ESHU_CANONICAL_WRITE_TIMEOUT is explicitly configured.
+func projectorCanonicalTransactionTimeout(getenv func(string) string) time.Duration {
 	return neo4jCanonicalWriteTimeout(getenv)
 }
 

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/capture"
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
@@ -44,11 +43,9 @@ func openTestCaptureSession(t *testing.T, backend string) (*capture.Session, str
 // in the recordings directory labeled with the backend.
 func TestProjectorCanonicalExecutorCapturesStatements(t *testing.T) {
 	getenv := func(string) string { return "" }
-	session, dir := openTestCaptureSession(t, "nornicdb")
+	session, dir := openTestCaptureSession(t, "neo4j")
 	executor := projectorCanonicalExecutorForGraphBackend(
 		&projectorRetryRecordingExecutor{},
-		runtimecfg.GraphBackendNornicDB,
-		projectorNornicDBConfigForTest(t, getenv),
 		getenv,
 		nil,
 		nil,
@@ -67,8 +64,8 @@ func TestProjectorCanonicalExecutorCapturesStatements(t *testing.T) {
 	if err != nil {
 		t.Fatalf("capture.LoadDir() error = %v", err)
 	}
-	if len(byBackend["nornicdb"]) != 1 {
-		t.Fatalf("captured nornicdb records = %d, want 1", len(byBackend["nornicdb"]))
+	if len(byBackend["neo4j"]) != 1 {
+		t.Fatalf("captured neo4j records = %d, want 1", len(byBackend["neo4j"]))
 	}
 }
 

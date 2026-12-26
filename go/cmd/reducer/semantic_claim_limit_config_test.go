@@ -42,7 +42,7 @@ func TestLoadReducerExpectedSourceLocalProjectorsIgnoresInvalidValues(t *testing
 func TestLoadReducerSemanticEntityClaimLimitDefaultsDisabledForNornicDB(t *testing.T) {
 	t.Parallel()
 
-	got := loadReducerSemanticEntityClaimLimit(func(string) string { return "" }, runtimecfg.GraphBackendNornicDB)
+	got := loadReducerSemanticEntityClaimLimit(func(string) string { return "" }, runtimecfg.GraphBackendNeo4j)
 	if got != 0 {
 		t.Fatalf("loadReducerSemanticEntityClaimLimit() = %d, want 0", got)
 	}
@@ -65,7 +65,7 @@ func TestLoadReducerSemanticEntityClaimLimitReadsOverride(t *testing.T) {
 			return "4"
 		}
 		return ""
-	}, runtimecfg.GraphBackendNornicDB)
+	}, runtimecfg.GraphBackendNeo4j)
 	if got != 4 {
 		t.Fatalf("loadReducerSemanticEntityClaimLimit() = %d, want 4", got)
 	}
@@ -80,7 +80,7 @@ func TestLoadReducerSemanticEntityClaimLimitIgnoresInvalidOverride(t *testing.T)
 				return raw
 			}
 			return ""
-		}, runtimecfg.GraphBackendNornicDB)
+		}, runtimecfg.GraphBackendNeo4j)
 		if got != 0 {
 			t.Fatalf("loadReducerSemanticEntityClaimLimit(%q) = %d, want 0", raw, got)
 		}

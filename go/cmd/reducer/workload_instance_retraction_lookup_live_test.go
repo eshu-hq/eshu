@@ -1,58 +1,22 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
-// Live answer-truth proof for issue #6786 shape X9: the trigger is an UNWIND
-// variable name that equals a RETURN alias, with a MATCH in between.
-// neo4jWorkloadInstanceRetractionLookup.ListWorkloadInstances ran
+// Live answer-truth proof for neo4jWorkloadInstanceRetractionLookup.ListWorkloadInstances
+// against a real Neo4j container (#6786).
 //
-//	UNWIND $repo_ids AS repo_id
-//	MATCH (i:WorkloadInstance {repo_id: repo_id})
-//	WHERE i.evidence_source = $evidence_source
-//	RETURN DISTINCT i.repo_id AS repo_id, i.id AS instance_id
-//
-// On NornicDB v1.3.3 the first RETURN column comes back named after the
-// FIRST UNWIND value (e.g. the literal key "'r1'") instead of "repo_id", so
-// query.StringVal(row, "repo_id") reads "" and ListWorkloadInstances' own
-// empty-field guard drops every row. The reducer's instance-retraction pass
-// (WorkloadMaterializationHandler.Handle ->
-// reducer.ReconcileWorkloadInstanceRetraction ->
-// lookup.ListWorkloadInstances, internal/reducer/workload_materialization_handler.go
-// and internal/reducer/workload_instance_retraction.go) then sees zero
-// existing instances for every repository in the current materialization
-// pass and never retracts a stale WorkloadInstance node superseded by
-// #5473's environment-alias canonicalization -- the exact node
-// WorkloadMaterializer.RetractInstances (proven live by
-// TestBoltWorkloadInstanceRetractRespectsDeleteTimeOwnershipPredicate in
-// workload_instance_retraction_live_test.go, which drives the DELETE side
-// only and never exercises this lookup) is supposed to delete.
-//
-// Neo4j evaluates the same statement correctly (the RETURN alias always
-// wins there), so this is NornicDB-only.
-//
-// Run against isolated containers on the pinned images:
-//
-//	docker run -d --name eshu-6786-fix2-nornic -p 127.0.0.1:27900:7687 \
-//	  -e NORNICDB_NO_AUTH=true -e NORNICDB_ASYNC_WRITES_ENABLED=false \
-//	  -e NORNICDB_EMBEDDING_ENABLED=false -e NORNICDB_HEIMDALL_ENABLED=false \
-//	  -e NORNICDB_SEARCH_BM25_ENABLED=false -e NORNICDB_SEARCH_VECTOR_ENABLED=false \
-//	  -e NORNICDB_QDRANT_GRPC_ENABLED=false -e NORNICDB_PERSIST_SEARCH_INDEXES=false \
-//	  ghcr.io/eshu-hq/nornicdb-amd64-cpu:v1.5.2-hotfix@sha256:ece888de07a150a353f8fbf4755bb92f1126b3878828b81b964fcefaec956ac5
-//	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:27900 ESHU_LIVE_GRAPH_BACKEND=nornicdb \
-//	  go test ./cmd/reducer -tags live_nornicdb_answer_truth \
-//	  -run TestLiveWorkloadInstanceRetractionLookupAnswerTruth -count=1 -v
+// Run against an isolated Neo4j container:
 //
 //	docker run -d --name eshu-6786-fix2-neo4j -p 127.0.0.1:27910:7687 \
 //	  -e NEO4J_AUTH=none neo4j:2026-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f
-//	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:27910 ESHU_LIVE_GRAPH_BACKEND=neo4j \
-//	  go test ./cmd/reducer -tags live_nornicdb_answer_truth \
+//	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:27910 \
+//	  go test ./cmd/reducer -tags live_neo4j_answer_truth \
 //	  -run TestLiveWorkloadInstanceRetractionLookupAnswerTruth -count=1 -v
 package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -83,17 +47,9 @@ func TestLiveWorkloadInstanceRetractionLookupAnswerTruth(t *testing.T) {
 	if uri == "" {
 		t.Fatal("ESHU_NEO4J_URI is required")
 	}
-	backend := strings.TrimSpace(strings.ToLower(os.Getenv("ESHU_LIVE_GRAPH_BACKEND")))
-	if backend == "" {
-		t.Fatal("ESHU_LIVE_GRAPH_BACKEND is required (nornicdb|neo4j)")
-	}
 	database := strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_DATABASE"))
 	if database == "" {
-		if backend == "nornicdb" {
-			database = "nornic"
-		} else {
-			database = "neo4j"
-		}
+		database = "neo4j"
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -111,11 +67,7 @@ func TestLiveWorkloadInstanceRetractionLookupAnswerTruth(t *testing.T) {
 	writer.write(ctx, t, x9Cleanup)
 	defer writer.write(context.Background(), t, x9Cleanup)
 
-	schemaBackend := eshugraph.SchemaBackendNeo4j
-	if backend == "nornicdb" {
-		schemaBackend = eshugraph.SchemaBackendNornicDB
-	}
-	if err := eshugraph.EnsureSchemaWithBackend(ctx, writer, nil, schemaBackend); err != nil {
+	if err := eshugraph.EnsureSchemaWithBackend(ctx, writer, nil, eshugraph.SchemaBackendNeo4j); err != nil {
 		t.Fatalf("apply schema: %v", err)
 	}
 
@@ -204,26 +156,6 @@ func (w x9LiveWriter) ExecuteCypher(ctx context.Context, stmt eshugraph.CypherSt
 		_, err = result.Consume(ctx)
 		return err
 	})
-}
-
-// QueryBackendVersion implements eshugraph.BackendVersionQuerier against the
-// live backend, so the NornicDB retraction proof passes the #11535 version
-// gate before the production schema applies.
-func (w x9LiveWriter) QueryBackendVersion(ctx context.Context) (string, error) {
-	session := w.driver.NewSession(ctx, neo4jdriver.SessionConfig{AccessMode: neo4jdriver.AccessModeRead, DatabaseName: w.database})
-	defer func() { _ = session.Close(ctx) }()
-	result, err := session.Run(ctx, eshugraph.NornicDBBackendVersionCypher, nil)
-	if err != nil {
-		return "", fmt.Errorf("query nornicdb backend version: %w", err)
-	}
-	records, err := result.Collect(ctx)
-	if err != nil {
-		return "", fmt.Errorf("collect nornicdb backend version: %w", err)
-	}
-	if len(records) == 0 || len(records[0].Values) == 0 {
-		return "", fmt.Errorf("nornicdb backend version: dbms.components() returned no rows")
-	}
-	return eshugraph.NornicDBComponentVersionFromCell(records[0].Values[0])
 }
 
 func (w x9LiveWriter) write(ctx context.Context, t *testing.T, cypher string) {

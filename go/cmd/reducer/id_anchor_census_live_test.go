@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 // Live proof of the reducer's id-anchor census wiring on a real Neo4j (#7212):
 // the production startIDAnchorCensus path, with the raw session runner the
@@ -12,7 +12,7 @@
 //	docker compose -p eshu-7212-live -f docker-compose.live-backend-neo4j.yml up -d --wait
 //	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:7687 ESHU_LIVE_GRAPH_BACKEND=neo4j \
 //	  ESHU_LIVE_GRAPH_DATABASE=neo4j go test ./cmd/reducer \
-//	  -tags live_nornicdb_answer_truth -run TestLiveIDAnchorCensusStartup -count=1 -v
+//	  -tags live_neo4j_answer_truth -run TestLiveIDAnchorCensusStartup -count=1 -v
 package main
 
 import (

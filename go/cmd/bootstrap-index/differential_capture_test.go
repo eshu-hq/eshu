@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/graph/capture"
-	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
@@ -53,7 +52,6 @@ func TestBootstrapCanonicalExecutorCapturesStatements(t *testing.T) {
 	session, dir := openTestCaptureSession(t, "neo4j")
 	executor, err := bootstrapCanonicalExecutorForGraphBackend(
 		fakeCaptureExecutor{},
-		runtimecfg.GraphBackendNeo4j,
 		func(string) string { return "" },
 		nil,
 		nil,

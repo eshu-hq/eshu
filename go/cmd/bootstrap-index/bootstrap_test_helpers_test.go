@@ -41,7 +41,7 @@ func (f *fakeBootstrapDB) ExecContext(context.Context, string, ...any) (sql.Resu
 }
 
 func (f *fakeBootstrapDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
-	app := graph.MustSchemaApplicationForBackend(graph.SchemaBackendNornicDB)
+	app := graph.MustSchemaApplicationForBackend(graph.SchemaBackendNeo4j)
 	return &fakeBootstrapRows{
 		rows: [][]any{{app.Fingerprint, []byte(`[]`)}},
 	}, nil

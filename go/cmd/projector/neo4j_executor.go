@@ -3,10 +3,7 @@
 
 package main
 
-// The Neo4j adapter behind the projector's canonical writer. Neo4j is
-// compatibility only -- NornicDB is the default canonical graph backend -- so
-// this adapter is kept out of runtime_wiring.go, which wires the backend the
-// projector actually runs on.
+// The Neo4j adapter behind the projector's canonical writer.
 
 import (
 	"context"
@@ -18,7 +15,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/graph/capture"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	storagenornicdb "github.com/eshu-hq/eshu/go/internal/storage/nornicdb"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -101,54 +97,6 @@ func (e projectorNeo4jExecutor) Execute(ctx context.Context, statement sourcecyp
 		sourcecypher.ReportRetirementWriteCounts(ctx, statement.Cypher, statement.Parameters, sourcecypher.WriteCountersFromSummary(summary.Counters()), retirement)
 	}
 	return err
-}
-
-func (e projectorNeo4jExecutor) RunWrite(
-	ctx context.Context,
-	cypher string,
-	parameters map[string]any,
-) (storagenornicdb.DrainWriteResult, error) {
-	if e.Driver == nil {
-		return storagenornicdb.DrainWriteResult{}, fmt.Errorf("neo4j driver is required")
-	}
-	session := e.Driver.NewSession(ctx, neo4jdriver.SessionConfig{
-		AccessMode:   neo4jdriver.AccessModeWrite,
-		DatabaseName: e.DatabaseName,
-	})
-	defer func() {
-		_ = session.Close(ctx)
-	}()
-
-	result, err := session.Run(ctx, cypher, parameters, e.transactionConfigurers()...)
-	if err != nil {
-		return storagenornicdb.DrainWriteResult{}, err
-	}
-	rows := make([]map[string]any, 0)
-	for result.Next(ctx) {
-		record := result.Record()
-		row := make(map[string]any, len(record.Keys))
-		for _, key := range record.Keys {
-			value, _ := record.Get(key)
-			row[key] = value
-		}
-		rows = append(rows, row)
-	}
-	if err := result.Err(); err != nil {
-		return storagenornicdb.DrainWriteResult{}, err
-	}
-	summary, err := result.Consume(ctx)
-	if err != nil {
-		return storagenornicdb.DrainWriteResult{}, err
-	}
-	// No ReportWriteCounts here: RunWrite serves the drain reader, whose
-	// rewritten bounded cypher never matches the recorder's statement
-	// fingerprint, so entries would join nowhere. Drain iterations that
-	// run through Execute report at that seam instead.
-	return storagenornicdb.DrainWriteResult{
-		Rows:                 rows,
-		NodesDeleted:         int64(summary.Counters().NodesDeleted()),
-		RelationshipsDeleted: int64(summary.Counters().RelationshipsDeleted()),
-	}, nil
 }
 
 func (e projectorNeo4jExecutor) transactionConfigurers() []func(*neo4jdriver.TransactionConfig) {

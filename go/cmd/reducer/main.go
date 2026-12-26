@@ -161,10 +161,6 @@ func buildReducerServiceWithLSNReader(
 	serviceMaterializationWriter := serviceMaterializationWriterFor(database)
 	serviceDocumentationEvidenceLoader := serviceDocumentationEvidenceLoaderFor(database)
 	serviceIncidentEvidenceLoader := serviceIncidentEvidenceLoaderFor(database)
-	nornicDBGroupedWrites, err := resolveNornicDBGroupedWrites(getenv, graphBackend, logger)
-	if err != nil {
-		return reducer.Service{}, err
-	}
 
 	graphChain, err := buildReducerGraphWriteChain(neo4jExec, cypherExec, getenv, instruments, logger)
 	if err != nil {
@@ -177,7 +173,6 @@ func buildReducerServiceWithLSNReader(
 	leaseExpiryBarrier := graphChain.barrier
 
 	edgeWriterForHandlers := newHandlerEdgeWriter(neo4jExec, neo4jBatchSize(getenv), instruments, logger, inheritanceEdgeGroupBatchSize, sqlRelationshipEdgeGroupBatchSize)
-	edgeWriterForHandlers.SQLRelationshipSequentialWrites = graphBackend == runtimecfg.GraphBackendNornicDB
 	graphWriters := newReducerCanonicalGraphWriters(neo4jExec, graphReader, neo4jBatchSize(getenv), database, instruments, searchKey)
 	secretsIAMGraphWriter, err := secretsIAMGraphProjectionWriter(getenv, neo4jExec, neo4jBatchSize(getenv), logger)
 	if err != nil {
@@ -279,11 +274,9 @@ func buildReducerServiceWithLSNReader(
 	// boundSemanticEntityExecutor.
 	semanticEntityExecutor := graphWriteGate.boundSemanticEntityExecutor(
 		rawNeo4jExec,
-		graphBackend,
-		reducerTransactionTimeout(graphBackend, getenv),
-		nornicDBGroupedWrites,
+		reducerTransactionTimeout(getenv),
 	)
-	semanticEntityWriter, err := semanticEntityWriterForGraphBackend(semanticEntityExecutor, neo4jBatchSize(getenv), graphBackend, getenv, postgres.NewGenerationFreshnessCheck(database))
+	semanticEntityWriter, err := semanticEntityWriterForGraphBackend(semanticEntityExecutor, neo4jBatchSize(getenv), postgres.NewGenerationFreshnessCheck(database))
 	if err != nil {
 		return reducer.Service{}, err
 	}
@@ -586,7 +579,6 @@ func buildReducerServiceWithLSNReader(
 	edgeWriter := newSharedProjectionEdgeWriter(neo4jExec, neo4jBatchSize(getenv),
 		instruments, logger, graphReader, codeCallEdgeBatchSize, codeCallEdgeGroupBatchSize,
 		inheritanceEdgeGroupBatchSize, sqlRelationshipEdgeGroupBatchSize)
-	edgeWriter.SQLRelationshipSequentialWrites = graphBackend == runtimecfg.GraphBackendNornicDB
 	edgeWriter.RepoDependencyRetractStatementTiming = repoDependencyRetractStatementTiming
 
 	reducerGraphDrain := reducerGraphDrainFor(projectorDrainGate, database)

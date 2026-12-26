@@ -45,7 +45,7 @@ func TestRunsOnPairIsolationLive(t *testing.T) {
 	if err := driver.VerifyConnectivity(ctx); err != nil {
 		t.Fatalf("verify Bolt connectivity: %v", err)
 	}
-	runner := neo4jSessionRunner{Driver: driver, DatabaseName: "nornic", TxTimeout: 30 * time.Second}
+	runner := neo4jSessionRunner{Driver: driver, DatabaseName: "neo4j", TxTimeout: 30 * time.Second}
 
 	for _, tc := range []struct {
 		name  string

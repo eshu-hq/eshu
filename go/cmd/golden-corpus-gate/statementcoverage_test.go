@@ -110,9 +110,9 @@ func runStatementCoveragePhase(t *testing.T, manifest, dirs string) error {
 	}, os.Getenv, &stdout, &stderr)
 }
 
-// The statement-coverage phase is opt-in like backend-diff: an explicit
-// -phase=statement-coverage runs it, but -phase=all must not, since it
-// needs capture directories no existing B-7 invocation provides.
+// The statement-coverage phase is opt-in: an explicit -phase=statement-coverage
+// runs it, but -phase=all must not, since it needs capture directories no
+// existing B-7 invocation provides.
 func TestStatementCoveragePhaseSetOptIn(t *testing.T) {
 	if !phaseSet("statement-coverage")["statement-coverage"] {
 		t.Errorf("phaseSet(statement-coverage) does not include statement-coverage")
@@ -124,25 +124,24 @@ func TestStatementCoveragePhaseSetOptIn(t *testing.T) {
 
 func TestRunStatementCoverageClean(t *testing.T) {
 	manifest := writeCoverageManifest(t)
-	nornicdb := writeCoverageDir(t, "nornicdb", true)
-	neo4j := writeCoverageDir(t, "neo4j", true)
-	if err := runStatementCoveragePhase(t, manifest, nornicdb+","+neo4j); err != nil {
+	leg1 := writeCoverageDir(t, "neo4j", true)
+	leg2 := writeCoverageDir(t, "neo4j", true)
+	if err := runStatementCoveragePhase(t, manifest, leg1+","+leg2); err != nil {
 		t.Errorf("covered manifest failed the gate: %v", err)
 	}
 }
 
 func TestRunStatementCoverageNeverExecuted(t *testing.T) {
 	manifest := writeCoverageManifest(t)
-	nornicdb := writeCoverageDir(t, "nornicdb", false)
-	neo4j := writeCoverageDir(t, "neo4j", false)
-	if err := runStatementCoveragePhase(t, manifest, nornicdb+","+neo4j); err == nil {
+	leg1 := writeCoverageDir(t, "neo4j", false)
+	leg2 := writeCoverageDir(t, "neo4j", false)
+	if err := runStatementCoveragePhase(t, manifest, leg1+","+leg2); err == nil {
 		t.Errorf("unexecuted builder passed the gate")
 	}
 }
 
-// Neo4j-only enforcement (#6783 retarget): the gate joins only the Neo4j
-// gated runs, with no NornicDB recordings present. A covered manifest passes
-// the neo4j-only invocation and an unexecuted builder fails it.
+// Neo4j-only enforcement (#6783): the gate joins the Neo4j gated runs. A
+// covered manifest passes and an unexecuted builder fails.
 func TestRunStatementCoverageNeo4jOnly(t *testing.T) {
 	manifest := writeCoverageManifest(t)
 	neo4j := writeCoverageDir(t, "neo4j", true)

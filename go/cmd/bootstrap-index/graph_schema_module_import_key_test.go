@@ -29,9 +29,6 @@ func (f *orderedSchemaDB) ExecContext(ctx context.Context, query string, args ..
 // orderedSchemaExecutor records the DDL statements as one "ddl" event.
 type orderedSchemaExecutor struct {
 	events *[]string
-	// version is the self-reported backend version the fake answers with.
-	// NornicDB applies refuse without it (fail closed).
-	version string
 }
 
 func (e orderedSchemaExecutor) ExecuteCypher(context.Context, graph.CypherStatement) error {
@@ -39,16 +36,6 @@ func (e orderedSchemaExecutor) ExecuteCypher(context.Context, graph.CypherStatem
 		*e.events = append(*e.events, "ddl")
 	}
 	return nil
-}
-
-// QueryBackendVersion implements graph.BackendVersionQuerier for schema-gate
-// tests. An empty version fails the gate closed, like an executor that
-// cannot report one.
-func (e orderedSchemaExecutor) QueryBackendVersion(_ context.Context) (string, error) {
-	if e.version == "" {
-		return "", errors.New("orderedSchemaExecutor has no backend version configured")
-	}
-	return e.version, nil
 }
 
 // fakeModuleCheckReader answers the Module import_key and Repository
@@ -101,7 +88,7 @@ func ensureSchemaWithModuleCheck(t *testing.T, backend graph.SchemaBackend, read
 		func(context.Context, func(string) string) (bootstrapGraphSchema, error) {
 			return bootstrapGraphSchema{
 				backend:  backend,
-				executor: orderedSchemaExecutor{events: events, version: "NornicDB v1.5.2-hotfix"},
+				executor: orderedSchemaExecutor{events: events},
 				reader:   reader,
 				close:    func() error { return nil },
 			}, nil
@@ -247,24 +234,5 @@ func TestEnsureBootstrapGraphSchemaFailsClosedWhenTheModuleCheckCannotRun(t *tes
 	}
 	if database.marked {
 		t.Fatal("marker written with no Module check")
-	}
-}
-
-// TestEnsureBootstrapGraphSchemaSkipsTheModuleCheckOnNornicDB proves the check
-// follows the migration's Neo4j-only scope: NornicDB is not supported for
-// deployment and has no populated-store migration to point at.
-func TestEnsureBootstrapGraphSchemaSkipsTheModuleCheckOnNornicDB(t *testing.T) {
-	t.Parallel()
-
-	var events []string
-	database, err := ensureSchemaWithModuleCheck(t, graph.SchemaBackendNornicDB, nil, &events)
-	if err != nil {
-		t.Fatalf("ensureBootstrapGraphSchemaWithOpener() error = %v", err)
-	}
-	if !database.marked {
-		t.Fatal("NornicDB marker not written")
-	}
-	if got := strings.Join(events, ","); got != "ddl,mark" {
-		t.Fatalf("events = %s, want ddl,mark", got)
 	}
 }

@@ -118,15 +118,9 @@ store. Commit failures before projector work exists are surfaced through
 `/admin/replay-collector-generations` after the commit failure is fixed.
 
 The projector service runs in the same process and drains the projector queue
-filled by the collector. Worker count defaults to `min(NumCPU, 8)`; on
-`local_authoritative` + NornicDB it defaults to the developer or host CPU count
-so the local authoritative path matches the production-proven concurrency
-profile. The NornicDB phase-group executor keeps canonical retractions outside
-matching upsert groups so slow cleanup and normal entity writes are timed and
-reported as separate phases. Directory and file writes remain separate bounded
-phases, while entity containment is folded into row-scoped entity upserts by
-default for NornicDB after high-cardinality Java proof runs showed the older
-file-scoped shape over-fragmented canonical writes.
+filled by the collector. Worker count defaults to `min(NumCPU, 8)` unless
+configured with `ESHU_PROJECTOR_WORKERS`. Canonical Neo4j writes fold entity
+containment into row-scoped batched entity upserts.
 
 The embedded projector queue's retry policy is loaded via
 `runtimecfg.LoadRetryPolicyConfig(getenv, "PROJECTOR")` (same stage prefix the
@@ -139,11 +133,6 @@ many work items failing at the same instant do not reconverge on one
 `visible_at` and self-reinforce into a retry storm (#4450);
 `eshu_dp_projector_retry_surge_total` tracks the scheduled-retry rate by
 `failure_class`.
-
-Positive list-seeded canonical retract statements are split into 25-key chunks
-inside the NornicDB phase-group executor before execution. Negative `NOT IN`
-cleanup statements stay intact because splitting a keep-list would make each
-chunk delete valid current files from other chunks.
 
 ## Exported surface
 
@@ -158,7 +147,7 @@ telemetry, Postgres, or graph setup begins.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | ESHU_POSTGRES_DSN | required | Postgres connection string |
-| ESHU_GRAPH_BACKEND | neo4j | neo4j (default) or nornicdb |
+| ESHU_GRAPH_BACKEND | neo4j | neo4j (canonical graph backend) |
 | NEO4J_URI | required | Bolt URI |
 | NEO4J_USERNAME | required | Bolt auth username |
 | NEO4J_PASSWORD | required | Bolt auth password |
@@ -166,7 +155,7 @@ telemetry, Postgres, or graph setup begins.
 | ESHU_PARSE_WORKERS | min(NumCPU,8) | Concurrent file-parse workers per snapshot |
 | ESHU_LARGE_REPO_FILE_THRESHOLD | 1000 | File-count threshold for large-repo semaphore |
 | ESHU_LARGE_REPO_MAX_CONCURRENT | 2 | Max concurrent large-repo snapshots |
-| ESHU_PROJECTOR_WORKERS | min(NumCPU,8); local_authoritative NornicDB: NumCPU | Projector worker count |
+| ESHU_PROJECTOR_WORKERS | min(NumCPU,8) | Projector worker count |
 | ESHU_REDUCER_ADMISSION_HIGH_WATER_MARK | 10000; set 0 to disable | Reducer queue depth threshold where ingester source-local projection defers new reducer intent enqueues |
 | ESHU_REDUCER_ADMISSION_RETRYING_HIGH_WATER_MARK | 500; set 0 to disable | Graph-write backpressure: defers reducer intent enqueues once the count of reducer rows retrying with `failure_class=graph_write_timeout` reaches this value. Scoped to the graph-write-timeout class so readiness-not-ready retry backlogs (`secrets_iam_endpoint_not_ready` and other `*_n` classes) never false-throttle admission |
 | ESHU_REDUCER_ADMISSION_RETRYING_LOW_WATER_MARK | 100 | Hysteresis floor; admission resumes only after the graph-write-timeout retrying depth falls below this value. Must be less than the retrying high-water mark |
@@ -174,13 +163,8 @@ telemetry, Postgres, or graph setup begins.
 | ESHU_REDUCER_ADMISSION_MAX_WAIT | 5m; set 0 to disable | Claim-scoped bound on one reducer admission wait. On expiry the enqueue fails (attempt++) so another worker can pick the item up instead of parking under renewing heartbeats (#10485) |
 | ESHU_LARGE_GEN_THRESHOLD | 10000 | Fact-count threshold for large-generation semaphore |
 | ESHU_LARGE_GEN_MAX_CONCURRENT | 2 | Max concurrent large-generation projections |
-| ESHU_CANONICAL_WRITE_TIMEOUT | 30s (NornicDB); 300s (Neo4j) | Graph write timeout. Neo4j falls back to the 300s default when unset or invalid (#7471); only an explicit non-positive duration leaves writes unbounded. |
+| ESHU_CANONICAL_WRITE_TIMEOUT | 300s | Neo4j graph write timeout. Falls back to the 300s default when unset or invalid (#7471); only an explicit non-positive duration leaves writes unbounded. |
 | ESHU_NEO4J_PROFILE_GROUP_STATEMENTS | false | Opt-in Neo4j grouped-write statement attempt logs for performance diagnostics |
-| ESHU_NORNICDB_CANONICAL_GROUPED_WRITES | false | Conformance toggle; on NornicDB it commits per dependency phase — whole-materialization atomic is unsupported (#4027) |
-| ESHU_NORNICDB_BATCHED_ENTITY_CONTAINMENT | true | Fold entity containment into row-scoped entity upserts; set false only for fallback comparisons |
-| ESHU_NORNICDB_PHASE_GROUP_STATEMENTS | 500 | NornicDB phase group statement cap |
-| ESHU_NORNICDB_ENTITY_BATCH_SIZE | 100 | Entity upsert row cap |
-| ESHU_NORNICDB_ENTITY_PHASE_CONCURRENCY | NumCPU clamped to 16 | Parallel chunk dispatch for canonical entity phases. Clamped to 16. Set to 1 to keep serial dispatch. |
 | ESHU_QUERY_PROFILE | — | local_lightweight or local_authoritative |
 | ESHU_DISABLE_NEO4J | — | Force local-lightweight writer when true |
 | SCIP_INDEXER | false | Enable external SCIP indexers only when set to 1/true/yes/on and the selected language binary is available; unset, unrecognized, false/0/no/off keep native-only parsing |
@@ -195,9 +179,6 @@ telemetry, Postgres, or graph setup begins.
 | ESHU_REPO_SHARD_INDEX | 0 | Deterministic zero-based repository shard index. Helm sets this from the StatefulSet pod ordinal when replicas are greater than one. |
 | ESHU_PPROF_ADDR | unset (disabled) | Opt-in `net/http/pprof` endpoint via `runtime.NewPprofServer`; port-only inputs bind to `127.0.0.1` |
 | ESHU_CHANGED_SINCE_LINK_ENABLED | false | Dark (#7127 PR-3b): the projector Ack journals each activation it commits into `changed_since_activations` (`source = 'ack'`), gated on the shared side of the reducer journal pass's try-only key so it never waits; off, Ack sends no ledger SQL. Same switch and parse as the reducer's link runner (`linksfreshnessstore.Enabled`). Nothing reads the ledger yet; do not enable it on the ingester in any environment, the QA environment in dark mode included, until the #7401 built-binary run passes. |
-
-Per-label NornicDB tuning knobs (ESHU_NORNICDB_ENTITY_LABEL_BATCH_SIZES, ESHU_NORNICDB_ENTITY_LABEL_PHASE_GROUP_STATEMENTS,
-and the file/function/struct batch overrides) are documented in `docs/internal/nornicdb/tuning.md`.
 
 ## Dependencies
 
@@ -276,8 +257,7 @@ The ingester inherits collector and projector telemetry. Key signals:
   hysteresis that stops the producer from flapping. Set the high-water mark to 0
   to disable it. This slows the producer so recoverable work stays in the
   retrying bucket instead of exhausting its attempt budget and dead-lettering as
-  `retry_exhausted` — it is bounded admission, not worker serialization. See
-  `docs/internal/nornicdb/tuning.md` for the root-cause writeup.
+  `retry_exhausted` — it is bounded admission, not worker serialization.
 
 - The `local_lightweight` profile (ESHU_QUERY_PROFILE=local_lightweight or
   ESHU_DISABLE_NEO4J=true) skips canonical graph writes entirely; useful for
@@ -288,10 +268,6 @@ The ingester inherits collector and projector telemetry. Key signals:
 
 ## Extension points
 
-- Add a new graph backend by adding a `wiring_<backend>_*.go` file following
-  the NornicDB pattern and handling the new ESHU_GRAPH_BACKEND value in
-  `openIngesterCanonicalWriter`. The `compositeRunner` and projector wiring do
-  not change.
 - ESHU_PROJECTOR_RETRY_ONCE_SCOPE_GENERATION wires `NewRetryOnceInjector`
   for bounded fault-injection testing; do not use in production.
 
@@ -310,55 +286,8 @@ The ingester inherits collector and projector telemetry. Key signals:
   reducer (`go/cmd/reducer/`) with `AfterBatchDrained = nil` and
   `AfterEmptyBatchDrained = false` (`wiring.go`), while `bootstrap-index` keeps
   whole-corpus `RunDeferredRelationshipMaintenance`.
-- NornicDB grouped writes remain disabled by default. The toggle is
-  conformance-only; on NornicDB both states commit per dependency phase, because
-  whole-materialization atomic canonical writes silently drop files nested under a
-  directory — an UNWIND-driven MATCH cannot see a same-transaction MERGE (#4027).
-  Whole-materialization atomic applies only to a same-transaction read-your-writes
-  backend (Neo4j).
-- NornicDB entity containment is batched into entity upserts by default
-  (`wiring_nornicdb_env.go:38-47`). Set
-  ESHU_NORNICDB_BATCHED_ENTITY_CONTAINMENT=false only for measured fallback
-  comparisons against the older file-scoped shape.
-- NornicDB phase grouping keeps canonical retraction statements outside
-  matching upsert groups. Grouping a REMOVE-style retract with same-label
-  UNWIND upserts can produce a Cypher shape that NornicDB rejects during
-  rollback validation.
-- ESHU_PROJECTOR_WORKERS defaults to NumCPU when
-  ESHU_QUERY_PROFILE=local_authoritative and ESHU_GRAPH_BACKEND=nornicdb. The
-  local-authoritative owner also injects that value for normal `eshu graph
-  start` runs (`wiring.go:287-292`).
-- The NornicDB canonical entity phases dispatch grouped chunks across the
-  worker pool sized by ESHU_NORNICDB_ENTITY_PHASE_CONCURRENCY. When the
-  configured concurrency is greater than one the dispatch uses
-  `executeEntityPhaseGroupStreaming` in
-  `go/internal/storage/nornicdb/phase_group_executor_streaming.go`: the pool stays open for one
-  entity-phase call and pulls chunks from a long-lived channel as the
-  producer buffers them, so the slowest chunk in one batch no longer stalls
-  workers that have already finished their share. Within an entity label the
-  chunks MERGE on disjoint entity_id keys so parallel commit is safe;
-  retracts, singletons, and label transitions still synchronize the in-flight
-  pool before sequencing dependent work. When concurrency is at most one the
-  executor falls back to `executeEntityPhaseGroup` (the prior per-flush wave
-  path) so callers without an opt-in see no behavior change.
-- `ESHU_CANONICAL_RETRACT_BATCH` controls the per-iteration delete limit for
-  the bounded full-refresh retract drain loop on NornicDB. Default: 2000.
-  Accepted range: 1–10000; values outside that range fail startup. Each
-  full-refresh retract statement (File removal,
-  Directory removal, Entity removal) is rewritten at runtime into a loop that
-  iterates until the graph reports zero nodes deleted, preventing the unbounded
-  `DETACH DELETE` from timing out on large corpora (5000+ files, 10000+
-  entities). The emitted WITH clause is shape-dependent (NornicDB v1.1.9
-  quirk): relationship-anchored MATCH uses bare
-  `WITH <var> LIMIT $__retract_batch`; bare-label MATCH uses
-  `WITH <var> ORDER BY elementId(<var>) LIMIT $__retract_batch`. Using the
-  wrong clause for the shape returns `__drained=0` (no nodes deleted).
-  Delta retracts and positive-list retracts are unaffected.
-  The knob is NornicDB-only; Neo4j uses the original single-statement path.
-- `openIngesterCanonicalWriter` and its NornicDB/Neo4j tuning-knob loaders
-  live in `wiring_canonical_writer_open.go`, split out of `wiring.go` once the
-  latter regressed past the repo's 500-line cap. The move is line-for-line:
-  no logic, ordering, or defaults changed.
+- `openIngesterCanonicalWriter` and its Neo4j tuning-knob loaders live in
+  `wiring_canonical_writer_open.go`.
 
 ## Related docs
 
@@ -366,6 +295,5 @@ The ingester inherits collector and projector telemetry. Key signals:
 - `docs/public/deployment/service-runtimes.md` — StatefulSet shape, metrics port, env vars
 - `docs/public/reference/local-testing.md` — local verification gates
 - `docs/public/reference/telemetry/index.md` — metric and span reference
-- `docs/internal/nornicdb/tuning.md` — NornicDB knobs
 - `go/internal/collector/README.md` — collector pipeline detail
 - `go/internal/projector/README.md` — projector pipeline detail

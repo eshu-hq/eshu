@@ -23,7 +23,7 @@ func TestLoadReducerWorkerCountExplicitZeroEnablesMaintenanceOnly(t *testing.T) 
 
 	for _, backend := range []runtimecfg.GraphBackend{
 		runtimecfg.GraphBackendNeo4j,
-		runtimecfg.GraphBackendNornicDB,
+		runtimecfg.GraphBackendNeo4j,
 	} {
 		for _, raw := range []string{"0", " 0 "} {
 			got := loadReducerWorkerCount(func(k string) string {

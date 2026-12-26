@@ -27,11 +27,8 @@ import (
 )
 
 const (
-	reducerNeo4jCloseTimeout             = 10 * time.Second
-	defaultNornicDBCanonicalWriteTimeout = 30 * time.Second
-	canonicalWriteTimeoutEnv             = "ESHU_CANONICAL_WRITE_TIMEOUT"
-	nornicDBCanonicalGroupedWritesEnv    = "ESHU_NORNICDB_CANONICAL_GROUPED_WRITES"
-	nornicDBSemanticEntityLabelBatchEnv  = "ESHU_NORNICDB_SEMANTIC_ENTITY_LABEL_BATCH_SIZES"
+	reducerNeo4jCloseTimeout = 10 * time.Second
+	canonicalWriteTimeoutEnv = "ESHU_CANONICAL_WRITE_TIMEOUT"
 )
 
 // neo4jSessionRunner wraps a Neo4j driver into the cypherRunner interface,
@@ -293,7 +290,7 @@ func openReducerNeo4jAdapters(
 	runner := neo4jSessionRunner{
 		Driver:       driver,
 		DatabaseName: cfg.DatabaseName,
-		TxTimeout:    reducerTransactionTimeout(graphBackend, getenv),
+		TxTimeout:    reducerTransactionTimeout(getenv),
 	}
 
 	canonicalExec, graphReader := applyReducerCapture(captureSession, newReducerNeo4jExecutor(runner, instruments), runner)
@@ -305,46 +302,28 @@ func openReducerNeo4jAdapters(
 		nil
 }
 
-// reducerTransactionTimeout returns the server-side transaction timeout for graph writes.
-// NornicDB keeps its ESHU_CANONICAL_WRITE_TIMEOUT default; Neo4j falls back
-// to its 300s default (issue #7471) unless the variable is explicitly configured.
-func reducerTransactionTimeout(graphBackend runtimecfg.GraphBackend, getenv func(string) string) time.Duration {
-	if graphBackend == runtimecfg.GraphBackendNornicDB {
-		return nornicDBCanonicalWriteTimeout(getenv)
-	}
+// reducerTransactionTimeout returns the server-side transaction timeout for
+// Neo4j graph writes, falling back to the 300s default (issue #7471) unless
+// ESHU_CANONICAL_WRITE_TIMEOUT is explicitly configured.
+func reducerTransactionTimeout(getenv func(string) string) time.Duration {
 	return neo4jCanonicalWriteTimeout(getenv)
 }
 
 func semanticEntityExecutorForGraphBackend(
 	rawExecutor sourcecypher.Executor,
-	graphBackend runtimecfg.GraphBackend,
 	writeTimeout time.Duration,
-	nornicDBGroupedWrites bool,
 ) sourcecypher.Executor {
-	if graphBackend == runtimecfg.GraphBackendNornicDB {
-		bounded := sourcecypher.TimeoutExecutor{
-			Inner:       rawExecutor,
-			Timeout:     writeTimeout,
-			TimeoutHint: canonicalWriteTimeoutEnv,
-		}
-		if nornicDBGroupedWrites {
-			return bounded
-		}
-		return sourcecypher.ExecuteOnlyExecutor{Inner: nornicDBSemanticObservedExecutor{inner: bounded}}
-	}
 	return boundNeo4jWrites(rawExecutor, writeTimeout)
 }
 
-// semanticEntityWriterForGraphBackend builds the backend-tuned semantic
-// writer and arms its per-group generation fence (#8628) with check in both
-// branches: production passes postgres.NewGenerationFreshnessCheck, so a run
-// superseded after the handler's pre-write probe still aborts between groups
-// instead of landing stale rows. A nil check keeps the legacy unfenced path.
+// semanticEntityWriterForGraphBackend builds the Neo4j semantic writer and
+// arms its per-group generation fence (#8628) with check: production passes
+// postgres.NewGenerationFreshnessCheck, so a run superseded after the
+// handler's pre-write probe still aborts between groups instead of landing
+// stale rows. A nil check keeps the legacy unfenced path.
 func semanticEntityWriterForGraphBackend(
 	executor sourcecypher.Executor,
 	batchSize int,
-	graphBackend runtimecfg.GraphBackend,
-	getenv func(string) string,
 	check reducer.GenerationFreshnessCheck,
 ) (*entity.SemanticEntityWriter, error) {
 	// Neo4j runs canonical-node ownership with legacy template order
@@ -354,50 +333,7 @@ func semanticEntityWriterForGraphBackend(
 	// a re-key and the phantom survived with its CALLS edge. Enrichment by
 	// uid keeps the canonical stamp; Variable/Module stay semantic-owned on
 	// the MATCH-File-first templates.
-	writer := entity.NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(executor, batchSize).WithGenerationCheck(check)
-	if graphBackend == runtimecfg.GraphBackendNornicDB {
-		// NornicDB's batch executor is template-sensitive: putting MATCH before
-		// MERGE is indexed but misses the generalized UNWIND/MERGE hot path.
-		// Use merge-first explicit row templates, but let source-local canonical
-		// projection retain ownership of File CONTAINS edges for canonical entity
-		// labels. That avoids repeated relationship-existence checks as the graph
-		// grows while still preserving Module's semantic-owned uid nodes.
-		writer = entity.NewSemanticEntityWriterWithCanonicalNodeRows(executor, batchSize).
-			WithLabelScopedRetract().
-			WithGenerationCheck(check)
-		labelBatchSizes, err := nornicDBSemanticEntityLabelBatchSizes(getenv, effectiveNeo4jBatchSize(batchSize))
-		if err != nil {
-			return nil, err
-		}
-		for label, size := range labelBatchSizes {
-			writer = writer.WithEntityLabelBatchSize(label, size)
-		}
-	}
-	return writer, nil
-}
-
-func nornicDBCanonicalWriteTimeout(getenv func(string) string) time.Duration {
-	raw := strings.TrimSpace(getenv(canonicalWriteTimeoutEnv))
-	if raw == "" {
-		return defaultNornicDBCanonicalWriteTimeout
-	}
-	parsed, err := time.ParseDuration(raw)
-	if err != nil || parsed <= 0 {
-		return defaultNornicDBCanonicalWriteTimeout
-	}
-	return parsed
-}
-
-func nornicDBCanonicalGroupedWrites(getenv func(string) string) (bool, error) {
-	raw := strings.TrimSpace(getenv(nornicDBCanonicalGroupedWritesEnv))
-	if raw == "" {
-		return false, nil
-	}
-	enabled, err := strconv.ParseBool(raw)
-	if err != nil {
-		return false, fmt.Errorf("parse %s=%q: %w", nornicDBCanonicalGroupedWritesEnv, raw, err)
-	}
-	return enabled, nil
+	return entity.NewSemanticEntityWriterWithCanonicalNodeRowsLegacyOrder(executor, batchSize).WithGenerationCheck(check), nil
 }
 
 func neo4jBatchSize(getenv func(string) string) int {
@@ -410,68 +346,4 @@ func neo4jBatchSize(getenv func(string) string) int {
 		return 0
 	}
 	return n
-}
-
-func effectiveNeo4jBatchSize(batchSize int) int {
-	if batchSize <= 0 {
-		return sourcecypher.DefaultBatchSize
-	}
-	return batchSize
-}
-
-func defaultNornicDBSemanticEntityLabelBatchSizes(batchSize int) map[string]int {
-	return map[string]int{
-		// Full-corpus timing showed small Annotation and TypeAlias batches can
-		// consume most of the bounded NornicDB write budget, so keep them below
-		// the broader semantic default until the backend path is faster.
-		"Annotation": minPositiveInt(batchSize, 5),
-		"Function":   minPositiveInt(batchSize, 10),
-		"Variable":   minPositiveInt(batchSize, 10),
-		// Module rows can carry declaration-merge metadata, and the self-repo
-		// dogfood run showed the 45-row statement exceeds NornicDB's bounded
-		// semantic write timeout. Keep this family narrow by default.
-		"Module": minPositiveInt(batchSize, 10),
-		// Rust impl blocks carry trait/receiver context; the self-repo run
-		// showed the 103-row family needs the same narrow default.
-		"ImplBlock":      minPositiveInt(batchSize, 10),
-		"TypeAlias":      minPositiveInt(batchSize, 5),
-		"TypeAnnotation": minPositiveInt(batchSize, 50),
-	}
-}
-
-func nornicDBSemanticEntityLabelBatchSizes(getenv func(string) string, batchSize int) (map[string]int, error) {
-	labelBatchSizes := defaultNornicDBSemanticEntityLabelBatchSizes(batchSize)
-	raw := strings.TrimSpace(getenv(nornicDBSemanticEntityLabelBatchEnv))
-	if raw == "" {
-		return labelBatchSizes, nil
-	}
-	for _, entry := range strings.Split(raw, ",") {
-		parts := strings.Split(strings.TrimSpace(entry), "=")
-		if len(parts) != 2 {
-			return nil, fmt.Errorf("parse %s=%q: entries must be Label=size", nornicDBSemanticEntityLabelBatchEnv, raw)
-		}
-		label := strings.TrimSpace(parts[0])
-		if label == "" {
-			return nil, fmt.Errorf("parse %s=%q: label must be non-empty", nornicDBSemanticEntityLabelBatchEnv, raw)
-		}
-		size, err := strconv.Atoi(strings.TrimSpace(parts[1]))
-		if err != nil || size <= 0 {
-			return nil, fmt.Errorf("parse %s=%q: label %q must have a positive integer size", nornicDBSemanticEntityLabelBatchEnv, raw, label)
-		}
-		labelBatchSizes[label] = minPositiveInt(batchSize, size)
-	}
-	return labelBatchSizes, nil
-}
-
-func minPositiveInt(left, right int) int {
-	if left <= 0 {
-		return right
-	}
-	if right <= 0 {
-		return left
-	}
-	if left < right {
-		return left
-	}
-	return right
 }
