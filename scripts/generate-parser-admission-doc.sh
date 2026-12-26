@@ -155,6 +155,10 @@ fi
 
 generated="${tmp_dir}/generated-table.md"
 "${satellite_bin}" admission-table >"${generated}"
+if [ ! -s "${generated}" ]; then
+  printf 'generate-parser-admission-doc: satellite returned empty output for admission-table\n' >&2
+  exit 1
+fi
 
 python3 -c '
 import os, stat, sys, tempfile

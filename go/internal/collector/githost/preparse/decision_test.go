@@ -188,7 +188,14 @@ func extractDeclaredOutcomesInto(t *testing.T, file *ast.File, declared map[stri
 	t.Helper()
 	for _, decl := range file.Decls {
 		gen, ok := decl.(*ast.GenDecl)
-		if !ok || gen.Tok != token.CONST {
+		if !ok {
+			continue
+		}
+		if gen.Tok == token.VAR {
+			rejectOutcomeVars(t, gen)
+			continue
+		}
+		if gen.Tok != token.CONST {
 			continue
 		}
 		var inheritedOutcome bool
@@ -211,17 +218,15 @@ func extractDeclaredOutcomesInto(t *testing.T, file *ast.File, declared map[stri
 				if i < len(vs.Values) {
 					expr = vs.Values[i]
 				}
-				typedConversion := false
 				if !isOutcomeType && !inheritedOutcome {
 					if inner, ok := unwrapOutcomeConversion(expr); ok {
 						expr = inner
-						typedConversion = true
 					} else {
+						if strings.HasPrefix(ident.Name, "Outcome") {
+							t.Fatalf("Outcome-prefixed constant %s must have explicit type Outcome", ident.Name)
+						}
 						continue
 					}
-				}
-				if !isOutcomeType && !inheritedOutcome && !typedConversion {
-					continue
 				}
 				lit, ok := expr.(*ast.BasicLit)
 				if !ok || lit.Kind != token.STRING {
@@ -235,6 +240,30 @@ func extractDeclaredOutcomesInto(t *testing.T, file *ast.File, declared map[stri
 					t.Fatalf("duplicate Outcome constant declaration %s", ident.Name)
 				}
 				declared[ident.Name] = Outcome(unquoted)
+			}
+		}
+	}
+}
+
+func rejectOutcomeVars(t *testing.T, gen *ast.GenDecl) {
+	t.Helper()
+	for _, spec := range gen.Specs {
+		vs, ok := spec.(*ast.ValueSpec)
+		if !ok {
+			continue
+		}
+		isOutcomeType := isOutcomeIdent(vs.Type)
+		for i, ident := range vs.Names {
+			if ident.Name == "_" {
+				continue
+			}
+			var expr ast.Expr
+			if i < len(vs.Values) {
+				expr = vs.Values[i]
+			}
+			_, isOutcomeConv := unwrapOutcomeConversion(expr)
+			if isOutcomeType || isOutcomeConv || strings.HasPrefix(ident.Name, "Outcome") {
+				t.Fatalf("package preparse must not declare Outcome variable %s; all Outcomes must be typed constants", ident.Name)
 			}
 		}
 	}

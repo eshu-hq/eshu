@@ -23,35 +23,36 @@ fail() {
 
 # Build a deterministic stub satellite binary matching the real
 # eshu-collector-git-satellite admission-table CLI contract.
+# Use printf rather than a multi-line heredoc to stay within the 512-byte heredoc budget.
 stub_dir="${tmp_root}/bin"
 mkdir -p "${stub_dir}"
 stub_bin="${stub_dir}/eshu-collector-git-satellite"
-cat <<'EOF' >"${stub_bin}"
-#!/usr/bin/env bash
-set -euo pipefail
-if [ "${1:-}" != "admission-table" ]; then
-  echo "unexpected subcommand: ${1:-}" >&2
-  exit 2
-fi
-shift
-render() {
-  printf '| Parser key | Ecosystem | Admission | Content store | Extensions | Exact file names | File name prefixes |\n'
-  printf '| --- | --- | --- | --- | --- | --- | --- |\n'
-  printf '| `gomod` | go | L2 structured fact | store |  | `go.mod`, `go.sum`, `go.work` |  |\n'
-}
-if [ "${1:-}" = "-check-file" ]; then
-  target="${2:-}"
-  tmp_expected="$(mktemp)"
-  trap 'rm -f "${tmp_expected}"' EXIT
-  render >"${tmp_expected}"
-  if cmp -s "${tmp_expected}" "${target}"; then
-    exit 0
-  fi
-  echo "eshu-collector-git-satellite: admission-table: \"${target}\" has drifted from parser.DefaultRegistry()" >&2
-  exit 1
-fi
-render
-EOF
+# shellcheck disable=SC2016
+printf '%s\n' \
+  '#!/usr/bin/env bash' \
+  'set -euo pipefail' \
+  'if [ "${1:-}" != "admission-table" ]; then' \
+  '  echo "unexpected subcommand: ${1:-}" >&2' \
+  '  exit 2' \
+  'fi' \
+  'shift' \
+  'render() {' \
+  '  printf '\''| Parser key | Ecosystem | Admission | Content store | Extensions | Exact file names | File name prefixes |\n'\''' \
+  '  printf '\''| --- | --- | --- | --- | --- | --- | --- |\n'\''' \
+  '  printf '\''| `gomod` | go | L2 structured fact | store |  | `go.mod`, `go.sum`, `go.work` |  |\n'\''' \
+  '}' \
+  'if [ "${1:-}" = "-check-file" ]; then' \
+  '  target="${2:-}"' \
+  '  tmp_expected="$(mktemp)"' \
+  '  trap '\''rm -f "${tmp_expected}"'\'' EXIT' \
+  '  render >"${tmp_expected}"' \
+  '  if cmp -s "${tmp_expected}" "${target}"; then' \
+  '    exit 0' \
+  '  fi' \
+  '  echo "eshu-collector-git-satellite: admission-table: \"${target}\" has drifted from parser.DefaultRegistry()" >&2' \
+  '  exit 1' \
+  'fi' \
+  'render' >"${stub_bin}"
 chmod +x "${stub_bin}"
 
 make_repo() {
@@ -147,11 +148,11 @@ out="$(ESHU_COLLECTOR_GIT_SATELLITE_BINARY="${tmp_root}/does-not-exist" \
 #    must NOT be masked as "is stale" — it must surface the tool's real stderr
 #    and propagate its non-zero exit code.
 broken_bin="${tmp_root}/broken-satellite"
-cat <<'EOF' >"${broken_bin}"
-#!/usr/bin/env bash
-echo "eshu-collector-git-satellite: unknown subcommand: ${1:-}" >&2
-exit 2
-EOF
+# shellcheck disable=SC2016
+printf '%s\n' \
+  '#!/usr/bin/env bash' \
+  'echo "eshu-collector-git-satellite: unknown subcommand: ${1:-}" >&2' \
+  'exit 2' >"${broken_bin}"
 chmod +x "${broken_bin}"
 
 rc=0
@@ -164,7 +165,23 @@ if [[ "${out}" == *"is stale"* ]]; then
   fail "broken satellite: tool error was masked as stale: ${out}"
 fi
 
-# 5. Broken markers and missing doc fail closed.
+# 5. Empty satellite output in regeneration mode must fail closed and leave
+#    the existing doc untouched.
+empty_bin="${tmp_root}/empty-satellite"
+printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"${empty_bin}"
+chmod +x "${empty_bin}"
+
+before_empty="${tmp_root}/before-empty.md"
+cp "${work_repo}/${doc_rel}" "${before_empty}"
+rc=0
+out="$(ESHU_PARSER_ADMISSION_DOC_REPO_ROOT="${work_repo}" \
+  ESHU_COLLECTOR_GIT_SATELLITE_BINARY="${empty_bin}" \
+  bash "${generator}" 2>&1)" || rc=$?
+[ "${rc}" -ne 0 ] || fail "empty satellite output: expected non-zero, got 0: ${out}"
+[[ "${out}" == *"empty output"* ]] || fail "empty satellite output: missing diagnostic: ${out}"
+cmp -s "${before_empty}" "${work_repo}/${doc_rel}" || fail "empty satellite output modified the admission doc"
+
+# 6. Broken markers and missing doc fail closed.
 for bad_case in missing reversed dup_begin dup_end; do
   bad_repo="${tmp_root}/repo-${bad_case}"
   case "${bad_case}" in
