@@ -49,10 +49,10 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
   absent, a marker without a value is malformed, and every value passes the
   credential guard before emission. This lane makes no content-store change:
   `Package.swift` keeps its existing `.swift` stored-body admission.
-- SwiftPM `Package.resolved` dependency evidence is handled by the JSON
+- SwiftPM `Package.resolved` (v2 and v3) dependency evidence is handled by the JSON
   exact-name parser, not the `.swift` source parser. Only remote
   source-control pins with an exact `state.version` become dependency rows;
-  `Package.swift` manifests, branch-only pins, revision-only pins, local pins,
+  `Package.swift` manifests, v1 lockfiles, branch-only pins, revision-only pins, local pins,
   path dependencies, and SwiftPM target resolution remain unsupported for
   supply-chain impact evidence.
 - Dead-code cleanup remains non-exact. Macro expansion, conditional
