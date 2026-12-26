@@ -21,6 +21,16 @@ type recordedHCLFixture struct {
 	Payload      map[string]any `json:"payload"`
 }
 
+const backendConfigLocalFixtureHCL = `terraform {
+  required_version = ">= 1.5.0"
+  backend "local" {}
+}
+
+resource "aws_instance" "local_backend_demo" {
+  ami = "ami-0localbackend000001"
+}
+`
+
 // TestEvaluateBackendConfigLocalBackendThroughRealParser closes a gap the
 // hand-built-row tests in backend_config_local_test.go cannot see: those
 // tests construct a `backend` row map directly, matching the SHAPE the real
@@ -29,17 +39,12 @@ type recordedHCLFixture struct {
 // terraform_backend's row["path"] genuinely being an absolute path
 // (backendFileDirRelativeToRepo rejects anything else) -- this test proves
 // that end to end using a real satellite-recorded HCL fixture verified by
-// sha256 against testdata/backend_config_local_main.tf, with {{REPO_ROOT}}
-// substituted to the real temp repo root and fed straight into
-// EvaluateBackendConfig (issue #5594).
+// sha256 against backendConfigLocalFixtureHCL, with {{REPO_ROOT}} substituted
+// to the real temp repo root and fed straight into EvaluateBackendConfig
+// (issue #5594).
 func TestEvaluateBackendConfigLocalBackendThroughRealParser(t *testing.T) {
 	t.Parallel()
 
-	sourcePath := filepath.Join("testdata", "backend_config_local_main.tf")
-	sourceBytes, err := os.ReadFile(sourcePath)
-	if err != nil {
-		t.Fatalf("read %s: %v", sourcePath, err)
-	}
 	recordedPath := filepath.Join("testdata", "backend_config_local_main.recorded.json")
 	recordedBytes, err := os.ReadFile(recordedPath)
 	if err != nil {
@@ -49,9 +54,9 @@ func TestEvaluateBackendConfigLocalBackendThroughRealParser(t *testing.T) {
 	if err := json.Unmarshal(recordedBytes, &fixture); err != nil {
 		t.Fatalf("unmarshal %s: %v", recordedPath, err)
 	}
-	sum := sha256.Sum256(sourceBytes)
+	sum := sha256.Sum256([]byte(backendConfigLocalFixtureHCL))
 	if got := hex.EncodeToString(sum[:]); got != fixture.SourceSHA256 {
-		t.Fatalf("%s sha256 = %s, recorded = %s; re-record with eshu-collector-git-satellite record -file", sourcePath, got, fixture.SourceSHA256)
+		t.Fatalf("backendConfigLocalFixtureHCL sha256 = %s, recorded = %s; re-record with eshu-collector-git-satellite record -file", got, fixture.SourceSHA256)
 	}
 
 	repoLocalPath, err := filepath.Abs(t.TempDir())

@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"io/fs"
 	"os"
 	"testing"
 )
@@ -22,8 +21,8 @@ import (
 // #5859 added a new encoding rule to flattenStateAttributes (a redaction
 // marker map is treated as absent rather than recursed into) without one.
 // Each test loads a real eshu-collector-git-satellite recorded HCL fixture
-// verified by sha256 against its committed .tf source file, and compares
-// every leaf against flattenStateAttributes on the same logical resource.
+// verified by sha256 against the inline HCL source string, and compares every
+// leaf against flattenStateAttributes on the same logical resource.
 
 type recordedDriftHCLFixture struct {
 	SourceFile   string         `json:"source_file"`
@@ -32,30 +31,22 @@ type recordedDriftHCLFixture struct {
 }
 
 // parserConfigAttributesForTest loads one satellite-recorded HCL fixture,
-// verifies its sha256 against the committed .tf source file, and returns the
-// named resource's dot-path "attributes" map -- the exact shape
-// configRowFromParserEntry copies onto ResourceRow.Attributes on the config
-// side of the classifier.
-func parserConfigAttributesForTest(t *testing.T, fixtureBase, resourceName string) map[string]any {
+// verifies its sha256 against hclBody, and returns the named resource's
+// dot-path "attributes" map -- the exact shape configRowFromParserEntry copies
+// onto ResourceRow.Attributes on the config side of the classifier.
+func parserConfigAttributesForTest(t *testing.T, recordedPath, hclBody, resourceName string) map[string]any {
 	t.Helper()
-	testdataFS := os.DirFS("testdata")
-	sourceName := fixtureBase + ".tf"
-	sourceBytes, err := fs.ReadFile(testdataFS, sourceName)
+	recordedBytes, err := os.ReadFile(recordedPath)
 	if err != nil {
-		t.Fatalf("read testdata/%s: %v", sourceName, err)
-	}
-	recordedName := fixtureBase + ".recorded.json"
-	recordedBytes, err := fs.ReadFile(testdataFS, recordedName)
-	if err != nil {
-		t.Fatalf("read testdata/%s: %v", recordedName, err)
+		t.Fatalf("read %s: %v", recordedPath, err)
 	}
 	var fixture recordedDriftHCLFixture
 	if err := json.Unmarshal(recordedBytes, &fixture); err != nil {
-		t.Fatalf("unmarshal testdata/%s: %v", recordedName, err)
+		t.Fatalf("unmarshal %s: %v", recordedPath, err)
 	}
-	sum := sha256.Sum256(sourceBytes)
+	sum := sha256.Sum256([]byte(hclBody))
 	if got := hex.EncodeToString(sum[:]); got != fixture.SourceSHA256 {
-		t.Fatalf("testdata/%s sha256 = %s, recorded = %s; re-record with eshu-collector-git-satellite record -file", sourceName, got, fixture.SourceSHA256)
+		t.Fatalf("%s source sha256 = %s, recorded = %s; re-record with eshu-collector-git-satellite record -file", recordedPath, got, fixture.SourceSHA256)
 	}
 	rawResources, ok := fixture.Payload["terraform_resources"].([]any)
 	if !ok {
@@ -107,7 +98,16 @@ func TestCrossPackageEncodingByteIdenticalForSharedScalarLeaves(t *testing.T) {
 	t.Parallel()
 
 	const resourceName = "aws_instance.web"
-	configAttrs := parserConfigAttributesForTest(t, "drift_encoding_scalar_leaves", resourceName)
+	const hclBody = `resource "aws_instance" "web" {
+  instance_type = "t3.micro"
+  monitoring    = true
+  ami           = "ami-0123456789abcdef0"
+  ebs_block_device {
+    volume_size = 100
+  }
+}
+`
+	configAttrs := parserConfigAttributesForTest(t, "testdata/drift_encoding_scalar_leaves.recorded.json", hclBody, resourceName)
 
 	stateAttrs := stateAttributesForTest(t, `{
 		"instance_type": "t3.micro",
@@ -154,7 +154,12 @@ func TestCrossPackageEncodingRedactionMarkerOmitsKeyOnStateSideOnly(t *testing.T
 	t.Parallel()
 
 	const resourceName = "aws_instance.web"
-	configAttrs := parserConfigAttributesForTest(t, "drift_encoding_redaction_marker", resourceName)
+	const hclBody = `resource "aws_instance" "web" {
+  instance_type = "t3.micro"
+  ami           = "ami-0123456789abcdef0"
+}
+`
+	configAttrs := parserConfigAttributesForTest(t, "testdata/drift_encoding_redaction_marker.recorded.json", hclBody, resourceName)
 	if _, ok := configAttrs["ami"].(string); !ok {
 		t.Fatalf("config attributes = %#v, want a real string \"ami\" leaf (HCL cannot express a redaction marker)", configAttrs)
 	}
