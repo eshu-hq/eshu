@@ -4,6 +4,7 @@
 package workflow
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -175,15 +176,30 @@ func validateDurableCollectorConfiguration(kind scope.CollectorKind, enabled boo
 }
 
 func validateComponentActivationConfiguration(raw string) (bool, error) {
+	data := []byte(normalizeJSONDocument(raw))
+	var envelope map[string]json.RawMessage
+	if err := json.Unmarshal(data, &envelope); err != nil {
+		return false, fmt.Errorf("decode collector configuration json object: %w", err)
+	}
+	if envelope == nil {
+		return false, fmt.Errorf("decode collector configuration json object: expected JSON object, got null")
+	}
+
+	rawSchemaVersion, hasSchemaVersion := envelope["schema_version"]
+	if !hasSchemaVersion || string(bytes.TrimSpace(rawSchemaVersion)) == "null" {
+		return false, nil
+	}
+	var schemaVersion string
+	if err := json.Unmarshal(rawSchemaVersion, &schemaVersion); err != nil {
+		return false, fmt.Errorf("decode collector configuration schema_version: %w", err)
+	}
+	if strings.TrimSpace(schemaVersion) == "" || strings.TrimSpace(schemaVersion) != componentInstanceConfigSchema {
+		return false, nil
+	}
+
 	var config componentActivationConfiguration
-	if err := json.Unmarshal([]byte(normalizeJSONDocument(raw)), &config); err != nil {
-		return false, nil
-	}
-	if strings.TrimSpace(config.SchemaVersion) == "" {
-		return false, nil
-	}
-	if strings.TrimSpace(config.SchemaVersion) != componentInstanceConfigSchema {
-		return false, nil
+	if err := json.Unmarshal(data, &config); err != nil {
+		return true, fmt.Errorf("decode component activation configuration: %w", err)
 	}
 	if strings.TrimSpace(config.ComponentID) == "" {
 		return true, fmt.Errorf("component activation configuration component_id is required")

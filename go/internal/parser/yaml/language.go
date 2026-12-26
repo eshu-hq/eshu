@@ -75,7 +75,11 @@ func parseFile(
 		// HelmValueDefinition nodes from environment overrides (values-prod.yaml)
 		// would let a template usage resolve to an override instead of the base.
 		if isHelmBaseValuesFile(filename) {
-			for _, row := range parseHelmValueDefinitions(source) {
+			definitions, err := parseHelmValueDefinitions(source)
+			if err != nil {
+				return nil, fmt.Errorf("parse helm value definitions %q: %w", path, err)
+			}
+			for _, row := range definitions {
 				shared.AppendBucket(payload, "helm_value_definitions", row)
 			}
 			shared.SortNamedBucket(payload, "helm_value_definitions")

@@ -43,10 +43,13 @@ flowchart TB
 
 ## Lifecycle / workflow
 
-`LoadProviderSchema` reads a single provider schema file. If the path ends in
-`.gz` it wraps the file in `gzip.NewReader` before decoding; otherwise it
-decodes plain JSON. Missing or undecodable files return `(nil, nil)` — callers
-must treat nil as "schema unavailable" rather than an error condition.
+`LoadProviderSchema` and `LoadProviderSchemaFromFS` read a single provider
+schema from disk or an `fs.FS` (such as `EmbeddedSchemasFS()`). If the path
+ends in `.gz` the loader wraps the stream in `gzip.NewReader` before decoding;
+otherwise it decodes plain JSON. Missing files or documents with no provider
+schemas return `(nil, nil)` — unreadable, corrupt gzip, or malformed JSON
+schemas return a wrapped error so callers can surface or log corruption rather
+than silently dropping schemas.
 
 After decoding, the loader iterates sorted `providerKeys` to produce
 deterministic output. For each provider it copies the resource attribute map
@@ -79,8 +82,12 @@ schema bundle outside the source tree.
 ## Exported surface
 
 - `LoadProviderSchema(schemaPath string)` — read and normalize one provider
-  schema file; returns `(*ProviderSchemaInfo, error)` where nil means the file
-  was absent or unparseable (`schema.go:83`)
+  schema file from disk; returns `(nil, nil)` when absent or empty and a
+  wrapped error on read, decompression, or JSON decode failure (`schema.go`)
+- `LoadProviderSchemaFromFS(fsys fs.FS, name string)` — read and normalize one
+  provider schema entry from an `fs.FS` (such as `EmbeddedSchemasFS()`);
+  returns `(nil, nil)` when absent or empty and a wrapped error on open,
+  decompression, or JSON decode failure (`schema.go`)
 - `InferIdentityKeys(attributes)` — infer stable resource identity keys from
   a resource's attribute map; returns `[]string` in priority order
   (`schema.go:138`)
@@ -103,8 +110,9 @@ schema bundle outside the source tree.
 
 ## Dependencies
 
-Standard library only: `compress/gzip`, `encoding/json`, `os`, `path/filepath`,
-`runtime`, `sort`, `strings`. No ESHU-internal packages are imported.
+Standard library only: `cmp`, `compress/gzip`, `embed`, `encoding/json`,
+`errors`, `fmt`, `io`, `io/fs`, `maps`, `os`, `path/filepath`, `runtime`,
+`sort`, `strings`. No ESHU-internal packages are imported.
 
 ## Telemetry
 
@@ -113,10 +121,10 @@ None. Schema loading is a startup-time operation; callers in
 
 ## Operational notes
 
-- `LoadProviderSchema` returns `(nil, nil)` — not an error — when the file
-  does not exist or fails to decode. Callers must handle nil gracefully. The
-  design is intentional: a missing schema is not fatal; it means the resource
-  type will produce no schema-driven evidence.
+- `LoadProviderSchema` and `LoadProviderSchemaFromFS` return `(nil, nil)` when
+  the file does not exist or has no provider schemas, and return a wrapped
+  error when the file cannot be read, decompressed, or decoded. Callers must
+  handle missing schemas gracefully and surface decode errors explicitly.
 - Gzip detection is by `.gz` suffix only. Files without the suffix are decoded
   as plain JSON regardless of their on-disk encoding. Do not rename gzipped
   schema files to remove the suffix.

@@ -7,10 +7,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/eshusearch"
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
@@ -97,11 +99,21 @@ LIMIT $3
 // pages. It implements eshusearch.SearchDocumentSourceLoader.
 type EshuSearchDocumentSourceLoader struct {
 	database db.Queryer
+	// Logger receives structured diagnostics (for example malformed entity
+	// metadata JSON). Defaults to slog.Default() when nil.
+	Logger *slog.Logger
 	// entityPageSize and filePageSize bound rows per keyset page. They default
 	// to the package constants; tests override them to exercise pagination
 	// without materialising production-scale fixtures.
 	entityPageSize int
 	filePageSize   int
+}
+
+func (l EshuSearchDocumentSourceLoader) logger() *slog.Logger {
+	if l.Logger != nil {
+		return l.Logger
+	}
+	return slog.Default()
 }
 
 // NewEshuSearchDocumentSourceLoader builds a content source loader over db with
@@ -257,7 +269,17 @@ func (l EshuSearchDocumentSourceLoader) loadEntityPage(
 		); err != nil {
 			return nil, "", fmt.Errorf("scan search document content entity: %w", err)
 		}
-		entity.Metadata = decodeEshuSearchDocumentMetadata(metadataRaw)
+		metadata, err := decodeEshuSearchDocumentMetadata(metadataRaw)
+		if err != nil {
+			l.logger().WarnContext(ctx,
+				"failed to decode search document entity metadata; proceeding without metadata",
+				slog.String("repo_id", entity.RepoID),
+				slog.String("entity_id", entity.EntityID),
+				slog.String(telemetry.LogKeyFailureClass, "malformed_metadata_json"),
+				slog.Any("error", err),
+			)
+		}
+		entity.Metadata = metadata
 		entity.IndexedAt = indexedAt
 		entities = append(entities, entity)
 		next = entity.EntityID
@@ -351,19 +373,19 @@ func (l EshuSearchDocumentSourceLoader) loadFilePage(
 	return files, next, more, nil
 }
 
-// decodeEshuSearchDocumentMetadata best-effort decodes content entity metadata
-// JSON into a string map, returning nil on any malformed payload so projection
-// proceeds without the metadata-based exclusion signal rather than failing.
-func decodeEshuSearchDocumentMetadata(raw []byte) map[string]string {
+// decodeEshuSearchDocumentMetadata decodes content entity metadata JSON into a
+// string map, returning a wrapped decode error on malformed JSON so the caller
+// can log and explicitly proceed without metadata rather than failing the page.
+func decodeEshuSearchDocumentMetadata(raw []byte) (map[string]string, error) {
 	if len(raw) == 0 {
-		return nil
+		return nil, nil
 	}
 	var generic map[string]any
 	if err := json.Unmarshal(raw, &generic); err != nil {
-		return nil
+		return nil, fmt.Errorf("unmarshal search document entity metadata: %w", err)
 	}
 	if len(generic) == 0 {
-		return nil
+		return nil, nil
 	}
 	metadata := make(map[string]string, len(generic))
 	for key, value := range generic {
@@ -371,5 +393,5 @@ func decodeEshuSearchDocumentMetadata(raw []byte) map[string]string {
 			metadata[key] = str
 		}
 	}
-	return metadata
+	return metadata, nil
 }

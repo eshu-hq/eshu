@@ -38,7 +38,11 @@ package_schema() {
     # Extract version from lock file.
     local version
     if [[ -f "$lock_file" ]]; then
-        version=$(rg -U -o 'version\\s*=\\s*"[^\"]+"' "$lock_file" | head -1 | sed 's/.*"//' | sed 's/"$//')
+        version=$(rg -U -o 'version\s*=\s*"[^"]+"' "$lock_file" | head -1 | sed 's/^[^"]*"//; s/"$//')
+        if [[ -z "$version" ]]; then
+            echo "ERROR: Could not extract provider version from $lock_file" >&2
+            return 1
+        fi
     else
         echo "WARNING: No lock file at $lock_file — using 'unknown' version" >&2
         version="unknown"

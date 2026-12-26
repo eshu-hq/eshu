@@ -5,8 +5,10 @@ package cloudflare
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -381,7 +383,7 @@ func (q *blockingFirstQueryer) QueryContext(_ context.Context, query string, _ .
 				"aws:1:us-east-1:cloudfront",
 				"gen-1",
 				"aws_resource",
-				[]byte(`{"resource_type":"aws_cloudfront_distribution","seq":` + string(rune('0'+seq)) + `}`),
+				[]byte(`{"resource_type":"aws_cloudfront_distribution","seq":` + strconv.FormatInt(seq, 10) + `}`),
 				observed,
 			},
 		},
@@ -690,4 +692,79 @@ func containsString(items []string, target string) bool {
 		}
 	}
 	return false
+}
+
+func TestOriginCandidateStoreRejectsMalformedAWSResourcePayload(t *testing.T) {
+	t.Parallel()
+	observed := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+
+	t.Run("malformed endpoint payload", func(t *testing.T) {
+		t.Parallel()
+		q := &recordingQueryer{
+			stepRow: []db.Rows{
+				&stubRows{
+					data: [][]any{
+						{
+							"fact-bad-alb",
+							"aws:111122223333:us-east-1:elbv2",
+							"gen-aws-1",
+							"aws_resource",
+							[]byte(`{"resource_type":`),
+							observed,
+						},
+					},
+				},
+			},
+		}
+		store := &OriginCandidateStore{DB: q, CacheTTL: -1}
+		_, err := store.LoadOriginCandidates(context.Background())
+		if err == nil {
+			t.Fatal("LoadOriginCandidates() error = nil, want wrapped JSON syntax error")
+		}
+		var syntaxErr *json.SyntaxError
+		if !errors.As(err, &syntaxErr) {
+			t.Fatalf("LoadOriginCandidates() error = %v, want *json.SyntaxError", err)
+		}
+	})
+
+	t.Run("malformed attached listener payload", func(t *testing.T) {
+		t.Parallel()
+		q := &recordingQueryer{
+			stepRow: []db.Rows{
+				&stubRows{
+					data: [][]any{
+						{
+							"fact-alb-1",
+							"aws:111122223333:us-east-1:elbv2",
+							"gen-aws-1",
+							"aws_resource",
+							[]byte(`{"resource_type":"aws_elbv2_load_balancer","arn":"arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/web/1","resource_id":"arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/web/1","attributes":{"security_groups":["sg-web-1"]}}`),
+							observed,
+						},
+					},
+				},
+				&stubRows{
+					data: [][]any{
+						{
+							"fact-bad-listener",
+							"aws:111122223333:us-east-1:elbv2",
+							"gen-aws-1",
+							"aws_resource",
+							[]byte(`{not-json`),
+							observed,
+						},
+					},
+				},
+			},
+		}
+		store := &OriginCandidateStore{DB: q, CacheTTL: -1}
+		_, err := store.LoadOriginCandidates(context.Background())
+		if err == nil {
+			t.Fatal("LoadOriginCandidates() error = nil, want wrapped JSON syntax error")
+		}
+		var syntaxErr *json.SyntaxError
+		if !errors.As(err, &syntaxErr) {
+			t.Fatalf("LoadOriginCandidates() error = %v, want *json.SyntaxError", err)
+		}
+	})
 }

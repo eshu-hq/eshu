@@ -207,6 +207,16 @@ func TestParseHelmOverrideValuesEmitsNoDefinitions(t *testing.T) {
 	}
 }
 
+func TestParseHelmValuesReturnsErrorForMalformedYAML(t *testing.T) {
+	t.Parallel()
+
+	dir := writeHelmChartFixture(t, "image:\n  tag: [unclosed\n", "")
+	payload, err := Parse(filepath.Join(dir, "values.yaml"), false, Options{})
+	if err == nil {
+		t.Fatalf("Parse(malformed values.yaml) error = nil, payload = %#v, want wrapped YAML error", payload)
+	}
+}
+
 func namesOfHelmRows(rows []map[string]any) []string {
 	out := make([]string, 0, len(rows))
 	for _, row := range rows {

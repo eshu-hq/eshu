@@ -4,8 +4,11 @@
 package relationships
 
 import (
+	"bytes"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -325,6 +328,65 @@ resource "pagerduty_team_membership" "main" {
 	evidence := DiscoverEvidence(envelopes, catalog)
 	if len(evidence) != 0 {
 		t.Fatalf("len(evidence) = %d, want 0 so sensitive PagerDuty attributes stay out of candidates: %#v", len(evidence), evidence)
+	}
+}
+
+func TestEnsureDefaultTerraformSchemaExtractorsFallsBackToEmbeddedSchemas(t *testing.T) {
+	t.Setenv("ESHU_TERRAFORM_SCHEMA_DIR", filepath.Join(t.TempDir(), "nonexistent-schemas"))
+	resetTerraformSchemaRegistryForTest()
+	t.Cleanup(resetTerraformSchemaRegistryForTest)
+
+	envelopes := []facts.Envelope{
+		{
+			ScopeID: "repo-infra",
+			Payload: map[string]any{
+				"artifact_type": "terraform",
+				"relative_path": "main.tf",
+				"content": `resource "aws_wafv2_web_acl" "edge" {
+  name  = "prod-waf-acl"
+  scope = "REGIONAL"
+}`,
+			},
+		},
+	}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-edge", Aliases: []string{"prod-waf-acl"}},
+	}
+
+	evidence := DiscoverEvidence(envelopes, catalog)
+	if len(evidence) != 1 {
+		t.Fatalf("len(evidence) = %d, want 1 from embedded schema fallback: %#v", len(evidence), evidence)
+	}
+	if got, want := evidence[0].EvidenceKind, EvidenceKind("TERRAFORM_WAFV2_WEB_ACL"); got != want {
+		t.Fatalf("EvidenceKind = %q, want %q", got, want)
+	}
+	if got, want := evidence[0].TargetRepoID, "repo-edge"; got != want {
+		t.Fatalf("TargetRepoID = %q, want %q", got, want)
+	}
+}
+
+func TestRegisterSchemaDrivenTerraformExtractorsLogsMalformedSchema(t *testing.T) {
+	resetTerraformSchemaRegistryForTest()
+	t.Cleanup(resetTerraformSchemaRegistryForTest)
+
+	dir := t.TempDir()
+	brokenPath := filepath.Join(dir, "broken.json")
+	if err := os.WriteFile(brokenPath, []byte("{not-json"), 0o644); err != nil {
+		t.Fatalf("WriteFile(%q) error = %v", brokenPath, err)
+	}
+
+	var logBuf bytes.Buffer
+	prevLogger := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logBuf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prevLogger) })
+
+	summary := RegisterSchemaDrivenTerraformExtractors(dir)
+	if len(summary) != 0 {
+		t.Fatalf("summary = %#v, want empty for malformed schema", summary)
+	}
+	logged := logBuf.String()
+	if !strings.Contains(logged, "broken.json") || !strings.Contains(logged, `"level":"WARN"`) {
+		t.Fatalf("expected structured WARN log mentioning broken.json, got %q", logged)
 	}
 }
 

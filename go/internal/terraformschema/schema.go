@@ -7,7 +7,10 @@ import (
 	"cmp"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -85,6 +88,10 @@ func (p *ProviderSchemaInfo) ResourceCount() int {
 	return len(p.ResourceTypes)
 }
 
+// LoadProviderSchema reads and normalizes one Terraform provider schema file
+// from disk. It returns (nil, nil) when schemaPath does not exist or contains
+// no provider schemas, and returns a wrapped error when the file cannot be
+// stat'd, opened, decompressed, or decoded.
 func LoadProviderSchema(schemaPath string) (*ProviderSchemaInfo, error) {
 	if _, err := os.Stat(schemaPath); err != nil {
 		if os.IsNotExist(err) {
@@ -95,10 +102,40 @@ func LoadProviderSchema(schemaPath string) (*ProviderSchemaInfo, error) {
 
 	raw, err := readSchemaDocument(schemaPath)
 	if err != nil {
-		return nil, nil
+		return nil, fmt.Errorf("read schema %q: %w", schemaPath, err)
 	}
-	if len(raw.ProviderSchemas) == 0 {
-		return nil, nil
+	return buildProviderSchemaInfo(raw), nil
+}
+
+// LoadProviderSchemaFromFS reads and normalizes one Terraform provider schema
+// from fsys. It returns (nil, nil) when name does not exist in fsys or contains
+// no provider schemas, and returns a wrapped error when fsys is nil or the
+// entry cannot be opened, decompressed, or decoded.
+func LoadProviderSchemaFromFS(fsys fs.FS, name string) (*ProviderSchemaInfo, error) {
+	if fsys == nil {
+		return nil, fmt.Errorf("open schema %q: nil filesystem", name)
+	}
+	file, err := fsys.Open(name)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("open schema %q: %w", name, err)
+	}
+	defer func() {
+		_ = file.Close()
+	}()
+
+	raw, err := decodeSchemaDocument(file, name)
+	if err != nil {
+		return nil, fmt.Errorf("read schema %q: %w", name, err)
+	}
+	return buildProviderSchemaInfo(raw), nil
+}
+
+func buildProviderSchemaInfo(raw *schemaDocument) *ProviderSchemaInfo {
+	if raw == nil || len(raw.ProviderSchemas) == 0 {
+		return nil
 	}
 
 	providerKeys := make([]string, 0, len(raw.ProviderSchemas))
@@ -137,7 +174,7 @@ func LoadProviderSchema(schemaPath string) (*ProviderSchemaInfo, error) {
 		FormatVersion:         valueOrDefault(raw.FormatVersion, "unknown"),
 		ResourceTypes:         resourceTypes,
 		ProviderResourceTypes: providerResourceTypes,
-	}, nil
+	}
 }
 
 func InferIdentityKeys(attributes map[string]AttributeSchema) []string {
@@ -219,11 +256,7 @@ func terraformResourceServicePart(resourceType string) string {
 }
 
 func readSchemaDocument(schemaPath string) (*schemaDocument, error) {
-	var (
-		file *os.File
-		err  error
-	)
-	file, err = os.Open(schemaPath) // #nosec G304 -- reads a bundled Terraform provider schema file at a path constructed by the program from known schema directories
+	file, err := os.Open(schemaPath) // #nosec G304 -- reads a bundled Terraform provider schema file at a path constructed by the program from known schema directories
 	if err != nil {
 		return nil, err
 	}
@@ -231,27 +264,25 @@ func readSchemaDocument(schemaPath string) (*schemaDocument, error) {
 		_ = file.Close()
 	}()
 
-	reader := file
-	if strings.HasSuffix(schemaPath, ".gz") {
-		gzipReader, gzipErr := gzip.NewReader(file)
+	return decodeSchemaDocument(file, schemaPath)
+}
+
+func decodeSchemaDocument(reader io.Reader, name string) (*schemaDocument, error) {
+	if strings.HasSuffix(name, ".gz") {
+		gzipReader, gzipErr := gzip.NewReader(reader)
 		if gzipErr != nil {
-			return nil, gzipErr
+			return nil, fmt.Errorf("decompress gzip schema: %w", gzipErr)
 		}
 		defer func() {
 			_ = gzipReader.Close()
 		}()
-		decoder := json.NewDecoder(gzipReader)
-		var doc schemaDocument
-		if err := decoder.Decode(&doc); err != nil {
-			return nil, err
-		}
-		return &doc, nil
+		reader = gzipReader
 	}
 
 	decoder := json.NewDecoder(reader)
 	var doc schemaDocument
 	if err := decoder.Decode(&doc); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("decode schema json: %w", err)
 	}
 	return &doc, nil
 }

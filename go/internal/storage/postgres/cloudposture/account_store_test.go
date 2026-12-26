@@ -6,6 +6,7 @@ package cloudposture
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -216,6 +217,29 @@ func TestAccountMetadataStoreListAndGetByAccountID(t *testing.T) {
 		}
 		if _, err := NewAccountMetadataStore(nil).List(context.Background(), AccountMetadataFilter{}); err == nil {
 			t.Fatal("expected error for nil DB")
+		}
+	})
+
+	t.Run("List and GetByAccountID return wrapped error on corrupt tags JSON", func(t *testing.T) {
+		t.Parallel()
+		badVals := append([]any(nil), sampleVals...)
+		badVals[8] = []byte("{bad")
+
+		_, err := NewAccountMetadataStore(&stubDB{queryRows: &stubRows{values: [][]any{badVals}}}).List(context.Background(), AccountMetadataFilter{})
+		if err == nil {
+			t.Fatal("List() error = nil, want wrapped JSON syntax error")
+		}
+		var syntaxErr *json.SyntaxError
+		if !errors.As(err, &syntaxErr) {
+			t.Fatalf("List() error = %v, want *json.SyntaxError", err)
+		}
+
+		_, _, err = NewAccountMetadataStore(&stubDB{queryRows: &stubRows{values: [][]any{badVals}}}).GetByAccountID(context.Background(), nil, "aws", "123456789012")
+		if err == nil {
+			t.Fatal("GetByAccountID() error = nil, want wrapped JSON syntax error")
+		}
+		if !errors.As(err, &syntaxErr) {
+			t.Fatalf("GetByAccountID() error = %v, want *json.SyntaxError", err)
 		}
 	})
 

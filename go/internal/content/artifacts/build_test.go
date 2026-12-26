@@ -4,6 +4,7 @@
 package artifacts
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -823,5 +824,40 @@ func assertNoConfigArtifactEvidenceKind(t *testing.T, got map[string]any, eviden
 		if row["evidence_kind"] == evidenceKind {
 			t.Fatalf("unexpected config_paths row with evidence_kind %q: %#v", evidenceKind, row)
 		}
+	}
+}
+
+func TestLoadConfigPathsCountsMalformedKustomizeYAML(t *testing.T) {
+	store := newHydrationStore(
+		File{
+			RelativePath: "overlays/broken/kustomization.yaml",
+			Content:      "not: [valid",
+		},
+		File{
+			RelativePath: "overlays/good/kustomization.yaml",
+			Content:      "resources:\n  - broken-policy.yaml\n",
+		},
+		File{
+			RelativePath: "overlays/good/broken-policy.yaml",
+			Content:      "policy: [unclosed",
+		},
+	)
+
+	rows, stats, err := LoadConfigPaths(
+		context.Background(),
+		store,
+		Repository{ID: hydrationTestRepoID, Name: "kustomize-malformed"},
+		nil,
+		false,
+		AllowanceWholeWindow,
+	)
+	if err != nil {
+		t.Fatalf("LoadConfigPaths() error = %v", err)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("LoadConfigPaths() rows = %#v, want empty", rows)
+	}
+	if got, want := stats.KustomizeYAMLDecodeErrors, 2; got != want {
+		t.Fatalf("stats.KustomizeYAMLDecodeErrors = %d, want %d", got, want)
 	}
 }
