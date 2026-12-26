@@ -160,8 +160,7 @@ do not decide whether the state body is current.
 | Are claims waiting? | `eshu_dp_tfstate_claim_wait_seconds` |
 | Are candidates resolving? | `eshu_dp_tfstate_discovery_candidates_total{source}` |
 | Are snapshots observed? | `eshu_dp_tfstate_snapshots_observed_total{backend_kind,result}` |
-| How large are state sources? | `eshu_dp_tfstate_snapshot_bytes` |
-| Is parsing slow? | `eshu_dp_tfstate_parse_duration_seconds` |
+| Is parsing slow? | `eshu_dp_tfstate_parse_duration_seconds` (note: `eshu_dp_tfstate_snapshot_bytes` was retired) |
 | Are facts emitted? | `eshu_dp_tfstate_resources_emitted_total`, `eshu_dp_tfstate_outputs_emitted_total`, `eshu_dp_tfstate_modules_emitted_total` |
 | Which warnings fire? | `eshu_dp_tfstate_warnings_emitted_total{warning_kind}` |
 | Is redaction changing? | `eshu_dp_tfstate_redactions_applied_total{reason}` |

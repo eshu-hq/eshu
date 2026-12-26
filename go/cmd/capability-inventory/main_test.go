@@ -500,6 +500,71 @@ func TestEnumerateConsolePagesFromLazyPageTable(t *testing.T) {
 	}
 }
 
+// TestEnumerateConsolePagesNestedSubdirsAndRejectsTraversal verifies that both
+// static and lazy imports under nested ./pages/<subdir>/<Name>Page paths are
+// enumerated while parent-directory traversal ("..") imports are rejected even
+// when a matching file exists outside pages/.
+func TestEnumerateConsolePagesNestedSubdirsAndRejectsTraversal(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	srcDir := filepath.Join(root, "apps", "console", "src")
+	pagesDir := filepath.Join(srcDir, "pages")
+	for _, dir := range []string{
+		filepath.Join(pagesDir, "home"),
+		filepath.Join(pagesDir, "security"),
+		filepath.Join(pagesDir, "ops", "deep"),
+	} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeTestFile(t, filepath.Join(srcDir, "appLazyPages.ts"), `
+		import { lazy } from "react";
+		export const SecurityCommandPage = lazy(() =>
+			import("./pages/security/SecurityCommandPage").then((m) => ({
+				default: m.SecurityCommandPage,
+			})),
+		);
+		export const LazyEscapePage = lazy(() => import("./pages/../LazyEscapePage"));
+	`)
+	writeTestFile(t, filepath.Join(srcDir, "appRoutes.tsx"), `
+		import { KnowledgeHomePage } from "./pages/home/KnowledgeHomePage";
+		import { DeepNestedPage } from "./pages/ops/deep/DeepNestedPage";
+		import { StaticEscapePage } from "./pages/../StaticEscapePage";
+		import { SubEscapePage } from "./pages/home/../../SubEscapePage";
+		import { SecurityCommandPage, LazyEscapePage } from "./appLazyPages";
+		export function AppRoutes(): React.JSX.Element {
+			return (
+				<Routes>
+					<Route path="/" element={<KnowledgeHomePage />} />
+					<Route path="/security" element={<Suspense fallback={null}><SecurityCommandPage /></Suspense>} />
+					<Route path="/deep" element={<DeepNestedPage />} />
+					<Route path="/escape-static" element={<StaticEscapePage />} />
+					<Route path="/escape-sub" element={<SubEscapePage />} />
+					<Route path="/escape-lazy" element={<LazyEscapePage />} />
+				</Routes>
+			);
+		}
+	`)
+	writeTestFile(t, filepath.Join(pagesDir, "home", "KnowledgeHomePage.tsx"), "export function KnowledgeHomePage(): React.JSX.Element { return <div />; }")
+	writeTestFile(t, filepath.Join(pagesDir, "security", "SecurityCommandPage.tsx"), "export function SecurityCommandPage(): React.JSX.Element { return <div />; }")
+	writeTestFile(t, filepath.Join(pagesDir, "ops", "deep", "DeepNestedPage.tsx"), "export function DeepNestedPage(): React.JSX.Element { return <div />; }")
+	// Create real files at the traversal destinations to prove rejection comes
+	// from path validation rather than a missing-file stat failure.
+	writeTestFile(t, filepath.Join(srcDir, "StaticEscapePage.tsx"), "export function StaticEscapePage(): React.JSX.Element { return <div />; }")
+	writeTestFile(t, filepath.Join(srcDir, "SubEscapePage.tsx"), "export function SubEscapePage(): React.JSX.Element { return <div />; }")
+	writeTestFile(t, filepath.Join(srcDir, "LazyEscapePage.tsx"), "export function LazyEscapePage(): React.JSX.Element { return <div />; }")
+
+	pages, err := enumerateConsolePages(root)
+	if err != nil {
+		t.Fatalf("enumerateConsolePages: %v", err)
+	}
+	if got, want := strings.Join(pages, ","), "DeepNestedPage,KnowledgeHomePage,SecurityCommandPage"; got != want {
+		t.Fatalf("pages = %q, want %q", got, want)
+	}
+}
+
 // TestSurfaceInventoryGateCatchesSilentDrift is the CI fixture required by
 // #3145: a command/collector/API/MCP surface added or removed in code without
 // regenerating the committed artifact must fail the gate. It exercises both the

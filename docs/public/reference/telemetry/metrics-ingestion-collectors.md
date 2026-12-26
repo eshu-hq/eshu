@@ -56,7 +56,7 @@ The counter is per process (sum across replicas; `increase()` misses the first m
 | --- | --- | --- |
 | `eshu_dp_workflow_claim_wait_seconds`, `eshu_dp_tfstate_claim_wait_seconds` | `collector_kind`, `source_system` | Work-item age when claim processing starts. |
 | `eshu_dp_tfstate_discovery_candidates_total` | `source` | Candidate state sources accepted before opening. |
-| `eshu_dp_tfstate_snapshots_observed_total`, `eshu_dp_tfstate_snapshot_bytes`, `eshu_dp_tfstate_parse_duration_seconds` | `backend_kind`, `result` | State observations, sizes, and streaming parser cost. |
+| `eshu_dp_tfstate_snapshots_observed_total`, `eshu_dp_tfstate_parse_duration_seconds` | `backend_kind`, `result` | State observations and streaming parser cost (the earlier `eshu_dp_tfstate_snapshot_bytes` histogram was retired). |
 | `eshu_dp_tfstate_resources_emitted_total`, `eshu_dp_tfstate_outputs_emitted_total`, `eshu_dp_tfstate_modules_emitted_total` | `backend_kind` / `safe_locator_hash` | Emitted resource, output, and module observation facts. |
 | `eshu_dp_tfstate_warnings_emitted_total`, `eshu_dp_tfstate_redactions_applied_total` | `warning_kind`, `safe_locator_hash` / `reason` | Warnings (`unsupported_composite_attribute`, `composite_attribute_skipped`; per-occurrence volume in `eshu_dp_drift_schema_unknown_composite_total{resource_type,reason}`) and redactions. |
 | `eshu_dp_tfstate_s3_conditional_get_not_modified_total`, `eshu_dp_tfstate_schema_resolver_entries` | none | S3 conditional-GET skips and loaded provider-schema resolver count. |

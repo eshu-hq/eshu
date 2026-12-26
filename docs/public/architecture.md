@@ -365,6 +365,7 @@ Maintainer implementation details live in `go/cmd/ingester/README.md`,
 | Metrics, traces, logs, and correlation | [Telemetry](reference/telemetry/index.md) |
 | Backend operation and compatibility | [Graph backend operations](reference/graph-backend-operations.md) and [backend conformance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/backend-conformance.md) |
 | Profile capabilities and truth levels | [Capability conformance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md) and [truth labels](reference/truth-label-protocol.md) |
+| Supported versions and format boundaries | [Supported Versions And Boundaries](reference/supported-versions-and-boundaries.md) |
 | Collector and reducer readiness | [Collector and reducer readiness](reference/collector-reducer-readiness.md) |
 | Fact and plugin contracts | [Fact schema versioning](reference/fact-schema-versioning.md) and [plugin trust](reference/plugin-trust-model.md) |
 | Supply-chain impact paths | [Supply-Chain Traceability](supply-chain-traceability.md) |
