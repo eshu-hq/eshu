@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	pgownership "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/ownership"
-
 	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 

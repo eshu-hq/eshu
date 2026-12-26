@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-
 	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 

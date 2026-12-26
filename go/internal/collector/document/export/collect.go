@@ -15,7 +15,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector/preflight/manifest"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
-
 	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 

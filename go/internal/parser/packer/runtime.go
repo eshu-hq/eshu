@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
-
 	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
