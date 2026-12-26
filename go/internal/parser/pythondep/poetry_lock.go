@@ -67,7 +67,13 @@ func poetryLockBuilderFromSection(section *tomlSection) *rowBuilder {
 	if value, ok := section.Values["version"]; ok && value.IsString {
 		builder.Value = value.StringValue
 	}
-	if value, ok := section.Values["category"]; ok && value.IsString {
+	if value, ok := section.Values["groups"]; ok && value.IsArray {
+		if decided, dev := isLockfileDevGroups(value.Array); decided {
+			builder.DevDependency = dev
+		} else if cat, ok := section.Values["category"]; ok && cat.IsString && isLockfileDevCategory(cat.StringValue) {
+			builder.DevDependency = true
+		}
+	} else if value, ok := section.Values["category"]; ok && value.IsString {
 		if isLockfileDevCategory(value.StringValue) {
 			builder.DevDependency = true
 		}
@@ -123,6 +129,32 @@ func applyPoetrySourceSubtable(builder *rowBuilder, section *tomlSection) {
 		builder.SourceKind = "url"
 		builder.SourceURL = url
 	}
+}
+
+func isLockfileDevGroups(groups []string) (decided bool, dev bool) {
+	seen := 0
+	for _, group := range groups {
+		trimmed := strings.TrimSpace(group)
+		if trimmed == "" {
+			continue
+		}
+		seen++
+		if !isLockfileDevGroup(trimmed) {
+			return true, false
+		}
+	}
+	if seen == 0 {
+		return false, false
+	}
+	return true, true
+}
+
+func isLockfileDevGroup(group string) bool {
+	if isLockfileDevCategory(group) {
+		return true
+	}
+	lower := strings.ToLower(strings.TrimSpace(group))
+	return strings.Contains(lower, "dev") || strings.Contains(lower, "test")
 }
 
 func isLockfileDevCategory(category string) bool {

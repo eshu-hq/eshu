@@ -81,7 +81,7 @@ func TestRunReappliesGraphSchemaWhenForcedAfterGraphWipe(t *testing.T) {
 func TestRunKeepsMarkerSkipWhenForceReapplyUnset(t *testing.T) {
 	t.Parallel()
 
-	fingerprint, _, err := graphSchemaFingerprint(graph.SchemaBackendNornicDB)
+	fingerprint, _, err := graphSchemaFingerprint(graph.SchemaBackendNeo4j)
 	if err != nil {
 		t.Fatalf("graphSchemaFingerprint() error = %v, want nil", err)
 	}

@@ -30,11 +30,12 @@ const (
 	GraphBackendNornicDB GraphBackend = "nornicdb"
 )
 
-// ParseGraphBackend validates raw against the supported adapters.
+// ParseGraphBackend validates raw against the supported adapters. An empty
+// value defaults to GraphBackendNeo4j.
 func ParseGraphBackend(raw string) (GraphBackend, error) {
 	switch GraphBackend(strings.TrimSpace(raw)) {
 	case "":
-		return GraphBackendNornicDB, nil
+		return GraphBackendNeo4j, nil
 	case GraphBackendNeo4j:
 		return GraphBackendNeo4j, nil
 	case GraphBackendNornicDB:

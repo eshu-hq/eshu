@@ -90,11 +90,11 @@ type Neo4jConfig struct {
 }
 
 // LoadGraphBackend validates the selected graph backend for the current
-// process. Empty uses the NornicDB default.
+// process. Empty uses the Neo4j default.
 func LoadGraphBackend(getenv func(string) string) (GraphBackend, error) {
 	switch GraphBackend(strings.TrimSpace(getenv("ESHU_GRAPH_BACKEND"))) {
 	case "":
-		return GraphBackendNornicDB, nil
+		return GraphBackendNeo4j, nil
 	case GraphBackendNeo4j:
 		return GraphBackendNeo4j, nil
 	case GraphBackendNornicDB:
