@@ -137,6 +137,14 @@ func TestScannerAdmissionAuthorityV2RaiseAllowlist(t *testing.T) {
 	if got, want := baseNames(v2Defs), []string{"554b_scanner_workflow_v1_authority.sql"}; !equalStringSets(got, want) {
 		t.Fatalf("v2 admission authority defining migrations = %v, want %v", got, want)
 	}
+	for _, pubPath := range []string{
+		"go/internal/storage/postgres/migrations/554a_scanner_attempt_run_id.sql",
+		"go/internal/storage/postgres/migrations/554b_scanner_workflow_v1_authority.sql",
+	} {
+		if !publicOnlyMigrationPaths[pubPath] {
+			t.Fatalf("%s must be marked true in publicOnlyMigrationPaths", pubPath)
+		}
+	}
 	sqlText := v2Defs[0].SQL
 	for _, tc := range []struct {
 		fn   string
