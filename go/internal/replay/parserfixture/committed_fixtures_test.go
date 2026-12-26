@@ -6,6 +6,7 @@ package parserfixture_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"flag"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite"
 	"github.com/eshu-hq/eshu/go/internal/replay/parserfixture"
 	"github.com/eshu-hq/eshu/go/internal/replaycoverage"
 	"gopkg.in/yaml.v3"
@@ -114,13 +116,35 @@ func (tc fixtureCase) fixturePath(t *testing.T) string {
 	return filepath.Join(packageDir(t), "testdata", "fixtures", tc.parser+".fixture.json")
 }
 
-// newEmitter builds an emitter over the case's package-local tree.
+// newEmitter builds an emitter over the case's package-local tree. When
+// ESHU_COLLECTOR_GIT_SATELLITE_BINARY is configured (or -update-fixtures is
+// set), it invokes the pinned satellite binary directly. Otherwise it uses a
+// hermetic stub satellite backed by the rehydrated committed fixture so
+// offline CGO_ENABLED=0 test runs exercise the full Emitter -> Record -> Source
+// pipeline without requiring the external binary on disk.
 func (tc fixtureCase) newEmitter(t *testing.T) *parserfixture.Emitter {
 	t.Helper()
+	bin := strings.TrimSpace(os.Getenv(gitsatellite.BinaryEnv))
+	if bin == "" && !*updateFixtures {
+		rehydrated, err := parserfixture.LoadFileRehydrated(tc.fixturePath(t), repoRoot(t))
+		if err != nil {
+			t.Fatalf("%s: LoadFileRehydrated: %v", tc.parser, err)
+		}
+		raw, err := json.Marshal(rehydrated)
+		if err != nil {
+			t.Fatalf("%s: marshal rehydrated fixture: %v", tc.parser, err)
+		}
+		stubInput := filepath.Join(t.TempDir(), tc.parser+".rehydrated.json")
+		if err := os.WriteFile(stubInput, raw, 0o600); err != nil {
+			t.Fatalf("%s: write stub input: %v", tc.parser, err)
+		}
+		bin = buildStubRecordSatellite(t, "fixture-file", stubInput)
+	}
 	em, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
-		ScopeID:  "parser_fixture:" + tc.parser,
-		RepoID:   tc.parser,
-		TreePath: tc.treePath(t),
+		ScopeID:         "parser_fixture:" + tc.parser,
+		RepoID:          tc.parser,
+		TreePath:        tc.treePath(t),
+		SatelliteBinary: bin,
 	})
 	if err != nil {
 		t.Fatalf("%s: NewEmitter: %v", tc.parser, err)
@@ -205,9 +229,12 @@ func TestCommittedParserFixturesReplayGreenWithProvenance(t *testing.T) {
 			sawSignature := false
 			for i := range live {
 				assertEnvelopeEqual(t, live[i], replayed[i])
-				// Provenance must be present and absolute (rehydrated to this checkout).
+				// Provenance must be present, absolute (rehydrated to this checkout),
+				// and resolve to a real source file under the case's tree.
 				if replayed[i].SourceRef.SourceURI == "" {
 					t.Errorf("%s: fact %q lost SourceURI provenance", tc.parser, replayed[i].StableFactKey)
+				} else if _, statErr := os.Stat(replayed[i].SourceRef.SourceURI); statErr != nil {
+					t.Errorf("%s: fact %q SourceURI %q does not exist on disk: %v", tc.parser, replayed[i].StableFactKey, replayed[i].SourceRef.SourceURI, statErr)
 				}
 				if pfd, ok := replayed[i].Payload["parsed_file_data"].(map[string]any); ok {
 					if arr, ok := pfd[tc.signatureArray].([]any); ok && len(arr) > 0 {
