@@ -308,6 +308,11 @@ Tool-level `"store": "sqlite"` is reported in `data.store` (never in `truth.back
 4. **Incremental equivalence & concurrency tests**: Proves `cold index` == `incremental edit + rename + delete` (including cross-file caller preservation) and concurrent multi-process writer `SQLITE_BUSY` handling.
 5. **Dogfood benchmark on Eshu itself (Wave 2A)**: Measures cold index time, 1-file incremental rebuild time, query p95 latency, steady-state RSS, and MCP response bytes / estimated tokens for `detect_changes`, `get_repo_map`, `get_callers`, and `find_dead_code`.
 
+### 8.1 Verified Wave 2 Dogfood Results (`CGO_ENABLED=0`, Apple M4 Pro)
+
+- **Tier 1 (`eshu/go/internal/storage` — 4,920 files, 33,645 nodes, 139,902 edges)**: cold index `6.81s`, 1-file incremental rebuild `360ms` (`<500ms` target), peak memory footprint `109.5 MiB` / max RSS `153.8 MiB` (`<200 MiB` target), `get_repo_map` `5,901` bytes (`~1,475` est. tokens via `bytes/4`, p95 `510ms`), `find_symbol` p95 `135ms`, `get_callers` p95 `157ms`, `find_dead_code` p95 `144ms`.
+- **Tier 2 (full `eshu` repo — 18,586 files, 122,066 nodes, 502,882 edges)**: cold index `40.32s`, no-op incremental `441ms`, 1-file incremental rebuild `1,197ms`, peak memory footprint `146.7 MiB` / max RSS `217.1 MiB`, `get_repo_map` `5,688` bytes (`~1,422` est. tokens, vs `12,021` bytes `dual`), `find_symbol` p95 `251ms` (`1,088` vs `2,322` bytes), `get_callers` p95 `338ms` (`14,105` vs `29,464` bytes), `find_dead_code` p95 `183ms` (`13,923` vs `29,151` bytes), `detect_changes` (20-file `HEAD~1` diff) p95 `2,515ms` (`65,369` bytes, budget-trimmed cleanly under the 64 KiB cap).
+
 ## 9. Explicitly Deferred Follow-Ups (Arbiter Fork 5)
 
 1. **DEFER — IDE-specific native extensions**: VS Code, JetBrains, and editor-specific plugins beyond standard MCP stdio + git/Claude/Codex/Antigravity hooks.

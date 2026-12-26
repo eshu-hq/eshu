@@ -3,11 +3,6 @@
 
 package localgraph
 
-import (
-	"path"
-	"strings"
-)
-
 type candidateNode struct {
 	UID        string
 	Path       string
@@ -36,7 +31,12 @@ type resolvedEdge struct {
 type resolveContext struct {
 	candidatesByName map[string][]candidateNode
 	indexedModules   map[string]struct{}
-	indexedFiles     map[string]string // relPath -> modulePath
+	indexedFiles     map[string]string   // relPath -> modulePath
+	filesNoExt       map[string]string   // relPath without ext -> modulePath
+	modBySuffix      map[string][]string // suffix -> matching indexed modules (capped at 2)
+	fileModBySuffix  map[string][]string // file no-ext suffix -> matching module paths (capped at 2)
+	goImportCache    map[string]string   // impPath -> matched module ("" = miss)
+	lexImportCache   map[string]string   // normImp -> matched module ("" = miss)
 }
 
 func resolveFileRawRefs(
@@ -329,142 +329,6 @@ func filterByModule(cands []candidateNode, modulePath string) []candidateNode {
 		}
 	}
 	return out
-}
-
-func candidateMatchesAnyImport(
-	meta fileResolveMeta,
-	c candidateNode,
-	impPaths []string,
-	rctx resolveContext,
-) bool {
-	for _, impPath := range impPaths {
-		if candidateMatchesImport(meta, c, impPath, rctx) {
-			return true
-		}
-	}
-	return false
-}
-
-func candidateMatchesImport(
-	meta fileResolveMeta,
-	c candidateNode,
-	impPath string,
-	rctx resolveContext,
-) bool {
-	if meta.Extractor == ExtractorGoAST {
-		return goImportMatchesModule(impPath, c.ModulePath)
-	}
-
-	if strings.HasPrefix(impPath, ".") {
-		resolved := path.Clean(path.Join(meta.ModulePath, impPath))
-		noExt := strings.TrimSuffix(c.Path, path.Ext(c.Path))
-		if noExt == resolved || noExt == resolved+"/index" || c.ModulePath == resolved {
-			return true
-		}
-	}
-
-	normImp := normalizeLexicalImportPath(impPath)
-	noExt := strings.TrimSuffix(c.Path, path.Ext(c.Path))
-	if noExt == normImp || strings.HasSuffix(noExt, "/"+normImp) {
-		return true
-	}
-	if c.ModulePath == normImp || strings.HasSuffix(c.ModulePath, "/"+normImp) {
-		return true
-	}
-	if targetMod, ok := matchImportToModule(meta, impPath, rctx); ok && c.ModulePath == targetMod {
-		return true
-	}
-	return false
-}
-
-func matchImportToModule(meta fileResolveMeta, impPath string, rctx resolveContext) (string, bool) {
-	if meta.Extractor == ExtractorGoAST {
-		bestLen := -1
-		var matches []string
-		for mod := range rctx.indexedModules {
-			if mod == "." || mod == "" {
-				continue
-			}
-			if goImportMatchesModule(impPath, mod) {
-				if len(mod) > bestLen {
-					bestLen = len(mod)
-					matches = []string{mod}
-				} else if len(mod) == bestLen {
-					matches = append(matches, mod)
-				}
-			}
-		}
-		if len(matches) == 1 {
-			return matches[0], true
-		}
-		return "", false
-	}
-
-	if strings.HasPrefix(impPath, ".") {
-		resolved := path.Clean(path.Join(meta.ModulePath, impPath))
-		if _, ok := rctx.indexedModules[resolved]; ok {
-			return resolved, true
-		}
-		for relPath, mod := range rctx.indexedFiles {
-			noExt := strings.TrimSuffix(relPath, path.Ext(relPath))
-			if noExt == resolved || noExt == resolved+"/index" {
-				return mod, true
-			}
-		}
-		return "", false
-	}
-
-	normImp := normalizeLexicalImportPath(impPath)
-	if normImp == "" {
-		return "", false
-	}
-	var modMatches []string
-	for mod := range rctx.indexedModules {
-		if mod == "." || mod == "" {
-			continue
-		}
-		if mod == normImp || strings.HasSuffix(mod, "/"+normImp) || strings.HasSuffix(normImp, "/"+mod) {
-			modMatches = append(modMatches, mod)
-		}
-	}
-	if len(modMatches) == 1 {
-		return modMatches[0], true
-	}
-	var fileModMatches []string
-	seenMod := make(map[string]struct{})
-	for relPath, mod := range rctx.indexedFiles {
-		noExt := strings.TrimSuffix(relPath, path.Ext(relPath))
-		if noExt == normImp || strings.HasSuffix(noExt, "/"+normImp) {
-			if _, ok := seenMod[mod]; !ok {
-				seenMod[mod] = struct{}{}
-				fileModMatches = append(fileModMatches, mod)
-			}
-		}
-	}
-	if len(fileModMatches) == 1 {
-		return fileModMatches[0], true
-	}
-	return "", false
-}
-
-func goImportMatchesModule(impPath, modPath string) bool {
-	if modPath == "" || modPath == "." {
-		return false
-	}
-	return impPath == modPath || strings.HasSuffix(impPath, "/"+modPath)
-}
-
-func normalizeLexicalImportPath(impPath string) string {
-	s := strings.TrimSpace(impPath)
-	s = strings.TrimSuffix(s, ";")
-	s = strings.TrimPrefix(s, "crate::")
-	s = strings.TrimPrefix(s, "self::")
-	s = strings.TrimPrefix(s, "super::")
-	s = strings.NewReplacer("::", "/", "\\", "/").Replace(s)
-	if !strings.Contains(s, "/") {
-		s = strings.ReplaceAll(s, ".", "/")
-	}
-	return strings.Trim(s, "/")
 }
 
 func appendUniqueString(slice []string, value string) []string {

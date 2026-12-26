@@ -5,7 +5,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -239,12 +238,4 @@ func execLocalHooksSnippet(cmd *cobra.Command, args []string) error {
 	}
 	_, err = fmt.Fprint(cmd.OutOrStdout(), snippet)
 	return err
-}
-
-func defaultRunLocalIndex(_ *cobra.Command, _ localIndexOptions) error {
-	return errors.New("eshu local index backend wiring pending: localgraph store not yet bound in this build")
-}
-
-func defaultRunLocalMCP(_ *cobra.Command, _ localMCPOptions) error {
-	return errors.New("eshu local mcp backend wiring pending: localgraph query service not yet bound in this build")
 }

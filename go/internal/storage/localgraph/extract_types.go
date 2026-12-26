@@ -43,6 +43,7 @@ type extractedFile struct {
 	Extractor   string
 	LineCount   int
 	SizeBytes   int64
+	MtimeNS     int64
 	ModulePath  string
 	Nodes       []extractedNode
 	RawRefs     []extractedRawRef

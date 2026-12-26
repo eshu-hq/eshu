@@ -5,10 +5,15 @@ package localgraph
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
+	"io"
+	"os"
 	"sort"
 	"strings"
+	"sync"
 )
 
 func loadFileResolveMeta(
@@ -118,22 +123,29 @@ func queryRawRefsChunk(
 	return nil
 }
 
-func loadResolveContext(
+func loadBaseResolveContext(
+	ctx context.Context,
+	tx *sql.Tx,
+	worktreeID string,
+) (resolveContext, error) {
+	rctx := resolveContext{
+		indexedModules: make(map[string]struct{}),
+		indexedFiles:   make(map[string]string),
+	}
+	if err := loadIndexedFilesAndModules(ctx, tx, worktreeID, rctx.indexedFiles, rctx.indexedModules); err != nil {
+		return resolveContext{}, err
+	}
+	initResolveIndexes(&rctx)
+	return rctx, nil
+}
+
+func loadCandidatesForNames(
 	ctx context.Context,
 	tx *sql.Tx,
 	worktreeID string,
 	targetNames []string,
-) (resolveContext, error) {
-	rctx := resolveContext{
-		candidatesByName: make(map[string][]candidateNode, len(targetNames)),
-		indexedModules:   make(map[string]struct{}),
-		indexedFiles:     make(map[string]string),
-	}
-
-	if err := loadIndexedFilesAndModules(ctx, tx, worktreeID, rctx.indexedFiles, rctx.indexedModules); err != nil {
-		return resolveContext{}, err
-	}
-
+) (map[string][]candidateNode, error) {
+	byName := make(map[string][]candidateNode, len(targetNames))
 	for _, chunk := range chunkStrings(targetNames, sqlInChunkSize) {
 		query, args := buildInQuery(
 			`SELECT uid, path, name, kind, exported, receiver, module_path
@@ -142,11 +154,11 @@ func loadResolveContext(
 			 ORDER BY uid ASC`,
 			worktreeID, chunk,
 		)
-		if err := queryCandidateNodesChunk(ctx, tx, query, args, rctx.candidatesByName); err != nil {
-			return resolveContext{}, err
+		if err := queryCandidateNodesChunk(ctx, tx, query, args, byName); err != nil {
+			return nil, err
 		}
 	}
-	return rctx, nil
+	return byName, nil
 }
 
 func loadIndexedFilesAndModules(
@@ -249,6 +261,62 @@ func chunkStrings(items []string, size int) [][]string {
 		chunks = append(chunks, items[start:end])
 	}
 	return chunks
+}
+
+func hashFilesParallel(
+	ctx context.Context,
+	discovered []discoveredFile,
+	indices []int,
+	workers int,
+) []error {
+	errs := make([]error, len(indices))
+	if workers > len(indices) {
+		workers = len(indices)
+	}
+	jobs := make(chan int, len(indices))
+	for pos := range indices {
+		jobs <- pos
+	}
+	close(jobs)
+
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for pos := range jobs {
+				if ctx.Err() != nil {
+					errs[pos] = ctx.Err()
+					return
+				}
+				idx := indices[pos]
+				h, hErr := hashFileSHA256(discovered[idx].AbsPath)
+				if hErr != nil {
+					errs[pos] = hErr
+					continue
+				}
+				discovered[idx].ContentHash = h
+			}
+		}()
+	}
+	wg.Wait()
+	return errs
+}
+
+func hashFileSHA256(absPath string) (string, error) {
+	f, err := os.Open(absPath)
+	if err != nil {
+		return "", fmt.Errorf("open %q: %w", absPath, err)
+	}
+	defer func() {
+		_ = f.Close()
+	}()
+
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", fmt.Errorf("hash %q: %w", absPath, err)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func buildInQuery(format, firstArg string, items []string) (string, []any) {

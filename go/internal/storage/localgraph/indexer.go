@@ -5,10 +5,7 @@ package localgraph
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -23,6 +20,9 @@ const (
 	defaultMaxFileBytes = int64(1 << 20) // 1 MiB
 	maxWorkersCap       = 8
 	sqlInChunkSize      = 400
+	parseBatchSize      = 500
+	resolveBatchSize    = 500
+	racyGitWindow       = 2 * time.Second
 )
 
 type discoveredFile struct {
@@ -32,6 +32,13 @@ type discoveredFile struct {
 	Language    string
 	Extractor   string
 	SizeBytes   int64
+	MtimeNS     int64
+}
+
+type indexedFileStat struct {
+	ContentHash string
+	SizeBytes   int64
+	MtimeNS     int64
 }
 
 // IndexWorktree performs an O(changed files) incremental (or full) index pass
@@ -72,12 +79,19 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 		return IndexStats{}, err
 	}
 
-	existingHashes, err := s.loadIndexedFileHashes(ctx, id.WorktreeID)
+	existingStats, err := s.loadIndexedFileStats(ctx, id.WorktreeID)
 	if err != nil {
 		return IndexStats{}, err
 	}
 
-	changed, deleted, unchanged, hasNewFiles := partitionFiles(discovered, existingHashes, opts.Full)
+	changed, deleted, unchanged, hashSkipped, err := hashAndPartitionFiles(
+		ctx, discovered, existingStats, opts.Full, workers, started,
+	)
+	if err != nil {
+		return IndexStats{}, err
+	}
+	changedModules := computeChangedModules(discovered, existingStats)
+
 	headSHA := currentGitHeadSHA(ctx, id.WorktreeRoot)
 	indexedAt := time.Now().UTC().Format(time.RFC3339)
 
@@ -85,7 +99,7 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 	stats.WorktreeID = id.WorktreeID
 	stats.HeadSHA = headSHA
 	stats.FilesScanned = len(discovered)
-	stats.FilesSkipped = skipped + len(unchanged)
+	stats.FilesSkipped = skipped + len(unchanged) + hashSkipped
 	stats.FilesDeleted = len(deleted)
 	stats.FullRebuild = opts.Full
 
@@ -103,26 +117,22 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 		return stats, nil
 	}
 
-	parsed, goASTCount, lexicalCount, err := parseChangedFilesParallel(ctx, changed, workers)
-	if err != nil {
-		return IndexStats{}, err
-	}
-
-	affectedCount, nodesTotal, edgesTotal, err := s.applyIncrementalTx(
-		ctx, id, headSHA, indexedAt, deleted, parsed, len(deleted) > 0 || hasNewFiles,
+	isColdOrFull := opts.Full || len(existingStats) == 0
+	txRes, err := s.applyIncrementalTx(
+		ctx, id, headSHA, indexedAt, deleted, changed, changedModules, workers, isColdOrFull,
 	)
 	if err != nil {
 		return IndexStats{}, err
 	}
 
-	stats.FilesIndexed = len(parsed)
-	stats.AffectedFiles = affectedCount
-	stats.NodesTotal = nodesTotal
-	stats.EdgesTotal = edgesTotal
+	stats.FilesIndexed = len(changed)
+	stats.AffectedFiles = txRes.affectedCount
+	stats.NodesTotal = txRes.nodesTotal
+	stats.EdgesTotal = txRes.edgesTotal
 	stats.Duration = time.Since(started)
 	stats.DurationMS = stats.Duration.Milliseconds()
 
-	s.recordIndexMetrics(stats, goASTCount, lexicalCount)
+	s.recordIndexMetrics(stats, txRes.goASTCount, txRes.lexicalCount)
 	s.logger.Info(
 		"localgraph index complete",
 		"worktree_id", stats.WorktreeID,
@@ -152,10 +162,7 @@ func discoverWorkspaceFiles(
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return fmt.Errorf("walk cancelled: %w", ctxErr)
 		}
-		if err != nil {
-			return nil
-		}
-		if absPath == worktreeRoot {
+		if err != nil || absPath == worktreeRoot {
 			return nil
 		}
 
@@ -172,7 +179,6 @@ func discoverWorkspaceFiles(
 			matcher.addRules(loadGitignoreFile(worktreeRoot, relPath))
 			return nil
 		}
-
 		if !d.Type().IsRegular() {
 			return nil
 		}
@@ -185,30 +191,19 @@ func discoverWorkspaceFiles(
 		if !ok {
 			return nil
 		}
-
 		info, infoErr := d.Info()
-		if infoErr != nil {
-			skipped++
-			return nil
-		}
-		if info.Size() > maxFileBytes {
-			skipped++
-			return nil
-		}
-
-		hash, hashErr := hashFileSHA256(absPath)
-		if hashErr != nil {
+		if infoErr != nil || info.Size() > maxFileBytes {
 			skipped++
 			return nil
 		}
 
 		files = append(files, discoveredFile{
-			RelPath:     relPath,
-			AbsPath:     absPath,
-			ContentHash: hash,
-			Language:    lang,
-			Extractor:   extractor,
-			SizeBytes:   info.Size(),
+			RelPath:   relPath,
+			AbsPath:   absPath,
+			Language:  lang,
+			Extractor: extractor,
+			SizeBytes: info.Size(),
+			MtimeNS:   info.ModTime().UnixNano(),
 		})
 		return nil
 	})
@@ -222,40 +217,52 @@ func discoverWorkspaceFiles(
 	return files, skipped, nil
 }
 
-func hashFileSHA256(absPath string) (string, error) {
-	f, err := os.Open(absPath)
-	if err != nil {
-		return "", fmt.Errorf("open %q: %w", absPath, err)
-	}
-	defer func() {
-		_ = f.Close()
-	}()
-
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", fmt.Errorf("hash %q: %w", absPath, err)
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-
-func partitionFiles(
+func hashAndPartitionFiles(
+	ctx context.Context,
 	discovered []discoveredFile,
-	existing map[string]string,
+	existing map[string]indexedFileStat,
 	full bool,
-) (changed []discoveredFile, deleted []string, unchanged []string, hasNewFiles bool) {
+	workers int,
+	now time.Time,
+) (changed []discoveredFile, deleted []string, unchanged []string, hashSkipped int, err error) {
 	seen := make(map[string]struct{}, len(discovered))
-	for _, f := range discovered {
+	needHashIdx := make([]int, 0, len(discovered))
+
+	for i := range discovered {
+		f := &discovered[i]
 		seen[f.RelPath] = struct{}{}
-		prevHash, ok := existing[f.RelPath]
-		if !ok {
-			hasNewFiles = true
+		prev, ok := existing[f.RelPath]
+		if !full && ok && prev.MtimeNS > 0 && prev.SizeBytes == f.SizeBytes && prev.MtimeNS == f.MtimeNS {
+			mtime := time.Unix(0, f.MtimeNS)
+			if now.Sub(mtime) >= racyGitWindow {
+				f.ContentHash = prev.ContentHash
+				unchanged = append(unchanged, f.RelPath)
+				continue
+			}
 		}
-		if full || !ok || prevHash != f.ContentHash {
-			changed = append(changed, f)
-		} else {
-			unchanged = append(unchanged, f.RelPath)
+		needHashIdx = append(needHashIdx, i)
+	}
+
+	if len(needHashIdx) > 0 {
+		hashErrs := hashFilesParallel(ctx, discovered, needHashIdx, workers)
+		for pos, idx := range needHashIdx {
+			if hashErrs[pos] != nil {
+				if ctx.Err() != nil {
+					return nil, nil, nil, 0, fmt.Errorf("hash cancelled: %w", ctx.Err())
+				}
+				hashSkipped++
+				continue
+			}
+			f := discovered[idx]
+			prev, ok := existing[f.RelPath]
+			if full || !ok || prev.ContentHash != f.ContentHash {
+				changed = append(changed, f)
+			} else {
+				unchanged = append(unchanged, f.RelPath)
+			}
 		}
 	}
+
 	for prevPath := range existing {
 		if _, ok := seen[prevPath]; !ok {
 			deleted = append(deleted, prevPath)
@@ -263,7 +270,34 @@ func partitionFiles(
 	}
 	sort.Strings(deleted)
 	sort.Strings(unchanged)
-	return changed, deleted, unchanged, hasNewFiles
+	return changed, deleted, unchanged, hashSkipped, nil
+}
+
+func computeChangedModules(
+	discovered []discoveredFile,
+	existing map[string]indexedFileStat,
+) []string {
+	oldMods := make(map[string]struct{})
+	for p := range existing {
+		oldMods[relativeModulePath(p)] = struct{}{}
+	}
+	newMods := make(map[string]struct{})
+	for _, f := range discovered {
+		newMods[relativeModulePath(f.RelPath)] = struct{}{}
+	}
+
+	changed := make(map[string]struct{})
+	for m := range newMods {
+		if _, ok := oldMods[m]; !ok && m != "" && m != "." {
+			changed[m] = struct{}{}
+		}
+	}
+	for m := range oldMods {
+		if _, ok := newMods[m]; !ok && m != "" && m != "." {
+			changed[m] = struct{}{}
+		}
+	}
+	return sortedMapKeys(changed)
 }
 
 func parseChangedFilesParallel(
@@ -302,7 +336,9 @@ func parseChangedFilesParallel(
 					errs[idx] = fmt.Errorf("read %q: %w", f.RelPath, readErr)
 					return
 				}
-				results[idx] = extractFileContent(f.RelPath, f.ContentHash, f.Language, f.Extractor, src)
+				ef := extractFileContent(f.RelPath, f.ContentHash, f.Language, f.Extractor, src)
+				ef.MtimeNS = f.MtimeNS
+				results[idx] = ef
 			}
 		}()
 	}
@@ -322,29 +358,30 @@ func parseChangedFilesParallel(
 	return results, goASTCount, lexicalCount, nil
 }
 
-func (s *Store) loadIndexedFileHashes(ctx context.Context, worktreeID string) (map[string]string, error) {
+func (s *Store) loadIndexedFileStats(ctx context.Context, worktreeID string) (map[string]indexedFileStat, error) {
 	rows, err := s.reader.QueryContext(
 		ctx,
-		`SELECT path, content_hash FROM files WHERE worktree_id = ?`,
+		`SELECT path, content_hash, size_bytes, mtime_ns FROM files WHERE worktree_id = ?`,
 		worktreeID,
 	)
 	if err != nil {
-		return nil, s.wrapDBErr("load indexed file hashes", err)
+		return nil, s.wrapDBErr("load indexed file stats", err)
 	}
 	defer func() {
 		_ = rows.Close()
 	}()
 
-	out := make(map[string]string)
+	out := make(map[string]indexedFileStat)
 	for rows.Next() {
-		var p, h string
-		if scanErr := rows.Scan(&p, &h); scanErr != nil {
-			return nil, s.wrapDBErr("scan indexed file hash", scanErr)
+		var p string
+		var st indexedFileStat
+		if scanErr := rows.Scan(&p, &st.ContentHash, &st.SizeBytes, &st.MtimeNS); scanErr != nil {
+			return nil, s.wrapDBErr("scan indexed file stat", scanErr)
 		}
-		out[p] = h
+		out[p] = st
 	}
 	if err := rows.Err(); err != nil {
-		return nil, s.wrapDBErr("iterate indexed file hashes", err)
+		return nil, s.wrapDBErr("iterate indexed file stats", err)
 	}
 	return out, nil
 }

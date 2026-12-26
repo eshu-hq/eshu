@@ -37,7 +37,7 @@ func detectChangesTool() ToolDefinition {
 					"type":        "integer",
 					"default":     15,
 					"minimum":     1,
-					"maximum":     100,
+					"maximum":     50,
 					"description": "Maximum upstream callers returned per changed symbol",
 				},
 				"limit": map[string]any{

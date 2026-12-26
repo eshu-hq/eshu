@@ -343,3 +343,47 @@ func UniqueTarget() {}
 		}
 	}
 }
+
+func TestIncrementalAddFileInExistingPackageAvoidsWholeRepoReresolve(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	root := t.TempDir()
+	writeTestFile(t, root, "pkg/alpha/a.go", `package alpha
+import "example.com/mod/pkg/beta"
+func Alpha() { beta.Beta() }
+`)
+	writeTestFile(t, root, "pkg/beta/b.go", `package beta
+func Beta() {}
+`)
+	writeTestFile(t, root, "pkg/gamma/g.go", `package gamma
+import "example.com/mod/pkg/beta"
+func Gamma() { beta.Beta() }
+`)
+
+	dbPath := filepath.Join(t.TempDir(), "scoped.sqlite")
+	store, err := Open(ctx, dbPath, WithWorktreeRoot(root))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: root}); err != nil {
+		t.Fatalf("cold index: %v", err)
+	}
+
+	writeTestFile(t, root, "pkg/beta/extra.go", `package beta
+func ExtraHelper() {}
+`)
+	stats, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: root})
+	if err != nil {
+		t.Fatalf("incremental add file: %v", err)
+	}
+	if stats.FilesIndexed != 1 {
+		t.Fatalf("FilesIndexed = %d, want 1", stats.FilesIndexed)
+	}
+	if stats.AffectedFiles != 1 {
+		t.Fatalf("AffectedFiles = %d, want 1 (adding file in existing package must not re-resolve unrelated importers)", stats.AffectedFiles)
+	}
+	assertEquivalenceWithColdIndex(t, root, store)
+}

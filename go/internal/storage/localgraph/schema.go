@@ -36,6 +36,7 @@ var schemaStatements = []string{
 		extractor    TEXT NOT NULL,
 		line_count   INTEGER NOT NULL DEFAULT 0,
 		size_bytes   INTEGER NOT NULL DEFAULT 0,
+		mtime_ns     INTEGER NOT NULL DEFAULT 0,
 		indexed_at   TEXT NOT NULL,
 		PRIMARY KEY (worktree_id, path),
 		FOREIGN KEY (worktree_id) REFERENCES worktrees(worktree_id) ON DELETE CASCADE
@@ -87,9 +88,12 @@ var schemaStatements = []string{
 	`CREATE INDEX IF NOT EXISTS idx_nodes_name ON nodes(worktree_id, name)`,
 	`CREATE INDEX IF NOT EXISTS idx_nodes_kind_exported ON nodes(worktree_id, kind, exported, is_test)`,
 	`CREATE INDEX IF NOT EXISTS idx_nodes_module ON nodes(worktree_id, module_path)`,
-	`CREATE INDEX IF NOT EXISTS idx_edges_target ON edges(worktree_id, edge_kind, target_uid)`,
-	`CREATE INDEX IF NOT EXISTS idx_edges_source ON edges(worktree_id, edge_kind, source_uid)`,
+	`CREATE INDEX IF NOT EXISTS idx_edges_target ON edges(worktree_id, edge_kind, target_uid, source_uid)`,
+	`CREATE INDEX IF NOT EXISTS idx_edges_source ON edges(worktree_id, edge_kind, source_uid, target_uid)`,
+	`CREATE INDEX IF NOT EXISTS idx_edges_source_path ON edges(worktree_id, source_path)`,
 	`CREATE INDEX IF NOT EXISTS idx_raw_refs_target ON raw_refs(worktree_id, target_name)`,
+	`CREATE INDEX IF NOT EXISTS idx_raw_refs_source_path ON raw_refs(worktree_id, source_path)`,
+	`CREATE INDEX IF NOT EXISTS idx_raw_refs_kind ON raw_refs(worktree_id, edge_kind)`,
 }
 
 func buildSQLiteDSN(dbPath string, busyTimeoutMS int, readOnly bool) string {
@@ -121,6 +125,7 @@ func buildSQLiteDSN(dbPath string, busyTimeoutMS int, readOnly bool) string {
 		"_pragma=synchronous(NORMAL)",
 		"_pragma=foreign_keys(ON)",
 		"_pragma=temp_store(MEMORY)",
+		"_pragma=cache_size(-32768)",
 	)
 	if !readOnly {
 		params = append(params, "_txlock=immediate")

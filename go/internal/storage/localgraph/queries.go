@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"time"
 )
 
 const (
@@ -53,7 +55,14 @@ func (s *Store) CheckFreshness(ctx context.Context, worktreeRoot string) (Freshn
 		}, nil
 	}
 
-	existingHashes, err := s.loadIndexedFileHashes(ctx, worktreeID)
+	currentHead := currentGitHeadSHA(ctx, resolvedRoot)
+	if indexedHead != "" && currentHead != "" {
+		if report, handled, err := s.checkGitFreshness(ctx, worktreeID, resolvedRoot, indexedHead, currentHead); err == nil && handled {
+			return report, nil
+		}
+	}
+
+	existingStats, err := s.loadIndexedFileStats(ctx, worktreeID)
 	if err != nil {
 		return FreshnessReport{}, err
 	}
@@ -62,8 +71,13 @@ func (s *Store) CheckFreshness(ctx context.Context, worktreeRoot string) (Freshn
 		return FreshnessReport{}, err
 	}
 
-	changed, deleted, _, _ := partitionFiles(discovered, existingHashes, false)
-	currentHead := currentGitHeadSHA(ctx, resolvedRoot)
+	workers := min(max(1, runtime.GOMAXPROCS(0)), maxWorkersCap)
+	changed, deleted, _, _, err := hashAndPartitionFiles(
+		ctx, discovered, existingStats, false, workers, time.Now(),
+	)
+	if err != nil {
+		return FreshnessReport{}, err
+	}
 
 	report := FreshnessReport{
 		State:          "fresh",
@@ -242,9 +256,16 @@ func (s *Store) FindDeadCode(ctx context.Context, req DeadCodeQuery) ([]SymbolRe
 		`NOT EXISTS (
 			SELECT 1 FROM edges e
 			WHERE e.worktree_id = n.worktree_id
+			  AND e.edge_kind = 'CALLS'
 			  AND e.target_uid = n.uid
 			  AND e.source_uid != n.uid
-			  AND e.edge_kind IN ('CALLS', 'REFERENCES')
+		)`,
+		`NOT EXISTS (
+			SELECT 1 FROM edges e
+			WHERE e.worktree_id = n.worktree_id
+			  AND e.edge_kind = 'REFERENCES'
+			  AND e.target_uid = n.uid
+			  AND e.source_uid != n.uid
 		)`,
 	}
 	args := []any{worktreeID}
@@ -262,7 +283,7 @@ func (s *Store) FindDeadCode(ctx context.Context, req DeadCodeQuery) ([]SymbolRe
 	whereSQL := strings.Join(whereClauses, " AND ")
 
 	var total int
-	countSQL := `SELECT COUNT(*) FROM nodes n WHERE ` + whereSQL
+	countSQL := fmt.Sprintf(`SELECT COUNT(*) FROM (SELECT 1 FROM nodes n INDEXED BY idx_nodes_path_lines WHERE %s LIMIT %d)`, whereSQL, maxDeadCodeScan)
 	if err := s.reader.QueryRowContext(ctx, countSQL, args...).Scan(&total); err != nil {
 		return nil, 0, s.wrapDBErr("count dead code candidates", err)
 	}
@@ -276,7 +297,7 @@ func (s *Store) FindDeadCode(ctx context.Context, req DeadCodeQuery) ([]SymbolRe
 	querySQL := `
 		SELECT n.uid, n.path, n.name, n.qualified, n.kind, n.language, n.extractor,
 		       n.exported, n.is_test, n.start_line, n.end_line, n.signature, n.receiver, n.module_path, n.content_hash
-		FROM nodes n
+		FROM nodes n INDEXED BY idx_nodes_path_lines
 		WHERE ` + whereSQL + `
 		ORDER BY n.path ASC, n.start_line ASC, n.uid ASC
 		LIMIT ? OFFSET ?`

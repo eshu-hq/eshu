@@ -16,6 +16,7 @@ const (
 	maxTraversalLimit     = 500
 	defaultChainLimit     = 20
 	maxChainLimit         = 100
+	maxCTEWalkRows        = 4000
 )
 
 // GetCallers walks upstream CALLS edges to uid using a bounded recursive CTE
@@ -60,11 +61,12 @@ func (s *Store) walkCallsCTE(
 			UNION ALL
 			SELECT e.source_uid, w.depth + 1, w.visited || e.source_uid || '|',
 			       e.resolution_method, e.line
-			FROM edges e
-			JOIN walk w ON e.target_uid = w.uid
-			WHERE e.worktree_id = ? AND e.edge_kind = 'CALLS'
-			  AND w.depth < ?
+			FROM walk w
+			CROSS JOIN edges e ON e.worktree_id = ? AND e.edge_kind = 'CALLS' AND e.target_uid = w.uid
+			WHERE w.depth < ?
 			  AND instr(w.visited, '|' || e.source_uid || '|') = 0
+			ORDER BY 2 ASC
+			LIMIT ?
 		)`
 	} else {
 		cte = `
@@ -77,11 +79,12 @@ func (s *Store) walkCallsCTE(
 			UNION ALL
 			SELECT e.target_uid, w.depth + 1, w.visited || e.target_uid || '|',
 			       e.resolution_method, e.line
-			FROM edges e
-			JOIN walk w ON e.source_uid = w.uid
-			WHERE e.worktree_id = ? AND e.edge_kind = 'CALLS'
-			  AND w.depth < ?
+			FROM walk w
+			CROSS JOIN edges e ON e.worktree_id = ? AND e.edge_kind = 'CALLS' AND e.source_uid = w.uid
+			WHERE w.depth < ?
 			  AND instr(w.visited, '|' || e.target_uid || '|') = 0
+			ORDER BY 2 ASC
+			LIMIT ?
 		)`
 	}
 
@@ -91,7 +94,7 @@ func (s *Store) walkCallsCTE(
 		FROM walk w
 		JOIN nodes n ON n.worktree_id = ? AND n.uid = w.uid`
 	if err := s.reader.QueryRowContext(
-		ctx, countSQL, worktreeID, uid, worktreeID, depthCap, worktreeID,
+		ctx, countSQL, worktreeID, uid, worktreeID, depthCap, maxCTEWalkRows, worktreeID,
 	).Scan(&total); err != nil {
 		return nil, 0, s.wrapDBErr("count call traversal hits", err)
 	}
@@ -111,7 +114,7 @@ func (s *Store) walkCallsCTE(
 		LIMIT ? OFFSET ?`
 
 	rows, err := s.reader.QueryContext(
-		ctx, selectSQL, worktreeID, uid, worktreeID, depthCap, worktreeID, rowLimit, rowOffset,
+		ctx, selectSQL, worktreeID, uid, worktreeID, depthCap, maxCTEWalkRows, worktreeID, rowLimit, rowOffset,
 	)
 	if err != nil {
 		return nil, 0, s.wrapDBErr("query call traversal hits", err)
@@ -174,19 +177,20 @@ func (s *Store) FindCallChains(
 		SELECT e.target_uid, w.depth + 1,
 		       w.visited || e.target_uid || '|',
 		       w.methods || ',' || e.resolution_method
-		FROM edges e
-		JOIN walk w ON e.source_uid = w.uid
-		WHERE e.worktree_id = ? AND e.edge_kind = 'CALLS'
-		  AND w.uid != ?
+		FROM walk w
+		CROSS JOIN edges e ON e.worktree_id = ? AND e.edge_kind = 'CALLS' AND e.source_uid = w.uid
+		WHERE w.uid != ?
 		  AND w.depth < ?
 		  AND instr(w.visited, '|' || e.target_uid || '|') = 0
+		ORDER BY 2 ASC
+		LIMIT ?
 	)`
 
 	var total int
 	if err := s.reader.QueryRowContext(
 		ctx,
 		cte+` SELECT COUNT(*) FROM walk WHERE uid = ?`,
-		worktreeID, startUID, worktreeID, endUID, depthCap, endUID,
+		worktreeID, startUID, worktreeID, endUID, depthCap, maxCTEWalkRows, endUID,
 	).Scan(&total); err != nil {
 		return nil, 0, s.wrapDBErr("count call chains", err)
 	}
@@ -197,7 +201,7 @@ func (s *Store) FindCallChains(
 	rows, err := s.reader.QueryContext(
 		ctx,
 		cte+` SELECT depth, visited, methods FROM walk WHERE uid = ? ORDER BY depth ASC, visited ASC LIMIT ? OFFSET ?`,
-		worktreeID, startUID, worktreeID, endUID, depthCap, endUID, rowLimit, rowOffset,
+		worktreeID, startUID, worktreeID, endUID, depthCap, maxCTEWalkRows, endUID, rowLimit, rowOffset,
 	)
 	if err != nil {
 		return nil, 0, s.wrapDBErr("query call chains", err)
