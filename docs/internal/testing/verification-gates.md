@@ -265,7 +265,7 @@ order.
 
 On a `pull_request` run
 `verify-moved-file-refs.sh`, `ci-gates parser-relationship-kit`,
-`verify-telemetry-coverage.sh`,
+`ci-gates telemetry-coverage`,
 `verify-exported-doc-comments.sh`,
 `verify-no-ephemeral-docs.sh`, and the Markdown and tooling line-cap ledger
 checks all follow the merge ref's first parent. Local runs keep their existing
@@ -281,7 +281,7 @@ a blocking check with a seeded RED/GREEN self-test (#12129):
 
 | Rule | Check | Self-test |
 | --- | --- | --- |
-| PR text passes the publish skill's shape check | the `shape` arm of `scripts/dev/pre-enqueue-check.sh` | `scripts/dev/test-pre-enqueue-check.sh` |
+| PR text passes the publish skill's shape check | the `shape` arm of `ci-gates pre-enqueue-check` | `cd go && go test ./internal/devcmd/ci-gates/preenqueue/... -count=1` |
 | No closing keyword unless the issue should close | the `closing` arm of the same script | same |
 | Every new or changed exported Go identifier has a useful doc comment | registry gate `exported-doc-comments`: `scripts/verify-exported-doc-comments.sh` | `scripts/test-exported-doc-comments.sh` |
 
@@ -302,7 +302,7 @@ first parent of a pull-request merge ref, `origin/$GITHUB_BASE_REF` when CI sets
 it, the merge base with `origin/main` (unless that is `HEAD` itself), and
 `HEAD~1` as a last resort. With none of those the gate fails closed.
 
-`pre-enqueue-check.sh` finds the shape check in the kit-installed skill. See
+`ci-gates pre-enqueue-check` finds the shape check in the kit-installed skill. See
 [Pre-Merge Check](pre-merge-check.md) for the lookup order and the
 closing-keyword rule.
 

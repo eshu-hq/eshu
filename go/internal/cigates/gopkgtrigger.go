@@ -116,7 +116,10 @@ var goPackageSubcommands = map[string]struct{}{
 // #13374 migrated parser-relationship-kit from bash scripts to
 // `go run ./internal/devcmd/ci-gates parser-relationship-kit` and
 // `go test ./internal/devcmd/ci-gates/parserkit/...`, raising the count by 1.
-const goPackageGateCount = 29
+// #13375 migrated telemetry-coverage and pre-enqueue-check from bash scripts
+// into go/internal/devcmd/ci-gates/{telemetrycov,preenqueue}, raising the count
+// from 29 to 31.
+const goPackageGateCount = 31
 
 // argTrimCutset strips shell punctuation that can adhere to a token once a
 // command is split on whitespace: quotes, and the parentheses of a subshell.

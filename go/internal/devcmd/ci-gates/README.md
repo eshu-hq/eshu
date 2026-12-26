@@ -401,7 +401,7 @@ selects only; it does not run or await jobs.
 ci-gates contexts --registry specs/ci-gates.v1.yaml [--json] [--ruleset-only]
 ```
 
-Prints the required-status manifest. JSON adds each context's pinned GitHub App integration ID and `ruleset_required`; `--ruleset-only` drops entries with `ruleset_required: false`, as the live-rules verifier and `scripts/dev/pre-enqueue-check.sh` do.
+Prints the required-status manifest. JSON adds each context's pinned GitHub App integration ID and `ruleset_required`; `--ruleset-only` drops entries with `ruleset_required: false`, as the live-rules verifier and `ci-gates pre-enqueue-check` do.
 `await`, `reuse` and `pr-plan` keep the full list on purpose (#9094): they judge a previous head, and the aggregate's status description is the proof they transfer (`transferProofContexts`).
 
 ### validate
@@ -470,6 +470,22 @@ ci-gates compare --left specs/ci-gates.v1.yaml --right /tmp/ci-gates-flat.yaml
 ```
 
 `fragments` prints the ordered paths accepted by the production loader, one per line, and prints nothing for a validated flat registry. `compare` loads both registries and verifies every gate, required check, hygiene hook, and non-gate workflow regardless of flat vs. fragment layout.
+
+### telemetry-coverage
+
+```bash
+ci-gates telemetry-coverage [--repo-root ..] [--base <ref>]
+```
+
+Runs the X2 telemetry-coverage static-analysis gate (`internal/devcmd/ci-gates/telemetrycov`): verifies bidirectional agreement between `docs/internal/observability/telemetry-coverage*.md` and `go/internal/telemetry/instruments.go`, checks newly added stage-owner Go files, validates stage-table row shape/targets, verifies synchronous instrument emission references, and checks histogram bucket boundaries.
+
+### pre-enqueue-check
+
+```bash
+ci-gates pre-enqueue-check [--repo-root ..] [--dispositioned <context>=<issue-or-reason>]... <pr-number> <expected-head-sha>
+```
+
+Runs the read-only, fail-closed eight-arm pre-merge check (`internal/devcmd/ci-gates/preenqueue`): `pr-state`, `merge-main`, `merge-queue`, `checks`, `threads`, `body`, `shape`, and `closing`. Exits `0` when all eight arms pass, `1` when any arm fails, and `2` on usage or setup errors.
 
 ## Thin shell wrappers
 

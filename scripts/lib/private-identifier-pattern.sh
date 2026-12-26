@@ -2,7 +2,7 @@
 # private-identifier-pattern.sh: the one definition of which environment and
 # organization identifiers must not appear in added repository content, commit
 # messages, PR bodies, or issue drafts. Sourced by
-# scripts/verify-no-private-identifiers.sh, scripts/dev/pre-enqueue-check.sh and
+# scripts/verify-no-private-identifiers.sh, ci-gates pre-enqueue-check and
 # .agents/skills/eshu-publish/scripts/check-shape.sh so the three cannot drift.
 #
 # The value is a Rust-regex alternation for ripgrep. Case sensitivity is set

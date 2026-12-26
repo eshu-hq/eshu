@@ -106,4 +106,4 @@ matrices live here rather than on the public docs site:
   - [Delta-base union](runbooks/graph-delta-union.md)
   - [Park-holder runbook](runbooks/park-holder-runbook.md)
 - **Telemetry coverage contract (`docs/internal/observability/`)**
-  - [Telemetry coverage index](observability/telemetry-coverage.md) (X1 contract enforced by `scripts/verify-telemetry-coverage.sh` and its seven sibling parts/notes). The operator Grafana dashboard lives at `docs/dashboards/eshu-operator-overview.json`.
+  - [Telemetry coverage index](observability/telemetry-coverage.md) (X1 contract enforced by `ci-gates telemetry-coverage` and its seven sibling parts/notes). The operator Grafana dashboard lives at `docs/dashboards/eshu-operator-overview.json`.

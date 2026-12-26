@@ -10769,7 +10769,7 @@ func RegisterFilesByLanguageObservableGauge(inst *Instruments, meter metric.Mete
 // write-failure counters are labelled by status (freshness_state) and result
 // (terminal_status) only; the #10008 clamp counter and the #10037 refused-commit
 // counter are labelled by source only. The names are literals so
-// scripts/verify-telemetry-coverage.sh can find them; they equal
+// ci-gates telemetry-coverage can find them; they equal
 // contract.MetricVulnerabilitySourceStateStaleWritesSkipped,
 // contract.MetricVulnerabilitySourceStateWriteFailures,
 // contract.MetricVulnerabilitySourceStateLastSuccessClamped, and
