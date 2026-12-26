@@ -4,6 +4,7 @@
 package prescancache
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -81,7 +82,7 @@ func RunImportPreScan(
 
 	results, skips, err := engine.PreScanRepositoryFileResultsSkippingOversize(resolvedRoot, scanPaths, workers)
 	if err != nil {
-		return ImportScanResult{}, err
+		return ImportScanResult{}, fmt.Errorf("prescan import names for %q: %w", resolvedRoot, err)
 	}
 	stats := make([]parser.PreScanFileStat, 0, len(results))
 	for _, r := range results {
@@ -194,7 +195,7 @@ func RunGoSemanticPreScan(
 	resolvedRoot := cache.RepoRoot
 	goAbsPaths, err := engine.ResolveGoPrescanPaths(resolvedRoot, allPreScanAbsPaths)
 	if err != nil {
-		return GoSemanticScanResult{}, err
+		return GoSemanticScanResult{}, fmt.Errorf("resolve go prescan paths for %q: %w", resolvedRoot, err)
 	}
 	if len(goAbsPaths) == 0 {
 		cache.GoEvidenceByRelPath = make(map[string]*golangprescan.PrescanFileEvidence)
@@ -234,7 +235,7 @@ func RunGoSemanticPreScan(
 	if len(pass1Targets) > 0 {
 		scannedEvidence, err := engine.PreScanGoFileEvidence(resolvedRoot, pass1Targets, workers)
 		if err != nil {
-			return GoSemanticScanResult{}, err
+			return GoSemanticScanResult{}, fmt.Errorf("prescan go file evidence for %q: %w", resolvedRoot, err)
 		}
 		for absPath, evidence := range scannedEvidence {
 			if rel, relErr := relSlashPath(resolvedRoot, absPath); relErr == nil {
@@ -283,7 +284,7 @@ func RunGoSemanticPreScan(
 	if len(pass5Targets) > 0 {
 		scannedChained, err := engine.PreScanGoChainedMethodCallRoots(resolvedRoot, pass5Targets, packageInterfaceReturns, workers)
 		if err != nil {
-			return GoSemanticScanResult{}, err
+			return GoSemanticScanResult{}, fmt.Errorf("prescan go chained method call roots for %q: %w", resolvedRoot, err)
 		}
 		for _, absPath := range pass5Targets {
 			if rel, relErr := relSlashPath(resolvedRoot, absPath); relErr == nil {
@@ -308,7 +309,7 @@ func RunGoSemanticPreScan(
 
 	roots, err := parser.AggregateGoPackageSemanticRoots(resolvedRoot, goAbsPaths, evidenceByAbs, chainedByAbs)
 	if err != nil {
-		return GoSemanticScanResult{}, err
+		return GoSemanticScanResult{}, fmt.Errorf("aggregate go package semantic roots for %q: %w", resolvedRoot, err)
 	}
 	return GoSemanticScanResult{
 		Roots:             roots,

@@ -4,6 +4,7 @@
 package reachabilitystore
 
 import (
+	"encoding/json"
 	"path"
 	"sort"
 	"strings"
@@ -129,16 +130,29 @@ func normalizePathSet(paths []string, repoPaths ...string) map[string]struct{} {
 	return out
 }
 
+type deltaRepoPathPayload struct {
+	Path      string `json:"path"`
+	LocalPath string `json:"local_path"`
+}
+
 func extractRepoPathFromEnvelopes(envelopes []facts.Envelope) string {
 	for _, env := range envelopes {
 		if strings.TrimSuffix(env.FactKind, "Fact") != "repository" {
 			continue
 		}
-		if p, ok := env.Payload["path"].(string); ok && strings.TrimSpace(p) != "" {
-			return strings.TrimSpace(p)
+		encoded, err := json.Marshal(env.Payload)
+		if err != nil {
+			continue
 		}
-		if p, ok := env.Payload["local_path"].(string); ok && strings.TrimSpace(p) != "" {
-			return strings.TrimSpace(p)
+		var decoded deltaRepoPathPayload
+		if err := json.Unmarshal(encoded, &decoded); err != nil {
+			continue
+		}
+		if p := strings.TrimSpace(decoded.Path); p != "" {
+			return p
+		}
+		if p := strings.TrimSpace(decoded.LocalPath); p != "" {
+			return p
 		}
 	}
 	return ""

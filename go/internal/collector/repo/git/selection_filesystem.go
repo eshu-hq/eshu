@@ -235,36 +235,7 @@ func syncOneFilesystemRepository(
 	}
 
 	if diff.FallbackToFull {
-		if opts.Logger != nil && diff.FallbackReason != "" {
-			opts.Logger.InfoContext(ctx, "filesystem delta fallback to full sync",
-				slog.String("repo_id", repoID),
-				slog.String("fs_delta_fallback_reason", diff.FallbackReason),
-			)
-		}
-		copyCommit := ""
-		if !config.FilesystemDirect {
-			beforeCopyCommit := gitCleanWorktreeCommitSHAFn(ctx, sourcePath)
-			expectation := loadManagedCopyCommitExpectation(ctx, sourcePath, beforeCopyCommit)
-			copyMatchesCommit, copyErr := copyRepositoryTreeFn(ctx, sourcePath, targetPath, expectation)
-			if copyErr != nil {
-				return filesystemRepoSyncResult{}, fmt.Errorf("copy filesystem repository %q: %w", repoID, copyErr)
-			}
-			if expectation != nil && copyMatchesCommit {
-				copyCommit = beforeCopyCommit
-				if !hasGitSubmodules(ctx, sourceRoot) {
-					diff.Manifest.HeadCommitSHA = beforeCopyCommit
-				}
-			}
-		} else if hasGitMarker(sourceRoot) && !hasGitSubmodules(ctx, sourceRoot) {
-			diff.Manifest.HeadCommitSHA = gitCleanWorktreeCommitSHAFn(ctx, sourceRoot)
-		}
-		manifest := diff.Manifest
-		return filesystemRepoSyncResult{
-			selectedPath:    selectedPath,
-			copyCommit:      copyCommit,
-			changed:         true,
-			pendingManifest: &manifest,
-		}, nil
+		return applyFilesystemFullFallback(ctx, config, repoID, sourcePath, sourceRoot, targetPath, selectedPath, diff, opts)
 	}
 
 	if len(diff.ChangedRelPaths) == 0 && len(diff.DeletedRelPaths) == 0 {
@@ -291,6 +262,45 @@ func syncOneFilesystemRepository(
 			ChangedFileTargets:   canonicalTargetsUnder(selectedPath, diff.ChangedRelPaths),
 			DeletedRelativePaths: diff.DeletedRelPaths,
 		},
+		changed:         true,
+		pendingManifest: &manifest,
+	}, nil
+}
+
+func applyFilesystemFullFallback(
+	ctx context.Context,
+	config RepoSyncConfig,
+	repoID, sourcePath, sourceRoot, targetPath, selectedPath string,
+	diff fsmanifest.DiffResult,
+	opts filesystemSyncOptions,
+) (filesystemRepoSyncResult, error) {
+	if opts.Logger != nil && diff.FallbackReason != "" {
+		opts.Logger.InfoContext(ctx, "filesystem delta fallback to full sync",
+			slog.String("repo_id", repoID),
+			slog.String("fs_delta_fallback_reason", diff.FallbackReason),
+		)
+	}
+	copyCommit := ""
+	if !config.FilesystemDirect {
+		beforeCopyCommit := gitCleanWorktreeCommitSHAFn(ctx, sourcePath)
+		expectation := loadManagedCopyCommitExpectation(ctx, sourcePath, beforeCopyCommit)
+		copyMatchesCommit, copyErr := copyRepositoryTreeFn(ctx, sourcePath, targetPath, expectation)
+		if copyErr != nil {
+			return filesystemRepoSyncResult{}, fmt.Errorf("copy filesystem repository %q: %w", repoID, copyErr)
+		}
+		if expectation != nil && copyMatchesCommit {
+			copyCommit = beforeCopyCommit
+			if !hasGitSubmodules(ctx, sourceRoot) {
+				diff.Manifest.HeadCommitSHA = beforeCopyCommit
+			}
+		}
+	} else if hasGitMarker(sourceRoot) && !hasGitSubmodules(ctx, sourceRoot) {
+		diff.Manifest.HeadCommitSHA = gitCleanWorktreeCommitSHAFn(ctx, sourceRoot)
+	}
+	manifest := diff.Manifest
+	return filesystemRepoSyncResult{
+		selectedPath:    selectedPath,
+		copyCommit:      copyCommit,
 		changed:         true,
 		pendingManifest: &manifest,
 	}, nil

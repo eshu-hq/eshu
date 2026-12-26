@@ -158,89 +158,9 @@ func assembleDeltaUnionScope(scopeID string, rows []DeltaUnionActiveRow, delta D
 			}
 		}
 	}
-	if exp.ActiveIsDelta && len(delta.Chain) > 1 {
-		rowsByGen := make(map[string][]DeltaUnionActiveRow)
-		for _, row := range rows {
-			rowsByGen[row.GenerationID] = append(rowsByGen[row.GenerationID], row)
-		}
-		merged := make(map[string]DeltaUnionActiveRow)
-		emptySeq := 0
-		merge := func(row DeltaUnionActiveRow) {
-			key := strings.TrimSpace(row.StableKey)
-			if key == "" {
-				emptySeq++
-				key = fmt.Sprintf("\x00empty\x00%d", emptySeq)
-			}
-			merged[key] = row
-		}
-		for _, row := range baseRows {
-			if row.Tombstone {
-				continue
-			}
-			merge(row)
-		}
-		for _, link := range delta.Chain {
-			layerRows := rowsByGen[link.GenerationID]
-			deltaKeys := make(map[string]bool, len(layerRows))
-			for _, row := range layerRows {
-				if key := strings.TrimSpace(row.StableKey); key != "" {
-					deltaKeys[key] = true
-				}
-			}
-			touched := make(map[string]bool, len(link.Changed)+len(link.Deleted))
-			for _, p := range link.Changed {
-				touched[p] = true
-			}
-			for _, p := range link.Deleted {
-				touched[p] = true
-			}
-			for k, existing := range merged {
-				if key := strings.TrimSpace(existing.StableKey); key != "" && deltaKeys[key] {
-					delete(merged, k)
-					continue
-				}
-				if deltaUnionFileKinds[existing.Kind] && touched[existing.Path] {
-					delete(merged, k)
-				}
-			}
-			for _, row := range layerRows {
-				if row.Tombstone {
-					continue
-				}
-				merge(row)
-			}
-		}
-		for _, row := range merged {
-			if row.Path == "" {
-				continue
-			}
-			if row.Kind == "file" {
-				if _, ok := exp.Files[row.Path]; !ok {
-					exp.Files[row.Path] = 0
-				}
-			}
-			if row.Entity {
-				exp.Files[row.Path]++
-			}
-		}
-		return exp
-	}
-	deltaKeys := make(map[string]bool, len(activeRows))
-	for _, row := range activeRows {
-		if key := strings.TrimSpace(row.StableKey); key != "" {
-			deltaKeys[key] = true
-		}
-	}
-	touched := make(map[string]bool, len(delta.Changed)+len(delta.Deleted))
-	for _, p := range delta.Changed {
-		touched[p] = true
-	}
-	for _, p := range delta.Deleted {
-		touched[p] = true
-	}
 	merged := make(map[string]DeltaUnionActiveRow)
 	emptySeq := 0
-	merge := func(row DeltaUnionActiveRow) {
+	mergeRow := func(row DeltaUnionActiveRow) {
 		key := strings.TrimSpace(row.StableKey)
 		if key == "" {
 			emptySeq++
@@ -249,22 +169,20 @@ func assembleDeltaUnionScope(scopeID string, rows []DeltaUnionActiveRow, delta D
 		merged[key] = row
 	}
 	for _, row := range baseRows {
-		if row.Tombstone {
-			continue
+		if !row.Tombstone {
+			mergeRow(row)
 		}
-		if key := strings.TrimSpace(row.StableKey); key != "" && deltaKeys[key] {
-			continue
-		}
-		if deltaUnionFileKinds[row.Kind] && touched[row.Path] {
-			continue
-		}
-		merge(row)
 	}
-	for _, row := range activeRows {
-		if row.Tombstone {
-			continue
+	if exp.ActiveIsDelta && len(delta.Chain) > 1 {
+		rowsByGen := make(map[string][]DeltaUnionActiveRow)
+		for _, row := range rows {
+			rowsByGen[row.GenerationID] = append(rowsByGen[row.GenerationID], row)
 		}
-		merge(row)
+		for _, link := range delta.Chain {
+			applyDeltaUnionLayer(merged, rowsByGen[link.GenerationID], link.Changed, link.Deleted, mergeRow)
+		}
+	} else {
+		applyDeltaUnionLayer(merged, activeRows, delta.Changed, delta.Deleted, mergeRow)
 	}
 	for _, row := range merged {
 		if row.Path == "" {
@@ -280,6 +198,41 @@ func assembleDeltaUnionScope(scopeID string, rows []DeltaUnionActiveRow, delta D
 		}
 	}
 	return exp
+}
+
+func applyDeltaUnionLayer(
+	merged map[string]DeltaUnionActiveRow,
+	layerRows []DeltaUnionActiveRow,
+	changed, deleted []string,
+	mergeRow func(DeltaUnionActiveRow),
+) {
+	deltaKeys := make(map[string]bool, len(layerRows))
+	for _, row := range layerRows {
+		if key := strings.TrimSpace(row.StableKey); key != "" {
+			deltaKeys[key] = true
+		}
+	}
+	touched := make(map[string]bool, len(changed)+len(deleted))
+	for _, p := range changed {
+		touched[p] = true
+	}
+	for _, p := range deleted {
+		touched[p] = true
+	}
+	for k, existing := range merged {
+		if key := strings.TrimSpace(existing.StableKey); key != "" && deltaKeys[key] {
+			delete(merged, k)
+			continue
+		}
+		if deltaUnionFileKinds[existing.Kind] && touched[existing.Path] {
+			delete(merged, k)
+		}
+	}
+	for _, row := range layerRows {
+		if !row.Tombstone {
+			mergeRow(row)
+		}
+	}
 }
 
 // DeltaUnionRepoResult is the structured per-repository comparison.

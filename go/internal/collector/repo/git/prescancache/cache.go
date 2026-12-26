@@ -231,11 +231,11 @@ func cleanRepoRoot(repoRoot string) string {
 func relSlashPath(repoRoot, absPath string) (string, error) {
 	resolved, err := filepath.Abs(absPath)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("resolve abs path %q: %w", absPath, err)
 	}
 	rel, err := filepath.Rel(repoRoot, resolved)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("relative path %q under %q: %w", resolved, repoRoot, err)
 	}
 	rel = filepath.ToSlash(filepath.Clean(rel))
 	if rel == "." || rel == ".." || strings.HasPrefix(rel, "../") || strings.HasPrefix(rel, "/") {
@@ -262,20 +262,20 @@ func writeFileAtomic(targetPath string, data []byte) error {
 	}()
 	if _, err := tmpFile.Write(data); err != nil {
 		_ = tmpFile.Close()
-		return err
+		return fmt.Errorf("write temp prescan cache %q: %w", tmpPath, err)
 	}
 	if err := tmpFile.Sync(); err != nil {
 		_ = tmpFile.Close()
-		return err
+		return fmt.Errorf("sync temp prescan cache %q: %w", tmpPath, err)
 	}
 	if err := tmpFile.Close(); err != nil {
-		return err
+		return fmt.Errorf("close temp prescan cache %q: %w", tmpPath, err)
 	}
 	if err := os.Chmod(tmpPath, 0o600); err != nil {
-		return err
+		return fmt.Errorf("chmod temp prescan cache %q: %w", tmpPath, err)
 	}
 	if err := os.Rename(tmpPath, targetPath); err != nil {
-		return err
+		return fmt.Errorf("rename prescan cache %q -> %q: %w", tmpPath, targetPath, err)
 	}
 	cleanup = false
 	return nil

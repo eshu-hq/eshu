@@ -200,56 +200,55 @@ func filesystemBaselineMatchesHead(
 	return strings.TrimSpace(base.ActiveCommitSHA) == headSHA
 }
 
-func tryCleanGitFilesystemDelta(
+func resolveCleanGitDeltaBaseline(
 	ctx context.Context,
 	config RepoSyncConfig,
 	sourceRoot string,
-	targetPath string,
 	selectedPath string,
 	headSHA string,
 	prior fsmanifest.RepoManifest,
 	opts filesystemSyncOptions,
-) (cleanGitDeltaResult, error) {
-	if !isGitCommitReachable(ctx, config, sourceRoot, "", prior.HeadCommitSHA) {
-		return cleanGitDeltaResult{}, nil
+) (diffBase, baselineCommit, unionBaseCommit string, fallback cleanGitDeltaResult) {
+	diffBase = prior.HeadCommitSHA
+	if opts.BaselineResolver == nil {
+		return diffBase, "", "", cleanGitDeltaResult{}
 	}
-	diffBase := prior.HeadCommitSHA
-	var baselineCommit, unionBaseCommit string
-	if opts.BaselineResolver != nil {
-		scopeID := filesystemScopeID(config, selectedPath)
-		if scopeID == "" {
-			return cleanGitDeltaResult{forceFull: true, fallbackReason: "baseline_scope_unknown"}, nil
-		}
-		base, err := opts.BaselineResolver.DeltaSyncBaseline(ctx, scopeID)
-		if err != nil {
-			return cleanGitDeltaResult{forceFull: true, fallbackReason: "baseline_lookup_failed"}, nil
-		}
-		active := strings.TrimSpace(base.ActiveCommitSHA)
-		full := strings.TrimSpace(base.NewestActivatedFullCommitSHA)
-		if active != prior.HeadCommitSHA {
-			return cleanGitDeltaResult{forceFull: true, fallbackReason: "baseline_head_mismatch"}, nil
-		}
-		if full == "" || !isGitCommitReachable(ctx, config, sourceRoot, "", full) {
-			return cleanGitDeltaResult{forceFull: true, fallbackReason: "baseline_full_missing"}, nil
-		}
-		if depthResolver, ok := opts.BaselineResolver.(DeltaChainDepthResolver); ok && base.ActiveIsDelta {
-			depth, depthErr := depthResolver.DeltaChainDepth(ctx, scopeID)
-			if depthErr != nil || depth >= maxDeltaChainDepth {
-				return cleanGitDeltaResult{forceFull: true, fallbackReason: deltaFallbackDeltaChainDepthExceeded}, nil
-			}
-		}
-		if _, reason, diffErr := cumulativeGitDelta(ctx, config, sourceRoot, "", active, full, headSHA); diffErr != nil {
-			return cleanGitDeltaResult{forceFull: true, fallbackReason: "baseline_diff_failed"}, nil
-		} else if reason != "" {
-			return cleanGitDeltaResult{forceFull: true, fallbackReason: reason}, nil
-		}
-		diffBase, baselineCommit, unionBaseCommit = active, active, full
+	scopeID := filesystemScopeID(config, selectedPath)
+	if scopeID == "" {
+		return "", "", "", cleanGitDeltaResult{forceFull: true, fallbackReason: "baseline_scope_unknown"}
 	}
-
-	rawDelta, err := gitDiffDelta(ctx, config, sourceRoot, "", diffBase, headSHA)
+	base, err := opts.BaselineResolver.DeltaSyncBaseline(ctx, scopeID)
 	if err != nil {
-		return cleanGitDeltaResult{}, nil
+		return "", "", "", cleanGitDeltaResult{forceFull: true, fallbackReason: "baseline_lookup_failed"}
 	}
+	active := strings.TrimSpace(base.ActiveCommitSHA)
+	full := strings.TrimSpace(base.NewestActivatedFullCommitSHA)
+	if active != prior.HeadCommitSHA {
+		return "", "", "", cleanGitDeltaResult{forceFull: true, fallbackReason: "baseline_head_mismatch"}
+	}
+	if full == "" || !isGitCommitReachable(ctx, config, sourceRoot, "", full) {
+		return "", "", "", cleanGitDeltaResult{forceFull: true, fallbackReason: "baseline_full_missing"}
+	}
+	if depthResolver, ok := opts.BaselineResolver.(DeltaChainDepthResolver); ok && base.ActiveIsDelta {
+		depth, depthErr := depthResolver.DeltaChainDepth(ctx, scopeID)
+		if depthErr != nil || depth >= maxDeltaChainDepth {
+			return "", "", "", cleanGitDeltaResult{forceFull: true, fallbackReason: deltaFallbackDeltaChainDepthExceeded}
+		}
+	}
+	if _, reason, diffErr := cumulativeGitDelta(ctx, config, sourceRoot, "", active, full, headSHA); diffErr != nil {
+		return "", "", "", cleanGitDeltaResult{forceFull: true, fallbackReason: "baseline_diff_failed"}
+	} else if reason != "" {
+		return "", "", "", cleanGitDeltaResult{forceFull: true, fallbackReason: reason}
+	}
+	return active, active, full, cleanGitDeltaResult{}
+}
+
+func classifyCleanGitDeltaEntries(
+	ctx context.Context,
+	sourceRoot string,
+	prior fsmanifest.RepoManifest,
+	rawDelta GitSyncDelta,
+) (changedRels, deletedRels []string, fallback cleanGitDeltaResult) {
 	ignoreCaches := newCollectorIgnoreCaches()
 	ignoreCaches.tracked = &collectorTrackedResolver{
 		resolve:   func(gitRoot string) (map[string]struct{}, bool) { return gitTrackedFiles(ctx, gitRoot) },
@@ -258,7 +257,6 @@ func tryCleanGitFilesystemDelta(
 		rootByDir: make(map[string]string),
 		setByRoot: make(map[string]map[string]struct{}),
 	}
-	var changedRels []string
 	deletedSet := make(map[string]struct{})
 	for _, absTarget := range rawDelta.ChangedFileTargets {
 		rel, relErr := filepath.Rel(sourceRoot, absTarget)
@@ -269,7 +267,7 @@ func tryCleanGitFilesystemDelta(
 		info, statErr := os.Lstat(absTarget)
 		if statErr != nil {
 			if !errors.Is(statErr, os.ErrNotExist) {
-				return cleanGitDeltaResult{forceFull: true, fallbackReason: "lstat_error"}, nil
+				return nil, nil, cleanGitDeltaResult{forceFull: true, fallbackReason: "lstat_error"}
 			}
 			if _, existed := prior.Files[rel]; existed {
 				deletedSet[rel] = struct{}{}
@@ -291,11 +289,42 @@ func tryCleanGitFilesystemDelta(
 		}
 	}
 	sort.Strings(changedRels)
-	deletedRels := make([]string, 0, len(deletedSet))
+	deletedRels = make([]string, 0, len(deletedSet))
 	for rel := range deletedSet {
 		deletedRels = append(deletedRels, rel)
 	}
 	sort.Strings(deletedRels)
+	return changedRels, deletedRels, cleanGitDeltaResult{}
+}
+
+func tryCleanGitFilesystemDelta(
+	ctx context.Context,
+	config RepoSyncConfig,
+	sourceRoot string,
+	targetPath string,
+	selectedPath string,
+	headSHA string,
+	prior fsmanifest.RepoManifest,
+	opts filesystemSyncOptions,
+) (cleanGitDeltaResult, error) {
+	if !isGitCommitReachable(ctx, config, sourceRoot, "", prior.HeadCommitSHA) {
+		return cleanGitDeltaResult{}, nil
+	}
+	diffBase, baselineCommit, unionBaseCommit, fallback := resolveCleanGitDeltaBaseline(
+		ctx, config, sourceRoot, selectedPath, headSHA, prior, opts,
+	)
+	if fallback.forceFull {
+		return fallback, nil
+	}
+
+	rawDelta, err := gitDiffDelta(ctx, config, sourceRoot, "", diffBase, headSHA)
+	if err != nil {
+		return cleanGitDeltaResult{}, nil
+	}
+	changedRels, deletedRels, classifyFallback := classifyCleanGitDeltaEntries(ctx, sourceRoot, prior, rawDelta)
+	if classifyFallback.forceFull {
+		return classifyFallback, nil
+	}
 
 	if baselineCommit == "" && len(prior.Files) > 0 &&
 		float64(len(changedRels)+len(deletedRels)) >= fsmanifest.FallbackTouchRatio*float64(len(prior.Files)) {

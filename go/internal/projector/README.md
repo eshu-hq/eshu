@@ -60,38 +60,7 @@ When `WorkWake` push-wake is set, idle fallback-poll probing is deduplicated
 handoff, a push-wake, or shutdown. A fallback-prober claim wakes every idle
 sibling at once so a burst after a dropped NOTIFY runs concurrently.
 
-Once a claim is held, the worker loads fact envelopes for that scope generation
-via `FactStore.LoadProjectionFacts`, then attaches delta projection context via
-`ProjectionFacts.WithProjectionContext` and hands the batch to
-`Runtime.Project`. For a pending delta over a live active prior generation,
-`LoadProjectionFacts` takes the `O(changed)` fast path (`DeltaUnionFastPath`,
-zero base rows loaded) unless `RequiresDeltaUnionForCrossFileCanonical` detects
-Helm or Flux cross-file paths or entities (`DeltaUnionCrossFileFallback`).
-Rebuilds, refinalizes, and deltas without a live active prior generation load
-the full chain union (`DeltaUnionRebuild`). `ProjectionFacts.ProjectionGeneration`
-accepts `DeltaUnionFastPath` with an empty `DeltaUnionBaseGenerationID` and
-names the root base generation on union loads so the fact boundary admits the
-verified chain (`UnionBaseGenerationIDs`). A chained delta loads with
-`ProjectionFacts.UnionChained`, which reaches the `build_projection` stage log
-as `chained`; a base-missing refusal names both the fence commit and the
-union-base commit (`DeltaBaseMissingError.UnionBaseCommitSHA`). The
-`Runtime` builds a `CanonicalMaterialization` (repository, directory, file,
-entity, module, import, parameter, class member, nested-function,
-Terraform-state rows, and OCI registry rows) and a content materialization
-covering file rows, entity rows, and source-backed repository refs in a single
-pass via `buildProjection`. It writes
-canonical nodes through `CanonicalWriter.Write`, publishes a
-`graph_projection_phase_state` row via the `PhasePublisher` so reducer-owned
-edge domains can gate on `canonical_nodes_committed`, writes content store rows,
-and enqueues `ReducerIntent` values for shared domains such as
-`DomainSemanticEntityMaterialization`.
-When a repository fact carries `delta_generation=true`, the canonical
-materialization keeps qualified `DeltaFilePaths` and `DeltaDeletedFilePaths` so
-the graph writer can scope cleanup to touched files. Delta generations emitted
-by the Git collector do not carry repo-wide reducer follow-up facts; shared
-projection domains keep their previous truth until they gain a separate
-file-scoped delta contract. The source-local delta contract preserves legal Git
-path whitespace while rejecting absolute paths and parent traversal.
+Once a claim is held, the worker loads fact envelopes for that scope generation via `FactStore.LoadProjectionFacts`, attaches delta context via `ProjectionFacts.WithProjectionContext`, and hands the batch to `Runtime.Project`. For a pending delta over a live active prior generation, `LoadProjectionFacts` takes the `O(changed)` fast path (`DeltaUnionFastPath`, zero base rows loaded) unless `RequiresDeltaUnionForCrossFileCanonical` detects Helm or Flux cross-file paths/entities (`DeltaUnionCrossFileFallback`); rebuilds, refinalizes, and deltas without a live active prior generation load the full chain union (`DeltaUnionRebuild`). `ProjectionFacts.ProjectionGeneration` admits `DeltaUnionFastPath` with an empty `DeltaUnionBaseGenerationID` and names the root base generation plus `UnionBaseGenerationIDs` on union loads. Chained deltas carry `ProjectionFacts.UnionChained` (logged on `build_projection` as `chained`), and base-missing refusals name both fence and union-base commits (`DeltaBaseMissingError.UnionBaseCommitSHA`). `Runtime` builds `CanonicalMaterialization` (repository, directory, file, entity, module, import, parameter, class member, nested-function, Terraform-state, and OCI registry rows) and content materialization (file rows, entity rows, source-backed repository refs) in one pass via `buildProjection`, writes canonical nodes through `CanonicalWriter.Write`, publishes `graph_projection_phase_state` via `PhasePublisher` (`canonical_nodes_committed`), writes content store rows, and enqueues `ReducerIntent` values (`DomainSemanticEntityMaterialization`, etc.). When a repository fact carries `delta_generation=true`, canonical materialization keeps qualified `DeltaFilePaths` and `DeltaDeletedFilePaths` for file-scoped cleanup; Git delta generations omit repo-wide reducer follow-up facts while preserving legal Git path whitespace and rejecting absolute paths or parent traversal.
 
 On success the worker calls `ProjectorWorkSink.Ack`. On any error it calls
 `ProjectorWorkSink.Fail` with a `FailureClassification` derived from

@@ -287,7 +287,7 @@ func walkFilesystemRepository(
 		name := entry.Name()
 		if isCollectorIgnoreControlFile(name) {
 			if !entry.IsDir() && entry.Type()&os.ModeSymlink == 0 {
-				data, readErr := os.ReadFile(current) // #nosec G304 -- internal ignore-control file under repo root
+				data, readErr := os.ReadFile(current) // #nosec G304,G122 -- symlink entries are filtered above before reading ignore-control file
 				if readErr != nil {
 					if errors.Is(readErr, os.ErrNotExist) {
 						return nil

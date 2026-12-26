@@ -182,6 +182,29 @@ func (s FactStore) overlayDeltaBaseWithRefusals(
 			return nil, nil, err
 		}
 	}
+	overlays, refusals := s.collectDeltaOverlayCandidates(ctx, sink, tally, legacyRequested, resolved, incrementalTargets, resolvedChains, baseByScope)
+	if len(overlays) == 0 {
+		return active, refusals, nil
+	}
+	inputsByScopeGen, err := s.readDeltaOverlayInputs(ctx, overlays)
+	if err != nil {
+		s.recordDeltaOverlay(ctx, tally, deltaOverlayResolveFailed)
+		return nil, nil, err
+	}
+	merged, overlayRefusals := s.mergeDeltaOverlayCandidates(ctx, sink, tally, active, overlays, inputsByScopeGen)
+	return merged, append(refusals, overlayRefusals...), nil
+}
+
+func (s FactStore) collectDeltaOverlayCandidates(
+	ctx context.Context,
+	sink deltaOverlayTelemetry,
+	tally *deltaOverlayTally,
+	legacyRequested []deltaOverlayTarget,
+	resolved map[string]deltaBaseResolution,
+	incrementalTargets []deltaOverlayTarget,
+	resolvedChains map[string]deltachain.BatchResolution,
+	baseByScope map[string][]facts.Envelope,
+) ([]deltaOverlayCandidates, []deltaOverlayRefusal) {
 	var refusals []deltaOverlayRefusal
 	var overlays []deltaOverlayCandidates
 	for _, target := range legacyRequested {
@@ -237,14 +260,18 @@ func (s FactStore) overlayDeltaBaseWithRefusals(
 			candidates:  candidates,
 		})
 	}
-	if len(overlays) == 0 {
-		return active, refusals, nil
-	}
-	inputsByScopeGen, err := s.readDeltaOverlayInputs(ctx, overlays)
-	if err != nil {
-		s.recordDeltaOverlay(ctx, tally, deltaOverlayResolveFailed)
-		return nil, nil, err
-	}
+	return overlays, refusals
+}
+
+func (s FactStore) mergeDeltaOverlayCandidates(
+	ctx context.Context,
+	sink deltaOverlayTelemetry,
+	tally *deltaOverlayTally,
+	active []facts.Envelope,
+	overlays []deltaOverlayCandidates,
+	inputsByScopeGen map[deltaOverlayScopeGenKey][]facts.Envelope,
+) ([]facts.Envelope, []deltaOverlayRefusal) {
+	var refusals []deltaOverlayRefusal
 	merged := slices.Clone(active)
 	seen := make(map[string]struct{}, len(active))
 	for _, env := range active {
@@ -301,7 +328,7 @@ func (s FactStore) overlayDeltaBaseWithRefusals(
 		}
 		return strings.Compare(a.FactID, b.FactID)
 	})
-	return merged, refusals, nil
+	return merged, refusals
 }
 
 func deltaOverlayBaseGenerations(targets []deltaOverlayTarget) ([]string, bool) {

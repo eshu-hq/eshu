@@ -34,21 +34,6 @@ func (s FactStore) WithLogger(logger *slog.Logger) *FactStore {
 	return &s
 }
 
-// resolveDeltaUnionBase resolves the root base full generation for (scopeID,
-// generationID), returning wantUnion false for full generations and legacy
-// unfenced deltas without a recorded baseline.
-func (s FactStore) resolveDeltaUnionBase(
-	ctx context.Context,
-	scopeID string,
-	generationID string,
-) (baseGenerationID string, commits deltachain.Commits, wantUnion bool, err error) {
-	chain, target, want, err := s.resolveDeltaUnionChain(ctx, scopeID, generationID)
-	if err != nil || !want {
-		return "", target.Commits, false, err
-	}
-	return chain[0].GenerationID, target.Commits, true, nil
-}
-
 // resolveDeltaUnionChain reads target metadata and resolves the verified
 // chronological lineage [F, D1, ..., Dk] without loading any base fact_records
 // rows. Legacy cumulative deltas resolve [F, Dk] via BaseQuery; incremental

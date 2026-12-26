@@ -192,7 +192,7 @@ Inside one `READ ONLY REPEATABLE READ` transaction for each delta candidate:
 
 ## 6. Retirement and Deletion Contract
 
-- **`.eshu-fixture-manifest` (legacy single-hash file):** Replaced by per-repo `.eshu-fs-manifest.v2/<repo-key>.json` plus shard-0 `.eshu-fs-discovered-repos.v2.json`. First v2 sync removes `.eshu-fixture-manifest`.
+- **Legacy single-hash manifest:** Replaced by per-repo manifests under `<ReposDir>/.eshu-fs-manifest.v2/` plus a shard-0 discovered-repos digest under `<ReposDir>`. First v2 sync removes the legacy `.eshu-fixture-manifest` file.
 - **Whole-workspace wipe on single-file filesystem edits:** Removed from incremental cycles; `cleanManagedWorkspace` runs only on explicit `ForceReindex` or root/mode transitions.
 - **Cumulative-only remote Git collector diff:** Replaced in place by incremental `activeCommit..newRef` diffing with no feature flag. Already-stored legacy cumulative delta generations remain readable via chain-length-1 compatibility (`delta_incremental != true`).
 - **No permanent dual-mode env vars:** Fast path, incremental git deltas, pre-scan cache, and delta reachability are the sole default paths, with automatic fail-closed fallback when safety preconditions are not met.

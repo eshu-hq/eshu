@@ -6,6 +6,7 @@ package fsmanifest
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"os"
 	"sort"
@@ -64,13 +65,13 @@ func ComputeIgnoreDigest(files map[string][]byte) string {
 func HashFileSHA256(absPath string) (string, error) {
 	file, err := os.Open(absPath) // #nosec G304 -- internal repository file hash
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("open %q for sha256: %w", absPath, err)
 	}
 	defer func() { _ = file.Close() }()
 
 	h := sha256.New()
 	if _, err := io.Copy(h, file); err != nil {
-		return "", err
+		return "", fmt.Errorf("hash %q: %w", absPath, err)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
