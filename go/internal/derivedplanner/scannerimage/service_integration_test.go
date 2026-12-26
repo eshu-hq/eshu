@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/derivedplanner"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	pgscanner "github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -111,9 +112,10 @@ func TestServiceReconcileOnceCompositeAndCrashReplay(t *testing.T) {
 		},
 	}
 	svc := derivedplanner.Service{
-		ClaimPlane: cp,
-		Registry:   reg,
-		Now:        func() time.Time { return now },
+		ClaimPlane:      cp,
+		Registry:        reg,
+		TickReconcilers: []derivedplanner.TickReconciler{imgPlanner},
+		Now:             func() time.Time { return now },
 	}
 
 	// 1. Transport error during EnqueueWorkItemsAdmission holds cursor (no advance).
@@ -147,5 +149,37 @@ func TestServiceReconcileOnceCompositeAndCrashReplay(t *testing.T) {
 	if store.advanceCalls != 1 || store.lastExpected.Version != 5 || store.lastNext.Version != 6 {
 		t.Fatalf("crash-replay AdvanceCursor = calls:%d cursor:%d->%d, want 1 / 5->6",
 			store.advanceCalls, store.lastExpected.Version, store.lastNext.Version)
+	}
+
+	// 3. All instances disabled: TickReconciler still syncs Active=false epochs
+	// and reconciles pending attempts via real RunID even when no family runs.
+	disabledScanner := testScannerInstance(now)
+	disabledScanner.Enabled = false
+	cp.instances = []workflow.CollectorInstance{
+		disabledScanner,
+		{InstanceID: "k8s-prod", CollectorKind: scope.CollectorKubernetesLive, Enabled: false, ClaimsEnabled: true},
+	}
+	store.pendingAttempts = []pgscanner.PendingAttempt{
+		{WorkItemID: cp.enqueuedItems[0].WorkItemID, RunID: ownRun.RunID, CreatedAt: now},
+	}
+	imgPlanner.RunStatus = &fakeRunStatusReader{
+		reports: map[string]workflow.RunStatusReport{
+			ownRun.RunID: {
+				Run:      workflow.Run{RunID: ownRun.RunID, Status: workflow.RunStatusComplete},
+				Progress: []workflow.CollectorRunProgress{{CollectorKind: scope.CollectorScannerWorker, TotalWorkItems: 1, CompletedWorkItems: 1}},
+			},
+		},
+	}
+	if err := svc.ReconcileOnce(context.Background(), now); err != nil {
+		t.Fatalf("all-disabled ReconcileOnce() error = %v", err)
+	}
+	if store.recordedStatuses[cp.enqueuedItems[0].WorkItemID] != "completed" {
+		t.Fatalf("expected disabled-tick attempt reconciliation to complete %q, got %+v",
+			cp.enqueuedItems[0].WorkItemID, store.recordedStatuses)
+	}
+	for _, st := range store.syncedEpochs {
+		if st.Active {
+			t.Fatalf("expected all disabled instances synced Active=false, got %+v", store.syncedEpochs)
+		}
 	}
 }

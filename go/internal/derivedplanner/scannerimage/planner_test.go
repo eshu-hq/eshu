@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	scannerworker "github.com/eshu-hq/eshu/go/internal/coordinator/scanner/worker"
 	"github.com/eshu-hq/eshu/go/internal/derivedplanner"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	pgscanner "github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
@@ -346,20 +347,39 @@ func (f *fakeRunStatusReader) GetRunStatus(_ context.Context, runID string) (wor
 
 func TestPlannerReconcilesPendingAttemptsAndSkipsEmptyProducers(t *testing.T) {
 	t.Parallel()
-	now := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 26, 1, 0, 0, 0, time.UTC)
+
+	// Build REAL WorkItemID and RunID values from PlanDerivedImageWork so the
+	// test proves production ID shapes work without string-splitting hacks.
+	realRun, realItems, _, _, err := (scannerworker.WorkPlanner{}).PlanDerivedImageWork(context.Background(), scannerworker.DerivedImagePlanRequest{
+		Instance:               testScannerInstance(now),
+		ObservedAt:             now,
+		PlanKey:                "derived-real-r1-v0",
+		AuthorizationNamespace: workflow.ScannerAuthorizationLocal,
+		Candidates:             []workflow.RunningImageObservationCandidate{testCandidate()},
+	})
+	if err != nil || len(realItems) != 1 {
+		t.Fatalf("PlanDerivedImageWork: err=%v items=%d", err, len(realItems))
+	}
+	if strings.Contains(realItems[0].WorkItemID, ":item:") {
+		t.Fatalf("unexpected synthetic :item: in real WorkItemID %q", realItems[0].WorkItemID)
+	}
+
 	store := &fakeDiscoveryStore{
 		pendingAttempts: []pgscanner.PendingAttempt{
-			{WorkItemID: "run-res:item:scope-1", HasScanResult: true},
-			{WorkItemID: "run-done:item:scope-2", HasScanResult: false},
-			{WorkItemID: "run-fail:item:scope-3", HasScanResult: false},
-			{WorkItemID: "run-open:item:scope-4", HasScanResult: false},
-			{WorkItemID: "run-missing:item:scope-5", HasScanResult: false},
+			{WorkItemID: "scanner_worker:scanner-image-1:res", RunID: "run-res", CreatedAt: now, HasScanResult: true},
+			{WorkItemID: realItems[0].WorkItemID, RunID: realRun.RunID, CreatedAt: now, HasScanResult: false},
+			{WorkItemID: "scanner_worker:scanner-image-1:fail", RunID: "run-fail", CreatedAt: now, HasScanResult: false},
+			{WorkItemID: "scanner_worker:scanner-image-1:open", RunID: "run-open", CreatedAt: now, HasScanResult: false},
+			{WorkItemID: "scanner_worker:scanner-image-1:miss-young", RunID: "run-missing-young", CreatedAt: now.Add(-5 * time.Minute), HasScanResult: false},
+			{WorkItemID: "scanner_worker:scanner-image-1:miss-old", RunID: "run-missing-old", CreatedAt: now.Add(-20 * time.Minute), HasScanResult: false},
+			{WorkItemID: "scanner_worker:scanner-image-1:blank-run", RunID: "", CreatedAt: now, HasScanResult: false},
 		},
 	}
 	runStatus := &fakeRunStatusReader{
 		reports: map[string]workflow.RunStatusReport{
-			"run-done": {
-				Run:      workflow.Run{RunID: "run-done", Status: workflow.RunStatusComplete},
+			realRun.RunID: {
+				Run:      workflow.Run{RunID: realRun.RunID, Status: workflow.RunStatusComplete},
 				Progress: []workflow.CollectorRunProgress{{CollectorKind: scope.CollectorScannerWorker, TotalWorkItems: 1, CompletedWorkItems: 1}},
 			},
 			"run-fail": {
@@ -381,8 +401,29 @@ func TestPlannerReconcilesPendingAttemptsAndSkipsEmptyProducers(t *testing.T) {
 		Store:     store,
 		RunStatus: runStatus,
 	}
-	// No enabled producers -> reconciles attempts + syncs epochs, then skips
-	// discovery without advancing the cursor.
+
+	// ReconcileTick syncs disabled instances (Active=false) and reconciles
+	// pending attempts even when EVERY scanner and producer is disabled.
+	disabledScanner := testScannerInstance(now)
+	disabledScanner.Enabled = false
+	disabledProducer := workflow.CollectorInstance{InstanceID: "k8s-prod", CollectorKind: scope.CollectorKubernetesLive, Enabled: false, ClaimsEnabled: true}
+	if err := p.ReconcileTick(context.Background(), []workflow.CollectorInstance{disabledScanner, disabledProducer}, now); err != nil {
+		t.Fatalf("ReconcileTick() error = %v", err)
+	}
+	if store.recordedStatuses["scanner_worker:scanner-image-1:res"] != "completed" ||
+		store.recordedStatuses[realItems[0].WorkItemID] != "completed" ||
+		store.recordedStatuses["scanner_worker:scanner-image-1:fail"] != "failed_terminal" ||
+		store.recordedStatuses["scanner_worker:scanner-image-1:open"] != "" ||
+		store.recordedStatuses["scanner_worker:scanner-image-1:miss-young"] != "" ||
+		store.recordedStatuses["scanner_worker:scanner-image-1:miss-old"] != "expired" ||
+		store.recordedStatuses["scanner_worker:scanner-image-1:blank-run"] != "" {
+		t.Fatalf("unexpected reconciled statuses: %+v", store.recordedStatuses)
+	}
+	if len(store.syncedEpochs) != 2 || store.syncedEpochs[0].Active || store.syncedEpochs[1].Active {
+		t.Fatalf("expected both disabled instances synced Active=false, got %+v", store.syncedEpochs)
+	}
+
+	// Empty enabled producers -> Plan skips discovery without advancing cursor.
 	plans, err := p.Plan(context.Background(), derivedplanner.PlanInput{
 		Instance:     testScannerInstance(now),
 		AllInstances: []workflow.CollectorInstance{testScannerInstance(now)},
@@ -395,16 +436,6 @@ func TestPlannerReconcilesPendingAttemptsAndSkipsEmptyProducers(t *testing.T) {
 	if store.listCalls != 0 || store.prepareCalls != 0 || store.advanceCalls != 0 {
 		t.Fatalf("empty producers touched discovery/cursor: list=%d prepare=%d advance=%d",
 			store.listCalls, store.prepareCalls, store.advanceCalls)
-	}
-	if store.recordedStatuses["run-res:item:scope-1"] != "completed" ||
-		store.recordedStatuses["run-done:item:scope-2"] != "completed" ||
-		store.recordedStatuses["run-fail:item:scope-3"] != "failed_terminal" ||
-		store.recordedStatuses["run-open:item:scope-4"] != "" ||
-		store.recordedStatuses["run-missing:item:scope-5"] != "" {
-		t.Fatalf("unexpected reconciled statuses: %+v", store.recordedStatuses)
-	}
-	if len(store.syncedEpochs) != 1 || store.syncedEpochs[0].InstanceID != "scanner-image-1" || !store.syncedEpochs[0].Active {
-		t.Fatalf("unexpected synced epochs: %+v", store.syncedEpochs)
 	}
 }
 

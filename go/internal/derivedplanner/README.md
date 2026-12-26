@@ -35,10 +35,11 @@ ADR-0001).
   scopes across `collection_pending`, `collection_active`,
   `collection_complete`, and `reducer_converging`.
 - `FamilyPlanner`, `CompositeFamilyPlanner`, `NewCompositeFamilyPlanner`,
-  `Registry`, `PlanInput` (including `AllInstances` for cross-instance
-  authority derivation), `PlannedRun`, `AdmissionOutcome`,
+  `TickReconciler`, `Registry`, `PlanInput` (including `AllInstances` for
+  cross-instance authority derivation), `PlannedRun`, `AdmissionOutcome`,
   `ScopeAdmissionOutcome`: extension points for collector families to plug into
-  the core planner loop with exact per-scope admission outcomes.
+  the core planner loop with exact per-scope admission outcomes and tick-level
+  maintenance even when all instances are disabled.
 - `Config`, `Service`, `Metrics`: tick-loop configuration, runner, and
   OTel/Prometheus instruments.
 

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -167,7 +168,7 @@ func (s *Store) PreparePage(
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, scannerAttemptInsertQuery,
-			plan.item.WorkItemID, plan.item.ScopeID, plan.bindingID); err != nil {
+			plan.item.WorkItemID, plan.item.ScopeID, plan.bindingID, plan.item.RunID); err != nil {
 			return PreparePageResult{}, fmt.Errorf("scanner target insert pending attempt: %w", err)
 		}
 		eligible = append(eligible, plan.item)
@@ -239,10 +240,13 @@ type InstanceEpochState struct {
 	Active     bool
 }
 
-// PendingAttempt identifies one non-terminal scanner_image_target_attempts row
-// and whether a core scanner_image_scan_results receipt already exists for it.
+// PendingAttempt identifies one non-terminal scanner_image_target_attempts row,
+// its durable workflow.v1 run_id, creation timestamp, and whether a core
+// scanner_image_scan_results receipt already exists for it.
 type PendingAttempt struct {
 	WorkItemID    string
+	RunID         string
+	CreatedAt     time.Time
 	HasScanResult bool
 }
 
@@ -317,8 +321,9 @@ func (s *Store) SyncInstanceAuthorityEpochs(
 	return nil
 }
 
-// ListPendingAttempts returns up to limit non-terminal attempts for one
-// scanner collector instance using core-only tables.
+// ListPendingAttempts returns up to limit non-terminal attempts using
+// core-only tables. When scannerInstanceID is empty, attempts across all
+// scanner instances (including disabled or opted-out instances) are returned.
 func (s *Store) ListPendingAttempts(
 	ctx context.Context,
 	scannerInstanceID string,
@@ -328,9 +333,6 @@ func (s *Store) ListPendingAttempts(
 		return nil, fmt.Errorf("scanner pending attempts requires database")
 	}
 	scannerInstanceID = strings.TrimSpace(scannerInstanceID)
-	if scannerInstanceID == "" {
-		return nil, fmt.Errorf("scanner pending attempts requires scanner instance id")
-	}
 	if limit <= 0 || limit > scannerDiscoveryPageLimit {
 		limit = scannerDiscoveryPageLimit
 	}
@@ -342,7 +344,7 @@ func (s *Store) ListPendingAttempts(
 	out := make([]PendingAttempt, 0)
 	for rows.Next() {
 		var row PendingAttempt
-		if err := rows.Scan(&row.WorkItemID, &row.HasScanResult); err != nil {
+		if err := rows.Scan(&row.WorkItemID, &row.RunID, &row.CreatedAt, &row.HasScanResult); err != nil {
 			return nil, fmt.Errorf("scan pending scanner attempt: %w", err)
 		}
 		out = append(out, row)

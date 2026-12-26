@@ -728,7 +728,7 @@ import (
 // entrypoint (record_scanner_attempt_status_v1) without touching
 // collector_instances or workflow_* (591 = 590 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "e69f22562b1eb3922ceeb03bc5e87e9f98670dc80a8444020c1bd258ae852f31"
+	goldenBootstrapDefinitionsDigest = "60a4a6840beb5b2b6e283a58373873d20e8bbeb70e0ed3014815a597a61efe97"
 	goldenBootstrapDefinitionsCount  = 591
 )
 

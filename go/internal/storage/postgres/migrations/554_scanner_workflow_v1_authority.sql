@@ -21,15 +21,20 @@
 --     (start_running_image_collection_v1) remain tracked in #13319; until
 --     #13319 lands, --scanner-image-discovery-mode defaults to disabled.
 --
--- Pure additive DDL (no table rewrites, no locks on existing relations,
--- shipped migrations 240a..553 untouched per #7002). An upgrade-safe block at
--- the end grants EXECUTE on the new functions to already-contracted active
--- roles matching the new role_acl_inventory rows so assert_protected_capability_v1
--- stays green without requiring an immediate role-policy reinstall.
+-- Pure additive DDL (metadata-only column addition with constant default ''
+-- on scanner_image_target_attempts, no table rewrites, no locks on existing
+-- relations, shipped migrations 240a..553 untouched per #7002). An
+-- upgrade-safe block at the end grants EXECUTE on the new functions to
+-- already-contracted active roles matching the new role_acl_inventory rows so
+-- assert_protected_capability_v1 stays green without requiring an immediate
+-- role-policy reinstall.
 --
--- Rollback: pre-554 binaries never invoke these three functions. Dropping
--- them and their role_acl_inventory rows after rolling back binaries restores
--- pre-554 state.
+-- Rollback: pre-554 binaries never invoke these three functions and ignore
+-- run_id (constant DEFAULT ''). Dropping the functions and role_acl_inventory
+-- rows after rolling back binaries restores pre-554 behavior.
+
+ALTER TABLE public.scanner_image_target_attempts
+    ADD COLUMN IF NOT EXISTS run_id TEXT NOT NULL DEFAULT '';
 
 INSERT INTO eshu_security.role_acl_inventory
     (inventory_version,profile,object_kind,object_identity,privilege_name,required)
@@ -348,6 +353,9 @@ BEGIN
       AND registered.enabled
     ORDER BY registered.contract_id
     LIMIT 1;
+    -- When no enabled contract matches either profile, delegate to
+    -- assert_protected_capability_v1 so policy currency is always verified
+    -- before raising 'protected capability principal denied'.
     IF v_profile IS NULL THEN
         v_profile := 'authority-control';
     END IF;

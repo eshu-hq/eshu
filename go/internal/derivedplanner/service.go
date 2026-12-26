@@ -50,6 +50,7 @@ type Service struct {
 	ClaimPlane                 ClaimPlane
 	Registry                   *Registry
 	ComponentActivationPlanner ComponentActivationPlanner
+	TickReconcilers            []TickReconciler
 	Config                     Config
 	Metrics                    *Metrics
 	Logger                     *slog.Logger
@@ -110,12 +111,24 @@ func (s Service) ReconcileOnce(ctx context.Context, observedAt time.Time) error 
 		return err
 	}
 
+	var familyErrs []error
+	for _, reconciler := range s.TickReconcilers {
+		if reconciler != nil {
+			if err := reconciler.ReconcileTick(ctx, instances, observedAt); err != nil {
+				familyErrs = append(familyErrs, fmt.Errorf("tick reconciler: %w", err))
+			}
+		}
+	}
+
 	byKind, activationInstances := s.selectEligibleInstances(instances)
 	if len(byKind) == 0 && len(activationInstances) == 0 {
-		span.SetAttributes(
-			attribute.Int("derived_planner.eligible_instances", 0),
-			attribute.Int("derived_planner.families_run", 0),
-		)
+		span.SetAttributes(attribute.Int("derived_planner.eligible_instances", 0), attribute.Int("derived_planner.families_run", 0))
+		if err := errors.Join(familyErrs...); err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+			s.Metrics.recordTick(ctx, OutcomeError, time.Since(started))
+			return err
+		}
 		s.Metrics.recordTick(ctx, OutcomeOK, time.Since(started))
 		return nil
 	}
@@ -141,7 +154,6 @@ func (s Service) ReconcileOnce(ctx context.Context, observedAt time.Time) error 
 		attribute.Int("derived_planner.families_run", len(byKind)),
 	)
 
-	var familyErrs []error
 	if s.ComponentActivationPlanner != nil && len(activationInstances) > 0 {
 		if err := s.reconcileComponentActivations(ctx, activationInstances, observedAt, &openRuns); err != nil {
 			s.Metrics.recordFamilyRun(ctx, scope.CollectorKind("component_extension"), OutcomeError)

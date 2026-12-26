@@ -15,6 +15,13 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
+// TickReconciler runs once per Service.ReconcileOnce tick after
+// ListCollectorInstances succeeds, even when every instance of a family is
+// disabled or opted out.
+type TickReconciler interface {
+	ReconcileTick(ctx context.Context, allInstances []workflow.CollectorInstance, observedAt time.Time) error
+}
+
 // PlanInput carries the per-instance planning context into a FamilyPlanner.
 type PlanInput struct {
 	Instance          workflow.CollectorInstance

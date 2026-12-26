@@ -149,7 +149,7 @@ func run(parent context.Context, args []string) error {
 	claimPlane := workflow.NewClaimPlaneClient(cfg.ClaimPlaneURL, &http.Client{Timeout: defaultClaimPlaneHTTP})
 	claimPlane.Observe = claimPlaneRequestObserver(instruments)
 
-	registry, err := buildPlannerRegistry(sqlDB, cfg, claimPlane, tracer, instruments, vulnMetrics, logger)
+	registry, tickReconcilers, err := buildPlannerRegistry(sqlDB, cfg, claimPlane, tracer, instruments, vulnMetrics, logger)
 	if err != nil {
 		return fmt.Errorf("derived planner registry: %w", err)
 	}
@@ -158,6 +158,7 @@ func run(parent context.Context, args []string) error {
 		ClaimPlane:                 claimPlane,
 		Registry:                   registry,
 		ComponentActivationPlanner: &derivedext.Planner{Logger: logger},
+		TickReconcilers:            tickReconcilers,
 		Config: derivedplanner.Config{
 			ReconcileInterval: cfg.ReconcileInterval,
 		},
@@ -195,7 +196,7 @@ func buildPlannerRegistry(
 	instruments *telemetry.Instruments,
 	vulnMetrics *derivedvuln.Metrics,
 	logger *slog.Logger,
-) (*derivedplanner.Registry, error) {
+) (*derivedplanner.Registry, []derivedplanner.TickReconciler, error) {
 	vulnPlanner := &derivedvuln.Planner{
 		Instruments: instruments,
 		Metrics:     vulnMetrics,
@@ -223,7 +224,7 @@ func buildPlannerRegistry(
 		scannerImagePlanner,
 	)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	pkgRegPlanner := &derivedpkgreg.Planner{Logger: logger}
@@ -244,7 +245,11 @@ func buildPlannerRegistry(
 	if cfg.EnableSecurityAlertOrg {
 		planners = append(planners, secAlertPlanner)
 	}
-	return derivedplanner.NewRegistry(planners...)
+	registry, err := derivedplanner.NewRegistry(planners...)
+	if err != nil {
+		return nil, nil, err
+	}
+	return registry, []derivedplanner.TickReconciler{scannerImagePlanner}, nil
 }
 
 func claimPlaneRequestObserver(instruments *telemetry.Instruments) workflow.ClaimPlaneObserver {

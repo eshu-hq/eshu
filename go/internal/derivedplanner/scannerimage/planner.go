@@ -141,7 +141,10 @@ type Planner struct {
 	Logger      *slog.Logger
 }
 
-var _ derivedplanner.FamilyPlanner = (*Planner)(nil)
+var (
+	_ derivedplanner.FamilyPlanner  = (*Planner)(nil)
+	_ derivedplanner.TickReconciler = (*Planner)(nil)
+)
 
 // CollectorKind returns scope.CollectorScannerWorker.
 func (p *Planner) CollectorKind() scope.CollectorKind {
@@ -174,18 +177,6 @@ func (p *Planner) Plan(ctx context.Context, input derivedplanner.PlanInput) ([]d
 	}
 	if !optIn {
 		return nil, nil
-	}
-
-	if err := p.reconcilePendingAttempts(ctx, instance.InstanceID); err != nil {
-		return nil, err
-	}
-	if err := p.Store.SyncInstanceAuthorityEpochs(
-		ctx,
-		p.Policy.RolePolicyRevision,
-		p.Policy.DatabaseIdentity,
-		instanceEpochStates(input.AllInstances, instance),
-	); err != nil {
-		return nil, fmt.Errorf("sync scanner instance authority epochs for %q: %w", instance.InstanceID, err)
 	}
 
 	producers := enabledProducerKeys(input.AllInstances, instance.InstanceID)

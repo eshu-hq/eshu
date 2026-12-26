@@ -165,10 +165,10 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 		t.Fatalf("PreparePage(local) = eligible:%d advanced:%v, want 1 / false", len(prep.EligibleItems), prep.CursorAdvanced)
 	}
 
-	// ListPendingAttempts exposes the pending attempt using core-only tables.
-	pending, err := store.ListPendingAttempts(ctx, scannerInst.InstanceID, 10)
-	if err != nil || len(pending) != 1 || pending[0].WorkItemID != items[0].WorkItemID || pending[0].HasScanResult {
-		t.Fatalf("ListPendingAttempts = (%+v, %v), want 1 pending attempt without scan result", pending, err)
+	// ListPendingAttempts exposes the pending attempt and its durable run_id using core-only tables.
+	pending, err := store.ListPendingAttempts(ctx, "", 10)
+	if err != nil || len(pending) != 1 || pending[0].WorkItemID != items[0].WorkItemID || pending[0].RunID != run.RunID || pending[0].CreatedAt.IsZero() || pending[0].HasScanResult {
+		t.Fatalf("ListPendingAttempts = (%+v, %v), want 1 pending attempt with run_id=%q", pending, err, run.RunID)
 	}
 
 	// Phase C cursor CAS advances v1 -> v2; a duplicate CAS returns ErrCursorAdvanced.
