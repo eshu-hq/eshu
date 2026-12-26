@@ -56,7 +56,7 @@ source-local canonical nodes behind the shared Cypher seam, the reducer links
 cross-source evidence into the Neo4j graph, and `eshu-api` reads both stores
 directly to serve the Console, `eshu-mcp`, and `eshu-cli`.
 
-![Eshu architecture: your systems feed intake services, eshu-workflow, and 20 read-only collectors (19 optional + 1 experimental). They emit facts into Postgres. The reducer links evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](docs/public/assets/eshu-architecture.svg)
+![Eshu architecture: your systems feed intake services, eshu-workflow, and 20 read-only collectors (19 optional + 1 experimental). They emit facts into Postgres. The ingester's embedded projector writes source-local canonical nodes and the reducer links cross-source evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](docs/public/assets/eshu-architecture.svg)
 
 **An answer you can check.** One MCP tool call returns the data plus a truth
 envelope: how sure Eshu is, how fresh the evidence is, and what was left out.
@@ -80,27 +80,27 @@ ask in plain English and shows where each answer came from.
 
 ### Truth Labels
 
-Every answer carries one of five labels, so you know how much to trust it. When
-required evidence is missing or the active profile cannot answer accurately,
-Eshu refuses instead of guessing.
+Every answer carries one of four wire-level `truth.level` labels (`exact`,
+`derived`, `partial`, or `fallback`), reports `missing_evidence` when required
+data is absent, or returns an `unsupported_capability` error when the active profile cannot answer accurately.
 
 ```mermaid
 flowchart LR
-  Q["Question via API, MCP, or CLI"] --> Check{"Active profile has authoritative evidence?"}
+  Q["Question via API, MCP, or CLI"] --> Check{"Active profile supports capability?"}
   Check -->|"Direct graph fact"| Exact["exact\n(trust as stated)"]
   Check -->|"Linked indexed evidence"| Derived["derived\n(cite and verify)"]
   Check -->|"Hit work budget"| Partial["partial\n(prefix + resume cursor)"]
   Check -->|"Exploratory lead only"| Fallback["fallback\n(verify before acting)"]
-  Check -->|"Missing required data"| Unsupported["unsupported\n(refused, never guessed)"]
+  Check -->|"Profile cannot answer"| Unsupported["unsupported_capability\n(refused, never guessed)"]
 ```
 
-| Label | What it means | What to do with it |
+| Label / Outcome | What it means | What to do with it |
 | --- | --- | --- |
 | `exact` | Read straight from authoritative graph truth, such as a parsed call or a declared deployment. | Trust it as stated. |
 | `derived` | Computed deterministically by linking indexed evidence. | Trust it; check the cited evidence for high-stakes changes. |
 | `partial` | Eshu hit its work budget before proving the answer complete. You get the first rows plus a cursor to continue. | Page on, or narrow the question. |
 | `fallback` | A useful lead from exploratory evidence, not authoritative for the question. | Treat it as a starting point and verify. |
-| `unsupported` | This runtime can't answer the question accurately, so Eshu refuses instead of guessing. | Enable the missing data source or use a fuller profile. |
+| `unsupported_capability` (error) | This runtime profile can't answer the capability accurately, so Eshu refuses instead of guessing (missing data on a supported query reports `missing_evidence`). | Use a fuller profile, or enable the missing data source. |
 
 See [Truth labels](docs/public/reference/truth-label-protocol.md) for the exact
 contract.

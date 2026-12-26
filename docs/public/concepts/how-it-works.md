@@ -81,10 +81,11 @@ Queries resolve user-friendly input ("payment-service", "shared-rds-cluster") in
 
 A concrete example: `trace_deployment_chain payment-service` resolves "payment-service" to its ArgoCD Application, walks to the K8s Deployment, finds the container image reference, maps that image to a repository, and returns the full chain with evidence at each hop.
 
-Every answer carries a wire-level truth label (`exact`, `derived`, `partial`,
-`fallback`, or an `unsupported` refusal when required evidence is missing or
-the active profile cannot answer accurately), so callers know how much to trust
-each result instead of receiving a silent guess. See the
+Every answer carries a wire-level `truth.level` (`exact`, `derived`, `partial`,
+or `fallback`), reports `missing_evidence` when required data is absent on a
+supported query, or returns an `unsupported_capability` error when the active
+profile cannot answer accurately, so callers know how much to trust each result
+instead of receiving a silent guess. See the
 [Truth Label Protocol](../reference/truth-label-protocol.md) for the exact
 envelope contract.
 

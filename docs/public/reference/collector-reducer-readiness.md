@@ -299,8 +299,9 @@ same deployment shape operators will use:
    backend, chart values shape, image digest, and commit SHA.
 
 Keep the detailed test matrix with the package that owns the behavior. Start
-with the collector, workflow, reducer, query, MCP, telemetry, and storage
-package READMEs instead of duplicating their local contracts here.
+with the collector, workflow, reducer, apicontract, telemetry, and storage
+package READMEs (plus the `eshu-api` and `eshu-mcp` satellites) instead of
+duplicating their local contracts here.
 
 ### Machine-Readable Promotion Proof Report
 

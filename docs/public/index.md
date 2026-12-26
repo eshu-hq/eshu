@@ -12,8 +12,9 @@ landing: true
 Eshu turns your repositories, infrastructure, dependencies, documentation,
 incidents, and runtime signals into one self-hosted context graph. Engineers
 ask in the Console, CLI, or HTTP API; AI assistants ask over MCP. Every answer
-carries a wire-level truth label (`exact`, `derived`, `partial`, `fallback`, or
-an `unsupported` refusal when required evidence is missing) instead of guessing.
+carries a wire-level `truth.level` (`exact`, `derived`, `partial`, or
+`fallback`), reports `missing_evidence` when required data is absent, or refuses
+with `unsupported_capability` when the active profile cannot answer accurately.
 
 [Demo mode (zero credentials)](getting-started/demo-mode.md){ .md-button .md-button--primary }
 [First successful run](getting-started/first-successful-run.md){ .md-button }
