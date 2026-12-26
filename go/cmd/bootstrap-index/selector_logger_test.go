@@ -11,21 +11,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 )
 
 // mustBootstrapSelector extracts the native repository selector from
 // bootstrap collector deps, failing the test when the wiring produces an
 // unexpected source or selector type.
-func mustBootstrapSelector(t *testing.T, deps collectorDeps) *git.NativeRepositorySelector {
+func mustBootstrapSelector(t *testing.T, deps collectorDeps) *githost.NativeRepositorySelector {
 	t.Helper()
-	source, ok := deps.source.(*git.GitSource)
+	source, ok := deps.source.(*githost.GitSource)
 	if !ok {
-		t.Fatalf("buildBootstrapCollector() source type = %T, want *git.GitSource", deps.source)
+		t.Fatalf("buildBootstrapCollector() source type = %T, want *githost.GitSource", deps.source)
 	}
-	selector, ok := source.Selector.(*git.NativeRepositorySelector)
+	selector, ok := source.Selector.(*githost.NativeRepositorySelector)
 	if !ok {
-		t.Fatalf("buildBootstrapCollector() selector type = %T, want git.NativeRepositorySelector", source.Selector)
+		t.Fatalf("buildBootstrapCollector() selector type = %T, want githost.NativeRepositorySelector", source.Selector)
 	}
 	return selector
 }
@@ -81,11 +81,11 @@ func TestBuildBootstrapCollectorSelectorEmitsSelectionProgress(t *testing.T) {
 		t.Fatalf("buildBootstrapCollector() error = %v, want nil", err)
 	}
 	selector := mustBootstrapSelector(t, deps)
-	selector.DiscoverSelection = func(context.Context, git.RepoSyncConfig, string) (git.RepositorySelection, error) {
-		return git.RepositorySelection{RepositoryIDs: []string{"alpha", "beta"}}, nil
+	selector.DiscoverSelection = func(context.Context, githost.RepoSyncConfig, string) (githost.RepositorySelection, error) {
+		return githost.RepositorySelection{RepositoryIDs: []string{"alpha", "beta"}}, nil
 	}
-	selector.SyncGit = func(context.Context, git.RepoSyncConfig, []string) (git.GitSyncSelection, error) {
-		return git.GitSyncSelection{}, nil
+	selector.SyncGit = func(context.Context, githost.RepoSyncConfig, []string) (githost.GitSyncSelection, error) {
+		return githost.GitSyncSelection{}, nil
 	}
 	if _, err := selector.SelectRepositories(ctx); err != nil {
 		t.Fatalf("SelectRepositories() error = %v, want nil", err)

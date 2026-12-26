@@ -6,7 +6,7 @@ package main
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
@@ -27,9 +27,8 @@ func TestBuildIngesterCollectorServiceWiresExplicitSCIPEnable(t *testing.T) {
 		t.Fatalf("buildIngesterCollectorService() error = %v, want nil", err)
 	}
 
-	source := service.Source.(*git.GitSource)
-	snapshotter := source.Snapshotter.(git.NativeRepositorySnapshotter)
-	if !snapshotter.SCIP.Enabled {
+	source := service.Source.(*githost.GitSource)
+	if !source.SnapshotOptions.SCIP.Enabled {
 		t.Fatal("buildIngesterCollectorService() SCIP enabled = false, want true")
 	}
 }

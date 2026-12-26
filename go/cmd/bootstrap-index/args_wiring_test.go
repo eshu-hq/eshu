@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 )
 
 // TestApplyBootstrapArgOverridesForceMarksReindex proves the #7982 wiring:
@@ -19,7 +19,7 @@ import (
 func TestApplyBootstrapArgOverridesForceMarksReindex(t *testing.T) {
 	t.Parallel()
 
-	config := git.RepoSyncConfig{SourceMode: "filesystem", FilesystemRoot: "/work/root"}
+	config := githost.RepoSyncConfig{SourceMode: "filesystem", FilesystemRoot: "/work/root"}
 	applyBootstrapArgOverrides(&config, bootstrapArgs{Force: true})
 	if !config.ForceReindex {
 		t.Fatal("ForceReindex = false after --force, want true")
@@ -32,7 +32,7 @@ func TestApplyBootstrapArgOverridesForceMarksReindex(t *testing.T) {
 func TestApplyBootstrapArgOverridesPathImpliesFilesystem(t *testing.T) {
 	t.Parallel()
 
-	config := git.RepoSyncConfig{SourceMode: "githubOrg"}
+	config := githost.RepoSyncConfig{SourceMode: "githubOrg"}
 	applyBootstrapArgOverrides(&config, bootstrapArgs{Path: "/work/root"})
 	if got, want := config.FilesystemRoot, "/work/root"; got != want {
 		t.Fatalf("FilesystemRoot = %q, want %q", got, want)
@@ -65,13 +65,13 @@ func TestBuildBootstrapCollectorWiresForceToSelector(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildBootstrapCollector() error = %v, want nil", err)
 	}
-	source, ok := deps.source.(*git.GitSource)
+	source, ok := deps.source.(*githost.GitSource)
 	if !ok {
-		t.Fatalf("source type = %T, want *git.GitSource", deps.source)
+		t.Fatalf("source type = %T, want *githost.GitSource", deps.source)
 	}
-	selector, ok := source.Selector.(*git.NativeRepositorySelector)
+	selector, ok := source.Selector.(*githost.NativeRepositorySelector)
 	if !ok {
-		t.Fatalf("selector type = %T, want git.NativeRepositorySelector", source.Selector)
+		t.Fatalf("selector type = %T, want githost.NativeRepositorySelector", source.Selector)
 	}
 	if !selector.Config.ForceReindex {
 		t.Fatal("selector Config.ForceReindex = false, want true")

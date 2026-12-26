@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -28,13 +28,13 @@ func TestBuildCollectorServiceWiresSweepYield(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildCollectorService() error = %v", err)
 	}
-	priority := service.Source.(*git.GitSource).Selector.(git.PriorityRepositorySelector)
-	webhookSelector := priority.Selectors[0].(git.WebhookTriggerRepositorySelector)
-	nativeSelector := priority.Selectors[1].(*git.NativeRepositorySelector)
+	priority := service.Source.(*githost.GitSource).Selector.(githost.PriorityRepositorySelector)
+	webhookSelector := priority.Selectors[0].(githost.WebhookTriggerRepositorySelector)
+	nativeSelector := priority.Selectors[1].(*githost.NativeRepositorySelector)
 	if nativeSelector.SweepYieldProbe == nil {
 		t.Fatal("native selector SweepYieldProbe = nil, want the trigger store")
 	}
-	if probe, ok := nativeSelector.SweepYieldProbe.(git.WebhookTriggerStore); !ok || probe != webhookSelector.Store {
+	if probe, ok := nativeSelector.SweepYieldProbe.(githost.WebhookTriggerStore); !ok || probe != webhookSelector.Store {
 		t.Fatalf("SweepYieldProbe = %T, want the webhook selector's store", nativeSelector.SweepYieldProbe)
 	}
 	if nativeSelector.SweepYieldMaxPerSweep != 3 || nativeSelector.SweepYieldCheckEvery != 9 {

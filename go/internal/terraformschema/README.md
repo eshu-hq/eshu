@@ -2,15 +2,15 @@
 
 ## Purpose
 
-`terraformschema` loads packaged Terraform provider schemas and classifies
-resource types into ESHU-facing service and category labels. It is the
-schema data layer that `internal/relationships` uses to bootstrap schema-driven
-Terraform extractors, and the source of identity-key inference for stable
-resource name matching.
+`terraformschema` loads packaged Terraform provider schemas and infers stable
+resource identity keys. It is the schema data layer that
+`internal/relationships` uses to bootstrap schema-driven Terraform extractors.
 
-This package owns provider schema parsing, identity-key inference, and the
-curated service-to-category table. It never touches the graph, queue, or
-reducer directly.
+This package owns provider schema parsing, embedded schema assets, and
+identity-key inference. Static Terraform resource service and category
+classification lives in
+`github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource`. It never
+touches the graph, queue, or reducer directly.
 
 ## Where this fits in the pipeline
 
@@ -19,7 +19,7 @@ flowchart LR
   A["schemas/*.json.gz\npackaged provider schemas"] --> B["LoadProviderSchema\n(schema.go)"]
   B --> C["ProviderSchemaInfo\nResourceTypes map"]
   C --> D["InferIdentityKeys\nper resource type"]
-  C --> E["ClassifyResourceService\nClassifyResourceCategory"]
+  C --> E["parsercontract/terraform/resource\nClassifyResourceService & Category"]
   D & E --> F["schema extractor bootstrap\nrelationships package"]
   F --> G["schema-driven\nEvidenceFact emission"]
 ```
@@ -39,8 +39,6 @@ flowchart TB
   G --> H["merge metadata\nnested block attributes"]
   H --> I["ProviderSchemaInfo\nResourceTypes\nProviderResourceTypes"]
   I --> J["InferIdentityKeys\nidentityKeyPatterns → fallback"]
-  I --> K["ClassifyResourceService\nstrip prefix → longest match\nin serviceCategories"]
-  K --> L["ClassifyResourceCategory\nservice → category"]
 ```
 
 ## Lifecycle / workflow
@@ -66,15 +64,11 @@ matches, it falls back to any attribute ending in `_name` or `_identifier`,
 sorted for stable output. The returned keys are used by the relationships
 package to extract candidate names from Terraform resource blocks.
 
-`ClassifyResourceService` first checks exact resource classifications for
-provider-specific resources whose suffix would collide with generic families
-(for example `pagerduty_service`). Without an exact override, it strips the
-provider prefix from a resource type (e.g. `aws_rds_cluster` → `rds_cluster`)
-then performs a longest-prefix match in the `serviceCategories` table in
-`categories.go`. `ClassifyResourceCategory` follows the same exact-override
-then service-category lookup path to return the broad category string
-(`compute`, `storage`, `data`, `networking`, `messaging`, `security`, `cicd`,
-`monitoring`, `governance`).
+Static service/category classification (`ClassifyResourceService`,
+`ClassifyResourceCategory`) is owned by
+`github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource` and verified
+against every resource type in `EmbeddedSchemasFS()` by
+`go/internal/relationships/terraform_schema_classification_parity_test.go`.
 
 `DefaultSchemaDir` resolves the packaged `schemas/` directory relative to
 `paths.go` using `runtime.Caller`. An explicit `ESHU_TERRAFORM_SCHEMA_DIR`
@@ -92,12 +86,7 @@ schema bundle outside the source tree.
   decompression, or JSON decode failure (`schema.go`)
 - `InferIdentityKeys(attributes)` — infer stable resource identity keys from
   a resource's attribute map; returns `[]string` in priority order
-  (`schema.go:138`)
-- `ClassifyResourceCategory(resourceType string)` — return the broad
-  infrastructure category for a resource type (`schema.go:165`)
-- `ClassifyResourceService(resourceType string)` — return the provider service
-  family for a resource type, using the longest known category prefix
-  (`schema.go:181`)
+  (`schema.go`)
 - `DefaultSchemaDir()` — return the canonical packaged schema directory;
   respects ESHU_TERRAFORM_SCHEMA_DIR override (`paths.go:12`)
 - `EmbeddedSchemasFS()` — return the same `schemas/*.json.gz` bundle through
@@ -149,11 +138,10 @@ None. Schema loading is a startup-time operation; callers in
 - **Add a new provider** → place a `<provider>-<version>.json.gz` in
   `schemas/` and call RegisterSchemaDrivenTerraformExtractors in the
   relationships package. No code changes to this package are needed.
-- **Add a new service category mapping** → add entries to `serviceCategories`
-  in `categories.go`. Use the longest unambiguous prefix for the resource type
-  service part. If a provider-specific resource would collide with a generic
-  suffix such as `service`, add an exact entry to `resourceClassifications`
-  instead. Run `go test ./internal/terraformschema -count=1`.
+- **Add a new service category mapping** → update
+  `github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource` and bump the
+  pinned `parsercontract` version in `go/go.mod`, then run
+  `go test ./internal/terraformschema -count=1`.
 - **Add a new identity key pattern** → append to `identityKeyPatterns` in
   `schema.go`. Patterns are tried in order; put higher-confidence patterns
   earlier. Run the identity inference tests to verify no regressions.
@@ -163,10 +151,6 @@ None. Schema loading is a startup-time operation; callers in
 - `LoadProviderSchema` merges nested block attributes only from blocks listed
   in `nestedIdentityBlocks`. Attributes in other block types (e.g. `timeouts`,
   `tags_all`) are not promoted to the top level.
-- `ClassifyResourceService` checks exact classifications before stripping the
-  provider prefix. Resource types without an exact match and without an
-  underscore return an empty service string, and `ClassifyResourceCategory`
-  falls back to `"infrastructure"`.
 - `ProviderSchemaInfo.ResourceTypes` is a flat merge across all providers in
   the schema file. When two providers define the same resource type string,
   the last-sorted provider's attributes win. In practice, each schema file

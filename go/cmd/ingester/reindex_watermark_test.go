@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/maintenance"
@@ -75,7 +75,7 @@ func TestReindexWatermarkReaderMapsRequestState(t *testing.T) {
 func TestBuildIngesterCollectorServiceWiresReindexWatermark(t *testing.T) {
 	t.Parallel()
 
-	build := func(env map[string]string) git.RepositorySelector {
+	build := func(env map[string]string) githost.RepositorySelector {
 		t.Helper()
 		service, err := buildIngesterCollectorService(postgres.SQLDB{}, mapGetenv(env),
 			func() (string, error) { return t.TempDir(), nil },
@@ -83,9 +83,9 @@ func TestBuildIngesterCollectorServiceWiresReindexWatermark(t *testing.T) {
 		if err != nil {
 			t.Fatalf("buildIngesterCollectorService() error = %v", err)
 		}
-		return service.Source.(*git.GitSource).Selector
+		return service.Source.(*githost.GitSource).Selector
 	}
-	requireReader := func(name string, reader git.ReindexWatermarkReader, repository git.RepositoryReindexWatermarkReader) {
+	requireReader := func(name string, reader githost.ReindexWatermarkReader, repository githost.RepositoryReindexWatermarkReader) {
 		t.Helper()
 		if _, ok := reader.(reindexWatermarkReader); !ok {
 			t.Fatalf("%s ReindexWatermark = %T, want reindexWatermarkReader", name, reader)
@@ -95,18 +95,18 @@ func TestBuildIngesterCollectorServiceWiresReindexWatermark(t *testing.T) {
 		}
 	}
 
-	native := build(map[string]string{}).(*git.NativeRepositorySelector)
+	native := build(map[string]string{}).(*githost.NativeRepositorySelector)
 	requireReader("native selector", native.ReindexWatermark, native.RepositoryReindexWatermark)
 
 	webhookOnly := build(map[string]string{
 		"ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED": "true",
 		"ESHU_REPO_SCHEDULED_SYNC_ENABLED":     "false",
-	}).(git.WebhookTriggerRepositorySelector)
+	}).(githost.WebhookTriggerRepositorySelector)
 	requireReader("webhook-only selector", webhookOnly.ReindexWatermark, webhookOnly.RepositoryReindexWatermark)
 
-	priority := build(map[string]string{"ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED": "true"}).(git.PriorityRepositorySelector)
-	webhookSelector := priority.Selectors[0].(git.WebhookTriggerRepositorySelector)
-	nativeSelector := priority.Selectors[1].(*git.NativeRepositorySelector)
+	priority := build(map[string]string{"ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED": "true"}).(githost.PriorityRepositorySelector)
+	webhookSelector := priority.Selectors[0].(githost.WebhookTriggerRepositorySelector)
+	nativeSelector := priority.Selectors[1].(*githost.NativeRepositorySelector)
 	requireReader("priority webhook selector", webhookSelector.ReindexWatermark, webhookSelector.RepositoryReindexWatermark)
 	requireReader("priority native selector", nativeSelector.ReindexWatermark, nativeSelector.RepositoryReindexWatermark)
 }

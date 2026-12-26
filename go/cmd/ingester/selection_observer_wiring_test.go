@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
@@ -20,7 +20,7 @@ func TestBuildIngesterCollectorServiceWiresSelectionObserver(t *testing.T) {
 	t.Parallel()
 
 	logger := slog.New(slog.DiscardHandler)
-	build := func(env map[string]string) git.RepositorySelector {
+	build := func(env map[string]string) githost.RepositorySelector {
 		t.Helper()
 		service, err := buildIngesterCollectorService(postgres.SQLDB{}, mapGetenv(env),
 			func() (string, error) { return t.TempDir(), nil },
@@ -28,9 +28,9 @@ func TestBuildIngesterCollectorServiceWiresSelectionObserver(t *testing.T) {
 		if err != nil {
 			t.Fatalf("buildIngesterCollectorService() error = %v", err)
 		}
-		return service.Source.(*git.GitSource).Selector
+		return service.Source.(*githost.GitSource).Selector
 	}
-	requireObserver := func(name string, observer git.RepositorySelectionObserver) {
+	requireObserver := func(name string, observer githost.RepositorySelectionObserver) {
 		t.Helper()
 		wired, ok := observer.(repomembership.Observer)
 		if !ok {
@@ -44,7 +44,7 @@ func TestBuildIngesterCollectorServiceWiresSelectionObserver(t *testing.T) {
 		}
 	}
 
-	requireObserver("native selector", build(map[string]string{}).(*git.NativeRepositorySelector).SelectionObserver)
-	priority := build(map[string]string{"ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED": "true"}).(git.PriorityRepositorySelector)
-	requireObserver("priority native selector", priority.Selectors[1].(*git.NativeRepositorySelector).SelectionObserver)
+	requireObserver("native selector", build(map[string]string{}).(*githost.NativeRepositorySelector).SelectionObserver)
+	priority := build(map[string]string{"ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED": "true"}).(githost.PriorityRepositorySelector)
+	requireObserver("priority native selector", priority.Selectors[1].(*githost.NativeRepositorySelector).SelectionObserver)
 }

@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	gitcontent "github.com/eshu-hq/eshu/go/internal/collector/git/content"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/recovery"
@@ -102,10 +101,10 @@ func TestDrainProjectorBaseMissingSupersedesAndRequestsReindexLive(t *testing.T)
 			changed = []string{"keep.go"}
 		}
 		envelopes := []facts.Envelope{
-			gitcontent.RepositoryFactEnvelope(repo.LocalPath, repo, "run-"+generationID, scopeValue.ScopeID, generationID,
-				observed, 1, nil, false, "main", nil, delta, changed, nil, false, false), // delta, reconcile, emptyScope
-			gitcontent.FileFactEnvelope(repo.LocalPath, repo.ID, scopeValue.ScopeID, generationID, observed,
-				map[string]any{"path": repo.LocalPath + "/keep.go", "language": "go"}, false),
+			testBootstrapRepositoryFactEnvelope(repo.LocalPath, repo, "run-"+generationID, scopeValue.ScopeID, generationID,
+				observed, 1, "main", delta, changed),
+			testBootstrapFileFactEnvelope(repo.LocalPath, repo.ID, scopeValue.ScopeID, generationID, observed,
+				map[string]any{"path": repo.LocalPath + "/keep.go", "language": "go"}),
 		}
 		stream := make(chan facts.Envelope, len(envelopes))
 		for _, envelope := range envelopes {

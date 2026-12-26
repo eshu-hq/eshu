@@ -10,9 +10,10 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/preparse"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/rest"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost/preparse"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost/rest"
+	"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite"
 	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
@@ -29,11 +30,11 @@ func buildCollectorService(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (collector.Service, error) {
-	config, err := git.LoadRepoSyncConfig("collector-git", getenv)
+	config, err := githost.LoadRepoSyncConfig("collector-git", getenv)
 	if err != nil {
 		return collector.Service{}, err
 	}
-	discoveryOptions, err := git.LoadDiscoveryOptionsFromEnv(getenv)
+	discoveryOptions, err := githost.LoadDiscoveryOptionsFromEnv(getenv)
 	if err != nil {
 		return collector.Service{}, err
 	}
@@ -42,19 +43,19 @@ func buildCollectorService(
 	committer.Logger = logger
 	committer.Instruments = instruments
 
-	snapshotter := git.NativeRepositorySnapshotter{
-		SCIP:             git.LoadSnapshotSCIPConfig(getenv),
+	snapshotOptions := githost.SatelliteOptions{
+		BinaryPath:       gitsatellite.ResolveBinaryPath(getenv),
+		SCIP:             githost.LoadSnapshotSCIPConfig(getenv),
 		ParseWorkers:     config.ParseWorkers,
 		DiscoveryOptions: discoveryOptions,
-		EmitDataflow:     git.LoadEmitDataflowGate(getenv),
-		Tracer:           tracer,
-		Instruments:      instruments,
-		Logger:           logger,
+		EmitDataflow:     githost.LoadEmitDataflowGate(getenv),
+		GitlabHost:       config.GitlabHost,
 	}
 	// One configuration source for the pre-parse identity the selectors
-	// compare and stamp (#7978 follow-up): built from this snapshotter, so the
-	// identity cannot drift from what the snapshotter parses with.
-	preparseSource := func() preparse.Config { return git.PreparseConfigFor(snapshotter, config, nil, nil) }
+	// compare and stamp (#7978 follow-up): built from the same satellite
+	// options GitSource forwards, so the identity cannot drift from what the
+	// satellite parses with.
+	preparseSource := func() preparse.Config { return githost.PreparseConfigFor(snapshotOptions, config, nil, nil) }
 
 	// committer doubles as the delta-baseline resolver so git delta syncs
 	// baseline on the last projected commit per scope rather than local HEAD
@@ -63,7 +64,7 @@ func buildCollectorService(
 	// selectors so a retryable mint failure on the webhook sync path is capped
 	// the same way as a listing failure (#8084).
 	discoveryFailures := &rest.Failures{}
-	nativeSelector := &git.NativeRepositorySelector{
+	nativeSelector := &githost.NativeRepositorySelector{
 		DiscoveryFailures: discoveryFailures,
 		Config:            config,
 		Logger:            logger,
@@ -86,8 +87,8 @@ func buildCollectorService(
 	if err := nativeSelector.WireSelectionBackpressure(selectionStore, getenv); err != nil {
 		return collector.Service{}, err
 	}
-	selector := git.RepositorySelector(nativeSelector)
-	handoffConfig := git.LoadWebhookTriggerHandoffConfig("collector-git", getenv)
+	selector := githost.RepositorySelector(nativeSelector)
+	handoffConfig := githost.LoadWebhookTriggerHandoffConfig("collector-git", getenv)
 	if handoffConfig.Enabled {
 		triggerStore := webhookstore.NewWebhookTriggerStore(database)
 		// The scheduled sweep yields to a queued trigger at a
@@ -97,8 +98,8 @@ func buildCollectorService(
 		nativeSelector.SweepYieldProbe = triggerStore
 		nativeSelector.SweepYieldMaxPerSweep = handoffConfig.SweepMaxYields
 		nativeSelector.SweepYieldCheckEvery = handoffConfig.SweepYieldCheckEvery
-		selector = git.PriorityRepositorySelector{Selectors: []git.RepositorySelector{
-			git.WebhookTriggerRepositorySelector{
+		selector = githost.PriorityRepositorySelector{Selectors: []githost.RepositorySelector{
+			githost.WebhookTriggerRepositorySelector{
 				DiscoveryFailures: discoveryFailures,
 				Config:            config,
 				Store:             triggerStore,
@@ -116,10 +117,10 @@ func buildCollectorService(
 	}
 
 	return collector.Service{
-		Source: &git.GitSource{
+		Source: &githost.GitSource{
 			Component:              "collector-git",
 			Selector:               selector,
-			Snapshotter:            snapshotter,
+			SnapshotOptions:        snapshotOptions,
 			SnapshotWorkers:        config.SnapshotWorkers,
 			LargeRepoThreshold:     config.LargeRepoThreshold,
 			LargeRepoMaxConcurrent: config.LargeRepoMaxConcurrent,

@@ -10,9 +10,9 @@ import (
 	"strings"
 
 	packercontract "github.com/eshu-hq/eshu-sdk/parsercontract/packer"
+	tfresource "github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource"
 	"github.com/eshu-hq/eshu/go/internal/parser/packer"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
-	"github.com/eshu-hq/eshu/go/internal/terraformschema"
 
 	"github.com/hashicorp/hcl/v2/hclparse"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
@@ -358,10 +358,10 @@ func addTerraformTypeClassification(row map[string]any, terraformType string) {
 		return
 	}
 	row["provider"] = provider
-	if service := terraformschema.ClassifyResourceService(terraformType); service != "" {
+	if service := tfresource.ClassifyResourceService(terraformType); service != "" {
 		row["resource_service"] = service
 	}
-	row["resource_category"] = terraformschema.ClassifyResourceCategory(terraformType)
+	row["resource_category"] = tfresource.ClassifyResourceCategory(terraformType)
 }
 
 func collectRequiredProviders(body *hclsyntax.Body, source []byte) map[string]map[string]string {

@@ -7,10 +7,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 )
 
-func bootstrapSnapshotterForEnv(t *testing.T, env map[string]string) git.NativeRepositorySnapshotter {
+func bootstrapSnapshotOptionsForEnv(t *testing.T, env map[string]string) githost.SatelliteOptions {
 	t.Helper()
 
 	deps, err := buildBootstrapCollector(
@@ -22,7 +22,7 @@ func bootstrapSnapshotterForEnv(t *testing.T, env map[string]string) git.NativeR
 	if err != nil {
 		t.Fatalf("buildBootstrapCollector() error = %v, want nil", err)
 	}
-	return deps.source.(*git.GitSource).Snapshotter.(git.NativeRepositorySnapshotter)
+	return deps.source.(*githost.GitSource).SnapshotOptions
 }
 
 // TestBuildBootstrapCollectorHonorsEmitDataflowGate is the regression guard for
@@ -34,7 +34,7 @@ func bootstrapSnapshotterForEnv(t *testing.T, env map[string]string) git.NativeR
 func TestBuildBootstrapCollectorHonorsEmitDataflowGate(t *testing.T) {
 	t.Parallel()
 
-	if snapshotter := bootstrapSnapshotterForEnv(t, map[string]string{"ESHU_EMIT_DATAFLOW": "true"}); !snapshotter.EmitDataflow {
+	if opts := bootstrapSnapshotOptionsForEnv(t, map[string]string{"ESHU_EMIT_DATAFLOW": "true"}); !opts.EmitDataflow {
 		t.Fatal("EmitDataflow = false with ESHU_EMIT_DATAFLOW=true, want true")
 	}
 }
@@ -52,7 +52,7 @@ func TestBuildBootstrapCollectorLeavesDataflowOffByDefault(t *testing.T) {
 		"false": {"ESHU_EMIT_DATAFLOW": "false"},
 		"junk":  {"ESHU_EMIT_DATAFLOW": "maybe"},
 	} {
-		if snapshotter := bootstrapSnapshotterForEnv(t, env); snapshotter.EmitDataflow {
+		if opts := bootstrapSnapshotOptionsForEnv(t, env); opts.EmitDataflow {
 			t.Errorf("%s: EmitDataflow = true, want false", name)
 		}
 	}

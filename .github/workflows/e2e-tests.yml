@@ -101,8 +101,16 @@ jobs:
           echo "${BIN_DIR}" >> "${GITHUB_PATH}"
           VERSION="${GITHUB_SHA::12}"
           LDFLAGS="-X github.com/eshu-hq/eshu/go/internal/buildinfo.Version=${VERSION}"
-          CGO_ENABLED=1 go build -ldflags "${LDFLAGS}" -o "${BIN_DIR}/eshu-bootstrap-index" ./cmd/bootstrap-index
-          CGO_ENABLED=1 go build -ldflags "${LDFLAGS}" -o "${BIN_DIR}/eshu-ingester" ./cmd/ingester
+          CGO_ENABLED=0 go build -ldflags "${LDFLAGS}" -o "${BIN_DIR}/eshu-bootstrap-index" ./cmd/bootstrap-index
+          CGO_ENABLED=0 go build -ldflags "${LDFLAGS}" -o "${BIN_DIR}/eshu-ingester" ./cmd/ingester
+          # #13355 (Wave 3A): extract the digest-pinned static Git collector
+          # satellite binary so host-run bootstrap-index/ingester invoke it over
+          # collector-sdk/v1alpha4 without building CGO grammars in eshu core.
+          ESHU_COLLECTOR_GIT_IMAGE="${ESHU_COLLECTOR_GIT_IMAGE:-ghcr.io/eshu-hq/eshu-collector-git:v0.1.0@sha256:726df0ab8b7ee773f1d0adc073ee8f20f8eba467bae5d027621254f135f85c91}"
+          git_sat_cid="$(docker create "${ESHU_COLLECTOR_GIT_IMAGE}")"
+          docker cp "${git_sat_cid}:/usr/local/bin/eshu-collector-git-satellite" "${BIN_DIR}/eshu-collector-git-satellite"
+          docker rm -f "${git_sat_cid}" >/dev/null
+          chmod 0755 "${BIN_DIR}/eshu-collector-git-satellite"
           # #11453/#13260/#13261: the in-tree API is gone. eshu-api builds from the
           # pinned standalone satellite commit (CGO_CFLAGS sets -std=gnu17 at
           # workflow env level).
@@ -114,7 +122,7 @@ jobs:
           git -C "${RUNNER_TEMP}/eshu-api-src" checkout -q FETCH_HEAD
           echo "eshu-api ${ESHU_API_REF} resolved to $(git -C "${RUNNER_TEMP}/eshu-api-src" rev-parse HEAD)"
           CGO_ENABLED=1 go -C "${RUNNER_TEMP}/eshu-api-src" build -trimpath -ldflags "-s -w" -o "${BIN_DIR}/eshu-api" ./cmd/eshu-api
-          CGO_ENABLED=1 go build -ldflags "${LDFLAGS}" -o "${BIN_DIR}/eshu-reducer" ./cmd/reducer
+          CGO_ENABLED=0 go build -ldflags "${LDFLAGS}" -o "${BIN_DIR}/eshu-reducer" ./cmd/reducer
 
       - name: Start Docker-backed graph and Postgres
         env:
@@ -157,6 +165,15 @@ jobs:
           NEO4J_DATABASE: ${{ matrix.database }}
         run: ./scripts/verify_backend_conformance_live.sh
 
+      - name: Run live git satellite parity proof
+        env:
+          ESHU_COLLECTOR_GIT_SATELLITE_BINARY: ${{ github.workspace }}/bin/eshu-collector-git-satellite
+        run: |
+          cd go
+          go test -count=1 -v \
+            -run '^(TestLiveSatelliteReadinessAndStreamIfConfigured|TestSatelliteVsLegacyNativeSnapshotterParityAndTiming)$' \
+            ./internal/collector/gitsatellite ./internal/collector/repo/git
+
       - name: Run bootstrap-index against fixture ecosystems
         env:
           ESHU_GRAPH_BACKEND: ${{ matrix.graph_backend }}
@@ -175,6 +192,7 @@ jobs:
           ESHU_FILESYSTEM_ROOT: ./tests/fixtures/ecosystems
           ESHU_GIT_AUTH_METHOD: none
           ESHU_REPOSITORY_RULES_JSON: "[]"
+          ESHU_COLLECTOR_GIT_SATELLITE_BINARY: ${{ github.workspace }}/bin/eshu-collector-git-satellite
         run: |
           mkdir -p "${ESHU_REPOS_DIR}"
           eshu-bootstrap-index

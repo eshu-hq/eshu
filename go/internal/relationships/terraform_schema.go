@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	tfresource "github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource"
 	"github.com/eshu-hq/eshu/go/internal/terraformschema"
 )
 
@@ -174,8 +175,8 @@ func registerProviderSchemaLocked(schema *terraformschema.ProviderSchemaInfo, su
 			}
 
 			identityKeys := terraformschema.InferIdentityKeys(attributes)
-			category := terraformschema.ClassifyResourceCategory(resourceType)
-			service := terraformschema.ClassifyResourceService(resourceType)
+			category := tfresource.ClassifyResourceCategory(resourceType)
+			service := tfresource.ClassifyResourceService(resourceType)
 			terraformResourceExtractors[normalized] = []terraformResourceExtractor{
 				makeTerraformSchemaExtractor(identityKeys, service, category),
 			}
