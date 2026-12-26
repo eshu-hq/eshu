@@ -128,10 +128,12 @@ not a replacement for end-to-end fixture and replay verification.
 ## Quickstart
 
 > [!WARNING]
-> Every local path below is for development and evaluation. The default
-> Compose stack publishes ports on all interfaces with placeholder passwords
-> and a publicly known encryption key. Don't run it on a shared or untrusted
-> network. For a shared service, use Helm from
+> Every path below is for local development and evaluation. The Compose stacks
+> ship placeholder passwords and a publicly known encryption key (the default
+> `compose/docker-compose.yaml` binds host ports to `127.0.0.1`, while the
+> source-build `compose/docker-compose.neo4j.yml` publishes host ports on all
+> interfaces). Don't run them on a shared or untrusted network. For a shared
+> service, use Helm from
 > [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 
 ```mermaid
@@ -166,46 +168,67 @@ prints your first truth-labeled answer. Clean everything up (containers,
 volumes, and networks) with `eshu demo down`. See
 [Demo mode](docs/public/getting-started/demo-mode.md).
 
-### Run on your own repositories (Docker Compose)
+### Run on your own repositories (Docker Compose with Neo4j)
 
-You need Docker with Compose v2, `git`, enough Docker memory for about ten
-containers (see [Sizing](docs/public/operate/sizing.md)), and the `eshu` plus
-`eshu-deploy` checkouts above. The first build compiles from source and takes
-several minutes.
+Docker Compose with Neo4j is the supported path for both local evaluation and
+local Eshu development. You need Docker with Compose v2, `git`, and enough
+Docker memory for about ten containers (see [Sizing](docs/public/operate/sizing.md)).
+
+The default stack (`compose/docker-compose.yaml`) runs **Neo4j**, Postgres,
+and the published pre-built images (`ghcr.io/eshu-hq/eshu:0.1.0`,
+`ghcr.io/eshu-hq/eshu-api:0.7.0`, `ghcr.io/eshu-hq/eshu-mcp:0.3.0`), so you
+only need an `eshu-deploy` checkout and there is no source build:
 
 ```bash
-export ESHU_REPO_ROOT="$PWD/eshu"                     # where the Dockerfile lives
+git clone https://github.com/eshu-hq/eshu-deploy.git
+cd eshu-deploy
+
 export ESHU_FILESYSTEM_HOST_ROOT="$HOME/src/my-repos"  # absolute path; each repo needs a .git directory
 export ESHU_API_KEY="$(openssl rand -hex 24)"          # shared key for the API and MCP
 
-cd eshu-deploy
-docker compose -f compose/docker-compose.yaml up -d --build
+docker compose -f compose/docker-compose.yaml up -d
 curl -fsS http://localhost:8080/health    # HTTP API
 curl -fsS http://localhost:8081/healthz   # MCP server
 eshu first-run                            # confirm readiness and run your first bounded query
 ```
 
+Developing Eshu itself and want containers built from your local `eshu`
+checkout? Clone both repositories, set `ESHU_REPO_ROOT`, and start the
+source-build Neo4j Compose file instead (the first build compiles from source
+and takes several minutes):
+
+```bash
+git clone https://github.com/eshu-hq/eshu.git
+git clone https://github.com/eshu-hq/eshu-deploy.git
+
+export ESHU_REPO_ROOT="$PWD/eshu"                      # where the Dockerfile lives
+export ESHU_FILESYSTEM_HOST_ROOT="$HOME/src/my-repos"  # absolute path; each repo needs a .git directory
+export ESHU_API_KEY="$(openssl rand -hex 24)"          # shared key for the API and MCP
+
+cd eshu-deploy
+docker compose -f compose/docker-compose.neo4j.yml up -d --build
+```
+
 The HTTP API listens on port `8080` and the MCP server on port `8081`. A healthy
 process doesn't mean indexing is done: run `eshu first-run` or follow
 [First successful run](docs/public/getting-started/first-successful-run.md) to
-confirm the index finished and the reducer queue drained. The default stack
-uses a local development graph store. To run against Neo4j, the supported
-deployed backend, use `compose/docker-compose.neo4j.yml` as described in the
-[eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md).
-For shared Kubernetes deployments, see the
+confirm the index finished and the reducer queue drained. See the
+[eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
+for all Compose files and overlays. For shared Kubernetes deployments, see the
 [Helm quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md).
 
 ### Connect your AI assistant
 
-The local Docker Compose stack built from `eshu/Dockerfile` embeds
-`eshu-mcp` `0.2.18`, which serves MCP over legacy HTTP+SSE at
-`http://localhost:8081/sse` (`GET /sse` + `POST /mcp/message`). Send your
-`ESHU_API_KEY` as a bearer token:
+The default Docker Compose stack (`compose/docker-compose.yaml`) runs
+`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, which serves Streamable HTTP at
+`http://localhost:8081/mcp` with 228 read-only tools and the 3-tool router
+(`find_tool`, `call_tool`, `batch_call_tools`). Send your `ESHU_API_KEY` as a
+bearer token:
 
 **Claude Code**
 
 ```bash
-claude mcp add --transport sse eshu http://localhost:8081/sse \
+claude mcp add --transport http eshu http://localhost:8081/mcp \
   --header "Authorization: Bearer $ESHU_API_KEY"
 ```
 
@@ -215,7 +238,7 @@ claude mcp add --transport sse eshu http://localhost:8081/sse \
 {
   "mcpServers": {
     "eshu": {
-      "url": "http://localhost:8081/sse",
+      "url": "http://localhost:8081/mcp",
       "headers": { "Authorization": "Bearer ${env:ESHU_API_KEY}" }
     }
   }
@@ -231,51 +254,49 @@ claude mcp add --transport sse eshu http://localhost:8081/sse \
   ],
   "servers": {
     "eshu": {
-      "type": "sse",
-      "url": "http://localhost:8081/sse",
+      "type": "http",
+      "url": "http://localhost:8081/mcp",
       "headers": { "Authorization": "Bearer ${input:eshu-api-key}" }
     }
   }
 }
 ```
 
-**Antigravity** (`mcp_config.json`, opened from the MCP servers panel)
-
-Antigravity supports Streamable HTTP (`/mcp`), not the legacy HTTP+SSE
-`/sse` endpoint that the embedded `0.2.18` serves. Bridge it over stdio with
-`mcp-remote` (set `ESHU_MCP_TOKEN` in the environment the client launches
-from):
+**Antigravity** (`~/.gemini/antigravity/mcp_config.json`, opened from the MCP servers panel)
 
 ```json
 {
   "mcpServers": {
     "eshu": {
-      "command": "npx",
-      "args": ["-y", "mcp-remote", "http://localhost:8081/sse", "--header", "Authorization: Bearer ${ESHU_MCP_TOKEN}"]
+      "serverUrl": "http://localhost:8081/mcp",
+      "headers": { "Authorization": "Bearer ${env:ESHU_API_KEY}" }
     }
   }
 }
 ```
 
-> **Which endpoint am I using?** The snippets above target the local
-> Compose stack, whose embedded `eshu-mcp` `0.2.18` binary serves HTTP+SSE
-> at `GET /sse` + `POST /mcp/message` with 180 tools and the 2-tool router
-> (`find_tool`, `call_tool`). The standalone
-> `ghcr.io/eshu-hq/eshu-mcp:0.3.0` image (when run directly, or when pinned
-> via `mcpServer.image` and `mcpServer.coreBaseURL` in the `eshu-deploy`
-> Helm chart) instead serves Streamable HTTP at `POST /mcp`
-> (`--transport http` / `serverUrl: http://localhost:8081/mcp`), registers
-> 228 read-only tools (224 under `ESHU_MCP_QUERY_PROFILE=production`), and
-> provides the 3-tool router (`find_tool`, `call_tool`,
-> `batch_call_tools`).
+You can also generate these snippets with standalone `eshu-cli` (`v0.2.3+`):
+`eshu mcp setup --hosted --platform <client> --auth shared-key`.
+
+> **Which endpoint am I using?** The snippets above target the default
+> pre-built Compose stack (`compose/docker-compose.yaml`) and Helm deployments
+> running standalone `ghcr.io/eshu-hq/eshu-mcp:0.3.0` over Streamable HTTP at
+> `POST /mcp` (228 tools, or 224 under `ESHU_MCP_QUERY_PROFILE=production`,
+> with the 3-tool router `find_tool`, `call_tool`, `batch_call_tools`). If you
+> run the source-build Compose stack (`compose/docker-compose.neo4j.yml`), its
+> `eshu/Dockerfile` currently embeds `eshu-mcp` `0.2.18`, which serves legacy
+> HTTP+SSE at `http://localhost:8081/sse` (`GET /sse` + `POST /mcp/message`)
+> with 180 tools and the 2-tool router (`find_tool`, `call_tool`); see
+> [Connect MCP](docs/public/mcp/index.md#copy-paste-client-configs) for `/sse`
+> and `mcp-remote` snippets.
 
 Then ask your assistant to list the indexed repositories. Claude Code stores
 the header in its MCP config, so prefer a scoped token on shared machines; see
 [MCP client authentication](docs/public/operate/mcp-client-auth.md). To keep the
 tool list short, set `ESHU_MCP_TOOL_SURFACE=router` on the MCP server. Router
-mode shows 2 router tools on the embedded `0.2.18` (`find_tool`, `call_tool`)
-and 3 on standalone `eshu-mcp` `v0.3.0` (plus `batch_call_tools`). The default
-surface is `full`. See [Connect MCP](docs/public/mcp/index.md).
+mode shows 3 router tools on `eshu-mcp` `v0.3.0` (`find_tool`, `call_tool`,
+`batch_call_tools`) and 2 on embedded `0.2.18` (`find_tool`, `call_tool`). The
+default surface is `full`. See [Connect MCP](docs/public/mcp/index.md).
 
 ### Option 1: prebuilt `eshu` CLI binary (no Go toolchain)
 
@@ -293,21 +314,28 @@ eshu --version
 ```
 
 Use it to query a running Compose or hosted stack (`ESHU_SERVICE_URL`, default
-`http://localhost:8080`), generate IDE MCP snippets (`eshu mcp setup --platform
-claude|cursor|vscode|codex|antigravity|generic`), inspect MCP tools (`eshu mcp
-tools`), run `eshu vuln-scan`, or launch the demo stack (`eshu demo up` from an
-`eshu-deploy` checkout, which probes `./compose/docker-compose.demo.yaml`). Full
-local-service mode (`eshu graph start` and `eshu mcp start` with supervised
-`eshu-ingester`, `eshu-reducer`, `eshu-api`, and `eshu-mcp-server`) uses Option
-2 below.
+`http://localhost:8080`), generate IDE MCP snippets (`eshu mcp setup --hosted
+--platform claude|cursor|vscode|codex|antigravity|generic`), inspect MCP tools
+(`eshu mcp tools`), run `eshu vuln-scan`, or launch the demo stack (`eshu demo
+up` from an `eshu-deploy` checkout, which probes
+`./compose/docker-compose.demo.yaml`).
 
 See [Demo mode](docs/public/getting-started/demo-mode.md).
 
-### Option 2: build from source (local MCP over stdio)
+### Option 2: build helper binaries from source (embedded local mode unvalidated)
 
-You need Go 1.26.x (the exact version is pinned in `go/go.mod`), a C compiler
-for CGO (Xcode Command Line Tools on macOS, `build-essential` on Debian or
-Ubuntu), and outbound GitHub access.
+For local Eshu development, use Docker Compose with Neo4j
+(`compose/docker-compose.neo4j.yml` above). The embedded local binary mode
+(`eshu graph start` and workspace-local `eshu mcp start` over embedded
+NornicDB) is **not currently validated** — it requires validating NornicDB (or
+another embedded graph backend) before it is ready for routine local
+development.
+
+If you need locally compiled core binaries (`eshu index`, `eshu admin`, or
+helper runtimes on `PATH`) for host CLI indexing against Compose stores or
+explicit NornicDB validation work, you need Go 1.26.x (pinned in `go/go.mod`),
+a C compiler for CGO (Xcode Command Line Tools on macOS, `build-essential` on
+Debian or Ubuntu), and outbound GitHub access:
 
 ```bash
 git clone https://github.com/eshu-hq/eshu.git && cd eshu
@@ -315,11 +343,8 @@ git clone https://github.com/eshu-hq/eshu.git && cd eshu
 export PATH="$(go env GOPATH)/bin:$PATH"
 ```
 
-Install the standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli#install)
-binary (or use Option 1 above), then generate a client snippet (`eshu mcp setup
---platform claude`, or `cursor`, `vscode`, `codex`, `antigravity`, `generic`).
-`eshu mcp setup` prints a snippet for you to paste; it doesn't edit client
-files unless you pass `--write`.
+See [Local binaries](docs/public/run-locally/local-binaries.md) for current
+status and details.
 
 ### Which `eshu` binary?
 
@@ -388,11 +413,11 @@ notes before upgrading.
 
 | Area | Status |
 | --- | --- |
-| Local Docker Compose stack | Works for local development (via [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)) |
+| Local Docker Compose stack | Supported path for local development and evaluation with Neo4j + Postgres (via [eshu-deploy](https://github.com/eshu-hq/eshu-deploy): `compose/docker-compose.yaml` for pre-built images, `compose/docker-compose.neo4j.yml` for local source builds) |
 | Kubernetes (Helm) | Chart 0.1.0 (oci://ghcr.io/eshu-hq/charts/eshu --version 0.1.0); see the [Helm quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md) |
-| Graph backend | Neo4j is the only supported deployed graph backend. Local workspace binaries run an embedded store for single-repo development. |
+| Graph backend | Neo4j is the only validated graph backend (used by both Helm deployments and local Docker Compose). Embedded NornicDB is unvalidated and deferred until a future embedded backend is qualified. |
 | HTTP API and MCP server | Supported |
-| Local MCP over stdio from a source build | Supported via `./scripts/install-local-binaries.sh` (embedded PostgreSQL 18.6.1) |
+| Embedded local binary mode (`eshu graph start` / local stdio MCP) | Unvalidated (requires validating NornicDB or another embedded graph backend); use Docker Compose with Neo4j for local development for now |
 | Standalone CLI (`eshu-cli`) & core `eshu` | Standalone `eshu-cli` (`v0.2.3+`, installed by `scripts/install.sh`) ships full user CLI parity (`mcp setup`, `mcp tools`, `demo`, `demo-benchmark`, `docs verify`, `vuln-scan` with configured-service and automatic local-runtime modes, `scan`, `first-run`, `hosted-setup`, `hosted-onboard`, `assistant`, `investigation`, `evidence`, and benchmark commands); core `eshu` owns admin, graph, index, `mcp start`, watch, and component commands |
 | Workflow coordinator (`eshu-workflow`) | Runs as the standalone [eshu-workflow](https://github.com/eshu-hq/eshu-workflow) planning and scheduling service (in-tree coordinator retired from core) |
 | Optional collectors | Varies; see [Collector and reducer readiness](docs/public/reference/collector-reducer-readiness.md) |

@@ -38,8 +38,9 @@ path, with `full` before `deferred` for the same path. Each row has `path`,
 `eshu_schema_migrations` receipts. The inventory is derived from embedded SQL
 and reports checksums, not applied database state.
 
-Deployment binaries connect to external Bolt-compatible graph endpoints.
-Embedded NornicDB is only the local `eshu graph start` path.
+Deployment binaries and local Docker Compose stacks connect to Neo4j over Bolt.
+Embedded NornicDB (`eshu graph start`) is not currently validated and is
+deferred until an embedded graph backend is qualified.
 
 ## Health Versus Completeness
 

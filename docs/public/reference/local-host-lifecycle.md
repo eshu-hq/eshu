@@ -1,5 +1,14 @@
 # Local Eshu Service Lifecycle
 
+!!! warning "Embedded NornicDB local mode is not currently validated"
+    This page documents the internal lifecycle of the single-process local Eshu
+    owner (`eshu graph start` / workspace-local `eshu mcp start`), which uses
+    embedded NornicDB for `local_authoritative`. Because embedded NornicDB is
+    not currently validated, use
+    [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
+    with Neo4j for local development until an embedded graph backend is
+    qualified.
+
 This document defines the intended shutdown and recovery sequence for the
 local Eshu service.
 

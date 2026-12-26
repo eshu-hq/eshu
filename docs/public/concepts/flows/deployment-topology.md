@@ -85,9 +85,9 @@ Key boundaries:
 
 | Shape | Best for | Stores | Start with |
 | --- | --- | --- | --- |
-| Demo mode (`eshu demo up`) | Zero-credential evaluation on synthetic data | Embedded / local | [Demo Mode](../../getting-started/demo-mode.md) |
-| Local binaries (`eshu graph start`) | Fast local repo indexing and stdio MCP | Embedded NornicDB + local state | [Local Binaries](../../run-locally/local-binaries.md) |
-| Docker Compose (`eshu-deploy`) | Full API, MCP, Postgres, and graph stack on one machine | Compose containers | [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) |
+| Demo mode (`eshu demo up`) | Zero-credential evaluation on synthetic data | Compose containers (demo stack) | [Demo Mode](../../getting-started/demo-mode.md) |
+| Docker Compose (`eshu-deploy`) | Supported local evaluation and Eshu development (full API, MCP, Postgres, and Neo4j stack on one machine) | Compose containers (Postgres + Neo4j) | [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) |
+| Local binaries (`eshu graph start`) | Unvalidated / deferred — requires validating NornicDB or another embedded graph backend before routine local use | Embedded NornicDB + embedded Postgres | [Local Binaries](../../run-locally/local-binaries.md) |
 | Shared Kubernetes (`eshu-deploy`) | Team-wide indexing, hosted collectors, SSO/scoped tokens | External Postgres + Neo4j | [Deployment Overview](../../deployment/index.md) |
 
 Related: [Deployment Overview](../../deployment/index.md),

@@ -1,14 +1,16 @@
 # MCP Reference
 
-The MCP server exposes read-only tools over HTTP+SSE (`GET /sse` and
-`POST /mcp/message`) in the embedded `eshu-mcp` `0.2.18` Compose image (from
-`eshu/Dockerfile`), and over local `stdio` via `eshu mcp start`. Standalone
-`eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`) instead serves
-Streamable HTTP (`POST /mcp` and `DELETE /mcp`, with `GET /mcp` returning
-JSON-RPC `-32600` `SSE stream is not offered`). Health probes live on
-`GET /health` and `GET /healthz`. Tool dispatch calls the standalone `eshu-api`
-HTTP handlers, so MCP and HTTP share authorization passthrough, truth
-envelopes, pagination, and backend behavior.
+The MCP server exposes read-only tools over Streamable HTTP (`POST /mcp` and
+`DELETE /mcp`, with `GET /mcp` returning JSON-RPC `-32600` `SSE stream is not
+offered`) in standalone `eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`,
+used by both Helm and the default `eshu-deploy` Compose stack
+`compose/docker-compose.yaml`). When built from `eshu/Dockerfile` (for example
+in source-build `compose/docker-compose.neo4j.yml`), the embedded `eshu-mcp`
+`0.2.18` binary serves legacy HTTP+SSE (`GET /sse` and `POST /mcp/message`),
+and `eshu mcp start` exposes local `stdio`. Health probes live on `GET /health`
+and `GET /healthz`. Tool dispatch calls the standalone `eshu-api` HTTP
+handlers, so MCP and HTTP share authorization passthrough, truth envelopes,
+pagination, and backend behavior.
 
 Core's verified contract catalog mirror under `go/internal/apicontract/toolcatalog`
 defines **219** read-only tools. The embedded `eshu-mcp` `0.2.18` ships

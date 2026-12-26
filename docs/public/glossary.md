@@ -224,19 +224,21 @@ fresh answer; indexing may still be catching up. See
 
 The protocol AI assistants such as Claude, Cursor, VS Code, Codex, and
 Antigravity use to call outside tools. Eshu's verified core MCP catalog defines
-219 read-only tools (the embedded `eshu-mcp` `0.2.18` in `eshu/Dockerfile`
-ships 180 tools over HTTP+SSE (`GET /sse` + `POST /mcp/message`) with a 2-tool
-router, while shipped standalone `eshu-mcp` `v0.3.0`
-(`ghcr.io/eshu-hq/eshu-mcp:0.3.0`) expands to 228 tools — all 228 advertised
-by default, or 224 when its opt-in `production` query profile is enabled —
-over Streamable HTTP (`POST /mcp`) with a 3-tool router). See
-[Connect MCP](mcp/index.md).
+219 read-only tools (shipped standalone `eshu-mcp` `v0.3.0`
+(`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm and the default `eshu-deploy`
+Compose stack) expands to 228 tools — all 228 advertised by default, or 224
+when its opt-in `production` query profile is enabled — over Streamable HTTP
+(`POST /mcp`) with a 3-tool router, while the embedded `eshu-mcp` `0.2.18` in
+`eshu/Dockerfile` used by source-build `compose/docker-compose.neo4j.yml` ships
+180 tools over HTTP+SSE (`GET /sse` + `POST /mcp/message`) with a 2-tool
+router). See [Connect MCP](mcp/index.md).
 
 ### Neo4j
 
-The graph database Eshu stores its linked map in. Neo4j is the only supported
-graph backend for deployments. Local single-repository development can use an
-embedded store instead.
+The graph database Eshu stores its linked map in. Neo4j is the only validated
+graph backend, used by both Helm deployments and local Docker Compose
+development. Embedded local storage (NornicDB) is not currently validated and
+is deferred for future local-mode work.
 
 ### Postgres (PostgreSQL)
 

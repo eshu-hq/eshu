@@ -72,10 +72,11 @@ one-copy result shape and has no effect on credentials; see
 
 ## Token-only org: first five minutes
 
-1. Bring the stack up: a deployed `mcp-server`, or the local Compose stack
-   from your `eshu-deploy` checkout (cloned alongside your `eshu` checkout)
-   with `docker compose -f compose/docker-compose.yaml up --build`. The local
-   stack serves MCP on `http://localhost:8081`.
+1. Bring the stack up: a deployed `mcp-server`, or the default local Compose
+   stack from your `eshu-deploy` checkout with
+   `docker compose -f compose/docker-compose.yaml up -d`. The local stack runs
+   Neo4j, Postgres, and published images, and serves MCP on
+   `http://localhost:8081`.
 2. Complete the [console first-run
    flow](../getting-started/console-first-five-minutes.md) to claim the
    bootstrap owner.

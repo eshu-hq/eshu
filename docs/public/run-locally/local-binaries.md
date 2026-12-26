@@ -9,12 +9,24 @@ landing: false
 
 # Local binaries
 
-Use this path when you are developing Eshu, testing `eshu graph start`, or
-running one workspace with a local Eshu service.
+!!! warning "Embedded local mode is not currently validated — use Docker Compose for now"
+    Eshu currently uses **Neo4j** as its only validated graph backend. Running
+    the embedded workspace-local owner (`eshu graph start` and workspace-local
+    `eshu mcp start`) relies on embedded NornicDB, which is **not currently
+    validated**. Until NornicDB or another embedded graph backend is qualified,
+    use [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
+    with Neo4j for local development (`compose/docker-compose.yaml` for
+    pre-built images, or `compose/docker-compose.neo4j.yml` to build from your
+    local `eshu` checkout).
 
-This mode starts embedded Postgres, embedded NornicDB, the ingester, the
-reducer, and the local MCP helper under one local Eshu owner. It does not start
-the full HTTP API unless you run that separately.
+Use this page when you need the prebuilt standalone CLI (`scripts/install.sh`),
+when you need locally built host helper binaries (`eshu index`, `eshu admin`),
+or when you are explicitly testing or re-validating the embedded NornicDB owner
+path.
+
+When launched, `eshu graph start` starts embedded Postgres, embedded NornicDB,
+the ingester, the reducer, and the local MCP helper under one local Eshu owner.
+It does not start the full HTTP API unless you run that separately.
 
 ## Prebuilt CLI installer vs. checkout source build
 
@@ -23,7 +35,7 @@ Choose the installer that matches how you run Eshu:
 | Installer | Needs Go toolchain | What it installs | When to use it |
 | --- | --- | --- | --- |
 | Release installer (`scripts/install.sh`) | No | Standalone prebuilt [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) binary (`v0.2.3+`, `~/.local/bin/eshu`, SHA256-verified) | All user CLI commands: querying Docker Compose or hosted Eshu stacks, running `eshu demo up`, `eshu docs verify`, `eshu first-run`, `eshu vuln-scan`, `eshu hosted-setup`, `eshu evidence`, and configuring MCP clients (`eshu mcp setup`) |
-| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+) | Core `eshu` with embedded NornicDB plus `eshu-ingester`, `eshu-reducer`, `eshu-mcp-server`, `eshu-core-api`, and helper binaries | Developing Eshu, running full local-service `eshu graph start` and `eshu mcp start` with supervised helper binaries, or backing automatic local-runtime `eshu vuln-scan repo` sessions over core's redacted `local-host/v1` protocol |
+| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+) | Core `eshu` (with embedded NornicDB) plus `eshu-ingester`, `eshu-reducer`, `eshu-mcp-server`, `eshu-core-api`, and helper binaries | Running host CLI helpers against Compose stores (`eshu index`, `eshu admin`), backing local `eshu vuln-scan repo` subprocess tests, or explicitly validating the unvalidated embedded NornicDB local owner (`eshu graph start` / `eshu mcp start`) |
 
 If you only need the standalone `eshu` CLI to query a Docker Compose or hosted
 Eshu stack, configure MCP clients, or run `eshu demo up`, install the prebuilt
@@ -136,14 +148,16 @@ service build for explicit process-mode testing.
 Eshu. `eshu mcp start` discovers `eshu-mcp-server` through `PATH` when you
 start the local MCP surface.
 
-## NornicDB runtime mode
+## NornicDB runtime mode (unvalidated)
 
-NornicDB is the graph backend an unset `ESHU_GRAPH_BACKEND` selects for local
-binary installs, and there is nothing else to install: `eshu graph start` uses
-the embedded library-mode runtime in the `eshu` process. The supported
-canonical backend for deployed services is Neo4j.
+Neo4j is the only validated graph backend for Eshu today (used by both Helm
+deployments and local Docker Compose). NornicDB remains the fallback when
+`ESHU_GRAPH_BACKEND` is unset in local binary installs, where `eshu graph start`
+uses the embedded library-mode runtime in the `eshu` process, but embedded
+NornicDB is not currently validated for local development.
 
-Use an external process only when you are testing a specific NornicDB build:
+Use an external process only when you are explicitly testing or qualifying a
+specific NornicDB build:
 
 ```bash
 ESHU_NORNICDB_RUNTIME=process \

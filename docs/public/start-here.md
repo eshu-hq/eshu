@@ -41,15 +41,18 @@ to index one of your own repositories, follow
 
 ## Choose a local path
 
-Most first-time readers start locally. Eshu has two local shapes:
+Most first-time readers and local developers start with Docker Compose (backed
+by Neo4j and Postgres):
 
-- Use [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) when you want the full
-  API and MCP service stack on one laptop.
-- Use [Local binaries](run-locally/local-binaries.md) when you are developing
-  Eshu or testing the local owner service behind `eshu graph start`.
+- Use [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
+  (`compose/docker-compose.yaml` for published pre-built images, or
+  `compose/docker-compose.neo4j.yml` to build from a local `eshu` checkout) for
+  both evaluation and local development.
+- Embedded [Local binaries](run-locally/local-binaries.md) (`eshu graph start`
+  with embedded NornicDB) are not currently validated and are deferred until an
+  embedded graph backend is qualified.
 
-If you are not sure which one you need, start with
-[Run locally](run-locally/index.md).
+See [Run locally](run-locally/index.md) for the full comparison.
 
 ## Use indexed data
 

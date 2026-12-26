@@ -87,13 +87,14 @@ Eshu indexes repositories plus opt-in, read-only collector evidence:
   core's versioned `specs/docs-truth-surface.v1.json` contract).
 
 The same query and truth model reaches you through the `eshu-mcp` server (219
-read-only MCP tools in the verified core catalog; the embedded `eshu-mcp`
-`0.2.18` in `eshu/Dockerfile` ships 180 tools with the 2-tool router
-`find_tool` / `call_tool` over HTTP+SSE (`GET /sse` + `POST /mcp/message`),
-while shipped standalone `eshu-mcp` `v0.3.0`
-(`ghcr.io/eshu-hq/eshu-mcp:0.3.0`) expands to 228 tools — 224 under the opt-in
+read-only MCP tools in the verified core catalog; shipped standalone `eshu-mcp`
+`v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm and the default
+`eshu-deploy` Compose stack) expands to 228 tools — 224 under the opt-in
 `production` profile — over Streamable HTTP (`POST /mcp`) with a 3-tool router
-that adds `batch_call_tools`), the HTTP API, the
+that adds `batch_call_tools`, while the embedded `eshu-mcp` `0.2.18` in
+`eshu/Dockerfile` used by source-build `compose/docker-compose.neo4j.yml` ships
+180 tools with the 2-tool router `find_tool` / `call_tool` over HTTP+SSE
+(`GET /sse` + `POST /mcp/message`)), the HTTP API, the
 `eshu` CLI, and a self-hosted Console with built-in OIDC, SAML, and GitHub
 sign-in, TOTP multi-factor authentication, role-based access, and audit logs.
 
@@ -121,8 +122,9 @@ See [Truth labels](reference/truth-label-protocol.md) and the
 - Postgres stores facts, queues, content, status, and recovery state. It is the
   authoritative store.
 - The reducer admits evidence, correlates it, and writes the linked graph.
-- Neo4j is the only supported graph backend for deployments. Local
-  single-repository development can use an embedded store.
+- Neo4j is the only validated graph backend, used by both deployments and local
+  Docker Compose development. Embedded local storage (`eshu graph start` with
+  NornicDB) is not currently validated and is deferred for future work.
 - `eshu-api` reads Postgres and Neo4j directly. The Console, the `eshu-mcp`
   server, and the CLI reach your data through `eshu-api`; the MCP server holds
   no database connection of its own.

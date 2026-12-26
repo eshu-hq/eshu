@@ -1,11 +1,11 @@
 # Tuning Playbook
 
 Use this page when Eshu is running but answers are stale, indexing is slow, or
-graph writes are timing out. This is the operator path. Neo4j is the supported
-deployed graph backend, so the graph sections below start with Neo4j. Measured
-Neo4j sizing lives in
+graph writes are timing out. This is the operator path. Neo4j is the only
+validated graph backend (used by both deployments and local Docker Compose), so
+the graph sections below start with Neo4j. Measured Neo4j sizing lives in
 [Graph backend operations](../reference/graph-backend-operations.md); notes for
-the local development graph store live in
+the unvalidated NornicDB backend live in
 [NornicDB Tuning](../reference/nornicdb-tuning.md).
 
 ## First Rule

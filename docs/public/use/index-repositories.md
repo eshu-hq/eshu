@@ -33,9 +33,9 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 
 | Path | Use it when |
 | --- | --- |
-| Docker Compose bootstrap | You want the full local stack to index a mounted directory on startup. |
+| Docker Compose bootstrap | You want the supported local stack (Neo4j + Postgres) to index a mounted directory on startup. |
 | Host CLI into Compose stores | Compose is already running and you want to index another checkout from your terminal. |
-| Local Eshu service | You are using `eshu graph start` for one workspace-local development service. |
+| Local Eshu service (unvalidated) | You are explicitly testing the unvalidated embedded NornicDB owner (`eshu graph start`). Use Docker Compose for routine local development instead. |
 
 ## Bootstrap with Docker Compose
 
@@ -43,22 +43,25 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 export ESHU_FILESYSTEM_HOST_ROOT="$HOME/src"
 export ESHU_REPOSITORY_RULES_JSON='{"exact":["payments-api","payments-infra"]}'
 
-docker compose up --build
+docker compose -f compose/docker-compose.yaml up
 ```
 
-Use this when you want API, MCP, ingester, reducer, Postgres, and graph backend
-running together.
+Use this when you want API, MCP, ingester, reducer, projector, Postgres, and
+Neo4j running together using published pre-built images. To build from a local
+`eshu` checkout while developing Eshu, configure your `eshu` checkout path per
+the [eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
+and run `docker compose -f compose/docker-compose.neo4j.yml up --build`.
 
 ## Host CLI into Compose stores
 
 Start Compose from your `eshu-deploy` checkout:
 
 ```bash
-docker compose up --build
+docker compose -f compose/docker-compose.yaml up -d
 ```
 
 Point the host CLI at the Compose stores (Neo4j is the supported canonical
-deployment backend):
+backend for both local Compose and deployments):
 
 ```bash
 export ESHU_GRAPH_BACKEND=neo4j
@@ -83,11 +86,16 @@ Use `index` when you only need to launch `eshu-bootstrap-index`:
 eshu index .
 ```
 
-If you are running the local NornicDB development overlay instead of Neo4j
-(not supported for deployment), set `ESHU_GRAPH_BACKEND=nornicdb`,
-`DEFAULT_DATABASE=nornic`, and `ESHU_NEO4J_DATABASE=nornic`.
+If you are explicitly testing a NornicDB backend instead of Neo4j (not
+currently validated for local development or deployment), set
+`ESHU_GRAPH_BACKEND=nornicdb`, `DEFAULT_DATABASE=nornic`, and
+`ESHU_NEO4J_DATABASE=nornic`.
 
-## Start a local Eshu service
+## Start a local Eshu service (unvalidated)
+
+Embedded local service mode (`eshu graph start` with embedded NornicDB) is not
+currently validated; use Docker Compose with Neo4j above for local development.
+If you are explicitly testing or qualifying embedded mode:
 
 ```bash
 eshu graph start --workspace-root "$PWD"
