@@ -167,6 +167,15 @@ func buildClaimedService(
 	if err != nil {
 		return collector.ClaimedService{}, err
 	}
+	scannerImageResolver, scannerImageRecorder, err := scannerImageHostSeams(
+		config.CollectorKind, database, config.ExtensionConfig, logger,
+	)
+	if err != nil {
+		return collector.ClaimedService{}, err
+	}
+	if outcomeRecorder == nil {
+		outcomeRecorder = scannerImageRecorder
+	}
 	commitPolicy, err := claimCommitPolicy(
 		config.CollectorKind, config.Instance.InstanceID, instruments, logger,
 	)
@@ -217,8 +226,11 @@ func buildClaimedService(
 		// claim store: core Postgres on the in-tree path, and workflow.v1
 		// GetRunStatus on the claim-plane cutover path so derived runs
 		// admitted by eshu-derived-planner resolve without shared tables.
-		ScopeQueryResolver:    vulnerability.SlotScopeQueryResolver(runScopeReader),
-		DerivedTargetResolver: extensionhost.GoReachabilityTargetResolver(runScopeReader),
+		ScopeQueryResolver: vulnerability.SlotScopeQueryResolver(runScopeReader),
+		DerivedTargetResolver: extensionhost.CombineDerivedTargetResolvers(
+			extensionhost.GoReachabilityTargetResolver(runScopeReader),
+			scannerImageResolver,
+		),
 		// StatusTelemetry turns the extension's SDK status rows into the
 		// eshu_dp_component_extension_* instruments and one bounded log
 		// line per claim result (#8908); an extracted collector emits no

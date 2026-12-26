@@ -537,6 +537,10 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// scanner authority/epoch/attempt entrypoints.
 	"scanner_attempt_run_id",
 	"scanner_workflow_v1_authority",
+	// Migration 555 (#13319) adds split claim-plane (ADR-0001) producer
+	// start/publish v2 and worker authorize_scanner_attempt_v2 /
+	// record_scanner_scan_result_v1 entrypoints.
+	"scanner_worker_producer_v2",
 }
 
 var orderedBootstrapDefinitionNames = append(

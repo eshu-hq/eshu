@@ -144,6 +144,11 @@ tests:
     class: postgres_ci
     reason: "#13294 disposable PostgreSQL 18 proof for split claim-plane (ADR-0001) scanner_image discovery, validate_scanner_source_admission_v2, hosted tenant-grant enforcement/revocation, two-phase cursor CAS, and record_scanner_attempt_status_v1 with zero collector_instances or workflow_* rows"
     runner: live-postgres-readiness
+  - file: go/internal/storage/postgres/scannerimage/worker_producer_live_test.go
+    tag: ~
+    class: postgres_ci
+    reason: "#13319 disposable PostgreSQL 18 proof for split claim-plane (ADR-0001) producer staging v2 (start_running_image_collection_v2, stage_running_image_page_v1, publish_running_image_generation_v2), worker target lookup v2 (authorize_scanner_attempt_v2), scan-result receipt v1 (record_scanner_scan_result_v1), revocation/drift denial matrix, and extensionhost/scannerimage host wiring with zero collector_instances or workflow_* rows"
+    runner: live-postgres-readiness
   - file: go/internal/storage/postgres/search/index/retention/drain_live_test.go
     tag: ~
     class: postgres_ci

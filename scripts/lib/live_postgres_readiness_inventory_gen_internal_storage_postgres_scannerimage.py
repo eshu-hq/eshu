@@ -10,5 +10,8 @@ TABLE = {
         "go/internal/storage/postgres/scannerimage/store_live_test.go": (
             "TestScannerImageWorkflowV1CoreStoreLive",
         ),
+        "go/internal/storage/postgres/scannerimage/worker_producer_live_test.go": (
+            "TestScannerImageProducerAndWorkerSplitPlaneLive",
+        ),
     },
 }

@@ -18,8 +18,14 @@ import (
 
 // RunningImageSourceStore calls protected typed-source transactions with the
 // authenticated producer connection. The database, not these DTOs, grants
-// producer instance/scope authority.
-type RunningImageSourceStore struct{ DB db.Queryer }
+// producer instance/scope authority. Set SplitClaimPlane to route start and
+// publish calls through start_running_image_collection_v2 and
+// publish_running_image_generation_v2 (backed by scanner_authority_epochs with
+// zero public.collector_instances reads, #13319).
+type RunningImageSourceStore struct {
+	DB              db.Queryer
+	SplitClaimPlane bool
+}
 
 // RunningImageCollectionStart describes one fresh fenced producer collection.
 type RunningImageCollectionStart struct {
@@ -95,8 +101,13 @@ func (s RunningImageSourceStore) StartCollection(ctx context.Context,
 	if s.DB == nil {
 		return 0, fmt.Errorf("running-image source database is required")
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT eshu_security.start_running_image_collection_v1(
-        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+	query := `SELECT eshu_security.start_running_image_collection_v1(
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`
+	if s.SplitClaimPlane {
+		query = `SELECT eshu_security.start_running_image_collection_v2(
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`
+	}
+	rows, err := s.DB.QueryContext(ctx, query,
 		start.ProducerInstanceID, start.SourceScopeID, start.FreshGenerationID,
 		string(start.ProducerClass), string(start.ObservationClass),
 		start.ObservedFrom, start.ObservedThrough, start.ConsistencyClass,
@@ -191,8 +202,13 @@ func (s RunningImageSourceStore) PublishGeneration(ctx context.Context,
 	if s.DB == nil {
 		return 0, fmt.Errorf("running-image source database is required")
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT eshu_security.publish_running_image_generation_v1(
-        $1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+	query := `SELECT eshu_security.publish_running_image_generation_v1(
+        $1,$2,$3,$4,$5,$6,$7,$8,$9)`
+	if s.SplitClaimPlane {
+		query = `SELECT eshu_security.publish_running_image_generation_v2(
+        $1,$2,$3,$4,$5,$6,$7,$8,$9)`
+	}
+	rows, err := s.DB.QueryContext(ctx, query,
 		publication.ProducerInstanceID, publication.SourceScopeID,
 		publication.SourceGenerationID, publication.CollectionFence,
 		publication.ExpectedPages, publication.ExpectedSlots,

@@ -236,3 +236,24 @@ WHERE ($1='' OR binding.scanner_collector_instance_id=$1)
   AND attempt.status NOT IN ('completed','failed_terminal','expired')
 ORDER BY attempt.created_at ASC, attempt.work_item_id ASC
 LIMIT $2`
+
+// scannerAuthorizeAttemptV2Query re-proves live core authority for one
+// workflow.v1-fenced scanner worker claim without joining collector_instances
+// or workflow_* tables (#13319).
+const scannerAuthorizeAttemptV2Query = `
+SELECT scan_scope_id,scan_generation_id,binding_id,work_item_id,claim_id,
+       claim_fencing_token,claim_owner_id,authorization_namespace,tenant_id,
+       workspace_id,subject_class,policy_revision_hash,authorization_domain,
+       manifest_digest,canonical_observation_id,source_collector_instance_id,
+       source_scope_id,source_generation_id,registry,repository,runtime_digest,
+       runtime_digest_kind,runtime_image_reference,manifest_verification_id,
+       scanner_collector_instance_id,domain_config,authority_vector
+FROM eshu_security.authorize_scanner_attempt_v2(
+    $1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11,$12)`
+
+// scannerRecordScanResultV1Query re-proves live core authority via
+// authorize_scanner_attempt_v2, inserts an immutable scanner_image_scan_results
+// receipt, and marks the attempt completed atomically (#13319).
+const scannerRecordScanResultV1Query = `
+SELECT eshu_security.record_scanner_scan_result_v1(
+    $1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13)`

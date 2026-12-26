@@ -5,6 +5,7 @@ package scannerimage
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -48,6 +49,14 @@ func (r *fakeRows) Scan(dest ...any) error {
 			*d = row[i].(int64)
 		case *string:
 			*d = row[i].(string)
+		case *sql.NullString:
+			if row[i] == nil {
+				*d = sql.NullString{}
+			} else {
+				*d = sql.NullString{String: row[i].(string), Valid: true}
+			}
+		case *[]byte:
+			*d = row[i].([]byte)
 		default:
 			return fmt.Errorf("unsupported scan dest %T", d)
 		}

@@ -4,7 +4,7 @@ Core derived-target planner for `scanner_image` running-image discovery over `wo
 
 ## Contract
 
-- Disabled by default (`Policy.Mode == ModeDisabled`) and must remain disabled in split claim-plane deployments until worker-side `GetScannerImageTarget` lookup and producer staging migrate in `#13319`.
+- Disabled by default (`Policy.Mode == ModeDisabled`) and enabled explicitly via `--scanner-image-discovery-mode=local|hosted`. Pairs with split claim-plane producer staging (`RunningImageSourceStore{SplitClaimPlane: true}`) and `collector-component-extension` worker lookup/receipt recording (`extensionhost/scannerimage`, `#13319`).
 - In `ModeLocal` or `ModeHosted`, processes enabled, claims-enabled `scanner_worker` instances whose configuration sets `"derive_from_running_images": true` and `"analyzer": "image_unpacking"` (skipping `eshu.component.instance.v1` activations so `reachability` and `componentextension` never collide).
 - Implements `derivedplanner.TickReconciler` (`ReconcileTick`), running once per tick even when every scanner or producer instance is disabled or opted out:
   1. Syncs `scanner_authority_epochs` (`authority_kind='collector_instance'`) via `Store.SyncInstanceAuthorityEpochs` from `allInstances` so disables flip `active=false` immediately and `validate_scanner_source_admission_v2` fails closed on absent or inactive instance epochs.
