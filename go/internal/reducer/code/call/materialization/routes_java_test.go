@@ -4,42 +4,45 @@
 package materialization
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
 // Java's framework_routes.go/spring_routes.go emit route_entries with a bare
 // method-name handler (route.handler = name), not a "Class.method" qualified
-// name like Scala or PHP. The three positive-path tests below parse the real
-// on-disk java_comprehensive route fixtures (the same files
-// TestDefaultEngineParsePathJavaComprehensiveRouteFixtures in
-// internal/parser/java_comprehensive_route_fixture_test.go asserts against)
-// through the real parser.DefaultEngine().ParsePath(), then round-trip the
-// result through encoding/json before feeding it to the reducer. That
-// round-trip is not cosmetic: payloadcore.MapSlice() (compat forwarder to payloadcore.MapSlice)
-// only decodes []map[string]any or []any of map[string]any, never the
-// parser's raw []map[string]string route_entries shape, so the JSON
-// round-trip -- which turns every JSON object into map[string]any regardless
-// of its original Go type -- is the only route_entries shape the reducer can
-// actually consume. It is also the shape production hits after a Postgres
-// JSON round-trip. Driving these tests from the real fixture closes the
-// parser-to-reducer continuity gap flagged on #5333: previously this file
-// hand-invented handler names (e.g. "list") that diverged from what the
-// parser fixture test actually asserted (e.g. "get"), so a parser-side
-// regression could leave both tests green while production Java route
-// tracing was broken.
+// name like Scala or PHP. The three positive-path tests below load recorded
+// eshu-collector-git-satellite outputs for the real on-disk java_comprehensive
+// route fixtures (verified fail-closed by source_sha256 against the committed
+// Java files) and round-trip the payload through encoding/json before feeding
+// it to the reducer. That round-trip matches the Postgres JSONB shape
+// production hits. Driving these tests from real satellite recordings closes
+// the parser-to-reducer continuity gap flagged on #5333 without pulling cgo
+// parser dependencies into reducer tests.
+
+type recordedSingleFileFixture struct {
+	Language      string         `json:"language"`
+	Payload       map[string]any `json:"payload"`
+	SchemaVersion string         `json:"schema_version"`
+	SourceFile    string         `json:"source_file"`
+	SourceSHA256  string         `json:"source_sha256"`
+}
 
 // javaRouteFixtureRepoRoot returns the java_comprehensive ecosystem fixture
-// root shared with internal/parser/java_comprehensive_route_fixture_test.go.
+// root shared with the Java route fixture suite.
 func javaRouteFixtureRepoRoot(t *testing.T) string {
 	t.Helper()
 	_, thisFile, _, ok := runtime.Caller(0)
@@ -51,22 +54,101 @@ func javaRouteFixtureRepoRoot(t *testing.T) string {
 	return filepath.Join(repoRoot, "tests", "fixtures", "ecosystems", "java_comprehensive")
 }
 
-// parseJavaRouteFixtureFile runs the real parser over one java_comprehensive
-// route fixture file and returns its parsed_file_data payload plus the
-// relative path the reducer's file envelope must carry.
+// parseJavaRouteFixtureFile loads the satellite-recorded payload for one
+// java_comprehensive route fixture file, verifying its source_sha256 against
+// the real on-disk Java file (failing closed on drift), and returns its
+// parsed_file_data payload plus the relative path the reducer's file envelope
+// must carry.
 func parseJavaRouteFixtureFile(t *testing.T, relPath string) (map[string]any, string) {
 	t.Helper()
 	repoRoot := javaRouteFixtureRepoRoot(t)
 	sourcePath := filepath.Join(repoRoot, relPath)
-	engine, err := parser.DefaultEngine()
+	fixturePath := filepath.Join("testdata", "recorded", filepath.Base(relPath)+".json")
+	payload, err := loadRecordedJavaRouteFixture(repoRoot, sourcePath, fixturePath, os.Getenv("ESHU_UPDATE_RECORDED_FIXTURES") == "1")
 	if err != nil {
-		t.Fatalf("parser.DefaultEngine() error = %v, want nil", err)
-	}
-	payload, err := engine.ParsePath(repoRoot, sourcePath, false, parser.Options{})
-	if err != nil {
-		t.Fatalf("ParsePath(%q) error = %v, want nil", sourcePath, err)
+		t.Fatalf("loadRecordedJavaRouteFixture(%q) error = %v", relPath, err)
 	}
 	return payload, reducerTestRelativePath(t, repoRoot, sourcePath)
+}
+
+func loadRecordedJavaRouteFixture(repoRoot, sourcePath, fixturePath string, allowUpdate bool) (map[string]any, error) {
+	sourceBytes, err := os.ReadFile(sourcePath)
+	if err != nil {
+		return nil, fmt.Errorf("read source %q: %w", sourcePath, err)
+	}
+	sum := sha256.Sum256(sourceBytes)
+	wantSHA := hex.EncodeToString(sum[:])
+
+	if allowUpdate {
+		binary := strings.TrimSpace(os.Getenv("ESHU_COLLECTOR_GIT_SATELLITE_BINARY"))
+		if binary == "" {
+			return nil, fmt.Errorf("ESHU_UPDATE_RECORDED_FIXTURES=1 requires ESHU_COLLECTOR_GIT_SATELLITE_BINARY")
+		}
+		if err := os.MkdirAll(filepath.Dir(fixturePath), 0o755); err != nil {
+			return nil, fmt.Errorf("mkdir %q: %w", filepath.Dir(fixturePath), err)
+		}
+		// #nosec G204 -- explicit test fixture regeneration via operator-provided satellite binary path
+		cmd := exec.Command(binary, "record", "-file", sourcePath, "-repo-root", repoRoot, "-out", fixturePath)
+		if out, runErr := cmd.CombinedOutput(); runErr != nil {
+			return nil, fmt.Errorf("satellite record -file failed: %w (%s)", runErr, strings.TrimSpace(string(out)))
+		}
+	}
+
+	raw, err := os.ReadFile(fixturePath)
+	if err != nil {
+		return nil, fmt.Errorf(
+			"read recorded fixture %q: %w (regenerate with ESHU_UPDATE_RECORDED_FIXTURES=1 ESHU_COLLECTOR_GIT_SATELLITE_BINARY=<path> go test ./internal/reducer/code/call/materialization/...)",
+			fixturePath,
+			err,
+		)
+	}
+	var fixture recordedSingleFileFixture
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		return nil, fmt.Errorf("decode recorded fixture %q: %w", fixturePath, err)
+	}
+	if fixture.SourceSHA256 != wantSHA {
+		return nil, fmt.Errorf(
+			"recorded fixture %q source_sha256 mismatch: fixture=%q source=%q (regenerate with ESHU_UPDATE_RECORDED_FIXTURES=1 ESHU_COLLECTOR_GIT_SATELLITE_BINARY=<path> go test ./internal/reducer/code/call/materialization/...)",
+			fixturePath,
+			fixture.SourceSHA256,
+			wantSHA,
+		)
+	}
+	return normalizeRecordedJavaPayload(fixture.Payload, repoRoot), nil
+}
+
+func normalizeRecordedJavaPayload(payload map[string]any, repoRoot string) map[string]any {
+	out := make(map[string]any, len(payload))
+	for k, v := range payload {
+		switch typed := v.(type) {
+		case string:
+			out[k] = strings.ReplaceAll(typed, "{{REPO_ROOT}}", repoRoot)
+		case []any:
+			if maps, ok := asRecordedMapSlice(typed); ok {
+				out[k] = maps
+			} else {
+				out[k] = typed
+			}
+		default:
+			out[k] = v
+		}
+	}
+	return out
+}
+
+func asRecordedMapSlice(items []any) ([]map[string]any, bool) {
+	if len(items) == 0 {
+		return []map[string]any{}, true
+	}
+	out := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		m, ok := item.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, m)
+	}
+	return out, true
 }
 
 // assignJavaRouteFunctionUID mirrors assignReducerTestFunctionUID: it
@@ -323,6 +405,24 @@ func TestBuildHandlesRouteIntentRowsSkipsUnknownJavaHandler(t *testing.T) {
 	intents := buildHandlesRouteIntentsForTest(t, envelopes)
 	if len(intents) != 0 {
 		t.Fatalf("expected no HANDLES_ROUTE intent for unknown Java handler, got %d", len(intents))
+	}
+}
+
+// TestLoadRecordedJavaRouteFixtureFailsClosedOnSourceDrift proves that
+// modifying the underlying Java source without re-recording the satellite
+// fixture fails closed with a source_sha256 mismatch error.
+func TestLoadRecordedJavaRouteFixtureFailsClosedOnSourceDrift(t *testing.T) {
+	t.Parallel()
+
+	tmpRoot := t.TempDir()
+	driftedSource := filepath.Join(tmpRoot, "CatalogController.java")
+	if err := os.WriteFile(driftedSource, []byte("class Drifted {}\n"), 0o600); err != nil {
+		t.Fatalf("write drifted source: %v", err)
+	}
+	fixturePath := filepath.Join("testdata", "recorded", "CatalogController.java.json")
+	_, err := loadRecordedJavaRouteFixture(tmpRoot, driftedSource, fixturePath, false)
+	if err == nil || !strings.Contains(err.Error(), "source_sha256 mismatch") {
+		t.Fatalf("loadRecordedJavaRouteFixture(drifted) err = %v, want source_sha256 mismatch", err)
 	}
 }
 

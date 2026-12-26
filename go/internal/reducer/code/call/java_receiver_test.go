@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
 func TestExtractCodeCallRowsResolvesJavaExplicitOuterThisFieldReceivers(t *testing.T) {
@@ -35,11 +34,8 @@ class LayerResolver {
 }
 `)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
-	payload, err := engine.ParsePath(repoRoot, filePath, false, parser.Options{})
+	engine := newRecordedParserEngine(t)
+	payload, err := engine.ParsePath(repoRoot, filePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath() error = %v, want nil", err)
 	}
@@ -90,11 +86,8 @@ class LayerResolver {
 }
 `)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
-	payload, err := engine.ParsePath(repoRoot, filePath, false, parser.Options{})
+	engine := newRecordedParserEngine(t)
+	payload, err := engine.ParsePath(repoRoot, filePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath() error = %v, want nil", err)
 	}

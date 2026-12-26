@@ -1,0 +1,176 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "dfb445153807900b2d23b33e4c905922b7f2a73ae1797807d899dc8f1b6a10d5",
+  "files": {
+    "internal/actions/actions.go": {
+      "classes": [],
+      "embedded_shell_commands": [],
+      "embedded_sql_queries": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [],
+      "functions": [
+        {
+          "class_context": "Actions",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 5,
+          "lang": "go",
+          "line_number": 5,
+          "name": "GetActionInstance",
+          "parameter_count": 0
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "go",
+      "path": "{{REPO_ROOT}}/internal/actions/actions.go",
+      "repo_path": "{{REPO_ROOT}}",
+      "structs": [
+        {
+          "end_line": 3,
+          "lang": "go",
+          "line_number": 3,
+          "name": "Actions"
+        }
+      ],
+      "variables": []
+    },
+    "internal/terraform/eval_context_builtin.go": {
+      "classes": [],
+      "embedded_shell_commands": [],
+      "embedded_sql_queries": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "call_kind": "go.composite_literal_type_reference",
+          "full_name": "Actions",
+          "lang": "go",
+          "line_number": 7,
+          "name": "Actions"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "BuiltinEvalContext",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 8,
+          "lang": "go",
+          "line_number": 6,
+          "name": "Actions",
+          "parameter_count": 0,
+          "return_type": "Actions"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "go",
+      "path": "{{REPO_ROOT}}/internal/terraform/eval_context_builtin.go",
+      "repo_path": "{{REPO_ROOT}}",
+      "structs": [
+        {
+          "end_line": 3,
+          "lang": "go",
+          "line_number": 3,
+          "name": "BuiltinEvalContext"
+        },
+        {
+          "dead_code_root_kinds": [
+            "go.type_reference"
+          ],
+          "end_line": 4,
+          "lang": "go",
+          "line_number": 4,
+          "name": "Actions"
+        }
+      ],
+      "variables": []
+    },
+    "internal/terraform/node.go": {
+      "classes": [],
+      "embedded_shell_commands": [],
+      "embedded_sql_queries": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "call_kind": "go.composite_literal_type_reference",
+          "full_name": "BuiltinEvalContext",
+          "lang": "go",
+          "line_number": 8,
+          "name": "BuiltinEvalContext"
+        },
+        {
+          "full_name": "ctx.Actions",
+          "inferred_obj_type": "BuiltinEvalContext",
+          "lang": "go",
+          "line_number": 9,
+          "name": "Actions",
+          "receiver_identifier": "ctx",
+          "receiver_is_import_alias": false
+        },
+        {
+          "chain_receiver_identifier": "ctx",
+          "chain_receiver_method": "Actions",
+          "chain_receiver_obj_type": "BuiltinEvalContext",
+          "full_name": "ctx.Actions().GetActionInstance",
+          "lang": "go",
+          "line_number": 9,
+          "name": "GetActionInstance"
+        }
+      ],
+      "functions": [
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 10,
+          "lang": "go",
+          "line_number": 7,
+          "name": "Execute",
+          "parameter_count": 0
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [
+        {
+          "dead_code_root_kinds": [
+            "go.interface_type_reference"
+          ],
+          "end_line": 5,
+          "lang": "go",
+          "line_number": 3,
+          "name": "EvalContext"
+        }
+      ],
+      "is_dependency": false,
+      "lang": "go",
+      "path": "{{REPO_ROOT}}/internal/terraform/node.go",
+      "repo_path": "{{REPO_ROOT}}",
+      "structs": [],
+      "variables": []
+    }
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "324177e99c6f67183ad7b3f7271d45c77cd09a1dd14cfb0806974f47cb1edeab",
+  "files": {
+    "build-plugin/src/main/java/example/JavaPluginAction.java": {
+      "annotations": [],
+      "classes": [
+        {
+          "end_line": 15,
+          "lang": "java",
+          "line_number": 3,
+          "name": "JavaPluginAction"
+        },
+        {
+          "end_line": 14,
+          "implemented_interfaces": [
+            "Action"
+          ],
+          "lang": "java",
+          "line_number": 7,
+          "name": "AdditionalMetadataLocationsConfigurer"
+        }
+      ],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 3,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "argument_count": 1,
+          "class_context": "AdditionalMetadataLocationsConfigurer",
+          "enclosing_class_contexts": [
+            "AdditionalMetadataLocationsConfigurer",
+            "JavaPluginAction"
+          ],
+          "full_name": "configureAdditionalMetadataLocations",
+          "lang": "java",
+          "line_number": 9,
+          "name": "configureAdditionalMetadataLocations"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "JavaPluginAction",
+          "cyclomatic_complexity": 1,
+          "end_line": 5,
+          "lang": "java",
+          "line_number": 4,
+          "name": "configureAdditionalMetadataLocations",
+          "parameter_count": 1,
+          "parameter_types": [
+            "Project"
+          ]
+        },
+        {
+          "class_context": "AdditionalMetadataLocationsConfigurer",
+          "cyclomatic_complexity": 1,
+          "end_line": 10,
+          "lang": "java",
+          "line_number": 8,
+          "name": "execute",
+          "parameter_count": 1,
+          "parameter_types": [
+            "Task"
+          ]
+        },
+        {
+          "class_context": "AdditionalMetadataLocationsConfigurer",
+          "cyclomatic_complexity": 1,
+          "end_line": 13,
+          "lang": "java",
+          "line_number": 12,
+          "name": "configureAdditionalMetadataLocations",
+          "parameter_count": 1,
+          "parameter_types": [
+            "JavaCompile"
+          ]
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "java",
+      "package_name": "example",
+      "path": "{{REPO_ROOT}}/build-plugin/src/main/java/example/JavaPluginAction.java",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "d8199d9eea8aee594ca3a2c243d369e987abfdf4a38205f29b7793b7a45efd51",
+  "files": {
+    "package.json": {
+      "analytics_models": [],
+      "classes": [],
+      "cloudformation_conditions": [],
+      "cloudformation_cross_stack_exports": [],
+      "cloudformation_cross_stack_imports": [],
+      "cloudformation_outputs": [],
+      "cloudformation_parameters": [],
+      "cloudformation_resources": [],
+      "dashboard_assets": [],
+      "data_assets": [],
+      "data_columns": [],
+      "data_contracts": [],
+      "data_governance_annotations": [],
+      "data_intelligence_coverage": {
+        "confidence": 0,
+        "state": "unavailable",
+        "unresolved_references": []
+      },
+      "data_owners": [],
+      "data_quality_checks": [],
+      "data_relationships": [],
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "json_metadata": {
+        "top_level_keys": [
+          "name",
+          "main"
+        ]
+      },
+      "lang": "json",
+      "module_inclusions": [],
+      "modules": [],
+      "package_manifest": {
+        "ecosystem": "npm",
+        "name": "api",
+        "raw_name": "api"
+      },
+      "path": "{{REPO_ROOT}}/package.json",
+      "query_executions": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "src/index.js": {
+      "classes": [],
+      "components": [],
+      "dead_code_file_root_kinds": [
+        "javascript.node_package_entrypoint"
+      ],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 1,
+          "export_name": "getUser",
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "getUser",
+          "package_id": "api",
+          "parameter_count": 0,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "node_package_name": "api",
+      "path": "{{REPO_ROOT}}/src/index.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

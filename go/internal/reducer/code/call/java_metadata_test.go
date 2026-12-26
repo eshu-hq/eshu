@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
 func TestExtractCodeCallRowsResolvesJavaMetadataClassReferencesFromFileRoot(t *testing.T) {
@@ -25,15 +24,12 @@ public final class PluginImpl {
 }
 `)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
-	metadataPayload, err := engine.ParsePath(repoRoot, metadataPath, false, parser.Options{})
+	engine := newRecordedParserEngine(t)
+	metadataPayload, err := engine.ParsePath(repoRoot, metadataPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(metadata) error = %v, want nil", err)
 	}
-	classPayload, err := engine.ParsePath(repoRoot, classPath, false, parser.Options{})
+	classPayload, err := engine.ParsePath(repoRoot, classPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(class) error = %v, want nil", err)
 	}

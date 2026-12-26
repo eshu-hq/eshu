@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/javascript"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
 )
@@ -158,15 +157,12 @@ func parsedDynamicJavaScriptCodeCallRows(
 ) []map[string]any {
 	t.Helper()
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 	importsMap, err := engine.PreScanRepositoryPaths(repoRoot, []string{filePath})
 	if err != nil {
 		t.Fatalf("PreScanRepositoryPaths() error = %v, want nil", err)
 	}
-	payload, err := engine.ParsePath(repoRoot, filePath, false, parser.Options{IndexSource: true})
+	payload, err := engine.ParsePath(repoRoot, filePath, false, recordedParseOptions{IndexSource: true})
 	if err != nil {
 		t.Fatalf("ParsePath() error = %v, want nil", err)
 	}

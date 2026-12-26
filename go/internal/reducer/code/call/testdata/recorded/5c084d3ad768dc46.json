@@ -1,0 +1,115 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "5c084d3ad768dc4684fa4950114a01d69737afb4f4bdae799e4712b3506be633",
+  "files": {
+    "server/controllers/listings.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 0,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "require",
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "require"
+        },
+        {
+          "call_kind": "javascript.hapi_route_handler_reference",
+          "full_name": "findByPartyAndListing",
+          "lang": "javascript",
+          "line_number": 5,
+          "name": "findByPartyAndListing"
+        }
+      ],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "findByPartyAndListing",
+          "full_import_name": "const findByPartyAndListing = require(\"../resources/listings/findByPartyAndListing\")",
+          "import_type": "require",
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "byPartyAndListingId",
+          "source": "../resources/listings/findByPartyAndListing"
+        }
+      ],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/controllers/listings.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 1,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "findByPartyAndListing"
+        }
+      ]
+    },
+    "server/resources/listings/findByPartyAndListing.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "reply.response",
+          "lang": "javascript",
+          "line_number": 2,
+          "name": "response"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 3,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "byPartyAndListingId",
+          "parameter_count": 2,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/resources/listings/findByPartyAndListing.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "byPartyAndListingId": [
+      "{{REPO_ROOT}}/server/resources/listings/findByPartyAndListing.js"
+    ]
+  }
+}

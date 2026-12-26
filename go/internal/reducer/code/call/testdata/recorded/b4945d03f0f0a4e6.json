@@ -1,0 +1,109 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "b4945d03f0f0a4e6c770b05aad4cef9829ad7c95ab3467efe2bf73095c1b7d8c",
+  "files": {
+    "internal/actions/actions.go": {
+      "classes": [],
+      "embedded_shell_commands": [],
+      "embedded_sql_queries": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "call_kind": "go.composite_literal_type_reference",
+          "full_name": "Actions",
+          "lang": "go",
+          "line_number": 6,
+          "name": "Actions"
+        }
+      ],
+      "functions": [
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 7,
+          "lang": "go",
+          "line_number": 5,
+          "name": "NewActions",
+          "parameter_count": 0,
+          "return_type": "Actions"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "go",
+      "path": "{{REPO_ROOT}}/internal/actions/actions.go",
+      "repo_path": "{{REPO_ROOT}}",
+      "structs": [
+        {
+          "dead_code_root_kinds": [
+            "go.type_reference"
+          ],
+          "end_line": 3,
+          "lang": "go",
+          "line_number": 3,
+          "name": "Actions"
+        }
+      ],
+      "variables": []
+    },
+    "internal/terraform/context_walk.go": {
+      "classes": [],
+      "embedded_shell_commands": [],
+      "embedded_sql_queries": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "acts.NewActions",
+          "lang": "go",
+          "line_number": 6,
+          "name": "NewActions",
+          "receiver_identifier": "acts",
+          "receiver_is_import_alias": true,
+          "stable_symbol_key": "scip-go gomod github.com/hashicorp/terraform/internal/actions NewActions()."
+        }
+      ],
+      "functions": [
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 7,
+          "lang": "go",
+          "line_number": 5,
+          "name": "configureContext",
+          "parameter_count": 0
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "acts",
+          "lang": "go",
+          "line_number": 3,
+          "name": "github.com/hashicorp/terraform/internal/actions"
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "go",
+      "path": "{{REPO_ROOT}}/internal/terraform/context_walk.go",
+      "repo_path": "{{REPO_ROOT}}",
+      "structs": [],
+      "variables": []
+    }
+  }
+}

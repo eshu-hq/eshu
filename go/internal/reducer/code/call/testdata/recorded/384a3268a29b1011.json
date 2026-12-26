@@ -1,0 +1,199 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "384a3268a29b10111b0968a497ef20843d260b1747c23f7853c65aa99be21eba",
+  "files": {
+    "server/resources/salesforce/core.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 4,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "require",
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "require"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "callback",
+          "lang": "javascript",
+          "line_number": 6,
+          "name": "callback"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "order",
+          "lang": "javascript",
+          "line_number": 6,
+          "name": "order"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "callback",
+          "lang": "javascript",
+          "line_number": 10,
+          "name": "callback"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "order",
+          "lang": "javascript",
+          "line_number": 10,
+          "name": "order"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "callback",
+          "lang": "javascript",
+          "line_number": 14,
+          "name": "callback"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "module.exports.createOrder",
+          "lang": "javascript",
+          "line_number": 14,
+          "name": "createOrder"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "order",
+          "lang": "javascript",
+          "line_number": 14,
+          "name": "order"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "async.waterfall",
+          "lang": "javascript",
+          "line_number": 18,
+          "name": "waterfall"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "async.apply",
+          "lang": "javascript",
+          "line_number": 19,
+          "name": "apply"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "module.exports.createAccount",
+          "lang": "javascript",
+          "line_number": 19,
+          "name": "createAccount"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "module.exports.createAccount",
+          "lang": "javascript",
+          "line_number": 19,
+          "name": "createAccount"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "order",
+          "lang": "javascript",
+          "line_number": 19,
+          "name": "order"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "order",
+          "lang": "javascript",
+          "line_number": 19,
+          "name": "order"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "callback",
+          "lang": "javascript",
+          "line_number": 20,
+          "name": "callback"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 7,
+          "lang": "javascript",
+          "line_number": 5,
+          "name": "createOrder",
+          "parameter_count": 2,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 11,
+          "lang": "javascript",
+          "line_number": 9,
+          "name": "createAccount",
+          "parameter_count": 2,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 15,
+          "lang": "javascript",
+          "line_number": 13,
+          "name": "upsertOrder",
+          "parameter_count": 2,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 21,
+          "lang": "javascript",
+          "line_number": 17,
+          "name": "upsertAccount",
+          "parameter_count": 2,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "async",
+          "full_import_name": "const async = require(\"async\")",
+          "import_type": "require",
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "*",
+          "source": "async"
+        }
+      ],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/resources/salesforce/core.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 1,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "async"
+        },
+        {
+          "end_line": 3,
+          "lang": "javascript",
+          "line_number": 3,
+          "name": "sfCore"
+        }
+      ]
+    }
+  }
+}

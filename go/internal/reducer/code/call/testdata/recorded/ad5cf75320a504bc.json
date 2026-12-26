@@ -1,0 +1,134 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "ad5cf75320a504bc96f11add96b45c61f5204ecd70df2ef75b502d83b2e361b3",
+  "files": {
+    "controller/searchController.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "require",
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "require"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "searchModel.getKeys",
+          "lang": "javascript",
+          "line_number": 4,
+          "name": "getKeys"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "request.server.pool",
+          "lang": "javascript",
+          "line_number": 4,
+          "name": "pool"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 5,
+          "lang": "javascript",
+          "line_number": 3,
+          "name": "getKeys",
+          "parameter_count": 1,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "searchModel",
+          "full_import_name": "const searchModel = require(\"../model/searchModel\")",
+          "import_type": "require",
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "*",
+          "source": "../model/searchModel"
+        }
+      ],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/controller/searchController.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 1,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "searchModel"
+        }
+      ]
+    },
+    "model/searchModel.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "pool.query",
+          "lang": "javascript",
+          "line_number": 2,
+          "name": "query"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 3,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "getKeys",
+          "parameter_count": 1,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/model/searchModel.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "getKeys": [
+      "{{REPO_ROOT}}/controller/searchController.js",
+      "{{REPO_ROOT}}/model/searchModel.js"
+    ]
+  }
+}

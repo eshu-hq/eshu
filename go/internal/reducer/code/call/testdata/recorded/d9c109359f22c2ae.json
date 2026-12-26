@@ -1,0 +1,268 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "d9c109359f22c2aeceb3967870a8c088fff33f302871d41cedb158a6e3a75441",
+  "files": {
+    "package.json": {
+      "analytics_models": [],
+      "classes": [],
+      "cloudformation_conditions": [],
+      "cloudformation_cross_stack_exports": [],
+      "cloudformation_cross_stack_imports": [],
+      "cloudformation_outputs": [],
+      "cloudformation_parameters": [],
+      "cloudformation_resources": [],
+      "dashboard_assets": [],
+      "data_assets": [],
+      "data_columns": [],
+      "data_contracts": [],
+      "data_governance_annotations": [],
+      "data_intelligence_coverage": {
+        "confidence": 0,
+        "state": "unavailable",
+        "unresolved_references": []
+      },
+      "data_owners": [],
+      "data_quality_checks": [],
+      "data_relationships": [],
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "json_metadata": {
+        "top_level_keys": [
+          "name",
+          "private"
+        ]
+      },
+      "lang": "json",
+      "module_inclusions": [],
+      "modules": [],
+      "package_manifest": {
+        "ecosystem": "npm",
+        "name": "cjs-root",
+        "raw_name": "cjs-root"
+      },
+      "path": "{{REPO_ROOT}}/package.json",
+      "query_executions": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "packages/app/package.json": {
+      "analytics_models": [],
+      "classes": [],
+      "cloudformation_conditions": [],
+      "cloudformation_cross_stack_exports": [],
+      "cloudformation_cross_stack_imports": [],
+      "cloudformation_outputs": [],
+      "cloudformation_parameters": [],
+      "cloudformation_resources": [],
+      "dashboard_assets": [],
+      "data_assets": [],
+      "data_columns": [],
+      "data_contracts": [],
+      "data_governance_annotations": [],
+      "data_intelligence_coverage": {
+        "confidence": 0,
+        "state": "unavailable",
+        "unresolved_references": []
+      },
+      "data_owners": [],
+      "data_quality_checks": [],
+      "data_relationships": [],
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "json_metadata": {
+        "top_level_keys": [
+          "name",
+          "dependencies"
+        ]
+      },
+      "lang": "json",
+      "module_inclusions": [],
+      "modules": [],
+      "package_manifest": {
+        "ecosystem": "npm",
+        "name": "@acme/cjs-app",
+        "raw_name": "@acme/cjs-app"
+      },
+      "path": "{{REPO_ROOT}}/packages/app/package.json",
+      "query_executions": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "config_kind": "dependency",
+          "dependency_scope": "runtime",
+          "development_dependency": false,
+          "lang": "json",
+          "line_number": 1,
+          "name": "@acme/cjs-lib",
+          "package_manager": "npm",
+          "section": "dependencies",
+          "value": "1.0.0"
+        }
+      ]
+    },
+    "packages/app/src/main.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "require",
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "require"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "helper",
+          "lang": "javascript",
+          "line_number": 4,
+          "name": "helper",
+          "package_export_symbol": "package:@acme/cjs-lib#helper"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 5,
+          "export_name": "run",
+          "lang": "javascript",
+          "line_number": 3,
+          "name": "run",
+          "package_id": "@acme/cjs-app",
+          "parameter_count": 0,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "full_import_name": "const { helper } = require(\"@acme/cjs-lib\")",
+          "import_type": "require",
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "helper",
+          "source": "@acme/cjs-lib"
+        }
+      ],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "node_package_name": "@acme/cjs-app",
+      "path": "{{REPO_ROOT}}/packages/app/src/main.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 1,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "{ helper }"
+        }
+      ]
+    },
+    "packages/lib/index.js": {
+      "classes": [],
+      "components": [],
+      "dead_code_file_root_kinds": [
+        "javascript.node_package_entrypoint"
+      ],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 1,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "helper",
+          "parameter_count": 0,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "node_package_name": "@acme/cjs-lib",
+      "path": "{{REPO_ROOT}}/packages/lib/index.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "packages/lib/package.json": {
+      "analytics_models": [],
+      "classes": [],
+      "cloudformation_conditions": [],
+      "cloudformation_cross_stack_exports": [],
+      "cloudformation_cross_stack_imports": [],
+      "cloudformation_outputs": [],
+      "cloudformation_parameters": [],
+      "cloudformation_resources": [],
+      "dashboard_assets": [],
+      "data_assets": [],
+      "data_columns": [],
+      "data_contracts": [],
+      "data_governance_annotations": [],
+      "data_intelligence_coverage": {
+        "confidence": 0,
+        "state": "unavailable",
+        "unresolved_references": []
+      },
+      "data_owners": [],
+      "data_quality_checks": [],
+      "data_relationships": [],
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "json_metadata": {
+        "top_level_keys": [
+          "name",
+          "main"
+        ]
+      },
+      "lang": "json",
+      "module_inclusions": [],
+      "modules": [],
+      "package_manifest": {
+        "ecosystem": "npm",
+        "name": "@acme/cjs-lib",
+        "raw_name": "@acme/cjs-lib"
+      },
+      "path": "{{REPO_ROOT}}/packages/lib/package.json",
+      "query_executions": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

@@ -11,7 +11,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
 func TestExtractCodeCallRowsResolvesGoCrossFileFunctionValueReference(t *testing.T) {
@@ -40,16 +39,13 @@ func helpFunc() {}
 		t.Fatalf("WriteFile(%q) error = %v, want nil", calleePath, err)
 	}
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 
-	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, parser.Options{})
+	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", callerPath, err)
 	}
-	calleePayload, err := engine.ParsePath(repoRoot, calleePath, false, parser.Options{})
+	calleePayload, err := engine.ParsePath(repoRoot, calleePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", calleePath, err)
 	}

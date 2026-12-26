@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
 // TestExtractCodeCallRowsResolvesStringLiteralModuleNames drives the whole
@@ -37,10 +36,7 @@ export const run = () => {
 	writeReducerTestFile(t, calleePath, `export const encode = (data: number) => String(data);
 `)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 	paths := []string{callerPath, barrelPath, calleePath}
 	importsMap, err := engine.PreScanRepositoryPaths(repoRoot, paths)
 	if err != nil {
@@ -51,7 +47,7 @@ export const run = () => {
 		Payload:  map[string]any{"repo_id": "repo-ts", "imports_map": importsMap},
 	}}
 	for _, path := range paths {
-		payload, err := engine.ParsePath(repoRoot, path, false, parser.Options{})
+		payload, err := engine.ParsePath(repoRoot, path, false, recordedParseOptions{})
 		if err != nil {
 			t.Fatalf("ParsePath(%s) error = %v, want nil", path, err)
 		}

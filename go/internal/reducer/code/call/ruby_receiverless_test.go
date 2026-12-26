@@ -10,7 +10,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
 func TestExtractCodeCallRowsResolvesParsedRubyReceiverlessHelpers(t *testing.T) {
@@ -44,11 +43,8 @@ end
 `,
 	)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
-	parsed, err := engine.ParsePath(repoRoot, filePath, false, parser.Options{})
+	engine := newRecordedParserEngine(t)
+	parsed, err := engine.ParsePath(repoRoot, filePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%s) error = %v, want nil", filePath, err)
 	}

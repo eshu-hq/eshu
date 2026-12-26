@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
 // TestExtractCodeCallRowsResolvesKotlinClassCallerFromRealParse proves #7686
@@ -35,12 +34,9 @@ val top = helper()
 		t.Fatalf("WriteFile(%q) error = %v, want nil", callerPath, err)
 	}
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 
-	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, parser.Options{})
+	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", callerPath, err)
 	}

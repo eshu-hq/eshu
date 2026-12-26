@@ -1,0 +1,290 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "b262d4347641a1803ab42926acd80216e085f816b79883b0bbc4268067316fd2",
+  "files": {
+    "scripts/create-new-version.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 2,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "Object.keys(obj).forEach",
+          "lang": "javascript",
+          "line_number": 6,
+          "name": "forEach"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "key",
+          "lang": "javascript",
+          "line_number": 6,
+          "name": "key"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "Object.keys",
+          "lang": "javascript",
+          "line_number": 6,
+          "name": "keys"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "obj",
+          "lang": "javascript",
+          "line_number": 6,
+          "name": "obj"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "Object",
+          "lang": "javascript",
+          "line_number": 7,
+          "name": "Object"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "key",
+          "lang": "javascript",
+          "line_number": 7,
+          "name": "key"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "obj",
+          "lang": "javascript",
+          "line_number": 7,
+          "name": "obj"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "findAndUpdate",
+          "lang": "javascript",
+          "line_number": 8,
+          "name": "findAndUpdate"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "key",
+          "lang": "javascript",
+          "line_number": 8,
+          "name": "key"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "key",
+          "lang": "javascript",
+          "line_number": 8,
+          "name": "key"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "obj",
+          "lang": "javascript",
+          "line_number": 8,
+          "name": "obj"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "obj",
+          "lang": "javascript",
+          "line_number": 8,
+          "name": "obj"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "findAndUpdate",
+          "lang": "javascript",
+          "line_number": 12,
+          "name": "findAndUpdate"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "yaml",
+          "lang": "javascript",
+          "line_number": 12,
+          "name": "yaml"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "Object.keys(obj).forEach",
+          "lang": "javascript",
+          "line_number": 21,
+          "name": "forEach"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "key",
+          "lang": "javascript",
+          "line_number": 21,
+          "name": "key"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "Object.keys",
+          "lang": "javascript",
+          "line_number": 21,
+          "name": "keys"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "obj",
+          "lang": "javascript",
+          "line_number": 21,
+          "name": "obj"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "Object",
+          "lang": "javascript",
+          "line_number": 22,
+          "name": "Object"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "key",
+          "lang": "javascript",
+          "line_number": 22,
+          "name": "key"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "obj",
+          "lang": "javascript",
+          "line_number": 22,
+          "name": "obj"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "findAndUpdate",
+          "lang": "javascript",
+          "line_number": 23,
+          "name": "findAndUpdate"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "key",
+          "lang": "javascript",
+          "line_number": 23,
+          "name": "key"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "key",
+          "lang": "javascript",
+          "line_number": 23,
+          "name": "key"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "obj",
+          "lang": "javascript",
+          "line_number": 23,
+          "name": "obj"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "obj",
+          "lang": "javascript",
+          "line_number": 23,
+          "name": "obj"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "findAndUpdate",
+          "lang": "javascript",
+          "line_number": 27,
+          "name": "findAndUpdate"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "yaml",
+          "lang": "javascript",
+          "line_number": 27,
+          "name": "yaml"
+        }
+      ],
+      "functions": [
+        {
+          "body_fp_exact": "b3257840a8f6731d671868a47f91421a85e0b83fe235b310068e236090d89e67",
+          "body_fp_renamed": "3122bf4a434acf0fb37667ebee78cbc13d80d466e059dec2ba1f70beed55f7f1",
+          "body_shingles": "f77997bbbb42ac0699237ca638068908e3ea904a38ee9e0e5644cfb7e3d9d50e20dd8f6b66f00f14a81ef279d0870c162b00b946638c1216919b918174577f1932ed73f8afd6cc1e9754afa65898951fe26bdebd2eb2ea258dbc8b67ef744028e381e19865fb4129160eba5ed407a72f68e251bdd58f643d8270ad3a2270a344a5e1f626a6b29f45b1f9672f0030c1493393af9308d80b4aa2acf007bfe91853c09691bcb6b67b53ada3eda10af6a661b6a04ce2e68261670177c369c530de69fb2875ee46dac66d22a23616dd7d31746754ce49c709e474164990372f2dab7652b41b3c2e578377d38f804d8d96b077a473b6356939ec7946d5cefe3db60986687dfdae8dceb88fbe5358f38b860a913ab4947592bdca952bf7f2596e4c8299e82fa33b83cf7ea6ac1cccded1aae4a64863fa197e0c73aa9bb7dd35aef0e2abadaf7c6caf9595aeae15cc5d73278ab14def82adf100a9b1967b1108c6f2e1b1692941a1699b33b21ea7b5d714b05ab562b5170316536bb5fa9bef0a277e9eb54ddc34665da5a0b9e8ef73419aff69bf27d99c23861454c12194de7ce776eac1a66e341b549226c24988185a214d5ecc3a4a76ae8279f9ce0d17cd8a9d5696d3b41090199d29b4d5e266bdd3bb7c0ddbe01c63232a2dd2df3035b93447636ce2159a5cdaad7271e3073318d6764ec3e641eb1cb34c93e3ecd5a4c370a7516df1a259db5586e552f3246336efedd6adf3008a693d60694ff8c6913e97dfe510fc254ec265c9f7d2fc",
+          "body_sketch": "895693fcad8f7b0149229d2a6545df009583307c03f19a00c56699a711987102d0f213af75fbf905ed180f7533094c04f7ed30c8246d6a01d362e31fa555bd0ae9c3372a36fce9020343c5d3a3938e072931e0e4f9332600af18a63af2a970007c5cd06d300a4c071727b2875276b5007a10f94ec78312012ad5d57fe8998703bed2bc0dbfe7d904d5cf5ec3215d0b0137b41febfc700b01e997a3e53e5c3b0178e695f03a5d5912ce5b9273fdb50001fac4a1a1a3d78b002f2324a86d504d063cb3cb99c9901b0891d584f9de4ce604959478bf4207110778c6c705408034026513936ceb14330801877c0322c7c3027d5dea54aca34302a3aa5330eab68307c6ca3dcb50fc6d0ab29e2cb4803eda002fc5f8c5b59d21004d67347fd24a3b012b7b3edaaf8f5401ccbc51ff3eaa1f04a3495ea1d8ba79010486e2d3f84f690466aac9e49238b10108fbfb086fc6bf038df29debfc4f510027a71fb3c9862e0069f58218e4eef606a8df9df3fc434501b5116a990278ba037b51e321267c6f0065f477e99098c0082a51d6e6bc10830126c357fb1e764100aab823545c02ef03e8d9f6f851c80901a2aba0c97cf257013243511ef43082068b3559f1760c9502df73c2107f9f63012b4b8a6ad5405f03b86eeb854d5a61023c027ba3a092f70bfaf09c844099e008700b6e3caaff8e069d353ec4f085370195a198cd468242016d68c9261daf1607f3d47c60237d6c0c70e2b1c762320606272b8ae25755da06b4b776f44542cf0786a855b8f4bb6201e1cc759aac1d3601f3fb2ed0d99963001323d4b1b6b2f5096e4c3936d9d00d035f1e8d191602720398199cedc5041a0491123196c4b90405eeabcb523fb6d602aefcedbdf38c48015b3f1f9e5b040c06144a4929cbc2fc01e112eecf305eed03f9f097e7aafc960d6a056b5f4f0672000d65e3d63d2a7706cce3f0ef63faa1045adc7eb283dcdc013b2e5acff39cab07cdbec0a252d6770add5ec5b5809eb400f94bc039319e2602183a0879602d9700fbf95f4bf0d4a60091186db06127780310e2b9f8f39bcc03207cf1ecc6cbf30076cf317402f61f03e102c37ae15ba607ab12b045d785840318ce1063ef246500bd42779af918480263afc5df9ba46c034022b0c75fb967091b00396789444a00a22d7145db337501c20800acea6d9c0067dec0b140fdaa01795d5b3bd58a9b0076e5fb96314d3e0577039ec5c838390070504d6b0ecb2c0654b171bcd3798005711d81f8f6fcbd035d3d1f21a08e7d00e3e45145862d120345540caaa591700aceb2afd760183600ebca8a527c9d95003ccff24f6ec206030f24d04abddb9500d0544e9e825e5c0238a45ddcf4b63606f9cc6740f629bd012b0d0f6a784b3904c0ec71c69e026505744e284a573ae60c8359607c6050b600fe513c9b97d5da00",
+          "body_token_count": 74,
+          "decorators": [],
+          "end_line": 14,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "updateCurrentSpecsFiles",
+          "parameter_count": 0,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "enclosing_function": "updateCurrentSpecsFiles",
+          "end_line": 11,
+          "lang": "javascript",
+          "line_number": 5,
+          "name": "findAndUpdate",
+          "parameter_count": 1,
+          "type_parameters": []
+        },
+        {
+          "body_fp_exact": "b3257840a8f6731d671868a47f91421a85e0b83fe235b310068e236090d89e67",
+          "body_fp_renamed": "3122bf4a434acf0fb37667ebee78cbc13d80d466e059dec2ba1f70beed55f7f1",
+          "body_shingles": "f77997bbbb42ac0699237ca638068908e3ea904a38ee9e0e5644cfb7e3d9d50e20dd8f6b66f00f14a81ef279d0870c162b00b946638c1216919b918174577f1932ed73f8afd6cc1e9754afa65898951fe26bdebd2eb2ea258dbc8b67ef744028e381e19865fb4129160eba5ed407a72f68e251bdd58f643d8270ad3a2270a344a5e1f626a6b29f45b1f9672f0030c1493393af9308d80b4aa2acf007bfe91853c09691bcb6b67b53ada3eda10af6a661b6a04ce2e68261670177c369c530de69fb2875ee46dac66d22a23616dd7d31746754ce49c709e474164990372f2dab7652b41b3c2e578377d38f804d8d96b077a473b6356939ec7946d5cefe3db60986687dfdae8dceb88fbe5358f38b860a913ab4947592bdca952bf7f2596e4c8299e82fa33b83cf7ea6ac1cccded1aae4a64863fa197e0c73aa9bb7dd35aef0e2abadaf7c6caf9595aeae15cc5d73278ab14def82adf100a9b1967b1108c6f2e1b1692941a1699b33b21ea7b5d714b05ab562b5170316536bb5fa9bef0a277e9eb54ddc34665da5a0b9e8ef73419aff69bf27d99c23861454c12194de7ce776eac1a66e341b549226c24988185a214d5ecc3a4a76ae8279f9ce0d17cd8a9d5696d3b41090199d29b4d5e266bdd3bb7c0ddbe01c63232a2dd2df3035b93447636ce2159a5cdaad7271e3073318d6764ec3e641eb1cb34c93e3ecd5a4c370a7516df1a259db5586e552f3246336efedd6adf3008a693d60694ff8c6913e97dfe510fc254ec265c9f7d2fc",
+          "body_sketch": "895693fcad8f7b0149229d2a6545df009583307c03f19a00c56699a711987102d0f213af75fbf905ed180f7533094c04f7ed30c8246d6a01d362e31fa555bd0ae9c3372a36fce9020343c5d3a3938e072931e0e4f9332600af18a63af2a970007c5cd06d300a4c071727b2875276b5007a10f94ec78312012ad5d57fe8998703bed2bc0dbfe7d904d5cf5ec3215d0b0137b41febfc700b01e997a3e53e5c3b0178e695f03a5d5912ce5b9273fdb50001fac4a1a1a3d78b002f2324a86d504d063cb3cb99c9901b0891d584f9de4ce604959478bf4207110778c6c705408034026513936ceb14330801877c0322c7c3027d5dea54aca34302a3aa5330eab68307c6ca3dcb50fc6d0ab29e2cb4803eda002fc5f8c5b59d21004d67347fd24a3b012b7b3edaaf8f5401ccbc51ff3eaa1f04a3495ea1d8ba79010486e2d3f84f690466aac9e49238b10108fbfb086fc6bf038df29debfc4f510027a71fb3c9862e0069f58218e4eef606a8df9df3fc434501b5116a990278ba037b51e321267c6f0065f477e99098c0082a51d6e6bc10830126c357fb1e764100aab823545c02ef03e8d9f6f851c80901a2aba0c97cf257013243511ef43082068b3559f1760c9502df73c2107f9f63012b4b8a6ad5405f03b86eeb854d5a61023c027ba3a092f70bfaf09c844099e008700b6e3caaff8e069d353ec4f085370195a198cd468242016d68c9261daf1607f3d47c60237d6c0c70e2b1c762320606272b8ae25755da06b4b776f44542cf0786a855b8f4bb6201e1cc759aac1d3601f3fb2ed0d99963001323d4b1b6b2f5096e4c3936d9d00d035f1e8d191602720398199cedc5041a0491123196c4b90405eeabcb523fb6d602aefcedbdf38c48015b3f1f9e5b040c06144a4929cbc2fc01e112eecf305eed03f9f097e7aafc960d6a056b5f4f0672000d65e3d63d2a7706cce3f0ef63faa1045adc7eb283dcdc013b2e5acff39cab07cdbec0a252d6770add5ec5b5809eb400f94bc039319e2602183a0879602d9700fbf95f4bf0d4a60091186db06127780310e2b9f8f39bcc03207cf1ecc6cbf30076cf317402f61f03e102c37ae15ba607ab12b045d785840318ce1063ef246500bd42779af918480263afc5df9ba46c034022b0c75fb967091b00396789444a00a22d7145db337501c20800acea6d9c0067dec0b140fdaa01795d5b3bd58a9b0076e5fb96314d3e0577039ec5c838390070504d6b0ecb2c0654b171bcd3798005711d81f8f6fcbd035d3d1f21a08e7d00e3e45145862d120345540caaa591700aceb2afd760183600ebca8a527c9d95003ccff24f6ec206030f24d04abddb9500d0544e9e825e5c0238a45ddcf4b63606f9cc6740f629bd012b0d0f6a784b3904c0ec71c69e026505744e284a573ae60c8359607c6050b600fe513c9b97d5da00",
+          "body_token_count": 74,
+          "decorators": [],
+          "end_line": 29,
+          "lang": "javascript",
+          "line_number": 16,
+          "name": "updateNextSpecsFiles",
+          "parameter_count": 0,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "enclosing_function": "updateNextSpecsFiles",
+          "end_line": 26,
+          "lang": "javascript",
+          "line_number": 20,
+          "name": "findAndUpdate",
+          "parameter_count": 1,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/scripts/create-new-version.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "findAndUpdate": [
+      "{{REPO_ROOT}}/scripts/create-new-version.js"
+    ],
+    "updateCurrentSpecsFiles": [
+      "{{REPO_ROOT}}/scripts/create-new-version.js"
+    ],
+    "updateNextSpecsFiles": [
+      "{{REPO_ROOT}}/scripts/create-new-version.js"
+    ]
+  }
+}

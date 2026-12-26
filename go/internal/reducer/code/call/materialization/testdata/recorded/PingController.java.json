@@ -1,0 +1,109 @@
+{
+  "language": "java",
+  "payload": {
+    "annotations": [
+      {
+        "kind": "applied",
+        "lang": "java",
+        "line_number": 6,
+        "name": "Controller",
+        "target_kind": "class_declaration"
+      },
+      {
+        "kind": "applied",
+        "lang": "java",
+        "line_number": 8,
+        "name": "Get",
+        "target_kind": "method_declaration"
+      }
+    ],
+    "classes": [
+      {
+        "dead_code_root_kinds": [
+          "java.spring_component_class"
+        ],
+        "decorators": [
+          "@Controller(\"/ping\")"
+        ],
+        "end_line": 12,
+        "lang": "java",
+        "line_number": 7,
+        "name": "PingController"
+      }
+    ],
+    "enums": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 7,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": [
+        "micronaut"
+      ],
+      "micronaut": {
+        "route_entries": [
+          {
+            "handler": "ping",
+            "method": "GET",
+            "path": "/ping"
+          }
+        ],
+        "route_methods": [
+          "GET"
+        ],
+        "route_paths": [
+          "/ping"
+        ]
+      }
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "class_context": "PingController",
+        "cyclomatic_complexity": 1,
+        "decorators": [
+          "@Get"
+        ],
+        "end_line": 11,
+        "lang": "java",
+        "line_number": 9,
+        "name": "ping",
+        "parameter_count": 0
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [
+      {
+        "alias": "Controller",
+        "full_import_name": "import io.micronaut.http.annotation.Controller;",
+        "import_type": "import",
+        "lang": "java",
+        "line_number": 3,
+        "name": "io.micronaut.http.annotation.Controller",
+        "source": "io.micronaut.http.annotation.Controller"
+      },
+      {
+        "alias": "Get",
+        "full_import_name": "import io.micronaut.http.annotation.Get;",
+        "import_type": "import",
+        "lang": "java",
+        "line_number": 4,
+        "name": "io.micronaut.http.annotation.Get",
+        "source": "io.micronaut.http.annotation.Get"
+      }
+    ],
+    "interfaces": [],
+    "is_dependency": false,
+    "lang": "java",
+    "package_name": "comprehensive.routes",
+    "path": "{{REPO_ROOT}}/routes/PingController.java",
+    "repo_path": "{{REPO_ROOT}}/routes",
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "routes/PingController.java",
+  "source_sha256": "3a6104525f1b3f450f5faf731030c0ebf2a03c6ad3bfb60e41839f665b9f73cf"
+}

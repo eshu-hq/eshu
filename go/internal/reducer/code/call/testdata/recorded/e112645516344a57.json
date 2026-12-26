@@ -1,0 +1,193 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "e112645516344a57df8ac5cddae34ce5a0668d2eea5bc457ba09c73a2d958832",
+  "files": {
+    "controller/accountController.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "require",
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "require"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "accountModel.list",
+          "lang": "javascript",
+          "line_number": 4,
+          "name": "list"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "request.server.pool",
+          "lang": "javascript",
+          "line_number": 4,
+          "name": "pool"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "request.payload",
+          "lang": "javascript",
+          "line_number": 8,
+          "name": "payload"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "request.server.pool",
+          "lang": "javascript",
+          "line_number": 8,
+          "name": "pool"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "accountModel.update",
+          "lang": "javascript",
+          "line_number": 8,
+          "name": "update"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 5,
+          "lang": "javascript",
+          "line_number": 3,
+          "name": "list",
+          "parameter_count": 1,
+          "type": "async",
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 9,
+          "lang": "javascript",
+          "line_number": 7,
+          "name": "update",
+          "parameter_count": 1,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "accountModel",
+          "full_import_name": "const accountModel = require(\"../model/accountModel\")",
+          "import_type": "require",
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "*",
+          "source": "../model/accountModel"
+        }
+      ],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/controller/accountController.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 1,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "accountModel"
+        }
+      ]
+    },
+    "model/accountModel.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "pool.query",
+          "lang": "javascript",
+          "line_number": 2,
+          "name": "query"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "pool.query",
+          "lang": "javascript",
+          "line_number": 6,
+          "name": "query"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "payload.value",
+          "lang": "javascript",
+          "line_number": 6,
+          "name": "value"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 3,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "list",
+          "parameter_count": 1,
+          "type": "async",
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 7,
+          "lang": "javascript",
+          "line_number": 5,
+          "name": "update",
+          "parameter_count": 2,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/model/accountModel.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "list": [
+      "{{REPO_ROOT}}/controller/accountController.js",
+      "{{REPO_ROOT}}/model/accountModel.js"
+    ],
+    "update": [
+      "{{REPO_ROOT}}/controller/accountController.js",
+      "{{REPO_ROOT}}/model/accountModel.js"
+    ]
+  }
+}

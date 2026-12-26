@@ -1,0 +1,166 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "665f63e16c7f01bff653625bd56f8326f879f8a8ca26875fb9df0b0408ba23da",
+  "files": {
+    "server/resources/client.ts": {
+      "classes": [
+        {
+          "decorators": [],
+          "end_line": 7,
+          "lang": "typescript",
+          "line_number": 3,
+          "name": "Client",
+          "type_parameters": []
+        }
+      ],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "typescript.type_reference",
+          "full_name": "ClientOptions",
+          "lang": "typescript",
+          "line_number": 4,
+          "name": "ClientOptions"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Client",
+          "decorators": [],
+          "end_line": 6,
+          "lang": "typescript",
+          "line_number": 4,
+          "name": "constructor",
+          "parameter_count": 1,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "",
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "ClientOptions",
+          "source": "./types",
+          "type_only": true
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/resources/client.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    },
+    "server/resources/types.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 0,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "typescript.type_reference",
+          "full_name": "LocationModeCoordinates",
+          "lang": "typescript",
+          "line_number": 11,
+          "name": "LocationModeCoordinates"
+        },
+        {
+          "call_kind": "typescript.type_reference",
+          "full_name": "LocationMode",
+          "lang": "typescript",
+          "line_number": 15,
+          "name": "LocationMode"
+        }
+      ],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [
+        {
+          "end_line": 3,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "ClientOptions",
+          "type_parameters": []
+        },
+        {
+          "end_line": 8,
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "LocationModeCoordinates",
+          "type_parameters": []
+        },
+        {
+          "end_line": 12,
+          "lang": "typescript",
+          "line_number": 10,
+          "name": "LocationMode",
+          "type_parameters": []
+        },
+        {
+          "end_line": 16,
+          "lang": "typescript",
+          "line_number": 14,
+          "name": "SearchRequest",
+          "type_parameters": []
+        }
+      ],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/resources/types.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "Client": [
+      "{{REPO_ROOT}}/server/resources/client.ts"
+    ],
+    "ClientOptions": [
+      "{{REPO_ROOT}}/server/resources/types.ts"
+    ],
+    "LocationMode": [
+      "{{REPO_ROOT}}/server/resources/types.ts"
+    ],
+    "LocationModeCoordinates": [
+      "{{REPO_ROOT}}/server/resources/types.ts"
+    ],
+    "SearchRequest": [
+      "{{REPO_ROOT}}/server/resources/types.ts"
+    ],
+    "constructor": [
+      "{{REPO_ROOT}}/server/resources/client.ts"
+    ]
+  }
+}

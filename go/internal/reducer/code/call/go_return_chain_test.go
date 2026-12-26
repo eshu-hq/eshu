@@ -4,15 +4,14 @@
 package call
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
-
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
-	"github.com/eshu-hq/eshu/go/internal/parser/goldenaudit"
+	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
 func TestExtractCodeCallRowsResolvesGoMethodReturnReceiverChain(t *testing.T) {
@@ -165,19 +164,16 @@ func (a *Actions) GetActionInstance() {}
 		t.Fatalf("WriteFile(%q) error = %v, want nil", actionsPath, err)
 	}
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
-	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, parser.Options{})
+	engine := newRecordedParserEngine(t)
+	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", callerPath, err)
 	}
-	contextPayload, err := engine.ParsePath(repoRoot, contextPath, false, parser.Options{})
+	contextPayload, err := engine.ParsePath(repoRoot, contextPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", contextPath, err)
 	}
-	actionsPayload, err := engine.ParsePath(repoRoot, actionsPath, false, parser.Options{})
+	actionsPayload, err := engine.ParsePath(repoRoot, actionsPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", actionsPath, err)
 	}
@@ -346,15 +342,12 @@ func NewActions() *Actions {
 		t.Fatalf("WriteFile(%q) error = %v, want nil", calleePath, err)
 	}
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
-	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, parser.Options{})
+	engine := newRecordedParserEngine(t)
+	callerPayload, err := engine.ParsePath(repoRoot, callerPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", callerPath, err)
 	}
-	calleePayload, err := engine.ParsePath(repoRoot, calleePath, false, parser.Options{})
+	calleePayload, err := engine.ParsePath(repoRoot, calleePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", calleePath, err)
 	}
@@ -398,17 +391,40 @@ func NewActions() *Actions {
 	assertCodeCallRow(t, rows, "content-entity:configure-context", "content-entity:new-actions")
 }
 
+type goGoldenGraph struct {
+	SchemaVersion string         `json:"schema_version"`
+	Nodes         []goGoldenNode `json:"nodes"`
+	Edges         []goGoldenEdge `json:"edges"`
+}
+
+type goGoldenNode struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	Name string `json:"name,omitempty"`
+	Path string `json:"path,omitempty"`
+	Line int    `json:"line,omitempty"`
+}
+
+type goGoldenEdge struct {
+	SourceID string `json:"source_id"`
+	TargetID string `json:"target_id"`
+	Type     string `json:"type"`
+}
+
 func assertGoInterfaceReceiverChainGolden(t *testing.T, rows []map[string]any) {
 	t.Helper()
 
-	want, err := goldenaudit.LoadGoldenGraph(
-		filepath.Join("..", "..", "..", "parser", "goldenaudit", "testdata", "go_interface_receiver_chain.json"),
-	)
+	raw, err := os.ReadFile(filepath.Join("testdata", "go_interface_receiver_chain.json"))
 	if err != nil {
-		t.Fatalf("LoadGoldenGraph() error = %v, want nil", err)
+		t.Fatalf("ReadFile(go_interface_receiver_chain.json) error = %v, want nil", err)
 	}
-	got := goldenaudit.Graph{
-		Nodes: []goldenaudit.Node{
+	var want goGoldenGraph
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatalf("Unmarshal(go_interface_receiver_chain.json) error = %v, want nil", err)
+	}
+	got := goGoldenGraph{
+		SchemaVersion: want.SchemaVersion,
+		Nodes: []goGoldenNode{
 			{
 				ID:   "content-entity:execute",
 				Kind: "function",
@@ -426,14 +442,13 @@ func assertGoInterfaceReceiverChainGolden(t *testing.T, rows []map[string]any) {
 		},
 		Edges: goInterfaceReceiverChainGoldenEdges(rows),
 	}
-	report := goldenaudit.CompareGraph(want, got)
-	if !report.Pass() {
-		t.Fatalf("Go interface receiver chain golden drift: %s", report.Summary())
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Go interface receiver chain golden drift:\ngot  = %#v\nwant = %#v", got, want)
 	}
 }
 
-func goInterfaceReceiverChainGoldenEdges(rows []map[string]any) []goldenaudit.Edge {
-	edges := make([]goldenaudit.Edge, 0, 1)
+func goInterfaceReceiverChainGoldenEdges(rows []map[string]any) []goGoldenEdge {
+	edges := make([]goGoldenEdge, 0, 1)
 	for _, row := range rows {
 		if payloadcore.AnyToString(row["caller_entity_id"]) != "content-entity:execute" ||
 			payloadcore.AnyToString(row["callee_entity_id"]) != "content-entity:get-action-instance" {
@@ -443,7 +458,7 @@ func goInterfaceReceiverChainGoldenEdges(rows []map[string]any) []goldenaudit.Ed
 		if relationshipType == "" {
 			relationshipType = "CALLS"
 		}
-		edges = append(edges, goldenaudit.Edge{
+		edges = append(edges, goGoldenEdge{
 			SourceID: "content-entity:execute",
 			TargetID: "content-entity:get-action-instance",
 			Type:     relationshipType,

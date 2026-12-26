@@ -1,0 +1,113 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "e8017a6d9bfb03f8270a57e86f7b012b02c8f1324270cbd87b4840a46b88fda7",
+  "files": {
+    "Service.kt": {
+      "classes": [
+        {
+          "end_line": 9,
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "Service"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 4,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "Service",
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "Service"
+        },
+        {
+          "full_name": "createService",
+          "lang": "kotlin",
+          "line_number": 14,
+          "name": "createService"
+        },
+        {
+          "full_name": "service.execute",
+          "inferred_obj_type": "IService",
+          "lang": "kotlin",
+          "line_number": 15,
+          "name": "execute"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "IService",
+          "cyclomatic_complexity": 1,
+          "dead_code_root_kinds": [
+            "kotlin.interface_method"
+          ],
+          "decorators": [],
+          "end_line": 4,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "execute"
+        },
+        {
+          "class_context": "Service",
+          "cyclomatic_complexity": 1,
+          "dead_code_root_kinds": [
+            "kotlin.override_method",
+            "kotlin.interface_implementation_method"
+          ],
+          "decorators": [],
+          "end_line": 8,
+          "lang": "kotlin",
+          "line_number": 8,
+          "name": "execute"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 11,
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "createService"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 16,
+          "lang": "kotlin",
+          "line_number": 13,
+          "name": "usage"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [
+        {
+          "dead_code_root_kinds": [
+            "kotlin.interface_type"
+          ],
+          "end_line": 5,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "IService"
+        }
+      ],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Service.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 14,
+          "lang": "kotlin",
+          "line_number": 14,
+          "name": "service"
+        }
+      ]
+    }
+  }
+}

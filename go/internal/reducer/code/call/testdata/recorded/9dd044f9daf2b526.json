@@ -1,0 +1,86 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "9dd044f9daf2b526446bc0baa40b2817a1c259163c0b6a3bcceae33ec37f94fa",
+  "files": {
+    "server/SearchService.ts": {
+      "classes": [
+        {
+          "decorators": [],
+          "end_line": 9,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "SearchService",
+          "type_parameters": []
+        }
+      ],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "class_context": "SearchService",
+          "full_name": "this.extractStructuredResults",
+          "lang": "typescript",
+          "line_number": 3,
+          "name": "extractStructuredResults"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "SearchService",
+          "decorators": [],
+          "end_line": 4,
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "searchText",
+          "parameter_count": 0,
+          "type_parameters": []
+        },
+        {
+          "class_context": "SearchService",
+          "decorators": [],
+          "end_line": 8,
+          "lang": "typescript",
+          "line_number": 6,
+          "name": "extractStructuredResults",
+          "parameter_count": 0,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/SearchService.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "SearchService": [
+      "{{REPO_ROOT}}/server/SearchService.ts"
+    ],
+    "extractStructuredResults": [
+      "{{REPO_ROOT}}/server/SearchService.ts"
+    ],
+    "searchText": [
+      "{{REPO_ROOT}}/server/SearchService.ts"
+    ]
+  }
+}

@@ -1,0 +1,177 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "005e5a58696d79f93d8a9544cbf2afc27ff7177757c53bd681ecdbbe8ecff2ea",
+  "files": {
+    "app/barrel.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 0,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "full_import_name": "export { 'encode' as 'public encode' } from \"./impl\";",
+          "import_type": "reexport",
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "public encode",
+          "original_name": "encode",
+          "source": "./impl"
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/app/barrel.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    },
+    "app/impl.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "String",
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "String"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "data",
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "data"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 1,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "encode",
+          "parameter_count": 1,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/app/impl.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    },
+    "app/run.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "direct",
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "direct"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "plain",
+          "lang": "typescript",
+          "line_number": 6,
+          "name": "plain"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 8,
+          "lang": "typescript",
+          "line_number": 4,
+          "name": "run",
+          "parameter_count": 0,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "direct",
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "public encode",
+          "source": "./barrel"
+        },
+        {
+          "alias": "plain",
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "encode",
+          "source": "./impl"
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/app/run.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "encode": [
+      "{{REPO_ROOT}}/app/impl.ts"
+    ],
+    "run": [
+      "{{REPO_ROOT}}/app/run.ts"
+    ]
+  }
+}

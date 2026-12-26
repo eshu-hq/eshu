@@ -1,0 +1,198 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "902958852132cbf82e35a3f52f8891a276969543b8832b63002b52791e8dcc18",
+  "files": {
+    "cli/src/main/java/hudson/cli/CLI.java": {
+      "annotations": [],
+      "classes": [
+        {
+          "end_line": 9,
+          "lang": "java",
+          "line_number": 3,
+          "name": "CLI"
+        }
+      ],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "argument_count": 0,
+          "full_name": "CLIConnectionFactory",
+          "lang": "java",
+          "line_number": 5,
+          "name": "CLIConnectionFactory"
+        },
+        {
+          "argument_count": 1,
+          "full_name": "new CLIConnectionFactory().noCertificateCheck",
+          "inferred_obj_type": "CLIConnectionFactory",
+          "lang": "java",
+          "line_number": 5,
+          "name": "noCertificateCheck"
+        },
+        {
+          "argument_count": 1,
+          "full_name": "factory.basicAuth",
+          "inferred_obj_type": "CLIConnectionFactory",
+          "lang": "java",
+          "line_number": 6,
+          "name": "basicAuth"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "CLI",
+          "cyclomatic_complexity": 1,
+          "end_line": 8,
+          "lang": "java",
+          "line_number": 4,
+          "name": "_main",
+          "parameter_count": 1,
+          "parameter_types": [
+            "String"
+          ]
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "java",
+      "package_name": "hudson.cli",
+      "path": "{{REPO_ROOT}}/cli/src/main/java/hudson/cli/CLI.java",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "cli/src/main/java/hudson/cli/CLIConnectionFactory.java": {
+      "annotations": [],
+      "classes": [
+        {
+          "end_line": 19,
+          "lang": "java",
+          "line_number": 3,
+          "name": "CLIConnectionFactory"
+        }
+      ],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 4,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "argument_count": 1,
+          "class_context": "CLIConnectionFactory",
+          "full_name": "authorization",
+          "lang": "java",
+          "line_number": 9,
+          "name": "authorization"
+        },
+        {
+          "argument_count": 1,
+          "class_context": "CLIConnectionFactory",
+          "full_name": "authorization",
+          "lang": "java",
+          "line_number": 13,
+          "name": "authorization"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "CLIConnectionFactory",
+          "cyclomatic_complexity": 1,
+          "end_line": 6,
+          "lang": "java",
+          "line_number": 4,
+          "name": "noCertificateCheck",
+          "parameter_count": 1,
+          "parameter_types": [
+            "boolean"
+          ]
+        },
+        {
+          "class_context": "CLIConnectionFactory",
+          "cyclomatic_complexity": 1,
+          "end_line": 10,
+          "lang": "java",
+          "line_number": 8,
+          "name": "basicAuth",
+          "parameter_count": 2,
+          "parameter_types": [
+            "String",
+            "String"
+          ]
+        },
+        {
+          "class_context": "CLIConnectionFactory",
+          "cyclomatic_complexity": 1,
+          "end_line": 14,
+          "lang": "java",
+          "line_number": 12,
+          "name": "basicAuth",
+          "parameter_count": 1,
+          "parameter_types": [
+            "String"
+          ]
+        },
+        {
+          "class_context": "CLIConnectionFactory",
+          "cyclomatic_complexity": 1,
+          "end_line": 18,
+          "lang": "java",
+          "line_number": 16,
+          "name": "authorization",
+          "parameter_count": 1,
+          "parameter_types": [
+            "String"
+          ]
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "java",
+      "package_name": "hudson.cli",
+      "path": "{{REPO_ROOT}}/cli/src/main/java/hudson/cli/CLIConnectionFactory.java",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "CLI": [
+      "{{REPO_ROOT}}/cli/src/main/java/hudson/cli/CLI.java"
+    ],
+    "CLIConnectionFactory": [
+      "{{REPO_ROOT}}/cli/src/main/java/hudson/cli/CLIConnectionFactory.java"
+    ],
+    "_main": [
+      "{{REPO_ROOT}}/cli/src/main/java/hudson/cli/CLI.java"
+    ],
+    "authorization": [
+      "{{REPO_ROOT}}/cli/src/main/java/hudson/cli/CLIConnectionFactory.java"
+    ],
+    "basicAuth": [
+      "{{REPO_ROOT}}/cli/src/main/java/hudson/cli/CLIConnectionFactory.java",
+      "{{REPO_ROOT}}/cli/src/main/java/hudson/cli/CLIConnectionFactory.java"
+    ],
+    "noCertificateCheck": [
+      "{{REPO_ROOT}}/cli/src/main/java/hudson/cli/CLIConnectionFactory.java"
+    ]
+  }
+}
