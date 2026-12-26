@@ -42,12 +42,33 @@ var coreScanFiles = []string{
 	"cmd/webhook-intake/config.go",
 	"internal/collector/repo/git/webhook_trigger_handoff_config.go",
 	"internal/collector/repo/git/selection_sharding.go",
+	"cmd/bootstrap-data-plane/main.go",
+	"cmd/bootstrap-data-plane/schema_adoption.go",
 	"cmd/bootstrap-index/bootstrap_collector_commit.go",
 	"cmd/bootstrap-index/bootstrap_pipeline.go",
+	"cmd/bootstrap-index/graph_schema.go",
+	"cmd/bootstrap-index/main.go",
 	"cmd/bootstrap-index/nornicdb_wiring.go",
 	"cmd/bootstrap-index/nornicdb_entity_phase_concurrency.go",
+	"cmd/bootstrap-index/wiring.go",
+	"cmd/eshu/client.go",
+	"cmd/eshu/root.go",
 	"cmd/projector/nornicdb_wiring.go",
+	"cmd/reducer/config.go",
+	"cmd/reducer/config_projection.go",
+	"cmd/reducer/endpoint_presence_wiring.go",
+	"cmd/reducer/provenance_gauge_wiring.go",
+	"cmd/reducer/secrets_iam_graph_wiring.go",
 	"internal/cli/graphinstall/source.go",
+	"internal/cli/localsupervisor/graph_process.go",
+	"internal/cli/localsupervisor/graph_settings.go",
+	"internal/cli/localsupervisor/host_settings.go",
+	"internal/cli/localsupervisor/mcpbridge.go",
+	"internal/collector/repo/git/discovery_env.go",
+	"internal/collector/repo/git/selection_config.go",
+	"internal/collector/repo/git/selection_workers.go",
+	"internal/collector/repo/git/snapshot_parser_options.go",
+	"internal/reducer/intents/shared/worker/config.go",
 }
 
 var esuVarPattern = regexp.MustCompile(`ESHU_[A-Z0-9_]+`)
@@ -85,6 +106,13 @@ func TestRegistryCoversCoreEnvCallSites(t *testing.T) {
 		for _, name := range names {
 			t.Errorf("%s is read in %v but not declared in the envregistry; add it to coreEntries", name, uncovered[name])
 		}
+	}
+}
+
+func TestRegistryRetiresDeadNornicDBScaleLiveVar(t *testing.T) {
+	t.Parallel()
+	if Default().Covers("ESHU_CLOUD_RESOURCE_BACKFILL_NORNICDB_SCALE_LIVE") {
+		t.Fatal("ESHU_CLOUD_RESOURCE_BACKFILL_NORNICDB_SCALE_LIVE is retired and must not be registered")
 	}
 }
 

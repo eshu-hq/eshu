@@ -19,7 +19,7 @@ import (
 func TestRunSkipsGraphSchemaWhenLatestFingerprintAlreadyApplied(t *testing.T) {
 	t.Parallel()
 
-	backend := graph.SchemaBackendNornicDB
+	backend := graph.SchemaBackendNeo4j
 	fingerprint, statementCount, err := graphSchemaFingerprint(backend)
 	if err != nil {
 		t.Fatalf("graphSchemaFingerprint() error = %v, want nil", err)
@@ -77,7 +77,7 @@ func TestRunSkipsGraphSchemaWhenLatestFingerprintAlreadyApplied(t *testing.T) {
 func TestRunSkipsGraphSchemaWhenLatestMarkerListsFingerprintCompatible(t *testing.T) {
 	t.Parallel()
 
-	backend := graph.SchemaBackendNornicDB
+	backend := graph.SchemaBackendNeo4j
 	fingerprint, _, err := graphSchemaFingerprint(backend)
 	if err != nil {
 		t.Fatalf("graphSchemaFingerprint() error = %v, want nil", err)
@@ -120,7 +120,7 @@ func TestRunSkipsGraphSchemaWhenLatestMarkerListsFingerprintCompatible(t *testin
 func TestRunAppliesAndMarksGraphSchemaWhenFingerprintMissing(t *testing.T) {
 	t.Parallel()
 
-	backend := graph.SchemaBackendNornicDB
+	backend := graph.SchemaBackendNeo4j
 	fingerprint, statementCount, err := graphSchemaFingerprint(backend)
 	if err != nil {
 		t.Fatalf("graphSchemaFingerprint() error = %v, want nil", err)
@@ -211,7 +211,7 @@ func TestRunDoesNotMarkGraphSchemaAfterApplyFailure(t *testing.T) {
 func TestRunAdoptsExistingGraphSchemaWhenMarkerMissing(t *testing.T) {
 	t.Parallel()
 
-	backend := graph.SchemaBackendNornicDB
+	backend := graph.SchemaBackendNeo4j
 	fingerprint, statementCount, err := graphSchemaFingerprint(backend)
 	if err != nil {
 		t.Fatalf("graphSchemaFingerprint() error = %v, want nil", err)
@@ -246,6 +246,7 @@ func TestRunAdoptsExistingGraphSchemaWhenMarkerMissing(t *testing.T) {
 			return neo4jDeps{
 				executor:  &fakeNeo4jExecutor{},
 				inspector: inspector,
+				runner:    &fakeGraphRunner{events: new([]string)},
 				close:     func() error { return nil },
 			}, nil
 		},
@@ -296,10 +297,14 @@ func TestRunAppliesGraphSchemaWhenAdoptionFindsMissingObjects(t *testing.T) {
 	err = run(
 		context.Background(),
 		func(key string) string {
-			if key == graphSchemaAdoptExistingEnv {
+			switch key {
+			case "ESHU_GRAPH_BACKEND":
+				return "nornicdb"
+			case graphSchemaAdoptExistingEnv:
 				return "true"
+			default:
+				return ""
 			}
-			return ""
 		},
 		logger,
 		func(context.Context, func(string) string) (bootstrapDB, error) {
@@ -312,6 +317,7 @@ func TestRunAppliesGraphSchemaWhenAdoptionFindsMissingObjects(t *testing.T) {
 			return neo4jDeps{
 				executor:  executor,
 				inspector: inspector,
+				runner:    &fakeGraphRunner{events: new([]string)},
 				close:     func() error { return nil },
 			}, nil
 		},
@@ -347,7 +353,7 @@ func TestRunAppliesGraphSchemaWhenAdoptionFindsMissingObjects(t *testing.T) {
 func TestRunBoundsGraphSchemaAdoptionInspection(t *testing.T) {
 	t.Parallel()
 
-	expectedNames, err := expectedGraphSchemaObjectNames(graph.SchemaBackendNornicDB)
+	expectedNames, err := expectedGraphSchemaObjectNames(graph.SchemaBackendNeo4j)
 	if err != nil {
 		t.Fatalf("expectedGraphSchemaObjectNames() error = %v, want nil", err)
 	}
@@ -380,6 +386,7 @@ func TestRunBoundsGraphSchemaAdoptionInspection(t *testing.T) {
 			return neo4jDeps{
 				executor:  &fakeNeo4jExecutor{},
 				inspector: inspector,
+				runner:    &fakeGraphRunner{events: new([]string)},
 				close:     func() error { return nil },
 			}, nil
 		},
@@ -429,6 +436,7 @@ func TestRunFailsWhenAdoptionInspectionFails(t *testing.T) {
 			return neo4jDeps{
 				executor:  &fakeNeo4jExecutor{},
 				inspector: inspector,
+				runner:    &fakeGraphRunner{events: new([]string)},
 				close:     func() error { return nil },
 			}, nil
 		},

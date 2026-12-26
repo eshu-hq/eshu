@@ -98,7 +98,7 @@ ComposeLifecycles in `internal/app` chains multiple Lifecycle values
 
 - `GraphBackend` — string type; constants `GraphBackendNeo4j` (`"neo4j"`) and
   `GraphBackendNornicDB` (`"nornicdb"`); `LoadGraphBackend` reads
-  `ESHU_GRAPH_BACKEND`, empty defaults to `nornicdb`, invalid values fail at
+  `ESHU_GRAPH_BACKEND`, empty defaults to `neo4j`, invalid values fail at
   startup
 - `PostgresConfig` / `PostgresPoolSetter` — config struct and interface for
   pool tuning; loaded by `LoadPostgresConfig` from `ESHU_FACT_STORE_DSN`,

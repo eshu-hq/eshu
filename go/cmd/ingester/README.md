@@ -158,7 +158,7 @@ telemetry, Postgres, or graph setup begins.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | ESHU_POSTGRES_DSN | required | Postgres connection string |
-| ESHU_GRAPH_BACKEND | nornicdb | neo4j or nornicdb |
+| ESHU_GRAPH_BACKEND | neo4j | neo4j (default) or nornicdb |
 | NEO4J_URI | required | Bolt URI |
 | NEO4J_USERNAME | required | Bolt auth username |
 | NEO4J_PASSWORD | required | Bolt auth password |

@@ -26,7 +26,7 @@ func validateVectors() map[string]struct {
 				"ESHU_API_KEY":          "redacted",
 				"ESHU_QUERY_PROFILE":    "production",
 				"ESHU_MCP_TRANSPORT":    "stdio",
-				"ESHU_GRAPH_BACKEND":    "nornicdb",
+				"ESHU_GRAPH_BACKEND":    "neo4j",
 				"ESHU_HOME":             "/tmp/x",
 				"ESHU_UNRELATED_CUSTOM": "kept-quiet",
 			},
@@ -92,5 +92,24 @@ func TestValidateEmptyEnvIsClean(t *testing.T) {
 	}
 	if findings := reg.Validate(map[string]string{}, true); len(findings) != 0 {
 		t.Fatalf("empty env in strict mode yields %d findings, want 0: %+v", len(findings), findings)
+	}
+}
+
+func TestParseGraphBackend(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		raw     string
+		want    GraphBackend
+		wantErr bool
+	}{
+		{"", GraphBackendNeo4j, false},
+		{"neo4j", GraphBackendNeo4j, false},
+		{"nornicdb", GraphBackendNornicDB, false},
+		{"unknown", "", true},
+	} {
+		got, err := ParseGraphBackend(tc.raw)
+		if tc.wantErr != (err != nil) || got != tc.want {
+			t.Fatalf("ParseGraphBackend(%q) = (%q, %v), want (%q, wantErr=%v)", tc.raw, got, err, tc.want, tc.wantErr)
+		}
 	}
 }

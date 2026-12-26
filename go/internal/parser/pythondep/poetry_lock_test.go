@@ -108,3 +108,85 @@ url = "../local-pkg"
 		t.Fatalf("local-pkg config_kind = %#v, want path_dependency", got)
 	}
 }
+
+func TestParsePoetryLockPoetry2Groups(t *testing.T) {
+	t.Parallel()
+
+	path := writeTempFile(t, "poetry.lock", `
+[[package]]
+name = "fastapi"
+version = "0.115.0"
+optional = false
+groups = ["main"]
+
+[[package]]
+name = "pytest"
+version = "8.3.3"
+optional = false
+groups = ["dev"]
+
+[[package]]
+name = "ruff"
+version = "0.6.9"
+optional = false
+groups = ["test", "lint"]
+
+[[package]]
+name = "httpx"
+version = "0.27.2"
+optional = false
+groups = ["main", "dev"]
+
+[[package]]
+name = "pydantic"
+version = "2.9.2"
+optional = false
+category = "dev"
+groups = ["main", "dev"]
+
+[[package]]
+name = "mypy"
+version = "1.11.2"
+optional = false
+category = "main"
+groups = ["dev"]
+
+[[package]]
+name = "legacy-dev"
+version = "1.0.0"
+optional = false
+category = "dev"
+groups = []
+`)
+
+	payload, err := ParsePoetryLock(path)
+	if err != nil {
+		t.Fatalf("ParsePoetryLock error = %v", err)
+	}
+	rows := variableRows(t, payload)
+	byName := rowsByName(rows)
+
+	cases := []struct {
+		name    string
+		wantDev bool
+		reason  string
+	}{
+		{"fastapi", false, `groups = ["main"]`},
+		{"pytest", true, `groups = ["dev"]`},
+		{"ruff", true, `groups = ["test", "lint"]`},
+		{"httpx", false, `groups = ["main", "dev"]`},
+		{"pydantic", false, `groups = ["main", "dev"] overrides category = "dev"`},
+		{"mypy", true, `groups = ["dev"] overrides category = "main"`},
+		{"legacy-dev", true, `empty groups = [] falls back to category = "dev"`},
+	}
+	for _, tc := range cases {
+		row, ok := byName[tc.name]
+		if !ok {
+			t.Fatalf("%s missing in %#v", tc.name, rows)
+		}
+		gotDev, _ := row["dev_dependency"].(bool)
+		if gotDev != tc.wantDev {
+			t.Errorf("%s dev_dependency = %v, want %v (%s)", tc.name, gotDev, tc.wantDev, tc.reason)
+		}
+	}
+}

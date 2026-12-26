@@ -288,7 +288,7 @@ Compose with Neo4j for local development until NornicDB or another embedded
 graph backend is qualified.
 
 `ESHU_GRAPH_BACKEND` selects the active adapter (`neo4j` or `nornicdb`; an empty
-value falls back to the local default, and an invalid value fails startup).
+value defaults to `neo4j`, and an invalid value fails startup).
 Backend-specific DDL, runtime settings, retry classification, and adapter
 differences stay inside narrow storage seams so query handlers and reducer
 domains never branch on graph brand.

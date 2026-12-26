@@ -4,7 +4,7 @@ owners:
   - platform-engineering
 backends:
   - id: nornicdb
-    default: true
+    default: false
     official: true
     classification: experimental
     capabilities:
@@ -74,7 +74,7 @@ backends:
           - remote_validation: eshu-full-pr138-a2c630af-b68b4ef-20260504T120630Z
         notes: Latest-main full-corpus evidence is healthy under the current default path; Neo4j parity research, install trust, and broader host envelopes remain explicit gates.
   - id: neo4j
-    default: false
+    default: true
     official: true
     classification: production-capable
     capabilities:

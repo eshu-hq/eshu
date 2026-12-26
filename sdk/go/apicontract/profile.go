@@ -31,12 +31,11 @@ const (
 )
 
 // ParseGraphBackend validates raw against the supported adapters. An empty
-// value falls back to GraphBackendNornicDB to match the unset local process
-// default.
+// value defaults to GraphBackendNeo4j to match the process default.
 func ParseGraphBackend(raw string) (GraphBackend, error) {
 	switch GraphBackend(strings.TrimSpace(raw)) {
 	case "":
-		return GraphBackendNornicDB, nil
+		return GraphBackendNeo4j, nil
 	case GraphBackendNeo4j:
 		return GraphBackendNeo4j, nil
 	case GraphBackendNornicDB:
