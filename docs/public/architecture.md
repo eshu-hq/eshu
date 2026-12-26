@@ -93,16 +93,14 @@ The main ownership rules are:
   graph and relational state directly from Neo4j and Postgres.
 - The MCP server (`eshu-mcp-server`, from the `eshu-mcp` repository) serves
   the read-only MCP tool catalog (219 tools in the verified core catalog; the
-  shipped standalone `eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`,
-  used by both Helm and the default `eshu-deploy` Compose stack
-  `compose/docker-compose.yaml`) expands to 228 tools — 224 under its opt-in
-  `production` query profile — over Streamable HTTP (`POST /mcp`) with a
-  3-tool router that adds `batch_call_tools`, while the embedded `eshu-mcp`
-  `0.2.18` in `eshu/Dockerfile` used by source-build
-  `compose/docker-compose.neo4j.yml` ships 180 tools with the 2-tool router
-  over HTTP+SSE (`GET /sse` + `POST /mcp/message`)) and
-  turns each tool call into an HTTP request to `eshu-api`. It holds no
-  database connection of its own.
+  shipped `eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm,
+  the default `eshu-deploy` Compose stack `compose/docker-compose.yaml`, and
+  embedded in `eshu/Dockerfile` for source-build
+  `compose/docker-compose.neo4j.yml`) expands to 228 tools — 224 under its
+  opt-in `production` query profile — over Streamable HTTP (`POST /mcp`) and
+  legacy HTTP+SSE (`GET /sse` + `POST /mcp/message`) with a 3-tool router that
+  adds `batch_call_tools`) and turns each tool call into an HTTP request to
+  `eshu-api`. It holds no database connection of its own.
 - Normal CLI read commands call `eshu-api`. Local launcher and admin commands
   may own embedded services or Compose-backed stores.
 
@@ -124,7 +122,7 @@ names in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 | --- | --- | --- | --- | --- | --- |
 | HTTP API | `eshu-api` | `ghcr.io/eshu-hq/eshu-api` on Helm and default Compose (`compose/docker-compose.yaml`); built from `eshu/Dockerfile` on source-build `compose/docker-compose.neo4j.yml` | `eshu-api` | `extractedApi` | `eshu` |
 | Headless core lifecycle (admin bootstrap, sign-in session refresh, probes) | `eshu-core-api` | core image | `eshu` | `api` (`headless: true`) | `core-api` |
-| MCP server | `eshu-mcp-server` | `ghcr.io/eshu-hq/eshu-mcp:0.3.0` on Helm and default Compose (`compose/docker-compose.yaml`); `eshu/Dockerfile` copies `0.2.18` for source-build `compose/docker-compose.neo4j.yml` | `eshu-mcp` | `mcpServer` | `mcp-server` |
+| MCP server | `eshu-mcp-server` | `ghcr.io/eshu-hq/eshu-mcp:0.3.0` on Helm and default Compose (`compose/docker-compose.yaml`); `eshu/Dockerfile` embeds `0.3.0` for source-build `compose/docker-compose.neo4j.yml` | `eshu-mcp` | `mcpServer` | `mcp-server` |
 | Git intake and parsing | `eshu-ingester` | core image | `eshu` (the `eshu-ingester` repository is an early skeleton) | `ingester` | `ingester` |
 | Projector | `eshu-projector` | core image | `eshu` | see [Service Runtimes](deployment/service-runtimes.md) | `projector` |
 | Reducer (resolution engine) | `eshu-reducer` | core image | `eshu` | `resolutionEngine` | `resolution-engine` |

@@ -278,25 +278,24 @@ claude mcp add --transport http eshu http://localhost:8081/mcp \
 You can also generate these snippets with standalone `eshu-cli` (`v0.2.3+`):
 `eshu mcp setup --hosted --platform <client> --auth shared-key`.
 
-> **Which endpoint am I using?** The snippets above target the default
-> pre-built Compose stack (`compose/docker-compose.yaml`) and Helm deployments
-> running standalone `ghcr.io/eshu-hq/eshu-mcp:0.3.0` over Streamable HTTP at
-> `POST /mcp` (228 tools, or 224 under `ESHU_MCP_QUERY_PROFILE=production`,
-> with the 3-tool router `find_tool`, `call_tool`, `batch_call_tools`). If you
-> run the source-build Compose stack (`compose/docker-compose.neo4j.yml`), its
-> `eshu/Dockerfile` currently embeds `eshu-mcp` `0.2.18`, which serves legacy
-> HTTP+SSE at `http://localhost:8081/sse` (`GET /sse` + `POST /mcp/message`)
-> with 180 tools and the 2-tool router (`find_tool`, `call_tool`); see
-> [Connect MCP](docs/public/mcp/index.md#copy-paste-client-configs) for `/sse`
-> and `mcp-remote` snippets.
+> **Which endpoint am I using?** The snippets above target both local Compose
+> stacks (`compose/docker-compose.yaml` and source-build
+> `compose/docker-compose.neo4j.yml`) and Helm deployments, all of which run
+> `ghcr.io/eshu-hq/eshu-mcp:0.3.0` over Streamable HTTP at `POST /mcp` (228
+> tools, or 224 under `ESHU_MCP_QUERY_PROFILE=production`, with the 3-tool
+> router `find_tool`, `call_tool`, `batch_call_tools`). `eshu-mcp` `v0.3.0`
+> also keeps legacy HTTP+SSE (`GET /sse` + `POST /mcp/message`) available for
+> older clients; see
+> [Connect MCP](docs/public/mcp/index.md#copy-paste-client-configs) for client
+> config snippets.
 
 Then ask your assistant to list the indexed repositories. Claude Code stores
 the header in its MCP config, so prefer a scoped token on shared machines; see
 [MCP client authentication](docs/public/operate/mcp-client-auth.md). To keep the
 tool list short, set `ESHU_MCP_TOOL_SURFACE=router` on the MCP server. Router
 mode shows 3 router tools on `eshu-mcp` `v0.3.0` (`find_tool`, `call_tool`,
-`batch_call_tools`) and 2 on embedded `0.2.18` (`find_tool`, `call_tool`). The
-default surface is `full`. See [Connect MCP](docs/public/mcp/index.md).
+`batch_call_tools`). The default surface is `full`. See
+[Connect MCP](docs/public/mcp/index.md).
 
 ### Option 1: prebuilt `eshu` CLI binary (no Go toolchain)
 

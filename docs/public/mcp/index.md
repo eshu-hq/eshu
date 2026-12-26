@@ -14,22 +14,22 @@ Claude Code, Codex, Cursor, VS Code, Antigravity, or another MCP client needs
 indexed code, dependency, supply-chain, deployment, infrastructure, or
 documentation context answered with evidence instead of guesses.
 
-The verified core MCP catalog defines 219 read-only tools. Shipped standalone
-`eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm and the
-default `eshu-deploy` Compose stack `compose/docker-compose.yaml`) expands the
-registry to 228 tools (224 under its opt-in `production` query profile, which
-hides 4 experimental code-divergence tools), serves Streamable HTTP
-(`POST /mcp`, `DELETE /mcp`), and adds `batch_call_tools` as a third router
-tool. The source-build Compose stack (`compose/docker-compose.neo4j.yml`)
-embeds `eshu-mcp` `0.2.18` (180 tools, 2-tool router `find_tool`/`call_tool`,
-legacy HTTP+SSE at `GET /sse` + `POST /mcp/message`). The default tool surface
-is `full`.
+The verified core MCP catalog defines 219 read-only tools. Shipped
+`eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm, the
+default `eshu-deploy` Compose stack `compose/docker-compose.yaml`, and embedded
+in `eshu/Dockerfile` for source-build `compose/docker-compose.neo4j.yml`)
+expands the registry to 228 tools (224 under its opt-in `production` query
+profile, which hides 4 experimental code-divergence tools), serves Streamable
+HTTP (`POST /mcp`, `DELETE /mcp`) alongside legacy HTTP+SSE (`GET /sse` +
+`POST /mcp/message`), and adds `batch_call_tools` as a third router tool
+(`find_tool`, `call_tool`, `batch_call_tools`). The default tool surface is
+`full`.
 
 ## Choose a connection shape
 
 | Shape | Use it when | Endpoint |
 | --- | --- | --- |
-| Docker Compose HTTP service (recommended locally) | You want the supported local API, MCP, Postgres, and Neo4j stack. | `http://localhost:8081/mcp` on default `compose/docker-compose.yaml` (`v0.3.0`), or `http://localhost:8081/sse` on source-build `compose/docker-compose.neo4j.yml` (`0.2.18`) |
+| Docker Compose HTTP service (recommended locally) | You want the supported local API, MCP, Postgres, and Neo4j stack. | `http://localhost:8081/mcp` on both `compose/docker-compose.yaml` and source-build `compose/docker-compose.neo4j.yml` (`v0.3.0`, which also serves legacy `GET /sse` + `POST /mcp/message`) |
 | Deployed HTTP service | You want assistants to query shared indexed state. | Deployed `mcp-server` runtime (`POST /mcp`) |
 | Local stdio / HTTP owner (unvalidated) | You are explicitly testing the unvalidated embedded NornicDB workspace owner (`eshu mcp start --workspace-root <repo>`). Use Docker Compose for routine local development. | `eshu mcp start --workspace-root <repo>` (optional `--transport http --host 127.0.0.1 --port 8081`) |
 
@@ -106,10 +106,12 @@ claude mcp add --transport http eshu http://localhost:8081/mcp \
 }
 ```
 
-> **Using source-build `compose/docker-compose.neo4j.yml` (`eshu-mcp` `0.2.18`)?**
-> Switch `--transport http` / `"type": "http"` to `sse` and `/mcp` to `/sse` in
-> Claude Code, Cursor, and VS Code. For Antigravity (which does not support
-> `/sse`), bridge it over stdio with `mcp-remote`:
+> **Connecting a legacy HTTP+SSE-only client (or a local binary built at `ESHU_MCP_REF=v0.2.18`)?**
+> `eshu-mcp` `v0.3.0` keeps legacy HTTP+SSE (`GET /sse` + `POST /mcp/message`)
+> available alongside Streamable HTTP. Switch `--transport http` /
+> `"type": "http"` to `sse` and `/mcp` to `/sse` in Claude Code, Cursor, and
+> VS Code. For Antigravity (which does not support `/sse`), bridge it over
+> stdio with `mcp-remote`:
 >
 > ```json
 > {
