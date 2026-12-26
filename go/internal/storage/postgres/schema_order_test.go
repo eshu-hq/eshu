@@ -532,6 +532,11 @@ var orderedBootstrapDefinitionNamesCurrent = []string{
 	// Migration 553 (#13189) adds nullable stamp-time enrichment anchor columns
 	// to supply_chain_impact_winners_enrichment_first_carry.
 	"supply_chain_impact_winners_enrichment_first_carry_anchor",
+	// Migrations 554a/554b (#13294, split per #7961) add
+	// scanner_image_target_attempts.run_id and the split claim-plane (ADR-0001)
+	// scanner authority/epoch/attempt entrypoints.
+	"scanner_attempt_run_id",
+	"scanner_workflow_v1_authority",
 }
 
 var orderedBootstrapDefinitionNames = append(
