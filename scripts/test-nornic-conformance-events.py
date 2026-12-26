@@ -33,6 +33,7 @@ class NornicConformanceTest(unittest.TestCase):
         MODULE.verify_source_and_runner(root, inventory)
         runner = (root / MODULE.RUNNER).read_text()
         self.assertIn("python3 ../scripts/lib/nornic_conformance_events.py --source-check", runner)
+        self.assertIn('GRAPH_BACKEND="${ESHU_GRAPH_BACKEND:-neo4j}"', runner)
         self.assertIn("ESHU_SEMANTIC_ENTITY_NORNICDB_LIVE=1", runner)
 
         with tempfile.TemporaryDirectory() as directory:

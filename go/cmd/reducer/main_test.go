@@ -119,8 +119,8 @@ func TestBuildReducerServiceWiresDefaultRuntimeAndQueue(t *testing.T) {
 	if got := service.RepoDependencyProjectionRunner.Config.BatchLimit; got <= 0 {
 		t.Fatalf("buildReducerService() repo dependency batch limit = %d, want positive", got)
 	}
-	if got := service.RepoDependencyProjectionRunner.Config.Workers; got != 4 {
-		t.Fatalf("buildReducerService() repo dependency workers = %d, want proven default 4", got)
+	if got := service.RepoDependencyProjectionRunner.Config.Workers; got != 1 {
+		t.Fatalf("buildReducerService() repo dependency workers = %d, want Neo4j default 1", got)
 	}
 	if service.CodeReachabilityProjectionRunner == nil {
 		t.Fatal("buildReducerService() code reachability projection runner = nil, want non-nil")
@@ -150,7 +150,7 @@ func TestBuildReducerServiceWiresDefaultRuntimeAndQueue(t *testing.T) {
 	if got, want := codeCallEdgeWriter.CodeCallGroupBatchSize, defaultCodeCallEdgeGroupBatchSize; got != want {
 		t.Fatalf("code call edge group batch size = %d, want %d", got, want)
 	}
-	assertSharedEdgeWriterConfig(t, codeCallEdgeWriter, defaultInheritanceEdgeGroupBatchSize, defaultSQLRelationshipEdgeGroupBatchSize, true)
+	assertSharedEdgeWriterConfig(t, codeCallEdgeWriter, defaultInheritanceEdgeGroupBatchSize, defaultSQLRelationshipEdgeGroupBatchSize, false)
 	if codeCallEdgeWriter.RepoDependencyRetractStatementTiming {
 		t.Fatal("repo dependency retract statement timing = true, want default false")
 	}

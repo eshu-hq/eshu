@@ -33,7 +33,7 @@ None.
 ## Gotchas / invariants
 
 - `ParseQueryProfile("")` returns `("", nil)` so callers can distinguish unset from invalid values.
-- `ParseGraphBackend("")` returns `GraphBackendNornicDB` to preserve legacy local default semantics; Neo4j remains the canonical deployment backend.
+- `ParseGraphBackend("")` returns `GraphBackendNeo4j` to match the canonical deployment and process default; managed local-embedded CLI commands still opt in to `GraphBackendNornicDB` explicitly.
 
 ## Related docs
 

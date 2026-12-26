@@ -81,9 +81,9 @@ plan, not an optimisation of the later pages.
 ### Validation
 
 In `eshu-api`, TestCloudResourceOwnerBackfillerFirstPageMeetsDeadlineAtScale
-(go/internal/query/cloud_resource_owner_backfill_scale_live_test.go, opt-in
-via `ESHU_CLOUD_RESOURCE_BACKFILL_NORNICDB_SCALE_LIVE=1` against a disposable
-container) seeds 150k nodes behind the production schema and drives the
-production `Backfill` entry point through the production reader policy. It
-failed on the deadline against the pre-fix code and passes against the fix on
-the same seeded store. Its reuse path deliberately never re-applies the schema.
+(historical NornicDB scale proof; its legacy opt-in env var was retired when
+the query layer moved to `eshu-api`) seeded 150k nodes behind the production
+schema and drove the production `Backfill` entry point through the production
+reader policy. It failed on the deadline against the pre-fix code and passed
+against the fix on the same seeded store. Its reuse path deliberately never
+re-applies the schema.

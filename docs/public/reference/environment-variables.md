@@ -51,7 +51,7 @@ eshu config validate        # validates current ESHU_* env vars (--strict, --ref
 | --- | --- |
 | `ESHU_HOME` | Isolate local state, managed binaries, API keys, and local-authoritative workspaces. |
 | `ESHU_COMPONENT_HOME` | Local component registry home; enables read-only component inventory on API/MCP and trusted hosted collector activations when set. |
-| `ESHU_GRAPH_BACKEND` | Select `neo4j` (canonical validated backend) or `nornicdb` (unvalidated local-only fallback). |
+| `ESHU_GRAPH_BACKEND` | Select `neo4j` (canonical validated backend and default) or `nornicdb` (unvalidated explicit opt-in for local embedded development only). |
 | `ESHU_QUERY_PROFILE` | Select runtime/query profile (`production`, `local_lightweight`, `local_authoritative`). Not a performance knob. |
 | `ESHU_FACT_STORE_DSN`, `ESHU_CONTENT_STORE_DSN`, `ESHU_POSTGRES_DSN` | Configure Postgres-backed fact, queue, content, and query stores. Prefer explicit fact/content DSNs in split-service deployments. |
 | `ESHU_NEO4J_URI`, `NEO4J_URI` | Configure the Bolt endpoint for Neo4j or NornicDB (`ESHU_*` wins). Set `ESHU_NEO4J_DATABASE=neo4j` for Neo4j. |

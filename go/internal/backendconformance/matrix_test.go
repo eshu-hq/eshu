@@ -48,7 +48,7 @@ func TestBackendConformanceMatrixDefinesRequiredCapabilityClasses(t *testing.T) 
 	}
 }
 
-func TestBackendConformanceMatrixKeepsNornicDBAsDefault(t *testing.T) {
+func TestBackendConformanceMatrixKeepsNeo4jAsDefault(t *testing.T) {
 	t.Parallel()
 
 	matrix := loadRepositoryBackendMatrix(t)
@@ -56,8 +56,8 @@ func TestBackendConformanceMatrixKeepsNornicDBAsDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DefaultBackend() error = %v", err)
 	}
-	if defaultBackend.ID != BackendNornicDB {
-		t.Fatalf("default backend = %q, want %q", defaultBackend.ID, BackendNornicDB)
+	if defaultBackend.ID != BackendNeo4j {
+		t.Fatalf("default backend = %q, want %q", defaultBackend.ID, BackendNeo4j)
 	}
 }
 

@@ -427,7 +427,7 @@ func DependencyCoverage() []DependencyCoverageEntry {
 			CapturesPackageIdentity: true,
 			CapturesExactVersion:    true,
 			SourceReference:         "go/internal/parser/json/swift_package_resolved.go",
-			Notes:                   "Swift Package.resolved v2 remote source-control pins emit exact-version rows with source namespace and SwiftPM identity; branch, revision-only, local, path, and unsupported pins remain non-evidence.",
+			Notes:                   "Swift Package.resolved v2/v3 remote source-control pins emit exact-version rows with source namespace and SwiftPM identity; branch, revision-only, local, path, and unsupported pins remain non-evidence.",
 		},
 		{
 			Ecosystem:               "pub",

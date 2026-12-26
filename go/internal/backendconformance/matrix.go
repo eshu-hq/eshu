@@ -15,9 +15,9 @@ import (
 type BackendID string
 
 const (
-	// BackendNeo4j is the Neo4j compatibility backend.
+	// BackendNeo4j is the default Neo4j backend.
 	BackendNeo4j BackendID = "neo4j"
-	// BackendNornicDB is the default NornicDB backend.
+	// BackendNornicDB is the secondary local embedded NornicDB backend.
 	BackendNornicDB BackendID = "nornicdb"
 )
 

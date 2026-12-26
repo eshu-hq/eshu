@@ -36,7 +36,12 @@ func runNornicDBBootstrapOverStoreWith(t *testing.T, retired ...string) (applied
 	db := &fakeBootstrapDB{queryRows: []fakeBootstrapRows{{rows: nil}}}
 	err = run(
 		context.Background(),
-		func(string) string { return "" },
+		func(key string) string {
+			if key == "ESHU_GRAPH_BACKEND" {
+				return "nornicdb"
+			}
+			return ""
+		},
 		testLogger(t),
 		func(context.Context, func(string) string) (bootstrapDB, error) { return db, nil },
 		func(context.Context, bootstrapExecutor) error { return nil },

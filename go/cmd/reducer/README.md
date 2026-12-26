@@ -50,8 +50,9 @@ flowchart TB
 3. `postgres.NewQueueObserverStore` + `telemetry.RegisterObservableGauges`
    — queue-depth observable gauges (routed to a bounded read-only standby pool via `runtime/postgres.OpenStandbyGaugeReaderOrPrimary` when `ESHU_POSTGRES_READ_DSN` configures a distinct standby, falling back to primary otherwise; #11233).
 4. `openReducerNeo4jAdapters` — opens graph-backend driver; backend is
-   chosen by ESHU_GRAPH_BACKEND (default `nornicdb`). Invalid values fail
-   at startup.
+   chosen by ESHU_GRAPH_BACKEND (default `neo4j`; set
+   `ESHU_GRAPH_BACKEND=nornicdb` explicitly for local embedded NornicDB
+   development). Invalid values fail at startup.
 5. `buildReducerService` — loads all config, wires `DefaultHandlers`
    (including the Terraform config-vs-state drift adapters
    `TerraformBackendResolver`, `DriftEvidenceLoader`, and `DriftLogger`

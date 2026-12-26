@@ -5,7 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-GRAPH_BACKEND="${ESHU_GRAPH_BACKEND:-nornicdb}"
+GRAPH_BACKEND="${ESHU_GRAPH_BACKEND:-neo4j}"
 case "$GRAPH_BACKEND" in
     nornicdb)
         DEFAULT_GRAPH_DATABASE="nornic"

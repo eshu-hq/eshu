@@ -32,7 +32,12 @@ func TestRunAdoptsExistingNornicDBGraphSchemaByDefaultWhenMarkerMissing(t *testi
 
 	err = run(
 		context.Background(),
-		func(string) string { return "" },
+		func(key string) string {
+			if key == "ESHU_GRAPH_BACKEND" {
+				return "nornicdb"
+			}
+			return ""
+		},
 		logger,
 		func(context.Context, func(string) string) (bootstrapDB, error) {
 			return db, nil
@@ -92,10 +97,14 @@ func TestRunCanDisableDefaultNornicDBGraphSchemaAdoption(t *testing.T) {
 	err = run(
 		context.Background(),
 		func(key string) string {
-			if key == graphSchemaAdoptExistingEnv {
+			switch key {
+			case "ESHU_GRAPH_BACKEND":
+				return "nornicdb"
+			case graphSchemaAdoptExistingEnv:
 				return "false"
+			default:
+				return ""
 			}
-			return ""
 		},
 		logger,
 		func(context.Context, func(string) string) (bootstrapDB, error) {

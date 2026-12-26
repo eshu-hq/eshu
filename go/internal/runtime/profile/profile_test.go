@@ -33,7 +33,7 @@ func TestParseGraphBackend(t *testing.T) {
 		want    GraphBackend
 		wantErr bool
 	}{
-		{"", GraphBackendNornicDB, false},
+		{"", GraphBackendNeo4j, false},
 		{"neo4j", GraphBackendNeo4j, false},
 		{"nornicdb", GraphBackendNornicDB, false},
 		{"unknown", "", true},

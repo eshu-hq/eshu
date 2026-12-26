@@ -45,9 +45,10 @@ whatever executor is passed in, whether it lives here or in `cmd/`.
 
 ## Operational notes
 
-Selecting Neo4j requires setting ESHU_GRAPH_BACKEND=neo4j explicitly: when the
-env var is empty, runtime.LoadGraphBackend returns the NornicDB default
-(see `runtime` for the env contract). Bolt driver session wiring in
+Neo4j is the default graph backend: when `ESHU_GRAPH_BACKEND` is empty,
+`runtime.LoadGraphBackend` returns `GraphBackendNeo4j` (set
+`ESHU_GRAPH_BACKEND=nornicdb` explicitly for secondary local embedded NornicDB
+development; see `runtime` for the env contract). Bolt driver session wiring in
 `cmd/ingester` and `cmd/reducer` controls connection pool size, database
 name, and transaction timeout. When adapter code moves here, those knobs
 will surface from this package.

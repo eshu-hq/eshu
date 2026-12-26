@@ -366,4 +366,9 @@ routes_sha="$(sha256sum "${repo_root}/scripts/lib/replay_tier_routes.py" | awk '
 rg --fixed-strings --quiet "${routes_sha}" "${repo_root}/scripts/lib/verify-live-tests-ledger.py" ||
 	fail "verify-live-tests-ledger.py does not pin current replay_tier_routes.py sha256 ${routes_sha}"
 
+# #13345: verify-live-tests-ledger.py pins the live sha256 of nornic_cli_activation_guard.py.
+nornic_guard_sha="$(sha256sum "${repo_root}/scripts/lib/nornic_cli_activation_guard.py" | awk '{print $1}')"
+rg --fixed-strings --quiet "${nornic_guard_sha}" "${repo_root}/scripts/lib/verify-live-tests-ledger.py" ||
+	fail "verify-live-tests-ledger.py does not pin current nornic_cli_activation_guard.py sha256 ${nornic_guard_sha}"
+
 printf 'test-verify-live-tests-ledger: RED/GREEN pair passed\n'

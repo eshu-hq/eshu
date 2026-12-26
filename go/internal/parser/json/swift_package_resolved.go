@@ -8,14 +8,14 @@ import (
 	"strings"
 )
 
-// swiftPackageResolvedDependencyVariables converts one Package.resolved (v2)
+// swiftPackageResolvedDependencyVariables converts one Package.resolved (v2/v3)
 // document into dependency rows in "pins" array order. line_number is each
 // pin's real source line (issue #5329), correlated by loop index i since
 // "pins" is a JSON array (no object key to look up by name) and rows are
 // emitted in the same order the array is walked; it is omitted when source
 // is unavailable or the line lookup fails.
 func swiftPackageResolvedDependencyVariables(document map[string]any, source []byte, lang string) []map[string]any {
-	if !isSwiftPackageResolvedV2(document["version"]) {
+	if !isSupportedSwiftPackageResolvedVersion(document["version"]) {
 		return nil
 	}
 	pins, ok := document["pins"].([]any)
@@ -72,9 +72,9 @@ func swiftPackageResolvedDependencyVariables(document map[string]any, source []b
 	return rows
 }
 
-func isSwiftPackageResolvedV2(rawVersion any) bool {
+func isSupportedSwiftPackageResolvedVersion(rawVersion any) bool {
 	version, ok := rawVersion.(float64)
-	return ok && version == 2
+	return ok && (version == 2 || version == 3)
 }
 
 func isRemoteSwiftPin(kind string) bool {

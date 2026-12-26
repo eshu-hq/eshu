@@ -28,7 +28,7 @@ from postgres_scheduled_runner import (
 )
 
 
-NORNIC_GUARD_SHA256 = "cf08d37df81494e0df665a639b67e444b87c44e0bb89914a8747f483f92e77da"
+NORNIC_GUARD_SHA256 = "58bf7f29b7435705b4b3a3d74a2a8f5ee4949e36d2581265bd3d12a3ec0ccd1e"
 
 def verify_nornic_guard_source(path: Path) -> None:
     """Reject executable helper declarations before importing the CLI guard."""

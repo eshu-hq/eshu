@@ -39,9 +39,9 @@
   {
     "Name": "ESHU_GRAPH_BACKEND",
     "Type": "enum",
-    "Default": "nornicdb",
+    "Default": "neo4j",
     "Subsystem": "graph",
-    "Description": "Graph database backend. Neo4j is the canonical deployment backend (Helm default neo4j); NornicDB is secondary for local embedded development and remains the unset process fallback.",
+    "Description": "Graph database backend. Neo4j is the canonical deployment backend and default; NornicDB is secondary for explicit local embedded development only.",
     "Allowed": [
       "neo4j",
       "nornicdb"

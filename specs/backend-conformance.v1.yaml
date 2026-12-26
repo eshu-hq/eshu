@@ -4,7 +4,7 @@ owners:
   - platform-engineering
 backends:
   - id: nornicdb
-    default: true
+    default: false
     official: true
     classification: experimental
     capabilities:
@@ -14,7 +14,7 @@ backends:
           - go_test: ./internal/backendconformance
           - go_test: ./internal/storage/cypher
           - compose_e2e: live-backend-conformance
-        notes: Default backend while Eshu tracks latest NornicDB main; the live corpus covers repository writes, call edges, canonical File/Function upserts, and idempotent File CONTAINS Function readback. Projector and schema unit evidence covers source-local Function/Class identity convergence through projector-derived uid values. Profile-matrix and release-backed promotion gates remain open.
+        notes: Secondary backend for explicit local embedded development while Eshu tracks NornicDB; the live corpus covers repository writes, call edges, canonical File/Function upserts, and idempotent File CONTAINS Function readback. Projector and schema unit evidence covers source-local Function/Class identity convergence through projector-derived uid values. Profile-matrix and release-backed promotion gates remain open.
       direct_graph_reads:
         status: supported
         verification:
@@ -72,9 +72,9 @@ backends:
         verification:
           - remote_validation: latest-main-full-corpus
           - remote_validation: eshu-full-pr138-a2c630af-b68b4ef-20260504T120630Z
-        notes: Latest-main full-corpus evidence is healthy under the current default path; Neo4j parity research, install trust, and broader host envelopes remain explicit gates.
+        notes: Latest-main full-corpus evidence is healthy under explicit NornicDB runs; Neo4j is the default deployment backend while NornicDB install trust and broader host envelopes remain explicit gates.
   - id: neo4j
-    default: false
+    default: true
     official: true
     classification: production-capable
     capabilities:
@@ -84,7 +84,7 @@ backends:
           - go_test: ./internal/backendconformance
           - go_test: ./internal/storage/cypher
           - compose_e2e: live-backend-conformance
-        notes: Compatibility backend keeps grouped canonical writes through the shared Cypher executor surface. Neo4j proves the same file/entity/CONTAINS corpus as NornicDB before Compose bootstrap data is loaded; direct Function/Class composite identity remains covered by schema and projector unit evidence.
+        notes: Canonical default backend keeps grouped canonical writes through the shared Cypher executor surface. Neo4j proves the same file/entity/CONTAINS corpus as NornicDB before Compose bootstrap data is loaded; direct Function/Class composite identity remains covered by schema and projector unit evidence.
       direct_graph_reads:
         status: supported
         verification:
@@ -109,14 +109,14 @@ backends:
           - go_test: ./internal/backendconformance
           - go_test: ./internal/query
           - compose_e2e: live-backend-conformance
-        notes: Neo4j remains the official alternative for graph-backed dead-code candidate scans.
+        notes: Neo4j is the canonical default backend for graph-backed dead-code candidate scans; NornicDB is secondary for explicit local embedded development.
       performance_envelope:
         status: supported
         verification:
           - compose_e2e: neo4j-compatibility
           - remote_validation: eshu-neo4j-baseline-pr138-a2c630af-20260504T123656Z-slo-snapshot
           - remote_validation: eshu-neo4j-schema-profile-20260504T182712Z
-        notes: Neo4j remains the official alternative for companies that already operate it. The early 2026-05-04 stopped comparison omitted graph schema bootstrap and was not production-profile evidence. The schema-first run eshu-neo4j-schema-profile-20260504T182712Z applied eshu-bootstrap-data-plane before indexing, drained 8458/8458 queue rows in 577s, kept retrying, failed, and dead-letter rows at 0, and passed API/MCP evidence checks.
+        notes: Neo4j is the canonical default backend for production deployments; NornicDB is secondary for explicit local embedded development. The early 2026-05-04 stopped comparison omitted graph schema bootstrap and was not production-profile evidence. The schema-first run eshu-neo4j-schema-profile-20260504T182712Z applied eshu-bootstrap-data-plane before indexing, drained 8458/8458 queue rows in 577s, kept retrying, failed, and dead-letter rows at 0, and passed API/MCP evidence checks.
 profile_matrix:
   - backend_id: nornicdb
     profile: local_authoritative
@@ -143,4 +143,4 @@ profile_matrix:
       - remote_validation: latest-main-full-corpus-api-mcp
       - remote_validation: eshu-full-pr138-a2c630af-b68b4ef-20260504T120630Z
       - remote_validation: eshu-neo4j-schema-profile-20260504T182712Z
-    notes: Latest-main NornicDB production-profile proof drained the full corpus in 878s, reached 8458/8458 succeeded queue rows, passed API/MCP health, and returned relationship evidence through both surfaces. The corrected schema-first Neo4j comparison drained the same queue in 577s and passed API/MCP evidence checks, so the production profile gate has terminal evidence for both official backends. NornicDB remains the default backend while release-backed promotion gates stay separate from this profile matrix.
+    notes: Latest-main NornicDB production-profile proof drained the full corpus in 878s, reached 8458/8458 succeeded queue rows, passed API/MCP health, and returned relationship evidence through both surfaces. The corrected schema-first Neo4j comparison drained the same queue in 577s and passed API/MCP evidence checks, so the production profile gate has terminal evidence for both official backends. Neo4j is the default backend while NornicDB remains an explicit opt-in for local embedded development and release-backed promotion gates stay separate from this profile matrix.

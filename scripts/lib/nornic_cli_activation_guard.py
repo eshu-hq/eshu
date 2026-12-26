@@ -6,7 +6,7 @@ import ast
 import hashlib
 from pathlib import Path
 
-NORNIC_CLI_SOURCE_SHA256 = "24de36849d119bc95ff35bac90b72d4ae779fac4bc1f8ae5049bc769cda8f1f1"
+NORNIC_CLI_SOURCE_SHA256 = "3c142e8bf18ff308a4fb1ca3ca1c125ad2d29761a695ff09c1024e47f1607f45"
 NORNIC_CLI_MAIN = '''def main() -> int:
     """Check runner enrollment, then optionally a captured Go event stream."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -106,7 +106,7 @@ def nornic_cli_safe_value(name: str, value: ast.expr) -> bool:
     if name == "RUNNER_PREFIX":
         return (isinstance(value, ast.Constant) and isinstance(value.value, str)
                 and hashlib.sha256(value.value.encode()).hexdigest()
-                == "6c744ac43fb008902f9be6db4df1a39b0465fc128dd168bb4b355583335245af")
+                == "094b1e3675c53408248d42333417ca02be1bbd022e28da450e927f5b9b6d946b")
     expected = NORNIC_CLI_LITERAL_SETS.get(name)
     if (expected is None or not isinstance(value, ast.Call)
             or not isinstance(value.func, ast.Name)

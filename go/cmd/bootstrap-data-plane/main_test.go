@@ -88,8 +88,8 @@ func TestRunAppliesPostgresAndDefaultGraphSchema(t *testing.T) {
 			if exec == nil {
 				t.Fatal("neo4j executor is nil")
 			}
-			if backend != graph.SchemaBackendNornicDB {
-				t.Fatalf("schema backend = %q, want %q", backend, graph.SchemaBackendNornicDB)
+			if backend != graph.SchemaBackendNeo4j {
+				t.Fatalf("schema backend = %q, want %q", backend, graph.SchemaBackendNeo4j)
 			}
 			return nil
 		},
@@ -359,6 +359,7 @@ func TestRunWrapsGraphSchemaStatementsWithConfiguredTimeout(t *testing.T) {
 		func(context.Context, func(string) string) (neo4jDeps, error) {
 			return neo4jDeps{
 				executor: executor,
+				runner:   &fakeGraphRunner{events: new([]string)},
 				close:    func() error { return nil },
 			}, nil
 		},

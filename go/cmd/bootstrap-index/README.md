@@ -315,12 +315,12 @@ Failure-class log keys emitted via `telemetry.FailureClassAttr`:
 | Variable | Default | Effect |
 | --- | --- | --- |
 | ESHU_POSTGRES_DSN | required | Postgres connection string |
-| ESHU_GRAPH_BACKEND | `nornicdb` | Graph backend; `neo4j` or `nornicdb`; invalid value fails at startup |
+| ESHU_GRAPH_BACKEND | `neo4j` | Graph backend; `neo4j` (default) or `nornicdb`; invalid value fails at startup |
 | ESHU_GRAPH_SCHEMA_STATEMENT_TIMEOUT | `2m` | Per graph DDL statement deadline when a direct bootstrap-index run must initialize a marker-missing graph schema |
 | NEO4J_URI | required | Bolt URI |
 | NEO4J_USERNAME | required | Bolt auth username |
 | NEO4J_PASSWORD | required | Bolt auth password |
-| DEFAULT_DATABASE | `nornic` | Bolt database name |
+| DEFAULT_DATABASE | `neo4j` | Bolt database name (`neo4j` for Neo4j, `nornic` for NornicDB) |
 | `ESHU_NEO4J_BATCH_SIZE` | backend default | Canonical node batch size |
 | `ESHU_PROJECTION_WORKERS` | `min(NumCPU, 8)` | Concurrent projection goroutines |
 | `ESHU_DEFERRED_BACKFILL_CONCURRENCY` | `min(NumCPU, 8)`, hard cap `8` | Concurrent per-repository batch transactions in the deferred relationship-evidence backfill; one pooled connection per batch. Bootstrap-index requires `ESHU_POSTGRES_MAX_OPEN_CONNS>=2` because its run-scoped bulk-load lock pins one connection. |

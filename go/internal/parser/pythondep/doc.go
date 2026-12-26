@@ -30,7 +30,8 @@
 //   - ParsePipfile parses Pipenv's TOML Pipfile (`[packages]` and
 //     `[dev-packages]`).
 //   - ParsePoetryLock parses poetry.lock arrays of [[package]] tables,
-//     preserving exact installed versions, dev-vs-runtime category, and any
+//     preserving exact installed versions, dev-vs-runtime scope from Poetry
+//     2.x `groups` arrays or Poetry 1.x `category` fields, and any
 //     `[package.source]` git/directory provenance.
 //   - ParseUVLock parses uv.lock with a fail-closed version-1 grammar: only
 //     entries that match it resolve, only the public PyPI index yields a

@@ -121,7 +121,7 @@ func TestApicontractValidateVectorsMatchClientScope(t *testing.T) {
 				"ESHU_API_KEY":          "redacted",
 				"ESHU_QUERY_PROFILE":    "production",
 				"ESHU_MCP_TRANSPORT":    "stdio",
-				"ESHU_GRAPH_BACKEND":    "nornicdb",
+				"ESHU_GRAPH_BACKEND":    "neo4j",
 				"ESHU_HOME":             "/tmp/x",
 				"ESHU_UNRELATED_CUSTOM": "kept-quiet",
 			},
@@ -169,8 +169,7 @@ var clientTrackerRefPattern = regexp.MustCompile(`#\d+|\bF-\d+\b`)
 // TestApicontractClientEntriesPublicDescriptions locks the public-facing
 // description hygiene of the published client variable table: no internal
 // issue/epic/phase tracker references, and ESHU_GRAPH_BACKEND documents Neo4j
-// as the canonical deployment backend while preserving the local runtime
-// default.
+// as the canonical deployment backend and default.
 func TestApicontractClientEntriesPublicDescriptions(t *testing.T) {
 	t.Parallel()
 	var sawGraphBackend bool
@@ -180,8 +179,8 @@ func TestApicontractClientEntriesPublicDescriptions(t *testing.T) {
 		}
 		if entry.Name == "ESHU_GRAPH_BACKEND" {
 			sawGraphBackend = true
-			if entry.Default != "nornicdb" {
-				t.Errorf("ESHU_GRAPH_BACKEND default = %q, want %q (must match runtime fallback)", entry.Default, "nornicdb")
+			if entry.Default != "neo4j" {
+				t.Errorf("ESHU_GRAPH_BACKEND default = %q, want %q (must match runtime default)", entry.Default, "neo4j")
 			}
 			if !strings.Contains(entry.Description, "Neo4j is the canonical deployment backend") {
 				t.Errorf("ESHU_GRAPH_BACKEND description must state Neo4j is the canonical deployment backend: %q", entry.Description)

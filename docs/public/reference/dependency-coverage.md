@@ -95,7 +95,7 @@ absence of evidence look like absence of risk. Guard tests:
 | pub | pubspec.yaml | manifest | covered | ✓ | — | ✓ | ✓ | ✓ | — | `go/internal/parser/yaml/pubspec.go` | Pub manifests emit hosted dependency rows for `dependencies` and `dev_dependencies`; git/path dependencies and `dependency_overrides` remain non-evidence. |
 | rubygems | Gemfile | manifest | covered | ✓ | — | ✓ | ✓ | ✓ | — | `go/internal/parser/ruby/bundler_gemfile.go` | Literal `gem` declarations emit RubyGems rows with group scope and git/path source metadata; dynamic Ruby is skipped. |
 | rubygems | Gemfile.lock | lockfile | covered | ✓ | ✓ | — | ✓ | — | ✓ | `go/internal/parser/ruby/bundler_lockfile.go` | Bundler lockfiles emit exact versions and dependency chains only when `DEPENDENCIES` and `specs:` indentation prove them. |
-| swift | Package.resolved | lockfile | covered | ✓ | ✓ | — | — | — | — | `go/internal/parser/json/swift_package_resolved.go` | Swift Package.resolved v2 remote source-control pins emit exact-version rows with source namespace and SwiftPM identity; branch, revision-only, local, path, and unsupported pins remain non-evidence. |
+| swift | Package.resolved | lockfile | covered | ✓ | ✓ | — | — | — | — | `go/internal/parser/json/swift_package_resolved.go` | Swift Package.resolved v2/v3 remote source-control pins emit exact-version rows with source namespace and SwiftPM identity; branch, revision-only, local, path, and unsupported pins remain non-evidence. |
 
 ## Implications For The Reducer And Readiness Envelope
 
