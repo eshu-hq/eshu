@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	tree_sitter_dart "github.com/UserNobody14/tree-sitter-dart/bindings/go"
-	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 )

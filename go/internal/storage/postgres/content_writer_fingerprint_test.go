@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/content"
-	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 

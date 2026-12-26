@@ -10,6 +10,8 @@ import (
 	"unicode"
 
 	yamlv3 "gopkg.in/yaml.v3"
+
+	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
 )
 
 const ansibleVaultHeader = "$ANSIBLE_VAULT;"
@@ -24,7 +26,7 @@ func IsVaultFile(source []byte) bool {
 // conventions outside excluded Kubernetes, Helm, CI, and dependency filenames.
 func IsAnsiblePath(path string) bool {
 	slashed := strings.ToLower(filepath.ToSlash(path))
-	if slashed == "" || isExcludedYAMLPath(slashed) {
+	if slashed == "" || pathrule.IsExcludedYAMLPath(path) {
 		return false
 	}
 	if !strings.HasSuffix(slashed, ".yml") && !strings.HasSuffix(slashed, ".yaml") {
@@ -45,51 +47,9 @@ func IsAnsiblePath(path string) bool {
 	return false
 }
 
-// IsExcludedYAMLPath reports whether path matches a non-Ansible YAML file
-// convention (Helm charts/values, Kustomize, Compose, CI, Pubspec, Stack).
-func IsExcludedYAMLPath(path string) bool {
-	slashed := strings.ToLower(filepath.ToSlash(path))
-	return isExcludedYAMLPath(slashed)
-}
-
-func isExcludedYAMLPath(slashed string) bool {
-	base := filepath.Base(slashed)
-	switch {
-	case base == "chart.yaml", base == "chart.yml":
-		return true
-	case base == "kustomization.yaml", base == "kustomization.yml":
-		return true
-	case base == "atlantis.yaml", base == "atlantis.yml":
-		return true
-	case base == ".gitlab-ci.yml", base == ".gitlab-ci.yaml":
-		return true
-	case base == "pubspec.yaml", base == "pubspec.yml", base == "pubspec.lock":
-		return true
-	case base == "pnpm-lock.yaml", base == "pnpm-lock.yml", base == ".yarnrc.yml":
-		return true
-	case base == "stack.yaml":
-		return true
-	case strings.HasPrefix(base, "values.") && (strings.HasSuffix(base, ".yaml") || strings.HasSuffix(base, ".yml")):
-		return true
-	case strings.HasPrefix(base, "values-") && (strings.HasSuffix(base, ".yaml") || strings.HasSuffix(base, ".yml")):
-		return true
-	case base == "values.yaml", base == "values.yml":
-		return true
-	case base == "compose.yaml", base == "compose.yml",
-		(strings.HasPrefix(base, "compose.") || strings.HasPrefix(base, "docker-compose")) &&
-			(strings.HasSuffix(base, ".yaml") || strings.HasSuffix(base, ".yml")):
-		return true
-	case strings.Contains(slashed, ".github/workflows/"):
-		return true
-	case strings.Contains(slashed, "/templates/") || strings.HasPrefix(slashed, "templates/"):
-		return true
-	}
-	return false
-}
-
 func isAnsibleCandidate(path string, nodes []*yamlv3.Node) bool {
 	slashed := strings.ToLower(filepath.ToSlash(path))
-	if isExcludedYAMLPath(slashed) {
+	if pathrule.IsExcludedYAMLPath(path) {
 		return false
 	}
 	if len(nodes) == 0 {

@@ -5,42 +5,11 @@ package pythondep
 
 import (
 	"path/filepath"
-	"regexp"
 	"strings"
 
+	pymanifest "github.com/eshu-hq/eshu-sdk/parsercontract/manifest/python"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 )
-
-var pep503SeparatorPattern = regexp.MustCompile(`[-_.]+`)
-
-// NormalizePEP503Name normalizes a Python distribution name per PEP 503:
-// trims whitespace, lowercases ASCII, and collapses runs of '-', '_', or '.'
-// to a single '-'.
-func NormalizePEP503Name(name string) string {
-	trimmed := strings.TrimSpace(name)
-	if trimmed == "" {
-		return ""
-	}
-	return pep503SeparatorPattern.ReplaceAllString(strings.ToLower(trimmed), "-")
-}
-
-// ExtractPyProjectPackageName decodes one pyproject.toml body and returns its
-// PEP 503 normalized project name from [project].name (or [tool.poetry].name
-// fallback), or "" when absent or unparseable.
-func ExtractPyProjectPackageName(source []byte) string {
-	if len(source) == 0 {
-		return ""
-	}
-	document, err := parsePythonTOML("pyproject.toml", source)
-	if err != nil {
-		return ""
-	}
-	_, normalized, ok := extractPyProjectName(document.sections)
-	if !ok {
-		return ""
-	}
-	return normalized
-}
 
 func extractPyProjectName(sections []*tomlSection) (string, string, bool) {
 	var poetryRaw string
@@ -48,7 +17,7 @@ func extractPyProjectName(sections []*tomlSection) (string, string, bool) {
 		switch section.Header {
 		case "project":
 			if raw := tomlStringField(section, "name"); raw != "" {
-				if normalized := NormalizePEP503Name(raw); normalized != "" {
+				if normalized := pymanifest.NormalizePEP503Name(raw); normalized != "" {
 					return raw, normalized, true
 				}
 			}
@@ -59,7 +28,7 @@ func extractPyProjectName(sections []*tomlSection) (string, string, bool) {
 		}
 	}
 	if poetryRaw != "" {
-		if normalized := NormalizePEP503Name(poetryRaw); normalized != "" {
+		if normalized := pymanifest.NormalizePEP503Name(poetryRaw); normalized != "" {
 			return poetryRaw, normalized, true
 		}
 	}

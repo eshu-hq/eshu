@@ -4,7 +4,7 @@
 package membershipstore_test
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason #7625 disposable PostgreSQL 18 proof of repository selection observations: the org partition read excludes other orgs, repository_ref scopes, and other collectors; over three cycles the stored rows equal membership.Evaluate's projection (a repeated state keeps state_since and adds a cycle, a changed state restarts both); a replayed or older batch changes nothing; explicit selected rows sit beside org rows; and eight writers released by a start barrier (four on one selector, four on a second) neither deadlock nor double-count. Enrolled in the live-postgres-readiness runner; 1.47-1.57s of test time on postgres:18.6 on 2026-10-08; wall time is logged, not gated
+//eshu:readiness:reason #7625 disposable PostgreSQL 18 proof of repository selection observations: the org partition read excludes other orgs, repository_ref scopes, and other collectors; over three cycles the stored rows equal repomembership.Evaluate's projection (a repeated state keeps state_since and adds a cycle, a changed state restarts both); a replayed or older batch changes nothing; explicit selected rows sit beside org rows; and eight writers released by a start barrier (four on one selector, four on a second) neither deadlock nor double-count. Enrolled in the live-postgres-readiness runner; 1.47-1.57s of test time on postgres:18.6 on 2026-10-08; wall time is logged, not gated
 //eshu:readiness:env ESHU_GENERATION_RETENTION_PROOF_DISPOSABLE ESHU_GENERATION_RETENTION_PROOF_DSN
 
 import (
@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
 	"github.com/eshu-hq/eshu/go/internal/testutil/postgresproof"
@@ -32,7 +32,7 @@ import (
 //     org case-insensitively and excluding other orgs, repository_ref scopes,
 //     and other collectors.
 //  2. Over three cycles (first miss, repeated miss, relist) the stored rows
-//     equal the projection membership.Evaluate computed: a repeated state
+//     equal the projection repomembership.Evaluate computed: a repeated state
 //     keeps state_since and adds a cycle, a changed state restarts both. So
 //     project() equals the upsert SQL and the gauge needs no read back.
 //  3. Replaying a batch, or writing an older one, changes nothing.
@@ -64,7 +64,7 @@ func TestObservationStoreLive(t *testing.T) {
 	seedScope(ctx, t, sqlDB, "scope:acme-ref", "repository_ref", "git", "acme/repo-00")
 	seedScope(ctx, t, sqlDB, "scope:acme-webhook", "repository", "github_webhook", "acme/repo-00")
 
-	known, err := store.KnownScopes(ctx, membership.Partition{Owner: "ACME", Host: membership.KnownScopeHost(membership.KindGitHubOrg)})
+	known, err := store.KnownScopes(ctx, repomembership.Partition{Owner: "ACME", Host: repomembership.KnownScopeHost(repomembership.KindGitHubOrg)})
 	if err != nil {
 		t.Fatalf("KnownScopes() error = %v", err)
 	}
@@ -72,32 +72,32 @@ func TestObservationStoreLive(t *testing.T) {
 		t.Fatalf("KnownScopes() = %d scopes, want the 20 acme git repository scopes: %+v", len(known), known)
 	}
 
-	selectorA := membership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, membership.GitHubAppPrincipal("1", "2"))
+	selectorA := repomembership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, repomembership.GitHubAppPrincipal("1", "2"))
 	start := time.Date(2026, 10, 8, 6, 0, 0, 0, time.UTC)
-	listing := func(missing ...int) membership.Listing {
-		out := membership.Listing{Complete: true}
+	listing := func(missing ...int) repomembership.Listing {
+		out := repomembership.Listing{Complete: true}
 		for i := range 20 {
 			if slices.Contains(missing, i) {
 				continue
 			}
-			out.Repositories = append(out.Repositories, membership.ListedRepository{
+			out.Repositories = append(out.Repositories, repomembership.ListedRepository{
 				ScopeID: fmt.Sprintf("scope:acme-%02d", i), Slug: fmt.Sprintf("acme/repo-%02d", i),
-				GitHubID: int64(100 + i), State: membership.StateSelected,
+				GitHubID: int64(100 + i), State: repomembership.StateSelected,
 			})
 		}
 		return out
 	}
-	var last membership.Result
+	var last repomembership.Result
 	for cycle, missing := range [][]int{{3, 7}, {3, 7}, {7}} {
 		prior, err := store.Observations(ctx, selectorA.ID)
 		if err != nil {
 			t.Fatalf("cycle %d Observations() error = %v", cycle, err)
 		}
-		last = membership.Evaluate(membership.Input{
+		last = repomembership.Evaluate(repomembership.Input{
 			Selector: selectorA, Now: start.Add(time.Duration(cycle) * 10 * time.Minute), LivenessWindow: testWindow,
 			Listing: listing(missing...), Known: known, Prior: prior,
 		})
-		if last.Outcome != membership.OutcomeEvaluated {
+		if last.Outcome != repomembership.OutcomeEvaluated {
 			t.Fatalf("cycle %d outcome = %q", cycle, last.Outcome)
 		}
 		if err := store.UpsertObservations(ctx, last.Batch); err != nil {
@@ -106,12 +106,12 @@ func TestObservationStoreLive(t *testing.T) {
 		assertStoredEqualsProjection(ctx, t, store, selectorA.ID, last.Projected)
 	}
 	stored := readByScope(ctx, t, store, selectorA.ID)
-	if got := stored["scope:acme-07"]; !membership.Confirmed(got) || !got.LastListedAt.IsZero() ||
+	if got := stored["scope:acme-07"]; !repomembership.Confirmed(got) || !got.LastListedAt.IsZero() ||
 		got.StateCycleCount != 3 || !got.StateSince.Equal(start) {
 		t.Fatalf("scope:acme-07 after three misses = %+v, want confirmed not_listed for 3 cycles since %v", got, start)
 	}
 	relistedAt := start.Add(20 * time.Minute)
-	if got := stored["scope:acme-03"]; got.State != membership.StateSelected || got.StateCycleCount != 1 ||
+	if got := stored["scope:acme-03"]; got.State != repomembership.StateSelected || got.StateCycleCount != 1 ||
 		!got.StateSince.Equal(relistedAt) || got.GitHubRepoID != 103 {
 		t.Fatalf("relisted scope:acme-03 = %+v, want selected for 1 cycle since %v with id 103", got, relistedAt)
 	}
@@ -129,23 +129,23 @@ func TestObservationStoreLive(t *testing.T) {
 	}
 	assertStoredEqualsProjection(ctx, t, store, selectorA.ID, last.Projected)
 
-	explicit := membership.NewExplicitSelector("explicit", "acme", nil, membership.TokenPrincipal("token"))
-	explicitResult := membership.Evaluate(membership.Input{
+	explicit := repomembership.NewExplicitSelector("explicit", "acme", nil, repomembership.TokenPrincipal("token"))
+	explicitResult := repomembership.Evaluate(repomembership.Input{
 		Selector: explicit, Now: start, LivenessWindow: time.Hour, Known: known,
-		Listing: membership.Listing{Complete: true, Repositories: listing().Repositories[:2]},
+		Listing: repomembership.Listing{Complete: true, Repositories: listing().Repositories[:2]},
 	})
 	if err := store.UpsertObservations(ctx, explicitResult.Batch); err != nil {
 		t.Fatalf("explicit UpsertObservations() error = %v", err)
 	}
 	assertStoredEqualsProjection(ctx, t, store, explicit.ID, explicitResult.Projected)
 
-	selectorB := membership.NewGitHubOrgSelector("githubOrg", "acme", []membership.Rule{{Kind: "regex", Value: "^acme/repo-0"}}, false, membership.GitHubAppPrincipal("1", "2"))
+	selectorB := repomembership.NewGitHubOrgSelector("githubOrg", "acme", []repomembership.Rule{{Kind: "regex", Value: "^acme/repo-0"}}, false, repomembership.GitHubAppPrincipal("1", "2"))
 	upsertReplicasConcurrently(ctx, t, store, selectorA, selectorB, known, start.Add(time.Hour))
 	if got := len(readByScope(ctx, t, store, selectorB.ID)); got != 20 {
 		t.Fatalf("selector B rows = %d, want 20", got)
 	}
 	for scopeID, observation := range readByScope(ctx, t, store, selectorA.ID) {
-		if observation.State == membership.StateNotListed && observation.StateCycleCount != 4 {
+		if observation.State == repomembership.StateNotListed && observation.StateCycleCount != 4 {
 			t.Fatalf("selector A %s = %+v, want exactly one more cycle from four concurrent replicas", scopeID, observation)
 		}
 	}
@@ -171,18 +171,18 @@ func upsertReplicasConcurrently(
 	ctx context.Context,
 	t *testing.T,
 	store membershipstore.ObservationStore,
-	selectorA, selectorB membership.Selector,
-	known []membership.KnownScope,
+	selectorA, selectorB repomembership.Selector,
+	known []repomembership.KnownScope,
 	at time.Time,
 ) {
 	t.Helper()
-	rows := make([]membership.Row, 0, len(known))
+	rows := make([]repomembership.Row, 0, len(known))
 	for _, scope := range known {
-		state := membership.StateSelected
+		state := repomembership.StateSelected
 		if scope.ScopeID == "scope:acme-07" {
-			state = membership.StateNotListed
+			state = repomembership.StateNotListed
 		}
-		rows = append(rows, membership.Row{ScopeID: scope.ScopeID, State: state})
+		rows = append(rows, repomembership.Row{ScopeID: scope.ScopeID, State: state})
 	}
 
 	start := make(chan struct{})
@@ -192,9 +192,9 @@ func upsertReplicasConcurrently(
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			batch := membership.Batch{Selector: selectorA, EvaluatedAt: at, LivenessWindow: testWindow, Rows: rows}
+			batch := repomembership.Batch{Selector: selectorA, EvaluatedAt: at, LivenessWindow: testWindow, Rows: rows}
 			if i >= 4 {
-				batch = membership.Batch{Selector: selectorB, EvaluatedAt: at.Add(time.Duration(i) * time.Second), LivenessWindow: testWindow, Rows: rows}
+				batch = repomembership.Batch{Selector: selectorB, EvaluatedAt: at.Add(time.Duration(i) * time.Second), LivenessWindow: testWindow, Rows: rows}
 			}
 			<-start
 			errs[i] = store.UpsertObservations(ctx, batch)
@@ -230,13 +230,13 @@ VALUES ($1, $2, 'git', $1, $3, $1, now(), now(), 'active',
 	}
 }
 
-func readByScope(ctx context.Context, t *testing.T, store membershipstore.ObservationStore, selectorID string) map[string]membership.Observation {
+func readByScope(ctx context.Context, t *testing.T, store membershipstore.ObservationStore, selectorID string) map[string]repomembership.Observation {
 	t.Helper()
 	observations, err := store.Observations(ctx, selectorID)
 	if err != nil {
 		t.Fatalf("Observations() error = %v", err)
 	}
-	byScope := make(map[string]membership.Observation, len(observations))
+	byScope := make(map[string]repomembership.Observation, len(observations))
 	for _, observation := range observations {
 		byScope[observation.ScopeID] = observation
 	}
@@ -245,13 +245,13 @@ func readByScope(ctx context.Context, t *testing.T, store membershipstore.Observ
 
 // assertStoredEqualsProjection fails unless the stored rows equal want field
 // by field, comparing times with Equal.
-func assertStoredEqualsProjection(ctx context.Context, t *testing.T, store membershipstore.ObservationStore, selectorID string, want []membership.Observation) {
+func assertStoredEqualsProjection(ctx context.Context, t *testing.T, store membershipstore.ObservationStore, selectorID string, want []repomembership.Observation) {
 	t.Helper()
 	stored, err := store.Observations(ctx, selectorID)
 	if err != nil {
 		t.Fatalf("Observations() error = %v", err)
 	}
-	byScopeID := func(a, b membership.Observation) int { return cmp.Compare(a.ScopeID, b.ScopeID) }
+	byScopeID := func(a, b repomembership.Observation) int { return cmp.Compare(a.ScopeID, b.ScopeID) }
 	slices.SortFunc(stored, byScopeID)
 	want = slices.Clone(want)
 	slices.SortFunc(want, byScopeID)

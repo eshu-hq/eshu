@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
 )
@@ -26,13 +26,13 @@ func TestObservationStoreKnownScopesReadsTheGroupPrefixPartition(t *testing.T) {
 		{"git-repository-scope:a", "acme/platform/a"},
 		{"git-repository-scope:b", "acme/platform/sub/b"},
 	}}}}
-	got, err := membershipstore.NewObservationStore(database).KnownScopes(context.Background(), membership.Partition{
+	got, err := membershipstore.NewObservationStore(database).KnownScopes(context.Background(), repomembership.Partition{
 		Owner: " Acme/Platform ", Host: " GitLab.com ", PathPrefix: true,
 	})
 	if err != nil {
 		t.Fatalf("KnownScopes() error = %v", err)
 	}
-	want := []membership.KnownScope{
+	want := []repomembership.KnownScope{
 		{ScopeID: "git-repository-scope:a", Slug: "acme/platform/a"},
 		{ScopeID: "git-repository-scope:b", Slug: "acme/platform/sub/b"},
 	}
@@ -68,14 +68,14 @@ func TestObservationStoreKnownScopesReadsTheGroupPrefixPartition(t *testing.T) {
 func TestObservationStoreUpsertAcceptsGitLabGroup(t *testing.T) {
 	t.Parallel()
 
-	selector := membership.NewGitLabGroupSelector("gitlabGroup", "gitlab.com", "acme/platform", nil, false, "")
+	selector := repomembership.NewGitLabGroupSelector("gitlabGroup", "gitlab.com", "acme/platform", nil, false, "")
 	database := &fake.ExecQueryer{}
-	err := membershipstore.NewObservationStore(database).UpsertObservations(context.Background(), membership.Batch{
+	err := membershipstore.NewObservationStore(database).UpsertObservations(context.Background(), repomembership.Batch{
 		Selector: selector, EvaluatedAt: evaluatedAt, LivenessWindow: testWindow,
-		Rows: []membership.Row{
-			{ScopeID: "git-repository-scope:a", State: membership.StateSelected, GitHubRepoID: 101},
-			{ScopeID: "git-repository-scope:b", State: membership.StateNotListed},
-			{ScopeID: "git-repository-scope:c", State: membership.StateRuleExcluded},
+		Rows: []repomembership.Row{
+			{ScopeID: "git-repository-scope:a", State: repomembership.StateSelected, GitHubRepoID: 101},
+			{ScopeID: "git-repository-scope:b", State: repomembership.StateNotListed},
+			{ScopeID: "git-repository-scope:c", State: repomembership.StateRuleExcluded},
 		},
 	})
 	if err != nil {

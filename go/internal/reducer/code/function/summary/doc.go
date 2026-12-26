@@ -22,7 +22,7 @@
 // solve per repo generation onto one fenced global run.
 //
 // This package's own name collides with its central dependency,
-// internal/parser/summary (FunctionID, Effects, Snapshot, Store): every file
+// github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary (FunctionID, Effects, Snapshot, Store): every file
 // aliases that import as parsed, so parsed.FunctionID/parsed.Effects/
 // parsed.Snapshot read without a self-referential "summary.summary".
 //

@@ -14,7 +14,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/shared/toml/nesting"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/toml/bounds"
 )
 
 func writeCargoFile(t *testing.T, path, body string) {
@@ -60,10 +60,10 @@ func TestCargoGuardErrorsAreTyped(t *testing.T) {
 		file, body string
 		want       error
 	}{
-		"manifest one level over": {"Cargo.toml", "[dependencies]\n" + over, nesting.ErrTooDeep},
-		"lockfile one level over": {"Cargo.lock", "version = 3\n" + over, nesting.ErrTooDeep},
-		"manifest unterminated":   {"Cargo.toml", "[dependencies]\nserde = \"1.0\n", nesting.ErrUnterminatedString},
-		"lockfile unterminated":   {"Cargo.lock", "[[package]]\nname = '''a\n", nesting.ErrUnterminatedString},
+		"manifest one level over": {"Cargo.toml", "[dependencies]\n" + over, bounds.ErrTooDeep},
+		"lockfile one level over": {"Cargo.lock", "version = 3\n" + over, bounds.ErrTooDeep},
+		"manifest unterminated":   {"Cargo.toml", "[dependencies]\nserde = \"1.0\n", bounds.ErrUnterminatedString},
+		"lockfile unterminated":   {"Cargo.lock", "[[package]]\nname = '''a\n", bounds.ErrUnterminatedString},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -7,6 +7,8 @@ import (
 	stdjson "encoding/json"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+
+	"github.com/eshu-hq/eshu-sdk/parsercontract/lineending"
 )
 
 // dartFvmrcRuntimeEvidence reads the flutter pin from an .fvmrc document
@@ -46,7 +48,7 @@ func ExtractDartFvmrcEvidence(source []byte) shared.RuntimeEvidence {
 	if evidence.State == "over_cap" {
 		return evidence
 	}
-	normalizedSource := shared.NormalizeLineEndings(source)
+	normalizedSource := lineending.NormalizeLineEndings(source)
 	normalized, translate := normalizeJSONSource(normalizedSource, ".fvmrc")
 	var document map[string]any
 	if err := stdjson.Unmarshal([]byte(normalized), &document); err != nil {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/golang/dataflow"
 	"github.com/eshu-hq/eshu/go/internal/parser/golang/deadcode"
@@ -81,8 +82,8 @@ func Parse(
 	}
 	// Fingerprint state for the #6833 code-divergence report: error graphs
 	// are excluded per the #6834 verdict, and per-file outcomes accumulate
-	// for collector-side telemetry via payload[fingerprint.StatsKey].
-	fpStats := &fingerprint.Stats{}
+	// for collector-side telemetry via payload[fpcontract.StatsKey].
+	fpStats := &fpcontract.Stats{}
 	fpHasError := root.HasError()
 
 	shared.WalkNamed(root, func(node *tree_sitter.Node) {
@@ -241,7 +242,7 @@ func Parse(
 	}
 
 	shared.SortNamedBucket(payload, "functions")
-	payload[fingerprint.StatsKey] = fpStats.Map()
+	payload[fpcontract.StatsKey] = fpStats.Map()
 	shared.SortNamedBucket(payload, "structs")
 	shared.SortNamedBucket(payload, "interfaces")
 	shared.SortNamedBucket(payload, "variables")

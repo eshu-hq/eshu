@@ -10,6 +10,8 @@ import (
 
 	"github.com/hashicorp/hcl/v2/hclparse"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+
+	packercontract "github.com/eshu-hq/eshu-sdk/parsercontract/packer"
 )
 
 func TestParseHCLFullPackerTemplateAndSecretSuppression(t *testing.T) {
@@ -204,7 +206,7 @@ func TestParseJSONLegacyPackerAndSecretSuppression(t *testing.T) {
 	if err := json.Unmarshal([]byte(src), &doc); err != nil {
 		t.Fatalf("json.Unmarshal() error = %v", err)
 	}
-	if !IsJSONDocument("packer/web.pkr.json", doc) {
+	if !packercontract.IsJSONDocument("packer/web.pkr.json", doc) {
 		t.Fatal("IsJSONDocument() = false, want true")
 	}
 

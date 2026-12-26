@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	golangparser "github.com/eshu-hq/eshu/go/internal/parser/golang"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 )

@@ -3,14 +3,14 @@
 ## Purpose
 
 `pydataflow` lowers a Python function into a control-flow graph and resolves
-reaching definitions over it, reusing the language-neutral `internal/parser/cfg`
+reaching definitions over it, reusing the language-neutral `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg`
 engine. It is the Python counterpart of the Go and TS/JS lowerings and a step
 toward Python value-flow taint (epic #2705, issue #2826).
 
 ## Ownership boundary
 
 This package owns the Python tree-sitter-to-CFG lowering and binding extraction.
-It does NOT own the dataflow algorithm (`internal/parser/cfg`), taint semantics,
+It does NOT own the dataflow algorithm (`github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg`), taint semantics,
 source/sink catalogs, or summary composition — those are language neutral and
 shared. It does not emit parser payload buckets directly; the `python` adapter
 (`cfg_emit.go`) drives this lowering and renders the `dataflow_functions`,
@@ -24,7 +24,7 @@ See `doc.go` for the godoc contract. The surface is:
   definition body into a resolved control-flow graph.
 - `TaintFacts(node, source, fn) taint.Facts` — derive intraprocedural taint
   annotations (sources, sinks, sanitizers) from the Python catalog, mapped onto
-  the control-flow graph, for the `internal/parser/taint` engine. Sources require
+  the control-flow graph, for the `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint` engine. Sources require
   qualified framework request annotations or import-backed request aliases; sinks
   require a qualified receiver/module except for Python builtins.
 - `TaintCatalogVersion() string` — deterministic SHA-256 content hash for the
@@ -42,9 +42,9 @@ See `doc.go` for the godoc contract. The surface is:
 
 ## Dependencies
 
-- `internal/parser/cfg` (the dataflow engine), `internal/parser/taint` (the
-  taint fact types), `internal/parser/valueflow` + `internal/parser/interproc` +
-  `internal/parser/summary` (cross-function composition), `internal/parser/shared`
+- `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg` (the dataflow engine), `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint` (the
+  taint fact types), `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/valueflow` + `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc` +
+  `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary` (cross-function composition), `internal/parser/shared`
   (node text/line helpers), and `github.com/tree-sitter/go-tree-sitter`.
 
 ## Telemetry
@@ -57,7 +57,7 @@ telemetry.
 `InterprocFindings` composes per-function summaries and calls
 `interproc.SolvePartitioned`. It introduces no new goroutines, channels, locks,
 or shared state of its own — the partitioned, race-free fixpoint lives in
-`internal/parser/interproc` and is proven there.
+`github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc` and is proven there.
 
 ## Gotchas / invariants
 

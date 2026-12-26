@@ -449,10 +449,11 @@ ingester runs under a constrained CPU quota. When adding a new concurrent
 parser stage, size its pool from `cpubudget.UsableCPUs()` and honor any
 existing worker-count override (e.g. `ESHU_PARSE_WORKERS`) with the same
 precedence as `go/internal/parser/go_package_interface_prescan.go`. (One
-exception: `go/internal/parser/interproc/solve.go` stays on
-`runtime.GOMAXPROCS(0)` directly — `interproc` is a standard-library-only
-package, and `GOMAXPROCS(0)` is already cgroup-aware under Go 1.25+.) This is a
-concurrency-sizing contract, not a language/support-maturity claim.
+exception: `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc`
+stays on `runtime.GOMAXPROCS(0)` directly — `interproc` is a
+standard-library-only SDK package, and `GOMAXPROCS(0)` is already cgroup-aware
+under Go 1.25+.) This is a concurrency-sizing contract, not a
+language/support-maturity claim.
 
 ## Workflow
 

@@ -13,7 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/interproc"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 )
 

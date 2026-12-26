@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
@@ -45,5 +46,12 @@ func TestDefaultEngineParsePathJavaEmitsImplementedInterfaces(t *testing.T) {
 	}
 	if len(interfaces) != 1 || interfaces[0] != "GreetingService" {
 		t.Fatalf("implemented_interfaces = %#v, want [GreetingService]", interfaces)
+	}
+	rawStats, ok := parsed[fpcontract.StatsKey].(map[string]any)
+	if !ok {
+		t.Fatalf("parsed[%q] = %T, want map[string]any", fpcontract.StatsKey, parsed[fpcontract.StatsKey])
+	}
+	if stats := fpcontract.StatsFromMap(rawStats); stats.Fingerprinted+stats.BelowFloor == 0 {
+		t.Fatalf("StatsFromMap() = %+v, want non-zero fingerprinted or below-floor count", stats)
 	}
 }

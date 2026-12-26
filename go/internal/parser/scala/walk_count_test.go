@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 	tree_sitter_scala "github.com/tree-sitter/tree-sitter-scala/bindings/go"
@@ -86,5 +87,12 @@ object Routes {
 	const wantWalkNamedCalls = 2
 	if walkNamedCalls != wantWalkNamedCalls {
 		t.Fatalf("shared.WalkNamed call count = %d, want %d (type-contracts pre-pass + merged main/HTTP4s walk)", walkNamedCalls, wantWalkNamedCalls)
+	}
+	rawStats, ok := payload[fpcontract.StatsKey].(map[string]any)
+	if !ok {
+		t.Fatalf("payload[%q] = %T, want map[string]any", fpcontract.StatsKey, payload[fpcontract.StatsKey])
+	}
+	if stats := fpcontract.StatsFromMap(rawStats); stats.BelowFloor+stats.NoBody == 0 {
+		t.Fatalf("StatsFromMap() = %+v, want non-zero BelowFloor or NoBody count", stats)
 	}
 }

@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/php/composer"
-	"github.com/eshu-hq/eshu/go/internal/parser/pythondep"
-	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/manifest/composer"
+	pymanifest "github.com/eshu-hq/eshu-sdk/parsercontract/manifest/python"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
 )
 
 // Canonical package ecosystems supported by the in-tree manifest owner index.
@@ -217,7 +217,7 @@ func NormalizePackageName(ecosystem, raw string) (string, bool) {
 		}
 		return normalized, true
 	case EcosystemPyPI:
-		normalized := pythondep.NormalizePEP503Name(trimmed)
+		normalized := pymanifest.NormalizePEP503Name(trimmed)
 		if normalized == "" {
 			return "", false
 		}
@@ -235,7 +235,7 @@ func IsExcludedManifestPath(relativePath string) bool {
 	if cleaned == "" {
 		return false
 	}
-	if shared.InFixtureDir(cleaned) {
+	if pathrule.InFixtureDir(cleaned) {
 		return true
 	}
 	for _, segment := range strings.Split(strings.ToLower(cleaned), "/") {

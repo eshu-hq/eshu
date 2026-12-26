@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser/summary"
 	funcsummary "github.com/eshu-hq/eshu/go/internal/reducer/code/function/summary"
 )
 
@@ -20,7 +20,7 @@ import (
 // package may hold. wiringSummaryLoader and wiringSummaryWriter are trivial
 // local stand-ins satisfying funcsummary.Loader/funcsummary.Writer
 // (internal/reducer/code/function/summary, imported as funcsummary because
-// summary here is internal/parser/summary): the full-featured test doubles
+// summary here is github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary): the full-featured test doubles
 // that build real envelopes/snapshots moved with the rest of the family.
 
 // wiringSummaryLoader satisfies funcsummary.Loader with no facts.

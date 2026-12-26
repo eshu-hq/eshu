@@ -4,8 +4,12 @@
 package parser
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"regexp"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
 )
 
 // TestContentStorePathPatternMatchesGovernedPaths pins the path predicate the
@@ -39,5 +43,29 @@ func TestContentStorePathPatternMatchesGovernedPaths(t *testing.T) {
 	}
 	if got := contentStoreRegistry(t, ContentStore{}).ContentStorePathPattern(); got != "" {
 		t.Errorf("an all-store registry pattern = %q, want empty", got)
+	}
+}
+
+func TestDefaultContentStorePathPatternMatchesGenerated(t *testing.T) {
+	t.Parallel()
+
+	want := DefaultRegistry().ContentStorePathPattern()
+	if contentpolicy.DefaultContentStorePathPattern != want {
+		sum := sha256.Sum256([]byte(want))
+		t.Fatalf(
+			"contentpolicy.DefaultContentStorePathPattern drifted from parser.DefaultRegistry().ContentStorePathPattern()\ngot:    %q\nwant:   %q\ndigest: %q",
+			contentpolicy.DefaultContentStorePathPattern,
+			want,
+			hex.EncodeToString(sum[:]),
+		)
+	}
+	sum := sha256.Sum256([]byte(want))
+	wantDigest := hex.EncodeToString(sum[:])
+	if contentpolicy.DefaultContentStorePathPatternDigest != wantDigest {
+		t.Fatalf(
+			"contentpolicy.DefaultContentStorePathPatternDigest = %q, want %q",
+			contentpolicy.DefaultContentStorePathPatternDigest,
+			wantDigest,
+		)
 	}
 }

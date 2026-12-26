@@ -27,6 +27,7 @@ func TestProducerPackageNameSkipsFixtureManifests(t *testing.T) {
 		{"tests fixtures app", "tests/fixtures/app", ""},
 		{"singular test", "test/app", ""},
 		{"capitalized Tests Fixtures", "Tests/Fixtures/app", ""},
+		{"uppercase FIXTURES", "FIXTURES/app", ""},
 		{"testdata", "testdata/pkg", ""},
 		{"examples", "docs/examples/demo", ""},
 		{"fixture under a real package", "packages/lib/tests/fixtures/app", ""},

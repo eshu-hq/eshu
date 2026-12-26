@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 )
 
 // stubUpstreamGitHub serves one fixed answer per probe path. Every path
@@ -54,8 +54,8 @@ func stubUpstreamGitHub(t *testing.T, token string) *httptest.Server {
 	}))
 }
 
-func probeTargetFor(slug string, id int64) membership.ProbeTarget {
-	return membership.ProbeTarget{
+func probeTargetFor(slug string, id int64) repomembership.ProbeTarget {
+	return repomembership.ProbeTarget{
 		ScopeID: "git-repository-scope:" + slug, Slug: slug,
 		GitHubRepoID: id, SelectorOwner: "acme",
 	}
@@ -72,20 +72,20 @@ func TestUpstreamProbeClassifiesStubAnswers(t *testing.T) {
 
 	for _, tc := range []struct {
 		name           string
-		target         membership.ProbeTarget
-		prior          membership.UpstreamClassification
+		target         repomembership.ProbeTarget
+		prior          repomembership.UpstreamClassification
 		priorSuccessor string
-		want           membership.UpstreamClassification
+		want           repomembership.UpstreamClassification
 		wantSuccessor  string
 		wantUpdate     bool
 	}{
-		{name: "transferred", target: probeTargetFor("acme/old", 101), want: membership.UpstreamTransferred, wantSuccessor: "archive/old", wantUpdate: true},
-		{name: "renamed with selected successor", target: probeTargetFor("acme/renamed-service", 202), want: membership.UpstreamRenamed, wantSuccessor: "acme/renamed-service-v2", wantUpdate: true},
-		{name: "renamed out", target: probeTargetFor("acme/gone", 203), want: membership.UpstreamRenamed, wantSuccessor: "acme/gone-elsewhere", wantUpdate: true},
-		{name: "still present disagreement", target: probeTargetFor("acme/ghost", 204), want: membership.UpstreamStillPresent, wantUpdate: true},
-		{name: "not found", target: probeTargetFor("acme/vanished", 205), want: membership.UpstreamNotFoundOrInaccessible, wantUpdate: true},
-		{name: "server error keeps prior", target: probeTargetFor("acme/flaky", 206), prior: membership.UpstreamTransferred, priorSuccessor: "archive/flaky", want: membership.UpstreamTransferred, wantSuccessor: "archive/flaky"},
-		{name: "fallback when id is zero", target: probeTargetFor("acme/slugless", 0), want: membership.UpstreamTransferred, wantSuccessor: "archive/slugless", wantUpdate: true},
+		{name: "transferred", target: probeTargetFor("acme/old", 101), want: repomembership.UpstreamTransferred, wantSuccessor: "archive/old", wantUpdate: true},
+		{name: "renamed with selected successor", target: probeTargetFor("acme/renamed-service", 202), want: repomembership.UpstreamRenamed, wantSuccessor: "acme/renamed-service-v2", wantUpdate: true},
+		{name: "renamed out", target: probeTargetFor("acme/gone", 203), want: repomembership.UpstreamRenamed, wantSuccessor: "acme/gone-elsewhere", wantUpdate: true},
+		{name: "still present disagreement", target: probeTargetFor("acme/ghost", 204), want: repomembership.UpstreamStillPresent, wantUpdate: true},
+		{name: "not found", target: probeTargetFor("acme/vanished", 205), want: repomembership.UpstreamNotFoundOrInaccessible, wantUpdate: true},
+		{name: "server error keeps prior", target: probeTargetFor("acme/flaky", 206), prior: repomembership.UpstreamTransferred, priorSuccessor: "archive/flaky", want: repomembership.UpstreamTransferred, wantSuccessor: "archive/flaky"},
+		{name: "fallback when id is zero", target: probeTargetFor("acme/slugless", 0), want: repomembership.UpstreamTransferred, wantSuccessor: "archive/slugless", wantUpdate: true},
 	} {
 		// Not parallel: the shared stub server closes when this parent
 		// returns.
@@ -99,14 +99,14 @@ func TestUpstreamProbeClassifiesStubAnswers(t *testing.T) {
 			if err == nil {
 				// A decisive stub answer must not also carry an error: the
 				// observer counts errors as kept_prior.
-				got, successor, update := membership.Classify(tc.target, answer)
+				got, successor, update := repomembership.Classify(tc.target, answer)
 				if got != tc.want || successor != tc.wantSuccessor || update != tc.wantUpdate {
 					t.Fatalf("Classify() = (%q, %q, %v), want (%q, %q, %v)",
 						got, successor, update, tc.want, tc.wantSuccessor, tc.wantUpdate)
 				}
 				return
 			}
-			got, successor, update := membership.Classify(tc.target, membership.ProbeResult{})
+			got, successor, update := repomembership.Classify(tc.target, repomembership.ProbeResult{})
 			if got != tc.want || successor != tc.wantSuccessor || update != tc.wantUpdate {
 				t.Fatalf("Classify(keep-prior) = (%q, %q, %v), want (%q, %q, %v)",
 					got, successor, update, tc.want, tc.wantSuccessor, tc.wantUpdate)
@@ -128,7 +128,7 @@ func TestUpstreamProbeWithoutCredentialIsInconclusive(t *testing.T) {
 	if err == nil {
 		t.Fatalf("probe with wrong credential = %+v, nil error; want an inconclusive error", answer)
 	}
-	if answer != (membership.ProbeResult{}) {
+	if answer != (repomembership.ProbeResult{}) {
 		t.Fatalf("probe with wrong credential = %+v, want the zero result", answer)
 	}
 }

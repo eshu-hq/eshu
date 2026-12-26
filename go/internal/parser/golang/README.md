@@ -106,7 +106,7 @@ The godoc contract is in `doc.go`.
 - The `dataflow_functions` bucket (opt-in via `Options.EmitDataflow`) carries
   per-function control-flow graphs and reaching-definition def->use edges, built
   by `dataflow/lower.go`/`dataflow/bindings.go`/`dataflow/access_paths.go`/
-  `dataflow/emit.go` over the `internal/parser/cfg` engine. Selector reads and
+  `dataflow/emit.go` over the `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg` engine. Selector reads and
   writes keep field-sensitive
   access paths such as `payload.SQL`, and straight-line pointer aliases to local
   structs are normalized before edges are emitted. Deep access paths are capped
@@ -117,12 +117,12 @@ The godoc contract is in `doc.go`.
 - The `taint_findings` bucket (same opt-in gate) carries intraprocedural
   source-to-sink taint findings with confidence and provenance, built by
   `dataflow/taint_facts.go` (the Go source/sink/sanitizer catalog) over the
-  `internal/parser/taint` engine.
+  `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint` engine.
 - The `interproc_findings` bucket (same opt-in gate) carries cross-function
   taint findings within the file: `dataflow/effects.go` derives each function's
-  value-flow summary (`internal/parser/valueflow`) and `dataflow/interproc.go`
+  value-flow summary (`github.com/eshu-hq/eshu-sdk/parsercontract/analysis/valueflow`) and `dataflow/interproc.go`
   composes them into an interprocedural port graph solved by
-  `internal/parser/interproc`. Call resolution is intra-file; cross-file and
+  `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc`. Call resolution is intra-file; cross-file and
   cross-repo composition is the reducer's job.
 - The `dataflow_summaries` bucket (same opt-in gate, only when `RepositoryID`
   and `GoPackageImportPath` are present) carries each function's durable

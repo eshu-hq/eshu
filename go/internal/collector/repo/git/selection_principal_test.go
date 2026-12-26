@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 )
 
 func TestGitHubOrgSelectionRequestSelectorNamesTheCredentialPrincipal(t *testing.T) {
 	t.Parallel()
 
 	const token = "ghp_principaltokenvalue0123456789"
-	rules := []membership.Rule{{Kind: "regex", Value: "^acme/(api|old)"}}
+	rules := []repomembership.Rule{{Kind: "regex", Value: "^acme/(api|old)"}}
 	cases := []struct {
 		name   string
 		config RepoSyncConfig
@@ -29,8 +29,8 @@ func TestGitHubOrgSelectionRequestSelectorNamesTheCredentialPrincipal(t *testing
 			config: RepoSyncConfig{GitAuthMethod: "githubApp", GitHubAppID: "123", GitHubAppInstallation: "456", GitToken: token},
 			want:   "app:123:456",
 		},
-		{name: "token", config: RepoSyncConfig{GitAuthMethod: "token", GitToken: token}, want: membership.TokenPrincipal(token)},
-		{name: "ssh with a listing token", config: RepoSyncConfig{GitAuthMethod: "ssh", GitToken: token}, want: membership.TokenPrincipal(token)},
+		{name: "token", config: RepoSyncConfig{GitAuthMethod: "token", GitToken: token}, want: repomembership.TokenPrincipal(token)},
+		{name: "ssh with a listing token", config: RepoSyncConfig{GitAuthMethod: "ssh", GitToken: token}, want: repomembership.TokenPrincipal(token)},
 		{name: "no credential", config: RepoSyncConfig{GitAuthMethod: "none"}, want: "anonymous"},
 	}
 	for _, tc := range cases {
@@ -40,7 +40,7 @@ func TestGitHubOrgSelectionRequestSelectorNamesTheCredentialPrincipal(t *testing
 			config.SourceMode, config.GithubOrg = "githubOrg", "acme"
 			config.RepositoryRules = []RepoSyncRepositoryRule{{Kind: "regex", Value: "^acme/(api|old)"}}
 			got := githubOrgSelectionRequest(config, RepositorySelection{}, time.Date(2026, 10, 8, 6, 0, 0, 0, time.UTC)).Selector
-			want := membership.NewGitHubOrgSelector("githubOrg", "acme", rules, false, tc.want)
+			want := repomembership.NewGitHubOrgSelector("githubOrg", "acme", rules, false, tc.want)
 			if got != want || !strings.HasSuffix(got.ID, "@"+tc.want) {
 				t.Fatalf("selector = %+v, want %+v ending in @%s", got, want, tc.want)
 			}
@@ -51,11 +51,11 @@ func TestGitHubOrgSelectionRequestSelectorNamesTheCredentialPrincipal(t *testing
 // passthroughObserver records each request before handing it to the real
 // observer, so the test sees the selector id the store and logs received.
 type passthroughObserver struct {
-	next     membership.Observer
-	requests []membership.Request
+	next     repomembership.Observer
+	requests []repomembership.Request
 }
 
-func (o *passthroughObserver) Observe(ctx context.Context, request membership.Request) membership.Result {
+func (o *passthroughObserver) Observe(ctx context.Context, request repomembership.Request) repomembership.Result {
 	o.requests = append(o.requests, request)
 	return o.next.Observe(ctx, request)
 }
@@ -69,7 +69,7 @@ func TestSelectionPrincipalNeverCarriesTheToken(t *testing.T) {
 
 	const token = "ghp_neverloggedtokenvalue0123456789"
 	logs := &bytes.Buffer{}
-	observer := &passthroughObserver{next: membership.Observer{
+	observer := &passthroughObserver{next: repomembership.Observer{
 		Store:  failingSelectionStore{},
 		Logger: slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	}}
@@ -88,7 +88,7 @@ func TestSelectionPrincipalNeverCarriesTheToken(t *testing.T) {
 		t.Fatalf("observations = %d, want 1", len(observer.requests))
 	}
 	id := observer.requests[0].Selector.ID
-	if strings.Contains(id, token) || !strings.HasSuffix(id, "@"+membership.TokenPrincipal(token)) {
+	if strings.Contains(id, token) || !strings.HasSuffix(id, "@"+repomembership.TokenPrincipal(token)) {
 		t.Fatalf("selector id = %q, want the salted token hash principal and never the token", id)
 	}
 	if !strings.Contains(logs.String(), "git_repository_selection_store_failed") {

@@ -12,6 +12,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
+
+	"github.com/eshu-hq/eshu-sdk/parsercontract/lineending"
 )
 
 const (
@@ -63,7 +65,7 @@ func AnnotatePublicHeaderRoots(payload map[string]any, repoRoot string, sourcePa
 		// C++ twin does: cLineCommentPattern is `(?m)//.*$`, whose `$`
 		// anchors only at '\n', so one `//` comment in a classic-Mac header
 		// deletes every prototype after it (issue #6306).
-		for _, name := range cHeaderPrototypeNames(string(shared.NormalizeLineEndings(source))) {
+		for _, name := range cHeaderPrototypeNames(string(lineending.NormalizeLineEndings(source))) {
 			for _, function := range functions[name] {
 				appendCDeadCodeRootKind(function, cPublicHeaderAPIRoot)
 			}

@@ -12,8 +12,8 @@ import (
 	"github.com/pelletier/go-toml/v2"
 	"github.com/pelletier/go-toml/v2/unstable"
 
+	"github.com/eshu-hq/eshu-sdk/parsercontract/toml/bounds"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
-	"github.com/eshu-hq/eshu/go/internal/parser/shared/toml/nesting"
 )
 
 const pythonRuntimeMaxBytes = 1 << 20
@@ -54,7 +54,7 @@ func ExtractPythonRuntimeEvidence(filename string, source []byte) (PythonRuntime
 func parsePythonTOML(filename string, source []byte) (pythonTOMLDocument, error) {
 	evidence := PythonRuntimeEvidence{State: "unavailable", ByteSize: len(source), Digest: PythonRuntimeDigest(source)}
 	overRuntimeCap := len(source) > pythonRuntimeMaxBytes
-	if err := nesting.CheckBounds(source, nesting.Bounds{Depth: 64, KeyWork: 25_000_000}); err != nil {
+	if err := bounds.CheckBounds(source, bounds.Bounds{Depth: 64, KeyWork: 25_000_000}); err != nil {
 		return pythonTOMLDocument{evidence: evidence}, err
 	}
 	var decoded map[string]any

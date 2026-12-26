@@ -11,6 +11,8 @@ import (
 	"unicode"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+
+	"github.com/eshu-hq/eshu-sdk/parsercontract/lineending"
 )
 
 // The regex patterns in this file are a justified permanent exception to the
@@ -77,7 +79,7 @@ func AnnotatePublicHeaderRoots(payload map[string]any, repoRoot string, sourcePa
 		// classic-Mac header `(?m)$` matches only at EOF, so the first `//`
 		// comment strips the rest of the file and the header yields zero
 		// public declarations (issue #6306).
-		for _, declaration := range cppHeaderPublicDeclarations(string(shared.NormalizeLineEndings(source))) {
+		for _, declaration := range cppHeaderPublicDeclarations(string(lineending.NormalizeLineEndings(source))) {
 			for _, function := range functions[declaration] {
 				appendCPPDeadCodeRootKind(function, cppPublicHeaderAPIRoot)
 			}

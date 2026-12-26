@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/yaml/ansible"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
 
 	"gopkg.in/yaml.v3"
 )
@@ -296,7 +296,7 @@ func isAnsibleArtifact(artifactType, filePath string) bool {
 	if !strings.HasSuffix(lower, ".yml") && !strings.HasSuffix(lower, ".yaml") {
 		return false
 	}
-	if ansible.IsExcludedYAMLPath(lower) {
+	if pathrule.IsExcludedYAMLPath(lower) {
 		return false
 	}
 	if artifactType == "ansible" || strings.HasPrefix(artifactType, "ansible_") {

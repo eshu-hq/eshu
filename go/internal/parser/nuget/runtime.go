@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+
+	"github.com/eshu-hq/eshu-sdk/parsercontract/lineending"
 )
 
 // projectRuntimeEvidence reads only direct, unconditional PropertyGroup values
@@ -98,7 +100,7 @@ func ExtractDotNetProjectEvidence(source []byte) shared.DotNetRuntimeEvidence {
 	if evidence.State == "over_cap" {
 		return evidence
 	}
-	normalized := shared.NormalizeLineEndings(source)
+	normalized := lineending.NormalizeLineEndings(source)
 	var project nugetProjectFile
 	if err := xml.NewDecoder(bytes.NewReader(normalized)).Decode(&project); err != nil {
 		evidence.State = "unavailable"

@@ -4,13 +4,13 @@
 
 `jsdataflow` lowers a TypeScript or JavaScript function into a control-flow graph
 and resolves reaching definitions over it, reusing the language-neutral
-`internal/parser/cfg` engine. It is the TS/JS counterpart of the Go lowering and
+`github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg` engine. It is the TS/JS counterpart of the Go lowering and
 the first step toward TS/JS value-flow taint (epic #2705, issue #2826).
 
 ## Ownership boundary
 
 This package owns the TS/JS tree-sitter-to-CFG lowering and binding extraction.
-It does NOT own the dataflow algorithm (that is `internal/parser/cfg`), taint
+It does NOT own the dataflow algorithm (that is `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg`), taint
 semantics, source/sink catalogs, or summary composition — those are language
 neutral and shared. It does not emit parser payload buckets directly; the
 `javascript` adapter (`cfg_emit.go`) drives this lowering and renders the
@@ -25,7 +25,7 @@ See `doc.go` for the godoc contract. The surface is:
   method, or arrow-function body into a resolved control-flow graph.
 - `TaintFacts(node, source, fn) taint.Facts` — derive intraprocedural taint
   annotations (sources, sinks, sanitizers) from the TS/JS catalog, mapped onto
-  the control-flow graph, for the `internal/parser/taint` engine. Sources require
+  the control-flow graph, for the `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint` engine. Sources require
   qualified framework request annotations or import-backed request aliases; sinks
   require a qualified receiver/module except for language builtins.
 - `TaintCatalogVersion() string` — deterministic SHA-256 content hash for the
@@ -43,8 +43,8 @@ See `doc.go` for the godoc contract. The surface is:
 
 ## Dependencies
 
-- `internal/parser/cfg` (the dataflow engine), `internal/parser/taint`,
-  `internal/parser/summary`, `internal/parser/valueflow`, `internal/parser/interproc`
+- `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg` (the dataflow engine), `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint`,
+  `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary`, `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/valueflow`, `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc`
   (the value-flow engines), `internal/parser/shared` (node helpers),
   `internal/parser/javascript/syntax` (`ModuleExportName`, so a quoted import
   specifier name reads as its value, #7461), and

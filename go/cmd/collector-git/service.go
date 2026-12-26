@@ -11,9 +11,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/preparse"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/rest"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/webhook"
@@ -72,7 +72,7 @@ func buildCollectorService(
 		Preparse:          preparseSource,
 		// Only the native selector sees a full githubOrg listing, so only it
 		// records repository selection observations (#7625).
-		SelectionObserver: membership.Observer{
+		SelectionObserver: repomembership.Observer{
 			Store:       membershipstore.NewObservationStore(database),
 			Instruments: instruments,
 			Logger:      logger,

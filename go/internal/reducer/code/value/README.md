@@ -68,9 +68,9 @@ loaders/component store this package's types compose.
 
 ## Dependencies
 
-`internal/parser/interproc` (`Program`/`Result`/`Source`/`Sink`/`Port`, the
-fixpoint solver itself), `internal/parser/summary` (`FunctionID`/`Effects`),
-`internal/parser/valueflow` (`BuildProgram`, used by the durable-snapshot
+`github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc` (`Program`/`Result`/`Source`/`Sink`/`Port`, the
+fixpoint solver itself), `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary` (`FunctionID`/`Effects`),
+`github.com/eshu-hq/eshu-sdk/parsercontract/analysis/valueflow` (`BuildProgram`, used by the durable-snapshot
 solve path — note this is a *different* package also named `valueflow`;
 Go's own-package name is never an identifier inside itself, so importing it
 here is unambiguous), `internal/exposure` (`SinkSpec`/`MatchSink` for cloud

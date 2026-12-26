@@ -4,10 +4,10 @@
 package jsdataflow
 
 import (
-	"github.com/eshu-hq/eshu/go/internal/parser/cfg"
-	"github.com/eshu-hq/eshu/go/internal/parser/interproc"
-	"github.com/eshu-hq/eshu/go/internal/parser/summary"
-	"github.com/eshu-hq/eshu/go/internal/parser/valueflow"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/valueflow"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 )
 

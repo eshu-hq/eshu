@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/parser/parsertest"
 )
@@ -88,4 +89,11 @@ end
 	assertStringFieldValue(t, normalize, "full_name", "Demo.Helper.normalize")
 	assertStringFieldValue(t, normalize, "class_context", "Demo.Worker")
 	assertAnySliceFieldValue(t, normalize, "context", []any{"handle_call", "function", 5})
+	rawStats, ok := got[fpcontract.StatsKey].(map[string]any)
+	if !ok {
+		t.Fatalf("payload[%q] = %T, want map[string]any", fpcontract.StatsKey, got[fpcontract.StatsKey])
+	}
+	if stats := fpcontract.StatsFromMap(rawStats); stats.BelowFloor != 1 {
+		t.Fatalf("StatsFromMap() = %+v, want BelowFloor=1", stats)
+	}
 }

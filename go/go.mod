@@ -17,6 +17,7 @@ require (
 	github.com/dekobon/tree-sitter-groovy v0.2.2
 	github.com/eshu-hq/eshu-sdk/collector v0.3.0
 	github.com/eshu-hq/eshu-sdk/factschema v0.2.0
+	github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0
 	github.com/eshu-hq/eshu-sdk/runtimecontract v0.1.0
 	github.com/eshu-hq/eshu-sdk/wirecontract v0.2.0
 	github.com/eshu-hq/eshu-workflow v0.2.0

@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/summary"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
 )
 
 func TestValueFlowProgramAssemblyRunnerAggregatesStatsWithoutWriting(t *testing.T) {

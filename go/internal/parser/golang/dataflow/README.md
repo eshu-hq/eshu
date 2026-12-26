@@ -4,7 +4,7 @@
 
 `dataflow` lowers a Go function, method, or function literal body into a
 control-flow graph and resolves reaching definitions over it, reusing the
-language-neutral `internal/parser/cfg` engine. It is the Go counterpart of
+language-neutral `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg` engine. It is the Go counterpart of
 `internal/parser/javascript/jsdataflow`, extracted from `internal/parser/golang`
 (issue #6774) so the root `golang` package stops importing everything it needs
 from one flat, cycle-prone file set.
@@ -13,8 +13,8 @@ from one flat, cycle-prone file set.
 
 This package owns the Go tree-sitter-to-CFG lowering, binding/access-path
 extraction, guard-text rendering, and the intraprocedural taint catalog for Go.
-It does NOT own the dataflow algorithm (that is `internal/parser/cfg`), taint
-semantics or the solver (`internal/parser/taint`, `internal/parser/interproc`),
+It does NOT own the dataflow algorithm (that is `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg`), taint
+semantics or the solver (`github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint`, `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc`),
 or symbol/parent-lookup/receiver-context helpers shared across the `golang`
 parser (those live in `internal/parser/golang/symbols`). It never imports
 `internal/parser/golang` — that back-edge is exactly the cycle #6774 removes.
@@ -38,9 +38,9 @@ catalog) is internal: no other package needs it, so it stays unexported.
 
 ## Dependencies
 
-- `internal/parser/cfg` (the dataflow engine), `internal/parser/taint`,
-  `internal/parser/summary`, `internal/parser/valueflow`,
-  `internal/parser/interproc` (the value-flow engines), `internal/parser/shared`
+- `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg` (the dataflow engine), `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint`,
+  `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary`, `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/valueflow`,
+  `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc` (the value-flow engines), `internal/parser/shared`
   (node text/line helpers), `internal/parser/dataflowemit` (row rendering),
   `internal/parser/golang/symbols` (receiver context, scope walking, first
   named descendant), and `github.com/tree-sitter/go-tree-sitter`.

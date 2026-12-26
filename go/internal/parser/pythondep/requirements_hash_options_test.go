@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	pymanifest "github.com/eshu-hq/eshu-sdk/parsercontract/manifest/python"
 )
 
 // TestParseRequirementsStripsTrailingPipHashOptions proves #12883:
@@ -98,7 +100,7 @@ func TestStripTrailingPipOptionsEdgeCases(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := StripTrailingPipOptions(tc.in); got != tc.want {
+			if got := pymanifest.StripTrailingPipOptions(tc.in); got != tc.want {
 				t.Fatalf("StripTrailingPipOptions(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
@@ -128,7 +130,7 @@ func TestSanitizePipRequirementSpecifierCoversSpaceBareAndShortC(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := SanitizePipRequirementSpecifier(tc.in); got != tc.want {
+			if got := pymanifest.SanitizePipRequirementSpecifier(tc.in); got != tc.want {
 				t.Fatalf("SanitizePipRequirementSpecifier(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})

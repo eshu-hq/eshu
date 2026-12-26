@@ -116,25 +116,6 @@ type pomProject struct {
 	} `xml:"profiles"`
 }
 
-// ExtractPackageCoordinate decodes one Maven POM and returns its normalized
-// lowercase "groupId:artifactId" project coordinate, falling back to
-// <parent><groupId> when top-level <groupId> is omitted. Returns "" on invalid
-// XML, missing coordinates, or unresolved property references.
-func ExtractPackageCoordinate(source []byte) string {
-	if len(source) == 0 {
-		return ""
-	}
-	var project pomProject
-	if err := xml.Unmarshal(source, &project); err != nil {
-		return ""
-	}
-	_, normalized, ok := extractProjectCoordinate(project, project.Properties.values())
-	if !ok {
-		return ""
-	}
-	return normalized
-}
-
 func extractProjectCoordinate(project pomProject, properties map[string]string) (string, string, bool) {
 	groupID := strings.TrimSpace(project.GroupID)
 	if groupID == "" {

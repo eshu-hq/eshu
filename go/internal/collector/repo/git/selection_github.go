@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/rest"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/gitlab"
 	"github.com/eshu-hq/eshu/go/internal/github/app"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -26,7 +26,7 @@ import (
 // Implementations must not fail the collector cycle: the result reports the
 // outcome, including store errors.
 type RepositorySelectionObserver interface {
-	Observe(ctx context.Context, request membership.Request) membership.Result
+	Observe(ctx context.Context, request repomembership.Request) repomembership.Result
 }
 
 // observeSelection hands the cycle's full pre-shard selection to the
@@ -63,10 +63,10 @@ func (s NativeRepositorySelector) observeSelection(
 // read uses. A repository whose identity or slug cannot be derived is skipped.
 // The explicit selector writes rows only for repositories that already have a
 // scope, so a configured repository that was never synced gets none.
-func explicitSelectionRequests(config RepoSyncConfig, repositoryIDs []string, observedAt time.Time) []membership.Request {
+func explicitSelectionRequests(config RepoSyncConfig, repositoryIDs []string, observedAt time.Time) []repomembership.Request {
 	type ownerSelection struct {
-		rules  []membership.Rule
-		listed []membership.ListedRepository
+		rules  []repomembership.Rule
+		listed []repomembership.ListedRepository
 	}
 	byOwner := make(map[string]*ownerSelection)
 	for _, repoID := range repositoryIDs {
@@ -81,20 +81,20 @@ func explicitSelectionRequests(config RepoSyncConfig, repositoryIDs []string, ob
 			group = &ownerSelection{}
 			byOwner[owner] = group
 		}
-		group.rules = append(group.rules, membership.Rule{Kind: "exact", Value: repoID})
-		group.listed = append(group.listed, membership.ListedRepository{ScopeID: scopeID, Slug: slug, State: membership.StateSelected})
+		group.rules = append(group.rules, repomembership.Rule{Kind: "exact", Value: repoID})
+		group.listed = append(group.listed, repomembership.ListedRepository{ScopeID: scopeID, Slug: slug, State: repomembership.StateSelected})
 	}
 	principal := selectionPrincipal(config)
-	requests := make([]membership.Request, 0, len(byOwner))
+	requests := make([]repomembership.Request, 0, len(byOwner))
 	for _, owner := range slices.Sorted(maps.Keys(byOwner)) {
 		group := byOwner[owner]
-		requests = append(requests, membership.Request{
-			Selector:       membership.NewExplicitSelector(config.SourceMode, owner, group.rules, principal),
+		requests = append(requests, repomembership.Request{
+			Selector:       repomembership.NewExplicitSelector(config.SourceMode, owner, group.rules, principal),
 			SourceMode:     config.SourceMode,
 			RepoShardCount: config.RepoShardCount,
 			Now:            observedAt,
 			LivenessWindow: config.SelectionLivenessWindow,
-			Listing:        membership.Listing{Complete: true, Repositories: group.listed},
+			Listing:        repomembership.Listing{Complete: true, Repositories: group.listed},
 		})
 	}
 	if n := len(requests); n > 0 {
@@ -110,7 +110,7 @@ func githubOrgSelectionRequest(
 	config RepoSyncConfig,
 	discovered RepositorySelection,
 	observedAt time.Time,
-) membership.Request {
+) repomembership.Request {
 	archived := make(map[string]struct{}, len(discovered.ArchivedRepositoryIDs))
 	for _, repoID := range discovered.ArchivedRepositoryIDs {
 		archived[repoID] = struct{}{}
@@ -119,33 +119,33 @@ func githubOrgSelectionRequest(
 	for _, repoID := range discovered.RuleExcludedRepositoryIDs {
 		ruleExcluded[repoID] = struct{}{}
 	}
-	listed := make([]membership.ListedRepository, 0, len(discovered.ListedRepositories))
+	listed := make([]repomembership.ListedRepository, 0, len(discovered.ListedRepositories))
 	for _, record := range discovered.ListedRepositories {
-		state := membership.StateSelected
+		state := repomembership.StateSelected
 		if _, ok := archived[record.RepoID]; ok {
-			state = membership.StateArchivedExcluded
+			state = repomembership.StateArchivedExcluded
 		} else if _, ok := ruleExcluded[record.RepoID]; ok {
-			state = membership.StateRuleExcluded
+			state = repomembership.StateRuleExcluded
 		}
-		listed = append(listed, membership.ListedRepository{
+		listed = append(listed, repomembership.ListedRepository{
 			ScopeID:  gitScopeIDForRepositoryID(config, record.RepoID),
 			Slug:     record.RepoID,
 			GitHubID: record.GitHubID,
 			State:    state,
 		})
 	}
-	rules := make([]membership.Rule, 0, len(config.RepositoryRules))
+	rules := make([]repomembership.Rule, 0, len(config.RepositoryRules))
 	for _, rule := range config.RepositoryRules {
-		rules = append(rules, membership.Rule{Kind: rule.Kind, Value: rule.Value})
+		rules = append(rules, repomembership.Rule{Kind: rule.Kind, Value: rule.Value})
 	}
-	return membership.Request{
-		Selector:       membership.NewGitHubOrgSelector(config.SourceMode, config.GithubOrg, rules, config.IncludeArchivedRepos, selectionPrincipal(config)),
+	return repomembership.Request{
+		Selector:       repomembership.NewGitHubOrgSelector(config.SourceMode, config.GithubOrg, rules, config.IncludeArchivedRepos, selectionPrincipal(config)),
 		SourceMode:     config.SourceMode,
 		RepoShardCount: config.RepoShardCount,
 		RepoLimit:      config.RepoLimit,
 		Now:            observedAt,
 		LivenessWindow: config.SelectionLivenessWindow,
-		Listing: membership.Listing{
+		Listing: repomembership.Listing{
 			Complete:     discovered.ListingComplete,
 			Repositories: listed,
 		},
@@ -162,7 +162,7 @@ func gitlabGroupSelectionRequest(
 	config RepoSyncConfig,
 	discovered RepositorySelection,
 	observedAt time.Time,
-) membership.Request {
+) repomembership.Request {
 	archived := make(map[string]struct{}, len(discovered.ArchivedRepositoryIDs))
 	for _, repoID := range discovered.ArchivedRepositoryIDs {
 		archived[repoID] = struct{}{}
@@ -171,37 +171,37 @@ func gitlabGroupSelectionRequest(
 	for _, repoID := range discovered.RuleExcludedRepositoryIDs {
 		ruleExcluded[repoID] = struct{}{}
 	}
-	listed := make([]membership.ListedRepository, 0, len(discovered.ListedRepositories))
+	listed := make([]repomembership.ListedRepository, 0, len(discovered.ListedRepositories))
 	for _, record := range discovered.ListedRepositories {
-		state := membership.StateSelected
+		state := repomembership.StateSelected
 		if _, ok := archived[record.RepoID]; ok {
-			state = membership.StateArchivedExcluded
+			state = repomembership.StateArchivedExcluded
 		} else if _, ok := ruleExcluded[record.RepoID]; ok {
-			state = membership.StateRuleExcluded
+			state = repomembership.StateRuleExcluded
 		}
 		scopeID, slug := gitScopeIdentityForRepositoryID(config, record.RepoID)
 		if slug == "" {
 			slug = record.RepoID
 		}
-		listed = append(listed, membership.ListedRepository{
+		listed = append(listed, repomembership.ListedRepository{
 			ScopeID:  scopeID,
 			Slug:     slug,
 			GitHubID: record.GitHubID,
 			State:    state,
 		})
 	}
-	rules := make([]membership.Rule, 0, len(config.RepositoryRules))
+	rules := make([]repomembership.Rule, 0, len(config.RepositoryRules))
 	for _, rule := range config.RepositoryRules {
-		rules = append(rules, membership.Rule{Kind: rule.Kind, Value: rule.Value})
+		rules = append(rules, repomembership.Rule{Kind: rule.Kind, Value: rule.Value})
 	}
-	return membership.Request{
-		Selector:       membership.NewGitLabGroupSelector(config.SourceMode, repoProviderHost(config, "gitlab"), discovered.GroupFullPath, rules, config.IncludeArchivedRepos, selectionPrincipal(config)),
+	return repomembership.Request{
+		Selector:       repomembership.NewGitLabGroupSelector(config.SourceMode, repoProviderHost(config, "gitlab"), discovered.GroupFullPath, rules, config.IncludeArchivedRepos, selectionPrincipal(config)),
 		SourceMode:     config.SourceMode,
 		RepoShardCount: config.RepoShardCount,
 		RepoLimit:      config.RepoLimit,
 		Now:            observedAt,
 		LivenessWindow: config.SelectionLivenessWindow,
-		Listing: membership.Listing{
+		Listing: repomembership.Listing{
 			Complete:     discovered.ListingComplete,
 			Repositories: listed,
 		},
@@ -213,13 +213,13 @@ func gitlabGroupSelectionRequest(
 // following resolveGitToken's choice: the GitHub App installation for
 // githubApp auth, otherwise the salted token hash of the configured token, or
 // blank (anonymous) when there is none. The token itself never leaves
-// membership.TokenPrincipal.
+// repomembership.TokenPrincipal.
 func selectionPrincipal(config RepoSyncConfig) string {
 	if strings.EqualFold(strings.TrimSpace(config.GitAuthMethod), "githubapp") {
-		return membership.GitHubAppPrincipal(config.GitHubAppID, config.GitHubAppInstallation)
+		return repomembership.GitHubAppPrincipal(config.GitHubAppID, config.GitHubAppInstallation)
 	}
 	if token := strings.TrimSpace(config.GitToken); token != "" {
-		return membership.TokenPrincipal(token)
+		return repomembership.TokenPrincipal(token)
 	}
 	return ""
 }

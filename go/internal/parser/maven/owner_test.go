@@ -6,6 +6,7 @@ package maven
 import (
 	"testing"
 
+	mavencontract "github.com/eshu-hq/eshu-sdk/parsercontract/manifest/maven"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 )
 
@@ -57,7 +58,7 @@ func TestParseEmitsManifestOwnerCoordinateDirectAndParentFallback(t *testing.T) 
 	if got, want := inheritedManifest["name"], "com.acme:shared-sdk"; got != want {
 		t.Fatalf("inherited name = %#v, want %q", got, want)
 	}
-	if got, want := ExtractPackageCoordinate([]byte(inheritedPOM)), "com.acme:shared-sdk"; got != want {
+	if got, want := mavencontract.ExtractPackageCoordinate([]byte(inheritedPOM)), "com.acme:shared-sdk"; got != want {
 		t.Fatalf("ExtractPackageCoordinate(inherited) = %q, want %q", got, want)
 	}
 }
@@ -90,7 +91,7 @@ func TestParseManifestOwnerFailsClosedOnUnresolvedOrMissingCoordinate(t *testing
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := ExtractPackageCoordinate([]byte(tc.body)); got != "" {
+			if got := mavencontract.ExtractPackageCoordinate([]byte(tc.body)); got != "" {
 				t.Fatalf("ExtractPackageCoordinate() = %q, want empty", got)
 			}
 		})

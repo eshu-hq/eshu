@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/content"
-	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
 )
 
 // fingerprintReapEquivalenceCases seed one repository each and then make some

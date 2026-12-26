@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/parser/parsertest"
 )
@@ -44,4 +45,11 @@ class Worker {
 
 	call := parsertest.AssertBucketItemByFieldValue(t, got, "function_calls", "full_name", "$service.info")
 	parsertest.AssertStringFieldValue(t, call, "inferred_obj_type", "Service")
+	rawStats, ok := got[fpcontract.StatsKey].(map[string]any)
+	if !ok {
+		t.Fatalf("payload[%q] = %T, want map[string]any", fpcontract.StatsKey, got[fpcontract.StatsKey])
+	}
+	if stats := fpcontract.StatsFromMap(rawStats); stats.BelowFloor != 2 {
+		t.Fatalf("StatsFromMap() = %+v, want BelowFloor=2", stats)
+	}
 }

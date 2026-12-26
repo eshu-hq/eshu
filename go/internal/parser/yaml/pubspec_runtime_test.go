@@ -21,6 +21,9 @@ func TestPubspecEnvironmentSDKRuntimeEvidence(t *testing.T) {
 	if got.SourceKind != "dart_pubspec_environment_sdk" || got.Runtime != "dart" || got.Value != ">=3.0.0 <4.0.0" || got.Line != 3 {
 		t.Fatalf("value = %+v", got)
 	}
+	if _, hasAnsible := payload["ansible_runtime_evidence"]; hasAnsible {
+		t.Fatalf("pubspec.yaml must be excluded from Ansible extraction via parsercontract/pathrule: %#v", payload["ansible_runtime_evidence"])
+	}
 }
 
 func TestPubspecRuntimeEvidenceAbsentStaysEmpty(t *testing.T) {

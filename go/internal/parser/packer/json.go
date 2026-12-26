@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+
+	"github.com/eshu-hq/eshu-sdk/parsercontract/lineending"
 )
 
 var legacySecretFieldPattern = regexp.MustCompile(`(?i)\{\{\s*(?:vault|env|ssm|(?:aws_)?secretsmanager)\b`)
@@ -23,7 +25,7 @@ func ParseJSON(path string, document map[string]any, source []byte) Result {
 		return Result{RuntimeEvidence: ev}
 	}
 
-	lf := strings.ReplaceAll(string(shared.NormalizeLineEndings(source)), "\r\n", "\n")
+	lf := strings.ReplaceAll(string(lineending.NormalizeLineEndings(source)), "\r\n", "\n")
 	lines := strings.Split(lf, "\n")
 	secEmitter := newSecretRefEmitter(sourceFormatPackerJSON, "json")
 	rtEmitter := newRuntimeDepEmitter("json", &ev)

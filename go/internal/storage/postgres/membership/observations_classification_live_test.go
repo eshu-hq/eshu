@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
 )
 
@@ -30,31 +30,31 @@ import (
 func TestObservationStoreClassificationLive(t *testing.T) {
 	ctx, sqlDB, store := openLiveStore(t)
 
-	selector := membership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, testPrincipal)
+	selector := repomembership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, testPrincipal)
 	cycle := evaluatedAt
-	if err := store.UpsertObservations(ctx, membership.Batch{
+	if err := store.UpsertObservations(ctx, repomembership.Batch{
 		Selector: selector, EvaluatedAt: cycle, LivenessWindow: testWindow,
-		Rows: []membership.Row{
-			{ScopeID: "scope:class-a", State: membership.StateSelected, GitHubRepoID: 11},
-			{ScopeID: "scope:class-b", State: membership.StateNotListed, GitHubRepoID: 12},
-			{ScopeID: "scope:class-c", State: membership.StateNotListed, GitHubRepoID: 13},
+		Rows: []repomembership.Row{
+			{ScopeID: "scope:class-a", State: repomembership.StateSelected, GitHubRepoID: 11},
+			{ScopeID: "scope:class-b", State: repomembership.StateNotListed, GitHubRepoID: 12},
+			{ScopeID: "scope:class-c", State: repomembership.StateNotListed, GitHubRepoID: 13},
 		},
 	}); err != nil {
 		t.Fatalf("UpsertObservations() error = %v", err)
 	}
 	probedAt := cycle.Add(time.Hour)
-	if err := store.UpsertClassifications(ctx, selector.ID, []membership.ClassificationRow{
-		{ScopeID: "scope:class-b", Classification: membership.UpstreamTransferred, SuccessorSlug: "archive/b"},
-		{ScopeID: "scope:class-c", Classification: membership.UpstreamRenamed, SuccessorSlug: "acme/c-v2"},
+	if err := store.UpsertClassifications(ctx, selector.ID, []repomembership.ClassificationRow{
+		{ScopeID: "scope:class-b", Classification: repomembership.UpstreamTransferred, SuccessorSlug: "archive/b"},
+		{ScopeID: "scope:class-c", Classification: repomembership.UpstreamRenamed, SuccessorSlug: "acme/c-v2"},
 	}, probedAt); err != nil {
 		t.Fatalf("UpsertClassifications() error = %v", err)
 	}
 	byScope := observationsByScope(t, ctx, store, selector.ID)
-	if got := byScope["scope:class-b"]; got.Classification != membership.UpstreamTransferred ||
+	if got := byScope["scope:class-b"]; got.Classification != repomembership.UpstreamTransferred ||
 		got.SuccessorSlug != "archive/b" || !got.ClassifiedAt.Equal(probedAt.UTC()) {
 		t.Fatalf("class-b = %+v, want transferred/archive/b at %v", got, probedAt.UTC())
 	}
-	if got := byScope["scope:class-c"]; got.Classification != membership.UpstreamRenamed ||
+	if got := byScope["scope:class-c"]; got.Classification != repomembership.UpstreamRenamed ||
 		got.SuccessorSlug != "acme/c-v2" || !got.ClassifiedAt.Equal(probedAt.UTC()) {
 		t.Fatalf("class-c = %+v, want renamed/acme/c-v2 at %v", got, probedAt.UTC())
 	}
@@ -62,22 +62,22 @@ func TestObservationStoreClassificationLive(t *testing.T) {
 		t.Fatalf("class-a = %+v, want no verdict on a selected row", got)
 	}
 
-	if err := store.UpsertClassifications(ctx, selector.ID, []membership.ClassificationRow{
-		{ScopeID: "scope:class-b", Classification: membership.UpstreamRenamed, SuccessorSlug: "acme/b-v2"},
+	if err := store.UpsertClassifications(ctx, selector.ID, []repomembership.ClassificationRow{
+		{ScopeID: "scope:class-b", Classification: repomembership.UpstreamRenamed, SuccessorSlug: "acme/b-v2"},
 	}, cycle); err != nil {
 		t.Fatalf("UpsertClassifications(stale) error = %v", err)
 	}
-	if got := observationsByScope(t, ctx, store, selector.ID)["scope:class-b"]; got.Classification != membership.UpstreamTransferred {
+	if got := observationsByScope(t, ctx, store, selector.ID)["scope:class-b"]; got.Classification != repomembership.UpstreamTransferred {
 		t.Fatalf("class-b after stale probe = %+v, want the newer transferred verdict kept", got)
 	}
 
 	relistAt := probedAt.Add(time.Hour)
-	if err := store.UpsertObservations(ctx, membership.Batch{
+	if err := store.UpsertObservations(ctx, repomembership.Batch{
 		Selector: selector, EvaluatedAt: relistAt, LivenessWindow: testWindow,
-		Rows: []membership.Row{
-			{ScopeID: "scope:class-a", State: membership.StateSelected, GitHubRepoID: 11},
-			{ScopeID: "scope:class-b", State: membership.StateSelected, GitHubRepoID: 12},
-			{ScopeID: "scope:class-c", State: membership.StateNotListed, GitHubRepoID: 13},
+		Rows: []repomembership.Row{
+			{ScopeID: "scope:class-a", State: repomembership.StateSelected, GitHubRepoID: 11},
+			{ScopeID: "scope:class-b", State: repomembership.StateSelected, GitHubRepoID: 12},
+			{ScopeID: "scope:class-c", State: repomembership.StateNotListed, GitHubRepoID: 13},
 		},
 	}); err != nil {
 		t.Fatalf("UpsertObservations(relist) error = %v", err)
@@ -86,7 +86,7 @@ func TestObservationStoreClassificationLive(t *testing.T) {
 	if got := byScope["scope:class-b"]; got.Classification != "" || got.SuccessorSlug != "" || !got.ClassifiedAt.IsZero() {
 		t.Fatalf("class-b after relist = %+v, want the verdict cleared", got)
 	}
-	if got := byScope["scope:class-c"]; got.Classification != membership.UpstreamRenamed {
+	if got := byScope["scope:class-c"]; got.Classification != repomembership.UpstreamRenamed {
 		t.Fatalf("class-c after relist cycle = %+v, want the verdict carried on the still-unlisted row", got)
 	}
 
@@ -105,13 +105,13 @@ INSERT INTO repository_selection_observations (
 	}
 }
 
-func observationsByScope(t *testing.T, ctx context.Context, store membershipstore.ObservationStore, selectorID string) map[string]membership.Observation {
+func observationsByScope(t *testing.T, ctx context.Context, store membershipstore.ObservationStore, selectorID string) map[string]repomembership.Observation {
 	t.Helper()
 	observations, err := store.Observations(ctx, selectorID)
 	if err != nil {
 		t.Fatalf("Observations() error = %v", err)
 	}
-	byScope := make(map[string]membership.Observation, len(observations))
+	byScope := make(map[string]repomembership.Observation, len(observations))
 	for _, observation := range observations {
 		byScope[observation.ScopeID] = observation
 	}

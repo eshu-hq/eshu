@@ -5,7 +5,13 @@ feeding the code-divergence report (epic #6833).
 
 ## Contract
 
-`FingerprintBody(lang, body, src) (*Result, error)` walks the leaf nodes of
+The pure-Go wire codec, entity metadata keys, `Stats` aggregation, `Result`
+type, and token-level hashing/MinHash/LSH math live in
+`github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint`. This package owns
+tree-sitter leaf extraction, language tables, `FingerprintBody`,
+`FingerprintBodies`, `Attach`, and `AttachBodies`.
+
+`FingerprintBody(lang, body, src) *fpcontract.Result` walks the leaf nodes of
 one function body and returns:
 
 - `Exact`: sha256 over the `kind+text` leaf stream, comments excluded.

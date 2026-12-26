@@ -62,8 +62,8 @@ satisfied by.
 
 ## Dependencies
 
-`internal/facts` (`Envelope`), `internal/parser/interproc` (`Source`,
-`Port`, `Slot`), `internal/parser/summary` (aliased `parsed` — `FunctionID`,
+`internal/facts` (`Envelope`), `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc` (`Source`,
+`Port`, `Slot`), `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary` (aliased `parsed` — `FunctionID`,
 `Effects`, `Snapshot`, `Store`, `ParamSink`, `CallArgFlow`; the alias exists
 because this package's own name is also `summary`),
 `internal/reducer/code/value` (unaliased —

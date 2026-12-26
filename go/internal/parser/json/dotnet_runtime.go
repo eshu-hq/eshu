@@ -7,6 +7,8 @@ import (
 	stdjson "encoding/json"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+
+	"github.com/eshu-hq/eshu-sdk/parsercontract/lineending"
 )
 
 func dotNetGlobalRuntimeEvidence(document map[string]any, normalized []byte, index *newlineIndex, original []byte) shared.DotNetRuntimeEvidence {
@@ -43,7 +45,7 @@ func ExtractDotNetGlobalEvidence(source []byte) shared.DotNetRuntimeEvidence {
 	if evidence.State == "over_cap" {
 		return evidence
 	}
-	normalizedSource := shared.NormalizeLineEndings(source)
+	normalizedSource := lineending.NormalizeLineEndings(source)
 	normalized, translate := normalizeJSONSource(normalizedSource, "global.json")
 	var document map[string]any
 	if err := stdjson.Unmarshal([]byte(normalized), &document); err != nil {

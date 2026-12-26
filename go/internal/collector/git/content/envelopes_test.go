@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 )
 
 // TestFileFactEnvelopeCollapsesFingerprintWallClock pins the durability

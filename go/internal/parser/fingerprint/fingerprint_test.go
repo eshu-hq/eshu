@@ -14,6 +14,8 @@ import (
 	tree_sitter_javascript "github.com/tree-sitter/tree-sitter-javascript/bindings/go"
 	tree_sitter_python "github.com/tree-sitter/tree-sitter-python/bindings/go"
 	tree_sitter_typescript "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
+
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 )
 
 func parseOne(t *testing.T, loader func() unsafe.Pointer, src string) (*tree_sitter.Node, []byte) {
@@ -120,7 +122,7 @@ func TestGoIgnoresCommentsAndRenamesPositionally(t *testing.T) {
 		"\tp5 := 105\n\tp6 := 106\n\tp7 := 107\n\tp8 := 108\n" +
 		"\tp9 := 109\n\tp10 := 110\n\tp11 := 111\n\tp12 := 112\n" +
 		"\tp13 := 113\n\tp14 := 114\n\tp15 := 115\n\tp16 := 116\n"
-	mk := func(body string) Result {
+	mk := func(body string) fpcontract.Result {
 		root, src := parseOne(t, tree_sitter_go.Language, "package p\nfunc f() int {\n"+body+pad+"\n}\n")
 		r := FingerprintBody("go", firstFuncBody(t, root, "function_declaration"), src)
 		return *r
@@ -248,8 +250,8 @@ func TestEmptyBodyIsStable(t *testing.T) {
 func TestBelowFloorSkipsSketchAndBands(t *testing.T) {
 	root, src := parseOne(t, tree_sitter_go.Language, "package p\nfunc f() int {\n\treturn 1\n}\n")
 	got := FingerprintBody("go", firstFuncBody(t, root, "function_declaration"), src)
-	if got.TokenCount == 0 || got.TokenCount >= MinTokenCount {
-		t.Fatalf("fixture must stay below the %d-token floor, got %d tokens", MinTokenCount, got.TokenCount)
+	if got.TokenCount == 0 || got.TokenCount >= fpcontract.MinTokenCount {
+		t.Fatalf("fixture must stay below the %d-token floor, got %d tokens", fpcontract.MinTokenCount, got.TokenCount)
 	}
 	if got.Exact == "" {
 		t.Fatal("below-floor result must still carry the exact hash")

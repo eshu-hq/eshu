@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	composercontract "github.com/eshu-hq/eshu-sdk/parsercontract/manifest/composer"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
 	"github.com/eshu-hq/eshu/go/internal/parser/javascript/project"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 )
@@ -38,25 +40,6 @@ type manifest struct {
 // bounded process-global cache the JavaScript adapter uses for package.json.
 var manifestCache = project.NewScopeCache[manifest]()
 
-// ManifestName returns the "name" of a composer.json document when it is a
-// string in the composer package-name grammar, and "" otherwise (invalid JSON,
-// a non-object document, a missing, non-string, or malformed name). It is the
-// one name rule both the parser's package_id stamp and the definition loader's
-// producer anchor apply, so the two cannot disagree.
-func ManifestName(content []byte) string {
-	var document struct {
-		Name any `json:"name"`
-	}
-	if err := json.Unmarshal(content, &document); err != nil {
-		return ""
-	}
-	name, _ := document.Name.(string)
-	if !ValidPackageName(name) {
-		return ""
-	}
-	return name
-}
-
 // parseManifest reads the name, the producer psr-4 map, and the own prefixes
 // of a composer.json document. Producer mappings come from autoload.psr-4
 // only: autoload-dev is loaded for the root package alone, so no consumer can
@@ -79,7 +62,7 @@ func parseManifest(content []byte) manifest {
 	if err := json.Unmarshal(content, &document); err != nil {
 		return manifest{}
 	}
-	parsed := manifest{name: ManifestName(content)}
+	parsed := manifest{name: composercontract.ManifestName(content)}
 	for _, section := range []autoload{document.Autoload, document.AutoloadDev} {
 		for _, keys := range []map[string]any{section.PSR4, section.PSR0} {
 			for rawPrefix := range keys {
@@ -205,5 +188,5 @@ func underVendor(repoRoot string, path string) bool {
 // producer anchor applies to a stored manifest path.
 func manifestInFixtureDir(repoRoot string, dir string) bool {
 	relative, ok := project.RelativeSlashPath(repoRoot, filepath.Join(dir, "composer.json"))
-	return ok && InFixtureDir(relative)
+	return ok && pathrule.InFixtureDir(relative)
 }

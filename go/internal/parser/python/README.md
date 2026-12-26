@@ -73,7 +73,7 @@ The godoc contract is in doc.go.
 The package imports the shared parser helper package for Options, BasePayload,
 ReadSource, WalkNamed, node text helpers, and bucket helpers. The value-flow
 emission (`cfg_emit.go`) imports the `python/pydataflow` lowering, the shared
-`internal/parser/dataflowemit` renderer, and the `internal/parser/cfg`/`taint`
+`internal/parser/dataflowemit` renderer, and the `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg`/`taint`
 engines. It imports the YAML parser child package only to decode SAM and
 serverless config candidates when marking Python Lambda handlers.
 

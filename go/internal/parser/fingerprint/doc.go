@@ -19,4 +19,10 @@
 // FingerprintBodies hashes the concatenated leaf stream of several body
 // nodes in order, so a multi-equation function fingerprints as one unit
 // (issue #6865); a single body hashes exactly as FingerprintBody.
+//
+// The pure-Go wire codec, entity metadata keys, Stats aggregation, Result
+// type, and token-level hashing/MinHash/LSH math live in
+// github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint; this package owns
+// only tree-sitter leaf extraction, language tables, FingerprintBody(ies),
+// and Attach/AttachBodies.
 package fingerprint

@@ -3,7 +3,7 @@
 
 package pydataflow
 
-import "github.com/eshu-hq/eshu/go/internal/parser/cfg"
+import "github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg"
 
 // lineIndex maps source lines to CFG statement IDs so tree-sitter nodes can be
 // matched to the statements the lowering produced. Resolution is by source line,

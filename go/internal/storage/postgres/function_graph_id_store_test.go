@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/summary"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
 )
 
 // TestFunctionGraphIDSchemaIndexesUID proves program-input loaders can join

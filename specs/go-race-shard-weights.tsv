@@ -18,7 +18,6 @@ github.com/eshu-hq/eshu/go/internal/collector/repo/git	95.84
 github.com/eshu-hq/eshu/go/cmd/golden-corpus-gate	95.72
 github.com/eshu-hq/eshu/go/internal/graph	93.05
 github.com/eshu-hq/eshu/go/internal/cigates	90.95
-github.com/eshu-hq/eshu/go/internal/parser/shared/toml/nesting	85.95
 github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog	69.12
 github.com/eshu-hq/eshu/go/internal/storage/cypher	68.84
 github.com/eshu-hq/eshu/go/internal/storage/postgres/config/artifacts	55.33

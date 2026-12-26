@@ -11,6 +11,8 @@ import (
 	hclv2 "github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclparse"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+
+	packercontract "github.com/eshu-hq/eshu-sdk/parsercontract/packer"
 )
 
 func TestPackerShellCommentAndTemplateInjectionNeverLeaksSecretsOrJunk(t *testing.T) {
@@ -297,14 +299,14 @@ func TestPackerIsJSONDocumentRejectsNonPackerPipelineJSON(t *testing.T) {
 		"builders":     []any{map[string]any{"type": "custom-ci-builder"}},
 		"provisioners": []any{map[string]any{"name": "step1"}},
 	}
-	if IsJSONDocument("config/pipeline.json", nonPackerDoc) {
+	if packercontract.IsJSONDocument("config/pipeline.json", nonPackerDoc) {
 		t.Fatal("IsJSONDocument(config/pipeline.json) = true, want false for non-Packer builders/provisioners")
 	}
 	legacyPackerDoc := map[string]any{
 		"builders":     []any{map[string]any{"type": "amazon-ebs"}},
 		"provisioners": []any{map[string]any{"type": "shell", "inline": []any{"echo ok"}}},
 	}
-	if !IsJSONDocument("ami/web-image.json", legacyPackerDoc) {
+	if !packercontract.IsJSONDocument("ami/web-image.json", legacyPackerDoc) {
 		t.Fatal("IsJSONDocument(ami/web-image.json) = false, want true for legacy Packer JSON")
 	}
 }

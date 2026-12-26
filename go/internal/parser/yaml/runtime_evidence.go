@@ -10,6 +10,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	"github.com/eshu-hq/eshu/go/internal/parser/yaml/ansible"
 	yamlv3 "gopkg.in/yaml.v3"
+
+	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
 )
 
 // isStackFile reports whether filename is a Stack manifest. Stack reads only
@@ -146,7 +148,7 @@ func decodeYAMLDocuments(
 	source, original []byte,
 	options Options,
 ) ([]any, []*yamlv3.Node, map[string]any, bool, error) {
-	excluded := ansible.IsExcludedYAMLPath(path)
+	excluded := pathrule.IsExcludedYAMLPath(path)
 	hasTemplating := hasYAMLTemplating(source)
 	hasTab := bytes.IndexByte(source, '\t') >= 0
 	sanitizedOnFirstPass := excluded && hasTemplating

@@ -159,12 +159,12 @@ source when Cargo provides a parenthesized source qualifier. Unsupported or
 ambiguous Cargo dependency shapes are skipped instead of guessed.
 
 Every Cargo decode goes through `decodeCargoTOML`, which runs the shared
-`internal/parser/shared/toml/nesting` guard at depth 64 (`cargoMaxNesting`)
+`github.com/eshu-hq/eshu-sdk/parsercontract/toml/bounds` guard at depth 64 (`cargoMaxNesting`)
 before `toml.Unmarshal`. go-toml v2.3.1 has no depth bound: about 885,000
 nested `[`, 483,000 inline tables, or a million dotted-key segments overflow
 the goroutine stack and kill the process (#8985). A too-deep `Cargo.toml` or
-`Cargo.lock` returns an error wrapping `nesting.ErrTooDeep` (or
-`nesting.ErrUnterminatedString`), so the collector skips that one file and
+`Cargo.lock` returns an error wrapping `bounds.ErrTooDeep` (or
+`bounds.ErrUnterminatedString`), so the collector skips that one file and
 keeps indexing the repository. A too-deep ancestor workspace manifest is
 skipped like any other unreadable one, and the member still parses. Real
 Cargo files nest about four levels.
@@ -172,7 +172,7 @@ Cargo files nest about four levels.
 The same call bounds the decoder's quadratic key lookup (#8991): go-toml
 scans a linked list per table, so 100,000 keys in one `[dependencies]` table
 took 18.5 s. `cargoMaxKeyWork` (25,000,000) caps the tracker's key-lookup
-steps, and a file over it returns an error wrapping `nesting.ErrTooManyKeys`.
+steps, and a file over it returns an error wrapping `bounds.ErrTooManyKeys`.
 Of 290 real `Cargo.toml` and `Cargo.lock` files the largest work total is
 16,919 and the widest table has 45 keys, so the limit leaves a factor of
 about 1,480; it admits one table of 7,069 keys and a 50,000-package lockfile.

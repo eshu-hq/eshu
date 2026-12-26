@@ -11,16 +11,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 )
 
 type recordingSelectionObserver struct {
-	requests []membership.Request
+	requests []repomembership.Request
 }
 
-func (o *recordingSelectionObserver) Observe(_ context.Context, request membership.Request) membership.Result {
+func (o *recordingSelectionObserver) Observe(_ context.Context, request repomembership.Request) repomembership.Result {
 	o.requests = append(o.requests, request)
-	return membership.Result{Outcome: membership.OutcomeEvaluated}
+	return repomembership.Result{Outcome: repomembership.OutcomeEvaluated}
 }
 
 func githubOrgObservationSelector(t *testing.T, shardCount, shardIndex int, observer RepositorySelectionObserver) NativeRepositorySelector {
@@ -73,15 +73,15 @@ func TestNativeRepositorySelectorObservesTheFullListingOnShardZero(t *testing.T)
 	if !request.Listing.Complete || request.RepoShardCount != 3 || request.RepoLimit != 4000 || request.SourceMode != "githubOrg" || !request.SweepExpired {
 		t.Fatalf("request = %+v, want complete listing, 3 shards, repo limit 4000, githubOrg, and the cycle's one sweep", request)
 	}
-	wantSelector := membership.NewGitHubOrgSelector("githubOrg", "acme", []membership.Rule{{Kind: "regex", Value: "^acme/(api|old)"}}, false, "anonymous")
+	wantSelector := repomembership.NewGitHubOrgSelector("githubOrg", "acme", []repomembership.Rule{{Kind: "regex", Value: "^acme/(api|old)"}}, false, "anonymous")
 	if request.Selector != wantSelector {
 		t.Fatalf("selector = %+v, want %+v", request.Selector, wantSelector)
 	}
-	want := map[string]membership.State{
-		"acme/api":     membership.StateSelected,
-		"acme/api-two": membership.StateSelected,
-		"acme/web":     membership.StateRuleExcluded,
-		"acme/old":     membership.StateArchivedExcluded,
+	want := map[string]repomembership.State{
+		"acme/api":     repomembership.StateSelected,
+		"acme/api-two": repomembership.StateSelected,
+		"acme/web":     repomembership.StateRuleExcluded,
+		"acme/old":     repomembership.StateArchivedExcluded,
 	}
 	if got := len(request.Listing.Repositories); got != len(want) {
 		t.Fatalf("listed = %d, want the full pre-shard listing of %d", got, len(want))
@@ -131,8 +131,8 @@ func TestSelectorNormalizesExactRulesLikeMatching(t *testing.T) {
 	t.Parallel()
 
 	for _, raw := range []string{"acme/web", " /acme//web/ ", `acme\web`, "./acme/./web", "acme/../web", "Acme/Web", "", "  ", "/"} {
-		got := membership.NewGitHubOrgSelector("githubOrg", "acme", []membership.Rule{{Kind: "exact", Value: raw}}, false, "")
-		want := membership.NewGitHubOrgSelector("githubOrg", "acme", []membership.Rule{{Kind: "exact", Value: normalizeRepositoryID(raw)}}, false, "")
+		got := repomembership.NewGitHubOrgSelector("githubOrg", "acme", []repomembership.Rule{{Kind: "exact", Value: raw}}, false, "")
+		want := repomembership.NewGitHubOrgSelector("githubOrg", "acme", []repomembership.Rule{{Kind: "exact", Value: normalizeRepositoryID(raw)}}, false, "")
 		if got.ID != want.ID {
 			t.Fatalf("exact rule %q hashes to %s, want %s (the collector-normalized value)", raw, got.ID, want.ID)
 		}
@@ -154,34 +154,34 @@ func TestWebhookTriggerSelectorCarriesNoSelectionObserver(t *testing.T) {
 
 type failingSelectionStore struct{}
 
-func (failingSelectionStore) KnownScopes(context.Context, membership.Partition) ([]membership.KnownScope, error) {
+func (failingSelectionStore) KnownScopes(context.Context, repomembership.Partition) ([]repomembership.KnownScope, error) {
 	return nil, errors.New("postgres unavailable")
 }
 
-func (failingSelectionStore) Observations(context.Context, string) ([]membership.Observation, error) {
+func (failingSelectionStore) Observations(context.Context, string) ([]repomembership.Observation, error) {
 	return nil, errors.New("postgres unavailable")
 }
 
-func (failingSelectionStore) UpsertObservations(context.Context, membership.Batch) error {
+func (failingSelectionStore) UpsertObservations(context.Context, repomembership.Batch) error {
 	return errors.New("postgres unavailable")
 }
 
-func (failingSelectionStore) DeleteExpiredObservations(context.Context, time.Time, time.Duration) (membership.SweepCounts, error) {
-	return membership.SweepCounts{}, errors.New("postgres unavailable")
+func (failingSelectionStore) DeleteExpiredObservations(context.Context, time.Time, time.Duration) (repomembership.SweepCounts, error) {
+	return repomembership.SweepCounts{}, errors.New("postgres unavailable")
 }
 
-func (failingSelectionStore) UpsertSelectorCycle(context.Context, membership.Selector, time.Time, time.Duration) error {
+func (failingSelectionStore) UpsertSelectorCycle(context.Context, repomembership.Selector, time.Time, time.Duration) error {
 	return errors.New("postgres unavailable")
 }
 
-func (failingSelectionStore) UpsertClassifications(context.Context, string, []membership.ClassificationRow, time.Time) error {
+func (failingSelectionStore) UpsertClassifications(context.Context, string, []repomembership.ClassificationRow, time.Time) error {
 	return errors.New("postgres unavailable")
 }
 
 func TestNativeRepositorySelectorSelectionStoreErrorDoesNotFailTheCycle(t *testing.T) {
 	t.Parallel()
 
-	selector := githubOrgObservationSelector(t, 1, 0, membership.Observer{Store: failingSelectionStore{}})
+	selector := githubOrgObservationSelector(t, 1, 0, repomembership.Observer{Store: failingSelectionStore{}})
 	discover := selector.DiscoverSelection
 	selector.DiscoverSelection = func(ctx context.Context, config RepoSyncConfig, token string) (RepositorySelection, error) {
 		discovered, err := discover(ctx, config, token)

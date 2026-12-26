@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
@@ -40,8 +41,8 @@ func Parse(
 	// Fingerprint state for the #6833 code-divergence report (exact-only
 	// tier): error graphs are excluded per the #6834 verdict, and per-file
 	// outcomes accumulate for collector-side telemetry via
-	// payload[fingerprint.StatsKey].
-	fpStats := &fingerprint.Stats{}
+	// payload[fpcontract.StatsKey].
+	fpStats := &fpcontract.Stats{}
 	fpHasError := root.HasError()
 	// benchmarkFunctionNames must be known before the main walk below assigns
 	// dead_code_root_kinds: a criterion_group! invocation can name a benchmark
@@ -107,7 +108,7 @@ func Parse(
 		"impl_blocks",
 	)
 	payload["framework_semantics"] = buildRustFrameworkSemantics(payload, axumCallCandidates)
-	payload[fingerprint.StatsKey] = fpStats.Map()
+	payload[fpcontract.StatsKey] = fpStats.Map()
 
 	return payload, nil
 }
@@ -203,7 +204,7 @@ func appendRustFunction(
 	options shared.Options,
 	benchmarkFunctionNames map[string]struct{},
 	fpHasError bool,
-	fpStats *fingerprint.Stats,
+	fpStats *fpcontract.Stats,
 ) {
 	nameNode := firstNamedDescendant(node, "identifier")
 	name := shared.NodeText(nameNode, source)

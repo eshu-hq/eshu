@@ -10,10 +10,10 @@ import (
 	"path"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/maven"
-	"github.com/eshu-hq/eshu/go/internal/parser/php/composer"
-	"github.com/eshu-hq/eshu/go/internal/parser/pythondep"
-	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/manifest/composer"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/manifest/maven"
+	pymanifest "github.com/eshu-hq/eshu-sdk/parsercontract/manifest/python"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
 )
 
 // InTreePackageManifestsQuery reads every active, generation-tagged in-tree
@@ -36,7 +36,7 @@ WITH manifest AS MATERIALIZED (
     )
       AND relative_path !~* '(^|/)node_modules[^/]*/'
       AND relative_path !~ '(^|/)vendor/'
-      AND relative_path !~ '` + shared.FixtureDirPattern + `'
+      AND relative_path !~ '` + pathrule.FixtureDirPattern + `'
 ),
 tagged AS (
     SELECT manifest.repo_id, manifest.relative_path, manifest.content,
@@ -133,7 +133,7 @@ func extractInTreeManifestOwner(relativePath, content string) (string, string) {
 		}
 		return "composer", name
 	case "pyproject.toml":
-		name := pythondep.ExtractPyProjectPackageName([]byte(content))
+		name := pymanifest.ExtractPyProjectPackageName([]byte(content))
 		if name == "" {
 			return "", ""
 		}

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/pythondep"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
@@ -50,8 +51,8 @@ func Parse(
 	}
 	// Fingerprint state for the #6833 code-divergence report: error graphs
 	// are excluded per the #6834 verdict, and per-file outcomes accumulate
-	// for collector-side telemetry via payload[fingerprint.StatsKey].
-	fpStats := &fingerprint.Stats{}
+	// for collector-side telemetry via payload[fpcontract.StatsKey].
+	fpStats := &fpcontract.Stats{}
 	fpHasError := root.HasError()
 	payload["embedded_shell_commands"] = embeddedShellCommandPayloads(root, source)
 	scope := options.NormalizedVariableScope()
@@ -252,7 +253,7 @@ func Parse(
 	})
 
 	sortNamedBucket(payload, "functions")
-	payload[fingerprint.StatsKey] = fpStats.Map()
+	payload[fpcontract.StatsKey] = fpStats.Map()
 	sortNamedBucket(payload, "classes")
 	sortNamedBucket(payload, "modules")
 	sortNamedBucket(payload, "variables")

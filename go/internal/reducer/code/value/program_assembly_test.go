@@ -6,8 +6,8 @@ package value
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/interproc"
-	"github.com/eshu-hq/eshu/go/internal/parser/summary"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
 )
 
 func TestBuildValueFlowProgramFiltersSummaryCallFlowsThroughActiveCalls(t *testing.T) {

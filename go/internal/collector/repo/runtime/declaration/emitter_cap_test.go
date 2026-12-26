@@ -52,6 +52,19 @@ func TestEmitDropsAFileOverTheTokenCap(t *testing.T) {
 	}
 }
 
+func TestClassifyPathPackerHCLViaParserContract(t *testing.T) {
+	t.Parallel()
+
+	for _, path := range []string{"packer/app.pkr.hcl", "packer/prod.pkrvars.hcl", "packer/web.pkr.json"} {
+		if got := ClassifyPath(path); got != FileManifest {
+			t.Errorf("ClassifyPath(%q) = %v, want FileManifest", path, got)
+		}
+	}
+	if got := ClassifyPath("notes/packer.txt"); got != FileNotAdmitted {
+		t.Errorf("ClassifyPath(notes/packer.txt) = %v, want FileNotAdmitted", got)
+	}
+}
+
 // TestEmitDecodesInvalidUTF8ToTheReplacementRune pins a documented behaviour:
 // the payload is JSON, which cannot carry an invalid byte, so an invalid UTF-8
 // byte in a pin file reaches raw_spec as U+FFFD. raw_spec is verbatim only for

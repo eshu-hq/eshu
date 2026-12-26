@@ -6,7 +6,7 @@ package jsdataflow
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/taint"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint"
 )
 
 // TestLowerFieldWriteDefinesAccessPath proves a member-expression assignment

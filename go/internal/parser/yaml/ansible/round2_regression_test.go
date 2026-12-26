@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
 )
 
 func TestAnsibleLookupKeyValueOptionSecretRedaction(t *testing.T) {
@@ -239,7 +241,7 @@ func TestAnsibleExcludesNodeLockfilesAndYarnrc(t *testing.T) {
 		if IsAnsiblePath(path) {
 			t.Errorf("IsAnsiblePath(%q) = true, want false", path)
 		}
-		if !IsExcludedYAMLPath(path) {
+		if !pathrule.IsExcludedYAMLPath(path) {
 			t.Errorf("IsExcludedYAMLPath(%q) = false, want true", path)
 		}
 		res := Extract(path, []byte("- hosts: all\n  vars:\n    python_version: \"3.11.7\"\n"))

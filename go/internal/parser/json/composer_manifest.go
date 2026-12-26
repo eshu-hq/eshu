@@ -6,7 +6,7 @@ package json
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/php/composer"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/manifest/composer"
 )
 
 func attachPackageManifestMetadata(payload map[string]any, filename string, document map[string]any) {

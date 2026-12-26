@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
 	producerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/producers"
 )
 
@@ -91,10 +91,10 @@ func TestFixtureDirPatternAgreesBetweenPostgresAndGo(t *testing.T) {
 		"packages/tests", "packages/testsx/package.json", "xtests/package.json",
 	} {
 		var inFixtureSQL bool
-		if err := database.QueryRowContext(ctx, `SELECT $1::text ~ $2::text`, path, shared.FixtureDirPattern).Scan(&inFixtureSQL); err != nil {
+		if err := database.QueryRowContext(ctx, `SELECT $1::text ~ $2::text`, path, pathrule.FixtureDirPattern).Scan(&inFixtureSQL); err != nil {
 			t.Fatalf("evaluate pattern for %q: %v", path, err)
 		}
-		if got := shared.InFixtureDir(path); got != inFixtureSQL {
+		if got := pathrule.InFixtureDir(path); got != inFixtureSQL {
 			t.Errorf("path %q: Go InFixtureDir = %t, PostgreSQL ~ = %t", path, got, inFixtureSQL)
 		}
 	}

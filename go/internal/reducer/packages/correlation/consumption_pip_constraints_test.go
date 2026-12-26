@@ -51,4 +51,11 @@ func TestPipConstraintPinIsNotPackageConsumption(t *testing.T) {
 	if got := ExtractPackageManifestDependencies(requirement); len(got) != 1 {
 		t.Fatalf("ExtractPackageManifestDependencies(requirements.txt) = %#v, want the declared dependency", got)
 	}
+
+	hashed := append(append([]facts.Envelope{}, base...), pipManifestFact(
+		"requirements.txt", "requirements", "requests", "==2.31.0 --hash=sha256:deadbeef", nil, observedAt))
+	gotHashed := ExtractPackageManifestDependencies(hashed)
+	if len(gotHashed) != 1 || gotHashed[0].RequestedRange != "==2.31.0" {
+		t.Fatalf("ExtractPackageManifestDependencies(hashed) = %+v, want RequestedRange===2.31.0", gotHashed)
+	}
 }

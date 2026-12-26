@@ -206,6 +206,7 @@ func TestIsExcludedManifestPath(t *testing.T) {
 		{"services/api/pom.xml", false},
 		{"packages/sdk/pyproject.toml", false},
 		{"tests/fixtures/package.json", true},
+		{"FIXTURES/package.json", true},
 		{"testdata/pom.xml", true},
 		{"examples/demo/composer.json", true},
 		{"node_modules/react/package.json", true},

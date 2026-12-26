@@ -6,9 +6,9 @@ package summary
 import (
 	"testing"
 
+	parsed "github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/code"
-	parsed "github.com/eshu-hq/eshu/go/internal/parser/summary"
 )
 
 // TestCodeFunctionSummaryEffectsMapsAllFields proves the JSONB float64/any

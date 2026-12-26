@@ -10,7 +10,6 @@
 go/internal/parser
 go/internal/parser/c
 go/internal/parser/cabal
-go/internal/parser/cfg
 go/internal/parser/cloudformation
 go/internal/parser/content
 go/internal/parser/cpp
@@ -37,7 +36,6 @@ go/internal/parser/gradle/wrapper
 go/internal/parser/groovy
 go/internal/parser/haskell
 go/internal/parser/hcl
-go/internal/parser/interproc
 go/internal/parser/java
 go/internal/parser/javascript
 go/internal/parser/javascript/deadcode
@@ -65,9 +63,6 @@ go/internal/parser/scala
 go/internal/parser/scip
 go/internal/parser/shared
 go/internal/parser/sql
-go/internal/parser/summary
 go/internal/parser/swift
-go/internal/parser/taint
-go/internal/parser/valueflow
 go/internal/parser/yaml
 go/internal/parser/yaml/ansible

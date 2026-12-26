@@ -68,3 +68,19 @@ build {
 		}
 	}
 }
+
+func TestPackerVarsHCLDispatchesViaParserContract(t *testing.T) {
+	t.Parallel()
+
+	filePath := writeHCLTestFile(t, "prod.pkrvars.hcl", "aws_region = \"us-east-1\"\n")
+	got, err := Parse(filePath, false, shared.Options{})
+	if err != nil {
+		t.Fatalf("Parse(prod.pkrvars.hcl) error = %v, want nil", err)
+	}
+	if rows := bucketForTest(t, got, "terraform_variables"); len(rows) != 0 {
+		t.Fatalf("terraform_variables = %#v, want empty for .pkrvars.hcl", rows)
+	}
+	if _, ok := got["iac_runtime_evidence"].(shared.RuntimeEvidence); !ok {
+		t.Fatalf("iac_runtime_evidence = %T, want shared.RuntimeEvidence", got["iac_runtime_evidence"])
+	}
+}

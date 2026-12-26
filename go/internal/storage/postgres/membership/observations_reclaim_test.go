@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
 )
@@ -34,7 +34,7 @@ func TestDeleteExpiredObservationsCountsReclaimedNotListedSeparately(t *testing.
 	if err != nil {
 		t.Fatalf("DeleteExpiredObservations() error = %v", err)
 	}
-	if want := (membership.SweepCounts{Deleted: 4, NotListedReclaimed: 2}); counts != want {
+	if want := (repomembership.SweepCounts{Deleted: 4, NotListedReclaimed: 2}); counts != want {
 		t.Fatalf("counts = %+v, want %+v", counts, want)
 	}
 	if len(database.Queries) != 1 {
@@ -50,7 +50,7 @@ func TestUpsertSelectorCycleWritesAdvanceOnlyMarker(t *testing.T) {
 	t.Parallel()
 
 	database := &fake.ExecQueryer{ExecResults: sweepResults(1)}
-	selector := membership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, membership.GitHubAppPrincipal("9", "10"))
+	selector := repomembership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, repomembership.GitHubAppPrincipal("9", "10"))
 	err := membershipstore.NewObservationStore(database).UpsertSelectorCycle(context.Background(), selector, evaluatedAt, 48*time.Hour)
 	if err != nil {
 		t.Fatalf("UpsertSelectorCycle() error = %v", err)
@@ -77,19 +77,19 @@ func TestUpsertSelectorCycleWritesAdvanceOnlyMarker(t *testing.T) {
 func TestUpsertSelectorCycleRejectsInvalidInput(t *testing.T) {
 	t.Parallel()
 
-	selector := membership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, "app:9:10")
+	selector := repomembership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, "app:9:10")
 	cases := []struct {
 		name     string
 		store    membershipstore.ObservationStore
-		selector membership.Selector
+		selector repomembership.Selector
 		at       time.Time
 		window   time.Duration
 		want     string
 	}{
 		{name: "no database", store: membershipstore.NewObservationStore(nil), selector: selector, at: evaluatedAt, window: time.Hour, want: "database is required"},
-		{name: "blank selector id", store: membershipstore.NewObservationStore(&fake.ExecQueryer{}), selector: membership.Selector{Kind: "github_org", Owner: "acme"}, at: evaluatedAt, window: time.Hour, want: "selector id must not be blank"},
-		{name: "unknown kind", store: membershipstore.NewObservationStore(&fake.ExecQueryer{}), selector: membership.Selector{ID: "x", Kind: "nope", Owner: "acme"}, at: evaluatedAt, window: time.Hour, want: "unsupported selector kind"},
-		{name: "blank owner", store: membershipstore.NewObservationStore(&fake.ExecQueryer{}), selector: membership.Selector{ID: "x", Kind: "github_org"}, at: evaluatedAt, window: time.Hour, want: "selector owner must not be blank"},
+		{name: "blank selector id", store: membershipstore.NewObservationStore(&fake.ExecQueryer{}), selector: repomembership.Selector{Kind: "github_org", Owner: "acme"}, at: evaluatedAt, window: time.Hour, want: "selector id must not be blank"},
+		{name: "unknown kind", store: membershipstore.NewObservationStore(&fake.ExecQueryer{}), selector: repomembership.Selector{ID: "x", Kind: "nope", Owner: "acme"}, at: evaluatedAt, window: time.Hour, want: "unsupported selector kind"},
+		{name: "blank owner", store: membershipstore.NewObservationStore(&fake.ExecQueryer{}), selector: repomembership.Selector{ID: "x", Kind: "github_org"}, at: evaluatedAt, window: time.Hour, want: "selector owner must not be blank"},
 		{name: "zero cycle time", store: membershipstore.NewObservationStore(&fake.ExecQueryer{}), selector: selector, window: time.Hour, want: "cycle time is required"},
 		{name: "window too small", store: membershipstore.NewObservationStore(&fake.ExecQueryer{}), selector: selector, at: evaluatedAt, window: time.Millisecond, want: "liveness window"},
 	}

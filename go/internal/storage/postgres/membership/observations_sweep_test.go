@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
@@ -72,7 +72,7 @@ func TestDeleteExpiredObservationsBatchesUntilAShortBatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DeleteExpiredObservations() error = %v", err)
 	}
-	if want := (membership.SweepCounts{Deleted: int64(2*size + 3)}); counts != want {
+	if want := (repomembership.SweepCounts{Deleted: int64(2*size + 3)}); counts != want {
 		t.Fatalf("counts = %+v, want %+v", counts, want)
 	}
 	if len(database.Queries) != 3 {
@@ -107,14 +107,15 @@ func TestDeleteExpiredObservationsStopsAtTheBatchCap(t *testing.T) {
 func TestDeleteExpiredObservationsReportsRowsDeletedBeforeAnError(t *testing.T) {
 	t.Parallel()
 
+	connReset := errors.New("conn reset")
 	database := &fake.ExecQueryer{QueryResponses: []fake.Rows{
 		deletedBatch("selected", membershipstore.ExpiredSweepBatchSize),
-		{FailWith: errors.New("conn reset")},
+		{FailWith: connReset},
 	}}
 	store := membershipstore.NewObservationStore(database)
 	counts, err := store.DeleteExpiredObservations(context.Background(), evaluatedAt, time.Hour)
-	if err == nil || !strings.Contains(err.Error(), "conn reset") {
-		t.Fatalf("DeleteExpiredObservations() error = %v, want the second batch's error", err)
+	if !errors.Is(err, connReset) {
+		t.Fatalf("DeleteExpiredObservations() error = %v, want wrapped %v", err, connReset)
 	}
 	if counts.Deleted != int64(membershipstore.ExpiredSweepBatchSize) {
 		t.Fatalf("deleted = %d, want the first batch's %d rows", counts.Deleted, membershipstore.ExpiredSweepBatchSize)
@@ -155,21 +156,69 @@ func (d errAfterRowsDB) ExecContext(context.Context, string, ...any) (sql.Result
 	return affected(0), nil
 }
 
+// errOnScanRows streams states up to failAt and then returns scanErr from Scan.
+type errOnScanRows struct {
+	states  []string
+	index   int
+	failAt  int
+	scanErr error
+}
+
+func (r *errOnScanRows) Next() bool { return r.index < len(r.states) }
+
+func (r *errOnScanRows) Scan(dest ...any) error {
+	if r.index == r.failAt {
+		r.index++
+		return r.scanErr
+	}
+	target, ok := dest[0].(*string)
+	if !ok {
+		return errors.New("errOnScanRows: scan target is not *string")
+	}
+	*target = r.states[r.index]
+	r.index++
+	return nil
+}
+
+func (r *errOnScanRows) Err() error   { return nil }
+func (r *errOnScanRows) Close() error { return nil }
+
+type scriptedRowsDB struct {
+	responses []db.Rows
+	index     int
+}
+
+func (d *scriptedRowsDB) QueryContext(context.Context, string, ...any) (db.Rows, error) {
+	resp := d.responses[d.index]
+	d.index++
+	return resp, nil
+}
+
+func (d *scriptedRowsDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return affected(0), nil
+}
+
 func TestDeleteExpiredObservationsScanErrorCountsNothingForFailedBatch(t *testing.T) {
 	t.Parallel()
 
 	// The second batch streams one not_listed row, then its next Scan
 	// fails. The batch is one atomic statement, so it contributes zero:
-	// only the first, completed batch's counts stand.
-	database := &fake.ExecQueryer{QueryResponses: []fake.Rows{
-		deletedBatch("selected", membershipstore.ExpiredSweepBatchSize),
-		{Data: [][]any{{"not_listed"}, {123}}},
+	// only the first, completed batch's counts stand, and the scan error
+	// stays wrapped for errors.Is.
+	scanErr := errors.New("scan column mismatch")
+	firstStates := make([]string, membershipstore.ExpiredSweepBatchSize)
+	for i := range firstStates {
+		firstStates[i] = "selected"
+	}
+	database := &scriptedRowsDB{responses: []db.Rows{
+		&errAfterRows{states: firstStates},
+		&errOnScanRows{states: []string{"not_listed", "selected"}, failAt: 1, scanErr: scanErr},
 	}}
 	counts, err := membershipstore.NewObservationStore(database).DeleteExpiredObservations(context.Background(), evaluatedAt, time.Hour)
-	if err == nil {
-		t.Fatal("DeleteExpiredObservations() error = nil, want the scan error")
+	if !errors.Is(err, scanErr) {
+		t.Fatalf("DeleteExpiredObservations() error = %v, want wrapped %v", err, scanErr)
 	}
-	want := membership.SweepCounts{Deleted: int64(membershipstore.ExpiredSweepBatchSize)}
+	want := repomembership.SweepCounts{Deleted: int64(membershipstore.ExpiredSweepBatchSize)}
 	if counts != want {
 		t.Fatalf("counts = %+v, want %+v (failed batch counts nothing)", counts, want)
 	}
@@ -184,7 +233,7 @@ func TestDeleteExpiredObservationsRowsErrorCountsNothingForFailedBatch(t *testin
 	if !errors.Is(err, boom) {
 		t.Fatalf("DeleteExpiredObservations() error = %v, want it to wrap %v", err, boom)
 	}
-	if counts != (membership.SweepCounts{}) {
+	if counts != (repomembership.SweepCounts{}) {
 		t.Fatalf("counts = %+v, want zero (failed batch counts nothing)", counts)
 	}
 }
@@ -207,7 +256,7 @@ func TestDeleteExpiredObservationsRejectsInvalidInput(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			counts, err := tc.store.DeleteExpiredObservations(context.Background(), tc.now, tc.grace)
-			if err == nil || !strings.Contains(err.Error(), tc.want) || counts != (membership.SweepCounts{}) {
+			if err == nil || !strings.Contains(err.Error(), tc.want) || counts != (repomembership.SweepCounts{}) {
 				t.Fatalf("DeleteExpiredObservations() = (%+v, %v), want (zero, error containing %q)", counts, err, tc.want)
 			}
 		})

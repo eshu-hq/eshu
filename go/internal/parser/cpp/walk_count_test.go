@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 	tree_sitter_cpp "github.com/tree-sitter/tree-sitter-cpp/bindings/go"
@@ -78,5 +79,12 @@ void registerRoutes() {
 	const wantWalkNamedCalls = 14
 	if walkNamedCalls != wantWalkNamedCalls {
 		t.Fatalf("shared.WalkNamed call count = %d, want %d (main walk + bounded firstNamedDescendant/other subtree scans; dead-code-roots second walk eliminated by gather-then-resolve #4924)", walkNamedCalls, wantWalkNamedCalls)
+	}
+	rawStats, ok := payload[fpcontract.StatsKey].(map[string]any)
+	if !ok {
+		t.Fatalf("payload[%q] = %T, want map[string]any", fpcontract.StatsKey, payload[fpcontract.StatsKey])
+	}
+	if stats := fpcontract.StatsFromMap(rawStats); stats.BelowFloor != 3 {
+		t.Fatalf("StatsFromMap() = %+v, want BelowFloor=3", stats)
 	}
 }

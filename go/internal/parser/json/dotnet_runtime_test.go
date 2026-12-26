@@ -36,3 +36,12 @@ func btoi(value bool) int {
 	}
 	return 0
 }
+
+func TestDotNetGlobalEvidenceNormalizesBareCR(t *testing.T) {
+	t.Parallel()
+
+	e := ExtractDotNetGlobalEvidence([]byte("{\r\"sdk\": {\"version\": \"8.0.300\"}\r}"))
+	if e.State != "parsed_values" || len(e.Values) != 1 || e.Values[0].Value != "8.0.300" || e.Values[0].Line != 2 {
+		t.Fatalf("bare-CR evidence = %+v, want parsed_values version=8.0.300 line=2", e)
+	}
+}

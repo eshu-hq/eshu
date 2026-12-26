@@ -50,9 +50,9 @@ The godoc contract is in `doc.go`. Current exports are `Parse`, `PreScan`,
 
 The package imports `go/internal/parser/shared` for `Options`, file reads,
 payload helpers, and tree-sitter node helpers. The opt-in value-flow path uses
-`go/internal/parser/cfg`, `go/internal/parser/dataflowemit`,
-`go/internal/parser/interproc`, `go/internal/parser/summary`,
-`go/internal/parser/taint`, and `go/internal/parser/valueflow` so Java emits
+`github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg`, `go/internal/parser/dataflowemit`,
+`github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc`, `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary`,
+`github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint`, and `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/valueflow` so Java emits
 the same payload schema as Go, Python, and JS/TS. It imports tree-sitter only
 for the caller-owned parser and node traversal. It must not import the parent
 `go/internal/parser` package, collector packages, graph storage, or reducer

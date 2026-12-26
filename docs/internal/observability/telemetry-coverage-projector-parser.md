@@ -103,11 +103,6 @@ Per-language structured events land through the `evidence_facts_discovered_total
 | Go module lockfile parser | go/internal/parser/gomod/*.go | `eshu_dp_file_parse_duration_seconds`, `eshu_dp_facts_emitted_total` | parser language |
 | Node lockfile parser | go/internal/parser/nodelockfile/*.go | `eshu_dp_file_parse_duration_seconds`, `eshu_dp_facts_emitted_total` | parser language |
 | Python dependency parser | go/internal/parser/pythondep/*.go | `eshu_dp_file_parse_duration_seconds`, `eshu_dp_facts_emitted_total` | parser language |
-| interproc evidence | go/internal/parser/interproc/*.go | `eshu_dp_file_parse_duration_seconds`, `eshu_dp_facts_emitted_total` | parser interproc |
-| taint evidence | go/internal/parser/taint/*.go | `eshu_dp_file_parse_duration_seconds`, `eshu_dp_facts_emitted_total` | parser taint |
-| value flow | go/internal/parser/valueflow/*.go | `eshu_dp_file_parse_duration_seconds`, `eshu_dp_facts_emitted_total` | parser value flow |
 | shared helpers | go/internal/parser/shared/*.go | `No-Observability-Change: parser entry metrics cover shared helper throughput` | parser shared |
-| summary parser | go/internal/parser/summary/*.go | `No-Observability-Change: parser entry metrics cover summary throughput` | parser summary |
 | data flow emit | go/internal/parser/dataflowemit/*.go | `No-Observability-Change: parser entry metrics cover dataflow emit throughput` | parser data flow |
 | golden audit | go/internal/parser/goldenaudit/*.go | `No-Observability-Change: parser entry metrics cover golden audit throughput` | parser audit |
-| CFG (control flow graph) | go/internal/parser/cfg/*.go | `No-Observability-Change: parser entry metrics cover CFG throughput` | parser CFG |

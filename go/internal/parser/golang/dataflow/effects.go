@@ -6,12 +6,12 @@ package dataflow
 import (
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/cfg"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/valueflow"
 	"github.com/eshu-hq/eshu/go/internal/parser/golang/symbols"
-	"github.com/eshu-hq/eshu/go/internal/parser/interproc"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
-	"github.com/eshu-hq/eshu/go/internal/parser/summary"
-	"github.com/eshu-hq/eshu/go/internal/parser/valueflow"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 )
 

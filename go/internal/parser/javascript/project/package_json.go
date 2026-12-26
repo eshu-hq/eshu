@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+
+	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
 )
 
 type packageManifest struct {
@@ -263,7 +265,7 @@ func PackagePublicSourcePaths(repoRoot string, path string) []string {
 // producer anchor applies to a stored manifest path.
 func manifestInFixtureDir(repoRoot string, packageRoot string) bool {
 	relative, ok := RelativeSlashPath(CleanPath(repoRoot), filepath.Join(packageRoot, "package.json"))
-	return ok && shared.InFixtureDir(relative)
+	return ok && pathrule.InFixtureDir(relative)
 }
 
 func nearestPackageManifest(repoRoot string, path string) (packageManifest, string, bool) {

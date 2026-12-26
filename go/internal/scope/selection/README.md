@@ -17,7 +17,7 @@ confirmation rule each have exactly one definition.
 This package owns the meaning of an observation. It does not read or write
 Postgres (`internal/storage/postgres/membership` writes,
 `internal/storage/postgres` reads for freshness), decide which scopes a
-listing selects (`internal/collector/repo/git/membership`), or render the
+listing selects (`internal/repomembership`), or render the
 verdict (`internal/status`, plus the HTTP read handlers moved to `eshu-api`).
 
 | Rule | Definition |
@@ -62,7 +62,7 @@ See `doc.go` for the contract.
 
 ## Dependencies
 
-Standard library only. `internal/collector/repo/git/membership` (writer),
+Standard library only. `internal/repomembership` (writer),
 `internal/storage/postgres` (freshness reader), and `internal/status`
 (verdict) import this package; it must import none of them.
 
@@ -83,7 +83,7 @@ reader records `eshu_dp_repository_freshness_query_duration_seconds` and
 
 ## Related docs
 
-- `go/internal/collector/repo/git/membership/README.md`
+- `go/internal/repomembership/README.md`
 - `go/internal/storage/postgres/membership/README.md`
 - `docs/public/reference/http-api/repositories-ingesters-bundles.md`
   (repository freshness route)

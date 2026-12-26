@@ -6,11 +6,11 @@ package python
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/cfg"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint"
 	"github.com/eshu-hq/eshu/go/internal/parser/dataflowemit"
 	"github.com/eshu-hq/eshu/go/internal/parser/python/pydataflow"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
-	"github.com/eshu-hq/eshu/go/internal/parser/taint"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 )
 

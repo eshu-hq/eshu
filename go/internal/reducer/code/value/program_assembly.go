@@ -6,9 +6,9 @@ package value
 import (
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/interproc"
-	"github.com/eshu-hq/eshu/go/internal/parser/summary"
-	"github.com/eshu-hq/eshu/go/internal/parser/valueflow"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/valueflow"
 )
 
 // ProgramInput is the bounded in-memory snapshot used to assemble an

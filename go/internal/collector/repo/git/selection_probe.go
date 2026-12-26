@@ -13,39 +13,39 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 )
 
 // probeHTTPTimeout bounds one upstream classification probe. The probe runs
 // at most ProbeCapPerCycle sequential requests per collector cycle, and
-// membership.ProbePassTimeout bounds the whole pass, so neither the timeout
+// repomembership.ProbePassTimeout bounds the whole pass, so neither the timeout
 // nor a retry budget can stretch the added cycle cost.
 const probeHTTPTimeout = 15 * time.Second
 
-// githubUpstreamProbe returns the membership.ProbeFunc that classifies one
+// githubUpstreamProbe returns the repomembership.ProbeFunc that classifies one
 // Confirmed not_listed scope against the GitHub REST API with the listing
 // credential (#8454): by stored GitHub id via GET /repositories/{id}, with
 // the /repos/{slug} fallback when the row carries no id. A 200 decodes the
-// repository's current full_name for membership.Classify; a 404 is
+// repository's current full_name for repomembership.Classify; a 404 is
 // not_found; any other status, or a transport or decode failure, is
 // inconclusive and keeps the prior verdict. Exactly one request per target:
 // the probe is advisory and the re-probe gate retries it in a later window,
 // so no retry budget may stretch the collector cycle. A nil client gets the
 // listing's timeout. The token travels only in the Authorization header,
 // never in an error, a log, or the probe result.
-func githubUpstreamProbe(client *http.Client, baseURL, token string) membership.ProbeFunc {
+func githubUpstreamProbe(client *http.Client, baseURL, token string) repomembership.ProbeFunc {
 	if client == nil {
 		client = &http.Client{Timeout: probeHTTPTimeout}
 	}
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	return func(ctx context.Context, target membership.ProbeTarget) (membership.ProbeResult, error) {
+	return func(ctx context.Context, target repomembership.ProbeTarget) (repomembership.ProbeResult, error) {
 		path := "/repos/" + escapeProbeSlug(target.Slug)
 		if target.GitHubRepoID != 0 {
 			path = "/repositories/" + strconv.FormatInt(target.GitHubRepoID, 10)
 		}
 		request, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+path, nil)
 		if err != nil {
-			return membership.ProbeResult{}, fmt.Errorf("probe upstream repository: %w", err)
+			return repomembership.ProbeResult{}, fmt.Errorf("probe upstream repository: %w", err)
 		}
 		request.Header.Set("Accept", "application/vnd.github+json")
 		request.Header.Set("Authorization", "Bearer "+token)
@@ -53,7 +53,7 @@ func githubUpstreamProbe(client *http.Client, baseURL, token string) membership.
 		request.Header.Set("User-Agent", "eshu-go")
 		response, err := client.Do(request)
 		if err != nil {
-			return membership.ProbeResult{}, fmt.Errorf("probe upstream repository: %w", err)
+			return repomembership.ProbeResult{}, fmt.Errorf("probe upstream repository: %w", err)
 		}
 		defer func() { _ = response.Body.Close() }()
 		switch response.StatusCode {
@@ -62,13 +62,13 @@ func githubUpstreamProbe(client *http.Client, baseURL, token string) membership.
 				FullName string `json:"full_name"`
 			}
 			if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
-				return membership.ProbeResult{}, fmt.Errorf("decode upstream repository: %w", err)
+				return repomembership.ProbeResult{}, fmt.Errorf("decode upstream repository: %w", err)
 			}
-			return membership.ProbeResult{Found: true, FullName: payload.FullName}, nil
+			return repomembership.ProbeResult{Found: true, FullName: payload.FullName}, nil
 		case http.StatusNotFound:
-			return membership.ProbeResult{NotFound: true}, nil
+			return repomembership.ProbeResult{NotFound: true}, nil
 		default:
-			return membership.ProbeResult{}, fmt.Errorf("probe upstream repository: status %d", response.StatusCode)
+			return repomembership.ProbeResult{}, fmt.Errorf("probe upstream repository: status %d", response.StatusCode)
 		}
 	}
 }
@@ -86,7 +86,7 @@ func escapeProbeSlug(slug string) string {
 // upstreamProbeForConfig binds the listing credential to the probe for a
 // githubOrg observation request. A blank token disables probing: without a
 // credential no upstream answer is trustworthy.
-func upstreamProbeForConfig(config RepoSyncConfig, token string) membership.ProbeFunc {
+func upstreamProbeForConfig(config RepoSyncConfig, token string) repomembership.ProbeFunc {
 	if strings.TrimSpace(token) == "" {
 		return nil
 	}

@@ -37,7 +37,7 @@ what "usable CPU" means for those call sites. `internal/parser`'s
 (a deferred exception) and is routed as of #4759 — see "Formerly deferred:
 internal/parser" below. `interproc/solve.go` intentionally stays on
 `runtime.GOMAXPROCS(0)`: `interproc` is a standard-library-only package (see
-`internal/parser/interproc/README.md`), and `GOMAXPROCS(0)` is already cgroup-aware under Go
+`github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc`), and `GOMAXPROCS(0)` is already cgroup-aware under Go
 1.25+ (which is exactly what `UsableCPUs()` wraps), so routing it would add a
 dependency for no behavior change.
 
@@ -71,9 +71,9 @@ NumCPU." #4759 routes this site and satisfies the gate with a mechanical
 worker-count regression test plus this doc note in lieu of a language-support
 change, since no language/query capability changed.
 
-`internal/parser/interproc/solve.go` is intentionally NOT routed: `interproc`
-is a standard-library-only package (see `internal/parser/interproc/README.md`), so importing
-`cpubudget` would violate that scoped contract — and it was already on
+`github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc` is intentionally
+NOT routed: `interproc` is a standard-library-only SDK package, so importing
+`cpubudget` would violate that contract — and it was already on
 `runtime.GOMAXPROCS(0)`, which is cgroup-aware under Go 1.25+ (exactly what
 `UsableCPUs()` returns), so it needs no routing. It stays on the stdlib path.
 

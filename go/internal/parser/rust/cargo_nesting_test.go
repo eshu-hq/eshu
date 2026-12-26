@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/shared/toml/nesting"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/toml/bounds"
 )
 
 // cargoNestingCaseEnv names the hostile input a re-executed child parses.
@@ -44,7 +44,7 @@ type cargoNestingResult struct {
 type cargoNestingCase struct {
 	files map[string]string
 	parse string
-	// wantTooDeep is true when the parse must fail with nesting.ErrTooDeep;
+	// wantTooDeep is true when the parse must fail with bounds.ErrTooDeep;
 	// false means the parse must succeed (the ancestor manifest is skipped).
 	wantTooDeep bool
 	wantRows    []string
@@ -122,7 +122,7 @@ func TestCargoHostileNestingIsRejectedWithoutCrash(t *testing.T) {
 			result := runCargoNestingChild(t, name)
 			if tc.wantTooDeep {
 				if !result.TooDeep {
-					t.Fatalf("parse error = %q, want nesting.ErrTooDeep", result.Err)
+					t.Fatalf("parse error = %q, want bounds.ErrTooDeep", result.Err)
 				}
 			} else if result.Err != "" {
 				t.Fatalf("parse error = %q, want nil (the hostile ancestor must be skipped)", result.Err)
@@ -205,7 +205,7 @@ func TestCargoNestingHelperProcess(t *testing.T) {
 
 	if err != nil {
 		result.Err = err.Error()
-		result.TooDeep = errors.Is(err, nesting.ErrTooDeep)
+		result.TooDeep = errors.Is(err, bounds.ErrTooDeep)
 	}
 	if payload != nil {
 		rows, _ := payload["variables"].([]map[string]any)

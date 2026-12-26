@@ -3,7 +3,7 @@
 
 // Package pydataflow lowers a Python function into a control-flow graph and
 // resolves reaching definitions over it, reusing the language-neutral
-// internal/parser/cfg engine. It is the Python counterpart of the Go and TS/JS
+// github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg engine. It is the Python counterpart of the Go and TS/JS
 // lowerings and a step toward Python value-flow taint (epic #2705, issue #2826).
 //
 // Control flow is lowered precisely for blocks, if/elif/else, for-in, while,
@@ -32,7 +32,7 @@
 //
 // TaintFacts derives intraprocedural taint annotations (sources, sinks,
 // sanitizers) for a function from a small, conservative Python catalog mapped
-// onto the control-flow graph, ready for the internal/parser/taint engine.
+// onto the control-flow graph, ready for the github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint engine.
 // Sources require framework request type evidence from qualified annotations or
 // framework imports; sinks require qualified receiver/module evidence except for
 // Python builtins such as eval and exec. Sanitizers remain direct-call only.
