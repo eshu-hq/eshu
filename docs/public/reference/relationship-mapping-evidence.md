@@ -414,4 +414,6 @@ Every evidence fact should carry:
 - extractor/family-specific detail that lets a reviewer explain the edge
 
 If a reviewer cannot understand why the edge exists from persisted evidence,
-the extractor is too opaque.
+the extractor is too opaque. Resolver ordering uses
+`slices.Sorted(maps.Keys(...))` over candidate groups so resolved edges stay
+deterministic across runs.
