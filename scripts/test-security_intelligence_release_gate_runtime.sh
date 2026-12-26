@@ -19,12 +19,12 @@ trap 'rm -rf "${tmp_root}" 2>/dev/null || true' EXIT
 init_fake_repo() {
     local name="$1"
     local dir="${tmp_root}/${name}"
-    mkdir -p "${dir}/deploy/helm/eshu" "${dir}/schema/data-plane/postgres" "${dir}/scripts" "${dir}/_bin"
+    mkdir -p "${dir}/dest/helm/eshu" "${dir}/dest/compose" "${dir}/go/internal/storage/postgres/migrations" "${dir}/scripts" "${dir}/_bin"
     git -C "${dir}" init -q
     git -C "${dir}" config user.email "test@example.invalid"
     git -C "${dir}" config user.name "Eshu Runtime Gate Test"
 
-    cat >"${dir}/deploy/helm/eshu/Chart.yaml" <<'YAML'
+    cat >"${dir}/dest/helm/eshu/Chart.yaml" <<'YAML'
 apiVersion: v2
 name: eshu
 description: test fixture
@@ -33,13 +33,13 @@ version: 0.0.3-pre-release-9
 appVersion: "v0.0.3-pre-release-9"
 YAML
 
-    cat >"${dir}/docker-compose.yaml" <<'YAML'
+    cat >"${dir}/dest/compose/docker-compose.yaml" <<'YAML'
 services:
   nornicdb:
     image: timothyswt/nornicdb-cpu-bge:v9.9.9@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
 YAML
 
-    printf 'CREATE TABLE t (id int);\n' >"${dir}/schema/data-plane/postgres/001_table.sql"
+    printf 'CREATE TABLE t (id int);\n' >"${dir}/go/internal/storage/postgres/migrations/001_table.sql"
     cat >"${dir}/scripts/verify_remote_e2e_runtime_state.sh" <<'SH'
 #!/usr/bin/env bash
 exit 0
@@ -87,6 +87,7 @@ run_gate() {
     PATH="${dir}/_bin:${PATH}" \
         ESHU_RELEASE_GATE_REPO_ROOT="${dir}" \
         ESHU_RELEASE_GATE_SKIP_GO_TESTS=1 \
+        ESHU_DEPLOY_CHECKOUT="${dir}/dest" \
         "${gate}" --out-dir "${out_dir}" "$@" >"${dir}/_gate.out" 2>"${dir}/_gate.err"
 }
 

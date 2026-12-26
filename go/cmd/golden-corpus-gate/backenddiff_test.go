@@ -420,3 +420,24 @@ func TestRunBackendDiffQuorumPairingReportIsBounded(t *testing.T) {
 		t.Fatalf("stdout printed %d divergence lines, want %d (cap per pairing)\n%s", got, 2*capture.MaxReportedDiffs, out)
 	}
 }
+
+func TestRunBackendDiffRequiresExplicitAllowlist(t *testing.T) {
+	opts, err := parseFlags(nil)
+	if err != nil {
+		t.Fatalf("parseFlags(nil): %v", err)
+	}
+	if opts.diffAllowlist != "" {
+		t.Fatalf("default -diff-allowlist = %q, want empty string", opts.diffAllowlist)
+	}
+	left := writeBackendDiffDir(t, "nornicdb", "abc123")
+	right := writeBackendDiffDir(t, "neo4j", "abc123")
+	var stdout, stderr bytes.Buffer
+	err = run(context.Background(), []string{
+		"-phase=backend-diff",
+		"-diff-left=" + left,
+		"-diff-right=" + right,
+	}, os.Getenv, &stdout, &stderr)
+	if err == nil {
+		t.Fatalf("backend-diff without -diff-allowlist succeeded; want fail-closed error")
+	}
+}

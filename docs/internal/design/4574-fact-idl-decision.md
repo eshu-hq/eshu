@@ -46,7 +46,7 @@ format, was considered and rejected.
 
 No RPC hop exists at this boundary. Collector to reducer is store-and-forward
 through Postgres: a collector commits fact envelopes to `fact_records`
-(`schema/data-plane/postgres/003_fact_records.sql`), and the reducer later
+(`go/internal/storage/postgres/migrations/003_fact_records.sql`), and the reducer later
 reads and projects them off a queue. There is no synchronous call between the
 two processes. gRPC's value proposition is transport-level typing over an RPC
 hop; paying for a proto/gRPC stack where the connection is a database table

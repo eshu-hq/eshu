@@ -29,3 +29,10 @@ grep -Fq 'go/internal/tfstate/backend_config_local.go' \
 	fail "golden-corpus-local-backend.sh must cite go/internal/tfstate/backend_config_local.go"
 [[ -f "${repo_root}/go/internal/tfstate/backend_config_local.go" ]] ||
 	fail "go/internal/tfstate/backend_config_local.go cited by golden-corpus-local-backend.sh does not exist"
+workflow_paths_lib="${repo_root}/scripts/lib/golden-corpus-mirror-workflow-paths.sh"
+[[ -f "${workflow_paths_lib}" ]] ||
+	fail "missing ${workflow_paths_lib}"
+if rg --fixed-strings --quiet -- 'specs/backend-divergence-allowlist.v1.yaml' "${workflow_paths_lib}"; then
+	fail "golden-corpus-mirror-workflow-paths.sh must not reference retired specs/backend-divergence-allowlist.v1.yaml"
+fi
+unset workflow_paths_lib

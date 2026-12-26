@@ -56,7 +56,9 @@ and `.github/workflows/golden-corpus-gate.yml`.
   `Reader`/`Writer` decorate the seams; `Close` flushes to the sink.
 - `Compare(left, right string, allow *Allowlist, w io.Writer) error` —
   diffs two recording directories, excusing allowlisted divergences.
-- `ParseAllowlist` — parses `specs/backend-divergence-allowlist.v1.yaml`;
+- `ParseAllowlist` — parses a backend-divergence allowlist YAML document
+  (the committed NornicDB-vs-Neo4j spec was retired when Neo4j became the sole
+  supported graph backend);
   missing reason, missing/unknown tier, missing/non-issue upstream, and
   stale entries fail. The tier scopes each entry to one divergence kind
   (`missing`, `results`, `failures`) or to the whole

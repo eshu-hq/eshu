@@ -18,12 +18,12 @@ trap 'rm -rf "${tmp_root}" 2>/dev/null || true' EXIT
 
 init_fake_repo() {
     local dir="${tmp_root}/repo"
-    mkdir -p "${dir}/deploy/helm/eshu" "${dir}/schema/data-plane/postgres"
+    mkdir -p "${dir}/dest/helm/eshu" "${dir}/dest/compose" "${dir}/go/internal/storage/postgres/migrations"
     git -C "${dir}" init -q
     git -C "${dir}" config user.email "test@example.invalid"
     git -C "${dir}" config user.name "Eshu Release Gate Test"
 
-    cat >"${dir}/deploy/helm/eshu/Chart.yaml" <<'YAML'
+    cat >"${dir}/dest/helm/eshu/Chart.yaml" <<'YAML'
 apiVersion: v2
 name: eshu
 description: test fixture
@@ -32,13 +32,13 @@ version: 0.0.3-pre-release-9
 appVersion: "v0.0.3-pre-release-9"
 YAML
 
-    cat >"${dir}/docker-compose.yaml" <<'YAML'
+    cat >"${dir}/dest/compose/docker-compose.yaml" <<'YAML'
 services:
   nornicdb:
     image: timothyswt/nornicdb-cpu-bge:v9.9.9@sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
 YAML
 
-    printf 'CREATE TABLE t (id int);\n' >"${dir}/schema/data-plane/postgres/001_table.sql"
+    printf 'CREATE TABLE t (id int);\n' >"${dir}/go/internal/storage/postgres/migrations/001_table.sql"
     git -C "${dir}" add -A
     git -C "${dir}" commit -q -m initial
     printf '%s\n' "${dir}"
@@ -77,6 +77,7 @@ out_dir="${repo}/_evidence"
 PATH="${repo}/_bin:${PATH}" \
     ESHU_RELEASE_GATE_REPO_ROOT="${repo}" \
     ESHU_RELEASE_GATE_SKIP_GO_TESTS=1 \
+    ESHU_DEPLOY_CHECKOUT="${repo}/dest" \
     "${gate}" \
         --out-dir "${out_dir}" \
         --phases state,k8s \
@@ -153,6 +154,7 @@ nonterminal_out_dir="${repo}/_evidence_nonterminal"
 if PATH="${repo}/_bin:${PATH}" \
     ESHU_RELEASE_GATE_REPO_ROOT="${repo}" \
     ESHU_RELEASE_GATE_SKIP_GO_TESTS=1 \
+    ESHU_DEPLOY_CHECKOUT="${repo}/dest" \
     ESHU_FAKE_QUEUE_STATE=nonterminal \
     "${gate}" \
         --out-dir "${nonterminal_out_dir}" \
@@ -177,6 +179,7 @@ missing_monitor_out_dir="${repo}/_evidence_missing_monitor"
 if PATH="${repo}/_bin:${PATH}" \
     ESHU_RELEASE_GATE_REPO_ROOT="${repo}" \
     ESHU_RELEASE_GATE_SKIP_GO_TESTS=1 \
+    ESHU_DEPLOY_CHECKOUT="${repo}/dest" \
     ESHU_FAKE_K8S_NO_SERVICE_MONITOR=1 \
     "${gate}" \
         --out-dir "${missing_monitor_out_dir}" \
@@ -199,6 +202,7 @@ bad_bootstrap_out_dir="${repo}/_evidence_bad_bootstrap"
 if PATH="${repo}/_bin:${PATH}" \
     ESHU_RELEASE_GATE_REPO_ROOT="${repo}" \
     ESHU_RELEASE_GATE_SKIP_GO_TESTS=1 \
+    ESHU_DEPLOY_CHECKOUT="${repo}/dest" \
     ESHU_FAKE_K8S_BAD_BOOTSTRAP=1 \
     "${gate}" \
         --out-dir "${bad_bootstrap_out_dir}" \
