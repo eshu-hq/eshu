@@ -6,21 +6,27 @@ package record_test
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/replay/record"
 	"github.com/eshu-hq/eshu/go/internal/replay/recordpseudo"
 )
 
-const schemaDir = "../../../../sdk/go/factschema/schema"
-
 // schemaKeys walks every aws_*.json contract schema and collects each
 // declared property key at any depth (object properties, array items,
 // additionalProperties sub-schemas and $defs).
 func schemaKeys(t *testing.T) []string {
 	t.Helper()
+	cmd := exec.Command("go", "list", "-mod=readonly", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu-sdk/factschema")
+	modOut, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("resolve eshu-sdk/factschema module dir: %v", err)
+	}
+	schemaDir := filepath.Join(strings.TrimSpace(string(modOut)), "schema")
 	matches, err := filepath.Glob(filepath.Join(schemaDir, "aws_*.json"))
 	if err != nil || len(matches) == 0 {
 		t.Fatalf("no aws schemas under %s: %v", schemaDir, err)

@@ -19,7 +19,6 @@
 FROM golang:1.26-alpine AS build
 RUN apk add --no-cache ca-certificates
 WORKDIR /src
-COPY sdk ./sdk
 COPY examples/collector-extensions/scorecard ./examples/collector-extensions/scorecard
 RUN cd examples/collector-extensions/scorecard \
     && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' \

@@ -218,7 +218,7 @@ cat >>"$tmp/bin/docker" <<'MOCK_DOCKER_VERSION'
 if [[ "$mode" =~ ^(verify_failure|remove_failure|drop_failure)$ && "$*" == *"eshu-api --version"* ]]; then
   api_hash="$({
     printf '%s\0' Dockerfile
-    git ls-files -z -co --exclude-standard -- go sdk/go
+    git ls-files -z -co --exclude-standard -- go
   } | sort -z | xargs -0 shasum -a 256 | shasum -a 256 | awk '{print $1}')"
   printf 'eshu-api proof-%s\n' "$api_hash"
   exit 0

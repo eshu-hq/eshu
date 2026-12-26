@@ -64,7 +64,7 @@ func TestKindMaterializationRoutingFieldsPreservedByDeclare(t *testing.T) {
 				ReducerDomain:  "dns_record_materialization",
 				ProjectionHook: "dns_record_materialization",
 				ReadSurface:    "GET /api/v0/cloud/dns-records",
-				PayloadSchema:  "sdk/go/factschema/schema/aws_dns_record.v1.schema.json",
+				PayloadSchema:  "github.com/eshu-hq/eshu-sdk/factschema/schema/aws_dns_record.v1.schema.json",
 			},
 		},
 	})

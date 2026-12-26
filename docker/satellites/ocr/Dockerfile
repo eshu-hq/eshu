@@ -36,12 +36,8 @@ ARG ESHU_VERSION=dev
 RUN apk add --no-cache build-base git
 WORKDIR /build
 COPY go/go.mod go/go.sum ./go/
-COPY sdk/go/collector/go.mod ./sdk/go/collector/
-COPY sdk/go/factschema/go.mod ./sdk/go/factschema/
 RUN cd go && go mod download
 COPY go/ ./go/
-COPY sdk/go/collector/ ./sdk/go/collector/
-COPY sdk/go/factschema/ ./sdk/go/factschema/
 RUN cd go \
     && export CGO_ENABLED=1 \
     && export GOFLAGS="-buildvcs=false" \

@@ -37,7 +37,7 @@ so the reverse import would cycle. It reads `internal/facts` for the two
 trigger kinds and `internal/reducer` for the domain constant. There is no
 decode seam: unlike `ec2`, `s3`, and `cloud/aws/iam/trust`, this builder reads only
 `envelope.FactKind` and never a payload field, which is why
-`sdk/go/factschema/packageregistry/v1/README.md` lists it as a routing-only
+`github.com/eshu-hq/eshu-sdk/factschema/packageregistry/v1` lists it as a routing-only
 consumer of `SourceHint`.
 
 ## Telemetry
@@ -79,5 +79,5 @@ coverage, and the golden-corpus gates selected by the changed paths.
 
 - [Projector architecture](../../README.md)
 - [Intent contract](../../intent/README.md)
-- [Package registry payload contract](../../../../../sdk/go/factschema/packageregistry/v1/README.md)
+- Package registry payload contract: `github.com/eshu-hq/eshu-sdk/factschema/packageregistry/v1`
 - [Reducer domain catalog](../../../reducer/domain-catalog.md)

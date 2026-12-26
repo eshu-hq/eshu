@@ -3,7 +3,7 @@ family_id: scanner_worker
 kind: scanner_worker.warning
 schema_version: 1.0.0
 read_surface: GET /api/v0/supply-chain/impact/findings
-payload_schema: sdk/go/factschema/schema/scanner_worker.warning.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/scanner_worker.warning.v1.schema.json
 payload_schema_registered: true
 producers:
     - scanner-worker

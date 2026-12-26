@@ -3,7 +3,7 @@
 # (issue #4573). Runs the drift-lock test, which derives the manifest from
 # typed factschema.Decode* seams across reducer/projector/query/loader/
 # relationships/replay, compares every field a handler reads against the
-# checked-in JSON Schemas under sdk/go/factschema/schema/, and ratchets new
+# checked-in JSON Schemas from github.com/eshu-hq/eshu-sdk/factschema/schema/, and ratchets new
 # raw payload reads on loader/relationships/replay behind explicit exemptions.
 set -euo pipefail
 

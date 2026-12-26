@@ -372,8 +372,9 @@ gates:
     blocking: true
     triggers:
       # Must match the scope verify-license-header.sh actually scans -- every
-      # .go file in the repo, not only go/**. 312 tracked .go files live under
-      # sdk/go/** and examples/collector-extensions/**, and while the trigger
+      # .go file in the repo, not only go/**. Standalone Go modules also live
+      # under examples/collector-extensions/** and templates/collector/**, and
+      # while the trigger
       # read "go/**" a PR touching only those passed `make pre-pr` and first
       # failed in CI's verify-contracts job (#5535). Keyed on *.go rather than
       # a directory list so a future top-level Go directory is covered the day

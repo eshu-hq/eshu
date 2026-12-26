@@ -1,6 +1,0 @@
-{
-  "account_id": "acct-1001",
-  "ruleset_id": "rs-4001",
-  "name": "zone-custom-waf",
-  "kind": "zone"
-}

@@ -3,7 +3,7 @@ family_id: kubernetes_live
 kind: kubernetes_live.service
 schema_version: 1.0.0
 read_surface: GET /api/v0/kubernetes/correlations
-payload_schema: sdk/go/factschema/schema/kubernetes_live.service.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/kubernetes_live.service.v1.schema.json
 payload_schema_registered: true
 producers:
     - collector-kubernetes-live

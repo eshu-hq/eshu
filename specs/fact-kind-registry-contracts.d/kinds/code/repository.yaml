@@ -3,7 +3,7 @@ family_id: code
 kind: repository
 schema_version: ""
 read_surface: GET /api/v0/repositories
-payload_schema: sdk/go/factschema/schema/repository.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/repository.v1.schema.json
 payload_schema_registered: true
 admission_exempt: true
 producers:

@@ -64,8 +64,8 @@ var ScannerWorkerFamilyDeclaration = contract.Declare(contract.Family{
 	TruthProfile:           "fixture_gated",
 	ProviderKeyIndependent: false,
 	Kinds: []contract.Kind{
-		{Kind: "scanner_worker.analysis", PayloadSchema: "sdk/go/factschema/schema/scanner_worker.analysis.v1.schema.json"},
-		{Kind: "scanner_worker.warning", PayloadSchema: "sdk/go/factschema/schema/scanner_worker.warning.v1.schema.json"},
+		{Kind: "scanner_worker.analysis", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/scanner_worker.analysis.v1.schema.json"},
+		{Kind: "scanner_worker.warning", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/scanner_worker.warning.v1.schema.json"},
 	},
 	Producers: []contract.Producer{
 		{ID: "scanner-worker", Repository: "eshu-hq/eshu-scanner-worker", Path: ".", PlannedRepository: "", AuthorityMode: "core_issued_grant", Kinds: []string{"scanner_worker.analysis", "scanner_worker.warning"}},

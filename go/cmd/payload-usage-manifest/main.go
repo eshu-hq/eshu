@@ -38,7 +38,7 @@ so a file matches regardless of which subdirectory a family's seams live in —
 see -reducer-dir and -decode-file below), a manifest of which declared payload
 fields each reducer-decoded fact kind's handlers actually read, and gates on a
 handler reading a field that no checked-in JSON Schema
-(sdk/go/factschema/schema/*.json) declares (Contract System v1 section 6,
+(github.com/eshu-hq/eshu-sdk/factschema/schema/*.json) declares (Contract System v1 section 6,
 enforcement gate 2).
 
 Modes:
@@ -143,13 +143,13 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	flags.StringVar(&opts.repoRoot, "repo-root", ".", "repository root (used to resolve default paths)")
 	flags.StringVar(&opts.reducerDir, "reducer-dir", "", "directory of reducer handler source (default: <repo-root>/go/internal/reducer)")
 	flags.StringVar(&opts.decodeFile, "decode-file", "", "restrict seam parsing to this one file (default: glob <reducer-dir>/factschema_decode*.go across every per-family decode file)")
-	flags.StringVar(&opts.schemaDir, "schema-dir", "", "directory of checked-in JSON Schemas (default: <repo-root>/sdk/go/factschema/schema)")
+	flags.StringVar(&opts.schemaDir, "schema-dir", "", "directory of JSON Schemas (default: pinned github.com/eshu-hq/eshu-sdk/factschema/schema)")
 	flags.StringVar(&opts.loaderDir, "loader-dir", "", "directory of loader/persistence source (default: <repo-root>/go/internal/storage/postgres)")
 	flags.StringVar(&opts.relationshipsDir, "relationships-dir", "", "directory of relationship evidence source (default: <repo-root>/go/internal/relationships)")
 	flags.StringVar(&opts.replayDir, "replay-dir", "", "directory of replay/offline-tier source (default: <repo-root>/go/internal/replay/offlinetier)")
-	flags.StringVar(&opts.awsStructDir, "aws-struct-dir", "", "directory of aws/v1 typed structs (default: <repo-root>/sdk/go/factschema/aws/v1)")
-	flags.StringVar(&opts.iamStructDir, "iam-struct-dir", "", "directory of iam/v1 typed structs (default: <repo-root>/sdk/go/factschema/iam/v1)")
-	flags.StringVar(&opts.incidentStructDir, "incident-struct-dir", "", "directory of incident/v1 typed structs (default: <repo-root>/sdk/go/factschema/incident/v1)")
+	flags.StringVar(&opts.awsStructDir, "aws-struct-dir", "", "directory of aws/v1 typed structs (default: pinned github.com/eshu-hq/eshu-sdk/factschema/aws/v1)")
+	flags.StringVar(&opts.iamStructDir, "iam-struct-dir", "", "directory of iam/v1 typed structs (default: pinned github.com/eshu-hq/eshu-sdk/factschema/iam/v1)")
+	flags.StringVar(&opts.incidentStructDir, "incident-struct-dir", "", "directory of incident/v1 typed structs (default: pinned github.com/eshu-hq/eshu-sdk/factschema/incident/v1)")
 	flags.StringVar(&opts.mode, "mode", "gate", `"generate" to emit the manifest, "gate" to check it against declared schemas (default "gate")`)
 	flags.StringVar(&opts.outputPath, "out", "", "generate mode: output file path (default: stdout)")
 	if err := flags.Parse(args); err != nil {

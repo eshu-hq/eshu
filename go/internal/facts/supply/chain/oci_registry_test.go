@@ -3,7 +3,10 @@
 
 package chain
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestOCIRegistryFactKindRegistry(t *testing.T) {
 	t.Parallel()
@@ -39,5 +42,38 @@ func TestOCIRegistryFactKindRegistry(t *testing.T) {
 	freshKinds := OCIRegistryFactKinds()
 	if freshKinds[0] != OCIRegistryRepositoryFactKind {
 		t.Fatalf("OCIRegistryFactKinds() returned mutable backing slice: %#v", freshKinds)
+	}
+}
+
+func TestSupplyChainFamiliesPayloadSchemasUseCanonicalPrefix(t *testing.T) {
+	t.Parallel()
+	const wantPrefix = "github.com/eshu-hq/eshu-sdk/factschema/schema/"
+	checked := 0
+	check := func(kind, schema string) {
+		if schema == "" {
+			return
+		}
+		checked++
+		if !strings.HasPrefix(schema, wantPrefix) {
+			t.Errorf("%s PayloadSchema = %q, want prefix %q", kind, schema, wantPrefix)
+		}
+	}
+	for _, k := range OCIRegistryFamilyDeclaration.Kinds {
+		check(k.Kind, k.PayloadSchema)
+	}
+	for _, k := range PackageRegistryFamilyDeclaration.Kinds {
+		check(k.Kind, k.PayloadSchema)
+	}
+	for _, k := range SBOMAttestationFamilyDeclaration.Kinds {
+		check(k.Kind, k.PayloadSchema)
+	}
+	for _, k := range VulnerabilityIntelligenceFamilyDeclaration.Kinds {
+		check(k.Kind, k.PayloadSchema)
+	}
+	for _, k := range VulnerabilitySuppressionFamilyDeclaration.Kinds {
+		check(k.Kind, k.PayloadSchema)
+	}
+	if checked == 0 {
+		t.Fatal("expected at least one declared PayloadSchema across supply chain families")
 	}
 }

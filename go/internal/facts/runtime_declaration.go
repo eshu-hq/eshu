@@ -69,7 +69,7 @@ var RuntimeDeclarationFamilyDeclaration = contract.Declare(contract.Family{
 	TruthProfile:           "deterministic",
 	ProviderKeyIndependent: true,
 	Kinds: []contract.Kind{
-		{Kind: "runtime_declaration.version", PayloadSchema: "sdk/go/factschema/schema/runtime_declaration.version.v1.schema.json"},
+		{Kind: "runtime_declaration.version", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/runtime_declaration.version.v1.schema.json"},
 	},
 	Producers: []contract.Producer{
 		{ID: "git-core", Repository: "eshu-hq/eshu", Path: "go/internal/collector/repo", AuthorityMode: contract.AuthorityCoreOwned, Kinds: []string{"runtime_declaration.version"}},

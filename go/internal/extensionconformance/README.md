@@ -86,5 +86,4 @@ and asserts validation fails, so the proof cannot pass by accident.
 
 - `docs/public/reference/component-package-manager.md`
 - `docs/public/reference/plugin-trust-model.md`
-- `sdk/go/collector/README.md`
-- `sdk/go/collector/conformance/README.md`
+- Canonical collector SDK: `github.com/eshu-hq/eshu-sdk/collector` (including `conformance`)

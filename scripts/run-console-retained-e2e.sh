@@ -81,7 +81,7 @@ done
 
 API_INPUT_HASH="$({
   printf '%s\0' Dockerfile
-  git ls-files -z -co --exclude-standard -- go sdk/go
+  git ls-files -z -co --exclude-standard -- go
 } | sort -z | xargs -0 shasum -a 256 | shasum -a 256 | awk '{print $1}')"
 RUNNER_INPUT_HASH="$({
   printf '%s\0' package.json package-lock.json

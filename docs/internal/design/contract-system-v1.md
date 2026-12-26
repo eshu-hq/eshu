@@ -170,7 +170,7 @@ sequenceDiagram
 
 ### 3.3 The wire protocol
 
-`collector-sdk/v1alpha1` (`sdk/go/collector/types.go`) promoted to `v1` with
+`collector-sdk/v1alpha1` (`github.com/eshu-hq/eshu-sdk/collector` `types.go`) promoted to `v1` with
 its shape unchanged: bounded `Claim` in (scope, generation, fencing token,
 attempt, deadline, config handle), `Result` out
 (`complete | unchanged | partial | retryable | terminal`, facts, bounded

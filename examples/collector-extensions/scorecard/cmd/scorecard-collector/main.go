@@ -13,7 +13,7 @@ import (
 	"time"
 
 	scorecard "github.com/eshu-hq/eshu/examples/collector-extensions/scorecard"
-	sdk "github.com/eshu-hq/eshu/sdk/go/collector"
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
 type sdkRequest struct {

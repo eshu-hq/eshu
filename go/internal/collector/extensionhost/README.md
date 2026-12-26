@@ -83,7 +83,7 @@ or reordered list fails with `identity_mismatch`.
 `extensionhost/vulnerability.SlotScopeQueryResolver`; the generic host stays
 kind-agnostic.
 
-The in-tree SDK's [validation contract](../../../../sdk/go/collector/README.md#validation)
+The canonical SDK validation contract in `github.com/eshu-hq/eshu-sdk/collector`
 admits only the documented Kubernetes posture values in their exact fact
 contexts. `ProcessRunner` preserves those values through JSON transport. That
 key check does not grant producer authority: optional payload-schema validation

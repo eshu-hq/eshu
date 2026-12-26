@@ -1,15 +1,10 @@
-# Reference Scorecard example CI (#4583, #4572).
+# Reference collector examples and template conformance CI (#4583, #4572, #13348).
 #
-# The scorecard example under examples/collector-extensions/scorecard is the
-# out-of-tree proof that an external collector can build against the public
-# sdk/go/collector and sdk/go/factschema modules, run the conformance harness
-# against a pinned fixture pack, and pass in its own CI config — without the
-# eshu binary or any go/internal package. This workflow is that CI config: it
-# runs the example's own `go test ./...` (its own go.mod, resolved in-repo via
-# `replace` directives against the SDK module paths) on any PR that touches
-# the example or either SDK module, so "the external collector proves
-# conformance in its own CI" is a real, running gate rather than a manual
-# command a maintainer might forget to run.
+# Runs each standalone module's own `go test ./... -count=1` against the
+# canonical eshu-hq/eshu-sdk modules (no local replace directives):
+#   - examples/collector-extensions/scorecard
+#   - examples/collector-extensions/pagerduty
+#   - templates/collector
 name: Scorecard Example Conformance
 
 on:
@@ -29,8 +24,10 @@ on:
       - main
     paths:
       - examples/collector-extensions/scorecard/**
-      - sdk/go/collector/**
-      - sdk/go/factschema/**
+      - examples/collector-extensions/pagerduty/**
+      - templates/collector/**
+      - go/go.mod
+      - go/go.sum
       - scripts/ci/go-mod-download-retry.sh
       - .github/workflows/scorecard-example-conformance.yml
       - specs/ci-pr-workflows.d/scorecard-example-conformance.yml
@@ -63,18 +60,57 @@ jobs:
         with:
           go-version-file: examples/collector-extensions/scorecard/go.mod
           cache-dependency-path: examples/collector-extensions/scorecard/go.sum
-          # cache: false: setup-go would store the build cache a second time
-          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
           cache: false
 
-      # Pre-warm Go modules with retries so a dropped proxy stream fails
-      # HERE, named for what it is, instead of surfacing as a conformance
-      # failure that never compiled anything (#6615 follow-up to #6075). This
-      # example is its own module (go.mod outside go/), so it warms its own
-      # directory rather than the default go/.
       - name: Pre-warm Go modules
         run: scripts/ci/go-mod-download-retry.sh examples/collector-extensions/scorecard
 
       - name: Run scorecard example tests
         working-directory: examples/collector-extensions/scorecard
+        run: go test ./... -count=1
+
+  pagerduty-test:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'pagerduty-test') }}
+    name: PagerDuty example go test
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: examples/collector-extensions/pagerduty/go.mod
+          cache-dependency-path: examples/collector-extensions/pagerduty/go.sum
+          cache: false
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh examples/collector-extensions/pagerduty
+
+      - name: Run PagerDuty example tests
+        working-directory: examples/collector-extensions/pagerduty
+        run: go test ./... -count=1
+
+  template-collector-test:
+    if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'template-collector-test') }}
+    name: Template collector go test
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: templates/collector/go.mod
+          cache-dependency-path: templates/collector/go.sum
+          cache: false
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh templates/collector
+
+      - name: Run collector template tests
+        working-directory: templates/collector
         run: go test ./... -count=1

@@ -9,6 +9,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -259,7 +260,12 @@ func TestPlatformResourceMirrorMatchesSDKStruct(t *testing.T) {
 	}
 	dir := filepath.Dir(thisFile)
 	localStructs := parseStructJSONTags(t, filepath.Join(dir, "build_platform.go"))
-	sdkPath := filepath.Join(dir, "..", "..", "..", "..", "..", "sdk", "go", "factschema", "kuberneteslive", "v1", "platform_resource.go")
+	cmd := exec.Command("go", "list", "-mod=readonly", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu-sdk/factschema")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("resolve eshu-sdk/factschema module dir: %v", err)
+	}
+	sdkPath := filepath.Join(strings.TrimSpace(string(out)), "kuberneteslive", "v1", "platform_resource.go")
 	sdkStructs := parseStructJSONTags(t, sdkPath)
 
 	pairs := [][2]string{

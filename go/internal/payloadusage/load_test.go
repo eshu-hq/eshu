@@ -12,8 +12,8 @@ import (
 // repoRoot finds the repository root from this test file's own location
 // (go/internal/payloadusage -> repo root is four levels up), so the
 // real-repo integration tests below run against the actual checked-in
-// go/internal/reducer, sdk/go/factschema/{aws,iam,gcp}/v1, and
-// sdk/go/factschema/schema directories without depending on the working
+// go/internal/reducer, github.com/eshu-hq/eshu-sdk/factschema/{aws,iam,gcp}/v1, and
+// github.com/eshu-hq/eshu-sdk/factschema/schema directories without depending on the working
 // directory the test runner happens to invoke `go test` from.
 func repoRoot(t *testing.T) string {
 	t.Helper()
@@ -30,7 +30,7 @@ func repoRoot(t *testing.T) string {
 // migrated in issue 2 and produces a non-trivial, correct manifest for at
 // least one real fact kind (not just synthetic fixtures)": it runs Load
 // against this repository's actual go/internal/reducer and
-// sdk/go/factschema directories (no fixtures) and asserts concrete,
+// github.com/eshu-hq/eshu-sdk/factschema directories (no fixtures) and asserts concrete,
 // hand-verified facts about the aws_resource kind established by reading
 // go/internal/reducer/aws_resource_materialization.go and
 // aws_relationship_join.go directly (see PR description / commit message for
@@ -196,7 +196,7 @@ func TestLoadManifestHasUniqueFactKinds(t *testing.T) {
 // every field a real AWS/IAM/security-group handler reads is declared by its
 // fact kind's checked-in JSON Schema. A regression here means either a
 // handler started reading an undeclared field, or a schema file drifted out
-// of sync with its struct (schema_gen_test.go in sdk/go/factschema is the
+// of sync with its struct (schema_gen_test.go in github.com/eshu-hq/eshu-sdk/factschema is the
 // primary lock for the latter; this is the reducer-usage-side lock).
 func TestGateAgainstRealReducerAndSchemas(t *testing.T) {
 	t.Parallel()

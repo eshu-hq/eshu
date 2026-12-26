@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/payloadusage"
 )
 
 // repoRoot resolves the repository root from this test file's own location
@@ -27,7 +29,7 @@ func repoRoot(t *testing.T) string {
 
 // TestRunGenerateAgainstRealRepoProducesNonTrivialManifest proves the CLI's
 // generate mode, run against this repository's real go/internal/reducer and
-// sdk/go/factschema directories, produces valid, non-trivial JSON for at
+// pinned eshu-sdk/factschema module, produces valid, non-trivial JSON for at
 // least one real fact kind — issue #4573's "runs against the real AWS/IAM/
 // security-group handlers ... produces a non-trivial, correct manifest"
 // acceptance criterion, exercised through the actual CLI entry point rather
@@ -93,7 +95,11 @@ func TestRunGateFailsOnUndeclaredField(t *testing.T) {
 	t.Parallel()
 
 	root := repoRoot(t)
-	schemaSrc := filepath.Join(root, "sdk", "go", "factschema", "schema")
+	modDir, err := payloadusage.ResolveFactschemaDir(root)
+	if err != nil {
+		t.Fatalf("ResolveFactschemaDir() error = %v", err)
+	}
+	schemaSrc := filepath.Join(modDir, "schema")
 	tmpSchemaDir := t.TempDir()
 	copySchemaDir(t, schemaSrc, tmpSchemaDir)
 
@@ -103,7 +109,7 @@ func TestRunGateFailsOnUndeclaredField(t *testing.T) {
 	breakSchemaField(t, brokenPath, "resource_type")
 
 	var stdout, stderr bytes.Buffer
-	err := run([]string{
+	err = run([]string{
 		"-repo-root", root,
 		"-schema-dir", tmpSchemaDir,
 		"-mode", "gate",

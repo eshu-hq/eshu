@@ -10,7 +10,7 @@ admission_hook: facts.ValidateSchemaVersion
 read_surface: GET /api/v0/secrets-iam/posture-summary
 truth_profile: provider_gated
 provider_key_independent: false
-payload_schema: sdk/go/factschema/schema/s3_external_principal_grant.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/s3_external_principal_grant.v1.schema.json
 declaration: go/internal/facts/cloud/s3_external_principal_grant.go:53
 kinds:
     - s3_external_principal_grant

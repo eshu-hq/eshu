@@ -137,7 +137,7 @@ func TestNextClaimedFailsClosedOnPageFromSingleCallRunner(t *testing.T) {
 func TestDecodeSDKResultRejectsPageEnvelope(t *testing.T) {
 	t.Parallel()
 
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "sdk", "go", "collector", "testdata", "fixtures", "paged_first.json"))
+	raw, err := os.ReadFile(filepath.Join(collectorModuleDir(t), "testdata", "fixtures", "paged_first.json"))
 	if err != nil {
 		t.Fatalf("os.ReadFile(paged_first) error = %v, want nil", err)
 	}

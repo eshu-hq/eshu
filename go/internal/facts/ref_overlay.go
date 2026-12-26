@@ -92,14 +92,14 @@ var RefOverlayFamilyDeclaration = contract.Declare(contract.Family{
 	Kinds: []contract.Kind{
 		{
 			Kind:              "ref_overlay.branch_observation",
-			PayloadSchema:     "sdk/go/factschema/schema/ref_overlay.branch_observation.v1.schema.json",
+			PayloadSchema:     "github.com/eshu-hq/eshu-sdk/factschema/schema/ref_overlay.branch_observation.v1.schema.json",
 			Disposition:       contract.DispositionUnconsumed,
 			NoReducerReason:   "Phase 1 contract-only kind for eshu-hq/eshu#5393: the ref-extraction emitter and the ref-scoped read surface land in sibling Phase 1 leaves, so no reducer decodes this kind yet and branch observations produce zero canonical rows.",
 			NoReducerEvidence: "rg -n RefOverlayBranchObservationFactKind go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g *.go --glob !*_test.go -> 0 matches at declaration time; same for the wire string ref_overlay.branch_observation",
 		},
 		{
 			Kind:              "config_key_divergence",
-			PayloadSchema:     "sdk/go/factschema/schema/config_key_divergence.v1.schema.json",
+			PayloadSchema:     "github.com/eshu-hq/eshu-sdk/factschema/schema/config_key_divergence.v1.schema.json",
 			Disposition:       contract.DispositionUnconsumed,
 			NoReducerReason:   "Phase 1 contract-only kind for eshu-hq/eshu#5393: the config-divergence emitter and its dedicated divergence surface land in sibling Phase 1 leaves, so no reducer decodes this kind yet.",
 			NoReducerEvidence: "rg -n ConfigKeyDivergenceFactKind go/internal/reducer go/internal/projector go/internal/query go/internal/storage/postgres go/internal/relationships -g *.go --glob !*_test.go -> 0 matches at declaration time; same for the wire string config_key_divergence",

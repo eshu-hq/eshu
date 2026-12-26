@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"testing"
 )
 
@@ -117,18 +116,10 @@ func packageRegistrySchemaDeclaredProperties(t *testing.T) map[string]bool {
 	return declared
 }
 
-// packageRegistrySchemaDir resolves the checked-in factschema schema
-// directory relative to this test file, walking up to the repo root so the
-// test does not depend on the working directory.
+// packageRegistrySchemaDir resolves the pinned eshu-sdk/factschema schema directory.
 func packageRegistrySchemaDir(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	// go/internal/storage/postgres/<file> -> repo root is four levels up.
-	repoRoot := filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "..")
-	return filepath.Join(repoRoot, "sdk", "go", "factschema", "schema")
+	return factschemaSchemaDir(t)
 }
 
 // isPackageRegistrySchemaFile reports whether a schema file belongs to the

@@ -4,13 +4,8 @@
 package tfconfigstate
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"path/filepath"
 	"reflect"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -248,97 +243,4 @@ func TestAttributeAllowlistMatchesFrozenTable(t *testing.T) {
 	if got := tfstatev1.DriftAllowlistResourceTypes(); !reflect.DeepEqual(got, wantContractTypes) {
 		t.Errorf("tfstatev1.DriftAllowlistResourceTypes() = %v, want %v", got, wantContractTypes)
 	}
-}
-
-// TestAttributeAllowlistMatchesInRepoMirror parses the in-repo mirror at
-// sdk/go/factschema/terraformstate/v1/drift_allowlist.go and asserts exact
-// key-and-order parity with the pinned external
-// github.com/eshu-hq/eshu-sdk/factschema/terraformstate/v1 module. Any
-// one-sided edit to either copy fails immediately.
-func TestAttributeAllowlistMatchesInRepoMirror(t *testing.T) {
-	t.Parallel()
-
-	mirrorPath := filepath.Join("..", "..", "..", "..", "..", "sdk", "go", "factschema", "terraformstate", "v1", "drift_allowlist.go")
-	mirrorByType := parseDriftAllowlistMirror(t, mirrorPath)
-
-	mirrorTypes := make([]string, 0, len(mirrorByType))
-	for rt := range mirrorByType {
-		mirrorTypes = append(mirrorTypes, rt)
-	}
-	sort.Strings(mirrorTypes)
-
-	pinnedTypes := tfstatev1.DriftAllowlistResourceTypes()
-	if !reflect.DeepEqual(mirrorTypes, pinnedTypes) {
-		t.Fatalf("in-repo mirror types = %v, pinned eshu-sdk types = %v", mirrorTypes, pinnedTypes)
-	}
-	for _, rt := range pinnedTypes {
-		wantAttrs := tfstatev1.DriftAllowlistFor(rt)
-		if gotAttrs := mirrorByType[rt]; !reflect.DeepEqual(gotAttrs, wantAttrs) {
-			t.Errorf("in-repo mirror driftAttributeAllowlist[%q] = %v, pinned eshu-sdk = %v", rt, gotAttrs, wantAttrs)
-		}
-	}
-}
-
-func parseDriftAllowlistMirror(t *testing.T, path string) map[string][]string {
-	t.Helper()
-
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, path, nil, 0)
-	if err != nil {
-		t.Fatalf("parse %s: %v", path, err)
-	}
-	for _, decl := range file.Decls {
-		gen, ok := decl.(*ast.GenDecl)
-		if !ok || gen.Tok != token.VAR {
-			continue
-		}
-		for _, spec := range gen.Specs {
-			vs, ok := spec.(*ast.ValueSpec)
-			if !ok || len(vs.Names) != 1 || vs.Names[0].Name != "driftAttributeAllowlist" || len(vs.Values) != 1 {
-				continue
-			}
-			comp, ok := vs.Values[0].(*ast.CompositeLit)
-			if !ok {
-				t.Fatalf("%s: driftAttributeAllowlist is %T, want *ast.CompositeLit", path, vs.Values[0])
-			}
-			out := make(map[string][]string, len(comp.Elts))
-			for _, elt := range comp.Elts {
-				kv, ok := elt.(*ast.KeyValueExpr)
-				if !ok {
-					t.Fatalf("%s: map entry is %T, want *ast.KeyValueExpr", path, elt)
-				}
-				keyLit, ok := kv.Key.(*ast.BasicLit)
-				if !ok || keyLit.Kind != token.STRING {
-					t.Fatalf("%s: map key is %T, want string literal", path, kv.Key)
-				}
-				key, err := strconv.Unquote(keyLit.Value)
-				if err != nil {
-					t.Fatalf("%s: unquote key %s: %v", path, keyLit.Value, err)
-				}
-				valComp, ok := kv.Value.(*ast.CompositeLit)
-				if !ok {
-					t.Fatalf("%s: entry %q value is %T, want *ast.CompositeLit", path, key, kv.Value)
-				}
-				attrs := make([]string, 0, len(valComp.Elts))
-				for _, item := range valComp.Elts {
-					attrLit, ok := item.(*ast.BasicLit)
-					if !ok || attrLit.Kind != token.STRING {
-						t.Fatalf("%s: entry %q element is %T, want string literal", path, key, item)
-					}
-					attr, err := strconv.Unquote(attrLit.Value)
-					if err != nil {
-						t.Fatalf("%s: entry %q unquote %s: %v", path, key, attrLit.Value, err)
-					}
-					attrs = append(attrs, attr)
-				}
-				out[key] = attrs
-			}
-			if len(out) == 0 {
-				t.Fatalf("%s: driftAttributeAllowlist parsed empty", path)
-			}
-			return out
-		}
-	}
-	t.Fatalf("%s: var driftAttributeAllowlist not found", path)
-	return nil
 }

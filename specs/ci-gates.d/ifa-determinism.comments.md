@@ -34,7 +34,7 @@
       # reason and no wider: parsed_file_data_gitops.go (the ArgoCD struct the
       # decoder decodes into) and gcp/v1/resource.go and relationship.go were
       # dark beside the two codegraph filenames that were listed. Sibling
-      # packages under sdk/go/factschema/ whose facts no driven cassette
+      # packages in the pinned eshu-sdk/factschema module whose facts no driven cassette
       # carries -- aws/v1, azure/v1, sbom/v1 -- stay out on that ground and
       # only that ground. Not on reachability: 24 non-test .go files under
       # go/internal/reducer/ import aws/v1 and 4 import azure/v1, so their
@@ -105,7 +105,7 @@
       # package. Measured cost before landing: over the last 300 merged
       # commits on main, at least one live lane armed on 160/300 before and
       # 169/300 after. Attributed one glob at a time against the same 300,
-      # this one is +8 and sdk/go/factschema/*.go is +1; the rest are +0. The
+      # this one is +8 and the former factschema root glob was +1; the rest are +0. The
       # harness is not blind -- seeding go/** the same way measures +106.
       #
       # It also arms the lanes on reducer files no driven cassette exercises,

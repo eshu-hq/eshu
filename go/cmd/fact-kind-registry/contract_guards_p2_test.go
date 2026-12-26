@@ -98,7 +98,10 @@ func TestDecodeSymbolsResolveAcrossFiles(t *testing.T) {
 		"go/internal/facts/a_decode.go": "package facts\n\nfunc DecodeOrderWidget() string { return OrderWidgetFactKind }\n",
 		"go/internal/facts/z_kinds.go":  "package facts\n\nconst OrderWidgetFactKind = \"test_order_widget\"\n",
 	})
-	symbols := loadKindSymbols(root, map[string]bool{"test_order_widget": true})
+	symbols, err := loadKindSymbols(root, "", map[string]bool{"test_order_widget": true})
+	if err != nil {
+		t.Fatalf("loadKindSymbols() error = %v", err)
+	}
 	if got := symbols.decodeToKind["DecodeOrderWidget"]; got != "test_order_widget" {
 		t.Fatalf("DecodeOrderWidget mapped to %q, want %q (const lives in a later-parsed file)", got, "test_order_widget")
 	}
@@ -178,11 +181,21 @@ func TestConstSymbolsHonorBuildTags(t *testing.T) {
 		"go/internal/facts/plain_kinds.go":  "package facts\n\nconst PlainFactKind = \"test_plain\"\n",
 		"go/internal/facts/tagged_kinds.go": "//go:build ignore\n\npackage facts\n\nconst TaggedFactKind = \"test_tagged\"\n",
 	})
-	symbols := loadKindSymbols(root, map[string]bool{"test_plain": true, "test_tagged": true})
+	symbols, err := loadKindSymbols(root, "", map[string]bool{"test_plain": true, "test_tagged": true})
+	if err != nil {
+		t.Fatalf("loadKindSymbols() error = %v", err)
+	}
 	if got := symbols.identToKind["PlainFactKind"]; got != "test_plain" {
 		t.Fatalf("PlainFactKind = %q, want %q", got, "test_plain")
 	}
 	if _, ok := symbols.identToKind["TaggedFactKind"]; ok {
 		t.Fatal("TaggedFactKind learned from a //go:build ignore file; want it excluded")
+	}
+}
+
+func TestLoadKindSymbolsFailsOnMissingFactschemaDir(t *testing.T) {
+	missing := t.TempDir() + "/does-not-exist"
+	if _, err := loadKindSymbols(t.TempDir(), missing, map[string]bool{}); err == nil {
+		t.Fatal("loadKindSymbols() error = nil for missing factschema dir, want loud failure")
 	}
 }

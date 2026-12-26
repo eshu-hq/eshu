@@ -17,7 +17,7 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `change.record` | `collector-pagerduty` | `none (read_only)` | `GET /api/v0/incidents/{incident_id}/context` | `sdk/go/factschema/schema/change.record.v1.schema.json` |
-| `incident.alert` | `collector-pagerduty` | `readmodel/readmodel_project_context` | `GET /api/v0/incidents/{incident_id}/context` | `sdk/go/factschema/schema/incident.alert.v1.schema.json` |
-| `incident.lifecycle_event` | `collector-pagerduty` | `none (read_only)` | `GET /api/v0/incidents/{incident_id}/context` | `sdk/go/factschema/schema/incident.lifecycle_event.v1.schema.json` |
-| `incident.record` | `collector-pagerduty` | `incident/incident_build_routing_evidence_inputs_context, readmodel/readmodel_project_context` | `GET /api/v0/incidents/{incident_id}/context` | `sdk/go/factschema/schema/incident.record.v1.schema.json` |
+| `change.record` | `collector-pagerduty` | `none (read_only)` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/change.record.v1.schema.json` |
+| `incident.alert` | `collector-pagerduty` | `readmodel/readmodel_project_context` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident.alert.v1.schema.json` |
+| `incident.lifecycle_event` | `collector-pagerduty` | `none (read_only)` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident.lifecycle_event.v1.schema.json` |
+| `incident.record` | `collector-pagerduty` | `incident/incident_build_routing_evidence_inputs_context, readmodel/readmodel_project_context` | `GET /api/v0/incidents/{incident_id}/context` | `github.com/eshu-hq/eshu-sdk/factschema/schema/incident.record.v1.schema.json` |

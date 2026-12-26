@@ -3,7 +3,7 @@ family_id: reducer_derived
 kind: reducer_code_drifted_finding
 schema_version: 1.0.0
 read_surface: POST /api/v0/code/divergence/findings
-payload_schema: sdk/go/factschema/schema/reducer_code_drifted_finding.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/reducer_code_drifted_finding.v1.schema.json
 payload_schema_registered: true
 producers:
     - reducer

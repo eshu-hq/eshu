@@ -34,7 +34,7 @@ new_repo() {
   git -C "${dir}" config user.email "test@example.invalid"
   git -C "${dir}" config user.name "Eshu Test"
   for rel in AGENTS.md go/internal/thing/doc.go go/internal/thing/README.md \
-    sdk/go/factschema/README.md docs/internal/naming.md \
+    go/cmd/eshu/README.md docs/internal/naming.md \
     docs/internal/design/agent-notes.md docs/public/guides/agents.md "$@"; do
     mkdir -p "${dir}/$(dirname "${rel}")"
     printf 'fixture\n' >"${dir}/${rel}"

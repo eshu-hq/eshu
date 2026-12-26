@@ -98,7 +98,7 @@ func CloudflareSchemaVersion(factKind string) (string, bool) {
 // All eight kinds are consumed by Wave 2 reducer materialization (#12303),
 // and cloudflare_waf_ruleset is also consumed by Phase 2 indirect public
 // exposure (#12305) in go/internal/reducer/internetexposure. Canonical payload
-// schemas are mirrored under sdk/go/factschema/schema/ from the pinned
+// schemas are mirrored under github.com/eshu-hq/eshu-sdk/factschema/schema/ from the pinned
 // github.com/eshu-hq/eshu-sdk/factschema module (eshu-hq/eshu-sdk#114) and are
 // verified via factschema.SchemaBytes in cloudflare_test.go.
 var CloudflareFamilyDeclaration = contract.Declare(contract.Family{
@@ -116,11 +116,11 @@ var CloudflareFamilyDeclaration = contract.Declare(contract.Family{
 	Kinds: []contract.Kind{
 		{
 			Kind:          "cloudflare_access_app",
-			PayloadSchema: "sdk/go/factschema/schema/cloudflare_access_app.v1.schema.json",
+			PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_access_app.v1.schema.json",
 		},
 		{
 			Kind:          "cloudflare_collection_warning",
-			PayloadSchema: "sdk/go/factschema/schema/cloudflare_collection_warning.v1.schema.json",
+			PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_collection_warning.v1.schema.json",
 			ReadSurface:   "none",
 		},
 		{
@@ -128,28 +128,28 @@ var CloudflareFamilyDeclaration = contract.Declare(contract.Family{
 			ReducerDomain:  "dns_record_materialization",
 			ProjectionHook: "dns_record_materialization",
 			ReadSurface:    "GET /api/v0/cloud/dns-records",
-			PayloadSchema:  "sdk/go/factschema/schema/cloudflare_dns_record.v1.schema.json",
+			PayloadSchema:  "github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_dns_record.v1.schema.json",
 		},
 		{
 			Kind:          "cloudflare_edge_rule",
-			PayloadSchema: "sdk/go/factschema/schema/cloudflare_edge_rule.v1.schema.json",
+			PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_edge_rule.v1.schema.json",
 			ReadSurface:   "none",
 		},
 		{
 			Kind:          "cloudflare_logpush_job",
-			PayloadSchema: "sdk/go/factschema/schema/cloudflare_logpush_job.v1.schema.json",
+			PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_logpush_job.v1.schema.json",
 		},
 		{
 			Kind:          "cloudflare_waf_ruleset",
-			PayloadSchema: "sdk/go/factschema/schema/cloudflare_waf_ruleset.v1.schema.json",
+			PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_waf_ruleset.v1.schema.json",
 		},
 		{
 			Kind:          "cloudflare_zero_trust_tunnel",
-			PayloadSchema: "sdk/go/factschema/schema/cloudflare_zero_trust_tunnel.v1.schema.json",
+			PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_zero_trust_tunnel.v1.schema.json",
 		},
 		{
 			Kind:          "cloudflare_zone",
-			PayloadSchema: "sdk/go/factschema/schema/cloudflare_zone.v1.schema.json",
+			PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/cloudflare_zone.v1.schema.json",
 		},
 	},
 	Producers: []contract.Producer{

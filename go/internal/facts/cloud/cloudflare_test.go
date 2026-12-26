@@ -101,7 +101,7 @@ func TestCloudflareFamilyDeclarationRegistersPayloadSchemas(t *testing.T) {
 		t.Fatalf("CloudflareFamilyDeclaration.Kinds count = %d, want %d", len(cloud.CloudflareFamilyDeclaration.Kinds), len(cloud.CloudflareFactKinds()))
 	}
 	for _, k := range cloud.CloudflareFamilyDeclaration.Kinds {
-		want := "sdk/go/factschema/schema/" + k.Kind + ".v1.schema.json"
+		want := "github.com/eshu-hq/eshu-sdk/factschema/schema/" + k.Kind + ".v1.schema.json"
 		if k.PayloadSchema != want {
 			t.Fatalf("CloudflareFamilyDeclaration kind %q PayloadSchema = %q, want %q", k.Kind, k.PayloadSchema, want)
 		}

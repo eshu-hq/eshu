@@ -4,8 +4,10 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
@@ -13,23 +15,38 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 )
 
+const factschemaModulePath = "github.com/eshu-hq/eshu-sdk/factschema"
+
+func resolveFactschemaDir(repoRoot string) (string, error) {
+	goDir := filepath.Join(repoRoot, "go")
+	// #nosec G204 -- module path and go list arguments are fixed constants.
+	cmd := exec.Command("go", "list", "-mod=readonly", "-m", "-f", "{{.Dir}}", factschemaModulePath)
+	cmd.Dir = goDir
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("fact-kind-registry: resolve %s from %s: %w: %s", factschemaModulePath, goDir, err, strings.TrimSpace(stderr.String()))
+	}
+	dir := strings.TrimSpace(stdout.String())
+	if dir == "" {
+		return "", fmt.Errorf("fact-kind-registry: go list returned empty directory for %s in %s", factschemaModulePath, goDir)
+	}
+	return dir, nil
+}
+
 // validatePayloadSchemaReference fails closed when a non-blank payload_schema
-// value is not a real file contained in sdk/go/factschema/schema/. It rejects,
-// in order: a non-clean ref (anything that is not equal to its slash-cleaned
-// form, which kills "..", "." and trailing-slash segments), a ref outside the
-// schema directory, a resolved path that escapes the schema directory even
-// after cleaning, a missing file, and a directory. A dangling or escaping
-// reference — a typo, a moved file, a schema that was never generated, or a
-// traversal that points at another repo file — must never be accepted as a
-// valid contract pointer.
-func validatePayloadSchemaReference(repoRoot, family, kind, payloadSchema string) error {
+// value is not a real file contained in the resolved factschema module's
+// schema/ directory. It rejects, in order: a non-clean ref (anything that is
+// not equal to its slash-cleaned form, which kills "..", "." and
+// trailing-slash segments), a ref outside the canonical prefix, a resolved
+// path that escapes schemaDir even after cleaning, a missing file, and a
+// directory.
+func validatePayloadSchemaReference(schemaDir, family, kind, payloadSchema string) error {
 	ref := strings.TrimSpace(payloadSchema)
 	if ref == "" {
 		return nil
 	}
-	// The committed ref must already be in clean, forward-slash form. Rejecting
-	// non-clean refs up front removes "..", "." and trailing slashes before any
-	// filesystem resolution, so containment cannot be bypassed by traversal.
 	if ref != path.Clean(ref) {
 		return fmt.Errorf("family %q kind %q payload_schema %q is not a clean path (no ., .., or trailing slash); use %s", family, kind, ref, path.Clean(ref))
 	}
@@ -37,12 +54,9 @@ func validatePayloadSchemaReference(repoRoot, family, kind, payloadSchema string
 	if !strings.HasPrefix(ref, wantPrefix) {
 		return fmt.Errorf("family %q kind %q payload_schema %q must be under %s", family, kind, ref, payloadSchemaDir)
 	}
-	// Defense in depth: confirm the resolved absolute path is still contained
-	// in the schema directory. filepath.Rel returning a "../"-prefixed or
-	// absolute path means the ref escaped.
-	schemaDirAbs := filepath.Join(repoRoot, filepath.FromSlash(payloadSchemaDir))
-	abs := filepath.Join(repoRoot, filepath.FromSlash(ref))
-	rel, err := filepath.Rel(schemaDirAbs, abs)
+	relName := strings.TrimPrefix(ref, wantPrefix)
+	abs := filepath.Join(schemaDir, filepath.FromSlash(relName))
+	rel, err := filepath.Rel(schemaDir, abs)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return fmt.Errorf("family %q kind %q payload_schema %q resolves outside %s", family, kind, ref, payloadSchemaDir)
 	}

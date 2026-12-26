@@ -301,7 +301,6 @@ func TestDocsOnlyAggregateIsPlannable(t *testing.T) {
 	vectors := [][]string{
 		{"docs/public/reference/local-testing.md"},
 		{"go/internal/parser/rust/README.md"},
-		{"sdk/go/factschema/azure/v1/README.md"},
 		{"docs/public/reference/local-testing.md", "package.json"},
 		{"docs/mkdocs.yml"},
 		{"docs/public/reference/local-testing.md", "go/internal/devcmd/ci-gates/main.go"},
@@ -444,7 +443,7 @@ func TestDornyRunnabilityModelsBothQuantifiers(t *testing.T) {
 func TestDocsOnlyPathsSkipHeavyFragments(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "..")
-	files := []string{"bench.yml", "build.yml", "e2e-tests.yml", "live-backend-tests.yml", "sdk-go.yml"}
+	files := []string{"bench.yml", "build.yml", "e2e-tests.yml", "live-backend-tests.yml"}
 	var defs []PRWorkflowDefinition
 	for _, file := range files {
 		raw, err := os.ReadFile(filepath.Join(root, "specs/ci-pr-workflows.d", file))
@@ -474,7 +473,7 @@ func TestDocsOnlyPathsSkipHeavyFragments(t *testing.T) {
 		{"docs/public/reference/code-coverage-shield.json"},
 	} {
 		got, _ := PlanPRWorkflows(defs, probe, false, "main", "full", nil)
-		for _, heavy := range []string{"bench.yml", "build.yml", "e2e-tests.yml", "live-backend-tests.yml", "sdk-go.yml"} {
+		for _, heavy := range []string{"bench.yml", "build.yml", "e2e-tests.yml", "live-backend-tests.yml"} {
 			if _, ok := got[heavy]; ok {
 				t.Fatalf("scoped JSON %v must not select heavy workflow %s: %#v", probe, heavy, got)
 			}

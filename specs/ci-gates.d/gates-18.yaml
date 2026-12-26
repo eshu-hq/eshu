@@ -37,7 +37,6 @@ gates:
     blocking: true
     triggers:
       - "go/**"
-      - "sdk/go/**"
       - "specs/agents-invariant-audit/**"
       - "scripts/audit-agents-invariants.py"
       - "scripts/lib/agents_audit/**"

@@ -1,5 +1,0 @@
-{
-  "provider": "pagerduty",
-  "alert_id": "PALERT1",
-  "status": "triggered"
-}

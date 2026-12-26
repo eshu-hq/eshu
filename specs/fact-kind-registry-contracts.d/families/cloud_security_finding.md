@@ -17,7 +17,7 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `cloud_resource_vulnerability_posture` | `collector-aws-cloud` | `finding/handle` | `none` | `sdk/go/factschema/schema/cloud_resource_vulnerability_posture.v1.schema.json` |
-| `cloud_security_finding` | `collector-aws-cloud` | `finding/handle` | `GET /api/v0/security/findings` | `sdk/go/factschema/schema/cloud_security_finding.v1.schema.json` |
-| `cloud_trusted_advisor_check` | `collector-aws-cloud` | `finding/handle` | `none` | `sdk/go/factschema/schema/cloud_trusted_advisor_check.v1.schema.json` |
-| `cloud_trusted_advisor_resource` | `collector-aws-cloud` | `finding/handle` | `none` | `sdk/go/factschema/schema/cloud_trusted_advisor_resource.v1.schema.json` |
+| `cloud_resource_vulnerability_posture` | `collector-aws-cloud` | `finding/handle` | `none` | `github.com/eshu-hq/eshu-sdk/factschema/schema/cloud_resource_vulnerability_posture.v1.schema.json` |
+| `cloud_security_finding` | `collector-aws-cloud` | `finding/handle` | `GET /api/v0/security/findings` | `github.com/eshu-hq/eshu-sdk/factschema/schema/cloud_security_finding.v1.schema.json` |
+| `cloud_trusted_advisor_check` | `collector-aws-cloud` | `finding/handle` | `none` | `github.com/eshu-hq/eshu-sdk/factschema/schema/cloud_trusted_advisor_check.v1.schema.json` |
+| `cloud_trusted_advisor_resource` | `collector-aws-cloud` | `finding/handle` | `none` | `github.com/eshu-hq/eshu-sdk/factschema/schema/cloud_trusted_advisor_resource.v1.schema.json` |

@@ -3,7 +3,7 @@ family_id: cloud_security_finding
 kind: cloud_trusted_advisor_check
 schema_version: 1.0.0
 read_surface: none
-payload_schema: sdk/go/factschema/schema/cloud_trusted_advisor_check.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/cloud_trusted_advisor_check.v1.schema.json
 payload_schema_registered: true
 producers:
     - collector-aws-cloud

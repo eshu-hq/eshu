@@ -16,8 +16,6 @@ ARG ESHU_VERSION=dev
 WORKDIR /build
 
 COPY go/go.mod go/go.sum ./go/
-COPY sdk/go/collector/go.mod ./sdk/go/collector/
-COPY sdk/go/factschema/go.mod ./sdk/go/factschema/
 COPY go/cmd/console/ ./go/cmd/console/
 COPY go/internal/buildinfo/ ./go/internal/buildinfo/
 

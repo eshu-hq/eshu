@@ -61,8 +61,8 @@ These are the original workflow comments in source order.
       #
       # Deliberate cost, not an oversight: a paths: glob cannot carve out
       # *_test.go, so this row and the reducer/factschema globs also sweep in
-      # 826 test files (27 here, 768 under go/internal/reducer/**, 31 in
-      # sdk/go/factschema). A test-only edit therefore arms both live Docker
+      # 795 test files (27 here, 768 under go/internal/reducer/**; the former
+      # in-tree factschema module was retired in #13348). A test-only edit therefore arms both live Docker
       # gates even though test files compile into no binary those gates build.
       # The "one package, one binary" rationale above covers production files
       # only; the alternative is re-enumerating filenames, which is the drift
@@ -171,7 +171,7 @@ These are the original workflow comments in source order.
       # #6199 split's directory glob) -- not repeated here. Its reducer-side
       # decode file (go/internal/reducer/factschema_decode_submodule.go) and
       # the SDK-side decoder and fact-kind constant it calls into
-      # (sdk/go/factschema/decode_submodule.go, fact_kinds_submodule.go) are
+      # (in the pinned eshu-sdk/factschema module) are
       # covered by the two package globs at the top of this list. The SDK pair
       # needed a dedicated '*submodule*.go' entry until #6200, because neither
       # file sits under submodule/v1/ and only that subtree was covered; the

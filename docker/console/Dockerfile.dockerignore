@@ -16,16 +16,6 @@ go/cmd/*
 go/internal/*
 !go/internal/buildinfo
 !go/internal/buildinfo/**
-!sdk/
-sdk/*
-!sdk/go/
-sdk/go/*
-!sdk/go/collector/
-sdk/go/collector/*
-!sdk/go/collector/go.mod
-!sdk/go/factschema/
-sdk/go/factschema/*
-!sdk/go/factschema/go.mod
 !apps/
 apps/*
 !apps/console/

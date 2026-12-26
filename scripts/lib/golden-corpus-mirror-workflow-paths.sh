@@ -54,7 +54,8 @@ require_workflow_path "reducer graph writes"           "go/internal/reducer/**"
 require_workflow_path "query response shapes"          "go/internal/query/**"
 require_workflow_path "storage layer"                  "go/internal/storage/**"
 require_workflow_path "relationship resolution (#5596)" "go/internal/relationships/**"
-require_workflow_path "fact-kind schemas (#5596)"       "sdk/go/factschema/**"
+require_workflow_path "pinned factschema module (#13348)" "go/go.mod"
+require_workflow_path "pinned factschema lockfile (#13348)" "go/go.sum"
 # The fact-emitting command packages (service wiring that assembles the
 # collectors/ingester/reducer/projector) must trigger the gate too — a change
 # under a collector command service file (formerly

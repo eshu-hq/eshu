@@ -101,33 +101,11 @@ ifa_live_gate_common_seams=(
 	'go/internal/storage/postgres/projector_queue_config_state_drift_trigger_hook.go|go/internal/storage/postgres/projector_queue_config_state_drift_trigger_hook.go'
 	'go/go.mod|go/go.mod'
 	'go/go.sum|go/go.sum'
-	'sdk/go/factschema/go.mod|sdk/go/factschema/go.mod'
-	# sdk/go/factschema/*.go replaced decode.go, fact_kinds.go,
 	# decode_codegraph.go and #6198's *submodule*.go (#6200). Same evidence
 	# shape as the reducer block above: formerly-dark decode machinery first,
 	# then the filenames the old list did name.
-	'sdk/go/factschema/*.go|sdk/go/factschema/decode_map.go'
-	'sdk/go/factschema/*.go|sdk/go/factschema/decode_map_coerce.go'
-	'sdk/go/factschema/*.go|sdk/go/factschema/decode_map_numbers.go'
-	'sdk/go/factschema/*.go|sdk/go/factschema/fields.go'
-	'sdk/go/factschema/*.go|sdk/go/factschema/encode_direct.go'
-	'sdk/go/factschema/*.go|sdk/go/factschema/decode_codeowners.go'
-	'sdk/go/factschema/*.go|sdk/go/factschema/fact_kinds_codeowners.go'
-	'sdk/go/factschema/*.go|sdk/go/factschema/decode_documentation.go'
-	'sdk/go/factschema/*.go|sdk/go/factschema/decode_gcp.go'
-	'sdk/go/factschema/*.go|sdk/go/factschema/decode_parsed_file_data_gitops.go'
-	'sdk/go/factschema/*.go|sdk/go/factschema/decode.go'
-	'sdk/go/factschema/*.go|sdk/go/factschema/fact_kinds.go'
-	'sdk/go/factschema/*.go|sdk/go/factschema/decode_codegraph.go'
-	'sdk/go/factschema/*.go|sdk/go/factschema/decode_submodule.go'
-	'sdk/go/factschema/*.go|sdk/go/factschema/fact_kinds_submodule.go'
 	# The two v1 packages the driven cassettes reach. A '*' here would not
 	# cross '/', so these paths are what catches a narrowed pattern.
-	'sdk/go/factschema/codegraph/v1/**|sdk/go/factschema/codegraph/v1/parsed_file_data_gitops.go'
-	'sdk/go/factschema/codegraph/v1/**|sdk/go/factschema/codegraph/v1/file.go'
-	'sdk/go/factschema/codegraph/v1/**|sdk/go/factschema/codegraph/v1/repository.go'
-	'sdk/go/factschema/gcp/v1/**|sdk/go/factschema/gcp/v1/resource.go'
-	'sdk/go/factschema/gcp/v1/**|sdk/go/factschema/gcp/v1/relationship.go'
 	'.github/workflows/ifa-determinism-gate.yml|.github/workflows/ifa-determinism-gate.yml'
 	'specs/ci-gates.v1.yaml|specs/ci-gates.v1.yaml'
 	'specs/ifa-materialized-edge-coverage.v1.yaml|specs/ifa-materialized-edge-coverage.v1.yaml'
@@ -270,11 +248,9 @@ ifa_live_gate_common_seams=(
 	'go/internal/ifa/materializededges/**|go/internal/ifa/materializededges/documentation.go'
 	'testdata/cassettes/documentation/**|testdata/cassettes/documentation/ifa-documentation-family.json'
 	'go/internal/ifa/testdata/documentation/**|go/internal/ifa/testdata/documentation/ifa-documentation-family-live-expected-edges.json'
-	'sdk/go/factschema/documentation/v1/**|sdk/go/factschema/documentation/v1/shared.go'
 	'go/internal/storage/cypher/edge/writer/*documentation*.go|go/internal/storage/cypher/edge/writer/documentation_labels.go'
 	'scripts/lib/ifa_*_live*.sh|scripts/lib/ifa_documentation_live.sh'
 	'go/internal/ifa/materializededges/**|go/internal/ifa/materializededges/codeowners.go'
-	'sdk/go/factschema/codeowners/v1/**|sdk/go/factschema/codeowners/v1/ownership.go'
 	'go/internal/storage/cypher/*codeowners*.go|go/internal/storage/cypher/canonical_codeowners_edges.go'
 	'go/internal/storage/cypher/canonical/node/codeowners_edges.go|go/internal/storage/cypher/canonical/node/codeowners_edges.go'
 	'testdata/cassettes/codeowners/**|testdata/cassettes/codeowners/ifa-codeowners-family.json'
@@ -289,9 +265,7 @@ ifa_live_gate_common_seams=(
 	# replaced the family's filenames with the package glob; what remains
 	# here is the family's own non-ifa surface.
 	'go/internal/ifa/materializededges/**|go/internal/ifa/materializededges/submodule_pin.go'
-	'sdk/go/factschema/submodule/v1/**|sdk/go/factschema/submodule/v1/pin.go'
 	# The SDK-side decode seam (DecodeSubmodulePin, FactKindSubmodulePin)
-	# sits directly under sdk/go/factschema/, not submodule/v1/, so the glob
 	# above misses it. #6198 covered it with a '*submodule*.go' row here;
 	# #6200 replaced that with the package glob, whose rows are grouped near
 	# the top of this array (decode_submodule.go and fact_kinds_submodule.go

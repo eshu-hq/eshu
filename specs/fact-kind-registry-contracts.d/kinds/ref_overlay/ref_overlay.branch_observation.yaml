@@ -3,7 +3,7 @@ family_id: ref_overlay
 kind: ref_overlay.branch_observation
 schema_version: 1.0.0
 read_surface: none
-payload_schema: sdk/go/factschema/schema/ref_overlay.branch_observation.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/ref_overlay.branch_observation.v1.schema.json
 payload_schema_registered: true
 producers:
     - git-core

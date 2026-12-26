@@ -6,10 +6,11 @@ package postgres
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/incident"
@@ -126,18 +127,20 @@ func incidentSchemaDeclaredProperties(t *testing.T) map[string]bool {
 	return declared
 }
 
-// incidentSchemaDir resolves the checked-in incident schema directory relative to
-// this test file, walking up to the repo root so the test does not depend on the
-// working directory.
+// incidentSchemaDir resolves the pinned eshu-sdk/factschema schema directory.
 func incidentSchemaDir(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
+	return factschemaSchemaDir(t)
+}
+
+func factschemaSchemaDir(t *testing.T) string {
+	t.Helper()
+	cmd := exec.Command("go", "list", "-mod=readonly", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu-sdk/factschema")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("resolve eshu-sdk/factschema module dir: %v", err)
 	}
-	// go/internal/storage/postgres/<file> -> repo root is four levels up.
-	repoRoot := filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "..")
-	return filepath.Join(repoRoot, "sdk", "go", "factschema", "schema")
+	return filepath.Join(strings.TrimSpace(string(out)), "schema")
 }
 
 // isIncidentSchemaFile reports whether a schema file belongs to the incident

@@ -63,7 +63,7 @@ var S3BucketPostureFamilyDeclaration = contract.Declare(contract.Family{
 	ReadSurface:            "GET /api/v0/cloud/resources",
 	TruthProfile:           "provider_gated",
 	ProviderKeyIndependent: false,
-	PayloadSchema:          "sdk/go/factschema/schema/s3_bucket_posture.v1.schema.json",
+	PayloadSchema:          "github.com/eshu-hq/eshu-sdk/factschema/schema/s3_bucket_posture.v1.schema.json",
 	Kinds: []contract.Kind{
 		{Kind: "s3_bucket_posture"},
 	},

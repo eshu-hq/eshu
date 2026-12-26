@@ -11,8 +11,6 @@ on:
       - 'go/cmd/projector/**'
       - 'go/internal/**'
       - 'go/pkg/**'
-      - 'sdk/go/collector/**'
-      - 'sdk/go/factschema/**'
       - 'go/go.mod'
       - 'go/go.sum'
       - 'scripts/ci/go-mod-download-retry.sh'

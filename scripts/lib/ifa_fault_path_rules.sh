@@ -92,7 +92,7 @@ ifa_fault_path_classify_file() {
 		printf 'code_calls symbol_runtime\n' ;;
 	testdata/cassettes/documentation/* | go/internal/ifa/testdata/documentation/* | \
 	go/internal/ifa/documentation_family_*.go | go/internal/ifa/familyodu/documentation_family_odu*.go | \
-	sdk/go/factschema/documentation/v1/* | go/internal/reducer/documentation_edge*.go | \
+	go/internal/reducer/documentation_edge*.go | \
 	go/internal/reducer/documentation_workload_resolution*.go | go/internal/reducer/documentation/* | \
 	go/internal/storage/cypher/edge/writer/*documentation*.go | scripts/lib/ifa_documentation_live.sh | \
 	scripts/lib/ifa_fault_injection_documentation_*.sh | scripts/lib/test-ifa-fault-injection-documentation-*.sh | \
@@ -112,7 +112,7 @@ ifa_fault_path_classify_file() {
 	scripts/lib/ifa_family_registry/rows/*_deployable_unit_edges.sh | scripts/lib/ifa_family_registry_pins/deployable_unit_edges.sh)
 		printf 'deployable_unit_edges\n' ;;
 	testdata/cassettes/codeowners/* | go/internal/ifa/testdata/codeowners/* | \
-	sdk/go/factschema/codeowners/v1/* | go/internal/reducer/code/owners/* | \
+	go/internal/reducer/code/owners/* | \
 	go/internal/storage/cypher/*codeowners*.go | \
 	scripts/lib/ifa_codeowners_live.sh | scripts/lib/ifa_fault_injection_codeowners_cells.sh | \
 	scripts/lib/test-ifa-fault-injection-codeowners-cases.sh | \
@@ -128,7 +128,7 @@ ifa_fault_path_classify_file() {
 	go/internal/reducer/crossrepo/*)
 		printf 'deployable_unit_edges repo_dependency workload_dependency\n' ;;
 	testdata/cassettes/submodulepin/* | go/internal/ifa/testdata/submodulepin/* | \
-	sdk/go/factschema/submodule/v1/* | go/internal/reducer/submodule_pin*.go | \
+	go/internal/reducer/submodule_pin*.go | \
 	go/internal/storage/cypher/*submodule*.go | \
 	scripts/lib/ifa_submodule_pin_live.sh | scripts/lib/ifa_fault_injection_submodule_pin_cells.sh | \
 	scripts/lib/test-ifa-fault-injection-submodule-pin-cases.sh | \

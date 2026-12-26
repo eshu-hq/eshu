@@ -21,7 +21,7 @@ failure surfaces in core CI instead of an external collector's production run.
 | `wrapper.go` | `wrapperSeamFields`, `wrapperBoundIdentifiers` — detect local wrapper structs whose field is typed as a seam struct and bind their values, so a `wrapper.<seamField>.<StructField>` read is attributed to the right seam |
 | `rawpayload.go` | `CheckRawPayloadConvention` — ratchets direct raw payload reads on W2c/W2d loader, relationship, and replay surfaces behind an explicit shrinking exemption list |
 | `manifest.go` | `BuildManifest`, `CheckManifest`, `Violation` — joins the three derivations and compares used fields against a declared set |
-| `schema.go` | `LoadDeclaredFieldsFromSchemas` — reads `sdk/go/factschema/schema/*.json` as the declared-field source of truth; `MergeRegistryPayloadSchemaFields` — additive hook for issue #4570's registry `payload_schema` refs |
+| `schema.go` | `LoadDeclaredFieldsFromSchemas` — reads `github.com/eshu-hq/eshu-sdk/factschema/schema/*.json` as the declared-field source of truth; `MergeRegistryPayloadSchemaFields` — additive hook for issue #4570's registry `payload_schema` refs |
 | `load.go` | `Paths`, `ResolvePaths`, `Load`, `Gate`, `MarshalIndent` — the package's top-level entry points |
 | `globfiles.go` | `globFilesRecursive`, `decodeSeamFileNamePattern` — walks a directory tree for decode-seam files at any depth, skipping `testdata`, so a family that moves into a subpackage stays visible to the gate (#6055) |
 
@@ -40,11 +40,11 @@ hand-maintained list of field names. Concretely:
    the `factschema.FactKind*` selector referenced in the body to attribute each
    seam to its wire fact kind.
 2. `ParseStructShapes` parses the typed struct packages
-   (`sdk/go/factschema/aws/v1`, `sdk/go/factschema/iam/v1`,
-   `sdk/go/factschema/incident/v1`) and reads each named field's `json` tag. A
+   (`github.com/eshu-hq/eshu-sdk/factschema/aws/v1`, `github.com/eshu-hq/eshu-sdk/factschema/iam/v1`,
+   `github.com/eshu-hq/eshu-sdk/factschema/incident/v1`) and reads each named field's `json` tag. A
    field is required when it is not a pointer/slice/map and carries no
    `omitempty` — the same rule
-   `sdk/go/factschema/decode.go`'s `requiredFields` registration and the
+   `github.com/eshu-hq/eshu-sdk/factschema/decode.go`'s `requiredFields` registration and the
    schema generator use. A field tagged `json:"-"` (the untyped `Attributes`
    pass-through every polymorphic envelope carries) is excluded: it is not a
    declared schema property.
@@ -130,7 +130,7 @@ same structs).
 
 `Load(Paths)` runs the full pipeline and returns a `Manifest`. `Gate(Paths)`
 runs `Load` and compares the result against
-`sdk/go/factschema/schema/*.json` via `LoadDeclaredFieldsFromSchemas`,
+`github.com/eshu-hq/eshu-sdk/factschema/schema/*.json` via `LoadDeclaredFieldsFromSchemas`,
 returning any `Violation`s after enforcing the raw-payload convention on the
 loader, relationships, and replay surfaces. `Paths` fields default relative to
 `RepoRoot` through `ResolvePaths`, so most callers only need to supply the
@@ -142,7 +142,7 @@ Issue #4570 (registry v2) may add `payload_schema` refs to
 `specs/fact-kind-registry.v1.yaml`, but it had not landed those refs as of
 this gate's initial implementation. This package's declared-field source of
 truth is the checked-in JSON Schemas
-(`sdk/go/factschema/schema/*.json`), never the registry. If a caller later
+(`github.com/eshu-hq/eshu-sdk/factschema/schema/*.json`), never the registry. If a caller later
 wants to widen the declared set with a registry `payload_schema` ref,
 `MergeRegistryPayloadSchemaFields` is available: it only WIDENS the declared
 set (union), never narrows it — a registry-authoring bug must not fail this

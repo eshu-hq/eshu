@@ -14,7 +14,7 @@ import (
 )
 
 // factKindSchemaFile maps a factschema.FactKind* constant identifier to its
-// checked-in JSON Schema file base name under sdk/go/factschema/schema/
+// checked-in JSON Schema file base name under github.com/eshu-hq/eshu-sdk/factschema/schema/
 // (kind + ".v1.schema.json"). Keeping the lookup explicit makes any schema
 // rename a one-line change here rather than a silent miss.
 var factKindSchemaFile = map[string]string{ // #nosec G101 -- fact-kind identifier to JSON-schema-filename lookup (e.g. vault_secret_engine_mount, k8s_service_account_token_posture); these are schema file names, not credentials.
@@ -441,7 +441,7 @@ func LoadDeclaredFieldsFromSchemas(schemaDir string) (map[string]map[string]stru
 // #4570's registry v2 payload_schema refs. Per issue #4573's "Out of scope"
 // section, registry v2 field validation is issue #4570's own concern and may
 // not have landed payload_schema refs yet; this gate's source of truth is
-// sdk/go/factschema/schema/*.json (LoadDeclaredFieldsFromSchemas). When a
+// github.com/eshu-hq/eshu-sdk/factschema/schema/*.json (LoadDeclaredFieldsFromSchemas). When a
 // registry payload_schema ref is present for a kind, callers MAY widen
 // (never narrow) declared with it — narrowing here would let a registry
 // authoring bug fail this gate for a field the real schema already declares.

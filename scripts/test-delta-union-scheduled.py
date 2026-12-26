@@ -111,8 +111,6 @@ class DeltaUnionScheduledTest(unittest.TestCase):
         module = (ROOT / "go/go.mod").read_text()
         for path, replacement in (
             ("go/pkg/log/log.go", "github.com/eshu-hq/eshu/go/pkg/log"),
-            ("sdk/go/collector/types.go", "../sdk/go/collector"),
-            ("sdk/go/factschema/decode_map_coerce.go", "../sdk/go/factschema"),
         ):
             with self.subTest(path=path):
                 self.assertTrue((ROOT / path).is_file(), path)

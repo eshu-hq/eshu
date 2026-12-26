@@ -3,7 +3,7 @@ family_id: oci_registry
 kind: oci_registry.repository
 schema_version: 1.0.0
 read_surface: GET /api/v0/images
-payload_schema: sdk/go/factschema/schema/oci_registry.repository.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/oci_registry.repository.v1.schema.json
 payload_schema_registered: true
 producers:
     - collector-oci-registry

@@ -28,7 +28,7 @@ func writeFixtureTree(t *testing.T, files map[string]string) string {
 func runGuards(t *testing.T, root string) string {
 	t.Helper()
 	families, bindings, diags := discoverDeclarations(root, filepath.Join(root, "go"))
-	diags = append(diags, validateContracts(root, families, bindings)...)
+	diags = append(diags, validateContracts(root, "", families, bindings)...)
 	if err := diags.err(); err != nil {
 		return err.Error()
 	}

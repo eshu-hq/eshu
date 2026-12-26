@@ -90,7 +90,7 @@ func (v Violation) String() string {
 // jsonSchema is the subset of JSON Schema draft 2020-12 this gate reasons
 // about: property type/enum shape, the required-field set, the title (which
 // carries this repo's "(schema version N)" marker per
-// sdk/go/factschema/internal/schemagen.AWSResourceSchema), and
+// github.com/eshu-hq/eshu-sdk/factschema/internal/schemagen.AWSResourceSchema), and
 // additionalProperties (which decides whether removing an optional field is
 // a break — see ViolationRemovedField). Fields outside this subset
 // (descriptions, $id, etc.) are not compared: they cannot express a breaking
@@ -248,7 +248,7 @@ func (p *schemaProperty) UnmarshalJSON(data []byte) error {
 
 // versionMarkerPattern matches this repo's checked-in schema title
 // convention, "... (schema version N)", as emitted by
-// sdk/go/factschema/internal/schemagen.AWSResourceSchema. It is intentionally
+// github.com/eshu-hq/eshu-sdk/factschema/internal/schemagen.AWSResourceSchema. It is intentionally
 // scoped to this one convention rather than attempting to parse arbitrary
 // semver out of a free-text title.
 var versionMarkerPattern = regexp.MustCompile(`\(schema version (\d+)\)`)

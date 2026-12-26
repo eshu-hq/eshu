@@ -56,7 +56,6 @@ jobs:
           filters: |
             go_build:
               - 'go/**'
-              - 'sdk/go/**'
               - '.github/workflows/build.yml'
               - '.github/actions/retry-upload-artifact/**'
               - 'scripts/ci/go-mod-download-retry.sh'
@@ -71,7 +70,6 @@ jobs:
             non_test:
               - '**'
               - '!go/**/*_test.go'
-              - '!sdk/go/**/*_test.go'
               - '!**/*.md'
 
   build:

@@ -17,4 +17,4 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `codeowners.ownership` | `git-core` | `owners/owners_handle` | `GET /api/v0/codeowners/ownership` | `sdk/go/factschema/schema/codeowners.ownership.v1.schema.json` |
+| `codeowners.ownership` | `git-core` | `owners/owners_handle` | `GET /api/v0/codeowners/ownership` | `github.com/eshu-hq/eshu-sdk/factschema/schema/codeowners.ownership.v1.schema.json` |

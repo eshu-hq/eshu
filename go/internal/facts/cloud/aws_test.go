@@ -64,8 +64,8 @@ func TestAWSWarningFamilyDeclarationReducerConsumed(t *testing.T) {
 		if kind.Kind != AWSWarningFactKind {
 			continue
 		}
-		if kind.PayloadSchema != "sdk/go/factschema/schema/aws_warning.v1.schema.json" {
-			t.Fatalf("aws_warning PayloadSchema = %q, want sdk/go/factschema/schema/aws_warning.v1.schema.json", kind.PayloadSchema)
+		if kind.PayloadSchema != "github.com/eshu-hq/eshu-sdk/factschema/schema/aws_warning.v1.schema.json" {
+			t.Fatalf("aws_warning PayloadSchema = %q, want github.com/eshu-hq/eshu-sdk/factschema/schema/aws_warning.v1.schema.json", kind.PayloadSchema)
 		}
 		if kind.Disposition != "" || kind.NoReducerReason != "" || kind.NoReducerEvidence != "" {
 			t.Fatalf("aws_warning still declares a no-reducer disposition: %+v", kind)
@@ -84,8 +84,8 @@ func TestAWSServiceAttemptFamilyDeclarationReducerConsumed(t *testing.T) {
 		if kind.Kind != AWSServiceAttemptFactKind {
 			continue
 		}
-		if kind.PayloadSchema != "sdk/go/factschema/schema/aws_service_attempt.v1.schema.json" {
-			t.Fatalf("aws_service_attempt PayloadSchema = %q, want sdk/go/factschema/schema/aws_service_attempt.v1.schema.json", kind.PayloadSchema)
+		if kind.PayloadSchema != "github.com/eshu-hq/eshu-sdk/factschema/schema/aws_service_attempt.v1.schema.json" {
+			t.Fatalf("aws_service_attempt PayloadSchema = %q, want github.com/eshu-hq/eshu-sdk/factschema/schema/aws_service_attempt.v1.schema.json", kind.PayloadSchema)
 		}
 		if kind.Disposition != "" || kind.NoReducerReason != "" || kind.NoReducerEvidence != "" {
 			t.Fatalf("aws_service_attempt still declares a no-reducer disposition: %+v", kind)
@@ -102,8 +102,8 @@ func TestAWSCloudTrailActivitySummaryFamilyDeclarationReadOnly(t *testing.T) {
 		if kind.Kind != AWSCloudTrailActivitySummaryFactKind {
 			continue
 		}
-		if kind.PayloadSchema != "sdk/go/factschema/schema/aws_cloudtrail_activity_summary.v1.schema.json" {
-			t.Fatalf("PayloadSchema = %q, want sdk/go/factschema/schema/aws_cloudtrail_activity_summary.v1.schema.json", kind.PayloadSchema)
+		if kind.PayloadSchema != "github.com/eshu-hq/eshu-sdk/factschema/schema/aws_cloudtrail_activity_summary.v1.schema.json" {
+			t.Fatalf("PayloadSchema = %q, want github.com/eshu-hq/eshu-sdk/factschema/schema/aws_cloudtrail_activity_summary.v1.schema.json", kind.PayloadSchema)
 		}
 		if kind.ReadSurface != "GET /api/v0/security/cloudtrail/activity" {
 			t.Fatalf("ReadSurface = %q, want GET /api/v0/security/cloudtrail/activity", kind.ReadSurface)
