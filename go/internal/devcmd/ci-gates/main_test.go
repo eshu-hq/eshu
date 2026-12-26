@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -434,5 +435,35 @@ func TestParserRelationshipKitSubcommand_UsageAndDispatch(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "ci-gates parser-relationship-kit:") {
 		t.Errorf("expected parser-relationship-kit dispatch error prefix, got:\n%s", out)
+	}
+}
+
+func TestTelemetryCoverageAndPreEnqueueSubcommands_UsageAndDispatch(t *testing.T) {
+	t.Parallel()
+	var buf strings.Builder
+	usage(&buf)
+	for _, name := range []string{"telemetry-coverage", "pre-enqueue-check"} {
+		if !strings.Contains(buf.String(), name) {
+			t.Fatalf("usage() missing %s:\n%s", name, buf.String())
+		}
+	}
+
+	bin := buildBinary(t)
+
+	out, err := exec.Command(bin, "telemetry-coverage", "--no-such-flag").CombinedOutput()
+	if err == nil {
+		t.Fatalf("expected non-zero exit for unknown telemetry-coverage flag, got output:\n%s", out)
+	}
+	if !strings.Contains(string(out), "ci-gates telemetry-coverage:") {
+		t.Errorf("expected telemetry-coverage dispatch error prefix, got:\n%s", out)
+	}
+
+	out, err = exec.Command(bin, "pre-enqueue-check", "--no-such-flag").CombinedOutput()
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 2 {
+		t.Fatalf("expected exit code 2 for unknown pre-enqueue-check flag, got err=%v output:\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "usage: ci-gates pre-enqueue-check") {
+		t.Errorf("expected pre-enqueue-check usage text, got:\n%s", out)
 	}
 }
