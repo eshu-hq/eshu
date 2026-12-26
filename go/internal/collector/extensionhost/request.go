@@ -47,19 +47,15 @@ func withExecutionDeadline(ctx context.Context, deadline time.Time, usedMaxExec 
 	return context.WithDeadline(ctx, deadline)
 }
 
-// requestForWorkItemWithDeadline builds the satellite request for an
-// already-claimed work item with an explicit execution deadline. When a scope
-// query resolver is configured it delivers the run's requested_scope_set entry
-// on the claim (eshu-hq/eshu#9432); a resolver error fails the claim before
-// the satellite launches. Without a resolver the claim carries no scope
-// queries, byte-identical to the legacy shape old satellites read. A
-// configured derived target resolver adds the claim's target to its own config
-// clone under HostDerivedTargetKey; its errors classify the same way.
-func (s *Source) requestForWorkItemWithDeadline(ctx context.Context, item workflow.WorkItem, deadline time.Time) (Request, error) {
-	request, _, err := s.buildRequestWithDeadline(ctx, item, deadline)
-	return request, err
-}
-
+// buildRequestWithDeadline builds the satellite request for an already-claimed
+// work item with an explicit execution deadline and resolves any host-owned
+// scope cursor state. When a scope query resolver is configured it delivers the
+// run's requested_scope_set entry on the claim (eshu-hq/eshu#9432); a resolver
+// error fails the claim before the satellite launches. Without a resolver the
+// claim carries no scope queries, byte-identical to the legacy shape old
+// satellites read. A configured derived target resolver adds the claim's target
+// to its own config clone under HostDerivedTargetKey; its errors classify the
+// same way.
 func (s *Source) buildRequestWithDeadline(ctx context.Context, item workflow.WorkItem, deadline time.Time) (Request, scopeCursorLookup, error) {
 	var transport collector.ResolvedScopeTransport
 	if s.scopeQueryResolver != nil {

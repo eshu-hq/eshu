@@ -141,20 +141,15 @@ func rejectPageEnvelope(result sdkcollector.Result) error {
 	}
 }
 
-// collectPages reassembles one claim's pages by re-invoking a paged runner
-// until a final page closes the generation. It returns the assembled result
-// (all pages' facts and statuses, first page's generation) for the existing
-// validate/record/resolve path, so downstream stages observe exactly one
-// result. Every error is already an extensionFailure with its final class:
-// runner failures stay launch failures, claim or generation drift is an
-// identity mismatch, and sequence, version, total, or bound violations are
-// invalid results. All are terminal except the launch failure, matching the
-// legacy single-call mapping.
-func (s *Source) collectPages(ctx context.Context, runner PagedRunner, request Request, relay *claimRelay) (sdkcollector.Result, error) {
-	result, _, err := s.collectPagesWithCursor(ctx, runner, request, relay)
-	return result, err
-}
-
+// collectPagesWithCursor reassembles one claim's pages by re-invoking a paged
+// runner until a final page closes the generation. It returns the assembled
+// result (all pages' facts and statuses, first page's generation) plus any
+// validated final-page cursor update so downstream stages observe one result.
+// Every error is already an extensionFailure with its final class: runner
+// failures stay launch failures, claim or generation drift is an identity
+// mismatch, and sequence, version, total, or bound violations are invalid
+// results. All are terminal except the launch failure, matching the legacy
+// single-call mapping.
 func (s *Source) collectPagesWithCursor(ctx context.Context, runner PagedRunner, request Request, relay *claimRelay) (sdkcollector.Result, *ScopeCursorUpdate, error) {
 	maxPages := s.maxResultPages()
 	var facts []sdkcollector.Fact

@@ -304,6 +304,181 @@ func TestStoreGetCursorMissingFoundAndError(t *testing.T) {
 			t.Fatalf("GetCursor(err) = (found=%v, err=%v), want wrapped boom", found, err)
 		}
 	})
+
+	t.Run("nil database fails closed", func(t *testing.T) {
+		t.Parallel()
+		_, found, err := Store{}.GetCursor(context.Background(), key)
+		if err == nil || found {
+			t.Fatalf("Store{}.GetCursor() = (found=%v, err=%v), want (false, err)", found, err)
+		}
+	})
+
+	t.Run("invalid key fails closed", func(t *testing.T) {
+		t.Parallel()
+		store := NewStore(&fakeDB{})
+		_, found, err := store.GetCursor(context.Background(), Key{})
+		if err == nil || found {
+			t.Fatalf("GetCursor(invalid key) = (found=%v, err=%v), want (false, err)", found, err)
+		}
+	})
+
+	t.Run("empty rows iterator error wraps cause", func(t *testing.T) {
+		t.Parallel()
+		boom := errors.New("stream aborted")
+		store := NewStore(&fakeDB{queryRows: &fakeRows{iterErr: boom}})
+		_, found, err := store.GetCursor(context.Background(), key)
+		if !errors.Is(err, boom) || found {
+			t.Fatalf("GetCursor(empty rows err) = (found=%v, err=%v), want (false, wrapped boom)", found, err)
+		}
+	})
+
+	t.Run("scan error wraps cause", func(t *testing.T) {
+		t.Parallel()
+		boom := errors.New("scan mismatch")
+		store := NewStore(&fakeDB{
+			queryRows: &fakeRows{
+				rows:    [][]any{{}},
+				scanErr: boom,
+			},
+		})
+		_, found, err := store.GetCursor(context.Background(), key)
+		if !errors.Is(err, boom) || found {
+			t.Fatalf("GetCursor(scan err) = (found=%v, err=%v), want (false, wrapped boom)", found, err)
+		}
+	})
+
+	t.Run("post-scan rows error wraps cause", func(t *testing.T) {
+		t.Parallel()
+		boom := errors.New("post-scan err")
+		store := NewStore(&fakeDB{
+			queryRows: &fakeRows{
+				rows: [][]any{{
+					"inst-1", "jira", "scope-1", "tok-1", "", "",
+					sql.NullTime{},
+					[]byte(`{}`), int64(1), "gen-1", "complete", now,
+					sql.NullTime{},
+				}},
+				iterErr: boom,
+			},
+		})
+		_, found, err := store.GetCursor(context.Background(), key)
+		if !errors.Is(err, boom) || found {
+			t.Fatalf("GetCursor(post-scan err) = (found=%v, err=%v), want (false, wrapped boom)", found, err)
+		}
+	})
+
+	t.Run("corrupt metadata json wraps json error", func(t *testing.T) {
+		t.Parallel()
+		store := NewStore(&fakeDB{
+			queryRows: &fakeRows{
+				rows: [][]any{{
+					"inst-1", "jira", "scope-1", "tok-1", "", "",
+					sql.NullTime{},
+					[]byte(`{not-json`), int64(1), "gen-1", "complete", now,
+					sql.NullTime{},
+				}},
+			},
+		})
+		_, found, err := store.GetCursor(context.Background(), key)
+		var syntaxErr *json.SyntaxError
+		if !errors.As(err, &syntaxErr) || found {
+			t.Fatalf("GetCursor(corrupt metadata) = (found=%v, err=%v), want (false, *json.SyntaxError)", found, err)
+		}
+	})
+}
+
+func TestStoreEnsureSchemaAndNilDatabaseGuards(t *testing.T) {
+	t.Parallel()
+
+	key := Key{CollectorInstanceID: "inst-1", CollectorKind: "grafana", ScopeID: "scope-1"}
+	now := time.Date(2026, time.December, 26, 18, 0, 0, 0, time.UTC)
+	update := Update{ETag: `W/"v1"`, GenerationID: "gen-1", Outcome: OutcomeComplete, ObservedAt: now}
+
+	if err := (Store{}).EnsureSchema(context.Background()); err == nil {
+		t.Fatal("Store{}.EnsureSchema() = nil, want error")
+	}
+
+	okDB := &fakeDB{}
+	if err := NewStore(okDB).EnsureSchema(context.Background()); err != nil {
+		t.Fatalf("EnsureSchema() error = %v, want nil", err)
+	}
+	if len(okDB.execs) != 1 || okDB.execs[0].query != SchemaSQL() {
+		t.Fatalf("EnsureSchema execs = %+v, want SchemaSQL", okDB.execs)
+	}
+
+	boom := errors.New("ddl permission denied")
+	if err := NewStore(&fakeDB{execErr: boom}).EnsureSchema(context.Background()); !errors.Is(err, boom) {
+		t.Fatalf("EnsureSchema(err) = %v, want wrapped boom", err)
+	}
+
+	if _, err := (Store{}).CompareAndAdvance(context.Background(), key, 0, update); err == nil {
+		t.Fatal("Store{}.CompareAndAdvance() = nil, want error")
+	}
+	if v, err := NewStore(&fakeDB{execRes: fakeResult{affected: 1}}).CompareAndAdvance(context.Background(), key, 0, update); err != nil || v != 1 {
+		t.Fatalf("Store.CompareAndAdvance() = (%d, %v), want (1, nil)", v, err)
+	}
+
+	if _, err := (Store{}).TouchUnchanged(context.Background(), key, 1, "gen-1", now); err == nil {
+		t.Fatal("Store{}.TouchUnchanged() = nil, want error")
+	}
+	if v, err := NewStore(&fakeDB{execRes: fakeResult{affected: 1}}).TouchUnchanged(context.Background(), key, 2, "gen-1", now); err != nil || v != 2 {
+		t.Fatalf("Store.TouchUnchanged() = (%d, %v), want (2, nil)", v, err)
+	}
+}
+
+func TestCompareAndAdvanceErrorWrappingAndUnchangedArg(t *testing.T) {
+	t.Parallel()
+
+	key := Key{CollectorInstanceID: "inst-1", CollectorKind: "grafana", ScopeID: "scope-1"}
+	now := time.Date(2026, time.December, 26, 18, 0, 0, 0, time.UTC)
+
+	t.Run("outcome complete passes nil last_unchanged_at while outcome unchanged stamps observed_at", func(t *testing.T) {
+		t.Parallel()
+		completeDB := &fakeDB{execRes: fakeResult{affected: 1}}
+		if _, err := CompareAndAdvance(context.Background(), completeDB, key, 0, Update{
+			ETag: `W/"v1"`, GenerationID: "gen-1", Outcome: OutcomeComplete, ObservedAt: now,
+		}); err != nil {
+			t.Fatalf("CompareAndAdvance(complete) error = %v", err)
+		}
+		if got := completeDB.execs[0].args[11]; got != nil {
+			t.Fatalf("complete last_unchanged_at arg = %#v, want nil", got)
+		}
+
+		unchangedDB := &fakeDB{execRes: fakeResult{affected: 1}}
+		if _, err := CompareAndAdvance(context.Background(), unchangedDB, key, 1, Update{
+			ETag: `W/"v2"`, GenerationID: "gen-2", Outcome: OutcomeUnchanged, ObservedAt: now,
+		}); err != nil {
+			t.Fatalf("CompareAndAdvance(unchanged) error = %v", err)
+		}
+		gotTS, ok := unchangedDB.execs[0].args[11].(time.Time)
+		if !ok || !gotTS.Equal(now) {
+			t.Fatalf("unchanged last_unchanged_at arg = %#v, want %v", unchangedDB.execs[0].args[11], now)
+		}
+	})
+
+	t.Run("exec and rows-affected errors wrap cause", func(t *testing.T) {
+		t.Parallel()
+		execBoom := errors.New("tx aborted")
+		_, err := CompareAndAdvance(context.Background(), &fakeDB{execErr: execBoom}, key, 1, Update{
+			ETag: `W/"v2"`, GenerationID: "gen-2", Outcome: OutcomeComplete, ObservedAt: now,
+		})
+		if !errors.Is(err, execBoom) {
+			t.Fatalf("CompareAndAdvance(execErr) = %v, want wrapped execBoom", err)
+		}
+
+		rowsBoom := errors.New("rows affected unsupported")
+		_, err = CompareAndAdvance(context.Background(), &fakeDB{execRes: fakeResult{err: rowsBoom}}, key, 1, Update{
+			ETag: `W/"v2"`, GenerationID: "gen-2", Outcome: OutcomeComplete, ObservedAt: now,
+		})
+		if !errors.Is(err, rowsBoom) {
+			t.Fatalf("CompareAndAdvance(rowsErr) = %v, want wrapped rowsBoom", err)
+		}
+
+		_, err = TouchUnchanged(context.Background(), &fakeDB{execRes: fakeResult{err: rowsBoom}}, key, 1, "gen-2", now)
+		if !errors.Is(err, rowsBoom) {
+			t.Fatalf("TouchUnchanged(rowsErr) = %v, want wrapped rowsBoom", err)
+		}
+	})
 }
 
 func TestCompareAndAdvanceAndTouchUnchangedWriters(t *testing.T) {
