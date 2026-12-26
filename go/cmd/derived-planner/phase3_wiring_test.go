@@ -119,7 +119,7 @@ func TestBuildPlannerRegistryPhase3FamiliesAndDefaultOffSecurityAlert(t *testing
 	tracer := tracenoop.NewTracerProvider().Tracer("test")
 
 	// Default: security_alert org planning and scanner_image discovery are OFF.
-	regDefault, err := buildPlannerRegistry(nil, plannerConfig{}, tracer, instruments, vulnMetrics, nil)
+	regDefault, err := buildPlannerRegistry(nil, plannerConfig{}, nil, tracer, instruments, vulnMetrics, nil)
 	if err != nil {
 		t.Fatalf("buildPlannerRegistry(default) error = %v", err)
 	}
@@ -134,7 +134,7 @@ func TestBuildPlannerRegistryPhase3FamiliesAndDefaultOffSecurityAlert(t *testing
 	}
 
 	// Opt-in flag enables security_alert org planning.
-	regOptIn, err := buildPlannerRegistry(nil, plannerConfig{EnableSecurityAlertOrg: true}, tracer, instruments, vulnMetrics, nil)
+	regOptIn, err := buildPlannerRegistry(nil, plannerConfig{EnableSecurityAlertOrg: true}, nil, tracer, instruments, vulnMetrics, nil)
 	if err != nil {
 		t.Fatalf("buildPlannerRegistry(opt-in) error = %v", err)
 	}

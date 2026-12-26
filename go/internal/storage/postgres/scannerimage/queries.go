@@ -196,7 +196,7 @@ SELECT EXISTS (
          SELECT 1 FROM scanner_image_target_attempts AS terminal_attempt
          WHERE terminal_attempt.scan_scope_id=target.scan_scope_id
            AND terminal_attempt.binding_id=$2
-           AND terminal_attempt.status='failed_terminal'
+           AND terminal_attempt.status IN ('completed','failed_terminal')
        )
 FROM scanner_image_targets AS target
 WHERE target.scan_scope_id = $1`
@@ -209,5 +209,27 @@ ON CONFLICT DO NOTHING`
 
 const scannerAdvisoryLockQuery = `SELECT pg_advisory_xact_lock($1)`
 
+const scannerSyncInstanceEpochQuery = `
+SELECT eshu_security.sync_scanner_instance_authority_epoch_v1($1,$2,$3,$4::uuid)`
+
 const scannerRecordAttemptStatusQuery = `
-SELECT eshu_security.record_scanner_attempt_status_v1($1,$2,$3,$4,$5::uuid)`
+SELECT eshu_security.record_scanner_attempt_status_v1($1,$2,$3,$4::uuid)`
+
+// scannerListPendingAttemptsQuery lists bounded non-terminal attempts for one
+// scanner instance using core-only tables so derived-planner can reconcile
+// attempt completion/terminal failure without the legacy workflow_work_items
+// trigger.
+const scannerListPendingAttemptsQuery = `
+SELECT attempt.work_item_id,
+       EXISTS (
+         SELECT 1 FROM scanner_image_scan_results AS res
+         WHERE res.work_item_id=attempt.work_item_id
+       ) AS has_scan_result
+FROM scanner_image_target_attempts AS attempt
+JOIN scanner_image_target_sources AS binding
+  ON binding.binding_id=attempt.binding_id
+ AND binding.scan_scope_id=attempt.scan_scope_id
+WHERE binding.scanner_collector_instance_id=$1
+  AND attempt.status NOT IN ('completed','failed_terminal','expired')
+ORDER BY attempt.created_at ASC, attempt.work_item_id ASC
+LIMIT $2`

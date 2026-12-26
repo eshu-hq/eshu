@@ -7,7 +7,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
@@ -19,19 +18,21 @@ import (
 func TestCoreQueriesContainZeroWorkflowOrCollectorInstanceReferences(t *testing.T) {
 	t.Parallel()
 	queries := map[string]string{
-		"cursor":             scannerDiscoveryCursorQuery,
-		"upper":              scannerDiscoveryUpperQuery,
-		"candidates":         scannerDiscoveryCandidatesQueryCore(257),
-		"skip_exhausted":     scannerDiscoverySkipCountsQueryCore(true),
-		"skip_non_exhausted": scannerDiscoverySkipCountsQueryCore(false),
-		"authorize":          scannerDiscoveryAuthorizeQuery,
-		"advance":            scannerDiscoveryAdvanceQuery,
-		"proof_v2":           scannerCanonicalSourceProofV2Query,
-		"target_insert":      scannerTargetInsertQuery,
-		"binding_insert":     scannerBindingInsertQuery,
-		"target_closed":      scannerTargetClosedCoreQuery,
-		"attempt_insert":     scannerAttemptInsertQuery,
-		"record_status":      scannerRecordAttemptStatusQuery,
+		"cursor":                scannerDiscoveryCursorQuery,
+		"upper":                 scannerDiscoveryUpperQuery,
+		"candidates":            scannerDiscoveryCandidatesQueryCore(257),
+		"skip_exhausted":        scannerDiscoverySkipCountsQueryCore(true),
+		"skip_non_exhausted":    scannerDiscoverySkipCountsQueryCore(false),
+		"authorize":             scannerDiscoveryAuthorizeQuery,
+		"advance":               scannerDiscoveryAdvanceQuery,
+		"proof_v2":              scannerCanonicalSourceProofV2Query,
+		"target_insert":         scannerTargetInsertQuery,
+		"binding_insert":        scannerBindingInsertQuery,
+		"target_closed":         scannerTargetClosedCoreQuery,
+		"attempt_insert":        scannerAttemptInsertQuery,
+		"sync_instance_epoch":   scannerSyncInstanceEpochQuery,
+		"list_pending_attempts": scannerListPendingAttemptsQuery,
+		"record_status":         scannerRecordAttemptStatusQuery,
 	}
 	forbidden := []string{
 		"collector_instances",
@@ -91,8 +92,17 @@ func TestStoreFailClosedValidation(t *testing.T) {
 	); err == nil {
 		t.Fatal("nil store AdvanceCursor succeeded, want error")
 	}
+	if err := nilStore.SyncInstanceAuthorityEpochs(
+		context.Background(), 1, "00000000-0000-0000-0000-000000000001",
+		[]InstanceEpochState{{InstanceID: "k8s-1", Active: true}},
+	); err == nil {
+		t.Fatal("nil store SyncInstanceAuthorityEpochs succeeded, want error")
+	}
+	if _, err := nilStore.ListPendingAttempts(context.Background(), "scanner-1", 10); err == nil {
+		t.Fatal("nil store ListPendingAttempts succeeded, want error")
+	}
 	if _, err := nilStore.RecordAttemptStatus(
-		context.Background(), "w-1", "completed", time.Now().UTC(), 1, "00000000-0000-0000-0000-000000000001",
+		context.Background(), "w-1", "completed", 1, "00000000-0000-0000-0000-000000000001",
 	); err == nil {
 		t.Fatal("nil store RecordAttemptStatus succeeded, want error")
 	}

@@ -248,6 +248,9 @@ func proveSourceV2(
 	return proof, nil
 }
 
+// bindingID matches legacy control_scanner_targets.go verbatim: hashing all
+// pinned authority epochs, role policy revision, and database identity ensures
+// any policy or grant rotation mints a distinct immutable binding row.
 func bindingID(
 	target workflow.ScannerImageTarget, item workflow.WorkItem,
 	source workflow.ScannerImageSourceBinding, proof sourceProof,

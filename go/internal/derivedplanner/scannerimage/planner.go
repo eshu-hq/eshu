@@ -83,6 +83,23 @@ func (p Policy) Validate() error {
 
 // DiscoveryStore abstracts the core Postgres scannerimage store.
 type DiscoveryStore interface {
+	SyncInstanceAuthorityEpochs(
+		ctx context.Context,
+		rolePolicyRevision int64,
+		databaseIdentity string,
+		states []pgscanner.InstanceEpochState,
+	) error
+	ListPendingAttempts(
+		ctx context.Context,
+		scannerInstanceID string,
+		limit int,
+	) ([]pgscanner.PendingAttempt, error)
+	RecordAttemptStatus(
+		ctx context.Context,
+		workItemID, status string,
+		rolePolicyRevision int64,
+		databaseIdentity string,
+	) (bool, error)
 	ListAuthorizedRunningImageObservationsPage(
 		ctx context.Context,
 		request workflow.RunningImageDiscoveryRequest,
@@ -119,6 +136,7 @@ type WorkPlanner interface {
 type Planner struct {
 	Policy      Policy
 	Store       DiscoveryStore
+	RunStatus   RunStatusReader
 	WorkPlanner WorkPlanner
 	Logger      *slog.Logger
 }
@@ -144,6 +162,9 @@ func (p *Planner) Plan(ctx context.Context, input derivedplanner.PlanInput) ([]d
 		return nil, fmt.Errorf("scanner image discovery requires store")
 	}
 	instance := input.Instance
+	if !instance.Enabled || !instance.ClaimsEnabled {
+		return nil, nil
+	}
 	if activation.IsConfiguration(instance.Configuration) {
 		return nil, nil
 	}
@@ -155,8 +176,30 @@ func (p *Planner) Plan(ctx context.Context, input derivedplanner.PlanInput) ([]d
 		return nil, nil
 	}
 
+	if err := p.reconcilePendingAttempts(ctx, instance.InstanceID); err != nil {
+		return nil, err
+	}
+	if err := p.Store.SyncInstanceAuthorityEpochs(
+		ctx,
+		p.Policy.RolePolicyRevision,
+		p.Policy.DatabaseIdentity,
+		instanceEpochStates(input.AllInstances, instance),
+	); err != nil {
+		return nil, fmt.Errorf("sync scanner instance authority epochs for %q: %w", instance.InstanceID, err)
+	}
+
+	producers := enabledProducerKeys(input.AllInstances, instance.InstanceID)
+	if len(producers) == 0 {
+		if p.Logger != nil {
+			p.Logger.WarnContext(ctx, "derived planner skipped scanner image discovery: no enabled producer instances",
+				"collector_instance_id", instance.InstanceID,
+			)
+		}
+		return nil, nil
+	}
+
 	authority := pgscanner.InstanceAuthority{
-		EnabledProducers:    enabledProducerKeys(input.AllInstances, instance.InstanceID),
+		EnabledProducers:    producers,
 		RegistryDomainsJSON: registryDomains,
 	}
 	request := p.buildDiscoveryRequest(instance.InstanceID)
@@ -236,15 +279,19 @@ func (p *Planner) Plan(ctx context.Context, input derivedplanner.PlanInput) ([]d
 		Items:               eligibleItems,
 		CommitTrackedScopes: tracked,
 		OnAdmitted: func(cbCtx context.Context, outcome derivedplanner.AdmissionOutcome) error {
-			if !outcome.SkippedByOpenGuard {
-				for _, item := range eligibleItems {
-					status, ok := outcome.AdmittedScopes[item.ScopeID]
-					if !ok || status == derivedplanner.ScopeAdmissionAmbiguous {
-						return fmt.Errorf(
-							"scanner image discovery cursor held for %q: scope %q admission outcome=%q",
-							instance.InstanceID, item.ScopeID, status,
-						)
-					}
+			if outcome.SkippedByOpenGuard {
+				return fmt.Errorf(
+					"scanner image discovery cursor held for %q: run skipped by rival open-run guard",
+					instance.InstanceID,
+				)
+			}
+			for _, item := range eligibleItems {
+				status, ok := outcome.AdmittedScopes[item.ScopeID]
+				if !ok || status == derivedplanner.ScopeAdmissionAmbiguous || status == derivedplanner.ScopeAdmissionConflictDropped {
+					return fmt.Errorf(
+						"scanner image discovery cursor held for %q: scope %q admission outcome=%q",
+						instance.InstanceID, item.ScopeID, status,
+					)
 				}
 			}
 			if err := p.Store.AdvanceCursor(cbCtx, request, expectedCursor, nextCursor); err != nil {

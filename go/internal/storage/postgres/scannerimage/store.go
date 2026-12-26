@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -232,13 +231,135 @@ func (s *Store) AdvanceCursor(
 	return nil
 }
 
+// InstanceEpochState mirrors one workflow.v1 collector instance's active
+// enablement into core Postgres scanner_authority_epochs without reading
+// public.collector_instances.
+type InstanceEpochState struct {
+	InstanceID string
+	Active     bool
+}
+
+// PendingAttempt identifies one non-terminal scanner_image_target_attempts row
+// and whether a core scanner_image_scan_results receipt already exists for it.
+type PendingAttempt struct {
+	WorkItemID    string
+	HasScanResult bool
+}
+
+// SyncInstanceAuthorityEpochs mirrors workflow.v1 collector instance active
+// states into core scanner_authority_epochs in deterministic sorted order.
+// Steady-state ticks with unchanged active state are no-ops; any enable or
+// disable transition bumps authority_epoch monotonically.
+func (s *Store) SyncInstanceAuthorityEpochs(
+	ctx context.Context,
+	rolePolicyRevision int64,
+	databaseIdentity string,
+	states []InstanceEpochState,
+) error {
+	if s == nil || s.beginner == nil {
+		return fmt.Errorf("scanner instance epoch sync requires transactional store")
+	}
+	if rolePolicyRevision <= 0 || strings.TrimSpace(databaseIdentity) == "" {
+		return fmt.Errorf("scanner instance epoch sync requires role policy revision and database identity")
+	}
+	byID := make(map[string]bool, len(states))
+	ids := make([]string, 0, len(states))
+	for _, st := range states {
+		id := strings.TrimSpace(st.InstanceID)
+		if id == "" {
+			continue
+		}
+		if _, seen := byID[id]; !seen {
+			ids = append(ids, id)
+		}
+		byID[id] = st.Active
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	sort.Strings(ids)
+	tx, err := s.beginner.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("scanner instance epoch sync begin: %w", err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+	for _, id := range ids {
+		rows, err := tx.QueryContext(ctx, scannerSyncInstanceEpochQuery,
+			id, byID[id], rolePolicyRevision, strings.TrimSpace(databaseIdentity))
+		if err != nil {
+			return fmt.Errorf("sync scanner instance authority epoch %q: %w", id, err)
+		}
+		var epoch int64
+		if rows.Next() {
+			if scanErr := rows.Scan(&epoch); scanErr != nil {
+				_ = rows.Close()
+				return fmt.Errorf("sync scanner instance authority epoch %q scan: %w", id, scanErr)
+			}
+		}
+		rowsErr := rows.Err()
+		closeErr := rows.Close()
+		if rowsErr != nil {
+			return fmt.Errorf("sync scanner instance authority epoch %q: %w", id, rowsErr)
+		}
+		if closeErr != nil {
+			return fmt.Errorf("sync scanner instance authority epoch %q close: %w", id, closeErr)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("scanner instance epoch sync commit: %w", err)
+	}
+	committed = true
+	return nil
+}
+
+// ListPendingAttempts returns up to limit non-terminal attempts for one
+// scanner collector instance using core-only tables.
+func (s *Store) ListPendingAttempts(
+	ctx context.Context,
+	scannerInstanceID string,
+	limit int,
+) ([]PendingAttempt, error) {
+	if s == nil || s.database == nil {
+		return nil, fmt.Errorf("scanner pending attempts requires database")
+	}
+	scannerInstanceID = strings.TrimSpace(scannerInstanceID)
+	if scannerInstanceID == "" {
+		return nil, fmt.Errorf("scanner pending attempts requires scanner instance id")
+	}
+	if limit <= 0 || limit > scannerDiscoveryPageLimit {
+		limit = scannerDiscoveryPageLimit
+	}
+	rows, err := s.database.QueryContext(ctx, scannerListPendingAttemptsQuery, scannerInstanceID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list pending scanner attempts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := make([]PendingAttempt, 0)
+	for rows.Next() {
+		var row PendingAttempt
+		if err := rows.Scan(&row.WorkItemID, &row.HasScanResult); err != nil {
+			return nil, fmt.Errorf("scan pending scanner attempt: %w", err)
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list pending scanner attempts rows: %w", err)
+	}
+	return out, nil
+}
+
 // RecordAttemptStatus updates scanner_image_target_attempts and
 // scanner_image_targets.completed_at via record_scanner_attempt_status_v1
-// without relying on the legacy workflow_work_items trigger.
+// without relying on the legacy workflow_work_items trigger. Timestamps are
+// stamped server-side via clock_timestamp() and terminal states are immutable.
 func (s *Store) RecordAttemptStatus(
 	ctx context.Context,
 	workItemID, status string,
-	observedAt time.Time,
 	rolePolicyRevision int64,
 	databaseIdentity string,
 ) (bool, error) {
@@ -250,7 +371,7 @@ func (s *Store) RecordAttemptStatus(
 		return false, fmt.Errorf("scanner attempt status input invalid")
 	}
 	rows, err := s.database.QueryContext(ctx, scannerRecordAttemptStatusQuery,
-		workItemID, status, observedAt.UTC(), rolePolicyRevision, databaseIdentity)
+		workItemID, status, rolePolicyRevision, strings.TrimSpace(databaseIdentity))
 	if err != nil {
 		return false, fmt.Errorf("record scanner attempt status: %w", err)
 	}

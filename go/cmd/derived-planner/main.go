@@ -149,7 +149,7 @@ func run(parent context.Context, args []string) error {
 	claimPlane := workflow.NewClaimPlaneClient(cfg.ClaimPlaneURL, &http.Client{Timeout: defaultClaimPlaneHTTP})
 	claimPlane.Observe = claimPlaneRequestObserver(instruments)
 
-	registry, err := buildPlannerRegistry(sqlDB, cfg, tracer, instruments, vulnMetrics, logger)
+	registry, err := buildPlannerRegistry(sqlDB, cfg, claimPlane, tracer, instruments, vulnMetrics, logger)
 	if err != nil {
 		return fmt.Errorf("derived planner registry: %w", err)
 	}
@@ -190,6 +190,7 @@ func run(parent context.Context, args []string) error {
 func buildPlannerRegistry(
 	sqlDB *sql.DB,
 	cfg plannerConfig,
+	runStatus derivedscanner.RunStatusReader,
 	tracer trace.Tracer,
 	instruments *telemetry.Instruments,
 	vulnMetrics *derivedvuln.Metrics,
@@ -210,8 +211,9 @@ func buildPlannerRegistry(
 	buildReachabilityAdapters(sqlDB, reachPlanner, tracer, instruments)
 
 	scannerImagePlanner := &derivedscanner.Planner{
-		Policy: cfg.ScannerImageDiscovery,
-		Logger: logger,
+		Policy:    cfg.ScannerImageDiscovery,
+		RunStatus: runStatus,
+		Logger:    logger,
 	}
 	buildScannerImageAdapters(sqlDB, scannerImagePlanner)
 

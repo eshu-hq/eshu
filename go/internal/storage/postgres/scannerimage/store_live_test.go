@@ -101,7 +101,8 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 		LastObservedAt: now, CreatedAt: now, UpdatedAt: now,
 	}
 
-	// 1. Local mode: discover -> plan -> PreparePage (Phase A) -> AdvanceCursor (Phase C).
+	// 0. Absent collector_instance scanner_authority_epochs must fail closed
+	// (no fabricated epoch-1 fallback), then SyncInstanceAuthorityEpochs enables them.
 	localReq := workflow.RunningImageDiscoveryRequest{
 		ScannerCollectorInstanceID: scannerInst.InstanceID,
 		AuthorizationNamespace:     workflow.ScannerAuthorizationLocal,
@@ -111,11 +112,36 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 		ExpectedRolePolicyRevision: liveProofPolicyRevision,
 		ExpectedDatabaseIdentity:   liveProofDatabaseIdentity,
 	}
+	page0, err := store.ListAuthorizedRunningImageObservationsPage(ctx, localReq, authority)
+	if err != nil || len(page0.Candidates) != 1 {
+		t.Fatalf("initial discovery page: err=%v candidates=%d", err, len(page0.Candidates))
+	}
+	run0, items0, targets0, _, err := (scannerworker.WorkPlanner{}).PlanDerivedImageWork(ctx, scannerworker.DerivedImagePlanRequest{
+		Instance: scannerInst, ObservedAt: now, PlanKey: "derived-live-no-epoch",
+		AuthorizationNamespace: workflow.ScannerAuthorizationLocal, Candidates: page0.Candidates,
+	})
+	if err != nil {
+		t.Fatalf("PlanDerivedImageWork(no epoch): %v", err)
+	}
+	prepNoEpoch, err := store.PreparePage(ctx, run0, items0, targets0, localReq, authority, page0.ExpectedCursor, page0.NextCursor, nil)
+	if err != nil || len(prepNoEpoch.EligibleItems) != 0 || prepNoEpoch.AdmissionSkipped["derived_target_admission_unauthorized"]["ecr-prod"] != 1 {
+		t.Fatalf("absent epoch PreparePage = err:%v eligible:%d skipped:%+v, want fail-closed", err, len(prepNoEpoch.EligibleItems), prepNoEpoch.AdmissionSkipped)
+	}
+
+	// Sync active collector_instance epochs via sync_scanner_instance_authority_epoch_v1.
+	if err := store.SyncInstanceAuthorityEpochs(ctx, liveProofPolicyRevision, liveProofDatabaseIdentity, []scannerimage.InstanceEpochState{
+		{InstanceID: "k8s-prod", Active: true},
+		{InstanceID: scannerInst.InstanceID, Active: true},
+	}); err != nil {
+		t.Fatalf("SyncInstanceAuthorityEpochs(active): %v", err)
+	}
+
+	// 1. Local mode: discover -> plan -> PreparePage (Phase A) -> AdvanceCursor (Phase C).
 	page, err := store.ListAuthorizedRunningImageObservationsPage(ctx, localReq, authority)
 	if err != nil {
 		t.Fatalf("ListAuthorizedRunningImageObservationsPage(local): %v", err)
 	}
-	if len(page.Candidates) != 1 || page.ExpectedCursor.Version != 0 || page.NextCursor.Version != 1 {
+	if len(page.Candidates) != 1 || page.ExpectedCursor.Version != 1 || page.NextCursor.Version != 2 {
 		t.Fatalf("unexpected local discovery page: candidates=%d cursor=%d->%d",
 			len(page.Candidates), page.ExpectedCursor.Version, page.NextCursor.Version)
 	}
@@ -123,7 +149,7 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 	run, items, targets, _, err := (scannerworker.WorkPlanner{}).PlanDerivedImageWork(ctx, scannerworker.DerivedImagePlanRequest{
 		Instance:               scannerInst,
 		ObservedAt:             now,
-		PlanKey:                "derived-live-r1-v0",
+		PlanKey:                "derived-live-r1-v1",
 		AuthorizationNamespace: workflow.ScannerAuthorizationLocal,
 		Candidates:             page.Candidates,
 	})
@@ -139,7 +165,13 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 		t.Fatalf("PreparePage(local) = eligible:%d advanced:%v, want 1 / false", len(prep.EligibleItems), prep.CursorAdvanced)
 	}
 
-	// Phase C cursor CAS advances v0 -> v1; a duplicate CAS returns ErrCursorAdvanced.
+	// ListPendingAttempts exposes the pending attempt using core-only tables.
+	pending, err := store.ListPendingAttempts(ctx, scannerInst.InstanceID, 10)
+	if err != nil || len(pending) != 1 || pending[0].WorkItemID != items[0].WorkItemID || pending[0].HasScanResult {
+		t.Fatalf("ListPendingAttempts = (%+v, %v), want 1 pending attempt without scan result", pending, err)
+	}
+
+	// Phase C cursor CAS advances v1 -> v2; a duplicate CAS returns ErrCursorAdvanced.
 	if err := store.AdvanceCursor(ctx, localReq, page.ExpectedCursor, page.NextCursor); err != nil {
 		t.Fatalf("AdvanceCursor(local): %v", err)
 	}
@@ -147,15 +179,20 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 		t.Fatalf("duplicate AdvanceCursor = %v, want ErrCursorAdvanced", err)
 	}
 
-	// Mark attempt failed_terminal via record_scanner_attempt_status_v1 (no workflow_work_items trigger).
-	updated, err := workerStore.RecordAttemptStatus(ctx, items[0].WorkItemID, "failed_terminal", now.Add(time.Minute), liveProofPolicyRevision, liveProofDatabaseIdentity)
+	// Mark attempt failed_terminal via record_scanner_attempt_status_v1; verify
+	// monotonic terminal guard blocks regression back to claimed.
+	updated, err := workerStore.RecordAttemptStatus(ctx, items[0].WorkItemID, "failed_terminal", liveProofPolicyRevision, liveProofDatabaseIdentity)
 	if err != nil || !updated {
 		t.Fatalf("RecordAttemptStatus(failed_terminal) = (%v, %v), want (true, nil)", updated, err)
 	}
+	regressed, err := workerStore.RecordAttemptStatus(ctx, items[0].WorkItemID, "claimed", liveProofPolicyRevision, liveProofDatabaseIdentity)
+	if err != nil || regressed {
+		t.Fatalf("terminal regression RecordAttemptStatus(claimed) = (%v, %v), want (false, nil)", regressed, err)
+	}
 
-	// Next cycle suppresses the already-terminal binding and advances cursor v1 -> v2 in Phase A.
+	// Next cycle suppresses the already-terminal binding and advances cursor v2 -> v3 in Phase A.
 	page2, err := store.ListAuthorizedRunningImageObservationsPage(ctx, localReq, authority)
-	if err != nil || page2.ExpectedCursor.Version != 1 {
+	if err != nil || page2.ExpectedCursor.Version != 2 {
 		t.Fatalf("second discovery page: err=%v cursor=%d", err, page2.ExpectedCursor.Version)
 	}
 	run2, items2, targets2, _, err := (scannerworker.WorkPlanner{}).PlanDerivedImageWork(ctx, scannerworker.DerivedImagePlanRequest{
@@ -206,7 +243,7 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 	if err := store.AdvanceCursor(ctx, hostedOKReq, okPage.ExpectedCursor, okPage.NextCursor); err != nil {
 		t.Fatalf("AdvanceCursor(hosted ok): %v", err)
 	}
-	completed, err := workerStore.RecordAttemptStatus(ctx, okItems[0].WorkItemID, "completed", now.Add(3*time.Minute), liveProofPolicyRevision, liveProofDatabaseIdentity)
+	completed, err := workerStore.RecordAttemptStatus(ctx, okItems[0].WorkItemID, "completed", liveProofPolicyRevision, liveProofDatabaseIdentity)
 	if err != nil || !completed {
 		t.Fatalf("RecordAttemptStatus(completed) = (%v, %v), want (true, nil)", completed, err)
 	}

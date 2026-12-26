@@ -327,7 +327,7 @@ func TestBuildPlannerRegistryRegistersVulnerabilityAndReachability(t *testing.T)
 		ClaimPlaneURL:                 "http://127.0.0.1:8090",
 		ReconcileInterval:             30 * time.Second,
 		GenerationRetentionSoftCutoff: 168 * time.Hour,
-	}, nil, nil, nil, nil)
+	}, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("buildPlannerRegistry() error = %v", err)
 	}

@@ -21,13 +21,18 @@ opt-in `scanner_image` running-image discovery via
 health/readiness/metrics HTTP serving via `internal/app` and
 `internal/runtime`, and graceful shutdown on `SIGINT`/`SIGTERM`.
 
-`scanner_image` running-image discovery defaults to `disabled` and uses the
-ADR-0001 split claim-plane core store (`storage/postgres/scannerimage` +
-migration `554_scanner_workflow_v1_authority.sql`): enabled producer instances
-and scanner `registry_domains` come from `workflow.v1` `ListCollectorInstances`,
-open-run suppression comes from `workflow.v1` `ListRuns`, and cursor CAS
-advances strictly after `workflow.v1` admission confirms every surviving scope
-(zero `collector_instances` or `workflow_*` SQL).
+`scanner_image` running-image discovery defaults to `disabled` (and must stay
+`disabled` in split claim-plane deployments until worker-side
+`GetScannerImageTarget` lookup and producer staging migrate in `#13319`). When
+enabled (`local` or `hosted`), it uses the ADR-0001 split claim-plane core
+store (`storage/postgres/scannerimage` + migration
+`554_scanner_workflow_v1_authority.sql`): pending `scanner_image_target_attempts`
+reconcile via `scanner_image_scan_results` and `workflow.v1` `GetRunStatus`,
+collector-instance `scanner_authority_epochs` sync monotonically from
+`workflow.v1` `ListCollectorInstances`, open-run suppression comes from
+`workflow.v1` `ListRuns`, and cursor CAS advances strictly after `workflow.v1`
+admission confirms every surviving scope (zero `collector_instances` or
+`workflow_*` SQL).
 
 It does not run workflow claim tables, leases, heartbeats, fencing, or reaping
 (`eshu-workflow` ADR-0001), and it does not re-plan static targets owned by

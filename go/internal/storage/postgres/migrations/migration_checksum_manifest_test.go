@@ -992,7 +992,7 @@ var migrationShippedChecksums = map[string]string{
 	// #13294: split claim-plane (ADR-0001) scanner_image authority admission
 	// (validate_scanner_source_admission_v2) and attempt status entrypoint
 	// (record_scanner_attempt_status_v1) without collector_instances/workflow_*.
-	"554_scanner_workflow_v1_authority.sql": "43dff28ab7f02ec1293c093d6177c10db94725668f40346633ffceec46650523",
+	"554_scanner_workflow_v1_authority.sql": "3d251b36a589f5c867dc4153f62124634170b9587003234ae29bcafb5d9110f2",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

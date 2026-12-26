@@ -23,8 +23,15 @@ type fakeDiscoveryStore struct {
 	prepareResult    pgscanner.PreparePageResult
 	prepareErr       error
 	advanceErr       error
+	syncErr          error
+	pendingAttempts  []pgscanner.PendingAttempt
+	listPendingErr   error
+	recordErr        error
 	lastRequest      workflow.RunningImageDiscoveryRequest
 	lastAuthority    pgscanner.InstanceAuthority
+	syncedEpochs     []pgscanner.InstanceEpochState
+	recordedStatuses map[string]string
+	listCalls        int
 	prepareCalls     int
 	advanceCalls     int
 	lastExpected     workflow.RunningImageDiscoveryCursor
@@ -32,11 +39,46 @@ type fakeDiscoveryStore struct {
 	checkedOpenScope []string
 }
 
+func (f *fakeDiscoveryStore) SyncInstanceAuthorityEpochs(
+	_ context.Context,
+	_ int64,
+	_ string,
+	states []pgscanner.InstanceEpochState,
+) error {
+	f.syncedEpochs = append([]pgscanner.InstanceEpochState(nil), states...)
+	return f.syncErr
+}
+
+func (f *fakeDiscoveryStore) ListPendingAttempts(
+	_ context.Context,
+	_ string,
+	_ int,
+) ([]pgscanner.PendingAttempt, error) {
+	return append([]pgscanner.PendingAttempt(nil), f.pendingAttempts...), f.listPendingErr
+}
+
+func (f *fakeDiscoveryStore) RecordAttemptStatus(
+	_ context.Context,
+	workItemID, status string,
+	_ int64,
+	_ string,
+) (bool, error) {
+	if f.recordErr != nil {
+		return false, f.recordErr
+	}
+	if f.recordedStatuses == nil {
+		f.recordedStatuses = make(map[string]string)
+	}
+	f.recordedStatuses[workItemID] = status
+	return true, nil
+}
+
 func (f *fakeDiscoveryStore) ListAuthorizedRunningImageObservationsPage(
 	_ context.Context,
 	request workflow.RunningImageDiscoveryRequest,
 	authority pgscanner.InstanceAuthority,
 ) (workflow.RunningImageDiscoveryPage, error) {
+	f.listCalls++
 	f.lastRequest = request
 	f.lastAuthority = authority
 	return f.page, f.pageErr
@@ -188,13 +230,25 @@ func TestPlannerTwoPhaseLocalAdmissionAndCursorAdvance(t *testing.T) {
 		t.Fatalf("expected scope %q in CommitTrackedScopes", scopeID)
 	}
 
-	// Ambiguous admission must hold cursor without advancing.
-	err = plans[0].OnAdmitted(context.Background(), derivedplanner.AdmissionOutcome{
-		RunID:          plans[0].Run.RunID,
-		AdmittedScopes: map[string]derivedplanner.ScopeAdmissionOutcome{scopeID: derivedplanner.ScopeAdmissionAmbiguous},
-	})
-	if err == nil || store.advanceCalls != 0 {
-		t.Fatalf("ambiguous outcome advanced cursor: err=%v calls=%d", err, store.advanceCalls)
+	// Ambiguous, conflict_dropped, and SkippedByOpenGuard must all hold the cursor.
+	for _, outcome := range []derivedplanner.AdmissionOutcome{
+		{
+			RunID:          plans[0].Run.RunID,
+			AdmittedScopes: map[string]derivedplanner.ScopeAdmissionOutcome{scopeID: derivedplanner.ScopeAdmissionAmbiguous},
+		},
+		{
+			RunID:          plans[0].Run.RunID,
+			AdmittedScopes: map[string]derivedplanner.ScopeAdmissionOutcome{scopeID: derivedplanner.ScopeAdmissionConflictDropped},
+		},
+		{
+			RunID:              plans[0].Run.RunID,
+			SkippedByOpenGuard: true,
+		},
+	} {
+		err = plans[0].OnAdmitted(context.Background(), outcome)
+		if err == nil || store.advanceCalls != 0 {
+			t.Fatalf("non-committed outcome %+v advanced cursor: err=%v calls=%d", outcome, err, store.advanceCalls)
+		}
 	}
 
 	// Confirmed insert advances cursor from v3 -> v4.
@@ -262,10 +316,95 @@ func TestPlannerHostedTenantStampingAndRivalOpenSuppression(t *testing.T) {
 		RequestedScopeSet:  `{"collector_instance_id":"scanner-image-1","targets":[{"scope_id":"` + item.ScopeID + `"}]}`,
 	}})
 	plans, err = p.Plan(context.Background(), derivedplanner.PlanInput{
-		Instance: testScannerInstance(now), ObservedAt: now, OpenRuns: openRuns,
+		Instance: testScannerInstance(now),
+		AllInstances: []workflow.CollectorInstance{
+			testScannerInstance(now),
+			{InstanceID: "k8s-prod", CollectorKind: scope.CollectorKubernetesLive, Enabled: true, ClaimsEnabled: true},
+		},
+		ObservedAt: now, OpenRuns: openRuns,
 	})
 	if err != nil || len(plans) != 0 {
 		t.Fatalf("rival-open Plan() = (%d, %v), want (0, nil)", len(plans), err)
+	}
+}
+
+type fakeRunStatusReader struct {
+	reports map[string]workflow.RunStatusReport
+	errs    map[string]error
+}
+
+func (f *fakeRunStatusReader) GetRunStatus(_ context.Context, runID string) (workflow.RunStatusReport, error) {
+	if err, ok := f.errs[runID]; ok {
+		return workflow.RunStatusReport{}, err
+	}
+	report, ok := f.reports[runID]
+	if !ok {
+		return workflow.RunStatusReport{}, workflow.ErrRunNotFound
+	}
+	return report, nil
+}
+
+func TestPlannerReconcilesPendingAttemptsAndSkipsEmptyProducers(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
+	store := &fakeDiscoveryStore{
+		pendingAttempts: []pgscanner.PendingAttempt{
+			{WorkItemID: "run-res:item:scope-1", HasScanResult: true},
+			{WorkItemID: "run-done:item:scope-2", HasScanResult: false},
+			{WorkItemID: "run-fail:item:scope-3", HasScanResult: false},
+			{WorkItemID: "run-open:item:scope-4", HasScanResult: false},
+			{WorkItemID: "run-missing:item:scope-5", HasScanResult: false},
+		},
+	}
+	runStatus := &fakeRunStatusReader{
+		reports: map[string]workflow.RunStatusReport{
+			"run-done": {
+				Run:      workflow.Run{RunID: "run-done", Status: workflow.RunStatusComplete},
+				Progress: []workflow.CollectorRunProgress{{CollectorKind: scope.CollectorScannerWorker, TotalWorkItems: 1, CompletedWorkItems: 1}},
+			},
+			"run-fail": {
+				Run:      workflow.Run{RunID: "run-fail", Status: workflow.RunStatusFailed},
+				Progress: []workflow.CollectorRunProgress{{CollectorKind: scope.CollectorScannerWorker, TotalWorkItems: 1, FailedTerminalItems: 1}},
+			},
+			"run-open": {
+				Run:      workflow.Run{RunID: "run-open", Status: workflow.RunStatusCollectionActive},
+				Progress: []workflow.CollectorRunProgress{{CollectorKind: scope.CollectorScannerWorker, TotalWorkItems: 1, ClaimedWorkItems: 1}},
+			},
+		},
+	}
+	p := &Planner{
+		Policy: Policy{
+			Mode: ModeLocal, Revision: 1, RolePolicyRevision: 7,
+			DatabaseIdentity:    "00000000-0000-0000-0000-000000000007",
+			LocalSourceScopeIDs: []string{"kubernetes://prod"},
+		},
+		Store:     store,
+		RunStatus: runStatus,
+	}
+	// No enabled producers -> reconciles attempts + syncs epochs, then skips
+	// discovery without advancing the cursor.
+	plans, err := p.Plan(context.Background(), derivedplanner.PlanInput{
+		Instance:     testScannerInstance(now),
+		AllInstances: []workflow.CollectorInstance{testScannerInstance(now)},
+		ObservedAt:   now,
+		OpenRuns:     derivedplanner.NewOpenRunIndex(nil),
+	})
+	if err != nil || len(plans) != 0 {
+		t.Fatalf("Plan(empty producers) = (%d, %v), want (0, nil)", len(plans), err)
+	}
+	if store.listCalls != 0 || store.prepareCalls != 0 || store.advanceCalls != 0 {
+		t.Fatalf("empty producers touched discovery/cursor: list=%d prepare=%d advance=%d",
+			store.listCalls, store.prepareCalls, store.advanceCalls)
+	}
+	if store.recordedStatuses["run-res:item:scope-1"] != "completed" ||
+		store.recordedStatuses["run-done:item:scope-2"] != "completed" ||
+		store.recordedStatuses["run-fail:item:scope-3"] != "failed_terminal" ||
+		store.recordedStatuses["run-open:item:scope-4"] != "" ||
+		store.recordedStatuses["run-missing:item:scope-5"] != "" {
+		t.Fatalf("unexpected reconciled statuses: %+v", store.recordedStatuses)
+	}
+	if len(store.syncedEpochs) != 1 || store.syncedEpochs[0].InstanceID != "scanner-image-1" || !store.syncedEpochs[0].Active {
+		t.Fatalf("unexpected synced epochs: %+v", store.syncedEpochs)
 	}
 }
 
@@ -297,7 +436,13 @@ func TestPolicyValidationErrors(t *testing.T) {
 	if _, err := (&Planner{
 		Policy: Policy{Mode: ModeLocal, Revision: 1, RolePolicyRevision: 1, DatabaseIdentity: "id", LocalSourceScopeIDs: []string{"s"}},
 		Store:  &fakeDiscoveryStore{pageErr: storeErr},
-	}).Plan(context.Background(), derivedplanner.PlanInput{Instance: testScannerInstance(time.Now().UTC())}); !errors.Is(err, storeErr) {
+	}).Plan(context.Background(), derivedplanner.PlanInput{
+		Instance: testScannerInstance(time.Now().UTC()),
+		AllInstances: []workflow.CollectorInstance{
+			testScannerInstance(time.Now().UTC()),
+			{InstanceID: "k8s-prod", CollectorKind: scope.CollectorKubernetesLive, Enabled: true, ClaimsEnabled: true},
+		},
+	}); !errors.Is(err, storeErr) {
 		t.Fatalf("expected wrapped store error, got %v", err)
 	}
 }

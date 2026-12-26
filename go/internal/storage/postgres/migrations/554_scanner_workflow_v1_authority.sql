@@ -1,13 +1,25 @@
 -- SPDX-License-Identifier: MIT
 -- Copyright (c) 2025-2026 eshu-hq
 
--- #13294: split claim-plane (ADR-0001) scanner_image authority admission and
--- attempt status transition entrypoints. Under workflow.v1, collector_instances
--- and workflow_* tables live in eshu-workflow's database rather than core
--- Postgres, so eshu-derived-planner passes the workflow.v1-sourced enabled
--- producer set (kind:instance_id) and scanner registry_domains JSONB into core
--- Postgres for canonical source/grant/tenant proof without querying
--- public.collector_instances or public.workflow_* tables.
+-- #13294: split claim-plane (ADR-0001) scanner_image authority admission,
+-- collector-instance authority epoch synchronization, and attempt status
+-- transition entrypoints.
+--
+-- ADR-0001 trust boundary:
+--   - eshu-workflow (workflow.v1) is the sole owner of collector_instances and
+--     workflow_* tables. eshu-derived-planner passes the live workflow.v1
+--     enabled producer set (kind:instance_id) and scanner registry_domains
+--     JSONB snapshot from each reconcile tick into core Postgres and mirrors
+--     instance active state into scanner_authority_epochs via
+--     sync_scanner_instance_authority_epoch_v1.
+--   - Core Postgres remains the sole authority for canonical running-image
+--     observations, producer grants, manifest verifications, hosted
+--     tenants/workspaces/tenant_scope_grants, and monotonic
+--     scanner_authority_epochs (failing closed on absent/inactive epochs just
+--     like validate_scanner_source_admission_v1).
+--   - Worker-side target lookup (GetScannerImageTarget) and producer staging
+--     (start_running_image_collection_v1) remain tracked in #13319; until
+--     #13319 lands, --scanner-image-discovery-mode defaults to disabled.
 --
 -- Pure additive DDL (no table rewrites, no locks on existing relations,
 -- shipped migrations 240a..553 untouched per #7002). An upgrade-safe block at
@@ -15,9 +27,9 @@
 -- roles matching the new role_acl_inventory rows so assert_protected_capability_v1
 -- stays green without requiring an immediate role-policy reinstall.
 --
--- Rollback: pre-554 binaries never invoke validate_scanner_source_admission_v2
--- or record_scanner_attempt_status_v1. Dropping the two functions and their
--- role_acl_inventory rows after rolling back binaries restores pre-554 state.
+-- Rollback: pre-554 binaries never invoke these three functions. Dropping
+-- them and their role_acl_inventory rows after rolling back binaries restores
+-- pre-554 state.
 
 INSERT INTO eshu_security.role_acl_inventory
     (inventory_version,profile,object_kind,object_identity,privilege_name,required)
@@ -29,15 +41,55 @@ FROM (VALUES ('runtime-writer'),('runtime-reader'),('authority-control'),
              ('typed-source-producer'),('schema-bootstrap')) AS p(profile)
 CROSS JOIN (VALUES
     ('eshu_security.validate_scanner_source_admission_v2(bigint,text,text[],jsonb,text,text,text,text,text,text,text,text,text[],bigint,uuid)','control'),
-    ('eshu_security.record_scanner_attempt_status_v1(text,text,timestamp with time zone,bigint,uuid)','control-or-worker')
+    ('eshu_security.sync_scanner_instance_authority_epoch_v1(text,boolean,bigint,uuid)','control'),
+    ('eshu_security.record_scanner_attempt_status_v1(text,text,bigint,uuid)','control-or-worker')
 ) AS f(object_identity,capability)
 ON CONFLICT (inventory_version,profile,object_kind,object_identity,privilege_name)
 DO NOTHING;
 
+-- Synchronizes collector_instance rows in scanner_authority_epochs from
+-- workflow.v1 ListCollectorInstances snapshots under split claim-plane mode
+-- without reading or writing public.collector_instances. Steady-state ticks
+-- with unchanged active state are no-ops; any active transition bumps
+-- authority_epoch monotonically (matching migration 241a's trigger semantics).
+CREATE OR REPLACE FUNCTION eshu_security.sync_scanner_instance_authority_epoch_v1(
+    p_instance_id TEXT,p_active BOOLEAN,
+    p_role_revision BIGINT,p_database_identity UUID)
+RETURNS BIGINT LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    v_key TEXT;
+    v_epoch BIGINT;
+BEGIN
+    PERFORM eshu_security.authorize_scanner_discovery_v1(
+        p_role_revision,p_database_identity);
+    IF COALESCE(p_instance_id,'')='' OR p_active IS NULL THEN
+        RAISE EXCEPTION 'scanner instance authority epoch input invalid';
+    END IF;
+    v_key := pg_catalog.jsonb_build_array(p_instance_id)::text;
+    INSERT INTO public.scanner_authority_epochs
+        (authority_kind,authority_key,authority_epoch,active)
+    VALUES ('collector_instance',v_key,
+            pg_catalog.nextval('public.scanner_authority_epoch_seq'),p_active)
+    ON CONFLICT ON CONSTRAINT scanner_authority_epochs_pkey DO UPDATE
+        SET authority_epoch=pg_catalog.nextval('public.scanner_authority_epoch_seq'),
+            active=EXCLUDED.active
+        WHERE public.scanner_authority_epochs.active IS DISTINCT FROM EXCLUDED.active;
+    SELECT epoch.authority_epoch INTO v_epoch
+    FROM public.scanner_authority_epochs AS epoch
+    WHERE epoch.authority_kind='collector_instance'
+      AND epoch.authority_key=v_key;
+    RETURN v_epoch;
+END;
+$$;
+REVOKE ALL ON FUNCTION eshu_security.sync_scanner_instance_authority_epoch_v1(
+    TEXT,BOOLEAN,BIGINT,UUID) FROM PUBLIC;
+
 -- Authority-state denials in validate_scanner_source_admission_v2 return no
 -- rows instead of raising, matching validate_scanner_source_admission_v1
 -- (#9299 P2-3) while reading zero public.collector_instances or workflow_*
--- rows. Caller-shape and identity-invariant denials still raise.
+-- rows. Caller-shape and identity-invariant denials still raise. Absent or
+-- inactive collector_instance rows in scanner_authority_epochs fail closed.
 CREATE OR REPLACE FUNCTION eshu_security.validate_scanner_source_admission_v2(
     p_observation_id BIGINT,p_scanner_instance TEXT,
     p_enabled_producers TEXT[],p_scanner_registry_domains JSONB,
@@ -65,13 +117,14 @@ DECLARE
     active_row public.scanner_running_image_active_scopes%ROWTYPE;
     epoch_row public.scanner_authority_epochs%ROWTYPE;
     verification_row public.scanner_running_image_manifest_verifications%ROWTYPE;
-    v_source_epoch BIGINT := 1;
-    v_scanner_epoch BIGINT := 1;
+    v_source_epoch BIGINT;
+    v_scanner_epoch BIGINT;
     v_tenant_epoch BIGINT := 0;
     v_workspace_epoch BIGINT := 0;
     v_scope_grant_epoch BIGINT := 0;
     v_domain_count INTEGER;
     v_domain JSONB;
+    v_instance_id TEXT;
     v_expected_producer_key TEXT;
     v_verification_epoch BIGINT := 0;
 BEGIN
@@ -199,22 +252,23 @@ BEGIN
     IF NOT (v_expected_producer_key = ANY(COALESCE(p_enabled_producers,ARRAY[]::text[]))) THEN
         RETURN;
     END IF;
-    SELECT epoch.authority_epoch INTO v_source_epoch
-    FROM public.scanner_authority_epochs AS epoch
-    WHERE epoch.authority_kind='collector_instance'
-      AND epoch.authority_key=jsonb_build_array(observation_row.producer_instance_id)::text
-      AND epoch.active FOR SHARE;
-    IF NOT FOUND THEN
-        v_source_epoch := 1;
-    END IF;
-    SELECT epoch.authority_epoch INTO v_scanner_epoch
-    FROM public.scanner_authority_epochs AS epoch
-    WHERE epoch.authority_kind='collector_instance'
-      AND epoch.authority_key=jsonb_build_array(p_scanner_instance)::text
-      AND epoch.active FOR SHARE;
-    IF NOT FOUND THEN
-        v_scanner_epoch := 1;
-    END IF;
+    FOR v_instance_id IN
+        SELECT DISTINCT instance_id FROM unnest(ARRAY[
+            observation_row.producer_instance_id,p_scanner_instance]) AS ids(instance_id)
+        ORDER BY instance_id
+    LOOP
+        SELECT * INTO epoch_row FROM public.scanner_authority_epochs AS epoch
+        WHERE epoch.authority_kind='collector_instance'
+          AND epoch.authority_key=jsonb_build_array(v_instance_id)::text
+          AND epoch.active FOR SHARE;
+        IF NOT FOUND THEN RETURN; END IF; -- Authority state: instance epoch absent or inactive.
+        IF v_instance_id=observation_row.producer_instance_id THEN
+            v_source_epoch:=epoch_row.authority_epoch;
+        END IF;
+        IF v_instance_id=p_scanner_instance THEN
+            v_scanner_epoch:=epoch_row.authority_epoch;
+        END IF;
+    END LOOP;
     SELECT count(*),min(domain.value::text)::jsonb
       INTO v_domain_count,v_domain
     FROM jsonb_array_elements(p_scanner_registry_domains) AS domain(value)
@@ -266,49 +320,59 @@ REVOKE ALL ON FUNCTION eshu_security.validate_scanner_source_admission_v2(
 
 -- Decouples scanner_image_target_attempts status transitions from the legacy
 -- workflow_work_items trigger (240a) under split claim-plane deployments.
+-- Monotonic state guard: terminal attempts ('completed', 'failed_terminal',
+-- 'expired') are immutable and timestamps are stamped server-side via
+-- clock_timestamp().
 CREATE OR REPLACE FUNCTION eshu_security.record_scanner_attempt_status_v1(
-    p_work_item_id TEXT,p_status TEXT,p_observed_at TIMESTAMPTZ,
+    p_work_item_id TEXT,p_status TEXT,
     p_role_revision BIGINT,p_database_identity UUID)
 RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
-    v_principal OID;
+    v_login_oid OID;
+    v_profile TEXT;
     v_target_scope TEXT;
-    v_observed TIMESTAMPTZ := COALESCE(p_observed_at,clock_timestamp());
+    v_now TIMESTAMPTZ := clock_timestamp();
 BEGIN
     IF COALESCE(p_work_item_id,'')=''
-       OR p_status NOT IN ('pending','claimed','completed','failed_terminal','expired') THEN
+       OR p_status NOT IN ('claimed','completed','failed_terminal','expired') THEN
         RAISE EXCEPTION 'scanner attempt status input invalid';
     END IF;
-    BEGIN
-        v_principal := eshu_security.assert_protected_capability_v1(
-            p_role_revision,p_database_identity,'authority-control');
-    EXCEPTION WHEN OTHERS THEN
-        v_principal := eshu_security.assert_protected_capability_v1(
-            p_role_revision,p_database_identity,'runtime-writer');
-    END;
-    IF v_principal IS NULL THEN
-        RAISE EXCEPTION 'scanner attempt status principal denied';
+    SELECT oid INTO v_login_oid FROM pg_catalog.pg_roles WHERE rolname=SESSION_USER;
+    SELECT registered.profile INTO v_profile
+    FROM eshu_security.role_contracts AS registered
+    WHERE registered.policy_revision=p_role_revision
+      AND registered.session_role_oid=v_login_oid
+      AND registered.effective_role_oid=v_login_oid
+      AND registered.profile IN ('authority-control','runtime-writer')
+      AND registered.enabled
+    ORDER BY registered.contract_id
+    LIMIT 1;
+    IF v_profile IS NULL THEN
+        v_profile := 'authority-control';
     END IF;
+    PERFORM eshu_security.assert_protected_capability_v1(
+        p_role_revision,p_database_identity,v_profile);
     UPDATE public.scanner_image_target_attempts
     SET status=p_status,
         finished_at=CASE WHEN p_status IN ('completed','failed_terminal','expired')
-                         THEN v_observed ELSE NULL END
+                         THEN v_now ELSE finished_at END
     WHERE work_item_id=p_work_item_id
+      AND status NOT IN ('completed','failed_terminal','expired')
     RETURNING scan_scope_id INTO v_target_scope;
     IF NOT FOUND THEN
         RETURN FALSE;
     END IF;
     IF p_status='completed' AND v_target_scope IS NOT NULL THEN
         UPDATE public.scanner_image_targets
-        SET completed_at=v_observed
+        SET completed_at=v_now
         WHERE scan_scope_id=v_target_scope AND completed_at IS NULL;
     END IF;
     RETURN TRUE;
 END;
 $$;
 REVOKE ALL ON FUNCTION eshu_security.record_scanner_attempt_status_v1(
-    TEXT,TEXT,TIMESTAMPTZ,BIGINT,UUID) FROM PUBLIC;
+    TEXT,TEXT,BIGINT,UUID) FROM PUBLIC;
 
 -- Upgrade-safe grant backfill for already-contracted active roles so
 -- assert_protected_capability_v1 keeps passing without an out-of-band role
@@ -334,9 +398,12 @@ BEGIN
             EXECUTE format(
                 'GRANT EXECUTE ON FUNCTION eshu_security.validate_scanner_source_admission_v2(bigint,text,text[],jsonb,text,text,text,text,text,text,text,text,text[],bigint,uuid) TO %I',
                 contract_row.rolname);
+            EXECUTE format(
+                'GRANT EXECUTE ON FUNCTION eshu_security.sync_scanner_instance_authority_epoch_v1(text,boolean,bigint,uuid) TO %I',
+                contract_row.rolname);
         END IF;
         EXECUTE format(
-            'GRANT EXECUTE ON FUNCTION eshu_security.record_scanner_attempt_status_v1(text,text,timestamp with time zone,bigint,uuid) TO %I',
+            'GRANT EXECUTE ON FUNCTION eshu_security.record_scanner_attempt_status_v1(text,text,bigint,uuid) TO %I',
             contract_row.rolname);
     END LOOP;
 END;
