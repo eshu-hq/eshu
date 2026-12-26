@@ -38,11 +38,11 @@ func TestOperatorHealth(t *testing.T) {
 		t.Fatal("LastError empty after failure")
 	}
 	for i := 0; i < 8; i++ {
-		if err := monitor.ObserveRetryNevertheless(); err != nil {
-			t.Fatalf("ObserveRetryNevertheless() error = %v on iteration %d", err, i)
+		if err := monitor.ObserveRetry(); err != nil {
+			t.Fatalf("ObserveRetry() error = %v on iteration %d", err, i)
 		}
 	}
-	if err := monitor.ObserveRetryNevertheless(); err == nil {
+	if err := monitor.ObserveRetry(); err == nil {
 		t.Fatal("retry past the bound must fail terminal")
 	}
 }

@@ -127,4 +127,35 @@ func TestPrepareWorkspace(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("release failure preserves both original sentinel and release error", func(t *testing.T) {
+		layout := testLayout(t)
+		originalErr := errors.New("version mismatch sentinel")
+		releaseErr := errors.New("close flock sentinel")
+
+		lock, err := PrepareWorkspace(layout, "v1", StartupDeps{
+			AcquireLock: func(path string) (*OwnerLock, error) {
+				return &OwnerLock{}, nil
+			},
+			ReleaseLock: func(lock *OwnerLock) error {
+				return releaseErr
+			},
+			EnsureVersion: func(layout Layout, currentVersion string) error {
+				return originalErr
+			},
+			ValidateOrReclaim: func(layout Layout, currentVersion string, deps ReclaimDeps) error {
+				t.Fatal("ValidateOrReclaim should not run after EnsureVersion fails")
+				return nil
+			},
+		})
+		if lock != nil {
+			t.Fatalf("PrepareWorkspace() lock = %#v, want nil", lock)
+		}
+		if !errors.Is(err, originalErr) {
+			t.Fatalf("PrepareWorkspace() error = %v, want errors.Is(originalErr)", err)
+		}
+		if !errors.Is(err, releaseErr) {
+			t.Fatalf("PrepareWorkspace() error = %v, want errors.Is(releaseErr)", err)
+		}
+	})
 }

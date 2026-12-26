@@ -63,7 +63,7 @@ internal/capabilitycatalog/remote_validation.go:231:6: unreachable func: remoteV
 internal/capabilitycatalog/surfaces.go:45:6: unreachable func: AllSurfaceCategories
 internal/cigates/pathfilter.go:56:6: unreachable func: DornyFilters
 internal/cigates/pathfilter_file.go:18:6: unreachable func: DornyFiltersFile
-internal/cigates/pathfilter_lockstep.go:144:6: unreachable func: DornyFilterStepWithKey
+internal/cigates/pathfilter_lockstep.go:147:6: unreachable func: DornyFilterStepWithKey
 internal/cigates/queue_select.go:26:6: unreachable func: SelectQueueWorkflow
 internal/cigates/registry.go:260:20: unreachable func: Registry.MergeGroupSlim
 internal/cigates/registry_layer.go:67:6: unreachable func: Layers

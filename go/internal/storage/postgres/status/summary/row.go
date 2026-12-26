@@ -129,7 +129,7 @@ func DecodeEntries(payload []byte) ([]Entry, error) {
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	var tuples []json.RawMessage
 	if err := decoder.Decode(&tuples); err != nil {
-		return nil, fmt.Errorf("%w: payload is not an array: %v", ErrDecode, err)
+		return nil, fmt.Errorf("%w: payload is not an array: %w", ErrDecode, err)
 	}
 	if tuples == nil {
 		return nil, fmt.Errorf("%w: payload is null", ErrDecode)
@@ -141,7 +141,7 @@ func DecodeEntries(payload []byte) ([]Entry, error) {
 	for i, raw := range tuples {
 		entry, err := decodeTuple(raw)
 		if err != nil {
-			return nil, fmt.Errorf("%w: tuple %d: %v", ErrDecode, i, err)
+			return nil, fmt.Errorf("%w: tuple %d: %w", ErrDecode, i, err)
 		}
 		entries[i] = entry
 	}

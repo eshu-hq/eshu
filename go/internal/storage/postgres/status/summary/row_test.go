@@ -4,6 +4,7 @@
 package summary
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -176,4 +177,57 @@ func TestValidateAndDecodeAgreeOnEverySection(t *testing.T) {
 			t.Fatalf("section %q: round trip = %#v, want %#v", section, decoded, row.Entries)
 		}
 	}
+}
+
+func TestDecodeEntriesWrapsInnerDecodeErrors(t *testing.T) {
+	t.Parallel()
+
+	t.Run("wraps json.SyntaxError alongside ErrDecode", func(t *testing.T) {
+		t.Parallel()
+		_, err := DecodeEntries([]byte(`{invalid`))
+		if err == nil {
+			t.Fatal("DecodeEntries(invalid syntax) error = nil, want error")
+		}
+		if !errors.Is(err, ErrDecode) {
+			t.Fatalf("DecodeEntries(invalid syntax) error = %v, want errors.Is(ErrDecode)", err)
+		}
+		var syntaxErr *json.SyntaxError
+		if !errors.As(err, &syntaxErr) {
+			t.Fatalf("DecodeEntries(invalid syntax) error = %v, want wrapped *json.SyntaxError", err)
+		}
+	})
+
+	t.Run("wraps json.UnmarshalTypeError alongside ErrDecode", func(t *testing.T) {
+		t.Parallel()
+		_, err := DecodeEntries([]byte(`{"a":1}`))
+		if err == nil {
+			t.Fatal("DecodeEntries(object) error = nil, want error")
+		}
+		if !errors.Is(err, ErrDecode) {
+			t.Fatalf("DecodeEntries(object) error = %v, want errors.Is(ErrDecode)", err)
+		}
+		var typeErr *json.UnmarshalTypeError
+		if !errors.As(err, &typeErr) {
+			t.Fatalf("DecodeEntries(object) error = %v, want wrapped *json.UnmarshalTypeError", err)
+		}
+	})
+
+	t.Run("wraps tuple decode error alongside ErrDecode", func(t *testing.T) {
+		t.Parallel()
+		_, err := DecodeEntries([]byte(`[["queue",0]]`))
+		if err == nil {
+			t.Fatal("DecodeEntries(short tuple) error = nil, want error")
+		}
+		if !errors.Is(err, ErrDecode) {
+			t.Fatalf("DecodeEntries(short tuple) error = %v, want errors.Is(ErrDecode)", err)
+		}
+		multi, ok := err.(interface{ Unwrap() []error })
+		if !ok {
+			t.Fatalf("DecodeEntries(short tuple) error = %T (%v), want multi-wrapped error preserving inner tuple error", err, err)
+		}
+		unwrapped := multi.Unwrap()
+		if len(unwrapped) != 2 || unwrapped[1] == nil || !strings.Contains(unwrapped[1].Error(), "has 2 elements, want 3") {
+			t.Fatalf("DecodeEntries(short tuple) unwrapped = %#v, want [ErrDecode, tuple error]", unwrapped)
+		}
+	})
 }

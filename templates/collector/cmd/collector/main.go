@@ -155,7 +155,7 @@ func collectLocalFlags(inputPath, sourceURI, previousDigest string, limits colle
 // collectWithTimeout bounds one local-flags claim's wall time: a
 // collection that outruns ClaimTimeoutSeconds fails the run instead of
 // emitting late evidence. Single-shot mode performs no retries; adopters
-// adding a retry loop bound it with Monitor.ObserveRetryNevertheless.
+// adding a retry loop bound it with Monitor.ObserveRetry.
 func collectWithTimeout(inputPath, sourceURI, previousDigest string, limits collector.ResourceUse) (sdk.Result, error) {
 	return runWithTimeout(func() (sdk.Result, error) {
 		return collectLocalFlags(inputPath, sourceURI, previousDigest, limits)

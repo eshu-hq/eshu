@@ -38,7 +38,10 @@ func decodeRegistryFile(path string) (registryFile, error) {
 	}
 	var extra interface{}
 	if err := decoder.Decode(&extra); err != io.EOF {
-		return registryFile{}, fmt.Errorf("ci-gates registry %s: extra document or invalid YAML: %v", path, err)
+		if err != nil {
+			return registryFile{}, fmt.Errorf("ci-gates registry %s: invalid trailing YAML document: %w", path, err)
+		}
+		return registryFile{}, fmt.Errorf("ci-gates registry %s: unexpected extra YAML document", path)
 	}
 	if parsed.Version != "v1" {
 		return registryFile{}, fmt.Errorf("ci-gates registry %s: unsupported version %q", path, parsed.Version)
@@ -99,7 +102,10 @@ func loadGateFragments(path string, parsed *registryFile) error {
 		}
 		var extra interface{}
 		if err := decoder.Decode(&extra); err != io.EOF {
-			return fmt.Errorf("ci-gates registry %s: fragment %q has extra document or invalid YAML: %v", path, ref, err)
+			if err != nil {
+				return fmt.Errorf("ci-gates registry %s: fragment %q has invalid trailing YAML document: %w", path, ref, err)
+			}
+			return fmt.Errorf("ci-gates registry %s: fragment %q has unexpected extra YAML document", path, ref)
 		}
 		if fragment.Version != parsed.Version || fragment.Version != "v1" || len(fragment.Gates) == 0 {
 			return fmt.Errorf("ci-gates registry %s: fragment %q has invalid version or empty gates", path, ref)

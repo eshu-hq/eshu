@@ -5,8 +5,10 @@ package array
 
 import (
 	"database/sql/driver"
+	"errors"
 	"math"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -300,5 +302,22 @@ func TestArrayRejectsUnsupportedTypes(t *testing.T) {
 		if err := w.Scan("{}"); err == nil || !strings.Contains(err.Error(), "unsupported array scan target") {
 			t.Fatalf("Of(%T).Scan() error = %v, want unsupported-target error", in, err)
 		}
+	}
+}
+
+func TestFloat64ArrayScanWrapsStrconvNumError(t *testing.T) {
+	t.Parallel()
+
+	var got Float64Array
+	err := got.Scan("{abc}")
+	if err == nil {
+		t.Fatal("Float64Array.Scan({abc}) error = nil, want parse error")
+	}
+	var numErr *strconv.NumError
+	if !errors.As(err, &numErr) {
+		t.Fatalf("Float64Array.Scan({abc}) error = %v, want wrapped *strconv.NumError", err)
+	}
+	if numErr.Num != "abc" {
+		t.Fatalf("strconv.NumError.Num = %q, want %q", numErr.Num, "abc")
 	}
 }

@@ -6,6 +6,7 @@ package skillgen
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -194,4 +195,24 @@ func splitLines(s string) []string {
 		out = append(out, s[start:])
 	}
 	return out
+}
+
+func TestNormalizeByteCitation_WrapsAnchorValidationCause(t *testing.T) {
+	t.Parallel()
+
+	_, err := NormalizeByteCitation("docs/foo.md#0", "")
+	if err == nil {
+		t.Fatal("NormalizeByteCitation(zero anchor) error = nil, want error")
+	}
+	if !errors.Is(err, ErrInvalidByteCitation) {
+		t.Fatalf("NormalizeByteCitation(zero anchor) error = %v, want errors.Is(ErrInvalidByteCitation)", err)
+	}
+	multi, ok := err.(interface{ Unwrap() []error })
+	if !ok {
+		t.Fatalf("NormalizeByteCitation(zero anchor) error = %T (%v), want multi-wrapped error preserving inner anchor error", err, err)
+	}
+	unwrapped := multi.Unwrap()
+	if len(unwrapped) != 2 || unwrapped[1] == nil || !strings.Contains(unwrapped[1].Error(), "zero is not a positive line number") {
+		t.Fatalf("NormalizeByteCitation(zero anchor) unwrapped = %#v, want [ErrInvalidByteCitation, anchor error]", unwrapped)
+	}
 }

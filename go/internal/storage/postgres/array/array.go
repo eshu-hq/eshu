@@ -128,7 +128,7 @@ func (a *Float64Array) Scan(src any) error {
 		}
 		f, err := strconv.ParseFloat(e.text, 64)
 		if err != nil {
-			return fmt.Errorf("array: parsing array element index %d: %v", i, err)
+			return fmt.Errorf("array: parsing array element index %d: %w", i, err)
 		}
 		out[i] = f
 	}
