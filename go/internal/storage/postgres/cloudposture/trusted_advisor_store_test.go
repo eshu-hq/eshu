@@ -6,6 +6,7 @@ package cloudposture
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -154,6 +155,12 @@ func TestTrustedAdvisorChecksStoreCoverage(t *testing.T) {
 		}
 		if _, err := NewTrustedAdvisorStore(&stubDB{queryRows: &stubRows{err: sentinel}}).ListChecks(context.Background(), TrustedAdvisorCheckFilter{}); !errors.Is(err, sentinel) {
 			t.Fatalf("rows.Err = %v", err)
+		}
+		var syntaxErr *json.SyntaxError
+		badPillarsVals := append([]any(nil), vals...)
+		badPillarsVals[12] = []byte("{bad")
+		if _, err := NewTrustedAdvisorStore(&stubDB{queryRows: &stubRows{values: [][]any{badPillarsVals}}}).ListChecks(context.Background(), TrustedAdvisorCheckFilter{}); !errors.As(err, &syntaxErr) {
+			t.Fatalf("corrupt pillars err = %v, want wrapped *json.SyntaxError", err)
 		}
 		db := &stubDB{queryRows: &stubRows{values: [][]any{vals}}}
 		got, err := NewTrustedAdvisorStore(db).ListChecks(context.Background(), TrustedAdvisorCheckFilter{
@@ -338,6 +345,17 @@ func TestTrustedAdvisorResourcesStoreCoverage(t *testing.T) {
 		}
 		if _, err := NewTrustedAdvisorStore(&stubDB{queryRows: &stubRows{err: sentinel}}).ListResources(context.Background(), TrustedAdvisorResourceFilter{}); !errors.Is(err, sentinel) {
 			t.Fatalf("rows.Err = %v", err)
+		}
+		var syntaxErr *json.SyntaxError
+		badAnchorsVals := append([]any(nil), vals...)
+		badAnchorsVals[16] = []byte("{bad")
+		if _, err := NewTrustedAdvisorStore(&stubDB{queryRows: &stubRows{values: [][]any{badAnchorsVals}}}).ListResources(context.Background(), TrustedAdvisorResourceFilter{}); !errors.As(err, &syntaxErr) {
+			t.Fatalf("corrupt correlation_anchors err = %v, want wrapped *json.SyntaxError", err)
+		}
+		badMetaVals := append([]any(nil), vals...)
+		badMetaVals[17] = []byte("{bad")
+		if _, err := NewTrustedAdvisorStore(&stubDB{queryRows: &stubRows{values: [][]any{badMetaVals}}}).ListResources(context.Background(), TrustedAdvisorResourceFilter{}); !errors.As(err, &syntaxErr) {
+			t.Fatalf("corrupt metadata err = %v, want wrapped *json.SyntaxError", err)
 		}
 		db := &stubDB{queryRows: &stubRows{values: [][]any{vals}}}
 		got, err := NewTrustedAdvisorStore(db).ListResources(context.Background(), TrustedAdvisorResourceFilter{

@@ -6,6 +6,7 @@ package cloudposture
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -182,11 +183,12 @@ func TestTxHelpersCoverage(t *testing.T) {
 		t.Fatal("nullFloat64Ptr mismatch")
 	}
 
+	var syntaxErr *json.SyntaxError
 	if got, err := parseJSONStringSlice(nil); err != nil || got != nil {
 		t.Fatalf("parseJSONStringSlice(nil) = (%v, %v), want (nil, nil)", got, err)
 	}
-	if _, err := parseJSONStringSlice([]byte("{bad")); err == nil {
-		t.Fatal("parseJSONStringSlice(bad) = nil error, want error")
+	if _, err := parseJSONStringSlice([]byte("{bad")); !errors.As(err, &syntaxErr) {
+		t.Fatalf("parseJSONStringSlice(bad) error = %v, want wrapped *json.SyntaxError", err)
 	}
 	if got, err := parseJSONStringSlice([]byte(`["x"]`)); err != nil || len(got) != 1 || got[0] != "x" {
 		t.Fatalf("parseJSONStringSlice(valid) = (%v, %v), want ([x], nil)", got, err)
@@ -195,8 +197,8 @@ func TestTxHelpersCoverage(t *testing.T) {
 	if got, err := parseJSONInt32Slice(nil); err != nil || got != nil {
 		t.Fatalf("parseJSONInt32Slice(nil) = (%v, %v), want (nil, nil)", got, err)
 	}
-	if _, err := parseJSONInt32Slice([]byte("{bad")); err == nil {
-		t.Fatal("parseJSONInt32Slice(bad) = nil error, want error")
+	if _, err := parseJSONInt32Slice([]byte("{bad")); !errors.As(err, &syntaxErr) {
+		t.Fatalf("parseJSONInt32Slice(bad) error = %v, want wrapped *json.SyntaxError", err)
 	}
 	if got, err := parseJSONInt32Slice([]byte(`[443]`)); err != nil || len(got) != 1 || got[0] != 443 {
 		t.Fatalf("parseJSONInt32Slice(valid) = (%v, %v), want ([443], nil)", got, err)
@@ -205,8 +207,8 @@ func TestTxHelpersCoverage(t *testing.T) {
 	if got, err := parseJSONStringMap(nil); err != nil || got != nil {
 		t.Fatalf("parseJSONStringMap(nil) = (%v, %v), want (nil, nil)", got, err)
 	}
-	if _, err := parseJSONStringMap([]byte("{bad")); err == nil {
-		t.Fatal("parseJSONStringMap(bad) = nil error, want error")
+	if _, err := parseJSONStringMap([]byte("{bad")); !errors.As(err, &syntaxErr) {
+		t.Fatalf("parseJSONStringMap(bad) error = %v, want wrapped *json.SyntaxError", err)
 	}
 	if got, err := parseJSONStringMap([]byte(`{}`)); err != nil || got != nil {
 		t.Fatalf("parseJSONStringMap({}) = (%v, %v), want (nil, nil)", got, err)

@@ -6,6 +6,8 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -336,6 +338,19 @@ func TestStreamSearchDocumentSourcesLogsMalformedEntityMetadata(t *testing.T) {
 	logged := logBuf.String()
 	if !strings.Contains(logged, "e-bad-meta") || !strings.Contains(logged, `"level":"WARN"`) || !strings.Contains(logged, "malformed_metadata_json") {
 		t.Fatalf("expected structured WARN log for malformed metadata on e-bad-meta, got %q", logged)
+	}
+}
+
+func TestDecodeEshuSearchDocumentMetadataWrapsSyntaxError(t *testing.T) {
+	t.Parallel()
+
+	meta, err := decodeEshuSearchDocumentMetadata([]byte("{not-json"))
+	if meta != nil {
+		t.Fatalf("decodeEshuSearchDocumentMetadata(bad) = %v, want nil", meta)
+	}
+	var syntaxErr *json.SyntaxError
+	if !errors.As(err, &syntaxErr) {
+		t.Fatalf("decodeEshuSearchDocumentMetadata(bad) error = %v, want wrapped *json.SyntaxError", err)
 	}
 }
 

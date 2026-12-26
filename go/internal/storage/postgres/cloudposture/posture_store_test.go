@@ -6,6 +6,7 @@ package cloudposture
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -168,6 +169,17 @@ func TestPostureStoreListAndNormalize(t *testing.T) {
 	}
 	if _, err := NewPostureStore(&stubDB{queryRows: &stubRows{err: sentinel}}).List(context.Background(), PostureFilter{}); !errors.Is(err, sentinel) {
 		t.Fatalf("rows.Err = %v", err)
+	}
+	var syntaxErr *json.SyntaxError
+	badTagsVals := append([]any(nil), vals...)
+	badTagsVals[11] = []byte("{bad")
+	if _, err := NewPostureStore(&stubDB{queryRows: &stubRows{values: [][]any{badTagsVals}}}).List(context.Background(), PostureFilter{}); !errors.As(err, &syntaxErr) {
+		t.Fatalf("corrupt image_tags err = %v, want wrapped *json.SyntaxError", err)
+	}
+	badPortsVals := append([]any(nil), vals...)
+	badPortsVals[16] = []byte("{bad")
+	if _, err := NewPostureStore(&stubDB{queryRows: &stubRows{values: [][]any{badPortsVals}}}).List(context.Background(), PostureFilter{}); !errors.As(err, &syntaxErr) {
+		t.Fatalf("corrupt open_internet_ports err = %v, want wrapped *json.SyntaxError", err)
 	}
 
 	db := &stubDB{queryRows: &stubRows{values: [][]any{vals}}}

@@ -234,7 +234,10 @@ func TestAccountMetadataStoreListAndGetByAccountID(t *testing.T) {
 			t.Fatalf("List() error = %v, want *json.SyntaxError", err)
 		}
 
-		_, _, err = NewAccountMetadataStore(&stubDB{queryRows: &stubRows{values: [][]any{badVals}}}).GetByAccountID(context.Background(), nil, "aws", "123456789012")
+		_, found, err := NewAccountMetadataStore(&stubDB{queryRows: &stubRows{values: [][]any{badVals}}}).GetByAccountID(context.Background(), nil, "aws", "123456789012")
+		if found {
+			t.Fatal("GetByAccountID() found = true on corrupt tags JSON, want false")
+		}
 		if err == nil {
 			t.Fatal("GetByAccountID() error = nil, want wrapped JSON syntax error")
 		}
