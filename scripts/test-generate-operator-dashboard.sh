@@ -128,9 +128,9 @@ else
 fi
 
 # Case 6: the headline templating variables (datasource, pool, queue,
-# route, scope_id) are present.
+# scope_id) are present.
 if jq -e '
-  [.templating.list[].name] | contains(["datasource", "pool", "queue", "route", "scope_id"])
+  [.templating.list[].name] | contains(["datasource", "pool", "queue", "scope_id"])
 ' "${expected_path}" >/dev/null 2>&1; then
   record_pass "dashboard exposes the headline templating variables"
 else
@@ -154,19 +154,7 @@ else
   record_fail "duplicate panel id(s): $(echo "${dup_ids}" | tr '\n' ' ')"
 fi
 
-# Case 9: the first-class dead-letter operator surface has a route-keyed
-# dashboard panel, so operators can see whether the bounded read is being used
-# and whether it is erroring.
-if jq -e '
-  [.panels[] | select(.title == "Dead-Letter Operator Surface") | .targets[]?.expr]
-  | any(test("POST /api/v0/admin/dead-letters/query"))
-' "${expected_path}" >/dev/null 2>&1; then
-  record_pass "dashboard has the dead-letter operator surface panel"
-else
-  record_fail "dashboard is missing the dead-letter operator surface panel"
-fi
-
-# Case 10: queue-depth panels deduplicate reporters per queue/status
+# Case 9: queue-depth panels deduplicate reporters per queue/status
 # partition before totaling (#11560). eshu_dp_queue_depth is emitted
 # identically by every reporter for each partition, so a bare sum() over the
 # gauge multiplies the true depth by the reporter count, while a bare max()

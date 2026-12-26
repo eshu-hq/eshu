@@ -18,13 +18,27 @@ packaging step removes older versions when it rewrites a file.
 (or honors `ESHU_TERRAFORM_SCHEMA_DIR`). `LoadProviderSchema` accepts both
 `.json` and `.json.gz`; the runtime always uses the gzipped form.
 
+## Refresh cadence and lock-file discipline
+
+- **Automated cadence:** `.github/workflows/refresh-terraform-schemas.yml` runs
+  quarterly (1st of January, April, July, and October at 07:00 UTC) and opens
+  or updates a reviewable PR on `automation/terraform-schema-refresh` whenever
+  packaged schema files change. Operators can also trigger an on-demand refresh
+  for one or all providers via `workflow_dispatch` (optional `provider` input).
+- **`.terraform.lock.hcl` discipline:** lock files under
+  `terraform_providers/<provider>/.terraform.lock.hcl` are gitignored and
+  resolved transiently by `terraform init` during refresh. The resolved
+  provider version is extracted by `scripts/package_terraform_schemas.sh` and
+  baked directly into the committed `<provider>-<version>.json.gz` filename, so
+  version provenance is tracked in git without committing ephemeral lock files.
+
 ## How it is regenerated
 
 1. `scripts/generate_terraform_provider_schema.sh [provider]` runs
    `terraform providers schema -json` against `terraform_providers/<provider>/`
    and writes raw JSON to top-level `schemas/` (gitignored).
 2. `scripts/package_terraform_schemas.sh [provider]` reads the resolved
-   version from the matching `.terraform.lock.hcl`, gzips the raw JSON, and
+   version from the transient `.terraform.lock.hcl`, gzips the raw JSON, and
    writes `<provider>-<version>.json.gz` here, removing prior versions.
 
 After regenerating, run

@@ -123,7 +123,6 @@ func bucketAuditTable() []bucketAuditEntry {
 		{MetricName: "eshu_dp_query_toxic_combinations_duration_seconds", Buckets: neo4jQueryBuckets},
 		{MetricName: "eshu_dp_query_security_findings_duration_seconds", Buckets: neo4jQueryBuckets},
 		{MetricName: "eshu_dp_query_host_blast_radius_duration_seconds", Buckets: neo4jQueryBuckets},
-		{MetricName: "eshu_dp_api_request_duration_seconds", Buckets: neo4jQueryBuckets},
 
 		// ---- shared acceptance / projection ----
 		{MetricName: "eshu_dp_shared_acceptance_upsert_duration_seconds", Buckets: claimDurationBuckets},

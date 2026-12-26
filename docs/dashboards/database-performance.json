@@ -800,7 +800,7 @@
         "name": "namespace",
         "options": [],
         "query": {
-          "query": "label_values(eshu_dp_postgres_query_duration_seconds, service_namespace)",
+          "query": "label_values(eshu_dp_postgres_query_duration_seconds_count, service_namespace)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,
@@ -822,7 +822,7 @@
         "name": "service",
         "options": [],
         "query": {
-          "query": "label_values(eshu_dp_postgres_query_duration_seconds, service_name)",
+          "query": "label_values(eshu_dp_postgres_query_duration_seconds_count, service_name)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,

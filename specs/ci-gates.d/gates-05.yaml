@@ -85,6 +85,39 @@ gates:
     requirements: []
     ci_only_reason: ""
 
+  - id: dashboard-metrics
+    name: Verify Dashboard Metrics
+    category: telemetry
+    layer: contract
+    purpose: "Fails when any Grafana dashboard under docs/dashboards/*.json references an unregistered eshu_* metric or a bare histogram name without _bucket/_count/_sum."
+    tier: pre-pr
+    blocking: true
+    triggers:
+      - "docs/dashboards/**"
+      - "go/internal/**"
+      - "go/cmd/**"
+      - "scripts/verify-dashboard-metrics.sh"
+      - "scripts/lib/verify_dashboard_metrics.py"
+      - "scripts/lib/gate-fix-hint.sh"
+      - "scripts/test-verify-dashboard-metrics.sh"
+      - ".github/workflows/static-contract-gates.yml"
+      - "specs/ci-gates.v1.yaml"
+      - "specs/ci-gates.d/**"
+    self_test_triggers:
+      - "scripts/verify-dashboard-metrics.sh"
+      - "scripts/lib/verify_dashboard_metrics.py"
+      - "scripts/lib/gate-fix-hint.sh"
+      - "scripts/test-verify-dashboard-metrics.sh"
+      - "docs/dashboards/**"
+    local:
+      command: "bash scripts/verify-dashboard-metrics.sh"
+      test_command: "bash scripts/test-verify-dashboard-metrics.sh"
+    ci:
+      workflow: static-contract-gates.yml
+      job: "Product Contract Gates"
+    requirements: []
+    ci_only_reason: ""
+
   - id: env-registry-doc
     name: Generate Environment Variable Registry Reference
     category: exactness

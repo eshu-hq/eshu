@@ -3,7 +3,7 @@
       "type": "row",
       "title": "Claim Plane Client (#8875 C8)",
       "collapsed": false,
-      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 112},
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 105},
       "panels": []
     },
     {
@@ -12,7 +12,7 @@
       "title": "Claim-Plane Request Duration p50 / p99 by Operation",
       "description": "Per-operation claim-plane round-trip latency percentiles over a 5-minute window. Client buckets run 0.005-10 s; the 10 s client timeout lands in the last finite bucket. Sustained p99 growth without saturation is a regression.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 113},
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 106},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
@@ -39,7 +39,7 @@
       "title": "Claim-Plane Requests by Outcome",
       "description": "Per-second claim-plane request rate by outcome. outcome=pacing_signal_unknown counts boundary remaps (#10377); a sustained invalid or server_error rate is an alarm.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 113},
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 106},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
@@ -60,7 +60,7 @@
       "title": "Commit Pin Slack",
       "description": "Claim-plane pin deadline minus the clock at the pre-COMMIT check (#9376). Samples below the 5 s margin precede a deadline refusal; healthy steady state holds tens of seconds of slack.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 113},
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 106},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
