@@ -14,7 +14,7 @@ deployment, supply-chain, cloud, and runtime observations into a linked graph
 where every relationship keeps its evidence. This page explains which runtime
 owns each stage, what runs where, and where correctness boundaries sit.
 
-![Eshu architecture: your systems feed intake services and 19 optional read-only collectors. They emit facts into Postgres. The reducer links evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](assets/eshu-architecture.svg)
+![Eshu architecture: your systems feed intake services, eshu-workflow, and 20 read-only collectors (19 optional + 1 experimental). They emit facts into Postgres. The ingester's embedded projector writes source-local canonical nodes and the reducer links cross-source evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](assets/eshu-architecture.svg)
 
 Start with [Understand Eshu](understand/index.md) for the shorter concept path.
 Use [Flow Atlas](concepts/flows/index.md) for every end-to-end diagram,
@@ -26,35 +26,47 @@ ownership, and [Decisions](decisions/index.md) for architecture decision records
 Eshu moves observations through four boundaries:
 
 1. Intake runtimes observe bounded source scopes and commit versioned facts.
-2. Durable queues make projection work claimable, retryable, and recoverable.
-3. The resolution engine materializes canonical graph and read-model truth.
+2. Durable queues make projection and reduction work claimable, retryable, and
+   recoverable.
+3. Behind the shared Cypher seam, the ingester's embedded projector (or
+   standalone `eshu-projector`) writes source-local canonical graph nodes, and
+   the resolution engine (`eshu-reducer`) materializes cross-source
+   correlations, shared edges, replay, repair, and read models.
 4. `eshu-api` returns bounded, truth-labeled reads straight from Postgres and
    Neo4j. The MCP server, Console, and CLI are front ends over that one read
    path.
 
-Collectors and webhooks record source truth. They do not write canonical graph
-state directly. The resolution engine owns that decision so replay and repair
-follow the same contract as the initial projection.
+Hosted collectors and webhooks record source truth in Postgres only and do not
+write canonical graph state directly. Within the core write path, the
+ingester's embedded projector (or standalone `eshu-projector`) writes
+source-local canonical nodes behind the shared Cypher seam, while the
+resolution engine (`eshu-reducer`) owns cross-source correlations, shared
+edges, replay, and repair so recovery follows the same contract as the initial
+projection.
 
 ## See the runtime boundaries
 
 ```mermaid
 flowchart LR
   Sources["Repositories, registries, cloud, and webhooks"]
-  Intake["Ingester, webhook listener, and hosted collectors"]
+  Ingester["Ingester + embedded projector\n(or standalone eshu-projector)"]
+  Collectors["Webhooks & hosted collectors"]
   Pg[("Postgres\nfacts, queues, status, content")]
-  Reducer["Resolution engine"]
+  Reducer["Resolution engine\neshu-reducer"]
   Graph[("Neo4j graph")]
   Core["Core lifecycle daemon\neshu-core-api"]
   API["HTTP API\neshu-api"]
   MCP["MCP server\neshu-mcp-server"]
   CLI["CLI"]
 
-  Sources -->|"bounded observation"| Intake
-  Intake -->|"versioned facts and work"| Pg
+  Sources -->|"Git repositories"| Ingester
+  Sources -->|"cloud, registries, webhooks"| Collectors
+  Ingester -->|"facts, content, and work"| Pg
+  Ingester -->|"source-local nodes"| Graph
+  Collectors -->|"versioned facts"| Pg
   Pg -->|"claimable work"| Reducer
-  Reducer -->|"canonical nodes and edges"| Graph
-  Reducer -->|"content and read models"| Pg
+  Reducer -->|"cross-source edges & repair"| Graph
+  Reducer -->|"read models"| Pg
   Core -->|"bootstrap, OIDC refresh, probes"| Pg
   API --> Graph
   API --> Pg
@@ -64,9 +76,15 @@ flowchart LR
 
 The main ownership rules are:
 
-- Intake owns source observation and immutable fact generations.
+- Hosted collectors and webhooks own source observation and immutable fact
+  generations in Postgres only; they never write canonical graph state
+  directly.
 - Postgres owns facts, queues, claims, status, content, and read models.
-- The resolution engine owns graph projection, retry, replay, and repair.
+- The ingester's embedded projector (or standalone `eshu-projector`) writes
+  source-local canonical graph nodes behind the shared Cypher seam and enqueues
+  reducer intents.
+- The resolution engine (`eshu-reducer`) owns cross-source correlations, shared
+  edges, retry, replay, and repair.
 - Headless `eshu-core-api` (built from this repository) opens bounded Postgres
   for admin bootstrap seeding, OIDC session refresh, health/metrics probes, and
   optional internal commit-claim intake; it serves no HTTP query routes.
@@ -146,8 +164,12 @@ sequenceDiagram
 ```
 
 Facts, queues, claims, status rows, and graph-write telemetry make this path
-diagnosable and replayable. A failed graph write stays a resolution concern;
-moving it into intake would split the truth owner.
+diagnosable and replayable. For Git repositories, the ingester's embedded
+projector (or standalone `eshu-projector`) claims projector work from Postgres
+to write source-local canonical nodes behind the shared Cypher seam before
+enqueueing reducer intents; hosted collectors and webhooks write Postgres facts
+only. A failed cross-source graph write stays a resolution concern rather than
+splitting truth ownership into collectors.
 
 ## Trace the bounded read path
 

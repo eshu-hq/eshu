@@ -58,8 +58,12 @@ recover from partial failure.
 
 ## 5. Graph and content projection
 
-The reducer materializes canonical nodes and edges, gating edge writes behind
-readiness phases so endpoints exist before an edge is merged:
+Two runtimes write canonical graph state behind the shared Cypher seam: the
+ingester's embedded projector (or standalone `eshu-projector`) writes
+source-local canonical nodes and content rows, while the reducer
+(`eshu-reducer`) materializes cross-source correlations, shared edges, replay,
+and repair, gating edge writes behind readiness phases so endpoints exist before
+an edge is merged:
 
 - **Neo4j** — the supported canonical graph backend (decision #7331)
 - **NornicDB** — secondary, not supported for deployment
@@ -68,13 +72,22 @@ readiness phases so endpoints exist before an edge is merged:
 Direct facts (files, functions, Terraform resources, K8s manifests, images,
 packages) and inferred relationships (deployment chains, shared-infrastructure
 consumption, code-to-cloud handler and runtime bridges) land in the same model.
-All three query interfaces (CLI, MCP, HTTP) read from the same storage layer.
+`eshu-api` reads both stores directly, and the Console, MCP server, and CLI all
+reach your data through it.
 
 ## 6. Querying
 
 Queries resolve user-friendly input ("payment-service", "shared-rds-cluster") into canonical graph entities — repositories, workloads, workload instances, cloud resources — and traverse the graph from there.
 
 A concrete example: `trace_deployment_chain payment-service` resolves "payment-service" to its ArgoCD Application, walks to the K8s Deployment, finds the container image reference, maps that image to a repository, and returns the full chain with evidence at each hop.
+
+Every answer carries a wire-level `truth.level` (`exact`, `derived`, `partial`,
+or `fallback`), reports `missing_evidence` when required data is absent on a
+supported query, or returns an `unsupported_capability` error when the active
+profile cannot answer accurately, so callers know how much to trust each result
+instead of receiving a silent guess. See the
+[Truth Label Protocol](../reference/truth-label-protocol.md) for the exact
+envelope contract.
 
 The same query model works across CLI, MCP, and HTTP API — same capabilities, same results, different interfaces.
 

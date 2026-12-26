@@ -1,75 +1,127 @@
+<!-- docs-catalog
+title: Interfaces and Runtime Modes
+description: Compares Eshu's CLI, MCP, and HTTP API interfaces and maps local workspace modes to deployed service runtimes.
+type: concept
+audience: new-user, practitioner, operator
+entrypoint: false
+landing: false
+-->
+
 # Interfaces: CLI, MCP, and HTTP API
 
-Eshu exposes the same graph through three interfaces. Same query model, same capabilities — pick the one that fits your workflow.
+Eshu exposes the same graph through three interfaces backed by `eshu-api`. Same
+query model, same truth labels — pick the interface that fits your workflow.
 
 ## CLI
 
-Use when you are driving the work directly from a terminal.
+Use the CLI when you are driving work directly from a terminal or CI step.
+Standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`) owns
+user commands and API reads, while the core `eshu` binary owns local indexing,
+embedded graph/runtime lifecycle, admin, and component commands.
 
 ```bash
-# Index a repo
+# Start the zero-credential synthetic demo (eshu-cli v0.2.3+, from an eshu-deploy checkout)
+eshu demo up
+
+# Verify a running stack and run your first bounded query (eshu-cli v0.2.3+)
+eshu first-run
+
+# Verify documentation claims against the published truth surface (eshu-cli v0.2.3+)
+eshu docs verify
+
+# Index a local repository directly (core eshu)
 eshu index /path/to/repo
-
-# Find callers of a function
-eshu analyze callers process_payment
-
-# Find dead code while excluding route handlers
-eshu analyze dead-code --repo-id repository:r_ab12cd34 --exclude @app.route --fail-on-found
 ```
 
-**Best for:** local indexing, ad hoc analysis, scripting, debugging. The CLI is the fastest way to get answers when you already know what to ask.
+**Best for:** zero-credential evaluation, local indexing, scripting, CI checks,
+and operator diagnostics.
 
 ## MCP
 
-Use when your AI assistant is driving the workflow.
+Use MCP when your AI assistant is driving the workflow. Generate a client
+config with `eshu-cli`, or start a local stdio MCP server from a core `eshu`
+source build:
 
 ```bash
-# Start the MCP server
+# Generate an IDE/assistant MCP config snippet (eshu-cli v0.2.3+)
+eshu mcp setup --platform claude
+
+# Start the local stdio MCP server for a workspace (core eshu)
 eshu mcp start
 ```
 
-Then ask your AI tool natural-language questions. The assistant calls Eshu tools over MCP and gets structured graph context back:
+Then ask your AI tool natural-language questions. The assistant calls Eshu tools
+over MCP and receives structured, truth-labeled graph context back:
 
 - "What breaks if I change the payment service?" → calls `find_blast_radius`
 - "How is this deployed?" → calls `trace_deployment_chain`
 - "Compare prod and staging" → calls `compare_environments`
 
-**Best for:** AI-assisted development, debugging with context, natural-language graph queries. MCP is how most engineers will interact with Eshu day-to-day.
-
-On stdio MCP clients that support elicitation (like Claude), Eshu can prompt for local checkout paths directly through the protocol.
+**Best for:** AI-assisted development, debugging with cited context, and
+natural-language graph queries.
 
 ## HTTP API
 
-Use when you need a stable contract for automation or a shared deployment.
+Use the HTTP API when you need a stable OpenAPI contract for automation, the
+Console UI, or a shared deployment.
 
 ```bash
-# Start the HTTP server
-eshu serve start --host 0.0.0.0 --port 8080
+# Start the local HTTP API delegate over eshu-api (core eshu)
+eshu api start --host 127.0.0.1 --port 8080
 ```
 
-The HTTP API serves the same query capabilities as OpenAPI-backed endpoints, plus bundle import/export and repository management.
+In shared deployments, `eshu-api` runs as its own service via Docker Compose or
+Helm (see [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)). All CLI reads,
+MCP tool calls, and Console views route through `eshu-api` so every surface
+returns the same answer and truth label.
 
-**Best for:** CI/CD pipelines, service-to-service automation, shared Eshu deployments, custom agent frameworks.
+**Best for:** CI/CD pipelines, service-to-service automation, shared team
+deployments, and custom agent frameworks.
 
 ## Which interface should I use?
 
 | Workflow | Interface | Why |
-|----------|-----------|-----|
-| Local development | CLI | Direct, fast, scriptable |
-| AI-assisted coding | MCP | Gives your assistant real graph context |
-| CI/CD checks | CLI or HTTP | `eshu analyze` in pipelines, or query a shared server |
-| Shared team deployment | HTTP | One server, many clients |
-| Custom tooling | HTTP | OpenAPI contract for integration |
+| --- | --- | --- |
+| Zero-credential evaluation | CLI (`eshu demo up`) | Boots a synthetic organization and prints a first truth-labeled answer |
+| Local development | CLI | Direct indexing, workspace control, and scriptable reads |
+| AI-assisted coding | MCP | Gives your assistant cited, truth-labeled graph context |
+| CI/CD checks | CLI or HTTP | Run `eshu docs verify` or `eshu first-run` in pipelines, or call `eshu-api` over HTTP |
+| Shared team deployment | HTTP | One `eshu-api` surface shared by Console, MCP, CLI, and automation |
 
-## Runtime roles
+## Local modes vs deployed services
 
-When deployed as a service, Eshu runs in one of three roles:
+Eshu keeps the same facts-first data contracts locally and in production, but
+packages runtimes differently depending on scale:
 
-- **combined** (default) — serves HTTP API and processes indexing
-- **api** — serves HTTP API only, reads from the graph
-- **ingester** — the deployed indexing runtime. Internally this still uses the `ingester` runtime role and processes indexing jobs only, writing facts and projected graph state.
+### Local modes
 
-Split roles when you need to scale API serving and indexing independently. See [Deploy to Kubernetes](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/index.md) for the shared-service path.
+- **Zero-credential demo (`eshu demo up`):** launched by standalone `eshu-cli`
+  (`v0.2.3+`) against `eshu-deploy`'s `compose/docker-compose.demo.yaml` on
+  synthetic fixture data.
+- **Local workspace runtime (`eshu graph start`, `eshu mcp start`):** run by
+  core `eshu` for single-workspace development. The local supervisor manages
+  embedded PostgreSQL 18.6.1 and local NornicDB, starts a per-session read API,
+  and points `eshu-mcp-server` at it. NornicDB is local development only and is
+  not supported for deployment.
+
+### Deployed services (Docker Compose and Kubernetes / Helm)
+
+Shared and production deployments run separate services over external Postgres
+and Neo4j (the canonical deployed graph backend):
+
+| Service | Binary | Responsibility |
+| --- | --- | --- |
+| HTTP API | `eshu-api` | Standalone HTTP API satellite owning all query, auth, Ask Eshu, and OpenAPI routes; reads Postgres and Neo4j directly. |
+| MCP server | `eshu-mcp-server` | Standalone MCP satellite turning tool calls into HTTP requests to `eshu-api`; holds no database connection of its own. |
+| Core lifecycle daemon | `eshu-core-api` | Headless core process for admin bootstrap seeding, OIDC session refresh, and health/metrics probes; serves no HTTP query routes. |
+| Git ingester and projector | `eshu-ingester` / `eshu-projector` | Syncs and parses repositories, commits versioned facts to Postgres, writes source-local canonical graph nodes behind the shared Cypher seam, and enqueues reducer intents. |
+| Resolution engine | `eshu-reducer` | Claims queued work to materialize cross-source correlations, shared edges, replay, repair, and Postgres read models. |
+| Workflow coordinator | `eshu-workflow` | Standalone planning and scheduling service for claim-driven collectors. |
+
+Scale API serving, MCP serving, ingestion, and resolution independently in
+Kubernetes. See [System Architecture](../architecture.md),
+[Deployment Topology Flow](flows/deployment-topology.md), and
+[Deploy to Kubernetes](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/index.md).
 
 ## Next steps
 

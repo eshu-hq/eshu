@@ -27,7 +27,6 @@ languages/python.md polarity:python-semantics-test
 languages/support-maturity.md duplicate-row:c
 languages/support-maturity.md polarity:language-page-update
 reference/collector-performance-envelope.md duplicate-row:git
-reference/collector-reducer-readiness.md duplicate-row:concrete-scanner-analyzers
 reference/dead-code-language-maturity.md duplicate-row:c
 reference/dependency-coverage.md duplicate-row:cargo
 reference/dependency-coverage.md duplicate-row:composer

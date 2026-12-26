@@ -51,8 +51,7 @@ flowchart TB
 
   API --> PG
   API --> NEO
-  MCP --> PG
-  MCP --> NEO
+  MCP -->|"tool calls over HTTP"| API
 
   WH --> PG
   ING -->|"facts and work"| PG
@@ -73,6 +72,8 @@ Key boundaries:
   projector (or standalone projector) writes source-local canonical nodes, and
   the resolution engine owns cross-source correlations, shared edges, replay,
   and repair.
+- **MCP read boundary:** `eshu-mcp-server` translates each tool call into an
+  HTTP request to `eshu-api` and holds no database connection of its own.
 - **Schema readiness gate:** Long-running pods probe `/readyz`, which checks
   that the Postgres migration ledger matches the binary before receiving traffic
   or draining work.
