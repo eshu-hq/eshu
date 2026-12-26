@@ -51,7 +51,6 @@ exact binary set on `PATH`.
 | `factschema-diff` | `factschema-diff/` | Diff generated fact JSON Schemas against a baseline ref for compatibility |
 | `golden-corpus-gate` | `golden-corpus-gate/` | Typed assertion runner for the B-7 golden end-to-end corpus gate |
 | `ifa` | `ifa/` | Run Ifá conformance Odù contract checks |
-| `parser-admission-doc` | `parser-admission-doc/` | Regenerate the parser admission table in `docs/public/languages/admitted-files.md` |
 | `payload-usage-manifest` | `payload-usage-manifest/` | Generate and verify the Contract System v1 payload-usage manifest |
 | `proof-of-value` | `proof-of-value/` | Operator entrypoint for the proof-of-value evaluation harness |
 | `read-api-latency-gate` | `read-api-latency-gate/` | Backend-backed p95 latency gate for no-arg GET read routes |

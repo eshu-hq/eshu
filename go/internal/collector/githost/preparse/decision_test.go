@@ -5,6 +5,10 @@ package preparse
 
 import (
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"strconv"
 	"testing"
 )
 
@@ -103,25 +107,133 @@ func TestValveParsesOnTheNthInterval(t *testing.T) {
 	}
 }
 
-// TestOutcomesAreClosed: the telemetry label set is exactly the outcomes.
+// TestOutcomesAreClosed pins the closed telemetry label set against every
+// Outcome const declared in decision.go via go/parser + go/ast, so adding,
+// removing, emptying, or duplicating an Outcome constant fails immediately.
 func TestOutcomesAreClosed(t *testing.T) {
 	t.Parallel()
-	allOutcomes := []Outcome{
-		OutcomeSkipped, OutcomeReasonIneligible, OutcomeDisabled, OutcomeNoActiveFull,
-		OutcomeDeltaActive, OutcomeHeadMoved, OutcomeIdentityAbsent, OutcomeIdentityMismatch,
-		OutcomeSubmodules, OutcomeDirtyTree, OutcomeValveDue, OutcomeReadError,
-		OutcomeReprojectionPending, OutcomeReprojectionSuperseded, OutcomeStamped,
+
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "decision.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse decision.go: %v", err)
 	}
-	seen := map[Outcome]bool{}
-	for _, outcome := range allOutcomes {
-		if outcome == "" || seen[outcome] {
-			t.Fatalf("outcome %q empty or repeated", outcome)
+
+	declared := extractDeclaredOutcomes(t, file)
+	pinned := map[string]Outcome{
+		"OutcomeSkipped":                OutcomeSkipped,
+		"OutcomeReasonIneligible":       OutcomeReasonIneligible,
+		"OutcomeDisabled":               OutcomeDisabled,
+		"OutcomeNoActiveFull":           OutcomeNoActiveFull,
+		"OutcomeDeltaActive":            OutcomeDeltaActive,
+		"OutcomeHeadMoved":              OutcomeHeadMoved,
+		"OutcomeIdentityAbsent":         OutcomeIdentityAbsent,
+		"OutcomeIdentityMismatch":       OutcomeIdentityMismatch,
+		"OutcomeSubmodules":             OutcomeSubmodules,
+		"OutcomeDirtyTree":              OutcomeDirtyTree,
+		"OutcomeValveDue":               OutcomeValveDue,
+		"OutcomeReadError":              OutcomeReadError,
+		"OutcomeReprojectionPending":    OutcomeReprojectionPending,
+		"OutcomeReprojectionSuperseded": OutcomeReprojectionSuperseded,
+		"OutcomeStamped":                OutcomeStamped,
+	}
+
+	if len(declared) != 15 {
+		t.Fatalf("declared Outcome constant count in decision.go = %d, want 15 (%v)", len(declared), declared)
+	}
+	seenValues := make(map[Outcome]string, len(declared))
+	for name, val := range declared {
+		if val == "" {
+			t.Fatalf("Outcome constant %s has empty value", name)
 		}
-		seen[outcome] = true
+		if prev, dup := seenValues[val]; dup {
+			t.Fatalf("duplicate Outcome value %q for %s and %s", val, prev, name)
+		}
+		seenValues[val] = name
+		want, ok := pinned[name]
+		if !ok {
+			t.Fatalf("unexpected Outcome constant %s = %q in decision.go; update telemetry and pinned outcome set", name, val)
+		}
+		if val != want {
+			t.Fatalf("Outcome constant %s = %q in decision.go, want %q", name, val, want)
+		}
 	}
-	if len(seen) != 15 {
-		t.Fatalf("outcome count = %d, want 15", len(seen))
+	for name := range pinned {
+		if _, ok := declared[name]; !ok {
+			t.Fatalf("pinned Outcome constant %s missing from decision.go", name)
+		}
 	}
+}
+
+func extractDeclaredOutcomes(t *testing.T, file *ast.File) map[string]Outcome {
+	t.Helper()
+	declared := make(map[string]Outcome)
+	for _, decl := range file.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		var inheritedOutcome bool
+		for _, spec := range gen.Specs {
+			vs, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			isOutcomeType := isOutcomeIdent(vs.Type)
+			if vs.Type != nil {
+				inheritedOutcome = isOutcomeType
+			} else if len(vs.Values) > 0 {
+				inheritedOutcome = false
+			}
+			for i, ident := range vs.Names {
+				if ident.Name == "_" {
+					continue
+				}
+				var expr ast.Expr
+				if i < len(vs.Values) {
+					expr = vs.Values[i]
+				}
+				typedConversion := false
+				if !isOutcomeType && !inheritedOutcome {
+					if inner, ok := unwrapOutcomeConversion(expr); ok {
+						expr = inner
+						typedConversion = true
+					} else {
+						continue
+					}
+				}
+				if !isOutcomeType && !inheritedOutcome && !typedConversion {
+					continue
+				}
+				lit, ok := expr.(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					t.Fatalf("Outcome constant %s must be initialized with a string literal", ident.Name)
+				}
+				unquoted, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					t.Fatalf("unquote Outcome constant %s (%s): %v", ident.Name, lit.Value, err)
+				}
+				if _, exists := declared[ident.Name]; exists {
+					t.Fatalf("duplicate Outcome constant declaration %s", ident.Name)
+				}
+				declared[ident.Name] = Outcome(unquoted)
+			}
+		}
+	}
+	return declared
+}
+
+func isOutcomeIdent(expr ast.Expr) bool {
+	ident, ok := expr.(*ast.Ident)
+	return ok && ident.Name == "Outcome"
+}
+
+func unwrapOutcomeConversion(expr ast.Expr) (ast.Expr, bool) {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok || !isOutcomeIdent(call.Fun) || len(call.Args) != 1 {
+		return nil, false
+	}
+	return call.Args[0], true
 }
 
 // TestStampWithoutParseCells (#8095): the opt-in first-sweep stamp fires only
