@@ -194,3 +194,12 @@ func TestMentionsEshuCommandSeesPrefixedInvocations(t *testing.T) {
 		})
 	}
 }
+
+// TestPinnedSkippedEshuLinesIsZero pins the post-#13321 docs/public/ skip count
+// after profiling-and-concurrency.md moved to docs/internal/testing/.
+func TestPinnedSkippedEshuLinesIsZero(t *testing.T) {
+	t.Parallel()
+	if pinnedSkippedEshuLines != 0 {
+		t.Fatalf("pinnedSkippedEshuLines = %d, want 0", pinnedSkippedEshuLines)
+	}
+}

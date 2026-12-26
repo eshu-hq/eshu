@@ -307,6 +307,7 @@ repo_root, gate_py = sys.argv[1], sys.argv[2]
 spec = importlib.util.spec_from_file_location("prepush_proof_gate", gate_py)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
+assert mod.PERF_MEASUREMENTS_DOC == "docs/internal/gates/scale-and-performance-measurements.md", mod.PERF_MEASUREMENTS_DOC
 missing = [p for p in mod.REREAD_DOCS if not os.path.isfile(os.path.join(repo_root, p))]
 if missing:
     print("test-prepush-proof-gate: dead re-read pointer(s):", ", ".join(missing), file=sys.stderr)
