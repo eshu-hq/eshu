@@ -313,29 +313,9 @@ func (s ClaimedService) processClaimed(ctx context.Context, item workflow.WorkIt
 		return nil
 	}
 	if collected.Unchanged {
-		completeMutation, err := s.resolvedCompletionMutation(mutation, collected)
-		if err != nil {
-			runOutcome = telemetry.CollectorRunOutcomeFailTerminal
-			if failErr := s.ControlStore.FailClaimTerminal(ctx, withFailure(mutation, "identity_mismatch", "identity_mismatch", true, err)); failErr != nil {
-				return fmt.Errorf("terminal-fail mismatched %s claim: %w", s.claimedKindLabel(), failErr)
-			}
-			return err
-		}
-		// #9420: an unchanged generation has nothing to commit. The hook
-		// fires after the resolution check and before the heartbeat drain and
-		// CompleteClaim, the same position relative to claim completion as on
-		// the commit path; a lost lease or a failed CompleteClaim therefore
-		// leaves the row written and a re-run rewrites it.
-		s.observeClaimedGenerationCommitted(ctx, item)
-		stopHeartbeat()
-		if err := drainHeartbeatError(heartbeatErr); err != nil {
-			return err
-		}
-		if err := s.ControlStore.CompleteClaim(ctx, completeMutation); err != nil {
-			return fmt.Errorf("complete unchanged claimed %s work item: %w", s.claimedKindLabel(), err)
-		}
-		runOutcome = telemetry.CollectorRunOutcomeUnchanged
-		return s.completeGenerationDeadLetterReplay(ctx, collected)
+		var err error
+		runOutcome, err = s.completeUnchangedClaim(ctx, claimCtx, runSpan, mutation, item, collected, stopHeartbeat, heartbeatErr)
+		return err
 	}
 	if err := validateClaimedGeneration(item, collected); err != nil {
 		stopHeartbeat()
@@ -359,16 +339,20 @@ func (s ClaimedService) processClaimed(ctx context.Context, item workflow.WorkIt
 		// (for example awsruntime stale-fence on CommitAWSScan) must route to
 		// FailClaimTerminal so the same orphaned-row loop issue #612 was
 		// opened to break cannot resurface through the commit path.
-		if isTerminalFailure(err) {
-			runOutcome = telemetry.CollectorRunOutcomeFailTerminal
-			return s.failTerminal(ctx, mutation, item, "commit_failure", "commit_failure", err)
+		var failErr error
+		runOutcome, failErr = s.recordCommitFailure(ctx, runSpan, mutation, item, err)
+		return failErr
+	}
+	if collected.FreshnessSkipStateWriter != nil && disposition.IsFreshnessSkip() {
+		freshnessMutation := mutation
+		freshnessMutation.ObservedAt = s.now()
+		if err := s.commitClaimedUnchangedState(claimCtx, freshnessMutation, collected, collected.FreshnessSkipStateWriter); err != nil {
+			stopHeartbeat()
+			err = attachLeaseLostError(err, heartbeatErr)
+			var failErr error
+			runOutcome, failErr = s.recordCommitFailure(ctx, runSpan, mutation, item, err)
+			return failErr
 		}
-		if s.attemptBudgetExhausted(item) {
-			runOutcome = telemetry.CollectorRunOutcomeFailTerminal
-			return s.failTerminalWithSpan(ctx, runSpan, mutation, item, "commit_failure", FailureClassAttemptBudgetExhausted, budgetExhaustedCause{s.budgetExhaustedError(ctx, item, err)})
-		}
-		runOutcome = telemetry.CollectorRunOutcomeFailRetryable
-		return s.failRetryable(ctx, mutation, item, "commit_failure", err)
 	}
 	// #5429: give any source-owned post-commit progress marker (for example
 	// ghactionsruntime's cross-cycle run watermark) a chance to advance now

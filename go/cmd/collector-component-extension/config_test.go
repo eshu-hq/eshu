@@ -283,7 +283,7 @@ func mapEnv(values map[string]string) func(string) string {
 type fakeExecQueryer struct{}
 
 func (f *fakeExecQueryer) QueryContext(context.Context, string, ...any) (db.Rows, error) {
-	return nil, nil
+	return emptyRows{}, nil
 }
 
 func (f *fakeExecQueryer) ExecContext(context.Context, string, ...any) (sql.Result, error) {

@@ -134,7 +134,7 @@ func TestCollectPagesVerdictDropsEarlierPages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("requestForWorkItem() error = %v, want nil", err)
 	}
-	result, err := source.collectPages(context.Background(), script, request, &claimRelay{})
+	result, _, err := source.collectPagesWithCursor(context.Background(), script, request, &claimRelay{})
 	if err != nil {
 		t.Fatalf("collectPages() error = %v, want nil verdict result", err)
 	}

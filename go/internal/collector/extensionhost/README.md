@@ -166,7 +166,7 @@ heartbeats cancel the parent context immediately with
 `extensionhost.execution_aborted` span event. Host `launch_failure` errors wrap
 typed sentinels (`ErrDispatchLeaseExpired`, `ErrExecutionTimeout`,
 `ErrProcessLaunch`, `ErrOCILaunch`, `ErrDerivedTargetResolve`,
-`ErrScopeQueryResolve`, `ErrDecodeResult`, `ErrEncodeRequest`,
+`ErrScopeQueryResolve`, `ErrScopeCursorRead`, `ErrDecodeResult`, `ErrEncodeRequest`,
 `ErrRunnerConfig`, `ErrStdoutLimitExceeded`, `ErrCommitPolicy`) and expose a
 bounded `FailureOperation()` token (`launch_<reason>`, or `launch_failure`) so
 `ClaimedService` and collector status APIs preserve the underlying launch cause
@@ -468,3 +468,12 @@ zero-repository `unread.Writer`, logging `security_alert.scope_retired` at INFO
 and recording a completed `ResultOriginHost` result. Replaying an
 already-retired scope matches the freshness hint in `ClaimedService` and skips
 as unchanged (`security_alert.scope_retirement_unchanged_skipped`).
+
+## Generic per-scope cursors
+
+`Config.ScopeCursorStore` is an optional host port backed by `collector_scope_cursors` (`internal/storage/postgres/collectorcursor`) enabling conditional fetches without coupling `extensionhost` to Postgres or bumping `collector-sdk/v1alpha3` (see `scope_cursor.go` and `docs/public/reference/collector-performance-envelope.md`):
+
+- **Injection (`HostScopeCursorKey = "host_scope_cursor"`):** `NewSource` fails closed if static `Config.Config` defines `host_scope_cursor` while `ScopeCursorStore` is set. On hit, injects stored cursor fields; on miss, omits the key (byte-identical legacy request); store errors wrap `ErrScopeCursorRead` (`HostFailureReasonScopeCursorRead`) and fail retryable as `launch_failure` before launch.
+- **Additive `"cursor"` decode (`decodePagedSDKResult`):** strict (`DisallowUnknownFields`, `UseNumber`), final page only on `complete`/`partial`/`unchanged`; rejected terminal (`invalid_result`, no raw value echo) on intermediate pages, failure states, legacy single-call `decodeSDKResult`, or bound breaches (`cursor_value <= 4096B`, `etag <= 512B`, `serial <= 256B`, `metadata <= 16` entries / `<= 4096B` compact JSON, `hold` exclusivity).
+- **CAS commit & unchanged fast path:** `complete`/`partial` chains `CompareAndAdvanceWriter` (`AllowCASConflictHold: false`) into `CommitClaimedScopeGenerationWithState` (CAS conflict rolls back facts and retries under `commit_failure`). `unchanged` and freshness-hint skips (`FreshnessSkipStateWriter`, never on `IsFinalizedReplay()` or refusals) run claim-fenced `CommitClaimedUnchangedState` with zero `fact_records`, `scope_generations`, or projector work (`AllowCASConflictHold: true` holds newer `cas_version` untouched). NVD/GHSA cursor writers stay untouched via `chainStateWriters`.
+- **Telemetry:** `eshu_dp_collector_cursor_decisions_total{collector_kind, outcome}` with strictly closed labels (`injected`, `miss`, `advanced`, `unchanged_short_circuit`, `held`, `cas_conflict`, `invalid_cursor`, `other`).

@@ -728,9 +728,12 @@ import (
 // entrypoints; 555 (#13319) adds split claim-plane producer start/publish v2
 // and worker authorize_scanner_attempt_v2 / record_scanner_scan_result_v1
 // without touching collector_instances or workflow_* (594 = 592 + 2).
+// 556 adds collector_scope_cursors, the generic CAS-fenced per-scope cursor
+// table for non-Git satellite collectors (DDL-only, non-public-only, zero
+// secondary indexes, zero triggers; 595 = 594 + 1).
 const (
-	goldenBootstrapDefinitionsDigest = "2246a24eba790b583d5ab980a5352fc60b76845ea57a9d98386f0e8abe57cf95"
-	goldenBootstrapDefinitionsCount  = 594
+	goldenBootstrapDefinitionsDigest = "66fbb1ac44931838e5c00e20d627172bc47f6d26b06434059c248b4e4595c35e"
+	goldenBootstrapDefinitionsCount  = 595
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

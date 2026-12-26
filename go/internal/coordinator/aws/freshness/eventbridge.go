@@ -37,6 +37,10 @@ type configItem struct {
 	AWSRegion                    string    `json:"awsRegion"`
 	ResourceType                 string    `json:"resourceType"`
 	ResourceID                   string    `json:"resourceId"`
+	ARN                          string    `json:"ARN"`
+	ConfigurationItemStatus      string    `json:"configurationItemStatus"`
+	ConfigurationStateID         string    `json:"configurationStateId"`
+	ConfigurationItemMD5Hash     string    `json:"configurationItemMD5Hash"`
 	ConfigurationItemCaptureTime time.Time `json:"configurationItemCaptureTime"`
 }
 
@@ -85,6 +89,9 @@ func normalizeConfigChangeEvent(event eventBridgeEnvelope) (Trigger, error) {
 		ResourceType: item.ResourceType,
 		ResourceID:   item.ResourceID,
 		ObservedAt:   observedAt,
+		DeltaAction:  deltaActionFromConfigStatus(item.ConfigurationItemStatus),
+		ResourceARN:  firstBoundedValue(MaxResourceARNBytes, item.ARN),
+		ChangeMarker: firstBoundedValue(MaxChangeMarkerBytes, item.ConfigurationStateID, item.ConfigurationItemMD5Hash, event.ID),
 	}
 	if err := trigger.Validate(); err != nil {
 		return Trigger{}, err
@@ -101,21 +108,95 @@ func normalizeCloudTrailAPIEvent(event eventBridgeEnvelope) (Trigger, error) {
 	if err != nil {
 		return Trigger{}, err
 	}
+	eventID := textutil.FirstNonEmpty(event.ID, detail.EventID)
+	resourceID := cloudTrailResourceID(serviceKind, detail.RequestParameters, event.Resources)
 	trigger := Trigger{
-		EventID:      textutil.FirstNonEmpty(event.ID, detail.EventID),
+		EventID:      eventID,
 		Kind:         EventKindCloudTrailAPI,
 		AccountID:    event.Account,
 		Region:       normalizeTriggerRegion(serviceKind, event.Region),
 		ServiceKind:  serviceKind,
 		ResourceType: strings.TrimSpace(detail.EventSource + ":" + detail.EventName),
-		ResourceID:   cloudTrailResourceID(serviceKind, detail.RequestParameters, event.Resources),
+		ResourceID:   resourceID,
 		ObservedAt:   event.Time,
+		DeltaAction:  deltaActionFromCloudTrailEventName(detail.EventName),
+		ResourceARN:  cloudTrailResourceARN(resourceID, event.Resources),
+		ChangeMarker: firstBoundedValue(MaxChangeMarkerBytes, eventID),
 	}
 	if err := trigger.Validate(); err != nil {
 		return Trigger{}, err
 	}
 	return trigger.normalized(), nil
 }
+
+func deltaActionFromConfigStatus(status string) DeltaAction {
+	switch strings.TrimSpace(status) {
+	case "OK", "ResourceDiscovered":
+		return DeltaActionUpsert
+	case "ResourceDeleted", "ResourceDeletedNotRecorded":
+		return DeltaActionDelete
+	default:
+		return DeltaActionUnknown
+	}
+}
+
+func deltaActionFromCloudTrailEventName(eventName string) DeltaAction {
+	name := strings.TrimSpace(eventName)
+	if name == "" {
+		return DeltaActionUnknown
+	}
+	for _, prefix := range cloudTrailDeletePrefixes {
+		if hasVerbPrefix(name, prefix) {
+			return DeltaActionDelete
+		}
+	}
+	for _, prefix := range cloudTrailUpsertPrefixes {
+		if hasVerbPrefix(name, prefix) {
+			return DeltaActionUpsert
+		}
+	}
+	return DeltaActionUnknown
+}
+
+func hasVerbPrefix(name string, prefix string) bool {
+	if !strings.HasPrefix(name, prefix) {
+		return false
+	}
+	if len(name) == len(prefix) {
+		return true
+	}
+	next := name[len(prefix)]
+	return (next >= 'A' && next <= 'Z') || (next >= '0' && next <= '9')
+}
+
+func cloudTrailResourceARN(resourceID string, resources []string) string {
+	candidates := make([]string, 0, len(resources)+1)
+	if trimmed := strings.TrimSpace(resourceID); strings.HasPrefix(trimmed, "arn:") {
+		candidates = append(candidates, trimmed)
+	}
+	for _, res := range resources {
+		if trimmed := strings.TrimSpace(res); strings.HasPrefix(trimmed, "arn:") {
+			candidates = append(candidates, trimmed)
+		}
+	}
+	return firstBoundedValue(MaxResourceARNBytes, candidates...)
+}
+
+func firstBoundedValue(maxBytes int, values ...string) string {
+	for _, raw := range values {
+		cleaned := strings.TrimSpace(raw)
+		if cleaned == "" || len(cleaned) > maxBytes || containsDisallowedControlByte(cleaned) {
+			continue
+		}
+		return cleaned
+	}
+	return ""
+}
+
+var (
+	cloudTrailDeletePrefixes = []string{"Delete", "Terminate", "Deregister"}
+	cloudTrailUpsertPrefixes = []string{"Create", "Update", "Put", "Modify"}
+)
 
 func serviceKindFromConfigResourceType(resourceType string) (string, error) {
 	cleaned := strings.TrimSpace(resourceType)

@@ -221,6 +221,13 @@ type Config struct {
 	// and arms their source verification (#12471). The host sets it only
 	// for the aws collector kind; nil costs one nil check per claim.
 	AWSCarryForward *awscarry.Carrier
+	// ScopeCursorStore, when set, loads per-scope durable cursors before
+	// satellite launch (injecting Request.Config[HostScopeCursorKey] on hit)
+	// and arms atomic compare-and-advance or unchanged touch writers when an
+	// opted-in satellite returns a top-level "cursor" update or an unchanged
+	// result over a stored cursor. Nil disables generic cursor lookup and
+	// commit arming.
+	ScopeCursorStore ScopeCursorStore
 }
 
 // Source implements collector.ClaimedSource for collector SDK extensions.
@@ -271,4 +278,7 @@ type Source struct {
 	pendingNVD *pendingNVDWindowClaims
 	// carryForward decides AWS transient carry-forward; nil disables it.
 	carryForward *awscarry.Carrier
+	// scopeCursorStore loads and commits generic per-scope collector cursors;
+	// nil disables the seam.
+	scopeCursorStore ScopeCursorStore
 }

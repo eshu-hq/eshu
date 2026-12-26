@@ -66,6 +66,9 @@ type PageContinuation struct {
 type CallResult struct {
 	Result sdkcollector.Result
 	Page   *ResultPage
+	// Cursor is the optional additive scope cursor update emitted on the final
+	// page of a collector-sdk/v1alpha3 result. Nil when omitted.
+	Cursor *ScopeCursorUpdate
 	// InputLimit holds the typed figures the runner parsed from the
 	// satellite's stderr record. It is set only when the call's result state
 	// is not complete or unchanged and the record carried all three
@@ -97,11 +100,13 @@ type PagedRunner interface {
 // guarantees.
 type pagedWireResult struct {
 	sdkcollector.Result
-	Page *ResultPage `json:"page,omitempty"`
+	Page   *ResultPage        `json:"page,omitempty"`
+	Cursor *ScopeCursorUpdate `json:"cursor,omitempty"`
 }
 
 // decodePagedSDKResult decodes exactly one SDK result with its optional page
-// envelope from either bounded runner stdout buffer.
+// envelope and additive scope cursor update from either bounded runner stdout
+// buffer.
 func decodePagedSDKResult(payload []byte) (CallResult, error) {
 	var wire pagedWireResult
 	decoder := json.NewDecoder(bytes.NewReader(payload))
@@ -117,7 +122,7 @@ func decodePagedSDKResult(payload []byte) (CallResult, error) {
 		}
 		return CallResult{}, fmt.Errorf("%w trailer: %w", ErrDecodeResult, err)
 	}
-	return CallResult{Result: wire.Result, Page: wire.Page}, nil
+	return CallResult{Result: wire.Result, Page: wire.Page, Cursor: wire.Cursor}, nil
 }
 
 // rejectPageEnvelope fails a single-call result that carries a page envelope.
@@ -136,27 +141,28 @@ func rejectPageEnvelope(result sdkcollector.Result) error {
 	}
 }
 
-// collectPages reassembles one claim's pages by re-invoking a paged runner
-// until a final page closes the generation. It returns the assembled result
-// (all pages' facts and statuses, first page's generation) for the existing
-// validate/record/resolve path, so downstream stages observe exactly one
-// result. Every error is already an extensionFailure with its final class:
-// runner failures stay launch failures, claim or generation drift is an
-// identity mismatch, and sequence, version, total, or bound violations are
-// invalid results. All are terminal except the launch failure, matching the
-// legacy single-call mapping.
-func (s *Source) collectPages(ctx context.Context, runner PagedRunner, request Request, relay *claimRelay) (sdkcollector.Result, error) {
+// collectPagesWithCursor reassembles one claim's pages by re-invoking a paged
+// runner until a final page closes the generation. It returns the assembled
+// result (all pages' facts and statuses, first page's generation) plus any
+// validated final-page cursor update so downstream stages observe one result.
+// Every error is already an extensionFailure with its final class: runner
+// failures stay launch failures, claim or generation drift is an identity
+// mismatch, and sequence, version, total, or bound violations are invalid
+// results. All are terminal except the launch failure, matching the legacy
+// single-call mapping.
+func (s *Source) collectPagesWithCursor(ctx context.Context, runner PagedRunner, request Request, relay *claimRelay) (sdkcollector.Result, *ScopeCursorUpdate, error) {
 	maxPages := s.maxResultPages()
 	var facts []sdkcollector.Fact
 	var statuses []sdkcollector.Status
 	var assembled sdkcollector.Result
 	var pinnedGeneration sdkcollector.Generation
+	var finalCursor *ScopeCursorUpdate
 	pinned := false
 	declaredTotal := 0
 	pending := request
 	for index := 0; ; index++ {
 		if index >= maxPages {
-			return sdkcollector.Result{}, extensionFailure{
+			return sdkcollector.Result{}, nil, extensionFailure{
 				class:    FailureClassInvalidResult,
 				terminal: true,
 				cause: fmt.Errorf(
@@ -175,30 +181,33 @@ func (s *Source) collectPages(ctx context.Context, runner PagedRunner, request R
 			// runner, is a launch failure.
 			var failure extensionFailure
 			if errors.As(err, &failure) {
-				return sdkcollector.Result{}, failure
+				return sdkcollector.Result{}, nil, failure
 			}
-			return sdkcollector.Result{}, extensionFailure{
+			return sdkcollector.Result{}, nil, extensionFailure{
 				class: FailureClassLaunchFailure,
 				cause: err,
 			}
 		}
 		verdict := index > 0 && isVerdictPage(call)
 		if err := s.checkPageEnvelope(call, index, index > 0); err != nil {
-			return sdkcollector.Result{}, err
+			return sdkcollector.Result{}, nil, err
 		}
 		if err := validateReturnedClaim(pending.Claim, call.Result.Claim); err != nil {
-			return sdkcollector.Result{}, extensionFailure{
+			return sdkcollector.Result{}, nil, extensionFailure{
 				class:    FailureClassIdentityMismatch,
 				terminal: true,
 				cause:    err,
 			}
 		}
 		if _, err := s.validator.ValidateResult(call.Result); err != nil {
-			return sdkcollector.Result{}, extensionFailure{
+			return sdkcollector.Result{}, nil, extensionFailure{
 				class:    FailureClassInvalidResult,
 				terminal: true,
 				cause:    err,
 			}
+		}
+		if err := s.validatePageScopeCursor(ctx, pending.Claim.CollectorKind, call); err != nil {
+			return sdkcollector.Result{}, nil, err
 		}
 		if verdict {
 			// A retryable or terminal continuation page ends the stream with
@@ -216,21 +225,21 @@ func (s *Source) collectPages(ctx context.Context, runner PagedRunner, request R
 			relay.inputLimit = call.InputLimit
 			relay.seed = call.Seed
 			relay.awsReadTimings = call.AWSReadTimings
-			return call.Result, nil
+			return call.Result, nil, nil
 		}
 		if !pinned {
 			pinnedGeneration = call.Result.Generation
 			declaredTotal = pageTotal(call.Page)
 			pinned = true
 		} else if !sameGeneration(pinnedGeneration, call.Result.Generation) {
-			return sdkcollector.Result{}, extensionFailure{
+			return sdkcollector.Result{}, nil, extensionFailure{
 				class:    FailureClassIdentityMismatch,
 				terminal: true,
 				cause:    errors.New("extension result generation changed mid-stream"),
 			}
 		}
 		if declaredTotal != pageTotal(call.Page) {
-			return sdkcollector.Result{}, extensionFailure{
+			return sdkcollector.Result{}, nil, extensionFailure{
 				class:    FailureClassInvalidResult,
 				terminal: true,
 				cause:    errors.New("extension result total_facts changed mid-stream"),
@@ -249,6 +258,7 @@ func (s *Source) collectPages(ctx context.Context, runner PagedRunner, request R
 		statuses = append(statuses, call.Result.Statuses...)
 		assembled = call.Result
 		if call.Page == nil || !call.Page.More {
+			finalCursor = call.Cursor
 			break
 		}
 		pending.Continuation = &PageContinuation{Cursor: call.Page.Cursor}
@@ -256,7 +266,7 @@ func (s *Source) collectPages(ctx context.Context, runner PagedRunner, request R
 	assembled.Facts = facts
 	assembled.Statuses = statuses
 	if declaredTotal > 0 && len(facts) != declaredTotal {
-		return sdkcollector.Result{}, extensionFailure{
+		return sdkcollector.Result{}, nil, extensionFailure{
 			class:    FailureClassInvalidResult,
 			terminal: true,
 			cause: fmt.Errorf(
@@ -266,7 +276,7 @@ func (s *Source) collectPages(ctx context.Context, runner PagedRunner, request R
 		}
 	}
 	assembled.Generation = pinnedGeneration
-	return assembled, nil
+	return assembled, finalCursor, nil
 }
 
 // isVerdictPage reports whether a call is a failure verdict page: a retryable
