@@ -334,16 +334,17 @@ func TestGoReachabilityKeyPrefixMatchesTheScannerContract(t *testing.T) {
 func TestCombineDerivedTargetResolvers(t *testing.T) {
 	t.Parallel()
 
+	var nilResolver DerivedTargetResolver
 	if got := CombineDerivedTargetResolvers(); got != nil {
 		t.Fatal("CombineDerivedTargetResolvers() = non-nil, want nil")
 	}
-	if got := CombineDerivedTargetResolvers(nil, nil); got != nil {
-		t.Fatal("CombineDerivedTargetResolvers(nil, nil) = non-nil, want nil")
+	if got := CombineDerivedTargetResolvers(nil, nilResolver); got != nil {
+		t.Fatal("CombineDerivedTargetResolvers(nil, nilResolver) = non-nil, want nil")
 	}
 	first := func(context.Context, workflow.WorkItem) (map[string]any, error) {
 		return map[string]any{"owner": "first"}, nil
 	}
-	single := CombineDerivedTargetResolvers(nil, first, nil)
+	single := CombineDerivedTargetResolvers(nil, first, nilResolver)
 	if single == nil {
 		t.Fatal("single combined resolver = nil")
 	}
@@ -378,7 +379,10 @@ func TestCombineDerivedTargetResolvers(t *testing.T) {
 	if _, err := CombineDerivedTargetResolvers(pass, failing, unreached)(context.Background(), goClaim(testGoScope)); !errors.Is(err, wantErr) {
 		t.Fatalf("failing combined error = %v, want %v", err, wantErr)
 	}
-	if got, err := CombineDerivedTargetResolvers(pass, pass)(context.Background(), goClaim(testGoScope)); err != nil || got != nil {
+	passSecond := func(context.Context, workflow.WorkItem) (map[string]any, error) {
+		return nil, nil
+	}
+	if got, err := CombineDerivedTargetResolvers(pass, passSecond)(context.Background(), goClaim(testGoScope)); err != nil || got != nil {
 		t.Fatalf("all-nil combined = (%v, %v), want (nil, nil)", got, err)
 	}
 }
