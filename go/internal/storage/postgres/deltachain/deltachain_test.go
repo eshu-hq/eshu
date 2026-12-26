@@ -5,6 +5,7 @@ package deltachain
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -36,9 +37,11 @@ func (f *fakeQueryer) QueryContext(_ context.Context, query string, args ...any)
 }
 
 type fakeRows struct {
-	rows [][]any
-	err  error
-	idx  int
+	rows    [][]any
+	err     error
+	scanErr error
+	rowsErr error
+	idx     int
 }
 
 func (r *fakeRows) Next() bool {
@@ -50,6 +53,9 @@ func (r *fakeRows) Next() bool {
 }
 
 func (r *fakeRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
 	row := r.rows[r.idx-1]
 	for i := range dest {
 		switch d := dest[i].(type) {
@@ -66,7 +72,7 @@ func (r *fakeRows) Scan(dest ...any) error {
 	return nil
 }
 
-func (r *fakeRows) Err() error   { return nil }
+func (r *fakeRows) Err() error   { return r.rowsErr }
 func (r *fakeRows) Close() error { return nil }
 
 func TestChainQueriesSupportMixedFencedToUnfencedEdges(t *testing.T) {
@@ -186,4 +192,164 @@ func TestResolveUnfencedAnchor(t *testing.T) {
 			t.Fatalf("ResolveUnfencedAnchor(pruned) err = %v, want DeltaBaseMissingError", err)
 		}
 	})
+
+	t.Run("intact superseded full returns anchor", func(t *testing.T) {
+		t.Parallel()
+		q := &fakeQueryer{responses: []fakeRows{
+			{rows: [][]any{{"gen-f", "superseded"}}},
+			{rows: nil},
+		}}
+		id, err := ResolveUnfencedAnchor(context.Background(), q, "s1", "gen-d1")
+		if err != nil || id != "gen-f" {
+			t.Fatalf("ResolveUnfencedAnchor(intact superseded) = (%q, %v), want (gen-f, nil)", id, err)
+		}
+	})
+
+	t.Run("missing or blank anchor fails closed with DeltaBaseMissingError", func(t *testing.T) {
+		t.Parallel()
+		for _, rows := range [][][]any{nil, {{"  ", "active"}}} {
+			q := &fakeQueryer{responses: []fakeRows{{rows: rows}}}
+			_, err := ResolveUnfencedAnchor(context.Background(), q, "s1", "gen-d1")
+			var missing *projector.DeltaBaseMissingError
+			if !errors.As(err, &missing) {
+				t.Fatalf("ResolveUnfencedAnchor(%v) err = %v, want DeltaBaseMissingError", rows, err)
+			}
+		}
+	})
+
+	t.Run("query scan rows and prune probe errors wrap cleanly", func(t *testing.T) {
+		t.Parallel()
+		sentinel := errors.New("boom")
+		for _, tc := range []struct {
+			name string
+			resp []fakeRows
+			want error
+		}{
+			{name: "query", resp: []fakeRows{{err: sentinel}}, want: sentinel},
+			{name: "scan", resp: []fakeRows{{rows: [][]any{{"g", "active"}}, scanErr: sentinel}}, want: sentinel},
+			{name: "rows", resp: []fakeRows{{rows: [][]any{{"g", "active"}}, rowsErr: sentinel}}, want: sentinel},
+		} {
+			q := &fakeQueryer{responses: tc.resp}
+			_, err := ResolveUnfencedAnchor(context.Background(), q, "s1", "gen-d1")
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("%s err = %v, want wrapped %v", tc.name, err, tc.want)
+			}
+		}
+		qProbe := &fakeQueryer{responses: []fakeRows{
+			{rows: [][]any{{"gen-f", "superseded"}}},
+			{err: sentinel},
+		}}
+		_, err := ResolveUnfencedAnchor(context.Background(), qProbe, "s1", "gen-d1")
+		var missing *projector.DeltaBaseMissingError
+		if !errors.As(err, &missing) {
+			t.Fatalf("probe error = %v, want DeltaBaseMissingError", err)
+		}
+	})
+}
+
+func TestChainHelpersAndEffectiveLiveFilePathsErrors(t *testing.T) {
+	t.Parallel()
+
+	// CommitsFor / Chained / NeedsChainResolution
+	if c := CommitsFor("sha-a", ""); c.Baseline != "sha-a" || c.UnionBase != "sha-a" || c.Chained() {
+		t.Fatalf("CommitsFor(sha-a, '') = %+v, Chained=%v", c, c.Chained())
+	}
+	if c := CommitsFor("sha-b", "sha-a"); !c.Chained() {
+		t.Fatalf("CommitsFor(sha-b, sha-a).Chained() = false, want true")
+	}
+	if (Commits{Baseline: "sha-a", UnionBase: ""}).Chained() {
+		t.Fatal("empty UnionBase must not report Chained")
+	}
+	if !(Target{IsDelta: true, DeltaIncremental: true}).NeedsChainResolution() {
+		t.Fatal("incremental delta must need chain resolution")
+	}
+	if !(Target{IsDelta: true, Commits: Commits{Baseline: "sha-a"}}).NeedsChainResolution() {
+		t.Fatal("legacy baseline delta must need chain resolution")
+	}
+	if (Target{IsDelta: true}).NeedsChainResolution() || (Target{IsDelta: false, DeltaIncremental: true}).NeedsChainResolution() {
+		t.Fatal("non-delta or unfenced non-incremental delta must not need chain resolution")
+	}
+
+	// Valid boundary cases
+	validChain := []Link{
+		{GenerationID: "f", IsDelta: false, SourceCommitSHA: "sha-f"},
+		{GenerationID: "d1", IsDelta: true, SourceCommitSHA: "sha-d1"},
+	}
+	if !Valid(validChain, "d1", CommitsFor("sha-f", "sha-f")) {
+		t.Fatal("Valid(validChain) = false, want true")
+	}
+	if Valid(validChain[:1], "f", Commits{}) {
+		t.Fatal("len < 2 must be invalid")
+	}
+	maxChain := make([]Link, MaxDepth+1)
+	maxChain[0] = Link{GenerationID: "f", IsDelta: false}
+	for i := 1; i < len(maxChain); i++ {
+		maxChain[i] = Link{GenerationID: strings.Repeat("d", i), IsDelta: true}
+	}
+	if !Valid(maxChain, maxChain[len(maxChain)-1].GenerationID, Commits{}) {
+		t.Fatal("chain of exact MaxDepth+1 links must be valid")
+	}
+	overChain := append(append([]Link(nil), maxChain...), Link{GenerationID: "over", IsDelta: true})
+	if Valid(overChain, "over", Commits{}) {
+		t.Fatal("chain of MaxDepth+2 links must be invalid")
+	}
+	if Valid([]Link{{GenerationID: "f", IsDelta: true}, {GenerationID: "d1", IsDelta: true}}, "d1", Commits{}) {
+		t.Fatal("delta root must be invalid")
+	}
+	if Valid([]Link{{GenerationID: "", IsDelta: false}, {GenerationID: "d1", IsDelta: true}}, "d1", Commits{}) {
+		t.Fatal("empty root id must be invalid")
+	}
+	if Valid(validChain, "d1", CommitsFor("sha-other", "sha-other")) {
+		t.Fatal("mismatched union base commit must be invalid")
+	}
+	if Valid(validChain, "wrong-target", Commits{}) {
+		t.Fatal("mismatched target generation must be invalid")
+	}
+	if Valid([]Link{{GenerationID: "f"}, {GenerationID: ""}}, "", Commits{}) {
+		t.Fatal("empty link id must be invalid")
+	}
+	if Valid([]Link{{GenerationID: "f"}, {GenerationID: "d1"}, {GenerationID: "d1"}}, "d1", Commits{}) {
+		t.Fatal("duplicate link id must be invalid")
+	}
+
+	// EffectiveLiveFilePaths & CountAnchorFilesTouched error wrapping + happy paths
+	ctx := context.Background()
+	sentinel := errors.New("pg boom")
+	if got, err := EffectiveLiveFilePaths(ctx, &fakeQueryer{}, "s1", nil); err != nil || len(got) != 0 {
+		t.Fatalf("EffectiveLiveFilePaths(nil) = (%v, %v), want ([], nil)", got, err)
+	}
+	if _, err := EffectiveLiveFilePaths(ctx, &fakeQueryer{responses: []fakeRows{{err: sentinel}}}, "s1", []string{"f"}); !errors.Is(err, sentinel) {
+		t.Fatalf("EffectiveLiveFilePaths query err = %v, want %v", err, sentinel)
+	}
+	if _, err := EffectiveLiveFilePaths(ctx, &fakeQueryer{responses: []fakeRows{{rows: [][]any{{"f", "file", "k", false, []byte(`{}`)}}, scanErr: sentinel}}}, "s1", []string{"f"}); !errors.Is(err, sentinel) {
+		t.Fatalf("EffectiveLiveFilePaths scan err = %v, want %v", err, sentinel)
+	}
+	var syntaxErr *json.SyntaxError
+	if _, err := EffectiveLiveFilePaths(ctx, &fakeQueryer{responses: []fakeRows{{rows: [][]any{{"f", "file", "k", false, []byte(`{bad`)}}}}}, "s1", []string{"f"}); !errors.As(err, &syntaxErr) {
+		t.Fatalf("EffectiveLiveFilePaths bad json err = %v, want wrapped *json.SyntaxError", err)
+	}
+	if _, err := EffectiveLiveFilePaths(ctx, &fakeQueryer{responses: []fakeRows{{rows: [][]any{{"f", "file", "k", false, []byte(`{"relative_path":"a.go"}`)}}, rowsErr: sentinel}}}, "s1", []string{"f"}); !errors.Is(err, sentinel) {
+		t.Fatalf("EffectiveLiveFilePaths rowsErr = %v, want %v", err, sentinel)
+	}
+	paths, err := EffectiveLiveFilePaths(ctx, &fakeQueryer{responses: []fakeRows{{
+		rows: [][]any{
+			{"f", "file", "k1", false, []byte(`{"relative_path":"b.go"}`)},
+			{"f", "file", "k2", false, []byte(`{"relative_path":"a.go"}`)},
+			{"f", "file", "k3", true, []byte(`{"relative_path":"gone.go"}`)},
+		},
+	}}}, "s1", []string{"f"})
+	if err != nil || !reflect.DeepEqual(paths, []string{"a.go", "b.go"}) {
+		t.Fatalf("EffectiveLiveFilePaths happy = (%v, %v), want ([a.go b.go], nil)", paths, err)
+	}
+
+	if _, err := CountAnchorFilesTouched(ctx, &fakeQueryer{responses: []fakeRows{{err: sentinel}}}, "SELECT", "s1", "f", facts.DeltaScope{}, nil); !errors.Is(err, sentinel) {
+		t.Fatalf("CountAnchorFilesTouched query err = %v, want %v", err, sentinel)
+	}
+	if _, err := CountAnchorFilesTouched(ctx, &fakeQueryer{responses: []fakeRows{{rows: [][]any{{"a.go"}}, scanErr: sentinel}}}, "SELECT", "s1", "f", facts.DeltaScope{}, nil); !errors.Is(err, sentinel) {
+		t.Fatalf("CountAnchorFilesTouched scan err = %v, want %v", err, sentinel)
+	}
+	n, err := CountAnchorFilesTouched(ctx, &fakeQueryer{responses: []fakeRows{{rows: [][]any{{"a.go"}, {"b.go"}, {""}}}}}, "SELECT", "s1", "f", facts.DeltaScope{IsDelta: true, RepoPath: "/repo"}, map[string]struct{}{"/repo/a.go": {}})
+	if err != nil || n != 1 {
+		t.Fatalf("CountAnchorFilesTouched happy = (%d, %v), want (1, nil)", n, err)
+	}
 }

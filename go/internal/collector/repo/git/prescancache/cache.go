@@ -34,13 +34,16 @@ type FileStat struct {
 }
 
 // RepoCache stores per-file pre-scan outputs for one repository.
+// ImportFileStats and GoFileStats are tracked separately so updating one
+// pre-scan pass's stats never masks disk drift from the other pass.
 type RepoCache struct {
 	Version               int                                           `json:"version"`
 	RepoRoot              string                                        `json:"repo_root"`
 	GoModDigest           string                                        `json:"go_mod_digest"`
 	ParserVersion         string                                        `json:"parser_version"`
 	HeadCommitSHA         string                                        `json:"head_commit_sha,omitempty"`
-	FileStats             map[string]FileStat                           `json:"file_stats,omitempty"`
+	ImportFileStats       map[string]FileStat                           `json:"import_file_stats,omitempty"`
+	GoFileStats           map[string]FileStat                           `json:"go_file_stats,omitempty"`
 	ImportNamesByRelPath  map[string][]string                           `json:"import_names_by_rel_path"`
 	GoEvidenceByRelPath   map[string]*golangprescan.PrescanFileEvidence `json:"go_evidence_by_rel_path"`
 	GoChainedByRelPath    map[string]shared.GoDirectMethodCallRoots     `json:"go_chained_by_rel_path"`
@@ -134,7 +137,8 @@ func NewEmpty(repoRoot, goModDigest, parserVersion string) *RepoCache {
 		RepoRoot:              cleanRepoRoot(repoRoot),
 		GoModDigest:           goModDigest,
 		ParserVersion:         parserVersion,
-		FileStats:             make(map[string]FileStat),
+		ImportFileStats:       make(map[string]FileStat),
+		GoFileStats:           make(map[string]FileStat),
 		ImportNamesByRelPath:  make(map[string][]string),
 		GoEvidenceByRelPath:   make(map[string]*golangprescan.PrescanFileEvidence),
 		GoChainedByRelPath:    make(map[string]shared.GoDirectMethodCallRoots),
@@ -178,8 +182,11 @@ func Load(cacheDir, repoRoot, goModDigest, parserVersion string) (*RepoCache, bo
 		cache.ParserVersion != parserVersion {
 		return nil, false
 	}
-	if cache.FileStats == nil {
-		cache.FileStats = make(map[string]FileStat)
+	if cache.ImportFileStats == nil {
+		cache.ImportFileStats = make(map[string]FileStat)
+	}
+	if cache.GoFileStats == nil {
+		cache.GoFileStats = make(map[string]FileStat)
 	}
 	if cache.ImportNamesByRelPath == nil {
 		cache.ImportNamesByRelPath = make(map[string][]string)
@@ -216,7 +223,8 @@ func (c *RepoCache) EvictDeleted(deletedRelPaths []string, currentAbsPaths []str
 	}
 	for _, rel := range deletedRelPaths {
 		norm := filepath.ToSlash(filepath.Clean(rel))
-		delete(c.FileStats, norm)
+		delete(c.ImportFileStats, norm)
+		delete(c.GoFileStats, norm)
 		delete(c.ImportNamesByRelPath, norm)
 		delete(c.GoEvidenceByRelPath, norm)
 		delete(c.GoChainedByRelPath, norm)
@@ -230,9 +238,14 @@ func (c *RepoCache) EvictDeleted(deletedRelPaths []string, currentAbsPaths []str
 			present[rel] = struct{}{}
 		}
 	}
-	for rel := range c.FileStats {
+	for rel := range c.ImportFileStats {
 		if _, ok := present[rel]; !ok {
-			delete(c.FileStats, rel)
+			delete(c.ImportFileStats, rel)
+		}
+	}
+	for rel := range c.GoFileStats {
+		if _, ok := present[rel]; !ok {
+			delete(c.GoFileStats, rel)
 		}
 	}
 	for rel := range c.ImportNamesByRelPath {

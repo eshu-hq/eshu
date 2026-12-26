@@ -89,7 +89,8 @@ func LoadRepoManifest(reposDir, repoID string) (RepoManifest, bool, error) {
 	return manifest, true, nil
 }
 
-// SaveRepoManifest atomically writes manifest to <reposDir>/.eshu-fs-manifest.v2/<repo-key>.json.
+// SaveRepoManifest atomically writes manifest to <reposDir>/.eshu-fs-manifest.v2/<repo-key>.json
+// and clears any uncommitted managed-copy dirty marker for the repository.
 func SaveRepoManifest(reposDir string, manifest RepoManifest) error {
 	manifest.Version = SchemaVersion
 	if manifest.Files == nil {
@@ -99,7 +100,46 @@ func SaveRepoManifest(reposDir string, manifest RepoManifest) error {
 	if err != nil {
 		return fmt.Errorf("marshal filesystem manifest for %q: %w", manifest.RepoID, err)
 	}
-	return writeFileAtomic(ManifestPath(reposDir, manifest.RepoID), data)
+	if err := writeFileAtomic(ManifestPath(reposDir, manifest.RepoID), data); err != nil {
+		return err
+	}
+	return ClearManagedCopyDirty(reposDir, manifest.RepoID)
+}
+
+func managedCopyDirtyPath(reposDir, repoID string) string {
+	return filepath.Join(reposDir, ManifestDirName, RepoKey(repoID)+".dirty")
+}
+
+// MarkManagedCopyDirty records that targetPath was mutated for repoID before
+// its generation committed durably. If the process crashes or commit fails, the
+// next sync sees the marker and forces a clean full copy to prevent managed
+// copy divergence on revert.
+func MarkManagedCopyDirty(reposDir, repoID string) error {
+	target := managedCopyDirtyPath(reposDir, repoID)
+	if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil { // #nosec G301 -- internal manifest dir
+		return fmt.Errorf("create manifest dir for dirty marker %q: %w", repoID, err)
+	}
+	if err := os.WriteFile(target, nil, 0o600); err != nil { // #nosec G306 -- internal dirty marker
+		return fmt.Errorf("write managed-copy dirty marker for %q: %w", repoID, err)
+	}
+	return nil
+}
+
+// IsManagedCopyDirty reports whether an uncommitted managed-copy mutation
+// marker exists for repoID.
+func IsManagedCopyDirty(reposDir, repoID string) bool {
+	_, err := os.Stat(managedCopyDirtyPath(reposDir, repoID))
+	return err == nil
+}
+
+// ClearManagedCopyDirty removes the uncommitted managed-copy dirty marker for
+// repoID if present.
+func ClearManagedCopyDirty(reposDir, repoID string) error {
+	err := os.Remove(managedCopyDirtyPath(reposDir, repoID))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove managed-copy dirty marker for %q: %w", repoID, err)
+	}
+	return nil
 }
 
 // RemoveLegacyFixtureManifest deletes the retired .eshu-fixture-manifest file if present.

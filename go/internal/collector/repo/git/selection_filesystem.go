@@ -175,16 +175,19 @@ func syncOneFilesystemRepository(
 		}
 	}
 
-	forceFull := config.ForceReindex || !targetExists
+	dirtyCopy := !config.FilesystemDirect && fsmanifest.IsManagedCopyDirty(config.ReposDir, repoID)
+	forceFull := config.ForceReindex || !targetExists || dirtyCopy
 	fallbackReason := ""
 	if config.ForceReindex {
 		fallbackReason = "force_reindex"
 	} else if !targetExists {
 		fallbackReason = "target_dir_missing"
+	} else if dirtyCopy {
+		fallbackReason = "prior_uncommitted_copy"
 	}
 
 	canonicalFSRoot := canonicalLocalPath(config.FilesystemRoot)
-	if !config.ForceReindex && hasPrior && targetExists &&
+	if !forceFull && hasPrior && targetExists &&
 		prior.HeadCommitSHA != "" &&
 		prior.FilesystemRoot == canonicalFSRoot &&
 		prior.FilesystemDirect == config.FilesystemDirect &&
@@ -254,6 +257,9 @@ func syncOneFilesystemRepository(
 	}
 
 	if !config.FilesystemDirect {
+		if err := fsmanifest.MarkManagedCopyDirty(config.ReposDir, repoID); err != nil {
+			return filesystemRepoSyncResult{}, err
+		}
 		if err := copyIncrementalRepositoryFiles(sourceRoot, targetPath, diff.ChangedRelPaths); err != nil {
 			return filesystemRepoSyncResult{}, fmt.Errorf("incremental copy filesystem repository %q: %w", repoID, err)
 		}
@@ -288,6 +294,9 @@ func applyFilesystemFullFallback(
 	}
 	copyCommit := ""
 	if !config.FilesystemDirect {
+		if err := fsmanifest.MarkManagedCopyDirty(config.ReposDir, repoID); err != nil {
+			return filesystemRepoSyncResult{}, err
+		}
 		beforeCopyCommit := gitCleanWorktreeCommitSHAFn(ctx, sourcePath)
 		expectation := loadManagedCopyCommitExpectation(ctx, sourcePath, beforeCopyCommit)
 		copyMatchesCommit, copyErr := copyRepositoryTreeFn(ctx, sourcePath, targetPath, expectation)

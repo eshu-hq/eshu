@@ -283,20 +283,41 @@ func TestPrescanCacheInvalidatesOnFailedDeltaAndRevert(t *testing.T) {
 	repoRoot := t.TempDir()
 	cacheDir := t.TempDir()
 	writeTestFile(t, filepath.Join(repoRoot, "go.mod"), "module example.com/revertdemo\n\ngo 1.24\n")
-	fooPath := filepath.Join(repoRoot, "foo.go")
-	barPath := filepath.Join(repoRoot, "bar.go")
-	fooA := "package revertdemo\nfunc OldFoo() {}\n"
-	barA := "package revertdemo\nfunc BarA() {}\n"
+	depPath := filepath.Join(repoRoot, "dep", "dep.go")
+	writeTestFile(t, depPath, "package dep\ntype Client struct{}\nfunc (Client) Ping() {}\nfunc (Client) Pong() {}\n")
+	fooPath := filepath.Join(repoRoot, "svc", "foo.go")
+	barPath := filepath.Join(repoRoot, "svc", "bar.go")
+	fooA := `package svc
+
+import "example.com/revertdemo/dep"
+
+type Provider interface{ Client() dep.Client }
+
+func CallOld(p Provider) {
+	p.Client().Ping()
+}
+`
+	fooB := `package svc
+
+import "example.com/revertdemo/dep"
+
+type Provider interface{ Client() dep.Client }
+
+func CallNew(p Provider) {
+	p.Client().Pong()
+}
+`
+	barA := "package svc\nfunc BarA() {}\n"
 	writeTestFile(t, fooPath, fooA)
 	writeTestFile(t, barPath, barA)
 
-	allPaths := []string{fooPath, barPath}
+	allPaths := []string{depPath, fooPath, barPath}
 	digest, err := ComputeGoModDigest(repoRoot, allPaths)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// Step 1: Full scan at commit A (foo.go -> OldFoo).
+	// Step 1: Full scan at commit A (foo.go calls Ping via Provider.Client()).
 	cacheA := NewEmpty(repoRoot, digest, testParserVersion)
 	cacheA.HeadCommitSHA = "commit-A"
 	if _, err := RunImportPreScan(engine, cacheA, false, false, allPaths, allPaths, nil, nil, 1); err != nil {
@@ -309,16 +330,17 @@ func TestPrescanCacheInvalidatesOnFailedDeltaAndRevert(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Step 2: Failed delta A->B modifies foo.go -> NewFoo and writes cache with HeadCommitSHA=commit-B.
-	writeTestFile(t, fooPath, "package revertdemo\nfunc NewFoo() {}\n")
+	// Step 2: Failed delta A->B modifies foo.go to call Pong and writes cache with HeadCommitSHA=commit-B.
+	writeTestFile(t, fooPath, fooB)
 	loadedB, ok := LoadForDelta(cacheDir, repoRoot, digest, testParserVersion, "commit-A")
 	if !ok {
 		t.Fatal("LoadForDelta(commit-A) = false, want hit")
 	}
-	if _, err := RunImportPreScan(engine, loadedB, true, true, allPaths, allPaths, []string{"foo.go"}, nil, 1); err != nil {
+	if _, err := RunImportPreScan(engine, loadedB, true, true, allPaths, allPaths, []string{"svc/foo.go"}, nil, 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RunGoSemanticPreScan(engine, loadedB, true, true, allPaths, []string{"foo.go"}, nil, 1); err != nil {
+	bGo, err := RunGoSemanticPreScan(engine, loadedB, true, true, allPaths, []string{"svc/foo.go"}, nil, 1)
+	if err != nil {
 		t.Fatal(err)
 	}
 	loadedB.HeadCommitSHA = "commit-B"
@@ -326,29 +348,32 @@ func TestPrescanCacheInvalidatesOnFailedDeltaAndRevert(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Step 3: Commit B failed (active stays commit-A). Commit C reverts foo.go back to OldFoo
-	// and edits bar.go, so diff(A..C) reports changedRels = ["bar.go"] only.
+	// Step 3: Commit B failed (active stays commit-A). Commit C reverts foo.go back to fooA
+	// and edits bar.go, so diff(A..C) reports changedRels = ["svc/bar.go"] only.
 	writeTestFile(t, fooPath, fooA)
-	writeTestFile(t, barPath, "package revertdemo\nfunc BarC() {}\n")
+	writeTestFile(t, barPath, "package svc\nfunc BarC() {}\n")
 
 	// (a) Fenced delta with expectedBaseline="commit-A" must miss because cache holds commit-B.
 	if got, ok := LoadForDelta(cacheDir, repoRoot, digest, testParserVersion, "commit-A"); ok || got != nil {
 		t.Fatalf("LoadForDelta(commit-A) on cache from failed commit-B = (%v, %v), want cache miss", got, ok)
 	}
 
-	// (b) Even unfenced (expectedBaseline==""), per-file stat mismatch on foo.go must force rescan
-	// so ImportsMap and GoPackageSemanticRoots match a cold full scan byte-for-byte.
+	// (b) Even unfenced (expectedBaseline==""), per-file stat mismatch on svc/foo.go must force rescan
+	// in BOTH RunImportPreScan AND RunGoSemanticPreScan (ImportFileStats must not mask GoFileStats).
 	loadedUnfenced, ok := LoadForDelta(cacheDir, repoRoot, digest, testParserVersion, "")
 	if !ok {
 		t.Fatal("LoadForDelta(unfenced) = false, want hit for stat-validated incremental scan")
 	}
-	incImp, err := RunImportPreScan(engine, loadedUnfenced, true, true, allPaths, allPaths, []string{"bar.go"}, nil, 1)
+	incImp, err := RunImportPreScan(engine, loadedUnfenced, true, true, allPaths, allPaths, []string{"svc/bar.go"}, nil, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	incGo, err := RunGoSemanticPreScan(engine, loadedUnfenced, true, true, allPaths, []string{"bar.go"}, nil, 1)
+	incGo, err := RunGoSemanticPreScan(engine, loadedUnfenced, true, true, allPaths, []string{"svc/bar.go"}, nil, 1)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if incGo.Pass1ScannedCount != 2 {
+		t.Fatalf("incGo.Pass1ScannedCount = %d, want 2 (drifted svc/foo.go + changed svc/bar.go)", incGo.Pass1ScannedCount)
 	}
 
 	coldCache := NewEmpty(repoRoot, digest, testParserVersion)
@@ -359,6 +384,9 @@ func TestPrescanCacheInvalidatesOnFailedDeltaAndRevert(t *testing.T) {
 	coldGo, err := RunGoSemanticPreScan(engine, coldCache, false, false, allPaths, nil, nil, 1)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if reflect.DeepEqual(coldGo.Roots, bGo.Roots) {
+		t.Fatalf("test fixture invariant violated: fooA and fooB produced identical GoPackageSemanticRoots (%#v)", coldGo.Roots)
 	}
 	if !reflect.DeepEqual(incImp.ImportsMap, coldImp.ImportsMap) {
 		t.Fatalf("ImportsMap mismatch after failed delta + revert:\ngot:  %#v\nwant: %#v", incImp.ImportsMap, coldImp.ImportsMap)

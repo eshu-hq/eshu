@@ -342,6 +342,9 @@ func tryCleanGitFilesystemDelta(
 	}
 
 	if !config.FilesystemDirect {
+		if err := fsmanifest.MarkManagedCopyDirty(config.ReposDir, prior.RepoID); err != nil {
+			return cleanGitDeltaResult{}, err
+		}
 		if err := copyIncrementalRepositoryFiles(sourceRoot, targetPath, changedRels); err != nil {
 			return cleanGitDeltaResult{forceFull: true, fallbackReason: "incremental_copy_failed"}, nil
 		}

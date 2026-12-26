@@ -56,9 +56,7 @@ func ResolveUnfencedAnchor(
 		return "", fmt.Errorf("resolve unfenced delta anchor: %w", err)
 	}
 	var anchorID, status string
-	found := false
 	if rows.Next() {
-		found = true
 		if scanErr := rows.Scan(&anchorID, &status); scanErr != nil {
 			_ = rows.Close()
 			return "", fmt.Errorf("resolve unfenced delta anchor scan: %w", scanErr)
@@ -70,7 +68,7 @@ func ResolveUnfencedAnchor(
 	}
 	_ = rows.Close()
 	anchorID = strings.TrimSpace(anchorID)
-	if !found || anchorID == "" {
+	if anchorID == "" {
 		return "", BaseMissing(scopeID, generationID, Commits{})
 	}
 	if status == "superseded" {

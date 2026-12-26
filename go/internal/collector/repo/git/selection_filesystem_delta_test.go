@@ -747,7 +747,8 @@ func TestFilesystemDeltaCleanGitSameHeadNotOmittedWhenBaselineDiffers(t *testing
 		t.Fatalf("cycle 3 (mismatched baseline) = %+v, want 1 full repo", retryOther.Repositories)
 	}
 
-	// Once Postgres reports c1 active, clean-git fast-skip omits the repository.
+	// Once cycle 3 commits and Postgres reports c1 active, clean-git fast-skip omits the repository.
+	commitSelectionBatchFSManifests(t, retryOther)
 	matched := scope.DeltaSyncBaseline{ActiveCommitSHA: c1, NewestActivatedFullCommitSHA: c1}
 	resolver.baseline = &matched
 	skipped, err := selector.SelectRepositories(context.Background())
@@ -1035,10 +1036,11 @@ func TestFilesystemDeltaManifestNotPersistedBeforeCommit(t *testing.T) {
 		t.Fatal("cycle 2 CommitFSManifest == nil, want deferred post-commit manifest callback")
 	}
 
-	// Next poll MUST still re-select a.go because cycle 2 never committed durably.
+	// Next poll MUST still re-select the repo (full fallback in managed-copy mode because
+	// targetPath was mutated before the failed commit; never silently drops the edit).
 	retry, err := selector.SelectRepositories(ctx)
-	if err != nil || len(retry.Repositories) != 1 || !retry.Repositories[0].Delta {
-		t.Fatalf("cycle 3 (retry after failed commit) = (%+v, %v), want 1 delta repo re-emitted", retry.Repositories, err)
+	if err != nil || len(retry.Repositories) != 1 {
+		t.Fatalf("cycle 3 (retry after failed commit) = (%+v, %v), want 1 repo re-emitted", retry.Repositories, err)
 	}
 	if err := retry.Repositories[0].CommitFSManifest(); err != nil {
 		t.Fatalf("cycle 3 CommitFSManifest() error = %v", err)
@@ -1132,5 +1134,77 @@ func TestFilesystemDeltaCleanGitMidCopyRevertConvergesTargetPath(t *testing.T) {
 	}
 	if string(gotBytes) != v1Body {
 		t.Fatalf("managed a.go diverged from source: got %q, want %q", string(gotBytes), v1Body)
+	}
+}
+
+func TestFilesystemDeltaManagedCopyCommitFailureThenRevertConvergesTargetPath(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	fsRoot := t.TempDir()
+	reposDir := t.TempDir()
+	repoDir := filepath.Join(fsRoot, "eshu-hq", "service-a")
+	v1Body := "package p\n// a.go v1\n"
+	writeSelectionTestFile(t, filepath.Join(repoDir, "a.go"), v1Body)
+	for _, rel := range []string{"b.go", "c.go", "d.go"} {
+		writeSelectionTestFile(t, filepath.Join(repoDir, rel), "package p\n// "+rel+"\n")
+	}
+
+	selector := NativeRepositorySelector{
+		Config: RepoSyncConfig{
+			ReposDir:       reposDir,
+			SourceMode:     "filesystem",
+			FilesystemRoot: fsRoot,
+			RepoLimit:      4000,
+			GitAuthMethod:  "none",
+		},
+	}
+
+	// Cycle 1: initial full sync + durable commit.
+	first, err := selector.SelectRepositories(ctx)
+	if err != nil || len(first.Repositories) != 1 {
+		t.Fatalf("cycle 1 = (%+v, %v), want 1 full repo", first.Repositories, err)
+	}
+	commitSelectionBatchFSManifests(t, first)
+	managedRepo := first.Repositories[0].RepoPath
+	v1Info, err := os.Stat(filepath.Join(repoDir, "a.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Cycle 2: edit a.go -> v2 written to managed copy, then commit FAILS (CommitFSManifest not called).
+	writeSelectionTestFile(t, filepath.Join(repoDir, "a.go"), "package p\n// a.go v2 uncommitted\n")
+	second, err := selector.SelectRepositories(ctx)
+	if err != nil || len(second.Repositories) != 1 || !second.Repositories[0].Delta {
+		t.Fatalf("cycle 2 = (%+v, %v), want 1 delta repo", second.Repositories, err)
+	}
+
+	// User reverts source a.go back to exact v1 bytes + mtime before cycle 3.
+	writeSelectionTestFile(t, filepath.Join(repoDir, "a.go"), v1Body)
+	if err := os.Chtimes(filepath.Join(repoDir, "a.go"), v1Info.ModTime(), v1Info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+
+	// Cycle 3: dirty marker must force a full recopy so managedRepo/a.go converges back to v1!
+	third, err := selector.SelectRepositories(ctx)
+	if err != nil || len(third.Repositories) != 1 {
+		t.Fatalf("cycle 3 = (%+v, %v), want 1 full-fallback repo after uncommitted copy", third.Repositories, err)
+	}
+	if third.Repositories[0].Delta {
+		t.Fatal("cycle 3 Delta = true, want full fallback to repair uncommitted managed copy")
+	}
+	gotBytes, err := os.ReadFile(filepath.Join(managedRepo, "a.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(gotBytes) != v1Body {
+		t.Fatalf("managed a.go = %q, want reverted v1 %q", string(gotBytes), v1Body)
+	}
+	commitSelectionBatchFSManifests(t, third)
+
+	// Cycle 4: clean state after durable commit emits zero work.
+	fourth, err := selector.SelectRepositories(ctx)
+	if err != nil || len(fourth.Repositories) != 0 {
+		t.Fatalf("cycle 4 = (%d repos, %v), want 0 after dirty marker cleared", len(fourth.Repositories), err)
 	}
 }
