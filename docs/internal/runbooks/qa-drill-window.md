@@ -89,14 +89,14 @@ All must hold, else NO-GO:
    instance on the coordinator, enabled and claims-enabled flags set, fact
    counts and claim cadence at baseline, item-level write proof after a live
    source edit, and one real API plus one real MCP readback. The
-   [collector cutover rollback runbook](collector-cutover-rollback.md) holds
-   the verify and capture commands.
+   [truth checks page](collector-cutover-truth-checks.md) holds the HTTP and
+   MCP readback queries.
 6. **Forward-only rollback drill (no live pin-back).** Do not sync the old
-   pin. Run the rollback script in plan mode per collector kind — it prints the
-   steps with exact commands and runs nothing — then tabletop the forward-fix
-   path: what ships forward for a writer crash-loop. Record exit-code literacy
-   for the script: 0 done, 2 usage error, 3 step failed, 4 refused, 5
-   drain/replay timeout, 6 truth differs, 7 dual authority.
+   pin. Tabletop the forward-fix path: what ships forward for a writer
+   crash-loop, and review the retired six-step producer-authority model in the
+   [collector cutover rollback runbook](collector-cutover-rollback.md) (the
+   legacy rollback script was removed in `#13372` after in-tree cloud
+   collectors were deleted).
 7. **Post the rehearsal note.** Within 24 hours, post sync and bootstrap
    receipts with SHAs and timestamps, the health census, the rollback-drill
    outcome, and the open threads filed and linked.

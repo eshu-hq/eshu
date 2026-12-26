@@ -27,65 +27,18 @@ from postgres_scheduled_runner import (
     verify_inventory as verify_scheduled_inventory,
 )
 
-
-NORNIC_GUARD_SHA256 = "58bf7f29b7435705b4b3a3d74a2a8f5ee4949e36d2581265bd3d12a3ec0ccd1e"
-
-def verify_nornic_guard_source(path: Path) -> None:
-    """Reject executable helper declarations before importing the CLI guard."""
-    source = path.read_text(encoding="utf-8")
-    try:
-        tree = ast.parse(source)
-    except SyntaxError as error:
-        raise ValueError(f"Nornic guard source integrity syntax error: {error}") from error
-    imports = ast.parse(
-        "from __future__ import annotations\n"
-        "import ast\nimport hashlib\nfrom pathlib import Path\n"
-    ).body
-    prefix = tree.body[:5]
-    if (len(prefix) != 5 or not isinstance(prefix[0], ast.Expr)
-            or not isinstance(prefix[0].value, ast.Constant)
-            or not isinstance(prefix[0].value.value, str)
-            or [ast.dump(node) for node in prefix[1:]]
-            != [ast.dump(node) for node in imports]):
-        raise ValueError("Nornic guard source integrity imports changed")
-    names = (
-        "NORNIC_CLI_SOURCE_SHA256", "NORNIC_CLI_MAIN",
-        "NORNIC_CLI_DISPATCH", "NORNIC_CLI_IMPORTS",
-        "NORNIC_CLI_ASSIGNMENTS", "NORNIC_CLI_VALUE_EXPRESSIONS",
-        "NORNIC_CLI_LITERAL_SETS", "NORNIC_CLI_FUNCTION_SIGNATURES",
-    )
-    declarations = tree.body[5:13]
-    functions = tree.body[13:]
-    if len(declarations) != 8 or len(functions) != 3:
-        raise ValueError("Nornic guard source integrity has extra top-level code")
-    for node, name in zip(declarations, names, strict=True):
-        if (not isinstance(node, ast.Assign) or len(node.targets) != 1
-                or not isinstance(node.targets[0], ast.Name)
-                or node.targets[0].id != name):
-            raise ValueError("Nornic guard source integrity declarations changed")
-        try:
-            ast.literal_eval(node.value)
-        except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError) as error:
-            raise ValueError(f"Nornic guard source integrity executable declaration: {name}") from error
-    for node, name in zip(functions, (
-            "nornic_cli_safe_value", "verify_nornic_cli_activation",
-            "verify_nornic_enrollment"), strict=True):
-        if (not isinstance(node, ast.FunctionDef) or node.name != name
-                or node.decorator_list or node.args.defaults
-                or any(value is not None for value in node.args.kw_defaults)
-                or getattr(node, "type_params", ())):
-            raise ValueError("Nornic guard source integrity executable function")
-    if hashlib.sha256(source.encode()).hexdigest() != NORNIC_GUARD_SHA256:
-        raise ValueError("Nornic guard source integrity digest mismatch")
-
-
-try:
-    verify_nornic_guard_source(Path(__file__).with_name(
-        "nornic_cli_activation_guard.py"))
-except (OSError, ValueError) as error:
-    sys.exit(f"Nornic guard source integrity failed: {error}")
-
-from nornic_cli_activation_guard import verify_nornic_enrollment  # noqa: E402
+# Frozen set of historical NornicDB conformance files retired from active CI.
+# Existing rows may be deleted as those files retire, but new files cannot
+# enroll under runner: backend-conformance-nornicdb to bypass active runners.
+RETIRED_NORNIC_CONFORMANCE_PATHS = frozenset({
+    "go/internal/storage/cypher/cloud/resource/node_writer_heterogeneous_batch_live_test.go",
+    "go/internal/storage/cypher/retrying_executor_live_test.go",
+    "go/internal/storage/cypher/retrying_executor_relationship_snapshot_live_test.go",
+    "go/internal/storage/cypher/semantic_entity_full_repo_retract_live_test.go",
+    "go/internal/storage/cypher/semantic_entity_live_test.go",
+    "go/internal/storage/cypher/semantic_entity_variable_nornicdb_live_test.go",
+    "go/internal/storage/cypher/tfstate_canonical_writer_stale_attrs_live_test.go",
+})
 
 
 if len(sys.argv) != 3:
@@ -261,7 +214,6 @@ if not rows:
 
 seen_files = set()
 classes = {}
-nornic_rows = {}
 legacy_scheduled = []
 contention_inventory = load_inventory()
 try:
@@ -283,7 +235,6 @@ for path, tag, cls, reason, runner, backends in rows:
         sys.exit(f"duplicate ledger row: {path}")
     seen_files.add(path)
     classes[path] = cls
-    nornic_rows[path] = (cls, runner, backends)
     if cls not in ("ci", "postgres_ci", "dedicated_ci", "verified_scheduled", "scheduled", "retired"):
         sys.exit(f"invalid class {cls!r} for {path}")
     if cls == "postgres_ci":
@@ -297,8 +248,12 @@ for path, tag, cls, reason, runner, backends in rows:
             sys.exit(f"PostgreSQL CI row needs its verified runner and tag: {path}")
     elif cls == "dedicated_ci":
         if runner == "backend-conformance-nornicdb":
-            if tag.strip() != "~" or backends != "nornicdb":
-                sys.exit(f"Nornic conformance row needs untagged NornicDB file: {path}")
+            if (
+                path not in RETIRED_NORNIC_CONFORMANCE_PATHS
+                or tag.strip() != "~"
+                or backends != "nornicdb"
+            ):
+                sys.exit(f"Nornic conformance row needs an enrolled historical untagged NornicDB file: {path}")
         elif runner == "reducer-contention":
             contention_ledger_paths.add(path)
             if path not in contention_paths or tag.strip() != "~" or backends:
@@ -421,13 +376,6 @@ try:
     verify_identity_routes(Path(repo_root))
 except (OSError, ValueError) as error:
     sys.exit(f"B-7 identity runner enrollment failed: {error}")
-try:
-    verify_nornic_enrollment(
-        Path(repo_root), nornic_rows,
-        Path(__file__).with_name("nornic_conformance_events.py"),
-    )
-except (OSError, ValueError, re.error) as error:
-    sys.exit(f"Nornic conformance runner enrollment failed: {error}")
 
 # The legacy ledger digest also binds sorted UTF-8 paths with one LF each.
 try:

@@ -1,6 +1,7 @@
 # tfstate Drift Tier-1 Fixture
 
-Fixture corpus for `scripts/verify_tfstate_drift_compose.sh`.
+Fixture corpus for Terraform config-vs-state drift reducer verification
+(the legacy Compose wrapper script was retired in `#13372`).
 
 Tier 1 seeds Postgres with Terraform config and state facts, then reruns
 bootstrap Phase 3.5 so the reducer handles `config_state_drift` work. It

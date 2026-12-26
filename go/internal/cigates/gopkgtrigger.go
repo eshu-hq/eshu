@@ -95,10 +95,10 @@ var goPackageSubcommands = map[string]struct{}{
 // TestPgStatementReportContract`, and the row plus the static-contract dorny
 // filter carry `go/internal/cigates/**` as a trigger.
 // #10988 raised this from 35 to 36: collector-cutover-rollback's
-// local.command and local.test_command now run `go test
-// ./internal/cigates -run TestCollectorCutoverRollbackContract`, and the row
-// plus the static-contract dorny filter carry `go/internal/cigates/**` as a
-// trigger.
+// local.command and local.test_command ran `go test ./internal/cigates -run
+// TestCollectorCutoverRollbackContract` with `go/internal/cigates/**` as a
+// trigger. That gate and its rollback helper were later retired after
+// in-tree cloud collector removal (#13372).
 // #12036 raised this from 29 to 30: agents-invariants runs `go test` on
 // ./internal/invariants, selected by its `go/**` trigger.
 // #12130 raised this from 30 to 31: review-attest-pre-push runs `go test` on

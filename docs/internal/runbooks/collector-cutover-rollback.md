@@ -9,22 +9,27 @@ landing: false
 
 # Collector cutover rollback
 
-Use this page when a collector that moved from the Eshu repository to an
-external component must hand authority back to the in-tree producer, and when
-you rehearse that handoff before the cutover. It covers one collector instance
-set at a time: Jira (`jira`), PagerDuty (`pagerduty`), or the documentation
-collector (`documentation`).
+> **Retired (`#13372`):** The in-tree cloud collectors were deleted after
+> satellite extraction, and the legacy rollback helper script was removed in
+> `#13372`. This page remains as a historical reference for the six-step
+> producer-authority handoff model; current satellite recovery is forward-only
+> (see [QA drill window](qa-drill-window.md)).
+
+Use this page as reference for how a collector that moved from the Eshu
+repository to an external component handed authority back to the in-tree
+producer. It covered one collector instance set at a time: Jira (`jira`),
+PagerDuty (`pagerduty`), or the documentation collector (`documentation`).
 
 Rollback is a producer-authority transition, not a deployment reversal. The
 [collector extraction policy](../gates/collector-extraction-policy.md#cutover-and-rollback)
 requires that only one producer holds authority for a source scope and
-generation at any moment. Putting the old Deployment back while the external
+generation at any moment. Putting an old Deployment back while the external
 producer still holds a claim or a live grant breaks that rule.
 
-`scripts/collector-cutover-rollback.sh` runs the six steps in order from
-existing primitives. It adds no new core command. It refuses to move past a
-step when the real state (pods, claim rows, grants) does not satisfy the step
-before it.
+The retired rollback helper ran the six steps below in order from existing
+primitives (`eshu component disable`, `list`, and `revoke-grant`, `kubectl`,
+`helm`, and read-only `psql`) and refused to move past a step when pods, claim
+rows, or grants did not satisfy the step before it.
 
 ## Before you start
 
@@ -125,22 +130,12 @@ restore itself is a `git revert` of the removal commit plus a sync, never helm.
 | 5 (kept) | Postgres work items / generations | none | none | replay query (or direct-commit signal): finished counts |
 | 6 (kept) | Postgres facts + baseline file | none | none | truth equality + runbook read-truth queries |
 
-Print the plan first. `plan` prints the GitOps sequence in full from the same
-builders `run` executes: the `git show` read, the component list, the ConfigMap
-read, and every workload and SQL line. Lines prefixed `operator$` are acts the
-operator performs outside the script (merge the removal, sync the app, render
-check, `git revert`); no step references a command the plan did not print.
-
-```bash
-scripts/collector-cutover-rollback.sh plan \
-  --activations-mode \
-  --removal-commit <removal-commit-sha> --gitops-repo <gitops-checkout> \
-  --restore-applied-by-gitops \
-  <the same collector, instance, component, grant, workload, and Deployment options>
-```
-
-Run it with the same options plus `--yes` and the baseline. Step 1G scales and
-restarts nothing: the sync already rolled the workloads.
+The retired helper printed the GitOps sequence in plan mode (`--activations-mode`,
+`--removal-commit <removal-commit-sha>`, `--gitops-repo <gitops-checkout>`,
+`--restore-applied-by-gitops`) before executing with `--yes` and a baseline.
+Lines prefixed `operator$` were acts the operator performed outside the script
+(merge the removal, sync the app, render check, `git revert`). Step 1G scaled
+and restarted nothing because the sync had already rolled the workloads.
 
 Three details explain the shape of the GitOps proofs:
 
@@ -163,39 +158,17 @@ restored producer) keeps steps 1G through 3G as written and hand-runs the
 replay and truth queries from the truth checks page against the re-enabled
 activation, with the window re-anchored at the post-sync restart.
 
-## Run it
+## Historical CLI controls
 
-Print the plan first. `plan` prints the six steps with the exact commands and
-runs nothing.
+The retired rollback helper accepted `plan`, `run --yes --baseline <file>`, and
+`verify` subcommands with collector kind, external and in-tree instance IDs,
+component ID/version/home, granted fact kinds, namespace, workload Deployment
+names, and either Helm restore values or `--restore-applied-by-gitops`.
 
-```bash
-scripts/collector-cutover-rollback.sh plan \
-  --collector-kind <collector-kind> \
-  --external-instance <external-instance-id> \
-  --in-tree-instance <in-tree-instance-id> \
-  --component-id <component-id> --component-version <component-version> \
-  --component-home <component-home> \
-  --grant-kind <granted-fact-kind> --grant-kind <another-granted-fact-kind> \
-  --namespace <namespace> \
-  --worker-deployment <extension-worker-deployment> \
-  --coordinator-deployment <workflow-coordinator-deployment> \
-  --in-tree-deployment <in-tree-collector-deployment> \
-  --helm-release <release> --helm-chart <chart> \
-  --restore-values <rollback-values-file>
-```
+Each step printed its commands, a `RESULT` line, and an `EVIDENCE` line, ending
+with `ROLLBACK COMPLETE`.
 
-Run it with the same options plus `--yes` and the baseline:
-
-```bash
-scripts/collector-cutover-rollback.sh run --yes \
-  --baseline baseline-<collector-kind>.txt \
-  <the same options as plan>
-```
-
-Each step prints its commands, a `RESULT` line, and an `EVIDENCE` line. Paste
-every `EVIDENCE` line into the cutover record. A run ends with `ROLLBACK COMPLETE`.
-
-Useful controls:
+Historical controls:
 
 - `--through-step N` stops after step N. Use it in a GitOps environment: run
   `--through-step 3`, merge and sync the restore change, then resume with
@@ -208,9 +181,9 @@ Useful controls:
   live state first, so a resume cannot skip a gate. Step 5 also needs `--since`.
 - `--drain-timeout`, `--step-timeout`, `--replay-timeout`: whole seconds (600, 180, 1800).
 - `--keys-only` compares fact kind, count, and stable keys but not payloads.
-- `--report-drift` makes a step 6 mismatch also print which stable keys were
-  added, removed, or changed. It never accepts a difference; the exit code stays
-  6. See the [truth checks page](collector-cutover-truth-checks.md#when-step-6-exits-6).
+- `--report-drift` made a step 6 mismatch also print which stable keys were
+  added, removed, or changed while keeping exit code 6. See the
+  [truth checks page](collector-cutover-truth-checks.md#diagnosing-differences).
 
 A partial run is safe to repeat, because every step re-checks the live state
 before it acts. Rerun the same command from step 1, or resume at the step that
