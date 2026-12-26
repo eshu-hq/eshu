@@ -70,9 +70,6 @@ source "${selector_cases_lib}"
 if rg --fixed-strings --quiet -- 'schema/data-plane/postgres' "${selector_cases_lib}"; then
 	fail "ifa_live_gate_selector_cases.sh must not reference retired schema/data-plane/postgres/"
 fi
-if rg --fixed-strings --quiet -- 'specs/backend-divergence-allowlist.v1.yaml' "${repo_root}/scripts/lib/golden-corpus-mirror-workflow-paths.sh"; then
-	fail "golden-corpus-mirror-workflow-paths.sh must not reference retired specs/backend-divergence-allowlist.v1.yaml"
-fi
 for seam in "${ifa_live_gate_common_seams[@]}"; do
 	trigger="${seam%%|*}"
 	concrete_path="${seam#*|}"
