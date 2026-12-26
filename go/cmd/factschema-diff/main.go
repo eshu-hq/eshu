@@ -123,7 +123,8 @@ func runWithDownloader(args []string, stdout, stderr io.Writer, download moduleD
 		currentFiles,
 		baselineFiles,
 		func(name string) ([]byte, error) {
-			return os.ReadFile(filepath.Join(opts.schemaDir, name)) // #nosec G304 -- name comes from listSchemaFiles(opts.schemaDir).
+			// #nosec G304,G703 -- name comes from listSchemaFiles(opts.schemaDir) within the explicit schema directory.
+			return os.ReadFile(filepath.Join(opts.schemaDir, name))
 		},
 		func(name string) ([]byte, bool, error) {
 			return showAtRef(opts.repoRoot, baseRef, relSchemaDir+"/"+name)
@@ -149,13 +150,15 @@ func compareSchemaDirs(baseDir, currentDir, baselineLabel string, stdout, stderr
 		currentFiles,
 		baseFiles,
 		func(name string) ([]byte, error) {
-			return os.ReadFile(filepath.Join(currentDir, name)) // #nosec G304 -- name comes from listSchemaFiles(currentDir).
+			// #nosec G304,G703 -- name comes from listSchemaFiles(currentDir) within the explicit schema directory.
+			return os.ReadFile(filepath.Join(currentDir, name))
 		},
 		func(name string) ([]byte, bool, error) {
 			if !baseSet[name] {
 				return nil, false, nil
 			}
-			data, err := os.ReadFile(filepath.Join(baseDir, name)) // #nosec G304 -- name comes from listSchemaFiles(baseDir).
+			// #nosec G304,G703 -- name comes from listSchemaFiles(baseDir) within the explicit schema directory.
+			data, err := os.ReadFile(filepath.Join(baseDir, name))
 			if err != nil {
 				return nil, false, err
 			}

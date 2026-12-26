@@ -102,7 +102,7 @@ func TestCassetteSchemaMatchesGolden(t *testing.T) {
 					t.Logf("skipping read-only module cache golden %q (update in eshu-hq/eshu-sdk)", target.path)
 					return
 				}
-				if err := os.WriteFile(target.path, got, 0o644); err != nil { //nolint:gosec // committed schema artifact, world-readable by design
+				if err := os.WriteFile(target.path, got, 0o644); err != nil { //nolint:gosec // committed schema artifact, world-readable by design (#13348)
 					t.Fatalf("write golden %q: %v", target.path, err)
 				}
 				return

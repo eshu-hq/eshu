@@ -34,13 +34,13 @@ func initGoModRepo(t *testing.T, baseMod, headMod string) string {
 		}
 	}
 	runGit("init", "-q", "-b", "main")
-	if err := os.WriteFile(filepath.Join(goDir, "go.mod"), []byte(baseMod), 0o644); err != nil { //nolint:gosec // test fixture
+	if err := os.WriteFile(filepath.Join(goDir, "go.mod"), []byte(baseMod), 0o600); err != nil {
 		t.Fatalf("WriteFile base go.mod: %v", err)
 	}
 	runGit("add", "-A")
 	runGit("commit", "-q", "-m", "base")
 	runGit("checkout", "-q", "-b", "feature")
-	if err := os.WriteFile(filepath.Join(goDir, "go.mod"), []byte(headMod), 0o644); err != nil { //nolint:gosec // test fixture
+	if err := os.WriteFile(filepath.Join(goDir, "go.mod"), []byte(headMod), 0o600); err != nil {
 		t.Fatalf("WriteFile head go.mod: %v", err)
 	}
 	return dir
@@ -52,7 +52,7 @@ func writeSchemaFile(t *testing.T, modDir, name, contents string) {
 	if err := os.MkdirAll(schemaDir, 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(schemaDir, name), []byte(contents), 0o644); err != nil { //nolint:gosec // test fixture
+	if err := os.WriteFile(filepath.Join(schemaDir, name), []byte(contents), 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
 }
@@ -61,7 +61,7 @@ func TestRunBaseSchemaDirMode(t *testing.T) {
 	t.Parallel()
 	baseDir := t.TempDir()
 	headDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(baseDir, "aws_resource.v1.schema.json"), []byte(baselineSchema), 0o644); err != nil { //nolint:gosec // test fixture
+	if err := os.WriteFile(filepath.Join(baseDir, "aws_resource.v1.schema.json"), []byte(baselineSchema), 0o600); err != nil {
 		t.Fatalf("WriteFile base: %v", err)
 	}
 	additive := strings.Replace(
@@ -70,7 +70,7 @@ func TestRunBaseSchemaDirMode(t *testing.T) {
 		`"name": {"type": "string"},"extra": {"type": "string"},`,
 		1,
 	)
-	if err := os.WriteFile(filepath.Join(headDir, "aws_resource.v1.schema.json"), []byte(additive), 0o644); err != nil { //nolint:gosec // test fixture
+	if err := os.WriteFile(filepath.Join(headDir, "aws_resource.v1.schema.json"), []byte(additive), 0o600); err != nil {
 		t.Fatalf("WriteFile head: %v", err)
 	}
 
