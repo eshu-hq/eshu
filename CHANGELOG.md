@@ -58,15 +58,15 @@ Commit-level pre-release engineering history remains in `git log`.
   read-only tools. The currently pinned Compose image
   (`ghcr.io/eshu-hq/eshu-mcp:0.2.18`) serves 180 tools over HTTP+SSE
   (`GET /sse` and `POST /mcp/message`) with the 2-tool router (`find_tool`,
-  `call_tool`). `eshu-mcp` `main` (shipping in the next release) expands the
-  registry to 228 tools (all 228 advertised by default, or 224 when opt-in
-  `ESHU_MCP_QUERY_PROFILE=production` is set to hide 4 experimental
+  `call_tool`). Shipped `eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`)
+  expands the registry to 228 tools (all 228 advertised by default, or 224 when
+  opt-in `ESHU_MCP_QUERY_PROFILE=production` is set to hide 4 experimental
   code-divergence tools), adds Streamable HTTP (`POST /mcp`, `DELETE /mcp`),
   and adds `batch_call_tools` to the router.
 - **Router surface and single-copy `structured` shape.** The default MCP tool
   surface is `full`; setting `ESHU_MCP_TOOL_SURFACE=router` advertises the
   compact router (`find_tool` and `call_tool` in `v0.2.18`, plus
-  `batch_call_tools` on `eshu-mcp` `main`), and `core_router` pairs it with 10
+  `batch_call_tools` in `v0.3.0`), and `core_router` pairs it with 10
   high-traffic core tools. Clients such as Claude Code and Codex can opt into
   `ESHU_MCP_RESULT_SHAPE=structured` (or `?shape=structured`) to avoid
   duplicating payloads in context.

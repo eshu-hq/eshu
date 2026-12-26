@@ -33,7 +33,7 @@ gate says so.
 | Versioned collector-to-reducer contracts | Closed | [#4566](https://github.com/eshu-hq/eshu/issues/4566) | Contracted fact shapes, generated reference families, and drift gates give docs and reducers a shared source of truth. |
 | Human-first docs architecture | Active | [#4593](https://github.com/eshu-hq/eshu/issues/4593) | The docs now route readers through Get Started, Tutorials, How-to Guides, Concepts, Reference, and Operate without removing the proof corpus. |
 | Generated reference and docs checks | Active | [#4593](https://github.com/eshu-hq/eshu/issues/4593) | OpenAPI, MCP, environment, catalog, and prose checks keep public docs tied to repo truth. |
-| First successful run path | Active | [#4592](https://github.com/eshu-hq/eshu/issues/4592) | [First Successful Run](getting-started/first-successful-run.md), [Start Here](start-here.md), and the tutorial set give evaluators a concrete first path. |
+| First successful run path | Active | [#4592](https://github.com/eshu-hq/eshu/issues/4592) | Zero-credential demo (`eshu demo up`) and `eshu first-run` are shipped in `eshu-cli v0.2.3+` + `eshu-deploy`, paired with [Demo Mode](getting-started/demo-mode.md), [First Successful Run](getting-started/first-successful-run.md), and [Start Here](start-here.md). |
 
 ## Next
 
@@ -43,10 +43,10 @@ described as complete.
 
 | Workstream | Planned outcome | Gate before calling it done |
 | --- | --- | --- |
-| First-run experience | A zero-credential path that gets a new user from install to one useful answer. | [#4592](https://github.com/eshu-hq/eshu/issues/4592) closes with local proof, UI/API agreement, and docs that match the shipped flow. |
+| First-run onboarding expansion | Broader UI/API onboarding proof and hosted-stack parity building on the shipped `eshu demo up` and `eshu first-run` flows (`eshu-cli v0.2.3+` + `eshu-deploy`). | [#4592](https://github.com/eshu-hq/eshu/issues/4592) closes with end-to-end UI/API agreement and hosted parity proof. |
 | Ifa conformance platform | One conformance surface for docs, contracts, fixtures, and CI evidence. | [#4389](https://github.com/eshu-hq/eshu/issues/4389) closes with reproducible gates instead of one-off proof notes. |
 | Docs restructure completion | The public docs become the default adoption route while maintainer/proof material remains searchable. | [#4593](https://github.com/eshu-hq/eshu/issues/4593) closes after every child issue is merged and the strict docs build stays green. |
-| Stable release train | A stable `v0.0.3` tag that reflects the same runtime behavior in local, Compose, and Kubernetes paths. | Runtime parity, full E2E proof, query truth, collector readiness, deployment safety, and performance evidence all agree. |
+| `0.x` stabilization beyond `v0.1.0` | Consistent runtime parity across local, Compose, and Kubernetes deployments following core `v0.1.0`. | Runtime parity, full E2E proof, query truth, collector readiness, deployment safety, and performance evidence all agree. |
 
 ## Later
 
@@ -57,7 +57,7 @@ committed behavior until its issue or gate moves forward.
 | --- | --- | --- |
 | Broader conformance automation | Ifa has a stable contract for docs, generated reference, fixtures, and product claims. | The project needs one repeatable proof path before adding more surfaces. |
 | Additional generated reference families | Their source contracts have stable schemas and local drift gates. | Generated docs should only become canonical when stale output fails a gate. |
-| Expanded demo and hosted onboarding | First-run and hosted setup have matching API, UI, and operator proof. | The beginner path should not depend on private infrastructure or unpublished delivery assumptions. |
+| Multi-team hosted onboarding and additional demo scenarios | Hosted onboarding workflows and additional synthetic scenarios beyond the shipped `eshu demo up` and `eshu first-run` flows have matching API, UI, and operator proof. | Expanded hosted onboarding should not depend on private infrastructure or unpublished delivery assumptions. |
 | Promotion of gated cloud posture surfaces | Each collector proves source facts, reducer output, API/MCP readback, retries, and telemetry together. | A closed implementation issue does not automatically mean production readiness. |
 
 ## How The Work Fits Together
@@ -77,12 +77,14 @@ The adoption path is deliberately ordered:
 5. **Ifa closes the loop.** Conformance gates turn those docs, contracts, and
    examples into repeatable proof rather than screenshots or release notes.
 
-## Stable Release Gates
+## Release Stability Gates
 
-`v0.0.3-pre-release-*` remains the active public train. A stable `v0.0.3`
-release should only happen after these gates agree:
+Core `v0.1.0` is Eshu's first `0.1.x` release, and the project remains on `0.x`
+lines while satellite extraction and proof gates converge. Pin release tags and
+read the release notes before upgrading. Moving beyond `0.x` to a `1.0`
+stability commitment requires these gates to agree:
 
-| Gate | What must be true before stable v0.0.3 |
+| Gate | What must be true before a 1.0 stability commitment |
 | --- | --- |
 | Runtime parity | Docker Compose and Kubernetes use the same service contracts for API, MCP, ingester, reducer, workflow coordinator, claim-driven collectors, bootstrap, Postgres, and Neo4j (the canonical deployment graph backend per decision #7331). |
 | Full E2E proof | A clean-volume run and a preserved-volume restart complete without dead letters, stale terminal state, or hidden recovery work. |

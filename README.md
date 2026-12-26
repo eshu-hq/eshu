@@ -22,6 +22,15 @@ New here? Read the [Glossary](docs/public/glossary.md) (8 words get you
 started) or [Eshu for engineering leaders](docs/public/for-leaders.md), a
 5-minute tour that needs no install. Website: [geteshu.com](https://geteshu.com).
 
+```mermaid
+flowchart LR
+  Code["Code & IaC\n(Git, Terraform, K8s, Helm)"] -->|"read-only facts"| Eshu["Eshu Context Graph\n(Postgres + Neo4j + eshu-api + eshu-mcp)"]
+  Cloud["Cloud & Supply Chain\n(AWS, OCI, SBOMs, packages)"] -->|"read-only facts"| Eshu
+  Ops["Docs, Advisories & Incidents\n(Jira, PagerDuty, OSV, NVD)"] -->|"read-only facts"| Eshu
+  Eshu <-->|"queries & cited answers"| Eng["Engineers\n(Console, CLI, HTTP API)"]
+  Eshu <-->|"MCP tool calls & truth envelopes"| AI["AI Assistants\n(Claude, Codex, Cursor, VS Code)"]
+```
+
 ## How Eshu Differs
 
 | If you already use... | ...you get | Eshu adds |
@@ -41,9 +50,11 @@ or layers.
 
 ## See It
 
-**How the pieces fit.** Sources feed intake and optional collectors. Facts land
-in Postgres, the reducer links them into the Neo4j graph, and `eshu-api` reads
-both stores directly to serve the Console, `eshu-mcp`, and `eshu-cli`.
+**How the pieces fit.** Sources feed intake and optional collectors, committing
+versioned facts into Postgres. The ingester's embedded projector writes
+source-local canonical nodes behind the shared Cypher seam, the reducer links
+cross-source evidence into the Neo4j graph, and `eshu-api` reads both stores
+directly to serve the Console, `eshu-mcp`, and `eshu-cli`.
 
 ![Eshu architecture: your systems feed intake services, eshu-workflow, and 20 read-only collectors (19 optional + 1 experimental). They emit facts into Postgres. The reducer links evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](docs/public/assets/eshu-architecture.svg)
 
@@ -67,11 +78,21 @@ ask in plain English and shows where each answer came from.
 
 *Console demo mode with built-in demo fixtures. No real workspace data.*
 
-*Demo mode currently shows illustrative org-scale hero numbers (128 repos / 64 services) alongside its 6-repo local fixture sidebar; alignment is tracked in [eshu-hq/eshu#13291](https://github.com/eshu-hq/eshu/issues/13291).*
-
 ### Truth Labels
 
-Every answer carries one of five labels, so you know how much to trust it.
+Every answer carries one of five labels, so you know how much to trust it. When
+required evidence is missing or the active profile cannot answer accurately,
+Eshu refuses instead of guessing.
+
+```mermaid
+flowchart LR
+  Q["Question via API, MCP, or CLI"] --> Check{"Active profile has authoritative evidence?"}
+  Check -->|"Direct graph fact"| Exact["exact\n(trust as stated)"]
+  Check -->|"Linked indexed evidence"| Derived["derived\n(cite and verify)"]
+  Check -->|"Hit work budget"| Partial["partial\n(prefix + resume cursor)"]
+  Check -->|"Exploratory lead only"| Fallback["fallback\n(verify before acting)"]
+  Check -->|"Missing required data"| Unsupported["unsupported\n(refused, never guessed)"]
+```
 
 | Label | What it means | What to do with it |
 | --- | --- | --- |
@@ -107,24 +128,52 @@ not a replacement for end-to-end fixture and replay verification.
 ## Quickstart
 
 > [!WARNING]
-> Every path below is for local development and evaluation. The default
+> Every local path below is for development and evaluation. The default
 > Compose stack publishes ports on all interfaces with placeholder passwords
 > and a publicly known encryption key. Don't run it on a shared or untrusted
 > network. For a shared service, use Helm from
 > [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 
-### Recommended: run the stack with Docker Compose
+```mermaid
+flowchart LR
+  Step1["1. Try the demo\n(eshu demo up, zero credentials)"] --> Step2["2. Connect your stack\n(Docker Compose or Helm)"]
+  Step2 --> Step3["3. Wire AI assistants\n(eshu mcp setup)"]
+```
 
-You need Docker with Compose v2, `git`, enough Docker memory for about ten
-containers (see [Sizing](docs/public/operate/sizing.md)), and two checkouts:
-`eshu-deploy` holds the Compose files and `eshu` holds the `Dockerfile` the
-images build from. The first build compiles from source and takes several
-minutes.
+### Start with the zero-credential demo
+
+Want a live, truth-labeled answer in minutes with no provider credentials?
+Install the standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli)
+binary (`v0.2.3+`), clone `eshu` and `eshu-deploy`, and launch the synthetic
+demo organization:
 
 ```bash
+curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.sh \
+  | ESHU_VERSION=v0.2.3 sh
+export PATH="$HOME/.local/bin:$PATH"
+
 git clone https://github.com/eshu-hq/eshu.git
 git clone https://github.com/eshu-hq/eshu-deploy.git
+export ESHU_REPO_ROOT="$PWD/eshu"
 
+cd eshu-deploy
+eshu demo up
+```
+
+`eshu demo up` boots `compose/docker-compose.demo.yaml` under its own Compose
+project (`eshu-demo`), waits until indexing and reducer queues drain, and
+prints your first truth-labeled answer. Clean everything up (containers,
+volumes, and networks) with `eshu demo down`. See
+[Demo mode](docs/public/getting-started/demo-mode.md).
+
+### Run on your own repositories (Docker Compose)
+
+You need Docker with Compose v2, `git`, enough Docker memory for about ten
+containers (see [Sizing](docs/public/operate/sizing.md)), and the `eshu` plus
+`eshu-deploy` checkouts above. The first build compiles from source and takes
+several minutes.
+
+```bash
 export ESHU_REPO_ROOT="$PWD/eshu"                     # where the Dockerfile lives
 export ESHU_FILESYSTEM_HOST_ROOT="$HOME/src/my-repos"  # absolute path; each repo needs a .git directory
 export ESHU_API_KEY="$(openssl rand -hex 24)"          # shared key for the API and MCP
@@ -133,15 +182,18 @@ cd eshu-deploy
 docker compose -f compose/docker-compose.yaml up -d --build
 curl -fsS http://localhost:8080/health    # HTTP API
 curl -fsS http://localhost:8081/healthz   # MCP server
+eshu first-run                            # confirm readiness and run your first bounded query
 ```
 
 The HTTP API listens on port `8080` and the MCP server on port `8081`. A healthy
-process doesn't mean indexing is done: follow
+process doesn't mean indexing is done: run `eshu first-run` or follow
 [First successful run](docs/public/getting-started/first-successful-run.md) to
 confirm the index finished and the reducer queue drained. The default stack
 uses a local development graph store. To run against Neo4j, the supported
 deployed backend, use `compose/docker-compose.neo4j.yml` as described in the
 [eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md).
+For shared Kubernetes deployments, see the
+[Helm quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md).
 
 ### Connect your AI assistant
 
@@ -348,11 +400,14 @@ notes before upgrading.
 ## How It Works
 
 Parsers and collectors read your repositories, docs, infrastructure, images,
-packages, and runtime signals. They write versioned facts into Postgres and
-never write the graph directly. The reducer claims queued work, links the
-evidence, and writes the Neo4j graph plus Postgres read models. `eshu-api`
-reads both stores directly, and the Console, `eshu-mcp`, and `eshu-cli` all
-reach your data through it, so every surface returns the same answer.
+packages, and runtime signals, committing versioned facts into Postgres. Hosted
+collectors and webhooks never write the graph directly. Behind the shared
+Cypher seam, the ingester's embedded projector (or standalone `eshu-projector`)
+writes source-local canonical nodes, and the reducer (`eshu-reducer`) claims
+queued work to materialize cross-source correlations, shared edges, replay,
+repair, and Postgres read models. `eshu-api` reads both stores directly, and
+the Console, `eshu-mcp`, and `eshu-cli` all reach your data through it, so
+every surface returns the same answer.
 
 Read [How Eshu works](docs/public/concepts/how-it-works.md),
 [Architecture](docs/public/architecture.md) (including what runs where), and

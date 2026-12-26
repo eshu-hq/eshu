@@ -23,15 +23,9 @@ or back as a derived fact that another correlation reads.
 ```mermaid
 flowchart LR
   subgraph C["Collectors"]
-    GIT["Git repositories"]
-    VULN["Vulnerability sources"]
-    REG["Registries and SBOMs"]
-    ALERT["Security alerts"]
-    CLOUD["AWS, GCP, Azure"]
-    TF["Terraform state"]
-    K8S["Kubernetes clusters"]
-    CI["CI/CD runs"]
-    INC["Incidents, docs, observability"]
+    SRC["Code, packages, and registries\n(Git, OCI, SBOMs, packages)"]
+    INFRA["Cloud, IaC, and runtime\n(AWS/GCP/Azure, Terraform, K8s, CI/CD)"]
+    OPS["Alerts, incidents, and docs\n(Advisories, alerts, Jira, PagerDuty, observability)"]
   end
   FACTS[("Facts in Postgres\none snapshot per scope")]
   subgraph R["Correlation groups"]
@@ -42,15 +36,9 @@ flowchart LR
   end
   OUT["Graph, read tables,\nAPI and MCP answers"]
 
-  GIT --> FACTS
-  VULN --> FACTS
-  REG --> FACTS
-  ALERT --> FACTS
-  CLOUD --> FACTS
-  TF --> FACTS
-  K8S --> FACTS
-  CI --> FACTS
-  INC --> FACTS
+  SRC --> FACTS
+  INFRA --> FACTS
+  OPS --> FACTS
 
   FACTS --> RC
   FACTS --> RS
