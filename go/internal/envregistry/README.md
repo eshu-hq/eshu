@@ -19,9 +19,9 @@ supported core-platform variables once and powers:
 
 The registry covers the **core platform** subsystems (`postgres`, `graph`,
 `runtime`, `api`, `mcp`, `reducer`, `projector`, `coordinator`, `semantic`,
-`component`) declared in `entries.go`, and the **hosted-collector** production
-configuration declared in `entries_collectors.go` (one `collector-*` subsystem
-per collector). Container-registry credential variables (`ESHU_*_OCI_*`,
+`component`) declared in `entries.go` and `entries_ingestion.go`, and the
+**hosted-collector** production configuration declared in
+`entries_collectors.go` (one `collector-*` subsystem per collector). Container-registry credential variables (`ESHU_*_OCI_*`,
 `ESHU_*_PACKAGE_*`) are integration-test gating read only from `_test.go` and are
 out of scope.
 
@@ -59,7 +59,8 @@ cover.
 
 ## Maintaining the registry
 
-1. Add or change an `Entry` in `entries.go`. If the variable lives in a new
+1. Add or change an `Entry` in `entries.go` (or `entries_ingestion.go` /
+   `entries_collectors.go`). If the variable lives in a new
    split config file, add that file to `coreScanFiles` so the coverage test
    protects it.
 2. Regenerate the reference doc:

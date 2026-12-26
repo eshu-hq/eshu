@@ -159,6 +159,35 @@ func TestEnvironmentTruthUsesReferenceDocs(t *testing.T) {
 	}
 }
 
+func TestEnvironmentTruthReadsGeneratedEnvRegistryPages(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	registryDir := filepath.Join(dir, "docs", "public", "reference", "env-registry")
+	if err := os.MkdirAll(registryDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll() error = %v, want nil", err)
+	}
+	if err := os.WriteFile(
+		filepath.Join(registryDir, "collectors-platform.md"),
+		[]byte("| `ESHU_GENERATED_REGISTRY_TEST_ENV` | `int` | `1` | verifier fixture |\n"),
+		0o600,
+	); err != nil {
+		t.Fatalf("WriteFile(collectors-platform.md) error = %v, want nil", err)
+	}
+	pageDir := filepath.Join(dir, "docs", "public", "run-locally")
+	if err := os.MkdirAll(pageDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll(run-locally) error = %v, want nil", err)
+	}
+	pagePath := filepath.Join(pageDir, "docker-compose.md")
+	if err := os.WriteFile(pagePath, []byte("Use `ESHU_GENERATED_REGISTRY_TEST_ENV`.\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile(docker-compose.md) error = %v, want nil", err)
+	}
+
+	if !containsEnvTruth(pagePath, "ESHU_GENERATED_REGISTRY_TEST_ENV") {
+		t.Fatalf("EnvironmentTruth() did not read docs/public/reference/env-registry/*.md")
+	}
+}
+
 func containsEnvTruth(path string, want string) bool {
 	for _, name := range EnvironmentTruth(path) {
 		if name == want {

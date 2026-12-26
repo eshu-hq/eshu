@@ -28,7 +28,6 @@ theme:
 not_in_nav: |
   /reference/local-testing.md
   /reference/local-testing/golden-corpus-gate.md
-  /reference/environment-*.md
   /languages/*.md
 
 nav:

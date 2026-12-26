@@ -35,6 +35,19 @@ var coreScanFiles = []string{
 	"cmd/ingester/files_group_probe.go",
 	"internal/collector/repo/git/selection_pinned_refs.go",
 	"internal/storage/postgres/wake/channels.go",
+	"internal/component/provenance.go",
+	"internal/content/writer_config.go",
+	"internal/storage/postgres/content_writer_batch.go",
+	"internal/storage/postgres/backfill/pool.go",
+	"cmd/webhook-intake/config.go",
+	"internal/collector/repo/git/webhook_trigger_handoff_config.go",
+	"internal/collector/repo/git/selection_sharding.go",
+	"cmd/bootstrap-index/bootstrap_collector_commit.go",
+	"cmd/bootstrap-index/bootstrap_pipeline.go",
+	"cmd/bootstrap-index/nornicdb_wiring.go",
+	"cmd/bootstrap-index/nornicdb_entity_phase_concurrency.go",
+	"cmd/projector/nornicdb_wiring.go",
+	"internal/cli/graphinstall/source.go",
 }
 
 var esuVarPattern = regexp.MustCompile(`ESHU_[A-Z0-9_]+`)
