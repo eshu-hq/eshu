@@ -28,14 +28,12 @@ the reported delta cannot be fabricated.
 - Ground truth: `tests/fixtures/product_truth/expected/dead_iac.json` — 18
   per-artifact assertions of expected reachability.
 
-## How to run
+## How to run (historical)
 
-```bash
-cd go
-go run ./cmd/proof-of-value
-go run ./cmd/proof-of-value --out ../docs/internal/gates/proofofvalue-evidence/issue-3497-dead-iac-v1.json
-go test ./internal/proofofvalue ./cmd/proof-of-value -count=1
-```
+The standalone proof-of-value CLI (cmd/proof-of-value) and package
+(internal/proofofvalue) have been retired; the recorded measurement artifact
+remains checked in at
+`docs/internal/gates/proofofvalue-evidence/issue-3497-dead-iac-v1.json`.
 
 ## How to read the scorecard
 
@@ -73,30 +71,27 @@ unused — so the baseline is faithful, not a strawman.
 Note: the baseline excludes each artifact's own definition from its reference
 search. For Compose services, whose analyzer artifact path is synthetic, the
 declaring `compose.yaml` is excluded explicitly so a service's own YAML key is
-never counted as a self-reference (regression-tested in
-`internal/proofofvalue`). The remaining `orphan-cache` "used" verdict is the
+never counted as a self-reference (regression-tested in the retired
+internal/proofofvalue package). The remaining `orphan-cache` "used" verdict is the
 genuine Terraform/Compose name collision above, not a self-reference.
 
 ## Honesty boundary
 
 The harness reports misses, not just hits. The scorer has no bias toward Eshu;
-if Eshu answered worse, the delta would go negative (covered by
-`internal/proofofvalue` tests). The package test
-`TestHarnessProvesEshuOutperformsBaselineOnRealCorpus` runs the full comparison
-over the real corpus in CI and fails if the delta is not positive.
+if Eshu answered worse, the delta would go negative (covered by the retired
+internal/proofofvalue tests). The historical package test
+TestHarnessProvesEshuOutperformsBaselineOnRealCorpus ran the full comparison
+over the real corpus and failed if the delta was not positive.
 
 ## Performance and observability
 
-The harness is an offline scoring and aggregation tool. It runs over a small
-static fixture corpus in `go test` / CI and touches no runtime hot path: there
-is no Cypher, no graph write, no queue, no worker, no lease, and no batching in
-`internal/proofofvalue` or `cmd/proof-of-value`. The Eshu strategy reuses the
+The harness was an offline scoring and aggregation tool. It ran over a small
+static fixture corpus and touched no runtime hot path: there
+was no Cypher, no graph write, no queue, no worker, no lease, and no batching in
+the retired internal/proofofvalue or cmd/proof-of-value packages. The Eshu strategy reused the
 existing `internal/iacreachability.Analyze` pure function unchanged.
 
 ## Extending
 
-The current harness covers IaC reachability. To extend it to call-graph or
-correlation answer quality, add a `BuildRun`-style adapter in
-`internal/proofofvalue` whose ground truth comes from a curated fixture truth
-file (for example `tests/fixtures/product_truth/expected/graph_analysis.json`),
-and wire a new mode into `cmd/proof-of-value`.
+The historical harness covered IaC reachability against curated fixture truth
+files (for example `tests/fixtures/product_truth/expected/graph_analysis.json`).

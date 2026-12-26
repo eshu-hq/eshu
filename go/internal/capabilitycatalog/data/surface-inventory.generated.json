@@ -2934,11 +2934,6 @@
     },
     {
       "category": "command",
-      "name": "proof-of-value",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
       "name": "read-api-latency-gate",
       "readiness": "implemented"
     },
@@ -2950,11 +2945,6 @@
     {
       "category": "command",
       "name": "replay-coverage-gate",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
-      "name": "search-bench",
       "readiness": "implemented"
     },
     {

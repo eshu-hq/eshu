@@ -16,7 +16,7 @@ require_in_region "live corpus gate installs ripgrep before B-7" "${workflow}" \
 	'/^  corpus-gate:$/,/^      - name: Run B-7 golden corpus gate$/' \
 	'run: scripts/ci/install-apt-packages.sh ripgrep'
 require_in_region "the pre-pr golden-corpus selector must match the Ask engine" "${prepr}" \
-	'/run_or_defer golden-corpus/,/run_or_defer replay-tier/' 'demospec|ask|askwiring|answerguardrail|answernarration'
+	'/run_or_defer golden-corpus/,/run_or_defer replay-tier/' 'demospec|ask|askwiring'
 require_in_region "the pre-pr golden-corpus selector must match the Ask mock provider" "${prepr}" \
 	'/run_or_defer golden-corpus/,/run_or_defer replay-tier/' 'mock-openai-compatible'
 filesystem_direct_exports="$(rg --count '^[[:space:]]*export ESHU_FILESYSTEM_DIRECT=' "${script}" || true)"

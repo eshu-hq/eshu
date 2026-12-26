@@ -4,7 +4,7 @@ Link-prediction candidates are diagnostic relationship suggestions. They are not
 canonical Eshu relationships, resolver output, graph edges, or API/MCP response
 contracts.
 
-The contract lives in `go/internal/linkcandidates`. It gives issue #420 a
+The contract lived in the retired go/internal/linkcandidates package. It gave issue #420 a
 bounded internal proof path before live NornicDB link-prediction procedures,
 query surfaces, reducers, or telemetry exporters use candidate suggestions.
 
@@ -66,8 +66,8 @@ records or logs where bounded drilldown is appropriate.
 
 ## Evaluation Gate
 
-Issue #420 evaluation uses `EvaluateCandidates` from
-`go/internal/linkcandidates`. The gate compares generated candidates with a
+Issue #420 evaluation used `EvaluateCandidates` from the retired
+go/internal/linkcandidates package. The gate compared generated candidates with a
 fixture-defined expected-gap set and keeps suppressed or ambiguous candidates
 visible in the counts. Empty expected-gap fixtures are invalid, and duplicate
 generated candidates for the same expected gap do not improve precision.
@@ -105,7 +105,7 @@ rollback, graph proof, query proof, and telemetry separately.
 Focused package gate:
 
 ```bash
-cd go && go test ./internal/linkcandidates ./internal/searchdocs -count=1
+cd go && go test ./internal/searchdocs -count=1
 ```
 
 Docs changes must also pass:

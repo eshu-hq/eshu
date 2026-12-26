@@ -14,7 +14,7 @@ does not read repositories, render templates, or write graph nodes.
 
 ```mermaid
 flowchart LR
-  A["Collector-indexed\nfile content"] --> B["AnalyzeContext / Analyze\n(analyzer.go, references.go, compose.go)"]
+  A["Collector-indexed\nfile content"] --> B["AnalyzeContext\n(analyzer.go, references.go, compose.go)"]
   B --> C["[]Row\nReachability + Finding"]
   C --> D["CleanupRows\noperator filter"]
   D --> E["Cleanup-truth handler\neshu-api"]
@@ -22,7 +22,7 @@ flowchart LR
 
 `AnalyzeContext` is called from `MaterializeIaCReachability` in
 `internal/storage/postgres` after pre-filtering candidate files with
-`RelevantFile`. `Analyze` delegates to `AnalyzeContext(context.Background(), ...)`.
+`RelevantFile`.
 `StreamAnalyzer` is used by the dead-IaC content fallback (moved to `eshu-api`)
 to classify batched file loads without retaining raw `File.Content` strings
 across batches.
@@ -31,7 +31,7 @@ across batches.
 
 ```mermaid
 flowchart TB
-  A["AnalyzeContext / Analyze\nfilesByRepo + Options"] --> B["discoverArtifacts\nterraform modules\nhelm charts\nansible roles\nkustomize overlays\ncompose services"]
+  A["AnalyzeContext\nfilesByRepo + Options"] --> B["discoverArtifacts\nterraform modules\nhelm charts\nansible roles\nkustomize overlays\ncompose services"]
   A --> C["buildReferenceIndex\nrecordTerraformReferences\nrecordHelmReferences\nrecordAnsibleReferences\nrecordKustomizeReferences\nrecordComposeReferences"]
   B --> D["artifact slice"]
   C --> E["referenceIndex\nused + ambiguous maps"]
@@ -79,8 +79,6 @@ rows and optionally `ReachabilityAmbiguous` rows, sorted by `ID`.
 - `AnalyzeContext(ctx, filesByRepo, opts)` — context-aware entry: discover
   artifacts and classify each by reachability, returning `ctx.Err()` on
   cancellation (`analyzer.go`)
-- `Analyze(filesByRepo, opts)` — convenience wrapper delegating to
-  `AnalyzeContext(context.Background(), filesByRepo, opts)` (`analyzer.go`)
 - `NewStreamAnalyzer(opts)` / `StreamAnalyzer` (`DiscoverPath`,
   `DiscoverComposeFile`, `AddFile`, `Finalize`) and `IsComposePath(relativePath)`
   — incremental batch analyzer producing identical `[]Row` to `AnalyzeContext`
@@ -146,7 +144,7 @@ in `internal/storage/postgres` own call-site instrumentation.
   cover the new file extensions. Add a constant to the `Families` map key
   documentation.
 - **Adjust family scope** → pass a non-nil `Options.Families` map to
-  `Analyze` to restrict processing to a subset of families. The `familyEnabled`
+  `AnalyzeContext` to restrict processing to a subset of families. The `familyEnabled`
   predicate gates all discovery and reference recording on this map.
 
 ## Gotchas / invariants
@@ -163,7 +161,7 @@ in `internal/storage/postgres` own call-site instrumentation.
   YAML paths are not indexed.
 - `Row.ID` is `family:repoID:path`. Two artifacts with the same family, repo,
   and path would collide; the `appendUniqueArtifact` deduplication prevents
-  this within a single `Analyze` call but does not prevent cross-call
+  this within a single `AnalyzeContext` call but does not prevent cross-call
   duplicates if the caller merges results.
 
 ## Related docs

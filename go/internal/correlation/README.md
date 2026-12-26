@@ -79,6 +79,4 @@ reducer status surfaces, structured logs) around the summary they receive.
 - `go/internal/correlation/rules/README.md` — rule-pack schema and first-party packs
 - `go/internal/correlation/engine/README.md` — evaluation entry point
 - `go/internal/correlation/admission/README.md` — confidence and structural gate
-- `go/internal/correlation/explain/README.md` — stable text rendering
-- ADR: `docs/public/reference/relationship-mapping.md`
 - ADR: `docs/public/reference/relationship-mapping.md`

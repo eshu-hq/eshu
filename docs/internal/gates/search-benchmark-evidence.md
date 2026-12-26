@@ -376,8 +376,8 @@ backend performance claim.
 ## Live Benchmark Executor
 
 `go/internal/searchbench` is pure: it owns the evidence, suite, and scoring
-contracts and performs no I/O. The live execution layer is
-`go/internal/searchbenchrun`, which turns a backend adapter and a query suite
+contracts and performs no I/O. The live execution layer lived in the retired
+go/internal/searchbenchrun package, which turned a backend adapter and a query suite
 into a measured, validated evidence record.
 
 `searchbenchrun.RunSuite` drives a `searchretrieval.Backend` across every query
@@ -411,7 +411,7 @@ backend wired to real stores. The executor is the harness that produces that
 record; it does not lower the requirement for measured runs before any runtime
 search change.
 
-The operator entrypoint `go/cmd/search-bench` runs the comparison over a live
+The historical operator entrypoint go/cmd/search-bench (retired) ran the comparison over a live
 Eshu content corpus and emits real latency and corpus-shape numbers. When a
 validated `searchbench.QuerySuite` JSON is supplied with `--suite`, it also runs
 cap sweeps over the same live corpus and reports measured indexed-document
@@ -437,7 +437,7 @@ slower, less diagnosable, or dependent on successful search index rebuild.
 Focused package gate:
 
 ```bash
-cd go && go test ./internal/searchbench ./internal/searchbenchrun ./internal/searchdocs ./internal/searchnornicdb -count=1
+cd go && go test ./internal/searchbench ./internal/searchdocs -count=1
 ```
 
 Docs changes must also pass:

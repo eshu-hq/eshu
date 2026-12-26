@@ -138,7 +138,7 @@ baseline and the semantic or hybrid candidate.
 
 ## Graph-Neighborhood Reranking
 
-Reranking (`internal/searchrerank`) is an opt-in stage that reorders the
+Reranking (historically prototyped in retired internal/searchrerank) is an opt-in stage that reorders the
 already-retrieved, in-scope results around code-to-cloud graph anchors. It is
 admitted under the same truth boundary as retrieval: it is a permutation of the
 retrieved set that never creates, removes, or relabels a result, and it derives
@@ -193,8 +193,7 @@ Docs-only changes to this contract run:
 uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
   mkdocs build --strict --clean --config-file docs/mkdocs.yml
 go test ./internal/searchretrieval ./internal/searchdocs ./internal/searchbench \
-  ./internal/searchnornicdb ./internal/searchpostgres ./internal/searchhybrid \
-  ./internal/searchrerank \
+  ./internal/searchhybrid \
   -count=1
 git diff --check
 ```

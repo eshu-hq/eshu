@@ -47,8 +47,8 @@ config dump actually carries, such as `DB_PASSWORD:` and `POSTGRES_PASSWORD:`.
 The password rule reads the assigned value, not just the key, so an answer that
 describes a schema (`password: string`) or counts resources
 (`random_password: 3 resources`) is not withheld. The screen is best-effort by
-design and `go/internal/answerguardrail/README.md` lists what it deliberately
-misses; treat a passing scorecard as screened, not as certified.
+design and intentionally leaves non-literal obfuscated secrets out of scope;
+treat a passing scorecard as screened, not as certified.
 
 A `publish_safety` failure names the field it found the value in — for example
 `unsafe publishable evidence in api result answer_summary`, or `unsafe run

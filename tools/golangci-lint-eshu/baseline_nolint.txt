@@ -10,8 +10,6 @@
 # construction. See tools/golangci-lint-eshu/README.md, 'Ratchet semantics'.
 # Regenerate: ESHU_UPDATE_BASELINES=1 go test -run TestUpdateBaselines
 # -count=1 . (in tools/golangci-lint-eshu).
-cmd/fact-kind-registry/evidence.go collectReducerAliases/func#1:nilerr:c17d04693eef
-cmd/fact-kind-registry/evidence.go loadKindSymbols/func#1:nilerr:c17d04693eef
 cmd/fact-kind-registry/main_test.go writeTestFile:gosec:b74ea40be4f3
 cmd/fact-kind-registry/render_contract.go applyOutputs/func#1:nilerr:c17d04693eef
 cmd/fact-kind-registry/validate_contract.go validationContext.treeEvidence/func#1:nilerr:c17d04693eef
@@ -19,16 +17,6 @@ cmd/factschema-diff/main_test.go TestRunDetectsBreakAgainstExplicitBaseRef:gosec
 cmd/factschema-diff/main_test.go TestRunPassesWhenNoBaselineCounterpartExists:gosec:9576e2efc6ab
 cmd/factschema-diff/main_test.go TestRunResolvesMergeBaseDefault:gosec:412904852b39
 cmd/factschema-diff/main_test.go gitInit:gosec:b79e0971a79d
-cmd/mock-github/server_test.go TestMockGitHubAuthorizePreservesState:noctx:968c40c992a6
-cmd/mock-github/server_test.go TestMockGitHubAuthorizeRequiresRedirectURI:noctx:62ad8024d354
-cmd/mock-github/server_test.go TestMockGitHubOrgMembershipPaginationStopsAfterOnePage:noctx:eace83788b43
-cmd/mock-github/server_test.go TestMockGitHubRootProbeSucceedsUnauthenticated:noctx:dfa13fd43027
-cmd/mock-github/server_test.go TestMockGitHubTokenCodeIsOneTimeUse:noctx:4a469d39647f
-cmd/mock-github/server_test.go TestMockGitHubTokenCodeIsOneTimeUse:noctx:c41845b0e46c
-cmd/mock-github/server_test.go TestMockGitHubTokenExchangeReturnsErrorFieldForUnknownCode:noctx:80614405a0a0
-cmd/mock-github/server_test.go TestMockGitHubUserEndpointsRequireBearerToken:noctx:77cc171b41ed
-cmd/mock-github/server_test.go followAuthorizeRedirectForCode:noctx:968c40c992a6
-cmd/mock-github/server_test.go mintTestAccessToken:noctx:24855f5543ad
 cmd/mock-oidc-idp/server_access_token_test.go TestMockOIDCIDPTokenRejectsJWTMintWithoutAudience:noctx:3922368904a3
 cmd/mock-oidc-idp/server_access_token_test.go TestMockOIDCIDPTokenRejectsJWTMintWithoutAudience:noctx:af774e0d157c
 cmd/mock-oidc-idp/server_access_token_test.go exchangeForToken:noctx:3922368904a3
@@ -44,11 +32,6 @@ cmd/mock-oidc-idp/server_test.go TestMockOIDCIDPTokenRejectsRedirectURIMismatch:
 cmd/mock-oidc-idp/server_test.go TestMockOIDCIDPTokenRejectsRedirectURIMismatch:noctx:ecd90d057319
 cmd/mock-oidc-idp/server_test.go TestMockOIDCIDPTokenRejectsUnknownCode:noctx:728654369e2e
 cmd/mock-oidc-idp/server_test.go authorizeAndExtractCode:noctx:968c40c992a6
-cmd/mock-saml-idp/server_test.go TestMockSAMLRejectsMalformedRequests/func#2:noctx:b633ccc95203
-cmd/mock-saml-idp/server_test.go TestMockSAMLRejectsMalformedRequests/func#2:noctx:d6c48b8a2034
-cmd/mock-saml-idp/server_test.go driveLoginToResponse:noctx:1d06c51bbf30
-cmd/mock-saml-idp/server_test.go driveLoginToResponse:noctx:c172bc691b7c
-cmd/mock-saml-idp/server_test.go fetchMetadata:noctx:4b3c249635d0
 cmd/payload-usage-manifest/main_test.go breakSchemaField:gosec:84f8ae84aaaf
 cmd/payload-usage-manifest/main_test.go copySchemaDir:gosec:0cc78b26bdfd
 internal/boundedset/dedupe_sort_cap_test.go TestDedupeSortCapIsOrderInvariantAcrossShuffles:gosec:f2b22302c1cf
@@ -77,7 +60,6 @@ internal/cli/component/schemaversions.go runComponentSchemaVersionList:wrapcheck
 internal/cli/component/write.go writeJSON:wrapcheck:334bafc03f6b
 internal/cli/component/write.go writef:wrapcheck:41ee13051f70
 internal/cli/config/env.go SetValue:wrapcheck:41ee13051f70
-internal/cli/config/env.go write:wrapcheck:167f6c6273bd
 internal/cli/docs/inventory.go readBoundedDocument:wrapcheck:d1afbc3de1e3
 internal/cli/docs/inventory.go readBoundedDocument:wrapcheck:d1afbc3de1e3#2
 internal/cli/docs/inventory.go readBoundedDocument:wrapcheck:d1afbc3de1e3#3
@@ -107,7 +89,6 @@ internal/devcmd/ci-gates/bash_resolver_test.go TestGateSubprocessEnvWithSteersFa
 internal/devcmd/ci-gates/bash_resolver_test.go TestGateSubprocessEnvWithSteersFallback:gosec:72d59adf23d0
 internal/devcmd/ci-gates/main.go readPathsFrom:errcheck:f2ccb85ecea4
 internal/doctruth/verifier_terraform.go NormalizeTerraformAddressClaim:gocritic:e36326043258
-internal/exports/sarif.go <file>:filelength:e4a51c4f2f02
 internal/github/app/mint.go decodeToken:wrapcheck:a2568aaa35e7
 internal/github/app/mint.go sleepContext:wrapcheck:ce832eb4d5f0
 internal/graph/schema_test.go <file>:filelength:23da9b3ed9de
@@ -144,7 +125,6 @@ internal/reducer/sbomattest/sbom_attestation_attachment_component_test.go TestCo
 internal/reducer/workload_materialization_handler_test.go <file>:filelength:9d0694dcad30
 internal/relationships/confidence_calibration_corpus_test.go <file>:filelength:2b0377f1d513
 internal/replay/recorder/recorder_test.go TestRecordedCassetteMatchesGolden:gosec:5156fceee4b7
-internal/replay/schema/schema_test.go TestCassetteSchemaMatchesGolden/func#1:gosec:339cc8597886
 internal/runtime/compose_defaults_test.go TestRepositoryDocumentationStandardsAreEnforced:gocritic:c4a7e00918bb
 internal/storage/cypher/edge/materialized/single_type_families.go <file>:filelength:5570f5d6f762
 internal/storage/cypher/edge/writer/iam_can_perform_test.go TestIAMCanPerformEdgeWriterKeepsActionsOutOfMergeKey:gocritic:9993a236672e
@@ -163,18 +143,6 @@ internal/storage/postgres/eshu_search_vector_upsert_batch_scale_live_test.go Tes
 internal/storage/postgres/facts_active_supply_chain_impact_test.go TestBootstrapDefinitionsIncludeAdvisoryCatalogActiveScanIndexes:gocritic:e6b04f1434c4
 internal/storage/postgres/facts_active_supply_chain_impact_test.go TestBootstrapDefinitionsIncludeSupplyChainImpactFactIndexes:gocritic:d0992ff18694
 internal/storage/postgres/identity_admin_mutations.go <file>:filelength:fb05c29d4789
-internal/storage/postgres/identity_admin_reads_test.go TestAdminIdentityReadsNilDatabase:staticcheck:1423f3164e6e
-internal/storage/postgres/identity_admin_reads_test.go TestAdminIdentityReadsNilDatabase:staticcheck:29dfd9630698
-internal/storage/postgres/identity_admin_reads_test.go TestAdminIdentityReadsNilDatabase:staticcheck:2fda3bed2231
-internal/storage/postgres/identity_admin_reads_test.go TestAdminIdentityReadsNilDatabase:staticcheck:5ee281c7b154
-internal/storage/postgres/identity_admin_reads_test.go TestAdminIdentityReadsNilDatabase:staticcheck:b98e59b34c7b
-internal/storage/postgres/identity_admin_reads_test.go TestAdminIdentityReadsNilDatabase:staticcheck:fbe3154add88
-internal/storage/postgres/identity_admin_reads_test.go TestAdminIdentityReadsRejectBlankTenant:staticcheck:35ca310588f6
-internal/storage/postgres/identity_admin_reads_test.go TestAdminIdentityReadsRejectBlankTenant:staticcheck:61e3b919fbf2
-internal/storage/postgres/identity_admin_reads_test.go TestAdminIdentityReadsRejectBlankTenant:staticcheck:6f39bb6eb2d4
-internal/storage/postgres/identity_admin_reads_test.go TestAdminIdentityReadsRejectBlankTenant:staticcheck:9eb87e6c1f30
-internal/storage/postgres/identity_admin_reads_test.go TestAdminIdentityReadsRejectBlankTenant:staticcheck:cf911cbc172e
-internal/storage/postgres/identity_admin_reads_test.go TestAdminIdentityReadsRejectBlankTenant:staticcheck:fcd804e42ca1
 internal/storage/postgres/identity_api_tokens_list_test.go TestIdentitySubjectStoreListAPITokensBySubjectNilDatabase:staticcheck:62f16fe09ef6
 internal/storage/postgres/identity_api_tokens_list_test.go TestIdentitySubjectStoreListAPITokensBySubjectRejectsBlankInputs:staticcheck:bb745e9d921a
 internal/storage/postgres/identity_api_tokens_list_test.go TestIdentitySubjectStoreListAPITokensBySubjectRejectsBlankInputs:staticcheck:c018cabe92a9

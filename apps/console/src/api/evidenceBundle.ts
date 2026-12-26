@@ -17,8 +17,8 @@
 // isForbidden/403-only convention adminConsoleAudit.ts already established for
 // the global-operator-only audit routes (#3717).
 //
-// Field names match the wire shape verbatim
-// (go/internal/evidencebundle/types.go, go/internal/query/openapi/paths/evidence/bundle.go).
+// Field names match the evidence_bundle.v1 wire shape served by the API
+// satellite (GET /api/v0/evidence/bundle).
 // Only the fields the panel renders are modeled; the response carries more
 // (answer/investigation packets, catalog snapshots, reproduce calls, bounds)
 // that this loader does not need to type.

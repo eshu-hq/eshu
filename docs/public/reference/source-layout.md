@@ -179,7 +179,6 @@ All durable state is accessed through Go storage adapters:
   decisions, status, and lifecycle metadata
 - `go/internal/storage/cypher/`: backend-neutral Cypher write contracts,
   canonical graph writers, edge helpers, retry wrappers, and write telemetry
-- `go/internal/storage/neo4j/`: Neo4j-specific graph storage adapters
 - `go/internal/content/`: content shaping and persistence helpers layered over
   the Postgres store
 

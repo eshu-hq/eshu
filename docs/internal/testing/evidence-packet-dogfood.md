@@ -5,9 +5,9 @@ portable [investigation evidence packets](../../public/reference/investigation-e
 produce a **faster and more trustworthy first useful answer** than raw repository
 search or an existing Eshu tool drilldown.
 
-It is scored by `eshu evidence-packet-dogfood`, which reads a captured benchmark
-artifact and exits non-zero when the packet approach loses on any dimension. The
-scorer lives in `go/internal/packetdogfood`.
+It was scored by `eshu evidence-packet-dogfood`, which read a captured benchmark
+artifact and exited non-zero when the packet approach lost on any dimension. The
+scorer lived in the retired go/internal/packetdogfood package.
 
 ## What it compares
 
@@ -39,10 +39,11 @@ The packet approach must, across the benchmark:
 5. **missing_evidence_clarity** — name missing evidence on every task, including a
    gap on at least one task that every baseline missed.
 
-## Fixture run (checked in, reproducible)
+## Fixture run (historical)
 
-`go/internal/packetdogfood/testdata/fixture_benchmark.json` is the reproducible
-fixture run. Its `evidence_packet` token budgets are **grounded**: a test builds a
+The historical fixture benchmark lived at
+go/internal/packetdogfood/testdata/fixture_benchmark.json (retired with
+go/internal/packetdogfood). Its `evidence_packet` token budgets were **grounded**: a test built a
 real packet for each implemented family through the production emitters and
 asserts the fixture's claimed budgets are at least the real packet cost (the real
 fixture packets measure ~668–803 tokens), so the numbers are never understated.
@@ -59,11 +60,11 @@ best (`eshu_tools`) and ~9× fewer than `raw_files`, and is the only approach th
 names the missing hops explicitly. `eshu evidence-packet-dogfood` scores this run
 **PASSED**.
 
-Reproduce:
+Reproduce (historical command):
 
-```bash
+```text
 eshu evidence-packet-dogfood \
-  --from go/internal/packetdogfood/testdata/fixture_benchmark.json
+  --from <captured-benchmark.json>
 ```
 
 ## Real-repository run (operator-captured)

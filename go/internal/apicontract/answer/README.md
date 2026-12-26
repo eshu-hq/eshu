@@ -20,10 +20,8 @@ envelope onto them. The class mapping is documented in
 
 ## Dependencies
 
-Inbound: `cmd/eshu`, `internal/apicontract/packet`, `internal/cli/*`
-(`assistantguidance`, `hosted`, `investigation`, `servicereport`),
-`internal/answerquality`, `internal/answernarration`, and
-`internal/serviceintel`.
+Inbound: `cmd/eshu` and `internal/cli/*`
+(`assistantguidance`, `hosted`, `investigation`, `servicereport`).
 
 Outbound: the parent `go/internal/apicontract` and sibling
 `go/internal/apicontract/evidence`. The parent must not import this package,

@@ -43,7 +43,7 @@ contract.
 - Keep runtime declarations in leaf packages or the owning collector.
 - Keep extraction, fact emission, ACL handling, and telemetry behavior in the
   owning collector slice.
-- The `archive`, `pdf`, `diagram`, `picture`, `media`, and `ooxml` leaves are preflight boundaries, not
+- The `archive`, `diagram`, `picture`, `media`, and `ooxml` leaves are preflight boundaries, not
   independently deployable services. They must not import the collector root
   or a sibling collector.
 - A safe preflight result is necessary but not sufficient for ingestion.
@@ -51,7 +51,6 @@ contract.
 ## Related docs
 
 - `go/internal/collector/preflight/archive/README.md`
-- `go/internal/collector/preflight/pdf/README.md`
 - `go/internal/collector/preflight/diagram/README.md`
 - `go/internal/collector/preflight/picture/README.md`
 - `go/internal/collector/preflight/media/README.md`
