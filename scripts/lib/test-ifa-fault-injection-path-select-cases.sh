@@ -256,6 +256,23 @@ run_ifa_fault_injection_path_select_cases() {
 		--isolation-json "${rdir}/iso.json" --out-json "${rdir}/out2.json" --out-md "${rdir}/out2.md"
 	jq -e '.summary.verdict == "KEEP_1_STACK_DEFAULT"' "${rdir}/out2.json" >/dev/null \
 		|| test_ifa_fault_path_select_fail "expected KEEP_1_STACK_DEFAULT on per-cell regression fixture"
+	# Empty logs (zero parsed per-cell wall times) must never recommend adoption.
+	: >"${rdir}/empty.log"
+	python3 "${report_py}" --meta "${rdir}/meta.json" --one-stack-log "${rdir}/empty.log" \
+		--two-stack-slot0-log "${rdir}/empty.log" --two-stack-slot1-log "${rdir}/empty.log" \
+		--telemetry-1stack "${rdir}/t1.tsv" --telemetry-2stack "${rdir}/t2.tsv" \
+		--isolation-json "${rdir}/iso.json" --out-json "${rdir}/out3.json" --out-md "${rdir}/out3.md"
+	jq -e '.summary.verdict == "KEEP_1_STACK_DEFAULT"' "${rdir}/out3.json" >/dev/null \
+		|| test_ifa_fault_path_select_fail "expected KEEP_1_STACK_DEFAULT when per-cell logs are empty"
+	# Mismatched cell sets between legs must never recommend adoption.
+	printf 'baseline: cell wall time: 105s\n' >"${rdir}/l2s0.log"
+	: >"${rdir}/l2s1.log"
+	python3 "${report_py}" --meta "${rdir}/meta.json" --one-stack-log "${rdir}/l1.log" \
+		--two-stack-slot0-log "${rdir}/l2s0.log" --two-stack-slot1-log "${rdir}/l2s1.log" \
+		--telemetry-1stack "${rdir}/t1.tsv" --telemetry-2stack "${rdir}/t2.tsv" \
+		--isolation-json "${rdir}/iso.json" --out-json "${rdir}/out4.json" --out-md "${rdir}/out4.md"
+	jq -e '.summary.verdict == "KEEP_1_STACK_DEFAULT"' "${rdir}/out4.json" >/dev/null \
+		|| test_ifa_fault_path_select_fail "expected KEEP_1_STACK_DEFAULT when measured cell sets differ across legs"
 
 	printf 'test-ifa-fault-injection-path-select-cases: pass (43 families, %d core+family cells covered, seeded RED/GREEN + 2-stack dry-run proven)\n' \
 		"$((full_count - 1))"

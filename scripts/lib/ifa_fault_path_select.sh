@@ -43,8 +43,8 @@ ifa_fault_path_reset_selection() {
 # missing/empty file lists, or any shared/core/unmapped path.
 ifa_fault_path_resolve_selection() {
 	local event_name="${1:-}" changed_file="${2:-}"
-	if [[ -n "${event_name}" && "${event_name}" != "pull_request" ]]; then
-		ifa_fault_path_reset_selection "event=${event_name} requires full matrix"
+	if [[ "${event_name}" != "pull_request" ]]; then
+		ifa_fault_path_reset_selection "event=${event_name:-<unset>} requires full matrix"
 		return 0
 	fi
 	if [[ -z "${changed_file}" ]]; then

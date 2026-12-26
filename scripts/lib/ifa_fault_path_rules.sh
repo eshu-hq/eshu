@@ -113,7 +113,7 @@ ifa_fault_path_classify_file() {
 		printf 'deployable_unit_edges\n' ;;
 	testdata/cassettes/codeowners/* | go/internal/ifa/testdata/codeowners/* | \
 	sdk/go/factschema/codeowners/v1/* | go/internal/reducer/code/owners/* | \
-	go/internal/storage/cypher/*codeowners*.go | go/internal/storage/cypher/canonical/node/codeowners_edges*.go | \
+	go/internal/storage/cypher/*codeowners*.go | \
 	scripts/lib/ifa_codeowners_live.sh | scripts/lib/ifa_fault_injection_codeowners_cells.sh | \
 	scripts/lib/test-ifa-fault-injection-codeowners-cases.sh | \
 	scripts/lib/ifa_family_registry/rows/*_codeowners_ownership_edges.sh | scripts/lib/ifa_family_registry_pins/codeowners_ownership_edges.sh)
@@ -129,7 +129,7 @@ ifa_fault_path_classify_file() {
 		printf 'deployable_unit_edges repo_dependency workload_dependency\n' ;;
 	testdata/cassettes/submodulepin/* | go/internal/ifa/testdata/submodulepin/* | \
 	sdk/go/factschema/submodule/v1/* | go/internal/reducer/submodule_pin*.go | \
-	go/internal/storage/cypher/*submodule*.go | go/internal/storage/cypher/canonical/node/submodule_edges*.go | \
+	go/internal/storage/cypher/*submodule*.go | \
 	scripts/lib/ifa_submodule_pin_live.sh | scripts/lib/ifa_fault_injection_submodule_pin_cells.sh | \
 	scripts/lib/test-ifa-fault-injection-submodule-pin-cases.sh | \
 	scripts/lib/ifa_family_registry/rows/*_submodule_pin_edges.sh | scripts/lib/ifa_family_registry_pins/submodule_pin_edges.sh)

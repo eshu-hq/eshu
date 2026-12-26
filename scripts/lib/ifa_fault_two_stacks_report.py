@@ -119,8 +119,9 @@ def main() -> int:
     speedup_pct = round(((w1 - w2) / w1) * 100.0, 1) if w1 > 0 else 0.0
     both_ok = int(meta["one_stack_rc"]) == 0 and int(meta["two_stack_slot0_rc"]) == 0 and int(meta["two_stack_slot1_rc"]) == 0
     iso_ok = bool(isolation.get("passed"))
+    cells_measured = len(walls_1) > 0 and set(walls_1) == set(walls_2)
 
-    if both_ok and iso_ok and speedup_pct >= 15.0 and max_regression_pct <= 25.0:
+    if both_ok and iso_ok and cells_measured and speedup_pct >= 15.0 and max_regression_pct <= 25.0:
         verdict = "RECOMMEND_ADOPT"
         verdict_reason = f"2-stack improved shard wall time by {speedup_pct}% ({w1}s -> {w2}s) with max per-cell delta {max_regression_pct}% and clean isolation"
     else:
@@ -130,6 +131,10 @@ def main() -> int:
             reasons.append("non-zero leg exit status")
         if not iso_ok:
             reasons.append("isolation check failed")
+        if not walls_1:
+            reasons.append("no per-cell wall times parsed from 1-stack log")
+        elif set(walls_1) != set(walls_2):
+            reasons.append(f"measured cell sets differ between legs (1-stack={len(walls_1)}, 2-stack={len(walls_2)})")
         if speedup_pct < 15.0:
             reasons.append(f"wall-time improvement {speedup_pct}% below 15% adoption floor")
         if max_regression_pct > 25.0:

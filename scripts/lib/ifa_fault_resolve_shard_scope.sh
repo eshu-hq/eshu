@@ -59,8 +59,12 @@ ifa_fault_shard_parse_spec "${shard_spec}" || exit "$?"
 
 emit_result() {
 	local mode="$1" run_shard="$2" cf_path="$3" cell_count="$4" families="$5" reason="$6"
-	printf 'ifa-fault-scope: shard=%s/%s event=%s mode=%s run_shard=%s cells=%s families=%s (%s)\n' \
-		"${shard_k}" "${shard_n}" "${event_name:-<unset>}" "${mode}" "${run_shard}" "${cell_count}" "${families}" "${reason}" >&2
+	local summary_line
+	summary_line="ifa-fault-scope: shard=${shard_k}/${shard_n} event=${event_name:-<unset>} mode=${mode} run_shard=${run_shard} cells=${cell_count} families=${families} (${reason})"
+	printf '%s\n' "${summary_line}" >&2
+	if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+		printf '### Ifá fault-injection shard scope\n\n`%s`\n' "${summary_line}" >>"${GITHUB_STEP_SUMMARY}"
+	fi
 	printf 'mode=%s\n' "${mode}"
 	printf 'run_shard=%s\n' "${run_shard}"
 	printf 'changed_files_file=%s\n' "${cf_path}"
