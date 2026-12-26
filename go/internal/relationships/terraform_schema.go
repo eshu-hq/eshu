@@ -4,6 +4,8 @@
 package relationships
 
 import (
+	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -65,55 +67,117 @@ func RegisterSchemaDrivenTerraformExtractors(schemaDir string) map[string]int {
 
 	for _, schemaPath := range matches {
 		schema, err := terraformschema.LoadProviderSchema(schemaPath)
-		if err != nil || schema == nil {
+		if err != nil {
+			slog.Warn("failed to load terraform provider schema",
+				slog.String("schema_path", schemaPath),
+				slog.Any("error", err),
+			)
 			continue
 		}
-
-		providerResourceTypes := schema.ProviderResourceTypes
-		if len(providerResourceTypes) == 0 && len(schema.ResourceTypes) > 0 {
-			providerResourceTypes = map[string]map[string]map[string]terraformschema.AttributeSchema{
-				schema.ProviderKey: schema.ResourceTypes,
-			}
+		if schema == nil {
+			continue
 		}
-
-		providerKeys := schema.ProviderKeys
-		if len(providerKeys) == 0 {
-			providerKeys = make([]string, 0, len(providerResourceTypes))
-			for providerKey := range providerResourceTypes {
-				providerKeys = append(providerKeys, providerKey)
-			}
-			sort.Strings(providerKeys)
-		}
-
-		for _, providerKey := range providerKeys {
-			resourceTypes := providerResourceTypes[providerKey]
-			if len(resourceTypes) == 0 {
-				continue
-			}
-
-			registeredCount := 0
-			for resourceType, attributes := range resourceTypes {
-				normalized := normalizeResourceType(resourceType)
-				if _, exists := terraformResourceExtractors[normalized]; exists {
-					continue
-				}
-
-				identityKeys := terraformschema.InferIdentityKeys(attributes)
-				category := terraformschema.ClassifyResourceCategory(resourceType)
-				service := terraformschema.ClassifyResourceService(resourceType)
-				terraformResourceExtractors[normalized] = []terraformResourceExtractor{
-					makeTerraformSchemaExtractor(identityKeys, service, category),
-				}
-				registeredCount++
-			}
-			summary[filepath.Base(providerKey)] += registeredCount
-		}
+		registerProviderSchemaLocked(schema, summary)
 	}
 
 	if len(summary) > 0 {
 		terraformSchemaBootstrap = true
 	}
 	return summary
+}
+
+// RegisterSchemaDrivenTerraformExtractorsFromFS loads packaged Terraform
+// provider schemas from fsys (such as terraformschema.EmbeddedSchemasFS()) and
+// registers schema-driven extractors for any resource type not yet registered.
+func RegisterSchemaDrivenTerraformExtractorsFromFS(fsys fs.FS) map[string]int {
+	if fsys == nil {
+		return map[string]int{}
+	}
+	entries, err := fs.ReadDir(fsys, ".")
+	if err != nil {
+		slog.Warn("failed to list embedded terraform provider schemas",
+			slog.Any("error", err),
+		)
+		return map[string]int{}
+	}
+
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if matched, matchErr := filepath.Match("*.json*", name); matchErr == nil && matched {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+
+	terraformSchemaRegistryMu.Lock()
+	defer terraformSchemaRegistryMu.Unlock()
+
+	summary := map[string]int{}
+	for _, name := range names {
+		schema, err := terraformschema.LoadProviderSchemaFromFS(fsys, name)
+		if err != nil {
+			slog.Warn("failed to load embedded terraform provider schema",
+				slog.String("schema_name", name),
+				slog.Any("error", err),
+			)
+			continue
+		}
+		if schema == nil {
+			continue
+		}
+		registerProviderSchemaLocked(schema, summary)
+	}
+
+	if len(summary) > 0 {
+		terraformSchemaBootstrap = true
+	}
+	return summary
+}
+
+func registerProviderSchemaLocked(schema *terraformschema.ProviderSchemaInfo, summary map[string]int) {
+	providerResourceTypes := schema.ProviderResourceTypes
+	if len(providerResourceTypes) == 0 && len(schema.ResourceTypes) > 0 {
+		providerResourceTypes = map[string]map[string]map[string]terraformschema.AttributeSchema{
+			schema.ProviderKey: schema.ResourceTypes,
+		}
+	}
+
+	providerKeys := schema.ProviderKeys
+	if len(providerKeys) == 0 {
+		providerKeys = make([]string, 0, len(providerResourceTypes))
+		for providerKey := range providerResourceTypes {
+			providerKeys = append(providerKeys, providerKey)
+		}
+		sort.Strings(providerKeys)
+	}
+
+	for _, providerKey := range providerKeys {
+		resourceTypes := providerResourceTypes[providerKey]
+		if len(resourceTypes) == 0 {
+			continue
+		}
+
+		registeredCount := 0
+		for resourceType, attributes := range resourceTypes {
+			normalized := normalizeResourceType(resourceType)
+			if _, exists := terraformResourceExtractors[normalized]; exists {
+				continue
+			}
+
+			identityKeys := terraformschema.InferIdentityKeys(attributes)
+			category := terraformschema.ClassifyResourceCategory(resourceType)
+			service := terraformschema.ClassifyResourceService(resourceType)
+			terraformResourceExtractors[normalized] = []terraformResourceExtractor{
+				makeTerraformSchemaExtractor(identityKeys, service, category),
+			}
+			registeredCount++
+		}
+		summary[filepath.Base(providerKey)] += registeredCount
+	}
 }
 
 func getTerraformResourceExtractors(resourceType string) []terraformResourceExtractor {
@@ -137,7 +201,10 @@ func ensureDefaultTerraformSchemaExtractors() {
 		return
 	}
 
-	RegisterSchemaDrivenTerraformExtractors(defaultTerraformSchemaDir())
+	if summary := RegisterSchemaDrivenTerraformExtractors(defaultTerraformSchemaDir()); len(summary) > 0 {
+		return
+	}
+	RegisterSchemaDrivenTerraformExtractorsFromFS(terraformschema.EmbeddedSchemasFS())
 }
 
 func discoverTerraformSchemaEvidence(

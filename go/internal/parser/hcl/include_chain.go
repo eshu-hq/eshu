@@ -4,6 +4,8 @@
 package hcl
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,6 +91,11 @@ func walkTerragruntIncludeChain(
 	}
 	absolute, err := filepath.Abs(path)
 	if err != nil {
+		*warnings = append(*warnings, terragruntIncludeWarning{
+			kind:   "terragrunt_include_path_error",
+			reason: fmt.Sprintf("resolve terragrunt include path: %v", err),
+			source: path,
+		})
 		return nil
 	}
 	if _, seen := visited[absolute]; seen {
@@ -107,6 +114,13 @@ func walkTerragruntIncludeChain(
 	// /dev/zero, /proc/*, or any other special file.
 	info, err := os.Lstat(absolute)
 	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			*warnings = append(*warnings, terragruntIncludeWarning{
+				kind:   "terragrunt_include_stat_error",
+				reason: fmt.Sprintf("stat terragrunt include target: %v", err),
+				source: absolute,
+			})
+		}
 		return nil
 	}
 	if !info.Mode().IsRegular() {
@@ -128,6 +142,11 @@ func walkTerragruntIncludeChain(
 
 	raw, err := os.ReadFile(absolute) // #nosec G304 -- reads a Terragrunt include file at a path validated by Lstat and size cap above
 	if err != nil {
+		*warnings = append(*warnings, terragruntIncludeWarning{
+			kind:   "terragrunt_include_read_error",
+			reason: fmt.Sprintf("read terragrunt include target: %v", err),
+			source: absolute,
+		})
 		return nil
 	}
 	// This read bypasses shared.ReadSource, so it inherits none of the
@@ -142,6 +161,11 @@ func walkTerragruntIncludeChain(
 	parser := hclparse.NewParser()
 	file, diags := parser.ParseHCL(source, absolute)
 	if diags.HasErrors() {
+		*warnings = append(*warnings, terragruntIncludeWarning{
+			kind:   "terragrunt_include_parse_error",
+			reason: fmt.Sprintf("parse terragrunt include target: %s", diags.Error()),
+			source: absolute,
+		})
 		return nil
 	}
 	body, ok := file.Body.(*hclsyntax.Body)

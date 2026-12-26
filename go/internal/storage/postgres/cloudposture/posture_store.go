@@ -140,8 +140,16 @@ func (s *PostureStore) List(ctx context.Context, filter PostureFilter) ([]Postur
 		); err != nil {
 			return nil, fmt.Errorf("scan cloud_vulnerability_posture_current row: %w", err)
 		}
-		r.ImageTags = parseJSONStringSlice(tagsRaw)
-		r.OpenInternetPorts = parseJSONInt32Slice(portsRaw)
+		imageTags, err := parseJSONStringSlice(tagsRaw)
+		if err != nil {
+			return nil, fmt.Errorf("decode cloud_vulnerability_posture_current image_tags for %s: %w", r.ResourceID, err)
+		}
+		openPorts, err := parseJSONInt32Slice(portsRaw)
+		if err != nil {
+			return nil, fmt.Errorf("decode cloud_vulnerability_posture_current open_internet_ports for %s: %w", r.ResourceID, err)
+		}
+		r.ImageTags = imageTags
+		r.OpenInternetPorts = openPorts
 		r.LastScannedAt = nullTimePtr(lastScanned)
 		out = append(out, r)
 	}

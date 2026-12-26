@@ -25,13 +25,15 @@ type Repository struct {
 // selected candidate in full, and a builder that reads content a new way, and
 // compare through this same function.
 type loadPasses struct {
-	hydrate func(ctx context.Context, reader Reader, repoID string, files []File, allowance int, stats *ReadStats) ([]File, error)
-	build   func(repoName string, files []File) map[string]any
+	hydrate        func(ctx context.Context, reader Reader, repoID string, files []File, allowance int, stats *ReadStats) ([]File, error)
+	build          func(repoName string, files []File) map[string]any
+	buildWithStats func(repoName string, files []File, stats *ReadStats) map[string]any
 }
 
 var productionLoadPasses = loadPasses{
-	hydrate: hydrateConfigFiles,
-	build:   BuildConfigPaths,
+	hydrate:        hydrateConfigFiles,
+	build:          BuildConfigPaths,
+	buildWithStats: buildConfigPathsWithStats,
 }
 
 // LoadConfigPaths is the per-repository config-artifact function: it lists the
@@ -107,7 +109,12 @@ func loadConfigPaths(
 	}
 
 	parseStarted := time.Now()
-	built := passes.build(repo.Name, contentFiles)
+	var built map[string]any
+	if passes.buildWithStats != nil {
+		built = passes.buildWithStats(repo.Name, contentFiles, &stats)
+	} else {
+		built = passes.build(repo.Name, contentFiles)
+	}
 	stats.ParseDuration += time.Since(parseStarted)
 	return ConfigPathRows(built), stats, nil
 }

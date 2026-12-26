@@ -36,4 +36,6 @@ and consumption.
 - **Unknown / external package**: dropped.
 - **Retraction**: `BuildRepoEdgeRefreshIntents` emits a retract-only intent
   under `projection/manifest-dependencies` for any consumer repository that
-  produces zero manifest-dependency upserts in the current generation.
+  produces zero manifest-dependency upserts in the current generation, and
+  returns `RefreshCounts` (including `SkippedMalformedFile`) so callers surface
+  malformed file envelopes instead of silently skipping them.

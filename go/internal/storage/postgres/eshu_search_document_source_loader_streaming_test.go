@@ -4,9 +4,11 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -284,6 +286,57 @@ func TestStreamSearchDocumentSourcesPaginatesEntitiesWithLimit(t *testing.T) {
 	second, _ := entityCalls[1].args[1].(string)
 	if first >= second {
 		t.Fatalf("cursor did not advance: first=%q second=%q", first, second)
+	}
+}
+
+func TestStreamSearchDocumentSourcesLogsMalformedEntityMetadata(t *testing.T) {
+	var logBuf bytes.Buffer
+	prevLogger := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logBuf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prevLogger) })
+
+	q := &pagingQueryer{
+		repoID: "repo-1",
+		entities: []pagingEntityRow{
+			{
+				entityID:    "e-bad-meta",
+				repoID:      "repo-1",
+				entityType:  "Function",
+				entityName:  "BrokenMetaFn",
+				sourceCache: "func(){}",
+				metadata:    []byte(`{not-json`),
+				indexedAt:   time.Unix(0, 0).UTC(),
+			},
+			{
+				entityID:    "e-good-meta",
+				repoID:      "repo-1",
+				entityType:  "Function",
+				entityName:  "GoodMetaFn",
+				sourceCache: "func(){}",
+				metadata:    []byte(`{"visibility":"public"}`),
+				indexedAt:   time.Unix(0, 0).UTC(),
+			},
+		},
+	}
+	loader := EshuSearchDocumentSourceLoader{database: q, entityPageSize: 10}
+
+	var got []string
+	err := loader.StreamSearchDocumentSources(context.Background(), "scope-1", "gen-1",
+		func(page eshusearch.SearchDocumentProjectionInput) error {
+			for _, e := range page.ContentEntities {
+				got = append(got, e.EntityID)
+			}
+			return nil
+		})
+	if err != nil {
+		t.Fatalf("StreamSearchDocumentSources error = %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("yielded %d entities, want 2 (best-effort page proceeds): %v", len(got), got)
+	}
+	logged := logBuf.String()
+	if !strings.Contains(logged, "e-bad-meta") || !strings.Contains(logged, `"level":"WARN"`) || !strings.Contains(logged, "malformed_metadata_json") {
+		t.Fatalf("expected structured WARN log for malformed metadata on e-bad-meta, got %q", logged)
 	}
 }
 

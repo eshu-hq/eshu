@@ -5,9 +5,13 @@ package terraformschema
 
 import (
 	"compress/gzip"
+	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 )
 
 func fixtureSchemaPath(t *testing.T) string {
@@ -197,15 +201,37 @@ func TestLoadProviderSchemaSupportsGzip(t *testing.T) {
 	}
 }
 
-func TestLoadProviderSchemaReturnsNilForMalformedJSON(t *testing.T) {
+func TestLoadProviderSchemaReturnsErrorForMalformedJSON(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "broken.json")
 	if err := os.WriteFile(path, []byte("{not-json"), 0o644); err != nil {
 		t.Fatalf("WriteFile(%q) error = %v", path, err)
 	}
 
 	schema, err := LoadProviderSchema(path)
-	if err != nil {
-		t.Fatalf("LoadProviderSchema() error = %v", err)
+	if err == nil {
+		t.Fatalf("LoadProviderSchema() error = nil, want wrapped JSON syntax error")
+	}
+	var syntaxErr *json.SyntaxError
+	if !errors.As(err, &syntaxErr) {
+		t.Fatalf("LoadProviderSchema() error = %v, want *json.SyntaxError", err)
+	}
+	if schema != nil {
+		t.Fatalf("LoadProviderSchema() = %#v, want nil", schema)
+	}
+}
+
+func TestLoadProviderSchemaReturnsErrorForMalformedGzip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "broken.json.gz")
+	if err := os.WriteFile(path, []byte("not-gzip-content"), 0o644); err != nil {
+		t.Fatalf("WriteFile(%q) error = %v", path, err)
+	}
+
+	schema, err := LoadProviderSchema(path)
+	if err == nil {
+		t.Fatalf("LoadProviderSchema() error = nil, want wrapped gzip error")
+	}
+	if !errors.Is(err, gzip.ErrHeader) {
+		t.Fatalf("LoadProviderSchema() error = %v, want gzip.ErrHeader", err)
 	}
 	if schema != nil {
 		t.Fatalf("LoadProviderSchema() = %#v, want nil", schema)
@@ -254,5 +280,84 @@ func TestLoadProviderSchemaMergesMetadataNestedAttributes(t *testing.T) {
 	attrs := schema.ResourceTypes["kubernetes_namespace_v1"]
 	if _, ok := attrs["name"]; !ok {
 		t.Fatalf("merged metadata attributes missing name: %#v", attrs)
+	}
+}
+
+func TestLoadProviderSchemaFromFSLoadsEmbeddedSchemas(t *testing.T) {
+	embedded := EmbeddedSchemasFS()
+	entries, err := fs.ReadDir(embedded, ".")
+	if err != nil {
+		t.Fatalf("fs.ReadDir(EmbeddedSchemasFS()) error = %v", err)
+	}
+	if len(entries) == 0 {
+		t.Fatal("EmbeddedSchemasFS() returned no entries")
+	}
+
+	loaded := 0
+	totalResources := 0
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		schema, err := LoadProviderSchemaFromFS(embedded, entry.Name())
+		if err != nil {
+			t.Fatalf("LoadProviderSchemaFromFS(%q) error = %v", entry.Name(), err)
+		}
+		if schema == nil || schema.ProviderName == "" {
+			t.Fatalf("LoadProviderSchemaFromFS(%q) returned invalid schema: %#v", entry.Name(), schema)
+		}
+		loaded++
+		totalResources += schema.ResourceCount()
+	}
+	if loaded == 0 {
+		t.Fatal("expected at least one embedded provider schema to load")
+	}
+	if totalResources == 0 {
+		t.Fatal("expected embedded provider schemas to include resource types")
+	}
+}
+
+func TestLoadProviderSchemaFromFSReturnsNilForMissingFile(t *testing.T) {
+	schema, err := LoadProviderSchemaFromFS(fstest.MapFS{}, "missing.json.gz")
+	if err != nil {
+		t.Fatalf("LoadProviderSchemaFromFS() error = %v", err)
+	}
+	if schema != nil {
+		t.Fatalf("LoadProviderSchemaFromFS() = %#v, want nil", schema)
+	}
+}
+
+func TestLoadProviderSchemaFromFSReturnsErrorForMalformedInput(t *testing.T) {
+	fsys := fstest.MapFS{
+		"broken.json":    &fstest.MapFile{Data: []byte("{not-json")},
+		"broken.json.gz": &fstest.MapFile{Data: []byte("not-gzip-content")},
+	}
+
+	schema, err := LoadProviderSchemaFromFS(fsys, "broken.json")
+	if err == nil {
+		t.Fatal("LoadProviderSchemaFromFS(broken.json) error = nil, want wrapped JSON error")
+	}
+	var syntaxErr *json.SyntaxError
+	if !errors.As(err, &syntaxErr) {
+		t.Fatalf("LoadProviderSchemaFromFS(broken.json) error = %v, want *json.SyntaxError", err)
+	}
+	if schema != nil {
+		t.Fatalf("LoadProviderSchemaFromFS(broken.json) = %#v, want nil", schema)
+	}
+
+	schema, err = LoadProviderSchemaFromFS(fsys, "broken.json.gz")
+	if err == nil {
+		t.Fatal("LoadProviderSchemaFromFS(broken.json.gz) error = nil, want wrapped gzip error")
+	}
+	if !errors.Is(err, gzip.ErrHeader) {
+		t.Fatalf("LoadProviderSchemaFromFS(broken.json.gz) error = %v, want gzip.ErrHeader", err)
+	}
+	if schema != nil {
+		t.Fatalf("LoadProviderSchemaFromFS(broken.json.gz) = %#v, want nil", schema)
+	}
+
+	schema, err = LoadProviderSchemaFromFS(nil, "aws.json.gz")
+	if err == nil || schema != nil {
+		t.Fatalf("LoadProviderSchemaFromFS(nil, ...) = (%#v, %v), want (nil, error)", schema, err)
 	}
 }

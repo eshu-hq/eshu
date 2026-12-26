@@ -140,7 +140,11 @@ func (s *FindingStore) List(ctx context.Context, filter FindingFilter) ([]Findin
 		); err != nil {
 			return nil, fmt.Errorf("scan cloud_vulnerability_findings row: %w", err)
 		}
-		r.ImageTags = parseJSONStringSlice(tagsRaw)
+		imageTags, err := parseJSONStringSlice(tagsRaw)
+		if err != nil {
+			return nil, fmt.Errorf("decode cloud_vulnerability_findings image_tags for %s: %w", r.DedupKey, err)
+		}
+		r.ImageTags = imageTags
 		r.SeverityScore = nullFloat64Ptr(sevScore)
 		r.FixAvailable = nullBoolPtr(fixAvail)
 		r.ExploitAvailable = nullBoolPtr(exploitAvail)

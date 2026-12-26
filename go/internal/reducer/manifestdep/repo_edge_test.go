@@ -331,7 +331,7 @@ func TestBuildRepoEdgeRefreshIntentsRetractsRemovedOrAmbiguousDependency(t *test
 		Owners:        uniqueOwners,
 	}
 	gen1Upserts, _ := manifestdep.BuildRepoDependencyIntents(gen1Input)
-	gen1Retracts := manifestdep.BuildRepoEdgeRefreshIntents(gen1Input)
+	gen1Retracts, _ := manifestdep.BuildRepoEdgeRefreshIntents(gen1Input)
 	if len(gen1Upserts) != 1 || len(gen1Retracts) != 0 {
 		t.Fatalf("gen-1 upserts=%d retracts=%d, want 1 and 0", len(gen1Upserts), len(gen1Retracts))
 	}
@@ -347,7 +347,7 @@ func TestBuildRepoEdgeRefreshIntentsRetractsRemovedOrAmbiguousDependency(t *test
 		Owners:        uniqueOwners,
 	}
 	gen2Upserts, _ := manifestdep.BuildRepoDependencyIntents(gen2Input)
-	gen2Retracts := manifestdep.BuildRepoEdgeRefreshIntents(gen2Input)
+	gen2Retracts, _ := manifestdep.BuildRepoEdgeRefreshIntents(gen2Input)
 	if len(gen2Upserts) != 0 || len(gen2Retracts) != 1 {
 		t.Fatalf("gen-2 upserts=%d retracts=%d, want 0 and 1", len(gen2Upserts), len(gen2Retracts))
 	}
@@ -371,7 +371,7 @@ func TestBuildRepoEdgeRefreshIntentsRetractsRemovedOrAmbiguousDependency(t *test
 	gen3Input.GenerationID = "gen-3"
 	gen3Input.Owners = ambiguousOwners
 	gen3Upserts, gen3Counts := manifestdep.BuildRepoDependencyIntents(gen3Input)
-	gen3Retracts := manifestdep.BuildRepoEdgeRefreshIntents(gen3Input)
+	gen3Retracts, _ := manifestdep.BuildRepoEdgeRefreshIntents(gen3Input)
 	if len(gen3Upserts) != 0 || len(gen3Retracts) != 1 || gen3Counts.SkippedAmbiguous != 1 {
 		t.Fatalf("gen-3 upserts=%d retracts=%d ambiguous=%d, want 0, 1, 1", len(gen3Upserts), len(gen3Retracts), gen3Counts.SkippedAmbiguous)
 	}
@@ -424,7 +424,7 @@ func TestBuildRepoDependencyIntentsSkipsMavenDependencyManagement(t *testing.T) 
 		if counts.Considered != 0 {
 			t.Errorf("Considered = %d, want 0", counts.Considered)
 		}
-		retracts := manifestdep.BuildRepoEdgeRefreshIntents(input)
+		retracts, _ := manifestdep.BuildRepoEdgeRefreshIntents(input)
 		if len(retracts) != 1 {
 			t.Fatalf("retracts = %d (%+v), want 1", len(retracts), retracts)
 		}
@@ -472,9 +472,49 @@ func TestBuildRepoDependencyIntentsSkipsMavenDependencyManagement(t *testing.T) 
 		if counts.Considered != 1 || counts.Written != 1 {
 			t.Errorf("counts = %+v, want Considered=1 Written=1", counts)
 		}
-		retracts := manifestdep.BuildRepoEdgeRefreshIntents(input)
+		retracts, _ := manifestdep.BuildRepoEdgeRefreshIntents(input)
 		if len(retracts) != 0 {
 			t.Fatalf("retracts = %d (%+v), want 0", len(retracts), retracts)
 		}
 	})
+}
+
+func TestBuildRepoEdgeRefreshIntentsCountsMalformedFileEnvelopes(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	input := manifestdep.RepoDependencyInput{
+		ScopeID:      "git:repo-app",
+		GenerationID: "gen-1",
+		SourceRunID:  manifestdep.SourceRunID("git:repo-app"),
+		CreatedAt:    now,
+		FileEnvelopes: []facts.Envelope{
+			{
+				FactID:   "file:bad-parsed",
+				FactKind: "file",
+				Payload: map[string]any{
+					"repo_id":          "repo-app",
+					"relative_path":    "package.json",
+					"parsed_file_data": "not-an-object",
+				},
+			},
+			{
+				FactID:   "file:missing-repo",
+				FactKind: "file",
+				Payload: map[string]any{
+					"repo_id":          "",
+					"relative_path":    "package.json",
+					"parsed_file_data": map[string]any{},
+				},
+			},
+		},
+	}
+
+	retracts, counts := manifestdep.BuildRepoEdgeRefreshIntents(input)
+	if len(retracts) != 0 {
+		t.Fatalf("retracts = %+v, want empty", retracts)
+	}
+	if got, want := counts.SkippedMalformedFile, 2; got != want {
+		t.Fatalf("counts.SkippedMalformedFile = %d, want %d", got, want)
+	}
 }

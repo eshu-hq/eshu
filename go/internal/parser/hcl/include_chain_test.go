@@ -341,3 +341,57 @@ func TestResolveTerragruntRemoteStateRejectsIrregularIncludeFile(t *testing.T) {
 		t.Fatalf("warnings = %#v, want one with terragrunt_include_unsafe_file", warnings)
 	}
 }
+
+func TestResolveTerragruntRemoteStateWarnsOnMalformedIncludeHCL(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	parentPath := filepath.Join(root, "shared.hcl")
+	if err := os.WriteFile(parentPath, []byte("remote_state {\n  backend = \n"), 0o644); err != nil {
+		t.Fatalf("write malformed parent error = %v", err)
+	}
+	childPath := filepath.Join(root, "terragrunt.hcl")
+	body := "include \"root\" {\n  path = \"" + parentPath + "\"\n}\n"
+	if err := os.WriteFile(childPath, []byte(body), 0o644); err != nil {
+		t.Fatalf("write child error = %v", err)
+	}
+
+	resolved, warnings := resolveTerragruntRemoteState(childPath)
+	if resolved != nil {
+		t.Fatalf("resolved = %#v, want nil for malformed include target", resolved)
+	}
+	if !containsWarningKind(warnings, "terragrunt_include_parse_error") {
+		t.Fatalf("warnings = %#v, want one with terragrunt_include_parse_error", warnings)
+	}
+}
+
+func TestResolveTerragruntRemoteStateWarnsOnUnreadableIncludeFile(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses chmod 0000 read permissions")
+	}
+
+	root := t.TempDir()
+	parentPath := filepath.Join(root, "shared.hcl")
+	if err := os.WriteFile(parentPath, []byte("remote_state {}\n"), 0o644); err != nil {
+		t.Fatalf("write parent error = %v", err)
+	}
+	if err := os.Chmod(parentPath, 0o000); err != nil {
+		t.Fatalf("chmod parent error = %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(parentPath, 0o644) })
+
+	childPath := filepath.Join(root, "terragrunt.hcl")
+	body := "include \"root\" {\n  path = \"" + parentPath + "\"\n}\n"
+	if err := os.WriteFile(childPath, []byte(body), 0o644); err != nil {
+		t.Fatalf("write child error = %v", err)
+	}
+
+	resolved, warnings := resolveTerragruntRemoteState(childPath)
+	if resolved != nil {
+		t.Fatalf("resolved = %#v, want nil for unreadable include target", resolved)
+	}
+	if !containsWarningKind(warnings, "terragrunt_include_read_error") {
+		t.Fatalf("warnings = %#v, want one with terragrunt_include_read_error", warnings)
+	}
+}

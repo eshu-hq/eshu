@@ -52,4 +52,7 @@ type ReadStats struct {
 	HydrateDuration time.Duration
 	// ParseDuration is time spent in the config-artifact extractors.
 	ParseDuration time.Duration
+	// KustomizeYAMLDecodeErrors counts distinct kustomization or referenced
+	// resource YAML files that failed YAML decoding during extraction.
+	KustomizeYAMLDecodeErrors int
 }

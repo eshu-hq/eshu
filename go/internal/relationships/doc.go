@@ -27,6 +27,13 @@
 // the canonical, full owner set the caller supplies: exact literal
 // (bucket, key) first, then the unique non-self owner of the key when either
 // bucket is not an exact literal.
+// Schema-driven Terraform extractors load provider schemas from disk via
+// RegisterSchemaDrivenTerraformExtractors and fall back to
+// RegisterSchemaDrivenTerraformExtractorsFromFS(terraformschema.EmbeddedSchemasFS())
+// when the on-disk schema directory is absent or empty. Malformed provider
+// schemas and malformed Packer templates emit structured slog.Warn diagnostics,
+// and malformed Packer templates are also tallied in
+// DiscoveryStats.PackerParseErrors.
 // Ambiguous signals must remain ambiguous in the output of this package
 // until a stronger contract admits them. Extractors should be
 // deterministic over the same input bytes and schema inputs so repeated runs

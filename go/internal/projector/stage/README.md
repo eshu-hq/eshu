@@ -25,9 +25,11 @@ returned value; fact-kind selection helpers live in `../decode`.
 
 A stage **skips** a fact it does not recognize rather than failing the
 projection — recognition is the stage's own business, and a fact belonging to
-another family is not an error. That is the opposite of the decode contract in
-`../decode`, where an unparseable payload must be quarantined or returned
-fatally. Do not carry one rule into the other.
+another family is not an error. For an already-filtered family whose typed
+decoder fails (such as `decode.CodegraphRepository` inside
+`ProjectWorkloadStage`), the stage returns the wrapped decode error rather than
+silently skipping the malformed fact, matching the decode contract in
+`../decode`.
 
 Deduplication is per-stage and within-family. A stage that stops deduplicating
 does not fail loudly; it inflates the graph. The stage tests pin the

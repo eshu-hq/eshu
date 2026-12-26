@@ -4,6 +4,8 @@
 package stage
 
 import (
+	"fmt"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/decode"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -18,7 +20,9 @@ type WorkloadStageResult struct {
 
 // ProjectWorkloadStage extracts workload-relevant metadata from repository
 // facts and builds reducer intents for downstream workload materialization.
-func ProjectWorkloadStage(envelopes []facts.Envelope) WorkloadStageResult {
+// Returns a wrapped decode error when an already-filtered repository fact
+// fails typed decoding.
+func ProjectWorkloadStage(envelopes []facts.Envelope) (WorkloadStageResult, error) {
 	repoFacts := decode.FilterRepositoryFacts(envelopes)
 	result := WorkloadStageResult{
 		SourceRunPairs: make(map[string]string, len(repoFacts)),
@@ -28,7 +32,7 @@ func ProjectWorkloadStage(envelopes []facts.Envelope) WorkloadStageResult {
 	for i := range repoFacts {
 		repository, err := decode.CodegraphRepository(repoFacts[i])
 		if err != nil {
-			continue
+			return WorkloadStageResult{}, fmt.Errorf("decode repository fact %q: %w", repoFacts[i].FactID, err)
 		}
 		repoID := repository.RepoID
 		if repoID == "" {
@@ -60,5 +64,5 @@ func ProjectWorkloadStage(envelopes []facts.Envelope) WorkloadStageResult {
 		}
 	}
 
-	return result
+	return result, nil
 }
