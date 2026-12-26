@@ -59,7 +59,7 @@ func TestParseNVDWindowScopeRejectsForeignShapes(t *testing.T) {
 		"vuln-intel://nvd/cve",
 		"vuln-intel://nvd/modified",
 		"vuln-intel://osv/npm/_slot/1/2",
-		"vuln-intel://first_epss/_findings/3",
+		"vuln-intel://first_epss/_slot/3/0",
 		"vuln-intel://nvd/_window/abc-def",
 		"vuln-intel://nvd/_window/1767398400000000-1767225600000000",
 		"vuln-intel://nvd/_window/1767225600000000-1767225600000000",
