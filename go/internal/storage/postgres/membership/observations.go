@@ -348,7 +348,7 @@ func validateBatch(batch repomembership.Batch) ([]repomembership.Row, int64, err
 	switch {
 	case strings.TrimSpace(batch.Selector.ID) == "":
 		return nil, 0, errors.New("selector id must not be blank")
-	case batch.Selector.Kind != repomembership.KindGitHubOrg && batch.Selector.Kind != repomembership.KindExplicit && batch.Selector.Kind != repomembership.KindGitLabGroup:
+	case !isSupportedSelectorKind(batch.Selector.Kind):
 		return nil, 0, fmt.Errorf("unsupported selector kind %q", batch.Selector.Kind)
 	case strings.TrimSpace(batch.Selector.Owner) == "":
 		return nil, 0, errors.New("selector owner must not be blank")

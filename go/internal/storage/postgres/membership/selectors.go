@@ -32,6 +32,17 @@ ON CONFLICT (selector_id) DO UPDATE SET
 WHERE repository_selectors.last_cycle_at < EXCLUDED.last_cycle_at
 `
 
+// isSupportedSelectorKind reports whether kind is one of the persisted selector
+// kinds accepted by the repository-selection store.
+func isSupportedSelectorKind(kind string) bool {
+	switch kind {
+	case repomembership.KindGitHubOrg, repomembership.KindExplicit, repomembership.KindGitLabGroup:
+		return true
+	default:
+		return false
+	}
+}
+
 // UpsertSelectorCycle records that selector ran a cycle at cycleAt with
 // liveness window window. An invalid selector, a zero cycle time, or a
 // window outside the stored seconds range is rejected before anything is
@@ -43,7 +54,7 @@ func (s ObservationStore) UpsertSelectorCycle(ctx context.Context, selector repo
 	switch {
 	case strings.TrimSpace(selector.ID) == "":
 		return errors.New("upsert repository selector cycle: selector id must not be blank")
-	case selector.Kind != repomembership.KindGitHubOrg && selector.Kind != repomembership.KindExplicit && selector.Kind != repomembership.KindGitLabGroup:
+	case !isSupportedSelectorKind(selector.Kind):
 		return fmt.Errorf("upsert repository selector cycle: unsupported selector kind %q", selector.Kind)
 	case strings.TrimSpace(selector.Owner) == "":
 		return errors.New("upsert repository selector cycle: selector owner must not be blank")
