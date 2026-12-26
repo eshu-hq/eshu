@@ -56,6 +56,11 @@ describe("DeploymentGraphView", () => {
     expect(screen.queryByText(/\.\.\./)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /ArgoCD ApplicationSet evidence/i }));
+    expect(
+      screen.getByRole("button", {
+        name: /DEPLOYS_FROM source:iac-eks-argocd -> evidence:argocd:iac-eks-argocd/i,
+      }),
+    ).toBeInTheDocument();
 
     expect(
       screen.getByText(/applicationsets\/devops\/core-mcps\/items-search-mcp\.yaml/i),
