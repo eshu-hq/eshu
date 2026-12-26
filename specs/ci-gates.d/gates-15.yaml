@@ -358,7 +358,6 @@ gates:
       - "go/internal/replay/**"
       - "go/internal/reducer/**"
       - "go/internal/storage/cypher/**"
-      - "go/internal/storage/nornicdb/**"
       - "go/internal/projector/**"
       - "go/internal/graph/**"
       - "go/internal/runtime/**"

@@ -19,27 +19,25 @@ Shared runtime settings, Postgres, the graph backend, and backend conformance te
 | `ESHU_PRIVATE_IDENTIFIERS_REQUIRED` | string | — | Set to 1 to make the cassette private-data gate fail when ESHU_PRIVATE_IDENTIFIERS_FILE is unset, instead of running the identifier check with the canary only. CI sets this for the cassette-author gate on same-repo PRs. |
 | `ESHU_RECORD_PSEUDONYM_KEY` | string | — | Recording key for collector -mode=record pseudonymization: at least 32 bytes, generated with `openssl rand -hex 32`, one key per cassette corpus so cross-cassette joins survive, kept with the corpus's other secrets and never committed; only its 8-hex fingerprint is written to the cassette and logged. |
 | `ESHU_REPOS_DIR` | string | — | Repository checkout directory override shared by collectors, CLI supervision, and gate scripts; each reader falls back to its own default when unset. |
-| `ESHU_SCHEMA_NORNICDB_11535_LIVE` | string | — | Set to 1 to run the opt-in NornicDB strict-schema live proofs (go/internal/graph) against the disposable NornicDB 1.5.x named by ESHU_NEO4J_URI; strict apply must be zero-fail on a fresh store and over legacy lookup indexes, and skips when unset. |
 | `ESHU_WEBHOOK_SATELLITE_HTTP_PORT` | string | `18083` | Host port publishing the extracted webhook satellite edge in local compose. The satellite verifies provider signatures and submits normalized triggers to the intake host; it replaces the removed in-tree listener binary. |
 
 ## graph
 
 | Variable | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `ESHU_CANONICAL_RETRACT_BATCH` | int | `2000` | Nodes deleted per iteration of the NornicDB bounded full-refresh retract drain in the ingester and projector (1-10000; with the nornicdb graph backend, an invalid or out-of-range value fails startup). Size it against the per-iteration canonical write timeout. |
-| `ESHU_CANONICAL_WRITE_TIMEOUT` | duration | — | Transaction timeout for canonical and reducer graph writes (Go duration). On NornicDB an unset value uses 30s. On Neo4j an unset or invalid value uses the 300s default; only an explicit non-positive duration leaves Neo4j writes unbounded, and each writer logs graph.write_timeout.unbounded at startup in that case. Keep lease TTLs that guard graph writes above this value. |
-| `ESHU_GRAPH_BACKEND` | enum | `neo4j` | Graph database backend. Neo4j is the canonical deployment backend and default; NornicDB is secondary for explicit local embedded development only. Allowed: `neo4j`, `nornicdb`. |
+| `ESHU_CANONICAL_WRITE_TIMEOUT` | duration | — | Transaction timeout for canonical and reducer graph writes (Go duration). On Neo4j an unset or invalid value uses the 300s default; only an explicit non-positive duration leaves Neo4j writes unbounded, and each writer logs graph.write_timeout.unbounded at startup in that case. Keep lease TTLs that guard graph writes above this value. |
+| `ESHU_GRAPH_BACKEND` | enum | `neo4j` | Graph database backend. Neo4j is the canonical deployment backend and default. Allowed: `neo4j`. |
 | `ESHU_GRAPH_READ_SLOW_THRESHOLD` | duration | `1s` | Duration a bounded Neo4jReader graph read must reach or exceed before it is logged and counted as a slow outcome. Defaults to 1 second (earlier releases used 2 seconds). An invalid or non-positive value logs once and falls back to the default; it never disables the warning. |
-| `ESHU_GRAPH_SCHEMA_ADOPT_EXISTING` | bool | — | Adopt a complete existing graph schema by writing the Postgres fingerprint marker when no marker is present. Accepts boolean spellings (true/false, 1/0, yes/no, on/off); unset defaults to opportunistic adoption on NornicDB and disabled on Neo4j. |
+| `ESHU_GRAPH_SCHEMA_ADOPT_EXISTING` | bool | — | Adopt a complete existing graph schema by writing the Postgres fingerprint marker when no marker is present. Accepts boolean spellings (true/false, 1/0, yes/no, on/off); unset defaults to disabled on Neo4j. |
 | `ESHU_GRAPH_SCHEMA_ADOPT_ONLY` | bool | `false` | Opt-in fail-closed mode for eshu-bootstrap-data-plane. Accepts Go boolean spellings (1, t, T, TRUE, true, True, 0, f, F, FALSE, false, False) with optional surrounding whitespace; unset is false. Whitespace alone, yes, on, and TrUe are invalid before stores open. A missing or incompatible graph marker must adopt a complete inspected catalog; a mismatch, inspection error, or absent inspector refuses graph DDL and a new marker. Forced reapply and disabled adoption are rejected before stores open. Postgres migrations still run before graph inspection. Catalog names alone do not prove object definitions or index ONLINE state. |
 | `ESHU_GRAPH_SCHEMA_FORCE_REAPPLY` | bool | `false` | Ignore the Postgres graph-schema fingerprint marker and reapply graph DDL on bootstrap-data-plane. Use after disaster recovery when the graph was wiped while Postgres was restored. Accepts boolean spellings (1/true/yes/on enable). |
 | `ESHU_GRAPH_SCHEMA_STATEMENT_TIMEOUT` | duration | `2m` | Per-statement deadline for graph DDL statements executed by bootstrap-data-plane and bootstrap-index. |
 | `ESHU_GRAPH_WRITE_CANONICAL_MAX_IN_FLIGHT` | int | — | Per-class in-flight ceiling for canonical (repository/entity/structural-edge) graph writes; overrides ESHU_GRAPH_WRITE_MAX_IN_FLIGHT for this class only. Empty falls back to ESHU_GRAPH_WRITE_MAX_IN_FLIGHT. |
-| `ESHU_GRAPH_WRITE_MAX_IN_FLIGHT` | int | — | Bounds concurrent in-flight graph writes per writer process so a bootstrap+reducer write storm cannot push the graph backend past its throughput knee and cascade into canonical-write timeouts. A measured NornicDB concurrent-writer sweep showed write throughput peaks near 12-16 concurrent writers then collapses, with p99 latency climbing to the canonical-write timeout. Empty or non-positive disables the bound (legacy passthrough); the shipped Compose default is 8. Falls back for both per-class ceilings below when neither is set. |
+| `ESHU_GRAPH_WRITE_MAX_IN_FLIGHT` | int | — | Bounds concurrent in-flight graph writes per writer process so a bootstrap+reducer write storm cannot push the graph backend past its throughput knee and cascade into canonical-write timeouts. Empty or non-positive disables the bound (legacy passthrough); the shipped Compose default is 8. Falls back for both per-class ceilings below when neither is set. |
 | `ESHU_GRAPH_WRITE_SEMANTIC_MAX_IN_FLIGHT` | int | — | Per-class in-flight ceiling for semantic-entity graph writes; overrides ESHU_GRAPH_WRITE_MAX_IN_FLIGHT for this class only. Empty falls back to ESHU_GRAPH_WRITE_MAX_IN_FLIGHT. |
 | `ESHU_NEO4J_BATCH_SIZE` | int | — | Rows per canonical graph UNWIND batch for bootstrap-index, ingester, projector, and reducer. Unset or non-positive uses the backend default. |
 | `ESHU_NEO4J_CONNECTION_ACQUISITION_TIMEOUT` | duration | `1m` | Timeout for acquiring a graph connection from the pool. |
-| `ESHU_NEO4J_DATABASE` | string | — | Graph backend database name; defaults to neo4j for neo4j and nornic for nornicdb. Aliases: `NEO4J_DATABASE`. |
+| `ESHU_NEO4J_DATABASE` | string | — | Graph backend database name; defaults to neo4j. Aliases: `NEO4J_DATABASE`. |
 | `ESHU_NEO4J_MAX_CONNECTION_LIFETIME` | duration | `1h` | Graph connection lifetime before pool recycling. |
 | `ESHU_NEO4J_MAX_CONNECTION_POOL_SIZE` | int | `100` | Maximum graph driver connection pool size. |
 | `ESHU_NEO4J_PASSWORD` | string | — | Graph backend password (falls back to NEO4J_PASSWORD). Aliases: `NEO4J_PASSWORD`. |
@@ -48,22 +46,6 @@ Shared runtime settings, Postgres, the graph backend, and backend conformance te
 | `ESHU_NEO4J_URI` | string | — | Graph backend Bolt URI (falls back to NEO4J_URI). Aliases: `NEO4J_URI`. |
 | `ESHU_NEO4J_USERNAME` | string | — | Graph backend username (falls back to NEO4J_USERNAME). Aliases: `NEO4J_USERNAME`. |
 | `ESHU_NEO4J_VERIFY_TIMEOUT` | duration | `10s` | Timeout for graph driver connectivity verification. |
-| `ESHU_NORNICDB_BATCHED_ENTITY_CONTAINMENT` | bool | `true` | Enables cross-file batched entity containment for NornicDB canonical entity writes. |
-| `ESHU_NORNICDB_BINARY` | string | — | Explicit path to the NornicDB executable for local supervisor process mode; overrides the managed install and PATH lookup. Verified with the version subcommand before launch. |
-| `ESHU_NORNICDB_CANONICAL_GROUPED_WRITES` | bool | `false` | Conformance switch for NornicDB grouped writes, honored as per-dependency-phase commits rather than a single whole-materialization transaction. |
-| `ESHU_NORNICDB_ENTITY_BATCH_SIZE` | int | `100` | Default rows per canonical entity upsert statement on NornicDB. |
-| `ESHU_NORNICDB_ENTITY_LABEL_BATCH_SIZES` | string | `Function=15,K8sResource=1,Struct=50,Variable=100` | Label-specific canonical entity row caps on NornicDB as Label=size pairs. |
-| `ESHU_NORNICDB_ENTITY_LABEL_PHASE_GROUP_STATEMENTS` | string | `Function=5,K8sResource=1,Struct=15,Variable=5` | Label-specific grouped statement caps for canonical entity phases on NornicDB as Label=count pairs. |
-| `ESHU_NORNICDB_ENTITY_PHASE_CONCURRENCY` | int | — | Worker count for parallel canonical entity-phase chunk dispatch on NornicDB (defaults to NumCPU clamped to 16). |
-| `ESHU_NORNICDB_ENTITY_PHASE_GROUP_STATEMENTS` | int | `25` | Grouped statement cap for canonical entity phases on NornicDB. |
-| `ESHU_NORNICDB_FILE_BATCH_SIZE` | int | `100` | Rows per file-upsert statement on NornicDB. |
-| `ESHU_NORNICDB_FILE_PHASE_GROUP_STATEMENTS` | int | `5` | Grouped statement cap for phase=files on NornicDB. |
-| `ESHU_NORNICDB_INSTALL_TIMEOUT` | duration | `30s` | Download timeout for eshu install nornicdb sources; must be a positive Go duration. |
-| `ESHU_NORNICDB_PHASE_GROUP_STATEMENTS` | int | `500` | Broad grouped statement cap for NornicDB phases without a narrower cap. |
-| `ESHU_NORNICDB_PROFILE_FILE_GROUPS` | bool | `false` | Ingester-only opt-in timing logs for canonical NornicDB File-group statement attempts. Emits fixed template IDs, row counts, and Run, Consume, and post-callback durations without query text, parameters, file paths, or raw errors. Disable after a bounded diagnostic capture. Cannot be enabled alongside the older grouped-write profiler. |
-| `ESHU_NORNICDB_RUNTIME` | enum | `embedded` | Local supervisor NornicDB runtime mode: embedded runs the in-process runtime linked into the binary, and process spawns a managed NornicDB child process. Unrecognized values fail startup. Allowed: `embedded`, `process`. |
-| `ESHU_NORNICDB_SEMANTIC_ENTITY_LABEL_BATCH_SIZES` | string | `Annotation=5,Function=10,ImplBlock=10,Module=10,TypeAlias=5,TypeAnnotation=50,Variable=10` | Label-specific semantic entity row caps for the reducer NornicDB writer as Label=size pairs. |
-| `ESHU_NORNICDB_STRUCTURAL_EDGE_PHASE_GROUP_STATEMENTS` | int | `5` | Grouped statement cap for phase=structural_edges on NornicDB. |
 
 ## postgres
 

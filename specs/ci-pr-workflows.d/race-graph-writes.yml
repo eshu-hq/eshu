@@ -8,7 +8,6 @@ workflows:
   - go/cmd/ingester/**
   - go/cmd/projector/**
   - go/internal/storage/cypher/**
-  - go/internal/storage/nornicdb/**
   - go/internal/reducer/**
   - go/internal/projector/**
   - go/internal/correlation/**

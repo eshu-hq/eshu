@@ -7,8 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"slices"
-	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -28,13 +26,6 @@ func (g *groupCapableIngesterExecutor) Execute(context.Context, sourcecypher.Sta
 func (g *groupCapableIngesterExecutor) ExecuteGroup(context.Context, []sourcecypher.Statement) error {
 	g.groupCalls++
 	return nil
-}
-
-type contextBlockingIngesterExecutor struct{}
-
-func (contextBlockingIngesterExecutor) Execute(ctx context.Context, _ sourcecypher.Statement) error {
-	<-ctx.Done()
-	return ctx.Err()
 }
 
 type recordingGroupChunkExecutor struct {
@@ -80,21 +71,6 @@ func (r *recordingGroupChunkExecutor) ExecuteGroup(_ context.Context, stmts []so
 	return nil
 }
 
-// equalIntSlices reports whether got and want hold the same ints in order.
-func equalIntSlices(got []int, want []int) bool {
-	return slices.Equal(got, want)
-}
-
-func statementsContaining(stmts []sourcecypher.Statement, needle string) []sourcecypher.Statement {
-	matches := make([]sourcecypher.Statement, 0)
-	for _, stmt := range stmts {
-		if strings.Contains(stmt.Cypher, needle) {
-			matches = append(matches, stmt)
-		}
-	}
-	return matches
-}
-
 func canonicalWriterContainmentMaterialization() canonical.CanonicalMaterialization {
 	return canonical.CanonicalMaterialization{
 		ScopeID:      "scope-1",
@@ -137,30 +113,6 @@ func canonicalWriterContainmentMaterialization() canonical.CanonicalMaterializat
 				Language:     "go",
 				RepoID:       "repo-1",
 			},
-		},
-	}
-}
-
-func minimalCanonicalMaterialization() canonical.CanonicalMaterialization {
-	return canonical.CanonicalMaterialization{
-		ScopeID:      "scope-1",
-		GenerationID: "gen-1",
-		RepoID:       "repo-1",
-		RepoPath:     "/repos/my-repo",
-		Repository: &canonical.RepositoryRow{
-			RepoID:    "repo-1",
-			Name:      "my-repo",
-			Path:      "/repos/my-repo",
-			LocalPath: "/repos/my-repo",
-		},
-		Directories: []canonical.DirectoryRow{
-			{Path: "/repos/my-repo/src", Name: "src", ParentPath: "/repos/my-repo", RepoID: "repo-1", Depth: 0},
-		},
-		Files: []canonical.FileRow{
-			{Path: "/repos/my-repo/src/main.go", RelativePath: "src/main.go", Name: "main.go", Language: "go", RepoID: "repo-1", DirPath: "/repos/my-repo/src"},
-		},
-		Entities: []canonical.EntityRow{
-			{EntityID: "e1", Label: "Function", EntityName: "main", FilePath: "/repos/my-repo/src/main.go", RelativePath: "src/main.go", StartLine: 1, EndLine: 5, Language: "go", RepoID: "repo-1"},
 		},
 	}
 }

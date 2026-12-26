@@ -145,10 +145,10 @@ func openBoltTestRunner(tb testing.TB) *boltRetractTestRunner {
 		tb.Skip("ESHU_CYPHER_BOLT_DSN not set; skipping bolt integration test")
 	}
 
-	// Derive database name from ESHU_CYPHER_BOLT_DATABASE or default to "nornic".
+	// Derive database name from ESHU_CYPHER_BOLT_DATABASE or default to "neo4j".
 	database := strings.TrimSpace(os.Getenv("ESHU_CYPHER_BOLT_DATABASE"))
 	if database == "" {
-		database = "nornic"
+		database = "neo4j"
 	}
 
 	driver, err := neo4jdriver.NewDriverWithContext(dsn, neo4jdriver.NoAuth())

@@ -376,7 +376,7 @@ func openRunsOnBoltTestRunner(tb testing.TB) *boltRetractTestRunner {
 	}
 	database := strings.TrimSpace(os.Getenv("ESHU_CYPHER_BOLT_DATABASE"))
 	if database == "" {
-		database = "nornic"
+		database = "neo4j"
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

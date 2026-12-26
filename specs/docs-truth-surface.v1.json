@@ -394,29 +394,9 @@
     },
     {
       "path": [
-        "graph",
-        "upgrade"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
         "index"
       ],
       "allows_args": true
-    },
-    {
-      "path": [
-        "install"
-      ],
-      "allows_args": false
-    },
-    {
-      "path": [
-        "install",
-        "nornicdb"
-      ],
-      "allows_args": false
     },
     {
       "path": [

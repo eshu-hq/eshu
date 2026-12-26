@@ -88,7 +88,6 @@ internal/cli/docs/verify.go RenderText:wrapcheck:41ee13051f70
 internal/cli/docs/verify.go RenderText:wrapcheck:41ee13051f70#2
 internal/cli/docs/verify.go Verify:wrapcheck:d2e0ec2e47c5
 internal/cli/docs/verify.go WriteJSON:wrapcheck:1a51da030bbc
-internal/cli/graphinstall/install.go ManagedBinaryIfPresent:wrapcheck:37ea54a9696a
 internal/cli/localsupervisor/progress_tui.go localHostProgressTUIModel.Update:gocritic:43176d978338
 internal/collector/claimed_service_run_metrics_test.go <file>:filelength:f28c607072a2
 internal/collector/conformance/contract/gen/main.go parseOptions:wrapcheck:10c357592925

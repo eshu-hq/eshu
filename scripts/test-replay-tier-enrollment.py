@@ -428,7 +428,7 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
 
     def test_old_guard_output_cannot_replace_json_test_events(self) -> None:
         package = "github.com/eshu-hq/eshu/go/internal/replay/offlinetier"
-        name = "TestNornicDBFunctionProjectionEvaluatesAfterOptionalMatch"
+        name = "TestOfflineReplayTierGraphTruth"
         events = [
             {"Action": "start", "Package": package},
             {"Action": "output", "Package": package,

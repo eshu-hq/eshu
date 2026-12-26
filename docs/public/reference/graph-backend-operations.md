@@ -1,43 +1,16 @@
 # Graph Backend Installation and Operations
 
-Neo4j (5.23 or later, required for GQL `SHORTEST` and scoped `CALL` subqueries) is Eshu's only validated canonical graph backend, used by Helm deployments and local Docker Compose (`compose/docker-compose.yaml` and `compose/docker-compose.neo4j.yml` in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)). Set `ESHU_GRAPH_BACKEND=neo4j` and configure Bolt connection variables.
+Neo4j (5.23 or later, required for GQL `SHORTEST` and scoped `CALL` subqueries) is Eshu's canonical and only supported graph backend, used by Helm deployments and local Docker Compose (`compose/docker-compose.yaml` and `compose/docker-compose.neo4j.yml` in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)). Set `ESHU_GRAPH_BACKEND=neo4j` (or leave unset, which defaults to `neo4j`) and configure Bolt connection variables.
 
-!!! warning "Local NornicDB mode is not currently validated — use Docker Compose with Neo4j"
-    NornicDB is not supported for deployment and is **not currently validated** for routine local development. Use Docker Compose with Neo4j until an embedded graph backend is qualified. The local `eshu graph` and `eshu install nornicdb` sections below apply only when explicitly testing or qualifying local NornicDB modes.
+## Backend Selection Matrix
 
-## Backend Selection and Installation Matrix
+| Scenario | Path |
+| --- | --- |
+| Docker Compose (supported local path) | Compose provides Neo4j (`compose/docker-compose.yaml` or `compose/docker-compose.neo4j.yml` in `eshu-deploy`). |
+| Kubernetes / Helm | Deployment connects to a Bolt-compatible Neo4j endpoint (`ESHU_GRAPH_BACKEND=neo4j`). |
+| Standalone Neo4j | Run Neo4j 5.23+ separately and set `ESHU_GRAPH_BACKEND=neo4j` plus Bolt variables. |
 
-| Scenario | Separate NornicDB install? | Path |
-| --- | --- | --- |
-| Docker Compose (supported local path) | No | Compose provides Neo4j (`compose/docker-compose.yaml` or `compose/docker-compose.neo4j.yml` in `eshu-deploy`). |
-| Kubernetes / Helm | No | Deployment connects to a Bolt-compatible Neo4j endpoint (`ESHU_GRAPH_BACKEND=neo4j`). |
-| Standalone Neo4j | No | Run Neo4j 5.23+ separately and set `ESHU_GRAPH_BACKEND=neo4j` plus Bolt variables. |
-| Local binary mode (unvalidated embedded NornicDB) | No | Built via `./scripts/install-local-binaries.sh` (`-tags nolocalllm`); linked inside `eshu`. |
-| Specific NornicDB build testing | Yes | Set `ESHU_NORNICDB_RUNTIME=process` and point at a verified binary. |
-
-Invalid `ESHU_GRAPH_BACKEND` values fail startup. Switching a workspace between `nornicdb` and `neo4j` is a full re-index, never an in-place data migration: stop the local owner, change `ESHU_GRAPH_BACKEND`, re-index, and restart. Graph schema differences live in schema bootstrap dialects; reducers, queries, and MCP tools are never forked per backend.
-
-## Local NornicDB Modes and Process-Mode Install
-
-- **Embedded mode** (`ESHU_NORNICDB_RUNTIME` unset or `embedded`): linked into `eshu` when built with `-tags nolocalllm` (fails with rebuild guidance if absent; never falls back to process mode).
-- **Process mode** (`ESHU_NORNICDB_RUNTIME=process`): resolves binaries in order — `ESHU_NORNICDB_BINARY` (not a mode selector by itself), `${ESHU_HOME}/bin/nornicdb-headless`, `nornicdb-headless` on `PATH`, then `nornicdb` on `PATH`. Every candidate must pass `<binary> version` and print `NornicDB ...`.
-
-Install or replace the managed process-mode binary (writes `${ESHU_HOME}/bin/nornicdb-headless` and `${ESHU_HOME}/graph-backends/nornicdb/manifest.json`):
-
-```bash
-# Local executable, .tar/.tar.gz/.tgz, or macOS .pkg (checksum optional; 64 hex chars if supplied)
-eshu install nornicdb --from /absolute/path/to/nornicdb-headless [--force]
-
-# Remote http/https source (--sha256 required; 30s default download timeout)
-eshu install nornicdb \
-  --from https://example.com/releases/nornicdb-headless-darwin-arm64.tar.gz \
-  --sha256 <expected-source-sha256>
-
-# Build from a NornicDB checkout
-make build-headless   # fallback: go build -tags 'noui nolocalllm' -o /tmp/nornicdb-headless ./cmd/nornicdb
-```
-
-Bare `eshu install nornicdb` intentionally fails today (no release-backed embedded asset manifest; `--full` is reserved). Non-goals: installing Neo4j, running NornicDB as a system service, or installing NornicDB for embedded mode.
+Invalid or retired `ESHU_GRAPH_BACKEND` values fail startup closed. Reducers, queries, and MCP tools target the canonical Neo4j Bolt surface.
 
 ## Local Graph Commands (`eshu graph`)
 
@@ -45,24 +18,22 @@ All commands accept `--workspace-root`. For owner metadata and locks, see [Local
 
 | Command | Purpose |
 | --- | --- |
-| `eshu graph start` | Starts foreground local-authoritative owner (embedded Postgres, NornicDB, ingester, reducer). Flags: `--progress auto|plain|quiet`, `--logs file|terminal|quiet`, `--verbose`. |
+| `eshu graph start` | Starts foreground local-authoritative owner (embedded Postgres, Neo4j graph wiring, ingester, reducer). Flags: `--progress auto|plain|quiet`, `--logs file|terminal|quiet`, `--verbose`. |
 | `eshu graph status` | Prints owner metadata, backend, PIDs, Bolt/health ports, data/log paths, version, and health. Healthy requires live PID, HTTP health, and successful Bolt handshake. |
-| `eshu graph logs` | Prints `${ESHU_HOME}/local/workspaces/<workspace_id>/logs/graph-nornicdb.log`. |
+| `eshu graph logs` | Prints `${ESHU_HOME}/local/workspaces/<workspace_id>/logs/graph.log`. |
 | `eshu graph stop` | Sends `SIGTERM` to live owner (stopping children cleanly), or acquires `owner.lock` to reclaim stale metadata. Never delete `owner.json`, `owner.lock`, or Postgres lock files while alive. |
-| `eshu graph upgrade` | Replaces managed process-mode binary after `eshu graph stop` (`--from`, plus `--sha256` for remote URLs); does not alter embedded NornicDB. |
 
 ```bash
-ESHU_NORNICDB_RUNTIME=process \
-ESHU_NORNICDB_BINARY=/absolute/path/to/nornicdb-headless \
-eshu graph start --workspace-root /path/to/repo
+eshu graph status --workspace-root /path/to/repo
+eshu graph logs --workspace-root /path/to/repo
+eshu graph stop --workspace-root /path/to/repo
 ```
 
 | Symptom | First checks |
 | --- | --- |
-| `status` says no graph is running | Start `eshu graph start`; confirm `local_authoritative` if using `eshu watch`. |
-| Process mode cannot find NornicDB | Verify `ESHU_NORNICDB_BINARY`, `${ESHU_HOME}/bin/nornicdb-headless`, and `PATH` print `NornicDB ...`. |
+| `status` says no graph is running | Start Neo4j via Docker Compose or standalone, then verify `ESHU_NEO4J_URI`. |
 | `backend_unavailable` | Run `eshu graph status` and `eshu graph logs`; restart owner if pointing at a dead PID. |
-| Content search works, graph degraded | Investigate graph projection failure/timeout and [NornicDB Tuning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/tuning.md). |
+| Content search works, graph degraded | Investigate graph projection failure/timeout and Bolt connectivity to Neo4j. |
 
 ## Sizing (Neo4j, QA-Measured)
 

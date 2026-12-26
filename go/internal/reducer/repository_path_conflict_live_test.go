@@ -209,7 +209,7 @@ func assertRetirementSplit(t *testing.T, entry map[string]any, incoming, project
 // both directions and the writer does not attribute direction.
 func TestLiveRepositoryPathConflictRetirementReportsDroppedIncomingEdges(t *testing.T) {
 	live := openRepoRetryLive(t)
-	for _, shape := range []string{"atomic_group", "phase_group"} {
+	for _, shape := range []string{"atomic_group"} {
 		t.Run(shape, func(t *testing.T) {
 			live.cleanup(t)
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)

@@ -284,23 +284,6 @@ jobs:
       - name: Build golden-corpus-gate
         run: go -C go build -o "${{ runner.temp }}/golden-corpus-gate" ./cmd/golden-corpus-gate
 
-      # Comparison remains advisory discovery (#6965). Capture completion and
-      # the two coverage checks below remain blocking.
-      # Disabled by owner order (2026-11-05): no NornicDB recording exists to
-      # compare against. Re-enable with the NornicDB capture legs; original
-      # condition: none (the step ran unconditionally).
-      - name: Compare backend recordings
-        id: compare
-        if: ${{ false }}
-        continue-on-error: true
-        run: >
-          "${{ runner.temp }}/golden-corpus-gate" -phase=backend-diff
-          "-diff-left=${{ runner.temp }}/diff-capture/pair1/nornicdb"
-          "-diff-right=${{ runner.temp }}/diff-capture/pair1/neo4j"
-          "-diff-left2=${{ runner.temp }}/diff-capture/pair2/nornicdb"
-          "-diff-right2=${{ runner.temp }}/diff-capture/pair2/neo4j"
-          -diff-executions-advisory-max=200
-
       # Statement coverage is Neo4j-only (#7331), merging both pairings.
       - name: Check statement coverage on capture recordings
         run: >
@@ -333,7 +316,7 @@ jobs:
       # per-leg artifacts, so the gate keeps its failure condition behind a
       # non-cancelled guard (a cancelled job never attempts upload).
       - name: Upload capture recordings on failure
-        if: ${{ !cancelled() && (failure() || steps.compare.outcome == 'failure') }}
+        if: ${{ !cancelled() && failure() }}
         uses: ./.github/actions/retry-upload-artifact
         with:
           name: differential-joined-capture-${{ github.run_id }}

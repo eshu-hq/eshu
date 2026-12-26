@@ -28,7 +28,7 @@
 //	  -run TestLiveProvenanceCountsTiebreakIsDeterministic -count=1 -v
 //
 // ESHU_LIVE_GRAPH_BACKEND is nornicdb (default) or neo4j. ESHU_LIVE_GRAPH_DATABASE
-// defaults to "nornic" for NornicDB and "neo4j" for Neo4j.
+// defaults to "neo4j".
 package writer_test
 
 import (

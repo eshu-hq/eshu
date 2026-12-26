@@ -37,10 +37,7 @@ func openLiveVerifyRunner(t *testing.T) *boltRetractTestRunner {
 	}
 	database := strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_DATABASE"))
 	if database == "" {
-		database = "nornic"
-		if strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_BACKEND")) == "neo4j" {
-			database = "neo4j"
-		}
+		database = "neo4j"
 	}
 	driver, err := neo4jdriver.NewDriverWithContext(uri, neo4jdriver.NoAuth())
 	if err != nil {

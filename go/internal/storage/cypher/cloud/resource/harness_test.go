@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -147,77 +146,6 @@ func (r *echoingPostureExistenceReader) Run(_ context.Context, _ string, params 
 	return rows, nil
 }
 
-// newNeo4jError builds a driver error with the given code and message.
-func newNeo4jError(code, msg string) *neo4jdriver.Neo4jError {
-	return &neo4jdriver.Neo4jError{Code: code, Msg: msg}
-}
-
-// backendRestartGroupExecutor fails the first ExecuteGroup with the raw WAL
-// spelling and succeeds afterwards. Copy of the root cypher package's fake
-// (retrying_executor_backend_restart_test.go): test fakes cannot be imported
-// across the package split, so each side carries its own copy.
-type backendRestartGroupExecutor struct {
-	calls atomic.Int32
-}
-
-func (e *backendRestartGroupExecutor) Execute(context.Context, sourcecypher.Statement) error {
-	return nil
-}
-
-func (e *backendRestartGroupExecutor) ExecuteGroup(context.Context, []sourcecypher.Statement) error {
-	if e.calls.Add(1) == 1 {
-		return newNeo4jError(
-			"Neo.ClientError.Transaction.TransactionStartFailed",
-			"failed to write WAL tx begin: wal: closed",
-		)
-	}
-	return nil
-}
-
-// backendRestartTerminalGroupExecutor always fails with err so retry and
-// classification tests can drive writers without a backend. Copy of the
-// root cypher package's fake (retrying_executor_backend_restart_test.go):
-// test fakes cannot be imported across the package split, so each side
-// carries its own copy.
-type backendRestartTerminalGroupExecutor struct {
-	err   error
-	calls atomic.Int32
-}
-
-func (e *backendRestartTerminalGroupExecutor) Execute(context.Context, sourcecypher.Statement) error {
-	e.calls.Add(1)
-	return e.err
-}
-
-func (e *backendRestartTerminalGroupExecutor) ExecuteGroup(context.Context, []sourcecypher.Statement) error {
-	e.calls.Add(1)
-	return e.err
-}
-
-// backendRestartEngineClosedGroupExecutor fails its first ExecuteGroup with
-// the engine-closed spelling and succeeds afterwards, mirroring
-// backendRestartGroupExecutor's WAL-spelling shape. Copy of the root cypher
-// package's fake (retrying_executor_backend_restart_commit_test.go): test
-// fakes cannot be imported across the package split, so each side carries
-// its own copy.
-type backendRestartEngineClosedGroupExecutor struct {
-	calls atomic.Int32
-}
-
-func (e *backendRestartEngineClosedGroupExecutor) Execute(context.Context, sourcecypher.Statement) error {
-	return nil
-}
-
-func (e *backendRestartEngineClosedGroupExecutor) ExecuteGroup(context.Context, []sourcecypher.Statement) error {
-	if e.calls.Add(1) == 1 {
-		return newNeo4jError(
-			"Neo.ClientError.Transaction.TransactionStartFailed",
-			"failed to start transaction: engine is closed",
-		)
-	}
-	return nil
-}
-
 // boltRetractTestRunner wraps a Neo4j driver into a minimal runner for the
 // live bolt tests. It is the same dispatch chain the reducer uses: every
 // statement's Parameters map goes straight to tx.Run.
@@ -336,10 +264,10 @@ func openBoltTestRunner(tb testing.TB) *boltRetractTestRunner {
 		tb.Skip("ESHU_CYPHER_BOLT_DSN not set; skipping bolt integration test")
 	}
 
-	// Derive database name from ESHU_CYPHER_BOLT_DATABASE or default to "nornic".
+	// Derive database name from ESHU_CYPHER_BOLT_DATABASE or default to "neo4j".
 	database := strings.TrimSpace(os.Getenv("ESHU_CYPHER_BOLT_DATABASE"))
 	if database == "" {
-		database = "nornic"
+		database = "neo4j"
 	}
 
 	driver, err := neo4jdriver.NewDriverWithContext(dsn, neo4jdriver.NoAuth())

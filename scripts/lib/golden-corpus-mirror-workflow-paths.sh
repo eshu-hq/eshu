@@ -246,7 +246,7 @@ require_workflow_path "GitHub Actions workflow image evidence (#5538 correction)
 # (internal/coordinator, internal/storage/postgres) and the same
 # mcp-server/api wiring, independent of the ask/answer-narration pipeline that
 # stays excluded above. Checked and left OUT: searchbenchrun,
-# searchdecaytelemetry, searchnornicdb, searchpostgres, and semanticdocs do
+# searchdecaytelemetry, searchpostgres, and semanticdocs do
 # not appear in `go list -deps` for any of the six binaries this gate builds.
 require_workflow_path "search retrieval + doc scoring (#5538)" "go/internal/searchretrieval/**"
 require_workflow_path "search document model (#5538)"          "go/internal/searchdocs/**"

@@ -8,43 +8,38 @@ tests:
     class: scheduled
     reason: "untagged live proof gated by env Skip; proves the Neo4j schema bootstrap drops the #7095 narrow uniqueness constraints and a moved block of each of the five retired labels keeps one node; local runs on neo4j:2026-community took 10.7s cold (first schema apply) and 2.6s warm — promote to blocking with repeated timing evidence"
     backends: neo4j
-  - file: go/internal/storage/cypher/canonical_moved_block_nornicdb_live_test.go
-    tag: ~
-    class: scheduled
-    reason: "untagged live proof gated by env Skip; proves the NornicDB schema bootstrap drops the #7097 single-property path uniqueness constraints and a moved block of each of the five labels keeps one node; local runs on the pinned fix-500 NornicDB image took 9.5s on a fresh store and 2.0s warm — promote to blocking with repeated timing evidence"
-    backends: nornicdb
   - file: go/internal/storage/cypher/cloud/aws/exposure/cross_writer_synthesis_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12456 seeded Neo4j cross-writer proof for EC2InternetExposureNodeWriter and IndirectExposureWriter sharing disjoint ec2_direct_* / indirect_* component properties and synthesizing canonical exposure_tier and deduplicated open_internet_ports in both write orders, partial retracts, and full retract clearing; Neo4j-only matching canonical graph backend support"
     backends: neo4j
   - file: go/internal/storage/cypher/cloud/aws/exposure/indirect_writer_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12305 seeded Neo4j write and scoped retract parity proof for IndirectExposureWriter (EXPOSED_VIA edges, indirect_exposure_* CloudResource properties, and generation-scoped retraction keeping CloudResource nodes and sibling scopes untouched); Neo4j-only matching canonical graph backend support"
     backends: neo4j
   - file: go/internal/storage/cypher/cloud/aws/iam/broad/wildcard_scope_writer_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12305 seeded Neo4j write and scoped DETACH DELETE retract parity proof for WildcardScopeWriter (IAMWildcardScope nodes and CAN_PERFORM_BROAD edges preserving CloudResource principals and sibling scopes); Neo4j-only matching canonical graph backend support"
     backends: neo4j
   - file: go/internal/storage/cypher/cloud/aws/logs/unified_writer_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12305 seeded Neo4j proof for UnifiedLogsToWriter MATCH-MATCH-MERGE LOGS_TO edges (never fabricating absent targets), idempotent retry, and Phase 2 evidence_source-scoped retraction preserving Phase 1 reducer/s3-logs-to and out-of-scope edges; Neo4j-only matching canonical graph backend support"
     backends: neo4j
   - file: go/internal/storage/cypher/cloud/aws/security/lateral/writer_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12305 seeded Neo4j proof for CAN_REACH_LATERALLY MATCH-MATCH-MERGE edges (never fabricating absent CloudResource endpoints) and generation-scoped edge retraction with endpoint and out-of-scope survivor assertions; Neo4j-only matching canonical graph backend support"
     backends: neo4j
   - file: go/internal/storage/cypher/cloud/aws/security/toxic/writer_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12306 seeded Neo4j proof for ToxicCombinationWriter indexed ReadHostRiskSignals, :ToxicCombinationFinding + :INVOLVES_RESOURCE MATCH-MATCH-MERGE without fabricating absent CloudResource endpoints, and generation-scoped plus same-generation DETACH DELETE retraction; Neo4j-only matching canonical graph backend support"
     backends: neo4j
   - file: go/internal/storage/cypher/cloud/dns/writer_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12224 seeded Neo4j proof for DNSRecord nodes, IN_ZONE/ROUTES_TO MATCH-MATCH-MERGE edges (never fabricating absent CloudResource targets), generation delta retraction, and live Neo4j PROFILE index-seek anchoring (NodeIndexSeek/NodeUniqueIndexSeek); Neo4j-only matching canonical graph backend support; measured 7.21s locally under -race against pinned Neo4j 2026.08.1"
     backends: neo4j
@@ -55,27 +50,27 @@ tests:
     runner: backend-conformance-nornicdb
     backends: nornicdb
   - file: go/internal/storage/cypher/cloud/resource/node_writer_scope_id_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12427 seeded Neo4j proof that the canonical CloudResource writer stamps the row's source scope_id, a blank or missing scope_id replay keeps it, and a new non-empty scope replaces it (RED before the fix: scope_id read back null); Neo4j-only matching canonical graph backend support; measured 0.14s locally against pinned Neo4j 2026-community"
     backends: neo4j
   - file: go/internal/storage/cypher/cloud/security/finding/delegated_admin_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#13078 seeded Neo4j contention proof and scaled >=1000-node before/after PROFILE proof for delegated-admin contributing-scope f.scope_ids finding retraction (#13074); Neo4j-only matching canonical graph backend support; measured ~2.1s package under -race against pinned neo4j:2026-community"
     backends: neo4j
   - file: go/internal/storage/cypher/cloud/security/finding/writer_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12405 seeded Neo4j proof of CloudSecurityFinding GraphWriter batched upsert, non-fabrication of absent CloudResource targets, cross-source coalescing, Mode A shared AFFECTS edge survival on primary downgrade, Mode B retracted-source edge cleanup while preserving surviving contributor edges, and Bolt readback parity; Neo4j-only matching canonical graph backend support"
     backends: neo4j
   - file: go/internal/storage/cypher/cloud/tfstate/cross_stack_edge_writer_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12307 seeded Neo4j proof of CrossStackEdgeWriter batched MERGE idempotency and scoped sequential DELETE retract across APPLIED_FROM_MODULE, READS_REMOTE_STATE, READS_CLOUD_RESOURCE, and TAG_CORRELATED_WITH while preserving out-of-scope edges and endpoint nodes; replay-coverage Phase 2 edge delta_tombstone proof; Neo4j-only matching canonical graph backend support; measured locally under -race against pinned Neo4j 2026.08.1 (12.82s test, 13.847s package)"
     backends: neo4j
   - file: go/internal/storage/cypher/cloudflare/writer_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12303 + #12491 seeded Neo4j proof for MATCH-only Cloudflare node properties (no stub resurrection, plus WAF zone/phase/rule metadata clearing on superseding generation), FRONTED_BY/ROUTES_TO/IN_ZONE MATCH-MATCH-MERGE edges (never fabricating absent origins or zones), edge rel.scope_id-scoped same-generation RetractCloudflareEdges and generation-rollover RetractStaleCloudflareEdges retraction (including shared-UID cross-scope and DNSRecord IN_ZONE isolation), and live Neo4j PROFILE DirectedRelationshipTypeScan anchoring (zero AllNodesScan/NodeByLabelScan); Neo4j-only matching canonical graph backend support"
     backends: neo4j
@@ -85,7 +80,7 @@ tests:
     reason: "untagged live proof gated by env Skip (#10938); deterministic seeded fixture with run-unique uids and cleanup; proves all four code-call templates report matched==submitted in steady state and an absent callee parks via the real WriteEdges path; measured 0.35s locally against Neo4j; NornicDB RETURN-count semantics unproven so Neo4j-only until that proof lands"
     backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/deployable_unit_verify_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#8283 verified-success probe: deterministic seeded fixture with run-unique Repository ids and cleanup; proves target-absent, edge-absent, and edge-present (via the real WriteEdges path) verdicts; measured 1.6s locally against Neo4j; backend-agnostic so both live-backend legs run it"
   - file: go/internal/storage/cypher/edge/writer/provenance_identity_live_test.go
@@ -117,7 +112,7 @@ tests:
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/storage/cypher/edge/writer/observability_topology_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12236 seeded Neo4j proof for the observability topology writer: an ambiguous exact (cluster, namespace, name) bridge writes nothing, a unique match lands one MONITORS_WORKLOAD edge idempotently across replay and concurrent cold first delivery, a delta generation never sweeps, and a complete generation sweeps stale nodes and edges; Neo4j-only matching canonical graph backend support"
     backends: neo4j
@@ -134,12 +129,12 @@ tests:
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/storage/cypher/kubernetes/topology/writer_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12231 seeded Neo4j proof for the live Kubernetes topology GraphWriter: retry-idempotent node and MATCH-MATCH-MERGE edge writes for all seven intra-cluster edge types, no fabricated endpoint, complete-snapshot stale node and edge retraction that spares another cluster and KubernetesWorkload nodes, by-source partial retraction, and PROFILE NodeIndexSeek anchoring; Neo4j-only matching canonical graph backend support; measured 8.26s locally against pinned Neo4j 2026-community"
     backends: neo4j
   - file: go/internal/storage/cypher/module_concurrency_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#8168 seeded Neo4j proof that concurrent canonical writers keep one Module node per import_key: 2 and 8 workers at a barrier, 100 iterations each, production Module and IMPORTS statements in explicit transactions with no driver retry; asserts zero duplicates, exact IMPORTS counts, and zero DeadlockDetected (RED on the pre-#8168 writer: 99/100 and 100/100 duplicate iterations); Neo4j-only because it proves Neo4j locking; local runs 4.6 s to 10.4 s on a loaded shared host"
     backends: neo4j
@@ -164,7 +159,7 @@ tests:
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/storage/cypher/sweep/orphan/sourceless_artifact_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "sourceless-artifact sweep regression for #7322; deterministic seeded fixture with unique id prefixes and cleanup on both paths; measured 0.1s locally against Neo4j; backend-agnostic so both live-backend legs run it"
   - file: go/internal/storage/cypher/owner_ledger_batch_perf_live_test.go
@@ -201,53 +196,23 @@ tests:
     reason: "untagged live proof gated by env Skip; proves the #5385 T4 repository retirement cascade and regeneration case on the writer path: retirement deletes owned Workload, WorkloadInstance, and Endpoint labels before path cleanup, the sibling nodes and SAME_NAME edges survive, and USES/DOCUMENTS edges survive regeneration with zero orphan edges; local run on neo4j:2026-community took 10.9s on a shared host — promote to blocking with repeated timing evidence"
     backends: neo4j
   - file: go/internal/storage/cypher/edge/writer/provenance_counts_tiebreak_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#7711 deterministic seeded proof that the provenance count reads deliver tied groups in tiebreaker order on each backend leg (exact row sequence asserted); local run 0.03 s on NornicDB, 0.52 s on Neo4j"
   - file: go/internal/storage/cypher/cloud/resource/search_key_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#7245 seeded Neo4j proof that the real CloudResource and canonical writers cap the infra search key at 8,000 code points with cloud_resource_name active: a 40 KB region and a 70 KB config_path write with infra_search_ovf 'T' and no key, an 8,000-code-point 4-byte key is stored with 'F', infra_search_key_ft stays ONLINE and finds the overflowed nodes, and the backfill repairs a dropped key then writes nothing; NornicDB cannot evaluate the clause, so the file is Neo4j-only; local run 9.1 s on a loaded shared host"
     backends: neo4j
   - file: go/internal/storage/cypher/cloud/resource/search_key_scale_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#7245 backfill and writer-overhead measurement on the 181,929-node infra label shape measured in the QA environment; skips unless ESHU_INFRA_SEARCH_KEY_SCALE=1, so the CI leg only compiles and skips it (0.0 s); timings are logged, never asserted"
     backends: neo4j
-  - file: go/internal/storage/cypher/retrying_executor_live_test.go
-    tag: ~
-    class: dedicated_ci
-    reason: "#7533 exact nine-test NornicDB conformance enrollment on pinned v1.3.3; combined local race run at a7623da9 had package 1.342s and process 2.367s; hosted proof pending"
-    runner: backend-conformance-nornicdb
-    backends: nornicdb
-  - file: go/internal/storage/cypher/retrying_executor_relationship_snapshot_live_test.go
-    tag: ~
-    class: dedicated_ci
-    reason: "#7533 exact nine-test NornicDB conformance enrollment on pinned v1.3.3; combined local race run at a7623da9 had package 1.342s and process 2.367s; hosted proof pending"
-    runner: backend-conformance-nornicdb
-    backends: nornicdb
   - file: go/internal/storage/cypher/cloud/aws/iam/secrets_graph_live_test.go
     tag: ~
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
-  - file: go/internal/storage/cypher/semantic_entity_full_repo_retract_live_test.go
-    tag: ~
-    class: dedicated_ci
-    reason: "#7533 exact nine-test NornicDB conformance enrollment on pinned v1.3.3; combined local race run at a7623da9 had package 1.342s and process 2.367s; hosted proof pending"
-    runner: backend-conformance-nornicdb
-    backends: nornicdb
-  - file: go/internal/storage/cypher/semantic_entity_live_test.go
-    tag: ~
-    class: dedicated_ci
-    reason: "#7533 exact nine-test NornicDB conformance enrollment on pinned v1.3.3; combined local race run at a7623da9 had package 1.342s and process 2.367s; hosted proof pending"
-    runner: backend-conformance-nornicdb
-    backends: nornicdb
-  - file: go/internal/storage/cypher/semantic_entity_variable_nornicdb_live_test.go
-    tag: ~
-    class: dedicated_ci
-    reason: "#7533 exact nine-test NornicDB conformance enrollment on pinned v1.3.3; combined local race run at a7623da9 had package 1.342s and process 2.367s; hosted proof pending"
-    runner: backend-conformance-nornicdb
-    backends: nornicdb
   - file: go/internal/storage/cypher/tfstate_canonical_writer_retract_live_test.go
     tag: ~
     class: scheduled
@@ -267,7 +232,7 @@ tests:
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/storage/cypher/tfstate_state_match_edge_retract_delta_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#5623 delta-cycle stale MATCHES_STATE edge regression plus resolver-hiccup preservation, through the production CanonicalNodeWriter with fixed seed ids and cleanup; replay-coverage MATCHES_STATE row proof; measured locally with the runner invocation on fresh volumes: Neo4j both tests pass, package 3.054s; NornicDB pinned fix-500 image deterministically keeps the stale edge (pre-existing divergence, byte-identical Cypher on main, recorded in #8463); Neo4j-only by owner decision (NornicDB not supported for now, #8463 closed on that decision, not on a fix)"
     backends: neo4j
@@ -276,12 +241,12 @@ tests:
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/storage/cypher/tfstate_tracks_state_edge_retract_delta_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "#12220 broadened MATCHES_STATE (exact_address vs resolved_module_address, fail-closed monorepo collisions) and TRACKS_STATE projection + delta-cycle supersession/ownership-loss retract + transient-failure preservation against Neo4j; replay-coverage TRACKS_STATE row proof; measured locally against pinned neo4j:2026-community: both tests pass, package 2.458s; Neo4j-only matching canonical graph backend support"
     backends: neo4j
   - file: go/internal/storage/cypher/unwind_row_keys_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: deterministic seeded answer-truth proof; runs on both backends in the live-backend CI job
   - file: go/internal/storage/postgres/aws_cloud_runtime_drift_admission_live_test.go

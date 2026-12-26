@@ -55,7 +55,6 @@ var coreScanFiles = []string{
 	"cmd/reducer/endpoint_presence_wiring.go",
 	"cmd/reducer/provenance_gauge_wiring.go",
 	"cmd/reducer/secrets_iam_graph_wiring.go",
-	"internal/cli/localsupervisor/graph_process.go",
 	"internal/cli/localsupervisor/graph_settings.go",
 	"internal/cli/localsupervisor/host_settings.go",
 	"internal/cli/localsupervisor/mcpbridge.go",

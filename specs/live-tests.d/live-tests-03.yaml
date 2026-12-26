@@ -4,7 +4,7 @@ tests:
     class: scheduled
     reason: "#12444 live PostgreSQL materializer proof in an isolated schema: active identity/tfstate facts expand into the five origin legs with Azure/GCP key normalization and config-repo fallback, tombstone carried, superseded generation excluded, re-run is a no-op, and superseding a generation prunes its rows on repair; gated on ESHU_GRAPH_NODE_OWNER_BACKFILL_LIVE like the sibling owner backfill proof (backfill_live_test.go, also scheduled) — promote to blocking with timing evidence"
   - file: go/internal/reducer/legacy_workload_retirement_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "deterministic nonce-scoped #8795 proof through the real workload materializer on Neo4j: a seeded name-only leftover next to a materialized twin is detected, dry-run eligible, retired with the twin and its DEFINES untouched (P1), a second execute deletes nothing (C1), and four rounds of a retirement racing a materialization pass under -race leave the twin intact and the leftover deleted (C2); Neo4j-only because the route serves Neo4j only; local neo4j 2026.08.1 runs took 0.6 s and 0.3 s"
     backends: neo4j
@@ -13,15 +13,15 @@ tests:
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/reducer/code/value/affected/gate_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: deterministic seeded answer-truth proof; runs on both backends in the live-backend CI job
   - file: go/internal/reducer/code/value/cloud_sink_loader_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: deterministic seeded answer-truth proof; runs on both backends in the live-backend CI job
   - file: go/internal/reducer/code/value/cloud_sink_red_case_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: scheduled
     reason: "stale RED case for the B-7 sl-value-flow-cloud-sink row; the pre-6761 shape returns the correct row on the fix-500 pin (#6690 not reproduced on a fresh DB 2026-09-23) — re-target under #6787 before promoting to blocking"
   - file: go/internal/reducer/containerimage/container_image_identity_cte_theory_live_test.go
@@ -87,7 +87,7 @@ tests:
     reason: "linuxdynasty: postgres-scheduled containerimage group; 15 named tests in eight files passed with -race -count=1 on fresh PostgreSQL 18.6; 8.495s process wall on a shared host"
     runner: postgres-scheduled
   - file: go/internal/reducer/deployable_unit_retract_scope_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "deterministic nonce-scoped #7306 retract-scope proof through the real DeployableUnitCorrelationHandler and EdgeWriter; a matching and a foreign-keyed deployable_unit_correlation intent in both orders and racing (10 trials) must leave only the admitted CORRELATES_DEPLOYABLE_UNIT edge, a foreign-keyed intent must change nothing, and a matching intent must retract a disappeared edge; local neo4j:2026-community runs took 1.11s warm and 19.2s with a cold schema apply on a shared host; runs on both backends in the live-backend CI job"
   - file: go/internal/reducer/provenance_replay_tombstone_live_test.go
@@ -95,33 +95,33 @@ tests:
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/reducer/repository_edge_retract_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "deterministic nonce-scoped #7285 B1 stale DEFINES/EXPOSES_ENDPOINT retract proof through the real WorkloadMaterializationHandler; local neo4j:2026-community runs took 0.64s-1.13s per test (1.8s-2.2s package) on a shared host; runs on both backends in the live-backend CI job"
   - file: go/internal/reducer/repository_edge_scope_keep_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "deterministic nonce-scoped #7285 retract-scope proof (arbiter option B) through the real CorrelatedWorkloadProjectionInputLoader; a matching and a foreign-keyed workload_materialization intent in both orders and racing (10 trials) must leave one final DEFINES and EXPOSES_ENDPOINT set, and a foreign-keyed intent must still retract a disappeared workload; local neo4j:2026-community runs took 1.18s for the test (15.7s for the #7285 live package set) on a shared host; runs on both backends in the live-backend CI job"
   - file: go/internal/reducer/repository_path_conflict_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "deterministic nonce-scoped #7324 proof that the canonical writer's path-conflict Repository retirement reports what it deleted (the canonical repository retired WARN and eshu_dp_canonical_repository_retirements_total{outcome=dropped_relationships}, relationships_deleted equal to the retired node's full degree, 11 seeded incoming plus 9 projector edges, with the per-direction/per-type split attributed exactly: dropped_incoming 11, dropped_outgoing 9, direction totals summing to relationships_deleted, and eshu_dp_canonical_repository_retired_relationships_total{direction=incoming,class=reducer} 11 plus {direction=outgoing,class=projector} 9) under the atomic-group and phase-group executors, that a steady-state retry records nothing, and (#7446, helpers in repository_stub_live_test.go) that the stub the edge writers then re-create under the retired id is counted and the harness cleanup removes it (#7445); it reads Bolt summary delete counters, which NornicDB is measured not to report reliably, so it is pinned to Neo4j, the supported graph backend; local neo4j:2026-community runs took 6.7s-8.7s for the test on a shared host"
     backends: neo4j
   - file: go/internal/reducer/repository_path_conflict_split_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "deterministic nonce-scoped #7324 negative and ambiguous retirement-split proof under the atomic-group and phase-group executors: an edgeless old-id Repository retires clean at INFO with an attributed empty split (attribution=true, zero direction totals, only the outcome counter moves), and four writers racing the retirement hold the floor on every path (dropped_incoming >= 11 seeded edges, relationships_deleted >= 20) while the sum stays unasserted because a racing edge can commit between the statement's pre-delete collection and its delete (measured atomic 13 + 9 vs 24, phase-group 14 + 9 vs 28); pinned to Neo4j with the retirement proof file; local neo4j:2026-community runs took under 1s for the file warm on a shared host"
     backends: neo4j
   - file: go/internal/reducer/repository_retry_concurrency_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "nonce-scoped #7285 concurrency matrix rows 2, 3, 5 and 6 (phase-boundary interleaving, zombie attempt, 50-session first-creation MERGE, cross-scope retract race); every interleaving has one required end state, so the assertions are deterministic; local neo4j:2026-community runs took 8.9s-26.4s for the file on a shared host at load average 54-86 (the 50-session MERGE race pays driver deadlock-retry backoff); runs on both backends in the live-backend CI job"
   - file: go/internal/reducer/repository_retry_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "deterministic nonce-scoped #7285 projector-retry proof (every reducer edge family survives a same-generation re-projection under the atomic-group and phase-group executors; defining repository edge verified directly in Cypher; property map equals a fresh projection); local neo4j:2026-community runs took 2.5s warm and 26.9s with a cold schema apply on a loaded shared host; runs on both backends in the live-backend CI job"
   - file: go/internal/reducer/repository_stub_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "deterministic nonce-scoped #7446 proof that the path-less Repository stub the repo_dependency and submodule_pin writers MERGE-create under a retired id is counted (eshu_dp_canonical_repository_stubs_created_total{writer=repo_dependency} = 1, the canonical repository stub created INFO log, 0 for a write to a live target), never puts two Repository nodes at one path, is targeted by the outgoing DEPENDS_ON edge in the graph, and is reaped by the Repository orphan sweep once both owners retract by evidence_source; it reads Bolt summary NodesCreated counters and is pinned to Neo4j, the supported graph backend, so the counter has no NornicDB live proof; local neo4j:2026-community runs took 0.35s-0.42s for the lifecycle test on a shared host"
     backends: neo4j
@@ -130,12 +130,12 @@ tests:
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/reducer/workload/retract/delete_effectiveness_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "deterministic nonce-scoped #8517 P1 proof (bare DELETE and production retract clear all six shapes with a settling loop) plus #12221 live PROFILE proof (TestLiveProvenanceRetractCandidateLookupSeeksIndex anchors FindRetractCandidateInstanceIDs on workload_instance_evidence_source NodeIndexSeek, 111 db hits across 1,000 non-provenance + 20 provenance instances); local neo4j:2026-community run took 2.10s (#8517) + 5.13s (#12221) on a shared host; pinned to Neo4j, the supported graph backend, since relationship DELETE is inert on NornicDB"
     backends: neo4j
   - file: go/internal/reducer/regeneration_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "deterministic nonce-scoped #5385 T4 regeneration proof through the real WorkloadMaterializationHandler: a non-first non-delta generation re-derives the same workload:<repo_id>:<name> ids so MERGEs re-attach instead of duplicating, cross-scope USES/DOCUMENTS edges survive, and the renamed workload's stale DEFINES is retracted leaving only the surviving scoped workload; local neo4j:2026-community runs took 0.24s warm and 6.6s with a cold container on a shared host; runs on both backends in the live-backend CI job"
   - file: go/internal/replay/offlinetier/canonical_file_edge_writeloss_live_test.go
@@ -167,14 +167,10 @@ tests:
     class: scheduled
     reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/replay/offlinetier/delta_tier_reducer_tfstate_cloud_edge_retract_live_test.go
-    tag: live_nornicdb_answer_truth
+    tag: live_neo4j_answer_truth
     class: ci
     reason: "deterministic seeded #12219 proof through the real AppliedAsEdgeWriter on Neo4j: writes in-scope and out-of-scope APPLIED_AS edges, retracts only in-scope edges via sequential Execute while preserving out-of-scope edges and TerraformStateResource/CloudResource endpoint nodes; Neo4j-only matching canonical graph backend support"
     backends: neo4j
-  - file: go/internal/replay/offlinetier/nornicdb_function_projection_live_test.go
-    tag: ~
-    class: scheduled
-    reason: untagged live proof gated by env Skip; unmeasured cost — promote to blocking with timing evidence
   - file: go/internal/replay/offlinetier/repo_dependency_ifa_cleanup_live_test.go
     tag: ifarepodependencyproof
     class: verified_scheduled

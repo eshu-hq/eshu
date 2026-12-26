@@ -5,7 +5,6 @@ package relationship
 
 import (
 	"context"
-	"sync/atomic"
 
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
@@ -85,23 +84,4 @@ func (r *recordingGroupExecutor) ExecuteGroup(_ context.Context, stmts []sourcec
 	copy(cloned, stmts)
 	r.groupCalls = append(r.groupCalls, cloned)
 	return nil
-}
-
-// backendRestartTerminalGroupExecutor always fails with err so retry and
-// classification tests can drive writers without a backend. Copy of the
-// cloud/resource leaf's fake: test fakes cannot be imported across the
-// package split, so each side carries its own copy.
-type backendRestartTerminalGroupExecutor struct {
-	err   error
-	calls atomic.Int32
-}
-
-func (e *backendRestartTerminalGroupExecutor) Execute(context.Context, sourcecypher.Statement) error {
-	e.calls.Add(1)
-	return e.err
-}
-
-func (e *backendRestartTerminalGroupExecutor) ExecuteGroup(context.Context, []sourcecypher.Statement) error {
-	e.calls.Add(1)
-	return e.err
 }
