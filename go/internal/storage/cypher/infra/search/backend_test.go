@@ -20,8 +20,7 @@ func TestRuntimeGraphBackendsMatchSchemaBackends(t *testing.T) {
 	t.Parallel()
 
 	for backend, want := range map[runtimecfg.GraphBackend]search.Dialect{
-		runtimecfg.GraphBackendNeo4j:    search.On,
-		runtimecfg.GraphBackendNornicDB: search.Off,
+		runtimecfg.GraphBackendNeo4j: search.On,
 	} {
 		got, err := search.DialectForBackend(graph.SchemaBackend(backend))
 		if err != nil || got != want {

@@ -58,7 +58,7 @@ registry.
   value is a breaking change: it silently invalidates stored edges and every
   reader matching the old type. `TestEdgeTypeStringParity` pins each value.
 - Cypher cannot parameterize a relationship type (`-[:$x]->` is illegal on both
-  NornicDB and Neo4j), so inline literals still appear in Cypher templates.
+  Neo4j), so inline literals still appear in Cypher templates.
   `TestNoUnregisteredEdgeLiteral` scans all production Go for relationship-type
   literals and fails CI if any names an edge type not registered here.
 - Adding a new edge type means adding the constant, the `registered` entry, and

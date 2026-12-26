@@ -16,7 +16,7 @@
 // past 32,766 bytes fails the commit and leaves the index FAILED.
 //
 // Dialect decides at statement construction whether the clause is appended:
-// On for Neo4j, Off for NornicDB, which cannot evaluate the clause. Off returns
+// On for Neo4j; Off returns statements unchanged for tests/fixtures.
 // the statement byte for byte. DialectForBackend maps the configured graph
 // backend to the dialect; its zero value is invalid.
 //

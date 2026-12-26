@@ -76,7 +76,7 @@ func freshGraphTruth() *query.TruthEnvelope {
 		Level:     query.TruthLevelExact,
 		Basis:     query.TruthBasisAuthoritativeGraph,
 		Profile:   query.ProfileLocalAuthoritative,
-		Backend:   query.GraphBackendNornicDB,
+		Backend:   query.GraphBackendNeo4j,
 		Freshness: query.TruthFreshness{State: query.FreshnessFresh},
 	}
 }

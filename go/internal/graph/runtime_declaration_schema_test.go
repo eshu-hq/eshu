@@ -20,16 +20,4 @@ func TestSchemaStatementsIncludeRuntimeDeclarationIdentity(t *testing.T) {
 		"CREATE CONSTRAINT runtime_declaration_identity IF NOT EXISTS FOR (d:RuntimeDeclaration) REQUIRE (d.repo_id, d.relative_path, d.line_number, d.runtime, d.order_index) IS UNIQUE")
 	assertContainsStatement(t, neo4j,
 		"CREATE INDEX runtime_declaration_runtime_major IF NOT EXISTS FOR (d:RuntimeDeclaration) ON (d.runtime, d.version_major)")
-	assertNoStatementContains(t, neo4j, "nornicdb_runtime_declaration_repo_id_lookup")
-
-	nornic, err := SchemaStatementsForBackend(SchemaBackendNornicDB)
-	if err != nil {
-		t.Fatalf("SchemaStatementsForBackend(nornicdb) error = %v", err)
-	}
-	// NornicDB drops composite constraints (nornicDBSchemaConstraint), so the
-	// MERGE needs a single-property lookup index or it scans the label per row.
-	assertContainsStatement(t, nornic,
-		"CREATE INDEX nornicdb_runtime_declaration_repo_id_lookup IF NOT EXISTS FOR (d:RuntimeDeclaration) ON (d.repo_id)")
-	assertContainsStatement(t, nornic,
-		"CREATE INDEX runtime_declaration_runtime_major IF NOT EXISTS FOR (d:RuntimeDeclaration) ON (d.runtime, d.version_major)")
 }

@@ -64,78 +64,12 @@ func TestSchemaStatementsForBackendPreservesNeo4jCompositeUniqueness(t *testing.
 	assertNoStatementContains(t, stmts, "Function) REQUIRE (f.name, f.path, f.line_number) IS NODE KEY")
 }
 
-func TestSchemaStatementsForBackendSkipsNornicDBCompositeUniqueness(t *testing.T) {
-	t.Parallel()
-
-	stmts, err := SchemaStatementsForBackend(SchemaBackendNornicDB)
-	if err != nil {
-		t.Fatalf("SchemaStatementsForBackend(%q) error = %v, want nil", SchemaBackendNornicDB, err)
-	}
-
-	assertNoStatementContains(t, stmts, "Function) REQUIRE (f.name, f.path, f.line_number) IS UNIQUE")
-	assertNoStatementContains(t, stmts, "Function) REQUIRE (f.name, f.path, f.line_number) IS NODE KEY")
-	assertContainsStatement(t, stmts, "CREATE CONSTRAINT function_uid_unique IF NOT EXISTS FOR (n:Function) REQUIRE n.uid IS UNIQUE")
-}
-
-func TestSchemaStatementsForBackendCoversNornicDBCompositeIdentityWithUID(t *testing.T) {
-	t.Parallel()
-
-	stmts, err := SchemaStatementsForBackend(SchemaBackendNornicDB)
-	if err != nil {
-		t.Fatalf("SchemaStatementsForBackend(%q) error = %v, want nil", SchemaBackendNornicDB, err)
-	}
-
-	assertNoStatementContains(t, stmts, "Function) REQUIRE (f.name, f.path, f.line_number) IS UNIQUE")
-	assertNoStatementContains(t, stmts, "Class) REQUIRE (c.name, c.path, c.line_number) IS UNIQUE")
-	assertContainsStatement(t, stmts, "CREATE CONSTRAINT function_uid_unique IF NOT EXISTS FOR (n:Function) REQUIRE n.uid IS UNIQUE")
-	assertContainsStatement(t, stmts, "CREATE CONSTRAINT class_uid_unique IF NOT EXISTS FOR (n:Class) REQUIRE n.uid IS UNIQUE")
-	assertContainsStatement(t, stmts, "DROP INDEX nornicdb_function_uid_lookup IF EXISTS")
-	assertContainsStatement(t, stmts, "DROP INDEX nornicdb_class_uid_lookup IF EXISTS")
-}
-
-func TestSchemaStatementsForBackendAddsNornicDBMergeLookupIndexes(t *testing.T) {
-	t.Parallel()
-
-	stmts, err := SchemaStatementsForBackend(SchemaBackendNornicDB)
-	if err != nil {
-		t.Fatalf("SchemaStatementsForBackend(%q) error = %v, want nil", SchemaBackendNornicDB, err)
-	}
-
-	expected := []string{
-		"CREATE INDEX nornicdb_repository_id_lookup IF NOT EXISTS FOR (r:Repository) ON (r.id)",
-		"CREATE INDEX nornicdb_directory_path_lookup IF NOT EXISTS FOR (d:Directory) ON (d.path)",
-		"CREATE INDEX nornicdb_file_path_lookup IF NOT EXISTS FOR (f:File) ON (f.path)",
-		"CREATE INDEX nornicdb_workload_id_lookup IF NOT EXISTS FOR (w:Workload) ON (w.id)",
-		"CREATE INDEX nornicdb_workload_instance_id_lookup IF NOT EXISTS FOR (i:WorkloadInstance) ON (i.id)",
-		"CREATE INDEX nornicdb_platform_id_lookup IF NOT EXISTS FOR (p:Platform) ON (p.id)",
-		"CREATE INDEX nornicdb_endpoint_id_lookup IF NOT EXISTS FOR (e:Endpoint) ON (e.id)",
-		"CREATE INDEX nornicdb_evidence_artifact_id_lookup IF NOT EXISTS FOR (a:EvidenceArtifact) ON (a.id)",
-		"CREATE INDEX nornicdb_kubernetes_workload_id_lookup IF NOT EXISTS FOR (w:KubernetesWorkload) ON (w.id)",
-		"CREATE INDEX nornicdb_environment_name_lookup IF NOT EXISTS FOR (e:Environment) ON (e.name)",
-		// SourceLocalRecord and Parameter declare composite UNIQUE constraints
-		// for MERGE performance on Neo4j (schema.go:113-119). NornicDB silently
-		// drops composite constraints in nornicDBSchemaConstraint, leaving MERGE
-		// on those labels without a backing index. Without a single-property
-		// index, source-local projection (go/internal/storage/cypher/writer.go
-		// MERGE on SourceLocalRecord) and the canonical HAS_PARAMETER edge
-		// (go/internal/storage/cypher/canonical/node/templates.go MERGE on
-		// Parameter) fall through to a full label scan that the schema.go
-		// comment calls out as "O(n²)".
-		"CREATE INDEX nornicdb_source_local_record_scope_lookup IF NOT EXISTS FOR (n:SourceLocalRecord) ON (n.scope_id)",
-		"CREATE INDEX nornicdb_parameter_path_lookup IF NOT EXISTS FOR (n:Parameter) ON (n.path)",
-		"CREATE INDEX nornicdb_codeowner_team_ref_lookup IF NOT EXISTS FOR (t:CodeownerTeam) ON (t.ref)", // #5419 Phase 3 DECLARES_CODEOWNER MERGE
-	}
-	for _, want := range expected {
-		assertContainsStatement(t, stmts, want)
-	}
-}
-
 func TestSchemaStatementsIncludeFunctionRetractLookupIndexes(t *testing.T) {
 	t.Parallel()
 
-	stmts, err := SchemaStatementsForBackend(SchemaBackendNornicDB)
+	stmts, err := SchemaStatementsForBackend(SchemaBackendNeo4j)
 	if err != nil {
-		t.Fatalf("SchemaStatementsForBackend(%q) error = %v, want nil", SchemaBackendNornicDB, err)
+		t.Fatalf("SchemaStatementsForBackend(%q) error = %v, want nil", SchemaBackendNeo4j, err)
 	}
 
 	expected := []string{
@@ -147,104 +81,17 @@ func TestSchemaStatementsIncludeFunctionRetractLookupIndexes(t *testing.T) {
 	}
 }
 
-// TestSchemaStatementsForBackendDropsNornicDBUIDLookupIndexes pins the #11535
-// end state: one schema object per (label, uid). The NornicDB dialect emits
-// no CREATE of the retired nornicdb_<t>_uid_lookup indexes; it emits one
-// DROP INDEX guard per uid-bearing label, and every drop lands before its
-// label's uid uniqueness constraint (on 1.5.x the constraint throws
-// IndexAlreadyExists while the plain index still exists).
-func TestSchemaStatementsForBackendDropsNornicDBUIDLookupIndexes(t *testing.T) {
-	t.Parallel()
-
-	stmts, err := SchemaStatementsForBackend(SchemaBackendNornicDB)
-	if err != nil {
-		t.Fatalf("SchemaStatementsForBackend(%q) error = %v, want nil", SchemaBackendNornicDB, err)
-	}
-
-	for _, stmt := range stmts {
-		if strings.Contains(stmt, "CREATE INDEX nornicdb_") && strings.Contains(stmt, "_uid_lookup") {
-			t.Fatalf("NornicDB schema creates retired lookup index %q", stmt)
-		}
-	}
-
-	drops := nornicDBUIDLookupIndexDrops()
-	if len(drops) != len(uidConstraintLabels) {
-		t.Fatalf("nornicDBUIDLookupIndexDrops() = %d statements, want %d (one per uid label)", len(drops), len(uidConstraintLabels))
-	}
-	positions := make(map[string]int, len(stmts))
-	for i, stmt := range stmts {
-		if _, seen := positions[stmt]; !seen {
-			positions[stmt] = i
-		}
-	}
-	for _, label := range uidConstraintLabels {
-		drop := "DROP INDEX nornicdb_" + labelToSnake(label) + "_uid_lookup IF EXISTS"
-		constraint := "CREATE CONSTRAINT " + labelToSnake(label) + "_uid_unique IF NOT EXISTS FOR (n:" + label + ") REQUIRE n.uid IS UNIQUE"
-		dropPos, ok := positions[drop]
-		if !ok {
-			t.Fatalf("NornicDB schema missing %q", drop)
-		}
-		constraintPos, ok := positions[constraint]
-		if !ok {
-			t.Fatalf("NornicDB schema missing %q", constraint)
-		}
-		if dropPos >= constraintPos {
-			t.Fatalf("drop %q (position %d) must precede constraint %q (position %d)", drop, dropPos, constraint, constraintPos)
-		}
-	}
-}
-
-func TestSchemaStatementsForBackendKeepsUIDLookupIndexesNornicDBOnly(t *testing.T) {
-	t.Parallel()
-
-	stmts, err := SchemaStatementsForBackend(SchemaBackendNeo4j)
-	if err != nil {
-		t.Fatalf("SchemaStatementsForBackend(%q) error = %v, want nil", SchemaBackendNeo4j, err)
-	}
-
-	assertNoStatementContains(t, stmts, "nornicdb_function_uid_lookup")
-	assertNoStatementContains(t, stmts, "nornicdb_type_alias_uid_lookup")
-	assertNoStatementContains(t, stmts, "nornicdb_workload_id_lookup")
-	// The #11535 drops are NornicDB-only: the Neo4j statement list is
-	// byte-unchanged by that change.
-	assertNoStatementContains(t, stmts, "DROP INDEX nornicdb_")
-	// Neo4j keeps the composite UNIQUE constraints for SourceLocalRecord and
-	// Parameter, which already create backing indexes via the constraint
-	// machinery, so the NornicDB-only single-property lookup indexes must not
-	// be emitted on Neo4j or the duplicate-index warning fires.
-	assertNoStatementContains(t, stmts, "nornicdb_source_local_record_scope_lookup")
-	assertNoStatementContains(t, stmts, "nornicdb_parameter_path_lookup")
-}
-
-func TestNornicDBSchemaSkipsEveryCompositeUniqueConstraint(t *testing.T) {
-	t.Parallel()
-
-	stmts, err := SchemaStatementsForBackend(SchemaBackendNornicDB)
-	if err != nil {
-		t.Fatalf("SchemaStatementsForBackend(%q) error = %v, want nil", SchemaBackendNornicDB, err)
-	}
-
-	for _, constraint := range schemaConstraints {
-		if !isCompositeUniqueConstraint(constraint) {
-			continue
-		}
-		translated := nornicDBSchemaConstraint(constraint)
-		if translated != "" {
-			t.Fatalf("NornicDB constraint = %q, want skipped for %q", translated, constraint)
-		}
-		assertNoStatementContains(t, stmts, constraint)
-	}
-}
-
 func TestSchemaStatementsForBackendRejectsUnknownBackend(t *testing.T) {
 	t.Parallel()
 
-	_, err := SchemaStatementsForBackend(SchemaBackend("falkordb"))
-	if err == nil {
-		t.Fatal("SchemaStatementsForBackend() error = nil, want non-nil")
-	}
-	if !strings.Contains(err.Error(), "unsupported schema backend") {
-		t.Fatalf("error = %q, want unsupported schema backend", err.Error())
+	for _, backend := range []SchemaBackend{"falkordb", "nornicdb"} {
+		_, err := SchemaStatementsForBackend(backend)
+		if err == nil {
+			t.Fatalf("SchemaStatementsForBackend(%q) error = nil, want non-nil", backend)
+		}
+		if !strings.Contains(err.Error(), "unsupported schema backend") {
+			t.Fatalf("error = %q, want unsupported schema backend", err.Error())
+		}
 	}
 }
 
@@ -362,29 +209,6 @@ func TestEnsureSchemaExecutesAllStatements(t *testing.T) {
 	}
 }
 
-func TestEnsureSchemaWithBackendExecutesNornicDBStatements(t *testing.T) {
-	t.Parallel()
-
-	executor := &schemaRecordingExecutor{version: "NornicDB v1.5.2-hotfix"}
-	err := EnsureSchemaWithBackend(context.Background(), executor, nil, SchemaBackendNornicDB)
-	if err != nil {
-		t.Fatalf("EnsureSchemaWithBackend() error = %v, want nil", err)
-	}
-
-	assertContainsExecutedStatement(t, executor.calls, "CREATE CONSTRAINT function_uid_unique IF NOT EXISTS FOR (n:Function) REQUIRE n.uid IS UNIQUE")
-	assertContainsExecutedStatement(t, executor.calls, "CREATE CONSTRAINT module_uid_unique IF NOT EXISTS FOR (n:Module) REQUIRE n.uid IS UNIQUE")
-	assertContainsExecutedStatement(t, executor.calls, "CREATE CONSTRAINT impl_block_uid_unique IF NOT EXISTS FOR (n:ImplBlock) REQUIRE n.uid IS UNIQUE")
-	assertContainsExecutedStatement(t, executor.calls, "CREATE CONSTRAINT protocol_uid_unique IF NOT EXISTS FOR (n:Protocol) REQUIRE n.uid IS UNIQUE")
-	assertContainsExecutedStatement(t, executor.calls, "CREATE CONSTRAINT protocol_implementation_uid_unique IF NOT EXISTS FOR (n:ProtocolImplementation) REQUIRE n.uid IS UNIQUE")
-	assertContainsExecutedStatement(t, executor.calls, "CREATE CONSTRAINT k8s_resource_uid_unique IF NOT EXISTS FOR (n:K8sResource) REQUIRE n.uid IS UNIQUE")
-	// #11535: the executor drops the retired lookup indexes before creating
-	// the constraints, and never creates them.
-	assertContainsExecutedStatement(t, executor.calls, "DROP INDEX nornicdb_function_uid_lookup IF EXISTS")
-	assertNoExecutedStatementContains(t, executor.calls, "CREATE INDEX nornicdb_function_uid_lookup")
-	assertNoExecutedStatementContains(t, executor.calls, "Function) REQUIRE (f.name, f.path, f.line_number) IS UNIQUE")
-	assertNoExecutedStatementContains(t, executor.calls, "Function) REQUIRE (f.name, f.path, f.line_number) IS NODE KEY")
-}
-
 func TestEnsureSchemaRequiresExecutor(t *testing.T) {
 	t.Parallel()
 
@@ -397,16 +221,13 @@ func TestEnsureSchemaRequiresExecutor(t *testing.T) {
 	}
 }
 
-func TestEnsureSchemaFulltextFallback(t *testing.T) {
+func TestEnsureSchemaFulltextUsesModernCreateForm(t *testing.T) {
 	t.Parallel()
 
-	// Executor that fails on procedure-based fulltext calls but succeeds on
-	// CREATE FULLTEXT INDEX fallback.
 	executor := &schemaRecordingExecutor{
 		failOn: func(cypher string) bool {
 			return strings.Contains(cypher, "db.index.fulltext.createNodeIndex")
 		},
-		version: "NornicDB v1.5.2-hotfix",
 	}
 
 	err := EnsureSchema(context.Background(), executor, nil)
@@ -414,40 +235,14 @@ func TestEnsureSchemaFulltextFallback(t *testing.T) {
 		t.Fatalf("EnsureSchema() error = %v, want nil", err)
 	}
 
-	// Verify fallback statements were executed.
-	var fallbackCount int
+	var modernCount int
 	for _, call := range executor.calls {
 		if strings.Contains(call.Cypher, "CREATE FULLTEXT INDEX") {
-			fallbackCount++
+			modernCount++
 		}
 	}
-	// EnsureSchema is the Neo4j dialect, which also creates the Neo4j-only
-	// #7245 infra_search_key_ft and #12263
-	// documentation_document_referenced_work_item_keys_ft indexes.
-	if want := len(schemaFulltextIndexes) + len(neo4jInfraSearchKeyIndexes) + len(neo4jDocumentationWorkItemKeyIndexes); fallbackCount != want {
-		t.Fatalf("fallback fulltext calls = %d, want %d", fallbackCount, want)
-	}
-}
-
-func TestEnsureSchemaWithBackendSkipsFulltextFallbackForNornicDB(t *testing.T) {
-	t.Parallel()
-
-	executor := &schemaRecordingExecutor{
-		failOn: func(cypher string) bool {
-			return strings.Contains(cypher, "db.index.fulltext.createNodeIndex")
-		},
-		version: "NornicDB v1.5.2-hotfix",
-	}
-
-	err := EnsureSchemaWithBackend(context.Background(), executor, nil, SchemaBackendNornicDB)
-	if err != nil {
-		t.Fatalf("EnsureSchemaWithBackend() error = %v, want nil", err)
-	}
-
-	for _, call := range executor.calls {
-		if strings.Contains(call.Cypher, "CREATE FULLTEXT INDEX") {
-			t.Fatalf("NornicDB schema attempted unsupported fulltext fallback %q", call.Cypher)
-		}
+	if want := len(schemaFulltextIndexes) + len(neo4jInfraSearchKeyIndexes) + len(neo4jDocumentationWorkItemKeyIndexes); modernCount != want {
+		t.Fatalf("fulltext calls = %d, want %d", modernCount, want)
 	}
 }
 
@@ -495,11 +290,6 @@ type schemaRecordingExecutor struct {
 	calls   []CypherStatement
 	failErr error
 	failOn  func(string) bool
-	// version is the self-reported backend version this fake answers with.
-	// NornicDB applies refuse without it (fail closed); Neo4j applies never
-	// consult it. Tests that drive the NornicDB statement list declare the
-	// backend they emulate here.
-	version string
 }
 
 func (r *schemaRecordingExecutor) ExecuteCypher(_ context.Context, stmt CypherStatement) error {
@@ -511,16 +301,6 @@ func (r *schemaRecordingExecutor) ExecuteCypher(_ context.Context, stmt CypherSt
 		return errors.New("simulated schema error")
 	}
 	return nil
-}
-
-// QueryBackendVersion implements BackendVersionQuerier so the recording fake
-// can drive the NornicDB version gate. An empty version fails the gate
-// closed, exactly like an executor that cannot report one.
-func (r *schemaRecordingExecutor) QueryBackendVersion(_ context.Context) (string, error) {
-	if r.version == "" {
-		return "", errors.New("schemaRecordingExecutor has no backend version configured")
-	}
-	return r.version, nil
 }
 
 func assertContainsStatement(t *testing.T, stmts []string, want string) {

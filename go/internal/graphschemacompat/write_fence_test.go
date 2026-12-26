@@ -56,7 +56,7 @@ func (q *scriptedMarkerQueryer) callCount() int {
 // admittedReply is the marker a writer built from this source expects to find.
 func admittedReply(t *testing.T) markerReply {
 	t.Helper()
-	app, err := graph.SchemaApplicationForBackend(graph.SchemaBackendNornicDB)
+	app, err := graph.SchemaApplicationForBackend(graph.SchemaBackendNeo4j)
 	if err != nil {
 		t.Fatalf("SchemaApplicationForBackend() error = %v", err)
 	}
@@ -72,7 +72,7 @@ func refusedReply() markerReply {
 // newTestFence returns a fence over a controllable clock so the interval can be
 // crossed without sleeping.
 func newTestFence(database db.Queryer, clock *time.Time) *WriteFence {
-	fence := NewWriteFence(database, graph.SchemaBackendNornicDB, time.Minute)
+	fence := NewWriteFence(database, graph.SchemaBackendNeo4j, time.Minute)
 	fence.now = func() time.Time { return *clock }
 	return fence
 }

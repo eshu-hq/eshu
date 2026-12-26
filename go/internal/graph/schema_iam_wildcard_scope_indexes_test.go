@@ -13,7 +13,7 @@ func TestIAMWildcardScopeSchemaConstraintAndIndexLandOnBothBackends(t *testing.T
 
 	const wantConstraint = "CREATE CONSTRAINT i_a_m_wildcard_scope_uid_unique IF NOT EXISTS FOR (n:IAMWildcardScope) REQUIRE n.uid IS UNIQUE"
 	const wantIndex = "CREATE INDEX iam_wildcard_scope_scope_id IF NOT EXISTS FOR (n:IAMWildcardScope) ON (n.scope_id)"
-	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
+	for _, backend := range []SchemaBackend{SchemaBackendNeo4j} {
 		statements, err := SchemaStatementsForBackend(backend)
 		if err != nil {
 			t.Fatalf("SchemaStatementsForBackend(%q) error = %v", backend, err)

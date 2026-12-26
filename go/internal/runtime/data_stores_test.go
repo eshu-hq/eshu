@@ -5,6 +5,7 @@ package runtime
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -190,28 +191,40 @@ func TestNewNeo4jDriverLazyOpensWithoutDialing(t *testing.T) {
 	}
 }
 
-func TestLoadNeo4jConfigDefaultsDatabaseForExplicitNornicDBBackend(t *testing.T) {
+func TestLoadNeo4jConfigRejectsExplicitNornicDBBackend(t *testing.T) {
 	t.Parallel()
 
-	cfg, err := LoadNeo4jConfig(func(key string) string {
-		switch key {
-		case "ESHU_GRAPH_BACKEND":
-			return "nornicdb"
-		case "NEO4J_URI":
-			return "bolt://localhost:7687"
-		case "NEO4J_USERNAME":
-			return "neo4j"
-		case "NEO4J_PASSWORD":
-			return "change-me"
-		default:
-			return ""
-		}
-	})
-	if err != nil {
-		t.Fatalf("LoadNeo4jConfig() error = %v, want nil", err)
-	}
-	if got, want := cfg.DatabaseName, defaultNornicDBDatabaseName; got != want {
-		t.Fatalf("DatabaseName = %q, want %q", got, want)
+	for _, backend := range []string{"nornicdb", "nornic", "NornicDB"} {
+		t.Run(backend, func(t *testing.T) {
+			t.Parallel()
+			getenv := func(key string) string {
+				switch key {
+				case "ESHU_GRAPH_BACKEND":
+					return backend
+				case "ESHU_NEO4J_DATABASE":
+					return "neo4j"
+				case "NEO4J_URI":
+					return "bolt://localhost:7687"
+				case "NEO4J_USERNAME":
+					return "neo4j"
+				case "NEO4J_PASSWORD":
+					return "change-me"
+				default:
+					return ""
+				}
+			}
+			if _, err := LoadNeo4jConfig(getenv); err == nil || !strings.Contains(err.Error(), "not supported") {
+				t.Fatalf("LoadNeo4jConfig(%q) error = %v, want unsupported-backend error", backend, err)
+			}
+			driver, _, err := NewNeo4jDriverLazy(getenv)
+			if driver != nil {
+				_ = driver.Close(context.Background())
+				t.Fatalf("NewNeo4jDriverLazy(%q) returned non-nil driver on rejected backend", backend)
+			}
+			if err == nil || !strings.Contains(err.Error(), "not supported") {
+				t.Fatalf("NewNeo4jDriverLazy(%q) error = %v, want unsupported-backend error", backend, err)
+			}
+		})
 	}
 }
 
@@ -227,20 +240,25 @@ func TestLoadGraphBackendDefaultsToNeo4j(t *testing.T) {
 	}
 }
 
-func TestLoadGraphBackendAcceptsExplicitNornicDB(t *testing.T) {
+func TestLoadGraphBackendRejectsNornicDBValues(t *testing.T) {
 	t.Parallel()
 
-	got, err := LoadGraphBackend(func(key string) string {
-		if key == "ESHU_GRAPH_BACKEND" {
-			return "nornicdb"
-		}
-		return ""
-	})
-	if err != nil {
-		t.Fatalf("LoadGraphBackend() error = %v, want nil", err)
-	}
-	if got != GraphBackendNornicDB {
-		t.Fatalf("LoadGraphBackend() = %q, want %q", got, GraphBackendNornicDB)
+	for _, backend := range []string{"nornicdb", "nornic", "NornicDB"} {
+		t.Run(backend, func(t *testing.T) {
+			t.Parallel()
+			_, err := LoadGraphBackend(func(key string) string {
+				if key == "ESHU_GRAPH_BACKEND" {
+					return backend
+				}
+				return ""
+			})
+			if err == nil {
+				t.Fatalf("LoadGraphBackend(%q) error = nil, want non-nil", backend)
+			}
+			if !strings.Contains(err.Error(), "not supported") {
+				t.Fatalf("LoadGraphBackend(%q) error = %q, want unsupported-backend message", backend, err)
+			}
+		})
 	}
 }
 

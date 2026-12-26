@@ -3,9 +3,9 @@
 
 package envregistry
 
-// ingestionEntries declares the ingestion, queue, projection, storage,
-// component-provenance, and NornicDB writer tuning variables migrated from
-// the former hand-written environment-*.md legacy tables.
+// ingestionEntries declares the ingestion, queue, projection, storage, and
+// component-provenance tuning variables migrated from the former hand-written
+// environment-*.md legacy tables.
 var ingestionEntries = []Entry{
 	// postgres
 	{Name: "ESHU_CONTENT_ENTITY_BATCH_SIZE", Type: VarInt, Default: "300", Subsystem: "postgres", Description: "Rows per content_entities upsert statement for bootstrap-index, ingester, and projector. Must be between 1 and 4000."},
@@ -13,26 +13,11 @@ var ingestionEntries = []Entry{
 	{Name: "ESHU_DEFERRED_BACKFILL_CONCURRENCY", Type: VarInt, Subsystem: "postgres", Description: "Concurrent per-repository batch transactions in the deferred relationship-evidence backfill (default min(NumCPU, 8), hard cap 8). Each batch holds one pooled connection without nesting."},
 
 	// graph
-	{Name: "ESHU_GRAPH_SCHEMA_ADOPT_EXISTING", Type: VarBool, Subsystem: "graph", Description: "Adopt a complete existing graph schema by writing the Postgres fingerprint marker when no marker is present. Accepts boolean spellings (true/false, 1/0, yes/no, on/off); unset defaults to opportunistic adoption on NornicDB and disabled on Neo4j."},
+	{Name: "ESHU_GRAPH_SCHEMA_ADOPT_EXISTING", Type: VarBool, Subsystem: "graph", Description: "Adopt a complete existing graph schema by writing the Postgres fingerprint marker when no marker is present. Accepts boolean spellings (true/false, 1/0, yes/no, on/off); unset defaults to disabled on Neo4j."},
 	{Name: "ESHU_GRAPH_SCHEMA_FORCE_REAPPLY", Type: VarBool, Default: "false", Subsystem: "graph", Description: "Ignore the Postgres graph-schema fingerprint marker and reapply graph DDL on bootstrap-data-plane. Use after disaster recovery when the graph was wiped while Postgres was restored. Accepts boolean spellings (1/true/yes/on enable)."},
 	{Name: "ESHU_GRAPH_SCHEMA_STATEMENT_TIMEOUT", Type: VarDuration, Default: "2m", Subsystem: "graph", Description: "Per-statement deadline for graph DDL statements executed by bootstrap-data-plane and bootstrap-index."},
 	{Name: "ESHU_NEO4J_BATCH_SIZE", Type: VarInt, Subsystem: "graph", Description: "Rows per canonical graph UNWIND batch for bootstrap-index, ingester, projector, and reducer. Unset or non-positive uses the backend default."},
 	{Name: "ESHU_NEO4J_PROFILE_GROUP_STATEMENTS", Type: VarBool, Default: "false", Subsystem: "graph", Description: "Logs grouped-write statement attempt timing in ingester and bootstrap-index for Neo4j investigations."},
-	{Name: "ESHU_NORNICDB_BATCHED_ENTITY_CONTAINMENT", Type: VarBool, Default: "true", Subsystem: "graph", Description: "Enables cross-file batched entity containment for NornicDB canonical entity writes."},
-	{Name: "ESHU_NORNICDB_BINARY", Type: VarString, Subsystem: "graph", Description: "Explicit path to the NornicDB executable for local supervisor process mode; overrides the managed install and PATH lookup. Verified with the version subcommand before launch."},
-	{Name: "ESHU_NORNICDB_CANONICAL_GROUPED_WRITES", Type: VarBool, Default: "false", Subsystem: "graph", Description: "Conformance switch for NornicDB grouped writes, honored as per-dependency-phase commits rather than a single whole-materialization transaction."},
-	{Name: "ESHU_NORNICDB_ENTITY_BATCH_SIZE", Type: VarInt, Default: "100", Subsystem: "graph", Description: "Default rows per canonical entity upsert statement on NornicDB."},
-	{Name: "ESHU_NORNICDB_ENTITY_LABEL_BATCH_SIZES", Type: VarString, Default: "Function=15,K8sResource=1,Struct=50,Variable=100", Subsystem: "graph", Description: "Label-specific canonical entity row caps on NornicDB as Label=size pairs."},
-	{Name: "ESHU_NORNICDB_ENTITY_LABEL_PHASE_GROUP_STATEMENTS", Type: VarString, Default: "Function=5,K8sResource=1,Struct=15,Variable=5", Subsystem: "graph", Description: "Label-specific grouped statement caps for canonical entity phases on NornicDB as Label=count pairs."},
-	{Name: "ESHU_NORNICDB_ENTITY_PHASE_CONCURRENCY", Type: VarInt, Subsystem: "graph", Description: "Worker count for parallel canonical entity-phase chunk dispatch on NornicDB (defaults to NumCPU clamped to 16)."},
-	{Name: "ESHU_NORNICDB_ENTITY_PHASE_GROUP_STATEMENTS", Type: VarInt, Default: "25", Subsystem: "graph", Description: "Grouped statement cap for canonical entity phases on NornicDB."},
-	{Name: "ESHU_NORNICDB_FILE_BATCH_SIZE", Type: VarInt, Default: "100", Subsystem: "graph", Description: "Rows per file-upsert statement on NornicDB."},
-	{Name: "ESHU_NORNICDB_FILE_PHASE_GROUP_STATEMENTS", Type: VarInt, Default: "5", Subsystem: "graph", Description: "Grouped statement cap for phase=files on NornicDB."},
-	{Name: "ESHU_NORNICDB_INSTALL_TIMEOUT", Type: VarDuration, Default: "30s", Subsystem: "graph", Description: "Download timeout for eshu install nornicdb sources; must be a positive Go duration."},
-	{Name: "ESHU_NORNICDB_PHASE_GROUP_STATEMENTS", Type: VarInt, Default: "500", Subsystem: "graph", Description: "Broad grouped statement cap for NornicDB phases without a narrower cap."},
-	{Name: "ESHU_NORNICDB_RUNTIME", Type: VarEnum, Default: "embedded", Subsystem: "graph", Allowed: []string{"embedded", "process"}, Description: "Local supervisor NornicDB runtime mode: embedded runs the in-process runtime linked into the binary, and process spawns a managed NornicDB child process. Unrecognized values fail startup."},
-	{Name: "ESHU_NORNICDB_SEMANTIC_ENTITY_LABEL_BATCH_SIZES", Type: VarString, Default: "Annotation=5,Function=10,ImplBlock=10,Module=10,TypeAlias=5,TypeAnnotation=50,Variable=10", Subsystem: "graph", Description: "Label-specific semantic entity row caps for the reducer NornicDB writer as Label=size pairs."},
-	{Name: "ESHU_NORNICDB_STRUCTURAL_EDGE_PHASE_GROUP_STATEMENTS", Type: VarInt, Default: "5", Subsystem: "graph", Description: "Grouped statement cap for phase=structural_edges on NornicDB."},
 
 	// runtime
 	{Name: "ESHU_LOCAL_AUTHORITATIVE_DEFER_CONTENT_SEARCH_INDEXES", Type: VarBool, Default: "false", Subsystem: "runtime", Description: "Defers content trigram search indexes during eshu graph start local-authoritative bulk load, restoring them after drain."},
@@ -127,12 +112,12 @@ var ingestionEntries = []Entry{
 	{Name: "ESHU_REPO_DEPENDENCY_PROJECTION_LEASE_OWNER", Type: VarString, Default: "repo-dependency-projection-runner", Subsystem: "reducer", Description: "Lease owner prefix for the reducer repository-dependency projection runner; suffixed with host, PID, and boot nonce per process."},
 	{Name: "ESHU_REPO_DEPENDENCY_PROJECTION_LEASE_TTL", Type: VarDuration, Default: "5m", Subsystem: "reducer", Description: "Partition lease TTL for the reducer repository-dependency projection runner."},
 	{Name: "ESHU_REPO_DEPENDENCY_PROJECTION_POLL_INTERVAL", Type: VarDuration, Default: "500ms", Subsystem: "reducer", Description: "Idle poll interval for the reducer repository-dependency projection sidecar."},
-	{Name: "ESHU_REPO_DEPENDENCY_PROJECTION_WORKERS", Type: VarEnum, Subsystem: "reducer", Allowed: []string{"1", "2", "4"}, Description: "Concurrent worker count for the reducer repository-dependency projection runner (1, 2, or 4; defaults to 1 on Neo4j and 4 on NornicDB)."},
+	{Name: "ESHU_REPO_DEPENDENCY_PROJECTION_WORKERS", Type: VarEnum, Subsystem: "reducer", Allowed: []string{"1", "2", "4"}, Description: "Concurrent worker count for the reducer repository-dependency projection runner (1, 2, or 4; defaults to 1 on Neo4j)."},
 	{Name: "ESHU_REPO_DEPENDENCY_RETRACT_STATEMENT_TIMING", Type: VarBool, Default: "false", Subsystem: "reducer", Description: "Opt-in compatibility flag for repository-dependency retract statement timing in the reducer."},
 	{Name: "ESHU_SHARED_PROJECTION_BATCH_LIMIT", Type: VarInt, Default: "100", Subsystem: "reducer", Description: "Maximum intents claimed per batch by the reducer shared-projection partition worker."},
 	{Name: "ESHU_SHARED_PROJECTION_LEASE_TTL", Type: VarDuration, Default: "60s", Subsystem: "reducer", Description: "Partition lease TTL for the reducer shared-projection partition worker."},
 	{Name: "ESHU_SHARED_PROJECTION_PARTITION_COUNT", Type: VarInt, Default: "8", Subsystem: "reducer", Description: "Partition count for the reducer shared-projection partition worker."},
 	{Name: "ESHU_SHARED_PROJECTION_POLL_INTERVAL", Type: VarDuration, Default: "500ms", Subsystem: "reducer", Description: "Idle poll interval for the reducer shared-projection partition worker."},
 	{Name: "ESHU_SHARED_PROJECTION_WORKERS", Type: VarInt, Subsystem: "reducer", Description: "Concurrent partition workers for the reducer shared-projection runner; defaults to min(UsableCPUs, 4)."},
-	{Name: "ESHU_SQL_RELATIONSHIP_EDGE_GROUP_BATCH_SIZE", Type: VarInt, Default: "1", Subsystem: "reducer", Description: "Statements per grouped SQL relationship write on Neo4j (NornicDB uses single-statement auto-commit)."},
+	{Name: "ESHU_SQL_RELATIONSHIP_EDGE_GROUP_BATCH_SIZE", Type: VarInt, Default: "1", Subsystem: "reducer", Description: "Statements per grouped SQL relationship write on Neo4j."},
 }

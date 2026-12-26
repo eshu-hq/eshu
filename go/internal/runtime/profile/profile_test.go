@@ -35,7 +35,9 @@ func TestParseGraphBackend(t *testing.T) {
 	}{
 		{"", GraphBackendNeo4j, false},
 		{"neo4j", GraphBackendNeo4j, false},
-		{"nornicdb", GraphBackendNornicDB, false},
+		{"nornicdb", "", true},
+		{"nornic", "", true},
+		{"NornicDB", "", true},
 		{"unknown", "", true},
 	} {
 		got, err := ParseGraphBackend(tc.raw)

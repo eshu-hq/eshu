@@ -37,17 +37,6 @@ func ensureSchemaWithBackend(
 		return err
 	}
 
-	// The 1.5.x-gated statement list (uid constraints plus the retired
-	// lookup-index drops, #11535) must only ever execute against a 1.5.x
-	// backend. The probe runs before any DDL and fails closed; the flag
-	// that selects the gated list is the same flag that arms the probe, so
-	// the two cannot drift. Neo4j never sets the flag and skips the probe.
-	if dialect.dropUIDLookupIndexes {
-		if err := requireNornicDBBackendVersion(ctx, executor); err != nil {
-			return err
-		}
-	}
-
 	var failed int
 	state := schemaExecutionState{
 		logger:  logger,
@@ -108,20 +97,6 @@ func ensureSchemaWithBackend(
 		dialect.retiredConstraintPathIndexes); err != nil {
 		return err
 	}
-	if dialect.includeMergeLookupIndexes {
-		if err := apply("nornicdb_merge_lookup_indexes", nornicDBMergeLookupIndexes); err != nil {
-			return err
-		}
-	}
-	// The retired lookup-index drops run immediately before the uid
-	// constraints they unblock (#11535): on 1.5.x the constraint throws
-	// IndexAlreadyExists while the plain index on the same (label, uid)
-	// still exists.
-	if dialect.dropUIDLookupIndexes {
-		if err := apply("nornicdb_uid_lookup_index_drops", nornicDBUIDLookupIndexDrops()); err != nil {
-			return err
-		}
-	}
 
 	if err := apply(string(dialect.backend)+"_retired_uid_index_drops",
 		dialect.retiredUIDIndexDrops); err != nil {
@@ -141,23 +116,8 @@ func ensureSchemaWithBackend(
 		}
 	}
 
-	for _, ft := range schemaFulltextIndexes {
-		var err error
-		for i, cypher := range dialect.fulltextForms(ft) {
-			phase := "fulltext_primary"
-			if i > 0 {
-				phase = "fulltext_fallback"
-			}
-			if err = state.execute(ctx, executor, phase, cypher); err == nil {
-				break
-			}
-			if isSchemaContextFailure(err) {
-				return err
-			}
-		}
-		if err != nil {
-			failed++
-		}
+	if err := apply("fulltext_primary", schemaFulltextIndexes); err != nil {
+		return err
 	}
 
 	if failed > 0 {
@@ -258,17 +218,9 @@ func schemaStatementTotal(dialect schemaDialect) int {
 	if dialect.includeRetirementLookupIndexes {
 		total += len(neo4jRetirementLookupIndexes)
 	}
-	if dialect.includeMergeLookupIndexes {
-		total += len(nornicDBMergeLookupIndexes)
-	}
-	if dialect.dropUIDLookupIndexes {
-		total += len(nornicDBUIDLookupIndexDrops())
-	}
 	total += len(dialect.retiredUIDIndexDrops)
 	total += len(uidConstraintLabels)
-	for _, ft := range schemaFulltextIndexes {
-		total += len(dialect.fulltextForms(ft))
-	}
+	total += len(schemaFulltextIndexes)
 	return total
 }
 

@@ -55,7 +55,7 @@ func TestCloudSecurityFindingSchemaConstraintIndexesAndEdgeType(t *testing.T) {
 		"CREATE INDEX trusted_advisor_check_account_id IF NOT EXISTS FOR (n:TrustedAdvisorCheck) ON (n.account_id)",
 		"CREATE INDEX trusted_advisor_check_dedup_key IF NOT EXISTS FOR (n:TrustedAdvisorCheck) ON (n.dedup_key)",
 	}
-	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
+	for _, backend := range []SchemaBackend{SchemaBackendNeo4j} {
 		statements, err := SchemaStatementsForBackend(backend)
 		if err != nil {
 			t.Fatalf("SchemaStatementsForBackend(%q) error = %v", backend, err)

@@ -8,18 +8,12 @@
 // and Record are its inputs. The package also owns Cypher statement and
 // executor types kept here to avoid an import cycle with storage/cypher,
 // canonical entity merge builders, batched UNWIND helpers, and the
-// EnsureSchema constraint and index contract for the Neo4j and NornicDB
-// dialects. Schema setup owns the
+// EnsureSchema constraint and index contract for Neo4j. Schema setup owns the
 // SourceLocalRecord identity constraint required for source-local MERGE
 // performance, keeps parser-matured infrastructure labels indexed before
 // canonical writers upsert them, adds digest/tag-ref lookup support for OCI
-// registry projection labels, adds uid lookup support for reducer-owned
-// IncidentRoutingEvidence nodes, adds a NornicDB-only Function legacy-id lookup
-// for bounded relationship-story fallback, and keeps backend-specific constraint
-// translation inside the schema dialect and label-naming helpers. NornicDB
-// drops direct composite uniqueness syntax, so canonical writers rely on
-// projector-derived uid identity for those labels while Neo4j keeps the direct
-// composite constraint. The uid constraints include WorkItem,
+// registry projection labels, and adds uid lookup support for reducer-owned
+// IncidentRoutingEvidence nodes. The uid constraints include WorkItem,
 // DocumentationDocument, and DocumentationSection (#12263), and Neo4j drops
 // the retired documentation_section_uid index before it creates them.
 // SchemaApplicationForBackend exposes the fingerprint and

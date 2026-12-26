@@ -22,7 +22,7 @@ func TestClassifyTransientNeo4jErrorRejectsV131ConflictNearMisses(t *testing.T) 
 		{
 			name: "wrong typed code",
 			err: &neo4jdriver.Neo4jError{
-				Code: nornicDBStatementSyntaxErrorCode,
+				Code: neo4jStatementSyntaxErrorCode,
 				Msg:  observedNornicDBV131WriteConflict,
 			},
 			want: "",

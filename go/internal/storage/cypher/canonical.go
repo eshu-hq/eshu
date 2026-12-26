@@ -30,11 +30,9 @@ const (
 	// deadlock-retry metric at all.
 	//
 	// Operation is also a write-path routing discriminator, not only a label:
-	// go/internal/storage/nornicdb/phase_group_executor_retract.go sets its
-	// flush boundary on
-	// OperationCanonicalRetract and statement_chunk.go only chunks statements
-	// carrying it. Probe statements never reach those paths -- they dispatch
-	// only through ExecuteProbe, never Execute/ExecuteGroup -- but the
+	// statement_chunk.go only chunks statements carrying
+	// OperationCanonicalRetract. Probe statements never reach that path -- they
+	// dispatch only through ExecuteProbe, never Execute/ExecuteGroup -- but the
 	// vocabulary is shared, so adding a value here is a routing change and
 	// should be weighed as one.
 	OperationCanonicalProbe Operation = "canonical_probe"
@@ -252,19 +250,10 @@ DELETE rel`
 
 // Code-call edge retraction (CALLS/REFERENCES/INSTANTIATES/USES_METACLASS) is
 // built per source label by buildCodeCallRetractStatements in
-// canonical_retract.go, not as a single constant: NornicDB matches neither a
-// node-label disjunction nor (on v1.1.11) an unlabeled source scan reliably
-// (#5116).
+// canonical_retract.go so every retract anchors on a concrete label.
 
-// Platform orphan node cleanup used to live here as
-// deleteOrphanPlatformNodesCypher (`WHERE ... AND NOT (p)--()`). That
-// negated-pattern predicate is a permanently-false no-op on the pinned
-// NornicDB backends (see docs/internal/nornicdb/pitfalls.md, "Every
-// Relationship-Existence Predicate Is Mis-Evaluated"), and it had no
-// production caller -- BuildDeleteOrphanPlatformNodes was referenced only by
-// its own test. Platform orphan cleanup is covered instead by the S1/S2
-// Go-side anti-join in sweep/orphan/store.go (OrphanSweepLabelPlatform), which
-// never relies on a relationship-existence predicate. Removed by #5310.
+// Platform orphan node cleanup is covered by the S1/S2 Go-side anti-join in
+// sweep/orphan/store.go (OrphanSweepLabelPlatform).
 
 // --- Param structs ---
 

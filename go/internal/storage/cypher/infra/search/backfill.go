@@ -57,7 +57,7 @@ type LabelBackfill struct {
 // stale. It writes only infra_search_key and infra_search_ovf, through
 // the same Clause every writer uses.
 //
-// Neo4j only: the clause does not evaluate on NornicDB. It stops at the first
+// Runs against Neo4j. It stops at the first
 // failed label and returns the label in the error; the caller retries the
 // whole run.
 func Backfill(ctx context.Context, runner Runner, opts BackfillOptions) ([]LabelBackfill, error) {

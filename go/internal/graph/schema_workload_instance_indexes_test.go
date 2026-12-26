@@ -21,7 +21,7 @@ func TestSchemaIndexesIncludeWorkloadInstanceEvidenceSource(t *testing.T) {
 	if !slices.Contains(SchemaStatements(), want) {
 		t.Fatalf("SchemaStatements() missing %q", want)
 	}
-	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
+	for _, backend := range []SchemaBackend{SchemaBackendNeo4j} {
 		stmts, err := SchemaStatementsForBackend(backend)
 		if err != nil {
 			t.Fatalf("SchemaStatementsForBackend(%q) error = %v, want nil", backend, err)

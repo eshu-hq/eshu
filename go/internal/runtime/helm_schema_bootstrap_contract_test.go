@@ -138,18 +138,3 @@ func TestHelmSchemaBootstrapRejectsDisabledJobWithPreSync(t *testing.T) {
 		t.Fatalf("helm template failure does not name the disabled-Job conflict:\n%s", output)
 	}
 }
-
-func TestHelmSchemaBootstrapRejectsPreSyncWithBundledBackend(t *testing.T) {
-	t.Parallel()
-
-	output := renderHelmChartFailure(t,
-		"--set", "schemaBootstrap.useHelmHooks=false",
-		"--set", "schemaBootstrap.argocdPreSync.enabled=true",
-		"--set", "nornicdb.enabled=true",
-		"--set", "nornicdb.capabilities.relationshipMergePropertyIdentity=true",
-		"--set", "env.ESHU_GRAPH_BACKEND=nornicdb",
-	)
-	if !strings.Contains(output, "before the ArgoCD PreSync hook") {
-		t.Fatalf("helm template failure does not name the PreSync backend ordering:\n%s", output)
-	}
-}

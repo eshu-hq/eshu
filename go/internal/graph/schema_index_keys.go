@@ -20,9 +20,7 @@ import (
 // bytes and a (string, string, int) node-key constraint such as Function
 // (name, path, line_number) up to 8151 string bytes in total. 8000 sits below
 // both and leaves room for a third short string slot (K8sResource and
-// CrossplaneClaim also key on kind). The same bound applies on every backend
-// so graph truth does not depend on which backend is configured; NornicDB
-// accepts larger values silently.
+// CrossplaneClaim also key on kind).
 const MaxIndexKeyBytes = 8000
 
 // IndexKey is one label-scoped property index or uniqueness constraint from
@@ -54,17 +52,13 @@ var (
 // bounded key per node. That includes the #7245 infra_search_key_ft index,
 // whose term bound the writer clause enforces instead (InfraSearchKeyMaxChars).
 func SchemaIndexKeys() ([]IndexKey, error) {
-	statements := make([]string, 0, len(schemaConstraints)+len(schemaPerformanceIndexes)+len(nornicDBMergeLookupIndexes)+2*len(uidConstraintLabels))
-	// Raw constraints, not the dialect output: NornicDB drops composite
-	// constraints but Neo4j still enforces them.
+	statements := make([]string, 0, len(schemaConstraints)+len(schemaPerformanceIndexes)+2*len(uidConstraintLabels))
 	statements = append(statements, schemaConstraints...)
-	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
-		stmts, err := SchemaStatementsForBackend(backend)
-		if err != nil {
-			return nil, err
-		}
-		statements = append(statements, stmts...)
+	stmts, err := SchemaStatementsForBackend(SchemaBackendNeo4j)
+	if err != nil {
+		return nil, err
 	}
+	statements = append(statements, stmts...)
 
 	seen := make(map[string]bool, len(statements))
 	keys := make([]IndexKey, 0, len(statements))

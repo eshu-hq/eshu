@@ -14,7 +14,7 @@ func driftTruth() *querycontract.TruthEnvelope {
 		Level:     querycontract.TruthLevelExact,
 		Basis:     querycontract.TruthBasisRuntimeState,
 		Profile:   querycontract.ProfileProduction,
-		Backend:   querycontract.GraphBackendNornicDB,
+		Backend:   querycontract.GraphBackendNeo4j,
 		Freshness: querycontract.TruthFreshness{State: querycontract.FreshnessFresh},
 	}
 }

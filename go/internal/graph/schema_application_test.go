@@ -63,27 +63,6 @@ func TestSchemaApplicationsDeclareCompatibilityDecision(t *testing.T) {
 			// is the single compatible predecessor.
 			compatible: []string{graphSchemaNeo4jPreScopeRetirementIndexesFingerprint},
 		},
-		{
-			name:        "nornicdb",
-			backend:     SchemaBackendNornicDB,
-			fingerprint: graphSchemaNornicDBFingerprint,
-			// No predecessor, for the same #8168 import_key cutover (the
-			// #5385 T4 endpoint_repo_id index rides on top without changing
-			// write identity, and the cutover's refusal dominates here too).
-			// The #11535 uid lookup index retirement is DDL-only here too:
-			// writers MERGE on uid and never emit indexes, so the
-			// pre-#11535 tip stays the single compatible predecessor.
-			// The #12221 workload_instance_evidence_source index, #12224 DNSRecord,
-			// #12315 cloud_resource_name index, #12305 IAMWildcardScope uid
-			// constraint + iam_wildcard_scope_scope_id index, #12222 cloud/DNS
-			// lookup indexes, #12306 ToxicCombinationFinding + SSMHost
-			// instance_id indexes, and #12405 CloudSecurityFinding constraint +
-			// indexes, #12231 live Kubernetes topology labels, and #12417
-			// CloudSecurityFinding finding_type + cve_id indexes are additive: no
-			// existing write identity changes, so the pre-#12417 NornicDB tip
-			// (#12231) is the single compatible predecessor.
-			compatible: []string{graphSchemaNornicDBPreScopeRetirementIndexesFingerprint},
-		},
 	}
 
 	for _, tt := range tests {
@@ -198,32 +177,6 @@ func TestPreModuleIdentitySchemaApplicationCarriesTheChainItAdmitted(t *testing.
 				graphSchemaNeo4jPreContentEntityGraphFingerprint,
 			},
 		},
-		{
-			name:        "nornicdb",
-			backend:     SchemaBackendNornicDB,
-			fingerprint: graphSchemaNornicDBPreModuleIdentityFingerprint,
-			compatible: []string{
-				graphSchemaNornicDBPreRegistryEventFingerprint,
-				graphSchemaNornicDBPreArtifactFingerprint,
-				graphSchemaNornicDBPreKubernetesNamespaceIndexesFingerprint,
-				graphSchemaNornicDBPreKustomizeOverlayRepoIDIndexFingerprint,
-				graphSchemaNornicDBPreTerraformStateResourceAddressIndexFingerprint,
-				graphSchemaNornicDBPreTerraformStateResourceIndexesFingerprint,
-				graphSchemaNornicDBPreTerraformStateResourceSplitFingerprint,
-				graphSchemaNornicDBPreCodeownersOwnershipFingerprint,
-				graphSchemaNornicDBPreKubernetesWorkloadIDLookupFingerprint,
-				graphSchemaNornicDBPreFluxHelmEntitiesFingerprint,
-				graphSchemaNornicDBPreFluxTypedEntitiesFingerprint,
-				graphSchemaNornicDBPreSqlMigrationFingerprint,
-				graphSchemaNornicDBPreFunctionLegacyIDLookupFingerprint,
-				graphSchemaNornicDBPreShellExecRetractIndexesFingerprint,
-				graphSchemaNornicDBPreInheritanceRetractIndexesFingerprint,
-				graphSchemaNornicDBPreFunctionRetractIndexesFingerprint,
-				graphSchemaNornicDBPreHelmTemplateValuesFingerprint,
-				graphSchemaNornicDBPreGitlabFingerprint,
-				graphSchemaNornicDBPreContentEntityGraphFingerprint,
-			},
-		},
 	}
 
 	for _, tt := range tests {
@@ -254,7 +207,7 @@ func TestPreModuleIdentitySchemaApplicationCarriesTheChainItAdmitted(t *testing.
 func TestWriteIdentityContractMovesTheFingerprintWithoutMovingTheDDL(t *testing.T) {
 	t.Parallel()
 
-	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
+	for _, backend := range []SchemaBackend{SchemaBackendNeo4j} {
 		t.Run(string(backend), func(t *testing.T) {
 			t.Parallel()
 

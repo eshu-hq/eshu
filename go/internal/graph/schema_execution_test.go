@@ -20,7 +20,6 @@ func TestEnsureSchemaReturnsContextDeadline(t *testing.T) {
 	executor := &schemaRecordingExecutor{
 		failErr: context.DeadlineExceeded,
 		failOn:  func(_ string) bool { return true },
-		version: "NornicDB v1.5.2-hotfix",
 	}
 
 	err := EnsureSchema(context.Background(), executor, nil)
@@ -36,11 +35,10 @@ func TestEnsureSchemaWithBackendStrictReturnsStatementFailures(t *testing.T) {
 	t.Parallel()
 
 	executor := &schemaRecordingExecutor{
-		failOn:  func(_ string) bool { return true },
-		version: "NornicDB v1.5.2-hotfix",
+		failOn: func(_ string) bool { return true },
 	}
 
-	err := EnsureSchemaWithBackendStrict(context.Background(), executor, nil, SchemaBackendNornicDB)
+	err := EnsureSchemaWithBackendStrict(context.Background(), executor, nil, SchemaBackendNeo4j)
 	if err == nil {
 		t.Fatal("EnsureSchemaWithBackendStrict() error = nil, want failed statement error")
 	}
@@ -60,7 +58,7 @@ func TestEnsureSchemaWithBackendStrictReturnsStatementFailures(t *testing.T) {
 func TestSchemaStatementTotalMatchesEmittedStatements(t *testing.T) {
 	t.Parallel()
 
-	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
+	for _, backend := range []SchemaBackend{SchemaBackendNeo4j} {
 		dialect, err := schemaDialectForBackend(backend)
 		if err != nil {
 			t.Fatalf("schemaDialectForBackend(%q) error = %v", backend, err)
@@ -80,9 +78,9 @@ func TestEnsureSchemaLogsStatementProgress(t *testing.T) {
 
 	var output strings.Builder
 	logger := slog.New(slog.NewTextHandler(io.Writer(&output), nil))
-	executor := &schemaRecordingExecutor{version: "NornicDB v1.5.2-hotfix"}
+	executor := &schemaRecordingExecutor{}
 
-	err := EnsureSchemaWithBackend(context.Background(), executor, logger, SchemaBackendNornicDB)
+	err := EnsureSchemaWithBackend(context.Background(), executor, logger, SchemaBackendNeo4j)
 	if err != nil {
 		t.Fatalf("EnsureSchemaWithBackend() error = %v, want nil", err)
 	}
@@ -93,7 +91,7 @@ func TestEnsureSchemaLogsStatementProgress(t *testing.T) {
 		"graph schema statement applied",
 		"statement_index=1",
 		"statement_total=",
-		"graph_backend=nornicdb",
+		"graph_backend=neo4j",
 		"schema_statement=",
 	} {
 		if !strings.Contains(logs, want) {
