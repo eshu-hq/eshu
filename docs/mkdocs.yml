@@ -72,6 +72,7 @@ nav:
       - Pipeline And Correlations: concepts/flows/pipeline.md
   - Reference:
     - Overview: reference/index.md
+    - Supported Versions & Boundaries: reference/supported-versions-and-boundaries.md
     - HTTP API:
       - Overview: reference/http-api.md
       - Context And Stories: reference/http-api/context-and-stories.md

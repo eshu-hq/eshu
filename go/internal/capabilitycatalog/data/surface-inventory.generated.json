@@ -3099,6 +3099,11 @@
     },
     {
       "category": "console_page",
+      "name": "KnowledgeHomePage",
+      "readiness": "implemented"
+    },
+    {
+      "category": "console_page",
       "name": "NodesPage",
       "readiness": "implemented"
     },
@@ -3145,6 +3150,11 @@
     {
       "category": "console_page",
       "name": "SecretsIamPage",
+      "readiness": "implemented"
+    },
+    {
+      "category": "console_page",
+      "name": "SecurityCommandPage",
       "readiness": "implemented"
     },
     {

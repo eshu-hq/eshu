@@ -84,8 +84,8 @@ func enumerateCommandBinaries(dir string) ([]string, error) {
 }
 
 var (
-	consolePageImportPattern     = regexp.MustCompile(`import\s+\{\s*([A-Za-z0-9_]+Page)\s*\}\s+from\s+"\.\/pages\/([A-Za-z0-9_]+Page)"`)
-	consoleLazyPageImportPattern = regexp.MustCompile(`const\s+([A-Za-z0-9_]+Page)\s*=\s*(?:React\.)?lazy\s*\(\s*\(\)\s*=>\s*import\s*\(\s*"\.\/pages\/([A-Za-z0-9_]+Page)"\s*\)`)
+	consolePageImportPattern     = regexp.MustCompile(`import\s+\{\s*([A-Za-z0-9_]+Page)\s*\}\s+from\s+"\.\/pages\/((?:[A-Za-z0-9_-]+\/)*([A-Za-z0-9_]+Page))"`)
+	consoleLazyPageImportPattern = regexp.MustCompile(`const\s+([A-Za-z0-9_]+Page)\s*=\s*(?:React\.)?lazy\s*\(\s*\(\)\s*=>\s*import\s*\(\s*"\.\/pages\/((?:[A-Za-z0-9_-]+\/)*([A-Za-z0-9_]+Page))"\s*\)`)
 	consoleRoutePagePattern      = regexp.MustCompile(`<([A-Za-z0-9_]+Page)(?:\s|/|>)`)
 )
 
@@ -127,12 +127,12 @@ func enumerateConsolePages(root string) ([]string, error) {
 	body := combined.String()
 	imports := map[string]string{}
 	for _, match := range consolePageImportPattern.FindAllStringSubmatch(body, -1) {
-		if match[1] == match[2] {
+		if match[1] == match[3] {
 			imports[match[1]] = match[2]
 		}
 	}
 	for _, match := range consoleLazyPageImportPattern.FindAllStringSubmatch(body, -1) {
-		if match[1] == match[2] {
+		if match[1] == match[3] {
 			imports[match[1]] = match[2]
 		}
 	}
@@ -140,11 +140,12 @@ func enumerateConsolePages(root string) ([]string, error) {
 	var names []string
 	for _, route := range routes {
 		for _, match := range consoleRoutePagePattern.FindAllStringSubmatch(route, -1) {
-			name, ok := imports[match[1]]
+			name := match[1]
+			relPath, ok := imports[name]
 			if !ok {
 				continue
 			}
-			pagePath := filepath.Join(root, "apps", "console", "src", "pages", name+".tsx")
+			pagePath := filepath.Join(root, "apps", "console", "src", "pages", filepath.FromSlash(relPath)+".tsx")
 			if _, err := os.Stat(pagePath); err != nil {
 				if os.IsNotExist(err) {
 					continue

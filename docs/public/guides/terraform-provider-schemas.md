@@ -144,6 +144,17 @@ Provider updates are data changes that can affect runtime extraction:
 4. Run verification tests and update the packaged set table above. Rollback is
    a normal git revert unless the runtime loader contract changed.
 
+### Refresh Cadence And Lockfile Discipline
+
+- **Refresh procedure:** run `scripts/generate_terraform_provider_schema.sh` and
+  `scripts/package_terraform_schemas.sh` whenever bundled provider majors or
+  minors advance, then verify with the Go test commands below.
+- **`.terraform.lock.hcl` discipline:** `terraform_providers/.gitignore` ignores
+  `**/.terraform.lock.hcl` as a transient `terraform init` artifact resolved
+  during refresh. Do not commit `.terraform.lock.hcl`; the resolved provider
+  version is recorded in the committed filename
+  `go/internal/terraformschema/schemas/<provider>-<version>.json.gz`.
+
 ## Verification
 
 ```bash
@@ -164,3 +175,4 @@ If identity-key behavior changes, add or update identity tests before changing
 ## Related Docs
 
 - [Relationship Mapping](../reference/relationship-mapping.md)
+- [Supported Versions And Boundaries](../reference/supported-versions-and-boundaries.md)

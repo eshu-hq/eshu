@@ -117,8 +117,7 @@ canceled context and is never a `503`. A client disconnect answers `499` on a
 route that fails through the server-failure helper, as
 [Failed and canceled query reads](traces.md#failed-and-canceled-query-reads)
 describes; a cancel from inside the server while the
-request is still live answers `500`. A `499` is not counted in
-`eshu_dp_api_request_errors_total`, which counts only `5xx`.
+request is still live answers `500`. HTTP request metrics moved to `eshu-api` (`eshu_api_requests_total`, `eshu_api_request_duration_seconds`; retired in-tree `eshu_dp_api_request_*`), where `499` is tracked as a client cancellation rather than a `5xx` error.
 
 ## Runtime Health And Backlog
 

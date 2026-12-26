@@ -331,9 +331,10 @@ Queries are slow or erroring while the queue looks healthy.
 
 - **Status endpoint:** `GET /readyz` for dependency readiness, then
   `GET /api/v0/status/pipeline` for the projection view.
-- **Metric:** `eshu_dp_api_request_duration_seconds`,
-  `eshu_dp_api_request_errors_total`, `eshu_dp_neo4j_query_duration_seconds`,
-  and `eshu_dp_postgres_query_duration_seconds`; elevated read latency with a
+- **Metric:** `eshu_api_requests_total` and `eshu_api_request_duration_seconds`
+  (emitted by `eshu-api`, replacing the retired in-tree `eshu_dp_api_request_*`
+  metrics), `eshu_dp_neo4j_query_duration_seconds`, and
+  `eshu_dp_postgres_query_duration_seconds`; elevated read latency with a
   healthy queue points at the API handler or graph/storage backend, not the
   projection pipeline.
 - **Trace / log field:** the `query.*` spans with their `postgres.query` /
