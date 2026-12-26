@@ -675,6 +675,12 @@ gates:
       - "tests/fixtures/governance_two_team_proof/**"
       - "tests/fixtures/governance_k8s_two_team_proof/**"
       - "tests/fixtures/product_truth/dead_iac/**"
+      - "scripts/ci/tools.README.md"
+      - "docs/public/reference/security-intelligence.md"
+      - "docs/public/reference/standalone-vulnerability-scanner-boundary.md"
+      - "docs/public/reference/security-intelligence-source-coverage.md"
+      - "docs/internal/gates/security-intelligence-release-gate.md"
+      - "docs/internal/testing/read-api-latency-gate-budgets.md"
     # #9621: the machine-readable file classes whose changes can alter the
     # regenerated docs/internal/gates/registry.md. The drift check fails when no trigger matches
     # one.
@@ -906,6 +912,12 @@ gates:
       - "tests/fixtures/governance_two_team_proof/**"
       - "tests/fixtures/governance_k8s_two_team_proof/**"
       - "tests/fixtures/product_truth/dead_iac/**"
+      - "scripts/ci/tools.README.md"
+      - "docs/public/reference/security-intelligence.md"
+      - "docs/public/reference/standalone-vulnerability-scanner-boundary.md"
+      - "docs/public/reference/security-intelligence-source-coverage.md"
+      - "docs/internal/gates/security-intelligence-release-gate.md"
+      - "docs/internal/testing/read-api-latency-gate-budgets.md"
     local:
       command: "bash scripts/verify-ci-gates-registry.sh --drift"
       pre_push: floor
