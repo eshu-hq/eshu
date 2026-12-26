@@ -6,7 +6,6 @@ package githost
 import (
 	"context"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"path/filepath"
 	"runtime"
@@ -179,11 +178,20 @@ func (s *GitSource) processRepo(
 	cancel context.CancelFunc,
 	completed *atomic.Int64,
 ) {
-	gen, err := s.snapshotOneRepository(streamCtx, repo, sourceRunID, observedAt, workerID)
+	repoCtx, cancelRepo := context.WithCancel(streamCtx)
+	// Abort this repo's satellite subprocess immediately if a sibling worker
+	// fails (cancelling workerCtx) before gen is handed off to s.stream.
+	// finalizeStream only cancels workerCtx after wg.Wait() returns, so
+	// stopAbort() on the handoff path always happens-before normal shutdown.
+	stopAbort := context.AfterFunc(workerCtx, cancelRepo)
+
+	gen, err := s.snapshotOneRepository(repoCtx, repo, sourceRunID, observedAt, workerID)
 	if afterSnapshot != nil {
 		afterSnapshot()
 	}
 	if err != nil {
+		stopAbort()
+		cancelRepo()
 		if s.Instruments != nil {
 			s.Instruments.ReposSnapshotted.Add(
 				streamCtx, 1,
@@ -196,9 +204,21 @@ func (s *GitSource) processRepo(
 
 	completed.Add(1)
 
+	origStreamErr := gen.FactStreamErr
+	gen.FactStreamErr = func() error {
+		cancelRepo()
+		if origStreamErr != nil {
+			return origStreamErr()
+		}
+		return nil
+	}
+
 	select {
 	case s.stream <- gen:
+		stopAbort()
 	case <-workerCtx.Done():
+		stopAbort()
+		cancelRepo()
 		if gen.Facts != nil {
 			for range gen.Facts {
 			}
@@ -444,25 +464,6 @@ func buildScope(repo repositoryidentity.Metadata, ref string) scope.IngestionSco
 		PartitionKey:  repo.ID,
 		Metadata:      metadata,
 	}
-}
-
-func countRepositoryFiles(repoPath string) int {
-	count := 0
-	_ = filepath.WalkDir(repoPath, func(_ string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			switch d.Name() {
-			case ".git", "node_modules", "vendor", ".venv", "__pycache__":
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		count++
-		return nil
-	})
-	return count
 }
 
 func buildGeneration(

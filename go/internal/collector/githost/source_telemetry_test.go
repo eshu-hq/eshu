@@ -118,6 +118,22 @@ func TestGitHostSatelliteHelperProcess(t *testing.T) {
 					"preparse_drop_reason": "content_read_failed",
 				},
 			}, nil
+		case "sibling-abort":
+			displayName, _ := req.Config["display_name"].(string)
+			if displayName == "slow" {
+				time.Sleep(30 * time.Second)
+			}
+			_ = emitter.EmitStatus(sdkcollector.Status{
+				Class:        sdkcollector.StatusFailure,
+				FailureClass: "invalid_config",
+			})
+			return stream.Terminal{
+				ProtocolVersion: sdkcollector.ProtocolVersionV1Alpha4,
+				State:           sdkcollector.ResultTerminal,
+				Claim:           req.Claim,
+				Generation:      sdkcollector.Generation{ID: req.Claim.GenerationID, ObservedAt: now},
+				Metadata:        map[string]any{"failure_class": "invalid_config"},
+			}, nil
 		default:
 			return stream.Terminal{
 				ProtocolVersion: sdkcollector.ProtocolVersionV1Alpha4,
@@ -277,5 +293,44 @@ func TestGitSourceRecordsPreparseIdentityDroppedWhenSatelliteReportsDropReason(t
 	}
 	if got := sumInt64CounterByAttr(t, reader, "eshu_dp_collector_preparse_identity_dropped_total", "reason", "content_read_failed"); got != 1 {
 		t.Fatalf("eshu_dp_collector_preparse_identity_dropped_total{reason=content_read_failed} = %d, want 1", got)
+	}
+}
+
+func TestGitSourceSiblingFailureAbortsSlowSatellitePromptly(t *testing.T) {
+	t.Parallel()
+
+	slowDir := t.TempDir()
+	failDir := t.TempDir()
+	for _, dir := range []string{slowDir, failDir} {
+		if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n"), 0o600); err != nil {
+			t.Fatalf("write main.go: %v", err)
+		}
+	}
+
+	source := &GitSource{
+		Component: "collector-git",
+		Selector: staticSelector{
+			batch: SelectionBatch{
+				ObservedAt: time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC),
+				Repositories: []SelectedRepository{
+					{RepoPath: slowDir, DisplayName: "slow"},
+					{RepoPath: failDir, DisplayName: "fail"},
+				},
+			},
+		},
+		Satellite: gitsatellite.Client{
+			BinaryPath: buildGitHostStubSatellite(t, "sibling-abort"),
+		},
+		SnapshotWorkers: 2,
+	}
+
+	start := time.Now()
+	_, ok, err := source.Next(context.Background())
+	elapsed := time.Since(start)
+	if err == nil || ok {
+		t.Fatalf("Next() = (ok=%v, err=%v), want failure error", ok, err)
+	}
+	if elapsed > 5*time.Second {
+		t.Fatalf("Next() took %v after sibling failure; slow sibling was not aborted promptly", elapsed)
 	}
 }

@@ -5,7 +5,9 @@ package githost
 
 import (
 	"context"
+	"io/fs"
 	"log/slog"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -275,4 +277,23 @@ func (s *GitSource) finalizeStream(
 		}
 	}
 	close(s.stream)
+}
+
+func countRepositoryFiles(repoPath string) int {
+	count := 0
+	_ = filepath.WalkDir(repoPath, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", "node_modules", "vendor", ".venv", "__pycache__":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		count++
+		return nil
+	})
+	return count
 }
