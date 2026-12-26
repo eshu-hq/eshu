@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -264,24 +265,54 @@ func TestEmitterDefaultGenerationIDAndRecordRoundTripParity(t *testing.T) {
 func TestEmitterPropagatesContextCancellation(t *testing.T) {
 	dir := t.TempDir()
 	writeGoFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	stub := buildStubRecordSatellite(t, "sleep", "")
 
-	em, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
-		ScopeID:         "parser_fixture:cancel",
-		RepoID:          "cancel",
-		TreePath:        dir,
-		SatelliteBinary: buildStubRecordSatellite(t, "sleep", ""),
+	t.Run("pre_canceled", func(t *testing.T) {
+		em, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
+			ScopeID:         "parser_fixture:cancel",
+			RepoID:          "cancel",
+			TreePath:        dir,
+			SatelliteBinary: stub,
+		})
+		if err != nil {
+			t.Fatalf("NewEmitter: %v", err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		_, ok, err := em.Next(ctx)
+		if err == nil || ok {
+			t.Fatalf("Next(canceled) = (ok=%v, err=%v), want error and ok=false", ok, err)
+		}
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Next(canceled) error = %v, want wrapped context.Canceled", err)
+		}
 	})
-	if err != nil {
-		t.Fatalf("NewEmitter: %v", err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
 
-	_, ok, err := em.Next(ctx)
-	if err == nil || ok {
-		t.Fatalf("Next(canceled) = (ok=%v, err=%v), want error and ok=false", ok, err)
-	}
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("Next(canceled) error = %v, want wrapped context.Canceled", err)
-	}
+	t.Run("mid_run_timeout", func(t *testing.T) {
+		em, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
+			ScopeID:         "parser_fixture:cancel_mid_run",
+			RepoID:          "cancel_mid_run",
+			TreePath:        dir,
+			SatelliteBinary: stub,
+		})
+		if err != nil {
+			t.Fatalf("NewEmitter: %v", err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+		defer cancel()
+
+		start := time.Now()
+		_, ok, err := em.Next(ctx)
+		elapsed := time.Since(start)
+		if err == nil || ok {
+			t.Fatalf("Next(timeout) = (ok=%v, err=%v), want error and ok=false", ok, err)
+		}
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Next(timeout) error = %v, want wrapped context.DeadlineExceeded", err)
+		}
+		if elapsed >= 5*time.Second {
+			t.Fatalf("Next(timeout) took %v, want < 5s (child must terminate promptly on deadline)", elapsed)
+		}
+	})
 }
