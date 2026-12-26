@@ -14,7 +14,7 @@ no further. The envelope (`go/internal/facts/models.go`) carries a semver
 `specs/fact-kind-registry.v1.yaml` maps every fact kind to its reducer domain
 and read surface. But the **payload** — the part that actually carries the
 data — is `map[string]any`, persisted as unvalidated JSONB
-(`schema/data-plane/postgres/003_fact_records.sql`), and consumed through
+(`go/internal/storage/postgres/migrations/003_fact_records.sql`), and consumed through
 helpers like `payloadString(env.Payload, "account_id")` that return `""` when
 a key is missing (`go/internal/reducer/aws_relationship_join.go`).
 

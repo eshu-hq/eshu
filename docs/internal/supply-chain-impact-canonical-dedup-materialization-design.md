@@ -3,7 +3,7 @@
 Status: proposed (design / plan)
 Issue: follow-up to #3389 (supply-chain read endpoints at scale), endpoint 2
 Owner surfaces: `go/internal/reducer`, go/internal/query,
-`go/internal/storage/postgres`, `schema/data-plane/postgres`
+`go/internal/storage/postgres`, `go/internal/storage/postgres/migrations`
 
 ## 1. Problem (measured)
 
