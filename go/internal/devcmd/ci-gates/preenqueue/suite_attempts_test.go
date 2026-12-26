@@ -158,6 +158,21 @@ func TestSuiteAndSupersededAttemptCases(t *testing.T) {
 			t.Fatalf("still-red superseded:\n%s", out)
 		}
 
+		ePendingLatest := newGreenEnv(t)
+		ePendingLatest.gh.checkRuns = append(ePendingLatest.gh.checkRuns, CheckRun{
+			ID: i64(2002), Name: gate, Status: "in_progress", Suite: 9,
+		})
+		ePendingLatest.gh.checkRunsAll = append(append([]CheckRun(nil), ePendingLatest.gh.checkRuns...), CheckRun{
+			ID: i64(2001), Name: gate, Status: "completed", Conclusion: "failure", CompletedAt: "2026-11-05T08:42:36Z", Suite: 9,
+		})
+		ePendingLatest.gh.checkRunsAllOK = true
+		out, _, code = ePendingLatest.run("--dispositioned", gate+"=#10148 rerun still pending")
+		assertSingleRed(t, out, code, "checks")
+		if !strings.Contains(out, "latest attempt is not green and cannot be dispositioned") ||
+			!strings.Contains(out, "(ignored: latest attempt is not green)") {
+			t.Fatalf("pending-latest superseded:\n%s", out)
+		}
+
 		eRev := newGreenEnv(t)
 		seedAttempts(eRev, "reviewd", "failure", "success")
 		out, _, code = eRev.run("--dispositioned", "reviewd=#11381")
