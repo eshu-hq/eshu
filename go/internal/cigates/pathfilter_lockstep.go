@@ -131,8 +131,11 @@ func resolveDornyFiltersRef(root, ref string) (map[string][]string, error) {
 		return nil, fmt.Errorf("read dorny filters %q: %w", ref, err)
 	}
 	var filters map[string][]string
-	if err := yaml.Unmarshal(content, &filters); err != nil || len(filters) == 0 {
-		return nil, fmt.Errorf("dorny filters %q are empty or malformed: %v", ref, err)
+	if err := yaml.Unmarshal(content, &filters); err != nil {
+		return nil, fmt.Errorf("dorny filters %q are malformed: %w", ref, err)
+	}
+	if len(filters) == 0 {
+		return nil, fmt.Errorf("dorny filters %q are empty", ref)
 	}
 	return filters, nil
 }

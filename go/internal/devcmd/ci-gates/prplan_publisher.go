@@ -19,6 +19,13 @@ import (
 // callable inventory is deployed on the trusted default branch. Phase A keeps
 // today's direct workflow selection unchanged until that deployment.
 func requiredPlannerGate(root string) (resolvedRequiredGate, bool, error) {
+	return requiredPlannerGateWithResolver(root, resolveRequiredGateWorkflows)
+}
+
+func requiredPlannerGateWithResolver(
+	root string,
+	resolve func(string, []cigates.RequiredGate) ([]resolvedRequiredGate, error),
+) (resolvedRequiredGate, bool, error) {
 	dir := filepath.Join(root, "specs", "ci-pr-workflows.d")
 	info, err := os.Stat(dir)
 	if os.IsNotExist(err) {
@@ -43,9 +50,12 @@ func requiredPlannerGate(root string) (resolvedRequiredGate, bool, error) {
 		(def.JobNames["pr-plan"] != "" && def.JobNames["pr-plan"] != "pr-plan") {
 		return resolvedRequiredGate{}, false, fmt.Errorf("trusted planner workflow test.yml must define a synchronize pull_request pr-plan job with check name pr-plan")
 	}
-	gates, err := resolveRequiredGateWorkflows(root, []cigates.RequiredGate{{Workflow: "test.yml", Job: "pr-plan", GateIDs: []string{"central-pr-plan"}}})
-	if err != nil || len(gates) != 1 {
-		return resolvedRequiredGate{}, false, fmt.Errorf("resolve trusted planner check: %v", err)
+	gates, err := resolve(root, []cigates.RequiredGate{{Workflow: "test.yml", Job: "pr-plan", GateIDs: []string{"central-pr-plan"}}})
+	if err != nil {
+		return resolvedRequiredGate{}, false, fmt.Errorf("resolve trusted planner check: %w", err)
+	}
+	if len(gates) != 1 {
+		return resolvedRequiredGate{}, false, fmt.Errorf("resolve trusted planner check: got %d checks, want 1", len(gates))
 	}
 	return gates[0], true, nil
 }

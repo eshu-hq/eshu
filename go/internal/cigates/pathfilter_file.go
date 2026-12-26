@@ -70,8 +70,11 @@ func dornyFiltersFile(path string) (map[string][]string, bool, string, error) {
 				return nil, false, key, fmt.Errorf("read dorny filters %q: %w", ref, err)
 			}
 			var filters map[string][]string
-			if err := yaml.Unmarshal(content, &filters); err != nil || len(filters) == 0 {
-				return nil, false, key, fmt.Errorf("dorny filters %q are empty or malformed: %v", ref, err)
+			if err := yaml.Unmarshal(content, &filters); err != nil {
+				return nil, false, key, fmt.Errorf("dorny filters %q are malformed: %w", ref, err)
+			}
+			if len(filters) == 0 {
+				return nil, false, key, fmt.Errorf("dorny filters %q are empty", ref)
 			}
 			q, _ := step.With["predicate-quantifier"].(string)
 			return filters, q == "every", key, nil

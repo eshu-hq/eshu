@@ -294,7 +294,7 @@ func copyFileVerified(source, target, wantSHA256 string, mode os.FileMode) error
 		return fmt.Errorf("engine payload %q pins %q, want 64 hex characters", target, wantSHA256)
 	}
 	if _, err := hex.DecodeString(want); err != nil {
-		return fmt.Errorf("engine payload %q pins %q, want hex: %v", target, wantSHA256, err)
+		return fmt.Errorf("engine payload %q pins %q, want hex: %w", target, wantSHA256, err)
 	}
 	info, err := os.Lstat(source)
 	if err != nil {

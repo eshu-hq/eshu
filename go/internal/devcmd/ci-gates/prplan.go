@@ -293,8 +293,11 @@ func buildPRPlan(ctx context.Context, runner ghRunner, reg *cigates.Registry, de
 		return prPlan{}, err
 	}
 	currentBase, err := readPRBaseRef(ctx, runner, repo, pr)
-	if err != nil || currentBase != baseRef {
-		return prPlan{}, fmt.Errorf("PR base changed during planning: %s -> %s (%v)", baseRef, currentBase, err)
+	if err != nil {
+		return prPlan{}, fmt.Errorf("re-verify PR base during planning: %w", err)
+	}
+	if currentBase != baseRef {
+		return prPlan{}, fmt.Errorf("PR base changed during planning: %s -> %s", baseRef, currentBase)
 	}
 	return plan, nil
 }

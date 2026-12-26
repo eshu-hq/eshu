@@ -86,9 +86,9 @@ func (m *Monitor) ObserveFailure(reason string) {
 	m.health.LastError = reason
 }
 
-// ObserveRetryNevertheless queues one bounded retry; past the bound it
+// ObserveRetry queues one bounded retry; past the bound it
 // reports an error so the caller fails terminal instead of queuing forever.
-func (m *Monitor) ObserveRetryNevertheless() error {
+func (m *Monitor) ObserveRetry() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.health.MaxRetryQueueDepth == 0 {

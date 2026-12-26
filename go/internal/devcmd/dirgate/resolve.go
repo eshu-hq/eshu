@@ -101,8 +101,11 @@ func resolvePrePush(g gitRepo, baseRef string) (resolution, error) {
 		return resolution{}, fmt.Errorf("merge %s into HEAD: %w", baseRef, mergeErr)
 	}
 	mb, err := g.line("merge-base", base, "HEAD")
-	if err != nil || mb == "" {
-		return resolution{}, fmt.Errorf("no common ancestor between %s and HEAD: %v", baseRef, err)
+	if err != nil {
+		return resolution{}, fmt.Errorf("no common ancestor between %s and HEAD: %w", baseRef, err)
+	}
+	if mb == "" {
+		return resolution{}, fmt.Errorf("no common ancestor between %s and HEAD: empty merge-base", baseRef)
 	}
 	headTree, err := g.line("rev-parse", "HEAD^{tree}")
 	if err != nil {
@@ -126,8 +129,11 @@ func resolvePreCommit(g gitRepo, baseRef string, files []string) (resolution, er
 		return resolution{}, fmt.Errorf("base ref %q does not resolve to a commit; fetch it or pass -base-ref", baseRef)
 	}
 	mb, err := g.line("merge-base", base, "HEAD")
-	if err != nil || mb == "" {
-		return resolution{}, fmt.Errorf("no common ancestor between %s and HEAD: %v", baseRef, err)
+	if err != nil {
+		return resolution{}, fmt.Errorf("no common ancestor between %s and HEAD: %w", baseRef, err)
+	}
+	if mb == "" {
+		return resolution{}, fmt.Errorf("no common ancestor between %s and HEAD: empty merge-base", baseRef)
 	}
 	tree, err := g.indexTree()
 	if err != nil {

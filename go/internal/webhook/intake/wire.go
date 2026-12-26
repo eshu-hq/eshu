@@ -218,7 +218,7 @@ func (r AWSIntakeRequest) toTrigger() (awsfreshness.Trigger, error) {
 		return awsfreshness.Trigger{}, err
 	}
 	if err := trigger.Validate(); err != nil {
-		return awsfreshness.Trigger{}, fmt.Errorf("%w: %v", errInvalidTrigger, err)
+		return awsfreshness.Trigger{}, fmt.Errorf("%w: %w", errInvalidTrigger, err)
 	}
 	return trigger, nil
 }
@@ -262,7 +262,7 @@ func (r GCPIntakeRequest) toTrigger() (gcpfreshness.Trigger, error) {
 		return gcpfreshness.Trigger{}, err
 	}
 	if err := trigger.Validate(); err != nil {
-		return gcpfreshness.Trigger{}, fmt.Errorf("%w: %v", errInvalidTrigger, err)
+		return gcpfreshness.Trigger{}, fmt.Errorf("%w: %w", errInvalidTrigger, err)
 	}
 	return trigger, nil
 }

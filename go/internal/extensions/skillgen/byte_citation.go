@@ -78,7 +78,7 @@ func NormalizeByteCitation(citation, fragmentSourcePath string) (string, error) 
 		path = fragmentSourcePath
 	}
 	if err := validateAnchor(anchor); err != nil {
-		return "", fmt.Errorf("%w: %v in %q", ErrInvalidByteCitation, err, citation)
+		return "", fmt.Errorf("%w: %w in %q", ErrInvalidByteCitation, err, citation)
 	}
 	return path + "#" + anchor, nil
 }

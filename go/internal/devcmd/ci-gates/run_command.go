@@ -66,7 +66,7 @@ func runRun(args []string) error {
 	})
 	if reportErr := writeGateRunReport(*reportFile, report); reportErr != nil {
 		if runErr != nil {
-			return fmt.Errorf("%v; write report: %w", runErr, reportErr)
+			return fmt.Errorf("%w; write report: %w", runErr, reportErr)
 		}
 		return reportErr
 	}

@@ -50,7 +50,7 @@ func PrepareWorkspace(layout Layout, currentVersion string, deps StartupDeps) (*
 
 func releaseAfterFailure(lock *OwnerLock, releaseLock func(lock *OwnerLock) error, originalErr error) error {
 	if err := releaseLock(lock); err != nil {
-		return fmt.Errorf("%v; release owner lock: %w", originalErr, err)
+		return fmt.Errorf("%w; release owner lock: %w", originalErr, err)
 	}
 	return originalErr
 }

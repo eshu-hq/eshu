@@ -55,7 +55,10 @@ func ParsePRPlanFragment(raw []byte) ([]PRWorkflowDefinition, error) {
 	}
 	var extra any
 	if err := decoder.Decode(&extra); err != io.EOF {
-		return nil, fmt.Errorf("PR plan fragment has an extra document or invalid tail: %v", err)
+		if err != nil {
+			return nil, fmt.Errorf("PR plan fragment has invalid trailing YAML document: %w", err)
+		}
+		return nil, fmt.Errorf("PR plan fragment has an unexpected extra document")
 	}
 	if fragment.SchemaVersion != 1 {
 		return nil, fmt.Errorf("unsupported PR plan fragment schema %d", fragment.SchemaVersion)
