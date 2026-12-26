@@ -221,8 +221,8 @@ internal/collector/servicecatalog/cortex_scorecard.go:167:6: unreachable func: c
 internal/collector/servicecatalog/cortex_scorecard.go:197:6: unreachable func: normalizeScorecardScore
 internal/collector/servicecatalog/cortex_scorecard.go:61:6: unreachable func: CortexScorecardEnvelopes
 internal/collector/servicecatalog/cortex_scorecard.go:88:6: unreachable func: cortexScorecardDocumentEnvelopes
-internal/content/artifacts/build.go:88:6: unreachable func: configPathDedupKey
-internal/content/artifacts/build.go:98:6: unreachable func: MergeConfigPaths
+internal/content/artifacts/build.go:102:6: unreachable func: MergeConfigPaths
+internal/content/artifacts/build.go:92:6: unreachable func: configPathDedupKey
 internal/content/artifacts/name_scope.go:51:6: unreachable func: EvidenceKinds
 internal/content/artifacts/prefilter/set.go:62:15: unreachable func: Set.Len
 internal/content/artifacts/prefilter/set.go:66:15: unreachable func: Set.Gated
@@ -2106,8 +2106,7 @@ internal/telemetry/refresh.go:202:6: unreachable func: SuccessorGuardRules
 internal/telemetry/refresh.go:378:6: unreachable func: GenerationOutcomes
 internal/telemetry/requeue_reason.go:116:6: unreachable func: AllRequeueReasons
 internal/telemetry/requeue_reason.go:158:6: unreachable func: DisplayRequeueReason
-internal/terraformschema/embed.go:31:6: unreachable func: EmbeddedSchemasFS
-internal/terraformschema/schema.go:81:30: unreachable func: ProviderSchemaInfo.ResourceCount
+internal/terraformschema/schema.go:84:30: unreachable func: ProviderSchemaInfo.ResourceCount
 internal/testutil/postgresproof/visibility.go:174:6: unreachable func: readVisibilityStats
 internal/testutil/postgresproof/visibility.go:64:6: unreachable func: WaitAllVisible
 internal/testutil/postgresproof/visibility_report.go:124:6: unreachable func: queryHolders

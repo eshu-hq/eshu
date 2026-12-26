@@ -24,6 +24,7 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
 
 ## Current Truth
 - The current Go parser covers the documented Terragrunt contract end to end.
+- Terragrunt include-chain traversal emits structured `terragrunt_include_warnings` (`terragrunt_include_path_error`, non-`ErrNotExist` `terragrunt_include_stat_error`, `terragrunt_include_read_error`, and `terragrunt_include_parse_error`) instead of silently dropping broken parent includes, while keeping absent parent files (`ErrNotExist`) non-warning.
 - Repository-context read surfaces now also include `dependency.config_path`, `read_terragrunt_config`, `include`, `file`, `templatefile`, `*.tfvars`, and local module-source paths, while `terraform.source` also materializes through `TerraformModule`.
 - `read_terragrunt_config()` itself remains opaque in parser output.
 - Terragrunt entities are not returned as source-code dead-code candidates.
