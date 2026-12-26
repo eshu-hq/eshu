@@ -39,3 +39,12 @@ func TestDotNetProjectEvidenceShapes(t *testing.T) {
 		})
 	}
 }
+
+func TestDotNetProjectEvidenceNormalizesBareCR(t *testing.T) {
+	t.Parallel()
+
+	e := nuget.ExtractDotNetProjectEvidence([]byte("<Project>\r<PropertyGroup>\r<TargetFramework>net8.0</TargetFramework>\r</PropertyGroup>\r</Project>"))
+	if e.State != "parsed_values" || len(e.Values) != 1 || e.Values[0].Value != "net8.0" || e.Values[0].Line != 3 {
+		t.Fatalf("bare-CR evidence = %+v, want parsed_values value=net8.0 line=3", e)
+	}
+}

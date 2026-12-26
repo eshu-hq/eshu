@@ -6,6 +6,7 @@ package dart
 import (
 	"testing"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 )
 
@@ -143,5 +144,12 @@ void render(Foo f) {
 	}
 	if got, want := call["full_name"], "f.build"; got != want {
 		t.Fatalf("function_calls[build][full_name] = %#v, want %#v", got, want)
+	}
+	rawStats, ok := payload[fpcontract.StatsKey].(map[string]any)
+	if !ok {
+		t.Fatalf("payload[%q] = %T, want map[string]any", fpcontract.StatsKey, payload[fpcontract.StatsKey])
+	}
+	if stats := fpcontract.StatsFromMap(rawStats); stats.BelowFloor != 2 {
+		t.Fatalf("StatsFromMap() = %+v, want BelowFloor=2", stats)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/parser/parsertest"
 )
@@ -51,12 +52,19 @@ func TestCommonJSExportsCarryFingerprints(t *testing.T) {
 	}
 
 	item := parsertest.AssertBucketItemByName(t, got, "functions", "handler")
-	exact, ok := item["body_fp_exact"].(string)
+	exact, ok := item[fpcontract.KeyExact].(string)
 	if !ok || exact == "" {
-		t.Fatalf("handler body_fp_exact = %#v, want non-empty exact fingerprint", item["body_fp_exact"])
+		t.Fatalf("handler %s = %#v, want non-empty exact fingerprint", fpcontract.KeyExact, item[fpcontract.KeyExact])
 	}
-	count, ok := item["body_token_count"].(int)
-	if !ok || count < 50 {
-		t.Fatalf("handler body_token_count = %#v, want >= 50 (above the emission floor)", item["body_token_count"])
+	count, ok := item[fpcontract.KeyTokenCount].(int)
+	if !ok || count < fpcontract.MinTokenCount {
+		t.Fatalf("handler %s = %#v, want >= %d (above the emission floor)", fpcontract.KeyTokenCount, item[fpcontract.KeyTokenCount], fpcontract.MinTokenCount)
+	}
+	rawStats, ok := got[fpcontract.StatsKey].(map[string]any)
+	if !ok {
+		t.Fatalf("payload[%q] = %T, want map[string]any", fpcontract.StatsKey, got[fpcontract.StatsKey])
+	}
+	if stats := fpcontract.StatsFromMap(rawStats); stats.Fingerprinted != 1 {
+		t.Fatalf("StatsFromMap() = %+v, want Fingerprinted=1", stats)
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 )
 
 // TestPortableizeReplacesRepoRootAndRehydrateRestoresIt is the seam contract:
@@ -123,5 +125,27 @@ func TestCleanRootRejectsEmpty(t *testing.T) {
 	}
 	if _, err := LoadFileRehydrated("ignored.json", ""); err == nil || !strings.Contains(err.Error(), "repo root is required") {
 		t.Fatalf("LoadFileRehydrated must require a repo root, got %v", err)
+	}
+}
+
+func TestDurablePayloadZeroesParserContractFingerprintMicros(t *testing.T) {
+	t.Parallel()
+
+	orig := map[string]any{
+		"parsed_file_data": map[string]any{
+			fpcontract.StatsKey: map[string]any{
+				"fingerprinted": 2,
+				"micros_total":  int64(98765),
+			},
+		},
+	}
+	got := DurablePayload(orig)
+	gotStats := got["parsed_file_data"].(map[string]any)[fpcontract.StatsKey].(map[string]any)
+	if gotStats["micros_total"] != int64(0) || gotStats["fingerprinted"] != 2 {
+		t.Fatalf("DurablePayload stats = %#v, want micros_total=0 fingerprinted=2", gotStats)
+	}
+	origStats := orig["parsed_file_data"].(map[string]any)[fpcontract.StatsKey].(map[string]any)
+	if origStats["micros_total"] != int64(98765) {
+		t.Fatalf("DurablePayload mutated original micros_total: %#v", origStats["micros_total"])
 	}
 }

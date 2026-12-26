@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/parser/parsertest"
 )
@@ -61,4 +62,11 @@ extension Point: Equatable {
 	parsertest.AssertFunctionByNameAndClass(t, payload, "warn", "Logger")
 	// Method inside `extension Point: Equatable { ... }` must carry context Point.
 	parsertest.AssertFunctionByNameAndClass(t, payload, "translated", "Point")
+	rawStats, ok := payload[fpcontract.StatsKey].(map[string]any)
+	if !ok {
+		t.Fatalf("payload[%q] = %T, want map[string]any", fpcontract.StatsKey, payload[fpcontract.StatsKey])
+	}
+	if stats := fpcontract.StatsFromMap(rawStats); stats.BelowFloor != 3 {
+		t.Fatalf("StatsFromMap() = %+v, want BelowFloor=3", stats)
+	}
 }

@@ -3,7 +3,14 @@
 
 package ruby
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
+	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+)
 
 // TestSameFileRegistrySuffixMatchesAlwaysEmpty is the #5376 P0 rev-2 property
 // test: the parser's same-file adapter must return NO proper-suffix matches for
@@ -42,5 +49,25 @@ func TestSameFileRegistrySuffixMatchesAlwaysEmpty(t *testing.T) {
 	}
 	if got := reg.ExactMatches("Admin::Base"); len(got) != 0 {
 		t.Fatalf("ExactMatches(Admin::Base) = %#v, want empty (qualified ref has no exact simple-name match)", got)
+	}
+}
+
+func TestParseEmitsParserContractFingerprintStats(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "worker.rb")
+	if err := os.WriteFile(path, []byte("def ping\n  true\nend\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	payload, err := Parse(path, false, shared.Options{})
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	rawStats, ok := payload[fpcontract.StatsKey].(map[string]any)
+	if !ok {
+		t.Fatalf("payload[%q] = %T, want map[string]any", fpcontract.StatsKey, payload[fpcontract.StatsKey])
+	}
+	if stats := fpcontract.StatsFromMap(rawStats); stats.BelowFloor != 1 {
+		t.Fatalf("StatsFromMap() = %+v, want BelowFloor=1", stats)
 	}
 }

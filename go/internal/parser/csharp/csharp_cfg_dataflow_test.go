@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"testing"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/parser/parsertest"
 )
@@ -263,7 +264,7 @@ func hasCSharpInterprocFinding(rows []map[string]any, sourceFunc string, sinkFun
 func pinFingerprintWallClock(payload map[string]any) {
 	// Engine payloads carry the stats map top-level (the collector nests a
 	// copy under parsed_file_data at fact emission).
-	stats, ok := payload["fingerprint_stats"].(map[string]any)
+	stats, ok := payload[fpcontract.StatsKey].(map[string]any)
 	if !ok {
 		return
 	}

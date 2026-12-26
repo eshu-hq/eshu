@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/parser/parsertest"
 )
@@ -63,4 +64,11 @@ sub _private_helper {}
 	parsertest.AssertNamedBucketContains(t, got, "variables", "task")
 	parsertest.AssertBucketContainsFieldValue(t, got, "function_calls", "full_name", "App::Util::build_task")
 	parsertest.AssertBucketContainsFieldValue(t, got, "function_calls", "full_name", "App::Util::execute")
+	rawStats, ok := got[fpcontract.StatsKey].(map[string]any)
+	if !ok {
+		t.Fatalf("payload[%q] = %T, want map[string]any", fpcontract.StatsKey, got[fpcontract.StatsKey])
+	}
+	if stats := fpcontract.StatsFromMap(rawStats); stats.BelowFloor != 4 {
+		t.Fatalf("StatsFromMap() = %+v, want BelowFloor=4", stats)
+	}
 }

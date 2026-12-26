@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 	tree_sitter_c "github.com/tree-sitter/tree-sitter-c/bindings/go"
@@ -209,5 +210,18 @@ void arm(void) { signal(2, handler); }
 		t.Fatal("handler not found after empty-gather annotation")
 	} else if len(kinds) > 0 {
 		t.Errorf("handler should have empty dead_code_root_kinds after empty gather, got %v", kinds)
+	}
+}
+
+func TestParseEmitsParserContractFingerprintStats(t *testing.T) {
+	t.Parallel()
+
+	payload := parseCString(t, "int add(int a, int b) { return a + b; }\n")
+	rawStats, ok := payload[fpcontract.StatsKey].(map[string]any)
+	if !ok {
+		t.Fatalf("payload[%q] = %T, want map[string]any", fpcontract.StatsKey, payload[fpcontract.StatsKey])
+	}
+	if stats := fpcontract.StatsFromMap(rawStats); stats.BelowFloor != 1 {
+		t.Fatalf("StatsFromMap() = %+v, want BelowFloor=1", stats)
 	}
 }

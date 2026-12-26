@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/parser/parsertest"
 )
@@ -46,4 +47,12 @@ fun regular(): String = "done"
 
 	fetchRemote := parsertest.AssertBucketItemByName(t, got, "functions", "fetchRemote")
 	assertBoolFieldValue(t, fetchRemote, "suspend", true)
+
+	rawStats, ok := got[fpcontract.StatsKey].(map[string]any)
+	if !ok {
+		t.Fatalf("payload[%q] = %T, want map[string]any", fpcontract.StatsKey, got[fpcontract.StatsKey])
+	}
+	if stats := fpcontract.StatsFromMap(rawStats); stats.BelowFloor != 3 {
+		t.Fatalf("StatsFromMap() = %+v, want BelowFloor=3", stats)
+	}
 }
