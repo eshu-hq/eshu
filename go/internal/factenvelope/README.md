@@ -41,6 +41,5 @@ classification can fail loudly.
 ## Related docs
 - `docs/internal/design/contract-system-v1.md`
 - `docs/public/reference/fact-schema-versioning.md`
-- `sdk/go/collector/README.md`
-- `sdk/go/factschema/README.md`
+- Canonical SDK modules: `github.com/eshu-hq/eshu-sdk/collector`, `github.com/eshu-hq/eshu-sdk/factschema`
 - `go/internal/facts/README.md`
