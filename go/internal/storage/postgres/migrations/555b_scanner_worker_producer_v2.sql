@@ -353,6 +353,10 @@ BEGIN
     IF attempt_row.status IN ('completed','failed_terminal','expired') THEN
         RAISE EXCEPTION 'scanner attempt already terminal' USING ERRCODE='28000';
     END IF;
+    IF COALESCE(attempt_row.scan_generation_id,'')=''
+       OR attempt_row.scan_generation_id<>p_scan_generation_id THEN
+        RAISE EXCEPTION 'scanner attempt generation mismatch' USING ERRCODE='28000';
+    END IF;
     SELECT * INTO binding_row
     FROM public.scanner_image_target_sources AS source
     WHERE source.binding_id=attempt_row.binding_id
@@ -544,11 +548,12 @@ BEGIN
     WHERE attempt.work_item_id=p_work_item_id
       AND attempt.binding_id=binding_row.binding_id
       AND attempt.scan_scope_id=target_row.scan_scope_id
+      AND attempt.scan_generation_id=p_scan_generation_id
       AND attempt.status NOT IN ('completed','failed_terminal','expired')
     FOR SHARE;
     IF NOT FOUND THEN RAISE EXCEPTION 'scanner attempt binding changed' USING ERRCODE='28000'; END IF;
     RETURN QUERY SELECT
-        target_row.scan_scope_id,p_scan_generation_id,binding_row.binding_id,
+        target_row.scan_scope_id,attempt_row.scan_generation_id,binding_row.binding_id,
         attempt_row.work_item_id,p_claim_id,p_fencing_token,p_owner_id,
         target_row.authorization_namespace,target_row.tenant_id,
         target_row.workspace_id,target_row.subject_class,

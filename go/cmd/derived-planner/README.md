@@ -26,7 +26,8 @@ explicitly via `--scanner-image-discovery-mode=local|hosted`. When enabled
 (`local` or `hosted`), it uses the ADR-0001 split claim-plane core store
 (`storage/postgres/scannerimage` + migrations
 `554a_scanner_attempt_run_id.sql`, `554b_scanner_workflow_v1_authority.sql`,
-and `555_scanner_worker_producer_v2.sql`): pending
+`555a_scanner_attempt_scan_generation_id.sql`, and
+`555b_scanner_worker_producer_v2.sql`): pending
 `scanner_image_target_attempts` reconcile via `scanner_image_scan_results` and
 `workflow.v1` `GetRunStatus`, collector-instance `scanner_authority_epochs`
 sync monotonically from `workflow.v1` `ListCollectorInstances`, open-run

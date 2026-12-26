@@ -5,13 +5,17 @@ package scannerimage
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
 
@@ -268,5 +272,125 @@ func TestRecordScanResultSuccessAndFailureMatrix(t *testing.T) {
 	}
 	if _, err := NewStore(&fakeQueryer{resps: []queryResp{{rows: &fakeRows{data: [][]any{{req.ResultReceiptID}}, closeErr: boom}}}}, nil).RecordScanResult(context.Background(), req); !errors.Is(err, boom) {
 		t.Fatalf("closeErr = %v, want boom", err)
+	}
+}
+
+type fakePrepareTx struct {
+	*fakeQueryer
+	execErrOnAttempt error
+	attemptArgs      []any
+	committed        bool
+}
+
+func (tx *fakePrepareTx) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
+	if strings.Contains(query, "INSERT INTO scanner_image_target_attempts") {
+		tx.attemptArgs = append([]any(nil), args...)
+		if tx.execErrOnAttempt != nil {
+			return nil, tx.execErrOnAttempt
+		}
+	}
+	return nil, nil
+}
+
+func (tx *fakePrepareTx) Commit() error {
+	tx.committed = true
+	return nil
+}
+
+func (tx *fakePrepareTx) Rollback() error { return nil }
+
+type fakeBeginner struct {
+	tx db.Transaction
+}
+
+func (b fakeBeginner) Begin(context.Context) (db.Transaction, error) { return b.tx, nil }
+
+func TestPreparePagePersistsScanGenerationIDAndPropagatesInsertError(t *testing.T) {
+	t.Parallel()
+
+	digest := "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	target := workflow.ScannerImageTarget{
+		WorkItemID:             "wi-prep-1",
+		AuthorizationNamespace: workflow.ScannerAuthorizationLocal,
+		AuthorizationDomain:    "prod-acr",
+		ManifestDigest:         digest,
+		Sources: []workflow.ScannerImageSourceBinding{{
+			SourceObservationID:       101,
+			SourceCollectorInstanceID: "k8s-1",
+			SourceScopeID:             "kubernetes://prod",
+			SourceGenerationID:        "src-gen-1",
+			Registry:                  "registry.example.invalid",
+			Repository:                "team/app",
+			RuntimeDigest:             digest,
+			RuntimeDigestKind:         workflow.ScannerRuntimeDigestManifest,
+			RuntimeImageReference:     "registry.example.invalid/team/app@" + digest,
+		}},
+	}
+	target.ScanTargetID = workflow.ScannerImageTargetScopeID(target)
+	now := time.Now().UTC()
+	item := workflow.WorkItem{
+		WorkItemID:          "wi-prep-1",
+		RunID:               "run-prep-1",
+		CollectorKind:       scope.CollectorScannerWorker,
+		CollectorInstanceID: "scanner-1",
+		SourceSystem:        string(scope.CollectorScannerWorker),
+		ScopeID:             target.ScanTargetID,
+		AcceptanceUnitID:    target.ScanTargetID,
+		SourceRunID:         "run-prep-1",
+		GenerationID:        "scan-gen-pinned-1",
+		FairnessKey:         "scanner_worker:scanner-1:" + target.ScanTargetID,
+		Status:              workflow.WorkItemStatusPending,
+		VisibleAt:           now,
+		CreatedAt:           now,
+		UpdatedAt:           now,
+	}
+	run := workflow.Run{
+		RunID:       "run-prep-1",
+		TriggerKind: workflow.TriggerKindSchedule,
+		Status:      workflow.RunStatusCollectionPending,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+	req := validLocalReq()
+	auth := InstanceAuthority{
+		EnabledProducers:    []string{"kubernetes_live:k8s-1"},
+		RegistryDomainsJSON: []byte(`[{"authorization_domain":"prod-acr","registry":"registry.example.invalid"}]`),
+	}
+	makeProofResps := func() []queryResp {
+		return []queryResp{
+			{rows: &fakeRows{data: [][]any{{true}}}}, // authorizeDiscovery
+			{rows: &fakeRows{data: [][]any{{ // proveSourceV2
+				"k8s-1", "kubernetes://prod", "src-gen-1", "registry.example.invalid", "team/app",
+				"registry.example.invalid/team/app@" + digest, digest, string(workflow.ScannerRuntimeDigestManifest),
+				"payload-hash", "domain-hash", []byte(`{}`), int64(10), int64(1), int64(2), int64(3),
+				int64(0), int64(0), int64(0), int64(4), req.ExpectedRolePolicyRevision,
+				req.ExpectedDatabaseIdentity, int64(0),
+			}}}},
+			{rows: &fakeRows{data: [][]any{{false}}}}, // isTargetBindingClosed
+		}
+	}
+
+	okTx := &fakePrepareTx{fakeQueryer: &fakeQueryer{resps: makeProofResps()}}
+	res, err := NewStore(okTx, fakeBeginner{tx: okTx}).PreparePage(
+		context.Background(), run, []workflow.WorkItem{item}, []workflow.ScannerImageTarget{target},
+		req, auth, workflow.RunningImageDiscoveryCursor{Version: 1}, workflow.RunningImageDiscoveryCursor{Version: 2}, nil,
+	)
+	if err != nil || len(res.EligibleItems) != 1 || !okTx.committed {
+		t.Fatalf("PreparePage(ok) = (%+v, %v, committed=%v)", res, err, okTx.committed)
+	}
+	if len(okTx.attemptArgs) != 5 || okTx.attemptArgs[4] != "scan-gen-pinned-1" {
+		t.Fatalf("attempt insert args = %v, want 5th arg scan-gen-pinned-1", okTx.attemptArgs)
+	}
+
+	insertBoom := errors.New("attempt insert failed")
+	failTx := &fakePrepareTx{
+		fakeQueryer:      &fakeQueryer{resps: makeProofResps()},
+		execErrOnAttempt: insertBoom,
+	}
+	if _, err := NewStore(failTx, fakeBeginner{tx: failTx}).PreparePage(
+		context.Background(), run, []workflow.WorkItem{item}, []workflow.ScannerImageTarget{target},
+		req, auth, workflow.RunningImageDiscoveryCursor{Version: 1}, workflow.RunningImageDiscoveryCursor{Version: 2}, nil,
+	); !errors.Is(err, insertBoom) {
+		t.Fatalf("PreparePage(attempt insert error) = %v, want %v", err, insertBoom)
 	}
 }

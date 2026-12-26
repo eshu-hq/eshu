@@ -140,7 +140,8 @@ func TestScannerAdmissionAuthorityV2RaiseAllowlist(t *testing.T) {
 	for _, pubPath := range []string{
 		"go/internal/storage/postgres/migrations/554a_scanner_attempt_run_id.sql",
 		"go/internal/storage/postgres/migrations/554b_scanner_workflow_v1_authority.sql",
-		"go/internal/storage/postgres/migrations/555_scanner_worker_producer_v2.sql",
+		"go/internal/storage/postgres/migrations/555a_scanner_attempt_scan_generation_id.sql",
+		"go/internal/storage/postgres/migrations/555b_scanner_worker_producer_v2.sql",
 	} {
 		if !publicOnlyMigrationPaths[pubPath] {
 			t.Fatalf("%s must be marked true in publicOnlyMigrationPaths", pubPath)
@@ -189,8 +190,8 @@ func TestScannerAdmissionAuthorityV2RaiseAllowlist(t *testing.T) {
 			v2WorkerDefs = append(v2WorkerDefs, def)
 		}
 	}
-	if got, want := baseNames(v2WorkerDefs), []string{"555_scanner_worker_producer_v2.sql"}; !equalStringSets(got, want) {
-		t.Fatalf("555 defining migrations = %v, want %v", got, want)
+	if got, want := baseNames(v2WorkerDefs), []string{"555b_scanner_worker_producer_v2.sql"}; !equalStringSets(got, want) {
+		t.Fatalf("555b defining migrations = %v, want %v", got, want)
 	}
 	sql555 := v2WorkerDefs[0].SQL
 	for _, fn := range []string{

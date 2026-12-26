@@ -992,9 +992,10 @@ var migrationShippedChecksums = map[string]string{
 	// #13294: split claim-plane (ADR-0001) scanner_image authority admission
 	// (validate_scanner_source_admission_v2) and attempt status entrypoint
 	// (record_scanner_attempt_status_v1) without collector_instances/workflow_*.
-	"554a_scanner_attempt_run_id.sql":        "c7d2630212bfd43219b5fe833299bc6d6ba7f6809efb316832abba1a0808147f",
-	"554b_scanner_workflow_v1_authority.sql": "d9a7956cdec9b3ee3d98fd61eb2d9071332a676f14c38584f9a1fedacb7cfde2",
-	"555_scanner_worker_producer_v2.sql":     "622b2d9f85cec5880f01bdf4eb1798ebb974c2cd3414b5446c1253b8f43cdbd9",
+	"554a_scanner_attempt_run_id.sql":             "c7d2630212bfd43219b5fe833299bc6d6ba7f6809efb316832abba1a0808147f",
+	"554b_scanner_workflow_v1_authority.sql":      "d9a7956cdec9b3ee3d98fd61eb2d9071332a676f14c38584f9a1fedacb7cfde2",
+	"555a_scanner_attempt_scan_generation_id.sql": "7744a5fd2081772ae2a0f788f1979b8b2d727e49ee77422cdb171a2c14e4d86a",
+	"555b_scanner_worker_producer_v2.sql":         "9dae0e2414d2b55a504884e698c9f0cee946da746c3b787c5c99039fb3802cbc",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

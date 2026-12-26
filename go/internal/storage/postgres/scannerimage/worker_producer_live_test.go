@@ -207,6 +207,23 @@ func TestScannerImageProducerAndWorkerSplitPlaneLive(t *testing.T) {
 		t.Fatal("producer role called authorize_scanner_attempt_v2 and succeeded, want denial")
 	}
 
+	// Negative matrix: mismatched scan_generation_id fails closed at the DB witness (SQLSTATE 28000).
+	wrongGenItem := claimedItem
+	wrongGenItem.GenerationID = claimedItem.GenerationID + "-wrong"
+	if _, err := resolver(ctx, wrongGenItem); !errors.Is(err, collector.ErrSlotScopeTransport) || !errors.Is(err, scannerimage.ErrTargetNotAuthorized) {
+		t.Fatalf("mismatched scan_generation_id lookup error = %v, want terminal ErrTargetNotAuthorized", err)
+	}
+	if _, err := workerStore.RecordScanResult(ctx, scannerimage.RecordScanResultRequest{
+		ResultReceiptID: "scanner-receipt:wrong-gen",
+		LookupTargetRequest: scannerimage.LookupTargetRequest{
+			WorkItemID: wrongGenItem.WorkItemID, ScanScopeID: wrongGenItem.ScopeID, ScanGenerationID: wrongGenItem.GenerationID,
+			ScannerCollectorInstanceID: wrongGenItem.CollectorInstanceID, RegistryDomainsJSON: domainsJSON,
+			ClaimID: wrongGenItem.CurrentClaimID, FencingToken: wrongGenItem.CurrentFencingToken, OwnerID: wrongGenItem.CurrentOwnerID,
+		},
+	}); !errors.Is(err, scannerimage.ErrTargetNotAuthorized) {
+		t.Fatalf("mismatched scan_generation_id receipt error = %v, want ErrTargetNotAuthorized", err)
+	}
+
 	// Negative matrix: drifted registry_domains fails closed (terminal ErrSlotScopeTransport + ErrTargetNotAuthorized).
 	if _, err := scannerimagehost.DerivedImageTargetResolver(workerStore, driftedDomainsJSON)(ctx, claimedItem); !errors.Is(err, collector.ErrSlotScopeTransport) || !errors.Is(err, scannerimage.ErrTargetNotAuthorized) {
 		t.Fatalf("drifted registry_domains error = %v, want terminal ErrTargetNotAuthorized", err)

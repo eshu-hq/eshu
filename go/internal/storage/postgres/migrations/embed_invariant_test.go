@@ -727,10 +727,10 @@ import (
 // and the split claim-plane (ADR-0001) scanner_image authority/epoch/attempt
 // entrypoints; 555 (#13319) adds split claim-plane producer start/publish v2
 // and worker authorize_scanner_attempt_v2 / record_scanner_scan_result_v1
-// without touching collector_instances or workflow_* (593 = 592 + 1).
+// without touching collector_instances or workflow_* (594 = 592 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "e8902ccd43462314eeb4852a2f7a16452388313da9135951d86b7aaa410b6747"
-	goldenBootstrapDefinitionsCount  = 593
+	goldenBootstrapDefinitionsDigest = "2246a24eba790b583d5ab980a5352fc60b76845ea57a9d98386f0e8abe57cf95"
+	goldenBootstrapDefinitionsCount  = 594
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

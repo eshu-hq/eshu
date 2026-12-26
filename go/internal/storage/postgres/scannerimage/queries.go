@@ -203,8 +203,8 @@ WHERE target.scan_scope_id = $1`
 
 const scannerAttemptInsertQuery = `
 INSERT INTO scanner_image_target_attempts
-(work_item_id,scan_scope_id,binding_id,status,created_at,run_id)
-VALUES ($1,$2,$3,'pending',NOW(),$4)
+(work_item_id,scan_scope_id,binding_id,status,created_at,run_id,scan_generation_id)
+VALUES ($1,$2,$3,'pending',NOW(),$4,$5)
 ON CONFLICT DO NOTHING`
 
 const scannerAdvisoryLockQuery = `SELECT pg_advisory_xact_lock($1)`
