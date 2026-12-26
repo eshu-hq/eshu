@@ -150,22 +150,12 @@ scorecard incomplete. The scorer should fail rather than invent hosted parity.
 
 ## Service intelligence report scorecard
 
-The same gate scores composed [service intelligence reports](../../public/reference/operator-digest.md#service-intelligence-report)
-through `answerquality.ScoreReport`. It rejects a report that carries a confident
-unsupported claim, a citation gap, a hidden truncation, a missing limitation, an
-upgraded truth class, or an unexecutable next call. The share-safe `ReportCorpus`
-fixtures (one happy path plus one fixture per failure mode) back the CI and local
-dogfood run, so a regression that hides any of these failures fails the build.
+The same contract originally scored composed [service intelligence reports](../../public/reference/operator-digest.md#service-intelligence-report)
+through the retired `answerquality` / `serviceintel` packages (removed once
+reporting moved out of the core repository).
 
 ## Verification
 
-The scorecard evaluator is unit-tested as a pure Go package and exposed through
-the CLI:
-
-```bash
-cd go && go test ./internal/answerquality -count=1
-cd go && go test ./cmd/eshu -run 'TestAnswerQualityScorecardCommand' -count=1
-```
-
-Docs-only scorecard updates still require the strict docs build and
-`git diff --check`.
+The in-tree `answerquality` package and `cmd/eshu` CLI scorecard command were
+retired into `eshu-cli` and satellite repos. Docs-only updates to this page
+require the strict docs build and `git diff --check`.

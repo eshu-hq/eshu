@@ -89,7 +89,7 @@ The harness was an offline scoring and aggregation tool. It ran over a small
 static fixture corpus and touched no runtime hot path: there
 was no Cypher, no graph write, no queue, no worker, no lease, and no batching in
 the retired internal/proofofvalue or cmd/proof-of-value packages. The Eshu strategy reused the
-existing `internal/iacreachability.Analyze` pure function unchanged.
+`internal/iacreachability` analyzer (via the now-retired `Analyze` wrapper over `AnalyzeContext`).
 
 ## Extending
 

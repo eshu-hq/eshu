@@ -1014,9 +1014,8 @@ exemptions:
       (dormant until satellite wiring lands in eshu-hq/eshu-collector-aws-cloud#122),
       so the offline credential-free golden-corpus fixture produces zero facts for
       this surface. Route auth, scoped-token isolation, grant-scoped Postgres SQL,
-      44/44 mutation coverage, and 256 KiB response budgeting are verified by
-      internal/query/security/cloudtrail and internal/storage/postgres/security/cloudtrail
-      tests.
+      and 256 KiB response budgeting are owned by eshu-api after API/collector
+      extraction (the unused in-tree security/cloudtrail leaf packages were retired).
 
   # eshu-hq/eshu#5393 Phase 1: the ref_overlay contract-only kinds declare
   # the ref_overlay_isolation reducer domain, but no projection writer

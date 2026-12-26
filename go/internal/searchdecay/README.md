@@ -36,10 +36,11 @@ otherwise uses only the Go standard library.
 ## Telemetry
 
 No OTEL telemetry directly. `Scorer` emits one `Observation` through an optional
-observer. Live callers bridge those summaries to
+observer. Callers can bridge those summaries to
 `eshu_dp_search_decay_policy_applications_total` by policy id, evidence class,
-and outcome. Do not add evidence ids, graph handles, repository ids, or service
-ids as metric labels.
+and outcome (no in-tree caller currently emits this counter after retiring
+`searchdecaytelemetry`). Do not add evidence ids, graph handles, repository ids,
+or service ids as metric labels.
 
 ## Gotchas / invariants
 
