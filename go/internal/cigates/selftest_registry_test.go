@@ -92,11 +92,10 @@ func TestCommittedRegistrySelfTestHarnessInputsAreCovered(t *testing.T) {
 		t.Fatalf("glob goal hook cases: %v", err)
 	}
 	appendRepoPaths(cases, "agent-canon", repoRoot, goalHookCases)
-	parserFixtures, err := filepath.Glob(filepath.Join(repoRoot, "scripts", "lib", "test-verify-parser-relationship-kit-*"))
-	if err != nil {
-		t.Fatalf("glob parser relationship fixtures: %v", err)
-	}
-	appendRepoPaths(cases, "parser-relationship-kit", repoRoot, parserFixtures)
+	cases["parser-relationship-kit"] = append(cases["parser-relationship-kit"],
+		"go/internal/devcmd/ci-gates/parserkit/run.go",
+		"go/internal/devcmd/ci-gates/parserkit/contracts_test.go",
+	)
 
 	for gateID, paths := range cases {
 		gate := committedGate(t, registry, gateID)

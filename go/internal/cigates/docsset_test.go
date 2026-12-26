@@ -69,7 +69,7 @@ func TestTriggerSelectsDocsPath(t *testing.T) {
 		"mkdocs.yml",
 		"docs/public/reference/code-coverage-shield.json",
 		"go/internal/envregistry/README.md",
-		"scripts/lib/test-verify-parser-relationship-kit-*",
+		"scripts/lib/test-fixture-*",
 		"docs/dashboards/*.json",
 	}
 	for _, trigger := range selecting {

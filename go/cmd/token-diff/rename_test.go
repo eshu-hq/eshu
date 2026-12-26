@@ -57,8 +57,8 @@ func TestRename_PureQualifierRenameIsExempt(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("pure rename: got exit %d, want 0; stdout=%q stderr=%q", code, out, errOut)
 	}
-	// scripts/lib/parser_relationship_comment_only_diff.sh parses this exact
-	// line to run its package-move check; keep the shape stable.
+	// Callers parse this exact stdout line to run their package-move check;
+	// keep the shape stable.
 	want := "token-diff: internal import rename only: " +
 		"github.com/eshu-hq/eshu/go/internal/query/queryspan -> " +
 		"github.com/eshu-hq/eshu/go/internal/query/tracing (qualifier queryspan. -> tracing.)\n"

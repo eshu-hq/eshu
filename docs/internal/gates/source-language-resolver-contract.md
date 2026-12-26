@@ -167,7 +167,7 @@ worker, or parser behavior changed.
 At minimum, source-language resolver contract or implementation changes run:
 
 ```bash
-scripts/verify-parser-relationship-kit.sh
+cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..
 uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
   mkdocs build --strict --clean --config-file docs/mkdocs.yml
 git diff --check

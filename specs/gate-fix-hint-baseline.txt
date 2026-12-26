@@ -65,7 +65,6 @@ verify-oci-scorecard-adapter.sh
 verify-okta-oidc-live-proof.sh
 verify-okta-saml-live-proof.sh
 verify-pagerduty-marketplace-readiness.sh
-verify-parser-relationship-kit.sh
 verify-payload-usage-manifest.sh
 verify-performance-evidence.sh
 verify-read-api-latency-gate.sh

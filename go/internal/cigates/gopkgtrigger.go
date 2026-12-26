@@ -113,7 +113,10 @@ var goPackageSubcommands = map[string]struct{}{
 // #13261 retired go-apilib, hot-cypher-source-coverage, and
 // ask-overlay-inventory-coverage with the query/ask/apilib surface, dropping
 // the count from 32 to 29.
-const goPackageGateCount = 28
+// #13374 migrated parser-relationship-kit from bash scripts to
+// `go run ./internal/devcmd/ci-gates parser-relationship-kit` and
+// `go test ./internal/devcmd/ci-gates/parserkit/...`, raising the count by 1.
+const goPackageGateCount = 29
 
 // argTrimCutset strips shell punctuation that can adhere to a token once a
 // command is split on whitespace: quotes, and the parentheses of a subshell.

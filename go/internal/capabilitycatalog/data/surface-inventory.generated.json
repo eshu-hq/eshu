@@ -2047,8 +2047,8 @@
           "list_service_catalog_correlations"
         ],
         "proof_gates": [
-          "cd go \u0026\u0026 go test ./internal/collector ./internal/query ./internal/query/toolcatalog -count=1",
-          "scripts/verify-parser-relationship-kit.sh"
+          "cd go \u0026\u0026 go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..",
+          "cd go \u0026\u0026 go test ./internal/collector ./internal/query ./internal/query/toolcatalog -count=1"
         ],
         "fixture_refs": [
           "go/internal/collector/testdata",

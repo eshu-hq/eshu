@@ -18,6 +18,7 @@
 //	ci-gates layers   — print the "Gates by layer" section of the gates reference
 //	ci-gates review-attest — bind and verify the exact inputs of a semantic review
 //	ci-gates reuse    — probe whether a previous PR head already proved this tree green
+//	ci-gates parser-relationship-kit — verify parser, relationship, maturity, and docs lockstep
 //
 // The backing registry is specs/ci-gates.v1.yaml, loaded and validated by the
 // internal/cigates package. Await, queue-select, and reuse use GitHub APIs; the other

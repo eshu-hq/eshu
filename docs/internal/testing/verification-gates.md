@@ -264,7 +264,7 @@ merge ref was built (#10131). The CI checkout keeps `HEAD^1` with
 order.
 
 On a `pull_request` run
-`verify-moved-file-refs.sh`, `verify-parser-relationship-kit.sh`,
+`verify-moved-file-refs.sh`, `ci-gates parser-relationship-kit`,
 `verify-telemetry-coverage.sh`,
 `verify-exported-doc-comments.sh`,
 `verify-no-ephemeral-docs.sh`, and the Markdown and tooling line-cap ledger
