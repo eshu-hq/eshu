@@ -16,10 +16,8 @@ assert_pre_pr_timing_step() {
 	fixture="${temp_root}/timing-${case_name}"
 	# The driver under test is a copy inside the fixture, with `go` and the gate
 	# runner stubbed, so nothing it runs can reach docker. It is held in a
-	# variable on purpose: verify-dockerhub-login.sh reads a literal
-	# scripts/dev/pre-pr.sh path as a call to the real driver, which reaches the
-	# compose scripts, and this file is sourced by a script the queue-path
-	# test-verify job runs.
+	# variable on purpose so static script-reference scanners do not mistake the
+	# fixture copy for a call to the real scripts/dev/pre-pr.sh driver.
 	fixture_pre_pr="${fixture}/scripts/dev/pre-pr.sh"
 	rm -rf "${fixture}"
 	mkdir -p "${fixture}/scripts/dev" "${fixture}/scripts/lib" "${fixture}/go/internal/alpha" "${fixture}/bin"
