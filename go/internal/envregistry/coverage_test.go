@@ -34,6 +34,7 @@ var coreScanFiles = []string{
 	"cmd/collector-component-extension/config.go",
 	"cmd/ingester/files_group_probe.go",
 	"internal/collector/githost/pinned_refs.go",
+	"internal/collector/repo/git/selection_pinned_refs.go",
 	"internal/storage/postgres/wake/channels.go",
 	"internal/component/provenance.go",
 	"internal/content/writer_config.go",
@@ -42,6 +43,8 @@ var coreScanFiles = []string{
 	"cmd/webhook-intake/config.go",
 	"internal/collector/githost/webhook_handoff_config.go",
 	"internal/collector/githost/workers_sharding.go",
+	"internal/collector/repo/git/webhook_trigger_handoff_config.go",
+	"internal/collector/repo/git/selection_sharding.go",
 	"cmd/bootstrap-data-plane/main.go",
 	"cmd/bootstrap-data-plane/schema_adoption.go",
 	"cmd/bootstrap-index/bootstrap_collector_commit.go",
@@ -71,6 +74,11 @@ var coreScanFiles = []string{
 	"internal/collector/githost/reconcile_config.go",
 	"internal/collector/githost/resolve/env.go",
 	"internal/collector/gitsatellite/contract.go",
+	// Legacy in-tree collector files retained until Wave 3A-2b deletes them.
+	"internal/collector/repo/git/discovery_env.go",
+	"internal/collector/repo/git/selection_config.go",
+	"internal/collector/repo/git/selection_workers.go",
+	"internal/collector/repo/git/snapshot_parser_options.go",
 	"internal/reducer/intents/shared/worker/config.go",
 }
 

@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strconv"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
 )
 
 // A content-entity bucket has to be registered in three independently
@@ -76,7 +78,15 @@ var knownBucketSyncDrift = map[string]string{}
 var knownMissingProjectorLabels = map[string]string{}
 
 // TestContentEntityBucketsMatchCollectorTwin is the gate: the canonical table
-// and the collector's twin must carry the same bucket->label pairs.
+// and the pinned Git satellite bucket contract
+// (testdata/satellite_entity_buckets.v1.json) must carry the same bucket->label
+// pairs and match contentpolicy.DefaultContentStorePathPatternDigest.
+//
+// Re-record cadence: whenever contentEntityBuckets changes or the pinned
+// eshu-collector-git satellite version / content_policy_digest bumps, update
+// testdata/satellite_entity_buckets.v1.json from the satellite's
+// snapshotEntityBuckets table and `eshu-collector-git-satellite version --json`
+// in the same PR.
 func TestContentEntityBucketsMatchCollectorTwin(t *testing.T) {
 	root := bucketSyncRepoRoot(t)
 
@@ -86,7 +96,7 @@ func TestContentEntityBucketsMatchCollectorTwin(t *testing.T) {
 		filepath.Join(root, "go/internal/content/shape/testdata/satellite_entity_buckets.v1.json"))
 
 	if len(canonical) == 0 || len(twin) == 0 {
-		t.Fatalf("extracted %d canonical and %d twin entries; an empty side means the parser lost the "+
+		t.Fatalf("extracted %d canonical and %d satellite contract entries; an empty side means the parser lost the "+
 			"declaration, not that the lists agree", len(canonical), len(twin))
 	}
 
@@ -97,9 +107,9 @@ func TestContentEntityBucketsMatchCollectorTwin(t *testing.T) {
 		if _, pinned := knownBucketSyncDrift[bucket]; pinned {
 			continue
 		}
-		t.Errorf("bucket %q (label %q) is in contentEntityBuckets but not in the collector's "+
-			"snapshotEntityBuckets: entityBucketsFromParsed will never read it out of a parsed file, so it "+
-			"emits no content_entity fact and materializes no graph node — silently, with no test failure",
+		t.Errorf("bucket %q (label %q) is in contentEntityBuckets but not in the pinned satellite bucket contract "+
+			"(testdata/satellite_entity_buckets.v1.json): the Git satellite collector will never read it out of a parsed "+
+			"file, so it emits no content_entity fact and materializes no graph node — silently, with no test failure",
 			bucket, canonical[bucket])
 	}
 
@@ -110,8 +120,9 @@ func TestContentEntityBucketsMatchCollectorTwin(t *testing.T) {
 		if _, pinned := knownBucketSyncDrift[bucket]; pinned {
 			continue
 		}
-		t.Errorf("bucket %q (label %q) is in the collector's snapshotEntityBuckets but not in "+
-			"contentEntityBuckets: the collector emits a fact this table cannot materialize", bucket, twin[bucket])
+		t.Errorf("bucket %q (label %q) is in the pinned satellite bucket contract "+
+			"(testdata/satellite_entity_buckets.v1.json) but not in contentEntityBuckets: "+
+			"the satellite emits a fact this table cannot materialize", bucket, twin[bucket])
 	}
 
 	for _, bucket := range sortedKeysOf(canonical) {
@@ -119,8 +130,28 @@ func TestContentEntityBucketsMatchCollectorTwin(t *testing.T) {
 		if !ok || twinLabel == canonical[bucket] {
 			continue
 		}
-		t.Errorf("bucket %q maps to label %q here and %q in the collector; the node would be written "+
-			"under one label and read under the other", bucket, canonical[bucket], twinLabel)
+		t.Errorf("bucket %q maps to label %q here and %q in the pinned satellite bucket contract; the node would be "+
+			"written under one label and read under the other", bucket, canonical[bucket], twinLabel)
+	}
+
+	// While the legacy in-tree snapshot_entity_buckets.go still exists prior to
+	// Wave 3A-2b retirement, cross-check it against the pinned satellite
+	// contract so zero live parity is lost in the transition window.
+	legacyPath := filepath.Join("..", "..", "collector", "repo", "git", "snapshot_entity_buckets.go")
+	if _, err := os.Stat(legacyPath); err == nil {
+		legacy := parseBucketLabelSlice(t, legacyPath, "snapshotEntityBuckets")
+		for _, bucket := range sortedKeysOf(twin) {
+			if legacy[bucket] != twin[bucket] {
+				t.Errorf("legacy snapshotEntityBuckets[%q] = %q, want pinned satellite contract %q",
+					bucket, legacy[bucket], twin[bucket])
+			}
+		}
+		for _, bucket := range sortedKeysOf(legacy) {
+			if _, ok := twin[bucket]; !ok {
+				t.Errorf("legacy snapshotEntityBuckets declares %q (%q) missing from pinned satellite contract",
+					bucket, legacy[bucket])
+			}
+		}
 	}
 }
 
@@ -381,9 +412,10 @@ func loadSatelliteEntityBucketsContract(t *testing.T, path string) map[string]st
 		t.Fatalf("read satellite entity buckets contract %q: %v", path, err)
 	}
 	var doc struct {
-		SatelliteVersion string `json:"satellite_version"`
-		ProtocolVersion  string `json:"protocol_version"`
-		Buckets          []struct {
+		SatelliteVersion    string `json:"satellite_version"`
+		ProtocolVersion     string `json:"protocol_version"`
+		ContentPolicyDigest string `json:"content_policy_digest"`
+		Buckets             []struct {
 			Bucket string `json:"bucket"`
 			Label  string `json:"label"`
 		} `json:"buckets"`
@@ -394,6 +426,10 @@ func loadSatelliteEntityBucketsContract(t *testing.T, path string) map[string]st
 	if doc.SatelliteVersion == "" || doc.ProtocolVersion == "" || len(doc.Buckets) == 0 {
 		t.Fatalf("satellite entity buckets contract %q is incomplete: version=%q protocol=%q count=%d",
 			path, doc.SatelliteVersion, doc.ProtocolVersion, len(doc.Buckets))
+	}
+	if doc.ContentPolicyDigest != contentpolicy.DefaultContentStorePathPatternDigest {
+		t.Fatalf("satellite entity buckets contract %q content_policy_digest = %q, want %q (re-record against current eshu-collector-git satellite)",
+			path, doc.ContentPolicyDigest, contentpolicy.DefaultContentStorePathPatternDigest)
 	}
 	out := make(map[string]string, len(doc.Buckets))
 	for _, entry := range doc.Buckets {

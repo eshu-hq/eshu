@@ -8,8 +8,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -65,27 +67,37 @@ type TreeFact struct {
 func LoadFile(t testing.TB, fixturePath string, source []byte) FileFixture {
 	t.Helper()
 
+	fixture, err := loadFile(fixturePath, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fixture
+}
+
+func loadFile(fixturePath string, source []byte) (FileFixture, error) {
 	raw, err := os.ReadFile(fixturePath) // #nosec G304 -- test helper reading checked-in fixture path
 	if err != nil {
-		t.Fatalf("read recorded fixture %q: %v", fixturePath, err)
+		return FileFixture{}, fmt.Errorf("read recorded fixture %q: %w", fixturePath, err)
 	}
 	var fixture FileFixture
 	if err := json.Unmarshal(raw, &fixture); err != nil {
-		t.Fatalf("unmarshal recorded fixture %q: %v", fixturePath, err)
+		return FileFixture{}, fmt.Errorf("unmarshal recorded fixture %q: %w", fixturePath, err)
 	}
 	if strings.TrimSpace(fixture.SourceSHA256) == "" {
-		t.Fatalf("recorded fixture %q missing source_sha256", fixturePath)
+		return FileFixture{}, fmt.Errorf("recorded fixture %q missing source_sha256", fixturePath)
 	}
 	sum := sha256.Sum256(source)
 	gotSHA := hex.EncodeToString(sum[:])
 	if gotSHA != fixture.SourceSHA256 {
-		t.Fatalf("recorded fixture %q drifted from source: source sha256=%s fixture sha256=%s (re-record with eshu-collector-git-satellite record -file)",
-			fixturePath, gotSHA, fixture.SourceSHA256)
+		return FileFixture{}, fmt.Errorf(
+			"recorded fixture %q drifted from source: source sha256=%s fixture sha256=%s (re-record with eshu-collector-git-satellite record -file)",
+			fixturePath, gotSHA, fixture.SourceSHA256,
+		)
 	}
 	if fixture.Payload == nil {
-		t.Fatalf("recorded fixture %q has nil payload", fixturePath)
+		return FileFixture{}, fmt.Errorf("recorded fixture %q has nil payload", fixturePath)
 	}
-	return fixture
+	return fixture, nil
 }
 
 // LoadFileFromSource reads sourcePath from disk and verifies fixturePath
@@ -106,19 +118,33 @@ func LoadFileFromSource(t testing.TB, fixturePath, sourcePath string) FileFixtur
 func LoadTree(t testing.TB, fixturePath string, sourceFiles map[string]string, repoRoot string) TreeFixture {
 	t.Helper()
 
-	fixture := readTreeFixture(t, fixturePath)
+	fixture, err := loadTree(fixturePath, sourceFiles, repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fixture
+}
+
+func loadTree(fixturePath string, sourceFiles map[string]string, repoRoot string) (TreeFixture, error) {
+	fixture, err := readTreeFixture(fixturePath)
+	if err != nil {
+		return TreeFixture{}, err
+	}
 	gotSHA := hashTreeMap(sourceFiles)
 	if gotSHA != fixture.SourceSHA256 {
-		t.Fatalf("recorded tree fixture %q drifted from source: source sha256=%s fixture sha256=%s (re-record with eshu-collector-git-satellite record -tree)",
-			fixturePath, gotSHA, fixture.SourceSHA256)
+		return TreeFixture{}, fmt.Errorf(
+			"recorded tree fixture %q drifted from source: source sha256=%s fixture sha256=%s (re-record with eshu-collector-git-satellite record -tree)",
+			fixturePath, gotSHA, fixture.SourceSHA256,
+		)
 	}
 	rehydrateTree(&fixture, repoRoot)
-	return fixture
+	return fixture, nil
 }
 
 // LoadTreeFromDir reads a recorded tree fixture against a checked-in directory
 // on disk. It fails if any file in dirPath matching requiredExts is missing
-// from the recorded facts or if any recorded file's bytes drift from
+// from the recorded facts, if any recorded relative_path attempts path
+// traversal or escapes dirPath, or if any recorded file's bytes drift from
 // fixture.SourceSHA256.
 func LoadTreeFromDir(
 	t testing.TB,
@@ -129,44 +155,69 @@ func LoadTreeFromDir(
 ) TreeFixture {
 	t.Helper()
 
-	fixture := readTreeFixture(t, fixturePath)
+	fixture, err := loadTreeFromDir(fixturePath, dirPath, requiredExts, repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fixture
+}
+
+func loadTreeFromDir(
+	fixturePath string,
+	dirPath string,
+	requiredExts []string,
+	repoRoot string,
+) (TreeFixture, error) {
+	fixture, err := readTreeFixture(fixturePath)
+	if err != nil {
+		return TreeFixture{}, err
+	}
 	recorded := make(map[string]struct{}, len(fixture.Scope.Facts))
 	for _, fact := range fixture.Scope.Facts {
 		if fact.FactKind != "file" {
 			continue
 		}
 		rel, _ := fact.Payload["relative_path"].(string)
-		if rel != "" {
-			recorded[filepath.ToSlash(rel)] = struct{}{}
+		if rel == "" {
+			continue
 		}
+		cleanRel, err := sanitizeRelativePath(rel)
+		if err != nil {
+			return TreeFixture{}, fmt.Errorf("recorded tree fixture %q: %w", fixturePath, err)
+		}
+		recorded[cleanRel] = struct{}{}
 	}
 	if len(recorded) == 0 {
-		t.Fatalf("recorded tree fixture %q contains zero file facts", fixturePath)
+		return TreeFixture{}, fmt.Errorf("recorded tree fixture %q contains zero file facts", fixturePath)
 	}
 
-	walkErr := filepath.Walk(dirPath, func(path string, info os.FileInfo, err error) error {
+	var missing []string
+	walkErr := filepath.Walk(dirPath, func(fullPath string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
-		if info.IsDir() {
+		if info.IsDir() || !matchesExt(fullPath, requiredExts) {
 			return nil
 		}
-		if !matchesExt(path, requiredExts) {
-			return nil
-		}
-		rel, err := filepath.Rel(dirPath, path)
+		rel, err := filepath.Rel(dirPath, fullPath)
 		if err != nil {
-			return fmt.Errorf("relative path for %q: %w", path, err)
+			return fmt.Errorf("relative path for %q: %w", fullPath, err)
 		}
 		rel = filepath.ToSlash(rel)
 		if _, ok := recorded[rel]; !ok {
-			t.Errorf("source file %q in %q is missing from recorded fixture %q (re-record with eshu-collector-git-satellite record -tree)",
-				rel, dirPath, fixturePath)
+			missing = append(missing, rel)
 		}
 		return nil
 	})
 	if walkErr != nil {
-		t.Fatalf("walk %q: %v", dirPath, walkErr)
+		return TreeFixture{}, fmt.Errorf("walk %q: %w", dirPath, walkErr)
+	}
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		return TreeFixture{}, fmt.Errorf(
+			"source file(s) %v in %q missing from recorded fixture %q (re-record with eshu-collector-git-satellite record -tree)",
+			missing, dirPath, fixturePath,
+		)
 	}
 
 	rels := make([]string, 0, len(recorded))
@@ -175,11 +226,12 @@ func LoadTreeFromDir(
 	}
 	sort.Strings(rels)
 
+	dirFS := os.DirFS(dirPath)
 	h := sha256.New()
 	for _, rel := range rels {
-		body, err := os.ReadFile(filepath.Join(dirPath, filepath.FromSlash(rel))) // #nosec G304 -- verified relative path inside checked-in dirPath
+		body, err := fs.ReadFile(dirFS, rel)
 		if err != nil {
-			t.Fatalf("read recorded source %q in %q: %v", rel, dirPath, err)
+			return TreeFixture{}, fmt.Errorf("read recorded source %q in %q: %w", rel, dirPath, err)
 		}
 		_, _ = h.Write([]byte(rel))
 		_, _ = h.Write([]byte{0})
@@ -188,12 +240,26 @@ func LoadTreeFromDir(
 	}
 	gotSHA := hex.EncodeToString(h.Sum(nil))
 	if gotSHA != fixture.SourceSHA256 {
-		t.Fatalf("recorded tree fixture %q drifted from directory %q: dir sha256=%s fixture sha256=%s (re-record with eshu-collector-git-satellite record -tree)",
-			fixturePath, dirPath, gotSHA, fixture.SourceSHA256)
+		return TreeFixture{}, fmt.Errorf(
+			"recorded tree fixture %q drifted from directory %q: dir sha256=%s fixture sha256=%s (re-record with eshu-collector-git-satellite record -tree)",
+			fixturePath, dirPath, gotSHA, fixture.SourceSHA256,
+		)
 	}
 
 	rehydrateTree(&fixture, repoRoot)
-	return fixture
+	return fixture, nil
+}
+
+func sanitizeRelativePath(rel string) (string, error) {
+	if filepath.IsAbs(rel) || strings.HasPrefix(rel, "/") || strings.HasPrefix(rel, `\`) {
+		return "", fmt.Errorf("absolute relative_path %q is forbidden", rel)
+	}
+	slashed := strings.ReplaceAll(rel, `\`, "/")
+	clean := path.Clean(slashed)
+	if clean == "." || !fs.ValidPath(clean) {
+		return "", fmt.Errorf("invalid relative_path %q", rel)
+	}
+	return clean, nil
 }
 
 // NormalizeGoTypes recursively normalizes JSON-decoded maps, slices, and
@@ -255,21 +321,19 @@ func normalizeSlice(items []any) any {
 	return out
 }
 
-func readTreeFixture(t testing.TB, fixturePath string) TreeFixture {
-	t.Helper()
-
+func readTreeFixture(fixturePath string) (TreeFixture, error) {
 	raw, err := os.ReadFile(fixturePath) // #nosec G304 -- test helper reading checked-in fixture path
 	if err != nil {
-		t.Fatalf("read recorded tree fixture %q: %v", fixturePath, err)
+		return TreeFixture{}, fmt.Errorf("read recorded tree fixture %q: %w", fixturePath, err)
 	}
 	var fixture TreeFixture
 	if err := json.Unmarshal(raw, &fixture); err != nil {
-		t.Fatalf("unmarshal recorded tree fixture %q: %v", fixturePath, err)
+		return TreeFixture{}, fmt.Errorf("unmarshal recorded tree fixture %q: %w", fixturePath, err)
 	}
 	if strings.TrimSpace(fixture.SourceSHA256) == "" {
-		t.Fatalf("recorded tree fixture %q missing source_sha256", fixturePath)
+		return TreeFixture{}, fmt.Errorf("recorded tree fixture %q missing source_sha256", fixturePath)
 	}
-	return fixture
+	return fixture, nil
 }
 
 func hashTreeMap(files map[string]string) string {
@@ -331,11 +395,11 @@ func replacePlaceholders(v any, root string) any {
 	}
 }
 
-func matchesExt(path string, exts []string) bool {
+func matchesExt(p string, exts []string) bool {
 	if len(exts) == 0 {
 		return true
 	}
-	ext := filepath.Ext(path)
+	ext := filepath.Ext(p)
 	for _, want := range exts {
 		if strings.EqualFold(ext, want) {
 			return true
