@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 )
 
 // bootstrapArgs is the eshu-bootstrap-index argv contract the CLI relies on.
@@ -82,7 +82,7 @@ func bootstrapUsage() string {
 // when the environment left another mode. A --force value marks every selected
 // repository for a full re-parse through the repository_reindex_requested
 // reason path instead of the manifest skip.
-func applyBootstrapArgOverrides(config *git.RepoSyncConfig, cliArgs bootstrapArgs) {
+func applyBootstrapArgOverrides(config *githost.RepoSyncConfig, cliArgs bootstrapArgs) {
 	if config == nil {
 		return
 	}
@@ -91,7 +91,7 @@ func applyBootstrapArgOverrides(config *git.RepoSyncConfig, cliArgs bootstrapArg
 		if strings.TrimSpace(config.SourceMode) != "filesystem" {
 			config.SourceMode = "filesystem"
 		}
-		git.NormalizeFilesystemConfigForBootstrap(config)
+		githost.NormalizeFilesystemConfigForBootstrap(config)
 	}
 	if cliArgs.Force {
 		config.ForceReindex = true

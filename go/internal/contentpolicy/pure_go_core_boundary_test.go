@@ -21,19 +21,25 @@ var pureGoCoreBinaries = []string{
 	"./cmd/bootstrap-data-plane",
 	"./cmd/collector-component-extension",
 	"./cmd/admin-status",
+	"./cmd/ingester",
+	"./cmd/bootstrap-index",
+	"./cmd/collector-git",
+	"./cmd/eshu",
+	"./internal/collector/gitsatellite",
+	"./internal/collector/githost/...",
 }
 
-var forbiddenCoreDepSubstrings = []string{
+var forbiddenCorePackagePrefixes = []string{
 	"github.com/eshu-hq/eshu/go/internal/parser",
-	"tree-sitter",
 	"github.com/eshu-hq/eshu/go/internal/collector/repo",
 	"github.com/eshu-hq/eshu/go/internal/collector/git",
 }
 
-// TestPureGoCoreBinariesHaveNoParserCollectorOrCGODeps pins the #13355 Wave 0C
-// boundary: all 8 non-parsing Eshu core binaries must resolve under
-// CGO_ENABLED=0 with zero internal/parser, tree-sitter, internal/collector/repo,
-// internal/collector/git, or runtime/cgo dependencies.
+// TestPureGoCoreBinariesHaveNoParserCollectorOrCGODeps pins the #13355 Wave 3A
+// boundary: all 12 Eshu core binaries plus internal/collector/gitsatellite and
+// internal/collector/githost must resolve under CGO_ENABLED=0 with zero
+// internal/parser, tree-sitter, internal/collector/repo, internal/collector/git,
+// or runtime/cgo dependencies.
 //
 // Under CGO_ENABLED=0, `go list -deps` itself fails closed if any transitive
 // dependency requires a CGO-only tree-sitter grammar package (build constraints
@@ -64,12 +70,12 @@ func TestPureGoCoreBinariesHaveNoParserCollectorOrCGODeps(t *testing.T) {
 		if dep == "" {
 			continue
 		}
-		if dep == "runtime/cgo" {
+		if dep == "runtime/cgo" || strings.Contains(dep, "tree-sitter") {
 			violations = append(violations, dep)
 			continue
 		}
-		for _, forbidden := range forbiddenCoreDepSubstrings {
-			if strings.Contains(dep, forbidden) {
+		for _, forbidden := range forbiddenCorePackagePrefixes {
+			if dep == forbidden || strings.HasPrefix(dep, forbidden+"/") {
 				violations = append(violations, dep)
 				break
 			}

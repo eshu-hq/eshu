@@ -13,7 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/buildinfo"
 	"github.com/eshu-hq/eshu/go/internal/collector"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -215,15 +215,12 @@ func TestBuildBootstrapCollectorUsesNativeSnapshotter(t *testing.T) {
 		t.Fatalf("buildBootstrapCollector() error = %v, want nil", err)
 	}
 
-	source, ok := deps.source.(*git.GitSource)
+	source, ok := deps.source.(*githost.GitSource)
 	if !ok {
-		t.Fatalf("buildBootstrapCollector() source type = %T, want *collector.GitSource", deps.source)
+		t.Fatalf("buildBootstrapCollector() source type = %T, want *githost.GitSource", deps.source)
 	}
-	if _, ok := source.Selector.(*git.NativeRepositorySelector); !ok {
-		t.Fatalf("buildBootstrapCollector() selector type = %T, want collector.NativeRepositorySelector", source.Selector)
-	}
-	if _, ok := source.Snapshotter.(git.NativeRepositorySnapshotter); !ok {
-		t.Fatalf("buildBootstrapCollector() snapshotter type = %T, want collector.NativeRepositorySnapshotter", source.Snapshotter)
+	if _, ok := source.Selector.(*githost.NativeRepositorySelector); !ok {
+		t.Fatalf("buildBootstrapCollector() selector type = %T, want *githost.NativeRepositorySelector", source.Selector)
 	}
 }
 
@@ -245,9 +242,8 @@ func TestBuildBootstrapCollectorWiresDiscoveryPathGlobOverlay(t *testing.T) {
 		t.Fatalf("buildBootstrapCollector() error = %v, want nil", err)
 	}
 
-	source := deps.source.(*git.GitSource)
-	snapshotter := source.Snapshotter.(git.NativeRepositorySnapshotter)
-	if got, want := len(snapshotter.DiscoveryOptions.IgnoredPathGlobs), 1; got != want {
+	source := deps.source.(*githost.GitSource)
+	if got, want := len(source.SnapshotOptions.DiscoveryOptions.IgnoredPathGlobs), 1; got != want {
 		t.Fatalf("IgnoredPathGlobs length = %d, want %d", got, want)
 	}
 }

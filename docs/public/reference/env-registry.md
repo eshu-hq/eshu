@@ -11,7 +11,7 @@ Subsystem anchors such as `#api` and `#auth` moved to the family pages when this
 | Page | Covers | Variables |
 | --- | --- | --- |
 | [API, auth, and MCP](env-registry/api-and-auth.md) | Listen addresses, authentication, browser sessions, OIDC and GitHub login, and the MCP server. | 75 |
-| [Runtime and storage](env-registry/runtime-and-storage.md) | Shared runtime settings, Postgres, the graph backend, and backend conformance test knobs. | 100 |
+| [Runtime and storage](env-registry/runtime-and-storage.md) | Shared runtime settings, Postgres, the graph backend, and backend conformance test knobs. | 101 |
 | [Reducer and projection](env-registry/reducer-and-projection.md) | The reducer, projector, workflow coordinator, push hooks, merge checks, and semantic providers. | 207 |
 | [Ingester and collector framework](env-registry/collectors-platform.md) | The ingester's git collector, the component package manager, and the component-extension collector. | 85 |
 | [Observability, delivery, and security collectors](env-registry/collectors-signals.md) | One-shot document-import and media-import collectors. CI/CD run now collects from its extracted satellite (eshu-hq/eshu-collector-cicd-run). Jira now collects from its extracted satellite (eshu-hq/eshu-collector-jira). Tempo now collects from its extracted satellite (eshu-hq/eshu-collector-tempo). Loki now collects from its extracted satellite (eshu-hq/eshu-collector-loki). Vulnerability intelligence now collects from its extracted satellite (eshu-hq/eshu-collector-vulnerability-intelligence). SBOM attestation now collects from its extracted satellite (eshu-hq/eshu-collector-sbom-attestation). PagerDuty now collects from its extracted satellite (eshu-hq/eshu-collector-pagerduty). Security alert now collects from its extracted satellite (eshu-hq/eshu-collector-security-alerts). Grafana now collects from its extracted satellite (eshu-hq/eshu-collector-grafana). Prometheus/Mimir now collects from its extracted satellite (eshu-hq/eshu-collector-prometheus-mimir). | 23 |
@@ -35,5 +35,5 @@ Subsystem anchors such as `#api` and `#auth` moved to the family pages when this
 | [`projector`](env-registry/reducer-and-projection.md#projector) | 7 | Reducer and projection |
 | [`push-hooks`](env-registry/reducer-and-projection.md#push-hooks) | 5 | Reducer and projection |
 | [`reducer`](env-registry/reducer-and-projection.md#reducer) | 164 | Reducer and projection |
-| [`runtime`](env-registry/runtime-and-storage.md#runtime) | 21 | Runtime and storage |
+| [`runtime`](env-registry/runtime-and-storage.md#runtime) | 22 | Runtime and storage |
 | [`semantic`](env-registry/reducer-and-projection.md#semantic) | 6 | Reducer and projection |

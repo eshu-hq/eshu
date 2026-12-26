@@ -6,7 +6,7 @@ package main
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -42,7 +42,7 @@ func TestIngesterSelectorsCarryPreparse(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: buildIngesterCollectorService() error = %v", name, err)
 		}
-		problems := checkPreparseWiring(service.Source.(*git.GitSource).Selector, tc.wantFound)
+		problems := checkPreparseWiring(service.Source.(*githost.GitSource).Selector, tc.wantFound)
 		if len(problems) > 0 {
 			t.Errorf("%s: preparse wiring problems %v", name, problems)
 		}

@@ -4,6 +4,8 @@
 package localsupervisor
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -83,5 +85,23 @@ func TestLocalContentSearchIndexDrainQueryUsesOutstandingStatuses(t *testing.T) 
 	}
 	if strings.Contains(localContentSearchIndexDrainQuery, "status <> 'succeeded'") {
 		t.Fatalf("localContentSearchIndexDrainQuery %q still excludes by non-succeeded status", localContentSearchIndexDrainQuery)
+	}
+}
+
+func TestLocalContentSearchIndexExpectedProjectorsDiscoversRealWorkspace(t *testing.T) {
+	t.Parallel()
+
+	workspace := t.TempDir()
+	for _, repo := range []string{"service-a", "service-b"} {
+		if err := os.MkdirAll(filepath.Join(workspace, repo, ".git"), 0o750); err != nil {
+			t.Fatalf("mkdir %s: %v", repo, err)
+		}
+	}
+	got, err := localContentSearchIndexExpectedProjectors(workspace)
+	if err != nil {
+		t.Fatalf("localContentSearchIndexExpectedProjectors() error = %v", err)
+	}
+	if got != 2 {
+		t.Fatalf("localContentSearchIndexExpectedProjectors() = %d, want 2", got)
 	}
 }

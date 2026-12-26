@@ -371,3 +371,36 @@ func TestPackageTerraformSchemasScript(t *testing.T) {
 		t.Fatalf("bash %s failed: %v\n%s", script, err, string(out))
 	}
 }
+
+func TestEmbeddedSchemasFSLoadsPackagedProvidersAndInfersIdentityKeys(t *testing.T) {
+	t.Parallel()
+
+	fsys := EmbeddedSchemasFS()
+	entries, err := fs.ReadDir(fsys, ".")
+	if err != nil {
+		t.Fatalf("ReadDir(EmbeddedSchemasFS) error = %v", err)
+	}
+	loaded := 0
+	withIdentity := 0
+	for _, entry := range entries {
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".gz" {
+			continue
+		}
+		info, err := LoadProviderSchemaFromFS(fsys, entry.Name())
+		if err != nil {
+			t.Fatalf("LoadProviderSchemaFromFS(%q) error = %v", entry.Name(), err)
+		}
+		if info == nil {
+			continue
+		}
+		loaded++
+		for _, attrs := range info.ResourceTypes {
+			if len(InferIdentityKeys(attrs)) > 0 {
+				withIdentity++
+			}
+		}
+	}
+	if loaded == 0 || withIdentity == 0 {
+		t.Fatalf("loaded=%d withIdentity=%d, want positive packaged provider and identity counts", loaded, withIdentity)
+	}
+}

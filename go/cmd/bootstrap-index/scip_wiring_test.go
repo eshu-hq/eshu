@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 )
 
 func TestBuildBootstrapCollectorWiresDefaultSCIPDisabled(t *testing.T) {
@@ -23,9 +23,8 @@ func TestBuildBootstrapCollectorWiresDefaultSCIPDisabled(t *testing.T) {
 		t.Fatalf("buildBootstrapCollector() error = %v, want nil", err)
 	}
 
-	source := deps.source.(*git.GitSource)
-	snapshotter := source.Snapshotter.(git.NativeRepositorySnapshotter)
-	if snapshotter.SCIP.Enabled {
+	source := deps.source.(*githost.GitSource)
+	if source.SnapshotOptions.SCIP.Enabled {
 		t.Fatal("buildBootstrapCollector() SCIP enabled by default = true, want false")
 	}
 }
@@ -48,9 +47,8 @@ func TestBuildBootstrapCollectorWiresExplicitSCIPEnable(t *testing.T) {
 		t.Fatalf("buildBootstrapCollector() error = %v, want nil", err)
 	}
 
-	source := deps.source.(*git.GitSource)
-	snapshotter := source.Snapshotter.(git.NativeRepositorySnapshotter)
-	if !snapshotter.SCIP.Enabled {
+	source := deps.source.(*githost.GitSource)
+	if !source.SnapshotOptions.SCIP.Enabled {
 		t.Fatal("buildBootstrapCollector() SCIP enabled = false, want true")
 	}
 }

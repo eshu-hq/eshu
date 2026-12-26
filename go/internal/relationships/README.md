@@ -299,8 +299,11 @@ overridable place instead of scattered literals.
   `content`, `repo_id`, `parsed_file_data`, and provider-specific GCP
   relationship fields.
 - `internal/terraformschema` — `LoadProviderSchema`,
-  `LoadProviderSchemaFromFS`, `EmbeddedSchemasFS`, `InferIdentityKeys`, and
-  `ClassifyResourceCategory` (`terraform_schema.go`).
+  `LoadProviderSchemaFromFS`, `EmbeddedSchemasFS`, and `InferIdentityKeys`
+  (`terraform_schema.go`).
+- `github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource` —
+  `ClassifyResourceService` and `ClassifyResourceCategory`
+  (`terraform_schema.go`).
 
 Reducer admission lives in `internal/reducer`. This package supplies evidence
 and resolved relationships; it never writes to the graph or queue directly.

@@ -12,7 +12,7 @@ that the long-running `ingester` performs in the deployed stack.
 
 This binary owns collection-cycle wiring around `collector.Service`,
 `collector.GitSource`, `NativeRepositorySelector`, and
-`NativeRepositorySnapshotter`. It does not own parser registries
+`githost.GitSource` and `gitsatellite.Client`. It does not own parser registries
 (`internal/parser/`), fact-store schema (`internal/storage/postgres/`), or
 projection. The deployed long-running runtime that mounts the workspace PVC
 in Kubernetes is `ingester`, not `collector-git`.

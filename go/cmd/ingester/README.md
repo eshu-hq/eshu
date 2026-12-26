@@ -13,7 +13,7 @@ belongs to `eshu-bootstrap-data-plane`.
 
 ```mermaid
 flowchart LR
-  A["git source\n(remote or filesystem)"] --> B["cmd/ingester\nGitSource + NativeRepositorySnapshotter"]
+  A["git source\n(remote or filesystem)"] --> B["cmd/ingester\ngithost.GitSource + gitsatellite"]
   B --> C["Postgres fact store\nIngestionStore"]
   C --> D["Projector queue\nNewProjectorQueue"]
   D --> E["Resolution Engine\n(reducer + source-local projector)"]
@@ -202,7 +202,7 @@ and the file/function/struct batch overrides) are documented in `docs/internal/n
 ## Dependencies
 
 - `internal/collector` — `collector.Service`, `GitSource`,
-  `NativeRepositorySelector`, `NativeRepositorySnapshotter`
+  `githost.NativeRepositorySelector`, `githost.GitSource`, `gitsatellite.Client`
 - `internal/projector` — `projector.Service`, `projector.Runtime`,
   `projector.CanonicalWriter`, `projector.RetryInjector`
 - `internal/storage/postgres` — `IngestionStore`, `NewProjectorQueue`,

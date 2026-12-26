@@ -12,7 +12,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
@@ -37,7 +37,7 @@ type localContentSearchIndexDrainState struct {
 	OpenSharedProjectionWork int
 }
 
-var localContentSearchDiscoverRepos = git.DiscoverFilesystemRepositoryIDs
+var localContentSearchDiscoverRepos = githost.DiscoverFilesystemRepositoryIDs
 
 // startDeferredContentSearchIndexes restores expensive content search indexes
 // after the first local-authoritative queue drain for the discovered repo set.

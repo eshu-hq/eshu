@@ -13,9 +13,10 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/preparse"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/rest"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost/preparse"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost/rest"
+	"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite"
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/cpubudget"
 	"github.com/eshu-hq/eshu/go/internal/projector"
@@ -150,11 +151,11 @@ func buildIngesterCollectorService(
 	instruments *telemetry.Instruments,
 	logger *slog.Logger,
 ) (collector.Service, error) {
-	config, err := git.LoadRepoSyncConfig("ingester", getenv)
+	config, err := githost.LoadRepoSyncConfig("ingester", getenv)
 	if err != nil {
 		return collector.Service{}, err
 	}
-	discoveryOptions, err := git.LoadDiscoveryOptionsFromEnv(getenv)
+	discoveryOptions, err := githost.LoadDiscoveryOptionsFromEnv(getenv)
 	if err != nil {
 		return collector.Service{}, err
 	}
@@ -179,26 +180,25 @@ func buildIngesterCollectorService(
 	// per-repository watermarks a repository-scoped request records.
 	reindexWatermark := reindexWatermarkReader{store: maintenancestore.NewStatusRequestStore(database)}
 	repositoryReindex := maintenancestore.NewRepositoryReindexStore(database)
-	snapshotter := git.NativeRepositorySnapshotter{
-		SCIP:             git.LoadSnapshotSCIPConfig(getenv),
+	snapshotOptions := githost.SatelliteOptions{
+		BinaryPath:       gitsatellite.ResolveBinaryPath(getenv),
+		SCIP:             githost.LoadSnapshotSCIPConfig(getenv),
 		ParseWorkers:     config.ParseWorkers,
 		DiscoveryOptions: discoveryOptions,
-		EmitDataflow:     git.LoadEmitDataflowGate(getenv),
-		Tracer:           tracer,
-		Instruments:      instruments,
-		Logger:           logger,
+		EmitDataflow:     githost.LoadEmitDataflowGate(getenv),
+		GitlabHost:       config.GitlabHost,
 	}
 	// One configuration source for the pre-parse identity both selectors
 	// compare and stamp (#7978 follow-up, ruling a9-143.3): built from the
-	// snapshotter the GitSource parses with, so the identity cannot drift from
+	// satellite options GitSource forwards, so the identity cannot drift from
 	// it. The ingester is the deployed sync runtime, so without this the
 	// skipped parse and the identity stamp never run in a deployment.
-	preparseSource := func() preparse.Config { return git.PreparseConfigFor(snapshotter, config, nil, nil) }
+	preparseSource := func() preparse.Config { return githost.PreparseConfigFor(snapshotOptions, config, nil, nil) }
 	// One GitHub discovery failure counter per process, shared by both
 	// selectors so a retryable mint failure on the webhook sync path is capped
 	// the same way as a listing failure (#8084).
 	discoveryFailures := &rest.Failures{}
-	nativeSelector := &git.NativeRepositorySelector{
+	nativeSelector := &githost.NativeRepositorySelector{
 		DiscoveryFailures:          discoveryFailures,
 		Config:                     config,
 		Logger:                     logger,
@@ -224,8 +224,8 @@ func buildIngesterCollectorService(
 	if err := nativeSelector.WireSelectionBackpressure(selectionStore, getenv); err != nil {
 		return collector.Service{}, err
 	}
-	selector := git.RepositorySelector(nativeSelector)
-	handoffConfig := git.LoadWebhookTriggerHandoffConfig("ingester", getenv)
+	selector := githost.RepositorySelector(nativeSelector)
+	handoffConfig := githost.LoadWebhookTriggerHandoffConfig("ingester", getenv)
 	if !scheduledSyncConfig.Enabled && !handoffConfig.Enabled {
 		return collector.Service{}, errors.New("ESHU_REPO_SCHEDULED_SYNC_ENABLED=false requires ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED=true")
 	}
@@ -240,7 +240,7 @@ func buildIngesterCollectorService(
 			nativeSelector.SweepYieldMaxPerSweep = handoffConfig.SweepMaxYields
 			nativeSelector.SweepYieldCheckEvery = handoffConfig.SweepYieldCheckEvery
 		}
-		webhookSelector := git.WebhookTriggerRepositorySelector{
+		webhookSelector := githost.WebhookTriggerRepositorySelector{
 			Config:                     config,
 			Store:                      triggerStore,
 			DiscoveryFailures:          discoveryFailures,
@@ -256,7 +256,7 @@ func buildIngesterCollectorService(
 			Preparse:                   preparseSource,
 		}
 		if scheduledSyncConfig.Enabled {
-			selector = git.PriorityRepositorySelector{Selectors: []git.RepositorySelector{
+			selector = githost.PriorityRepositorySelector{Selectors: []githost.RepositorySelector{
 				webhookSelector,
 				nativeSelector,
 			}}
@@ -266,10 +266,10 @@ func buildIngesterCollectorService(
 	}
 
 	return collector.Service{
-		Source: &git.GitSource{
+		Source: &githost.GitSource{
 			Component:              "ingester",
 			Selector:               selector,
-			Snapshotter:            snapshotter,
+			SnapshotOptions:        snapshotOptions,
 			SnapshotWorkers:        config.SnapshotWorkers,
 			LargeRepoThreshold:     config.LargeRepoThreshold,
 			LargeRepoMaxConcurrent: config.LargeRepoMaxConcurrent,

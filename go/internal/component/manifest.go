@@ -39,6 +39,11 @@ const (
 	// Activation admits it only when explicitly configured; the v1alpha1
 	// default is unchanged.
 	CollectorSDKProtocolV1Alpha3 = "collector-sdk/v1alpha3"
+	// CollectorSDKProtocolV1Alpha4 identifies the fourth out-of-tree
+	// collector SDK wire protocol with NDJSON streaming over stdio.
+	// Activation admits it only when explicitly configured; the v1alpha1
+	// default is unchanged.
+	CollectorSDKProtocolV1Alpha4 = "collector-sdk/v1alpha4"
 	// RuntimeAdapterOCI identifies a digest-pinned OCI artifact launched by a
 	// core-owned extension host.
 	RuntimeAdapterOCI = "oci"
@@ -272,14 +277,14 @@ func (m Manifest) validateFactFamilies(grants []ProducerGrant, now time.Time) er
 }
 
 // Validate checks the runtime SDK protocol and host adapter declaration. An
-// explicitly configured collector-sdk/v1alpha2 or v1alpha3 protocol is
-// admitted without changing the v1alpha1 default; any other protocol stays
+// explicitly configured collector-sdk/v1alpha2, v1alpha3, or v1alpha4 protocol
+// is admitted without changing the v1alpha1 default; any other protocol stays
 // rejected with the raw configured value in the error.
 func (r RuntimeContract) Validate() error {
 	switch strings.TrimSpace(r.SDKProtocol) {
 	case "":
 		return fmt.Errorf("spec.runtime.sdkProtocol is required")
-	case CollectorSDKProtocolV1Alpha1, CollectorSDKProtocolV1Alpha2, CollectorSDKProtocolV1Alpha3:
+	case CollectorSDKProtocolV1Alpha1, CollectorSDKProtocolV1Alpha2, CollectorSDKProtocolV1Alpha3, CollectorSDKProtocolV1Alpha4:
 	default:
 		return fmt.Errorf("spec.runtime.sdkProtocol %q is unsupported", r.SDKProtocol)
 	}

@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package terraformschema
+package relationships
 
-import "testing"
+import (
+	"io/fs"
+	"sort"
+	"strings"
+	"testing"
+
+	tfresource "github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource"
+	"github.com/eshu-hq/eshu/go/internal/terraformschema"
+)
 
 func TestClassifyResourceCategory(t *testing.T) {
 	t.Parallel()
@@ -50,7 +58,7 @@ func TestClassifyResourceCategory(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := ClassifyResourceCategory(tc.resourceType); got != tc.want {
+			if got := tfresource.ClassifyResourceCategory(tc.resourceType); got != tc.want {
 				t.Fatalf("ClassifyResourceCategory(%q) = %q, want %q", tc.resourceType, got, tc.want)
 			}
 		})
@@ -77,7 +85,7 @@ func TestClassifyResourceService(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ClassifyResourceService(tc.resourceType); got != tc.want {
+			if got := tfresource.ClassifyResourceService(tc.resourceType); got != tc.want {
 				t.Fatalf("ClassifyResourceService(%q) = %q, want %q", tc.resourceType, got, tc.want)
 			}
 		})
@@ -110,10 +118,10 @@ func TestClassifyPagerDutyResourceTypesAsMonitoring(t *testing.T) {
 		tc := tc
 		t.Run(tc.resourceType, func(t *testing.T) {
 			t.Parallel()
-			if got := ClassifyResourceService(tc.resourceType); got != tc.wantService {
+			if got := tfresource.ClassifyResourceService(tc.resourceType); got != tc.wantService {
 				t.Fatalf("ClassifyResourceService(%q) = %q, want %q", tc.resourceType, got, tc.wantService)
 			}
-			if got := ClassifyResourceCategory(tc.resourceType); got != tc.wantCategory {
+			if got := tfresource.ClassifyResourceCategory(tc.resourceType); got != tc.wantCategory {
 				t.Fatalf("ClassifyResourceCategory(%q) = %q, want %q", tc.resourceType, got, tc.wantCategory)
 			}
 		})
@@ -136,10 +144,10 @@ func TestPagerDutyOverridesDoNotReclassifyGenericServiceResources(t *testing.T) 
 		tc := tc
 		t.Run(tc.resourceType, func(t *testing.T) {
 			t.Parallel()
-			if got := ClassifyResourceService(tc.resourceType); got != tc.wantService {
+			if got := tfresource.ClassifyResourceService(tc.resourceType); got != tc.wantService {
 				t.Fatalf("ClassifyResourceService(%q) = %q, want %q", tc.resourceType, got, tc.wantService)
 			}
-			if got := ClassifyResourceCategory(tc.resourceType); got != tc.wantCategory {
+			if got := tfresource.ClassifyResourceCategory(tc.resourceType); got != tc.wantCategory {
 				t.Fatalf("ClassifyResourceCategory(%q) = %q, want %q", tc.resourceType, got, tc.wantCategory)
 			}
 		})
@@ -195,12 +203,99 @@ func TestClassifyCommonAWSResourceTypesAvoidsGenericInfrastructure(t *testing.T)
 		tc := tc
 		t.Run(tc.resourceType, func(t *testing.T) {
 			t.Parallel()
-			if got := ClassifyResourceService(tc.resourceType); got != tc.wantService {
+			if got := tfresource.ClassifyResourceService(tc.resourceType); got != tc.wantService {
 				t.Fatalf("ClassifyResourceService(%q) = %q, want %q", tc.resourceType, got, tc.wantService)
 			}
-			if got := ClassifyResourceCategory(tc.resourceType); got != tc.wantCategory {
+			if got := tfresource.ClassifyResourceCategory(tc.resourceType); got != tc.wantCategory {
 				t.Fatalf("ClassifyResourceCategory(%q) = %q, want %q", tc.resourceType, got, tc.wantCategory)
 			}
 		})
 	}
+}
+
+// TestParserContractClassificationParityAgainstEmbeddedSchemas proves P2.1:
+// every single resource type packaged in EmbeddedSchemasFS() classifies cleanly
+// through github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource with a
+// closed category vocabulary, non-empty service family for every
+// provider-prefixed resource type, and deterministic case-insensitive behavior.
+func TestParserContractClassificationParityAgainstEmbeddedSchemas(t *testing.T) {
+	t.Parallel()
+
+	allowedCategories := map[string]struct{}{
+		"compute":        {},
+		"storage":        {},
+		"data":           {},
+		"networking":     {},
+		"messaging":      {},
+		"security":       {},
+		"cicd":           {},
+		"monitoring":     {},
+		"governance":     {},
+		"infrastructure": {},
+	}
+
+	fsys := terraformschema.EmbeddedSchemasFS()
+	entries, err := fs.ReadDir(fsys, ".")
+	if err != nil {
+		t.Fatalf("ReadDir(EmbeddedSchemasFS) error = %v", err)
+	}
+
+	var schemaFiles []string
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".json.gz") {
+			schemaFiles = append(schemaFiles, entry.Name())
+		}
+	}
+	sort.Strings(schemaFiles)
+	if len(schemaFiles) == 0 {
+		t.Fatal("EmbeddedSchemasFS() contains zero .json.gz schemas")
+	}
+
+	totalResources := 0
+	nonGenericCount := 0
+	seenCategories := make(map[string]int)
+	for _, name := range schemaFiles {
+		info, err := terraformschema.LoadProviderSchemaFromFS(fsys, name)
+		if err != nil {
+			t.Fatalf("LoadProviderSchemaFromFS(%q) error = %v", name, err)
+		}
+		if info == nil {
+			continue
+		}
+		for resourceType := range info.ResourceTypes {
+			totalResources++
+			cat := tfresource.ClassifyResourceCategory(resourceType)
+			svc := tfresource.ClassifyResourceService(resourceType)
+			if _, ok := allowedCategories[cat]; !ok {
+				t.Errorf("%s (%s): unexpected category %q", resourceType, name, cat)
+			}
+			if strings.Contains(resourceType, "_") && svc == "" {
+				t.Errorf("%s (%s): empty service classification", resourceType, name)
+			}
+			if gotUpperCat := tfresource.ClassifyResourceCategory(strings.ToUpper(resourceType)); gotUpperCat != cat {
+				t.Errorf("%s: case-insensitivity mismatch for category: %q vs %q", resourceType, gotUpperCat, cat)
+			}
+			if gotUpperSvc := tfresource.ClassifyResourceService(strings.ToUpper(resourceType)); gotUpperSvc != svc {
+				t.Errorf("%s: case-insensitivity mismatch for service: %q vs %q", resourceType, gotUpperSvc, svc)
+			}
+			seenCategories[cat]++
+			if cat != "infrastructure" {
+				nonGenericCount++
+			}
+		}
+	}
+
+	if totalResources == 0 {
+		t.Fatal("embedded provider schemas yielded 0 resource types")
+	}
+	if nonGenericCount == 0 {
+		t.Fatal("parsercontract classified 0 embedded resources into specific categories")
+	}
+	for cat := range allowedCategories {
+		if seenCategories[cat] == 0 {
+			t.Errorf("expected at least one embedded resource classified as %q, got 0", cat)
+		}
+	}
+	t.Logf("P2.1 verified %d schema files, %d total resource types (%d specific, %d infrastructure fallback)",
+		len(schemaFiles), totalResources, nonGenericCount, seenCategories["infrastructure"])
 }

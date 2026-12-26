@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
+	"github.com/eshu-hq/eshu/go/internal/collector/githost"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -30,8 +30,8 @@ func TestBuildIngesterCollectorServiceWiresLoggerIntoRepositorySelector(t *testi
 		t.Fatalf("buildIngesterCollectorService() error = %v, want nil", err)
 	}
 
-	source := service.Source.(*git.GitSource)
-	selector := source.Selector.(*git.NativeRepositorySelector)
+	source := service.Source.(*githost.GitSource)
+	selector := source.Selector.(*githost.NativeRepositorySelector)
 	if selector.Logger == nil {
 		t.Fatal("repository selector logger = nil, want non-nil")
 	}
