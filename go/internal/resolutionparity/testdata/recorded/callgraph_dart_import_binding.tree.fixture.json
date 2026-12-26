@@ -1,0 +1,172 @@
+{
+  "imports_map": {
+    "Helper": [
+      "{{REPO_ROOT}}/lib/src/helper.dart",
+      "{{REPO_ROOT}}/lib/src/other_helper.dart"
+    ],
+    "Runner": [
+      "{{REPO_ROOT}}/lib/service.dart"
+    ]
+  },
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:lib/service.dart",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "dart",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "dead_code_root_kinds": [
+                  "dart.public_library_api"
+                ],
+                "end_line": 5,
+                "lang": "dart",
+                "line_number": 3,
+                "name": "Runner"
+              }
+            ],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [
+              {
+                "full_name": "Helper",
+                "lang": "dart",
+                "line_number": 4,
+                "name": "Helper"
+              }
+            ],
+            "functions": [],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "import_type": "import",
+                "lang": "dart",
+                "line_number": 1,
+                "name": "src/helper.dart"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "dart",
+            "path": "{{REPO_ROOT}}/lib/service.dart",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": [
+              {
+                "end_line": 4,
+                "lang": "dart",
+                "line_number": 4,
+                "name": "value"
+              }
+            ]
+          },
+          "relative_path": "lib/service.dart",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/lib/service.dart",
+        "stable_fact_key": "file:repository:r_fixture00:lib/service.dart"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:lib/src/helper.dart",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "dart",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 2,
+                "lang": "dart",
+                "line_number": 1,
+                "name": "Helper"
+              }
+            ],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [],
+            "functions": [],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "dart",
+            "path": "{{REPO_ROOT}}/lib/src/helper.dart",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "lib/src/helper.dart",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/lib/src/helper.dart",
+        "stable_fact_key": "file:repository:r_fixture00:lib/src/helper.dart"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:lib/src/other_helper.dart",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "dart",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 2,
+                "lang": "dart",
+                "line_number": 1,
+                "name": "Helper"
+              }
+            ],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [],
+            "functions": [],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "dart",
+            "path": "{{REPO_ROOT}}/lib/src/other_helper.dart",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "lib/src/other_helper.dart",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/lib/src/other_helper.dart",
+        "stable_fact_key": "file:repository:r_fixture00:lib/src/other_helper.dart"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "f3b684cbcb29747a6c11c9194fcda2432017544fed281f23571c37438fd95655"
+}

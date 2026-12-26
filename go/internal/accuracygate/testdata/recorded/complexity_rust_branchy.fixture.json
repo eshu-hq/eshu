@@ -1,0 +1,43 @@
+{
+  "language": "rust",
+  "payload": {
+    "annotations": [],
+    "classes": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 16,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "cyclomatic_complexity": 4,
+        "decorators": [],
+        "end_line": 5,
+        "lang": "rust",
+        "line_number": 1,
+        "name": "branchy"
+      }
+    ],
+    "iac_relevant": false,
+    "impl_blocks": [],
+    "imports": [],
+    "is_dependency": false,
+    "lang": "rust",
+    "macros": [],
+    "modules": [],
+    "path": "{{REPO_ROOT}}/branchy.rs",
+    "repo_path": "{{REPO_ROOT}}",
+    "traits": [],
+    "type_aliases": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "branchy.rs",
+  "source_sha256": "2599c35623d10894313202815bdb7ce6b05c4e9e2518d285e2210abc041fbcb3"
+}

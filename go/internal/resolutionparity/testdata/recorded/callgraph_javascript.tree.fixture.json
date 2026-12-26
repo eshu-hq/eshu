@@ -1,0 +1,92 @@
+{
+  "imports_map": {
+    "caller": [
+      "{{REPO_ROOT}}/main.js"
+    ],
+    "helper": [
+      "{{REPO_ROOT}}/main.js"
+    ]
+  },
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:main.js",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "javascript",
+          "parsed_file_data": {
+            "classes": [],
+            "components": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "call_kind": "function_call",
+                "full_name": "helper",
+                "lang": "javascript",
+                "line_number": 3,
+                "name": "helper"
+              }
+            ],
+            "functions": [
+              {
+                "decorators": [],
+                "end_line": 1,
+                "lang": "javascript",
+                "line_number": 1,
+                "name": "helper",
+                "parameter_count": 0,
+                "type_parameters": []
+              },
+              {
+                "decorators": [],
+                "end_line": 4,
+                "lang": "javascript",
+                "line_number": 2,
+                "name": "caller",
+                "parameter_count": 0,
+                "type_parameters": []
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "js_parse_bounded": [],
+            "lang": "javascript",
+            "modules": null,
+            "path": "{{REPO_ROOT}}/main.js",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "main.js",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/main.js",
+        "stable_fact_key": "file:repository:r_fixture00:main.js"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "82d0e98065cf5f55b1bf29ce0045343dcb1643d77f9459f6a0ec35dfe8e584b4"
+}

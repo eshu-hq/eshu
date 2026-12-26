@@ -1,0 +1,203 @@
+{
+  "imports_map": {
+    "Data.Text": [
+      "{{REPO_ROOT}}/src/Data/Text.hs"
+    ],
+    "Main": [
+      "{{REPO_ROOT}}/app/Main.hs"
+    ],
+    "Other.Text": [
+      "{{REPO_ROOT}}/src/Other/Text.hs"
+    ],
+    "caller": [
+      "{{REPO_ROOT}}/app/Main.hs"
+    ],
+    "pack": [
+      "{{REPO_ROOT}}/src/Data/Text.hs",
+      "{{REPO_ROOT}}/src/Other/Text.hs"
+    ]
+  },
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:app/Main.hs",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "haskell",
+          "parsed_file_data": {
+            "classes": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [
+              {
+                "call_kind": "haskell.function_call",
+                "context": "caller",
+                "full_name": "T.pack",
+                "lang": "haskell",
+                "line_number": 5,
+                "name": "pack"
+              }
+            ],
+            "functions": [
+              {
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 5,
+                "lang": "haskell",
+                "line_number": 5,
+                "name": "caller"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "T",
+                "lang": "haskell",
+                "line_number": 3,
+                "name": "Data.Text"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "haskell",
+            "modules": [
+              {
+                "end_line": 1,
+                "lang": "haskell",
+                "line_number": 1,
+                "name": "Main"
+              }
+            ],
+            "path": "{{REPO_ROOT}}/app/Main.hs",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "app/Main.hs",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/app/Main.hs",
+        "stable_fact_key": "file:repository:r_fixture00:app/Main.hs"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:src/Data/Text.hs",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "haskell",
+          "parsed_file_data": {
+            "classes": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 3,
+                "lang": "haskell",
+                "line_number": 3,
+                "name": "pack"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "haskell",
+            "modules": [
+              {
+                "end_line": 1,
+                "lang": "haskell",
+                "line_number": 1,
+                "name": "Data.Text"
+              }
+            ],
+            "path": "{{REPO_ROOT}}/src/Data/Text.hs",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "src/Data/Text.hs",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/src/Data/Text.hs",
+        "stable_fact_key": "file:repository:r_fixture00:src/Data/Text.hs"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:src/Other/Text.hs",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "haskell",
+          "parsed_file_data": {
+            "classes": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 3,
+                "lang": "haskell",
+                "line_number": 3,
+                "name": "pack"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "haskell",
+            "modules": [
+              {
+                "end_line": 1,
+                "lang": "haskell",
+                "line_number": 1,
+                "name": "Other.Text"
+              }
+            ],
+            "path": "{{REPO_ROOT}}/src/Other/Text.hs",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "src/Other/Text.hs",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/src/Other/Text.hs",
+        "stable_fact_key": "file:repository:r_fixture00:src/Other/Text.hs"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "6085ac1deda269126150ab75ddcfcdd1fb9f003c0806491984ecada0958b43d6"
+}

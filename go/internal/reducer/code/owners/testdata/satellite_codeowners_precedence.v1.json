@@ -1,0 +1,35 @@
+{
+  "candidate_paths": [
+    ".github/CODEOWNERS",
+    "CODEOWNERS",
+    "docs/CODEOWNERS"
+  ],
+  "precedence_tiers": [
+    {
+      "present_paths": [
+        ".github/CODEOWNERS",
+        "CODEOWNERS",
+        "docs/CODEOWNERS"
+      ],
+      "tier": "tier1_all_three",
+      "winner_source_path": ".github/CODEOWNERS"
+    },
+    {
+      "present_paths": [
+        "CODEOWNERS",
+        "docs/CODEOWNERS"
+      ],
+      "tier": "tier2_root_and_docs",
+      "winner_source_path": "CODEOWNERS"
+    },
+    {
+      "present_paths": [
+        "docs/CODEOWNERS"
+      ],
+      "tier": "tier3_docs_only",
+      "winner_source_path": "docs/CODEOWNERS"
+    }
+  ],
+  "protocol_version": "collector-sdk/v1alpha4",
+  "satellite_version": "0.1.0"
+}

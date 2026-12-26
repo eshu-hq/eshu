@@ -1,0 +1,45 @@
+{
+  "language": "python",
+  "payload": {
+    "classes": [],
+    "embedded_shell_commands": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 5,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "args": [
+          "x"
+        ],
+        "async": false,
+        "cyclomatic_complexity": 1,
+        "decorators": [],
+        "end_line": 2,
+        "lang": "python",
+        "line_number": 1,
+        "name": "straight"
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "python",
+    "modules": [],
+    "orm_table_mappings": [],
+    "path": "{{REPO_ROOT}}/straight.py",
+    "repo_path": "{{REPO_ROOT}}",
+    "type_annotations": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "straight.py",
+  "source_sha256": "f0b10c8ec0782556646f0084b712b3aef0ddf9a4bc8374a8e305492725e6c50e"
+}

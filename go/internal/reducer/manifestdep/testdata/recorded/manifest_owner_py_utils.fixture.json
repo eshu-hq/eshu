@@ -1,0 +1,33 @@
+{
+  "language": "python_toml",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "python_toml",
+    "module_inclusions": [],
+    "modules": [],
+    "package_manifest": {
+      "ecosystem": "pypi",
+      "name": "acme-core-utils",
+      "raw_name": "Acme_Core.Utils"
+    },
+    "path": "{{REPO_ROOT}}/pyproject.toml",
+    "python_runtime_evidence": {
+      "ByteSize": 35,
+      "Digest": "b5566c7c5c0efc1d2721160680f2a999802491f9461dfe88fe21e583470d5df4",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "pyproject.toml",
+  "source_sha256": "b5566c7c5c0efc1d2721160680f2a999802491f9461dfe88fe21e583470d5df4"
+}

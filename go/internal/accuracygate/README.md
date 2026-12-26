@@ -13,7 +13,7 @@ per-language / per-evidence-kind metrics that are tracked over time in git:
    real complexity. A scored language regressing to a constant fails the gate.
 2. **Resolvers** — cross-repo call-edge precision/recall plus resolver language
    coverage (issue #3487). Measured: the `resolutionparity` source-derived
-   call-graph observation path scored with `parser/goldenaudit.ScoreAccuracy`,
+   call-graph observation path scored with `parser/audit.ScoreAccuracy`,
    and a MEASURED covered-language count — each documented resolver language is
    exercised with a per-language fixture and counted only when its resolver
    actually produces the expected CALLS edge, so removing a resolver drops the
@@ -92,7 +92,7 @@ respective packages.
 
 ## Related docs
 
-- `go/internal/parser/goldenaudit/README.md` — edge precision/recall scorer
+- `go/internal/testutil/audit/README.md` — pure-Go edge precision/recall scorer
 - `go/internal/admissionaudit/README.md` — correlation admission audit
 - `go/internal/resolutionparity/` — source-derived call-graph observation
 - `docs/public/reference/local-testing.md` — verification gates

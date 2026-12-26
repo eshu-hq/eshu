@@ -1,0 +1,48 @@
+{
+  "language": "go",
+  "payload": {
+    "classes": [],
+    "embedded_shell_commands": [],
+    "embedded_sql_queries": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 17,
+      "no_body": 0
+    },
+    "function_calls": [
+      {
+        "call_kind": "go.composite_literal_type_reference",
+        "full_name": "[]int",
+        "lang": "go",
+        "line_number": 7,
+        "name": "int"
+      }
+    ],
+    "functions": [
+      {
+        "cyclomatic_complexity": 5,
+        "decorators": [],
+        "end_line": 14,
+        "lang": "go",
+        "line_number": 3,
+        "name": "Branchy",
+        "parameter_count": 1,
+        "return_type": "int"
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "interfaces": [],
+    "is_dependency": false,
+    "lang": "go",
+    "path": "{{REPO_ROOT}}/branchy.go",
+    "repo_path": "{{REPO_ROOT}}",
+    "structs": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "branchy.go",
+  "source_sha256": "5716d9848193509d55618408dd74d39cfd9172a0df9796be6647d6ee437a2635"
+}

@@ -1,0 +1,51 @@
+{
+  "language": "sbt",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "jvm_runtime_evidence": {
+      "ByteSize": 66,
+      "Digest": "f53e9554ad355e2b3a393866dd803d21784ce6d2f735513b5222ca18d1276b16",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "lang": "sbt",
+    "path": "{{REPO_ROOT}}/build.sbt",
+    "repo_path": "{{REPO_ROOT}}",
+    "sbt_state": {
+      "dependency_count": 1,
+      "dependency_overflow_count": 0,
+      "meta_build": false,
+      "scala_version": "",
+      "scala_version_count": 0,
+      "state": "parsed",
+      "unresolved_declaration_count": 0
+    },
+    "variables": [
+      {
+        "config_kind": "dependency",
+        "dependency_optional": false,
+        "dependency_path_kind": "manifest",
+        "dependency_resolution_state": "resolved",
+        "dependency_scope": "compile",
+        "direct_dependency": true,
+        "lang": "sbt",
+        "line_number": 2,
+        "name": "org.typelevel:cats-core",
+        "package_manager": "sbt",
+        "sbt_cross_version": "binary",
+        "section": "libraryDependencies",
+        "value": "2.10.0"
+      }
+    ]
+  },
+  "schema_version": "1",
+  "source_file": "build.sbt",
+  "source_sha256": "f53e9554ad355e2b3a393866dd803d21784ce6d2f735513b5222ca18d1276b16"
+}

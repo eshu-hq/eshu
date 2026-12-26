@@ -1,0 +1,24 @@
+{
+  "language": "gomod",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "gomod_state": {
+      "parse_error": "go.mod:1: unknown directive: not",
+      "state": "malformed"
+    },
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "gomod",
+    "module_inclusions": [],
+    "modules": [],
+    "path": "{{REPO_ROOT}}/go.mod",
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "go.mod",
+  "source_sha256": "b7a52c0aa51836bc2dbe1babd70b1d0618a606e3ea02dc362459df063c4b2657"
+}

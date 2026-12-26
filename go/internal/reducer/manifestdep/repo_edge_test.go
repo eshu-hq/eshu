@@ -4,54 +4,26 @@
 package manifestdep_test
 
 import (
-	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	parserjson "github.com/eshu-hq/eshu/go/internal/parser/json"
-	"github.com/eshu-hq/eshu/go/internal/parser/maven"
-	"github.com/eshu-hq/eshu/go/internal/parser/pythondep"
-	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
 	"github.com/eshu-hq/eshu/go/internal/reducer/manifestdep"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
 	"github.com/eshu-hq/eshu/go/internal/sourcetool"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
-func parseManifestFileEnvelope(t *testing.T, repoID, relPath, body string) facts.Envelope {
+func parseManifestFileEnvelope(t *testing.T, fixtureKey, repoID, relPath, body string) facts.Envelope {
 	t.Helper()
-	dir := t.TempDir()
-	fullPath := filepath.Join(dir, filepath.FromSlash(relPath))
-	if err := os.MkdirAll(filepath.Dir(fullPath), 0o750); err != nil {
-		t.Fatalf("MkdirAll(%q): %v", fullPath, err)
-	}
-	if err := os.WriteFile(fullPath, []byte(body), 0o600); err != nil {
-		t.Fatalf("WriteFile(%q): %v", fullPath, err)
-	}
-	var (
-		parsed map[string]any
-		err    error
-		lang   string
+	loaded := recorded.LoadFile(
+		t,
+		filepath.Join("testdata", "recorded", "manifest_"+fixtureKey+".fixture.json"),
+		[]byte(body),
 	)
-	switch filepath.Base(relPath) {
-	case "package.json", "composer.json":
-		parsed, err = parserjson.Parse(fullPath, false, shared.Options{}, parserjson.Config{})
-		lang = "json"
-	case "pom.xml":
-		parsed, err = maven.Parse(fullPath, false, shared.Options{})
-		lang = "maven"
-	case "pyproject.toml":
-		parsed, err = pythondep.ParsePyProject(fullPath)
-		lang = "python_toml"
-	default:
-		t.Fatalf("unsupported test manifest %q", relPath)
-	}
-	if err != nil {
-		t.Fatalf("parse %s: %v", relPath, err)
-	}
 	return facts.Envelope{
 		FactID:        "file:" + repoID + ":" + relPath,
 		ScopeID:       "git:" + repoID,
@@ -62,8 +34,8 @@ func parseManifestFileEnvelope(t *testing.T, repoID, relPath, body string) facts
 		Payload: map[string]any{
 			"repo_id":          repoID,
 			"relative_path":    relPath,
-			"language":         lang,
-			"parsed_file_data": parsed,
+			"language":         loaded.Language,
+			"parsed_file_data": loaded.Payload,
 		},
 	}
 }
@@ -95,16 +67,17 @@ func TestBuildRepoDependencyIntentsPositiveAcrossAllFourEcosystems(t *testing.T)
 	t.Parallel()
 
 	ownerEnvelopes := []facts.Envelope{
-		parseManifestFileEnvelope(t, "repo-npm-sdk", "package.json", `{"name": "@acme/shared-sdk", "version": "1.0.0"}`),
-		parseManifestFileEnvelope(t, "repo-maven-core", "pom.xml", `<project><parent><groupId>com.acme</groupId><artifactId>parent</artifactId></parent><artifactId>core-lib</artifactId></project>`),
-		parseManifestFileEnvelope(t, "repo-php-sdk", "composer.json", `{"name": "acme/php-sdk"}`),
-		parseManifestFileEnvelope(t, "repo-py-utils", "pyproject.toml", "[project]\nname = \"Acme_Core.Utils\"\n"),
-		parseManifestFileEnvelope(t, "repo-py-poetry", "pyproject.toml", "[tool.poetry]\nname = \"Acme.Poetry_SDK\"\n"),
+		parseManifestFileEnvelope(t, "owner_npm_sdk", "repo-npm-sdk", "package.json", `{"name": "@acme/shared-sdk", "version": "1.0.0"}`),
+		parseManifestFileEnvelope(t, "owner_maven_core", "repo-maven-core", "pom.xml", `<project><parent><groupId>com.acme</groupId><artifactId>parent</artifactId></parent><artifactId>core-lib</artifactId></project>`),
+		parseManifestFileEnvelope(t, "owner_php_sdk", "repo-php-sdk", "composer.json", `{"name": "acme/php-sdk"}`),
+		parseManifestFileEnvelope(t, "owner_py_utils", "repo-py-utils", "pyproject.toml", "[project]\nname = \"Acme_Core.Utils\"\n"),
+		parseManifestFileEnvelope(t, "owner_py_poetry", "repo-py-poetry", "pyproject.toml", "[tool.poetry]\nname = \"Acme.Poetry_SDK\"\n"),
 	}
 	owners := manifestdep.BuildOwnerIndex(ownerDeclarationsFromEnvelopes(t, ownerEnvelopes))
 
 	cases := []struct {
 		name         string
+		fixtureKey   string
 		consumerRepo string
 		relPath      string
 		body         string
@@ -115,6 +88,7 @@ func TestBuildRepoDependencyIntentsPositiveAcrossAllFourEcosystems(t *testing.T)
 	}{
 		{
 			name:         "npm scoped package without source imports",
+			fixtureKey:   "consumer_npm_scoped",
 			consumerRepo: "repo-mobile-app",
 			relPath:      "package.json",
 			body: `{
@@ -128,6 +102,7 @@ func TestBuildRepoDependencyIntentsPositiveAcrossAllFourEcosystems(t *testing.T)
 		},
 		{
 			name:         "npm alias spec resolves target package",
+			fixtureKey:   "consumer_npm_alias",
 			consumerRepo: "repo-web-app",
 			relPath:      "package.json",
 			body: `{
@@ -141,6 +116,7 @@ func TestBuildRepoDependencyIntentsPositiveAcrossAllFourEcosystems(t *testing.T)
 		},
 		{
 			name:         "maven parent-inherited groupId coordinate",
+			fixtureKey:   "consumer_maven_parent",
 			consumerRepo: "repo-java-service",
 			relPath:      "pom.xml",
 			body: `<project>
@@ -158,6 +134,7 @@ func TestBuildRepoDependencyIntentsPositiveAcrossAllFourEcosystems(t *testing.T)
 		},
 		{
 			name:         "composer require and require-dev",
+			fixtureKey:   "consumer_composer",
 			consumerRepo: "repo-php-app",
 			relPath:      "composer.json",
 			body: `{
@@ -172,6 +149,7 @@ func TestBuildRepoDependencyIntentsPositiveAcrossAllFourEcosystems(t *testing.T)
 		},
 		{
 			name:         "pyproject PEP 503 matches Acme_Core.Utils",
+			fixtureKey:   "consumer_pyproject_pep503",
 			consumerRepo: "repo-py-service",
 			relPath:      "pyproject.toml",
 			body: `
@@ -186,6 +164,7 @@ dependencies = ["acme-core-utils>=1.0", "requests>=2.31"]
 		},
 		{
 			name:         "pyproject poetry owner matches normalized dep",
+			fixtureKey:   "consumer_pyproject_poetry",
 			consumerRepo: "repo-py-worker",
 			relPath:      "pyproject.toml",
 			body: `
@@ -207,7 +186,7 @@ acme-poetry-sdk = "^0.5"
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			env := parseManifestFileEnvelope(t, tc.consumerRepo, tc.relPath, tc.body)
+			env := parseManifestFileEnvelope(t, tc.fixtureKey, tc.consumerRepo, tc.relPath, tc.body)
 			rows, counts := manifestdep.BuildRepoDependencyIntents(manifestdep.RepoDependencyInput{
 				ScopeID:       "git:" + tc.consumerRepo,
 				GenerationID:  "gen-1",
@@ -265,7 +244,7 @@ func TestBuildRepoDependencyIntentsNegativeAmbiguousSelfAndFixtures(t *testing.T
 		{RepoID: "repo-vendored", Ecosystem: "npm", PackageName: "@acme/vendor-only", RelativePath: "node_modules/@acme/vendor-only/package.json"},
 	})
 
-	consumerEnv := parseManifestFileEnvelope(t, "repo-self", "package.json", `{
+	consumerEnv := parseManifestFileEnvelope(t, "negative_self_and_ambiguous", "repo-self", "package.json", `{
   "name": "@acme/self-lib",
   "dependencies": {
     "@acme/dup-lib": "^1.0.0",
@@ -298,7 +277,7 @@ func TestBuildRepoDependencyIntentsNegativeAmbiguousSelfAndFixtures(t *testing.T
 	}
 
 	// Verify same-repo duplicate declaration stayed unique and resolves cleanly.
-	monoConsumer := parseManifestFileEnvelope(t, "repo-app", "package.json", `{"dependencies": {"@acme/mono-pkg": "^1.0.0"}}`)
+	monoConsumer := parseManifestFileEnvelope(t, "mono_consumer", "repo-app", "package.json", `{"dependencies": {"@acme/mono-pkg": "^1.0.0"}}`)
 	monoRows, _ := manifestdep.BuildRepoDependencyIntents(manifestdep.RepoDependencyInput{
 		ScopeID:       "git:repo-app",
 		GenerationID:  "gen-1",
@@ -321,7 +300,7 @@ func TestBuildRepoEdgeRefreshIntentsRetractsRemovedOrAmbiguousDependency(t *test
 	})
 
 	// Generation 1: dependency present -> upsert emitted, no retract emitted.
-	gen1Env := parseManifestFileEnvelope(t, "repo-app", "package.json", `{"dependencies": {"@acme/shared-sdk": "^1.0.0"}}`)
+	gen1Env := parseManifestFileEnvelope(t, "refresh_gen1", "repo-app", "package.json", `{"dependencies": {"@acme/shared-sdk": "^1.0.0"}}`)
 	gen1Input := manifestdep.RepoDependencyInput{
 		ScopeID:       "git:repo-app",
 		GenerationID:  "gen-1",
@@ -337,7 +316,7 @@ func TestBuildRepoEdgeRefreshIntentsRetractsRemovedOrAmbiguousDependency(t *test
 	}
 
 	// Generation 2: dependency removed -> 0 upserts, 1 retract with matching source-run identity.
-	gen2Env := parseManifestFileEnvelope(t, "repo-app", "package.json", `{"dependencies": {"react": "^18.0.0"}}`)
+	gen2Env := parseManifestFileEnvelope(t, "refresh_gen2", "repo-app", "package.json", `{"dependencies": {"react": "^18.0.0"}}`)
 	gen2Input := manifestdep.RepoDependencyInput{
 		ScopeID:       "git:repo-app",
 		GenerationID:  "gen-2",
@@ -381,15 +360,15 @@ func TestBuildRepoDependencyIntentsSkipsMavenDependencyManagement(t *testing.T) 
 	t.Parallel()
 
 	ownerEnvelopes := []facts.Envelope{
-		parseManifestFileEnvelope(t, "repo-maven-core", "pom.xml", `<project><groupId>com.acme</groupId><artifactId>core-lib</artifactId></project>`),
-		parseManifestFileEnvelope(t, "repo-maven-bom", "pom.xml", `<project><groupId>com.acme</groupId><artifactId>platform-bom</artifactId></project>`),
+		parseManifestFileEnvelope(t, "owner_maven_core_plain", "repo-maven-core", "pom.xml", `<project><groupId>com.acme</groupId><artifactId>core-lib</artifactId></project>`),
+		parseManifestFileEnvelope(t, "owner_maven_bom", "repo-maven-bom", "pom.xml", `<project><groupId>com.acme</groupId><artifactId>platform-bom</artifactId></project>`),
 	}
 	owners := manifestdep.BuildOwnerIndex(ownerDeclarationsFromEnvelopes(t, ownerEnvelopes))
 	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
 
 	t.Run("dependencyManagement only emits zero edges and retracts", func(t *testing.T) {
 		t.Parallel()
-		bomEnv := parseManifestFileEnvelope(t, "repo-parent-pom", "pom.xml", `<project>
+		bomEnv := parseManifestFileEnvelope(t, "maven_dep_mgmt_only", "repo-parent-pom", "pom.xml", `<project>
   <groupId>com.acme</groupId>
   <artifactId>parent-pom</artifactId>
   <dependencyManagement>
@@ -432,7 +411,7 @@ func TestBuildRepoDependencyIntentsSkipsMavenDependencyManagement(t *testing.T) 
 
 	t.Run("dependencies entry still emits edge while dependencyManagement pin is ignored", func(t *testing.T) {
 		t.Parallel()
-		serviceEnv := parseManifestFileEnvelope(t, "repo-java-service", "pom.xml", `<project>
+		serviceEnv := parseManifestFileEnvelope(t, "maven_dep_and_mgmt", "repo-java-service", "pom.xml", `<project>
   <groupId>com.acme</groupId>
   <artifactId>java-service</artifactId>
   <dependencyManagement>

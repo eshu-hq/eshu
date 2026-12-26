@@ -1,0 +1,79 @@
+{
+  "language": "gomod",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "gomod_state": {
+      "exclude_count": 0,
+      "go_version": "1.22",
+      "indirect_count": 1,
+      "module_path": "example.com/app",
+      "replace_count": 0,
+      "replaced_modules": [],
+      "require_count": 2,
+      "retract_count": 0,
+      "state": "parsed",
+      "toolchain": ""
+    },
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "gomod",
+    "module_inclusions": [],
+    "modules": [],
+    "path": "{{REPO_ROOT}}/go.mod",
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "config_kind": "module_declaration",
+        "lang": "gomod",
+        "line_number": 1,
+        "lockfile": false,
+        "name": "example.com/app",
+        "package_manager": "go",
+        "section": "module",
+        "value": "example.com/app"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_depth": 1,
+        "dependency_path": [
+          "golang.org/x/text"
+        ],
+        "direct_dependency": true,
+        "indirect": false,
+        "lang": "gomod",
+        "line_number": 6,
+        "lockfile": false,
+        "name": "golang.org/x/text",
+        "package_manager": "go",
+        "resolved_module_path": "golang.org/x/text",
+        "resolved_version": "v0.3.7",
+        "section": "require",
+        "value": "v0.3.7"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_depth": 1,
+        "dependency_path": [
+          "golang.org/x/sys"
+        ],
+        "direct_dependency": false,
+        "indirect": true,
+        "lang": "gomod",
+        "line_number": 7,
+        "lockfile": false,
+        "name": "golang.org/x/sys",
+        "package_manager": "go",
+        "resolved_module_path": "golang.org/x/sys",
+        "resolved_version": "v0.10.0",
+        "section": "require-indirect",
+        "value": "v0.10.0"
+      }
+    ]
+  },
+  "schema_version": "1",
+  "source_file": "go.mod",
+  "source_sha256": "982e10f31c0efab74fcff65241ad59c46fbf57961cf524075d4f56eeffac01e8"
+}

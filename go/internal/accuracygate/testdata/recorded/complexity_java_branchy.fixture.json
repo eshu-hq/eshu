@@ -1,0 +1,51 @@
+{
+  "language": "java",
+  "payload": {
+    "annotations": [],
+    "classes": [
+      {
+        "end_line": 7,
+        "lang": "java",
+        "line_number": 1,
+        "name": "Branchy"
+      }
+    ],
+    "enums": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 24,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "class_context": "Branchy",
+        "cyclomatic_complexity": 4,
+        "end_line": 6,
+        "lang": "java",
+        "line_number": 2,
+        "name": "branchy",
+        "parameter_count": 1,
+        "parameter_types": [
+          "int"
+        ]
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "interfaces": [],
+    "is_dependency": false,
+    "lang": "java",
+    "path": "{{REPO_ROOT}}/Branchy.java",
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "Branchy.java",
+  "source_sha256": "01992b079239d131329d79de83dfd8675235cbc839502a758c3e1223a3590605"
+}

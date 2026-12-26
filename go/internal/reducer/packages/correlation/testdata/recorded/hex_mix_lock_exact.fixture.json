@@ -1,0 +1,61 @@
+{
+  "language": "elixir",
+  "payload": {
+    "classes": [],
+    "fingerprint_stats": {
+      "below_floor": 0,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 0,
+      "no_body": 0
+    },
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "elixir",
+    "modules": [],
+    "path": "{{REPO_ROOT}}/mix.lock",
+    "protocols": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "config_kind": "dependency",
+        "dependency_depth": 1,
+        "dependency_path": [
+          "phoenix_html"
+        ],
+        "dependency_scope": "runtime",
+        "direct_dependency": true,
+        "lang": "elixir",
+        "line_number": 2,
+        "lockfile": true,
+        "name": "phoenix_html",
+        "package_manager": "hex",
+        "section": "mix.lock",
+        "value": "4.2.1"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_depth": 2,
+        "dependency_path": [
+          "phoenix_html",
+          "plug"
+        ],
+        "dependency_scope": "runtime",
+        "direct_dependency": false,
+        "lang": "elixir",
+        "line_number": 2,
+        "lockfile": true,
+        "name": "plug",
+        "package_manager": "hex",
+        "section": "mix.lock",
+        "value": "~> 1.5"
+      }
+    ]
+  },
+  "schema_version": "1",
+  "source_file": "mix.lock",
+  "source_sha256": "f8e0094b9148efd9c5744b4fdc5ac1a0739388f4fea3d929a66fbed86a37ea0c"
+}

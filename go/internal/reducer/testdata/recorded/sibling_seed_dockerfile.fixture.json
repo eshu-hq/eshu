@@ -1,0 +1,41 @@
+{
+  "language": "dockerfile",
+  "payload": {
+    "artifact_type": "dockerfile",
+    "classes": [],
+    "dockerfile_args": [],
+    "dockerfile_dropped_credentials": 0,
+    "dockerfile_envs": [],
+    "dockerfile_installs": [],
+    "dockerfile_labels": [],
+    "dockerfile_ports": [],
+    "dockerfile_stages": [
+      {
+        "alias": "",
+        "base_image": "gcr.io/distroless/base-debian12",
+        "base_tag": "",
+        "entrypoint": "[\"/app\"]",
+        "lang": "dockerfile",
+        "line_number": 10,
+        "name": "gcr.io/distroless/base-debian12",
+        "path": "base-debian12",
+        "stage_index": 0
+      }
+    ],
+    "dockerfile_unparsed": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": true,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "dockerfile",
+    "module_inclusions": [],
+    "modules": [],
+    "path": "{{REPO_ROOT}}/deployable-config/Dockerfile",
+    "repo_path": "{{REPO_ROOT}}/deployable-config",
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "deployable-config/Dockerfile",
+  "source_sha256": "ed54f6bb089a7647712d04a044bb864172b1b472bfe8ee2d61793b68f98c2669"
+}

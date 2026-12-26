@@ -1,0 +1,91 @@
+{
+  "imports_map": {
+    "caller": [
+      "{{REPO_ROOT}}/main.rs"
+    ],
+    "helper": [
+      "{{REPO_ROOT}}/main.rs"
+    ]
+  },
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:main.rs",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "rust",
+          "parsed_file_data": {
+            "annotations": [],
+            "classes": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "helper",
+                "lang": "rust",
+                "line_number": 3,
+                "name": "helper"
+              }
+            ],
+            "functions": [
+              {
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 1,
+                "lang": "rust",
+                "line_number": 1,
+                "name": "helper"
+              },
+              {
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "lang": "rust",
+                "line_number": 2,
+                "name": "caller"
+              }
+            ],
+            "iac_relevant": false,
+            "impl_blocks": [],
+            "imports": [],
+            "is_dependency": false,
+            "lang": "rust",
+            "macros": [],
+            "modules": [],
+            "path": "{{REPO_ROOT}}/main.rs",
+            "repo_path": "{{REPO_ROOT}}",
+            "traits": [],
+            "type_aliases": [],
+            "variables": []
+          },
+          "relative_path": "main.rs",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/main.rs",
+        "stable_fact_key": "file:repository:r_fixture00:main.rs"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "6396d14ae8240637e90ccb307291fbe9f25219cd761f25dcc080323245b8bce8"
+}

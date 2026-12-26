@@ -1,0 +1,216 @@
+{
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:app/controllers/admin/base.rb",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "ruby",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "bases": [
+                  "Base"
+                ],
+                "end_line": 3,
+                "lang": "ruby",
+                "line_number": 2,
+                "name": "Base",
+                "qualified_bases": [
+                  "ActiveRecord::Base"
+                ],
+                "qualified_name": "Admin::Base",
+                "type": "class"
+              }
+            ],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "ruby",
+            "module_inclusions": [],
+            "modules": [
+              {
+                "end_line": 4,
+                "lang": "ruby",
+                "line_number": 1,
+                "name": "Admin"
+              }
+            ],
+            "path": "{{REPO_ROOT}}/app/controllers/admin/base.rb",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "app/controllers/admin/base.rb",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/app/controllers/admin/base.rb",
+        "stable_fact_key": "file:repository:r_fixture00:app/controllers/admin/base.rb"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:app/controllers/admin/orders_controller.rb",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "ruby",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "bases": [
+                  "Base"
+                ],
+                "end_line": 6,
+                "lang": "ruby",
+                "line_number": 2,
+                "name": "OrdersController",
+                "qualified_bases": [
+                  "Base"
+                ],
+                "qualified_name": "Admin::OrdersController",
+                "type": "class"
+              }
+            ],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "args": [],
+                "class_context": "OrdersController",
+                "context": "OrdersController",
+                "context_type": "class",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "ruby.rails_controller_action"
+                ],
+                "decorators": [],
+                "end_line": 5,
+                "lang": "ruby",
+                "line_number": 3,
+                "name": "index",
+                "type": "instance"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "ruby",
+            "module_inclusions": [],
+            "modules": [
+              {
+                "end_line": 7,
+                "lang": "ruby",
+                "line_number": 1,
+                "name": "Admin"
+              }
+            ],
+            "path": "{{REPO_ROOT}}/app/controllers/admin/orders_controller.rb",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "app/controllers/admin/orders_controller.rb",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/app/controllers/admin/orders_controller.rb",
+        "stable_fact_key": "file:repository:r_fixture00:app/controllers/admin/orders_controller.rb"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:app/models/reporting/base.rb",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "ruby",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "bases": [
+                  "Base"
+                ],
+                "end_line": 3,
+                "lang": "ruby",
+                "line_number": 2,
+                "name": "Base",
+                "qualified_bases": [
+                  "ActiveRecord::Base"
+                ],
+                "qualified_name": "Reporting::Base",
+                "type": "class"
+              }
+            ],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "ruby",
+            "module_inclusions": [],
+            "modules": [
+              {
+                "end_line": 4,
+                "lang": "ruby",
+                "line_number": 1,
+                "name": "Reporting"
+              }
+            ],
+            "path": "{{REPO_ROOT}}/app/models/reporting/base.rb",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "app/models/reporting/base.rb",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/app/models/reporting/base.rb",
+        "stable_fact_key": "file:repository:r_fixture00:app/models/reporting/base.rb"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "fd60e150ffc82eace641d91e36009ea676e71377fa2932bc71a06e84ad6d3771"
+}

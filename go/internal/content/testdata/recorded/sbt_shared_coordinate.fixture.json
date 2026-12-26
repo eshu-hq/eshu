@@ -1,0 +1,75 @@
+{
+  "language": "sbt",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "jvm_runtime_evidence": {
+      "ByteSize": 233,
+      "Digest": "db72ca357b0a4082818ee0fa162cc236acc789992641e00854530b14080605e1",
+      "Rejected": 0,
+      "State": "parsed_values",
+      "TokenCount": 1,
+      "Values": [
+        {
+          "Line": 1,
+          "Runtime": "scala",
+          "SourceKind": "sbt_scala_version",
+          "Value": "2.13.12"
+        }
+      ]
+    },
+    "lang": "sbt",
+    "path": "{{REPO_ROOT}}/build.sbt",
+    "repo_path": "{{REPO_ROOT}}",
+    "sbt_state": {
+      "dependency_count": 2,
+      "dependency_overflow_count": 0,
+      "meta_build": false,
+      "scala_version": "2.13.12",
+      "scala_version_count": 1,
+      "state": "parsed",
+      "unresolved_declaration_count": 0
+    },
+    "variables": [
+      {
+        "config_kind": "dependency",
+        "dependency_optional": false,
+        "dependency_path_kind": "manifest",
+        "dependency_resolution_state": "resolved",
+        "dependency_scope": "compile",
+        "direct_dependency": true,
+        "lang": "sbt",
+        "line_number": 4,
+        "name": "org.typelevel:cats-core",
+        "package_manager": "sbt",
+        "sbt_binary_artifact": "org.typelevel:cats-core_2.13",
+        "sbt_cross_version": "binary",
+        "section": "libraryDependencies",
+        "value": "2.10.0"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_optional": false,
+        "dependency_path_kind": "manifest",
+        "dependency_resolution_state": "resolved",
+        "dependency_scope": "compile",
+        "direct_dependency": true,
+        "lang": "sbt",
+        "line_number": 8,
+        "name": "org.typelevel:cats-core",
+        "package_manager": "sbt",
+        "sbt_binary_artifact": "org.typelevel:cats-core_2.13",
+        "sbt_cross_version": "binary",
+        "section": "libraryDependencies",
+        "value": "2.10.0"
+      }
+    ]
+  },
+  "schema_version": "1",
+  "source_file": "build.sbt",
+  "source_sha256": "db72ca357b0a4082818ee0fa162cc236acc789992641e00854530b14080605e1"
+}

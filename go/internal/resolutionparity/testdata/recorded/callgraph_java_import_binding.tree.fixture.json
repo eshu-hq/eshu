@@ -1,0 +1,260 @@
+{
+  "imports_map": {
+    "Service": [
+      "{{REPO_ROOT}}/com/acme/Service.java",
+      "{{REPO_ROOT}}/com/other/Service.java"
+    ],
+    "Task": [
+      "{{REPO_ROOT}}/com/acme/Service.java",
+      "{{REPO_ROOT}}/com/other/Service.java"
+    ],
+    "Worker": [
+      "{{REPO_ROOT}}/example/Worker.java"
+    ],
+    "caller": [
+      "{{REPO_ROOT}}/example/Worker.java"
+    ],
+    "process": [
+      "{{REPO_ROOT}}/com/acme/Service.java",
+      "{{REPO_ROOT}}/com/other/Service.java"
+    ]
+  },
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:com/acme/Service.java",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "java",
+          "parsed_file_data": {
+            "annotations": [],
+            "classes": [
+              {
+                "end_line": 5,
+                "lang": "java",
+                "line_number": 3,
+                "name": "Service"
+              },
+              {
+                "end_line": 7,
+                "lang": "java",
+                "line_number": 7,
+                "name": "Task"
+              }
+            ],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "class_context": "Service",
+                "cyclomatic_complexity": 1,
+                "end_line": 4,
+                "lang": "java",
+                "line_number": 4,
+                "name": "process",
+                "parameter_count": 1,
+                "parameter_types": [
+                  "Task"
+                ]
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "java",
+            "package_name": "com.acme",
+            "path": "{{REPO_ROOT}}/com/acme/Service.java",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "com/acme/Service.java",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/com/acme/Service.java",
+        "stable_fact_key": "file:repository:r_fixture00:com/acme/Service.java"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:com/other/Service.java",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "java",
+          "parsed_file_data": {
+            "annotations": [],
+            "classes": [
+              {
+                "end_line": 5,
+                "lang": "java",
+                "line_number": 3,
+                "name": "Service"
+              },
+              {
+                "end_line": 7,
+                "lang": "java",
+                "line_number": 7,
+                "name": "Task"
+              }
+            ],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "class_context": "Service",
+                "cyclomatic_complexity": 1,
+                "end_line": 4,
+                "lang": "java",
+                "line_number": 4,
+                "name": "process",
+                "parameter_count": 1,
+                "parameter_types": [
+                  "Task"
+                ]
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "java",
+            "package_name": "com.other",
+            "path": "{{REPO_ROOT}}/com/other/Service.java",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "com/other/Service.java",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/com/other/Service.java",
+        "stable_fact_key": "file:repository:r_fixture00:com/other/Service.java"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:example/Worker.java",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "java",
+          "parsed_file_data": {
+            "annotations": [],
+            "classes": [
+              {
+                "end_line": 9,
+                "lang": "java",
+                "line_number": 5,
+                "name": "Worker"
+              }
+            ],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "argument_count": 0,
+                "full_name": "Task",
+                "lang": "java",
+                "line_number": 7,
+                "name": "Task"
+              },
+              {
+                "argument_count": 1,
+                "argument_types": [
+                  "Task"
+                ],
+                "full_name": "service.process",
+                "inferred_obj_type": "Service",
+                "lang": "java",
+                "line_number": 7,
+                "name": "process"
+              }
+            ],
+            "functions": [
+              {
+                "class_context": "Worker",
+                "cyclomatic_complexity": 1,
+                "end_line": 8,
+                "lang": "java",
+                "line_number": 6,
+                "name": "caller",
+                "parameter_count": 1,
+                "parameter_types": [
+                  "Service"
+                ]
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "Service",
+                "full_import_name": "import com.acme.Service;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 3,
+                "name": "com.acme.Service",
+                "source": "com.acme.Service"
+              }
+            ],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "java",
+            "package_name": "example",
+            "path": "{{REPO_ROOT}}/example/Worker.java",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "example/Worker.java",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/example/Worker.java",
+        "stable_fact_key": "file:repository:r_fixture00:example/Worker.java"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "c2d2282b3425eb7d7da90a5c51b237bf47c8da942203537c5f5a1d2bd2d7c722"
+}

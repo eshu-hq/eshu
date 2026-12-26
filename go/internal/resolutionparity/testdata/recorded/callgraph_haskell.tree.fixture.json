@@ -1,0 +1,85 @@
+{
+  "imports_map": {
+    "caller": [
+      "{{REPO_ROOT}}/Main.hs"
+    ],
+    "helper": [
+      "{{REPO_ROOT}}/Main.hs"
+    ]
+  },
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:Main.hs",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "haskell",
+          "parsed_file_data": {
+            "classes": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [
+              {
+                "call_kind": "haskell.function_call",
+                "context": "caller",
+                "full_name": "helper",
+                "lang": "haskell",
+                "line_number": 2,
+                "name": "helper"
+              }
+            ],
+            "functions": [
+              {
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 1,
+                "lang": "haskell",
+                "line_number": 1,
+                "name": "helper"
+              },
+              {
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 2,
+                "lang": "haskell",
+                "line_number": 2,
+                "name": "caller"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "haskell",
+            "modules": [],
+            "path": "{{REPO_ROOT}}/Main.hs",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "Main.hs",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/Main.hs",
+        "stable_fact_key": "file:repository:r_fixture00:Main.hs"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "45d065d368e6e55ab549048af5c51c1276dc45d5aa6c56ec85f35d4e0182700c"
+}

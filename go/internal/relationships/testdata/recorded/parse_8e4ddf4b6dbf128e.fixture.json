@@ -1,0 +1,80 @@
+{
+  "language": "hcl",
+  "payload": {
+    "artifact_type": "terraform_hcl",
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": true,
+    "iac_runtime_evidence": {
+      "ByteSize": 124,
+      "Digest": "8e4ddf4b6dbf128e9a02320442ace42cdc5abb197ca8997ba5995219555075ef",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "imports": [],
+    "is_dependency": false,
+    "lang": "hcl",
+    "observability_coverage_warnings": [],
+    "observability_declared_alert_rules": [],
+    "observability_declared_dashboards": [],
+    "observability_declared_datasources": [],
+    "observability_declared_folders": [],
+    "pagerduty_declarations": [],
+    "path": "{{REPO_ROOT}}/terragrunt.hcl",
+    "repo_path": "{{REPO_ROOT}}",
+    "terraform_backends": [],
+    "terraform_blocks": [],
+    "terraform_checks": [],
+    "terraform_data_sources": [],
+    "terraform_imports": [],
+    "terraform_locals": [],
+    "terraform_lock_providers": [],
+    "terraform_modules": [
+      {
+        "lang": "hcl",
+        "line_number": 1,
+        "name": "terragrunt",
+        "path": "{{REPO_ROOT}}/terragrunt.hcl",
+        "source": "../payments-service/modules/app"
+      }
+    ],
+    "terraform_moved_blocks": [],
+    "terraform_outputs": [],
+    "terraform_providers": [],
+    "terraform_removed_blocks": [],
+    "terraform_resources": [],
+    "terraform_variables": [],
+    "terragrunt_configs": [
+      {
+        "includes": "",
+        "inputs": "",
+        "lang": "hcl",
+        "line_number": 1,
+        "locals": "",
+        "name": "terragrunt",
+        "path": "{{REPO_ROOT}}/terragrunt.hcl",
+        "terraform_source": "../payments-service/modules/app"
+      }
+    ],
+    "terragrunt_dependencies": [
+      {
+        "config_path": "../payments-service",
+        "lang": "hcl",
+        "line_number": 5,
+        "name": "payments",
+        "path": "{{REPO_ROOT}}/terragrunt.hcl"
+      }
+    ],
+    "terragrunt_include_warnings": null,
+    "terragrunt_inputs": [],
+    "terragrunt_locals": [],
+    "terragrunt_remote_states": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "terragrunt.hcl",
+  "source_sha256": "8e4ddf4b6dbf128e9a02320442ace42cdc5abb197ca8997ba5995219555075ef"
+}

@@ -1,0 +1,46 @@
+{
+  "language": "scala",
+  "payload": {
+    "classes": [
+      {
+        "end_line": 3,
+        "lang": "scala",
+        "line_number": 1,
+        "name": "S"
+      }
+    ],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 24,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "class_context": "S",
+        "cyclomatic_complexity": 1,
+        "decorators": [],
+        "end_line": 2,
+        "lang": "scala",
+        "line_number": 2,
+        "name": "straight"
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "scala",
+    "path": "{{REPO_ROOT}}/Straight.scala",
+    "repo_path": "{{REPO_ROOT}}",
+    "traits": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "Straight.scala",
+  "source_sha256": "464ca765eaa398df54fda83c46b645e1bd2a2c6f9df04c66099156b36f530472"
+}

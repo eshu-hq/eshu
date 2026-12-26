@@ -1,0 +1,52 @@
+{
+  "language": "json",
+  "payload": {
+    "analytics_models": [],
+    "classes": [],
+    "cloudformation_conditions": [],
+    "cloudformation_cross_stack_exports": [],
+    "cloudformation_cross_stack_imports": [],
+    "cloudformation_outputs": [],
+    "cloudformation_parameters": [],
+    "cloudformation_resources": [],
+    "dashboard_assets": [],
+    "data_assets": [],
+    "data_columns": [],
+    "data_contracts": [],
+    "data_governance_annotations": [],
+    "data_intelligence_coverage": {
+      "confidence": 0,
+      "state": "unavailable",
+      "unresolved_references": []
+    },
+    "data_owners": [],
+    "data_quality_checks": [],
+    "data_relationships": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "json_metadata": {
+      "top_level_keys": [
+        "name",
+        "version"
+      ]
+    },
+    "lang": "json",
+    "module_inclusions": [],
+    "modules": [],
+    "package_manifest": {
+      "ecosystem": "npm",
+      "name": "@acme/shared-sdk",
+      "raw_name": "@acme/shared-sdk"
+    },
+    "path": "{{REPO_ROOT}}/package.json",
+    "query_executions": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "package.json",
+  "source_sha256": "389c9bbbd924d0d0dbecb0c8140d3f765dead2ada8bd45774290b5f88fb8b1e7"
+}

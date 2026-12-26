@@ -1,0 +1,33 @@
+{
+  "language": "python_toml",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "python_toml",
+    "module_inclusions": [],
+    "modules": [],
+    "package_manifest": {
+      "ecosystem": "pypi",
+      "name": "acme-poetry-sdk",
+      "raw_name": "Acme.Poetry_SDK"
+    },
+    "path": "{{REPO_ROOT}}/pyproject.toml",
+    "python_runtime_evidence": {
+      "ByteSize": 39,
+      "Digest": "06e184c363d0c08a0f73a812cf2b600251a6b9e3fbf7811e4a233c9bbf444944",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "pyproject.toml",
+  "source_sha256": "06e184c363d0c08a0f73a812cf2b600251a6b9e3fbf7811e4a233c9bbf444944"
+}

@@ -1,0 +1,64 @@
+{
+  "language": "json",
+  "payload": {
+    "analytics_models": [],
+    "classes": [],
+    "cloudformation_conditions": [],
+    "cloudformation_cross_stack_exports": [],
+    "cloudformation_cross_stack_imports": [],
+    "cloudformation_outputs": [],
+    "cloudformation_parameters": [],
+    "cloudformation_resources": [],
+    "dashboard_assets": [],
+    "data_assets": [],
+    "data_columns": [],
+    "data_contracts": [],
+    "data_governance_annotations": [],
+    "data_intelligence_coverage": {
+      "confidence": 0,
+      "state": "unavailable",
+      "unresolved_references": []
+    },
+    "data_owners": [],
+    "data_quality_checks": [],
+    "data_relationships": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "json_metadata": {
+      "top_level_keys": [
+        "name",
+        "devDependencies"
+      ]
+    },
+    "lang": "json",
+    "module_inclusions": [],
+    "modules": [],
+    "package_manifest": {
+      "ecosystem": "npm",
+      "name": "@acme/web-app",
+      "raw_name": "@acme/web-app"
+    },
+    "path": "{{REPO_ROOT}}/package.json",
+    "query_executions": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "dev",
+        "development_dependency": true,
+        "lang": "json",
+        "line_number": 3,
+        "name": "sdk-alias",
+        "package_manager": "npm",
+        "section": "devDependencies",
+        "value": "npm:@acme/shared-sdk@^2.0.0"
+      }
+    ]
+  },
+  "schema_version": "1",
+  "source_file": "package.json",
+  "source_sha256": "3dd41c4cb7e8cf978407cfe8095545561ae0fded6bac74fc7bf71627f3413441"
+}

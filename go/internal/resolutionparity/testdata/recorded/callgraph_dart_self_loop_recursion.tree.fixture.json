@@ -1,0 +1,74 @@
+{
+  "imports_map": {
+    "fib": [
+      "{{REPO_ROOT}}/lib/fib.dart"
+    ]
+  },
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:lib/fib.dart",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "dart",
+          "parsed_file_data": {
+            "classes": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [
+              {
+                "full_name": "fib",
+                "lang": "dart",
+                "line_number": 1,
+                "name": "fib"
+              }
+            ],
+            "functions": [
+              {
+                "cyclomatic_complexity": 2,
+                "dead_code_root_kinds": [
+                  "dart.public_library_api"
+                ],
+                "decorators": [],
+                "end_line": 1,
+                "lang": "dart",
+                "line_number": 1,
+                "name": "fib"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "dart",
+            "path": "{{REPO_ROOT}}/lib/fib.dart",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "lib/fib.dart",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/lib/fib.dart",
+        "stable_fact_key": "file:repository:r_fixture00:lib/fib.dart"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "5600303df17c62133f088ac2a72e2c5813181ad5cf7ba572066bd7da955a9f5f"
+}

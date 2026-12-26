@@ -1,0 +1,4726 @@
+{
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:advanced_calls.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 12,
+                "lang": "python",
+                "line_number": 11,
+                "name": "Dummy"
+              }
+            ],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 1,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "square",
+                "lang": "python",
+                "line_number": 5,
+                "name": "square"
+              },
+              {
+                "full_name": "list",
+                "lang": "python",
+                "line_number": 6,
+                "name": "list"
+              },
+              {
+                "full_name": "map",
+                "lang": "python",
+                "line_number": 6,
+                "name": "map"
+              },
+              {
+                "call_kind": "constructor_call",
+                "full_name": "Dummy",
+                "lang": "python",
+                "line_number": 7,
+                "name": "Dummy"
+              },
+              {
+                "full_name": "getattr",
+                "lang": "python",
+                "line_number": 8,
+                "name": "getattr"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 1,
+                "lang": "python",
+                "line_number": 1,
+                "name": "square"
+              },
+              {
+                "args": [],
+                "async": false,
+                "body_fp_exact": "7dd4b2e017bbb69e41ad669f138c641fc8a740f6bd5324aa5bf3a1030d1461c0",
+                "body_fp_renamed": "8c05255b257dc54ba2f9720faa3a8c4b43b942f28ad614991f02f0748c419446",
+                "body_shingles": "b5491ccfb4a95b0ba8bc27045b70df17803835da83a88018ad782249d7360a234b133656725587238a22ef2356e16437c9b5687b5f367b38c175aceca345b23b711a59adf733dd3ba385a87743b0333c99aa4c067f7c7c3cddbad63ff8dc3d41a10c7ffc09541144c82db48ac7da89459097414d8e0a5c47d52097ebd6137948b83bdf219656a1486607d8b25e9d0a49f1e463737fcd78512b0c592abe469354aa2def88a11bac5aefafcaca221b2d6d7d6d5a111203486ea248651576e0636fc915431776c9a16f45b00cc0dba80971e2f17f85576b29739171fe3d8b7f08778c810b29273ea277b775f2c2b42e4f7deba702c255f299811d52f3d1ac2bb49735880c75214c20ad3bc49b8bb181a7b036a6929a19586fbe5174361c2c52f7bf07f7d45b8338e7c0c78056dad70747c1f224d6a0df5320c95200fd0de15133cb5f403f216f8fdece1a4d749957ea5ed03b63828668ecd0d1138725fd3e8f65d2f465d9ac86ff15e395b413a3641327e37ceff93f0267c8e4f82de77cfeb6d2e455c402393e43b6e913bdd3372725d0eb870756d4428723ef5835a5efd72177fd",
+                "body_sketch": "529b52d760b03602d8fe3d6dc2e8d2042732375dee3a8200bc0719139d2292025ee118f0b1d25b00579d42bae90f040b8623422ee804f40278468e6160ae3d053faac6b5f78787034e6d8a10bae4bc0eb11aac5c2e5d390a72eb8c0aab486800592600ce7c3782016181d70339dee907ec498a3455a5c201e071a2f49e710302a2633a670306c0084cfce7e0acba0905e867f6f32a401d134fc63ce6863af700bfaf738d8c71c1009c0c62b0dfefb701a2e4ab6fa877e60438f52c4c49045f008cecc321ea50f20490b0f70456ca950022f78f8b31c8fc057b728816b0bcb803ba02777e4ff2d80a311fefe05ee94802cb71374299759902699e9cdab69a5e017d9984c93ed0bc045ba225c9dcac3c08443617a69bfd7a0446abb8ecf6b56303d2ed7797e383c100aec54ee1f7958c0380a0804ce469c9023e85990360dc79122e16e03588a31501856c0c9b25a1b4004bbf3d8a21f040099571a25847150205d22cce6609d42d00824be2a6971caa0572c3253987eac004cbb9b8b79dbc210f516a5d2735d5ee0238a27c6eafc9ee029d9f3e4047b4640b5a855f8cc8748702374a05ad8cbd2d015325b2d3dea1a50cee51c61c50df1b0235086162ab1ffc02ef56908be4697e01a5f9262a93559601b588a791afa6e6010e6284aa2cd00d01a422694bf73d8f07507906d1e02b5e0dc01b4a8b1138ef01cf33332f699b3b020ac556b5c770e404184a01ef7b0bbf03d4b9012e25053a01a5348cf549b98400385b7614384a06053fecf61a2c791f021346d6837f342806ac73d611ce004303f0da8eaa3907ca07a7caa5c9a9f90a00d4d747b922771a02a1ea61c54257a701a60805e4814d89085a38a0ac2052b4015bbc2a7a04893c04705ec3f466b26700d238fbe0c0d5870f122fd42c8e082202c5020730ffeb2003db58f9c5c97c7414f3aaa2b9495722001f5d645a79152c06233be7d42e73d202297e75f5a063a80a76a3ff671699f61567b0ca50a93b8a019cb5ec14722d9502d131fed8eaddf004dfe66170f4aa7205bf872d7f507e7211024af8a6690b3f06b15d87a932049700bbd7206f06e3b104628623a7ea50be00f3715b544bdb4f03539be44c01f21b048c127b036ceace07704d6aa4d76ecf089c2560a2d38c4c0c4866218cb8d75509da88967ad2775700a29020a594c5d602acb0c68317fb731479ac66de86ac3505b0352d6f47112f011e001769662fa506df3a5fce81f1d10732a0d4d0fecfff0e864ed768ba958101d33a15f9e08d4507fbb04eafb69b4200b567e4bb4ead0608852648fec6b31c016d780e18a1390503a52bb3ef2db82406141635c8eebc9801e52c1ea93b136f01aab342885d6b96005987f34b31a22500c9ea8029ecb7910576997d977e633d0ae63d55a8e8a6a5006e67eda0564a820a37a21e9a3e31cc07",
+                "body_token_count": 56,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 9,
+                "lang": "python",
+                "line_number": 3,
+                "name": "calls"
+              },
+              {
+                "args": [
+                  "self",
+                  "x"
+                ],
+                "async": false,
+                "class_context": "Dummy",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 12,
+                "lang": "python",
+                "line_number": 12,
+                "name": "method"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/advanced_calls.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "advanced_calls.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/advanced_calls.py",
+        "stable_fact_key": "file:repository:r_fixture00:advanced_calls.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:advanced_classes.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 4,
+                "lang": "python",
+                "line_number": 3,
+                "name": "A"
+              },
+              {
+                "end_line": 7,
+                "lang": "python",
+                "line_number": 6,
+                "name": "B"
+              },
+              {
+                "bases": [
+                  "A",
+                  "B"
+                ],
+                "end_line": 10,
+                "lang": "python",
+                "line_number": 9,
+                "name": "C"
+              },
+              {
+                "bases": [
+                  "ABC"
+                ],
+                "end_line": 14,
+                "lang": "python",
+                "line_number": 12,
+                "name": "AbstractThing"
+              },
+              {
+                "bases": [
+                  "AbstractThing"
+                ],
+                "end_line": 17,
+                "lang": "python",
+                "line_number": 16,
+                "name": "ConcreteThing"
+              },
+              {
+                "bases": [
+                  "type"
+                ],
+                "end_line": 22,
+                "lang": "python",
+                "line_number": 19,
+                "name": "Meta"
+              },
+              {
+                "end_line": 25,
+                "lang": "python",
+                "line_number": 24,
+                "metaclass": "Meta",
+                "name": "WithMeta"
+              },
+              {
+                "end_line": 35,
+                "lang": "python",
+                "line_number": 27,
+                "metaclass": "Meta",
+                "name": "WithMeta2"
+              }
+            ],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 9,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "super().__new__",
+                "lang": "python",
+                "line_number": 22,
+                "name": "__new__"
+              },
+              {
+                "full_name": "super",
+                "lang": "python",
+                "line_number": 22,
+                "name": "super"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "A",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "lang": "python",
+                "line_number": 4,
+                "name": "foo"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "B",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 7,
+                "lang": "python",
+                "line_number": 7,
+                "name": "foo"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "C",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 10,
+                "lang": "python",
+                "line_number": 10,
+                "name": "bar"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "AbstractThing",
+                "cyclomatic_complexity": 1,
+                "decorators": [
+                  "@abstractmethod"
+                ],
+                "end_line": 14,
+                "lang": "python",
+                "line_number": 14,
+                "name": "do"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "ConcreteThing",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 17,
+                "lang": "python",
+                "line_number": 17,
+                "name": "do"
+              },
+              {
+                "args": [
+                  "mcls",
+                  "name",
+                  "bases",
+                  "dct"
+                ],
+                "async": false,
+                "class_context": "Meta",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "python.dunder_method"
+                ],
+                "decorators": [],
+                "docstring": "created_by_meta",
+                "end_line": 22,
+                "lang": "python",
+                "line_number": 20,
+                "name": "__new__"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "WithMeta2",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "python.dunder_method"
+                ],
+                "decorators": [],
+                "end_line": 29,
+                "lang": "python",
+                "line_number": 28,
+                "name": "__init__"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "WithMeta2",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "python.dunder_method"
+                ],
+                "decorators": [],
+                "end_line": 32,
+                "lang": "python",
+                "line_number": 31,
+                "name": "__str__"
+              },
+              {
+                "args": [
+                  "self",
+                  "new_value"
+                ],
+                "async": false,
+                "class_context": "WithMeta2",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 35,
+                "lang": "python",
+                "line_number": 34,
+                "name": "change_value"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "full_import_name": "from abc import ABC, abstractmethod",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 1,
+                "name": "ABC",
+                "source": "abc"
+              },
+              {
+                "full_import_name": "from abc import ABC, abstractmethod",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 1,
+                "name": "abstractmethod",
+                "source": "abc"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/advanced_classes.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "advanced_classes.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/advanced_classes.py",
+        "stable_fact_key": "file:repository:r_fixture00:advanced_classes.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:advanced_classes2.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 4,
+                "lang": "python",
+                "line_number": 4,
+                "name": "Base"
+              },
+              {
+                "bases": [
+                  "Base"
+                ],
+                "end_line": 5,
+                "lang": "python",
+                "line_number": 5,
+                "name": "Mid"
+              },
+              {
+                "bases": [
+                  "Mid"
+                ],
+                "end_line": 6,
+                "lang": "python",
+                "line_number": 6,
+                "name": "Final"
+              },
+              {
+                "end_line": 9,
+                "lang": "python",
+                "line_number": 8,
+                "name": "Mixin1"
+              },
+              {
+                "end_line": 11,
+                "lang": "python",
+                "line_number": 10,
+                "name": "Mixin2"
+              },
+              {
+                "bases": [
+                  "Base",
+                  "Mixin1",
+                  "Mixin2"
+                ],
+                "end_line": 14,
+                "lang": "python",
+                "line_number": 13,
+                "name": "Combined"
+              },
+              {
+                "dead_code_root_kinds": [
+                  "python.dataclass_model"
+                ],
+                "decorators": [
+                  "@dataclass"
+                ],
+                "end_line": 23,
+                "lang": "python",
+                "line_number": 20,
+                "name": "Point"
+              },
+              {
+                "bases": [
+                  "Enum"
+                ],
+                "end_line": 31,
+                "lang": "python",
+                "line_number": 28,
+                "name": "Color"
+              }
+            ],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 6,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "self.m1",
+                "inferred_obj_type": "Combined",
+                "lang": "python",
+                "line_number": 14,
+                "name": "m1"
+              },
+              {
+                "full_name": "self.m2",
+                "inferred_obj_type": "Combined",
+                "lang": "python",
+                "line_number": 14,
+                "name": "m2"
+              },
+              {
+                "call_kind": "constructor_call",
+                "full_name": "Combined",
+                "lang": "python",
+                "line_number": 16,
+                "name": "Combined"
+              },
+              {
+                "full_name": "c.both",
+                "inferred_obj_type": "Combined",
+                "lang": "python",
+                "line_number": 17,
+                "name": "both"
+              },
+              {
+                "call_kind": "constructor_call",
+                "full_name": "Point",
+                "lang": "python",
+                "line_number": 25,
+                "name": "Point"
+              },
+              {
+                "full_name": "p.magnitude",
+                "inferred_obj_type": "Point",
+                "lang": "python",
+                "line_number": 26,
+                "name": "magnitude"
+              },
+              {
+                "call_kind": "python.class_reference",
+                "full_name": "Color.RED",
+                "lang": "python",
+                "line_number": 33,
+                "name": "RED"
+              },
+              {
+                "full_name": "Color.RED.is_primary",
+                "lang": "python",
+                "line_number": 33,
+                "name": "is_primary"
+              },
+              {
+                "full_name": "val.magnitude",
+                "lang": "python",
+                "line_number": 38,
+                "name": "magnitude"
+              },
+              {
+                "full_name": "handle",
+                "lang": "python",
+                "line_number": 41,
+                "name": "handle"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "Mixin1",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 9,
+                "lang": "python",
+                "line_number": 9,
+                "name": "m1"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "Mixin2",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 11,
+                "lang": "python",
+                "line_number": 11,
+                "name": "m2"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "Combined",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 14,
+                "lang": "python",
+                "line_number": 14,
+                "name": "both"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "Point",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 23,
+                "lang": "python",
+                "line_number": 23,
+                "name": "magnitude"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "Color",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 31,
+                "lang": "python",
+                "line_number": 31,
+                "name": "is_primary"
+              },
+              {
+                "args": [
+                  "val"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 2,
+                "decorators": [],
+                "end_line": 40,
+                "lang": "python",
+                "line_number": 35,
+                "name": "handle"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "full_import_name": "from dataclasses import dataclass",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 1,
+                "name": "dataclass",
+                "source": "dataclasses"
+              },
+              {
+                "full_import_name": "from enum import Enum",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 2,
+                "name": "Enum",
+                "source": "enum"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/advanced_classes2.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [
+              {
+                "annotation_kind": "assignment",
+                "context": "Point",
+                "lang": "python",
+                "line_number": 21,
+                "name": "x",
+                "type": "int"
+              },
+              {
+                "annotation_kind": "assignment",
+                "context": "Point",
+                "lang": "python",
+                "line_number": 22,
+                "name": "y",
+                "type": "int"
+              }
+            ],
+            "variables": [
+              {
+                "end_line": 16,
+                "lang": "python",
+                "line_number": 16,
+                "name": "c"
+              },
+              {
+                "end_line": 17,
+                "lang": "python",
+                "line_number": 17,
+                "name": "res"
+              },
+              {
+                "end_line": 21,
+                "lang": "python",
+                "line_number": 21,
+                "name": "x"
+              },
+              {
+                "end_line": 22,
+                "lang": "python",
+                "line_number": 22,
+                "name": "y"
+              },
+              {
+                "end_line": 25,
+                "lang": "python",
+                "line_number": 25,
+                "name": "p"
+              },
+              {
+                "end_line": 26,
+                "lang": "python",
+                "line_number": 26,
+                "name": "dist"
+              },
+              {
+                "end_line": 29,
+                "lang": "python",
+                "line_number": 29,
+                "name": "RED"
+              },
+              {
+                "end_line": 30,
+                "lang": "python",
+                "line_number": 30,
+                "name": "BLUE"
+              },
+              {
+                "end_line": 33,
+                "lang": "python",
+                "line_number": 33,
+                "name": "flag"
+              },
+              {
+                "end_line": 41,
+                "lang": "python",
+                "line_number": 41,
+                "name": "msg"
+              }
+            ]
+          },
+          "relative_path": "advanced_classes2.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/advanced_classes2.py",
+        "stable_fact_key": "file:repository:r_fixture00:advanced_classes2.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:advanced_functions.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 5,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "func",
+                "lang": "python",
+                "line_number": 8,
+                "name": "func"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "a",
+                  "b",
+                  "c"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 2,
+                "lang": "python",
+                "line_number": 1,
+                "name": "with_defaults"
+              },
+              {
+                "args": [
+                  "*args",
+                  "**kwargs"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 5,
+                "lang": "python",
+                "line_number": 4,
+                "name": "with_args_kwargs"
+              },
+              {
+                "args": [
+                  "func",
+                  "data"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 8,
+                "lang": "python",
+                "line_number": 7,
+                "name": "higher_order"
+              },
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 13,
+                "lang": "python",
+                "line_number": 10,
+                "name": "return_function"
+              },
+              {
+                "args": [
+                  "y"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 12,
+                "lang": "python",
+                "line_number": 11,
+                "name": "inner"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/advanced_functions.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "advanced_functions.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/advanced_functions.py",
+        "stable_fact_key": "file:repository:r_fixture00:advanced_functions.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:advanced_imports.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "math.sqrt",
+                "lang": "python",
+                "line_number": 3,
+                "name": "sqrt"
+              },
+              {
+                "full_name": "random.randint",
+                "lang": "python",
+                "line_number": 11,
+                "name": "randint"
+              }
+            ],
+            "functions": [
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 3,
+                "lang": "python",
+                "line_number": 1,
+                "name": "outer_import"
+              },
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 11,
+                "lang": "python",
+                "line_number": 10,
+                "name": "use_random"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "math",
+                "deferred": true,
+                "full_import_name": "import math",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 2,
+                "name": "math",
+                "source": "math"
+              },
+              {
+                "alias": "random",
+                "full_import_name": "import random",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 6,
+                "name": "random",
+                "source": "random"
+              },
+              {
+                "alias": "sys",
+                "full_import_name": "import sys",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 8,
+                "name": "sys",
+                "source": "sys"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/advanced_imports.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "advanced_imports.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/advanced_imports.py",
+        "stable_fact_key": "file:repository:r_fixture00:advanced_imports.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:async_features.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "asyncio.sleep",
+                "lang": "python",
+                "line_number": 4,
+                "name": "sleep"
+              },
+              {
+                "full_name": "fetch_data",
+                "lang": "python",
+                "line_number": 8,
+                "name": "fetch_data"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "x"
+                ],
+                "async": true,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 5,
+                "lang": "python",
+                "line_number": 3,
+                "name": "fetch_data"
+              },
+              {
+                "args": [],
+                "async": true,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 9,
+                "lang": "python",
+                "line_number": 7,
+                "name": "main"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "asyncio",
+                "full_import_name": "import asyncio",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 1,
+                "name": "asyncio",
+                "source": "asyncio"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/async_features.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "async_features.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/async_features.py",
+        "stable_fact_key": "file:repository:r_fixture00:async_features.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:callbacks_decorators.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 5,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "func",
+                "lang": "python",
+                "line_number": 2,
+                "name": "func"
+              },
+              {
+                "full_name": "executor",
+                "lang": "python",
+                "line_number": 5,
+                "name": "executor"
+              },
+              {
+                "full_name": "fn",
+                "lang": "python",
+                "line_number": 9,
+                "name": "fn"
+              },
+              {
+                "full_name": "hello",
+                "lang": "python",
+                "line_number": 15,
+                "name": "hello"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "func",
+                  "val"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 2,
+                "lang": "python",
+                "line_number": 1,
+                "name": "executor"
+              },
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "lang": "python",
+                "line_number": 4,
+                "name": "square"
+              },
+              {
+                "args": [
+                  "fn"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 10,
+                "lang": "python",
+                "line_number": 7,
+                "name": "log_decorator"
+              },
+              {
+                "args": [
+                  "*args",
+                  "**kwargs"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 9,
+                "lang": "python",
+                "line_number": 8,
+                "name": "wrapper"
+              },
+              {
+                "args": [
+                  "name"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [
+                  "@log_decorator"
+                ],
+                "end_line": 13,
+                "lang": "python",
+                "line_number": 13,
+                "name": "hello"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/callbacks_decorators.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": [
+              {
+                "end_line": 5,
+                "lang": "python",
+                "line_number": 5,
+                "name": "res"
+              },
+              {
+                "end_line": 15,
+                "lang": "python",
+                "line_number": 15,
+                "name": "msg"
+              }
+            ]
+          },
+          "relative_path": "callbacks_decorators.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/callbacks_decorators.py",
+        "stable_fact_key": "file:repository:r_fixture00:callbacks_decorators.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:circular1.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "func2",
+                "lang": "python",
+                "line_number": 4,
+                "name": "func2"
+              }
+            ],
+            "functions": [
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "lang": "python",
+                "line_number": 3,
+                "name": "func1"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "full_import_name": "from circular2 import func2",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 1,
+                "name": "func2",
+                "source": "./circular2"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/circular1.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "circular1.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/circular1.py",
+        "stable_fact_key": "file:repository:r_fixture00:circular1.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:circular2.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "lang": "python",
+                "line_number": 3,
+                "name": "func2"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "full_import_name": "from circular1 import func1",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 1,
+                "name": "func1",
+                "source": "./circular1"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/circular2.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "circular2.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/circular2.py",
+        "stable_fact_key": "file:repository:r_fixture00:circular2.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:class_instantiation.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 2,
+                "lang": "python",
+                "line_number": 1,
+                "name": "A"
+              },
+              {
+                "bases": [
+                  "A"
+                ],
+                "end_line": 5,
+                "lang": "python",
+                "line_number": 4,
+                "name": "B"
+              },
+              {
+                "end_line": 15,
+                "lang": "python",
+                "line_number": 12,
+                "name": "Fluent"
+              }
+            ],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 7,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "super().greet",
+                "lang": "python",
+                "line_number": 5,
+                "name": "greet"
+              },
+              {
+                "full_name": "super",
+                "lang": "python",
+                "line_number": 5,
+                "name": "super"
+              },
+              {
+                "call_kind": "constructor_call",
+                "full_name": "A",
+                "lang": "python",
+                "line_number": 7,
+                "name": "A"
+              },
+              {
+                "full_name": "obj.greet",
+                "inferred_obj_type": "A",
+                "lang": "python",
+                "line_number": 8,
+                "name": "greet"
+              },
+              {
+                "call_kind": "constructor_call",
+                "full_name": "B",
+                "lang": "python",
+                "line_number": 9,
+                "name": "B"
+              },
+              {
+                "full_name": "obj2.greet",
+                "inferred_obj_type": "B",
+                "lang": "python",
+                "line_number": 10,
+                "name": "greet"
+              },
+              {
+                "call_kind": "constructor_call",
+                "full_name": "Fluent",
+                "lang": "python",
+                "line_number": 17,
+                "name": "Fluent"
+              },
+              {
+                "call_kind": "python.class_reference",
+                "full_name": "Fluent()",
+                "lang": "python",
+                "line_number": 17,
+                "name": "Fluent()"
+              },
+              {
+                "full_name": "Fluent().step1",
+                "lang": "python",
+                "line_number": 17,
+                "name": "step1"
+              },
+              {
+                "full_name": "Fluent().step1().step2",
+                "lang": "python",
+                "line_number": 17,
+                "name": "step2"
+              },
+              {
+                "full_name": "Fluent().step1().step2().step3",
+                "lang": "python",
+                "line_number": 17,
+                "name": "step3"
+              },
+              {
+                "full_name": "obj2.dynamic",
+                "inferred_obj_type": "B",
+                "lang": "python",
+                "line_number": 20,
+                "name": "dynamic"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "A",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 2,
+                "lang": "python",
+                "line_number": 2,
+                "name": "greet"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "B",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 5,
+                "lang": "python",
+                "line_number": 5,
+                "name": "greet"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "Fluent",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 13,
+                "lang": "python",
+                "line_number": 13,
+                "name": "step1"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "Fluent",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 14,
+                "lang": "python",
+                "line_number": 14,
+                "name": "step2"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "Fluent",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 15,
+                "lang": "python",
+                "line_number": 15,
+                "name": "step3"
+              },
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 19,
+                "lang": "python",
+                "line_number": 19,
+                "name": "lambda@19_16",
+                "semantic_kind": "lambda"
+              },
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 19,
+                "lang": "python",
+                "line_number": 19,
+                "name": "obj2.dynamic",
+                "semantic_kind": "lambda"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/class_instantiation.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": [
+              {
+                "end_line": 7,
+                "lang": "python",
+                "line_number": 7,
+                "name": "obj"
+              },
+              {
+                "end_line": 8,
+                "lang": "python",
+                "line_number": 8,
+                "name": "msg1"
+              },
+              {
+                "end_line": 9,
+                "lang": "python",
+                "line_number": 9,
+                "name": "obj2"
+              },
+              {
+                "end_line": 10,
+                "lang": "python",
+                "line_number": 10,
+                "name": "msg2"
+              },
+              {
+                "end_line": 17,
+                "lang": "python",
+                "line_number": 17,
+                "name": "f"
+              },
+              {
+                "end_line": 20,
+                "lang": "python",
+                "line_number": 20,
+                "name": "val"
+              }
+            ]
+          },
+          "relative_path": "class_instantiation.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/class_instantiation.py",
+        "stable_fact_key": "file:repository:r_fixture00:class_instantiation.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:cli_and_dunder.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 1,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "call_kind": "constructor_call",
+                "full_name": "argparse.ArgumentParser",
+                "lang": "python",
+                "line_number": 5,
+                "name": "ArgumentParser"
+              },
+              {
+                "full_name": "parser.add_argument",
+                "inferred_obj_type": "argparse.ArgumentParser",
+                "lang": "python",
+                "line_number": 6,
+                "name": "add_argument"
+              },
+              {
+                "full_name": "parser.add_argument",
+                "inferred_obj_type": "argparse.ArgumentParser",
+                "lang": "python",
+                "line_number": 7,
+                "name": "add_argument"
+              },
+              {
+                "full_name": "parser.parse_args",
+                "inferred_obj_type": "argparse.ArgumentParser",
+                "lang": "python",
+                "line_number": 8,
+                "name": "parse_args"
+              },
+              {
+                "full_name": "print",
+                "lang": "python",
+                "line_number": 9,
+                "name": "print"
+              },
+              {
+                "full_name": "advanced_functions.with_defaults",
+                "lang": "python",
+                "line_number": 9,
+                "name": "with_defaults"
+              },
+              {
+                "full_name": "run",
+                "lang": "python",
+                "line_number": 12,
+                "name": "run"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "argv"
+                ],
+                "async": false,
+                "body_fp_exact": "68e62d4f3cb41e7c4b9b776ee0a04092d6658e346fd33fd74d3bc2f14a61f102",
+                "body_fp_renamed": "68043090d161714b90ee30a03482b73f1972416cedd0718d9265c77a05c98160",
+                "body_shingles": "31ff2205ced7f7084a48b3936865a4097b57dce3badb9b0a5823216bf4d0ad0cb94ca05205318e0f6eb7c4da83641a130fd019176a94d61575c5dcaa90b8b824c59e536ecfbdef2b8d9986537efdb82f2fe2af8563ae3d31800959e2b0f13e348d1baaff5898a743b0937bf044d94d46d8f952d9f0742e498855c969f154214bee80cd6844ad035a5484cd6844af035a1d464e890690925ba10e4b08a11cae5d62bf2031eb85e0626516b554deddd7660cb8e15d5792ee6829c23a5c2da65b6aaa3d1f613ec1d46dab23330f56b51370a684987662ac4b747f31869310f27e7eeaf298141cfbc68f5938fb1b9fd09d9b6fea3fb3d809729faf7548286e25d4a0f78b19998aa807a1a5d274199d2588ac947ac5205b0301ae9de7f0141fe56aaf26fc8a37bd4ebbafb5b07feb82b3bbb165b0851de163f8b278daa1a7dd97d6b512b134c13badc9b6a77584ba70eea5b73898604ed530ffc0b6b06a82b68161c399116a60075ec5c78b313087b30d79c9f1343087b30f79c97fbadd8824bf7fd01a2fef46bf5393d095336b7cc157b2d38e113a39da3bbdd395764d6ae19e4ad56a129bee82180ad81b82ad55fb34f0eef53b2b6bca351ef749772046badf52fbcb8276d4accdaafc",
+                "body_sketch": "48a3f3f9448a1e065d0f9300b96b430191d97c4b1942b500bfd74df89738d500658a57ee8d393e020de4d37279cb9c032e337b88b71ee9001d87e8e603950c04865236d8bd2e8406d3fe80eaca19b6009f2004947c700100df272db2dc3ee002d1207764cad29c01249c6d2a205fed0eef47c766f217870497c44bf486ee3404c8a4de60845908084580ea4cc67b71029f975fc26b54d903d757da79c31f5904d9d39497864b4b0d96c144eb09ecf202aa870adc7c2ac407c061a9247d36e5003298a840d70b1a012a454c890375c9037a99c89ef5751700ea87c7cfb699ae0e5a14df5fc1950a049bbfc2a9521017037665f487bb7c820216e44eb6f162a101202669133ff274082a5951a630ccba0159b1a174202ec30170be9f50d1fb0f0310d5218aeb7a9b07a5aa0f23f07bdc01d6f0d89204767e04323672340b55b201818ddfdff7fcdf1137db9dc700c02b035e89ec732b68c5076c7ad9c721252b060bfe321b457d4b02b0d5f00da456420f807e5011004cce002b318557bfb20f02e0c53e7782f9c30400a3d172c72fa40788406e5c04638d073e544834b984b500b779d9d103527b04b1e4a7452a15a202dc6ac495e5c5040109b840c66f7a3203964505a0470c7201ddd42479c672ad00ff0a2b1223ddb0042603b768777dbd00d988bf51f6dc550c2412b9ea69d5b800e8bedbfb2a77b5075002da043a542e02053dc42a40a63100695fcdc212067f01d2ec4b5328c48d029d44308cf87e6a00608e058c59d139007a14ea6aedccbb0127e562c84ae4cc071af01835751538025ef92b8d50266601d772d803fabe300283bfe46d60564f028c7110b0d166f4055210259496161b02a1d0802618c5420029666f77bb93ce00ad903c04a5209c0015d5b8a37647940c8ae2b13785aed2068845b881a82b9608a04de6e60bffb008fce6e9ad9bd20c013ad2baef4fc9a4014885b020550cf6003a6b9a4f0ca5b60044abea811632d000c2c0479e84cf5703059e17aa52efa30253cc5f515e28f705759cc1179a0021130b38fc73a43f880276a90a7ac3915f030450e0b71fcb6e0d3fd3c9b6a6400f030c53d299b99d35044a31fa0a86acdf023140ddea38f35902aaca782a2856d82171a8e7bd18d0ff017d456f9cfe7912060e3701e23d87ee031342416ad0101900290f82c706e8c0049487f3cfa6e56a042eaa69984e2a73017079625d7821b4048f5b5c9b524c85006e89e7cb69bf41002bc0481052407000d70cdee500150604e1848d55560dcb000228c23144ade103d9aeba96a9e0a004a1eef3e95dbb6401fffa2190b0a26805f1ee5e2ba929e001ebb5e0cda0822104028def90e1753001728689f8c5c0400d9ae7975348d264010b8930041040540122b24961cbbe3704361764a61aed12000961a709ecce4d03ebff938c4bd87704",
+                "body_token_count": 67,
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "python.script_main_guard"
+                ],
+                "decorators": [],
+                "docstring": "cli_and_dunder",
+                "end_line": 9,
+                "lang": "python",
+                "line_number": 4,
+                "name": "run"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "argparse",
+                "full_import_name": "import argparse",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 1,
+                "name": "argparse",
+                "source": "argparse"
+              },
+              {
+                "alias": "advanced_functions",
+                "full_import_name": "import advanced_functions",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 2,
+                "name": "advanced_functions",
+                "source": "./advanced_functions"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/cli_and_dunder.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "cli_and_dunder.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/cli_and_dunder.py",
+        "stable_fact_key": "file:repository:r_fixture00:cli_and_dunder.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:complex_classes.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 3,
+                "lang": "python",
+                "line_number": 1,
+                "name": "Base"
+              },
+              {
+                "bases": [
+                  "Base"
+                ],
+                "end_line": 15,
+                "lang": "python",
+                "line_number": 5,
+                "name": "Child"
+              }
+            ],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 7,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "super().greet",
+                "lang": "python",
+                "line_number": 7,
+                "name": "greet"
+              },
+              {
+                "full_name": "super",
+                "lang": "python",
+                "line_number": 7,
+                "name": "super"
+              },
+              {
+                "full_name": "cls",
+                "lang": "python",
+                "line_number": 15,
+                "name": "cls"
+              },
+              {
+                "full_name": "cls",
+                "lang": "python",
+                "line_number": 15,
+                "name": "cls"
+              },
+              {
+                "full_name": "cls().greet",
+                "lang": "python",
+                "line_number": 15,
+                "name": "greet"
+              },
+              {
+                "full_name": "str",
+                "lang": "python",
+                "line_number": 15,
+                "name": "str"
+              },
+              {
+                "full_name": "func",
+                "lang": "python",
+                "line_number": 19,
+                "name": "func"
+              },
+              {
+                "full_name": "str",
+                "lang": "python",
+                "line_number": 19,
+                "name": "str"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "Base",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 3,
+                "lang": "python",
+                "line_number": 2,
+                "name": "greet"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "Child",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 7,
+                "lang": "python",
+                "line_number": 6,
+                "name": "greet"
+              },
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "class_context": "Child",
+                "cyclomatic_complexity": 1,
+                "decorators": [
+                  "@staticmethod"
+                ],
+                "end_line": 11,
+                "lang": "python",
+                "line_number": 10,
+                "name": "static_method"
+              },
+              {
+                "args": [
+                  "cls",
+                  "y"
+                ],
+                "async": false,
+                "class_context": "Child",
+                "cyclomatic_complexity": 1,
+                "decorators": [
+                  "@classmethod"
+                ],
+                "end_line": 15,
+                "lang": "python",
+                "line_number": 14,
+                "name": "class_method"
+              },
+              {
+                "args": [
+                  "func"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 20,
+                "lang": "python",
+                "line_number": 17,
+                "name": "decorator"
+              },
+              {
+                "args": [
+                  "*args",
+                  "**kwargs"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 19,
+                "lang": "python",
+                "line_number": 18,
+                "name": "wrapper"
+              },
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [
+                  "@decorator"
+                ],
+                "end_line": 24,
+                "lang": "python",
+                "line_number": 23,
+                "name": "decorated_function"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/complex_classes.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "complex_classes.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/complex_classes.py",
+        "stable_fact_key": "file:repository:r_fixture00:complex_classes.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:comprehensions_generators.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "double",
+                "lang": "python",
+                "line_number": 2,
+                "name": "double"
+              },
+              {
+                "full_name": "range",
+                "lang": "python",
+                "line_number": 2,
+                "name": "range"
+              },
+              {
+                "full_name": "double",
+                "lang": "python",
+                "line_number": 3,
+                "name": "double"
+              },
+              {
+                "full_name": "range",
+                "lang": "python",
+                "line_number": 3,
+                "name": "range"
+              },
+              {
+                "full_name": "list",
+                "lang": "python",
+                "line_number": 4,
+                "name": "list"
+              },
+              {
+                "full_name": "sorted",
+                "lang": "python",
+                "line_number": 6,
+                "name": "sorted"
+              },
+              {
+                "full_name": "open",
+                "lang": "python",
+                "line_number": 7,
+                "name": "open"
+              },
+              {
+                "full_name": "f.write",
+                "lang": "python",
+                "line_number": 8,
+                "name": "write"
+              },
+              {
+                "full_name": "open",
+                "lang": "python",
+                "line_number": 9,
+                "name": "open"
+              },
+              {
+                "full_name": "f.read",
+                "lang": "python",
+                "line_number": 10,
+                "name": "read"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 1,
+                "lang": "python",
+                "line_number": 1,
+                "name": "double"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/comprehensions_generators.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": [
+              {
+                "end_line": 2,
+                "lang": "python",
+                "line_number": 2,
+                "name": "nums"
+              },
+              {
+                "end_line": 3,
+                "lang": "python",
+                "line_number": 3,
+                "name": "gen"
+              },
+              {
+                "end_line": 4,
+                "lang": "python",
+                "line_number": 4,
+                "name": "values"
+              },
+              {
+                "end_line": 5,
+                "lang": "python",
+                "line_number": 5,
+                "name": "words"
+              },
+              {
+                "end_line": 6,
+                "lang": "python",
+                "line_number": 6,
+                "name": "sorted_words"
+              },
+              {
+                "end_line": 10,
+                "lang": "python",
+                "line_number": 10,
+                "name": "data"
+              }
+            ]
+          },
+          "relative_path": "comprehensions_generators.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/comprehensions_generators.py",
+        "stable_fact_key": "file:repository:r_fixture00:comprehensions_generators.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:context_managers.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 5,
+                "lang": "python",
+                "line_number": 1,
+                "name": "FileOpener"
+              }
+            ],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 3,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "call_kind": "constructor_call",
+                "full_name": "FileOpener",
+                "lang": "python",
+                "line_number": 8,
+                "name": "FileOpener"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "FileOpener",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "python.dunder_method"
+                ],
+                "decorators": [],
+                "end_line": 3,
+                "lang": "python",
+                "line_number": 2,
+                "name": "__enter__"
+              },
+              {
+                "args": [
+                  "self",
+                  "exc_type",
+                  "exc_val",
+                  "exc_tb"
+                ],
+                "async": false,
+                "class_context": "FileOpener",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "python.dunder_method"
+                ],
+                "decorators": [],
+                "end_line": 5,
+                "lang": "python",
+                "line_number": 4,
+                "name": "__exit__"
+              },
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 9,
+                "lang": "python",
+                "line_number": 7,
+                "name": "use_file"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/context_managers.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "context_managers.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/context_managers.py",
+        "stable_fact_key": "file:repository:r_fixture00:context_managers.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:control_flow.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 5,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "call_kind": "constructor_call",
+                "full_name": "ValueError",
+                "lang": "python",
+                "line_number": 14,
+                "name": "ValueError"
+              },
+              {
+                "full_name": "str",
+                "lang": "python",
+                "line_number": 17,
+                "name": "str"
+              },
+              {
+                "full_name": "np.array",
+                "lang": "python",
+                "line_number": 26,
+                "name": "array"
+              },
+              {
+                "full_name": "os.getenv",
+                "lang": "python",
+                "line_number": 31,
+                "name": "getenv"
+              },
+              {
+                "full_name": "json.dumps",
+                "lang": "python",
+                "line_number": 38,
+                "name": "dumps"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 3,
+                "decorators": [],
+                "end_line": 6,
+                "lang": "python",
+                "line_number": 3,
+                "name": "choose_path"
+              },
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 2,
+                "decorators": [],
+                "end_line": 9,
+                "lang": "python",
+                "line_number": 8,
+                "name": "ternary"
+              },
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 4,
+                "decorators": [],
+                "end_line": 21,
+                "lang": "python",
+                "line_number": 11,
+                "name": "try_except_finally"
+              },
+              {
+                "args": [
+                  "use_numpy"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 2,
+                "decorators": [],
+                "end_line": 28,
+                "lang": "python",
+                "line_number": 23,
+                "name": "conditional_inner_import"
+              },
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 3,
+                "decorators": [],
+                "end_line": 38,
+                "lang": "python",
+                "line_number": 30,
+                "name": "env_based_import"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "os",
+                "full_import_name": "import os",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 1,
+                "name": "os",
+                "source": "os"
+              },
+              {
+                "alias": "np",
+                "deferred": true,
+                "full_import_name": "import numpy as np",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 25,
+                "name": "numpy",
+                "source": "numpy"
+              },
+              {
+                "alias": "json",
+                "deferred": true,
+                "full_import_name": "import ujson as json",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 33,
+                "name": "ujson",
+                "source": "ujson"
+              },
+              {
+                "alias": "json",
+                "deferred": true,
+                "full_import_name": "import json",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 35,
+                "name": "json",
+                "source": "json"
+              },
+              {
+                "alias": "json",
+                "deferred": true,
+                "full_import_name": "import json",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 37,
+                "name": "json",
+                "source": "json"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/control_flow.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "control_flow.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/control_flow.py",
+        "stable_fact_key": "file:repository:r_fixture00:control_flow.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:datatypes.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "dead_code_root_kinds": [
+                  "python.dataclass_model"
+                ],
+                "decorators": [
+                  "@dataclass"
+                ],
+                "end_line": 8,
+                "lang": "python",
+                "line_number": 6,
+                "name": "Point"
+              },
+              {
+                "bases": [
+                  "Enum"
+                ],
+                "end_line": 13,
+                "lang": "python",
+                "line_number": 10,
+                "name": "Color"
+              }
+            ],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "namedtuple",
+                "lang": "python",
+                "line_number": 15,
+                "name": "namedtuple"
+              }
+            ],
+            "functions": [],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "full_import_name": "from dataclasses import dataclass",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 1,
+                "name": "dataclass",
+                "source": "dataclasses"
+              },
+              {
+                "alias": "enum",
+                "full_import_name": "import enum",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 2,
+                "name": "enum",
+                "source": "enum"
+              },
+              {
+                "full_import_name": "from collections import namedtuple",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 3,
+                "name": "namedtuple",
+                "source": "collections"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/datatypes.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [
+              {
+                "annotation_kind": "assignment",
+                "context": "Point",
+                "lang": "python",
+                "line_number": 7,
+                "name": "x",
+                "type": "int"
+              },
+              {
+                "annotation_kind": "assignment",
+                "context": "Point",
+                "lang": "python",
+                "line_number": 8,
+                "name": "y",
+                "type": "int"
+              }
+            ],
+            "variables": [
+              {
+                "end_line": 7,
+                "lang": "python",
+                "line_number": 7,
+                "name": "x"
+              },
+              {
+                "end_line": 8,
+                "lang": "python",
+                "line_number": 8,
+                "name": "y"
+              },
+              {
+                "end_line": 11,
+                "lang": "python",
+                "line_number": 11,
+                "name": "RED"
+              },
+              {
+                "end_line": 12,
+                "lang": "python",
+                "line_number": 12,
+                "name": "GREEN"
+              },
+              {
+                "end_line": 13,
+                "lang": "python",
+                "line_number": 13,
+                "name": "BLUE"
+              },
+              {
+                "end_line": 15,
+                "lang": "python",
+                "line_number": 15,
+                "name": "Person"
+              }
+            ]
+          },
+          "relative_path": "datatypes.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/datatypes.py",
+        "stable_fact_key": "file:repository:r_fixture00:datatypes.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:dynamic_dispatch.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 25,
+                "lang": "python",
+                "line_number": 24,
+                "name": "C"
+              }
+            ],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 9,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "globals().get",
+                "lang": "python",
+                "line_number": 15,
+                "name": "get"
+              },
+              {
+                "full_name": "globals",
+                "lang": "python",
+                "line_number": 15,
+                "name": "globals"
+              },
+              {
+                "full_name": "callable",
+                "lang": "python",
+                "line_number": 16,
+                "name": "callable"
+              },
+              {
+                "full_name": "fn",
+                "lang": "python",
+                "line_number": 17,
+                "name": "fn"
+              },
+              {
+                "call_kind": "constructor_call",
+                "full_name": "KeyError",
+                "lang": "python",
+                "line_number": 18,
+                "name": "KeyError"
+              },
+              {
+                "full_name": "partial",
+                "lang": "python",
+                "line_number": 21,
+                "name": "partial"
+              },
+              {
+                "full_name": "add5",
+                "lang": "python",
+                "line_number": 22,
+                "name": "add5"
+              },
+              {
+                "call_kind": "constructor_call",
+                "full_name": "C",
+                "lang": "python",
+                "line_number": 28,
+                "name": "C"
+              },
+              {
+                "full_name": "operator.methodcaller",
+                "lang": "python",
+                "line_number": 29,
+                "name": "methodcaller"
+              },
+              {
+                "full_name": "mc",
+                "lang": "python",
+                "line_number": 30,
+                "name": "mc"
+              },
+              {
+                "full_name": "importlib.import_module",
+                "lang": "python",
+                "line_number": 33,
+                "name": "import_module"
+              },
+              {
+                "full_name": "getattr",
+                "lang": "python",
+                "line_number": 34,
+                "name": "getattr"
+              },
+              {
+                "full_name": "fn",
+                "lang": "python",
+                "line_number": 35,
+                "name": "fn"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "a",
+                  "b"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 5,
+                "lang": "python",
+                "line_number": 5,
+                "name": "add"
+              },
+              {
+                "args": [
+                  "a",
+                  "b"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 6,
+                "lang": "python",
+                "line_number": 6,
+                "name": "sub"
+              },
+              {
+                "args": [
+                  "a",
+                  "b"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 7,
+                "lang": "python",
+                "line_number": 7,
+                "name": "mul"
+              },
+              {
+                "args": [
+                  "name",
+                  "a",
+                  "b"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 12,
+                "lang": "python",
+                "line_number": 11,
+                "name": "dispatch_by_key"
+              },
+              {
+                "args": [
+                  "name",
+                  "*args",
+                  "**kwargs"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 2,
+                "decorators": [],
+                "end_line": 18,
+                "lang": "python",
+                "line_number": 14,
+                "name": "dispatch_by_string"
+              },
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 22,
+                "lang": "python",
+                "line_number": 20,
+                "name": "partial_example"
+              },
+              {
+                "args": [
+                  "self",
+                  "x"
+                ],
+                "async": false,
+                "class_context": "C",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 25,
+                "lang": "python",
+                "line_number": 25,
+                "name": "method"
+              },
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 30,
+                "lang": "python",
+                "line_number": 27,
+                "name": "methodcaller_example"
+              },
+              {
+                "args": [
+                  "mod_name",
+                  "fn_name",
+                  "*args",
+                  "**kwargs"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 35,
+                "lang": "python",
+                "line_number": 32,
+                "name": "dynamic_import_call"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "full_import_name": "from functools import partial",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 1,
+                "name": "partial",
+                "source": "functools"
+              },
+              {
+                "alias": "operator",
+                "full_import_name": "import operator",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 2,
+                "name": "operator",
+                "source": "operator"
+              },
+              {
+                "alias": "importlib",
+                "full_import_name": "import importlib",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 3,
+                "name": "importlib",
+                "source": "importlib"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/dynamic_dispatch.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": [
+              {
+                "end_line": 9,
+                "lang": "python",
+                "line_number": 9,
+                "name": "DISPATCH"
+              }
+            ]
+          },
+          "relative_path": "dynamic_dispatch.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/dynamic_dispatch.py",
+        "stable_fact_key": "file:repository:r_fixture00:dynamic_dispatch.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:dynamic_imports.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 3,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "json.dumps",
+                "lang": "python",
+                "line_number": 8,
+                "name": "dumps"
+              },
+              {
+                "full_name": "__import__",
+                "lang": "python",
+                "line_number": 11,
+                "name": "__import__"
+              },
+              {
+                "full_name": "getattr",
+                "lang": "python",
+                "line_number": 12,
+                "name": "getattr"
+              },
+              {
+                "full_name": "importlib.import_module",
+                "lang": "python",
+                "line_number": 15,
+                "name": "import_module"
+              },
+              {
+                "full_name": "getattr",
+                "lang": "python",
+                "line_number": 17,
+                "name": "getattr"
+              }
+            ],
+            "functions": [
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 2,
+                "decorators": [],
+                "end_line": 8,
+                "lang": "python",
+                "line_number": 3,
+                "name": "import_optional"
+              },
+              {
+                "args": [
+                  "name"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 12,
+                "lang": "python",
+                "line_number": 10,
+                "name": "import_by___import__"
+              },
+              {
+                "args": [
+                  "name",
+                  "attr"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 2,
+                "decorators": [],
+                "end_line": 18,
+                "lang": "python",
+                "line_number": 14,
+                "name": "importlib_runtime"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "importlib",
+                "full_import_name": "import importlib",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 1,
+                "name": "importlib",
+                "source": "importlib"
+              },
+              {
+                "alias": "json",
+                "deferred": true,
+                "full_import_name": "import ujson as json",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 5,
+                "name": "ujson",
+                "source": "ujson"
+              },
+              {
+                "alias": "json",
+                "deferred": true,
+                "full_import_name": "import json",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 7,
+                "name": "json",
+                "source": "json"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/dynamic_imports.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "dynamic_imports.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/dynamic_imports.py",
+        "stable_fact_key": "file:repository:r_fixture00:dynamic_imports.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:edge_cases/comments_only.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/edge_cases/comments_only.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "edge_cases/comments_only.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/edge_cases/comments_only.py",
+        "stable_fact_key": "file:repository:r_fixture00:edge_cases/comments_only.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:edge_cases/docstring_only.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [
+              {
+                "docstring": "Only a docstring.",
+                "end_line": 1,
+                "lang": "python",
+                "line_number": 1,
+                "name": "docstring_only"
+              }
+            ],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/edge_cases/docstring_only.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "edge_cases/docstring_only.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/edge_cases/docstring_only.py",
+        "stable_fact_key": "file:repository:r_fixture00:edge_cases/docstring_only.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:edge_cases/empty.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/edge_cases/empty.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "edge_cases/empty.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/edge_cases/empty.py",
+        "stable_fact_key": "file:repository:r_fixture00:edge_cases/empty.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:edge_cases/hardcoded_secrets.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "print",
+                "lang": "python",
+                "line_number": 6,
+                "name": "print"
+              },
+              {
+                "full_name": "print",
+                "lang": "python",
+                "line_number": 7,
+                "name": "print"
+              },
+              {
+                "full_name": "print",
+                "lang": "python",
+                "line_number": 8,
+                "name": "print"
+              },
+              {
+                "full_name": "print",
+                "lang": "python",
+                "line_number": 13,
+                "name": "print"
+              }
+            ],
+            "functions": [
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "docstring": "supersecret123",
+                "end_line": 9,
+                "lang": "python",
+                "line_number": 1,
+                "name": "connect_to_service"
+              },
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 14,
+                "lang": "python",
+                "line_number": 11,
+                "name": "harmless_function"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/edge_cases/hardcoded_secrets.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "edge_cases/hardcoded_secrets.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/edge_cases/hardcoded_secrets.py",
+        "stable_fact_key": "file:repository:r_fixture00:edge_cases/hardcoded_secrets.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:edge_cases/long_functions.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 3,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "range",
+                "lang": "python",
+                "line_number": 3,
+                "name": "range"
+              },
+              {
+                "full_name": "result.append",
+                "lang": "python",
+                "line_number": 5,
+                "name": "append"
+              },
+              {
+                "full_name": "result.append",
+                "lang": "python",
+                "line_number": 7,
+                "name": "append"
+              },
+              {
+                "full_name": "result.append",
+                "lang": "python",
+                "line_number": 9,
+                "name": "append"
+              },
+              {
+                "full_name": "result.append",
+                "lang": "python",
+                "line_number": 11,
+                "name": "append"
+              },
+              {
+                "full_name": "result.append",
+                "lang": "python",
+                "line_number": 13,
+                "name": "append"
+              },
+              {
+                "full_name": "result.append",
+                "lang": "python",
+                "line_number": 15,
+                "name": "append"
+              },
+              {
+                "full_name": "result.append",
+                "lang": "python",
+                "line_number": 17,
+                "name": "append"
+              },
+              {
+                "full_name": "result.append",
+                "lang": "python",
+                "line_number": 19,
+                "name": "append"
+              },
+              {
+                "full_name": "result.append",
+                "lang": "python",
+                "line_number": 21,
+                "name": "append"
+              },
+              {
+                "full_name": "result.append",
+                "lang": "python",
+                "line_number": 23,
+                "name": "append"
+              },
+              {
+                "call_kind": "constructor_call",
+                "full_name": "ValueError",
+                "lang": "python",
+                "line_number": 56,
+                "name": "ValueError"
+              },
+              {
+                "call_kind": "constructor_call",
+                "full_name": "ZeroDivisionError",
+                "lang": "python",
+                "line_number": 58,
+                "name": "ZeroDivisionError"
+              },
+              {
+                "call_kind": "constructor_call",
+                "full_name": "OverflowError",
+                "lang": "python",
+                "line_number": 60,
+                "name": "OverflowError"
+              },
+              {
+                "full_name": "range",
+                "lang": "python",
+                "line_number": 62,
+                "name": "range"
+              },
+              {
+                "full_name": "str",
+                "lang": "python",
+                "line_number": 70,
+                "name": "str"
+              },
+              {
+                "full_name": "str",
+                "lang": "python",
+                "line_number": 72,
+                "name": "str"
+              },
+              {
+                "full_name": "str",
+                "lang": "python",
+                "line_number": 74,
+                "name": "str"
+              },
+              {
+                "full_name": "str",
+                "lang": "python",
+                "line_number": 76,
+                "name": "str"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "n"
+                ],
+                "async": false,
+                "body_fp_exact": "38f9c1ae785cf1f9edc3fce608da2e58959254568260381dc6278ee2a1728950",
+                "body_fp_renamed": "9bc8645f99546d4d217fe23c11e73d3cc677768fbcbd41b8fac0948baa79f722",
+                "body_shingles": "d50f022c655178017ac7b4382ab405020e348fb499def503486039e45d748d06625d0fdd981079071f2e93de0f5e350bfe456b04cd36930b08806d950af4360d7e72cc44e797630f36dba37814c94712292b15af3df1a71ab1b4853b58c4bf1b37293cda1ca7c21e258046ed756f3020df041fa931f133215ee72ff7a410e322a76042cfa1bc102793ecab31d565482a6fd7a741ded2e92af0cca94c9741fa2ac76d728d5d247330ac65f833d0cb3a35ac3b44880facfd3ae0da75975781793de2e7ecb32d74ad3d9a5e55f66f0edd3d3d2da3fd67f5f63d607d44b03d8d6e42b212640aac28ef460b5fe0afe099204acf31351bc04b8d4c433f38b16988bc4cee2e7d774794ce4d07347d774797ce4d6d377d774799ce4dfe1c4f44af7aa24e2fc19ca6f5782f506535be3bde5ec95174859686f1fcb3525fac809cc5160f53ce4b7a96acbf1453750fd65fbc5daa54b7ff0465913de3551e1d9a00bda0a15658a941cbfffad759a18aa040de1e6c5ad0aa1de736454b5ffcc2b1dd3f4af55f207ff92ca11cae62ec85f92ca120ae62058bf92ca123ae6242301af4ee6e3564c77579c5eebf6d69dff1f9609949bc6979756291fa72816a1df8704ade56bf6b7b454a430d05886d316d2b62e3b3296f3220fca413344471f20c32465e51d77192ad4b0c888493726b127145fa95157651d7ef6b13a95379c0c0948d669e4a7c565f9d336e2d2e7e12e7f559b50dd4800d4decf8c21b71888adafa8e5195988b1e0f48ee233c548c542c12bc38038b8fd41de80857096d954933c37a92f7bb9617ae5a66a8b29398a132463b84e00999849fe66c4a87b39ac112debe7ccb4e9c6f9fbd775d6132a3b14b8a84e1d235a68e0fefa2f4eaa4a71615e6c02d79dcb0e489eec02d8ce6b04a8deec02d8ee6b0d091fb84a9dcdfb3d6ebdbd800ccd4b4b4ecc443e00d8fb6af4135a7caa2d8b8f5fe3a0a3cdb4abb2b46ab1d652935bcbe41ccb10f6120be1566e639e2483ebe12c1be128f1440c1c5c2be128f1540c178c4be128f1640c12bc6be128f1740c191c9be128f1940c144cbbe128f1a40c1f7ccbe128f1b40c183330e28716afbc709f886cfd37c0cd02067a68f20998bd06df6efefc5239ad4d2c9669a130f5cd5b0be935191661dd9d2efcfab2e6330d9a2b3da62197a48dbb375629389a406e00ae9ff1307acaee0609fbdc261fa81e1f655cd30485640e6149423e747aab7e7001f409bca1289ea01b46b4a8f93d9ee6b1344ad0ec17cfb259e58ff1e2c6afe",
+                "body_sketch": "a2a40ec75c737c00c2f2e72632953b022f3f120d62cc2503938c1f7e7b15390795141c16fb224905cdad0688aa138600f1e24a9e945c2800cca6ab2d197e5801f79d67827dcde3023c616c46957ddb00edd89ece4e3e3e01d5c6b94e92d1d901c7079b83575247022de4aa97329634044d0035041b519d013afeec761588750080cebdf2113955002abdc237e59af70206c5c948bb5d170019e0493543ce2003372bc0390b29a901551bb2b3c631a103101fa042ad485201bc4a50c5565e630274512218f4ecef0161bbbc4950193f01c85e139135ce5a009cdcab2fdc23d40445f28bfcbf9b2202ef5e1bc7b8351700b1f5e5df92d33600c05f6210a1108600c9139fef3e49c80171a2588bbe2d42023ed19772c0dda000107b5ccdfa04da054f9d351615e07b00cae736f8cdb6970147407413b0acf702d32c90298d95bb009577e89118b8c505e699c4832e6e6f04800d0aebe73a5208065cc134dd552c0182501c2fcffad700c3d734ee18cd780b89dc9102c6afca0195190c7f0445960145326e0ec593e3044f9763df5039630230c94193dda78604ff0921721c417f004278bfdda0215a00637b191b7507bd032ab68ad2136f2802765e065d8842a70110def398d8ee67039124881a30c0320262b1ec97df8a8200403d89221542aa02305b7814d905cc0864e83af1408c32052ef0cd526e442e032fcbe2772f8207008eacdf1c17ef0e01ab81dbc331f3be0527f0cab7d62792014b2429d3ce722400fa3d05043e4c250062ec714d636fa201f859a7d7b0aa55007ee63debce0698010cc0f70cd8223200b0bd3aafa204b5018096ad30ba65af02140fa4534ec5fe0379da867f1baa600363a3520232cf0c0556c11418dd8e72028df46055466ea70099e138f5c92e1700fe12e83066b3b60052d80ff01a543e00ce0e9fa35095ff02916f669968afd0016cb3fbcb5c625c00942b70924bbfbd002f25489cd9d6b6013aea828adabd91009d56dd72de774401090fd86848c2b3012fe8a5de82672600a297345b675f5f05237faf8188c65f01c0741dafebcc21019b431a4cec82a2008945de6cf2707702fe3b31862391860132427d240f6375044e47c86424c35f05033a1527898c61070a278e73ea232e011d019660b6e72e00034d697bb2493500157a5b5cc6d6b90214af71e4ed86cf04d76067b30aa86e01a87faf748539aa00ce1ec6f206dc6b04a4aba0d687ce0c0472e766b008964f00056c21c13a36c80118f756bf22425f02faee7ac03a29c802766686234948770535c1445a174a3d0159eea0fcb3940b001bb99a3d0ce11204b7dbf1c736c10f00a4079b8d0feeb80991e4430dffbbe0019b61367146d47c03353a14e0c7844a00c4d9c0fdd609d903040b4269ee400305331ff2045acafe00cacd99e0a88b7900476489223511d701",
+                "body_token_count": 159,
+                "cyclomatic_complexity": 11,
+                "decorators": [],
+                "end_line": 24,
+                "lang": "python",
+                "line_number": 1,
+                "name": "long_loop_example"
+              },
+              {
+                "args": [
+                  "x",
+                  "y"
+                ],
+                "async": false,
+                "body_fp_exact": "a310ad57ea53ca39a593ae7d82ea26b896f89c59750dd3e38e52ec22a06fd6b3",
+                "body_fp_renamed": "2464703096c14102f375132550cc4be480c57103577f0f0d6d82929d6ac857d8",
+                "body_shingles": "d430ae6d6d737200afda8b593d5e3d035d4d8ce90ebc3f0681184afd1058ee08cc9840c14c9c0f0a91f22ec69ceeec0c445c77c39b64ff0c99da6c61ec9ea60df579a6cf124e980fb3565c16d6d22f13ae48d9907d6d3115e0ce1902bb247d1b1ea09d57d518561c974187fcac27f11e66468ca8a5245a1f08d8e53ecd1709226f2f871dec32c02ab2645d9813b3052bdc7fcafe97847a2caee4a2e7df286d3389360d154c141e36a4916834c7fd9f381d87ef6b39ee553a825c314dc772493be94c73402f2bf23deea441fde263874af7afe6c22ba4294fe5e0424a2fe3444fc472493a3feb53543572ef02e0af5c56f63b8b84a26fcc5992d8dc7a535d1e5b53627f8a0b97c45b8cbb5e8b2202fe5dce32b5f6c61f9d62d19f1da0ed0fa962b0b20fd603866f6bd2dd90baaa88b36c5abaadcf228d466ec24c1e49f9e4566ea14624345ac72e701734e8ceca7340708846895f701cde7120fabca3de26d0736c2374f9488fe37748992288512b6c7c02f0b49fbb82d67d2656a644fdc0027f137c68600eecea7f13287dce1acd7281dcdec41f507e7682db92b4be56a2e887612dd0c1155784894892fde648957d8bff66f3914f8dc98b3c9a4567dd5e208e8c0148164e1bc78f1a598deba30019906a37b12e21a47398f6776ff0a3a0bb98a19ee0441280f6984418b42d7bf6f99989264ac85528e69a5b55a5f5a20f039bdc386efa6451b49e2916e3d987ce84a2addc7d44ba171baf35589a8be56ad1afa8772e60f72692b02784a4bbb62e00b38e5cb3136e727bb3f6e9bd3500dd88b41c487694bdbf42b65846e55f536fc0b638c94f6e2acc0db80bac1b2cd8c44bb9f1b70d05a475b2bd8b0a74c5b6de52c40589cee58fc7b5c655596538ff7824c85ff93e5d8f879fc9adbf0d380886d0cabf9ba2105447fdca4f0416010aafe8cc1352c4976d8f3acd38026c4ac761c0d6768fef672c1079d9dc81210c806c07daa6023b685e6cc0db64c17bc6e2c480dcc53b11f1290147dde90175b2b59797dd2790fa0a8ff86ee0ecc9f450848a52e36230be6e724969e53e6aaaba28a807e6bb703a29bf0e08e7e596f99d29b546e76fb660743433eee8ca8c98a1c6c955eb6fd4f0a93ac14aed4f9bf75f646132efec91dd815ab3b6f03ad435e3c1025ff119c9eb4f23125af4ad86fcf153bb9ff4d5c765ef6acf54f6b5902aa1ddaff8f7d4743ba04180d1f9a17217d8a823f0f93a7f4daac53641fa9e408472a01b87fbe712a1f0b6f5c5fd4982896a91d7a4fe",
+                "body_sketch": "6120a5c5c8616403a909c11ef440ae005eee94dfdf67fe00af565429d1ba490222bcd4831f894c01e24c93c33ee201014f6bbaab943fdf01c9c35d1408a46403b6d31a72bc3fbe00f28efa1ab2c72a0281508f4f435bc30443674e0895a8be00dcea9e04b96432004a3607fbe14586063f65c0e7cdc1140175dffbdf0fbb5f06e9caeba8a67500014abce44ab7dabe00e4c120f35883990221e8eca0f40a820022a1b48288a8d5005ee48d556936c0024623d4750f1232015e9ea3f0d14b6b00e91a34e50ed703018d634403e80cc80754459860f1778500ec1925f8a339e90240b2c2d36816320064a8bb75f8fdc7004b4751f77453940316a295d62f1e5e003bd31ad3e71d930498af89eaf7baf70193d6f09509cd5300471414fc9946580267f7ccdad4503f03376cc255050ecf0028d29f892de7d8033a79079e94df57012bd0ee8c7da49e01211e26219c2ba703408522cecfc75301c9dbb5cdffa86400775fa7c4da801e004329cc698110a1022777f2c0cafc8600f3bd6b0bd03388099442fd4e4da5d901762572525dc87e000efa5b6ddbd9b40008d8829d1110eb023580c0d5a28ca501154c405939e23202bc78dbba2da64e00279ad5a61104e202297a79fcb972540338f07bb0e683d900356e64c0f4c2d40016b5e20119d9480164672bf2e478d50179f747aded112902c520ed53b2051e00a10767c22c35460075fc06ff777b33000aad9a5bca848b009864480397ceac00d490f08438418202eb4ce897912432001963f5e1693fc3002067cbcfffa5d206e1de1351a4ad770376f8f6880a4e2c042954d4f433616e00af1b5d5e87a9490003f1098507c7a6011f003af898a43e08ef9213d2804c220019f2941c642ae00066e9be1f073e12013b692158b5374a07afacd5297a309a01c6dd92de72a6c2037ecb3d1a2951ee03a6d17fe863753b02b918a2179d529100245466a5090a3b0038c7ac4765a37d02a4b0fb19aec9b2010a7a1c76e59f80036fc4e38f928a1200506e06729e3682004a94e051987de402fe829a9540152b04ca8e6f6be1557803b2a956b84d4c3c000fde5572392e81063a8f2f25136dca03aeb2b6804b7f5e04d840b8c05d3787019947846ab73567020e299cc34e67bc0072bf29bab9c31501e05e1737b5502000eb00731a1ddb0f04ca2faf2a56ea2a06e172a5187b8de102ae358c18ae41ed02ace2d82d4ed546012677a2db796b9601be44691495e4a501c2484e5ea4754803c620b138368f2a015f7b8dab1c9b7a00c01f9ad45d881502ca047e398701370271eebfaab3322f0065fdf2440e881803889e204de28a2e046a4a0d8805486100d1865bdc2c7112039e72d9ca44ec8402ac95d1bd5af5bc045850bdf8198c730575850526a38bf70025bde16b3f3e110039de42099fad56016a824f8df8762205",
+                "body_token_count": 118,
+                "cyclomatic_complexity": 7,
+                "decorators": [],
+                "end_line": 51,
+                "lang": "python",
+                "line_number": 26,
+                "name": "verbose_conditions"
+              },
+              {
+                "args": [
+                  "val"
+                ],
+                "async": false,
+                "body_fp_exact": "ed9086c0e228e1b3a07e87fec35be0f13a5b97d9c3483be6054d67be80fe6b3f",
+                "body_fp_renamed": "089d72034227d81149116c624e19f84fc9f291de88e0c4c9d44b712b89f8d93a",
+                "body_shingles": "e49db44428485a013d08c0dddc03dc0690deda15cbf63b080d474df65dc61c0e8781d8c4b3f58c1504299c4997873e198513d29af3844d1b5a0a54c42accb91b0604ac57d50f671c8daf693d84e61f1d73c02a3a2c0e971d34ae9136507a181e6dfaa489db62011ff57467138dff66205d43e155835a0d21ffcf1d8444d08721a95c30d4e8d30422e53c5710443ffc25ae2a9174654d5028bfc5d0ee755a7d28e484c0a1dce9c12aaa264f16fbdb342c76165e75f03b02312495909c1c7cca311e01ee0aa91e73396c90153c1d92aa3aaac20258db562c3bc92ad2485b17993dc73bd2485b21993d0d655896f2c59d3e6104ac6cfe59e53ee3e20f1bce664e45a78afb585df79d488db8cb256e2f504bd0319b144db9494e13ed41662347774ef3cc1290e49fe451f35424fa0c2b9654ce16a61bffd53f569d73bc8aac10d85e9e7d4e7fcddc08613a16195d6119276236db99d37233ec660b2a6dd0791e1267793a778663d04168d4ca17e2abaf7269d929796cd93ef8698d381e5d275f166a894cd3d9f867086c9416f04cd572746c9d03cfe5e1bcd36e7ea711a59d11e27079de6d657d9e4a74ce5ba6dc37aa97743a5714fdc6433776c24838d63b7c537b9757dc15a96e987b6bab68c6af884c7dad5e24bd1c35547d9669e0d19a76427e137064d25079308265b71f6b80c4708a8b77b8f2498e628b518d25858e18208c4f2b138381be8f8d7ae4496b3f90218f7042fd081af00c92dd176d3a0a9e0494eb56d48f444822978aeeea060b25d999ac313d0a4cf5bf9a1c2be5b62a03aa9b972cffc6ba4c5c9d6ec6a883803dd59e3358ce43a56d1a9fc66d9657b387e5a22ce9a6c61af510a9a3f7c198adb1d9aa2b0a2f06316fd4ac2dfed42d98c7fcacbf4593d24999b4b1ec316770c61048b65d0f800594ddd8b7b6e206e00b9d53b8e12dfe66c7086bc06bc0e574b2f1d0c3ef333a77a743e3c38c480f4a0c381bc545aa8849f56ff8c8613f54ef811082cb27f3c4bc34bae2cb7921e30db46741cd4ba3b55cc3dc46cdb71f6f2c87f22cd07e6fbe19381ea2d0547886bba5c6e6d1a38519256e64b9d313b01a62c68639d4fb0a862c16e87bd45fe987efe056f3d5b13b308b86670fdaf8ceeb3dc5cf46dd4e13dd62bfc263dd017ce84c5d0092e123c09071a08bbbe38d4a25a5c29147e558ba97d1de9e87e763df6a431a4e32f1b87219a987e9adf37375508825e24bf51956491d8337aef6dc0b978c853d1cf7e6008103321f7df9474562a3b619e1fa85da38a28f30fcfcc343dd37541659fe498ff24bd69af5fea01b9cca4669bfff",
+                "body_sketch": "cc9e749bb0e5ab03bb3c8f340f35ad00d903d0f8bcb1dc004bdb8b99c1e821005a505f0e2b8942008299071715e61902edf38a2f7928d805a37bee9f9be23a0299820ca01916aa00f1be4e8a0a41dc0286c0df23b7909f0125d9ea9a9a948c00306173b601dd8b001a791a8a25549f04a2a8b457f666ca04de139fcea795d9015c265c9c0b278b0073a2fa2638cdb0077520af197d0a50047dce93af7ff5780028840b245af80703c71c9661d162b4050eaf0d940d8a0000d2c52dff27c5c2011a615b3f98d599046b381bfa8ab55300f308d830b8643503f4fdbd94c3cc1900001c33f33bebca014e8465e1a2737f0347ba684e0e0a010159931584eb5d1b05293e934023e65301c37ffde7bd24f0005ff58c49110643010795e8f4c0f6770314e181b662d16b056f8c1f9c7eaaa702fb8fcf82ded021002e831a497014d102a9c149d4a7276b01e3021828754d1009abe56f48c1f4b302414402b5e1c95200983ae8815ffcbb04905c6c6a06f1ba01e5503829d1ccb40546cd4c952960b80124b31c4c7d467105f3c4f07239ac38071fa727557fdb750097102d5a59b3d0025a1dbcce61ee3500e4edb249e5b3f8028865410d30117d00847ec916c12e13034672801400fbf6013bd0b3e567a441028fa824b44eee5a01cadab87bd7906400040b8429f7ff3400243a2273f1dbf300907b516ed4ef0700db79182c8cdc2e02461c07f9588b5d015d5ff630422061003ebc02c343721c018b8ca5700c55e30013972d33d47c8a001319983b25e10f02b8ee9c4742793301095eb2739601ab043fd58fbacca73d0675b8cc452cea190228fa41198abdfb06a140c95d896006005e02527ed1f3e400d62475a475a0210188d65f62dbca540646167a1e5bc5ca0077148bc08cfa9000e10c68c80d6769006f76cd9efd3df802704dd78b3b73080007804af742270a0846f63e10c8dd9001d7c5d0ccaf53cd0075884de9a2dadf0286e4e675fa3f1000ef55e4c98ec3c30067b083ef196a9f0074bedadc95fc3c02386de43d440f80026b451dc067e33300d483b640681f150163aec37234784900b4e5b2d9977c4801354d55e89d1b3900721afa4bca4c610051ab14ecbe2725006d3f48dee7ea9e059edf475dd85a6f05e8e141ec362d8802fc643222833c420145c98d00e62b13006eb795b3562f24019081f5e749f61f03880b652856a224007d21facfc1211901e019ee357a0475008444dee2954e9c01594b34eab9449d054bffb15b616fc80070a3a0c460e950032cd791e4f1e330048b49333034690a01ad2966656bbe17001a531d8c0ff9cd00f72f0abb9992ea011816a24ef40daa013b6a5c7e2dae3304417ccee7f0272400b3e3baadf6347701c5fcea03c2431e0240fa08c9fde213080024de9c94a8180006eb5545b79b7c0094bfb4cc29043102",
+                "body_token_count": 122,
+                "cyclomatic_complexity": 10,
+                "decorators": [],
+                "end_line": 78,
+                "lang": "python",
+                "line_number": 53,
+                "name": "extended_try_except"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/edge_cases/long_functions.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "edge_cases/long_functions.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/edge_cases/long_functions.py",
+        "stable_fact_key": "file:repository:r_fixture00:edge_cases/long_functions.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:edge_cases/syntax_error.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/edge_cases/syntax_error.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "edge_cases/syntax_error.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/edge_cases/syntax_error.py",
+        "stable_fact_key": "file:repository:r_fixture00:edge_cases/syntax_error.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:function_chains.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 5,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "f1",
+                "lang": "python",
+                "line_number": 5,
+                "name": "f1"
+              },
+              {
+                "full_name": "f2",
+                "lang": "python",
+                "line_number": 5,
+                "name": "f2"
+              },
+              {
+                "full_name": "f3",
+                "lang": "python",
+                "line_number": 5,
+                "name": "f3"
+              },
+              {
+                "full_name": "text.strip().lower",
+                "lang": "python",
+                "line_number": 8,
+                "name": "lower"
+              },
+              {
+                "full_name": "text.strip().lower().replace",
+                "lang": "python",
+                "line_number": 8,
+                "name": "replace"
+              },
+              {
+                "full_name": "text.strip",
+                "lang": "python",
+                "line_number": 8,
+                "name": "strip"
+              },
+              {
+                "full_name": "make_adder",
+                "lang": "python",
+                "line_number": 15,
+                "name": "make_adder"
+              },
+              {
+                "full_name": "adder5",
+                "lang": "python",
+                "line_number": 16,
+                "name": "adder5"
+              },
+              {
+                "full_name": "make_adder",
+                "lang": "python",
+                "line_number": 17,
+                "name": "make_adder"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 1,
+                "lang": "python",
+                "line_number": 1,
+                "name": "f1"
+              },
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 2,
+                "lang": "python",
+                "line_number": 2,
+                "name": "f2"
+              },
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 3,
+                "lang": "python",
+                "line_number": 3,
+                "name": "f3"
+              },
+              {
+                "args": [
+                  "n"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 13,
+                "lang": "python",
+                "line_number": 10,
+                "name": "make_adder"
+              },
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 12,
+                "lang": "python",
+                "line_number": 11,
+                "name": "adder"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/function_chains.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": [
+              {
+                "end_line": 5,
+                "lang": "python",
+                "line_number": 5,
+                "name": "result"
+              },
+              {
+                "end_line": 7,
+                "lang": "python",
+                "line_number": 7,
+                "name": "text"
+              },
+              {
+                "end_line": 8,
+                "lang": "python",
+                "line_number": 8,
+                "name": "cleaned"
+              },
+              {
+                "end_line": 15,
+                "lang": "python",
+                "line_number": 15,
+                "name": "adder5"
+              },
+              {
+                "end_line": 16,
+                "lang": "python",
+                "line_number": 16,
+                "name": "result2"
+              },
+              {
+                "end_line": 17,
+                "lang": "python",
+                "line_number": 17,
+                "name": "result3"
+              }
+            ]
+          },
+          "relative_path": "function_chains.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/function_chains.py",
+        "stable_fact_key": "file:repository:r_fixture00:function_chains.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:generators.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 15,
+                "lang": "python",
+                "line_number": 13,
+                "name": "AsyncCM"
+              }
+            ],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 5,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "range",
+                "lang": "python",
+                "line_number": 2,
+                "name": "range"
+              },
+              {
+                "full_name": "range",
+                "lang": "python",
+                "line_number": 6,
+                "name": "range"
+              },
+              {
+                "call_kind": "constructor_call",
+                "full_name": "AsyncCM",
+                "lang": "python",
+                "line_number": 10,
+                "name": "AsyncCM"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "n"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 2,
+                "decorators": [],
+                "end_line": 3,
+                "lang": "python",
+                "line_number": 1,
+                "name": "gen_numbers",
+                "semantic_kind": "generator"
+              },
+              {
+                "args": [
+                  "n"
+                ],
+                "async": true,
+                "cyclomatic_complexity": 2,
+                "decorators": [],
+                "end_line": 7,
+                "lang": "python",
+                "line_number": 5,
+                "name": "agen_numbers",
+                "semantic_kind": "generator"
+              },
+              {
+                "args": [],
+                "async": true,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 11,
+                "lang": "python",
+                "line_number": 9,
+                "name": "async_with_example"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": true,
+                "class_context": "AsyncCM",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "python.dunder_method"
+                ],
+                "decorators": [],
+                "end_line": 14,
+                "lang": "python",
+                "line_number": 14,
+                "name": "__aenter__"
+              },
+              {
+                "args": [
+                  "self",
+                  "exc_type",
+                  "exc_val",
+                  "exc_tb"
+                ],
+                "async": true,
+                "class_context": "AsyncCM",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "python.dunder_method"
+                ],
+                "decorators": [],
+                "end_line": 15,
+                "lang": "python",
+                "line_number": 15,
+                "name": "__aexit__"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/generators.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "generators.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/generators.py",
+        "stable_fact_key": "file:repository:r_fixture00:generators.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:import_reexports.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "core_function",
+                "lang": "python",
+                "line_number": 3,
+                "name": "core_function"
+              },
+              {
+                "full_name": "m.sqrt",
+                "lang": "python",
+                "line_number": 6,
+                "name": "sqrt"
+              }
+            ],
+            "functions": [
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 1,
+                "lang": "python",
+                "line_number": 1,
+                "name": "core_function"
+              },
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 3,
+                "lang": "python",
+                "line_number": 3,
+                "name": "reexport"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "m",
+                "full_import_name": "import math as m",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 5,
+                "name": "math",
+                "source": "math"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/import_reexports.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": [
+              {
+                "end_line": 6,
+                "lang": "python",
+                "line_number": 6,
+                "name": "val"
+              }
+            ]
+          },
+          "relative_path": "import_reexports.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/import_reexports.py",
+        "stable_fact_key": "file:repository:r_fixture00:import_reexports.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:mapping_calls.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 9,
+                "lang": "python",
+                "line_number": 1,
+                "name": "Dispatcher"
+              }
+            ],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 5,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "call_kind": "constructor_call",
+                "full_name": "Dispatcher",
+                "lang": "python",
+                "line_number": 12,
+                "name": "Dispatcher"
+              },
+              {
+                "full_name": "d.call",
+                "inferred_obj_type": "Dispatcher",
+                "lang": "python",
+                "line_number": 13,
+                "name": "call"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "Dispatcher",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "python.dunder_method"
+                ],
+                "decorators": [],
+                "docstring": "start",
+                "end_line": 3,
+                "lang": "python",
+                "line_number": 2,
+                "name": "__init__"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "Dispatcher",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 5,
+                "lang": "python",
+                "line_number": 5,
+                "name": "start"
+              },
+              {
+                "args": [
+                  "self"
+                ],
+                "async": false,
+                "class_context": "Dispatcher",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 6,
+                "lang": "python",
+                "line_number": 6,
+                "name": "stop"
+              },
+              {
+                "args": [
+                  "self",
+                  "cmd"
+                ],
+                "async": false,
+                "class_context": "Dispatcher",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 9,
+                "lang": "python",
+                "line_number": 8,
+                "name": "call"
+              },
+              {
+                "args": [
+                  "cmd"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 13,
+                "lang": "python",
+                "line_number": 11,
+                "name": "use_dispatcher"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/mapping_calls.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "mapping_calls.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/mapping_calls.py",
+        "stable_fact_key": "file:repository:r_fixture00:mapping_calls.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:module_a.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 6,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "mb.helper",
+                "lang": "python",
+                "line_number": 6,
+                "name": "helper"
+              },
+              {
+                "full_name": "process_data",
+                "lang": "python",
+                "line_number": 6,
+                "name": "process_data"
+              },
+              {
+                "full_name": "math.sqrt",
+                "lang": "python",
+                "line_number": 9,
+                "name": "sqrt"
+              },
+              {
+                "full_name": "inner",
+                "lang": "python",
+                "line_number": 16,
+                "name": "inner"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 6,
+                "lang": "python",
+                "line_number": 5,
+                "name": "foo"
+              },
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 9,
+                "lang": "python",
+                "line_number": 8,
+                "name": "bar"
+              },
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 11,
+                "lang": "python",
+                "line_number": 11,
+                "name": "lambda@11_10",
+                "semantic_kind": "lambda"
+              },
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 11,
+                "lang": "python",
+                "line_number": 11,
+                "name": "nested",
+                "semantic_kind": "lambda"
+              },
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 16,
+                "lang": "python",
+                "line_number": 13,
+                "name": "outer"
+              },
+              {
+                "args": [
+                  "y"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 15,
+                "lang": "python",
+                "line_number": 14,
+                "name": "inner"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "math",
+                "full_import_name": "import math",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 1,
+                "name": "math",
+                "source": "math"
+              },
+              {
+                "alias": "mb",
+                "full_import_name": "import module_b as mb",
+                "import_type": "import",
+                "lang": "python",
+                "line_number": 2,
+                "name": "module_b",
+                "source": "./module_b"
+              },
+              {
+                "full_import_name": "from module_b import process_data",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 3,
+                "name": "process_data",
+                "source": "./module_b"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/module_a.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": [
+              {
+                "end_line": 11,
+                "lang": "python",
+                "line_number": 11,
+                "name": "nested"
+              }
+            ]
+          },
+          "relative_path": "module_a.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/module_a.py",
+        "stable_fact_key": "file:repository:r_fixture00:module_a.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:module_b.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 3,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "sum",
+                "lang": "python",
+                "line_number": 7,
+                "name": "sum"
+              },
+              {
+                "full_name": "factorial",
+                "lang": "python",
+                "line_number": 12,
+                "name": "factorial"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "lang": "python",
+                "line_number": 3,
+                "name": "helper"
+              },
+              {
+                "args": [
+                  "data"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 7,
+                "lang": "python",
+                "line_number": 6,
+                "name": "process_data"
+              },
+              {
+                "args": [
+                  "n"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 2,
+                "decorators": [],
+                "end_line": 12,
+                "lang": "python",
+                "line_number": 9,
+                "name": "factorial"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/module_b.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": [
+              {
+                "end_line": 1,
+                "lang": "python",
+                "line_number": 1,
+                "name": "value"
+              }
+            ]
+          },
+          "relative_path": "module_b.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/module_b.py",
+        "stable_fact_key": "file:repository:r_fixture00:module_b.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:module_c/__init__.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [
+              {
+                "docstring": "submodule1",
+                "end_line": 1,
+                "lang": "python",
+                "line_number": 1,
+                "name": "__init__"
+              }
+            ],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/module_c/__init__.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": [
+              {
+                "end_line": 1,
+                "lang": "python",
+                "line_number": 1,
+                "name": "__all__"
+              }
+            ]
+          },
+          "relative_path": "module_c/__init__.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/module_c/__init__.py",
+        "stable_fact_key": "file:repository:r_fixture00:module_c/__init__.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:module_c/submodule1.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "helper",
+                "lang": "python",
+                "line_number": 4,
+                "name": "helper"
+              },
+              {
+                "full_name": "helper",
+                "lang": "python",
+                "line_number": 4,
+                "name": "helper"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "lang": "python",
+                "line_number": 3,
+                "name": "call_helper_twice"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "full_import_name": "from module_b import helper",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 1,
+                "name": "helper",
+                "source": "../module_b"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/module_c/submodule1.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "module_c/submodule1.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/module_c/submodule1.py",
+        "stable_fact_key": "file:repository:r_fixture00:module_c/submodule1.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:module_c/submodule2.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "call_helper_twice",
+                "lang": "python",
+                "line_number": 4,
+                "name": "call_helper_twice"
+              }
+            ],
+            "functions": [
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "lang": "python",
+                "line_number": 3,
+                "name": "wrapper"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "full_import_name": "from module_c.submodule1 import call_helper_twice",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 1,
+                "name": "call_helper_twice",
+                "source": "./submodule1"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/module_c/submodule2.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "module_c/submodule2.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/module_c/submodule2.py",
+        "stable_fact_key": "file:repository:r_fixture00:module_c/submodule2.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:namespace_pkg/ns_module.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 2,
+                "lang": "python",
+                "line_number": 1,
+                "name": "ns_func"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/namespace_pkg/ns_module.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "namespace_pkg/ns_module.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/namespace_pkg/ns_module.py",
+        "stable_fact_key": "file:repository:r_fixture00:namespace_pkg/ns_module.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:pattern_matching.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "args": [
+                  "x"
+                ],
+                "async": false,
+                "cyclomatic_complexity": 4,
+                "decorators": [],
+                "end_line": 6,
+                "lang": "python",
+                "line_number": 1,
+                "name": "matcher"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/pattern_matching.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "pattern_matching.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/pattern_matching.py",
+        "stable_fact_key": "file:repository:r_fixture00:pattern_matching.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:typing_examples.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 3,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "str",
+                "lang": "python",
+                "line_number": 7,
+                "name": "str"
+              },
+              {
+                "full_name": "sum",
+                "lang": "python",
+                "line_number": 10,
+                "name": "sum"
+              },
+              {
+                "full_name": "d.values",
+                "lang": "python",
+                "line_number": 10,
+                "name": "values"
+              }
+            ],
+            "functions": [
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "lang": "python",
+                "line_number": 3,
+                "name": "typed_func"
+              },
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 7,
+                "lang": "python",
+                "line_number": 6,
+                "name": "union_func"
+              },
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 10,
+                "lang": "python",
+                "line_number": 9,
+                "name": "dict_func"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "full_import_name": "from typing import List, Dict, Union",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 1,
+                "name": "Dict",
+                "source": "typing"
+              },
+              {
+                "full_import_name": "from typing import List, Dict, Union",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 1,
+                "name": "List",
+                "source": "typing"
+              },
+              {
+                "full_import_name": "from typing import List, Dict, Union",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 1,
+                "name": "Union",
+                "source": "typing"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/typing_examples.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [
+              {
+                "annotation_kind": "parameter",
+                "context": "typed_func",
+                "lang": "python",
+                "line_number": 3,
+                "name": "a",
+                "type": "int"
+              },
+              {
+                "annotation_kind": "parameter",
+                "context": "typed_func",
+                "lang": "python",
+                "line_number": 3,
+                "name": "b",
+                "type": "str"
+              },
+              {
+                "annotation_kind": "return",
+                "context": "typed_func",
+                "lang": "python",
+                "line_number": 3,
+                "name": "typed_func",
+                "type": "List[str]"
+              },
+              {
+                "annotation_kind": "return",
+                "context": "union_func",
+                "lang": "python",
+                "line_number": 6,
+                "name": "union_func",
+                "type": "str"
+              },
+              {
+                "annotation_kind": "parameter",
+                "context": "union_func",
+                "lang": "python",
+                "line_number": 6,
+                "name": "x",
+                "type": "Union[int, str]"
+              },
+              {
+                "annotation_kind": "parameter",
+                "context": "dict_func",
+                "lang": "python",
+                "line_number": 9,
+                "name": "d",
+                "type": "Dict[str, int]"
+              },
+              {
+                "annotation_kind": "return",
+                "context": "dict_func",
+                "lang": "python",
+                "line_number": 9,
+                "name": "dict_func",
+                "type": "int"
+              }
+            ],
+            "variables": []
+          },
+          "relative_path": "typing_examples.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/typing_examples.py",
+        "stable_fact_key": "file:repository:r_fixture00:typing_examples.py"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "919ac81531798b61f86d0f33c9307f39d7cde92f2cddd9a710e45113362e9ba9"
+}

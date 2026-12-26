@@ -1,0 +1,50 @@
+{
+  "language": "c_sharp",
+  "payload": {
+    "classes": [
+      {
+        "end_line": 7,
+        "lang": "c_sharp",
+        "line_number": 1,
+        "name": "Branchy"
+      }
+    ],
+    "enums": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 21,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "class_context": "Branchy",
+        "cyclomatic_complexity": 4,
+        "decorators": [],
+        "end_line": 6,
+        "lang": "c_sharp",
+        "line_number": 2,
+        "name": "Branchy"
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "interfaces": [],
+    "is_dependency": false,
+    "lang": "c_sharp",
+    "path": "{{REPO_ROOT}}/Branchy.cs",
+    "properties": [],
+    "records": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "structs": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "Branchy.cs",
+  "source_sha256": "50a0b5bc4332df527b0f35e912221ee1b9c2cae7dec45b3751e53a22e99a785b"
+}

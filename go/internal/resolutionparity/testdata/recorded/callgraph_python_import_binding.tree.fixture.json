@@ -1,0 +1,200 @@
+{
+  "imports_map": {
+    "caller": [
+      "{{REPO_ROOT}}/app.py"
+    ],
+    "helper": [
+      "{{REPO_ROOT}}/lib_a.py"
+    ],
+    "renamed": [
+      "{{REPO_ROOT}}/lib_b.py"
+    ]
+  },
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:app.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "renamed",
+                "lang": "python",
+                "line_number": 4,
+                "name": "renamed"
+              }
+            ],
+            "functions": [
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "lang": "python",
+                "line_number": 3,
+                "name": "caller"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "renamed",
+                "full_import_name": "from lib_a import helper as renamed",
+                "import_type": "from",
+                "lang": "python",
+                "line_number": 1,
+                "name": "helper",
+                "source": "./lib_a"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/app.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "app.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/app.py",
+        "stable_fact_key": "file:repository:r_fixture00:app.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:lib_a.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 2,
+                "lang": "python",
+                "line_number": 1,
+                "name": "helper"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/lib_a.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "lib_a.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/lib_a.py",
+        "stable_fact_key": "file:repository:r_fixture00:lib_a.py"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:lib_b.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 2,
+                "lang": "python",
+                "line_number": 1,
+                "name": "renamed"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/lib_b.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "lib_b.py",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/lib_b.py",
+        "stable_fact_key": "file:repository:r_fixture00:lib_b.py"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "88be64ba392fa5aa3a6cc5159a4273bf4fc3b7c606e667a08ace593fd637f34f"
+}

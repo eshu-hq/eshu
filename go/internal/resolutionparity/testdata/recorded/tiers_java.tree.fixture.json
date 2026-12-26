@@ -1,0 +1,1146 @@
+{
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:src/com/example/app/Main.java",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "java",
+          "parsed_file_data": {
+            "annotations": [],
+            "classes": [
+              {
+                "end_line": 32,
+                "lang": "java",
+                "line_number": 12,
+                "name": "Main"
+              }
+            ],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 1,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "argument_count": 0,
+                "full_name": "GreetingServiceImpl",
+                "lang": "java",
+                "line_number": 14,
+                "name": "GreetingServiceImpl"
+              },
+              {
+                "argument_count": 2,
+                "full_name": "User",
+                "lang": "java",
+                "line_number": 15,
+                "name": "User"
+              },
+              {
+                "argument_count": 1,
+                "argument_types": [
+                  "User"
+                ],
+                "full_name": "svc.greet",
+                "inferred_obj_type": "GreetingService",
+                "lang": "java",
+                "line_number": 16,
+                "name": "greet"
+              },
+              {
+                "argument_count": 1,
+                "full_name": "System.out.println",
+                "lang": "java",
+                "line_number": 16,
+                "name": "println"
+              },
+              {
+                "argument_count": 5,
+                "full_name": "List.of",
+                "lang": "java",
+                "line_number": 18,
+                "name": "of"
+              },
+              {
+                "argument_count": 1,
+                "full_name": "CollectionUtils.sumOfSquares",
+                "lang": "java",
+                "line_number": 18,
+                "name": "sumOfSquares"
+              },
+              {
+                "argument_count": 1,
+                "full_name": "System.out.println",
+                "lang": "java",
+                "line_number": 19,
+                "name": "println"
+              },
+              {
+                "argument_count": 1,
+                "full_name": "IOHelper.readFirstLine",
+                "lang": "java",
+                "line_number": 22,
+                "name": "readFirstLine"
+              },
+              {
+                "argument_count": 1,
+                "full_name": "System.out.println",
+                "lang": "java",
+                "line_number": 23,
+                "name": "println"
+              },
+              {
+                "argument_count": 0,
+                "full_name": "e.getMessage",
+                "lang": "java",
+                "line_number": 25,
+                "name": "getMessage"
+              },
+              {
+                "argument_count": 1,
+                "full_name": "System.out.println",
+                "lang": "java",
+                "line_number": 25,
+                "name": "println"
+              },
+              {
+                "argument_count": 1,
+                "full_name": "com.example.app.misc.Outer",
+                "lang": "java",
+                "line_number": 28,
+                "name": "com.example.app.misc.Outer"
+              },
+              {
+                "argument_count": 1,
+                "full_name": "Inner",
+                "lang": "java",
+                "line_number": 29,
+                "name": "Inner"
+              },
+              {
+                "argument_count": 0,
+                "full_name": "inner.combine",
+                "inferred_obj_qualified_type": "com.example.app.misc.Outer.Inner",
+                "inferred_obj_type": "Inner",
+                "lang": "java",
+                "line_number": 30,
+                "name": "combine"
+              },
+              {
+                "argument_count": 1,
+                "full_name": "System.out.println",
+                "lang": "java",
+                "line_number": 30,
+                "name": "println"
+              }
+            ],
+            "functions": [
+              {
+                "body_fp_exact": "8d2d074b98bdba1b2a09cb5f784945e370cf72ac0c8593241d26be3692fc2abd",
+                "body_fp_renamed": "503fd6871841a6f2faa7269a8d4586c383656ad348e7e7223eaa1d13b326e501",
+                "body_shingles": "fb1adda860bb5603792d076650260e0578f228a8d9a09505abf9257251c2bb066a6be51739c4b3077096d0e140942208658e2bd74f972d09db6475edc8bb120c7f1b833d3523790c1a9b53ec1f37a90c1a0802165874300d19f851021e87190e5b9b989597d6cb105ce4b7fec7055e1236b9e44c994f0313d67bd6eda944d213628d3672cadca415352ed76f501e6116fecd3aa50b49731757e50f8e9ab80e180293edff9530f418b0eb5df9d1c71b1b56ac4c8898faeb1e93cb9534d445f11e550ba2a9d988621f997f1c09a5f68d21281d992423c3b522e0f8c24afac2fa22eb05eda135fc532785d30716a4f94c2b90ae06c92a7eee2b8932f9bc01785a2c1e1aa3af1e6cba2d4f36eff18e973630ffecbbeda4fde63143f1062bb24c6a322cdbf00ebfee693602697bf6a728883ac35d936b9e25a03a1f427a659d1fb43d914e054a90b1723fb11f08245edc834071ce9f82b5e77e42db652db19d7c0944c612336e53211d46da184c4b3966784887b743d87a30b84820deed69e674bb4cbe56c842901d834d50b58703531bc34fb20d44686aa89a5239aa0ab29844a753bf483ad294adb553e04b23e03dbde35342ccd88153d5ef53111938a1e082415647ee4864dab09c57b4807fbf34b48d59ddedc837d07c085a02695be79bb19b5a8c679da1fd0cd85b9e01ea0b40e2b95c0369375e25deaa5eb1a5b1c48ee3505fa2fe101b572c396045d309ae5c19a0610de717d86fb1ac61c3be05d1bf58af61bc9d5b205ba81062398cc6d962eb9862f997a5a52133d163a38e0cd695d82e645d5c1fe94e11e6676fe4ff69bc89fd675ee6e89b14951d68f44f6207b57a416901d9693d17a2c66a152ebf9e8cea226fa169e84b5d518d703327ab30cda683725773853d4a01cf730eb6a87954640e76a4ff10d5663ced76cb3dd967f9da127d7fc1ce61c311397ee2b8b44bdd73b67e2b1d0731e700557f08c308124d5f2180417edad256ed748091cc5d067c9ff0800df964e9ff2b9a83bdd8495ba6bf9b85e0091e882741bd892350e377d7a4f5892718b3e265cb248a61cda2305974fa8cec447d9a07b1858d1f45974c27fda98f43017aed8a26ca8f5b4f115948452c90fd9afe01a181c5926be0a5d6f562df94ffd14946a450e494046b4abe2ad8f99758277b4fd620f798713b9cca70894e99b133200d5e56d39b902b0bc4d2a6349c2dcc987104b0829d772ddd79d3c63c9f2334c6af444993a197d3a3d2ef28eda1e84d4d644aa8e6a213d2a23a864492aa54df8a4aa33e71ab9b850ddb79521fb04aa4278a1099b2b28d16a85b8824fab9d35fb6029d615ebab1bb0c832bb876ba8a6ab4a1072c5abbad2d0e3cdd9ec0bbda077437cc4b2ac04b1f47376e4fd9c123c8cfac12aba7c372713d65530d40c5b3038cac8e7e81c6e156a70ad70130c739fffcbc18d13ac7900f0690a78c5dc7ff8b644efa874ac877a8c10bbf69e7c93e93eb0d219886cb3912f0802bce2acf3750c10b64298dd26bb6e1c973fee9d2edbf75b63113f9d5ca91a4f0f1af0bd91db65f12d1fc6bd98bfb6728494fb0d9d7c347ea6c2a52daac94d58280685ada5f96d58280695adade9ed582806e5adacf30eed44d9cc4de59d2554aeaa7f5de3ee609cca3becde08352c4ab004a4ee3badf8d4adeac1ae54e8c0925b40e46e9f105847a24b84ceaae6e6217200d19eb11f74805516186ed56ad51f30cb21bf0e53e2ac33a6e8ef43101f9029378baf65980834ee7f1e2f6cb6d91e0373cb4ff",
+                "body_sketch": "485d1611bdf34400359fadce1c2e9201d63c74fa16792c00629147818601e901955291a47e963d00e9c8927c16d84e02039ca6b0894817007adb42ddaba2d500ab0df267bafa70005d3171f60d213100828f7c6c0d0a0104bdcdd9b4d7dc93062869d5afb4feec0029d30cd59a988c017c60916f270fec01f52393bc4251290179594c66233a72052a8148731f45c201d99fbfab7b7d6700dbd497f47a3a0300102d0ae8d31e3b01d098125bccf8f600db222aa1f8663204cffae101ad824201e3643e39c7dcc10146a3f0a0b7bd7501fb6558282995650072acf22e173b1c013be76e29f3446100985c23687f232102c84c43bfefb7000077217bea1f1abe002257841866063800309bd27a89c8030089425f78ff528702b425ac0b26ad1604cefb76efb93f85052c04c3c4b571460127da102ad210a00091d78eb1faa970003285bfff792f2800570658a82c104f002cfa7d7639dc9b02ee58db7192e385004bdb48afbe069f01d5a9b0f7fbde28017d4f82d94e74e1018bb41553bce31a0052b2272acc4b3700370d8f128928e00897566ec6353950009fabf536bab68200c8c190cf2d7b1b05cd6ab8897de80b01f860a9625d191e010c7bad24ec7a410191aee8e46e9e440219ca16f66755fa00ad078ad148151f0011dca59b36a10d0183ab1a7533b17402e364ed2a81058801163652a8efdecd0144679c9ad5fd4801cf4ee11a7c346c004c09914681b48b0017dd4409e159130182068c56f12efc02d2223780621fa4040e024186048d9300816fb4aaa5df450033b479e4534af9048e6927649bcc4f0631ee0300d6a309004765764ab4f55f008ad8afea52879600d3f740e59a150f00c0bef1cb24a580015feeca71caed84027b941d749d40b203ed1fd13594b5360050a0547a625d01008a5356c37b11cc00075be7146587bc00159c7e4aa4fcd5023fbe2e8188bc0402e8ecb42148570702caceb15f8cd7060272887a128ba2f804c23e543d52c5130108a312209baf4e02e22a8a262cd980013d7ce503fd2014030ee99fe947e6e703fd50d8be4d74e205e2dc9dba943e560394d1ccbe078480016e193e08cab54f00070895ff27c3bb0310dcd723d5a93f00f98111f98c969000892ae6de25d8920026d7f714045fd900c7d60404138f22013a14400e54a41a02eb34d5d52d68c4015004a1274cc41500b4a9fb0ad289dc0469ebbcdf085c91025346d697f99345013a67347991cc1b00acf30f4ecba8b200560d980eb259b102356a56aaf47f4c004a6a3a2b16d55e00ed74e3943f8a02035bbd38844ad70400b0ec109b900bae0028fd08b828ca9b07107057f0505aaf011c1da5bcf9471d01f129150525cf83014275af30a7cc7d01ef3a82aad7e5a5006809d3abf5c4bc0373496f60f2b76502a449f4c2a49b920243ae480d32aed202",
+                "body_token_count": 190,
+                "class_context": "Main",
+                "cyclomatic_complexity": 2,
+                "dead_code_root_kinds": [
+                  "java.main_method"
+                ],
+                "end_line": 31,
+                "lang": "java",
+                "line_number": 13,
+                "name": "main",
+                "parameter_count": 1,
+                "parameter_types": [
+                  "String"
+                ]
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "Role",
+                "full_import_name": "import com.example.app.model.Role;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 3,
+                "name": "com.example.app.model.Role",
+                "source": "com.example.app.model.Role"
+              },
+              {
+                "alias": "User",
+                "full_import_name": "import com.example.app.model.User;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 4,
+                "name": "com.example.app.model.User",
+                "source": "com.example.app.model.User"
+              },
+              {
+                "alias": "GreetingService",
+                "full_import_name": "import com.example.app.service.GreetingService;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 5,
+                "name": "com.example.app.service.GreetingService",
+                "source": "com.example.app.service.GreetingService"
+              },
+              {
+                "alias": "GreetingServiceImpl",
+                "full_import_name": "import com.example.app.service.impl.GreetingServiceImpl;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 6,
+                "name": "com.example.app.service.impl.GreetingServiceImpl",
+                "source": "com.example.app.service.impl.GreetingServiceImpl"
+              },
+              {
+                "alias": "CollectionUtils",
+                "full_import_name": "import com.example.app.util.CollectionUtils;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 7,
+                "name": "com.example.app.util.CollectionUtils",
+                "source": "com.example.app.util.CollectionUtils"
+              },
+              {
+                "alias": "IOHelper",
+                "full_import_name": "import com.example.app.util.IOHelper;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 8,
+                "name": "com.example.app.util.IOHelper",
+                "source": "com.example.app.util.IOHelper"
+              },
+              {
+                "alias": "List",
+                "full_import_name": "import java.util.List;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 10,
+                "name": "java.util.List",
+                "source": "java.util.List"
+              }
+            ],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "java",
+            "package_name": "com.example.app",
+            "path": "{{REPO_ROOT}}/src/com/example/app/Main.java",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "src/com/example/app/Main.java",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/Main.java",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/Main.java"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:src/com/example/app/annotations/Logged.java",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "java",
+          "parsed_file_data": {
+            "annotations": [
+              {
+                "kind": "applied",
+                "lang": "java",
+                "line_number": 5,
+                "name": "Retention",
+                "target_kind": "annotation_type_declaration"
+              },
+              {
+                "kind": "applied",
+                "lang": "java",
+                "line_number": 6,
+                "name": "Target",
+                "target_kind": "annotation_type_declaration"
+              },
+              {
+                "end_line": 7,
+                "kind": "declaration",
+                "lang": "java",
+                "line_number": 7,
+                "name": "Logged"
+              }
+            ],
+            "classes": [],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "*",
+                "full_import_name": "import java.lang.annotation.*;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 3,
+                "name": "java.lang.annotation",
+                "source": "java.lang.annotation.*"
+              }
+            ],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "java",
+            "package_name": "com.example.app.annotations",
+            "path": "{{REPO_ROOT}}/src/com/example/app/annotations/Logged.java",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "src/com/example/app/annotations/Logged.java",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/annotations/Logged.java",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/annotations/Logged.java"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:src/com/example/app/misc/Outer.java",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "java",
+          "parsed_file_data": {
+            "annotations": [],
+            "classes": [
+              {
+                "end_line": 16,
+                "lang": "java",
+                "line_number": 3,
+                "name": "Outer"
+              },
+              {
+                "end_line": 15,
+                "lang": "java",
+                "line_number": 7,
+                "name": "Inner"
+              }
+            ],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 3,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "argument_count": 1,
+                "full_name": "Thread",
+                "lang": "java",
+                "line_number": 11,
+                "name": "Thread"
+              },
+              {
+                "argument_count": 0,
+                "full_name": "t.start",
+                "inferred_obj_type": "Thread",
+                "lang": "java",
+                "line_number": 12,
+                "name": "start"
+              }
+            ],
+            "functions": [
+              {
+                "class_context": "Outer",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "java.constructor"
+                ],
+                "end_line": 5,
+                "lang": "java",
+                "line_number": 5,
+                "name": "Outer",
+                "parameter_count": 1,
+                "parameter_types": [
+                  "String"
+                ]
+              },
+              {
+                "class_context": "Inner",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "java.constructor"
+                ],
+                "end_line": 9,
+                "lang": "java",
+                "line_number": 9,
+                "name": "Inner",
+                "parameter_count": 1,
+                "parameter_types": [
+                  "String"
+                ]
+              },
+              {
+                "class_context": "Inner",
+                "cyclomatic_complexity": 1,
+                "end_line": 14,
+                "lang": "java",
+                "line_number": 10,
+                "name": "combine",
+                "parameter_count": 0
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "java",
+            "package_name": "com.example.app.misc",
+            "path": "{{REPO_ROOT}}/src/com/example/app/misc/Outer.java",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": [
+              {
+                "end_line": 4,
+                "lang": "java",
+                "line_number": 4,
+                "name": "name"
+              },
+              {
+                "end_line": 8,
+                "lang": "java",
+                "line_number": 8,
+                "name": "name"
+              }
+            ]
+          },
+          "relative_path": "src/com/example/app/misc/Outer.java",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/misc/Outer.java",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/misc/Outer.java"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:src/com/example/app/model/Role.java",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "java",
+          "parsed_file_data": {
+            "annotations": [],
+            "classes": [],
+            "enums": [
+              {
+                "end_line": 3,
+                "lang": "java",
+                "line_number": 3,
+                "name": "Role"
+              }
+            ],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [],
+            "iac_relevant": false,
+            "imports": [],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "java",
+            "package_name": "com.example.app.model",
+            "path": "{{REPO_ROOT}}/src/com/example/app/model/Role.java",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "src/com/example/app/model/Role.java",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/model/Role.java",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/model/Role.java"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:src/com/example/app/model/User.java",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "java",
+          "parsed_file_data": {
+            "annotations": [],
+            "classes": [
+              {
+                "end_line": 13,
+                "lang": "java",
+                "line_number": 3,
+                "name": "User"
+              }
+            ],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 3,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "class_context": "User",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "java.constructor"
+                ],
+                "end_line": 10,
+                "lang": "java",
+                "line_number": 7,
+                "name": "User",
+                "parameter_count": 2,
+                "parameter_types": [
+                  "String",
+                  "Role"
+                ]
+              },
+              {
+                "class_context": "User",
+                "cyclomatic_complexity": 1,
+                "end_line": 11,
+                "lang": "java",
+                "line_number": 11,
+                "name": "getName",
+                "parameter_count": 0
+              },
+              {
+                "class_context": "User",
+                "cyclomatic_complexity": 1,
+                "end_line": 12,
+                "lang": "java",
+                "line_number": 12,
+                "name": "getRole",
+                "parameter_count": 0
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "java",
+            "package_name": "com.example.app.model",
+            "path": "{{REPO_ROOT}}/src/com/example/app/model/User.java",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": [
+              {
+                "end_line": 4,
+                "lang": "java",
+                "line_number": 4,
+                "name": "name"
+              },
+              {
+                "end_line": 5,
+                "lang": "java",
+                "line_number": 5,
+                "name": "role"
+              }
+            ]
+          },
+          "relative_path": "src/com/example/app/model/User.java",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/model/User.java",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/model/User.java"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:src/com/example/app/service/AbstractGreeter.java",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "java",
+          "parsed_file_data": {
+            "annotations": [
+              {
+                "kind": "applied",
+                "lang": "java",
+                "line_number": 7,
+                "name": "Logged",
+                "target_kind": "method_declaration"
+              }
+            ],
+            "classes": [
+              {
+                "end_line": 11,
+                "lang": "java",
+                "line_number": 6,
+                "name": "AbstractGreeter"
+              }
+            ],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "argument_count": 0,
+                "full_name": "u.getName",
+                "inferred_obj_type": "User",
+                "lang": "java",
+                "line_number": 9,
+                "name": "getName"
+              }
+            ],
+            "functions": [
+              {
+                "class_context": "AbstractGreeter",
+                "cyclomatic_complexity": 1,
+                "decorators": [
+                  "@Logged"
+                ],
+                "end_line": 10,
+                "lang": "java",
+                "line_number": 8,
+                "name": "base",
+                "parameter_count": 1,
+                "parameter_types": [
+                  "User"
+                ]
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "Logged",
+                "full_import_name": "import com.example.app.annotations.Logged;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 3,
+                "name": "com.example.app.annotations.Logged",
+                "source": "com.example.app.annotations.Logged"
+              },
+              {
+                "alias": "User",
+                "full_import_name": "import com.example.app.model.User;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 4,
+                "name": "com.example.app.model.User",
+                "source": "com.example.app.model.User"
+              }
+            ],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "java",
+            "package_name": "com.example.app.service",
+            "path": "{{REPO_ROOT}}/src/com/example/app/service/AbstractGreeter.java",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "src/com/example/app/service/AbstractGreeter.java",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/service/AbstractGreeter.java",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/service/AbstractGreeter.java"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:src/com/example/app/service/GreetingService.java",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "java",
+          "parsed_file_data": {
+            "annotations": [],
+            "classes": [],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 0,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 1
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "class_context": "GreetingService",
+                "cyclomatic_complexity": 1,
+                "end_line": 6,
+                "lang": "java",
+                "line_number": 6,
+                "name": "greet",
+                "parameter_count": 1,
+                "parameter_types": [
+                  "User"
+                ]
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "User",
+                "full_import_name": "import com.example.app.model.User;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 3,
+                "name": "com.example.app.model.User",
+                "source": "com.example.app.model.User"
+              }
+            ],
+            "interfaces": [
+              {
+                "end_line": 7,
+                "lang": "java",
+                "line_number": 5,
+                "name": "GreetingService"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "java",
+            "package_name": "com.example.app.service",
+            "path": "{{REPO_ROOT}}/src/com/example/app/service/GreetingService.java",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "src/com/example/app/service/GreetingService.java",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/service/GreetingService.java",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/service/GreetingService.java"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:src/com/example/app/service/impl/GreetingServiceImpl.java",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "java",
+          "parsed_file_data": {
+            "annotations": [
+              {
+                "kind": "applied",
+                "lang": "java",
+                "line_number": 8,
+                "name": "Override",
+                "target_kind": "method_declaration"
+              }
+            ],
+            "classes": [
+              {
+                "end_line": 12,
+                "implemented_interfaces": [
+                  "GreetingService"
+                ],
+                "lang": "java",
+                "line_number": 7,
+                "name": "GreetingServiceImpl"
+              }
+            ],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "argument_count": 1,
+                "argument_types": [
+                  "User"
+                ],
+                "class_context": "GreetingServiceImpl",
+                "full_name": "base",
+                "lang": "java",
+                "line_number": 10,
+                "name": "base"
+              },
+              {
+                "argument_count": 0,
+                "full_name": "user.getRole",
+                "inferred_obj_type": "User",
+                "lang": "java",
+                "line_number": 10,
+                "name": "getRole"
+              }
+            ],
+            "functions": [
+              {
+                "class_context": "GreetingServiceImpl",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "java.override_method"
+                ],
+                "decorators": [
+                  "@Override"
+                ],
+                "end_line": 11,
+                "lang": "java",
+                "line_number": 9,
+                "name": "greet",
+                "parameter_count": 1,
+                "parameter_types": [
+                  "User"
+                ]
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "User",
+                "full_import_name": "import com.example.app.model.User;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 3,
+                "name": "com.example.app.model.User",
+                "source": "com.example.app.model.User"
+              },
+              {
+                "alias": "AbstractGreeter",
+                "full_import_name": "import com.example.app.service.AbstractGreeter;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 4,
+                "name": "com.example.app.service.AbstractGreeter",
+                "source": "com.example.app.service.AbstractGreeter"
+              },
+              {
+                "alias": "GreetingService",
+                "full_import_name": "import com.example.app.service.GreetingService;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 5,
+                "name": "com.example.app.service.GreetingService",
+                "source": "com.example.app.service.GreetingService"
+              }
+            ],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "java",
+            "package_name": "com.example.app.service.impl",
+            "path": "{{REPO_ROOT}}/src/com/example/app/service/impl/GreetingServiceImpl.java",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "src/com/example/app/service/impl/GreetingServiceImpl.java",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/service/impl/GreetingServiceImpl.java",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/service/impl/GreetingServiceImpl.java"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:src/com/example/app/util/CollectionUtils.java",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "java",
+          "parsed_file_data": {
+            "annotations": [],
+            "classes": [
+              {
+                "end_line": 14,
+                "lang": "java",
+                "line_number": 5,
+                "name": "CollectionUtils"
+              }
+            ],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "argument_count": 1,
+                "full_name": "nums.stream().mapToInt",
+                "lang": "java",
+                "line_number": 9,
+                "name": "mapToInt"
+              },
+              {
+                "argument_count": 0,
+                "full_name": "nums.stream",
+                "inferred_obj_type": "Collection",
+                "lang": "java",
+                "line_number": 9,
+                "name": "stream"
+              },
+              {
+                "argument_count": 0,
+                "full_name": "nums.stream().mapToInt(n -> {\n            int v = n.intValue();\n            return v * v;\n        }).sum",
+                "lang": "java",
+                "line_number": 9,
+                "name": "sum"
+              },
+              {
+                "argument_count": 0,
+                "full_name": "n.intValue",
+                "lang": "java",
+                "line_number": 10,
+                "name": "intValue"
+              }
+            ],
+            "functions": [
+              {
+                "class_context": "CollectionUtils",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "java.constructor"
+                ],
+                "end_line": 6,
+                "lang": "java",
+                "line_number": 6,
+                "name": "CollectionUtils",
+                "parameter_count": 0
+              },
+              {
+                "class_context": "CollectionUtils",
+                "cyclomatic_complexity": 1,
+                "end_line": 13,
+                "lang": "java",
+                "line_number": 8,
+                "name": "sumOfSquares",
+                "parameter_count": 1,
+                "parameter_types": [
+                  "Collection"
+                ]
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "Collection",
+                "full_import_name": "import java.util.Collection;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 3,
+                "name": "java.util.Collection",
+                "source": "java.util.Collection"
+              }
+            ],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "java",
+            "package_name": "com.example.app.util",
+            "path": "{{REPO_ROOT}}/src/com/example/app/util/CollectionUtils.java",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "src/com/example/app/util/CollectionUtils.java",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/util/CollectionUtils.java",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/util/CollectionUtils.java"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:src/com/example/app/util/IOHelper.java",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "java",
+          "parsed_file_data": {
+            "annotations": [],
+            "classes": [
+              {
+                "end_line": 18,
+                "lang": "java",
+                "line_number": 7,
+                "name": "IOHelper"
+              }
+            ],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 1,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "argument_count": 1,
+                "full_name": "BufferedReader",
+                "lang": "java",
+                "line_number": 11,
+                "name": "BufferedReader"
+              },
+              {
+                "argument_count": 1,
+                "full_name": "FileReader",
+                "lang": "java",
+                "line_number": 11,
+                "name": "FileReader"
+              },
+              {
+                "argument_count": 0,
+                "full_name": "br.readLine",
+                "lang": "java",
+                "line_number": 12,
+                "name": "readLine"
+              },
+              {
+                "argument_count": 2,
+                "full_name": "RuntimeException",
+                "lang": "java",
+                "line_number": 15,
+                "name": "RuntimeException"
+              }
+            ],
+            "functions": [
+              {
+                "class_context": "IOHelper",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "java.constructor"
+                ],
+                "end_line": 8,
+                "lang": "java",
+                "line_number": 8,
+                "name": "IOHelper",
+                "parameter_count": 0
+              },
+              {
+                "body_fp_exact": "3963c10a24fa44a7f5247ce253e21bf28b66a98efdfe0725acd1446bde9d571c",
+                "body_fp_renamed": "b58ed556d23eeddf6f985aeccf9b5d8f07089a6b9d092b1c9cd9dc9ec124597d",
+                "body_shingles": "21564dee61e7a800128f70ed3984ab00e4dc56e64cc0770dd20eb63f2d027a10a025a0ebff9c591571563a973ef0a916493617f0986cde1ccf5d661f8e29e3212603b69cfb8b9d2efc62cdcb9e6e94478398341d4497094959f22d0816063b5243284331ccba6a535919e9d3b2d2f55cfa3f866a820d726181c88225c8639162efa95aaa90ed9464e1cf76ac1426e46ba5c788729c27896e4f3c4a16f9ac9b73582afd0228206375b3632b416052ad78a8a5140b718d4f7973eb92c61053447ccd8c427ea07ce282300a68d7bd81709163b4708f4ff0f895effdb4dda812779cc7cfb3d6a373709f4dc1caa339420ea08f79acd4973c9fa911ce11db77eab4a9eb5f1847494ccaaa5f7da17e97461eb14bd3a40e8593ceb80078dba74cc6a1bab37cd8f0c706cebc8994a3b2261fbdc63c119bc75a3d17d4e38c44577826b9dca1012cbc836952ddee99991c23b24ee2ed6e4780f2c06ce274216b38117829e347a8b812ae2018e68b02847a24b64cea99b86c9dedb2bcec978049c6a09c21ee26e667f3c3e1e2eed305b6c2795fe9ee61acbdabe32b11f1815e4acc66a150f40637617ba0f900fa99cbdb8e53e4a7fc",
+                "body_sketch": "33da60aad6bdd707e11e8e750de098004ee83aeb59ea2f0152fc00676cac8c058e6fe75333515408a62e60f5d411ab04a7e50040e23f96063be3d2b36d5d9d0120beae6973a9d60190b85ef60be225036e3eb954be1021020a676cb7a5791e03c81c916b12aa4601d52e8fb11ae3c700e62afcec58c68e05aeea67c3adae5d006dacf85cb79bea00b5f316585d25250033494acbbc8a6600361949f99e6090048dfe9264da8a31012ad97de1d9c13b04ab9791a0abedef004842646855b24d0575a0fcc5dafb7300616f8c213f3cc000eba8da4ec7d0b401a41d29f849caa20272878b47b9f3d400be170824f3ab0502ce8177e9c782f3036c0255df9e9bff00157d8fc4c0bab70d4e5d035487b6fe02d4f54fb72d7f8d061f131902aea3b40887aaad9dec8f3004f48aea6c14980407d7b1882fd7372900d2318eb8dadfb300d335f2861b263d0e05b41b133d90f10258f8e32658715f00aca4f72ab4936b00f03120d76785590722860b7dc30d910a875d9b10ea9604013dbc86f8959d35041d5c529f21cbb706f78f6c66286fd200cde5916a8e300a007e3cd81c3d85c90d5498bab03184f801fd42926d84b6ea0128fbd43a2dd90a0118869b89d9cda7037425428cc1e56201ae24ae2bee953901dc991d5076ff3b006c30b41b36112c008667d897fd35f905996043e62a6b5e0e78ac9a079f89620a4c9be3f508d3fe00627216e45658fe0236cba1fb25ec5a015742cb57e295a304f7af86a70327920934315e8688f6f002dcb0e12f0d6006054094775e6953df0879fb292398856202856d958195de2d0ce8180484905e2601a918bc73d821b404efa6623f026d3c08f15284fdbb9e9a055f2b8c08331b850147eb722b96e5100376a35293e0280801128964b2e6fd68092b3be42264dddc043630df914ed4ac0207d9084e398c6d013eb6677619ec6500b17ad73fa0540300463d3851e9af44038555a4f3265d8001ebef8249bc862e0512e098febbb25001197712f6ca214201b41a57f28c87ee01cedcb09fa28be300bad9ee9392ed0903263d2bf595557d03ca6bec09623446008e0af325bbb26905a05ed47e5acd160058a2de7e885e5506f3f5bfef54fe8301eb896faa2f8c17000282f01c6da44a0369e2a0adeb6a3d076233c5821b02db04cbaa47c2147c2800f7cb6499e213a402be4ee83eded2e9031b0b726be177b003be0acf4131008c000334841ca5b76a01dc909e9a98aaca020b2a9189fc665304028a491f7c180e00c9ab537ea619a803ab9eefe83bb35b0c5b9ecedffb9b1811fcfcb3f1f88bff13d24888f656e2d502eca21a1226616e0e0004cf575a34bc01d17d6867186bb4003c3a818709ade002a76850410c703c05aa300f5b54f5ae048ff3f0291c495900b5e5c5ac09d61805a4feeefe20ffec04246bf781f3ea4b05",
+                "body_token_count": 58,
+                "class_context": "IOHelper",
+                "cyclomatic_complexity": 3,
+                "end_line": 17,
+                "lang": "java",
+                "line_number": 10,
+                "name": "readFirstLine",
+                "parameter_count": 1,
+                "parameter_types": [
+                  "String"
+                ]
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "BufferedReader",
+                "full_import_name": "import java.io.BufferedReader;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 3,
+                "name": "java.io.BufferedReader",
+                "source": "java.io.BufferedReader"
+              },
+              {
+                "alias": "FileReader",
+                "full_import_name": "import java.io.FileReader;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 4,
+                "name": "java.io.FileReader",
+                "source": "java.io.FileReader"
+              },
+              {
+                "alias": "IOException",
+                "full_import_name": "import java.io.IOException;",
+                "import_type": "import",
+                "lang": "java",
+                "line_number": 5,
+                "name": "java.io.IOException",
+                "source": "java.io.IOException"
+              }
+            ],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "java",
+            "package_name": "com.example.app.util",
+            "path": "{{REPO_ROOT}}/src/com/example/app/util/IOHelper.java",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "src/com/example/app/util/IOHelper.java",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/util/IOHelper.java",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/util/IOHelper.java"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "09a239c3a34d3400af6646d23b98febb6105092955bd7557e7bb2a714eefcef5"
+}

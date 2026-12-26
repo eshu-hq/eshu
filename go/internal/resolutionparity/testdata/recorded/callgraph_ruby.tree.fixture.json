@@ -1,0 +1,128 @@
+{
+  "imports_map": {
+    "ApiController": [
+      "{{REPO_ROOT}}/main.rb"
+    ],
+    "build_scopes": [
+      "{{REPO_ROOT}}/main.rb"
+    ],
+    "caller": [
+      "{{REPO_ROOT}}/main.rb"
+    ]
+  },
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:main.rb",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "ruby",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 11,
+                "lang": "ruby",
+                "line_number": 1,
+                "name": "ApiController",
+                "qualified_name": "ApiController",
+                "type": "class"
+              }
+            ],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "args": [],
+                "class_context": "ApiController",
+                "context": "caller",
+                "context_type": "def",
+                "full_name": "build_scopes",
+                "inferred_obj_type": null,
+                "is_dependency": false,
+                "lang": "ruby",
+                "line_number": 3,
+                "name": "build_scopes"
+              }
+            ],
+            "functions": [
+              {
+                "args": [],
+                "class_context": "ApiController",
+                "context": "ApiController",
+                "context_type": "class",
+                "cyclomatic_complexity": 1,
+                "dead_code_root_kinds": [
+                  "ruby.rails_controller_action"
+                ],
+                "decorators": [],
+                "end_line": 4,
+                "lang": "ruby",
+                "line_number": 2,
+                "name": "caller",
+                "type": "instance"
+              },
+              {
+                "args": [],
+                "class_context": "ApiController",
+                "context": "ApiController",
+                "context_type": "class",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 10,
+                "lang": "ruby",
+                "line_number": 8,
+                "name": "build_scopes",
+                "type": "instance"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "ruby",
+            "module_inclusions": [],
+            "modules": [],
+            "path": "{{REPO_ROOT}}/main.rb",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": [
+              {
+                "context": "caller",
+                "context_type": "def",
+                "end_line": 3,
+                "lang": "ruby",
+                "line_number": 3,
+                "name": "value",
+                "type": "build_scopes"
+              }
+            ]
+          },
+          "relative_path": "main.rb",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/main.rb",
+        "stable_fact_key": "file:repository:r_fixture00:main.rb"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "f526d91068b2aaeea78d520c89c176d841935acce2f00ee136d13f50af9b5510"
+}

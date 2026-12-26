@@ -4,6 +4,7 @@
 package shape
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -81,8 +82,8 @@ func TestContentEntityBucketsMatchCollectorTwin(t *testing.T) {
 
 	canonical := parseBucketLabelSlice(t,
 		filepath.Join(root, "go/internal/content/shape/materialize_tables.go"), "contentEntityBuckets")
-	twin := parseBucketLabelSlice(t,
-		filepath.Join(root, "go/internal/collector/repo/git/snapshot_entity_buckets.go"), "snapshotEntityBuckets")
+	twin := loadSatelliteEntityBucketsContract(t,
+		filepath.Join(root, "go/internal/content/shape/testdata/satellite_entity_buckets.v1.json"))
 
 	if len(canonical) == 0 || len(twin) == 0 {
 		t.Fatalf("extracted %d canonical and %d twin entries; an empty side means the parser lost the "+
@@ -191,8 +192,8 @@ func TestBucketSyncDriftLedgerIsHonest(t *testing.T) {
 
 	canonical := parseBucketLabelSlice(t,
 		filepath.Join(root, "go/internal/content/shape/materialize_tables.go"), "contentEntityBuckets")
-	twin := parseBucketLabelSlice(t,
-		filepath.Join(root, "go/internal/collector/repo/git/snapshot_entity_buckets.go"), "snapshotEntityBuckets")
+	twin := loadSatelliteEntityBucketsContract(t,
+		filepath.Join(root, "go/internal/content/shape/testdata/satellite_entity_buckets.v1.json"))
 	projector := parseStringMapValues(t,
 		filepath.Join(root, "go/internal/projector/canonical/materialization.go"), "entityTypeLabelMap")
 
@@ -368,6 +369,44 @@ func stringLit(expr ast.Expr) (string, bool) {
 		return "", false
 	}
 	return value, true
+}
+
+// loadSatelliteEntityBucketsContract loads the pinned Git satellite
+// entity-bucket contract JSON (recorded from eshu-collector-git) and fails
+// closed on empty, blank, or duplicate entries.
+func loadSatelliteEntityBucketsContract(t *testing.T, path string) map[string]string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read satellite entity buckets contract %q: %v", path, err)
+	}
+	var doc struct {
+		SatelliteVersion string `json:"satellite_version"`
+		ProtocolVersion  string `json:"protocol_version"`
+		Buckets          []struct {
+			Bucket string `json:"bucket"`
+			Label  string `json:"label"`
+		} `json:"buckets"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("unmarshal satellite entity buckets contract %q: %v", path, err)
+	}
+	if doc.SatelliteVersion == "" || doc.ProtocolVersion == "" || len(doc.Buckets) == 0 {
+		t.Fatalf("satellite entity buckets contract %q is incomplete: version=%q protocol=%q count=%d",
+			path, doc.SatelliteVersion, doc.ProtocolVersion, len(doc.Buckets))
+	}
+	out := make(map[string]string, len(doc.Buckets))
+	for _, entry := range doc.Buckets {
+		if entry.Bucket == "" || entry.Label == "" {
+			t.Fatalf("satellite entity buckets contract %q has blank entry: %+v", path, entry)
+		}
+		if prior, dup := out[entry.Bucket]; dup {
+			t.Errorf("satellite entity buckets contract %q declares bucket %q twice (%q then %q)",
+				path, entry.Bucket, prior, entry.Label)
+		}
+		out[entry.Bucket] = entry.Label
+	}
+	return out
 }
 
 // sortedKeysOf returns a map's keys in a stable order.

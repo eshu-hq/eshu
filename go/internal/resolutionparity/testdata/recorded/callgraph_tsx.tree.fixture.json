@@ -1,0 +1,102 @@
+{
+  "imports_map": {
+    "caller": [
+      "{{REPO_ROOT}}/main.tsx"
+    ],
+    "helper": [
+      "{{REPO_ROOT}}/main.tsx"
+    ]
+  },
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:main.tsx",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "tsx",
+          "parsed_file_data": {
+            "classes": [],
+            "components": [],
+            "embedded_shell_commands": [],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": [
+                "react"
+              ],
+              "react": {
+                "boundary": "shared",
+                "component_exports": [],
+                "hooks_used": []
+              }
+            },
+            "function_calls": [
+              {
+                "call_kind": "function_call",
+                "full_name": "helper",
+                "lang": "tsx",
+                "line_number": 6,
+                "name": "helper"
+              }
+            ],
+            "functions": [
+              {
+                "decorators": [],
+                "end_line": 3,
+                "lang": "tsx",
+                "line_number": 1,
+                "name": "helper",
+                "parameter_count": 0,
+                "type_parameters": []
+              },
+              {
+                "decorators": [],
+                "end_line": 7,
+                "lang": "tsx",
+                "line_number": 5,
+                "name": "caller",
+                "parameter_count": 0,
+                "type_parameters": []
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "interfaces": [],
+            "is_dependency": false,
+            "js_parse_bounded": [],
+            "lang": "tsx",
+            "modules": null,
+            "path": "{{REPO_ROOT}}/main.tsx",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_aliases": [],
+            "variables": []
+          },
+          "relative_path": "main.tsx",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/main.tsx",
+        "stable_fact_key": "file:repository:r_fixture00:main.tsx"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "15b929ac22122345c894e723270af3fc4d6ac684bd7e5d8177779d35a014112e"
+}

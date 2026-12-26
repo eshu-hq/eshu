@@ -1,0 +1,31 @@
+{
+  "language": "maven",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "jvm_runtime_evidence": {
+      "ByteSize": 79,
+      "Digest": "f0b390b8c407da747f362e9767b3a0443ced3e70d76a6fd2298f90f4ba9a22d4",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "lang": "maven",
+    "package_manifest": {
+      "ecosystem": "maven",
+      "name": "com.acme:core-lib",
+      "raw_name": "com.acme:core-lib"
+    },
+    "path": "{{REPO_ROOT}}/pom.xml",
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "pom.xml",
+  "source_sha256": "f0b390b8c407da747f362e9767b3a0443ced3e70d76a6fd2298f90f4ba9a22d4"
+}

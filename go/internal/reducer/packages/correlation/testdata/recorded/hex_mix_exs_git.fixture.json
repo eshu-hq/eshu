@@ -1,0 +1,88 @@
+{
+  "language": "elixir",
+  "payload": {
+    "classes": [],
+    "elixir_runtime_evidence": {
+      "ByteSize": 129,
+      "Digest": "8e85c7ecef1975b120c769cbccbec33c6453b6c2878e99954f7b8a871432b393",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 22,
+      "no_body": 0
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "args": [],
+        "class_context": "Demo.MixProject",
+        "context": [
+          "Demo.MixProject",
+          "module",
+          1
+        ],
+        "context_type": "module",
+        "cyclomatic_complexity": 1,
+        "decorators": [],
+        "end_line": 8,
+        "is_dependency": false,
+        "lang": "elixir",
+        "line_number": 4,
+        "name": "deps",
+        "semantic_kind": "function",
+        "type": "defp",
+        "visibility": "private"
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [
+      {
+        "alias": null,
+        "full_import_name": "use Mix.Project",
+        "import_type": "use",
+        "is_dependency": false,
+        "lang": "elixir",
+        "line_number": 2,
+        "name": "Mix.Project"
+      }
+    ],
+    "is_dependency": false,
+    "lang": "elixir",
+    "modules": [
+      {
+        "end_line": 9,
+        "is_dependency": false,
+        "lang": "elixir",
+        "line_number": 1,
+        "module_kind": "module",
+        "name": "Demo.MixProject",
+        "type": "defmodule"
+      }
+    ],
+    "path": "{{REPO_ROOT}}/mix.exs",
+    "protocols": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "config_kind": "vcs_dependency",
+        "dependency_scope": "runtime",
+        "direct_dependency": true,
+        "lang": "elixir",
+        "line_number": 6,
+        "name": "cowboy",
+        "package_manager": "hex",
+        "section": "deps",
+        "value": "ninenines/cowboy"
+      }
+    ]
+  },
+  "schema_version": "1",
+  "source_file": "mix.exs",
+  "source_sha256": "8e85c7ecef1975b120c769cbccbec33c6453b6c2878e99954f7b8a871432b393"
+}

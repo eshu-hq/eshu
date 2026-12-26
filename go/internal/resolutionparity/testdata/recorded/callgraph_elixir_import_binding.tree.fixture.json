@@ -1,0 +1,261 @@
+{
+  "imports_map": {
+    "Context.Basic": [
+      "{{REPO_ROOT}}/lib/context_basic_decoy.ex"
+    ],
+    "Demo.Context.Basic": [
+      "{{REPO_ROOT}}/lib/context/basic.ex"
+    ],
+    "Demo.Worker": [
+      "{{REPO_ROOT}}/lib/worker.ex"
+    ],
+    "caller": [
+      "{{REPO_ROOT}}/lib/worker.ex"
+    ],
+    "greet": [
+      "{{REPO_ROOT}}/lib/context/basic.ex",
+      "{{REPO_ROOT}}/lib/context_basic_decoy.ex"
+    ]
+  },
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:lib/context/basic.ex",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "elixir",
+          "parsed_file_data": {
+            "classes": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "args": [],
+                "class_context": "Demo.Context.Basic",
+                "context": [
+                  "Demo.Context.Basic",
+                  "module",
+                  1
+                ],
+                "context_type": "module",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 2,
+                "name": "greet",
+                "semantic_kind": "function",
+                "type": "def",
+                "visibility": "public"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "elixir",
+            "modules": [
+              {
+                "end_line": 5,
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 1,
+                "module_kind": "module",
+                "name": "Demo.Context.Basic",
+                "type": "defmodule"
+              }
+            ],
+            "path": "{{REPO_ROOT}}/lib/context/basic.ex",
+            "protocols": [],
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "lib/context/basic.ex",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/lib/context/basic.ex",
+        "stable_fact_key": "file:repository:r_fixture00:lib/context/basic.ex"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:lib/context_basic_decoy.ex",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "elixir",
+          "parsed_file_data": {
+            "classes": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "args": [],
+                "class_context": "Context.Basic",
+                "context": [
+                  "Context.Basic",
+                  "module",
+                  1
+                ],
+                "context_type": "module",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 2,
+                "name": "greet",
+                "semantic_kind": "function",
+                "type": "def",
+                "visibility": "public"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "elixir",
+            "modules": [
+              {
+                "end_line": 5,
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 1,
+                "module_kind": "module",
+                "name": "Context.Basic",
+                "type": "defmodule"
+              }
+            ],
+            "path": "{{REPO_ROOT}}/lib/context_basic_decoy.ex",
+            "protocols": [],
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "lib/context_basic_decoy.ex",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/lib/context_basic_decoy.ex",
+        "stable_fact_key": "file:repository:r_fixture00:lib/context_basic_decoy.ex"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:lib/worker.ex",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "elixir",
+          "parsed_file_data": {
+            "classes": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [
+              {
+                "args": [],
+                "class_context": "Demo.Worker",
+                "context": [
+                  "caller",
+                  "function",
+                  4
+                ],
+                "full_name": "Context.Basic.greet",
+                "inferred_obj_type": "Context.Basic",
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 5,
+                "name": "greet"
+              }
+            ],
+            "functions": [
+              {
+                "args": [],
+                "class_context": "Demo.Worker",
+                "context": [
+                  "Demo.Worker",
+                  "module",
+                  1
+                ],
+                "context_type": "module",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 6,
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 4,
+                "name": "caller",
+                "semantic_kind": "function",
+                "type": "def",
+                "visibility": "public"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "Context",
+                "full_import_name": "alias Demo.Context",
+                "import_type": "alias",
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 2,
+                "name": "Demo.Context"
+              }
+            ],
+            "is_dependency": false,
+            "lang": "elixir",
+            "modules": [
+              {
+                "end_line": 7,
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 1,
+                "module_kind": "module",
+                "name": "Demo.Worker",
+                "type": "defmodule"
+              }
+            ],
+            "path": "{{REPO_ROOT}}/lib/worker.ex",
+            "protocols": [],
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "lib/worker.ex",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/lib/worker.ex",
+        "stable_fact_key": "file:repository:r_fixture00:lib/worker.ex"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "16b9217eb7ab149709e1f989fcfa638199f1345c24db53eaf1240b512c642b87"
+}

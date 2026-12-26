@@ -1,0 +1,40 @@
+{
+  "language": "go",
+  "payload": {
+    "classes": [],
+    "embedded_shell_commands": [],
+    "embedded_sql_queries": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 9,
+      "no_body": 0
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "cyclomatic_complexity": 1,
+        "decorators": [],
+        "end_line": 5,
+        "lang": "go",
+        "line_number": 3,
+        "name": "Straight",
+        "parameter_count": 1,
+        "return_type": "int"
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "interfaces": [],
+    "is_dependency": false,
+    "lang": "go",
+    "path": "{{REPO_ROOT}}/straight.go",
+    "repo_path": "{{REPO_ROOT}}",
+    "structs": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "straight.go",
+  "source_sha256": "c6fb3eb2795eb30d456d2701f4f833c06ca000ab04556e265c4514b3a13a0feb"
+}

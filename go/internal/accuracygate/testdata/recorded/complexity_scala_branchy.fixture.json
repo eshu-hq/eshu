@@ -1,0 +1,46 @@
+{
+  "language": "scala",
+  "payload": {
+    "classes": [
+      {
+        "end_line": 6,
+        "lang": "scala",
+        "line_number": 1,
+        "name": "B"
+      }
+    ],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 14,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "class_context": "B",
+        "cyclomatic_complexity": 3,
+        "decorators": [],
+        "end_line": 5,
+        "lang": "scala",
+        "line_number": 2,
+        "name": "branchy"
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "scala",
+    "path": "{{REPO_ROOT}}/Branchy.scala",
+    "repo_path": "{{REPO_ROOT}}",
+    "traits": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "Branchy.scala",
+  "source_sha256": "34a7dc5b836ebc6b43317890b0ef914ba014ae07613c6d3c53deadc3ae419d42"
+}

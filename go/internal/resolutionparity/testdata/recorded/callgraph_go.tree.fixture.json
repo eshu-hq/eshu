@@ -1,0 +1,88 @@
+{
+  "imports_map": {
+    "caller": [
+      "{{REPO_ROOT}}/main.go"
+    ],
+    "helper": [
+      "{{REPO_ROOT}}/main.go"
+    ]
+  },
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:main.go",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "go",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "embedded_sql_queries": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [
+              {
+                "full_name": "helper",
+                "lang": "go",
+                "line_number": 6,
+                "name": "helper"
+              }
+            ],
+            "functions": [
+              {
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 3,
+                "lang": "go",
+                "line_number": 3,
+                "name": "helper",
+                "parameter_count": 0
+              },
+              {
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 7,
+                "lang": "go",
+                "line_number": 5,
+                "name": "caller",
+                "parameter_count": 0
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "go",
+            "path": "{{REPO_ROOT}}/main.go",
+            "repo_path": "{{REPO_ROOT}}",
+            "structs": [],
+            "variables": []
+          },
+          "relative_path": "main.go",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/main.go",
+        "stable_fact_key": "file:repository:r_fixture00:main.go"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "2e99a869ac3ee85018a05aec993ca36a67ecc82fa8078306e15a651f86902027"
+}

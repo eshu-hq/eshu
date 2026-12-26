@@ -1,0 +1,90 @@
+{
+  "imports_map": {
+    "caller": [
+      "{{REPO_ROOT}}/main.c"
+    ],
+    "helper": [
+      "{{REPO_ROOT}}/main.c"
+    ]
+  },
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:main.c",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "c",
+          "parsed_file_data": {
+            "classes": [],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "helper",
+                "lang": "c",
+                "line_number": 3,
+                "name": "helper"
+              }
+            ],
+            "functions": [
+              {
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 1,
+                "lang": "c",
+                "line_number": 1,
+                "name": "helper"
+              },
+              {
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "lang": "c",
+                "line_number": 2,
+                "name": "caller"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "c",
+            "macros": [],
+            "path": "{{REPO_ROOT}}/main.c",
+            "repo_path": "{{REPO_ROOT}}",
+            "structs": [],
+            "typedefs": [],
+            "unions": [],
+            "variables": []
+          },
+          "relative_path": "main.c",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/main.c",
+        "stable_fact_key": "file:repository:r_fixture00:main.c"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "a8c291ecb188bcdfbe99c7b708db7513c392e6e7cb205f73b5c76ce22cd58cf1"
+}

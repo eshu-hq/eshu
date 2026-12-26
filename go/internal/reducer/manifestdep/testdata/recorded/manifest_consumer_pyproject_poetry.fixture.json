@@ -1,0 +1,49 @@
+{
+  "language": "python_toml",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "python_toml",
+    "module_inclusions": [],
+    "modules": [],
+    "package_manifest": {
+      "ecosystem": "pypi",
+      "name": "acme-worker",
+      "raw_name": "acme-worker"
+    },
+    "path": "{{REPO_ROOT}}/pyproject.toml",
+    "python_runtime_evidence": {
+      "ByteSize": 106,
+      "Digest": "4be7c21298002c1c4b3b2342e8dc7916c68881ac506a1a874ae0d042ff5d764c",
+      "Rejected": 0,
+      "State": "parsed_values",
+      "TokenCount": 0,
+      "Values": [
+        {
+          "Line": 6,
+          "SourceKind": "poetry_python",
+          "Value": "^3.12"
+        }
+      ]
+    },
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "config_kind": "dependency",
+        "lang": "python_toml",
+        "line_number": 1,
+        "name": "acme-poetry-sdk",
+        "package_manager": "pypi",
+        "section": "tool.poetry.dependencies",
+        "value": "^0.5"
+      }
+    ]
+  },
+  "schema_version": "1",
+  "source_file": "pyproject.toml",
+  "source_sha256": "4be7c21298002c1c4b3b2342e8dc7916c68881ac506a1a874ae0d042ff5d764c"
+}

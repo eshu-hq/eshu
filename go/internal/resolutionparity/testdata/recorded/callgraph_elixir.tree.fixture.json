@@ -1,0 +1,142 @@
+{
+  "imports_map": {
+    "Demo.Basic": [
+      "{{REPO_ROOT}}/sample.ex"
+    ],
+    "Demo.Worker": [
+      "{{REPO_ROOT}}/sample.ex"
+    ],
+    "caller": [
+      "{{REPO_ROOT}}/sample.ex"
+    ],
+    "greet": [
+      "{{REPO_ROOT}}/sample.ex"
+    ]
+  },
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:sample.ex",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "elixir",
+          "parsed_file_data": {
+            "classes": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [
+              {
+                "args": [],
+                "class_context": "Demo.Worker",
+                "context": [
+                  "caller",
+                  "function",
+                  8
+                ],
+                "full_name": "Demo.Basic.greet",
+                "inferred_obj_type": "Demo.Basic",
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 9,
+                "name": "greet"
+              }
+            ],
+            "functions": [
+              {
+                "args": [],
+                "class_context": "Demo.Basic",
+                "context": [
+                  "Demo.Basic",
+                  "module",
+                  1
+                ],
+                "context_type": "module",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 2,
+                "name": "greet",
+                "semantic_kind": "function",
+                "type": "def",
+                "visibility": "public"
+              },
+              {
+                "args": [],
+                "class_context": "Demo.Worker",
+                "context": [
+                  "Demo.Worker",
+                  "module",
+                  7
+                ],
+                "context_type": "module",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 10,
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 8,
+                "name": "caller",
+                "semantic_kind": "function",
+                "type": "def",
+                "visibility": "public"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "elixir",
+            "modules": [
+              {
+                "end_line": 5,
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 1,
+                "module_kind": "module",
+                "name": "Demo.Basic",
+                "type": "defmodule"
+              },
+              {
+                "end_line": 11,
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 7,
+                "module_kind": "module",
+                "name": "Demo.Worker",
+                "type": "defmodule"
+              }
+            ],
+            "path": "{{REPO_ROOT}}/sample.ex",
+            "protocols": [],
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "sample.ex",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/sample.ex",
+        "stable_fact_key": "file:repository:r_fixture00:sample.ex"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "c8089261577393bd91154efb5a56e6251c8f7bbbe05966580546370cdcec59b0"
+}

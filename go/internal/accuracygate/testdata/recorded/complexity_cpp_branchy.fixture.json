@@ -1,0 +1,50 @@
+{
+  "language": "cpp",
+  "payload": {
+    "classes": [],
+    "enums": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 25,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "cyclomatic_complexity": 4,
+        "decorators": [],
+        "end_line": 5,
+        "lang": "cpp",
+        "line_number": 1,
+        "name": "branchy"
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "cpp",
+    "macros": [],
+    "path": "{{REPO_ROOT}}/branchy.cpp",
+    "repo_path": "{{REPO_ROOT}}",
+    "structs": [],
+    "typedefs": [
+      {
+        "end_line": 3,
+        "lang": "cpp",
+        "line_number": 3,
+        "name": "i",
+        "type": "int"
+      }
+    ],
+    "unions": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "branchy.cpp",
+  "source_sha256": "886d53ff7d2162863b5b09e4f68f688c54c362f3e8b9dbadc6a3c9eacd46023f"
+}

@@ -1,0 +1,50 @@
+{
+  "language": "c_sharp",
+  "payload": {
+    "classes": [
+      {
+        "end_line": 3,
+        "lang": "c_sharp",
+        "line_number": 1,
+        "name": "Straight"
+      }
+    ],
+    "enums": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 9,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "class_context": "Straight",
+        "cyclomatic_complexity": 1,
+        "decorators": [],
+        "end_line": 2,
+        "lang": "c_sharp",
+        "line_number": 2,
+        "name": "Straight"
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "interfaces": [],
+    "is_dependency": false,
+    "lang": "c_sharp",
+    "path": "{{REPO_ROOT}}/Straight.cs",
+    "properties": [],
+    "records": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "structs": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "Straight.cs",
+  "source_sha256": "765e43dabc501e9904e35377b0b2c915da2d268c8c4b84106b4dbcaeabd8d111"
+}

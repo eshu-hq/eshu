@@ -1,0 +1,96 @@
+{
+  "imports_map": {
+    "Worker": [
+      "{{REPO_ROOT}}/Worker.kt"
+    ],
+    "caller": [
+      "{{REPO_ROOT}}/Worker.kt"
+    ],
+    "helper": [
+      "{{REPO_ROOT}}/Worker.kt"
+    ]
+  },
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:Worker.kt",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "kotlin",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 6,
+                "lang": "kotlin",
+                "line_number": 3,
+                "name": "Worker"
+              }
+            ],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [
+              {
+                "class_context": "Worker",
+                "full_name": "this.helper",
+                "lang": "kotlin",
+                "line_number": 5,
+                "name": "helper"
+              }
+            ],
+            "functions": [
+              {
+                "class_context": "Worker",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "lang": "kotlin",
+                "line_number": 4,
+                "name": "helper"
+              },
+              {
+                "class_context": "Worker",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 5,
+                "lang": "kotlin",
+                "line_number": 5,
+                "name": "caller"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "kotlin",
+            "path": "{{REPO_ROOT}}/Worker.kt",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "Worker.kt",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/Worker.kt",
+        "stable_fact_key": "file:repository:r_fixture00:Worker.kt"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "8bb5ca958241ad8ea6b0c32a4b72dadfab0c8266c2203b65704e93f64d3aba45"
+}

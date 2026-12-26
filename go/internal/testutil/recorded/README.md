@@ -1,0 +1,41 @@
+# testutil/recorded
+
+## Purpose
+
+Pure-Go loader and SHA-256 source-drift verifier for canonical JSON parser
+fixtures recorded by `eshu-collector-git-satellite record -file` and
+`record -tree`. Keeps core unit and accuracy-gate tests decoupled from
+CGO/tree-sitter parser packages while guaranteeing that any drift in inline
+test sources or checked-in corpus fixtures fails loudly. See `doc.go` for the
+godoc contract.
+
+## Ownership boundary
+
+Test helpers only, no production behavior. Depends only on the Go standard
+library. No production file may import this package.
+
+## Exported surface
+
+- `FileFixture` — wire shape written by `eshu-collector-git-satellite record -file`.
+- `TreeFixture`, `TreeScope`, `TreeFact` — wire shape written by
+  `eshu-collector-git-satellite record -tree`, with optional `ImportsMap`
+  recorded from `collect -sdk-stdio` for cross-file import-binding suites.
+- `LoadFile(t, fixturePath, source)` — loads a recorded single-file fixture,
+  verifies `sha256(source) == SourceSHA256`, and returns the decoded `FileFixture`.
+- `LoadFileFromSource(t, fixturePath, sourcePath)` — reads `sourcePath` from
+  disk and delegates to `LoadFile`.
+- `LoadTree(t, fixturePath, sourceFiles, repoRoot)` — loads a recorded tree
+  fixture, verifies canonical `path\x00body\x00` SHA-256 over `sourceFiles`,
+  rehydrates `{{REPO_ROOT}}` to `repoRoot`, and returns `TreeFixture`.
+- `LoadTreeFromDir(t, fixturePath, dirPath, requiredExts, repoRoot)` — verifies
+  every file under `dirPath` matching `requiredExts` is recorded, verifies the
+  canonical tree SHA-256 over the recorded files on disk, rehydrates
+  `{{REPO_ROOT}}`, and returns `TreeFixture`.
+- `NormalizeGoTypes(v)` — recursively converts JSON-decoded slices and integral
+  numbers (`[]any` of maps to `[]map[string]any`, `[]any` of strings to
+  `[]string`, integral `float64` to `int`) for test helpers that assert
+  in-memory Go slice types.
+
+## Telemetry
+
+None. Test helpers emit no signals.

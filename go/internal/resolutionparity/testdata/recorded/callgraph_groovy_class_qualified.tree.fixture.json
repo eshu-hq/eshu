@@ -1,0 +1,174 @@
+{
+  "language": "git",
+  "schema_version": "1",
+  "scope": {
+    "collector_kind": "git",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:src/org/example/DeployHelper.groovy",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "groovy",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 4,
+                "line_number": 1,
+                "name": "DeployHelper"
+              }
+            ],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "class_context": "DeployHelper",
+                "cyclomatic_complexity": 1,
+                "end_line": 3,
+                "line_number": 2,
+                "name": "deployApp"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "groovy",
+            "module_inclusions": [],
+            "modules": [],
+            "path": "{{REPO_ROOT}}/src/org/example/DeployHelper.groovy",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "src/org/example/DeployHelper.groovy",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/src/org/example/DeployHelper.groovy",
+        "stable_fact_key": "file:repository:r_fixture00:src/org/example/DeployHelper.groovy"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:src/org/example/OtherHelper.groovy",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "groovy",
+          "parsed_file_data": {
+            "classes": [
+              {
+                "end_line": 4,
+                "line_number": 1,
+                "name": "OtherHelper"
+              }
+            ],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "class_context": "OtherHelper",
+                "cyclomatic_complexity": 1,
+                "end_line": 3,
+                "line_number": 2,
+                "name": "deployApp"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "groovy",
+            "module_inclusions": [],
+            "modules": [],
+            "path": "{{REPO_ROOT}}/src/org/example/OtherHelper.groovy",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "src/org/example/OtherHelper.groovy",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/src/org/example/OtherHelper.groovy",
+        "stable_fact_key": "file:repository:r_fixture00:src/org/example/OtherHelper.groovy"
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "payload": {
+          "graph_id": "repository:r_fixture00:vars/deployPipeline.groovy",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "groovy",
+          "parsed_file_data": {
+            "ansible_playbook_hints": [],
+            "classes": [],
+            "entry_points": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [
+              {
+                "full_name": "DeployHelper.deployApp",
+                "inferred_obj_type": "DeployHelper",
+                "lang": "groovy",
+                "line_number": 2,
+                "name": "deployApp"
+              }
+            ],
+            "functions": [
+              {
+                "cyclomatic_complexity": 1,
+                "end_line": 3,
+                "line_number": 1,
+                "name": "caller"
+              }
+            ],
+            "has_pre_deploy": false,
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "groovy",
+            "module_inclusions": [],
+            "modules": [],
+            "path": "{{REPO_ROOT}}/vars/deployPipeline.groovy",
+            "pipeline_calls": [],
+            "repo_path": "{{REPO_ROOT}}",
+            "shared_libraries": [],
+            "shell_commands": [],
+            "use_configd": null,
+            "variables": []
+          },
+          "relative_path": "vars/deployPipeline.groovy",
+          "repo_id": "repository:r_fixture00"
+        },
+        "source_confidence": "observed",
+        "source_uri": "{{REPO_ROOT}}/vars/deployPipeline.groovy",
+        "stable_fact_key": "file:repository:r_fixture00:vars/deployPipeline.groovy"
+      }
+    ],
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "scope_id": "parserfixture:local",
+    "scope_kind": "repository",
+    "source_system": "git"
+  },
+  "source_sha256": "0bef36e86bcca303ef5ad5f87126bf44fa2e110b3b088892887e60f9a0847015"
+}

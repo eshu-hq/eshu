@@ -1,0 +1,51 @@
+{
+  "language": "java",
+  "payload": {
+    "annotations": [],
+    "classes": [
+      {
+        "end_line": 3,
+        "lang": "java",
+        "line_number": 1,
+        "name": "Straight"
+      }
+    ],
+    "enums": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 6,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "class_context": "Straight",
+        "cyclomatic_complexity": 1,
+        "end_line": 2,
+        "lang": "java",
+        "line_number": 2,
+        "name": "straight",
+        "parameter_count": 1,
+        "parameter_types": [
+          "int"
+        ]
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "interfaces": [],
+    "is_dependency": false,
+    "lang": "java",
+    "path": "{{REPO_ROOT}}/Straight.java",
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "Straight.java",
+  "source_sha256": "5bc617def7053a2c9c5823884344eff68e0519032498acb8b0f7cb7792560f39"
+}

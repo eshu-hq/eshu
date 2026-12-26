@@ -1,0 +1,61 @@
+{
+  "language": "maven",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "jvm_runtime_evidence": {
+      "ByteSize": 537,
+      "Digest": "4572300e4db54c5543862274bfc2e7fb4a5da77e7bdff75416a8a4f604689c76",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "lang": "maven",
+    "package_manifest": {
+      "ecosystem": "maven",
+      "name": "com.acme:parent-pom",
+      "raw_name": "com.acme:parent-pom"
+    },
+    "path": "{{REPO_ROOT}}/pom.xml",
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "config_kind": "dependency",
+        "dependency_optional": false,
+        "dependency_path_kind": "manifest",
+        "dependency_resolution_state": "resolved",
+        "dependency_scope": "compile",
+        "direct_dependency": true,
+        "lang": "maven",
+        "line_number": 1,
+        "name": "com.acme:core-lib",
+        "package_manager": "maven",
+        "section": "dependencyManagement",
+        "value": "1.2.3"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_optional": false,
+        "dependency_path_kind": "manifest",
+        "dependency_resolution_state": "resolved",
+        "dependency_scope": "import",
+        "dependency_type": "pom",
+        "direct_dependency": true,
+        "lang": "maven",
+        "line_number": 2,
+        "name": "com.acme:platform-bom",
+        "package_manager": "maven",
+        "section": "dependencyManagement:import",
+        "value": "2.0.0"
+      }
+    ]
+  },
+  "schema_version": "1",
+  "source_file": "pom.xml",
+  "source_sha256": "4572300e4db54c5543862274bfc2e7fb4a5da77e7bdff75416a8a4f604689c76"
+}
