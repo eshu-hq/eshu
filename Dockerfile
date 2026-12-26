@@ -23,7 +23,7 @@ ARG ESHU_VERSION=dev
 # SOURCE_DATE_EPOCH. Unset must stay unset.
 ARG SOURCE_DATE_EPOCH
 
-# git for go mod download; all 12 core binaries and mock targets compile pure-Go
+# git for module fetches; all 12 core binaries and mock targets compile pure-Go
 # with CGO_ENABLED=0 (tree-sitter/CGO parsing lives in collector-git-satellite).
 RUN apk add --no-cache git
 

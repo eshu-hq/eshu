@@ -118,6 +118,30 @@ func TestGitHostSatelliteHelperProcess(t *testing.T) {
 					"preparse_drop_reason": "content_read_failed",
 				},
 			}, nil
+		case "emit-one-then-sleep":
+			_ = emitter.EmitFact(sdkcollector.Fact{
+				Kind:             "repository",
+				SchemaVersion:    "1.0.0",
+				StableKey:        "repository:r_test",
+				SourceConfidence: sdkcollector.SourceConfidenceObserved,
+				ObservedAt:       now,
+				SourceRef: sdkcollector.SourceRef{
+					SourceSystem: req.Claim.SourceSystem,
+					ScopeID:      req.Claim.Scope.ID,
+					GenerationID: req.Claim.GenerationID,
+					FactKey:      "repository:r_test",
+					URI:          "git://repository-r_test",
+					RecordID:     "repository:r_test",
+				},
+				Payload: map[string]any{"repo_id": "repository:r_test"},
+			})
+			time.Sleep(30 * time.Second)
+			return stream.Terminal{
+				ProtocolVersion: sdkcollector.ProtocolVersionV1Alpha4,
+				State:           sdkcollector.ResultComplete,
+				Claim:           req.Claim,
+				Generation:      sdkcollector.Generation{ID: req.Claim.GenerationID, ObservedAt: now},
+			}, nil
 		case "sibling-abort":
 			displayName, _ := req.Config["display_name"].(string)
 			if displayName == "slow" {
@@ -332,5 +356,46 @@ func TestGitSourceSiblingFailureAbortsSlowSatellitePromptly(t *testing.T) {
 	}
 	if elapsed > 5*time.Second {
 		t.Fatalf("Next() took %v after sibling failure; slow sibling was not aborted promptly", elapsed)
+	}
+}
+
+func TestGitSourceFactStreamErrCancelsHandedOffRepoContext(t *testing.T) {
+	t.Parallel()
+
+	repoDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(repoDir, "main.go"), []byte("package main\n"), 0o600); err != nil {
+		t.Fatalf("write main.go: %v", err)
+	}
+
+	source := &GitSource{
+		Component: "collector-git",
+		Selector: staticSelector{
+			batch: SelectionBatch{
+				ObservedAt: time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC),
+				Repositories: []SelectedRepository{
+					{RepoPath: repoDir, DisplayName: "mid-stream"},
+				},
+			},
+		},
+		Satellite: gitsatellite.Client{
+			BinaryPath: buildGitHostStubSatellite(t, "emit-one-then-sleep"),
+		},
+		SnapshotWorkers: 1,
+	}
+
+	gen, ok, err := source.Next(context.Background())
+	if err != nil || !ok {
+		t.Fatalf("Next() = (ok=%v, err=%v), want (true, nil)", ok, err)
+	}
+	if _, gotFact := <-gen.Facts; !gotFact {
+		t.Fatal("expected initial streamed fact before mid-stream cancel")
+	}
+
+	start := time.Now()
+	_ = gen.FactStreamErr()
+	for range gen.Facts {
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("FactStreamErr() did not cancel handed-off satellite promptly: waited %v", elapsed)
 	}
 }

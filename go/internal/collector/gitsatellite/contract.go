@@ -4,6 +4,8 @@
 package gitsatellite
 
 import (
+	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -28,13 +30,21 @@ const (
 	maxStderrCaptureBytes = 16 << 10
 )
 
-// ResolveBinaryPath resolves the satellite binary path from getenv, falling
-// back to DefaultBinaryPath when unset or blank.
+// ResolveBinaryPath resolves the satellite binary path from getenv. When
+// unset or blank, it prefers DefaultBinaryPath if present on disk, then falls
+// back to PATH lookup for eshu-collector-git-satellite, and finally returns
+// DefaultBinaryPath so readiness fails closed with the canonical installed path.
 func ResolveBinaryPath(getenv func(string) string) string {
 	if getenv != nil {
 		if configured := strings.TrimSpace(getenv(BinaryEnv)); configured != "" {
 			return configured
 		}
+	}
+	if _, err := os.Stat(DefaultBinaryPath); err == nil {
+		return DefaultBinaryPath
+	}
+	if found, err := exec.LookPath("eshu-collector-git-satellite"); err == nil && strings.TrimSpace(found) != "" {
+		return found
 	}
 	return DefaultBinaryPath
 }
