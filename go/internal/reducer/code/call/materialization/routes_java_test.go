@@ -8,10 +8,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -45,13 +45,12 @@ type recordedSingleFileFixture struct {
 // root shared with the Java route fixture suite.
 func javaRouteFixtureRepoRoot(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
+	// go test executes with cwd = <repoRoot>/go/internal/reducer/code/call/materialization.
+	root, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "..", "..", "tests", "fixtures", "ecosystems", "java_comprehensive"))
+	if err != nil {
+		t.Fatalf("resolve java_comprehensive fixture root: %v", err)
 	}
-	// This file lives at <repoRoot>/go/internal/reducer/code/call/materialization/.
-	repoRoot := filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "..", "..", "..")
-	return filepath.Join(repoRoot, "tests", "fixtures", "ecosystems", "java_comprehensive")
+	return root
 }
 
 // parseJavaRouteFixtureFile loads the satellite-recorded payload for one
@@ -63,18 +62,18 @@ func parseJavaRouteFixtureFile(t *testing.T, relPath string) (map[string]any, st
 	t.Helper()
 	repoRoot := javaRouteFixtureRepoRoot(t)
 	sourcePath := filepath.Join(repoRoot, relPath)
-	fixturePath := filepath.Join("testdata", "recorded", filepath.Base(relPath)+".json")
-	payload, err := loadRecordedJavaRouteFixture(repoRoot, sourcePath, fixturePath, os.Getenv("ESHU_UPDATE_RECORDED_FIXTURES") == "1")
+	fixtureName := filepath.Base(relPath) + ".json"
+	payload, err := loadRecordedJavaRouteFixture(repoRoot, relPath, "testdata/recorded", fixtureName, os.Getenv("ESHU_UPDATE_RECORDED_FIXTURES") == "1")
 	if err != nil {
 		t.Fatalf("loadRecordedJavaRouteFixture(%q) error = %v", relPath, err)
 	}
 	return payload, reducerTestRelativePath(t, repoRoot, sourcePath)
 }
 
-func loadRecordedJavaRouteFixture(repoRoot, sourcePath, fixturePath string, allowUpdate bool) (map[string]any, error) {
-	sourceBytes, err := os.ReadFile(sourcePath)
+func loadRecordedJavaRouteFixture(repoRoot, relSourcePath, fixtureDir, fixtureName string, allowUpdate bool) (map[string]any, error) {
+	sourceBytes, err := fs.ReadFile(os.DirFS(repoRoot), filepath.ToSlash(relSourcePath))
 	if err != nil {
-		return nil, fmt.Errorf("read source %q: %w", sourcePath, err)
+		return nil, fmt.Errorf("read source %q under %q: %w", relSourcePath, repoRoot, err)
 	}
 	sum := sha256.Sum256(sourceBytes)
 	wantSHA := hex.EncodeToString(sum[:])
@@ -84,9 +83,11 @@ func loadRecordedJavaRouteFixture(repoRoot, sourcePath, fixturePath string, allo
 		if binary == "" {
 			return nil, fmt.Errorf("ESHU_UPDATE_RECORDED_FIXTURES=1 requires ESHU_COLLECTOR_GIT_SATELLITE_BINARY")
 		}
-		if err := os.MkdirAll(filepath.Dir(fixturePath), 0o755); err != nil {
-			return nil, fmt.Errorf("mkdir %q: %w", filepath.Dir(fixturePath), err)
+		if err := os.MkdirAll(fixtureDir, 0o755); err != nil {
+			return nil, fmt.Errorf("mkdir %q: %w", fixtureDir, err)
 		}
+		sourcePath := filepath.Join(repoRoot, filepath.FromSlash(relSourcePath))
+		fixturePath := filepath.Join(fixtureDir, fixtureName)
 		// #nosec G204 -- explicit test fixture regeneration via operator-provided satellite binary path
 		cmd := exec.Command(binary, "record", "-file", sourcePath, "-repo-root", repoRoot, "-out", fixturePath)
 		if out, runErr := cmd.CombinedOutput(); runErr != nil {
@@ -94,22 +95,23 @@ func loadRecordedJavaRouteFixture(repoRoot, sourcePath, fixturePath string, allo
 		}
 	}
 
-	raw, err := os.ReadFile(fixturePath)
+	raw, err := fs.ReadFile(os.DirFS(fixtureDir), fixtureName)
 	if err != nil {
 		return nil, fmt.Errorf(
-			"read recorded fixture %q: %w (regenerate with ESHU_UPDATE_RECORDED_FIXTURES=1 ESHU_COLLECTOR_GIT_SATELLITE_BINARY=<path> go test ./internal/reducer/code/call/materialization/...)",
-			fixturePath,
+			"read recorded fixture %q under %q: %w (regenerate with ESHU_UPDATE_RECORDED_FIXTURES=1 ESHU_COLLECTOR_GIT_SATELLITE_BINARY=<path> go test ./internal/reducer/code/call/materialization/...)",
+			fixtureName,
+			fixtureDir,
 			err,
 		)
 	}
 	var fixture recordedSingleFileFixture
 	if err := json.Unmarshal(raw, &fixture); err != nil {
-		return nil, fmt.Errorf("decode recorded fixture %q: %w", fixturePath, err)
+		return nil, fmt.Errorf("decode recorded fixture %q: %w", fixtureName, err)
 	}
 	if fixture.SourceSHA256 != wantSHA {
 		return nil, fmt.Errorf(
 			"recorded fixture %q source_sha256 mismatch: fixture=%q source=%q (regenerate with ESHU_UPDATE_RECORDED_FIXTURES=1 ESHU_COLLECTOR_GIT_SATELLITE_BINARY=<path> go test ./internal/reducer/code/call/materialization/...)",
-			fixturePath,
+			fixtureName,
 			fixture.SourceSHA256,
 			wantSHA,
 		)
@@ -419,8 +421,7 @@ func TestLoadRecordedJavaRouteFixtureFailsClosedOnSourceDrift(t *testing.T) {
 	if err := os.WriteFile(driftedSource, []byte("class Drifted {}\n"), 0o600); err != nil {
 		t.Fatalf("write drifted source: %v", err)
 	}
-	fixturePath := filepath.Join("testdata", "recorded", "CatalogController.java.json")
-	_, err := loadRecordedJavaRouteFixture(tmpRoot, driftedSource, fixturePath, false)
+	_, err := loadRecordedJavaRouteFixture(tmpRoot, "CatalogController.java", "testdata/recorded", "CatalogController.java.json", false)
 	if err == nil || !strings.Contains(err.Error(), "source_sha256 mismatch") {
 		t.Fatalf("loadRecordedJavaRouteFixture(drifted) err = %v, want source_sha256 mismatch", err)
 	}
