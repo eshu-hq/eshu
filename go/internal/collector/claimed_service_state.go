@@ -71,6 +71,48 @@ func (s ClaimedService) commitClaimedUnchangedState(
 	return nil
 }
 
+func (s ClaimedService) completeUnchangedClaim(
+	ctx context.Context,
+	claimCtx context.Context,
+	runSpan trace.Span,
+	mutation workflow.ClaimMutation,
+	item workflow.WorkItem,
+	collected CollectedGeneration,
+	stopHeartbeat func(),
+	heartbeatErr <-chan error,
+) (string, error) {
+	completeMutation, err := s.resolvedCompletionMutation(mutation, collected)
+	if err != nil {
+		if failErr := s.ControlStore.FailClaimTerminal(ctx, withFailure(mutation, "identity_mismatch", "identity_mismatch", true, err)); failErr != nil {
+			return telemetry.CollectorRunOutcomeFailTerminal, fmt.Errorf("terminal-fail mismatched %s claim: %w", s.claimedKindLabel(), failErr)
+		}
+		return telemetry.CollectorRunOutcomeFailTerminal, err
+	}
+	if collected.StateWriter != nil {
+		unchangedMutation := mutation
+		unchangedMutation.ObservedAt = s.now()
+		if err := s.commitClaimedUnchangedState(claimCtx, unchangedMutation, collected, collected.StateWriter); err != nil {
+			stopHeartbeat()
+			err = attachLeaseLostError(err, heartbeatErr)
+			return s.recordCommitFailure(ctx, runSpan, mutation, item, err)
+		}
+	}
+	// #9420: an unchanged generation has nothing to commit. The hook fires
+	// after the resolution check and before the heartbeat drain and
+	// CompleteClaim, the same position relative to claim completion as on the
+	// commit path; a lost lease or a failed CompleteClaim therefore leaves the
+	// row written and a re-run rewrites it.
+	s.observeClaimedGenerationCommitted(ctx, item)
+	stopHeartbeat()
+	if err := drainHeartbeatError(heartbeatErr); err != nil {
+		return telemetry.CollectorRunOutcomeFailTerminal, err
+	}
+	if err := s.ControlStore.CompleteClaim(ctx, completeMutation); err != nil {
+		return telemetry.CollectorRunOutcomeFailTerminal, fmt.Errorf("complete unchanged claimed %s work item: %w", s.claimedKindLabel(), err)
+	}
+	return telemetry.CollectorRunOutcomeUnchanged, s.completeGenerationDeadLetterReplay(ctx, collected)
+}
+
 func (s ClaimedService) recordCommitFailure(
 	ctx context.Context,
 	runSpan trace.Span,

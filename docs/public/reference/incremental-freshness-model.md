@@ -82,52 +82,7 @@ terminal generation ID is also checked inside the ingestion transaction, after
 the scope lock. It rolls back the scope update and drains the fact stream before
 writing facts or enqueuing projector work. A pending same-ID retry may refresh
 its facts, but keeps the generation's original observation and ingestion times
-so it cannot reorder itself ahead of a later generation. Reprojection of a
-published generation uses the explicit recovery path, not a pending re-commit.
-
-## Generic scope cursors and live-infrastructure delta intake
-
-Freshness hints skip duplicate snapshots after a collector finishes observing a
-source. To skip redundant upstream fetches before building a full snapshot,
-non-Git satellite collectors can opt into generic CAS-fenced scope cursors
-stored in `collector_scope_cursors` (`go/internal/storage/postgres/collectorcursor`)
-and exposed through `extensionhost` (`Request.Config["host_scope_cursor"]` and
-an additive final-page `"cursor"` object on `collector-sdk/v1alpha3`):
-
-- **`complete` and `partial` results:** cursor advances commit atomically inside
-  `IngestionStore.CommitClaimedScopeGenerationWithState` with the generation's
-  facts and projector enqueue; a stale `cas_version` (`ErrCASConflict`) rolls
-  back the transaction and retries the claim.
-- **`unchanged` results and freshness-hint skips:** `ClaimedService` persists
-  cursor touches or rotated tokens through
-  `IngestionStore.CommitClaimedUnchangedState` under the active claim fence
-  while writing zero `fact_records`, zero `scope_generations`, and zero
-  projector work items.
-- **NVD and GHSA rolling windows:** `vulnerability_nvd_window_cursors` and
-  `vulnerability_ghsa_window_cursors` remain unchanged and owned by their
-  existing planners.
-
-For live cloud and cluster infrastructure, coordinator freshness packages define
-bounded delta contracts that fall back cleanly to full reconciliation whenever
-a batch exceeds its cap or carries incomplete identity:
-
-- **AWS (`go/internal/coordinator/aws/freshness`) and GCP (`go/internal/coordinator/gcp/freshness`):**
-  `CoalesceResourceDeltas` deduplicates per-resource `upsert`/`delete` hints
-  within one `FreshnessKey` up to `MaxCoalescedResourceDeltas = 64` distinct
-  resources (excluding raw cloud resource bodies and IAM policy blobs), failing
-  safe to `RequiresFullSliceScan = true` (`Hints = nil`) on overflow, missing
-  identity, unknown actions, or same-timestamp conflicts.
-- **Kubernetes (`go/internal/coordinator/kubernetes/freshness`):**
-  `CoalesceWatchDeltas` coalesces watch events in stream arrival order keyed by
-  object UID up to `MaxCoalescedWatchDeltas = 256` distinct UIDs using opaque
-  `resourceVersion` checkpoints (`WatchCheckpoint` mapped to
-  `collector_scope_cursors`), failing safe to `RequiresFullRelist = true`
-  (`Events = nil`) on `410 Gone`, anomalies, overflow, or elapsed age past
-  `MaxDeltaAge` (default `1h`).
-
-See [Collector Performance Envelope](collector-performance-envelope.md) for the
-exact wire schema, field bounds, `eshu_dp_collector_cursor_decisions_total`
-telemetry, per-collector adoption matrix, and satellite rollout checklist.
+so it cannot reorder itself ahead of a later generation. Reprojection of a published generation uses the explicit recovery path, not a pending re-commit. For non-Git conditional scope cursors (`collector_scope_cursors`) and AWS/GCP/Kubernetes delta-intake contracts, see [Collector Performance Envelope](collector-performance-envelope.md).
 
 ## How git delta sync baselines on the last projected commit
 

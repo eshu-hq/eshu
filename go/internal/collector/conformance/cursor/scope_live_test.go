@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package conformance_test
+package cursor_test
 
 //eshu:readiness live-postgres-readiness
 //eshu:readiness:reason disposable PostgreSQL 18 end-to-end conformance proof for generic collector scope cursors across real ClaimedService -> extensionhost.Source -> postgres.IngestionStore + collectorcursor.Store: (1) first claim commits facts/generation/projector work and advances cursor v1, (2) unchanged claim short-circuits with zero facts/generations/projector work and supports rotated ETag advance, (3) retryable/terminal/runner-error/invalid-cursor/tx-rollback/finalized-replay never advance cursor, (4) concurrent CAS races on complete (tx rollback + retryable) and unchanged (hold v+1 cleanly), and (5) freshness-hint skip day-1 cursor seeding

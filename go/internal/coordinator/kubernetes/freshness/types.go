@@ -22,14 +22,20 @@ const (
 	// authoritative full relist before watch deltas fall back to a full relist.
 	DefaultMaxDeltaAge = time.Hour
 
-	// collector_scope_cursors mirrored byte and metadata bounds.
-	MaxScopeCursorValueBytes         = 4096
-	MaxScopeCursorETagBytes          = 512
-	MaxScopeCursorSerialBytes        = 256
-	MaxScopeCursorMetadataEntries    = 16
-	MaxScopeCursorMetadataKeyBytes   = 64
+	// MaxScopeCursorValueBytes bounds ScopeCursorSnapshot.CursorValue, mirroring collector_scope_cursors.
+	MaxScopeCursorValueBytes = 4096
+	// MaxScopeCursorETagBytes bounds ScopeCursorSnapshot.ETag, mirroring collector_scope_cursors.
+	MaxScopeCursorETagBytes = 512
+	// MaxScopeCursorSerialBytes bounds ScopeCursorSnapshot.Serial, mirroring collector_scope_cursors.
+	MaxScopeCursorSerialBytes = 256
+	// MaxScopeCursorMetadataEntries bounds the entry count in ScopeCursorSnapshot.Metadata.
+	MaxScopeCursorMetadataEntries = 16
+	// MaxScopeCursorMetadataKeyBytes bounds each metadata key in ScopeCursorSnapshot.Metadata.
+	MaxScopeCursorMetadataKeyBytes = 64
+	// MaxScopeCursorMetadataValueBytes bounds each metadata value in ScopeCursorSnapshot.Metadata.
 	MaxScopeCursorMetadataValueBytes = 256
-	MaxScopeCursorMetadataJSONBytes  = 4096
+	// MaxScopeCursorMetadataJSONBytes bounds compact JSON bytes of ScopeCursorSnapshot.Metadata.
+	MaxScopeCursorMetadataJSONBytes = 4096
 )
 
 const (
@@ -265,5 +271,5 @@ func validateResourceVersionFormat(rv string) error {
 }
 
 func containsControlByte(value string) bool {
-	return strings.IndexAny(value, "\x00\r\n") >= 0
+	return strings.ContainsAny(value, "\x00\r\n")
 }

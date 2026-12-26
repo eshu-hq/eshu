@@ -138,6 +138,8 @@ func CoalesceWatchDeltas(
 				return fullRelist("post_delete_modify"), nil
 			case WatchEventActionDeleted:
 				byUID[ev.UID] = indexedWatchEvent{event: ev, order: i}
+			case WatchEventActionBookmark:
+				// Bookmarks are handled earlier in the loop and never carry an object UID.
 			}
 			continue
 		}

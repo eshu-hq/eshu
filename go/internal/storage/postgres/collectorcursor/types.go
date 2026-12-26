@@ -28,8 +28,11 @@ const (
 type Outcome string
 
 const (
-	OutcomeComplete  Outcome = "complete"
-	OutcomePartial   Outcome = "partial"
+	// OutcomeComplete marks a cursor advanced by a complete generation commit.
+	OutcomeComplete Outcome = "complete"
+	// OutcomePartial marks a cursor advanced by a partial generation commit.
+	OutcomePartial Outcome = "partial"
+	// OutcomeUnchanged marks a cursor verified or rotated by an unchanged claim.
 	OutcomeUnchanged Outcome = "unchanged"
 )
 

@@ -228,7 +228,7 @@ func (t Trigger) normalized() Trigger {
 }
 
 func containsDisallowedControlByte(value string) bool {
-	return strings.IndexAny(value, "\x00\r\n") >= 0
+	return strings.ContainsAny(value, "\x00\r\n")
 }
 
 func (t Trigger) deliveryKey() string {
