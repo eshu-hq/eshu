@@ -17,11 +17,10 @@ const Sentinel = "URLREDACT-SENTINEL-9f2a"
 // handed to both redaction walks, with the exact output each must produce.
 //
 // The two walks replace a credential with different text on purpose —
-// cmd/eshu's redactEndpoint keeps the parameter name and writes "redacted" as
+// an endpoint walk keeps the parameter name and writes "redacted" as
 // the value so an operator can still see WHICH parameter was dropped, while
-// internal/reportbundle's free-text scan removes the name too, because leaving
-// "api_key=" standing would be re-found on the next pass and Capture runs
-// Validate over its own output. So WantEndpoint and WantFreeText differ on most
+// FreeText removes the name too, because leaving "api_key=" standing would be
+// re-found on a second pass. So WantEndpoint and WantFreeText differ on most
 // rows and that difference is not itself interesting.
 //
 // What must hold on every row is narrower and is the thing that actually broke:
@@ -35,10 +34,9 @@ type BoundaryCase struct {
 	// carries none — those rows pin over-redaction, which is the failure that
 	// costs a maintainer the parameter they needed.
 	Secret string
-	// WantEndpoint is the exact output of cmd/eshu's redactEndpoint.
+	// WantEndpoint is the exact output of an endpoint walk over Input.
 	WantEndpoint string
-	// WantFreeText is the exact output of internal/reportbundle's
-	// redactFreeText.
+	// WantFreeText is the exact output of FreeText over Input.
 	WantFreeText string
 	// EndpointKeepsSecret records why redactEndpoint provably cannot remove
 	// Secret on this row. Empty means it must remove it. A test asserts both
@@ -60,14 +58,13 @@ func (c BoundaryCase) ProvesRemoval() bool {
 	return c.Secret != "" && c.EndpointKeepsSecret == "" && c.FreeTextKeepsSecret == ""
 }
 
-// CheckEndpointSecret reports whether cmd/eshu's redactEndpoint output honours
+// CheckEndpointSecret reports whether an endpoint walk's output honours
 // this row's leak invariant. It returns nil when it does.
 func (c BoundaryCase) CheckEndpointSecret(got string) error {
 	return c.checkSecret("the endpoint walk", c.EndpointKeepsSecret, got)
 }
 
-// CheckFreeTextSecret is the same check for internal/reportbundle's
-// redactFreeText output.
+// CheckFreeTextSecret is the same check for FreeText's output.
 func (c BoundaryCase) CheckFreeTextSecret(got string) error {
 	return c.checkSecret("the free-text walk", c.FreeTextKeepsSecret, got)
 }
@@ -101,9 +98,8 @@ func (c BoundaryCase) checkSecret(walk, keepsReason, got string) error {
 	return nil
 }
 
-// BoundaryCases returns the shared corpus. Both cmd/eshu and
-// internal/reportbundle drive their own walk through it, so a boundary the two
-// disagree on cannot be reintroduced without a row here changing.
+// BoundaryCases returns the test-only conformance corpus pinning both the
+// endpoint query walk and FreeText on the same boundary rows.
 //
 // It is a function rather than a package-level slice so no caller can mutate
 // the corpus another test then reads.

@@ -14,8 +14,8 @@ import (
 // within one.
 //
 // It lives here, in one place, because two walks that each defined their own
-// copy drifted. internal/reportbundle had all three; cmd/eshu had only "&", so
-// "?a=1;token=<credential>" reached an operator artifact whole.
+// copy drifted: the free-text walk had all three while the endpoint query walk
+// had only "&", so "?a=1;token=<credential>" reached an operator artifact whole.
 const PairSeparators = "?&;"
 
 // Query returns rawQuery with the value of every parameter whose name

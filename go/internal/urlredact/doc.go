@@ -18,18 +18,16 @@
 // operator artifact: "?a=1;token=…", "?next=/v0/y?api_key=…", and
 // "?redirect_uri=/cb?access_token=…".
 //
-// So PairSeparators lives here once and both walks read it, and BoundaryCases
-// is the shared corpus both walks are driven through. A row that one walk
-// handles and the other cannot is recorded in the row itself, with the reason,
-// rather than left for a reader to discover.
+// So PairSeparators lives here once and both walks read it, and the test-only
+// BoundaryCases corpus pins both walks together. A row that one walk handles
+// and the other cannot is recorded in the row itself, with the reason, rather
+// than left for a reader to discover.
 //
-// The consumers keep only what is specific to them. internal/reportbundle keeps
-// the DOMAIN question — which bundle fields are free text — and passes its own
-// inline-content key name in as an ADDITION to the shared predicate, never a
-// replacement, so a caller can widen the name set and can never narrow it.
-// internal/cli/evidredact keeps URL assembly: the userinfo rule, the fragment
-// rule, and the evidredact.RedactToken fallback for a value that does not parse as
-// a URL, which would drag a CLI dependency in here for no gain.
+// Callers keep only what is specific to them: a caller of FreeText may pass
+// domain-specific extra key names as an ADDITION to the shared predicate, never
+// a replacement, so a caller can widen the name set and can never narrow it.
+// URL assembly (userinfo/fragment handling and non-URL fallbacks) stays outside
+// this package.
 //
 // Agreeing on WHICH bytes bound a pair is only half of it. An HTTP client
 // building a nested URL writes the structure percent-encoded, so

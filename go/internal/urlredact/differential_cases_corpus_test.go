@@ -21,7 +21,7 @@ const TailSentinel = "URLREDACT-TAILSENTINEL-4b1c"
 //
 // BoundaryCases pins what each walk produces; this pins that the two decide the
 // same thing. The distinction is not academic. Depth and position are decided
-// independently in urlredact.Query and in reportbundle's free-text scan, both
+// independently in urlredact.Query and in urlredact.FreeText, both
 // walks passed every row of the boundary corpus, and they still disagreed on 72
 // of 594 generated inputs: the endpoint walk shipped a whole credential when an
 // escape opened the value, and the free-text walk cut one in half at an escaped
