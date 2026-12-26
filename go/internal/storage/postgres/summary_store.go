@@ -84,7 +84,7 @@ func FunctionSummarySchemaSQL() string {
 
 // FunctionSummaryStore persists value-flow summary snapshots across reducer
 // runs. It stores only the summary package's durable Snapshot form; the
-// in-memory summary.Store remains owned by internal/parser/summary.
+// in-memory summary.Store remains owned by github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary.
 type FunctionSummaryStore struct {
 	database db.ExecQueryer
 }

@@ -3,7 +3,7 @@
 
 // Package dataflow lowers a Go function, method, or function literal body into
 // a control-flow graph and resolves reaching definitions over it, reusing the
-// language-neutral internal/parser/cfg engine. It is the Go counterpart of the
+// language-neutral github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg engine. It is the Go counterpart of the
 // TS/JS lowering in internal/parser/javascript/jsdataflow, which documents the
 // shared design in more depth; this package mirrors its file layout (lower.go,
 // bindings.go, access_paths.go).
@@ -31,7 +31,7 @@
 //
 // Intraprocedural taint annotations (sources, sinks, sanitizers) are derived
 // from a small, conservative Go catalog (taint_facts.go) mapped onto the
-// control-flow graph, ready for the internal/parser/taint engine. Guard
+// control-flow graph, ready for the github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint engine. Guard
 // predicates for if/for conditions are captured as redacted,
 // whitespace-normalized text (guard_text.go) for control-dependence
 // explanations, without carrying source literal values.

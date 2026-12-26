@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	packercontract "github.com/eshu-hq/eshu-sdk/parsercontract/packer"
 	"github.com/eshu-hq/eshu/go/internal/parser/packer"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	"github.com/eshu-hq/eshu/go/internal/terraformschema"
@@ -50,7 +51,7 @@ func Parse(
 	}
 
 	payload := hclBasePayload(path, isDependency)
-	if packer.IsHCLPath(path) {
+	if packercontract.IsHCLPath(path) {
 		result := packer.ParseHCL(path, body, source)
 		result.RuntimeEvidence.BindOriginal(original)
 		if len(result.Variables) > 0 {

@@ -10,7 +10,7 @@ schema for the buckets it supports.
 ## Ownership boundary
 
 This package owns only the row rendering and deterministic ordering of the
-value-flow buckets. It does NOT own the analysis (that is `internal/parser/cfg`,
+value-flow buckets. It does NOT own the analysis (that is `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg`,
 `taint`, `valueflow`, `interproc`, and `summary`), the per-language function
 walking and lowering (that is each adapter, e.g. `python` over
 `python/pydataflow`), or the gate plumbing (`parser.Options`/`shared.Options`).
@@ -34,8 +34,8 @@ See `doc.go` for the godoc contract. The surface is:
 
 ## Dependencies
 
-- `internal/parser/cfg`, `internal/parser/taint`, `internal/parser/interproc`,
-  `internal/parser/summary` (the language-neutral fact types).
+- `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg`, `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint`, `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc`,
+  `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary` (the language-neutral fact types).
 
 ## Telemetry
 

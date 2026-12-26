@@ -34,6 +34,12 @@ var forbiddenCoreDepSubstrings = []string{
 // boundary: all 8 non-parsing Eshu core binaries must resolve under
 // CGO_ENABLED=0 with zero internal/parser, tree-sitter, internal/collector/repo,
 // internal/collector/git, or runtime/cgo dependencies.
+//
+// Under CGO_ENABLED=0, `go list -deps` itself fails closed if any transitive
+// dependency requires a CGO-only tree-sitter grammar package (build constraints
+// exclude all Go files), and the post-list scan additionally rejects pure-Go
+// internal/parser, internal/collector/{repo,git}, tree-sitter, and runtime/cgo
+// packages.
 func TestPureGoCoreBinariesHaveNoParserCollectorOrCGODeps(t *testing.T) {
 	t.Parallel()
 
@@ -49,7 +55,7 @@ func TestPureGoCoreBinariesHaveNoParserCollectorOrCGODeps(t *testing.T) {
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("CGO_ENABLED=0 go list -deps failed: %v\n%s", err, string(output))
+		t.Fatalf("CGO_ENABLED=0 go list -deps failed (fails closed on CGO-only tree-sitter or broken pure-Go core imports): %v\n%s", err, string(output))
 	}
 
 	var violations []string

@@ -51,7 +51,7 @@
 //
 // When Options.EmitDataflow is set, Parse also emits a "dataflow_functions"
 // bucket (per-function control-flow graphs and reaching-definition def->use
-// edges built by golang/dataflow over the internal/parser/cfg engine; selector
+// edges built by golang/dataflow over the github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg engine; selector
 // reads and writes keep field-sensitive access paths, and straight-line pointer
 // aliases to local structs are normalized before the edge is emitted; deep
 // access paths are capped and counted in the row overflow; indexed container
@@ -59,11 +59,11 @@
 // function literals contribute captured-variable uses) and a
 // "taint_findings" bucket (intraprocedural source-to-sink taint findings with
 // confidence and provenance, built by golang/dataflow over the
-// internal/parser/taint engine), an "interproc_findings" bucket
+// github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint engine), an "interproc_findings" bucket
 // (cross-function taint findings within the file, also built by
 // golang/dataflow: each function's value-flow summary is derived over
-// internal/parser/valueflow and composed into an interprocedural port graph
-// solved by internal/parser/interproc), and, when RepositoryID and
+// github.com/eshu-hq/eshu-sdk/parsercontract/analysis/valueflow and composed into an interprocedural port graph
+// solved by github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc), and, when RepositoryID and
 // GoPackageImportPath are present, a "dataflow_summaries" bucket of durable
 // summary.Effects rows for reducer persistence. The gate is off by default and
 // the payload is byte-identical when off, so existing fact contracts are

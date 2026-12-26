@@ -6,14 +6,7 @@ package packer
 import (
 	"path/filepath"
 	"strings"
-
-	packercontract "github.com/eshu-hq/eshu-sdk/parsercontract/packer"
 )
-
-// IsHCLPath reports whether path is a Packer HCL2 configuration or variable file.
-func IsHCLPath(path string) bool {
-	return packercontract.IsHCLPath(path)
-}
 
 // IsRuntimeJSONPath reports whether path is a Packer JSON template path
 // eligible for IaC runtime evidence without colliding with package manifests,
@@ -31,13 +24,6 @@ func IsRuntimeJSONPath(path string) bool {
 		return false
 	}
 	return !isExcludedJSONFilename(base)
-}
-
-// IsJSONDocument reports whether a decoded JSON object represents a Packer
-// template without colliding with package manifests, lockfiles, TypeScript
-// configs, or CloudFormation templates.
-func IsJSONDocument(path string, document map[string]any) bool {
-	return packercontract.IsJSONDocument(path, document)
 }
 
 func isExcludedJSONFilename(base string) bool {

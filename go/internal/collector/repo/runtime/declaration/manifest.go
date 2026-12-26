@@ -7,6 +7,7 @@ import (
 	"path"
 	"strings"
 
+	packercontract "github.com/eshu-hq/eshu-sdk/parsercontract/packer"
 	"github.com/eshu-hq/eshu/go/internal/ghactionsref"
 	"github.com/eshu-hq/eshu/go/internal/parser/packer"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
@@ -353,7 +354,7 @@ func isDockerfileName(base string) bool {
 }
 
 func isPackerManifestPath(relativePath string) bool {
-	return packer.IsHCLPath(relativePath) || packer.IsRuntimeJSONPath(relativePath)
+	return packercontract.IsHCLPath(relativePath) || packer.IsRuntimeJSONPath(relativePath)
 }
 
 // FileClass says how this package reads a repository file.

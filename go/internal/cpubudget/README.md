@@ -37,7 +37,7 @@ what "usable CPU" means for those call sites. `internal/parser`'s
 (a deferred exception) and is routed as of #4759 — see "Formerly deferred:
 internal/parser" below. `interproc/solve.go` intentionally stays on
 `runtime.GOMAXPROCS(0)`: `interproc` is a standard-library-only package (see
-`internal/parser/interproc/README.md`), and `GOMAXPROCS(0)` is already cgroup-aware under Go
+`github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc`), and `GOMAXPROCS(0)` is already cgroup-aware under Go
 1.25+ (which is exactly what `UsableCPUs()` wraps), so routing it would add a
 dependency for no behavior change.
 

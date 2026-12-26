@@ -4,12 +4,13 @@
 package json
 
 import (
+	packercontract "github.com/eshu-hq/eshu-sdk/parsercontract/packer"
 	"github.com/eshu-hq/eshu/go/internal/parser/packer"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 )
 
 func applyPackerJSONDocument(payload map[string]any, path string, object map[string]any, source, original []byte) bool {
-	if !packer.IsJSONDocument(path, object) {
+	if !packercontract.IsJSONDocument(path, object) {
 		return false
 	}
 	result := packer.ParseJSON(path, object, source)
