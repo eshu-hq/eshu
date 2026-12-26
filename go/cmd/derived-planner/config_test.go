@@ -323,13 +323,16 @@ func TestNVDBaselineDrainStoreAdapterNeverQueriesWorkflowWorkItems(t *testing.T)
 func TestBuildPlannerRegistryRegistersVulnerabilityAndReachability(t *testing.T) {
 	t.Parallel()
 
-	registry, err := buildPlannerRegistry(nil, plannerConfig{
+	registry, tickReconcilers, err := buildPlannerRegistry(nil, plannerConfig{
 		ClaimPlaneURL:                 "http://127.0.0.1:8090",
 		ReconcileInterval:             30 * time.Second,
 		GenerationRetentionSoftCutoff: 168 * time.Hour,
-	}, nil, nil, nil, nil)
+	}, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("buildPlannerRegistry() error = %v", err)
+	}
+	if len(tickReconcilers) != 1 {
+		t.Fatalf("tickReconcilers = %d, want 1", len(tickReconcilers))
 	}
 	for _, kind := range []scope.CollectorKind{
 		scope.CollectorVulnerabilityIntelligence,

@@ -11,9 +11,13 @@
 // ESHU_WORKFLOW_CLAIM_PLANE_URL without touching workflow claim tables
 // directly (ADR-0001).
 //
-// Registered derived families: vulnerability_intelligence (Phase 1) and
-// scanner_worker Go reachability component activations (Phase 2).
-// Self-hosted deployments without hosted tenant-grant stamping are supported;
-// startup fails closed if any hosted tenant-boundary or egress policy
-// environment variable is configured.
+// Registered derived families: vulnerability_intelligence (Phase 1),
+// scanner_worker Go reachability component activations (Phase 2), and
+// package_registry, terraform_state, generic component_extension activations,
+// opt-in security_alert org-scoped planning (--enable-security-alert-org),
+// and opt-in scanner_image running-image discovery
+// (--scanner-image-discovery-mode=local|hosted) (Phase 3).
+// Startup fails closed if any hosted egress policy environment variable is
+// configured, or if ESHU_WORKFLOW_COORDINATOR_TENANT_BOUNDARY_JSON is set
+// without --scanner-image-discovery-mode=hosted.
 package main

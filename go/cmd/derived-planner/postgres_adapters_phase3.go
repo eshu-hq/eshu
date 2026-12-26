@@ -10,12 +10,22 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	derivedpkgreg "github.com/eshu-hq/eshu/go/internal/derivedplanner/packageregistry"
+	derivedscanner "github.com/eshu-hq/eshu/go/internal/derivedplanner/scannerimage"
 	derivedsecalert "github.com/eshu-hq/eshu/go/internal/derivedplanner/securityalert"
 	derivedtfstate "github.com/eshu-hq/eshu/go/internal/derivedplanner/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgscanner "github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/retirement"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
+
+func buildScannerImageAdapters(sqlDB *sql.DB, planner *derivedscanner.Planner) {
+	if planner == nil {
+		return
+	}
+	pgDB := postgres.SQLDB{DB: sqlDB}
+	planner.Store = pgscanner.NewStore(pgDB, pgDB)
+}
 
 func buildPackageRegistryAdapters(sqlDB *sql.DB, planner *derivedpkgreg.Planner) {
 	if planner == nil {

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
+	derivedscanner "github.com/eshu-hq/eshu/go/internal/derivedplanner/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -18,17 +20,24 @@ const (
 	envClaimPlaneURL                    = "ESHU_WORKFLOW_CLAIM_PLANE_URL"
 	envReconcileInterval                = "ESHU_WORKFLOW_COORDINATOR_RECONCILE_INTERVAL"
 	envGenerationRetentionMaxSuperseded = "ESHU_GENERATION_RETENTION_MAX_SUPERSEDED_AGE"
+	envTenantBoundaryJSON               = "ESHU_WORKFLOW_COORDINATOR_TENANT_BOUNDARY_JSON"
 	defaultClaimPlaneHTTP               = 10 * time.Second
 )
 
-// unsupportedHostedEnvVars lists hosted multi-tenant boundary and egress
-// environment variables registered in internal/envregistry. Phase 1 of
-// eshu-derived-planner targets self-hosted deployments without tenant-grant
-// stamping and fails closed at startup if any of these are configured.
-var unsupportedHostedEnvVars = []string{
-	"ESHU_WORKFLOW_COORDINATOR_TENANT_BOUNDARY_JSON",
+// unsupportedHostedEgressEnvVars lists hosted egress policy environment
+// variables that eshu-derived-planner always rejects at startup.
+var unsupportedHostedEgressEnvVars = []string{
 	"ESHU_HOSTED_COLLECTOR_EGRESS_POLICY_JSON",
 	"ESHU_HOSTED_EXTENSION_EGRESS_POLICY_JSON",
+}
+
+type plannerFlags struct {
+	EnableSecurityAlertOrg         bool
+	ScannerImageDiscoveryMode      string
+	ScannerImageDiscoveryRevision  int64
+	ScannerImageLocalScopes        string
+	ScannerImageRolePolicyRevision int64
+	ScannerImageDatabaseIdentity   string
 }
 
 type plannerConfig struct {
@@ -36,16 +45,25 @@ type plannerConfig struct {
 	ReconcileInterval             time.Duration
 	GenerationRetentionSoftCutoff time.Duration
 	EnableSecurityAlertOrg        bool
+	ScannerImageDiscovery         derivedscanner.Policy
 }
 
 func loadPlannerConfig(getenv func(string) string) (plannerConfig, error) {
+	return loadPlannerConfigWithFlags(plannerFlags{}, getenv)
+}
+
+func loadPlannerConfigWithFlags(flags plannerFlags, getenv func(string) string) (plannerConfig, error) {
 	if getenv == nil {
 		return plannerConfig{}, fmt.Errorf("derived planner getenv is required")
 	}
-	for _, envVar := range unsupportedHostedEnvVars {
+	for _, envVar := range unsupportedHostedEgressEnvVars {
 		if strings.TrimSpace(getenv(envVar)) != "" {
-			return plannerConfig{}, fmt.Errorf("%s is set, but eshu-derived-planner Phase 1 supports self-hosted deployments only (no hosted tenant-grant stamping)", envVar)
+			return plannerConfig{}, fmt.Errorf("%s is set, but eshu-derived-planner does not support hosted egress policy enforcement", envVar)
 		}
+	}
+	scannerPolicy, err := parseScannerImageDiscoveryPolicy(flags, getenv)
+	if err != nil {
+		return plannerConfig{}, err
 	}
 	rawURL := strings.TrimSpace(getenv(envClaimPlaneURL))
 	if rawURL == "" {
@@ -67,7 +85,68 @@ func loadPlannerConfig(getenv func(string) string) (plannerConfig, error) {
 		ClaimPlaneURL:                 parsedURL.String(),
 		ReconcileInterval:             interval,
 		GenerationRetentionSoftCutoff: retentionCutoff,
+		EnableSecurityAlertOrg:        flags.EnableSecurityAlertOrg,
+		ScannerImageDiscovery:         scannerPolicy,
 	}, nil
+}
+
+func parseScannerImageDiscoveryPolicy(flags plannerFlags, getenv func(string) string) (derivedscanner.Policy, error) {
+	mode := derivedscanner.DiscoveryMode(strings.ToLower(strings.TrimSpace(flags.ScannerImageDiscoveryMode)))
+	if mode == "" {
+		mode = derivedscanner.ModeDisabled
+	}
+	rawTenant := strings.TrimSpace(getenv(envTenantBoundaryJSON))
+	if mode != derivedscanner.ModeHosted && rawTenant != "" {
+		return derivedscanner.Policy{}, fmt.Errorf("%s is set, but hosted tenant-grant stamping requires --scanner-image-discovery-mode=hosted", envTenantBoundaryJSON)
+	}
+	if mode == derivedscanner.ModeDisabled {
+		return derivedscanner.Policy{Mode: derivedscanner.ModeDisabled}, nil
+	}
+	policy := derivedscanner.Policy{
+		Mode:               mode,
+		Revision:           flags.ScannerImageDiscoveryRevision,
+		RolePolicyRevision: flags.ScannerImageRolePolicyRevision,
+		DatabaseIdentity:   strings.TrimSpace(flags.ScannerImageDatabaseIdentity),
+	}
+	switch mode {
+	case derivedscanner.ModeLocal:
+		policy.LocalSourceScopeIDs = splitCSVScopes(flags.ScannerImageLocalScopes)
+	case derivedscanner.ModeHosted:
+		if rawTenant == "" {
+			return derivedscanner.Policy{}, fmt.Errorf("%s is required when --scanner-image-discovery-mode=hosted", envTenantBoundaryJSON)
+		}
+		var boundary struct {
+			TenantID           string `json:"tenant_id"`
+			WorkspaceID        string `json:"workspace_id"`
+			SubjectClass       string `json:"subject_class"`
+			PolicyRevisionHash string `json:"policy_revision_hash"`
+		}
+		if err := json.Unmarshal([]byte(rawTenant), &boundary); err != nil {
+			return derivedscanner.Policy{}, fmt.Errorf("%s is not valid JSON", envTenantBoundaryJSON)
+		}
+		policy.TenantID = strings.TrimSpace(boundary.TenantID)
+		policy.WorkspaceID = strings.TrimSpace(boundary.WorkspaceID)
+		policy.SubjectClass = strings.TrimSpace(boundary.SubjectClass)
+		policy.PolicyRevisionHash = strings.TrimSpace(boundary.PolicyRevisionHash)
+	}
+	if err := policy.Validate(); err != nil {
+		return derivedscanner.Policy{}, err
+	}
+	return policy, nil
+}
+
+func splitCSVScopes(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 func parseGenerationRetentionSoftCutoff(getenv func(string) string) (time.Duration, error) {

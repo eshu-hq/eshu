@@ -5,12 +5,14 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"go.opentelemetry.io/otel/metric/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	derivedpkgreg "github.com/eshu-hq/eshu/go/internal/derivedplanner/packageregistry"
+	derivedscanner "github.com/eshu-hq/eshu/go/internal/derivedplanner/scannerimage"
 	derivedsecalert "github.com/eshu-hq/eshu/go/internal/derivedplanner/securityalert"
 	derivedtfstate "github.com/eshu-hq/eshu/go/internal/derivedplanner/tfstate"
 	derivedvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerability"
@@ -21,16 +23,84 @@ import (
 func TestParsePlannerFlags(t *testing.T) {
 	t.Parallel()
 
-	enabled, err := parsePlannerFlags(nil)
-	if err != nil || enabled {
-		t.Fatalf("parsePlannerFlags(nil) = (%v, %v), want (false, nil)", enabled, err)
+	flags, err := parsePlannerFlags(nil)
+	if err != nil || flags.EnableSecurityAlertOrg || flags.ScannerImageDiscoveryMode != "disabled" {
+		t.Fatalf("parsePlannerFlags(nil) = (%+v, %v), want defaults", flags, err)
 	}
-	enabled, err = parsePlannerFlags([]string{"--enable-security-alert-org"})
-	if err != nil || !enabled {
-		t.Fatalf("parsePlannerFlags(--enable-security-alert-org) = (%v, %v), want (true, nil)", enabled, err)
+	flags, err = parsePlannerFlags([]string{
+		"--enable-security-alert-org",
+		"--scanner-image-discovery-mode=local",
+		"--scanner-image-discovery-revision=3",
+		"--scanner-image-local-scopes=kubernetes://a,aws://b",
+		"--scanner-image-role-policy-revision=9",
+		"--scanner-image-database-identity=00000000-0000-0000-0000-000000000009",
+	})
+	if err != nil || !flags.EnableSecurityAlertOrg || flags.ScannerImageDiscoveryMode != "local" || flags.ScannerImageDiscoveryRevision != 3 || flags.ScannerImageRolePolicyRevision != 9 {
+		t.Fatalf("parsePlannerFlags(all) = (%+v, %v)", flags, err)
 	}
 	if _, err := parsePlannerFlags([]string{"--unknown-flag"}); err == nil {
 		t.Fatal("parsePlannerFlags(--unknown-flag) succeeded, want error")
+	}
+}
+
+func TestLoadPlannerConfigWithScannerImageDiscoveryModes(t *testing.T) {
+	t.Parallel()
+	envMap := func(values map[string]string) func(string) string {
+		return func(key string) string { return values[key] }
+	}
+	baseEnv := map[string]string{
+		"ESHU_WORKFLOW_CLAIM_PLANE_URL": "http://127.0.0.1:8090",
+	}
+
+	// Local mode succeeds with scopes + role contract.
+	cfg, err := loadPlannerConfigWithFlags(plannerFlags{
+		ScannerImageDiscoveryMode:      "local",
+		ScannerImageDiscoveryRevision:  2,
+		ScannerImageLocalScopes:        "kubernetes://qa, aws://qa",
+		ScannerImageRolePolicyRevision: 4,
+		ScannerImageDatabaseIdentity:   "00000000-0000-0000-0000-000000000004",
+	}, envMap(baseEnv))
+	if err != nil {
+		t.Fatalf("local scanner discovery config failed: %v", err)
+	}
+	if cfg.ScannerImageDiscovery.Mode != derivedscanner.ModeLocal ||
+		!slices.Equal(cfg.ScannerImageDiscovery.LocalSourceScopeIDs, []string{"kubernetes://qa", "aws://qa"}) {
+		t.Fatalf("unexpected local policy: %+v", cfg.ScannerImageDiscovery)
+	}
+
+	// Hosted mode parses ESHU_WORKFLOW_COORDINATOR_TENANT_BOUNDARY_JSON cleanly.
+	hostedEnv := map[string]string{
+		"ESHU_WORKFLOW_CLAIM_PLANE_URL":                  "http://127.0.0.1:8090",
+		"ESHU_WORKFLOW_COORDINATOR_TENANT_BOUNDARY_JSON": `{"tenant_id":"t-1","workspace_id":"w-1","subject_class":"workload","policy_revision_hash":"h-1"}`,
+	}
+	cfg, err = loadPlannerConfigWithFlags(plannerFlags{
+		ScannerImageDiscoveryMode:      "hosted",
+		ScannerImageDiscoveryRevision:  1,
+		ScannerImageRolePolicyRevision: 4,
+		ScannerImageDatabaseIdentity:   "00000000-0000-0000-0000-000000000004",
+	}, envMap(hostedEnv))
+	if err != nil {
+		t.Fatalf("hosted scanner discovery config failed: %v", err)
+	}
+	if cfg.ScannerImageDiscovery.Mode != derivedscanner.ModeHosted ||
+		cfg.ScannerImageDiscovery.TenantID != "t-1" ||
+		cfg.ScannerImageDiscovery.PolicyRevisionHash != "h-1" {
+		t.Fatalf("unexpected hosted policy: %+v", cfg.ScannerImageDiscovery)
+	}
+
+	// Hosted mode with malformed boundary JSON fails without echoing raw secret.
+	badHostedEnv := map[string]string{
+		"ESHU_WORKFLOW_CLAIM_PLANE_URL":                  "http://127.0.0.1:8090",
+		"ESHU_WORKFLOW_COORDINATOR_TENANT_BOUNDARY_JSON": `{"tenant_id":"secret-val"`,
+	}
+	_, err = loadPlannerConfigWithFlags(plannerFlags{
+		ScannerImageDiscoveryMode:      "hosted",
+		ScannerImageDiscoveryRevision:  1,
+		ScannerImageRolePolicyRevision: 4,
+		ScannerImageDatabaseIdentity:   "00000000-0000-0000-0000-000000000004",
+	}, envMap(badHostedEnv))
+	if err == nil || strings.Contains(err.Error(), "secret-val") {
+		t.Fatalf("bad hosted JSON error = %v, want non-echoing error", err)
 	}
 }
 
@@ -48,10 +118,13 @@ func TestBuildPlannerRegistryPhase3FamiliesAndDefaultOffSecurityAlert(t *testing
 	}
 	tracer := tracenoop.NewTracerProvider().Tracer("test")
 
-	// Default: security_alert org planning is OFF; scanner_image is deferred (unwired).
-	regDefault, err := buildPlannerRegistry(nil, plannerConfig{}, tracer, instruments, vulnMetrics, nil)
+	// Default: security_alert org planning and scanner_image discovery are OFF.
+	regDefault, tickReconcilers, err := buildPlannerRegistry(nil, plannerConfig{}, nil, tracer, instruments, vulnMetrics, nil)
 	if err != nil {
 		t.Fatalf("buildPlannerRegistry(default) error = %v", err)
+	}
+	if len(tickReconcilers) != 1 {
+		t.Fatalf("default tickReconcilers = %d, want 1", len(tickReconcilers))
 	}
 	wantDefault := []scope.CollectorKind{
 		scope.CollectorPackageRegistry,
@@ -64,7 +137,7 @@ func TestBuildPlannerRegistryPhase3FamiliesAndDefaultOffSecurityAlert(t *testing
 	}
 
 	// Opt-in flag enables security_alert org planning.
-	regOptIn, err := buildPlannerRegistry(nil, plannerConfig{EnableSecurityAlertOrg: true}, tracer, instruments, vulnMetrics, nil)
+	regOptIn, _, err := buildPlannerRegistry(nil, plannerConfig{EnableSecurityAlertOrg: true}, nil, tracer, instruments, vulnMetrics, nil)
 	if err != nil {
 		t.Fatalf("buildPlannerRegistry(opt-in) error = %v", err)
 	}
@@ -99,5 +172,12 @@ func TestBuildPlannerRegistryPhase3FamiliesAndDefaultOffSecurityAlert(t *testing
 	buildSecurityAlertAdapters(nil, nil, tracer, instruments, nil)
 	if sap.WorkPlanner.ShardScopes == nil {
 		t.Fatal("expected non-nil securityalert ShardScopes")
+	}
+
+	sip := &derivedscanner.Planner{}
+	buildScannerImageAdapters(nil, sip)
+	buildScannerImageAdapters(nil, nil)
+	if sip.Store == nil {
+		t.Fatal("expected non-nil scannerimage Store")
 	}
 }

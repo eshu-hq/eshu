@@ -124,6 +124,65 @@ func TestScannerAdmissionAuthorityRaiseAllowlist(t *testing.T) {
 	}
 }
 
+// TestScannerAdmissionAuthorityV2RaiseAllowlist pins the exact fatal raise
+// allowlists and zero collector_instances / workflow_* coupling for every
+// split claim-plane entrypoint in migration 554 (#13294).
+func TestScannerAdmissionAuthorityV2RaiseAllowlist(t *testing.T) {
+	var v2Defs []Definition
+	for _, def := range BootstrapDefinitions() {
+		if strings.Contains(def.SQL, "FUNCTION eshu_security.validate_scanner_source_admission_v2(") {
+			v2Defs = append(v2Defs, def)
+		}
+	}
+	if got, want := baseNames(v2Defs), []string{"554b_scanner_workflow_v1_authority.sql"}; !equalStringSets(got, want) {
+		t.Fatalf("v2 admission authority defining migrations = %v, want %v", got, want)
+	}
+	for _, pubPath := range []string{
+		"go/internal/storage/postgres/migrations/554a_scanner_attempt_run_id.sql",
+		"go/internal/storage/postgres/migrations/554b_scanner_workflow_v1_authority.sql",
+	} {
+		if !publicOnlyMigrationPaths[pubPath] {
+			t.Fatalf("%s must be marked true in publicOnlyMigrationPaths", pubPath)
+		}
+	}
+	sqlText := v2Defs[0].SQL
+	for _, tc := range []struct {
+		fn   string
+		want []string
+	}{
+		{
+			fn:   "eshu_security.validate_scanner_source_admission_v2(",
+			want: scannerAdmissionFatalRaises,
+		},
+		{
+			fn:   "eshu_security.sync_scanner_instance_authority_epoch_v1(",
+			want: []string{"scanner instance authority epoch input invalid"},
+		},
+		{
+			fn:   "eshu_security.record_scanner_attempt_status_v1(",
+			want: []string{"scanner attempt status input invalid"},
+		},
+	} {
+		start := strings.Index(sqlText, "CREATE OR REPLACE FUNCTION "+tc.fn)
+		if start < 0 {
+			t.Fatalf("missing function %s in %s", tc.fn, v2Defs[0].Path)
+		}
+		end := strings.Index(sqlText[start:], "REVOKE ALL ON FUNCTION "+tc.fn)
+		if end < 0 {
+			t.Fatalf("missing REVOKE boundary for %s in %s", tc.fn, v2Defs[0].Path)
+		}
+		body := sqlText[start : start+end]
+		if got := admissionAuthorityRaiseMessages(body); !equalStringSets(got, tc.want) {
+			t.Fatalf("%s raises = %v, want exactly %v", tc.fn, got, tc.want)
+		}
+		for _, forbidden := range []string{"public.collector_instances", "public.workflow_runs", "public.workflow_work_items", "public.workflow_claims"} {
+			if strings.Contains(body, forbidden) {
+				t.Fatalf("%s must not reference %s", tc.fn, forbidden)
+			}
+		}
+	}
+}
+
 // TestScannerAdmissionAuthorityRaiseAllowlistDetectsViolation is the
 // seeded-violation RED half of the guard: a planted extra RAISE and a
 // converted fatal must both break the allowlist comparison the real guard
