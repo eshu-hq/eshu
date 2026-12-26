@@ -143,7 +143,28 @@ out="$(ESHU_COLLECTOR_GIT_SATELLITE_BINARY="${tmp_root}/does-not-exist" \
 [ "${rc}" -ne 0 ] || fail "non-executable env var must fail closed"
 [[ "${out}" == *"ESHU_COLLECTOR_GIT_SATELLITE_BINARY"* ]] || fail "non-executable env var output missing env var: ${out}"
 
-# 4. Broken markers and missing doc fail closed.
+# 4. Non-drift satellite failure (e.g., unknown subcommand, crash, wrong arch)
+#    must NOT be masked as "is stale" — it must surface the tool's real stderr
+#    and propagate its non-zero exit code.
+broken_bin="${tmp_root}/broken-satellite"
+cat <<'EOF' >"${broken_bin}"
+#!/usr/bin/env bash
+echo "eshu-collector-git-satellite: unknown subcommand: ${1:-}" >&2
+exit 2
+EOF
+chmod +x "${broken_bin}"
+
+rc=0
+out="$(ESHU_PARSER_ADMISSION_DOC_REPO_ROOT="${work_repo}" \
+  ESHU_COLLECTOR_GIT_SATELLITE_BINARY="${broken_bin}" \
+  bash "${generator}" --check 2>&1)" || rc=$?
+[ "${rc}" -eq 2 ] || fail "broken satellite: expected exit 2, got ${rc}: ${out}"
+[[ "${out}" == *"unknown subcommand"* ]] || fail "broken satellite: missing real stderr: ${out}"
+if [[ "${out}" == *"is stale"* ]]; then
+  fail "broken satellite: tool error was masked as stale: ${out}"
+fi
+
+# 5. Broken markers and missing doc fail closed.
 for bad_case in missing reversed dup_begin dup_end; do
   bad_repo="${tmp_root}/repo-${bad_case}"
   case "${bad_case}" in

@@ -8,7 +8,9 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -108,38 +110,55 @@ func TestValveParsesOnTheNthInterval(t *testing.T) {
 }
 
 // TestOutcomesAreClosed pins the closed telemetry label set against every
-// Outcome const declared in decision.go via go/parser + go/ast, so adding,
-// removing, emptying, or duplicating an Outcome constant fails immediately.
+// Outcome const declared in any non-test Go file of package preparse via
+// go/parser + go/ast, so adding, removing, renaming, emptying, or duplicating
+// an Outcome constant or changing its telemetry label literal fails immediately.
 func TestOutcomesAreClosed(t *testing.T) {
 	t.Parallel()
 
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "decision.go", nil, 0)
+	entries, err := os.ReadDir(".")
 	if err != nil {
-		t.Fatalf("parse decision.go: %v", err)
+		t.Fatalf("read preparse package directory: %v", err)
+	}
+	fset := token.NewFileSet()
+	declared := make(map[string]Outcome)
+	parsedFiles := 0
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		parsedFiles++
+		extractDeclaredOutcomesInto(t, file, declared)
+	}
+	if parsedFiles == 0 {
+		t.Fatal("no non-test .go files found in preparse package")
 	}
 
-	declared := extractDeclaredOutcomes(t, file)
-	pinned := map[string]Outcome{
-		"OutcomeSkipped":                OutcomeSkipped,
-		"OutcomeReasonIneligible":       OutcomeReasonIneligible,
-		"OutcomeDisabled":               OutcomeDisabled,
-		"OutcomeNoActiveFull":           OutcomeNoActiveFull,
-		"OutcomeDeltaActive":            OutcomeDeltaActive,
-		"OutcomeHeadMoved":              OutcomeHeadMoved,
-		"OutcomeIdentityAbsent":         OutcomeIdentityAbsent,
-		"OutcomeIdentityMismatch":       OutcomeIdentityMismatch,
-		"OutcomeSubmodules":             OutcomeSubmodules,
-		"OutcomeDirtyTree":              OutcomeDirtyTree,
-		"OutcomeValveDue":               OutcomeValveDue,
-		"OutcomeReadError":              OutcomeReadError,
-		"OutcomeReprojectionPending":    OutcomeReprojectionPending,
-		"OutcomeReprojectionSuperseded": OutcomeReprojectionSuperseded,
-		"OutcomeStamped":                OutcomeStamped,
+	pinned := map[string]string{
+		"OutcomeSkipped":                "skipped",
+		"OutcomeReasonIneligible":       "reason_ineligible",
+		"OutcomeDisabled":               "disabled",
+		"OutcomeNoActiveFull":           "no_active_full",
+		"OutcomeDeltaActive":            "delta_active",
+		"OutcomeHeadMoved":              "head_moved",
+		"OutcomeIdentityAbsent":         "identity_absent",
+		"OutcomeIdentityMismatch":       "identity_mismatch",
+		"OutcomeSubmodules":             "submodules_present",
+		"OutcomeDirtyTree":              "dirty_tree",
+		"OutcomeValveDue":               "valve_due",
+		"OutcomeReadError":              "read_error",
+		"OutcomeReprojectionPending":    "reprojection_pending",
+		"OutcomeReprojectionSuperseded": "reprojection_superseded",
+		"OutcomeStamped":                "stamped_without_parse",
 	}
 
-	if len(declared) != 15 {
-		t.Fatalf("declared Outcome constant count in decision.go = %d, want 15 (%v)", len(declared), declared)
+	if len(declared) != len(pinned) {
+		t.Fatalf("declared Outcome constant count in package preparse = %d, want %d (%v)", len(declared), len(pinned), declared)
 	}
 	seenValues := make(map[Outcome]string, len(declared))
 	for name, val := range declared {
@@ -152,22 +171,21 @@ func TestOutcomesAreClosed(t *testing.T) {
 		seenValues[val] = name
 		want, ok := pinned[name]
 		if !ok {
-			t.Fatalf("unexpected Outcome constant %s = %q in decision.go; update telemetry and pinned outcome set", name, val)
+			t.Fatalf("unexpected Outcome constant %s = %q in package preparse; update telemetry and pinned outcome set", name, val)
 		}
-		if val != want {
-			t.Fatalf("Outcome constant %s = %q in decision.go, want %q", name, val, want)
+		if string(val) != want {
+			t.Fatalf("Outcome constant %s = %q, want %q", name, val, want)
 		}
 	}
 	for name := range pinned {
 		if _, ok := declared[name]; !ok {
-			t.Fatalf("pinned Outcome constant %s missing from decision.go", name)
+			t.Fatalf("pinned Outcome constant %s missing from package preparse", name)
 		}
 	}
 }
 
-func extractDeclaredOutcomes(t *testing.T, file *ast.File) map[string]Outcome {
+func extractDeclaredOutcomesInto(t *testing.T, file *ast.File, declared map[string]Outcome) {
 	t.Helper()
-	declared := make(map[string]Outcome)
 	for _, decl := range file.Decls {
 		gen, ok := decl.(*ast.GenDecl)
 		if !ok || gen.Tok != token.CONST {
@@ -220,7 +238,6 @@ func extractDeclaredOutcomes(t *testing.T, file *ast.File) map[string]Outcome {
 			}
 		}
 	}
-	return declared
 }
 
 func isOutcomeIdent(expr ast.Expr) bool {

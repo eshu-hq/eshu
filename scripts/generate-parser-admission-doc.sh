@@ -130,12 +130,27 @@ with open(out_path, "w", encoding="utf-8", newline="") as fh:
     exit "${extract_rc}"
   fi
 
-  if "${satellite_bin}" admission-table -check-file "${extracted}" >/dev/null 2>&1; then
+  check_err="${tmp_dir}/satellite-check.stderr"
+  check_rc=0
+  "${satellite_bin}" admission-table -check-file "${extracted}" >/dev/null 2>"${check_err}" || check_rc=$?
+  if [ "${check_rc}" -eq 0 ]; then
     printf 'parser admission table is current\n'
     exit 0
   fi
-  printf '%s admission table is stale; run scripts/generate-parser-admission-doc.sh\n' "${ADMISSION_DOC_REL}" >&2
-  exit 1
+  check_err_text="$(cat "${check_err}")"
+  if [ "${check_rc}" -eq 1 ]; then
+    case "${check_err_text}" in
+      *"admission-table:"*"has drifted from parser.DefaultRegistry()"*)
+        printf '%s admission table is stale; run scripts/generate-parser-admission-doc.sh\n' "${ADMISSION_DOC_REL}" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  printf 'generate-parser-admission-doc: satellite check failed (exit %d)\n' "${check_rc}" >&2
+  if [ -n "${check_err_text}" ]; then
+    printf '%s\n' "${check_err_text}" >&2
+  fi
+  exit "${check_rc}"
 fi
 
 generated="${tmp_dir}/generated-table.md"
