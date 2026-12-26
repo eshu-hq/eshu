@@ -169,6 +169,7 @@ jobs:
         env:
           ESHU_COLLECTOR_GIT_SATELLITE_BINARY: ${{ github.workspace }}/bin/eshu-collector-git-satellite
         run: |
+          bash scripts/generate-parser-admission-doc.sh --check
           cd go
           go test -count=1 -v \
             -run '^(TestLiveSatelliteReadinessAndStreamIfConfigured|TestSatelliteVsLegacyNativeSnapshotterParityAndTiming)$' \
