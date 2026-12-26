@@ -262,10 +262,13 @@ func classifyGoTestFlag(tok string) goTestFlagKind {
 	}
 }
 
+func isIdentChar(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+}
+
 func isLiteralAlnumUnderscore(s string) bool {
 	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
+		if !isIdentChar(s[i]) {
 			return false
 		}
 	}

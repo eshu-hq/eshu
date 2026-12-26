@@ -125,45 +125,23 @@ func unwrapShellGrouping(command string) string {
 	return command
 }
 
+type goTestArgsScan struct {
+	selector               string
+	selectorShellExpansion bool
+	hasParent              bool
+	hasInvalidParent       bool
+	hasChild               bool
+	hasRunFlag             bool
+	hasShellDynamicArg     bool
+	hasShellDynamicPackage bool
+	hasUnknownPattern      bool
+	hasAmbiguousRelative   bool
+	hasParentWithoutChild  bool
+	chdirDynamic           bool
+}
+
 func (e *commandEvaluator) commandIsStale(command string, st *evalState) bool {
-	command = unwrapShellGrouping(command)
-
-	if st.preserveGoflags {
-		st.preserveGoflags = false
-	} else {
-		st.goflags.clear()
-	}
-
-	inheritedCWD := ""
-	inheritedCWDDyn := false
-	if st.preserveCWD {
-		inheritedCWD = st.cwd
-		inheritedCWDDyn = st.cwdDynamic
-		st.preserveCWD = false
-	}
-
-	st.shellChdir = ""
-	st.shellChdirDyn = false
-	st.assignDynamic = false
-
-	cmdAfterCD, cdDir, cdDyn, hadCD := extractShellChangeDirectory(command)
-	if hadCD {
-		command = cmdAfterCD
-		st.shellChdir = cdDir
-		st.shellChdirDyn = cdDyn
-	}
-	if inheritedCWD != "" {
-		if st.shellChdir != "" {
-			st.shellChdir = appendCWD(inheritedCWD, st.shellChdir)
-		} else {
-			st.shellChdir = inheritedCWD
-		}
-	}
-	if inheritedCWDDyn {
-		st.shellChdirDyn = true
-	}
-
-	command = strings.TrimSpace(command)
+	command = prepareCommandChdir(command, st)
 	if hasStatefulPreamble(command) {
 		afterCmd, pStatus := e.shellCommandAfterPreamble(command, st)
 		switch pStatus {
@@ -189,25 +167,7 @@ func (e *commandEvaluator) commandIsStale(command string, st *evalState) bool {
 	}
 
 	if wrapperCmd, wrapperDyn, wrapperPrefix, ok := shellWrapperFromCommandPrefix(tokens, st); ok {
-		if wrapperDyn {
-			return true
-		}
-		st.goflags = wrapperPrefix.goflags
-		st.assignDynamic = wrapperPrefix.assignDynamic
-		if st.goflags.effective {
-			st.goflags.exported = true
-		}
-		st.preserveGoflags = true
-		st.cwd = st.shellChdir
-		st.cwdDynamic = st.shellChdirDyn
-		if wrapperPrefix.hasChdir {
-			st.cwd = appendCWD(st.cwd, wrapperPrefix.chdir)
-			if wrapperPrefix.chdirDynamic {
-				st.cwdDynamic = true
-			}
-		}
-		st.preserveCWD = true
-		return e.commandListIsStale(wrapperCmd, st)
+		return e.evalShellWrapper(wrapperCmd, wrapperDyn, wrapperPrefix, st)
 	}
 
 	prefix := parseGoTestPrefix(tokens, st.goflags, st.assignDynamic)
@@ -220,9 +180,76 @@ func (e *commandEvaluator) commandIsStale(command string, st *evalState) bool {
 		return false
 	}
 
-	hasChdir := prefix.hasChdir
-	chdir := prefix.chdir
-	chdirDynamic := prefix.chdirDynamic
+	args := e.scanGoTestArgs(tokens, prefix, st)
+	return e.evalGoTestArgs(args, st)
+}
+
+func prepareCommandChdir(command string, st *evalState) string {
+	command = unwrapShellGrouping(command)
+
+	if st.preserveGoflags {
+		st.preserveGoflags = false
+	} else {
+		st.goflags.clear()
+	}
+
+	inheritedCWD := ""
+	inheritedCWDDyn := false
+	if st.preserveCWD {
+		inheritedCWD = st.cwd
+		inheritedCWDDyn = st.cwdDynamic
+		st.preserveCWD = false
+	}
+
+	st.shellChdir = ""
+	st.shellChdirDyn = false
+	st.assignDynamic = false
+
+	if cmdAfterCD, cdDir, cdDyn, hadCD := extractShellChangeDirectory(command); hadCD {
+		command = cmdAfterCD
+		st.shellChdir = cdDir
+		st.shellChdirDyn = cdDyn
+	}
+	if inheritedCWD != "" {
+		if st.shellChdir != "" {
+			st.shellChdir = appendCWD(inheritedCWD, st.shellChdir)
+		} else {
+			st.shellChdir = inheritedCWD
+		}
+	}
+	if inheritedCWDDyn {
+		st.shellChdirDyn = true
+	}
+
+	return strings.TrimSpace(command)
+}
+
+func (e *commandEvaluator) evalShellWrapper(wrapperCmd string, wrapperDyn bool, wrapperPrefix goTestPrefixResult, st *evalState) bool {
+	if wrapperDyn {
+		return true
+	}
+	st.goflags = wrapperPrefix.goflags
+	st.assignDynamic = wrapperPrefix.assignDynamic
+	if st.goflags.effective {
+		st.goflags.exported = true
+	}
+	st.preserveGoflags = true
+	st.cwd = st.shellChdir
+	st.cwdDynamic = st.shellChdirDyn
+	if wrapperPrefix.hasChdir {
+		st.cwd = appendCWD(st.cwd, wrapperPrefix.chdir)
+		if wrapperPrefix.chdirDynamic {
+			st.cwdDynamic = true
+		}
+	}
+	st.preserveCWD = true
+	return e.commandListIsStale(wrapperCmd, st)
+}
+
+func resolveEffectiveChdir(prefix goTestPrefixResult, st *evalState) (hasChdir bool, chdir string, chdirDynamic bool) {
+	hasChdir = prefix.hasChdir
+	chdir = prefix.chdir
+	chdirDynamic = prefix.chdirDynamic
 	if st.shellChdir != "" {
 		if hasChdir {
 			chdir = appendCWD(st.shellChdir, chdir)
@@ -238,11 +265,30 @@ func (e *commandEvaluator) commandIsStale(command string, st *evalState) bool {
 		hasChdir = true
 		chdirDynamic = true
 	}
+	return hasChdir, chdir, chdirDynamic
+}
 
-	hasShellDynamicArg := false
+func recordCWDPackageClass(cwdCandidates []string, pkg string, cwdParent, cwdChild []bool) {
+	for ci, cand := range cwdCandidates {
+		switch classifyPackageFromDirectory(cand, pkg) {
+		case pkgParent:
+			cwdParent[ci] = true
+		case pkgParentChild:
+			cwdParent[ci] = true
+			cwdChild[ci] = true
+		case pkgChild:
+			cwdChild[ci] = true
+		}
+	}
+}
+
+func (e *commandEvaluator) scanGoTestArgs(tokens []shellToken, prefix goTestPrefixResult, st *evalState) goTestArgsScan {
+	hasChdir, chdir, chdirDynamic := resolveEffectiveChdir(prefix, st)
+
+	var args goTestArgsScan
 	for i := 1; i < len(tokens); i++ {
 		if tokens[i].shellExpansion {
-			hasShellDynamicArg = true
+			args.hasShellDynamicArg = true
 			break
 		}
 	}
@@ -258,22 +304,10 @@ func (e *commandEvaluator) commandIsStale(command string, st *evalState) bool {
 			chdirDynamic = true
 		}
 	}
+	args.chdirDynamic = chdirDynamic
 
-	var (
-		selector               string
-		selectorShellExpansion bool
-		hasParent              bool
-		hasInvalidParent       bool
-		hasChild               bool
-		hasRunFlag             bool
-		hasShellDynamicPackage bool
-		hasUnknownPattern      bool
-		hasAmbiguousRelative   bool
-		hasPackageArg          bool
-		hasParentWithoutChild  bool
-		packageArgs            = true
-	)
-
+	hasPackageArg := false
+	packageArgs := true
 	for i := prefix.argStart; i < len(tokens); i++ {
 		tok := tokens[i]
 		switch classifyGoTestFlag(tok.text) {
@@ -281,13 +315,13 @@ func (e *commandEvaluator) commandIsStale(command string, st *evalState) bool {
 			packageArgs = false
 			continue
 		case flagRun:
-			hasRunFlag = true
+			args.hasRunFlag = true
 			if strings.Contains(tok.text, "=") {
-				_, selector, _ = strings.Cut(tok.text, "=")
-				selectorShellExpansion = tok.shellExpansion
+				_, args.selector, _ = strings.Cut(tok.text, "=")
+				args.selectorShellExpansion = tok.shellExpansion
 			} else if i+1 < len(tokens) {
-				selector = tokens[i+1].text
-				selectorShellExpansion = tokens[i+1].shellExpansion
+				args.selector = tokens[i+1].text
+				args.selectorShellExpansion = tokens[i+1].shellExpansion
 				i++
 			}
 			continue
@@ -307,108 +341,89 @@ func (e *commandEvaluator) commandIsStale(command string, st *evalState) bool {
 			continue
 		}
 
-		if packageArgs {
-			hasPackageArg = true
-			if tok.shellExpansion {
-				hasShellDynamicPackage = true
-			} else {
-				if strings.Contains(tok.text, "...") {
-					hasUnknownPattern = true
-				}
-				if hasChdir {
-					for ci, cand := range cwdCandidates {
-						switch classifyPackageFromDirectory(cand, tok.text) {
-						case pkgParent:
-							cwdParent[ci] = true
-						case pkgParentChild:
-							cwdParent[ci] = true
-							cwdChild[ci] = true
-						case pkgChild:
-							cwdChild[ci] = true
-						}
-					}
-				} else if isRustParserPackage(tok.text) {
-					hasChild = true
-				} else if isRecursiveParentParserPackage(tok.text) {
-					hasParent = true
-					hasChild = true
-				} else if isParentParserPackage(tok.text) {
-					hasParent = true
-					if tok.text == "internal/parser" {
-						hasInvalidParent = true
-					}
-				} else if isAmbiguousRelativeParserPackage(tok.text) {
-					hasAmbiguousRelative = true
-				}
+		if !packageArgs {
+			continue
+		}
+		hasPackageArg = true
+		if tok.shellExpansion {
+			args.hasShellDynamicPackage = true
+			continue
+		}
+		if strings.Contains(tok.text, "...") {
+			args.hasUnknownPattern = true
+		}
+		if hasChdir {
+			recordCWDPackageClass(cwdCandidates, tok.text, cwdParent, cwdChild)
+		} else if isRustParserPackage(tok.text) {
+			args.hasChild = true
+		} else if isRecursiveParentParserPackage(tok.text) {
+			args.hasParent = true
+			args.hasChild = true
+		} else if isParentParserPackage(tok.text) {
+			args.hasParent = true
+			if tok.text == "internal/parser" {
+				args.hasInvalidParent = true
 			}
+		} else if isAmbiguousRelativeParserPackage(tok.text) {
+			args.hasAmbiguousRelative = true
 		}
 	}
 
 	if hasChdir {
 		if !hasPackageArg {
-			for ci, cand := range cwdCandidates {
-				switch classifyPackageFromDirectory(cand, ".") {
-				case pkgParent:
-					cwdParent[ci] = true
-				case pkgParentChild:
-					cwdParent[ci] = true
-					cwdChild[ci] = true
-				case pkgChild:
-					cwdChild[ci] = true
-				}
-			}
+			recordCWDPackageClass(cwdCandidates, ".", cwdParent, cwdChild)
 		}
 		for ci := range cwdCandidates {
 			if cwdChild[ci] {
-				hasChild = true
+				args.hasChild = true
 			}
 			if cwdParent[ci] {
-				hasParent = true
+				args.hasParent = true
 				if !cwdChild[ci] {
-					hasParentWithoutChild = true
+					args.hasParentWithoutChild = true
 				}
 			}
 		}
 	}
 
-	if !hasRunFlag {
+	return args
+}
+
+func (e *commandEvaluator) evalGoTestArgs(args goTestArgsScan, st *evalState) bool {
+	if !args.hasRunFlag {
 		gfSel, gfStatus := goflagsRunSelector(st.goflags)
 		switch gfStatus {
 		case goflagsRunFound:
-			selector = gfSel
-			hasRunFlag = true
+			args.selector = gfSel
 		case goflagsRunError:
-			if hasParent || hasChild || hasUnknownPattern || hasAmbiguousRelative || chdirDynamic {
-				return true
-			}
-			return false
+			return args.hasParent || args.hasChild || args.hasUnknownPattern || args.hasAmbiguousRelative || args.chdirDynamic
 		default:
 			return false
 		}
 	}
 
-	if hasShellDynamicArg && (hasParent || hasShellDynamicPackage || chdirDynamic || hasUnknownPattern || hasAmbiguousRelative) {
+	if args.hasShellDynamicArg && (args.hasParent || args.hasShellDynamicPackage || args.chdirDynamic || args.hasUnknownPattern || args.hasAmbiguousRelative) {
 		return true
 	}
-	if !hasParent && !hasUnknownPattern && !hasAmbiguousRelative && !chdirDynamic && (!st.assignDynamic || !hasChild) {
+	if !args.hasParent && !args.hasUnknownPattern && !args.hasAmbiguousRelative && !args.chdirDynamic && (!st.assignDynamic || !args.hasChild) {
 		return false
 	}
-	if selectorShellExpansion {
+	if args.selectorShellExpansion {
 		return true
 	}
 
-	switch e.matcher.matchesRelocated(selector) {
+	switch e.matcher.matchesRelocated(args.selector) {
 	case selectorMatched:
-		if st.assignDynamic && (hasParent || hasChild || hasUnknownPattern || hasAmbiguousRelative || chdirDynamic) {
+		if st.assignDynamic && (args.hasParent || args.hasChild || args.hasUnknownPattern || args.hasAmbiguousRelative || args.chdirDynamic) {
 			return true
 		}
-		if hasParentWithoutChild || hasAmbiguousRelative {
+		if args.hasParentWithoutChild || args.hasAmbiguousRelative {
 			return true
 		}
-		if hasUnknownPattern && !hasChild {
+		if args.hasUnknownPattern && !args.hasChild {
 			return true
 		}
-		if hasChild && !hasInvalidParent {
+		if args.hasChild && !args.hasInvalidParent {
 			return false
 		}
 		return true
@@ -416,7 +431,7 @@ func (e *commandEvaluator) commandIsStale(command string, st *evalState) bool {
 		return true
 	}
 
-	switch e.matcher.matchesLegacyCargo(selector) {
+	switch e.matcher.matchesLegacyCargo(args.selector) {
 	case selectorMatched, selectorError:
 		return true
 	default:

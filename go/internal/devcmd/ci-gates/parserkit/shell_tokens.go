@@ -347,10 +347,7 @@ func isShellAssignment(tok string) bool {
 	if eq <= 0 {
 		return false
 	}
-	name := tok[:eq]
-	if strings.HasSuffix(name, "+") {
-		name = name[:len(name)-1]
-	}
+	name := strings.TrimSuffix(tok[:eq], "+")
 	return isASCIIIdent(name)
 }
 
@@ -371,6 +368,10 @@ func isShellExecutable(tok string) bool {
 	}
 }
 
+func isAlpha(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
 func isDashCFlag(tok string) bool {
 	if len(tok) < 2 || tok[0] != '-' {
 		return false
@@ -378,7 +379,7 @@ func isDashCFlag(tok string) bool {
 	hasC := false
 	for i := 1; i < len(tok); i++ {
 		c := tok[i]
-		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+		if !isAlpha(c) {
 			return false
 		}
 		if c == 'c' {

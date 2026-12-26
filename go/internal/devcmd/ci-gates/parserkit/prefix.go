@@ -52,273 +52,316 @@ func parseGoChangeDirAt(tokens []shellToken, idx int) (dir string, dynamic bool,
 	return dir, dynamic, nextIdx, dir != ""
 }
 
+type goTestPrefixParser struct {
+	tokens          []shellToken
+	idx             int
+	envChdir        string
+	envChdirDynamic bool
+	res             goTestPrefixResult
+}
+
 func parseGoTestPrefix(tokens []shellToken, initialGF goflagsState, initialAssignDynamic bool) goTestPrefixResult {
-	res := goTestPrefixResult{
-		goflags:       initialGF,
-		assignDynamic: initialAssignDynamic,
+	p := goTestPrefixParser{
+		tokens: tokens,
+		res: goTestPrefixResult{
+			goflags:       initialGF,
+			assignDynamic: initialAssignDynamic,
+		},
 	}
-	res.goflags.effective = res.goflags.exported
+	p.res.goflags.effective = p.res.goflags.exported
 
-	n := len(tokens)
-	if n < 2 {
-		res.status = prefixNotGo
-		return res
-	}
-
-	idx := 0
-	recordAssignments := func() {
-		for idx < n && isShellAssignment(tokens[idx].text) {
-			res.goflags.recordCommandAssignment(tokens[idx].text, tokens[idx].shellExpansion)
-			if tokens[idx].shellExpansion {
-				res.assignDynamic = true
-			}
-			idx++
-		}
+	if len(tokens) < 2 {
+		p.res.status = prefixNotGo
+		return p.res
 	}
 
-	var envChdir string
-	envChdirDynamic := false
-
-	applyEnvChdir := func(p string, dyn bool) {
-		if p == "" {
-			return
-		}
-		if res.hasChdir {
-			res.chdir = appendCWD(p, res.chdir)
-			if dyn {
-				res.chdirDynamic = true
-			}
-		} else {
-			res.hasChdir = true
-			res.chdir = p
-			res.chdirDynamic = dyn
-		}
-	}
-
-	recordAssignments()
-	for idx < n {
-		switch tokens[idx].text {
+	p.recordAssignments()
+prefixLoop:
+	for p.idx < len(p.tokens) {
+		var ok bool
+		switch p.tokens[p.idx].text {
 		case "time":
-			idx++
-			if idx >= n {
-				res.status = prefixUnsupported
-				return res
-			}
-			if tokens[idx].text == "-p" {
-				idx++
-				if idx >= n {
-					res.status = prefixUnsupported
-					return res
-				}
-			} else if strings.HasPrefix(tokens[idx].text, "-") {
-				res.status = prefixUnsupported
-				return res
-			}
+			ok = p.parseTimePrefix()
 		case "env", "/usr/bin/env":
-			idx++
-			envDir := ""
-			envDirDynamic := false
-			envSplit := false
-			for idx < n {
-				tok := tokens[idx]
-				switch {
-				case tok.text == "--":
-					idx++
-					goto envDone
-				case tok.text == "-" || tok.text == "-i" || tok.text == "--ignore-environment":
-					res.goflags.clear()
-					idx++
-				case tok.text == "-v":
-					idx++
-				case tok.text == "-P":
-					idx++
-					if idx >= n {
-						res.status = prefixUnsupported
-						return res
-					}
-					idx++
-				case strings.HasPrefix(tok.text, "-P") && len(tok.text) > 2:
-					idx++
-				case tok.text == "-C" || tok.text == "--chdir":
-					idx++
-					if idx >= n {
-						res.status = prefixUnsupported
-						return res
-					}
-					envDir = tokens[idx].text
-					envDirDynamic = tokens[idx].shellExpansion
-					idx++
-				case strings.HasPrefix(tok.text, "-C") && len(tok.text) > 2:
-					envDir = tok.text[2:]
-					envDirDynamic = tok.shellExpansion
-					idx++
-				case strings.HasPrefix(tok.text, "--chdir="):
-					envDir = strings.TrimPrefix(tok.text, "--chdir=")
-					envDirDynamic = tok.shellExpansion
-					idx++
-				case tok.text == "-S":
-					idx++
-					if idx >= n {
-						res.status = prefixUnsupported
-						return res
-					}
-					res.envSplitString = tokens[idx].text
-					envSplit = true
-					goto envDone
-				case strings.HasPrefix(tok.text, "-S") && len(tok.text) > 2:
-					res.envSplitString = tok.text[2:]
-					envSplit = true
-					goto envDone
-				case tok.text == "-u" || tok.text == "--unset":
-					idx++
-					if idx >= n {
-						res.status = prefixNotGo
-						return res
-					}
-					if tokens[idx].shellExpansion {
-						res.goflags.present = true
-						res.goflags.dynamic = true
-					} else if tokens[idx].text == "GOFLAGS" {
-						res.goflags.clear()
-					}
-					idx++
-				case strings.HasPrefix(tok.text, "-u=") || strings.HasPrefix(tok.text, "--unset="):
-					_, name, _ := strings.Cut(tok.text, "=")
-					if tok.shellExpansion {
-						res.goflags.present = true
-						res.goflags.dynamic = true
-					} else if name == "GOFLAGS" {
-						res.goflags.clear()
-					}
-					idx++
-				case strings.HasPrefix(tok.text, "-"):
-					if applyEnvShortOptionCluster(tok.text, &res.goflags) != 0 {
-						res.status = prefixUnsupported
-						return res
-					}
-					idx++
-				default:
-					goto envDone
-				}
-			}
-		envDone:
-			if envDir != "" {
-				envChdir = appendCWD(envChdir, envDir)
-				if envDirDynamic {
-					envChdirDynamic = true
-				}
-			}
-			if envSplit {
-				applyEnvChdir(envChdir, envChdirDynamic)
-				res.status = prefixUnsupported
-				return res
-			}
+			ok = p.parseEnvPrefix()
 		case "command":
-			idx++
-			if idx >= n {
-				res.status = prefixNotGo
-				return res
-			}
-			if tokens[idx].text == "-p" {
-				idx++
-				if idx >= n {
-					res.status = prefixNotGo
-					return res
-				}
-			}
-			if tokens[idx].text == "--" {
-				idx++
-				if idx >= n {
-					res.status = prefixNotGo
-					return res
-				}
-			} else if strings.HasPrefix(tokens[idx].text, "-") {
-				res.status = prefixUnsupported
-				return res
-			}
+			ok = p.parseCommandPrefix()
 		case "exec":
-			idx++
-			if idx >= n {
-				res.status = prefixNotGo
-				return res
-			}
-			for idx < n {
-				switch tokens[idx].text {
-				case "-c", "-cl", "-lc":
-					res.goflags.clear()
-					idx++
-				case "-l":
-					idx++
-				case "-a":
-					idx++
-					if idx >= n {
-						res.status = prefixUnsupported
-						return res
-					}
-					idx++
-				default:
-					goto execDone
-				}
-			}
-		execDone:
-			if idx >= n {
-				res.status = prefixNotGo
-				return res
-			}
-			if tokens[idx].text == "--" {
-				idx++
-				if idx >= n {
-					res.status = prefixNotGo
-					return res
-				}
-			} else if strings.HasPrefix(tokens[idx].text, "-") {
-				res.status = prefixUnsupported
-				return res
-			}
+			ok = p.parseExecPrefix()
 		default:
-			goto prefixDone
+			break prefixLoop
 		}
-		recordAssignments()
+		if !ok {
+			return p.res
+		}
+		p.recordAssignments()
 	}
 
-prefixDone:
-	if idx >= n || path.Base(tokens[idx].text) != "go" {
-		res.status = prefixNotGo
-		return res
+	if !p.parseGoTestSubcommand() {
+		return p.res
 	}
-	idx++
-	if idx >= n {
-		res.status = prefixNotGo
-		return res
+	p.applyEnvChdir()
+	p.res.argStart = p.idx
+	p.res.status = prefixOK
+	return p.res
+}
+
+func (p *goTestPrefixParser) recordAssignments() {
+	for p.idx < len(p.tokens) && isShellAssignment(p.tokens[p.idx].text) {
+		p.res.goflags.recordCommandAssignment(p.tokens[p.idx].text, p.tokens[p.idx].shellExpansion)
+		if p.tokens[p.idx].shellExpansion {
+			p.res.assignDynamic = true
+		}
+		p.idx++
+	}
+}
+
+func (p *goTestPrefixParser) applyEnvChdir() {
+	if p.envChdir == "" {
+		return
+	}
+	if p.res.hasChdir {
+		p.res.chdir = appendCWD(p.envChdir, p.res.chdir)
+		if p.envChdirDynamic {
+			p.res.chdirDynamic = true
+		}
+	} else {
+		p.res.hasChdir = true
+		p.res.chdir = p.envChdir
+		p.res.chdirDynamic = p.envChdirDynamic
+	}
+}
+
+func (p *goTestPrefixParser) parseTimePrefix() bool {
+	n := len(p.tokens)
+	p.idx++
+	if p.idx >= n {
+		p.res.status = prefixUnsupported
+		return false
+	}
+	if p.tokens[p.idx].text == "-p" {
+		p.idx++
+		if p.idx >= n {
+			p.res.status = prefixUnsupported
+			return false
+		}
+	} else if strings.HasPrefix(p.tokens[p.idx].text, "-") {
+		p.res.status = prefixUnsupported
+		return false
+	}
+	return true
+}
+
+func (p *goTestPrefixParser) parseEnvPrefix() bool {
+	n := len(p.tokens)
+	p.idx++
+	envDir := ""
+	envDirDynamic := false
+	envSplit := false
+
+envLoop:
+	for p.idx < n {
+		tok := p.tokens[p.idx]
+		switch {
+		case tok.text == "--":
+			p.idx++
+			break envLoop
+		case tok.text == "-" || tok.text == "-i" || tok.text == "--ignore-environment":
+			p.res.goflags.clear()
+			p.idx++
+		case tok.text == "-v":
+			p.idx++
+		case tok.text == "-P":
+			p.idx++
+			if p.idx >= n {
+				p.res.status = prefixUnsupported
+				return false
+			}
+			p.idx++
+		case strings.HasPrefix(tok.text, "-P") && len(tok.text) > 2:
+			p.idx++
+		case tok.text == "-C" || tok.text == "--chdir":
+			p.idx++
+			if p.idx >= n {
+				p.res.status = prefixUnsupported
+				return false
+			}
+			envDir = p.tokens[p.idx].text
+			envDirDynamic = p.tokens[p.idx].shellExpansion
+			p.idx++
+		case strings.HasPrefix(tok.text, "-C") && len(tok.text) > 2:
+			envDir = tok.text[2:]
+			envDirDynamic = tok.shellExpansion
+			p.idx++
+		case strings.HasPrefix(tok.text, "--chdir="):
+			envDir = strings.TrimPrefix(tok.text, "--chdir=")
+			envDirDynamic = tok.shellExpansion
+			p.idx++
+		case tok.text == "-S":
+			p.idx++
+			if p.idx >= n {
+				p.res.status = prefixUnsupported
+				return false
+			}
+			p.res.envSplitString = p.tokens[p.idx].text
+			envSplit = true
+			break envLoop
+		case strings.HasPrefix(tok.text, "-S") && len(tok.text) > 2:
+			p.res.envSplitString = tok.text[2:]
+			envSplit = true
+			break envLoop
+		case tok.text == "-u" || tok.text == "--unset":
+			p.idx++
+			if p.idx >= n {
+				p.res.status = prefixNotGo
+				return false
+			}
+			if p.tokens[p.idx].shellExpansion {
+				p.res.goflags.present = true
+				p.res.goflags.dynamic = true
+			} else if p.tokens[p.idx].text == "GOFLAGS" {
+				p.res.goflags.clear()
+			}
+			p.idx++
+		case strings.HasPrefix(tok.text, "-u=") || strings.HasPrefix(tok.text, "--unset="):
+			_, name, _ := strings.Cut(tok.text, "=")
+			if tok.shellExpansion {
+				p.res.goflags.present = true
+				p.res.goflags.dynamic = true
+			} else if name == "GOFLAGS" {
+				p.res.goflags.clear()
+			}
+			p.idx++
+		case strings.HasPrefix(tok.text, "-"):
+			if applyEnvShortOptionCluster(tok.text, &p.res.goflags) != 0 {
+				p.res.status = prefixUnsupported
+				return false
+			}
+			p.idx++
+		default:
+			break envLoop
+		}
 	}
 
-	if dir, dyn, next, ok := parseGoChangeDirAt(tokens, idx); ok {
-		res.hasChdir = true
-		res.chdir = dir
-		res.chdirDynamic = dyn
-		idx = next
-		if idx >= n || tokens[idx].text != "test" {
-			res.status = prefixNotGo
-			return res
+	if envDir != "" {
+		p.envChdir = appendCWD(p.envChdir, envDir)
+		if envDirDynamic {
+			p.envChdirDynamic = true
 		}
-		idx++
-	} else if tokens[idx].text == "test" {
-		idx++
-		if idx < n {
-			if dir, dyn, next, ok := parseGoChangeDirAt(tokens, idx); ok {
-				res.hasChdir = true
-				res.chdir = dir
-				res.chdirDynamic = dyn
-				idx = next
+	}
+	if envSplit {
+		p.applyEnvChdir()
+		p.res.status = prefixUnsupported
+		return false
+	}
+	return true
+}
+
+func (p *goTestPrefixParser) parseCommandPrefix() bool {
+	n := len(p.tokens)
+	p.idx++
+	if p.idx >= n {
+		p.res.status = prefixNotGo
+		return false
+	}
+	if p.tokens[p.idx].text == "-p" {
+		p.idx++
+		if p.idx >= n {
+			p.res.status = prefixNotGo
+			return false
+		}
+	}
+	if p.tokens[p.idx].text == "--" {
+		p.idx++
+		if p.idx >= n {
+			p.res.status = prefixNotGo
+			return false
+		}
+	} else if strings.HasPrefix(p.tokens[p.idx].text, "-") {
+		p.res.status = prefixUnsupported
+		return false
+	}
+	return true
+}
+
+func (p *goTestPrefixParser) parseExecPrefix() bool {
+	n := len(p.tokens)
+	p.idx++
+	if p.idx >= n {
+		p.res.status = prefixNotGo
+		return false
+	}
+execLoop:
+	for p.idx < n {
+		switch p.tokens[p.idx].text {
+		case "-c", "-cl", "-lc":
+			p.res.goflags.clear()
+			p.idx++
+		case "-l":
+			p.idx++
+		case "-a":
+			p.idx++
+			if p.idx >= n {
+				p.res.status = prefixUnsupported
+				return false
+			}
+			p.idx++
+		default:
+			break execLoop
+		}
+	}
+	if p.idx >= n {
+		p.res.status = prefixNotGo
+		return false
+	}
+	if p.tokens[p.idx].text == "--" {
+		p.idx++
+		if p.idx >= n {
+			p.res.status = prefixNotGo
+			return false
+		}
+	} else if strings.HasPrefix(p.tokens[p.idx].text, "-") {
+		p.res.status = prefixUnsupported
+		return false
+	}
+	return true
+}
+
+func (p *goTestPrefixParser) parseGoTestSubcommand() bool {
+	n := len(p.tokens)
+	if p.idx >= n || path.Base(p.tokens[p.idx].text) != "go" {
+		p.res.status = prefixNotGo
+		return false
+	}
+	p.idx++
+	if p.idx >= n {
+		p.res.status = prefixNotGo
+		return false
+	}
+
+	if dir, dyn, next, ok := parseGoChangeDirAt(p.tokens, p.idx); ok {
+		p.res.hasChdir = true
+		p.res.chdir = dir
+		p.res.chdirDynamic = dyn
+		p.idx = next
+		if p.idx >= n || p.tokens[p.idx].text != "test" {
+			p.res.status = prefixNotGo
+			return false
+		}
+		p.idx++
+	} else if p.tokens[p.idx].text == "test" {
+		p.idx++
+		if p.idx < n {
+			if dir, dyn, next, ok := parseGoChangeDirAt(p.tokens, p.idx); ok {
+				p.res.hasChdir = true
+				p.res.chdir = dir
+				p.res.chdirDynamic = dyn
+				p.idx = next
 			}
 		}
 	} else {
-		res.status = prefixNotGo
-		return res
+		p.res.status = prefixNotGo
+		return false
 	}
-
-	applyEnvChdir(envChdir, envChdirDynamic)
-	res.argStart = idx
-	res.status = prefixOK
-	return res
+	return true
 }
