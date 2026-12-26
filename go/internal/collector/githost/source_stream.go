@@ -147,6 +147,7 @@ func (s *GitSource) launchStreamWorkers(
 		smallCh:     smallCh,
 		largeCh:     largeCh,
 		largeSem:    largeSem,
+		streamCtx:   streamCtx,
 		workerCtx:   workerCtx,
 		cancel:      cancel,
 		sourceRunID: sourceRunID,

@@ -20,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	sdkcollector "github.com/eshu-hq/eshu-sdk/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -167,7 +168,8 @@ func (s *GitSource) resolveRepositories(batch SelectionBatch) ([]SelectedReposit
 }
 
 func (s *GitSource) processRepo(
-	ctx context.Context,
+	streamCtx context.Context,
+	workerCtx context.Context,
 	repo SelectedRepository,
 	afterSnapshot func(),
 	sourceRunID string,
@@ -177,14 +179,14 @@ func (s *GitSource) processRepo(
 	cancel context.CancelFunc,
 	completed *atomic.Int64,
 ) {
-	gen, err := s.snapshotOneRepository(ctx, repo, sourceRunID, observedAt, workerID)
+	gen, err := s.snapshotOneRepository(streamCtx, repo, sourceRunID, observedAt, workerID)
 	if afterSnapshot != nil {
 		afterSnapshot()
 	}
 	if err != nil {
 		if s.Instruments != nil {
 			s.Instruments.ReposSnapshotted.Add(
-				ctx, 1,
+				streamCtx, 1,
 				metric.WithAttributes(attribute.String("status", "failed")),
 			)
 		}
@@ -196,7 +198,7 @@ func (s *GitSource) processRepo(
 
 	select {
 	case s.stream <- gen:
-	case <-ctx.Done():
+	case <-workerCtx.Done():
 		if gen.Facts != nil {
 			for range gen.Facts {
 			}
@@ -259,7 +261,7 @@ func (s *GitSource) snapshotOneRepository(
 
 	req := s.buildSatelliteRequest(repository, scopeValue, generation, sourceRunID, observedAt, repositoryName)
 	req.OnTerminal = func(meta gitsatellite.TerminalMetadata) {
-		s.recordSnapshotCompleted(ctx, repoPath, scopeKind, sizeTier, fileCount, meta.FactCount, workerID, time.Since(start).Seconds())
+		s.handleTerminalMetadata(ctx, repoPath, scopeKind, sizeTier, fileCount, workerID, start, meta)
 	}
 
 	collected, err := s.satellite().StreamRepository(ctx, req)
@@ -309,6 +311,28 @@ func (s *GitSource) buildSatelliteRequest(
 		SCIPLanguages:           s.SnapshotOptions.SCIP.Languages,
 		IgnoredPathGlobs:        ignoredGlobs,
 		PreservedPathGlobs:      s.SnapshotOptions.DiscoveryOptions.PreservedPathGlobs,
+	}
+}
+
+func (s *GitSource) handleTerminalMetadata(
+	ctx context.Context,
+	repoPath string,
+	scopeKind string,
+	sizeTier string,
+	fileCount int,
+	workerID int,
+	start time.Time,
+	meta gitsatellite.TerminalMetadata,
+) {
+	if meta.State == sdkcollector.ResultRetryable || meta.State == sdkcollector.ResultTerminal {
+		return
+	}
+	s.recordSnapshotCompleted(ctx, repoPath, scopeKind, sizeTier, fileCount, meta.FactCount, workerID, time.Since(start).Seconds())
+	if meta.State != sdkcollector.ResultUnchanged {
+		if reason := strings.TrimSpace(meta.PreparseDropReason); reason != "" &&
+			s.Instruments != nil && s.Instruments.PreparseIdentityDropped != nil {
+			s.Instruments.PreparseIdentityDropped.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", reason)))
+		}
 	}
 }
 

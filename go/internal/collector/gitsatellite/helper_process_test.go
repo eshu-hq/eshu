@@ -72,6 +72,20 @@ func runHelperVersion(mode string) {
 	case "bad-json":
 		_, _ = os.Stdout.WriteString("{not-json")
 		return
+	case "stderr-secret-fail":
+		_, _ = os.Stderr.WriteString("fatal: failed auth https://x-access-token:ghp_SuperSecretToken987654@github.com/acme/repo.git Bearer eyJsecretToken token=glpat-GitLabSecret123 password=my_db_pass\n")
+		os.Exit(1)
+	case "env-audit":
+		for _, kv := range os.Environ() {
+			k, _, _ := strings.Cut(kv, "=")
+			switch k {
+			case "ESHU_GIT_TOKEN", "GITHUB_TOKEN", "GITLAB_TOKEN", "ESHU_GITHUB_APP_PRIVATE_KEY",
+				"ESHU_POSTGRES_DSN", "ESHU_NEO4J_PASSWORD", "DATABASE_URL":
+				_, _ = os.Stderr.WriteString("leaked env key in version: " + k + "\n")
+				os.Exit(1)
+			}
+		}
+		info.Version = "env-ok:" + os.Getenv("ESHU_LOG_LEVEL") + ":" + os.Getenv("TZ")
 	}
 	_ = json.NewEncoder(os.Stdout).Encode(info)
 }
@@ -150,6 +164,140 @@ func runHelperCollect(mode string, args []string) {
 				State:           sdkcollector.ResultComplete,
 				Claim:           req.Claim,
 				Generation:      sdkcollector.Generation{ID: req.Claim.GenerationID, ObservedAt: now},
+			}, nil
+		case "flood-after-bad-fact", "flood-after-good-then-bad-fact":
+			if mode == "flood-after-good-then-bad-fact" {
+				_ = emitter.EmitFact(sdkcollector.Fact{
+					Kind:             "repository",
+					SchemaVersion:    "1.0.0",
+					StableKey:        "repository:r_test",
+					SourceConfidence: sdkcollector.SourceConfidenceObserved,
+					ObservedAt:       now,
+					SourceRef: sdkcollector.SourceRef{
+						SourceSystem: req.Claim.SourceSystem,
+						ScopeID:      req.Claim.Scope.ID,
+						GenerationID: req.Claim.GenerationID,
+						FactKey:      "repository:r_test",
+						URI:          "git://repository-r_test",
+						RecordID:     "repository:r_test",
+					},
+					Payload: map[string]any{"repo_id": "repository:r_test"},
+				})
+			}
+			_ = emitter.EmitFact(sdkcollector.Fact{
+				Kind:             "undeclared.kind",
+				SchemaVersion:    "1.0.0",
+				StableKey:        "k_bad",
+				SourceConfidence: sdkcollector.SourceConfidenceObserved,
+				ObservedAt:       now,
+				SourceRef: sdkcollector.SourceRef{
+					SourceSystem: req.Claim.SourceSystem,
+					ScopeID:      req.Claim.Scope.ID,
+					GenerationID: req.Claim.GenerationID,
+					FactKey:      "k_bad",
+					URI:          "git://repo/bad.go",
+					RecordID:     "k_bad",
+				},
+				Payload: map[string]any{"ok": true},
+			})
+			padding := strings.Repeat("x", 256)
+			for i := range 5000 {
+				if err := emitter.EmitFact(sdkcollector.Fact{
+					Kind:             "file",
+					SchemaVersion:    "1.0.0",
+					StableKey:        "file:r_test:flood",
+					SourceConfidence: sdkcollector.SourceConfidenceObserved,
+					ObservedAt:       now,
+					SourceRef: sdkcollector.SourceRef{
+						SourceSystem: req.Claim.SourceSystem,
+						ScopeID:      req.Claim.Scope.ID,
+						GenerationID: req.Claim.GenerationID,
+						FactKey:      "file:r_test:flood",
+						URI:          "git://repo/flood.go",
+						RecordID:     "file:r_test:flood",
+					},
+					Payload: map[string]any{"index": i, "pad": padding},
+				}); err != nil {
+					return stream.Terminal{}, err
+				}
+			}
+			return stream.Terminal{
+				ProtocolVersion: sdkcollector.ProtocolVersionV1Alpha4,
+				State:           sdkcollector.ResultComplete,
+				Claim:           req.Claim,
+				Generation:      sdkcollector.Generation{ID: req.Claim.GenerationID, ObservedAt: now},
+			}, nil
+		case "stderr-secret-fail":
+			_, _ = os.Stderr.WriteString("fatal: failed auth https://x-access-token:ghp_SuperSecretToken987654@github.com/acme/repo.git Bearer eyJsecretToken token=glpat-GitLabSecret123 password=my_db_pass\n")
+			os.Exit(1)
+			return stream.Terminal{}, nil
+		case "env-audit":
+			var leaked []string
+			for _, kv := range os.Environ() {
+				k, _, _ := strings.Cut(kv, "=")
+				switch k {
+				case "ESHU_GIT_TOKEN", "GITHUB_TOKEN", "GITLAB_TOKEN", "ESHU_GITHUB_APP_PRIVATE_KEY",
+					"ESHU_POSTGRES_DSN", "ESHU_NEO4J_PASSWORD", "DATABASE_URL":
+					leaked = append(leaked, k)
+				}
+			}
+			if len(leaked) > 0 {
+				return stream.Terminal{}, errors.New("leaked env keys in collect: " + strings.Join(leaked, ","))
+			}
+			_ = emitter.EmitFact(sdkcollector.Fact{
+				Kind:             "repository",
+				SchemaVersion:    "1.0.0",
+				StableKey:        "repository:r_test",
+				SourceConfidence: sdkcollector.SourceConfidenceObserved,
+				ObservedAt:       now,
+				SourceRef: sdkcollector.SourceRef{
+					SourceSystem: req.Claim.SourceSystem,
+					ScopeID:      req.Claim.Scope.ID,
+					GenerationID: req.Claim.GenerationID,
+					FactKey:      "repository:r_test",
+					URI:          "git://repository-r_test",
+					RecordID:     "repository:r_test",
+				},
+				Payload: map[string]any{
+					"saw_log_level": os.Getenv("ESHU_LOG_LEVEL"),
+					"saw_tz":        os.Getenv("TZ"),
+				},
+			})
+			_ = emitter.EmitStatus(sdkcollector.Status{Class: sdkcollector.StatusComplete, FactCount: 1})
+			return stream.Terminal{
+				ProtocolVersion: sdkcollector.ProtocolVersionV1Alpha4,
+				State:           sdkcollector.ResultComplete,
+				Claim:           req.Claim,
+				Generation:      sdkcollector.Generation{ID: req.Claim.GenerationID, ObservedAt: now},
+			}, nil
+		case "preparse-drop-reason":
+			_ = emitter.EmitFact(sdkcollector.Fact{
+				Kind:             "repository",
+				SchemaVersion:    "1.0.0",
+				StableKey:        "repository:r_test",
+				SourceConfidence: sdkcollector.SourceConfidenceObserved,
+				ObservedAt:       now,
+				SourceRef: sdkcollector.SourceRef{
+					SourceSystem: req.Claim.SourceSystem,
+					ScopeID:      req.Claim.Scope.ID,
+					GenerationID: req.Claim.GenerationID,
+					FactKey:      "repository:r_test",
+					URI:          "git://repository-r_test",
+					RecordID:     "repository:r_test",
+				},
+				Payload: map[string]any{"repo_id": "repository:r_test"},
+			})
+			_ = emitter.EmitStatus(sdkcollector.Status{Class: sdkcollector.StatusComplete, FactCount: 1})
+			return stream.Terminal{
+				ProtocolVersion: sdkcollector.ProtocolVersionV1Alpha4,
+				State:           sdkcollector.ResultComplete,
+				Claim:           req.Claim,
+				Generation:      sdkcollector.Generation{ID: req.Claim.GenerationID, ObservedAt: now},
+				Metadata: map[string]any{
+					"stream_dropped":       true,
+					"stream_dropped_paths": []string{"broken.go"},
+					"preparse_drop_reason": "content_read_failed",
+				},
 			}, nil
 		default:
 			if strings.Contains(strings.Join(args, " "), "ghp_supersecret") {

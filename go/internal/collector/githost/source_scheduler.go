@@ -22,6 +22,7 @@ type snapshotScheduler struct {
 	smallCh     chan SelectedRepository
 	largeCh     chan SelectedRepository
 	largeSem    chan struct{}
+	streamCtx   context.Context
 	workerCtx   context.Context
 	cancel      context.CancelFunc
 	sourceRunID string
@@ -32,7 +33,7 @@ type snapshotScheduler struct {
 
 // processSmall snapshots one small repo with no semaphore involvement.
 func (sc *snapshotScheduler) processSmall(repo SelectedRepository, workerID int) {
-	sc.source.processRepo(sc.workerCtx, repo, nil,
+	sc.source.processRepo(sc.streamCtx, sc.workerCtx, repo, nil,
 		sc.sourceRunID, sc.observedAt, workerID,
 		sc.failure, sc.cancel, sc.completed)
 }
@@ -68,7 +69,7 @@ func (sc *snapshotScheduler) acquireForLarge(repo SelectedRepository, workerID i
 // before the (potentially slow) stream send so another worker can start the
 // next giant while this worker waits for buffer space.
 func (sc *snapshotScheduler) processLargeHeld(repo SelectedRepository, workerID int, semAcquiredAt time.Time) {
-	sc.source.processRepo(sc.workerCtx, repo,
+	sc.source.processRepo(sc.streamCtx, sc.workerCtx, repo,
 		func() {
 			<-sc.largeSem
 			if sc.source.Logger != nil {

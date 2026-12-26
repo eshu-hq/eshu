@@ -27,8 +27,19 @@ pure-Go (`CGO_ENABLED=0`) with zero `internal/parser`, `tree-sitter`, or
   `stream.ReadOptions.ExpectedClaim`, converts facts via
   `factenvelope.InternalFromSDKFact`, and emits them directly onto
   `collector.CollectedGeneration.Facts` without buffering all facts in memory.
-- **Credential safety**: Credentials are written exclusively to stdin JSON,
-  never passed on argv or environment variables, and never logged.
+- **Credential and environment safety**: Both `VerifyReadiness` and
+  `StreamRepository` spawn the satellite with an explicit allowlisted `cmd.Env`
+  (forwarding only safe operational variables such as `PATH`, `HOME`, `TMPDIR`,
+  `TZ`, proxy/TLS settings, `OTEL_*`, `ESHU_LOG_*`, `SCIP_*`, Go cache vars,
+  and non-secret `ESHU_COLLECTOR_GIT_SATELLITE_*` tuning) and never forward
+  parent secrets (`ESHU_GIT_TOKEN`, `GITHUB_TOKEN`, `GITLAB_TOKEN`,
+  `ESHU_GITHUB_APP_*`, `ESHU_POSTGRES_*`, `ESHU_NEO4J_*`, `DATABASE_URL`).
+  When invoked by `go/internal/collector/githost`, the host syncs and prepares
+  a local `repo_path` workspace first, so no remote clone credentials are
+  needed by the satellite. Callers that request satellite-managed remote clones
+  pass `CollectRequest.Credentials` exclusively via stdin JSON (never argv,
+  never env, never logged), and captured satellite stderr is sanitized to
+  redact URL userinfo and token-like patterns before inclusion in errors.
 
 ## Telemetry
 

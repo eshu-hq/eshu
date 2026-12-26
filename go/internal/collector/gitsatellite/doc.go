@@ -10,11 +10,17 @@
 // `collector-sdk/v1alpha4` and `content_policy_digest` matches
 // `contentpolicy.DefaultContentStorePathPatternDigest` (Arbiter Fork 1.3).
 //
-// Collection streaming (`Client.StreamRepository`) spawns `<binary> collect`,
-// passes the typed request and any credentials strictly over stdin JSON (never
-// argv, never process environment, never logged), reads NDJSON frames
-// incrementally via `collector/stream.Read` with `ExpectedClaim` and
-// `collector.NewStreamValidator`, and streams converted `facts.Envelope`
-// records directly onto `collector.CollectedGeneration` without buffering the
-// full fact stream in memory.
+// Collection streaming (`Client.StreamRepository`) spawns `<binary> collect`
+// with an explicit allowlisted child environment (forwarding only safe
+// operational variables and never parent secrets such as git, database, or
+// graph credentials), passes the typed request and any optional credentials
+// strictly over stdin JSON (never argv, never process environment, never
+// logged), reads NDJSON frames incrementally via `collector/stream.Read` with
+// `ExpectedClaim` and `collector.NewStreamValidator`, and streams converted
+// `facts.Envelope` records directly onto `collector.CollectedGeneration`
+// without buffering the full fact stream in memory.
+//
+// When invoked by `go/internal/collector/githost`, the host prepares the local
+// repository workspace first and passes `RepoPath` directly so the satellite
+// snapshots the local tree without needing remote clone credentials.
 package gitsatellite

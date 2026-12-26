@@ -103,6 +103,7 @@ type CollectRequest struct {
 	PreservedPathGlobs      []string
 	Credentials             Credentials
 	// OnTerminal, when non-nil, is invoked once with the parsed TerminalMetadata
+	// only when the satellite finishes with ResultComplete or ResultUnchanged,
 	// before the Facts channel closes.
 	OnTerminal func(TerminalMetadata)
 }
@@ -116,6 +117,7 @@ type TerminalMetadata struct {
 	PreparseIdentity     string
 	PreparseDecision     string
 	PreparseConfigDigest string
+	PreparseDropReason   string
 	Delta                bool
 	DeltaFallbackReason  string
 	FreshnessHint        string
@@ -142,6 +144,7 @@ func parseTerminalMetadata(term stream.Terminal) TerminalMetadata {
 	meta.PreparseIdentity = metaString(raw, "preparse_identity")
 	meta.PreparseDecision = metaString(raw, "preparse_decision")
 	meta.PreparseConfigDigest = metaString(raw, "preparse_config_digest")
+	meta.PreparseDropReason = metaString(raw, "preparse_drop_reason")
 	meta.Delta = metaBool(raw, "delta")
 	meta.DeltaFallbackReason = metaString(raw, "delta_fallback_reason")
 	if fh := metaString(raw, "freshness_hint"); fh != "" {

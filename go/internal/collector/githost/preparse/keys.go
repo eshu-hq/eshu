@@ -84,4 +84,6 @@ var NonOutputEnvKeys = map[string]string{
 	"ESHU_WEBHOOK_TRIGGER_SWEEP_MAX_YIELDS":        "webhook trigger scheduling (sweep yield bound; changes when a sync runs, never what it emits)",
 	"ESHU_WEBHOOK_TRIGGER_SWEEP_YIELD_CHECK_REPOS": "webhook trigger scheduling (sweep probe cadence; changes when a sync runs, never what it emits)",
 	"ESHU_COLLECTOR_GIT_SATELLITE_BINARY":          "satellite binary path override; readiness checks pin protocol and content_policy_digest rather than path",
+	"ESHU_COLLECTOR_GIT_SATELLITE_":                "allowlisted child-env prefix for non-secret satellite runtime tuning; never changes emitted facts",
+	"ESHU_LOG_":                                    "allowlisted child-env prefix for structured logging configuration; never changes emitted facts",
 }

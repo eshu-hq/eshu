@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -31,6 +32,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
+
+const defaultWaitDelay = 5 * time.Second
 
 var (
 	// ErrProtocolMismatch indicates the satellite does not speak collector-sdk/v1alpha4.
@@ -86,12 +89,14 @@ func (c Client) VerifyReadiness(ctx context.Context) (VersionInfo, error) {
 
 	binaryPath := c.binaryPath()
 	cmd := exec.CommandContext(ctx, binaryPath, "version", "--json") // #nosec G204 -- operator-configured or default satellite binary path
+	cmd.Env = allowedChildEnv(os.Environ())
+	cmd.WaitDelay = defaultWaitDelay
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		return VersionInfo{}, fmt.Errorf("gitsatellite readiness %q version --json failed: %w (stderr=%q)",
-			binaryPath, err, strings.TrimSpace(truncateString(stderr.String(), 512)))
+			binaryPath, err, sanitizeStderr(stderr.String(), 512))
 	}
 
 	var info VersionInfo
@@ -137,7 +142,7 @@ type streamReadySignal struct {
 type activeStream struct {
 	req           CollectRequest
 	cmd           *exec.Cmd
-	stdout        io.Reader
+	stdout        io.ReadCloser
 	stderr        *limitedBuffer
 	sv            *sdkcollector.StreamValidator
 	expectedClaim sdkcollector.Claim
@@ -148,7 +153,7 @@ type activeStream struct {
 	droppedPaths  *scope.StreamDroppedPaths
 	signalReady   func(streamReadySignal)
 	endSpan       func(error)
-	streamErr     *error
+	streamErr     *syncedError
 }
 
 // StreamRepository spawns `<binary> collect`, passes the request (including any
@@ -184,6 +189,8 @@ func (c Client) StreamRepository(ctx context.Context, req CollectRequest) (colle
 
 	procCtx, cancelProc := context.WithCancel(spanCtx)
 	cmd := exec.CommandContext(procCtx, c.binaryPath(), "collect") // #nosec G204 -- operator-configured or default satellite binary path; request and credentials travel via stdin only
+	cmd.Env = allowedChildEnv(os.Environ())
+	cmd.WaitDelay = defaultWaitDelay
 	cmd.Stdin = bytes.NewReader(stdinBytes)
 	stdoutPipe, err := cmd.StdoutPipe()
 	if err != nil {
@@ -222,7 +229,7 @@ func (c Client) StreamRepository(ctx context.Context, req CollectRequest) (colle
 		})
 	}
 
-	var streamErr error
+	streamErr := new(syncedError)
 	maxFrameBytes := c.MaxFrameBytes
 	if maxFrameBytes <= 0 {
 		maxFrameBytes = DefaultMaxFrameBytes
@@ -241,7 +248,7 @@ func (c Client) StreamRepository(ctx context.Context, req CollectRequest) (colle
 		droppedPaths:  droppedPaths,
 		signalReady:   signalReady,
 		endSpan:       endSpan,
-		streamErr:     &streamErr,
+		streamErr:     streamErr,
 	}
 	go active.run(procCtx, cancelProc)
 
@@ -264,7 +271,7 @@ func (c Client) StreamRepository(ctx context.Context, req CollectRequest) (colle
 			Generation:        gen,
 			Facts:             factCh,
 			FactCountAtomic:   factCount,
-			FactStreamErr:     func() error { return streamErr },
+			FactStreamErr:     streamErr.Load,
 			Unchanged:         sig.unchanged,
 			DiscoveryAdvisory: sig.advisory,
 		}, nil
@@ -317,10 +324,17 @@ func (a activeStream) run(procCtx context.Context, cancelProc context.CancelFunc
 		MaxFrameBytes: a.maxFrameBytes,
 		ExpectedClaim: &expectedClaim,
 	}, onFact, onStatus)
+	if readErr != nil {
+		// Terminate the child and close the stdout read end before Wait so a
+		// satellite still writing past a rejected frame cannot block forever
+		// on a full OS pipe buffer.
+		cancelProc()
+		_ = a.stdout.Close()
+	}
 	waitErr := a.cmd.Wait()
 
 	runErr := a.finalize(term, readErr, waitErr)
-	*a.streamErr = runErr
+	a.streamErr.Store(runErr)
 	a.signalReady(streamReadySignal{err: runErr})
 	a.endSpan(runErr)
 }
@@ -328,14 +342,14 @@ func (a activeStream) run(procCtx context.Context, cancelProc context.CancelFunc
 func (a activeStream) finalize(term stream.Terminal, readErr, waitErr error) error {
 	if readErr != nil {
 		err := fmt.Errorf("gitsatellite: read collect stream: %w", readErr)
-		if detail := strings.TrimSpace(a.stderr.String()); detail != "" {
-			err = fmt.Errorf("%w (stderr=%q)", err, truncateString(detail, 512))
+		if detail := sanitizeStderr(a.stderr.String(), 512); detail != "" {
+			err = fmt.Errorf("%w (stderr=%q)", err, detail)
 		}
 		return err
 	}
 	if waitErr != nil {
 		return fmt.Errorf("gitsatellite: collect process exited: %w (stderr=%q)",
-			waitErr, strings.TrimSpace(truncateString(a.stderr.String(), 512)))
+			waitErr, sanitizeStderr(a.stderr.String(), 512))
 	}
 	if _, finErr := a.sv.Finalize(term.State, term.Generation); finErr != nil {
 		return fmt.Errorf("gitsatellite: finalize stream validation: %w", finErr)
@@ -343,17 +357,20 @@ func (a activeStream) finalize(term stream.Terminal, readErr, waitErr error) err
 
 	meta := parseTerminalMetadata(term)
 	applyTerminalStreamFlags(a.req, meta, a.dropped, a.droppedPaths)
-	if a.req.OnTerminal != nil {
-		a.req.OnTerminal(meta)
-	}
 	switch term.State {
 	case sdkcollector.ResultComplete:
+		if a.req.OnTerminal != nil {
+			a.req.OnTerminal(meta)
+		}
 		a.signalReady(streamReadySignal{
 			freshnessHint: meta.FreshnessHint,
 			advisory:      meta.DiscoveryAdvisory,
 		})
 		return nil
 	case sdkcollector.ResultUnchanged:
+		if a.req.OnTerminal != nil {
+			a.req.OnTerminal(meta)
+		}
 		a.signalReady(streamReadySignal{
 			unchanged:     true,
 			freshnessHint: meta.FreshnessHint,

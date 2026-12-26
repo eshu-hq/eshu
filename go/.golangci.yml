@@ -149,7 +149,7 @@ linters:
               desc: pure-Go core packages must not import internal/parser; use github.com/eshu-hq/eshu-sdk/parsercontract (#13355)
             - pkg: github.com/tree-sitter/
               desc: pure-Go core packages must not import tree-sitter/CGO bindings (#13355)
-            - pkg: github.com/eshu-hq/eshu/go/internal/collector/repo/
+            - pkg: github.com/eshu-hq/eshu/go/internal/collector/repo
               desc: pure-Go core packages must not import internal/collector/repo (#13355)
             - pkg: github.com/eshu-hq/eshu/go/internal/collector/git/
               desc: pure-Go core packages must not import internal/collector/git (#13355)
