@@ -17,7 +17,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parse } from "@typescript-eslint/parser";
+import tseslint from "typescript-eslint";
 
 import {
   BANNED_PAGE_EFFECT_PRIMITIVES,
@@ -132,7 +132,7 @@ function scanTree(rootDir) {
     const relPath = normalizeRepoRelativePath(rootDir, absPath);
     const code = readFileSync(absPath, "utf8");
     const ext = extname(absPath);
-    const ast = parse(code, {
+    const { ast } = tseslint.parser.parseForESLint(code, {
       filePath: absPath,
       jsx: ext === ".tsx" || ext === ".jsx",
       comment: true,

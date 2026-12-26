@@ -162,7 +162,7 @@ function attributeValue(raw: unknown): string | null {
 export function boundedAttributes(value: unknown): Readonly<Record<string, string>> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
   const out: Record<string, string> = {};
-  const keys = Object.keys(value as Record<string, unknown>)
+  const keys = Object.keys(value)
     .filter((key) => key.trim() !== "")
     .sort();
   for (const key of keys) {

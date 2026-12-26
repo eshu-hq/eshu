@@ -1,8 +1,7 @@
 import react from "@vitejs/plugin-react";
-import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-const consoleRoot = fileURLToPath(new URL(".", import.meta.url));
+const consoleRoot = import.meta.dirname;
 
 // The dev-server proxy forwards /eshu-api to the operator's API — the core
 // or, after the console drain, a satellite exposing the same API surface.
@@ -32,10 +31,20 @@ export default defineConfig({
         // not listed here — Rollup keeps them in their own async chunks. The
         // bundle budget gate (scripts/console-bundle-budget.mjs) enforces the
         // documented size ceilings for these chunks.
-        manualChunks: {
-          "react-vendor": ["react", "react-dom", "react-router"],
-          d3: ["d3"],
-          icons: ["lucide-react"]
+        manualChunks(id) {
+          if (
+            /\/node_modules\/(?:react|react-router)\//.test(id) ||
+            (/\/node_modules\/react-dom\//.test(id) && !/react-dom(?:-client|\/client)/.test(id))
+          ) {
+            return "react-vendor";
+          }
+          if (/\/node_modules\/d3(?:-[^/]+)?\//.test(id)) {
+            return "d3";
+          }
+          if (/\/node_modules\/lucide-react\//.test(id)) {
+            return "icons";
+          }
+          return undefined;
         }
       }
     }
@@ -57,7 +66,7 @@ export default defineConfig({
         url: "http://localhost:5174/"
       }
     },
-    include: ["src/**/*.test.{ts,tsx}", "e2e/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "e2e/**/*.test.ts", "vite.config.test.ts"],
     globals: true,
     setupFiles: "src/test/setup.ts",
     // Above Testing Library's 5s async budget (src/test/setup.ts) so a

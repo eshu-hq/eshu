@@ -19,7 +19,7 @@ describe("renderMermaid", () => {
     mermaidMocks.render.mockReset().mockResolvedValue({ svg: "<svg />" });
   });
 
-  it("keeps the dark, strict rendering contract on Mermaid 12", async () => {
+  it("keeps the dark, strict rendering contract on Mermaid 13", async () => {
     const { renderMermaid } = await import("./mermaid");
 
     await renderMermaid("diagram-1", "flowchart LR\nA-->B");

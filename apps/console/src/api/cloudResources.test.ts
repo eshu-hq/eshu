@@ -267,6 +267,12 @@ describe("boundedAttributes", () => {
     );
     expect(Object.keys(boundedAttributes(many))).toHaveLength(50);
   });
+
+  it("sorts non-empty keys deterministically for plain object inputs", () => {
+    expect(
+      Object.keys(boundedAttributes({ zone: "us-east-1a", account: "123", env: "prod" })),
+    ).toEqual(["account", "env", "zone"]);
+  });
 });
 
 describe("cloudResourceCursorKey", () => {
