@@ -229,6 +229,7 @@ describe("exact-kind route workflow", () => {
 
     expect(result.passed).toBe(true);
     expect(result.detail).toContain("repository drill-down");
+    expect(page.getByRole).toHaveBeenCalledWith("button", { name: "Show repository breakdown" });
     expect(waitForResponse).toHaveBeenCalledTimes(4);
     expect(languageInput.fill).toHaveBeenCalledWith("typescript");
     expect(result.requests).toHaveLength(4);

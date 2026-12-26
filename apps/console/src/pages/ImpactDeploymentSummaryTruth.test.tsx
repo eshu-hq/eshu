@@ -80,7 +80,7 @@ describe("DeploymentTraceSummary topology truth", () => {
     expect(screen.getByText("Environment attribute: prod")).toBeInTheDocument();
     expect(screen.queryByText("Outside bounded graph")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Inspect prod runtime instance" }),
+      screen.getByRole("button", { name: "Inspect graph for prod runtime instance" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/RUNS_ON/)).toBeInTheDocument();
     expect(screen.getByText(/finalization\/workloads/)).toBeInTheDocument();

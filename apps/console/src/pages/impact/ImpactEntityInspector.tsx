@@ -51,7 +51,7 @@ export function ImpactEntityInspector({
         {selectedNode.sub ? <p className="mono t-mut">{selectedNode.sub}</p> : null}
         {selectedNode.truth ? <TruthChip level={selectedNode.truth} /> : null}
         <nav aria-label="Selected entity pivots" className="impact-pivots">
-          <Link aria-label={`Open ${selectedNode.label} in Graph Explorer`} to={links.explorer}>
+          <Link aria-label={`Open in Graph Explorer: ${selectedNode.label}`} to={links.explorer}>
             Open in Graph Explorer
           </Link>
           {links.investigate ? (

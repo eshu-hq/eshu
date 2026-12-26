@@ -149,7 +149,7 @@ export function DeploymentTraceSummary({
                   <EntityPivot
                     canInspectEntity={canInspectEntity}
                     entityId={fact.targetId}
-                    label={`Inspect ${fact.target}`}
+                    label={`Inspect graph for ${fact.target}`}
                     onInspectEntity={onInspectEntity}
                   />
                 ) : null}
@@ -180,8 +180,8 @@ export function DeploymentTraceSummary({
                       entityId={instance.id}
                       label={
                         instance.environment
-                          ? `Inspect ${instance.environment} runtime instance`
-                          : `Inspect ${instance.id}`
+                          ? `Inspect graph for ${instance.environment} runtime instance`
+                          : `Inspect graph for ${instance.id}`
                       }
                       onInspectEntity={onInspectEntity}
                     />
@@ -271,7 +271,7 @@ function PlatformEvidence({
           <EntityPivot
             canInspectEntity={canInspectEntity}
             entityId={platform.id}
-            label={`Inspect ${platform.name} platform`}
+            label={`Inspect graph for ${platform.name} platform`}
             onInspectEntity={onInspectEntity}
           />
         </>
@@ -401,7 +401,7 @@ function TraceEntityGroup({
                 <EntityPivot
                   canInspectEntity={canInspectEntity}
                   entityId={row.id}
-                  label={`Inspect ${row.name}`}
+                  label={`Inspect graph for ${row.name}`}
                   onInspectEntity={onInspectEntity}
                 />
               ) : null}

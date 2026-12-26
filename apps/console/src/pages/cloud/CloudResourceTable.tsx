@@ -81,7 +81,7 @@ function ResourceRow({
       </td>
       <td className="t-mut">{row.state || "—"}</td>
       <td>
-        <Link to={explorerPath(row.id)} aria-label={`Open ${idFmt.primary} in Graph Explorer`}>
+        <Link to={explorerPath(row.id)} aria-label={`Explore ${idFmt.primary} in Graph Explorer`}>
           Explore
         </Link>
       </td>

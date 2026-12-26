@@ -310,15 +310,21 @@ export function GraphCanvas({
                       {n.label}
                     </text>
                     {n.sub ? (
-                      <text className="gnode-sub" x="38" y={h / 2 + 14}>
-                        {n.sub}
-                      </text>
+                      <>
+                        {" "}
+                        <text className="gnode-sub" x="38" y={h / 2 + 14}>
+                          {n.sub}
+                        </text>
+                      </>
                     ) : null}
                   </g>
                   {n.kind === "vuln" ? (
-                    <text className="gnode-flag" x={w - 15} y={h / 2 + 5}>
-                      !
-                    </text>
+                    <>
+                      {" "}
+                      <text className="gnode-flag" x={w - 15} y={h / 2 + 5}>
+                        !
+                      </text>
+                    </>
                   ) : null}
                 </g>
               );

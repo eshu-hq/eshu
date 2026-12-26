@@ -205,7 +205,7 @@ export async function runSsoSessionSteps(ctx: AuthE2ERunContext): Promise<SsoSes
 
   await step("item4_member_has_no_admin_nav", async () => {
     const memberPage = memberContext!.pages()[0]!;
-    const adminLinkCount = await memberPage.locator('nav.sidebar a[aria-label="Admin"]').count();
+    const adminLinkCount = await memberPage.locator('nav.sidebar a[href="/admin"]').count();
     if (adminLinkCount !== 0) {
       throw new Error("developer-role member session's sidebar renders an Admin nav link");
     }
@@ -235,7 +235,7 @@ export async function runSsoSessionSteps(ctx: AuthE2ERunContext): Promise<SsoSes
     ownerContext = await browser.newContext({ baseURL: baseUrl });
     const ownerPage = await ownerContext.newPage();
     await driveOidcLogin(ownerPage, "Continue with Owner SSO");
-    await ownerPage.waitForSelector('nav.sidebar a[aria-label="Admin"]', { timeout: navTimeoutMs });
+    await ownerPage.waitForSelector('nav.sidebar a[href="/admin"]', { timeout: navTimeoutMs });
     const session = await apiFetchInPage(ownerPage, "GET", "/api/v0/auth/browser-session");
     if (session.status !== 200 || !/"all_scopes"\s*:\s*true/.test(session.text)) {
       throw new Error(
@@ -276,7 +276,7 @@ export async function runDeclaredOwnerLogin(ctx: AuthE2ERunContext): Promise<voi
     try {
       const declaredPage = await context.newPage();
       await driveOidcLogin(declaredPage, buttonText);
-      await declaredPage.waitForSelector('nav.sidebar a[aria-label="Admin"]', {
+      await declaredPage.waitForSelector('nav.sidebar a[href="/admin"]', {
         timeout: ctx.navTimeoutMs,
       });
       const res = await apiFetchInPage(declaredPage, "GET", "/api/v0/auth/admin/provider-configs");

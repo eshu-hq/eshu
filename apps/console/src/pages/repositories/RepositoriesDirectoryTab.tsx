@@ -220,16 +220,12 @@ export function RepositoriesDirectoryTab({
             {hasRoleMetadata ? "Terraform / Helm / ArgoCD" : "role metadata unavailable"}
           </span>
         </div>
-        <RouterSafeLink
-          to="/dependencies"
-          className="studio-bento-tile repo-dependency-tile"
-          aria-label="View dependency chains in the Dependencies view"
-        >
-          <span className="studio-bento-kicker">Dependency repos</span>
+        <RouterSafeLink to="/dependencies" className="studio-bento-tile repo-dependency-tile">
+          <span className="studio-bento-kicker">Dependency repos</span>{" "}
           <span className="studio-bento-value-row">
             <span className="studio-bento-dot tone-ember" aria-hidden="true" />
             <span className="studio-bento-value">{dependencyCount}</span>
-          </span>
+          </span>{" "}
           <span className="studio-bento-sub">depended on by other repos →</span>
         </RouterSafeLink>
       </div>

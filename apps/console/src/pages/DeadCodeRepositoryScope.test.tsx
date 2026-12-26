@@ -42,15 +42,15 @@ describe("DeadCodePage repository scoping", () => {
 
     expect(screen.getByText("Repositories represented")).toBeInTheDocument();
     expect(
-      await screen.findByRole("button", { name: "Show repository breakdown" }),
+      await screen.findByRole("button", { name: /Show repository breakdown/ }),
     ).toHaveTextContent("2");
     expect(await screen.findAllByText("unresolved repository")).toHaveLength(2);
   });
 
-  it("disables RepositoryCoverageTile with consistent aria-label and em-dash when unavailable", () => {
+  it("disables RepositoryCoverageTile with consistent accessible name and em-dash when unavailable", () => {
     render(<RepositoryCoverageTile count={3} expanded onToggle={() => undefined} unavailable />);
 
-    const button = screen.getByRole("button", { name: "Show repository breakdown" });
+    const button = screen.getByRole("button", { name: /Repositories represented/ });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute("aria-expanded", "false");
     expect(button).toHaveTextContent("—");

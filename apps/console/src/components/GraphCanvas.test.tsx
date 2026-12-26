@@ -185,5 +185,6 @@ describe("GraphCanvas", () => {
     expect(gnodes[0]!.querySelector("title")?.textContent).toBe(
       "android-github-runner — workload:repository:r_2136d26e:android-github-runner",
     );
+    expect(gnodes[2]!.textContent).toContain("checkout-api-service service");
   });
 });

@@ -7,7 +7,7 @@ describe("ServiceSupportEvidencePanel", () => {
   it("renders bounded Jira and PagerDuty support evidence without outbound links", () => {
     render(<ServiceSpotlightPanel spotlight={spotlightWithSupport} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Impact review" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Impact review\b/ }));
 
     const panel = screen.getByRole("region", { name: "Incidents and issues" });
     expect(

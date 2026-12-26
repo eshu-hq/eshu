@@ -134,7 +134,7 @@ describe("CloudPage", () => {
       "href",
       "/repositories/repository%3Acheckout-service/source",
     );
-    expect(screen.getByRole("link", { name: "Open role-a in Graph Explorer" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Explore role-a in Graph Explorer" })).toHaveAttribute(
       "href",
       "/explorer?q=r1",
     );

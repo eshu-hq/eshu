@@ -60,40 +60,43 @@ export function ServiceTrafficPathPanel({
               key={`${node}:link`}
             />
           ))}
-          {pathNodes.map((node, index) => (
-            <g
-              aria-label={`Resolve ${nodeLabel(node)} ${nodeValue(selected, node)}`}
-              className="service-traffic-node"
-              key={node}
-              onClick={() => {
-                void resolveTrafficNode(node, selected, setResolution);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
+          {pathNodes.map((node, index) => {
+            const label = splitTrafficLabel(nodeValue(selected, node));
+            return (
+              <g
+                aria-label={`Resolve ${nodeLabel(node)} ${nodeValue(selected, node)}`}
+                className="service-traffic-node"
+                key={node}
+                onClick={() => {
                   void resolveTrafficNode(node, selected, setResolution);
-                }
-              }}
-              role="button"
-              tabIndex={0}
-            >
-              <title>{nodeValue(selected, node)}</title>
-              <rect height="58" rx="8" width="116" x={nodeX(index) - 58} y="77" />
-              <text x={nodeX(index)} y="101">
-                <tspan x={nodeX(index)}>{nodeLabel(node)}</tspan>
-                {splitTrafficLabel(nodeValue(selected, node)).map((line, lineIndex) => (
-                  <tspan
-                    className="service-traffic-node-value"
-                    dy={lineIndex === 0 ? "16" : "11"}
-                    key={`${node}:${line}`}
-                    x={nodeX(index)}
-                  >
-                    {line}
-                  </tspan>
-                ))}
-              </text>
-            </g>
-          ))}
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    void resolveTrafficNode(node, selected, setResolution);
+                  }
+                }}
+                role="button"
+                tabIndex={0}
+              >
+                <title>{nodeValue(selected, node)}</title>
+                <rect height="58" rx="8" width="116" x={nodeX(index) - 58} y="77" />
+                <text x={nodeX(index)} y="101">
+                  <tspan x={nodeX(index)}>{nodeLabel(node)}</tspan>
+                  {label.lines.map((line, lineIndex) => (
+                    <tspan
+                      className="service-traffic-node-value"
+                      dy={lineIndex === 0 ? "16" : "11"}
+                      key={`${node}:${line}`}
+                      x={nodeX(index)}
+                    >
+                      {lineIndex === 0 || !label.hardWrapped ? ` ${line}` : line}
+                    </tspan>
+                  ))}
+                </text>
+              </g>
+            );
+          })}
         </svg>
         <aside aria-label="Selected traffic evidence" className="service-traffic-detail">
           {resolution.state === "idle" ? (
@@ -306,15 +309,21 @@ function trafficSentence(path: ServiceTrafficPath): string {
   return `${path.hostname} reaches ${path.workload} through ${path.edge}, ${path.origin}, and ${path.runtime}.`;
 }
 
-function splitTrafficLabel(value: string): readonly string[] {
+function splitTrafficLabel(value: string): {
+  readonly hardWrapped: boolean;
+  readonly lines: readonly string[];
+} {
   const normalized = value.trim();
   if (normalized.length <= 18) {
-    return [normalized];
+    return { hardWrapped: false, lines: [normalized] };
   }
 
   const parts = normalized.split(/[-./:_\s]+/).filter(Boolean);
   if (parts.length <= 1) {
-    return [normalized.slice(0, 17), normalized.slice(17, 34)];
+    return {
+      hardWrapped: true,
+      lines: [normalized.slice(0, 17), normalized.slice(17, 34)],
+    };
   }
 
   const lines: string[] = [];
@@ -332,7 +341,7 @@ function splitTrafficLabel(value: string): readonly string[] {
     lines.push(current);
   }
 
-  return lines.slice(0, 2);
+  return { hardWrapped: false, lines: lines.slice(0, 2) };
 }
 
 function humanLabel(value: string): string {
