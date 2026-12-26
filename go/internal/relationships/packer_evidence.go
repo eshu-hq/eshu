@@ -12,8 +12,9 @@ import (
 	"github.com/eshu-hq/eshu-sdk/parsercontract/packer"
 )
 
-// PackerParseErrorStats counts malformed Packer templates skipped during
-// relationship evidence discovery.
+// PackerParseErrorStats counts malformed legacy Packer JSON templates skipped
+// during relationship evidence discovery. HCL is reserved (Packer HCL parsing
+// lives exclusively in the parser; #13355).
 type PackerParseErrorStats struct {
 	HCL  int
 	JSON int

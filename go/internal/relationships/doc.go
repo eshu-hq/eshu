@@ -31,9 +31,9 @@
 // RegisterSchemaDrivenTerraformExtractors and fall back to
 // RegisterSchemaDrivenTerraformExtractorsFromFS(terraformschema.EmbeddedSchemasFS())
 // when the on-disk schema directory is absent or empty. Malformed provider
-// schemas and malformed Packer templates emit structured slog.Warn diagnostics,
-// and malformed Packer templates are also tallied in
-// DiscoveryStats.PackerParseErrors.
+// schemas and malformed legacy Packer JSON templates emit structured slog.Warn
+// diagnostics, and malformed legacy Packer JSON templates are also tallied in
+// DiscoveryStats.PackerParseErrors.JSON (Packer HCL parsing lives in the parser).
 // Ambiguous signals must remain ambiguous in the output of this package
 // until a stronger contract admits them. Extractors should be
 // deterministic over the same input bytes and schema inputs so repeated runs
