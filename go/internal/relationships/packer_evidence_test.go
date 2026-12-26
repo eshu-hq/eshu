@@ -4,12 +4,13 @@
 package relationships
 
 import (
-	"bytes"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func TestDiscoverPackerAnsibleAndBaseAMIEvidence(t *testing.T) {
@@ -242,10 +243,9 @@ build {
 }
 
 func TestDiscoverPackerEvidenceLogsMalformedTemplates(t *testing.T) {
-	var logBuf bytes.Buffer
-	prevLogger := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logBuf, nil)))
-	t.Cleanup(func() { slog.SetDefault(prevLogger) })
+	logBuf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	envelopes := []facts.Envelope{
 		{

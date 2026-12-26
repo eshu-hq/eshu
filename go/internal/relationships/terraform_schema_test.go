@@ -4,7 +4,7 @@
 package relationships
 
 import (
-	"bytes"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+	"github.com/eshu-hq/eshu/go/internal/testutil/logging"
 )
 
 func fixtureSchemaDir(t *testing.T) string {
@@ -376,10 +377,9 @@ func TestRegisterSchemaDrivenTerraformExtractorsLogsMalformedSchema(t *testing.T
 		t.Fatalf("WriteFile(%q) error = %v", brokenPath, err)
 	}
 
-	var logBuf bytes.Buffer
-	prevLogger := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&logBuf, nil)))
-	t.Cleanup(func() { slog.SetDefault(prevLogger) })
+	logBuf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
 	summary := RegisterSchemaDrivenTerraformExtractors(dir)
 	if len(summary) != 0 {
