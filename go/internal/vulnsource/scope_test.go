@@ -21,13 +21,10 @@ func TestSourceForScopeIDMapsEveryScopeAuthority(t *testing.T) {
 		{scopeID: "vuln-intel://cisa/kev", want: SourceCISAKEV, wantOK: true},
 		{scopeID: "vuln-intel://first/epss", want: SourceFirstEPSS, wantOK: true},
 		// The coordinator derives EPSS finding scopes under the first_epss
-		// authority: hash-bucketed _slot/<bucket>/<page> (#13248) and legacy
-		// _findings/<chunk> during transition (#10009).
+		// authority as hash-bucketed _slot/<bucket>/<page> (#13248, #13251).
 		{scopeID: "vuln-intel://first_epss/_slot/0/0", want: SourceFirstEPSS, wantOK: true},
 		{scopeID: "vuln-intel://first_epss/_slot/63/2", want: SourceFirstEPSS, wantOK: true},
 		{scopeID: "  vuln-intel://first_epss/_slot/7/0  ", want: SourceFirstEPSS, wantOK: true},
-		{scopeID: "vuln-intel://first_epss/_findings/0", want: SourceFirstEPSS, wantOK: true},
-		{scopeID: "vuln-intel://first_epss/_findings/17", want: SourceFirstEPSS, wantOK: true},
 		{scopeID: "vuln-intel://ghsa/reviewed", want: SourceGHSA, wantOK: true},
 		{scopeID: "vuln-intel://ghsa/malware", want: SourceGHSA, wantOK: true},
 		{scopeID: "vuln-intel://ghsa/reviewed?modified=1", want: SourceGHSA, wantOK: true},
@@ -46,6 +43,9 @@ func TestSourceForScopeIDMapsEveryScopeAuthority(t *testing.T) {
 		{scopeID: "vuln-intel://first-epss/_slot/0/0"},
 		{scopeID: "vuln-intel://first_epss"},
 		{scopeID: "vuln-intel://first_epss/other"},
+		// Retired positional _findings/<chunk> scopes fail closed (#13251).
+		{scopeID: "vuln-intel://first_epss/_findings/0"},
+		{scopeID: "vuln-intel://first_epss/_findings/17"},
 		{scopeID: "vuln-intel://First_EPSS/_findings/0"},
 		{scopeID: "vuln-intel://First_EPSS/_slot/0/0"},
 		{scopeID: "VULN-INTEL://first_epss/_slot/0/0"},
