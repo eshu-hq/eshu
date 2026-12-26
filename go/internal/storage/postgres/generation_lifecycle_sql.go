@@ -5,51 +5,6 @@ package postgres
 
 import "strings"
 
-// listGenerationLifecycleQuery returns one bounded, ordered page of scope
-// generation lifecycle rows joined with their owning scope identity, the
-// per-generation fact_work_items queue rollup, the latest per-generation
-// failure, and active aws_warning summaries.
-//
-// Bounding and ordering contract:
-//   - Every optional filter is bypassed when its parameter is the empty string
-//     (or, for status, the empty string). A blank scope_id / repository /
-//     generation_id / collector_kind / source_system / status matches all rows
-//     for that predicate, so the handler enforces scope expectations.
-//   - paged_generations applies all scope/generation filters, grant predicates,
-//     ORDER BY observed_at DESC, generation_id ASC, and LIMIT $7 FIRST so all
-//     correlated LATERAL probes (fact_work_items queue/failure and fact_records
-//     aws_warning) execute only for the <= LIMIT paged rows, never for every
-//     candidate generation in the database.
-//   - The queue rollup is computed by a correlated LATERAL aggregate over
-//     fact_work_items for the exact (scope_id, generation_id) pair, so counts
-//     never leak across generations.
-//   - The latest failure is the most recently updated fact_work_items row for
-//     the generation that carries a failure_class, chosen by a LATERAL
-//     ORDER BY updated_at DESC, work_item_id DESC LIMIT 1.
-//   - The aws_warning rollup is computed by a correlated LATERAL aggregate over
-//     fact_records seeking (scope_id, generation_id, fact_kind = 'aws_warning')
-//     on fact_records_scope_generation_idx with is_tombstone = FALSE.
-//   - Ordering is deterministic: observed_at DESC, generation_id ASC. The
-//     handler fetches limit+1 rows to compute truncation; the storage layer
-//     applies the LIMIT verbatim.
-//
-// Parameter order:
-//
-//	$1 scope_id         (empty bypasses)
-//	$2 repository       (empty bypasses; matches source_key for repository scopes)
-//	$3 collector_kind   (empty bypasses)
-//	$4 source_system    (empty bypasses)
-//	$5 generation_id    (empty bypasses)
-//	$6 status           (empty bypasses)
-//	$7 limit            (row cap; handler passes page limit + 1)
-//	$8 scoped           (false bypasses the grant predicate entirely)
-//	$9 allowed repository ids (grant; matched against source_key)
-//	$10 allowed scope ids     (grant; matched against generation.scope_id)
-//
-// The grant positions are contract: TestListGenerationLifecyclePassesGrantToQuery
-// asserts each by index and TestFreshnessGrantPredicatesArePresentInTheShippedSQL
-// asserts the predicate text, so renumbering without updating both fails loudly
-// rather than silently binding the grant to the wrong argument.
 const listGenerationLifecycleCTEHead = `
 WITH paged_generations AS (
     SELECT
@@ -180,6 +135,51 @@ LEFT JOIN LATERAL (
 ORDER BY generation.observed_at DESC, generation.generation_id ASC
 `
 
+// listGenerationLifecycleQuery returns one bounded, ordered page of scope
+// generation lifecycle rows joined with their owning scope identity, the
+// per-generation fact_work_items queue rollup, the latest per-generation
+// failure, and active aws_warning summaries.
+//
+// Bounding and ordering contract:
+//   - Every optional filter is bypassed when its parameter is the empty string
+//     (or, for status, the empty string). A blank scope_id / repository /
+//     generation_id / collector_kind / source_system / status matches all rows
+//     for that predicate, so the handler enforces scope expectations.
+//   - paged_generations applies all scope/generation filters, grant predicates,
+//     ORDER BY observed_at DESC, generation_id ASC, and LIMIT $7 FIRST so all
+//     correlated LATERAL probes (fact_work_items queue/failure and fact_records
+//     aws_warning) execute only for the <= LIMIT paged rows, never for every
+//     candidate generation in the database.
+//   - The queue rollup is computed by a correlated LATERAL aggregate over
+//     fact_work_items for the exact (scope_id, generation_id) pair, so counts
+//     never leak across generations.
+//   - The latest failure is the most recently updated fact_work_items row for
+//     the generation that carries a failure_class, chosen by a LATERAL
+//     ORDER BY updated_at DESC, work_item_id DESC LIMIT 1.
+//   - The aws_warning rollup is computed by a correlated LATERAL aggregate over
+//     fact_records seeking (scope_id, generation_id, fact_kind = 'aws_warning')
+//     on fact_records_scope_generation_idx with is_tombstone = FALSE.
+//   - Ordering is deterministic: observed_at DESC, generation_id ASC. The
+//     handler fetches limit+1 rows to compute truncation; the storage layer
+//     applies the LIMIT verbatim.
+//
+// Parameter order:
+//
+//	$1 scope_id         (empty bypasses)
+//	$2 repository       (empty bypasses; matches source_key for repository scopes)
+//	$3 collector_kind   (empty bypasses)
+//	$4 source_system    (empty bypasses)
+//	$5 generation_id    (empty bypasses)
+//	$6 status           (empty bypasses)
+//	$7 limit            (row cap; handler passes page limit + 1)
+//	$8 scoped           (false bypasses the grant predicate entirely)
+//	$9 allowed repository ids (grant; matched against source_key)
+//	$10 allowed scope ids     (grant; matched against generation.scope_id)
+//
+// The grant positions are contract: TestListGenerationLifecyclePassesGrantToQuery
+// asserts each by index and TestFreshnessGrantPredicatesArePresentInTheShippedSQL
+// asserts the predicate text, so renumbering without updating both fails loudly
+// rather than silently binding the grant to the wrong argument.
 var listGenerationLifecycleQuery = strings.Join([]string{
 	listGenerationLifecycleCTEHead,
 	listGenerationLifecycleOuterSelect,

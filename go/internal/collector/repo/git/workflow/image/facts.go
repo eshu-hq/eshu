@@ -18,7 +18,7 @@ import (
 	workflowimage "github.com/eshu-hq/eshu/go/internal/workflowimage"
 )
 
-// currentWorkflowImageFileMetas returns body-free metadata for current workflow
+// CurrentWorkflowImageFileMetas returns body-free metadata for current workflow
 // files outside the ordinary delta targets. The full discovered set is already
 // path-sorted, so the returned metadata keeps deterministic order.
 func CurrentWorkflowImageFileMetas(

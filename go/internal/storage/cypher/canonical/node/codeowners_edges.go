@@ -48,7 +48,7 @@ WHERE repo.id IN $repo_ids
   AND rel.evidence_source = $evidence_source
 DELETE rel`
 
-// retractCodeownersOwnershipEdgesByFilePathCypher removes the DECLARES_CODEOWNER
+// RetractCodeownersOwnershipEdgesByFilePathCypher removes the DECLARES_CODEOWNER
 // edges whose source_path matches one of the repo's changed or deleted
 // relative paths for this generation (delta retract). This is the sweep that
 // keeps a removed or edited CODEOWNERS file from leaking stale edges: the

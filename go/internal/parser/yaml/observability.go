@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 const (
@@ -272,7 +273,7 @@ func walkHelmGrafanaDashboards(payload map[string]any, value map[string]any, ctx
 	for _, key := range sortedMapKeysAny(value) {
 		item := value[key]
 		child := ctx
-		child.configKey = firstNonEmpty(ctx.configKey, key)
+		child.configKey = textutil.FirstNonEmpty(ctx.configKey, key)
 		child.declarationKind = "helm_dashboard_values"
 		switch typed := item.(type) {
 		case map[string]any:
@@ -328,7 +329,7 @@ func baseObservabilityRow(ctx grafanaSourceContext, name string) map[string]any 
 }
 
 func appendObservabilityWarning(payload map[string]any, ctx grafanaSourceContext, kind string, outcome string) {
-	row := baseObservabilityRow(ctx, "warning."+kind+"."+firstNonEmpty(ctx.resourceName, ctx.configKey, "source"))
+	row := baseObservabilityRow(ctx, "warning."+kind+"."+textutil.FirstNonEmpty(ctx.resourceName, ctx.configKey, "source"))
 	row["warning_kind"] = kind
 	row["outcome"] = outcome
 	appendBucketRow(payload, observabilityWarningBucket, row)
@@ -341,13 +342,13 @@ func appendBucketRow(payload map[string]any, bucket string, row map[string]any) 
 func markDuplicateDashboardRows(rows []map[string]any) {
 	counts := map[string]int{}
 	for _, row := range rows {
-		key := firstNonEmpty(cleanString(row["dashboard_uid"]), cleanString(row["dashboard_title_fingerprint"]))
+		key := textutil.FirstNonEmpty(cleanString(row["dashboard_uid"]), cleanString(row["dashboard_title_fingerprint"]))
 		if key != "" {
 			counts[key]++
 		}
 	}
 	for _, row := range rows {
-		key := firstNonEmpty(cleanString(row["dashboard_uid"]), cleanString(row["dashboard_title_fingerprint"]))
+		key := textutil.FirstNonEmpty(cleanString(row["dashboard_uid"]), cleanString(row["dashboard_title_fingerprint"]))
 		if counts[key] > 1 {
 			row["duplicate_dashboard_identity"] = true
 			row["outcome"] = "ambiguous"

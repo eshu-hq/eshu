@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 const (
@@ -105,7 +107,7 @@ type adoRepository struct {
 }
 
 func (repo adoRepository) common(defaultBranchFallback string) repositoryFields {
-	defaultBranch := firstNonEmpty(repo.DefaultBranch, defaultBranchFallback)
+	defaultBranch := textutil.FirstNonEmpty(repo.DefaultBranch, defaultBranchFallback)
 	if branch, ok := branchFromRef(defaultBranch); ok {
 		defaultBranch = branch
 	}

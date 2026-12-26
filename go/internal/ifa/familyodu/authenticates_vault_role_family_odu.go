@@ -295,7 +295,7 @@ func appendAuthenticatesLaneF(factsForOdu *[]facts.Envelope, oduName, scopeID, g
 	appendAuthVaultRole(factsForOdu, oduName, scopeID, generationID, authFamilyVaultRole5, []string{authFamilyServiceAccountF}, false)
 }
 
-// appendVaultEndpointObservations appends the endpoint observations the live
+// appendAuthEndpointObservations appends the endpoint observations the live
 // projection's cross-scope readiness gate requires: pod-template facts for
 // the exact-chain lanes' workloads (committed as KubernetesWorkload nodes by
 // the workload materialization) and aws_resource facts for the exact-chain

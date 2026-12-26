@@ -3,7 +3,11 @@
 
 package yaml
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
+)
 
 func appendPrometheusObservabilityFromDocument(
 	payload map[string]any,
@@ -32,7 +36,7 @@ func appendPrometheusMonitorScrapeConfig(
 	ctx grafanaSourceContext,
 	endpointsKey string,
 ) {
-	row := baseObservabilityRow(ctx, "scrape_config."+ctx.resourceKind+"."+firstNonEmpty(ctx.resourceName, "resource"))
+	row := baseObservabilityRow(ctx, "scrape_config."+ctx.resourceKind+"."+textutil.FirstNonEmpty(ctx.resourceName, "resource"))
 	row["declaration_kind"] = ctx.declarationKind
 	selector := nestedMap(spec, "selector")
 	applySelectorMetadata(row, selector)
@@ -55,7 +59,7 @@ func appendPrometheusMonitorScrapeConfig(
 }
 
 func appendPrometheusScrapeConfig(payload map[string]any, spec map[string]any, ctx grafanaSourceContext) {
-	row := baseObservabilityRow(ctx, "scrape_config.ScrapeConfig."+firstNonEmpty(ctx.resourceName, "resource"))
+	row := baseObservabilityRow(ctx, "scrape_config.ScrapeConfig."+textutil.FirstNonEmpty(ctx.resourceName, "resource"))
 	row["declaration_kind"] = ctx.declarationKind
 	if fingerprint := fingerprintValue(cleanString(spec["jobName"])); fingerprint != "" {
 		row["job_name_fingerprint"] = fingerprint
@@ -131,8 +135,8 @@ func appendPrometheusRuleRow(
 		ruleKind = "record"
 		ruleIdentity = recordFingerprint
 	}
-	row := baseObservabilityRow(ctx, "metric_rule."+firstNonEmpty(safeNamePart(groupName), "group")+"."+firstNonEmpty(ruleIdentity, "rule"))
-	row["declaration_kind"] = firstNonEmpty(ctx.declarationKind, "prometheus_rule")
+	row := baseObservabilityRow(ctx, "metric_rule."+textutil.FirstNonEmpty(safeNamePart(groupName), "group")+"."+textutil.FirstNonEmpty(ruleIdentity, "rule"))
+	row["declaration_kind"] = textutil.FirstNonEmpty(ctx.declarationKind, "prometheus_rule")
 	row["rule_kind"] = ruleKind
 	if groupName != "" {
 		row["rule_group"] = groupName
@@ -172,7 +176,7 @@ func markDuplicateMetricRuleRows(rows []map[string]any) {
 }
 
 func metricRuleIdentity(row map[string]any) string {
-	ruleIdentity := firstNonEmpty(
+	ruleIdentity := textutil.FirstNonEmpty(
 		cleanString(row["alert_rule_name_fingerprint"]),
 		cleanString(row["record_rule_name_fingerprint"]),
 	)

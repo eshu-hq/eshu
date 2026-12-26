@@ -214,7 +214,8 @@ func (s *scan) readVersion(dep *dependency) bool {
 	return true
 }
 
-// configIdents are the sbt Configuration values the grammar reads by name.
+// isConfigIdent reports whether name is one of the sbt Configuration values
+// the grammar reads by name.
 func isConfigIdent(name string) bool {
 	switch name {
 	case "Compile", "Test", "Runtime", "Provided", "Optional", "IntegrationTest":

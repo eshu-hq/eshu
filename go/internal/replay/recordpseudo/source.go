@@ -9,7 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -261,24 +262,15 @@ func (s *Source) fillReport(scopes int) {
 	s.report.IPv4Collisions = s.dict.ipCollisions
 	s.report.IPv4Addresses = len(s.dict.ipSlots)
 	s.report.AccountCollisions = s.dict.accountCollisions
-	s.report.UnlistedARNTypes = sortedKeys(s.dict.unlistedARNTypes)
+	s.report.UnlistedARNTypes = slices.Sorted(maps.Keys(s.dict.unlistedARNTypes))
 	for _, n := range s.dict.unlistedARNTypes {
 		s.report.UnlistedARNTypeCount += n
 	}
-	s.report.OpaquePaths = sortedKeys(s.walker.opaque)
-	s.report.UnclassifiedPaths = sortedKeys(s.walker.unclassified)
+	s.report.OpaquePaths = slices.Sorted(maps.Keys(s.walker.opaque))
+	s.report.UnclassifiedPaths = slices.Sorted(maps.Keys(s.walker.unclassified))
 	for _, learned := range s.dict.entries {
 		s.report.Produced[learned.pseudonym] = struct{}{}
 	}
-}
-
-func sortedKeys(counts map[string]int) []string {
-	out := make([]string, 0, len(counts))
-	for key := range counts {
-		out = append(out, key)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // normalizePayload reduces a payload to JSON kinds only (map[string]any,

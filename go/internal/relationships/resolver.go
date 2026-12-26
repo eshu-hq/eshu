@@ -6,7 +6,9 @@ package relationships
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -212,7 +214,7 @@ func aggregateCandidate(key entityTriple, facts []EvidenceFact) Candidate {
 		}
 	}
 
-	sortedKinds := sortedKeys(evidenceKinds)
+	sortedKinds := slices.Sorted(maps.Keys(evidenceKinds))
 	confidence := aggregateEvidenceConfidence(maxConf, len(facts), confidenceMissProbability)
 
 	return Candidate{
@@ -426,15 +428,6 @@ func sortResolved(resolved []ResolvedRelationship) {
 		}
 		return resolved[i].RelationshipType < resolved[j].RelationshipType
 	})
-}
-
-func sortedKeys(m map[string]struct{}) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 func coalesce(a, b string) string {

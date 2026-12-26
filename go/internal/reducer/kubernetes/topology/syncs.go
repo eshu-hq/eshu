@@ -4,6 +4,8 @@
 package topology
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/environment"
@@ -64,7 +66,7 @@ func isArgoApplicationGVR(gvr string) bool {
 func (r *edgeResolver) applyArgoSyncs() {
 	type appKey struct{ cluster, namespace, name string }
 	byName := map[appKey][]string{}
-	for _, uid := range sortedKeys(r.b.argoApps) {
+	for _, uid := range slices.Sorted(maps.Keys(r.b.argoApps)) {
 		row := r.b.nodes[gitOpsApplicationLabel][uid].row
 		cluster, _ := row["cluster_id"].(string)
 		namespace, _ := row["namespace"].(string)
@@ -75,7 +77,7 @@ func (r *edgeResolver) applyArgoSyncs() {
 		byName[appKey{cluster, "", name}] = append(byName[appKey{cluster, "", name}], uid)
 		byName[appKey{cluster, namespace, name}] = append(byName[appKey{cluster, namespace, name}], uid)
 	}
-	for _, workloadUID := range sortedKeys(r.b.workloads) {
+	for _, workloadUID := range slices.Sorted(maps.Keys(r.b.workloads)) {
 		refs := r.b.workloads[workloadUID]
 		if refs.argo.name == "" {
 			continue
@@ -137,7 +139,7 @@ func (b *builder) bridgeInputs() BridgeInputs {
 	for key, env := range b.namespaceEnvs {
 		out.NamespaceEnvironments[ClusterNamespace{key.namespace, key.name}] = env
 	}
-	for _, uid := range sortedKeys(b.workloads) {
+	for _, uid := range slices.Sorted(maps.Keys(b.workloads)) {
 		refs := b.workloads[uid]
 		out.Workloads = append(out.Workloads, WorkloadIdentity{
 			UID: uid, ClusterID: refs.cluster, Namespace: refs.namespace, Name: refs.name,

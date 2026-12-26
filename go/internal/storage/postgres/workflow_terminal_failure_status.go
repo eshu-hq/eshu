@@ -215,6 +215,13 @@ func terminalFailureCutoff(asOf time.Time, scanInterval time.Duration) time.Time
 	return asOf.UTC().Add(-window)
 }
 
+// readWorkflowCollectorTerminalFailures reads the newest unresolved terminal
+// work-item failure inside each enabled, non-deactivated instance's window.
+// The cutoffs derive from the same asOf as the rest of the snapshot, so the
+// instance list and the failure read agree on one clock. No statement runs
+// when no instance is eligible. The result carries only bounded class and
+// operation tokens; the status layer re-validates them before they reach a
+// payload.
 func readWorkflowCollectorTerminalFailures(
 	ctx context.Context,
 	queryer db.Queryer,

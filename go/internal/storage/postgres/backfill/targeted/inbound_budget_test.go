@@ -7,7 +7,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -347,7 +349,7 @@ func TestAnchorScopedLoadParityPerRepository(t *testing.T) {
 
 	t.Logf("repository | full rows | narrowed rows | lost rows")
 	totalLost := 0
-	for _, repoID := range sortedKeys(owed) {
+	for _, repoID := range slices.Sorted(maps.Keys(owed)) {
 		fullRows := evidenceRowsTouchingRepo(full, repoID)
 		narrowedRows := evidenceRowsTouchingRepo(narrowedEvidence, repoID)
 		lost := missingRows(fullRows, narrowedRows)

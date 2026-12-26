@@ -8,6 +8,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -253,7 +254,7 @@ func TestCompletionDigestCoversEveryConsumerPayloadRead(t *testing.T) {
 	for _, read := range reads {
 		seen[read.file+": "+read.key] = true
 	}
-	t.Logf("ci_cd payload reads: %d distinct (%v)", len(seen), sortedKeys(seen))
+	t.Logf("ci_cd payload reads: %d distinct (%v)", len(seen), slices.Sorted(maps.Keys(seen)))
 	if missing := unhashedReads(reads); len(missing) > 0 {
 		t.Fatalf("ci_cd payload reads outside completionDigestFields: %v; add the field to the digest or the gate suppresses refreshes this reader needs", missing)
 	}
@@ -343,13 +344,4 @@ func TestCompletionIdentityFieldsBindTheFactID(t *testing.T) {
 			t.Fatalf("changing identity field %q kept the fact id; a read of it is not covered", key)
 		}
 	}
-}
-
-func sortedKeys(set map[string]bool) []string {
-	keys := make([]string, 0, len(set))
-	for key := range set {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
 }

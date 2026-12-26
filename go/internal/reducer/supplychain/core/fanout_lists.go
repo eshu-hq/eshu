@@ -4,6 +4,7 @@
 package core
 
 import (
+	"slices"
 	"sort"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
@@ -76,15 +77,10 @@ func nextFanOutChunk(sorted []string, limit int) ([]string, []string) {
 
 // chunkStrings splits values into slices of at most size, keeping order.
 func chunkStrings(values []string, size int) [][]string {
-	var chunks [][]string
-	for start := 0; start < len(values); start += size {
-		end := start + size
-		if end > len(values) {
-			end = len(values)
-		}
-		chunks = append(chunks, values[start:end])
+	if len(values) == 0 || size <= 0 {
+		return nil
 	}
-	return chunks
+	return slices.Collect(slices.Chunk(values, size))
 }
 
 // overlapsStrings reports whether the sets a and b share an element. Both

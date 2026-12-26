@@ -48,18 +48,6 @@ const winnersStoredIdentMatch = `(w.package_id, w.repository_id, w.subject_diges
         COALESCE(NULLIF(w.cve_id, ''), NULLIF(w.advisory_id, ''), ''), w.advisory_id)
        IN (SELECT package_id, repository_id, subject_digest, c0, advisory_id FROM ` + winnersKeyedIdentsTable + `)`
 
-// applyWinnersKeyedSQL recomputes the identifier set's winners and writes only
-// the rows that are new or changed, deletes stored winners of the identifier
-// set that are no longer produced, and stamps the watermark. It is the keyed
-// twin of the chunked full rebuild (applyWinnersFullChunkSQL): the same changed/upserted/deleted
-// shape and the same row comparison, restricted to the identifier set. $1 is
-// the stamp candidate: the DB-clock tick stamp S when the log drained, or
-// the horizon H = min(captured_at) of the remainder minus 1us when rows are
-// still queued (#10706). The stamp is GREATEST(previous, candidate), so the
-// watermark never regresses. It returns inserted, updated, deleted,
-// unchanged, the keys recomputed (winners now produced plus winners deleted),
-// and the post-stamp watermark (scanned for arity only; the replaced value
-// is pre-read by the caller, #11515).
 // applyWinnersKeyedStampTail is the shared stamp and counts tail of a keyed
 // apply: the watermark upsert plus the inserted/updated/deleted/unchanged/
 // keys counts over the changed, deleted, and winners_now CTEs. Both the
@@ -95,6 +83,18 @@ RETURNING
     (SELECT materialized_at FROM supply_chain_impact_winners_materialization WHERE singleton = 1 AND shard_id = 0)
 `
 
+// applyWinnersKeyedSQL recomputes the identifier set's winners and writes only
+// the rows that are new or changed, deletes stored winners of the identifier
+// set that are no longer produced, and stamps the watermark. It is the keyed
+// twin of the chunked full rebuild (applyWinnersFullChunkSQL): the same changed/upserted/deleted
+// shape and the same row comparison, restricted to the identifier set. $1 is
+// the stamp candidate: the DB-clock tick stamp S when the log drained, or
+// the horizon H = min(captured_at) of the remainder minus 1us when rows are
+// still queued (#10706). The stamp is GREATEST(previous, candidate), so the
+// watermark never regresses. It returns inserted, updated, deleted,
+// unchanged, the keys recomputed (winners now produced plus winners deleted),
+// and the post-stamp watermark (scanned for arity only; the replaced value
+// is pre-read by the caller, #11515).
 var applyWinnersKeyedSQL = applyWinnersKeyedBodySQL + applyWinnersKeyedStampTail
 
 // applyWinnersKeyedTop1SQL is the TOP-1 keyed apply: the TOP-1 winner select

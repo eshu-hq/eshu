@@ -110,7 +110,7 @@ WHERE aws_cloud_runtime_drift_write_admission.fencing_token <= EXCLUDED.fencing_
 // concurrent pass, is admitted.
 const AWSCloudRuntimeDriftWriteSupersededFailureClass = "aws_cloud_runtime_drift_write_superseded"
 
-// errAWSCloudRuntimeDriftWriteSuperseded marks an admission-check rejection as
+// awsCloudRuntimeDriftWriteSupersededError marks an admission-check rejection as
 // retryable so the durable queue re-runs the intent, instead of a stalled
 // pass's insert landing unopposed after a fresher pass already committed.
 type awsCloudRuntimeDriftWriteSupersededError struct {

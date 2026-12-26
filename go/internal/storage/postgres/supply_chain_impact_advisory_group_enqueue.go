@@ -88,20 +88,6 @@ func NewAdvisoryGroupProjectionEnqueuer(queue ReducerQueue) AdvisoryGroupProject
 	return AdvisoryGroupProjectionEnqueuer{queue: queue}
 }
 
-// EnqueueAdvisoryGroupProjections enqueues one projection intent per
-// distinct non-blank group id, then retouches each intent's row. The
-// retouch is load-bearing: the enqueue insert is ON CONFLICT
-// (work_item_id) DO NOTHING, and the work item id is a pure function of
-// the group (synthetic slot, domain, entity key), so a group touched
-// twice — from any scope or generation — collides with its own first
-// intent instead of admitting a second one. RetouchWorkItem covers every
-// live state of that row: a succeeded, failed, or dead-letter row reopens
-// (a new touch is new evidence, not the same poison), a pending or
-// retrying row advances its cycle start (reopened_at, which the claim
-// read derives CycleStartedAt from) so the handler's winners watermark
-// bound waits for winners covering the later touch, and a claimed or
-// running row is marked for replay so its ACK returns it to pending for a
-// rerun instead of succeeding against pre-commit winners.
 // originFirstUnderlyingData returns the first-underlying-data time the
 // projection intent stamps for a touch from origin: the touching pass's
 // cycle start, falling back to its enqueue when the cycle start is zero,
@@ -116,6 +102,20 @@ func originFirstUnderlyingData(origin reducercontract.Intent) time.Time {
 	return origin.EnqueuedAt
 }
 
+// EnqueueAdvisoryGroupProjections enqueues one projection intent per
+// distinct non-blank group id, then retouches each intent's row. The
+// retouch is load-bearing: the enqueue insert is ON CONFLICT
+// (work_item_id) DO NOTHING, and the work item id is a pure function of
+// the group (synthetic slot, domain, entity key), so a group touched
+// twice — from any scope or generation — collides with its own first
+// intent instead of admitting a second one. RetouchWorkItem covers every
+// live state of that row: a succeeded, failed, or dead-letter row reopens
+// (a new touch is new evidence, not the same poison), a pending or
+// retrying row advances its cycle start (reopened_at, which the claim
+// read derives CycleStartedAt from) so the handler's winners watermark
+// bound waits for winners covering the later touch, and a claimed or
+// running row is marked for replay so its ACK returns it to pending for a
+// rerun instead of succeeding against pre-commit winners.
 func (e AdvisoryGroupProjectionEnqueuer) EnqueueAdvisoryGroupProjections(
 	ctx context.Context,
 	origin reducercontract.Intent,

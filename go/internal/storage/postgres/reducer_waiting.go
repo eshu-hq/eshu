@@ -159,10 +159,6 @@ type WaitingDeferral struct {
 	Counting bool
 }
 
-// WaitingDeferralMap is the single source of truth for every non-counting
-// readiness class (Counting == false) plus the own-gate counting classes and
-// WinnersWatermarkStaleFailureClass (Counting == true).
-// nonCountingReducerRetryFailureClasses is derived directly from this map.
 // winnersWatermarkDeferrals parks both winners-watermark wait classes on the
 // maintainer's resweep commit. The not_ready wait is the routine race (the
 // maintainer rebuilds every 30 s); the stale wait fires after the 30-minute
@@ -267,6 +263,10 @@ func boundedShutdownReleaseDeferrals() []WaitingDeferral {
 	}
 }
 
+// WaitingDeferralMap is the single source of truth for every non-counting
+// readiness class (Counting == false) plus the own-gate counting classes and
+// WinnersWatermarkStaleFailureClass (Counting == true).
+// nonCountingReducerRetryFailureClasses is derived directly from this map.
 func WaitingDeferralMap() []WaitingDeferral {
 	entries := append([]WaitingDeferral{}, waitingPhaseDeferrals()...)
 	entries = append(entries, winnersWatermarkDeferrals()...)

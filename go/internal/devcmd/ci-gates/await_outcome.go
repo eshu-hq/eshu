@@ -43,7 +43,7 @@ const (
 	// returned error and classifies as `broken` (12), because by then the
 	// process is committed to awaiting and a publisher problem is the honest
 	// label.
-	//
+
 	// awaitExitGateFailed means a selected blocking gate concluded failure.
 	// This is the ONLY outcome that may publish `failure`.
 	awaitExitGateFailed = 10

@@ -11,9 +11,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -143,7 +144,7 @@ func generateGo(spec *contractSpec) ([]byte, error) {
 	buf.WriteString("// Source-of-truth: specs/collector_fact_contract.v1.yaml\n\n")
 	buf.WriteString("package contract\n\n")
 
-	collectorNames := sortedKeys(spec.Collectors)
+	collectorNames := slices.Sorted(maps.Keys(spec.Collectors))
 	for _, name := range collectorNames {
 		col := spec.Collectors[name]
 		varName := toContractVarName(name)
@@ -151,7 +152,7 @@ func generateGo(spec *contractSpec) ([]byte, error) {
 		fmt.Fprintf(&buf, "var %s = CollectorContract{\n", varName)
 		fmt.Fprintf(&buf, "\tCollectorKind: %q,\n", col.CollectorKind)
 		buf.WriteString("\tFactKinds: []FactKindShape{\n")
-		factKindNames := sortedKeys(col.FactKinds)
+		factKindNames := slices.Sorted(maps.Keys(col.FactKinds))
 		for _, fk := range factKindNames {
 			keys := col.FactKinds[fk].RequiredPayloadKeys
 			fmt.Fprintf(&buf, "\t\t{Kind: %q, RequiredPayloadKeys: []string{%s}},\n",
@@ -195,15 +196,6 @@ func formatStringSlice(keys []string) string {
 		parts = append(parts, fmt.Sprintf("%q", k))
 	}
 	return strings.Join(parts, ", ")
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 func verifyFile(path string, want []byte) error {

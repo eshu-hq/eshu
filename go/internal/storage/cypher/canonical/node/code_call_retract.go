@@ -53,6 +53,7 @@ func CodeCallRetractSourceLabelsFor(evidenceSource string) []string {
 // scope predicate are unchanged per statement. scopeField is the source property
 // the retract binds ("repo_id" or "path"); scopeParam is the Cypher parameter
 // key carrying scopeValues.
+
 // BuildCodeCallRetractParts emits one retract part per source label.
 //
 // A single statement cannot bind all source labels on NornicDB: a node-label

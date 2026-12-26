@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector/preflight/manifest"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 const maxSectionBytes = 16 * 1024
@@ -36,12 +37,12 @@ func Collect(ctx context.Context, req Request) (Result, error) {
 	if err := json.Unmarshal(req.Manifest, &decoded); err != nil {
 		return result, nil
 	}
-	scopeID := firstNonEmpty(req.ScopeID, "doc-source:"+sourceFormat+":"+safeFingerprint(decoded.SourceSystem+":"+decoded.SourceScopeID))
+	scopeID := textutil.FirstNonEmpty(req.ScopeID, "doc-source:"+sourceFormat+":"+safeFingerprint(decoded.SourceSystem+":"+decoded.SourceScopeID))
 	observedAt := req.ObservedAt
 	if observedAt.IsZero() {
 		observedAt = time.Now().UTC()
 	}
-	generationID := firstNonEmpty(req.GenerationID, "export-generation:"+safeFingerprint(scopeID+":"+observedAt.Format(time.RFC3339Nano)))
+	generationID := textutil.FirstNonEmpty(req.GenerationID, "export-generation:"+safeFingerprint(scopeID+":"+observedAt.Format(time.RFC3339Nano)))
 
 	sourcePayload := sourcePayload(decoded, scopeID, len(decoded.Files))
 	sourceEnvelope, err := envelope(
@@ -155,17 +156,17 @@ type exportSection struct {
 }
 
 func unsupportedRecord(record exportRecord) bool {
-	return firstNonEmpty(record.Body, record.Text, record.Content) == "" &&
+	return textutil.FirstNonEmpty(record.Body, record.Text, record.Content) == "" &&
 		len(record.Comments)+len(record.Timeline)+len(record.Changelog)+len(record.Messages)+len(record.Links) == 0
 }
 
 func recordSections(record exportRecord) []exportSection {
 	sections := []exportSection{}
-	if content := firstNonEmpty(record.Body, record.Text, record.Content); content != "" || record.Deleted {
+	if content := textutil.FirstNonEmpty(record.Body, record.Text, record.Content); content != "" || record.Deleted {
 		sections = append(sections, exportSection{
-			heading: firstNonEmpty(record.Title, "Export body"),
+			heading: textutil.FirstNonEmpty(record.Title, "Export body"),
 			content: contentUnlessDeleted(content, record.Deleted),
-			ref:     firstNonEmpty(record.ID, "body"),
+			ref:     textutil.FirstNonEmpty(record.ID, "body"),
 			deleted: record.Deleted,
 			edited:  record.Edited,
 		})
@@ -180,11 +181,11 @@ func recordSections(record exportRecord) []exportSection {
 func recordSectionGroup(kind string, records []recordSection) []exportSection {
 	out := make([]exportSection, 0, len(records))
 	for i, record := range records {
-		content := firstNonEmpty(record.Body, record.Text, record.Content)
+		content := textutil.FirstNonEmpty(record.Body, record.Text, record.Content)
 		out = append(out, exportSection{
-			heading: firstNonEmpty(record.Heading, record.Title, defaultSectionHeading(kind)),
+			heading: textutil.FirstNonEmpty(record.Heading, record.Title, defaultSectionHeading(kind)),
 			content: contentUnlessDeleted(content, record.Deleted),
-			ref:     firstNonEmpty(record.ID, fmt.Sprintf("%s:%d", kind, i+1)),
+			ref:     textutil.FirstNonEmpty(record.ID, fmt.Sprintf("%s:%d", kind, i+1)),
 			deleted: record.Deleted,
 			edited:  record.Edited,
 		})

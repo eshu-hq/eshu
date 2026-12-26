@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	pgownership "github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/ownership"
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 var allowedWorkflowCommandKinds = map[string]struct{}{
@@ -129,7 +130,7 @@ func correlateECR(
 		collectECRGitOpsAndWorkloadRepos(target, evidence),
 		evidence,
 		"tier4_multiple_gitops_repos",
-		firstNonEmpty(target.ECRRepoKey, target.ARN, target.UID),
+		textutil.FirstNonEmpty(target.ECRRepoKey, target.ARN, target.UID),
 	); decided {
 		return finalizeECRIfAdmitted(target, evidence, d)
 	}
@@ -190,7 +191,7 @@ func correlateLambda(
 		}
 		if repoID := strings.TrimSpace(link.RepositoryID); repoID != "" {
 			tier1RepoSet[repoID] = struct{}{}
-			candidateKey := firstNonEmpty(link.ImageDigest, link.ImageUID, target.ResolvedImageURI, target.ImageURI, target.UID)
+			candidateKey := textutil.FirstNonEmpty(link.ImageDigest, link.ImageUID, target.ResolvedImageURI, target.ImageURI, target.UID)
 			if tier1MatchKey == "" || candidateKey < tier1MatchKey {
 				tier1MatchKey = candidateKey
 			}
@@ -269,7 +270,7 @@ func correlateLambda(
 		uniqueSortedStrings(evidence.WorkloadUsesByResourceUID[target.UID]),
 		evidence,
 		"tier4_multiple_workload_repos",
-		firstNonEmpty(target.ARN, target.Name, target.UID),
+		textutil.FirstNonEmpty(target.ARN, target.Name, target.UID),
 	); decided {
 		return d
 	}
@@ -389,7 +390,7 @@ func collectIaCRepos(target TargetResource, evidence GraphEvidenceSnapshot) ([]s
 				continue
 			}
 			repoSet[repoID] = struct{}{}
-			candidateKey := firstNonEmpty(d.MatchKey, d.MatchName, target.ARN, target.Name, target.UID)
+			candidateKey := textutil.FirstNonEmpty(d.MatchKey, d.MatchName, target.ARN, target.Name, target.UID)
 			if matchKey == "" || candidateKey < matchKey {
 				matchKey = candidateKey
 			}
@@ -456,13 +457,4 @@ func sortedMapKeys(m map[string]struct{}) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, v := range values {
-		if trimmed := strings.TrimSpace(v); trimmed != "" {
-			return trimmed
-		}
-	}
-	return ""
 }

@@ -110,15 +110,6 @@ WHERE cluster_id = $1`, clusterID)
 	return out
 }
 
-func sortedKeys(m map[string]storedRow) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
-}
-
 func explainK8sJSON(ctx context.Context, t *testing.T, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, label, query string, args ...any,

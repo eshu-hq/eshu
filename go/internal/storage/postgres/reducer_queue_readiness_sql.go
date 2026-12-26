@@ -242,20 +242,6 @@ func reducerClaimReadinessGateSQL(workAlias, requirementAlias, phaseAlias string
 	return reducerClaimReadinessGateForGenerationSQL(workAlias, workAlias+".generation_id", requirementAlias, phaseAlias)
 }
 
-// reducerClaimReadinessGateForGenerationSQL renders the materialized readiness
-// gate pinned to an arbitrary generation expression (#7664, #11941). The
-// domain_readiness_gates table is maintained atomically by statement-level
-// triggers on graph_projection_phase_state (migrations 415-416), collapsing
-// multi-keyspace and dual-prefix requirements into a single covering PK probe
-// across 4 equivalence classes.
-//
-// For observability_coverage_materialization, the cloud_resource_uid gate only
-// applies to AWS/hybrid or unknown intents (reason <> 'observability source facts observed'
-// AND entity_key NOT LIKE 'observability_topology:%') so observability-only
-// scopes — both new observability_topology:<scope> rows and legacy pending
-// rows with reason = 'observability source facts observed' — are immediately
-// claimable without deadlocking on a CloudResource phase that never publishes,
-// while empty or unknown entity_keys fail closed to gated (#12876).
 // reducerClaimReadinessObservabilityExemptionSQL renders the #12876
 // observability-only exemption for one work-row alias: the predicate is true
 // when the readiness gate applies to the row at all. The claim gate and the
@@ -273,6 +259,20 @@ func reducerClaimReadinessObservabilityExemptionSQL(workAlias string) string {
 	}, "\n")
 }
 
+// reducerClaimReadinessGateForGenerationSQL renders the materialized readiness
+// gate pinned to an arbitrary generation expression (#7664, #11941). The
+// domain_readiness_gates table is maintained atomically by statement-level
+// triggers on graph_projection_phase_state (migrations 415-416), collapsing
+// multi-keyspace and dual-prefix requirements into a single covering PK probe
+// across 4 equivalence classes.
+//
+// For observability_coverage_materialization, the cloud_resource_uid gate only
+// applies to AWS/hybrid or unknown intents (reason <> 'observability source facts observed'
+// AND entity_key NOT LIKE 'observability_topology:%') so observability-only
+// scopes — both new observability_topology:<scope> rows and legacy pending
+// rows with reason = 'observability source facts observed' — are immediately
+// claimable without deadlocking on a CloudResource phase that never publishes,
+// while empty or unknown entity_keys fail closed to gated (#12876).
 func reducerClaimReadinessGateForGenerationSQL(workAlias, generationExpr, requirementAlias, phaseAlias string) string {
 	return `NOT EXISTS (
           SELECT 1

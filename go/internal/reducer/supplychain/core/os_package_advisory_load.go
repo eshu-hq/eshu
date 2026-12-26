@@ -5,7 +5,8 @@ package core
 
 import (
 	"context"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -140,20 +141,7 @@ func supplyChainImpactOSPackageAdvisoryTargets(envelopes []facts.Envelope) (ecos
 			keys[key] = struct{}{}
 		}
 	}
-	return sortedKeys(sources), sortedKeys(keys)
-}
-
-// sortedKeys returns the map's keys in sorted order, nil for an empty map.
-func sortedKeys(set map[string]struct{}) []string {
-	if len(set) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(set))
-	for key := range set {
-		out = append(out, key)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(sources)), slices.Sorted(maps.Keys(keys))
 }
 
 // OS advisory join outcome label values for

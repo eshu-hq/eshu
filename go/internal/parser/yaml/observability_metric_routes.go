@@ -6,6 +6,8 @@ package yaml
 import (
 	"fmt"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 func appendHelmMetricObservability(payload map[string]any, path string, root map[string]any) {
@@ -68,7 +70,7 @@ func appendHelmServiceMonitorEvidence(payload map[string]any, root map[string]an
 		row["outcome"] = "unresolved"
 		appendObservabilityWarning(payload, child, "missing_discovery_label", "unresolved")
 	} else {
-		row["outcome"] = firstNonEmpty(outcomeForSelector(labels), "exact")
+		row["outcome"] = textutil.FirstNonEmpty(outcomeForSelector(labels), "exact")
 	}
 	appendBucketRow(payload, observabilityScrapeBucket, row)
 }
@@ -85,7 +87,7 @@ func appendHelmSelectorScrapeConfig(
 	if selectorHasReleaseLabel(selector) {
 		row["release_label_present"] = true
 	}
-	row["outcome"] = firstNonEmpty(outcomeForSelector(selector), "exact")
+	row["outcome"] = textutil.FirstNonEmpty(outcomeForSelector(selector), "exact")
 	appendBucketRow(payload, observabilityScrapeBucket, row)
 }
 

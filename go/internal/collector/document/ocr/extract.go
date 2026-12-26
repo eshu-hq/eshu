@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 const (
@@ -32,7 +33,7 @@ func Extract(ctx context.Context, req Request) (Result, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	sourceName := firstNonEmpty(req.SourceName, req.SourceURI, req.ExternalID)
+	sourceName := textutil.FirstNonEmpty(req.SourceName, req.SourceURI, req.ExternalID)
 	preflight, err := picture.Preflight(
 		ctx,
 		sourceName,
@@ -113,7 +114,7 @@ func buildDocument(req Request, preflight picture.Result, sourceHash string) doc
 	documentID, documentRedacted := safeIdentity(req.DocumentID, "doc:ocr")
 	externalID, externalRedacted := safeIdentity(req.ExternalID, "ocr-source")
 	canonicalURI, canonicalRedacted := safeCanonicalURI(req.CanonicalURI)
-	identitySeed := firstNonEmpty(req.SourceURI, req.SourceName, req.ExternalID, sourceHash)
+	identitySeed := textutil.FirstNonEmpty(req.SourceURI, req.SourceName, req.ExternalID, sourceHash)
 	if documentID == "" {
 		documentID = "doc:ocr:" + hashText(identitySeed)
 		metadata["document_id_generated"] = "true"
@@ -171,12 +172,12 @@ func buildSections(
 			// A plain digest of a short secret confirms a guess at it.
 			textHash = excerptHash
 		}
-		regionID := firstNonEmpty(cleanID(region.RegionID), strconv.Itoa(i+1))
+		regionID := textutil.FirstNonEmpty(cleanID(region.RegionID), strconv.Itoa(i+1))
 		metadata := map[string]string{
 			"format_family":               formatImageOCR,
 			"incident_media_source_class": incidentMediaClassOCRRegion,
-			"ocr_engine":                  firstNonEmpty(ocrResult.EngineName, "unknown"),
-			"ocr_engine_version":          firstNonEmpty(ocrResult.EngineVersion, "unknown"),
+			"ocr_engine":                  textutil.FirstNonEmpty(ocrResult.EngineName, "unknown"),
+			"ocr_engine_version":          textutil.FirstNonEmpty(ocrResult.EngineVersion, "unknown"),
 			"confidence_bucket":           confidenceBucket(region.Confidence),
 			"source_hash":                 sourceHash,
 			"frame_index":                 "0",
@@ -255,8 +256,8 @@ func envelope(req Request, kind string, key string, payload any) facts.Envelope 
 	if observedAt.IsZero() {
 		observedAt = time.Now().UTC()
 	}
-	sourceSystem := firstNonEmpty(req.SourceSystem, "documentation_ocr")
-	sourceRecordID, _ := safeIdentity(firstNonEmpty(req.SourceRecordID, req.ExternalID, key), "ocr-record")
+	sourceSystem := textutil.FirstNonEmpty(req.SourceSystem, "documentation_ocr")
+	sourceRecordID, _ := safeIdentity(textutil.FirstNonEmpty(req.SourceRecordID, req.ExternalID, key), "ocr-record")
 	sourceURI := safeSourceURI(req.SourceURI)
 	if strings.HasPrefix(sourceURI, "redacted:") {
 		sourceRecordID = sourceURI
@@ -399,13 +400,4 @@ func hashBytes(body []byte) string {
 
 func hashText(text string) string {
 	return hashBytes([]byte(text))
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return strings.TrimSpace(value)
-		}
-	}
-	return ""
 }

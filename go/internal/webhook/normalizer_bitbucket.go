@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 const (
@@ -128,7 +130,7 @@ func (repo bitbucketRepository) common(defaultBranchFallback string) repositoryF
 	return repositoryFields{
 		externalID:    strings.TrimSpace(repo.UUID),
 		fullName:      strings.TrimSpace(repo.FullName),
-		defaultBranch: firstNonEmpty(repo.MainBranch.Name, defaultBranchFallback),
+		defaultBranch: textutil.FirstNonEmpty(repo.MainBranch.Name, defaultBranchFallback),
 	}
 }
 

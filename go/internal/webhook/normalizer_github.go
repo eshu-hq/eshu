@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 const (
@@ -88,7 +90,7 @@ func (repo githubRepository) common(defaultBranchFallback string) repositoryFiel
 	return repositoryFields{
 		externalID:    rawScalar(repo.ID),
 		fullName:      strings.TrimSpace(repo.FullName),
-		defaultBranch: firstNonEmpty(repo.DefaultBranch, defaultBranchFallback),
+		defaultBranch: textutil.FirstNonEmpty(repo.DefaultBranch, defaultBranchFallback),
 	}
 }
 

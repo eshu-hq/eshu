@@ -7,6 +7,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -280,7 +282,7 @@ func (h Handler) recordEdgeWrites(ctx context.Context, edges []map[string]any) {
 		relType, _ := edge["relationship_type"].(string)
 		byType[relType]++
 	}
-	for _, relType := range sortedKeys(byType) {
+	for _, relType := range slices.Sorted(maps.Keys(byType)) {
 		h.recordWrites(ctx, "edge", relType, byType[relType])
 	}
 }
@@ -289,7 +291,7 @@ func (h Handler) recordSkipped(ctx context.Context, skipped map[string]int) {
 	if h.Instruments == nil || h.Instruments.KubernetesTopologyRefsSkipped == nil {
 		return
 	}
-	for _, reason := range sortedKeys(skipped) {
+	for _, reason := range slices.Sorted(maps.Keys(skipped)) {
 		h.Instruments.KubernetesTopologyRefsSkipped.Add(ctx, int64(skipped[reason]), metric.WithAttributes(
 			attribute.String("skip_reason", reason),
 		))

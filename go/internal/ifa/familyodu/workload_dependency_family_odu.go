@@ -30,6 +30,11 @@ func WorkloadDependencyFamilyCassetteFullPath(repoRoot string) string {
 	return workloadDependencyFamilyCassetteFullPath(repoRoot)
 }
 
+// WorkloadDependencyFamilyOduName is this Odù's catalog name. Exported:
+// the family catalog and coverage tests read it; it lives here beside the
+// fixture so the name cannot drift from it.
+const WorkloadDependencyFamilyOduName = "odu:ifa-workload-dependency-family"
+
 // loadWorkloadDependencyFamilyOdu reads the committed cassette and projects
 // it onto the fact envelopes relationships.DiscoverEvidence and
 // reducer.ExtractWorkloadCandidates consume.
@@ -44,11 +49,6 @@ func WorkloadDependencyFamilyCassetteFullPath(repoRoot string) string {
 // removes replay-generated transport fields: the compiled catalog owns the
 // semantic fixture, while projector admission tests separately pin the exact
 // generated IDs, provenance, and scope projection behavior.
-// WorkloadDependencyFamilyOduName is this Odù's catalog name. Exported:
-// the family catalog and coverage tests read it; it lives here beside the
-// fixture so the name cannot drift from it.
-const WorkloadDependencyFamilyOduName = "odu:ifa-workload-dependency-family"
-
 func loadWorkloadDependencyFamilyOdu(cassettePath string) (Odu, error) {
 	emitted, err := LoadCassetteEnvelopes(cassettePath)
 	if err != nil {

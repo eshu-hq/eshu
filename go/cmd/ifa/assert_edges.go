@@ -219,6 +219,7 @@ func runAssertEdgesCommand(ctx context.Context, args []string, stdout, stderr io
 // on a live edge is a real materialization defect, not an edge to silently
 // key as "": it is reported in the same loud, never-attribute-collapsing
 // style as endpointErrs.
+
 // expectedEdgeLabel renders e as a human-readable "TYPE|source|target"
 // diagnostic label, with "|k=v" appended per Identity property in sorted
 // order -- the same shape ExpectedEdge.Key() rendered before it needed to

@@ -182,11 +182,11 @@ SELECT (SELECT count(*) FROM done) AS matched,
     COALESCE((SELECT cross_scope_replay_required FROM done), FALSE) AS post_flag
 `
 
-// retryReasonArg documents the trailing last_requeue_reason bind parameter
-// both retry queries carry: $9 for retryReducerWorkQuery, $10 for the
-// container-identity twin. It is a parameter (not an embedded literal) so
-// failIntent can choose retry_backoff for a counting retry and
-// readiness_wait for a non-counting park without rebuilding the statement.
+// retryReasonArg documents the trailing last_requeue_reason bind parameter ($9
+// for retryReducerWorkQuery, $10 for the container-identity twin). Passing it
+// as a parameter lets failIntent pick retry_backoff (counting retry) or
+// readiness_wait (non-counting park) without rebuilding the statement.
+
 // retryReducerWorkQuery retries one claimed reducer work item. A retry on a
 // flagged row consumes the flag as before and also strips
 // payload.fanout_origin gated on the pre-UPDATE flag (#11173): the owed rerun

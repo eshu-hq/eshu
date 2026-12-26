@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 const sourceFormat = "documentation_export"
@@ -61,7 +62,7 @@ func addScopeKindMetadata(metadata map[string]string, scopeKind string) {
 }
 
 func documentPayload(scopeID string, decoded exportManifest, file manifestFile, record exportRecord, warning string, rawRecord string) docs.DocumentPayload {
-	itemID := firstNonEmpty(file.SourceItemID, record.ID, file.Path)
+	itemID := textutil.FirstNonEmpty(file.SourceItemID, record.ID, file.Path)
 	itemHash := safeFingerprint(decoded.SourceSystem + ":" + decoded.SourceScopeID + ":" + itemID)
 	metadata := map[string]string{
 		"source_system":     decoded.SourceSystem,
@@ -82,13 +83,13 @@ func documentPayload(scopeID string, decoded exportManifest, file manifestFile, 
 		metadata["warning"] = warning
 		metadata["metadata_only"] = "true"
 	}
-	title := firstNonEmpty(record.Title, decoded.SourceSystem+" export record")
+	title := textutil.FirstNonEmpty(record.Title, decoded.SourceSystem+" export record")
 	return docs.DocumentPayload{
 		SourceID:       scopeID,
 		DocumentID:     "doc:" + sourceFormat + ":" + itemHash,
 		ExternalID:     "export-item:" + itemHash,
 		RevisionID:     revisionID(decoded, itemHash),
-		CanonicalURI:   "redacted:source:" + safeFingerprint(firstNonEmpty(file.URL, file.Path)),
+		CanonicalURI:   "redacted:source:" + safeFingerprint(textutil.FirstNonEmpty(file.URL, file.Path)),
 		Title:          title,
 		DocumentType:   "offline_" + decoded.SourceSystem + "_export",
 		Format:         sourceFormat,
@@ -123,7 +124,7 @@ func sectionPayload(document docs.DocumentPayload, sourceSystem string, section 
 		RevisionID:       document.RevisionID,
 		SectionID:        sectionID,
 		SectionAnchor:    sectionID,
-		HeadingText:      firstNonEmpty(section.heading, "Export section"),
+		HeadingText:      textutil.FirstNonEmpty(section.heading, "Export section"),
 		OrdinalPath:      []int{index + 1},
 		Content:          content,
 		ContentFormat:    "text/plain",
@@ -137,12 +138,12 @@ func sectionPayload(document docs.DocumentPayload, sourceSystem string, section 
 }
 
 func linkPayload(document docs.DocumentPayload, link recordLink, index int) docs.LinkPayload {
-	target := firstNonEmpty(link.TargetURI, link.Target, link.URL)
+	target := textutil.FirstNonEmpty(link.TargetURI, link.Target, link.URL)
 	targetURI, metadata := safeTargetURI(target)
 	if metadata == nil {
 		metadata = map[string]string{}
 	}
-	metadata["source_ref"] = safeFingerprint(firstNonEmpty(link.ID, target))
+	metadata["source_ref"] = safeFingerprint(textutil.FirstNonEmpty(link.ID, target))
 	return docs.LinkPayload{
 		DocumentID:     document.DocumentID,
 		RevisionID:     document.RevisionID,
@@ -258,7 +259,7 @@ func schemaVersion(kind string) string {
 }
 
 func revisionID(decoded exportManifest, fallback string) string {
-	return firstNonEmpty(
+	return textutil.FirstNonEmpty(
 		safeFingerprintIfPresent(decoded.SourceRevision),
 		safeFingerprintIfPresent(decoded.SourceCursor),
 		safeFingerprintIfPresent(decoded.ExportedAt),

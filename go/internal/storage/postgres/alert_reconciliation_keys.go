@@ -232,11 +232,6 @@ ON CONFLICT (fact_id, key_kind, key_value) DO UPDATE SET
     generation_id = EXCLUDED.generation_id
 `
 
-// securityAlertReconciliationDomainFamilies returns the distinct sorted
-// domain families of the two read kinds, derived from
-// facts.DomainFamilyForFactKind (#13034). The keyed query renders them as
-// the fact.domain_family predicate so a remapping of either kind changes
-// the rendered predicate instead of silently pruning the wrong leaf.
 func securityAlertReconciliationDomainFamiliesForKinds(kinds []string) ([]string, error) {
 	seen := make(map[string]bool, len(kinds))
 	families := make([]string, 0, len(kinds))
@@ -254,6 +249,11 @@ func securityAlertReconciliationDomainFamiliesForKinds(kinds []string) ([]string
 	return families, nil
 }
 
+// securityAlertReconciliationDomainFamilies returns the distinct sorted
+// domain families of the two read kinds, derived from
+// facts.DomainFamilyForFactKind (#13034). The keyed query renders them as
+// the fact.domain_family predicate so a remapping of either kind changes
+// the rendered predicate instead of silently pruning the wrong leaf.
 func securityAlertReconciliationDomainFamilies() ([]string, error) {
 	return securityAlertReconciliationDomainFamiliesForKinds(securityAlertReconciliationFactKinds)
 }

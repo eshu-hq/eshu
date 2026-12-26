@@ -264,10 +264,6 @@ func (w *HostNodeWriter) WriteHostObservationBatch(
 	return w.WriteReportedWithEdges(ctx, edges, scopeID, generationID, evidenceSource)
 }
 
-// ReadCommittedHosts returns the newest committed evidence times the graph
-// holds for each host in one batched read. A nil reader reports no committed
-// state so every complete capture supersedes (the unwired path matches the
-// first-write behavior exactly).
 func captureUnix(row map[string]any) (int64, error) {
 	raw, _ := row["capture_time"].(string)
 	parsed, err := time.Parse(time.RFC3339, raw)

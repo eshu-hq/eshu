@@ -3,7 +3,11 @@
 
 package yaml
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
+)
 
 var appliedObservabilityNames = []string{
 	"grafana",
@@ -63,7 +67,7 @@ func appendAppliedArgoApplication(
 	sourceRevision := cleanString(sync["revision"])
 	conditionHints := argoConditionHints(status)
 
-	syncRow := baseAppliedObservabilityRow(path, lineNumber, "argocd", "applied_sync_state."+firstNonEmpty(appName, "application"))
+	syncRow := baseAppliedObservabilityRow(path, lineNumber, "argocd", "applied_sync_state."+textutil.FirstNonEmpty(appName, "application"))
 	syncRow["app_name"] = appName
 	setIfNotEmpty(syncRow, "app_namespace", appNamespace)
 	setIfNotEmpty(syncRow, "cluster_name", clusterName)
@@ -126,7 +130,7 @@ func appendAppliedKubernetesResource(
 ) {
 	name := cleanString(metadata["name"])
 	namespace := cleanString(metadata["namespace"])
-	row := baseAppliedObservabilityRow(path, lineNumber, "kubernetes", "applied_resource."+kind+"."+firstNonEmpty(name, "resource"))
+	row := baseAppliedObservabilityRow(path, lineNumber, "kubernetes", "applied_resource."+kind+"."+textutil.FirstNonEmpty(name, "resource"))
 	setIfNotEmpty(row, "resource_api_version", apiVersion)
 	setIfNotEmpty(row, "resource_kind", kind)
 	setIfNotEmpty(row, "resource_namespace", namespace)
@@ -382,7 +386,7 @@ func appliedResourceHealthStatus(resource map[string]any) string {
 }
 
 func appliedResourceName(resource map[string]any) string {
-	return "applied_resource." + firstNonEmpty(cleanString(resource["kind"]), "resource") + "." + firstNonEmpty(cleanString(resource["name"]), "unknown")
+	return "applied_resource." + textutil.FirstNonEmpty(cleanString(resource["kind"]), "resource") + "." + textutil.FirstNonEmpty(cleanString(resource["name"]), "unknown")
 }
 
 func appliedStatusResourceIdentity(resource map[string]any) string {

@@ -7,66 +7,6 @@ import (
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 )
 
-// claimReducerWorkBatchQuery selects and claims up to $5 reducer work items in
-// one round trip.
-//
-// # Rank-once window rewrite (#3624 Track 2)
-//
-// Earlier revisions computed reducer_domain_fair_rank and the same-conflict-key
-// representative with correlated scalar subqueries re-run once PER CANDIDATE
-// ROW: each invocation re-scanned fact_work_items, re-applied the readiness
-// gate, and (for reducer_domain_fair_rank) re-walked every same-domain peer.
-// On a live ~9.6k-item reducer backlog that cost 24s/claim and ~20.6M shared
-// Postgres buffers per call (#3624 diagnostic run), because the per-row work is
-// O(D) and the whole candidate set is O(D) rows, making the combined cost
-// O(Sigma_d D_d^2).
-//
-// The fix computes every shared gate (readiness) exactly ONCE per row in
-// `base`, then ranks representatives and the
-// domain fair-rank with window functions evaluated once over the whole
-// candidate set instead of once per row:
-//
-//   - base: one pass over active_reducer_work with readiness_ok from the
-//     shipped readiness gate in 1-to-0/1 LEFT JOIN form (the #12918 dead
-//     projector/semantic gate columns are gone).
-//   - reps_ranked: single-sort, single-WindowAgg pass over readiness-gated
-//     base rows (w_fairsame: PARTITION BY conflict_domain, ckey ORDER BY
-//     is_search_doc, conflict_producer_rank, updated_at, work_item_id ROWS
-//     BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) deriving both the #4137 claimed/running-first
-//     representative (same_rn = 1 via array_agg(...) FILTER (WHERE
-//     claimed_running_first = 0) falling back to first_value) and the fairness
-//     peer rank (fair_same_rn = row_number()).
-//     Window functions are legal here because this is an inner CTE, not the
-//     FOR UPDATE SKIP LOCKED level itself — the "window functions forbidden
-//     with FOR UPDATE SKIP LOCKED" Postgres restriction only applies AT THAT
-//     SAME QUERY LEVEL. The `locked` CTE below applies FOR UPDATE OF at an
-//     outer level that joins back to `candidate` by primary key, so the
-//     restriction is satisfied without giving up window functions inside.
-//   - reps: reducer_domain_fair_rank folded in as a conditional running-sum
-//     window (sum(peer_flag) OVER (PARTITION BY domain ORDER BY updated_at,
-//     work_item_id ROWS UNBOUNDED PRECEDING) - peer_flag), replacing the
-//     correlated "count(*) ... fair_peer" subquery. Because (updated_at,
-//     work_item_id) is unique (work_item_id is the primary key), the running
-//     sum minus this row's own flag equals the count of strictly-earlier
-//     fair_peer members for every row, member and non-member alike.
-//   - representative selection: the #4137 conflict-key representative is the
-//     reps.same_rn = 1 row (claimed/running holder first, then is_search_doc,
-//     conflict_producer_rank, updated_at, work_item_id), derived from the
-//     single w_fairsame window instead of a second partition sort or correlated ORDER BY ... LIMIT 1
-//     subquery. The candidate CTE below fences directly on
-//     reps.same_rn = 1; there is no separate `same` CTE and no correlated
-//     same-representative subquery — that per-candidate re-scan was the #3624
-//     O(N^2) source and has been removed.
-//
-// A live pure-SQL shim of this shape measured 56ms vs 23,598ms (421x) on the
-// same ~9.6k-item backlog, with a bidirectional EXCEPT diff against the
-// pre-rewrite candidate SELECT returning 0/0 rows on both the full backlog and
-// a seeded expired-lease non-member fixture. The in-repo equivalent of that
-// shim is TestClaimBatchRankOnceRewriteMatchesPreRewriteCandidateSetAndOrder
-// (reducer_queue_batch_rank_once_diff_live_test.go).
-// Performance Evidence and Observability Evidence for this change are
-// recorded in README.md under "Reducer claim rank-once window rewrite
-// (#3624)".
 // reducerClaimBatchUpstreamCTEs renders the batch-claim CTEs from
 // live_fence_keys and reducer_source_inflight through base: the single
 // global claimed/running scan, live inflight tallies, and gated candidate
@@ -294,6 +234,66 @@ func reducerClaimBatchCandidateChainCTEs() string {
 	return reducerClaimBatchUpstreamCTEs() + ",\n" + reducerClaimBatchRepresentativeCTEs()
 }
 
+// claimReducerWorkBatchQuery selects and claims up to $5 reducer work items in
+// one round trip.
+//
+// # Rank-once window rewrite (#3624 Track 2)
+//
+// Earlier revisions computed reducer_domain_fair_rank and the same-conflict-key
+// representative with correlated scalar subqueries re-run once PER CANDIDATE
+// ROW: each invocation re-scanned fact_work_items, re-applied the readiness
+// gate, and (for reducer_domain_fair_rank) re-walked every same-domain peer.
+// On a live ~9.6k-item reducer backlog that cost 24s/claim and ~20.6M shared
+// Postgres buffers per call (#3624 diagnostic run), because the per-row work is
+// O(D) and the whole candidate set is O(D) rows, making the combined cost
+// O(Sigma_d D_d^2).
+//
+// The fix computes every shared gate (readiness) exactly ONCE per row in
+// `base`, then ranks representatives and the
+// domain fair-rank with window functions evaluated once over the whole
+// candidate set instead of once per row:
+//
+//   - base: one pass over active_reducer_work with readiness_ok from the
+//     shipped readiness gate in 1-to-0/1 LEFT JOIN form (the #12918 dead
+//     projector/semantic gate columns are gone).
+//   - reps_ranked: single-sort, single-WindowAgg pass over readiness-gated
+//     base rows (w_fairsame: PARTITION BY conflict_domain, ckey ORDER BY
+//     is_search_doc, conflict_producer_rank, updated_at, work_item_id ROWS
+//     BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) deriving both the #4137 claimed/running-first
+//     representative (same_rn = 1 via array_agg(...) FILTER (WHERE
+//     claimed_running_first = 0) falling back to first_value) and the fairness
+//     peer rank (fair_same_rn = row_number()).
+//     Window functions are legal here because this is an inner CTE, not the
+//     FOR UPDATE SKIP LOCKED level itself — the "window functions forbidden
+//     with FOR UPDATE SKIP LOCKED" Postgres restriction only applies AT THAT
+//     SAME QUERY LEVEL. The `locked` CTE below applies FOR UPDATE OF at an
+//     outer level that joins back to `candidate` by primary key, so the
+//     restriction is satisfied without giving up window functions inside.
+//   - reps: reducer_domain_fair_rank folded in as a conditional running-sum
+//     window (sum(peer_flag) OVER (PARTITION BY domain ORDER BY updated_at,
+//     work_item_id ROWS UNBOUNDED PRECEDING) - peer_flag), replacing the
+//     correlated "count(*) ... fair_peer" subquery. Because (updated_at,
+//     work_item_id) is unique (work_item_id is the primary key), the running
+//     sum minus this row's own flag equals the count of strictly-earlier
+//     fair_peer members for every row, member and non-member alike.
+//   - representative selection: the #4137 conflict-key representative is the
+//     reps.same_rn = 1 row (claimed/running holder first, then is_search_doc,
+//     conflict_producer_rank, updated_at, work_item_id), derived from the
+//     single w_fairsame window instead of a second partition sort or correlated ORDER BY ... LIMIT 1
+//     subquery. The candidate CTE below fences directly on
+//     reps.same_rn = 1; there is no separate `same` CTE and no correlated
+//     same-representative subquery — that per-candidate re-scan was the #3624
+//     O(N^2) source and has been removed.
+//
+// A live pure-SQL shim of this shape measured 56ms vs 23,598ms (421x) on the
+// same ~9.6k-item backlog, with a bidirectional EXCEPT diff against the
+// pre-rewrite candidate SELECT returning 0/0 rows on both the full backlog and
+// a seeded expired-lease non-member fixture. The in-repo equivalent of that
+// shim is TestClaimBatchRankOnceRewriteMatchesPreRewriteCandidateSetAndOrder
+// (reducer_queue_batch_rank_once_diff_live_test.go).
+// Performance Evidence and Observability Evidence for this change are
+// recorded in README.md under "Reducer claim rank-once window rewrite
+// (#3624)".
 var claimReducerWorkBatchQuery = `
 WITH ` + reducerClaimReadinessCTEs() + `,
 ` + reducerClaimActiveReducerWorkCTE() + `,

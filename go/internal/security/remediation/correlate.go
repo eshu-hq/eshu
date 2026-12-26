@@ -5,7 +5,9 @@ package remediation
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -261,17 +263,17 @@ func correlateSingleWorkItem(item WorkItem, idx targetIndex) TicketCorrelation {
 	return TicketCorrelation{
 		WorkItemKey:            key,
 		MatchStatus:            status,
-		MatchReasons:           sortedKeys(s.reasons),
-		AccountIDs:             sortedKeys(s.accounts),
-		InstanceIDs:            sortedKeys(s.instances),
-		ECRRepositories:        sortedKeys(s.ecrRepos),
-		Fleets:                 sortedKeys(s.fleets),
-		LaunchTemplateIDs:      sortedKeys(s.launchTemplates),
-		CVEIDs:                 sortedKeys(s.cves),
-		TrustedAdvisorCheckIDs: sortedKeys(s.taChecks),
-		CandidateAccountIDs:    sortedKeys(s.candAccounts),
-		CandidateResourceIDs:   sortedKeys(s.candResources),
-		AmbiguityReasons:       sortedKeys(s.ambigReasons),
+		MatchReasons:           slices.Sorted(maps.Keys(s.reasons)),
+		AccountIDs:             slices.Sorted(maps.Keys(s.accounts)),
+		InstanceIDs:            slices.Sorted(maps.Keys(s.instances)),
+		ECRRepositories:        slices.Sorted(maps.Keys(s.ecrRepos)),
+		Fleets:                 slices.Sorted(maps.Keys(s.fleets)),
+		LaunchTemplateIDs:      slices.Sorted(maps.Keys(s.launchTemplates)),
+		CVEIDs:                 slices.Sorted(maps.Keys(s.cves)),
+		TrustedAdvisorCheckIDs: slices.Sorted(maps.Keys(s.taChecks)),
+		CandidateAccountIDs:    slices.Sorted(maps.Keys(s.candAccounts)),
+		CandidateResourceIDs:   slices.Sorted(maps.Keys(s.candResources)),
+		AmbiguityReasons:       slices.Sorted(maps.Keys(s.ambigReasons)),
 	}
 }
 

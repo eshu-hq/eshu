@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 const (
@@ -77,8 +79,8 @@ func normalizeConfigChangeEvent(event eventBridgeEnvelope) (Trigger, error) {
 	trigger := Trigger{
 		EventID:      event.ID,
 		Kind:         EventKindConfigChange,
-		AccountID:    firstNonEmpty(item.AWSAccountID, event.Account),
-		Region:       normalizeTriggerRegion(serviceKind, firstNonEmpty(item.AWSRegion, event.Region)),
+		AccountID:    textutil.FirstNonEmpty(item.AWSAccountID, event.Account),
+		Region:       normalizeTriggerRegion(serviceKind, textutil.FirstNonEmpty(item.AWSRegion, event.Region)),
 		ServiceKind:  serviceKind,
 		ResourceType: item.ResourceType,
 		ResourceID:   item.ResourceID,
@@ -100,7 +102,7 @@ func normalizeCloudTrailAPIEvent(event eventBridgeEnvelope) (Trigger, error) {
 		return Trigger{}, err
 	}
 	trigger := Trigger{
-		EventID:      firstNonEmpty(event.ID, detail.EventID),
+		EventID:      textutil.FirstNonEmpty(event.ID, detail.EventID),
 		Kind:         EventKindCloudTrailAPI,
 		AccountID:    event.Account,
 		Region:       normalizeTriggerRegion(serviceKind, event.Region),
@@ -136,7 +138,7 @@ func serviceKindFromCloudTrail(source string, eventSource string) (string, error
 			}
 		}
 	}
-	return "", fmt.Errorf("unsupported AWS CloudTrail event source %q", firstNonEmpty(eventSource, source))
+	return "", fmt.Errorf("unsupported AWS CloudTrail event source %q", textutil.FirstNonEmpty(eventSource, source))
 }
 
 func normalizeTriggerRegion(serviceKind string, region string) string {
@@ -189,15 +191,6 @@ func firstTime(values ...time.Time) time.Time {
 		}
 	}
 	return time.Time{}
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return strings.TrimSpace(value)
-		}
-	}
-	return ""
 }
 
 var configResourceTypeServices = map[string]string{

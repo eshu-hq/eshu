@@ -6,6 +6,7 @@ package kubernetes_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -120,7 +121,7 @@ func TestKubernetesObjectsStoreLivePartialNeverPrunesCompletePrunes(t *testing.T
 	if got.Pruned != 0 || got.PruneStatus != pgkubernetes.PruneStatusNotComplete {
 		t.Fatalf("partial write = %+v, want no prune", got)
 	}
-	if keys := sortedKeys(readRows(ctx, t, db, liveCluster)); !slices.Equal(keys, []string{"a", "b", "c"}) {
+	if keys := slices.Sorted(maps.Keys(readRows(ctx, t, db, liveCluster))); !slices.Equal(keys, []string{"a", "b", "c"}) {
 		t.Fatalf("partial generation pruned rows: %v", keys)
 	}
 
@@ -129,7 +130,7 @@ func TestKubernetesObjectsStoreLivePartialNeverPrunesCompletePrunes(t *testing.T
 	if got.Pruned != 1 || got.PruneStatus != pgkubernetes.PruneStatusApplied {
 		t.Fatalf("complete write = %+v, want 1 pruned", got)
 	}
-	if keys := sortedKeys(readRows(ctx, t, db, liveCluster)); !slices.Equal(keys, []string{"a", "b"}) {
+	if keys := slices.Sorted(maps.Keys(readRows(ctx, t, db, liveCluster))); !slices.Equal(keys, []string{"a", "b"}) {
 		t.Fatalf("complete generation rows = %v, want [a b]", keys)
 	}
 
@@ -160,7 +161,7 @@ func TestKubernetesObjectsStoreLiveLateRetryCannotUndoNewerGeneration(t *testing
 	if !got.Superseded || got.PruneStatus != pgkubernetes.PruneStatusSuperseded || got.Upserted != 0 {
 		t.Fatalf("superseded retry = %+v, want superseded no-op", got)
 	}
-	if keys := sortedKeys(readRows(ctx, t, db, liveCluster)); !slices.Equal(keys, []string{"a", "c"}) {
+	if keys := slices.Sorted(maps.Keys(readRows(ctx, t, db, liveCluster))); !slices.Equal(keys, []string{"a", "c"}) {
 		t.Fatalf("superseded retry changed rows: %v", keys)
 	}
 
@@ -193,7 +194,7 @@ func TestKubernetesObjectsStoreLiveTombstonesHonorFencing(t *testing.T) {
 	if got.Deleted != 1 {
 		t.Fatalf("tombstone write = %+v, want 1 deleted", got)
 	}
-	if keys := sortedKeys(readRows(ctx, t, db, liveCluster)); !slices.Equal(keys, []string{"b"}) {
+	if keys := slices.Sorted(maps.Keys(readRows(ctx, t, db, liveCluster))); !slices.Equal(keys, []string{"b"}) {
 		t.Fatalf("rows after tombstones = %v, want [b]", keys)
 	}
 }

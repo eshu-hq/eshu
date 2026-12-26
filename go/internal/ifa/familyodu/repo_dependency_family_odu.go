@@ -54,7 +54,7 @@ func RepoDependencyFamilyCassetteFullPath(repoRoot string) string {
 	return filepath.Join(repoRoot, repoDependencyFamilyCassettePath)
 }
 
-// loadRepoDependencyFamilyOdu reads the committed cassette and projects it
+// LoadRepoDependencyFamilyOdu reads the committed cassette and projects it
 // onto the fact envelopes relationships.DiscoverEvidence consumes.
 //
 // Unexported: it is the test-side lockstep loader for the committed

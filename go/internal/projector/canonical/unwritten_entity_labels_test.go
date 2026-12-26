@@ -4,6 +4,8 @@
 package canonical
 
 import (
+	"maps"
+	"slices"
 	"sort"
 	"testing"
 
@@ -99,7 +101,7 @@ func TestCanonicalPhaseESkipsAreDeclared(t *testing.T) {
 			"owner if nothing does.", label)
 	}
 
-	for _, label := range sortedKeys(canonicalEntityPhaseSkipOwners) {
+	for _, label := range slices.Sorted(maps.Keys(canonicalEntityPhaseSkipOwners)) {
 		if _, ok := skipped[label]; ok {
 			continue
 		}
@@ -243,7 +245,7 @@ var canonicalEntityPhaseSkipProbes = map[string]func(*testing.T){
 func TestCanonicalEntityPhaseSkipOwnersActuallyWrite(t *testing.T) {
 	t.Parallel()
 
-	for _, label := range sortedKeys(canonicalEntityPhaseSkipOwners) {
+	for _, label := range slices.Sorted(maps.Keys(canonicalEntityPhaseSkipOwners)) {
 		probe, hasProbe := canonicalEntityPhaseSkipProbes[label]
 
 		if canonicalEntityPhaseSkipOwners[label] == "" {
@@ -271,7 +273,7 @@ func TestCanonicalEntityPhaseSkipOwnersActuallyWrite(t *testing.T) {
 		})
 	}
 
-	for _, label := range sortedKeys(canonicalEntityPhaseSkipProbes) {
+	for _, label := range slices.Sorted(maps.Keys(canonicalEntityPhaseSkipProbes)) {
 		if _, declared := canonicalEntityPhaseSkipOwners[label]; !declared {
 			t.Errorf("canonicalEntityPhaseSkipProbes[%q] has no canonicalEntityPhaseSkipOwners entry: phase E "+
 				"does not skip that label any more, so the probe guards nothing and would silently absorb a "+
@@ -335,16 +337,5 @@ func sortedLabelSet(m map[string]string) []string {
 	for _, label := range m {
 		set[label] = struct{}{}
 	}
-	return sortedKeys(set)
-}
-
-// sortedKeys returns a map's keys in a stable order so failures list the same
-// labels in the same sequence on every run.
-func sortedKeys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for key := range m {
-		out = append(out, key)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(set))
 }

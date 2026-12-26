@@ -342,7 +342,7 @@ func (d *dictionary) learnARNComponent(component string) {
 	d.learnIdent(component)
 }
 
-// learnIdent sniffs// learnTagValue: a tag value with a structured shape (an ARN in the
+// learnTagValue learns a tag value: one with a structured shape (an ARN in the
 // cloudformation:stack-id tag, an account, an address, an email, a host) is
 // learned by its structure so the same token in a structured field keeps
 // its grammar; free-text values take the tag format.

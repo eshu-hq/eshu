@@ -141,15 +141,6 @@ func cleanString(value any) string {
 	return text
 }
 
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return strings.TrimSpace(value)
-		}
-	}
-	return ""
-}
-
 func fingerprintValue(value string) string {
 	value = strings.TrimSpace(value)
 	if value == "" {

@@ -79,10 +79,6 @@ var resourceKinds = map[string]string{
 	"udproutes":              "UDPRoute",
 }
 
-// platformResourceFamilies maps each of the seven static platform_resource
-// GVR resource segments to its authoritative family. Any mismatch between
-// payload family and GVR family, or any unmapped GVR on a non-crossplane
-// family, is quarantined as input_invalid.
 type platformStaticResourceRule struct {
 	family        string
 	exactGroups   []string
@@ -103,6 +99,10 @@ func (r platformStaticResourceRule) allowsGroup(group string) bool {
 	return false
 }
 
+// platformResourceFamilies maps each of the seven static platform_resource
+// GVR resource segments to its authoritative family. Any mismatch between
+// payload family and GVR family, or any unmapped GVR on a non-crossplane
+// family, is quarantined as input_invalid.
 var platformResourceFamilies = map[string]platformStaticResourceRule{
 	"appprojects":       {family: platformFamilyArgoCD, exactGroups: []string{"argoproj.io"}},
 	"configurations":    {family: platformFamilyCrossplane, exactGroups: []string{"pkg.crossplane.io"}},

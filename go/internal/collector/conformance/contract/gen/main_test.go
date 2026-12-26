@@ -260,14 +260,6 @@ func TestRun_InvalidSpec_EmptyCollectorKey(t *testing.T) {
 	}
 }
 
-func TestSortedKeys(t *testing.T) {
-	m := map[string]int{"c": 3, "a": 1, "b": 2}
-	keys := sortedKeys(m)
-	if len(keys) != 3 || keys[0] != "a" || keys[1] != "b" || keys[2] != "c" {
-		t.Errorf("sortedKeys returned %v, want [a b c]", keys)
-	}
-}
-
 func TestToContractVarName(t *testing.T) {
 	tests := []struct {
 		input string

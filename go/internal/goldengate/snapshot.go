@@ -175,7 +175,7 @@ type DrainBound struct {
 	Note           string `json:"note"`
 }
 
-// Max returns the tolerated ceiling for the bound, preferring whichever JSON key
+// Limit returns the tolerated ceiling for the bound, preferring whichever JSON key
 // was present. Absent both, it defaults to 0 (strict drain).
 func (b DrainBound) Limit() int64 {
 	switch {

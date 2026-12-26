@@ -147,7 +147,7 @@ func BuildCodeImportRepoDependencyIntents(
 			acc.consumerRepoID,
 			acc.ownerRepoID,
 			len(acc.packageCoords),
-			sortedKeys(acc.ecosystems),
+			payloadcore.SortedKeys(acc.ecosystems),
 		))
 	}
 	return rows

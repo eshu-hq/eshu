@@ -3,20 +3,24 @@
 
 package yaml
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
+)
 
 func appendDashboardRow(payload map[string]any, dashboard map[string]any, ctx grafanaSourceContext) {
 	uid := cleanString(dashboard["uid"])
 	titleFingerprint := fingerprintValue(cleanString(dashboard["title"]))
-	row := baseObservabilityRow(ctx, "dashboard."+firstNonEmpty(uid, ctx.resourceName, ctx.configKey, titleFingerprint))
-	row["declaration_kind"] = firstNonEmpty(ctx.declarationKind, "grafana_dashboard")
+	row := baseObservabilityRow(ctx, "dashboard."+textutil.FirstNonEmpty(uid, ctx.resourceName, ctx.configKey, titleFingerprint))
+	row["declaration_kind"] = textutil.FirstNonEmpty(ctx.declarationKind, "grafana_dashboard")
 	if uid != "" {
 		row["dashboard_uid"] = uid
 	}
 	if titleFingerprint != "" {
 		row["dashboard_title_fingerprint"] = titleFingerprint
 	}
-	if folder := firstNonEmpty(ctx.folder, cleanString(dashboard["folder"])); folder != "" {
+	if folder := textutil.FirstNonEmpty(ctx.folder, cleanString(dashboard["folder"])); folder != "" {
 		row["folder"] = folder
 	}
 	if ctx.folderUID != "" {
@@ -56,8 +60,8 @@ func appendDatasourceRow(payload map[string]any, datasource map[string]any, ctx 
 	uid := cleanString(datasource["uid"])
 	datasourceType := strings.ToLower(cleanString(datasource["type"]))
 	nameFingerprint := fingerprintValue(cleanString(datasource["name"]))
-	row := baseObservabilityRow(ctx, "datasource."+firstNonEmpty(uid, nameFingerprint, ctx.configKey))
-	row["declaration_kind"] = firstNonEmpty(ctx.declarationKind, "grafana_datasource")
+	row := baseObservabilityRow(ctx, "datasource."+textutil.FirstNonEmpty(uid, nameFingerprint, ctx.configKey))
+	row["declaration_kind"] = textutil.FirstNonEmpty(ctx.declarationKind, "grafana_datasource")
 	if uid != "" {
 		row["datasource_uid"] = uid
 	}
@@ -104,8 +108,8 @@ func walkGrafanaAlertDocuments(payload map[string]any, object map[string]any, ct
 func appendAlertRuleRow(payload map[string]any, group map[string]any, rule map[string]any, ctx grafanaSourceContext) {
 	uid := cleanString(rule["uid"])
 	titleFingerprint := fingerprintValue(cleanString(rule["title"]))
-	row := baseObservabilityRow(ctx, "alert."+firstNonEmpty(uid, titleFingerprint, cleanString(group["name"]), ctx.configKey))
-	row["declaration_kind"] = firstNonEmpty(ctx.declarationKind, "grafana_alert_rule")
+	row := baseObservabilityRow(ctx, "alert."+textutil.FirstNonEmpty(uid, titleFingerprint, cleanString(group["name"]), ctx.configKey))
+	row["declaration_kind"] = textutil.FirstNonEmpty(ctx.declarationKind, "grafana_alert_rule")
 	if uid != "" {
 		row["alert_rule_uid"] = uid
 	}
@@ -115,7 +119,7 @@ func appendAlertRuleRow(payload map[string]any, group map[string]any, rule map[s
 	if groupName := cleanString(group["name"]); groupName != "" {
 		row["rule_group"] = groupName
 	}
-	if folder := firstNonEmpty(cleanString(group["folder"]), ctx.folder); folder != "" {
+	if folder := textutil.FirstNonEmpty(cleanString(group["folder"]), ctx.folder); folder != "" {
 		row["folder"] = folder
 	}
 	if condition := cleanString(rule["condition"]); condition != "" {
@@ -128,6 +132,6 @@ func appendAlertRuleRow(payload map[string]any, group map[string]any, rule map[s
 		row["redacted_fields"] = strings.Join(redacted, ",")
 		row["redaction_state"] = "redacted"
 	}
-	row["outcome"] = firstNonEmpty(cleanString(row["outcome"]), "exact")
+	row["outcome"] = textutil.FirstNonEmpty(cleanString(row["outcome"]), "exact")
 	appendBucketRow(payload, observabilityAlertRuleBucket, row)
 }

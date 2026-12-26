@@ -108,6 +108,7 @@ SELECT
 // treated as aged history and surfaced only as cumulative detail.
 const defaultCoordinatorRecentFailureWindow = 30 * time.Minute
 
+// readCoordinatorSnapshot reads the coordinator status snapshot at asOf.
 // sourceBackpressure carries the per-source slowdown thresholds (#10882)
 // the source_pacing rows evaluate the stuck flag from. Callers without
 // operator configuration pass the zero value, which leaves stuck
@@ -211,13 +212,6 @@ func readWorkflowCoordinatorRecentFailures(
 	return recent, nil
 }
 
-// readWorkflowCollectorTerminalFailures reads the newest unresolved terminal
-// work-item failure inside each enabled, non-deactivated instance's window.
-// The cutoffs derive from the same asOf as the rest of the snapshot, so the
-// instance list and the failure read agree on one clock. No statement runs
-// when no instance is eligible. The result carries only bounded class and
-// operation tokens; the status layer re-validates them before they reach a
-// payload.
 func listCoordinatorCollectorInstances(ctx context.Context, queryer db.Queryer) ([]collector.InstanceSummary, error) {
 	rows, err := queryer.QueryContext(ctx, workflowCoordinatorCollectorInstancesQuery)
 	if err != nil {

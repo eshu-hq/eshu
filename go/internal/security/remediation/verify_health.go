@@ -5,6 +5,7 @@ package remediation
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -87,14 +88,14 @@ func assessTicketScanHealth(
 		}
 		if len(scannerPosture) == 0 {
 			reasons["no_vulnerability_scanner_posture_in_ticket_scope"] = struct{}{}
-			return true, sortedKeys(reasons)
+			return true, slices.Sorted(maps.Keys(reasons))
 		}
 		relevantPosture = scannerPosture
 	}
 
 	if len(relevantPosture) == 0 {
 		reasons["no_active_posture_in_ticket_scope"] = struct{}{}
-		return true, sortedKeys(reasons)
+		return true, slices.Sorted(maps.Keys(reasons))
 	}
 
 	healthyAccounts := map[string]struct{}{}
@@ -139,7 +140,7 @@ func assessTicketScanHealth(
 	}
 
 	if len(reasons) > 0 {
-		return true, sortedKeys(reasons)
+		return true, slices.Sorted(maps.Keys(reasons))
 	}
 	return false, nil
 }
@@ -211,7 +212,7 @@ func assessTrustedAdvisorHealth(
 	}
 
 	if len(reasons) > 0 {
-		return true, sortedKeys(reasons)
+		return true, slices.Sorted(maps.Keys(reasons))
 	}
 	return false, nil
 }

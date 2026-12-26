@@ -311,6 +311,13 @@ type supplyChainImpactCrossScopeFloor struct {
 	producerFactsBefore map[reducercontract.Domain]int
 }
 
+// supplyChainImpactAliasGroupConfig resolves the grouping config for one
+// pass from the handler's operator lists. The lists ship empty; populating
+// them is an operator act.
+func supplyChainImpactAliasGroupConfig(h SupplyChainImpactHandler) supplyChainAliasGroupConfig {
+	return supplyChainAliasGroupConfigFromLists(h.AdvisoryGroupAllowList, h.AdvisoryGroupDenyList)
+}
+
 // armCrossScopeProducerFloor samples producer readiness before the first
 // active-evidence load.
 //
@@ -325,13 +332,6 @@ type supplyChainImpactCrossScopeFloor struct {
 // load only means the load reads fresher data than the signal assumed, which can
 // add evidence and never remove it, and the post-load producer count is what
 // decides.
-// supplyChainImpactAliasGroupConfig resolves the grouping config for one
-// pass from the handler's operator lists. The lists ship empty; populating
-// them is an operator act.
-func supplyChainImpactAliasGroupConfig(h SupplyChainImpactHandler) supplyChainAliasGroupConfig {
-	return supplyChainAliasGroupConfigFromLists(h.AdvisoryGroupAllowList, h.AdvisoryGroupDenyList)
-}
-
 func (h SupplyChainImpactHandler) armCrossScopeProducerFloor(
 	ctx context.Context,
 	intent reducercontract.Intent,

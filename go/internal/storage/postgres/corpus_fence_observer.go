@@ -13,7 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/servicecatalog"
 )
 
-// corpusFenceConsumerClass pairs one corpus-fence consumer domain with the
+// corpusFenceConsumerClasses pairs each corpus-fence consumer domain with the
 // non-counting resolution-not-ready class its deferrals persist under. The
 // values are compile-time constants owned by this repository (the consumers'
 // own class constants), never input, in the sqlStringList sense.

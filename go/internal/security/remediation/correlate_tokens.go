@@ -4,6 +4,8 @@
 package remediation
 
 import (
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -83,7 +85,7 @@ func WorkItemFromFactEvidence(
 				repoIDs[repoID] = struct{}{}
 			}
 		}
-		item.LinkedRepositoryIDs = sortedKeys(repoIDs)
+		item.LinkedRepositoryIDs = slices.Sorted(maps.Keys(repoIDs))
 	}
 	return item
 }
@@ -307,18 +309,6 @@ func addAll(dst, src map[string]struct{}) {
 	for k := range src {
 		dst[k] = struct{}{}
 	}
-}
-
-func sortedKeys(m map[string]struct{}) []string {
-	if len(m) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 func sortedMapKeys(m map[string]map[string]struct{}) []string {

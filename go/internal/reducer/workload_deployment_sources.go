@@ -66,7 +66,7 @@ func deploymentSourceRelationshipOutcome(relationship relationships.ResolvedRela
 	}
 }
 
-// deploymentSourceGuardStats is deploymentSourceRelationshipOutcome's tally
+// deploymentSourceGuardStatsResult is deploymentSourceRelationshipOutcome's tally
 // across a batch of resolved relationships -- what a real production caller
 // (one with a context, unlike applyResolvedDeploymentSources and
 // ExtractDeployableUnitCorrelationRows, which stay side-effect-free for

@@ -17,6 +17,15 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
+// supplyChainImpactBoundsOutcome bundles the per-pass outcomes of both
+// provenance bounds (#11087 criteria and #11097 package) from the until-stable
+// loop. Each field stays zero when its own switch is nil.
+type supplyChainImpactBoundsOutcome struct {
+	criteria     supplyChainImpactCriteriaBoundOutcome
+	pkg          supplyChainImpactPackageBoundOutcome
+	productRange supplyChainImpactProductRangeOutcome
+}
+
 // loadActiveSupplyChainImpactFactsUntilStable takes its FIRST-round filter from
 // the caller rather than deriving it again from envelopes. The #5709 readiness
 // floor decides whether this pass can reach a producer fact by inspecting that
@@ -42,15 +51,6 @@ import (
 // component-origin criteria only when the pass owns it, by its scope or by a
 // document attached to a digest its own scope holds (the own-digest rule in
 // criteria_bound.go).
-// supplyChainImpactBoundsOutcome bundles the per-pass outcomes of both
-// provenance bounds (#11087 criteria and #11097 package) from the until-stable
-// loop. Each field stays zero when its own switch is nil.
-type supplyChainImpactBoundsOutcome struct {
-	criteria     supplyChainImpactCriteriaBoundOutcome
-	pkg          supplyChainImpactPackageBoundOutcome
-	productRange supplyChainImpactProductRangeOutcome
-}
-
 func (h SupplyChainImpactHandler) loadActiveSupplyChainImpactFactsUntilStable(
 	ctx context.Context,
 	envelopes []facts.Envelope,

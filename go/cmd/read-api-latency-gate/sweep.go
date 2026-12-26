@@ -90,11 +90,6 @@ type SweepOptions struct {
 	BeforeRoute func(ctx context.Context) error
 }
 
-// SweepRoutes issues warmupRequests discarded probes, then opts.Iterations
-// counted requests, against each exercised route in opts.Routes, and
-// returns one RouteLatency per route in the same order as opts.Routes. See
-// RouteLatency's fields and sweepOne for what counts as a measured sample,
-// a not-exercised route, a hard failure, or a sweep-aborting error.
 // newSweepHTTPClient returns an http.Client with its own Transport cloned
 // from http.DefaultTransport. A nil Transport would share the process-wide
 // DefaultTransport connection pool across sweeps: many parallel tests spin
@@ -111,6 +106,11 @@ func newSweepHTTPClient(timeout time.Duration) *http.Client {
 	return &http.Client{Timeout: timeout, Transport: transport}
 }
 
+// SweepRoutes issues warmupRequests discarded probes, then opts.Iterations
+// counted requests, against each exercised route in opts.Routes, and
+// returns one RouteLatency per route in the same order as opts.Routes. See
+// RouteLatency's fields and sweepOne for what counts as a measured sample,
+// a not-exercised route, a hard failure, or a sweep-aborting error.
 func SweepRoutes(opts SweepOptions) ([]RouteLatency, error) {
 	if opts.Iterations < 1 {
 		return nil, fmt.Errorf("sweep: iterations must be at least 1, got %d (zero counted requests would pass every budget while measuring nothing)", opts.Iterations)

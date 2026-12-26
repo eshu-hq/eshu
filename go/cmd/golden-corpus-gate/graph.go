@@ -6,8 +6,9 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 
 	gg "github.com/eshu-hq/eshu/go/internal/goldengate"
 )
@@ -170,14 +171,14 @@ func checkGraph(ctx context.Context, c graphCounter, snap Snapshot, requiredOnly
 	// Reaching here means full-corpus mode (requiredOnly=false): the count
 	// tolerances are calibrated for the 20-repo corpus and are asserted as
 	// required (#3866 criterion 3).
-	for _, label := range sortedKeys(snap.Graph.NodeCounts) {
+	for _, label := range slices.Sorted(maps.Keys(snap.Graph.NodeCounts)) {
 		count, err := c.CountNodes(ctx, label)
 		if err != nil {
 			return fmt.Errorf("count nodes %s: %w", label, err)
 		}
 		r.Add(EvaluateNodeCount(label, snap.Graph.NodeCounts[label], count, true))
 	}
-	for _, rel := range sortedKeys(snap.Graph.EdgeCounts) {
+	for _, rel := range slices.Sorted(maps.Keys(snap.Graph.EdgeCounts)) {
 		count, err := c.CountEdges(ctx, rel)
 		if err != nil {
 			return fmt.Errorf("count edges %s: %w", rel, err)
@@ -185,13 +186,4 @@ func checkGraph(ctx context.Context, c graphCounter, snap Snapshot, requiredOnly
 		r.Add(EvaluateEdgeCount(rel, snap.Graph.EdgeCounts[rel], count, true))
 	}
 	return nil
-}
-
-func sortedKeys(m map[string]CountRange) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }

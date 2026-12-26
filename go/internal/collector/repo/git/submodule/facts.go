@@ -15,7 +15,7 @@ import (
 
 const gitSubmoduleCollectorInstanceID = "git-submodule"
 
-// isGitmodulesCandidatePath reports whether absolutePath, made relative to
+// IsGitmodulesCandidatePath reports whether absolutePath, made relative to
 // repoPath, is the recognized ".gitmodules" location (see
 // submodule.IsGitmodulesPath). Discovery's SupportedFileMatcher callback
 // (see resolveNativeSnapshotFileSet) only admits a file that already has a
@@ -32,7 +32,7 @@ func IsGitmodulesCandidatePath(repoPath, absolutePath string) bool {
 	return submodule.IsGitmodulesPath(filepath.ToSlash(filepath.Clean(relativePath)))
 }
 
-// noteSubmoduleCandidate records body under the ".gitmodules" key in
+// NoteSubmoduleCandidate records body under the ".gitmodules" key in
 // candidates when relativePath is the recognized ".gitmodules" location (see
 // submodule.IsGitmodulesPath); a no-op otherwise. Called per content file in
 // both streamFacts content branches so a single accumulated body is emitted
@@ -43,7 +43,7 @@ func NoteSubmoduleCandidate(candidates map[string]string, relativePath, body str
 	}
 }
 
-// extractGitmodulesCandidateFiles removes the repo-root ".gitmodules" file
+// ExtractGitmodulesCandidateFiles removes the repo-root ".gitmodules" file
 // (see submodule.IsGitmodulesPath) from files and returns its repo-relative
 // path separately, mirroring extractCodeownersCandidateFiles /
 // extractTerraformStateCandidates: ".gitmodules" is structured submodule
@@ -72,7 +72,7 @@ func ExtractGitmodulesCandidateFiles(
 	return filtered, candidateRelativePaths
 }
 
-// gitmodulesFileMetasForPaths builds one ContentFileMeta per extracted
+// GitmodulesFileMetasForPaths builds one ContentFileMeta per extracted
 // ".gitmodules" candidate path (in practice zero or one, since git only ever
 // reads a single repo-root ".gitmodules"), reading only a content digest
 // from disk (never a language parse). Metas flow into
@@ -98,7 +98,7 @@ func GitmodulesFileMetasForPaths(repoPath string, relativePaths []string, commit
 	return metas
 }
 
-// emitSubmoduleFactsForCandidates parses the accumulated ".gitmodules" body
+// EmitSubmoduleFactsForCandidates parses the accumulated ".gitmodules" body
 // (see noteSubmoduleCandidate) and sends one submodule.pin fact per declared
 // submodule entry. A no-op when candidates carries no ".gitmodules" body.
 //

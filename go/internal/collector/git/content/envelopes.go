@@ -203,9 +203,6 @@ func RepositoryFactEnvelope(
 	return model.FactEnvelope("repository", scopeID, generationID, observedAt, "repository:"+repo.ID, payload, repoPath)
 }
 
-// FileFactEnvelope builds the durable file fact for one parsed file: its
-// identity, relative path, and parsed metadata. The stable key is
-// repo+relative-path so re-emission of a generation is idempotent.
 // collapseFingerprintWallClock returns a copy of a parsed file map with the
 // fingerprint wall-clock observation collapsed to zero. MicrosTotal is
 // wall-clock timing: persisting it verbatim would bake machine-specific
@@ -234,6 +231,9 @@ func collapseFingerprintWallClock(fileData map[string]any) map[string]any {
 	return out
 }
 
+// FileFactEnvelope builds the durable file fact for one parsed file: its
+// identity, relative path, and parsed metadata. The stable key is
+// repo+relative-path so re-emission of a generation is idempotent.
 func FileFactEnvelope(
 	repoPath string,
 	repoID string,

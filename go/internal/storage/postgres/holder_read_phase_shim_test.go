@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -223,7 +225,7 @@ func TestSupplyChainImpactHolderReadPhaseShimLive(t *testing.T) {
 				return nil, 0, fmt.Errorf("range %d: %w", i+1, err)
 			}
 		}
-		return sortedKeys(seen), time.Since(start), nil
+		return slices.Sorted(maps.Keys(seen)), time.Since(start), nil
 	}
 	runSingle := func() ([]string, time.Duration, error) {
 		start := time.Now()
@@ -243,7 +245,7 @@ func TestSupplyChainImpactHolderReadPhaseShimLive(t *testing.T) {
 		if err := rows.Err(); err != nil {
 			return nil, 0, err
 		}
-		return sortedKeys(seen), time.Since(start), nil
+		return slices.Sorted(maps.Keys(seen)), time.Since(start), nil
 	}
 
 	// Warmup (cold cache out of the medians), then 5 timed runs per shape.
@@ -295,15 +297,6 @@ func TestSupplyChainImpactHolderReadPhaseShimLive(t *testing.T) {
 		t.Fatalf("STOP: single-statement shim ratio %.3f < %.1f — no implementation follows", ratio, holderPhaseShimProceedRatio)
 	}
 	t.Logf("PROCEED: single-statement shim ratio %.3f >= %.1f", ratio, holderPhaseShimProceedRatio)
-}
-
-func sortedKeys(seen map[string]struct{}) []string {
-	out := make([]string, 0, len(seen))
-	for k := range seen {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 func equalScopeSlices(a, b []string) bool {

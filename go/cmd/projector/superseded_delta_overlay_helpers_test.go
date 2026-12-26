@@ -16,7 +16,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -355,7 +357,7 @@ RETURN f.relative_path AS rel, f.generation_id AS gen`, map[string]any{"repo_id"
 func (h *overlayHarness) logState(ctx context.Context, label string) {
 	h.t.Helper()
 	files := h.graphFiles(ctx)
-	keys := sortedKeys(files)
+	keys := slices.Sorted(maps.Keys(files))
 	h.t.Logf("graph %s: %d File nodes under Repository via REPO_CONTAINS", label, len(keys))
 	for _, key := range keys {
 		h.t.Logf("  File relative_path=%-8s generation_id=%s", key, files[key])
@@ -379,7 +381,7 @@ FROM content_files WHERE repo_id = $1 ORDER BY relative_path`, h.repo.ID)
 
 func (h *overlayHarness) checkFiles(ctx context.Context, label string, want []string) bool {
 	h.t.Helper()
-	got := sortedKeys(h.graphFiles(ctx))
+	got := slices.Sorted(maps.Keys(h.graphFiles(ctx)))
 	sort.Strings(want)
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		h.t.Errorf("%s: graph files = %v, want %v", label, got, want)
@@ -408,15 +410,6 @@ func (h *overlayHarness) runCypher(ctx context.Context, cypher string, params ma
 		h.t.Fatalf("collect %q: %v", cypher, err)
 	}
 	return records
-}
-
-func sortedKeys(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for key := range m {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // overlayContentHint is a content-derived freshness hint, as the collector's

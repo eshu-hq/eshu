@@ -32,6 +32,7 @@ package node
 // The CALLS template is different: its coalesce(row.caller_entity_id,
 // row.source_entity_id) anchor is a function-expression variant no probe has
 // measured on v1.1.11, so it keeps its own #5116 write-side proof obligation.
+
 // codeCallMaterializedEdgeTypes is the single source of truth for the
 // relationship types the code-call domain's write path can materialize, mapping
 // each to the template that writes it. Membership here is what

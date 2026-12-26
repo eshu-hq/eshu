@@ -3,7 +3,11 @@
 
 package topology
 
-import "sort"
+import (
+	"maps"
+	"slices"
+	"sort"
+)
 
 // edgeResolver turns one generation's relationships and name references into
 // edge rows. Every edge connects two objects observed in the same
@@ -22,7 +26,7 @@ func newEdgeResolver(b *builder, skipped map[string]int) *edgeResolver {
 	r := &edgeResolver{b: b, skipped: skipped, byName: map[string]map[nsName][]string{}, edges: map[edgeKey]map[string]any{}}
 	for _, label := range []string{serviceLabel, nodeLabel, pvcLabel, secretLabel} {
 		index := map[nsName][]string{}
-		for _, uid := range sortedKeys(b.nodes[label]) {
+		for _, uid := range slices.Sorted(maps.Keys(b.nodes[label])) {
 			row := b.nodes[label][uid].row
 			namespace, _ := row["namespace"].(string)
 			name, _ := row["name"].(string)
@@ -105,7 +109,7 @@ func (r *edgeResolver) applyRelationships() {
 }
 
 func (r *edgeResolver) applyWorkloadRefs() {
-	for _, uid := range sortedKeys(r.b.workloads) {
+	for _, uid := range slices.Sorted(maps.Keys(r.b.workloads)) {
 		refs := r.b.workloads[uid]
 		if refs.nodeName != "" {
 			r.addByName(relScheduledOn, workloadLabel, uid, nodeLabel, nsName{"", refs.nodeName}, resolutionNodeName)
@@ -120,7 +124,7 @@ func (r *edgeResolver) applyWorkloadRefs() {
 }
 
 func (r *edgeResolver) applyRouteRefs(label string, refsByUID map[string]routeRefs, method string) {
-	for _, uid := range sortedKeys(refsByUID) {
+	for _, uid := range slices.Sorted(maps.Keys(refsByUID)) {
 		refs := refsByUID[uid]
 		for _, backend := range refs.backends {
 			r.addByName(relRoutesToService, label, uid, serviceLabel, backend, method)
@@ -136,7 +140,7 @@ func (r *edgeResolver) applyRouteRefs(label string, refsByUID map[string]routeRe
 }
 
 func (r *edgeResolver) applyTargets() {
-	for _, uid := range sortedKeys(r.b.targets) {
+	for _, uid := range slices.Sorted(maps.Keys(r.b.targets)) {
 		r.addByName(relMaterializesSecret, externalSecretLabel, uid, secretLabel, r.b.targets[uid], resolutionTargetSecret)
 	}
 }

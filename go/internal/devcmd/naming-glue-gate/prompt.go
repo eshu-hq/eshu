@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// systemPrompt returns the instructions sent with every request. It embeds
+// systemPromptText holds the instructions sent with every request. It embeds
 // naming.md's rule 3 verbatim plus a handful of examples already recorded in
 // docs/internal/design/naming-remediation.md (workloadmaterialization,
 // iamcanassume, workitem, readmodel, supplychain, billingcorrelation,

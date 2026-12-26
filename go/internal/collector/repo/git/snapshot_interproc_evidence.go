@@ -30,6 +30,7 @@ const interprocEvidenceFactKind = "code_interproc_evidence"
 // entity, is treated as unresolved and the finding is dropped (no orphan or
 // mis-attributed edge). Empty when the parser emitted no interproc findings, so
 // the snapshot is byte-identical when the value-flow gate is off.
+
 // newFunctionUIDResolver builds a per-repo resolver from the function entities:
 // given a function's (relative path, receiver, name) it returns the graph Function
 // uid. A (path, receiver, name) triple that materializes as more than one entity

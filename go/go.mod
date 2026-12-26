@@ -15,10 +15,10 @@ require (
 	github.com/coreos/go-oidc/v3 v3.19.0
 	github.com/crewjam/saml v0.5.2
 	github.com/dekobon/tree-sitter-groovy v0.2.2
-	github.com/eshu-hq/eshu-sdk/apicontract v0.1.0-rc.1
-	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.5
-	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.30
-	github.com/eshu-hq/eshu-sdk/runtimecontract v0.1.0-rc.1
+	github.com/eshu-hq/eshu-sdk/collector v0.3.0
+	github.com/eshu-hq/eshu-sdk/factschema v0.2.0
+	github.com/eshu-hq/eshu-sdk/runtimecontract v0.1.0
+	github.com/eshu-hq/eshu-sdk/wirecontract v0.2.0
 	github.com/eshu-hq/eshu-workflow v0.2.0
 	github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1
 	github.com/fergusstrange/embedded-postgres/v2 v2.0.1

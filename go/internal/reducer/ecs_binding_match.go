@@ -227,9 +227,6 @@ func ecsBindingBareResourceAddress(address string) string {
 	return strings.TrimSpace(rest)
 }
 
-// ecsBindingClusterMatches compares a declared cluster (full ARN or bare
-// name) against a live cluster ARN. A malformed ARN-shaped declaration
-// never matches: fail closed.
 func matchingECSTfstateClaims(service ecsBindingService, claims []cloudjoin.ECSTfstateClaim) []cloudjoin.ECSTfstateClaim {
 	if len(claims) == 0 {
 		return nil
@@ -250,6 +247,9 @@ func matchingECSTfstateClaims(service ecsBindingService, claims []cloudjoin.ECST
 	return matched
 }
 
+// ecsBindingClusterMatches compares a declared cluster (full ARN or bare
+// name) against a live cluster ARN. A malformed ARN-shaped declaration
+// never matches: fail closed.
 func ecsBindingClusterMatches(declCluster, factClusterARN string) bool {
 	declCluster = strings.TrimSpace(declCluster)
 	factClusterARN = strings.TrimSpace(factClusterARN)

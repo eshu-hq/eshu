@@ -6,9 +6,10 @@ package schedulereplay_test
 import (
 	"bytes"
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -131,7 +132,7 @@ func loadProjectionItems(t *testing.T, tc projectionCase) []schedulereplay.WorkI
 	for hook := range want {
 		if _, ok := got[hook]; !ok {
 			t.Fatalf("cassette %s carries no facts for hook %q required by domain %s (got hooks %v)",
-				tc.cassettePath, hook, tc.domain, sortedKeys(got))
+				tc.cassettePath, hook, tc.domain, slices.Sorted(maps.Keys(got)))
 		}
 	}
 	for hook := range got {
@@ -141,16 +142,6 @@ func loadProjectionItems(t *testing.T, tc projectionCase) []schedulereplay.WorkI
 		}
 	}
 	return items
-}
-
-// sortedKeys renders a hook set deterministically for failure messages.
-func sortedKeys(set map[string]struct{}) []string {
-	out := make([]string, 0, len(set))
-	for k := range set {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // TestProjectionScheduleReplayOrderInvariantSnapshot is the C-14 (#4367)

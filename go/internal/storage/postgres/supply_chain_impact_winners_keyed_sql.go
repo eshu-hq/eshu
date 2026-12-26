@@ -194,53 +194,6 @@ const analyzeWinnersKeyedIdentsSQL = `ANALYZE ` + winnersKeyedIdentsTable
 // keeps only live-generation copies (#10839). Per-triple probing has no
 // access path anymore: migration 293 retired that index.
 
-// buildWinnersKeyedActiveFactsSQL builds the keyed active_facts: the active
-// findings of exactly the identifiers in the identifier table.
-//
-// The probe runs once per identifier against the keyed winners index
-// (fact_records_supply_chain_impact_winners_keyed_idx, migration 291), whose
-// key is the package triple plus the coalesced c0 and advisory expressions
-// below, so all five equalities are index conditions. The identifier table
-// holds distinct five-tuples (it is built with GROUP BY over UNION ALL), and a
-// fact carries exactly one c0 and advisory_id, so no fact can match two
-// identifiers and the probe cannot duplicate a row. The previous per-triple
-// probe used the package-lookup index, keyed on the triple only: it fetched
-// every candidate of a touched triple as wide fact.* rows and discarded most
-// after the heap fetch (measured on QA, #9975: 15,888 fetched rows carrying
-// 160 MB of payload for 2,720 kept on a 200-identifier sparse tick, and
-// build_active_facts at 68% of tick time with p95 17.1s). Moving the c0 and
-// advisory comparisons inside the lateral without the index cut that probe by
-// only about 37% (the heap still fetched every candidate), which is why the
-// expressions are in the index. Migration 293 (#10544) drops that
-// package-lookup index: at rows=1 the planner costed the two indexes
-// within 0.01 on a correlated triple and kept choosing the triple-only
-// one on QA, so the keyed index above is now the only triple-leading
-// index.
-//
-// Liveness is checked once per distinct live generation (#10839), not once
-// per candidate copy: one identifier fans out to hundreds of active copies
-// (QA replica 2026-11-24: 50,123 copies over 200 identifiers collapse to
-// 236 live pairs), and the shipped per-row liveness join cost ~10x the fact
-// fetch plus a 73 MB tuplestore spill. The narrow lateral below selects only
-// (fact_id, scope_id, generation_id) per copy, live_gens resolves each pair
-// once, and the final fetch reads wide rows only for live copies by
-// fact_id. Row-set equivalence holds by construction and is proven by QA
-// differential (see #10839 (retired evidence record)).
-// The probe sits in MATERIALIZED CTEs so a join order picked from default
-// statistics on ingestion_scopes cannot put it inside a scope loop (a
-// measured run with that plan took 28 million buffer hits for a 2,000-row
-// result). Single-reference CTEs inline by default on PostgreSQL 12+, so
-// the MATERIALIZED markers are load-bearing. OFFSET 0 keeps the lateral
-// subquery from being flattened into a scan. The triple legs read a missing
-// key and a JSON null as ” (Refs #11691), so the probe cannot miss a row on
-// a NULL key even where the writer did not serialize the triple.
-//
-// The remaining floor is one index descent plus the kept facts' heap rows per
-// identifier, held in narrow tuplestore until the final fetch, plus the
-// tick-invariant live_gens build over all live scopes (~150 ms cold on the
-// QA replica, ~1% of the 15 s bar; buffer-resident warm expected). Re-open
-// tick-scoping if the warm floor intercept ever exceeds 500 ms p95 or live
-// scopes pass 100k (#10839 keeps the post-deploy intercept).
 // winnersKeyedNarrowTable is the transaction-scoped probe output one keyed
 // tick or audit range builds before the keyed active_facts, so the
 // scanned-copies count reads rows instead of re-running the probe.
@@ -342,6 +295,53 @@ var insertWinnersKeyedNarrowBatchSQL = `INSERT INTO ` + winnersKeyedNarrowTable 
 // analyzeWinnersKeyedNarrowSQL gives the planner the real probe output size.
 const analyzeWinnersKeyedNarrowSQL = `ANALYZE ` + winnersKeyedNarrowTable
 
+// buildWinnersKeyedActiveFactsSQL builds the keyed active_facts: the active
+// findings of exactly the identifiers in the identifier table.
+//
+// The probe runs once per identifier against the keyed winners index
+// (fact_records_supply_chain_impact_winners_keyed_idx, migration 291), whose
+// key is the package triple plus the coalesced c0 and advisory expressions
+// below, so all five equalities are index conditions. The identifier table
+// holds distinct five-tuples (it is built with GROUP BY over UNION ALL), and a
+// fact carries exactly one c0 and advisory_id, so no fact can match two
+// identifiers and the probe cannot duplicate a row. The previous per-triple
+// probe used the package-lookup index, keyed on the triple only: it fetched
+// every candidate of a touched triple as wide fact.* rows and discarded most
+// after the heap fetch (measured on QA, #9975: 15,888 fetched rows carrying
+// 160 MB of payload for 2,720 kept on a 200-identifier sparse tick, and
+// build_active_facts at 68% of tick time with p95 17.1s). Moving the c0 and
+// advisory comparisons inside the lateral without the index cut that probe by
+// only about 37% (the heap still fetched every candidate), which is why the
+// expressions are in the index. Migration 293 (#10544) drops that
+// package-lookup index: at rows=1 the planner costed the two indexes
+// within 0.01 on a correlated triple and kept choosing the triple-only
+// one on QA, so the keyed index above is now the only triple-leading
+// index.
+//
+// Liveness is checked once per distinct live generation (#10839), not once
+// per candidate copy: one identifier fans out to hundreds of active copies
+// (QA replica 2026-11-24: 50,123 copies over 200 identifiers collapse to
+// 236 live pairs), and the shipped per-row liveness join cost ~10x the fact
+// fetch plus a 73 MB tuplestore spill. The narrow lateral below selects only
+// (fact_id, scope_id, generation_id) per copy, live_gens resolves each pair
+// once, and the final fetch reads wide rows only for live copies by
+// fact_id. Row-set equivalence holds by construction and is proven by QA
+// differential (see #10839 (retired evidence record)).
+// The probe sits in MATERIALIZED CTEs so a join order picked from default
+// statistics on ingestion_scopes cannot put it inside a scope loop (a
+// measured run with that plan took 28 million buffer hits for a 2,000-row
+// result). Single-reference CTEs inline by default on PostgreSQL 12+, so
+// the MATERIALIZED markers are load-bearing. OFFSET 0 keeps the lateral
+// subquery from being flattened into a scan. The triple legs read a missing
+// key and a JSON null as ” (Refs #11691), so the probe cannot miss a row on
+// a NULL key even where the writer did not serialize the triple.
+//
+// The remaining floor is one index descent plus the kept facts' heap rows per
+// identifier, held in narrow tuplestore until the final fetch, plus the
+// tick-invariant live_gens build over all live scopes (~150 ms cold on the
+// QA replica, ~1% of the 15 s bar; buffer-resident warm expected). Re-open
+// tick-scoping if the warm floor intercept ever exceeds 500 ms p95 or live
+// scopes pass 100k (#10839 keeps the post-deploy intercept).
 const buildWinnersKeyedActiveFactsSQL = `
 CREATE TEMP TABLE winners_keyed_active_facts ON COMMIT DROP AS
 WITH live_gens AS MATERIALIZED (

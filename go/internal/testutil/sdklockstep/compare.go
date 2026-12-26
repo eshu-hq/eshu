@@ -6,6 +6,7 @@ package sdklockstep
 import (
 	"fmt"
 	"go/constant"
+	"maps"
 	"math"
 	"reflect"
 	"slices"
@@ -124,11 +125,11 @@ func verifyPinsAgainstLocals(
 		))
 	}
 
-	for _, name := range sortedKeys(pins) {
+	for _, name := range slices.Sorted(maps.Keys(pins)) {
 		errs = append(errs, verifyOnePin(localPkg, sdkPkg, name, pins[name], localConsts, sdkConsts)...)
 	}
 
-	for _, name := range sortedKeys(localConsts) {
+	for _, name := range slices.Sorted(maps.Keys(localConsts)) {
 		if _, ok := pins[name]; !ok {
 			errs = append(errs, fmt.Sprintf(
 				"sdklockstep: %s.%s = %s is missing from pin table",
@@ -212,7 +213,7 @@ func verifyWholeSDKLockstep(
 			len(pins), sdkPkg, len(sdkConsts),
 		))
 	}
-	for _, name := range sortedKeys(sdkConsts) {
+	for _, name := range slices.Sorted(maps.Keys(sdkConsts)) {
 		if _, ok := pins[name]; !ok {
 			errs = append(errs, fmt.Sprintf(
 				"sdklockstep: %s.%s = %s is missing from pin table",
@@ -232,15 +233,15 @@ func verifyPartitionedSDKLockstep(
 ) []string {
 	var errs []string
 	owner := make(map[string]string, len(sdkConsts))
-	for _, name := range sortedKeys(pins) {
+	for _, name := range slices.Sorted(maps.Keys(pins)) {
 		owner[name] = localPkg
 	}
 
 	peerTotal := 0
-	for _, peerPkg := range sortedKeys(peerConsts) {
+	for _, peerPkg := range slices.Sorted(maps.Keys(peerConsts)) {
 		consts := peerConsts[peerPkg]
 		peerTotal += len(consts)
-		for _, name := range sortedKeys(consts) {
+		for _, name := range slices.Sorted(maps.Keys(consts)) {
 			if prev, dup := owner[name]; dup {
 				errs = append(errs, fmt.Sprintf(
 					"sdklockstep: %s.%s is claimed by both %s and %s",
@@ -270,7 +271,7 @@ func verifyPartitionedSDKLockstep(
 		))
 	}
 
-	for _, name := range sortedKeys(sdkConsts) {
+	for _, name := range slices.Sorted(maps.Keys(sdkConsts)) {
 		if _, ok := owner[name]; !ok {
 			errs = append(errs, fmt.Sprintf(
 				"sdklockstep: %s.%s = %s is missing from partition (%s and peers)",
@@ -279,13 +280,4 @@ func verifyPartitionedSDKLockstep(
 		}
 	}
 	return errs
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }

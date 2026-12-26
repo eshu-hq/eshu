@@ -112,11 +112,6 @@ func resolveQueryDecodeFiles(p Paths) ([]string, error) {
 	return resolveOptionalDecodeFiles("query", p.QueryDir, p.QueryDecodeFiles)
 }
 
-// resolveOptionalDecodeFiles walks dir (at any depth, see globFilesRecursive)
-// for every factschema_decode*.go file, excluding test files, for pipeline
-// surfaces whose typed coverage is allowed to be empty during incremental
-// migration. explicit, when non-empty, is returned as-is so tests and
-// callers can pin fixture files.
 // resolveOptionalDecodeFilesPattern is resolveOptionalDecodeFiles with the
 // filename pattern supplied by the caller, for a directory whose seam files do
 // not carry the factschema_decode* prefix. Like the projector glob it treats an
@@ -137,6 +132,11 @@ func resolveOptionalDecodeFilesPattern(label string, dir string, pattern string)
 	return files, nil
 }
 
+// resolveOptionalDecodeFiles walks dir (at any depth, see globFilesRecursive)
+// for every factschema_decode*.go file, excluding test files, for pipeline
+// surfaces whose typed coverage is allowed to be empty during incremental
+// migration. explicit, when non-empty, is returned as-is so tests and
+// callers can pin fixture files.
 func resolveOptionalDecodeFiles(label string, dir string, explicit []string) ([]string, error) {
 	if len(explicit) > 0 {
 		return explicit, nil
@@ -302,20 +302,6 @@ func parseAllStructShapes(resolved Paths) (map[string]StructShape, error) {
 	return shapes, nil
 }
 
-// Load runs the full derivation pipeline against p (auto-resolving empty
-// fields via ResolvePaths): parse the reducer and projector decode seams, parse
-// the aws/v1, iam/v1, incident/v1, gcp/v1, azure/v1, kuberneteslive/v1,
-// ociregistry/v1, terraformstate/v1, packageregistry/v1, sbom/v1,
-// vulnerability/v1, cicdrun/v1, secretsiam/v1, workitem/v1,
-// documentation/v1, codegraph/v1, codedataflow/v1, and servicecatalog/v1 typed
-// shapes, scan the reducer and projector directories' files for field usage,
-// and join the three into a Manifest.
-//
-// It returns an error if any seam's fact kind has no schema-file mapping
-// (UnmappedSeamFactKinds) or if any seam's struct type was not found in the
-// parsed shapes (a wiring gap between DecodeSeam and the struct dirs the
-// caller supplied) — both are startup-time configuration errors, not gate
-// findings, so they fail loudly rather than silently shrinking the manifest.
 // resolveAllDecodeSeams resolves and merges the decode-seam set across every
 // surface Load scans -- reducer, projector, query, loader, relationships,
 // replay -- applying the same root-forwarder resolution Load applies to
@@ -388,6 +374,20 @@ func resolveAllDecodeSeams(resolved Paths) ([]DecodeSeam, RootForwarders, error)
 	return seams, rootForwarders, nil
 }
 
+// Load runs the full derivation pipeline against p (auto-resolving empty
+// fields via ResolvePaths): parse the reducer and projector decode seams, parse
+// the aws/v1, iam/v1, incident/v1, gcp/v1, azure/v1, kuberneteslive/v1,
+// ociregistry/v1, terraformstate/v1, packageregistry/v1, sbom/v1,
+// vulnerability/v1, cicdrun/v1, secretsiam/v1, workitem/v1,
+// documentation/v1, codegraph/v1, codedataflow/v1, and servicecatalog/v1 typed
+// shapes, scan the reducer and projector directories' files for field usage,
+// and join the three into a Manifest.
+//
+// It returns an error if any seam's fact kind has no schema-file mapping
+// (UnmappedSeamFactKinds) or if any seam's struct type was not found in the
+// parsed shapes (a wiring gap between DecodeSeam and the struct dirs the
+// caller supplied) — both are startup-time configuration errors, not gate
+// findings, so they fail loudly rather than silently shrinking the manifest.
 func Load(p Paths) (Manifest, error) {
 	resolved := ResolvePaths(p)
 

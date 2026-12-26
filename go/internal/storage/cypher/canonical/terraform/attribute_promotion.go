@@ -127,7 +127,7 @@ var attributePromotionAllowlist = map[string][]string{
 	},
 }
 
-// promoteTerraformResourceAttributes flattens the allowlisted, redaction-safe
+// promoteResourceAttributes flattens the allowlisted, redaction-safe
 // subset of one Terraform state resource's classified Attributes object into
 // prefixed scalar node properties (e.g. "instance_type" ->
 // "tf_attr_instance_type"). Returns nil when the resource type has no

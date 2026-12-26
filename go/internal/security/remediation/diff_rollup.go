@@ -5,6 +5,8 @@ package remediation
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -220,7 +222,7 @@ func (a *diffAccumulator) finalize() DiffResult {
 
 	sortDeltas(a.deltas)
 	warnings := sortScanLapseWarnings(a.warnings)
-	truncReasons := sortedKeys(a.truncSet)
+	truncReasons := slices.Sorted(maps.Keys(a.truncSet))
 
 	return DiffResult{
 		Totals:            a.totals,

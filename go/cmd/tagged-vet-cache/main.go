@@ -11,10 +11,12 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -263,7 +265,7 @@ func (k *keyHasher) writeSourceFiles(tag string, files []string) bool {
 }
 
 func (k *keyHasher) writeStringMap(tag string, m map[string]string) {
-	keys := sortedKeys(m)
+	keys := slices.Sorted(maps.Keys(m))
 	for _, key := range keys {
 		k.writeStr(tag+":"+key, m[key])
 	}
@@ -281,7 +283,7 @@ func (k *keyHasher) writeBoolMap(tag string, m map[string]bool) {
 }
 
 func (k *keyHasher) writeArtifactMap(tag string, m map[string]string) bool {
-	keys := sortedKeys(m)
+	keys := slices.Sorted(maps.Keys(m))
 	for _, key := range keys {
 		clean := filepath.Clean(m[key])
 		if k.goCache != "" && strings.HasPrefix(clean, k.goCache) {
@@ -295,15 +297,6 @@ func (k *keyHasher) writeArtifactMap(tag string, m map[string]string) bool {
 		k.writeStr(tag+":"+key, fmt.Sprintf("hash:%s:%d", digest, size))
 	}
 	return true
-}
-
-func sortedKeys(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 func hashFileContent(path string) (string, int64, bool) {

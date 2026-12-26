@@ -21,21 +21,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel"
 )
 
-// appendSecurityAlertImpactFindings seeds supply-chain-impact findings from
-// provider security alerts, decoding the security_alert.repository_alert facts
-// through the same typed contracts seam the reconciliation read surface uses.
-//
-// It returns the []factdecode.QuarantinedFact for any alert whose payload was missing its
-// required repository_id identity anchor, and a fatal error for a non-decode
-// failure, so SupplyChainImpactHandler.Handle applies the SAME per-fact
-// isolation to a malformed security alert that it already applies to a
-// malformed vulnerability fact: the poisoned alert is skipped and recorded as a
-// visible input_invalid dead-letter while every valid sibling still seeds its
-// finding and the whole supply_chain_impact generation still publishes. A
-// malformed alert therefore can no longer produce an empty-identity impact
-// finding (securityAlertCanSeedImpact already required a non-empty RepositoryID,
-// so a repository_id-less alert never seeded a finding — but the pre-typing
-// path dropped it silently; it now dead-letters visibly).
 type securityAlertConsumptionIndex struct {
 	all        []securityalert.SecurityAlertConsumption
 	byRepoID   map[string][]int
@@ -100,6 +85,21 @@ type securityAlertFindingKey struct {
 	packageID string
 }
 
+// appendSecurityAlertImpactFindings seeds supply-chain-impact findings from
+// provider security alerts, decoding the security_alert.repository_alert facts
+// through the same typed contracts seam the reconciliation read surface uses.
+//
+// It returns the []factdecode.QuarantinedFact for any alert whose payload was missing its
+// required repository_id identity anchor, and a fatal error for a non-decode
+// failure, so SupplyChainImpactHandler.Handle applies the SAME per-fact
+// isolation to a malformed security alert that it already applies to a
+// malformed vulnerability fact: the poisoned alert is skipped and recorded as a
+// visible input_invalid dead-letter while every valid sibling still seeds its
+// finding and the whole supply_chain_impact generation still publishes. A
+// malformed alert therefore can no longer produce an empty-identity impact
+// finding (securityAlertCanSeedImpact already required a non-empty RepositoryID,
+// so a repository_id-less alert never seeded a finding — but the pre-typing
+// path dropped it silently; it now dead-letters visibly).
 func appendSecurityAlertImpactFindings(
 	findings []SupplyChainImpactFinding,
 	envelopes []facts.Envelope,

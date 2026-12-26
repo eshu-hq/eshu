@@ -14,6 +14,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts/cloud"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factdecode"
 	terraformcatalog "github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/catalog"
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 const fileFactKind = "file"
@@ -60,14 +61,14 @@ func extractFileEnvelope(
 	if !ok || len(parsed) == 0 {
 		return
 	}
-	repoID := firstNonEmptyString(
+	repoID := textutil.FirstNonEmpty(
 		stringField(env.Payload, "repo_id"),
 		stringField(env.Payload, "repository_id"),
 	)
 	if repoID == "" {
 		return
 	}
-	relativePath := firstNonEmptyString(
+	relativePath := textutil.FirstNonEmpty(
 		stringField(env.Payload, "relative_path"),
 		stringField(env.Payload, "path"),
 		stringField(parsed, "path"),
@@ -88,7 +89,7 @@ func extractLockProviders(
 	out map[string]terraformcatalog.ProviderDeclarationRow,
 ) {
 	for _, item := range mapSliceField(parsed, "terraform_lock_providers") {
-		rawSource := firstNonEmptyString(stringField(item, "source"), stringField(item, "name"))
+		rawSource := textutil.FirstNonEmpty(stringField(item, "source"), stringField(item, "name"))
 		providerSource := NormalizeProviderSource(rawSource, "")
 		if providerSource == "" {
 			continue
@@ -219,7 +220,7 @@ func extractModules(
 		if normalizedSource == "" || sourceKind == "" {
 			continue
 		}
-		moduleName := firstNonEmptyString(strings.TrimSpace(stringField(item, "name")), normalizedSource)
+		moduleName := textutil.FirstNonEmpty(strings.TrimSpace(stringField(item, "name")), normalizedSource)
 		rawVersion := strings.TrimSpace(stringField(item, "version"))
 		if rawVersion == "" && gitRef != "" {
 			rawVersion = gitRef
@@ -445,15 +446,6 @@ func parseKeyValueCSV(raw string) map[string]string {
 		}
 	}
 	return out
-}
-
-func firstNonEmptyString(values ...string) string {
-	for _, v := range values {
-		if trimmed := strings.TrimSpace(v); trimmed != "" {
-			return trimmed
-		}
-	}
-	return ""
 }
 
 func derefString(v *string) string {

@@ -71,6 +71,10 @@ WHERE n.scope_id = $scope_id
   AND n.uid IN $uids
 DETACH DELETE n`
 
+// ReadCommittedHosts returns the newest committed evidence times the graph
+// holds for each host in one batched read. A nil reader reports no committed
+// state so every complete capture supersedes (the unwired path matches the
+// first-write behavior exactly).
 func (w *HostNodeWriter) ReadCommittedHosts(
 	ctx context.Context,
 	scopeID string,
