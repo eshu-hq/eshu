@@ -8,14 +8,15 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 )
 
-// Both replace directives are a monorepo-only stand-in for a real version
-// pin. An external collector deletes both replace lines and instead requires
-// released versions directly, e.g.:
-//   require github.com/eshu-hq/eshu/sdk/go/collector vX.Y.Z
-//   require github.com/eshu-hq/eshu/sdk/go/factschema vX.Y.Z
-// where the factschema vX.Y.Z is also the fixture-pack version. See
+// Both replace directives are legacy monorepo CI wiring so this example builds
+// offline against the in-tree sdk/go/* packages on the current branch. External
+// collectors must NOT copy these legacy paths or replace lines; import the
+// canonical GA modules from eshu-hq/eshu-sdk directly, e.g.:
+//   require github.com/eshu-hq/eshu-sdk/collector v0.2.0
+//   require github.com/eshu-hq/eshu-sdk/factschema v0.1.0
+// where the factschema version is also the fixture-pack pin. See
 // README.md ("Pinning story") and docs/public/extend/sdk-compatibility.md
-// for the versions to pin together.
+// for the current GA versions.
 replace github.com/eshu-hq/eshu/sdk/go/collector => ../../../sdk/go/collector
 
 replace github.com/eshu-hq/eshu/sdk/go/factschema => ../../../sdk/go/factschema

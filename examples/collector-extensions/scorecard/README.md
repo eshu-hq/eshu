@@ -61,45 +61,41 @@ worker image, and `scripts/proof-install-oci.sh`, driven by
 [Reference Scorecard Extension](../../../docs/public/extend/reference-scorecard-extension.md)
 docs for the OCI adapter proof.
 
-## Pinning story: `replace` directives stand in for a real version pin
+## Pinning story: legacy monorepo CI `replace` wiring vs. canonical `eshu-sdk`
 
-This example's `go.mod` uses `replace` directives for both SDK modules:
+This example's `go.mod` uses local `replace` directives for the legacy in-tree
+`sdk/go/*` modules:
 
 ```
 replace github.com/eshu-hq/eshu/sdk/go/collector => ../../../sdk/go/collector
 replace github.com/eshu-hq/eshu/sdk/go/factschema => ../../../sdk/go/factschema
 ```
 
-That is a monorepo-only convenience, not the shape a real external collector
-uses. Inside this repository, the example needs to build and test against
-whatever is on the current branch — including an unreleased change under
-review in the same PR — so it resolves both SDK modules by local path instead
-of a tag.
+That is legacy monorepo CI wiring, not the shape an external collector uses.
+Inside this repository, the example builds offline against the in-tree
+`sdk/go/*` packages on the current branch — including unreleased changes under
+review in the same PR.
 
-An out-of-tree collector repository has no local path to the SDK modules and
-instead pins real released versions:
+An out-of-tree collector repository has no local `replace` directives and
+instead imports the canonical GA modules from
+[`eshu-hq/eshu-sdk`](https://github.com/eshu-hq/eshu-sdk):
 
 ```
-require github.com/eshu-hq/eshu/sdk/go/collector v0.1.0
-require github.com/eshu-hq/eshu/sdk/go/factschema v0.1.0
+require github.com/eshu-hq/eshu-sdk/collector v0.2.0
+require github.com/eshu-hq/eshu-sdk/factschema v0.1.0
 ```
 
 with no `replace` directive at all — `go get
-github.com/eshu-hq/eshu/sdk/go/collector@v0.1.0` (and the `factschema`
-equivalent) resolves through the public Go module proxy now that the `v0.1.0`
-tags in [`RELEASING.md`](../../../RELEASING.md) are cut (proxy-verified per
-#6708; `v0.2.0` is released in the CHANGELOGs with tags cut after merge —
-see [SDK Compatibility](../../../docs/public/extend/sdk-compatibility.md)
-for the current row — and the pin above moves to `v0.2.0` once the tags are
-cut and proxy-verified). The `sdk/go/factschema` pin
-is also the fixture-pack pin: `fixturepack_pin_test.go` in this directory
-demonstrates pinning that module and validating payloads against its embedded
-schemas, exactly as an external collector would after replacing the local
-`replace` with a real `require vX.Y.Z`.
+github.com/eshu-hq/eshu-sdk/collector@v0.2.0` and `go get
+github.com/eshu-hq/eshu-sdk/factschema@v0.1.0` resolve directly through the
+public Go module proxy. The `eshu-sdk/factschema` pin is also the fixture-pack
+pin: `fixturepack_pin_test.go` in this directory demonstrates validating
+payloads against embedded schemas, as an external collector does with
+`github.com/eshu-hq/eshu-sdk/factschema/fixturepack`.
 
 See [SDK Compatibility](../../../docs/public/extend/sdk-compatibility.md) for
-which `sdk/go/collector` / `sdk/go/factschema` version pair to pin for a given
-core Eshu release and wire protocol version.
+the current `eshu-sdk/collector` and `eshu-sdk/factschema` GA versions to pin
+for a given core Eshu release and wire protocol version.
 
 CI proof that this example's tests actually pass on every PR touching it or
 either SDK module lives in

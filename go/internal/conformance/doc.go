@@ -5,7 +5,7 @@
 // Eshu deterministic replay framework (issue #4112 / R-10, epic #4102 §8). A
 // contributor runs it from their own clone with:
 //
-//	cd go && go test ./conformance -count=1
+//	cd go && go test ./internal/conformance -count=1
 //
 // with zero provider credentials and zero Docker. It replays a committed starter
 // cassette through the shared, credential-free cassette replay Source

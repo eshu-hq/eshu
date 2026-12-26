@@ -248,7 +248,7 @@ Measured scale (all **exists**):
   parity, observability, evidence-packet schema, and failure policy.
 - **Exists (cross-surface only):** the eshu-mcp satellite's answer-parity
   tests prove HTTP/MCP/CLI agree on the canonical envelope for the **same** graph;
-  `go/conformance/conformance_test.go` proves offline deterministic replay.
+  `go/internal/conformance/conformance_test.go` proves offline deterministic replay.
 - **Correction — partial prior coverage exists (was overstated as a void).**
   `go/internal/replay/schedulereplay/scenario_test.go` already loads a committed
   cassette and asserts a **byte-identical canonical graph** across scripted

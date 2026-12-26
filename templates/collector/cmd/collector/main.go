@@ -13,7 +13,7 @@ import (
 	"time"
 
 	collector "github.com/eshu-hq/eshu-collector-template"
-	sdk "github.com/eshu-hq/eshu/sdk/go/collector"
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
 type sdkRequest struct {

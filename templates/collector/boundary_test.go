@@ -23,8 +23,8 @@ func TestImportBoundaryRejectsCoreAndCrossCollectorImports(t *testing.T) {
 
 	allowedPrefixes := []string{
 		modulePath(t),
-		"github.com/eshu-hq/eshu/sdk/go/collector",
-		"github.com/eshu-hq/eshu/sdk/go/factschema",
+		"github.com/eshu-hq/eshu-sdk/collector",
+		"github.com/eshu-hq/eshu-sdk/factschema",
 		"gopkg.in/yaml.v3",
 	}
 	violations := []string{}

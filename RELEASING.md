@@ -1,7 +1,15 @@
 # Releasing The SDK Modules
 
-This page explains how to tag the three public Go modules that live inside
-this repository:
+> **Canonical SDK repository:** New SDK releases are cut from
+> [`eshu-hq/eshu-sdk`](https://github.com/eshu-hq/eshu-sdk)
+> (`apicontract/v0.1.0`, `collector/v0.2.0`, `factschema/v0.1.0`,
+> `runtimecontract/v0.1.0`, `wirecontract/v0.1.0`). The `sdk/go/*` module
+> tagging flow below inside `eshu` is **legacy-only** (for historical pins and
+> in-tree gate inputs); see
+> [SDK Compatibility](docs/public/extend/sdk-compatibility.md).
+
+This page explains how to tag the three legacy public Go modules that live
+inside this repository:
 
 | Module | Who pins it |
 | --- | --- |

@@ -11,15 +11,26 @@ gate that matches the surface you touched. The root README and local runbooks
 show install paths for users; this directory is for maintainers working on the
 runtime.
 
+## SDK & External Contract Boundary
+
+[`github.com/eshu-hq/eshu-sdk/*`](https://github.com/eshu-hq/eshu-sdk) is the
+sole canonical Go SDK for external collectors, thin clients, and satellites
+(see [SDK Compatibility](../docs/public/extend/sdk-compatibility.md)). The
+in-repo `sdk/go/*` modules (`sdk/go/apicontract`, `sdk/go/collector`,
+`sdk/go/factschema`) are **legacy + in-tree gate input only** — not a live
+mirror of `eshu-sdk` — and new external consumers must not pin them.
+
 ## Where to read next
 
-This directory is the Go module root. Two children carry the actual code
-and the rich documentation:
+This directory is the Go module root. Three children carry the actual code
+and documentation:
 
 - `go/cmd/` — every Eshu binary, with per-binary `README.md` and
   `doc.go`.
-- `go/internal/` — every internal package, with per-package `README.md` and
-  `doc.go`.
+- `go/internal/` — every internal package (including `go/internal/conformance`),
+  with per-package `README.md` and `doc.go`.
+- `go/pkg/` — shared importable data-plane helpers (`go/pkg/log` for canonical
+  `slog` attribute constructors backed by `go/internal/telemetry`).
 
 Open `go/cmd/README.md` for the binary-to-runtime map and
 `go/internal/README.md` for the internal-package layout diagram and the

@@ -9,7 +9,7 @@ package main
 // runner.go, timing.go, main.go) in this command package, but every
 // snapshot-contract type and every Evaluate* assertion is defined once in
 // goldengate so the out-of-tree contributor conformance suite
-// (go/conformance, issue #4112 / R-10) asserts against the *same* logic with no
+// (go/internal/conformance, issue #4112 / R-10) asserts against the *same* logic with no
 // forked copy. These aliases let the existing gate call sites and tests
 // reference the short package-local names unchanged.
 

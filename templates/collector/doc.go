@@ -7,7 +7,7 @@
 // Report/Collect core with real source observation.
 //
 // Boundary: this package imports only the published SDK modules
-// (sdk/go/collector, sdk/go/factschema). It never imports go/internal,
+// (github.com/eshu-hq/eshu-sdk/collector, github.com/eshu-hq/eshu-sdk/factschema). It never imports go/internal,
 // another collector implementation, or any core Postgres/graph/queue handle.
 // Every one of those would fail the import-boundary test and block cutover
 // per #4047.

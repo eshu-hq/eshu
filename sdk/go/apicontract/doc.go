@@ -4,15 +4,18 @@
 // Package apicontract publishes the Eshu API wire shapes a thin client needs,
 // without importing Eshu internals.
 //
-// It carries the response envelope, truth, and profile shapes from
-// go/internal/query/querycontract (envelope.go, profile.go, freshness.go),
-// the MCP tool-definition shape from go/internal/query/toolcatalog, and the
-// client-scoped environment-variable registry data plus its pure validator
-// from go/internal/envregistry. Every JSON field name, tag, and enum value is
+// It carries the response envelope, truth, and freshness shapes from
+// go/internal/apicontract (envelope.go, truth.go, freshness.go), the query
+// profile and graph backend shapes from go/internal/runtime/profile
+// (profile.go), the MCP tool-definition shape from
+// go/internal/apicontract/toolcatalog, and the client-scoped
+// environment-variable registry data plus its pure validator from
+// go/internal/envregistry. Every JSON field name, tag, and enum value is
 // pinned byte-for-byte to the core types by the committed goldens in
-// testdata/golden: the core drift tests regenerate those goldens from the
-// live types, and the in-module parity tests compare them against these
-// shapes, so neither side can drift without failing a gate.
+// testdata/golden: go/internal/envregistry/apicontract_drift_test.go locks
+// the client env table to the live registry, and the in-module parity tests
+// compare the committed goldens against these shapes, so neither side can
+// drift without failing a gate.
 //
 // What it deliberately does not publish, and why:
 //
