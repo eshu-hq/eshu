@@ -37,9 +37,9 @@ docs/public/reference/environment-runtime-storage.md:go/cmd/api/wiring.go
 # Retired-check design record. The mounted-route parity check retired with
 # the relay; the dated D13 notice at the top of the doc frames the section
 # below as the retired design. The live gate halves are repointed in-tree.
-docs/public/reference/read-surface-consumer-existence-gate.md:go/cmd/api/fact_kind_mounted_route_gate.go
-docs/public/reference/read-surface-consumer-existence-gate.md:go/cmd/api/fact_kind_mounted_route_gate_test.go
-docs/public/reference/read-surface-consumer-existence-gate.md:go/cmd/api/wiring.go
+docs/internal/gates/read-surface-consumer-existence-gate.md:go/cmd/api/fact_kind_mounted_route_gate.go
+docs/internal/gates/read-surface-consumer-existence-gate.md:go/cmd/api/fact_kind_mounted_route_gate_test.go
+docs/internal/gates/read-surface-consumer-existence-gate.md:go/cmd/api/wiring.go
 
 # Immutable migration comment. Migrations never rewrite history.
 go/internal/storage/postgres/migrations/053_identity_local_credentials_must_change_password.sql:go/cmd/api/seed_initial_admin.go

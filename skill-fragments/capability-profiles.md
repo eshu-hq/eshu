@@ -1,7 +1,7 @@
 ---
 id: capability-profiles
 version: 1.0.0
-byte_citation: docs/public/reference/capability-conformance-spec.md#29-49
+byte_citation: docs/internal/gates/capability-conformance-spec.md#29-49
 description: |
   Profiles are local_lightweight, local_authoritative,
   local_full_stack, or production. A profile row marked unsupported

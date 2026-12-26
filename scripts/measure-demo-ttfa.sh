@@ -28,7 +28,7 @@ COMPOSE_FILE="docker-compose.demo.yaml"
 OUT_DIR="${ESHU_DEMO_TTFA_OUT:-}"
 PRUNE_BUILD_CACHE=0
 
-# Defaults matching docs/public/reference/local-testing/demo-ttfa-benchmark.md.
+# Defaults matching docs/internal/testing/demo-ttfa-benchmark.md.
 # Keep the two in lockstep; they are the regression detectors for this lane.
 DEFAULT_WARM_TARGET="${ESHU_DEMO_TTFA_WARM_TARGET:-5m}"
 DEFAULT_COLD_TARGET="${ESHU_DEMO_TTFA_COLD_TARGET:-10m}"

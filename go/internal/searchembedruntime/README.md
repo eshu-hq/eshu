@@ -57,5 +57,5 @@ emit the runtime signals for search-vector build and retrieval behavior.
 ## Related docs
 
 - `docs/public/reference/environment-runtime-storage.md`
-- `docs/public/reference/semantic-hybrid-search-admission.md`
-- `docs/public/reference/hosted-search-embedder-gate.md`
+- `docs/internal/gates/semantic-hybrid-search-admission.md`
+- `docs/internal/gates/hosted-search-embedder-gate.md`

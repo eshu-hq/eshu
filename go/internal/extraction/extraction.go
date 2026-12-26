@@ -40,7 +40,7 @@ func (c Classification) Valid() bool {
 
 // Criterion identifies one row of the collector extraction policy. The set
 // mirrors the "Extraction Criteria" table in
-// docs/public/reference/collector-extraction-policy.md.
+// docs/internal/gates/collector-extraction-policy.md.
 type Criterion string
 
 const (

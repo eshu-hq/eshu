@@ -8,7 +8,7 @@ language-specific page as the source of truth for current limitations, partial
 real-repo validation, and end-to-end indexing status.
 
 For audited family-level closure status, see
-[`../reference/parity-closure-matrix.md`](../reference/parity-closure-matrix.md).
+[`../reference/parity-closure-matrix.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/parity-closure-matrix.md).
 
 ## Language Parsers
 

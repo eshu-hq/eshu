@@ -94,7 +94,7 @@ var provenanceEdgeKindForSource = map[string]string{
 }
 
 // provenanceEdgeSourceToolForSource maps a writer evidence_source to the
-// canonical source_tool token (docs/public/reference/edge-source-tool-provenance.md,
+// canonical source_tool token (docs/internal/gates/edge-source-tool-provenance.md,
 // #3997/#3999). Container-image-identity edges are OCI-registry-sourced;
 // exact workflow-image correlations are GitHub Actions sourced. PUBLISHES
 // decisions carry no package ecosystem field, so they use the canonical
@@ -295,7 +295,7 @@ func (w *ProvenanceEdgeWriter) WriteBuiltFromEdges(
 // pinned NornicDB v1.1.11 a DELETE dispatched through a managed transaction
 // under-applies, even a single statement (see
 // kubernetes_correlation.go dispatchRetract and
-// docs/public/reference/nornicdb-pitfalls.md).
+// docs/internal/nornicdb/nornicdb-pitfalls.md).
 func (w *ProvenanceEdgeWriter) RetractPublishesEdges(
 	ctx context.Context,
 	scopeID string,
@@ -413,7 +413,7 @@ func (w *ProvenanceEdgeWriter) dispatch(ctx context.Context, stmts []sourcecyphe
 // through ExecuteGroup / a managed transaction under-applies -- even a single
 // statement -- while the identical statement run as an auto-commit
 // transaction (Execute) deletes correctly. See
-// docs/public/reference/nornicdb-pitfalls.md and
+// docs/internal/nornicdb/nornicdb-pitfalls.md and
 // KubernetesCorrelationEdgeWriter.dispatchRetract for the same rationale.
 func (w *ProvenanceEdgeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	return w.dispatchSequential(ctx, stmts)

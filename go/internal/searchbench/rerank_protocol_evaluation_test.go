@@ -175,8 +175,8 @@ func TestIssue421StoppedEvidenceFileValidates(t *testing.T) {
 		"..",
 		"..",
 		"docs",
-		"public",
-		"reference",
+		"internal",
+		"gates",
 		"searchbench-evidence",
 		"issue-421-rerank-protocol-evaluation-v1.json",
 	)

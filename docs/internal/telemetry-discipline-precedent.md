@@ -44,7 +44,7 @@ below replaces the human with a CI gate.
 | X1 | `docs/internal/observability/telemetry-coverage.md` ([#3689](https://github.com/eshu-hq/eshu/issues/3689), [PR #3715](https://github.com/eshu-hq/eshu/pull/3715)) | The single source of truth that maps every reducer / projector / collector / parser stage to a metric, span, log key, or `No-Observability-Change:` marker. |
 | X2 | `scripts/verify-telemetry-coverage.sh` + test mirror ([#3690](https://github.com/eshu-hq/eshu/issues/3690), [PR #3718](https://github.com/eshu-hq/eshu/pull/3718)) | Static-analysis verifier that diffs the X1 doc against `go/internal/telemetry/instruments.go` and against new files added since the base ref. Fails on any drift in either direction. |
 | X3 | the "Verify telemetry coverage gate" matrix entry in `.github/workflows/static-contract-gates.yml` ([#3691](https://github.com/eshu-hq/eshu/issues/3691), [PR #3720](https://github.com/eshu-hq/eshu/pull/3720)) | The CI gate that runs X2 on every pull request and push to `main`. Originally shipped as its own verify-telemetry-coverage.yml workflow; folded into the shared matrix by the #4218 consolidation. |
-| X4 | `docs/public/observability/dashboards/eshu-operator-overview.json` + generator ([#3692](https://github.com/eshu-hq/eshu/issues/3692), [PR #3722](https://github.com/eshu-hq/eshu/pull/3722)) | The operator-visible artifact. The headline single-stat row surfaces `eshu_dp_active_generations{age_bucket="stuck"}` and `eshu_dp_generation_liveness_failures_total` as the 3 AM alarm signal. |
+| X4 | `docs/dashboards/eshu-operator-overview.json` + generator ([#3692](https://github.com/eshu-hq/eshu/issues/3692), [PR #3722](https://github.com/eshu-hq/eshu/pull/3722)) | The operator-visible artifact. The headline single-stat row surfaces `eshu_dp_active_generations{age_bucket="stuck"}` and `eshu_dp_generation_liveness_failures_total` as the 3 AM alarm signal. |
 
 Together: a maintainer reads the X1 doc to learn the contract, runs the X2
 script to validate their PR, sees X3 enforce it in CI, and confirms the
@@ -148,7 +148,7 @@ minutes.
    and its log reports no drift (the gate would have failed with a
    per-stage diff otherwise).
 4. **View the operator surface.** Import the dashboard at
-   `docs/public/observability/dashboards/eshu-operator-overview.json` into a
+   `docs/dashboards/eshu-operator-overview.json` into a
    stock Grafana instance with a Prometheus source. The "Is Eshu Healthy?"
    row shows the alarm signal.
 5. **Read the policy.** This file is the link from the historical incidents
@@ -241,7 +241,7 @@ the code agree.
 
 ## Cross-References
 
-- `docs/public/reference/local-testing/performance-evidence-gate.md` — the five evidence markers policy
+- `docs/internal/testing/performance-evidence-gate.md` — the five evidence markers policy
   that this discipline complements. Every PR that touches runtime, queue,
   collector, or graph writes needs at least one of `Performance Evidence:`,
   `Benchmark Evidence:`, `No-Regression Evidence:`, `Observability Evidence:`,

@@ -205,20 +205,28 @@ md_resolve_path() {
 }
 
 # md_link_repoints reports whether a grep hit line already points at the
-# rename target: it extracts every (...) link target naming the vacated
-# basename, resolves it against the referring directory, and compares it with
-# the rename target. Fragment suffixes are ignored; remote URLs are skipped.
+# rename target: it checks for a backticked exact repo-root rename target or
+# extracts every (...) link target naming the vacated basename (recognizing
+# repo GitHub blob URLs for docs moved outside MkDocs docs_dir), resolves it
+# against the referring directory, and compares it with the rename target.
+# Fragment suffixes are ignored; other remote URLs are skipped.
 # Returns 0 (skip the hit) when one target resolves to the rename target.
 md_link_repoints() {
   local line="$1" dir="$2" target="$3" base="$4"
   local groups_file="${tmp_dir}/linkgroups.txt"
   local group cand norm
+  case "${line}" in
+    *"\`${target}\`"*|*"\`${target}#"*) return 0 ;;
+  esac
   printf '%s\n' "${line}" | grep -oE '\([^()]*\)' >"${groups_file}" 2>/dev/null || return 1
   while IFS= read -r group; do
     cand="${group#(}"
     cand="${cand%)}"
     cand="${cand%%#*}"
     case "${cand}" in
+      https://github.com/eshu-hq/eshu/blob/main/*)
+        cand="/${cand#https://github.com/eshu-hq/eshu/blob/main/}"
+        ;;
       http://*|https://*|mailto:*|"") continue ;;
     esac
     case "${cand}" in

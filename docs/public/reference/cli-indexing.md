@@ -51,7 +51,7 @@ The discovery report lists discovered, parsed, skipped, and materialized
 file/entity counts plus noisy directories/files and skip breakdowns. It carries
 `schema_version=discovery_advisory.v1`; treat it as an operator artifact, not a
 metric label or stable API payload. For the evidence -> config -> rerun loop,
-use [Discovery Advisory Playbook](local-testing/discovery-advisory.md).
+use [Discovery Advisory Playbook](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/discovery-advisory.md).
 
 Eshu skips hidden and cache directories such as `.git`, `.terraform`,
 `.terragrunt-cache`, `.pulumi`, `.crossplane`, `.serverless`, `.aws-sam`,

@@ -10,7 +10,7 @@ packet builders own canonical Eshu truth.
 
 For migrating an existing built-in collector into its own repository, start
 with the
-[Collector Repository Migration Policy](../reference/collector-extraction-policy.md).
+[Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md).
 
 ## Choose The Boundary First
 
@@ -148,7 +148,7 @@ admission, graph truth, or query truth.
 | --- | --- |
 | Docs or navigation only | Strict MkDocs build and `git diff --check`. |
 | Collector family or hosted collector runtime | Collector authoring gate plus focused collector, fact, reducer, and runtime tests for the changed surface. |
-| Collector cassette or no-provider replay proof | The five-command conformance flow and the replay gates in [Cassette and Replay Proof](../reference/cassette-replay.md). |
+| Collector cassette or no-provider replay proof | The five-command conformance flow and the replay gates in [Cassette and Replay Proof](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/cassette-replay.md). |
 | Parser or language support | Parser tests, integration or query proof, affected language docs, `scripts/verify-parser-relationship-kit.sh`, and docs build. |
 | Relationship mapping | Extractor/evidence tests with positive, negative, and ambiguous fixtures, reducer/materialization tests, query or story proof, `scripts/verify-parser-relationship-kit.sh`, and docs build. |
 | Runtime performance or hosted activation | Before/after or no-regression evidence plus observable metrics, traces, logs, or status fields. |
@@ -474,7 +474,7 @@ Use this checklist when triaging an extension PR.
 - [Fact Envelope Reference](../reference/fact-envelope-reference.md)
 - [Reducer Guarantees](../reference/reducer-guarantees.md)
 - [Collector Authoring](../guides/collector-authoring.md)
-- [Collector Repository Migration Policy](../reference/collector-extraction-policy.md)
+- [Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md)
 - [Language Support](../contributing-language-support.md)
 - [Relationship Mapping](../reference/relationship-mapping.md)
 - [Semantic Enrichment Posture](../reference/semantic-enrichment-posture.md)

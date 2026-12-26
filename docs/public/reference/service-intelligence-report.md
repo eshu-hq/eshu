@@ -161,7 +161,7 @@ report against six criteria and fails the build when any is violated:
 The gate ships a share-safe report fixture corpus — one honest happy path, one
 honest partial report, and one fixture per failure mode — so a regression that
 reintroduces any of these failures is caught in CI and local dogfood runs. See
-the [Answer Quality Scorecard](local-testing/answer-quality-scorecard.md) for how
+the [Answer Quality Scorecard](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/answer-quality-scorecard.md) for how
 to run the gate.
 
 ## Truth preservation

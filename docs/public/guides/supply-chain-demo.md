@@ -329,5 +329,5 @@ is live, seeded, or fixture-only.
 - [Supply-Chain Traceability](../supply-chain-traceability.md)
 - [SARIF Export](../reference/sarif-export.md)
 - [Vulnerability Scanner Read Contract](../reference/vulnerability-scanner-read-contract.md)
-- [Value-Flow Emission](../reference/value-flow-emission.md)
+- [Value-Flow Emission](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md)
 - [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)

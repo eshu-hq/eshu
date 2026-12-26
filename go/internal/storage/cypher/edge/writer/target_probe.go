@@ -44,7 +44,7 @@ type targetProbe struct {
 // exists, not-found means it is absent and the batch must be deferred. The caller ANDs the verdicts: the first miss fails the
 // batch.
 //
-// Shape discipline (docs/public/reference/nornicdb-query-pitfalls.md): one
+// Shape discipline (docs/internal/nornicdb/nornicdb-query-pitfalls.md): one
 // single-clause statement per target, no WITH, no OPTIONAL MATCH, no
 // subquery, no UNWIND, no comma-separated pattern. The previous shape folded
 // every distinct target into one statement as sequential anchored MATCH

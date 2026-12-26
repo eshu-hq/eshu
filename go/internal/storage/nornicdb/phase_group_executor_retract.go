@@ -31,7 +31,7 @@ import (
 //     ge.ExecuteGroup call for "remaining" statements. Every retract DELETE is
 //     ExecuteGroup-unsafe on the pinned NornicDB v1.1.11 — it silently
 //     under-applies inside a managed transaction, even alone in a
-//     one-statement group (docs/public/reference/nornicdb-query-pitfalls.md,
+//     one-statement group (docs/internal/nornicdb/nornicdb-query-pitfalls.md,
 //     "retract DELETEs run through Execute, never ExecuteGroup") — so a stale
 //     terraform_state resource never actually got retracted; the DELETE ran,
 //     matched rows, but did not persist.

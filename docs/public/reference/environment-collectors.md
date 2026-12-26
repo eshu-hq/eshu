@@ -285,7 +285,7 @@ resolves credentials through its activation config (`token_env` name
 references, plus `tenant_id_env` where the target needs a tenant; see the
 satellite repo's `config.example.yaml`); the hosted `tempo` and `loki`
 profiles show the mapping (see
-[Remote Collector Hosted Profiles](local-testing/remote-collector-hosted-profiles.md)).
+[Remote Collector Hosted Profiles](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/remote-collector-hosted-profiles.md)).
 Target configuration uses `targets` and references credentials through
 environment-variable names. The runtime resolves those secrets in process
 memory and commits metadata-only source facts.

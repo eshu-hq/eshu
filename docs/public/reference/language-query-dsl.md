@@ -107,7 +107,7 @@ the canonical name plus the parser's own key where they differ (`tsx` for
 `typescript`, `jsx` for `javascript`, `c_sharp` for `csharp`). It does not test
 file extensions; the `ENDS WITH` fallback the builders used to carry admitted
 every file on the pinned NornicDB build (#6546, recorded in
-[NornicDB Path-Predicate Pitfalls](nornicdb-path-predicate-pitfalls.md)).
+[NornicDB Path-Predicate Pitfalls](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/nornicdb-path-predicate-pitfalls.md)).
 A file answers under the language whose parser claimed its extension, so `.h`
 headers are `cpp` rather than `c`. An extension no parser claims never becomes
 a File node and is under no language at all. Of the four the retired fallback
@@ -269,7 +269,7 @@ ownership-check measurements are in
 ## Capability Mapping
 
 Selected semantic filters answer symbol-graph capabilities from the
-[capability matrix](capability-conformance-spec.md). Truth ceilings for those
+[capability matrix](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md). Truth ceilings for those
 capabilities are:
 
 | Capability | `local_lightweight` | `local_authoritative` | `local_full_stack` | `production` |
@@ -454,7 +454,7 @@ Guardrails:
 
 - [HTTP API Reference](http-api.md)
 - [MCP Guide](../guides/mcp-guide.md)
-- [Capability Conformance Spec](capability-conformance-spec.md)
+- [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md)
 - [Truth Label Protocol](truth-label-protocol.md)
 
 ## Where the implementation lives

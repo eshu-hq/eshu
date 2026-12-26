@@ -155,13 +155,13 @@ families stay visible as `unsupported_claim_type`.
 
 `GET /api/v0/documentation/findings` accepts finding, source, document,
 status, truth, freshness, scope, generation, repository, time, limit, and cursor
-filters. Defaults bind to active generations; [generation labels](../documentation-updater-actuator-contract.md#generation-binding) explain historical and empty reads.
+filters. Defaults bind to active generations; [generation labels](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/documentation-updater-actuator-contract.md#generation-binding) explain historical and empty reads.
 
 `GET /api/v0/documentation/facts` accepts source, document, section, repository,
 target, service, scope, generation, search, updated time, limit, and cursor
 filters, and returns `facts`, `count`, `limit`, `truncated`, `missing_evidence`,
 `states`, `generation_binding`, and `next_cursor` on a truncated page. Without
-`generation_id` it reads the active generation ([generation binding](../documentation-updater-actuator-contract.md#generation-binding)).
+`generation_id` it reads the active generation ([generation binding](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/documentation-updater-actuator-contract.md#generation-binding)).
 The optional `fact_kind` filter accepts the canonical
 `semantic.documentation_observation` kind plus `semantic_observation` and
 `documentation_observation` aliases. These rows remain provenance-only semantic
@@ -319,7 +319,7 @@ set `visibility: public` on that collector target.
   set-difference on `package_id` = 0/0 (108000/108000 match on shape (a); 0/0
   on shape (b)). The literal decision-doc shape (inline `MATCH` property +
   trailing `WHERE`) was DISPROVEN -- see
-  docs/public/reference/nornicdb-pitfalls.md ("Inline MATCH Property Pattern
+  docs/internal/nornicdb/nornicdb-pitfalls.md ("Inline MATCH Property Pattern
   Silently Dropped By A Trailing WHERE"); it silently drops the `$ecosystem`
   anchor and both a correctness leak and a full-scan regression.
 - Correlation-grant probe (`ListPackageRegistryCorrelations`, `Limit: 1`):

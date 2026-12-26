@@ -285,4 +285,4 @@ reducer_container_image_identity` evidence path.
 - [Supply-Chain Demo runbook (docs site)](../../docs/public/guides/supply-chain-demo.md)
 - [SARIF Export](../../docs/public/reference/sarif-export.md)
 - [Vulnerability Scanner Read Contract](../../docs/public/reference/vulnerability-scanner-read-contract.md)
-- [Value-Flow Emission](../../docs/public/reference/value-flow-emission.md)
+- [Value-Flow Emission](../../docs/internal/gates/value-flow-emission.md)

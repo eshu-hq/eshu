@@ -103,7 +103,7 @@ type OrphanSweepResult struct {
 // The store never relies on a relationship-existence predicate (`NOT
 // (n)--()`, `(n)--()`, or `COUNT { (n)--() } = 0`): on the pinned NornicDB
 // backends every such predicate is mis-evaluated (see
-// docs/public/reference/nornicdb-pitfalls.md). Instead it computes orphan
+// docs/internal/nornicdb/nornicdb-pitfalls.md). Instead it computes orphan
 // status as a Go-side anti-join between two concrete-relationship-variable
 // reads: candidates (S1, a label+evidence_source scan) and connected keys
 // (S2, `MATCH (n:Label {key: k})-[r]-(m)`, the only relationship primitive

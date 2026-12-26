@@ -196,4 +196,4 @@ git diff --check
 - #1289
 - #1290
 - `docs/public/reference/truth-label-protocol.md`
-- `docs/public/reference/search-document-projection.md`
+- `docs/internal/gates/search-document-projection.md`

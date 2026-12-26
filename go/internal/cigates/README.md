@@ -57,7 +57,7 @@ Every gate also declares a `layer` and a `purpose` ([#7337](https://github.com/e
 - `layer` names the question a failing gate answers. It is one of `hygiene`, `unit`, `contract`, `replay`, `truth`, `performance` or `secondary`, and the questions live in `registry_layer.go`. It is orthogonal to `category`, which names the kind of check and drives the CLI's `--category` filter.
 - `purpose` is one plain sentence of at most 160 characters saying what the gate checks, written for someone new to the repo.
 - `Load` rejects an unknown layer but allows both fields to be absent, so test registries stay small. `ci-gates validate` runs `DescriptionCheck` on the real registry and requires both fields on every gate, and it rejects a blocking gate in the `secondary` layer.
-- Neither field affects selection, blocking or check identity. They feed only validation and the "Gates by layer" section of `docs/public/reference/ci-gates.md`.
+- Neither field affects selection, blocking or check identity. They feed only validation and the "Gates by layer" section of `docs/internal/gates/ci-gates.md`.
 
 The top-level `required_status_checks` manifest names the contexts the
 repository publishes and mirrors the ones the effective `main` ruleset requires.

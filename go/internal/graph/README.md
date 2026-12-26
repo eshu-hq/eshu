@@ -434,7 +434,7 @@ relies on for every other label in `uidConstraintLabels`.
 ## Related docs
 
 - `docs/public/architecture.md` — ownership table
-- `docs/public/reference/backend-conformance.md` — NornicDB
+- `docs/internal/gates/backend-conformance.md` — NornicDB
   compatibility dialect evidence
 - `go/internal/storage/cypher/README.md` — canonical write adapters that
   implement `Writer` and use the batch helpers

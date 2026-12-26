@@ -36,7 +36,7 @@ self_excludes=(
   ':(exclude)scripts/verify-no-ai-attribution.sh'
   ':(exclude)scripts/lib/ai-attribution-pattern.sh'
   ':(exclude)scripts/test-verify-agent-hygiene.sh'
-  ':(exclude)docs/public/reference/local-testing/pre-commit-hooks.md'
+  ':(exclude)docs/internal/testing/pre-commit-hooks.md'
 )
 
 fail=0

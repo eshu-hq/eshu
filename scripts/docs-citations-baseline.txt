@@ -111,8 +111,6 @@ LINE docs/internal/design/5385-workload-identity-key.md go/internal/storage/cyph
 LINE docs/internal/design/5385-workload-identity-key.md go/internal/storage/cypher/canonical_runs_in_edges.go:24
 LINE docs/internal/design/5385-workload-identity-key.md go/internal/storage/postgres/service_changed_since_sql.go:57
 LINE docs/internal/design/9209-c3-acceptance.sql go/internal/reducer/supplychain/core/evaluation.go:83
-LINE docs/public/reference/collector-performance-envelope.md go/internal/collector/emit_bench_test.go:88
-LINE docs/public/reference/collector-performance-envelope.md go/internal/collector/emit_bench_test.go:88
 LINE go/internal/correlation/drift/tfconfigstate/README.md go/internal/correlation/engine/engine.go:25
 LINE go/internal/correlation/drift/tfconfigstate/README.md go/internal/correlation/model/types.go:65
 LINE go/internal/doctruth/verifier_container_image_test.go go/internal/storage/postgres/rows.go:22

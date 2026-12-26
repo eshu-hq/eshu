@@ -68,7 +68,7 @@ Not claimed today:
   kind alone. A zero-match row is an ordinary Kubernetes object, and a 2+
   match across either identity (including one XRD's claim kind equal to
   another's composite kind) is ambiguous; both produce no edge
-  (see [Edge Source-Tool Provenance](../reference/edge-source-tool-provenance.md)).
+  (see [Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md)).
   `POST /api/v0/impact/blast-radius` with `target_type: crossplane_xrd`
   reports `complete: true` with `SATISFIED_BY` listed as `materialized: true`
   in `coverage` (see

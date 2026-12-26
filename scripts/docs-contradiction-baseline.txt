@@ -26,7 +26,6 @@ languages/python.md polarity:parser-python-semantics
 languages/python.md polarity:python-semantics-test
 languages/support-maturity.md duplicate-row:c
 languages/support-maturity.md polarity:language-page-update
-reference/collector-performance-envelope.md duplicate-row:git
 reference/dead-code-language-maturity.md duplicate-row:c
 reference/dependency-coverage.md duplicate-row:cargo
 reference/dependency-coverage.md duplicate-row:composer
@@ -40,7 +39,6 @@ reference/dependency-coverage.md duplicate-row:pypi
 reference/dependency-coverage.md duplicate-row:rubygems
 reference/dependency-coverage.md polarity:memory-reducer-version
 reference/dependency-coverage.md polarity:reducer-version-matching
-reference/docs-contradiction.md polarity:api-v0
 reference/http-api/evidence-and-supply-chain.md duplicate-row:npm-registry-npmjs-org-left-pad
 reference/investigation-workflows.md duplicate-row:http
 reference/investigation-workflows.md duplicate-row:mcp
@@ -54,10 +52,6 @@ reference/query-playbooks.md duplicate-row:mcp
 reference/reading-answers.md polarity:cannot-answer-correctly
 reference/reading-answers.md polarity:unsupported-capability
 reference/relationship-mapping-evidence.md polarity:full-resource-names
-reference/security-intelligence-release-gate.md polarity:eshu-release-gate
-reference/security-intelligence-release-gate.md polarity:failed-dead-letter
-reference/security-intelligence-release-gate.md polarity:json-file-passed
-reference/security-intelligence-release-gate.md polarity:operator-local-aggregate
 reference/telemetry/shared-write-operations.md duplicate-row:4
 reference/vulnerability-scanner-confidence.md polarity:dependency-paths-fixture
 reference/vulnerability-scanner-confidence.md polarity:lock-fixture-proven

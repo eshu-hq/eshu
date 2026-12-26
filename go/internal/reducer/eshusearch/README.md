@@ -137,6 +137,6 @@ instead of silently dropping the domain.
 ## Related docs
 
 - `go/internal/reducer/README.md` — the root package and its subpackage inventory
-- `docs/public/reference/search-document-projection.md` — the design-430 search lane read model
+- `docs/internal/gates/search-document-projection.md` — the design-430 search lane read model
 - `docs/internal/observability/telemetry-coverage.md` — the coverage rows for this package's files
 - `docs/internal/design/4784-reducer-derived-fact-governance.md` — the `reducer_eshu_search_document` governance row (file:line citations there predate this move and were not updated by it)

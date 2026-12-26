@@ -2,7 +2,7 @@
 
 This page defines the shared contract for cloud runtime collectors beyond AWS.
 It is the provider-neutral design baseline; current promotion state remains
-authoritative in the [collector readiness matrix](collector-readiness-proof-matrix.md).
+authoritative in the [collector readiness matrix](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-readiness-proof-matrix.md).
 
 The boundary stays facts-first: cloud collectors observe provider control-plane
 truth and emit typed facts. Reducers own canonical `CloudResource` identity,

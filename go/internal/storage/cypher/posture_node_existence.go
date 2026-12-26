@@ -39,7 +39,7 @@ type PostureExistenceReader interface {
 // postureCloudResourceExistingUIDsCypher is a single-clause UNWIND read: an
 // UNWIND-bound candidate value anchors a concrete MATCH and the RETURN alias
 // uses a distinct name from the UNWIND binding variable, per the NornicDB
-// variable-shadowing pitfall (docs/public/reference/nornicdb-pitfalls.md).
+// variable-shadowing pitfall (docs/internal/nornicdb/nornicdb-pitfalls.md).
 // Reads are not subject to the bare-MATCH SET no-op; this query is safe as
 // written and does not need a MERGE workaround.
 //

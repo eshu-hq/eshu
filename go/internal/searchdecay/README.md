@@ -55,6 +55,6 @@ repository ids, or service ids as metric labels.
 
 ## Related docs
 
-- `docs/public/reference/search-decay-scoring.md`
-- `docs/public/reference/search-benchmark-evidence.md`
+- `docs/internal/gates/search-decay-scoring.md`
+- `docs/internal/gates/search-benchmark-evidence.md`
 - `docs/internal/design/430-nornicdb-graph-search-split.md`

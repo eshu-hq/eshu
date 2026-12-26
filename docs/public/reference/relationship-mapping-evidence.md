@@ -194,7 +194,7 @@ first-party module/workflow version, is this deployment/dependency edge
 declared against" directly from the edge, without a second read through the
 evidence-details layer this page documents.
 
-See [Edge Source-Tool Provenance](edge-source-tool-provenance.md) for the
+See [Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md) for the
 full edge-property contract: absent-value semantics on the pinned NornicDB
 backend, the resolver's cross-fact winner rule when evidence disagrees, and
 why a third candidate property (`destination_namespace`) was scoped,

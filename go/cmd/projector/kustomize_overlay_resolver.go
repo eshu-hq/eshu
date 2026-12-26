@@ -15,7 +15,7 @@ import (
 // projectorKustomizeOverlayListCypher lists every KustomizeOverlay node in one
 // repo. Single anchoring clause (MATCH -> WHERE -> RETURN, no intervening
 // WITH or second MATCH) -- the safe read shape documented in
-// docs/public/reference/nornicdb-query-pitfalls.md's "Multi-Clause Read
+// docs/internal/nornicdb/nornicdb-query-pitfalls.md's "Multi-Clause Read
 // Queries Silently Corrupt The Projection", mirroring
 // ingesterKustomizeOverlayListCypher. Anchored by the #5445
 // kustomize_overlay_repo_id index

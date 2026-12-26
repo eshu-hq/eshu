@@ -89,7 +89,7 @@
 # Coverage is exactly the files named above. A script that runs go without the
 # `CGO_ENABLED=1 go` prefix gets the flag from a workflow, make, or one of the
 # entrypoints, or from `go env -w CGO_CFLAGS=...` on the developer's host (see
-# docs/public/reference/local-testing/cgo-cflags.md).
+# docs/internal/testing/cgo-cflags.md).
 #
 # Usage: scripts/verify-cgo-cflags-guard.sh [--root DIR] | --list-entrypoints
 # Mirror test: scripts/test-verify-cgo-cflags-guard.sh

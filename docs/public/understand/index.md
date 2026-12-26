@@ -31,7 +31,7 @@ Eshu has a facts-first runtime:
 | Interfaces, profiles, and modes | [Modes](../concepts/modes.md) |
 | Service-by-service workflow | [Service Workflows](../reference/service-workflows.md) |
 | Truth levels | [Truth Label Protocol](../reference/truth-label-protocol.md) |
-| Capability support by profile | [Capability Conformance Spec](../reference/capability-conformance-spec.md) |
+| Capability support by profile | [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md) |
 | Architecture decisions | [Decisions](../decisions/index.md) |
 
 ## Concepts To Keep Separate

@@ -1,6 +1,6 @@
+<!-- eshu:byte-citation docs/internal/gates/capability-conformance-spec.md#29-49 -->
 <!-- eshu:byte-citation docs/public/architecture.md#136-145 -->
 <!-- eshu:byte-citation docs/public/architecture.md#24-26 -->
-<!-- eshu:byte-citation docs/public/reference/capability-conformance-spec.md#29-49 -->
 <!-- eshu:byte-citation docs/public/reference/evidence-bundle.md#1-49 -->
 <!-- eshu:byte-citation docs/public/reference/truth-label-protocol.md#10-21 -->
 <!-- eshu:byte-citation go/internal/capabilitycatalog/catalog.go#1-80 -->

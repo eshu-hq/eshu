@@ -39,7 +39,7 @@ Recall and large-corpus cap sweeps require a labeled query suite:
 cd go
 ESHU_BENCH_DSN="postgres://eshu:<pw>@localhost:15432/eshu" \
   go run ./cmd/search-bench \
-    --suite ../docs/public/reference/searchbench-evidence/issue-1298-semantic-retrieval-proof-v1.json \
+    --suite ../docs/internal/gates/searchbench-evidence/issue-1298-semantic-retrieval-proof-v1.json \
     --caps 500,5000,20000,all \
     --query-timeout 30s
 ```
@@ -75,6 +75,6 @@ no graph backend and writes nothing.
 ## Related docs
 
 - `docs/internal/design/430-nornicdb-graph-search-split.md`
-- `docs/public/reference/search-benchmark-evidence.md`
-- `docs/public/reference/searchbench-evidence/` (query suites and proof-record JSON)
+- `docs/internal/gates/search-benchmark-evidence.md`
+- `docs/internal/gates/searchbench-evidence/` (query suites and proof-record JSON)
 - `docs/internal/evidence/searchbench-evidence/` (recorded-run write-ups)

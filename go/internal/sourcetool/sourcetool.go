@@ -4,7 +4,7 @@
 package sourcetool
 
 // Canonical is the ordered, closed set of source_tool tokens. The order is
-// stable and matches docs/public/reference/edge-source-tool-provenance.md.
+// stable and matches docs/internal/gates/edge-source-tool-provenance.md.
 // Consumers that need enum validation must use IsValid rather than ranging
 // over Canonical directly, to keep the implementation change-resilient.
 var Canonical = []string{

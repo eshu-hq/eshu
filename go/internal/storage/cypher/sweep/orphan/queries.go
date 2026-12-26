@@ -188,7 +188,7 @@ func cursorValue(cursor orphanSweepKey, position int) string {
 // The UNWIND binding variable is deliberately named candidate_key rather than
 // key: reusing the RETURN alias name for the UNWIND variable silently returns
 // zero rows on the pinned NornicDB backends instead of erroring (see
-// docs/public/reference/nornicdb-pitfalls.md).
+// docs/internal/nornicdb/nornicdb-pitfalls.md).
 func BuildConnectedKeysQuery(label OrphanSweepLabel, keys []orphanSweepKey) (sourcecypher.Statement, bool) {
 	match, ok := orphanLabelMatch(label)
 	if !ok {

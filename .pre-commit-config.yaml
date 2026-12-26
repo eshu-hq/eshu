@@ -281,7 +281,7 @@ repos:
       # untracked output that makes the receipt check fail on a dirty tree.
       # pre-commit hands a pre-push hook only the first qualifying ref of a
       # push; that limit is documented in scripts/dev/pre-push-review-attest.sh
-      # and docs/public/reference/local-testing/pre-commit-hooks.md.
+      # and docs/internal/testing/pre-commit-hooks.md.
       - id: review-attest-pre-push
         name: review receipt for agent pushes
         entry: scripts/dev/pre-push-review-attest.sh

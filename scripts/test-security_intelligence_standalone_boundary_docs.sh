@@ -8,7 +8,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 security_doc="${repo_root}/docs/public/reference/security-intelligence.md"
 boundary_doc="${repo_root}/docs/public/reference/standalone-vulnerability-scanner-boundary.md"
 source_doc="${repo_root}/docs/public/reference/security-intelligence-source-coverage.md"
-release_doc="${repo_root}/docs/public/reference/security-intelligence-release-gate.md"
+release_doc="${repo_root}/docs/internal/gates/security-intelligence-release-gate.md"
 
 require_fixed() {
     local file="$1"

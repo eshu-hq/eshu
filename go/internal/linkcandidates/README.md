@@ -62,7 +62,7 @@ repository ids, service ids, evidence ids, or candidate ids as metric labels.
 
 ## Related docs
 
-- `docs/public/reference/link-prediction-candidates.md`
+- `docs/internal/gates/link-prediction-candidates.md`
 - `docs/public/reference/relationship-mapping.md`
 - `docs/public/reference/relationship-mapping-evidence.md`
 - `docs/internal/design/430-nornicdb-graph-search-split.md`

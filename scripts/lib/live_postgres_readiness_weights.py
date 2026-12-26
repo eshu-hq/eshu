@@ -387,7 +387,7 @@ def drift_errors(drift: Drift) -> list[str]:
                       f"default_test_seconds, so feature PRs must not edit "
                       f"specs/live-postgres-readiness-weights.{version}.json; a standalone "
                       f"refit PR refreshes it "
-                      f"(docs/public/reference/local-testing/"
+                      f"(docs/internal/testing/"
                       f"live-postgres-readiness-shards.md)")
     if len(drift.defaulted_packages) > MAX_DEFAULTED_PACKAGES:
         errors.append(f"{len(drift.defaulted_packages)} planned packages have no cost "
@@ -418,7 +418,7 @@ def delta_errors(head: Drift, base: Drift) -> list[str]:
                       f"default_test_seconds, so feature PRs must not edit "
                       f"specs/live-postgres-readiness-weights.{version}.json; a standalone "
                       f"refit PR refreshes it "
-                      f"(docs/public/reference/local-testing/"
+                      f"(docs/internal/testing/"
                       f"live-postgres-readiness-shards.md)")
     packages = _added(head.defaulted_packages, base.defaulted_packages)
     if len(packages) > MAX_DEFAULTED_PACKAGES:
@@ -439,7 +439,7 @@ def pool_signal(drift: Drift) -> str | None:
         return None
     return (f"{count} planned tests have no weight (limit {MAX_DEFAULTED_TESTS}; staleness "
             f"signal, not a merge gate): schedule a standalone refit "
-            f"(docs/public/reference/local-testing/live-postgres-readiness-shards.md)")
+            f"(docs/internal/testing/live-postgres-readiness-shards.md)")
 
 
 def emit_pool_signal(signal: str, environ: Mapping[str, str], stream: TextIO) -> None:

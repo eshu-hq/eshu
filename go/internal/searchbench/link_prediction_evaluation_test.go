@@ -207,8 +207,8 @@ func TestLinkPredictionEvaluationFixtureValidates(t *testing.T) {
 		"..",
 		"..",
 		"docs",
-		"public",
-		"reference",
+		"internal",
+		"gates",
 		"searchbench-evidence",
 		"issue-420-link-prediction-evaluation-v1.json",
 	)

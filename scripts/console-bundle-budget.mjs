@@ -9,7 +9,7 @@
 // Thresholds are RAW (un-gzipped) minified bytes — the same number Vite prints
 // in its build summary — with deliberate headroom over the current measured
 // sizes so normal churn does not trip the gate but a large regression does.
-// Update BUDGETS (and docs/public/reference/console-bundle-budget.md) in the
+// Update BUDGETS (and docs/internal/gates/console-bundle-budget.md) in the
 // same PR whenever a threshold legitimately needs to move, and say why.
 //
 // Usage:
@@ -216,7 +216,7 @@ function main(argv) {
     }
     console.error("\nReduce the chunk (lazy-load/split) or, if the growth is justified, raise the");
     console.error("threshold in scripts/console-bundle-budget.mjs and document why in");
-    console.error("docs/public/reference/console-bundle-budget.md.");
+    console.error("docs/internal/gates/console-bundle-budget.md.");
     process.exit(1);
     return;
   }

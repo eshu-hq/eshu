@@ -55,5 +55,5 @@ go test ./internal/searchnornicdb -count=1
 ## Related Docs
 
 - `docs/public/reference/search-retrieval-contract.md`
-- `docs/public/reference/search-document-projection.md`
-- `docs/public/reference/search-benchmark-evidence.md`
+- `docs/internal/gates/search-document-projection.md`
+- `docs/internal/gates/search-benchmark-evidence.md`

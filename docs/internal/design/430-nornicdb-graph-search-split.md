@@ -272,7 +272,7 @@ Recommended child slices:
    tests.
 2. Define and fixture-test `EshuSearchDocument` projection without changing API
    or MCP contracts. The projection contract lives in `go/internal/searchdocs`
-   and `docs/public/reference/search-document-projection.md`. The reducer
+   and `docs/internal/gates/search-document-projection.md`. The reducer
    read-model now persists curated documents as generation-scoped derived facts
    (`reducer_eshu_search_document`): `eshusearch.ProjectSearchDocuments` curates the
    bounded source set, `eshusearch.EshuSearchDocumentHandler` drives one intent,
@@ -306,7 +306,7 @@ Recommended child slices:
 3. Partially done: add a benchmark harness comparing current Postgres content
    search with curated NornicDB BM25/vector retrieval. The pure evidence, suite,
    and scoring contract lives in `go/internal/searchbench` and
-   `docs/public/reference/search-benchmark-evidence.md`. The Postgres keyword
+   `docs/internal/gates/search-benchmark-evidence.md`. The Postgres keyword
    baseline adapter lives in `go/internal/searchpostgres`. The live execution
    layer now lives in `go/internal/searchbenchrun`: `RunSuite` drives a backend
    adapter across the query suite through the bounded retrieval runner, measures
@@ -392,4 +392,4 @@ Sources used:
 - [NornicDB search methodology docs](https://raw.githubusercontent.com/orneryd/NornicDB/main/docs/performance/searching.md)
 - [NornicDB graph-only mode request](https://github.com/orneryd/NornicDB/issues/175)
 - [NornicDB per-database search flag PR](https://github.com/orneryd/NornicDB/pull/177)
-- [Eshu NornicDB tuning](../../public/reference/nornicdb-tuning.md)
+- [Eshu NornicDB tuning](../nornicdb/nornicdb-tuning.md)

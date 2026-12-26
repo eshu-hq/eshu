@@ -156,7 +156,7 @@ backend matches the documented contract, and fix Eshu (or file the backend
 defect) accordingly. The first Neo4j run (#6782) found two such divergences: a
 Neo4j-only `shortestPath()` error on a self-recursive call chain, and a
 NornicDB-only bogus `source_tool` written from a missing UNWIND row key. See
-[Backend Conformance](../backend-conformance.md#golden-corpus-on-both-backends).
+[Backend Conformance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/backend-conformance.md#golden-corpus-on-both-backends).
 The cross-run lock below applies to both backends, so run them one after the
 other on one host.
 

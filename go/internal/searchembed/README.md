@@ -46,7 +46,7 @@ and index-freshness signals described in the admission contract.
 
 ## Related docs
 
-- `docs/public/reference/semantic-hybrid-search-admission.md`
+- `docs/internal/gates/semantic-hybrid-search-admission.md`
 - `docs/public/reference/search-retrieval-contract.md`
-- `docs/public/reference/search-document-projection.md`
+- `docs/internal/gates/search-document-projection.md`
 - `docs/internal/design/430-nornicdb-graph-search-split.md`

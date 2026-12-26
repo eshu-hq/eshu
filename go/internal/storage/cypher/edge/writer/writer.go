@@ -29,7 +29,7 @@ type EdgeWriter struct {
 	// Go-side anti-join before deleting instead of relying on a Cypher
 	// relationship-existence predicate (`NOT (n)--()`, `(n)--()`, or
 	// `COUNT { (n)--() } = 0`), all of which are mis-evaluated on the pinned
-	// NornicDB backends -- see docs/public/reference/nornicdb-pitfalls.md
+	// NornicDB backends -- see docs/internal/nornicdb/nornicdb-pitfalls.md
 	// ("Every Relationship-Existence Predicate Is Mis-Evaluated"). Required
 	// for shell-exec retracts (orphan ShellCommand cleanup); nil for a writer
 	// that never routes DomainShellExec retracts.

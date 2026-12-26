@@ -51,7 +51,7 @@ func postureExistenceBenchSeed(ctx context.Context, tb testing.TB, runner *boltR
 // N2000Stress and N500LargeStore cases below both failed cleanup this way,
 // exhausting the Bolt driver's 30s retry budget) -- an unanchored,
 // non-uid-keyed bulk delete is exactly the write shape
-// docs/public/reference/nornicdb-pitfalls.md warns is conflict-prone at
+// docs/internal/nornicdb/nornicdb-pitfalls.md warns is conflict-prone at
 // scale. Deleting by explicit uid list, chunked at the SAME bound production
 // write batches use, avoids it; this is cleanup-only and has no bearing on
 // the read latency this file measures.

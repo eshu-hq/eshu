@@ -39,7 +39,7 @@ no metrics/spans/logs.
 
 - `Canonical` must never contain duplicates and must always include `"unknown"`.
 - The list must stay in lockstep with the vocabulary table in
-  `docs/public/reference/edge-source-tool-provenance.md`; a new tool is added in
+  `docs/internal/gates/edge-source-tool-provenance.md`; a new tool is added in
   both places (and to the reducer classifier) in the same PR.
 - The OpenAPI `source_tool` filter enum is asserted equal to `Canonical` by a
   query-package test, and the reducer classifier values are asserted ⊆
@@ -52,5 +52,5 @@ no metrics/spans/logs.
 
 ## Related docs
 
-- [Edge Source-Tool Provenance](../../../docs/public/reference/edge-source-tool-provenance.md)
+- [Edge Source-Tool Provenance](../../../docs/internal/gates/edge-source-tool-provenance.md)
   — the vocabulary definition and the three provenance tiers.

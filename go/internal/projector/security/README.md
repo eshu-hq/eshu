@@ -116,4 +116,4 @@ and telemetry coverage checks, and the six-run same-shape benchmark.
 
 - [Projector architecture](../README.md)
 - [Intent contract](../intent/README.md)
-- [Cypher performance](../../../../docs/public/reference/cypher-performance.md)
+- [Cypher performance](../../../../docs/internal/gates/cypher-performance.md)

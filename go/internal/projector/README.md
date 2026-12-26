@@ -483,5 +483,5 @@ Failure classification, retry disposition, and dead-letter triage live in
 - `docs/public/architecture.md` — pipeline and ownership table
 - `docs/public/deployment/service-runtimes.md` — local verification runtime lanes
 - `docs/public/reference/telemetry/index.md` — metric and span reference
-- `docs/public/reference/cypher-performance.md`
-- `docs/public/reference/backend-conformance.md`
+- `docs/internal/gates/cypher-performance.md`
+- `docs/internal/gates/backend-conformance.md`

@@ -79,7 +79,7 @@ cd "${repo_root}"
 # GATE_RUNS defaults to 1: one counted pass after discarded warmups, with
 # no later-pass data. #6965 phase 6's cross-backend
 # comparison recipe sets it to 5 or more; see
-# docs/public/reference/local-testing/read-api-latency-gate.md.
+# docs/internal/testing/read-api-latency-gate.md.
 : "${GATE_RUNS:=1}"
 : "${GATE_CONCURRENT_WORKERS:=0}"
 : "${GATE_CONCURRENT_REQUESTS:=20}"

@@ -87,7 +87,7 @@ type TerraformStateConfigMatchQuery struct {
 // cmd/bootstrap-index) adapts a read session to this interface, running the
 // count as a genuinely separate single-clause query (never a
 // WITH/aggregate/WHERE chain fused into the same statement as the write --
-// see docs/public/reference/nornicdb-query-pitfalls.md's "Multi-Clause Read
+// see docs/internal/nornicdb/nornicdb-query-pitfalls.md's "Multi-Clause Read
 // Queries Silently Corrupt The Projection": that exact chained shape was
 // probed against the pinned NornicDB backend while building this fix and
 // silently dropped every row).

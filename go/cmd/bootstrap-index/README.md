@@ -337,7 +337,7 @@ Failure-class log keys emitted via `telemetry.FailureClassAttr`:
 | `ESHU_PPROF_ADDR` | unset (disabled) | Opt-in `net/http/pprof` endpoint via `runtime.NewPprofServer`; port-only inputs bind to `127.0.0.1` |
 | `ESHU_CHANGED_SINCE_LINK_ENABLED` | `false` | Dark (#7127 PR-3b): the projector Ack journals each activation it commits into `changed_since_activations` (`source = 'ack'`), as the ingester's does, gated so it never waits on the reducer's journal pass; off, Ack sends no ledger SQL. Same parse as the reducer (`linksfreshnessstore.Enabled`). |
 
-Full NornicDB tuning reference: `docs/public/reference/nornicdb-tuning.md`.
+Full NornicDB tuning reference: `docs/internal/nornicdb/nornicdb-tuning.md`.
 
 ## Operational notes
 
@@ -433,5 +433,5 @@ for the full evidence (performance, no-regression, and observability notes).
 - [Docker Compose deployment](../../../docs/public/run-locally/docker-compose.md)
 - [Architecture — Bootstrap Index](../../../docs/public/architecture.md)
 - [Local Testing](../../../docs/public/reference/local-testing.md)
-- [NornicDB tuning](../../../docs/public/reference/nornicdb-tuning.md)
+- [NornicDB tuning](../../../docs/internal/nornicdb/nornicdb-tuning.md)
 - [ADR: Bootstrap Relationship Backfill Quadratic Cost](../../../docs/public/services/bootstrap-index.md)

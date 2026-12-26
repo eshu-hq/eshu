@@ -168,12 +168,12 @@ func TestDriftCheck_PathFilterCoverage_PredicateQuantifierEvery(t *testing.T) {
 
 	g := gateWith("docs-refs", "my-gate", "test.yml")
 	g.CI.Job = "verify-contracts"
-	g.Triggers = []string{"docs/public/reference/ci-gates.md"}
+	g.Triggers = []string{"docs/internal/gates/ci-gates.md"}
 	reg := minimalReg([]cigates.Gate{g}, nil, nil)
 
 	found := false
 	for _, e := range cigates.DriftCheck(root, reg) {
-		if e != nil && containsAll(e.Error(), "docs-refs", "docs/public/reference/ci-gates.md") {
+		if e != nil && containsAll(e.Error(), "docs-refs", "docs/internal/gates/ci-gates.md") {
 			found = true
 		}
 	}

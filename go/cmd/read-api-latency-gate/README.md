@@ -117,7 +117,7 @@ uninstrumented acceptance or matched mode-off/on overhead proof.
   of added capture time across three valid ABBA rounds over direct
   `ContentReader` calls. This synthetic search proof does not include full
   gate or MCP transport time. The
-  [read API latency gate reference](../../../docs/public/reference/local-testing/read-api-latency-gate.md)
+  [read API latency gate reference](../../../docs/internal/testing/read-api-latency-gate.md)
   records its controls and limits.
 - `ParseRouteWorkBudgets`, `EvaluateWorkBudgets`, `UnmeteredExercisedRoutes`,
   `WriteWorkReport` — the work budget table, the breach check (any of calls,
@@ -209,15 +209,15 @@ and its process exit code, not through the runtime telemetry surface.
   `--hold-blks 'ROUTE=#ISSUE'` when the 3x formula would loosen a steady reading.
   The winners impact rows are held at 2,403 blocks (1,605 measured since #10880
   route V). See the
-  [work budget tables reference](../../../docs/public/reference/local-testing/read-api-latency-gate-budgets.md).
+  [work budget tables reference](../../../docs/internal/testing/read-api-latency-gate-budgets.md).
 
 ## Related docs
 
 - `docs/public/reference/local-testing.md` (Compose live-gate pattern)
-- `docs/public/reference/ci-gates.md` (`read-api-latency-gate`,
+- `docs/internal/gates/ci-gates.md` (`read-api-latency-gate`,
   `read-api-work-budget-mirror`, `backend-latency-compare-mirror` registry
   entries)
-- `docs/public/reference/local-testing/read-api-latency-gate.md` (cross-backend
+- `docs/internal/testing/read-api-latency-gate.md` (cross-backend
   comparison recipe)
 
 The runner enables these artifacts with `GATE_STATUS_DIAGNOSTIC_DIR` set to a

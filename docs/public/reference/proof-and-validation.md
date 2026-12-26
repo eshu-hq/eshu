@@ -17,11 +17,11 @@ not first-run choices.
 
 | Family | Examples |
 | --- | --- |
-| Local and CI gates | [Local Testing](local-testing.md), [Verification Gates](local-testing/verification-gates.md), and [Pre-commit Hooks](local-testing/pre-commit-hooks.md) |
-| Replay and cassette proof | [Cassette And Replay Proof](cassette-replay.md) and [Replay Coverage Dashboard](generated/replay-coverage.md) |
-| Benchmark and scale evidence | [Search Benchmark Evidence](search-benchmark-evidence.md) and [Scale Benchmark Artifact](local-testing/scale-benchmark-artifact.md) |
-| Collector and security proof | [All-Collector Readiness Proof Matrix](collector-readiness-proof-matrix.md), [Vulnerability Parity Gate](vulnerability-parity-gate.md), and [Security Intelligence Release Gate](security-intelligence-release-gate.md) |
-| Runtime acceptance proof | [Remote E2E Runtime State](remote-e2e-runtime-state.md), [Remote Collector E2E](local-testing/remote-collector-e2e.md), and [Remote Representative Acceptance](local-testing/remote-representative-acceptance.md) |
+| Local and CI gates | [Local Testing](local-testing.md), [Verification Gates](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/verification-gates.md), and [Pre-commit Hooks](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/pre-commit-hooks.md) |
+| Replay and cassette proof | [Cassette And Replay Proof](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/cassette-replay.md) and [Replay Coverage Dashboard](generated/replay-coverage.md) |
+| Benchmark and scale evidence | [Search Benchmark Evidence](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/search-benchmark-evidence.md) and [Scale Benchmark Artifact](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/scale-benchmark-artifact.md) |
+| Collector and security proof | [All-Collector Readiness Proof Matrix](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-readiness-proof-matrix.md), [Vulnerability Parity Gate](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/vulnerability-parity-gate.md), and [Security Intelligence Release Gate](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/security-intelligence-release-gate.md) |
+| Runtime acceptance proof | [Remote E2E Runtime State](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/remote-e2e-runtime-state.md), [Remote Collector E2E](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/remote-collector-e2e.md), and [Remote Representative Acceptance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/remote-representative-acceptance.md) |
 
 ## How To Use It
 

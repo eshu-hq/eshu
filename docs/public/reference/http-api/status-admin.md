@@ -347,7 +347,7 @@ when the family is not tracked by the policy.
 
 List responses are bounded by `limit` (default 100, max 500) and return `count`,
 `total_count`, and `truncated`. See
-[Collector Repository Migration Policy](../collector-extraction-policy.md)
+[Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md)
 for the roadmap mapping and cutover criteria.
 
 The MCP equivalents are `list_collector_extraction_readiness` with optional

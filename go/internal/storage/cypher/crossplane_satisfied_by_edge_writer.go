@@ -148,7 +148,7 @@ func (w *CrossplaneSatisfiedByEdgeWriter) dispatch(ctx context.Context, stmts []
 // dispatched through ExecuteGroup / a managed transaction under-applies —
 // even a single statement — while the identical statement run as an
 // auto-commit transaction (Execute) deletes correctly. See
-// docs/public/reference/nornicdb-pitfalls.md and
+// docs/internal/nornicdb/nornicdb-pitfalls.md and
 // KubernetesCorrelationEdgeWriter.dispatchRetract for the same rationale.
 func (w *CrossplaneSatisfiedByEdgeWriter) dispatchRetract(ctx context.Context, stmts []Statement) error {
 	if len(stmts) == 0 {

@@ -30,7 +30,7 @@ const (
 // deployableUnitEdgeProbeCypher reads one CORRELATES_DEPLOYABLE_UNIT edge.
 // It is a single pattern: one MATCH, both endpoints anchored on the unique
 // Repository.id, and the relationship property in WHERE rather than inline
-// (docs/public/reference/nornicdb-pitfalls.md). The multi-clause shape of
+// (docs/internal/nornicdb/nornicdb-pitfalls.md). The multi-clause shape of
 // the pre-write target probe is deliberately not reused (#8315).
 const deployableUnitEdgeProbeCypher = "MATCH (:Repository {id: $source_repo_id})-[rel:CORRELATES_DEPLOYABLE_UNIT]->(:Repository {id: $target_repo_id})\n" +
 	"WHERE rel.evidence_source = $evidence_source\nRETURN 1 LIMIT 1"

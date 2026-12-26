@@ -68,7 +68,7 @@ func TestLaneSpecPathClasses(t *testing.T) {
 		{"go/cmd/x/AGENTS.md", true, true, false},
 		{"docs/internal/agent-rules.md", true, true, false},
 		{"docs/public/reference/local-testing.md", true, true, false},
-		{"docs/public/reference/local-testing/pre-commit-hooks.md", true, true, false},
+		{"docs/internal/testing/pre-commit-hooks.md", true, true, false},
 		{"CONTRIBUTING.md", true, true, false},
 		{".pre-commit-config.yaml", true, true, false},
 		{SpecPath, true, true, false},

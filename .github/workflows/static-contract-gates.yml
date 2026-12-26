@@ -31,7 +31,7 @@ on:
       - 'testdata/cassettes/**'
       - 'docs/**/*.md'
       - '*.md'
-      - 'docs/public/observability/**'
+      - 'docs/dashboards/**'
       - 'docs/public/reference/env-registry*'
       - 'docs/public/reference/env-registry/**'
       - '.github/workflows/static-contract-gates.yml'
@@ -120,7 +120,7 @@ jobs:
       - name: Verify operator dashboard parity
         run: |
           scripts/generate-operator-dashboard.sh
-          git diff --exit-code -- docs/public/observability/dashboards/eshu-operator-overview.json
+          git diff --exit-code -- docs/dashboards/eshu-operator-overview.json
 
       - name: Verify environment registry reference
         run: scripts/verify-env-registry-doc.sh

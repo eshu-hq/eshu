@@ -12,7 +12,7 @@ Read the source contracts first. This page does not redefine them:
   contract (truth level, basis, freshness, error codes).
 - [Answer Packet Contract](answer-packets.md) — the prompt-facing answer view
   built over the canonical envelope.
-- [Capability Conformance Spec](capability-conformance-spec.md) — what each
+- [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md) — what each
   runtime profile may claim.
 - [MCP Guide](../guides/mcp-guide.md) and
   [MCP Reference](mcp-reference.md) — MCP result shape and the text-summary
@@ -26,7 +26,7 @@ Read the source contracts first. This page does not redefine them:
   artifacts reuse answer truth, limitations, evidence, and recommended calls.
 - [Visualization Packet Contract](visualization-packets.md) — rendering a
   story or evidence answer as an explainable subgraph.
-- [Answer Quality Scorecard](local-testing/answer-quality-scorecard.md) —
+- [Answer Quality Scorecard](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/answer-quality-scorecard.md) —
   dogfood criteria for comparing captured API, MCP, CLI, and hosted answers.
 
 ## Two layers: envelope and packet
@@ -110,7 +110,7 @@ contracts are owned by [Truth Label Protocol](truth-label-protocol.md):
 | --- | --- |
 | `level` | `exact` (authoritative graph or durable semantic truth), `derived` (deterministic from indexed entities/content/relational state), `partial` (a budgeted read stopped before it could prove the answer complete: the rows are an ordered prefix and the response carries a resume cursor; see [Unscoped file search](http-api/unscoped-file-search.md)), or `fallback` (exploratory, not authoritative). |
 | `basis` | Where the answer came from: `authoritative_graph`, `semantic_facts`, `content_index`, `hybrid`, `runtime_state`, or `no_backend_read` (nothing was read -- the empty page a scoped caller whose grant admits no repository receives; always `level: fallback`). |
-| `capability` | Capability ID from the [Capability Conformance Spec](capability-conformance-spec.md). |
+| `capability` | Capability ID from the [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md). |
 | `profile` | Active runtime profile: `local_lightweight`, `local_authoritative`, `local_full_stack`, or `production`. |
 | `freshness.state` | `fresh`, `stale`, `building`, or `unavailable`. |
 | `reason` | Human-readable explanation for logs and debugging. |
@@ -358,7 +358,7 @@ product behavior, not transport failures.
 - [Query Playbooks](query-playbooks.md)
 - [Operator Digest Contract](operator-digest.md)
 - [Visualization Packet Contract](visualization-packets.md)
-- [Capability Conformance Spec](capability-conformance-spec.md)
+- [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md)
 - [MCP Guide](../guides/mcp-guide.md)
 - [MCP Reference](mcp-reference.md)
 - [MCP Tool Contract Matrix](mcp-tool-contract-matrix.md)

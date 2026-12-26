@@ -22,8 +22,8 @@ bounded API or MCP read that proves indexed state is usable.
 | --- | --- |
 | Runtime ownership and health versus completeness | [Service Runtimes](../deployment/service-runtimes.md) |
 | Local and remote Compose shape | [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) |
-| Remote all-collector proof | [Remote Collector E2E](../reference/local-testing/remote-collector-e2e.md) |
-| Hosted runtime-state gate | [Remote E2E Runtime State](../reference/remote-e2e-runtime-state.md) |
+| Remote all-collector proof | [Remote Collector E2E](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/remote-collector-e2e.md) |
+| Hosted runtime-state gate | [Remote E2E Runtime State](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/remote-e2e-runtime-state.md) |
 | Kubernetes install flow | [Helm Quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md) |
 | Install, upgrade, and rollback proof artifact | [Helm Rollout Proof](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-rollout-proof.md) |
 | EKS shared-service path | [Deploy To EKS](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/eks/index.md) |

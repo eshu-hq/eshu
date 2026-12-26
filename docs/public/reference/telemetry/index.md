@@ -19,7 +19,7 @@ Use this route map instead of reading every telemetry page front to back.
 | --- | --- |
 | Which runtime is unhealthy or behind? | [Runtime Signals](runtime-signals.md) |
 | Which metric names should I graph? | [Metrics](metrics.md) |
-| Which headline panels should I import into Grafana? | The `eshu-operator-overview.json` dashboard under `docs/public/observability/dashboards/` |
+| Which headline panels should I import into Grafana? | The `eshu-operator-overview.json` dashboard under `docs/dashboards/` |
 | Which collector or ingestion counter changed? | [Ingestion And Collector Metrics](metrics-ingestion-collectors.md); generation outcomes: [Generation Outcome Telemetry](generation-outcomes.md) |
 | Which reducer, graph, storage, or correlation metric changed? | [Reducer And Storage Metrics](metrics-reducer-storage.md); identity fact cache: [Identity Fact Cache Metrics](metrics-identity-cache.md) |
 | Where did time go for one request, scope, or graph write? | [Traces](traces.md); deferred backfill timing: [Deferred Backfill Block Timing](deferred-backfill-blocks.md); supply-chain impact winners and supports: [Supply-Chain Impact Winners Resweep](supply-chain-impact-winners.md) and [Supply-Chain Impact Supports](supply-chain-impact-supports.md); per-request `Server-Timing` header: [Request Timing](../http-api/request-timing.md) |

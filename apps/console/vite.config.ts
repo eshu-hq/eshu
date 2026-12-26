@@ -21,7 +21,7 @@ export default defineConfig({
     // intentionally eager main chunk and the lazy diagram libraries on every
     // build; align the warning limit with the documented main-chunk budget so
     // the build log stays signal, not noise. See
-    // docs/public/reference/console-bundle-budget.md.
+    // docs/internal/gates/console-bundle-budget.md.
     chunkSizeWarningLimit: 726,
     rollupOptions: {
       output: {

@@ -3,7 +3,7 @@
 # before cutting the next prerelease image with vulnerability /
 # security-intelligence work. The harness never cuts or pushes an image and
 # never persists private provider payloads. Runbook + phase contract:
-# docs/public/reference/security-intelligence-release-gate.md.
+# docs/internal/gates/security-intelligence-release-gate.md.
 
 set -euo pipefail
 

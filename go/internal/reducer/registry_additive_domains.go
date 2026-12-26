@@ -30,7 +30,7 @@ func configStateDriftDomainDefinition() DomainDefinition {
 		// projection stays deferred: this mirrors the AWS and multi-cloud
 		// runtime drift domains, which are Postgres-only with graph
 		// projection explicitly gated behind a separate Cypher-shape and
-		// performance proof (see docs/public/reference/cypher-performance.md)
+		// performance proof (see docs/internal/gates/cypher-performance.md)
 		// rather than assumed free. CanonicalWrite stays false because that
 		// field means a canonical GRAPH write; it is not the durability flag
 		// (this is a documentation-accuracy correction, not a functional
@@ -82,7 +82,7 @@ func codeDriftedDomainDefinition() DomainDefinition {
 		// kind. Graph projection stays deferred: this mirrors the AWS and
 		// multi-cloud runtime drift domains, which are Postgres-only with
 		// graph projection explicitly gated behind a separate Cypher-shape
-		// and performance proof (see docs/public/reference/cypher-performance.md)
+		// and performance proof (see docs/internal/gates/cypher-performance.md)
 		// rather than assumed free. CanonicalWrite stays false because that
 		// field means a canonical GRAPH write; it is not the durability flag
 		// (its only production consumer is a Validate() OR-check already

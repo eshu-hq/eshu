@@ -17,7 +17,7 @@ mode embeds NornicDB in the `eshu` owner process and does not require
 
 For install policy, use
 [Graph Backend Installation](graph-backend-installation.md). For NornicDB
-runtime knobs, use [NornicDB Tuning](nornicdb-tuning.md). For owner metadata
+runtime knobs, use [NornicDB Tuning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/nornicdb-tuning.md). For owner metadata
 and locks, use [Local Eshu Service Lifecycle](local-host-lifecycle.md).
 
 ## Command Map

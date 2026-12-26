@@ -8,7 +8,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 generator="${repo_root}/scripts/generate-operator-dashboard.sh"
-expected_path="${repo_root}/docs/public/observability/dashboards/eshu-operator-overview.json"
+expected_path="${repo_root}/docs/dashboards/eshu-operator-overview.json"
 
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "${tmp_root}"' EXIT

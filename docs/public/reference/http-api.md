@@ -24,7 +24,7 @@ The mounted Go runtime admin OpenAPI contract lives in
 | --- | --- |
 | Health, readiness, index status, queue/admin controls, ingester status | [Status and admin routes](http-api/status-admin.md) |
 | Capability maturity catalog (`GET /api/v0/capabilities`) | [Capability Catalog](capability-catalog.md#surfaces) |
-| Surface inventory readiness (`GET /api/v0/surface-inventory`) | [Surface Inventory](surface-inventory.md#drift-gate) |
+| Surface inventory readiness (`GET /api/v0/surface-inventory`) | [Surface Inventory](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/surface-inventory.md#drift-gate) |
 | Dashboard browser sessions, SAML SSO, and CSRF-safe Console auth | [Dashboard browser sessions](http-api/dashboard-sessions.md) |
 | Component extension inventory and diagnostics | [Status and admin routes](http-api/status-admin.md#component-extension-inventory) and [Component Package Manager](component-package-manager.md) |
 | Optional semantic observations and code hints, bound to active generations by default | [Semantic evidence routes](http-api/semantic-evidence.md) |
@@ -72,7 +72,7 @@ rules, and error-code list are owned by
 [Truth Label Protocol](truth-label-protocol.md).
 
 Runtime profile ceilings are owned by
-[Capability Conformance Spec](capability-conformance-spec.md). High-authority
+[Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md). High-authority
 capabilities such as transitive call graphs, call-chain paths, dead-code
 cleanup, and cross-repo impact must return `unsupported_capability` when the
 active profile cannot answer correctly. Per-request timing travels as a
@@ -441,6 +441,6 @@ Moved. See
 ## Related References
 
 - [Truth Label Protocol](truth-label-protocol.md)
-- [Capability Conformance Spec](capability-conformance-spec.md)
+- [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md)
 - [Runtime Admin API](runtime-admin-api.md) and [Admin Replay Retry Allowance](http-api/admin-replay-retry-allowance.md) (the retries a replayed projector row gets)
 - [Local Testing](local-testing.md)

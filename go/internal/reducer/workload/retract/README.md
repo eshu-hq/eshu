@@ -26,7 +26,7 @@ removes its own stale edges.
 ## Guard (NornicDB#296)
 
 A zero-row relationship `DELETE` on NornicDB costs proportional to store size
-(`docs/public/reference/nornicdb-pitfalls.md`). In steady state nothing is
+(`docs/internal/nornicdb/nornicdb-pitfalls.md`). In steady state nothing is
 stale, so an unconditional retract would pay that cost on every run.
 
 - With a `Reader` (production: the reducer's shared graph query runner),

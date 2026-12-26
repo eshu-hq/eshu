@@ -47,6 +47,6 @@ metadata/value read spans, semantic-search route spans, and status surfaces.
 
 ## Related docs
 
-- `docs/public/reference/hosted-search-embedder-gate.md`
-- `docs/public/reference/semantic-hybrid-search-admission.md`
+- `docs/internal/gates/hosted-search-embedder-gate.md`
+- `docs/internal/gates/semantic-hybrid-search-admission.md`
 - `docs/public/reference/search-retrieval-contract.md`

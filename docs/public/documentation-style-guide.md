@@ -22,7 +22,7 @@ Automated checks catch shape problems. Passing them does not prove that a page
 has the right purpose or tells a coherent story. Review those qualities by
 reading the page as its intended reader.
 
-The [docs-catalog metadata reference](reference/docs-catalog.md) defines the
+The [docs-catalog metadata reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/docs-catalog.md) defines the
 hidden metadata block at the top of public pages. Set its `type` to the page
 shape you chose, name the real audience, and mark entrypoints only when a
 catalog landing page links to them. A page's navigation section does not

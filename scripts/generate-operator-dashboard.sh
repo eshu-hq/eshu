@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # generate-operator-dashboard.sh — emit the Eshu operator overview
-# Grafana dashboard JSON to docs/public/observability/dashboards/.
+# Grafana dashboard JSON to docs/dashboards/.
 # The script is the source of truth for the dashboard; the generated
 # file is the committed artifact. To change a panel, metric
 # expression, or title, edit the metric registry
@@ -59,7 +59,7 @@ if [ -z "$repo_root" ]; then
     || (cd "$(dirname "$0")/.." && pwd))"
 fi
 
-output_path="${ESHU_OPERATOR_DASHBOARD_OUTPUT_PATH:-${repo_root}/docs/public/observability/dashboards/eshu-operator-overview.json}"
+output_path="${ESHU_OPERATOR_DASHBOARD_OUTPUT_PATH:-${repo_root}/docs/dashboards/eshu-operator-overview.json}"
 
 lib_dir="$(dirname "$0")/lib"
 # shellcheck source=scripts/lib/operator-dashboard-metrics.sh

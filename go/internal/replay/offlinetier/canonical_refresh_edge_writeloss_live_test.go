@@ -13,7 +13,7 @@ package offlinetier_test
 // standalone Cypher harness, because the dispatch mode -- managed transaction
 // vs auto-commit -- turned out to be the actual variable that determined
 // whether these DELETE statements applied on the pinned v1.1.11 image (see
-// docs/public/reference/nornicdb-query-pitfalls.md, "multiple DELETE
+// docs/internal/nornicdb/nornicdb-query-pitfalls.md, "multiple DELETE
 // statements sharing a single managed Bolt transaction do not all apply...
 // Treat every retract DELETE as auto-commit-only"). Production's
 // PhaseGroupExecutor.executeSequentialRetractPhase already routes every

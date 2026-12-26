@@ -11,7 +11,7 @@ Use:
   unsupported capability details
 - the `Dead-code Support` section on each parser page for root modeling,
   query evidence, checked fixtures, and bounded limitations
-- [Source-Language Resolver Contract](../reference/source-language-resolver-contract.md)
+- [Source-Language Resolver Contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/source-language-resolver-contract.md)
   for call, import, inheritance, interface, overload, SCIP, and golden-audit
   proof rules
 
@@ -115,7 +115,7 @@ evidence, this matrix, the language page, and
 the change affects dead-code roots.
 
 For audited family-level closure status and bounded gaps, see
-[`../reference/parity-closure-matrix.md`](../reference/parity-closure-matrix.md).
+[`../reference/parity-closure-matrix.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/parity-closure-matrix.md).
 
 ## Parser Backing Ledger
 

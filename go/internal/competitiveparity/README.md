@@ -45,5 +45,5 @@ report.
 
 ## Related docs
 
-- `docs/public/reference/local-testing/competitive-parity-gate.md`
+- `docs/internal/testing/competitive-parity-gate.md`
 - `docs/public/reference/cli-reference.md`

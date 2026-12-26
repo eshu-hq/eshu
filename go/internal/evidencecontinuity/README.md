@@ -110,5 +110,5 @@ runs `go test ./...`.
 
 - `specs/evidence-continuity.v1.yaml`
 - `specs/README.md`
-- `docs/public/reference/capability-conformance-spec.md`
+- `docs/internal/gates/capability-conformance-spec.md`
 - `docs/public/reference/local-testing.md`

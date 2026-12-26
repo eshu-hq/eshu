@@ -5,7 +5,7 @@ This is the admission gate for treating Eshu `semantic` and `hybrid` search as
 defines the benchmark inputs, the acceptance thresholds, the degradation
 classes, and the no-regression expectations for the API and MCP surfaces.
 
-It complements [Semantic Hybrid Search Admission](semantic-hybrid-search-admission.md),
+It complements [Semantic Hybrid Search Admission](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/semantic-hybrid-search-admission.md),
 which defines *when the route may serve* a real embedder-backed path. This gate
 defines *when that path is good enough to call production-grade*, with measured
 thresholds.
@@ -150,7 +150,7 @@ git diff --check
 
 ## Related docs
 
-- [Semantic Hybrid Search Admission](semantic-hybrid-search-admission.md)
+- [Semantic Hybrid Search Admission](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/semantic-hybrid-search-admission.md)
 - [Semantic Search Route](http-api/semantic-search.md)
 - [Search Retrieval Contract](search-retrieval-contract.md)
 - (#2678)
