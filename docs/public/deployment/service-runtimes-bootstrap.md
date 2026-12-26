@@ -1,6 +1,12 @@
 # Bootstrap Runtime Services
 
-Use this page for the two bootstrap paths: schema bootstrap and one-shot bootstrap indexing (see [Service Runtimes](service-runtimes.md) for the full map). Neo4j is the only supported graph backend for deployments (`ESHU_GRAPH_BACKEND=neo4j` by default in Helm); NornicDB notes here apply only to local development stores and the unsupported bundled chart lane.
+Use this page for the two bootstrap paths: schema bootstrap and one-shot
+bootstrap indexing (see [Service Runtimes](service-runtimes.md) for the full
+map). Neo4j is the only validated graph backend (`ESHU_GRAPH_BACKEND=neo4j` by
+default in both Helm and local Docker Compose).
+
+NornicDB notes on this page apply only to unvalidated local NornicDB testing
+and the retired bundled chart lane.
 
 ## Schema Bootstrap
 
@@ -302,10 +308,10 @@ or GitOps workflow.
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `ESHU_POSTGRES_DSN` | yes | Postgres connection string. |
-| `ESHU_GRAPH_BACKEND` | no | `neo4j` (supported deployment backend; Helm chart default) or `nornicdb` (secondary, local embedded dev; unset runtime fallback). |
-| `NEO4J_URI` | yes | Bolt URI for Neo4j (supported) or NornicDB (local/secondary). |
+| `ESHU_GRAPH_BACKEND` | no | `neo4j` (only validated canonical backend; default in Helm and local Docker Compose) or `nornicdb` (unvalidated; unset runtime fallback). |
+| `NEO4J_URI` | yes | Bolt URI for Neo4j (validated) or NornicDB (unvalidated local testing). |
 | `NEO4J_USERNAME` / `NEO4J_PASSWORD` | yes | Bolt client credentials. |
-| `DEFAULT_DATABASE` | no | Bolt database name (`neo4j` for Neo4j deployments; unset runtime fallback `nornic` for local NornicDB). |
+| `DEFAULT_DATABASE` | no | Bolt database name (`neo4j` for Neo4j; unset runtime fallback `nornic` for NornicDB). |
 | `ESHU_GRAPH_SCHEMA_STATEMENT_TIMEOUT` | no | Per graph DDL statement deadline, default `2m`. |
 | `ESHU_GRAPH_SCHEMA_ADOPT_EXISTING` | no | Adopt a complete existing graph schema by writing the fingerprint marker. |
 | `ESHU_GRAPH_SCHEMA_ADOPT_ONLY` | no | Refuse graph DDL when a missing or incompatible marker cannot be adopted from a complete inspected catalog. Default `false`. |

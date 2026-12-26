@@ -25,10 +25,13 @@ size and machine speed.
 
 ## Prerequisites
 
-- Docker with Compose v2, plus local checkouts of
+- Docker with Compose v2 and a local checkout of
   [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) (Compose files under
-  `compose/`) and [eshu](https://github.com/eshu-hq/eshu) (the `Dockerfile`
-  the images build from).
+  `compose/`). The default stack (`compose/docker-compose.yaml`) runs Neo4j,
+  Postgres, and published pre-built images; you only need an
+  [eshu](https://github.com/eshu-hq/eshu) checkout if you are building from
+  source with `compose/docker-compose.neo4j.yml` or installing core host CLI
+  binaries such as `eshu index`.
 - Repository paths available on the host under one absolute parent directory
   (no `~`, and avoid macOS `/tmp`). Each repository needs its `.git`
   directory.
@@ -52,14 +55,16 @@ size and machine speed.
    export ESHU_REPOSITORY_RULES_JSON='{"exact":["payments-api","payments-infra"]}'
    ```
 
-3. From your `eshu-deploy` checkout (cloned alongside your `eshu` checkout, or
-   with the `eshu` repo path set in `.env`), point Compose at the stack file,
-   then start the full local stack. It is for local development only: ports are
-   published on all interfaces with placeholder passwords.
+3. From your `eshu-deploy` checkout, point Compose at the default pre-built
+   Neo4j stack file, then start the full local stack. It is for local
+   development only (binds host ports to `127.0.0.1` by default with
+   placeholder passwords; use `compose/docker-compose.neo4j.yml` with `--build`
+   per the [eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
+   to build from a local `eshu` checkout):
 
    ```bash
    export COMPOSE_FILE=compose/docker-compose.yaml
-   docker compose up --build
+   docker compose up
    ```
 
 4. Optional: to launch another scan from your shell instead of waiting for

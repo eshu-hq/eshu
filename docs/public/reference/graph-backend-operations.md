@@ -1,9 +1,19 @@
 # Graph Backend Operations
 
-Use this page to start, stop, inspect, and troubleshoot the local graph backend
-used by the `local_authoritative` profile. Normal local mode embeds NornicDB in
-the `eshu` owner process built by `./scripts/install-local-binaries.sh`; it does
-not require `nornicdb-headless`.
+!!! warning "Local NornicDB mode is not currently validated — use Docker Compose with Neo4j for now"
+    Neo4j is currently Eshu's only validated graph backend, used by both Helm
+    deployments and local Docker Compose (`compose/docker-compose.yaml` and
+    `compose/docker-compose.neo4j.yml` in
+    [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)). The `eshu graph`
+    commands below manage the local NornicDB workspace owner, which is **not
+    currently validated** until NornicDB or another embedded graph backend is
+    qualified.
+
+Use this page when you are explicitly testing or qualifying the local graph
+backend behind `local_authoritative`, or inspecting the QA-measured Neo4j
+sizing notes below. When built by `./scripts/install-local-binaries.sh`, local
+mode embeds NornicDB in the `eshu` owner process and does not require
+`nornicdb-headless`.
 
 For install policy, use
 [Graph Backend Installation](graph-backend-installation.md). For NornicDB

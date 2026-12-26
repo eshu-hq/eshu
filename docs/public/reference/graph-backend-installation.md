@@ -1,16 +1,22 @@
 # Graph Backend Installation
 
-Neo4j is the only supported graph backend for deployments. Run Neo4j 5.23 or
-later yourself (or use the Neo4j Compose stack in
-[eshu-deploy](https://github.com/eshu-hq/eshu-deploy)), set
-`ESHU_GRAPH_BACKEND=neo4j`, and point the graph connection variables at it.
-NornicDB is a local development store only and is not supported for
-deployment.
+Neo4j is the only validated graph backend for Eshu today — used by both Helm
+deployments and local Docker Compose in
+[eshu-deploy](https://github.com/eshu-hq/eshu-deploy)
+(`compose/docker-compose.yaml` for pre-built images, and
+`compose/docker-compose.neo4j.yml` to build from a local `eshu` checkout). Run
+Neo4j 5.23 or later (or start Docker Compose), set `ESHU_GRAPH_BACKEND=neo4j`,
+and point the graph connection variables at it.
 
-Use the rest of this page only when you need a separate NornicDB binary for explicit
-process-mode testing. Normal local Eshu does not need it: the checkout
-installer builds the owner `eshu` binary with `-tags nolocalllm`, and
-`eshu graph start` runs embedded NornicDB inside that process.
+!!! warning "Embedded and process-mode NornicDB are not currently validated"
+    NornicDB is not supported for deployment and is **not currently validated**
+    for local development. Use Docker Compose with Neo4j for local development
+    until NornicDB or another embedded graph backend is qualified.
+
+Use the rest of this page only when you are explicitly testing or qualifying a
+separate NornicDB binary in process mode. When built by the checkout installer
+with `-tags nolocalllm`, `eshu graph start` runs embedded NornicDB inside the
+owner `eshu` process.
 
 For start, stop, status, logs, and upgrades, use
 [Graph Backend Operations](graph-backend-operations.md).
@@ -19,17 +25,17 @@ For start, stop, status, logs, and upgrades, use
 
 | Scenario | Separate NornicDB install? | Path |
 | --- | --- | --- |
-| Normal local binary mode | No | Run `./scripts/install-local-binaries.sh`, put the install directory on `PATH`, then run `eshu graph start`. |
-| Docker Compose | No | Compose provides the graph service (`eshu-deploy` defines the Compose stack). |
-| Kubernetes or Helm | No | The deployment provides the Bolt-compatible graph endpoint (Neo4j is the supported canonical deployment backend). |
+| Docker Compose (supported local path) | No | Compose provides the Neo4j graph service (`compose/docker-compose.yaml` or `compose/docker-compose.neo4j.yml` in `eshu-deploy`). |
+| Kubernetes or Helm | No | The deployment provides the Bolt-compatible Neo4j graph endpoint. |
+| Neo4j (standalone) | No | Run Neo4j 5.23 or later separately and set graph connection variables (required for GQL `SHORTEST` and scoped `CALL` subqueries, #6782). |
+| Local binary mode (unvalidated embedded NornicDB) | No | Built with `./scripts/install-local-binaries.sh` (`eshu graph start`); not currently validated for routine local development. |
 | Specific NornicDB build testing | Yes | Select process mode and point at the binary. |
-| Neo4j (supported deployment backend) | No | Run Neo4j separately and set graph connection variables. Requires Neo4j 5.23 or later: the call-chain query uses GQL `SHORTEST` and scoped `CALL` subqueries (#6782). |
 
 `ESHU_GRAPH_BACKEND` selects the backend (`neo4j` or `nornicdb`). Neo4j is the
-supported canonical backend for deployments (set `ESHU_GRAPH_BACKEND=neo4j`,
-which the Helm chart sets by default); NornicDB is secondary and used only for
-local embedded development (when `ESHU_GRAPH_BACKEND` is unset, the runtime
-currently falls back to `nornicdb`). Invalid values fail startup.
+only validated canonical backend (set `ESHU_GRAPH_BACKEND=neo4j`, which both
+the Helm chart and default Docker Compose set); NornicDB is unvalidated and
+retained only as the unset runtime fallback for local binary testing. Invalid
+values fail startup.
 
 ## Local NornicDB Modes
 

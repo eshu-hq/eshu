@@ -14,15 +14,17 @@ when Claude, Codex, Cursor, VS Code, Antigravity, or another MCP client needs
 indexed code, dependency, supply-chain, deployment, and infrastructure context,
 answered with evidence instead of guesses.
 
-The verified core MCP catalog defines 219 read-only tools. The embedded
-`eshu-mcp` `0.2.18` in `eshu/Dockerfile` (the local Compose stack) ships 180
-tools over HTTP+SSE (`GET /sse` and `POST /mcp/message`) with a 2-tool router
-(`find_tool`, `call_tool`). The shipped standalone `eshu-mcp` `v0.3.0`
-(`ghcr.io/eshu-hq/eshu-mcp:0.3.0`) expands the registry to 228 tools (all 228
-advertised by default, or 224 when its opt-in `production` query profile is
-enabled to hide 4 experimental code-divergence tools), serves Streamable HTTP
-(`POST /mcp`, `DELETE /mcp`), and adds `batch_call_tools` as a third router
-tool. The default tool surface is `full`.
+The verified core MCP catalog defines 219 read-only tools. The shipped
+standalone `eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by both
+the default `eshu-deploy` Compose stack `compose/docker-compose.yaml` and Helm
+deployments) expands the registry to 228 tools (all 228 advertised by default,
+or 224 when its opt-in `production` query profile is enabled to hide 4
+experimental code-divergence tools), serves Streamable HTTP (`POST /mcp`,
+`DELETE /mcp`), and adds `batch_call_tools` as a third router tool. When you
+build the source-build Compose stack (`compose/docker-compose.neo4j.yml`) from
+`eshu/Dockerfile`, its embedded `eshu-mcp` `0.2.18` binary serves 180 tools
+over legacy HTTP+SSE (`GET /sse` and `POST /mcp/message`) with a 2-tool router
+(`find_tool`, `call_tool`). The default tool surface is `full`.
 
 ## Ask by role
 
@@ -42,14 +44,41 @@ These map to the [tool families](../reference/mcp-reference.md) Eshu exposes.
 
 | Shape | Use it when | Endpoint |
 | --- | --- | --- |
-| Local service over stdio | You are using one workspace-local Eshu service. | `eshu mcp start --workspace-root <repo>` |
-| Local service over HTTP | You need a local URL backed by the same workspace owner. | `eshu mcp start --workspace-root <repo> --transport http --host 127.0.0.1 --port 8081` |
-| Docker Compose HTTP service | You want the full local API and MCP stack. | `http://localhost:8081/sse` on embedded `0.2.18` (`POST /mcp` on standalone `eshu-mcp` `v0.3.0`) |
-| Deployed HTTP service | You want assistants to query shared indexed state. | Deployed `mcp-server` runtime |
+| Docker Compose HTTP service (recommended locally) | You want the supported local API, MCP, Postgres, and Neo4j stack. | `http://localhost:8081/mcp` on default `compose/docker-compose.yaml` (`eshu-mcp` `v0.3.0`), or `http://localhost:8081/sse` on source-build `compose/docker-compose.neo4j.yml` (embedded `0.2.18`) |
+| Deployed HTTP service | You want assistants to query shared indexed state. | Deployed `mcp-server` runtime (`POST /mcp`) |
+| Local service over stdio (unvalidated) | You are explicitly testing the unvalidated embedded NornicDB workspace owner. Use Docker Compose for routine local development instead. | `eshu mcp start --workspace-root <repo>` |
+| Local service over HTTP (unvalidated owner) | You are testing a local HTTP URL backed by a Neo4j-configured workspace owner or running `eshu mcp start --transport http --core-base-url http://127.0.0.1:8080`. | `eshu mcp start --workspace-root <repo> --transport http --host 127.0.0.1 --port 8081` |
 
-## Local service
+## Compose service (recommended locally)
 
-Local service mode runs embedded PostgreSQL 18.6.1 inside the workspace owner.
+From an [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout, start
+the default pre-built Neo4j stack (binds host ports to `127.0.0.1` by default,
+no `eshu` checkout or source build needed; set your host repository directory
+per the [eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)):
+
+```bash
+export ESHU_API_KEY="$(openssl rand -hex 24)"  # shared key for the API and MCP
+docker compose -f compose/docker-compose.yaml up -d
+```
+
+To build containers from a local `eshu` checkout while developing Eshu,
+configure your `eshu` checkout path per the
+[eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
+and run `docker compose -f compose/docker-compose.neo4j.yml up -d --build`.
+
+The Compose API listens on `http://localhost:8080` by default. The Compose MCP
+service listens on `http://localhost:8081` by default. Point MCP clients at the
+MCP service, not the API service. The local stack is for development only; see
+[First successful run](../getting-started/first-successful-run.md#run-with-local-compose).
+
+## Local service (unvalidated embedded NornicDB)
+
+!!! warning "Embedded local mode is not currently validated"
+    Workspace-local service mode (`eshu mcp start --workspace-root`) runs
+    embedded PostgreSQL 18.6.1 and embedded NornicDB, which is not currently
+    validated. Use the Docker Compose service above for local development until
+    an embedded graph backend is qualified.
+
 If an existing workspace still has a PostgreSQL 16 data directory from an
 earlier build, startup fails closed and prints manual reset instructions.
 
@@ -57,7 +86,8 @@ earlier build, startup fails closed and prints manual reset instructions.
 eshu mcp start --workspace-root /path/to/repo
 ```
 
-For an HTTP endpoint backed by the same local owner:
+For an HTTP endpoint backed by the same local owner (requires a Neo4j-backed
+session):
 
 ```bash
 eshu mcp start --workspace-root /path/to/repo --transport http --host 127.0.0.1 --port 8081
@@ -66,37 +96,19 @@ eshu mcp start --workspace-root /path/to/repo --transport http --host 127.0.0.1 
 See [Local MCP](../run-locally/mcp-local.md) for local owner and Compose
 details.
 
-## Compose service
-
-From an [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout cloned
-next to [eshu](https://github.com/eshu-hq/eshu) (or with the `eshu` checkout
-path set in `.env` per the
-[eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)):
-
-```bash
-export ESHU_API_KEY="$(openssl rand -hex 24)"  # shared key for the API and MCP
-docker compose -f compose/docker-compose.yaml up -d --build
-```
-
-The Compose API listens on `http://localhost:8080` by default. The Compose MCP
-service listens on `http://localhost:8081` by default. Point MCP clients at the
-MCP service, not the API service. The local stack is for development only; see
-[First successful run](../getting-started/first-successful-run.md#run-with-local-compose).
-
 ## Copy-paste client configs
 
-These configs connect to the local Compose MCP service (embedded
-`eshu-mcp` `0.2.18` from `eshu/Dockerfile`) over HTTP+SSE at
-`http://localhost:8081/sse`, sending `ESHU_API_KEY` as a bearer token.
-Streamable HTTP (`POST /mcp`) ships in standalone `eshu-mcp` `v0.3.0`
-(`ghcr.io/eshu-hq/eshu-mcp:0.3.0`). For a deployed service, swap in its URL
-and a personal token (`ESHU_MCP_TOKEN`);
-see [MCP Client Authentication](../operate/mcp-client-auth.md).
+These configs connect to the default local Compose MCP service
+(`compose/docker-compose.yaml`, running `ghcr.io/eshu-hq/eshu-mcp:0.3.0`) over
+Streamable HTTP at `http://localhost:8081/mcp`, sending `ESHU_API_KEY` as a
+bearer token. For a deployed service, swap in its URL and a personal token
+(`ESHU_MCP_TOKEN`); see
+[MCP Client Authentication](../operate/mcp-client-auth.md).
 
 **Claude Code**
 
 ```bash
-claude mcp add --transport sse eshu http://localhost:8081/sse \
+claude mcp add --transport http eshu http://localhost:8081/mcp \
   --header "Authorization: Bearer $ESHU_API_KEY"
 ```
 
@@ -106,7 +118,7 @@ claude mcp add --transport sse eshu http://localhost:8081/sse \
 {
   "mcpServers": {
     "eshu": {
-      "url": "http://localhost:8081/sse",
+      "url": "http://localhost:8081/mcp",
       "headers": { "Authorization": "Bearer ${env:ESHU_API_KEY}" }
     }
   }
@@ -122,39 +134,53 @@ claude mcp add --transport sse eshu http://localhost:8081/sse \
   ],
   "servers": {
     "eshu": {
-      "type": "sse",
-      "url": "http://localhost:8081/sse",
+      "type": "http",
+      "url": "http://localhost:8081/mcp",
       "headers": { "Authorization": "Bearer ${input:eshu-api-key}" }
     }
   }
 }
 ```
 
-**Antigravity** (`mcp_config.json`, opened from the MCP servers panel's raw
-config view)
-
-Antigravity supports Streamable HTTP (`/mcp`), not the legacy HTTP+SSE `/sse`
-endpoint that the embedded `0.2.18` `eshu-mcp` serves. Bridge it over stdio with
-`mcp-remote` (set `ESHU_MCP_TOKEN` in the environment the client launches from):
+**Antigravity** (`~/.gemini/antigravity/mcp_config.json`, opened from the MCP
+servers panel's raw config view)
 
 ```json
 {
   "mcpServers": {
     "eshu": {
-      "command": "npx",
-      "args": ["-y", "mcp-remote", "http://localhost:8081/sse", "--header", "Authorization: Bearer ${ESHU_MCP_TOKEN}"]
+      "serverUrl": "http://localhost:8081/mcp",
+      "headers": { "Authorization": "Bearer ${env:ESHU_API_KEY}" }
     }
   }
 }
 ```
 
-Once you run standalone `eshu-mcp` `v0.3.0` (or another Streamable HTTP `/mcp`
-endpoint), standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli)
-`v0.2.3+` generates the native Antigravity config
+Standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) `v0.2.3+`
+generates the native Antigravity config
 (`~/.gemini/antigravity/mcp_config.json` with
 `"serverUrl": "http://localhost:8081/mcp"`) via
-`eshu mcp setup --platform antigravity --hosted` (alias `agy`). For the embedded
-`0.2.18` Compose stack on `/sse`, use the `mcp-remote` bridge block above.
+`eshu mcp setup --platform antigravity --hosted` (alias `agy`).
+
+> **Using the source-build Compose stack (`compose/docker-compose.neo4j.yml`)?**
+> `eshu/Dockerfile` currently embeds `eshu-mcp` `0.2.18`, which serves legacy
+> HTTP+SSE at `http://localhost:8081/sse` (`GET /sse` + `POST /mcp/message`)
+> with 180 tools and the 2-tool router (`find_tool`, `call_tool`). For that
+> stack, switch `--transport http` / `"type": "http"` to `sse` and `/mcp` to
+> `/sse` in Claude Code, Cursor, and VS Code; for Antigravity (which does not
+> support `/sse`), bridge it over stdio with `mcp-remote`:
+>
+> ```json
+> {
+>   "mcpServers": {
+>     "eshu": {
+>       "command": "npx",
+>       "args": ["-y", "mcp-remote", "http://localhost:8081/sse", "--header", "Authorization: Bearer ${ESHU_MCP_TOKEN}"]
+>     }
+>   }
+> }
+> ```
+
 Restart or reload the client after you change its config, then ask it to list
 the indexed repositories.
 
@@ -194,16 +220,17 @@ shell history when possible. Set `ESHU_MCP_URL` to the deployed `mcp-server`
 URL and `ESHU_MCP_TOKEN` to the token issued for that endpoint.
 
 With standalone `eshu-cli` `v0.2.3+`, `eshu mcp setup --hosted --platform <client>`
-defaults to Streamable HTTP at `http://localhost:8081/mcp` (override with
+defaults to Streamable HTTP at `http://localhost:8081/mcp` (matching the
+default pre-built `compose/docker-compose.yaml` stack; override with
 `--service-url` for a remote deployment), detects whether your deployment uses
 per-user tokens or SSO, and prints the matching env-var-reference snippet for
 Claude Code, Cursor, VS Code, Codex, Antigravity (`antigravity` or `agy`), or a
 generic client — never a raw secret, and never one interpolated into a CLI
-argument. Use the inline HTTP+SSE snippets above when connecting to the local
-Compose stack's embedded `eshu-mcp` `0.2.18` (`/sse`), and see
-[MCP Client Authentication](../operate/mcp-client-auth.md) for the full posture
-model and per-client shapes. The manual commands below remain for clients or
-scripts that call `claude mcp add` / `codex mcp add` directly.
+argument. Use the `/sse` note above only when connecting to the source-build
+`compose/docker-compose.neo4j.yml` stack's embedded `eshu-mcp` `0.2.18`, and
+see [MCP Client Authentication](../operate/mcp-client-auth.md) for the full
+posture model and per-client shapes. The manual commands below remain for
+clients or scripts that call `claude mcp add` / `codex mcp add` directly.
 
 > **Note:** HTTP transport requires configured credentials. All MCP HTTP
 > transport routes (`initialize`, `tools/list`, `ping`, and `GET /sse`) use the

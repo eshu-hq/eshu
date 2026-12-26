@@ -44,8 +44,8 @@ hold for this demo without exception. In particular:
 
 `compose_replatforming_plan` requires the `local_authoritative` profile or
 higher; lower profiles return `501 unsupported_capability` (see
-`specs/capability-matrix/replatforming.v1.yaml`). Both the local-binaries path
-and Docker Compose provide `local_authoritative`.
+`specs/capability-matrix/replatforming.v1.yaml`). Docker Compose with Neo4j
+provides `production`/`local_authoritative` readiness for local work.
 
 | Demo input | Runnable offline? | What it needs |
 | --- | --- | --- |
@@ -63,36 +63,32 @@ retired with the #8852 in-tree collector removal: the
 scan tightly for a demo — a single region and a handful of services keeps the
 run fast.
 
-## Step 1 — Bring up a local `local_authoritative` stack
+## Step 1 — Bring up a local Docker Compose stack (Neo4j)
 
-Docker Compose is the simplest path for this demo because it serves the HTTP API
-on `localhost:8080` and MCP on `localhost:8081` out of the box. Set an API key up
-front so you can authenticate the read calls in Step 5 (Compose enables auth and
-auto-generates a key otherwise):
+Docker Compose from [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) is
+the supported local path for this demo: it runs Neo4j, Postgres, the HTTP API
+on `localhost:8080`, and MCP on `localhost:8081` out of the box. Set an API key
+up front so you can authenticate the read calls in Step 5 (Compose enables auth
+and auto-generates a key otherwise):
 
 ```bash
-git clone https://github.com/eshu-hq/eshu.git
-cd eshu
+git clone https://github.com/eshu-hq/eshu-deploy.git
+cd eshu-deploy
 
 export ESHU_API_KEY="demo-api-key"   # used as the API bearer token below
-docker compose up --build
+docker compose -f compose/docker-compose.yaml up -d
 ```
 
-The local-binaries path is good for fast iteration, but note that
-`eshu graph start` does **not** start the HTTP API — its read surface is MCP
-(`eshu mcp start`). If you take this path, drive Step 5 through the MCP tool
-rather than the `curl` API call, or run `eshu-api` separately:
+To build containers from a local `eshu` checkout instead of pulling published
+images, configure your `eshu` checkout path per the
+[eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
+and run `docker compose -f compose/docker-compose.neo4j.yml up -d --build`.
 
-```bash
-./scripts/install-local-binaries.sh
-export PATH="$(go env GOPATH)/bin:$PATH"
-
-eshu graph start --workspace-root "$PWD"   # graph + ingester + reducer + MCP, no HTTP API
-```
-
-See [Local Binaries](../run-locally/local-binaries.md) (including
-[What still needs an API](../run-locally/local-binaries.md#what-still-needs-an-api))
-and [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) for details.
+Embedded local binary mode (`eshu graph start`) relies on embedded NornicDB,
+which is not currently validated, and does not start the HTTP API; use Docker
+Compose above for this demo. See
+[Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
+and [Local Binaries](../run-locally/local-binaries.md) for details.
 
 ## Step 2 — Ingest Terraform state and config
 

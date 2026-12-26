@@ -80,9 +80,9 @@ an AuraDB instance.
 eshu neo4j setup
 ```
 
-An unset `ESHU_GRAPH_BACKEND` selects the embedded NornicDB runtime for the CLI
-processes. The supported canonical graph backend for deployed services is
-Neo4j.
+An unset `ESHU_GRAPH_BACKEND` falls back to the unvalidated embedded NornicDB
+runtime in local binary processes. Neo4j is the only validated canonical graph
+backend, used by both deployed services and local Docker Compose.
 
 ## `eshu config`
 

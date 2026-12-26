@@ -93,20 +93,25 @@ The main ownership rules are:
   graph and relational state directly from Neo4j and Postgres.
 - The MCP server (`eshu-mcp-server`, from the `eshu-mcp` repository) serves
   the read-only MCP tool catalog (219 tools in the verified core catalog; the
-  embedded `eshu-mcp` `0.2.18` in `eshu/Dockerfile` ships 180 tools with the
-  2-tool router over HTTP+SSE (`GET /sse` + `POST /mcp/message`), while shipped
-  standalone `eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`) expands to
-  228 tools — 224 under its opt-in `production` query profile — over
-  Streamable HTTP (`POST /mcp`) with a 3-tool router that adds
-  `batch_call_tools`) and
+  shipped standalone `eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`,
+  used by both Helm and the default `eshu-deploy` Compose stack
+  `compose/docker-compose.yaml`) expands to 228 tools — 224 under its opt-in
+  `production` query profile — over Streamable HTTP (`POST /mcp`) with a
+  3-tool router that adds `batch_call_tools`, while the embedded `eshu-mcp`
+  `0.2.18` in `eshu/Dockerfile` used by source-build
+  `compose/docker-compose.neo4j.yml` ships 180 tools with the 2-tool router
+  over HTTP+SSE (`GET /sse` + `POST /mcp/message`)) and
   turns each tool call into an HTTP request to `eshu-api`. It holds no
   database connection of its own.
 - Normal CLI read commands call `eshu-api`. Local launcher and admin commands
   may own embedded services or Compose-backed stores.
 
-On a laptop, `eshu mcp start` runs the same shape at workspace scale: the local
-supervisor starts a per-session read API over the workspace's embedded
-PostgreSQL 18.6.1 and NornicDB stores and points `eshu-mcp-server` at it.
+For local development, run the Docker Compose stack with Neo4j
+(`compose/docker-compose.yaml` for pre-built images, or
+`compose/docker-compose.neo4j.yml` to build from a local `eshu` checkout). The
+single-process embedded NornicDB supervisor (`eshu graph start` /
+workspace-local `eshu mcp start`) still exists in code but is not currently
+validated until NornicDB or another embedded graph backend is qualified.
 
 ## See what runs where
 
@@ -117,9 +122,9 @@ names in [eshu-deploy](https://github.com/eshu-hq/eshu-deploy).
 
 | Runtime | Binary | Image | Source repository | Helm values key | Compose service |
 | --- | --- | --- | --- | --- | --- |
-| HTTP API | `eshu-api` | `ghcr.io/eshu-hq/eshu-api` on Helm; the core image on Compose | `eshu-api` | `extractedApi` | `eshu` |
+| HTTP API | `eshu-api` | `ghcr.io/eshu-hq/eshu-api` on Helm and default Compose (`compose/docker-compose.yaml`); built from `eshu/Dockerfile` on source-build `compose/docker-compose.neo4j.yml` | `eshu-api` | `extractedApi` | `eshu` |
 | Headless core lifecycle (admin bootstrap, sign-in session refresh, probes) | `eshu-core-api` | core image | `eshu` | `api` (`headless: true`) | `core-api` |
-| MCP server | `eshu-mcp-server` | core image copies the binary from the pinned `ghcr.io/eshu-hq/eshu-mcp` image (`0.2.18`) | `eshu-mcp` | `mcpServer` | `mcp-server` |
+| MCP server | `eshu-mcp-server` | `ghcr.io/eshu-hq/eshu-mcp:0.3.0` on Helm and default Compose (`compose/docker-compose.yaml`); `eshu/Dockerfile` copies `0.2.18` for source-build `compose/docker-compose.neo4j.yml` | `eshu-mcp` | `mcpServer` | `mcp-server` |
 | Git intake and parsing | `eshu-ingester` | core image | `eshu` (the `eshu-ingester` repository is an early skeleton) | `ingester` | `ingester` |
 | Projector | `eshu-projector` | core image | `eshu` | see [Service Runtimes](deployment/service-runtimes.md) | `projector` |
 | Reducer (resolution engine) | `eshu-reducer` | core image | `eshu` | `resolutionEngine` | `resolution-engine` |
@@ -274,10 +279,13 @@ Query handlers depend on capability ports rather than database drivers.
 `GraphQuery` serves read-only traversal, `ContentStore` serves relational reads,
 and graph writes use the backend-neutral Cypher storage layer.
 
-**Neo4j** is the only supported graph backend for deployments, and the one
-correctness proofs and performance budgets run against. **NornicDB** is a local
-and embedded development store (for example via `eshu graph start`, and the
-default local Compose stack) and is not supported for deployment.
+**Neo4j** is the only validated graph backend for both deployments and local
+Docker Compose development (`compose/docker-compose.yaml` and
+`compose/docker-compose.neo4j.yml`), and the one correctness proofs and
+performance budgets run against. **NornicDB** (embedded via `eshu graph start`)
+is not currently validated and is not supported for deployment; use Docker
+Compose with Neo4j for local development until NornicDB or another embedded
+graph backend is qualified.
 
 `ESHU_GRAPH_BACKEND` selects the active adapter (`neo4j` or `nornicdb`; an empty
 value falls back to the local default, and an invalid value fails startup).

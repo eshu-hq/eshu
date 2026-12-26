@@ -11,8 +11,9 @@ landing: false
 # Console First Five Minutes
 
 This guide takes an operator from `docker compose up` to a logged-in Console
-dashboard with a real identity provider connected. Plan on about half an hour
-the first time, most of it the first image build. It is the Console/SSO
+dashboard with a real identity provider connected. With the default pre-built
+images it takes about 5 to 10 minutes after image pull (longer if you build
+from source with `compose/docker-compose.neo4j.yml`). It is the Console/SSO
 companion to
 [First Successful Run](first-successful-run.md), which covers the CLI and MCP
 indexing path instead.
@@ -35,18 +36,20 @@ demo fixtures, not a real workspace:
 ![Eshu Console home page in demo mode, with a Prospect demo banner reading Demo fixtures only; no real workspace or customer data is being queried, a What do you want to know? search box, audience filters, and suggested questions](../assets/console-home.png)
 
 !!! warning "Local development only"
-    This guide uses the default local Compose stack. It publishes ports on all
-    interfaces, uses placeholder passwords, and ships a fixed, publicly known
-    all-zero `ESHU_AUTH_SECRET_ENC_KEY`. Never use it in production. For a
-    shared service, use the
+    This guide uses the default local Compose stack (`compose/docker-compose.yaml`).
+    It binds host ports to `127.0.0.1` by default, uses placeholder passwords,
+    and ships a fixed, publicly known all-zero `ESHU_AUTH_SECRET_ENC_KEY`.
+    Never use it in production. For a shared service, use the
     [Helm quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md).
 
 ## Prerequisites
 
 - Docker with Compose v2.
-- Local checkouts of [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) (for
-  the Compose files under `compose/`) and [eshu](https://github.com/eshu-hq/eshu)
-  (for the `Dockerfile` the images build from, `apps/console`, and the CLI).
+- A local checkout of [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)
+  (for the Compose files under `compose/`), plus a local checkout of
+  [eshu](https://github.com/eshu-hq/eshu) for `apps/console` (and optionally
+  the CLI or building backend images from source with
+  `compose/docker-compose.neo4j.yml`).
 - Node.js and npm (CI pins Node 22 for this workspace — see
   `.github/workflows/frontend.yml`).
 - Optionally, a Go toolchain matching `go/go.mod` if you want to retrieve the
@@ -55,25 +58,30 @@ demo fixtures, not a real workspace:
 
 ## Step 1: Start the stack
 
-From your [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout
-(cloned next to your `eshu` checkout, or with the `eshu` repo path configured
-in `.env` per the
-[eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)),
-point Compose at the stack file once, then start it:
+From your [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout, point
+Compose at the default pre-built stack file once, then start it:
 
 ```bash
 export COMPOSE_FILE=compose/docker-compose.yaml   # lets the bare commands below find the stack
-docker compose up --build
+docker compose up
 ```
+
+To build backend containers from your local `eshu` checkout instead, point
+Compose at your `eshu` checkout per the
+[eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md),
+set `COMPOSE_FILE=compose/docker-compose.neo4j.yml`, and run
+`docker compose up --build`.
 
 Keep `COMPOSE_FILE` exported in every terminal where you run `docker compose`
 for this guide.
 
 This starts the local Compose stack described in
-[Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md): Postgres, a graph store (the default stack runs a local development store; Neo4j is the only supported deployed backend, see [Architecture](../architecture.md)), schema
-migration, workspace setup, bootstrap indexing, the HTTP API on
-`http://localhost:8080`, the MCP service on `http://localhost:8081`, the
-ingester, and the reducer. Leave this terminal running.
+[Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md):
+Postgres, Neo4j (the supported canonical graph backend, see
+[Architecture](../architecture.md)), schema migration, workspace setup,
+bootstrap indexing, the HTTP API on `http://localhost:8080`, the MCP service
+on `http://localhost:8081`, the ingester, the reducer, and the projector. Leave
+this terminal running.
 
 ## Step 2: Start the Console
 
@@ -283,7 +291,7 @@ stack:
 ```bash
 export ESHU_ADMIN_USERNAME="you"
 export ESHU_ADMIN_PASSWORD="a-password-you-choose"
-docker compose up --build
+docker compose up
 ```
 
 No data-encryption key is required for this path: the password is hashed, not

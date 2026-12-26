@@ -22,10 +22,10 @@ behavior documented below.
 | Need | Topology | Start here |
 | --- | --- | --- |
 | Try Eshu in minutes with zero credentials | Synthetic local demo | [Demo Mode](../getting-started/demo-mode.md) |
-| Index a repo on your laptop with stdio MCP | Local CLI + embedded graph | [Run Locally](../run-locally/index.md) |
-| Run the full API + MCP + Postgres + graph stack locally | Docker Compose (`eshu-deploy`) | [Docker Compose Guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) |
+| Run the full API + MCP + Postgres + Neo4j stack locally (evaluation and local dev) | Docker Compose (`eshu-deploy`) | [Docker Compose Guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) |
 | Deploy a shared team service on Kubernetes | Helm chart (`eshu-deploy`) + external Postgres & Neo4j | [Helm Quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md) |
 | Deploy on AWS EKS | EKS blueprints (`eshu-deploy`) | [Deploy to EKS](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/eks/index.md) |
+| Experimental embedded local binary mode (unvalidated NornicDB) | Local CLI + embedded graph (not currently validated) | [Run Locally](../run-locally/index.md) |
 
 See [Deployment Topology Flow](../concepts/flows/deployment-topology.md) for a
 visual diagram of every service, store, and ingress path.
