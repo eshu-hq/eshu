@@ -224,14 +224,14 @@ fresh answer; indexing may still be catching up. See
 
 The protocol AI assistants such as Claude, Cursor, VS Code, Codex, and
 Antigravity use to call outside tools. Eshu's verified core MCP catalog defines
-219 read-only tools (shipped standalone `eshu-mcp` `v0.3.0`
-(`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm and the default `eshu-deploy`
-Compose stack) expands to 228 tools — all 228 advertised by default, or 224
-when its opt-in `production` query profile is enabled — over Streamable HTTP
-(`POST /mcp`) with a 3-tool router, while the embedded `eshu-mcp` `0.2.18` in
-`eshu/Dockerfile` used by source-build `compose/docker-compose.neo4j.yml` ships
-180 tools over HTTP+SSE (`GET /sse` + `POST /mcp/message`) with a 2-tool
-router). See [Connect MCP](mcp/index.md).
+219 read-only tools; shipped `eshu-mcp` `v0.3.0`
+(`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm, default `eshu-deploy` Compose,
+and embedded in `eshu/Dockerfile` for source-build
+`compose/docker-compose.neo4j.yml`) expands to 228 tools — all 228 advertised
+by default, or 224 when its opt-in `production` query profile is enabled — over
+Streamable HTTP (`POST /mcp`) and legacy HTTP+SSE (`GET /sse` +
+`POST /mcp/message`) with a 3-tool router (`find_tool`, `call_tool`,
+`batch_call_tools`). See [Connect MCP](mcp/index.md).
 
 ### Neo4j
 
@@ -256,9 +256,9 @@ question says so instead of returning a weaker answer.
 ### Router surface
 
 An MCP setting (`ESHU_MCP_TOOL_SURFACE=router`) that shows your assistant the
-router tools (`find_tool` and `call_tool` in embedded `0.2.18` and core's env
-registry; standalone `eshu-mcp` `v0.3.0` adds `batch_call_tools` as a third
-router tool)
+router tools (`find_tool`, `call_tool`, and `batch_call_tools` in `eshu-mcp`
+`v0.3.0`; core's env registry and the `ESHU_MCP_REF=v0.2.18` local-installer
+pin describe the 2-tool `find_tool`/`call_tool` baseline)
 instead of the full list, so the tool list takes less of the assistant's
 context. The default surface is `full`.
 

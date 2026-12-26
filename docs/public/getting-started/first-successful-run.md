@@ -194,12 +194,11 @@ Follow only the instruction for the path you chose:
 - **Local Compose**: Generate a snippet with
   `eshu mcp setup --hosted --platform <client> --auth shared-key`, or copy a
   ready-made config from [Connect MCP](../mcp/index.md#copy-paste-client-configs),
-  and restart the client with `ESHU_API_KEY` set. The default Compose stack
-  (`compose/docker-compose.yaml`) serves Streamable HTTP at
-  `http://localhost:8081/mcp` (`eshu-mcp:0.3.0`); the source-build stack
-  (`compose/docker-compose.neo4j.yml`) serves legacy HTTP+SSE at
-  `http://localhost:8081/sse` (`eshu-mcp` `0.2.18`, requiring `mcp-remote` for
-  Antigravity).
+  and restart the client with `ESHU_API_KEY` set. Both Compose stacks
+  (`compose/docker-compose.yaml` and source-build
+  `compose/docker-compose.neo4j.yml`) run `eshu-mcp:0.3.0` and serve Streamable
+  HTTP at `http://localhost:8081/mcp` (with legacy HTTP+SSE at
+  `http://localhost:8081/sse` also available for older clients).
 - **Local binaries**: Keep the client configuration generated in the
   local-binary steps above. Do not use an HTTP setup command for the local
   stdio owner.
