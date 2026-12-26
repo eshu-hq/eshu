@@ -55,9 +55,9 @@ func parseFile(
 		// Decode once and share the result between the base HelmValue
 		// extraction and the Grafana observability extraction below — both
 		// previously called DecodeDocuments independently on this same
-		// source (issue #4847). A decode error or empty document set is
-		// treated as "nothing to extract" by both extractors, matching the
-		// prior per-call swallow-and-return-nil/no-op behavior.
+		// source (issue #4847). Those two extractors keep their prior
+		// best-effort behavior on empty/undecodable override files, while base
+		// values.yaml fails closed below via parseHelmValueDefinitions.
 		documents, _ := DecodeDocuments(string(source))
 		if item := parseHelmValues(path, documents); item != nil {
 			shared.AppendBucket(payload, "helm_values", item)
@@ -75,7 +75,11 @@ func parseFile(
 		// HelmValueDefinition nodes from environment overrides (values-prod.yaml)
 		// would let a template usage resolve to an override instead of the base.
 		if isHelmBaseValuesFile(filename) {
-			for _, row := range parseHelmValueDefinitions(source) {
+			definitions, err := parseHelmValueDefinitions(source)
+			if err != nil {
+				return nil, fmt.Errorf("parse helm value definitions %q: %w", path, err)
+			}
+			for _, row := range definitions {
 				shared.AppendBucket(payload, "helm_value_definitions", row)
 			}
 			shared.SortNamedBucket(payload, "helm_value_definitions")

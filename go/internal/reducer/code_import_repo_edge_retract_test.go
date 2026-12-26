@@ -6,6 +6,7 @@ package reducer
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -494,5 +495,48 @@ func TestCodeImportRepoEdgeHandlerWrapsLoaderAndCorrelationErrors(t *testing.T) 
 				t.Fatalf("Handle() error = %v, want wrapped %v", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestCodeImportRepoEdgeHandlerReportsMalformedManifestRefreshFiles(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	loader := &stubManifestOwnerLoader{
+		stubCodeImportFactLoader: stubCodeImportFactLoader{
+			fileFacts: []facts.Envelope{
+				{
+					FactID:        "file:malformed",
+					FactKind:      factload.FactKindFile,
+					ScopeID:       "git:repo-app",
+					GenerationID:  "gen-1",
+					ObservedAt:    observedAt,
+					StableFactKey: "file:malformed",
+					Payload: map[string]any{
+						"repo_id":          "repo-app",
+						"relative_path":    "package.json",
+						"parsed_file_data": "not-an-object",
+					},
+				},
+			},
+		},
+	}
+	handler := CodeImportRepoEdgeHandler{
+		FactLoader:                 loader,
+		ManifestOwnerLoader:        loader,
+		RepoDependencyIntentWriter: &recordingRepoDependencyIntentWriter{},
+		Now:                        func() time.Time { return observedAt },
+	}
+	res, err := handler.Handle(context.Background(), reducercontract.Intent{
+		IntentID:     "intent-malformed",
+		ScopeID:      "git:repo-app",
+		GenerationID: "gen-1",
+		Domain:       DomainCodeImportRepoEdge,
+	})
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if !strings.Contains(res.EvidenceSummary, "manifest_refresh_skipped_malformed_file=1") {
+		t.Fatalf("EvidenceSummary = %q, want manifest_refresh_skipped_malformed_file=1", res.EvidenceSummary)
 	}
 }

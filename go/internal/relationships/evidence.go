@@ -38,13 +38,14 @@ func DiscoverEvidence(envelopes []facts.Envelope, catalog []CatalogEntry) []Evid
 // DiscoveryStats aggregates DiscoverEvidenceWithStats outcomes that are not
 // representable as an EvidenceFact row -- the Flux cross-repo URL resolution
 // tally (issue #5483 C2), the ApplicationSet template-source tally (issue
-// #7767), and the Crossplane package resolution tally (issue #12641). It is additive so future extractors can
-// grow their own tally without widening DiscoverEvidence's signature for
-// every caller.
+// #7767), the Crossplane package resolution tally (issue #12641), and Packer
+// template parse errors. It is additive so future extractors can grow their own
+// tally without widening DiscoverEvidence's signature for every caller.
 type DiscoveryStats struct {
 	FluxCrossRepoURLResolution   FluxCrossRepoURLResolutionStats
 	ApplicationSetTemplateSource ApplicationSetTemplateSourceStats
 	CrossplanePackageResolution  CrossplanePackageResolutionStats
+	PackerParseErrors            PackerParseErrorStats
 }
 
 // DiscoverEvidenceWithStats is DiscoverEvidence plus the DiscoveryStats tally
@@ -182,7 +183,7 @@ func discoverFromEnvelopeWithIndex(
 	switch {
 	case isPackerArtifact(artifactType, filePath, parsedFileData, content):
 		evidence = append(evidence, discoverPackerEvidence(
-			sourceRepoID, filePath, content, parsedFileData, matcher, seen,
+			sourceRepoID, filePath, content, parsedFileData, matcher, seen, stats,
 		)...)
 	case isTerraformArtifact(artifactType, filePath):
 		evidence = append(evidence, discoverTerraformEvidence(

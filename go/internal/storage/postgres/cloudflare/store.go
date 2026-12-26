@@ -266,7 +266,10 @@ func (s *OriginCandidateStore) loadOriginCandidatesUncached(ctx context.Context,
 		return out
 	}
 
-	albIDs, sgIDs := extractMatchedLBKeysAndSGs(endpoints)
+	albIDs, sgIDs, err := extractMatchedLBKeysAndSGs(endpoints)
+	if err != nil {
+		return OriginCandidateSet{}, err
+	}
 	if len(albIDs) == 0 && len(sgIDs) == 0 {
 		return snapshot(), nil
 	}
@@ -289,7 +292,10 @@ func (s *OriginCandidateStore) loadOriginCandidatesUncached(ctx context.Context,
 	}
 	facts = append(facts, attached...)
 
-	listenerIDs := extractMatchedListenerARNs(attached)
+	listenerIDs, err := extractMatchedListenerARNs(attached)
+	if err != nil {
+		return OriginCandidateSet{}, err
+	}
 	if len(listenerIDs) == 0 {
 		return snapshot(), nil
 	}
@@ -363,7 +369,7 @@ type awsResourceKeyPayload struct {
 	Attributes   awsLBAttributes `json:"attributes"`
 }
 
-func extractMatchedLBKeysAndSGs(facts []OriginCandidateFact) (albIDs, sgIDs []string) {
+func extractMatchedLBKeysAndSGs(facts []OriginCandidateFact) (albIDs, sgIDs []string, err error) {
 	albIDs = make([]string, 0)
 	sgIDs = make([]string, 0)
 	albSeen := make(map[string]struct{})
@@ -375,7 +381,7 @@ func extractMatchedLBKeysAndSGs(facts []OriginCandidateFact) (albIDs, sgIDs []st
 		}
 		var doc awsResourceKeyPayload
 		if err := json.Unmarshal([]byte(f.Payload), &doc); err != nil {
-			continue
+			return nil, nil, fmt.Errorf("decode cloudflare origin aws_resource fact %q: %w", f.FactID, err)
 		}
 		switch doc.ResourceType {
 		case "aws_elbv2_load_balancer":
@@ -387,7 +393,7 @@ func extractMatchedLBKeysAndSGs(facts []OriginCandidateFact) (albIDs, sgIDs []st
 	}
 	slices.Sort(albIDs)
 	slices.Sort(sgIDs)
-	return albIDs, sgIDs
+	return albIDs, sgIDs, nil
 }
 
 func collectAttrSGs(dst *[]string, seen map[string]struct{}, attrs *awsLBAttributes) {
@@ -402,7 +408,7 @@ func collectAttrSGs(dst *[]string, seen map[string]struct{}, attrs *awsLBAttribu
 	}
 }
 
-func extractMatchedListenerARNs(facts []OriginCandidateFact) []string {
+func extractMatchedListenerARNs(facts []OriginCandidateFact) ([]string, error) {
 	listenerIDs := make([]string, 0)
 	seen := make(map[string]struct{})
 	for _, f := range facts {
@@ -410,13 +416,16 @@ func extractMatchedListenerARNs(facts []OriginCandidateFact) []string {
 			continue
 		}
 		var doc awsResourceKeyPayload
-		if err := json.Unmarshal([]byte(f.Payload), &doc); err != nil || doc.ResourceType != "aws_elbv2_listener" {
+		if err := json.Unmarshal([]byte(f.Payload), &doc); err != nil {
+			return nil, fmt.Errorf("decode cloudflare listener aws_resource fact %q: %w", f.FactID, err)
+		}
+		if doc.ResourceType != "aws_elbv2_listener" {
 			continue
 		}
 		addCleanUnique(&listenerIDs, seen, doc.ARN, doc.ResourceID)
 	}
 	slices.Sort(listenerIDs)
-	return listenerIDs
+	return listenerIDs, nil
 }
 
 func addCleanUnique(dst *[]string, seen map[string]struct{}, values ...string) {

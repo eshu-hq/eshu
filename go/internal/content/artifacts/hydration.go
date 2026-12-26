@@ -58,7 +58,7 @@ func planKustomizeResourceReads(files []File) map[string]struct{} {
 
 	reads := make(map[string]struct{})
 	for _, kustomizationPath := range kustomizationPaths {
-		for _, resource := range collectKustomizeResourceFiles(index, kustomizationPath) {
+		for _, resource := range collectKustomizeResourceFiles(index, kustomizationPath, nil) {
 			reads[resource.RelativePath] = struct{}{}
 		}
 	}

@@ -135,7 +135,11 @@ func (s *TrustedAdvisorStore) ListChecks(ctx context.Context, filter TrustedAdvi
 		); err != nil {
 			return nil, fmt.Errorf("scan cloud_trusted_advisor_checks_current row: %w", err)
 		}
-		r.Pillars = parseJSONStringSlice(pillarsRaw)
+		pillars, err := parseJSONStringSlice(pillarsRaw)
+		if err != nil {
+			return nil, fmt.Errorf("decode cloud_trusted_advisor_checks_current pillars for %s: %w", r.DedupKey, err)
+		}
+		r.Pillars = pillars
 		r.LastUpdatedAt = nullTimePtr(lastUpdated)
 		out = append(out, r)
 	}

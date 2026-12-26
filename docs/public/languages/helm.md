@@ -16,7 +16,8 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
 A Helm values file is decoded once. The decoded YAML documents feed both the
 base `helm_values` extraction (top-level keys, image repositories) and the
 Grafana/metric/log/trace observability extraction, rather than each re-parsing
-the file source.
+the file source. Malformed YAML in a base `values.yaml` fails closed with a
+wrapped YAML decode error rather than returning empty values silently.
 
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |

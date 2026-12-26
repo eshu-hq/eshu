@@ -194,6 +194,7 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 		manifestUpsertIntents []sharedintent.Row
 		manifestRefresh       []sharedintent.Row
 		manifestCounts        manifestdep.Counts
+		manifestRefreshCounts manifestdep.RefreshCounts
 	)
 	if h.ManifestOwnerLoader != nil {
 		manifestOwnerDecls, manifestErr := h.ManifestOwnerLoader.ListActiveInTreeManifestOwners(ctx)
@@ -211,7 +212,7 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 			Owners:        manifestOwners,
 		}
 		manifestUpsertIntents, manifestCounts = manifestdep.BuildRepoDependencyIntents(manifestInput)
-		manifestRefresh = manifestdep.BuildRepoEdgeRefreshIntents(manifestInput)
+		manifestRefresh, manifestRefreshCounts = manifestdep.BuildRepoEdgeRefreshIntents(manifestInput)
 	}
 
 	edgeInput := CodeImportRepoDependencyInput{
@@ -236,16 +237,16 @@ func (h CodeImportRepoEdgeHandler) Handle(ctx context.Context, intent reducercon
 	if len(refreshIntents) > 0 {
 		h.emitRefreshCounter(ctx, len(refreshIntents))
 	}
-	h.logCompleted(ctx, intent, counts, len(upsertIntents), manifestCounts, fileLoadMode, fileLoad, ownershipLoad, len(ownershipEnvelopes))
+	h.logCompleted(ctx, intent, counts, len(upsertIntents), manifestCounts, manifestRefreshCounts, fileLoadMode, fileLoad, ownershipLoad, len(ownershipEnvelopes))
 
 	intents := slices.Concat(upsertIntents, refreshIntents, manifestUpsertIntents, manifestRefresh)
 	if len(intents) == 0 {
-		return h.succeededResult(intent, counts, 0, manifestCounts, inputInvalidCount), nil
+		return h.succeededResult(intent, counts, 0, manifestCounts, manifestRefreshCounts, inputInvalidCount), nil
 	}
 	if err := h.RepoDependencyIntentWriter.UpsertIntents(ctx, intents); err != nil {
 		return reducercontract.Result{}, fmt.Errorf("upsert code import repo dependency intents: %w", err)
 	}
-	return h.succeededResult(intent, counts, len(upsertIntents), manifestCounts, inputInvalidCount), nil
+	return h.succeededResult(intent, counts, len(upsertIntents), manifestCounts, manifestRefreshCounts, inputInvalidCount), nil
 }
 
 func (h CodeImportRepoEdgeHandler) loadScopeFileFacts(
@@ -298,6 +299,7 @@ func (h CodeImportRepoEdgeHandler) succeededResult(
 	counts codeImportEdgeCounts,
 	written int,
 	manifestCounts manifestdep.Counts,
+	manifestRefreshCounts manifestdep.RefreshCounts,
 	inputInvalidCount int,
 ) reducercontract.Result {
 	return reducercontract.Result{
@@ -305,7 +307,7 @@ func (h CodeImportRepoEdgeHandler) succeededResult(
 		Domain:   DomainCodeImportRepoEdge,
 		Status:   ResultStatusSucceeded,
 		EvidenceSummary: fmt.Sprintf(
-			"code import edges considered=%d written=%d skipped_relative=%d skipped_unresolved=%d skipped_ambiguous=%d skipped_no_owner=%d skipped_self=%d skipped_malformed_file=%d manifest_considered=%d manifest_written=%d manifest_skipped_ambiguous=%d manifest_skipped_no_owner=%d manifest_skipped_self=%d",
+			"code import edges considered=%d written=%d skipped_relative=%d skipped_unresolved=%d skipped_ambiguous=%d skipped_no_owner=%d skipped_self=%d skipped_malformed_file=%d manifest_considered=%d manifest_written=%d manifest_skipped_ambiguous=%d manifest_skipped_no_owner=%d manifest_skipped_self=%d manifest_skipped_malformed_file=%d manifest_refresh_skipped_malformed_file=%d",
 			counts.considered,
 			written,
 			counts.skippedRelative,
@@ -319,6 +321,8 @@ func (h CodeImportRepoEdgeHandler) succeededResult(
 			manifestCounts.SkippedAmbiguous,
 			manifestCounts.SkippedNoOwner,
 			manifestCounts.SkippedSelf,
+			manifestCounts.SkippedMalformedFile,
+			manifestRefreshCounts.SkippedMalformedFile,
 		),
 		SubSignals: factdecode.InputInvalidSubSignals(inputInvalidCount),
 	}
@@ -378,6 +382,7 @@ func (h CodeImportRepoEdgeHandler) logCompleted(
 	counts codeImportEdgeCounts,
 	written int,
 	manifestCounts manifestdep.Counts,
+	manifestRefreshCounts manifestdep.RefreshCounts,
 	fileLoadMode string,
 	fileLoad time.Duration,
 	ownershipLoad time.Duration,
@@ -400,6 +405,8 @@ func (h CodeImportRepoEdgeHandler) logCompleted(
 		slog.Int("manifest_skipped_ambiguous", manifestCounts.SkippedAmbiguous),
 		slog.Int("manifest_skipped_no_owner", manifestCounts.SkippedNoOwner),
 		slog.Int("manifest_skipped_self", manifestCounts.SkippedSelf),
+		slog.Int("manifest_skipped_malformed_file", manifestCounts.SkippedMalformedFile),
+		slog.Int("manifest_refresh_skipped_malformed_file", manifestRefreshCounts.SkippedMalformedFile),
 		slog.String("file_load_mode", fileLoadMode),
 		slog.Duration("file_load", fileLoad),
 		slog.Duration("ownership_load", ownershipLoad),

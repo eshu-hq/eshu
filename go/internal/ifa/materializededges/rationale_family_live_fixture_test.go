@@ -135,14 +135,17 @@ func TestRationaleCassetteEnqueuesMaterializationHandler(t *testing.T) {
 	t.Parallel()
 	factsForGeneration := loadRationaleCassetteFacts(t)
 
-	stage := stage.ProjectWorkloadStage(factsForGeneration)
-	if got, want := stage.SourceRunPairs[ifa.RationaleFamilyRepoID], ifa.RationaleFamilySourceRunID; got != want {
+	stageResult, err := stage.ProjectWorkloadStage(factsForGeneration)
+	if err != nil {
+		t.Fatalf("ProjectWorkloadStage(factsForGeneration) error = %v", err)
+	}
+	if got, want := stageResult.SourceRunPairs[ifa.RationaleFamilyRepoID], ifa.RationaleFamilySourceRunID; got != want {
 		t.Fatalf("rationale repository source run = %q, want %q", got, want)
 	}
-	if len(stage.Intents) != 1 {
-		t.Fatalf("rationale cassette reducer intents = %d, want exactly 1", len(stage.Intents))
+	if len(stageResult.Intents) != 1 {
+		t.Fatalf("rationale cassette reducer intents = %d, want exactly 1", len(stageResult.Intents))
 	}
-	intent := stage.Intents[0]
+	intent := stageResult.Intents[0]
 	if intent.Domain != reducer.DomainRationaleMaterialization {
 		t.Fatalf("rationale cassette intent domain = %q, want %q", intent.Domain, reducer.DomainRationaleMaterialization)
 	}

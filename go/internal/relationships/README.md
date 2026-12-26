@@ -135,13 +135,11 @@ extractor keeps discovery sources separate from template deploy sources. If a
 template source is the repo its generator reads config from, it emits
 `EvidenceKindArgoCDApplicationSetTemplateSource` (control to deployed repo).
 
-Schema-driven Terraform extraction (`discoverTerraformSchemaEvidence`) uses
-`RegisterSchemaDrivenTerraformExtractors` to bootstrap extractors from
-packaged provider schemas at first call. Each schema-derived extractor runs
-`InferIdentityKeys` on the resource attributes to pick a stable candidate name
-key, then calls `matchCatalog` with confidence derived from whether a known
-identity key was found (`0.78`) or only the resource block name was available
-(`0.55`).
+Schema-driven Terraform extraction (`discoverTerraformSchemaEvidence`) bootstraps
+via `RegisterSchemaDrivenTerraformExtractors` on disk, falling back to
+`RegisterSchemaDrivenTerraformExtractorsFromFS(terraformschema.EmbeddedSchemasFS())`
+in container builds without a source tree. Each extractor picks a candidate via
+`InferIdentityKeys` (`0.78`) or resource name (`0.55`).
 
 `Resolve` groups `EvidenceFact` values into `Candidate` buckets by
 `(SourceEntityID, TargetEntityID, RelationshipType)`, applies rejection and
@@ -241,10 +239,11 @@ overridable place instead of scattered literals.
   synthesized from their template params are kept (`argocd_generator_config.go`)
 - `ResolvedRelationshipID(generationID, r)` — durable Postgres identity as a
   pure function of the unique-index identity, no ordinal input (#8299)
-- `RegisterSchemaDrivenTerraformExtractors(schemaDir)` — bootstrap schema-
-  driven Terraform resource extractors from a provider schema directory;
-  returns a `map[string]int` summarizing registered resource types per
-  provider (`terraform_schema.go:49`)
+- `RegisterSchemaDrivenTerraformExtractors(schemaDir)` /
+  `RegisterSchemaDrivenTerraformExtractorsFromFS(fsys)` — bootstrap schema-
+  driven Terraform extractors from disk or `EmbeddedSchemasFS()` (`terraform_schema.go`)
+- `PackerParseErrorStats` — tallies malformed Packer templates on
+  `DiscoveryStats.PackerParseErrors` (`packer_evidence.go`)
 - `DefaultConfidenceThreshold` — 0.75; minimum confidence to promote an
   inferred candidate to a resolved relationship (`resolver.go:12`)
 - `DefaultConfidenceRegistry` — the documented per-`EvidenceKind` confidence
@@ -299,19 +298,18 @@ overridable place instead of scattered literals.
   reads. The envelope's `Payload` map carries `artifact_type`, `relative_path`,
   `content`, `repo_id`, `parsed_file_data`, and provider-specific GCP
   relationship fields.
-- `internal/terraformschema` — `terraformschema.LoadProviderSchema`,
-  `terraformschema.InferIdentityKeys`, `terraformschema.ClassifyResourceCategory`;
-  consumed by `RegisterSchemaDrivenTerraformExtractors` and the Terraform
-  schema extractor path in `terraform_schema.go`.
+- `internal/terraformschema` — `LoadProviderSchema`,
+  `LoadProviderSchemaFromFS`, `EmbeddedSchemasFS`, `InferIdentityKeys`, and
+  `ClassifyResourceCategory` (`terraform_schema.go`).
 
 Reducer admission lives in `internal/reducer`. This package supplies evidence
 and resolved relationships; it never writes to the graph or queue directly.
 
 ## Telemetry
 
-This package does not emit its own metrics, spans, or structured logs.
-Extraction outcomes are surfaced by the reducer when admitted and by
-`internal/storage/postgres` when persisted as evidence rows.
+No custom metrics or spans; malformed Terraform schemas and Packer templates
+emit `slog.Warn` (Packer errors also tally in `DiscoveryStats.PackerParseErrors`).
+Extraction outcomes are surfaced by the reducer and `internal/storage/postgres`.
 
 ### Typed gcp_cloud_relationship decode (issue #4797, W2d)
 
@@ -388,10 +386,10 @@ matching.
   intentionally rejects alias matches embedded inside larger hyphenated slugs;
   add the full target slug as an alias when that longer value is legitimate.
 - `RegisterSchemaDrivenTerraformExtractors` is called lazily on first
-  `discoverTerraformSchemaEvidence` call. If the schema directory is missing
-  or empty, schema-driven extraction silently produces no evidence. Call the
-  function explicitly during process startup to surface schema loading errors
-  early.
+  `discoverTerraformSchemaEvidence` call; if the on-disk schema directory is
+  missing or empty, it falls back to `terraformschema.EmbeddedSchemasFS()`.
+  Malformed provider schemas emit `slog.Warn` instead of being silently
+  skipped.
 - ArgoCD ApplicationSet template evaluation (`argocd_template_params.go`)
   requires that generator config files exist in the same envelope batch passed
   to `DiscoverEvidence`. Template parameters not present in the content index

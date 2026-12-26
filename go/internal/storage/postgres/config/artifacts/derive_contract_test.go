@@ -4,9 +4,12 @@
 package artifacts
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"reflect"
+	"strings"
 	"testing"
 
 	contentartifacts "github.com/eshu-hq/eshu/go/internal/content/artifacts"
@@ -163,5 +166,36 @@ func TestDeriveCallsLoadConfigPathsWithTheGuardArguments(t *testing.T) {
 	}
 	if call.allowance != contentartifacts.AllowanceWholeWindow {
 		t.Fatalf("load allowance = %d, want contentartifacts.AllowanceWholeWindow (%d); %s", call.allowance, contentartifacts.AllowanceWholeWindow, guardCopyNote)
+	}
+}
+
+func TestDeriveWarnsOnMalformedKustomizeYAML(t *testing.T) {
+	var logBuf bytes.Buffer
+	cfg := supportedConfig()
+	cfg.Logger = slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+
+	loadWithErrors := func(context.Context, contentartifacts.Reader, contentartifacts.Repository, []contentartifacts.File, bool, int) ([]map[string]any, contentartifacts.ReadStats, error) {
+		return []map[string]any{composeRow()}, contentartifacts.ReadStats{KustomizeYAMLDecodeErrors: 2}, nil
+	}
+	fake := &deriveFakeDB{version: int64Ptr(1)}
+	result := newTestDeriver(t, fake, cfg, loadWithErrors).DeriveRepository(context.Background(), Request{RepoID: "repo-a", Trigger: TriggerRepair})
+	if result.Outcome != OutcomeOK {
+		t.Fatalf("DeriveRepository() outcome = %q, want ok", result.Outcome)
+	}
+	if result.Stats.KustomizeYAMLDecodeErrors != 2 {
+		t.Fatalf("result.Stats.KustomizeYAMLDecodeErrors = %d, want 2", result.Stats.KustomizeYAMLDecodeErrors)
+	}
+	logged := logBuf.String()
+	for _, want := range []string{
+		"level=WARN",
+		"config artifact derive skipped malformed kustomize yaml",
+		"repo_id=repo-a",
+		"trigger=repair",
+		"failure_class=malformed_kustomize_yaml",
+		"kustomize_yaml_decode_errors=2",
+	} {
+		if !strings.Contains(logged, want) {
+			t.Fatalf("expected %q in warning log, got %q", want, logged)
+		}
 	}
 }

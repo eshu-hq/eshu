@@ -50,6 +50,12 @@ type Counts struct {
 	SkippedMalformedFile int
 }
 
+// RefreshCounts tallies per-pass outcomes for BuildRepoEdgeRefreshIntents.
+type RefreshCounts struct {
+	Written              int
+	SkippedMalformedFile int
+}
+
 // SourceRunID returns the stable scope-only acceptance source-run identity for
 // manifest-dependency intents so re-projecting the same scope refreshes prior
 // edges cleanly.
@@ -163,10 +169,12 @@ func BuildRepoDependencyIntents(input RepoDependencyInput) ([]sharedintent.Row, 
 
 // BuildRepoEdgeRefreshIntents returns one retract-only intent per consumer
 // repository present in input.FileEnvelopes that emitted zero manifest-
-// dependency upserts this generation. The shared repo-dependency lane uses it
+// dependency upserts this generation, plus counts of written refresh intents
+// and skipped malformed file envelopes. The shared repo-dependency lane uses it
 // to retract stale projection/manifest-dependencies edges when dependencies
 // are removed or when an owner disappears or becomes ambiguous.
-func BuildRepoEdgeRefreshIntents(input RepoDependencyInput) []sharedintent.Row {
+func BuildRepoEdgeRefreshIntents(input RepoDependencyInput) ([]sharedintent.Row, RefreshCounts) {
+	var counts RefreshCounts
 	covered := make(map[string]struct{})
 	candidates := make(map[string]struct{})
 	candidateOrder := make([]string, 0)
@@ -177,10 +185,12 @@ func BuildRepoEdgeRefreshIntents(input RepoDependencyInput) []sharedintent.Row {
 		}
 		file, err := schemadecode.DecodeCodegraphFile(envelope)
 		if err != nil {
+			counts.SkippedMalformedFile++
 			continue
 		}
 		consumerRepoID := strings.TrimSpace(file.RepoID)
 		if consumerRepoID == "" {
+			counts.SkippedMalformedFile++
 			continue
 		}
 		if _, seen := candidates[consumerRepoID]; !seen {
@@ -216,9 +226,10 @@ func BuildRepoEdgeRefreshIntents(input RepoDependencyInput) []sharedintent.Row {
 		rows = append(rows, buildRetractIntent(input, consumerRepoID))
 	}
 	if len(rows) == 0 {
-		return nil
+		return nil, counts
 	}
-	return rows
+	counts.Written = len(rows)
+	return rows, counts
 }
 
 func buildUpsertIntent(

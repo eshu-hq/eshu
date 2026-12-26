@@ -182,15 +182,37 @@ func TestTxHelpersCoverage(t *testing.T) {
 		t.Fatal("nullFloat64Ptr mismatch")
 	}
 
-	if parseJSONStringSlice(nil) != nil || parseJSONStringSlice([]byte("{bad")) != nil || len(parseJSONStringSlice([]byte(`["x"]`))) != 1 {
-		t.Fatal("parseJSONStringSlice mismatch")
+	if got, err := parseJSONStringSlice(nil); err != nil || got != nil {
+		t.Fatalf("parseJSONStringSlice(nil) = (%v, %v), want (nil, nil)", got, err)
 	}
-	if parseJSONInt32Slice(nil) != nil || parseJSONInt32Slice([]byte("{bad")) != nil || len(parseJSONInt32Slice([]byte(`[443]`))) != 1 {
-		t.Fatal("parseJSONInt32Slice mismatch")
+	if _, err := parseJSONStringSlice([]byte("{bad")); err == nil {
+		t.Fatal("parseJSONStringSlice(bad) = nil error, want error")
 	}
-	if parseJSONStringMap(nil) != nil || parseJSONStringMap([]byte("{bad")) != nil ||
-		parseJSONStringMap([]byte(`{}`)) != nil || parseJSONStringMap([]byte(`{"a":"b"}`))["a"] != "b" {
-		t.Fatal("parseJSONStringMap mismatch")
+	if got, err := parseJSONStringSlice([]byte(`["x"]`)); err != nil || len(got) != 1 || got[0] != "x" {
+		t.Fatalf("parseJSONStringSlice(valid) = (%v, %v), want ([x], nil)", got, err)
+	}
+
+	if got, err := parseJSONInt32Slice(nil); err != nil || got != nil {
+		t.Fatalf("parseJSONInt32Slice(nil) = (%v, %v), want (nil, nil)", got, err)
+	}
+	if _, err := parseJSONInt32Slice([]byte("{bad")); err == nil {
+		t.Fatal("parseJSONInt32Slice(bad) = nil error, want error")
+	}
+	if got, err := parseJSONInt32Slice([]byte(`[443]`)); err != nil || len(got) != 1 || got[0] != 443 {
+		t.Fatalf("parseJSONInt32Slice(valid) = (%v, %v), want ([443], nil)", got, err)
+	}
+
+	if got, err := parseJSONStringMap(nil); err != nil || got != nil {
+		t.Fatalf("parseJSONStringMap(nil) = (%v, %v), want (nil, nil)", got, err)
+	}
+	if _, err := parseJSONStringMap([]byte("{bad")); err == nil {
+		t.Fatal("parseJSONStringMap(bad) = nil error, want error")
+	}
+	if got, err := parseJSONStringMap([]byte(`{}`)); err != nil || got != nil {
+		t.Fatalf("parseJSONStringMap({}) = (%v, %v), want (nil, nil)", got, err)
+	}
+	if got, err := parseJSONStringMap([]byte(`{"a":"b"}`)); err != nil || got["a"] != "b" {
+		t.Fatalf("parseJSONStringMap(valid) = (%v, %v), want (map[a:b], nil)", got, err)
 	}
 
 	var b strings.Builder
