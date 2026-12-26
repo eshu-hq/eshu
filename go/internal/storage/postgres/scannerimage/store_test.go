@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package scannerimage
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/workflow"
+)
+
+// TestCoreQueriesContainZeroWorkflowOrCollectorInstanceReferences pins the
+// ADR-0001 boundary invariant: no SQL statement in storage/postgres/scannerimage
+// may reference collector_instances, workflow_runs, workflow_work_items, or
+// workflow_claims.
+func TestCoreQueriesContainZeroWorkflowOrCollectorInstanceReferences(t *testing.T) {
+	t.Parallel()
+	queries := map[string]string{
+		"cursor":             scannerDiscoveryCursorQuery,
+		"upper":              scannerDiscoveryUpperQuery,
+		"candidates":         scannerDiscoveryCandidatesQueryCore(257),
+		"skip_exhausted":     scannerDiscoverySkipCountsQueryCore(true),
+		"skip_non_exhausted": scannerDiscoverySkipCountsQueryCore(false),
+		"authorize":          scannerDiscoveryAuthorizeQuery,
+		"advance":            scannerDiscoveryAdvanceQuery,
+		"proof_v2":           scannerCanonicalSourceProofV2Query,
+		"target_insert":      scannerTargetInsertQuery,
+		"binding_insert":     scannerBindingInsertQuery,
+		"target_closed":      scannerTargetClosedCoreQuery,
+		"attempt_insert":     scannerAttemptInsertQuery,
+		"record_status":      scannerRecordAttemptStatusQuery,
+	}
+	forbidden := []string{
+		"collector_instances",
+		"workflow_runs",
+		"workflow_work_items",
+		"workflow_claims",
+	}
+	for name, sqlText := range queries {
+		lower := strings.ToLower(sqlText)
+		for _, table := range forbidden {
+			if strings.Contains(lower, table) {
+				t.Errorf("query %q references forbidden split-plane table %q", name, table)
+			}
+		}
+	}
+}
+
+func TestInstanceAuthorityValidate(t *testing.T) {
+	t.Parallel()
+	if err := (InstanceAuthority{}).Validate(); err == nil {
+		t.Fatal("empty registry_domains validated, want error")
+	}
+	if err := (InstanceAuthority{RegistryDomainsJSON: []byte(`{"not":"array"}`)}).Validate(); err == nil {
+		t.Fatal("object registry_domains validated, want error")
+	}
+	if err := (InstanceAuthority{RegistryDomainsJSON: []byte(`[]`)}).Validate(); err != nil {
+		t.Fatalf("empty array registry_domains error = %v, want nil", err)
+	}
+}
+
+func TestNormalizedProducersDeduplicatesAndSorts(t *testing.T) {
+	t.Parallel()
+	got := normalizedProducers([]string{" aws:p2 ", "kubernetes_live:k1", "", "aws:p2"})
+	if len(got) != 2 || got[0] != "aws:p2" || got[1] != "kubernetes_live:k1" {
+		t.Fatalf("normalizedProducers = %v, want [aws:p2 kubernetes_live:k1]", got)
+	}
+}
+
+func TestStoreFailClosedValidation(t *testing.T) {
+	t.Parallel()
+	var nilStore *Store
+	if _, err := nilStore.ListAuthorizedRunningImageObservationsPage(
+		context.Background(), workflow.RunningImageDiscoveryRequest{}, InstanceAuthority{},
+	); err == nil {
+		t.Fatal("nil store discovery succeeded, want error")
+	}
+	if _, err := nilStore.PreparePage(
+		context.Background(), workflow.Run{}, nil, nil,
+		workflow.RunningImageDiscoveryRequest{}, InstanceAuthority{},
+		workflow.RunningImageDiscoveryCursor{}, workflow.RunningImageDiscoveryCursor{}, nil,
+	); err == nil {
+		t.Fatal("nil store PreparePage succeeded, want error")
+	}
+	if err := nilStore.AdvanceCursor(
+		context.Background(), workflow.RunningImageDiscoveryRequest{},
+		workflow.RunningImageDiscoveryCursor{}, workflow.RunningImageDiscoveryCursor{},
+	); err == nil {
+		t.Fatal("nil store AdvanceCursor succeeded, want error")
+	}
+	if _, err := nilStore.RecordAttemptStatus(
+		context.Background(), "w-1", "completed", time.Now().UTC(), 1, "00000000-0000-0000-0000-000000000001",
+	); err == nil {
+		t.Fatal("nil store RecordAttemptStatus succeeded, want error")
+	}
+}

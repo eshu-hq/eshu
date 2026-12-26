@@ -5,6 +5,7 @@ package derivedplanner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -18,6 +19,7 @@ import (
 type PlanInput struct {
 	Instance          workflow.CollectorInstance
 	SiblingInstances  []workflow.CollectorInstance
+	AllInstances      []workflow.CollectorInstance
 	ObservedAt        time.Time
 	ReconcileInterval time.Duration
 	OpenRuns          OpenRunIndex
@@ -166,4 +168,56 @@ func (r *Registry) Kinds() []scope.CollectorKind {
 		return nil
 	}
 	return slices.Clone(r.order)
+}
+
+// CompositeFamilyPlanner composes multiple disjoint FamilyPlanners sharing one
+// CollectorKind (for example scanner_worker hosting both go-reachability and
+// derived running-image discovery). Every member runs in registration order so
+// one failing sub-planner does not suppress healthy sibling sub-planners.
+type CompositeFamilyPlanner struct {
+	kind     scope.CollectorKind
+	planners []FamilyPlanner
+}
+
+// NewCompositeFamilyPlanner builds a validated composite planner for kind.
+func NewCompositeFamilyPlanner(kind scope.CollectorKind, planners ...FamilyPlanner) (*CompositeFamilyPlanner, error) {
+	trimmed := scope.CollectorKind(strings.TrimSpace(string(kind)))
+	if trimmed == "" {
+		return nil, fmt.Errorf("composite family planner requires non-empty collector kind")
+	}
+	valid := make([]FamilyPlanner, 0, len(planners))
+	for _, p := range planners {
+		if p == nil {
+			return nil, fmt.Errorf("composite family planner for %q received nil sub-planner", trimmed)
+		}
+		if p.CollectorKind() != trimmed {
+			return nil, fmt.Errorf("composite family planner for %q received mismatched sub-planner kind %q", trimmed, p.CollectorKind())
+		}
+		valid = append(valid, p)
+	}
+	if len(valid) == 0 {
+		return nil, fmt.Errorf("composite family planner for %q requires at least one sub-planner", trimmed)
+	}
+	return &CompositeFamilyPlanner{kind: trimmed, planners: valid}, nil
+}
+
+// CollectorKind returns the composite planner's collector kind.
+func (c *CompositeFamilyPlanner) CollectorKind() scope.CollectorKind {
+	return c.kind
+}
+
+// Plan executes every member planner in order and joins any errors while
+// returning all successfully produced plans.
+func (c *CompositeFamilyPlanner) Plan(ctx context.Context, input PlanInput) ([]PlannedRun, error) {
+	var all []PlannedRun
+	var errs []error
+	for _, p := range c.planners {
+		plans, err := p.Plan(ctx, input)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		all = append(all, plans...)
+	}
+	return all, errors.Join(errs...)
 }

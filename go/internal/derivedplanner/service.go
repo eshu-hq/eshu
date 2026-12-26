@@ -159,7 +159,7 @@ func (s Service) ReconcileOnce(ctx context.Context, observedAt time.Time) error 
 		if !ok {
 			continue
 		}
-		if err := s.reconcileFamily(ctx, planner, familyInstances, observedAt, &openRuns); err != nil {
+		if err := s.reconcileFamily(ctx, planner, familyInstances, instances, observedAt, &openRuns); err != nil {
 			s.Metrics.recordFamilyRun(ctx, kind, OutcomeError)
 			familyErrs = append(familyErrs, fmt.Errorf("family %s: %w", kind, err))
 			continue
@@ -181,6 +181,7 @@ func (s Service) reconcileFamily(
 	ctx context.Context,
 	planner FamilyPlanner,
 	instances []workflow.CollectorInstance,
+	allInstances []workflow.CollectorInstance,
 	observedAt time.Time,
 	openRuns *OpenRunIndex,
 ) error {
@@ -191,6 +192,7 @@ func (s Service) reconcileFamily(
 		plans, err := planner.Plan(ctx, PlanInput{
 			Instance:          instance,
 			SiblingInstances:  instances,
+			AllInstances:      allInstances,
 			ObservedAt:        observedAt,
 			ReconcileInterval: interval,
 			OpenRuns:          *openRuns,

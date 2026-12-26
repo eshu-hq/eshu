@@ -124,6 +124,36 @@ func TestScannerAdmissionAuthorityRaiseAllowlist(t *testing.T) {
 	}
 }
 
+// TestScannerAdmissionAuthorityV2RaiseAllowlist pins the exact same fatal
+// raise allowlist and zero collector_instances / workflow_* coupling for the
+// split claim-plane validate_scanner_source_admission_v2 entrypoint (#13294).
+func TestScannerAdmissionAuthorityV2RaiseAllowlist(t *testing.T) {
+	var v2Defs []Definition
+	for _, def := range BootstrapDefinitions() {
+		if strings.Contains(def.SQL, "FUNCTION eshu_security.validate_scanner_source_admission_v2(") {
+			v2Defs = append(v2Defs, def)
+		}
+	}
+	if got, want := baseNames(v2Defs), []string{"554_scanner_workflow_v1_authority.sql"}; !equalStringSets(got, want) {
+		t.Fatalf("v2 admission authority defining migrations = %v, want %v", got, want)
+	}
+	v2SQL := v2Defs[0].SQL
+	start := strings.Index(v2SQL, "CREATE OR REPLACE FUNCTION eshu_security.validate_scanner_source_admission_v2(")
+	end := strings.Index(v2SQL[start:], "REVOKE ALL ON FUNCTION eshu_security.validate_scanner_source_admission_v2(")
+	if start < 0 || end < 0 {
+		t.Fatalf("could not bound v2 function definition in %s", v2Defs[0].Path)
+	}
+	body := v2SQL[start : start+end]
+	if got, want := admissionAuthorityRaiseMessages(body), scannerAdmissionFatalRaises; !equalStringSets(got, want) {
+		t.Fatalf("v2 raises = %v, want exactly %v", got, want)
+	}
+	for _, forbidden := range []string{"public.collector_instances", "public.workflow_runs", "public.workflow_work_items", "public.workflow_claims"} {
+		if strings.Contains(body, forbidden) {
+			t.Fatalf("v2 admission function must not reference %s", forbidden)
+		}
+	}
+}
+
 // TestScannerAdmissionAuthorityRaiseAllowlistDetectsViolation is the
 // seeded-violation RED half of the guard: a planted extra RAISE and a
 // converted fatal must both break the allowlist comparison the real guard

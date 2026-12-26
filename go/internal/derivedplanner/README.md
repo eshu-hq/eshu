@@ -19,9 +19,12 @@ telemetry (`Metrics`).
 
 It does not own any collector-family planning logic or core PostgreSQL tables
 (each family adapter lives in its own subpackage, including
-`derivedplanner/vulnerability` and `derivedplanner/reachability`), and it never
-reads or writes `workflow_runs`, `workflow_work_items`, or `workflow_claims`
-tables directly (`eshu-workflow` ADR-0001).
+`derivedplanner/vulnerability`, `derivedplanner/reachability`,
+`derivedplanner/securityalert`, `derivedplanner/packageregistry`,
+`derivedplanner/tfstate`, `derivedplanner/componentextension`, and
+`derivedplanner/scannerimage`), and it never reads or writes `workflow_runs`,
+`workflow_work_items`, or `workflow_claims` tables directly (`eshu-workflow`
+ADR-0001).
 
 ## Exported surface
 
@@ -31,7 +34,9 @@ tables directly (`eshu-workflow` ADR-0001).
 - `OpenRunIndex`: bounded snapshot of non-terminal runs and their covered
   scopes across `collection_pending`, `collection_active`,
   `collection_complete`, and `reducer_converging`.
-- `FamilyPlanner`, `Registry`, `PlanInput`, `PlannedRun`, `AdmissionOutcome`,
+- `FamilyPlanner`, `CompositeFamilyPlanner`, `NewCompositeFamilyPlanner`,
+  `Registry`, `PlanInput` (including `AllInstances` for cross-instance
+  authority derivation), `PlannedRun`, `AdmissionOutcome`,
   `ScopeAdmissionOutcome`: extension points for collector families to plug into
   the core planner loop with exact per-scope admission outcomes.
 - `Config`, `Service`, `Metrics`: tick-loop configuration, runner, and
@@ -89,5 +94,6 @@ tables directly (`eshu-workflow` ADR-0001).
 
 - `go/internal/derivedplanner/vulnerability/README.md`
 - `go/internal/derivedplanner/reachability/README.md`
+- `go/internal/derivedplanner/scannerimage/README.md`
 - `go/cmd/derived-planner/README.md`
 - `go/internal/workflow/README.md`

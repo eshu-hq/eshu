@@ -989,6 +989,10 @@ var migrationShippedChecksums = map[string]string{
 	// #13189: nullable stamp-time anchor columns on
 	// supply_chain_impact_winners_enrichment_first_carry.
 	"553_supply_chain_impact_winners_enrichment_first_carry_anchor.sql": "6cad85feb95c728bf97561528c6372afe4c48e60a43bdb101ee82d111d46ba2c",
+	// #13294: split claim-plane (ADR-0001) scanner_image authority admission
+	// (validate_scanner_source_admission_v2) and attempt status entrypoint
+	// (record_scanner_attempt_status_v1) without collector_instances/workflow_*.
+	"554_scanner_workflow_v1_authority.sql": "43dff28ab7f02ec1293c093d6177c10db94725668f40346633ffceec46650523",
 }
 
 // validateMigrationManifest checks defs against manifest: every definition

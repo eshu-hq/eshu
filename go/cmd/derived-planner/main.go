@@ -26,11 +26,13 @@ import (
 	derivedext "github.com/eshu-hq/eshu/go/internal/derivedplanner/componentextension"
 	derivedpkgreg "github.com/eshu-hq/eshu/go/internal/derivedplanner/packageregistry"
 	derivedreach "github.com/eshu-hq/eshu/go/internal/derivedplanner/reachability"
+	derivedscanner "github.com/eshu-hq/eshu/go/internal/derivedplanner/scannerimage"
 	derivedsecalert "github.com/eshu-hq/eshu/go/internal/derivedplanner/securityalert"
 	derivedtfstate "github.com/eshu-hq/eshu/go/internal/derivedplanner/tfstate"
 	derivedvuln "github.com/eshu-hq/eshu/go/internal/derivedplanner/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/invariant"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -51,22 +53,54 @@ func main() {
 	}
 }
 
-func parsePlannerFlags(args []string) (bool, error) {
+func parsePlannerFlags(args []string) (plannerFlags, error) {
 	fs := flag.NewFlagSet("eshu-derived-planner", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	enableSecurityAlertOrg := fs.Bool(
+	var flags plannerFlags
+	fs.BoolVar(
+		&flags.EnableSecurityAlertOrg,
 		"enable-security-alert-org",
 		false,
 		"Enable core derived planning for org-scoped security_alert instances (requires eshu-workflow org-scope skip guard).",
 	)
+	fs.StringVar(
+		&flags.ScannerImageDiscoveryMode,
+		"scanner-image-discovery-mode",
+		string(derivedscanner.ModeDisabled),
+		"Derived running-image scanner discovery mode: disabled, local, or hosted.",
+	)
+	fs.Int64Var(
+		&flags.ScannerImageDiscoveryRevision,
+		"scanner-image-discovery-revision",
+		1,
+		"Positive policy revision for scanner running-image discovery cursors.",
+	)
+	fs.StringVar(
+		&flags.ScannerImageLocalScopes,
+		"scanner-image-local-scopes",
+		"",
+		"Comma-separated allowlisted source scope IDs for local scanner running-image discovery.",
+	)
+	fs.Int64Var(
+		&flags.ScannerImageRolePolicyRevision,
+		"scanner-image-role-policy-revision",
+		0,
+		"Expected eshu_security.role_policy_state policy revision for scanner running-image discovery.",
+	)
+	fs.StringVar(
+		&flags.ScannerImageDatabaseIdentity,
+		"scanner-image-database-identity",
+		"",
+		"Expected eshu_security.role_policy_state database identity UUID for scanner running-image discovery.",
+	)
 	if err := fs.Parse(args); err != nil {
-		return false, fmt.Errorf("parse derived-planner flags: %w", err)
+		return plannerFlags{}, fmt.Errorf("parse derived-planner flags: %w", err)
 	}
-	return *enableSecurityAlertOrg, nil
+	return flags, nil
 }
 
 func run(parent context.Context, args []string) error {
-	enableSecurityAlertOrg, err := parsePlannerFlags(args)
+	flags, err := parsePlannerFlags(args)
 	if err != nil {
 		return err
 	}
@@ -92,11 +126,10 @@ func run(parent context.Context, args []string) error {
 	invariant.SetViolationReporter(telemetry.InvariantReporter(instruments))
 	runtimecfg.ConfigureMemoryLimit(logger)
 
-	cfg, err := loadPlannerConfig(os.Getenv)
+	cfg, err := loadPlannerConfigWithFlags(flags, os.Getenv)
 	if err != nil {
 		return err
 	}
-	cfg.EnableSecurityAlertOrg = enableSecurityAlertOrg
 
 	sqlDB, err := runtimecfg.OpenPostgresForWorkload(parent, os.Getenv, runtimecfg.PostgresWorkloadCoordinator)
 	if err != nil {
@@ -176,6 +209,21 @@ func buildPlannerRegistry(
 	}
 	buildReachabilityAdapters(sqlDB, reachPlanner, tracer, instruments)
 
+	scannerImagePlanner := &derivedscanner.Planner{
+		Policy: cfg.ScannerImageDiscovery,
+		Logger: logger,
+	}
+	buildScannerImageAdapters(sqlDB, scannerImagePlanner)
+
+	scannerWorkerPlanner, err := derivedplanner.NewCompositeFamilyPlanner(
+		scope.CollectorScannerWorker,
+		reachPlanner,
+		scannerImagePlanner,
+	)
+	if err != nil {
+		return nil, err
+	}
+
 	pkgRegPlanner := &derivedpkgreg.Planner{Logger: logger}
 	buildPackageRegistryAdapters(sqlDB, pkgRegPlanner)
 
@@ -187,7 +235,7 @@ func buildPlannerRegistry(
 
 	planners := []derivedplanner.FamilyPlanner{
 		vulnPlanner,
-		reachPlanner,
+		scannerWorkerPlanner,
 		pkgRegPlanner,
 		tfstatePlanner,
 	}
