@@ -11,6 +11,7 @@ import (
 	"regexp"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/payload"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 
@@ -121,16 +122,16 @@ func (s FactStore) CountFacts(ctx context.Context, scopeID, generationID string)
 	if s.database == nil {
 		return 0, fmt.Errorf("fact store database is required")
 	}
-	target, err := s.readDeltaUnionTarget(ctx, scopeID, generationID)
+	target, err := deltachain.ReadTarget(ctx, s.database, scopeID, generationID)
 	if err != nil {
 		return 0, err
 	}
-	if !target.needsChainResolution() {
+	if !target.NeedsChainResolution() {
 		return s.countFactsGeneration(ctx, scopeID, generationID)
 	}
-	if target.status == string(scope.GenerationStatusPending) &&
-		target.activeGenerationID != "" &&
-		target.activeGenerationID != generationID {
+	if target.Status == string(scope.GenerationStatusPending) &&
+		target.ActiveGenerationID != "" &&
+		target.ActiveGenerationID != generationID {
 		return s.countFactsGeneration(ctx, scopeID, generationID)
 	}
 	chain, wantUnion, err := s.resolveDeltaChainForTarget(ctx, scopeID, generationID, target)
@@ -142,7 +143,7 @@ func (s FactStore) CountFacts(ctx context.Context, scopeID, generationID string)
 	}
 	total := 0
 	for _, link := range chain {
-		n, err := s.countFactsGeneration(ctx, scopeID, link.generationID)
+		n, err := s.countFactsGeneration(ctx, scopeID, link.GenerationID)
 		if err != nil {
 			return 0, err
 		}
@@ -223,7 +224,7 @@ func (s FactStore) countGuardFacts(ctx context.Context, scopeID, generationID st
 	}
 	total := own
 	for _, link := range chain[:len(chain)-1] {
-		priorCounts, err := s.countGuardFactsGeneration(ctx, scopeID, link.generationID)
+		priorCounts, err := s.countGuardFactsGeneration(ctx, scopeID, link.GenerationID)
 		if err != nil {
 			return guardFactCounts{}, false, err
 		}
@@ -322,21 +323,21 @@ func (s FactStore) loadUnionWithMode(
 	if err != nil {
 		return projector.ProjectionFacts{}, err
 	}
-	target, err := s.readDeltaUnionTarget(ctx, scopeID, generationID)
+	target, err := deltachain.ReadTarget(ctx, s.database, scopeID, generationID)
 	if err != nil {
-		s.recordDeltaUnion(ctx, scopeID, generationID, deltaUnionCommits{}, projector.DeltaUnionResolveFailed, 0, len(loaded), 0)
+		s.recordDeltaUnion(ctx, scopeID, generationID, deltachain.Commits{}, projector.DeltaUnionResolveFailed, 0, len(loaded), 0)
 		return projector.ProjectionFacts{}, err
 	}
-	if !target.needsChainResolution() {
+	if !target.NeedsChainResolution() {
 		return projector.ProjectionFacts{Facts: loaded}, nil
 	}
 	chain, wantUnion, err := s.resolveDeltaChainForTarget(ctx, scopeID, generationID, target)
 	if err != nil {
 		var baseMissing *projector.DeltaBaseMissingError
 		if errors.As(err, &baseMissing) {
-			s.recordDeltaUnionRefused(ctx, scopeID, generationID, target.commits, len(loaded))
+			s.recordDeltaUnionRefused(ctx, scopeID, generationID, target.Commits, len(loaded))
 		} else {
-			s.recordDeltaUnion(ctx, scopeID, generationID, target.commits, projector.DeltaUnionResolveFailed, 0, len(loaded), 0)
+			s.recordDeltaUnion(ctx, scopeID, generationID, target.Commits, projector.DeltaUnionResolveFailed, 0, len(loaded), 0)
 		}
 		return projector.ProjectionFacts{}, err
 	}
@@ -344,12 +345,14 @@ func (s FactStore) loadUnionWithMode(
 		return projector.ProjectionFacts{Facts: loaded}, nil
 	}
 
-	isChained := target.commits.chained() || len(chain) > 2
+	isChained := target.Commits.Chained() || len(chain) > 2
+	predecessorMatchesActive := len(chain) >= 2 && chain[len(chain)-2].GenerationID == target.ActiveGenerationID
 	livePendingWithActive := allowFastPath &&
 		workStatus == scope.GenerationStatusPending &&
-		target.status == string(scope.GenerationStatusPending) &&
-		target.activeGenerationID != "" &&
-		target.activeGenerationID != generationID
+		target.Status == string(scope.GenerationStatusPending) &&
+		target.ActiveGenerationID != "" &&
+		target.ActiveGenerationID != generationID &&
+		predecessorMatchesActive
 
 	if livePendingWithActive {
 		deltaScope := facts.ParseDeltaScope(loaded)
@@ -361,7 +364,7 @@ func (s FactStore) loadUnionWithMode(
 					slog.Int("delta_fact_count", len(loaded)),
 				)
 			}
-			s.recordDeltaUnion(ctx, scopeID, generationID, target.commits, projector.DeltaUnionScopeMismatch, 0, len(loaded), len(loaded))
+			s.recordDeltaUnion(ctx, scopeID, generationID, target.Commits, projector.DeltaUnionScopeMismatch, 0, len(loaded), len(loaded))
 			return projector.ProjectionFacts{
 				Facts:        loaded,
 				UnionOutcome: projector.DeltaUnionScopeMismatch,
@@ -369,7 +372,7 @@ func (s FactStore) loadUnionWithMode(
 			}, nil
 		}
 		if !projector.RequiresDeltaUnionForCrossFileCanonical(loaded) {
-			s.recordDeltaUnion(ctx, scopeID, generationID, target.commits, projector.DeltaUnionFastPath, 0, len(loaded), len(loaded))
+			s.recordDeltaUnion(ctx, scopeID, generationID, target.Commits, projector.DeltaUnionFastPath, 0, len(loaded), len(loaded))
 			return projector.ProjectionFacts{
 				Facts:          loaded,
 				UnionOutcome:   projector.DeltaUnionFastPath,
@@ -378,14 +381,14 @@ func (s FactStore) loadUnionWithMode(
 				ProjectionMode: telemetry.DeltaProjectionModeFastPath,
 			}, nil
 		}
-		merged, outcome, err := s.listFactsUnionChain(ctx, scopeID, generationID, chain, target.commits, loaded, projector.DeltaUnionCrossFileFallback)
+		merged, outcome, err := s.listFactsUnionChain(ctx, scopeID, generationID, chain, target.Commits, loaded, projector.DeltaUnionCrossFileFallback)
 		if err != nil {
 			return projector.ProjectionFacts{}, err
 		}
 		return projector.ProjectionFacts{
 			Facts:                  merged,
-			UnionBaseGenerationID:  chain[0].generationID,
-			UnionBaseGenerationIDs: priorChainGenerationIDs(chain),
+			UnionBaseGenerationID:  chain[0].GenerationID,
+			UnionBaseGenerationIDs: deltachain.PriorGenerationIDs(chain),
 			UnionOutcome:           outcome,
 			UnionChained:           isChained,
 			ProjectionMode:         telemetry.DeltaProjectionModeUnionCrossFileFallback,
@@ -397,39 +400,24 @@ func (s FactStore) loadUnionWithMode(
 	if allowFastPath {
 		projectionMode = telemetry.DeltaProjectionModeUnionRebuild
 		if workStatus == scope.GenerationStatusActive ||
-			target.status == string(scope.GenerationStatusActive) ||
-			(workStatus == scope.GenerationStatusPending && (target.activeGenerationID == "" || target.activeGenerationID == generationID)) {
+			target.Status == string(scope.GenerationStatusActive) ||
+			(workStatus == scope.GenerationStatusPending && (target.ActiveGenerationID == "" || target.ActiveGenerationID == generationID || !predecessorMatchesActive)) {
 			successOutcome = projector.DeltaUnionRebuild
 		}
 	}
-	merged, outcome, err := s.listFactsUnionChain(ctx, scopeID, generationID, chain, target.commits, loaded, successOutcome)
+	merged, outcome, err := s.listFactsUnionChain(ctx, scopeID, generationID, chain, target.Commits, loaded, successOutcome)
 	if err != nil {
 		return projector.ProjectionFacts{}, err
 	}
 	return projector.ProjectionFacts{
 		Facts:                  merged,
-		UnionBaseGenerationID:  chain[0].generationID,
-		UnionBaseGenerationIDs: priorChainGenerationIDs(chain),
+		UnionBaseGenerationID:  chain[0].GenerationID,
+		UnionBaseGenerationIDs: deltachain.PriorGenerationIDs(chain),
 		UnionOutcome:           outcome,
 		UnionChained:           isChained,
 		ProjectionMode:         projectionMode,
 	}, nil
 }
-
-func priorChainGenerationIDs(chain []deltaChainLink) []string {
-	if len(chain) <= 1 {
-		return nil
-	}
-	ids := make([]string, 0, len(chain)-1)
-	for _, link := range chain[:len(chain)-1] {
-		ids = append(ids, link.generationID)
-	}
-	return ids
-}
-
-// backfill.ScanFactEnvelope lives in the backfill package as ScanFactEnvelope: the
-// deferred-backfill fact loaders are its primary consumers and the root fact
-// families share it through that seam (issue #7794).
 
 // upsertFacts persists fact envelopes using batched multi-row INSERT statements.
 // Each batch inserts up to factBatchSize rows in a single query, reducing
@@ -461,16 +449,8 @@ func upsertFacts(ctx context.Context, database db.ExecQueryer, envelopes []facts
 	return nil
 }
 
-// deduplicateEnvelopes removes duplicate fact_ids, keeping the envelope with
-// the highest fencing token. When tokens tie, the last occurrence wins to
-// preserve the overwrite semantics of the old N+1 INSERT pattern and the
-// common zero-token collector path.
-//
-// Production batches normally carry one token for every envelope in a claim
-// epoch; cross-batch ordering is still guarded in SQL by
-// upsertFactBatchSuffix's fencing predicate. Comparing the token here closes
-// the remaining in-memory case before a multi-row INSERT can collapse a newer
-// duplicate out of the batch.
+// deduplicateEnvelopes removes duplicate fact_ids, keeping the highest fencing
+// token (last occurrence wins on ties).
 func deduplicateEnvelopes(envelopes []facts.Envelope) []facts.Envelope {
 	if len(envelopes) == 0 {
 		return envelopes

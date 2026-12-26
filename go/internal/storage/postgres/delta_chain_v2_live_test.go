@@ -26,6 +26,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
+	supplychainindex "github.com/eshu-hq/eshu/go/internal/storage/postgres/supply/chain/index"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/testfixtures"
 )
 
@@ -108,11 +110,11 @@ func TestDeltaChainV2CommitSHACycleAndDepthBoundsLive(t *testing.T) {
 		seedV2ScopeAndGeneration(t, ctx, database, scopeID, repoID, "cyc-d2", true, true, "superseded", "sha-a", "sha-b", "sha-a", now.Add(-2*time.Minute), now.Add(-2*time.Minute), false)
 		seedV2ScopeAndGeneration(t, ctx, database, scopeID, repoID, "cyc-d3", true, true, "active", "sha-c", "sha-a", "sha-a", now.Add(-1*time.Minute), now.Add(-1*time.Minute), true)
 
-		links, refused, _, err := resolveDeltaChainWithQueryer(ctx, sqlDB, nil, scopeID, "cyc-d3", deltaUnionCommitsFor("sha-a", "sha-a"))
+		links, refused, _, err := deltachain.Resolve(ctx, sqlDB, nil, scopeID, "cyc-d3", deltaUnionCommitsFor("sha-a", "sha-a"))
 		if err != nil || refused != nil {
-			t.Fatalf("resolveDeltaChainWithQueryer(cycle) = (%+v, refused=%v, err=%v), want [cyc-f cyc-d1 cyc-d2 cyc-d3]", links, refused, err)
+			t.Fatalf("deltachain.Resolve(cycle) = (%+v, refused=%v, err=%v), want [cyc-f cyc-d1 cyc-d2 cyc-d3]", links, refused, err)
 		}
-		gotIDs := []string{links[0].generationID, links[1].generationID, links[2].generationID, links[3].generationID}
+		gotIDs := []string{links[0].GenerationID, links[1].GenerationID, links[2].GenerationID, links[3].GenerationID}
 		wantIDs := []string{"cyc-f", "cyc-d1", "cyc-d2", "cyc-d3"}
 		if !reflect.DeepEqual(gotIDs, wantIDs) {
 			t.Fatalf("resolved cycle chain = %v, want %v", gotIDs, wantIDs)
@@ -132,7 +134,7 @@ INSERT INTO generation_retention_events (
 		if err != nil {
 			t.Fatalf("insert retention event: %v", err)
 		}
-		_, refused, _, err = resolveDeltaChainWithQueryer(ctx, sqlDB, nil, scopeID, "cyc-d3", deltaUnionCommitsFor("sha-a", "sha-a"))
+		_, refused, _, err = deltachain.Resolve(ctx, sqlDB, nil, scopeID, "cyc-d3", deltaUnionCommitsFor("sha-a", "sha-a"))
 		if err != nil || refused == nil {
 			t.Fatalf("pruned intermediate link = (refused=%v, err=%v), want DeltaBaseMissingError", refused, err)
 		}
@@ -158,7 +160,7 @@ INSERT INTO generation_retention_events (
 		}
 		lastID := fmt.Sprintf("od-d%02d", MaxDeltaChainDepth+1)
 		commits := deltaUnionCommitsFor(fmt.Sprintf("od-sha-%d", MaxDeltaChainDepth), "od-sha-0")
-		_, refused, _, err := resolveDeltaChainWithQueryer(ctx, sqlDB, nil, scopeID, lastID, commits)
+		_, refused, _, err := deltachain.Resolve(ctx, sqlDB, nil, scopeID, lastID, commits)
 		if err != nil || refused == nil {
 			t.Fatalf("over-depth chain (33 deltas) = (refused=%v, err=%v), want DeltaBaseMissingError", refused, err)
 		}
@@ -175,11 +177,11 @@ INSERT INTO generation_retention_events (
 		seedV2ScopeAndGeneration(t, ctx, database, scopeID, repoID, "fs-d1", true, true, "superseded", "", "", "", now.Add(-2*time.Minute), now.Add(-2*time.Minute), false)
 		seedV2ScopeAndGeneration(t, ctx, database, scopeID, repoID, "fs-d2", true, true, "active", "", "", "", now.Add(-1*time.Minute), now.Add(-1*time.Minute), true)
 
-		links, refused, _, err := resolveDeltaChainWithQueryer(ctx, sqlDB, nil, scopeID, "fs-d2", deltaUnionCommits{})
+		links, refused, _, err := deltachain.Resolve(ctx, sqlDB, nil, scopeID, "fs-d2", deltaUnionCommits{})
 		if err != nil || refused != nil {
 			t.Fatalf("unfenced fs chain = (%+v, refused=%v, err=%v), want [fs-f fs-d1 fs-d2]", links, refused, err)
 		}
-		gotIDs := []string{links[0].generationID, links[1].generationID, links[2].generationID}
+		gotIDs := []string{links[0].GenerationID, links[1].GenerationID, links[2].GenerationID}
 		if !reflect.DeepEqual(gotIDs, []string{"fs-f", "fs-d1", "fs-d2"}) {
 			t.Fatalf("unfenced fs chain IDs = %v, want [fs-f fs-d1 fs-d2]", gotIDs)
 		}
@@ -847,4 +849,323 @@ type intentWriterFunc func(context.Context, []projectorruntime.ReducerIntent) (p
 
 func (f intentWriterFunc) Enqueue(ctx context.Context, intents []projectorruntime.ReducerIntent) (projectorruntime.IntentResult, error) {
 	return f(ctx, intents)
+}
+
+// TestDeltaChainV2ReviewFindingsLive proves R-F3, R-F4, R-F6, M-4(a), and
+// M-4(b) end-to-end against disposable PostgreSQL 18.
+func TestDeltaChainV2ReviewFindingsLive(t *testing.T) {
+	database, ctx := openGenerationRetentionMigratedSchema(t)
+	sqlDB := SQLDB{DB: database}
+	factStore := NewFactStore(sqlDB)
+	ingStore := NewIngestionStore(sqlDB)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	mkEnv := func(scopeID, genID string, at time.Time, kind, stableKey, factID string, payload map[string]any) facts.Envelope {
+		return facts.Envelope{
+			FactID: factID, ScopeID: scopeID, GenerationID: genID,
+			FactKind: kind, StableFactKey: stableKey,
+			SchemaVersion: "1.0.0", CollectorKind: "git", ObservedAt: at,
+			Payload: payload,
+		}
+	}
+	searchDocPayload := func(repoID, id, relPath, title string) map[string]any {
+		return map[string]any{
+			"repo_id": repoID, "source_kind": string(searchdocs.SourceKindRepositoryFile),
+			"content_hash": "hash-" + id + "-" + title,
+			"document": map[string]any{
+				"ID": id, "RepoID": repoID, "SourceKind": string(searchdocs.SourceKindRepositoryFile),
+				"Path": "/repo/" + relPath, "Title": title,
+			},
+		}
+	}
+
+	t.Run("R-F3 mixed fenced-to-unfenced chain resolves across all readers", func(t *testing.T) {
+		const scopeID = "v2-rf3-mixed-scope"
+		const repoID = "repo-v2-rf3"
+		t0, t1, t2 := now.Add(-3*time.Minute), now.Add(-2*time.Minute), now.Add(-1*time.Minute)
+		// F(sha-a) -> D1(sha-b, fenced) -> D2(dirty, unfenced: empty commit SHAs)
+		seedV2ScopeAndGeneration(t, ctx, database, scopeID, repoID, "rf3-f", false, false, "superseded", "sha-a", "", "", t0, t0, false)
+		seedV2ScopeAndGeneration(t, ctx, database, scopeID, repoID, "rf3-d1", true, true, "superseded", "sha-b", "sha-a", "sha-a", t1, t1, false)
+		seedV2ScopeAndGeneration(t, ctx, database, scopeID, repoID, "rf3-d2", true, true, "active", "", "", "", t2, t2, true)
+
+		links, refused, _, err := deltachain.Resolve(ctx, sqlDB, nil, scopeID, "rf3-d2", deltachain.Commits{})
+		if err != nil || refused != nil {
+			t.Fatalf("deltachain.Resolve(mixed) = (%+v, refused=%v, err=%v), want [rf3-f rf3-d1 rf3-d2]", links, refused, err)
+		}
+		if got := []string{links[0].GenerationID, links[1].GenerationID, links[2].GenerationID}; !reflect.DeepEqual(got, []string{"rf3-f", "rf3-d1", "rf3-d2"}) {
+			t.Fatalf("mixed chain IDs = %v, want [rf3-f rf3-d1 rf3-d2]", got)
+		}
+
+		fFacts := []facts.Envelope{
+			mkEnv(scopeID, "rf3-f", t0, "repository", "repository:"+repoID, "rf3-f-repo", map[string]any{"repo_id": repoID, "path": "/repo"}),
+			mkEnv(scopeID, "rf3-f", t0, "file", "file:"+repoID+":base.go", "rf3-f-base", map[string]any{"repo_id": repoID, "relative_path": "base.go"}),
+			mkEnv(scopeID, "rf3-f", t0, EshuSearchDocumentFactKind, "doc:base", "rf3-f-doc", searchDocPayload(repoID, "doc:base", "base.go", "base")),
+		}
+		d1Facts := []facts.Envelope{
+			mkEnv(scopeID, "rf3-d1", t1, "repository", "repository:"+repoID, "rf3-d1-repo", map[string]any{
+				"repo_id": repoID, "path": "/repo", "delta_generation": true, "delta_incremental": true,
+				"delta_relative_paths": []any{"d1.go"},
+			}),
+			mkEnv(scopeID, "rf3-d1", t1, "file", "file:"+repoID+":d1.go", "rf3-d1-file", map[string]any{"repo_id": repoID, "relative_path": "d1.go"}),
+			mkEnv(scopeID, "rf3-d1", t1, EshuSearchDocumentFactKind, "doc:d1", "rf3-d1-doc", searchDocPayload(repoID, "doc:d1", "d1.go", "d1")),
+		}
+		d2Facts := []facts.Envelope{
+			mkEnv(scopeID, "rf3-d2", t2, "repository", "repository:"+repoID, "rf3-d2-repo", map[string]any{
+				"repo_id": repoID, "path": "/repo", "delta_generation": true, "delta_incremental": true,
+				"delta_relative_paths": []any{"d2_dirty.go"},
+			}),
+			mkEnv(scopeID, "rf3-d2", t2, "file", "file:"+repoID+":d2_dirty.go", "rf3-d2-file", map[string]any{"repo_id": repoID, "relative_path": "d2_dirty.go"}),
+			mkEnv(scopeID, "rf3-d2", t2, EshuSearchDocumentFactKind, "doc:d2", "rf3-d2-doc", searchDocPayload(repoID, "doc:d2", "d2_dirty.go", "d2")),
+		}
+		if err := factStore.UpsertFacts(ctx, append(append(fFacts, d1Facts...), d2Facts...)); err != nil {
+			t.Fatalf("UpsertFacts(mixed): %v", err)
+		}
+
+		// 1. Projector / ListFacts
+		listed, err := factStore.ListFacts(ctx, scopeID, "rf3-d2")
+		if err != nil {
+			t.Fatalf("ListFacts(mixed): %v", err)
+		}
+		var files []string
+		for _, env := range listed {
+			if env.FactKind == "file" {
+				files = append(files, env.Payload["relative_path"].(string))
+			}
+		}
+		sort.Strings(files)
+		wantFiles := []string{"base.go", "d1.go", "d2_dirty.go"}
+		if !reflect.DeepEqual(files, wantFiles) {
+			t.Fatalf("ListFacts(mixed) files = %v, want %v", files, wantFiles)
+		}
+
+		// 2. Search documents
+		docs, err := NewEshuSearchDocumentStore(sqlDB).ListActiveDocuments(ctx, EshuSearchDocumentFilter{ScopeID: scopeID, Limit: 50})
+		if err != nil {
+			t.Fatalf("ListActiveDocuments(mixed): %v", err)
+		}
+		docIDs := make([]string, 0, len(docs))
+		for _, d := range docs {
+			docIDs = append(docIDs, d.Document.ID)
+		}
+		sort.Strings(docIDs)
+		if !reflect.DeepEqual(docIDs, []string{"doc:base", "doc:d1", "doc:d2"}) {
+			t.Fatalf("search docs(mixed) = %v, want [doc:base doc:d1 doc:d2]", docIDs)
+		}
+
+		// 3. Changed-since
+		cs, err := NewStatusStore(sqlDB).ComputeChangedSinceDelta(ctx, changedsince.Filter{
+			ScopeID: scopeID, SinceGenerationID: "rf3-f", SampleLimit: 25,
+		})
+		if err != nil || cs.Unavailable {
+			t.Fatalf("ComputeChangedSinceDelta(mixed) = (unavailable=%v reason=%q err=%v)", cs.Unavailable, cs.UnavailableReason, err)
+		}
+		var fileCounts changedsince.Counts
+		for _, cat := range cs.Categories {
+			if cat.Category == changedsince.CategoryFiles {
+				fileCounts = cat.Counts
+			}
+		}
+		if fileCounts.Added != 2 || fileCounts.Unchanged != 1 {
+			t.Fatalf("changed-since(mixed) files = %+v, want added=2 unchanged=1", fileCounts)
+		}
+
+		// 4. Overlay (batched ResolveBatch)
+		targets, err := factStore.readDeltaOverlayTargets(ctx)
+		if err != nil {
+			t.Fatalf("readDeltaOverlayTargets(mixed): %v", err)
+		}
+		var target deltaOverlayTarget
+		for _, item := range targets {
+			if item.scopeID == scopeID {
+				target = item
+			}
+		}
+		overlaid, err := factStore.overlayDeltaBase(ctx, deltaOverlayTelemetry{read: "test"}, []deltaOverlayTarget{target},
+			[]facts.Envelope{d2Facts[1]}, []facts.Envelope{fFacts[1], d1Facts[1]})
+		if err != nil {
+			t.Fatalf("overlayDeltaBase(mixed): %v", err)
+		}
+		var overlayFiles []string
+		for _, env := range overlaid {
+			if env.FactKind == "file" {
+				overlayFiles = append(overlayFiles, env.Payload["relative_path"].(string))
+			}
+		}
+		sort.Strings(overlayFiles)
+		if !reflect.DeepEqual(overlayFiles, wantFiles) {
+			t.Fatalf("overlayDeltaBase(mixed) files = %v, want %v", overlayFiles, wantFiles)
+		}
+
+		// 5. Completeness
+		snap, err := factStore.ReadDeltaUnionActive(ctx, []string{scopeID})
+		if err != nil {
+			t.Fatalf("ReadDeltaUnionActive(mixed): %v", err)
+		}
+		exps := goldengate.AssembleDeltaUnionExpectations(snap.Rows, snap.Deltas)
+		if len(exps) != 1 || len(exps[0].Files) != 3 {
+			t.Fatalf("completeness(mixed) = %+v, want 3 files", exps)
+		}
+	})
+
+	t.Run("R-F4 chained deletions and unfenced filesystem successor guard", func(t *testing.T) {
+		// Subcase A: F has 2 files {f1, f2}; D1 adds {d1_a, d1_b} (effective = 4).
+		// D2 deletes {d1_a, d1_b} leaving 2 files (exact half of 4 -> must STORE).
+		// Old F-only anchor math computed 2 - 2 + 0 = 0 < 1 and falsely refused!
+		const chainScope = "v2-rf4-chain-scope"
+		const chainRepo = "repo-v2-rf4-chain"
+		t0, t1, t2 := now.Add(-3*time.Minute), now.Add(-2*time.Minute), now.Add(-1*time.Minute)
+		seedV2ScopeAndGeneration(t, ctx, database, chainScope, chainRepo, "rf4-f", false, false, "superseded", "sha-f", "", "", t0, t0, false)
+		seedV2ScopeAndGeneration(t, ctx, database, chainScope, chainRepo, "rf4-d1", true, true, "active", "sha-d1", "sha-f", "sha-f", t1, t1, true)
+		if err := factStore.UpsertFacts(ctx, []facts.Envelope{
+			mkEnv(chainScope, "rf4-f", t0, "repository", "repository:"+chainRepo, "rf4-f-repo", map[string]any{"repo_id": chainRepo, "path": "/repo"}),
+			mkEnv(chainScope, "rf4-f", t0, "file", "file:"+chainRepo+":f1.go", "rf4-f-1", map[string]any{"repo_id": chainRepo, "relative_path": "f1.go"}),
+			mkEnv(chainScope, "rf4-f", t0, "file", "file:"+chainRepo+":f2.go", "rf4-f-2", map[string]any{"repo_id": chainRepo, "relative_path": "f2.go"}),
+			mkEnv(chainScope, "rf4-d1", t1, "repository", "repository:"+chainRepo, "rf4-d1-repo", map[string]any{
+				"repo_id": chainRepo, "path": "/repo", "delta_generation": true, "delta_incremental": true,
+				"delta_relative_paths": []any{"d1_a.go", "d1_b.go"},
+			}),
+			mkEnv(chainScope, "rf4-d1", t1, "file", "file:"+chainRepo+":d1_a.go", "rf4-d1-a", map[string]any{"repo_id": chainRepo, "relative_path": "d1_a.go"}),
+			mkEnv(chainScope, "rf4-d1", t1, "file", "file:"+chainRepo+":d1_b.go", "rf4-d1-b", map[string]any{"repo_id": chainRepo, "relative_path": "d1_b.go"}),
+		}); err != nil {
+			t.Fatalf("UpsertFacts(rf4 chain): %v", err)
+		}
+		cand := backfill.UnchangedGenerationCandidate{GenerationID: "rf4-d1", Status: scope.GenerationStatusActive}
+		genD2 := scope.ScopeGeneration{
+			GenerationID: "rf4-d2", ScopeID: chainScope, TriggerKind: scope.TriggerKindSnapshot,
+			IsDelta: true, DeltaBaselineCommitSHA: "sha-d1", DeltaUnionBaseCommitSHA: "sha-f",
+			ObservedAt: t2, IngestedAt: t2, Status: scope.GenerationStatusPending,
+		}
+		prior, err := ingStore.successorPriorForGuard(ctx, sqlDB, scope.IngestionScope{ScopeID: chainScope}, cand, true, genD2)
+		if err != nil {
+			t.Fatalf("successorPriorForGuard(rf4 chain): %v", err)
+		}
+		if prior.anchorMissing || prior.anchorFiles != 4 {
+			t.Fatalf("prior = (missing=%v anchorFiles=%d), want (false, 4)", prior.anchorMissing, prior.anchorFiles)
+		}
+		obs := newSuccessorObserver(genD2)
+		obs.observe(mkEnv(chainScope, "rf4-d2", t2, "repository", "repository:"+chainRepo, "rf4-d2-repo", map[string]any{
+			"repo_id": chainRepo, "path": "/repo", "delta_generation": true, "delta_incremental": true,
+			"delta_deleted_relative_paths": []any{"d1_a.go", "d1_b.go"},
+		}))
+		touchedOrLive, liveFiles := obs.unionSets()
+		touched := deltachain.CountEffectivePathsTouched(prior.anchorEffectivePaths, obs.scope, touchedOrLive)
+		refuse, unionFiles := backfill.DecideDeltaFileUnion(prior.anchorFiles, touched, liveFiles)
+		if refuse || unionFiles != 2 {
+			t.Fatalf("DecideDeltaFileUnion(delete D1 files) = (refuse=%v unionFiles=%d), want (false, 2)", refuse, unionFiles)
+		}
+
+		// Subcase B: Unfenced incremental filesystem delta resolves newest prior
+		// activated full + intervening deltas instead of anchor_missing.
+		const fsScope = "v2-rf4-fs-scope"
+		const fsRepo = "repo-v2-rf4-fs"
+		seedV2ScopeAndGeneration(t, ctx, database, fsScope, fsRepo, "rf4-fs-f", false, false, "superseded", "", "", "", t0, t0, false)
+		seedV2ScopeAndGeneration(t, ctx, database, fsScope, fsRepo, "rf4-fs-d1", true, true, "active", "", "", "", t1, t1, true)
+		if err := factStore.UpsertFacts(ctx, []facts.Envelope{
+			mkEnv(fsScope, "rf4-fs-f", t0, "repository", "repository:"+fsRepo, "rf4-fs-f-repo", map[string]any{"repo_id": fsRepo, "path": "/fs"}),
+			mkEnv(fsScope, "rf4-fs-f", t0, "file", "file:"+fsRepo+":a.go", "rf4-fs-f-a", map[string]any{"repo_id": fsRepo, "relative_path": "a.go"}),
+			mkEnv(fsScope, "rf4-fs-f", t0, "file", "file:"+fsRepo+":b.go", "rf4-fs-f-b", map[string]any{"repo_id": fsRepo, "relative_path": "b.go"}),
+			mkEnv(fsScope, "rf4-fs-d1", t1, "repository", "repository:"+fsRepo, "rf4-fs-d1-repo", map[string]any{
+				"repo_id": fsRepo, "path": "/fs", "delta_generation": true, "delta_incremental": true,
+				"delta_relative_paths": []any{"c.go"}, "delta_deleted_relative_paths": []any{"b.go"},
+			}),
+			mkEnv(fsScope, "rf4-fs-d1", t1, "file", "file:"+fsRepo+":c.go", "rf4-fs-d1-c", map[string]any{"repo_id": fsRepo, "relative_path": "c.go"}),
+		}); err != nil {
+			t.Fatalf("UpsertFacts(rf4 fs): %v", err)
+		}
+		fsCand := backfill.UnchangedGenerationCandidate{GenerationID: "rf4-fs-d1", Status: scope.GenerationStatusActive}
+		fsGenD2 := scope.ScopeGeneration{
+			GenerationID: "rf4-fs-d2", ScopeID: fsScope, TriggerKind: scope.TriggerKindSnapshot,
+			IsDelta: true, ObservedAt: t2, IngestedAt: t2, Status: scope.GenerationStatusPending,
+		}
+		fsPrior, err := ingStore.successorPriorForGuard(ctx, sqlDB, scope.IngestionScope{ScopeID: fsScope}, fsCand, true, fsGenD2)
+		if err != nil {
+			t.Fatalf("successorPriorForGuard(rf4 fs): %v", err)
+		}
+		if fsPrior.anchorMissing || fsPrior.anchorID != "rf4-fs-f" || !reflect.DeepEqual(fsPrior.anchorIDs, []string{"rf4-fs-f", "rf4-fs-d1"}) || fsPrior.anchorFiles != 2 {
+			t.Fatalf("unfenced fs prior = (missing=%v anchorID=%q anchorIDs=%v anchorFiles=%d), want (false, rf4-fs-f, [rf4-fs-f rf4-fs-d1], 2)",
+				fsPrior.anchorMissing, fsPrior.anchorID, fsPrior.anchorIDs, fsPrior.anchorFiles)
+		}
+	})
+
+	t.Run("M-4(a) supply chain asset manifest reader folds incremental chain on live PG18", func(t *testing.T) {
+		const scopeID = "git://org/m4a-live"
+		const repoID = "repo-m4a-live"
+		t0, t1, t2 := now.Add(-3*time.Minute), now.Add(-2*time.Minute), now.Add(-1*time.Minute)
+		seedV2ScopeAndGeneration(t, ctx, database, scopeID, repoID, "m4a-f", false, false, "superseded", "sha-f", "", "", t0, t0, false)
+		seedV2ScopeAndGeneration(t, ctx, database, scopeID, repoID, "m4a-d1", true, true, "superseded", "sha-d1", "sha-f", "sha-f", t1, t1, false)
+		seedV2ScopeAndGeneration(t, ctx, database, scopeID, repoID, "m4a-d2", true, true, "active", "sha-d2", "sha-d1", "sha-f", t2, t2, true)
+		if err := factStore.UpsertFacts(ctx, []facts.Envelope{
+			{FactID: "m4a-f-repo", ScopeID: scopeID, GenerationID: "m4a-f", FactKind: "repository", StableFactKey: "repository:" + repoID, SchemaVersion: "1.0.0", CollectorKind: "git", ObservedAt: t0, SourceRef: facts.Ref{SourceSystem: "git", FactKey: "m4a-f-repo"}, Payload: map[string]any{"repo_id": repoID, "path": "/repo"}},
+			{FactID: "m4a-f-lodash", ScopeID: scopeID, GenerationID: "m4a-f", FactKind: "content_entity", StableFactKey: "dep:lodash", SchemaVersion: "1.0.0", CollectorKind: "git", ObservedAt: t0, SourceRef: facts.Ref{SourceSystem: "git", FactKey: "m4a-f-lodash"}, Payload: map[string]any{"repo_id": repoID, "relative_path": "package.json", "entity_type": "Variable", "entity_metadata": map[string]any{"config_kind": "dependency", "package_name": "lodash", "version": "4.17.20"}}},
+			{FactID: "m4a-f-gone", ScopeID: scopeID, GenerationID: "m4a-f", FactKind: "content_entity", StableFactKey: "dep:gone", SchemaVersion: "1.0.0", CollectorKind: "git", ObservedAt: t0, SourceRef: facts.Ref{SourceSystem: "git", FactKey: "m4a-f-gone"}, Payload: map[string]any{"repo_id": repoID, "relative_path": "gone/package.json", "entity_type": "Variable", "entity_metadata": map[string]any{"config_kind": "dependency", "package_name": "gone", "version": "1.0.0"}}},
+			{FactID: "m4a-d1-repo", ScopeID: scopeID, GenerationID: "m4a-d1", FactKind: "repository", StableFactKey: "repository:" + repoID, SchemaVersion: "1.0.0", CollectorKind: "git", ObservedAt: t1, SourceRef: facts.Ref{SourceSystem: "git", FactKey: "m4a-d1-repo"}, Payload: map[string]any{"repo_id": repoID, "path": "/repo", "delta_generation": true, "delta_incremental": true, "delta_relative_paths": []any{"package.json"}, "delta_deleted_relative_paths": []any{"gone/package.json"}}},
+			{FactID: "m4a-d1-lodash", ScopeID: scopeID, GenerationID: "m4a-d1", FactKind: "content_entity", StableFactKey: "dep:lodash", SchemaVersion: "1.0.0", CollectorKind: "git", ObservedAt: t1, SourceRef: facts.Ref{SourceSystem: "git", FactKey: "m4a-d1-lodash"}, Payload: map[string]any{"repo_id": repoID, "relative_path": "package.json", "entity_type": "Variable", "entity_metadata": map[string]any{"config_kind": "dependency", "package_name": "lodash", "version": "4.17.21"}}},
+			{FactID: "m4a-d2-repo", ScopeID: scopeID, GenerationID: "m4a-d2", FactKind: "repository", StableFactKey: "repository:" + repoID, SchemaVersion: "1.0.0", CollectorKind: "git", ObservedAt: t2, SourceRef: facts.Ref{SourceSystem: "git", FactKey: "m4a-d2-repo"}, Payload: map[string]any{"repo_id": repoID, "path": "/repo", "delta_generation": true, "delta_incremental": true, "delta_relative_paths": []any{"README.md"}}},
+		}); err != nil {
+			t.Fatalf("UpsertFacts(m4a): %v", err)
+		}
+
+		for name, st := range map[string]supplychainindex.Store{
+			"direct":          supplychainindex.NewStore(sqlDB),
+			"manifest_reader": supplychainindex.NewStore(sqlDB).WithManifestReader(SupplyChainImpactFanOutStore{Beginner: sqlDB, DB: sqlDB}),
+		} {
+			envs, refused, err := st.LoadEffectiveAssetManifestEnvelopes(ctx, scopeID, "m4a-d2")
+			if err != nil || refused {
+				t.Fatalf("%s LoadEffectiveAssetManifestEnvelopes = (refused=%v, err=%v), want loaded", name, refused, err)
+			}
+			versions := map[string]string{}
+			for _, env := range envs {
+				if env.FactKind != "content_entity" {
+					continue
+				}
+				meta, _ := env.Payload["entity_metadata"].(map[string]any)
+				pkg, _ := meta["package_name"].(string)
+				ver, _ := meta["version"].(string)
+				versions[pkg] = ver
+			}
+			if versions["lodash"] != "4.17.21" {
+				t.Fatalf("%s lodash = %q, want 4.17.21 from D1", name, versions["lodash"])
+			}
+			if _, ok := versions["gone"]; ok {
+				t.Fatalf("%s gone dependency resurrected from F: %v", name, versions)
+			}
+		}
+	})
+
+	t.Run("M-4(b) BackfillArgoCDManifestScopeIndexBatchQuery inherits monotonically across incremental chain", func(t *testing.T) {
+		const scopeID = "v2-m4b-argocd-scope"
+		const repoID = "repo-v2-m4b-argocd"
+		t0, t1, t2 := now.Add(-3*time.Minute), now.Add(-2*time.Minute), now.Add(-1*time.Minute)
+		seedV2ScopeAndGeneration(t, ctx, database, scopeID, repoID, "m4b-f", false, false, "superseded", "sha-f", "", "", t0, t0, false)
+		seedV2ScopeAndGeneration(t, ctx, database, scopeID, repoID, "m4b-d1", true, true, "superseded", "sha-d1", "sha-f", "sha-f", t1, t1, false)
+		seedV2ScopeAndGeneration(t, ctx, database, scopeID, repoID, "m4b-d2", true, true, "active", "sha-d2", "sha-d1", "sha-f", t2, t2, true)
+		if err := factStore.UpsertFacts(ctx, []facts.Envelope{
+			mkEnv(scopeID, "m4b-f", t0, "file", "file:"+repoID+":main.go", "m4b-f-main", map[string]any{"repo_id": repoID, "relative_path": "main.go"}),
+			mkEnv(scopeID, "m4b-d1", t1, "file", "file:"+repoID+":argocd/app.yaml", "m4b-d1-argo", map[string]any{"repo_id": repoID, "relative_path": "argocd/app.yaml", "artifact_type": "argocd"}),
+			mkEnv(scopeID, "m4b-d2", t2, "file", "file:"+repoID+":README.md", "m4b-d2-readme", map[string]any{"repo_id": repoID, "relative_path": "README.md"}),
+		}); err != nil {
+			t.Fatalf("UpsertFacts(m4b): %v", err)
+		}
+		if _, err := database.ExecContext(ctx, `DELETE FROM argocd_manifest_scope_index WHERE scope_id = $1`, scopeID); err != nil {
+			t.Fatalf("clear argocd index: %v", err)
+		}
+		for range 5 {
+			n, err := backfill.BackfillArgoCDManifestScopeIndex(ctx, sqlDB, 100)
+			if err != nil {
+				t.Fatalf("BackfillArgoCDManifestScopeIndex: %v", err)
+			}
+			if n == 0 {
+				break
+			}
+		}
+		var d2Argo, d2Config bool
+		if err := database.QueryRowContext(ctx,
+			`SELECT has_argocd_manifest, has_generator_config FROM argocd_manifest_scope_index WHERE scope_id = $1 AND generation_id = 'm4b-d2'`,
+			scopeID).Scan(&d2Argo, &d2Config); err != nil {
+			t.Fatalf("query backfilled m4b-d2: %v", err)
+		}
+		if !d2Argo || !d2Config {
+			t.Fatalf("backfilled m4b-d2 = (has_argocd_manifest=%v, has_generator_config=%v), want (true, true) inherited from D1", d2Argo, d2Config)
+		}
+	})
 }

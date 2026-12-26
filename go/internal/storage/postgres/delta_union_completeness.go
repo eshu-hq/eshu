@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/goldengate"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 )
 
 const defaultMaxDeltaUnionActiveScopes = 2000
@@ -212,7 +213,7 @@ func (s FactStore) ReadDeltaUnionActive(
 	var (
 		legacyDeltaScopes    []string
 		legacyDeltaBaselines []string
-		incrementalChains    = make(map[string][]deltaChainLink)
+		incrementalChains    = make(map[string][]deltachain.Link)
 		repoQueryScopes      []string
 		repoQueryGens        []string
 	)
@@ -223,8 +224,8 @@ func (s FactStore) ReadDeltaUnionActive(
 			continue
 		}
 		if gen.deltaIncremental {
-			commits := deltaUnionCommitsFor(gen.baseline, gen.baseline)
-			links, refused, _, err := resolveDeltaChainWithQueryer(ctx, s.database, s.logger, gen.scope, gen.generation, commits)
+			commits := deltachain.CommitsFor(gen.baseline, gen.baseline)
+			links, refused, _, err := deltachain.Resolve(ctx, s.database, s.logger, gen.scope, gen.generation, commits)
 			if err != nil {
 				return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union incremental chain: %w", err)
 			}
@@ -234,11 +235,11 @@ func (s FactStore) ReadDeltaUnionActive(
 			incrementalChains[gen.scope] = links
 			for _, prior := range links[:len(links)-1] {
 				wantedScopes = append(wantedScopes, gen.scope)
-				wantedGens = append(wantedGens, prior.generationID)
+				wantedGens = append(wantedGens, prior.GenerationID)
 			}
 			for _, deltaLink := range links[1:] {
 				repoQueryScopes = append(repoQueryScopes, gen.scope)
-				repoQueryGens = append(repoQueryGens, deltaLink.generationID)
+				repoQueryGens = append(repoQueryGens, deltaLink.GenerationID)
 			}
 			continue
 		}
@@ -355,9 +356,9 @@ func (s FactStore) ReadDeltaUnionActive(
 			activeGen := byScope[scope]
 			chainPaths := make([]goldengate.DeltaUnionChainLink, 0, len(links)-1)
 			for _, deltaLink := range links[1:] {
-				entry, ok := pathsByScopeGen[scopeGen{scope: scope, gen: deltaLink.generationID}]
+				entry, ok := pathsByScopeGen[scopeGen{scope: scope, gen: deltaLink.GenerationID}]
 				if !ok {
-					entry = goldengate.DeltaUnionChainLink{GenerationID: deltaLink.generationID}
+					entry = goldengate.DeltaUnionChainLink{GenerationID: deltaLink.GenerationID}
 				}
 				chainPaths = append(chainPaths, entry)
 			}

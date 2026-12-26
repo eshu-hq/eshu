@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 
@@ -297,5 +298,62 @@ func TestFactStoreListFactsAlwaysLoadsFullUnionForPendingDelta(t *testing.T) {
 	}
 	if len(loaded) != 3 {
 		t.Fatalf("ListFacts(pending delta) len = %d, want 3 (full union including base-other)", len(loaded))
+	}
+}
+
+// TestFactStoreLoadProjectionFactsPendingPredecessorMismatchFallsBackToRebuild
+// proves M-5: a pending delta whose resolved chain predecessor does not match
+// the scope's active_generation_id (e.g., an unfenced delta racing an
+// interleaved full snapshot) must not take the O(changed) fast path and must
+// fall back to chain union (DeltaUnionRebuild) instead of mixing trees.
+func TestFactStoreLoadProjectionFactsPendingPredecessorMismatchFallsBackToRebuild(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{
+		queryResponses: []queueFakeRows{
+			{}, // delta page statement_timeout
+			{rows: deltaUnionDeltaRows()},
+			{rows: [][]any{{true, "", "", true, "pending", "gen-full-interleaved"}}},
+			{rows: [][]any{
+				{"gen-f1", false, "superseded", ""},
+				{"gen-delta-1", true, "pending", ""},
+			}},
+			{rows: nil}, // retention probe: gen-f1 intact
+			{},          // base page statement_timeout
+			{rows: deltaUnionBaseRows()},
+		},
+	}
+
+	loaded, err := NewFactStore(db).LoadProjectionFacts(context.Background(), pendingDeltaLoadWork("gen-delta-1"))
+	if err != nil {
+		t.Fatalf("LoadProjectionFacts(predecessor mismatch) error = %v, want nil", err)
+	}
+	if loaded.FastPath {
+		t.Fatalf("LoadProjectionFacts(predecessor mismatch) FastPath = true, want false fallback to rebuild")
+	}
+	if loaded.UnionOutcome != projector.DeltaUnionRebuild || loaded.ProjectionMode != telemetry.DeltaProjectionModeUnionRebuild {
+		t.Fatalf("LoadProjectionFacts(predecessor mismatch) = (Outcome=%q, Mode=%q), want (%q, %q)",
+			loaded.UnionOutcome, loaded.ProjectionMode, projector.DeltaUnionRebuild, telemetry.DeltaProjectionModeUnionRebuild)
+	}
+	if loaded.UnionBaseGenerationID != "gen-f1" {
+		t.Fatalf("UnionBaseGenerationID = %q, want gen-f1", loaded.UnionBaseGenerationID)
+	}
+}
+
+// TestMarkScopeGenerationDeltaIncrementalReturnsErrorOnZeroRowsAffected proves
+// M-11: zero rows affected must return an error so silent unstamping cannot
+// happen.
+func TestMarkScopeGenerationDeltaIncrementalReturnsErrorOnZeroRowsAffected(t *testing.T) {
+	t.Parallel()
+
+	db := &fakeExecQueryer{execResults: []sql.Result{fakeResultWithRowsAffected{rowsAffected: 0}}}
+	err := markScopeGenerationDeltaIncremental(context.Background(), db, "scope-1", "gen-missing")
+	if err == nil {
+		t.Fatal("markScopeGenerationDeltaIncremental(0 rows) error = nil, want non-nil error")
+	}
+
+	okDB := &fakeExecQueryer{execResults: []sql.Result{fakeResultWithRowsAffected{rowsAffected: 1}}}
+	if err := markScopeGenerationDeltaIncremental(context.Background(), okDB, "scope-1", "gen-1"); err != nil {
+		t.Fatalf("markScopeGenerationDeltaIncremental(1 row) error = %v, want nil", err)
 	}
 }

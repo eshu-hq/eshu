@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fixtures"
 )
 
@@ -267,25 +268,25 @@ func TestResolveDeltaBaseForReadErrorsAndNonDelta(t *testing.T) {
 	t.Parallel()
 
 	sentinel := errors.New("target failure")
-	if _, err := resolveDeltaBaseForRead(context.Background(), &deltaReadFakeQueryer{
+	if _, err := deltachain.ResolveForRead(context.Background(), &deltaReadFakeQueryer{
 		responses: []deltaReadFakeRows{{queryErr: sentinel}},
 	}, "s", "g", false); !errors.Is(err, sentinel) {
 		t.Fatalf("query error = %v, want wrapped %v", err, sentinel)
 	}
-	if _, err := resolveDeltaBaseForRead(context.Background(), &deltaReadFakeQueryer{
+	if _, err := deltachain.ResolveForRead(context.Background(), &deltaReadFakeQueryer{
 		responses: []deltaReadFakeRows{{rows: [][]any{{true, "b", ""}}, scanErr: sentinel}},
 	}, "s", "g", false); !errors.Is(err, sentinel) {
 		t.Fatalf("scan error = %v, want wrapped %v", err, sentinel)
 	}
-	if _, err := resolveDeltaBaseForRead(context.Background(), &deltaReadFakeQueryer{
+	if _, err := deltachain.ResolveForRead(context.Background(), &deltaReadFakeQueryer{
 		responses: []deltaReadFakeRows{{rows: [][]any{{true, "b", ""}}, iterErr: sentinel}},
 	}, "s", "g", false); !errors.Is(err, sentinel) {
 		t.Fatalf("iter error = %v, want wrapped %v", err, sentinel)
 	}
-	res, err := resolveDeltaBaseForRead(context.Background(), &deltaReadFakeQueryer{
+	res, err := deltachain.ResolveForRead(context.Background(), &deltaReadFakeQueryer{
 		responses: []deltaReadFakeRows{{rows: [][]any{{false, "", ""}}}},
 	}, "s", "g", false)
-	if err != nil || res.resolved || res.reason != "" {
+	if err != nil || res.Resolved || res.Reason != "" {
 		t.Fatalf("non-delta = (%+v, %v), want zero resolution and nil error", res, err)
 	}
 }
@@ -294,7 +295,7 @@ func TestResolveDeltaBaseFromCommitsBranches(t *testing.T) {
 	t.Parallel()
 
 	repoPayload := []byte(`{"delta_generation":true,"repo_path":"/repo","delta_relative_paths":["a.go"]}`)
-	commits := deltaUnionCommitsFor("commit-1", "")
+	commits := deltachain.CommitsFor("commit-1", "")
 
 	t.Run("superseded probe failure refuses closed", func(t *testing.T) {
 		t.Parallel()
@@ -303,8 +304,8 @@ func TestResolveDeltaBaseFromCommitsBranches(t *testing.T) {
 			{rows: [][]any{{"scope-1", "base-1", "superseded"}}},
 			{queryErr: errors.New("probe down")},
 		}}
-		res, err := resolveDeltaBaseFromCommits(context.Background(), q, "scope-1", "delta-1", commits, false)
-		if err != nil || res.resolved || res.baseGenerationID != "base-1" || res.baseCommit != "commit-1" || res.reason != deltaReadReasonBaseProbeFailed {
+		res, err := deltachain.ResolveChainForRead(context.Background(), q, "scope-1", "delta-1", commits, false, false)
+		if err != nil || res.Resolved || res.BaseGenerationID != "base-1" || res.BaseCommit != "commit-1" || res.Reason != deltachain.ReasonBaseProbeFailed {
 			t.Fatalf("res=(%+v, %v), want base_probe_failed refusal", res, err)
 		}
 	})
@@ -318,7 +319,7 @@ func TestResolveDeltaBaseFromCommitsBranches(t *testing.T) {
 			{rows: [][]any{{"repository", repoPayload}}},
 			{queryErr: sentinel},
 		}}
-		if _, err := resolveDeltaBaseFromCommits(context.Background(), q, "scope-1", "delta-1", commits, true); !errors.Is(err, sentinel) {
+		if _, err := deltachain.ResolveChainForRead(context.Background(), q, "scope-1", "delta-1", commits, false, true); !errors.Is(err, sentinel) {
 			t.Fatalf("err = %v, want wrapped %v", err, sentinel)
 		}
 	})
@@ -328,23 +329,23 @@ func TestReadDeltaRepositoryScopeForReadErrors(t *testing.T) {
 	t.Parallel()
 
 	sentinel := errors.New("repo fact failure")
-	if _, err := readDeltaRepositoryScopeForRead(context.Background(), &deltaReadFakeQueryer{
+	if _, err := deltachain.ReadRepositoryScope(context.Background(), &deltaReadFakeQueryer{
 		responses: []deltaReadFakeRows{{queryErr: sentinel}},
 	}, "s", "g"); !errors.Is(err, sentinel) {
 		t.Fatalf("query error = %v, want wrapped %v", err, sentinel)
 	}
-	if _, err := readDeltaRepositoryScopeForRead(context.Background(), &deltaReadFakeQueryer{
+	if _, err := deltachain.ReadRepositoryScope(context.Background(), &deltaReadFakeQueryer{
 		responses: []deltaReadFakeRows{{rows: [][]any{{"repository", []byte("{}")}}, scanErr: sentinel}},
 	}, "s", "g"); !errors.Is(err, sentinel) {
 		t.Fatalf("scan error = %v, want wrapped %v", err, sentinel)
 	}
 	var syntaxErr *json.SyntaxError
-	if _, err := readDeltaRepositoryScopeForRead(context.Background(), &deltaReadFakeQueryer{
+	if _, err := deltachain.ReadRepositoryScope(context.Background(), &deltaReadFakeQueryer{
 		responses: []deltaReadFakeRows{{rows: [][]any{{"repository", []byte("{bad")}}}},
 	}, "s", "g"); !errors.As(err, &syntaxErr) {
 		t.Fatalf("bad json error = %v, want wrapped *json.SyntaxError", err)
 	}
-	if _, err := readDeltaRepositoryScopeForRead(context.Background(), &deltaReadFakeQueryer{
+	if _, err := deltachain.ReadRepositoryScope(context.Background(), &deltaReadFakeQueryer{
 		responses: []deltaReadFakeRows{{rows: [][]any{{"repository", []byte(nil)}}, iterErr: sentinel}},
 	}, "s", "g"); !errors.Is(err, sentinel) {
 		t.Fatalf("iter error = %v, want wrapped %v", err, sentinel)
@@ -355,27 +356,27 @@ func TestDeltaBaseHasFactsForReadErrorsAndValues(t *testing.T) {
 	t.Parallel()
 
 	sentinel := errors.New("base facts failure")
-	if has, err := deltaBaseHasFactsForRead(context.Background(), &deltaReadFakeQueryer{
+	if has, err := deltachain.BaseHasFacts(context.Background(), &deltaReadFakeQueryer{
 		responses: []deltaReadFakeRows{{queryErr: sentinel}},
 	}, "s", "b"); has || !errors.Is(err, sentinel) {
 		t.Fatalf("query error = (%v, %v), want (false, wrapped %v)", has, err, sentinel)
 	}
-	if has, err := deltaBaseHasFactsForRead(context.Background(), &deltaReadFakeQueryer{
+	if has, err := deltachain.BaseHasFacts(context.Background(), &deltaReadFakeQueryer{
 		responses: []deltaReadFakeRows{{rows: [][]any{{true}}, scanErr: sentinel}},
 	}, "s", "b"); has || !errors.Is(err, sentinel) {
 		t.Fatalf("scan error = (%v, %v), want (false, wrapped %v)", has, err, sentinel)
 	}
-	if has, err := deltaBaseHasFactsForRead(context.Background(), &deltaReadFakeQueryer{
+	if has, err := deltachain.BaseHasFacts(context.Background(), &deltaReadFakeQueryer{
 		responses: []deltaReadFakeRows{{rows: [][]any{{true}}, iterErr: sentinel}},
 	}, "s", "b"); has || !errors.Is(err, sentinel) {
 		t.Fatalf("iter error = (%v, %v), want (false, wrapped %v)", has, err, sentinel)
 	}
-	if has, err := deltaBaseHasFactsForRead(context.Background(), &deltaReadFakeQueryer{
+	if has, err := deltachain.BaseHasFacts(context.Background(), &deltaReadFakeQueryer{
 		responses: []deltaReadFakeRows{{rows: [][]any{{true}}}},
 	}, "s", "b"); !has || err != nil {
 		t.Fatalf("present row = (%v, %v), want (true, nil)", has, err)
 	}
-	if has, err := deltaBaseHasFactsForRead(context.Background(), &deltaReadFakeQueryer{
+	if has, err := deltachain.BaseHasFacts(context.Background(), &deltaReadFakeQueryer{
 		responses: []deltaReadFakeRows{{rows: [][]any{{false}}}},
 	}, "s", "b"); has || err != nil {
 		t.Fatalf("false row = (%v, %v), want (false, nil)", has, err)
@@ -385,13 +386,13 @@ func TestDeltaBaseHasFactsForReadErrorsAndValues(t *testing.T) {
 func TestDeltaScopeTouchedPathsEdgeCases(t *testing.T) {
 	t.Parallel()
 
-	if got := deltaScopeTouchedPaths(facts.DeltaScope{Deleted: []string{"del.go"}}); !reflect.DeepEqual(got, []string{"del.go"}) {
+	if got := deltachain.ScopeTouchedPaths(facts.DeltaScope{Deleted: []string{"del.go"}}); !reflect.DeepEqual(got, []string{"del.go"}) {
 		t.Fatalf("deleted-only = %#v, want [del.go]", got)
 	}
-	if got := deltaScopeTouchedPaths(facts.DeltaScope{Changed: []string{"", "/abs.go"}}); !reflect.DeepEqual(got, []string{"/abs.go"}) {
+	if got := deltachain.ScopeTouchedPaths(facts.DeltaScope{Changed: []string{"", "/abs.go"}}); !reflect.DeepEqual(got, []string{"/abs.go"}) {
 		t.Fatalf("no-repo-path = %#v, want [/abs.go]", got)
 	}
-	got := deltaScopeTouchedPaths(facts.DeltaScope{
+	got := deltachain.ScopeTouchedPaths(facts.DeltaScope{
 		RepoPath: "/repo",
 		Changed:  []string{"/repo/", "/repo/a.go", "other/b.go"},
 		Deleted:  []string{"", "/repo/c.go"},

@@ -5,9 +5,14 @@ package projector
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -231,4 +236,23 @@ func payloadStringList(payload map[string]any, key string) []string {
 	default:
 		return nil
 	}
+}
+
+func (f ProjectionFacts) recordLoadDuration(ctx context.Context, instruments *telemetry.Instruments, elapsed time.Duration) {
+	if mode := f.EffectiveProjectionMode(); mode != "" && instruments != nil && instruments.ProjectorDeltaProjectionDuration != nil {
+		instruments.ProjectorDeltaProjectionDuration.Record(ctx, elapsed.Seconds(), metric.WithAttributes(
+			attribute.String("mode", mode),
+			attribute.String("stage", telemetry.DeltaProjectionStageLoadFacts),
+		))
+	}
+}
+
+// projectorAckContext lets a completed projection publish its durable queue ack
+// during owner shutdown without inheriting a canceled worker context.
+func projectorAckContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), defaultProjectorAckShutdownTimeout)
+}
+
+func projectorClaimCanceled(ctx context.Context, err error) bool {
+	return ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded))
 }

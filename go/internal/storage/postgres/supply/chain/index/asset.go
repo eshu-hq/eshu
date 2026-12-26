@@ -16,6 +16,7 @@ import (
 	supplychaincore "github.com/eshu-hq/eshu/go/internal/reducer/supplychain/core"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -161,74 +162,70 @@ func (s Store) syncAssetKeys(
 		return 0, 0, false, errors.New("catalog/asset index store requires a transaction beginner")
 	}
 	started := time.Now()
+	recordErr := func() {
+		s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+	}
 	tx, err := beginner.Begin(ctx)
 	if err != nil {
-		s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+		recordErr()
 		return 0, 0, false, fmt.Errorf("begin asset keys sync tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	if _, lockErr := tx.ExecContext(ctx, advisoryLockAssetKeysSQL, assetScopeID); lockErr != nil {
-		s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+		recordErr()
 		return 0, 0, false, fmt.Errorf("lock asset_scope_id %q: %w", assetScopeID, lockErr)
 	}
 	var activeGenID, scopeStatus string
 	fenceRows, fenceErr := tx.QueryContext(ctx, checkAssetScopeActiveGenSQL, assetScopeID)
 	if fenceErr != nil {
-		s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+		recordErr()
 		return 0, 0, false, fmt.Errorf("check asset_scope_id active generation: %w", fenceErr)
 	}
 	hasScope := fenceRows.Next()
 	if hasScope {
 		if scanErr := fenceRows.Scan(&activeGenID, &scopeStatus); scanErr != nil {
 			_ = fenceRows.Close()
-			s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+			recordErr()
 			return 0, 0, false, fmt.Errorf("scan asset_scope_id active generation: %w", scanErr)
 		}
 	}
 	if rowsErr := fenceRows.Err(); rowsErr != nil {
 		_ = fenceRows.Close()
-		s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+		recordErr()
 		return 0, 0, false, fmt.Errorf("read asset_scope_id active generation: %w", rowsErr)
 	}
 	_ = fenceRows.Close()
 	if !hasScope || scopeStatus != "active" || (generationID != "" && activeGenID != generationID) {
-		// Fenced out by newer/inactive scope generation: never overwrite or wipe newer keys.
 		return 0, 0, true, nil
 	}
 
-	sortedDepKeys := slices.Clone(depKeys)
-	slices.SortFunc(sortedDepKeys, func(a, b supplychaincore.AssetDependencyKey) int {
+	depKeys = slices.Clone(depKeys)
+	slices.SortFunc(depKeys, func(a, b supplychaincore.AssetDependencyKey) int {
 		return cmp.Or(cmp.Compare(a.KeyKind, b.KeyKind), cmp.Compare(a.Ecosystem, b.Ecosystem), cmp.Compare(a.LookupKey, b.LookupKey))
 	})
-	depKeys = sortedDepKeys
-	sortedCPEKeys := slices.Clone(cpeKeys)
-	slices.SortFunc(sortedCPEKeys, func(a, b supplychaincore.AssetCPEKey) int {
+	cpeKeys = slices.Clone(cpeKeys)
+	slices.SortFunc(cpeKeys, func(a, b supplychaincore.AssetCPEKey) int {
 		return cmp.Or(cmp.Compare(a.CPEProductKey, b.CPEProductKey), cmp.Compare(a.CPE, b.CPE), cmp.Compare(a.Version, b.Version))
 	})
-	cpeKeys = sortedCPEKeys
 
 	if len(depKeys) == 0 {
 		res, execErr := tx.ExecContext(ctx, deleteAllAssetDependencyKeysSQL, assetScopeID)
 		if execErr != nil {
-			s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+			recordErr()
 			return 0, 0, false, fmt.Errorf("delete all asset_dependency_keys: %w", execErr)
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
 			deleted += n
 		}
 	} else {
-		kinds := make([]string, len(depKeys))
-		ecos := make([]string, len(depKeys))
-		keys := make([]string, len(depKeys))
+		kinds, ecos, keys := make([]string, len(depKeys)), make([]string, len(depKeys)), make([]string, len(depKeys))
 		for i, k := range depKeys {
-			kinds[i] = k.KeyKind
-			ecos[i] = k.Ecosystem
-			keys[i] = k.LookupKey
+			kinds[i], ecos[i], keys[i] = k.KeyKind, k.Ecosystem, k.LookupKey
 		}
 		res, execErr := tx.ExecContext(ctx, upsertAssetDependencyKeysSQL, assetScopeID, generationID, array.Of(kinds), array.Of(ecos), array.Of(keys))
 		if execErr != nil {
-			s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+			recordErr()
 			return 0, 0, false, fmt.Errorf("upsert asset_dependency_keys: %w", execErr)
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
@@ -236,7 +233,7 @@ func (s Store) syncAssetKeys(
 		}
 		delRes, execErr := tx.ExecContext(ctx, deleteStaleAssetDependencyKeysSQL, assetScopeID, array.Of(kinds), array.Of(ecos), array.Of(keys))
 		if execErr != nil {
-			s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+			recordErr()
 			return 0, 0, false, fmt.Errorf("delete stale asset_dependency_keys: %w", execErr)
 		}
 		if n, _ := delRes.RowsAffected(); n > 0 {
@@ -247,24 +244,20 @@ func (s Store) syncAssetKeys(
 	if len(cpeKeys) == 0 {
 		res, execErr := tx.ExecContext(ctx, deleteAllAssetCPEKeysSQL, assetScopeID)
 		if execErr != nil {
-			s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+			recordErr()
 			return 0, 0, false, fmt.Errorf("delete all asset_cpe_keys: %w", execErr)
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
 			deleted += n
 		}
 	} else {
-		products := make([]string, len(cpeKeys))
-		cpes := make([]string, len(cpeKeys))
-		versions := make([]string, len(cpeKeys))
+		products, cpes, versions := make([]string, len(cpeKeys)), make([]string, len(cpeKeys)), make([]string, len(cpeKeys))
 		for i, k := range cpeKeys {
-			products[i] = k.CPEProductKey
-			cpes[i] = k.CPE
-			versions[i] = k.Version
+			products[i], cpes[i], versions[i] = k.CPEProductKey, k.CPE, k.Version
 		}
 		res, execErr := tx.ExecContext(ctx, upsertAssetCPEKeysSQL, assetScopeID, generationID, array.Of(products), array.Of(cpes), array.Of(versions))
 		if execErr != nil {
-			s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+			recordErr()
 			return 0, 0, false, fmt.Errorf("upsert asset_cpe_keys: %w", execErr)
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
@@ -272,7 +265,7 @@ func (s Store) syncAssetKeys(
 		}
 		delRes, execErr := tx.ExecContext(ctx, deleteStaleAssetCPEKeysSQL, assetScopeID, array.Of(products), array.Of(cpes))
 		if execErr != nil {
-			s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+			recordErr()
 			return 0, 0, false, fmt.Errorf("delete stale asset_cpe_keys: %w", execErr)
 		}
 		if n, _ := delRes.RowsAffected(); n > 0 {
@@ -281,7 +274,7 @@ func (s Store) syncAssetKeys(
 	}
 
 	if err := tx.Commit(); err != nil {
-		s.Instruments.RecordSupplyChainImpactCatalogIndexSyncRows(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, telemetry.SupplyChainImpactCatalogIndexSyncOutcomeError, 1)
+		recordErr()
 		return 0, 0, false, fmt.Errorf("commit asset keys sync tx: %w", err)
 	}
 	s.Instruments.RecordSupplyChainImpactCatalogIndexSyncDuration(ctx, telemetry.SupplyChainImpactCatalogIndexTargetAssetKeys, time.Since(started))
@@ -356,8 +349,12 @@ func (s Store) loadEffectiveAssetManifestEnvelopes(
 	if err != nil {
 		return nil, effectiveManifestLoaded, err
 	}
-	if !facts.ParseDeltaScope(curRows).IsDelta {
+	curScope := facts.ParseDeltaScope(curRows)
+	if !curScope.IsDelta {
 		return filterLiveEnvelopes(curRows), effectiveManifestLoaded, nil
+	}
+	if curScope.DeltaIncremental {
+		return s.loadEffectiveIncrementalManifestChain(ctx, scopeID, generationID, curRows)
 	}
 	baseGenID, err := queryDeltaBaseGenerationID(ctx, s.DB, scopeID, generationID)
 	if err != nil {
@@ -372,6 +369,51 @@ func (s Store) loadEffectiveAssetManifestEnvelopes(
 		return nil, effectiveManifestLoaded, err
 	}
 	return overlayEffectiveManifestRows(baseRows, curRows), effectiveManifestLoaded, nil
+}
+
+func (s Store) loadEffectiveIncrementalManifestChain(
+	ctx context.Context,
+	scopeID, generationID string,
+	curRows []facts.Envelope,
+) ([]facts.Envelope, effectiveManifestLoadStatus, error) {
+	target, err := deltachain.ReadTarget(ctx, s.DB, scopeID, generationID)
+	if err != nil {
+		return nil, effectiveManifestLoaded, err
+	}
+	refuse := func() ([]facts.Envelope, effectiveManifestLoadStatus, error) {
+		status, statusErr := classifyManifestGenerationRefusal(ctx, s.DB, scopeID, generationID)
+		return nil, status, statusErr
+	}
+	if !target.IsDelta {
+		return refuse()
+	}
+	links, refused, _, err := deltachain.Resolve(ctx, s.DB, nil, scopeID, generationID, target.Commits)
+	if err != nil {
+		return nil, effectiveManifestLoaded, err
+	}
+	if refused != nil || len(links) < 2 {
+		return refuse()
+	}
+	baseRows, err := loadRawManifestRows(ctx, s.DB, scopeID, links[0].GenerationID)
+	if err != nil {
+		return nil, effectiveManifestLoaded, err
+	}
+	deltaLayers := make([][]facts.Envelope, 0, len(links)-1)
+	for _, mid := range links[1 : len(links)-1] {
+		midRows, err := loadRawManifestRows(ctx, s.DB, scopeID, mid.GenerationID)
+		if err != nil {
+			return nil, effectiveManifestLoaded, err
+		}
+		if !facts.ParseDeltaScope(midRows).IsDelta {
+			return refuse()
+		}
+		deltaLayers = append(deltaLayers, midRows)
+	}
+	folded, err := facts.OverlayDeltaChain(baseRows, append(deltaLayers, curRows))
+	if err != nil {
+		return refuse()
+	}
+	return filterLiveEnvelopes(folded), effectiveManifestLoaded, nil
 }
 
 func classifyManifestGenerationRefusal(

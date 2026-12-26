@@ -294,15 +294,8 @@ func (s IngestionStore) commitScopeGeneration(
 		slog.Bool("catalog_cache_hit", catalogState.CacheHit),
 		slog.Int64("catalog_loads_total", s.catalogLoadCount()),
 	)
-	// currentGenerationRepos maps each repository id this generation commits to
-	// its computed catalog identity (RepoID plus aliases). The full identity —
-	// not just the id — is needed so the shared catalog cache can detect when
-	// an already-known repo's slug/name aliases drift, not only when a new id
-	// appears (issue #3521). currentGenerationRepoObservedAt carries each
-	// identity's observation time: within a generation the newest observed_at
-	// wins (matching reload's ORDER BY observed_at DESC dedup), and the cache
-	// uses it as the freshness key so a replayed older generation cannot
-	// regress a newer cached identity (#5134 review).
+	// Track committed repo identities (with newest observed_at freshness key)
+	// for post-commit incremental catalog merge (#3521, #5134).
 	currentGenerationRepos := make(map[string]relationships.CatalogEntry)
 	currentGenerationRepoObservedAt := make(map[string]time.Time)
 	relationshipStore := NewRelationshipStore(tx)
@@ -469,15 +462,8 @@ func (s IngestionStore) commitScopeGeneration(
 	s.clearSuccessorHold(scopeValue)
 	s.recordSharedLockHoldDuration(ctx, time.Since(sharedLockAcquiredAt))
 
-	// Merge the committed repository identities into the shared catalog only
-	// after the generation is durably committed, so a rolled-back transaction
-	// never alters a valid snapshot. A generation that introduces a previously
-	// unknown repository id, or that changes a known repository's identity
-	// aliases (slug/name), is merged in place so the next commit observes the
-	// change without reloading the whole catalog (#5129 — the pre-merge
-	// eviction forced a full serialized reload per onboarding commit).
-	// Commits over known repositories with unchanged identity leave the cache
-	// untouched (the steady-state hot path).
+	// Merge committed repository identities into the shared catalog after durable
+	// commit so rolled-back transactions never mutate the snapshot (#5129).
 	if s.mergeCatalogForChangedRepositories(currentGenerationRepos, currentGenerationRepoObservedAt) {
 		s.logCommitStage(
 			ctx,

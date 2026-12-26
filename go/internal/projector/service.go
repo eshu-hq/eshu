@@ -337,12 +337,7 @@ func (s Service) processWork(ctx context.Context, work ScopeGenerationWork, work
 		return s.failWork(workCtx, work, start, 0, err, workerID)
 	}
 	s.recordWorkStage(projectCtx, work, "load_facts", loadStart, len(factsForGeneration), workerID)
-	if mode := loaded.EffectiveProjectionMode(); mode != "" && s.Instruments != nil && s.Instruments.ProjectorDeltaProjectionDuration != nil {
-		s.Instruments.ProjectorDeltaProjectionDuration.Record(projectCtx, time.Since(loadStart).Seconds(), metric.WithAttributes(
-			attribute.String("mode", mode),
-			attribute.String("stage", telemetry.DeltaProjectionStageLoadFacts),
-		))
-	}
+	loaded.recordLoadDuration(projectCtx, s.Instruments, time.Since(loadStart))
 	if handled, err := s.markProjectionWriteStarted(workCtx, projectCtx, work, stopHeartbeat, start, workerID); handled {
 		return err
 	}
@@ -394,16 +389,6 @@ func (s Service) processWork(ctx context.Context, work ScopeGenerationWork, work
 
 	s.recordProjectionResult(ackCtx, work, start, "succeeded", len(factsForGeneration), nil, workerID)
 	return nil
-}
-
-// projectorAckContext lets a completed projection publish its durable queue ack
-// during owner shutdown without inheriting a canceled worker context.
-func projectorAckContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), defaultProjectorAckShutdownTimeout)
-}
-
-func projectorClaimCanceled(ctx context.Context, err error) bool {
-	return ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded))
 }
 
 // InitLargeGenSemaphore sets up the large-generation semaphore. Call after

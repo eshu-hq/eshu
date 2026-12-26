@@ -12,6 +12,7 @@ import (
 
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
+	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -179,5 +180,73 @@ func TestDeltaOverlayBaseGenerationsBindsTheCandidates(t *testing.T) {
 	}
 	if _, scan := deltaOverlayBaseGenerations(targets[1:2]); scan {
 		t.Fatal("a legacy delta alone must not scan the base")
+	}
+}
+
+// TestOverlayDeltaBaseBatchesMultipleIncrementalChainsInAtMostTwoStatements
+// proves R-F6: three reached incremental delta scopes resolve their chains and
+// retention probes in at most 2 statements total (1 batched recursive CTE + 1
+// batched retention probe), followed by 1 batched overlay-inputs read.
+func TestOverlayDeltaBaseBatchesMultipleIncrementalChainsInAtMostTwoStatements(t *testing.T) {
+	t.Parallel()
+
+	targets := []deltaOverlayTarget{
+		{scopeID: "scope-1", generationID: "d2-1", commits: deltaUnionCommitsFor("c1-b", "c1-a"), baseCandidates: []string{"f-1", "d1-1"}, deltaIncremental: true},
+		{scopeID: "scope-2", generationID: "d2-2", commits: deltaUnionCommitsFor("c2-b", "c2-a"), baseCandidates: []string{"f-2", "d1-2"}, deltaIncremental: true},
+		{scopeID: "scope-3", generationID: "d2-3", commits: deltaUnionCommitsFor("c3-b", "c3-a"), baseCandidates: []string{"f-3", "d1-3"}, deltaIncremental: true},
+	}
+	active := []facts.Envelope{
+		{FactID: "s1-d2-dep", ScopeID: "scope-1", GenerationID: "d2-1", FactKind: "content_entity", StableFactKey: "k-s1-d2", ObservedAt: time.Date(2026, time.May, 14, 12, 0, 0, 0, time.UTC)},
+	}
+	base := []facts.Envelope{
+		{FactID: "s1-f-dep", ScopeID: "scope-1", GenerationID: "f-1", FactKind: "content_entity", StableFactKey: "k-s1-f", ObservedAt: time.Date(2026, time.May, 14, 10, 0, 0, 0, time.UTC)},
+		{FactID: "s2-d1-dep", ScopeID: "scope-2", GenerationID: "d1-2", FactKind: "content_entity", StableFactKey: "k-s2-d1", ObservedAt: time.Date(2026, time.May, 14, 11, 0, 0, 0, time.UTC)},
+		{FactID: "s3-f-dep", ScopeID: "scope-3", GenerationID: "f-3", FactKind: "content_entity", StableFactKey: "k-s3-f", ObservedAt: time.Date(2026, time.May, 14, 10, 0, 0, 0, time.UTC)},
+	}
+	db := &fakeExecQueryer{queryResponses: []queueFakeRows{
+		{rows: [][]any{ // 1 batched recursive chain CTE for all 3 scopes
+			{"scope-1", "f-1", false, "superseded", "c1-a"},
+			{"scope-1", "d1-1", true, "superseded", "c1-b"},
+			{"scope-1", "d2-1", true, "active", "c1-c"},
+			{"scope-2", "f-2", false, "superseded", "c2-a"},
+			{"scope-2", "d1-2", true, "superseded", "c2-b"},
+			{"scope-2", "d2-2", true, "active", "c2-c"},
+			{"scope-3", "f-3", false, "superseded", "c3-a"},
+			{"scope-3", "d1-3", true, "superseded", "c3-b"},
+			{"scope-3", "d2-3", true, "active", "c3-c"},
+		}},
+		{rows: [][]any{{retentionHashID("scope", "scope-3")}}}, // 1 batched retention probe: scope-3 pruned
+		{rows: [][]any{ // 1 batched overlay-inputs read for surviving scopes 1 and 2
+			manifestOverlayRepositoryRow("scope-1", "d1-1"),
+			manifestOverlayRepositoryRow("scope-1", "d2-1"),
+			manifestOverlayRepositoryRow("scope-2", "d1-2"),
+			manifestOverlayRepositoryRow("scope-2", "d2-2"),
+		}},
+	}}
+
+	loaded, refusals, err := NewFactStore(db).overlayDeltaBaseWithRefusals(
+		context.Background(),
+		deltaOverlayTelemetry{read: "test"},
+		targets,
+		active,
+		base,
+	)
+	if err != nil {
+		t.Fatalf("overlayDeltaBaseWithRefusals() error = %v", err)
+	}
+	// Chain resolution (1) + retention probe (1) + overlay inputs (1) = 3 total (<= 2 for chain resolution).
+	if got := len(db.queries); got != 3 {
+		t.Fatalf("statements = %d, want 3 (1 batched chain CTE + 1 batched prune probe + 1 overlay inputs)", got)
+	}
+	if len(refusals) != 1 || refusals[0].target.scopeID != "scope-3" || refusals[0].outcome != deltaOverlayBaseMissing {
+		t.Fatalf("refusals = %+v, want 1 base_missing refusal for scope-3", refusals)
+	}
+	var ids []string
+	for _, env := range loaded {
+		ids = append(ids, env.FactID)
+	}
+	want := []string{"s1-f-dep", "s2-d1-dep", "s1-d2-dep"}
+	if !reflect.DeepEqual(ids, want) {
+		t.Fatalf("loaded FactIDs = %v, want %v", ids, want)
 	}
 }

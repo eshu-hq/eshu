@@ -346,8 +346,16 @@ func markScopeGenerationDeltaIncremental(
 	scopeID string,
 	generationID string,
 ) error {
-	if _, err := database.ExecContext(ctx, markScopeGenerationDeltaIncrementalQuery, scopeID, generationID); err != nil {
+	res, err := database.ExecContext(ctx, markScopeGenerationDeltaIncrementalQuery, scopeID, generationID)
+	if err != nil {
 		return fmt.Errorf("mark scope generation delta incremental: %w", err)
+	}
+	rowsAffected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("mark scope generation delta incremental rows affected: %w", err)
+	}
+	if rowsAffected == 0 {
+		return fmt.Errorf("mark scope generation delta incremental: generation %q for scope %q not found (0 rows affected)", generationID, scopeID)
 	}
 	return nil
 }

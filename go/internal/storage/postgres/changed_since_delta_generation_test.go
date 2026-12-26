@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 )
 
 // TestComputeChangedSinceDeltaRefusesDeltaGenerationWithoutDiff pins the
@@ -90,10 +91,11 @@ func TestChangedSinceDeltaActiveCategoriesPagePaginationArgs(t *testing.T) {
 		t.Parallel()
 
 		queryer := &fakeQueryer{responses: []fakeRows{{}}}
-		if _, err := NewStatusStore(queryer).changedSinceDeltaActiveCategoriesPage(
-			context.Background(), "scope-1", "gen-prior", "gen-delta", "gen-base", []string{"src/a.go"}, 10, 0,
+		if _, err := NewStatusStore(queryer).changedSinceDeltaCategoriesPage(
+			context.Background(), "scope-1", "gen-prior", "gen-delta",
+			deltachain.ReadResolution{BaseGenerationID: "gen-base", TouchedPaths: []string{"src/a.go"}}, 10, 0,
 		); err != nil {
-			t.Fatalf("changedSinceDeltaActiveCategoriesPage() error = %v", err)
+			t.Fatalf("changedSinceDeltaCategoriesPage() error = %v", err)
 		}
 		if len(queryer.queries) != 1 || queryer.queries[0] != changedSinceDeltaActiveQuery {
 			t.Fatalf("queries = %d, want changedSinceDeltaActiveQuery", len(queryer.queries))
@@ -110,10 +112,11 @@ func TestChangedSinceDeltaActiveCategoriesPagePaginationArgs(t *testing.T) {
 		t.Parallel()
 
 		queryer := &fakeQueryer{responses: []fakeRows{{}}}
-		if _, err := NewStatusStore(queryer).changedSinceDeltaActiveCategoriesPage(
-			context.Background(), "scope-1", "gen-prior", "gen-delta", "gen-base", nil, 10, 5,
+		if _, err := NewStatusStore(queryer).changedSinceDeltaCategoriesPage(
+			context.Background(), "scope-1", "gen-prior", "gen-delta",
+			deltachain.ReadResolution{BaseGenerationID: "gen-base"}, 10, 5,
 		); err != nil {
-			t.Fatalf("changedSinceDeltaActiveCategoriesPage() error = %v", err)
+			t.Fatalf("changedSinceDeltaCategoriesPage() error = %v", err)
 		}
 		if len(queryer.queries) != 1 || queryer.queries[0] != changedSinceDeltaActiveOffsetQuery {
 			t.Fatalf("queries = %d, want changedSinceDeltaActiveOffsetQuery", len(queryer.queries))

@@ -11,6 +11,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 )
 
 // overlayDiffRepoPath is the repository root the differential's delta names.
@@ -125,8 +126,8 @@ func guardAnchorFilesTouched(t *testing.T, base, delta []facts.Envelope) int {
 	if err != nil {
 		t.Fatalf("Begin() error = %v", err)
 	}
-	touched, err := NewIngestionStore(database).countAnchorFilesTouched(
-		context.Background(), tx, "scope-8750", "gen-full", observer.scope, touchedOrLive)
+	touched, err := deltachain.CountAnchorFilesTouched(
+		context.Background(), tx, successorGuardAnchorFilePathsQuery, "scope-8750", "gen-full", observer.scope, touchedOrLive)
 	if err != nil {
 		t.Fatalf("countAnchorFilesTouched() error = %v", err)
 	}

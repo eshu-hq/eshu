@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 )
 
 // EshuSearchDocumentFactKind is the durable fact kind for curated search
@@ -213,28 +213,14 @@ func readEshuSearchDocumentDeltaTarget(
 	generationID string,
 ) (eshuSearchDocumentDeltaTarget, bool, error) {
 	if generationID != "" {
-		rows, err := queryer.QueryContext(ctx, deltaUnionTargetQuery, scopeID, generationID)
-		if err != nil {
-			return eshuSearchDocumentDeltaTarget{}, false, err
-		}
-		defer func() { _ = rows.Close() }()
-		if !rows.Next() {
-			return eshuSearchDocumentDeltaTarget{}, false, rows.Err()
-		}
-		var (
-			isDelta, deltaIncremental            bool
-			baseline, unionBase, status, activeG string
-		)
-		if err := rows.Scan(&isDelta, &baseline, &unionBase, &deltaIncremental, &status, &activeG); err != nil {
-			return eshuSearchDocumentDeltaTarget{}, false, err
-		}
-		if err := rows.Err(); err != nil || !isDelta {
+		target, err := deltachain.ReadTarget(ctx, queryer, scopeID, generationID)
+		if err != nil || !target.IsDelta {
 			return eshuSearchDocumentDeltaTarget{}, false, err
 		}
 		return eshuSearchDocumentDeltaTarget{
 			generationID:     generationID,
-			commits:          deltaUnionCommitsFor(baseline, unionBase),
-			deltaIncremental: deltaIncremental,
+			commits:          target.Commits,
+			deltaIncremental: target.DeltaIncremental,
 		}, true, nil
 	}
 	rows, err := queryer.QueryContext(ctx, eshuSearchDocumentActiveDeltaTargetQuery, scopeID)
@@ -266,11 +252,11 @@ func listEshuSearchDocumentsDeltaOverlay(
 	filter EshuSearchDocumentFilter,
 	target eshuSearchDocumentDeltaTarget,
 ) ([]EshuSearchDocumentRow, error) {
-	base, err := resolveDeltaChainForRead(ctx, queryer, filter.ScopeID, target.generationID, target.commits, target.deltaIncremental, false)
+	base, err := deltachain.ResolveChainForRead(ctx, queryer, filter.ScopeID, target.generationID, target.commits, target.deltaIncremental, false)
 	if err != nil {
 		return nil, fmt.Errorf("list active eshu search documents: %w", err)
 	}
-	if !base.resolved {
+	if !base.Resolved {
 		anchored := filter
 		anchored.GenerationID = target.generationID
 		query, args := buildEshuSearchDocumentQuery(anchored)
@@ -281,11 +267,24 @@ func listEshuSearchDocumentsDeltaOverlay(
 		query string
 		args  []any
 	)
-	if len(base.chain) > 2 {
-		genIDs, ords, touchedOrds, touchedPaths := base.chainSQLParams(target.generationID)
-		query, args = buildEshuSearchDocumentDeltaChainOverlayQuery(filter, target.generationID, genIDs, ords, touchedOrds, touchedPaths)
+	if len(base.Chain) > 2 {
+		genIDs, ords, touchedOrds, touchedPaths := base.ChainSQLParams(target.generationID)
+		query, args = deltachain.BuildSearchDocumentChainOverlayQuery(
+			EshuSearchDocumentFactKind,
+			filter.ScopeID,
+			target.generationID,
+			genIDs,
+			ords,
+			touchedOrds,
+			touchedPaths,
+			filter.Limit,
+			filter.Offset,
+			func(addArg func(any) string) []string {
+				return appendEshuSearchDocumentFilterPredicates(filter, addArg)
+			},
+		)
 	} else {
-		query, args = buildEshuSearchDocumentDeltaOverlayQuery(filter, target.generationID, base.baseGenerationID, base.touchedPaths)
+		query, args = buildEshuSearchDocumentDeltaOverlayQuery(filter, target.generationID, base.BaseGenerationID, base.TouchedPaths)
 	}
 	rows, _, err := scanEshuSearchDocuments(ctx, queryer, query, args, false)
 	return rows, err
@@ -434,7 +433,7 @@ func buildEshuSearchDocumentDeltaOverlayQuery(
 	}
 	touchedClause := ""
 	if touchedArg != "" {
-		touchedClause = fmt.Sprintf("\n      AND NOT (%s = ANY(%s::text[]))", deltaNormalizedPathSQL("fact.payload->'document'->>'Path'"), touchedArg)
+		touchedClause = fmt.Sprintf("\n      AND NOT (%s = ANY(%s::text[]))", deltachain.NormalizedPathSQL("fact.payload->'document'->>'Path'"), touchedArg)
 	}
 
 	return fmt.Sprintf(`WITH delta_override AS (
@@ -478,87 +477,6 @@ FROM effective_docs
 ORDER BY observed_at DESC, fact_id ASC
 LIMIT %s OFFSET %s
 `, sharedClause, sharedClause, touchedClause, limit, offset), args
-}
-
-// buildEshuSearchDocumentDeltaChainOverlayQuery folds a multi-link incremental
-// delta chain [F, D1, ..., Dk] in SQL, suppressing any row from link j whose
-// stable_fact_key, document_id, or normalized document path is overridden,
-// tombstoned, or touched by a strictly later link m > j.
-func buildEshuSearchDocumentDeltaChainOverlayQuery(
-	filter EshuSearchDocumentFilter,
-	targetGenerationID string,
-	chainGenIDs []string,
-	chainOrds []int32,
-	touchedOrds []int32,
-	touchedPaths []string,
-) (string, []any) {
-	args := []any{EshuSearchDocumentFactKind, filter.ScopeID, targetGenerationID, chainGenIDs, chainOrds, touchedOrds, touchedPaths}
-	addArg := func(value any) string {
-		args = append(args, value)
-		return fmt.Sprintf("$%d", len(args))
-	}
-	shared := appendEshuSearchDocumentFilterPredicates(filter, addArg)
-	limit := addArg(filter.Limit)
-	offset := addArg(filter.Offset)
-
-	sharedClause := ""
-	if len(shared) > 0 {
-		sharedClause = "\n      AND " + strings.Join(shared, "\n      AND ")
-	}
-	return fmt.Sprintf(`WITH chain_links AS (
-    SELECT gen_id, ord
-    FROM unnest($4::text[], $5::int[]) AS link(gen_id, ord)
-),
-chain_touched AS (
-    SELECT ord, path
-    FROM unnest($6::int[], $7::text[]) AS t(ord, path)
-),
-chain_overrides AS MATERIALIZED (
-    SELECT
-        link.ord,
-        fact.stable_fact_key,
-        COALESCE(NULLIF(fact.payload->'document'->>'ID', ''), NULLIF(fact.payload->>'document_id', '')) AS document_id
-    FROM chain_links AS link
-    JOIN fact_records AS fact
-      ON fact.scope_id = $2
-     AND fact.generation_id = link.gen_id
-     AND fact.fact_kind = $1
-    WHERE link.ord > 0
-),
-effective_docs AS (
-    SELECT fact.fact_id, fact.scope_id, fact.source_system, fact.observed_at, fact.payload
-    FROM chain_links AS link
-    JOIN fact_records AS fact
-      ON fact.scope_id = $2
-     AND fact.generation_id = link.gen_id
-     AND fact.fact_kind = $1
-    WHERE fact.is_tombstone = false%s
-      AND NOT EXISTS (
-          SELECT 1
-          FROM chain_overrides AS ov
-          WHERE ov.ord > link.ord
-            AND ov.stable_fact_key <> ''
-            AND ov.stable_fact_key = fact.stable_fact_key
-      )
-      AND NOT EXISTS (
-          SELECT 1
-          FROM chain_overrides AS ov
-          WHERE ov.ord > link.ord
-            AND ov.document_id IS NOT NULL
-            AND ov.document_id = COALESCE(NULLIF(fact.payload->'document'->>'ID', ''), NULLIF(fact.payload->>'document_id', ''))
-      )
-      AND NOT EXISTS (
-          SELECT 1
-          FROM chain_touched AS ct
-          WHERE ct.ord > link.ord
-            AND %s = ct.path
-      )
-)
-SELECT fact_id, scope_id, $3::text AS generation_id, source_system, observed_at, payload
-FROM effective_docs
-ORDER BY observed_at DESC, fact_id ASC
-LIMIT %s OFFSET %s
-`, sharedClause, deltaNormalizedPathSQL("fact.payload->'document'->>'Path'"), limit, offset), args
 }
 
 func normalizeEshuSearchDocumentFilter(filter EshuSearchDocumentFilter) EshuSearchDocumentFilter {

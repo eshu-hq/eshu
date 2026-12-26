@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 )
 
 // deltaSyncBaselineQuery reads what a git delta sync diffs from (#8780), in
@@ -213,62 +214,11 @@ func (s IngestionStore) DeltaSyncBaseline(ctx context.Context, scopeID string) (
 	return baseline, nil
 }
 
-const activeDeltaGenerationForChainDepthQuery = `
-SELECT generation_id,
-       is_delta,
-       COALESCE(delta_baseline_commit_sha, ''),
-       COALESCE(delta_union_base_commit_sha, '')
-FROM scope_generations
-WHERE scope_id = $1
-  AND ` + activeGenerationPredicate + `
-LIMIT 1
-`
-
 // DeltaChainDepth returns the number of consecutive delta generations on top of
-// the root full generation for scopeID's active generation. It returns 0 when
-// the scope has no active generation or its active generation is a full
-// snapshot. When an active delta's chain cannot reach a valid full base within
-// MaxDeltaChainDepth hops (broken, cyclic, or over-depth), it returns
-// MaxDeltaChainDepth so collectors fail closed to a full snapshot.
+// the root full generation for scopeID's active generation (0 when full or
+// absent; MaxDeltaChainDepth fail-closed when broken, cyclic, or over-depth).
 func (s IngestionStore) DeltaChainDepth(ctx context.Context, scopeID string) (int, error) {
-	if s.database == nil || strings.TrimSpace(scopeID) == "" {
-		return 0, nil
-	}
-	rows, err := s.database.QueryContext(ctx, activeDeltaGenerationForChainDepthQuery, scopeID)
-	if err != nil {
-		return 0, fmt.Errorf("read active generation for delta chain depth: %w", err)
-	}
-	var (
-		generationID        string
-		isDelta             bool
-		baseline, unionBase string
-	)
-	found := false
-	if rows.Next() {
-		found = true
-		if scanErr := rows.Scan(&generationID, &isDelta, &baseline, &unionBase); scanErr != nil {
-			_ = rows.Close()
-			return 0, fmt.Errorf("scan active generation for delta chain depth: %w", scanErr)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return 0, fmt.Errorf("iterate active generation for delta chain depth: %w", err)
-	}
-	_ = rows.Close()
-	if !found || !isDelta {
-		return 0, nil
-	}
-	generationID = strings.TrimSpace(generationID)
-	commits := deltaUnionCommitsFor(baseline, unionBase)
-	links, err := readDeltaChainLinks(ctx, s.database, scopeID, generationID)
-	if err != nil {
-		return 0, err
-	}
-	if !validResolvedDeltaChain(links, generationID, commits) {
-		return MaxDeltaChainDepth, nil
-	}
-	return len(links) - 1, nil
+	return deltachain.ActiveChainDepth(ctx, s.database, scopeID)
 }
 
 // fullReconcileStateQuery reads the two facts the reconciliation sweep decides

@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/status/changedsince"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/array"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 )
 
 // ComputeChangedSinceDelta computes one bounded changed-since summary for a
@@ -124,46 +125,21 @@ func (s StatusStore) ComputeChangedSinceDelta(
 	}
 
 	if scope.currentIsDelta {
-		base, err := resolveDeltaBaseForRead(ctx, s.queryer, scope.scopeID, scope.currentGenerationID, true)
+		base, err := deltachain.ResolveForRead(ctx, s.queryer, scope.scopeID, scope.currentGenerationID, true)
 		if err != nil {
 			return changedsince.Summary{}, err
 		}
-		if !base.resolved {
+		if !base.Resolved {
 			summary.Unavailable = true
 			summary.UnavailableReason = changedsince.UnavailableBaselineNotComparable
 			summary.CurrentIsDelta = true
-			summary.CurrentDeltaBaseGenerationID = base.baseGenerationID
-			summary.CurrentDeltaBaseCommit = base.baseCommit
-			summary.CurrentDeltaBaseReason = base.reason
+			summary.CurrentDeltaBaseGenerationID = base.BaseGenerationID
+			summary.CurrentDeltaBaseCommit = base.BaseCommit
+			summary.CurrentDeltaBaseReason = base.Reason
 			summary.Categories = unavailableChangedSinceCategories()
 			return summary, nil
 		}
-		var categories []changedsince.CategoryDelta
-		if len(base.chain) > 2 {
-			genIDs, ords, touchedOrds, touchedPaths := base.chainSQLParams(scope.currentGenerationID)
-			categories, err = s.changedSinceDeltaChainActiveCategoriesPage(
-				ctx,
-				scope.scopeID,
-				prior.generationID,
-				genIDs,
-				ords,
-				touchedOrds,
-				touchedPaths,
-				filter.SampleLimit,
-				filter.Offset,
-			)
-		} else {
-			categories, err = s.changedSinceDeltaActiveCategoriesPage(
-				ctx,
-				scope.scopeID,
-				prior.generationID,
-				scope.currentGenerationID,
-				base.baseGenerationID,
-				base.touchedPaths,
-				filter.SampleLimit,
-				filter.Offset,
-			)
-		}
+		categories, err := s.changedSinceDeltaCategoriesPage(ctx, scope.scopeID, prior.generationID, scope.currentGenerationID, base, filter.SampleLimit, filter.Offset)
 		if err != nil {
 			return changedsince.Summary{}, err
 		}
@@ -374,53 +350,36 @@ func (s StatusStore) changedSinceCategoriesPage(
 	return scanChangedSinceCategories(rows, sampleLimit)
 }
 
-func (s StatusStore) changedSinceDeltaActiveCategoriesPage(
+func (s StatusStore) changedSinceDeltaCategoriesPage(
 	ctx context.Context,
-	scopeID, priorGenerationID, currentDeltaGenerationID, currentBaseGenerationID string,
-	touchedPaths []string,
+	scopeID, priorGenerationID, currentDeltaGenerationID string,
+	base deltachain.ReadResolution,
 	sampleLimit, sampleOffset int,
 ) ([]changedsince.CategoryDelta, error) {
-	if touchedPaths == nil {
-		touchedPaths = []string{}
-	}
-	query := changedSinceDeltaActiveQuery
-	args := []any{scopeID, priorGenerationID, currentDeltaGenerationID, currentBaseGenerationID, touchedPaths, sampleLimit + 1}
-	if sampleOffset > 0 {
-		query = changedSinceDeltaActiveOffsetQuery
-		args = append(args, sampleOffset)
+	var (
+		query string
+		args  []any
+	)
+	if len(base.Chain) > 2 {
+		genIDs, ords, touchedOrds, touchedPaths := base.ChainSQLParams(currentDeltaGenerationID)
+		query, args = deltachain.ChangedSinceChainQueryAndArgs(
+			scopeID, priorGenerationID, genIDs, ords, touchedOrds, touchedPaths, sampleLimit, sampleOffset,
+		)
+	} else {
+		touchedPaths := base.TouchedPaths
+		if touchedPaths == nil {
+			touchedPaths = []string{}
+		}
+		query = changedSinceDeltaActiveQuery
+		args = []any{scopeID, priorGenerationID, currentDeltaGenerationID, base.BaseGenerationID, touchedPaths, sampleLimit + 1}
+		if sampleOffset > 0 {
+			query = changedSinceDeltaActiveOffsetQuery
+			args = append(args, sampleOffset)
+		}
 	}
 	rows, err := s.queryer.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("changed-since delta-active diff: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	return scanChangedSinceCategories(rows, sampleLimit)
-}
-
-func (s StatusStore) changedSinceDeltaChainActiveCategoriesPage(
-	ctx context.Context,
-	scopeID, priorGenerationID string,
-	chainGenIDs []string,
-	chainOrds []int32,
-	touchedOrds []int32,
-	touchedPaths []string,
-	sampleLimit, sampleOffset int,
-) ([]changedsince.CategoryDelta, error) {
-	if touchedOrds == nil {
-		touchedOrds = []int32{}
-	}
-	if touchedPaths == nil {
-		touchedPaths = []string{}
-	}
-	query := changedSinceDeltaChainActiveQuery
-	args := []any{scopeID, priorGenerationID, chainGenIDs, chainOrds, touchedOrds, touchedPaths, sampleLimit + 1}
-	if sampleOffset > 0 {
-		query = changedSinceDeltaChainActiveOffsetQuery
-		args = append(args, sampleOffset)
-	}
-	rows, err := s.queryer.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("changed-since delta-chain-active diff: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	return scanChangedSinceCategories(rows, sampleLimit)
