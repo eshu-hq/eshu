@@ -163,11 +163,10 @@ producer, replays from the last committed generation, and verifies exact fact,
 projection, graph, and read truth.
 
 The [collector cutover rollback runbook](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/collector-cutover-rollback.md)
-turns those steps into a script with a gate between each step. It lists the
-read-truth queries to compare per fact family and how to confirm that no two
-producers hold authority. A direct in-tree collector, such as the documentation
-collector, has no instance or work items and uses `--in-tree-direct`
-([details](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/collector-cutover-rollback-direct.md)).
+records the producer-authority sequence and the read-truth queries to compare
+per fact family (the in-tree rollback helper script was retired in `#13372`
+once in-tree cloud collectors were removed; see also the
+[direct producer notes](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/collector-cutover-rollback-direct.md)).
 
 ## Extraction Readiness Diagnostics
 

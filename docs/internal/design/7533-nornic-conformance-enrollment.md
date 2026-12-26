@@ -1,8 +1,12 @@
 # NornicDB conformance enrollment for #7533
 
-The `e2e-tests.yml` `test (nornicdb)` job owns seven Cypher live-test files in
-`scripts/lib/nornic_conformance_inventory.json`. The existing conformance
-script selects all nine `Test` declarations in one NornicDB-only Go invocation.
+> **Retired (`#13372`):** NornicDB CI legs were switched off under `#7331` and
+> the dormant NornicDB conformance enrollment helpers and guard tests were
+> removed in `#13372`. This design record remains as historical context.
+
+Historically, the `e2e-tests.yml` `test (nornicdb)` job owned seven Cypher
+live-test files tracked in a conformance inventory. The conformance script
+selected all nine `Test` declarations in one NornicDB-only Go invocation.
 It checks source membership before execution and Go JSON events afterward:
 each test must run and pass exactly once in
 `github.com/eshu-hq/eshu/go/internal/storage/cypher`, the package must pass,
@@ -21,9 +25,9 @@ Before importing the verifier, the ledger binds its allowed imports,
 import-safe declarations and function signatures, then the canonical CLI
 control flow. A digest update alone cannot admit an import-time successful
 exit that bypasses source or event checks.
-The activation checks live in `scripts/lib/nornic_cli_activation_guard.py`.
-Before importing that helper, the ledger verifies its digest and rejects
-executable top-level declarations, defaults, and imports.
+The activation checks lived in a dedicated NornicDB CLI activation guard helper
+(removed in `#13372`). Before importing that helper, the ledger verified its
+digest and rejected executable top-level declarations, defaults, and imports.
 The E2E PR filter also includes those control files, so an edit that removes
 the static guard still selects the independent conformance job.
 

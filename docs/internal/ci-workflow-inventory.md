@@ -255,10 +255,11 @@ To re-enable everything, revert in this order and run each check after its step:
 2. Restore the registry rows (tier, `blocking`, `check_names`), then run the
    registry doc generator and the registry validator
    (`scripts/generate-ci-gates-doc.sh`, `scripts/verify-ci-gates-registry.sh`).
-3. Restore the pinned shapes the guards compare against:
-   `scripts/lib/nornic_conformance_runner.py` (e2e matrix) and the stage-step
-   name in `scripts/lib/golden-corpus-capture-leg-cases.sh`. Pass `nornicdb
-   neo4j` to `stage-differential-capture.sh`. (The replay-tier pins —
+3. Restore the pinned shapes the guards compare against: the stage-step
+   name in `scripts/lib/golden-corpus-capture-leg-cases.sh` (the dormant
+   NornicDB conformance helper scripts were retired in `#13372` under the
+   Neo4j-only backend policy). Pass `nornicdb neo4j` to
+   `stage-differential-capture.sh`. (The replay-tier pins —
    `scripts/lib/replay_tier_routes.py` and its digests — stay on the Neo4j
    shape from #10223; re-enabling NornicDB does not move the replay tier.)
 4. Delete the `nornicdb-ci-off` registry row, its two steps in

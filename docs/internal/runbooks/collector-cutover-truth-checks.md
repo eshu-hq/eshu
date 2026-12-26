@@ -16,9 +16,10 @@ read-truth queries here just before step 1 and again after the rollback.
 
 ## Confirm that no two producers hold authority
 
-The runbook script checks this at the end of every run and in `verify`. The checks are
-read-only SQL in `scripts/lib/collector-cutover-rollback-dual.sql` and
-`scripts/lib/collector-cutover-rollback-drain.sql`:
+The retired rollback helper checked these conditions via read-only SQL queries
+against the Postgres claim and work-item tables (removed in `#13372` after
+in-tree cloud collectors were deleted); operators can run equivalent read-only
+checks directly against Postgres:
 
 - No instance of the collector kind outside the in-tree set holds a claimed
   work item or an active claim. The check counts the whole kind, not only the
@@ -108,97 +109,34 @@ These fields are expected to differ and are not a rollback failure: `fact_id`
 `generation_id`, `observed_at`, and `ingested_at`. Anything else that differs is
 a finding.
 
-The script's own `verify` compares the same families at the fact level. For each
-fact kind it computes the count, a set digest of the stable keys, and a set
-digest of the payloads over every scope's active generation, for the collector
-kind. It does not use `fact_id`. A set digest hashes every row with SHA-256 and
-adds the hashes, so it does not depend on row order, needs no sort, and has no
-size cap. It detects accidental drift (a missing, extra, changed, or duplicated
-row). It sees only each fact's kind, stable key, and payload: a fact moved to
-another scope or generation, or a change to any other column, leaves the digest
-equal. It is not built to resist someone forging a matching digest. `verify` is
-one pass over those facts, so run it against a reader or standby when one
-exists. On a scratch Postgres 18 with 900,000 generated facts (3 kinds, about
-195 bytes of payload text each) the query took 3.5 to 4.0 seconds with no temporary
-spill, where the earlier sorted form took 7.0 to 7.7 seconds and spilled about
-400 MB to disk. Your wall time depends on your hardware and payload size;
-`scripts/test-collector-cutover-rollback-sql.sh --bench N` repeats the
-measurement on a private throwaway cluster.
-
-```bash
-scripts/collector-cutover-rollback.sh verify \
-  --collector-kind <collector-kind> \
-  --external-instance <external-instance-id> \
-  --in-tree-instance <in-tree-instance-id> \
-  --baseline baseline-<collector-kind>.txt
-```
-
-A mismatch exits 6 and prints the differing fact kinds. Then run the HTTP
-queries above for those kinds, or use `--report-drift` below, to see which keys
-differ.
+Historically, the retired rollback helper also compared fact kinds at the
+Postgres level by computing per-kind counts and SHA-256 set digests of stable
+keys and payloads over every scope's active generation (ignoring `fact_id`).
+With that helper removed in `#13372`, compare read truth directly using the
+HTTP and MCP queries above before and after a cutover or drill.
 
 ### Compare against a baseline captured just before step 1
 
-Step 6 requires exact equality. A baseline captured on the day of the original
-cutover rarely matches, because the source (Jira, PagerDuty, or the
-documentation sources) kept changing while the external producer ran. Capture
-the baseline right before the rollback so both sides describe the same source
-state:
+Always capture a fresh read-truth baseline immediately before a cutover or
+drill, not from an earlier day, because external sources (Jira, PagerDuty, or
+documentation systems) keep changing:
 
-1. Immediately before step 1, capture the facts the external producer serves,
-   with the key sidecar:
+1. Immediately before the change, record the HTTP and MCP readback responses
+   for your fixed set of keys and counts from the table above.
+2. Hold the things you control still between the capture and the post-change
+   check: no deploys, configuration edits, or component upgrades. Pick a quiet
+   window for the source system.
+3. Re-run the same readback queries after the change and diff the outputs.
 
-   ```bash
-   scripts/collector-cutover-rollback.sh verify \
-     --collector-kind <collector-kind> \
-     --external-instance <external-instance-id> \
-     --in-tree-instance <in-tree-instance-id> \
-     --capture baseline-<collector-kind>.txt --capture-keys
-   ```
+### Diagnosing differences
 
-   This writes `baseline-<collector-kind>.txt` (a format header, then one row per
-   fact kind) and `baseline-<collector-kind>.txt.keys` (one line per fact: kind,
-   payload hash, stable key). The script refuses a baseline without the header,
-   so a file from another version fails at the start of `run`, before any change.
-2. Hold the things you control still between the capture and the end of the
-   replay: no deploys, configuration edits, or component upgrades. You cannot
-   pause the source system, so pick a quiet window for it.
-3. Run the rollback with `--baseline baseline-<collector-kind>.txt`.
-
-### When step 6 exits 6
-
-An exit 6 means the replayed facts differ from the baseline. Run the comparison
-again with the drift report:
-
-```bash
-scripts/collector-cutover-rollback.sh verify \
-  --collector-kind <collector-kind> \
-  --external-instance <external-instance-id> \
-  --in-tree-instance <in-tree-instance-id> \
-  --baseline baseline-<collector-kind>.txt --report-drift
-```
-
-For each fact kind it prints how many stable keys were added, removed, or
-changed since the baseline, and up to `--drift-keys` (default 20) keys of each.
-It reads the `.keys` sidecar, so it needs the baseline to have been captured
-with `--capture-keys`; without it the report says so and the per-kind rows above
-still show which kinds differ. A capture without `--capture-keys` deletes any
-older `.keys` file for that baseline, so a sidecar always belongs to its capture.
-The report holds the baseline keys in memory, so for millions of facts run it on
-a host with room for them.
-
-The baseline and its `.keys` file hold stable keys such as issue, incident, and
-document IDs. The script writes them readable only by you. Redact the report
-before you paste it into a public issue.
-
-Decide from the report, not from the exit code. For each key, check at the
-source whether it changed after the baseline capture (for example, a Jira issue
-updated in that window). A key you can explain by a source change is source
-drift. A key you cannot explain is a finding: widen the replay window as
-described above and replay again. The script has no flag that accepts a
-difference and the exit code stays 6. If you judge every difference to be source
-drift, record that judgment and the report in the cutover record as your
-decision.
+For each differing key, check at the source whether it changed after the
+baseline capture (for example, a Jira issue updated in that window). A key you
+can explain by a source change is source drift. A key you cannot explain is a
+finding: widen the lookback window as described above and replay again, and
+record any accepted source-drift judgment in the cutover record. Redact stable
+keys (issue, incident, or document IDs) before pasting outputs into a public
+issue.
 
 ## Related
 

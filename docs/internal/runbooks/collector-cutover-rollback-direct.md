@@ -9,8 +9,12 @@ landing: false
 
 # Roll back a direct in-tree collector
 
+> **Retired (`#13372`):** The legacy rollback helper script was removed in
+> `#13372` after in-tree cloud collectors were deleted. This page stays as a
+> historical reference for direct-producer authority semantics.
+
 Use this page with the [collector cutover rollback](collector-cutover-rollback.md)
-runbook when the in-tree producer is a direct collector. A direct collector runs
+reference for an in-tree direct collector. A direct collector runs
 as its own Deployment. It has no `collectorInstances` entry, no collector
 instance ID, and it writes no `workflow_work_items` rows. The coordinator does
 not plan it.
@@ -27,19 +31,10 @@ collector with a rollback path today.
 
 ## Options
 
-Replace `--in-tree-instance` with `--in-tree-direct`. The two options exclude each
-other, and the default mode still refuses an empty `--in-tree-instance`.
-`--in-tree-deployment` is still required: it is the Deployment that step 4 scales
-back up. `--restore-applied-by-gitops` works as before.
-
-```bash
-scripts/collector-cutover-rollback.sh plan \
-  --collector-kind documentation \
-  --external-instance <external-instance-id> \
-  --in-tree-direct \
-  --in-tree-deployment <direct-collector-deployment> \
-  <the other options from the runbook>
-```
+Replace `--in-tree-instance` with `--in-tree-direct`. The two options excluded
+each other, and the default mode refused an empty `--in-tree-instance`.
+`--in-tree-deployment` remained required as the Deployment that step 4 scaled
+back up, and `--restore-applied-by-gitops` worked as before.
 
 ## What changes in each step
 
@@ -94,12 +89,11 @@ refuses instead of reporting "rolled out".
 
 ### The step 5 signal
 
-The script reads `scope_generations` joined to `ingestion_scopes` for the
-collector kind. A generation counts when its status is `active` or `superseded`,
-its `ingested_at` (the time the collector observed the source) is at or after the
-window start, and its `activated_at` (the time the projector made it active) is
-also at or after the window start. The query is one small SQL file,
-`scripts/lib/collector-cutover-rollback-direct-commit.sql`.
+The retired helper read `scope_generations` joined to `ingestion_scopes` for the
+collector kind. A generation counted when its status was `active` or
+`superseded`, its `ingested_at` (the time the collector observed the source) was
+at or after the window start, and its `activated_at` (the time the projector
+made it active) was also at or after the window start.
 
 The documentation collector emits each generation as pending, and the projector
 sets `activated_at` later. `activated_at` alone would count a generation the
@@ -122,21 +116,10 @@ source (or wait for the next real change), then rerun from step 5 with
 
 ## Verify and capture
 
-`verify` and `--capture` take `--in-tree-direct` where the other pages show
-`--in-tree-instance <id>`. `verify` also needs `--namespace` and
-`--in-tree-deployment`, because it reads the Deployment's replica counts for the
-authority check. Without them it exits 2. `--capture` needs neither. The default
-mode is unchanged and does not read the Deployment.
-
-```bash
-scripts/collector-cutover-rollback.sh verify \
-  --collector-kind documentation \
-  --external-instance <external-instance-id> \
-  --in-tree-direct \
-  --namespace <namespace> \
-  --in-tree-deployment <direct-collector-deployment> \
-  --baseline baseline-documentation.txt
-```
+Historically, `verify` and `--capture` took `--in-tree-direct` in place of
+`--in-tree-instance <id>`, and `verify` also required `--namespace` and
+`--in-tree-deployment` to read the Deployment's replica counts for the authority
+check.
 
 ## Evidence to record
 

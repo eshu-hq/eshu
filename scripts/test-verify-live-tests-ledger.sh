@@ -55,8 +55,6 @@ python3 "${repo_root}/scripts/test-live-tests-registry.py" ||
 	fail "fragment loader contract failed"
 python3 "${repo_root}/scripts/test-live-tests-proof-enum.py" ||
 	fail "proof-file enumeration mirror failed"
-python3 "${repo_root}/scripts/test-nornic-ledger-guard-boundary.py" ||
-	fail "Nornic guard import boundary failed"
 
 # ── GREEN: the committed ledger validates on the clean tree ──────────────
 out="$("${script}")" || fail "validator failed on the clean tree"
@@ -358,6 +356,17 @@ pin_fixture_legacy "${calm}/promoted.yaml"
 REPO_ROOT="${repo_root}" LEDGER_PATH="${calm}/promoted.yaml" "${script}" >/dev/null 2>&1 ||
 	fail "validator rejected a reviewed shrink of the legacy exemption set"
 
+# A new file cannot enroll under retired runner: backend-conformance-nornicdb
+# to bypass active CI runners or legacy exemption pinning.
+cp "${calm}/ledger.yaml" "${calm}/rogue-nornic.yaml"
+printf '  - file: %s/new_live_test.go\n    tag: ~\n    class: dedicated_ci\n    reason: rogue nornic enrollment\n    runner: backend-conformance-nornicdb\n    backends: nornicdb\n' "${calm_rel}" >>"${calm}/rogue-nornic.yaml"
+rogue_nornic_out=""
+if rogue_nornic_out="$(REPO_ROOT="${repo_root}" LEDGER_PATH="${calm}/rogue-nornic.yaml" "${script}" 2>&1)"; then
+	fail "validator accepted a new file enrolled under retired backend-conformance-nornicdb"
+fi
+printf '%s\n' "${rogue_nornic_out}" | rg --fixed-strings --quiet "enrolled historical" ||
+	fail "rogue backend-conformance-nornicdb rejection missed expected reason: ${rogue_nornic_out}"
+
 # The #12585 proof-file enumeration and its DSN fixture set run in
 # scripts/test-live-tests-proof-enum.py, in a throwaway repo outside this tree.
 
@@ -365,10 +374,5 @@ REPO_ROOT="${repo_root}" LEDGER_PATH="${calm}/promoted.yaml" "${script}" >/dev/n
 routes_sha="$(sha256sum "${repo_root}/scripts/lib/replay_tier_routes.py" | awk '{print $1}')"
 rg --fixed-strings --quiet "${routes_sha}" "${repo_root}/scripts/lib/verify-live-tests-ledger.py" ||
 	fail "verify-live-tests-ledger.py does not pin current replay_tier_routes.py sha256 ${routes_sha}"
-
-# #13345: verify-live-tests-ledger.py pins the live sha256 of nornic_cli_activation_guard.py.
-nornic_guard_sha="$(sha256sum "${repo_root}/scripts/lib/nornic_cli_activation_guard.py" | awk '{print $1}')"
-rg --fixed-strings --quiet "${nornic_guard_sha}" "${repo_root}/scripts/lib/verify-live-tests-ledger.py" ||
-	fail "verify-live-tests-ledger.py does not pin current nornic_cli_activation_guard.py sha256 ${nornic_guard_sha}"
 
 printf 'test-verify-live-tests-ledger: RED/GREEN pair passed\n'

@@ -139,13 +139,7 @@ setup and teardown; use them instead of hand-run Compose when you need
 acceptance evidence.
 
 ```bash
-./scripts/verify_collector_git_runtime_compose.sh
-./scripts/verify_projector_runtime_compose.sh
-./scripts/verify_reducer_runtime_compose.sh
-./scripts/verify_incremental_refresh_compose.sh
-./scripts/verify_webhook_refresh_compose.sh
 ./scripts/verify_relationship_platform_compose.sh
-./scripts/verify_admin_refinalize_compose.sh
 ./scripts/verify_graph_analysis_compose.sh
 ./scripts/verify_correlation_dsl_compose.sh
 ./scripts/verify-graph-rebuild-from-facts.sh
@@ -255,35 +249,6 @@ Terraform provider-schema and relationship extraction:
 cd go
 go test ./internal/terraformschema ./internal/relationships ./internal/storage/postgres -count=1
 ```
-
-Terraform config-vs-state drift:
-
-```bash
-bash scripts/verify_tfstate_drift_compose.sh
-
-ESHU_TFSTATE_DRIFT_PROOF_OUT=/tmp/eshu-tfstate-drift-compose-$(date +%Y-%m-%d).md \
-  bash scripts/verify_tfstate_drift_compose.sh
-```
-
-The tier-2 and v2.5 collector end-to-end proofs
-(`verify_tfstate_drift_compose_tier2.sh`,
-`verify_tfstate_drift_compose_tier2_v25.sh`) run the extracted
-terraform-state satellite image (pinned by digest in the overlay, which
-accepts an image override for proof builds) against MinIO with
-`AWS_S3_ENDPOINT=http://minio:9000`. Tier 1 (handcrafted facts through
-the same reducer drift handler) remains the fast local gate; treat
-collector end-to-end drift as proven only on a green tier-2/v25 run
-(recorded in the PR body), per #9288.
-
-Webhook refresh:
-
-```bash
-bash scripts/verify_webhook_refresh_compose.sh
-```
-
-Expected observability: `webhook_refresh_triggers.status`, existing webhook
-decision/store metrics, bounded listener request logs, and ingester Git sync
-lifecycle logs.
 
 ## Diff-Scoped Gate Base
 
