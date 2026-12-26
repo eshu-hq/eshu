@@ -17,7 +17,7 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `security_alert.code_scanning_alert` | `collector-security-alerts` | `readmodel/readmodel_project_scanning_alerts` | `none` | `sdk/go/factschema/schema/security_alert.code_scanning_alert.v1.schema.json` |
-| `security_alert.repository_alert` | `collector-security-alerts` | `core/core_handle_security_alert, securityalert/securityalert_handle_security_alert` | `GET /api/v0/supply-chain/security-alerts/reconciliations` | `sdk/go/factschema/schema/security_alert.repository_alert.v1.schema.json` |
-| `security_alert.scanning_coverage` | `collector-security-alerts` | `readmodel/readmodel_project_scanning_alerts` | `none` | `sdk/go/factschema/schema/security_alert.scanning_coverage.v1.schema.json` |
-| `security_alert.secret_scanning_alert` | `collector-security-alerts` | `readmodel/readmodel_project_scanning_alerts` | `none` | `sdk/go/factschema/schema/security_alert.secret_scanning_alert.v1.schema.json` |
+| `security_alert.code_scanning_alert` | `collector-security-alerts` | `readmodel/readmodel_project_scanning_alerts` | `none` | `github.com/eshu-hq/eshu-sdk/factschema/schema/security_alert.code_scanning_alert.v1.schema.json` |
+| `security_alert.repository_alert` | `collector-security-alerts` | `core/core_handle_security_alert, securityalert/securityalert_handle_security_alert` | `GET /api/v0/supply-chain/security-alerts/reconciliations` | `github.com/eshu-hq/eshu-sdk/factschema/schema/security_alert.repository_alert.v1.schema.json` |
+| `security_alert.scanning_coverage` | `collector-security-alerts` | `readmodel/readmodel_project_scanning_alerts` | `none` | `github.com/eshu-hq/eshu-sdk/factschema/schema/security_alert.scanning_coverage.v1.schema.json` |
+| `security_alert.secret_scanning_alert` | `collector-security-alerts` | `readmodel/readmodel_project_scanning_alerts` | `none` | `github.com/eshu-hq/eshu-sdk/factschema/schema/security_alert.secret_scanning_alert.v1.schema.json` |

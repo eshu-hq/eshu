@@ -17,7 +17,6 @@ ARG ESHU_IMAGE=eshu:local
 FROM golang:1.26-alpine AS scorecard-build
 RUN apk add --no-cache git ca-certificates
 WORKDIR /src
-COPY sdk ./sdk
 COPY examples/collector-extensions/scorecard ./examples/collector-extensions/scorecard
 RUN cd examples/collector-extensions/scorecard \
     && go build -trimpath -o /out/scorecard-collector ./cmd/scorecard-collector

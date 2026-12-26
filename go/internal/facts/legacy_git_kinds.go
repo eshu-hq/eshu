@@ -22,8 +22,8 @@ var CodeFamilyDeclaration = contract.Declare(contract.Family{
 	TruthProfile:           "deterministic",
 	ProviderKeyIndependent: true,
 	Kinds: []contract.Kind{
-		{Kind: "file", ReadSurface: "list_repository_files", PayloadSchema: "sdk/go/factschema/schema/file.v1.schema.json"},
-		{Kind: "repository", PayloadSchema: "sdk/go/factschema/schema/repository.v1.schema.json"},
+		{Kind: "file", ReadSurface: "list_repository_files", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/file.v1.schema.json"},
+		{Kind: "repository", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/repository.v1.schema.json"},
 	},
 	Producers: []contract.Producer{
 		{ID: "git-parser-core", Repository: "eshu-hq/eshu", Path: "go/internal/parser", AuthorityMode: "core_owned", Kinds: []string{"file", "repository"}},

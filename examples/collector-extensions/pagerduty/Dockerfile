@@ -11,7 +11,6 @@ ARG ESHU_IMAGE=eshu:local
 FROM golang:1.26-alpine AS pagerduty-build
 RUN apk add --no-cache git ca-certificates
 WORKDIR /src
-COPY sdk ./sdk
 COPY examples/collector-extensions/pagerduty ./examples/collector-extensions/pagerduty
 RUN cd examples/collector-extensions/pagerduty \
     && go build -trimpath -o /out/pagerduty-reference ./cmd/pagerduty-reference

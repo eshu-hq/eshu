@@ -40,7 +40,7 @@ type FactKindRegistryEntry struct {
 	PolicyGate             string
 	ProviderKeyIndependent bool
 	// PayloadSchema is the repo-relative path to the checked-in JSON Schema
-	// artifact under sdk/go/factschema/schema/ that describes this fact
+	// artifact under github.com/eshu-hq/eshu-sdk/factschema/schema/ that describes this fact
 	// kind's payload shape. Optional: a kind whose payload has not yet been
 	// migrated to a typed sdk/go/factschema struct leaves this blank. See
 	// registry v1.1 (specs/fact-kind-registry.v1.yaml) and

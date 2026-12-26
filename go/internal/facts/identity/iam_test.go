@@ -3,7 +3,10 @@
 
 package identity
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestSecretsIAMFactKindsAndSchemaVersions(t *testing.T) {
 	want := []string{
@@ -87,5 +90,15 @@ func TestSecretsIAMUnconsumedKindsCiteRetiredDisclosureLedger(t *testing.T) {
 	}
 	for missing := range want {
 		t.Errorf("SecretsIAMFamilyDeclaration missing %q", missing)
+	}
+}
+
+func TestSecretsIAMFamilyPayloadSchemasUseCanonicalPrefix(t *testing.T) {
+	t.Parallel()
+	const wantPrefix = "github.com/eshu-hq/eshu-sdk/factschema/schema/"
+	for _, k := range SecretsIAMFamilyDeclaration.Kinds {
+		if !strings.HasPrefix(k.PayloadSchema, wantPrefix) {
+			t.Errorf("%s PayloadSchema = %q, want prefix %q", k.Kind, k.PayloadSchema, wantPrefix)
+		}
 	}
 }

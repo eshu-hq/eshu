@@ -15,7 +15,7 @@ import (
 	"time"
 	"unicode"
 
-	sdk "github.com/eshu-hq/eshu/sdk/go/collector"
+	sdk "github.com/eshu-hq/eshu-sdk/collector"
 )
 
 const (

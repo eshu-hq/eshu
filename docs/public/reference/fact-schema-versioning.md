@@ -39,7 +39,7 @@ Additive v1.1 registry fields (family defaults + `*_overrides` per kind):
 
 | Field | Contract |
 | --- | --- |
-| `payload_schema` | Clean forward-slash repo-relative path under `sdk/go/factschema/schema/` to a real JSON Schema file (traversal rejected before filesystem lookup). |
+| `payload_schema` | Clean forward-slash canonical path under `github.com/eshu-hq/eshu-sdk/factschema/schema/` to a real JSON Schema file in the pinned `eshu-sdk/factschema` module (traversal rejected before filesystem lookup). |
 | `deprecated_in` / `removed_in` | Canonical `MAJOR.MINOR.PATCH` semver (`removed_in` requires `deprecated_in`). Informational for schema-diff warnings; does not alter runtime admission. |
 | `admission_exempt` | Family-level bool for legacy version-less kinds (`file`, `repository`) so `payload_schema` is recorded and the kind is reserved without enrolling in mandatory `schema_version` admission (`schema_version` must be blank). |
 

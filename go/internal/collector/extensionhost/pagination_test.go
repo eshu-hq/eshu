@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -50,6 +51,16 @@ func pagedCall(item workflow.WorkItem, facts []sdkcollector.Fact, page *ResultPa
 	result := completeResult(item, facts...)
 	result.ProtocolVersion = collectorSDKProtocolV1Alpha3
 	return CallResult{Result: result, Page: page}
+}
+
+func collectorModuleDir(t *testing.T) string {
+	t.Helper()
+	cmd := exec.Command("go", "list", "-mod=readonly", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu-sdk/collector")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("resolve eshu-sdk/collector module dir: %v", err)
+	}
+	return strings.TrimSpace(string(out))
 }
 
 func testManifestV1Alpha3() component.Manifest {
@@ -99,7 +110,7 @@ func TestPagedDecodeAcceptsLegacyAndPaged(t *testing.T) {
 		t.Fatalf("decodePagedSDKResult(legacy) page = %+v, want nil", call.Page)
 	}
 
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "sdk", "go", "collector", "testdata", "fixtures", "paged_first.json"))
+	raw, err := os.ReadFile(filepath.Join(collectorModuleDir(t), "testdata", "fixtures", "paged_first.json"))
 	if err != nil {
 		t.Fatalf("os.ReadFile(paged_first) error = %v, want nil", err)
 	}
@@ -136,7 +147,7 @@ func TestPagedDecodeAcceptsLegacyAndPaged(t *testing.T) {
 func TestPagedDecodePreservesNumbers(t *testing.T) {
 	t.Parallel()
 
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "sdk", "go", "collector", "testdata", "fixtures", "paged_first.json"))
+	raw, err := os.ReadFile(filepath.Join(collectorModuleDir(t), "testdata", "fixtures", "paged_first.json"))
 	if err != nil {
 		t.Fatalf("os.ReadFile(paged_first) error = %v, want nil", err)
 	}

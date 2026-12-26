@@ -17,5 +17,5 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `file` | `git-parser-core` | `materialization/materialization_handle, reducer/reducer_build_code_import_repo_dependency_intents, shell/shell_handle` | `list_repository_files` | `sdk/go/factschema/schema/file.v1.schema.json` |
-| `repository` | `git-parser-core` | `correlation/correlation_build_package_source_decisions, materialization/materialization_handle, reducer/reducer_build_code_import_repo_dependency_intents, semantic/semantic_handle, shell/shell_handle` | `GET /api/v0/repositories` | `sdk/go/factschema/schema/repository.v1.schema.json` |
+| `file` | `git-parser-core` | `materialization/materialization_handle, reducer/reducer_build_code_import_repo_dependency_intents, shell/shell_handle` | `list_repository_files` | `github.com/eshu-hq/eshu-sdk/factschema/schema/file.v1.schema.json` |
+| `repository` | `git-parser-core` | `correlation/correlation_build_package_source_decisions, materialization/materialization_handle, reducer/reducer_build_code_import_repo_dependency_intents, semantic/semantic_handle, shell/shell_handle` | `GET /api/v0/repositories` | `github.com/eshu-hq/eshu-sdk/factschema/schema/repository.v1.schema.json` |

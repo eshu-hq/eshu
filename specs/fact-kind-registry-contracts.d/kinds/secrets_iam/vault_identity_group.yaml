@@ -3,7 +3,7 @@ family_id: secrets_iam
 kind: vault_identity_group
 schema_version: 1.0.0
 read_surface: GET /api/v0/secrets-iam/posture-summary
-payload_schema: sdk/go/factschema/schema/vault_identity_group.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/vault_identity_group.v1.schema.json
 payload_schema_registered: true
 producers:
     - secrets-iam-posture

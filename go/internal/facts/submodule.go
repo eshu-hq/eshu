@@ -60,7 +60,7 @@ var SubmoduleFamilyDeclaration = contract.Declare(contract.Family{
 	TruthProfile:           "deterministic",
 	ProviderKeyIndependent: true,
 	Kinds: []contract.Kind{
-		{Kind: "submodule.pin", PayloadSchema: "sdk/go/factschema/schema/submodule.pin.v1.schema.json"},
+		{Kind: "submodule.pin", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/submodule.pin.v1.schema.json"},
 	},
 	Producers: []contract.Producer{
 		{ID: "git-core", Repository: "eshu-hq/eshu", Path: "go/internal/collector/repo", AuthorityMode: "core_owned", Kinds: []string{"submodule.pin"}},

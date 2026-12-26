@@ -85,21 +85,21 @@ var SecurityFindingFamilyDeclaration = contract.Declare(contract.Family{
 	Kinds: []contract.Kind{
 		{
 			Kind:          "cloud_security_finding",
-			PayloadSchema: "sdk/go/factschema/schema/cloud_security_finding.v1.schema.json",
+			PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/cloud_security_finding.v1.schema.json",
 		},
 		{
 			Kind:          "cloud_resource_vulnerability_posture",
-			PayloadSchema: "sdk/go/factschema/schema/cloud_resource_vulnerability_posture.v1.schema.json",
+			PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/cloud_resource_vulnerability_posture.v1.schema.json",
 			ReadSurface:   "none",
 		},
 		{
 			Kind:          "cloud_trusted_advisor_check",
-			PayloadSchema: "sdk/go/factschema/schema/cloud_trusted_advisor_check.v1.schema.json",
+			PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/cloud_trusted_advisor_check.v1.schema.json",
 			ReadSurface:   "none",
 		},
 		{
 			Kind:          "cloud_trusted_advisor_resource",
-			PayloadSchema: "sdk/go/factschema/schema/cloud_trusted_advisor_resource.v1.schema.json",
+			PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/cloud_trusted_advisor_resource.v1.schema.json",
 			ReadSurface:   "none",
 		},
 	},

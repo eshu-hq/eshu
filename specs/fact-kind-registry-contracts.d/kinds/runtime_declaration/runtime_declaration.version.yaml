@@ -3,7 +3,7 @@ family_id: runtime_declaration
 kind: runtime_declaration.version
 schema_version: 1.0.0
 read_surface: POST /api/v0/runtime-declarations/query
-payload_schema: sdk/go/factschema/schema/runtime_declaration.version.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/runtime_declaration.version.v1.schema.json
 payload_schema_registered: true
 producers:
     - git-core

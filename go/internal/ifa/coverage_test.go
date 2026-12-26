@@ -14,14 +14,14 @@ import (
 
 func coverageFixtureRegistry() map[string]facts.FactKindRegistryEntry {
 	return map[string]facts.FactKindRegistryEntry{
-		"repository": {Kind: "repository", PayloadSchema: "sdk/go/factschema/schema/repository.v1.schema.json"},
+		"repository": {Kind: "repository", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/repository.v1.schema.json"},
 	}
 }
 
 func coverageFixtureExpectations() DerivedExpectations {
 	return DerivedExpectations{
 		Kinds: []KindExpectation{
-			{Kind: "repository", PayloadSchema: "sdk/go/factschema/schema/repository.v1.schema.json"},
+			{Kind: "repository", PayloadSchema: "github.com/eshu-hq/eshu-sdk/factschema/schema/repository.v1.schema.json"},
 			{Kind: "brand_new_kind"},
 		},
 		NarrowedCorrelations: []goldengate.RequiredCorrelation{rc29()},

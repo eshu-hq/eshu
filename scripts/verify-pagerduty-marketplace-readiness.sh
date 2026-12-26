@@ -16,10 +16,8 @@ cleanup() {
 trap cleanup EXIT
 
 package_dir="$work_root/examples/collector-extensions/pagerduty"
-sdk_dir="$work_root/sdk/go/collector"
-mkdir -p "$package_dir" "$sdk_dir"
+mkdir -p "$package_dir"
 cp -R "$source_dir"/. "$package_dir"/
-cp -R "$repo_root/sdk/go/collector"/. "$sdk_dir"/
 
 run_eshu() {
   go -C "$repo_root/go" run ./cmd/eshu "$@"

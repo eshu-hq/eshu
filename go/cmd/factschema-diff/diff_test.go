@@ -432,7 +432,7 @@ func TestCompareSchemasAllowsOptionalRemovalWhenAdditionalPropertiesOpen(t *test
 
 // TestSchemaVersionMajorParsesTitleMarker proves the version marker parser
 // extracts the major version number from a schema's "title" field, which is
-// where sdk/go/factschema/internal/schemagen embeds "(schema version N)".
+// where github.com/eshu-hq/eshu-sdk/factschema/internal/schemagen embeds "(schema version N)".
 func TestSchemaVersionMajorParsesTitleMarker(t *testing.T) {
 	t.Parallel()
 

@@ -376,3 +376,13 @@ func TestDocumentationStableIDsUseDurableIdentity(t *testing.T) {
 		t.Fatalf("stable ID changed after title edit: first=%q second=%q", first, second)
 	}
 }
+
+func TestDocumentationFamilyPayloadSchemasUseCanonicalPrefix(t *testing.T) {
+	t.Parallel()
+	const wantPrefix = "github.com/eshu-hq/eshu-sdk/factschema/schema/"
+	for _, k := range DocumentationFamilyDeclaration.Kinds {
+		if !strings.HasPrefix(k.PayloadSchema, wantPrefix) {
+			t.Errorf("%s PayloadSchema = %q, want prefix %q", k.Kind, k.PayloadSchema, wantPrefix)
+		}
+	}
+}

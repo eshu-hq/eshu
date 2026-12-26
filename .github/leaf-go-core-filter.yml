@@ -4,7 +4,6 @@
 # in specs/ci-gates.d/; guarded by scripts/ci/test-go-core-filter-superset.py.
 go_core:
   - 'go/**'
-  - 'sdk/go/**'
   - 'tools/golangci-lint-filelength/**'
   - 'tools/golangci-lint-eshu/**'
   - 'tools/codemod/**'

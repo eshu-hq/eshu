@@ -90,7 +90,7 @@ func TestDeriveSchemaLessKindIsRegistryOnly(t *testing.T) {
 func TestDeriveSchemaBackedKindCarriesPayloadSchema(t *testing.T) {
 	t.Parallel()
 
-	const schema = "sdk/go/factschema/schema/aws_resource.v1.schema.json"
+	const schema = "github.com/eshu-hq/eshu-sdk/factschema/schema/aws_resource.v1.schema.json"
 	entries := []facts.FactKindRegistryEntry{
 		testFactKindEntry("aws_resource", "GET /api/v0/cloud/inventory", schema),
 	}
@@ -111,7 +111,7 @@ func TestDeriveResolvesQueryRefsFromReplayManifest(t *testing.T) {
 	t.Parallel()
 
 	entries := []facts.FactKindRegistryEntry{
-		testFactKindEntry("aws_resource", "GET /api/v0/cloud/inventory", "sdk/go/factschema/schema/aws_resource.v1.schema.json"),
+		testFactKindEntry("aws_resource", "GET /api/v0/cloud/inventory", "github.com/eshu-hq/eshu-sdk/factschema/schema/aws_resource.v1.schema.json"),
 	}
 	got, err := Derive(entries, testSnapshot(), testReplayManifest())
 	if err != nil {

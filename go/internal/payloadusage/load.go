@@ -337,7 +337,7 @@ func resolveAllDecodeSeams(resolved Paths) ([]DecodeSeam, RootForwarders, error)
 	reducerSeams = ResolveForwardedSeams(reducerSeams, rootForwarders)
 
 	// The projector is the primary graph-identity producer for the oci_registry
-	// family: its canonical extractor decodes through the same sdk/go/factschema
+	// family: its canonical extractor decodes through the same github.com/eshu-hq/eshu-sdk/factschema
 	// seam the reducer uses. Parse its decode-seam files and merge them so the
 	// manifest gate covers projector decode sites too. An empty projector seam
 	// set is valid (only oci_registry is typed in the projector today).
@@ -389,32 +389,24 @@ func resolveAllDecodeSeams(resolved Paths) ([]DecodeSeam, RootForwarders, error)
 // caller supplied) — both are startup-time configuration errors, not gate
 // findings, so they fail loudly rather than silently shrinking the manifest.
 func Load(p Paths) (Manifest, error) {
-	resolved := ResolvePaths(p)
-
+	resolved, err := resolveFactschemaPaths(ResolvePaths(p), nil)
+	if err != nil {
+		return Manifest{}, err
+	}
 	seams, rootForwarders, err := resolveAllDecodeSeams(resolved)
 	if err != nil {
 		return Manifest{}, err
 	}
-
 	if missing := UnmappedSeamFactKinds(seams); len(missing) > 0 {
 		return Manifest{}, fmt.Errorf(
 			"payloadusage: %d decode seam(s) have no schema-file mapping in factKindSchemaFile: %s — add the mapping before this kind can be gated",
 			len(missing), JoinSorted(missing),
 		)
 	}
-
 	shapes, err := parseAllStructShapes(resolved)
 	if err != nil {
 		return Manifest{}, err
 	}
-
-	// Scan every typed-decode surface for field usage against the merged seam
-	// set, so a field a projector canonical extractor, query read-model builder,
-	// loader, relationship extractor, or replay materializer reads off a decoded
-	// struct is gated the same as a reducer handler read. decodeScanDirs
-	// (paths.go) is the same surface list this package's qualifier-drift test
-	// iterates, so a surface added here is added there too, in one place
-	// (#6382 review finding 2).
 	scanDirs := decodeScanDirs(resolved)
 	usages := make([]map[string][]FieldUsage, 0, len(scanDirs))
 	for _, dir := range scanDirs {
@@ -425,15 +417,7 @@ func Load(p Paths) (Manifest, error) {
 		usages = append(usages, dirUsage)
 	}
 	usage := mergeUsageSets(usages...)
-
-	// mergeSeamsByIdentity runs after usage scanning (which needs every raw
-	// seam's FuncName to recognize every call shape across every scanned
-	// surface) and before BuildManifest (which must emit exactly one entry
-	// per fact kind): see mergeSeamsByIdentity's doc comment for why a
-	// same-fact-kind collision under two different FuncNames is not caught
-	// by mergeSeams' earlier exact-FuncName dedup.
 	mergedSeams, mergedUsage := mergeSeamsByIdentity(seams, usage)
-
 	manifest := BuildManifest(mergedSeams, shapes, mergedUsage)
 	if err := verifyEverySeamProduced(seams, manifest); err != nil {
 		return Manifest{}, err
@@ -481,18 +465,22 @@ func verifyEverySeamProduced(seams []DecodeSeam, manifest Manifest) error {
 // violations found. An empty result means every reducer handler reads only
 // fields its fact kind's schema declares.
 func Gate(p Paths) (Manifest, []Violation, error) {
-	manifest, err := Load(p)
+	resolved, err := resolveFactschemaPaths(ResolvePaths(p), nil)
 	if err != nil {
 		return Manifest{}, nil, err
 	}
-	rawAccesses, err := CheckRawPayloadConvention(DefaultRawPayloadConfig(ResolvePaths(p)))
+	manifest, err := Load(resolved)
+	if err != nil {
+		return Manifest{}, nil, err
+	}
+	rawAccesses, err := CheckRawPayloadConvention(DefaultRawPayloadConfig(resolved))
 	if err != nil {
 		return Manifest{}, nil, err
 	}
 	if len(rawAccesses) > 0 {
 		return Manifest{}, nil, RawPayloadError(rawAccesses)
 	}
-	declared, err := LoadDeclaredFieldsFromSchemas(ResolvePaths(p).SchemaDir)
+	declared, err := LoadDeclaredFieldsFromSchemas(resolved.SchemaDir)
 	if err != nil {
 		return Manifest{}, nil, err
 	}

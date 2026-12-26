@@ -16,9 +16,9 @@ import (
 
 // apicontractClientNames is the published thin-client variable table: the
 // ESHU_* names a thin CLI reads or writes outside local-owner paths. The SDK
-// module sdk/go/apicontract ships field-identical copies as ClientEntries.
-// Adding a name here requires adding it there (and to the committed
-// env_client_entries.json golden) in the same change.
+// module github.com/eshu-hq/eshu-sdk/apicontract ships field-identical copies
+// as ClientEntries. Adding a name here requires updating
+// testdata/golden/env_client_entries.json and the canonical SDK copy together.
 var apicontractClientNames = []string{
 	"ESHU_API_KEY",
 	"ESHU_HOME",
@@ -35,7 +35,7 @@ var apicontractClientNames = []string{
 // apicontractGoldenDirRel is the golden directory relative to this test
 // file's directory (a path-named constant so the lockstep discovery gate
 // resolves the caller-relative read target).
-const apicontractGoldenDirRel = "../../../sdk/go/apicontract/testdata/golden"
+const apicontractGoldenDirRel = "testdata/golden"
 
 // apicontractGoldenFiles maps each committed golden to its purpose. Golden
 // names live here as map values — never as literals at a read site — so the

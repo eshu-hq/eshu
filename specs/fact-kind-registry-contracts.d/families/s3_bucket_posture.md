@@ -17,4 +17,4 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `s3_bucket_posture` | `collector-aws-cloud` | `internetexposure/internetexposure_handle_s3_bucket_posture, s3logsto/s3logsto_handle_s3_bucket_posture` | `GET /api/v0/cloud/resources` | `sdk/go/factschema/schema/s3_bucket_posture.v1.schema.json` |
+| `s3_bucket_posture` | `collector-aws-cloud` | `internetexposure/internetexposure_handle_s3_bucket_posture, s3logsto/s3logsto_handle_s3_bucket_posture` | `GET /api/v0/cloud/resources` | `github.com/eshu-hq/eshu-sdk/factschema/schema/s3_bucket_posture.v1.schema.json` |

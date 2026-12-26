@@ -456,3 +456,13 @@ func semanticDocumentationObservationFixture() SemanticDocumentationObservationP
 		},
 	}
 }
+
+func TestSemanticFamilyPayloadSchemasUseCanonicalPrefix(t *testing.T) {
+	t.Parallel()
+	const wantPrefix = "github.com/eshu-hq/eshu-sdk/factschema/schema/"
+	for _, k := range SemanticFamilyDeclaration.Kinds {
+		if !strings.HasPrefix(k.PayloadSchema, wantPrefix) {
+			t.Errorf("%s PayloadSchema = %q, want prefix %q", k.Kind, k.PayloadSchema, wantPrefix)
+		}
+	}
+}

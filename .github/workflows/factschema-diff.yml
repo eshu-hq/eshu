@@ -2,9 +2,9 @@
 # gate 1 — the "buf breaking equivalent for this stack"
 # (docs/internal/design/contract-system-v1.md#6-enforcement-gates).
 #
-# Diffs every generated JSON Schema under sdk/go/factschema/schema/ against a
-# baseline git ref (default: the merge-base of HEAD against origin/main,
-# since no factschema-* release tag exists yet — see
+# Diffs generated JSON Schemas from github.com/eshu-hq/eshu-sdk/factschema/schema
+# across go/go.mod pin upgrades against a baseline git ref (default: the
+# merge-base of HEAD against origin/main — see
 # go/cmd/factschema-diff/README.md), comparing the UNION of baseline and
 # current schema files, and fails when a schema removed, renamed, or narrowed
 # a field, added a required field, or was deleted outright, without a
@@ -66,9 +66,8 @@ on:
     branches:
       - main
     paths:
-      - sdk/go/factschema/schema/**
-      - sdk/go/factschema/aws/v1/**
-      - sdk/go/factschema/internal/schemagen/**
+      - go/go.mod
+      - go/go.sum
       - go/cmd/factschema-diff/**
       - scripts/*verify-factschema-diff*.sh
       - scripts/ci/install-apt-packages.sh

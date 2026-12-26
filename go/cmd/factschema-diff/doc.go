@@ -4,10 +4,14 @@
 // Command factschema-diff is the contracts schema-diff breaking-change gate
 // (Contract System v1 §6 enforcement gate 1).
 //
-// It diffs every generated JSON Schema under sdk/go/factschema/schema/
-// against a baseline git ref (default: the merge-base of HEAD against
-// origin/main), comparing the UNION of baseline and current schema files, and
-// fails when a schema changed in a way that breaks compatibility — a field
+// It diffs generated JSON Schemas from
+// github.com/eshu-hq/eshu-sdk/factschema/schema against a baseline (default:
+// compares the pinned module versions in go/go.mod at the merge-base of HEAD
+// against origin/main and HEAD, failing closed on replace directives and
+// downloading both versions when the pin changes). Explicit -base-schema-dir /
+// -schema-dir compares two directories on disk, and -schema-dir alone diffs
+// against a git ref. It compares the UNION of baseline and current schema
+// files and fails when a schema changed in a way that breaks compatibility — a field
 // removed or renamed (required, or optional under a fail-closed
 // additionalProperties:false schema), a field's type or value space narrowed
 // (including a nested map-value or array-item type), an optional field

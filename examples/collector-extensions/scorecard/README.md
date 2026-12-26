@@ -61,44 +61,29 @@ worker image, and `scripts/proof-install-oci.sh`, driven by
 [Reference Scorecard Extension](../../../docs/public/extend/reference-scorecard-extension.md)
 docs for the OCI adapter proof.
 
-## Pinning story: legacy monorepo CI `replace` wiring vs. canonical `eshu-sdk`
+## Pinning story: canonical `eshu-sdk` modules
 
-This example's `go.mod` uses local `replace` directives for the legacy in-tree
-`sdk/go/*` modules:
-
-```
-replace github.com/eshu-hq/eshu/sdk/go/collector => ../../../sdk/go/collector
-replace github.com/eshu-hq/eshu/sdk/go/factschema => ../../../sdk/go/factschema
-```
-
-That is legacy monorepo CI wiring, not the shape an external collector uses.
-Inside this repository, the example builds offline against the in-tree
-`sdk/go/*` packages on the current branch — including unreleased changes under
-review in the same PR.
-
-An out-of-tree collector repository has no local `replace` directives and
-instead imports the canonical GA modules from
-[`eshu-hq/eshu-sdk`](https://github.com/eshu-hq/eshu-sdk):
+This example has no `replace` directives and imports the canonical modules from
+[`eshu-hq/eshu-sdk`](https://github.com/eshu-hq/eshu-sdk) directly:
 
 ```
-require github.com/eshu-hq/eshu-sdk/collector v0.2.0
-require github.com/eshu-hq/eshu-sdk/factschema v0.1.0
+require github.com/eshu-hq/eshu-sdk/collector v0.3.0
+require github.com/eshu-hq/eshu-sdk/factschema v0.2.0
 ```
 
-with no `replace` directive at all — `go get
-github.com/eshu-hq/eshu-sdk/collector@v0.2.0` and `go get
-github.com/eshu-hq/eshu-sdk/factschema@v0.1.0` resolve directly through the
+`go get github.com/eshu-hq/eshu-sdk/collector@v0.3.0` and `go get
+github.com/eshu-hq/eshu-sdk/factschema@v0.2.0` resolve directly through the
 public Go module proxy. The `eshu-sdk/factschema` pin is also the fixture-pack
 pin: `fixturepack_pin_test.go` in this directory demonstrates validating
 payloads against embedded schemas, as an external collector does with
 `github.com/eshu-hq/eshu-sdk/factschema/fixturepack`.
 
 See [SDK Compatibility](../../../docs/public/extend/index.md#sdk-compatibility-and-versioning) for
-the current `eshu-sdk/collector` and `eshu-sdk/factschema` GA versions to pin
+the current `eshu-sdk/collector` and `eshu-sdk/factschema` versions to pin
 for a given core Eshu release and wire protocol version.
 
 CI proof that this example's tests actually pass on every PR touching it or
-either SDK module lives in
+`go/go.mod` / `go/go.sum` lives in
 [`.github/workflows/scorecard-example-conformance.yml`](../../../.github/workflows/scorecard-example-conformance.yml) —
 the "external collector proves conformance in its own CI" claim is a running
 gate, not a manual command a contributor could forget to run.

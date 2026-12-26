@@ -8,11 +8,10 @@
 #
 # Run: bash scripts/ci/test-template-collector-caller.sh (no network, no Go build).
 # Needs rg and mikefarah yq v4 (both in ci-tools; yq also required by the repo floors).
-# CI wiring: the templatecollectorcaller cell in
+# CI wiring: the Product Contract Gates job (gate) in
 # .github/workflows/static-contract-gates.yml runs this file as both its test
-# mirror and its gate (#10999); the registry row template-collector-caller
-# and the dorny filter key of the same name keep it selected on template or
-# script edits.
+# mirror and its gate (#10999, #13348); the registry row template-collector-caller
+# keeps it selected on template or script edits.
 set -euo pipefail
 LC_ALL=C
 root="$(cd "$(dirname "$0")/../.." && pwd)"

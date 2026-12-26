@@ -79,5 +79,5 @@ coverage, and the golden-corpus gates selected by the changed paths.
 
 - [Projector architecture](../../README.md)
 - [Intent contract](../../intent/README.md)
-- [Package registry payload contract](../../../../../sdk/go/factschema/packageregistry/v1/README.md)
+- Package registry payload contract: `github.com/eshu-hq/eshu-sdk/factschema/packageregistry/v1`
 - [Reducer domain catalog](../../../reducer/domain-catalog.md)

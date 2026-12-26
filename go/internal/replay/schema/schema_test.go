@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"flag"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -64,13 +65,26 @@ func jsonFieldName(f reflect.StructField) string {
 // result. The same flag name is the repo convention for golden regeneration.
 var updateGolden = flag.Bool("update", false, "rewrite committed cassette-format schema golden files")
 
-// goldenSchemaPaths are the two committed copies of the generated schema: the
-// canonical copy beside the builder, and the SDK mirror that ships the contract
-// to external collector authors. Both are kept byte-identical to the builder.
-func goldenSchemaPaths() []string {
-	return []string{
-		"cassette-format.v1.schema.json",
-		filepath.Join("..", "..", "..", "..", "sdk", "go", "collector", "schema", "cassette-format.v1.schema.json"),
+// goldenSchemaTarget pairs a schema file path with whether -update may write
+// to it. The pinned eshu-sdk/collector module copy lives in the read-only Go
+// module cache and must only be verified here, never overwritten.
+type goldenSchemaTarget struct {
+	path     string
+	readOnly bool
+}
+
+const localCassetteSchema = "cassette-format.v1.schema.json"
+
+func goldenSchemaPaths(t *testing.T) []goldenSchemaTarget {
+	t.Helper()
+	cmd := exec.Command("go", "list", "-mod=readonly", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu-sdk/collector")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("resolve eshu-sdk/collector module dir: %v", err)
+	}
+	return []goldenSchemaTarget{
+		{path: localCassetteSchema},
+		{path: filepath.Join(strings.TrimSpace(string(out)), "schema", localCassetteSchema), readOnly: true},
 	}
 }
 
@@ -80,21 +94,25 @@ func TestCassetteSchemaMatchesGolden(t *testing.T) {
 		t.Fatalf("CassetteFormatV1() error = %v, want nil", err)
 	}
 
-	for _, path := range goldenSchemaPaths() {
-		path := path
-		t.Run(path, func(t *testing.T) {
+	for _, target := range goldenSchemaPaths(t) {
+		target := target
+		t.Run(target.path, func(t *testing.T) {
 			if *updateGolden {
-				if err := os.WriteFile(path, got, 0o644); err != nil { //nolint:gosec // committed schema artifact, world-readable by design
-					t.Fatalf("write golden %q: %v", path, err)
+				if target.readOnly {
+					t.Logf("skipping read-only module cache golden %q (update in eshu-hq/eshu-sdk)", target.path)
+					return
+				}
+				if err := os.WriteFile(target.path, got, 0o644); err != nil { //nolint:gosec // committed schema artifact, world-readable by design
+					t.Fatalf("write golden %q: %v", target.path, err)
 				}
 				return
 			}
-			want, err := os.ReadFile(path)
+			want, err := os.ReadFile(target.path)
 			if err != nil {
-				t.Fatalf("read golden %q: %v (re-run with -update to generate)", path, err)
+				t.Fatalf("read golden %q: %v (re-run with -update to generate)", target.path, err)
 			}
 			if !bytes.Equal(got, want) {
-				t.Fatalf("schema %q is stale; re-run: go test ./internal/replay/schema -run TestCassetteSchemaMatchesGolden -update", path)
+				t.Fatalf("schema %q is stale; re-run: go test ./internal/replay/schema -run TestCassetteSchemaMatchesGolden -update", target.path)
 			}
 		})
 	}

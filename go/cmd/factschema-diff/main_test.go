@@ -33,7 +33,7 @@ func gitInit(t *testing.T, dir string, commits []string) {
 		}
 	}
 	run("init", "-q", "-b", "main")
-	schemaDir := filepath.Join(dir, "sdk", "go", "factschema", "schema")
+	schemaDir := filepath.Join(dir, "schema")
 	if err := os.MkdirAll(schemaDir, 0o755); err != nil {
 		t.Fatalf("MkdirAll: %v", err)
 	}
@@ -75,7 +75,8 @@ func TestRunDetectsBreakAgainstExplicitBaseRef(t *testing.T) {
   "required": ["account_id", "region", "resource_type"],
   "title": "Eshu aws.resource Payload (schema version 1)"
 }`
-	schemaFile := filepath.Join(dir, "sdk", "go", "factschema", "schema", "aws_resource.v1.schema.json")
+	schemaDir := filepath.Join(dir, "schema")
+	schemaFile := filepath.Join(schemaDir, "aws_resource.v1.schema.json")
 	if err := os.WriteFile(schemaFile, []byte(broken), 0o644); err != nil { //nolint:gosec // test fixture
 		t.Fatalf("WriteFile: %v", err)
 	}
@@ -91,7 +92,7 @@ func TestRunDetectsBreakAgainstExplicitBaseRef(t *testing.T) {
 	}
 
 	var stdout, stderr bytes.Buffer
-	err := run([]string{"-repo-root", dir, "-base-ref", "main"}, &stdout, &stderr)
+	err := run([]string{"-repo-root", dir, "-schema-dir", schemaDir, "-base-ref", "main"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatalf("run() error = nil, want a breaking-change failure")
 	}
@@ -144,7 +145,8 @@ func TestRunResolvesMergeBaseDefault(t *testing.T) {
   "required": ["account_id", "region", "resource_type"],
   "title": "Eshu aws.resource Payload (schema version 1)"
 }`
-	schemaFile := filepath.Join(dir, "sdk", "go", "factschema", "schema", "aws_resource.v1.schema.json")
+	schemaDir := filepath.Join(dir, "schema")
+	schemaFile := filepath.Join(schemaDir, "aws_resource.v1.schema.json")
 	if err := os.WriteFile(schemaFile, []byte(broken), 0o644); err != nil { //nolint:gosec // test fixture
 		t.Fatalf("WriteFile: %v", err)
 	}
@@ -152,7 +154,7 @@ func TestRunResolvesMergeBaseDefault(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	// No -base-ref: exercise the merge-base-against-origin/main default.
-	if err := run([]string{"-repo-root", dir}, &stdout, &stderr); err == nil {
+	if err := run([]string{"-repo-root", dir, "-schema-dir", schemaDir}, &stdout, &stderr); err == nil {
 		t.Fatalf("run() error = nil, want a breaking-change failure via the merge-base default")
 	}
 	got := stderr.String()
@@ -183,7 +185,8 @@ func TestRunPassesWhenNoBaselineCounterpartExists(t *testing.T) {
   "required": ["kind"],
   "title": "Eshu incident.event Payload (schema version 1)"
 }`
-	schemaFile := filepath.Join(dir, "sdk", "go", "factschema", "schema", "incident_event.v1.schema.json")
+	schemaDir := filepath.Join(dir, "schema")
+	schemaFile := filepath.Join(schemaDir, "incident_event.v1.schema.json")
 	if err := os.WriteFile(schemaFile, []byte(newSchema), 0o644); err != nil { //nolint:gosec // test fixture
 		t.Fatalf("WriteFile: %v", err)
 	}
@@ -204,7 +207,7 @@ func TestRunPassesWhenNoBaselineCounterpartExists(t *testing.T) {
 	}
 
 	var stdout, stderr bytes.Buffer
-	err := run([]string{"-repo-root", dir, "-base-ref", "main"}, &stdout, &stderr)
+	err := run([]string{"-repo-root", dir, "-schema-dir", schemaDir, "-base-ref", "main"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("run() error = %v, want nil (new schema with no baseline counterpart is not a break); stderr=%s", err, stderr.String())
 	}
@@ -245,7 +248,7 @@ func TestRunDetectsDeletedSchemaFile(t *testing.T) {
 		t.Fatalf("git checkout: %v\n%s", err, out)
 	}
 
-	rmCmd := exec.Command("git", "rm", "-q", "sdk/go/factschema/schema/aws_resource.v1.schema.json")
+	rmCmd := exec.Command("git", "rm", "-q", "schema/aws_resource.v1.schema.json")
 	rmCmd.Dir = dir
 	if out, err := rmCmd.CombinedOutput(); err != nil {
 		t.Fatalf("git rm: %v\n%s", err, out)
@@ -262,7 +265,7 @@ func TestRunDetectsDeletedSchemaFile(t *testing.T) {
 	}
 
 	var stdout, stderr bytes.Buffer
-	err := run([]string{"-repo-root", dir, "-base-ref", "main"}, &stdout, &stderr)
+	err := run([]string{"-repo-root", dir, "-schema-dir", filepath.Join(dir, "schema"), "-base-ref", "main"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatalf("run() error = nil, want a deleted-schema failure; stdout=%s", stdout.String())
 	}

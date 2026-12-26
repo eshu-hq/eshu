@@ -10,7 +10,7 @@ admission_hook: facts.ValidateSchemaVersion
 read_surface: GET /api/v0/cloud/resources
 truth_profile: provider_gated
 provider_key_independent: false
-payload_schema: sdk/go/factschema/schema/s3_bucket_posture.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/s3_bucket_posture.v1.schema.json
 declaration: go/internal/facts/cloud/s3_bucket_posture.go:54
 kinds:
     - s3_bucket_posture

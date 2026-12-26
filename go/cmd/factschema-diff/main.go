@@ -18,35 +18,41 @@ import (
 
 // options holds the parsed CLI flags for one factschema-diff invocation.
 type options struct {
-	repoRoot   string
-	schemaDir  string
-	baseRef    string
-	explicitOK bool // true when -base-ref was set explicitly by the caller
+	repoRoot      string
+	schemaDir     string
+	baseSchemaDir string
+	baseRef       string
+	explicitOK    bool // true when -base-ref was set explicitly by the caller
 }
 
-const helpText = `factschema-diff diffs the checked-in JSON Schemas under
-sdk/go/factschema/schema/ against a baseline git ref and fails when a schema
-changed in a way that breaks compatibility without a corresponding major
-version bump (Contract System v1 section 5). A breaking change is: removing or
-renaming a field (a required field always; an optional field when the baseline
-is fail-closed with additionalProperties:false), narrowing a type (including a
-nested map-value or array-item type), widening the required set, adding a new
-required field, or deleting an entire schema file.
+const helpText = `factschema-diff diffs generated JSON Schemas from
+github.com/eshu-hq/eshu-sdk/factschema/schema against a baseline and fails when
+a schema changed in a way that breaks compatibility without a corresponding
+major version bump (Contract System v1 section 5). A breaking change is:
+removing or renaming a field (a required field always; an optional field when
+the baseline is fail-closed with additionalProperties:false), narrowing a type
+(including a nested map-value or array-item type), widening the required set,
+adding a new required field, or deleting an entire schema file.
 
 Baseline resolution:
-  There is no contracts release tag yet (only product v0.0.x tags), so this
-  gate cannot diff against "the last contracts tag" the way the design doc's
-  steady-state description implies. Instead -base-ref names any git ref
-  (default: the merge-base of HEAD against origin/main) and every schema file
-  is compared against that ref's version of the same path. A schema file with
-  NO counterpart at the baseline ref (a brand new fact kind) is NOT a
+  Default mode (when -schema-dir and -base-schema-dir are omitted) reads the
+  pinned github.com/eshu-hq/eshu-sdk/factschema version from go/go.mod at
+  -base-ref (default: the merge-base of HEAD against origin/main) and HEAD,
+  fails closed on any replace directive for that module, exits 0 with 0 diffs
+  when both pin the same version, and otherwise downloads both versions via
+  "go mod download -json" and diffs their schema/ directories.
+
+  Directory mode (-base-schema-dir and -schema-dir both set) compares two
+  schema directories directly on disk.
+
+  Git-path mode (-schema-dir set without -base-schema-dir) compares every
+  schema file under -schema-dir against its counterpart at -base-ref. A schema
+  file with NO counterpart at the baseline ref (a brand new fact kind) is NOT a
   break — it passes unconditionally, since there is nothing to have broken.
-  This keeps the gate correct today (no tag exists) and forward-compatible
-  once a factschema release tag exists: pass -base-ref <tag> at that point.
 
 Exit status:
   0  no breaking changes detected.
-  1  one or more breaking changes detected, or a usage/git error occurred.
+  1  one or more breaking changes detected, or a usage/git/module error occurred.
      Every breaking-change failure names the specific field and violation
      type (removed_required_field, removed_field, narrowed_type,
      widened_required, added_required_field, removed_schema) so an
@@ -65,9 +71,20 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) error {
+	return runWithDownloader(args, stdout, stderr, nil)
+}
+
+func runWithDownloader(args []string, stdout, stderr io.Writer, download moduleDownloadFunc) error {
 	opts, err := parseOptions(args, stderr)
 	if err != nil {
 		return err
+	}
+
+	if opts.baseSchemaDir != "" {
+		if opts.schemaDir == "" {
+			return errors.New("factschema-diff: -base-schema-dir requires -schema-dir")
+		}
+		return compareSchemaDirs(opts.baseSchemaDir, opts.schemaDir, opts.baseSchemaDir, stdout, stderr)
 	}
 
 	baseRef := opts.baseRef
@@ -77,6 +94,10 @@ func run(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("factschema-diff: resolve default -base-ref (merge-base against origin/main): %w", err)
 		}
 		baseRef = resolved
+	}
+
+	if opts.schemaDir == "" {
+		return runPinUpgradeDiff(opts, baseRef, stdout, stderr, download)
 	}
 
 	relSchemaDir, err := filepath.Rel(opts.repoRoot, opts.schemaDir)
@@ -89,12 +110,68 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("factschema-diff: list current schema files in %s: %w", opts.schemaDir, err)
 	}
-	currentSet := toStringSet(currentFiles)
-
 	baselineFiles, err := listBaselineSchemaFiles(opts.repoRoot, baseRef, relSchemaDir)
 	if err != nil {
 		return fmt.Errorf("factschema-diff: list baseline schema files at %s: %w", baseRef, err)
 	}
+
+	return diffSchemas(
+		stdout,
+		stderr,
+		baseRef,
+		opts.schemaDir,
+		currentFiles,
+		baselineFiles,
+		func(name string) ([]byte, error) {
+			return os.ReadFile(filepath.Join(opts.schemaDir, name)) // #nosec G304 -- name comes from listSchemaFiles(opts.schemaDir).
+		},
+		func(name string) ([]byte, bool, error) {
+			return showAtRef(opts.repoRoot, baseRef, relSchemaDir+"/"+name)
+		},
+	)
+}
+
+func compareSchemaDirs(baseDir, currentDir, baselineLabel string, stdout, stderr io.Writer) error {
+	baseFiles, err := listSchemaFiles(baseDir)
+	if err != nil {
+		return fmt.Errorf("factschema-diff: list baseline schema files in %s: %w", baseDir, err)
+	}
+	currentFiles, err := listSchemaFiles(currentDir)
+	if err != nil {
+		return fmt.Errorf("factschema-diff: list current schema files in %s: %w", currentDir, err)
+	}
+	baseSet := toStringSet(baseFiles)
+	return diffSchemas(
+		stdout,
+		stderr,
+		baselineLabel,
+		currentDir,
+		currentFiles,
+		baseFiles,
+		func(name string) ([]byte, error) {
+			return os.ReadFile(filepath.Join(currentDir, name)) // #nosec G304 -- name comes from listSchemaFiles(currentDir).
+		},
+		func(name string) ([]byte, bool, error) {
+			if !baseSet[name] {
+				return nil, false, nil
+			}
+			data, err := os.ReadFile(filepath.Join(baseDir, name)) // #nosec G304 -- name comes from listSchemaFiles(baseDir).
+			if err != nil {
+				return nil, false, err
+			}
+			return data, true, nil
+		},
+	)
+}
+
+func diffSchemas(
+	stdout, stderr io.Writer,
+	baselineLabel, currentLabel string,
+	currentFiles, baselineFiles []string,
+	readCurrent func(name string) ([]byte, error),
+	readBaseline func(name string) ([]byte, bool, error),
+) error {
+	currentSet := toStringSet(currentFiles)
 
 	// Compare the UNION of baseline and current schema files. A deletion (a
 	// baseline path with no current counterpart) is caught here; a
@@ -102,23 +179,18 @@ func run(args []string, stdout, stderr io.Writer) error {
 	// current tree would let a whole-contract deletion slip through silently.
 	names := unionSorted(currentFiles, baselineFiles)
 	if len(names) == 0 {
-		_, _ = fmt.Fprintf(stdout, "factschema-diff: no schema files at %s or under %s, nothing to check\n", baseRef, opts.schemaDir)
+		_, _ = fmt.Fprintf(stdout, "factschema-diff: no schema files at %s or under %s, nothing to check\n", baselineLabel, currentLabel)
 		return nil
 	}
 
 	var failed bool
 	for _, name := range names {
-		relPath := relSchemaDir + "/" + name
-
-		baseline, hasBaseline, err := showAtRef(opts.repoRoot, baseRef, relPath)
+		baseline, hasBaseline, err := readBaseline(name)
 		if err != nil {
-			return fmt.Errorf("factschema-diff: read baseline schema %s at %s: %w", name, baseRef, err)
+			return fmt.Errorf("factschema-diff: read baseline schema %s at %s: %w", name, baselineLabel, err)
 		}
 
 		if !currentSet[name] {
-			// Absent from the current tree. If it existed at baseline, the
-			// contract was deleted — a break. If it never existed either,
-			// there is nothing to check.
 			if hasBaseline {
 				failed = true
 				removed := Violation{
@@ -131,13 +203,13 @@ func run(args []string, stdout, stderr io.Writer) error {
 			continue
 		}
 
-		current, err := os.ReadFile(filepath.Join(opts.schemaDir, name)) // #nosec G304 -- name comes from listSchemaFiles(opts.schemaDir).
+		current, err := readCurrent(name)
 		if err != nil {
 			return fmt.Errorf("factschema-diff: read current schema %s: %w", name, err)
 		}
 
 		if !hasBaseline {
-			_, _ = fmt.Fprintf(stdout, "factschema-diff: %s has no baseline counterpart at %s (new schema) — pass\n", name, baseRef)
+			_, _ = fmt.Fprintf(stdout, "factschema-diff: %s has no baseline counterpart at %s (new schema) — pass\n", name, baselineLabel)
 			continue
 		}
 
@@ -171,8 +243,9 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	}
 
 	opts := options{}
-	flags.StringVar(&opts.repoRoot, "repo-root", ".", "repository root (used to resolve -schema-dir and to run git)")
-	flags.StringVar(&opts.schemaDir, "schema-dir", "", "directory containing generated JSON Schemas (default: <repo-root>/sdk/go/factschema/schema)")
+	flags.StringVar(&opts.repoRoot, "repo-root", ".", "repository root (used to read go/go.mod and to run git)")
+	flags.StringVar(&opts.schemaDir, "schema-dir", "", "optional directory containing current JSON Schemas (when omitted, compares pinned github.com/eshu-hq/eshu-sdk/factschema versions)")
+	flags.StringVar(&opts.baseSchemaDir, "base-schema-dir", "", "optional baseline directory containing JSON Schemas (requires -schema-dir; compares two directories on disk)")
 	flags.StringVar(&opts.baseRef, "base-ref", "", "git ref to diff against (default: merge-base of HEAD against origin/main)")
 	if err := flags.Parse(args); err != nil {
 		return options{}, err
@@ -182,9 +255,8 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	if opts.repoRoot == "" {
 		opts.repoRoot = "."
 	}
-	if strings.TrimSpace(opts.schemaDir) == "" {
-		opts.schemaDir = filepath.Join(opts.repoRoot, "sdk", "go", "factschema", "schema")
-	}
+	opts.schemaDir = strings.TrimSpace(opts.schemaDir)
+	opts.baseSchemaDir = strings.TrimSpace(opts.baseSchemaDir)
 	if strings.TrimSpace(opts.baseRef) != "" {
 		opts.explicitOK = true
 	}

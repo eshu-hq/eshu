@@ -18,5 +18,5 @@
 
 | Kind | Producers | Reducer consumers | Read surface | Payload schema |
 | --- | --- | --- | --- | --- |
-| `semantic.code_hint` | `semantic-code-emitter` | `none (read_only)` | `GET /api/v0/semantic/code-hints` | `sdk/go/factschema/schema/semantic.code_hint.v1.schema.json` |
-| `semantic.documentation_observation` | `semantic-docs-emitter` | `none (read_only)` | `GET /api/v0/semantic/documentation-observations` | `sdk/go/factschema/schema/semantic.documentation_observation.v1.schema.json` |
+| `semantic.code_hint` | `semantic-code-emitter` | `none (read_only)` | `GET /api/v0/semantic/code-hints` | `github.com/eshu-hq/eshu-sdk/factschema/schema/semantic.code_hint.v1.schema.json` |
+| `semantic.documentation_observation` | `semantic-docs-emitter` | `none (read_only)` | `GET /api/v0/semantic/documentation-observations` | `github.com/eshu-hq/eshu-sdk/factschema/schema/semantic.documentation_observation.v1.schema.json` |

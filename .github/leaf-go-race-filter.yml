@@ -7,7 +7,6 @@
 # and pure-markdown edits under go/** stay excluded by changes.outputs.code.
 go_race:
   - 'go/**'
-  - 'sdk/go/**'
   - 'Dockerfile'
   - 'testdata/**'
   - 'tests/fixtures/**'

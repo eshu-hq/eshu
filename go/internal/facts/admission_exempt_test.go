@@ -21,8 +21,8 @@ func TestAdmissionExemptKindsAreRegisteredWithPayloadSchema(t *testing.T) {
 	t.Parallel()
 
 	wantSchema := map[string]string{
-		"file":       "sdk/go/factschema/schema/file.v1.schema.json",
-		"repository": "sdk/go/factschema/schema/repository.v1.schema.json",
+		"file":       "github.com/eshu-hq/eshu-sdk/factschema/schema/file.v1.schema.json",
+		"repository": "github.com/eshu-hq/eshu-sdk/factschema/schema/repository.v1.schema.json",
 	}
 	for _, kind := range admissionExemptGitKinds {
 		entry, ok := FactKindRegistryEntryFor(kind)

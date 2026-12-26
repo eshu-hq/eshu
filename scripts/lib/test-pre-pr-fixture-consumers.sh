@@ -183,17 +183,17 @@ assert_empty "unrelated_go_change_selects_nothing" "${_got}"
 # stays CI-only via TestFixturePackSchemasMatchCanonical. The RED half plants
 # a schema edit; the GREEN half proves pack-only and unrelated sdk edits do
 # not over-select the package.
-_repo="$(changed_repo factschema_schema sdk/go/factschema/schema/vulnerability.v1.schema.json)"
+_repo="$(changed_repo factschema_go_mod go/go.mod)"
 _got="$(fixture_consumer_dirs_for "${_repo}")"
-assert_contains "factschema_schema_selects_extensionconformance" "./internal/extensionconformance" "${_got}"
+assert_contains "go_mod_selects_extensionconformance" "./internal/extensionconformance" "${_got}"
 
-_repo="$(changed_repo factschema_fixturepack_schema sdk/go/factschema/fixturepack/schema/vulnerability.v1.schema.json)"
+_repo="$(changed_repo factschema_go_sum go/go.sum)"
 _got="$(fixture_consumer_dirs_for "${_repo}")"
-assert_not_contains "factschema_fixturepack_schema_does_not_select_extensionconformance" "./internal/extensionconformance" "${_got}"
+assert_contains "go_sum_selects_extensionconformance" "./internal/extensionconformance" "${_got}"
 
-_repo="$(changed_repo factschema_unrelated sdk/go/factschema/README.md)"
+_repo="$(changed_repo unrelated_go_readme go/README.md)"
 _got="$(fixture_consumer_dirs_for "${_repo}")"
-assert_not_contains "factschema_unrelated_does_not_select_extensionconformance" "./internal/extensionconformance" "${_got}"
+assert_not_contains "unrelated_go_readme_does_not_select_extensionconformance" "./internal/extensionconformance" "${_got}"
 
 _repo="$(changed_repo nested_claude_md nested/CLAUDE.md)"
 _got="$(fixture_consumer_dirs_for "${_repo}")"

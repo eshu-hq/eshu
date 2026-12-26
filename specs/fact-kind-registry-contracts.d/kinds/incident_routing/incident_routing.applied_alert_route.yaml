@@ -3,7 +3,7 @@ family_id: incident_routing
 kind: incident_routing.applied_alert_route
 schema_version: 1.0.0
 read_surface: GET /api/v0/incidents/{incident_id}/context
-payload_schema: sdk/go/factschema/schema/incident_routing.applied_alert_route.v1.schema.json
+payload_schema: github.com/eshu-hq/eshu-sdk/factschema/schema/incident_routing.applied_alert_route.v1.schema.json
 payload_schema_registered: true
 producers:
     - collector-terraform-state

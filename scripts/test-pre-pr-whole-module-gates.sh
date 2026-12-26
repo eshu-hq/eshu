@@ -491,5 +491,7 @@ sel = _prepr_selector((root / "scripts/dev/pre-pr.sh").read_text())
 assert sel.match(".github/workflows/golden-corpus-gate.yml")
 assert not sel.match("go/internal/query/foo.go")  # #13261: retired
 EOF
+rg -q 'go/go\\\.\(mod\|sum\)\$' "${script}" || fail "golden-corpus selector missing go/go.(mod|sum)"
+! rg -q 'sdk/go/factschema/' "${script}" || fail "golden-corpus selector still matches retired sdk/go/factschema/"
 
 printf 'PASS: pre-pr scheduling and fast local parser selection are pinned\n'

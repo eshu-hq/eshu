@@ -3,7 +3,10 @@
 
 package incident
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestIncidentContextFactKinds(t *testing.T) {
 	t.Parallel()
@@ -43,5 +46,20 @@ func TestIncidentContextSchemaVersion(t *testing.T) {
 	}
 	if version, ok := IncidentContextSchemaVersion("unknown"); ok || version != "" {
 		t.Fatalf("unknown schema version = %q, %v; want empty, false", version, ok)
+	}
+}
+
+func TestIncidentFamiliesPayloadSchemasUseCanonicalPrefix(t *testing.T) {
+	t.Parallel()
+	const wantPrefix = "github.com/eshu-hq/eshu-sdk/factschema/schema/"
+	for _, k := range IncidentContextFamilyDeclaration.Kinds {
+		if !strings.HasPrefix(k.PayloadSchema, wantPrefix) {
+			t.Errorf("%s PayloadSchema = %q, want prefix %q", k.Kind, k.PayloadSchema, wantPrefix)
+		}
+	}
+	for _, k := range IncidentRoutingFamilyDeclaration.Kinds {
+		if !strings.HasPrefix(k.PayloadSchema, wantPrefix) {
+			t.Errorf("%s PayloadSchema = %q, want prefix %q", k.Kind, k.PayloadSchema, wantPrefix)
+		}
 	}
 }

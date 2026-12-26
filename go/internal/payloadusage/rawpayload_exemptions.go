@@ -25,7 +25,7 @@ func defaultRawPayloadExemptions() []RawPayloadExemption {
 		// content_entity is parser output: every entity_type's extra fields
 		// (Variable, Function, K8sResource, CrossplaneXRD, ...) live under
 		// entity_metadata as an untyped bag, and content_entity has no typed
-		// factschema struct -- sdk/go/factschema models only collector-emitted
+		// factschema struct -- github.com/eshu-hq/eshu-sdk/factschema models only collector-emitted
 		// families (AWS, IAM, incident, ...), never parsed code/content
 		// entities, so there is no seam to migrate to. The reducer's own
 		// pre-existing SATISFIED_BY correlation

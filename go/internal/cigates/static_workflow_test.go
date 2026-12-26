@@ -79,7 +79,7 @@ func TestRepositoryStaticContractWorkflowRunsSerialProductContracts(t *testing.T
 		"specs/evidence-continuity.v1.yaml",
 		"scripts/verify-openapi.sh",
 		"scripts/lib/operator-dashboard-metrics.sh",
-		"sdk/go/factschema/v1/schema.go",
+		"templates/collector/go.mod",
 		"examples/demo/main.go",
 		"testdata/cassettes/demo.json",
 		"docs/public/contributing-language-support.md",

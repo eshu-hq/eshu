@@ -7,8 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -140,11 +140,12 @@ func TestSSMHostKindsAreExcludedForPerHostSupersession(t *testing.T) {
 // the in-repo schema files.
 func TestSSMHostSchemasDeclareNoServiceKey(t *testing.T) {
 	t.Parallel()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("resolve test file path")
+	cmd := exec.Command("go", "list", "-mod=readonly", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu-sdk/factschema")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("resolve eshu-sdk/factschema module dir: %v", err)
 	}
-	root := filepath.Join(filepath.Dir(file), "..", "..", "..", "..", "..")
+	schemaDir := filepath.Join(strings.TrimSpace(string(out)), "schema")
 	var unpinned []string
 	for _, kind := range ssmHostKinds {
 		properties := map[string]map[string]json.RawMessage{}
@@ -157,7 +158,7 @@ func TestSSMHostSchemasDeclareNoServiceKey(t *testing.T) {
 		} else {
 			unpinned = append(unpinned, kind)
 		}
-		path := filepath.Join(root, "sdk", "go", "factschema", "schema", kind+".v1.schema.json")
+		path := filepath.Join(schemaDir, kind+".v1.schema.json")
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatalf("read in-repo schema for %q: %v", kind, err)
