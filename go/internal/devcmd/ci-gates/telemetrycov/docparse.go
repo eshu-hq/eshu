@@ -136,9 +136,7 @@ func telemetryRequiredRows(allRows []string) []string {
 // trailing field.
 func splitPipeRow(row string) []string {
 	row = strings.TrimSuffix(row, "\r")
-	if strings.HasSuffix(row, "|") {
-		row = row[:len(row)-1]
-	}
+	row = strings.TrimSuffix(row, "|")
 	return strings.Split(row, "|")
 }
 

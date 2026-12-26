@@ -29,10 +29,50 @@ func runChecksArm(
 		}
 	}
 
-	var checksBad []string
-	var genericRuns []CheckRun
+	checks, genericRuns, checksBad := collectCheckRunsAndGeneric(rep, gh, repo, want, manifestSet, nonRulesetSet)
 
-	checks, err := gh.CheckRuns(repo, want, false)
+	superseded, supBad := findSupersededRedRuns(gh, repo, want, checks)
+	checksBad = append(checksBad, supBad...)
+
+	statuses, redStates, statusBad := evaluateCommitStatuses(gh, repo, want, manifestSet)
+	checksBad = append(checksBad, statusBad...)
+
+	checksBad = append(checksBad, evaluateManifestContexts(rep, manifestContexts, rulesetSet, checks, statuses, redStates)...)
+	checksBad = append(checksBad, evaluateSupersededAndDispositions(rep, checks, genericRuns, superseded, rulesetSet, redStates, dispositions)...)
+
+	mss := "?"
+	if prInfo != nil && prInfo.MergeStateStatus != "" {
+		mss = prInfo.MergeStateStatus
+	}
+	groupLabel := ""
+	if inGroup {
+		groupLabel = "IN-GROUP: "
+		if mss != "UNKNOWN" && mss != "CLEAN" {
+			checksBad = append(checksBad, fmt.Sprintf("mergeStateStatus=%s", mss))
+		}
+	} else if mss != "CLEAN" {
+		checksBad = append(checksBad, fmt.Sprintf("mergeStateStatus=%s", mss))
+	}
+
+	rulesetList := strings.Join(rulesetContexts, ",")
+	switch {
+	case len(checksBad) == 0 && groupLabel != "":
+		rep.pass("checks", fmt.Sprintf("%scomplete; %s=success; mergeStateStatus=%s (PR is in a merge group)", groupLabel, rulesetList, mss))
+	case len(checksBad) == 0:
+		rep.pass("checks", fmt.Sprintf("complete; %s=success; mergeStateStatus=CLEAN", rulesetList))
+	default:
+		rep.fail("checks", fmt.Sprintf("%s%s; ", groupLabel, strings.Join(checksBad, "; ")))
+	}
+}
+
+func collectCheckRunsAndGeneric(
+	rep *reporter,
+	gh GHClient,
+	repo, want string,
+	manifestSet, nonRulesetSet map[string]struct{},
+) (checks, genericRuns []CheckRun, checksBad []string) {
+	var err error
+	checks, err = gh.CheckRuns(repo, want, false)
 	if err != nil {
 		var apiErr *ghAPIError
 		if errors.As(err, &apiErr) {
@@ -40,171 +80,197 @@ func runChecksArm(
 		} else {
 			checksBad = append(checksBad, "gh api check-runs returned unparseable rows")
 		}
-		checks = nil
-	} else if len(checks) == 0 {
+		return nil, nil, checksBad
+	}
+	if len(checks) == 0 {
 		checksBad = append(checksBad, fmt.Sprintf("no check rows reported for %s", want))
-	} else {
-		topSuite := make(map[string]int64)
-		for _, r := range checks {
-			if r.Suite != 0 && r.Suite > topSuite[r.Name] {
-				topSuite[r.Name] = r.Suite
-			}
-		}
+		return checks, nil, checksBad
+	}
 
-		var tally []CheckRun
-		for _, r := range checks {
-			_, inManifest := manifestSet[r.Name]
-			if !inManifest || r.Suite == 0 || r.Suite == topSuite[r.Name] {
-				tally = append(tally, r)
-			}
-		}
-		for _, r := range tally {
-			if _, nonReq := nonRulesetSet[r.Name]; !nonReq {
-				genericRuns = append(genericRuns, r)
-			}
-		}
-
-		var pending, failing, unknown int
-		var pendingNames, failingNames []string
-		for _, r := range genericRuns {
-			if r.Status != "completed" {
-				pending++
-				pendingNames = append(pendingNames, r.Name)
-			} else if isFailingConclusion(r.Conclusion) {
-				failing++
-				failingNames = append(failingNames, r.Name)
-			} else if !isKnownConclusion(r.Conclusion) {
-				unknown++
-			}
-		}
-		rep.note("checks", fmt.Sprintf("rows=%d pending=%d fail=%d unknown=%d", len(checks), pending, failing, unknown))
-
-		suitesByName := make(map[string]map[int64]struct{})
-		for _, r := range checks {
-			if suitesByName[r.Name] == nil {
-				suitesByName[r.Name] = make(map[int64]struct{})
-			}
-			suitesByName[r.Name][r.Suite] = struct{}{}
-		}
-		multiNames := make(map[string]struct{})
-		allNames := make([]string, 0, len(suitesByName))
-		for name := range suitesByName {
-			allNames = append(allNames, name)
-		}
-		sort.Strings(allNames)
-		for _, name := range allNames {
-			if len(suitesByName[name]) > 1 {
-				multiNames[name] = struct{}{}
-				sids := make([]int64, 0, len(suitesByName[name]))
-				for s := range suitesByName[name] {
-					sids = append(sids, s)
-				}
-				sort.Slice(sids, func(i, j int) bool { return sids[i] < sids[j] })
-				parts := make([]string, len(sids))
-				for i, s := range sids {
-					parts[i] = strconv.FormatInt(s, 10)
-				}
-				rep.note("checks", fmt.Sprintf("multi-suite: %s (%d suites: %s)", name, len(sids), strings.Join(parts, ", ")))
-			}
-		}
-
-		orphanHint := fmt.Sprintf(" -- older run on the same SHA still counted; GitHub defines no winner across suites; wait for or cancel the orphan (gh run list --commit %s)", want)
-		formatRowsEntry := func(label string, count int, names []string) string {
-			uniq := uniqueSorted(names)
-			hint := ""
-			for _, n := range uniq {
-				if _, multi := multiNames[n]; multi {
-					hint = orphanHint
-					break
-				}
-			}
-			return fmt.Sprintf("%s=%d: %s%s", label, count, strings.Join(uniq, ", "), hint)
-		}
-
-		if pending > 0 {
-			rep.note("checks", formatRowsEntry("pending", pending, pendingNames))
-		}
-		if failing > 0 {
-			checksBad = append(checksBad, formatRowsEntry("fail", failing, failingNames))
-		}
-		if unknown > 0 {
-			checksBad = append(checksBad, fmt.Sprintf("unclassified=%d", unknown))
+	topSuite := make(map[string]int64)
+	for _, r := range checks {
+		if r.Suite != 0 && r.Suite > topSuite[r.Name] {
+			topSuite[r.Name] = r.Suite
 		}
 	}
 
+	var tally []CheckRun
+	for _, r := range checks {
+		_, inManifest := manifestSet[r.Name]
+		if !inManifest || r.Suite == 0 || r.Suite == topSuite[r.Name] {
+			tally = append(tally, r)
+		}
+	}
+	for _, r := range tally {
+		if _, nonReq := nonRulesetSet[r.Name]; !nonReq {
+			genericRuns = append(genericRuns, r)
+		}
+	}
+
+	var pending, failing, unknown int
+	var pendingNames, failingNames []string
+	for _, r := range genericRuns {
+		if r.Status != "completed" {
+			pending++
+			pendingNames = append(pendingNames, r.Name)
+		} else if isFailingConclusion(r.Conclusion) {
+			failing++
+			failingNames = append(failingNames, r.Name)
+		} else if !isKnownConclusion(r.Conclusion) {
+			unknown++
+		}
+	}
+	rep.note("checks", fmt.Sprintf("rows=%d pending=%d fail=%d unknown=%d", len(checks), pending, failing, unknown))
+
+	multiNames := reportMultiSuiteChecks(rep, checks)
+	orphanHint := fmt.Sprintf(" -- older run on the same SHA still counted; GitHub defines no winner across suites; wait for or cancel the orphan (gh run list --commit %s)", want)
+	formatRowsEntry := func(label string, count int, names []string) string {
+		uniq := uniqueSorted(names)
+		hint := ""
+		for _, n := range uniq {
+			if _, multi := multiNames[n]; multi {
+				hint = orphanHint
+				break
+			}
+		}
+		return fmt.Sprintf("%s=%d: %s%s", label, count, strings.Join(uniq, ", "), hint)
+	}
+
+	if pending > 0 {
+		rep.note("checks", formatRowsEntry("pending", pending, pendingNames))
+	}
+	if failing > 0 {
+		checksBad = append(checksBad, formatRowsEntry("fail", failing, failingNames))
+	}
+	if unknown > 0 {
+		checksBad = append(checksBad, fmt.Sprintf("unclassified=%d", unknown))
+	}
+	return checks, genericRuns, checksBad
+}
+
+func reportMultiSuiteChecks(rep *reporter, checks []CheckRun) map[string]struct{} {
+	suitesByName := make(map[string]map[int64]struct{})
+	for _, r := range checks {
+		if suitesByName[r.Name] == nil {
+			suitesByName[r.Name] = make(map[int64]struct{})
+		}
+		suitesByName[r.Name][r.Suite] = struct{}{}
+	}
+	multiNames := make(map[string]struct{})
+	allNames := make([]string, 0, len(suitesByName))
+	for name := range suitesByName {
+		allNames = append(allNames, name)
+	}
+	sort.Strings(allNames)
+	for _, name := range allNames {
+		if len(suitesByName[name]) > 1 {
+			multiNames[name] = struct{}{}
+			sids := make([]int64, 0, len(suitesByName[name]))
+			for s := range suitesByName[name] {
+				sids = append(sids, s)
+			}
+			sort.Slice(sids, func(i, j int) bool { return sids[i] < sids[j] })
+			parts := make([]string, len(sids))
+			for i, s := range sids {
+				parts[i] = strconv.FormatInt(s, 10)
+			}
+			rep.note("checks", fmt.Sprintf("multi-suite: %s (%d suites: %s)", name, len(sids), strings.Join(parts, ", ")))
+		}
+	}
+	return multiNames
+}
+
+func findSupersededRedRuns(gh GHClient, repo, want string, checks []CheckRun) ([]CheckRun, []string) {
+	if len(checks) == 0 {
+		return nil, nil
+	}
+	allRuns, allErr := gh.CheckRuns(repo, want, true)
+	if allErr != nil {
+		var apiErr *ghAPIError
+		if errors.As(allErr, &apiErr) {
+			return nil, []string{fmt.Sprintf("gh api check-runs filter=all read failed %s", apiErr.Error())}
+		}
+		return nil, []string{"gh api check-runs filter=all returned unparseable rows"}
+	}
+	latestIDs := make(map[int64]struct{}, len(checks))
+	for _, r := range checks {
+		if r.ID != nil {
+			latestIDs[*r.ID] = struct{}{}
+		}
+	}
 	var superseded []CheckRun
-	if len(checks) > 0 {
-		allRuns, allErr := gh.CheckRuns(repo, want, true)
-		if allErr != nil {
-			var apiErr *ghAPIError
-			if errors.As(allErr, &apiErr) {
-				checksBad = append(checksBad, fmt.Sprintf("gh api check-runs filter=all read failed %s", apiErr.Error()))
-			} else {
-				checksBad = append(checksBad, "gh api check-runs filter=all returned unparseable rows")
-			}
-		} else {
-			latestIDs := make(map[int64]struct{}, len(checks))
-			for _, r := range checks {
-				if r.ID != nil {
-					latestIDs[*r.ID] = struct{}{}
-				}
-			}
-			for _, r := range allRuns {
-				if r.ID == nil || r.Status != "completed" || !isSupersededRedConclusion(r.Conclusion) {
-					continue
-				}
-				if _, inLatest := latestIDs[*r.ID]; !inLatest {
-					superseded = append(superseded, r)
-				}
-			}
+	for _, r := range allRuns {
+		if r.ID == nil || r.Status != "completed" || !isSupersededRedConclusion(r.Conclusion) {
+			continue
+		}
+		if _, inLatest := latestIDs[*r.ID]; !inLatest {
+			superseded = append(superseded, r)
 		}
 	}
+	return superseded, nil
+}
 
+func evaluateCommitStatuses(
+	gh GHClient,
+	repo, want string,
+	manifestSet map[string]struct{},
+) ([]CommitStatus, map[string]string, []string) {
 	redStates := make(map[string]string)
 	statuses, statusErr := gh.CommitStatuses(repo, want)
 	if statusErr != nil {
 		var apiErr *ghAPIError
 		if errors.As(statusErr, &apiErr) {
-			checksBad = append(checksBad, fmt.Sprintf("gh api commit status read failed %s", apiErr.Error()))
-		} else {
-			checksBad = append(checksBad, "gh api commit status returned unparseable JSON")
+			return nil, redStates, []string{fmt.Sprintf("gh api commit status read failed %s", apiErr.Error())}
 		}
-		statuses = nil
-	} else {
-		nonManifestRed := make(map[string]string)
-		reviewdPending := make(map[string]string)
-		for _, st := range statuses {
-			if _, inManifest := manifestSet[st.Context]; !inManifest {
-				if st.State == "failure" || st.State == "error" {
-					if _, exists := nonManifestRed[st.Context]; !exists {
-						nonManifestRed[st.Context] = st.State
-					}
-				}
-			}
-			if isReviewdContext(st.Context) && (st.State == "pending" || st.State == "expected") {
-				if _, exists := reviewdPending[st.Context]; !exists {
-					reviewdPending[st.Context] = st.State
+		return nil, redStates, []string{"gh api commit status returned unparseable JSON"}
+	}
+
+	nonManifestRed := make(map[string]string)
+	reviewdPending := make(map[string]string)
+	for _, st := range statuses {
+		if _, inManifest := manifestSet[st.Context]; !inManifest {
+			if st.State == "failure" || st.State == "error" {
+				if _, exists := nonManifestRed[st.Context]; !exists {
+					nonManifestRed[st.Context] = st.State
 				}
 			}
 		}
-		for _, ctx := range sortedMapKeys(nonManifestRed) {
-			if ctx == "" {
-				continue
+		if isReviewdContext(st.Context) && (st.State == "pending" || st.State == "expected") {
+			if _, exists := reviewdPending[st.Context]; !exists {
+				reviewdPending[st.Context] = st.State
 			}
-			st := nonManifestRed[ctx]
-			redStates[ctx] = st
-			checksBad = append(checksBad, fmt.Sprintf("%s=%s (commit status; latest-attempt red cannot be dispositioned)", ctx, st))
-		}
-		for _, ctx := range sortedMapKeys(reviewdPending) {
-			if ctx == "" {
-				continue
-			}
-			st := reviewdPending[ctx]
-			redStates[ctx] = st
-			checksBad = append(checksBad, fmt.Sprintf("%s=%s (reviewd still running; wait for reviewd)", ctx, st))
 		}
 	}
 
+	var checksBad []string
+	for _, ctx := range sortedMapKeys(nonManifestRed) {
+		if ctx == "" {
+			continue
+		}
+		st := nonManifestRed[ctx]
+		redStates[ctx] = st
+		checksBad = append(checksBad, fmt.Sprintf("%s=%s (commit status; latest-attempt red cannot be dispositioned)", ctx, st))
+	}
+	for _, ctx := range sortedMapKeys(reviewdPending) {
+		if ctx == "" {
+			continue
+		}
+		st := reviewdPending[ctx]
+		redStates[ctx] = st
+		checksBad = append(checksBad, fmt.Sprintf("%s=%s (reviewd still running; wait for reviewd)", ctx, st))
+	}
+	return statuses, redStates, checksBad
+}
+
+func evaluateManifestContexts(
+	rep *reporter,
+	manifestContexts []string,
+	rulesetSet map[string]struct{},
+	checks []CheckRun,
+	statuses []CommitStatus,
+	redStates map[string]string,
+) []string {
+	var checksBad []string
 	for _, ctx := range manifestContexts {
 		ctxState, newestSuite, supSuites := evaluateManifestCheckRun(checks, ctx)
 		if len(supSuites) > 0 {
@@ -219,7 +285,7 @@ func runChecksArm(
 		}
 		if _, req := rulesetSet[ctx]; req {
 			if ctxState != "success" {
-				if !(isReviewdContext(ctx) && (ctxState == "pending" || ctxState == "expected") && redStates[ctx] != "") {
+				if !isReviewdContext(ctx) || (ctxState != "pending" && ctxState != "expected") || redStates[ctx] == "" {
 					checksBad = append(checksBad, fmt.Sprintf("%s=%s", ctx, ctxState))
 				}
 			}
@@ -228,7 +294,7 @@ func runChecksArm(
 		switch ctxState {
 		case "success", "skipped", "neutral":
 		case "pending", "absent":
-			if !(isReviewdContext(ctx) && ctxState == "pending") {
+			if !isReviewdContext(ctx) || ctxState != "pending" {
 				rep.note("checks", fmt.Sprintf("%s=%s (not ruleset-required; does not block)", ctx, ctxState))
 			}
 		default:
@@ -236,7 +302,16 @@ func runChecksArm(
 			checksBad = append(checksBad, fmt.Sprintf("%s=%s (latest-attempt red cannot be dispositioned)", ctx, ctxState))
 		}
 	}
+	return checksBad
+}
 
+func evaluateSupersededAndDispositions(
+	rep *reporter,
+	checks, genericRuns, superseded []CheckRun,
+	rulesetSet map[string]struct{},
+	redStates map[string]string,
+	dispositions []Disposition,
+) []string {
 	latestAttemptIsGreen := func(name string) bool {
 		if redStates[name] != "" {
 			return false
@@ -268,6 +343,8 @@ func runChecksArm(
 		supNames = append(supNames, name)
 	}
 	sort.Strings(supNames)
+
+	var checksBad []string
 	for _, supName := range supNames {
 		rows := supByName[supName]
 		entry := formatSupersededEntry(rows)
@@ -315,28 +392,5 @@ func runChecksArm(
 		}
 		rep.note("checks", fmt.Sprintf("dispositioned: %s=%s (%s)", ctx, d.Reason, state))
 	}
-
-	mss := "?"
-	if prInfo != nil && prInfo.MergeStateStatus != "" {
-		mss = prInfo.MergeStateStatus
-	}
-	groupLabel := ""
-	if inGroup {
-		groupLabel = "IN-GROUP: "
-		if mss != "UNKNOWN" && mss != "CLEAN" {
-			checksBad = append(checksBad, fmt.Sprintf("mergeStateStatus=%s", mss))
-		}
-	} else if mss != "CLEAN" {
-		checksBad = append(checksBad, fmt.Sprintf("mergeStateStatus=%s", mss))
-	}
-
-	rulesetList := strings.Join(rulesetContexts, ",")
-	switch {
-	case len(checksBad) == 0 && groupLabel != "":
-		rep.pass("checks", fmt.Sprintf("%scomplete; %s=success; mergeStateStatus=%s (PR is in a merge group)", groupLabel, rulesetList, mss))
-	case len(checksBad) == 0:
-		rep.pass("checks", fmt.Sprintf("complete; %s=success; mergeStateStatus=CLEAN", rulesetList))
-	default:
-		rep.fail("checks", fmt.Sprintf("%s%s; ", groupLabel, strings.Join(checksBad, "; ")))
-	}
+	return checksBad
 }

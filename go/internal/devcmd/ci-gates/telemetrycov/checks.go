@@ -254,9 +254,7 @@ func scanWordTokens(buf []byte, remaining map[string]struct{}) {
 			i++
 		}
 		if i > start {
-			if _, ok := remaining[string(buf[start:i])]; ok {
-				delete(remaining, string(buf[start:i]))
-			}
+			delete(remaining, string(buf[start:i]))
 		}
 	}
 }

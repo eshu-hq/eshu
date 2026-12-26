@@ -332,7 +332,7 @@ func (s *execShapeChecker) Run(scriptPath, body string) (string, int, error) {
 	if err != nil {
 		return "", 1, err
 	}
-	defer os.Remove(tmp.Name())
+	defer func() { _ = os.Remove(tmp.Name()) }()
 	if _, err := tmp.WriteString(body + "\n"); err != nil {
 		_ = tmp.Close()
 		return "", 1, err
