@@ -20,6 +20,7 @@ var retainedTopLevelCommands = []string{
 	"graph",
 	"index",
 	"install",
+	"local",
 	"mcp",
 	"serve",
 	"version",

@@ -7,10 +7,13 @@ zero-Docker single-machine embedded SQLite code-graph workflows (`eshu local`).
 
 ## Ownership boundary
 
-Owns stdio JSON-RPC framing, `core_router` tool advertisement, `shape=structured`
-response rendering, hard 64 KiB response byte-budget enforcement, git
-`post-commit`/`post-checkout` hook installation, and client config snippets.
-Opens no HTTP or socket listener and proxies no hosted tool.
+Owns stdio JSON-RPC framing (`ServeStdio` over `QueryExecutor` and optional
+`AutoIndexer`), tool surface advertisement (`core_router` default, `router`,
+and `full` which advertises all 8 domain tools plus `find_tool`/`call_tool`),
+`shape=structured` response rendering, hard 64 KiB response byte-budget
+enforcement, git `post-commit`/`post-checkout` hook installation, and client
+config snippets (`claude`, `codex`, `antigravity`). Opens no HTTP or socket
+listener and proxies no hosted tool.
 
 ## Dependencies
 
