@@ -70,7 +70,7 @@ jobs:
       GOMODCACHE: /tmp/eshu-ci/go-mod
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
@@ -78,7 +78,7 @@ jobs:
       # on a miss in the last step.
       - name: Restore static-contract cache
         id: static-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/eshu-ci
           key: "${{ runner.os }}-${{ runner.arch }}-go-${{ hashFiles('go/go.sum') }}"
@@ -151,7 +151,7 @@ jobs:
 
       - name: Save static-contract cache
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.static-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: /tmp/eshu-ci
           key: ${{ steps.static-cache.outputs.cache-primary-key }}

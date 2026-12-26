@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Test census aggregation
         run: |
           python3 scripts/test-gha-census.py
@@ -46,7 +46,7 @@ jobs:
             --json-out "${RUNNER_TEMP}/census.json" | tee "${RUNNER_TEMP}/census.md"
           cat "${RUNNER_TEMP}/census.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload census report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ci-census
           path: |

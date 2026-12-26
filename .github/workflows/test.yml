@@ -42,26 +42,26 @@ jobs:
       go_race_packages: ${{ steps.go_race_scope.outputs.packages }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Filter changed paths
         id: filter
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: 'every'
           # Shared single-source filter (#10980): generated from specs/ci-docs-set-patterns.txt.
           filters: .github/leaf-code-filter.yml
       - name: Filter lockstep test inputs
         id: lockstep
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: 'some'
           # Shared single-source filter (#10980): generated from specs/ci-docs-lockstep-paths.txt.
           filters: .github/leaf-lockstep-filter.yml
       - name: Filter Go core inputs
         id: go_core
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: 'some'
           # Strict superset of all test.yml go-core registry gate triggers.
@@ -70,7 +70,7 @@ jobs:
         run: python3 scripts/ci/test-go-core-filter-superset.py
       - name: Filter Go race inputs
         id: go_race
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: 'some'
           filters: .github/leaf-go-race-filter.yml
@@ -101,12 +101,12 @@ jobs:
     steps:
       - name: Checkout trusted default branch
         if: ${{ github.event_name == 'pull_request' }}
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
       - name: Set up Go
         if: ${{ github.event_name == 'pull_request' }}
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         # cache: false: setup-go would store the build cache a second time in
         # the 10 GB store (#9462). The pre-warm step below downloads modules.
         with: {go-version-file: go/go.mod, cache-dependency-path: go/go.sum, cache: false}
@@ -155,7 +155,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Install ripgrep
@@ -173,7 +173,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Verify scripts/ file cap
@@ -187,11 +187,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache: false
@@ -208,12 +208,12 @@ jobs:
     env: {GOCACHE: /tmp/eshu-ci/go-build}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       # Read-only restore of go-core's daily gobuild cache (0 extra bytes in 10 GB store).
       - name: Restore Go build cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/eshu-ci/go-build
           key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
@@ -221,7 +221,7 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
             ${{ runner.os }}-${{ runner.arch }}-gobuild-
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -247,7 +247,7 @@ jobs:
     env: {GOCACHE: /tmp/eshu-ci/go-build, GOLANGCI_LINT_CACHE: /tmp/eshu-ci/golangci-lint}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Compute UTC cache day
@@ -260,7 +260,7 @@ jobs:
       # gha-codeql-cache-prune.yml prunes superseded gobuild entries daily.
       - name: Restore Go build cache
         id: gobuild-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/eshu-ci/go-build
           key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-${{ steps.cache-day.outputs.day }}
@@ -271,7 +271,7 @@ jobs:
       # the build cache above, a second time (#9598). The pre-warm step below
       # downloads the modules instead.
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache: false
@@ -280,7 +280,7 @@ jobs:
       # every restore-key so stale caches never span config/plugin edits.
       - name: Restore golangci-lint cache
         id: golangcilint-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/eshu-ci/golangci-lint
           key: ${{ runner.os }}-${{ runner.arch }}-golangcilint-v2.13.0-${{ hashFiles('go/.golangci.yml', 'tools/golangci-lint-filelength/*.go', 'tools/golangci-lint-filelength/go.mod', 'tools/golangci-lint-filelength/go.sum', 'tools/golangci-lint-eshu/*.go', 'tools/golangci-lint-eshu/*.txt', 'tools/golangci-lint-eshu/go.mod', 'tools/golangci-lint-eshu/go.sum') }}-${{ hashFiles('go/go.mod', 'go/go.sum') }}-${{ steps.cache-day.outputs.day }}
@@ -305,13 +305,13 @@ jobs:
         run: test "${{ needs.pr-plan.outputs.mode }}" = full
       - name: Save golangci-lint cache
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.golangcilint-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: /tmp/eshu-ci/golangci-lint
           key: ${{ steps.golangcilint-cache.outputs.cache-primary-key }}
       - name: Save Go build cache
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.gobuild-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: /tmp/eshu-ci/go-build
           key: ${{ steps.gobuild-cache.outputs.cache-primary-key }}
@@ -323,7 +323,7 @@ jobs:
     steps:
       - {name: Reject failed go-core lane, run: "test \"${{ needs.go-core.result }}\" != failure || exit 1"}
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - name: Assert go-core passed
         env:
           LANE: go-core
@@ -353,14 +353,14 @@ jobs:
     env: {GOCACHE: /tmp/eshu-ci/go-build}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
       # Restore-only; go-race-cache-warm.yml owns deterministic main-push saves
       # so 12 shards never race to lock in a partial single-shard cache.
       - name: Restore Go build cache
         id: gobuildrace-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/eshu-ci/go-build
           # Separate key from go-core's gobuild- (#9462); warmed by go-race-cache-warm.yml.
@@ -371,7 +371,7 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-gobuild-
       # cache: false avoids duplicating GOCACHE in the 10 GB store (#9598).
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache: false
@@ -379,13 +379,13 @@ jobs:
       # internal/cli/demo) read deploy assets from the pinned eshu-deploy
       # checkout and fail closed without ESHU_DEPLOY_CHECKOUT (#8871).
       - name: Check out eshu-deploy at the pinned extraction commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: eshu-hq/eshu-deploy
           ref: d4c7a26aacb0421b57af514f685e984263966391
           path: eshu-deploy
       - name: Set up Helm for race tests
-        uses: azure/setup-helm@v5.0.0
+        uses: azure/setup-helm@v5.1.0
         with:
           version: v4.2.3
       - name: Pre-warm Go modules
@@ -411,7 +411,7 @@ jobs:
     steps:
       - {name: Reject failed go-race lane, run: "test \"${{ needs.go-race.result }}\" != failure || exit 1"}
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - name: Assert go-race passed
         env:
           LANE: go-race
@@ -435,12 +435,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Set up Go for validated registry fragments
         if: ${{ github.event_name != 'pull_request' || needs.pr-plan.outputs.mode != 'smoke' }}
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version-file: go/go.mod
           cache: false

@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install tools
         run: scripts/ci/install-apt-packages.sh jq ripgrep
         env:
@@ -54,8 +54,8 @@ jobs:
     needs: static-mirror
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -67,7 +67,7 @@ jobs:
       # checkout and fail closed without ESHU_DEPLOY_CHECKOUT (#8871). Keep
       # the ref equal to test.yml's; go/internal/cigates checks it.
       - name: Check out eshu-deploy at the pinned extraction commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: eshu-hq/eshu-deploy
           ref: d4c7a26aacb0421b57af514f685e984263966391
@@ -115,7 +115,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload coverage artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: code-coverage-report
           path: |

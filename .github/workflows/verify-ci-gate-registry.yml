@@ -59,7 +59,7 @@ jobs:
       GOMODCACHE: /tmp/eshu-ci/go-mod
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # The recipe's seed covers the go/ module, so the probe below proves
       # the cache with no network. On any later go.sum drift the
@@ -117,7 +117,7 @@ jobs:
       GOMODCACHE: /tmp/eshu-ci/go-mod
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # Same seed probe + retry-script fallback as test-verify above (the
       # probe is expected to pass; the retry script carries downloads on

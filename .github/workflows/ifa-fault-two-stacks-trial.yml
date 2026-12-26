@@ -43,9 +43,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Check out code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - name: Check out eshu-deploy at the pinned extraction commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: eshu-hq/eshu-deploy
           ref: d4c7a26aacb0421b57af514f685e984263966391
@@ -55,7 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -85,7 +85,7 @@ jobs:
           cat "${out_dir}/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload A/B trial report and telemetry
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ifa-two-stacks-trial-${{ github.run_id }}-${{ github.run_attempt }}
           path: |

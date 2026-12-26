@@ -157,7 +157,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Install ripgrep
         run: scripts/ci/install-apt-packages.sh ripgrep
@@ -180,7 +180,7 @@ jobs:
       models: ${{ steps.list.outputs.models }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: List the models
         id: list
@@ -204,7 +204,7 @@ jobs:
       ESHU_TLC_LOG_DIR: ${{ github.workspace }}/tlc-logs
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Install ripgrep
         run: scripts/ci/install-apt-packages.sh ripgrep

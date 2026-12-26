@@ -48,7 +48,7 @@ jobs:
       console: ${{ steps.filter.outputs.console }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -72,7 +72,7 @@ jobs:
     steps:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Self-test the apk floor verifier
@@ -104,7 +104,7 @@ jobs:
     steps:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -147,12 +147,12 @@ jobs:
     steps:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Docker Buildx
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
       - name: Read pin digests
@@ -206,18 +206,18 @@ jobs:
     steps:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Docker Buildx
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
       - name: Extract metadata
         if: ${{ env.LANE_APPLIES == 'true' }}
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
@@ -238,7 +238,7 @@ jobs:
       - name: Build Docker image (PR read-only)
         if: ${{ env.LANE_APPLIES == 'true' }}
         id: build
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
@@ -276,12 +276,12 @@ jobs:
     steps:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Docker Buildx
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
       - name: Compute source date epoch
@@ -291,7 +291,7 @@ jobs:
       - name: Build mock image (PR read-only)
         if: ${{ env.LANE_APPLIES == 'true' }}
         id: build
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
@@ -322,12 +322,12 @@ jobs:
     steps:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Node.js
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -340,13 +340,13 @@ jobs:
         run: npm run console:build
       - name: Set up Docker Buildx
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
       - name: Build console image (PR read-only)
         if: ${{ env.LANE_APPLIES == 'true' }}
         id: build
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./docker/console/Dockerfile
@@ -371,12 +371,12 @@ jobs:
     steps:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Docker Buildx
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
       - name: Compute source date epoch

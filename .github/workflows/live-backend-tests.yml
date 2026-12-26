@@ -59,12 +59,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # Backend stacks moved to eshu-deploy under #8871: pin drift is
       # asserted against the pinned extraction commit.
       - name: Check out eshu-deploy at the pinned extraction commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: eshu-hq/eshu-deploy
           ref: d4c7a26aacb0421b57af514f685e984263966391
@@ -143,20 +143,20 @@ jobs:
       ESHU_LIVE_COMPOSE_PROJECT: eshu-live-backend-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
     steps:
       - name: Check out code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # Backend stacks moved to eshu-deploy under #8871. Gates check that
       # repo out at the pinned extraction commit and address Compose files
       # inside it.
       - name: Check out eshu-deploy at the pinned extraction commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: eshu-hq/eshu-deploy
           ref: d4c7a26aacb0421b57af514f685e984263966391
           path: eshu-deploy
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -207,10 +207,10 @@ jobs:
           test "$SHARD_RESULT" = success
 
       - name: Check out exact source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Download run coverage
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: live-backend-${{ github.run_id }}-*
           path: live-backend-reports

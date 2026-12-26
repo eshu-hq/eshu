@@ -35,13 +35,13 @@ jobs:
     env: {GOCACHE: /tmp/eshu-ci/go-build}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
           persist-credentials: false
       - name: Restore Go build cache
         id: gobuildrace-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/eshu-ci/go-build
           key: ${{ runner.os }}-${{ runner.arch }}-gobuildrace-v2-${{ hashFiles('go/go.mod', 'go/go.sum') }}
@@ -51,7 +51,7 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-gobuildrace-v2-
             ${{ runner.os }}-${{ runner.arch }}-gobuildrace-
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache: false
@@ -65,7 +65,7 @@ jobs:
         run: bash scripts/ci/warm-go-race-cache.sh
       - name: Save Go build cache
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.gobuildrace-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: /tmp/eshu-ci/go-build
           key: ${{ steps.gobuildrace-cache.outputs.cache-primary-key }}

@@ -62,7 +62,7 @@ jobs:
       console: ${{ steps.filter.outputs.console }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Decide release artifact lanes
@@ -128,10 +128,10 @@ jobs:
     steps:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - name: Set up Docker Buildx
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
       - name: Read pin digests
@@ -209,17 +209,17 @@ jobs:
     steps:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Docker Buildx
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
       - name: Log in to Container Registry
         if: ${{ github.event_name != 'pull_request' }}
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -227,7 +227,7 @@ jobs:
       - name: Extract metadata
         if: ${{ env.LANE_APPLIES == 'true' }}
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
@@ -262,7 +262,7 @@ jobs:
       - name: Build and push Docker image
         if: ${{ env.LANE_APPLIES == 'true' }}
         id: build
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
@@ -288,14 +288,14 @@ jobs:
           platforms: ${{ env.IMAGE_PLATFORMS }}
       - name: Generate artifact attestation
         if: ${{ github.event_name != 'pull_request' }}
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@v4
         with:
           subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
       - name: Install cosign
         if: ${{ github.event_name != 'pull_request' }}
-        uses: sigstore/cosign-installer@v4.1.0
+        uses: sigstore/cosign-installer@v4.1.4
       - name: Sign Docker image
         if: ${{ github.event_name != 'pull_request' }}
         env:
@@ -375,17 +375,17 @@ jobs:
     steps:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Docker Buildx
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
       - name: Log in to Container Registry
         if: ${{ github.event_name != 'pull_request' }}
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -397,7 +397,7 @@ jobs:
       - name: Build and push mock image
         if: ${{ env.LANE_APPLIES == 'true' }}
         id: build
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
@@ -426,7 +426,7 @@ jobs:
           platforms: ${{ env.IMAGE_PLATFORMS }}
       - name: Generate artifact attestation
         if: ${{ github.event_name != 'pull_request' }}
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@v4
         with:
           subject-name: ${{ env.REGISTRY }}/eshu-hq/eshu-${{ matrix.component }}
           subject-digest: ${{ steps.build.outputs.digest }}
@@ -451,12 +451,12 @@ jobs:
     steps:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Node.js
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -469,12 +469,12 @@ jobs:
         run: npm run console:build
       - name: Set up Docker Buildx
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
       - name: Log in to Container Registry
         if: ${{ github.event_name != 'pull_request' }}
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -482,7 +482,7 @@ jobs:
       - name: Build and push console image
         if: ${{ env.LANE_APPLIES == 'true' }}
         id: build
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./docker/console/Dockerfile
@@ -498,7 +498,7 @@ jobs:
           platforms: ${{ env.IMAGE_PLATFORMS }}
       - name: Generate artifact attestation
         if: ${{ github.event_name != 'pull_request' }}
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@v4
         with:
           subject-name: ${{ env.REGISTRY }}/eshu-hq/eshu-console
           subject-digest: ${{ steps.build.outputs.digest }}
@@ -514,16 +514,16 @@ jobs:
       packages: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
       - name: Log in to Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -556,10 +556,10 @@ jobs:
     steps:
       - name: Checkout repository
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - name: Set up Docker Buildx
         if: ${{ env.LANE_APPLIES == 'true' }}
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           driver-opts: image=${{ env.CI_BUILDKIT_IMAGE }}
       - name: Compute source date epoch
@@ -622,11 +622,11 @@ jobs:
       actions: read
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Download image SBOM artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: eshu-image-sbom.spdx.json
           path: dist
@@ -642,10 +642,10 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache: false
@@ -658,7 +658,7 @@ jobs:
       - name: Test publisher safety contract
         run: bash scripts/dev/test-publish-ci-image-mirrors.sh
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -675,8 +675,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache: false

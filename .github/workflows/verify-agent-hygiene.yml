@@ -45,7 +45,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Install ripgrep
         run: scripts/ci/install-apt-packages.sh ripgrep
@@ -152,7 +152,7 @@ jobs:
     needs: [test-verify]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           # Full history so commit-message scanning over <base>..HEAD sees every
           # commit in the PR, not a shallow tip.
