@@ -90,8 +90,8 @@ else
 fi
 
 # --- (b) an explicit module-dir warms a DIFFERENT module's cache, proving
-#     the sdk/go/collector, sdk/go/factschema, and scorecard example gaps
-#     this fix closes. ---
+#     the templates/collector and collector-extension example gaps this fix
+#     closes. ---
 case_b="${tmp_root}/case-b"
 install_fake_go "${case_b}/bin"
 pwd_log_b="${case_b}/pwd.log"
@@ -101,12 +101,12 @@ PATH="${case_b}/bin:${PATH}" \
 	FAKE_GO_PWD_LOG="${pwd_log_b}" \
 	FAKE_GO_COUNT_FILE="${count_file_b}" \
 	ESHU_GO_DOWNLOAD_RETRY_DELAY=0 \
-	"${target}" "sdk/go/collector" >"${case_b}/out.log" 2>&1 || rc=$?
+	"${target}" "templates/collector" >"${case_b}/out.log" 2>&1 || rc=$?
 check "explicit module-dir exits 0" "$([ "${rc}" -eq 0 ] && echo 0 || echo 1)"
-if [ -f "${pwd_log_b}" ] && [ "$(cat "${pwd_log_b}")" = "${repo_root}/sdk/go/collector" ]; then
-	check "explicit module-dir warms sdk/go/collector, not go/" 0
+if [ -f "${pwd_log_b}" ] && [ "$(cat "${pwd_log_b}")" = "${repo_root}/templates/collector" ]; then
+	check "explicit module-dir warms templates/collector, not go/" 0
 else
-	check "explicit module-dir warms sdk/go/collector, not go/" 1
+	check "explicit module-dir warms templates/collector, not go/" 1
 fi
 
 # --- (c) a module-dir that EXISTS but has no go.mod fails fast and clearly,
@@ -189,9 +189,9 @@ PATH="${case_e}/bin:${PATH}" \
 	FAKE_GO_FAIL_UNTIL=99 \
 	ESHU_GO_DOWNLOAD_ATTEMPTS=2 \
 	ESHU_GO_DOWNLOAD_RETRY_DELAY=0 \
-	"${target}" "sdk/go/factschema" >"${case_e}/out.log" 2>&1 || rc=$?
+	"${target}" "examples/collector-extensions/scorecard" >"${case_e}/out.log" 2>&1 || rc=$?
 check "a module that never resolves fails, not silently" "$([ "${rc}" -ne 0 ] && echo 0 || echo 1)"
-if rg -q 'still failing after 2 attempt' "${case_e}/out.log" && rg -q 'sdk/go/factschema' "${case_e}/out.log"; then
+if rg -q 'still failing after 2 attempt' "${case_e}/out.log" && rg -q 'examples/collector-extensions/scorecard' "${case_e}/out.log"; then
 	check "exhausted-retry message names attempts and module" 0
 else
 	check "exhausted-retry message names attempts and module" 1
