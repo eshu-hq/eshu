@@ -181,7 +181,7 @@ func (e *haskellExtractor) walkDeclarations(node *tree_sitter.Node, classContext
 	for _, child := range haskellNamedChildren(node) {
 		child := child
 		switch child.Kind() {
-		case "data_type", "newtype", "type_synomym":
+		case "data_type", "newtype", "type_synonym":
 			e.handleTypeDeclaration(&child)
 		case "class":
 			e.handleClass(&child)

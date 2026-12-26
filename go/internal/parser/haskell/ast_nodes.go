@@ -110,7 +110,7 @@ func haskellBindingName(node *tree_sitter.Node, source []byte) string {
 }
 
 // haskellTypeDeclaration returns the declared type name and its semantic kind
-// (data, newtype, type) for a data_type, newtype, or type_synomym node.
+// (data, newtype, type) for a data_type, newtype, or type_synonym node.
 func haskellTypeDeclaration(node *tree_sitter.Node, source []byte) (string, string, bool) {
 	var kind string
 	switch node.Kind() {
@@ -118,7 +118,7 @@ func haskellTypeDeclaration(node *tree_sitter.Node, source []byte) (string, stri
 		kind = "data"
 	case "newtype":
 		kind = "newtype"
-	case "type_synomym":
+	case "type_synonym":
 		kind = "type"
 	default:
 		return "", "", false

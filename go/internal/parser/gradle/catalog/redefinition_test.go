@@ -54,6 +54,7 @@ func TestScanRedefinedKeyUnderACatalogTableIsMalformed(t *testing.T) {
 		"nested inline key repeated":      "[libraries]\ny = \"g:y:1.0\"\nx = { module = \"g:a\", version = { strictly = \"1\", strictly = \"2\" } }\n",
 		"inline in array key repeated":    "[bundles]\nb = [{ a = 1, a = 2 }]\n[libraries]\ny = \"g:y:1.0\"\n",
 		"dotted into a defined table":     "[libraries.x]\nmodule = \"g:a\"\n[libraries]\ny = \"g:y:1.0\"\nx.version = \"1\"\n",
+		"dotted into implied super-table": "[libraries.x.version]\nref = \"v\"\n[libraries]\ny = \"g:y:1.0\"\nx.module = \"g:a\"\n",
 		"dotted through an array table":   "[[libraries.x]]\nmodule = \"g:a\"\n[libraries]\ny = \"g:y:1.0\"\nx.version = \"1\"\n",
 		"table over an array table":       "[libraries]\ny = \"g:y:1.0\"\n[[libraries.x]]\nmodule = \"g:a\"\n[libraries.x]\nversion = \"1\"\n",
 	} {
@@ -73,19 +74,20 @@ func TestScanRedefinedKeyUnderACatalogTableIsMalformed(t *testing.T) {
 func TestScanKeyRedefinitionReasons(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ text, want string }{
-		"repeated key":            {"[libraries]\nx = \"g:a:1\"\nx = \"g:a:2\"\n", "alias repeated in one table"},
-		"repeated dotted key":     {"[libraries]\nx.module = \"g:a\"\nx.module = \"g:b\"\n", reasonKeyRepeated},
-		"repeated inline key":     {"[libraries]\nx = { module = \"g:a\", module = \"g:b\" }\n", reasonKeyRepeated},
-		"repeated catalog header": {"[libraries]\ny = \"g:y:1\"\n[libraries]\n", "table header repeated"},
-		"repeated header":         {"[libraries.x]\n[libraries.x]\n", reasonTableRepeated},
-		"header over dotted":      {"[libraries]\nx.module = \"g:a\"\n[libraries.x]\n", reasonTableRepeated},
-		"header over a value":     {"[libraries]\nx = \"g:a:1\"\n[libraries.x]\n", reasonValueAsTable},
-		"dotted over a value":     {"[libraries]\nx = \"g:a:1\"\nx.module = \"g:a\"\n", reasonValueAsTable},
-		"inline over a value":     {"[libraries]\nx = { a = 1, a.b = 2 }\n", reasonValueAsTable},
-		"dotted into a header":    {"[libraries.x]\n[libraries]\nx.version = \"1\"\n", reasonClosedTable},
-		"header over an array":    {"[[libraries.x]]\n[libraries.x]\n", reasonArrayTableMixed},
-		"array over a header":     {"[libraries.x]\n[[libraries.x]]\n", reasonArrayTableMixed},
-		"dotted through an array": {"[[libraries.x]]\n[libraries]\nx.version = \"1\"\n", reasonArrayTableMixed},
+		"repeated key":              {"[libraries]\nx = \"g:a:1\"\nx = \"g:a:2\"\n", "alias repeated in one table"},
+		"repeated dotted key":       {"[libraries]\nx.module = \"g:a\"\nx.module = \"g:b\"\n", reasonKeyRepeated},
+		"repeated inline key":       {"[libraries]\nx = { module = \"g:a\", module = \"g:b\" }\n", reasonKeyRepeated},
+		"repeated catalog header":   {"[libraries]\ny = \"g:y:1\"\n[libraries]\n", "table header repeated"},
+		"repeated header":           {"[libraries.x]\n[libraries.x]\n", reasonTableRepeated},
+		"header over dotted":        {"[libraries]\nx.module = \"g:a\"\n[libraries.x]\n", reasonTableRepeated},
+		"header over a value":       {"[libraries]\nx = \"g:a:1\"\n[libraries.x]\n", reasonValueAsTable},
+		"dotted over a value":       {"[libraries]\nx = \"g:a:1\"\nx.module = \"g:a\"\n", reasonValueAsTable},
+		"inline over a value":       {"[libraries]\nx = { a = 1, a.b = 2 }\n", reasonValueAsTable},
+		"dotted into a header":      {"[libraries.x]\n[libraries]\nx.version = \"1\"\n", reasonClosedTable},
+		"dotted into implied super": {"[libraries.x.version]\n[libraries]\nx.module = \"g:a\"\n", reasonClosedTable},
+		"header over an array":      {"[[libraries.x]]\n[libraries.x]\n", reasonArrayTableMixed},
+		"array over a header":       {"[libraries.x]\n[[libraries.x]]\n", reasonArrayTableMixed},
+		"dotted through an array":   {"[[libraries.x]]\n[libraries]\nx.version = \"1\"\n", reasonArrayTableMixed},
 	} {
 		if !tomlRejects(tc.text) {
 			t.Fatalf("%s: the reference decode accepts this text", name)

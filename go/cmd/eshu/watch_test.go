@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/eshu-hq/eshu/go/internal/cli/procexec"
 )
@@ -117,11 +118,9 @@ func TestRunWatchReturnsErrorWhenWorkspaceRootFlagIsUnavailable(t *testing.T) {
 	}
 
 	err := runWatch(&cobra.Command{}, nil)
-	if err == nil {
-		t.Fatal("runWatch() error = nil, want non-nil")
-	}
-	if err.Error() != "flag accessed but not defined: workspace-root" {
-		t.Fatalf("runWatch() error = %q, want missing workspace-root flag error", err.Error())
+	var notExist *pflag.NotExistError
+	if !errors.As(err, &notExist) || notExist.GetSpecifiedName() != "workspace-root" {
+		t.Fatalf("runWatch() error = %v, want *pflag.NotExistError for workspace-root", err)
 	}
 }
 
