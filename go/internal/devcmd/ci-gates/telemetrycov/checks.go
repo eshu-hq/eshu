@@ -39,34 +39,47 @@ func collectRegisteredMetricsAnywhere(repoRoot string) ([]string, error) {
 		if err != nil || !info.IsDir() {
 			continue
 		}
-		err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, walkErr error) error {
-			if walkErr != nil {
-				return nil
-			}
-			name := d.Name()
-			if d.IsDir() {
-				if name == "testdata" || name == "fixtures" || name == "vendor" || (strings.HasPrefix(name, ".") && p != dir) {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-				return nil
-			}
-			raw, err := os.ReadFile(p) // #nosec G304 -- repo-confined Go source walk
-			if err != nil {
-				return nil
-			}
-			for _, m := range otelMetricCtorRE.FindAllSubmatch(raw, -1) {
-				seen[string(m[1])] = struct{}{}
-			}
-			return nil
-		})
-		if err != nil {
+		if err := walkMetricsDir(dir, seen); err != nil {
 			return nil, fmt.Errorf("walk %s for metrics: %w", root, err)
 		}
 	}
 	return sortedKeys(seen), nil
+}
+
+func walkMetricsDir(dir string, seen map[string]struct{}) error {
+	rootFS, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = rootFS.Close() }()
+
+	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return nil
+		}
+		name := d.Name()
+		if d.IsDir() {
+			if name == "testdata" || name == "fixtures" || name == "vendor" || (strings.HasPrefix(name, ".") && p != dir) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.Type()&fs.ModeSymlink != 0 || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			return nil
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return nil
+		}
+		raw, err := rootFS.ReadFile(rel)
+		if err != nil {
+			return nil
+		}
+		for _, m := range otelMetricCtorRE.FindAllSubmatch(raw, -1) {
+			seen[string(m[1])] = struct{}{}
+		}
+		return nil
+	})
 }
 
 // collectInstrumentsMetrics extracts sorted unique eshu_dp_* names registered
