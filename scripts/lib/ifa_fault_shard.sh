@@ -1,97 +1,24 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2154,SC2034
-# Globals this file's functions read are either owned by
-# scripts/verify-ifa-fault-injection.sh (use_compose, keep -- the gate reads
-# them after ifa_fault_shard_parse_args returns; work_dir receives the durable
-# current-cell marker before each selected cell runs) or are assigned by this
-# file's own ifa_fault_shard_parse_args (list_cells, shard_spec, shard_k,
-# shard_n, ifa_fault_shard_selected) and then read by a sibling function in
-# the SAME sourced shell process -- the same cross-function global pattern
-# every other scripts/lib/ifa_fault_injection_*.sh file in this gate uses
-# (see e.g. ifa_fault_injection_driver.sh's header). SC2034 disable: several
-# of those same globals (use_compose, keep, and the named shard-count
-# constant IFA_FAULT_SHARD_DEFAULT_N) are assigned or declared here but read
-# only by the calling gate script or by the mirror test module -- a
-# cross-file read the analyzer cannot see from this file alone, the mirror
-# of the SC2034 case the gate script's own top-of-file disable comment
-# documents in the other direction. This file is a plain function library,
-# not a script: it deliberately does NOT set `set -euo pipefail` (sourcing
-# it would rebind the caller's shell options).
+# Shard and per-PR path selector for scripts/verify-ifa-fault-injection.sh.
+# Plain function library (deliberately does NOT set `set -euo pipefail`).
 #
-# Shard selector for scripts/verify-ifa-fault-injection.sh. The gate drives
-# its cells sequentially through a fresh Postgres+NornicDB stack per cell and
-# takes 20+ minutes; this lets a caller split that matrix across parallel
-# runners.
+# --list-cells prints the active ordered cell list (or shard k/n with --shard)
+# hermetically (no Docker, compose, Go build, or Postgres).
+# --event / --changed-files-file enables fail-safe per-PR path selection
+# (scripts/lib/ifa_fault_path_select.sh); non-PR events always run FULL.
+# --cells <csv> runs an explicit cell subset (used by the 2-stacks trial).
 #
-# --list-cells prints the gate's authoritative ordered cell list (one name
-# per line) and exits 0. Combined with --shard k/n it prints only that
-# shard's cells. Both forms are fully hermetic: no Docker, no compose, no
-# binary builds, no Postgres -- ifa_fault_shard_parse_args below exits
-# before scripts/verify-ifa-fault-injection.sh ever reaches its
-# cassette-existence check, let alone a build or compose step.
+# INPUT DATA (scripts/lib/ifa_fault_shard_cells.sh):
+# - IFA_FAULT_ALL_CELLS: ordered non-baseline cells (cell_baseline repeats per
+#   active shard; skipped on empty path-selected shards).
+# - IFA_FAULT_ATOMIC_GROUPS: co-location constraints so family-scoped baselines
+#   always land in the same shard as their recovery cells in dispatch order.
+# - IFA_FAULT_CELL_WEIGHT_SECONDS: generated measured Neo4j wall-time weights.
 #
-# --shard k/n runs (or, with --list-cells, only lists) shard k of n.
-#
-# INPUT DATA VS. PARTITION ALGORITHM
-#
-# IFA_FAULT_ALL_CELLS and IFA_FAULT_ATOMIC_GROUPS (both owned by
-# scripts/lib/ifa_fault_shard_cells.sh, sourced below) are the only two
-# places a cell name appears -- every function past them is
-# name-agnostic and iterates whatever those two arrays currently hold.
-#
-# - IFA_FAULT_ALL_CELLS is the flat, ordered list of every non-baseline cell
-#   the gate dispatches (cell_baseline itself is not in this list -- it is
-#   the SHARED, non-family baseline, never partitioned, always repeated per
-#   shard; see ifa_fault_shard_select_cells). It is deliberately NOT
-#   readonly: scripts/lib/ifa_family_registry.sh is expected to become the
-#   real source of this list, and swapping this array's assignment for a
-#   registry-derived one is meant to be a one-block edit that touches no
-#   function below it.
-# - IFA_FAULT_ATOMIC_GROUPS is fault-injection-specific co-location
-#   knowledge -- which cells share a digest a registry of cell names would
-#   have no way to encode (see the PARTITIONING MODEL comment below) -- and
-#   stays owned by this partitioner regardless of where IFA_FAULT_ALL_CELLS
-#   comes from. Only cells that MUST travel together in the same shard need
-#   an entry; every cell in IFA_FAULT_ALL_CELLS not named in any entry here
-#   is its own singleton group.
-#
-# Nothing below assumes a specific cell count: the partition algorithm
-# (ifa_fault_shard_build_groups, ifa_fault_shard_select_cells) walks
-# whatever IFA_FAULT_ALL_CELLS currently holds, of whatever length.
-#
-# PARTITIONING MODEL
-#
-# Every non-baseline cell is independent EXCEPT for one constraint:
-# cell_baseline (the SHARED, non-family baseline) is the sole writer of
-# digests[baseline] (scripts/lib/ifa_fault_injection_driver.sh's
-# assert_matches_baseline), which every recovery cell reads UNLESS it reads
-# a family-scoped baseline digest instead. Every such carve-out is named,
-# by construction, as the non-baseline members of an IFA_FAULT_ATOMIC_GROUPS
-# entry below whose first element is a family-scoped `cell_baseline_<family>`
-# -- read that array for the current roster rather than a prose list here,
-# which has already gone stale more than once as families landed
-# (inheritance, shell_exec, and workload_dependency were each missing from
-# an earlier version of this same sentence, alongside the symbol-runtime
-# trio). Each such recovery pair reads the digest written by its own family
-# baseline. The deployable_unit family (#5993) additionally runs an
-# extra bootstrap-index maintenance pass the shared baseline never runs (see
-# scripts/lib/ifa_fault_injection_deployable_unit_cells.sh's header). A cell
-# reading a family-scoped baseline digest MUST land in the same shard as the
-# cell that writes it, in dispatch order, or it reads an unset digests key --
-# that co-location requirement is exactly what an IFA_FAULT_ATOMIC_GROUPS
-# entry encodes. cell_deltaretract reads no baseline digest at all
-# (scripts/lib/ifa_fault_injection_delivery_cells.sh's header explains why
-# comparing it to any baseline digest would be wrong), so it needs no entry
-# either.
-#
-# Assignment is weighted and deterministic (ifa_fault_shard_assign_groups):
-# each group weighs the sum of its cells' measured seconds
-# (IFA_FAULT_CELL_WEIGHT_SECONDS), groups are taken heaviest first (ties by
-# group index), and each goes to the least-loaded shard (ties to the lowest
-# shard number). The same input data always yields the same membership for a
-# given k/n, with no dependency on time, environment, or hashing. Groups were
-# once dealt by position (group i to shard (i % n) + 1); every new trio then
-# reshuffled every later group, and shards drifted to the 35-minute timeout.
+# Weighted deterministic assignment (ifa_fault_shard_assign_groups): heaviest
+# group first (ties by group index) to least-loaded shard (ties by lowest shard
+# number) under LC_ALL=C.
 IFA_FAULT_SHARD_BASELINE_CELL="cell_baseline"
 readonly IFA_FAULT_SHARD_BASELINE_CELL
 
@@ -126,12 +53,14 @@ readonly IFA_FAULT_JOB_HEADROOM_PERCENT=20
 # iterating unset arrays.
 ifa_fault_shard_cells_lib="${BASH_SOURCE[0]%/*}/ifa_fault_shard_cells.sh"
 rg --quiet --fixed-strings --line-regexp -- 'source "${ifa_fault_shard_cells_lib}"' "${BASH_SOURCE[0]}" ||
-	{
-		printf 'ifa_fault_shard: cell roster must be sourced from scripts/lib/ifa_fault_shard_cells.sh\n' >&2
-		exit 1
-	}
+	{ printf 'ifa_fault_shard: cell roster must be sourced from scripts/lib/ifa_fault_shard_cells.sh\n' >&2; exit 1; }
 # shellcheck source=scripts/lib/ifa_fault_shard_cells.sh
 source "${ifa_fault_shard_cells_lib}"
+ifa_fault_path_select_lib="${BASH_SOURCE[0]%/*}/ifa_fault_path_select.sh"
+rg --quiet --fixed-strings --line-regexp -- 'source "${ifa_fault_path_select_lib}"' "${BASH_SOURCE[0]}" ||
+	{ printf 'ifa_fault_shard: path selector must be sourced from scripts/lib/ifa_fault_path_select.sh\n' >&2; exit 1; }
+# shellcheck source=scripts/lib/ifa_fault_path_select.sh
+source "${ifa_fault_path_select_lib}"
 
 # Most estimated cell seconds any one shard may carry: the job cap, less the
 # required headroom, the setup every shard pays, and the cell_baseline every
@@ -154,8 +83,17 @@ readonly IFA_FAULT_SHARD_BUDGET_SECONDS
 # IFA_FAULT_ATOMIC_GROUPS between calls always sees a freshly rebuilt
 # partition -- cheap, since this gate has at most a few dozen cells.
 ifa_fault_shard_build_groups() {
-	local -A cell_to_group=()
-	local group cell
+	local -A cell_to_group=() active_set=() emitted=()
+	local -a source_cells=()
+	local group cell member
+	if [[ "${ifa_fault_filter_active:-0}" -eq 1 ]]; then
+		source_cells=("${ifa_fault_active_cells[@]}")
+	else
+		source_cells=("${IFA_FAULT_ALL_CELLS[@]}")
+	fi
+	for cell in "${source_cells[@]}"; do
+		active_set["${cell}"]=1
+	done
 	for group in "${IFA_FAULT_ATOMIC_GROUPS[@]}"; do
 		# Intentional word-splitting: an entry is a space-separated cell list.
 		# shellcheck disable=SC2086
@@ -165,16 +103,18 @@ ifa_fault_shard_build_groups() {
 	done
 
 	ifa_fault_shard_groups=()
-	local -A emitted=()
-	for cell in "${IFA_FAULT_ALL_CELLS[@]}"; do
+	for cell in "${source_cells[@]}"; do
 		[[ -n "${emitted[${cell}]:-}" ]] && continue
 		if [[ -n "${cell_to_group[${cell}]:-}" ]]; then
-			local g="${cell_to_group[${cell}]}" member
-			ifa_fault_shard_groups+=("${g}")
+			local g="${cell_to_group[${cell}]}" filtered_g=""
 			# shellcheck disable=SC2086
 			for member in ${g}; do
-				emitted["${member}"]=1
+				if [[ -n "${active_set[${member}]:-}" ]]; then
+					filtered_g="${filtered_g:+${filtered_g} }${member}"
+					emitted["${member}"]=1
+				fi
 			done
+			[[ -n "${filtered_g}" ]] && ifa_fault_shard_groups+=("${filtered_g}")
 		else
 			ifa_fault_shard_groups+=("${cell}")
 			emitted["${cell}"]=1
@@ -182,14 +122,15 @@ ifa_fault_shard_build_groups() {
 	done
 }
 
-# ifa_fault_shard_all_cells prints the full, ordered cell list (cell_baseline
-# first, then every atomic group's members in order) -- one name per line.
-# Matches scripts/verify-ifa-fault-injection.sh's own dispatch order exactly,
-# so a maintainer diffing the two by eye can confirm IFA_FAULT_ALL_CELLS is
-# current.
+# ifa_fault_shard_all_cells prints the active ordered cell list (cell_baseline
+# first when enabled, then every active atomic group's members in order).
 ifa_fault_shard_all_cells() {
-	printf '%s\n' "${IFA_FAULT_SHARD_BASELINE_CELL}"
 	ifa_fault_shard_build_groups
+	if [[ "${ifa_fault_include_baseline:-1}" -eq 1 ]]; then
+		if [[ "${ifa_fault_filter_active:-0}" -eq 0 || "${#ifa_fault_shard_groups[@]}" -gt 0 || "${ifa_fault_path_select_mode:-full}" == "explicit" ]]; then
+			printf '%s\n' "${IFA_FAULT_SHARD_BASELINE_CELL}"
+		fi
+	fi
 	local group member
 	for group in "${ifa_fault_shard_groups[@]}"; do
 		# shellcheck disable=SC2086
@@ -243,6 +184,7 @@ ifa_fault_shard_assign_groups() {
 	# command substitution, so the ifa_fault_shard_groups it builds never
 	# reaches the caller, and ifa_fault_shard_select_cells reads this one.
 	ifa_fault_shard_build_groups
+	[[ "${#ifa_fault_shard_groups[@]}" -eq 0 ]] && return 0
 	# Captured, not read from a process substitution, so a failure here
 	# reaches the caller instead of vanishing.
 	weights="$(ifa_fault_shard_group_weights)" || return 1
@@ -346,15 +288,27 @@ ifa_fault_shard_check_budget() {
 ifa_fault_shard_select_cells() {
 	local k="$1" n="$2"
 	ifa_fault_shard_assign_groups "${n}" || return 1
-	printf '%s\n' "${IFA_FAULT_SHARD_BASELINE_CELL}"
+	local -a shard_members=()
 	local i member
 	for i in "${!ifa_fault_shard_groups[@]}"; do
 		if ((ifa_fault_shard_group_shard[i] == k)); then
 			# shellcheck disable=SC2086
 			for member in ${ifa_fault_shard_groups[i]}; do
-				printf '%s\n' "${member}"
+				shard_members+=("${member}")
 			done
 		fi
+	done
+	if [[ "${ifa_fault_filter_active:-0}" -eq 1 && "${#shard_members[@]}" -eq 0 ]]; then
+		if [[ "${ifa_fault_path_select_mode:-}" == "explicit" && "${ifa_fault_include_baseline:-0}" -eq 1 && "${k}" -eq 1 ]]; then
+			printf '%s\n' "${IFA_FAULT_SHARD_BASELINE_CELL}"
+		fi
+		return 0
+	fi
+	if [[ "${ifa_fault_include_baseline:-1}" -eq 1 ]]; then
+		printf '%s\n' "${IFA_FAULT_SHARD_BASELINE_CELL}"
+	fi
+	for member in "${shard_members[@]}"; do
+		printf '%s\n' "${member}"
 	done
 }
 
@@ -401,34 +355,23 @@ ifa_fault_shard_parse_spec() {
 # emits it unconditionally), so it is never skipped.
 ifa_fault_shard_run() {
 	local cell="$1"
-	if [[ -n "${shard_spec:-}" && -z "${ifa_fault_shard_selected[${cell}]:-}" ]]; then
-		printf '%s: skipped (not assigned to shard %s/%s)\n' "${cell}" "${shard_k}" "${shard_n}"
+	if [[ ( -n "${shard_spec:-}" || "${ifa_fault_filter_active:-0}" -eq 1 ) && -z "${ifa_fault_shard_selected[${cell}]:-}" ]]; then
+		printf '%s: skipped (not selected for shard %s/%s)\n' "${cell}" "${shard_k:-all}" "${shard_n:-all}"
 		return 0
 	fi
 	printf '%s\n' "${cell}" >"${work_dir}/current-cell"
 	"${cell}"
 }
 
-# ifa_fault_shard_parse_args parses scripts/verify-ifa-fault-injection.sh's
-# full argument list, including the two flags this file adds. "$1" MUST be
-# the gate script's own ${BASH_SOURCE[0]}, so -h/--help's `sed` reads the
-# CALLING script's embedded usage doc, not this library file's -- BASH_SOURCE
-# is per stack-frame, and this function's frame is this file regardless of
-# who calls it. It sets the caller-visible globals use_compose, keep,
-# list_cells, shard_spec, shard_k, shard_n, and ifa_fault_shard_selected.
-# --list-cells and any --shard parse failure `exit` directly from here: safe,
-# because this function always runs sourced into the gate's own shell, never
-# a subshell, and it does so before the gate script reaches any stack setup
-# or build step.
 ifa_fault_shard_parse_args() {
 	local self_path="$1"
 	shift
-	use_compose=1
-	keep=0
-	list_cells=0
-	shard_spec=""
-	shard_k=""
-	shard_n=""
+	use_compose=1; keep=0; list_cells=0
+	shard_spec=""; shard_k=""; shard_n=""
+	local event_name="${IFA_FAULT_EVENT:-${GITHUB_EVENT_NAME:-}}"
+	local changed_files_file="${IFA_FAULT_CHANGED_FILES_FILE:-}"
+	local cells_override="${IFA_FAULT_CELLS_OVERRIDE:-}"
+	ifa_fault_path_reset_selection "default full matrix"
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
 		--no-compose) use_compose=0 ;;
@@ -439,12 +382,19 @@ ifa_fault_shard_parse_args() {
 			[[ $# -gt 0 ]] || { echo "verify-ifa-fault-injection: --shard requires a k/n argument" >&2; exit 2; }
 			shard_spec="$1"
 			;;
+		--event)
+			shift; [[ $# -gt 0 ]] || { echo "verify-ifa-fault-injection: --event requires a value" >&2; exit 2; }
+			event_name="$1"
+			;;
+		--changed-files-file)
+			shift; [[ $# -gt 0 ]] || { echo "verify-ifa-fault-injection: --changed-files-file requires a path" >&2; exit 2; }
+			changed_files_file="$1"
+			;;
+		--cells)
+			shift; [[ $# -gt 0 ]] || { echo "verify-ifa-fault-injection: --cells requires a comma-separated cell list" >&2; exit 2; }
+			cells_override="$1"
+			;;
 		-h | --help)
-			# Anchored on the "# Usage:" sentinel through the following blank
-			# line, not hardcoded line numbers (F-6): the Usage block in
-			# scripts/verify-ifa-fault-injection.sh moves as its own header
-			# grows, and a hardcoded range silently starts printing shellcheck
-			# directives and generic file header prose instead once it does.
 			sed -n '/^# Usage:$/,/^$/p' "${self_path}"
 			exit 0
 			;;
@@ -459,6 +409,11 @@ ifa_fault_shard_parse_args() {
 	if [[ -n "${shard_spec}" ]]; then
 		ifa_fault_shard_parse_spec "${shard_spec}" || exit "$?"
 	fi
+	if [[ -n "${cells_override}" ]]; then
+		ifa_fault_path_apply_explicit_cells "${cells_override}" || exit "$?"
+	elif [[ -n "${changed_files_file}" ]]; then
+		ifa_fault_path_resolve_selection "${event_name}" "${changed_files_file}"
+	fi
 
 	if [[ "${list_cells}" -eq 1 ]]; then
 		if [[ -n "${shard_spec}" ]]; then
@@ -470,13 +425,20 @@ ifa_fault_shard_parse_args() {
 	fi
 
 	declare -gA ifa_fault_shard_selected=()
-	if [[ -n "${shard_spec}" ]]; then
-		# Captured first so a failed partition aborts the gate rather than
-		# leaving only cell_baseline selected.
+	if [[ -n "${shard_spec}" || "${ifa_fault_filter_active:-0}" -eq 1 ]]; then
 		local c selected
-		selected="$(ifa_fault_shard_select_cells "${shard_k}" "${shard_n}")" || exit 1
+		if [[ -n "${shard_spec}" ]]; then
+			selected="$(ifa_fault_shard_select_cells "${shard_k}" "${shard_n}")" || exit 1
+		else
+			selected="$(ifa_fault_shard_all_cells)" || exit 1
+		fi
 		while IFS= read -r c; do
 			[[ -n "${c}" ]] && ifa_fault_shard_selected["${c}"]=1
 		done < <(printf '%s\n' "${selected}")
+		if [[ "${#ifa_fault_shard_selected[@]}" -eq 0 ]]; then
+			printf 'verify-ifa-fault-injection: shard %s/%s has 0 selected cells (%s); skipping cleanly\n' \
+				"${shard_k:-all}" "${shard_n:-all}" "${ifa_fault_path_select_reason}"
+			exit 0
+		fi
 	fi
 }

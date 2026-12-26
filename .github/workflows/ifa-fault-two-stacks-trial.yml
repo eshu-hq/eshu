@@ -1,0 +1,98 @@
+name: Ifa Fault Two-Stacks Trial
+
+# Manual A/B benchmark only (#8791). Measures 1-stack (sequential) vs 2-stacks
+# (concurrent) execution of the exact same fault-injection cell slice on
+# ubuntu-24.04 before deciding whether to change the default. Never a PR or
+# main-push acceptance gate.
+on:
+  workflow_dispatch:
+    inputs:
+      shard:
+        description: "Shard spec k/15 to benchmark (ignored when cells is non-empty)"
+        required: false
+        default: "1/15"
+        type: string
+      cells:
+        description: "Optional comma-separated explicit cell slice (overrides shard)"
+        required: false
+        default: ""
+        type: string
+      pg_shared_buffers:
+        description: "Postgres shared_buffers applied identically to both legs"
+        required: false
+        default: "1GB"
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CGO_CFLAGS: "-O2 -g -std=gnu17"
+  ESHU_CI_IMAGES: "1"
+  ESHU_GRAPH_BACKEND: neo4j
+  POSTGRES_IMAGE: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+  NEO4J_IMAGE: ghcr.io/eshu-hq/ci-neo4j-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f
+  ESHU_XX_IMAGE: ghcr.io/eshu-hq/ci-mirror-xx@sha256:0c6a569797744e45955f39d4f7538ac344bfb7ebf0a54006a0a4297b153ccf0f
+  ESHU_GO_IMAGE: ghcr.io/eshu-hq/ci-mirror-golang@sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674
+  ESHU_ALPINE_IMAGE: ghcr.io/eshu-hq/ci-mirror-alpine@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+
+jobs:
+  two-stacks-ab-trial:
+    name: two-stacks A/B trial (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+      - name: Check out eshu-deploy at the pinned extraction commit
+        uses: actions/checkout@v5
+        with:
+          repository: eshu-hq/eshu-deploy
+          ref: d4c7a26aacb0421b57af514f685e984263966391
+          path: eshu-deploy
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: false
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+      - name: Run 1-stack vs 2-stacks A/B trial
+        id: trial
+        env:
+          ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy
+          ESHU_NEO4J_PASSWORD: change-me
+          ESHU_POSTGRES_PASSWORD: change-me
+          IFA_TWO_STACKS_RUN_ID: gha-${{ github.run_id }}-${{ github.run_attempt }}
+          TRIAL_SHARD: ${{ inputs.shard }}
+          TRIAL_CELLS: ${{ inputs.cells }}
+          TRIAL_PG_SHARED_BUFFERS: ${{ inputs.pg_shared_buffers }}
+        run: |
+          set -euo pipefail
+          out_dir="${RUNNER_TEMP}/ifa-two-stacks-trial"
+          args=(--out-dir "${out_dir}" --pg-shared-buffers "${TRIAL_PG_SHARED_BUFFERS}")
+          if [[ -n "${TRIAL_CELLS}" ]]; then
+            args+=(--cells "${TRIAL_CELLS}")
+          else
+            args+=(--shard "${TRIAL_SHARD}")
+          fi
+          bash scripts/bench-ifa-two-stacks.sh "${args[@]}"
+          cat "${out_dir}/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload A/B trial report and telemetry
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ifa-two-stacks-trial-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/ifa-two-stacks-trial/report.json
+            ${{ runner.temp }}/ifa-two-stacks-trial/summary.md
+            ${{ runner.temp }}/ifa-two-stacks-trial/isolation-check.json
+            ${{ runner.temp }}/ifa-two-stacks-trial/telemetry-*.tsv
+            ${{ runner.temp }}/ifa-two-stacks-trial/leg-*.log
+          if-no-files-found: warn
+          retention-days: 14

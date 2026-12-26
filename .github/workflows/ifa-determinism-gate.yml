@@ -237,15 +237,28 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - name: Install ripgrep
+        run: scripts/ci/install-apt-packages.sh ripgrep
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Resolve fault-injection shard scope
+        id: shard_scope
+        env:
+          IFA_FAULT_SHARD: ${{ matrix.shard }}
+        run: bash scripts/lib/ifa_fault_resolve_shard_scope.sh --shard "${IFA_FAULT_SHARD}/15" --event "${GITHUB_EVENT_NAME}" --out-file "${RUNNER_TEMP}/ifa-changed-files.txt" >> "$GITHUB_OUTPUT"
       # Deploy lanes (Compose files) moved to eshu-deploy under #8871.
       # Gates check that repo out at the pinned extraction commit.
       - name: Check out eshu-deploy at the pinned extraction commit
+        if: steps.shard_scope.outputs.run_shard == 'true'
         uses: actions/checkout@v5
         with:
           repository: eshu-hq/eshu-deploy
           ref: d4c7a26aacb0421b57af514f685e984263966391
           path: eshu-deploy
       - name: Set up Go
+        if: steps.shard_scope.outputs.run_shard == 'true'
         uses: actions/setup-go@v6
         with:
           go-version-file: go/go.mod
@@ -254,21 +267,22 @@ jobs:
           # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
           cache: false
       - name: Pre-warm Go modules
+        if: steps.shard_scope.outputs.run_shard == 'true'
         run: scripts/ci/go-mod-download-retry.sh
-      - name: Install ripgrep
-        run: scripts/ci/install-apt-packages.sh ripgrep
-        env:
-          GH_TOKEN: ${{ github.token }}
       - name: Run tagged fault-classification unit tests
+        if: steps.shard_scope.outputs.run_shard == 'true'
         working-directory: go
         run: go test -tags ifafaultinjection ./internal/storage/cypher ./internal/storage/cypher/fault/executor ./internal/replay/faultreplay ./cmd/reducer -count=1
       - name: Run Ifa fault-injection matrix shard (fresh stack per cell)
         id: fault_matrix
+        if: steps.shard_scope.outputs.run_shard == 'true'
         env:
           ESHU_DEPLOY_CHECKOUT: ${{ github.workspace }}/eshu-deploy
           ESHU_NEO4J_PASSWORD: change-me
           ESHU_POSTGRES_PASSWORD: change-me
           IFA_FAULT_SHARD: ${{ matrix.shard }}
+          IFA_FAULT_EVENT: ${{ github.event_name }}
+          IFA_FAULT_CHANGED_FILES_FILE: ${{ steps.shard_scope.outputs.changed_files_file }}
         run: bash scripts/verify-ifa-fault-injection.sh --keep --shard "${IFA_FAULT_SHARD}/15"
       - name: Verify fault-injection diagnostic completeness
         if: failure() && steps.fault_matrix.outcome == 'failure'
@@ -302,5 +316,5 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Tear down Docker services
-        if: ${{ always() }}
+        if: ${{ always() && steps.shard_scope.outputs.run_shard == 'true' }}
         run: bash scripts/ci/compose.sh -p "${FAULT_COMPOSE_PROJECT}" -f eshu-deploy/compose/docker-compose.neo4j.yml -- down -v || true

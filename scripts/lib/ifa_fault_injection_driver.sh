@@ -26,6 +26,21 @@
 # -- every caller is the driver script or a cell function sourced into the
 # SAME shell process, never a subshell.
 
+# ifa_fault_prebuilt_bins_ready returns 0 when IFA_FAULT_PREBUILT_BIN_DIR and
+# IFA_FAULT_PREBUILT_TAGGED_BIN_DIR are both set and hold all 7 required host
+# executables (used by scripts/bench-ifa-two-stacks.sh so both legs and both
+# concurrent stack slots execute the exact same built binaries without
+# rebuilding).
+ifa_fault_prebuilt_bins_ready() {
+	local bdir="$1" tbdir="$2" bin
+	[[ -n "${IFA_FAULT_PREBUILT_BIN_DIR:-}" && -n "${IFA_FAULT_PREBUILT_TAGGED_BIN_DIR:-}" ]] || return 1
+	for bin in eshu-bootstrap-data-plane eshu-ifa eshu-projector eshu-reducer eshu-golden-corpus-gate eshu-bootstrap-index; do
+		[[ -x "${bdir}/${bin}" ]] || return 1
+	done
+	[[ -x "${tbdir}/eshu-reducer" ]] || return 1
+	return 0
+}
+
 # fresh_stack tears down any prior cell's stack and brings up a genuinely
 # fresh Postgres + graph-backend pair, then applies schema.
 fresh_stack() {

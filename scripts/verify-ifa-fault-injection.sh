@@ -176,8 +176,8 @@ ifa_fault_shard_parse_args "${BASH_SOURCE[0]}" "$@"
 ifa_family_fixtures_require verify-ifa-fault-injection
 
 work_dir="$(mktemp -d -t ifa-fault-injection.XXXXXX)"
-bin_dir="${work_dir}/bin"
-tagged_bin_dir="${work_dir}/bin-fault"
+bin_dir="${IFA_FAULT_PREBUILT_BIN_DIR:-${work_dir}/bin}"
+tagged_bin_dir="${IFA_FAULT_PREBUILT_TAGGED_BIN_DIR:-${work_dir}/bin-fault}"
 log_dir="${work_dir}/logs"
 mkdir -p "${bin_dir}" "${tagged_bin_dir}" "${log_dir}"
 ifa_deployable_unit_live_init_maintenance_scratch "${work_dir}"
@@ -225,23 +225,20 @@ if [[ "${use_compose}" -eq 1 ]]; then
 	eshu_ci_compose_prepare "${repo_root}" -p "${FAULT_COMPOSE_PROJECT}" -f "${compose_file}" || die "CI image overlay preflight failed"
 fi
 
-log "build host binaries"
-ifa_det_build_bin "${bin_dir}" bootstrap-data-plane || die "build bootstrap-data-plane failed"
-ifa_det_build_bin "${bin_dir}" ifa || die "build ifa failed"
-ifa_det_build_bin "${bin_dir}" projector || die "build projector failed"
-ifa_det_build_bin "${bin_dir}" reducer || die "build reducer failed"
-ifa_det_build_bin "${bin_dir}" golden-corpus-gate || die "build golden-corpus-gate failed"
-# Sixth binary (#5993): cell_baseline_deployable_unit/cell_killworker_deployable_unit/
-# cell_failgraphwrite_deployable_unit each run ONE bootstrap-index maintenance
-# pass (backfills relationship evidence AND reopens
-# crossScopeCorrelationReopenDomains) -- required for deployable_unit_edges to
-# materialize anything in this gate's runtime; see
-# scripts/lib/ifa_deployable_unit_live.sh's header for the full traced
-# rationale. Untagged, matching the other five plain (non ifafaultinjection)
-# builds above -- only the reducer needs the tagged build.
-ifa_det_build_bin "${bin_dir}" bootstrap-index || die "build bootstrap-index failed"
-log "build tagged host reducer (-tags ifafaultinjection, graph-fault and restart cells)"
-ifa_det_build_bin "${tagged_bin_dir}" reducer "ifafaultinjection" || die "build tagged reducer failed"
+if ifa_fault_prebuilt_bins_ready "${bin_dir}" "${tagged_bin_dir}"; then
+	log "reuse prebuilt host binaries (${bin_dir}, ${tagged_bin_dir})"
+else
+	log "build host binaries"
+	ifa_det_build_bin "${bin_dir}" bootstrap-data-plane || die "build bootstrap-data-plane failed"
+	ifa_det_build_bin "${bin_dir}" ifa || die "build ifa failed"
+	ifa_det_build_bin "${bin_dir}" projector || die "build projector failed"
+	ifa_det_build_bin "${bin_dir}" reducer || die "build reducer failed"
+	ifa_det_build_bin "${bin_dir}" golden-corpus-gate || die "build golden-corpus-gate failed"
+	# Sixth binary (#5993): deployable_unit cells run one bootstrap-index maintenance pass (untagged).
+	ifa_det_build_bin "${bin_dir}" bootstrap-index || die "build bootstrap-index failed"
+	log "build tagged host reducer (-tags ifafaultinjection, graph-fault and restart cells)"
+	ifa_det_build_bin "${tagged_bin_dir}" reducer "ifafaultinjection" || die "build tagged reducer failed"
+fi
 
 log "generate synth-multiscope cassette (seed=${SYNTH_MULTISCOPE_SEED} projects=${SYNTH_MULTISCOPE_PROJECTS} resources=${SYNTH_MULTISCOPE_RESOURCES})"
 synth_cassette="${work_dir}/synth-multiscope.json"

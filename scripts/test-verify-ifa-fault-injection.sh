@@ -77,8 +77,8 @@ assertions_lib="${repo_root}/scripts/lib/test-ifa-fault-injection-assertions.sh"
 pin_probe_lib="${repo_root}/scripts/lib/test-ifa-fault-injection-pin-probe.sh"
 # shellcheck disable=SC2034  # read indirectly by the syntax-check loop below.
 fixtures_lib="${repo_root}/scripts/lib/ifa_family_fixtures.sh"
-shard_lib="${repo_root}/scripts/lib/ifa_fault_shard.sh"; shard_cells_lib="${repo_root}/scripts/lib/ifa_fault_shard_cells.sh"
-shard_cases_lib="${repo_root}/scripts/lib/test-ifa-fault-injection-shard-cases.sh"; shard_balance_cases_lib="${repo_root}/scripts/lib/test-ifa-fault-injection-shard-balance-cases.sh"; repo_dependency_lease_cases_lib="${repo_root}/scripts/lib/test-ifa-fault-injection-repo-dependency-lease-cases.sh"; repo_dependency_cases_lib="${repo_root}/scripts/lib/test-ifa-fault-injection-repo-dependency-cases.sh"  # packed for the 500-line cap
+shard_lib="${repo_root}/scripts/lib/ifa_fault_shard.sh"; shard_cells_lib="${repo_root}/scripts/lib/ifa_fault_shard_cells.sh"; path_select_lib="${repo_root}/scripts/lib/ifa_fault_path_select.sh"; path_rules_lib="${repo_root}/scripts/lib/ifa_fault_path_rules.sh"; scope_resolver_lib="${repo_root}/scripts/lib/ifa_fault_resolve_shard_scope.sh"
+shard_cases_lib="${repo_root}/scripts/lib/test-ifa-fault-injection-shard-cases.sh"; shard_balance_cases_lib="${repo_root}/scripts/lib/test-ifa-fault-injection-shard-balance-cases.sh"; path_select_cases_lib="${repo_root}/scripts/lib/test-ifa-fault-injection-path-select-cases.sh"; repo_dependency_lease_cases_lib="${repo_root}/scripts/lib/test-ifa-fault-injection-repo-dependency-lease-cases.sh"; repo_dependency_cases_lib="${repo_root}/scripts/lib/test-ifa-fault-injection-repo-dependency-cases.sh"  # packed for the 500-line cap
 deployable_unit_ordering_cases_lib="${repo_root}/scripts/lib/test-ifa-fault-injection-deployable-unit-ordering-cases.sh"; workload_dependency_cases_lib="${repo_root}/scripts/lib/test-ifa-fault-injection-workload-dependency-cases.sh"  # packed for the 500-line cap
 generic_cells_lib="${repo_root}/scripts/lib/ifa_fault_generic_cells.sh"
 generic_baseline_lib="${repo_root}/scripts/lib/ifa_fault_generic_baseline_cell.sh"
@@ -485,10 +485,10 @@ source "${diagnostics_cases_lib}"; run_ifa_fault_injection_diagnostics_cases
 # shellcheck source=scripts/lib/test-ifa-fault-injection-diagnostics-hardening-cases.sh
 source "${diagnostics_hardening_cases_lib}"; run_ifa_fault_injection_diagnostics_hardening_cases; source "${repo_root}/scripts/lib/test-ifa-fault-injection-diagnostics-neo4j-cases.sh"; run_ifa_fault_injection_diagnostics_neo4j_cases
 
-# Shard selector: exact cover and CI wiring (module sourced above), then weights, balance and budget.
+# Shard selector: exact cover and CI wiring (module sourced above), then weights, balance, budget, and path selection.
 # shellcheck source=scripts/lib/test-ifa-fault-injection-shard-balance-cases.sh
-source "${shard_balance_cases_lib}"
-run_ifa_fault_injection_shard_cases; run_ifa_fault_injection_shard_balance_cases
+source "${shard_balance_cases_lib}"; source "${path_select_cases_lib}"
+run_ifa_fault_injection_shard_cases; run_ifa_fault_injection_shard_balance_cases; run_ifa_fault_injection_path_select_cases
 
 # META-GATE, run LAST so every case module has been sourced and bash can see the
 # helpers they define. Discovery is `compgen -A function`, so it sees exactly
