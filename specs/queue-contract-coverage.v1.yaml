@@ -13,11 +13,8 @@ purpose: >
   conflict:one-per-group-committed/pending, batch:fail-batch,
   claim:duplicate-enqueue) with its exact proving Test funcs, runner, class
   and build tag, plus a symbols: map from each covered SQL symbol to its
-  row. The validator (scripts/verify-queue-contract-coverage.sh) fails on a
-  row naming a missing test or file, a listed symbol absent from code, an
-  unknown runner or class, a build-tag mismatch, a live row with no
-  live-Postgres runner, and a row with no covered symbol, so an invariant
-  that loses its proof can never pass as clean.
+  row, so each invariant names its proving tests, runner, class, build tag,
+  and covered SQL symbols explicitly.
 design: >
   One row per invariant. class is live (a proving test executes real SQL on
   live Postgres under an enrolled runner: live-postgres-readiness,

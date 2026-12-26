@@ -9,7 +9,16 @@ runner="$repo_root/apps/console/e2e/runAuthE2E.ts"
 bash -n "$target"
 
 # Required checkout guard must fail closed when ESHU_DEPLOY_CHECKOUT is unset.
-if out="$(env -u ESHU_DEPLOY_CHECKOUT bash "$target" 2>&1)"; then
+# Stub docker/node/go on PATH so this contract test stays hermetic in minimal
+# CI containers (e.g., ghcr.io/eshu-hq/ci-tools) that do not ship Docker or Node.
+fake_bin="$(mktemp -d)"
+trap 'rm -rf "$fake_bin"' EXIT
+for tool in docker node go; do
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$fake_bin/$tool"
+  chmod +x "$fake_bin/$tool"
+done
+
+if out="$(env -u ESHU_DEPLOY_CHECKOUT PATH="$fake_bin:$PATH" bash "$target" 2>&1)"; then
   echo "FAIL: run-auth-e2e.sh succeeded without ESHU_DEPLOY_CHECKOUT" >&2
   exit 1
 fi

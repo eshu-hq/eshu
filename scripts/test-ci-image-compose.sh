@@ -3,6 +3,13 @@
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${repo_root}"
+# Exercise the 11 hermetic non-Docker unit tests in scripts/lib/test_ci_image_compose.py
+# (excluding RealComposeParityTest, which requires a live Docker daemon and
+# retired in-tree Compose stacks).
+PYTHONPATH="${repo_root}/scripts/lib" python3 -m unittest \
+    test_ci_image_compose.CiImageComposeTest \
+    test_ci_image_compose.CommittedLedgerTest \
+    test_ci_image_compose.CiImageEntrypointTest
 test_dir="$(mktemp -d)"
 trap 'rm -rf "${test_dir}"' EXIT
 mkdir -p "${test_dir}/bin"

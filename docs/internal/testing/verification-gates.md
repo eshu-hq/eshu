@@ -285,21 +285,20 @@ Expected observability: `webhook_refresh_triggers.status`, existing webhook
 decision/store metrics, bounded listener request logs, and ingester Git sync
 lifecycle logs.
 
-## Doc-Citation Debt Base
+## Diff-Scoped Gate Base
 
-`verify-doc-citations.sh` refuses raw `file.go:NNN` citations a branch adds
-("LINE debt may only decrease"). It compares the tree under test with a base
-commit, chosen in this order: the gate's base override variable (listed in
-`scripts/lib/doc-citation-lines.sh`); on a `pull_request` event, the first parent of the merge ref (`HEAD^1`), which is the base branch as
-GitHub combined it with the PR and does not move afterwards; then the shared
+Diff-scoped gates compare the tree under test with a base commit chosen in this
+order: any gate-specific base override variable; on a `pull_request` event, the
+first parent of the merge ref (`HEAD^1`), which is the base branch as GitHub
+combined it with the PR and does not move afterwards; then the shared
 `gate-diff-base.sh` order (`origin/$GITHUB_BASE_REF`, the merge base with
 `origin/main`, `HEAD~1`). Before this the CI run used the base branch tip
-fetched at job time. A commit that landed on `main` after the merge ref was
-built, and removed a citation the PR still carried, read as debt the PR added
-(#10131). The CI checkout keeps `HEAD^1` with `fetch-depth: 2`; a checkout
-without it falls back to the later steps in that order.
+fetched at job time, which could drift when commits landed on `main` after the
+merge ref was built (#10131). The CI checkout keeps `HEAD^1` with
+`fetch-depth: 2`; a checkout without it falls back to the later steps in that
+order.
 
-The same rule covers the other diff-scoped gates. On a `pull_request` run
+On a `pull_request` run
 `verify-moved-file-refs.sh`, `verify-parser-relationship-kit.sh`,
 `verify-telemetry-coverage.sh`,
 `verify-exported-doc-comments.sh`,
@@ -355,11 +354,10 @@ bash scripts/test-verify-moved-file-refs.sh         # Go-path mirror cases
 bash scripts/test-verify-moved-file-refs-md.sh      # Markdown-path mirror cases
 ```
 
-This is the residue the #6061 reducer subpackage split kept shipping, and
-`verify-doc-citations.sh` cannot see it: that gate only tracks a citation
-carrying a `:NNN` line suffix, so a **bare path reference is never tracked at
-all**. On `main` before #6525, 53 of 517 distinct `go/internal/reducer/*.go`
-paths named in `docs/`, `scripts/`, `specs/` and `go/` resolved to nothing.
+This is the residue the #6061 reducer subpackage split kept shipping, because
+bare path references without `:NNN` line numbers went untracked. On `main`
+before #6525, 53 of 517 distinct `go/internal/reducer/*.go` paths named in
+`docs/`, `scripts/`, `specs/` and `go/` resolved to nothing.
 
 Since #11532 the same gate also tracks Markdown files the branch moves or
 deletes. A link to a vacated `.md` file is usually a same-directory basename
@@ -388,10 +386,8 @@ so can never trip the gate. Working from the branch's own deleted/renamed set
 also keeps it cheap: a branch that moves nothing greps for nothing.
 
 For a rename, git's rename detection supplies the new path, so the failure names
-the repoint target. Write the repoint **without** a `:NNN` suffix —
-`verify-doc-citations.sh` refuses branch-authored LINE occurrences ("LINE debt
-may only decrease"), so a repoint that keeps a line number is rejected outright,
-while a path-only reference is accepted and survives later line drift.
+the repoint target. Write the repoint **without** a `:NNN` suffix so the
+path-only reference survives later line drift.
 
 A genuinely historical reference — a recorded command transcript, or a dated
 evidence note describing the tree as it stood at the time, where repointing

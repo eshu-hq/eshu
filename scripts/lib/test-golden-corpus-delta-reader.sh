@@ -159,3 +159,6 @@ rm -rf "${delta_reader_cleanup_probe}"
 # whose owner was never proven dead.
 rg --quiet --fixed-strings -- 'golden_delta_reader_drop_dead_shallow_lock "${collector_pid}"' "${delta_reader_lib}" \
 	|| fail "golden_delta_reader_sync must call golden_delta_reader_drop_dead_shallow_lock on its collector pid"
+
+bash "${repo_root}/scripts/lib/test-golden-corpus-ask-source.sh" || fail "Ask provider source helper tests failed"
+bash "${repo_root}/scripts/lib/test-golden-corpus-changed-since.sh" || fail "repository changed-since helper tests failed"

@@ -62,6 +62,7 @@ gates:
       - "scripts/generate-operator-dashboard.sh"
       - "scripts/lib/operator-dashboard-*.json.tmpl"
       - "scripts/lib/operator-dashboard-metrics.sh"
+      - "scripts/lib/test-operator-dashboard-metrics.sh"
       - ".github/workflows/static-contract-gates.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
@@ -71,6 +72,7 @@ gates:
       - "scripts/generate-operator-dashboard.sh"
       - "scripts/lib/operator-dashboard-*.json.tmpl"
       - "scripts/lib/operator-dashboard-metrics.sh"
+      - "scripts/lib/test-operator-dashboard-metrics.sh"
       - "scripts/test-generate-operator-dashboard.sh"
       - "docs/dashboards/eshu-operator-overview.json"
     local:

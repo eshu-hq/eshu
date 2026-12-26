@@ -120,4 +120,4 @@ Verification covered Go package test suites (`cmd/eshu`, `cmd/api`,
 `cmd/mcp-server`, `cmd/ingester`, `internal/parser`, `internal/query`,
 `internal/reducer`, `internal/collector`, `internal/storage/cypher`),
 `helm lint deploy/helm/eshu`, `scripts/check-docs-stale.sh --all`,
-`scripts/verify-doc-claims.sh`, strict `mkdocs build`, and `git diff --check`.
+strict `mkdocs build`, and `git diff --check`.

@@ -43,13 +43,9 @@ canonical relationship resolution, or end-to-end indexing.
 
 The `Real-Repo Validation` and `End-to-End Indexing` columns of the matrix below
 use a three-grade scale. The grades are defined mechanically against the live
-B-7 golden-corpus gate, not asserted by hand, and `scripts/verify-maturity-drift-guard.sh`
-mechanically re-derives the `supported` set on every CI run and fails when
-these two columns drift from it in either direction (#5400) — a language
-whose fixture leaves `corpus_fixtures` or loses its B-12 attribution, or one
-that gains both without a matching matrix update. This is the same class of
-drift #5336 fixed by hand-grading the matrix once; the gate exists so the
-next drift is caught mechanically instead of by another manual re-grade.
+B-7 golden-corpus gate, not asserted by hand: a language earns `supported` only
+when its fixture is staged in `corpus_fixtures` and asserted by B-12 attribution
+(#5336).
 
 - **`supported`** — the language is routed through the full live pipeline
   (`discover -> reduce -> project -> query`) by the golden-corpus gate. A
@@ -62,12 +58,9 @@ next drift is caught mechanically instead of by another manual re-grade.
       projected graph or query truth is asserted in B-12.
     - *Real-Repo Validation* `supported` = a `corpus_fixtures` entry staged as
       its own repository in the corpus, for that language, clears the same
-      live gate with a language-attributed B-12 assertion. This is exactly
-      what `scripts/verify-maturity-drift-guard.sh` mechanically re-derives
-      and checks the matrix against — the guard has no signal for a fixture's
-      internal shape or richness, only for `corpus_fixtures` staging plus B-12
-      attribution, so that intersection is the entire bar this page may claim
-      here.
+      live gate with a language-attributed B-12 assertion. That intersection
+      (`corpus_fixtures` staging plus B-12 attribution) is the entire bar this
+      page claims here, not a fixture's internal shape or richness.
 
       By authoring convention, not as part of the checked bar above, corpus
       repos are written app-shaped where the language permits — for example
