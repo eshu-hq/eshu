@@ -3,7 +3,7 @@
 # test-verify-edge-source-tool-coverage.sh — structural and functional test
 # mirror for verify-edge-source-tool-coverage.sh.
 #
-# Mirrors the shape of test-verify-telemetry-coverage.sh. Checks:
+# Mirrors the shape of go/internal/devcmd/ci-gates/telemetrycov/*_test.go. Checks:
 #   1. Structural assertions: the verifier exists, is executable, parses under
 #      bash -n, and references the expected source files.
 #   2. Functional injection test: inject a bogus EvidenceKind constant into a
