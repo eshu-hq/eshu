@@ -57,13 +57,16 @@ const (
 )
 
 type options struct {
-	docsRoot      string
-	baseline      string
-	ceiling       string
-	eshu          string
-	update        bool
-	pinnedSkipped int
-	minAttributed int
+	docsRoot              string
+	internalDocsRoot      string
+	baseline              string
+	ceiling               string
+	eshu                  string
+	update                bool
+	pinnedSkipped         int
+	minAttributed         int
+	internalPinnedSkipped int
+	internalMinAttributed int
 }
 
 func main() {
@@ -78,12 +81,15 @@ func run(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("docs-cli-env-refs", flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	flags.StringVar(&opts.docsRoot, "docs-root", "../docs/public", "public Markdown root")
+	flags.StringVar(&opts.internalDocsRoot, "internal-docs-root", "", "optional internal Markdown root for CLI flag verification")
 	flags.StringVar(&opts.baseline, "baseline", "../scripts/docs-cli-env-refs-baseline.txt", "burn-down baseline")
 	flags.StringVar(&opts.ceiling, "baseline-ceiling", "../scripts/docs-cli-env-refs-ceiling.txt", "frozen initial-debt ceiling")
 	flags.StringVar(&opts.eshu, "eshu", "", "built Eshu CLI binary")
 	flags.BoolVar(&opts.update, "update", false, "regenerate the baseline")
 	flags.IntVar(&opts.pinnedSkipped, "pinned-skipped-lines", pinnedSkippedEshuLines, "exact pinned count of Eshu command lines skipped as unsupported shell forms")
 	flags.IntVar(&opts.minAttributed, "min-attributed-segments", minAttributedEshuSegments, "floor under the number of Eshu command segments the scanner attributes")
+	flags.IntVar(&opts.internalPinnedSkipped, "internal-pinned-skipped-lines", internalPinnedSkippedEshuLines, "exact pinned count of internal-doc Eshu command lines skipped as unsupported shell forms")
+	flags.IntVar(&opts.internalMinAttributed, "internal-min-attributed-segments", internalMinAttributedEshuSegments, "floor under the number of internal-doc Eshu command segments the scanner attributes")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -147,6 +153,11 @@ func run(ctx context.Context, args []string) error {
 		return fmt.Errorf("%d documentation reference(s) are not registered or baselined", len(newRefs))
 	}
 	fmt.Fprintf(os.Stderr, "docs-cli-env-refs: OK: %d reference(s) checked, %d unresolved reference(s) baselined\n", len(refs), len(unresolved))
+	if strings.TrimSpace(opts.internalDocsRoot) != "" {
+		if err := checkInternalDocs(opts.internalDocsRoot, knownFlags, opts.internalPinnedSkipped, opts.internalMinAttributed); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

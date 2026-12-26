@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 #
-# verify-docs-contradiction.sh - advisory gate that flags a docs/public page
-# self-contradicting about the same fact (#5340).
+# verify-docs-contradiction.sh - advisory gate that flags a docs/public or
+# docs/internal page self-contradicting about the same fact (#5340, #13334).
 #
 # Two checks, both driven by a single awk pass over every non-generated
-# docs/public/**/*.md file (scripts/lib/docs-contradiction-checks.awk):
+# docs/public/**/*.md and docs/internal/**/*.md file (internal pages reported
+# with an internal/ prefix; scripts/lib/docs-contradiction-checks.awk):
 #
 #   1. Modal-polarity with a shared-subject anchor: a page is flagged only
 #      when the SAME specific subject — a backticked code span, a bare
@@ -19,11 +20,12 @@
 #      (reset at a blank line or a line that does not start with "|"), the
 #      same first-column cell value must not repeat.
 #
-# Scope is deliberately unconditional: EVERY docs/public/**/*.md page is
-# scanned, not just docs-catalog "reference"/"proof" types — a reference page
-# (php.md, collector-reducer-readiness.md) is exactly where a stale
-# capability-status paragraph is most likely to drift from a table row that
-# was kept current, so filtering by page type would miss the two
+# Scope is deliberately unconditional: EVERY non-generated docs/public/**/*.md
+# and docs/internal/**/*.md page (internal pages reported with an internal/
+# prefix) is scanned, not just docs-catalog "reference"/"proof" types — a
+# reference page (php.md, collector-reducer-readiness.md) is exactly where a
+# stale capability-status paragraph is most likely to drift from a table row
+# that was kept current, so filtering by page type would miss the two
 # contradictions this gate exists to catch.
 #
 # Advisory first: reports findings but exits 0
@@ -46,6 +48,7 @@ set -euo pipefail
 tool_root="$(cd "$(dirname "$0")/.." && pwd)"
 repo_root="${ESHU_DOCS_CONTRADICTION_REPO_ROOT:-${tool_root}}"
 docs_root="${repo_root}/docs/public"
+internal_docs_root="${repo_root}/docs/internal"
 # lib_awk defaults to the SCRIPT's own location, never
 # ESHU_DOCS_CONTRADICTION_REPO_ROOT: the awk library is part of the tool, not
 # part of the docs tree under test, so a test that points docs_root at a
@@ -66,7 +69,7 @@ log() {
 
 usage() {
   printf 'usage: %s [-update]\n' "${0##*/}"
-  printf '  (no args)  check docs/public/**/*.md self-contradictions against %s\n' "${baseline_path}"
+  printf '  (no args)  check docs/public and docs/internal self-contradictions against %s\n' "${baseline_path}"
   printf '  -update    regenerate the baseline from the current tree\n'
 }
 
@@ -91,36 +94,49 @@ is_generated_doc() {
   rg -q -i '^<!--[[:space:]]*(generated|.*generated from|.*do not edit by hand)' "$1"
 }
 
-# scannable_files lists every docs/public/**/*.md page, relative to
-# docs_root, excluding generated/do-not-edit pages, sorted for determinism.
-scannable_files() {
+# scannable_files_in lists non-generated Markdown pages relative to a docs root.
+scannable_files_in() {
+  local root="$1"
   local rel file
   while IFS= read -r rel; do
     [ -z "${rel}" ] && continue
-    file="${docs_root}/${rel}"
+    file="${root}/${rel}"
     if is_generated_doc "${file}"; then
       continue
     fi
     printf '%s\n' "${rel}"
-  done < <(cd "${docs_root}" && rg --files -g '*.md' | LC_ALL=C sort)
+  done < <(cd "${root}" && rg --files -g '*.md' | LC_ALL=C sort)
 }
 
-# scan_findings runs the single awk pass over every scannable file (run from
-# inside docs_root so FILENAME is already the doc-relative path) and emits
-# one detailed finding line per contradiction, sorted for determinism.
-scan_findings() {
-  local files_list="${tmp_dir}/files.txt"
-  scannable_files >"${files_list}"
+scan_findings_in_root() {
+  local root="$1"
+  local prefix="$2"
+  local files_list="${tmp_dir}/files-${prefix//\//_}.txt"
+  scannable_files_in "${root}" >"${files_list}"
   if [[ ! -s "${files_list}" ]]; then
-    log "no scannable docs/public/**/*.md pages found"
     return 0
   fi
   (
-    cd "${docs_root}"
+    cd "${root}"
     # shellcheck disable=SC2046 # word-splitting is intentional: one argument
     # per newline-delimited relative path, none of which contain spaces.
     awk -f "${lib_awk}" $(cat "${files_list}")
-  ) | LC_ALL=C sort -u
+  ) | if [[ -n "${prefix}" ]]; then
+    awk -v prefix="${prefix}" '{ $1 = prefix $1; print }'
+  else
+    cat
+  fi
+}
+
+# scan_findings runs the single awk pass over docs/public and (when present)
+# docs/internal (prefixing internal/ paths) and emits sorted unique findings.
+scan_findings() {
+  {
+    scan_findings_in_root "${docs_root}" ""
+    if [[ -d "${internal_docs_root}" ]]; then
+      scan_findings_in_root "${internal_docs_root}" "internal/"
+    fi
+  } | LC_ALL=C sort -u
 }
 
 # baseline_key_of extracts the "<relpath> <kind>:<slug>" baseline key from a
@@ -172,7 +188,7 @@ baseline_header() {
   printf '%s\n' '# scripts/docs-contradiction-baseline.txt'
   printf '%s\n' '#'
   printf '%s\n' '# Burn-down baseline for scripts/verify-docs-contradiction.sh (#5340).'
-  printf '%s\n' '# Every docs/public/**/*.md page is scanned for a self-contradiction:'
+  printf '%s\n' '# Every docs/public/**/*.md and docs/internal/**/*.md page is scanned:'
   printf '%s\n' '# modal-polarity findings (a shared subject anchor near both a positive and'
   printf '%s\n' '# a negative implementation-status phrase) and duplicate markdown table-row'
   printf '%s\n' '# keys. A finding NOT listed below fails the gate under enforcement, passes'

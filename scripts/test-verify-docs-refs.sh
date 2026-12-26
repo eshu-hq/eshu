@@ -355,6 +355,36 @@ test_external_refs_checked_against_deploy_checkout() {
     "case10: absent-checkout failure names the variable"
 }
 
+# Case 11: docs/internal/**/*.md citations are scanned with an internal/ prefix
+# (#13334): missing scripts fail closed naming internal/<page>, while existing
+# and baselined internal citations pass.
+test_internal_docs_citations_checked() {
+  local root="${tmp_root}/case11"
+  local out="${tmp_root}/case11.out"
+  write_script "${root}" "scripts/live-internal.sh"
+  write_doc "${root}" "index.md" '# Public Home'
+  mkdir -p "${root}/docs/internal/gates"
+  printf '# Internal\n\nRun `scripts/live-internal.sh` and `scripts/missing-internal.sh`.\n' \
+    >"${root}/docs/internal/gates/example.md"
+  if run_verifier "${root}" "${out}"; then
+    record_fail "case11: missing docs/internal citation fails (verifier exited zero)"
+    cat "${out}" >&2
+  else
+    record_pass "case11: missing docs/internal citation fails"
+  fi
+  assert_contains "internal/gates/example.md" "${out}" "case11: failure names internal/ page"
+  assert_contains "scripts/missing-internal.sh" "${out}" "case11: failure names missing script"
+  mkdir -p "${root}/scripts"
+  printf '# baseline\ninternal/gates/example.md scripts/missing-internal.sh\n' \
+    >"${root}/scripts/docs-refs-baseline.txt"
+  if run_verifier "${root}" "${out}"; then
+    assert_contains "verify-docs-refs: OK" "${out}" "case11: baselined docs/internal citation passes"
+  else
+    record_fail "case11: baselined docs/internal citation passes (verifier exited non-zero)"
+    cat "${out}" >&2
+  fi
+}
+
 test_existing_citation_passes
 test_missing_citation_fails
 test_baselined_missing_citation_passes
@@ -365,6 +395,7 @@ test_real_baseline_matches_fresh_regeneration
 test_fails_closed_on_bad_baseline
 test_resolution_semantics
 test_external_refs_checked_against_deploy_checkout
+test_internal_docs_citations_checked
 
 if [[ "${FAIL}" -ne 0 ]]; then
   printf 'test-verify-docs-refs FAILED: %d/%d\n' "${FAIL}" "$((PASS + FAIL))" >&2

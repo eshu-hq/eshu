@@ -443,6 +443,7 @@ test_atomic_baseline_growth_fails
 test_frozen_ceiling_growth_fails
 test_frozen_ceiling_same_count_replacement_fails
 test_frozen_ceiling_shrink_plus_injection_fails
+test_internal_docs_cli_flags_checked
 test_real_tree_matches_committed_baseline
 
 if [[ "${FAIL}" -ne 0 ]]; then

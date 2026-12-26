@@ -123,11 +123,12 @@ gates:
     name: Docs CLI and environment reference truth
     category: exactness
     layer: contract
-    purpose: "Rebuilds the real CLI and env registry to check docs' CLI commands and environment variables match what exists."
+    purpose: "Rebuilds the real CLI and env registry to check public docs' CLI/env refs and internal docs' CLI flags match what exists."
     tier: pre-pr
     blocking: true
     triggers:
       - "docs/public/**"
+      - "docs/internal/**"
       - "go/cmd/eshu/**"
       - "go/internal/cli/**"
       - "go/internal/envregistry/**"
@@ -241,11 +242,12 @@ gates:
     name: Docs self-contradiction advisory
     category: exactness
     layer: secondary
-    purpose: "Advisory scan for self-contradicting statements across public docs, run as a burn-down baseline."
+    purpose: "Advisory scan for self-contradicting statements across public and internal docs, run as a burn-down baseline."
     tier: pre-pr
     blocking: false
     triggers:
       - "docs/public/**"
+      - "docs/internal/**"
       - "docs/mkdocs.yml"
       - "scripts/verify-docs-contradiction.sh"
       - "scripts/test-verify-docs-contradiction.sh"

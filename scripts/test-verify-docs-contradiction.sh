@@ -450,6 +450,30 @@ test_not_supported_red_green() {
     "case10: pre-fix checker did NOT flag it (RED proof — the false green the P1 fixed)"
 }
 
+# Case 11: docs/internal/**/*.md contradictions are scanned with internal/ prefix (#13334).
+test_internal_docs_contradiction_checked() {
+  local root="${tmp_root}/case11" out="${tmp_root}/case11.out"
+  write_doc "${root}" "index.md" '# Public Home'
+  mkdir -p "${root}/docs/internal/gates"
+  printf '# Gate\n\nWidget batch resolution is implemented.\n\nWidget batch resolution is not yet implemented.\n' \
+    >"${root}/docs/internal/gates/example.md"
+  if DOCS_CONTRADICTION_ENFORCE=true run_verifier "${root}" "${out}"; then
+    record_fail "case11: docs/internal contradiction fails under enforcement"
+  else
+    record_pass "case11: docs/internal contradiction fails under enforcement"
+  fi
+  assert_contains "internal/gates/example.md polarity:widget-batch-resolution" "${out}" \
+    "case11: failure names internal/ page"
+  mkdir -p "${root}/scripts"
+  printf 'internal/gates/example.md polarity:widget-batch-resolution\n' \
+    >"${root}/scripts/docs-contradiction-baseline.txt"
+  if DOCS_CONTRADICTION_ENFORCE=true run_verifier "${root}" "${out}"; then
+    assert_contains "OK:" "${out}" "case11: baselined docs/internal finding passes"
+  else
+    record_fail "case11: baselined docs/internal finding passes"
+  fi
+}
+
 test_shared_anchor_contradiction_flagged
 test_different_subjects_not_flagged
 test_laravel_row_not_flagged
@@ -461,6 +485,7 @@ test_real_tree_passes_with_committed_baseline
 test_real_baseline_matches_fresh_regeneration
 test_red_green_proof
 test_not_supported_red_green
+test_internal_docs_contradiction_checked
 
 if [[ "${FAIL}" -ne 0 ]]; then
   printf 'test-verify-docs-contradiction FAILED: %d/%d\n' "${FAIL}" "$((PASS + FAIL))" >&2
