@@ -321,6 +321,17 @@ func (s ClaimedService) processClaimed(ctx context.Context, item workflow.WorkIt
 			}
 			return err
 		}
+		if collected.StateWriter != nil {
+			unchangedMutation := mutation
+			unchangedMutation.ObservedAt = s.now()
+			if err := s.commitClaimedUnchangedState(claimCtx, unchangedMutation, collected, collected.StateWriter); err != nil {
+				stopHeartbeat()
+				err = attachLeaseLostError(err, heartbeatErr)
+				var failErr error
+				runOutcome, failErr = s.recordCommitFailure(ctx, runSpan, mutation, item, err)
+				return failErr
+			}
+		}
 		// #9420: an unchanged generation has nothing to commit. The hook
 		// fires after the resolution check and before the heartbeat drain and
 		// CompleteClaim, the same position relative to claim completion as on
@@ -359,16 +370,20 @@ func (s ClaimedService) processClaimed(ctx context.Context, item workflow.WorkIt
 		// (for example awsruntime stale-fence on CommitAWSScan) must route to
 		// FailClaimTerminal so the same orphaned-row loop issue #612 was
 		// opened to break cannot resurface through the commit path.
-		if isTerminalFailure(err) {
-			runOutcome = telemetry.CollectorRunOutcomeFailTerminal
-			return s.failTerminal(ctx, mutation, item, "commit_failure", "commit_failure", err)
+		var failErr error
+		runOutcome, failErr = s.recordCommitFailure(ctx, runSpan, mutation, item, err)
+		return failErr
+	}
+	if collected.FreshnessSkipStateWriter != nil && disposition.IsFreshnessSkip() {
+		freshnessMutation := mutation
+		freshnessMutation.ObservedAt = s.now()
+		if err := s.commitClaimedUnchangedState(claimCtx, freshnessMutation, collected, collected.FreshnessSkipStateWriter); err != nil {
+			stopHeartbeat()
+			err = attachLeaseLostError(err, heartbeatErr)
+			var failErr error
+			runOutcome, failErr = s.recordCommitFailure(ctx, runSpan, mutation, item, err)
+			return failErr
 		}
-		if s.attemptBudgetExhausted(item) {
-			runOutcome = telemetry.CollectorRunOutcomeFailTerminal
-			return s.failTerminalWithSpan(ctx, runSpan, mutation, item, "commit_failure", FailureClassAttemptBudgetExhausted, budgetExhaustedCause{s.budgetExhaustedError(ctx, item, err)})
-		}
-		runOutcome = telemetry.CollectorRunOutcomeFailRetryable
-		return s.failRetryable(ctx, mutation, item, "commit_failure", err)
 	}
 	// #5429: give any source-owned post-commit progress marker (for example
 	// ghactionsruntime's cross-cycle run watermark) a chance to advance now

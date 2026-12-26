@@ -16,10 +16,12 @@ func TestCommitDispositionBox(t *testing.T) {
 
 	refusal := CommitRefusal{Reason: "destructive_successor_refused", Rule: "collector_ratio"}
 	tests := []struct {
-		name        string
-		mark        func(context.Context)
-		wantKind    CommitDispositionKind
-		wantRefused bool
+		name            string
+		mark            func(context.Context)
+		wantKind        CommitDispositionKind
+		wantRefused     bool
+		wantFreshness   bool
+		wantFinalizedRe bool
 	}{
 		{name: "no mark", mark: func(context.Context) {}, wantKind: CommitDispositionCommitted},
 		{
@@ -29,9 +31,23 @@ func TestCommitDispositionBox(t *testing.T) {
 			wantRefused: true,
 		},
 		{
-			name:     "unchanged skip",
-			mark:     MarkCommitUnchangedSkip,
-			wantKind: CommitDispositionUnchangedSkip,
+			name:          "unchanged skip",
+			mark:          MarkCommitUnchangedSkip,
+			wantKind:      CommitDispositionUnchangedSkip,
+			wantFreshness: true,
+		},
+		{
+			name:          "freshness skip",
+			mark:          MarkCommitFreshnessSkip,
+			wantKind:      CommitDispositionUnchangedSkip,
+			wantFreshness: true,
+		},
+		{
+			name:            "finalized generation replay",
+			mark:            MarkCommitFinalizedReplay,
+			wantKind:        CommitDispositionUnchangedSkip,
+			wantFreshness:   false,
+			wantFinalizedRe: true,
 		},
 	}
 	for _, tc := range tests {
@@ -42,6 +58,12 @@ func TestCommitDispositionBox(t *testing.T) {
 			tc.mark(ctx)
 			if got := box.Kind(); got != tc.wantKind {
 				t.Fatalf("Kind() = %q, want %q", got, tc.wantKind)
+			}
+			if got := box.IsFreshnessSkip(); got != tc.wantFreshness {
+				t.Fatalf("IsFreshnessSkip() = %v, want %v", got, tc.wantFreshness)
+			}
+			if got := box.IsFinalizedReplay(); got != tc.wantFinalizedRe {
+				t.Fatalf("IsFinalizedReplay() = %v, want %v", got, tc.wantFinalizedRe)
 			}
 			got, refused := box.Refusal()
 			if refused != tc.wantRefused {
@@ -65,6 +87,8 @@ func TestCommitDispositionWithoutABox(t *testing.T) {
 
 	MarkCommitRefused(context.Background(), CommitRefusal{Reason: "destructive_successor_refused"})
 	MarkCommitUnchangedSkip(context.Background())
+	MarkCommitFreshnessSkip(context.Background())
+	MarkCommitFinalizedReplay(context.Background())
 
 	var box *CommitDisposition
 	if got := box.Kind(); got != CommitDispositionCommitted {
@@ -72,6 +96,12 @@ func TestCommitDispositionWithoutABox(t *testing.T) {
 	}
 	if _, refused := box.Refusal(); refused {
 		t.Fatal("nil Refusal() refused = true, want false")
+	}
+	if box.IsFreshnessSkip() {
+		t.Fatal("nil IsFreshnessSkip() = true, want false")
+	}
+	if box.IsFinalizedReplay() {
+		t.Fatal("nil IsFinalizedReplay() = true, want false")
 	}
 }
 

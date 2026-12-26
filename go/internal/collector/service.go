@@ -53,9 +53,16 @@ type CollectedGeneration struct {
 	DiscoveryAdvisory *DiscoveryAdvisoryReport
 	// StateWriter, when set, persists collector-owned state in the commit
 	// transaction of this generation (#8943). Only ClaimedService honors it,
-	// through a committer implementing StateClaimedCommitter; the unclaimed
+	// through a committer implementing StateClaimedCommitter (or
+	// UnchangedStateClaimedCommitter when Unchanged is true); the unclaimed
 	// Service refuses a generation that sets it instead of dropping the state.
 	StateWriter GenerationStateWriter
+	// FreshnessSkipStateWriter, when set, persists collector-owned state only
+	// when a claimed commit is short-circuited by a freshness-hint duplicate
+	// skip (never on finalized-generation replay or refusal). ClaimedService
+	// executes it through UnchangedStateClaimedCommitter, keeping StateWriter's
+	// existing invariants intact for NVD, GHSA, and carry writers.
+	FreshnessSkipStateWriter GenerationStateWriter
 }
 
 // FactCount returns the best available fact count as max(atomic streamed count,

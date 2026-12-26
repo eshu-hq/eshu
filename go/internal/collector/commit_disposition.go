@@ -48,8 +48,9 @@ type CommitRefusal struct {
 // runs synchronously and the caller reads the box only after it returns. Its
 // read methods accept a nil receiver.
 type CommitDisposition struct {
-	kind    CommitDispositionKind
-	refusal CommitRefusal
+	kind            CommitDispositionKind
+	refusal         CommitRefusal
+	finalizedReplay bool
 }
 
 // commitDispositionKey keys the box in the commit context.
@@ -68,15 +69,34 @@ func MarkCommitRefused(ctx context.Context, refusal CommitRefusal) {
 	if box, _ := ctx.Value(commitDispositionKey{}).(*CommitDisposition); box != nil {
 		box.kind = CommitDispositionRefused
 		box.refusal = refusal
+		box.finalizedReplay = false
 	}
 }
 
-// MarkCommitUnchangedSkip records an unchanged skip on the box ctx carries. A
-// commit with no box records nothing.
+// MarkCommitUnchangedSkip records a freshness-hint unchanged skip on the box
+// ctx carries. A commit with no box records nothing.
 func MarkCommitUnchangedSkip(ctx context.Context) {
 	if box, _ := ctx.Value(commitDispositionKey{}).(*CommitDisposition); box != nil {
 		box.kind = CommitDispositionUnchangedSkip
 		box.refusal = CommitRefusal{}
+		box.finalizedReplay = false
+	}
+}
+
+// MarkCommitFreshnessSkip records a freshness-hint duplicate skip on the box
+// ctx carries while preserving Kind() == CommitDispositionUnchangedSkip.
+func MarkCommitFreshnessSkip(ctx context.Context) {
+	MarkCommitUnchangedSkip(ctx)
+}
+
+// MarkCommitFinalizedReplay records that the generation was already finalized
+// and skipped on replay. It preserves Kind() == CommitDispositionUnchangedSkip
+// for existing callers while setting IsFreshnessSkip() to false.
+func MarkCommitFinalizedReplay(ctx context.Context) {
+	if box, _ := ctx.Value(commitDispositionKey{}).(*CommitDisposition); box != nil {
+		box.kind = CommitDispositionUnchangedSkip
+		box.refusal = CommitRefusal{}
+		box.finalizedReplay = true
 	}
 }
 
@@ -101,4 +121,17 @@ func (d *CommitDisposition) Refusal() (CommitRefusal, bool) {
 		return CommitRefusal{}, false
 	}
 	return d.refusal, true
+}
+
+// IsFreshnessSkip reports whether the commit was short-circuited by a
+// freshness-hint duplicate match (excluding finalized-generation replays and
+// refusals).
+func (d *CommitDisposition) IsFreshnessSkip() bool {
+	return d != nil && d.kind == CommitDispositionUnchangedSkip && !d.finalizedReplay
+}
+
+// IsFinalizedReplay reports whether the commit was skipped because the target
+// generation was already finalized.
+func (d *CommitDisposition) IsFinalizedReplay() bool {
+	return d != nil && d.kind == CommitDispositionUnchangedSkip && d.finalizedReplay
 }
