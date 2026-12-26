@@ -1,0 +1,78 @@
+name: Refresh EOL Snapshot
+
+# Monthly automated refresh of the vendored endoflife.date snapshot under
+# go/internal/eol/snapshots/ (preserving curated java.json). Opens or updates
+# a reviewable PR on automation/eol-snapshot-refresh when snapshot bytes change.
+
+on:
+  schedule:
+    - cron: '0 6 1 * *' # 1st of every month at 06:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: eol-snapshot-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
+# bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+env:
+  CGO_CFLAGS: "-O2 -g -std=gnu17"
+
+jobs:
+  refresh:
+    name: Refresh EOL snapshot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 25
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Refresh vendored EOL snapshots
+        run: bash scripts/refresh-eol-snapshot.sh
+
+      - name: Open or update PR if snapshots changed
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet -- go/internal/eol/snapshots/; then
+            echo "EOL snapshots unchanged — no PR needed"
+            exit 0
+          fi
+
+          branch="automation/eol-snapshot-refresh"
+          snapshot_date="$(cat go/internal/eol/snapshots/snapshot_date)"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b "${branch}" 2>/dev/null || git checkout "${branch}"
+          git add go/internal/eol/snapshots/
+          git commit -m "chore(eol): refresh vendored EOL snapshots (${snapshot_date})"
+          git push -f origin "${branch}"
+
+          gh pr create \
+            --base main \
+            --head "${branch}" \
+            --title "chore(eol): refresh vendored EOL snapshots (${snapshot_date})" \
+            --body "Automated monthly refresh of \`go/internal/eol/snapshots/\` from endoflife.date via \`scripts/refresh-eol-snapshot.sh\` (curated \`java.json\` preserved; validated by \`go test ./internal/eol/\`)." \
+            2>/dev/null \
+            || gh pr edit "${branch}" \
+                 --title "chore(eol): refresh vendored EOL snapshots (${snapshot_date})" \
+                 --body "Automated monthly refresh of \`go/internal/eol/snapshots/\` (updated ${snapshot_date})."

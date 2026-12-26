@@ -121,7 +121,11 @@ non_gate_workflows:
   - file: deploy-root-docs.yml
     reason: "docs site deploy, not a PR gate"
   - file: refresh-cassettes.yml
-    reason: "scheduled/manual cassette refresh, not a PR gate"
+    reason: "dormant opt-in label/manual cassette refresh scaffold (no in-tree record pilot remains after satellite extraction #8852/#8859; kept as live pull_request labeled fixture), not a PR gate"
+  - file: refresh-eol-snapshot.yml
+    reason: "monthly/manual endoflife.date vendored snapshot refresh PR automation, not a PR gate"
+  - file: refresh-terraform-schemas.yml
+    reason: "quarterly/manual Terraform provider schema refresh PR automation, not a PR gate"
   - file: postgres-scheduled-live.yml
     reason: "daily/manual PostgreSQL live proof enrollment; scheduled verification, not a PR or merge gate pending repeated cost evidence"
   - file: console-explore.yml

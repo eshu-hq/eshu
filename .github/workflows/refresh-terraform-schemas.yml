@@ -1,0 +1,113 @@
+name: Refresh Terraform Provider Schemas
+
+# Quarterly automated refresh of the packaged Terraform provider schemas under
+# go/internal/terraformschema/schemas/. Transient .terraform.lock.hcl files are
+# resolved during generation and stay gitignored; resolved provider versions are
+# encoded in the committed <provider>-<version>.json.gz filenames.
+
+on:
+  schedule:
+    - cron: '0 7 1 1,4,7,10 *' # Quarterly (Jan/Apr/Jul/Oct 1st at 07:00 UTC)
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: 'Single provider directory under terraform_providers/ to refresh (leave empty for all providers)'
+        required: false
+        type: string
+        default: ''
+
+concurrency:
+  group: terraform-schema-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# #9066: -std=gnu17 keeps go-sitter-forest/perl compiling on GCC 15 + glibc 2.43 (C23
+# bsearch macro) when the Go build cache is cold. "-O2 -g" is Go's own default, kept
+# because setting CGO_CFLAGS replaces it. Remove with scripts/lib/cgo-cflags.sh.
+env:
+  CGO_CFLAGS: "-O2 -g -std=gnu17"
+
+jobs:
+  refresh:
+    name: Refresh Terraform provider schemas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 25
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          # cache: false: setup-go would store the build cache a second time
+          # in the 10 GB store (#9462, #9648). Pre-warm below downloads the modules.
+          cache: false
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_wrapper: false
+
+      - name: Pre-warm Go modules
+        run: scripts/ci/go-mod-download-retry.sh
+
+      - name: Generate and package Terraform provider schemas
+        env:
+          TARGET_PROVIDER: ${{ inputs.provider }}
+        run: |
+          if [[ -n "${TARGET_PROVIDER}" ]]; then
+            if [[ ! "${TARGET_PROVIDER}" =~ ^[a-z0-9_-]+$ ]]; then
+              echo "ERROR: invalid provider name '${TARGET_PROVIDER}'" >&2
+              exit 1
+            fi
+            bash scripts/generate_terraform_provider_schema.sh "${TARGET_PROVIDER}"
+            bash scripts/package_terraform_schemas.sh "${TARGET_PROVIDER}"
+          else
+            bash scripts/generate_terraform_provider_schema.sh
+            bash scripts/package_terraform_schemas.sh
+          fi
+
+      - name: Verify packaged schemas with Go tests
+        working-directory: go
+        run: go test ./internal/terraformschema ./internal/relationships -count=1
+
+      - name: Open or update PR if schemas changed
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_PROVIDER: ${{ inputs.provider }}
+        run: |
+          if [[ -z "$(git status --porcelain -- go/internal/terraformschema/schemas/)" ]]; then
+            echo "Terraform provider schemas unchanged — no PR needed"
+            exit 0
+          fi
+
+          branch="automation/terraform-schema-refresh"
+          refresh_date="$(date -u +%F)"
+          scope_label="all providers"
+          if [[ -n "${TARGET_PROVIDER}" ]]; then
+            scope_label="provider ${TARGET_PROVIDER}"
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b "${branch}" 2>/dev/null || git checkout "${branch}"
+          git add -A go/internal/terraformschema/schemas/
+          git commit -m "chore(terraformschema): refresh packaged provider schemas (${refresh_date})"
+          git push -f origin "${branch}"
+
+          gh pr create \
+            --base main \
+            --head "${branch}" \
+            --title "chore(terraformschema): refresh packaged provider schemas (${refresh_date})" \
+            --body "Automated Terraform provider schema refresh (${scope_label}) via \`scripts/generate_terraform_provider_schema.sh\` and \`scripts/package_terraform_schemas.sh\`. Validated with \`go test ./internal/terraformschema ./internal/relationships -count=1\`." \
+            2>/dev/null \
+            || gh pr edit "${branch}" \
+                 --title "chore(terraformschema): refresh packaged provider schemas (${refresh_date})" \
+                 --body "Automated Terraform provider schema refresh (${scope_label}; updated ${refresh_date})."

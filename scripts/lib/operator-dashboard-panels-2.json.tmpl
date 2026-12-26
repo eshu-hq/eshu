@@ -1,98 +1,9 @@
     {
-      "id": 14,
-      "type": "row",
-      "title": "API Request Latency and Errors",
-      "collapsed": false,
-      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 31},
-      "panels": []
-    },
-    {
-      "id": 15,
-      "type": "timeseries",
-      "title": "API Request Duration p50 / p95 / p99",
-      "description": "Per-route request latency percentiles over a 5-minute window. Sustained p99 growth without saturation is a regression.",
-      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 16, "x": 0, "y": 32},
-      "targets": [
-        {
-          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-          "expr": "histogram_quantile(0.50, sum(rate(${API_REQUEST_DURATION}{route=~\"$route\"}[5m])) by (le, route))",
-          "legendFormat": "p50 {{route}}",
-          "refId": "A"
-        },
-        {
-          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-          "expr": "histogram_quantile(0.95, sum(rate(${API_REQUEST_DURATION}{route=~\"$route\"}[5m])) by (le, route))",
-          "legendFormat": "p95 {{route}}",
-          "refId": "B"
-        },
-        {
-          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-          "expr": "histogram_quantile(0.99, sum(rate(${API_REQUEST_DURATION}{route=~\"$route\"}[5m])) by (le, route))",
-          "legendFormat": "p99 {{route}}",
-          "refId": "C"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {"unit": "s", "custom": {"drawStyle": "line", "lineWidth": 1, "fillOpacity": 5}},
-        "overrides": []
-      },
-      "options": {"legend": {"displayMode": "list", "placement": "right"}, "tooltip": {"mode": "multi"}}
-    },
-    {
-      "id": 16,
-      "type": "timeseries",
-      "title": "API Request Errors (5xx rate)",
-      "description": "Per-route 5xx request rate. Non-zero sustained rate is an alarm.",
-      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 32},
-      "targets": [
-        {
-          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-          "expr": "sum(rate(${API_REQUEST_ERRORS}{status_class=~\"5..\"}[5m])) by (route)",
-          "legendFormat": "{{route}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {"unit": "ops", "custom": {"drawStyle": "line", "lineWidth": 1, "fillOpacity": 10}},
-        "overrides": []
-      },
-      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}}
-    },
-    {
-      "id": 17,
-      "type": "timeseries",
-      "title": "Dead-Letter Operator Surface",
-      "description": "Request and 5xx rates for POST /api/v0/admin/dead-letters/query. Use this with the dead-letter list to classify by failure_class before targeted replay.",
-      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 6, "w": 24, "x": 0, "y": 40},
-      "targets": [
-        {
-          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-          "expr": "sum(rate(${API_REQUEST_DURATION}{route=\"POST /api/v0/admin/dead-letters/query\", le=\"+Inf\"}[5m]))",
-          "legendFormat": "requests",
-          "refId": "A"
-        },
-        {
-          "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-          "expr": "sum(rate(${API_REQUEST_ERRORS}{route=\"POST /api/v0/admin/dead-letters/query\", status_class=~\"5..\"}[5m]))",
-          "legendFormat": "5xx",
-          "refId": "B"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {"unit": "ops", "custom": {"drawStyle": "line", "lineWidth": 1, "fillOpacity": 10}},
-        "overrides": []
-      },
-      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}}
-    },
-    {
       "id": 18,
       "type": "row",
       "title": "Cross-Repo and Collector Pressure",
       "collapsed": false,
-      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 46},
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 39},
       "panels": []
     },
     {
@@ -101,7 +12,7 @@
       "title": "Cross-Repo Activation Fenced",
       "description": "Total cross-repo activation fence events per scope_id. Spikes indicate activation ordering conflicts.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 47},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 40},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
@@ -122,7 +33,7 @@
       "title": "Collector Backpressure / Retries / Dead-Letter",
       "description": "Per-second rate of collector backpressure, retry, and dead-letter events. Pair with the per-collector dashboards under docs/dashboards/ for family-level detail.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 47},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 40},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
@@ -155,7 +66,7 @@
       "title": "Flux Cross-Repo URL Resolution (by outcome)",
       "description": "Per-second rate of Flux GitRepository spec.url cross-repo resolution attempts by outcome (issue #5483 C2). linked is the healthy steady state; a sustained unresolved or ambiguous rate means cross-repo Flux lineage is under-linking (a url naming an unindexed repository, or two catalog repos sharing a normalized remote), and self is a same-repo GitRepository already covered by RECONCILES_FROM. Never fabricated: unresolved and ambiguous are honest non-links, not guessed edges.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 55},
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 48},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
@@ -176,7 +87,7 @@
       "title": "Collector Reconciliation (full snapshots / drift / convergence)",
       "description": "Per-second rate of collector reconciliation outcomes. Convergence dominates in a steady state; spikes in drift retraction flag collector disagreement. Ordinary workload removal is on the Workload Repository Edge Retractions panel, not here.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 16, "x": 0, "y": 63},
+      "gridPos": {"h": 8, "w": 16, "x": 0, "y": 56},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
@@ -209,7 +120,7 @@
       "title": "Workload Repository Edge Retractions",
       "description": "Per-second rate of stale DEFINES and repository-side EXPOSES_ENDPOINT edges workload materialization retracted on full generations, by write_phase. Nonzero whenever a repository drops a workload or endpoint; this is ordinary removal, not collector drift. Details, including the guard mode, are on the 'workload repository edge retract completed' log.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 63},
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 56},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
@@ -230,7 +141,7 @@
       "title": "Edges by Source Tool (current)",
       "description": "Current exact graph edge count by closed source_tool label, summed across the Tier-2 relationship types that carry source_tool (relationship-type-index answered). A series dropping to zero means the corresponding parser or ingester stopped writing that edge type. ESHU_GRAPH_COUNT_LIMIT (default 10 000) caps returned label groups, not the rows counted, so per-tool counts are exact.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 71},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 64},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
@@ -251,7 +162,7 @@
       "title": "Files by Language (current)",
       "description": "Current exact File node count by language (File-label-anchored group). A series dropping to zero means the corresponding parser stopped indexing files. ESHU_GRAPH_COUNT_LIMIT (default 10 000) caps returned language groups, not the rows counted, so per-language counts are exact.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 71},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 64},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
@@ -272,7 +183,7 @@
       "title": "Lock-Only Gate Rows (per family)",
       "description": "Issue #5101: how much lock-only gating traffic each posture/exposure writer is doing. Read this beside the lock-wait panel — rising volume on one family only matters next to a rising wait, and volume alone is not a contention signal.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 79},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 72},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
@@ -293,7 +204,7 @@
       "title": "Fair-Claim Rotation (per tier, per key)",
       "description": "Issue #8469: per-second claim grants by priority tier (a stalled tier shows here first), pending depth of the top fairness keys per collector family, and the distinct pending key count per family (the denominator of the round-robin wait bound).",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 87},
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 80},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
@@ -326,7 +237,7 @@
       "title": "Claim Pacing (engaged, active, stuck, depth)",
       "description": "Issue #8470: latch engagements per signal, whether pacing is on right now, engagements wedged past the bound (stuck is loud, never silently released), and the grant delay paced claims carry. Issue #8472: the pending depth behind each consult, per family and system-wide. A paced system is otherwise indistinguishable from a slow one.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 95},
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 88},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
@@ -377,7 +288,7 @@
       "title": "Lock-Only Gate Lock Wait p95 (per family)",
       "description": "Issue #5101: advisory-lock acquisition wait on the lock-only path. The pre-#5101 signal was a slow-wait log at a 100ms threshold, so every wait under it was invisible and a slow creep toward that threshold could not be seen coming.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 79},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 72},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
@@ -397,7 +308,7 @@
       "type": "row",
       "title": "Terraform Backend Ownership Reads",
       "collapsed": false,
-      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 103},
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 96},
       "panels": []
     },
     {
@@ -406,7 +317,7 @@
       "title": "Terraform Backend Ownership Read Duration p50 / p95",
       "description": "Issue #8875: canonical backends reader (read=canonical) and its filtered sibling sharing the migration-273 hot arm (read=filtered), successful reads only. Issue #10102: split by caller (api, workflow-coordinator, reducer, ingester, bootstrap-index, projector, unknown) so API reads stay comparable with workflow-coordinator and other service reads. Sustained p95 growth without saturation is a regression; compare against the 15.3 s pre-index baseline as directional context, not a gate.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 16, "x": 0, "y": 104},
+      "gridPos": {"h": 8, "w": 16, "x": 0, "y": 97},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
@@ -433,7 +344,7 @@
       "title": "Terraform Backend Ownership Read Rate and Errors",
       "description": "Issue #8875: calls per second by reader and outcome. Issue #10102: split by caller (api, workflow-coordinator, reducer, ingester, bootstrap-index, projector, unknown). A sustained outcome=error rate is an alarm; error samples are excluded from the duration percentiles.",
       "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 104},
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 97},
       "targets": [
         {
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},

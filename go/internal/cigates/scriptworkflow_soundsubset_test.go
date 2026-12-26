@@ -107,6 +107,53 @@ func TestScriptWorkflowSoundSubsetGateFixHints(t *testing.T) {
 	}
 }
 
+// TestScriptWorkflowSoundSubsetDashboardMetrics pins the 45->46 count move:
+// the dashboard-metrics registry row and its static-contract-gates.yml wiring
+// put scripts/verify-dashboard-metrics.sh in exactly one workflow, so it
+// belongs to the derived sound subset.
+func TestScriptWorkflowSoundSubsetDashboardMetrics(t *testing.T) {
+	t.Parallel()
+
+	repoRoot := filepath.Clean(filepath.Join("..", "..", ".."))
+
+	reg, err := Load(filepath.Join(repoRoot, "specs", "ci-gates.v1.yaml"))
+	if err != nil {
+		t.Fatalf("Load(specs/ci-gates.v1.yaml): %v", err)
+	}
+
+	var gate *Gate
+	for i := range reg.Gates {
+		if reg.Gates[i].ID == "dashboard-metrics" {
+			gate = &reg.Gates[i]
+			break
+		}
+	}
+	if gate == nil {
+		t.Fatal("registry has no dashboard-metrics gate")
+	}
+	if gate.Local == nil {
+		t.Fatal("dashboard-metrics gate has no local command")
+	}
+	if got := verifyScriptRE.FindString(gate.Local.Command); got != "scripts/verify-dashboard-metrics.sh" {
+		t.Errorf("dashboard-metrics verify script = %q, want %q", got, "scripts/verify-dashboard-metrics.sh")
+	}
+
+	subset, err := scriptWorkflowSoundSubset(repoRoot, reg)
+	if err != nil {
+		t.Fatalf("scriptWorkflowSoundSubset: %v", err)
+	}
+	entry, ok := subset["dashboard-metrics"]
+	if !ok {
+		t.Fatal("dashboard-metrics is not in the derived sound subset")
+	}
+	if entry.script != "scripts/verify-dashboard-metrics.sh" {
+		t.Errorf("dashboard-metrics subset script = %q, want %q", entry.script, "scripts/verify-dashboard-metrics.sh")
+	}
+	if entry.host != "static-contract-gates.yml" {
+		t.Errorf("dashboard-metrics subset host = %q, want %q", entry.host, "static-contract-gates.yml")
+	}
+}
+
 // npmAuditPlainCommands are the exact run: blocks the frontend audit job must
 // enforce: the root lockfile and the apps/console lockfile, each failing on
 // high/critical advisories.

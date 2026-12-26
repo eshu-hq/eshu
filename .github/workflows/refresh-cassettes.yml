@@ -196,9 +196,12 @@ jobs:
 
       # No record lane remains: the last in-tree record pilot was retired
       # with the #8859 kubernetes-live removal (aws-cloud went with #8852).
-      # The diff-PR step below stays as the generic mechanism and exits 0
-      # with "cassettes unchanged" until a new record-capable pilot is
+      # Emit an explicit dormant notice; the diff-PR step below stays as the
+      # generic mechanism and exits 0 until a new record-capable pilot is
       # onboarded with its own build + record steps.
+      - name: Dormant record notice
+        run: |
+          echo "dormant: no in-tree record pilot remains (collectors extracted to satellites; #8852, #8859) — skipping record"
 
       - name: Open or update the diff PR
         # SECURITY: all GitHub context values that flow into shell commands are

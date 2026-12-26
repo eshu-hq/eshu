@@ -122,6 +122,9 @@ jobs:
           scripts/generate-operator-dashboard.sh
           git diff --exit-code -- docs/dashboards/eshu-operator-overview.json
 
+      - name: Verify dashboard metrics
+        run: bash scripts/verify-dashboard-metrics.sh
+
       - name: Verify environment registry reference
         run: scripts/verify-env-registry-doc.sh
 
