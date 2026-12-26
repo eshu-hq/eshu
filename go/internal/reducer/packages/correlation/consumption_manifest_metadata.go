@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	pymanifest "github.com/eshu-hq/eshu-sdk/parsercontract/manifest/python"
 	"github.com/eshu-hq/eshu/go/internal/packageidentity"
-	"github.com/eshu-hq/eshu/go/internal/parser/pythondep"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
 )
 
@@ -70,7 +70,7 @@ func sanitizePipRequirementSpecifier(packageManager, raw string) string {
 	if packageidentity.NormalizeEcosystem(packageidentity.Ecosystem(packageManager)) != packageidentity.EcosystemPyPI {
 		return raw
 	}
-	return pythondep.SanitizePipRequirementSpecifier(raw)
+	return pymanifest.SanitizePipRequirementSpecifier(raw)
 }
 
 func packageManifestMetadataStrings(payload map[string]any, key string) []string {

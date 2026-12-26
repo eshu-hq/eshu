@@ -11,8 +11,8 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/php/composer"
-	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/manifest/composer"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -84,7 +84,7 @@ WITH manifest AS MATERIALIZED (
     FROM content_files
     WHERE (relative_path = 'package.json' OR relative_path LIKE '%/package.json')
       AND relative_path !~* '(^|/)node_modules[^/]*/'
-      AND relative_path !~ '` + shared.FixtureDirPattern + `'
+      AND relative_path !~ '` + pathrule.FixtureDirPattern + `'
 ),
 tagged AS (
     SELECT manifest.repo_id, manifest.content, manifest.generation_id AS tag,
@@ -177,7 +177,7 @@ WITH manifest AS MATERIALIZED (
     FROM content_files
     WHERE (relative_path = 'composer.json' OR relative_path LIKE '%/composer.json')
       AND relative_path !~ '(^|/)vendor/'
-      AND relative_path !~ '` + composer.FixtureDirPattern + `'
+      AND relative_path !~ '` + pathrule.FixtureDirPattern + `'
 ),
 tagged AS (
     SELECT manifest.repo_id, manifest.content, manifest.generation_id AS tag,

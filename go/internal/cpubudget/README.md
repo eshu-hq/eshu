@@ -71,9 +71,9 @@ NumCPU." #4759 routes this site and satisfies the gate with a mechanical
 worker-count regression test plus this doc note in lieu of a language-support
 change, since no language/query capability changed.
 
-`internal/parser/interproc/solve.go` is intentionally NOT routed: `interproc`
-is a standard-library-only package (see `internal/parser/interproc/README.md`), so importing
-`cpubudget` would violate that scoped contract — and it was already on
+`github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc` is intentionally
+NOT routed: `interproc` is a standard-library-only SDK package, so importing
+`cpubudget` would violate that contract — and it was already on
 `runtime.GOMAXPROCS(0)`, which is cgroup-aware under Go 1.25+ (exactly what
 `UsableCPUs()` returns), so it needs no routing. It stays on the stdlib path.
 

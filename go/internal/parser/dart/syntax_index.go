@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
@@ -57,7 +58,7 @@ type dartSyntaxIndex struct {
 	// state (exact-only tier) through the collect walk, whose nodes are
 	// only live during the walk because dartSourceAndSyntax closes the
 	// tree before returning.
-	fpStats    *fingerprint.Stats
+	fpStats    *fpcontract.Stats
 	fpHasError bool
 }
 
@@ -77,7 +78,7 @@ func dartSourceAndSyntax(path string, parser *tree_sitter.Parser) ([]byte, dartS
 
 	root := tree.RootNode()
 	index := dartSyntaxIndex{
-		fpStats:    &fingerprint.Stats{},
+		fpStats:    &fpcontract.Stats{},
 		fpHasError: root.HasError(),
 	}
 	lines := strings.Split(string(source), "\n")
@@ -241,10 +242,10 @@ func (i *dartSyntaxIndex) dartFunctionFromNode(node *tree_sitter.Node, source []
 	}
 	fpItem := map[string]any{}
 	if reason := fingerprint.Attach("dart", i.fpHasError, bodyNode, source, fpItem, i.fpStats); reason == "" {
-		span.fpExact, _ = fpItem[fingerprint.KeyExact].(string)
-		span.fpRenamed, _ = fpItem[fingerprint.KeyRenamed].(string)
-		span.fpSketch, _ = fpItem[fingerprint.KeySketch].(string)
-		span.fpTokens, _ = fpItem[fingerprint.KeyTokenCount].(int)
+		span.fpExact, _ = fpItem[fpcontract.KeyExact].(string)
+		span.fpRenamed, _ = fpItem[fpcontract.KeyRenamed].(string)
+		span.fpSketch, _ = fpItem[fpcontract.KeySketch].(string)
+		span.fpTokens, _ = fpItem[fpcontract.KeyTokenCount].(int)
 		span.fingerprinted = true
 	}
 	return span

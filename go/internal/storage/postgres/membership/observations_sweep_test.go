@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
@@ -72,7 +72,7 @@ func TestDeleteExpiredObservationsBatchesUntilAShortBatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DeleteExpiredObservations() error = %v", err)
 	}
-	if want := (membership.SweepCounts{Deleted: int64(2*size + 3)}); counts != want {
+	if want := (repomembership.SweepCounts{Deleted: int64(2*size + 3)}); counts != want {
 		t.Fatalf("counts = %+v, want %+v", counts, want)
 	}
 	if len(database.Queries) != 3 {
@@ -169,7 +169,7 @@ func TestDeleteExpiredObservationsScanErrorCountsNothingForFailedBatch(t *testin
 	if err == nil {
 		t.Fatal("DeleteExpiredObservations() error = nil, want the scan error")
 	}
-	want := membership.SweepCounts{Deleted: int64(membershipstore.ExpiredSweepBatchSize)}
+	want := repomembership.SweepCounts{Deleted: int64(membershipstore.ExpiredSweepBatchSize)}
 	if counts != want {
 		t.Fatalf("counts = %+v, want %+v (failed batch counts nothing)", counts, want)
 	}
@@ -184,7 +184,7 @@ func TestDeleteExpiredObservationsRowsErrorCountsNothingForFailedBatch(t *testin
 	if !errors.Is(err, boom) {
 		t.Fatalf("DeleteExpiredObservations() error = %v, want it to wrap %v", err, boom)
 	}
-	if counts != (membership.SweepCounts{}) {
+	if counts != (repomembership.SweepCounts{}) {
 		t.Fatalf("counts = %+v, want zero (failed batch counts nothing)", counts)
 	}
 }
@@ -207,7 +207,7 @@ func TestDeleteExpiredObservationsRejectsInvalidInput(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			counts, err := tc.store.DeleteExpiredObservations(context.Background(), tc.now, tc.grace)
-			if err == nil || !strings.Contains(err.Error(), tc.want) || counts != (membership.SweepCounts{}) {
+			if err == nil || !strings.Contains(err.Error(), tc.want) || counts != (repomembership.SweepCounts{}) {
 				t.Fatalf("DeleteExpiredObservations() = (%+v, %v), want (zero, error containing %q)", counts, err, tc.want)
 			}
 		})

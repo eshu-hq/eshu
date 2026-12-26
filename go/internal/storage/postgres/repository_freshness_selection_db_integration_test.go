@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/scope/selection"
 	statuspkg "github.com/eshu-hq/eshu/go/internal/status"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
@@ -45,7 +45,7 @@ func TestReadRepositoryFreshnessSelectionLiveDB(t *testing.T) {
 	window := 48 * time.Hour
 	cycle1 := time.Date(2026, time.October, 8, 12, 0, 0, 0, time.UTC)
 	cycle2 := cycle1.Add(selection.ConfirmationMinSpan)
-	selector := membership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, membership.GitHubAppPrincipal("1", "2"))
+	selector := repomembership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, repomembership.GitHubAppPrincipal("1", "2"))
 
 	fixtures := map[string]freshnessScopeFixture{}
 	for _, name := range []string{"renamed-old", "transferred", "listed", "archived", "reingested", "unobserved"} {
@@ -69,9 +69,9 @@ VALUES ('gen-sel-reingested-2', $1, 'push', false, $2, $2, 'failed', '{}'::jsonb
 		t.Fatalf("insert later generation: %v", err)
 	}
 
-	upsert := func(at time.Time, rows ...membership.Row) {
+	upsert := func(at time.Time, rows ...repomembership.Row) {
 		t.Helper()
-		if err := writer.UpsertObservations(ctx, membership.Batch{Selector: selector, EvaluatedAt: at, LivenessWindow: window, Rows: rows}); err != nil {
+		if err := writer.UpsertObservations(ctx, repomembership.Batch{Selector: selector, EvaluatedAt: at, LivenessWindow: window, Rows: rows}); err != nil {
 			t.Fatalf("UpsertObservations(%v) error = %v", at, err)
 		}
 	}
@@ -79,17 +79,17 @@ VALUES ('gen-sel-reingested-2', $1, 'push', false, $2, $2, 'failed', '{}'::jsonb
 	// a last_listed_at like production rows do.
 	beforeDrop := cycle1.Add(-selection.ConfirmationMinSpan)
 	upsert(beforeDrop,
-		membership.Row{ScopeID: fixtures["renamed-old"].scopeID, State: membership.StateSelected},
-		membership.Row{ScopeID: fixtures["transferred"].scopeID, State: membership.StateSelected},
-		membership.Row{ScopeID: fixtures["listed"].scopeID, State: membership.StateSelected},
+		repomembership.Row{ScopeID: fixtures["renamed-old"].scopeID, State: repomembership.StateSelected},
+		repomembership.Row{ScopeID: fixtures["transferred"].scopeID, State: repomembership.StateSelected},
+		repomembership.Row{ScopeID: fixtures["listed"].scopeID, State: repomembership.StateSelected},
 	)
 	dropped := func(at time.Time) {
 		upsert(at,
-			membership.Row{ScopeID: fixtures["renamed-old"].scopeID, State: membership.StateNotListed},
-			membership.Row{ScopeID: fixtures["transferred"].scopeID, State: membership.StateNotListed},
-			membership.Row{ScopeID: fixtures["listed"].scopeID, State: membership.StateSelected},
-			membership.Row{ScopeID: fixtures["archived"].scopeID, State: membership.StateArchivedExcluded},
-			membership.Row{ScopeID: fixtures["reingested"].scopeID, State: membership.StateRuleExcluded},
+			repomembership.Row{ScopeID: fixtures["renamed-old"].scopeID, State: repomembership.StateNotListed},
+			repomembership.Row{ScopeID: fixtures["transferred"].scopeID, State: repomembership.StateNotListed},
+			repomembership.Row{ScopeID: fixtures["listed"].scopeID, State: repomembership.StateSelected},
+			repomembership.Row{ScopeID: fixtures["archived"].scopeID, State: repomembership.StateArchivedExcluded},
+			repomembership.Row{ScopeID: fixtures["reingested"].scopeID, State: repomembership.StateRuleExcluded},
 		)
 	}
 

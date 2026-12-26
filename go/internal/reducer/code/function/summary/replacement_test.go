@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	parsed "github.com/eshu-hq/eshu/go/internal/parser/summary"
+	parsed "github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
 )
 
 func TestCodeFunctionSummaryHandlerReplacesFullSnapshotPruningMissingFunctions(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/interproc"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
 )
 
 // TestFunctionSourceStoreUpsertBuildsRows proves UpsertSources writes one row per

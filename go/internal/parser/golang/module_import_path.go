@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+
+	"github.com/eshu-hq/eshu-sdk/parsercontract/lineending"
 )
 
 // GoModulePath reports the module path declared by the go.mod in repoRoot,
@@ -24,7 +26,7 @@ func GoModulePath(repoRoot string) string {
 	// see far more than two, and the module path would come back empty --
 	// silently costing every Go package in the module its import path
 	// (issue #6306).
-	for _, line := range strings.Split(string(shared.NormalizeLineEndings(body)), "\n") {
+	for _, line := range strings.Split(string(lineending.NormalizeLineEndings(body)), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) == 2 && fields[0] == "module" {
 			return strings.TrimSpace(fields[1])

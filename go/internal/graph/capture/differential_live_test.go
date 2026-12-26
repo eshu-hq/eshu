@@ -12,8 +12,8 @@ import (
 
 	neo4jdriver "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
 	"github.com/eshu-hq/eshu/go/internal/backendconformance"
-	"github.com/eshu-hq/eshu/go/internal/parser/summary"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value"
 )
 

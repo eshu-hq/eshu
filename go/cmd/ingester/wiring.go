@@ -14,7 +14,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/preparse"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/rest"
 	"github.com/eshu-hq/eshu/go/internal/content"
@@ -23,6 +22,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/failure"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/reduceradmission"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	storagenornicdb "github.com/eshu-hq/eshu/go/internal/storage/nornicdb"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
@@ -209,7 +209,7 @@ func buildIngesterCollectorService(
 		Preparse:                   preparseSource,
 		// Only the native selector sees a full githubOrg listing, so only it
 		// records repository selection observations (#7625).
-		SelectionObserver: membership.Observer{
+		SelectionObserver: repomembership.Observer{
 			Store:       membershipstore.NewObservationStore(database),
 			Instruments: instruments,
 			Logger:      logger,

@@ -1,0 +1,10 @@
+# #13355 Wave 0C adoption of github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0:
+# the six moved in-tree parser packages (cfg, taint, summary, interproc,
+# valueflow, shared/toml/nesting) now live in eshu-sdk/parsercontract.
+#
+# Live documentation pointers are repointed in the same change. What stays
+# below is the frozen #12036 agents-invariant-audit corpus record; regenerating
+# with `python3 scripts/audit-agents-invariants.py --write` reproduces these
+# rows verbatim.
+specs/agents-invariant-audit/imports-1.tsv:go/internal/parser/interproc/solve.go
+specs/agents-invariant-audit/ledger.tsv:go/internal/parser/interproc/solve.go

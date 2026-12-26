@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/cfg"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 	ts "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
 )

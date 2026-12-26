@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 )
 
 func TestLoadRepoSyncConfigDefaultsTheSelectionLivenessWindow(t *testing.T) {
@@ -30,47 +30,47 @@ func TestLoadRepoSyncConfigRejectsAnInvalidSelectionLivenessWindow(t *testing.T)
 	const token = "ghp_livenesswindowtokenvalue0123"
 	for _, raw := range []string{"59m", "garbage"} {
 		_, err := LoadRepoSyncConfig("collector-git", repoSyncTestGetenv(map[string]string{
-			membership.LivenessWindowEnv: raw,
-			"ESHU_GIT_TOKEN":             token,
+			repomembership.LivenessWindowEnv: raw,
+			"ESHU_GIT_TOKEN":                 token,
 		}))
 		if err == nil {
-			t.Fatalf("%s=%q loaded, want a config error", membership.LivenessWindowEnv, raw)
+			t.Fatalf("%s=%q loaded, want a config error", repomembership.LivenessWindowEnv, raw)
 		}
-		if !strings.Contains(err.Error(), membership.LivenessWindowEnv) || strings.Contains(err.Error(), token) {
-			t.Fatalf("%s=%q error = %v, want it to name the variable and never the token", membership.LivenessWindowEnv, raw, err)
+		if !strings.Contains(err.Error(), repomembership.LivenessWindowEnv) || strings.Contains(err.Error(), token) {
+			t.Fatalf("%s=%q error = %v, want it to name the variable and never the token", repomembership.LivenessWindowEnv, raw, err)
 		}
 	}
 }
 
-// recordingBatchStore is a membership.Store that knows the githubOrg test
+// recordingBatchStore is a repomembership.Store that knows the githubOrg test
 // fixture's scopes and records every batch it is asked to write.
 type recordingBatchStore struct {
-	known   []membership.KnownScope
-	batches []membership.Batch
+	known   []repomembership.KnownScope
+	batches []repomembership.Batch
 }
 
-func (s *recordingBatchStore) KnownScopes(context.Context, membership.Partition) ([]membership.KnownScope, error) {
+func (s *recordingBatchStore) KnownScopes(context.Context, repomembership.Partition) ([]repomembership.KnownScope, error) {
 	return s.known, nil
 }
 
-func (s *recordingBatchStore) Observations(context.Context, string) ([]membership.Observation, error) {
+func (s *recordingBatchStore) Observations(context.Context, string) ([]repomembership.Observation, error) {
 	return nil, nil
 }
 
-func (s *recordingBatchStore) UpsertObservations(_ context.Context, batch membership.Batch) error {
+func (s *recordingBatchStore) UpsertObservations(_ context.Context, batch repomembership.Batch) error {
 	s.batches = append(s.batches, batch)
 	return nil
 }
 
-func (*recordingBatchStore) DeleteExpiredObservations(context.Context, time.Time, time.Duration) (membership.SweepCounts, error) {
-	return membership.SweepCounts{}, nil
+func (*recordingBatchStore) DeleteExpiredObservations(context.Context, time.Time, time.Duration) (repomembership.SweepCounts, error) {
+	return repomembership.SweepCounts{}, nil
 }
 
-func (*recordingBatchStore) UpsertSelectorCycle(context.Context, membership.Selector, time.Time, time.Duration) error {
+func (*recordingBatchStore) UpsertSelectorCycle(context.Context, repomembership.Selector, time.Time, time.Duration) error {
 	return nil
 }
 
-func (*recordingBatchStore) UpsertClassifications(context.Context, string, []membership.ClassificationRow, time.Time) error {
+func (*recordingBatchStore) UpsertClassifications(context.Context, string, []repomembership.ClassificationRow, time.Time) error {
 	return nil
 }
 
@@ -81,16 +81,16 @@ func TestConfiguredSelectionLivenessWindowIsWrittenOnEveryRow(t *testing.T) {
 	t.Parallel()
 
 	loaded, err := LoadRepoSyncConfig("collector-git", repoSyncTestGetenv(map[string]string{
-		membership.LivenessWindowEnv: "72h",
+		repomembership.LivenessWindowEnv: "72h",
 	}))
 	if err != nil {
 		t.Fatalf("LoadRepoSyncConfig() error = %v, want nil", err)
 	}
 	store := &recordingBatchStore{}
-	selector := githubOrgObservationSelector(t, 1, 0, membership.Observer{Store: store})
+	selector := githubOrgObservationSelector(t, 1, 0, repomembership.Observer{Store: store})
 	selector.Config.SelectionLivenessWindow = loaded.SelectionLivenessWindow
 	for _, slug := range []string{"acme/api", "acme/api-two", "acme/web", "acme/old"} {
-		store.known = append(store.known, membership.KnownScope{ScopeID: gitScopeIDForRepositoryID(selector.Config, slug), Slug: slug})
+		store.known = append(store.known, repomembership.KnownScope{ScopeID: gitScopeIDForRepositoryID(selector.Config, slug), Slug: slug})
 	}
 	discover := selector.DiscoverSelection
 	selector.DiscoverSelection = func(ctx context.Context, config RepoSyncConfig, token string) (RepositorySelection, error) {

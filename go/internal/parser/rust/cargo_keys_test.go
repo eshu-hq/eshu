@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/shared/toml/nesting"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/toml/bounds"
 )
 
 // hostileKeyCount is the table size from #8991. go-toml v2.3.1 takes about
@@ -80,8 +80,8 @@ func TestCargoManyKeysAreRejectedBeforeDecode(t *testing.T) {
 			_, err := ParseCargoDependencyFile(repoRoot, path, false)
 			runtime.ReadMemStats(&after)
 
-			if !errors.Is(err, nesting.ErrTooManyKeys) {
-				t.Fatalf("ParseCargoDependencyFile() error = %v, want nesting.ErrTooManyKeys", err)
+			if !errors.Is(err, bounds.ErrTooManyKeys) {
+				t.Fatalf("ParseCargoDependencyFile() error = %v, want bounds.ErrTooManyKeys", err)
 			}
 			// Reading costs the file once; the header set adds a few hundred
 			// KiB at most.
@@ -224,7 +224,7 @@ func TestCargoKeyWorkLimitBoundary(t *testing.T) {
 		t.Fatalf("%d keys: error = %v, want nil", widest, err)
 	}
 	writeCargoFile(t, path, dependencyTable(widest+1))
-	if _, err := ParseCargoDependencyFile(repoRoot, path, false); !errors.Is(err, nesting.ErrTooManyKeys) {
-		t.Fatalf("%d keys: error = %v, want nesting.ErrTooManyKeys", widest+1, err)
+	if _, err := ParseCargoDependencyFile(repoRoot, path, false); !errors.Is(err, bounds.ErrTooManyKeys) {
+		t.Fatalf("%d keys: error = %v, want bounds.ErrTooManyKeys", widest+1, err)
 	}
 }

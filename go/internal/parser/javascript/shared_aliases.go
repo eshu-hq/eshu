@@ -3,7 +3,10 @@
 
 package javascript
 
-import "github.com/eshu-hq/eshu/go/internal/parser/shared"
+import (
+	"github.com/eshu-hq/eshu-sdk/parsercontract/lineending"
+	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+)
 
 var (
 	appendBucket = shared.AppendBucket
@@ -15,7 +18,7 @@ var (
 	// normalizeLineEndings is needed for sibling/config files this package
 	// reads with its own os.ReadFile, which therefore skip shared.ReadSource
 	// and its bare-CR normalization (issue #6306).
-	normalizeLineEndings = shared.NormalizeLineEndings
+	normalizeLineEndings = lineending.NormalizeLineEndings
 	readSource           = shared.ReadSource
 	sortNamedBucket      = shared.SortNamedBucket
 	walkNamed            = shared.WalkNamed

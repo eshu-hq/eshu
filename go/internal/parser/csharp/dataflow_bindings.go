@@ -6,7 +6,7 @@ package csharp
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/cfg"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 )

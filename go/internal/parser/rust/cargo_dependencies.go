@@ -11,14 +11,14 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/eshu-hq/eshu-sdk/parsercontract/toml/bounds"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
-	"github.com/eshu-hq/eshu/go/internal/parser/shared/toml/nesting"
 )
 
 const cargoPackageManager = "cargo"
 
 // cargoMaxNesting bounds how deep a Cargo.toml or Cargo.lock may nest before
-// it reaches the TOML decoder (see nesting.Check for how depth is counted).
+// it reaches the TOML decoder (see bounds.Check for how depth is counted).
 // go-toml v2.3.1 has no depth bound and dies with an unrecoverable stack
 // overflow at about 885,000 nested arrays or a million dotted-key segments.
 // Real Cargo files nest about four levels: a target header such as
@@ -27,7 +27,7 @@ const cargoPackageManager = "cargo"
 const cargoMaxNesting = 64
 
 // cargoMaxKeyWork bounds the decoder's key-lookup work before it runs (see
-// nesting.Bounds.KeyWork). go-toml v2.3.1 finds a key by scanning a linked
+// bounds.Bounds.KeyWork). go-toml v2.3.1 finds a key by scanning a linked
 // list, so a table of n keys costs about n squared over two: 100,000 keys in
 // one [dependencies] table hold a parse worker for about 18 seconds (#8991).
 // The corpus of 290 real Cargo.toml and Cargo.lock files tops out at 16,919
@@ -38,7 +38,7 @@ const cargoMaxNesting = 64
 const cargoMaxKeyWork = 25_000_000
 
 // cargoLockKnownTables names the top-level tables of cargoLockDocument for
-// nesting.Bounds.KnownTables: its one root field is the package array
+// bounds.Bounds.KnownTables: its one root field is the package array
 // table. go-toml never enters a table the lock struct does not know (the v1
 // [metadata] checksum table), so the guard does not charge its plain
 // entries, but it tracker-checks every key inside [[package]], known field
@@ -50,14 +50,14 @@ const cargoMaxKeyWork = 25_000_000
 var cargoLockKnownTables = map[string]bool{"package": true}
 
 // decodeCargoTOML checks source with the nesting guard and then decodes it
-// into target. knownTables is nesting.Bounds.KnownTables for the target:
+// into target. knownTables is bounds.Bounds.KnownTables for the target:
 // nil for a map, cargoLockKnownTables for the lock struct. A too-deep file
-// returns an error wrapping nesting.ErrTooDeep, a file with too much
-// key-lookup work one wrapping nesting.ErrTooManyKeys, and an unterminated
-// string one wrapping nesting.ErrUnterminatedString.
+// returns an error wrapping bounds.ErrTooDeep, a file with too much
+// key-lookup work one wrapping bounds.ErrTooManyKeys, and an unterminated
+// string one wrapping bounds.ErrUnterminatedString.
 func decodeCargoTOML(source []byte, target any, knownTables map[string]bool) error {
-	bounds := nesting.Bounds{Depth: cargoMaxNesting, KeyWork: cargoMaxKeyWork, KnownTables: knownTables}
-	if err := nesting.CheckBounds(source, bounds); err != nil {
+	limits := bounds.Bounds{Depth: cargoMaxNesting, KeyWork: cargoMaxKeyWork, KnownTables: knownTables}
+	if err := bounds.CheckBounds(source, limits); err != nil {
 		return err
 	}
 	return toml.Unmarshal(source, target)

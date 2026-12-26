@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 )
 
 // upsertSelectorCycleQuery advances one selector's liveness marker in
@@ -36,14 +36,14 @@ WHERE repository_selectors.last_cycle_at < EXCLUDED.last_cycle_at
 // liveness window window. An invalid selector, a zero cycle time, or a
 // window outside the stored seconds range is rejected before anything is
 // written.
-func (s ObservationStore) UpsertSelectorCycle(ctx context.Context, selector membership.Selector, cycleAt time.Time, window time.Duration) error {
+func (s ObservationStore) UpsertSelectorCycle(ctx context.Context, selector repomembership.Selector, cycleAt time.Time, window time.Duration) error {
 	if s.database == nil {
 		return errors.New("repository selection store database is required")
 	}
 	switch {
 	case strings.TrimSpace(selector.ID) == "":
 		return errors.New("upsert repository selector cycle: selector id must not be blank")
-	case selector.Kind != membership.KindGitHubOrg && selector.Kind != membership.KindExplicit && selector.Kind != membership.KindGitLabGroup:
+	case selector.Kind != repomembership.KindGitHubOrg && selector.Kind != repomembership.KindExplicit && selector.Kind != repomembership.KindGitLabGroup:
 		return fmt.Errorf("upsert repository selector cycle: unsupported selector kind %q", selector.Kind)
 	case strings.TrimSpace(selector.Owner) == "":
 		return errors.New("upsert repository selector cycle: selector owner must not be blank")

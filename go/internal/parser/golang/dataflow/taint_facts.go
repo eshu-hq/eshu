@@ -6,10 +6,10 @@ package dataflow
 import (
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/cfg"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint"
 	"github.com/eshu-hq/eshu/go/internal/parser/golang/symbols"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
-	"github.com/eshu-hq/eshu/go/internal/parser/taint"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 )
 

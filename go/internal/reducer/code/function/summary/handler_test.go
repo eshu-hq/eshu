@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
+	parsed "github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/code"
-	"github.com/eshu-hq/eshu/go/internal/parser/interproc"
-	parsed "github.com/eshu-hq/eshu/go/internal/parser/summary"
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
 

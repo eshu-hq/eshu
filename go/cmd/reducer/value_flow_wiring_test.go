@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/interproc"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/value"
 )
 

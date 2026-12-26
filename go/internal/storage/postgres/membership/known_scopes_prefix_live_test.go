@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -40,7 +40,7 @@ func TestKnownScopesPathPrefixLive(t *testing.T) {
 	seedScopeRemote(ctx, t, sqlDB, "scope:gl-ref", "repository_ref", "git", "acme/platform/a", "https://gitlab.com/acme/platform/a")
 	seedScopeRemote(ctx, t, sqlDB, "scope:gl-no-remote", "repository", "git", "acme/platform/noremote", "")
 
-	known, err := store.KnownScopes(ctx, membership.Partition{Owner: "Acme/Platform", Host: "gitlab.com", PathPrefix: true})
+	known, err := store.KnownScopes(ctx, repomembership.Partition{Owner: "Acme/Platform", Host: "gitlab.com", PathPrefix: true})
 	if err != nil {
 		t.Fatalf("KnownScopes() error = %v", err)
 	}
@@ -54,17 +54,17 @@ func TestKnownScopesPathPrefixLive(t *testing.T) {
 		t.Fatalf("KnownScopes() = %v, want %v", got, want)
 	}
 
-	selector := membership.NewGitLabGroupSelector("gitlabGroup", "gitlab.com", "acme/platform", nil, false, "")
+	selector := repomembership.NewGitLabGroupSelector("gitlabGroup", "gitlab.com", "acme/platform", nil, false, "")
 	now := time.Date(2026, 10, 8, 6, 0, 0, 0, time.UTC)
-	result := membership.Evaluate(membership.Input{
+	result := repomembership.Evaluate(repomembership.Input{
 		Selector: selector, Now: now, LivenessWindow: testWindow,
-		Listing: membership.Listing{Complete: true, Repositories: []membership.ListedRepository{
-			{ScopeID: "scope:gl-a", Slug: "gitlab/acme/platform/a", GitHubID: 101, State: membership.StateSelected},
+		Listing: repomembership.Listing{Complete: true, Repositories: []repomembership.ListedRepository{
+			{ScopeID: "scope:gl-a", Slug: "gitlab/acme/platform/a", GitHubID: 101, State: repomembership.StateSelected},
 		}},
 		Known: known,
 	})
-	if result.Outcome != membership.OutcomeEvaluated {
-		t.Fatalf("outcome = %q, want %q", result.Outcome, membership.OutcomeEvaluated)
+	if result.Outcome != repomembership.OutcomeEvaluated {
+		t.Fatalf("outcome = %q, want %q", result.Outcome, repomembership.OutcomeEvaluated)
 	}
 	if err := store.UpsertObservations(ctx, result.Batch); err != nil {
 		t.Fatalf("UpsertObservations() error = %v", err)

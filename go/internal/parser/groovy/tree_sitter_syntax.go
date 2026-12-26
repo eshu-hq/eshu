@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
@@ -23,7 +24,7 @@ type groovySyntaxIndex struct {
 	// state (exact-only tier) through the collect walk, whose nodes are
 	// only live during the walk because groovySourceAndSyntax closes the
 	// tree before returning.
-	fpStats    *fingerprint.Stats
+	fpStats    *fpcontract.Stats
 	fpHasError bool
 }
 
@@ -44,7 +45,7 @@ func groovySourceAndSyntax(path string, parser *tree_sitter.Parser) ([]byte, gro
 	root := tree.RootNode()
 	index := groovySyntaxIndex{
 		seenCalls:  make(map[string]struct{}),
-		fpStats:    &fingerprint.Stats{},
+		fpStats:    &fpcontract.Stats{},
 		fpHasError: root.HasError(),
 	}
 	index.collect(root, source, "")

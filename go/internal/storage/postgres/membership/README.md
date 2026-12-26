@@ -23,7 +23,7 @@ DDL that follows the leading comment block of migration
 `166_repository_selection_observations.sql`; the embedded migration
 is the bootstrap source of truth), the org partition read of
 `ingestion_scopes`, the selector read, and the batched upsert.
-`go/internal/collector/repo/git/membership` owns the evaluation, the
+`go/internal/repomembership` owns the evaluation, the
 `Store` interface this type implements, and every operator signal.
 `cmd/ingester` and `cmd/collector-git` construct the store and hand it to the
 native selector, which observes in githubOrg, gitlabGroup, and explicit mode.
@@ -40,11 +40,11 @@ See `doc.go` for the godoc contract.
 ## Dependencies
 
 - `internal/storage/postgres/db` for the shared `ExecQueryer` contract.
-- `internal/collector/repo/git/membership` for the row and batch types.
+- `internal/repomembership` for the row and batch types.
 
 ## Telemetry
 
-None of its own. Store errors return to `membership.Observer`, which logs
+None of its own. Store errors return to `repomembership.Observer`, which logs
 `git_repository_selection_store_failed` with `failure_class`
 (`known_scopes_read`, `observations_read`, `upsert`, `classification_upsert`
 for a failed verdict write, which leaves the outcome `evaluated`) and counts

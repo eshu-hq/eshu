@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+
+	"github.com/eshu-hq/eshu-sdk/parsercontract/lineending"
 )
 
 const composerRuntimeMaxBytes = 1 << 20
@@ -44,7 +46,7 @@ func ExtractComposerRuntimeEvidence(filename string, source []byte) (ComposerRun
 		result.Unavailable = true
 		return result, nil
 	}
-	parseSource := shared.NormalizeLineEndings(source)
+	parseSource := lineending.NormalizeLineEndings(source)
 	normalized, translate := normalizeJSONSource(parseSource, filename)
 	var document map[string]any
 	if err := stdjson.Unmarshal([]byte(normalized), &document); err != nil {

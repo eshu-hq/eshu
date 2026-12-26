@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/php/composer"
-	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/lineending"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/manifest/composer"
 )
 
 // GoModuleName returns the module path of a go.mod file the way the Go parser
@@ -21,7 +21,7 @@ import (
 // yields for it, and the anchor cannot disagree with the import paths the parser
 // stamped on definitions.
 func GoModuleName(content string) string {
-	for _, line := range strings.Split(string(shared.NormalizeLineEndings([]byte(content))), "\n") {
+	for _, line := range strings.Split(string(lineending.NormalizeLineEndings([]byte(content))), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) == 2 && fields[0] == "module" {
 			return strings.TrimSpace(fields[1])

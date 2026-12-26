@@ -8,9 +8,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/interproc"
-	"github.com/eshu-hq/eshu/go/internal/parser/summary"
-	"github.com/eshu-hq/eshu/go/internal/parser/valueflow"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/valueflow"
 )
 
 func TestValueFlowFixpointCacheRecomputesOnlyChangedComponent(t *testing.T) {

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
@@ -147,11 +147,11 @@ ON CONFLICT (scope_id, selector_id) DO UPDATE SET
 WHERE o.evaluated_at < EXCLUDED.evaluated_at
 `
 
-var _ membership.Store = ObservationStore{}
+var _ repomembership.Store = ObservationStore{}
 
 // ObservationStore persists repository selection observations in
 // repository_selection_observations and reads the org partition of
-// ingestion_scopes (#7625). It implements membership.Store.
+// ingestion_scopes (#7625). It implements repomembership.Store.
 type ObservationStore struct {
 	database db.ExecQueryer
 }
@@ -168,7 +168,7 @@ func NewObservationStore(database db.ExecQueryer) ObservationStore {
 // stored remote_url host must equal it (a scope without a remote_url then
 // never matches). Owner and host are trimmed and lowercased; a blank owner
 // is rejected before any query.
-func (s ObservationStore) KnownScopes(ctx context.Context, partition membership.Partition) ([]membership.KnownScope, error) {
+func (s ObservationStore) KnownScopes(ctx context.Context, partition repomembership.Partition) ([]repomembership.KnownScope, error) {
 	if s.database == nil {
 		return nil, errors.New("repository selection store database is required")
 	}
@@ -187,9 +187,9 @@ func (s ObservationStore) KnownScopes(ctx context.Context, partition membership.
 	}
 	defer func() { _ = rows.Close() }()
 
-	var known []membership.KnownScope
+	var known []repomembership.KnownScope
 	for rows.Next() {
-		var scope membership.KnownScope
+		var scope repomembership.KnownScope
 		if err := rows.Scan(&scope.ScopeID, &scope.Slug); err != nil {
 			return nil, fmt.Errorf("read known repository scopes: %w", err)
 		}
@@ -202,8 +202,8 @@ func (s ObservationStore) KnownScopes(ctx context.Context, partition membership.
 }
 
 // Observations returns every stored observation of selectorID with times in
-// UTC. SQL NULLs become zero values, matching membership.Observation.
-func (s ObservationStore) Observations(ctx context.Context, selectorID string) ([]membership.Observation, error) {
+// UTC. SQL NULLs become zero values, matching repomembership.Observation.
+func (s ObservationStore) Observations(ctx context.Context, selectorID string) ([]repomembership.Observation, error) {
 	if s.database == nil {
 		return nil, errors.New("repository selection store database is required")
 	}
@@ -216,10 +216,10 @@ func (s ObservationStore) Observations(ctx context.Context, selectorID string) (
 	}
 	defer func() { _ = rows.Close() }()
 
-	var observations []membership.Observation
+	var observations []repomembership.Observation
 	for rows.Next() {
 		var (
-			observation    membership.Observation
+			observation    repomembership.Observation
 			state          string
 			githubRepoID   sql.NullInt64
 			lastListedAt   sql.NullTime
@@ -235,7 +235,7 @@ func (s ObservationStore) Observations(ctx context.Context, selectorID string) (
 		); err != nil {
 			return nil, fmt.Errorf("read repository selection observations: %w", err)
 		}
-		observation.State = membership.State(state)
+		observation.State = repomembership.State(state)
 		observation.GitHubRepoID = githubRepoID.Int64
 		if lastListedAt.Valid {
 			observation.LastListedAt = lastListedAt.Time.UTC()
@@ -243,7 +243,7 @@ func (s ObservationStore) Observations(ctx context.Context, selectorID string) (
 		observation.StateSince = observation.StateSince.UTC()
 		observation.EvaluatedAt = observation.EvaluatedAt.UTC()
 		observation.LivenessWindow = time.Duration(windowSeconds) * time.Second
-		observation.Classification = membership.UpstreamClassification(classification.String)
+		observation.Classification = repomembership.UpstreamClassification(classification.String)
 		if successor.Valid {
 			observation.SuccessorSlug = successor.String
 		}
@@ -263,7 +263,7 @@ func (s ObservationStore) Observations(ctx context.Context, selectorID string) (
 // unknown state, a non-selected row from an explicit selector, or an invalid
 // selector, time, or liveness window are rejected before anything is written.
 // An empty batch writes nothing.
-func (s ObservationStore) UpsertObservations(ctx context.Context, batch membership.Batch) error {
+func (s ObservationStore) UpsertObservations(ctx context.Context, batch repomembership.Batch) error {
 	if s.database == nil {
 		return errors.New("repository selection store database is required")
 	}
@@ -294,7 +294,7 @@ func (s ObservationStore) UpsertObservations(ctx context.Context, batch membersh
 // statement. Rows are sorted by scope id; a blank scope id, a blank selector
 // id, a zero classified_at, or an unknown classification is rejected before
 // anything is written. An empty row set writes nothing.
-func (s ObservationStore) UpsertClassifications(ctx context.Context, selectorID string, rows []membership.ClassificationRow, classifiedAt time.Time) error {
+func (s ObservationStore) UpsertClassifications(ctx context.Context, selectorID string, rows []repomembership.ClassificationRow, classifiedAt time.Time) error {
 	if s.database == nil {
 		return errors.New("repository selection store database is required")
 	}
@@ -308,7 +308,7 @@ func (s ObservationStore) UpsertClassifications(ctx context.Context, selectorID 
 		return nil
 	}
 	sorted := slices.Clone(rows)
-	slices.SortFunc(sorted, func(a, b membership.ClassificationRow) int { return cmp.Compare(a.ScopeID, b.ScopeID) })
+	slices.SortFunc(sorted, func(a, b repomembership.ClassificationRow) int { return cmp.Compare(a.ScopeID, b.ScopeID) })
 	scopeIDs := make([]string, len(sorted))
 	classifications := make([]string, len(sorted))
 	successors := make([]string, len(sorted))
@@ -332,10 +332,10 @@ func (s ObservationStore) UpsertClassifications(ctx context.Context, selectorID 
 // validClassification reports whether c is a storable probe verdict. It
 // mirrors membership's rule without importing the collector writer package:
 // this store must not import its callers.
-func validClassification(c membership.UpstreamClassification) bool {
+func validClassification(c repomembership.UpstreamClassification) bool {
 	switch c {
-	case membership.UpstreamTransferred, membership.UpstreamRenamed,
-		membership.UpstreamStillPresent, membership.UpstreamNotFoundOrInaccessible:
+	case repomembership.UpstreamTransferred, repomembership.UpstreamRenamed,
+		repomembership.UpstreamStillPresent, repomembership.UpstreamNotFoundOrInaccessible:
 		return true
 	default:
 		return false
@@ -344,11 +344,11 @@ func validClassification(c membership.UpstreamClassification) bool {
 
 // validateBatch checks the batch header and returns its rows sorted by scope
 // ID with exact duplicates removed, plus the liveness window in whole seconds.
-func validateBatch(batch membership.Batch) ([]membership.Row, int64, error) {
+func validateBatch(batch repomembership.Batch) ([]repomembership.Row, int64, error) {
 	switch {
 	case strings.TrimSpace(batch.Selector.ID) == "":
 		return nil, 0, errors.New("selector id must not be blank")
-	case batch.Selector.Kind != membership.KindGitHubOrg && batch.Selector.Kind != membership.KindExplicit && batch.Selector.Kind != membership.KindGitLabGroup:
+	case batch.Selector.Kind != repomembership.KindGitHubOrg && batch.Selector.Kind != repomembership.KindExplicit && batch.Selector.Kind != repomembership.KindGitLabGroup:
 		return nil, 0, fmt.Errorf("unsupported selector kind %q", batch.Selector.Kind)
 	case strings.TrimSpace(batch.Selector.Owner) == "":
 		return nil, 0, errors.New("selector owner must not be blank")
@@ -363,18 +363,18 @@ func validateBatch(batch membership.Batch) ([]membership.Row, int64, error) {
 			return nil, 0, errors.New("scope id must not be blank")
 		}
 		switch row.State {
-		case membership.StateSelected, membership.StateArchivedExcluded, membership.StateRuleExcluded, membership.StateNotListed:
+		case repomembership.StateSelected, repomembership.StateArchivedExcluded, repomembership.StateRuleExcluded, repomembership.StateNotListed:
 		default:
 			return nil, 0, fmt.Errorf("scope %s has unknown state %q", row.ScopeID, row.State)
 		}
-		if batch.Selector.Kind == membership.KindExplicit && row.State != membership.StateSelected {
+		if batch.Selector.Kind == repomembership.KindExplicit && row.State != repomembership.StateSelected {
 			return nil, 0, fmt.Errorf("explicit selector row for scope %s has state %q; explicit selectors write only selected rows", row.ScopeID, row.State)
 		}
 		if row.GitHubRepoID < 0 {
 			return nil, 0, fmt.Errorf("scope %s has negative GitHub repository id %d", row.ScopeID, row.GitHubRepoID)
 		}
 	}
-	slices.SortFunc(rows, func(a, b membership.Row) int { return cmp.Compare(a.ScopeID, b.ScopeID) })
+	slices.SortFunc(rows, func(a, b repomembership.Row) int { return cmp.Compare(a.ScopeID, b.ScopeID) })
 	unique := rows[:0]
 	for _, row := range rows {
 		if n := len(unique); n > 0 && unique[n-1].ScopeID == row.ScopeID {

@@ -6,6 +6,8 @@ package pythondep
 import (
 	"reflect"
 	"testing"
+
+	pymanifest "github.com/eshu-hq/eshu-sdk/parsercontract/manifest/python"
 )
 
 // TestParsePyProjectPEP621AndPoetryDependencyTables proves the PyPI manifest
@@ -242,7 +244,7 @@ dependencies = ["requests>=2.0"]
 	if got, want := manifest["raw_name"], "Acme_Core.Utils"; got != want {
 		t.Fatalf("raw_name = %#v, want %q", got, want)
 	}
-	if got, want := ExtractPyProjectPackageName([]byte(pep621Body)), "acme-core-utils"; got != want {
+	if got, want := pymanifest.ExtractPyProjectPackageName([]byte(pep621Body)), "acme-core-utils"; got != want {
 		t.Fatalf("ExtractPyProjectPackageName(pep621) = %q, want %q", got, want)
 	}
 
@@ -265,10 +267,10 @@ python = "^3.11"
 	if got, want := poetryManifest["name"], "acme-data-sdk"; got != want {
 		t.Fatalf("poetry name = %#v, want %q", got, want)
 	}
-	if got, want := ExtractPyProjectPackageName([]byte(poetryBody)), "acme-data-sdk"; got != want {
+	if got, want := pymanifest.ExtractPyProjectPackageName([]byte(poetryBody)), "acme-data-sdk"; got != want {
 		t.Fatalf("ExtractPyProjectPackageName(poetry) = %q, want %q", got, want)
 	}
-	if got, want := NormalizePEP503Name("  My_Pkg..Name---V2  "), "my-pkg-name-v2"; got != want {
+	if got, want := pymanifest.NormalizePEP503Name("  My_Pkg..Name---V2  "), "my-pkg-name-v2"; got != want {
 		t.Fatalf("NormalizePEP503Name() = %q, want %q", got, want)
 	}
 }

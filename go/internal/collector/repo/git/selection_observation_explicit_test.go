@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 )
 
@@ -76,12 +76,12 @@ func TestNativeRepositorySelectorObservesExplicitRepositoriesPerOwnerOnShardZero
 	if len(observer.requests) != 2 {
 		t.Fatalf("explicit observations = %d, want one per owner (acme, other)", len(observer.requests))
 	}
-	principal := membership.TokenPrincipal(explicitObservationToken)
-	wantSelectors := []membership.Selector{
-		membership.NewExplicitSelector("explicit", "acme", []membership.Rule{
+	principal := repomembership.TokenPrincipal(explicitObservationToken)
+	wantSelectors := []repomembership.Selector{
+		repomembership.NewExplicitSelector("explicit", "acme", []repomembership.Rule{
 			{Kind: "exact", Value: "acme/api"}, {Kind: "exact", Value: "acme/web"}, {Kind: "exact", Value: "tools"},
 		}, principal),
-		membership.NewExplicitSelector("explicit", "other", []membership.Rule{{Kind: "exact", Value: "Other/Svc"}}, principal),
+		repomembership.NewExplicitSelector("explicit", "other", []repomembership.Rule{{Kind: "exact", Value: "Other/Svc"}}, principal),
 	}
 	wantSlugs := [][]string{{"acme/api", "acme/tools", "acme/web"}, {"other/svc"}}
 	for i, request := range observer.requests {
@@ -96,7 +96,7 @@ func TestNativeRepositorySelectorObservesExplicitRepositoriesPerOwnerOnShardZero
 		}
 		var slugs []string
 		for _, listed := range request.Listing.Repositories {
-			if listed.State != membership.StateSelected {
+			if listed.State != repomembership.StateSelected {
 				t.Fatalf("request %d lists %s as %q, want only selected", i, listed.Slug, listed.State)
 			}
 			slugs = append(slugs, listed.Slug)
@@ -165,37 +165,37 @@ func TestFilesystemModeNeverObservesSelection(t *testing.T) {
 	}
 }
 
-// ownerKnownStore is a membership.Store that returns each owner's known
+// ownerKnownStore is a repomembership.Store that returns each owner's known
 // scopes and records every host argument and batch it sees.
 type ownerKnownStore struct {
-	known   map[string][]membership.KnownScope
+	known   map[string][]repomembership.KnownScope
 	hosts   []string
-	batches []membership.Batch
+	batches []repomembership.Batch
 }
 
-func (s *ownerKnownStore) KnownScopes(_ context.Context, partition membership.Partition) ([]membership.KnownScope, error) {
+func (s *ownerKnownStore) KnownScopes(_ context.Context, partition repomembership.Partition) ([]repomembership.KnownScope, error) {
 	s.hosts = append(s.hosts, partition.Host)
 	return s.known[partition.Owner], nil
 }
 
-func (s *ownerKnownStore) Observations(context.Context, string) ([]membership.Observation, error) {
+func (s *ownerKnownStore) Observations(context.Context, string) ([]repomembership.Observation, error) {
 	return nil, nil
 }
 
-func (s *ownerKnownStore) UpsertObservations(_ context.Context, batch membership.Batch) error {
+func (s *ownerKnownStore) UpsertObservations(_ context.Context, batch repomembership.Batch) error {
 	s.batches = append(s.batches, batch)
 	return nil
 }
 
-func (*ownerKnownStore) DeleteExpiredObservations(context.Context, time.Time, time.Duration) (membership.SweepCounts, error) {
-	return membership.SweepCounts{}, nil
+func (*ownerKnownStore) DeleteExpiredObservations(context.Context, time.Time, time.Duration) (repomembership.SweepCounts, error) {
+	return repomembership.SweepCounts{}, nil
 }
 
-func (*ownerKnownStore) UpsertSelectorCycle(context.Context, membership.Selector, time.Time, time.Duration) error {
+func (*ownerKnownStore) UpsertSelectorCycle(context.Context, repomembership.Selector, time.Time, time.Duration) error {
 	return nil
 }
 
-func (*ownerKnownStore) UpsertClassifications(context.Context, string, []membership.ClassificationRow, time.Time) error {
+func (*ownerKnownStore) UpsertClassifications(context.Context, string, []repomembership.ClassificationRow, time.Time) error {
 	return nil
 }
 
@@ -205,13 +205,13 @@ func (*ownerKnownStore) UpsertClassifications(context.Context, string, []members
 func TestExplicitSelectionWritesSelectedRowsOnlyForScopedRepositories(t *testing.T) {
 	t.Parallel()
 
-	store := &ownerKnownStore{known: map[string][]membership.KnownScope{}}
-	selector := explicitObservationSelector(t, 1, 0, membership.Observer{Store: store})
+	store := &ownerKnownStore{known: map[string][]repomembership.KnownScope{}}
+	selector := explicitObservationSelector(t, 1, 0, repomembership.Observer{Store: store})
 	scoped := map[string]string{}
 	for _, repoID := range []string{"acme/api", "tools", "Other/Svc", "acme/legacy"} {
 		scopeID, slug := syncWrittenScope(t, selector.Config, repoID)
 		owner, _, _ := strings.Cut(slug, "/")
-		store.known[owner] = append(store.known[owner], membership.KnownScope{ScopeID: scopeID, Slug: slug})
+		store.known[owner] = append(store.known[owner], repomembership.KnownScope{ScopeID: scopeID, Slug: slug})
 		scoped[repoID] = scopeID
 	}
 	if _, err := selector.SelectRepositories(context.Background()); err != nil {
@@ -219,11 +219,11 @@ func TestExplicitSelectionWritesSelectedRowsOnlyForScopedRepositories(t *testing
 	}
 	var written []string
 	for _, batch := range store.batches {
-		if batch.Selector.Kind != membership.KindExplicit {
+		if batch.Selector.Kind != repomembership.KindExplicit {
 			t.Fatalf("batch selector kind = %q, want explicit", batch.Selector.Kind)
 		}
 		for _, row := range batch.Rows {
-			if row.State != membership.StateSelected {
+			if row.State != repomembership.StateSelected {
 				t.Fatalf("explicit row %s state = %q, want only selected", row.ScopeID, row.State)
 			}
 			written = append(written, row.ScopeID)
@@ -248,7 +248,7 @@ func TestExplicitSelectionWritesSelectedRowsOnlyForScopedRepositories(t *testing
 func TestExplicitSelectionStoreErrorDoesNotFailTheCycle(t *testing.T) {
 	t.Parallel()
 
-	selector := explicitObservationSelector(t, 1, 0, membership.Observer{Store: failingSelectionStore{}})
+	selector := explicitObservationSelector(t, 1, 0, repomembership.Observer{Store: failingSelectionStore{}})
 	var synced []string
 	selector.SyncGit = func(_ context.Context, _ RepoSyncConfig, repositoryIDs []string) (GitSyncSelection, error) {
 		synced = slices.Clone(repositoryIDs)

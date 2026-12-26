@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
 )
 
@@ -56,7 +56,7 @@ import (
 func TestObservationStoreSweepLive(t *testing.T) {
 	ctx, sqlDB, store := openLiveStore(t)
 	now := time.Date(2026, 10, 8, 6, 0, 0, 0, time.UTC)
-	grace := membership.ExpiredObservationGrace
+	grace := repomembership.ExpiredObservationGrace
 	const window = 3600
 	expired := now.Add(-time.Duration(window)*time.Second - grace)
 
@@ -107,19 +107,19 @@ func TestObservationStoreSweepLive(t *testing.T) {
 // would trip on every cycle.
 func assertNotListedHistoryKeepsGuardClear(ctx context.Context, t *testing.T, sqlDB *sql.DB, store membershipstore.ObservationStore, now time.Time, grace time.Duration, expired time.Time) {
 	t.Helper()
-	selector := membership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, membership.GitHubAppPrincipal("9", "10"))
+	selector := repomembership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, repomembership.GitHubAppPrincipal("9", "10"))
 	if err := store.UpsertSelectorCycle(ctx, selector, now, time.Hour); err != nil {
 		t.Fatalf("UpsertSelectorCycle() error = %v", err)
 	}
-	known := make([]membership.KnownScope, 30)
-	listing := membership.Listing{Complete: true}
+	known := make([]repomembership.KnownScope, 30)
+	listing := repomembership.Listing{Complete: true}
 	for i := range known {
-		known[i] = membership.KnownScope{ScopeID: fmt.Sprintf("scope:guard-%02d", i), Slug: fmt.Sprintf("acme/guard-%02d", i)}
-		state := membership.StateNotListed
+		known[i] = repomembership.KnownScope{ScopeID: fmt.Sprintf("scope:guard-%02d", i), Slug: fmt.Sprintf("acme/guard-%02d", i)}
+		state := repomembership.StateNotListed
 		if i >= 20 {
-			state = membership.StateSelected
-			listing.Repositories = append(listing.Repositories, membership.ListedRepository{
-				ScopeID: known[i].ScopeID, Slug: known[i].Slug, GitHubID: int64(500 + i), State: membership.StateSelected,
+			state = repomembership.StateSelected
+			listing.Repositories = append(listing.Repositories, repomembership.ListedRepository{
+				ScopeID: known[i].ScopeID, Slug: known[i].Slug, GitHubID: int64(500 + i), State: repomembership.StateSelected,
 			})
 		}
 		if _, err := sqlDB.ExecContext(ctx, `
@@ -129,17 +129,17 @@ VALUES ($1, $2, 'github_org', 'acme', $3, $4, 5, $4, 3600)`, known[i].ScopeID, s
 			t.Fatalf("seed %s: %v", known[i].ScopeID, err)
 		}
 	}
-	if counts, err := store.DeleteExpiredObservations(ctx, now, grace); err != nil || counts != (membership.SweepCounts{Deleted: 10}) {
+	if counts, err := store.DeleteExpiredObservations(ctx, now, grace); err != nil || counts != (repomembership.SweepCounts{Deleted: 10}) {
 		t.Fatalf("sweep = (%+v, %v), want (10 deleted, 0 reclaimed, nil): only the expired selected rows", counts, err)
 	}
 	prior := readByScope(ctx, t, store, selector.ID)
 	if len(prior) != 20 {
 		t.Fatalf("rows left = %d, want the 20 expired not_listed rows kept", len(prior))
 	}
-	result := membership.Evaluate(membership.Input{
+	result := repomembership.Evaluate(repomembership.Input{
 		Selector: selector, Now: now, LivenessWindow: time.Hour, Listing: listing, Known: known, Prior: slices.Collect(maps.Values(prior)),
 	})
-	if result.Outcome != membership.OutcomeEvaluated {
+	if result.Outcome != repomembership.OutcomeEvaluated {
 		t.Fatalf("outcome = %q with %d newly unlisted (threshold %d), want evaluated", result.Outcome, result.Counts.NewlyUnlisted, result.GuardThreshold)
 	}
 }
@@ -153,10 +153,10 @@ VALUES ($1, $2, 'github_org', 'acme', $3, $4, 5, $4, 3600)`, known[i].ScopeID, s
 // expiry it mirrors.
 func assertAbandonedNotListedRowsAreReclaimed(ctx context.Context, t *testing.T, sqlDB *sql.DB, store membershipstore.ObservationStore, now time.Time, grace time.Duration, expired time.Time) {
 	t.Helper()
-	stale := membership.NewGitHubOrgSelector("githubOrg", "stale", nil, false, membership.GitHubAppPrincipal("1", "2"))
-	live := membership.NewGitHubOrgSelector("githubOrg", "live", nil, false, membership.GitHubAppPrincipal("3", "4"))
-	boundary := membership.NewGitHubOrgSelector("githubOrg", "edge", nil, false, membership.GitHubAppPrincipal("5", "6"))
-	seedNotListed := func(selector membership.Selector, owner string, count int) {
+	stale := repomembership.NewGitHubOrgSelector("githubOrg", "stale", nil, false, repomembership.GitHubAppPrincipal("1", "2"))
+	live := repomembership.NewGitHubOrgSelector("githubOrg", "live", nil, false, repomembership.GitHubAppPrincipal("3", "4"))
+	boundary := repomembership.NewGitHubOrgSelector("githubOrg", "edge", nil, false, repomembership.GitHubAppPrincipal("5", "6"))
+	seedNotListed := func(selector repomembership.Selector, owner string, count int) {
 		t.Helper()
 		if _, err := sqlDB.ExecContext(ctx, `
 INSERT INTO repository_selection_observations (scope_id, selector_id, selector_kind, selector_owner, state,
@@ -178,7 +178,7 @@ FROM generate_series(1, 3) AS g`, expired.Add(-time.Hour)); err != nil {
 	}
 	// expired is now - window - grace, so a marker at expired is exactly at
 	// the reclaim boundary; an hour earlier is past it.
-	for selector, at := range map[membership.Selector]time.Time{
+	for selector, at := range map[repomembership.Selector]time.Time{
 		stale:    expired.Add(-time.Hour),
 		live:     now,
 		boundary: expired,
@@ -195,7 +195,7 @@ FROM generate_series(1, 3) AS g`, expired.Add(-time.Hour)); err != nil {
 	if err != nil {
 		t.Fatalf("DeleteExpiredObservations() error = %v", err)
 	}
-	if want := (membership.SweepCounts{Deleted: 9, NotListedReclaimed: 9}); counts != want {
+	if want := (repomembership.SweepCounts{Deleted: 9, NotListedReclaimed: 9}); counts != want {
 		t.Fatalf("counts = %+v, want %+v: the stale and markerless selectors' rows", counts, want)
 	}
 	remaining := countBySelector(ctx, t, sqlDB)
@@ -220,21 +220,21 @@ func assertReclaimedSelectorReviveThreshold(ctx context.Context, t *testing.T, s
 		appID    string
 		install  string
 		missing  int
-		want     membership.Outcome
+		want     repomembership.Outcome
 		wantPend int
 	}{
-		{owner: "revsmall", appID: "11", install: "12", missing: 5, want: membership.OutcomeEvaluated, wantPend: 5},
-		{owner: "revbig", appID: "13", install: "14", missing: 20, want: membership.OutcomeGuardTripped, wantPend: 0},
+		{owner: "revsmall", appID: "11", install: "12", missing: 5, want: repomembership.OutcomeEvaluated, wantPend: 5},
+		{owner: "revbig", appID: "13", install: "14", missing: 20, want: repomembership.OutcomeGuardTripped, wantPend: 0},
 	}
 	for _, tc := range cases {
-		selector := membership.NewGitHubOrgSelector("githubOrg", tc.owner, nil, false, membership.GitHubAppPrincipal(tc.appID, tc.install))
-		known := make([]membership.KnownScope, 30)
-		listing := membership.Listing{Complete: true}
+		selector := repomembership.NewGitHubOrgSelector("githubOrg", tc.owner, nil, false, repomembership.GitHubAppPrincipal(tc.appID, tc.install))
+		known := make([]repomembership.KnownScope, 30)
+		listing := repomembership.Listing{Complete: true}
 		for i := range known {
-			known[i] = membership.KnownScope{ScopeID: fmt.Sprintf("scope:%s-%02d", tc.owner, i), Slug: fmt.Sprintf("%s/repo-%02d", tc.owner, i)}
+			known[i] = repomembership.KnownScope{ScopeID: fmt.Sprintf("scope:%s-%02d", tc.owner, i), Slug: fmt.Sprintf("%s/repo-%02d", tc.owner, i)}
 			if i >= tc.missing {
-				listing.Repositories = append(listing.Repositories, membership.ListedRepository{
-					ScopeID: known[i].ScopeID, Slug: known[i].Slug, GitHubID: int64(900 + i), State: membership.StateSelected,
+				listing.Repositories = append(listing.Repositories, repomembership.ListedRepository{
+					ScopeID: known[i].ScopeID, Slug: known[i].Slug, GitHubID: int64(900 + i), State: repomembership.StateSelected,
 				})
 				continue
 			}
@@ -251,38 +251,38 @@ VALUES ($1, $2, 'github_org', $3, 'not_listed', $4, 5, $4, 3600)`, known[i].Scop
 		if err != nil {
 			t.Fatalf("%s: DeleteExpiredObservations() error = %v", tc.owner, err)
 		}
-		if want := (membership.SweepCounts{Deleted: int64(tc.missing), NotListedReclaimed: int64(tc.missing)}); counts != want {
+		if want := (repomembership.SweepCounts{Deleted: int64(tc.missing), NotListedReclaimed: int64(tc.missing)}); counts != want {
 			t.Fatalf("%s: sweep counts = %+v, want %+v: only its reclaimed not_listed rows", tc.owner, counts, want)
 		}
 		prior := readByScope(ctx, t, store, selector.ID)
 		if len(prior) != 0 {
 			t.Fatalf("%s: rows left after reclaim = %d, want 0", tc.owner, len(prior))
 		}
-		result := membership.Evaluate(membership.Input{
+		result := repomembership.Evaluate(repomembership.Input{
 			Selector: selector, Now: now, LivenessWindow: time.Hour, Listing: listing, Known: known, Prior: slices.Collect(maps.Values(prior)),
 		})
 		if result.Outcome != tc.want || result.Counts.NewlyUnlisted != tc.missing || result.GuardThreshold != 10 {
 			t.Fatalf("%s: revive outcome = %q newly unlisted %d threshold %d, want %q %d 10", tc.owner, result.Outcome, result.Counts.NewlyUnlisted, result.GuardThreshold, tc.want, tc.missing)
 		}
-		if tc.want == membership.OutcomeGuardTripped && (len(result.Batch.Rows) != 0 || len(result.Projected) != 0) {
+		if tc.want == repomembership.OutcomeGuardTripped && (len(result.Batch.Rows) != 0 || len(result.Projected) != 0) {
 			t.Fatalf("%s: guard-tripped revive wrote %d rows, want none", tc.owner, len(result.Batch.Rows))
 		}
-		if tc.want == membership.OutcomeEvaluated && (result.Scopes.NotListedPending != tc.wantPend || result.Scopes.NotListed != 0) {
+		if tc.want == repomembership.OutcomeEvaluated && (result.Scopes.NotListedPending != tc.wantPend || result.Scopes.NotListed != 0) {
 			t.Fatalf("%s: revive scopes = %+v, want %d pending and none confirmed", tc.owner, result.Scopes, tc.wantPend)
 		}
-		if tc.want == membership.OutcomeGuardTripped {
+		if tc.want == repomembership.OutcomeGuardTripped {
 			// The trip holds only until the drift shrinks: relisting all
 			// but five of the missing scopes lets the same selector
 			// evaluate again, re-confirming the five from pending.
 			shrunk := listing
 			shrunk.Repositories = slices.Clone(listing.Repositories)
 			for _, scope := range known[5:tc.missing] {
-				shrunk.Repositories = append(shrunk.Repositories, membership.ListedRepository{ScopeID: scope.ScopeID, Slug: scope.Slug, GitHubID: 999, State: membership.StateSelected})
+				shrunk.Repositories = append(shrunk.Repositories, repomembership.ListedRepository{ScopeID: scope.ScopeID, Slug: scope.Slug, GitHubID: 999, State: repomembership.StateSelected})
 			}
-			again := membership.Evaluate(membership.Input{
+			again := repomembership.Evaluate(repomembership.Input{
 				Selector: selector, Now: now, LivenessWindow: time.Hour, Listing: shrunk, Known: known, Prior: slices.Collect(maps.Values(prior)),
 			})
-			if again.Outcome != membership.OutcomeEvaluated || again.Counts.NewlyUnlisted != 5 || again.Scopes.NotListedPending != 5 || again.Scopes.NotListed != 0 {
+			if again.Outcome != repomembership.OutcomeEvaluated || again.Counts.NewlyUnlisted != 5 || again.Scopes.NotListedPending != 5 || again.Scopes.NotListed != 0 {
 				t.Fatalf("%s: shrunk-drift revive = %q newly %d scopes %+v, want evaluated with 5 newly and 5 pending", tc.owner, again.Outcome, again.Counts.NewlyUnlisted, again.Scopes)
 			}
 		}
@@ -297,7 +297,7 @@ func assertConcurrentSweepsDeleteEachRowOnce(ctx context.Context, t *testing.T, 
 	seedObservations(ctx, t, sqlDB, "sel:contended", 3000, expired.Add(-time.Hour), 3600)
 	start := make(chan struct{})
 	var wg sync.WaitGroup
-	deleted := make([]membership.SweepCounts, 4)
+	deleted := make([]repomembership.SweepCounts, 4)
 	errs := make([]error, 4)
 	for i := range 4 {
 		wg.Add(1)
@@ -359,7 +359,7 @@ func assertLockedRowIsSkippedThenKept(ctx context.Context, t *testing.T, sqlDB *
 // checks the evaluation's row exists.
 func assertRacingEvaluationIsNotLost(ctx context.Context, t *testing.T, sqlDB *sql.DB, store membershipstore.ObservationStore, now, expired time.Time) {
 	t.Helper()
-	selector := membership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, membership.GitHubAppPrincipal("7", "8"))
+	selector := repomembership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, repomembership.GitHubAppPrincipal("7", "8"))
 	scopeID := "scope:race-00000"
 	if _, err := sqlDB.ExecContext(ctx, `
 INSERT INTO repository_selection_observations (scope_id, selector_id, selector_kind, selector_owner, state,
@@ -377,9 +377,9 @@ VALUES ($1, $2, 'github_org', 'acme', 'not_listed', $3, 5, $3, 3600)`, scopeID, 
 	}
 	done := make(chan error, 1)
 	go func() {
-		done <- store.UpsertObservations(ctx, membership.Batch{
+		done <- store.UpsertObservations(ctx, repomembership.Batch{
 			Selector: selector, EvaluatedAt: now, LivenessWindow: time.Hour,
-			Rows: []membership.Row{{ScopeID: scopeID, State: membership.StateSelected}},
+			Rows: []repomembership.Row{{ScopeID: scopeID, State: repomembership.StateSelected}},
 		})
 	}()
 	waitForLockWait(ctx, t, sqlDB)
@@ -390,7 +390,7 @@ VALUES ($1, $2, 'github_org', 'acme', 'not_listed', $3, 5, $3, 3600)`, scopeID, 
 		t.Fatalf("racing UpsertObservations() error = %v", err)
 	}
 	got := readByScope(ctx, t, store, selector.ID)[scopeID]
-	if got.State != membership.StateSelected || !got.EvaluatedAt.Equal(now) || got.StateCycleCount != 1 {
+	if got.State != repomembership.StateSelected || !got.EvaluatedAt.Equal(now) || got.StateCycleCount != 1 {
 		t.Fatalf("racing evaluation row = %+v, want a fresh selected row at %v", got, now)
 	}
 }

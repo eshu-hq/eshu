@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/scope/selection"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
@@ -44,10 +44,10 @@ func TestLiveFilterParityLive(t *testing.T) {
 	}
 	var want []string
 	for i, tc := range cases {
-		selector := membership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, membership.GitHubAppPrincipal("1", fmt.Sprint(i)))
-		batch := membership.Batch{
+		selector := repomembership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, repomembership.GitHubAppPrincipal("1", fmt.Sprint(i)))
+		batch := repomembership.Batch{
 			Selector: selector, EvaluatedAt: now.Add(-tc.age), LivenessWindow: tc.window,
-			Rows: []membership.Row{{ScopeID: scopeID, State: membership.StateNotListed}},
+			Rows: []repomembership.Row{{ScopeID: scopeID, State: repomembership.StateNotListed}},
 		}
 		if err := store.UpsertObservations(ctx, batch); err != nil {
 			t.Fatalf("case %d UpsertObservations() error = %v", i, err)

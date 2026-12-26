@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 )
 
 var fingerprintMetadataKeys = []string{

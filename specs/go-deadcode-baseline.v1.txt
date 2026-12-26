@@ -194,7 +194,7 @@ internal/collector/repo/git/epoch/repin.go:49:6: unreachable func: Drift
 internal/collector/repo/git/epoch/repin.go:83:6: unreachable func: outputMovedOnUnchangedInput
 internal/collector/repo/git/epoch/repin.go:96:6: unreachable func: advance
 internal/collector/repo/git/fact_builder.go:41:6: unreachable func: buildStreamingGeneration
-internal/collector/repo/git/membership/classify.go:163:6: unreachable func: validUpstreamClassification
+internal/repomembership/classify.go:163:6: unreachable func: validUpstreamClassification
 internal/collector/repo/git/parser_fact_export.go:41:6: unreachable func: ParserFileFactEnvelope
 internal/collector/repo/git/preparse/decision.go:75:6: unreachable func: Outcomes
 internal/collector/repo/git/selection_copy_open_unix.go:112:33: unreachable func: managedCopySourceRoot.pinnedDirectoryCount
@@ -913,11 +913,7 @@ internal/parser/shared/read_cap.go:50:6: unreachable func: SetSourceReadCapForTe
 internal/parser/shared/shared.go:249:6: unreachable func: sourceCacheEntryForTest
 internal/parser/shared/shared.go:259:6: unreachable func: SetReadSourceHookForTest
 internal/parser/shared/shared.go:291:6: unreachable func: SetWalkNamedHookForTest
-internal/parser/shared/toml/nesting/check.go:70:6: unreachable func: Check
-internal/parser/shared/toml/nesting/check.go:77:6: unreachable func: scan
 internal/parser/sql/segments.go:116:33: unreachable func: sqlBoundedSegmentEvent.String
-internal/parser/summary/store.go:38:17: unreachable func: Store.Version
-internal/parser/summary/store.go:47:17: unreachable func: Store.Summary
 internal/parser/yaml/ansible/extract.go:119:6: unreachable func: decodeYAMLNodesPreservingJinja
 internal/parser/yaml/ansible/extract.go:27:6: unreachable func: Extract
 internal/payloadusage/decodeseam.go:107:6: unreachable func: ParseDecodeSeamsGlob

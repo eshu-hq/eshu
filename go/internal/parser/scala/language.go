@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
@@ -34,8 +35,8 @@ func Parse(path string, isDependency bool, options shared.Options, parser *tree_
 	// Fingerprint state for the #6833 code-divergence report (exact-only
 	// tier): error graphs are excluded per the #6834 verdict, and per-file
 	// outcomes accumulate for collector-side telemetry via
-	// payload[fingerprint.StatsKey].
-	fpStats := &fingerprint.Stats{}
+	// payload[fpcontract.StatsKey].
+	fpStats := &fpcontract.Stats{}
 	fpHasError := root.HasError()
 	scope := options.NormalizedVariableScope()
 	traitMethods, typeTraits := scalaCollectTypeContracts(root, source)
@@ -101,7 +102,7 @@ func Parse(path string, isDependency bool, options shared.Options, parser *tree_
 		shared.SortNamedBucket(payload, bucket)
 	}
 	payload["framework_semantics"] = buildScalaFrameworkSemantics(payloadMapSlice(payload["imports"]), http4sRoutes)
-	payload[fingerprint.StatsKey] = fpStats.Map()
+	payload[fpcontract.StatsKey] = fpStats.Map()
 
 	return payload, nil
 }
@@ -269,7 +270,7 @@ func appendFunctionWithContext(
 	traitMethods map[string]map[string]struct{},
 	typeTraits map[string]map[string]struct{},
 	fpHasError bool,
-	fpStats *fingerprint.Stats,
+	fpStats *fpcontract.Stats,
 	contextKinds ...string,
 ) {
 	nameNode := node.ChildByFieldName("name")

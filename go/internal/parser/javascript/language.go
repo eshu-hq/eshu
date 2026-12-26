@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/javascript/deadcode"
 	"github.com/eshu-hq/eshu/go/internal/parser/javascript/project"
@@ -48,7 +49,7 @@ func Parse(
 
 	if len(source) > jsParseByteCap {
 		recordJSBoundedFile(payload, path, len(source))
-		payload[fingerprint.StatsKey] = (&fingerprint.Stats{}).Map()
+		payload[fpcontract.StatsKey] = (&fpcontract.Stats{}).Map()
 		return payload, nil
 	}
 
@@ -66,8 +67,8 @@ func Parse(
 	root := tree.RootNode()
 	// Fingerprint state for the #6833 code-divergence report: error graphs
 	// are excluded per the #6834 verdict, and per-file outcomes accumulate
-	// for collector-side telemetry via payload[fingerprint.StatsKey].
-	fpStats := &fingerprint.Stats{}
+	// for collector-side telemetry via payload[fpcontract.StatsKey].
+	fpStats := &fpcontract.Stats{}
 	fpHasError := root.HasError()
 	parents := syntax.BuildParentLookup(root)
 	sourceText := string(source)
@@ -384,7 +385,7 @@ func Parse(
 	syntax.AppendTypeReferenceCalls(payload, root, source, outputLanguage)
 	annotateTypeScriptDeclarationMerges(payload, outputLanguage)
 	sortNamedBucket(payload, "functions")
-	payload[fingerprint.StatsKey] = fpStats.Map()
+	payload[fpcontract.StatsKey] = fpStats.Map()
 	sortNamedBucket(payload, "classes")
 	sortNamedBucket(payload, "variables")
 	sortNamedBucket(payload, "modules")
@@ -433,7 +434,7 @@ func appendFunctionDeclaration(
 	options shared.Options,
 	deadCodeRoots deadcode.Evidence,
 	fpHasError bool,
-	fpStats *fingerprint.Stats,
+	fpStats *fpcontract.Stats,
 ) map[string]any {
 	name := syntax.FunctionName(nameNode, source)
 	if strings.TrimSpace(name) == "" {
@@ -492,7 +493,7 @@ func appendFunctionDeclaration(
 	if declarationNode != nil {
 		fingerprint.Attach(lang, fpHasError, declarationNode.ChildByFieldName("body"), source, item, fpStats)
 	} else {
-		fpStats.Record(fingerprint.ReasonNoBody, 0)
+		fpStats.Record(fpcontract.ReasonNoBody, 0)
 	}
 	appendBucket(payload, "functions", item)
 	return item

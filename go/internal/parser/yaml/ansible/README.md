@@ -19,8 +19,7 @@ payload bucket assembly.
 
 - `Result` — extracted variables, private digest-bound runtime evidence, and handled flag.
 - `IsVaultFile` — reports whether raw bytes start with an `$ANSIBLE_VAULT;` header.
-- `IsAnsiblePath` — reports whether a file path matches standard Ansible directory conventions.
-- `IsExcludedYAMLPath` — reports whether a file path matches non-Ansible YAML conventions (Helm, Kustomize, Compose, CI, Pubspec, Stack).
+- `IsAnsiblePath` — reports whether a file path matches standard Ansible directory conventions (delegating non-Ansible path exclusion to `parsercontract/pathrule.IsExcludedYAMLPath`).
 - `Extract` — parses one candidate YAML file and returns Ansible variables and runtime evidence when applicable.
 - `ExtractVault` — returns the whole-file `$ANSIBLE_VAULT;` metadata-only secret reference result without decoding ciphertext.
 - `ExtractFromNodes` — classifies and extracts Ansible artifacts from already-decoded `*yaml.Node` roots without re-decoding YAML.

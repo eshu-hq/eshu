@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
 )
@@ -21,10 +21,10 @@ func TestObservationStoreUpsertClassificationsBindsOneSortedStatement(t *testing
 	err := membershipstore.NewObservationStore(database).UpsertClassifications(
 		context.Background(),
 		testSelector.ID,
-		[]membership.ClassificationRow{
-			{ScopeID: "git-repository-scope:c", Classification: membership.UpstreamTransferred, SuccessorSlug: "archive/c"},
-			{ScopeID: "git-repository-scope:a", Classification: membership.UpstreamRenamed, SuccessorSlug: "acme/a-v2"},
-			{ScopeID: "git-repository-scope:b", Classification: membership.UpstreamNotFoundOrInaccessible},
+		[]repomembership.ClassificationRow{
+			{ScopeID: "git-repository-scope:c", Classification: repomembership.UpstreamTransferred, SuccessorSlug: "archive/c"},
+			{ScopeID: "git-repository-scope:a", Classification: repomembership.UpstreamRenamed, SuccessorSlug: "acme/a-v2"},
+			{ScopeID: "git-repository-scope:b", Classification: repomembership.UpstreamNotFoundOrInaccessible},
 		},
 		evaluatedAt,
 	)
@@ -71,12 +71,12 @@ func TestObservationStoreUpsertClassificationsRejectsBadRows(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		id   string
-		rows []membership.ClassificationRow
+		rows []repomembership.ClassificationRow
 	}{
-		{name: "blank selector", id: " ", rows: []membership.ClassificationRow{{ScopeID: "s", Classification: membership.UpstreamRenamed}}},
-		{name: "blank scope", id: testSelector.ID, rows: []membership.ClassificationRow{{ScopeID: " ", Classification: membership.UpstreamRenamed}}},
-		{name: "deleted is never stored", id: testSelector.ID, rows: []membership.ClassificationRow{{ScopeID: "s", Classification: "deleted"}}},
-		{name: "empty is never stored", id: testSelector.ID, rows: []membership.ClassificationRow{{ScopeID: "s"}}},
+		{name: "blank selector", id: " ", rows: []repomembership.ClassificationRow{{ScopeID: "s", Classification: repomembership.UpstreamRenamed}}},
+		{name: "blank scope", id: testSelector.ID, rows: []repomembership.ClassificationRow{{ScopeID: " ", Classification: repomembership.UpstreamRenamed}}},
+		{name: "deleted is never stored", id: testSelector.ID, rows: []repomembership.ClassificationRow{{ScopeID: "s", Classification: "deleted"}}},
+		{name: "empty is never stored", id: testSelector.ID, rows: []repomembership.ClassificationRow{{ScopeID: "s"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -86,7 +86,7 @@ func TestObservationStoreUpsertClassificationsRejectsBadRows(t *testing.T) {
 		})
 	}
 	if err := store.UpsertClassifications(context.Background(), testSelector.ID,
-		[]membership.ClassificationRow{{ScopeID: "s", Classification: membership.UpstreamRenamed}}, evaluatedAt); err != nil {
+		[]repomembership.ClassificationRow{{ScopeID: "s", Classification: repomembership.UpstreamRenamed}}, evaluatedAt); err != nil {
 		t.Fatalf("UpsertClassifications() error = %v", err)
 	}
 }
@@ -105,7 +105,7 @@ func TestObservationStoreUpsertClassificationsEmptyWritesNothing(t *testing.T) {
 	}
 	if err := membershipstore.NewObservationStore(nil).UpsertClassifications(
 		context.Background(), testSelector.ID,
-		[]membership.ClassificationRow{{ScopeID: "s", Classification: membership.UpstreamRenamed}}, evaluatedAt,
+		[]repomembership.ClassificationRow{{ScopeID: "s", Classification: repomembership.UpstreamRenamed}}, evaluatedAt,
 	); err == nil {
 		t.Fatal("UpsertClassifications(nil store) error = nil, want an error")
 	}

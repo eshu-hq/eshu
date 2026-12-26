@@ -6,6 +6,7 @@ package ruby
 import (
 	"strings"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
@@ -50,7 +51,7 @@ type rubySyntax struct {
 	// fpStats accumulates the #6833 code-divergence fingerprint outcomes
 	// (exact-only tier) for collector-side telemetry. Nodes are live
 	// throughout the syntax walk.
-	fpStats *fingerprint.Stats
+	fpStats *fpcontract.Stats
 }
 
 // rubyClassRegistry is the same-file, top-down transitive superclass view
@@ -95,7 +96,7 @@ func rubyBuildSyntax(source []byte, tree *tree_sitter.Tree, options shared.Optio
 	syntax := &rubySyntax{
 		source:    source,
 		lines:     strings.Split(string(source), "\n"),
-		fpStats:   &fingerprint.Stats{},
+		fpStats:   &fpcontract.Stats{},
 		seenCalls: make(map[string]struct{}),
 		classRegistry: rubyClassRegistry{
 			superclass: make(map[string]string),

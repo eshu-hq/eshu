@@ -31,6 +31,8 @@ import (
 	tree_sitter_ruby "github.com/tree-sitter/tree-sitter-ruby/bindings/go"
 	tree_sitter_rust "github.com/tree-sitter/tree-sitter-rust/bindings/go"
 	tree_sitter_scala "github.com/tree-sitter/tree-sitter-scala/bindings/go"
+
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 )
 
 type exactCommentCase struct {
@@ -232,7 +234,7 @@ func TestExactOnlyTiersIgnoreComments(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.lang, func(t *testing.T) {
-			fp := func(src string) Result {
+			fp := func(src string) fpcontract.Result {
 				root, bs := parseOne(t, tc.loader, src)
 				node := tc.find(t, root, bs)
 				requireCommentLeaf(t, tc.lang, node)

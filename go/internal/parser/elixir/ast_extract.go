@@ -6,6 +6,7 @@ package elixir
 import (
 	"strings"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
@@ -26,7 +27,7 @@ type elixirExtractor struct {
 	// fpStats/fpHasError carry the #6833 code-divergence fingerprint
 	// state (exact-only tier). fpHasError is set in extract from the live
 	// root; nodes stay live for the whole extract walk.
-	fpStats    *fingerprint.Stats
+	fpStats    *fpcontract.Stats
 	fpHasError bool
 }
 
@@ -60,7 +61,7 @@ func newElixirExtractor(
 		options:      options,
 		facts:        newElixirDeadCodeFacts(),
 		seenCalls:    make(map[string]struct{}),
-		fpStats:      &fingerprint.Stats{},
+		fpStats:      &fpcontract.Stats{},
 	}
 }
 

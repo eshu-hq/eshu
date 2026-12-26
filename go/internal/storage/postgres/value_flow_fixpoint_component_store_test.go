@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/interproc"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
 )
 
 func TestValueFlowFixpointComponentSchemaSQL(t *testing.T) {

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	tree_sitter_go "github.com/tree-sitter/tree-sitter-go/bindings/go"
+
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 )
 
 // shingleFixture stays above MinTokenCount: FingerprintBody emits no
@@ -44,15 +46,15 @@ func TestAttachEmitsShingleSet(t *testing.T) {
 	root, src := parseOne(t, tree_sitter_go.Language, shingleFixture)
 	body := firstFuncBody(t, root, "function_declaration")
 	item := map[string]any{}
-	stats := &Stats{}
+	stats := &fpcontract.Stats{}
 	if reason := Attach("go", false, body, src, item, stats); reason != "" {
 		t.Fatalf("Attach() reason = %q, want attached", reason)
 	}
-	enc, ok := item[KeyShingles].(string)
+	enc, ok := item[fpcontract.KeyShingles].(string)
 	if !ok || enc == "" {
-		t.Fatalf("item[%q] missing, want hex shingle set", KeyShingles)
+		t.Fatalf("item[%q] missing, want hex shingle set", fpcontract.KeyShingles)
 	}
-	set, err := DecodeShingles(enc)
+	set, err := fpcontract.DecodeShingles(enc)
 	if err != nil {
 		t.Fatalf("DecodeShingles() error = %v", err)
 	}
@@ -71,8 +73,8 @@ func TestAttachEmitsShingleSet(t *testing.T) {
 	}
 	// Determinism across attaches of the same body.
 	item2 := map[string]any{}
-	Attach("go", false, body, src, item2, &Stats{})
-	if item2[KeyShingles] != item[KeyShingles] {
+	Attach("go", false, body, src, item2, &fpcontract.Stats{})
+	if item2[fpcontract.KeyShingles] != item[fpcontract.KeyShingles] {
 		t.Fatal("shingle encoding is not deterministic")
 	}
 }
@@ -85,8 +87,8 @@ func TestAttachOmitsShinglesBelowFloor(t *testing.T) {
 	root, src := parseOne(t, tree_sitter_go.Language, "package tiny\n\nfunc one() int { return 1 }\n")
 	body := firstFuncBody(t, root, "function_declaration")
 	item := map[string]any{}
-	Attach("go", false, body, src, item, &Stats{})
-	if _, ok := item[KeyShingles]; ok {
+	Attach("go", false, body, src, item, &fpcontract.Stats{})
+	if _, ok := item[fpcontract.KeyShingles]; ok {
 		t.Fatal("sub-floor body must not carry shingles")
 	}
 }

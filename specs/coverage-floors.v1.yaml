@@ -122,7 +122,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/collector/repo/git/docs: 42
   github.com/eshu-hq/eshu/go/internal/collector/repo/git/env: 100
   github.com/eshu-hq/eshu/go/internal/collector/repo/git/epoch: 97
-  github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership: 95
   github.com/eshu-hq/eshu/go/internal/collector/repo/git/model: 24
   github.com/eshu-hq/eshu/go/internal/collector/repo/git/observability: 0
   github.com/eshu-hq/eshu/go/internal/collector/repo/git/preparse: 85
@@ -225,7 +224,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/packetdogfood: 93
   github.com/eshu-hq/eshu/go/internal/parser/c: 75
   github.com/eshu-hq/eshu/go/internal/parser/cabal: 96
-  github.com/eshu-hq/eshu/go/internal/parser/cfg: 91
   github.com/eshu-hq/eshu/go/internal/parser/cloudformation: 77
   github.com/eshu-hq/eshu/go/internal/parser/content: 81
   github.com/eshu-hq/eshu/go/internal/parser/cpp: 82
@@ -251,7 +249,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/parser/groovy: 82
   github.com/eshu-hq/eshu/go/internal/parser/haskell: 85
   github.com/eshu-hq/eshu/go/internal/parser/hcl: 81
-  github.com/eshu-hq/eshu/go/internal/parser/interproc: 90
   github.com/eshu-hq/eshu/go/internal/parser/java: 80
   github.com/eshu-hq/eshu/go/internal/parser/javascript/deadcode: 76
   github.com/eshu-hq/eshu/go/internal/parser/javascript/jsdataflow: 85
@@ -277,13 +274,9 @@ packages:
   github.com/eshu-hq/eshu/go/internal/parser/sbt: 91
   github.com/eshu-hq/eshu/go/internal/parser/scala: 87
   github.com/eshu-hq/eshu/go/internal/parser/scip: 68
-  github.com/eshu-hq/eshu/go/internal/parser/shared/toml/nesting: 97
   github.com/eshu-hq/eshu/go/internal/parser/shared: 75
   github.com/eshu-hq/eshu/go/internal/parser/sql: 88
-  github.com/eshu-hq/eshu/go/internal/parser/summary: 90
   github.com/eshu-hq/eshu/go/internal/parser/swift: 89
-  github.com/eshu-hq/eshu/go/internal/parser/taint: 87
-  github.com/eshu-hq/eshu/go/internal/parser/valueflow: 81
   github.com/eshu-hq/eshu/go/internal/parser/yaml: 86
   github.com/eshu-hq/eshu/go/internal/parser: 70
   github.com/eshu-hq/eshu/go/internal/payloadusage: 90
@@ -458,6 +451,7 @@ packages:
   github.com/eshu-hq/eshu/go/internal/replay/schemareplay: 73
   github.com/eshu-hq/eshu/go/internal/replay: 93
   github.com/eshu-hq/eshu/go/internal/replaycoverage: 91
+  github.com/eshu-hq/eshu/go/internal/repomembership: 95
   github.com/eshu-hq/eshu/go/internal/reportbundle: 89
   github.com/eshu-hq/eshu/go/internal/repositoryidentity: 65
   github.com/eshu-hq/eshu/go/internal/rubycontroller: 92

@@ -10,9 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	"github.com/hashicorp/hcl/v2/hclparse"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+
+	"github.com/eshu-hq/eshu-sdk/parsercontract/lineending"
 )
 
 // terragruntIncludeMaxDepth bounds the number of parent include hops the
@@ -157,7 +158,7 @@ func walkTerragruntIncludeChain(
 	// EOF and every remote_state block after it vanishes. The parse reports
 	// no error, so the loss is silent, and any block that does survive is
 	// stamped line_number 1.
-	source := shared.NormalizeLineEndings(raw)
+	source := lineending.NormalizeLineEndings(raw)
 	parser := hclparse.NewParser()
 	file, diags := parser.ParseHCL(source, absolute)
 	if diags.HasErrors() {

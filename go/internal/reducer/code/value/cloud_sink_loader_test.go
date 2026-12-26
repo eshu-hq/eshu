@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
 	"github.com/eshu-hq/eshu/go/internal/exposure"
-	"github.com/eshu-hq/eshu/go/internal/parser/summary"
 )
 
 // statementCloudSinkGraph answers the two cloud sink statements separately so a

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
 )
@@ -32,9 +32,9 @@ func TestBuildIngesterCollectorServiceWiresSelectionObserver(t *testing.T) {
 	}
 	requireObserver := func(name string, observer git.RepositorySelectionObserver) {
 		t.Helper()
-		wired, ok := observer.(membership.Observer)
+		wired, ok := observer.(repomembership.Observer)
 		if !ok {
-			t.Fatalf("%s SelectionObserver = %T, want membership.Observer", name, observer)
+			t.Fatalf("%s SelectionObserver = %T, want repomembership.Observer", name, observer)
 		}
 		if _, ok := wired.Store.(membershipstore.ObservationStore); !ok {
 			t.Fatalf("%s SelectionObserver.Store = %T, want membershipstore.ObservationStore", name, wired.Store)

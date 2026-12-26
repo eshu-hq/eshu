@@ -8,6 +8,8 @@ import (
 	"io"
 	"strings"
 
+	"github.com/eshu-hq/eshu-sdk/parsercontract/lineending"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 
 	yamlv3 "gopkg.in/yaml.v3"
@@ -26,11 +28,11 @@ type Result struct {
 // Ansible playbook, role, vars, inventory, or vault file.
 func Extract(path string, source []byte) Result {
 	original := source
-	normalized := shared.NormalizeLineEndings(source)
+	normalized := lineending.NormalizeLineEndings(source)
 	if IsVaultFile(normalized) {
 		return ExtractVault(path, original)
 	}
-	if IsExcludedYAMLPath(path) {
+	if pathrule.IsExcludedYAMLPath(path) {
 		return Result{}
 	}
 
@@ -65,7 +67,7 @@ func ExtractFromNodes(path string, original []byte, nodes []*yamlv3.Node) Result
 // after standard YAML decoding fails. Non-Ansible paths without Jinja markers
 // return an unhandled Result immediately without decoding.
 func ExtractFromJinjaSource(path string, normalized, original []byte) Result {
-	if IsExcludedYAMLPath(path) {
+	if pathrule.IsExcludedYAMLPath(path) {
 		return Result{}
 	}
 	hasJinja := bytes.Contains(normalized, []byte("{{")) ||

@@ -10,6 +10,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
+
+	"github.com/eshu-hq/eshu-sdk/parsercontract/lineending"
 )
 
 // pythonPublicAPIRootKinds derives public-API root-kind evidence for module
@@ -178,7 +180,7 @@ func pythonFromImportStatements(source string) []string {
 	// through shared.ReadSource, so normalize here: on a bare-CR file this
 	// Split yields one element and no `from ... import` statement is ever
 	// found (issue #6306).
-	lines := strings.Split(string(shared.NormalizeLineEndings([]byte(source))), "\n")
+	lines := strings.Split(string(lineending.NormalizeLineEndings([]byte(source))), "\n")
 	statements := make([]string, 0)
 	for i := 0; i < len(lines); i++ {
 		trimmed := strings.TrimSpace(lines[i])

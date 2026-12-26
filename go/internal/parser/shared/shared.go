@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
+
+	"github.com/eshu-hq/eshu-sdk/parsercontract/lineending"
 )
 
 // GoImportedInterfaceParamMethods maps lower-case function names, or qualified
@@ -215,7 +217,7 @@ func ReadSourceWithOriginal(path string) (normalized, original []byte, err error
 		if capBytes := SourceReadCap(); int64(len(cached)) > capBytes {
 			return nil, nil, fmt.Errorf("read source %q: %w: %d bytes, cap %d bytes", path, ErrSourceTooLarge, len(cached), capBytes)
 		}
-		return NormalizeLineEndings(cached), cached, nil
+		return lineending.NormalizeLineEndings(cached), cached, nil
 	}
 	readSourceHookMu.Lock()
 	hook := readSourceHook
@@ -227,7 +229,7 @@ func ReadSourceWithOriginal(path string) (normalized, original []byte, err error
 	if err != nil {
 		return nil, nil, fmt.Errorf("read source %q: %w", path, err)
 	}
-	return NormalizeLineEndings(body), body, nil
+	return lineending.NormalizeLineEndings(body), body, nil
 }
 
 // cachedSource returns the primed body for path, if any, under the shared

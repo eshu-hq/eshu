@@ -11,15 +11,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fake"
 	membershipstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/membership"
 )
 
 var (
-	testPrincipal = membership.GitHubAppPrincipal("1", "2")
-	testSelector  = membership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, testPrincipal)
+	testPrincipal = repomembership.GitHubAppPrincipal("1", "2")
+	testSelector  = repomembership.NewGitHubOrgSelector("githubOrg", "acme", nil, false, testPrincipal)
 	evaluatedAt   = time.Date(2026, 10, 8, 6, 0, 0, 0, time.FixedZone("EDT", -4*3600))
 	testWindow    = 48 * time.Hour
 )
@@ -31,11 +31,11 @@ func TestObservationStoreKnownScopesReadsTheOrgPartition(t *testing.T) {
 		{"git-repository-scope:a", "acme/a"},
 		{"git-repository-scope:b", "Acme/b"},
 	}}}}
-	got, err := membershipstore.NewObservationStore(database).KnownScopes(context.Background(), membership.Partition{Owner: " Acme ", Host: " GitHub.com "})
+	got, err := membershipstore.NewObservationStore(database).KnownScopes(context.Background(), repomembership.Partition{Owner: " Acme ", Host: " GitHub.com "})
 	if err != nil {
 		t.Fatalf("KnownScopes() error = %v", err)
 	}
-	want := []membership.KnownScope{
+	want := []repomembership.KnownScope{
 		{ScopeID: "git-repository-scope:a", Slug: "acme/a"},
 		{ScopeID: "git-repository-scope:b", Slug: "Acme/b"},
 	}
@@ -90,16 +90,16 @@ func TestObservationStoreObservationsMapsNullsAndUTC(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Observations() error = %v", err)
 	}
-	want := []membership.Observation{
+	want := []repomembership.Observation{
 		{
-			ScopeID: "git-repository-scope:a", State: membership.StateSelected, GitHubRepoID: 7,
+			ScopeID: "git-repository-scope:a", State: repomembership.StateSelected, GitHubRepoID: 7,
 			LastListedAt: listedAt.UTC(), StateSince: since.UTC(), StateCycleCount: 3,
 			EvaluatedAt: evaluatedAt.UTC(), LivenessWindow: testWindow,
 		},
 		{
-			ScopeID: "git-repository-scope:b", State: membership.StateNotListed,
+			ScopeID: "git-repository-scope:b", State: repomembership.StateNotListed,
 			StateSince: listedAt.UTC(), StateCycleCount: 2, EvaluatedAt: evaluatedAt.UTC(), LivenessWindow: time.Hour,
-			Classification: membership.UpstreamTransferred, SuccessorSlug: "archive/b",
+			Classification: repomembership.UpstreamTransferred, SuccessorSlug: "archive/b",
 			ClassifiedAt: classifiedAt.UTC(),
 		},
 	}
@@ -115,15 +115,15 @@ func TestObservationStoreUpsertBindsOneSortedStatement(t *testing.T) {
 	t.Parallel()
 
 	database := &fake.ExecQueryer{}
-	err := membershipstore.NewObservationStore(database).UpsertObservations(context.Background(), membership.Batch{
+	err := membershipstore.NewObservationStore(database).UpsertObservations(context.Background(), repomembership.Batch{
 		Selector:       testSelector,
 		EvaluatedAt:    evaluatedAt,
 		LivenessWindow: testWindow,
-		Rows: []membership.Row{
-			{ScopeID: "git-repository-scope:c", State: membership.StateNotListed},
-			{ScopeID: "git-repository-scope:a", State: membership.StateSelected, GitHubRepoID: 11},
-			{ScopeID: "git-repository-scope:b", State: membership.StateArchivedExcluded, GitHubRepoID: 12},
-			{ScopeID: "git-repository-scope:a", State: membership.StateSelected, GitHubRepoID: 11},
+		Rows: []repomembership.Row{
+			{ScopeID: "git-repository-scope:c", State: repomembership.StateNotListed},
+			{ScopeID: "git-repository-scope:a", State: repomembership.StateSelected, GitHubRepoID: 11},
+			{ScopeID: "git-repository-scope:b", State: repomembership.StateArchivedExcluded, GitHubRepoID: 12},
+			{ScopeID: "git-repository-scope:a", State: repomembership.StateSelected, GitHubRepoID: 11},
 		},
 	})
 	if err != nil {
@@ -133,7 +133,7 @@ func TestObservationStoreUpsertBindsOneSortedStatement(t *testing.T) {
 		t.Fatalf("exec count = %d, want one statement per batch", got)
 	}
 	want := []any{
-		testSelector.ID, membership.KindGitHubOrg, "acme", evaluatedAt.UTC(), int64(172800),
+		testSelector.ID, repomembership.KindGitHubOrg, "acme", evaluatedAt.UTC(), int64(172800),
 		[]string{"git-repository-scope:a", "git-repository-scope:b", "git-repository-scope:c"},
 		[]string{"selected", "archived_excluded", "not_listed"},
 		[]int64{11, 12, 0},
@@ -146,17 +146,17 @@ func TestObservationStoreUpsertBindsOneSortedStatement(t *testing.T) {
 func TestObservationStoreUpsertAcceptsExplicitSelectedRows(t *testing.T) {
 	t.Parallel()
 
-	explicit := membership.NewExplicitSelector("explicit", "acme", nil, testPrincipal)
+	explicit := repomembership.NewExplicitSelector("explicit", "acme", nil, testPrincipal)
 	database := &fake.ExecQueryer{}
-	err := membershipstore.NewObservationStore(database).UpsertObservations(context.Background(), membership.Batch{
+	err := membershipstore.NewObservationStore(database).UpsertObservations(context.Background(), repomembership.Batch{
 		Selector: explicit, EvaluatedAt: evaluatedAt, LivenessWindow: testWindow,
-		Rows: []membership.Row{{ScopeID: "git-repository-scope:a", State: membership.StateSelected}},
+		Rows: []repomembership.Row{{ScopeID: "git-repository-scope:a", State: repomembership.StateSelected}},
 	})
 	if err != nil || len(database.Execs) != 1 {
 		t.Fatalf("explicit upsert = %v with %d execs, want one statement", err, len(database.Execs))
 	}
-	if got := database.Execs[0].Args[1]; got != membership.KindExplicit {
-		t.Fatalf("bound selector kind = %v, want %q", got, membership.KindExplicit)
+	if got := database.Execs[0].Args[1]; got != repomembership.KindExplicit {
+		t.Fatalf("bound selector kind = %v, want %q", got, repomembership.KindExplicit)
 	}
 }
 
@@ -185,7 +185,7 @@ func TestObservationStoreUpsertWithNoRowsWritesNothing(t *testing.T) {
 	t.Parallel()
 
 	database := &fake.ExecQueryer{}
-	err := membershipstore.NewObservationStore(database).UpsertObservations(context.Background(), membership.Batch{
+	err := membershipstore.NewObservationStore(database).UpsertObservations(context.Background(), repomembership.Batch{
 		Selector: testSelector, EvaluatedAt: evaluatedAt, LivenessWindow: testWindow,
 	})
 	if err != nil || len(database.Execs) != 0 {
@@ -196,34 +196,34 @@ func TestObservationStoreUpsertWithNoRowsWritesNothing(t *testing.T) {
 func TestObservationStoreRejectsInvalidInputWithoutWriting(t *testing.T) {
 	t.Parallel()
 
-	valid := func() membership.Batch {
-		return membership.Batch{
+	valid := func() repomembership.Batch {
+		return repomembership.Batch{
 			Selector: testSelector, EvaluatedAt: evaluatedAt, LivenessWindow: testWindow,
-			Rows: []membership.Row{{ScopeID: "git-repository-scope:a", State: membership.StateSelected}},
+			Rows: []repomembership.Row{{ScopeID: "git-repository-scope:a", State: repomembership.StateSelected}},
 		}
 	}
-	explicit := membership.NewExplicitSelector("explicit", "acme", nil, testPrincipal)
-	cases := map[string]func(*membership.Batch){
-		"blank selector id": func(b *membership.Batch) { b.Selector.ID = " " },
-		"unknown kind":      func(b *membership.Batch) { b.Selector.Kind = "bitbucket_workspace" },
-		"blank owner":       func(b *membership.Batch) { b.Selector.Owner = "" },
-		"zero evaluated_at": func(b *membership.Batch) { b.EvaluatedAt = time.Time{} },
-		"sub-second window": func(b *membership.Batch) { b.LivenessWindow = time.Millisecond },
-		"zero window":       func(b *membership.Batch) { b.LivenessWindow = 0 },
-		"window too large":  func(b *membership.Batch) { b.LivenessWindow = 1 << 62 },
-		"blank scope id":    func(b *membership.Batch) { b.Rows[0].ScopeID = "" },
-		"unknown state":     func(b *membership.Batch) { b.Rows[0].State = "hidden" },
-		"negative id":       func(b *membership.Batch) { b.Rows[0].GitHubRepoID = -1 },
-		"conflicting rows": func(b *membership.Batch) {
-			b.Rows = append(b.Rows, membership.Row{ScopeID: "git-repository-scope:a", State: membership.StateNotListed})
+	explicit := repomembership.NewExplicitSelector("explicit", "acme", nil, testPrincipal)
+	cases := map[string]func(*repomembership.Batch){
+		"blank selector id": func(b *repomembership.Batch) { b.Selector.ID = " " },
+		"unknown kind":      func(b *repomembership.Batch) { b.Selector.Kind = "bitbucket_workspace" },
+		"blank owner":       func(b *repomembership.Batch) { b.Selector.Owner = "" },
+		"zero evaluated_at": func(b *repomembership.Batch) { b.EvaluatedAt = time.Time{} },
+		"sub-second window": func(b *repomembership.Batch) { b.LivenessWindow = time.Millisecond },
+		"zero window":       func(b *repomembership.Batch) { b.LivenessWindow = 0 },
+		"window too large":  func(b *repomembership.Batch) { b.LivenessWindow = 1 << 62 },
+		"blank scope id":    func(b *repomembership.Batch) { b.Rows[0].ScopeID = "" },
+		"unknown state":     func(b *repomembership.Batch) { b.Rows[0].State = "hidden" },
+		"negative id":       func(b *repomembership.Batch) { b.Rows[0].GitHubRepoID = -1 },
+		"conflicting rows": func(b *repomembership.Batch) {
+			b.Rows = append(b.Rows, repomembership.Row{ScopeID: "git-repository-scope:a", State: repomembership.StateNotListed})
 		},
-		"explicit not_listed row": func(b *membership.Batch) {
+		"explicit not_listed row": func(b *repomembership.Batch) {
 			b.Selector = explicit
-			b.Rows[0].State = membership.StateNotListed
+			b.Rows[0].State = repomembership.StateNotListed
 		},
-		"explicit excluded row": func(b *membership.Batch) {
+		"explicit excluded row": func(b *repomembership.Batch) {
 			b.Selector = explicit
-			b.Rows[0].State = membership.StateRuleExcluded
+			b.Rows[0].State = repomembership.StateRuleExcluded
 		},
 	}
 	for name, mutate := range cases {
@@ -242,7 +242,7 @@ func TestObservationStoreRejectsInvalidInputWithoutWriting(t *testing.T) {
 	}
 
 	store := membershipstore.NewObservationStore(&fake.ExecQueryer{})
-	if _, err := store.KnownScopes(context.Background(), membership.Partition{Owner: " ", Host: "github.com"}); err == nil {
+	if _, err := store.KnownScopes(context.Background(), repomembership.Partition{Owner: " ", Host: "github.com"}); err == nil {
 		t.Fatal("KnownScopes(blank) error = nil, want non-nil")
 	}
 	if _, err := store.Observations(context.Background(), ""); err == nil {
@@ -254,15 +254,15 @@ func TestObservationStoreRequiresDatabase(t *testing.T) {
 	t.Parallel()
 
 	store := membershipstore.NewObservationStore(nil)
-	if _, err := store.KnownScopes(context.Background(), membership.Partition{Owner: "acme"}); err == nil {
+	if _, err := store.KnownScopes(context.Background(), repomembership.Partition{Owner: "acme"}); err == nil {
 		t.Fatal("KnownScopes() error = nil without a database")
 	}
 	if _, err := store.Observations(context.Background(), testSelector.ID); err == nil {
 		t.Fatal("Observations() error = nil without a database")
 	}
-	batch := membership.Batch{
+	batch := repomembership.Batch{
 		Selector: testSelector, EvaluatedAt: evaluatedAt, LivenessWindow: testWindow,
-		Rows: []membership.Row{{ScopeID: "git-repository-scope:a", State: membership.StateSelected}},
+		Rows: []repomembership.Row{{ScopeID: "git-repository-scope:a", State: repomembership.StateSelected}},
 	}
 	if err := store.UpsertObservations(context.Background(), batch); err == nil {
 		t.Fatal("UpsertObservations() error = nil without a database")

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	composercontract "github.com/eshu-hq/eshu-sdk/parsercontract/manifest/composer"
 	"github.com/eshu-hq/eshu/go/internal/parser/javascript/project"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 )
@@ -68,7 +69,7 @@ func parseLock(content []byte) lockIndex {
 	}
 	for _, locked := range append(document.Packages, document.PackagesDev...) {
 		name, _ := locked.Name.(string)
-		if !ValidPackageName(name) {
+		if !composercontract.ValidPackageName(name) {
 			name = ""
 		}
 		for rawPrefix := range locked.Autoload.PSR4 {

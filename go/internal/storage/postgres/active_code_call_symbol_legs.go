@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eshu-hq/eshu-sdk/parsercontract/manifest/composer"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser/php/composer"
 	producerstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/code/producers"
 )
 

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/gitlab"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 )
 
 type gitlabAPI struct {
@@ -220,7 +220,7 @@ func TestGitLabGroupSelectionRequestMapsScopeIdentity(t *testing.T) {
 
 	request := gitlabGroupSelectionRequest(config, discovered, now)
 
-	if request.Selector.Kind != membership.KindGitLabGroup {
+	if request.Selector.Kind != repomembership.KindGitLabGroup {
 		t.Fatalf("selector kind = %q, want gitlab_group", request.Selector.Kind)
 	}
 	if request.Selector.Host != "gitlab.com" || request.Selector.Owner != "acme/platform" {
@@ -230,10 +230,10 @@ func TestGitLabGroupSelectionRequestMapsScopeIdentity(t *testing.T) {
 		t.Fatalf("request = %+v, want a complete listing carrying the cycle's sweep", request)
 	}
 	byScope := map[string]string{}
-	wantState := map[string]membership.State{
-		"gitlab/acme/platform/a": membership.StateSelected,
-		"gitlab/acme/platform/b": membership.StateArchivedExcluded,
-		"gitlab/acme/platform/c": membership.StateRuleExcluded,
+	wantState := map[string]repomembership.State{
+		"gitlab/acme/platform/a": repomembership.StateSelected,
+		"gitlab/acme/platform/b": repomembership.StateArchivedExcluded,
+		"gitlab/acme/platform/c": repomembership.StateRuleExcluded,
 	}
 	for repoID := range wantState {
 		byScope[gitScopeIDForRepositoryID(config, repoID)] = repoID
@@ -288,7 +288,7 @@ func TestObserveSelectionGitLabGroupShardZeroOnly(t *testing.T) {
 		t.Fatalf("shard 0 observations = %d, want 1", len(observer.requests))
 	}
 	request := observer.requests[0]
-	if request.Selector.Kind != membership.KindGitLabGroup || request.Selector.Owner != "acme/platform" {
+	if request.Selector.Kind != repomembership.KindGitLabGroup || request.Selector.Owner != "acme/platform" {
 		t.Fatalf("selector = %+v, want the gitlab_group selector for acme/platform", request.Selector)
 	}
 	if !request.SweepExpired {

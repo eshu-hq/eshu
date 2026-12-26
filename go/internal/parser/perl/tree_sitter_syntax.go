@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
@@ -35,7 +36,7 @@ type perlSyntaxIndex struct {
 	// state (exact-only tier) through the collect walk, whose nodes are
 	// only live during the walk because perlSourceAndSyntax closes the
 	// tree before returning.
-	fpStats    *fingerprint.Stats
+	fpStats    *fpcontract.Stats
 	fpHasError bool
 }
 
@@ -58,7 +59,7 @@ func perlSourceAndSyntax(path string, parser *tree_sitter.Parser) ([]byte, perlS
 		exportsByPackage: make(map[string]map[string]struct{}),
 		seenVariables:    make(map[string]struct{}),
 		seenCalls:        make(map[string]struct{}),
-		fpStats:          &fingerprint.Stats{},
+		fpStats:          &fpcontract.Stats{},
 		fpHasError:       root.HasError(),
 	}
 	index.collect(root, source, path, "")

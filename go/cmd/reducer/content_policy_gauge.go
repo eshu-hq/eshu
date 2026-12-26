@@ -11,7 +11,7 @@ import (
 
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/eshu-hq/eshu/go/internal/parser"
+	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/telemetry/snapshot"
@@ -77,7 +77,7 @@ func registerContentPolicyRawRowsGauge(
 // store for the default registry's governed paths (#8833), or nil when the
 // registry governs none.
 func contentPolicyRawRowsObserverFor(database *sql.DB) telemetry.ContentPolicyRawRowsObserver {
-	pattern := parser.DefaultRegistry().ContentStorePathPattern()
+	pattern := contentpolicy.DefaultContentStorePathPattern
 	if pattern == "" {
 		return nil
 	}

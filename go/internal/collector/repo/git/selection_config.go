@@ -17,10 +17,10 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/deadline"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/env"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/resolve"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/rest"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/gitlab"
+	"github.com/eshu-hq/eshu/go/internal/repomembership"
 )
 
 // RepoSyncRepositoryRule constrains repository selection for one sync cycle.
@@ -159,7 +159,7 @@ func LoadRepoSyncConfig(component string, getenv func(string) string) (RepoSyncC
 	}
 	pinnedRefCap := pinnedRefPerRepoCap(getenv)
 	pinnedRefFleetCap := pinnedRefFleetCap(getenv)
-	selectionLivenessWindow, err := membership.ParseLivenessWindow(getenv(membership.LivenessWindowEnv))
+	selectionLivenessWindow, err := repomembership.ParseLivenessWindow(getenv(repomembership.LivenessWindowEnv))
 	if err != nil {
 		return RepoSyncConfig{}, err
 	}

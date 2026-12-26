@@ -7,10 +7,10 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/cfg"
-	"github.com/eshu-hq/eshu/go/internal/parser/interproc"
-	"github.com/eshu-hq/eshu/go/internal/parser/summary"
-	"github.com/eshu-hq/eshu/go/internal/parser/taint"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint"
 )
 
 func TestDataflowFunctionRowCarriesControlDependencies(t *testing.T) {

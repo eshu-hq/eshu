@@ -12,7 +12,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/php/composer"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -93,7 +93,7 @@ func TestComposerManifestsQueryShape(t *testing.T) {
 		"WITH manifest AS MATERIALIZED (",
 		"relative_path = 'composer.json' OR relative_path LIKE '%/composer.json'",
 		"relative_path !~ '(^|/)vendor/'",
-		"relative_path !~ '" + composer.FixtureDirPattern + "'",
+		"relative_path !~ '" + pathrule.FixtureDirPattern + "'",
 		"WHEN tagged.tag_activated_at IS NOT NULL THEN 'clean'",
 		"SELECT scope.scope_id, NULL, 'manifest_less'",
 	} {

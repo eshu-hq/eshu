@@ -9,7 +9,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/cfg"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 	py "github.com/tree-sitter/tree-sitter-python/bindings/go"
 )

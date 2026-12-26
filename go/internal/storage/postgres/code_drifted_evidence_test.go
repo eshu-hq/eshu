@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	reducercodedivergence "github.com/eshu-hq/eshu/go/internal/reducer/codedivergence"
 )
 

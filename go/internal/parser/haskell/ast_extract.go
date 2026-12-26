@@ -4,6 +4,7 @@
 package haskell
 
 import (
+	fpcontract "github.com/eshu-hq/eshu-sdk/parsercontract/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/fingerprint"
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
@@ -25,7 +26,7 @@ type haskellExtractor struct {
 	// fpStats/fpHasError carry the #6833 code-divergence fingerprint
 	// state (exact-only tier). fpHasError is set in extract from the live
 	// root; nodes stay live for the whole extract walk.
-	fpStats       *fingerprint.Stats
+	fpStats       *fpcontract.Stats
 	fpHasError    bool
 	exports       map[string]struct{}
 	seenFunctions map[string]struct{}
@@ -62,7 +63,7 @@ func newHaskellExtractor(
 		lines:         lines,
 		isDependency:  isDependency,
 		options:       options,
-		fpStats:       &fingerprint.Stats{},
+		fpStats:       &fpcontract.Stats{},
 		exports:       make(map[string]struct{}),
 		seenFunctions: make(map[string]struct{}),
 		seenVariables: make(map[string]struct{}),

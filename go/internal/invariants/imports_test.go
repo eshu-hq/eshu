@@ -22,7 +22,11 @@ const repoRoot = "../../.."
 // Lowered from 1200 -> 900 in #13261 after go/coreserve, go/apilib,
 // go/internal/query, go/internal/ask, go/internal/askwiring, and retired API
 // support packages were deleted and their bans transitioned to gone (964 remain).
-const minBans = 900
+// Lowered from 900 -> 850 in #13355 after internal/parser/{cfg,taint,summary,
+// interproc,valueflow,shared/toml/nesting} moved to eshu-sdk/parsercontract
+// and internal/collector/repo/git/membership moved to internal/repomembership
+// (890 enforced bans remain).
+const minBans = 850
 
 // matches reports whether the import name imported falls under pattern.
 func matches(imported, pattern string) bool {

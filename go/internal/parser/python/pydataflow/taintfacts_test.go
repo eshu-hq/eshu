@@ -6,8 +6,8 @@ package pydataflow
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/cfg"
-	"github.com/eshu-hq/eshu/go/internal/parser/taint"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/cfg"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/taint"
 	tree_sitter "github.com/tree-sitter/go-tree-sitter"
 	py "github.com/tree-sitter/tree-sitter-python/bindings/go"
 )

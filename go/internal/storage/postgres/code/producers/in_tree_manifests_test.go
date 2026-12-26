@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
 )
 
 func TestInTreePackageManifestsQueryShape(t *testing.T) {
@@ -22,7 +22,7 @@ func TestInTreePackageManifestsQueryShape(t *testing.T) {
 		"relative_path = 'pyproject.toml' OR relative_path LIKE '%/pyproject.toml'",
 		"node_modules",
 		"vendor/",
-		shared.FixtureDirPattern,
+		pathrule.FixtureDirPattern,
 		"tagged.tag_activated_at IS NOT NULL",
 		"generation.status = 'active'",
 	} {

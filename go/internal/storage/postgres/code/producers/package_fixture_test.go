@@ -7,8 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/php/composer"
-	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+	"github.com/eshu-hq/eshu-sdk/parsercontract/pathrule"
 )
 
 // TestPackageManifestsQueryShape pins the package.json read's load-bearing
@@ -22,7 +21,7 @@ func TestPackageManifestsQueryShape(t *testing.T) {
 		"WITH manifest AS MATERIALIZED (",
 		"relative_path = 'package.json' OR relative_path LIKE '%/package.json'",
 		"relative_path !~* '(^|/)node_modules[^/]*/'",
-		"relative_path !~ '" + shared.FixtureDirPattern + "'",
+		"relative_path !~ '" + pathrule.FixtureDirPattern + "'",
 		"WHEN tagged.tag_activated_at IS NOT NULL THEN 'clean'",
 	} {
 		if !strings.Contains(PackageManifestsQuery, want) {
@@ -43,10 +42,7 @@ func TestPackageManifestsQueryShape(t *testing.T) {
 func TestFixtureDirPatternIsOneConstantAcrossEcosystems(t *testing.T) {
 	t.Parallel()
 
-	if composer.FixtureDirPattern != shared.FixtureDirPattern {
-		t.Fatalf("composer.FixtureDirPattern = %q, shared.FixtureDirPattern = %q: must be one constant", composer.FixtureDirPattern, shared.FixtureDirPattern)
-	}
-	if !strings.Contains(ComposerManifestsQuery, "relative_path !~ '"+shared.FixtureDirPattern+"'") {
-		t.Fatal("ComposerManifestsQuery must embed shared.FixtureDirPattern")
+	if !strings.Contains(ComposerManifestsQuery, "relative_path !~ '"+pathrule.FixtureDirPattern+"'") {
+		t.Fatal("ComposerManifestsQuery must embed pathrule.FixtureDirPattern")
 	}
 }

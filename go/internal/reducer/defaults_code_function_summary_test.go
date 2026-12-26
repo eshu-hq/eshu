@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eshu-hq/eshu-sdk/parsercontract/analysis/summary"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser/summary"
 	funcsummary "github.com/eshu-hq/eshu/go/internal/reducer/code/function/summary"
 )
 
