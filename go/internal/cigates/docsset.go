@@ -66,7 +66,7 @@ func IsDocsSetPath(path string) bool {
 // other shape that matches is a deliberate family scope — a literal, a
 // fixed-depth pattern, a catch-all over a docs-confined tree, a "**" with a
 // docs-bound suffix, or the universal "**" — so the match itself is the
-// selection signal. Content gates such as skill-roundtrip stay required for
+// selection signal. Content gates over docs-confined trees stay required for
 // their own inputs. The gate still selects normally for any non-docs path.
 func triggerSelectsDocsPath(trigger string) bool {
 	if trigger == "**" {
@@ -111,7 +111,7 @@ func triggerSelectsDocsPath(trigger string) bool {
 // aggregate awaitable. Sibling code trees stay excluded: their gates back
 // compiled or scanned behavior, not prose.
 func isDocsConfinedTree(root string) bool {
-	for _, tree := range []string{"docs", ".agents", "skill-fragments", "expected"} {
+	for _, tree := range []string{"docs", ".agents"} {
 		if root == tree || strings.HasPrefix(root, tree+"/") {
 			return true
 		}

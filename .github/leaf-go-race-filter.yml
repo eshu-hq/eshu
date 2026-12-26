@@ -9,7 +9,6 @@ go_race:
   - 'go/**'
   - 'sdk/go/**'
   - 'Dockerfile'
-  - 'expected/**'
   - 'testdata/**'
   - 'tests/fixtures/**'
   - 'schema/**'

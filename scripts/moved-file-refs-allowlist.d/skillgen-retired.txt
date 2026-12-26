@@ -1,0 +1,4 @@
+# Historical ADR recording the NornicDB-to-Neo4j transition plan while
+# skill-fragments/ still existed; skillgen and skill-fragments/ were retired in
+# #13347.
+docs/internal/design/7331-neo4j-primary-graph-backend-decision.md:skill-fragments/capability-profiles.md

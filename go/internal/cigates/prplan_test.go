@@ -303,8 +303,6 @@ func TestDocsOnlyAggregateIsPlannable(t *testing.T) {
 		{"go/internal/parser/rust/README.md"},
 		{"sdk/go/factschema/azure/v1/README.md"},
 		{"docs/public/reference/local-testing.md", "package.json"},
-		{"skill-fragments/operating-standard.md"},
-		{"expected/gemini-cli/GEMINI.md"},
 		{"docs/mkdocs.yml"},
 		{"docs/public/reference/local-testing.md", "go/internal/devcmd/ci-gates/main.go"},
 	}

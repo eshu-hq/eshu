@@ -30,5 +30,5 @@ export const siteFacts = {
   productRepos: 33,
   orgRepos: 38,
   verifiedCapabilities: 206,
-  cliCommandFamilies: 38,
+  cliCommandFamilies: 37,
 } as const;

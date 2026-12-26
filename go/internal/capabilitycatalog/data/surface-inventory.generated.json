@@ -2964,11 +2964,6 @@
     },
     {
       "category": "command",
-      "name": "skillgen",
-      "readiness": "implemented"
-    },
-    {
-      "category": "command",
       "name": "tagged-vet-cache",
       "readiness": "implemented"
     },
