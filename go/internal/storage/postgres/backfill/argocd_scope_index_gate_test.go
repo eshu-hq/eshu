@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 type fakeMaintGate struct {
@@ -84,5 +86,35 @@ func TestArgoCDMaintainerRunPausesOnGate(t *testing.T) {
 		if gate.calls.Load() != 1 {
 			t.Fatalf("%s: gate calls = %d, want 1", reason, gate.calls.Load())
 		}
+	}
+}
+
+func TestValidateGenerationInputUnfencedFilesystemDeltaContract(t *testing.T) {
+	t.Parallel()
+
+	baseScope := scope.IngestionScope{
+		ScopeID:       "scope-fs",
+		SourceSystem:  "git",
+		ScopeKind:     scope.KindRepository,
+		CollectorKind: scope.CollectorGit,
+		PartitionKey:  "repo-fs",
+	}
+	unfencedDelta := scope.ScopeGeneration{
+		GenerationID: "gen-fs-delta",
+		ScopeID:      "scope-fs",
+		ObservedAt:   time.Now().UTC(),
+		IngestedAt:   time.Now().UTC(),
+		Status:       scope.GenerationStatusPending,
+		TriggerKind:  scope.TriggerKindSnapshot,
+		IsDelta:      true,
+	}
+	if err := ValidateGenerationInput(baseScope, unfencedDelta); err != nil {
+		t.Fatalf("ValidateGenerationInput(unfenced delta) error = %v, want nil", err)
+	}
+
+	fencedMissingBaseline := unfencedDelta
+	fencedMissingBaseline.SourceCommitSHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	if err := ValidateGenerationInput(baseScope, fencedMissingBaseline); err == nil {
+		t.Fatal("ValidateGenerationInput(commit-backed delta without baseline) error = nil, want error")
 	}
 }

@@ -111,4 +111,19 @@ func TestPadQueueFakeRowRules(t *testing.T) {
 	if got = PadQueueFakeRow(row1, 5); len(got) != 1 {
 		t.Fatalf("PadQueueFakeRow(1-wide, 5) width = %d, want 1 unchanged", len(got))
 	}
+
+	// Delta v2 row widenings: 3->6 target row, 5->6 overlay row, 4->5 active-gen row.
+	if got = PadQueueFakeRow([]any{true, "sha-b", "sha-f"}, 6); len(got) != 6 || got[3] != false || got[4] != "" || got[5] != "" {
+		t.Fatalf("PadQueueFakeRow(3-wide target, 6) = %#v, want 6-wide with false,\"\",\"\"", got)
+	}
+	if got = PadQueueFakeRow([]any{"s1", "g1", "sha-b", "sha-f", "[]"}, 6); len(got) != 6 || got[5] != false {
+		t.Fatalf("PadQueueFakeRow(5-wide overlay, 6) = %#v, want 6-wide with false", got)
+	}
+	if got = PadQueueFakeRow([]any{"s1", "g1", true, "sha-b"}, 5); len(got) != 5 || got[4] != false {
+		t.Fatalf("PadQueueFakeRow(4-wide active-gen, 5) = %#v, want 5-wide with false", got)
+	}
+	// Non-matching element types remain untouched so Scan catches schema mismatches.
+	if got = PadQueueFakeRow([]any{"not-bool", "sha-b", "sha-f"}, 6); len(got) != 3 {
+		t.Fatalf("PadQueueFakeRow(non-bool 3-wide, 6) width = %d, want 3 unchanged", len(got))
+	}
 }
