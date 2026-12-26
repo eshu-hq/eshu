@@ -157,6 +157,30 @@ version = "1.0.0"
 optional = false
 category = "dev"
 groups = []
+
+[[package]]
+name = "latest-pkg"
+version = "1.0.0"
+optional = false
+groups = ["latest"]
+
+[[package]]
+name = "device-pkg"
+version = "1.0.0"
+optional = false
+groups = ["device"]
+
+[[package]]
+name = "dev-tools-pkg"
+version = "1.0.0"
+optional = false
+groups = ["dev-tools"]
+
+[[package]]
+name = "unit-test-pkg"
+version = "1.0.0"
+optional = false
+groups = ["unit_test"]
 `)
 
 	payload, err := ParsePoetryLock(path)
@@ -178,6 +202,10 @@ groups = []
 		{"pydantic", false, `groups = ["main", "dev"] overrides category = "dev"`},
 		{"mypy", true, `groups = ["dev"] overrides category = "main"`},
 		{"legacy-dev", true, `empty groups = [] falls back to category = "dev"`},
+		{"latest-pkg", false, `groups = ["latest"] must not substring-match "test"`},
+		{"device-pkg", false, `groups = ["device"] must not substring-match "dev"`},
+		{"dev-tools-pkg", true, `groups = ["dev-tools"] matches dev token segment`},
+		{"unit-test-pkg", true, `groups = ["unit_test"] matches test token segment`},
 	}
 	for _, tc := range cases {
 		row, ok := byName[tc.name]

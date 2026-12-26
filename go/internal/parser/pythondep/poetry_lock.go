@@ -154,12 +154,19 @@ func isLockfileDevGroup(group string) bool {
 		return true
 	}
 	lower := strings.ToLower(strings.TrimSpace(group))
-	return strings.Contains(lower, "dev") || strings.Contains(lower, "test")
+	for _, token := range strings.FieldsFunc(lower, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
+	}) {
+		if isLockfileDevCategory(token) {
+			return true
+		}
+	}
+	return false
 }
 
 func isLockfileDevCategory(category string) bool {
 	switch strings.ToLower(strings.TrimSpace(category)) {
-	case "dev", "develop", "test", "tests", "testing", "lint", "ci", "qa":
+	case "dev", "devel", "develop", "development", "test", "tests", "testing", "lint", "ci", "qa":
 		return true
 	}
 	return false

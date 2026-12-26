@@ -49,9 +49,10 @@ operator-facing signals, scaling guidance, and runtime invariants for the
 
 ## Operational notes
 
-- The graph backend is selected via `ESHU_GRAPH_BACKEND` (default `nornicdb`),
-  and invalid values fail at startup. The Postgres DSN is configured via
-  `ESHU_POSTGRES_DSN`.
+- The graph backend is selected via `ESHU_GRAPH_BACKEND` (default `neo4j`; set
+  `ESHU_GRAPH_BACKEND=nornicdb` explicitly for local embedded NornicDB
+  development), and invalid values fail at startup. The Postgres DSN is
+  configured via `ESHU_POSTGRES_DSN`.
 - Scale the `resolution-engine` Deployment when queue age rises and workers
   remain busy. Do not scale it to fix Postgres saturation — fix database
   pressure first.

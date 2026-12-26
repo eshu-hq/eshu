@@ -227,3 +227,11 @@ func TestLatencyReportIdentityFromCarriesCoreAndWinnersLeg(t *testing.T) {
 		t.Fatalf("CoreBinarySHA256 defaults to %q, want empty", legacy.CoreBinarySHA256)
 	}
 }
+
+func TestLatencyReportIdentityFromDefaultsBackendToNeo4j(t *testing.T) {
+	t.Setenv("ESHU_GRAPH_BACKEND", "")
+	id := latencyReportIdentityFrom(runOptions{})
+	if id.Backend != "neo4j" {
+		t.Fatalf("Backend = %q, want neo4j", id.Backend)
+	}
+}

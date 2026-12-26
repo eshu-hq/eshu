@@ -230,10 +230,10 @@ func WriteLatencyReport(w io.Writer, report LatencyReport) error {
 
 // latencyReportIdentityFrom builds the identity block from the flags/env a
 // run was invoked with. Backend comes from ESHU_GRAPH_BACKEND (the run
-// script always sets it, defaulting to "nornicdb" when unset here too, so a
+// script always sets it, defaulting to "neo4j" when unset here too, so a
 // report is never silently unidentified).
 func latencyReportIdentityFrom(opts runOptions) LatencyReportIdentity {
-	backend := envOr("ESHU_GRAPH_BACKEND", "nornicdb")
+	backend := envOr("ESHU_GRAPH_BACKEND", "neo4j")
 	runs := opts.runs
 	if runs < 1 {
 		runs = 1
