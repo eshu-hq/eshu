@@ -20,6 +20,7 @@ type FilesystemSyncSelection struct {
 	SelectedRepoPaths         []string
 	DeltaByRepoPath           map[string]GitSyncDelta
 	SourceCommitSHAByRepoPath map[string]string
+	PendingManifestByRepoPath map[string]fsmanifest.RepoManifest
 	CorpusChanged             bool
 }
 
@@ -87,7 +88,8 @@ func syncFilesystemRepositoriesWithOptions(
 	selectedPaths := make([]string, 0, len(repositoryIDs))
 	deltaByRepoPath := make(map[string]GitSyncDelta)
 	copyBoundCommits := make(map[string]string, len(repositoryIDs))
-	pendingManifests := make([]fsmanifest.RepoManifest, 0, len(repositoryIDs))
+	pendingManifestByRepoPath := make(map[string]fsmanifest.RepoManifest, len(repositoryIDs))
+	unchangedManifests := make([]fsmanifest.RepoManifest, 0, len(repositoryIDs))
 
 	for _, repoID := range repositoryIDs {
 		if err := ctx.Err(); err != nil {
@@ -97,15 +99,18 @@ func syncFilesystemRepositoriesWithOptions(
 		if err != nil {
 			return FilesystemSyncSelection{}, err
 		}
-		if res.pendingManifest != nil {
-			pendingManifests = append(pendingManifests, *res.pendingManifest)
-		}
 		if !res.changed {
+			if res.pendingManifest != nil {
+				unchangedManifests = append(unchangedManifests, *res.pendingManifest)
+			}
 			continue
 		}
 		corpusChanged = true
 		selectedPaths = append(selectedPaths, res.selectedPath)
 		canonicalSelected := canonicalLocalPath(res.selectedPath)
+		if res.pendingManifest != nil {
+			pendingManifestByRepoPath[canonicalSelected] = *res.pendingManifest
+		}
 		if !res.delta.IsEmpty() {
 			deltaByRepoPath[canonicalSelected] = res.delta
 		}
@@ -114,7 +119,7 @@ func syncFilesystemRepositoriesWithOptions(
 		}
 	}
 
-	for _, manifest := range pendingManifests {
+	for _, manifest := range unchangedManifests {
 		if err := fsmanifest.SaveRepoManifest(config.ReposDir, manifest); err != nil {
 			return FilesystemSyncSelection{}, err
 		}
@@ -125,6 +130,7 @@ func syncFilesystemRepositoriesWithOptions(
 		SelectedRepoPaths:         selectedPaths,
 		DeltaByRepoPath:           deltaByRepoPath,
 		SourceCommitSHAByRepoPath: copyBoundCommits,
+		PendingManifestByRepoPath: pendingManifestByRepoPath,
 		CorpusChanged:             corpusChanged,
 	}, nil
 }

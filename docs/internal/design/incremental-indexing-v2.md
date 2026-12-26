@@ -199,7 +199,7 @@ Inside one `READ ONLY REPEATABLE READ` transaction for each delta candidate:
 
 ## 7. Non-Goals and Deferred Follow-Ups
 
-- Targeted Neo4j resolvers for Helm `HELM_VALUE_REFERENCE` or Flux `RECONCILES_FROM` (handled safely by automatic union fallback).
+- Targeted Neo4j resolvers for Helm `HELM_VALUE_REFERENCE` or Flux `RECONCILES_FROM` (handled safely by automatic union fallback; modified non-Helm YAML files that remove a duplicate Flux CR without deleting the file heal on the next reconciliation sweep).
 - Atlantis `MANAGES` edge creation when a new Terraform directory is added without touching `atlantis.yaml` (heals on next full/reconcile sweep).
 - Reverse caller lookup in `code_call_materialization` for unchanged callers (#10023 gap 2; reachability rebinds unambiguously in `loader_delta.go`, and full reconciliation heals Neo4j edges).
 - Satellite repository changes in `eshu-api` / `eshu-mcp`.

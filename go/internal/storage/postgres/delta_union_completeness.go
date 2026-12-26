@@ -213,6 +213,7 @@ func (s FactStore) ReadDeltaUnionActive(
 	var (
 		legacyDeltaScopes    []string
 		legacyDeltaBaselines []string
+		incrementalReqs      []deltachain.BatchRequest
 		incrementalChains    = make(map[string][]deltachain.Link)
 		repoQueryScopes      []string
 		repoQueryGens        []string
@@ -224,23 +225,11 @@ func (s FactStore) ReadDeltaUnionActive(
 			continue
 		}
 		if gen.deltaIncremental {
-			commits := deltachain.CommitsFor(gen.baseline, gen.baseline)
-			links, refused, _, err := deltachain.Resolve(ctx, s.database, s.logger, gen.scope, gen.generation, commits)
-			if err != nil {
-				return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union incremental chain: %w", err)
-			}
-			if refused != nil || len(links) < 2 {
-				continue
-			}
-			incrementalChains[gen.scope] = links
-			for _, prior := range links[:len(links)-1] {
-				wantedScopes = append(wantedScopes, gen.scope)
-				wantedGens = append(wantedGens, prior.GenerationID)
-			}
-			for _, deltaLink := range links[1:] {
-				repoQueryScopes = append(repoQueryScopes, gen.scope)
-				repoQueryGens = append(repoQueryGens, deltaLink.GenerationID)
-			}
+			incrementalReqs = append(incrementalReqs, deltachain.BatchRequest{
+				ScopeID:      gen.scope,
+				GenerationID: gen.generation,
+				Commits:      deltachain.CommitsFor(gen.baseline, gen.baseline),
+			})
 			continue
 		}
 		if strings.TrimSpace(gen.baseline) != "" {
@@ -248,6 +237,27 @@ func (s FactStore) ReadDeltaUnionActive(
 			legacyDeltaBaselines = append(legacyDeltaBaselines, strings.TrimSpace(gen.baseline))
 			repoQueryScopes = append(repoQueryScopes, gen.scope)
 			repoQueryGens = append(repoQueryGens, gen.generation)
+		}
+	}
+	if len(incrementalReqs) != 0 {
+		resolved, err := deltachain.ResolveBatch(ctx, s.database, s.logger, incrementalReqs)
+		if err != nil {
+			return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union incremental chains: %w", err)
+		}
+		for _, req := range incrementalReqs {
+			res := resolved[req.ScopeID]
+			if res.Refused != nil || len(res.Chain) < 2 {
+				continue
+			}
+			incrementalChains[req.ScopeID] = res.Chain
+			for _, prior := range res.Chain[:len(res.Chain)-1] {
+				wantedScopes = append(wantedScopes, req.ScopeID)
+				wantedGens = append(wantedGens, prior.GenerationID)
+			}
+			for _, deltaLink := range res.Chain[1:] {
+				repoQueryScopes = append(repoQueryScopes, req.ScopeID)
+				repoQueryGens = append(repoQueryGens, deltaLink.GenerationID)
+			}
 		}
 	}
 	if len(legacyDeltaScopes) != 0 {

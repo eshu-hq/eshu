@@ -4,7 +4,7 @@
 package postgres
 
 //eshu:readiness live-postgres-readiness
-//eshu:readiness:reason Incremental Indexing v2 disposable PostgreSQL 18 proof for cycle-safe incremental delta chains (F->D1->D2 revert/delete parity across all 7 Postgres readers, commit-SHA cycle F(A)->D1(B)->D2(A)->D3(C), over-depth/pruned refusal, unfenced incremental filesystem chain, retention clock-skew protection across all 3 retention queries, and O(changed) projector fast-path equivalence including PurgeEntities and delete-only deltas)
+//eshu:readiness:reason Incremental Indexing v2 disposable PostgreSQL 18 proof for cycle-safe incremental delta chains (F->D1->D2 revert/delete parity across all 9 Postgres readers, commit-SHA cycle F(A)->D1(B)->D2(A)->D3(C), over-depth/pruned refusal, unfenced incremental filesystem chain, retention clock-skew protection across all 3 retention queries, O(changed) projector fast-path equivalence including PurgeEntities and delete-only deltas, and concurrent multi-worker contention)
 //eshu:readiness:env ESHU_AWS_DRIFT_ARN_PROOF_DISPOSABLE ESHU_AWS_DRIFT_ARN_PROOF_DSN ESHU_DEFERRED_PARTITION_PROOF_DISPOSABLE ESHU_DEFERRED_PARTITION_PROOF_DSN ESHU_GENERATION_RETENTION_PROOF_DISPOSABLE ESHU_GENERATION_RETENTION_PROOF_DSN ESHU_PROJECTOR_CLAIM_DEADLOCK_PROOF_DSN ESHU_REDUCER_FAIRNESS_PROOF_DSN
 
 import (
@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"sync"
 	"testing"
 	"time"
 
@@ -1168,4 +1169,172 @@ func TestDeltaChainV2ReviewFindingsLive(t *testing.T) {
 			t.Fatalf("backfilled m4b-d2 = (has_argocd_manifest=%v, has_generator_config=%v), want (true, true) inherited from D1", d2Argo, d2Config)
 		}
 	})
+}
+
+// TestDeltaChainV2ConcurrentMultiWorkerContentionLive proves concurrent
+// multi-worker delta ingestion, fast-path projection fact loads, batched
+// ReadDeltaUnionActive completeness reads, and delta overlay reads converge
+// cleanly on live PostgreSQL 18 without deadlocks, serialization errors, or
+// dropped facts.
+func TestDeltaChainV2ConcurrentMultiWorkerContentionLive(t *testing.T) {
+	database, ctx := openGenerationRetentionMigratedSchema(t)
+	sqlDB := SQLDB{DB: database}
+	factStore := NewFactStore(sqlDB)
+	now := time.Now().UTC().Truncate(time.Second)
+	mkEnv := func(scopeID, genID string, at time.Time, kind, stableKey, factID string, payload map[string]any) facts.Envelope {
+		return facts.Envelope{
+			FactID: factID, ScopeID: scopeID, GenerationID: genID,
+			FactKind: kind, StableFactKey: stableKey,
+			SchemaVersion: "1.0.0", CollectorKind: "git", ObservedAt: at,
+			Payload: payload,
+		}
+	}
+
+	const repoCount = 4
+	const deltaSteps = 3
+	scopeIDs := make([]string, repoCount)
+
+	// Seed active full generation F for each repo before concurrent workers start.
+	for r := range repoCount {
+		scopeID := fmt.Sprintf("v2-contention-scope-%d", r)
+		repoID := fmt.Sprintf("repo-v2-contention-%d", r)
+		scopeIDs[r] = scopeID
+		fGen := fmt.Sprintf("cont-r%d-f", r)
+		t0 := now.Add(-10 * time.Minute)
+		seedV2ScopeAndGeneration(t, ctx, database, scopeID, repoID, fGen, false, false, "active", "sha-f", "", "", t0, t0, true)
+		if err := factStore.UpsertFacts(ctx, []facts.Envelope{
+			mkEnv(scopeID, fGen, t0, "repository", "repo:"+repoID, fGen+"-repo", map[string]any{"repo_id": repoID, "path": "/src/" + repoID}),
+			mkEnv(scopeID, fGen, t0, "file", "file:"+repoID+":base.go", fGen+"-base", map[string]any{"repo_id": repoID, "relative_path": "base.go"}),
+			mkEnv(scopeID, fGen, t0, "file", "file:"+repoID+":hot.go", fGen+"-hot", map[string]any{"repo_id": repoID, "relative_path": "hot.go"}),
+		}); err != nil {
+			t.Fatalf("seed full repo %d: %v", r, err)
+		}
+	}
+
+	errCh := make(chan error, repoCount*2+4)
+	var wg sync.WaitGroup
+
+	// Writer workers: advance each repo through 3 chained incremental deltas concurrently,
+	// exercising LoadProjectionFacts fast-path on every pending delta before activating it.
+	for r := range repoCount {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			scopeID := scopeIDs[idx]
+			repoID := fmt.Sprintf("repo-v2-contention-%d", idx)
+			prevSHA := "sha-f"
+			prevGen := fmt.Sprintf("cont-r%d-f", idx)
+			for step := 1; step <= deltaSteps; step++ {
+				genID := fmt.Sprintf("cont-r%d-d%d", idx, step)
+				curSHA := fmt.Sprintf("sha-d%d", step)
+				ts := now.Add(time.Duration(step) * time.Second)
+				seedV2ScopeAndGeneration(t, ctx, database, scopeID, repoID, genID, true, true, "pending", curSHA, prevSHA, "sha-f", ts, time.Time{}, false)
+				if err := factStore.UpsertFacts(ctx, []facts.Envelope{
+					mkEnv(scopeID, genID, ts, "repository", "repo:"+repoID, genID+"-repo", map[string]any{
+						"repo_id":                     repoID,
+						"path":                        "/src/" + repoID,
+						"delta_generation":            true,
+						"delta_incremental":           true,
+						"delta_baseline_commit_sha":   prevSHA,
+						"delta_union_base_commit_sha": "sha-f",
+						"delta_relative_paths":        []string{"hot.go"},
+					}),
+					mkEnv(scopeID, genID, ts, "file", "file:"+repoID+":hot.go", genID+"-hot", map[string]any{
+						"repo_id":       repoID,
+						"relative_path": "hot.go",
+						"revision":      step,
+					}),
+				}); err != nil {
+					errCh <- fmt.Errorf("repo %d step %d UpsertFacts: %w", idx, step, err)
+					return
+				}
+				loaded, err := factStore.LoadProjectionFacts(ctx, projector.ScopeGenerationWork{
+					Scope: scope.IngestionScope{
+						ScopeID:                  scopeID,
+						ActiveGenerationID:       prevGen,
+						PreviousGenerationExists: true,
+					},
+					Generation: scope.ScopeGeneration{
+						ScopeID:                 scopeID,
+						GenerationID:            genID,
+						Status:                  scope.GenerationStatusPending,
+						IsDelta:                 true,
+						SourceCommitSHA:         curSHA,
+						DeltaBaselineCommitSHA:  prevSHA,
+						DeltaUnionBaseCommitSHA: "sha-f",
+					},
+				})
+				if err != nil {
+					errCh <- fmt.Errorf("repo %d step %d LoadProjectionFacts: %w", idx, step, err)
+					return
+				}
+				if loaded.UnionOutcome != projector.DeltaUnionFastPath {
+					errCh <- fmt.Errorf("repo %d step %d outcome = %q, want fast_path", idx, step, loaded.UnionOutcome)
+					return
+				}
+				if _, err := database.ExecContext(ctx,
+					`UPDATE scope_generations SET status = 'superseded', superseded_at = $3 WHERE scope_id = $1 AND generation_id = $2`,
+					scopeID, prevGen, ts,
+				); err != nil {
+					errCh <- fmt.Errorf("repo %d step %d supersede prev: %w", idx, step, err)
+					return
+				}
+				if _, err := database.ExecContext(ctx,
+					`UPDATE scope_generations SET status = 'active', activated_at = $3 WHERE scope_id = $1 AND generation_id = $2`,
+					scopeID, genID, ts,
+				); err != nil {
+					errCh <- fmt.Errorf("repo %d step %d activate cur: %w", idx, step, err)
+					return
+				}
+				if _, err := database.ExecContext(ctx,
+					`UPDATE ingestion_scopes SET active_generation_id = $2 WHERE scope_id = $1`,
+					scopeID, genID,
+				); err != nil {
+					errCh <- fmt.Errorf("repo %d step %d update scope active: %w", idx, step, err)
+					return
+				}
+				prevSHA = curSHA
+				prevGen = genID
+			}
+		}(r)
+	}
+
+	// Reader workers: continuously run batched ReadDeltaUnionActive concurrently with writers.
+	for reader := range 2 {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for iter := range 6 {
+				if _, err := factStore.ReadDeltaUnionActive(ctx, scopeIDs); err != nil {
+					errCh <- fmt.Errorf("reader %d iter %d ReadDeltaUnionActive: %w", id, iter, err)
+					return
+				}
+			}
+		}(reader)
+	}
+
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatal(err)
+	}
+
+	// Final convergence check: batched ReadDeltaUnionActive across all 4 scopes sees
+	// both unchanged base.go (from F) and hot.go (from D3) for every scope.
+	snap, err := factStore.ReadDeltaUnionActive(ctx, scopeIDs)
+	if err != nil {
+		t.Fatalf("final ReadDeltaUnionActive: %v", err)
+	}
+	expectations := goldengate.AssembleDeltaUnionExpectations(snap.Rows, snap.Deltas)
+	if len(expectations) != repoCount {
+		t.Fatalf("len(expectations) = %d, want %d", len(expectations), repoCount)
+	}
+	for _, exp := range expectations {
+		if _, ok := exp.Files["base.go"]; !ok {
+			t.Fatalf("scope %s missing unchanged base.go after concurrent deltas: %v", exp.ScopeID, exp.Files)
+		}
+		if _, ok := exp.Files["hot.go"]; !ok {
+			t.Fatalf("scope %s missing hot.go after concurrent deltas: %v", exp.ScopeID, exp.Files)
+		}
+	}
 }

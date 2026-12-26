@@ -91,6 +91,9 @@ type SelectedRepository struct {
 	// PrescanCacheDir holds the directory storing per-repo incremental pre-scan
 	// caches (<ReposDir>/.eshu-prescan-cache). Empty disables disk cache I/O.
 	PrescanCacheDir string `json:"prescan_cache_dir,omitempty"`
+	// CommitFSManifest, when set, atomically persists the staged filesystem
+	// delta manifest for this repository after its generation commits durably.
+	CommitFSManifest func() error `json:"-"`
 }
 
 // composerRuntimeSnapshot binds a normalized extraction to its parsed source digest.

@@ -25,12 +25,22 @@ const (
 	CacheDirName = ".eshu-prescan-cache"
 )
 
+// FileStat records the size and mtime of a cached pre-scan input file so
+// disk drift (e.g. a failed delta followed by a revert) invalidates stale
+// cached entries automatically.
+type FileStat struct {
+	Size          int64 `json:"size"`
+	MtimeUnixNano int64 `json:"mtime_unix_nano"`
+}
+
 // RepoCache stores per-file pre-scan outputs for one repository.
 type RepoCache struct {
 	Version               int                                           `json:"version"`
 	RepoRoot              string                                        `json:"repo_root"`
 	GoModDigest           string                                        `json:"go_mod_digest"`
 	ParserVersion         string                                        `json:"parser_version"`
+	HeadCommitSHA         string                                        `json:"head_commit_sha,omitempty"`
+	FileStats             map[string]FileStat                           `json:"file_stats,omitempty"`
 	ImportNamesByRelPath  map[string][]string                           `json:"import_names_by_rel_path"`
 	GoEvidenceByRelPath   map[string]*golangprescan.PrescanFileEvidence `json:"go_evidence_by_rel_path"`
 	GoChainedByRelPath    map[string]shared.GoDirectMethodCallRoots     `json:"go_chained_by_rel_path"`
@@ -124,11 +134,27 @@ func NewEmpty(repoRoot, goModDigest, parserVersion string) *RepoCache {
 		RepoRoot:              cleanRepoRoot(repoRoot),
 		GoModDigest:           goModDigest,
 		ParserVersion:         parserVersion,
+		FileStats:             make(map[string]FileStat),
 		ImportNamesByRelPath:  make(map[string][]string),
 		GoEvidenceByRelPath:   make(map[string]*golangprescan.PrescanFileEvidence),
 		GoChainedByRelPath:    make(map[string]shared.GoDirectMethodCallRoots),
 		GoPkgInterfaceDigests: make(map[string]string),
 	}
+}
+
+// LoadForDelta loads a RepoCache and additionally rejects commit-mismatched
+// caches when expectedBaselineCommitSHA is non-empty (e.g. a failed prior delta
+// wrote a cache for a commit that never activated in Postgres).
+func LoadForDelta(cacheDir, repoRoot, goModDigest, parserVersion, expectedBaselineCommitSHA string) (*RepoCache, bool) {
+	cache, ok := Load(cacheDir, repoRoot, goModDigest, parserVersion)
+	if !ok {
+		return nil, false
+	}
+	expected := strings.TrimSpace(expectedBaselineCommitSHA)
+	if expected != "" && strings.TrimSpace(cache.HeadCommitSHA) != "" && strings.TrimSpace(cache.HeadCommitSHA) != expected {
+		return nil, false
+	}
+	return cache, true
 }
 
 // Load reads and validates a RepoCache from cacheDir. Missing, corrupt,
@@ -151,6 +177,9 @@ func Load(cacheDir, repoRoot, goModDigest, parserVersion string) (*RepoCache, bo
 		cache.GoModDigest != goModDigest ||
 		cache.ParserVersion != parserVersion {
 		return nil, false
+	}
+	if cache.FileStats == nil {
+		cache.FileStats = make(map[string]FileStat)
 	}
 	if cache.ImportNamesByRelPath == nil {
 		cache.ImportNamesByRelPath = make(map[string][]string)
@@ -187,6 +216,7 @@ func (c *RepoCache) EvictDeleted(deletedRelPaths []string, currentAbsPaths []str
 	}
 	for _, rel := range deletedRelPaths {
 		norm := filepath.ToSlash(filepath.Clean(rel))
+		delete(c.FileStats, norm)
 		delete(c.ImportNamesByRelPath, norm)
 		delete(c.GoEvidenceByRelPath, norm)
 		delete(c.GoChainedByRelPath, norm)
@@ -198,6 +228,11 @@ func (c *RepoCache) EvictDeleted(deletedRelPaths []string, currentAbsPaths []str
 	for _, absPath := range currentAbsPaths {
 		if rel, err := relSlashPath(c.RepoRoot, absPath); err == nil {
 			present[rel] = struct{}{}
+		}
+	}
+	for rel := range c.FileStats {
+		if _, ok := present[rel]; !ok {
+			delete(c.FileStats, rel)
 		}
 	}
 	for rel := range c.ImportNamesByRelPath {

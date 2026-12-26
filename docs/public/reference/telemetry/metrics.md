@@ -1,8 +1,6 @@
 # Telemetry Metrics
 
-This page is the first-stop map for Eshu metrics. It keeps dashboard questions
-short and links to focused catalogs for source-specific and reducer/storage
-names.
+This page is the first-stop map for Eshu metrics, keeping dashboard questions short and linking to focused catalogs for source-specific and reducer/storage names.
 
 Current metric sources:
 
@@ -14,14 +12,9 @@ Current metric sources:
 
 ## Reading Metrics
 
-- Long-running runtimes expose `/metrics`.
-- Runtime metrics use the `eshu_runtime_` prefix.
-- Data-plane metrics use the `eshu_dp_` prefix.
-- Prometheus resource labels include `service_name` and `service_namespace`;
-  dashboards should filter by them.
-- High-cardinality identifiers do not belong in labels. Use logs and traces for
-  exact repository, scope, generation, locator, package, resource, delivery, or
-  work-item detail.
+- Long-running runtimes expose `/metrics` (`eshu_runtime_` for runtime metrics, `eshu_dp_` for data-plane metrics).
+- Prometheus resource labels include `service_name` and `service_namespace`; dashboards should filter by them.
+- High-cardinality identifiers do not belong in labels; use logs and traces for exact repository, scope, generation, locator, package, resource, delivery, or work-item detail.
 
 ## PostgreSQL Reader Access
 

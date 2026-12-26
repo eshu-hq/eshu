@@ -321,6 +321,11 @@ func TestIncrementalIndexingV2EndToEndEquivalenceLive(t *testing.T) {
 		if err := ingStore.CommitScopeGeneration(ctx, built.Scope, built.Generation, factCh); err != nil {
 			t.Fatalf("%s CommitScopeGeneration: %v", stepName, err)
 		}
+		if repo.CommitFSManifest != nil {
+			if err := repo.CommitFSManifest(); err != nil {
+				t.Fatalf("%s CommitFSManifest: %v", stepName, err)
+			}
+		}
 
 		// Read current scope active state to build ScopeGenerationWork cleanly.
 		var activeGenID sql.NullString

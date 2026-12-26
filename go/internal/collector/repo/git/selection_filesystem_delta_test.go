@@ -12,8 +12,21 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/fsmanifest"
+	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 )
+
+func commitSelectionBatchFSManifests(t *testing.T, batch SelectionBatch) {
+	t.Helper()
+	for _, repo := range batch.Repositories {
+		if repo.CommitFSManifest != nil {
+			if err := repo.CommitFSManifest(); err != nil {
+				t.Fatalf("CommitFSManifest(%q) error = %v", repo.RepoPath, err)
+			}
+		}
+	}
+}
 
 func TestFilesystemDeltaSingleFileEditPreservesUnchangedManagedFiles(t *testing.T) {
 	t.Parallel()
@@ -46,6 +59,7 @@ func TestFilesystemDeltaSingleFileEditPreservesUnchangedManagedFiles(t *testing.
 	if len(first.Repositories) != 1 || first.Repositories[0].Delta {
 		t.Fatalf("cycle 1 = %+v, want 1 full repository", first.Repositories)
 	}
+	commitSelectionBatchFSManifests(t, first)
 	if _, err := os.Stat(legacyManifest); !os.IsNotExist(err) {
 		t.Fatalf("legacy fixture manifest still present after v2 migration: err=%v", err)
 	}
@@ -105,6 +119,7 @@ func TestFilesystemDeltaSingleFileEditPreservesUnchangedManagedFiles(t *testing.
 	if !os.SameFile(unchangedBefore, unchangedAfter) {
 		t.Fatal("unchanged managed file was replaced/wiped during incremental delta sync")
 	}
+	commitSelectionBatchFSManifests(t, fourth)
 
 	// Cycle 5: delete nested/d.go -> deleted tombstone + emptied parent dir pruned.
 	if err := os.Remove(filepath.Join(repoDir, "nested", "d.go")); err != nil {
@@ -126,6 +141,7 @@ func TestFilesystemDeltaSingleFileEditPreservesUnchangedManagedFiles(t *testing.
 	if _, err := os.Stat(managedRepo); err != nil {
 		t.Fatalf("managed repo root disappeared: %v", err)
 	}
+	commitSelectionBatchFSManifests(t, fifth)
 
 	// Cycle 6: ignore rules change -> falls back to full sync (Delta == false).
 	writeSelectionTestFile(t, filepath.Join(repoDir, ".eshuignore"), "ignored.tmp\n")
@@ -136,6 +152,7 @@ func TestFilesystemDeltaSingleFileEditPreservesUnchangedManagedFiles(t *testing.
 	if len(sixth.Repositories) != 1 || sixth.Repositories[0].Delta {
 		t.Fatalf("cycle 6 = %+v, want 1 full repo after ignore change", sixth.Repositories)
 	}
+	commitSelectionBatchFSManifests(t, sixth)
 
 	// Cycle 7: ForceReindex -> full sync with Reconcile=true.
 	selector.Config.ForceReindex = true
@@ -183,6 +200,7 @@ func TestFilesystemDeltaCleanGitFastPathAndFencedBaseline(t *testing.T) {
 	if first.Repositories[0].SourceCommitSHA != c1 {
 		t.Fatalf("first SourceCommitSHA = %q, want %q", first.Repositories[0].SourceCommitSHA, c1)
 	}
+	commitSelectionBatchFSManifests(t, first)
 	managedRepo := first.Repositories[0].RepoPath
 
 	// Record c1 active in Postgres baseline; clean unchanged re-poll -> zero repos selected.
@@ -247,6 +265,7 @@ func TestFilesystemDeltaDirectModeSingleFileEdit(t *testing.T) {
 	if err != nil || len(first.Repositories) != 1 || first.Repositories[0].Delta {
 		t.Fatalf("first = (%+v, %v), want 1 full repo", first.Repositories, err)
 	}
+	commitSelectionBatchFSManifests(t, first)
 	writeSelectionTestFile(t, filepath.Join(sourcePath, "b.go"), "package p\n// b.go v2\n")
 	second, err := selector.SelectRepositories(context.Background())
 	if err != nil || len(second.Repositories) != 1 {
@@ -283,9 +302,11 @@ func TestFilesystemDeltaCleanGitMidCopyMutationClearsSourceCommitSHA(t *testing.
 		},
 		BaselineResolver: resolver,
 	}
-	if _, err := selector.SelectRepositories(context.Background()); err != nil {
+	b1Clean, err := selector.SelectRepositories(context.Background())
+	if err != nil {
 		t.Fatalf("first SelectRepositories() error = %v", err)
 	}
+	commitSelectionBatchFSManifests(t, b1Clean)
 
 	writeSelectionTestFile(t, filepath.Join(sourcePath, "a.go"), "package p\n// a.go v2\n")
 	runGit(t, sourcePath, "add", "-A")
@@ -318,7 +339,10 @@ func TestFilesystemDeltaCleanGitMidCopyMutationClearsSourceCommitSHA(t *testing.
 		t.Fatalf("SourceCommitSHA = %q, want empty on mid-copy mutation", got.SourceCommitSHA)
 	}
 	if got.DeltaBaselineCommitSHA != "" || got.DeltaUnionBaseCommitSHA != "" {
-		t.Fatalf("mid-copy mutation should emit unfenced delta, got baseline=%q union=%q", got.DeltaBaselineCommitSHA, got.DeltaUnionBaseCommitSHA)
+		t.Fatalf("mid-copy mutation should not emit fenced delta, got baseline=%q union=%q", got.DeltaBaselineCommitSHA, got.DeltaUnionBaseCommitSHA)
+	}
+	if got.Delta {
+		t.Fatal("mid-copy mutation should fall back to full sync so managed copy converges cleanly")
 	}
 }
 
@@ -353,9 +377,11 @@ func TestFilesystemDeltaMultiShardPreservesCorpusChangedAndStaleRepoCleanup(t *t
 
 	inst, reader := newCollisionTestInstruments(t)
 	shard0 := NativeRepositorySelector{Config: shardCfg, Instruments: inst}
-	if _, err := shard0.SelectRepositories(context.Background()); err != nil {
+	shard0First, err := shard0.SelectRepositories(context.Background())
+	if err != nil {
 		t.Fatalf("initial shard0 SelectRepositories() error = %v", err)
 	}
+	commitSelectionBatchFSManifests(t, shard0First)
 	if got := collectBasenameCollisionTotal(t, reader); got != 0 {
 		t.Fatalf("initial collisions = %d, want 0", got)
 	}
@@ -375,9 +401,10 @@ func TestFilesystemDeltaMultiShardPreservesCorpusChangedAndStaleRepoCleanup(t *t
 	}
 
 	// Single-shard stale repo removal preserves surviving repo's managed inode.
+	singleReposDir := t.TempDir()
 	single := NativeRepositorySelector{
 		Config: RepoSyncConfig{
-			ReposDir:       t.TempDir(),
+			ReposDir:       singleReposDir,
 			SourceMode:     "filesystem",
 			FilesystemRoot: fsRoot,
 			RepoLimit:      4000,
@@ -388,7 +415,8 @@ func TestFilesystemDeltaMultiShardPreservesCorpusChangedAndStaleRepoCleanup(t *t
 	if err != nil || len(b1.Repositories) != 3 {
 		t.Fatalf("single cycle 1 = (%d repos, %v), want 3", len(b1.Repositories), err)
 	}
-	repoAManagedFile := filepath.Join(single.Config.ReposDir, "repo-a", "main.go")
+	commitSelectionBatchFSManifests(t, b1)
+	repoAManagedFile := filepath.Join(singleReposDir, "repo-a", "main.go")
 	beforeInfo, err := os.Stat(repoAManagedFile)
 	if err != nil {
 		t.Fatal(err)
@@ -403,7 +431,7 @@ func TestFilesystemDeltaMultiShardPreservesCorpusChangedAndStaleRepoCleanup(t *t
 	if len(b2.Repositories) != 0 {
 		t.Fatalf("single cycle 2 selected %d unchanged repos, want 0", len(b2.Repositories))
 	}
-	if _, err := os.Stat(filepath.Join(single.Config.ReposDir, "repo-b")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(singleReposDir, "repo-b")); !os.IsNotExist(err) {
 		t.Fatalf("stale repo-b still present in ReposDir: err=%v", err)
 	}
 	afterInfo, err := os.Stat(repoAManagedFile)
@@ -440,6 +468,7 @@ func TestFilesystemDeltaForceTrackedGitignoredFileAndHalfChurnFallback(t *testin
 	if err != nil || len(b1.Repositories) != 1 {
 		t.Fatalf("cycle 1 = (%d, %v), want 1", len(b1.Repositories), err)
 	}
+	commitSelectionBatchFSManifests(t, b1)
 	managedRepo := b1.Repositories[0].RepoPath
 
 	// Mutate only force-tracked gitignored file (worktree is now dirty -> stat-first walk).
@@ -448,6 +477,7 @@ func TestFilesystemDeltaForceTrackedGitignoredFileAndHalfChurnFallback(t *testin
 	if err != nil || len(b2.Repositories) != 1 || !b2.Repositories[0].Delta {
 		t.Fatalf("cycle 2 = (%+v, %v), want 1 delta repo", b2.Repositories, err)
 	}
+	commitSelectionBatchFSManifests(t, b2)
 	wantTarget := filepath.Join(managedRepo, "tracked.secret")
 	if !slices.Equal(b2.Repositories[0].FileTargets, []string{wantTarget}) {
 		t.Fatalf("cycle 2 FileTargets = %v, want [%s]", b2.Repositories[0].FileTargets, wantTarget)
@@ -493,9 +523,11 @@ func TestFilesystemDeltaCleanGitBaselineHeadMismatchForcesFullSync(t *testing.T)
 		},
 		BaselineResolver: resolver,
 	}
-	if _, err := selector.SelectRepositories(context.Background()); err != nil {
+	firstCycle, err := selector.SelectRepositories(context.Background())
+	if err != nil {
 		t.Fatalf("cycle 1 SelectRepositories() error = %v", err)
 	}
+	commitSelectionBatchFSManifests(t, firstCycle)
 
 	// c2 edits a.go; BaselineResolver still reports active = c0 != prior.HeadCommitSHA (c1).
 	writeSelectionTestFile(t, filepath.Join(sourcePath, "a.go"), "package p\n// a.go v2\n")
@@ -547,6 +579,7 @@ func TestFilesystemDeltaCleanGitMidCopyMutationDoesNotPoisonManifest(t *testing.
 	if err != nil || len(first.Repositories) != 1 {
 		t.Fatalf("cycle 1 = (%+v, %v), want 1 repo", first.Repositories, err)
 	}
+	commitSelectionBatchFSManifests(t, first)
 	managedRepo := first.Repositories[0].RepoPath
 
 	writeSelectionTestFile(t, filepath.Join(sourcePath, "a.go"), "package p\n// a.go v2\n")
@@ -583,13 +616,16 @@ func TestFilesystemDeltaCleanGitMidCopyMutationDoesNotPoisonManifest(t *testing.
 	if got.SourceCommitSHA != "" || got.DeltaBaselineCommitSHA != "" {
 		t.Fatalf("mid-copy mutation emitted fenced/commit-bound delta: source=%q baseline=%q", got.SourceCommitSHA, got.DeltaBaselineCommitSHA)
 	}
-	wantTargets := []string{filepath.Join(managedRepo, "a.go"), filepath.Join(managedRepo, "e.go")}
-	if !slices.Equal(got.FileTargets, wantTargets) {
-		t.Fatalf("FileTargets = %v, want %v (stat-first fallback must pick up mid-copy edits)", got.FileTargets, wantTargets)
+	if got.Delta {
+		t.Fatal("mid-copy mutation after managed-copy write should force full fallback")
 	}
+	commitSelectionBatchFSManifests(t, second)
 	managedAHash, err := fsmanifest.HashFileSHA256(filepath.Join(managedRepo, "a.go"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(managedRepo, "e.go")); err != nil {
+		t.Fatalf("managed copy missing mid-copy file e.go: %v", err)
 	}
 	saved, ok, err := fsmanifest.LoadRepoManifest(reposDir, ".")
 	if err != nil || !ok {
@@ -620,8 +656,14 @@ func TestSyncFilesystemBatchErrorLeavesEarlierRepoManifestUntouched(t *testing.T
 		GitAuthMethod:  "none",
 	}
 
-	if _, err := syncFilesystemRepositories(context.Background(), cfg, []string{"repo-a"}); err != nil {
+	firstSync, err := syncFilesystemRepositories(context.Background(), cfg, []string{"repo-a"})
+	if err != nil {
 		t.Fatalf("cycle 1 syncFilesystemRepositories() error = %v", err)
+	}
+	for _, m := range firstSync.PendingManifestByRepoPath {
+		if err := fsmanifest.SaveRepoManifest(reposDir, m); err != nil {
+			t.Fatal(err)
+		}
 	}
 	beforeManifest, ok, err := fsmanifest.LoadRepoManifest(reposDir, "repo-a")
 	if err != nil || !ok {
@@ -678,9 +720,11 @@ func TestFilesystemDeltaCleanGitSameHeadNotOmittedWhenBaselineDiffers(t *testing
 		BaselineResolver: resolver,
 	}
 
-	if _, err := selector.SelectRepositories(context.Background()); err != nil {
+	firstCycle, err := selector.SelectRepositories(context.Background())
+	if err != nil {
 		t.Fatalf("cycle 1 SelectRepositories() error = %v", err)
 	}
+	commitSelectionBatchFSManifests(t, firstCycle)
 
 	// Prior cycle never committed to Postgres (resolver reports empty active commit):
 	// clean-git same-HEAD poll must NOT omit the repository.
@@ -781,8 +825,14 @@ func TestTryCleanGitFilesystemDeltaLstatPermissionErrorNeverEmitsTombstone(t *te
 		RepoLimit:      4000,
 		GitAuthMethod:  "none",
 	}
-	if _, err := syncFilesystemRepositories(context.Background(), cfg, []string{"."}); err != nil {
+	firstLstat, err := syncFilesystemRepositories(context.Background(), cfg, []string{"."})
+	if err != nil {
 		t.Fatalf("cycle 1 error = %v", err)
+	}
+	for _, m := range firstLstat.PendingManifestByRepoPath {
+		if err := fsmanifest.SaveRepoManifest(reposDir, m); err != nil {
+			t.Fatal(err)
+		}
 	}
 	prior, ok, err := fsmanifest.LoadRepoManifest(reposDir, ".")
 	if err != nil || !ok {
@@ -819,5 +869,268 @@ func TestTryCleanGitFilesystemDeltaLstatPermissionErrorNeverEmitsTombstone(t *te
 	}
 	if len(res.delta.DeletedRelativePaths) != 0 {
 		t.Fatalf("DeletedRelativePaths = %v, want empty", res.delta.DeletedRelativePaths)
+	}
+}
+
+func TestFilesystemDirectDirtyGitAndNoResolverCleanGitDeltasValidateCleanly(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	now := time.Now().UTC()
+	snapshotter := NativeRepositorySnapshotter{}
+
+	t.Run("direct_mode_dirty_git_worktree_delta", func(t *testing.T) {
+		sourcePath := t.TempDir()
+		reposDir := t.TempDir()
+		mustInitGitRepo(t, sourcePath)
+		for _, rel := range []string{"a.go", "b.go", "c.go", "d.go"} {
+			writeSelectionTestFile(t, filepath.Join(sourcePath, rel), "package p\nfunc F_"+rel[:1]+"() {}\n")
+		}
+		runGit(t, sourcePath, "add", "-A")
+		runGit(t, sourcePath, "commit", "-qm", "c1")
+
+		selector := NativeRepositorySelector{
+			Config: RepoSyncConfig{
+				ReposDir:         reposDir,
+				SourceMode:       "filesystem",
+				FilesystemRoot:   sourcePath,
+				FilesystemDirect: true,
+				RepoLimit:        4000,
+				GitAuthMethod:    "none",
+			},
+		}
+		first, err := selector.SelectRepositories(ctx)
+		if err != nil || len(first.Repositories) != 1 {
+			t.Fatalf("cycle 1 = (%+v, %v), want 1 full repo", first.Repositories, err)
+		}
+		if first.Repositories[0].CommitFSManifest != nil {
+			if err := first.Repositories[0].CommitFSManifest(); err != nil {
+				t.Fatalf("cycle 1 CommitFSManifest() error = %v", err)
+			}
+		}
+
+		// Dirty edit without committing in Git.
+		writeSelectionTestFile(t, filepath.Join(sourcePath, "a.go"), "package p\nfunc F_a() { _ = 1 }\n")
+		second, err := selector.SelectRepositories(ctx)
+		if err != nil || len(second.Repositories) != 1 || !second.Repositories[0].Delta {
+			t.Fatalf("cycle 2 = (%+v, %v), want 1 delta repo", second.Repositories, err)
+		}
+		repo := second.Repositories[0]
+		snap, err := snapshotter.SnapshotRepository(ctx, repo)
+		if err != nil {
+			t.Fatalf("SnapshotRepository() error = %v", err)
+		}
+		if snap.HeadCommitSHA != "" {
+			t.Fatalf("unfenced direct-mode dirty-git delta stamped HeadCommitSHA = %q, want empty", snap.HeadCommitSHA)
+		}
+		meta, err := repositoryidentity.MetadataFor(filepath.Base(repo.RepoPath), repo.RepoPath, repo.RemoteURL)
+		if err != nil {
+			t.Fatalf("MetadataFor() error = %v", err)
+		}
+		gen := buildStreamingGenerationWithContext(ctx, repo.RepoPath, meta, "run-1", now, snap, false, "")
+		for range gen.Facts {
+		}
+		if err := backfill.ValidateGenerationInput(gen.Scope, gen.Generation); err != nil {
+			t.Fatalf("ValidateGenerationInput() error = %v, want nil for unfenced direct dirty-git delta", err)
+		}
+	})
+
+	t.Run("managed_copy_clean_git_delta_without_baseline_resolver", func(t *testing.T) {
+		sourcePath := t.TempDir()
+		reposDir := t.TempDir()
+		mustInitGitRepo(t, sourcePath)
+		for _, rel := range []string{"a.go", "b.go", "c.go", "d.go"} {
+			writeSelectionTestFile(t, filepath.Join(sourcePath, rel), "package p\nfunc F_"+rel[:1]+"() {}\n")
+		}
+		runGit(t, sourcePath, "add", "-A")
+		runGit(t, sourcePath, "commit", "-qm", "c1")
+
+		selector := NativeRepositorySelector{
+			Config: RepoSyncConfig{
+				ReposDir:       reposDir,
+				SourceMode:     "filesystem",
+				FilesystemRoot: sourcePath,
+				RepoLimit:      4000,
+				GitAuthMethod:  "none",
+			},
+		}
+		first, err := selector.SelectRepositories(ctx)
+		if err != nil || len(first.Repositories) != 1 {
+			t.Fatalf("cycle 1 = (%+v, %v), want 1 full repo", first.Repositories, err)
+		}
+		if first.Repositories[0].CommitFSManifest != nil {
+			if err := first.Repositories[0].CommitFSManifest(); err != nil {
+				t.Fatalf("cycle 1 CommitFSManifest() error = %v", err)
+			}
+		}
+
+		writeSelectionTestFile(t, filepath.Join(sourcePath, "a.go"), "package p\nfunc F_a() { _ = 2 }\n")
+		runGit(t, sourcePath, "add", "-A")
+		runGit(t, sourcePath, "commit", "-qm", "c2")
+
+		second, err := selector.SelectRepositories(ctx)
+		if err != nil || len(second.Repositories) != 1 || !second.Repositories[0].Delta {
+			t.Fatalf("cycle 2 = (%+v, %v), want 1 delta repo", second.Repositories, err)
+		}
+		repo := second.Repositories[0]
+		if repo.SourceCommitSHA != "" {
+			t.Fatalf("no-resolver clean-git delta stamped SourceCommitSHA = %q, want empty", repo.SourceCommitSHA)
+		}
+		snap, err := snapshotter.SnapshotRepository(ctx, repo)
+		if err != nil {
+			t.Fatalf("SnapshotRepository() error = %v", err)
+		}
+		meta, err := repositoryidentity.MetadataFor(filepath.Base(repo.RepoPath), repo.RepoPath, repo.RemoteURL)
+		if err != nil {
+			t.Fatalf("MetadataFor() error = %v", err)
+		}
+		gen := buildStreamingGenerationWithContext(ctx, repo.RepoPath, meta, "run-2", now, snap, false, "")
+		for range gen.Facts {
+		}
+		if err := backfill.ValidateGenerationInput(gen.Scope, gen.Generation); err != nil {
+			t.Fatalf("ValidateGenerationInput() error = %v, want nil for no-resolver clean-git delta", err)
+		}
+	})
+}
+
+func TestFilesystemDeltaManifestNotPersistedBeforeCommit(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	fsRoot := t.TempDir()
+	reposDir := t.TempDir()
+	repoDir := filepath.Join(fsRoot, "eshu-hq", "service-a")
+	for _, rel := range []string{"a.go", "b.go", "c.go", "d.go"} {
+		writeSelectionTestFile(t, filepath.Join(repoDir, rel), "package p\n// "+rel+" v1\n")
+	}
+	selector := NativeRepositorySelector{
+		Config: RepoSyncConfig{
+			ReposDir:       reposDir,
+			SourceMode:     "filesystem",
+			FilesystemRoot: fsRoot,
+			RepoLimit:      4000,
+			GitAuthMethod:  "none",
+		},
+	}
+
+	first, err := selector.SelectRepositories(ctx)
+	if err != nil || len(first.Repositories) != 1 {
+		t.Fatalf("cycle 1 = (%+v, %v), want 1 full repo", first.Repositories, err)
+	}
+	// Simulate durable commit of cycle 1.
+	if first.Repositories[0].CommitFSManifest == nil {
+		t.Fatal("cycle 1 CommitFSManifest == nil, want deferred post-commit manifest callback")
+	}
+	if err := first.Repositories[0].CommitFSManifest(); err != nil {
+		t.Fatalf("cycle 1 CommitFSManifest() error = %v", err)
+	}
+
+	// Edit a.go, run SelectRepositories, and simulate a FAILED commit (do NOT invoke CommitFSManifest).
+	writeSelectionTestFile(t, filepath.Join(repoDir, "a.go"), "package p\n// a.go v2\n")
+	second, err := selector.SelectRepositories(ctx)
+	if err != nil || len(second.Repositories) != 1 || !second.Repositories[0].Delta {
+		t.Fatalf("cycle 2 = (%+v, %v), want 1 delta repo", second.Repositories, err)
+	}
+	if second.Repositories[0].CommitFSManifest == nil {
+		t.Fatal("cycle 2 CommitFSManifest == nil, want deferred post-commit manifest callback")
+	}
+
+	// Next poll MUST still re-select a.go because cycle 2 never committed durably.
+	retry, err := selector.SelectRepositories(ctx)
+	if err != nil || len(retry.Repositories) != 1 || !retry.Repositories[0].Delta {
+		t.Fatalf("cycle 3 (retry after failed commit) = (%+v, %v), want 1 delta repo re-emitted", retry.Repositories, err)
+	}
+	if err := retry.Repositories[0].CommitFSManifest(); err != nil {
+		t.Fatalf("cycle 3 CommitFSManifest() error = %v", err)
+	}
+
+	// Once committed, cycle 4 sees zero changes.
+	settled, err := selector.SelectRepositories(ctx)
+	if err != nil {
+		t.Fatalf("cycle 4 error = %v", err)
+	}
+	if len(settled.Repositories) != 0 {
+		t.Fatalf("cycle 4 len = %d, want 0 after durable commit", len(settled.Repositories))
+	}
+}
+
+func TestFilesystemDeltaCleanGitMidCopyRevertConvergesTargetPath(t *testing.T) {
+	// Not parallel: mutates package-level gitCleanWorktreeCommitSHAFn.
+	sourcePath := t.TempDir()
+	reposDir := t.TempDir()
+	mustInitGitRepo(t, sourcePath)
+	v1Body := "package p\n// a.go v1\n"
+	writeSelectionTestFile(t, filepath.Join(sourcePath, "a.go"), v1Body)
+	for _, rel := range []string{"b.go", "c.go", "d.go"} {
+		writeSelectionTestFile(t, filepath.Join(sourcePath, rel), "package p\n// "+rel+"\n")
+	}
+	runGit(t, sourcePath, "add", "-A")
+	runGit(t, sourcePath, "commit", "-qm", "c1")
+	c1 := runGit(t, sourcePath, "rev-parse", "HEAD")
+
+	resolver := &stubBaselineResolver{}
+	selector := NativeRepositorySelector{
+		Config: RepoSyncConfig{
+			ReposDir:       reposDir,
+			SourceMode:     "filesystem",
+			FilesystemRoot: sourcePath,
+			RepoLimit:      4000,
+			GitAuthMethod:  "none",
+		},
+		BaselineResolver: resolver,
+	}
+	first, err := selector.SelectRepositories(context.Background())
+	if err != nil || len(first.Repositories) != 1 {
+		t.Fatalf("cycle 1 = (%+v, %v), want 1 repo", first.Repositories, err)
+	}
+	if first.Repositories[0].CommitFSManifest != nil {
+		if err := first.Repositories[0].CommitFSManifest(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	managedRepo := first.Repositories[0].RepoPath
+	v1Info, err := os.Stat(filepath.Join(sourcePath, "a.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeSelectionTestFile(t, filepath.Join(sourcePath, "a.go"), "package p\n// a.go v2 overwritten into managed copy\n")
+	runGit(t, sourcePath, "add", "-A")
+	runGit(t, sourcePath, "commit", "-qm", "c2")
+	c2 := runGit(t, sourcePath, "rev-parse", "HEAD")
+	base := scope.DeltaSyncBaseline{ActiveCommitSHA: c1, NewestActivatedFullCommitSHA: c1}
+	resolver.baseline = &base
+
+	// After tryCleanGitFilesystemDelta overwrites targetPath/a.go with v2, revert
+	// sourcePath/a.go back to v1's exact bytes AND mtime so an incremental diff
+	// against prior would falsely treat a.go as unchanged and leave targetPath stuck at v2.
+	originalClean := gitCleanWorktreeCommitSHAFn
+	calls := 0
+	gitCleanWorktreeCommitSHAFn = func(ctx context.Context, path string) string {
+		calls++
+		if calls == 1 {
+			return c2
+		}
+		if calls == 2 {
+			writeSelectionTestFile(t, filepath.Join(sourcePath, "a.go"), v1Body)
+			_ = os.Chtimes(filepath.Join(sourcePath, "a.go"), v1Info.ModTime(), v1Info.ModTime())
+		}
+		return ""
+	}
+	t.Cleanup(func() { gitCleanWorktreeCommitSHAFn = originalClean })
+
+	second, err := selector.SelectRepositories(context.Background())
+	if err != nil || len(second.Repositories) != 1 {
+		t.Fatalf("cycle 2 = (%+v, %v), want 1 full-fallback repo", second.Repositories, err)
+	}
+	if second.Repositories[0].Delta {
+		t.Fatal("cycle 2 Delta = true, want full fallback after post-copy mutation")
+	}
+	gotBytes, err := os.ReadFile(filepath.Join(managedRepo, "a.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(gotBytes) != v1Body {
+		t.Fatalf("managed a.go diverged from source: got %q, want %q", string(gotBytes), v1Body)
 	}
 }

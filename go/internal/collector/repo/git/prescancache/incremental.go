@@ -5,6 +5,7 @@ package prescancache
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -55,7 +56,16 @@ func RunImportPreScan(
 	if isDelta && cacheLoaded {
 		cache.EvictDeleted(deletedRelPaths, allPreScanAbsPaths)
 		changedSet := toRelSet(changedRelPaths)
-		ktChangedDirs := kotlinChangedDirs(changedRelPaths, deletedRelPaths)
+		for _, absPath := range allPreScanAbsPaths {
+			rel, err := relSlashPath(resolvedRoot, absPath)
+			if err != nil {
+				continue
+			}
+			if _, changed := changedSet[rel]; !changed && !cachedFileStatMatches(cache, rel, absPath) {
+				changedSet[rel] = struct{}{}
+			}
+		}
+		ktChangedDirs := kotlinChangedDirsFromSet(changedSet, deletedRelPaths)
 
 		for _, absPath := range allPreScanAbsPaths {
 			rel, err := relSlashPath(resolvedRoot, absPath)
@@ -90,6 +100,7 @@ func RunImportPreScan(
 			names := make([]string, len(r.Names))
 			copy(names, r.Names)
 			cache.ImportNamesByRelPath[rel] = names
+			recordCachedFileStat(cache, rel, r.Path)
 		}
 		if stat, ok := r.Stat(); ok {
 			stats = append(stats, stat)
@@ -98,6 +109,7 @@ func RunImportPreScan(
 	for _, skip := range skips {
 		if rel, relErr := relSlashPath(resolvedRoot, skip.Path); relErr == nil {
 			delete(cache.ImportNamesByRelPath, rel)
+			delete(cache.FileStats, rel)
 		}
 	}
 
@@ -127,6 +139,7 @@ func RecordDerivedImports(cache *RepoCache, deriveEligibleAbsPaths []string, par
 			if _, exists := cache.ImportNamesByRelPath[rel]; !exists {
 				cache.ImportNamesByRelPath[rel] = []string{}
 			}
+			recordCachedFileStat(cache, rel, absPath)
 		}
 	}
 	for _, parsed := range parsedFiles {
@@ -220,7 +233,9 @@ func RunGoSemanticPreScan(
 			}
 			_, cached := cache.GoEvidenceByRelPath[rel]
 			_, changed := changedSet[rel]
-			if !cached || changed {
+			statOK := cachedFileStatMatches(cache, rel, absPath)
+			if !cached || changed || !statOK {
+				changedSet[rel] = struct{}{}
 				pass1Targets = append(pass1Targets, absPath)
 			}
 		}
@@ -240,6 +255,7 @@ func RunGoSemanticPreScan(
 		for absPath, evidence := range scannedEvidence {
 			if rel, relErr := relSlashPath(resolvedRoot, absPath); relErr == nil {
 				cache.GoEvidenceByRelPath[rel] = evidence
+				recordCachedFileStat(cache, rel, absPath)
 			}
 		}
 	}
@@ -343,10 +359,9 @@ func isKotlinPath(rel string) bool {
 	return ext == ".kt" || ext == ".kts"
 }
 
-func kotlinChangedDirs(changedRelPaths, deletedRelPaths []string) map[string]struct{} {
+func kotlinChangedDirsFromSet(changedSet map[string]struct{}, deletedRelPaths []string) map[string]struct{} {
 	dirs := make(map[string]struct{})
-	for _, p := range changedRelPaths {
-		norm := filepath.ToSlash(filepath.Clean(p))
+	for norm := range changedSet {
 		if isKotlinPath(norm) {
 			dirs[filepath.ToSlash(filepath.Dir(filepath.FromSlash(norm)))] = struct{}{}
 		}
@@ -358,4 +373,37 @@ func kotlinChangedDirs(changedRelPaths, deletedRelPaths []string) map[string]str
 		}
 	}
 	return dirs
+}
+
+func cachedFileStatMatches(cache *RepoCache, rel, absPath string) bool {
+	if cache == nil || cache.FileStats == nil {
+		return false
+	}
+	want, ok := cache.FileStats[rel]
+	if !ok {
+		return false
+	}
+	info, err := os.Stat(absPath)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	return info.Size() == want.Size && info.ModTime().UnixNano() == want.MtimeUnixNano
+}
+
+func recordCachedFileStat(cache *RepoCache, rel, absPath string) {
+	if cache == nil {
+		return
+	}
+	if cache.FileStats == nil {
+		cache.FileStats = make(map[string]FileStat)
+	}
+	info, err := os.Stat(absPath)
+	if err != nil || !info.Mode().IsRegular() {
+		delete(cache.FileStats, rel)
+		return
+	}
+	cache.FileStats[rel] = FileStat{
+		Size:          info.Size(),
+		MtimeUnixNano: info.ModTime().UnixNano(),
+	}
 }

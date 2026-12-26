@@ -63,6 +63,11 @@ type CollectedGeneration struct {
 	// executes it through UnchangedStateClaimedCommitter, keeping StateWriter's
 	// existing invariants intact for NVD, GHSA, and carry writers.
 	FreshnessSkipStateWriter GenerationStateWriter
+	// OnCommitted, when set, runs after the generation commits durably and is
+	// not refused by a commit guard (for example, persisting a staged
+	// filesystem delta manifest). Errors are logged and do not fail the
+	// already-committed generation.
+	OnCommitted func(context.Context) error
 }
 
 // FactCount returns the best available fact count as max(atomic streamed count,

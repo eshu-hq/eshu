@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/collisions"
+	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/fsmanifest"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/preparse"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/prescancache"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/rest"
@@ -202,6 +203,17 @@ func (s *NativeRepositorySelector) selectRepositories(
 			reconcileReasonByRepoPath,
 		)
 		attachFilesystemGitTreePaths(s.Config, selection.RepositoryIDs, repositories)
+		for i := range repositories {
+			canonicalPath := canonicalLocalPath(repositories[i].RepoPath)
+			manifest, ok := synced.PendingManifestByRepoPath[canonicalPath]
+			if !ok {
+				continue
+			}
+			reposDir := s.Config.ReposDir
+			repositories[i].CommitFSManifest = func() error {
+				return fsmanifest.SaveRepoManifest(reposDir, manifest)
+			}
+		}
 		return SelectionBatch{ObservedAt: observedAt, Repositories: repositories}, nil
 	case "explicit", "githubOrg", "gitlabGroup":
 		syncGitFn := s.SyncGit

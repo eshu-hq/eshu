@@ -117,7 +117,7 @@ tests:
   - file: go/internal/storage/postgres/delta_chain_v2_live_test.go
     tag: ~
     class: postgres_ci
-    reason: "Incremental Indexing v2 disposable PostgreSQL 18 proof for cycle-safe incremental delta chains (F->D1->D2 revert/delete parity across all 7 Postgres readers, commit-SHA cycle F(A)->D1(B)->D2(A)->D3(C), over-depth/pruned refusal, unfenced incremental filesystem chain, retention clock-skew protection across all 3 retention queries, and O(changed) projector fast-path equivalence including PurgeEntities and delete-only deltas)"
+    reason: "Incremental Indexing v2 disposable PostgreSQL 18 proof for cycle-safe incremental delta chains (F->D1->D2 revert/delete parity across all 9 Postgres readers, commit-SHA cycle F(A)->D1(B)->D2(A)->D3(C), over-depth/pruned refusal, unfenced incremental filesystem chain, retention clock-skew protection across all 3 retention queries, O(changed) projector fast-path equivalence including PurgeEntities and delete-only deltas, and concurrent multi-worker contention)"
     runner: live-postgres-readiness
   - file: go/internal/storage/postgres/delta_union_base_live_test.go
     tag: ~

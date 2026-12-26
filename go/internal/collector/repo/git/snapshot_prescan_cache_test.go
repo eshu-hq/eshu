@@ -125,6 +125,7 @@ func TestFilesystemEndToEndSingleFileEditUsesDeltaAndPrescanCache(t *testing.T) 
 	if snap1.Delta || snap1.FileCount != 5 {
 		t.Fatalf("cycle 1 snapshot = delta:%v fileCount:%d, want false, 5", snap1.Delta, snap1.FileCount)
 	}
+	commitSelectionBatchFSManifests(t, batch1)
 
 	// Cycle 2: edit 1 PHP file -> selector emits 1-file delta, snapshotter parses 1 file and pre-scans 1 PHP file.
 	writeCollectorTestFile(t, filepath.Join(repoDir, "a.php"), "<?php\nclass C_a_v2 {}\n")
@@ -224,7 +225,7 @@ func TestStartSnapshotPrescanSessionLogsWarnOnGoModDigestError(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
 
 	session := startSnapshotPrescanSession(
-		context.Background(), logger, cacheDir, repoRoot, []string{badGoMod}, true, nil, nil,
+		context.Background(), logger, cacheDir, repoRoot, []string{badGoMod}, true, "", nil, nil,
 	)
 	if session.cache != nil {
 		t.Fatalf("session.cache = %+v, want nil when go.mod digest fails", session.cache)

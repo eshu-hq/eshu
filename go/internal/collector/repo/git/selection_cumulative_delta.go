@@ -343,7 +343,7 @@ func tryCleanGitFilesystemDelta(
 
 	if !config.FilesystemDirect {
 		if err := copyIncrementalRepositoryFiles(sourceRoot, targetPath, changedRels); err != nil {
-			return cleanGitDeltaResult{}, nil
+			return cleanGitDeltaResult{forceFull: true, fallbackReason: "incremental_copy_failed"}, nil
 		}
 		if err := removeDeletedManagedFiles(targetPath, deletedRels); err != nil {
 			return cleanGitDeltaResult{}, err
@@ -361,7 +361,7 @@ func tryCleanGitFilesystemDelta(
 		info, statErr := os.Lstat(absPath)
 		digest, hashErr := fsmanifest.HashFileSHA256(absPath)
 		if statErr != nil || hashErr != nil {
-			return cleanGitDeltaResult{}, nil
+			return cleanGitDeltaResult{forceFull: true, fallbackReason: "post_copy_stat_hash_failed"}, nil
 		}
 		nextManifest.Files[rel] = fsmanifest.FileEntry{
 			Size: info.Size(), MtimeUnixNano: info.ModTime().UnixNano(), SHA256: digest,
@@ -369,10 +369,10 @@ func tryCleanGitFilesystemDelta(
 	}
 
 	if gitCleanWorktreeCommitSHAFn(ctx, sourceRoot) != headSHA {
-		return cleanGitDeltaResult{}, nil
+		return cleanGitDeltaResult{forceFull: true, fallbackReason: "post_copy_worktree_mutated"}, nil
 	}
 	copyCommit := ""
-	if !config.FilesystemDirect {
+	if !config.FilesystemDirect && baselineCommit != "" {
 		copyCommit = headSHA
 	}
 	return cleanGitDeltaResult{

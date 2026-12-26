@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/goldengate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fixtures"
 )
 
@@ -430,4 +431,73 @@ func TestFactStoreReadDeltaUnionActiveGenerationsErrorWrappingAndFilterArg(t *te
 	if _, err := NewFactStore(&deltaUnionCapDB{genRowsErr: errRows}).ReadDeltaUnionActive(ctx, nil); !errors.Is(err, errRows) {
 		t.Fatalf("rows.Err error = %v, want wrapped %v", err, errRows)
 	}
+}
+
+// TestFactStoreReadDeltaUnionActiveBatchesIncrementalChainResolution proves
+// ReadDeltaUnionActive resolves multiple incremental delta-active scopes in one
+// batched deltachain.ResolveBatch call rather than N per-scope Resolve calls (F-6).
+func TestFactStoreReadDeltaUnionActiveBatchesIncrementalChainResolution(t *testing.T) {
+	t.Parallel()
+
+	chainBatchCalls := 0
+	singleChainCalls := 0
+	fakeDB := &deltaUnionCapDB{
+		generations: [][]any{
+			{"scope-1", "gen-1-d1", true, "sha-a", true},
+			{"scope-2", "gen-2-d1", true, "sha-b", true},
+			{"scope-3", "gen-3-d1", true, "sha-c", true},
+		},
+	}
+	wrapper := &deltaUnionBatchSpyDB{
+		inner: fakeDB,
+		onQuery: func(query string) (db.Rows, bool) {
+			if query == deltachain.BatchChainQuery {
+				chainBatchCalls++
+				return &deltaUnionCapRows{
+					rows: [][]any{
+						{"scope-1", "gen-1-f", false, "superseded", "sha-a"},
+						{"scope-1", "gen-1-d1", true, "active", "sha-b"},
+						{"scope-2", "gen-2-f", false, "superseded", "sha-b"},
+						{"scope-2", "gen-2-d1", true, "active", "sha-c"},
+						{"scope-3", "gen-3-f", false, "superseded", "sha-c"},
+						{"scope-3", "gen-3-d1", true, "active", "sha-d"},
+					},
+				}, true
+			}
+			if query == deltachain.BasePrunedQuery {
+				return &deltaUnionCapRows{}, true
+			}
+			if query == deltachain.ChainQuery {
+				singleChainCalls++
+				return &deltaUnionCapRows{}, true
+			}
+			return nil, false
+		},
+	}
+
+	if _, err := NewFactStore(wrapper).ReadDeltaUnionActive(context.Background(), nil); err != nil {
+		t.Fatalf("ReadDeltaUnionActive() error = %v", err)
+	}
+	if singleChainCalls != 0 {
+		t.Fatalf("per-scope deltachain.ChainQuery calls = %d, want 0 (must batch via ResolveBatch)", singleChainCalls)
+	}
+	if chainBatchCalls != 1 {
+		t.Fatalf("deltachain.BatchChainQuery calls = %d, want 1 for 3 incremental scopes", chainBatchCalls)
+	}
+}
+
+type deltaUnionBatchSpyDB struct {
+	inner   *deltaUnionCapDB
+	onQuery func(query string) (db.Rows, bool)
+}
+
+func (s *deltaUnionBatchSpyDB) QueryContext(ctx context.Context, query string, args ...any) (db.Rows, error) {
+	if rows, handled := s.onQuery(query); handled {
+		return rows, nil
+	}
+	return s.inner.QueryContext(ctx, query, args...)
+}
+
+func (s *deltaUnionBatchSpyDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return s.inner.ExecContext(ctx, query, args...)
 }

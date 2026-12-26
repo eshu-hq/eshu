@@ -177,11 +177,12 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 		PreparseIdentity:         repository.PreparseIdentity,
 	}
 	commitSHA := repository.SourceCommitSHA
-	if commitSHA == "" {
+	if commitSHA == "" && (!repository.Delta || strings.TrimSpace(repository.DeltaBaselineCommitSHA) != "") {
 		// Filesystem managed-copy mode may carry only the commit identity bound
 		// around copyRepositoryTree by syncFilesystemRepositories. Re-reading the
 		// source checkout here is racy: it may have changed after the managed bytes
-		// were copied. Ordinary direct/sync repositories keep the legacy fallback.
+		// were copied. Unfenced filesystem deltas (empty baseline) must also keep
+		// SourceCommitSHA empty so backfill.ValidateGenerationInput accepts them.
 		managedCopy := canonicalLocalPath(repoPath) != canonicalLocalPath(gitTreePath)
 		if !managedCopy {
 			commitSHA = gitCommitSHAFn(ctx, gitTreePath)
@@ -230,6 +231,7 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 		repoPath,
 		fullFileSet.FilePaths(),
 		repository.Delta,
+		repository.DeltaBaselineCommitSHA,
 		deltaChangedRelativePaths,
 		deltaDeletedRelativePaths,
 	)
@@ -312,7 +314,7 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 		mergeParsedFilesIntoDerivedImportsMap(importsMap, parsedFiles)
 		finalizeDerivedPreScanImportsMap(importsMap)
 	}
-	prescanSession.save(ctx, s.Logger, deriveEligiblePreScanFiles, parsedFiles)
+	prescanSession.save(ctx, s.Logger, commitSHA, deriveEligiblePreScanFiles, parsedFiles)
 	snapshot.ImportsMap = importsMap
 
 	collectComposerRuntimeSnapshot(repoPath, fileSet, parsedFiles, &snapshot)

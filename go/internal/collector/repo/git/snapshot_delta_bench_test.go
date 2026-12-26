@@ -256,6 +256,11 @@ func BenchmarkFilesystemIncrementalSingleFileEdit(b *testing.B) {
 		if _, err := snapshotter.SnapshotRepository(ctx, seedBatch.Repositories[0]); err != nil {
 			b.Fatalf("seed SnapshotRepository() error = %v", err)
 		}
+		if seedBatch.Repositories[0].CommitFSManifest != nil {
+			if err := seedBatch.Repositories[0].CommitFSManifest(); err != nil {
+				b.Fatalf("seed CommitFSManifest() error = %v", err)
+			}
+		}
 
 		baseTime := time.Now().Add(time.Second)
 		b.ResetTimer()
@@ -277,6 +282,11 @@ func BenchmarkFilesystemIncrementalSingleFileEdit(b *testing.B) {
 			snap, err := snapshotter.SnapshotRepository(ctx, batch.Repositories[0])
 			if err != nil || !snap.Delta || snap.FileCount != 1 {
 				b.Fatalf("incremental SnapshotRepository() = (delta=%v files=%d err=%v)", snap.Delta, snap.FileCount, err)
+			}
+			if batch.Repositories[0].CommitFSManifest != nil {
+				if err := batch.Repositories[0].CommitFSManifest(); err != nil {
+					b.Fatalf("incremental CommitFSManifest() error = %v", err)
+				}
 			}
 		}
 		b.ReportMetric(1, "parsed_files")

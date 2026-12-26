@@ -98,6 +98,7 @@ func startSnapshotPrescanSession(
 	repoPath string,
 	fullDiscoveredPaths []string,
 	isDelta bool,
+	expectedBaselineCommitSHA string,
 	changedRels []string,
 	deletedRels []string,
 ) snapshotPrescanSession {
@@ -117,7 +118,7 @@ func startSnapshotPrescanSession(
 	}
 	parserVersion := GenerationContentVersion()
 	if isDelta {
-		if loaded, ok := prescancache.Load(cacheDir, repoPath, goModDigest, parserVersion); ok {
+		if loaded, ok := prescancache.LoadForDelta(cacheDir, repoPath, goModDigest, parserVersion, expectedBaselineCommitSHA); ok {
 			return snapshotPrescanSession{
 				cacheDir:    cacheDir,
 				cache:       loaded,
@@ -203,12 +204,14 @@ func (p *snapshotPrescanSession) runGoSemanticPreScan(
 func (p *snapshotPrescanSession) save(
 	ctx context.Context,
 	logger *slog.Logger,
+	headCommitSHA string,
 	deriveEligibleFiles []discovery.FileWithSize,
 	parsedFiles []map[string]any,
 ) {
 	if p.cache == nil || p.cacheDir == "" {
 		return
 	}
+	p.cache.HeadCommitSHA = strings.TrimSpace(headCommitSHA)
 	if len(deriveEligibleFiles) > 0 {
 		prescancache.RecordDerivedImports(p.cache, discovery.FilePaths(deriveEligibleFiles), parsedFiles)
 	}

@@ -102,6 +102,15 @@ func (s *collectorDrainState) commitCollectedGeneration(
 		}
 		return fmt.Errorf("bootstrap collector commit: %w", err)
 	}
+	if disposition.Kind() != collector.CommitDispositionRefused && collected.OnCommitted != nil {
+		if hookErr := collected.OnCommitted(cycleCtx); hookErr != nil && s.logger != nil {
+			s.logger.WarnContext(
+				cycleCtx, "bootstrap collector post-commit hook failed",
+				log.ScopeID(collected.Scope.ScopeID),
+				log.Err(hookErr),
+			)
+		}
+	}
 
 	// After commit drains the stream, FactCount() returns the exact
 	// streamed count.
