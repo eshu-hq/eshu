@@ -78,7 +78,7 @@ func TestRunOwnedHostWithLayoutWritesOperatorLinesToInjectedWriter(t *testing.T)
 	}
 	localHostStartManagedGraph = func(context.Context, eshulocal.Layout, RuntimeConfig) (*ManagedGraph, error) {
 		return &ManagedGraph{
-			Backend:  querycontract.GraphBackendNornicDB,
+			Backend:  querycontract.GraphBackendNeo4j,
 			Address:  "127.0.0.1",
 			BoltPort: 17687,
 			HTTPPort: 17474,

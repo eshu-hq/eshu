@@ -5,11 +5,10 @@ over to it" seam for `go/cmd/eshu`.
 
 ## Why this is a package
 
-Six files in `go/cmd/eshu` re-exec a binary, and they belong to four unrelated
-command families: `eshu watch` (`basic.go`), `eshu scan` (`scan.go`),
-`eshu vuln scan --local` (`vuln_scan_local.go`), and `eshu graph start`
-(`graph.go`), plus `service.go`'s MCP start paths and
-`local_graph_process.go`'s NornicDB launcher.
+Several callers in `go/cmd/eshu` and `go/internal/cli/localsupervisor` re-exec
+a binary across unrelated command families: `eshu watch` (`watch.go`),
+`eshu index` (`basic.go`), `eshu graph start` (`graph.go`), `service.go`'s MCP
+and API start paths, and `localsupervisor`'s child-process helpers.
 
 Before this package existed, all six reached these symbols through
 `go/cmd/eshu`'s package scope, which meant `basic.go` and `scan.go` depended on
@@ -95,5 +94,5 @@ replacement.
 ## Related
 
 - `go/cmd/eshu/README.md` — the wrapper-stays-thin rule this package serves
-- `go/internal/cli/graphinstall`, `go/internal/cli/opdigest` — sibling
+- `go/internal/cli/localsupervisor`, `go/internal/cli/config` — sibling
   extractions out of the same binary

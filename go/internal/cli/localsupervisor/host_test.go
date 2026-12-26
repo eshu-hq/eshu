@@ -274,7 +274,7 @@ func TestRunAttachedLocalMCPStdioRejectsUnhealthyAuthoritativeGraph(t *testing.T
 		PostgresPort:       15439,
 		PostgresSocketPath: "/tmp/.s.PGSQL.15439",
 		Profile:            string(querycontract.ProfileLocalAuthoritative),
-		GraphBackend:       string(querycontract.GraphBackendNornicDB),
+		GraphBackend:       string(querycontract.GraphBackendNeo4j),
 		GraphPID:           77,
 		GraphBoltPort:      17687,
 		GraphHTTPPort:      17474,
@@ -371,13 +371,13 @@ func TestLocalHostEnvHonorsRuntimeConfig(t *testing.T) {
 
 		got := ChildEnv("dsn", RuntimeConfig{
 			Profile:      querycontract.ProfileLocalAuthoritative,
-			GraphBackend: querycontract.GraphBackendNornicDB,
+			GraphBackend: querycontract.GraphBackendNeo4j,
 		}, nil, nil)
 		if envValue(got, "ESHU_QUERY_PROFILE") != string(querycontract.ProfileLocalAuthoritative) {
 			t.Fatalf("ESHU_QUERY_PROFILE = %q, want %q", envValue(got, "ESHU_QUERY_PROFILE"), querycontract.ProfileLocalAuthoritative)
 		}
-		if envValue(got, "ESHU_GRAPH_BACKEND") != string(querycontract.GraphBackendNornicDB) {
-			t.Fatalf("ESHU_GRAPH_BACKEND = %q, want %q", envValue(got, "ESHU_GRAPH_BACKEND"), querycontract.GraphBackendNornicDB)
+		if envValue(got, "ESHU_GRAPH_BACKEND") != string(querycontract.GraphBackendNeo4j) {
+			t.Fatalf("ESHU_GRAPH_BACKEND = %q, want %q", envValue(got, "ESHU_GRAPH_BACKEND"), querycontract.GraphBackendNeo4j)
 		}
 		if envValue(got, "ESHU_DISABLE_NEO4J") != "" {
 			t.Fatalf("ESHU_DISABLE_NEO4J = %q, want empty override", envValue(got, "ESHU_DISABLE_NEO4J"))
@@ -389,13 +389,13 @@ func TestLocalHostEnvHonorsRuntimeConfig(t *testing.T) {
 			"dsn",
 			RuntimeConfig{
 				Profile:      querycontract.ProfileLocalAuthoritative,
-				GraphBackend: querycontract.GraphBackendNornicDB,
+				GraphBackend: querycontract.GraphBackendNeo4j,
 			},
 			&ManagedGraph{
-				Backend:  querycontract.GraphBackendNornicDB,
+				Backend:  querycontract.GraphBackendNeo4j,
 				Address:  "127.0.0.1",
 				BoltPort: 17687,
-				Username: "admin",
+				Username: "neo4j",
 				Password: "workspace-secret",
 			},
 			nil,
@@ -403,8 +403,8 @@ func TestLocalHostEnvHonorsRuntimeConfig(t *testing.T) {
 		if envValue(got, "ESHU_NEO4J_URI") != "bolt://127.0.0.1:17687" {
 			t.Fatalf("ESHU_NEO4J_URI = %q, want %q", envValue(got, "ESHU_NEO4J_URI"), "bolt://127.0.0.1:17687")
 		}
-		if envValue(got, "ESHU_NEO4J_USERNAME") != localNornicDBAdminUsername {
-			t.Fatalf("ESHU_NEO4J_USERNAME = %q, want %q", envValue(got, "ESHU_NEO4J_USERNAME"), localNornicDBAdminUsername)
+		if envValue(got, "ESHU_NEO4J_USERNAME") != localGraphDefaultUsername {
+			t.Fatalf("ESHU_NEO4J_USERNAME = %q, want %q", envValue(got, "ESHU_NEO4J_USERNAME"), localGraphDefaultUsername)
 		}
 		if envValue(got, "ESHU_NEO4J_PASSWORD") != "workspace-secret" {
 			t.Fatalf("ESHU_NEO4J_PASSWORD = %q, want %q", envValue(got, "ESHU_NEO4J_PASSWORD"), "workspace-secret")
@@ -415,7 +415,7 @@ func TestLocalHostEnvHonorsRuntimeConfig(t *testing.T) {
 	})
 }
 
-func TestRuntimeConfigFromOwnerRecordDefaultsAuthoritativeBackendToNornicDB(t *testing.T) {
+func TestRuntimeConfigFromOwnerRecordDefaultsAuthoritativeBackendToNeo4j(t *testing.T) {
 	got, err := RuntimeConfigFromOwnerRecord(eshulocal.OwnerRecord{
 		Profile: string(querycontract.ProfileLocalAuthoritative),
 	})
@@ -425,8 +425,8 @@ func TestRuntimeConfigFromOwnerRecordDefaultsAuthoritativeBackendToNornicDB(t *t
 	if got.Profile != querycontract.ProfileLocalAuthoritative {
 		t.Fatalf("Profile = %q, want %q", got.Profile, querycontract.ProfileLocalAuthoritative)
 	}
-	if got.GraphBackend != querycontract.GraphBackendNornicDB {
-		t.Fatalf("GraphBackend = %q, want %q", got.GraphBackend, querycontract.GraphBackendNornicDB)
+	if got.GraphBackend != querycontract.GraphBackendNeo4j {
+		t.Fatalf("GraphBackend = %q, want %q", got.GraphBackend, querycontract.GraphBackendNeo4j)
 	}
 }
 

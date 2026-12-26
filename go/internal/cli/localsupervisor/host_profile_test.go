@@ -24,7 +24,7 @@ func TestResolveLocalHostRuntimeConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("authoritative defaults to nornicdb", func(t *testing.T) {
+	t.Run("authoritative defaults to neo4j", func(t *testing.T) {
 		got, err := resolveLocalHostRuntimeConfig(func(key string) string {
 			if key == "ESHU_QUERY_PROFILE" {
 				return string(querycontract.ProfileLocalAuthoritative)
@@ -37,8 +37,24 @@ func TestResolveLocalHostRuntimeConfig(t *testing.T) {
 		if got.Profile != querycontract.ProfileLocalAuthoritative {
 			t.Fatalf("Profile = %q, want %q", got.Profile, querycontract.ProfileLocalAuthoritative)
 		}
-		if got.GraphBackend != querycontract.GraphBackendNornicDB {
-			t.Fatalf("GraphBackend = %q, want %q", got.GraphBackend, querycontract.GraphBackendNornicDB)
+		if got.GraphBackend != querycontract.GraphBackendNeo4j {
+			t.Fatalf("GraphBackend = %q, want %q", got.GraphBackend, querycontract.GraphBackendNeo4j)
+		}
+	})
+
+	t.Run("authoritative rejects nornicdb backend", func(t *testing.T) {
+		_, err := resolveLocalHostRuntimeConfig(func(key string) string {
+			switch key {
+			case "ESHU_QUERY_PROFILE":
+				return string(querycontract.ProfileLocalAuthoritative)
+			case "ESHU_GRAPH_BACKEND":
+				return "nornicdb"
+			default:
+				return ""
+			}
+		})
+		if err == nil || !strings.Contains(err.Error(), "neo4j") {
+			t.Fatalf("resolveLocalHostRuntimeConfig() error = %v, want neo4j-only error", err)
 		}
 	})
 
@@ -57,7 +73,7 @@ func TestResolveLocalHostRuntimeConfig(t *testing.T) {
 	t.Run("rejects graph backend override in lightweight mode", func(t *testing.T) {
 		_, err := resolveLocalHostRuntimeConfig(func(key string) string {
 			if key == "ESHU_GRAPH_BACKEND" {
-				return string(querycontract.GraphBackendNornicDB)
+				return string(querycontract.GraphBackendNeo4j)
 			}
 			return ""
 		})
@@ -68,9 +84,9 @@ func TestResolveLocalHostRuntimeConfig(t *testing.T) {
 }
 
 // TestDefaultProfileForMode pins the top-of-funnel default: an MCP stdio owner
-// boots the authoritative (embedded-graph) profile so graph-backed questions
-// like "who calls this function" are answerable on a fresh install, while the
-// watch owner used by the lightweight indexer stays Postgres-only.
+// boots the authoritative profile so graph-backed questions like "who calls
+// this function" are answerable on a fresh install, while the watch owner used
+// by the lightweight indexer stays Postgres-only.
 func TestDefaultProfileForMode(t *testing.T) {
 	if got := defaultProfileForMode(ModeMCPStdio); got != querycontract.ProfileLocalAuthoritative {
 		t.Fatalf("defaultProfileForMode(mcp_stdio) = %q, want %q", got, querycontract.ProfileLocalAuthoritative)
@@ -98,7 +114,7 @@ func TestRequestedAttachRuntimeConfig(t *testing.T) {
 	t.Run("graph backend only resolves authoritative", func(t *testing.T) {
 		got, explicit, err := requestedAttachRuntimeConfig(func(key string) string {
 			if key == "ESHU_GRAPH_BACKEND" {
-				return string(querycontract.GraphBackendNornicDB)
+				return string(querycontract.GraphBackendNeo4j)
 			}
 			return ""
 		})
@@ -111,14 +127,14 @@ func TestRequestedAttachRuntimeConfig(t *testing.T) {
 		if got.Profile != querycontract.ProfileLocalAuthoritative {
 			t.Fatalf("Profile = %q, want %q", got.Profile, querycontract.ProfileLocalAuthoritative)
 		}
-		if got.GraphBackend != querycontract.GraphBackendNornicDB {
-			t.Fatalf("GraphBackend = %q, want %q", got.GraphBackend, querycontract.GraphBackendNornicDB)
+		if got.GraphBackend != querycontract.GraphBackendNeo4j {
+			t.Fatalf("GraphBackend = %q, want %q", got.GraphBackend, querycontract.GraphBackendNeo4j)
 		}
 	})
 }
 
 func TestResolveLocalHostRuntimeConfigWithDefault(t *testing.T) {
-	t.Run("authoritative default selects nornicdb when env unset", func(t *testing.T) {
+	t.Run("authoritative default selects neo4j when env unset", func(t *testing.T) {
 		got, err := resolveLocalHostRuntimeConfigWithDefault(func(string) string { return "" }, querycontract.ProfileLocalAuthoritative)
 		if err != nil {
 			t.Fatalf("resolveLocalHostRuntimeConfigWithDefault() error = %v, want nil", err)
@@ -126,8 +142,8 @@ func TestResolveLocalHostRuntimeConfigWithDefault(t *testing.T) {
 		if got.Profile != querycontract.ProfileLocalAuthoritative {
 			t.Fatalf("Profile = %q, want %q", got.Profile, querycontract.ProfileLocalAuthoritative)
 		}
-		if got.GraphBackend != querycontract.GraphBackendNornicDB {
-			t.Fatalf("GraphBackend = %q, want %q", got.GraphBackend, querycontract.GraphBackendNornicDB)
+		if got.GraphBackend != querycontract.GraphBackendNeo4j {
+			t.Fatalf("GraphBackend = %q, want %q", got.GraphBackend, querycontract.GraphBackendNeo4j)
 		}
 	})
 

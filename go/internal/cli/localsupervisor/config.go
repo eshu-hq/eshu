@@ -65,7 +65,7 @@ func localHostIngesterOverrides(
 	if runtimeConfig.GraphBackend != "" {
 		overrides["ESHU_GRAPH_BACKEND"] = string(runtimeConfig.GraphBackend)
 	}
-	if shouldTuneLocalAuthoritativeNornicDB(runtimeConfig) {
+	if shouldTuneLocalAuthoritative(runtimeConfig) {
 		cpus := strconv.Itoa(localHostCPUCount())
 		setOverrideIfUnset(overrides, getenv, "ESHU_SNAPSHOT_WORKERS", cpus)
 		setOverrideIfUnset(overrides, getenv, "ESHU_PARSE_WORKERS", cpus)
@@ -74,11 +74,11 @@ func localHostIngesterOverrides(
 	return overrides
 }
 
-// shouldTuneLocalAuthoritativeNornicDB limits owner-injected CPU defaults to
-// the local profile/backend pair proven by the NornicDB full-corpus lane.
-func shouldTuneLocalAuthoritativeNornicDB(runtimeConfig RuntimeConfig) bool {
+// shouldTuneLocalAuthoritative applies owner-injected CPU defaults to the
+// local authoritative Neo4j profile.
+func shouldTuneLocalAuthoritative(runtimeConfig RuntimeConfig) bool {
 	return runtimeConfig.Profile == querycontract.ProfileLocalAuthoritative &&
-		runtimeConfig.GraphBackend == querycontract.GraphBackendNornicDB
+		runtimeConfig.GraphBackend == querycontract.GraphBackendNeo4j
 }
 
 // localHostCPUCount normalizes runtime CPU discovery so test doubles and
@@ -143,13 +143,16 @@ func resolveLocalHostRuntimeConfigWithDefault(getenv func(string) string, defaul
 	if rawGraphBackend == "" {
 		return RuntimeConfig{
 			Profile:      profile,
-			GraphBackend: querycontract.GraphBackendNornicDB,
+			GraphBackend: querycontract.GraphBackendNeo4j,
 		}, nil
 	}
 
 	graphBackend, err := querycontract.ParseGraphBackend(rawGraphBackend)
 	if err != nil {
 		return RuntimeConfig{}, fmt.Errorf("parse ESHU_GRAPH_BACKEND: %w", err)
+	}
+	if graphBackend != querycontract.GraphBackendNeo4j {
+		return RuntimeConfig{}, fmt.Errorf("unsupported ESHU_GRAPH_BACKEND %q: only %q is supported", graphBackend, querycontract.GraphBackendNeo4j)
 	}
 	return RuntimeConfig{
 		Profile:      profile,
@@ -162,7 +165,7 @@ func resolveLocalHostRuntimeConfigWithDefault(getenv func(string) string, defaul
 // detect a mismatch against an already-running owner. It is the mcp-stdio attach
 // counterpart of the owner-creation default, so it resolves with the same
 // authoritative default: a graph-backend-only signal such as
-// ESHU_GRAPH_BACKEND=nornicdb is treated as an authoritative request (matching a
+// ESHU_GRAPH_BACKEND=neo4j is treated as an authoritative request (matching a
 // running authoritative owner) rather than rejected as an invalid lightweight
 // combination. An empty environment is not an explicit request, so any running
 // owner is attached regardless of profile.
@@ -182,7 +185,7 @@ func requestedAttachRuntimeConfig(getenv func(string) string) (RuntimeConfig, bo
 // RuntimeConfigFromOwnerRecord reads the profile and graph backend a running
 // owner recorded for itself. A record with no profile predates profile
 // recording and is read as lightweight; an authoritative record with no backend
-// is read as NornicDB.
+// is read as Neo4j.
 func RuntimeConfigFromOwnerRecord(record eshulocal.OwnerRecord) (RuntimeConfig, error) {
 	if strings.TrimSpace(record.Profile) == "" {
 		return RuntimeConfig{Profile: querycontract.ProfileLocalLightweight}, nil
@@ -198,13 +201,16 @@ func RuntimeConfigFromOwnerRecord(record eshulocal.OwnerRecord) (RuntimeConfig, 
 	if strings.TrimSpace(record.GraphBackend) == "" {
 		return RuntimeConfig{
 			Profile:      profile,
-			GraphBackend: querycontract.GraphBackendNornicDB,
+			GraphBackend: querycontract.GraphBackendNeo4j,
 		}, nil
 	}
 
 	graphBackend, err := querycontract.ParseGraphBackend(record.GraphBackend)
 	if err != nil {
 		return RuntimeConfig{}, fmt.Errorf("parse owner record graph backend: %w", err)
+	}
+	if graphBackend != querycontract.GraphBackendNeo4j {
+		return RuntimeConfig{}, fmt.Errorf("unsupported owner record graph backend %q: only %q is supported", graphBackend, querycontract.GraphBackendNeo4j)
 	}
 	return RuntimeConfig{
 		Profile:      profile,

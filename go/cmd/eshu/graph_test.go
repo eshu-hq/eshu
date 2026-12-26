@@ -67,7 +67,7 @@ func TestRunGraphLogsPrintsWorkspaceGraphLog(t *testing.T) {
 	if err := os.MkdirAll(logsDir, 0o700); err != nil {
 		t.Fatalf("os.MkdirAll(logsDir) error = %v, want nil", err)
 	}
-	if err := os.WriteFile(filepath.Join(logsDir, "graph-nornicdb.log"), []byte("graph ready\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(logsDir, "graph.log"), []byte("graph ready\n"), 0o600); err != nil {
 		t.Fatalf("os.WriteFile(graph log) error = %v, want nil", err)
 	}
 	stubGraphLayout(t, eshulocal.Layout{
@@ -147,8 +147,8 @@ func TestRunGraphStartExecsAuthoritativeLocalHost(t *testing.T) {
 	if envValue(gotEnv, "ESHU_QUERY_PROFILE") != string(query.ProfileLocalAuthoritative) {
 		t.Fatalf("ESHU_QUERY_PROFILE = %q, want local_authoritative", envValue(gotEnv, "ESHU_QUERY_PROFILE"))
 	}
-	if envValue(gotEnv, "ESHU_GRAPH_BACKEND") != string(query.GraphBackendNornicDB) {
-		t.Fatalf("ESHU_GRAPH_BACKEND = %q, want nornicdb", envValue(gotEnv, "ESHU_GRAPH_BACKEND"))
+	if envValue(gotEnv, "ESHU_GRAPH_BACKEND") != string(query.GraphBackendNeo4j) {
+		t.Fatalf("ESHU_GRAPH_BACKEND = %q, want neo4j", envValue(gotEnv, "ESHU_GRAPH_BACKEND"))
 	}
 	if envValue(gotEnv, "ESHU_LOCAL_PROGRESS_MODE") != "auto" {
 		t.Fatalf("ESHU_LOCAL_PROGRESS_MODE = %q, want auto", envValue(gotEnv, "ESHU_LOCAL_PROGRESS_MODE"))
@@ -170,32 +170,6 @@ func TestRunGraphStatusReturnsBuildLayoutError(t *testing.T) {
 	err := runGraphStatus(cmd, nil)
 	if err == nil || err.Error() != "layout failed" {
 		t.Fatalf("runGraphStatus() error = %v, want %q", err, "layout failed")
-	}
-}
-
-// TestRunGraphUpgradeForwardsSourceFlags proves the cobra wrapper hands
-// --from/--sha256 to the installer instead of dropping them: the source path
-// does not exist, so the install error must name it.
-func TestRunGraphUpgradeForwardsSourceFlags(t *testing.T) {
-	workspaceRoot := t.TempDir()
-	missingSource := filepath.Join(t.TempDir(), "nornicdb-headless")
-	stubGraphLayout(t, eshulocal.Layout{
-		WorkspaceRoot:   workspaceRoot,
-		WorkspaceID:     "workspace-id",
-		OwnerRecordPath: filepath.Join(t.TempDir(), "absent-owner.json"),
-	}, nil)
-
-	cmd := &cobra.Command{}
-	cmd.Flags().String("workspace-root", "", "")
-	cmd.Flags().String("from", missingSource, "")
-	cmd.Flags().String("sha256", "", "")
-
-	err := runGraphUpgrade(cmd, nil)
-	if err == nil {
-		t.Fatal("runGraphUpgrade() error = nil, want missing-source error")
-	}
-	if !strings.Contains(err.Error(), missingSource) {
-		t.Fatalf("runGraphUpgrade() error = %q, want the --from path %q", err.Error(), missingSource)
 	}
 }
 

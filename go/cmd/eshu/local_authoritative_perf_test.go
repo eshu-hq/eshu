@@ -32,7 +32,7 @@ func TestLocalAuthoritativeStartupEnvelope(t *testing.T) {
 	}
 
 	t.Setenv("ESHU_QUERY_PROFILE", string(query.ProfileLocalAuthoritative))
-	t.Setenv("ESHU_GRAPH_BACKEND", string(query.GraphBackendNornicDB))
+	t.Setenv("ESHU_GRAPH_BACKEND", string(query.GraphBackendNeo4j))
 	t.Setenv("ESHU_HOME", t.TempDir())
 
 	workspaceRoot := t.TempDir()
@@ -100,8 +100,8 @@ func measureLocalAuthoritativeStartup(layout eshulocal.Layout) (time.Duration, e
 		if record.Profile != string(query.ProfileLocalAuthoritative) {
 			return nil, fmt.Errorf("owner record profile = %q, want %q", record.Profile, query.ProfileLocalAuthoritative)
 		}
-		if record.GraphBackend != string(query.GraphBackendNornicDB) {
-			return nil, fmt.Errorf("owner record graph backend = %q, want %q", record.GraphBackend, query.GraphBackendNornicDB)
+		if record.GraphBackend != string(query.GraphBackendNeo4j) {
+			return nil, fmt.Errorf("owner record graph backend = %q, want %q", record.GraphBackend, query.GraphBackendNeo4j)
 		}
 		if record.PostgresPort <= 0 {
 			return nil, fmt.Errorf("owner record postgres port = %d, want > 0", record.PostgresPort)

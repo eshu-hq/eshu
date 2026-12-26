@@ -33,7 +33,7 @@ func TestGraphStopSignalsLiveOwnerInsteadOfGraphProcess(t *testing.T) {
 		PID:           42,
 		WorkspaceID:   "workspace-id",
 		Profile:       string(querycontract.ProfileLocalAuthoritative),
-		GraphBackend:  string(querycontract.GraphBackendNornicDB),
+		GraphBackend:  string(querycontract.GraphBackendNeo4j),
 		GraphPID:      88,
 		GraphBoltPort: 17687,
 		GraphHTTPPort: 17474,
@@ -89,7 +89,7 @@ func TestGraphStopStopsRecordedGraphWhenOwnerIsDead(t *testing.T) {
 		PID:           42,
 		WorkspaceID:   "workspace-id",
 		Profile:       string(querycontract.ProfileLocalAuthoritative),
-		GraphBackend:  string(querycontract.GraphBackendNornicDB),
+		GraphBackend:  string(querycontract.GraphBackendNeo4j),
 		GraphPID:      88,
 		GraphBoltPort: 17687,
 		GraphHTTPPort: 17474,
@@ -140,7 +140,7 @@ func TestGraphStopReclaimsDeadAuthoritativeOwnerRecord(t *testing.T) {
 		PID:          42,
 		WorkspaceID:  "workspace-id",
 		Profile:      string(querycontract.ProfileLocalAuthoritative),
-		GraphBackend: string(querycontract.GraphBackendNornicDB),
+		GraphBackend: string(querycontract.GraphBackendNeo4j),
 		GraphPID:     42,
 	}
 	graphReadOwnerRecord = func(path string) (eshulocal.OwnerRecord, error) {
