@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	scippb "github.com/scip-code/scip/bindings/go/scip"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -119,6 +120,41 @@ func TestSCIPIndexParserParsesDefinitionsAndCallEdges(t *testing.T) {
 	}
 	if got, want := symbol["file"], "callee.py"; got != want {
 		t.Fatalf("symbol file = %#v, want %#v", got, want)
+	}
+}
+
+func TestOccurrenceLineSupportsTypedAndLegacyRanges(t *testing.T) {
+	t.Parallel()
+
+	singleLine := &scippb.Occurrence{}
+	singleLine.SetSourceRange(scippb.NewRangeUnchecked([]int32{4, 2, 9}))
+	if got, want := occurrenceLine(singleLine), 5; got != want {
+		t.Fatalf("occurrenceLine(singleLine) = %d, want %d", got, want)
+	}
+
+	multiLine := &scippb.Occurrence{}
+	multiLine.SetSourceRange(scippb.NewRangeUnchecked([]int32{9, 0, 12, 4}))
+	if got, want := occurrenceLine(multiLine), 10; got != want {
+		t.Fatalf("occurrenceLine(multiLine) = %d, want %d", got, want)
+	}
+
+	// Legacy wire field 1 (packed repeated int32 range = [2, 0, 2, 5]) emitted by pre-v0.10 SCIP indexers.
+	var legacyWire []byte
+	legacyWire = protowire.AppendTag(legacyWire, 1, protowire.BytesType)
+	legacyWire = protowire.AppendBytes(legacyWire, []byte{2, 0, 2, 5})
+	legacy := &scippb.Occurrence{}
+	if err := proto.Unmarshal(legacyWire, legacy); err != nil {
+		t.Fatalf("proto.Unmarshal(legacy range) error = %v, want nil", err)
+	}
+	if got, want := occurrenceLine(legacy), 3; got != want {
+		t.Fatalf("occurrenceLine(legacy) = %d, want %d", got, want)
+	}
+
+	if got := occurrenceLine(&scippb.Occurrence{}); got != 0 {
+		t.Fatalf("occurrenceLine(empty) = %d, want 0", got)
+	}
+	if got := occurrenceLine(nil); got != 0 {
+		t.Fatalf("occurrenceLine(nil) = %d, want 0", got)
 	}
 }
 

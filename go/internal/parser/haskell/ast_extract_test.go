@@ -199,6 +199,47 @@ type Alias = Int
 	}
 }
 
+// TestHaskellTypeSynonymNodeExtraction pins tree-sitter-haskell's type_synonym
+// node kind and verifies exported type synonyms receive the exported-type root.
+func TestHaskellTypeSynonymNodeExtraction(t *testing.T) {
+	t.Parallel()
+
+	source := []byte("module Synonyms (Alias) where\n\ntype Alias a = [a]\n")
+	parser := tree_sitter.NewParser()
+	language := tree_sitter.NewLanguage(tree_sitter_haskell.Language())
+	if err := parser.SetLanguage(language); err != nil {
+		t.Fatalf("SetLanguage(haskell) error = %v, want nil", err)
+	}
+	defer parser.Close()
+
+	tree := parser.Parse(source, nil)
+	if tree == nil {
+		t.Fatal("Parse() returned nil tree")
+	}
+	defer tree.Close()
+
+	decls := haskellFirstChildOfKind(tree.RootNode(), "declarations")
+	synonym := haskellFirstChildOfKind(decls, "type_synonym")
+	if synonym == nil {
+		t.Fatal("expected type_synonym declaration node in AST")
+	}
+	name, kind, ok := haskellTypeDeclaration(synonym, source)
+	if !ok || name != "Alias" || kind != "type" {
+		t.Fatalf("haskellTypeDeclaration() = (%q, %q, %t), want (\"Alias\", \"type\", true)", name, kind, ok)
+	}
+
+	path := writeSource(t, "Synonyms.hs", string(source))
+	payload, err := Parse(path, false, shared.Options{})
+	if err != nil {
+		t.Fatalf("Parse() error = %v, want nil", err)
+	}
+	alias := assertBucketName(t, payload, "classes", "Alias")
+	if got := alias["semantic_kind"]; got != "type" {
+		t.Fatalf("classes[Alias][semantic_kind] = %#v, want %q", got, "type")
+	}
+	assertParserStringSliceContains(t, alias, "dead_code_root_kinds", "haskell.exported_type")
+}
+
 // TestHaskellTreeFunctionParametersReadPatternWrappers confirms the AST parameter
 // collector descends constructor pattern wrappers such as `(Just value)` to the
 // inner bound variable. This coverage moved here from the removed
