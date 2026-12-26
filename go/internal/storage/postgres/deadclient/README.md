@@ -33,6 +33,6 @@ The zero `Bound` is disabled.
 `runtime/postgres.Open` (writer and reader pools) apply it.
 
 Operator behaviour, limits, and the list of transactions it protects are in
-[Postgres Dead-Client Bound](../../../../../docs/public/reference/postgres-dead-client-bound.md).
+[Postgres Dead-Client Bound](../../../../../docs/public/reference/postgres-operations.md#dead-client-lock-bound).
 The live proof is `TestDeadClientBoundReleasesPartialPipelineLockAgainstPostgres`
 in the parent package.

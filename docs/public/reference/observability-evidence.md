@@ -247,4 +247,4 @@ comparison outcomes.
 - [Collector And Reducer Readiness](collector-reducer-readiness.md)
 - [Fact Schema Versioning](fact-schema-versioning.md)
 - [Fact Envelope Reference](fact-envelope-reference.md)
-- [Relationship Mapping Observability](relationship-mapping-observability.md)
+- [Relationship Mapping Observability](relationship-mapping-evidence.md#observability-and-debugging)

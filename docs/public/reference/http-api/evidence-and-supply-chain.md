@@ -535,25 +535,52 @@ refs, repository names, or shell commands. Current classes include
 `live_ci_provider_evidence_unavailable`, `ci_cd_evidence_missing`,
 `ci_cd_run_correlation_missing`, `static_workflow_evidence_unavailable`,
 `workflow_image_ref_unresolved`, `workflow_image_ref_ambiguous`, and
-`static_workflow_coverage_unknown` (repository files past the 5,000-file read limit, `static_workflow_artifacts.state=unknown`; see [workflow coverage](workflow-coverage.md)).
+`static_workflow_coverage_unknown` (repository files past the 5,000-file read limit, `static_workflow_artifacts.state=unknown`; see [Workflow coverage](#workflow-coverage)).
 The hosted GitHub Actions collector runtime can now poll bounded live run, job, and artifact metadata
 through claim-driven workflow targets. Representative remote target-story proof still must show
 either exact live artifact bridge evidence or these named API/MCP missing-hop classes for the selected target.
 
-Container image identity count readbacks also expose `source_bridge` when
-`source_repository_id` is present. A scoped zero count now carries the same
-public-safe bridge classes as the list route, including
-`deployment_image_reference_missing`, `image_registry_observation_missing`, and
-`source_to_image_correlation_missing`, so target-story and MCP callers can
-distinguish an honest missing bridge from an unclassified aggregate zero.
+### Workflow coverage
+
+Repository-scoped CI/CD run-correlation responses and repository/service
+stories include `evidence_summary.static_workflow_artifacts` over indexed file
+metadata (never proving a provider run or image build). The static reader scans
+the first 5,000 indexed repository files in path order with a 5,001st sentinel
+row: only when the sentinel returns is `candidate_pool_status=unknown_at_limit`.
+With <=5,000 files, state is `absent` or `present` (no marker); with >=5,001
+files, zero observed workflows report `state=unknown` (reason
+`repository_file_scan_limit_reached`, never `no_ci_cd_evidence_found`) and >=1
+workflows report `present` with `static_workflow_coverage_unknown` in
+`missing_evidence`. Returned `paths` sort and cap at 20 (`truncated=true`
+reflects path truncation only); static image evidence hydrates up to 50
+workflow files.
+
+### Container image source bridge
+
+`GET /api/v0/supply-chain/container-images/identities`,
+`GET /api/v0/supply-chain/container-images/identities/count`, and
+`GET /api/v0/supply-chain/container-images/identities/inventory` accept
+`source_repository_id` (resolved as a source
+repository selector) to query reducer-owned `source_repository_ids` anchors
+without confusing them with `repository_id` (an OCI image repository identity
+such as `oci-registry://registry.example/team/api`). Both parameters may be
+combined and stay separate in responses. `source_repository_ids` derive from
+explicit deployment/CI image evidence or OCI `org.opencontainers.image.source`
+labels resolving uniquely to one known source repository. Responses with
+`source_repository_id` include `source_bridge` (source repo ID, image repo IDs,
+`missing_evidence` such as `deployment_image_reference_missing`,
+`image_registry_observation_missing`, `source_to_image_correlation_missing`,
+and `warnings=["ambiguous_image_repository"]` when multiple OCI repos match),
+plus `collector_readiness` (`collector_kind=oci_registry`; see
+[Gated List Collector Readiness](#gated-list-collector-readiness)).
 
 ## Vulnerability Impact
 
-Vulnerability impact, scanner contract, findings, counts, inventory, explain,
-scanner report, workload, and remediation plan routes live in
-[Vulnerability Impact](vulnerability-impact.md). They remain source-evidence and
+Vulnerability impact, scanner contract, findings, suppressions, counts, grouped
+inventory, readiness, and explain routes remain source-evidence and
 reducer-truth reads; provider alert reconciliation stays below because it
 explains provider-only and stale rows separately from admitted impact truth.
+
 `GET /api/v0/supply-chain/advisories`
 
 Browses the vulnerability-intelligence catalog. Unlike the evidence and detail
@@ -656,7 +683,7 @@ model query runs.
 | `workload_id`, `service_id`, `environment` | derived, missing-evidence driven | Current active workload-identity, service-catalog, and CI/CD repository mappings resolved at read time; stale reducer impact arrays do not satisfy these filters. |
 | `ecosystem` | exact, unsupported | Impact payload ecosystem predicate; unsupported ecosystems stay in readiness gaps. |
 | `language` | unsupported | No scanner read model maps source language to vulnerability impact truth. |
-| `severity` | derived | Impact severity bucket from the CVSS score (source-reported, or computed from the source's CVSS vector) and from the source's severity label when there is no score: `critical`, `high`, `medium`, `low`, `none`. See [Severity derivation](vulnerability-impact.md#severity-derivation). |
+| `severity` | derived | Impact severity bucket from the CVSS score (source-reported, or computed from the source's CVSS vector) and from the source's severity label when there is no score: `critical`, `high`, `medium`, `low`, `none`. See [Severity derivation](#severity-derivation). |
 | `impact_status`, `reconciliation_status` | exact, provider-only | Reducer impact truth and provider reconciliation truth stay separate. |
 | `readiness` | missing-evidence driven | Readiness is reported in envelopes and reports, not accepted as a row filter. |
 | `provider_state`, `provider` | provider-only | Provider alert reconciliation facts; these never change Eshu impact truth. |
@@ -666,7 +693,7 @@ envelope and missing-evidence vocabulary. List and inventory routes return
 deterministic ordering, `limit`, `truncated`, and cursor or offset metadata.
 Count routes do not page, but they use the same scope filters as list reads.
 Unsupported scanner filters fail with a bounded `400`, not a broad read. Inventory
-also groups by service, workload, or environment: [grouped inventory](vulnerability-impact-inventory.md).
+also groups by service, workload, or environment: [grouped inventory](#vulnerability-impact-grouped-inventory).
 
 `GET /api/v0/supply-chain/impact/findings`
 
@@ -858,7 +885,7 @@ plus alternate severities reported by other sources for the same advisory:
 
 - `provenance.selected_severity_source`, `selected_severity_score`,
   `selected_severity_vector`, `selected_severity_label`: the chosen source's
-  severity attribution; `selected_severity_score_source` is `derived_from_vector` when Eshu computed the score from the vector, absent when the source reported it ([Severity derivation](vulnerability-impact.md#severity-derivation)).
+  severity attribution; `selected_severity_score_source` is `derived_from_vector` when Eshu computed the score from the vector, absent when the source reported it ([Severity derivation](#severity-derivation)).
 - `provenance.selected_fixed_version_source`,
   `provenance.selected_range_source`: which source supplied the selected
   fixed version and the selected vulnerable-range expression.
@@ -883,7 +910,83 @@ Swift, Hex, and Maven today; vendor-backed OS package facts use the OS package
 priority above. Matcher-unimplemented ecosystems remain source-only, missing,
 or unsupported evidence rather than finding rows. If the selected source did
 not publish a severity, selection continues by tier: a vector-derived score,
-then a label (see [Severity derivation](vulnerability-impact.md#severity-derivation)).
+then a label (see [Severity derivation](#severity-derivation)).
+
+### Operator-authored suppressions and EPSS selection
+
+`POST /api/v0/supply-chain/impact/suppressions` creates or updates one
+operator-authored suppression (`source=eshu_policy`, author derived from
+authenticated subject; requires all-scopes admin key, rejects scoped tokens and
+browser sessions, rejects unknown fields and trailing JSON with `400`).
+Requires `suppression_id`, `justification` (`not_affected`, `accepted_risk`,
+`false_positive`, or `ignored` which also requires `expires_at > authored_at`),
+`authored_at`, `reason`, and `scope` with >=1 identity anchor (`cve_id`,
+`advisory_id`, `package_id`, `purl`, `repository_id`, or `subject_digest`;
+`evidence_path`, `environment`, `workload_id`, `service_id` may narrow only and
+each deployment dimension must be single-valued on the finding else
+`scope_mismatch`). Serializes commits on the operator-suppression scope:
+unchanged returns `200 status=unchanged`; changed returns `201 status=created`.
+Query-time UTC evaluation flips expired rows to `suppression.state=expired`
+without reducer replay.
+
+EPSS selection picks the observation with the latest valid `score_date` per CVE
+(0.01-floored percentile preserving exact `0.80`/`0.95` thresholds; same-day
+tie breaks by observation time, fact ID, then raw payload; dated outranks
+undated; exposed as `provenance.selected_epss_score_date` and optional
+`selected_epss_model_version`; malformed dates are quarantined).
+
+### Severity derivation
+
+The reducer computes `severity` and `cvss_score` in strict precedence across
+three tiers (each in per-ecosystem source priority order — vendor advisories
+first for OS packages, then GHSA > OSV > NVD):
+
+1. Source-reported CVSS score `> 0` as published.
+2. Valid CVSS v3.0, v3.1, or v4.0 vector base score (threat/environmental
+   metrics ignored; CVSS v2 unsupported), marked
+   `provenance.selected_severity_score_source: derived_from_vector`.
+3. Case-insensitive severity label (`critical`, `high`/`important`,
+   `medium`/`moderate`, `low`) setting the bucket only (never invents a numeric
+   `cvss_score`; `none`/`informational`/other -> `none`).
+4. Otherwise `none`.
+
+A reported score beats a derived score even from a lower-priority source, and
+any score beats a label-only source. Vector-derived scores and advisory/CPE
+labels converge as vulnerability scopes rerun (`eshu_dp_supply_chain_severity_decisions_total{outcome}`);
+stored label-only rows rebucket immediately at deploy within one winners
+resweep. Non-rotating scopes can be re-driven in small batches via
+`POST /api/v0/admin/recover-generations`.
+
+### Vulnerability impact grouped inventory
+
+`GET /api/v0/supply-chain/impact/inventory` (MCP
+`get_supply_chain_impact_inventory`, capability
+`supply_chain.impact_findings.aggregate`) groups findings by `impact_status`
+(default), `priority_bucket`, `severity`, `repository_id`, `ecosystem` (ordered
+by `count DESC`), or read-time runtime dimensions `service_id`, `workload_id`,
+`environment` (ordered by `max_priority_score DESC, count DESC, value ASC`;
+rejects `kev` and `reachability` with `400`; unknown `group_by` returns `400`
+naming all eight). Each runtime bucket carries `dimension`, `value`,
+`unattributed`, `count`, `by_impact_status`, `by_severity`,
+`max_priority_score`, `completeness` (`complete`, `partial`, `unattributed`,
+`read_model_unavailable`), and `missing_evidence` (`service_mapping`,
+`workload_mapping`, `current_deploy_evidence`, or `readiness_unavailable`).
+Top-level `distinct_findings` counts each finding once across all pages and
+matches `GET /api/v0/supply-chain/impact/findings/count`.
+
+- **Multi-scope rank vs existence filters (`ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ`,
+  default on):** rank filters (`priority_bucket`, `severity`,
+  `min_priority_score`, `kev`, `reachability`) test the canonical highest-priority
+  copy; existence filters (`image_ref`, `profile`) match if any copy qualifies.
+  Scoped-token calls and unscoped `image_ref`/explain reads use the per-support
+  table (`supply_chain_impact_finding_supports`, `jit = off`; answers `503`
+  `Retry-After: 30` when unready, no legacy fallback); unscoped `profile=precise`
+  reads winners plus a per-support supplement. Stale/absent winners (>2m
+  window) or `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ=false` on grouped dimensions
+  answer `503 backend_unavailable`. Empty scoped grants return zero buckets,
+  `distinct_findings: 0`, echoing the requested `profile` without a store read.
+  Telemetry: `eshu_dp_supply_chain_impact_read_route_total`,
+  `query.supply_chain_impact_aggregate`, stage `impact_aggregate_grouped_inventory`.
 Exact owned lockfile dependency rows can prove the observed package version.
 Npm, Composer, RubyGems, Cargo, Go module, PyPI, Hex, Pub, Swift, and NuGet
 lockfile-backed findings may include `dependency_path`,
@@ -1019,7 +1122,7 @@ its correlation fact ID, so `deployment_truth_tier` stays
 Each finding also discloses `version_resolution_tier` (issue #5469): which
 deployment-truth tier the judged `subject_digest`/`image_ref`/`observed_version`
 was actually resolved from, using the same tier vocabulary as
-`deployment_truth_tier` (see [Deployment Truth Tiers](../deployment-truth-tiers.md)).
+`deployment_truth_tier` (see [Deployment Truth Tiers](../truth-label-protocol.md#deployment-truth-tiers)).
 The two fields can diverge — a CI-declared hop with no confirmed artifact
 identity (the repository+environment+operational-anchor branch above) keeps
 `deployment_truth_tier=provenance_ci_declared` but drops
@@ -1266,6 +1369,36 @@ source facts and readiness coverage. See
 model, zero-finding readiness semantics, provider-alert parity gate, and future
 local one-shot scanning direction.
 
+### Vulnerability impact readiness and explain
+
+Additional readiness and explain guarantees:
+
+- **Derived OSV scopes and `target_skipped`:** derived owned-package scopes
+  (`derived://<source>/<ecosystem>`) aggregate per collector instance, source,
+  and ecosystem, matching requested packages by canonical ecosystem/name and
+  per-release newest scope (retired non-fresh Alpine releases no active package
+  carries list in `retired_releases` and leave `incomplete_reasons`; uncovered
+  releases report `osv:<state>:<distro>:<release>`). When every matched scope
+  is fresh and every unmatched package carries planner skip evidence, the
+  aggregate reports `target_skipped` with `osv:skipped:<reason>` (never clean
+  or affected). Over 200 relevant target rows or malformed target metadata
+  return `readiness_unavailable` (WARN `readiness_snapshot`).
+- **Explicit NVD coverage and `refresh_interval`:** only a complete, fresh,
+  warning-free committed active-generation NVD snapshot matching selector and
+  endpoint identities with zero records certifies advisory absence
+  (`multi_cve_target: true` certifies none once any record returns; missing
+  snapshot reports `nvd:committed_snapshot_missing`). Per-target
+  `refresh_interval` paces fetches (`vulnerability_target_refresh_progress`,
+  `cadence_skipped_targets` / `refresh_cadence_not_due`) without extending the
+  14-day freshness window; pure image anchors (`subject_digest`/`image_ref`
+  alone) skip unscoped `package.consumption`/`package.registry` checks.
+- **Explain handles and workflows:** every `GET /api/v0/supply-chain/impact/explain`
+  response includes `evidence_packet_handle` (finding ID or hashed scope for
+  `no_finding`) plus `remediation`. Anchor on `cve_id` + `package_id` for
+  ownership, `cve_id` + `subject_digest`/`image_ref` for image triage (treating
+  `no_finding` + `readiness`/`unsupported_targets` as refusal, not clean), or
+  `cve_id` + `workload_id`/`service_id` for runtime routing.
+
 ## Provider Security Alert Reconciliation
 
 `GET /api/v0/supply-chain/security-alerts/reconciliations`
@@ -1295,7 +1428,7 @@ resolution before reading reducer-owned aggregate facts.
 
 `provider_state` and `reconciliation_status` may narrow an anchored request,
 but they are filters only and are rejected when sent without one of the anchors
-above. An empty list, count, or first inventory page is classified from the security-alert collector's state (#8803): `coverage.state` is `complete`, `target_incomplete`, or `not_configured`, and a non-complete answer carries `coverage.reasons`, a `derived` or `fallback` truth level, and non-fresh freshness (except an unread organization repository, below, which is `derived` and `fresh`); a collector-state non-complete answer also carries the `missing_collector_completion` cause, which a grantless answer, an unread-repository answer, and a failed state read (`collector_state_unavailable`) do not ([state table](../security-intelligence-provider-alert-parity.md#empty-answers)). A repository of an organization target that the collector did not read in full (past the 100-repository fan-out cap, or after a failed, stopped, rate-limited, or alerts-disabled read) is `target_incomplete` with an `org_repository_*` or `provider_open_alert_page_limit_reached` reason, `derived` truth, `fresh` freshness, and no freshness cause, so key on `coverage.state` rather than freshness ([org read state](../security-intelligence-provider-alert-parity.md#org-read-state)). Without `repository_id`, `complete` reports configured-target health only; anchor by `repository_id` for repository coverage. A scoped token with no grants gets `not_configured` with reason `no_authorized_repositories` and no collector read. A zero-row answer is clean only when coverage.state is complete and the reducer's security_alert_reconciliation domain has no pending or dead-lettered work for the scope (`get_freshness_causality`). The `coverage` object on an empty inventory page and `collector_readiness` are additive fields.
+above. An empty list, count, or first inventory page is classified from the security-alert collector's state (#8803): `coverage.state` is `complete`, `target_incomplete`, or `not_configured`, and a non-complete answer carries `coverage.reasons`, a `derived` or `fallback` truth level, and non-fresh freshness (except an unread organization repository, below, which is `derived` and `fresh`); a collector-state non-complete answer also carries the `missing_collector_completion` cause, which a grantless answer, an unread-repository answer, and a failed state read (`collector_state_unavailable`) do not ([state table](../security-intelligence-source-coverage.md#provider-alert-parity-eshu-collector-security-alerts)). A repository of an organization target that the collector did not read in full (past the 100-repository fan-out cap, or after a failed, stopped, rate-limited, or alerts-disabled read) is `target_incomplete` with an `org_repository_*` or `provider_open_alert_page_limit_reached` reason, `derived` truth, `fresh` freshness, and no freshness cause, so key on `coverage.state` rather than freshness ([org read state](../security-intelligence-source-coverage.md#provider-alert-parity-eshu-collector-security-alerts)). Without `repository_id`, `complete` reports configured-target health only; anchor by `repository_id` for repository coverage. A scoped token with no grants gets `not_configured` with reason `no_authorized_repositories` and no collector read. A zero-row answer is clean only when coverage.state is complete and the reducer's security_alert_reconciliation domain has no pending or dead-lettered work for the scope (`get_freshness_causality`). The `coverage` object on an empty inventory page and `collector_readiness` are additive fields.
 
 Rows keep `provider_alert`, `eshu_package`, and `eshu_impact` as separate
 objects. Provider alert fields preserve reported alert ID/number, state,
@@ -1314,7 +1447,7 @@ Each row also carries `reason_code` and may carry structured
 unsupported, or ambiguous rows did not become matched impact rows. Missing
 evidence entries name a bounded `kind`, stable `reason`, and optional
 `evidence_id`; they do not embed raw provider payloads, private repository
-names, account names, hosts, or environment names. An `unmatched` row the reducer wrote after it stopped waiting for impact evidence also carries the closed `impact_wait_outcome` (`gave_up_unmatched` or `gave_up_bound_exceeded`); a genuine no-match, where the same generation's `supply_chain_impact` work all succeeded and matched nothing, omits it; rows from a pre-#8956 binary, including during a rolling deploy, carry no field, so there an untagged row is not proof of a genuine no-match ([persisted rows](../telemetry/security-alert-reconciliation-impact-wait.md#persisted-rows), #8956).
+names, account names, hosts, or environment names. An `unmatched` row the reducer wrote after it stopped waiting for impact evidence also carries the closed `impact_wait_outcome` (`gave_up_unmatched` or `gave_up_bound_exceeded`); a genuine no-match, where the same generation's `supply_chain_impact` work all succeeded and matched nothing, omits it; rows from a pre-#8956 binary, including during a rolling deploy, carry no field, so there an untagged row is not proof of a genuine no-match ([persisted rows](../telemetry/graph-read-safety.md#security-alert-reconciliation-impact-wait), #8956).
 
 A representative proof run can render the row-level reconciliation table
 without exposing private source details:
@@ -1404,46 +1537,28 @@ before that cap, and `dependency_relationships_truncated` /
 `external_references_truncated` are `true` when the count exceeds the number
 of rows returned.
 
-For the `sbom.component` write-time bounding this change (#5412) adds,
-`sbom.component` already had a decode case — the pre-#5412 defect was that
-`ComponentEvidence` was unbounded end to end (`ComponentCount ==
-len(components)`, no cap, no dedupe, no deterministic sort) and
-`ComponentEvidenceTruncated` did not exist on the Row/Result structs.
-`go test ./internal/reducer -run
-'Test(ComponentEvidenceRowsDedupesCapsAndCountsBeforeCap|ComponentEvidenceRowsIsOrderInvariantAcrossShuffledDuplicates)'
--count=1` and `go test ./internal/query -run
-'Test(DecodeSBOMAttestationAttachmentRowSurfacesComponentEvidenceTruncation|SupplyChainListSBOMAttestationAttachmentsUsesBoundedStore)'
--count=1` fail against the pre-#5412 shape (no cap/dedupe/sort, no truncation
-flag) and pass against this change: the reducer test also proves the
-`fact_id` sort tiebreak is genuinely order-invariant (byte-identical output
-across 40 independently shuffled input orderings of a duplicate-carrying
-component set), not merely correct for one fixed input ordering.
-
-The write-time cap alone left a gap for a generation indexed BEFORE it
-existed: its persisted `component_evidence` array could still be unbounded,
-served verbatim by the query decoder with `component_evidence_truncated ==
-false` because the legacy `component_count` field happened to equal that same
-oversized length. `go test ./internal/query -run
-'TestDecodeSBOMAttestationAttachmentRowBoundsLegacyUnboundedComponentEvidence'
--count=1` seeds exactly that legacy shape (150 raw persisted rows,
-`component_count: 150`) and fails without a read-side bound (asserts a 100-row
-cap, `component_count == 150`, `component_evidence_truncated == true`);
-`go test ./internal/query -run
-'TestDecodeSBOMAttestationAttachmentRowServesPostCapFactUnchanged'
--count=1` proves a fact written after the cap already existed passes through
-unchanged (no double-truncation). `go/internal/boundedset` is the one
-dedupe/sort/cap implementation both the reducer's write path and the query
-decoder's read path call, so the two cannot silently diverge on cap size,
-dedupe identity, or tiebreak order; `go test ./internal/boundedset -count=1`
-covers that shared engine directly, including its own shuffle-order-invariance
-property test.
-
 Each attestation row also carries `slsa_provenance_predicate_type` and
 `slsa_provenance_builder_id`, decoded from a joined `attestation.slsa_provenance`
-fact keyed by the statement's `statement_id`. Both are empty when no SLSA
-provenance fact joined the statement: an attestation whose predicate type is
-outside the closed SLSA provenance set, or whose predicate could not be
-decoded (see the SBOM runtime collector's `malformed_slsa_predicate`
-warning), never fabricates these fields. A well-formed predicate with no
-reported `builder.id` still surfaces `slsa_provenance_predicate_type` with an
-empty `slsa_provenance_builder_id`.
+fact keyed by `statement_id` (empty when unjoined, outside the closed SLSA
+predicate set, or malformed).
+
+## Secrets and IAM routes
+
+Use these routes for reducer-owned secrets/IAM posture truth over active
+reducer facts. They never expose secret values, raw Vault paths, token claims,
+or policy documents, and do not depend on the optional off-by-default
+`SecretsIAM*` graph projection (see
+[Resolution Engine](../../services/resolution-engine.md) for graph projection
+gating).
+
+| Route | Required anchors (plus `limit` on list routes) | Purpose |
+| --- | --- | --- |
+| `GET /api/v0/secrets-iam/identity-trust-chains` | >=1 of `scope_id`, `chain_id`, `workload_object_id`, `service_account_join_key`, `iam_role_fingerprint` | Lists identity trust chains (fingerprints, join keys, state, confidence, evidence fact IDs, missing evidence; exact only when every hop resolves). |
+| `GET /api/v0/secrets-iam/privilege-posture-observations` | `scope_id` or `observation_id` (optional `risk_type`, `severity`, `state`) | Lists reducer-owned broad or partial privilege posture observations (fingerprints only; never exact reachability). |
+| `GET /api/v0/secrets-iam/secret-access-paths` | >=1 of `scope_id`, `path_id`, `chain_id`, `vault_mount_join_key` | Lists Vault policy-to-KV metadata access paths as fingerprints and capabilities only. |
+| `GET /api/v0/secrets-iam/posture-gaps` | >=1 of `scope_id`, `gap_id`, `service_account_join_key` (optional `gap_type`, `state`) | Lists missing, stale, permission-hidden, or unsupported evidence blocking exact trust-chain truth. |
+| `GET /api/v0/secrets-iam/posture-summary` | `scope_id` (no pagination) | Grouped provenance-only counts (`identity_trust_chains_by_state`, `privilege_observations_by_risk_type`, `privilege_observations_by_severity`, `secret_access_paths_by_state`, `posture_gaps_by_gap_type`) plus `s3_external_principal_grant_posture` from canonical `(:CloudResource)-[:GRANTS_ACCESS_TO]->(:ExternalPrincipal)` graph edges (counts only, omitted without graph reader; empty buckets report `unknown`). |
+
+Valid `state` values on list routes are `exact`, `partial`, `unresolved`,
+`stale`, `permission_hidden`, and `unsupported`; direct HTTP callers must pass
+`limit` (defaults apply in MCP dispatch only).

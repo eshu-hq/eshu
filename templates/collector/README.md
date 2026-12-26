@@ -71,7 +71,7 @@ the collector fails terminal instead of queuing forever.
 Pin exact SDK versions. Before bumping either pin, re-run conformance in the
 collector's own CI: a payload shape the new schemas reject fails closed here
 before it ever reaches a reducer. Keep the compatibility row in step with
-`docs/public/extend/sdk-compatibility.md`.
+`docs/public/extend/index.md`.
 
 ## Producer grants, revocation, and rollback
 
@@ -118,7 +118,7 @@ To prove a deployment, run the real component lifecycle against a component
 home (see
 [Community extension authoring](https://github.com/eshu-hq/eshu/blob/main/docs/public/extend/community-extension-authoring.md)
 and
-[Component producer grants](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/component-producer-grants.md)):
+[Component producer grants](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/plugin-trust-model.md#component-producer-grants)):
 
 ```bash
 eshu component grant <component-id> --component-home "$HOME_DIR" \

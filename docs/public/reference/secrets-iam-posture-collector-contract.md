@@ -1,328 +1,88 @@
-# Secrets And IAM Posture Collector Contract
+<!-- capability-state: id=security.hardcoded_secrets state=general_availability issue=3018 -->
+# Secrets, IAM Posture, and Hardcoded Secrets Contract
 
-This page defines the design contract for issue
-[#25](https://github.com/eshu-hq/eshu/issues/25). It is a design baseline, not
-a deployed runtime promise.
+This page covers the **Secrets and IAM Posture** collector/reducer contract (AWS IAM, GCP IAM, Kubernetes RBAC, Vault metadata), the minimal read-only **Vault policy** for the extracted `vault_live` satellite, and the **Hardcoded Secrets Investigation** (`security.hardcoded_secrets`) read surface over indexed content.
 
-The collector family answers a narrow user question:
+## Secrets and IAM Posture Collector Contract
 
-> Which repository, service, workload, service account, IAM role, Vault role,
-> policy, and secret metadata path form the access path, and where is that path
-> risky, stale, missing, or unsupported?
+Answers which repository, service, workload, service account, IAM role, Vault role, policy, and secret metadata path form an access path — and where that path is risky, stale, missing, or unsupported — as explainable evidence rather than a flattened verdict. Source fact schemas, envelope builders, redaction-safe IRSA/Vault join anchors, and the initial reducer trust-chain read model are implemented; do not add Helm values, runtime rows, or graph labels unless the implementing PR wires and proves that runtime surface.
 
-The answer must be explainable evidence, not a flattened access verdict.
-Secrets and IAM metadata can reveal sensitive topology even when secret values
-are never read, so this contract is stricter than ordinary metadata collectors.
+### Source Lanes, Scope, and Ownership
 
-## Status
+Collectors own observation, normalization, fail-closed redaction, scope/generation identity, and stable fact keys. Reducers own cross-source joins, freshness checks, posture observations, and any future graph promotion (requires a separate ADR).
 
-`secrets_iam_posture` is moving from contract into narrow implementation
-slices. Source fact schemas, envelope builders, redaction-safe IRSA/Vault join
-anchors, and the first reducer-owned trust-chain read model are implemented.
-This is still not a deployed hosted collector runtime or API/MCP authority
-promise until the remaining source lanes, query surfaces, telemetry/status path,
-fixtures, and chart path land through implementation PRs.
-
-Do not add Helm values, service-runtime rows, environment variables, graph
-labels, graph edges, or API/MCP authority claims for this family unless the
-same implementation PR wires and proves that runtime surface. A chart option or
-graph schema is an operator promise; neither exists yet for this family.
-
-## Source Boundaries
-
-Treat this as one collector family with four source lanes. The lanes share the
-envelope, scope, generation, redaction, and reducer-truth contracts, but each
-source keeps its own authorization semantics.
-
-| Source lane | Source truth | Collector-owned evidence | Reducer-owned truth |
+| Source lane | Scope shape | Source fact kinds (`collector_kind=secrets_iam_posture`, `source_confidence=reported`) | Reducer-owned truth |
 | --- | --- | --- | --- |
-| AWS IAM | IAM and STS control-plane metadata. Baseline reads include role, trust-policy, managed-policy, inline-policy, permission-boundary, instance-profile, OIDC/SAML provider, and optional Access Analyzer evidence. | Redacted provider facts for principals, trust statements, permission policies, attachments, boundaries, instance profiles, federated providers, and Access Analyzer findings. | Cross-account trust posture, confused-deputy risk, role-to-workload joins, permission-boundary interpretation, and posture observations. |
-| GCP IAM | Cloud Asset Inventory IAM bindings on GCP resources and ServiceAccount resources. | Redacted provider facts for service-account principals, service-account impersonation trust bindings, and permission grants. | GKE Workload Identity joins, service-account impersonation truth, Secret Manager grant posture, and workload-to-GCP-secret access paths. |
-| Kubernetes RBAC | Kubernetes API objects for ServiceAccount, Role, ClusterRole, RoleBinding, ClusterRoleBinding, workload service-account usage, projected token posture, IRSA annotations, and EKS Pod Identity associations where present. | Redacted provider facts for service accounts, RBAC roles and bindings, workload identity usage, token posture, IRSA annotations, and EKS Pod Identity associations. | Namespace or cluster-wide effective binding interpretation, workload-to-service-account joins, and stale or missing workload evidence. |
-| Vault | Vault auth method, auth role, identity entity/group/alias, ACL policy, secret engine mount, and KV v2 metadata APIs. | Redacted metadata facts for mounts, auth roles, ACL policies, identity entities and aliases, secret engine mounts, and KV metadata. | Kubernetes auth role joins, Vault policy capability interpretation, secret metadata path access, unsupported Enterprise policy layers, and posture observations. |
+| AWS IAM | `aws_iam:<partition>:<account_id>` (+ regional ext for Pod Identity/Analyzer) | `aws_iam_principal`, `aws_iam_trust_policy`, `aws_iam_permission_policy`, `aws_iam_policy_attachment`, `aws_iam_permission_boundary`, `aws_iam_instance_profile`, `aws_iam_access_analyzer_finding`, `eks_pod_identity_association` | Cross-account/confused-deputy posture, IRSA/Pod Identity joins, permission boundaries (`ListRoles`/`ListPolicies` paginated follow-ups required). |
+| GCP IAM | GCP CAI project/org scope | `gcp_iam_principal`, `gcp_iam_trust_policy` (`serviceAccountTokenCreator`, `serviceAccountUser`, `workloadIdentityUser`), `gcp_iam_permission_policy`, `k8s_gcp_workload_identity_binding` | GKE Workload Identity joins (`iam.gke.io/gcp-service-account` + `roles/iam.workloadIdentityUser`), Secret Manager `secretmanager.versions.access` paths. |
+| Kubernetes RBAC | `k8s:<cluster_uid>` or `<cluster_arn>` (API fingerprint fallback) | `k8s_service_account`, `k8s_rbac_role`, `k8s_rbac_binding` (keeps `RoleBinding` separate from `ClusterRoleBinding`), `k8s_workload_identity_use`, `k8s_service_account_token_posture`, `eks_irsa_annotation` | Effective namespace vs. cluster binding interpretation, workload-to-SA joins. |
+| Vault | `vault:<cluster_id>:<namespace>:<mount_path>` | `vault_auth_mount`, `vault_auth_role`, `vault_acl_policy`, `vault_identity_entity`, `vault_identity_alias`, `vault_kv_metadata`, `vault_secret_engine_mount` | Kubernetes auth role joins (`bound_service_account_join_keys`), Vault policy-to-KV metadata fingerprint joins. |
+| All lanes | Scope-bound | `secrets_iam_coverage_warning` | Partial, permission-hidden, stale, unsupported, unsafe, or rate-limited source state (never treated as empty success). |
 
-The following source APIs and behaviors shape the first contract:
+Reducer outputs (read models / reducer-owned facts, not source facts): `reducer_secrets_iam_identity_trust_chain`, `reducer_secrets_iam_privilege_posture_observation`, `reducer_secrets_iam_secret_access_path`, and `reducer_secrets_iam_posture_gap`.
 
-- AWS IAM `ListRoles` and `ListPolicies` are paginated list APIs and return
-  subset views, so implementation must perform bounded follow-up reads for
-  details it needs rather than treating one list page as complete.
-- AWS EKS IRSA trust policies identify Kubernetes service accounts through the
-  `system:serviceaccount:<namespace>:<service-account>` subject and the
-  `sts:AssumeRoleWithWebIdentity` action.
-- GKE Workload Identity requires both the Kubernetes ServiceAccount annotation
-  (`iam.gke.io/gcp-service-account`) and a GCP ServiceAccount IAM binding that
-  grants `roles/iam.workloadIdentityUser` to the matching workload-pool subject.
-- Kubernetes RBAC separates namespace-scoped `RoleBinding` evidence from
-  cluster-wide `ClusterRoleBinding` evidence. A cluster binding can grant broad
-  permissions and cannot be collapsed into a namespace-only fact.
-- Vault KV v2 `LIST /metadata` returns key names and explicitly does not expose
-  values through that command, but key names themselves are sensitive metadata
-  and must be hashed or fingerprinted by default.
+### Redaction, Correlation, and Telemetry Rules
 
-Official references:
+- **Hard prohibitions:** Never read or persist Vault KV `/data`, AWS Secrets Manager `GetSecretValue`, SSM decrypted params, Kubernetes Secret `.data`, Terraform sensitive values, credentials, tokens, JWTs, AppRole `secret_id`, private keys, raw policy documents, cleartext Vault paths/key names, or private URLs in facts, logs, metrics, status errors, or graph properties.
+- **Default representation:** Keyed HMAC/fingerprint for Vault KV paths/keys, custom metadata keys, entity/alias IDs, auth roles, and non-allowlisted K8s subjects; canonical statement summaries for IAM policies; sanitized `scheme://host/path` URLs. Cleartext metadata requires explicit scoped opt-in recorded on the fact.
+- **Reducer correlation:** Expands across active generations strictly via redaction-safe join anchors (never name coincidence). Wildcard web-identity subjects or wildcard Vault auth-role selectors produce `privilege_posture_observation` only, never exact chains. Unsupported layers (uncollected Vault Enterprise namespaces, Sentinel/RGP/EGP, uncollected SCPs, IAM simulation, admission controllers) return `unsupported_capability` or partial truth.
+- **Telemetry:** Low-cardinality metrics under `eshu_dp_secrets_iam_*` (`scan_total`, `source_api_calls_total`, `source_redactions_total`, `facts_emitted_total`, `source_scope_freshness_seconds`, `partial_scope_total`, `reducer_trust_chains_total`, `posture_observations_total`) with bounded enum labels only.
+- **Fixture & gate matrix:** Every PR must be fixture-testable without live credentials, covering pagination, exact vs. wildcard IRSA/Vault joins, confused-deputy trust, namespaced vs. cluster RBAC, `k8s_permission_hidden`, Vault metadata-only/redacted key names, stale cross-source generations, unsupported policy layers, and token-like payload rejection across facts, logs, metrics, status, and graph properties.
 
-- [AWS IAM ListRoles](https://docs.aws.amazon.com/IAM/latest/APIReference/API_ListRoles.html)
-- [AWS IAM ListPolicies](https://docs.aws.amazon.com/IAM/latest/APIReference/API_ListPolicies.html)
-- [AWS STS AssumeRole](https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html)
-- [AWS confused deputy guidance](https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html)
-- [EKS IAM roles for service accounts](https://docs.aws.amazon.com/eks/latest/userguide/associate-service-account-role.html)
-- [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html)
-- [GKE Workload Identity Federation](https://cloud.google.com/kubernetes-engine/docs/how-to/workload-identity)
-- [Kubernetes RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
-- [Kubernetes ServiceAccounts](https://kubernetes.io/docs/concepts/security/service-accounts/)
-- [Vault KV v2 API](https://developer.hashicorp.com/vault/api-docs/secret/kv/kv-v2)
-- [Vault auth API](https://developer.hashicorp.com/vault/api-docs/system/auth)
-- [Vault policies API](https://developer.hashicorp.com/vault/api-docs/system/policies)
+## Vault Secrets/IAM Read-Only Permissions
 
-## Flow And Ownership
+The extracted `vault_live` satellite (`eshu-hq/eshu-collector-vault-live`) implements all seven Vault fact families using a short-lived read-only token from `token_env` and a redaction key for deterministic HMAC markers. Its client exposes **no** value-reading method (enforced by structural test). Never grant `read` on `<kv_mount>/data/*`.
 
-```mermaid
-flowchart LR
-  sources["AWS IAM, Kubernetes RBAC, Vault metadata"] --> collector["secrets_iam_posture collectors"]
-  collector --> facts["redacted source facts"]
-  facts --> store["Postgres fact store"]
-  store --> reducer["reducer trust-chain domain"]
-  reducer --> readmodel["identity trust-chain read models"]
-  reducer --> graphgate["future graph promotion gate"]
-  readmodel --> api["API and MCP truth-labeled reads"]
+Minimal read-only Vault HCL policy (`vault policy write eshu-secrets-iam-readonly secrets-iam-readonly.hcl`):
+
+```hcl
+path "sys/auth"                { capabilities = ["read", "list"] }
+path "auth/+/role"             { capabilities = ["list"] }
+path "auth/+/role/+"           { capabilities = ["read"] }
+path "sys/policies/acl"        { capabilities = ["list"] }
+path "sys/policies/acl/+"      { capabilities = ["read"] }
+path "identity/entity/id"      { capabilities = ["list"] }
+path "identity/entity/id/+"    { capabilities = ["read"] }
+path "identity/entity-alias/id"   { capabilities = ["list"] }
+path "identity/entity-alias/id/+" { capabilities = ["read"] }
+path "sys/mounts"              { capabilities = ["read", "list"] }
+
+# KV v2 METADATA ONLY — repeat per allowed <kv_mount>; NEVER grant <kv_mount>/data/*
+path "<kv_mount>/metadata"     { capabilities = ["list"] }
+path "<kv_mount>/metadata/*"   { capabilities = ["read", "list"] }
+path "<kv_mount>/config"       { capabilities = ["read"] }
 ```
 
-Collectors own source observation, source-local normalization, redaction,
-scope identity, generation identity, stable fact keys, and fact emission.
+## Hardcoded Secrets Investigation (`security.hardcoded_secrets`)
 
-Reducers own all cross-source joins, freshness comparison, unsupported-policy
-labels, posture observations, read-model truth, and any future graph promotion.
-Collectors must not write canonical graph state or infer an end-to-end access
-path.
+`investigate_hardcoded_secrets` (HTTP `POST /api/v0/code/security/secrets/investigate`) is a `general_availability` read-only investigation over Eshu's Postgres content index. Every matched line is redacted in the handler before serialization (`redaction: "secret_values_replaced_with_redacted_marker"`): assignment literals keep key + operator with `[REDACTED]` value; standalone shapes (`AKIA...`, `sk_live_...`, `xox...`, PEM private-key headers) become `[REDACTED]`. Raw secret values never leave the handler.
 
-## Scope And Generation
+### Finding Kinds, Confidence, Severity, and Suppression
 
-Every claim must have one durable source scope and one generation. Generation
-identity is assigned by the workflow coordinator or collector claim path for one
-bounded scan and is carried into every emitted fact.
+Matched in priority order:
 
-| Source | Scope shape | Generation evidence |
-| --- | --- | --- |
-| AWS IAM | `aws_iam:<partition>:<account_id>` plus regional extension only for EKS Pod Identity or regional analyzer evidence. | Scan generation, page checkpoints, provider read time, policy version IDs, role update time, and Access Analyzer finding timestamp where present. |
-| Kubernetes RBAC | `k8s:<cluster_uid>` or `k8s:<cluster_arn>`; fallback to an API-server fingerprint only when the cluster UID is unavailable. | Scan generation, object `resourceVersion`, namespace, workload UID fingerprint, and observed read time. |
-| Vault | `vault:<cluster_id>:<namespace>:<mount_path>` with namespace omitted only for non-Enterprise or unsupported namespace evidence. | Scan generation, mount accessor fingerprint, policy hash, entity or alias ID fingerprint, KV metadata version, and observed read time. |
+| `finding_kind` | Pattern | `confidence` | `severity` |
+| --- | --- | --- | --- |
+| `aws_access_key` | AWS access key literal (`AKIA...`) | `high` | `critical` |
+| `private_key` | PEM private-key block header (`-----BEGIN ... PRIVATE KEY-----`) | `high` | `critical` |
+| `slack_token` | Slack-style token (`xox...`) | `high` | `critical` |
+| `api_token` | `api_key` / `apikey` / `token` assignment literal | `medium` | `high` |
+| `password_literal` | `password` / `passwd` / `pwd` assignment literal | `medium` | `high` |
+| `secret_literal` | `secret` / `client_secret` / `private_key` / `authorization` assignment literal | `medium` | `high` |
 
-Empty scopes are successful generations when the source returns a complete empty
-result. Permission-hidden, partial, rate-limited, stale, and unsupported source
-states are not empty results; they must emit coverage or warning evidence.
+Findings matching `_test.`, `/testdata/`, `/fixtures/`, or `/examples/` (`test_or_fixture_path`) or containing `example`, `dummy`, `placeholder`, or `changeme` (`placeholder_literal`) are flagged `suppressed: true` with `suppression_notes` and excluded by default (`include_suppressed = false`, in which case `coverage.suppressed_count` is `0` because suppressed rows are filtered out before counting; pass `include_suppressed = true` to inspect them).
 
-Duplicate scans, duplicate pages, retries, and restarted collectors must
-converge on the same `stable_fact_key` for the same source observation.
+### Storage, Side-Table Rebuilds, and API Schema
 
-## Fact Families
-
-Initial implementation should use these source facts. All payloads carry
-`collector_kind=secrets_iam_posture`, `source_confidence=reported` for provider
-API evidence, `scope_id`, `generation_id`, `observed_at`, `source_ref`,
-`redaction_policy_version`, and a bounded source outcome.
-
-| Fact kind | Source | Purpose |
-| --- | --- | --- |
-| `aws_iam_principal` | AWS IAM | Role, user, group, or federated provider metadata and safe identifiers. |
-| `aws_iam_trust_policy` | AWS IAM | Normalized trust statement metadata, principals, actions, and redacted condition-key evidence. |
-| `aws_iam_permission_policy` | AWS IAM | Managed or inline permission-policy metadata and normalized/redacted statement summaries. |
-| `aws_iam_policy_attachment` | AWS IAM | Principal-to-policy attachment evidence. |
-| `aws_iam_permission_boundary` | AWS IAM | Principal-to-boundary relationship evidence. |
-| `aws_iam_instance_profile` | AWS IAM | Instance profile to IAM role relationship evidence. |
-| `aws_iam_access_analyzer_finding` | AWS IAM | Access Analyzer finding evidence. Findings are signal, not final truth. |
-| `gcp_iam_principal` | GCP IAM | Service-account principal metadata keyed by the same member fingerprint used by GCP permission grants. |
-| `gcp_iam_trust_policy` | GCP IAM | ServiceAccount impersonation binding metadata for `serviceAccountTokenCreator`, `serviceAccountUser`, and `workloadIdentityUser` roles without raw member or target email identity. |
-| `gcp_iam_permission_policy` | GCP IAM | Service-account role grants on GCP resources, including Secret Manager secret grants and broad primitive-role posture evidence. |
-| `k8s_service_account` | Kubernetes | ServiceAccount identity, namespace, annotations, automount posture, and token posture summary. |
-| `k8s_rbac_role` | Kubernetes | Role or ClusterRole rules summarized by bounded verbs, resources, and resource-name presence. |
-| `k8s_rbac_binding` | Kubernetes | RoleBinding or ClusterRoleBinding subjects and target role reference. |
-| `k8s_workload_identity_use` | Kubernetes | Workload-to-ServiceAccount usage evidence. |
-| `k8s_gcp_workload_identity_binding` | Kubernetes/GKE | ServiceAccount annotation evidence joined to an operator-declared GKE workload pool through redaction-safe GCP email digests and subject fingerprints. |
-| `k8s_service_account_token_posture` | Kubernetes | Automount and projected-token posture evidence without token values. |
-| `eks_irsa_annotation` | Kubernetes/EKS | ServiceAccount annotation that names an IAM role ARN. |
-| `eks_pod_identity_association` | AWS/EKS | EKS Pod Identity association metadata for service-account to role joins. |
-| `vault_auth_mount` | Vault | Auth method mount metadata and accessor fingerprint. |
-| `vault_auth_role` | Vault | Auth role metadata, bound service-account selectors, and policy references. |
-| `vault_acl_policy` | Vault | Normalized and redacted ACL policy capability summaries. |
-| `vault_identity_entity` | Vault | Identity entity metadata with identifiers fingerprinted. |
-| `vault_identity_alias` | Vault | Alias-to-entity source evidence for auth method joins. |
-| `vault_kv_metadata` | Vault | KV v2 metadata path fingerprint, version summary, and custom-metadata presence only. |
-| `vault_secret_engine_mount` | Vault | Secret engine mount metadata and capability class. |
-| `secrets_iam_coverage_warning` | all | Partial, permission-hidden, stale, unsupported, unsafe, malformed, rate-limited, or rejected source evidence. |
-
-Reducer outputs are read models or reducer-owned facts, not source facts:
-
-- `reducer_secrets_iam_identity_trust_chain`
-- `reducer_secrets_iam_privilege_posture_observation`
-- `reducer_secrets_iam_secret_access_path`
-- `reducer_secrets_iam_posture_gap`
-
-Do not add canonical graph labels or edges in the first implementation slice.
-Graph promotion needs a separate ADR with fixture intent, reducer truth, graph
-truth, API truth, and MCP truth agreement.
-
-## Redaction Boundary
-
-This collector family must fail closed at emission time. It should reuse the
-shared `redact.RuleSet` pattern: known schema preserves only safe fields, known
-sensitive keys redact scalar values, unknown scalar schema redacts, and unknown
-composite schema drops.
-
-Hard prohibitions:
-
-- Do not read or persist secret values from Vault KV `/data`, AWS Secrets
-  Manager `GetSecretValue`, SSM decrypted parameters, Kubernetes Secret `.data`,
-  Terraform state sensitive values, or workload runtime environments.
-- Do not persist AWS credentials, Vault tokens, Kubernetes projected tokens,
-  JWTs, AppRole `secret_id`, OIDC client secrets, private keys, bearer tokens,
-  authorization headers, or session tokens.
-- Do not put raw policy documents, Vault paths, secret names, token claims,
-  tenant IDs, URLs, account-specific subjects, or credential environment names
-  in logs, metrics, status errors, or graph properties.
-- Do not store cleartext Vault key paths, IAM condition values, RBAC subject
-  names outside bounded synthetic fixtures, user identifiers, or private URLs by
-  default.
-
-Default representation:
-
-| Field class | Default action |
-| --- | --- |
-| Vault KV path and key name | Keyed HMAC or fingerprint with path depth and value-count summary only. |
-| Vault custom metadata | Presence flags and bounded key fingerprints; no raw values. |
-| IAM trust and permission policy body | Canonical statement summary. Preserve effect, action class, resource class, condition-key names, and join anchors. Redact condition values unless a deterministic join requires a keyed marker. |
-| Kubernetes subject or namespace names | Preserve only when synthetic, configured allowlist, or required for deterministic service-account joins; otherwise fingerprint. |
-| URLs and issuers | Normalize to safe provider identity or fingerprint. Strip query, fragment, user info, and token-like keys. |
-| Provider IDs | Preserve when needed for idempotency or joins; fingerprint when they identify tenants, users, or secret paths. |
-
-Cleartext metadata is an explicit operator opt-in for a bounded source scope.
-Facts must record the opt-in state and redaction policy version so query
-surfaces can label the answer accordingly.
-
-## Reducer Correlation
-
-Reducers must preserve source semantics. IAM, Kubernetes RBAC, and Vault ACLs
-are not one generic allow model.
-
-Required reducer behavior:
-
-- Join IRSA trust policy subjects to Kubernetes service accounts through the
-  redacted OIDC `sub` fingerprint derived from
-  `system:serviceaccount:<namespace>:<service-account>` and the role's
-  web-identity trust evidence.
-- Join GKE Workload Identity annotations to GCP ServiceAccount IAM trust facts
-  through a redaction-safe service-account email digest and workload-pool subject
-  fingerprint, then require a matching GCP service-account principal and
-  Secret Manager `secretmanager.versions.access` grant before emitting an exact
-  GCP secret access path.
-- Join EKS Pod Identity associations to Kubernetes service accounts through
-  cluster, namespace, service-account, role evidence, and the IAM
-  `pods.eks.amazonaws.com` service-principal trust.
-- Join Kubernetes workload evidence to service accounts only when workload and
-  service-account generations are current enough for the configured scope.
-- Join Vault Kubernetes auth roles to service accounts through
-  exact `bound_service_account_join_keys` when the Vault source knows the
-  Kubernetes cluster ID and the role selectors are not wildcarded.
-- Join Vault policy capabilities to KV metadata path fingerprints without
-  revealing cleartext paths.
-- Treat Access Analyzer findings as source evidence that can strengthen or
-  explain posture observations, not as the sole authority.
-- Emit explicit `unresolved`, `stale`, `partial`, `permission_hidden`, or
-  `unsupported` states when a hop is missing or uncollected.
-
-Unsupported or out-of-scope policy layers include Vault Enterprise namespaces
-when not collected, Sentinel/RGP/EGP policies, AWS Organizations SCPs when not
-collected, IAM permission simulation, Kubernetes admission controller effects,
-and provider-specific conditional semantics not represented in source facts.
-API and MCP reads that need those layers must return `unsupported_capability` or
-truth-labeled partial evidence, not a confident verdict.
-
-Current reducer implementation details:
-
-- The reducer evidence loader seeds from the trigger scope/generation and then
-  expands across active generations only through redaction-safe join anchors.
-- Name coincidence is not enough for exact trust. A ServiceAccount, Vault role,
-  or IAM role with matching raw display names but no shared join key remains
-  unresolved or partial.
-- Broad web-identity subjects produce `privilege_posture_observation` evidence
-  and do not admit exact identity chains.
-- Broad Vault Kubernetes auth-role selectors produce posture evidence and do
-  not admit exact identity chains, even when they include specific selectors
-  alongside the wildcard.
-- Missing workload, IAM principal, exact trust, Vault policy, or KV metadata
-  evidence produces explicit `posture_gap` facts.
-
-## Telemetry Contract
-
-Future runtime signals must stay low-cardinality and source-safe:
-
-| Metric | Required labels |
-| --- | --- |
-| `eshu_dp_secrets_iam_scan_total` | `source`, `scope_kind`, `result`, `failure_class` |
-| `eshu_dp_secrets_iam_source_api_calls_total` | `source`, `operation`, `result` |
-| `eshu_dp_secrets_iam_source_redactions_total` | `source`, `field_class` |
-| `eshu_dp_secrets_iam_facts_emitted_total` | `fact_kind` |
-| `eshu_dp_secrets_iam_source_scope_freshness_seconds` | `source`, `scope_kind` |
-| `eshu_dp_secrets_iam_partial_scope_total` | `source`, `reason` |
-| `eshu_dp_secrets_iam_reducer_trust_chains_total` | `result`, `confidence` |
-| `eshu_dp_secrets_iam_posture_observations_total` | `risk_type`, `severity` |
-
-Metric labels must never include raw policy bodies, Vault paths, secret names,
-service-account names, namespaces, user identifiers, tenant IDs, account IDs,
-cluster URLs, issuer URLs, role ARNs, token environment variable names, or
-credential values.
-
-Logs and spans may carry bounded enums, scope hashes, generation IDs, fact
-counts, page counts, retry state, and redaction counts. They must not carry raw
-provider payloads or secret-adjacent metadata.
-
-## Fixture And Gate Matrix
-
-Every implementation PR must be fixture-testable without live credentials.
-
-| Scenario | Required proof |
-| --- | --- |
-| `aws_iam_paginated_roles` | Pagination resumes and stable keys converge. |
-| `aws_irsa_exact_service_account` | Trust policy subject joins to one Kubernetes service account. |
-| `aws_irsa_wildcard_subject` | Wildcard or broad subject remains posture evidence and does not create an exact workload path. |
-| `aws_external_trust_without_external_id` | Confused-deputy posture observation is emitted without treating the risk as a secret path. |
-| `k8s_namespaced_binding` | RoleBinding is namespace-scoped and does not grant cluster-wide evidence. |
-| `k8s_cluster_binding` | ClusterRoleBinding is represented as cluster-wide evidence. |
-| `k8s_permission_hidden` | Partial RBAC read emits a coverage warning instead of an empty successful generation. |
-| `vault_kv_metadata_only` | KV metadata and list endpoints emit path fingerprints and version summaries without reading `/data`. |
-| `vault_kv_key_name_redacted` | Cleartext key names, custom metadata values, and paths do not enter facts, logs, metrics, or graph properties. |
-| `vault_kubernetes_auth_role` | Vault auth role selectors join to service-account evidence only when generations align and selectors are exact. |
-| `vault_kubernetes_auth_role_wildcard_selector` | Wildcard Vault auth role selectors remain posture evidence and do not create an exact workload path. |
-| `stale_cross_source_generation` | Reducer emits explicit non-correlation instead of silently dropping or fabricating a hop. |
-| `unsupported_policy_layer` | Query response returns `unsupported_capability` or partial truth for uncollected SCP, Sentinel, RGP, EGP, or simulation-dependent layers. |
-| `token_like_payload_rejected` | AWS credentials, Vault tokens, JWTs, AppRole secret IDs, private keys, and bearer tokens are rejected or redacted at the envelope boundary. |
-
-Security tests must assert the negative boundary across facts, logs, metric
-labels, status errors, and graph properties. A test that only checks fact
-payloads is incomplete for this family.
-
-## Phased Implementation
-
-Recommended order:
-
-1. Contract PR: this page plus readiness links. No runtime promise.
-2. AWS IAM vertical slice: source facts, redaction policy, envelope builders,
-   fixtures, security tests, and telemetry. No graph writes.
-3. Kubernetes RBAC vertical slice: source facts, service-account/workload usage,
-   token posture, IRSA annotation evidence, fixtures, and security tests.
-4. Vault metadata vertical slice: auth mounts, auth roles, ACL policies,
-   identity aliases, KV metadata fingerprints, fixtures, and security tests.
-5. Reducer read-model slice: `identity_trust_chain`,
-   `privilege_posture_observation`, `secret_access_path`, and `posture_gap`
-   with stale, partial, permission-hidden, and unsupported states.
-6. Principal-reviewed graph ADR: only after read-model truth is proven across
-   fixture intent, reducer output, graph projection, API, and MCP.
+- **Side table (`content_file_secret_lines`, migration 138):** Maintained via Postgres triggers on `content_files` and read as an ordered primary-key scan stopping at `limit` (Go definitions are test-bound to the SQL derivation function `eshu_secret_line_findings`).
+- **Rebuild fallback:** During `eshu-bootstrap-index` bulk load or migration 235 re-derivation (`content_file_secret_lines_state.state != 'ready'`), reads fall back to `legacy_scan` over `content_files` (same findings and order, labeled in `coverage.read_path` and `truth.reason`) until `bootstrap-index` finalizes or the reducer rebuilds and publishes the table (~28s per 100k files).
+- **Request inputs:** Optional `repo_id`, `language`, `finding_kinds[]` (unknown values rejected; empty searches all), `include_suppressed` (`false` default), `limit` (`25` default, clamped to `200`), `offset` (`0..10000`).
+- **Response fields:** `findings[]` (`rank`, `repo_id`, `relative_path`, `language`, `line_number`, `finding_kind`, `confidence`, `severity`, `redacted_excerpt`, `suppressed`, `suppression_notes`, `source_handle`), `recommended_next_calls` (`build_evidence_citation_packet`, or `investigate_code_topic` when empty), `count`, `limit`, `offset`, `truncated`, `source_backend` (`postgres_content_store`), and `coverage`.
 
 ## Related Docs
 
-- [Collector Authoring](../guides/collector-authoring.md)
+- [Security Intelligence](security-intelligence.md)
+- [Service Runtimes](../deployment/service-runtimes.md)
+- [Bootstrap Runtime Services](../deployment/service-runtimes-bootstrap.md)
+- [Collector and Reducer Readiness](collector-reducer-readiness.md)
 - [Fact Envelope Reference](fact-envelope-reference.md)
-- [Fact Schema Versioning](fact-schema-versioning.md)
-- [Truth Label Protocol](truth-label-protocol.md)
-- [Collector Runtime Services](../deployment/service-runtimes-collectors.md)
-- [Collector And Reducer Readiness](collector-reducer-readiness.md)
-- [AWS Collector Security And Config](../services/collector-aws-cloud-security.md)

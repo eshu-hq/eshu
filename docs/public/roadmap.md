@@ -33,7 +33,7 @@ gate says so.
 | Versioned collector-to-reducer contracts | Closed | [#4566](https://github.com/eshu-hq/eshu/issues/4566) | Contracted fact shapes, generated reference families, and drift gates give docs and reducers a shared source of truth. |
 | Human-first docs architecture | Active | [#4593](https://github.com/eshu-hq/eshu/issues/4593) | The docs now route readers through Get Started, Tutorials, How-to Guides, Concepts, Reference, and Operate without removing the proof corpus. |
 | Generated reference and docs checks | Active | [#4593](https://github.com/eshu-hq/eshu/issues/4593) | OpenAPI, MCP, environment, catalog, and prose checks keep public docs tied to repo truth. |
-| First successful run path | Active | [#4592](https://github.com/eshu-hq/eshu/issues/4592) | Zero-credential demo (`eshu demo up`) and `eshu first-run` are shipped in `eshu-cli v0.2.3+` + `eshu-deploy`, paired with [Demo Mode](getting-started/demo-mode.md), [First Successful Run](getting-started/first-successful-run.md), and [Start Here](start-here.md). |
+| First successful run path | Active | [#4592](https://github.com/eshu-hq/eshu/issues/4592) | Zero-credential demo (`eshu demo up`) and `eshu first-run` are shipped in `eshu-cli v0.2.3+` + `eshu-deploy`, paired with [Demo Mode](getting-started/first-five-questions.md#start-the-demo-stack), [First Successful Run](getting-started/first-successful-run.md), and [Start Here](start-here.md). |
 
 ## Next
 

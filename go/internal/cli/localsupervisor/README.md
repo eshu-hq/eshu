@@ -168,6 +168,6 @@ alongside NornicDB's own output.
 ## Related docs
 
 - `docs/public/deployment/service-runtimes.md`
-- `docs/public/run-locally/local-binaries.md`
-- `docs/public/reference/graph-backend-installation.md`
+- `docs/public/run-locally/index.md`
+- `docs/public/reference/graph-backend-operations.md`
 - `docs/internal/nornicdb/tuning.md`

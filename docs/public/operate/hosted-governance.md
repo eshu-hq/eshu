@@ -26,7 +26,7 @@ Current shipped behavior:
 | Redaction and retention | The hosted redaction registry defines forbidden raw classes, safe bounded field classes, and synthetic leakage canaries. The hosted retention policy defines design-only deletion, tombstone, and graph-rebuild semantics. Semantic posture docs still require redaction policy and metadata-oriented retention for optional provider work. | That runtime retention and deletion enforcement is implemented end to end. |
 | Audit | The private Postgres audit sink persists validation-safe governance events and feeds aggregate-only API/MCP status counts. Detailed private queries require an operator-authorized storage call bounded by event type, actor class, scope class, decision, reason code, correlation id, and time window. | That public status, metrics, MCP readbacks, docs, or tickets may include raw event bodies, principals, source identifiers, prompts, provider responses, credential handles, private URLs, or token values. |
 
-Before onboarding, run the [Hosted Security Posture Gate](hosted-security-posture.md)
+Before onboarding, run the [Hosted Security Posture Gate](first-run-setup-and-sso.md#hosted-security-posture-gate)
 against the operator values file. It proves API/MCP token references, Postgres
 and graph credential references, pprof binding, and public-docs exposure posture
 without printing credential values.
@@ -408,7 +408,7 @@ values.
 
 ### Redaction Regression
 
-1. Check the affected surface in [Hosted Redaction Registry](../reference/hosted-redaction-registry.md).
+1. Check the affected surface in [Hosted Redaction Registry](../reference/hosted-retention-deletion-policy.md#hosted-redaction-registry-hostedgovernanceregistry).
 2. Add or update a focused test that calls
    `Registry.AssertNoForbiddenCanary(surface, payload)` after the owning
    surface applies its source-specific redaction.

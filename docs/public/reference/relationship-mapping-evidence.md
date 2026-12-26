@@ -1,19 +1,10 @@
-# Relationship Evidence And Resolution
+# Relationship Evidence, Resolution, Deployable Units, and Runtime Stories
 
-This page documents the current evidence and resolver contract owned by
-`go/internal/relationships`.
+This page documents relationship evidence extraction, resolution, deployable-unit correlation, confidence calibration, tag taxonomy seams, observability, and runtime stories owned by `go/internal/relationships` and downstream Go reducers/query layers.
 
-## Ownership Contract
+## Ownership and Resolver Contract
 
-`go/internal/relationships` owns evidence models, extraction, candidate
-grouping, assertion handling, confidence filtering, and resolved relationship
-output. Reducer-owned cross-repo resolution loads facts, catalog aliases, and
-assertions, calls relationship discovery and resolution, and persists the rows.
-
-`DiscoverEvidence` and `Resolve` do not write graph edges directly. They feed
-reducer-owned persistence and materialization.
-
-## Resolver Contract
+`go/internal/relationships` owns evidence models, extraction, candidate grouping, assertion handling, confidence filtering, and resolved relationship output. `DiscoverEvidence` and `Resolve` do not write graph edges directly; reducer-owned cross-repo resolution loads facts, catalog aliases, and assertions, resolves relationships, and persists the rows.
 
 ```mermaid
 flowchart LR
@@ -26,394 +17,106 @@ flowchart LR
   E --> H["ResolvedRelationship slice"]
 ```
 
-`Resolve` groups evidence by:
+`Resolve` groups evidence by `(source_entity_or_repo, target_entity_or_repo, relationship_type)`, keeps maximum confidence, counts evidence rows, merges detail previews, applies assertions, filters below `DefaultConfidenceThreshold` (`0.75`), and deduplicates/sorts output.
 
-```text
-(source_entity_or_repo, target_entity_or_repo, relationship_type)
-```
+### Confidence Semantics and Assertions
 
-For each group, it keeps the maximum confidence, counts evidence rows, merges a
-preview of evidence details, applies rejection/assertion overrides, filters
-below `DefaultConfidenceThreshold` (`0.75`), then deduplicates and sorts the
-resolved output.
-
-## Confidence Semantics
-
-Correlation relationships expose `confidence`, `resolution_source`,
-`evidence_type`, `evidence_kinds`, and `confidence_basis` on repository
-context, relationship overview, and relationship evidence drilldown reads.
-`confidence_basis` is the comparison field for correlation edges:
+Correlation relationships expose `confidence`, `resolution_source`, `evidence_type`, `evidence_kinds`, and `confidence_basis`:
 
 | `confidence_basis` | Meaning |
 | --- | --- |
-| `evidence_constant` | A single evidence fact drove the score. The number is the extractor family's confidence weight, named by `evidence_type` or `evidence_kinds`. |
-| `evidence_aggregate` | Multiple evidence facts were combined by the resolver's bounded corroboration formula. The score is derived from extractor weights and support count. |
-| `assertion_override` | A control-plane assertion supplied the relationship. The score is a deliberate `1.0` override, not parser certainty. |
+| `evidence_constant` | Single evidence fact; score is the extractor family's weight. |
+| `evidence_aggregate` | Multiple facts combined by the bounded corroboration formula. |
+| `assertion_override` | Control-plane assertion override (`confidence = 1.0`, `resolution_source = assertion`), not parser certainty. |
 
-Code `CALLS` and `REFERENCES` edges use `resolution_method` instead. That
-method names how the callee was resolved and determines the code-edge
-confidence tier. Consumers may compare numeric confidence across code and
-correlation edges only after checking the basis/method field; a `0.99` asserted
-correlation edge and a `0.99` exact code edge do not mean the same provenance.
-The answer-level truth envelope remains separate from per-edge confidence.
-
-Accuracy rule: the resolver does not globally suppress generic
-`DEPENDS_ON` just because a typed edge also exists for the same pair. If both
-types are emitted and both pass assertion/confidence rules, both can become
-resolved relationships. Query and story surfaces should prefer the more
-specific typed meaning when explaining the result, but they must not pretend the
-resolver discarded a generic edge unless the code actually did.
-
-## Assertions
-
-Assertions are explicit control-plane or human overrides:
-
-| Decision | Effect |
-| --- | --- |
-| `reject` | Removes the exact source, target, and relationship type from resolved output. |
-| `assert` | Adds or overrides the exact source, target, and relationship type with confidence `1.0` and `resolution_source=assertion`. |
-
-Any other decision string is ignored by `groupAssertions`.
+Code `CALLS`/`REFERENCES` edges use `resolution_method` instead; never compare numeric confidence across code and correlation edges without checking basis/method. The answer-level truth envelope stays separate. The resolver does not globally suppress generic `DEPENDS_ON` when a typed edge also passes for the same pair. Assertions support `reject` (removes the exact triple) and `assert` (adds/overrides at `1.0`); any other decision string is ignored by `groupAssertions`.
 
 ## Evidence Families
 
-Current extraction families:
+`EvidenceKind` constants live in `models.go` and are persisted; renaming them requires a storage compatibility plan.
 
 | Family | Evidence examples | Common relationship types |
 | --- | --- | --- |
-| Terraform | `app_repo`, `app_name`, GitHub repository fields, IAM/SSM permissions, config paths, module sources, provider-schema resource identity | `PROVISIONS_DEPENDENCY_FOR`, `READS_CONFIG_FROM`, `USES_MODULE`, `RUNS_ON` |
-| Terraform remote state | a `data "terraform_remote_state"` read (`TERRAFORM_REMOTE_STATE`) resolved by exact literal `(backend, bucket, key)`, or by the single other repository whose S3 backend declares the same literal `key` when a bucket is not literal; unresolved, ambiguous, self-owned, and bucket-mismatch reads emit nothing | `READS_CONFIG_FROM` |
-| Terragrunt | dependency `config_path`, helper/local config asset paths, module sources | `DISCOVERS_CONFIG_IN`, `USES_MODULE`, `PROVISIONS_DEPENDENCY_FOR` |
-| Helm | chart metadata and values references | `DEPLOYS_FROM` |
-| Kustomize | `resources`, `components`, and `bases` references, Helm chart refs, image refs | `DEPLOYS_FROM` |
-| Argo CD | Application sources, ApplicationSet discovery, deploy sources and template sources (a template source that is the generator's own config repository), destination platform hints | `DEPLOYS_FROM`, `DISCOVERS_CONFIG_IN`, `RUNS_ON` |
-| Flux (cross-repo) | a `FluxGitRepository`'s `spec.url`, resolved by STRICT `repositoryidentity.NormalizeRemoteURL` equality against the target repository's catalog `RemoteURL` -- never the fuzzy alias/token matcher (issue #5483 C2) | `DEPLOYS_FROM` |
-| Crossplane packages | a `pkg.crossplane.io` Configuration/Provider/Function `spec.package` (`CROSSPLANE_PACKAGE_INSTALL`) and a `meta.pkg.crossplane.io` `spec.dependsOn` entry (`CROSSPLANE_PACKAGE_DEPENDENCY`), resolved by exact owner/name `repo_slug` (or remote URL) equality, or exact repository name for a single-segment or ECR path; zero, ambiguous, or same-repo matches emit nothing (issue #12641) | `DEPLOYS_FROM`, `DEPENDS_ON` |
-| In-tree package manifests | first-party manifest dependencies in `package.json` (`NPM_MANIFEST_DEPENDENCY`), `pom.xml` (`MAVEN_MANIFEST_DEPENDENCY`, excluding `<dependencyManagement>`), `composer.json` (`COMPOSER_MANIFEST_DEPENDENCY`), and `pyproject.toml` (`PYPI_MANIFEST_DEPENDENCY`) resolved against an active in-tree package owner index via `projection/manifest-dependencies`; ambiguous, self, and external matches emit nothing (issue #12707) | `DEPENDS_ON` |
-| GitHub Actions | reusable workflows, checkout repositories, repo-bearing workflow inputs, action repositories, local reusable workflows | `DEPLOYS_FROM`, `DEPENDS_ON` |
-| Jenkins / Groovy | shared-library refs and explicit GitHub repository URLs in controller automation | `DEPENDS_ON` and read-side controller context |
-| Ansible | playbook role references, role `include_role`/`import_role` and `meta/main.yml` dependencies, explicit git-sourced role refs in vars/inventories, and automation entrypoints | `DEPENDS_ON` and read-side controller context |
-| Packer | `.pkr.hcl` and legacy `.pkr.json`/builder templates: Ansible provisioner `playbook_file`/`role_paths` (`PACKER_ANSIBLE_PLAYBOOK`) and `source_ami`/`source_ami_filter` base AMI refs (`PACKER_BASE_AMI`) | `DEPENDS_ON` |
-| Dockerfile | source labels | `DEPLOYS_FROM` |
-| Docker Compose | build contexts, image refs, explicit `depends_on` services | `DEPLOYS_FROM`, `DEPENDS_ON` |
-| GCP cloud relationships | supported `gcp_cloud_relationship` facts whose source and target full resource names each match one distinct catalog repository | `DEPENDS_ON` |
+| Terraform | `app_repo`, `app_name`, GitHub repo fields, IAM/SSM permissions, config paths, module sources, provider-schema identity | `PROVISIONS_DEPENDENCY_FOR`, `READS_CONFIG_FROM`, `USES_MODULE`, `RUNS_ON` |
+| Terraform remote state | `data "terraform_remote_state"` (`TERRAFORM_REMOTE_STATE`) by exact literal `(backend, bucket, key)` or unique S3 backend literal `key`; unresolved/ambiguous/self/mismatch emit nothing | `READS_CONFIG_FROM` |
+| Terragrunt | Dependency `config_path`, repo-local/repo-bearing helper paths, module sources (unsupported helpers emit nothing) | `DISCOVERS_CONFIG_IN`, `USES_MODULE`, `PROVISIONS_DEPENDENCY_FOR` |
+| Helm | Structured `image.repository` values; URL-shaped `Chart.yaml` `home`/`sources` and dependency `name`/`repository` (never chart's own `name`, `description`, or `keywords`) | `DEPLOYS_FROM` |
+| Kustomize | `resources`, `components`, `bases`, `helmCharts`, `images` only (inline patches/generators/annotations excluded) | `DEPLOYS_FROM` |
+| Argo CD | Application sources, ApplicationSet discovery, deploy/template sources, destination platform hints | `DEPLOYS_FROM`, `DISCOVERS_CONFIG_IN`, `RUNS_ON` |
+| Flux (cross-repo) | `FluxGitRepository` `spec.url` via strict `repositoryidentity.NormalizeRemoteURL` equality (never fuzzy matcher) | `DEPLOYS_FROM` |
+| Crossplane packages | `pkg.crossplane.io` `spec.package` (`CROSSPLANE_PACKAGE_INSTALL`) and `meta.pkg.crossplane.io` `spec.dependsOn` (`CROSSPLANE_PACKAGE_DEPENDENCY`) by exact `repo_slug`/remote URL or single-segment/ECR repo name | `DEPLOYS_FROM`, `DEPENDS_ON` |
+| In-tree package manifests | `package.json` (`NPM_MANIFEST_DEPENDENCY`), `pom.xml` (`MAVEN_MANIFEST_DEPENDENCY`), `composer.json` (`COMPOSER_MANIFEST_DEPENDENCY`), `pyproject.toml` (`PYPI_MANIFEST_DEPENDENCY`) | `DEPENDS_ON` |
+| GitHub Actions | Reusable workflows, checkout repos, repo-bearing inputs, action repos, local reusable workflows (delegated to `go/internal/ghactionsref`) | `DEPLOYS_FROM`, `DEPENDS_ON` |
+| Jenkins / Groovy, Ansible | Shared-library refs, GitHub URLs, playbook/role refs, inventories, automation entrypoints | `DEPENDS_ON` and read-side controller context |
+| Packer | `.pkr.hcl`/`.pkr.json`: Ansible provisioner `playbook_file`/`role_paths` (`PACKER_ANSIBLE_PLAYBOOK`), `source_ami`/`source_ami_filter` (`PACKER_BASE_AMI`) | `DEPENDS_ON` |
+| Dockerfile / Docker Compose | Source labels, build contexts, image refs, explicit `depends_on` services | `DEPLOYS_FROM`, `DEPENDS_ON` |
+| GCP cloud relationships | Supported `gcp_cloud_relationship` facts decoded via `factschema.DecodeGCPCloudRelationship` where both endpoints uniquely match distinct catalog repos | `DEPENDS_ON` |
 
-`EvidenceKind` constants live in `models.go` and are persisted. Renaming them
-requires a storage compatibility plan.
+### Key Extraction and Matching Rules
 
-GitHub Actions evidence details additionally carry `first_party_ref_version`/
-`action_ref_name`/`workflow_ref_name` sub-fields (the ref, tag, or SHA from
-`owner/repo@ref`) computed in `go/internal/relationships/github_actions_evidence.go`
-via the shared `go/internal/ghactionsref` package's `Parse`. These are
-marshaled into the `Details` JSON persisted by `relationship_evidence_batch.go`
-and, as of issue #5372, are also projected onto the deployment-evidence
-artifact surface (graph `EvidenceArtifact` node properties and the equivalent
-Postgres read-model row) as two normalized fields:
+- **Catalog matching:** Extractors use `matchCatalog` (case-insensitive substring match against repository aliases). Missing aliases yield sparse evidence; overly broad aliases create false candidates; nested Git checkouts must be indexed as independent repos.
+- **GitHub Actions pin metadata:** Strictly for `GITHUB_ACTIONS_*` evidence, `ref_value` (raw `@ref`, omitted when no `@`) and `ref_pinned` (`true` iff 40-hex or 64-hex full commit SHA; no `ref_kind` guessing) project onto `EvidenceArtifact` nodes and Postgres rows. The workflow rollup exposes `unpinned_action_refs` (excluding `actions/checkout`; `with: ref:` is a known non-signal).
+- **Declared-revision edge properties:** `source_revision` and `first_party_ref_version` also persist directly on resolved `DEPLOYS_FROM`, `DISCOVERS_CONFIG_IN`, `PROVISIONS_DEPENDENCY_FOR`, `USES_MODULE`, and `READS_CONFIG_FROM` edges ([Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md)).
+- **GCP cloud relationships:** Routed before file guards; deferred relationship backfill re-anchors admitted evidence to the inferred source repo generation. Raw `gcp_iam_policy_observation`, `gcp_dns_record`, `gcp_collection_warning`, and `gcp_image_reference` facts are excluded. Missing required identity fields or unsupported schema majors emit no evidence (version-less/`0.0.0` normalizes to major 1).
+- **Terraform provider schemas:** Owned in Go (`go/internal/terraformschema`, packaged `schemas/*.json.gz`). Public registry refs like `terraform-aws-modules/eks/aws` do not create repo-bearing `USES_MODULE` edges; private host-backed refs do when matching a catalog alias. Runtime summaries stay provider-neutral (ECS/EKS via shared registry). Evidence schemas resolve via standalone `eshu-sdk` modules (`collector`, `factschema`).
+- **Kustomize and Helm scoping:** Same-repo manifest filenames (`s3.yaml`, `./install.yaml`, `overlays/report.yaml` without `..`/URL) and non-escaping `./` or `/` entries are dropped before matching (while `../other/base` and remote URLs are kept; remote targets never create `EXTENDS_BASE`). Discovery skips `tests`, `test`, `testdata`, `fixtures`, `__fixtures__`, `examples`, `example`, and `templates` (`charts/` allowed). Bare names require a unique owner, length >= 4, and exclude generic tokens (`s3`, `install`, `report`).
+- **Mixed-source repos & retraction:** Never downcast a multi-family repository to one family; emit all proven typed relationships. An active generation with zero surviving relationships is authoritative: the reducer publishes a repo-dependency retraction intent so stale edges are retracted before writing surviving ones. Every evidence fact carries `evidence_kind`, `relationship_type`, `confidence`, rationale, file/graph source, and family-specific detail.
 
-- `ref_value` (string): the raw `@ref` value (a branch name, a tag, or a
-  commit SHA). Omitted entirely when the workflow declares no ref at all --
-  a local `./` reusable workflow, a Docker action (`docker://...`), or an
-  action step whose `uses:` has no `@` segment. `ref_value` is never
-  defaulted or fabricated for these cases.
-- `ref_pinned` (bool): present only when `ref_value` is present. `true` if
-  and only if `ref_value` is a full-length commit SHA -- 40 hexadecimal
-  characters (the SHA-1 object id GitHub uses today) or 64 hexadecimal
-  characters (reserved for a future SHA-256 object id). Every other ref,
-  including an abbreviated/short SHA, is `false`.
+### In-Tree Package Manifest Dependencies
 
-There is deliberately no `ref_kind` classification distinguishing a branch
-from a tag. Both are just ref strings inside the workflow file -- resolving
-which one a name actually refers to requires calling GitHub, which this
-static extraction does not do -- and a tag is mutable regardless of which one
-it is. Full-commit-SHA immutability is the only property of a ref string that
-is statically provable without contacting GitHub, so it is the only claim
-`ref_pinned` makes. This mirrors GitHub's own hardening guidance: "Pinning an
-action to a full-length commit SHA is currently the only way to use an action
-as an immutable release," while "specifying a tag ... can be moved or deleted
-if a bad actor gains access to the repository storing the action" (GitHub,
-[Secure use reference](https://docs.github.com/en/actions/reference/security/secure-use),
-verified current as of this change).
+First-party manifest dependencies resolve directly to `DEPENDS_ON` edges (`TierReference` `0.88`, `evidence_source = "projection/manifest-dependencies"`) via `go/internal/reducer/manifestdep` during `code_import_repo_edge`:
 
-`ref_value`/`ref_pinned` are scoped strictly to `GITHUB_ACTIONS_*` evidence
-kinds -- `first_party_ref_version` is also populated by unrelated evidence
-families (Terraform module versions, Ansible role refs, Chef cookbook
-versions, and others via the shared `withFirstPartyRefDetails` helper), and
-attaching a GitHub Actions pin-safety label to one of those would be
-fabrication. The raw ref was already reaching the graph unstructured, inside
-`matched_value` (`catalog_matcher.go`), before this change; the two new
-fields make it structured and consistent instead of stripping it, since a
-consistent strip is not honestly achievable without redacting
-`matched_value` too.
-
-The repository workflow-artifact rollup (`repository_workflow_artifacts.go`)
-separately surfaces `unpinned_action_refs`: the raw `owner/repo@ref` string
-for each action step whose ref is not a full-length commit SHA, using the
-same `ghactionsref.Pinned` classifier. This list draws from the same
-action-repository detection the rollup uses elsewhere, which excludes
-`actions/checkout` specifically (only `actions/checkout`, not all `actions/*`
-actions) because that step is modeled through its own checkout-repository
-signal, not as a plain action dependency. A mutable `actions/checkout@<tag>`
-therefore does not appear in `unpinned_action_refs`; the list is not an
-exhaustive audit of every unpinned `uses:` in the file.
-
-A `with: ref:` value passed to `actions/checkout` (checking out a specific
-ref of the TARGET repository, distinct from the `uses:` ref pinning the
-action/workflow ITSELF) is not captured by either signal today. This is a
-known non-signal, tracked as future scope, not a partial implementation to
-rely on.
-
-**Slug-detector consolidation (issue #5526).** The owner/repo (or in-repo
-path) slug detectors behind the `DEPLOYS_FROM`/`DEPENDS_ON` targets above --
-remote reusable-workflow repo, third-party action repo, and local
-reusable-workflow path -- used to be reimplemented once per package
-(`go/internal/relationships/github_actions_evidence.go` and
-`go/internal/query/entity/content/fallback/content_github_actions.go` /
-`repository_workflow_artifacts.go` each carried their own `@`-index parsing).
-They now delegate to `go/internal/ghactionsref`'s `ReusableWorkflowRepo`,
-`ActionRepo`, and `LocalReusableWorkflowPath`, the same package that already
-supplied `Parse` and `Pinned` for the `ref_value`/`ref_pinned` fields
-documented above. This is a behavior-preserving refactor -- differential
-tests assert byte-identical slug output between the pre-#5526 per-package
-implementations and the shared `ghactionsref` functions -- so no extraction
-family, canonical relationship type, resolver behavior, or graph/query truth
-in this document changed. See `go/internal/ghactionsref/README.md` for the
-package's ownership boundary and the one preserved quirk
-(`ActionRepo`'s non-stripped trailing `@ref` for a two-segment
-`owner/repo@ref` value).
-
-### Declared-Revision Edge Properties
-
-The `source_revision` and `first_party_ref_version` `Details` fields
-described above are, as of issue #5441, also persisted directly as
-properties on the resolved graph edge itself -- not only carried through
-`Details` to the evidence-artifact surface -- for the five canonical
-cross-repository relationship types: `DEPLOYS_FROM`,
-`DISCOVERS_CONFIG_IN`, `PROVISIONS_DEPENDENCY_FOR`, `USES_MODULE`, and
-`READS_CONFIG_FROM`. This lets a query answer "which git revision, or which
-first-party module/workflow version, is this deployment/dependency edge
-declared against" directly from the edge, without a second read through the
-evidence-details layer this page documents.
-
-See [Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md) for the
-full edge-property contract: absent-value semantics on the pinned NornicDB
-backend, the resolver's cross-fact winner rule when evidence disagrees, and
-why a third candidate property (`destination_namespace`) was scoped,
-implemented, and then deliberately removed before merge rather than shipped
-as a property with no evidence producer on any of the five edge types.
-
-## Matching Rules
-
-Relationship extraction uses the catalog passed into `DiscoverEvidence`.
-Catalog entries map repository IDs to known aliases. Extractors call
-`matchCatalog`, which compares candidate strings against aliases with
-case-insensitive substring matching.
-
-Operational consequences:
-
-- missing aliases cause sparse relationship evidence
-- overly broad aliases can create unrelated candidates
-- source files in nested Git checkouts must be indexed as independent
-  repositories before cross-repo evidence can resolve truthfully
-- GCP provider relationships require unique catalog matches for both endpoint
-  full resource names; one-sided, ambiguous, self, partial, or unsupported
-  matches produce no relationship evidence
-
-## GCP Cloud Relationships
-
-`gcp_cloud_relationship` facts are provider-resource evidence. They are not
-repository files, so `DiscoverEvidence` routes them before the normal
-file/content guard. The extractor emits `GCP_CLOUD_RELATIONSHIP` only when the
-provider reports `support_state=supported`, the source full resource name
-matches exactly one catalog repository, and the target full resource name
-matches exactly one different catalog repository. The resulting relationship is
-`DEPENDS_ON` with confidence above the default resolver threshold, preserving
-the provider relationship type in evidence details for review.
-Account- or region-scoped cloud collector commits do not persist this evidence
-directly; deferred relationship backfill re-anchors admitted GCP relationship
-evidence to the inferred source repository generation.
-
-The extractor decodes each `gcp_cloud_relationship` payload through the Contract
-System v1 typed seam (`factschema.DecodeGCPCloudRelationship`) rather than reading
-raw payload keys. A payload missing a required identity field
-(`source_full_resource_name`, `target_full_resource_name`, `relationship_type`) or
-carrying an unsupported schema major now yields no relationship evidence instead of
-a speculative empty-string match; the authoritative `input_invalid` dead letter is
-still emitted when the reducer decodes the same fact for its own domain. A
-version-less envelope (empty schema version, or the persist-layer `0.0.0` sentinel)
-is normalized to the family's major-1 schema version before decode, so existing
-persisted facts continue to resolve unchanged. The `GCPCloudRelationshipFactKind`
-and `GCPCloudRelationshipSchemaVersion` constants the extractor matches are owned
-by `go/internal/facts/cloud`.
-
-The cross-repo resolver does not consume raw `gcp_iam_policy_observation`,
-`gcp_dns_record`, `gcp_collection_warning`, or `gcp_image_reference` facts.
-Those families remain owned by secrets/IAM, DNS/audit, warning, and
-container-image identity contracts unless a future design admits them here.
-
-## Terraform And Terragrunt
-
-Provider-schema support is runtime-owned by Go:
-
-- schema loading and identity-key inference live under
-  `go/internal/terraformschema`
-- schema-driven extraction lives under `go/internal/relationships`
-- packaged provider schemas live under
-  `go/internal/terraformschema/schemas/*.json.gz`
-
-Generic public registry module references such as `terraform-aws-modules/eks/aws`
-do not create repo-bearing `USES_MODULE` edges. Private host-backed refs can
-create repo-bearing module evidence when they resolve to a known local module
-repository alias.
-
-Terragrunt helper expressions are normalized only when they can be proven as
-repo-local or repo-bearing paths. Unsupported helper expressions produce no
-evidence rather than a guessed edge.
-
-## Runtime Families
-
-Terraform-managed runtime summaries stay provider-neutral at extraction time.
-Portable module metadata such as `deployment_name`, `repo_name`,
-`create_deploy`, `cluster_name`, `zone_id`, and `deploy_entry_point` should be
-preserved first. Runtime-family interpretation belongs in shared runtime-family
-logic and reducer/query layers, not in one-off parser rules.
-
-ECS and EKS are current examples. Add new runtime families through the shared
-registry before adding provider-specific story text.
-
-### Module Resolution For Evidence Schemas
-
-Relationship evidence emission, including the `runtime_declaration.version`
-family, resolves fact schemas through the standalone `eshu-sdk` modules
-(`collector v0.1.0-rc.3`, `factschema v0.1.0-rc.5`, pinned in `go.mod`, hashes in `go.sum`)
-instead of the retired in-tree SDK paths (#8851). Evidence bytes,
-relationship types, and the families above are unchanged by the module move.
-
-### Kustomize paths that stay inside the repository
-
-Kustomize repositories are often laid out so a sibling directory IS another
-repository's config, checked out alongside. So `../payments-service/base` can
-genuinely name the `payments-service` repository, while `./base` names nothing
-outside this one. Eshu's calibration corpus scores the first as a strong
-reference. Filtering every same-repo-shaped path out before the matcher would
-remove that strong reference, so the extractor does not do that.
-
-Two narrow classes are dropped before matching. The first is a manifest file
-inside the overlay's own repository, such as `s3.yaml`, `./install.yaml`, or
-`overlays/report.yaml`. It has a `.yaml`, `.yml`, or `.json` suffix, no `..`
-segment, no URL scheme, `:`, `@`, or `?`, and, when the path has more than one
-segment, a first segment without a dot. The catalog matcher strips a trailing
-`.yaml`, so without this rule `s3.yaml` would match a repository named `s3`
-(issue #12696). A `..` path such as `../payments-service/deployment.yaml` and
-a host-style remote such as `github.com/org/repo/deploy.yaml` are unaffected.
-
-The second class is an explicit same-repo reference: a `./` entry that does
-not escape with `..` after cleaning, or an absolute `/` entry (issue #12708).
-Parent refs such as `../payments-service/base` and remote refs such as
-`github.com/acme/deployable-source//k8s?ref=v1.4.0` are kept.
-
-Kustomize evidence comes only from `resources`, `components`, `bases`,
-`helmCharts`, and `images`. Inline patches, generators, and annotations are
-never offered to the matcher, so an IAM policy action like `s3:GetObject` in a
-patch cannot create a `DEPLOYS_FROM` edge (issue #12696).
-
-Helm and Kustomize `DEPLOYS_FROM` matching is also scoped (issue #12708).
-Discovery is skipped when any directory segment is `tests`, `test`,
-`testdata`, `fixtures`, `__fixtures__`, `examples`, `example`, or `templates`;
-`charts/` is not banned. `Chart.yaml` never contributes its own `name`, and
-`home` or `sources` must be URL-shaped. URL and path candidates must match a
-full path segment after scheme, tag, digest, query, and fragment are removed.
-Bare names must have one unique catalog owner and length at least 4, and
-generic tokens such as `s3`, `install`, and `report` never match on these legs.
-
-The local/remote split still matters for a different reason: it decides which
-entries can support an `EXTENDS_BASE` edge between overlays. A remote target in
-any form kustomize accepts is not a base — a full URL, the `git@host:org/repo`
-shorthand, a `git::`-prefixed target, and the scheme-less
-`github.com/org/repo//path?ref=v1` all name another repository. A directory
-named for a version, like `v1.2/base`, does not, despite the dot.
-
-## Mixed-Source Repositories
-
-A repository can contain several evidence families at once:
-
-- Argo CD Applications and ApplicationSets
-- Kustomize overlays
-- Helm values (structured `image.repository` references only; raw scalar scanning is disabled to prevent false positives) and Helm chart references (URL-shaped `Chart.yaml` `home` and `sources`, plus dependency `name` and `repository` only; the chart's own `name` and free-text fields such as `description` and `keywords` are never matched)
-- Terraform or Terragrunt modules
-- Dockerfiles or Docker Compose files
-- GitHub Actions workflows
-- Jenkins or Ansible automation
-
-Do not downcast a mixed repository to a single family if the indexed content
-proves multiple families are present. The resolver can emit multiple typed
-relationships for the same repository, and the read side can summarize multiple
-families without changing canonical truth.
-
-## In-Tree Package Manifest Dependencies
-
-First-party manifest dependencies resolve directly to repository-to-repository
-`DEPENDS_ON` edges without requiring an external package-registry collector
-(issue #12707). Four `EvidenceKind` constants are registered in
-`go/internal/relationships/models.go` and calibrated in
-`go/internal/relationships/confidence.go` at `TierReference` (`0.88`) with
-positive, negative, and ambiguous fixtures in
-`confidence_calibration_corpus_test.go`:
-
-| `EvidenceKind` | Manifest file | Canonical `source_tool` | Coordinate normalization and exclusions |
+| `EvidenceKind` | Manifest | `source_tool` | Normalization and exclusions |
 | --- | --- | --- | --- |
-| `NPM_MANIFEST_DEPENDENCY` | `package.json` | `npm` | Trimmed lowercase package name; supports `npm:<target>@<range>` alias specs across `dependencies`, `devDependencies`, `optionalDependencies`, and `peerDependencies`. |
-| `MAVEN_MANIFEST_DEPENDENCY` | `pom.xml` | `maven` | Trimmed lowercase `groupId:artifactId` with `<parent><groupId>` fallback and local `<properties>` resolution (unresolved `${...}` fails closed). `<dependencyManagement>` rows (`section` equal to `dependencyManagement` or prefixed with `dependencyManagement:`, i.e., version pins and BOM imports) are excluded and never emit `DEPENDS_ON` edges. |
-| `COMPOSER_MANIFEST_DEPENDENCY` | `composer.json` | `composer` | Lowercase `vendor/name` validated by `composer.ValidPackageName` across `require` and `require-dev`; platform constraints (`php`, `ext-*`) match no owner. |
-| `PYPI_MANIFEST_DEPENDENCY` | `pyproject.toml` | `pip` | PEP 503 normalized name (`[project].name` with `[tool.poetry].name` fallback; lowercase ASCII with `[-_.]+` collapsed to `-`). |
+| `NPM_MANIFEST_DEPENDENCY` | `package.json` | `npm` | Lowercase name; supports `npm:<target>@<range>` across `dependencies`, `devDependencies`, `optionalDependencies`, `peerDependencies`. |
+| `MAVEN_MANIFEST_DEPENDENCY` | `pom.xml` | `maven` | Lowercase `groupId:artifactId` with `<parent><groupId>` and local `<properties>` (unresolved `${...}` fails closed); `<dependencyManagement>` excluded. |
+| `COMPOSER_MANIFEST_DEPENDENCY` | `composer.json` | `composer` | Lowercase `vendor/name` across `require` and `require-dev`; `php`/`ext-*` excluded. |
+| `PYPI_MANIFEST_DEPENDENCY` | `pyproject.toml` | `pip` | PEP 503 normalized `[project].name` / `[tool.poetry].name`. |
 
-Projection and truth rules (`go/internal/reducer/manifestdep`, invoked by
-`CodeImportRepoEdgeHandler` in the `code_import_repo_edge` reducer pass):
+Manifests under `node_modules*`, `vendor/`, or test/fixture/example dirs are excluded. Lockfiles, central version declarations, `source_ambiguous` rows, multi-repo ownership collisions, self-dependencies, and external packages emit zero edges. When a generation has zero manifest upserts, `BuildRepoEdgeRefreshIntents` retracts stale `projection/manifest-dependencies` edges without disturbing other evidence sources.
 
-- **Owner index**: active in-tree manifests are loaded from `content_files`
-  joined to active `scope_generations`
-  (`go/internal/storage/postgres/code/producers/in_tree_manifests.go`).
-  Manifests under `node_modules*`, `vendor/`, or fixture directories (`test`,
-  `tests`, `fixtures`, `testdata`, `examples`) are excluded from both ownership
-  and consumption.
-- **Projection lane and provenance**: unique in-tree matches emit deduplicated
-  `DEPENDS_ON` upsert intents onto the shared `repo_dependency` lane with
-  `evidence_source = "projection/manifest-dependencies"`, `confidence = 0.88`,
-  `evidence_kinds`, `evidence_type`, and canonical `source_tool`.
-- **Fail-closed filtering**: lockfile rows (`lockfile: true`), central version
-  declarations (`central_version_declaration: true`), `source_ambiguous: true`
-  rows, multi-repository ownership collisions for the same
-  `(ecosystem, normalized_package_name)`, self-dependencies
-  (`consumer == owner`), and unknown/external packages emit zero edges.
-- **Retraction**: `BuildRepoEdgeRefreshIntents` emits a retract-only intent
-  under `evidence_source = "projection/manifest-dependencies"` for any consumer
-  repository that produces zero manifest-dependency upserts in the current
-  generation, retracting stale manifest edges without disturbing edges owned by
-  `resolver/cross-repo`, `projection/code-imports`, or
-  `projection/package-consumption`.
+## Deployable-Unit Correlation Contract
 
-## Retraction And Empty Generations
+Deployable-unit correlation is reducer-owned graph truth (`DomainDeployableUnitCorrelation`): `repository/file facts -> workload candidate extraction -> resolved deployment overlay -> rule evaluation -> admitted/dropped decision -> canonical graph edge -> API/MCP/console readback`, publishing `deployable_unit_correlation`. Admitted candidates with a resolved deployment repo write `(:Repository)-[:CORRELATES_DEPLOYABLE_UNIT]->(:Repository)` via `evidence_source = "reducer/deployable-unit-correlation"`; rejected, ambiguous, weak, stale, or endpoint-less candidates retract that evidence source and write no edge. Empty candidate sets are a no-op (never create placeholder nodes or synthetic environments).
 
-An active relationship generation is authoritative even when it has no resolved
-relationships. If a later generation for a repository scope has no evidence, or
-if all current evidence is rejected or below the resolver confidence threshold,
-the reducer must publish a repo-dependency retraction intent for the affected
-source repository and activate the empty generation. Query surfaces should then
-read no resolved rows for that scope, and the repo-dependency projection runner
-must retract graph edges for the source repository before writing any surviving
-current edges.
+| Admission state | Meaning | Graph effect |
+| --- | --- | --- |
+| `admitted` | Explicit evidence identifies one deployable unit for one canonical repo/workload scope. | Writes `CORRELATES_DEPLOYABLE_UNIT` after endpoint readiness passes. |
+| `dropped_weak` | Evidence below rule pack admission threshold. | No edge; diagnostics only. |
+| `dropped_ambiguous` | Multiple plausible unit keys, repos, environments, or deployment sources. | No edge; preserves ambiguity reason. |
+| `dropped_unresolved` | Referenced repo/workload/instance/platform/deployment source missing in active generation. | No edge; retries only if required readiness phase is building. |
+| `dropped_stale` | Stale or superseded generation. | No edge. |
+| `deferred_not_ready` | Required endpoint materialization phase not yet committed. | Retryable reducer error; no edge yet. |
 
-## Evidence Quality Rules
+- **Endpoints & edge fields:** Match already-committed `Repository`, `Workload`, `WorkloadInstance`, `Platform`, or `CloudResource` nodes only (never create endpoints as a side effect). Required fields: `scope_id`, `generation_id`, source repo ID, deployment repo ID (when part of proof), workload/instance ID (when present), admission state, confidence, method/rule pack, bounded reason, evidence source, observed source generation, correlation key (never credentials, private addresses, tokens, secrets, or raw provider payloads).
+- **Drop invariants & read surface:** Drop on repo/namespace/folder/Dockerfile name only; multi-service deployment repo without an exact tie-breaker; CI/CD build-only proof; out-of-scope/unscanned repo; non-retryable missing endpoints; stale candidates; or duplicate rows disagreeing on unit key/environment/platform/source repo. Expose as `exact` only after graph truth exists; otherwise return missing/building/stale/ambiguous/unsupported with provenance (`confidence`, method, reason, evidence source, freshness, next status call). Implementation gate: prove across 7 layers (fixture intent, reducer truth, direct graph truth, API/MCP parity, performance no-regression, concurrency/idempotency, 3 AM observability) via `go test ./internal/reducer ./internal/storage/cypher ./internal/query ./internal/mcp -count=1`, `scripts/verify-performance-evidence.sh`, and `scripts/verify-package-docs.sh`.
 
-Every evidence fact should carry:
+## Correlation Confidence Calibration
 
-- stable `evidence_kind`
-- chosen `relationship_type`
-- confidence score
-- plain-language rationale
-- file path, graph source, or source details
-- extractor/family-specific detail that lets a reviewer explain the edge
+Per-signal confidence priors live in two overridable registries (`WithOverrides(...)`) guarded against hand-tuning drift by an independent synthetic golden set: `DefaultConfidenceRegistry` (`go/internal/relationships/confidence.go`, tested by `confidence_calibration_test.go` + `confidence_calibration_corpus_test.go`) and `DefaultWorkloadSignalConfidence` (`go/internal/reducer/workload_signal_confidence.go`, tested by `workload_signal_calibration_test.go`).
 
-If a reviewer cannot understand why the edge exists from persisted evidence,
-the extractor is too opaque. Resolver ordering uses
-`slices.Sorted(maps.Keys(...))` over candidate groups so resolved edges stay
-deterministic across runs.
+- Every registered `EvidenceKind` and `WorkloadSignalKind` requires >=2 positive and >=1 negative golden cases (`TestGoldenSetCoverage`, `TestWorkloadGoldenSetCoverage`) with **fixed** `GoldenConfidence` literals (positive = clean-match prior; negative = positive × 0.88; ambiguous = positive × 0.80, requiring corroboration); `TestBadOverrideFailsCalibrationGate` and `TestWorkloadBadOverrideFailsCalibrationGate` prove non-vacuity.
+- `TestPerKindCalibrationMatchesRegistry` and `TestWorkloadPerKindCalibrationMatchesRegistry` hold each prior within **±0.05** of its fixed golden positive mean alongside a deterministic 0.01-step F1 sweep (lowest threshold wins ties).
+- `DefaultConfidenceThreshold = 0.75` sits below the lowest registered prior (`GCPCloudRelationship = 0.82`); `runtime_confirmed = 0.95`. Tier-ordering invariants (`TestConfidenceTierMonotonicity`, `TestConfidenceRegistryEntriesRespectTierFloors`, `TestWorkloadSignalTierFloorsMonotonic`, `TestWorkloadSignalRuntimeSignalsOutrankCISignals`) are enforced independently. Run: `cd go && go test ./internal/relationships ./internal/reducer -run 'Calibrat|GoldenSet|Ambiguous|Sweep|Golden' -v -count=1`.
+
+## Tag Taxonomy Seam
+
+Tags are source evidence until reducer correlation admits stronger truth (`go/internal/reducer/tags`). Today the package provides the seam — `Normalizer`, `ObservationBatch`/`ObservedResource`/`NormalizedResource`/`NormalizationResult`, `DefaultRuntimeContract` (`normalizer` component, `cloud_resource_uid` keyspace), and `PublishNormalizationResult` (publishing `(cloud_resource_uid, canonical_nodes_committed)` via `gpphase.PhasePublisher`) — without a concrete alias pack, override schema, tag-distribution fact family, or `/admin/status` `tag_taxonomy` block. Raw tag keys/values stay source evidence, normalized tags stay derived with provenance, `Name` tags/resource names cannot admit workload/owner/service/environment truth alone, missing scans are coverage gaps (not negative evidence), and raw tag values never enter metric labels.
+
+## Runtime Topology, Graph Readiness, and Stories
+
+Runtime topology uses reducer/materializer edges (`Repository -[:DEFINES]-> Workload`, `WorkloadInstance -[:INSTANCE_OF]-> Workload`, `WorkloadInstance -[:RUNS_ON]-> Platform`, `Repository -[:PROVISIONS_PLATFORM]-> Platform`, `WorkloadInstance -[:DEPLOYMENT_SOURCE]-> Repository`). Always count platforms through `Repository -> Workload <- WorkloadInstance -> Platform`, never a direct `Repository -[:RUNS_ON]-> Platform` shortcut.
+
+Shared edge domains gate on durable Postgres phase rows in `graph_projection_phase_state` ([Service Workflows](../architecture.md#service-workflows-and-operator-checkpoints), [Shared-Write Operations](telemetry/metrics-reducer-storage.md#shared-write-operations)): `code_calls` requires `canonical_nodes_committed`; `sql_relationships` and `inheritance_edges` require `semantic_nodes_committed`.
+
+Repository and service responses are story-first (`story`, `deployment_overview`, then drill-downs). `deployment_overview` (`deployment_artifacts`, `delivery_paths`, `delivery_workflows`, `delivery_family_paths`, `delivery_family_story`, `topology_story`, `direct_story`, `shared_config_paths`, `workloads`, `platforms`, `infrastructure_families`) summarizes existing truth without creating canonical edges; `shared_config_paths`, `consumer_repositories`, and controller-driven automation (Jenkins/Groovy + Ansible) are read-side context only unless canonical evidence exists. `POST /api/v0/impact/trace-deployment-chain` preserves exact endpoints (`topology_edges[]` for `DEFINES`/`INSTANCE_OF`, `instances[].platforms[].topology_edges[]` for direct `RUNS_ON`, separate `provisioned_platforms[]` for `PROVISIONS_DEPENDENCY_FOR`/`PROVISIONS_PLATFORM`), reports four independent completeness families (`runtime_topology_limits`, `deployment_source_limits`, `cloud_resource_limits`, `k8s_resource_limits`; missing/contradictory metadata is `completeness unverified`), emits canonical `cloud_resources` from materialized `USES` edges only (`READS_CONFIG_FROM` stays in bounded `uncorrelated_cloud_resources`), scopes controllers via `controller_overview.entity_limits`, and includes only `image_refs` attached to surviving Kubernetes rows.
+
+## Observability and Debugging
+
+Relationship mapping uses Go reducer/materialization spans, metrics, and JSON logs (not legacy `relationships.*` logs):
+
+- **Metrics:** `eshu_dp_queue_depth`, `eshu_dp_queue_oldest_age_seconds`, `eshu_dp_reducer_run_duration_seconds`, `eshu_dp_canonical_write_duration_seconds`.
+- **Spans:** `reducer.cross_repo_resolution`, `reducer.sql_relationship_materialization`, `reducer.inheritance_materialization`, `canonical.write`, plus nested `postgres.exec`/`postgres.query`/`neo4j.execute`.
+- **Log fields:** `message`, `pipeline_phase`, `domain`, `scope_id`, `generation_id`, `failure_class`, `trace_id`, `span_id` (`event_name` optional). Watch `cross-repo relationship resolution started/completed`, `sql relationship materialization started/completed`, `inheritance materialization started/completed`, `canonical atomic/sequential write completed`, and `neo4j transient error, retrying`.
+
+Debugging: (1) missing edge -> verify evidence family in fixtures, check reducer queue/latency, inspect `reducer.cross_repo_resolution` and nested DB/graph spans, correlate `scope_id`/`generation_id`/`failure_class`; (2) slow write -> check `eshu_dp_canonical_write_duration_seconds`, `canonical.write`, and nested `neo4j.execute`; (3) query disagrees with reducer truth -> confirm canonical storage truth first and treat mismatches as `go/internal/query` shaping gaps. Resolver ordering uses `slices.Sorted(maps.Keys(...))` over candidate groups so resolved edges stay deterministic across runs. Prove changes across extractor (`go/internal/relationships`), reducer/materialization (`go/internal/reducer`, `storage/postgres`, `storage/cypher`), and query/story (`go/internal/query`) with positive, negative, and ambiguous repo families.

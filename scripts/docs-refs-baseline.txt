@@ -13,6 +13,9 @@
 #   bash scripts/verify-docs-refs.sh -update
 #
 # <doc-page-relpath> <missing-script-path>
+operate/first-run-setup-and-sso.md ESHU_DEPLOY_CHECKOUT/scripts/run-k8s-two-team-governance-proof.sh
+operate/first-run-setup-and-sso.md ESHU_DEPLOY_CHECKOUT/scripts/test-verify-hosted-security-posture.sh
+operate/first-run-setup-and-sso.md ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-security-posture.sh
 operate/hosted-governance.md ESHU_DEPLOY_CHECKOUT/scripts/run-k8s-two-team-governance-proof.sh
 operate/hosted-governance.md ESHU_DEPLOY_CHECKOUT/scripts/test-verify-hosted-governance-helm-proof.sh
 operate/hosted-governance.md ESHU_DEPLOY_CHECKOUT/scripts/test-verify-hosted-network-policy-egress.sh
@@ -20,11 +23,6 @@ operate/hosted-governance.md ESHU_DEPLOY_CHECKOUT/scripts/test-verify-hosted-sec
 operate/hosted-governance.md ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-governance-helm-proof.sh
 operate/hosted-governance.md ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-network-policy-egress.sh
 operate/hosted-governance.md ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-security-posture.sh
+operate/hosted-operations-runbook.md ESHU_DEPLOY_CHECKOUT/scripts/test-verify-hosted-ops-alert-pack.sh
 operate/hosted-operations-runbook.md ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-helm-rollout-proof.sh
-operate/hosted-ops-alert-pack.md ESHU_DEPLOY_CHECKOUT/scripts/test-verify-hosted-ops-alert-pack.sh
-operate/hosted-ops-alert-pack.md ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-ops-alert-pack.sh
-operate/hosted-security-posture.md ESHU_DEPLOY_CHECKOUT/scripts/test-verify-hosted-security-posture.sh
-operate/hosted-security-posture.md ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-security-posture.sh
-operate/user-management-runbook.md ESHU_DEPLOY_CHECKOUT/scripts/run-k8s-two-team-governance-proof.sh
-operate/user-management-runbook.md ESHU_DEPLOY_CHECKOUT/scripts/test-verify-hosted-security-posture.sh
-operate/user-management-runbook.md ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-security-posture.sh
+operate/hosted-operations-runbook.md ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-ops-alert-pack.sh

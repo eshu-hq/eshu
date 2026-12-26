@@ -8,7 +8,7 @@ For schema-version compatibility rules, use
 [Fact Schema Versioning](fact-schema-versioning.md). For what the reducer
 promises about delivery, ordering, generation supersession, unknown fact
 kinds, and dead-letter visibility, use
-[Reducer Guarantees](reducer-guarantees.md). For optional component
+[Reducer Guarantees](fact-schema-versioning.md#reducer-guarantees-for-collectors). For optional component
 trust policy, use [Plugin Trust Model](plugin-trust-model.md) and
 [Component Package Manager](component-package-manager.md).
 
@@ -486,7 +486,7 @@ When adding or changing a fact family:
 ## Related
 
 - [Fact Schema Versioning](fact-schema-versioning.md)
-- [Reducer Guarantees](reducer-guarantees.md)
+- [Reducer Guarantees](fact-schema-versioning.md#reducer-guarantees-for-collectors)
 - [Collector Authoring](../guides/collector-authoring.md)
 - [Collector And Reducer Readiness](collector-reducer-readiness.md)
 - [Multi-Cloud Runtime Collector Contract](multi-cloud-collector-contract.md)

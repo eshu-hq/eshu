@@ -7,7 +7,7 @@ narrative, the sales deck, docs cross-linking, and engineering onboarding.
 Every tool named here is a real, shipped MCP read tool. The authoritative
 per-tool contract (scope, bound, envelope, prompt-readiness) lives in the
 [MCP Tool Contract Matrix](../public/reference/mcp-tool-contract-matrix.md); how
-to choose a tool shape lives in the [MCP Guide](../public/guides/mcp-guide.md).
+to choose a tool shape lives in the [MCP Guide](../public/mcp/index.md#read-the-response-envelope).
 The machine-verified capability coverage behind these tools is the
 [Capability Catalog](../public/reference/capability-catalog.md).
 
@@ -46,7 +46,7 @@ Role: doer.
 | Where is this behavior implemented? | `investigate_code_topic`, `find_code` |
 | What languages and stacks are in play? | `get_repository_language_inventory`, `count_repositories_by_language` |
 
-Docs: [MCP Guide](../public/guides/mcp-guide.md), [Starter Prompts](../public/guides/starter-prompts.md).
+Docs: [MCP Guide](../public/mcp/index.md#read-the-response-envelope), [Starter Prompts](../public/mcp/index.md#starter-prompts).
 
 ### 2. Engineer switching teams or products (re-ramping)
 
@@ -124,7 +124,7 @@ Role: doer.
 
 Role: doer.
 
-End-to-end walkthrough: [AWS to Azure Re-platforming Demo](../public/guides/aws-to-azure-replatforming-demo.md)
+End-to-end walkthrough: [AWS to Azure Re-platforming Demo](../public/guides/replatforming-runbook.md#worked-walkthrough-aws-to-azure-with-compose_replatforming_plan)
 (ingest AWS posture + Terraform state, compose a provider-neutral migration
 packet, then generate `azurerm_*` Terraform with the LLM).
 
@@ -354,6 +354,6 @@ reference for every tool; use in-page find for the exact row.
 ## Related
 
 - [MCP Tool Contract Matrix](../public/reference/mcp-tool-contract-matrix.md)
-- [MCP Guide](../public/guides/mcp-guide.md)
+- [MCP Guide](../public/mcp/index.md#read-the-response-envelope)
 - [Capability Catalog](../public/reference/capability-catalog.md)
 - Epic [#3013](https://github.com/eshu-hq/eshu/issues/3013), child [#3029](https://github.com/eshu-hq/eshu/issues/3029)

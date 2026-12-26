@@ -1,6 +1,6 @@
 <!-- docs-catalog
 title: Why Eshu
-description: Explains the cross-layer problems Eshu solves, how it differs from catalogs, code search, observability, and standalone AI assistants, what it indexes, and how evidence-backed truth works.
+description: Explains the cross-layer problems Eshu solves, how it differs from existing tools, real-world use cases, what it takes to run, and where its limits are.
 type: concept
 audience: new-user, practitioner, evaluator
 entrypoint: false
@@ -9,159 +9,155 @@ landing: false
 
 # Why Eshu
 
-Eshu is a self-hosted context graph. It answers questions that cross code,
-dependencies, supply chain, infrastructure, deployment, runtime, and
-documentation, with the evidence attached.
+Eshu is a self-hosted context graph. It connects your code, dependencies,
+supply chain, infrastructure, deployment config, runtime state, tickets,
+incidents, and documentation into one queryable map with the evidence attached.
 
-Code search can find a function. A package manifest can list a dependency.
-Terraform can show a resource. GitOps can show a deployment object. None of
-them tells you what depends on what, where a service really runs, which images
-carry a vulnerable dependency, or what might break when you change it. Eshu
-connects that evidence so your team and its AI assistants can ask those
-questions directly instead of re-deriving the answer by hand.
+Ask "what breaks if we change the payments service?" in most organizations and
+someone spends an afternoon opening five repositories, three dashboards, a
+wiki page, a Helm chart, and a Terraform module. Code search finds a symbol;
+Terraform lists a resource; GitOps shows a manifest — none of them links what
+depends on what, where a service actually runs, or which deployed images carry
+a vulnerable library. Standalone AI assistants only see the open files and
+guess the rest. Eshu connects those facts so engineers and assistants ask
+directly and get cited, truth-labeled answers — or an explicit gap when
+evidence is missing.
 
-Short on time? [Eshu for engineering leaders](for-leaders.md) is a five-minute
-tour.
+![Eshu Console home page in demo mode. A banner reads Prospect demo: demo fixtures only; no real workspace or customer data is being queried. The page shows a plain-English question box, items that need attention such as urgent vulnerabilities and out-of-date documentation, which data sources are connected, and teams with the services they own.](assets/console-home-full.png)
 
-## How Eshu Differs
+*The Console home page running on built-in demo fixtures (demo mode currently
+shows illustrative org-scale hero numbers alongside its 6-repo local fixture
+sidebar; no real workspace data is queried).*
+
+## How Eshu differs
 
 | If you already use... | ...you get | Eshu adds |
 | --- | --- | --- |
-| A service catalog such as Backstage | A hand-maintained list of services and owners | A map built *from* your repos, Terraform, and cloud, so it doesn't go stale. Your catalog becomes one more input. |
-| Code search such as Sourcegraph | Fast text and symbol search across repos | Links from code to the deployment, cloud resource, owner, and incident it touches |
-| Observability such as Datadog | Live metrics, logs, and traces | "What depends on this?" before you change it. Eshu reads observability metadata only and doesn't replace your monitoring. |
-| An AI assistant such as Claude, Copilot, or Cursor on its own | A model guessing from the files you have open | Cited, labeled facts from across the organization, served to the assistant over MCP |
+| A service catalog (Backstage) | A hand-maintained list of services and owners | A map built *from* repos, Terraform, and cloud so it stays current; your catalog becomes one more input. |
+| Code search (Sourcegraph) | Fast text and symbol search across repos | Links from code to deployments, cloud resources, owners, and incidents. |
+| Observability (Datadog) | Live metrics, logs, and traces | "What depends on this?" before you change it (metadata-only reads; does not replace monitoring). |
+| An AI assistant (Claude, Copilot, Cursor) | A model guessing from open files | Cited, truth-labeled facts across the organization over MCP. |
 
-Eshu is not a text search tool, a log store, or a metrics database. It reads
-from tools like those and links what it finds.
+## Real-world use cases
 
-## End-To-End Supply-Chain Traceability
+Every answer carries a [truth label](glossary.md#truth-label) (`exact`,
+`derived`, `partial`, `fallback`, or `unsupported`) plus the files, manifests,
+or records behind each link.
 
-A common first workflow is following a dependency end to end. Start from a
-vulnerable package and trace it through the container images that ship it, the
-workloads that run those images, and the source and Terraform that own them,
-with evidence at every hop.
+### Triage a new vulnerability
 
-- **Advisories:** Eshu reconciles 4 advisory sources: CISA KEV (Known
-  Exploited Vulnerabilities), FIRST EPSS (Exploit Prediction Scoring System),
-  OSV, and NVD.
-- **SBOMs:** it follows SBOM (software bill of materials) attachments to
-  container images by subject digest.
-- **Reachability:** Go reachability via `govulncheck`, opt-in value-flow
-  reachability for Python, TypeScript, and JavaScript, and a bounded JVM
-  preview. See
-  [Vulnerability scanner confidence](reference/vulnerability-scanner-confidence.md)
-  for per-language maturity.
-- **Repository scans:** `eshu vuln-scan repo` in standalone
-  [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`) runs a
-  repository scan with SARIF v2.1.0 and VEX export against a configured service
-  URL or by starting a local workspace runtime automatically over core's
-  redacted `local-host/v1` protocol.
+**For:** security engineers and service owners. Follow owned evidence from an
+advisory (CISA KEV, FIRST EPSS, OSV, NVD) through SBOM subject-digest
+attachments, deployed images, workloads, and reachability (`govulncheck` for
+Go, opt-in value-flow for Python/TS/JS, bounded JVM preview; see
+[Vulnerability scanner confidence](reference/standalone-vulnerability-scanner-boundary.md#confidence-matrix-and-reachability-maturity)).
+Standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`) also
+runs `eshu vuln-scan repo` with SARIF v2.1.0 and VEX export.
 
-These reads come from optional collectors that are off in a default deploy.
-See [Security intelligence](reference/security-intelligence.md).
+- Ask: "Which deployed images and workloads are affected by this advisory, and
+  is the vulnerable code reachable?"
+- Tools: `list_supply_chain_impact_findings`, `explain_supply_chain_impact`,
+  `list_advisory_evidence`.
 
-## What Eshu Reads
+### Check a change before you merge
 
-Eshu indexes repositories plus opt-in, read-only collector evidence:
+**For:** developers and reviewers. Measure direct and transitive blast radius
+across repos, files, workloads, and cloud resources before merging.
 
-- **Code:** symbols, imports, calls, references, inheritance, complexity,
-  dead-code candidates, and control and data flow across 20 programming
-  languages. See the [parser support matrix](languages/support-maturity.md).
-- **Infrastructure and deployment:** Terraform and Terragrunt, Kubernetes,
-  Helm, Kustomize, CloudFormation, Argo CD, Flux, Crossplane, and Docker
-  Compose.
-- **Dependencies and images:** 13 package ecosystems, container images from 7
-  registries (ECR, GHCR, Docker Hub, Harbor, GAR, ACR, JFrog), CycloneDX and
-  SPDX SBOMs, and in-toto and SLSA attestations.
-- **Security:** advisories, provider Dependabot alerts, reachability evidence,
-  offline end-of-life runtime checks, and code-to-cloud exposure paths from
-  untrusted handlers to IAM, secret, internet-exposed, SQL, and shell sinks.
-- **Cloud and operations:** AWS (plus opt-in GCP, Azure, Vault metadata, live
-  Kubernetes, and Terraform state), CI/CD runs, PagerDuty incidents, Jira work
-  items, service catalogs (Backstage, OpsLevel, Cortex), and metadata-only
-  observability (Grafana, Prometheus or Mimir, Loki, Tempo).
-- **Documentation:** Markdown and Confluence claims, checked against live repo
-  and graph truth with `eshu docs verify` in standalone
-  [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`, backed by
-  core's versioned `specs/docs-truth-surface.v1.json` contract).
+```bash
+eshu change impact --repo-id git-repository:payments --base origin/main --head HEAD
+eshu map --from payments-api --type service --env prod
+```
 
-The same query and truth model reaches you through the `eshu-mcp` server (219
-read-only MCP tools in the verified core catalog; shipped standalone `eshu-mcp`
-`v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm and the default
-`eshu-deploy` Compose stack) expands to 228 tools — 224 under the opt-in
-`production` profile — over Streamable HTTP (`POST /mcp`) with a 3-tool router
-that adds `batch_call_tools`, while the embedded `eshu-mcp` `0.2.18` in
-`eshu/Dockerfile` used by source-build `compose/docker-compose.neo4j.yml` ships
-180 tools with the 2-tool router `find_tool` / `call_tool` over HTTP+SSE
-(`GET /sse` + `POST /mcp/message`)), the HTTP API, the
-`eshu` CLI, and a self-hosted Console with built-in OIDC, SAML, and GitHub
-sign-in, TOTP multi-factor authentication, role-based access, and audit logs.
+- Tools: `analyze_pre_change_impact`, `investigate_change_surface`.
 
-## Questions It Helps With
+### Respond to a 3 AM incident
 
-- Where is this function, workload, Terraform resource, or deployment config
-  defined?
-- Who calls this code, directly or transitively?
-- Which deployed images contain this vulnerable package, and is it reachable?
-- Which workloads share this database, queue, bucket, secret, or cloud resource?
-- What secrets and IAM roles can this workload reach, and how?
-- What repo and Terraform module own this cloud resource?
-- What differs between staging and production?
-- What is the blast radius of changing this service, module, API, or config?
-- Which source files or manifests prove a relationship?
+**For:** on-call engineers and SREs. When a database starts refusing
+connections, ask which workloads use it, what Terraform owns it, and which
+repository to open first (`eshu trace service payments-api --env prod`).
 
-Every answer carries a truth label (`exact`, `derived`, `partial`, `fallback`,
-or `unsupported`) that depends on the indexed evidence and the runtime profile.
-See [Truth labels](reference/truth-label-protocol.md) and the
-[Glossary](glossary.md#truth-label).
+- Tools: `investigate_resource`, `trace_deployment_chain`.
 
-## Architecture In One Pass
+### Onboard a new engineer
 
-- Collectors and parsers observe source truth and emit versioned facts.
-- Postgres stores facts, queues, content, status, and recovery state. It is the
-  authoritative store.
-- The reducer admits evidence, correlates it, and writes the linked graph.
-- Neo4j is the only validated graph backend, used by both deployments and local
-  Docker Compose development. Embedded local storage (`eshu graph start` with
-  NornicDB) is not currently validated and is deferred for future work.
-- `eshu-api` reads Postgres and Neo4j directly. The Console, the `eshu-mcp`
-  server, and the CLI reach your data through `eshu-api`; the MCP server holds
-  no database connection of its own.
+**For:** new hires and engineers moving teams. Ask for a service story: what it
+does, where it runs, what it depends on, who owns it, and whether its docs
+still match the code.
 
-New to these terms? The [Glossary](glossary.md) defines each one in plain
-English. For the full picture, read [Architecture](architecture.md).
+- Tools: `get_service_story`, `investigate_service`,
+  `build_evidence_citation_packet`.
 
-## Who Uses It
+### Audit secrets, IAM, and image provenance
 
-| Team | Common use |
-| --- | --- |
-| Software engineers | Callers, implementations, dependency paths, dead-code candidates, complexity, and change surface. |
-| Platform and SRE | Workload dependencies, deployment paths, shared infrastructure, and runtime and environment drift. |
-| Security and supply chain | Vulnerable-dependency reachability, SBOM-to-image attestations, hardcoded secrets, secret-access paths, and IAM trust chains. |
-| Compliance and audit | Resource consumers, infrastructure ownership, and audit paths with source citations. |
-| Architects and tech leads | Cross-repo migrations, refactors, and multi-cloud re-platforming plans. |
-| Engineering leadership | Change risk before it lands, ownership across the portfolio, and an honest view of what is and isn't covered. |
-| New engineers | Service context without interrupting the team that owns it. |
+**For:** security and compliance teams. Find hardcoded secrets, trace which
+secrets and IAM roles a workload can reach, verify SBOM attestations by image
+digest, and reconcile provider security alerts against indexed evidence.
 
-## Why MCP Matters
+- Tools: `investigate_hardcoded_secrets`,
+  `list_secrets_iam_secret_access_paths`,
+  `list_secrets_iam_identity_trust_chains`,
+  `list_sbom_attestation_attachments`, `list_security_alert_reconciliations`.
 
-MCP (Model Context Protocol) lets a coding assistant ask Eshu for indexed
-evidence instead of guessing from the current file. Use it for questions like:
+### Compare environments, reclaim IaC, and map dependencies
 
-- "Who calls this function across indexed repos?"
-- "What workload uses this queue in prod?"
-- "Trace this RDS instance back to Terraform and source code."
-- "What changes if I modify this service?"
+**For:** platform engineers and architects. Diff staging vs. production for a
+workload, find unmanaged cloud resources, draft read-only Terraform import or
+cloud re-platforming plans, and trace dependencies across 13 ecosystems.
 
-Start with [Connect MCP](mcp/index.md) and
-[Starter prompts](guides/starter-prompts.md).
+- Tools: `compare_environments`, `find_unmanaged_resources`,
+  `propose_terraform_import_plan`, `compose_replatforming_plan`,
+  `list_package_registry_dependencies`.
 
-## Start Here
+## What Eshu reads and how it runs
 
-- [Eshu for engineering leaders](for-leaders.md)
-- [Use cases](use-cases.md)
-- [Start here](start-here.md)
-- [First successful run](getting-started/first-successful-run.md)
-- [Connect MCP](mcp/index.md)
-- [HTTP API](reference/http-api.md)
+- **Code & docs:** 20 programming languages
+  ([support matrix](languages/support-maturity.md)), Terraform/Terragrunt,
+  Kubernetes, Helm, Kustomize, CloudFormation, Argo CD, Flux, Crossplane,
+  Docker Compose, plus Markdown/Confluence verified via `eshu docs verify`.
+- **Supply chain & security:** 13 package ecosystems, 7 container registries
+  (ECR, GHCR, Docker Hub, Harbor, GAR, ACR, JFrog), CycloneDX/SPDX SBOMs,
+  in-toto/SLSA attestations, advisories, Dependabot alerts, offline EOL checks,
+  and code-to-cloud exposure paths.
+- **Cloud & ops (opt-in, off by default):** AWS (plus opt-in GCP, Azure, Vault
+  metadata, live Kubernetes, Terraform state), CI/CD runs, PagerDuty, Jira,
+  Backstage/OpsLevel/Cortex catalogs, and metadata-only Grafana/Prometheus/
+  Mimir/Loki/Tempo.
+- **Interfaces:** One `eshu-api` surface over PostgreSQL (authoritative facts,
+  queues, content, status) and Neo4j (the canonical validated graph backend),
+  consumed by the Console (built-in OIDC/SAML/GitHub SSO, TOTP MFA, RBAC, audit
+  logs), standalone `eshu-cli`, HTTP API, and `eshu-mcp` (219 verified core
+  read-only tools; `eshu-mcp:0.3.0` serves 228 tools — 224 under `production` —
+  over Streamable HTTP `POST /mcp` with a 3-tool router; source-build embedded
+  `0.2.18` serves 180 tools over HTTP+SSE). See [Architecture](architecture.md).
+
+## For engineering leaders: operations, privacy, and maturity
+
+- **What it takes to run:** A platform or DevOps engineer can evaluate on a
+  laptop with Docker Compose or deploy for a team with Kubernetes/Helm via
+  [eshu-deploy](https://github.com/eshu-hq/eshu-deploy). Day 1 needs Git
+  repositories only; external collectors stay off until enabled with read-only
+  credentials. See [Sizing](operate/health-checks.md#default-footprint-and-sizing).
+- **Privacy & open source:** Self-hosted on your infrastructure, zero vendor
+  telemetry, read-only collectors (Vault reads metadata only; Terraform state
+  redacts secrets), MIT-licensed open source.
+- **Honest maturity limits:** Eshu is pre-release software (`0.0.x` Helm charts;
+  pin versions and start with an evaluation). Neo4j is the only supported
+  deployed graph backend (embedded local NornicDB is not currently validated).
+  Check [Collector and reducer readiness](reference/collector-reducer-readiness.md)
+  for per-collector maturity; missing sources produce explicit `partial`,
+  `fallback`, or `unsupported` labels.
+- **How Eshu is built:** Code is authored by AI coding agents under a human
+  maintainer who owns architecture, data model, and release decisions, backed
+  by golden-corpus replay, cross-provider review, and machine-enforced CI
+  gates. See [The Ifá conformance platform](concepts/ifa-conformance-platform.md).
+
+## Next steps
+
+- [Start here](start-here.md) — choose your setup path
+- [First successful run](getting-started/first-successful-run.md) — index one
+  repository and ask one question
+- [Connect MCP & starter prompts](mcp/index.md) — wire up Claude, Codex,
+  Cursor, VS Code, or Antigravity
+- [Use Eshu](use/index.md) — task-focused guides
+- [Glossary](glossary.md) — plain-English definitions

@@ -1,10 +1,11 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { siteContent } from "./siteContent";
+import * as siteLinks from "./siteContentLinks";
 
 function readRepoFile(relativePath: string): string {
   return readFileSync(resolve(__dirname, "..", relativePath), "utf8");
@@ -259,5 +260,17 @@ describe("siteContent", () => {
     expect(mcpCommands).toContain('export PATH="$(go env GOPATH)/bin:$PATH"');
     expect(mcpCommands).toContain("ESHU_MCP_TOOL_SURFACE=router");
     expect(mcpCommands).not.toContain("export ESHU_MCP_TOOL_SURFACE=router");
+  });
+
+  it("points every repository blob link in siteContentLinks at an existing file", () => {
+    const prefix = "https://github.com/eshu-hq/eshu/blob/main/";
+    const blobLinks = Object.entries(siteLinks).filter(
+      ([, href]) => typeof href === "string" && href.startsWith(prefix),
+    );
+    expect(blobLinks.length).toBeGreaterThan(0);
+    for (const [name, href] of blobLinks) {
+      const relPath = href.slice(prefix.length).split("#")[0];
+      expect(existsSync(resolve(__dirname, "..", relPath)), `${name} -> ${relPath}`).toBe(true);
+    }
   });
 });

@@ -102,5 +102,5 @@ existing queue and status telemetry.
 ## Related docs
 
 - `docs/public/deployment/service-runtimes-bootstrap.md`
-- `docs/public/reference/environment-runtime-storage.md`
+- `docs/public/reference/environment-variables.md`
 - `go/cmd/bootstrap-data-plane/README.md`

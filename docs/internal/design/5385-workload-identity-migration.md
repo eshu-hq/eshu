@@ -458,7 +458,7 @@ Required tests, each RED before its change and GREEN after:
 | --- | --- | --- | --- |
 | `eshu_dp_workload_identity_collision_total` | counter | `mode` (`same_scope_drop`, `cross_scope_merge`) | "Did two repositories contend for one identity?" Before the flip it measures the defect; after it, any non-zero is a leaked key |
 | `eshu_dp_workload_identity_rejected_total` | counter | `reason` (`blank_segment`, `colon_in_name`, `colon_in_environment`) | "Why is a workload missing?" A drop is counted, never silent |
-| `eshu_dp_workload_multi_definer_nodes` | graph-backed gauge, served from the snapshot refresher in `docs/public/reference/telemetry/graph-gauge-snapshots.md` | — | "Is any node defined by more than one repository?" The only detector for a cross-scope merge; expected 0 after the flip |
+| `eshu_dp_workload_multi_definer_nodes` | graph-backed gauge, served from the snapshot refresher in `docs/public/reference/telemetry/graph-read-safety.md` | — | "Is any node defined by more than one repository?" The only detector for a cross-scope merge; expected 0 after the flip |
 | `eshu_dp_workload_same_name_edges` | graph-backed gauge | — | "How many cross-repo name coincidences exist?" Growth is a review prompt, not an alert |
 | `eshu_dp_workload_handle_resolution_total` | counter | `surface` (`api`, `mcp`, `reducer`), `outcome` (`exact`, `unique_by_name`, `ambiguous`, `miss`) | "Are old collectors or bookmarks failing to resolve, and where?" Rising `ambiguous` on `reducer` means a collector needs `workload_repository_id`; rising after a new repository lands is the staleness case in the compatibility doc §2.3 |
 

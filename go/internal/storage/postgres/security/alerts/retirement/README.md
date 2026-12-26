@@ -59,4 +59,4 @@ appear on the Postgres store metrics and spans.
 
 ## Related docs
 
-- `docs/public/reference/security-intelligence-provider-alert-parity.md`
+- `docs/public/reference/security-intelligence-source-coverage.md`

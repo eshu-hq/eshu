@@ -48,7 +48,7 @@ func TestRemoteE2EDocsDocumentAdvisoryEvidenceSelector(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range []string{
-		"docs/public/reference/environment-compose-tests.md",
+		"docs/internal/testing/environment-compose-tests.md",
 		"docs/internal/testing/remote-representative-acceptance.md",
 	} {
 		content := readRepositoryFile(t, "../../..", path)

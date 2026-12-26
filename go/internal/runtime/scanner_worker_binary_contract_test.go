@@ -87,12 +87,12 @@ func TestSBOMAttestationCollectorRunsFromSatelliteNotInTreeBinaries(t *testing.T
 	t.Parallel()
 
 	for file, forbidden := range map[string]string{
-		"Dockerfile":                                                   "./cmd/collector-sbom-attestation",
-		"scripts/install-local-binaries.sh":                            "./cmd/collector-sbom-attestation",
-		"go/cmd/README.md":                                             "`eshu-collector-sbom-attestation`",
-		"go/internal/envregistry/entries_collectors.go":                `"collector-sbom-attestation"`,
-		"go/internal/envregistry/pages.go":                             `"collector-sbom-attestation"`,
-		"docs/public/reference/environment-collectors-supply-chain.md": "ESHU_SBOM_ATTESTATION_COLLECTOR_INSTANCE_ID",
+		"Dockerfile":                                     "./cmd/collector-sbom-attestation",
+		"scripts/install-local-binaries.sh":              "./cmd/collector-sbom-attestation",
+		"go/cmd/README.md":                               "`eshu-collector-sbom-attestation`",
+		"go/internal/envregistry/entries_collectors.go":  `"collector-sbom-attestation"`,
+		"go/internal/envregistry/pages.go":               `"collector-sbom-attestation"`,
+		"docs/public/reference/environment-variables.md": "ESHU_SBOM_ATTESTATION_COLLECTOR_INSTANCE_ID",
 	} {
 		content := readRepositoryFile(t, "../../..", file)
 		if strings.Contains(content, forbidden) {
@@ -111,9 +111,9 @@ func TestSBOMAttestationCollectorRunsFromSatelliteNotInTreeBinaries(t *testing.T
 	}
 	// The service-runtimes lockstep entry stays read: the runtime table
 	// still carries SBOM attestation as a satellite runtime.
-	runtimes := readRepositoryFile(t, "../../..", "docs/public/deployment/service-runtimes-collectors.md")
+	runtimes := readRepositoryFile(t, "../../..", "docs/public/deployment/service-runtimes.md")
 	if !strings.Contains(runtimes, "SBOM Attestation Collector (satellite)") {
-		t.Fatal("service-runtimes-collectors.md lost the SBOM Attestation Collector (satellite) row")
+		t.Fatal("service-runtimes.md lost the SBOM Attestation Collector (satellite) row")
 	}
 }
 
@@ -149,9 +149,9 @@ func TestPagerDutyCollectorIsSatelliteOwned(t *testing.T) {
 	}
 	// The service-runtimes lockstep entry stays read: the runtime table
 	// still carries PagerDuty as a satellite runtime.
-	runtimes := readRepositoryFile(t, "../../..", "docs/public/deployment/service-runtimes-collectors.md")
+	runtimes := readRepositoryFile(t, "../../..", "docs/public/deployment/service-runtimes.md")
 	if !strings.Contains(runtimes, "PagerDuty Collector (satellite)") {
-		t.Fatal("service-runtimes-collectors.md lost the PagerDuty Collector (satellite) row")
+		t.Fatal("service-runtimes.md lost the PagerDuty Collector (satellite) row")
 	}
 }
 
@@ -178,18 +178,18 @@ func TestObservabilityCollectorsAreSatelliteOwned(t *testing.T) {
 	}
 	// The service-runtimes lockstep entries stay read: the runtime table
 	// still carries both collectors as satellite runtimes.
-	runtimes := readRepositoryFile(t, "../../..", "docs/public/deployment/service-runtimes-collectors.md")
+	runtimes := readRepositoryFile(t, "../../..", "docs/public/deployment/service-runtimes.md")
 	for _, row := range []string{"Grafana Collector (satellite)", "Prometheus/Mimir Collector (satellite)"} {
 		if !strings.Contains(runtimes, row) {
-			t.Fatalf("service-runtimes-collectors.md lost the %q row", row)
+			t.Fatalf("service-runtimes.md lost the %q row", row)
 		}
 	}
 	// The environment reference still documents both collectors' target
 	// shapes as satellite-operated.
-	envCollectors := readRepositoryFile(t, "../../..", "docs/public/reference/environment-collectors.md")
+	envCollectors := readRepositoryFile(t, "../../..", "docs/public/reference/environment-variables.md")
 	const wantSatelliteNote = "Grafana and Prometheus/Mimir now collect from their extracted satellites"
 	if !strings.Contains(envCollectors, wantSatelliteNote) {
-		t.Fatalf("environment-collectors.md lost the %q satellite note", wantSatelliteNote)
+		t.Fatalf("environment-variables.md lost the %q satellite note", wantSatelliteNote)
 	}
 }
 
@@ -213,13 +213,13 @@ func TestCICDRunCollectorIsSatelliteOwned(t *testing.T) {
 			t.Fatalf("%s still references in-tree %q, want satellite-only execution", file, forbidden)
 		}
 	}
-	runtimes := readRepositoryFile(t, "../../..", "docs/public/deployment/service-runtimes-collectors.md")
+	runtimes := readRepositoryFile(t, "../../..", "docs/public/deployment/service-runtimes.md")
 	if !strings.Contains(runtimes, "CI/CD Run Collector (satellite)") {
-		t.Fatal("service-runtimes-collectors.md lost the CI/CD Run Collector (satellite) row")
+		t.Fatal("service-runtimes.md lost the CI/CD Run Collector (satellite) row")
 	}
-	envCollectors := readRepositoryFile(t, "../../..", "docs/public/reference/environment-collectors-supply-chain.md")
+	envCollectors := readRepositoryFile(t, "../../..", "docs/public/reference/environment-variables.md")
 	const wantSatelliteNote = "eshu-hq/eshu-collector-cicd-run"
 	if !strings.Contains(envCollectors, wantSatelliteNote) {
-		t.Fatalf("environment-collectors-supply-chain.md lost the %q satellite note", wantSatelliteNote)
+		t.Fatalf("environment-variables.md lost the %q satellite note", wantSatelliteNote)
 	}
 }

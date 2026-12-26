@@ -25,417 +25,180 @@ theme:
         icon: material/weather-sunny
         name: Switch to light mode
 
-# Contributor verification pointers stay built (code comments, scripts, and
-# other pages link to them) without cluttering the main nav.
+# Linked reference leaves stay built without cluttering primary nav.
 # scripts/verify-docs-catalog.sh reads this block.
 not_in_nav: |
   /reference/local-testing.md
   /reference/local-testing/golden-corpus-gate.md
+  /reference/env-registry/*.md
+  /reference/environment-*.md
+  /languages/*.md
 
 nav:
   - Get Started:
     - Docs Home: index.md
     - Start Here: start-here.md
-    - For Engineering Leaders: for-leaders.md
     - First Successful Run: getting-started/first-successful-run.md
     - Console First Five Minutes: getting-started/console-first-five-minutes.md
-    - Demo Mode: getting-started/demo-mode.md
     - Your First Five Questions: getting-started/first-five-questions.md
-    - Choose Your Local Path: run-locally/index.md
-    - Local Binaries: run-locally/local-binaries.md
+    - Run Locally: run-locally/index.md
     - Local MCP: run-locally/mcp-local.md
-    - Windows Setup: getting-started/windows-setup.md
-  - Tutorials:
-    - Overview: tutorials/index.md
-    - Local Compose First Run: tutorials/first-successful-run.md
-    - Trace a Vulnerable Dependency: tutorials/trace-vulnerable-dependency.md
-    - Ask Eshu From An Assistant: tutorials/ask-from-assistant.md
-    - Index Repositories: tutorials/index-repositories.md
-    - Debug Stale Answers: tutorials/debug-stale-answers.md
+    - Tutorials:
+      - Overview: tutorials/index.md
+      - Trace a Vulnerable Dependency: tutorials/trace-vulnerable-dependency.md
+      - Ask Eshu From An Assistant: tutorials/ask-from-assistant.md
+      - Index Repositories: tutorials/index-repositories.md
+      - Debug Stale Answers: tutorials/debug-stale-answers.md
   - How-to Guides:
     - Overview: use/index.md
-    - All Guides: guides/index.md
     - Index Repositories: use/index-repositories.md
     - Ask Code Questions: use/code-questions.md
-    - Connect MCP:
-      - Overview: mcp/index.md
-      - MCP Guide: guides/mcp-guide.md
+    - Connect MCP: mcp/index.md
     - Trace Infrastructure: use/trace-infrastructure.md
-    - Report A Wrong Answer: guides/report-wrong-answer.md
     - Supply-Chain Traceability: supply-chain-traceability.md
-    - Supply-Chain Demo Runbook: guides/supply-chain-demo.md
-    - Starter Prompts: guides/starter-prompts.md
-    - Explore Relationship Graphs: guides/relationship-graphs.md
-    - Find Parallel Implementations: guides/code-divergence.md
-    - Visualize Query Results: guides/visualization.md
-    - Work With Bundles: guides/bundles.md
-    - Shared Infra Trace: guides/shared-infra-trace.md
-    - Hosted Replatforming Runbook: guides/replatforming-runbook.md
-    - AWS to Azure Re-platforming Demo: guides/aws-to-azure-replatforming-demo.md
-    - Fixture Ecosystems: guides/fixture-ecosystems.md
-    - CI/CD: guides/ci-cd.md
-    - Terraform Providers:
-      - Overview: guides/terraform-providers/index.md
-      - Adding Providers: guides/terraform-providers/adding-providers.md
-      - Updating Providers: guides/terraform-providers/updating-providers.md
-      - Service Categories: guides/terraform-providers/service-categories.md
+    - Relationship Graphs: guides/relationship-graphs.md
+    - Replatforming Runbook: guides/replatforming-runbook.md
+    - Terraform Providers: guides/terraform-provider-schemas.md
     - Collector Authoring: guides/collector-authoring.md
+    - Fixture Ecosystems: guides/fixture-ecosystems.md
+    - CI/CD Integration: guides/ci-cd.md
+    - Report A Wrong Answer: guides/report-wrong-answer.md
   - Concepts:
-    - Overview: understand/index.md
-    - Architecture: architecture.md
+    - Why Eshu: why-eshu.md
     - How It Works: concepts/how-it-works.md
+    - Architecture: architecture.md
     - Graph Model: concepts/graph-model.md
-    - Modes: concepts/modes.md
-    - Service Workflows: reference/service-workflows.md
+    - Operating Modes: concepts/modes.md
+    - Conformance Platform: concepts/ifa-conformance-platform.md
+    - Glossary: glossary.md
     - Flow Atlas:
       - Overview: concepts/flows/index.md
-      - Repo Collector: concepts/flows/repo-collector.md
-      - Cloud Collectors: concepts/flows/cloud-collectors.md
-      - Projector: concepts/flows/projector.md
-      - Reducer Queues: concepts/flows/reducer-queues.md
-      - Cross-Source Correlations: concepts/flows/correlations.md
-      - Supply-Chain Impact: concepts/flows/supply-chain-impact.md
-      - Read Path: concepts/flows/read-path.md
-      - Deployment Topology: concepts/flows/deployment-topology.md
-    - Why Eshu: why-eshu.md
-    - Use Cases: use-cases.md
-    - Glossary: glossary.md
-    - Testing & Conformance:
-      - How Eshu Proves Itself: concepts/how-eshu-proves-itself.md
-      - The Ifá Conformance Platform: concepts/ifa-conformance-platform.md
+      - Pipeline And Correlations: concepts/flows/pipeline.md
   - Reference:
     - Overview: reference/index.md
-    - API & MCP:
-      - HTTP API:
-        - Overview: reference/http-api.md
-        - Request Timing: reference/http-api/request-timing.md
-        - Status And Admin: reference/http-api/status-admin.md
-        - Source Pacing: reference/http-api/status-source-pacing.md
-        - Service Changed-Since: reference/http-api/service-changed-since.md
-        - Admin Replay Refusals: reference/http-api/admin-replay-refusals.md
-        - Admin Replay Retry Allowance: reference/http-api/admin-replay-retry-allowance.md
-        - Admin Route Failures: reference/http-api/admin-failures.md
-        - Admin Idempotency-Key Header: reference/http-api/admin-idempotency-key.md
-        - Status And Evidence Route Failures: reference/http-api/status-evidence-failures.md
-        - Auth And Session Route Failures: reference/http-api/auth-session-failures.md
-        - Infra And Inventory Route Failures: reference/http-api/infra-and-inventory-failures.md
-        - Compare And Semantic Search Failures: reference/http-api/compare-and-semantic-search-failures.md
-        - Identity Route Failures: reference/http-api/identity-failures.md
-        - Semantic Evidence And Documentation Route Failures: reference/http-api/semantic-and-documentation-failures.md
-        - Selector And Read Failures: reference/http-api/selector-and-read-failures.md
-        - Runtime Declarations: reference/http-api/runtime-declarations.md
-        - Manifest Dependencies: reference/http-api/manifest-dependencies.md
-        - Completed Work Reopen: reference/http-api/status-admin-reopen.md
-        - Admin Scope Selector: reference/http-api/status-admin-scope-selector.md
-        - Reindex Progress: reference/http-api/status-admin-reindex-progress.md
-        - Repository Retirement: reference/http-api/status-admin-repository-retirement.md
-        - Index Status: reference/http-api/index-status.md
-        - Active Work Source: reference/http-api/active-work-source.md
-        - Dashboard Browser Sessions: reference/http-api/dashboard-sessions.md
-        - Ask Eshu: reference/http-api/ask.md
-        - Cloud Inventory And Resource Paging: reference/http-api/cloud-inventory.md
-        - Live Kubernetes Resources: reference/http-api/kubernetes-live.md
-        - Semantic Evidence: reference/http-api/semantic-evidence.md
-        - Semantic Search: reference/http-api/semantic-search.md
-        - Evidence And Supply Chain: reference/http-api/evidence-and-supply-chain.md
-        - Collector Terminal Failure: reference/http-api/collector-terminal-failure.md
-        - Container Image Source Bridge: reference/http-api/container-image-source-bridge.md
-        - Vulnerability Impact: reference/http-api/vulnerability-impact.md
-        - Vulnerability Impact Readiness: reference/http-api/vulnerability-impact-readiness.md
-        - Vulnerability Impact Grouped Inventory: reference/http-api/vulnerability-impact-inventory.md
-        - Secrets/IAM: reference/http-api/secrets-iam.md
-        - Context And Stories: reference/http-api/context-and-stories.md
-        - Context Evidence Budget: reference/http-api/context-evidence-budget.md
-        - Story Routes: reference/http-api/story-routes.md
-        - Story Read Cost: reference/http-api/story-read-cost.md
-        - CLI Support Endpoints: reference/http-api/cli-support-endpoints.md
-        - Deployment Trace And Influence: reference/http-api/deployment-trace-and-influence.md
-        - Catalog And Workload Selection: reference/http-api/catalog-workload-selection.md
-        - Code: reference/http-api/code.md
-        - Source Cache Read Clip: reference/http-api/source-cache-clip.md
-        - IaC, Content, And Infra: reference/http-api/iac-content-infra.md
-        - Terraform Catalog: reference/http-api/terraform-catalog.md
-        - PHP Configuration Search: reference/http-api/php-configuration.md
-        - Unscoped File Search: reference/http-api/unscoped-file-search.md
-        - Unscoped Entity Search: reference/http-api/unscoped-entity-search.md
-        - Relevance Walk: reference/http-api/rank-walk.md
-        - Infrastructure Resource Aggregates: reference/http-api/infra-resource-aggregates.md
-        - Ecosystem Dependency Graph: reference/http-api/ecosystem-dependency-graph.md
-        - Repositories: reference/http-api/repositories-ingesters-bundles.md
-        - Repository Stats And Story Coverage: reference/http-api/repository-coverage.md
-        - Images, Ingester, And Bundles: reference/http-api/images-ingesters-bundles.md
-        - Dockerfile Installs: reference/http-api/dockerfile-installs.md
-        - Hosted Readiness Leftovers: reference/http-api/hosted-readiness-leftovers.md
-        - Workflow Coverage: reference/http-api/workflow-coverage.md
+    - HTTP API:
+      - Overview: reference/http-api.md
+      - Context And Stories: reference/http-api/context-and-stories.md
+      - Story Routes: reference/http-api/story-routes.md
+      - Deployment Trace And Influence: reference/http-api/deployment-trace-and-influence.md
+      - Dashboard Browser Sessions: reference/http-api/dashboard-sessions.md
+      - Ask Eshu: reference/http-api/ask.md
+      - Cloud Inventory And Resource Paging: reference/http-api/cloud-inventory.md
+      - Code Routes: reference/http-api/code.md
+      - IaC, Content & Infra: reference/http-api/iac-content-infra.md
+      - Evidence & Supply Chain: reference/http-api/evidence-and-supply-chain.md
+      - Repositories & Bundles: reference/http-api/repositories-ingesters-bundles.md
+      - Status & Admin: reference/http-api/status-admin.md
+      - Selector & Read Failures: reference/http-api/selector-and-read-failures.md
+      - Collector Terminal Failure: reference/http-api/collector-terminal-failure.md
+    - MCP & CLI:
       - MCP Reference: reference/mcp-reference.md
       - MCP Tool Contract Matrix: reference/mcp-tool-contract-matrix.md
-      - MCP Cookbook: reference/mcp-cookbook.md
-      - API Versioning: reference/api-versioning.md
-    - CLI & Assistants:
       - CLI Reference: reference/cli-reference.md
-      - First-Run Evidence: reference/first-run-evidence.md
-      - CLI Indexing: reference/cli-indexing.md
-      - CLI Analysis: reference/cli-analysis.md
-      - CLI System: reference/cli-system.md
+      - Language Query DSL: reference/language-query-dsl.md
       - Assistant Guidance: reference/assistant-guidance.md
-      - Assistant Fast-Path Hooks: reference/assistant-fast-path-hooks.md
-      - CLI K.I.S.S.: reference/cli-kiss.md
-    - Configuration & Runtime:
-      - Configuration: reference/configuration.md
+    - Configuration & Storage:
       - Environment Variables: reference/environment-variables.md
-      - Environment Variable Registry (generated):
-        - Overview: reference/env-registry.md
-        - API, auth, and MCP: reference/env-registry/api-and-auth.md
-        - Runtime and storage: reference/env-registry/runtime-and-storage.md
-        - Reducer and projection: reference/env-registry/reducer-and-projection.md
-        - Ingester and collector framework: reference/env-registry/collectors-platform.md
-        - Observability, delivery, and security collectors: reference/env-registry/collectors-signals.md
-      - Runtime And Storage Environment: reference/environment-runtime-storage.md
-      - Postgres Tuning: reference/postgres-tuning.md
-      - Postgres Connection Budget: reference/postgres-connection-budget.md
-      - Postgres Dead-Client Bound: reference/postgres-dead-client-bound.md
-      - Postgres Diagnostics: reference/postgres-diagnostics.md
-      - Ingestion And Queue Environment: reference/environment-ingestion-queues.md
-      - Collector Environment: reference/environment-collectors.md
-      - Supply-chain Collector Environment: reference/environment-collectors-supply-chain.md
-      - Compose And Test Environment: reference/environment-compose-tests.md
-      - Health And Readiness Probes: reference/health-readiness.md
-      - Runtime Admin API: reference/runtime-admin-api.md
-      - Logging Standard: reference/logging.md
-      - Hosted Redaction Registry: reference/hosted-redaction-registry.md
-      - Hosted Retention And Deletion Policy: reference/hosted-retention-deletion-policy.md
-    - Contract Reference:
-      - Overview: reference/contracts.md
+      - Environment Registry: reference/env-registry.md
       - Environment Alias Contract: reference/environment-alias-contract.md
-      - Component Package Manager: reference/component-package-manager.md
-      - Component Producer Grants: reference/component-producer-grants.md
+      - Graph Backend Operations: reference/graph-backend-operations.md
+      - Postgres Operations: reference/postgres-operations.md
+      - Postgres Diagnostics: reference/postgres-diagnostics.md
+      - Local Data Root Spec: reference/local-data-root-spec.md
+      - Health & Readiness: reference/health-readiness.md
+    - Contracts & Security:
+      - Contracts: reference/contracts.md
+      - Capability Catalog: reference/capability-catalog.md
       - Fact Envelope Reference: reference/fact-envelope-reference.md
       - Fact Schema Versioning: reference/fact-schema-versioning.md
-      - Reducer Guarantees: reference/reducer-guarantees.md
-      - Search Retrieval Contract: reference/search-retrieval-contract.md
+      - Component Package Manager: reference/component-package-manager.md
       - Plugin Trust Model: reference/plugin-trust-model.md
-      - Language Query DSL: reference/language-query-dsl.md
-      - Multi-Cloud Runtime Collector Contract: reference/multi-cloud-collector-contract.md
-      - GCP Cloud Collector Contract: reference/gcp-cloud-collector-contract.md
-      - Azure Cloud Collector Contract: reference/azure-cloud-collector-contract.md
-      - Secrets And IAM Posture Collector Contract: reference/secrets-iam-posture-collector-contract.md
-      - Vault Secrets/IAM Collector Read-Only Permissions: reference/vault-secrets-iam-permissions.md
-      - Collector And Reducer Readiness: reference/collector-reducer-readiness.md
-      - PagerDuty Evidence Contract: reference/pagerduty-evidence.md
-      - Jira Evidence Contract: reference/jira-evidence.md
-      - Observability Evidence Contract: reference/observability-evidence.md
-      - Correlation Confidence Calibration: reference/confidence-calibration.md
+      - Hosted Retention & Deletion: reference/hosted-retention-deletion-policy.md
       - Security Intelligence: reference/security-intelligence.md
-      - Security Intelligence API And MCP Contract: reference/security-intelligence-api-mcp-contract.md
-      - Security Intelligence CLI Contract: reference/security-intelligence-cli-contract.md
-      - Standalone Vulnerability Scanner Boundary: reference/standalone-vulnerability-scanner-boundary.md
-      - Vulnerability Scanner Confidence Matrix: reference/vulnerability-scanner-confidence.md
-      - Vulnerability Scanner Read Contract: reference/vulnerability-scanner-read-contract.md
-      - Dependency And Lockfile Coverage: reference/dependency-coverage.md
+      - Security Intelligence Source Coverage: reference/security-intelligence-source-coverage.md
+      - Standalone Scanner Boundary: reference/standalone-vulnerability-scanner-boundary.md
+      - Secrets & IAM Collector Contract: reference/secrets-iam-posture-collector-contract.md
+      - Dead-Code Reachability Spec: reference/dead-code-reachability-spec.md
+      - Dead-Code Language Maturity: reference/dead-code-language-maturity.md
+      - Dependency Coverage: reference/dependency-coverage.md
+    - Collectors & Evidence:
+      - Collector-Reducer Readiness: reference/collector-reducer-readiness.md
+      - Azure Cloud Collector Contract: reference/azure-cloud-collector-contract.md
+      - GCP Cloud Collector Contract: reference/gcp-cloud-collector-contract.md
+      - Multi-Cloud Collector Contract: reference/multi-cloud-collector-contract.md
+      - Jira Evidence: reference/jira-evidence.md
+      - Observability Evidence: reference/observability-evidence.md
+      - PagerDuty Evidence: reference/pagerduty-evidence.md
+      - Relationship Mapping: reference/relationship-mapping.md
+      - Relationship Mapping Evidence: reference/relationship-mapping-evidence.md
+      - Replatforming Taxonomy: reference/replatforming-source-state-taxonomy.md
       - Incremental Freshness Model: reference/incremental-freshness-model.md
       - Reconciliation Sweep: reference/reconciliation-sweep.md
-      - Semantic Enrichment Posture: reference/semantic-enrichment-posture.md
-      - Incident Media Evidence Contract: reference/incident-media-evidence.md
-      - Tag Taxonomy: reference/tag-taxonomy.md
-    - Proof & Validation:
-      - Overview: reference/proof-and-validation.md
-      - Security Intelligence Provider Alert Parity: reference/security-intelligence-provider-alert-parity.md
-      - Security Intelligence Source Coverage: reference/security-intelligence-source-coverage.md
-      - Hardcoded Secrets Investigation: reference/hardcoded-secrets-investigation.md
-      - SARIF Export: reference/sarif-export.md
-      - Story Missing Evidence Alignment: reference/story-missing-evidence.md
-      - Reducer Claim-Latency Gate: reference/reducer-claim-latency-gate.md
-      - Hybrid Retrieval Production Gate: reference/hybrid-retrieval-production-gate.md
-      - Replay Coverage Dashboard: reference/generated/replay-coverage.md
-      - Code Coverage Report: reference/code-coverage.md
-    - Local Host & Capabilities:
-      - Capability Catalog: reference/capability-catalog.md
-      - Authorization Catalog: reference/authorization-catalog.md
+    - Packets & Validation:
+      - Proof And Validation: reference/proof-and-validation.md
+      - First-Run Evidence: reference/first-run-evidence.md
       - Truth Label Protocol: reference/truth-label-protocol.md
-      - Deployment Truth Tiers: reference/deployment-truth-tiers.md
-      - Replatforming Source-State Taxonomy: reference/replatforming-source-state-taxonomy.md
-      - Replatforming Plan Contract: reference/replatforming-plan-contract.md
-      - Answer Packet Contract: reference/answer-packets.md
-      - Portable Evidence Bundle: reference/evidence-bundle.md
-      - Investigation Evidence Packet Contract: reference/investigation-evidence-packet.md
-      - Evidence Citation Handle Contract: reference/evidence-citation-handles.md
-      - Reading Answers: reference/reading-answers.md
-      - Query Playbooks: reference/query-playbooks.md
-      - Investigation Workflows: reference/investigation-workflows.md
-      - Operator Digest Contract: reference/operator-digest.md
-      - Service Intelligence Report Contract: reference/service-intelligence-report.md
-      - Visualization Packet Contract: reference/visualization-packets.md
-      - Local Data Root Spec: reference/local-data-root-spec.md
-      - Local Host Lifecycle: reference/local-host-lifecycle.md
-      - Performance SLO Contract: reference/performance-slo-contract.md
+      - Answer Packets: reference/answer-packets.md
+      - Investigation Evidence Packet: reference/investigation-evidence-packet.md
+      - Operator Digest: reference/operator-digest.md
+      - Search Retrieval Contract: reference/search-retrieval-contract.md
+      - Hybrid Retrieval Production Gate: reference/hybrid-retrieval-production-gate.md
       - Local Performance Envelope: reference/local-performance-envelope.md
-      - Dead Code Reachability Spec: reference/dead-code-reachability-spec.md
-      - Dead Code Language Maturity: reference/dead-code-language-maturity.md
-      - Graph Backend Installation: reference/graph-backend-installation.md
-      - Graph Backend Operations: reference/graph-backend-operations.md
-    - Relationship Mapping: reference/relationship-mapping.md
-    - Relationship Evidence And Resolution: reference/relationship-mapping-evidence.md
-    - Relationship Runtime And Stories: reference/relationship-mapping-runtime-stories.md
-    - Relationship Mapping Observability: reference/relationship-mapping-observability.md
-    - Deployable-Unit Correlation: reference/deployable-unit-correlation.md
-    - ".eshuignore": reference/eshuignore.md
-    - Telemetry:
-      - Overview: reference/telemetry/index.md
-      - Runtime Signals: reference/telemetry/runtime-signals.md
-      - Secret-Line Finalizer Signals: reference/telemetry/secret-lines.md
-      - Content File Upsert Outcomes: reference/telemetry/content-file-upserts.md
-      - Unscoped Content Search Signals: reference/telemetry/unscoped-file-search.md
-      - Scoped Content Search Signals: reference/telemetry/scoped-content-search.md
-      - SAML Verifier Panic Signal: reference/telemetry/saml-verifier-panics.md
-      - Deferred Backfill Block Timing: reference/telemetry/deferred-backfill-blocks.md
-      - Generation Outcome Telemetry: reference/telemetry/generation-outcomes.md
-      - Supply-Chain Impact Winners Resweep: reference/telemetry/supply-chain-impact-winners.md
-      - Bounded Full Winners Sweep: reference/telemetry/supply-chain-impact-winners-full-sweep.md
-      - Keyed Scope Budget: reference/telemetry/supply-chain-impact-winners-scope-budget.md
-      - Supply-Chain Impact Supports: reference/telemetry/supply-chain-impact-supports.md
-      - Advisory Group Projection: reference/telemetry/advisory-group-projection.md
-      - Package Manifest Backfill Page Timing: reference/telemetry/package-manifest-backfill.md
-      - Generation Retention Search Index Pre-Delete: reference/telemetry/generation-retention-search-index.md
-      - Generation Retention Relationships: reference/telemetry/generation-retention-relationships.md
-      - Workflow Work Item Retention: reference/telemetry/workflow-work-item-retention.md
-      - Metrics: reference/telemetry/metrics.md
-      - Ingestion And Collector Metrics: reference/telemetry/metrics-ingestion-collectors.md
-      - CI/CD Run Telemetry: reference/telemetry/metrics-cicd-run.md
-      - Media Transcript Engine Telemetry: reference/telemetry/media-transcript-engine.md
-      - Reducer And Storage Metrics: reference/telemetry/metrics-reducer-storage.md
-      - Requeue Reasons: reference/telemetry/metrics-reducer-requeue.md
-      - Identity Fact Cache Metrics: reference/telemetry/metrics-identity-cache.md
-      - Graph-read Safety: reference/telemetry/graph-read-safety.md
-      - Graph-Backed Gauge Snapshots: reference/telemetry/graph-gauge-snapshots.md
-      - Fair-Claim Rotation Signals: reference/telemetry/fair-claim-rotation.md
-      - Claim-Pacing Signals: reference/telemetry/claim-pacing.md
-      - Claim Quota Signals: reference/telemetry/claim-quotas.md
-      - Workflow Claim Store Signals: reference/telemetry/workflow-claim-store.md
-      - Claim-Plane Commit Fence Signals: reference/telemetry/claim-plane-commit-fence.md
-      - Supply-Chain Active Evidence Signals: reference/telemetry/supply-chain-active-evidence.md
-      - Package Manifest Dependency Read Signals: reference/telemetry/package-manifest-dependency-read.md
-      - Owned Target Slot Progress Signals: reference/telemetry/owned-target-slot-progress.md
-      - Retirement Trigger And Purge Signals: reference/telemetry/retirement-purge.md
-      - Id-Anchor Census: reference/telemetry/id-anchor-census.md
-      - Traces: reference/telemetry/traces.md
-      - Code-Topic Probe Traces: reference/telemetry/code-topic-probes.md
-      - Logs: reference/telemetry/logs.md
-      - Producer-Grant Decisions: reference/telemetry/producer-grant-decisions.md
-      - Cross-Service Correlation: reference/telemetry/cross-service-correlation.md
-      - Shared-Write Operations: reference/telemetry/shared-write-operations.md
-      - Streaming And Memory: reference/telemetry/streaming-memory.md
-      - Code Divergence Signals: reference/telemetry/code-divergence.md
-      - MCP Response Budget: reference/telemetry/mcp-response-budget.md
-      - MCP Router: reference/telemetry/mcp-router.md
-      - MCP Tool Calls: reference/telemetry/mcp-tool-calls.md
-      - Relevance Walk Signals: reference/telemetry/rank-cursor.md
-      - Security Alert Org Fan-Out: reference/telemetry/security-alert-org-fanout.md
-      - Service Catalog Runtime Re-trigger: reference/telemetry/service-catalog-runtime-retrigger.md
-      - Security Alert Reconciliation Impact Wait: reference/telemetry/security-alert-reconciliation-impact-wait.md
-      - Supply Chain Impact Attachment Wait: reference/telemetry/supply-chain-impact-attachment-wait.md
+      - Reducer Claim Latency Gate: reference/reducer-claim-latency-gate.md
+      - Source Layout: reference/source-layout.md
+    - Telemetry & Coverage:
+      - Telemetry Overview: reference/telemetry/index.md
+      - Metrics Reference: reference/telemetry/metrics.md
+      - Ingestion & Collector Metrics: reference/telemetry/metrics-ingestion-collectors.md
+      - Reducer & Storage Metrics: reference/telemetry/metrics-reducer-storage.md
+      - Claim & Queue Signals: reference/telemetry/claim-and-queue-signals.md
+      - Generation Retention & Search Index: reference/telemetry/generation-retention-search-index.md
+      - Graph Read Safety: reference/telemetry/graph-read-safety.md
+      - Query & MCP Signals: reference/telemetry/query-and-mcp-signals.md
+      - Supply-Chain Impact Signals: reference/telemetry/supply-chain-impact-supports.md
+      - Traces Reference: reference/telemetry/traces.md
+      - Logs Reference: reference/telemetry/logs.md
+      - Code Coverage: reference/code-coverage.md
+      - Replay Coverage: reference/generated/replay-coverage.md
     - Services:
-      - Bootstrap-Index: services/bootstrap-index.md
-      - Ingester: services/ingester.md
+      - Ingester & Bootstrap: services/ingester.md
       - Resolution Engine: services/resolution-engine.md
-      - Terraform State Collector: services/collector-terraform-state.md
-      - Terraform State Collector Config: services/collector-terraform-state-config.md
-      - Terraform State Collector Operations: services/collector-terraform-state-operations.md
       - AWS Cloud Collector: services/collector-aws-cloud.md
-      - AWS Collector Security And Config: services/collector-aws-cloud-security.md
-      - AWS Collector Scanner Coverage: services/collector-aws-cloud-scanners.md
-      - AWS Collector Coverage Matrix: services/collector-aws-cloud-coverage-matrix.md
-    - Source Layout: reference/source-layout.md
+      - AWS Cloud Collector Scanners: services/collector-aws-cloud-scanners.md
+      - Terraform State Collector: services/collector-terraform-state.md
     - Languages:
       - Feature Matrix: languages/feature-matrix.md
       - Admitted Files: languages/admitted-files.md
       - Support Maturity: languages/support-maturity.md
-      - C: languages/c.md
-      - C++: languages/cpp.md
-      - C#: languages/csharp.md
-      - Dart: languages/dart.md
-      - Elixir: languages/elixir.md
-      - Go: languages/go.md
-      - Groovy: languages/groovy.md
-      - Haskell: languages/haskell.md
-      - Java: languages/java.md
-      - JavaScript: languages/javascript.md
-      - JSON: languages/json.md
-      - Kotlin: languages/kotlin.md
-      - Perl: languages/perl.md
-      - PHP: languages/php.md
-      - Python: languages/python.md
-      - Ruby: languages/ruby.md
-      - Rust: languages/rust.md
-      - Scala: languages/scala.md
-      - SQL: languages/sql.md
-      - Swift: languages/swift.md
-      - TypeScript: languages/typescript.md
-      - TypeScript JSX: languages/typescriptjsx.md
-      - ArgoCD: languages/argocd.md
-      - Atlantis: languages/atlantis.md
-      - CloudFormation: languages/cloudformation.md
-      - Crossplane: languages/crossplane.md
-      - Flux: languages/flux.md
-      - GitLab CI: languages/gitlab-ci.md
-      - Helm: languages/helm.md
-      - Kubernetes: languages/kubernetes.md
-      - Kustomize: languages/kustomize.md
-      - Terraform: languages/terraform.md
-      - Terragrunt: languages/terragrunt.md
-  - Deployment:
-    - Overview: deployment/index.md
-    - Service Runtimes:
-      - Overview: deployment/service-runtimes.md
-      - Core Services: deployment/service-runtimes-core.md
-      - Collector Services: deployment/service-runtimes-collectors.md
-      - Bootstrap Services: deployment/service-runtimes-bootstrap.md
-    - Postgres Read Routing: deployment/postgres-read-routing.md
-    - Hosted Project Onboarding: deployment/hosted-onboarding.md
-    - Credential File Cleanup: deployment/credential-file-cleanup.md
-    - Deploy and Compose Assets (eshu-deploy repo): https://github.com/eshu-hq/eshu-deploy
-  - Operate:
-    - Overview: operate/index.md
-    - Troubleshooting: operate/troubleshooting.md
-    - Health Checks: operate/health-checks.md
-    - Telemetry: operate/telemetry.md
-    - Freshness and Convergence: operate/freshness-convergence.md
-    - Tuning Playbook: operate/tuning-playbook.md
-    - Sizing and Resource Footprint: operate/sizing.md
-    - Backup and Restore: operate/backup-and-restore.md
-    - "3 AM Operator Runbook": operate/3am-operator-runbook.md
-    - Stuck Reducer Queue Runbook: operate/stuck-reducer-queue-runbook.md
-    - Hosted Operations Runbook: operate/hosted-operations-runbook.md
-    - Hosted Ops Alert Pack: operate/hosted-ops-alert-pack.md
-    - Correlation Admission Decisions: operate/correlation-admission-decisions.md
-    - MCP OAuth 2.1 Discovery: operate/mcp-oauth-discovery.md
-    - MCP Client Authentication: operate/mcp-client-auth.md
-    - SAML Library Advisory: operate/saml-library-advisory.md
-    - Hosted Governance Posture: operate/hosted-governance.md
-    - User Management Runbook: operate/user-management-runbook.md
-    - First-Run Setup and Branded SSO: operate/first-run-setup-and-sso.md
-    - Hosted Security Posture Gate: operate/hosted-security-posture.md
-    - Hosted Extension Policy: operate/hosted-extension-policy.md
-    - Rebuild the Graph From Facts: operate/graph-rebuild-from-facts.md
-    - Vulnerability Source Held Stale: operate/vulnerability-source-held-stale.md
-    - NVD Feed Transport Govern and Trip: operate/nvd-feed-transport.md
-    - Go Reachability Operator Plan: operate/go-reachability-operator-plan.md
+  - Operate & Deploy:
+    - Deploy:
+      - Overview: deployment/index.md
+      - Service Runtimes: deployment/service-runtimes.md
+      - Bootstrap Runtime: deployment/service-runtimes-bootstrap.md
+      - Credential File Cleanup: deployment/credential-file-cleanup.md
+    - Operate:
+      - Overview: operate/index.md
+      - Health Checks & Tuning: operate/health-checks.md
+      - Freshness Convergence: operate/freshness-convergence.md
+      - Troubleshooting: operate/troubleshooting.md
+      - 3AM Operator Runbook: operate/3am-operator-runbook.md
+      - Correlation Admission & Queues: operate/correlation-admission-decisions.md
+      - Graph Rebuild From Facts: operate/graph-rebuild-from-facts.md
+      - First-Run Setup, SSO & Users: operate/first-run-setup-and-sso.md
+      - MCP Client Auth: operate/mcp-client-auth.md
+      - Hosted Governance: operate/hosted-governance.md
+      - Hosted Operations Runbook: operate/hosted-operations-runbook.md
+      - Go Reachability Operator Plan: operate/go-reachability-operator-plan.md
   - Project:
-    - Extend Eshu:
-      - Overview: extend/index.md
-      - Community Extension Authoring: extend/community-extension-authoring.md
-      - SDK Compatibility: extend/sdk-compatibility.md
-      - Reference Scorecard Extension: extend/reference-scorecard-extension.md
-      - Reference PagerDuty Extension: extend/reference-pagerduty-extension.md
-      - Language Support: contributing-language-support.md
+    - Extend Eshu: extend/index.md
+    - Community Extension Authoring: extend/community-extension-authoring.md
+    - Reference Scorecard Extension: extend/reference-scorecard-extension.md
+    - Reference PagerDuty Extension: extend/reference-pagerduty-extension.md
+    - Language Support: contributing-language-support.md
     - Roadmap: roadmap.md
     - Decisions: decisions/index.md
     - Contributing: contributing.md
-    - Documentation Style Guide: documentation-style-guide.md
-    - Code With Agents: guides/coding-with-agents.md
-    - Release Log:
-      - Overview: releases/index.md
-      - v0.0.2: releases/v0.0.2.md
-    - License: license.md
+    - Release Log: releases/index.md
 
 markdown_extensions:
   - admonition

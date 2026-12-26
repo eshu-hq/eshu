@@ -9,7 +9,7 @@ and this module follows the versioning rule in
 a breaking change to the `collector-sdk/v1alpha1` wire protocol or the public
 Go API is a major bump, an additive backward-compatible change is a minor
 bump, and a docs-only or internal change is a patch. See
-[SDK Compatibility](../../../docs/public/extend/sdk-compatibility.md) for how
+[SDK Compatibility](../../../docs/public/extend/index.md#sdk-compatibility-and-versioning) for how
 this module version lines up with core Eshu releases and the wire protocol.
 
 Tags for this module use the Go subdirectory-module format:
@@ -43,7 +43,7 @@ renamed, so this stays a minor bump per the rule above. Release-prepared in
 the `drive/8878-scanner-port` lane (Refs #9385); the
 `sdk/go/collector/v0.3.0` tag is NOT cut here — a maintainer cuts it per
 [`RELEASING.md`](../../../RELEASING.md) after merge. See
-[SDK Compatibility](../../../docs/public/extend/sdk-compatibility.md) for the
+[SDK Compatibility](../../../docs/public/extend/index.md#sdk-compatibility-and-versioning) for the
 version row for this release.
 
 ### Added
@@ -93,7 +93,7 @@ Additive post-`v0.1.0` changes only. Verified against tag
 `sdk/go/collector/v0.1.0`: no `collector-sdk/v1alpha1` wire-protocol change
 and no removed or renamed exported Go identifier, so this stays a minor bump
 per the rule above. See
-[SDK Compatibility](../../../docs/public/extend/sdk-compatibility.md) for the
+[SDK Compatibility](../../../docs/public/extend/index.md#sdk-compatibility-and-versioning) for the
 version row for this release.
 
 ### Added

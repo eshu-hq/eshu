@@ -80,8 +80,8 @@ the stack and seeded facts are present.
 
 ## Read Next
 
-- [Supply-Chain Demo Runbook](../guides/supply-chain-demo.md) for the full
+- [Supply-Chain Traceability](../supply-chain-traceability.md#end-to-end-synthetic-demo-runbook) for the full
   command sequence and proof variants.
 - [Supply-Chain Traceability](../supply-chain-traceability.md) for the product
   story.
-- [SARIF Export](../reference/sarif-export.md) for export details.
+- [SARIF Export](../reference/standalone-vulnerability-scanner-boundary.md#sarif-export-and-cli-scanner-contract) for export details.

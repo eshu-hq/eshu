@@ -229,7 +229,7 @@ and `extension result must not request continuation (state 200 bytes, prefix
 extension-supplied substrings; log lines and stored failure messages keep the
 same keys. An alert that matches the
 base class exactly must match the prefix instead (see the
-[hosted extension policy](../../../../docs/public/operate/hosted-extension-policy.md)).
+[hosted extension policy](../../../../docs/public/extend/index.md#hosted-extension-operator-policy)).
 
 A `retryable` result's classified failure carries the largest
 `status.retry_after_seconds` as `RetryAfterDelay()`, which

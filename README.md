@@ -19,7 +19,7 @@ Every answer says how sure it is. When the evidence is missing, Eshu says so
 instead of guessing.
 
 New here? Read the [Glossary](docs/public/glossary.md) (8 words get you
-started) or [Eshu for engineering leaders](docs/public/for-leaders.md), a
+started) or [Eshu for engineering leaders](docs/public/why-eshu.md#for-engineering-leaders-operations-privacy-and-maturity), a
 5-minute tour that needs no install. Website: [geteshu.com](https://geteshu.com).
 
 ```mermaid
@@ -166,13 +166,13 @@ eshu demo up
 project (`eshu-demo`), waits until indexing and reducer queues drain, and
 prints your first truth-labeled answer. Clean everything up (containers,
 volumes, and networks) with `eshu demo down`. See
-[Demo mode](docs/public/getting-started/demo-mode.md).
+[Demo mode](docs/public/getting-started/first-five-questions.md#start-the-demo-stack).
 
 ### Run on your own repositories (Docker Compose with Neo4j)
 
 Docker Compose with Neo4j is the supported path for both local evaluation and
 local Eshu development. You need Docker with Compose v2, `git`, and enough
-Docker memory for about ten containers (see [Sizing](docs/public/operate/sizing.md)).
+Docker memory for about ten containers (see [Sizing](docs/public/operate/health-checks.md#default-footprint-and-sizing)).
 
 The default stack (`compose/docker-compose.yaml`) runs **Neo4j**, Postgres,
 and the published pre-built images (`ghcr.io/eshu-hq/eshu:0.1.0`,
@@ -320,7 +320,7 @@ Use it to query a running Compose or hosted stack (`ESHU_SERVICE_URL`, default
 up` from an `eshu-deploy` checkout, which probes
 `./compose/docker-compose.demo.yaml`).
 
-See [Demo mode](docs/public/getting-started/demo-mode.md).
+See [Demo mode](docs/public/getting-started/first-five-questions.md#start-the-demo-stack).
 
 ### Option 2: build helper binaries from source (embedded local mode unvalidated)
 
@@ -343,7 +343,7 @@ git clone https://github.com/eshu-hq/eshu.git && cd eshu
 export PATH="$(go env GOPATH)/bin:$PATH"
 ```
 
-See [Local binaries](docs/public/run-locally/local-binaries.md) for current
+See [Local binaries](docs/public/run-locally/index.md#local-binaries-unvalidated) for current
 status and details.
 
 ### Which `eshu` binary?
@@ -380,10 +380,10 @@ To write your own collector, use the GA Go modules in
 
 | You are... | Start here | Then |
 | --- | --- | --- |
-| **An engineering leader or non-engineer** (no install) | [Eshu for engineering leaders](docs/public/for-leaders.md) | [Why Eshu](docs/public/why-eshu.md) · [Use cases](docs/public/use-cases.md) · [Glossary](docs/public/glossary.md) |
-| **A platform, DevOps, or SRE operator** | [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) · [Helm on Kubernetes](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/index.md) | [Architecture](docs/public/architecture.md) · [Sizing](docs/public/operate/sizing.md) · [Backup and restore](docs/public/operate/backup-and-restore.md) · [Operate Eshu](docs/public/operate/index.md) |
+| **An engineering leader or non-engineer** (no install) | [Eshu for engineering leaders](docs/public/why-eshu.md#for-engineering-leaders-operations-privacy-and-maturity) | [Why Eshu](docs/public/why-eshu.md) · [Use cases](docs/public/why-eshu.md#real-world-use-cases) · [Glossary](docs/public/glossary.md) |
+| **A platform, DevOps, or SRE operator** | [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) · [Helm on Kubernetes](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/index.md) | [Architecture](docs/public/architecture.md) · [Sizing](docs/public/operate/health-checks.md#default-footprint-and-sizing) · [Backup and restore](docs/public/operate/graph-rebuild-from-facts.md#what-to-back-up-and-restore-order) · [Operate Eshu](docs/public/operate/index.md) |
 | **A developer or AI-agent builder** | [Connect MCP](docs/public/mcp/index.md) | [MCP reference](docs/public/reference/mcp-reference.md) · [HTTP API](docs/public/reference/http-api.md) · [CLI reference](docs/public/reference/cli-reference.md) · [eshu-sdk](https://github.com/eshu-hq/eshu-sdk) |
-| **A contributor** | [Contributing](CONTRIBUTING.md) | [Developer guide](DEVELOPING.md) · [Testing guide](TESTING.md) · [Code with agents](docs/public/guides/coding-with-agents.md) |
+| **A contributor** | [Contributing](CONTRIBUTING.md) | [Developer & testing guide](DEVELOPING.md) · [Code with agents](docs/public/contributing.md#coding-with-ai-agents) |
 
 ## How Eshu Was Built with 100% AI
 
@@ -402,8 +402,8 @@ the problems the agents work on.
   security scans, and claim-ledger checks must pass; a failing check gets
   fixed, never skipped.
 
-See [How Eshu proves itself](docs/public/concepts/how-eshu-proves-itself.md),
-[Contributing](CONTRIBUTING.md), and [Testing](TESTING.md).
+See [How Eshu proves itself](docs/public/concepts/ifa-conformance-platform.md#the-proof-landscape),
+[Contributing](CONTRIBUTING.md), and [Developing & Testing](DEVELOPING.md).
 
 ## Maturity At A Glance
 
@@ -441,10 +441,10 @@ repositories.
 
 ## Documentation
 
-- **Get started:** [Start here](docs/public/start-here.md), [First successful run](docs/public/getting-started/first-successful-run.md), [Demo mode](docs/public/getting-started/demo-mode.md), [Run locally](docs/public/run-locally/index.md)
-- **Use:** [Tutorials](docs/public/tutorials/index.md), [How-to guides](docs/public/use/index.md), [All guides](docs/public/guides/index.md)
-- **Understand:** [Why Eshu](docs/public/why-eshu.md), [Use cases](docs/public/use-cases.md), [Architecture](docs/public/architecture.md), [Flow atlas](docs/public/concepts/flows/index.md), [Glossary](docs/public/glossary.md)
-- **Run in production:** [Deploy Eshu](docs/public/deployment/index.md), [Operate Eshu](docs/public/operate/index.md), [Configuration](docs/public/reference/configuration.md), [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)
+- **Get started:** [Start here](docs/public/start-here.md), [First successful run](docs/public/getting-started/first-successful-run.md), [Demo mode](docs/public/getting-started/first-five-questions.md#start-the-demo-stack), [Run locally](docs/public/run-locally/index.md)
+- **Use:** [Tutorials](docs/public/tutorials/index.md), [How-to guides](docs/public/use/index.md), [All guides](docs/public/use/index.md#all-task-guides)
+- **Understand:** [Why Eshu](docs/public/why-eshu.md), [Use cases](docs/public/why-eshu.md#real-world-use-cases), [Architecture](docs/public/architecture.md), [Flow atlas](docs/public/concepts/flows/index.md), [Glossary](docs/public/glossary.md)
+- **Run in production:** [Deploy Eshu](docs/public/deployment/index.md), [Operate Eshu](docs/public/operate/index.md), [Configuration](docs/public/reference/environment-variables.md#configuration-surfaces), [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)
 - **Reference:** [Reference home](docs/public/reference/index.md), [CLI](docs/public/reference/cli-reference.md), [HTTP API](docs/public/reference/http-api.md), [MCP](docs/public/reference/mcp-reference.md)
 - **Extend and contribute:** [Extend Eshu](docs/public/extend/index.md), [Decisions](docs/public/decisions/index.md), [Contributing](CONTRIBUTING.md), [Security policy](SECURITY.md), [Changelog](CHANGELOG.md)
 

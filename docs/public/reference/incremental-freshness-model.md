@@ -430,7 +430,7 @@ handling as the repository-scope surface. An unknown `service_id` returns
 service with no current active generation returns an explicit `unavailable` diff
 rather than zero deltas.
 Each scope keeps its own lineage per service id; see
-[lineage selection](http-api/service-changed-since.md) (#6475).
+[lineage selection](http-api/status-admin.md#service-scope-changed-since) (#6475).
 
 The **ownership** (#1943), **deployment** (#1985), **runtime** (#1986),
 **dependencies** (#1987), **docs** (#1988), **incidents** (#1989), and
@@ -465,8 +465,8 @@ that generations are still catching up
 (`go/cmd/eshu/scan_status.go`).
 
 For hosted runtime layout (which service owns each surface), see
-[Service Runtimes — Core Services](../deployment/service-runtimes-core.md) and
-[Runtime Admin API](runtime-admin-api.md).
+[Service Runtimes — Core Services](../deployment/service-runtimes.md#core-runtime-map) and
+[Runtime Admin API](health-readiness.md#mounted-runtime-admin-endpoints).
 
 ## Which surfaces answer each freshness question
 
@@ -477,7 +477,7 @@ rendered from Postgres, not from the graph backend.
 | --- | --- | --- |
 | Is indexing healthy and how many repos are indexed? | `GET /api/v0/index-status` (alias `GET /api/v0/status/index`) | Returns `status`, `reasons`, `repository_count`, `queue`, `coordinator`, and `scope_activity`. |
 | What is the full pipeline state, including generation lifecycle? | `GET /api/v0/status/pipeline` | Adds `generation_history` and `generation_transitions` to `scope_activity`, queue, and coordinator state. |
-| What does the admin status report show end to end? | `GET /admin/status` | Includes `scope_activity`, `generation_history`, `generation_transitions`, `scopes`, and `generations`. See [Runtime Admin API](runtime-admin-api.md). |
+| What does the admin status report show end to end? | `GET /admin/status` | Includes `scope_activity`, `generation_history`, `generation_transitions`, `scopes`, and `generations`. See [Runtime Admin API](health-readiness.md#mounted-runtime-admin-endpoints). |
 | Why is this specific answer not fresh? | Truth label `freshness.cause` and `freshness.next_check` on the answer envelope | The `next_check` points at the status, generation, coverage, or queue surface to follow. See [Truth Label Protocol](truth-label-protocol.md). |
 | Which MCP tool reports index progress? | `get_index_status` (the `next_check` target for most causes) | Bounded follow-up call carried on freshness causes. |
 | Is a scope current from the CLI? | `eshu` scan-status readiness | Treats `failed` generations as terminal and reports `pending` generations as still catching up. |
@@ -492,8 +492,8 @@ fast health-and-coverage check.
 
 ## Related references
 
-- [Service Runtimes — Core Services](../deployment/service-runtimes-core.md)
-- [Runtime Admin API](runtime-admin-api.md)
+- [Service Runtimes — Core Services](../deployment/service-runtimes.md#core-runtime-map)
+- [Runtime Admin API](health-readiness.md#mounted-runtime-admin-endpoints)
 - [Truth Label Protocol](truth-label-protocol.md)
 - [Telemetry](telemetry/index.md)
 - [Local Testing](local-testing.md)

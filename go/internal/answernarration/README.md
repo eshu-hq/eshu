@@ -45,5 +45,5 @@ Validation is a pure function. It emits no metrics, spans, logs, status rows, au
 
 - #2462
 - `docs/public/reference/answer-packets.md`
-- `docs/public/reference/reading-answers.md`
+- `docs/public/reference/investigation-evidence-packet.md`
 - `docs/public/reference/truth-label-protocol.md`

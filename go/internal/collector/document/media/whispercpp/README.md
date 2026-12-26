@@ -385,4 +385,4 @@ the `eshu-ingester` satellite.
 
 - `go/internal/collector/document/media/README.md`
 - #1737
-- `docs/public/reference/telemetry/media-transcript-engine.md`
+- `docs/public/reference/telemetry/metrics-ingestion-collectors.md`

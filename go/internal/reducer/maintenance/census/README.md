@@ -56,6 +56,6 @@ Never `internal/reducer`.
 
 ## Related docs
 
-- `docs/public/reference/telemetry/id-anchor-census.md`
+- `docs/public/reference/telemetry/graph-read-safety.md`
 - `go/cmd/reducer/background-maintenance.md`
 - (#7212)

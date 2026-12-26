@@ -1,171 +1,69 @@
-# Plugin Trust Model
+# Plugin Trust Model and Component Producer Grants
 
-This document defines the minimum trust requirements for optional Eshu
-components and OCI-packaged collector plugins.
+This document defines the trust, provenance, revocation, and core-fact producer-grant rules for optional Eshu components and OCI-packaged collector plugins.
 
-## Goals
+## Trust Model and Activation Modes
 
-- prevent arbitrary untrusted plugin execution by default
-- make provenance and compatibility checks explicit
-- give operators a clear allowlist model
+Before activating a plugin, Eshu verifies artifact identity, artifact provenance, fact-schema compatibility, and operator allowlist/revocation policy. Installing a component into the local registry does not activate it or enable claim-capable execution.
 
-## Trust Requirements
+- **`disabled`:** Plugins are ignored (default for `verify` and `install`).
+- **`allowlist`:** Only explicitly approved component IDs and publishers may load.
+- **`strict`:** Allowlist plus Cosign OCI signature and `slsaprovenance1` attestation verification with operator-configured Sigstore certificate identity and OIDC issuer (separate from manifest `metadata.publisher`). Required signature annotations bind component ID, publisher, version, compatible core range, SDK protocol, runtime adapter, collector kinds, emitted fact kinds, schema versions, source-confidence values, reducer phases, and telemetry prefix. Missing signatures, digest mismatches, revoked IDs/publishers, or incompatible core ranges fail closed.
 
-Before a plugin is activated, Eshu must verify:
+### Publication Policy and Compatibility Badges
 
-- artifact identity
-- artifact provenance
-- compatibility with supported fact-schema versions
-- operator allowlist or equivalent trust policy
+Community index publication is a maintainer-reviewed discovery signal, never a runtime trust grant. Eligibility requires digest-pinned signed artifacts, bound provenance, declared capabilities (egress, credential-reference classes, resource limits, adapter, scope class), credential handles only (no secret values or private endpoints), non-colliding namespaced fact kinds (or explicit core producer grants), declared provenance-only vs. core consumer contracts, and explicit revocation state. The offline community index verifier checks metadata only; local and hosted runtimes always re-verify before install, enable, or claiming.
 
-## Activation Modes
+Compatibility badges must be machine-derived from the same structured metadata (`installable`, `blocked`, `revoked`, `incompatible`, `missing_proof`, `unsupported_runtime`), never hand-authored from README prose.
 
-- `disabled`
-  - plugins are ignored
-- `allowlist`
-  - only explicitly approved plugin identities may load
-- `strict`
-  - allowlist plus Sigstore/Cosign signature and attestation verification
-    required
+### CLI Policy Precedence and Revocation
 
-Installing a component is not the same as activating it. A component may be
-verified and installed in the local registry while still having no enabled
-collector instance. Claim-capable execution is a separate operator decision.
+`eshu component verify`, `install`, and `list` read policy from flags and environment variables:
+- **Flag over env:** `--trust-mode`, `--allow-id`, and `--allow-publisher` override `ESHU_COMPONENT_TRUST_MODE`, `ESHU_COMPONENT_ALLOW_IDS`, and `ESHU_COMPONENT_ALLOW_PUBLISHERS` (passing `--trust-mode disabled` beats env).
+- **Union for revocations:** `--revoke-id` and `--revoke-publisher` union with `ESHU_COMPONENT_REVOKE_IDS` and `ESHU_COMPONENT_REVOKE_PUBLISHERS`, so no flag can weaken a shell deny list.
+- Provenance/Cosign settings stay flag-only on the CLI. `component list` with no trust flags or env vars reports stored lifecycle state only without re-verifying.
+- Publisher key rotation requires an explicit trust-transfer procedure, never silent key replacement.
 
-## Required Metadata
+## Component Producer Grants
 
-- plugin ID
-- publisher identity
-- version
-- compatible Eshu core range
-- emitted fact kinds and schema versions
+Core owns the meaning, schemas, stable identities, and join keys of core-owned fact kinds. A **producer grant** authorizes a trusted first-party producer (`producer@version`) to emit a core-owned fact kind for specific schema versions and a source scope with a bounded expiry. Anything outside a live grant fails closed at install, activation, and every emission.
 
-Preferred signing model: Sigstore/Cosign-compatible OCI artifact signatures
-with keyless certificate identity and OIDC issuer verification.
+### Commands and Issuance Rules
 
-## Publication Policy
+```bash
+eshu component grant dev.eshu.collector.aws \
+  --component-home ~/.eshu/components --version 0.1.0 \
+  --kind aws_resource --schema-version 1.0.0 --scope aws --expires-in 720h
+eshu component grants --component-home ~/.eshu/components [--producer dev.eshu.collector.aws]
+eshu component revoke-grant dev.eshu.collector.aws \
+  --component-home ~/.eshu/components --version 0.1.0 --kind aws_resource --scope aws
+```
 
-Community index publication is a maintainer-reviewed discovery signal, not a
-runtime trust grant. A package is eligible for the index only when the review
-record can be checked from package metadata and artifact evidence:
+All subcommands support `--json` (`schema_version: eshu.component.cli.v1`, RFC 3339 `expires_at`, error codes `invalid_input` and `grant_not_found`) and write the registry file atomically.
 
-- every runnable artifact is digest-pinned and has a matching signature;
-- provenance binds the artifact digest, component ID, publisher, version,
-  compatible core range, runtime protocol, adapter, collector kind, emitted fact
-  kinds, schema versions, reducer phases, and telemetry prefix;
-- declared capabilities name egress, credential-reference classes, resource
-  limits, runtime adapter, source-scope class, and claim capability;
-- component configuration uses credential handles only and does not include
-  secret values, private endpoints, source payloads, or provider responses;
-- emitted fact kinds are namespaced, do not collide with core-owned fact kinds
-  or another package, and declare supported schema-version majors;
-- the package declares whether each fact family is provenance-only or has a
-  core-owned reducer, projector, API, or MCP consumer contract;
-- revocation state is explicit for component ID, publisher, artifact digest,
-  version range, and policy review record.
+- Version must be valid semver (normalized on storage/lookup so `v0.1.0` == `0.1.0`).
+- `--kind` must be core-owned (namespaced kinds need no grant and are rejected as invalid input).
+- One or more `--schema-version` values are required; declared manifest versions must be a subset and supported by core.
+- `--scope` must match a manifest-declared collector kind at admission.
+- `--expires-in` must be positive (no non-expiring grants). Re-issuing replaces the existing record for `(producer, version, kind, scope)`.
+- Supports **grant-first-then-install** for cutover. Revoking a missing grant fails with `grant_not_found`.
 
-The current community index verifier enforces offline publication metadata:
-digest shape, mutable artifact tags, lifecycle channel, duplicate component and
-fact-kind ownership, review links, conformance status fields, and revoked
-installable entries. It does not perform signature verification, SLSA
-provenance verification, egress execution, runtime protocol negotiation, or
-hosted policy evaluation by itself. Publication review must therefore fail
-closed for missing signatures, stale or unsupported provenance, unreviewed
-egress, credential value exposure, incompatible core ranges, unsupported runtime
-protocols, absent conformance proof, and revoked identities before entries are
-promoted beyond the metadata-only check. Local and hosted runtime policy still
-re-verifies the package before install, enablement, or claim-capable work.
+### Enforcement Points
 
-## Compatibility Badge
+Grants are read strictly from durable registry state (`--component-home` -> `ESHU_COMPONENT_HOME` -> `ESHU_HOME/components` -> `~/.eshu/components`), never from the component package:
+- **Install, enable, readback, coordinator planning:** Resolve registry grants so granted core-kind manifests pass admission and ungranted ones fail closed.
+- **`inspect`, `verify`, `conform`:** Read registry grants only when a manifest declares core-owned fact kinds (`conform` supplies core reducer phases and payload schemas). Keep the component home owned and writable only by the operator.
+- **Collector startup and per-emission recheck:** Loads grant snapshot at activation and re-reads the registry on every emission (~39 us re-read + ~1 us/fact); a revoked, expired, or unreadable grant terminates the result with `InvalidResult` and commits zero facts.
 
-A compatibility badge is machine-checkable only when it is derived from the
-same structured metadata that the verifier consumes. Badge inputs are:
+### Grant-Decision Telemetry
 
-- component ID, publisher, version, and manifest digest;
-- compatible Eshu core range and manifest API version;
-- artifact digest plus signature and SLSA provenance status;
-- supported runtime protocol and adapter;
-- emitted fact kinds, schema-version majors, source-confidence values, and
-  reducer consumer phases;
-- conformance artifact URI or review record, with its status and timestamp;
-- local or hosted policy result: `installable`, `blocked`, `revoked`,
-  `incompatible`, `missing_proof`, or `unsupported_runtime`.
+Full reference: [Producer-Grant Decisions](telemetry/logs.md#producer-grant-decisions). Every core-kind decision emits:
+- **Counter:** `eshu_dp_component_producer_grant_decisions_total{decision,stage,reason,fact_kind}` (closed labels; producer ID stays out of metric labels to bound cardinality; unknown kinds fold to `other`).
+- **Span event:** `component.producer_grant.decision` (adds `eshu.producer_grant.producer_id` and `eshu.producer_grant.version`).
+- **Logs:** `producer grant denied` (WARN) / `producer grant allowed` (INFO) with `producer_grant.*` keys.
 
-Badges must not be hand-authored from README text, repository topics, or
-marketplace copy. If any input is missing, expired, revoked, or incompatible,
-the badge state is blocked and the diagnostics must name the exact rule.
-
-## Strict Provenance Contract
-
-Strict mode keeps publisher allowlists and Sigstore identities separate. The
-manifest `metadata.publisher` is a local Eshu policy identifier. The expected
-Sigstore certificate identity and OIDC issuer are operator-supplied trust
-inputs.
-
-For each digest-pinned OCI artifact declared by the manifest, strict mode:
-
-- verifies the Cosign signature with claim checking enabled;
-- requires the configured certificate identity and OIDC issuer;
-- requires signature annotations for component ID, publisher, version,
-  compatible core range, SDK protocol, runtime adapter, collector kinds, and
-  emitted fact kinds, schema versions, source-confidence values, reducer
-  phases, and telemetry prefix;
-- verifies a `slsaprovenance1` attestation for the same artifact.
-
-Missing signatures, digest-claim mismatches, wrong certificate identity,
-unallowlisted publisher IDs, revoked IDs or publishers, incompatible core
-ranges, and unsupported attestation shapes fail closed.
-
-## Revocation
-
-Operators must be able to revoke a plugin ID or publisher identity without
-removing all plugin support globally.
-
-Allowlist and revocation policy should be sourced from explicit operator
-configuration. Initial implementations may use a local configuration file before
-adding central policy distribution.
-
-The `eshu component` commands that apply a trust policy (`verify`, `install`,
-and `list`) read it from flags and from the same variables the API, MCP server,
-and coordinator read. The trust mode and the allow lists (`--trust-mode`,
-`--allow-id`, `--allow-publisher`) follow flag over variable: a passed flag
-wins, and a flag that is not passed falls back to `ESHU_COMPONENT_TRUST_MODE`,
-`ESHU_COMPONENT_ALLOW_IDS`, or `ESHU_COMPONENT_ALLOW_PUBLISHERS`. The revoke
-lists (`--revoke-id`, `--revoke-publisher`) are the union of the flag and
-`ESHU_COMPONENT_REVOKE_IDS` or `ESHU_COMPONENT_REVOKE_PUBLISHERS`, so no flag
-can shorten a deny list the shell already carries. Provenance and Cosign
-settings stay flag-only on the CLI. With neither a flag nor a variable set,
-`list` skips policy re-verification and `verify` and `install` default to
-`disabled`.
-
-Operator notes for the CLI policy:
-
-- An explicitly configured environment can turn a `verify` that failed under
-  the `disabled` default into a pass. It takes three variables:
-  `ESHU_COMPONENT_TRUST_MODE=allowlist` plus matching `ESHU_COMPONENT_ALLOW_IDS`
-  and `ESHU_COMPONENT_ALLOW_PUBLISHERS`. An environment cannot widen a policy a
-  flag narrowed: a passed `--allow-id` or `--allow-publisher` replaces the
-  matching variable, and a passed `--trust-mode disabled` beats the variable.
-- `component list` with no trust flag and no trust variable no longer
-  re-verifies installed components. It reports stored lifecycle state only, so
-  its `--json` output carries no verification block and no failed state for
-  that call. Pass any trust flag or set a trust variable to get the
-  re-verification back.
-
-Publisher identity rotation must support an explicit trust-transfer procedure,
-not silent key replacement.
-
-## Failure Policy
-
-- incompatible or untrusted plugins fail closed
-- failure should identify the plugin and the violated rule
-- operators may choose whether one plugin failure blocks startup entirely
+Stages: `install` (CLI has no observer), `readback` (worker + coordinator), `activation` (extension host + coordinator), `emission` (worker, once per distinct core kind per result). Closed deny reasons: `no_matching_grant`, `revoked`, `expired`, `scope_mismatch`, `schema_not_covered`, `grants_unreadable` (allow uses `granted`).
 
 ## Non-Goals
 
-- guaranteeing safety of arbitrary plugin code beyond the stated trust checks
-- automatic approval of new publishers
-
-The component-manager strict path verifies provenance through the Cosign CLI
-boundary. Verification and installation do not execute component code; runtime
-activation and claim capability remain separate operator decisions.
+- Guaranteeing safety of arbitrary plugin code beyond stated trust checks, automatic publisher approval, or executing component code during verification/installation.

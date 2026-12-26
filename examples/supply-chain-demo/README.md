@@ -96,7 +96,7 @@ answer rather than guessing.
 eshu vuln-scan repo examples/supply-chain-demo/app --export sarif > app.sarif.json
 ```
 
-See [SARIF Export](../../docs/public/reference/sarif-export.md) for the schema
+See [SARIF Export](../../docs/public/reference/standalone-vulnerability-scanner-boundary.md#sarif-export-and-cli-scanner-contract) for the schema
 and how to feed it into GitHub Code Scanning or a SIEM.
 
 ## Part B — Full chain (Docker Compose stack + seeded advisory facts)
@@ -282,7 +282,7 @@ reducer_container_image_identity` evidence path.
 ## Related docs
 
 - [Supply-Chain Traceability](../../docs/public/supply-chain-traceability.md)
-- [Supply-Chain Demo runbook (docs site)](../../docs/public/guides/supply-chain-demo.md)
-- [SARIF Export](../../docs/public/reference/sarif-export.md)
-- [Vulnerability Scanner Read Contract](../../docs/public/reference/vulnerability-scanner-read-contract.md)
+- [Supply-Chain Demo runbook (docs site)](../../docs/public/supply-chain-traceability.md)
+- [SARIF Export](../../docs/public/reference/standalone-vulnerability-scanner-boundary.md#sarif-export-and-cli-scanner-contract)
+- [Vulnerability Scanner Read Contract](../../docs/public/reference/standalone-vulnerability-scanner-boundary.md#vulnerability-scanner-read-contract-get_vulnerability_scanner_read_contract)
 - [Value-Flow Emission](../../docs/internal/gates/value-flow-emission.md)

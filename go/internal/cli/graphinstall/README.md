@@ -108,9 +108,9 @@ cost is not measurable against a process spawn.
 
 ## Related docs
 
-- `docs/public/reference/graph-backend-installation.md` -- the `eshu install
+- `docs/public/reference/graph-backend-operations.md` -- the `eshu install
   nornicdb` operator guide (source kinds, `--force`, `--sha256`)
-- `docs/public/reference/environment-ingestion-queues.md` -- documents
+- `docs/public/reference/environment-variables.md` -- documents
   `ESHU_NORNICDB_INSTALL_TIMEOUT`, this package's install-source download
   timeout. That is one of two environment reads here; the other is the
   managed-home lookup through `eshulocal.ResolveHomeDir`, which honours

@@ -21,7 +21,7 @@ expected result, failure hints, and what to read next.
 
     Start Eshu, index one repository, prove readiness, and ask one useful question.
 
-    [Start the first run](first-successful-run.md)
+    [Start the first run](../start-here.md)
 
 -   **Trace a vulnerable dependency**
 
@@ -59,7 +59,7 @@ expected result, failure hints, and what to read next.
 
 | Tutorial | Use it when | Expected result |
 | --- | --- | --- |
-| [First successful run](first-successful-run.md) | You are new to Eshu and want one useful answer. | A completed run reports success only after a bounded query returns. |
+| [First successful run](../start-here.md) | You are new to Eshu and want one useful answer. | A completed run reports success only after a bounded query returns. |
 | [Trace a vulnerable dependency](trace-vulnerable-dependency.md) | You want the supply-chain story from package evidence to workload impact. | The demo distinguishes offline scan proof from full-chain stack proof. |
 | [Ask Eshu from an assistant](ask-from-assistant.md) | You want Claude, Codex, Cursor, VS Code, or another MCP client to use Eshu. | The client lists Eshu tools and answers a narrow first prompt. |
 | [Index repositories](index-repositories.md) | You need Eshu to ingest code and infrastructure repositories. | `eshu list`, `eshu stats`, or index status shows indexed data. |

@@ -18,7 +18,7 @@ source of truth.
 
 This page documents the mechanism — which slot runs where, and how big the
 fan-out is. The targets themselves live in the
-[Performance SLO contract](../../public/reference/performance-slo-contract.md).
+[Performance SLO contract](../../public/reference/local-performance-envelope.md#scale-lab-slo-contract-runtimenoregression).
 
 ## The five slots
 

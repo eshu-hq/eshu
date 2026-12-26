@@ -1,8 +1,8 @@
-# Developing Eshu
+# Developing and Testing Eshu
 
-This document is for anyone writing code in this repo. It covers how the
-current runtime is organized, where to find the deeper runbooks, and how to
-validate changes without copying the public docs into another file.
+This document is for anyone writing or verifying code in this repo. It covers
+package ownership, Go engineering defaults, parser/runtime boundaries, and the
+test layers and common verification gates.
 
 For general contribution rules, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -17,16 +17,14 @@ Use these as the primary source of truth while you work:
 
 ## Development Environment
 
-Build and test from the Go module root:
+Eshu validates the Go-owned platform directly (Python appears only in fixtures
+or offline tooling, not as a normal runtime service). Build and test from the
+Go module root:
 
 ```bash
 go version
 cd go && go test ./cmd/eshu -count=1
 ```
-
-Use [Local Testing Runbook](docs/public/reference/local-testing.md) for the
-smallest gate that proves the surface you touched. README and docs changes also
-need the MkDocs strict build and `git diff --check`.
 
 ## Go Engineering Rules
 
@@ -65,8 +63,8 @@ Keep changes inside the package that owns the behavior:
 - `go/internal/runtime/`, `go/internal/status/`, and `go/internal/telemetry/`
   own probes, status, retry policy, metrics, spans, and logs.
 
-Use [Source Layout](docs/public/reference/source-layout.md) and
-package-local `README.md` files for the directory-level map.
+Use [Source Layout](docs/public/reference/source-layout.md) and package-local
+`README.md` files for the directory-level map.
 
 ## Parser And IaC Work
 
@@ -80,56 +78,108 @@ Infrastructure parsing is split deliberately:
 
 Terraform provider schemas are runtime assets, not just generated fixtures. If
 you change how Terraform extraction works, update the packaged schema path and
-the operator docs together.
+the operator docs together. For language support, use
+[Language Support](docs/public/contributing-language-support.md) and
+`docs/public/languages/`.
 
-For language support, use
-[Language Support](docs/public/contributing-language-support.md) and the
-language pages under `docs/public/languages/` instead of duplicating the parser
-matrix here.
-
-## Adding A Parser Capability
+### Adding A Parser Capability
 
 1. Write or extend a fixture under `tests/fixtures/`.
 2. Add a focused Go test under `go/internal/parser/`.
-3. Implement the parser change in `go/internal/parser/`.
-4. If the change affects relationship extraction or content shaping, add the
-   corresponding test under `go/internal/relationships/` or
-   `go/internal/content/shape/`.
+3. Implement the parser change in `go/internal/parser/` (native Go engine — do
+   not add a compatibility bridge or resurrect deleted Python modules).
+4. Add tests under `go/internal/relationships/` or `go/internal/content/shape/`
+   when relationship extraction or content shaping changes.
 5. Update the affected docs under `docs/public/`.
-
-### Rules
-
-- Start with tests.
-- Keep parser/runtime ownership in Go.
-- Do not add a compatibility bridge or resurrect deleted Python modules.
-- Keep normal-path parser semantics inside the native engine rather than in the
-  CLI or collector shells.
 
 ## Runtime Development
 
 The service boundary is explicit:
 
 - `go/cmd/core-api/` (headless bootstrap seeding, OIDC session refresh, `:8089`
-  commit intake, and `:8080` `/health`, `/readyz`, `/metrics` probes; HTTP query
-  serving ships from the `eshu-api` satellite)
+  commit intake, and `:8080` `/health`, `/readyz`, `/metrics` probes; HTTP
+  query serving ships from the `eshu-api` satellite)
 - `go/cmd/bootstrap-index/`
 - `go/cmd/ingester/`
 - `go/cmd/reducer/`
 - `go/cmd/eshu/`
 
-Shared runtime concerns live under:
-
-- `go/internal/runtime/`
-- `go/internal/status/`
-- `go/internal/telemetry/`
-- `go/internal/storage/`
-
+Shared runtime concerns live under `go/internal/runtime/`,
+`go/internal/status/`, `go/internal/telemetry/`, and `go/internal/storage/`.
 If a change affects probes, retries, admin/status, or recovery, update both the
 runtime package tests and the operator docs.
 
-## Integration Proof
+## Testing Strategy And Common Gates
 
-Use [Local Testing Runbook](docs/public/reference/local-testing.md) to choose
-focused package tests, Compose proofs, Helm checks, docs gates, and hot-path
-performance evidence. When mounting host repositories into Compose, use an
-absolute non-symlink path for `ESHU_FILESYSTEM_HOST_ROOT`.
+For the full verification matrix, use
+[Local Testing Reference](docs/public/reference/local-testing.md).
+
+### Fast Local Check
+
+```bash
+./tests/run_tests.sh fast
+```
+
+### Layer Breakdown
+
+| Layer | What it proves | Where to look |
+| --- | --- | --- |
+| Go package tests | Parser extraction, query handlers, runtime wiring, storage contracts, and domain materialization. | `go/internal/*`, `go/cmd/*` |
+| CLI and service wiring | Public CLI and service binaries build and keep focused contracts. | `go/cmd/README.md` |
+| Deployment assets | Compose, Helm, and minimal manifest shape. | `docs/public/reference/local-testing.md` |
+| Documentation | Public nav, links, and documentation truth claims. | `docs/mkdocs.yml`, `go run ./cmd/eshu docs verify` |
+
+### Common Commands
+
+Go package or command slice:
+
+```bash
+cd go
+go test ./cmd/eshu ./cmd/core-api ./internal/query -count=1
+```
+
+Deploy-contract packages (`internal/deploy`, `internal/runtime`,
+`internal/cli/demo`) read extracted deploy assets from an `eshu-hq/eshu-deploy`
+checkout and fail closed without it:
+
+```bash
+export ESHU_DEPLOY_CHECKOUT=/path/to/eshu-deploy  # at the pinned commit in go/internal/deploy/checkout_test.go
+cd go
+go test ./internal/deploy/ ./internal/runtime/ ./internal/cli/demo/ -count=1
+```
+
+Deployment shape:
+
+```bash
+(cd go && go test ./cmd/core-api ./cmd/bootstrap-index ./cmd/ingester ./cmd/reducer -count=1)
+helm template eshu "$ESHU_DEPLOY_CHECKOUT/helm/eshu"
+kubectl kustomize "$ESHU_DEPLOY_CHECKOUT/gitops/manifests/minimal"
+```
+
+Docs:
+
+```bash
+(cd go && go run ./cmd/eshu docs verify .. --limit 1400 --fail-on contradicted,missing_evidence)
+uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
+  mkdocs build --strict --clean --config-file docs/mkdocs.yml
+git diff --check
+```
+
+### Local Service Stack And Coverage
+
+Use [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
+for the current service list, ports, profiles, overlays, and host-repository
+mount rules (always use an absolute non-symlink path for
+`ESHU_FILESYSTEM_HOST_ROOT`). Neo4j is the supported canonical graph backend
+for deployments; NornicDB remains secondary and unvalidated.
+
+Verification covers parser extraction and matrix parity, CLI behavior and
+flags, MCP routing and tool exposure, HTTP API and OpenAPI stability, Helm and
+minimal manifest rendering, Compose-backed ingester and reducer flows, and
+Terraform provider-schema loading and relationship extraction.
+
+Current gaps:
+
+- Cloud validation depends on the target deployment environment being available.
+- Compose-backed end-to-end proofs remain slower than focused package gates.
+- Parser parity continues to harden against the full fixture matrix.

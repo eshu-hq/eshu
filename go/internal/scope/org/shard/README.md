@@ -70,7 +70,7 @@ shard counts and sizes on their own logs and spans.
 
 ## Related docs
 
-- `docs/public/reference/security-intelligence-provider-alert-parity.md` (org targets and sharding)
+- `docs/public/reference/security-intelligence-source-coverage.md` (org targets and sharding)
 
 ## SDK alias ownership
 

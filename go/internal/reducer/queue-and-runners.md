@@ -468,8 +468,8 @@ clears `failure_class` while setting `reopened_at` and preserving
 `last_attempt_at` (matching the reset behavior of `ReopenSucceeded`).
 Operators diagnosing a deep `pending` queue should inspect `last_attempt_at`
 and `reopened_at` before assuming items were never claimed.
-See [`supply-chain-impact.md`](../../../docs/public/concepts/flows/supply-chain-impact.md)
-and [`stuck-reducer-queue-runbook.md`](../../../docs/public/operate/stuck-reducer-queue-runbook.md).
+See [`supply-chain-impact.md`](../../../docs/public/concepts/flows/pipeline.md#supply-chain-impact)
+and [`stuck-reducer-queue-runbook.md`](../../../docs/public/operate/correlation-admission-decisions.md#stuck-reducer-queue-runbook).
 
 ## Facts-First Bootstrap Ordering
 

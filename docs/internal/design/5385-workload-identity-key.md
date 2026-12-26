@@ -1387,9 +1387,9 @@ exercises it.
 
 **And users hold these handles.** Public docs give copyable examples with the
 prefix spelled out — `GET /api/v0/workloads/workload:payments-api/context`
-(`docs/public/guides/shared-infra-trace.md:47,53`),
+(`docs/public/use/trace-infrastructure.md:47,53`),
 `{workload_id: "workload:api-svc"}` (`docs/public/getting-started/first-five-questions.md:67`),
-and `docs/public/reference/http-api/catalog-workload-selection.md:58` tells readers that pasted `workload:...`
+and `docs/public/reference/http-api/repositories-ingesters-bundles.md:58` tells readers that pasted `workload:...`
 handles "remain canonical". The Console does all three, and in a section titled
 "measured" these were the only claims carrying no citation:
 

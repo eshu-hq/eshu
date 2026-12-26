@@ -18,7 +18,7 @@ export const repositoriesHref = "https://github.com/eshu-hq/eshu/blob/main/REPOS
 
 /** Demo mode guide (zero-credential synthetic organization). */
 export const demoDocHref =
-  "https://github.com/eshu-hq/eshu/blob/main/docs/public/getting-started/demo-mode.md";
+  "https://github.com/eshu-hq/eshu/blob/main/docs/public/getting-started/first-five-questions.md";
 
 /** First successful run onboarding guide. */
 export const firstRunDocHref =
@@ -37,11 +37,11 @@ export const readinessDocHref =
 
 /** Public supply-chain demo runbook. */
 export const supplyChainDemoHref =
-  "https://github.com/eshu-hq/eshu/blob/main/docs/public/guides/supply-chain-demo.md";
+  "https://github.com/eshu-hq/eshu/blob/main/docs/public/supply-chain-traceability.md";
 
 /** Public AWS-to-Azure re-platforming demo runbook. */
 export const replatformingDemoHref =
-  "https://github.com/eshu-hq/eshu/blob/main/docs/public/guides/aws-to-azure-replatforming-demo.md";
+  "https://github.com/eshu-hq/eshu/blob/main/docs/public/guides/replatforming-runbook.md";
 
 /** Security policy. */
 export const securityHref = "https://github.com/eshu-hq/eshu/blob/main/SECURITY.md";

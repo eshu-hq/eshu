@@ -6,7 +6,7 @@
 > [`eshu-hq/eshu-sdk`](https://github.com/eshu-hq/eshu-sdk):
 > `github.com/eshu-hq/eshu-sdk/wirecontract@v0.1.0` and
 > `github.com/eshu-hq/eshu-sdk/apicontract@v0.1.0`. See
-> [SDK Compatibility](../../../docs/public/extend/sdk-compatibility.md).
+> [SDK Compatibility](../../../docs/public/extend/index.md#sdk-compatibility-and-versioning).
 
 This module publishes the Eshu API wire shapes a thin client needs:
 the `{data, truth, error}` response envelope, truth and profile contracts,

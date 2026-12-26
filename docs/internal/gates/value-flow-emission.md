@@ -83,7 +83,7 @@ Go, Java, and C# today, because they require the package/namespace import path
 that only those parsers currently supply.
 
 For per-ecosystem reachability and confidence posture, cross-reference the
-[Vulnerability Scanner Confidence Matrix](../../public/reference/vulnerability-scanner-confidence.md)
+[Vulnerability Scanner Confidence Matrix](../../public/reference/standalone-vulnerability-scanner-boundary.md#confidence-matrix-and-reachability-maturity)
 and the [Capability Catalog](../../public/reference/capability-catalog.md).
 
 ### Go reachability via govulncheck is a separate, always-on path
@@ -201,7 +201,7 @@ cd go && go test ./internal/parser -run '^$' \
 
 - [Environment Variables](../../public/reference/environment-variables.md) — the full environment
   contract, including `ESHU_EMIT_DATAFLOW`.
-- [Vulnerability Scanner Confidence Matrix](../../public/reference/vulnerability-scanner-confidence.md)
+- [Vulnerability Scanner Confidence Matrix](../../public/reference/standalone-vulnerability-scanner-boundary.md#confidence-matrix-and-reachability-maturity)
   — per-ecosystem reachability and confidence posture.
 - [Supply Chain Traceability](../../public/supply-chain-traceability.md) — launch hub for
   supply-chain and reachability capabilities.

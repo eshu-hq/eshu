@@ -255,7 +255,7 @@ tend to hit unknown-name or timeout paths, so the counts under-state
 misrouted traffic, and a tool that often times out looks less used than it is.
 The gap could not be sized from these series, because no counter existed at
 dispatch entry; `eshu_dp_mcp_tool_calls_total` now counts every dispatch
-(`docs/public/reference/telemetry/mcp-tool-calls.md`). The dispatch-entry bias is not sized: NOT_CHECKED.
+(`docs/public/reference/telemetry/query-and-mcp-signals.md`). The dispatch-entry bias is not sized: NOT_CHECKED.
 
 The gap between ranks 10, 11, 12 and 13 (2.5, 2.4, 2.2, 2.2) is small enough
 that the unsized bias could change the list. The entry counter now exists

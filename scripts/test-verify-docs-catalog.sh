@@ -24,7 +24,6 @@ required_pages=(
   "use/index-repositories.md"
   "use/trace-infrastructure.md"
   "concepts/how-it-works.md"
-  "understand/index.md"
   "reference/index.md"
   "reference/contracts.md"
   "reference/proof-and-validation.md"
@@ -84,7 +83,6 @@ seed_repo() {
   write_doc "${root}" "index.md" "project" "false" "true" "${links}"
   write_doc "${root}" "tutorials/index.md" "tutorial" "false" "true"
   write_doc "${root}" "use/index.md" "how-to" "false" "true"
-  write_doc "${root}" "understand/index.md" "concept" "false" "true"
   write_doc "${root}" "reference/index.md" "reference" "false" "true"
   write_doc "${root}" "operate/index.md" "operate" "false" "true"
 

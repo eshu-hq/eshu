@@ -354,6 +354,6 @@ Known limits:
 ## Related docs
 
 - #1737
-- `docs/public/reference/incident-media-evidence.md`
+- `docs/public/reference/pagerduty-evidence.md`
 - `go/internal/collector/preflight/media/README.md`
 - `docs/public/reference/local-testing.md`

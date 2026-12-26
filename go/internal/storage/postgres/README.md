@@ -104,7 +104,7 @@ High-signal invariants for this package:
   the rest queued. Each call slow-starts the copies budget at 2,500, each step
   runs under a 55 s deadline, and a batch that aborts on `statement_timeout` or
   that deadline retries the same cursor at half the budget. Its signals and log
-  lines live in `docs/public/reference/telemetry/supply-chain-impact-winners-full-sweep.md`.
+  lines live in `docs/public/reference/telemetry/supply-chain-impact-supports.md`.
 - `SupplyChainImpactOwnerScopeFill` and `SupplyChainImpactAssetDirtyTriggerConsumer` (#11943 Stage 2A/2B-1; standalone v1 loop deleted in #12921, `owner_scope_fill_v2` driven by `startAssetIndexBackfillIfEnabled` / `BackfillRunner` and parity proofs): `owner_scope_id` backfill (`v1`/`v2`, `contract_version=1`, widening non-derived `image:`/`scanner-worker:`/`sbom_attestation:`/`sbom-attestation:`/`aws-ssm://` excluding `image://derived/`) runs online without gating any reader (supports are unconditionally ready since #12921). The multi-worker consumer claims `supply_chain_impact_asset_dirty_triggers` via `SKIP LOCKED`, reopens active asset scopes (including manifest markers when `AssetOwnedEvaluationEnabled`), and CAS-fences `dirty_version`. Normalized catalog/asset tables (migrations 429–433) live in `storage/postgres/supply/chain/index`.
 - Projector claims enforce one active source-local generation per `scope_id`,
   reclaim expired leases first, coalesce stale work (anchoring Branch 1 of

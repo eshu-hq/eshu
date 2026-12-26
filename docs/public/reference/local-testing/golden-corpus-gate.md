@@ -142,7 +142,7 @@ The gate runs against Neo4j, the supported backend (#7331), by default: the
 orchestrator uses `docker-compose.neo4j.yml`, the `neo4j` service, and the
 `neo4j` database, and every snapshot assertion is the blocking parity signal
 for #10880 AC3. To run the watch-only NornicDB leg instead, opt in explicitly
-(`ESHU_GRAPH_BACKEND=nornicdb` switches to `docker-compose.yaml`); it stays
+(`ESHU_GRAPH_BACKEND=nornicdb` switches to `compose/docker-compose.yaml`); it stays
 below the #11535 1.5 schema floor, so its result is NOT_CHECKED:
 
 ```bash
@@ -402,7 +402,7 @@ Tear down the stack **from the worktree that took `--keep`** because its
 environment and Compose files define the retained project and backend:
 
 ```bash
-docker compose -f docker-compose.yaml down -v          # ESHU_GRAPH_BACKEND=neo4j: docker-compose.neo4j.yml
+docker compose -f compose/docker-compose.yaml down -v  # ESHU_GRAPH_BACKEND=neo4j: docker-compose.neo4j.yml
 rm -f "$(git rev-parse --path-format=absolute --git-common-dir)/eshu-live-gate.lock" \
       "$(git rev-parse --path-format=absolute --git-common-dir)/eshu-live-gate.lock.keep"
 ```

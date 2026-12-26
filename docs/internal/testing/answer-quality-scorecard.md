@@ -8,7 +8,7 @@ artifact with `eshu answer-quality-scorecard`.
 
 For the first-answer onboarding gate, use
 [First Five Minutes Benchmark](first-five-minutes-benchmark.md). For the answer
-shape, use [Reading Eshu Answers](../../public/reference/reading-answers.md).
+shape, use [Reading Eshu Answers](../../public/reference/investigation-evidence-packet.md#reading-eshu-answers).
 
 ## What It Scores
 
@@ -150,7 +150,7 @@ scorecard incomplete. The scorer should fail rather than invent hosted parity.
 
 ## Service intelligence report scorecard
 
-The same gate scores composed [service intelligence reports](../../public/reference/service-intelligence-report.md)
+The same gate scores composed [service intelligence reports](../../public/reference/operator-digest.md#service-intelligence-report)
 through `answerquality.ScoreReport`. It rejects a report that carries a confident
 unsupported claim, a citation gap, a hidden truncation, a missing limitation, an
 upgraded truth class, or an unexecutable next call. The share-safe `ReportCorpus`

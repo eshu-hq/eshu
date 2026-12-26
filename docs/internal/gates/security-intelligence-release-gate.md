@@ -17,7 +17,7 @@ This page is the operator runbook for issues
 sub-proof lives in:
 
 - [Security Intelligence](../../public/reference/security-intelligence.md)
-- [Vulnerability Scanner Confidence Matrix](../../public/reference/vulnerability-scanner-confidence.md)
+- [Vulnerability Scanner Confidence Matrix](../../public/reference/standalone-vulnerability-scanner-boundary.md#confidence-matrix-and-reachability-maturity)
 - [Vulnerability Parity Gate](vulnerability-parity-gate.md)
 - [Remote Collector E2E](../testing/remote-collector-e2e.md)
 - [Remote E2E Runtime State](remote-e2e-runtime-state.md)
@@ -31,7 +31,7 @@ for security intelligence that other Eshu surfaces require: the exact commit,
 image tag candidate, NornicDB pin, schema/bootstrap state, every queue and
 fact count, and the API/MCP/CLI readback shape that users will actually see.
 Operators should compare the release claim against the
-[Vulnerability Scanner Confidence Matrix](../../public/reference/vulnerability-scanner-confidence.md)
+[Vulnerability Scanner Confidence Matrix](../../public/reference/standalone-vulnerability-scanner-boundary.md#confidence-matrix-and-reachability-maturity)
 before cutting an image; a row marked `blocked`, `partial`, or `unsupported`
 cannot be described as fully scanner-ready without narrower wording and linked
 evidence.

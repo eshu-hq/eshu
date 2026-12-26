@@ -169,7 +169,7 @@ This model lets Eshu answer both:
 - code-only questions like callers, callees, imports, or dead code
 - code-to-cloud questions like "what workloads use this shared RDS cluster?"
 
-For the broader concept path, start with [Understand Eshu](../understand/index.md).
+For the broader concept path, start with [How It Works](how-it-works.md).
 
 ## Example query
 

@@ -5,7 +5,7 @@ is invisible unless Postgres records it. The `pg_stat_statements` module records
 every normalized statement with its call count, time, rows, and buffer use. The
 default Compose stacks turn it on. A deployed Postgres needs the same settings.
 
-For tuning knobs and pool sizing, see [Postgres Tuning](postgres-tuning.md).
+For tuning knobs and pool sizing, see [Postgres Tuning](postgres-operations.md#hot-tables).
 
 ## Server Settings
 

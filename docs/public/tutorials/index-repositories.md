@@ -101,11 +101,11 @@ The exact counts depend on the repository set.
   [Compose mount problems](../operate/troubleshooting.md#compose-mount-problems).
 - Indexing is slow, or generated and vendored files dominate the scan:
   [Slow or noisy repositories](../operate/troubleshooting.md#slow-or-noisy-repositories)
-  and [.eshuignore](../reference/eshuignore.md).
+  and [.eshuignore](../use/index-repositories.md#exclude-local-noise).
 
 ## Read Next
 
 - [Index Repositories](../use/index-repositories.md) for all indexing paths.
-- [.eshuignore](../reference/eshuignore.md) for excluding local noise.
+- [.eshuignore](../use/index-repositories.md#exclude-local-noise) for excluding local noise.
 - [Debug stale answers](debug-stale-answers.md) when the index exists but
   answers are not fresh.

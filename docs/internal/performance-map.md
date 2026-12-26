@@ -69,13 +69,13 @@ for deployment (see `AGENTS.md` and
   caps and batch sizes. Pitfalls (constraint recreation on a live store,
   concurrent MERGE at commit-time uniqueness) →
   `docs/internal/nornicdb/pitfalls.md`. Runtime mode (embedded vs
-  process) → `docs/public/reference/graph-backend-installation.md`.
+  process) → `docs/public/reference/graph-backend-operations.md`.
 - **Cypher (both backends)** → `docs/internal/gates/cypher-performance.md`:
   hot-path eligibility, selectivity, index/constraint presence, batch + deadline
   budgets, and the proof ladder. Query-plan guardrail:
   go/internal/queryplan/validator.go + the fixture
   go/internal/queryplan/retired hot-cypher.yaml. Skill: `cypher-query-rigor`.
-- **Postgres** → `docs/public/reference/postgres-tuning.md`: pool knobs,
+- **Postgres** → `docs/public/reference/postgres-operations.md`: pool knobs,
   queue/table/index diagnostics, autovacuum signals, and proof evidence for
   `storage/postgres`. Owning package: `go/internal/storage/postgres` (+ its
   `README.md`); design inventory:
@@ -126,7 +126,7 @@ conflict key or make the write idempotent.
 ## Known gaps (honest — these are where you propose new docs)
 
 1. **No committed accepted scale-benchmark artifact** — the SLO contract is
-    published (`docs/public/reference/performance-slo-contract.md`), but six
+    published (`docs/public/reference/local-performance-envelope.md`), but six
     metrics still have no committed baseline or budget to measure against,
     because no accepted `scale-benchmark-artifact` run is committed. They do
     not all carry the same kind of bar:

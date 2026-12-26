@@ -8,7 +8,7 @@ owns workspace-root resolution, the
 protocol, the `owner.json` record, VERSION file management, and embedded
 Postgres lifecycle. The layout spec lives in
 `docs/public/reference/local-data-root-spec.md`; the startup admission order is
-defined in `docs/public/reference/local-host-lifecycle.md`.
+defined in `docs/public/reference/local-data-root-spec.md`.
 
 ## Where this fits in the pipeline
 
@@ -223,6 +223,6 @@ None. The startup and reclaim paths do not emit metrics or spans.
 ## Related docs
 
 - `docs/public/reference/local-data-root-spec.md` — layout and VERSION spec
-- `docs/public/reference/local-host-lifecycle.md` — startup admission order
+- `docs/public/reference/local-data-root-spec.md` — startup admission order
 - `docs/public/reference/local-testing.md`
 - `docs/public/architecture.md` — local profile runtime shapes

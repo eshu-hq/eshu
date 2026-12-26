@@ -1,6 +1,6 @@
 <!-- docs-catalog
 title: Connect MCP
-description: Shows how to connect Eshu to Claude Code, Codex, Cursor, VS Code, Antigravity, or another MCP client, with copy-paste configs.
+description: Shows how to connect Eshu to Claude Code, Codex, Cursor, VS Code, Antigravity, or another MCP client, interpret envelopes, pick tools, and run starter prompts.
 type: how-to
 audience: practitioner
 entrypoint: true
@@ -9,100 +9,51 @@ landing: false
 
 # Connect MCP
 
-MCP (Model Context Protocol) is the assistant-facing path into Eshu. Use it
-when Claude, Codex, Cursor, VS Code, Antigravity, or another MCP client needs
-indexed code, dependency, supply-chain, deployment, and infrastructure context,
-answered with evidence instead of guesses.
+MCP (Model Context Protocol) is Eshu's assistant-facing interface. Use it when
+Claude Code, Codex, Cursor, VS Code, Antigravity, or another MCP client needs
+indexed code, dependency, supply-chain, deployment, infrastructure, or
+documentation context answered with evidence instead of guesses.
 
-The verified core MCP catalog defines 219 read-only tools. The shipped
-standalone `eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by both
-the default `eshu-deploy` Compose stack `compose/docker-compose.yaml` and Helm
-deployments) expands the registry to 228 tools (all 228 advertised by default,
-or 224 when its opt-in `production` query profile is enabled to hide 4
-experimental code-divergence tools), serves Streamable HTTP (`POST /mcp`,
-`DELETE /mcp`), and adds `batch_call_tools` as a third router tool. When you
-build the source-build Compose stack (`compose/docker-compose.neo4j.yml`) from
-`eshu/Dockerfile`, its embedded `eshu-mcp` `0.2.18` binary serves 180 tools
-over legacy HTTP+SSE (`GET /sse` and `POST /mcp/message`) with a 2-tool router
-(`find_tool`, `call_tool`). The default tool surface is `full`.
-
-## Ask by role
-
-Point your assistant at Eshu and lead with the question your role actually has.
-These map to the [tool families](../reference/mcp-reference.md) Eshu exposes.
-
-| Role | Ask your assistant |
-| --- | --- |
-| Security / supply chain | "Use Eshu: which deployed images are affected by this advisory, and is the vulnerable code reachable?" |
-| Software engineer | "Use Eshu to find this symbol and its callers across indexed repos." |
-| Platform / SRE | "Use Eshu to trace this service to its Kubernetes and Terraform evidence." |
-| Architect / tech lead | "Use Eshu to compose a re-platforming plan for this workload." |
-| Engineering leadership | "Use Eshu to explain the blast radius of this change before it lands." |
-| New engineer | "Use Eshu to explain this service with its source and deployment evidence." |
+The verified core MCP catalog defines 219 read-only tools. Shipped standalone
+`eshu-mcp` `v0.3.0` (`ghcr.io/eshu-hq/eshu-mcp:0.3.0`, used by Helm and the
+default `eshu-deploy` Compose stack `compose/docker-compose.yaml`) expands the
+registry to 228 tools (224 under its opt-in `production` query profile, which
+hides 4 experimental code-divergence tools), serves Streamable HTTP
+(`POST /mcp`, `DELETE /mcp`), and adds `batch_call_tools` as a third router
+tool. The source-build Compose stack (`compose/docker-compose.neo4j.yml`)
+embeds `eshu-mcp` `0.2.18` (180 tools, 2-tool router `find_tool`/`call_tool`,
+legacy HTTP+SSE at `GET /sse` + `POST /mcp/message`). The default tool surface
+is `full`.
 
 ## Choose a connection shape
 
 | Shape | Use it when | Endpoint |
 | --- | --- | --- |
-| Docker Compose HTTP service (recommended locally) | You want the supported local API, MCP, Postgres, and Neo4j stack. | `http://localhost:8081/mcp` on default `compose/docker-compose.yaml` (`eshu-mcp` `v0.3.0`), or `http://localhost:8081/sse` on source-build `compose/docker-compose.neo4j.yml` (embedded `0.2.18`) |
+| Docker Compose HTTP service (recommended locally) | You want the supported local API, MCP, Postgres, and Neo4j stack. | `http://localhost:8081/mcp` on default `compose/docker-compose.yaml` (`v0.3.0`), or `http://localhost:8081/sse` on source-build `compose/docker-compose.neo4j.yml` (`0.2.18`) |
 | Deployed HTTP service | You want assistants to query shared indexed state. | Deployed `mcp-server` runtime (`POST /mcp`) |
-| Local service over stdio (unvalidated) | You are explicitly testing the unvalidated embedded NornicDB workspace owner. Use Docker Compose for routine local development instead. | `eshu mcp start --workspace-root <repo>` |
-| Local service over HTTP (unvalidated owner) | You are testing a local HTTP URL backed by a Neo4j-configured workspace owner or running `eshu mcp start --transport http --core-base-url http://127.0.0.1:8080`. | `eshu mcp start --workspace-root <repo> --transport http --host 127.0.0.1 --port 8081` |
-
-## Compose service (recommended locally)
+| Local stdio / HTTP owner (unvalidated) | You are explicitly testing the unvalidated embedded NornicDB workspace owner (`eshu mcp start --workspace-root <repo>`). Use Docker Compose for routine local development. | `eshu mcp start --workspace-root <repo>` (optional `--transport http --host 127.0.0.1 --port 8081`) |
 
 From an [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) checkout, start
-the default pre-built Neo4j stack (binds host ports to `127.0.0.1` by default,
-no `eshu` checkout or source build needed; set your host repository directory
-per the [eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)):
+the default pre-built Neo4j stack (API on `http://localhost:8080`, MCP on
+`http://localhost:8081` — point clients at MCP, not API):
 
 ```bash
-export ESHU_API_KEY="$(openssl rand -hex 24)"  # shared key for the API and MCP
+export ESHU_API_KEY="$(openssl rand -hex 24)"
 docker compose -f compose/docker-compose.yaml up -d
 ```
 
-To build containers from a local `eshu` checkout while developing Eshu,
-configure your `eshu` checkout path per the
-[eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
-and run `docker compose -f compose/docker-compose.neo4j.yml up -d --build`.
-
-The Compose API listens on `http://localhost:8080` by default. The Compose MCP
-service listens on `http://localhost:8081` by default. Point MCP clients at the
-MCP service, not the API service. The local stack is for development only; see
+For Compose, `./scripts/sync_local_compose_mcp.sh` discovers the MCP port and
+token, writes the `eshu-local-compose` client entry, and probes health plus
+`tools/list`. For embedded local-owner details (including PostgreSQL 16
+fail-closed resets), see [Local MCP](../run-locally/mcp-local.md) and
 [First successful run](../getting-started/first-successful-run.md#run-with-local-compose).
-
-## Local service (unvalidated embedded NornicDB)
-
-!!! warning "Embedded local mode is not currently validated"
-    Workspace-local service mode (`eshu mcp start --workspace-root`) runs
-    embedded PostgreSQL 18.6.1 and embedded NornicDB, which is not currently
-    validated. Use the Docker Compose service above for local development until
-    an embedded graph backend is qualified.
-
-If an existing workspace still has a PostgreSQL 16 data directory from an
-earlier build, startup fails closed and prints manual reset instructions.
-
-```bash
-eshu mcp start --workspace-root /path/to/repo
-```
-
-For an HTTP endpoint backed by the same local owner (requires a Neo4j-backed
-session):
-
-```bash
-eshu mcp start --workspace-root /path/to/repo --transport http --host 127.0.0.1 --port 8081
-```
-
-See [Local MCP](../run-locally/mcp-local.md) for local owner and Compose
-details.
 
 ## Copy-paste client configs
 
 These configs connect to the default local Compose MCP service
-(`compose/docker-compose.yaml`, running `ghcr.io/eshu-hq/eshu-mcp:0.3.0`) over
-Streamable HTTP at `http://localhost:8081/mcp`, sending `ESHU_API_KEY` as a
-bearer token. For a deployed service, swap in its URL and a personal token
-(`ESHU_MCP_TOKEN`); see
+(`compose/docker-compose.yaml`, Streamable HTTP at `http://localhost:8081/mcp`)
+using `ESHU_API_KEY` as a bearer token. For a deployed service, substitute
+`ESHU_MCP_URL` and a personal token (`ESHU_MCP_TOKEN`); see
 [MCP Client Authentication](../operate/mcp-client-auth.md).
 
 **Claude Code**
@@ -112,7 +63,7 @@ claude mcp add --transport http eshu http://localhost:8081/mcp \
   --header "Authorization: Bearer $ESHU_API_KEY"
 ```
 
-**Cursor** (`.cursor/mcp.json` in the project, or `~/.cursor/mcp.json`)
+**Cursor** (`.cursor/mcp.json` or `~/.cursor/mcp.json`)
 
 ```json
 {
@@ -142,8 +93,7 @@ claude mcp add --transport http eshu http://localhost:8081/mcp \
 }
 ```
 
-**Antigravity** (`~/.gemini/antigravity/mcp_config.json`, opened from the MCP
-servers panel's raw config view)
+**Antigravity** (`~/.gemini/antigravity/mcp_config.json`)
 
 ```json
 {
@@ -156,19 +106,10 @@ servers panel's raw config view)
 }
 ```
 
-Standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) `v0.2.3+`
-generates the native Antigravity config
-(`~/.gemini/antigravity/mcp_config.json` with
-`"serverUrl": "http://localhost:8081/mcp"`) via
-`eshu mcp setup --platform antigravity --hosted` (alias `agy`).
-
-> **Using the source-build Compose stack (`compose/docker-compose.neo4j.yml`)?**
-> `eshu/Dockerfile` currently embeds `eshu-mcp` `0.2.18`, which serves legacy
-> HTTP+SSE at `http://localhost:8081/sse` (`GET /sse` + `POST /mcp/message`)
-> with 180 tools and the 2-tool router (`find_tool`, `call_tool`). For that
-> stack, switch `--transport http` / `"type": "http"` to `sse` and `/mcp` to
-> `/sse` in Claude Code, Cursor, and VS Code; for Antigravity (which does not
-> support `/sse`), bridge it over stdio with `mcp-remote`:
+> **Using source-build `compose/docker-compose.neo4j.yml` (`eshu-mcp` `0.2.18`)?**
+> Switch `--transport http` / `"type": "http"` to `sse` and `/mcp` to `/sse` in
+> Claude Code, Cursor, and VS Code. For Antigravity (which does not support
+> `/sse`), bridge it over stdio with `mcp-remote`:
 >
 > ```json
 > {
@@ -181,119 +122,159 @@ generates the native Antigravity config
 > }
 > ```
 
-Restart or reload the client after you change its config, then ask it to list
-the indexed repositories.
+### Automated client setup and deployed auth
 
-## Client setup
-
-Print a client snippet with standalone `eshu-cli` (`v0.2.3+`):
-
-```bash
-eshu mcp setup --platform claude   # or cursor, vscode, codex, antigravity (alias: agy), generic
-```
-
-By default the command prints a local stdio config snippet. Pass `--hosted` for
-hosted Streamable HTTP (`http://localhost:8081/mcp`, or `--platform antigravity
---hosted` to emit `"serverUrl": "http://localhost:8081/mcp"` for
-`~/.gemini/antigravity/mcp_config.json`), and pass `--write` to merge it into
-the client's config file instead. To list the tools advertised by a
-remote MCP server, run `eshu mcp tools`. After updating your MCP client config,
-restart the client so it reloads the server entry.
-
-The default tool surface is `full`. To reduce client tool-list context size,
-set `ESHU_MCP_TOOL_SURFACE=router` (advertises the 2 router tools `find_tool`
-and `call_tool` in embedded `0.2.18` and core's env registry; standalone
-`eshu-mcp` `v0.3.0` adds `batch_call_tools` as a 3rd router tool) or
-`core_router` (10 core tools
-plus the router tools). See [Tool Surface](../reference/mcp-reference.md#tool-surface).
-
-For Claude Code and Codex the snippet asks for the one-copy `structured` result
-shape: `?shape=structured` on a hosted URL, or an `ESHU_MCP_RESULT_SHAPE`
-environment entry on the local stdio server. Without it, each tool result
-carries its payload twice (the default `dual` shape), which costs those clients
-extra context. Cursor, VS Code, and generic clients stay on `dual`. Remove the
-parameter or the environment entry to go back. See
-[MCP Result Shape](../reference/mcp-reference.md#mcp-result-shape).
-
-For a deployed HTTP endpoint, keep the bearer token out of committed docs and
-shell history when possible. Set `ESHU_MCP_URL` to the deployed `mcp-server`
-URL and `ESHU_MCP_TOKEN` to the token issued for that endpoint.
-
-With standalone `eshu-cli` `v0.2.3+`, `eshu mcp setup --hosted --platform <client>`
-defaults to Streamable HTTP at `http://localhost:8081/mcp` (matching the
-default pre-built `compose/docker-compose.yaml` stack; override with
-`--service-url` for a remote deployment), detects whether your deployment uses
-per-user tokens or SSO, and prints the matching env-var-reference snippet for
-Claude Code, Cursor, VS Code, Codex, Antigravity (`antigravity` or `agy`), or a
-generic client — never a raw secret, and never one interpolated into a CLI
-argument. Use the `/sse` note above only when connecting to the source-build
-`compose/docker-compose.neo4j.yml` stack's embedded `eshu-mcp` `0.2.18`, and
-see [MCP Client Authentication](../operate/mcp-client-auth.md) for the full
-posture model and per-client shapes. The manual commands below remain for
-clients or scripts that call `claude mcp add` / `codex mcp add` directly.
-
-> **Note:** HTTP transport requires configured credentials. All MCP HTTP
-> transport routes (`initialize`, `tools/list`, `ping`, and `GET /sse`) use the
-> same credential middleware as the HTTP API, and SSE sessions are bound to the
-> credential that opened them. A hosted HTTP MCP server refuses to start unless
-> `ESHU_API_KEY`, a scoped-token file, or an IdP bearer resolver is configured,
-> and rejects unauthenticated requests with `401`. Local `stdio` sessions do not
-> require HTTP credentials. See
-> [Service Runtimes](../deployment/service-runtimes.md#mcp-http-transport-auth-breaking-change)
-> for the full contract and escape hatch.
-
-To use the one-copy shape with the manual commands below, end `ESHU_MCP_URL`
-with `?shape=structured`.
-
-Claude Code can add the deployed Eshu MCP server with:
+Standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) `v0.2.3+`
+generates env-var-reference configs (never raw secrets) for `claude`, `cursor`,
+`vscode`, `codex`, `antigravity` (alias `agy`), or `generic`:
 
 ```bash
-claude mcp add --scope user --transport http eshu "$ESHU_MCP_URL" --header "Authorization: Bearer $ESHU_MCP_TOKEN"
+eshu mcp setup --hosted --platform claude   # add --write to merge into config; --service-url for remote
+eshu mcp tools                              # inspect advertised tools
 ```
 
-> **Warning:** Bearer token exposure. Claude Code stores the header in its MCP
-> configuration, and this one-liner expands the bearer token into a CLI argument
-> while the command runs. Use it from a trusted shell on a trusted machine, and
-> prefer a client-managed secret or environment-backed header mechanism when
-> your Claude Code version supports one.
+- **Tool surface**: Default is `full`. Set `ESHU_MCP_TOOL_SURFACE=router`
+  (`find_tool`, `call_tool`, plus `batch_call_tools` in `v0.3.0`) or
+  `core_router` (10 core tools plus router) to reduce tool-list context size.
+  See [Tool Surface](../reference/mcp-reference.md#tool-surface).
+- **Result shape**: Default is `dual` (summary text + embedded resource +
+  `structuredContent`). `structured` (`?shape=structured` or
+  `ESHU_MCP_RESULT_SHAPE=structured`) omits the embedded resource copy and
+  roughly halves wire payload size; `eshu mcp setup` opts Claude Code and Codex
+  into `structured` automatically. See
+  [MCP Result Shape](../reference/mcp-reference.md#mcp-result-shape).
+- **HTTP auth requirement**: Hosted HTTP MCP refuses to start without
+  `ESHU_API_KEY`, a scoped-token file, or an IdP bearer resolver, binds SSE
+  sessions to the opening credential, and returns `401` on unauthenticated
+  calls. Local stdio does not require HTTP credentials. See
+  [Service Runtimes](../deployment/service-runtimes.md#core-runtime-map).
+- **Direct deployed CLI add**: For Codex, run
+  `codex mcp add eshu --url "$ESHU_MCP_URL" --bearer-token-env-var ESHU_MCP_TOKEN`
+  (stores the env-var name, not the secret). For Claude Code,
+  `claude mcp add --scope user --transport http eshu "$ESHU_MCP_URL" --header "Authorization: Bearer $ESHU_MCP_TOKEN"`
+  (append `?shape=structured` for one-copy replies; run only from a trusted
+  shell because the token expands in CLI arguments).
 
-Codex can add the deployed Eshu MCP server with:
+Restart or reload your client after changing config.
 
-```bash
-codex mcp add eshu --url "$ESHU_MCP_URL" --bearer-token-env-var ESHU_MCP_TOKEN
-```
+## Read the response envelope
 
-Codex stores the environment variable name, not the token value. Make sure
-`ESHU_MCP_TOKEN` is exported in the shell or launch environment before starting
-Codex.
+Programmatic clients should read `structuredContent` when present, or (under
+`dual`) parse the `application/eshu.envelope+json` resource's JSON `text`. The
+human-readable text block is length-capped and never authoritative — do not
+parse it.
 
-## Result shape
+| Field | Meaning |
+| --- | --- |
+| `data` | Tool-specific result payload. |
+| `truth.level` | `exact`, `derived`, `partial`, `fallback`, or another profile-specific truth level. |
+| `truth.truncated` | `true` only on a 64 KiB response-budget cut reachable via `data.next_offset` (absent past the 10,000 `search_entity_content` offset cap). Handler `limit` cuts report `data.truncated` instead. |
+| `truth.capability` / `truth.profile` | Capability ID and runtime profile (`local`, `production`, etc.). |
+| `truth.freshness.state` | `fresh`, `stale`, `building`, or unavailable evidence. |
+| `truth.omissions` | Sections withheld (`omitted`) or reduced to identity rows (`handles`) with pre-cut `total`. Absent when complete. |
+| `error` | Structured failure such as `unsupported_capability` or `mcp_response_over_budget`. |
 
-Every `tools/call` result uses either `dual` (the default: summary text, an
-embedded resource copy, and `structuredContent`) or `structured` (one copy:
-summary text plus `structuredContent`, with no embedded resource). `structured`
-cuts wire payload size roughly in half for clients that read `structuredContent`
-directly without changing the 64 KiB server response budget.
+Pass `fields` (for example `["name","file_path"]`) to narrow rows within the
+64 KiB budget; see
+[Narrow a response](../reference/mcp-reference.md#cookbook-workflows)
+and [Truth Label Protocol](../reference/truth-label-protocol.md).
 
-- `eshu mcp setup --platform claude` and `--platform codex` opt into
-  `structured` automatically (`?shape=structured` for hosted HTTP,
-  `ESHU_MCP_RESULT_SHAPE=structured` for local stdio). `cursor`, `vscode`, and
-  `generic` stay on `dual`.
-- To opt in manually, add `?shape=structured` to `GET /sse` or
-  `POST /mcp/message`, or set `ESHU_MCP_RESULT_SHAPE=structured` on the server
-  process or stdio entry. Remove the parameter or set `dual` to revert.
+### Default `evidence_detail: handles` tools
 
-See [MCP Result Shape](../reference/mcp-reference.md#mcp-result-shape) for exact
-wire envelopes, precedence rules, and response-budget fallback behavior.
+Several high-fanout tools default to `evidence_detail: handles` on MCP so
+replies stay within the 64 KiB budget:
 
-## Ask a first question
+- **`trace_deployment_chain`**: Primary families return identity rows and
+  derived families (`delivery_paths`, `deployment_facts`) are omitted;
+  `data.section_detail` and `truth.omissions` name cuts and include
+  `drilldown_arguments` (`sections`, `evidence_detail: "full"`, plus original
+  `direct_only`, `max_depth`, `include_related_module_usage`).
+- **`get_workload_context`, `get_service_context`, `get_service_story`**:
+  Artifacts (`resolved_id`) and endpoints return identity rows and counts stay
+  exact (`partial_reasons` on context tools; `answer_metadata.partial_reasons`
+  on story; `truth.omissions` on all three). Call with `evidence_detail: "full"`
+  for full rows; see
+  [Context Evidence Budget](../reference/http-api/repositories-ingesters-bundles.md#context-evidence-budget).
+- **`find_cross_repo_dead_code`**: Caps `consumer_evidence` at 5 strongest
+  groups per row (`consumer_evidence_handles_truncated`) and
+  `boundary_consumer_evidence` at 25 while preserving counts. Call with
+  `evidence_detail: "full"` and narrow with `consumer_repo_ids` and `limit`.
 
-- "Use Eshu to find this symbol and its callers."
-- "Use Eshu to trace this service to its Kubernetes and Terraform evidence."
-- "Use Eshu to find which deployed images contain this vulnerable package."
-- "Use Eshu to explain the blast radius of this change."
-- "Use Eshu to list the indexed repositories."
+## Pick the right tool and keep calls bounded
 
-Read [Starter Prompts](../guides/starter-prompts.md) for role-based prompts,
-[MCP Guide](../guides/mcp-guide.md) for usage patterns, and
-[MCP Reference](../reference/mcp-reference.md) for exact tool contracts.
+| Need | Start with |
+| --- | --- |
+| Repo summary or language counts | `get_repo_story`, `count_repositories_by_language`, `list_repositories_by_language`, `get_repository_language_inventory` |
+| Service, deployment, resource, or blast radius | `get_service_story`, `investigate_service`, `trace_deployment_chain`, `investigate_resource`, `investigate_change_surface` |
+| Exact code search, symbols, calls, imports, dead code, secrets | `find_symbol`, `find_code` (`exact=true`; global substrings need >=3 Unicode chars), `search_file_content`, `get_code_relationship_story`, `find_function_call_chain` (names or `start_entity_id`/`end_entity_id`), `investigate_code_topic`, `investigate_import_dependencies`, `investigate_dead_code`, `investigate_hardcoded_secrets` |
+| Optional LLM-assisted provenance (non-canonical) | `list_semantic_documentation_observations`, `list_semantic_code_hints` |
+
+Use raw Cypher only for diagnostics when named tools cannot answer.
+
+- **Confidence & provenance**: Code relationship rows report
+  `resolution_method`; repo/correlation rows report `confidence_basis`
+  (`evidence_constant`, `evidence_aggregate`, `assertion_override`). Use
+  `get_relationship_evidence` with `resolved_id` while retention keeps its
+  generation (if not found, re-read repo/service context). Omit
+  `min_confidence` (`0..1`) unless you intentionally want to filter ambiguous,
+  stale, or missing-confidence rows and the tool schema advertises support.
+- **Keep calls bounded**: Pass narrow `repo_id`, service, workload,
+  environment, or symbol arguments; use `limit`/`offset`/cursors; check
+  `truncated`/`next_offset`/`next_cursor`; use `repo_id + relative_path` or
+  `entity_id` instead of server-local paths (content reads prefer Postgres,
+  then server workspace, graph cache, and user handoff).
+- **Which files are indexed**: File tools see only parser-matched formats, docs,
+  `.gitmodules`, and `CODEOWNERS`. Dotfiles like `.eslintrc.js` and
+  `.github/workflows/ci.yml` ARE indexed; extensionless unmapped names like
+  `.env`, gitignored/`.eshuignore` entries, default-pruned directories
+  (`node_modules`, `dist`), generated files, and invalid symlinks are skipped
+  ([default skips](../use/index-repositories.md#exclude-local-noise)). Check
+  `list_repository_files` before assuming a file is missing.
+
+## Starter prompts
+
+Start narrow: name the repo, environment, workload, file, symbol, or resource.
+
+### Playbook-backed first prompts
+
+Each prompt maps to a [Query Playbook](../reference/assistant-guidance.md#query-playbooks) and its
+ordered tools (for readiness or hosted-governance prompts, use status tools
+from the [MCP Tool Contract Matrix](../reference/mcp-tool-contract-matrix.md)):
+
+| Starter prompt | Playbook ID | Ordered tools | Expected truth & next step |
+| --- | --- | --- | --- |
+| "Build the service story for `<service>` and cite the evidence." | `service_story_citation@1.0.0` | `get_service_story` → `build_evidence_citation_packet` | `deterministic`, then `code_hint`; check `truth.freshness`, `limitations`, `recommended_next_calls`. |
+| "Investigate `<topic>` in `<repo>` and read the relationship story." | `repository_code_topic_investigation@1.0.0` | `investigate_code_topic` → `get_code_relationship_story` | `code_hint`, then `deterministic`; confirm ranked matches via relationships or source lines. |
+| "Resolve this documentation finding and confirm it is still current." | `documentation_truth_citation@1.0.0` | `get_documentation_evidence_packet` → `check_documentation_evidence_packet_freshness` | `semantic_observation`, then `deterministic`; re-fetch if stale. |
+| "Find the service behind `<question>` in `<repo>` and tell its story." | `query_to_service_context@1.0.0` | `search_semantic_context` → `get_service_story` → `build_evidence_citation_packet` | `derived` → `deterministic` → `code_hint`; fall back to keyword mode on `semantic_unavailable`. |
+| "Investigate `<question>` about `<repo>` code and read the relationship story." | `query_to_code_topic_context@1.0.0` | `search_semantic_context` → `investigate_code_topic` → `get_code_relationship_story` | `derived` → `code_hint` → `deterministic`. |
+| "Find the incident behind `<question>` in `<repo>` and read its context." | `query_to_incident_context@1.0.0` | `search_semantic_context` → `get_incident_context` → `build_evidence_citation_packet` | `derived` → `derived` → `code_hint`; check `get_semantic_capability_status` if vectors are stale. |
+| "Explain the supply-chain impact behind `<question>` in `<repo>`." | `query_to_supply_chain_context@1.0.0` | `search_semantic_context` → `explain_supply_chain_impact` → `build_evidence_citation_packet` | `derived` → `derived` → `code_hint`; separate provider observations from Eshu-derived state. |
+
+### Role and task prompts
+
+- **Security / supply chain**: "Use Eshu: which deployed images are affected by
+  this advisory, and is the vulnerable code reachable?" / "Find possible
+  hardcoded passwords, API keys, or secrets in `api-gateway`."
+- **Code**: "Who calls `process_payment` across indexed repos?" / "Find the
+  implementation of `PaymentProvider`." / "Show the shortest call chain from
+  `main` to this handler." / "What code looks dead in `api-gateway`?"
+- **Deployment & infra**: "Trace the deployment chain for `payments-api` in
+  `prod`." / "Trace this RDS instance back to Terraform." / "Which workloads
+  use this database?" / "Compare `prod` and `staging` for `checkout-service`."
+- **Change risk & replatforming**: "What breaks if I change `payments-api`?" /
+  "What is the blast radius of modifying this Terraform module?" / "Use Eshu to
+  compose a re-platforming plan for this workload."
+- **Onboarding & runbooks**: "Explain `<service>` to a new engineer with source
+  and deployment evidence." / "Create a support runbook for `<service>` in
+  `<environment>`."
+- **Follow-ups**: "Now narrow that to `platform-qa`." / "Show only the repos
+  and files involved." / "What is shared versus dedicated in that dependency
+  set?" / "Which part of that path is least certain?"
+
+## Related docs
+
+- [MCP Reference](../reference/mcp-reference.md)
+- [MCP Cookbook](../reference/mcp-reference.md#cookbook-workflows)
+- [MCP Tool Contract Matrix](../reference/mcp-tool-contract-matrix.md)
+- [Local MCP](../run-locally/mcp-local.md)

@@ -51,7 +51,7 @@ documentation.
 - `authorization-catalog.v1.yaml` defines the v1 built-in roles, explicit
   action grants, data classes, permission families, bootstrap-owner posture, and
   custom-policy deferral that enrich every generated capability catalog entry.
-  See `docs/public/reference/authorization-catalog.md`.
+  See `docs/public/reference/capability-catalog.md`.
 - `product-claims.v1.yaml` is the public claim-to-proof ledger for broad README
   and docs prose that a single capability marker cannot prove. It binds source
   `product-claim` markers and whole-line quotes to capabilities, owner paths,

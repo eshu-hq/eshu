@@ -61,7 +61,7 @@ editing pages in this tree, load the matching skills:
 
 - **Public pages (`docs/public/`):** load `publish` for the plain-English,
   anti-slop writing standard, and follow
-  [Documentation Style Guide](public/documentation-style-guide.md) (choose the
+  [Documentation Style Guide](public/contributing.md#documentation-style-guide) (choose the
   Diátaxis page type and wire `docs/mkdocs.yml`).
 - **Maintainer pages (`docs/internal/`):** load `publish`. Keep only durable
   handbooks and active designs — never commit PR proof notes or arbiter rulings.

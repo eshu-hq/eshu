@@ -184,5 +184,5 @@ delta named.
 
 - [Collector cutover rollback](collector-cutover-rollback.md) for in-tree
   collector hand-back.
-- [Service runtimes](../../public/deployment/service-runtimes-core.md) for the listener
+- [Service runtimes](../../public/deployment/service-runtimes.md#core-runtime-map) for the listener
   and intake host rows.

@@ -54,4 +54,4 @@ which files carry the evidence.
 
 - [Local Testing](../reference/local-testing.md)
 - [Relationship Mapping](../reference/relationship-mapping.md)
-- [MCP Guide](mcp-guide.md)
+- [MCP Guide](../reference/mcp-reference.md#mcp-result-shape)

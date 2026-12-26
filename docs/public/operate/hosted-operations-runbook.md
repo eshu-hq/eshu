@@ -1,231 +1,87 @@
-# Hosted Operations Runbook
+# Hosted Operations, Onboarding, and Alert Pack Runbook
 
-Use this runbook when taking hosted Eshu from remote Compose proof to a
-Kubernetes or EKS rollout, and when operating the deployment after handoff. It
-links the focused deployment, status, telemetry, MCP, upgrade, rollback, and
-governance docs instead of duplicating them.
-
-Preserve this proof order:
+Use this runbook to take hosted Eshu from remote Compose proof through Kubernetes/EKS rollout, onboard project teams safely, and operate steady-state alerts. Preserve this proof order:
 
 ```text
 remote Compose render/proof -> API and MCP proof -> Helm render -> Kubernetes
-rollout -> GitOps or EKS promotion -> steady-state operations
+rollout -> GitOps or EKS promotion -> team onboarding -> steady-state operations
 ```
 
-Do not promote a deployment because pods are green. Promotion needs process
-health, dependency readiness, queue/completeness evidence, and at least one
-bounded API or MCP read that proves indexed state is usable.
-
-## Source References
-
-| Need | Use |
-| --- | --- |
-| Runtime ownership and health versus completeness | [Service Runtimes](../deployment/service-runtimes.md) |
-| Local and remote Compose shape | [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) |
-| Remote all-collector proof | [Remote Collector E2E](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/remote-collector-e2e.md) |
-| Hosted runtime-state gate | [Remote E2E Runtime State](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/remote-e2e-runtime-state.md) |
-| Kubernetes install flow | [Helm Quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md) |
-| Install, upgrade, and rollback proof artifact | [Helm Rollout Proof](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-rollout-proof.md) |
-| EKS shared-service path | [Deploy To EKS](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/eks/index.md) |
-| GitOps overlays | [Argo CD And GitOps](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/argocd.md) |
-| Production checklist | [Production Checklist](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/production-checklist.md) |
-| Backup, restore, and graph rebuild proof | [Hosted Backup and Restore Proof](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/backup-restore-proof.md) |
-| Health checks | [Health Checks](health-checks.md) |
-| Telemetry and signal order | [Telemetry](telemetry.md) |
-| Hosted dashboard and alert pack | [Hosted Ops Alert Pack](hosted-ops-alert-pack.md) |
-| MCP clients | [Connect MCP](../mcp/index.md) |
-| Hosted onboarding and governance | [Hosted Project Onboarding](../deployment/hosted-onboarding.md), [Hosted Governance Posture](hosted-governance.md) |
-| Upgrade and rollback | [Upgrade And Rollback](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/upgrades-rollbacks.md) |
+Never promote a deployment on green pods alone; require process health, dependency readiness, queue/completeness evidence, and a bounded API or MCP readback.
 
 ## Minimum Hosted Rollout Checklist
 
-### 1. Prove The Compose Shape
+1. **Prove Compose shape and live governance:** Render and run remote Compose proof from a private operator environment (`docker compose --env-file "${ESHU_DEPLOY_CHECKOUT}/.env.remote-e2e.example" -f "${ESHU_DEPLOY_CHECKOUT}/compose/docker-compose.remote-e2e.yaml" config`, `scripts/test-remote-e2e-hosted-compose-render.sh`, `scripts/verify-hosted-governance-remote-compose-proof.sh --runtime`). Record only aggregate evidence (commit, profiles, health, workflow terminal states, queue counts/dead letters, fact counts, backend/schema state).
+2. **Prove API and MCP usability:** Verify `/healthz`, `/readyz`, `/admin/status` (no unexpected retries/failures/dead letters), `/api/v0/index-status`, and one bounded MCP read against the MCP endpoint (not the API endpoint; see [Connect MCP](../mcp/index.md)):
+   ```bash
+   curl -fsS "$ESHU_SERVICE_URL/healthz"
+   curl -fsS -H "Authorization: Bearer $ESHU_API_KEY" "$ESHU_SERVICE_URL/readyz"
+   curl -fsS -H "Authorization: Bearer $ESHU_API_KEY" "$ESHU_SERVICE_URL/admin/status"
+   curl -fsS -H "Authorization: Bearer $ESHU_API_KEY" "$ESHU_SERVICE_URL/api/v0/index-status"
+   ```
+3. **Render Helm before cluster changes:** Run `helm template eshu "$ESHU_DEPLOY_CHECKOUT/helm/eshu" --namespace eshu -f values.eshu.yaml` and `"$ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-helm-rollout-proof.sh" --out-dir .proof/helm-install --namespace eshu --release eshu --values values.eshu.yaml`.
+4. **Install/upgrade Kubernetes and verify rollout:** Run `helm upgrade --install eshu "$ESHU_DEPLOY_CHECKOUT/helm/eshu" --namespace eshu -f values.eshu.yaml`, confirm rollouts (`deployment/eshu-api`, `deployment/eshu-mcp-server`, `statefulset/eshu`, `deployment/eshu-resolution-engine`), and repeat the API/MCP completeness proof before onboarding teams.
+5. **Promote GitOps deliberately:** Review rendered Argo CD overlays, ensure Postgres and Neo4j come up before Eshu workloads, and keep secrets in the platform secret manager.
 
-Start with rendered configuration, then run remote proof only from a private
-operator environment:
+## Team Onboarding (`eshu hosted-onboard`)
 
-```bash
-docker compose --env-file "${ESHU_DEPLOY_CHECKOUT}/.env.remote-e2e.example" \
-  -f "${ESHU_DEPLOY_CHECKOUT}/compose/docker-compose.remote-e2e.yaml" config
-
-scripts/test-remote-e2e-hosted-compose-render.sh
-scripts/test-verify-hosted-governance-remote-compose-proof.sh
-scripts/verify-hosted-governance-remote-compose-proof.sh
-```
-
-For a real remote proof, keep the private env file, source selectors, provider
-targets, and credential values outside the repository. Capture only aggregate
-evidence:
-
-- Compose project name and Eshu commit;
-- enabled service/profile list;
-- API and MCP health;
-- workflow terminal state by source family;
-- work-item counts, retry rows, failed rows, and dead letters;
-- fact source counts by source family;
-- queue-zero after reducer projection;
-- NornicDB or Neo4j backend and graph schema/bootstrap state;
-- pprof/log availability when scanner-worker or full-corpus work is in scope.
-
-If the remote stack fails, classify the failure before changing settings:
-render error, missing private env value, provider auth denial, stale image,
-backend health, schema/index state, queue retry, graph-write timeout, or query
-shape.
-
-After the remote stack is running from the private operator environment, add the
-live hosted governance proof:
+`eshu hosted-onboard` replaces hand-editing Helm `repoSync` rules by validating a narrow repository scope, running staged `hosted-setup` checks (`/healthz`, `/readyz`, index readiness, MCP tools, bounded query), and emitting a share-safe redacted artifact (exits non-zero unless the bounded first-answer query succeeds):
 
 ```bash
-scripts/verify-hosted-governance-remote-compose-proof.sh --runtime
+export ESHU_SERVICE_URL=https://eshu.example.com
+export ESHU_API_KEY=...   # read from env, never printed into the artifact
+
+eshu hosted-onboard --team payments \
+  --repo acme/payments-api --repo acme/payments-worker \
+  --platform claude --out onboarding-payments.md
+# Or narrow prefix: --repo-pattern '^acme/payments-'  (JSON: --format json)
+# Broad globs ('acme/*', '*', '.*', or empty rules) fail closed unless --confirm-broad is passed.
 ```
 
-The default verifier proves local governance and remote render shape. The
-`--runtime` mode additionally runs the remote runtime-state gate and is the
-promotion evidence before Helm, Kubernetes, GitOps, or EKS rollout.
+- **Artifact contents:** Redacted API and MCP (`<base>/mcp/message`) URLs, token **source name** (`ESHU_API_KEY` — never the value), narrow/broad/confirmed scope classification, index/queue state (`ready`, `building`, `stale`, `empty`), observed repositories, catalog-backed starter playbooks (`service_story_citation@1.0.0`, `repository_code_topic_investigation@1.0.0`, `documentation_truth_citation@1.0.0`), and next steps for any failing stage.
+- **Authorization boundary:** A single shared bearer token is **not** tenant isolation (every holder reads every indexed repo). Mount `ESHU_SCOPED_TOKENS_FILE` (token hashes mapped to tenant/workspace/repo/source grants; fails closed if malformed) for per-team isolation. Always declare the active auth posture in onboarding artifacts ([Hosted Governance Posture](hosted-governance.md), [User Management Runbook](first-run-setup-and-sso.md#current-boundary-and-public-safe-rules)).
 
-### 2. Prove API And MCP Usability
+## Steady-State Checklist and Incident Signal Order
 
-Run health checks and one bounded read through the API and MCP surfaces before
-promoting to Kubernetes:
+Daily / post-upgrade checks: runtime `/healthz`, `/readyz`, `/admin/status`, `/metrics`; `/api/v0/index-status` completeness; queue depth/oldest age/retries/dead letters; Neo4j reachability and schema state; Postgres backups, restore proof (`scripts/verify-hosted-backup-restore-proof.sh`), and connection budgets; narrow repo sync rules; governance posture; MCP client end-to-end check; dashboards filtered by `service_name` and `service_namespace`.
 
-```bash
-curl -fsS "$ESHU_SERVICE_URL/healthz"
-curl -fsS -H "Authorization: Bearer $ESHU_API_KEY" "$ESHU_SERVICE_URL/readyz"
-curl -fsS -H "Authorization: Bearer $ESHU_API_KEY" "$ESHU_SERVICE_URL/admin/status"
-curl -fsS -H "Authorization: Bearer $ESHU_API_KEY" "$ESHU_SERVICE_URL/api/v0/index-status"
-```
+Incident triage order (never restart broadly, widen scope, lower workers, or switch graph backends before classifying failure):
+1. Process health & dependency readiness (`/healthz`, `/readyz`)
+2. `/admin/status` on the owning runtime
+3. Queue depth, oldest age, retries, failures, dead letters
+4. `/api/v0/index-status`, repo coverage, or MCP readback
+5. Metrics (`service_name`/`service_namespace`) to locate service, phase, and backlog
+6. Structured logs (`scope_id`, `generation_id`, `work_item_id`, `domain`, `failure_class`)
+7. Traces or private `pprof` only once service and stage are pinned
 
-For MCP, point clients at the MCP runtime, not the API runtime. Use
-[Connect MCP](../mcp/index.md) for client-specific setup and keep bearer token
-values out of committed files and issue text.
+Upgrade/rollback note: rollback is not a database restore; if only the graph volume is lost, recreate the graph volume, reapply schema, and rebuild from Postgres facts ([Rebuild the Graph from Facts](graph-rebuild-from-facts.md)).
 
-Accept the proof only when:
+## Hosted Ops Alert Pack
 
-- `/healthz` or `/readyz` proves the process and dependencies;
-- `/admin/status` shows no unexpected retry, failure, or dead-letter backlog;
-- `/api/v0/index-status` or repository coverage proves completeness for the
-  intended question;
-- the bounded read returns a truthful empty, partial, or useful response with
-  the expected freshness state.
+Assets in `$ESHU_DEPLOY_CHECKOUT`: `grafana/dashboards/eshu-hosted-operations.json`, `observability/hosted-operations-alerts.yaml`, `observability/hosted-operations-prometheus-rule.yaml`, and `scripts/{test-,}verify-hosted-ops-alert-pack.sh`. Every alert requires `severity`, `component`, `runbook_section`, and concrete `runbook` annotations using low-cardinality labels (`service_name`, `service_namespace`, `state`, `collector_kind`; never repos, paths, accounts, tokens, or work items).
 
-### 3. Render Helm Before Cluster Changes
+### Key Hosted Alerts
 
-Render the exact values intended for the cluster (deploy assets live in the eshu-deploy checkout, `$ESHU_DEPLOY_CHECKOUT`):
+| Alert | Severity | Condition and operator action |
+| --- | --- | --- |
+| `EshuHostedMetricsMissing`, queue dead letters/age, completeness drift, stalled claims, DB/graph/write latency, dependency health, schema bootstrap failure, MCP error rate | warning / critical | Follow incident signal order: restore telemetry first, then dependency/schema health, queue/claims, readback completeness, then pprof/traces. |
+| `EshuHostedStatusSummaryStale` | warning | `eshu_runtime_status_summary_stale == 1` for 5m (active only when `ESHU_STATUS_SUMMARY_READ_ENABLED=true`). Check reducer status-summary writer. |
+| `EshuHostedStatusSnapshotUnavailable` | critical | `eshu_runtime_status_snapshot_available == 0` for 5m (status snapshot failed or exceeded 2s scrape timeout; stale alert unreadable while active). |
+| `EshuAWSDriftConsecutiveCorrectingAudits` | critical | `eshu_dp_aws_drift_incremental_audits_total{outcome="correcting"}` increases in two consecutive 25h windows (~50h post-deploy minimum; magnitude in `..._corrections_total`). Inspect the delta filter/diff path, not the audit itself. |
+| `EshuHostedSourceConsultLatencyHigh` | warning | 5m p95 of `eshu_dp_reducer_admission_source_consult_duration_seconds_bucket` > `0.1` s (100 ms) for 10m by `service_name`, `source_system`, `collector_kind`, `le` (inert while `ESHU_SOURCE_BACKPRESSURE_*` is unset). Verify `fact_work_items_reducer_claimable_source_idx`, `ESHU_SOURCE_BACKPRESSURE_SIGNAL_CACHE_TTL`, and `eshu_dp_queue_source_depth`. |
+| Reopen breaker chronic parking *(recipe, not yet shipped in alert files)* | warning | `min_over_time((sum by (domain) (increase(eshu_dp_maintenance_reopen_parked_by_breaker_total[1h])) > bool 0)[3h:1h]) == 1` (`K=3`, `W=1h`). Inspect `deferred_backfill_catalog_fingerprint` churn, `deferred_backfill_completed_degraded`, and `eshu_dp_maintenance_reopen_owed_*` gauges; do not widen the breaker bound. |
 
-```bash
-helm template eshu "$ESHU_DEPLOY_CHECKOUT/helm/eshu" \
-  --namespace eshu \
-  -f values.eshu.yaml
-
-"$ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-helm-rollout-proof.sh" \
-  --out-dir .proof/helm-install \
-  --namespace eshu \
-  --release eshu \
-  --values values.eshu.yaml
-```
-
-Review workload names, images, environment variables, probes, ServiceMonitors,
-ingester PVCs, graph backend settings, API auth secret names, MCP exposure, and
-optional collector settings. Fix render errors before `helm upgrade --install`.
-
-### 4. Install Or Upgrade Kubernetes
-
-Follow [Helm Quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md) for a generic
-cluster or [Deploy To EKS](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/eks/index.md) for the EKS path. Install or
-upgrade only after Postgres, graph backend, secrets, workspace storage, and
-repository sync rules are ready.
-
-```bash
-helm upgrade --install eshu "$ESHU_DEPLOY_CHECKOUT/helm/eshu" \
-  --namespace eshu \
-  -f values.eshu.yaml
-```
-
-Then check rollout and completeness:
-
-```bash
-kubectl -n eshu rollout status deployment/eshu-api
-kubectl -n eshu rollout status deployment/eshu-mcp-server
-kubectl -n eshu rollout status statefulset/eshu
-kubectl -n eshu rollout status deployment/eshu-resolution-engine
-```
-
-Pod readiness is not enough. Repeat the API/MCP proof against the cluster
-endpoint before giving teams an onboarding artifact.
-
-### 5. Promote GitOps Deliberately
-
-If Argo CD owns the rollout, render and review overlays before sync. Keep
-secrets in the platform secret manager and keep environment-specific Helm
-overrides in overlays. Confirm the sync order keeps Postgres and the graph
-backend available before Eshu workloads that depend on them.
-
-Promotion evidence should include:
-
-- rendered Helm diff or reviewed overlay diff;
-- image tag and chart source;
-- Argo CD app sync status;
-- API, MCP, ingester, reducer, and optional collector rollout status;
-- the same API/MCP completeness proof used for direct Helm rollout.
-
-## Steady-State Operator Checklist
-
-Run this checklist daily during rollout hardening and after every upgrade:
-
-| Area | Check |
-| --- | --- |
-| Runtime health | API, MCP, ingester, reducer, workflow coordinator, and enabled collectors have healthy `/healthz`, `/readyz`, `/admin/status`, and metrics where mounted. |
-| Completeness | `/api/v0/index-status` reports expected freshness, queue state, and repository coverage for the teams using the service. |
-| Queue behavior | Queue depth, oldest age, retry counts, failures, and dead letters are stable or explained by current ingestion. |
-| Graph backend | Graph backend is reachable, schema/bootstrap state is current, and graph-write errors are absent from reducer status and logs. |
-| Postgres | Backups are recent, restore proof exists, and connection limits match runtime scale. The restore proof summary records backup age, restore duration, failure class, parity drift, queue terminal state, and API/MCP readback. |
-| Ingestion scope | Repository sync rules remain narrow enough for the intended teams; broad ingestion has an explicit operator decision. |
-| Governance | Shared-token limitations, hosted governance posture, semantic provider policy, extension policy, redaction, and retention caveats are visible before onboarding. |
-| MCP | MCP endpoint, token source, and first useful tool call are verified after every network or auth change. |
-| Telemetry | Dashboards use `service_name` and `service_namespace`; hosted ops alerts distinguish process health from dependency readiness, queue convergence, and answer completeness. |
-
-## Signal Order During Incidents
-
-Use the same order every time:
-
-1. Check process health and dependency readiness.
-2. Check `/admin/status` on the runtime that owns the failing stage.
-3. Check queue depth, oldest age, retry rows, failed rows, and dead letters.
-4. Check API index status, repository coverage, or MCP readback for the user
-   question.
-5. Use metrics to locate the service, phase, and backlog that changed.
-6. Use logs for scope, generation, work item, domain, and failure class.
-7. Use traces or pprof only after the failing service and stage are known.
-
-Do not restart broadly, widen repository scope, lower worker counts, or switch
-graph backends until the failure class is known.
-
-## Upgrade, Rollback, And Restore
-
-Before an upgrade, pin the image tag, render Helm, review workload and
-environment changes, verify recent Postgres backups, and capture current queue
-and completeness state. Then follow
-[Upgrade And Rollback](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/upgrades-rollbacks.md).
-
-Rollback is not a database restore. If a new image writes durable Postgres state
-that the old image cannot read, use the platform restore plan. If only the graph
-volume is lost, preserve evidence when needed, recreate the graph volume, run
-schema bootstrap, and rebuild projection from Postgres facts or source systems.
-For hosted proof, run
-`scripts/verify-hosted-backup-restore-proof.sh` against an operator-local
-aggregate JSON packet and publish only its sanitized JSON or Markdown summary.
+Verify alert/dashboard changes with `"$ESHU_DEPLOY_CHECKOUT/scripts/test-verify-hosted-ops-alert-pack.sh"`, `"$ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-ops-alert-pack.sh"`, and `helm lint "$ESHU_DEPLOY_CHECKOUT/helm/eshu"`.
 
 ## Public Artifact Rules
 
-Public docs, issues, PRs, onboarding artifacts, logs, metrics, and status
-payloads must not contain:
+Never include raw tokens, provider keys, cloud credentials, private keys, signed URLs, private hostnames/domains/paths, raw prompts/provider payloads, or private env files in public docs, issues, PRs, onboarding artifacts, logs, metrics, or status payloads.
 
-- raw API tokens, provider keys, cloud credentials, private keys, or signed URLs;
-- private hostnames, tenant domains, repository paths, local paths, or source
-  payloads;
-- raw prompts, provider responses, excerpts, or failure payloads;
-- private env-file contents, credential handles when policy forbids them, or
-  token-bearing endpoint URLs.
+## Related Docs
 
-Use aggregate counts, safe scope classes, low-cardinality reason codes, policy
-revision hashes, and public follow-up issue numbers in shared evidence.
+- [Service Runtimes](../deployment/service-runtimes.md)
+- [Health Checks and Telemetry](health-checks.md)
+- [Hosted Governance Posture](hosted-governance.md)
+- [Tuning and Sizing Playbook](health-checks.md#default-footprint-and-sizing)
+- [Helm Quickstart](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-quickstart.md)
+- [Upgrade and Rollback](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/upgrades-rollbacks.md)

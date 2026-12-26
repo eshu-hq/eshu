@@ -118,7 +118,7 @@ worker stops renewing its lease.
 
 Joining facts from different sources into one relationship. For example,
 linking a Kubernetes deployment, the image it runs, and the repository that
-builds that image. See [Cross-source correlations](concepts/flows/correlations.md).
+builds that image. See [Cross-source correlations](concepts/flows/pipeline.md#cross-source-correlations).
 
 ### Dead letter
 
@@ -167,7 +167,7 @@ packages per service. It is derived from facts and can always be rebuilt.
 The worker that claims queued work, loads the facts it needs, decides what
 is true, and writes the canonical graph and read models. Some pages call it
 the resolution engine. It owns retry, replay, and repair, so a re-run follows
-the same rules as the first run. See [Reducer queues](concepts/flows/reducer-queues.md).
+the same rules as the first run. See [Reducer queues](concepts/flows/pipeline.md#reducer-queues).
 
 ### Replay
 
@@ -245,7 +245,7 @@ is deferred for future local-mode work.
 The relational database that holds everything Eshu observed: facts, work
 queues, status, content, and read models. It is Eshu's authoritative store; the
 graph can always be rebuilt from it. See
-[Backup and restore](operate/backup-and-restore.md).
+[Backup and restore](operate/graph-rebuild-from-facts.md#what-to-back-up-and-restore-order).
 
 ### Profile
 

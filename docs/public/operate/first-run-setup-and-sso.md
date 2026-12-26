@@ -1,258 +1,195 @@
 <!-- docs-catalog
 title: First-Run Setup, Setup Seal, And Branded SSO
-description: Operator reference for the 4-step setup wizard, the permanent setup seal and break-glass reopen, branded SSO login on the default tenant, SSO super-user roles, and declarative provider reconciliation.
+description: Operator reference for the 4-step setup wizard, the permanent setup seal and break-glass reopen, user management, branded SSO and GitOps providers, tokens, RBAC, SAML advisory notes, and hosted security posture.
 type: operate
 audience: operator
 entrypoint: false
 landing: false
 -->
 
-# First-run setup, setup seal, and branded SSO
+# First-Run Setup, User Management, Branded SSO, and Hosted Security Posture
 
-This page explains how an Eshu deployment goes from an empty database to a
-signed-in super-user, how that first-run path is sealed afterward, and how SSO
-providers appear on the login page. It complements the
-[User Management Runbook](user-management-runbook.md), which covers identity
-modes, tokens, sessions, and audit, and the step-by-step
-[Console First Five Minutes](../getting-started/console-first-five-minutes.md)
-walkthrough.
+Use this runbook when preparing or operating Eshu fresh-deployment bootstrap, user management, identity federation (Local, OIDC, SAML, GitHub, optional brokers), dashboard sessions, API/MCP tokens, roles and grants, SAML verifier hardening, hosted security posture, and auth audit/revocation proof. Complements [Console First Five Minutes](../getting-started/console-first-five-minutes.md) and [MCP Client Authentication](mcp-client-auth.md).
 
-Hostnames, organization names, and ids here are placeholders such as
-`eshu.example.com`, `idp.example.com`, and `example-org`. Keep real secrets,
-recovery codes, and setup tokens out of tickets, logs, and proof summaries.
+## Current Boundary and Public-Safe Rules
 
-## The 4-step setup wizard
+The implementation is intentionally staged. Do not describe unshipped lanes as enforcing until their runtime slices land.
 
-On a fresh deployment `GET /api/v0/auth/setup-state` returns
-`needs_setup: true`, and the Console shows a four-step wizard instead of a login
-form.
-
-| Step | Title | What you do |
-| --- | --- | --- |
-| 1 | Claim | Prove you own the deployment with the generated one-time bootstrap credential or with a pre-shared setup token. |
-| 2 | Super-user | Choose the super-user username (editable, not fixed) and a password of at least 12 characters. |
-| 3 | Secure | Entering this step generates 10 one-time recovery codes and shows them once (**Copy all** or **Download .txt**); the owner session is issued with `defer_seal: true`. You can also scan a TOTP QR code with an authenticator app and enter a code to activate it, but that part is optional. A confirmation checkbox enables **Continue**. |
-| 4 | Sign-in | Pick **Local users only**, **Connect GitHub OAuth**, or **Connect Okta**, then click **Finish setup**, which calls `POST /api/v0/auth/setup/complete`. |
-
-The setup-state response also reports `claim_mode`, which tells the Console
-which Step 1 form to show:
-
-| `claim_mode` | Meaning |
+| Surface | Current operator posture |
 | --- | --- |
-| `generated_credential` | Claim with the one-time username and password from the startup log banner or `eshu admin initial-credential`. |
-| `setup_token` | A setup token is configured; claim with it. |
-| `sealed` | Setup is permanently complete; see [the seal](#the-permanent-setup-seal). |
+| Shared API/MCP bearer token | Available for local development, bootstrap, and compatibility; not a tenant boundary. Move teams to scoped or identity-backed tokens before claiming isolation ([MCP Client Auth](mcp-client-auth.md#shared-key-warning)). |
+| Generated personal/service-principal tokens | API and MCP resolve hash-only `identity_token_metadata` rows via active subjects, role assignments, and repo/source-scope targets. All-scope admins create, revoke, and rotate tokens via the local identity admin API; raw bearer values return once, only SHA-256 hashes persist, and lookups update last-used metadata. |
+| MCP client onboarding | `eshu mcp setup` is posture-aware: it detects per-user token vs. SSO and prints the matching client snippet, never a raw secret. |
+| Scoped API/MCP tokens | `ESHU_SCOPED_TOKENS_FILE` maps bearer-token SHA-256 hashes to tenant, workspace, repository, and source-scope grants (hash-only, optional, checked after generated identity tokens). |
+| Browser sessions | `POST /api/v0/auth/browser-session` exchanges an explicit API credential for `__Host-eshu_session`; unsafe cookie-authenticated requests require `X-Eshu-CSRF`. |
+| Identity schema | Additive tables model users, provider configs, MFA handles, memberships, roles, grants, sessions, service principals, and token metadata using opaque IDs, hashes, and credential handles. |
+| Roles, grants, and audit | The v1 authorization catalog defines roles, permission families, data classes, and bootstrap-owner posture; hosted governance audit stores validation-safe fields and exposes aggregate status plus an auth-audit/revocation proof gate. |
 
-Step 3 generates the recovery codes and consumes the bootstrap credential, but
-it does not seal setup. Steps 1 to 3 then return `409 Conflict`, while
-`setup-state` keeps reporting `needs_setup: true` until Step 4 completes. Once
-Step 4 seals setup (`setup_completed_at` is recorded), those routes return
-`410 Gone`. If you reload the Console after
-Step 3 while still signed in as the new super-user, it resumes at Step 4.
+**Public-safe boundary:** Never put raw API tokens, session cookies, CSRF secrets, recovery codes, provider keys, client secrets, private keys, signed URLs, cloud credentials, private hostnames/tenant/workspace/repo names, local paths, raw OIDC tokens/claims/JWKS, SAML assertions/attributes, provider responses, prompts, personal identifiers, raw emails, or external subjects in docs, issues, PRs, committed values, onboarding artifacts, logs, metrics, status payloads, or proof summaries. Use placeholders (`https://eshu.example.com`, `https://idp.example.com`, `<issuer-url>`, `<client-id>`, `<metadata-url>`, `sha256:<digest>`), aggregate counts, reason codes, event families, role/grant/data-class names, and pass/fail outcomes.
 
-### Claim with a setup token
+## 4-Step Setup Wizard, Local Identity, and Permanent Seal
 
-Orchestrators that cannot hand an operator a log banner (Helm, ECS, Nomad) can
-pre-share a token instead. Set it in the environment of the API container; the
-variable must actually reach that process, so a Docker Compose stack needs it
-added to the `eshu` service's `environment:` block (the stock Compose files
-do not forward it):
+Treat Eshu local identity as a real Eshu-owned identity provider, not a demo fallback. On a fresh database, `GET /api/v0/auth/setup-state` returns `needs_setup: true` and `claim_mode` (`generated_credential`, `setup_token`, or `sealed`):
 
-```bash
-export ESHU_SETUP_TOKEN="<32-or-more-character-random-string>"
-# or, for a secrets manager mount:
-export ESHU_SETUP_TOKEN_FILE=/run/secrets/eshu_setup_token
-```
+1. **Claim:** Use the one-time bootstrap credential (from the startup banner or `eshu admin initial-credential`), or a pre-shared `ESHU_SETUP_TOKEN` / `ESHU_SETUP_TOKEN_FILE` (>= 32 trimmed chars; file wins; fails closed if short/empty; must be forwarded into the API container). `ESHU_AUTH_BOOTSTRAP_MODE` controls seeding: default `generated` needs `ESHU_AUTH_SECRET_ENC_KEY`; `sso-only` and `disabled` skip local admin seeding; or seed via `ESHU_ADMIN_USERNAME`/`ESHU_ADMIN_PASSWORD`.
+2. **Super-user:** Editable username + >= 12-char password.
+3. **Secure:** Generates 10 one-time recovery codes (consumes bootstrap credential; steps 1–3 now return `409` while `needs_setup` stays `true`; enroll TOTP).
+4. **Sign-in:** Choose Local users, GitHub OAuth, or Okta, then `POST /api/v0/auth/setup/complete` (owner session required).
 
-- The token must be at least 32 characters after trimming. Empty,
-  whitespace-only, short, or unreadable values fail closed.
-- `ESHU_SETUP_TOKEN_FILE` takes precedence when both are set.
-- The token is compared in constant time and works only while the first-run
-  steps are open. It has no effect once Step 3 consumes the bootstrap credential
-  or setup is sealed.
-- With a token configured, `claim_mode` is `setup_token` and Step 1 asks for
-  **Setup token** instead of the one-time credential.
+Step 4 stamps `setup_completed_at` — a **permanent seal**: `setup-state` reports `needs_setup: false` / `claim_mode: sealed`, and `/api/v0/auth/setup/{claim,admin,mfa,complete}` return `410 Gone`. `eshu admin reset-initial-credential --username <name>` rotates the password and recovery-code factor for `/login` without unsealing or clearing a TOTP factor.
 
-The variables are listed in the
-[environment variable reference](../reference/env-registry/api-and-auth.md).
+**Local identity rules:** Require MFA for admin accounts before activating protected tenants; keep non-admin MFA policy explicit; store credential hashes, MFA handles, and recovery-code hashes only; keep broad self-signup disabled for protected tenants; keep break-glass disabled by default, time-boxed, and audited.
 
-## The permanent setup seal
+### Break-Glass: Reopen Setup
 
-Completing Step 4 stamps `setup_completed_at` on the bootstrap credential row.
-That stamp is a permanent seal:
-
-- `GET /api/v0/auth/setup-state` reports `needs_setup: false` and
-  `claim_mode: sealed`.
-- The setup routes (`/api/v0/auth/setup/claim`, `/admin`, and `/mfa`) return
-  `410 Gone`, with or without a setup token.
-- `eshu admin reset-initial-credential --username <name>` rotates the
-  break-glass password and recovery code, but it does not clear
-  `setup_completed_at`. After a reset, setup-state still says
-  `needs_setup: false` and the routes still return 410. Use the printed
-  credential to sign in at `/login`, not to re-run the wizard.
-- `POST /api/v0/auth/setup/complete` needs an owner (all-scope) session. It
-  returns 401 or 403 for other callers, 409 on a concurrent completion race, and
-  410 once sealed.
-
-The pre-auth endpoints `GET /api/v0/auth/setup-state` and
-`GET /api/v0/auth/providers` return only an allowlisted set of fields.
-
-### Break-glass: reopen setup
-
-Reopening setup is a deliberate, audited recovery step. It needs an environment
-guard and an explicit flag, and the CLI reads the guard from its own process
-environment:
+Reopening a sealed setup wizard is break-glass and audited as `setup_reopened` or `setup_reopen_denied`:
 
 ```bash
 ESHU_AUTH_SETUP_REOPEN=true eshu admin reopen-setup --confirm
+# If no setup token is set, follow with reset-initial-credential and finish in /setup (do NOT sign in at /login first).
+# Unset ESHU_AUTH_SETUP_REOPEN immediately afterward.
 ```
 
-- Without `ESHU_AUTH_SETUP_REOPEN=true`, or without `--confirm`, the command
-  refuses. When `ESHU_POSTGRES_DSN` is set, a refusal records a
-  `setup_reopen_denied` governance audit event.
-- With both, it clears `setup_completed_at` and records a `setup_reopened`
-  audit event.
-- If no setup token is configured, run
-  `eshu admin reset-initial-credential --username <current-username>` next to
-  issue a fresh bootstrap credential, then finish in the `/setup` wizard. Do not
-  sign in at `/login` with that credential first: `/login` consumes and
-  re-seals it.
-- Unset `ESHU_AUTH_SETUP_REOPEN` afterward. It guards one operation and is not
-  a standing setting.
+- **Bootstrap proof:** First-owner created once, admin MFA enforced, bootstrap owner received admin + sensitive-data grants, setup state sealed, zero raw credentials/recovery codes/sessions exported.
+- **Break-glass proof:** Disabled by default, time-boxed and operator-authorized, audited with event family/actor class/scope class/decision/reason code/correlation id/timestamp, revocation restores normal access, zero raw identity/token/assertion/provider payloads in public artifacts.
 
-## Branded SSO login on `/`
+## Branded SSO, DB-Only SAML, and GitOps Providers
 
-Visitors no longer need `?tenant_id=...` to see SSO buttons. The login page on
-`/` calls `GET /api/v0/auth/providers` for the default tenant, set by
-`ESHU_DEFAULT_TENANT_ID` (default `default`). An explicit `tenant_id` still
-scopes the request for multi-tenant deployments.
+- **Branded login on `/`:** Calls `GET /api/v0/auth/providers` for `ESHU_DEFAULT_TENANT_ID` (default `default`; explicit `tenant_id` supported), returning allowlisted fields (`provider_config_id`, `display_label` <= 64 chars without `<`/`>`/control chars, `provider_kind`, `icon_hint`: `oidc`/`saml`/`github`/`okta`; never secrets, URLs, or org names). With `require_sso`, local login hides on `/` (`local_login_offered: false`); break-glass stays at `/?local=1`.
+- **DB-only SAML & GitHub:** Set `ESHU_AUTH_SAML_ENABLED=true` + `ESHU_AUTH_SECRET_ENC_KEY` to run DB-backed SAML without static SAML JSON (`false` disables SAML even with static JSON). GitHub requires `ESHU_AUTH_GITHUB_ENABLED=true`.
+- **SSO super-user through DB-backed role mappings:** Mapping a GitHub team or OIDC group to built-in `owner` grants `AllScopes: true` (Admin nav + 200 admin APIs); non-owner roles like `developer` receive `403` on admin routes. Unmatched groups get no admin rights.
+- **Live browser verification:** Run `npm run console:e2e:auth` (`scripts/run-auth-e2e.sh`).
 
-Each provider in the response carries `provider_config_id`, `display_label`,
-`provider_kind`, and `icon_hint` (`oidc`, `saml`, `github`, or `okta`). The
-Console renders one button per provider, such as **Continue with GitHub** or
-**Continue with Okta**, with the matching brand icon.
+### Declarative Provider Provisioning (GitOps)
 
-Set branding per provider in **Admin -> Identity & Access -> Providers**
-(**Display label** and **Brand preset**) or in the declarative file:
+Set `ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE` to a JSON or YAML file so both API binaries reconcile active DB-backed providers at startup (after catalog and bootstrap admin seeding). Secrets are never inline; entries name `*_file` paths sealed under `ESHU_AUTH_SECRET_ENC_KEY`:
 
-| Field | Rule |
-| --- | --- |
-| `display_label` | At most 64 characters, no angle brackets or control characters. |
-| `brand_preset` | `github` (GitHub providers only), `okta` (OIDC or SAML), `oidc` (OIDC only), `saml` (SAML only). |
+```yaml
+providers:
+  - provider_config_id: pc_okta_oidc
+    provider_kind: oidc
+    display_label: Okta
+    brand_preset: okta
+    issuer: https://idp.example.com/oauth2/default
+    client_id: <client-id>
+    client_secret_file: /run/secrets/okta_client_secret
+    group_claim: groups
+    group_role_mappings:
+      - external_group: Eshu Admins
+        role_id: owner
+```
 
-An OIDC or SAML provider with no branding uses the generic label
-`Single sign-on (OIDC)` or `Single sign-on (SAML)`. The pre-auth response never
-includes secrets, metadata URLs, IdP hostnames, or organization names.
+Supported kinds: `github` (`allowed_orgs` + `org/team` mapping handles inside `allowed_orgs`), `oidc` (including Okta OIDC), and `saml` (`entity_id`, `metadata_url` or `metadata_xml_file`, `service_provider_entity_id`, `service_provider_acs_url`, `sp_private_key_file`, `sp_certificate_file`). `group_role_mappings` applies to `github`/`oidc` only (SAML resolves via external subjects/memberships; SAML mappings fail startup). `tenant_id`/`workspace_id` default to `default` (align `ESHU_DEFAULT_TENANT_ID`).
 
-When a tenant enables `require_sso`, the local username/password form is hidden
-on `/` (`local_login_offered: false`) and the branded buttons stay. Break-glass
-local sign-in remains reachable at `/?local=1`.
+`enabled: false` is the incident kill switch: at next boot an active row moves to draft, sign-in stops, and one `declarative_provider_disabled` audit event is written while stored revision, sealed secret, and mappings stay in place (missing/inactive rows are silent no-ops). Disable entries need only `provider_config_id` and `provider_kind` (no secret files or encryption key) and run before enabled entries are validated so a broken sibling cannot block the kill switch. Set `enabled: true` (or omit) to re-enable the revision and re-apply branding/mappings.
 
-### DB-only SAML
+Operator rules:
+1. Unchanged restarts write nothing (preserving mapping timestamps and expirations); field/secret changes activate a new revision while branding-only changes do not. Fresh DBs in `sso-only`/`disabled` modes seed tenant and roles first.
+2. For declared providers the file is authoritative for group mappings (removed mappings drop at next boot). Undeclared providers are untouched; removing a provider from the file does not delete it (use `enabled: false` or Admin UI).
+3. Unset file — or nothing enabled and nothing active to disable — is a no-op leaving local-user mode intact.
+4. Startup fails closed on unreadable file/secret, missing `ESHU_AUTH_SECRET_ENC_KEY` with enabled providers, inactive target role, unknown fields, or conflicting provider kind/identity (errors name the field/role, never secret contents).
+5. Boot-time enable runs no live IdP network probe; prove connectivity with a real sign-in after deploy.
 
-Static SAML provider JSON is not required. To run SAML from admin-registered,
-DB-backed provider configs alone, set:
+## Generic OIDC, SAML SSO, Okta Proofs, and Optional Brokers
+
+### Generic OIDC
+
+Uses backend Authorization Code flow validating issuer metadata, redirect URI, state, nonce, signature, audience, expiry, and mapped claims (IdP groups map to Eshu roles; Eshu grants remain authorization truth). Safe record fields: `provider_kind: external_oidc`, `issuer: <issuer-url>`, `client_id: <client-id>`, `client_secret_source: kubernetes_secret`, `redirect_uri: https://eshu.example.com/auth/oidc/callback`, `scopes: [openid, profile, email]`, `group_claim: groups`, `role_mapping_revision: sha256:<digest>`.
+
+Operator checks: (1) issuer discovery + JWKS reachable over intended egress, (2) exact redirect URI match, (3) state + nonce validation enabled, (4) group claims map to built-in Eshu roles (not raw route permissions), (5) revoking/removing a group refreshes within the security-reviewed bounded window.
+
+### SAML SSO
+
+Eshu acts as SP validating IdP metadata, issuer, audience, assertion signatures, certificate state, ACS URL, NameID, timestamps, replay protection, and mapped group attributes. Metadata/certificate refresh failure fails closed for new logins. Safe record fields: `provider_kind: external_saml`, `idp_metadata_source: secret_or_private_url`, `sp_entity_id: https://eshu.example.com/auth/saml/metadata`, `acs_url: https://eshu.example.com/auth/saml/acs`, `name_id_policy: persistent`, `group_attribute: groups`, `role_mapping_revision: sha256:<digest>`.
+
+Operator checks: (1) SP entity ID and ACS URL match IdP app, (2) metadata and signing certs come from a private operator source, (3) signed assertions and replay protection enabled, (4) NameID and group attributes map to stable opaque links and Eshu roles, (5) rotating/expiring metadata fails closed for new logins while existing sessions follow revocation policy.
+
+### Okta Live Proof Flows and Optional Brokers
+
+Use a dedicated Okta test org with separate OIDC web and SAML 2.0 app integrations (keep org URL, app IDs, secrets, metadata XML, certs, groups, and users private). Verify: (1) OIDC redirect sign-in, role mapping, group revocation within bounded refresh window; (2) SAML sign-in, role mapping, metadata/cert rotation fail-closed; (3) MCP unauthenticated `401` discovery challenge, `eshu mcp setup --hosted` auto-detecting SSO, and OAuth completion to a tool call ([Okta org](mcp-client-auth.md#deployment-walkthroughs)). Convert private manifests into public-safe aggregate summaries in repo-ignored `.proof-artifacts/`:
 
 ```bash
-export ESHU_AUTH_SAML_ENABLED=true
+mkdir -p .proof-artifacts
+scripts/verify-okta-oidc-live-proof.sh \
+  --input .proof-artifacts/okta-oidc-proof.json \
+  --output-json .proof-artifacts/okta-oidc-proof.summary.json \
+  --output-markdown .proof-artifacts/okta-oidc-proof.summary.md
+scripts/verify-okta-saml-live-proof.sh \
+  --input .proof-artifacts/okta-saml-proof.json \
+  --output-json .proof-artifacts/okta-saml-proof.summary.json \
+  --output-markdown .proof-artifacts/okta-saml-proof.summary.md
 ```
 
-DB-backed providers also need `ESHU_AUTH_SECRET_ENC_KEY` so sealed secrets can
-be resolved. `ESHU_AUTH_SAML_ENABLED=false` disables SAML even when static SAML
-JSON is present. GitHub providers separately need `ESHU_AUTH_GITHUB_ENABLED=true`
-to mount the GitHub OAuth route.
+**Optional IdP brokers (Cognito, Auth0, etc.):** Optional, not required infrastructure. Eshu still owns tenant membership, active workspace context, roles, grants, token lifecycle, sessions, audit, and revocation. Record token/assertion protocol (OIDC vs SAML), stable subject/NameID class, group/role attribute class, credential-source class, callback/ACS/metadata path shape, and revocation/refresh window without exposing broker tenant URLs, upstream IdP names, or raw assertions/claims.
 
-## SSO super-user through DB-backed role mappings
+## Tokens, Sessions, Roles, and Grants
 
-Eshu seeds these built-in roles: `owner`, `tenant_admin`, `developer`,
-`operator`, `auditor`, `security_analyst`, and `sensitive_data_reader`. A DB-backed mapping from a GitHub
-team (`example-org/platform-team`) or an OIDC group (`Eshu Admins`) to the
-`owner` role gives the signed-in session `AllScopes: true`. That user sees the
-**Admin** navigation, and the admin APIs return 200. A mapping to a non-owner
-role such as `developer` grants no admin access: that role's catalog grants are
-`ask.search.run`, `docs.semantic.read`, `repository.content.read`, and
-`service.runtime.read`, so admin routes show access denied and the admin API
-returns 403.
-
-Treat an `owner` mapping as a super-user grant. Scope the IdP group tightly and
-review its membership like any other privileged group. Only a matching mapping
-grants a role; an IdP login with no matching group gets no admin rights.
-
-## Declarative provider file and local fallback
-
-For GitOps, set `ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE` to a JSON or YAML
-document. Both API binaries reconcile it into active DB-backed provider configs
-at startup, so branded buttons and `owner` mappings exist on a fresh cluster
-without anyone opening the Admin UI. Supported kinds, field names, and the full
-operator rules are in
-[Declarative provider provisioning](user-management-runbook.md#declarative-provider-provisioning-gitops).
-
-A two-provider example:
+- **Credentials separation:** CLI, MCP, and automation use explicit API tokens (`eshu mcp setup` detects per-user token vs SSO; users mint personal tokens at `/profile` -> API tokens). Browser sessions use server-managed cookies (`__Host-eshu_session`) + `X-Eshu-CSRF`. Personal tokens cannot exceed the issuing user's effective grants; service-principal tokens are independent automation subjects with owners, grants, expiry, rotation, status, and last-used metadata.
+- **Generated token lifecycle routes (all-scopes admin auth; emit `token_lifecycle` audit; never accept existing bearer values, return hashes, or expose display labels after creation; shared-operator callers without tenant/workspace context must pass `tenant_id` and `workspace_id` in the body):**
+  - `POST /api/v0/auth/local/api-tokens` — creates personal/service-principal token for an active subject (returns `api_token` once; stores SHA-256 hash).
+  - `POST /api/v0/auth/local/api-tokens/{token_id}/revoke` — immediately revokes active generated token in caller's tenant/workspace.
+  - `POST /api/v0/auth/local/api-tokens/{token_id}/rotate` — atomically creates replacement hash and revokes prior token.
+- **Scoped tokens (`ESHU_SCOPED_TOKENS_FILE`):** Hash-only registry for bootstrap, migration, and bounded team read access:
 
 ```json
 {
-  "providers": [
-    {
-      "provider_config_id": "pc_declared_github",
-      "provider_kind": "github",
-      "display_label": "GitHub",
-      "brand_preset": "github",
-      "allowed_orgs": ["example-org"],
-      "client_id": "Iv1.example",
-      "client_secret_file": "/run/secrets/github_client_secret",
-      "group_role_mappings": [
-        { "external_group": "example-org/platform-team", "role_id": "owner" }
-      ]
-    },
-    {
-      "provider_config_id": "pc_declared_okta",
-      "provider_kind": "oidc",
-      "display_label": "Okta",
-      "brand_preset": "okta",
-      "issuer": "https://idp.example.com/oauth2/default",
-      "client_id": "<client-id>",
-      "client_secret_file": "/run/secrets/okta_client_secret",
-      "group_claim": "groups",
-      "group_role_mappings": [
-        { "external_group": "Eshu Admins", "role_id": "owner" }
-      ]
-    }
-  ]
+  "version": 1,
+  "tokens": [{
+    "token_sha256": "<lowercase hex sha256>", "tenant_id": "<tenant-id>", "workspace_id": "<workspace-id>",
+    "subject_class": "team_token", "subject_id_hash": "sha256:<digest>", "policy_revision_hash": "sha256:<digest>",
+    "all_scopes": false, "allowed_scope_ids": ["<source-scope-id>"], "allowed_repository_ids": ["<repository-id>"]
+  }]
 }
 ```
 
-Secrets are only `*_file` references. Inline secrets, unknown fields, and
-mappings to a role that is not active in the tenant fail startup closed.
+- **Roles, grants, and data classes ([Authorization Catalog](../reference/capability-catalog.md#authorization-catalog)):** External IdP groups assign Eshu roles, never direct route permissions, and sensitive-data visibility stays separate from tenant administration. Minimum checks: (1) each IdP group maps to a built-in role or approved mapping, (2) `tenant_admin` does not imply sensitive-data reads, (3) bootstrap owner starts with admin + sensitive-data grants (delegable/removable) and DB-backed IdP `owner` mappings grant `AllScopes`, (4) every workflow API route and MCP tool maps to a permission family before exposing to scoped users, and (5) Ask, search, citations, and narration filter unauthorized evidence before retrieval, counts, truncation, citation building, or answer generation.
 
-To cut a provider off during an incident, set `enabled: false` on its entry and
-restart. An active provider moves to draft at that boot, which stops sign-in
-through it, and the change is recorded as a `declarative_provider_disabled`
-governance audit event. The entry needs only `provider_config_id` and
-`provider_kind`, so you can also unmount its secret files in the same change.
-A repeat boot with the same file writes nothing. Setting `enabled: true` again
-re-enables the provider and re-applies its branding and mappings.
+## SAML Library Advisory (GO-2026-6909)
 
-Local-only fallback: if `ESHU_AUTH_PROVIDERS_DECLARATIVE_FILE` is unset, or the
-document has no enabled providers and nothing active to disable, reconciliation
-is a clean no-op. The deployment keeps running in local-user mode with the setup wizard, the
-super-user you created, and the invitation flow unchanged. No provider buttons
-appear on `/` until an admin adds one. Reconciliation writes only the declared
-provider configs and their group mappings, and it never touches providers the
-file does not declare.
+Affects deployments with SAML enabled on older builds linking `crewjam/saml v0.5.1`. Fixed in builds linking upstream `github.com/crewjam/saml v0.5.2` (eliminating nil-pointer panics on assertions omitting `Subject`/`SubjectConfirmationData`/`Conditions` and foreign-namespace `NameID` spoofing; unsigned requests never reached these paths).
 
-## Browser auth E2E gate
+- **Defense in depth:** Eshu recovers any SAML verifier panic (`401`, `assertion_invalid` audit event, stack log, and `eshu_dp_query_saml_verifier_panics_total`; see [SAML Verifier Panics](../reference/telemetry/index.md#saml-verifier-panic-signal)), and CI `govulncheck` re-checks any `go.mod` `replace` directive against upstream regression tests (`TestVerifySAMLResponseGO20266909`).
+- **Operator action:** Upgrade to the v0.5.2 build. Note v0.5.2 enforces stricter assertion validation (rejects missing `AudienceRestriction` in `Conditions` or missing bearer `SubjectConfirmation` with `401` / `assertion_invalid`), so verify IdP assertion shape before rollout and alert on non-zero panic counts or unexplained principal changes.
 
-`npm run console:e2e:auth` (driven by `scripts/run-auth-e2e.sh`) exercises these
-flows against a live stack: the wizard, the seal surviving
-`reset-initial-credential`, the refused and accepted `reopen-setup` paths,
-branded buttons on `/`, owner mappings giving a super-user session, declarative
-reconciliation or the local fallback, and allowlisted pre-auth responses. The
-setup-token and declarative-file proofs depend on how the stack was started;
-the header of `scripts/run-auth-e2e.sh` lists the optional switches.
+## Hosted Security Posture Gate
 
-## Related docs
+Run before exposing API/MCP endpoints, sharing onboarding artifacts, or enabling hosted collectors:
 
-- [User Management Runbook](user-management-runbook.md)
-- [MCP Client Authentication](mcp-client-auth.md)
-- [Dashboard browser sessions](../reference/http-api/dashboard-sessions.md)
+```bash
+scripts/test-verify-hosted-governance-proof.sh
+scripts/verify-hosted-governance-proof.sh
+"$ESHU_DEPLOY_CHECKOUT/scripts/test-verify-hosted-security-posture.sh"
+"$ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-security-posture.sh" -f values.eshu.yaml
+helm lint "$ESHU_DEPLOY_CHECKOUT/helm/eshu" -f values.eshu.yaml
+```
+
+`verify-hosted-security-posture.sh` fails closed on: (1) `ESHU_API_KEY` without Secret-backed `apiAuth.secretName`, or credential-shaped env vars (tokens, passwords, keys, DSNs) rendered as inline `value` instead of `secretKeyRef` (or empty `secretKeyRef` names/keys); (2) `ESHU_PPROF_ADDR` bound to a public listener (enable pprof only on the slow runtime via loopback/internal port-forward); and (3) public API docs enabled (default off) unless `--allow-public-docs` explicitly records the exposure decision. Store `apiAuth.secretName`, `contentStore.secretName`, `neo4j.auth.secretName`, and `repoSync.auth.githubApp.secretName` in Kubernetes Secrets.
+
+### Proof Gates and Required Auth-Audit Families
+
+| Change | Minimum proof |
+| --- | --- |
+| Docs/nav only | `uv run --with mkdocs --with mkdocs-material --with pymdown-extensions mkdocs build --strict --clean --config-file docs/mkdocs.yml` and `git diff --check`. |
+| Hosted governance posture | `scripts/test-verify-hosted-governance-proof.sh` and `scripts/verify-hosted-governance-proof.sh`. |
+| Scoped-token team isolation | `scripts/test-verify-two-team-governance-proof.sh` (live Compose: `scripts/run-two-team-governance-proof.sh`); K8s: `scripts/test-verify-k8s-two-team-governance-proof.sh` (live: `$ESHU_DEPLOY_CHECKOUT/scripts/run-k8s-two-team-governance-proof.sh`). |
+| Auth audit & revocation summaries | `scripts/test-verify-hosted-auth-audit-proof.sh` and `scripts/verify-hosted-auth-audit-proof.sh --input auth-audit-proof.json --output-json auth-audit-proof.summary.json --output-markdown auth-audit-proof.summary.md`. |
+| Negative leakage across public artifacts | `scripts/test-verify-hosted-governance-negative-leakage-proof.sh` and `scripts/verify-hosted-governance-negative-leakage-proof.sh --manifest leakage-proof.json --output-json leakage-proof.summary.json --output-markdown leakage-proof.summary.md`. |
+| OIDC / SAML / token / authz runtime changes | Focused unit/integration tests + Okta live proof script (for OIDC/SAML), fail-closed metadata/cert proof (SAML), immediate revocation & API/MCP parity proof (tokens/authz), unauthorized-evidence filtering proof (authz), auth-audit, negative-leakage, and strict docs build. |
+
+Required auth-audit event families (operator-local manifest produces public-safe aggregate summary): `api_mcp_authentication`, `identity_authentication`, `mfa_lifecycle`, `session_lifecycle`, `token_lifecycle`, `idp_config_change`, `role_grant_change`, `read_authorization`, `tenant_switch`, `sensitive_data_access`, `ask_search_run`, `export`, `bootstrap`, `break_glass`, `audit_read`.
+
+## Troubleshooting
+
+- **Login fails:** Check process health/readiness, confirm provider mode is enabled for the tenant, inspect private logs/traces (OIDC: discovery, redirect URI, state, nonce, audience, expiry, JWKS refresh; SAML: ACS URL, entity ID, issuer, audience, signature, cert state, timestamp, replay cache). Put only provider kind, decision, reason code, correlation id, and time window in public tickets.
+- **Access denied after login:** Confirm active tenant/workspace context and role/grant mapping; check `/api/v0/status/governance` or MCP `get_hosted_governance_status` for aggregate denied counts and reason classes; query private audit only by event type, actor/scope class, decision, reason code, correlation id, and narrow time window.
+- **Group revocation looks stale:** Eshu-owned sessions and tokens revoke immediately; external IdP group changes follow the bounded refresh window. Capture only provider kind, refresh-window seconds, aggregate counts, and reason codes if exceeded.
+- **Session or CSRF failure:** Confirm browser-session cookie (not API bearer token) and `X-Eshu-CSRF` on unsafe requests; session storage holds only session/CSRF digests and rejects expired, revoked, policy-stale, or CSRF-mismatched sessions.
+- **Audit review:** Start with `/api/v0/status/governance` or `get_hosted_governance_status` (aggregate event, denied, unavailable, actor/scope-class, reason, and ACL-state counts); authorize before querying private audit storage and keep queries bounded without raw names, paths, URLs, titles, prompts, handles, or payloads.
+
+## Related Docs and References
+
+- [MCP Client Authentication and OAuth 2.1 Discovery](mcp-client-auth.md)
+- [Hosted Governance Posture](hosted-governance.md)
+- [Dashboard Browser Sessions](../reference/http-api/dashboard-sessions.md)
 - [Environment Variable Reference](../reference/env-registry/api-and-auth.md)
+- External specs: [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html), [Okta OIDC redirect sign-in](https://developer.okta.com/docs/guides/sign-into-web-app-redirect/main/), [Okta SAML concepts](https://developer.okta.com/docs/concepts/saml/), [Amazon Cognito federation](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-identity-federation.html), [Auth0 OIDC](https://auth0.com/docs/authenticate/protocols/openid-connect-protocol), [Auth0 SAML](https://auth0.com/docs/authenticate/protocols/saml/saml-configuration), [OWASP Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)

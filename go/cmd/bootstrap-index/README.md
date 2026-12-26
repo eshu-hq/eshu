@@ -434,4 +434,4 @@ for the full evidence (performance, no-regression, and observability notes).
 - [Architecture — Bootstrap Index](../../../docs/public/architecture.md)
 - [Local Testing](../../../docs/public/reference/local-testing.md)
 - [NornicDB tuning](../../../docs/internal/nornicdb/tuning.md)
-- [ADR: Bootstrap Relationship Backfill Quadratic Cost](../../../docs/public/services/bootstrap-index.md)
+- [ADR: Bootstrap Relationship Backfill Quadratic Cost](../../../docs/public/services/ingester.md#bootstrap-index-one-shot-seeding)

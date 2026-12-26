@@ -115,7 +115,7 @@ Producer grants authorize first-party core fact emission. `inspect`, `verify`,
 and `conform` read grants from `--component-home` only for core-owned kinds.
 Without a live match they fail closed; manifests without core-owned kinds skip the registry.
 Conformance keeps all core kinds reserved and passes exact grant tuples with registry
-reducer phases and payload schemas to the SDK. See [Component Producer Grants](component-producer-grants.md).
+reducer phases and payload schemas to the SDK. See [Component Producer Grants](plugin-trust-model.md#component-producer-grants).
 
 Every component subcommand accepts `--json`. JSON output uses
 `schema_version: eshu.component.cli.v1`, a command name, a status, and the

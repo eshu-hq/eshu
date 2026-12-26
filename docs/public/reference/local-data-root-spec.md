@@ -1,171 +1,60 @@
-# Local Eshu Service Data Root
+# Local Eshu Service Data Root and Lifecycle
 
-This page defines the on-disk contract for one local Eshu service workspace:
-layout, workspace identity, rebuildable stores, and `owner.json`.
+This page defines the on-disk layout, workspace identity, startup admission, clean shutdown, crash recovery, and attach lifecycle for the single-process local Eshu workspace owner (`eshu graph start`, `eshu watch`, workspace-local `eshu mcp start`).
 
-## Root Location
+!!! warning "Embedded NornicDB local mode is not currently validated"
+    Local `local_authoritative` mode runs embedded NornicDB, which is not currently validated for routine local development. Use [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) with Neo4j until an embedded graph backend is qualified.
 
-Default root:
+## Data Root and Workspace Identity
 
-```text
-${ESHU_HOME}/local/workspaces/<workspace_id>/
-```
+Default data root: `${ESHU_HOME}/local/workspaces/<workspace_id>/`. Default `ESHU_HOME`: macOS `~/Library/Application Support/eshu`, Linux `${XDG_DATA_HOME:-~/.local/share}/eshu`, Windows `%LOCALAPPDATA%\eshu` (layout helpers compile on Windows, but workspace ownership and embedded Postgres startup return explicit unsupported errors; local runtime targets macOS and Linux).
 
-Default `ESHU_HOME`:
-
-| Platform | Default |
-| --- | --- |
-| macOS | `~/Library/Application Support/eshu` |
-| Linux | `${XDG_DATA_HOME:-~/.local/share}/eshu` |
-| Windows | `%LOCALAPPDATA%\\eshu`, falling back to `%USERPROFILE%\\AppData\\Local\\eshu` |
-
-The local runtime targets macOS and Linux. Windows layout helpers compile, but
-workspace ownership and embedded Postgres startup return explicit unsupported
-errors.
-
-## Workspace Identity
-
-Workspace root resolution happens in this order:
-
-1. explicit `--workspace-root`
-2. nearest ancestor containing `.eshu.yaml`
-3. nearest ancestor containing `.git`
-4. invocation working directory
-
-`workspace_id` is the first 20 bytes of the SHA-256 hash of the symlink-resolved
-workspace root, encoded as lowercase hex. Paths are normalized to `/`; on
-case-insensitive filesystems, the resolved path is lowercased before hashing.
-
-## Layout Contract
+Workspace root resolution order: (1) `--workspace-root`, (2) nearest ancestor with `.eshu.yaml`, (3) nearest ancestor with `.git`, (4) current working directory. `workspace_id` is the first 20 bytes (lowercase hex) of SHA-256 over the symlink-resolved, `/`-normalized root (lowercased on case-insensitive filesystems).
 
 ```text
 ${ESHU_HOME}/local/workspaces/<workspace_id>/
   VERSION
   owner.lock
   owner.json
-  postgres/
-    data/
-    runtime/
-    binaries/
-  graph/
-    nornicdb/
-  logs/
-    graph-nornicdb.log
-    postgres.log
-  cache/
-    embedded-postgres/
-    repos/
+  postgres/{data,runtime,binaries}/
+  graph/nornicdb/
+  logs/{graph-nornicdb.log,postgres.log}
+  cache/{embedded-postgres,repos}/
 ```
 
-`postgres/` belongs to the embedded Postgres runtime. `graph/nornicdb/` exists
-only for `local_authoritative`. `cache/repos/` contains rebuildable filesystem
-repository selections for the local child ingester.
+- **Embedded Postgres v2:** Downloads PostgreSQL 18.6.1 bundles into `cache/embedded-postgres/<entry>/<asset>/` (with sibling `.complete` markers; survives resets). `postgres/binaries/` is preserved untouched for legacy v1 downgrade compatibility. Binds loopback TCP only (`127.0.0.1:<port>`, recorded in `owner.json` as `"tcp://127.0.0.1:<port>"`; legacy Unix-socket records still reclaim). Live server logs sit under `postgres/runtime/`; `logs/postgres.log` gets the redacted shutdown tail.
+- **Rebuildable stores:** Before a `local_authoritative` owner starts, Eshu clears `postgres/data`, `postgres/runtime`, `graph/nornicdb`, and `cache/repos` and rebuilds them from source (recreating `graph/nornicdb/eshu-credentials.json`). Never treat these as durable user data.
+- **`VERSION` gate:** Created on empty roots; must match current binary version (refuses non-empty roots lacking `VERSION` or carrying a mismatched version).
+- **`owner.json` (`0600`, written atomically, removed on clean stop):** Records owner identity (`pid`, `started_at`, `hostname`, `workspace_id`, `version`, `socket_path`), Postgres runtime (`postgres_pid`, `postgres_port`, `postgres_data_dir`, `postgres_socket_dir`, `postgres_socket_path`), `profile`, graph runtime (`graph_backend`, `graph_address`, `graph_pid`, `graph_bolt_port`, `graph_http_port`, `graph_data_dir`, `graph_socket_path`, `graph_version`), and sensitive `graph_username`/`graph_password` (protected by `0600` permissions).
+- **Filesystem limits:** Single-UID local filesystems with reliable `flock(LOCK_EX | LOCK_NB)` only (NFS/SMB unsupported; host-level disk encryption required for encryption at rest).
 
-`postgres/binaries/` is a legacy v1 checkout, left untouched so a workspace can
-still downgrade; the running server resolves `pg_ctl` from it only when it
-exists. Upstream v2 downloads PostgreSQL 18.6.1 bundles into
-`cache/embedded-postgres/<entry>/<asset>/`, marked with a sibling `.complete`
-file per entry. That cache survives authoritative resets. The legacy
-`cache/embedded-postgres/embedded-postgres-binaries.txz` bundle no longer
-exists. `owner.json` records the Postgres endpoint as
-`"tcp://127.0.0.1:<port>"` (no socket directory); pre-migration records with a
-Unix socket path still reclaim. The live server log is the v2 workdir file
-under `postgres/runtime/`; `logs/postgres.log` receives only the redacted
-tail written at shutdown. Clean `Close()` removes only its own `embedded-postgres-*`
-child; crash-abandoned children under `postgres/runtime/` (`0600`) remain
-untouched across restarts until a `local_authoritative` reset or manual cleanup.
+## Lifecycle: Startup, Shutdown, Recovery, and Attach
 
-## Rebuildable stores
+### Normal Startup
 
-Before a `local_authoritative` owner starts, Eshu removes rebuildable state:
+1. Acquire non-blocking `owner.lock` (fails immediately if held; never races a competing owner).
+2. Validate `VERSION` and validate/reclaim stale `owner.json` (lock-first).
+3. If no `owner.json` remains but `postmaster.pid` is live, verify PID liveness, socket health, and recorded Postgres port before stopping the ownerless process.
+4. Reset rebuildable stores for `local_authoritative`.
+5. Start embedded Postgres and wait for loopback TCP readiness.
+6. For `local_authoritative` (skipped on `local_lightweight`), start embedded NornicDB (or explicit process mode) and wait for loopback HTTP `/health` + Bolt handshake.
+7. Write `owner.json`, start local service socket and watcher/index pipeline, and serve CLI/MCP attach traffic.
 
-- `postgres/data`
-- `postgres/runtime`
-- `graph/nornicdb`
-- `cache/repos`
+In `local_authoritative`, `eshu-ingester --watch` may exit cleanly after finishing collection; the supervisor logs this allowed exit and keeps Postgres, NornicDB, and `eshu-reducer` running so queues drain and reads stay served.
 
-Those stores are rebuilt from the workspace source tree. Do not treat local
-authoritative Postgres data, graph data, or repository cache entries as durable
-user data. Graph credentials are recreated at
-`graph/nornicdb/eshu-credentials.json` after the graph store is reset.
+### Clean Shutdown and Signals
 
-## Owner record
+`SIGINT` and `SIGTERM` trigger graceful shutdown; `SIGKILL` triggers crash recovery on next start. Shutdown order: (1) stop intake, (2) cancel watcher, (3) stop child runtimes and wait for exit (durable Postgres queue retains canceled projector work for lease-expiry reclaim), (4) quiesce and stop NornicDB (if present), (5) flush and stop embedded Postgres (Postgres always outlives its writers), (6) remove `owner.json`, (7) release `owner.lock`.
 
-`owner.json` is written atomically with `0600` permissions while a local owner is
-live and is removed during normal shutdown.
+### Crash Recovery
 
-Field groups:
+On restart: (1) WAL-recover Postgres, (2) if `owner.json` names a live `graph_pid`, attempt clean stop before reclaiming, (3) detect stale records and verify lock + PID + socket + protocol before stopping ownerless `postmaster.pid`, (4) reclaim ownership only after liveness/stop checks succeed, (5) rebuild derived local caches as needed. Graph health requires live `graph_pid`, HTTP `/health`, and loopback Bolt connect.
 
-| Group | Fields |
-| --- | --- |
-| Owner identity | `pid`, `started_at`, `hostname`, `workspace_id`, `version`, `socket_path` |
-| Postgres runtime | `postgres_pid`, `postgres_port`, `postgres_data_dir`, `postgres_socket_dir`, `postgres_socket_path` |
-| Query profile | `profile` |
-| Graph runtime | `graph_backend`, `graph_address`, `graph_pid`, `graph_bolt_port`, `graph_http_port`, `graph_data_dir`, `graph_socket_path`, `graph_version` |
-| Local graph credentials | `graph_username`, `graph_password` |
+### Attach Model and Concurrency
 
-`graph_password` is sensitive. It is copied into `owner.json` so attach
-processes can connect to the workspace-local graph, and it relies on owner-only
-file permissions.
-
-## Startup Admission
-
-One local Eshu service owns a workspace root at a time. Startup follows this
-order:
-
-1. acquire `owner.lock`
-2. validate `VERSION`
-3. validate or reclaim `owner.json`
-4. reset rebuildable stores for `local_authoritative`
-5. start embedded Postgres
-6. start NornicDB for `local_authoritative`
-7. write `owner.json`
-
-On Unix, `owner.lock` uses non-blocking `flock(LOCK_EX | LOCK_NB)`. If another
-process holds the lock, startup fails instead of waiting. A second command may
-attach to a healthy owner when supported, but it must not start a competing
-owner for the same workspace.
-
-Stale owner recovery is lock-first. A new owner can reclaim `owner.json` only
-after holding `owner.lock` and proving the recorded owner is no longer healthy.
-Ownerless live Postgres is stopped only after the lock, PID, socket, and
-Postgres protocol checks agree.
-
-## Local Endpoints
-
-Embedded Postgres binds loopback TCP only (`127.0.0.1:<port>`, with no Unix
-socket directory); `owner.json` records `postgres_socket_path` as
-`"tcp://127.0.0.1:<port>"`. Pre-migration owner records carrying a Unix socket
-path still reclaim. The TCP port is for readiness checks and local attach flows;
-it is not a public network surface.
-
-The current `local_authoritative` NornicDB path uses loopback-only TCP ports for
-HTTP health and Bolt. It does not use a graph Unix socket.
-
-## Version Gate
-
-`VERSION` is the data-root schema marker. The current implementation:
-
-- creates `VERSION` for a new empty data root
-- opens normally when `VERSION` matches the current binary version
-- refuses a non-empty root that lacks `VERSION`
-- refuses a mismatched version with an incompatible-version error
-
-There is no silent forward or backward compatibility path.
-
-## Security And Filesystem Limits
-
-- Data roots are per-user and are not intended for shared multi-UID access.
-- Owner metadata, credentials, lock files, logs, and runtime directories are
-  written with owner-only permissions where the runtime creates them.
-- Eshu does not provide encryption at rest; use host-level disk encryption when
-  required.
-- Use local filesystems with reliable advisory locking. NFS and SMB are not
-  supported unless Eshu adds verified compatibility for that filesystem class.
+Commands like stdio `eshu mcp start` attach to a healthy workspace owner rather than starting a competing ingester. If no owner exists, stdio `eshu mcp start` starts an ephemeral self-hosted owner defaulting to `local_authoritative` (pass `--profile local_lightweight` or `ESHU_QUERY_PROFILE=local_lightweight` for Postgres-only; `eshu index` keeps `local_lightweight`), emits a self-hosted notice, and stops cleanly when stdio closes. Local query concurrency is bounded by one global worker pool per owner (excess calls queue briefly or fail fast with `error.code=overloaded`).
 
 ## Verification
-
-Relevant focused tests:
 
 ```bash
 cd go
@@ -173,9 +62,8 @@ go test ./internal/eshulocal -run 'TestResolveWorkspaceRoot|TestBuildLayoutUsesS
 go test ./cmd/eshu -run 'TestResetLocalAuthoritativeStatePreservesPostgresBinariesAndLogs|TestRunGraphStartExecsAuthoritativeLocalHost|TestGraphStop|TestRuntimeConfigFromOwnerRecordDefaultsAuthoritativeBackendToNornicDB' -count=1
 ```
 
-## Related docs
+## Related Docs
 
-- [Local host lifecycle](local-host-lifecycle.md)
-- [Graph backend operations](graph-backend-operations.md)
-- [Runtime and storage environment](environment-runtime-storage.md)
-- [Local binaries](../run-locally/local-binaries.md)
+- [Graph Backend Installation and Operations](graph-backend-operations.md)
+- [Environment Variables and Configuration](environment-variables.md)
+- [Local Binaries](../run-locally/index.md#local-binaries-unvalidated)

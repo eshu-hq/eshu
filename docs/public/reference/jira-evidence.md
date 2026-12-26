@@ -321,4 +321,4 @@ request payloads are excluded from metric labels.
 - [Collector And Reducer Readiness](collector-reducer-readiness.md)
 - [Fact Envelope Reference](fact-envelope-reference.md)
 - [MCP Tool Contract Matrix](mcp-tool-contract-matrix.md)
-- [Collector Runtime Services](../deployment/service-runtimes-collectors.md)
+- [Collector Runtime Services](../deployment/service-runtimes.md#collector-control-plane-and-satellite-matrix)

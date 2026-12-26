@@ -38,7 +38,6 @@ required_pages=(
   "use/index-repositories.md"
   "use/trace-infrastructure.md"
   "concepts/how-it-works.md"
-  "understand/index.md"
   "reference/index.md"
   "reference/contracts.md"
   "reference/proof-and-validation.md"

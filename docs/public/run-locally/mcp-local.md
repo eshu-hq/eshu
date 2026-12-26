@@ -123,7 +123,7 @@ server fails closed. An explicit `ESHU_MCP_ALLOW_UNAUTHENTICATED` in your
 environment always wins over the loopback default. The stdio path
 (`eshu mcp start --workspace-root <repo>`) keeps its process/filesystem trust
 boundary and is not gated by HTTP credential configuration. See
-[Service Runtimes](../deployment/service-runtimes.md#mcp-http-transport-auth-breaking-change)
+[Service Runtimes](../deployment/service-runtimes.md#core-runtime-map)
 for the full deployment-facing contract.
 
 ## What to ask first
@@ -135,4 +135,4 @@ Start with concrete questions:
 - "Trace this service to its deployment manifests."
 - "What infrastructure does this workload use?"
 
-For more examples, see [Starter Prompts](../guides/starter-prompts.md).
+For more examples, see [Starter Prompts](../mcp/index.md#starter-prompts).

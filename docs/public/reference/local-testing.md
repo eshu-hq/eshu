@@ -34,7 +34,7 @@ bash scripts/verify-ci-gates-registry.sh --drift
 
 - [Golden Corpus Gate](local-testing/golden-corpus-gate.md) — end-to-end
   deterministic snapshot verification over the representative corpus.
-- [How Eshu Proves Itself](../concepts/how-eshu-proves-itself.md) — overview of
+- [How Eshu Proves Itself](../concepts/ifa-conformance-platform.md#the-proof-landscape) — overview of
   Eshu's proof tiers and accuracy boundaries.
 - [The Ifá Conformance Platform](../concepts/ifa-conformance-platform.md) —
   replay, determinism, and fault-injection conformance model.
@@ -55,7 +55,7 @@ export ESHU_POSTGRES_DSN=postgresql://eshu:change-me@localhost:15432/eshu
 ```
 
 For Postgres pool and write-pressure tuning, see
-[Postgres Tuning](postgres-tuning.md).
+[Postgres Tuning](postgres-operations.md#hot-tables).
 
 ## Docs And Hygiene
 

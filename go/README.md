@@ -15,7 +15,7 @@ runtime.
 
 [`github.com/eshu-hq/eshu-sdk/*`](https://github.com/eshu-hq/eshu-sdk) is the
 sole canonical Go SDK for external collectors, thin clients, and satellites
-(see [SDK Compatibility](../docs/public/extend/sdk-compatibility.md)). The
+(see [SDK Compatibility](../docs/public/extend/index.md#sdk-compatibility-eshu-hqeshu-sdk)). The
 in-repo `sdk/go/*` modules (`sdk/go/apicontract`, `sdk/go/collector`,
 `sdk/go/factschema`) are **legacy + in-tree gate input only** — not a live
 mirror of `eshu-sdk` — and new external consumers must not pin them.

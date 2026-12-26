@@ -96,7 +96,7 @@ relationship families distinct. Every `deployment_sources[]` row includes
 
 `deployment_fact_summary.deployment_truth_tier` classifies the strongest
 deployment evidence available for the traced workload using the closed
-[deployment truth tier vocabulary](../deployment-truth-tiers.md):
+[deployment truth tier vocabulary](../truth-label-protocol.md#deployment-truth-tiers):
 `runtime_confirmed`, `provenance_ci_declared`, `declared_ref`, or
 `config_only`. The tier is additive; existing `overall_confidence` and
 `overall_confidence_reason` fields are unchanged.

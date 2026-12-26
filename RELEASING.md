@@ -6,7 +6,7 @@
 > `runtimecontract/v0.1.0`, `wirecontract/v0.1.0`). The `sdk/go/*` module
 > tagging flow below inside `eshu` is **legacy-only** (for historical pins and
 > in-tree gate inputs); see
-> [SDK Compatibility](docs/public/extend/sdk-compatibility.md).
+> [SDK Compatibility](docs/public/extend/index.md).
 
 This page explains how to tag the three legacy public Go modules that live
 inside this repository:
@@ -79,7 +79,7 @@ description. A maintainer runs those commands after the pull request merges.
 3. The module's `CHANGELOG.md` (`sdk/go/collector/`, `sdk/go/factschema/`, or
    `sdk/go/apicontract/`) has its `[Unreleased]` section renamed to the new
    version and today's date.
-4. `docs/public/extend/sdk-compatibility.md` has a row for the new version
+4. `docs/public/extend/index.md` has a row for the new version
    (SDK module version, core release, wire protocol, fixture-pack version),
    added before or in the same pull request as the tag. The `apicontract` row
    goes in that page's API wire-contract section, because it has no fixture
@@ -153,5 +153,5 @@ and upgraded across at least one release.
 2. If the new version changes what an external consumer should `require`,
    update the comment in `examples/collector-extensions/scorecard/go.mod` (see
    "Pinning story" in `examples/collector-extensions/scorecard/README.md`).
-3. Add the row to `docs/public/extend/sdk-compatibility.md` if it was not added
+3. Add the row to `docs/public/extend/index.md` if it was not added
    before the tag.

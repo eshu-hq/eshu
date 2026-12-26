@@ -7,7 +7,7 @@ not the install or operations runbook.
 Tune from evidence: identify phase, label, row count, grouped statement count,
 timeout shape, and queue state before changing the narrowest matching knob. For
 local start/stop/install commands, use
-[Graph Backend Installation](../../public/reference/graph-backend-installation.md) and
+[Graph Backend Installation](../../public/reference/graph-backend-operations.md#backend-selection-and-installation-matrix) and
 [Graph Backend Operations](../../public/reference/graph-backend-operations.md). For query-shape rules,
 use [Cypher Performance Discipline](../gates/cypher-performance.md).
 
@@ -405,7 +405,7 @@ before lowering global workers.
 ## Related Docs
 
 - [NornicDB Pitfalls](pitfalls.md)
-- [Graph Backend Installation](../../public/reference/graph-backend-installation.md)
+- [Graph Backend Installation](../../public/reference/graph-backend-operations.md#backend-selection-and-installation-matrix)
 - [Graph Backend Operations](../../public/reference/graph-backend-operations.md)
 - [Backend Conformance](../gates/backend-conformance.md)
 - [Cypher Performance Discipline](../gates/cypher-performance.md)

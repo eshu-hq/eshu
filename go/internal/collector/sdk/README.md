@@ -60,7 +60,7 @@ metrics, and low-cardinality labels in their owning collector packages.
 ## Related docs
 
 - `docs/public/guides/collector-authoring.md`
-- `docs/public/deployment/service-runtimes-collectors.md`
+- `docs/public/deployment/service-runtimes.md`
 - #1821
 
 ## Evidence

@@ -28,30 +28,28 @@ work.
 | --- | --- |
 | Start from a symptom (stale answers, slow indexing, auth errors, failing queries) | [Troubleshooting](troubleshooting.md) |
 | First-response checklist for an overnight alert | [3 AM Operator Runbook](3am-operator-runbook.md) |
-| Resolution engine queue depth or oldest age keeps growing | [Stuck Reducer Queue Runbook](stuck-reducer-queue-runbook.md) |
-| A vulnerability scope keeps its old generation after repeated guard refusals | [Vulnerability Source Held Stale](vulnerability-source-held-stale.md) |
+| Resolution engine queue depth or oldest age keeps growing | [Correlation Admission and Stuck Queue Runbook](correlation-admission-decisions.md) |
+| A vulnerability scope keeps its old generation after repeated guard refusals | [Go Reachability and Vulnerability Feed Operations](go-reachability-operator-plan.md) |
 
 ## Health, freshness, and tuning
 
 | Need | Start here |
 | --- | --- |
-| Check process health, readiness, and index completeness | [Health Checks](health-checks.md) |
-| Choose metrics, traces, logs, or `/admin/status` | [Telemetry](telemetry.md) |
+| Check process health, readiness, index completeness, and telemetry signals | [Health Checks and Telemetry](health-checks.md) |
 | Track freshness convergence across scopes | [Freshness and Convergence](freshness-convergence.md) |
-| Tune slow indexing, stale answers, graph timeouts, or memory pressure | [Tuning Playbook](tuning-playbook.md) |
-| Tune Postgres pools, queues, hot tables, or search-index write pressure | [Postgres Tuning](../reference/postgres-tuning.md) |
-| Alert thresholds for shared deployments | [Hosted Ops Alert Pack](hosted-ops-alert-pack.md) |
+| Tune slow indexing, stale answers, graph timeouts, sizing, or memory pressure | [Tuning Playbook](health-checks.md#default-footprint-and-sizing) |
+| Tune Postgres pools, queues, hot tables, or search-index write pressure | [Postgres Operations](../reference/postgres-operations.md) |
+| Alert thresholds, onboarding, and shared deployment runbooks | [Hosted Operations Runbook](hosted-operations-runbook.md) |
 
 ## Access, governance, and extensions
 
 | Need | Start here |
 | --- | --- |
 | Check hosted governance posture before onboarding a team | [Hosted Governance Posture](hosted-governance.md) |
-| Configure MCP client auth and OAuth 2.1 discovery | [MCP Client Authentication](mcp-client-auth.md) and [MCP OAuth 2.1 Discovery](mcp-oauth-discovery.md) |
-| Manage identity, tokens, sessions, roles, grants, and revocation | [User Management Runbook](user-management-runbook.md) |
-| Run first-run setup, reopen a sealed setup, brand SSO login, or declare providers | [First-Run Setup, Setup Seal, And Branded SSO](first-run-setup-and-sso.md) |
-| Decide whether a community extension may run in hosted Eshu | [Hosted Extension Policy](hosted-extension-policy.md) |
-| Review hosted security posture and SAML advisory guidance | [Hosted Security Posture Gate](hosted-security-posture.md) and [SAML Library Advisory](saml-library-advisory.md) |
+| Configure MCP client auth and OAuth 2.1 discovery | [MCP Client Authentication](mcp-client-auth.md) |
+| Manage identity, tokens, sessions, roles, grants, and revocation | [User Management Runbook](first-run-setup-and-sso.md#current-boundary-and-public-safe-rules) |
+| Run first-run setup, brand SSO login, review hosted security posture, or SAML advisory | [First-Run Setup, SSO, and Hosted Security](first-run-setup-and-sso.md) |
+| Decide whether a community extension may run in hosted Eshu | [Hosted Extension Policy](../extend/index.md#hosted-extension-operator-policy) |
 
 ## Maintenance, validation, and cutovers
 

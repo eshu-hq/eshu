@@ -1,10 +1,10 @@
 <!-- docs-catalog
 title: How It Works
-description: Explains Eshu's fact-based pipeline from discovery through graph projection and query.
+description: Explains Eshu's fact-based pipeline from discovery through graph projection and query, plus the core concepts to keep separate.
 type: concept
-audience: new-user, practitioner
+audience: new-user, practitioner, operator
 entrypoint: true
-landing: false
+landing: true
 -->
 
 # How It Works
@@ -18,18 +18,28 @@ better questions and interpret the answers.
 
 ## 1. Discovery
 
-Eshu syncs each repository, then walks its file tree honoring `.gitignore` and `.eshuignore`. Hidden and cache directories (`.git`, `.terraform`, `.terragrunt-cache`, `node_modules`, `vendor/`) are pruned automatically. What remains is the set of files that represent your actual code and infrastructure.
+Eshu syncs each repository, then walks its file tree honoring `.gitignore` and
+`.eshuignore`. Hidden and cache directories (`.git`, `.terraform`,
+`.terragrunt-cache`, `node_modules`, `vendor/`) are pruned automatically. What
+remains is the set of files that represent your actual code and infrastructure.
 
 ## 2. Parsing
 
 Each file is routed to the appropriate parser:
 
-- **Source code** — tree-sitter and native Go grammars extract functions, classes, imports, inheritance, and call relationships across 20 programming languages
-- **Terraform / HCL** — dedicated HCL parser extracts resources, modules, variables, and module source references
-- **Kubernetes / Helm / Kustomize** — YAML parser identifies workloads, services, config maps, and overlay relationships
-- **ArgoCD** — Application and ApplicationSet manifests are parsed to extract deployment targets, sync policies, and source repos
-- **Crossplane** — XRD and Claim definitions are extracted to map infrastructure provisioning
-- **CloudFormation / Docker Compose** — resource, output, and service definitions are parsed from JSON/YAML templates
+- **Source code** — tree-sitter and native Go grammars extract functions,
+  classes, imports, inheritance, and call relationships across 20 programming
+  languages
+- **Terraform / HCL** — dedicated HCL parser extracts resources, modules,
+  variables, and module source references
+- **Kubernetes / Helm / Kustomize** — YAML parser identifies workloads,
+  services, config maps, and overlay relationships
+- **ArgoCD** — Application and ApplicationSet manifests are parsed to extract
+  deployment targets, sync policies, and source repos
+- **Crossplane** — XRD and Claim definitions are extracted to map
+  infrastructure provisioning
+- **CloudFormation / Docker Compose** — resource, output, and service
+  definitions are parsed from JSON/YAML templates
 
 Language parsing is owned by native Go packages. Add new parser capability by
 extending the Go parser or relationship packages with fixtures and focused
@@ -49,8 +59,8 @@ an earlier one without losing provenance.
 
 Facts are stored in Postgres and queued as reducer work. The reducer (the
 resolution engine) claims that work, admits each fact into canonical state or
-keeps it as provenance, and **correlates** evidence across sources — connecting a
-Terraform module source URL to the repository that contains it, or tracing an
+keeps it as provenance, and **correlates** evidence across sources — connecting
+a Terraform module source URL to the repository that contains it, or tracing an
 ArgoCD Application through Kubernetes resources to the image and source that
 define a workload. This correlation layer is what makes Eshu different from a
 code search tool. Queued, idempotent work is what lets it run concurrently and
@@ -62,10 +72,10 @@ Two runtimes write canonical graph state behind the shared Cypher seam: the
 ingester's embedded projector (or standalone `eshu-projector`) writes
 source-local canonical nodes and content rows, while the reducer
 (`eshu-reducer`) materializes cross-source correlations, shared edges, replay,
-and repair, gating edge writes behind readiness phases so endpoints exist before
-an edge is merged:
+and repair, gating edge writes behind readiness phases so endpoints exist
+before an edge is merged:
 
-- **Neo4j** — the supported canonical graph backend (decision #7331)
+- **Neo4j** — the supported canonical graph backend
 - **NornicDB** — secondary, not supported for deployment
 - **PostgreSQL** — content store for source text retrieval and full-text search
 
@@ -77,9 +87,14 @@ reach your data through it.
 
 ## 6. Querying
 
-Queries resolve user-friendly input ("payment-service", "shared-rds-cluster") into canonical graph entities — repositories, workloads, workload instances, cloud resources — and traverse the graph from there.
+Queries resolve user-friendly input ("payment-service", "shared-rds-cluster")
+into canonical graph entities — repositories, workloads, workload instances,
+cloud resources — and traverse the graph from there.
 
-A concrete example: `trace_deployment_chain payment-service` resolves "payment-service" to its ArgoCD Application, walks to the K8s Deployment, finds the container image reference, maps that image to a repository, and returns the full chain with evidence at each hop.
+A concrete example: `trace_deployment_chain payment-service` resolves
+"payment-service" to its ArgoCD Application, walks to the K8s Deployment, finds
+the container image reference, maps that image to a repository, and returns the
+full chain with evidence at each hop.
 
 Every answer carries a wire-level `truth.level` (`exact`, `derived`, `partial`,
 or `fallback`), reports `missing_evidence` when required data is absent on a
@@ -89,11 +104,31 @@ instead of receiving a silent guess. See the
 [Truth Label Protocol](../reference/truth-label-protocol.md) for the exact
 envelope contract.
 
-The same query model works across CLI, MCP, and HTTP API — same capabilities, same results, different interfaces.
+The same query model works across CLI, MCP, and HTTP API — same capabilities,
+same results, different interfaces.
 
-## Next steps
+## Concepts to keep separate
 
-- [Understand Eshu](../understand/index.md) — the concept entry path
-- [Architecture](../architecture.md) — deeper technical detail on graph schema and query resolution
-- [Interfaces](modes.md) — choosing between CLI, MCP, and HTTP
-- [Fixture Ecosystems](../guides/fixture-ecosystems.md) — test data that exercises this pipeline
+- **Health**: whether a process is alive and ready.
+- **Completeness**: whether indexed state is fresh enough for the question.
+- **Truth level**: whether an answer is exact, derived, partial, fallback, or
+  unsupported for the active profile.
+- **Backend**: Neo4j (primary canonical graph backend) or local NornicDB behind
+  the shared graph ports. Handlers depend on graph and content ports, not
+  concrete backend code.
+
+## Concept map
+
+| Topic | Read |
+| --- | --- |
+| Runtime and storage boundaries | [Architecture](../architecture.md) |
+| End-to-end pipeline and correlation diagrams | [Flow Atlas](flows/index.md) |
+| Deployment shapes and runtimes | [Deploy Eshu](../deployment/index.md) |
+| Nodes, edges, and identity rules | [Graph Model](graph-model.md) |
+| Interfaces, profiles, and modes | [Interfaces and Modes](modes.md) |
+| Conformance and fault proof | [IFA Conformance Platform](ifa-conformance-platform.md) |
+| Service-by-service workflow | [Service Workflows](../architecture.md#service-workflows-and-operator-checkpoints) |
+| Truth levels | [Truth Label Protocol](../reference/truth-label-protocol.md) |
+| Capability support by profile | [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md) |
+| Architecture decisions | [Decisions](../decisions/index.md) |
+| Test ecosystems that exercise this pipeline | [Fixture Ecosystems](../guides/fixture-ecosystems.md) |

@@ -140,7 +140,7 @@ reopens, and risking round-cap truncation.
   `package_bound_seed_cves`.
 - `rounds_cut_frontier` adds `seed_package_ids` and `seed_purls` to its closed
   arm set.
-- Documented in `docs/public/reference/telemetry/supply-chain-active-evidence.md`,
+- Documented in `docs/public/reference/telemetry/supply-chain-impact-supports.md`,
   `docs/internal/observability/telemetry-coverage-reducer-core.md`, and
   `go/internal/reducer/supplychain/core/README.md`.
 
