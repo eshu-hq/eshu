@@ -47,7 +47,7 @@ fi
 # Six Buildx setups: main image, tag-promotion, reproducibility,
 # satellites-proof, mock images, and console image. Every one must pin the
 # canonical mirror image; the count pins against a silent extra setup.
-builders="$(yq -o=json '.jobs' .github/workflows/docker-publish.yml | jq '[.[] | .steps[]? | select(.uses == "docker/setup-buildx-action@v3")]')"
+builders="$(yq -o=json '.jobs' .github/workflows/docker-publish.yml | jq '[.[] | .steps[]? | select((.uses // "") | startswith("docker/setup-buildx-action@"))]')"
 if ! jq -e 'length == 6 and all(.[]; .with["driver-opts"] == "image=${{ env.CI_BUILDKIT_IMAGE }}")' <<< "${builders}" >/dev/null; then
   echo 'FAIL: a Buildx setup still uses an implicit image' >&2
   failures=$((failures + 1))
@@ -62,7 +62,7 @@ for variable in CI_BUILDKIT_IMAGE ESHU_XX_IMAGE ESHU_GO_IMAGE ESHU_ALPINE_IMAGE;
     failures=$((failures + 1))
   fi
 done
-pr_builders="$(yq -o=json '.jobs' .github/workflows/docker-publish-pr.yml | jq '[.[] | .steps[]? | select(.uses == "docker/setup-buildx-action@v3")]')"
+pr_builders="$(yq -o=json '.jobs' .github/workflows/docker-publish-pr.yml | jq '[.[] | .steps[]? | select((.uses // "") | startswith("docker/setup-buildx-action@"))]')"
 if ! jq -e 'length == 5 and all(.[]; .with["driver-opts"] == "image=${{ env.CI_BUILDKIT_IMAGE }}")' <<< "${pr_builders}" >/dev/null; then
   echo 'FAIL: a PR Buildx setup still uses an implicit image' >&2
   failures=$((failures + 1))

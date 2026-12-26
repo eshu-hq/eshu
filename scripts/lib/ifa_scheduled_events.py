@@ -16,7 +16,7 @@ INVENTORY = Path(__file__).with_name("ifa_scheduled_inventory.json")
 RUNNER = Path("scripts/run-ifa-scheduled-proofs.sh")
 WORKFLOW = Path(".github/workflows/ifa-scheduled-proofs.yml")
 FRAGMENT = Path("specs/ci-pr-workflows.d/ifa-scheduled-proofs.yml")
-WORKFLOW_SHA256 = "8bb3e591e301b96f9dd24ae9ca24faffe499f388b9e587bbdeee100f3c9bda9f"
+WORKFLOW_SHA256 = "4d1639c983b2d520877c13e892fcf3581d0396dff2a66d5642c3b9f0d8b95e94"
 RUNNER_SHA256 = "07a68badbb0778dee131118644749d6f271253946a2954adb7e94eda48df86cc"
 TEST_PATTERN = re.compile(r"^func (Test\w+)\(", re.MULTILINE)
 SOURCE_PATHS = frozenset((
@@ -136,7 +136,7 @@ def verify_workflow_structure(workflow: str) -> str:
             raise ValueError(f"inactive or non-fail-closed Ifá step: {match.group(1)}")
         if match.group(1) == "Checkout repository" and step != (
             "      - name: Checkout repository\n"
-            "        uses: actions/checkout@v5\n"
+            "        uses: actions/checkout@v7\n"
             "        with:\n"
             "          persist-credentials: false\n"
         ):
@@ -221,7 +221,7 @@ def verify_workflow_route(workflow: str, fragment: str | None = None) -> None:
     upload = re.search(r"(?ms)^      - name: Upload Ifá proof events\n(.*)\Z", job)
     if (not upload or upload.group(1) !=
             "        if: ${{ always() }}\n"
-            "        uses: actions/upload-artifact@v4\n"
+            "        uses: actions/upload-artifact@v7\n"
             "        with:\n"
             "          name: ifa-scheduled-events\n"
             "          path: |\n"
@@ -320,7 +320,7 @@ def verify_inventory(
     for token in (
         "50 4 * * *",
         "workflow_dispatch:",
-        "actions/upload-artifact@v4",
+        "actions/upload-artifact@v7",
         "ifa-scheduled/*.jsonl",
         "scripts/run-ifa-scheduled-proofs.sh",
         "python3 scripts/test-ifa-scheduled-events.py",

@@ -48,7 +48,7 @@ func stepIndex(t *testing.T, job *readinessJob, match func(readinessStep) bool) 
 func isSetupGo(step readinessStep) bool { return setupGoUsesRE.MatchString(step.Uses) }
 
 func isBuildRestore(step readinessStep) bool {
-	return step.Uses == "actions/cache/restore@v4" && step.With["path"] == goBuildCacheDir
+	return strings.HasPrefix(step.Uses, "actions/cache/restore@") && step.With["path"] == goBuildCacheDir
 }
 
 func isBuildSave(step readinessStep) bool {
@@ -272,7 +272,7 @@ func TestStaticContractCacheWiringMutations(t *testing.T) {
 		copy(steps, job.Steps)
 		seeded := false
 		for i, step := range steps {
-			if step.Uses == "actions/cache/restore@v4" && step.With["path"] == "/tmp/eshu-ci" {
+			if strings.HasPrefix(step.Uses, "actions/cache/restore@") && step.With["path"] == "/tmp/eshu-ci" {
 				steps[i].Uses = "actions/cache@v4"
 				seeded = true
 				break

@@ -187,8 +187,8 @@ class ScheduledRunnerTest(unittest.TestCase):
                 "bundle",
             ),
             (
-                "uses: actions/upload-artifact@v4",
-                "uses: actions/checkout@v5",
+                "uses: actions/upload-artifact@v7",
+                "uses: actions/checkout@v7",
                 "artifact",
             ),
             (

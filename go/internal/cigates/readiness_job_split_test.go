@@ -204,7 +204,7 @@ func checkReadinessSplit(workflow []byte) string {
 		if strings.TrimSpace(step.Run) == "bash scripts/run-live-postgres-readiness-tests.sh" {
 			return "a shard leg must not run the unsharded suite"
 		}
-		if step.Uses == "actions/checkout@v5" {
+		if strings.HasPrefix(step.Uses, "actions/checkout@") {
 			checkoutCount++
 			if step.With["persist-credentials"] != "false" || step.With["ref"] != "${{ github.sha }}" {
 				return "shard checkout must use this run's commit without persisted credentials"
@@ -214,7 +214,7 @@ func checkReadinessSplit(workflow []byte) string {
 			strings.Contains(step.Run, "pg_reload_conf()") {
 			tunedPG = true
 		}
-		if step.Uses == "actions/upload-artifact@v4" {
+		if strings.HasPrefix(step.Uses, "actions/upload-artifact@") {
 			return "shard legs must route uploads through retry-upload-artifact"
 		}
 		if step.Uses != "./.github/actions/retry-upload-artifact" {

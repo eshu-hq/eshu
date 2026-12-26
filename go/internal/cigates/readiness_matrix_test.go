@@ -40,13 +40,13 @@ func TestReadinessDynamicMatrixContract(t *testing.T) {
 	checkout, setup, producer := 0, 0, 0
 	var producerRun string
 	for _, step := range plan.Steps {
-		if step.Uses == "actions/checkout@v5" {
+		if strings.HasPrefix(step.Uses, "actions/checkout@") {
 			checkout++
 			if step.With["persist-credentials"] != "false" || step.With["ref"] != "${{ github.sha }}" {
 				t.Fatal("plan checkout must use this run's commit without persisted credentials")
 			}
 		}
-		if step.Uses == "actions/setup-python@v5" {
+		if strings.HasPrefix(step.Uses, "actions/setup-python@") {
 			setup++
 			if step.With["python-version"] != "3.12" {
 				t.Fatal("plan Python version is not pinned")

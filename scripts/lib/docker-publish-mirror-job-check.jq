@@ -60,7 +60,7 @@ def check_publisher($obj):
         then "publisher job does not bind the reviewed SHA input" else empty end)
      else empty end),
     (if $li != null then
-       (if ($steps[$li].uses // "") != "docker/login-action@v3"
+       (if (($steps[$li].uses // "") | startswith("docker/login-action@") | not)
         then "publisher job lacks GHCR login" else empty end),
        (if ($steps[$li].with.password // "") != "${{ secrets.GITHUB_TOKEN }}"
         then "publisher login lacks the job-scoped GitHub token" else empty end)

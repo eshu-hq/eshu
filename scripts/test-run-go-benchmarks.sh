@@ -69,7 +69,7 @@ producer_runs="$(rg -c 'run: scripts/(run-go-benchmarks|verify-bench-regression)
 rg -q "run-go-benchmarks.sh" "${repo_root}/scripts/verify-bench-regression.sh"; check "the single run reaches the producer through the regression gate" $?
 rg -q "name: go-benchmark-current" "${workflow}"; check "the benchmark sample is still uploaded as an artifact" $?
 rg -q "scripts/test-run-go-benchmarks.sh" "${workflow}"; check "workflow runs this mirror" $?
-rg -q "upload-artifact@v4" "${workflow}"; check "workflow uploads results as an artifact" $?
+rg -q "actions/upload-artifact@v[0-9]+" "${workflow}"; check "workflow uploads results as an artifact" $?
 rg -q "pull_request" "${workflow}"; check "workflow triggers on pull_request" $?
 # Note: B-2 (#3795) added the benchstat regression job to bench.yml; that job has
 # its own mirror (test-verify-bench-regression.sh). The earlier "no benchstat in

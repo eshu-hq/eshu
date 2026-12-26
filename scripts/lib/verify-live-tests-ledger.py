@@ -101,7 +101,7 @@ REPLAY_PROOF_SOURCE_SHA256 = {
         "feee5559375818fe4a8efc70b26ce530a94600ebbe9ebaec5838ee533a2df6f1"
     ),
     "scripts/lib/replay_tier_routes.py": (
-        "837e246c8b8419c4adb0b1be26822c1e2e1d6849c3e189a1820f7ec800ef7eb5"
+        "74be14920e013046432f7de6dc9a07afd88a6e932f79a532937d3c6980ad458f"
     ),
 }
 replay_sources: dict[str, str] = {}

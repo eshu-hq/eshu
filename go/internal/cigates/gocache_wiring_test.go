@@ -82,9 +82,9 @@ func checkGoBuildCache(job readinessJob, saves bool) string {
 	for i, step := range job.Steps {
 		if step.With["path"] == goBuildCacheDir {
 			switch {
-			case step.Uses == "actions/cache@v4":
+			case strings.HasPrefix(step.Uses, "actions/cache@"):
 				return "build-cache step must be actions/cache/restore: actions/cache saves on every PR run (#9598)"
-			case step.Uses == "actions/cache/restore@v4":
+			case strings.HasPrefix(step.Uses, "actions/cache/restore@"):
 				if restoreIndex >= 0 {
 					return "go lane must restore the build cache once"
 				}
@@ -210,7 +210,7 @@ func TestGoRaceCacheWarmParity(t *testing.T) {
 			t.Fatalf("%s: job %q missing", wfName, jobName)
 		}
 		for _, step := range job.Steps {
-			if step.Uses == "actions/cache/restore@v4" && step.With["path"] == goBuildCacheDir {
+			if strings.HasPrefix(step.Uses, "actions/cache/restore@") && step.With["path"] == goBuildCacheDir {
 				return strings.TrimSpace(step.With["key"]), strings.TrimSpace(job.RunsOn)
 			}
 		}
@@ -391,7 +391,7 @@ func checkStaticContractCacheWiring(jobs map[string]prewarmJob) string {
 	saves := 0
 	for _, key := range keys {
 		for i, step := range jobs[key].Steps {
-			if step.Uses == "actions/cache@v4" {
+			if strings.HasPrefix(step.Uses, "actions/cache@") {
 				return fmt.Sprintf("static-contract-gates.yml job %q: step %d must use actions/cache/restore, not actions/cache: the bare action saves a PR-scoped 724 MB copy on every run (#9648)", key, i)
 			}
 			if strings.HasPrefix(step.Uses, "actions/cache/save@") {

@@ -44,7 +44,7 @@ EOF
 			job_needs "${test_workflow}" "${lane}-complete" "${lane}" &&
 			job_needs "${test_workflow}" "${lane}-complete" pr-plan &&
 			[[ "${block}" == *'if: ${{ always() }}'* ]] &&
-			[[ "${block}" == *'uses: actions/checkout@v5'* ]] &&
+			[[ "${block}" == *'uses: actions/checkout@'* ]] &&
 			[[ "${block}" == *'run: bash scripts/ci/assert-go-complete.sh'* ]] &&
 			[[ "${block}" == *"LANE: ${lane}"* ]] &&
 			[[ "${block}" == *"${lane_result}"* ]] &&

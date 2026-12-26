@@ -402,8 +402,8 @@ check_job() {
     "" | false) ;;
     *) fail "${where}: login steps[${login_idx}] sets continue-on-error (${login_coe}); a failed login would fall back to anonymous pulls silently" ;;
   esac
-  [[ "${login_uses}" == docker/login-action@v3 || "${login_uses}" == docker/login-action@v3.* ]] ||
-    fail "${where}: steps[${login_idx}] must use docker/login-action@v3, not ${login_uses}"
+  [[ "${login_uses}" == docker/login-action@v3 || "${login_uses}" == docker/login-action@v3.* || "${login_uses}" == docker/login-action@v4 || "${login_uses}" == docker/login-action@v4.* ]] ||
+    fail "${where}: steps[${login_idx}] must use docker/login-action@v3 or @v4, not ${login_uses}"
   [[ "${login_if}" == "${gate_expr}" ]] ||
     fail "${where}: login steps[${login_idx}] must run only when DOCKERHUB_LOGIN_ENABLED is true (if: ${gate_expr})"
   [[ "${login_user}" == "${user_expr}" && "${login_pass}" == "${token_expr}" ]] ||
