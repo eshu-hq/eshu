@@ -253,7 +253,7 @@ proof is tracked by the satellite's own CI, the extraction verification record,
 the Helm component-extension contract tests in
 `go/internal/runtime`, and
 `scripts/verify-remote-e2e-pagerduty-component-extension.sh`. See
-[Collector Repository Migration Policy](collector-extraction-policy.md) for the
+[Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md) for the
 stage-by-stage status table.
 
 Broader live PagerDuty config classes and alert-route-to-service comparison

@@ -54,5 +54,5 @@ production search surface exists.
 
 - `docs/internal/design/430-nornicdb-graph-search-split.md`
 - `docs/public/reference/search-retrieval-contract.md`
-- `docs/public/reference/search-benchmark-evidence.md`
-- `docs/public/reference/search-document-projection.md`
+- `docs/internal/gates/search-benchmark-evidence.md`
+- `docs/internal/gates/search-document-projection.md`

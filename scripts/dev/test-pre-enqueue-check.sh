@@ -487,6 +487,7 @@ rg -qF '(default: reviewd[bot],eshu-reviewd[bot])' <<<"${usage_out}" || ok=1
 rg -qF 'ESHU_REVIEWD_AUTHORS:-reviewd[bot],eshu-reviewd[bot]}' "${target}" || ok=1
 check "GREEN default ESHU_REVIEWD_AUTHORS is bot-only in usage and runtime" "${ok}"
 [[ "${ok}" -eq 0 ]] || printf '%s\n' "${usage_out}" | rg 'ESHU_REVIEWD_AUTHORS|verdict markers' | sed 's/^/    | /'
+check "GREEN pre-enqueue-check cites docs/internal/gates/registry.md" "$(rg -qF 'docs/internal/gates/registry.md' "${target}" && echo 0 || echo 1)"
 
 printf '\ntest-pre-enqueue-check: %d passed, %d failed\n' "${pass}" "${fail}"
 [[ "${fail}" -eq 0 ]]

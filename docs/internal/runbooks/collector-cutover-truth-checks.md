@@ -204,6 +204,6 @@ decision.
 
 - [QA drill window](qa-drill-window.md)
 - [Collector cutover rollback](collector-cutover-rollback.md)
-- [Collector Repository Migration Policy](../../public/reference/collector-extraction-policy.md)
+- [Collector Repository Migration Policy](../gates/collector-extraction-policy.md)
 - [HTTP API reference](../../public/reference/http-api.md)
 - [MCP reference](../../public/reference/mcp-reference.md)

@@ -431,5 +431,5 @@ Prometheus output after the hand-rolled gauges at the same `/metrics` endpoint.
 - `docs/public/run-locally/docker-compose.md`
 - `docs/public/reference/telemetry/index.md`
 - `docs/public/reference/local-testing.md`
-- ADR: `docs/public/reference/backend-conformance.md`
+- ADR: `docs/internal/gates/backend-conformance.md`
 - ADR: `docs/public/reference/graph-backend-operations.md`

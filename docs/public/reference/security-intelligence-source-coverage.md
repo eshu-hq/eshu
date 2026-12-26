@@ -366,7 +366,7 @@ The local vulnerability scan command and export contracts are documented in
 Security intelligence work is ready only when applicable source-fact,
 reducer-readiness, API/MCP scope, private provider-parity, remote Compose,
 Kubernetes, and performance gates pass. The release-cut gate that ties these
-proofs together is [Security Intelligence Release Gate](security-intelligence-release-gate.md).
+proofs together is [Security Intelligence Release Gate](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/security-intelligence-release-gate.md).
 `scripts/security_intelligence_release_gate.sh` aggregates commit, image,
 backend, schema, fixture, API readback, remote Compose, and rollout snapshots
 into one evidence document before an image cut is accepted.

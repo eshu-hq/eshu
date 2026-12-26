@@ -19,7 +19,7 @@
 //     out of tree as its default path.
 //
 // The criteria mirror the "Extraction Criteria" table in
-// docs/public/reference/collector-extraction-policy.md. Evaluate is deterministic
+// docs/internal/gates/collector-extraction-policy.md. Evaluate is deterministic
 // and total: the same Profile always yields the same Readiness, and a profile
 // that omits a criterion fails closed by treating it as unmet.
 //

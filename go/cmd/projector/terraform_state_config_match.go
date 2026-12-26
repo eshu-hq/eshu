@@ -16,7 +16,7 @@ import (
 // many TerraformResource nodes match its (repo_id, name) pair. Single
 // anchoring clause (UNWIND -> MATCH -> RETURN, no intervening WITH,
 // OPTIONAL MATCH, or second MATCH) -- the safe read shape documented in
-// docs/public/reference/nornicdb-query-pitfalls.md's "Multi-Clause Read
+// docs/internal/nornicdb/query-pitfalls.md's "Multi-Clause Read
 // Queries Silently Corrupt The Projection". A WITH+collect()+WHERE(size())
 // variant of this same lookup was probed against the pinned NornicDB
 // backend while building this fix and silently dropped every row: the

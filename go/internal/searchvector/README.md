@@ -72,5 +72,5 @@ operator-facing signals described in the telemetry docs.
 
 - #2578
 - `docs/public/reference/search-retrieval-contract.md`
-- `docs/public/reference/semantic-hybrid-search-admission.md`
+- `docs/internal/gates/semantic-hybrid-search-admission.md`
 - `go/internal/storage/postgres/README.md`

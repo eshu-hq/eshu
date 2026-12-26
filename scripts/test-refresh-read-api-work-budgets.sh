@@ -375,9 +375,9 @@ set -e
 [[ "${right_rc}" -eq 0 ]] || fail "baselining the winners render on its own committed table must pass, got ${right_rc}"
 
 # The documented recipe must use each table's own baseline: the winners render in
-# docs/public/reference/local-testing/read-api-latency-gate-budgets.md never
+# docs/internal/testing/read-api-latency-gate-budgets.md never
 # pairs the legacy baseline file with the winners output file.
-recipe_doc="${repo_root}/docs/public/reference/local-testing/read-api-latency-gate-budgets.md"
+recipe_doc="${repo_root}/docs/internal/testing/read-api-latency-gate-budgets.md"
 rg -q -- '--baseline /tmp/baseline-winners\.txt' "${recipe_doc}" || fail "the recipe must baseline the winners render on the committed winners table"
 if rg -U -q -- '--baseline /tmp/baseline-legacy\.txt \\\n  --out [^\n]*-winners\.txt' "${recipe_doc}"; then
 	fail "the recipe pairs the legacy baseline with the winners table"

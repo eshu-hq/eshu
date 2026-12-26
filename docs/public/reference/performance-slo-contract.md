@@ -19,7 +19,7 @@ than publishing an estimate. A target nobody measured is worse than an absent
 one, because it looks like a contract and behaves like a guess.
 
 For the slot taxonomy, see
-[Scale slots and the perf contract](scale-slots-and-perf-contract.md). This page
+[Scale slots and the perf contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/scale-slots-and-perf-contract.md). This page
 does not repeat that table.
 
 One naming caution. `go/internal/perfcontract` owns these two words, and
@@ -216,9 +216,9 @@ dividing one by the other does not produce that metric.
 
 | Phase | Wall-clock | Source |
 | --- | --- | --- |
-| Bootstrap projection complete | 1,245 s | [Collector performance envelope](collector-performance-envelope.md) |
-| Deferred relationship backfill | 882 s | [Collector performance envelope](collector-performance-envelope.md) |
-| Parse stage total | ~675 s | [Collector performance envelope](collector-performance-envelope.md) |
+| Bootstrap projection complete | 1,245 s | [Collector performance envelope](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-performance-envelope.md) |
+| Deferred relationship backfill | 882 s | [Collector performance envelope](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-performance-envelope.md) |
+| Parse stage total | ~675 s | [Collector performance envelope](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-performance-envelope.md) |
 
 There is deliberately no single end-to-end figure here, and the rows above must
 not be summed. The stages pipeline — the projector runs concurrently with
@@ -227,7 +227,7 @@ collection and the backfill — so their sum is not wall-clock time for any run.
 An internal architecture review does refer to a "<15-minute 896-repo end-to-end"
 pipelined known-good baseline. It is excluded here on purpose: it is not traced
 to a committed run artifact, and
-[Collector performance envelope](collector-performance-envelope.md) likewise
+[Collector performance envelope](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-performance-envelope.md) likewise
 declines to publish it, presenting measured phases instead. Treat it as a
 working expectation, not a published target.
 
@@ -244,9 +244,9 @@ exactly one document, and a second copy would drift silently.
   budget and the per-handler ns/op ceilings.
 - [Hybrid retrieval production gate](hybrid-retrieval-production-gate.md) —
   recall, precision, nDCG, latency, and vector-coverage bars.
-- [Demo time-to-first-answer benchmark](local-testing/demo-ttfa-benchmark.md) —
+- [Demo time-to-first-answer benchmark](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/demo-ttfa-benchmark.md) —
   warm and cold TTFA targets for the demo path.
-- [First five minutes benchmark](local-testing/first-five-minutes-benchmark.md) —
+- [First five minutes benchmark](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/first-five-minutes-benchmark.md) —
   the first-run envelope and its scorecard.
 
 The local-envelope and hybrid-retrieval latency bars are not `api_p95_ms` or

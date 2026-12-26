@@ -35,4 +35,4 @@ child documents its own operator output and exit-code contract.
 - `go/cmd/README.md`
 - `go/internal/README.md`
 - `docs/public/reference/local-testing.md`
-- `docs/public/reference/ci-gates.md`
+- `docs/internal/gates/registry.md`

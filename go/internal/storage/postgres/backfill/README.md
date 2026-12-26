@@ -497,4 +497,4 @@ Operator signals and alerts:
 
 ## Related docs
 
-- `docs/public/architecture.md`, (#8750), `docs/public/reference/cypher-performance.md`
+- `docs/public/architecture.md`, (#8750), `docs/internal/gates/cypher-performance.md`

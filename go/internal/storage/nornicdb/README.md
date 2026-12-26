@@ -139,7 +139,7 @@ bash scripts/verify-golden-corpus-gate.sh --keep
 ## Related docs
 
 - `go/internal/storage/cypher/README.md`
-- `docs/public/reference/cypher-performance.md`
-- `docs/public/reference/nornicdb-tuning.md`
-- `docs/public/reference/nornicdb-pitfalls.md`
-- `docs/public/reference/backend-conformance.md`
+- `docs/internal/gates/cypher-performance.md`
+- `docs/internal/nornicdb/tuning.md`
+- `docs/internal/nornicdb/pitfalls.md`
+- `docs/internal/gates/backend-conformance.md`

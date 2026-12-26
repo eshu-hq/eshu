@@ -60,5 +60,5 @@ lock log.
 
 ## Related docs
 
-- `docs/public/reference/cypher-performance.md`
+- `docs/internal/gates/cypher-performance.md`
 - `go/internal/storage/cypher/README.md`

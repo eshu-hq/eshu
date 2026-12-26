@@ -14,7 +14,7 @@ environment-variable catalog. For runtime knobs, use
 | Install or rebuild host helper binaries from source (embedded local mode unvalidated) | [Local Binaries](../run-locally/local-binaries.md) |
 | Configure Neo4j or test unvalidated local NornicDB modes | [Graph Backend Installation](graph-backend-installation.md) |
 | Configure Kubernetes values | [Helm Values](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-values.md) |
-| Exclude repository-local files from indexing | [.eshuignore](eshuignore.md) and [Discovery Advisory](local-testing/discovery-advisory.md) |
+| Exclude repository-local files from indexing | [.eshuignore](eshuignore.md) and [Discovery Advisory](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/discovery-advisory.md) |
 | Verify changes before merge | [Local Testing](local-testing.md) |
 
 ## `eshu config`

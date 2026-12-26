@@ -124,12 +124,12 @@ Reachability is a per-ecosystem capability, not a single switch.
 | --- | --- | --- |
 | Go | Production path | govulncheck reachability, always on. |
 | JVM, Maven, and Gradle | Partial | Bounded reducer family. |
-| Python | Preview, opt-in | [`ESHU_EMIT_DATAFLOW`](reference/value-flow-emission.md) gate. |
-| TypeScript and JavaScript | Preview, opt-in | [`ESHU_EMIT_DATAFLOW`](reference/value-flow-emission.md) gate. |
+| Python | Preview, opt-in | [`ESHU_EMIT_DATAFLOW`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md) gate. |
+| TypeScript and JavaScript | Preview, opt-in | [`ESHU_EMIT_DATAFLOW`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md) gate. |
 
 Value-flow emission ships as an explicitly gated preview. Launch copy that
 mentions taint analysis or value-flow tracking must reference the gate; see
-[Value-Flow Emission](reference/value-flow-emission.md) for the decision
+[Value-Flow Emission](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md) for the decision
 record.
 
 ### Retrieval And Graph Backend Evaluation

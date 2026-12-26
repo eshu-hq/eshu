@@ -146,7 +146,7 @@ func BuildUpsertParts(rows []map[string]any, scopeID, generationID, evidenceSour
 // v1.1.11 a DELETE dispatched through ExecuteGroup / a managed transaction
 // under-applies — even a single statement — while the identical statement
 // run as an auto-commit transaction (Execute) deletes correctly. See
-// docs/public/reference/nornicdb-pitfalls.md.
+// docs/internal/nornicdb/pitfalls.md.
 func BuildRetractPart(scopeIDs []string, generationID, evidenceSource string) Part {
 	return Part{
 		Cypher:    RetractSatisfiedByEdgesCypher,

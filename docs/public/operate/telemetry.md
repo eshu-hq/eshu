@@ -46,3 +46,4 @@ developer or DevOps testing.
 - [Reducer And Storage Metrics](../reference/telemetry/metrics-reducer-storage.md)
 - [Traces](../reference/telemetry/traces.md)
 - [Logs](../reference/telemetry/logs.md)
+- [Operator Overview Grafana Dashboard](https://github.com/eshu-hq/eshu/blob/main/docs/dashboards/eshu-operator-overview.json) (`docs/dashboards/eshu-operator-overview.json`)

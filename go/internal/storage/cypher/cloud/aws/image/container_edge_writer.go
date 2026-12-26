@@ -229,7 +229,7 @@ func (w *CloudResourceContainerImageEdgeWriter) dispatch(ctx context.Context, st
 // never ExecuteGroup, mirroring CloudResourceEdgeWriter.dispatchRetract and
 // IAMCanAssumeEdgeWriter.dispatchRetract: on the pinned NornicDB v1.1.11 a
 // DELETE dispatched through a managed transaction (ExecuteGroup) under-applies
-// even for a single statement (docs/public/reference/nornicdb-pitfalls.md).
+// even for a single statement (docs/internal/nornicdb/pitfalls.md).
 func (w *CloudResourceContainerImageEdgeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	for _, stmt := range stmts {
 		if err := w.executor.Execute(ctx, stmt); err != nil {

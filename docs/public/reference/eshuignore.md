@@ -111,4 +111,4 @@ go test ./internal/collector \
 
 - [CLI indexing](cli-indexing.md)
 - [Configuration](configuration.md)
-- [Local testing discovery advisory](local-testing/discovery-advisory.md)
+- [Local testing discovery advisory](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/discovery-advisory.md)

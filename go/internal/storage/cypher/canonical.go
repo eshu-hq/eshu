@@ -259,7 +259,7 @@ DELETE rel`
 // Platform orphan node cleanup used to live here as
 // deleteOrphanPlatformNodesCypher (`WHERE ... AND NOT (p)--()`). That
 // negated-pattern predicate is a permanently-false no-op on the pinned
-// NornicDB backends (see docs/public/reference/nornicdb-pitfalls.md, "Every
+// NornicDB backends (see docs/internal/nornicdb/pitfalls.md, "Every
 // Relationship-Existence Predicate Is Mis-Evaluated"), and it had no
 // production caller -- BuildDeleteOrphanPlatformNodes was referenced only by
 // its own test. Platform orphan cleanup is covered instead by the S1/S2

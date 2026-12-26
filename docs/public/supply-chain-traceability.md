@@ -61,7 +61,7 @@ Three behaviors separate Eshu from a scanner that prints whatever a feed says.
 3. **Reachability is per-ecosystem and honest about gating.** Go reachability
    runs through govulncheck and is always on. Python, TypeScript, and
    JavaScript value-flow reachability is opt-in behind the
-   [`ESHU_EMIT_DATAFLOW` gate](reference/value-flow-emission.md). JVM
+   [`ESHU_EMIT_DATAFLOW` gate](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md). JVM
    reachability is bounded. See the per-ecosystem support detail in the
    [Vulnerability Scanner Confidence Matrix](reference/vulnerability-scanner-confidence.md).
 
@@ -74,7 +74,7 @@ Three behaviors separate Eshu from a scanner that prints whatever a feed says.
 | Impact findings | Reducer-owned findings with impact status, reachability, advisory sources, suppression | [MCP Reference](reference/mcp-reference.md) |
 | Secret scanning | Investigate hardcoded secrets with redacted findings and suppression evidence | [Hardcoded Secrets Investigation](reference/hardcoded-secrets-investigation.md) |
 | SARIF export | Export findings as SARIF v2.1.0 for GitHub Code Scanning, GitLab, IDEs, and SIEMs | [SARIF Export](reference/sarif-export.md) |
-| Value-flow / taint | Opt-in per-function value-flow and taint emission behind a runtime gate | [Value-Flow Emission](reference/value-flow-emission.md) |
+| Value-flow / taint | Opt-in per-function value-flow and taint emission behind a runtime gate | [Value-Flow Emission](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md) |
 | Readiness ledger | Per-ecosystem and per-target-family confidence | [Vulnerability Scanner Confidence Matrix](reference/vulnerability-scanner-confidence.md) |
 
 ## Cloud Posture: AWS-First
@@ -100,7 +100,7 @@ reachability rows are per-ecosystem capability states.
 | Capability | State | Gate / condition |
 | --- | --- | --- |
 | Go reachability (govulncheck) | Always on | None |
-| Python / TypeScript / JavaScript value-flow reachability | Preview, opt-in | [`ESHU_EMIT_DATAFLOW`](reference/value-flow-emission.md) |
+| Python / TypeScript / JavaScript value-flow reachability | Preview, opt-in | [`ESHU_EMIT_DATAFLOW`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md) |
 | JVM reachability | Bounded | Own reducer family, partial coverage |
 | AWS cloud posture | `implemented` (production-promoted) | None |
 | GCP / Azure cloud posture | `gated` | See [roadmap](roadmap.md#promotion-readiness) |

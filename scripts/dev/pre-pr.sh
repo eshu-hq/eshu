@@ -92,7 +92,7 @@ ESHU_TIMING_GATE_REPORT="${pre_pr_gate_report}"
 # mirrors what a push sends to CI, which an untracked file is not. The lane is
 # the exception because the FULL lane's `go build ./...` compiles untracked
 # files and the FAST lane skips that build. See the "Untracked files count"
-# section of docs/public/reference/local-testing/pre-pr-docs-fastpath.md.
+# section of docs/internal/testing/pre-pr-docs-fastpath.md.
 lane_input_paths() {
 	{
 		collect_changed_paths
@@ -355,7 +355,7 @@ step_live() {
 # classifier and the lane wiring live in scripts/lib/pre-pr-docs-fastpath.sh and
 # scripts/lib/pre-pr-lane.sh; the rules and the failure classes they guard
 # against are documented there and in
-# docs/public/reference/local-testing/pre-pr-docs-fastpath.md.
+# docs/internal/testing/pre-pr-docs-fastpath.md.
 #
 # The decision itself is pre_pr_decide_lane, in the lane library, so a test can
 # drive it: it runs the self-check, collects the paths, re-probes the state

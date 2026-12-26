@@ -43,7 +43,7 @@ cd go
 go run ./cmd/proof-of-value
 
 # Also write the JSON evidence artifact.
-go run ./cmd/proof-of-value --out ../docs/public/reference/proofofvalue-evidence/dead-iac-v1.json
+go run ./cmd/proof-of-value --out ../docs/internal/gates/proofofvalue-evidence/dead-iac-v1.json
 ```
 
 Flags:

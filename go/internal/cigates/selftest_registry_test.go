@@ -43,9 +43,9 @@ func TestCommittedRegistrySelfTestHarnessInputsAreCovered(t *testing.T) {
 			"Makefile",
 			"docs/public/contributing-language-support.md",
 			"docs/public/guides/fixture-ecosystems.md",
-			"docs/public/reference/local-testing/quick-verification-matrix.md",
-			"docs/public/reference/local-testing/verification-gates.md",
-			"docs/public/reference/ci-gates.md",
+			"docs/internal/testing/quick-verification-matrix.md",
+			"docs/internal/testing/verification-gates.md",
+			"docs/internal/gates/registry.md",
 			"scripts/dev/precommit-go.sh",
 			"scripts/lib/pre-pr-fixture-consumers.sh",
 			"scripts/lib/test-pre-pr-fixture-consumers.sh",
@@ -53,7 +53,7 @@ func TestCommittedRegistrySelfTestHarnessInputsAreCovered(t *testing.T) {
 			"tests/run_tests.sh",
 		},
 		"operator-dashboard": {
-			"docs/public/observability/dashboards/eshu-operator-overview.json",
+			"docs/dashboards/eshu-operator-overview.json",
 		},
 		"docs-build-changed": {
 			"docs/public/index.md",

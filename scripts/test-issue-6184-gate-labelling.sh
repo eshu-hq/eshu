@@ -5,7 +5,7 @@
 #
 # Asserts:
 # 1. The verify-graph-rebuild-from-facts.sh entry in the Compose Gates list in
-#    docs/public/reference/local-testing/verification-gates.md is labelled
+#    docs/internal/testing/verification-gates.md is labelled
 #    advisory/known-bad at the list itself.
 # 2. docs/public/reference/performance-slo-contract.md records an explicit
 #    decision that the fixture-scale number is all graph_rebuild_seconds
@@ -18,7 +18,7 @@ set -uo pipefail
 
 script_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_root}/.." && pwd)"
-gates_doc="${repo_root}/docs/public/reference/local-testing/verification-gates.md"
+gates_doc="${repo_root}/docs/internal/testing/verification-gates.md"
 slo_doc="${repo_root}/docs/public/reference/performance-slo-contract.md"
 
 pass_count=0

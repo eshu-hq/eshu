@@ -162,7 +162,7 @@ repository, and about 3.7 min wall and 6 min CPU for a 26,301-file one.
 The collector now decides before the parse (ruling a9-143). After the fetch it
 computes a **pre-parse identity**: the content version, the remote head, the
 default branch, and every configuration input that changes emitted facts (the
-discovery ignore and preserve globs, the [value-flow gate](value-flow-emission.md), `SCIP_INDEXER`,
+discovery ignore and preserve globs, the [value-flow gate](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md), `SCIP_INDEXER`,
 `SCIP_LANGUAGES` and the content digest of each SCIP indexer binary, and the bootstrap
 dependency settings). Every stored generation and every re-open after a parse
 stamps the identity on the generation. The first sweep after a deploy parses

@@ -21,7 +21,7 @@ preflight and the docs freshness guard.
 The matrix and Go contract (`go/internal/query/contract`) remain the source
 of truth for runtime behavior. The catalog adds the editorial and reconciliation
 layer; it never changes runtime truth. See
-[Capability Conformance Spec](capability-conformance-spec.md).
+[Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md).
 
 ## Generated artifact
 
@@ -263,7 +263,7 @@ enforced (background measurements are tracked on #10880).
 
 ## Related
 
-- [Capability Conformance Spec](capability-conformance-spec.md)
+- [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md)
 - [Authorization Catalog](authorization-catalog.md)
 - [MCP Tool Contract Matrix](mcp-tool-contract-matrix.md)
 - `specs/README.md`

@@ -18,7 +18,7 @@ import (
 // repository-side EXPOSES_ENDPOINT targets first and deletes only the stale
 // ones by id. A steady-state run issues no DELETE, because on NornicDB a
 // zero-row relationship DELETE costs proportional to store size
-// (NornicDB#296, docs/public/reference/nornicdb-pitfalls.md).
+// (NornicDB#296, docs/internal/nornicdb/pitfalls.md).
 
 // repoEdgeGraphReader serves the guard's two reads from a fixed graph.
 type repoEdgeGraphReader struct {

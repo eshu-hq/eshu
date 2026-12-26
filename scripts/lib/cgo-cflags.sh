@@ -12,7 +12,7 @@
 # cache hits this, because a warm cache skips the compile.
 #
 # To remove this flag, follow "Removing the flag" in
-# docs/public/reference/local-testing/cgo-cflags.md. scripts/verify-cgo-cflags-
+# docs/internal/testing/cgo-cflags.md. scripts/verify-cgo-cflags-
 # guard.sh keeps the set of places in step until then.
 #
 # Go's own default for CGO_CFLAGS is "-O2 -g". Setting CGO_CFLAGS replaces that

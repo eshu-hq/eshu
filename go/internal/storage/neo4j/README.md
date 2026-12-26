@@ -67,5 +67,5 @@ When narrowing the adapter boundary:
 - `go/internal/storage/cypher/README.md` — the backend-neutral contract that
   this package's future adapters will implement
 - `docs/public/architecture.md` — backend selection and ESHU_GRAPH_BACKEND
-- `docs/public/reference/backend-conformance.md`
+- `docs/internal/gates/backend-conformance.md`
 - `docs/public/reference/graph-backend-operations.md`

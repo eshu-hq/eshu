@@ -48,7 +48,7 @@ before any graph read.
   statement the list rules out is not run.
 - `exclude_tools` is a comma-separated, case-insensitive list of edge
   `source_tool` values to drop, such as `helm,kustomize`. Values come from the
-  [edge source tool vocabulary](../edge-source-tool-provenance.md). A
+  [edge source tool vocabulary](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md). A
   `SATISFIED_BY` edge with no stamped tool counts as `crossplane`.
 
 `verbs` and `exclude_tools` narrow `edges` and `dependencies` only. They do

@@ -38,4 +38,4 @@ service ids are never metric labels.
 
 - `go/internal/searchdecay/README.md`
 - `go/internal/telemetry/README.md`
-- `docs/public/reference/search-decay-scoring.md`
+- `docs/internal/gates/search-decay-scoring.md`

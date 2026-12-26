@@ -15,7 +15,7 @@ import (
 // ingesterKustomizeOverlayListCypher lists every KustomizeOverlay node in one
 // repo. Single anchoring clause (MATCH -> WHERE -> RETURN, no intervening
 // WITH or second MATCH) -- the safe read shape documented in
-// docs/public/reference/nornicdb-query-pitfalls.md's "Multi-Clause Read
+// docs/internal/nornicdb/query-pitfalls.md's "Multi-Clause Read
 // Queries Silently Corrupt The Projection", mirroring
 // ingesterTerraformStateConfigMatchCandidateCountCypher. Anchored by the
 // #5445 kustomize_overlay_repo_id index (go/internal/graph/schema_tables_indexes.go),

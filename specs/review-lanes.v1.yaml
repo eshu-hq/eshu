@@ -14,7 +14,7 @@
 # receipt before it widens anything, and a delta that touches this file is never
 # tier S (the path is also fixed in Go). Treat every edit here as a contract
 # change: update go/internal/review/attestation/README.md and
-# docs/public/reference/local-testing/pre-push-merge.md in the same PR.
+# docs/internal/testing/pre-push-merge.md in the same PR.
 #
 # Path matchers share one shape. A path matches when ANY field matches:
 #   prefixes        the path starts with the text
@@ -54,6 +54,7 @@ excluded_paths:
     - "scripts/dev/pre-"
     - "scripts/lib/"
     - "docs/public/reference/local-testing/"
+    - "docs/internal/testing/"
     - "go/internal/review/"
     - "go/internal/devcmd/ci-gates/"
     - "go/internal/cigates/"

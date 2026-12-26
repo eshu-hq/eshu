@@ -8,7 +8,7 @@ package writer
 // On the pinned NornicDB v1.1.11 a retract DELETE dispatched through
 // ExecuteGroup / a managed transaction under-applies even for a single
 // statement, while the identical statement run as an auto-commit transaction
-// (Execute) deletes correctly (docs/public/reference/nornicdb-pitfalls.md).
+// (Execute) deletes correctly (docs/internal/nornicdb/pitfalls.md).
 // Each writer's Retract* method must therefore route through its
 // dispatchRetract helper (sequential Execute, never ExecuteGroup).
 //

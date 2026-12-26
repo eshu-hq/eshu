@@ -68,7 +68,7 @@ registry.
 
 ## Related docs
 
-- `docs/public/reference/cypher-performance.md` — hot-path Cypher rules.
+- `docs/internal/gates/cypher-performance.md` — hot-path Cypher rules.
 
 ## SDK alias ownership
 

@@ -13,7 +13,7 @@
 // wires in production (reducerNeo4jExecutor.ExecuteGroup, unconditional for
 // every graph backend including NornicDB). On the pinned NornicDB v1.1.11, a
 // DELETE dispatched through ExecuteGroup under-applies even for a single
-// statement (see docs/public/reference/nornicdb-pitfalls.md,
+// statement (see docs/internal/nornicdb/pitfalls.md,
 // "Node-Label Disjunction" pitfall and its managed-transaction-DELETE
 // refinement); the identical statement run as an auto-commit transaction
 // (Execute) deletes correctly. The fix adds a dispatchRetract helper per

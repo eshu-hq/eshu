@@ -30,7 +30,7 @@ AGENTS_DOC = "AGENTS.md"
 LOCAL_TESTING_DOC = "docs/public/reference/local-testing.md"
 PROOF_VALIDATION_DOC = "docs/public/reference/proof-and-validation.md"
 POSTGRES_DIAG_DOC = "docs/public/reference/postgres-diagnostics.md"
-PERF_MEASUREMENTS_DOC = "docs/public/reference/scale-and-performance-measurements.md"
+PERF_MEASUREMENTS_DOC = "docs/internal/gates/scale-and-performance-measurements.md"
 
 REREAD_DOCS = (
     AGENTS_DOC, LOCAL_TESTING_DOC, PROOF_VALIDATION_DOC, POSTGRES_DIAG_DOC,

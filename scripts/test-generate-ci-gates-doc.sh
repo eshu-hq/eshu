@@ -10,7 +10,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 generator="${repo_root}/scripts/generate-ci-gates-doc.sh"
 parser="${repo_root}/scripts/lib/ci-gates-doc-parse.awk"
 registry="${repo_root}/specs/ci-gates.v1.yaml"
-expected_path="${repo_root}/docs/public/reference/ci-gates.md"
+expected_path="${repo_root}/docs/internal/gates/registry.md"
 
 command -v rg >/dev/null 2>&1 || {
 	echo "test-generate-ci-gates-doc: rg is required" >&2

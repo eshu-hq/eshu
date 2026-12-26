@@ -128,7 +128,7 @@ Medium, large, and pathological slots are `operator_gated`: they need
 consistent hardware and a controlled environment, not a laptop, so they are
 not exercised by hermetic CI today. The mechanism that would run them exists;
 the calibrated thresholds for running them as a blocking gate do not yet.
-[Scale slots and the perf contract](../reference/scale-slots-and-perf-contract.md)
+[Scale slots and the perf contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/scale-slots-and-perf-contract.md)
 says exactly which slots run where.
 
 ## Why "Ifá"
@@ -151,11 +151,11 @@ not to Ọ̀rúnmìlà, and no component is named after him.
 - [How Eshu proves itself](how-eshu-proves-itself.md) — the umbrella story:
   where Ifá fits next to the golden-corpus gate, perfcontract, and telemetry
   coverage.
-- [CI gates reference](../reference/ci-gates.md) — every registered gate,
+- [CI gates reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/registry.md) — every registered gate,
   generated from `specs/ci-gates.v1.yaml`.
-- [Ifá CLI reference](../reference/ifa-cli.md) — the seven `ifa` verbs, their
+- [Ifá CLI reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/ifa-cli.md) — the seven `ifa` verbs, their
   flags, and one real invocation each.
-- [Scale slots and the perf contract](../reference/scale-slots-and-perf-contract.md)
+- [Scale slots and the perf contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/scale-slots-and-perf-contract.md)
   — the scale-lab taxonomy Ifá adopts and which slots are hermetic.
 - Maintainer conformance guides in the repository:
   [`docs/internal/testing/run-the-proof-suite.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/run-the-proof-suite.md),

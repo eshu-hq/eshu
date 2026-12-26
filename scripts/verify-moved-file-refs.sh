@@ -205,31 +205,47 @@ md_resolve_path() {
 }
 
 # md_link_repoints reports whether a grep hit line already points at the
-# rename target: it extracts every (...) link target naming the vacated
-# basename, resolves it against the referring directory, and compares it with
-# the rename target. Fragment suffixes are ignored; remote URLs are skipped.
-# Returns 0 (skip the hit) when one target resolves to the rename target.
+# rename target without also carrying a dangling link to the vacated path:
+# it first resolves every (...) link target naming the vacated basename
+# (recognizing repo GitHub blob URLs for docs moved outside MkDocs docs_dir)
+# and fails closed (returns 1) if any link still resolves to old. Only when no
+# link on the line dangles does a valid repoint (a resolved link matching
+# target, or a backticked exact repo-root target path) skip the hit.
+# Fragment suffixes are ignored; other remote URLs are skipped.
 md_link_repoints() {
-  local line="$1" dir="$2" target="$3" base="$4"
+  local line="$1" dir="$2" target="$3" base="$4" old="${5:-}"
   local groups_file="${tmp_dir}/linkgroups.txt"
-  local group cand norm
-  printf '%s\n' "${line}" | grep -oE '\([^()]*\)' >"${groups_file}" 2>/dev/null || return 1
-  while IFS= read -r group; do
-    cand="${group#(}"
-    cand="${cand%)}"
-    cand="${cand%%#*}"
-    case "${cand}" in
-      http://*|https://*|mailto:*|"") continue ;;
-    esac
-    case "${cand}" in
-      *"${base}") ;;
-      *) continue ;;
-    esac
-    norm="$(md_resolve_path "${dir}" "${cand}")"
-    if [ "${norm}" = "${target}" ]; then
-      return 0
-    fi
-  done <"${groups_file}"
+  local group cand norm matched=0
+  if printf '%s\n' "${line}" | grep -oE '\([^()]*\)' >"${groups_file}" 2>/dev/null; then
+    while IFS= read -r group; do
+      cand="${group#(}"
+      cand="${cand%)}"
+      cand="${cand%%#*}"
+      case "${cand}" in
+        https://github.com/eshu-hq/eshu/blob/main/*)
+          cand="/${cand#https://github.com/eshu-hq/eshu/blob/main/}"
+          ;;
+        http://*|https://*|mailto:*|"") continue ;;
+      esac
+      case "${cand}" in
+        *"${base}") ;;
+        *) continue ;;
+      esac
+      norm="$(md_resolve_path "${dir}" "${cand}")"
+      if [ -n "${old}" ] && [ "${norm}" = "${old}" ]; then
+        return 1
+      fi
+      if [ "${norm}" = "${target}" ]; then
+        matched=1
+      fi
+    done <"${groups_file}"
+  fi
+  if [ "${matched}" -eq 1 ]; then
+    return 0
+  fi
+  case "${line}" in
+    *"\`${target}\`"*|*"\`${target}#"*) return 0 ;;
+  esac
   return 1
 }
 
@@ -320,7 +336,7 @@ while IFS="${tab}" read -r kind old new; do
         # link target already resolves to the rename target, so a fixed
         # relative link (../b/foo.md) is not reported as dangling (#11532 P2).
         # Pure deletions carry no rename target and are unaffected.
-        if [ -n "${new}" ] && md_link_repoints "${base_hit}" "${base_hit_dir}" "${new}" "${md_base}"; then
+        if [ -n "${new}" ] && md_link_repoints "${base_hit}" "${base_hit_dir}" "${new}" "${md_base}" "${old}"; then
           continue
         fi
         printf '%s\n' "${base_hit}" >>"${tmp_dir}/hits.txt"

@@ -233,7 +233,7 @@ mocked runtime/k8s evidence against synthesized repos. The Kubernetes fixture
 also covers ServiceMonitor, NetworkPolicy, PodDisruptionBudget,
 schema-bootstrap Job, Helm manifest, pprof, queue, log, and resource snapshot
 evidence. The runbook lives at
-`docs/public/reference/security-intelligence-release-gate.md`.
+`docs/internal/gates/security-intelligence-release-gate.md`.
 
 `ci/promote-moving-tags.sh` reads GHCR through a pull-scoped Bearer token
 from the fixed GHCR token endpoint. Each retry refreshes the token, checks

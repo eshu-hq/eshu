@@ -13,7 +13,7 @@
 // implements GroupExecutor exactly like production's reducerNeo4jExecutor, so
 // a retract that regressed to ExecuteGroup (the NornicDB v1.1.11 managed-
 // transaction-DELETE under-apply pitfall; see
-// docs/public/reference/nornicdb-pitfalls.md) would reproduce here.
+// docs/internal/nornicdb/pitfalls.md) would reproduce here.
 //
 // Two scenarios exercise the two ways a Claim stops resolving to an XRD:
 //   - claim removed: the Claim's K8sResource row disappears (a real delete

@@ -20,7 +20,7 @@ classifications:
 | `external_ready` | Out-of-tree proof complete and the family runs out of tree as its default path. |
 
 The per-criterion checklist mirrors the "Extraction Criteria" table in
-[collector-extraction-policy.md](../../../docs/public/reference/collector-extraction-policy.md):
+[collector-extraction-policy.md](../../../docs/internal/gates/collector-extraction-policy.md):
 `source_coupling`, `fact_contract`, `scope_generation`, `trust_boundary`,
 `runtime_behavior`, `release_cadence`, `proof_surface`, and
 `payload_schemas_typed`.

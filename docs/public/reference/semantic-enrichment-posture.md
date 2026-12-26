@@ -217,7 +217,7 @@ caller opts into the semantic code-hint surface.
 
 Hosted semantic extraction policy is not enough by itself to enable hosted
 search embeddings. Search-document embedding traffic must also pass the
-[Hosted Search Embedder Gate](hosted-search-embedder-gate.md), which approves the
+[Hosted Search Embedder Gate](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/hosted-search-embedder-gate.md), which approves the
 search-specific request schema, response retention, vector metadata, and adapter
 package boundary.
 

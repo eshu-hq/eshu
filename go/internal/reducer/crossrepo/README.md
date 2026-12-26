@@ -144,4 +144,4 @@ panel can mean "not wired" rather than "no work".
 
 - [Reducer package](../README.md)
 - [Telemetry coverage](../../../../docs/internal/observability/telemetry-coverage.md)
-- [Edge source-tool provenance](../../../../docs/public/reference/edge-source-tool-provenance.md)
+- [Edge source-tool provenance](../../../../docs/internal/gates/edge-source-tool-provenance.md)

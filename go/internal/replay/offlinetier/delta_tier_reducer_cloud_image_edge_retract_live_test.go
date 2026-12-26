@@ -12,7 +12,7 @@
 // delta_tier_reducer_iam_edge_retract_live_test.go): on the pinned NornicDB
 // v1.1.11, a DELETE dispatched through ExecuteGroup (a managed Bolt
 // transaction) under-applies even for a single statement (see
-// docs/public/reference/nornicdb-pitfalls.md); the identical statement run as
+// docs/internal/nornicdb/pitfalls.md); the identical statement run as
 // an auto-commit transaction (Execute) deletes correctly. This test proves
 // the write/retract graph truth on a real NornicDB and additionally proves
 // the cross-label endpoint shape this writer introduces (source

@@ -38,7 +38,7 @@ backend coupling.
 None directly. Future persistence or benchmark callers must emit document
 count, skipped-document count, redaction/drop reason, projection duration, and
 failure class, as documented in
-`docs/public/reference/search-document-projection.md`.
+`docs/internal/gates/search-document-projection.md`.
 
 ## Gotchas / invariants
 
@@ -58,5 +58,5 @@ failure class, as documented in
 ## Related docs
 
 - `docs/internal/design/430-nornicdb-graph-search-split.md`
-- `docs/public/reference/search-document-projection.md`
+- `docs/internal/gates/search-document-projection.md`
 - `docs/public/reference/truth-label-protocol.md`

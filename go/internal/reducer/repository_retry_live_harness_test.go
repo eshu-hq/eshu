@@ -259,7 +259,7 @@ func (l *repoRetryLive) write(ctx context.Context, t *testing.T, w *cypher.Canon
 // reducerExecutor adapts the Bolt executor to the reducer's CypherExecutor and
 // CypherGroupExecutor contracts. ExecuteCypher is auto-commit, as the
 // production reducerCypherExecutor dispatches it (an UNWIND ... DELETE must
-// not move into a managed transaction, see nornicdb-pitfalls.md), and it
+// not move into a managed transaction, see docs/internal/nornicdb/pitfalls.md), and it
 // retries driver-retryable errors such as DeadlockDetected, as the production
 // sourcecypher.RetryingExecutor wrapping it does.
 type reducerExecutor struct {

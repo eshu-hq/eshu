@@ -8,7 +8,7 @@ package writer
 //
 // On the pinned NornicDB v1.1.11 a retract DELETE dispatched through
 // ExecuteGroup / a managed transaction under-applies even for a single
-// statement (docs/public/reference/nornicdb-pitfalls.md). IAMCanAssumeEdgeWriter,
+// statement (docs/internal/nornicdb/pitfalls.md). IAMCanAssumeEdgeWriter,
 // IAMEscalationEdgeWriter, and IAMCanPerformEdgeWriter each routed their single
 // retract statement through the shared dispatch() helper, which uses
 // ExecuteGroup whenever the executor implements GroupExecutor -- the shape

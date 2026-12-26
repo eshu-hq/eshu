@@ -351,7 +351,7 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 	}
 	for _, path := range []string{
 		"README.md", "docs/public/guide.md", "go/internal/devcmd/ci-gates/README.md",
-		"docs/public/reference/local-testing/live-postgres-readiness-shards.md",
+		"docs/internal/testing/live-postgres-readiness-shards.md",
 		"specs/live-postgres-readiness-weights.v2.json",
 		"specs/live-postgres-readiness-weights.v1.json",
 		"specs/ci-images.v1.json", "specs/trivy-skip-dirs.txt",
@@ -493,7 +493,7 @@ func TestNonGoWorkflowAndScriptPRsSkipGoSecurityMCPAndCoverage(t *testing.T) {
 		t.Error("PR #11385 touches .github/actions/retry-upload-artifact/action.yml and must keep planning build.yml")
 	}
 	pr12134 := []string{
-		"docs/public/reference/local-testing/live-postgres-readiness-shards.md",
+		"docs/internal/testing/live-postgres-readiness-shards.md",
 		"specs/live-postgres-readiness-weights.v2.json",
 	}
 	plan12134, err := PlanPRWorkflows(defs, pr12134, false, "main", "full", nil)

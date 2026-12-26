@@ -6,7 +6,7 @@ separate source of truth.
 
 For source-language relationship resolution, SCIP corroboration, or golden audit
 work, also follow the
-[Source-Language Resolver Contract](reference/source-language-resolver-contract.md).
+[Source-Language Resolver Contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/source-language-resolver-contract.md).
 Use `go/internal/parser/goldenaudit` for source-language golden graph fixtures:
 expected nodes and edges must be authored from the fixture contract, not copied
 from observed Eshu output.
@@ -233,7 +233,7 @@ Do not promote support because a parser emits rows. Support starts when the
 normal user-facing read path can answer with documented truth and limitations.
 If the feature is source evidence only, call it source evidence only.
 Relationship-resolution promotions must satisfy the
-[Source-Language Resolver Contract](reference/source-language-resolver-contract.md):
+[Source-Language Resolver Contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/source-language-resolver-contract.md):
 direct or corroborated evidence can be admitted only with reducer and read-path
 proof, while ambiguous or unsupported evidence stays reviewable but non-canonical.
 

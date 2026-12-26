@@ -495,5 +495,5 @@ note current when changing storage behavior that touches those contracts. Produc
 - `docs/public/deployment/service-runtimes.md` — runtime lanes and Postgres config
 - `docs/public/reference/telemetry/index.md` — metric and span reference
 - `docs/public/reference/local-testing.md` — Postgres verification gates
-- ADR: `docs/public/reference/backend-conformance.md`
+- ADR: `docs/internal/gates/backend-conformance.md`
 - ADR: `docs/public/reference/graph-backend-operations.md`

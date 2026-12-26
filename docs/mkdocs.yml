@@ -25,13 +25,12 @@ theme:
         icon: material/weather-sunny
         name: Switch to light mode
 
-# Contributor runbooks and notes for the unsupported NornicDB backend stay
-# built (code comments, scripts, and other pages link to them) but have no
-# menu entry. scripts/verify-docs-catalog.sh reads this block.
+# Contributor verification pointers stay built (code comments, scripts, and
+# other pages link to them) without cluttering the main nav.
+# scripts/verify-docs-catalog.sh reads this block.
 not_in_nav: |
   /reference/local-testing.md
-  /reference/local-testing/
-  /reference/nornicdb-*.md
+  /reference/local-testing/golden-corpus-gate.md
 
 nav:
   - Get Started:
@@ -170,7 +169,6 @@ nav:
         - Workflow Coverage: reference/http-api/workflow-coverage.md
       - MCP Reference: reference/mcp-reference.md
       - MCP Tool Contract Matrix: reference/mcp-tool-contract-matrix.md
-      - MCP Prompt Surface Audit: reference/mcp-prompt-surface-audit.md
       - MCP Cookbook: reference/mcp-cookbook.md
       - API Versioning: reference/api-versioning.md
     - CLI & Assistants:
@@ -209,22 +207,14 @@ nav:
     - Contract Reference:
       - Overview: reference/contracts.md
       - Environment Alias Contract: reference/environment-alias-contract.md
-      - Docs Catalog Metadata: reference/docs-catalog.md
-      - Docs Self-Contradiction Gate: reference/docs-contradiction.md
-      - Documentation Updater Actuator Contract: reference/documentation-updater-actuator-contract.md
       - Component Package Manager: reference/component-package-manager.md
       - Component Producer Grants: reference/component-producer-grants.md
       - Fact Envelope Reference: reference/fact-envelope-reference.md
       - Fact Schema Versioning: reference/fact-schema-versioning.md
       - Reducer Guarantees: reference/reducer-guarantees.md
-      - Search Document Projection: reference/search-document-projection.md
       - Search Retrieval Contract: reference/search-retrieval-contract.md
-      - Search Decay Scoring: reference/search-decay-scoring.md
-      - Link Prediction Candidates: reference/link-prediction-candidates.md
       - Plugin Trust Model: reference/plugin-trust-model.md
       - Language Query DSL: reference/language-query-dsl.md
-      - Source-Language Resolver Contract: reference/source-language-resolver-contract.md
-      - Collector Repository Migration Policy: reference/collector-extraction-policy.md
       - Multi-Cloud Runtime Collector Contract: reference/multi-cloud-collector-contract.md
       - GCP Cloud Collector Contract: reference/gcp-cloud-collector-contract.md
       - Azure Cloud Collector Contract: reference/azure-cloud-collector-contract.md
@@ -241,49 +231,26 @@ nav:
       - Standalone Vulnerability Scanner Boundary: reference/standalone-vulnerability-scanner-boundary.md
       - Vulnerability Scanner Confidence Matrix: reference/vulnerability-scanner-confidence.md
       - Vulnerability Scanner Read Contract: reference/vulnerability-scanner-read-contract.md
-      - Value-Flow Emission: reference/value-flow-emission.md
       - Dependency And Lockfile Coverage: reference/dependency-coverage.md
       - Incremental Freshness Model: reference/incremental-freshness-model.md
       - Reconciliation Sweep: reference/reconciliation-sweep.md
       - Semantic Enrichment Posture: reference/semantic-enrichment-posture.md
       - Incident Media Evidence Contract: reference/incident-media-evidence.md
-      - Semantic Hybrid Search Admission: reference/semantic-hybrid-search-admission.md
       - Tag Taxonomy: reference/tag-taxonomy.md
-    - Testing:
-      - CI Gates Reference: reference/ci-gates.md
-      - golangci-lint Configuration: reference/golangci-lint-config.md
-      - Ifá CLI Reference: reference/ifa-cli.md
-      - Scale Slots And The Perf Contract: reference/scale-slots-and-perf-contract.md
     - Proof & Validation:
       - Overview: reference/proof-and-validation.md
-      - Cassette And Replay Proof: reference/cassette-replay.md
-      - Search Benchmark Evidence: reference/search-benchmark-evidence.md
-      - Proof-of-Value Harness: reference/proof-of-value-harness.md
-      - All-Collector Readiness Proof Matrix: reference/collector-readiness-proof-matrix.md
-      - Accuracy Golden Gate: reference/accuracy-golden-gate.md
-      - Vulnerability Parity Gate: reference/vulnerability-parity-gate.md
-      - Security Intelligence Release Gate: reference/security-intelligence-release-gate.md
       - Security Intelligence Provider Alert Parity: reference/security-intelligence-provider-alert-parity.md
       - Security Intelligence Source Coverage: reference/security-intelligence-source-coverage.md
       - Hardcoded Secrets Investigation: reference/hardcoded-secrets-investigation.md
       - SARIF Export: reference/sarif-export.md
       - Story Missing Evidence Alignment: reference/story-missing-evidence.md
       - Reducer Claim-Latency Gate: reference/reducer-claim-latency-gate.md
-      - Read-Surface Consumer-Existence Gate: reference/read-surface-consumer-existence-gate.md
-      - Code-Graph Sub-Scope Partitioning: reference/code-graph-subscope-partitioning.md
-      - Hosted Search Embedder Gate: reference/hosted-search-embedder-gate.md
       - Hybrid Retrieval Production Gate: reference/hybrid-retrieval-production-gate.md
       - Replay Coverage Dashboard: reference/generated/replay-coverage.md
       - Code Coverage Report: reference/code-coverage.md
-      - Cloud Validation: reference/cloud-validation.md
-      - Remote E2E Runtime State: reference/remote-e2e-runtime-state.md
     - Local Host & Capabilities:
-      - Backend Conformance: reference/backend-conformance.md
-      - Capability Conformance Spec: reference/capability-conformance-spec.md
       - Capability Catalog: reference/capability-catalog.md
       - Authorization Catalog: reference/authorization-catalog.md
-      - Surface Inventory: reference/surface-inventory.md
-      - Competitive Audit Preflight: reference/competitive-audit-preflight.md
       - Truth Label Protocol: reference/truth-label-protocol.md
       - Deployment Truth Tiers: reference/deployment-truth-tiers.md
       - Replatforming Source-State Taxonomy: reference/replatforming-source-state-taxonomy.md
@@ -301,28 +268,17 @@ nav:
       - Local Data Root Spec: reference/local-data-root-spec.md
       - Local Host Lifecycle: reference/local-host-lifecycle.md
       - Performance SLO Contract: reference/performance-slo-contract.md
-      - Scale And Performance Reference: reference/scale-and-performance-measurements.md
-      - Scale And Performance Mechanisms: reference/scale-and-performance-mechanisms.md
       - Local Performance Envelope: reference/local-performance-envelope.md
-      - Collector Performance Envelope: reference/collector-performance-envelope.md
       - Dead Code Reachability Spec: reference/dead-code-reachability-spec.md
       - Dead Code Language Maturity: reference/dead-code-language-maturity.md
       - Graph Backend Installation: reference/graph-backend-installation.md
       - Graph Backend Operations: reference/graph-backend-operations.md
-      - Cypher Performance: reference/cypher-performance.md
-      - Import Dependency Prefix Reads: reference/cypher-import-dependency-prefix.md
-      - Scoped Grant Predicates: reference/cypher-scoped-grant-predicates.md
-      - Runtime Declaration Graph Writes: reference/cypher-runtime-declarations.md
-      - Advisory Group Graph Writes: reference/cypher-advisory-groups.md
-    - Parity Closure Matrix: reference/parity-closure-matrix.md
     - Relationship Mapping: reference/relationship-mapping.md
     - Relationship Evidence And Resolution: reference/relationship-mapping-evidence.md
-    - Edge Source-Tool Provenance: reference/edge-source-tool-provenance.md
     - Relationship Runtime And Stories: reference/relationship-mapping-runtime-stories.md
     - Relationship Mapping Observability: reference/relationship-mapping-observability.md
     - Deployable-Unit Correlation: reference/deployable-unit-correlation.md
     - ".eshuignore": reference/eshuignore.md
-    - Console Bundle Budget: reference/console-bundle-budget.md
     - Telemetry:
       - Overview: reference/telemetry/index.md
       - Runtime Signals: reference/telemetry/runtime-signals.md
@@ -377,7 +333,6 @@ nav:
       - Service Catalog Runtime Re-trigger: reference/telemetry/service-catalog-runtime-retrigger.md
       - Security Alert Reconciliation Impact Wait: reference/telemetry/security-alert-reconciliation-impact-wait.md
       - Supply Chain Impact Attachment Wait: reference/telemetry/supply-chain-impact-attachment-wait.md
-      - Operator Overview Dashboard: observability/dashboards/eshu-operator-overview.json
     - Services:
       - Bootstrap-Index: services/bootstrap-index.md
       - Ingester: services/ingester.md

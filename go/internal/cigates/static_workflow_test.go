@@ -83,7 +83,7 @@ func TestRepositoryStaticContractWorkflowRunsSerialProductContracts(t *testing.T
 		"examples/demo/main.go",
 		"testdata/cassettes/demo.json",
 		"docs/public/contributing-language-support.md",
-		"docs/public/observability/dashboards/eshu-operator-overview.json",
+		"docs/dashboards/eshu-operator-overview.json",
 		"docs/public/reference/env-registry.md",
 		"README.md",
 		".github/workflows/static-contract-gates.yml",

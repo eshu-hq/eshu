@@ -496,5 +496,5 @@ and `last_autovacuum` appear only at the end.
 - [Reducer Claim-Latency Gate](reducer-claim-latency-gate.md)
 - [Telemetry Metrics](telemetry/metrics.md)
 - [Reducer And Storage Metrics](telemetry/metrics-reducer-storage.md)
-- [Profiling And Concurrency](local-testing/profiling-and-concurrency.md)
-- [NornicDB Tuning](nornicdb-tuning.md)
+- [Profiling And Concurrency](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/profiling-and-concurrency.md)
+- [NornicDB Tuning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/tuning.md)

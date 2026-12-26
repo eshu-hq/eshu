@@ -79,7 +79,21 @@ matrices live here rather than on the public docs site:
   - [Prove a change](testing/prove-a-change.md)
   - [Add an Odù](testing/add-an-odu.md)
   - [Debug a failing gate](testing/debug-a-failing-gate.md)
+  - [Verification gates](testing/verification-gates.md)
+  - [Quick verification matrix](testing/quick-verification-matrix.md)
+  - [Pre-commit hooks](testing/pre-commit-hooks.md)
+  - [Pre-push merge](testing/pre-push-merge.md)
   - [Scoped-token MCP catalog sweep](mcp-catalog-sweep.md)
+- **Internal CI gates, Cypher contracts, and evidence (`docs/internal/gates/`)**
+  - [CI Gates Reference](gates/registry.md) (generated from `specs/ci-gates.v1.yaml`)
+  - [Cypher performance](gates/cypher-performance.md) and sibling `cypher-*.md` write/read contracts
+  - [golangci-lint configuration](gates/golangci-lint-config.md), [docs-catalog](gates/docs-catalog.md), [docs-contradiction](gates/docs-contradiction.md), [console bundle budget](gates/console-bundle-budget.md)
+  - `gates/searchbench-evidence/` and `gates/proofofvalue-evidence/` JSON fixtures
+- **Unsupported NornicDB backend notes (`docs/internal/nornicdb/`)**
+  - [NornicDB tuning](nornicdb/tuning.md)
+  - [NornicDB behavior and pitfalls](nornicdb/pitfalls.md) and split topic companions
+  - [NornicDB query-shape pitfalls](nornicdb/query-pitfalls.md) and split topic companion
+  - [NornicDB upstream defects](nornicdb/upstream-defects.md)
 - **QA drills and migration runbooks (`docs/internal/runbooks/`)**
   - [QA drill window](runbooks/qa-drill-window.md)
   - [Timed graph rebuild on QA](runbooks/graph-rebuild-qa-timed.md)
@@ -92,4 +106,4 @@ matrices live here rather than on the public docs site:
   - [Delta-base union](runbooks/graph-delta-union.md)
   - [Park-holder runbook](runbooks/park-holder-runbook.md)
 - **Telemetry coverage contract (`docs/internal/observability/`)**
-  - [Telemetry coverage index](observability/telemetry-coverage.md) (X1 contract enforced by `scripts/verify-telemetry-coverage.sh` and its seven sibling parts/notes). The operator Grafana dashboard stays public at `docs/public/observability/dashboards/eshu-operator-overview.json`.
+  - [Telemetry coverage index](observability/telemetry-coverage.md) (X1 contract enforced by `scripts/verify-telemetry-coverage.sh` and its seven sibling parts/notes). The operator Grafana dashboard lives at `docs/dashboards/eshu-operator-overview.json`.

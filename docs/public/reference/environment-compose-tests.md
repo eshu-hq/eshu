@@ -121,7 +121,7 @@ These variables are read by `scripts/sync_local_compose_mcp.sh`.
 ## Live-Smoke Variables
 
 Live-smoke variables are maintainer-only proof inputs. They are documented in
-[Collector Live Smokes](local-testing/collector-live-smokes.md), not tuned in
+[Collector Live Smokes](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/collector-live-smokes.md), not tuned in
 normal runtime operations.
 
 | Collector | Variables |

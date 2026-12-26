@@ -167,8 +167,8 @@ func TestStoppedEvidenceFilesValidate(t *testing.T) {
 				"..",
 				"..",
 				"docs",
-				"public",
-				"reference",
+				"internal",
+				"gates",
 				"searchbench-evidence",
 				name,
 			)

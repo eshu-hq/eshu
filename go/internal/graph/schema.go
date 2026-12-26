@@ -104,7 +104,7 @@ type schemaDialect struct {
 	// indexes (neo4jRetirementLookupIndexes). Neo4j only: NornicDB keeps
 	// its own same-shape lookup indexes, and a second property index on
 	// the same label and property would re-backfill every existing
-	// NornicDB store (nornicdb-pitfalls.md).
+	// NornicDB store (docs/internal/nornicdb/pitfalls.md).
 	includeRetirementLookupIndexes bool
 	// retiredConstraints names the uniqueness constraints narrower than the
 	// canonical uid identity that this dialect drops (DROP CONSTRAINT ... IF

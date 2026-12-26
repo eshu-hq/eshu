@@ -9,7 +9,7 @@ body:
         Every competitive-audit issue must state what was validated before it
         becomes work. Fill every section. The preflight validator
         (`go run ./cmd/audit-preflight`) and
-        [Competitive Audit Preflight](https://github.com/eshu-hq/eshu/blob/main/docs/public/reference/competitive-audit-preflight.md)
+        [Competitive Audit Preflight](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/competitive-audit-preflight.md)
         check these fields. Section headings here match the validator contract —
         do not rename them.
   - type: textarea

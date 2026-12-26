@@ -38,5 +38,5 @@ whitespace, and sorts findings by kind then field, so output is stable.
 
 ## Related
 
-- [Competitive Audit Preflight](../../../docs/public/reference/competitive-audit-preflight.md)
+- [Competitive Audit Preflight](../../../docs/internal/gates/competitive-audit-preflight.md)
 - `go/cmd/audit-preflight/README.md`

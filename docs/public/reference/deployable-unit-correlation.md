@@ -176,6 +176,6 @@ changed public doc and navigation file.
 
 - [System Architecture](../architecture.md)
 - [Collector And Reducer Readiness](collector-reducer-readiness.md)
-- [Cypher Performance](cypher-performance.md)
+- [Cypher Performance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/cypher-performance.md)
 - [Truth Label Protocol](truth-label-protocol.md)
 - [Telemetry Overview](telemetry/index.md)

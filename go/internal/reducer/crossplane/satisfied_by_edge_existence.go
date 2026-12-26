@@ -21,7 +21,7 @@ import (
 //
 // The UNWIND-bound variable ("candidate") is deliberately distinct from both
 // RETURN aliases, per the NornicDB UNWIND variable-shadowing pitfall
-// (docs/public/reference/nornicdb-pitfalls.md): reusing the UNWIND binding
+// (docs/internal/nornicdb/pitfalls.md): reusing the UNWIND binding
 // name as a RETURN alias silently returns zero rows with no error on the
 // pinned backends. This statement is read-only (RETURN, no SET), so it is
 // not subject to the separate bare-MATCH SET no-op (issue #5652) that

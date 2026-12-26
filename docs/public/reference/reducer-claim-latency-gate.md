@@ -290,6 +290,6 @@ Use the smallest gate that proves the touched boundary.
 
 - [Resolution Engine](../services/resolution-engine.md)
 - [Collector And Reducer Readiness](collector-reducer-readiness.md)
-- [Profiling And Concurrency](local-testing/profiling-and-concurrency.md)
+- [Profiling And Concurrency](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/profiling-and-concurrency.md)
 - [Telemetry Overview](telemetry/index.md)
 - [Reducer And Storage Metrics](telemetry/metrics-reducer-storage.md)

@@ -83,4 +83,4 @@ working out-of-tree example lives in
 Fixture conformance proves package shape and SDK result validity. It does not
 prove hosted activation, graph truth, API/MCP readback, or production safety —
 those require the Compose and reducer/query proofs described in the
-[Collector Extraction Policy](../../../../docs/public/reference/collector-extraction-policy.md).
+[Collector Extraction Policy](../../../../docs/internal/gates/collector-extraction-policy.md).

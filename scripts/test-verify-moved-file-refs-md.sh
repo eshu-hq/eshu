@@ -94,4 +94,62 @@ check_output "names the md referencing site after a rename" "docs/probe-ref.md" 
 check_output "names the rename repoint target" "docs/probe-sub/probe-target.md" "$out"
 rm -rf "$repo"
 
+# 11e. Rename outside docs/public/ repointed via the repo GitHub blob URL or
+#      exact backticked repo path must pass (MkDocs forbids relative links
+#      outside docs_dir).
+repo="$(new_repo)"
+printf '# probe target\n' >"$repo/docs/probe-target.md"
+printf 'See [the probe](probe-target.md) for details.\n' >"$repo/docs/probe-ref.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm "add md probe pair"
+root="$(git -C "$repo" rev-parse HEAD)"
+mkdir -p "$repo/docs/internal/gates"
+git -C "$repo" mv docs/probe-target.md docs/internal/gates/probe-target.md
+printf 'See [the probe](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/probe-target.md#details) (`docs/internal/gates/probe-target.md`).\n' >"$repo/docs/probe-ref.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm "move probe target and repoint via GitHub blob URL"
+set +e
+out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$root" 2>&1)"
+rc=$?
+set -e
+check "passes when a rename repoints via the exact repo GitHub blob URL" 0 "$rc"
+check_output "reached the scan with one vacated md path" "1 vacated path" "$out"
+
+# 11f. CONTROL for 11e: a GitHub blob URL still pointing at the OLD path must
+#      fail closed.
+printf 'See [the probe](https://github.com/eshu-hq/eshu/blob/main/docs/probe-target.md).\n' >"$repo/docs/probe-ref.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm "stale GitHub blob URL pointing at old path"
+set +e
+out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$root" 2>&1)"
+rc=$?
+set -e
+check "fails when a GitHub blob URL still points at the old path" 1 "$rc"
+check_output "names the stale GitHub blob referrer" "docs/probe-ref.md" "$out"
+
+# 11g. CONTROL for 11e: a backticked new target on the same line must never
+#      mask a co-located stale relative link.
+printf 'See [the probe](probe-target.md) (moved to `docs/internal/gates/probe-target.md`).\n' >"$repo/docs/probe-ref.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm "stale relative link alongside backticked new path"
+set +e
+out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$root" 2>&1)"
+rc=$?
+set -e
+check "fails when a stale relative link co-occurs with a backticked new path" 1 "$rc"
+check_output "names the mixed stale-relative+backtick referrer" "docs/probe-ref.md" "$out"
+
+# 11h. CONTROL for 11e: a valid GitHub blob URL on the same line must never
+#      mask a co-located stale relative link.
+printf 'See [old](probe-target.md) and [new](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/probe-target.md).\n' >"$repo/docs/probe-ref.md"
+git -C "$repo" add -A
+git -C "$repo" commit -qm "stale relative link alongside valid blob URL"
+set +e
+out="$(cd "$repo" && ./scripts/verify-moved-file-refs.sh --base "$root" 2>&1)"
+rc=$?
+set -e
+check "fails when a stale relative link co-occurs with a valid blob URL" 1 "$rc"
+check_output "names the mixed stale-relative+blob referrer" "docs/probe-ref.md" "$out"
+rm -rf "$repo"
+
 mirror_finish "test-verify-moved-file-refs-md"

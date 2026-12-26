@@ -53,6 +53,6 @@ statement metadata keys are unchanged.
 
 ## Related docs
 
-- `docs/public/reference/cypher-performance.md`
-- `docs/public/reference/nornicdb-pitfalls.md`
+- `docs/internal/gates/cypher-performance.md`
+- `docs/internal/nornicdb/pitfalls.md`
 - `go/internal/storage/cypher/README.md`

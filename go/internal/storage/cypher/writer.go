@@ -137,7 +137,7 @@ var (
 	// can accumulate; CALL and FOREACH hide writes this reasoning cannot see;
 	// and UNWIND marks the row-driven MATCH ... DELETE shape that no-ops
 	// inside a NornicDB managed transaction
-	// (docs/public/reference/nornicdb-pitfalls.md), which must never be
+	// (docs/internal/nornicdb/pitfalls.md), which must never be
 	// replayed as though it had applied. MERGE is deliberately absent: a
 	// statement containing one is already replay-safe by the MERGE branch, so
 	// listing it here would be unreachable.
@@ -260,7 +260,7 @@ type PhaseGroupExecutor interface {
 // to answer whether a read-only Cypher statement would match at least one row,
 // without mutating the graph. It exists so a caller planning an expensive
 // bounded-cost retract (a NornicDB DELETE whose cost tracks store size rather
-// than rows deleted -- see docs/public/reference/nornicdb-pitfalls.md) can
+// than rows deleted -- see docs/internal/nornicdb/pitfalls.md) can
 // probe first with the identical MATCH/WHERE shape and skip the delete when it
 // would remove zero rows (#5998).
 //

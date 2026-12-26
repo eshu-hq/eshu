@@ -24,7 +24,7 @@ gates:
       # shape check, undeclared closing keyword; #12129)
       # has a seeded RED
       # beside one all-green case
-      # (docs/public/reference/local-testing/pre-merge-check.md).
+      # (docs/internal/testing/pre-merge-check.md).
       command: "bash scripts/dev/test-pre-enqueue-check.sh"
       test_command: ""
     ci:

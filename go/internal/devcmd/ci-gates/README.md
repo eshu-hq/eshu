@@ -449,7 +449,7 @@ local command) does not count as covering.
 ci-gates layers --registry specs/ci-gates.v1.yaml
 ```
 
-Prints the "Gates by layer" section of `docs/public/reference/ci-gates.md`
+Prints the "Gates by layer" section of `docs/internal/gates/registry.md`
 ([#7337](https://github.com/eshu-hq/eshu/issues/7337)). There is one heading per
 non-empty layer, carrying the question that layer answers, and one bullet per
 gate with its id, blocking status and `purpose`. Gates without a layer are

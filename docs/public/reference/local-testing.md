@@ -1,427 +1,66 @@
 # Local Testing Reference
 
-This page is the verification map for engineers and agents changing Eshu. For
+This page is the public entry point for verifying changes to Eshu locally. For
 first-time setup, use [Run Locally](../run-locally/index.md). For operator
 checks, use [Operate Eshu](../operate/index.md) and
 [Health Checks](../operate/health-checks.md).
 
-Use the smallest gate that proves the touched behavior, then run the hygiene
-checks required by the files you changed. Do not call work ready without citing
-the commands you actually ran.
+## Core Verification Commands
 
-Changing `go/internal/ifa`, `go/cmd/ifa`, or anything else the conformance
-platform covers? See
-[Run the proof suite](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/run-the-proof-suite.md)
-and [The Ifá conformance platform](../concepts/ifa-conformance-platform.md)
-for that platform's own commands and layers.
-
-## Before You Push
-
-Use this fixed promotion order before opening a PR. A later push runs only the focused proof for what it changed, and a rebase follows the Rebase Waiver table in `eshu-code-review`:
-
-1. Complete TDD and focused proof for every touched surface, including applicable frontend, security, runtime, or Ifa gates.
-2. Run a preliminary full `eshu-code-review` of the rebased diff. A rebase may follow the Rebase Waiver table in that skill instead. Fix any P0, P1, or blocking P2 finding, rerun affected proof, and repeat the review. Do **not** run `make pre-push` while a blocking finding remains.
-3. Once clean (`P0=0, P1=0, P2-blocking=0`; every deferred P2 handled per
-   `.agents/skills/eshu-code-review/references/merge-bar.md`), capture a receipt.
-4. Run `make pre-push` once per PR as the late gate, verify the receipt (a match replaces the second full review), and make no edits before push.
-
-`make pre-push` is the fast local floor run once per PR, on the push that opens it (never on row 4a, tier S, or an owner push order; a rebase runs it only on the same-file test in Rebase Waiver in `eshu-code-review`), scoped to
-changed packages/paths: `go test -race` on every changed package (plus a plain `go test` for any changed package with a `//go:build !race` file, whose tests the race binary leaves out, and for fixture consumers and parser-tree child packages that are not themselves changed), the file cap, gofumpt/lint/build/vet,
-`go vet ./...` on the merge of HEAD with the `origin/main` commit its summary names (the [merge step](local-testing/pre-push-merge.md);
-a conflict fails closed; `main` has no merge queue, so the required checks on the PR head are the authority), the
-registry-selected blocking exactness/telemetry/hygiene/docs/security/frontend gates, and the
-advisory docs-contradiction gate, plus the ci-gate registry `--drift` check on every push, trigger match or not (#9615, about 1.5 s warm). No live lane, no push stamp (removed). Push-hook bounds and bypass policy: [push stalls and bounds](local-testing/pre-commit-hooks.md#push-stalls-and-bounds).
-The gate step is an allowlist: only gates registered `local.pre_push: floor`
-in `specs/ci-gates.v1.yaml` run (directory/Markdown/script caps, package-docs, perf-evidence, changed-package gosec, measurement citations, docs build, contract-registry, and repo-wide sweep gates). Whole-module `go-fmt`, `go-lint`, `go-vet`, `go-file-cap`, and `telemetry-coverage` are `pre_push: deferred` because the floor already runs changed-file filecap/gofumpt/lint/build/vet plus whole-module `go vet ./...` locally, while CI enforces the full-module gates.
-Every other triggered gate prints `DEFER-CI <gate>: <reason>`, never silently, and still runs in `make pre-pr` and in CI, where a red result is a finding that must be fixed or dispositioned before merge.
-`make` and the entrypoints export `CGO_CFLAGS` with `-std=gnu17`, so a cold Go cache builds on GCC 15 with glibc 2.43. On an affected host, set it once for direct `go` runs too; see [Cgo C Dialect Flag](local-testing/cgo-cflags.md).
-Measured on a one-line `go/internal/query` change on a shared host: about 370s before the merge-vet and race steps, 416s with them at matched load (+45s, see [pre-push merge](local-testing/pre-push-merge.md)). `make pre-pr`/`pre-pr-full` are not part of promotion: use
-`pre-pr-full` for package moves (build tags hide files from `./...`),
-`pre-pr` to reproduce a CI red, or when the owner asks:
+Run the smallest check that covers your change before opening a pull request:
 
 ```bash
-make pre-push          # or: bash scripts/dev/pre-push.sh
-make pre-pr            # or: bash scripts/dev/pre-pr.sh
-make pre-pr-full       # adds advisory registry gates and whole-module race
+# Focused Go tests for touched packages
+(cd go && go test ./internal/<package>/... -count=1)
+
+# Selected local preflight checks for your branch
+make pre-push
+make pre-pr
+make pre-pr-full
+
+# Frontend and security preflights (when those surfaces change)
+make frontend-preflight
+make security-preflight
 ```
 
-Every `make pre-push` and `make pre-pr` run also records where its time went, and
-[Gate Timing](local-testing/gate-timing.md) shows how to read those records and
-the matching CI job times.
-
-CI remains authoritative and should rarely be the *first* place a
-credential-free failure appears. Race gates block on Go changes: `make pre-push`
-races only the changed packages, `make pre-pr` adds the registry race gates, `pre-pr-full`
-the whole-module `go test ./... -race`, CI the authoritative full gate.
-
-**Where Ifá/Odù protection lives:** neither `make pre-push` nor a bare
-`make pre-pr` runs a live Ifá/Odù cell (Docker/Neo4j/Postgres-only, CI or
-explicit local request). Ifá/Odù gates run as path-selected CI lanes; the
-`required-gates-complete` fan-in aggregate was removed in #10584, so the
-branch ruleset's `go-core-complete`, `go-race-complete`, and `reviewd` checks
-(plus `required_review_thread_resolution: true`) are the merge gate. Failing
-GHA checks must be fixed even when not caused by the PR.
-
-### Local and hosted ownership
-
-The local and hosted layers have different jobs; do not remove one because the other runs a similar command.
-
-| Proof | Mandatory locally | Mandatory in GitHub Actions |
-| --- | --- | --- |
-| TDD reproduction and focused touched-surface tests | Before review and before `make pre-push` | Re-run when selected; CI is not the first proof attempt |
-| Credential-free promotion checks | `make pre-push` once per PR on the final reviewed diff; `make pre-pr-full` for a package move, `make pre-pr` to reproduce a CI red | Re-run independently on the exact PR head |
-| Advisory analysis | Outside the default promotion path; run with `make pre-pr-full` or its focused command when useful | May publish evidence but does not block the local promotion floor |
-| Frontend and security-heavy checks | Run the matching preflight when those surfaces change | Blocking path-selected jobs remain authoritative |
-| OS-, credential-, service-, or artifact-dependent checks | Run locally or on the dedicated remote validation host when the change contract requires that proof | Mandatory hosted owner; a local or remote pass does not create a GitHub required status |
-| Required merge decision | No local command can satisfy it | `go-core-complete`, `go-race-complete`, and `reviewd` must be `success`, zero unresolved review threads, no blocking `reviewd` verdict, and every failing GHA check fixed (`--dispositioned` applies only to `superseded-red` attempts whose latest attempt on HEAD is green) |
-
-Deduplicate within a layer: one local invocation should not execute the same
-command twice for registry rows owned by the same hosted job, and one hosted job
-should not repeat a byte-identical test/gate command. Keep the local-versus-CI
-rerun because it proves the final bytes in an independent environment and is
-the non-bypassable merge record.
-
-The selected-gate runner separates a verifier from the tests of that verifier.
-`local.command` always runs when its gate is selected. A `test_command` still
-runs by default, but `make pre-pr` may skip it when the registry declares
-`self_test_triggers` and none of those harness paths changed. Entries without
-that field stay fail-closed and run both commands. The runner also writes a JSON
-report with command hashes, run/reuse decisions, skip reasons, and durations for
-the duration of the run. See [execution ownership](local-testing/pre-pr-execution.md).
-
-Frontend- and security-heavy lanes are not in `make pre-pr` (they need Node, the
-network, or are slow); run `make frontend-preflight` / `make security-preflight`
-when you touch those surfaces. None of these silently skip: a gate that cannot
-run locally prints why and names the CI gate that remains authoritative.
-
-### Documentation-only fast path
-
-For a diff that is provably documentation/specs-only, `make pre-pr` skips the
-whole-module `go build`, `go vet`, `gofumpt`, `golangci-lint`, and the race
-lane (#5721); the changed-package `go test` lane always runs and is narrowed,
-never skipped, to any fixture-consumer package the diff maps to (e.g. a root
-`AGENTS.md`/`CLAUDE.md` change selects `./internal/runtime`). The lane's own
-path list includes untracked files, so a forgotten `git add` on a new `.go`
-file forces FULL rather than riding a skipped build. It also classifies FULL
-when the list itself cannot be trusted — an unresolved `origin/main`, any
-`git` command that exited non-zero, or a run that could not have recorded such
-a failure. See [Pre-PR Documentation Fast Path](local-testing/pre-pr-docs-fastpath.md)
-for the classifier's exact allowlist, both fail-closed rules, what still runs
-on the fast path, and how it relates to CI's own docs-only skip definition.
-
-Outside the documentation-only fast path above, it runs gofumpt and
-golangci-lint over the **whole** module (catching cross-package consequences
-a changed-package run misses, such as code that becomes unused when a
-sibling package changes), `go build` and `go vet` over the whole module,
-`go test` on the packages changed versus `origin/main`, the 500-line Go file
-cap and package-docs gates. A direct change to the parent `go/internal/parser`
-package expands that focused test target to `./internal/parser/...`, keeping
-external child-package tests of the parent Engine contract in the local gate;
-child-only parser changes remain package-focused. The preflight also runs —
-driven by the gate registry
-(#4214) — the **selected credential-free exactness and telemetry contract gates**
-for your changed paths (OpenAPI, route coverage, edge source-tool coverage,
-evidence continuity, fact-kind registry, contract source-of-truth, parser
-relationship kit, query-plan regression, scale corpus/benchmark, capability
-budget, collector entrypoints, skill roundtrip, telemetry coverage, operator
-dashboard, and the 500-line Markdown cap under `go/` and `docs/`).
-You no longer have to remember which verifier matches your change — the
-changed-path selector picks them. Docs changes select the applicable docs
-gates; a no-op change selects none. Docker/NornicDB/Postgres/credentialed gates remain CI-only
-and are printed (with a reason), never run locally. Integration suites that need
-Postgres or NornicDB are not run here — use the focused Compose gates below for those.
-
-It also runs a **race lane** for Go changes (#4215): the targeted graph-write
-race set (the registry's `race-graph-writes` gate, mirroring
-`.github/workflows/race-graph-writes.yml`) when a graph-write package changes,
-plus a scoped `go test -race` on any other changed Go packages. The
-Postgres-backed reducer-contention race gate is reported CI-only, not run
-locally. **CI remains the authoritative blocking race gate** (whole-module
-`go test ./... -race`); for a local whole-module race before a high-risk PR:
+To inspect which checks apply to your changed paths:
 
 ```bash
-make pre-pr-full      # pre-pr + advisory gates + `go test ./... -race`
-```
-
-The default promotion path runs blocking registry gates only. Advisory checks
-remain available through `make pre-pr-full` and focused commands, so they can
-inform a review without blocking the local run.
-
-### Exact review attestation
-
-Agents write the review packet (`packet.txt`), verdict (`verdict.md`), and exact
-PR title/body (`claims.md`) under the worktree's own git dir, in
-`<git-dir>/eshu-review/<branch>/`. That directory is outside `git status`, so it
-never dirties the tree. After the clean full review, capture a receipt with no
-flags:
-
-```bash
-go -C go run ./internal/devcmd/ci-gates review-attest capture
-```
-
-Run `verify` the same way after `make pre-push`. Capture stores the merge-base
-sha of `origin/main`, and `verify` reuses it, so the receipt survives main
-moving. A missing input is an error that names its path. Explicit `--base`,
-`--claims-file`, `--review-packet`, `--verdict` and `--receipt` flags still win.
-A pass means the base, head, diff, worktree, submodules, claims, packet, and
-verdict are byte-for-byte the reviewed inputs. A failure names the changed
-binding. A rebase follows the `eshu-code-review` Rebase Waiver table. Any other
-change needs a new full review.
-
-The `review-attest-pre-push` hook enforces this at `git push`
-([pre-commit hooks](local-testing/pre-commit-hooks.md#review-receipt-on-agent-pushes)).
-A push with an agent harness in its process ancestry needs a matching receipt,
-a lane the hook can prove from git (tier S, a small rebase conflict fix), or an
-owner order (a prompt line beginning `push it`).
-A human push needs none: the hook prints one line, logs it, and lets it
-through. The receipt is local proof for the agent workflow. It does not replace
-GitHub review or a required hosted check. Before a merge, run the
-[pre-merge check](local-testing/pre-merge-check.md).
-
-For frontend changes, a separate focused preflight mirrors `.github/workflows/frontend.yml`
-(#4216) — root-site and console typecheck/test/build, console a11y (critical +
-serious block), the ESLint flat config, npm audit (high/critical block), the
-per-page console e2e, and changed-file Prettier — selected by changed path:
-
-```bash
-make frontend-preflight      # or: bash scripts/dev/frontend-preflight.sh
-```
-
-These gates need Node and installed dependencies; if `node_modules` is missing
-the npm commands fail loudly (run `npm ci` first) rather than skipping silently.
-
-For dependency or deploy changes, a security preflight mirrors the
-credential-free `security-scan.yml` jobs (#4217) — changed-package gosec,
-govulncheck, and an optional Trivy filesystem scan — selected by changed path:
-
-```bash
-make security-preflight      # or: bash scripts/dev/security-preflight.sh
-```
-
-govulncheck needs network for its advisory database; Trivy is
-optional and the `trivy-fs` gate prints setup guidance and defers to CI when
-`trivy` is not installed (never a silent pass). **CI remains authoritative** for
-SARIF uploads, the Trivy image scan, and release/package security checks — those stay CI-only.
-
-To see exactly which credential-free CI verifiers apply to the paths you
-changed — and why — use the gate selector:
-
-```bash
-# Show which gates would run for this branch (with explanations):
 bash scripts/dev/select-gates.sh --base origin/main --tier pre-pr --explain
-
-# Run them:
-bash scripts/dev/run-selected-gates.sh --base origin/main --tier pre-pr
-
-# Verify the registry itself is consistent (refs exist on disk):
-bash scripts/verify-ci-gates-registry.sh
-
-# Also verify hooks/pre-pr/workflows have not drifted from the registry:
 bash scripts/verify-ci-gates-registry.sh --drift
 ```
 
-The registry lives at `specs/ci-gates.v1.yaml`. Gates marked CI-only (no local
-command) are always printed with a reason but never executed locally.
+## Golden Corpus And Conformance
 
-The `--drift` check (#4220) keeps `.pre-commit-config.yaml` and
-`.github/workflows/` in lockstep with the registry: every local pre-commit hook
-must map to a gate's `hook_id` or a declared `hygiene_hooks` entry, and every
-workflow must be referenced by a gate or listed in `non_gate_workflows` with a
-reason. It also fails when a regenerate-and-diff gate's declared
-`generator_inputs` class is matched by no trigger of that gate (#9621). It
-runs in pre-commit (the `gate-registry-drift` hook, for any registry fragment
-or `scripts/` change), in every `make pre-push`, and in CI
-(`verify-ci-gate-registry.yml`), so adding a workflow or hook without registering
-it fails fast. (Reconciling `make pre-pr`'s step set against the registry is
-[#4214](https://github.com/eshu-hq/eshu/issues/4214), which makes `pre-pr.sh`
-registry-driven via the gate selector instead of a hard-coded step list.)
-
-### CI workflow shape
-
-The CI side uses one trusted [PR execution plan](local-testing/pr-scheduling.md)
-to select workflows and gates on the exact head:
-
-- **Always-on (runs on every PR, including docs-only):** agent hygiene, the
-  ci-gate registry drift check, the docs build + Helm lint + whitespace
-  (`docs-helm-hygiene` in `test.yml`), and — because a docs path can still carry
-  a leaked secret or a stale published claim — Trivy's filesystem secret/IaC scan
-  (`trivy-fs`) and the capability `-mode docs` guard (`capability-verify`). These
-  are the due-diligence gates a documentation change still needs.
-- **Path-selected (blocking):** the static contract verifiers — OpenAPI, route
-  coverage, edge source-tool coverage, evidence continuity, skillgen roundtrip,
-  telemetry coverage, operator dashboard, and contract source-of-truth — are
-  consolidated into one matrix workflow, `static-contract-gates.yml`, whose
-  `changes` job runs each only when its registry paths change. The golden-corpus,
-  replay, race, and reducer-contention gates remain path-filtered and blocking.
-- **Path-selected (heavy):** the whole-module Go build/lint/vet/test and the
-  sharded `go-race` lanes (`test.yml`), the two-OS binary build (`build.yml`),
-  the Go-source security scanners (`govulncheck`/`gosec` in
-  `security-scan.yml`), the Go MCP drift jobs (`mcp-tool-count`/`mcp-test-suite`),
-  and end-to-end tests all **skip a docs-only PR** — one whose every
-  changed file is `docs/**`, markdown at any depth (`*.md`, `**/*.md`),
-  root/docs/scripts JSON (`*.json`, `docs/**/*.json`, `scripts/**/*.json`),
-  `mkdocs.yml`, `.github/**/*.md`, or `.agents/**`. The trusted plan preserves
-  `build.yml`'s former `paths-ignore` (extended with the same nested-markdown
-  and scoped-JSON ignores); the mixed workflows (`test.yml`,
-  `security-scan.yml`, `mcp-schema-drift.yml`) skip per-job via a `changes`
-  gate, so their always-on jobs above keep running; the `go/**` heavy
-  fragments (bench, e2e, live-backend, read-api-latency, sdk-go) exclude
-  `**/*.md`. `.agents/**` is negated explicitly (#5818). Deliberately still
-  code: `specs/**` JSON (image pins feed the query-plan image contract),
-  `go/**`, `sdk/**`, `tests/**`, and `testdata/**` JSON (unit tests and
-  `go:embed` consume them — #9200). Any PR mixing docs with code runs the full
-  set. `main`, the nightly
-  schedule, and tag pushes run everything unconditionally. macOS CI is
-  nightly/dispatch-only, non-blocking (`macos-build`). The manifest keeps two
-  umbrellas: `go-core-complete` (**compilation gate** — whole-module
-  `cd go && go build ./...` plus lint/fmt, catching a merge result that does not
-  compile though every PR was green, #5814) and `go-race-complete` (**race gate**
-  over the sharded `go test -race` matrix). Each stays green when its own lane
-  is legitimately skipped, so neither strands a docs-only PR — but each also
-  depends on `changes` and fails if `changes` did not, since GitHub marks a job
-  `skipped` (not `failed`) when a dependency fails. The sharded live-PostgreSQL
-  readiness lane (`live-postgres-readiness.yml`, `blocking: false` in the
-  registry) is also path-selected and cuts its five shards by predicted seconds
-  ([readiness shards](local-testing/live-postgres-readiness-shards.md)).
-- **Retired blocking-gate aggregate:** the manifest used to declare
-  `required-gates-complete`, fanned in by a `workflow_run` publisher from the
-  default branch. The publisher was deleted in
-  [#10584](https://github.com/eshu-hq/eshu/issues/10584): the per-event fan-in
-  was noise and the branch ruleset never required the aggregate. Enforcement
-  now rests on `go-core-complete`, `go-race-complete`, and `reviewd` (plus
-  `required_review_thread_resolution: true`); every failing GHA check must be
-  fixed before merge.
-- **Trust boundary:** the required checks come from the branch ruleset and
-  cannot be rewritten by the pull request they
-  evaluate. The selected leaf checks remain ordinary pull-request CI: their
-  workflow and test code are reviewable changes in the repository. Enforcement
-  therefore assumes branch-protected review and does not claim to resist a
-  collaborator who can both weaken a leaf check and approve or merge that same
-  change. That stronger adversarial boundary requires organization-level
-  immutable required workflows or an external GitHub App.
-- **Ruleset drift:** rollout requires `go-core-complete`, `go-race-complete`,
-  and `reviewd`; the `required-gates-complete` fan-in was retired in
-  #10584 and is not re-added. The scheduled/manual live
-  verifier checks that the named owning ruleset is active and scoped to the
-  default branch, proves that ruleset itself owns the exact context and
-  integration-ID manifest, then makes the same comparison against GitHub's
-  effective `main` rules. It fails on a missing, extra, or differently owned
-  context. GitHub hides bypass actors from the read-only scheduled token, so
-  the scheduled audit does not claim to prove their absence; an
-  admin-authenticated invocation requires the field and verifies that it is
-  empty. `main` merges by pull request with required status checks. The
-  verifier does not assert a merge queue (a present `merge_queue` rule passes), and
-  strict mode is an owner preference that it does not assert.
-- **Advisory:** the benchmark regression check (`BENCH_REGRESSION_ENFORCE=false`)
-  and the changed-file Prettier check do not block merge.
-- **CI-only / release-only:** PR image-build, reproducibility, and Helm-package
-  proof are blocking hosted lanes. The post-publish Trivy image scan,
-  GHCR/package publication, and release-attestation checks require credentials
-  and cannot block the merge that creates their artifacts.
-
-`blocking: true` is an enforced merge contract when a row's triggers match, not
-only a local/preflight label. Exactness and race gates stay blocking when their
-matching code, spec, fixture, or generated-contract inputs change —
-consolidation changed where they run, not whether they block.
-
-### What `make pre-pr` selects, by change type
-
-`make pre-pr` runs the whole-module Go gates (gofumpt, golangci-lint, build,
-vet, file cap) plus the focused changed-package tests for any diff outside the
-[documentation-only fast path](local-testing/pre-pr-docs-fastpath.md) above;
-the table is what the changed-path selector *adds* on top of those. You never
-have to remember the matching verifier — the selector picks it.
-
-| You changed | `make pre-pr` additionally runs | Also run |
-| --- | --- | --- |
-| Docs only (fast-path-recognized paths — see above) | whole-module Go build/vet/fmt/lint and race lanes SKIPPED; changed-package `go test` still runs, narrowed to any fixture-consumer package (e.g. root `AGENTS.md`/`CLAUDE.md` maps to `./internal/runtime`) and a no-op otherwise; the selected exactness/telemetry/hygiene/docs gates still run; the focused Go file-cap step is a no-op without changed Go files, and package docs runs when its registry gate is selected | docs build (pre-push) |
-| Frontend only (`src/**`, `apps/console/**`) | nothing backend | `make frontend-preflight` |
-| Parser (`go/internal/parser/**`) | parser relationship kit, accuracy golden gate, scoped race; a direct parent-package change runs focused tests recursively across `./internal/parser/...` | — |
-| Reducer / storage (`go/internal/reducer/**`, `storage/**`) | query-plan regression, scale gates, **targeted graph-write race** | reducer-contention is CI-only (Postgres) |
-| Collector (`go/internal/collector/**`) | edge source-tool coverage, evidence continuity, scale corpus | — |
-| API / MCP (`go/internal/query/**`, `go/internal/mcp/**`) | OpenAPI surface, route coverage, MCP schema drift, capability budget, operator dashboard, evidence continuity (its spec's proof refs cite tests in these packages) | — |
-| CLI (`go/cmd/eshu/**`, `go/internal/cli/**`) | evidence continuity (its spec's proof refs cite tests in these packages) | — |
-| CI gate registry helpers (`go/internal/cigates/**`) | evidence continuity (its trigger self-check is built on this package's glob and workflow parsing) | — |
-| Facts / contracts (`go/internal/facts/**`, `specs/*.v1.yaml`) | fact-kind registry, contract source-of-truth, evidence continuity | — |
-| `go.mod` / `go.sum` | nothing extra (the whole-module Go gates always run) | pre-push runs changed-file gosec; `make security-preflight` runs whole-module gosec, govulncheck |
-| Deploy / runtime (`Dockerfile`, `deploy/**`, `docker-compose*`) | — | `make security-preflight` (Trivy fs); golden-corpus + e2e are CI-only (Docker) |
-
-Run `bash scripts/dev/select-gates.sh --base origin/main --tier pre-pr --explain`
-to see exactly what your branch selects and why.
+- [Golden Corpus Gate](local-testing/golden-corpus-gate.md) — end-to-end
+  deterministic snapshot verification over the representative corpus.
+- [How Eshu Proves Itself](../concepts/how-eshu-proves-itself.md) — overview of
+  Eshu's proof tiers and accuracy boundaries.
+- [The Ifá Conformance Platform](../concepts/ifa-conformance-platform.md) —
+  replay, determinism, and fault-injection conformance model.
 
 ## Common Compose Environment
 
-When running commands directly against the default local Compose stack:
+When running Compose-backed checks against the canonical Neo4j local stack:
 
 ```bash
-export ESHU_GRAPH_BACKEND=nornicdb
+export ESHU_GRAPH_BACKEND=neo4j
 export NEO4J_URI=bolt://localhost:7687
 export NEO4J_USERNAME=neo4j
 export NEO4J_PASSWORD=change-me
-export DEFAULT_DATABASE=nornic
-export ESHU_NEO4J_DATABASE=nornic
+export DEFAULT_DATABASE=neo4j
+export ESHU_NEO4J_DATABASE=neo4j
 export ESHU_CONTENT_STORE_DSN=postgresql://eshu:change-me@localhost:15432/eshu
 export ESHU_POSTGRES_DSN=postgresql://eshu:change-me@localhost:15432/eshu
 ```
 
-For `docker-compose.neo4j.yml`, use `ESHU_GRAPH_BACKEND=neo4j` and database `neo4j` instead; the [B-7 golden corpus gate](local-testing/golden-corpus-gate.md#backend-selection) takes the same switch.
-
-## What To Run
-
-| Change area | Use this page |
-| --- | --- |
-| Onboarding first-answer dogfood proof | [First five minutes benchmark](local-testing/first-five-minutes-benchmark.md) |
-| Cross-surface answer-quality dogfood proof | [Answer Quality Scorecard](local-testing/answer-quality-scorecard.md) |
-| Ask Eshu API + SSE + guardrail local proof | [Ask Eshu Local Proof](local-testing/ask-eshu-local-proof.md) |
-| Remote all-collector Compose proof | [Remote collector E2E](local-testing/remote-collector-e2e.md) |
-| Confluence, Jira, vulnerability source, and live registry smokes | [Collector live smokes](local-testing/collector-live-smokes.md) |
-| Cassette, replay, and no-provider proof authoring | [Cassette and replay proof](cassette-replay.md) |
-| Normal package, Compose, graph, Terraform-state, webhook, and docs gates | [Verification gates](local-testing/verification-gates.md) |
-| Discovery report loop for noisy repositories | [Discovery advisory playbook](local-testing/discovery-advisory.md) |
-| Worker knobs, pprof, and phase CPU profile capture | [Profiling and concurrency](local-testing/profiling-and-concurrency.md) |
-| Postgres pool, queue, hot-table, or search-index write pressure | [Postgres tuning](postgres-tuning.md) |
-| Seeded KEV CVE reaching a deployed service in the impact rollup, with an elapsed bound | [Fleet acceptance gate](local-testing/fleet-acceptance-gate.md) |
-
-## Quick Verification Matrix
-
-See [Quick Verification Matrix](local-testing/quick-verification-matrix.md)
-for the full touched-area-to-minimum-verification mapping.
-
-### Performance Evidence Gate
-
-See [verification proof notes](local-testing/proof-notes.md#performance-evidence-gate).
-
-### Tagged Build Sweep
-
-See [verification proof notes](local-testing/proof-notes.md#tagged-build-sweep).
-
-## Remote Collector E2E Compose Proof
-
-See [verification proof notes](local-testing/proof-notes.md#remote-collector-e2e-compose-proof).
-
-## Helm Workspace Setup PVC Retry Proof
-
-See [verification proof notes](local-testing/proof-notes.md#helm-workspace-setup-pvc-retry-proof).
-
-## Two-Team K8s Governance Proof
-
-See [verification proof notes](local-testing/proof-notes.md#two-team-k8s-governance-proof).
-
-## Discovery Advisory Playbook
-
-See [verification proof notes](local-testing/proof-notes.md#discovery-advisory-playbook).
-
-## Demo Compose Stack Proof
-
-See [verification proof notes](local-testing/proof-notes.md#demo-compose-stack-proof).
-
-## Process Profiling
-
-See [verification proof notes](local-testing/proof-notes.md#process-profiling).
+For Postgres pool and write-pressure tuning, see
+[Postgres Tuning](postgres-tuning.md).
 
 ## Docs And Hygiene
 
-Docs, `AGENTS.md`, and README changes require:
+Documentation changes under `docs/public/` require a clean strict MkDocs build
+and whitespace check:
 
 ```bash
 uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
@@ -429,27 +68,16 @@ uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
 git diff --check
 ```
 
-### Docs-Change Pre-commit and Pre-Push Gate
+## Maintainer Guides
 
-Instead of running mkdocs on every commit, the `docs-build-staged` pre-commit hook
-inspects the git index and only invokes mkdocs when staged files under `docs/`,
-root `README.md`, `AGENTS.md`, `CLAUDE.md`, `.opencode/agent/*.md`,
-`.agents/skills/*.md`, or the mkdocs config itself have changed. The
-`docs-build-changed` pre-push hook does the same against the branch diff.
+Internal verification runbooks, benchmark harnesses, CI gate tables, and
+pre-push workflow details live in the repository under `docs/internal/`:
 
-Both hooks use the same verifier as a standalone command:
-
-```bash
-bash scripts/verify-docs-build-changed.sh          # branch-mode: diff vs origin/main
-bash scripts/verify-docs-build-changed.sh --staged # staged-mode: git index only
-```
-
-When no trigger-path files are changed, the verifier exits 0 with a skip message
-and does not invoke mkdocs. When trigger files are changed, it runs the same
-`uv run --with mkdocs ... mkdocs build --strict --clean` command CI uses.
-
-A hermetic self-test is available:
-
-```bash
-bash scripts/test-verify-docs-build-changed.sh
-```
+- [Maintainer testing guides](https://github.com/eshu-hq/eshu/tree/main/docs/internal/testing)
+  (`docs/internal/testing/`): verification gates, quick verification matrix,
+  pre-commit hooks, pre-push merge rules, profiling, and remote Compose suites.
+- [CI Gates Reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/registry.md)
+  (`docs/internal/gates/registry.md`): generated from `specs/ci-gates.v1.yaml`.
+- [Run the proof suite](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/run-the-proof-suite.md)
+  (`docs/internal/testing/run-the-proof-suite.md`): Ifá/Odù conformance
+  execution guide.

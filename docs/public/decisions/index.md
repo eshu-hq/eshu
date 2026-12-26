@@ -112,7 +112,7 @@ repository under
   avoids cross-repo coordination but entangles third-party SDK dependencies and
   prevents clean third-party extension boundaries.
 - **Status:** Accepted. See
-  [Collector Repository Migration Policy](../reference/collector-extraction-policy.md),
+  [Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md),
   [SDK Compatibility](../extend/sdk-compatibility.md), and
   [eshu-ecosystem-repository-migration.md](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/eshu-ecosystem-repository-migration.md).
 

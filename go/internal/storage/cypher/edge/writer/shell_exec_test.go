@@ -275,7 +275,7 @@ func TestBuildRetractShellExecEdgesByFilePathUsesPathAnchoredShellCommandLookup(
 // TestShellCommandConnectedKeysQueryUsesConcreteRelationshipVariable pins the
 // S2 anti-join read shape: a concrete relationship variable anchored on
 // caller-supplied keys, never a relationship-existence predicate (#5310; see
-// docs/public/reference/nornicdb-pitfalls.md).
+// docs/internal/nornicdb/pitfalls.md).
 func TestShellCommandConnectedKeysQueryUsesConcreteRelationshipVariable(t *testing.T) {
 	t.Parallel()
 

@@ -24,7 +24,7 @@ DETACH DELETE f`
 // shape costs 87-216s per execution while the IN shape costs 0.1-9s with an
 // identical deleted row set (issue #6715). The phase-group chunker splits
 // both shapes at the same batch size, and the IN shape is the one proven
-// grouped-transaction-safe (see nornicdb-pitfalls.md), so the rewrite keeps
+// grouped-transaction-safe (see docs/internal/nornicdb/pitfalls.md), so the rewrite keeps
 // batching, replay safety, and the anchor-direction rule (every traversal
 // still expands from its bound variable).
 const RetractDeltaDeletedFilesCypher = `MATCH (f:File)

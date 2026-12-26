@@ -157,6 +157,6 @@ neighbors in evidence records, logs, or spans, never metric labels.
 
 ## Related docs
 
-- `docs/public/reference/search-benchmark-evidence.md`
-- `docs/public/reference/search-document-projection.md`
+- `docs/internal/gates/search-benchmark-evidence.md`
+- `docs/internal/gates/search-document-projection.md`
 - `docs/internal/design/430-nornicdb-graph-search-split.md`

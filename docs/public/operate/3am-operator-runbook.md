@@ -342,7 +342,7 @@ Queries are slow or erroring while the queue looks healthy.
 - **Safe remediation:** confirm the backend's own health and headroom before
   touching Eshu. Do not raise worker or batch defaults to compensate for a slow
   backend; that moves contention, it does not remove it. See
-  [Cypher Performance](../reference/cypher-performance.md).
+  [Cypher Performance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/cypher-performance.md).
 
 ## Symptom: missing proof
 

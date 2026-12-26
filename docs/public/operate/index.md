@@ -59,7 +59,7 @@ work.
 | --- | --- |
 | Move from remote Compose proof to hosted Kubernetes operations | [Hosted Operations Runbook](hosted-operations-runbook.md) |
 | Rebuild the canonical graph from Postgres facts | [Rebuild the Graph From Facts](graph-rebuild-from-facts.md) |
-| Prove a local change or validate a hosted deployment | [Local Testing](../reference/local-testing.md) and [Cloud Validation](../reference/cloud-validation.md) |
+| Prove a local change or validate a hosted deployment | [Local Testing](../reference/local-testing.md) and [Cloud Validation](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/cloud-validation.md) |
 | Prepare Kubernetes rollout checks or roll back a chart | [Kubernetes Production Checklist](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/production-checklist.md) and [Upgrade and Rollback](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/upgrades-rollbacks.md) |
 
 ## Steady-state path

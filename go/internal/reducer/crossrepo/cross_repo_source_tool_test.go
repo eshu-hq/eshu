@@ -41,7 +41,7 @@ func TestSourceToolValuesAreCanonical(t *testing.T) {
 }
 
 // TestSourceToolForEvidenceKind locks the EvidenceKind -> source_tool family
-// collapse defined in docs/public/reference/edge-source-tool-provenance.md
+// collapse defined in docs/internal/gates/edge-source-tool-provenance.md
 // (#3998). One case per family plus the shared/ambiguous and unmapped cases.
 func TestSourceToolForEvidenceKind(t *testing.T) {
 	t.Parallel()

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# generate-ci-gates-doc.sh - regenerate docs/public/reference/ci-gates.md from
+# generate-ci-gates-doc.sh - regenerate docs/internal/gates/registry.md from
 # specs/ci-gates.v1.yaml, the single source of truth for Eshu's CI gate
 # registry. To change a gate's documented shape, edit the registry (or, for
 # parsing and rendering, scripts/lib/ci-gates-doc-parse.awk), re-run this
@@ -25,7 +25,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 registry="${ESHU_CI_GATES_DOC_REGISTRY_PATH:-${repo_root}/specs/ci-gates.v1.yaml}"
 lib_dir="${repo_root}/scripts/lib"
-output_path="${ESHU_CI_GATES_DOC_OUTPUT_PATH:-${repo_root}/docs/public/reference/ci-gates.md}"
+output_path="${ESHU_CI_GATES_DOC_OUTPUT_PATH:-${repo_root}/docs/internal/gates/registry.md}"
 # shellcheck source=lib/ci-gates-resolved-fixtures.sh
 source "${lib_dir}/ci-gates-resolved-fixtures.sh"
 
@@ -44,7 +44,7 @@ gate_count="$(awk '/^gates:/{inside=1;next} inside && /^  - id: /{n++} inside &&
 	printf '<!-- Generated from specs/ci-gates.v1.yaml. Do not edit by hand; regenerate with `bash scripts/generate-ci-gates-doc.sh`. -->\n\n'
 	printf 'This reference is generated from the CI gate registry, the single source\n'
 	printf 'of truth mapping a changed path to the local and CI checks it requires. See\n'
-	printf '[Local Testing](local-testing.md) for the full verification map (maintainers\n'
+	printf '[Local Testing](../../public/reference/local-testing.md) for the full verification map (maintainers\n'
 	printf 'can also consult `docs/internal/testing/run-the-proof-suite.md` for how\n'
 	printf '`make pre-pr` and `make prove` select from this table).\n\n'
 	printf 'Local execution runs the primary command first, then a distinct self-test\n'
@@ -67,7 +67,10 @@ gate_count="$(awk '/^gates:/{inside=1;next} inside && /^  - id: /{n++} inside &&
 
 	# The by-layer index comes from internal/cigates, where the layer
 	# questions are defined (#7337), so the generator never copies them.
-	(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates layers --registry "${registry}")
+	# Rewrite the relative link for docs/internal/gates/ without editing
+	# go/internal/cigates/layer_index.go.
+	(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates layers --registry "${registry}") \
+		| sed 's|(../concepts/ifa-conformance-platform\.md)|(../../public/concepts/ifa-conformance-platform.md)|g'
 	printf '\n## All gates\n\n'
 	printf '| Gate id | Name | Category | Tier | Blocking | Local execution | CI workflow / job | Triggers |\n'
 	printf '| --- | --- | --- | --- | --- | --- | --- | --- |\n'

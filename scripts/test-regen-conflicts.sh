@@ -63,7 +63,7 @@ fi
 real_map="${tmp_root}/real-map.tsv"
 if "${helper}" --print-map >"${real_map}" 2>/dev/null; then
 	missing=0
-	for want_path in 'docs/public/reference/ci-gates.md' \
+	for want_path in 'docs/internal/gates/registry.md' \
 		'docs/public/reference/env-registry.md' \
 		'docs/public/reference/env-registry/*.md' \
 		'specs/live-tests.v1.yaml' \

@@ -70,7 +70,7 @@ func candidateNotStartedCriteriaMissingSchemas() []CriterionResult {
 // catalog is the evidence-based set of collector-family profiles. Entries are
 // authored from documented repo evidence, so the classifications stay
 // reproducible and reviewable. The diagnostic mapping table in
-// docs/public/reference/collector-extraction-policy.md is the single source of
+// docs/internal/gates/collector-extraction-policy.md is the single source of
 // truth for interpreting a classification; the policy holds no family
 // membership list, and this catalog grants no cutover authority.
 var catalog = []Profile{

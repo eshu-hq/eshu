@@ -37,7 +37,7 @@ fi
 models_file="${ESHU_SOURCE_TOOL_MODELS_FILE:-${repo_root}/go/internal/relationships/models.go}"
 classifier_file="${ESHU_SOURCE_TOOL_CLASSIFIER_FILE:-${repo_root}/go/internal/reducer/crossrepo/cross_repo_evidence_type.go}"
 
-contract_doc="docs/public/reference/edge-source-tool-provenance.md"
+contract_doc="docs/internal/gates/edge-source-tool-provenance.md"
 
 # ---------------------------------------------------------------------------
 # File existence guards

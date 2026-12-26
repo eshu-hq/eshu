@@ -32,4 +32,4 @@ CodeGraphContext) plus an incomplete case, exercised by `main_test.go`.
 ## Related
 
 - `go/internal/auditpreflight/README.md`
-- [Competitive Audit Preflight](../../../docs/public/reference/competitive-audit-preflight.md)
+- [Competitive Audit Preflight](../../../docs/internal/gates/competitive-audit-preflight.md)

@@ -5,7 +5,7 @@ repositories declare, so a security user can ask which repositories declare a
 Node major below 20. The MCP tool `list_runtime_version_declarations` calls the
 same handler. The route reads the `RuntimeDeclaration` nodes the
 `runtime_declaration_projection` reducer domain writes (see
-[Runtime Declaration Graph Writes](../cypher-runtime-declarations.md)); it
+[Runtime Declaration Graph Writes](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/cypher-runtime-declarations.md)); it
 needs the authoritative graph and answers `501` on the lightweight profile.
 
 ## What a declaration is

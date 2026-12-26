@@ -213,6 +213,6 @@ reached) is verified by
 ## Related Docs
 
 - [Search Retrieval Contract](../search-retrieval-contract.md)
-- [Semantic Hybrid Search Admission](../semantic-hybrid-search-admission.md)
-- [Search Document Projection](../search-document-projection.md)
+- [Semantic Hybrid Search Admission](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/semantic-hybrid-search-admission.md)
+- [Search Document Projection](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/search-document-projection.md)
 - [MCP Tool Contract Matrix](../mcp-tool-contract-matrix.md)

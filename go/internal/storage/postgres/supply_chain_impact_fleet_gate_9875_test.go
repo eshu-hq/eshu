@@ -27,7 +27,7 @@ const fleetGateBoundEnv = "ESHU_FLEET_GATE_MAX_ELAPSED"
 // read for one seeded CVE on a disposable PostgreSQL 18 database. Measured
 // locally the three stages take about 1.3 seconds together, nearly all of it
 // the queue drain (see
-// docs/public/reference/local-testing/fleet-acceptance-gate.md); the default
+// docs/internal/testing/fleet-acceptance-gate.md); the default
 // leaves headroom for a loaded CI runner while still failing a stage that
 // stalls, retries in a loop, or waits on a lease. It is a local pipeline
 // bound, not the fleet freshness SLO: the per-source publish-to-finding bound

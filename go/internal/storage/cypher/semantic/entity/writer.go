@@ -300,7 +300,7 @@ func (w *SemanticEntityWriter) WriteSemanticEntities(
 	// Their Cypher is the WHERE ... IN shape (semantic_entity_statements.go),
 	// not the UNWIND-batched MATCH ... DELETE that no-ops inside a NornicDB
 	// managed transaction — see the retract entry in
-	// docs/public/reference/nornicdb-pitfalls.md.
+	// docs/internal/nornicdb/pitfalls.md.
 	var stmts []sourcecypher.Statement
 	if !write.SkipRetract {
 		if write.DeltaProjection {

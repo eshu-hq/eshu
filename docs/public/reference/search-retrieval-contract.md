@@ -423,7 +423,7 @@ the selected local or governed provider vector identity. Broader default runtime
 search still requires separate telemetry, capability, backend-proof, and
 semantic-evaluation evidence.
 Production embedder-backed `semantic` or `hybrid` retrieval must also satisfy
-[Semantic Hybrid Search Admission](semantic-hybrid-search-admission.md).
+[Semantic Hybrid Search Admission](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/semantic-hybrid-search-admission.md).
 
 ## Verification Gate
 
@@ -442,9 +442,9 @@ uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
 
 ## Related Docs
 
-- [Semantic Hybrid Search Admission](semantic-hybrid-search-admission.md)
+- [Semantic Hybrid Search Admission](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/semantic-hybrid-search-admission.md)
 
-- [Search Document Projection](search-document-projection.md)
-- [Search Benchmark Evidence](search-benchmark-evidence.md)
+- [Search Document Projection](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/search-document-projection.md)
+- [Search Benchmark Evidence](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/search-benchmark-evidence.md)
 - [Truth Label Protocol](truth-label-protocol.md)
 - [NornicDB Canonical Graph And Search Projection Split](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/430-nornicdb-graph-search-split.md)

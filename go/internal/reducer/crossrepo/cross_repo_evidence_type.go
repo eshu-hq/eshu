@@ -76,7 +76,7 @@ const sourceToolUnknown = "unknown"
 
 // evidenceKindToSourceTool collapses each persisted EvidenceKind to its canonical
 // lowercase source_tool token, per
-// docs/public/reference/edge-source-tool-provenance.md (#3998). Unlike
+// docs/internal/gates/edge-source-tool-provenance.md (#3998). Unlike
 // evidenceKindToType (which keeps each sub-kind distinct, e.g. terraform_app_repo
 // vs terraform_config_path), this map folds a tool's whole family to one token
 // (terraform). It is additive: EvidenceKind constants are persisted and never

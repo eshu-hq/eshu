@@ -134,7 +134,7 @@ non_dsn_proofs:
   - file: go/internal/reducer/repo_dependency_projection_concurrency_proof_test.go
     reason: runs repo-dependency projection workers against an in-memory intent store and an overlap-recording writer; no env read, no backend
   - file: go/internal/searchbench/retrieval_proof_test.go
-    reason: validates retrieval proof documents built in memory and the two committed evidence JSON files under docs/public/reference/searchbench-evidence; no env read, no backend
+    reason: validates retrieval proof documents built in memory and the two committed evidence JSON files under docs/internal/gates/searchbench-evidence; no env read, no backend
   - file: go/internal/status/collector_promotion_proof_test.go
     reason: classifies collector promotion proofs from in-memory status reports and catalogs; no env read, no backend
   - file: go/internal/storage/cypher/retrying_executor_concurrency_proof_test.go

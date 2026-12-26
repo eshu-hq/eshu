@@ -9,7 +9,7 @@
 //
 // The store never relies on a relationship-existence predicate: every such
 // predicate is mis-evaluated on the pinned NornicDB backends. See
-// docs/public/reference/nornicdb-pitfalls.md and store.go.
+// docs/internal/nornicdb/pitfalls.md and store.go.
 //
 // This is a Pattern-B leaf: it imports the parent cypher package for the
 // Executor and Statement types (edge/writer precedent). The parent and

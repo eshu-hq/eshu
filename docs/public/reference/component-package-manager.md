@@ -266,7 +266,7 @@ These literals are the current CLI contract, not the ecosystem migration state.
 The migration policy maps them to `core_by_design`, `planned`,
 `contract_blocked`, and `ready_for_cutover`; only deployed cutover and
 in-tree removal establish `external`.
-See [Collector Repository Migration Policy](collector-extraction-policy.md)
+See [Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md)
 for the roadmap mapping and cutover criteria.
 
 ## Hosted Coordinator Activation

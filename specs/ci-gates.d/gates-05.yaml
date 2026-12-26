@@ -58,7 +58,7 @@ gates:
     blocking: true
     triggers:
       - "go/internal/apicontract/toolcatalog/**"
-      - "docs/public/observability/**"
+      - "docs/dashboards/**"
       - "scripts/generate-operator-dashboard.sh"
       - "scripts/lib/operator-dashboard-*.json.tmpl"
       - "scripts/lib/operator-dashboard-metrics.sh"
@@ -66,13 +66,13 @@ gates:
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
       - "scripts/test-generate-operator-dashboard.sh"
-      - "docs/public/observability/dashboards/eshu-operator-overview.json"
+      - "docs/dashboards/eshu-operator-overview.json"
     self_test_triggers:
       - "scripts/generate-operator-dashboard.sh"
       - "scripts/lib/operator-dashboard-*.json.tmpl"
       - "scripts/lib/operator-dashboard-metrics.sh"
       - "scripts/test-generate-operator-dashboard.sh"
-      - "docs/public/observability/dashboards/eshu-operator-overview.json"
+      - "docs/dashboards/eshu-operator-overview.json"
     local:
       command: "bash scripts/generate-operator-dashboard.sh"
       test_command: "bash scripts/test-generate-operator-dashboard.sh"

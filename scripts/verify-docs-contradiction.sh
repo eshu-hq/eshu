@@ -28,7 +28,7 @@
 #
 # Advisory first: reports findings but exits 0
 # unless DOCS_CONTRADICTION_ENFORCE=true. See
-# docs/public/reference/docs-contradiction.md.
+# docs/internal/gates/docs-contradiction.md.
 #
 # Burn-down baseline: scripts/docs-contradiction-baseline.txt lists known
 # findings as "<doc-relpath> <kind>:<slug>" pairs (mirroring

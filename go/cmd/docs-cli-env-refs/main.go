@@ -37,12 +37,11 @@ const (
 	// gate on an unrelated docs edit. It is pinned in BOTH directions, the way the
 	// retired dirgate grandfather rows were: growth means a new unparseable example
 	// slipped in, and a shrink that is not re-pinned lets the population creep
-	// back up under a stale number. Today's one line is a backgrounded
-	// `ESHU_PPROF_ADDR=… eshu graph start ... 2>&1 &` in the profiling
-	// runbook. It is env-prefixed, and before #6230 it was counted only because
-	// it happens to end in `&`; the prefix itself no longer hides a line from
-	// both populations.
-	pinnedSkippedEshuLines = 1
+	// back up under a stale number. Zero lines remain in docs/public after
+	// profiling-and-concurrency.md (which held the lone backgrounded
+	// `ESHU_PPROF_ADDR=… eshu graph start ... 2>&1 &` example) moved to
+	// docs/internal/testing/ under #13321.
+	pinnedSkippedEshuLines = 0
 
 	// minAttributedEshuSegments is a floor, not a pin: it moves with ordinary
 	// documentation edits, so pinning it would fail every docs PR. The floor

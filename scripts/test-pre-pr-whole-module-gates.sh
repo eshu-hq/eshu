@@ -16,8 +16,8 @@ canonical_parser_test_docs=(
 	"${repo_root}/CONTRIBUTING.md"
 	"${repo_root}/docs/public/contributing-language-support.md"
 	"${repo_root}/docs/public/guides/fixture-ecosystems.md"
-	"${repo_root}/docs/public/reference/local-testing/quick-verification-matrix.md"
-	"${repo_root}/docs/public/reference/local-testing/verification-gates.md"
+	"${repo_root}/docs/internal/testing/quick-verification-matrix.md"
+	"${repo_root}/docs/internal/testing/verification-gates.md"
 	"${repo_root}/specs/product-claims.v1.yaml"
 )
 
