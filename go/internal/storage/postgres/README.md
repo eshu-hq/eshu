@@ -83,7 +83,32 @@ High-signal invariants for this package:
   defers the four trigram GIN indexes during cold bootstrap until projection
   drains, then builds, `ANALYZE`s, verifies catalog shape, and publishes `ready`.
 - Fact writes batch at 500 rows, deduplicate `fact_id` per batch, strip JSONB
-  control bytes (`sanitizeJSONB`), and skip unchanged pending/active generations. `FactStore.ListFactsByKindForScopeGenerations` (#13036, `generation_pair_facts.go`) implements `factload.ScopeGenerationFactKindLoader` via one `UNNEST ... WITH ORDINALITY` + `CROSS JOIN LATERAL` statement per call, grouping rows in pair order with `(observed_at, fact_id)` stability, closed-enum `domain_family` pruning (all eight on unknown kind), no `LIMIT`/tombstone filter, empty `generation_id` equality, and protected static snapshot support, matching per-pair `ListFactsByKind`.
+  control bytes (`sanitizeJSONB`), record `delta_incremental` on
+  `scope_generations.payload` JSONB for incremental deltas, and skip unchanged
+  pending/active generations. `FactStore.ListFactsByKindForScopeGenerations` (#13036, `generation_pair_facts.go`) implements `factload.ScopeGenerationFactKindLoader` via one `UNNEST ... WITH ORDINALITY` + `CROSS JOIN LATERAL` statement per call, grouping rows in pair order with `(observed_at, fact_id)` stability, closed-enum `domain_family` pruning (all eight on unknown kind), no `LIMIT`/tombstone filter, empty `generation_id` equality, and protected static snapshot support, matching per-pair `ListFactsByKind`.
+- Incremental delta chains `[F, D1, ..., Dk]` resolve cycle-safely up to
+  `MaxDeltaChainDepth = 32` (`delta_union_base.go`) via strictly backward
+  `(activated_at, generation_id)` ordering, a `visited` guard, and
+  `generation_retention_events` probing across every superseded link (failing
+  closed with `DeltaBaseMissingError` on broken, cyclic, pruned, or over-depth
+  chains, and supporting unfenced incremental filesystem chains alongside
+  commit-linked Git chains). All seven delta-chain readers (`delta_union`,
+  `delta_overlay`, `eshu_search_document`, `changed_since`,
+  `delta_union_completeness`, `successor_guard`, and `ingestion_queries` /
+  `backfill/argocd_scope_index`) fold the verified chain in lockstep.
+- `FactStore.LoadProjectionFacts` takes an `O(changed)` fast path for pending
+  deltas over a live active prior generation (metadata-only chain check, zero
+  base `fact_records` loaded, with automatic union fallback for Helm/Flux
+  cross-file rules or rebuild/refinalize), and `FactStore.CountFacts` counts
+  only the pending delta's own rows so small deltas skip large-generation
+  semaphore waits. `IngestionStore.DeltaChainDepth` reports active chain depth
+  (returning `0` for full/absent generations and `MaxDeltaChainDepth`
+  fail-closed on invalid chains). Retention's `delta_base` protection across
+  `CandidateQuery`, `targeted_candidate_lock`, and
+  `generation_retention_expired_blocked` protects generations with
+  `activated_at IS NOT NULL AND activated_at >= base_activated_at` alongside
+  `(ingested_at, generation_id)` ordering so collector pod clock skew cannot
+  prune an active delta chain.
 - `VulnerabilitySuppressionStore` serializes operator scope mutations with a
   row lock, clones the latest pending/active/failed full set into an immutable
   generation ordered by lock-acquisition timestamp, and commits identical

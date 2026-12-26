@@ -58,6 +58,16 @@ consume these types as their input or storage shape.
 - `Envelope.Clone()` — deep-copies the envelope including nested `Payload` maps
   and slices; safe to pass to replay pipelines that must not share mutable
   state.
+- `DeltaScope`, `ParseDeltaScope`, `OverlayDeltaBase`, and `OverlayDeltaChain`
+  — delta repository-scope parsing and deterministic fact overlay.
+  `DeltaScope.DeltaIncremental` records whether the delta repository fact
+  carries `delta_incremental: true` (incremental `activeCommit..newRef` delta
+  vs. legacy cumulative delta). `OverlayDeltaChain` folds a chronological delta
+  chain `[D1, ..., Dk]` over a base full generation `F`, fails closed if any
+  link lacks a `delta_generation` repository fact, and shallow-clones the final
+  delta repository fact on multi-link chains to attach synthesized net
+  `delta_relative_paths` and `delta_deleted_relative_paths` without mutating
+  caller payloads.
 - `RepositoryCatalogOmittedPayloadKeys()` and `ProjectRepositoryCatalogPayload`
   — the repository payload keys (`imports_map`, `git_refs`, and the two delta
   path arrays) the cross-scope repository catalog read leaves out, and the

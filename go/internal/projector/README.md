@@ -60,8 +60,21 @@ When `WorkWake` push-wake is set, idle fallback-poll probing is deduplicated
 handoff, a push-wake, or shutdown. A fallback-prober claim wakes every idle
 sibling at once so a burst after a dropped NOTIFY runs concurrently.
 
-Once a claim is held, the worker loads all fact envelopes for that scope
-generation via `FactStore.LoadProjectionFacts` (a delta loads over its #7797 union base, and `ProjectionFacts.ProjectionGeneration` names that base on the generation so the fact boundary accepts it, #8779), then hands them to `Runtime.Project`. A chained delta (diffed over a prior delta, #8780) loads with `ProjectionFacts.UnionChained`, which reaches the `build_projection` stage log as `chained`; a base-missing refusal names both the fence commit and the union-base commit (`DeltaBaseMissingError.UnionBaseCommitSHA`). The
+Once a claim is held, the worker loads fact envelopes for that scope generation
+via `FactStore.LoadProjectionFacts`, then attaches delta projection context via
+`ProjectionFacts.WithProjectionContext` and hands the batch to
+`Runtime.Project`. For a pending delta over a live active prior generation,
+`LoadProjectionFacts` takes the `O(changed)` fast path (`DeltaUnionFastPath`,
+zero base rows loaded) unless `RequiresDeltaUnionForCrossFileCanonical` detects
+Helm or Flux cross-file paths or entities (`DeltaUnionCrossFileFallback`).
+Rebuilds, refinalizes, and deltas without a live active prior generation load
+the full chain union (`DeltaUnionRebuild`). `ProjectionFacts.ProjectionGeneration`
+accepts `DeltaUnionFastPath` with an empty `DeltaUnionBaseGenerationID` and
+names the root base generation on union loads so the fact boundary admits the
+verified chain (`UnionBaseGenerationIDs`). A chained delta loads with
+`ProjectionFacts.UnionChained`, which reaches the `build_projection` stage log
+as `chained`; a base-missing refusal names both the fence commit and the
+union-base commit (`DeltaBaseMissingError.UnionBaseCommitSHA`). The
 `Runtime` builds a `CanonicalMaterialization` (repository, directory, file,
 entity, module, import, parameter, class member, nested-function,
 Terraform-state rows, and OCI registry rows) and a content materialization
@@ -118,6 +131,11 @@ high-cardinality repositories running at once.
   match the claimed row by id and attempt. A writer never lowers
   `AttemptCount`; a replay or re-open grants a new retry budget through
   `ReplayAttemptBaseline` instead
+- `DeltaUnionOutcome` (`DeltaUnionFastPath`, `DeltaUnionCrossFileFallback`,
+  `DeltaUnionRebuild`, `DeltaUnionBaseFound`, `DeltaUnionBaseMissingRefused`,
+  `DeltaUnionResolveFailed`, `DeltaUnionScopeMismatch`) and
+  `RequiresDeltaUnionForCrossFileCanonical(deltaFacts)` — delta load outcomes
+  and the cross-file Helm/Flux predicate that gates the `O(changed)` fast path
 - `Result` — output of one projection pass; includes `content.Result` and
   `IntentResult`
 - `ReducerIntent` — one pending shared-domain work item emitted after projection
@@ -320,7 +338,12 @@ extracted builder packages (`internal/projector/...`) cover:
   to-ack cycle; `eshu_dp_projections_completed_total` — counter labeled `status`
   (`succeeded`/`failed`/`ack_failed`); `eshu_dp_projector_stage_duration_seconds`
   — labeled by `stage` (`build_projection`, `canonical_write`, `content_write`,
-  `intent_enqueue`); `eshu_dp_queue_claim_duration_seconds` labeled `queue=projector`;
+  `intent_enqueue`); `eshu_dp_projector_delta_union_total` (`fast_path`,
+  `union_cross_file_fallback`, `union_rebuild`, `union_base_found`,
+  `union_base_missing_refused`, `union_resolve_failed`, `union_scope_mismatch`),
+  `eshu_dp_projector_delta_union_facts`, and
+  `eshu_dp_projector_delta_projection_duration_seconds` (`mode`, `stage`);
+  `eshu_dp_queue_claim_duration_seconds` labeled `queue=projector`;
   `eshu_dp_canonical_writes_total` and `eshu_dp_canonical_write_duration_seconds` —
   canonical graph write counters; `eshu_dp_reducer_intents_enqueued_total` — intent
   queue output; `eshu_dp_large_repo_semaphore_wait_seconds` — semaphore wait for

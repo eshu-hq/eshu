@@ -85,7 +85,30 @@
 // GenerationRetentionStore prunes superseded source-generation history in
 // bounded transactions after recording safe hashed retention events; changed
 // since queries use those events to report retention_expired instead of a false
-// empty delta when a prior generation has aged out. The same transaction
+// empty delta when a prior generation has aged out. Its delta-base protection
+// across CandidateQuery, targeted_candidate_lock, and
+// generation_retention_expired_blocked protects the base full generation plus
+// every link ingested after it or activated at or after base_activated_at,
+// preventing collector pod clock skew on ingested_at from pruning an active
+// incremental delta chain.
+//
+// Incremental delta chains [F, D1, ..., Dk] are resolved cycle-safely up to
+// MaxDeltaChainDepth = 32 via strictly backward activation chronology, a
+// visited generation_id array, and retention-event probing across every
+// superseded link (supporting both commit-linked Git deltas and unfenced
+// incremental filesystem deltas stamped with delta_incremental in
+// scope_generations.payload). All seven delta-chain readers (delta_union,
+// delta_overlay, eshu_search_document, changed_since, delta_union_completeness,
+// successor_guard, and ingestion_queries plus argocd_scope_index) fold the
+// verified chain in lockstep. FactStore.LoadProjectionFacts takes an O(changed)
+// fast path for pending deltas over a live active prior generation (metadata-
+// only chain verification, zero base fact_records rows loaded, falling back to
+// full chain union on Helm/Flux cross-file rules or rebuild/refinalize), and
+// FactStore.CountFacts counts only the pending delta's own facts so small PR
+// deltas do not queue behind the large-generation semaphore.
+// IngestionStore.DeltaChainDepth reports the active delta chain depth (0 when
+// full or absent; MaxDeltaChainDepth fail-closed when broken, cyclic, or
+// over-depth). The same transaction
 // prunes the changed-since link ledger rows of the pruned generations through
 // linksfreshnessstore, whose row counts join BatchRowLimit. It deletes the
 // three per-fact key sidecars (relationship_reference_candidate_keys,

@@ -110,13 +110,33 @@ in one transaction, so a reader sees exactly one. A `pending`, `failed`, or
 `superseded` generation is never the active baseline, even if it wrote part of
 the graph (#7389, #7317). With no active generation the sync takes a full.
 
-A delta is cumulative (#8780): its changed set is diffed from the newest
-activated full's commit F (the union base the projector overlays, recorded as
-`delta_union_base_commit_sha`), its deleted set is `D(F..head) ∪ D(active..head)`,
-and it records the active commit as `delta_baseline_commit_sha`, the commit the
-#7319 fence compares at Ack. A sync whose remote head equals the active commit
-stores nothing, so a quiet delta-active scope does not re-parse its cumulative
-set. See [Delta-base union](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/graph-delta-union.md#cumulative-deltas-8780).
+A git delta is incremental (`delta_incremental: true`): its changed and deleted
+paths are diffed from the active generation's commit to the new ref
+(`activeCommit..newRef`), so each pull-request merge parses and emits facts
+only for files touched in that merge. It records `activeCommit` as
+`delta_baseline_commit_sha` (the commit the #7319 fence compares at Ack) and
+the newest activated full's commit `F` as `delta_union_base_commit_sha`. A sync
+whose remote head equals the active commit stores nothing.
+
+On steady-state projection of a pending delta over a live active prior
+generation, the projector takes an `O(changed)` fast path (`fast_path`): it
+verifies chain metadata without loading base `fact_records` rows and writes
+only touched files and entities. It falls back to a full chain union
+(`union_cross_file_fallback`) when changed or deleted paths touch cross-file
+Helm or Flux rules.
+
+Rebuilds, refinalizes, and Postgres read-overlay consumers fold the bounded
+chain `[F, D1, ..., Dk]` sequentially through cycle-safe activation-ordered
+resolution (`MaxDeltaChainDepth = 32`). Legacy cumulative deltas stored without
+`delta_incremental: true` remain readable as single-link overlays. See
+[Delta-base union](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/graph-delta-union.md#cumulative-deltas-8780).
+
+Local filesystem mode also emits incremental deltas without re-copying or
+re-parsing unchanged repositories. Each repo keeps an atomic stat-first
+manifest (`.eshu-fs-manifest.v2/<repo-key>.json`), an in-place managed copy,
+and a pre-scan cache (`.eshu-prescan-cache/<repo-key>.json`). Unchanged repos
+are skipped, single-file edits copy and parse only changed paths, and
+ignore-rule changes or >=50% touched-file ratios trigger a full snapshot.
 
 The sync falls back to a full snapshot — re-observing the whole repository — when
 no trustworthy baseline exists or a delta would be wrong:
@@ -127,10 +147,15 @@ no trustworthy baseline exists or a delta would be wrong:
 - **Divergence / shallow-clone prune**: the active or the union-base commit is
   not reachable in the local checkout (`git cat-file -e <sha>^{commit}` fails),
   so a delta diff would be incorrect and a full snapshot is taken instead.
-- **Growth valve**: the cumulative delta touches at least half of the union
-  base's tracked files (`git ls-tree`), so a full is cheaper
+- **Growth valve**: a metadata-only `git diff --name-only` between the union
+  base `F` and the new head touches at least half of the union base's tracked
+  files (`git ls-tree`), so a full snapshot is cheaper
   (`delta_exceeds_base_half`, #8780). `eshu_dp_collector_delta_touched_ratio`
-  records the ratio for every cumulative diff.
+  records the ratio for every checked diff.
+- **Chain depth bound**: the active incremental delta chain has reached
+  `MaxDeltaChainDepth` (32 consecutive deltas since the newest activated full),
+  checked through `DeltaChainDepthResolver`, so a full snapshot re-roots the
+  chain (`delta_chain_depth_exceeded`).
 - **Baseline lookup error**: the resolver read against Postgres failed; rather
   than trust the local HEAD as a delta base, the sync logs
   `git_delta_baseline_lookup_failed` and takes a full snapshot.
@@ -148,7 +173,8 @@ no trustworthy baseline exists or a delta would be wrong:
   derives from the remote URL.
 Each fallback increments `eshu_dp_collector_delta_baseline_fallback_total`,
 labeled by `skip_reason` (`no_projected_baseline`, `no_projected_full`,
-`baseline_unreachable`, `delta_exceeds_base_half`, `baseline_lookup_error`,
+`baseline_unreachable`, `delta_exceeds_base_half`,
+`delta_chain_depth_exceeded`, `baseline_lookup_error`,
 `default_branch_changed`), so operators can watch the
 delta-skip rate and tell a fleet of cold first syncs apart from a Postgres
 outage.

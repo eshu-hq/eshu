@@ -51,6 +51,18 @@
 // existing kind's assigned DomainFamily after release is forbidden without an
 // explicit data migration.
 //
+// # Delta-union overlay
+//
+// ParseDeltaScope reads a delta repository fact into DeltaScope, including
+// DeltaScope.DeltaIncremental (from delta_incremental: true) to distinguish
+// incremental activeCommit..newRef deltas from legacy cumulative deltas.
+// OverlayDeltaBase merges one delta layer over a base fact slice, and
+// OverlayDeltaChain folds a chronological chain [D1, ..., Dk] over a base full
+// generation F, failing closed if any layer lacks a delta_generation repository
+// fact and shallow-cloning the final delta repository fact with synthesized
+// net delta_relative_paths and delta_deleted_relative_paths on multi-link
+// chains without mutating caller payloads.
+//
 // # Nested fact families
 //
 // Issue #6776 nested four fact-family groups into their own packages so this
