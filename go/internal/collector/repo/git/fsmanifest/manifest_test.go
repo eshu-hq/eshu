@@ -4,6 +4,7 @@
 package fsmanifest
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -239,5 +240,85 @@ func TestRemoveStaleRepoDirsAndPruneEmptyParentDirs(t *testing.T) {
 	}
 	if _, err := os.Stat(repoRoot); err != nil {
 		t.Fatalf("stopRoot %q should never be removed: %v", repoRoot, err)
+	}
+}
+
+func TestDiffObservedFilesHashErrorFallsBackWithoutDeleting(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	write := func(rel, body string) ObservedFile {
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(full)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ObservedFile{AbsPath: full, Size: info.Size(), MtimeUnixNano: info.ModTime().UnixNano()}
+	}
+
+	observed := map[string]ObservedFile{
+		"a.go": write("a.go", "package p\nfunc a() {}\n"),
+		"b.go": write("b.go", "package p\nfunc b() {}\n"),
+		"c.go": write("c.go", "package p\nfunc c() {}\n"),
+		"d.go": write("d.go", "package p\nfunc d() {}\n"),
+	}
+	opts := DiffOptions{
+		FilesystemRoot: root,
+		RepoID:         ".",
+		SourceRoot:     root,
+		IgnoreDigest:   "ign-1",
+	}
+
+	first, err := DiffObservedFiles(nil, observed, opts)
+	if err != nil {
+		t.Fatalf("initial DiffObservedFiles() error = %v", err)
+	}
+
+	// Touch a.go so stat-first diff must re-hash it, then inject a read error.
+	later := time.Now().Add(2 * time.Second)
+	if err := os.Chtimes(observed["a.go"].AbsPath, later, later); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(observed["a.go"].AbsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observed["a.go"] = ObservedFile{AbsPath: observed["a.go"].AbsPath, Size: info.Size(), MtimeUnixNano: info.ModTime().UnixNano()}
+
+	failingOpts := opts
+	failingOpts.HashFile = func(relPath, absPath string) (string, error) {
+		if relPath == "a.go" {
+			return "", errors.Join(os.ErrPermission, errors.New("injected read failure"))
+		}
+		return HashFileSHA256(absPath)
+	}
+	got, err := DiffObservedFiles(&first.Manifest, observed, failingOpts)
+	if err != nil {
+		t.Fatalf("DiffObservedFiles() error = %v", err)
+	}
+	if len(got.DeletedRelPaths) != 0 {
+		t.Fatalf("DeletedRelPaths = %v, want empty on hash error", got.DeletedRelPaths)
+	}
+	if len(got.ChangedRelPaths) != 0 {
+		t.Fatalf("ChangedRelPaths = %v, want empty on hash error fallback", got.ChangedRelPaths)
+	}
+	if !got.FallbackToFull || got.FallbackReason != "hash_read_error" {
+		t.Fatalf("fallback = (%v, %q), want (true, %q)", got.FallbackToFull, got.FallbackReason, "hash_read_error")
+	}
+
+	// Positive pair: genuine deletion without hash errors produces DeletedRelPaths.
+	delete(observed, "d.go")
+	positive, err := DiffObservedFiles(&first.Manifest, observed, opts)
+	if err != nil {
+		t.Fatalf("positive DiffObservedFiles() error = %v", err)
+	}
+	if positive.FallbackToFull || !slices.Equal(positive.DeletedRelPaths, []string{"d.go"}) {
+		t.Fatalf("positive diff = (fallback=%v, deleted=%v), want (false, [d.go])", positive.FallbackToFull, positive.DeletedRelPaths)
 	}
 }

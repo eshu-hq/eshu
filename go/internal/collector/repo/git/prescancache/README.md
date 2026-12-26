@@ -25,7 +25,8 @@ snapshotting. This package delegates actual parsing and aggregation back to
 
 - `SchemaVersion`, `CacheDirName` — cache version and directory constants.
 - `RepoCache`, `ImportScanResult`, `GoSemanticScanResult` — persisted cache
-  record and incremental pre-scan outputs.
+  record (keyed by schema version, repo root, `go.mod` digest, and
+  `ParserVersion`) and incremental pre-scan outputs.
 - `RepoKey`, `CachePath`, `ComputeGoModDigest`, `InterfaceReturnsDigest` —
   keying and digest helpers.
 - `Load`, `Save` — atomic JSON persistence (`CreateTemp` + `Sync` + `Rename`).

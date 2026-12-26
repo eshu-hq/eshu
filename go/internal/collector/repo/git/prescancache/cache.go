@@ -30,6 +30,7 @@ type RepoCache struct {
 	Version               int                                           `json:"version"`
 	RepoRoot              string                                        `json:"repo_root"`
 	GoModDigest           string                                        `json:"go_mod_digest"`
+	ParserVersion         string                                        `json:"parser_version"`
 	ImportNamesByRelPath  map[string][]string                           `json:"import_names_by_rel_path"`
 	GoEvidenceByRelPath   map[string]*golangprescan.PrescanFileEvidence `json:"go_evidence_by_rel_path"`
 	GoChainedByRelPath    map[string]shared.GoDirectMethodCallRoots     `json:"go_chained_by_rel_path"`
@@ -115,12 +116,14 @@ func InterfaceReturnsDigest(returns map[string]string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// NewEmpty constructs an initialized empty RepoCache for repoRoot and goModDigest.
-func NewEmpty(repoRoot, goModDigest string) *RepoCache {
+// NewEmpty constructs an initialized empty RepoCache for repoRoot, goModDigest,
+// and parserVersion.
+func NewEmpty(repoRoot, goModDigest, parserVersion string) *RepoCache {
 	return &RepoCache{
 		Version:               SchemaVersion,
 		RepoRoot:              cleanRepoRoot(repoRoot),
 		GoModDigest:           goModDigest,
+		ParserVersion:         parserVersion,
 		ImportNamesByRelPath:  make(map[string][]string),
 		GoEvidenceByRelPath:   make(map[string]*golangprescan.PrescanFileEvidence),
 		GoChainedByRelPath:    make(map[string]shared.GoDirectMethodCallRoots),
@@ -129,8 +132,9 @@ func NewEmpty(repoRoot, goModDigest string) *RepoCache {
 }
 
 // Load reads and validates a RepoCache from cacheDir. Missing, corrupt,
-// wrong-version, wrong-root, or mismatched go.mod caches return (nil, false).
-func Load(cacheDir, repoRoot, goModDigest string) (*RepoCache, bool) {
+// wrong-version, wrong-root, mismatched go.mod, or mismatched parserVersion
+// caches return (nil, false).
+func Load(cacheDir, repoRoot, goModDigest, parserVersion string) (*RepoCache, bool) {
 	if strings.TrimSpace(cacheDir) == "" {
 		return nil, false
 	}
@@ -144,7 +148,8 @@ func Load(cacheDir, repoRoot, goModDigest string) (*RepoCache, bool) {
 	}
 	if cache.Version != SchemaVersion ||
 		cache.RepoRoot != cleanRepoRoot(repoRoot) ||
-		cache.GoModDigest != goModDigest {
+		cache.GoModDigest != goModDigest ||
+		cache.ParserVersion != parserVersion {
 		return nil, false
 	}
 	if cache.ImportNamesByRelPath == nil {

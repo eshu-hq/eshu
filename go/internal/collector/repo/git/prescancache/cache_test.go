@@ -83,7 +83,8 @@ func Helper() {}
 	}
 
 	// 1. Full snapshot populates cache.
-	cache := NewEmpty(repoRoot, goModDigest)
+	const testParserVersion = "parser-v1"
+	cache := NewEmpty(repoRoot, goModDigest, testParserVersion)
 	fullImp, err := RunImportPreScan(engine, cache, false, false, allPaths, allPaths, nil, nil, 2)
 	if err != nil {
 		t.Fatalf("full RunImportPreScan() error = %v", err)
@@ -107,7 +108,7 @@ func Use1Updated(p Provider) {
 	p.Client().Ping()
 }
 `)
-	loaded, ok := Load(cacheDir, repoRoot, goModDigest)
+	loaded, ok := Load(cacheDir, repoRoot, goModDigest, testParserVersion)
 	if !ok {
 		t.Fatal("Load() = false, want cache hit")
 	}
@@ -156,7 +157,7 @@ type Provider interface {
 	AltClient() *dep.Client
 }
 `)
-	loaded2, ok := Load(cacheDir, repoRoot, goModDigest)
+	loaded2, ok := Load(cacheDir, repoRoot, goModDigest, testParserVersion)
 	if !ok {
 		t.Fatal("Load() #2 = false, want cache hit")
 	}
@@ -181,7 +182,7 @@ type Provider interface {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := Load(cacheDir, repoRoot, newDigest); ok {
+	if _, ok := Load(cacheDir, repoRoot, newDigest, testParserVersion); ok {
 		t.Fatal("Load() succeeded after go.mod change, want cache miss")
 	}
 }
@@ -207,7 +208,8 @@ func TestPrescanCacheKotlinSiblingInvalidationAndCorruptionFallback(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	cache := NewEmpty(repoRoot, digest)
+	const testParserVersion = "parser-v1"
+	cache := NewEmpty(repoRoot, digest, testParserVersion)
 	if _, err := RunImportPreScan(engine, cache, false, false, allPaths, allPaths, nil, nil, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +219,7 @@ func TestPrescanCacheKotlinSiblingInvalidationAndCorruptionFallback(t *testing.T
 
 	// Editing A.kt must re-scan BOTH A.kt and sibling B.kt, but NOT c.py!
 	writeTestFile(t, ktA, "package demo\nclass Alpha2\n")
-	loaded, ok := Load(cacheDir, repoRoot, digest)
+	loaded, ok := Load(cacheDir, repoRoot, digest, testParserVersion)
 	if !ok {
 		t.Fatal("Load() = false, want hit")
 	}
@@ -233,7 +235,38 @@ func TestPrescanCacheKotlinSiblingInvalidationAndCorruptionFallback(t *testing.T
 	if err := os.WriteFile(CachePath(cacheDir, repoRoot), []byte("{bad json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := Load(cacheDir, repoRoot, digest); ok {
+	if _, ok := Load(cacheDir, repoRoot, digest, testParserVersion); ok {
 		t.Fatal("Load() = true on corrupt cache, want false")
+	}
+}
+
+func TestPrescanCacheParserVersionMismatchInvalidatesCache(t *testing.T) {
+	t.Parallel()
+
+	repoRoot := t.TempDir()
+	cacheDir := t.TempDir()
+	cache := NewEmpty(repoRoot, "gomod-digest-1", "git-collector.v1;parsers=aaa;schema=111")
+	cache.ImportNamesByRelPath["a.go"] = []string{"Alpha"}
+	if err := Save(cacheDir, cache); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	// Matching parser version returns a hit.
+	if got, ok := Load(cacheDir, repoRoot, "gomod-digest-1", "git-collector.v1;parsers=aaa;schema=111"); !ok || got == nil {
+		t.Fatalf("Load() with matching ParserVersion = (%v, %v), want cache hit", got, ok)
+	}
+
+	// Mismatched parser version invalidates the cache.
+	if got, ok := Load(cacheDir, repoRoot, "gomod-digest-1", "git-collector.v2;parsers=bbb;schema=111"); ok || got != nil {
+		t.Fatalf("Load() with mismatched ParserVersion = (%v, %v), want cache miss", got, ok)
+	}
+
+	// Empty parser version on disk (legacy entry) misses when caller requires a version.
+	legacy := NewEmpty(repoRoot, "gomod-digest-1", "")
+	if err := Save(cacheDir, legacy); err != nil {
+		t.Fatalf("Save(legacy) error = %v", err)
+	}
+	if got, ok := Load(cacheDir, repoRoot, "gomod-digest-1", "git-collector.v1;parsers=aaa;schema=111"); ok || got != nil {
+		t.Fatalf("Load() on legacy cache without ParserVersion = (%v, %v), want cache miss", got, ok)
 	}
 }

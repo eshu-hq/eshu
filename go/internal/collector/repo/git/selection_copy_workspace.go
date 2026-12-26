@@ -6,6 +6,7 @@ package git
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -211,7 +212,7 @@ func hasGitSubmodules(ctx context.Context, sourceRoot string) bool {
 func computeGitIgnoreDigest(ctx context.Context, sourceRoot string) (string, bool) {
 	output, err := newGitCommand(
 		ctx, "-C", sourceRoot, "ls-files", "-z",
-		"--cached", "--others", "--ignored", "--exclude-standard",
+		"--cached", "--others", "--exclude-standard",
 		"--", ".gitignore", ":(glob)**/.gitignore", ".eshuignore", ":(glob)**/.eshuignore",
 	).Output()
 	if err != nil {
@@ -273,10 +274,7 @@ func walkFilesystemRepository(
 	}
 	err := filepath.WalkDir(sourceRoot, func(current string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
-			if entry != nil && entry.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
+			return walkErr
 		}
 		if current == sourceRoot {
 			return nil
@@ -289,9 +287,14 @@ func walkFilesystemRepository(
 		name := entry.Name()
 		if isCollectorIgnoreControlFile(name) {
 			if !entry.IsDir() && entry.Type()&os.ModeSymlink == 0 {
-				if data, readErr := os.ReadFile(current); readErr == nil { // #nosec G304 -- internal ignore-control file under repo root
-					ignoreFiles[rel] = data
+				data, readErr := os.ReadFile(current) // #nosec G304 -- internal ignore-control file under repo root
+				if readErr != nil {
+					if errors.Is(readErr, os.ErrNotExist) {
+						return nil
+					}
+					return readErr
 				}
+				ignoreFiles[rel] = data
 			}
 			return nil
 		}
@@ -305,7 +308,13 @@ func walkFilesystemRepository(
 			return nil
 		}
 		info, infoErr := entry.Info()
-		if infoErr != nil || !info.Mode().IsRegular() {
+		if infoErr != nil {
+			if errors.Is(infoErr, os.ErrNotExist) {
+				return nil
+			}
+			return infoErr
+		}
+		if !info.Mode().IsRegular() {
 			return nil
 		}
 		observed[rel] = fsmanifest.ObservedFile{

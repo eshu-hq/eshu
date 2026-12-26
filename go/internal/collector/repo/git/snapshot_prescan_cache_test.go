@@ -4,10 +4,13 @@
 package git
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/prescancache"
@@ -145,5 +148,89 @@ func TestFilesystemEndToEndSingleFileEditUsesDeltaAndPrescanCache(t *testing.T) 
 	}
 	if _, ok := snap2.ImportsMap["C_b"]; !ok {
 		t.Fatalf("cycle 2 ImportsMap missing cached C_b: %#v", snap2.ImportsMap)
+	}
+}
+
+func TestNativeRepositorySnapshotterDeleteOnlyDeltaNoDuplicateImportsMap(t *testing.T) {
+	repoRoot := t.TempDir()
+	cacheDir := filepath.Join(t.TempDir(), prescancache.CacheDirName)
+
+	writeCollectorTestFile(t, filepath.Join(repoRoot, "go.mod"), "module example.com/delonly\n\ngo 1.24\n")
+	writeCollectorTestFile(t, filepath.Join(repoRoot, "a.ts"), "export class AlphaTS {}\n")
+	writeCollectorTestFile(t, filepath.Join(repoRoot, "b.js"), "export function betaJS() {}\n")
+	writeCollectorTestFile(t, filepath.Join(repoRoot, "c.php"), "<?php\nclass GammaPHP {}\n")
+	writeCollectorTestFile(t, filepath.Join(repoRoot, "del.ts"), "export class DeletedTS {}\n")
+	writeCollectorTestFile(t, filepath.Join(repoRoot, "main.go"), "package main\nfunc Main() {}\n")
+
+	engine, err := parser.DefaultEngine()
+	if err != nil {
+		t.Fatalf("DefaultEngine() error = %v", err)
+	}
+	snapshotter := NativeRepositorySnapshotter{Engine: engine}
+
+	// 1. Full snapshot populates cache.
+	if _, err := snapshotter.SnapshotRepository(context.Background(), SelectedRepository{
+		RepoPath:        repoRoot,
+		PrescanCacheDir: cacheDir,
+	}); err != nil {
+		t.Fatalf("full SnapshotRepository() error = %v", err)
+	}
+
+	// 2. Delete del.ts only (delete-only delta: Delta=true, FileTargets=nil).
+	if err := os.Remove(filepath.Join(repoRoot, "del.ts")); err != nil {
+		t.Fatal(err)
+	}
+	deltaSnap, err := snapshotter.SnapshotRepository(context.Background(), SelectedRepository{
+		RepoPath:             repoRoot,
+		DeletedRelativePaths: []string{"del.ts"},
+		Delta:                true,
+		PrescanCacheDir:      cacheDir,
+	})
+	if err != nil {
+		t.Fatalf("delete-only delta SnapshotRepository() error = %v", err)
+	}
+
+	// 3. Fresh uncached full snapshot must have exact ImportsMap equality (no duplicate paths).
+	refSnap, err := snapshotter.SnapshotRepository(context.Background(), SelectedRepository{
+		RepoPath: repoRoot,
+	})
+	if err != nil {
+		t.Fatalf("reference full SnapshotRepository() error = %v", err)
+	}
+	if !reflect.DeepEqual(deltaSnap.ImportsMap, refSnap.ImportsMap) {
+		t.Fatalf("delete-only delta ImportsMap != reference full ImportsMap:\ngot:  %#v\nwant: %#v", deltaSnap.ImportsMap, refSnap.ImportsMap)
+	}
+	for _, sym := range []string{"AlphaTS", "betaJS", "GammaPHP"} {
+		if len(deltaSnap.ImportsMap[sym]) != 1 {
+			t.Fatalf("ImportsMap[%q] = %v, want exactly 1 path", sym, deltaSnap.ImportsMap[sym])
+		}
+	}
+	if _, exists := deltaSnap.ImportsMap["DeletedTS"]; exists {
+		t.Fatalf("ImportsMap still contains deleted symbol DeletedTS: %v", deltaSnap.ImportsMap["DeletedTS"])
+	}
+}
+
+func TestStartSnapshotPrescanSessionLogsWarnOnGoModDigestError(t *testing.T) {
+	t.Parallel()
+
+	repoRoot := t.TempDir()
+	cacheDir := filepath.Join(t.TempDir(), prescancache.CacheDirName)
+	badGoMod := filepath.Join(repoRoot, "sub", "go.mod")
+	if err := os.MkdirAll(badGoMod, 0o750); err != nil {
+		t.Fatal(err)
+	}
+
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+
+	session := startSnapshotPrescanSession(
+		context.Background(), logger, cacheDir, repoRoot, []string{badGoMod}, true, nil, nil,
+	)
+	if session.cache != nil {
+		t.Fatalf("session.cache = %+v, want nil when go.mod digest fails", session.cache)
+	}
+	output := logBuf.String()
+	if !strings.Contains(output, "level=WARN") || !strings.Contains(output, "compute prescan cache go.mod digest failed") {
+		t.Fatalf("expected WARN log on go.mod digest failure, got %q", output)
 	}
 }

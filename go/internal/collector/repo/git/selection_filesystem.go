@@ -87,26 +87,36 @@ func syncFilesystemRepositoriesWithOptions(
 	selectedPaths := make([]string, 0, len(repositoryIDs))
 	deltaByRepoPath := make(map[string]GitSyncDelta)
 	copyBoundCommits := make(map[string]string, len(repositoryIDs))
+	pendingManifests := make([]fsmanifest.RepoManifest, 0, len(repositoryIDs))
 
 	for _, repoID := range repositoryIDs {
 		if err := ctx.Err(); err != nil {
 			return FilesystemSyncSelection{}, err
 		}
-		selectedPath, delta, copyCommit, changed, err := syncOneFilesystemRepository(ctx, config, repoID, opts)
+		res, err := syncOneFilesystemRepository(ctx, config, repoID, opts)
 		if err != nil {
 			return FilesystemSyncSelection{}, err
 		}
-		if !changed {
+		if res.pendingManifest != nil {
+			pendingManifests = append(pendingManifests, *res.pendingManifest)
+		}
+		if !res.changed {
 			continue
 		}
 		corpusChanged = true
-		selectedPaths = append(selectedPaths, selectedPath)
-		canonicalSelected := canonicalLocalPath(selectedPath)
-		if !delta.IsEmpty() {
-			deltaByRepoPath[canonicalSelected] = delta
+		selectedPaths = append(selectedPaths, res.selectedPath)
+		canonicalSelected := canonicalLocalPath(res.selectedPath)
+		if !res.delta.IsEmpty() {
+			deltaByRepoPath[canonicalSelected] = res.delta
 		}
-		if copyCommit != "" {
-			copyBoundCommits[canonicalSelected] = copyCommit
+		if res.copyCommit != "" {
+			copyBoundCommits[canonicalSelected] = res.copyCommit
+		}
+	}
+
+	for _, manifest := range pendingManifests {
+		if err := fsmanifest.SaveRepoManifest(config.ReposDir, manifest); err != nil {
+			return FilesystemSyncSelection{}, err
 		}
 	}
 
@@ -119,25 +129,33 @@ func syncFilesystemRepositoriesWithOptions(
 	}, nil
 }
 
+type filesystemRepoSyncResult struct {
+	selectedPath    string
+	delta           GitSyncDelta
+	copyCommit      string
+	changed         bool
+	pendingManifest *fsmanifest.RepoManifest
+}
+
 func syncOneFilesystemRepository(
 	ctx context.Context,
 	config RepoSyncConfig,
 	repoID string,
 	opts filesystemSyncOptions,
-) (selectedPath string, delta GitSyncDelta, copyCommit string, changed bool, err error) {
+) (filesystemRepoSyncResult, error) {
 	sourcePath, targetPath, err := filesystemRepoPaths(config, repoID)
 	if err != nil {
-		return "", GitSyncDelta{}, "", false, err
+		return filesystemRepoSyncResult{}, err
 	}
 	sourceRoot := canonicalLocalPath(sourcePath)
-	selectedPath = targetPath
+	selectedPath := targetPath
 	if config.FilesystemDirect {
 		selectedPath = sourcePath
 	}
 
 	prior, hasPrior, err := fsmanifest.LoadRepoManifest(config.ReposDir, repoID)
 	if err != nil {
-		return "", GitSyncDelta{}, "", false, err
+		return filesystemRepoSyncResult{}, err
 	}
 	var priorPtr *fsmanifest.RepoManifest
 	if hasPrior {
@@ -151,6 +169,14 @@ func syncOneFilesystemRepository(
 		}
 	}
 
+	forceFull := config.ForceReindex || !targetExists
+	fallbackReason := ""
+	if config.ForceReindex {
+		fallbackReason = "force_reindex"
+	} else if !targetExists {
+		fallbackReason = "target_dir_missing"
+	}
+
 	canonicalFSRoot := canonicalLocalPath(config.FilesystemRoot)
 	if !config.ForceReindex && hasPrior && targetExists &&
 		prior.HeadCommitSHA != "" &&
@@ -161,14 +187,31 @@ func syncOneFilesystemRepository(
 		if headSHA := gitCleanWorktreeCommitSHAFn(ctx, sourceRoot); headSHA != "" && !hasGitSubmodules(ctx, sourceRoot) {
 			if ignoreDigest, ok := computeGitIgnoreDigest(ctx, sourceRoot); ok && ignoreDigest == prior.IgnoreDigest {
 				if headSHA == prior.HeadCommitSHA {
-					return "", GitSyncDelta{}, "", false, nil
-				}
-				if handled, sel, gitDelta, gitCommit, gitChanged, gitErr := tryCleanGitFilesystemDelta(
-					ctx, config, sourceRoot, targetPath, selectedPath, headSHA, prior, opts,
-				); gitErr != nil {
-					return "", GitSyncDelta{}, "", false, gitErr
-				} else if handled {
-					return sel, gitDelta, gitCommit, gitChanged, nil
+					if filesystemBaselineMatchesHead(ctx, config, selectedPath, headSHA, opts.BaselineResolver) {
+						return filesystemRepoSyncResult{}, nil
+					}
+					forceFull = true
+					fallbackReason = "baseline_commit_mismatch"
+				} else {
+					gitRes, gitErr := tryCleanGitFilesystemDelta(
+						ctx, config, sourceRoot, targetPath, selectedPath, headSHA, prior, opts,
+					)
+					if gitErr != nil {
+						return filesystemRepoSyncResult{}, gitErr
+					}
+					if gitRes.handled {
+						return filesystemRepoSyncResult{
+							selectedPath:    gitRes.selectedPath,
+							delta:           gitRes.delta,
+							copyCommit:      gitRes.copyCommit,
+							changed:         gitRes.changed,
+							pendingManifest: gitRes.pendingManifest,
+						}, nil
+					}
+					if gitRes.forceFull {
+						forceFull = true
+						fallbackReason = gitRes.fallbackReason
+					}
 				}
 			}
 		}
@@ -176,14 +219,7 @@ func syncOneFilesystemRepository(
 
 	observed, ignoreDigest, err := walkFilesystemRepository(ctx, sourceRoot)
 	if err != nil {
-		return "", GitSyncDelta{}, "", false, err
-	}
-	forceFull := config.ForceReindex || !targetExists
-	fallbackReason := ""
-	if config.ForceReindex {
-		fallbackReason = "force_reindex"
-	} else if !targetExists {
-		fallbackReason = "target_dir_missing"
+		return filesystemRepoSyncResult{}, err
 	}
 	diff, err := fsmanifest.DiffObservedFiles(priorPtr, observed, fsmanifest.DiffOptions{
 		FilesystemRoot:   canonicalFSRoot,
@@ -195,7 +231,7 @@ func syncOneFilesystemRepository(
 		FallbackReason:   fallbackReason,
 	})
 	if err != nil {
-		return "", GitSyncDelta{}, "", false, err
+		return filesystemRepoSyncResult{}, err
 	}
 
 	if diff.FallbackToFull {
@@ -205,12 +241,13 @@ func syncOneFilesystemRepository(
 				slog.String("fs_delta_fallback_reason", diff.FallbackReason),
 			)
 		}
+		copyCommit := ""
 		if !config.FilesystemDirect {
 			beforeCopyCommit := gitCleanWorktreeCommitSHAFn(ctx, sourcePath)
 			expectation := loadManagedCopyCommitExpectation(ctx, sourcePath, beforeCopyCommit)
 			copyMatchesCommit, copyErr := copyRepositoryTreeFn(ctx, sourcePath, targetPath, expectation)
 			if copyErr != nil {
-				return "", GitSyncDelta{}, "", false, fmt.Errorf("copy filesystem repository %q: %w", repoID, copyErr)
+				return filesystemRepoSyncResult{}, fmt.Errorf("copy filesystem repository %q: %w", repoID, copyErr)
 			}
 			if expectation != nil && copyMatchesCommit {
 				copyCommit = beforeCopyCommit
@@ -221,37 +258,42 @@ func syncOneFilesystemRepository(
 		} else if hasGitMarker(sourceRoot) && !hasGitSubmodules(ctx, sourceRoot) {
 			diff.Manifest.HeadCommitSHA = gitCleanWorktreeCommitSHAFn(ctx, sourceRoot)
 		}
-		if err := fsmanifest.SaveRepoManifest(config.ReposDir, diff.Manifest); err != nil {
-			return "", GitSyncDelta{}, "", false, err
-		}
-		return selectedPath, GitSyncDelta{}, copyCommit, true, nil
+		manifest := diff.Manifest
+		return filesystemRepoSyncResult{
+			selectedPath:    selectedPath,
+			copyCommit:      copyCommit,
+			changed:         true,
+			pendingManifest: &manifest,
+		}, nil
 	}
 
 	if len(diff.ChangedRelPaths) == 0 && len(diff.DeletedRelPaths) == 0 {
+		var pending *fsmanifest.RepoManifest
 		if diff.MtimeRefreshed {
-			if err := fsmanifest.SaveRepoManifest(config.ReposDir, diff.Manifest); err != nil {
-				return "", GitSyncDelta{}, "", false, err
-			}
+			manifest := diff.Manifest
+			pending = &manifest
 		}
-		return "", GitSyncDelta{}, "", false, nil
+		return filesystemRepoSyncResult{pendingManifest: pending}, nil
 	}
 
 	if !config.FilesystemDirect {
 		if err := copyIncrementalRepositoryFiles(sourceRoot, targetPath, diff.ChangedRelPaths); err != nil {
-			return "", GitSyncDelta{}, "", false, fmt.Errorf("incremental copy filesystem repository %q: %w", repoID, err)
+			return filesystemRepoSyncResult{}, fmt.Errorf("incremental copy filesystem repository %q: %w", repoID, err)
 		}
 		if err := removeDeletedManagedFiles(targetPath, diff.DeletedRelPaths); err != nil {
-			return "", GitSyncDelta{}, "", false, err
+			return filesystemRepoSyncResult{}, err
 		}
 	}
-	if err := fsmanifest.SaveRepoManifest(config.ReposDir, diff.Manifest); err != nil {
-		return "", GitSyncDelta{}, "", false, err
-	}
-	delta = GitSyncDelta{
-		ChangedFileTargets:   canonicalTargetsUnder(selectedPath, diff.ChangedRelPaths),
-		DeletedRelativePaths: diff.DeletedRelPaths,
-	}
-	return selectedPath, delta, "", true, nil
+	manifest := diff.Manifest
+	return filesystemRepoSyncResult{
+		selectedPath: selectedPath,
+		delta: GitSyncDelta{
+			ChangedFileTargets:   canonicalTargetsUnder(selectedPath, diff.ChangedRelPaths),
+			DeletedRelativePaths: diff.DeletedRelPaths,
+		},
+		changed:         true,
+		pendingManifest: &manifest,
+	}, nil
 }
 
 func filesystemRepoPaths(

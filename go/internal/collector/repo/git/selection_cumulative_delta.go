@@ -5,6 +5,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"maps"
 	"os"
@@ -167,6 +168,38 @@ func applySelectedDelta(repository *SelectedRepository, delta GitSyncDelta) {
 	repository.DeltaUnionBaseCommitSHA = delta.UnionBaseCommitSHA
 }
 
+type cleanGitDeltaResult struct {
+	handled         bool
+	forceFull       bool
+	fallbackReason  string
+	selectedPath    string
+	delta           GitSyncDelta
+	copyCommit      string
+	changed         bool
+	pendingManifest *fsmanifest.RepoManifest
+}
+
+func filesystemBaselineMatchesHead(
+	ctx context.Context,
+	config RepoSyncConfig,
+	selectedPath string,
+	headSHA string,
+	resolver DeltaBaselineResolver,
+) bool {
+	if resolver == nil {
+		return true
+	}
+	scopeID := filesystemScopeID(config, selectedPath)
+	if scopeID == "" {
+		return false
+	}
+	base, err := resolver.DeltaSyncBaseline(ctx, scopeID)
+	if err != nil {
+		return false
+	}
+	return strings.TrimSpace(base.ActiveCommitSHA) == headSHA
+}
+
 func tryCleanGitFilesystemDelta(
 	ctx context.Context,
 	config RepoSyncConfig,
@@ -176,40 +209,46 @@ func tryCleanGitFilesystemDelta(
 	headSHA string,
 	prior fsmanifest.RepoManifest,
 	opts filesystemSyncOptions,
-) (handled bool, _ string, _ GitSyncDelta, _ string, _ bool, _ error) {
+) (cleanGitDeltaResult, error) {
 	if !isGitCommitReachable(ctx, config, sourceRoot, "", prior.HeadCommitSHA) {
-		return false, "", GitSyncDelta{}, "", false, nil
+		return cleanGitDeltaResult{}, nil
 	}
 	diffBase := prior.HeadCommitSHA
 	var baselineCommit, unionBaseCommit string
 	if opts.BaselineResolver != nil {
 		scopeID := filesystemScopeID(config, selectedPath)
-		if scopeID != "" {
-			if base, err := opts.BaselineResolver.DeltaSyncBaseline(ctx, scopeID); err == nil {
-				active := strings.TrimSpace(base.ActiveCommitSHA)
-				full := strings.TrimSpace(base.NewestActivatedFullCommitSHA)
-				if active != "" && full != "" && active != headSHA &&
-					isGitCommitReachable(ctx, config, sourceRoot, "", active) &&
-					isGitCommitReachable(ctx, config, sourceRoot, "", full) {
-					if depthResolver, ok := opts.BaselineResolver.(DeltaChainDepthResolver); ok && base.ActiveIsDelta {
-						depth, depthErr := depthResolver.DeltaChainDepth(ctx, scopeID)
-						if depthErr != nil || depth >= maxDeltaChainDepth {
-							return false, "", GitSyncDelta{}, "", false, nil
-						}
-					}
-					if _, reason, diffErr := cumulativeGitDelta(ctx, config, sourceRoot, "", active, full, headSHA); diffErr == nil && reason == "" {
-						diffBase, baselineCommit, unionBaseCommit = active, active, full
-					} else if reason != "" {
-						return false, "", GitSyncDelta{}, "", false, nil
-					}
-				}
+		if scopeID == "" {
+			return cleanGitDeltaResult{forceFull: true, fallbackReason: "baseline_scope_unknown"}, nil
+		}
+		base, err := opts.BaselineResolver.DeltaSyncBaseline(ctx, scopeID)
+		if err != nil {
+			return cleanGitDeltaResult{forceFull: true, fallbackReason: "baseline_lookup_failed"}, nil
+		}
+		active := strings.TrimSpace(base.ActiveCommitSHA)
+		full := strings.TrimSpace(base.NewestActivatedFullCommitSHA)
+		if active != prior.HeadCommitSHA {
+			return cleanGitDeltaResult{forceFull: true, fallbackReason: "baseline_head_mismatch"}, nil
+		}
+		if full == "" || !isGitCommitReachable(ctx, config, sourceRoot, "", full) {
+			return cleanGitDeltaResult{forceFull: true, fallbackReason: "baseline_full_missing"}, nil
+		}
+		if depthResolver, ok := opts.BaselineResolver.(DeltaChainDepthResolver); ok && base.ActiveIsDelta {
+			depth, depthErr := depthResolver.DeltaChainDepth(ctx, scopeID)
+			if depthErr != nil || depth >= maxDeltaChainDepth {
+				return cleanGitDeltaResult{forceFull: true, fallbackReason: deltaFallbackDeltaChainDepthExceeded}, nil
 			}
 		}
+		if _, reason, diffErr := cumulativeGitDelta(ctx, config, sourceRoot, "", active, full, headSHA); diffErr != nil {
+			return cleanGitDeltaResult{forceFull: true, fallbackReason: "baseline_diff_failed"}, nil
+		} else if reason != "" {
+			return cleanGitDeltaResult{forceFull: true, fallbackReason: reason}, nil
+		}
+		diffBase, baselineCommit, unionBaseCommit = active, active, full
 	}
 
 	rawDelta, err := gitDiffDelta(ctx, config, sourceRoot, "", diffBase, headSHA)
 	if err != nil {
-		return false, "", GitSyncDelta{}, "", false, nil
+		return cleanGitDeltaResult{}, nil
 	}
 	ignoreCaches := newCollectorIgnoreCaches()
 	ignoreCaches.tracked = &collectorTrackedResolver{
@@ -228,7 +267,16 @@ func tryCleanGitFilesystemDelta(
 		}
 		rel = filepath.ToSlash(filepath.Clean(rel))
 		info, statErr := os.Lstat(absTarget)
-		if statErr != nil || !info.Mode().IsRegular() || hasUnpreservedHiddenAncestor(rel) ||
+		if statErr != nil {
+			if !errors.Is(statErr, os.ErrNotExist) {
+				return cleanGitDeltaResult{forceFull: true, fallbackReason: "lstat_error"}, nil
+			}
+			if _, existed := prior.Files[rel]; existed {
+				deletedSet[rel] = struct{}{}
+			}
+			continue
+		}
+		if !info.Mode().IsRegular() || hasUnpreservedHiddenAncestor(rel) ||
 			shouldSkipFilesystemEntry(sourceRoot, absTarget, rel, filepath.Base(absTarget), false, ignoreCaches) {
 			if _, existed := prior.Files[rel]; existed {
 				deletedSet[rel] = struct{}{}
@@ -251,61 +299,66 @@ func tryCleanGitFilesystemDelta(
 
 	if baselineCommit == "" && len(prior.Files) > 0 &&
 		float64(len(changedRels)+len(deletedRels)) >= fsmanifest.FallbackTouchRatio*float64(len(prior.Files)) {
-		return false, "", GitSyncDelta{}, "", false, nil
+		return cleanGitDeltaResult{forceFull: true, fallbackReason: "delta_exceeds_base_half"}, nil
 	}
 
 	nextManifest := prior
 	nextManifest.Files = maps.Clone(prior.Files)
 	nextManifest.HeadCommitSHA = headSHA
 	if len(changedRels) == 0 && len(deletedRels) == 0 {
-		if err := fsmanifest.SaveRepoManifest(config.ReposDir, nextManifest); err != nil {
-			return true, "", GitSyncDelta{}, "", false, err
+		if gitCleanWorktreeCommitSHAFn(ctx, sourceRoot) != headSHA {
+			return cleanGitDeltaResult{}, nil
 		}
-		return true, "", GitSyncDelta{}, "", false, nil
+		return cleanGitDeltaResult{handled: true, pendingManifest: &nextManifest}, nil
 	}
 
 	if !config.FilesystemDirect {
 		if err := copyIncrementalRepositoryFiles(sourceRoot, targetPath, changedRels); err != nil {
-			return false, "", GitSyncDelta{}, "", false, nil
+			return cleanGitDeltaResult{}, nil
 		}
 		if err := removeDeletedManagedFiles(targetPath, deletedRels); err != nil {
-			return true, "", GitSyncDelta{}, "", false, err
+			return cleanGitDeltaResult{}, err
 		}
 	}
 	for _, rel := range deletedRels {
 		delete(nextManifest.Files, rel)
 	}
+	hashRoot := targetPath
+	if config.FilesystemDirect {
+		hashRoot = sourceRoot
+	}
 	for _, rel := range changedRels {
-		absPath := filepath.Join(sourceRoot, filepath.FromSlash(rel))
+		absPath := filepath.Join(hashRoot, filepath.FromSlash(rel))
 		info, statErr := os.Lstat(absPath)
 		digest, hashErr := fsmanifest.HashFileSHA256(absPath)
 		if statErr != nil || hashErr != nil {
-			return false, "", GitSyncDelta{}, "", false, nil
+			return cleanGitDeltaResult{}, nil
 		}
 		nextManifest.Files[rel] = fsmanifest.FileEntry{
 			Size: info.Size(), MtimeUnixNano: info.ModTime().UnixNano(), SHA256: digest,
 		}
 	}
 
+	if gitCleanWorktreeCommitSHAFn(ctx, sourceRoot) != headSHA {
+		return cleanGitDeltaResult{}, nil
+	}
 	copyCommit := ""
-	if gitCleanWorktreeCommitSHAFn(ctx, sourceRoot) == headSHA {
-		if !config.FilesystemDirect {
-			copyCommit = headSHA
-		}
-	} else {
-		nextManifest.HeadCommitSHA = ""
-		baselineCommit = ""
-		unionBaseCommit = ""
+	if !config.FilesystemDirect {
+		copyCommit = headSHA
 	}
-	if err := fsmanifest.SaveRepoManifest(config.ReposDir, nextManifest); err != nil {
-		return true, "", GitSyncDelta{}, "", false, err
-	}
-	return true, selectedPath, GitSyncDelta{
-		ChangedFileTargets:   canonicalTargetsUnder(selectedPath, changedRels),
-		DeletedRelativePaths: deletedRels,
-		BaselineCommitSHA:    baselineCommit,
-		UnionBaseCommitSHA:   unionBaseCommit,
-	}, copyCommit, true, nil
+	return cleanGitDeltaResult{
+		handled:      true,
+		selectedPath: selectedPath,
+		delta: GitSyncDelta{
+			ChangedFileTargets:   canonicalTargetsUnder(selectedPath, changedRels),
+			DeletedRelativePaths: deletedRels,
+			BaselineCommitSHA:    baselineCommit,
+			UnionBaseCommitSHA:   unionBaseCommit,
+		},
+		copyCommit:      copyCommit,
+		changed:         true,
+		pendingManifest: &nextManifest,
+	}, nil
 }
 
 func filesystemScopeID(config RepoSyncConfig, selectedPath string) string {

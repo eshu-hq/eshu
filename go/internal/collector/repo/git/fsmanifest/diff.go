@@ -141,6 +141,12 @@ func DiffObservedFiles(
 
 		digest, err := hashFn(rel, obs.AbsPath)
 		if err != nil {
+			if !fallbackToFull {
+				fallbackToFull = true
+				fallbackReason = "hash_read_error"
+				changed = nil
+				mtimeRefreshed = false
+			}
 			continue
 		}
 		hashedCount++

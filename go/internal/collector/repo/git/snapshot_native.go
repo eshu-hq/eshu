@@ -219,12 +219,13 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 		return snapshot, nil
 	}
 
-	deriveImportsMapFromParse := len(repository.FileTargets) == 0
+	deriveImportsMapFromParse := !repository.Delta && len(repository.FileTargets) == 0
 	legacyPreScanFiles, deriveEligiblePreScanFiles := partitionPreScanFilesForDerive(
 		preScanFileSet.Files, registry, deriveImportsMapFromParse,
 	)
 
 	prescanSession := startSnapshotPrescanSession(
+		ctx, s.Logger,
 		repository.PrescanCacheDir,
 		repoPath,
 		fullFileSet.FilePaths(),
@@ -307,7 +308,7 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 		slog.Int("parse_partition_count", parsePartitionCount),
 		slog.Any("language_parse_summary", languageParseSummary),
 	)
-	if len(deriveEligiblePreScanFiles) > 0 {
+	if len(deriveEligiblePreScanFiles) > 0 && !impScan.CacheHit {
 		mergeParsedFilesIntoDerivedImportsMap(importsMap, parsedFiles)
 		finalizeDerivedPreScanImportsMap(importsMap)
 	}

@@ -22,12 +22,13 @@ import (
 // the parse-stage payload alone.
 //
 // deriveFromParseEnabled MUST be false whenever this generation's parse stage
-// does not cover the same file set pre-scan does — i.e. any delta sync with
-// FileTargets set, where fullParserFiles (what pre-scan needs) is broader
-// than parserFileSet.Files (what parse actually visits this cycle). Passing
-// true in that case would silently drop ImportsMap entries for unchanged
-// derive-eligible files. See git_snapshot_native.go's SnapshotRepository for
-// the caller that decides this.
+// does not cover the same file set pre-scan does — i.e. any delta sync or
+// selection with FileTargets set, where fullParserFiles (what pre-scan needs)
+// is broader than parserFileSet.Files (what parse actually visits this cycle),
+// or where a cached pre-scan already supplies derived-language symbols. Passing
+// true in those cases would silently drop or duplicate ImportsMap entries for
+// unchanged derive-eligible files. See snapshot_native.go's SnapshotRepository
+// for the caller that decides this.
 func partitionPreScanFilesForDerive(
 	files []discovery.FileWithSize,
 	registry parser.Registry,
@@ -91,6 +92,8 @@ type snapshotPrescanSession struct {
 }
 
 func startSnapshotPrescanSession(
+	ctx context.Context,
+	logger *slog.Logger,
 	cacheDir string,
 	repoPath string,
 	fullDiscoveredPaths []string,
@@ -104,10 +107,17 @@ func startSnapshotPrescanSession(
 	}
 	goModDigest, err := prescancache.ComputeGoModDigest(repoPath, fullDiscoveredPaths)
 	if err != nil {
+		if logger != nil {
+			logger.WarnContext(ctx, "compute prescan cache go.mod digest failed",
+				slog.String("repo_path", repoPath),
+				slog.String("error", err.Error()),
+			)
+		}
 		return snapshotPrescanSession{isDelta: isDelta}
 	}
+	parserVersion := GenerationContentVersion()
 	if isDelta {
-		if loaded, ok := prescancache.Load(cacheDir, repoPath, goModDigest); ok {
+		if loaded, ok := prescancache.Load(cacheDir, repoPath, goModDigest, parserVersion); ok {
 			return snapshotPrescanSession{
 				cacheDir:    cacheDir,
 				cache:       loaded,
@@ -120,7 +130,7 @@ func startSnapshotPrescanSession(
 	}
 	return snapshotPrescanSession{
 		cacheDir:    cacheDir,
-		cache:       prescancache.NewEmpty(repoPath, goModDigest),
+		cache:       prescancache.NewEmpty(repoPath, goModDigest, parserVersion),
 		cacheLoaded: false,
 		isDelta:     isDelta,
 		changedRels: changedRels,
