@@ -8,8 +8,9 @@
 # positives are how a gate gets muted/ignored instead of trusted.
 #
 # Discovery regex: [A-Za-z0-9_./-]*scripts/[A-Za-z0-9_./-]+\.(sh|py|awk)\b,
-# run against every docs/public/**/*.md file, matched over the raw line text
-# so it finds a citation whether it sits inside inline code
+# run against every docs/public/**/*.md and docs/internal/**/*.md file
+# (internal pages reported with an internal/ prefix), matched over the raw
+# line text so it finds a citation whether it sits inside inline code
 # (`scripts/foo.sh`) or plain prose. The leading path class captures the FULL
 # cited path (`examples/demo/scripts/foo.sh`), never just the `scripts/`
 # suffix — truncating to the suffix and checking at repo root wrongly flags
@@ -195,12 +196,13 @@ baseline_header() {
   printf '%s\n' '#'
   printf '%s\n' '# Burn-down baseline for scripts/verify-docs-refs.sh (#5125 workstream 3).'
   printf '%s\n' '# Every docs/public/**/*.md and docs/internal/**/*.md page is scanned for'
-  printf '%s\n' '# *.py, or *.awk path; a citation whose path does not exist in the repo'
-  printf '%s\n' '# is a dead reference. The gate fails a dead reference that is NOT listed'
-  printf '%s\n' '# below, passes one that is, and treats a baselined pair whose script'
-  printf '%s\n' '# later gets created as burn-down progress (shrinking the file is fine;'
-  printf '%s\n' '# growing it past the current dead-reference count for an existing pair'
-  printf '%s\n' '# is not possible — a pair is either dead or it is removed).'
+  printf '%s\n' '# a cited scripts/*.sh, *.py, or *.awk path; a citation whose path does'
+  printf '%s\n' '# not exist in the repo is a dead reference. The gate fails a dead'
+  printf '%s\n' '# reference that is NOT listed below, passes one that is, and treats a'
+  printf '%s\n' '# baselined pair whose script later gets created as burn-down progress'
+  printf '%s\n' '# (shrinking the file is fine; growing it past the current dead-reference'
+  printf '%s\n' '# count for an existing pair is not possible — a pair is either dead or'
+  printf '%s\n' '# it is removed).'
   printf '%s\n' '#'
   printf '%s\n' '# Regenerate with:'
   printf '%s\n' '#   bash scripts/verify-docs-refs.sh -update'

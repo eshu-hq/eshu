@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 #
-# verify-docs-contradiction.sh - advisory gate that flags a docs/public page
-# self-contradicting about the same fact (#5340).
+# verify-docs-contradiction.sh - advisory gate that flags a docs/public or
+# docs/internal page self-contradicting about the same fact (#5340, #13334).
 #
 # Two checks, both driven by a single awk pass over every non-generated
-# docs/public/**/*.md file (scripts/lib/docs-contradiction-checks.awk):
+# docs/public/**/*.md and docs/internal/**/*.md file (internal pages reported
+# with an internal/ prefix; scripts/lib/docs-contradiction-checks.awk):
 #
 #   1. Modal-polarity with a shared-subject anchor: a page is flagged only
 #      when the SAME specific subject — a backticked code span, a bare
@@ -19,11 +20,12 @@
 #      (reset at a blank line or a line that does not start with "|"), the
 #      same first-column cell value must not repeat.
 #
-# Scope is deliberately unconditional: EVERY docs/public/**/*.md page is
-# scanned, not just docs-catalog "reference"/"proof" types — a reference page
-# (php.md, collector-reducer-readiness.md) is exactly where a stale
-# capability-status paragraph is most likely to drift from a table row that
-# was kept current, so filtering by page type would miss the two
+# Scope is deliberately unconditional: EVERY non-generated docs/public/**/*.md
+# and docs/internal/**/*.md page (internal pages reported with an internal/
+# prefix) is scanned, not just docs-catalog "reference"/"proof" types — a
+# reference page (php.md, collector-reducer-readiness.md) is exactly where a
+# stale capability-status paragraph is most likely to drift from a table row
+# that was kept current, so filtering by page type would miss the two
 # contradictions this gate exists to catch.
 #
 # Advisory first: reports findings but exits 0

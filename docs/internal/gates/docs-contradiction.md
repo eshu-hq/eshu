@@ -17,7 +17,8 @@ implemented (Known Limitations), and
 `docs/public/reference/collector-reducer-readiness.md` listed two
 "Kubernetes live" rows in the same table with contradictory current-state
 text. This gate exists to catch that class of drift before it lands, on any
-`docs/public/**/*.md` page — not just a subset of docs-catalog page types.
+`docs/public/**/*.md` or `docs/internal/**/*.md` page — not just a subset of
+docs-catalog page types.
 
 Run the advisory gate locally:
 

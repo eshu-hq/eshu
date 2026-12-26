@@ -44,17 +44,21 @@ const (
 
 // docsCLIEnvRefsEnvKnobs is every environment knob
 // scripts/verify-docs-cli-env-refs.sh reads (its lines deriving docs_root,
-// baseline, ceiling, gocache, eshu_binary, checker_binary, pinned_skipped,
-// and min_attributed). Each maps to a go/cmd/docs-cli-env-refs flag
-// (-docs-root, -baseline, -baseline-ceiling, -eshu,
-// -pinned-skipped-lines, -min-attributed-segments), to the binary that is
-// built or run, or to the Go build cache those builds use, so a workflow,
-// job, or gate-step `env:` naming any of them can point the gate at an
-// empty docs root with zeroed floors — or at a stand-in binary — and exit 0
+// internal_docs_root, baseline, ceiling, gocache, eshu_binary, checker_binary,
+// pinned_skipped, min_attributed, internal_pinned_skipped, and
+// internal_min_attributed). Each maps to a go/cmd/docs-cli-env-refs flag
+// (-docs-root, -internal-docs-root, -baseline, -baseline-ceiling, -eshu,
+// -pinned-skipped-lines, -min-attributed-segments,
+// -internal-pinned-skipped-lines, -internal-min-attributed-segments), to the
+// binary that is built or run, or to the Go build cache those builds use, so a
+// workflow, job, or gate-step `env:` naming any of them can point the gate at
+// an empty docs root with zeroed floors — or at a stand-in binary — and exit 0
 // having checked nothing. Comparison is case-insensitive, matching how the
-// decoded mapping keys are compared everywhere else in this check.
+// decoded mapping keys are compared everywhere else in this check; in addition,
+// docsCLIEnvRefsIsEnvKnob fails closed on the entire ESHU_DOCS_CLI_ENV_ prefix.
 var docsCLIEnvRefsEnvKnobs = []string{
 	"ESHU_DOCS_CLI_ENV_DOCS_ROOT",
+	"ESHU_DOCS_CLI_ENV_INTERNAL_DOCS_ROOT",
 	"ESHU_DOCS_CLI_ENV_BASELINE_PATH",
 	"ESHU_DOCS_CLI_ENV_BASELINE_CEILING_PATH",
 	"ESHU_DOCS_CLI_ENV_GOCACHE",
@@ -62,6 +66,8 @@ var docsCLIEnvRefsEnvKnobs = []string{
 	"ESHU_DOCS_CLI_ENV_CHECKER_BINARY",
 	"ESHU_DOCS_CLI_ENV_PINNED_SKIPPED_LINES",
 	"ESHU_DOCS_CLI_ENV_MIN_ATTRIBUTED_SEGMENTS",
+	"ESHU_DOCS_CLI_ENV_INTERNAL_PINNED_SKIPPED_LINES",
+	"ESHU_DOCS_CLI_ENV_INTERNAL_MIN_ATTRIBUTED_SEGMENTS",
 }
 
 // docsCLIEnvRefsShellShapingKeys is every environment key that shapes the
