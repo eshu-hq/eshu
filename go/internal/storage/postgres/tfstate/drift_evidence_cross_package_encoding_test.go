@@ -8,8 +8,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io/fs"
 	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -38,23 +38,24 @@ type recordedDriftHCLFixture struct {
 // side of the classifier.
 func parserConfigAttributesForTest(t *testing.T, fixtureBase, resourceName string) map[string]any {
 	t.Helper()
-	sourcePath := filepath.Join("testdata", fixtureBase+".tf")
-	sourceBytes, err := os.ReadFile(sourcePath)
+	testdataFS := os.DirFS("testdata")
+	sourceName := fixtureBase + ".tf"
+	sourceBytes, err := fs.ReadFile(testdataFS, sourceName)
 	if err != nil {
-		t.Fatalf("read %s: %v", sourcePath, err)
+		t.Fatalf("read testdata/%s: %v", sourceName, err)
 	}
-	recordedPath := filepath.Join("testdata", fixtureBase+".recorded.json")
-	recordedBytes, err := os.ReadFile(recordedPath)
+	recordedName := fixtureBase + ".recorded.json"
+	recordedBytes, err := fs.ReadFile(testdataFS, recordedName)
 	if err != nil {
-		t.Fatalf("read %s: %v", recordedPath, err)
+		t.Fatalf("read testdata/%s: %v", recordedName, err)
 	}
 	var fixture recordedDriftHCLFixture
 	if err := json.Unmarshal(recordedBytes, &fixture); err != nil {
-		t.Fatalf("unmarshal %s: %v", recordedPath, err)
+		t.Fatalf("unmarshal testdata/%s: %v", recordedName, err)
 	}
 	sum := sha256.Sum256(sourceBytes)
 	if got := hex.EncodeToString(sum[:]); got != fixture.SourceSHA256 {
-		t.Fatalf("%s sha256 = %s, recorded = %s; re-record with eshu-collector-git-satellite record -file", sourcePath, got, fixture.SourceSHA256)
+		t.Fatalf("testdata/%s sha256 = %s, recorded = %s; re-record with eshu-collector-git-satellite record -file", sourceName, got, fixture.SourceSHA256)
 	}
 	rawResources, ok := fixture.Payload["terraform_resources"].([]any)
 	if !ok {
