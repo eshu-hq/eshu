@@ -19,6 +19,8 @@ TABLE = {
             "TestDeltaReachabilityDeletedFileAndCalleeReconciliation",
             "TestDeltaReachabilityUnfencedFilesystemChain",
             "TestDeltaReachabilityGitRevertAndLegacyCumulative",
+            "TestDeltaReachabilityHeadOfLineStarvationPaginatesPastRefusedDeltas",
+            "TestDeltaReachabilitySupersededGenerationMidPollFailsClosed",
         ),
         "go/internal/storage/postgres/code/reachability/loader_edges_scope_live_test.go": (
             "TestLoadCodeReachabilityEdgesReadsConsumerScopeOnly",

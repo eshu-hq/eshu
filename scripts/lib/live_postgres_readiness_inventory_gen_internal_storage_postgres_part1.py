@@ -318,6 +318,7 @@ TABLE = {
             "TestDeltaChainV2RetentionClockSkewProtectionLive",
             "TestDeltaChainV2AllSevenReadersParityLive",
             "TestDeltaFastPathProjectorEquivalenceLive",
+            "TestDeltaChainV2ReviewFindingsLive",
         ),
         "go/internal/storage/postgres/delta_union_base_live_test.go": (
             "TestResolveDeltaBasesMatchesPerScopeRuleLive",
