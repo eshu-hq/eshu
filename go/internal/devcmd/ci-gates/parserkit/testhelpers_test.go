@@ -92,7 +92,7 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
-func appendFile(t *testing.T, path, content string) {
+func writeAppendFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatalf("mkdir %s: %v", filepath.Dir(path), err)
@@ -107,15 +107,13 @@ func appendFile(t *testing.T, path, content string) {
 	}
 }
 
-func initFixtureRepo(t *testing.T) string {
+func initFixtureRepoAt(t *testing.T, dir string) {
 	t.Helper()
-	dir := t.TempDir()
 	fixtureGit(t, dir, "init", "-q")
 	fixtureGit(t, dir, "config", "user.email", "test@example.invalid")
 	fixtureGit(t, dir, "config", "user.name", "Eshu Test")
 	writeRequiredFixtureDocs(t, dir)
 	fixtureAddCommit(t, dir, "initial")
-	return dir
 }
 
 func runCheckDefault(t *testing.T, dir string) (stdout, stderr string, err error) {

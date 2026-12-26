@@ -89,7 +89,8 @@ func ExecuteLanguageQuery() {}
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			dir := initFixtureRepo(t)
+			dir := t.TempDir()
+			initFixtureRepoAt(t, dir)
 			p := filepath.Join(dir, "go/internal/query/language_dsl_base.go")
 			writeFile(t, p, tc.base)
 			fixtureAddCommit(t, dir, "dsl source baseline")
@@ -105,7 +106,8 @@ func ExecuteLanguageQuery() {}
 
 	t.Run("I1-new-file-fails", func(t *testing.T) {
 		t.Parallel()
-		dir := initFixtureRepo(t)
+		dir := t.TempDir()
+		initFixtureRepoAt(t, dir)
 		writeFile(t, filepath.Join(dir, "go/internal/query/language_dsl_base.go"), dslBaseSource)
 		fixtureAddCommit(t, dir, "dsl source baseline")
 		writeFile(t, filepath.Join(dir, "go/internal/query/language_dsl_new.go"), "package query\n// only a comment\n")
@@ -115,7 +117,8 @@ func ExecuteLanguageQuery() {}
 
 	t.Run("O-deadcode-comment-fires-deadcode-only", func(t *testing.T) {
 		t.Parallel()
-		dir := initFixtureRepo(t)
+		dir := t.TempDir()
+		initFixtureRepoAt(t, dir)
 		p := filepath.Join(dir, "go/internal/query/codemodel/code_dead_code_language_maturity.go")
 		writeFile(t, p, "package query\n\n// maturity one\nconst deadCodeX = 1\n")
 		fixtureAddCommit(t, dir, "dead-code maturity baseline")
@@ -132,7 +135,8 @@ func ExecuteLanguageQuery() {}
 
 	t.Run("O2-deadcode-with-doc-passes", func(t *testing.T) {
 		t.Parallel()
-		dir := initFixtureRepo(t)
+		dir := t.TempDir()
+		initFixtureRepoAt(t, dir)
 		p := filepath.Join(dir, "go/internal/query/codemodel/code_dead_code_language_maturity.go")
 		writeFile(t, p, "package query\n\n// maturity one\nconst deadCodeX = 1\n")
 		fixtureAddCommit(t, dir, "dead-code maturity baseline")
@@ -144,7 +148,8 @@ func ExecuteLanguageQuery() {}
 
 	t.Run("W-dirty-worktree-revert-still-fails", func(t *testing.T) {
 		t.Parallel()
-		dir := initFixtureRepo(t)
+		dir := t.TempDir()
+		initFixtureRepoAt(t, dir)
 		p := filepath.Join(dir, "go/internal/query/language_dsl_base.go")
 		writeFile(t, p, dslBaseSource)
 		fixtureAddCommit(t, dir, "dsl source baseline")
@@ -156,7 +161,8 @@ func ExecuteLanguageQuery() {}
 
 	t.Run("W2-dirty-worktree-extra-edit-still-passes", func(t *testing.T) {
 		t.Parallel()
-		dir := initFixtureRepo(t)
+		dir := t.TempDir()
+		initFixtureRepoAt(t, dir)
 		p := filepath.Join(dir, "go/internal/query/language_dsl_base.go")
 		writeFile(t, p, dslBaseSource)
 		fixtureAddCommit(t, dir, "dsl source baseline")
@@ -169,7 +175,8 @@ func ExecuteLanguageQuery() {}
 
 	t.Run("P1-parser-comment-only-passes", func(t *testing.T) {
 		t.Parallel()
-		dir := initFixtureRepo(t)
+		dir := t.TempDir()
+		initFixtureRepoAt(t, dir)
 		p := filepath.Join(dir, "go/internal/parser/golang/compat.go")
 		writeFile(t, p, "package golang\n\n// Old doc pointer.\nfunc Prescan() {}\n")
 		fixtureAddCommit(t, dir, "parser source baseline")
@@ -180,7 +187,8 @@ func ExecuteLanguageQuery() {}
 
 	t.Run("P2-parser-code-only-fails", func(t *testing.T) {
 		t.Parallel()
-		dir := initFixtureRepo(t)
+		dir := t.TempDir()
+		initFixtureRepoAt(t, dir)
 		p := filepath.Join(dir, "go/internal/parser/golang/compat.go")
 		writeFile(t, p, "package golang\n\nfunc Prescan() {}\n")
 		fixtureAddCommit(t, dir, "parser source baseline")

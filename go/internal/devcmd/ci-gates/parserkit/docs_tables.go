@@ -12,7 +12,7 @@ import (
 )
 
 func validateSupportMaturityMatrix(repoRoot string, stderr io.Writer) bool {
-	fullPath := filepath.Join(repoRoot, supportMaturityDocPath)
+	fullPath := filepath.Join(repoRoot, supportMaturityRel())
 	raw, err := os.ReadFile(fullPath) // #nosec G304 -- repo-confined fixed doc path
 	if err != nil {
 		return true
@@ -46,6 +46,8 @@ func validateLanguagePages(repoRoot string, stderr io.Writer) bool {
 	for _, fullPath := range listLanguageMarkdownFiles(repoRoot) {
 		raw, err := os.ReadFile(fullPath) // #nosec G304 -- walked under repo docs/public/languages
 		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "verify-parser-relationship-kit: read %s: %v\n", fullPath, err)
+			ok = false
 			continue
 		}
 		text := string(raw)

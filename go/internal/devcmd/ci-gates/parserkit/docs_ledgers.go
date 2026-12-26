@@ -19,10 +19,13 @@ import (
 const (
 	parserBackingSpecPath   = "specs/parser-backing-ledger.v1.yaml"
 	languageFeatureSpecPath = "specs/language-feature-parity-ledger.v1.yaml"
-	supportMaturityDocPath  = "docs/public/languages/support-maturity.md"
 	fullCapabilityHeader    = "| Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |"
 	compactCapabilityHeader = "| Capability | ID | Status | Evidence | Current truth |"
 )
+
+func supportMaturityRel() string {
+	return "docs/public/languages/support-maturity.md"
+}
 
 var (
 	requiredBackingParsers = []string{"cloudformation", "dockerfile", "hcl", "yaml"}
@@ -130,10 +133,11 @@ func validateRequiredDocs(repoRoot string, stderr io.Writer) bool {
 
 func validateParserBackingLedger(repoRoot string, stderr io.Writer) bool {
 	ok := true
-	if !requireDocText(repoRoot, supportMaturityDocPath, "Parser Backing Ledger", "parser backing ledger section", stderr) {
+	maturityDoc := supportMaturityRel()
+	if !requireDocText(repoRoot, maturityDoc, "Parser Backing Ledger", "parser backing ledger section", stderr) {
 		ok = false
 	}
-	if !requireDocText(repoRoot, supportMaturityDocPath, "structured-parser-backed-exception", "structured-parser exception status", stderr) {
+	if !requireDocText(repoRoot, maturityDoc, "structured-parser-backed-exception", "structured-parser exception status", stderr) {
 		ok = false
 	}
 
@@ -156,7 +160,7 @@ func validateParserBackingLedger(repoRoot string, stderr io.Writer) bool {
 			ok = false
 		}
 		matRe := regexp.MustCompile(`(?m)^\|[ \t]*[^|]*` + regexp.QuoteMeta(parserName) + `[^|]*\|[ \t]*` + "`structured-parser-backed-exception`" + `.*specs/parser-backing-ledger\.v1\.yaml`)
-		if !requireDocRegex(repoRoot, supportMaturityDocPath, matRe, "support-maturity backing row for "+parserName, stderr) {
+		if !requireDocRegex(repoRoot, maturityDoc, matRe, "support-maturity backing row for "+parserName, stderr) {
 			ok = false
 		}
 	}
@@ -208,10 +212,11 @@ func validateBackingPathList(repoRoot, parserName, key string, paths []string, s
 
 func validateLanguageFeatureLedger(repoRoot string, stderr io.Writer) bool {
 	ok := true
-	if !requireDocText(repoRoot, supportMaturityDocPath, "Language Feature Parity Ledger", "language feature parity ledger section", stderr) {
+	maturityDoc := supportMaturityRel()
+	if !requireDocText(repoRoot, maturityDoc, "Language Feature Parity Ledger", "language feature parity ledger section", stderr) {
 		ok = false
 	}
-	if !requireDocText(repoRoot, supportMaturityDocPath, languageFeatureSpecPath, "language feature parity ledger link", stderr) {
+	if !requireDocText(repoRoot, maturityDoc, languageFeatureSpecPath, "language feature parity ledger link", stderr) {
 		ok = false
 	}
 	specFull := filepath.Join(repoRoot, languageFeatureSpecPath)
@@ -242,6 +247,8 @@ func validateLanguageFeatureLedger(repoRoot string, stderr io.Writer) bool {
 	for _, fullPath := range listLanguageMarkdownFiles(repoRoot) {
 		content, readErr := os.ReadFile(fullPath) // #nosec G304 -- walked under repo docs/public/languages
 		if readErr != nil {
+			_, _ = fmt.Fprintf(stderr, "verify-parser-relationship-kit: read %s: %v\n", fullPath, readErr)
+			ok = false
 			continue
 		}
 		if !strings.Contains(string(content), "| Capability | ID | Status |") {

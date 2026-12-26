@@ -101,15 +101,15 @@ func resolveDiffBase(repoRoot, explicitBase, githubEventName, githubBaseRef stri
 	return base
 }
 
-func resolveChangedFiles(repoRoot, base string) []string {
+func resolveChangedFiles(repoRoot, base string) ([]string, error) {
 	if base == "" {
-		return nil
+		return nil, nil
 	}
 	out, err := gitOutput(repoRoot, "diff", "--name-only", base+"...HEAD")
 	if err != nil {
 		out, err = gitOutput(repoRoot, "diff", "--name-only", base, "HEAD")
 		if err != nil {
-			return nil
+			return nil, fmt.Errorf("resolve changed files against base %q: %w", base, err)
 		}
 	}
 	var files []string
@@ -119,5 +119,5 @@ func resolveChangedFiles(repoRoot, base string) []string {
 			files = append(files, line)
 		}
 	}
-	return files
+	return files, nil
 }

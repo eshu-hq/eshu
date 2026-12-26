@@ -347,18 +347,12 @@ func extractOutsideFenceRecords(filePath string, lines []string, lineNums []int)
 				})
 			}
 			// Check for a multiline stateful preamble starting on this line
-			// (cd / export GOFLAGS / GOFLAGS= followed by subsequent non-blank
-			// lines without backticks).
+			// (cd / export / GOFLAGS assignment followed by subsequent command lines
+			// without backticks; export/GOFLAGS blocks bridge blank and # comment lines).
 			trimmed := strings.TrimSpace(cmd)
 			if startsMultilineRawPreamble(trimmed) && i+1 < len(lines) {
 				startLine := lineNums[i]
-				var block []string
-				block = append(block, line)
-				j := i + 1
-				for j < len(lines) && strings.TrimSpace(lines[j]) != "" && !strings.Contains(lines[j], "`") {
-					block = append(block, lines[j])
-					j++
-				}
+				block := collectMultilineRawPreambleBlock(lines, i, startsExportOrGoflagsPreamble(trimmed))
 				if len(block) > 1 {
 					joinedBlock := strings.TrimRight(stripShellPrompts(strings.Join(block, "\n")), "\n")
 					if hasDocumentedTestSignal(joinedBlock) {
@@ -400,9 +394,81 @@ func endsWithBackslashContinuation(line string) bool {
 }
 
 func startsMultilineRawPreamble(trimmed string) bool {
-	return strings.HasPrefix(trimmed, "cd ") ||
-		strings.HasPrefix(trimmed, "cd\t") ||
-		strings.HasPrefix(trimmed, "export ") ||
+	if strings.HasPrefix(trimmed, "cd ") || strings.HasPrefix(trimmed, "cd\t") {
+		return true
+	}
+	return startsExportOrGoflagsPreamble(trimmed)
+}
+
+func startsExportOrGoflagsPreamble(trimmed string) bool {
+	if strings.HasPrefix(trimmed, "export ") ||
+		strings.HasPrefix(trimmed, "export\t") ||
 		strings.HasPrefix(trimmed, "GOFLAGS=") ||
-		strings.HasPrefix(trimmed, "GOFLAGS+=")
+		strings.HasPrefix(trimmed, "GOFLAGS+=") {
+		return true
+	}
+	first := trimmed
+	if idx := strings.IndexAny(trimmed, " \t"); idx >= 0 {
+		first = trimmed[:idx]
+	}
+	return isShellAssignment(first) &&
+		(strings.Contains(trimmed, "GOFLAGS=") || strings.Contains(trimmed, "GOFLAGS+="))
+}
+
+func isRawShellPreambleLine(trimmed string) bool {
+	if _, hasOp := firstShellOperator(trimmed); hasOp {
+		return false
+	}
+	toks, valid := tokenizeShellCommand(trimmed)
+	if !valid || len(toks) == 0 {
+		return false
+	}
+	switch toks[0].text {
+	case "export", "unset", "cd", "true", "false":
+		return true
+	}
+	for _, tok := range toks {
+		if !isShellAssignment(tok.text) {
+			return false
+		}
+	}
+	return true
+}
+
+func collectMultilineRawPreambleBlock(lines []string, start int, allowBlankAndComment bool) []string {
+	block := []string{lines[start]}
+	if !allowBlankAndComment {
+		for j := start + 1; j < len(lines) && strings.TrimSpace(lines[j]) != "" && !strings.Contains(lines[j], "`"); j++ {
+			block = append(block, lines[j])
+		}
+		return block
+	}
+
+	for j := start + 1; j < len(lines) && !strings.Contains(lines[j], "`"); j++ {
+		nextLine := lines[j]
+		nextTrimmed := strings.TrimSpace(stripShellPrompts(nextLine))
+		if nextTrimmed == "" || strings.HasPrefix(nextTrimmed, "#") {
+			block = append(block, nextLine)
+			continue
+		}
+		block = append(block, nextLine)
+		for endsWithBackslashContinuation(nextLine) && j+1 < len(lines) && !strings.Contains(lines[j+1], "`") {
+			j++
+			nextLine = lines[j]
+			block = append(block, nextLine)
+		}
+		if !isRawShellPreambleLine(nextTrimmed) {
+			break
+		}
+	}
+
+	for len(block) > 1 {
+		last := strings.TrimSpace(stripShellPrompts(block[len(block)-1]))
+		if last == "" || strings.HasPrefix(last, "#") {
+			block = block[:len(block)-1]
+		} else {
+			break
+		}
+	}
+	return block
 }

@@ -34,7 +34,8 @@ func TestBaseResolutionRegressions(t *testing.T) {
 
 	t.Run("merge base catches earlier commit parser without docs", func(t *testing.T) {
 		t.Parallel()
-		repo := initFixtureRepo(t)
+		repo := t.TempDir()
+		initFixtureRepoAt(t, repo)
 		fixtureGit(t, repo, "branch", "-M", "main")
 		origin := filepath.Join(t.TempDir(), "origin.git")
 		fixtureGit(t, "", "clone", "-q", "--bare", repo, origin)
@@ -58,7 +59,8 @@ func TestBaseResolutionRegressions(t *testing.T) {
 
 	t.Run("merge base clean docs-only branch passes", func(t *testing.T) {
 		t.Parallel()
-		repo := initFixtureRepo(t)
+		repo := t.TempDir()
+		initFixtureRepoAt(t, repo)
 		fixtureGit(t, repo, "branch", "-M", "main")
 		origin := filepath.Join(t.TempDir(), "origin.git")
 		fixtureGit(t, "", "clone", "-q", "--bare", repo, origin)
@@ -79,7 +81,8 @@ func TestBaseResolutionRegressions(t *testing.T) {
 
 	t.Run("CI shallow clone fetches origin/GITHUB_BASE_REF with destination refspec", func(t *testing.T) {
 		t.Parallel()
-		origin := initFixtureRepo(t)
+		origin := t.TempDir()
+		initFixtureRepoAt(t, origin)
 		fixtureGit(t, origin, "branch", "-M", "main")
 		ciRepo := filepath.Join(t.TempDir(), "ci-base")
 		fixtureGit(t, "", "clone", "-q", "--depth=1", "file://"+origin, ciRepo)
@@ -113,7 +116,8 @@ func TestBaseResolutionRegressions(t *testing.T) {
 
 	t.Run("single-commit repo skips diff checks gracefully", func(t *testing.T) {
 		t.Parallel()
-		repo := initFixtureRepo(t)
+		repo := t.TempDir()
+		initFixtureRepoAt(t, repo)
 		out, errOut, err := runCheckWithEnv(t, repo, "", "", "")
 		if err != nil {
 			t.Fatalf("expected single-commit repo to pass: %v\n%s", err, errOut)
@@ -122,11 +126,25 @@ func TestBaseResolutionRegressions(t *testing.T) {
 			t.Fatalf("expected skip notice on stdout, got: %q", out)
 		}
 	})
+
+	t.Run("invalid explicit base fails closed", func(t *testing.T) {
+		t.Parallel()
+		repo := t.TempDir()
+		initFixtureRepoAt(t, repo)
+		out, errOut, err := runCheckWithEnv(t, repo, "nonexistent-ref-xyz", "", "")
+		if err == nil {
+			t.Fatalf("expected invalid explicit base to fail closed, got pass:\n%s", out)
+		}
+		if !strings.Contains(errOut, "nonexistent-ref-xyz") {
+			t.Fatalf("expected diagnostic naming invalid base on stderr, got:\n%s", errOut)
+		}
+	})
 }
 
 func buildShallowMergeRef(t *testing.T, prChange, mainChange string) string {
 	t.Helper()
-	src := initFixtureRepo(t)
+	src := t.TempDir()
+	initFixtureRepoAt(t, src)
 	fixtureGit(t, src, "branch", "-M", "main")
 	base := fixtureGit(t, src, "rev-parse", "HEAD")
 
@@ -142,7 +160,7 @@ func buildShallowMergeRef(t *testing.T, prChange, mainChange string) string {
 	if mainChange == "parser" {
 		addUndocumentedParser(t, src, "later_language")
 	} else {
-		appendFile(t, filepath.Join(src, "docs/public/languages/terraform.md"), "\nMain edited this page after the merge ref was built.\n")
+		writeAppendFile(t, filepath.Join(src, "docs/public/languages/terraform.md"), "\nMain edited this page after the merge ref was built.\n")
 	}
 	fixtureAddCommit(t, src, "main moves after the merge ref")
 
@@ -194,7 +212,8 @@ func TestPullRequestMergeRefParentResolution(t *testing.T) {
 
 	t.Run("3-local-merge-and-push-event-still-see-parser", func(t *testing.T) {
 		t.Parallel()
-		repo := initFixtureRepo(t)
+		repo := t.TempDir()
+		initFixtureRepoAt(t, repo)
 		fixtureGit(t, repo, "branch", "-M", "main")
 		fixtureGit(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
 		fixtureGit(t, repo, "checkout", "-q", "-b", "feature")
@@ -220,7 +239,8 @@ func TestPullRequestMergeRefParentResolution(t *testing.T) {
 
 	t.Run("3-single-parent-head-on-pull-request-still-sees-parser", func(t *testing.T) {
 		t.Parallel()
-		repo := initFixtureRepo(t)
+		repo := t.TempDir()
+		initFixtureRepoAt(t, repo)
 		fixtureGit(t, repo, "branch", "-M", "main")
 		fixtureGit(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
 		fixtureGit(t, repo, "checkout", "-q", "-b", "feature")

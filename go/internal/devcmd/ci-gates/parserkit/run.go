@@ -81,9 +81,14 @@ func Check(opts Options, stdout, stderr io.Writer) error {
 	}
 
 	base := resolveDiffBase(opts.RepoRoot, opts.Base, opts.GitHubEventName, opts.GitHubBaseRef, stdout)
-	changed := resolveChangedFiles(opts.RepoRoot, base)
 
 	ok := true
+	changed, changedErr := resolveChangedFiles(opts.RepoRoot, base)
+	if changedErr != nil {
+		_, _ = fmt.Fprintf(stderr, "verify-parser-relationship-kit: %v\n", changedErr)
+		ok = false
+	}
+
 	if !validateRequiredDocs(opts.RepoRoot, stderr) {
 		ok = false
 	}
@@ -102,7 +107,7 @@ func Check(opts Options, stdout, stderr io.Writer) error {
 	if !validateLanguagePages(opts.RepoRoot, stderr) {
 		ok = false
 	}
-	if !validateDiffContracts(opts.RepoRoot, base, changed, stderr) {
+	if changedErr == nil && !validateDiffContracts(opts.RepoRoot, base, changed, stderr) {
 		ok = false
 	}
 
@@ -111,6 +116,9 @@ func Check(opts Options, stdout, stderr io.Writer) error {
 			"language/query support claims, maturity matrices, tests, and\n"+
 			"relationship proof paths in lockstep. Parse-only behavior is not\n"+
 			"supported query behavior.\n")
+		if changedErr != nil {
+			return fmt.Errorf("parser, relationship, maturity, and docs gate failed: %w", changedErr)
+		}
 		return fmt.Errorf("parser, relationship, maturity, and docs gate failed")
 	}
 

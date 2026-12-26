@@ -138,7 +138,8 @@ func TestInternalImportRenameExemption(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			dir := initFixtureRepo(t)
+			dir := t.TempDir()
+			initFixtureRepoAt(t, dir)
 			for _, pkgDir := range tc.basePkgs {
 				writeFile(t, filepath.Join(dir, pkgDir, "pkg.go"),
 					fmt.Sprintf("package %s\n\n// X is a placeholder.\nfunc X() {}\n", path.Base(pkgDir)))
@@ -201,7 +202,8 @@ func TestInternalPackageContentMoveVerification(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			dir := initFixtureRepo(t)
+			dir := t.TempDir()
+			initFixtureRepoAt(t, dir)
 			writeFile(t, filepath.Join(dir, oldPkg, "doc.go"), "// Package queryspan starts spans.\npackage queryspan\n")
 			writeFile(t, filepath.Join(dir, oldPkg, "handlerspan.go"), "package queryspan\n\n// A returns one.\nfunc A() int { return 1 }\n")
 			writeFile(t, filepath.Join(dir, oldPkg, "handlerspan_test.go"), "package queryspan_test\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n")

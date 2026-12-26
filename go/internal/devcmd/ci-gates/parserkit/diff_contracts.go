@@ -30,9 +30,8 @@ func isParserSource(p string) bool {
 		strings.HasSuffix(p, "/doc.go") {
 		return false
 	}
-	// Matches bash: go/internal/parser/*.go|go/internal/parser/*/*.go (1 or 2 levels).
-	// Wait: bash case `go/internal/parser/*/*.go` matches any depth because `*`
-	// matches `/` in shell `case`! So any .go under go/internal/parser/ matches.
+	// Shell case `go/internal/parser/*/*.go` matches any depth because `*`
+	// matches `/`, so any non-test, non-doc .go file under go/internal/parser/ qualifies.
 	return true
 }
 

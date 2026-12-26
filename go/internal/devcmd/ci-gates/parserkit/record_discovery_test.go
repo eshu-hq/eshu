@@ -110,6 +110,12 @@ func TestMarkdownRecordDiscoveryAndRegressions(t *testing.T) {
 		{"unrelated-multiline-placeholder-current", false, rawLine("go test ./internal/reducer -overlay=<promotion rule replaced with `return true`> \\\n    -run 'Branch3|RegardlessOfEnvironmentEvidence|ContradictingDigest'")},
 		{"placeholder-assignment-parent-stale", true, rawLine("NOTE='-overlay=<promotion rule replaced with `return true`>' bash -lc \\\n  'go test ./internal/parser -run CapturesImplLifetimes -count=1'")},
 		{"placeholder-assignment-child-current", false, rawLine("NOTE='-overlay=<promotion rule replaced with `return true`>' bash -lc \\\n  'go test ./internal/parser/rust -run CapturesImplLifetimes -count=1'")},
+		{"raw-multiline-other-assign-goflags-export-parent-stale", true, rawLine("OTHER=value GOFLAGS=\"-run=^TestDefaultEngineParsePathRustCapturesImplLifetimes$\"\nexport GOFLAGS\ngo test ./internal/parser -count=1")},
+		{"raw-multiline-other-assign-goflags-export-child-current", false, rawLine("OTHER=value GOFLAGS=\"-run=^TestDefaultEngineParsePathRustCapturesImplLifetimes$\"\nexport GOFLAGS\ngo test ./internal/parser/rust -count=1")},
+		{"raw-multiline-export-goflags-blank-comment-parent-stale", true, rawLine("export GOFLAGS=\"-run=^TestDefaultEngineParsePathRustCapturesImplLifetimes$\"\n\n# run tests\ngo test ./internal/parser -count=1")},
+		{"raw-multiline-export-goflags-blank-comment-child-current", false, rawLine("export GOFLAGS=\"-run=^TestDefaultEngineParsePathRustCapturesImplLifetimes$\"\n\n# run tests\ngo test ./internal/parser/rust -count=1\n\nFollow-up prose paragraph\nacross two lines.")},
+		{"raw-multiline-other-assign-goflags-blank-comment-parent-stale", true, rawLine("OTHER=value GOFLAGS=\"-run=^TestDefaultEngineParsePathRustCapturesImplLifetimes$\"\n\n# export selector\nexport GOFLAGS\n\ngo test ./internal/parser -count=1")},
+		{"raw-multiline-other-assign-goflags-blank-comment-child-current", false, rawLine("OTHER=value GOFLAGS=\"-run=^TestDefaultEngineParsePathRustCapturesImplLifetimes$\"\n\n# export selector\nexport GOFLAGS\n\ngo test ./internal/parser/rust -count=1")},
 		{"prose-signals-current", false, rawLine(`The first-run guidance mentions GOFLAGS but contains no Go test command.`)},
 		{"inline-rerun-prose-current", false, delimited("`", `classifyKindConsumer's parameters would go RED when re-running this test`)},
 
@@ -193,7 +199,8 @@ func TestDocumentedSelectorPathLocationsEndToEnd(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			dir := initFixtureRepo(t)
+			dir := t.TempDir()
+			initFixtureRepoAt(t, dir)
 			writeFile(t, filepath.Join(dir, tc.relPath), tc.content)
 			fixtureAddCommit(t, dir, tc.name)
 			if tc.wantFail {
