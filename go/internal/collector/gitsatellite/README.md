@@ -13,9 +13,11 @@ pure-Go (`CGO_ENABLED=0`) with zero `internal/parser`, `tree-sitter`, or
 
 ## Contract
 
-- **Binary resolution**: `ResolveBinaryPath` reads
-  `ESHU_COLLECTOR_GIT_SATELLITE_BINARY` and defaults to
-  `/usr/local/bin/eshu-collector-git-satellite`.
+- **Binary resolution**: `ResolveBinaryPath` checks
+  `ESHU_COLLECTOR_GIT_SATELLITE_BINARY` first; when unset or blank, it prefers
+  `/usr/local/bin/eshu-collector-git-satellite` if present on disk, then falls
+  back to `PATH` lookup for `eshu-collector-git-satellite`, and finally returns
+  `/usr/local/bin/eshu-collector-git-satellite` so readiness fails closed.
 - **Fail-closed readiness**: `Client.VerifyReadiness(ctx)` runs
   `<binary> version --json` and rejects any satellite whose `protocol_version`
   is not `collector-sdk/v1alpha4` or whose `content_policy_digest` differs from

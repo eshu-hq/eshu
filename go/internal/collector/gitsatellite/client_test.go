@@ -54,13 +54,41 @@ func sampleRequest() CollectRequest {
 func TestResolveBinaryPath(t *testing.T) {
 	t.Parallel()
 
-	if got := ResolveBinaryPath(nil); got != DefaultBinaryPath {
-		t.Fatalf("ResolveBinaryPath(nil) = %q, want %q", got, DefaultBinaryPath)
+	notFoundStat := func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
+	foundStat := func(string) (os.FileInfo, error) { return nil, nil }
+	notFoundLookPath := func(string) (string, error) { return "", os.ErrNotExist }
+	foundLookPath := func(name string) (string, error) {
+		if name != "eshu-collector-git-satellite" {
+			t.Fatalf("unexpected lookPath name %q", name)
+		}
+		return "/opt/bin/eshu-collector-git-satellite", nil
 	}
-	if got := ResolveBinaryPath(func(string) string { return "  " }); got != DefaultBinaryPath {
-		t.Fatalf("ResolveBinaryPath(blank) = %q, want %q", got, DefaultBinaryPath)
+
+	// Missing default and missing PATH falls back to DefaultBinaryPath (fail closed).
+	if got := resolveBinaryPathWith(nil, notFoundStat, notFoundLookPath); got != DefaultBinaryPath {
+		t.Fatalf("resolveBinaryPathWith(nil, miss, miss) = %q, want %q", got, DefaultBinaryPath)
 	}
+	if got := resolveBinaryPathWith(func(string) string { return "  " }, notFoundStat, notFoundLookPath); got != DefaultBinaryPath {
+		t.Fatalf("resolveBinaryPathWith(blank, miss, miss) = %q, want %q", got, DefaultBinaryPath)
+	}
+	// Present DefaultBinaryPath wins over PATH lookup.
+	if got := resolveBinaryPathWith(nil, foundStat, foundLookPath); got != DefaultBinaryPath {
+		t.Fatalf("resolveBinaryPathWith(nil, hit, hit) = %q, want %q", got, DefaultBinaryPath)
+	}
+	// Absent DefaultBinaryPath falls back to PATH lookup.
+	if got := resolveBinaryPathWith(nil, notFoundStat, foundLookPath); got != "/opt/bin/eshu-collector-git-satellite" {
+		t.Fatalf("resolveBinaryPathWith(nil, miss, hit) = %q, want PATH binary", got)
+	}
+	// Explicit env override always wins over both DefaultBinaryPath and PATH.
 	want := "/custom/bin/eshu-collector-git-satellite"
+	if got := resolveBinaryPathWith(func(k string) string {
+		if k == BinaryEnv {
+			return " " + want + " "
+		}
+		return ""
+	}, foundStat, foundLookPath); got != want {
+		t.Fatalf("resolveBinaryPathWith(env) = %q, want %q", got, want)
+	}
 	if got := ResolveBinaryPath(func(k string) string {
 		if k == BinaryEnv {
 			return " " + want + " "

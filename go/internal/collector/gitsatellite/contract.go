@@ -35,16 +35,28 @@ const (
 // back to PATH lookup for eshu-collector-git-satellite, and finally returns
 // DefaultBinaryPath so readiness fails closed with the canonical installed path.
 func ResolveBinaryPath(getenv func(string) string) string {
+	return resolveBinaryPathWith(getenv, os.Stat, exec.LookPath)
+}
+
+func resolveBinaryPathWith(
+	getenv func(string) string,
+	stat func(string) (os.FileInfo, error),
+	lookPath func(string) (string, error),
+) string {
 	if getenv != nil {
 		if configured := strings.TrimSpace(getenv(BinaryEnv)); configured != "" {
 			return configured
 		}
 	}
-	if _, err := os.Stat(DefaultBinaryPath); err == nil {
-		return DefaultBinaryPath
+	if stat != nil {
+		if _, err := stat(DefaultBinaryPath); err == nil {
+			return DefaultBinaryPath
+		}
 	}
-	if found, err := exec.LookPath("eshu-collector-git-satellite"); err == nil && strings.TrimSpace(found) != "" {
-		return found
+	if lookPath != nil {
+		if found, err := lookPath("eshu-collector-git-satellite"); err == nil && strings.TrimSpace(found) != "" {
+			return found
+		}
 	}
 	return DefaultBinaryPath
 }
