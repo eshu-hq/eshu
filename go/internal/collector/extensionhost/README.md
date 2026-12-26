@@ -166,7 +166,7 @@ heartbeats cancel the parent context immediately with
 `extensionhost.execution_aborted` span event. Host `launch_failure` errors wrap
 typed sentinels (`ErrDispatchLeaseExpired`, `ErrExecutionTimeout`,
 `ErrProcessLaunch`, `ErrOCILaunch`, `ErrDerivedTargetResolve`,
-`ErrScopeQueryResolve`, `ErrDecodeResult`, `ErrEncodeRequest`,
+`ErrScopeQueryResolve`, `ErrScopeCursorRead`, `ErrDecodeResult`, `ErrEncodeRequest`,
 `ErrRunnerConfig`, `ErrStdoutLimitExceeded`, `ErrCommitPolicy`) and expose a
 bounded `FailureOperation()` token (`launch_<reason>`, or `launch_failure`) so
 `ClaimedService` and collector status APIs preserve the underlying launch cause
@@ -468,3 +468,87 @@ zero-repository `unread.Writer`, logging `security_alert.scope_retired` at INFO
 and recording a completed `ResultOriginHost` result. Replaying an
 already-retired scope matches the freshness hint in `ClaimedService` and skips
 as unchanged (`security_alert.scope_retirement_unchanged_skipped`).
+
+## Generic per-scope cursors
+
+`Config.ScopeCursorStore` is an optional host port backed by
+`collector_scope_cursors` (`internal/storage/postgres/collectorcursor`) that
+lets opted-in non-Git satellites perform conditional upstream fetches (ETags,
+state serials, updated-since watermarks, or watch checkpoints) without
+coupling `extensionhost` to Postgres or bumping `collector-sdk/v1alpha3`.
+
+- **Per-claim request injection (`HostScopeCursorKey = "host_scope_cursor"`):**
+  `NewSource` fails closed when static activation `Config.Config` defines
+  `host_scope_cursor` while `Config.ScopeCursorStore` is set (the error names
+  only the key, never the configured value). On each claim, `loadScopeCursor`
+  calls `ScopeCursorStore.GetScopeCursor` for
+  `(collector_instance_id, collector_kind, scope_id)`. On a hit, the host
+  injects `{cas_version, cursor_value?, etag?, serial?, watermark_at?,
+  metadata?, updated_at?}` under `Request.Config["host_scope_cursor"]`. On a
+  miss, the key is omitted so non-opted-in satellites observe a byte-identical
+  request. A store read error wraps `ErrScopeCursorRead`
+  (`HostFailureReasonScopeCursorRead = "scope_cursor_read_failed"`) and fails
+  the claim retryable as `launch_failure` before launch.
+- **Additive `"cursor"` wire decode and strict bounds:** `PagedRunner`
+  decodes an optional top-level `"cursor"` object (`ScopeCursorUpdate`:
+  `cursor_value`, `etag`, `serial`, `watermark_at`, `metadata`, `hold`)
+  through `decodePagedSDKResult` (`DisallowUnknownFields()` and `UseNumber()`)
+  on `collector-sdk/v1alpha3` results. The `"cursor"` field is accepted only
+  on the final page (`Page == nil || !Page.More`) of a `complete`, `partial`,
+  or `unchanged` result. Emitting `"cursor"` on an intermediate page, on a
+  `retryable` or `terminal` result, or over the legacy single-call
+  `decodeSDKResult` path fails closed as terminal `invalid_result`
+  (`errSingleCallCursorUnsupported` on single-call runners) without echoing
+  raw cursor bytes in error messages. Validation enforces:
+  - `cursor_value`: at most 4,096 bytes, no NUL bytes
+  - `etag`: at most 512 bytes, no CR, LF, or NUL bytes
+  - `serial`: at most 256 bytes, no CR, LF, or NUL bytes
+  - `watermark_at`: optional RFC3339 timestamp, no CR, LF, or NUL bytes
+  - `metadata`: optional `map[string]string`, at most 16 entries, key 1..64
+    bytes (no NUL), value at most 256 bytes (no NUL), compact JSON at most
+    4,096 bytes
+  - `hold: true` must not carry any advance fields (`cursor_value`, `etag`,
+    `serial`, `watermark_at`, or `metadata`); `hold: false` requires at least
+    one of `cursor_value`, `etag`, `serial`, or `watermark_at` to be non-empty.
+- **CAS commit coupling and unchanged short-circuit:**
+  - On `complete` or `partial` with `hold: false`,
+    `armCollectedScopeCursorWriter` chains
+    `ScopeCursorStore.CompareAndAdvanceWriter` (`AllowCASConflictHold: false`)
+    after any existing `StateWriter` inside
+    `IngestionStore.CommitClaimedScopeGenerationWithState`. The cursor write
+    shares the fact-commit transaction; if the transaction rolls back or
+    encounters `collectorcursor.ErrCASConflict`, the cursor does not advance
+    and `ClaimedService` fails the claim retryable under `commit_failure`.
+  - On `unchanged`, `armUnchangedScopeCursorWriter` chains
+    `CompareAndAdvanceWriter` (for initial or rotated cursor values with
+    `hold: false`) or `TouchUnchangedWriter` (for unchanged cursor tokens or a
+    stored-cursor hit with no update) with `AllowCASConflictHold: true` onto
+    `collected.StateWriter`. `ClaimedService` runs it via
+    `collector.UnchangedStateClaimedCommitter`
+    (`IngestionStore.CommitClaimedUnchangedState`), verifying the active claim
+    fence (`HeartbeatClaim` in-tree; `beginClaimFence` + `checkDeadline` +
+    `afterCommit`/`finish` on the split claim plane) while writing zero
+    `fact_records`, zero `scope_generations`, and zero projector work items.
+    On CAS conflict, the newer cursor stays untouched and the unchanged claim
+    completes cleanly. When no cursor exists and none is returned,
+    `StateWriter` remains nil and `ClaimedService` keeps its zero-DB-write
+    path.
+  - For freshness-hint duplicate skips, `collector.CollectedGeneration`
+    exposes `FreshnessSkipStateWriter`, which `ClaimedService` executes
+    through `CommitClaimedUnchangedState` only when
+    `CommitDisposition.IsFreshnessSkip()` is true (never on
+    `IsFinalizedReplay()` or `CommitDispositionRefused`).
+    `armFreshnessSkipCursorWriter` constructs the claim-fenced writer with
+    `AllowCASConflictHold: true`.
+- **NVD and GHSA preservation:** `vulnerability_nvd_window_cursors` and
+  `vulnerability_ghsa_window_cursors` remain unchanged and owned by their
+  existing vulnerability planners and policies; `chainStateWriters` appends
+  generic cursor writers after existing carry and policy writers without
+  replacing them.
+- **Telemetry:** cursor decisions emit
+  `eshu_dp_collector_cursor_decisions_total{collector_kind, outcome}` with
+  strictly bounded labels (`collector_kind` from closed
+  `scope.AllCollectorKinds()` with `other` fallback; `outcome` in `injected`,
+  `miss`, `advanced`, `unchanged_short_circuit`, `held`, `cas_conflict`,
+  `invalid_cursor`, `other`). No `scope_id`, `instance_id`, `etag`,
+  `cursor_value`, or `generation_id` ever becomes a label.

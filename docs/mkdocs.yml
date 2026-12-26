@@ -147,6 +147,7 @@ nav:
       - Search Retrieval Contract: reference/search-retrieval-contract.md
       - Hybrid Retrieval Production Gate: reference/hybrid-retrieval-production-gate.md
       - Local Performance Envelope: reference/local-performance-envelope.md
+      - Collector Performance Envelope: reference/collector-performance-envelope.md
       - Reducer Claim Latency Gate: reference/reducer-claim-latency-gate.md
       - Source Layout: reference/source-layout.md
     - Telemetry & Coverage:

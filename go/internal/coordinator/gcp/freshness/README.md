@@ -29,8 +29,22 @@ flowchart LR
 
 ## Exported Surface
 
-- `Trigger` - normalized GCP event input with parent scope, asset type, and
-  location.
+- `Trigger` - normalized GCP event input with parent scope, asset type,
+  location, and additive bounded delta metadata (`AssetName`, `DeltaAction`,
+  `ChangeMarker`).
+- `DeltaAction` (`DeltaActionUpsert`, `DeltaActionDelete`,
+  `DeltaActionUnknown`) - conservative asset mutation direction derived from
+  CAI `TemporalAsset.deleted` (`false` -> `upsert`, `true` -> `delete`).
+- `MaxAssetNameBytes` (`512`) and `MaxChangeMarkerBytes` (`256`) - byte caps
+  for `Trigger.AssetName` (from `asset.name` / `priorAsset.name`) and
+  `Trigger.ChangeMarker` (from `window.startTime` or `asset.updateTime` in
+  RFC3339Nano UTC, falling back to `messageId`); CR, LF, and NUL bytes are
+  rejected.
+- `CoalesceResourceDeltas`, `ResourceDeltaBatch`, `ResourceDeltaHint`,
+  `ReconciliationMode` (`ReconciliationModeResourceDelta`,
+  `ReconciliationModeFullBackstop`), and `MaxCoalescedResourceDeltas` (`64`) -
+  bounded per-slice asset-delta coalescing with fail-safe fallback to a full
+  slice scan.
 - `StoredTrigger` - durable trigger row with delivery and coalescing keys.
 - `Target` - GCP collector claim target derived from a trigger.
 - `NewStoredTrigger` - validates and builds stable durable keys.
@@ -44,6 +58,31 @@ flowchart LR
 - `TriggerStatusQueued`, `TriggerStatusClaimed`, `TriggerStatusHandedOff`, and
   `TriggerStatusFailed` - durable handoff states.
 
+## Bounded Resource-Delta Coalescing
+
+`CoalesceResourceDeltas` folds triggers sharing one `FreshnessKey`
+(`parent_scope_kind:parent_scope_id:asset_type:location`) into a deterministic
+`ResourceDeltaBatch`:
+
+- Returns an error if `triggers` is empty, any trigger fails `Validate()`, or
+  triggers span multiple `FreshnessKey` values.
+- Deduplicates hints by `(AssetType, AssetName)` (latest `ObservedAt` wins;
+  equal timestamps retain the lexicographically larger `ChangeMarker`) and
+  sorts output by `(AssetType, AssetName)`.
+- Fails safe to `RequiresFullSliceScan = true`,
+  `Mode = ReconciliationModeFullBackstop`, and `Hints = nil` whenever partial
+  hints could miss or misorder changes, setting `FullScanReason` to one of:
+  - `missing_asset_name` - any trigger has an empty `AssetName`
+  - `unknown_delta_action` - any trigger has `DeltaActionUnknown` or empty
+    `DeltaAction`
+  - `conflicting_action_same_timestamp` - conflicting `upsert` and `delete`
+    actions for the same `(AssetType, AssetName)` at an identical `ObservedAt`
+  - `delta_hint_limit_exceeded` - distinct assets exceed
+    `MaxCoalescedResourceDeltas` (`64`)
+- Raw CAI `resource.data` and IAM policy blobs remain strictly excluded from
+  `Trigger` and `ResourceDeltaHint`. Scheduled full slice reconciliation
+  remains the authoritative backstop.
+
 ## Invariants
 
 - A trigger must name one concrete parent scope kind
@@ -55,8 +94,14 @@ flowchart LR
 - The parent scope kind and id are derived from the CAI `ancestors` list on
   the asset; the most specific ancestor (index 0) wins. Missing or
   unparseable ancestors are a malformed event and are rejected.
-- The raw CAI asset blob, IAM policy, and resource body are never retained;
-  only bounded scope identity fields survive on the normalized `Trigger`.
+- The raw CAI asset blob, IAM policy, and `resource.data` body are never
+  retained on `Trigger` or `ResourceDeltaHint`; only bounded scope identity
+  and delta-hint fields (`AssetName`, `DeltaAction`, `ChangeMarker`) survive.
+- Coalesced delta batches never emit truncated or ambiguous partial hint lists:
+  overflow past `MaxCoalescedResourceDeltas` (`64`), missing `AssetName`,
+  unknown actions, or same-timestamp conflicts clear `Hints` (`nil`) and force
+  `RequiresFullSliceScan = true`. Scheduled full slice reconciliation remains
+  authoritative.
 - Metadata-only: this package never persists raw asset data, IPs, members, or
   the push body.
 

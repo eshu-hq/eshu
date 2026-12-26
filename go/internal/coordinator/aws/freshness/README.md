@@ -32,7 +32,24 @@ flowchart LR
 
 ## Exported Surface
 
-- `Trigger` - normalized AWS event input with account, region, and service kind.
+- `Trigger` - normalized AWS event input with account, region, service kind,
+  and additive bounded delta metadata (`DeltaAction`, `ResourceARN`,
+  `ChangeMarker`).
+- `DeltaAction` (`DeltaActionUpsert`, `DeltaActionDelete`,
+  `DeltaActionUnknown`) - conservative resource mutation direction derived from
+  AWS Config `configurationItemStatus` (`OK`/`ResourceDiscovered` -> `upsert`;
+  `ResourceDeleted`/`ResourceDeletedNotRecorded` -> `delete`; other values ->
+  `unknown`) or CloudTrail `eventName` verb prefixes (`Delete`/`Terminate`/
+  `Deregister` -> `delete`; `Create`/`Update`/`Put`/`Modify` -> `upsert`;
+  unclassified verbs -> `unknown`).
+- `MaxResourceARNBytes` (`512`) and `MaxChangeMarkerBytes` (`256`) - byte caps
+  for `Trigger.ResourceARN` and `Trigger.ChangeMarker` (CR, LF, and NUL bytes
+  rejected).
+- `CoalesceResourceDeltas`, `ResourceDeltaBatch`, `ResourceDeltaHint`,
+  `ReconciliationMode` (`ReconciliationModeResourceDelta`,
+  `ReconciliationModeFullBackstop`), and `MaxCoalescedResourceDeltas` (`64`) -
+  bounded per-slice resource-delta coalescing with fail-safe fallback to a full
+  slice scan.
 - `StoredTrigger` - durable trigger row with delivery and coalescing keys.
 - `Target` - AWS collector claim target derived from a trigger.
 - `NewStoredTrigger` - validates and builds stable durable keys.
@@ -46,14 +63,45 @@ flowchart LR
 - `IsGlobalServiceKind` and `GlobalRegion` - the aws-global scheduling
   boundary for global service families.
 
+## Bounded Resource-Delta Coalescing
+
+`CoalesceResourceDeltas` folds triggers sharing one `FreshnessKey`
+(`account_id:region:service_kind`) into a deterministic `ResourceDeltaBatch`:
+
+- Returns an error if `triggers` is empty, any trigger fails `Validate()`, or
+  triggers span multiple `FreshnessKey` values.
+- Deduplicates hints by `(ResourceType, ResourceID)` (latest `ObservedAt` wins;
+  equal timestamps retain a non-empty `ResourceARN` and the lexicographically
+  larger `ChangeMarker`) and sorts output by `(ResourceType, ResourceID)`.
+- Fails safe to `RequiresFullSliceScan = true`,
+  `Mode = ReconciliationModeFullBackstop`, and `Hints = nil` whenever partial
+  hints could miss or misorder changes, setting `FullScanReason` to one of:
+  - `missing_resource_id` - any trigger has an empty `ResourceID`
+  - `unknown_delta_action` - any trigger has `DeltaActionUnknown` or empty
+    `DeltaAction`
+  - `conflicting_action_same_timestamp` - conflicting `upsert` and `delete`
+    actions for the same `(ResourceType, ResourceID)` at an identical
+    `ObservedAt`
+  - `delta_hint_limit_exceeded` - distinct resources exceed
+    `MaxCoalescedResourceDeltas` (`64`)
+- Raw AWS Config configuration bodies are never retained on `Trigger` or
+  `ResourceDeltaHint`. Scheduled full slice reconciliation remains the
+  authoritative backstop.
+
 ## Invariants
 
 - A trigger must name one concrete account, region, and supported service kind.
 - Wildcard regions or services are rejected before workflow work can be planned.
 - `FreshnessKey` coalesces by `(account_id, region, service_kind)` because AWS
   collectors scan service tuples, not individual resource IDs.
-- Resource IDs are provenance for logs or spans only; they are not metric labels
-  and do not change the scan boundary.
+- Resource IDs and ARNs are bounded provenance or delta-hint identity only;
+  they are never metric labels and raw AWS Config resource bodies are never
+  retained.
+- Coalesced delta batches never emit truncated or ambiguous partial hint lists:
+  overflow past `MaxCoalescedResourceDeltas` (`64`), missing resource IDs,
+  unknown actions, or same-timestamp conflicts clear `Hints` (`nil`) and force
+  `RequiresFullSliceScan = true`. Scheduled full slice reconciliation remains
+  authoritative.
 - IAM, Route 53, and CloudFront events normalize to `aws-global` so the trigger
   target matches the collector claim shape for global scanner families.
 - Workflow handoff must preserve that same target boundary. If a non-terminal
