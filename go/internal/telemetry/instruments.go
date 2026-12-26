@@ -832,6 +832,12 @@ type Instruments struct {
 	// advisory type (#10037): advanced, prefix, held, or no_progress.
 	// Labels stay advisory-type and outcome only.
 	GHSAWindowAdvances metric.Int64Counter
+	// CollectorCursorDecisions counts generic collector scope cursor decisions
+	// per collector_kind and closed outcome (injected, miss, advanced,
+	// unchanged_short_circuit, held, cas_conflict, invalid_cursor, other).
+	// Labels stay collector_kind and outcome only; no scope_id, instance_id,
+	// etag, cursor_value, or generation_id ever becomes a label.
+	CollectorCursorDecisions metric.Int64Counter
 	// NVDBaselineAdvances counts NVD baseline commit-policy outcomes
 	// (#10728): advanced, held, not_covered, or refused. Labels stay
 	// outcome-only.
@@ -7826,6 +7832,9 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 		return nil, err
 	}
 	if err := registerGHSACursorLag(meter, inst); err != nil {
+		return nil, err
+	}
+	if err := registerCollectorCursorDecisions(meter, inst); err != nil {
 		return nil, err
 	}
 	if err := registerNVDBaseline(meter, inst); err != nil {

@@ -53,20 +53,8 @@ func NewSource(config Config) (*Source, error) {
 	if config.MaxExecutionDuration < 0 {
 		return nil, errors.New("max_execution_duration must not be negative")
 	}
-	if config.DerivedTargetResolver != nil {
-		// Static config under this key could forge a commit or remote, so it
-		// fails closed at activation. The message names only the key.
-		if _, reserved := config.Config[HostDerivedTargetKey]; reserved {
-			return nil, fmt.Errorf("extension config must not define %q when a derived target resolver is set", HostDerivedTargetKey)
-		}
-	}
-	if config.TokenProvider != nil {
-		// A static value under the host-minted key would be silently
-		// overwritten per claim; fail closed at activation instead. The
-		// message names only the key, never the configured value.
-		if _, reserved := config.Config[HostMintedGitHubTokenKey]; reserved {
-			return nil, fmt.Errorf("extension config must not define %q when a host token provider is set", HostMintedGitHubTokenKey)
-		}
+	if err := validateReservedConfigKeys(config); err != nil {
+		return nil, err
 	}
 	contract, err := sdkContract(config.Manifest)
 	if err != nil {
@@ -113,6 +101,7 @@ func NewSource(config Config) (*Source, error) {
 		pendingNVD:            newPendingNVDWindowClaims(),
 		scopeQueryResolver:    config.ScopeQueryResolver,
 		derivedTargetResolver: config.DerivedTargetResolver,
+		scopeCursorStore:      config.ScopeCursorStore,
 	}, nil
 }
 
@@ -182,7 +171,7 @@ func (s *Source) nextClaimed(
 		return s.fulfillSecurityAlertRetirement(ctx, item, now)
 	}
 	deadline, usedMaxExec := s.executionDeadline(ctx, item, now)
-	request, err := s.requestForWorkItemWithDeadline(ctx, item, deadline)
+	request, cursorLookup, err := s.buildRequestWithDeadline(ctx, item, deadline)
 	if err != nil {
 		if errors.Is(err, collector.ErrSlotScopeTransport) {
 			// Fail-closed transport semantics: the run row is
@@ -227,12 +216,13 @@ func (s *Source) nextClaimed(
 	defer cancel()
 
 	runStartedAt := s.clock().UTC()
-	result, err := s.runClaim(runCtx, request, relay)
+	result, cursorUpdate, err := s.runClaim(runCtx, request, relay)
 	if err != nil {
 		elapsed := max(s.clock().UTC().Sub(runStartedAt), 0)
 		if abortFailure, aborted := s.classifyExecutionAbort(ctx, runCtx, item, elapsed, err); aborted {
 			return collector.CollectedGeneration{}, false, sdkcollector.Result{}, ResultOriginHost, abortFailure
 		}
+		s.observeSingleCallCursorRejection(ctx, item.CollectorKind, err)
 		var failure extensionFailure
 		if errors.As(err, &failure) {
 			return collector.CollectedGeneration{}, false, sdkcollector.Result{}, ResultOriginHost, failure
@@ -253,7 +243,7 @@ func (s *Source) nextClaimed(
 			cause: err,
 		}
 	}
-	collected, ok, err := s.resolveResult(ctx, item, result, s.derivedCommitSHA(request))
+	collected, ok, err := s.resolveResult(ctx, item, result, s.derivedCommitSHA(request), cursorLookup, cursorUpdate)
 	return collected, ok, result, ResultOriginSDK, err
 }
 
@@ -262,18 +252,18 @@ func (s *Source) nextClaimed(
 // runners keep the legacy single-call path, which fails closed on a page
 // envelope because it has no way to fetch the later pages. The check sits here
 // as well as in decodeSDKResult because a Runner need not use that decoder.
-func (s *Source) runClaim(ctx context.Context, request Request, relay *claimRelay) (sdkcollector.Result, error) {
+func (s *Source) runClaim(ctx context.Context, request Request, relay *claimRelay) (sdkcollector.Result, *ScopeCursorUpdate, error) {
 	if paged, ok := s.runner.(PagedRunner); ok {
-		return s.collectPages(ctx, paged, request, relay)
+		return s.collectPagesWithCursor(ctx, paged, request, relay)
 	}
 	result, err := s.runner.RunCollector(ctx, request)
 	if err != nil {
-		return sdkcollector.Result{}, err
+		return sdkcollector.Result{}, nil, err
 	}
 	if err := rejectPageEnvelope(result); err != nil {
-		return sdkcollector.Result{}, err
+		return sdkcollector.Result{}, nil, err
 	}
-	return result, nil
+	return result, nil, nil
 }
 
 // resolveResult maps a validated SDK result state to the ClaimedService
@@ -283,15 +273,23 @@ func (s *Source) resolveResult(
 	item workflow.WorkItem,
 	result sdkcollector.Result,
 	sourceCommitSHA string,
+	cursorLookup scopeCursorLookup,
+	cursor *ScopeCursorUpdate,
 ) (collector.CollectedGeneration, bool, error) {
 	switch result.State {
 	case sdkcollector.ResultRetryable:
+		if err := s.rejectFailureScopeCursor(ctx, item, cursor); err != nil {
+			return collector.CollectedGeneration{}, false, err
+		}
 		return collector.CollectedGeneration{}, false, extensionFailure{
 			class:      failureClassFromStatus(result, "retryable"),
 			retryAfter: retryAfterFromStatuses(result),
 			cause:      errors.New("extension requested retryable result"),
 		}
 	case sdkcollector.ResultTerminal:
+		if err := s.rejectFailureScopeCursor(ctx, item, cursor); err != nil {
+			return collector.CollectedGeneration{}, false, err
+		}
 		return collector.CollectedGeneration{}, false, extensionFailure{
 			class:    failureClassFromStatus(result, "terminal"),
 			terminal: true,
@@ -300,6 +298,7 @@ func (s *Source) resolveResult(
 	case sdkcollector.ResultUnchanged:
 		collected := s.collectedGeneration(item, result, nil, sourceCommitSHA)
 		collected.Unchanged = true
+		s.armUnchangedScopeCursorWriter(ctx, item, result, cursorLookup, cursor, &collected)
 		return collected, true, nil
 	default:
 		// AWS carry-forward (#12471) appends before the generation is built,
@@ -317,6 +316,7 @@ func (s *Source) resolveResult(
 			return collector.CollectedGeneration{}, false, err
 		}
 		collected.StateWriter = chainStateWriters(carryWriter, collected.StateWriter)
+		s.armCollectedScopeCursorWriter(ctx, item, result, cursorLookup, cursor, &collected)
 		return collected, true, nil
 	}
 }
