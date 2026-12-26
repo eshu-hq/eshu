@@ -5,7 +5,6 @@ package postgres
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -13,18 +12,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
 )
-
-func TestWorkflowControlEmbeddedSchemaMatchesDataPlaneSchema(t *testing.T) {
-	t.Parallel()
-
-	raw, err := os.ReadFile("../../../../schema/data-plane/postgres/014_workflow_control_plane.sql")
-	if err != nil {
-		t.Fatalf("read workflow control schema file: %v", err)
-	}
-	if got, want := strings.TrimSpace(workflowControlSchemaSQL), strings.TrimSpace(string(raw)); got != want {
-		t.Fatal("embedded workflow control schema does not match data-plane schema file")
-	}
-}
 
 func TestWorkflowControlSchemaBackfillsRequiredIdentity(t *testing.T) {
 	t.Parallel()

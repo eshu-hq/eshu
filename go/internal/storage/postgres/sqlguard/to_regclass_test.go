@@ -71,12 +71,6 @@ func unquoteSQLConstantExpr(expr string) string {
 	return buf.String()
 }
 
-// schemaToRegclassAllowlist pins legacy unqualified to_regclass('...') calls in
-// schema/data-plane/postgres/ baseline files.
-var schemaToRegclassAllowlist = map[string]int{
-	"schema/data-plane/postgres/003b_eshu_search_index.sql": 2,
-}
-
 // goToRegclassAllowlist pins any remaining unqualified or hardcoded-public
 // to_regclass('...') call sites in production Go code at HEAD. Burned down to
 // zero (#12922 PR 3), so any new unqualified or hardcoded-public call in
@@ -159,8 +153,7 @@ func scanToRegclassInGoLiterals(literals []goStringLiteral) (map[string]int, []s
 }
 
 // TestNoNewUnqualifiedToRegclass enforces zero tolerance on migrations >= 525
-// and production Go code under go/, and an exact-count burn-down per-file
-// allowlist on schema/data-plane/postgres/ (#12922).
+// and production Go code under go/ (#12922).
 func TestNoNewUnqualifiedToRegclass(t *testing.T) {
 	t.Parallel()
 	repoRoot := repoRootFromTest(t)
@@ -176,42 +169,14 @@ func TestNoNewUnqualifiedToRegclass(t *testing.T) {
 			toRegclassMigrationCutoff, strings.Join(migViolations, "\n"))
 	}
 
-	// 2. schema/data-plane/postgres/ baseline files (exact-count ratchet).
-	schemaDir := filepath.Join(repoRoot, "schema", "data-plane", "postgres")
-	schemaFiles := collectSQLFiles(t, schemaDir)
-	if len(schemaFiles) < minSchemaSQLFiles {
-		t.Fatalf("examined %d schema SQL files, want at least %d", len(schemaFiles), minSchemaSQLFiles)
-	}
-	schemaCounts := make(map[string]int)
-	var schemaSites []string
-	for _, path := range schemaFiles {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("read schema SQL %s: %v", path, err)
-		}
-		rel, err := filepath.Rel(repoRoot, path)
-		if err != nil {
-			t.Fatalf("relativize %s: %v", path, err)
-		}
-		relSlash := filepath.ToSlash(rel)
-		if found := unqualifiedToRegclassViolations(relSlash, 1, string(raw)); len(found) > 0 {
-			schemaCounts[relSlash] = len(found)
-			schemaSites = append(schemaSites, found...)
-		}
-	}
-	if ratchetViolations := evaluateAllowlistRatchet(schemaCounts, schemaToRegclassAllowlist); len(ratchetViolations) > 0 {
-		t.Fatalf("schema/data-plane/postgres to_regclass ratchet failed (#12922):\n%s\n\nmatched sites:\n%s",
-			strings.Join(ratchetViolations, "\n"), strings.Join(schemaSites, "\n"))
-	}
-
-	// 3. Production Go string literals under go/ (zero tolerance; allowlist burned down to 0).
+	// 2. Production Go string literals under go/ (zero tolerance; allowlist burned down to 0).
 	literals := repoGoStringLiterals(t, repoRoot)
 	if len(literals) < minGoStringLiterals {
 		t.Fatalf("examined %d Go string literals, want at least %d", len(literals), minGoStringLiterals)
 	}
 	goCounts, goSites := scanToRegclassInGoLiterals(literals)
-	t.Logf("to_regclass guardrail examined %d migrations, %d schema files, and %d Go string literals",
-		totalMigrations, len(schemaFiles), len(literals))
+	t.Logf("to_regclass guardrail examined %d migrations and %d Go string literals",
+		totalMigrations, len(literals))
 	if ratchetViolations := evaluateAllowlistRatchet(goCounts, goToRegclassAllowlist); len(ratchetViolations) > 0 {
 		t.Fatalf("production Go to_regclass ratchet failed (#12922):\n%s\n\nall matched sites:\n%s",
 			strings.Join(ratchetViolations, "\n"), strings.Join(goSites, "\n"))

@@ -202,8 +202,9 @@ fails the job.
 | `nornicdb_vs_neo4j_executions_ceiling` | Required tripwire: the reproduced advisory total (scheduling-noise plus transient-read plus tie-order) exceeded `-diff-executions-advisory-max` (CI passes 200). |
 | `nornicdb_vs_neo4j_nonreproducing` | Pairing-local divergences the quorum dropped. Informational. |
 
-Known, accepted divergences live in
-`specs/backend-divergence-allowlist.v1.yaml`. Each `entries` item names the
+Known, accepted divergences are passed via `-diff-allowlist=<path>` (the
+committed NornicDB-vs-Neo4j allowlist spec was retired when Neo4j became the
+sole supported graph backend). Each `entries` item names the
 exact statement fingerprint (plus optional binding narrowing), the divergence
 kind it excuses (`missing`, `results`, `failures`, or the whole statement —
 there is no `executions` or `rowcount` tier; the parser rejects both), the
@@ -238,14 +239,14 @@ design. The `storage/cypher` shape tests pin that equivalence, and the
 both entries when the NornicDB leg leaves the differential, because a stale
 entry fails the gate.
 
-Replay a CI capture locally with the committed allowlist (single-pair mode,
+Replay a CI capture locally with an explicit allowlist file (single-pair mode,
 which reports under the `nornicdb_vs_neo4j` finding name rather than the
 quorum table above; quorum needs two pairing dirs):
 
 ```bash
 cd go && go run ./cmd/golden-corpus-gate -phase=backend-diff \
   -diff-left=/tmp/diff-capture/nornicdb -diff-right=/tmp/diff-capture/neo4j \
-  -diff-allowlist=../specs/backend-divergence-allowlist.v1.yaml
+  -diff-allowlist=/path/to/backend-divergence-allowlist.yaml
 ```
 
 The static mirror plus the gate's seeded RED/GREEN unit pair are the local

@@ -240,15 +240,13 @@ gates:
     tier: pre-pr
     blocking: true
     # TestProductionSQLHasNoMD5Calls scans the non-test Go string literals
-    # under go/ plus the shipped .sql roots (migrations and
-    # schema/data-plane/postgres)
+    # under go/ plus the shipped .sql root (go/internal/storage/postgres/migrations)
     # (go/internal/storage/postgres/md5_sql_sweep_test.go). Testdata,
     # fixtures, docs evidence, and script proof helpers may still use md5();
     # only shipped SQL is in scope.
     triggers:
       - "go/**"
       - "go/internal/storage/postgres/md5_sql_sweep_test.go"
-      - "schema/data-plane/**"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
     self_test_triggers:

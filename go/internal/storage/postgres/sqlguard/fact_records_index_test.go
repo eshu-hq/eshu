@@ -39,16 +39,6 @@ var (
 	executeKeywordPattern = regexp.MustCompile(`(?i)\bEXECUTE\b`)
 )
 
-// schemaFactRecordsIndexAllowlist pins the exact baseline counts of legacy
-// fact_records payload / gin_trgm_ops indexes in schema/data-plane/postgres/
-// so existing baseline files remain untouched while no new offending index can
-// be added there.
-var schemaFactRecordsIndexAllowlist = map[string]int{
-	"schema/data-plane/postgres/003_fact_records.sql":                          53,
-	"schema/data-plane/postgres/003_service_catalog_fact_record_indexes.sql":   6,
-	"schema/data-plane/postgres/003a_fact_record_sbom_attestation_indexes.sql": 11,
-}
-
 func checkFactRecordsIndexStatement(relPath string, startLine int, stmtText string) []string {
 	var violations []string
 	noStrings := stripSQLSingleQuotedBodies(stmtText)
@@ -120,9 +110,8 @@ func scanFactRecordsIndexMigrations(t *testing.T, repoRoot, migrationsDir string
 }
 
 // TestNoNewFactRecordsPayloadOrTrgmIndexes enforces zero tolerance on
-// migrations >= 525 and an exact-count burn-down ratchet on
-// schema/data-plane/postgres/ against fact_records payload JSONB expression
-// and gin_trgm_ops indexes (#12922).
+// migrations >= 525 against fact_records payload JSONB expression and
+// gin_trgm_ops indexes (#12922).
 func TestNoNewFactRecordsPayloadOrTrgmIndexes(t *testing.T) {
 	t.Parallel()
 	repoRoot := repoRootFromTest(t)
@@ -132,39 +121,10 @@ func TestNoNewFactRecordsPayloadOrTrgmIndexes(t *testing.T) {
 	if totalMigrations < minMigrationsSQLFiles {
 		t.Fatalf("examined %d migration SQL files, want at least %d", totalMigrations, minMigrationsSQLFiles)
 	}
+	t.Logf("fact_records index guardrail examined %d migration files", totalMigrations)
 	if len(migViolations) > 0 {
 		t.Fatalf("forbidden fact_records indexes in migrations >= %d (#12922):\n%s",
 			factRecordsIndexMigrationCutoff, strings.Join(migViolations, "\n"))
-	}
-
-	schemaDir := filepath.Join(repoRoot, "schema", "data-plane", "postgres")
-	schemaFiles := collectSQLFiles(t, schemaDir)
-	if len(schemaFiles) < minSchemaSQLFiles {
-		t.Fatalf("examined %d schema SQL files, want at least %d", len(schemaFiles), minSchemaSQLFiles)
-	}
-	schemaCounts := make(map[string]int)
-	var schemaSites []string
-	for _, path := range schemaFiles {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("read schema SQL %s: %v", path, err)
-		}
-		rel, err := filepath.Rel(repoRoot, path)
-		if err != nil {
-			t.Fatalf("relativize %s: %v", path, err)
-		}
-		relSlash := filepath.ToSlash(rel)
-		found := factRecordsIndexViolations(relSlash, string(raw))
-		if len(found) > 0 {
-			schemaCounts[relSlash] = len(found)
-			schemaSites = append(schemaSites, found...)
-		}
-	}
-	t.Logf("fact_records index guardrail examined %d migration files and %d schema files (baseline counts=%v)",
-		totalMigrations, len(schemaFiles), schemaCounts)
-	if ratchetViolations := evaluateAllowlistRatchet(schemaCounts, schemaFactRecordsIndexAllowlist); len(ratchetViolations) > 0 {
-		t.Fatalf("schema/data-plane/postgres fact_records index ratchet failed (#12922):\n%s\n\nmatched sites (%d):\n%s",
-			strings.Join(ratchetViolations, "\n"), len(schemaSites), strings.Join(schemaSites, "\n"))
 	}
 }
 

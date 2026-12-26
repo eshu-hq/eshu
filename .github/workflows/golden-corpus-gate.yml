@@ -299,7 +299,6 @@ jobs:
           "-diff-right=${{ runner.temp }}/diff-capture/pair1/neo4j"
           "-diff-left2=${{ runner.temp }}/diff-capture/pair2/nornicdb"
           "-diff-right2=${{ runner.temp }}/diff-capture/pair2/neo4j"
-          -diff-allowlist=specs/backend-divergence-allowlist.v1.yaml
           -diff-executions-advisory-max=200
 
       # Statement coverage is Neo4j-only (#7331), merging both pairings.
