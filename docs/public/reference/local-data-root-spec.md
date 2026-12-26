@@ -20,7 +20,14 @@ ${ESHU_HOME}/local/workspaces/<workspace_id>/
   graph/nornicdb/
   logs/{graph-nornicdb.log,postgres.log}
   cache/{embedded-postgres,repos}/
+
+${ESHU_HOME}/local/codegraph/<common_dir_id>/<worktree_id>/
+  graph.sqlite
+  graph.sqlite-wal
+  graph.sqlite-shm
 ```
+
+- **Embedded SQLite local code-graph (`eshu local`):** Zero-Docker, single-machine code-graph caches live under `${ESHU_HOME}/local/codegraph/<common_dir_id>/<worktree_id>/graph.sqlite` (never inside the git working tree). `common_dir_id` is the first 20 bytes (lowercase hex) of SHA-256 over the normalized `git --git-common-dir` path, and `worktree_id` is the first 20 bytes of SHA-256 over `<normalized_common_dir>\x00<normalized_worktree_root>`, isolating sibling worktrees while grouping them under one repository key. The SQLite DB uses WAL mode, tracks its schema version in `PRAGMA user_version` (fail-closed rebuild on mismatch), is strictly a rebuildable cache, and refuses network filesystems (NFS/SMB/CIFS/SSHFS).
 
 - **Embedded Postgres v2:** Downloads PostgreSQL 18.6.1 bundles into `cache/embedded-postgres/<entry>/<asset>/` (with sibling `.complete` markers; survives resets). `postgres/binaries/` is preserved untouched for legacy v1 downgrade compatibility. Binds loopback TCP only (`127.0.0.1:<port>`, recorded in `owner.json` as `"tcp://127.0.0.1:<port>"`; legacy Unix-socket records still reclaim). Live server logs sit under `postgres/runtime/`; `logs/postgres.log` gets the redacted shutdown tail.
 - **Rebuildable stores:** Before a `local_authoritative` owner starts, Eshu clears `postgres/data`, `postgres/runtime`, `graph/nornicdb`, and `cache/repos` and rebuilds them from source (recreating `graph/nornicdb/eshu-credentials.json`). Never treat these as durable user data.
