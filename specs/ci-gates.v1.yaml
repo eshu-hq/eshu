@@ -140,3 +140,5 @@ non_gate_workflows:
     reason: "nightly/manual 73-configuration //go:build sweep; moved out of static-contract-gates.yml"
   - file: go-race-cache-warm.yml
     reason: "main-push-only deterministic GOCACHE warmer for test.yml go-race shards (#11550); never a PR gate, self-test and parity checks run in test.yml"
+  - file: ifa-fault-two-stacks-trial.yml
+    reason: "manual workflow_dispatch A/B trial measuring 1-stack vs 2-stacks-per-runner on ubuntu-24.04 for #8791; evidence only, never a PR or main-push acceptance gate"
