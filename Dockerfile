@@ -73,7 +73,7 @@ RUN cd go \
 # trace_repo_to_infrastructure alongside list_dns_records,
 # list_terraform_providers, and list_terraform_modules, #12222/#12224/#12225).
 # Like the mocks below, this stage MUST stay before "Production stage".
-FROM ghcr.io/eshu-hq/eshu-mcp:0.2.18@sha256:d673543b9bf4fef7b28f9ac1174111e4907381adb5222d58a64fd18d928e8382 AS mcp-satellite
+FROM ghcr.io/eshu-hq/eshu-mcp:0.3.0@sha256:02f166a064a50a009cf10fb3ea17c4a9b475b24466f26370b246ba6862c1b290 AS mcp-satellite
 
 # api-satellite: the extracted standalone HTTP API server (#11453, #13260).
 # The in-tree api tree is gone from the builder above (#11456 removed
