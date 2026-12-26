@@ -13,9 +13,9 @@ import (
 )
 
 const (
-	docRelPath         = "docs/internal/observability/telemetry-coverage.md"
-	instrumentsRelPath = "go/internal/telemetry/instruments.go"
-	notesFileName      = "telemetry-coverage-notes.md"
+	coverageIndexTarget = "docs/internal/observability/telemetry-coverage.md"
+	instrumentsRelPath  = "go/internal/telemetry/instruments.go"
+	notesBasename       = "telemetry-coverage-notes.md"
 )
 
 var (
@@ -36,7 +36,7 @@ type docFileSet struct {
 }
 
 func collectDocFiles(repoRoot string) (docFileSet, error) {
-	indexPath := filepath.Join(repoRoot, filepath.FromSlash(docRelPath))
+	indexPath := filepath.Join(repoRoot, filepath.FromSlash(coverageIndexTarget))
 	dir := filepath.Dir(indexPath)
 	matches, err := filepath.Glob(filepath.Join(dir, "telemetry-coverage-*.md"))
 	if err != nil {
@@ -48,7 +48,7 @@ func collectDocFiles(repoRoot string) (docFileSet, error) {
 		allFiles:  []string{indexPath},
 	}
 	for _, m := range matches {
-		if filepath.Base(m) == notesFileName {
+		if filepath.Base(m) == notesBasename {
 			continue
 		}
 		set.allFiles = append(set.allFiles, m)
@@ -64,14 +64,14 @@ func checkPartsLinked(set docFileSet) ([]string, error) {
 	}
 	raw, err := os.ReadFile(set.indexPath) // #nosec G304 -- repo-confined index path
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", docRelPath, err)
+		return nil, fmt.Errorf("read %s: %w", coverageIndexTarget, err)
 	}
 	content := string(raw)
 	var findings []string
 	for _, part := range set.partFiles {
 		name := filepath.Base(part)
 		if !strings.Contains(content, "]("+name+")") {
-			findings = append(findings, fmt.Sprintf("  - part %s is not linked from %s; add it to the index's part list", name, docRelPath))
+			findings = append(findings, fmt.Sprintf("  - part %s is not linked from %s; add it to the index's part list", name, coverageIndexTarget))
 		}
 	}
 	return findings, nil

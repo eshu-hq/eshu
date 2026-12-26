@@ -144,7 +144,7 @@ func TestRowSelectionCases(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			dir := initTestRepo(t)
-			appendTestFile(t, filepath.Join(dir, docRelPath), tc.appendDoc)
+			appendTestFile(t, filepath.Join(dir, coverageIndexTarget), tc.appendDoc)
 			commitAll(t, dir, tc.name)
 			_, stderr, err := runGate(dir, nil)
 			if tc.wantErr && err == nil {
@@ -183,7 +183,7 @@ func TestMultiFileAndGlobCases(t *testing.T) {
 				}
 				commitAll(t, dir, "seed siblings")
 				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/multifile/multifile_c.go"), "package multifile\n")
-				appendTestFile(t, filepath.Join(dir, docRelPath), "\n| multifile stage | go/internal/reducer/multifile/multifile_a.go, go/internal/reducer/multifile/multifile_b.go, go/internal/reducer/multifile/multifile_c.go, go/internal/reducer/multifile/multifile_d.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| multifile stage | go/internal/reducer/multifile/multifile_a.go, go/internal/reducer/multifile/multifile_b.go, go/internal/reducer/multifile/multifile_c.go, go/internal/reducer/multifile/multifile_d.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
 				commitAll(t, dir, "add third of four")
 			},
 			wantErr: false,
@@ -194,7 +194,7 @@ func TestMultiFileAndGlobCases(t *testing.T) {
 				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/multifile2/sibling.go"), "package multifile2\n")
 				commitAll(t, dir, "seed sibling")
 				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/multifile2/leader.go"), "package multifile2\n")
-				appendTestFile(t, filepath.Join(dir, docRelPath), "\n| multifile2 stage | go/internal/reducer/multifile2/leader.go, go/internal/reducer/multifile2/sibling.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| multifile2 stage | go/internal/reducer/multifile2/leader.go, go/internal/reducer/multifile2/sibling.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
 				commitAll(t, dir, "add first of two")
 			},
 			wantErr: false,
@@ -205,7 +205,7 @@ func TestMultiFileAndGlobCases(t *testing.T) {
 				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/multifile3/workflow_seed.go"), "package multifile3\n")
 				commitAll(t, dir, "seed workflow")
 				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/multifile3/packet_new.go"), "package multifile3\n")
-				appendTestFile(t, filepath.Join(dir, docRelPath), "\n| multifile3 stage | go/internal/reducer/multifile3/workflow_seed.go, packet_new.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| multifile3 stage | go/internal/reducer/multifile3/workflow_seed.go, packet_new.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
 				commitAll(t, dir, "add inherited bare filename")
 			},
 			wantErr: false,
@@ -214,7 +214,7 @@ func TestMultiFileAndGlobCases(t *testing.T) {
 			name: "case42_substring_prefix_collision_not_covered",
 			setup: func(t *testing.T, dir string) {
 				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/multifile4/sync.gox"), "package multifile4\n")
-				appendTestFile(t, filepath.Join(dir, docRelPath), "\n| unrelated gox stage | go/internal/reducer/multifile4/sync.gox | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| unrelated gox stage | go/internal/reducer/multifile4/sync.gox | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
 				commitAll(t, dir, "seed sync.gox")
 				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/multifile4/sync.go"), "package multifile4\n")
 				commitAll(t, dir, "add uncovered sync.go")
@@ -226,7 +226,7 @@ func TestMultiFileAndGlobCases(t *testing.T) {
 			name: "case43_glob_row_covers_new_file_same_dir",
 			setup: func(t *testing.T, dir string) {
 				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/globstage5/seed.go"), "package globstage5\n")
-				appendTestFile(t, filepath.Join(dir, docRelPath), "\n| globstage5 stage | go/internal/reducer/globstage5/*.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| globstage5 stage | go/internal/reducer/globstage5/*.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
 				commitAll(t, dir, "seed globstage5")
 				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/globstage5/new_addition.go"), "package globstage5\n")
 				commitAll(t, dir, "add matching file")
@@ -237,7 +237,7 @@ func TestMultiFileAndGlobCases(t *testing.T) {
 			name: "case44_glob_row_does_not_cross_directory_boundary",
 			setup: func(t *testing.T, dir string) {
 				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/globstage6/seed.go"), "package globstage6\n")
-				appendTestFile(t, filepath.Join(dir, docRelPath), "\n| globstage6 stage | go/internal/reducer/globstage6/*.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| globstage6 stage | go/internal/reducer/globstage6/*.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
 				commitAll(t, dir, "seed globstage6")
 				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/globstage6/subdir/nested.go"), "package subdir\n")
 				commitAll(t, dir, "add nested file below glob")
@@ -251,7 +251,7 @@ func TestMultiFileAndGlobCases(t *testing.T) {
 				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/multifile7/a.go"), "package multifile7\n")
 				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/multifile7/c.go"), "package multifile7\n")
 				commitAll(t, dir, "seed a and c")
-				appendTestFile(t, filepath.Join(dir, docRelPath), "\n| multifile7 stage | go/internal/reducer/multifile7/a.go, go/internal/reducer/multifile7/missing_b.go, go/internal/reducer/multifile7/c.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| multifile7 stage | go/internal/reducer/multifile7/a.go, go/internal/reducer/multifile7/missing_b.go, go/internal/reducer/multifile7/c.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
 				commitAll(t, dir, "add row with missing middle path")
 			},
 			wantErr:    true,

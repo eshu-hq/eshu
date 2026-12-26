@@ -165,13 +165,18 @@ type PatternLoader interface {
 
 // Deps bundles injectable boundaries so tests run hermetically without network.
 type Deps struct {
-	GH         GHClient
-	Git        GitClient
-	Contexts   ContextLoader
-	Shape      ShapeChecker
-	Patterns   PatternLoader
-	Getenv     func(string) string
-	RepoRootFn func(explicit string) (string, error)
+	GH          GHClient
+	Git         GitClient
+	Contexts    ContextLoader
+	Shape       ShapeChecker
+	Patterns    PatternLoader
+	Getenv      func(string) string
+	RepoRootFn  func(explicit string) (string, error)
+	PreflightFn func() error
+}
+
+type defaultDirBinder interface {
+	bindDefaultDir(dir string)
 }
 
 type reporter struct {

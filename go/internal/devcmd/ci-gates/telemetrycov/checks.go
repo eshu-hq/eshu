@@ -125,11 +125,11 @@ func checkNewStages(repoRoot string, allRows, newStages []string) []string {
 			}
 		}
 		if !covered {
-			findings = append(findings, fmt.Sprintf("  - new stage file %s is not covered by any row in %s", file, docRelPath))
+			findings = append(findings, fmt.Sprintf("  - new stage file %s is not covered by any row in %s", file, coverageIndexTarget))
 			continue
 		}
 		if !hasSignal {
-			findings = append(findings, fmt.Sprintf("  - new stage file %s is mentioned in %s but the matching row has no eshu_dp_* metric or No-Observability-Change: marker", file, docRelPath))
+			findings = append(findings, fmt.Sprintf("  - new stage file %s is mentioned in %s but the matching row has no eshu_dp_* metric or No-Observability-Change: marker", file, coverageIndexTarget))
 		}
 	}
 	return findings
@@ -151,24 +151,24 @@ func checkStageTableRows(repoRoot string, allRows []string) []string {
 				continue
 			}
 			stageName := strings.TrimSpace(cellAt(cols, 1))
-			findings = append(findings, fmt.Sprintf("  - doc row %q in %s is malformed: expected 4 columns (stage, file/glob, metric, category), found %d", stageName, docRelPath, n-1))
+			findings = append(findings, fmt.Sprintf("  - doc row %q in %s is malformed: expected 4 columns (stage, file/glob, metric, category), found %d", stageName, coverageIndexTarget, n-1))
 			continue
 		}
 
 		stageName := strings.TrimSpace(cellAt(cols, 1))
 		pathCell := col2
 		if stageName == "" {
-			findings = append(findings, fmt.Sprintf("  - doc row in %s is malformed: stage name (column 1) is blank", docRelPath))
+			findings = append(findings, fmt.Sprintf("  - doc row in %s is malformed: stage name (column 1) is blank", coverageIndexTarget))
 		}
 
 		metricCell := strings.TrimSpace(cellAt(cols, 3))
 		if !cellHasSignal(metricCell) {
-			findings = append(findings, fmt.Sprintf("  - doc row %q in %s is malformed: metric column is blank (expected an eshu_dp_* metric or a No-Observability-Change: marker)", stageName, docRelPath))
+			findings = append(findings, fmt.Sprintf("  - doc row %q in %s is malformed: metric column is blank (expected an eshu_dp_* metric or a No-Observability-Change: marker)", stageName, coverageIndexTarget))
 		}
 
 		categoryCell := strings.TrimSpace(cellAt(cols, n-1))
 		if categoryCell == "" {
-			findings = append(findings, fmt.Sprintf("  - doc row %q in %s is malformed: category column (last column) is blank", stageName, docRelPath))
+			findings = append(findings, fmt.Sprintf("  - doc row %q in %s is malformed: category column (last column) is blank", stageName, coverageIndexTarget))
 		}
 
 		checkedAny := false
@@ -178,11 +178,11 @@ func checkStageTableRows(repoRoot string, allRows []string) []string {
 			}
 			checkedAny = true
 			if !pathTargetExists(repoRoot, token) {
-				findings = append(findings, fmt.Sprintf("  - doc row %q in %s names %s, which does not exist", stageName, docRelPath, token))
+				findings = append(findings, fmt.Sprintf("  - doc row %q in %s names %s, which does not exist", stageName, coverageIndexTarget, token))
 			}
 		}
 		if !checkedAny {
-			findings = append(findings, fmt.Sprintf("  - doc row %q in %s is malformed: file/glob column is blank or names no real target", stageName, docRelPath))
+			findings = append(findings, fmt.Sprintf("  - doc row %q in %s is malformed: file/glob column is blank or names no real target", stageName, coverageIndexTarget))
 		}
 	}
 	return findings
@@ -336,10 +336,10 @@ func checkHistogramBuckets(docFiles []string, instrumentsBytes []byte) ([]string
 
 	var findings []string
 	for _, c := range diffSorted(codeSorted, docSorted) {
-		findings = append(findings, fmt.Sprintf("  - bucket set [%s] is in %s but not documented in %s", c, instrumentsRelPath, docRelPath))
+		findings = append(findings, fmt.Sprintf("  - bucket set [%s] is in %s but not documented in %s", c, instrumentsRelPath, coverageIndexTarget))
 	}
 	for _, d := range diffSorted(docSorted, codeSorted) {
-		findings = append(findings, fmt.Sprintf("  - bucket set [%s] is documented in %s but not defined in %s", d, docRelPath, instrumentsRelPath))
+		findings = append(findings, fmt.Sprintf("  - bucket set [%s] is documented in %s but not defined in %s", d, coverageIndexTarget, instrumentsRelPath))
 	}
 	return findings, nil
 }

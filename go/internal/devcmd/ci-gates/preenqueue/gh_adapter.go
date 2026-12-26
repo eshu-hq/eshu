@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -21,11 +22,30 @@ const (
 
 type execGHClient struct {
 	bin string
+	dir string
+}
+
+func (c *execGHClient) bindDefaultDir(dir string) {
+	if c.dir == "" {
+		c.dir = dir
+	}
+}
+
+func unmarshalJSONObject(raw []byte, dst any) error {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return fmt.Errorf("expected JSON object")
+	}
+	return json.Unmarshal(trimmed, dst)
 }
 
 func (c *execGHClient) run(args ...string) ([]byte, []byte, int, error) {
 	// #nosec G204 -- c.bin is "gh" or test override GH; args are read-only subcommands.
 	cmd := exec.Command(c.bin, args...)
+	if c.dir != "" {
+		cmd.Dir = c.dir
+		cmd.Env = stripAmbientGitEnv(os.Environ())
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -48,7 +68,7 @@ func (c *execGHClient) RepoSlug() (string, error) {
 	var resp struct {
 		NameWithOwner string `json:"nameWithOwner"`
 	}
-	if err := json.Unmarshal(out, &resp); err != nil {
+	if err := unmarshalJSONObject(out, &resp); err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(resp.NameWithOwner), nil
@@ -61,7 +81,7 @@ func (c *execGHClient) ViewPR(repo string, pr int) (*PRInfo, error) {
 		return nil, err
 	}
 	var info PRInfo
-	if err := json.Unmarshal(out, &info); err != nil {
+	if err := unmarshalJSONObject(out, &info); err != nil {
 		return nil, err
 	}
 	return &info, nil
@@ -75,7 +95,7 @@ func (c *execGHClient) ViewPRFiles(repo string, pr int) ([]string, error) {
 	var resp struct {
 		Files []PRFile `json:"files"`
 	}
-	if err := json.Unmarshal(out, &resp); err != nil {
+	if err := unmarshalJSONObject(out, &resp); err != nil {
 		return nil, err
 	}
 	paths := make([]string, 0, len(resp.Files))
@@ -103,7 +123,7 @@ func (c *execGHClient) MergeQueue(owner, name string) (*QueueInfo, error) {
 						PageInfo struct {
 							HasNextPage bool `json:"hasNextPage"`
 						} `json:"pageInfo"`
-						Nodes []struct {
+						Nodes []*struct {
 							Position   int `json:"position"`
 							HeadCommit *struct {
 								OID string `json:"oid"`
@@ -117,13 +137,16 @@ func (c *execGHClient) MergeQueue(owner, name string) (*QueueInfo, error) {
 			} `json:"repository"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(out, &resp); err != nil || resp.Data.Repository == nil {
+	if err := unmarshalJSONObject(out, &resp); err != nil || resp.Data.Repository == nil {
 		return nil, fmt.Errorf("merge-queue GraphQL read failed")
 	}
 	info := &QueueInfo{}
 	if mq := resp.Data.Repository.MergeQueue; mq != nil {
 		info.HasNextPage = mq.Entries.PageInfo.HasNextPage
 		for _, n := range mq.Entries.Nodes {
+			if n == nil {
+				return nil, fmt.Errorf("merge-queue GraphQL read failed: null entry")
+			}
 			oid := ""
 			if n.HeadCommit != nil {
 				oid = n.HeadCommit.OID
@@ -172,11 +195,32 @@ func (c *execGHClient) CheckRuns(repo, sha string, filterAll bool) ([]CheckRun, 
 }
 
 func parsePaginatedCheckRuns(raw []byte) ([]CheckRun, error) {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil, fmt.Errorf("unparseable check-runs JSON: empty response")
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	var runs []CheckRun
+	pages := 0
 	for {
+		var pageRaw json.RawMessage
+		if err := dec.Decode(&pageRaw); err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, fmt.Errorf("unparseable check-runs JSON: %w", err)
+		}
+		pages++
 		var page struct {
-			CheckRuns []struct {
+			CheckRuns *[]json.RawMessage `json:"check_runs"`
+		}
+		if err := unmarshalJSONObject(pageRaw, &page); err != nil {
+			return nil, fmt.Errorf("unparseable check-runs JSON: %w", err)
+		}
+		if page.CheckRuns == nil {
+			return nil, fmt.Errorf("unparseable check-runs JSON: missing check_runs array")
+		}
+		for _, elemRaw := range *page.CheckRuns {
+			var r struct {
 				ID          *int64 `json:"id"`
 				Name        string `json:"name"`
 				Status      string `json:"status"`
@@ -185,15 +229,10 @@ func parsePaginatedCheckRuns(raw []byte) ([]CheckRun, error) {
 				CheckSuite  *struct {
 					ID int64 `json:"id"`
 				} `json:"check_suite"`
-			} `json:"check_runs"`
-		}
-		if err := dec.Decode(&page); err != nil {
-			if errors.Is(err, io.EOF) {
-				break
 			}
-			return nil, fmt.Errorf("unparseable check-runs JSON: %w", err)
-		}
-		for _, r := range page.CheckRuns {
+			if err := unmarshalJSONObject(elemRaw, &r); err != nil {
+				return nil, fmt.Errorf("unparseable check-runs JSON: check_runs element: %w", err)
+			}
 			var suite int64
 			if r.CheckSuite != nil {
 				suite = r.CheckSuite.ID
@@ -208,6 +247,9 @@ func parsePaginatedCheckRuns(raw []byte) ([]CheckRun, error) {
 			})
 		}
 	}
+	if pages == 0 {
+		return nil, fmt.Errorf("unparseable check-runs JSON: empty response")
+	}
 	return runs, nil
 }
 
@@ -217,13 +259,31 @@ func (c *execGHClient) CommitStatuses(repo, sha string) ([]CommitStatus, error) 
 	if err != nil {
 		return nil, &ghAPIError{exitCode: rc, firstErr: firstLineTruncated(stderr, 160)}
 	}
-	var resp struct {
-		Statuses []CommitStatus `json:"statuses"`
-	}
-	if err := json.Unmarshal(out, &resp); err != nil {
+	var obj map[string]json.RawMessage
+	if err := unmarshalJSONObject(out, &obj); err != nil {
 		return nil, fmt.Errorf("unparseable JSON: %w", err)
 	}
-	return resp.Statuses, nil
+	rawStatuses, hasStatuses := obj["statuses"]
+	if !hasStatuses {
+		return nil, nil
+	}
+	trimmed := bytes.TrimSpace(rawStatuses)
+	if len(trimmed) == 0 || trimmed[0] != '[' {
+		return nil, fmt.Errorf("unparseable JSON: statuses must be an array")
+	}
+	var rawElems []json.RawMessage
+	if err := json.Unmarshal(trimmed, &rawElems); err != nil {
+		return nil, fmt.Errorf("unparseable JSON: %w", err)
+	}
+	statuses := make([]CommitStatus, 0, len(rawElems))
+	for _, elemRaw := range rawElems {
+		var st CommitStatus
+		if err := unmarshalJSONObject(elemRaw, &st); err != nil {
+			return nil, fmt.Errorf("unparseable JSON: statuses element: %w", err)
+		}
+		statuses = append(statuses, st)
+	}
+	return statuses, nil
 }
 
 func (c *execGHClient) ReviewThreads(owner, name string, pr int) (*ReviewThreadsInfo, error) {
@@ -244,7 +304,7 @@ func (c *execGHClient) ReviewThreads(owner, name string, pr int) (*ReviewThreads
 						PageInfo   struct {
 							HasNextPage bool `json:"hasNextPage"`
 						} `json:"pageInfo"`
-						Nodes []struct {
+						Nodes []*struct {
 							IsResolved bool `json:"isResolved"`
 						} `json:"nodes"`
 					} `json:"reviewThreads"`
@@ -252,12 +312,15 @@ func (c *execGHClient) ReviewThreads(owner, name string, pr int) (*ReviewThreads
 			} `json:"repository"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(out, &resp); err != nil || resp.Data.Repository.PullRequest.ReviewThreads == nil {
+	if err := unmarshalJSONObject(out, &resp); err != nil || resp.Data.Repository.PullRequest.ReviewThreads == nil {
 		return nil, fmt.Errorf("reviewThreads GraphQL read failed")
 	}
 	rt := resp.Data.Repository.PullRequest.ReviewThreads
 	nodes := make([]bool, len(rt.Nodes))
 	for i, n := range rt.Nodes {
+		if n == nil {
+			return nil, fmt.Errorf("reviewThreads GraphQL read failed: null thread node")
+		}
 		nodes[i] = n.IsResolved
 	}
 	return &ReviewThreadsInfo{

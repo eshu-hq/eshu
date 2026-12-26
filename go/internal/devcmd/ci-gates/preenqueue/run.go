@@ -93,6 +93,25 @@ func RunWithDeps(args []string, deps Deps, stdout, stderr io.Writer) error {
 		return &ExitError{Code: 2, Printed: true}
 	}
 
+	if deps.PreflightFn != nil {
+		if err := deps.PreflightFn(); err != nil {
+			_, _ = fmt.Fprintln(stderr, err.Error())
+			return &ExitError{Code: 2, Printed: true}
+		}
+	}
+
+	repoRoot, err := deps.RepoRootFn(repoRootFlag)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "pre-enqueue-check: cannot resolve repo root: %v\n", err)
+		return &ExitError{Code: 2, Printed: true}
+	}
+	if binder, ok := deps.Git.(defaultDirBinder); ok {
+		binder.bindDefaultDir(repoRoot)
+	}
+	if binder, ok := deps.GH.(defaultDirBinder); ok {
+		binder.bindDefaultDir(repoRoot)
+	}
+
 	repo := deps.Getenv("PRE_ENQUEUE_REPO")
 	if repo == "" {
 		repo, _ = deps.GH.RepoSlug()
@@ -103,12 +122,6 @@ func RunWithDeps(args []string, deps Deps, stdout, stderr io.Writer) error {
 	}
 	slash := strings.IndexByte(repo, '/')
 	owner, name := repo[:slash], repo[slash+1:]
-
-	repoRoot, err := deps.RepoRootFn(repoRootFlag)
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "pre-enqueue-check: cannot resolve repo root: %v\n", err)
-		return &ExitError{Code: 2, Printed: true}
-	}
 
 	rulesetContexts, manifestContexts, err := deps.Contexts.Load(repoRoot)
 	if err != nil {

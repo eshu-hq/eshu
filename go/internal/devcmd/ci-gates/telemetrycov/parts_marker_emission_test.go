@@ -64,8 +64,9 @@ func TestMarkerScopeCases(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			dir := initTestRepo(t)
-			appendTestFile(t, filepath.Join(dir, docRelPath), tc.row)
+			dir := t.TempDir()
+			initTestRepoAt(t, dir)
+			appendTestFile(t, filepath.Join(dir, coverageIndexTarget), tc.row)
 			commitAll(t, dir, tc.name)
 			_, stderr, err := runGate(dir, nil)
 			if tc.wantErr && err == nil {
@@ -78,13 +79,11 @@ func TestMarkerScopeCases(t *testing.T) {
 	}
 }
 
-func makePartsRepo(t *testing.T) (string, string) {
+func makePartsRepoAt(t *testing.T, dir string) string {
 	t.Helper()
-	dir := initTestRepo(t)
-	obs := filepath.Join(dir, "docs/internal/observability")
-	indexPath := filepath.Join(obs, "telemetry-coverage.md")
-	partPath := filepath.Join(obs, "telemetry-coverage-reducer.md")
-
+	initTestRepoAt(t, dir)
+	indexPath := filepath.Join(dir, coverageIndexTarget)
+	partPath := filepath.Join(dir, "docs/internal/observability/telemetry-coverage-reducer.md")
 	raw, err := os.ReadFile(indexPath)
 	if err != nil {
 		t.Fatal(err)
@@ -97,12 +96,10 @@ func makePartsRepo(t *testing.T) (string, string) {
 			proseLines = append(proseLines, line)
 		}
 	}
-	partContent := "# Telemetry Coverage Reducer Stages\n\nPart of the [Telemetry Coverage Contract](telemetry-coverage.md).\n\n" + strings.Join(tableLines, "\n") + "\n"
-	indexContent := strings.Join(proseLines, "\n") + "\n- [Reducer Stages](telemetry-coverage-reducer.md)\n"
-	writeTestFile(t, partPath, partContent)
-	writeTestFile(t, indexPath, indexContent)
+	writeTestFile(t, partPath, "# Telemetry Coverage Reducer Stages\n\nPart of the [Telemetry Coverage Contract](telemetry-coverage.md).\n\n"+strings.Join(tableLines, "\n")+"\n")
+	writeTestFile(t, indexPath, strings.Join(proseLines, "\n")+"\n- [Reducer Stages](telemetry-coverage-reducer.md)\n")
 	commitAll(t, dir, "split coverage doc into index and part")
-	return dir, partPath
+	return partPath
 }
 
 // Cases P1-P8 (#9789 split-doc part files).
@@ -111,8 +108,9 @@ func TestPartsCases(t *testing.T) {
 
 	t.Run("P1_clean_linked_part", func(t *testing.T) {
 		t.Parallel()
-		dir, _ := makePartsRepo(t)
-		raw, err := os.ReadFile(filepath.Join(dir, docRelPath))
+		dir := t.TempDir()
+		_ = makePartsRepoAt(t, dir)
+		raw, err := os.ReadFile(filepath.Join(dir, coverageIndexTarget))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -126,7 +124,8 @@ func TestPartsCases(t *testing.T) {
 
 	t.Run("P2_part_bogus_metric", func(t *testing.T) {
 		t.Parallel()
-		dir, part := makePartsRepo(t)
+		dir := t.TempDir()
+		part := makePartsRepoAt(t, dir)
 		appendTestFile(t, part, "| ghost stage | go/internal/reducer/service.go | `eshu_dp_ghost_part_metric_total` | reducer runtime |\n")
 		commitAll(t, dir, "seed bogus metric")
 		_, stderr, err := runGate(dir, nil)
@@ -137,7 +136,8 @@ func TestPartsCases(t *testing.T) {
 
 	t.Run("P3_part_renamed_registered_metric_both_directions", func(t *testing.T) {
 		t.Parallel()
-		dir, _ := makePartsRepo(t)
+		dir := t.TempDir()
+		_ = makePartsRepoAt(t, dir)
 		instPath := filepath.Join(dir, instrumentsRelPath)
 		raw, err := os.ReadFile(instPath)
 		if err != nil {
@@ -159,7 +159,8 @@ func TestPartsCases(t *testing.T) {
 
 	t.Run("P4_part_stale_file_row", func(t *testing.T) {
 		t.Parallel()
-		dir, part := makePartsRepo(t)
+		dir := t.TempDir()
+		part := makePartsRepoAt(t, dir)
 		appendTestFile(t, part, "| stale stage | go/internal/reducer/does_not_exist.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
 		commitAll(t, dir, "seed stale row")
 		_, stderr, err := runGate(dir, nil)
@@ -170,7 +171,8 @@ func TestPartsCases(t *testing.T) {
 
 	t.Run("P5_new_stage_covered_by_part", func(t *testing.T) {
 		t.Parallel()
-		dir, part := makePartsRepo(t)
+		dir := t.TempDir()
+		part := makePartsRepoAt(t, dir)
 		writeTestFile(t, filepath.Join(dir, "go/internal/reducer/part_stage.go"), "package reducer\n")
 		appendTestFile(t, part, "| part stage | go/internal/reducer/part_stage.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
 		commitAll(t, dir, "add stage covered by part")
@@ -181,8 +183,9 @@ func TestPartsCases(t *testing.T) {
 
 	t.Run("P6_unlinked_part_fails", func(t *testing.T) {
 		t.Parallel()
-		dir, _ := makePartsRepo(t)
-		indexPath := filepath.Join(dir, docRelPath)
+		dir := t.TempDir()
+		_ = makePartsRepoAt(t, dir)
+		indexPath := filepath.Join(dir, coverageIndexTarget)
 		raw, err := os.ReadFile(indexPath)
 		if err != nil {
 			t.Fatal(err)
@@ -203,7 +206,8 @@ func TestPartsCases(t *testing.T) {
 
 	t.Run("P7_part_histogram_buckets_pass_and_fail", func(t *testing.T) {
 		t.Parallel()
-		dir, part := makePartsRepo(t)
+		dir := t.TempDir()
+		part := makePartsRepoAt(t, dir)
 		appendTestFile(t, filepath.Join(dir, instrumentsRelPath), `
 	if _, err := meter.Float64Histogram(
 		"eshu_dp_test_histogram_seconds",
@@ -227,8 +231,9 @@ func TestPartsCases(t *testing.T) {
 
 	t.Run("P8_notes_page_ignored", func(t *testing.T) {
 		t.Parallel()
-		dir, _ := makePartsRepo(t)
-		writeTestFile(t, filepath.Join(dir, "docs/internal/observability/telemetry-coverage-notes.md"), "# Notes\n\n| not | a | stage | row |\n")
+		dir := t.TempDir()
+		_ = makePartsRepoAt(t, dir)
+		writeTestFile(t, filepath.Join(dir, "docs/internal/observability", notesBasename), "# Notes\n\n| not | a | stage | row |\n")
 		commitAll(t, dir, "add unlinked notes page")
 		if _, stderr, err := runGate(dir, nil); err != nil {
 			t.Fatalf("expected pass, got %v\n%s", err, stderr)
@@ -236,9 +241,9 @@ func TestPartsCases(t *testing.T) {
 	})
 }
 
-func makeEmissionRepo(t *testing.T) string {
+func makeEmissionRepoAt(t *testing.T, dir string) {
 	t.Helper()
-	dir := initTestRepo(t)
+	initTestRepoAt(t, dir)
 	appendTestFile(t, filepath.Join(dir, instrumentsRelPath), `
 type Instruments struct {
 	ClaimCount metric.Int64Counter
@@ -248,21 +253,18 @@ type Instruments struct {
 func RegisterSync(meter metric.Meter) (*Instruments, error) {
 	inst := &Instruments{}
 	var err error
-	inst.ClaimCount, err = meter.Int64Counter("eshu_dp_sync_claim_total")
-	if err != nil {
+	if inst.ClaimCount, err = meter.Int64Counter("eshu_dp_sync_claim_total"); err != nil {
 		return nil, err
 	}
-	inst.RunCount, err = meter.Int64Counter("eshu_dp_sync_run_total")
-	if err != nil {
+	if inst.RunCount, err = meter.Int64Counter("eshu_dp_sync_run_total"); err != nil {
 		return nil, err
 	}
 	return inst, nil
 }
 `)
-	appendTestFile(t, filepath.Join(dir, docRelPath), "| sync claim | go/internal/reducer/service.go:1 | `eshu_dp_sync_claim_total` | reducer runtime |\n| sync run | go/internal/reducer/service.go:2 | `eshu_dp_sync_run_total` | reducer runtime |\n")
-	writeTestFile(t, filepath.Join(dir, "go/internal/reducer/service.go"), "package reducer\n\nfunc Emit(claim, run any) (any, any) {\n\t_ = \"ClaimCount\"\n\t_ = \"RunCount\"\n\treturn claim, run\n}\n")
+	appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "| sync claim | go/internal/reducer/service.go:1 | `eshu_dp_sync_claim_total` | reducer runtime |\n| sync run | go/internal/reducer/service.go:2 | `eshu_dp_sync_run_total` | reducer runtime |\n")
+	writeTestFile(t, filepath.Join(dir, "go/internal/reducer/service.go"), "package reducer\n\nfunc Emit(claim, run any) (any, any) { _ = \"ClaimCount\"; _ = \"RunCount\"; return claim, run }\n")
 	commitAll(t, dir, "add sync instruments with references")
-	return dir
 }
 
 // Cases E1-E5 (check 5 synchronous-instrument emission coverage).
@@ -322,7 +324,8 @@ func TestEmissionCases(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			dir := makeEmissionRepo(t)
+			dir := t.TempDir()
+			makeEmissionRepoAt(t, dir)
 			tc.mutate(t, dir)
 			_, stderr, err := runGate(dir, nil)
 			if tc.wantErr && err == nil {
@@ -344,7 +347,8 @@ func TestShallowAndMergeRefCases(t *testing.T) {
 
 	t.Run("shallow_preserves_complete_checkout_depth", func(t *testing.T) {
 		t.Parallel()
-		seed := initTestRepo(t)
+		seed := t.TempDir()
+		initTestRepoAt(t, seed)
 		clone := filepath.Join(t.TempDir(), "shallow-clone")
 		testGit(t, "", "clone", "--quiet", "file://"+seed, clone)
 		testGit(t, seed, "branch", "pr-base")
@@ -366,7 +370,8 @@ func TestShallowAndMergeRefCases(t *testing.T) {
 
 	buildMergeRefSource := func(t *testing.T) string {
 		t.Helper()
-		src := initTestRepo(t)
+		src := t.TempDir()
+		initTestRepoAt(t, src)
 		writeTestFile(t, filepath.Join(src, "go/internal/reducer/old_stage.go"), "package reducer\n")
 		commitAll(t, src, "baseline stage file")
 		return src

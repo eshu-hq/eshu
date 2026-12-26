@@ -25,8 +25,9 @@ func defaultDeps(getenv func(string) string) Deps {
 		gitBin = "git"
 	}
 	gitClient := &execGitClient{bin: gitBin}
+	ghClient := &execGHClient{bin: ghBin}
 	return Deps{
-		GH:       &execGHClient{bin: ghBin},
+		GH:       ghClient,
 		Git:      gitClient,
 		Contexts: &execContextLoader{getenv: getenv},
 		Shape:    &execShapeChecker{getenv: getenv, git: gitClient},
@@ -34,6 +35,14 @@ func defaultDeps(getenv func(string) string) Deps {
 		Getenv:   getenv,
 		RepoRootFn: func(explicit string) (string, error) {
 			return defaultResolveRepoRoot(gitBin, explicit)
+		},
+		PreflightFn: func() error {
+			for _, tool := range []string{ghBin, gitBin} {
+				if _, err := exec.LookPath(tool); err != nil {
+					return fmt.Errorf("pre-enqueue-check: %s is required", tool)
+				}
+			}
+			return nil
 		},
 	}
 }
@@ -57,11 +66,43 @@ type execGitClient struct {
 	dir string
 }
 
+func (g *execGitClient) bindDefaultDir(dir string) {
+	if g.dir == "" {
+		g.dir = dir
+	}
+}
+
+func stripAmbientGitEnv(env []string) []string {
+	drop := [...]string{
+		"GIT_DIR=",
+		"GIT_WORK_TREE=",
+		"GIT_INDEX_FILE=",
+		"GIT_OBJECT_DIRECTORY=",
+		"GIT_ALTERNATE_OBJECT_DIRECTORIES=",
+		"GIT_COMMON_DIR=",
+	}
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		skip := false
+		for _, prefix := range drop {
+			if strings.HasPrefix(kv, prefix) {
+				skip = true
+				break
+			}
+		}
+		if !skip {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
 func (g *execGitClient) cmd(args ...string) *exec.Cmd {
 	// #nosec G204 -- g.bin is "git" or test override GIT; args are read-only subcommands.
 	cmd := exec.Command(g.bin, args...)
 	if g.dir != "" {
 		cmd.Dir = g.dir
+		cmd.Env = stripAmbientGitEnv(os.Environ())
 	}
 	return cmd
 }
@@ -152,6 +193,9 @@ func (g *execGitClient) LogMessages(rangeSpec string) ([]CommitMessage, error) {
 func (g *execGitClient) CommonDir(repoRoot string) (string, error) {
 	// #nosec G204 -- g.bin is "git" or test override GIT.
 	cmd := exec.Command(g.bin, "-C", repoRoot, "rev-parse", "--git-common-dir")
+	if repoRoot != "" {
+		cmd.Env = stripAmbientGitEnv(os.Environ())
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		return "", err

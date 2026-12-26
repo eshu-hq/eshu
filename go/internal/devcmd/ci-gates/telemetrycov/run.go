@@ -51,10 +51,10 @@ func runWithEnv(args []string, getenv func(string) string, stdout, stderr io.Wri
 		return nil
 	}
 
-	docFull := filepath.Join(repoRoot, filepath.FromSlash(docRelPath))
+	docFull := filepath.Join(repoRoot, filepath.FromSlash(coverageIndexTarget))
 	if !fileExists(docFull) {
-		_, _ = fmt.Fprintf(stderr, "verify-telemetry-coverage: %s is missing\n", docRelPath)
-		return fmt.Errorf("%s is missing", docRelPath)
+		_, _ = fmt.Fprintf(stderr, "verify-telemetry-coverage: %s is missing\n", coverageIndexTarget)
+		return fmt.Errorf("%s is missing", coverageIndexTarget)
 	}
 	instrumentsFull := filepath.Join(repoRoot, filepath.FromSlash(instrumentsRelPath))
 	if !fileExists(instrumentsFull) {
@@ -128,12 +128,12 @@ func runWithEnv(args []string, getenv func(string) string, stdout, stderr io.Wri
 
 	if len(findings) > 0 {
 		_, _ = fmt.Fprintf(stderr, "verify-telemetry-coverage: telemetry coverage drift detected\n")
-		_, _ = fmt.Fprintf(stderr, "\nDrift between %s and %s (base: %s):\n", docRelPath, instrumentsRelPath, res.base)
+		_, _ = fmt.Fprintf(stderr, "\nDrift between %s and %s (base: %s):\n", coverageIndexTarget, instrumentsRelPath, res.base)
 		for _, f := range findings {
 			_, _ = fmt.Fprintln(stderr, f)
 		}
 		_, _ = fmt.Fprintf(stderr, "\nFix one of:\n")
-		_, _ = fmt.Fprintf(stderr, "  - Add a row to the part linked from %s that names the new stage and metric(s)\n", docRelPath)
+		_, _ = fmt.Fprintf(stderr, "  - Add a row to the part linked from %s that names the new stage and metric(s)\n", coverageIndexTarget)
 		_, _ = fmt.Fprintf(stderr, "  - Add the missing metric to %s, OR remove it if it is dead code\n", instrumentsRelPath)
 		_, _ = fmt.Fprintf(stderr, "  - Replace the metric column with a No-Observability-Change: marker that names\n")
 		_, _ = fmt.Fprintf(stderr, "    the existing signal that already covers the stage\n")
@@ -143,6 +143,6 @@ func runWithEnv(args []string, getenv func(string) string, stdout, stderr io.Wri
 		return ErrDrift
 	}
 
-	_, _ = fmt.Fprintf(stdout, "verify-telemetry-coverage: %s and %s agree, no new untracked stages\n", docRelPath, instrumentsRelPath)
+	_, _ = fmt.Fprintf(stdout, "verify-telemetry-coverage: %s and %s agree, no new untracked stages\n", coverageIndexTarget, instrumentsRelPath)
 	return nil
 }

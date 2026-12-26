@@ -37,7 +37,7 @@ func resolveRepoRoot(explicit, envRoot string) (string, error) {
 	if wd, err := os.Getwd(); err == nil {
 		dir := wd
 		for {
-			if fileExists(filepath.Join(dir, docRelPath)) || fileExists(filepath.Join(dir, "go", "go.mod")) {
+			if fileExists(filepath.Join(dir, coverageIndexTarget)) || fileExists(filepath.Join(dir, "go", "go.mod")) {
 				return dir, nil
 			}
 			parent := filepath.Dir(dir)
@@ -64,7 +64,10 @@ func gitCmd(repoRoot string, args ...string) *exec.Cmd {
 	// When an explicit repoRoot is targeted, strip GIT_DIR / GIT_WORK_TREE so a
 	// hook's ambient GIT_DIR never redirects -C <repoRoot> to another checkout.
 	if repoRoot != "" {
-		cmd.Env = filterEnv(os.Environ(), "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY")
+		cmd.Env = filterEnv(os.Environ(),
+			"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
+			"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR",
+		)
 	}
 	return cmd
 }

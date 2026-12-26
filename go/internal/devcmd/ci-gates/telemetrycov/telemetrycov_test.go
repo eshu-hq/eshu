@@ -111,14 +111,19 @@ func commitAll(t *testing.T, dir, msg string) {
 	testGit(t, dir, "commit", "-q", "--allow-empty", "-m", msg)
 }
 
-func initTestRepo(t *testing.T) string {
+func initTestRepoAt(t *testing.T, dir string) {
 	t.Helper()
-	dir := t.TempDir()
 	testGit(t, dir, "init", "-q")
-	writeTestFile(t, filepath.Join(dir, docRelPath), fixtureDoc)
+	writeTestFile(t, filepath.Join(dir, coverageIndexTarget), fixtureDoc)
 	writeTestFile(t, filepath.Join(dir, instrumentsRelPath), fixtureInstruments)
 	writeTestFile(t, filepath.Join(dir, "go/internal/reducer/service.go"), "package reducer\n")
 	commitAll(t, dir, "initial")
+}
+
+func initTestRepo(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	initTestRepoAt(t, dir)
 	return dir
 }
 
@@ -160,7 +165,7 @@ func TestCoreCases(t *testing.T) {
 		{
 			name: "case02_doc_references_unregistered_metric",
 			setup: func(t *testing.T, dir string) {
-				appendTestFile(t, filepath.Join(dir, docRelPath), "\n| ghost stage | go/internal/reducer/service.go:3 | `eshu_dp_ghost_metric_total` | reducer runtime |\n")
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| ghost stage | go/internal/reducer/service.go:3 | `eshu_dp_ghost_metric_total` | reducer runtime |\n")
 				commitAll(t, dir, "add ghost stage")
 			},
 			wantErr:    true,
@@ -221,7 +226,7 @@ func TestCoreCases(t *testing.T) {
 		{
 			name: "case05_accepts_no_observability_change_marker",
 			setup: func(t *testing.T, dir string) {
-				writeTestFile(t, filepath.Join(dir, docRelPath), fixtureDocNoChange)
+				writeTestFile(t, filepath.Join(dir, coverageIndexTarget), fixtureDocNoChange)
 				commitAll(t, dir, "add No-Observability-Change marker")
 			},
 			wantErr: false,
@@ -229,7 +234,7 @@ func TestCoreCases(t *testing.T) {
 		{
 			name: "case06_missing_doc_fails",
 			setup: func(t *testing.T, dir string) {
-				if err := os.Remove(filepath.Join(dir, docRelPath)); err != nil {
+				if err := os.Remove(filepath.Join(dir, coverageIndexTarget)); err != nil {
 					t.Fatal(err)
 				}
 				commitAll(t, dir, "delete doc")
@@ -241,7 +246,7 @@ func TestCoreCases(t *testing.T) {
 			name: "case07_new_stage_row_todo_metric_fails",
 			setup: func(t *testing.T, dir string) {
 				writeTestFile(t, filepath.Join(dir, "go/internal/reducer/blankstage/materialization.go"), "package blankstage\n")
-				appendTestFile(t, filepath.Join(dir, docRelPath), "\n| blank stage | go/internal/reducer/blankstage/materialization.go:1 | TODO | reducer runtime |\n")
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| blank stage | go/internal/reducer/blankstage/materialization.go:1 | TODO | reducer runtime |\n")
 				commitAll(t, dir, "add stage with TODO metric")
 			},
 			wantErr:    true,
@@ -269,7 +274,7 @@ func TestCoreCases(t *testing.T) {
 		return nil, err
 	}
 `)
-				appendTestFile(t, filepath.Join(dir, docRelPath), `
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), `
 | test histogram | go/internal/telemetry/instruments.go:99 | `+"`eshu_dp_test_histogram_seconds`"+` | test |
 
 <!-- eshu:metric:section=histogram-buckets -->
@@ -294,7 +299,7 @@ func TestCoreCases(t *testing.T) {
 		return nil, err
 	}
 `)
-				appendTestFile(t, filepath.Join(dir, docRelPath), `
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), `
 <!-- eshu:metric:section=histogram-buckets -->
 | set_name | boundary_values |
 | --- | --- |
@@ -308,7 +313,7 @@ func TestCoreCases(t *testing.T) {
 		{
 			name: "case13_buckets_missing_from_code",
 			setup: func(t *testing.T, dir string) {
-				appendTestFile(t, filepath.Join(dir, docRelPath), `
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), `
 <!-- eshu:metric:section=histogram-buckets -->
 | set_name | boundary_values |
 | --- | --- |
@@ -342,7 +347,7 @@ func TestCoreCases(t *testing.T) {
 		return nil, err
 	}
 `)
-				appendTestFile(t, filepath.Join(dir, docRelPath), `
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), `
 | multi-line histogram | go/internal/telemetry/instruments.go:99 | `+"`eshu_dp_multiline_histogram_seconds`"+` | test |
 
 <!-- eshu:metric:section=histogram-buckets -->
@@ -357,7 +362,7 @@ func TestCoreCases(t *testing.T) {
 		{
 			name: "case15_stale_target_file_does_not_exist",
 			setup: func(t *testing.T, dir string) {
-				appendTestFile(t, filepath.Join(dir, docRelPath), "\n| ghost row | go/internal/reducer/deleted_stage.go:9 | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| ghost row | go/internal/reducer/deleted_stage.go:9 | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
 				commitAll(t, dir, "add stale target row")
 			},
 			wantErr:    true,
@@ -375,7 +380,7 @@ func TestCoreCases(t *testing.T) {
 		{
 			name: "case17_glob_target_matches_existing_file",
 			setup: func(t *testing.T, dir string) {
-				appendTestFile(t, filepath.Join(dir, docRelPath), "\n| glob stage | go/internal/reducer/*.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| glob stage | go/internal/reducer/*.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
 				commitAll(t, dir, "add matching glob row")
 			},
 			wantErr: false,
@@ -383,7 +388,7 @@ func TestCoreCases(t *testing.T) {
 		{
 			name: "case18_glob_target_matches_nothing",
 			setup: func(t *testing.T, dir string) {
-				appendTestFile(t, filepath.Join(dir, docRelPath), "\n| ghost glob stage | go/internal/reducer/ghoststage/*.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
+				appendTestFile(t, filepath.Join(dir, coverageIndexTarget), "\n| ghost glob stage | go/internal/reducer/ghoststage/*.go | `eshu_dp_queue_claim_duration_seconds` | reducer runtime |\n")
 				commitAll(t, dir, "add empty glob row")
 			},
 			wantErr:    true,
@@ -393,12 +398,12 @@ func TestCoreCases(t *testing.T) {
 			name: "caseR1_rename_with_lockstep_doc_repoint_passes",
 			setup: func(t *testing.T, dir string) {
 				testGit(t, dir, "mv", "go/internal/reducer/service.go", "go/internal/reducer/service_renamed.go")
-				raw, err := os.ReadFile(filepath.Join(dir, docRelPath))
+				raw, err := os.ReadFile(filepath.Join(dir, coverageIndexTarget))
 				if err != nil {
 					t.Fatal(err)
 				}
 				updated := strings.ReplaceAll(string(raw), "go/internal/reducer/service.go", "go/internal/reducer/service_renamed.go")
-				writeTestFile(t, filepath.Join(dir, docRelPath), updated)
+				writeTestFile(t, filepath.Join(dir, coverageIndexTarget), updated)
 				commitAll(t, dir, "rename with repoint")
 			},
 			wantErr: false,
@@ -433,18 +438,41 @@ func TestCoreCases(t *testing.T) {
 	}
 }
 
-// Case 9: resolves repo_root under GIT_DIR when invoked via Run.
+// Case 9: resolves repo_root under GIT_DIR via implicit cwd walk and explicit --repo-root.
 func TestCase09RepoRootUnderGITDIR(t *testing.T) {
 	dir := initTestRepo(t)
-	t.Setenv("GIT_DIR", filepath.Join(dir, ".git"))
-	t.Setenv("ESHU_TELEMETRY_COVERAGE_REPO_ROOT", "")
-	t.Setenv("GITHUB_BASE_REF", "")
-	t.Setenv("ESHU_TELEMETRY_COVERAGE_BASE", "HEAD~1")
+	writeTestFile(t, filepath.Join(dir, "docs/note.md"), "# note\n")
+	commitAll(t, dir, "benign second commit")
 
-	var stdout, stderr bytes.Buffer
-	if err := Run([]string{"--repo-root", dir}, &stdout, &stderr); err != nil {
-		t.Fatalf("Run with GIT_DIR set failed: %v\nstdout: %s\nstderr: %s", err, stdout.String(), stderr.String())
-	}
+	decoy := initTestRepo(t)
+	writeTestFile(t, filepath.Join(decoy, "go/internal/reducer/decoy_uncovered.go"), "package reducer\n")
+	commitAll(t, decoy, "decoy uncovered stage")
+
+	t.Run("implicit_cwd_walk_without_repo_root_flag", func(t *testing.T) {
+		t.Chdir(filepath.Join(dir, "go"))
+		t.Setenv("GIT_DIR", filepath.Join(decoy, ".git"))
+		t.Setenv("ESHU_TELEMETRY_COVERAGE_REPO_ROOT", "")
+		t.Setenv("GITHUB_BASE_REF", "")
+		t.Setenv("ESHU_TELEMETRY_COVERAGE_BASE", "HEAD~1")
+
+		var stdout, stderr bytes.Buffer
+		if err := Run(nil, &stdout, &stderr); err != nil {
+			t.Fatalf("Run(nil) under GIT_DIR failed: %v\nstdout: %s\nstderr: %s", err, stdout.String(), stderr.String())
+		}
+	})
+
+	t.Run("explicit_repo_root_flag_under_GIT_DIR", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		t.Setenv("GIT_DIR", filepath.Join(decoy, ".git"))
+		t.Setenv("ESHU_TELEMETRY_COVERAGE_REPO_ROOT", "")
+		t.Setenv("GITHUB_BASE_REF", "")
+		t.Setenv("ESHU_TELEMETRY_COVERAGE_BASE", "HEAD~1")
+
+		var stdout, stderr bytes.Buffer
+		if err := Run([]string{"--repo-root", dir}, &stdout, &stderr); err != nil {
+			t.Fatalf("Run(--repo-root) under GIT_DIR failed: %v\nstdout: %s\nstderr: %s", err, stdout.String(), stderr.String())
+		}
+	})
 }
 
 // Case 10: merge-base fallback flags a stage added before HEAD~1.
