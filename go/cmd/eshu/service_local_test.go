@@ -106,7 +106,7 @@ func TestRunMCPStartStdioProfileFlagInjectsLightweight(t *testing.T) {
 	// cleared by --profile local_lightweight; otherwise the child resolves
 	// lightweight + a non-empty backend and fails.
 	originalEnviron := procexec.Environ
-	procexec.Environ = func() []string { return []string{"PATH=/tmp", "ESHU_GRAPH_BACKEND=nornicdb"} }
+	procexec.Environ = func() []string { return []string{"PATH=/tmp", "ESHU_GRAPH_BACKEND=neo4j"} }
 	defer func() { procexec.Environ = originalEnviron }()
 
 	wantExecErr := errors.New("exec sentinel")
@@ -158,7 +158,7 @@ func TestRunMCPStartStdioProfileFlagInjectsAuthoritative(t *testing.T) {
 	}
 
 	assertEnvValue(t, calls.env, "ESHU_QUERY_PROFILE", "local_authoritative")
-	assertEnvValue(t, calls.env, "ESHU_GRAPH_BACKEND", "nornicdb")
+	assertEnvValue(t, calls.env, "ESHU_GRAPH_BACKEND", "neo4j")
 }
 
 func TestRunMCPStartStdioRejectsUnknownProfile(t *testing.T) {

@@ -46,7 +46,7 @@ func init() {
 	mcpStartCmd.Flags().IntP("port", "p", 8080, "Port for HTTP MCP server")
 	mcpStartCmd.Flags().String("workspace-root", "", "Explicit workspace root for the local Eshu owner")
 	mcpStartCmd.Flags().String("core-base-url", "", "Core read-API base URL the satellite MCP server reads through (for example http://127.0.0.1:8080). Defaults to the CLI's resolved API base URL. Standalone --transport http only: with --workspace-root the session API supplies it.")
-	mcpStartCmd.Flags().String("profile", "", "Runtime profile for a new local owner: local_authoritative (default; embedded NornicDB graph for call-graph and Cypher answers) or local_lightweight (Postgres only, no graph). For a Neo4j-backed authoritative owner, set ESHU_QUERY_PROFILE and ESHU_GRAPH_BACKEND instead.")
+	mcpStartCmd.Flags().String("profile", "", "Runtime profile for a new local owner: local_authoritative (default; Neo4j graph for call-graph and Cypher answers) or local_lightweight (Postgres only, no graph).")
 	mcpCmd.AddCommand(mcpStartCmd)
 
 	// api start
@@ -189,7 +189,7 @@ func mcpStartProfileOverrides(profileFlag string) (map[string]string, error) {
 	case querycontract.ProfileLocalAuthoritative:
 		return map[string]string{
 			"ESHU_QUERY_PROFILE": string(profile),
-			"ESHU_GRAPH_BACKEND": string(querycontract.GraphBackendNornicDB),
+			"ESHU_GRAPH_BACKEND": string(querycontract.GraphBackendNeo4j),
 		}, nil
 	default:
 		return nil, fmt.Errorf(

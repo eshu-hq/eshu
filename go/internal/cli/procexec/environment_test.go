@@ -29,8 +29,8 @@ func TestMergeEnvironment(t *testing.T) {
 		{
 			name:      "override adds a name the base does not carry",
 			base:      []string{"PATH=/bin"},
-			overrides: map[string]string{"ESHU_GRAPH_BACKEND": "nornicdb"},
-			want:      []string{"ESHU_GRAPH_BACKEND=nornicdb", "PATH=/bin"},
+			overrides: map[string]string{"ESHU_GRAPH_BACKEND": "neo4j"},
+			want:      []string{"ESHU_GRAPH_BACKEND=neo4j", "PATH=/bin"},
 		},
 		{
 			name:      "only the first equals sign splits name from value",

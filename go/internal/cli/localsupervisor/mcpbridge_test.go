@@ -131,17 +131,16 @@ func TestStartMCPSessionSpawnsCoreThenSatellite(t *testing.T) {
 }
 
 // TestStartMCPSessionRefusesNonNeo4jBackends proves any backend other than
-// Neo4j (nornicdb, unset/lightweight, unknown) refuses before reserving a
-// port or spawning any child, guiding operators to Neo4j (eshu-api) or Docker
-// Compose.
+// Neo4j (unset/lightweight, unknown) refuses before reserving a port or
+// spawning any child, guiding operators to Neo4j (eshu-api) or Docker Compose.
 func TestStartMCPSessionRefusesNonNeo4jBackends(t *testing.T) {
 	cases := []struct {
 		name          string
 		runtimeConfig RuntimeConfig
 	}{
 		{
-			name:          "nornicdb",
-			runtimeConfig: RuntimeConfig{Profile: querycontract.ProfileLocalAuthoritative, GraphBackend: querycontract.GraphBackendNornicDB},
+			name:          "retired_backend",
+			runtimeConfig: RuntimeConfig{Profile: querycontract.ProfileLocalAuthoritative, GraphBackend: "legacy"},
 		},
 		{
 			name:          "lightweight",
@@ -503,10 +502,10 @@ func TestRunAttachedMCPHTTPStartsSessionChildrenAndWaits(t *testing.T) {
 	}
 }
 
-// TestRunAttachedMCPHTTPRefusesNornicdbOwner proves the attached HTTP path
-// refuses a NornicDB owner before spawning any child, since eshu-local-api is
-// retired and local MCP sessions require Neo4j (eshu-api) or Docker Compose.
-func TestRunAttachedMCPHTTPRefusesNornicdbOwner(t *testing.T) {
+// TestRunAttachedMCPHTTPRefusesNonNeo4jOwner proves the attached HTTP path
+// refuses a non-Neo4j owner before spawning any child, since local MCP
+// sessions require Neo4j (eshu-api) or Docker Compose.
+func TestRunAttachedMCPHTTPRefusesNonNeo4jOwner(t *testing.T) {
 	originalReadOwnerRecord := ReadOwnerRecord
 	originalProcessAlive := ProcessAlive
 	originalSocketHealthy := SocketHealthy
@@ -527,8 +526,7 @@ func TestRunAttachedMCPHTTPRefusesNornicdbOwner(t *testing.T) {
 		WorkspaceID:        "workspace-id",
 		PostgresPort:       15439,
 		PostgresSocketPath: "/tmp/.s.PGSQL.15439",
-		Profile:            string(querycontract.ProfileLocalAuthoritative),
-		GraphBackend:       string(querycontract.GraphBackendNornicDB),
+		Profile:            string(querycontract.ProfileLocalLightweight),
 	}
 	ReadOwnerRecord = func(string) (eshulocal.OwnerRecord, error) { return record, nil }
 	ProcessAlive = func(int) bool { return true }

@@ -17,7 +17,7 @@ does not own:
 
 - the evidence, suite, or scoring schema (`internal/searchbench`),
 - the bounded retrieval contract or runner (`internal/searchretrieval`),
-- any backend adapter (`internal/searchpostgres`, `internal/searchnornicdb`),
+- any backend adapter (`internal/searchpostgres`),
 - the curated document projection (`internal/searchdocs`),
 - process-level startup, memory, or index-artifact measurement. Those values are
   supplied by the operator harness through `BackendDescriptor`.

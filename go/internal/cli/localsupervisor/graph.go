@@ -5,9 +5,6 @@ package localsupervisor
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,7 +12,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -25,23 +21,13 @@ import (
 )
 
 var (
-	localGraphLookPath = exec.LookPath
-	// ReadGraphVersion runs `<binary> version` and parses the result. It is the
-	// version reader graphinstall is wired with, so an install and a status read
-	// agree on what a binary reports.
-	ReadGraphVersion            = readLocalGraphVersion
-	localGraphGeneratePassword  = generateLocalGraphPassword
-	localGraphHTTPHealthy       = graphHTTPHealthy
-	localGraphBoltHealthy       = graphBoltHealthy
-	localGraphStartEmbedded     = startEmbeddedLocalNornicDB
-	localGraphStartProcess      = startProcessLocalNornicDB
-	localGraphEmbeddedAvailable = embeddedLocalNornicDBAvailable
+	localGraphHTTPHealthy = graphHTTPHealthy
+	localGraphBoltHealthy = graphBoltHealthy
 )
 
-// ManagedGraph is a local graph backend this process is responsible for: either
-// a child process it spawned or an in-process runtime it linked in. The zero
-// value is not usable; construct one through StartManagedNornicDB or
-// ManagedGraphFromRecord.
+// ManagedGraph describes the connection and process details of a local graph
+// backend owned or recorded for a workspace. The zero value is not usable;
+// construct one through ManagedGraphFromRecord.
 type ManagedGraph struct {
 	Backend    querycontract.GraphBackend
 	Version    string
@@ -59,175 +45,15 @@ type ManagedGraph struct {
 	shutdown   func(context.Context) error
 }
 
-func startManagedLocalGraph(ctx context.Context, layout eshulocal.Layout, runtimeConfig RuntimeConfig) (*ManagedGraph, error) {
-	switch runtimeConfig.GraphBackend {
-	case querycontract.GraphBackendNornicDB:
-		return StartManagedNornicDB(ctx, layout)
-	default:
-		return nil, fmt.Errorf("graph backend %q is not supported by local_authoritative host", runtimeConfig.GraphBackend)
+func startManagedLocalGraph(_ context.Context, _ eshulocal.Layout, runtimeConfig RuntimeConfig) (*ManagedGraph, error) {
+	if runtimeConfig.GraphBackend != querycontract.GraphBackendNeo4j {
+		return nil, fmt.Errorf("graph backend %q is not supported; %q is the only supported graph backend", runtimeConfig.GraphBackend, querycontract.GraphBackendNeo4j)
 	}
-}
-
-// StartManagedNornicDB starts the workspace graph backend, choosing the
-// in-process runtime or a managed child process according to
-// ESHU_NORNICDB_RUNTIME and what this build actually links in.
-func StartManagedNornicDB(ctx context.Context, layout eshulocal.Layout) (*ManagedGraph, error) {
-	useProcess, err := useProcessLocalNornicDB(os.Getenv, localGraphEmbeddedAvailable())
-	if err != nil {
-		return nil, err
-	}
-	if useProcess {
-		return localGraphStartProcess(ctx, layout)
-	}
-	return localGraphStartEmbedded(ctx, layout)
-}
-
-// useProcessLocalNornicDB decides whether local-authoritative graph ownership
-// should spawn a managed process or use the in-process NornicDB runtime. Empty
-// runtime mode means embedded; process mode is an explicit maintainer escape
-// hatch for testing a patched backend.
-func useProcessLocalNornicDB(getenv func(string) string, embeddedAvailable bool) (bool, error) {
-	switch mode := strings.ToLower(strings.TrimSpace(getenv(localNornicDBRuntimeModeEnv))); mode {
-	case "", "embedded":
-		if !embeddedAvailable {
-			return false, embeddedLocalNornicDBUnavailableError()
-		}
-		return false, nil
-	case "process":
-		return true, nil
-	default:
-		return false, fmt.Errorf("%s must be embedded or process, got %q", localNornicDBRuntimeModeEnv, mode)
-	}
-}
-
-func embeddedLocalNornicDBUnavailableError() error {
-	return fmt.Errorf(
-		"embedded NornicDB is not available in this Eshu build; run with %s=process (after installing NornicDB via `eshu install nornicdb --from <path>`), start MCP without a graph via `eshu mcp start --profile local_lightweight`, or install the local-service binaries from a checkout with `./scripts/install-local-binaries.sh`",
-		localNornicDBRuntimeModeEnv,
+	return nil, fmt.Errorf(
+		"managed local graph startup is not supported for %q; run an external Neo4j instance (for example via Docker Compose) or use --profile %s",
+		runtimeConfig.GraphBackend,
+		querycontract.ProfileLocalLightweight,
 	)
-}
-
-func generateLocalGraphPassword() (string, error) {
-	var raw [32]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return "", fmt.Errorf("generate local graph password: %w", err)
-	}
-	return base64.RawURLEncoding.EncodeToString(raw[:]), nil
-}
-
-type localGraphCredentials struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-}
-
-func loadOrCreateLocalGraphCredentials(path string) (localGraphCredentials, error) {
-	content, err := os.ReadFile(path) // #nosec G304 -- path is the program-managed credentials file under layout.GraphDir, not user-supplied input
-	if err == nil {
-		var credentials localGraphCredentials
-		if err := json.Unmarshal(content, &credentials); err != nil {
-			return localGraphCredentials{}, fmt.Errorf("decode local graph credentials: %w", err)
-		}
-		if strings.TrimSpace(credentials.Username) == "" || strings.TrimSpace(credentials.Password) == "" {
-			return localGraphCredentials{}, fmt.Errorf("decode local graph credentials: username and password are required")
-		}
-		return credentials, nil
-	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return localGraphCredentials{}, fmt.Errorf("read local graph credentials: %w", err)
-	}
-
-	password, err := localGraphGeneratePassword()
-	if err != nil {
-		return localGraphCredentials{}, err
-	}
-	credentials := localGraphCredentials{
-		Username: localNornicDBAdminUsername,
-		Password: password,
-	}
-	if err := writeLocalGraphCredentials(path, credentials); err != nil {
-		return localGraphCredentials{}, err
-	}
-	return credentials, nil
-}
-
-func writeLocalGraphCredentials(path string, credentials localGraphCredentials) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return fmt.Errorf("create local graph credentials directory: %w", err)
-	}
-	content, err := json.MarshalIndent(credentials, "", "  ") // #nosec G117 -- intentionally marshaling local graph credentials to the program-managed credentials file; file is written with 0o600 permissions
-	if err != nil {
-		return fmt.Errorf("encode local graph credentials: %w", err)
-	}
-	content = append(content, '\n')
-
-	tempFile, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return fmt.Errorf("create local graph credentials temp file: %w", err)
-	}
-	tempPath := tempFile.Name()
-	defer func() {
-		_ = os.Remove(tempPath)
-	}()
-
-	if _, err := tempFile.Write(content); err != nil {
-		_ = tempFile.Close()
-		return fmt.Errorf("write local graph credentials temp file: %w", err)
-	}
-	if err := tempFile.Chmod(0o600); err != nil {
-		_ = tempFile.Close()
-		return fmt.Errorf("chmod local graph credentials temp file: %w", err)
-	}
-	if err := tempFile.Sync(); err != nil {
-		_ = tempFile.Close()
-		return fmt.Errorf("sync local graph credentials temp file: %w", err)
-	}
-	if err := tempFile.Close(); err != nil {
-		return fmt.Errorf("close local graph credentials temp file: %w", err)
-	}
-	if err := os.Rename(tempPath, path); err != nil {
-		return fmt.Errorf("replace local graph credentials: %w", err)
-	}
-	return nil
-}
-
-func reserveLocalGraphPort() (int, error) {
-	listener, err := net.Listen("tcp", net.JoinHostPort(localNornicDBBindAddress, "0"))
-	if err != nil {
-		return 0, fmt.Errorf("reserve local graph port: %w", err)
-	}
-	defer func() {
-		_ = listener.Close()
-	}()
-
-	addr, ok := listener.Addr().(*net.TCPAddr)
-	if !ok || addr.Port <= 0 {
-		return 0, fmt.Errorf("reserve local graph port: invalid tcp address %T", listener.Addr())
-	}
-	return addr.Port, nil
-}
-
-func waitForManagedLocalGraph(ctx context.Context, graph *ManagedGraph, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	for {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if graphHealthyFromOwnerRecord(eshulocal.OwnerRecord{
-			GraphPID:      graph.PID,
-			GraphAddress:  graph.Address,
-			GraphBoltPort: graph.BoltPort,
-			GraphHTTPPort: graph.HTTPPort,
-		}) {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("wait for graph backend readiness timed out after %s; see %s", timeout, graph.LogPath)
-		}
-		if graph.Cmd != nil && graph.Cmd.ProcessState != nil && graph.Cmd.ProcessState.Exited() {
-			return fmt.Errorf("graph backend exited before becoming ready; see %s", graph.LogPath)
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
 }
 
 // StopManagedGraph shuts a managed graph backend down within timeout, using the
@@ -331,13 +157,17 @@ func ManagedGraphFromRecord(record eshulocal.OwnerRecord) *ManagedGraph {
 }
 
 func graphEnvOverrides(graph *ManagedGraph) map[string]string {
-	if graph == nil || graph.Backend != querycontract.GraphBackendNornicDB {
+	if graph == nil || graph.Backend != querycontract.GraphBackendNeo4j || graph.BoltPort <= 0 {
 		return nil
 	}
-	boltURI := fmt.Sprintf("bolt://%s:%d", graph.Address, graph.BoltPort)
+	address := strings.TrimSpace(graph.Address)
+	if address == "" {
+		address = localGraphBindAddress
+	}
+	boltURI := fmt.Sprintf("bolt://%s:%d", address, graph.BoltPort)
 	username := graph.Username
 	if username == "" {
-		username = localNornicDBAdminUsername
+		username = localGraphDefaultUsername
 	}
 	// Keep the ESHU-prefixed variables as canonical and NEO4J_* as legacy
 	// compatibility for code paths that have not yet moved to ESHU_* names.
@@ -416,7 +246,7 @@ func graphHealthyFromOwnerRecord(record eshulocal.OwnerRecord) bool {
 	}
 	address := strings.TrimSpace(record.GraphAddress)
 	if address == "" {
-		address = localNornicDBBindAddress
+		address = localGraphBindAddress
 	}
 	if record.GraphBoltPort <= 0 || record.GraphHTTPPort <= 0 {
 		return false

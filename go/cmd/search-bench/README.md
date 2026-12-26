@@ -58,9 +58,7 @@ This command measures what is **actually runnable** against a real corpus:
 - the Postgres content-search baseline (`source_cache ILIKE` scoped to the repo),
 - the in-process `searchhybrid` BM25 lane.
 
-It does **not** measure the NornicDB search-lane arm: the canonical NornicDB runs
-search-disabled per design 430, and no search-enabled curated NornicDB deployment
-exists yet. It reports recall/precision only when the operator supplies a
+It reports recall/precision only when the operator supplies a
 validated labeled query suite. The command never fabricates an unmeasured
 backend or expected handle set; absent arms and absent suites are stated, not
 invented.
@@ -74,7 +72,6 @@ no graph backend and writes nothing.
 
 ## Related docs
 
-- `docs/internal/design/430-nornicdb-graph-search-split.md`
 - `docs/internal/gates/search-benchmark-evidence.md`
 - `docs/internal/gates/searchbench-evidence/` (query suites and proof-record JSON)
 - `docs/internal/evidence/searchbench-evidence/` (recorded-run write-ups)

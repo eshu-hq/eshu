@@ -79,14 +79,14 @@ func TestBuildSessionOwnerEnv(t *testing.T) {
 	})
 
 	t.Run("preserves explicit ESHU_GRAPH_BACKEND when already set", func(t *testing.T) {
-		env := buildSessionOwnerEnv([]string{"ESHU_GRAPH_BACKEND=nornicdb"}, layout, querycontract.ProfileLocalAuthoritative)
-		if got := lastEnvValue(env, "ESHU_GRAPH_BACKEND"); got != "nornicdb" {
-			t.Fatalf("ESHU_GRAPH_BACKEND = %q, want nornicdb", got)
+		env := buildSessionOwnerEnv([]string{"ESHU_GRAPH_BACKEND=custom"}, layout, querycontract.ProfileLocalAuthoritative)
+		if got := lastEnvValue(env, "ESHU_GRAPH_BACKEND"); got != "custom" {
+			t.Fatalf("ESHU_GRAPH_BACKEND = %q, want custom", got)
 		}
 	})
 
 	t.Run("treats empty trailing ESHU_GRAPH_BACKEND as unset", func(t *testing.T) {
-		env := buildSessionOwnerEnv([]string{"ESHU_GRAPH_BACKEND=nornicdb", "ESHU_GRAPH_BACKEND=   "}, layout, querycontract.ProfileLocalAuthoritative)
+		env := buildSessionOwnerEnv([]string{"ESHU_GRAPH_BACKEND=custom", "ESHU_GRAPH_BACKEND=   "}, layout, querycontract.ProfileLocalAuthoritative)
 		if got := lastEnvValue(env, "ESHU_GRAPH_BACKEND"); got != "neo4j" {
 			t.Fatalf("ESHU_GRAPH_BACKEND = %q, want neo4j", got)
 		}
@@ -425,16 +425,16 @@ func TestRunSessionStopsStartedOwnerOnValidationAndStartupFailures(t *testing.T)
 		wantAPIStopped bool
 	}{
 		{
-			name: "started owner uses nornicdb instead of neo4j",
+			name: "started owner uses unsupported backend instead of neo4j",
 			record: eshulocal.OwnerRecord{
 				PID:                9001,
 				WorkspaceID:        "ws-1",
 				PostgresPort:       15441,
 				PostgresSocketPath: "/tmp/.s.PGSQL.15441",
 				Profile:            string(querycontract.ProfileLocalAuthoritative),
-				GraphBackend:       string(querycontract.GraphBackendNornicDB),
+				GraphBackend:       "titan",
 			},
-			wantErrSubstr: "neo4j",
+			wantErrSubstr: "graph backend",
 		},
 		{
 			name: "started owner profile mismatches requested profile",
@@ -572,7 +572,7 @@ func TestRunSessionRejectionsDoNotStopPreExistingOwner(t *testing.T) {
 			wantErrSubstr: "supports only",
 		},
 		{
-			name:     "attached nornicdb owner fails closed without stopping it",
+			name:     "attached unsupported-backend owner fails closed without stopping it",
 			protocol: ProtocolV1,
 			profile:  "local_authoritative",
 			record: eshulocal.OwnerRecord{
@@ -581,11 +581,11 @@ func TestRunSessionRejectionsDoNotStopPreExistingOwner(t *testing.T) {
 				PostgresPort:       15442,
 				PostgresSocketPath: "/tmp/.s.PGSQL.15442",
 				Profile:            string(querycontract.ProfileLocalAuthoritative),
-				GraphBackend:       string(querycontract.GraphBackendNornicDB),
+				GraphBackend:       "titan",
 			},
 			socketHealthy: true,
 			graphHealthy:  true,
-			wantErrSubstr: "neo4j",
+			wantErrSubstr: "graph backend",
 		},
 		{
 			name:     "attached lightweight owner mismatches local_authoritative",
@@ -743,11 +743,11 @@ func TestRunBootstrapIndexHandsOffChildEnvAndForwardsArgs(t *testing.T) {
 		PostgresPort:       15443,
 		PostgresSocketPath: "/tmp/.s.PGSQL.15443",
 		Profile:            string(querycontract.ProfileLocalAuthoritative),
-		GraphBackend:       string(querycontract.GraphBackendNornicDB),
+		GraphBackend:       string(querycontract.GraphBackendNeo4j),
 		GraphAddress:       "127.0.0.1",
 		GraphBoltPort:      17687,
 		GraphHTTPPort:      17474,
-		GraphUsername:      "admin",
+		GraphUsername:      "neo4j",
 		GraphPassword:      "internal-only-secret",
 	}
 

@@ -24,7 +24,7 @@ func TestRenderLocalHostProgressSnapshotIncludesKnownWorkTableAndQueue(t *testin
 		"/workspace/repo",
 		RuntimeConfig{
 			Profile:      querycontract.ProfileLocalAuthoritative,
-			GraphBackend: querycontract.GraphBackendNornicDB,
+			GraphBackend: querycontract.GraphBackendNeo4j,
 		},
 		statuspkg.Report{
 			AsOf: time.Date(2026, time.April, 23, 21, 15, 0, 0, time.UTC),
@@ -63,7 +63,7 @@ func TestRenderLocalHostProgressSnapshotIncludesKnownWorkTableAndQueue(t *testin
 
 	for _, want := range []string{
 		"Local progress 2026-04-23T21:15:00Z",
-		"Owner: running | profile=local_authoritative | backend=nornicdb | workspace=/workspace/repo",
+		"Owner: running | profile=local_authoritative | backend=neo4j | workspace=/workspace/repo",
 		"Health: progressing",
 		"Stage      State       Progress        Done   Active  Waiting  Failed  Unit",
 		"Collector  attention   [######------]  4/7    0       2        1       generations",
@@ -87,7 +87,7 @@ func TestRenderLocalHostProgressSnapshotShowsIdleWhenNoKnownWork(t *testing.T) {
 		"/workspace/repo",
 		RuntimeConfig{
 			Profile:      querycontract.ProfileLocalAuthoritative,
-			GraphBackend: querycontract.GraphBackendNornicDB,
+			GraphBackend: querycontract.GraphBackendNeo4j,
 		},
 		statuspkg.Report{
 			AsOf: time.Date(2026, time.April, 23, 21, 15, 0, 0, time.UTC),
@@ -118,7 +118,7 @@ func TestRenderLocalHostProgressSnapshotShowsSharedProjectionBacklog(t *testing.
 		"/workspace/repo",
 		RuntimeConfig{
 			Profile:      querycontract.ProfileLocalAuthoritative,
-			GraphBackend: querycontract.GraphBackendNornicDB,
+			GraphBackend: querycontract.GraphBackendNeo4j,
 		},
 		statuspkg.Report{
 			AsOf:   time.Date(2026, time.May, 9, 12, 23, 53, 0, time.UTC),
@@ -160,7 +160,7 @@ func TestLocalHostProgressFingerprintIgnoresAsOfAndBucketsAge(t *testing.T) {
 
 	runtimeConfig := RuntimeConfig{
 		Profile:      querycontract.ProfileLocalAuthoritative,
-		GraphBackend: querycontract.GraphBackendNornicDB,
+		GraphBackend: querycontract.GraphBackendNeo4j,
 	}
 	base := statuspkg.Report{
 		AsOf: time.Date(2026, time.April, 23, 21, 15, 0, 0, time.UTC),
@@ -315,7 +315,7 @@ func TestRunOwnedLocalHostWithLayoutWatchStartsAndStopsProgressReporter(t *testi
 	}
 	localHostStartManagedGraph = func(ctx context.Context, layout eshulocal.Layout, runtimeConfig RuntimeConfig) (*ManagedGraph, error) {
 		return &ManagedGraph{
-			Backend:  querycontract.GraphBackendNornicDB,
+			Backend:  querycontract.GraphBackendNeo4j,
 			Address:  "127.0.0.1",
 			BoltPort: 17687,
 			HTTPPort: 17474,

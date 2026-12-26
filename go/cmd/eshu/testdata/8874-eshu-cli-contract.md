@@ -11,9 +11,8 @@ population in `eshu-hq/eshu-cli` (Tier-1 `#23`, Tier-2 repoint `#25`, Tier-3
 proof against QA `eshu:sha-0772ee6913`), and Wave 2A in-tree removal
 (`#9671`). This record pins the versioned contract `eshu-hq/eshu-cli`
 publishes alongside the retained core utility surface in `go/cmd/eshu`:
-core<->CLI version pairs, credential handling, demo asset distribution, the
-local-host entrypoint boundary, and the install filesystem and fail-closed
-source policy seam.
+core<->CLI version pairs, credential handling, demo asset distribution, and the
+local-host entrypoint boundary.
 
 Destination state: `eshu-hq/eshu-cli` is populated and cut over (superseding
 the pre-population README-only note from `#11314`). The superseded EXTRACT and
@@ -34,7 +33,6 @@ commands stay in `eshu`).
 - core-only repair (`admin`),
 - local extension-host and `#8909` grant-gated conformance (`component`),
 - local supervisor lifecycle (`graph`, `watch`, `w`, hidden `local-host`),
-- local backend install seam and fail-closed policy (`install nornicdb` / `go/internal/cli/graphinstall`),
 - core bootstrap-index and runtime delegates (`index`, `api start`, `mcp start`, `serve start`),
 - standard Cobra plumbing (`version`, `help`, `completion`).
 
@@ -136,31 +134,6 @@ signal handling only, with the supervisor and protocol logic in
 
 `graph`, `watch`, and `w` remain RETAIN in core alongside `local-host`.
 
-## Install filesystem and source contract
-
-`install nornicdb` and `go/internal/cli/graphinstall` stay pinned in core
-alongside `graph upgrade` so the managed-home filesystem seam and fail-closed
-source policy remain directly tested in-tree while `eshu-cli` mirrors the same
-contract. `graph upgrade` accepts the same `--from`/`--sha256` source flags and
-stays in core under the census RETAIN `graph` row (sidecar lifecycle). The
-managed home resolves from `ESHU_HOME` when set (leading `~` expanded per
-`doc.go`/`layout.go`), otherwise per platform; it is not `~/.eshu` on any of
-them. The installed binary name is `nornicdb-headless`, installed at
-`<home>/bin/nornicdb-headless`, and the install manifest is
-`<home>/graph-backends/nornicdb/manifest.json`. Headless stays the default
-laptop artifact; full binaries install only through an explicit `--from`
-source. The version probe is `<binary> version` parsing `NornicDB <version>`:
-`graphinstall` never executes a binary itself, so callers supply their own
-`VersionReader` (wired here to `ReadGraphVersion` in `localsupervisor`; a nil
-reader is rejected before any work). Remote `http`/`https` sources require
-`--sha256` with the independently verified artifact checksum:
-`remote nornicdb sources require --sha256`. `--full` with `--from` is rejected:
-`--full is reserved for future no-argument release installs`. The cobra flags
-and exit-code mapping stay in `go/cmd/eshu` (`package main`,
-`runInstallNornicDB`) while verification and install live in
-`go/internal/cli/graphinstall`. The supported CLI<->core-host pair lives in the
-#8871 matrix.
-
 ## Cutover verification
 
 `go/cmd/eshu/cli_extraction_contract_test.go` and
@@ -168,9 +141,7 @@ and exit-code mapping stay in `go/cmd/eshu` (`package main`,
 tree: record anchors, envelope MIME and exit table, live Bearer [REDACTED] and
 Accept headers, the hidden `local-host` boundary with its `watch`, `mcp-stdio`,
 and `local-host/v1` (`handshake`, `session`, `bootstrap-index`) subcommands,
-the install filesystem seam with its fail-closed source policy and
-version-reader boundary, non-empty version reporting, and the post-removal
-survivor surface (failing closed if any retired EXTRACT/STUB user command is
-re-added to `go/cmd/eshu`).
+non-empty version reporting, and the post-removal survivor surface (failing
+closed if any retired EXTRACT/STUB user command is re-added to `go/cmd/eshu`).
 
 NOT_CHECKED: vulnerability-response ownership inside `eshu-hq/eshu-cli`.

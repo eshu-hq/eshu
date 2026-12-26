@@ -35,7 +35,7 @@ func TestMCPStartProfileOverridesContract(t *testing.T) {
 		}
 	})
 
-	t.Run("authoritative pins the profile and the nornicdb backend", func(t *testing.T) {
+	t.Run("authoritative pins the profile and the neo4j backend", func(t *testing.T) {
 		got, err := mcpStartProfileOverrides("local_authoritative")
 		if err != nil {
 			t.Fatalf("mcpStartProfileOverrides() error = %v, want nil", err)
@@ -43,8 +43,8 @@ func TestMCPStartProfileOverridesContract(t *testing.T) {
 		if got["ESHU_QUERY_PROFILE"] != "local_authoritative" {
 			t.Fatalf("ESHU_QUERY_PROFILE = %q, want local_authoritative", got["ESHU_QUERY_PROFILE"])
 		}
-		if got["ESHU_GRAPH_BACKEND"] != "nornicdb" {
-			t.Fatalf("ESHU_GRAPH_BACKEND = %q, want nornicdb", got["ESHU_GRAPH_BACKEND"])
+		if got["ESHU_GRAPH_BACKEND"] != "neo4j" {
+			t.Fatalf("ESHU_GRAPH_BACKEND = %q, want neo4j", got["ESHU_GRAPH_BACKEND"])
 		}
 	})
 

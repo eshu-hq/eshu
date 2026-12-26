@@ -44,7 +44,7 @@ func TestValidateEnvCleanSucceeds(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
 	env := map[string]string{
-		"ESHU_GRAPH_BACKEND": "nornicdb",
+		"ESHU_GRAPH_BACKEND": "neo4j",
 		"ESHU_API_ADDR":      ":8080",
 	}
 

@@ -146,9 +146,7 @@ func printReport(
 	fmt.Printf("%-26s %12s %12s %12s %10s\n", "backend (keyword)", "p50", "p95", "max", "hits")
 	printLatency("postgres_content_search", postgres)
 	printLatency("in_process_hybrid_bm25", hybrid)
-	fmt.Printf("\nNote: NornicDB search-lane arm not measured (canonical NornicDB runs\n")
-	fmt.Printf("search-disabled per design 430; no search-enabled curated deployment exists).\n")
-	fmt.Printf("Recall/precision require a labeled query suite; this run measures latency,\n")
+	fmt.Printf("\nRecall/precision require a labeled query suite; this run measures latency,\n")
 	fmt.Printf("index build cost, and curated corpus shape over real data.\n")
 }
 

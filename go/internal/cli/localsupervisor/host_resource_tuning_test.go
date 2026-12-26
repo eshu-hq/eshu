@@ -10,7 +10,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
 )
 
-func TestLocalHostIngesterOverridesTuneAuthoritativeNornicDBToHostCPU(t *testing.T) {
+func TestLocalHostIngesterOverridesTuneAuthoritativeNeo4jToHostCPU(t *testing.T) {
 	originalNumCPU := localHostNumCPU
 	t.Cleanup(func() {
 		localHostNumCPU = originalNumCPU
@@ -20,7 +20,7 @@ func TestLocalHostIngesterOverridesTuneAuthoritativeNornicDBToHostCPU(t *testing
 	got := localHostIngesterOverrides(
 		eshulocal.Layout{WorkspaceRoot: "/workspace/repo", CacheDir: "/workspace/cache"},
 		ModeWatch,
-		RuntimeConfig{Profile: querycontract.ProfileLocalAuthoritative, GraphBackend: querycontract.GraphBackendNornicDB},
+		RuntimeConfig{Profile: querycontract.ProfileLocalAuthoritative, GraphBackend: querycontract.GraphBackendNeo4j},
 		func(string) string { return "" },
 	)
 
@@ -35,7 +35,7 @@ func TestLocalHostIngesterOverridesTuneAuthoritativeNornicDBToHostCPU(t *testing
 	}
 }
 
-func TestLocalHostReducerOverridesTuneAuthoritativeNornicDBToHostCPU(t *testing.T) {
+func TestLocalHostReducerOverridesTuneAuthoritativeNeo4jToHostCPU(t *testing.T) {
 	originalNumCPU := localHostNumCPU
 	t.Cleanup(func() {
 		localHostNumCPU = originalNumCPU
@@ -44,7 +44,7 @@ func TestLocalHostReducerOverridesTuneAuthoritativeNornicDBToHostCPU(t *testing.
 
 	got := localHostReducerOverrides(
 		2,
-		RuntimeConfig{Profile: querycontract.ProfileLocalAuthoritative, GraphBackend: querycontract.GraphBackendNornicDB},
+		RuntimeConfig{Profile: querycontract.ProfileLocalAuthoritative, GraphBackend: querycontract.GraphBackendNeo4j},
 		func(string) string { return "" },
 	)
 
@@ -78,7 +78,7 @@ func TestLocalHostResourceOverridesPreserveExplicitEnvironment(t *testing.T) {
 		}
 	}
 
-	runtimeConfig := RuntimeConfig{Profile: querycontract.ProfileLocalAuthoritative, GraphBackend: querycontract.GraphBackendNornicDB}
+	runtimeConfig := RuntimeConfig{Profile: querycontract.ProfileLocalAuthoritative, GraphBackend: querycontract.GraphBackendNeo4j}
 	ingester := localHostIngesterOverrides(
 		eshulocal.Layout{WorkspaceRoot: "/workspace/repo", CacheDir: "/workspace/cache"},
 		ModeWatch,
