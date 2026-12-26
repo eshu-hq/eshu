@@ -12,21 +12,20 @@ check_telemetry_coverage_trigger_parity() {
 		sed -n '/^  - id: telemetry-coverage$/,/^  - id:/p' "${registry}"
 	)"
 	require "telemetry coverage verifier step" \
-		"scripts/verify-telemetry-coverage.sh" \
+		"go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root .." \
 		"${static_contract_workflow}"
 
 	for telemetry_trigger in \
 		'docs/internal/observability/telemetry-coverage.md' \
-		'scripts/*verify-telemetry-coverage*.sh' \
-		'scripts/lib/test-verify-telemetry-coverage-*'; do
+		'go/internal/devcmd/ci-gates/**'; do
 		require_path_line "${telemetry_coverage_gate}" "${telemetry_trigger}" \
 			"telemetry-coverage registry triggers omit ${telemetry_trigger}"
 	done
 
 	for telemetry_input in \
 		'docs/internal/observability/telemetry-coverage.md' \
-		'scripts/verify-telemetry-coverage.sh' \
-		'scripts/test-verify-telemetry-coverage.sh'; do
+		'go/internal/devcmd/ci-gates/telemetrycov/run.go' \
+		'go/internal/devcmd/ci-gates/telemetrycov/telemetrycov_test.go'; do
 		telemetry_selection="$(
 			printf '%s\n' "${telemetry_input}" |
 				(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \

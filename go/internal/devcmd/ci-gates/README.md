@@ -86,32 +86,18 @@ rows fail before any command runs. The resolved core order must begin with
 `go-fmt`, then `go-lint`; an unsafe order also fails before dispatch. The
 documentation-only fast lane omits this mode and retains its explicit skip report.
 
-For a `command` shape of `bash scripts/verify-*.sh`, the inner `bash` token
-resolves via PATH, and on macOS that finds the system `/bin/bash` (3.2.57)
-ahead of any Homebrew install. Bash 3.2 lacks bash 4.0+ features
-(`declare -A`) that some `verify-*.sh` gates use, which used to false-fail a
-blocking gate like `docs-catalog-metadata` on a developer's Mac even though
-the script passes under bash >= 4.4 and CI's Linux `bash` is already >= 4.x
-([#5050](https://github.com/eshu-hq/eshu/issues/5050)). `run` now resolves a
-qualifying bash (PATH, then `/opt/homebrew/bin/bash`, then
-`/usr/local/bin/bash`) and prepends its directory to the subprocess PATH, so
-the common case passes outright; each such script also carries its own
-bash >= 4.4 precondition guard as defense-in-depth.
+For `bash scripts/verify-*.sh` commands, `run` resolves a bash >= 4.4 binary
+(PATH, `/opt/homebrew/bin/bash`, `/usr/local/bin/bash`) and prepends its
+directory to the subprocess `PATH` so macOS system bash 3.2 does not
+false-fail scripts using `declare -A` ([#5050](https://github.com/eshu-hq/eshu/issues/5050));
+each such script also keeps its own bash >= 4.4 guard.
 
-`run` also strips `GOROOT` from every gate subprocess's environment.
-`scripts/dev/run-selected-gates.sh` launches this binary via `go -C go run`,
-and when `go/go.mod` requests a newer Go than the host toolchain, the
-`GOTOOLCHAIN=auto` switch exports the downloaded toolchain's `GOROOT` to the
-runner process. Handed on to gates, that `GOROOT` makes any gate running `go`
-in a module the host toolchain already satisfies (`sdk/go/collector`,
-`examples/collector-extensions/scorecard`) pair the host `go` driver with the
-switched toolchain's tools — every package then fails with
-`compile: version "go1.X" does not match go tool version "go1.Y"`. With
-`GOROOT` cleared, each gate's `go` command derives its root from its own
-binary and re-switches per its own `go.mod`, so both module families stay
-self-consistent. This is the runner-wide form of the per-`go install`
-isolation `scripts/dev/precommit-go.sh` got in
-[#6113](https://github.com/eshu-hq/eshu/pull/6113).
+`run` also strips `GOROOT` from every gate subprocess's environment. When
+`GOTOOLCHAIN=auto` switches toolchains for `go/go.mod`, forwarding its
+`GOROOT` makes child `go` commands in other modules pair the host driver with
+switched tools (`compile: version ... does not match`). Clearing `GOROOT` lets
+each subprocess derive its own root, matching `scripts/dev/precommit-go.sh`
+([#6113](https://github.com/eshu-hq/eshu/pull/6113)).
 
 ### audit-scripts
 
@@ -271,80 +257,36 @@ reads the newest check runs. Anything the attribution cannot decide fails
 closed on the reported row. Confirmed failure lines name the workflow run id
 that was judged, so the log says which event's verdict a failure came from.
 
-Five shapes qualify, and they cost different things to recognise:
+Five shapes qualify as no-verdict infrastructure states:
 
-- **Cancelled**, detected from either `state=CANCELLED` or `bucket=cancel`,
-  because the runner's `gh` version is not pinned and older releases folded
-  cancellations into the `fail` bucket.
-- **Stale**, detected from `state=STALE` -- a conclusion only GitHub sets, on a
-  check run it orphaned. gh reports it in the `pending` bucket, so the
-  aggregate has to test for it *before* the pending bucket; otherwise it waits
-  out the full timeout on a check that will never complete and publishes
-  nothing, stranding the status on `pending` with no red check to act on.
-- **Skipped because the run that owned the job was cancelled.** This one is
-  ambiguous and is the only case that costs an API call: GitHub reports the
-  same `SKIPPED` conclusion whether a `needs:` dependency was cancelled or the
-  job's own `if:` excluded it. The aggregate reads the owning workflow run's
-  conclusion (`actions: read`, already granted) and treats the skip as a
-  cancellation artifact only when that run was cancelled. A run that exists but
-  has **not concluded** is neither: that is the window the `gh run rerun`
-  repair passes through, where the replacement run is executing but its check
-  runs have not yet replaced the cancelled run's in the rollup. Calling it
-  "cancelled" would publish `error` against a run that may still pass, and
-  calling it "not cancelled" would publish "A required gate failed" against a
-  run that has not failed, so the aggregate keeps waiting instead. That wait
-  terminates: the replacement run's own completion re-triggers the aggregate
-  with a rollup it can decide. A workflow with no run on this head at all is
-  unknown, not in flight, and keeps failing closed.
-- **Missing entirely because the run was cancelled before the job existed.**
-  Cancel a run early enough and GitHub never creates the job's check run, so
-  `gh pr checks` reports nothing for it and the gate matches no row at all.
-  Waiting cannot terminate -- nothing will ever create that check -- so before
-  this the aggregate timed out, exited 11, published nothing, and left the
-  status on `pending` with no red to act on. It is resolved from the same
-  owning-run conclusion the skipped shape uses. **A check missing for any
-  other reason keeps the aggregate waiting**, never resolves: a run that
-  finished without producing the job is a real disagreement between the
-  registry and the workflow, a workflow with no run on this head is unknown,
-  and a failed lookup is both. Only a `cancelled` owning run turns a missing
-  check into a verdict.
-- **Failed inside a run that concluded `cancelled`.** An `if: always()`
-  downstream job -- the golden-corpus `differential`, whose `needs:` capture
-  jobs were cancelled -- still runs, finds nothing staged, and records
-  FAILURE on a cancelled run. That row is cancelled infrastructure, not a gate
-  result, and joins the `error` arm with the shapes above. A FAILURE under any
-  other run conclusion, or under an unreadable one, keeps failing closed.
+- **Cancelled**: `state=CANCELLED` or `bucket=cancel` (older `gh` releases fold
+  cancellations into `fail`).
+- **Stale**: `state=STALE` (GitHub-orphaned check run). Tested *before* the
+  `pending` bucket so the aggregate does not wait out the timeout on a terminal
+  check.
+- **Skipped by a cancelled run**: when a selected check is `SKIPPED`, the
+  aggregate reads the owning workflow run's conclusion (`actions: read`). A
+  `cancelled` run classifies the skip as a cancellation artifact; an in-flight
+  run keeps waiting (covering `gh run rerun` replacement windows); any other
+  conclusion or missing run fails closed.
+- **Missing because the owning run was cancelled before the job existed**:
+  resolved from the same owning-run conclusion once no selected check is still
+  running (`STALE` is terminal and excluded). Only a `cancelled` owning run
+  resolves a missing check; any other cause keeps waiting or fails closed.
+- **Failed inside a cancelled run**: e.g., an `if: always()` downstream job
+  whose cancelled `needs:` left nothing staged. Only a `cancelled` owning run
+  moves this row to the `error` arm; any other or unreadable conclusion fails
+  closed.
 
-  Its lookup is deferred while any selected check is genuinely still running,
-  which keeps it off the common path: early in a head's life most selected
-  gates have no row yet, and asking then would put the call on nearly every
-  poll of nearly every aggregate. Deferring is free -- the aggregate waits
-  either way until those checks finish -- and cannot strand the head, because
-  the next poll after they finish asks. `STALE` is excluded from "still
-  running" for this purpose, since it arrives in gh's `pending` bucket while
-  being entirely terminal.
+**A gate skipped for its own reasons still publishes `failure`.** Lookups run
+for `SKIPPED`, `MISSING` (with nothing still running), or `FAILED` rows and
+fail closed on lookup errors. `NEUTRAL` fails closed unconditionally.
 
-**A gate skipped for its own reasons still publishes `failure`.** The registry
-selected it for these paths, so a skip the workflow chose is a real
-disagreement about whether the gate should have run. The lookup is made when a
-selected check is `SKIPPED`, `MISSING` with nothing still running, or `FAILED`
--- a failure verdict needs its owning run's conclusion before it can be told
-apart from a superseded run's -- and if it fails the gate stays a failure; it
-degrades to the older behaviour, never to a pass. `NEUTRAL` shares gh's
-`skipping` bucket but is a conclusion a job reached, so it fails closed
-unconditionally.
-
-A cancellation alongside a still-running gate keeps waiting, so a gate
-that goes genuinely red still publishes `failure`. Renames select against both
-the old and new path, so moving a file out of a gated tree cannot bypass its
-verifier. It verifies the head again before returning success. Pending reads
-back off from 30 seconds to five minutes. Per-head workflow concurrency keeps
-one aggregate running and retains only the latest pending run. The retained run
-starts after the active poller, posts pending before setup, and recomputes the
-current check set. This avoids a high steady-state API polling rate. The
-polling component can add up to five minutes before observing a newly completed
-check; Actions scheduling, runner allocation, and serialized pending-run
-startup can add further delay.
+A cancellation alongside a still-running gate keeps waiting so genuine reds
+still publish `failure`. Renames select against both old and new paths, and the
+head is re-verified before returning success. Pending reads back off from 30s
+to 5m; per-head concurrency keeps one aggregate running and retains only the
+latest pending run.
 
 The exit code is the contract with the `case "${AGGREGATE_CODE}"` arms in
 `.github/workflows/required-gates.yml`, and only `10` may publish `failure`:
@@ -401,7 +343,7 @@ selects only; it does not run or await jobs.
 ci-gates contexts --registry specs/ci-gates.v1.yaml [--json] [--ruleset-only]
 ```
 
-Prints the required-status manifest. JSON adds each context's pinned GitHub App integration ID and `ruleset_required`; `--ruleset-only` drops entries with `ruleset_required: false`, as the live-rules verifier and `scripts/dev/pre-enqueue-check.sh` do.
+Prints the required-status manifest. JSON adds each context's pinned GitHub App integration ID and `ruleset_required`; `--ruleset-only` drops entries with `ruleset_required: false`, as the live-rules verifier and `ci-gates pre-enqueue-check` do.
 `await`, `reuse` and `pr-plan` keep the full list on purpose (#9094): they judge a previous head, and the aggregate's status description is the proof they transfer (`transferProofContexts`).
 
 ### validate
@@ -470,6 +412,16 @@ ci-gates compare --left specs/ci-gates.v1.yaml --right /tmp/ci-gates-flat.yaml
 ```
 
 `fragments` prints the ordered paths accepted by the production loader, one per line, and prints nothing for a validated flat registry. `compare` loads both registries and verifies every gate, required check, hygiene hook, and non-gate workflow regardless of flat vs. fragment layout.
+
+### telemetry-coverage
+
+Runs the X2 telemetry-coverage static-analysis gate; see
+[`telemetrycov/README.md`](telemetrycov/README.md) for flags, env vars, and checks.
+
+### pre-enqueue-check
+
+Runs the read-only, fail-closed eight-arm pre-merge check; see
+[`preenqueue/README.md`](preenqueue/README.md) for flags, env vars, and exit codes.
 
 ## Thin shell wrappers
 

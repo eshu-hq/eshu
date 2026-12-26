@@ -303,7 +303,7 @@ repos:
         require_serial: true
         stages: [pre-push]
 
-      # Telemetry-coverage gate (verify-telemetry-coverage.yml): a new metric or
+      # Telemetry-coverage gate (static-contract-gates.yml): a new metric or
       # pipeline stage must be reflected in the X1 coverage doc, and the doc must
       # not drift from instruments.go. Diffs the branch against origin/main, so it
       # runs at push time.

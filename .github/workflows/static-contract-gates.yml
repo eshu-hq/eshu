@@ -118,7 +118,7 @@ jobs:
         run: cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..
 
       - name: Verify telemetry coverage
-        run: scripts/verify-telemetry-coverage.sh
+        run: cd go && go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ..
 
       - name: Verify operator dashboard parity
         run: |

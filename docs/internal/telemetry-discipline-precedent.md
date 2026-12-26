@@ -3,7 +3,7 @@
 This precedent ties the recurring **telemetry inventory drift** class to its
 prevention. It is the maintainer and contributor guide that explains why
 `docs/internal/observability/telemetry-coverage.md` (X1) and
-`scripts/verify-telemetry-coverage.sh` (X2) exist, and how Epic X wires them
+`ci-gates telemetry-coverage` (`go/internal/devcmd/ci-gates/telemetrycov/`, X2) exist, and how Epic X wires them
 into CI (X3) and the operator dashboard (X4). Read this when adding a new
 metric, when touching `go/internal/telemetry/instruments.go`, or when
 investigating a 3 AM incident where an operator expected a signal and the
@@ -42,7 +42,7 @@ below replaces the human with a CI gate.
 | Stage | Artifact | Role |
 | --- | --- | --- |
 | X1 | `docs/internal/observability/telemetry-coverage.md` ([#3689](https://github.com/eshu-hq/eshu/issues/3689), [PR #3715](https://github.com/eshu-hq/eshu/pull/3715)) | The single source of truth that maps every reducer / projector / collector / parser stage to a metric, span, log key, or `No-Observability-Change:` marker. |
-| X2 | `scripts/verify-telemetry-coverage.sh` + test mirror ([#3690](https://github.com/eshu-hq/eshu/issues/3690), [PR #3718](https://github.com/eshu-hq/eshu/pull/3718)) | Static-analysis verifier that diffs the X1 doc against `go/internal/telemetry/instruments.go` and against new files added since the base ref. Fails on any drift in either direction. |
+| X2 | `go/internal/devcmd/ci-gates/telemetrycov/` + Go test suite ([#3690](https://github.com/eshu-hq/eshu/issues/3690), [PR #3718](https://github.com/eshu-hq/eshu/pull/3718), [#13375](https://github.com/eshu-hq/eshu/issues/13375)) | Static-analysis verifier that diffs the X1 doc against `go/internal/telemetry/instruments.go` and against new files added since the base ref. Fails on any drift in either direction. |
 | X3 | the "Verify telemetry coverage gate" matrix entry in `.github/workflows/static-contract-gates.yml` ([#3691](https://github.com/eshu-hq/eshu/issues/3691), [PR #3720](https://github.com/eshu-hq/eshu/pull/3720)) | The CI gate that runs X2 on every pull request and push to `main`. Originally shipped as its own verify-telemetry-coverage.yml workflow; folded into the shared matrix by the #4218 consolidation. |
 | X4 | `docs/dashboards/eshu-operator-overview.json` + generator ([#3692](https://github.com/eshu-hq/eshu/issues/3692), [PR #3722](https://github.com/eshu-hq/eshu/pull/3722)) | The operator-visible artifact. The headline single-stat row surfaces `eshu_dp_active_generations{age_bucket="stuck"}` and `eshu_dp_generation_liveness_failures_total` as the 3 AM alarm signal. |
 
@@ -103,8 +103,8 @@ Use this runbook when adding a new `eshu_dp_*` metric or a new pipeline stage.
 6. **Run the verifier locally.**
 
    ```bash
-   bash scripts/test-verify-telemetry-coverage.sh
-   ESHU_TELEMETRY_COVERAGE_BASE=origin/main bash scripts/verify-telemetry-coverage.sh
+   cd go && go test ./internal/devcmd/ci-gates/telemetrycov/... -count=1
+   cd go && ESHU_TELEMETRY_COVERAGE_BASE=origin/main go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ..
    ```
 
 7. **Watch the CI gate.** PR pushes trigger the "Verify telemetry coverage
@@ -139,8 +139,8 @@ minutes.
    `file:line` dispatcher are still accurate. The X2 verifier does not
    catch every drift (see Limitations below); the human audit is part of
    the discipline.
-2. **Run the verifier.** `bash scripts/test-verify-telemetry-coverage.sh`
-   runs the test mirror (39 cases) and `scripts/verify-telemetry-coverage.sh`
+2. **Run the verifier.** `cd go && go test ./internal/devcmd/ci-gates/telemetrycov/... -count=1`
+   runs the unit/integration suite and `cd go && go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ..`
    (with `ESHU_TELEMETRY_COVERAGE_BASE=origin/main`) runs the gate. Both pass
    on `main`; the X2 PR proved it.
 3. **Check CI.** Open any merged PR from Epic X. The

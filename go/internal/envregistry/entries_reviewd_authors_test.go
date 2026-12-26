@@ -26,6 +26,9 @@ func TestDefaultRegistryReviewdAuthorsBotOnly(t *testing.T) {
 		t.Fatalf("%s = type %q default %q subsystem %q deprecated %t; want %q %q push-hooks active",
 			name, entry.Type, entry.Default, entry.Subsystem, entry.Deprecated, VarString, wantDefault)
 	}
+	if !strings.Contains(entry.Description, "ci-gates pre-enqueue-check") || strings.Contains(entry.Description, "pre-enqueue-check.sh") {
+		t.Fatalf("%s description = %q; want ci-gates pre-enqueue-check reference without retired pre-enqueue-check.sh", name, entry.Description)
+	}
 	for _, author := range strings.Split(entry.Default, ",") {
 		if !strings.HasSuffix(author, "[bot]") {
 			t.Fatalf("%s default author %q is not a bot account", name, author)

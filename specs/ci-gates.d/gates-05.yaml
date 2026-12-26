@@ -10,42 +10,24 @@ gates:
     triggers:
       - "go/internal/**"
       - "go/cmd/**"
+      - "go/internal/devcmd/ci-gates/**"
       - "docs/internal/observability/telemetry-coverage.md"
       - "docs/internal/observability/telemetry-coverage-*.md"
-      - "scripts/*verify-telemetry-coverage*.sh"
-      - "scripts/lib/telemetry-coverage-bucket-check.sh"
-      - "scripts/lib/telemetry-coverage-row-check.sh"
-      - "scripts/lib/telemetry-coverage-required-names.sh"
-      - "scripts/lib/telemetry-coverage-doc-files.sh"
-      - "scripts/lib/test-verify-telemetry-coverage-*"
-      - "scripts/lib/test-merge-ref-fixture.sh"
-      - "scripts/lib/gate-diff-base.sh"
-      - "scripts/lib/gate-fix-hint.sh"
       - ".github/workflows/static-contract-gates.yml"
       - "specs/ci-gates.v1.yaml"
       - "specs/ci-gates.d/**"
     self_test_triggers:
-      - "scripts/*verify-telemetry-coverage*.sh"
-      - "scripts/lib/telemetry-coverage-bucket-check.sh"
-      - "scripts/lib/telemetry-coverage-row-check.sh"
-      - "scripts/lib/telemetry-coverage-required-names.sh"
-      - "scripts/lib/telemetry-coverage-doc-files.sh"
-      - "scripts/lib/test-verify-telemetry-coverage-*"
-      - "scripts/lib/test-merge-ref-fixture.sh"
-      - "scripts/lib/gate-diff-base.sh"
+      - "go/internal/devcmd/ci-gates/**"
     local:
-      command: "bash scripts/verify-telemetry-coverage.sh"
+      command: "cd go && go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root .."
       pre_push: deferred
       pre_push_reason: "Measured across 56 local pre-push runs (p50 117s, 6,689s total): still runs via the go-telemetry-coverage pre-push hook, make pre-pr, and blocks merge via static-contract-gates.yml."
-      test_command: "bash scripts/test-verify-telemetry-coverage.sh"
+      test_command: "cd go && go test ./internal/devcmd/ci-gates/telemetrycov/... -count=1"
     ci:
       workflow: static-contract-gates.yml
       job: "Product Contract Gates"
-    # #6615 review: verify-telemetry-coverage.sh and its sourced
-    # scripts/lib/telemetry-coverage-{row,bucket}-check.sh statically diff
-    # instruments.go against the doc via rg; no go toolchain invocation
-    # anywhere in the chain (traced two levels).
-    requirements: []
+    requirements:
+      - go
     ci_only_reason: ""
     hook_id: go-telemetry-coverage
 

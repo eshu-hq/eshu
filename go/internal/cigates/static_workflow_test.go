@@ -48,7 +48,7 @@ func TestRepositoryStaticContractWorkflowRunsSerialProductContracts(t *testing.T
 		"scripts/generate-contracttest.sh",
 		"scripts/generate-fact-kind-registry.sh",
 		"go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..",
-		"scripts/verify-telemetry-coverage.sh",
+		"go run ./internal/devcmd/ci-gates telemetry-coverage --repo-root ..",
 		"scripts/generate-operator-dashboard.sh",
 		"scripts/verify-env-registry-doc.sh",
 		"scripts/verify-cassette-author.sh",
