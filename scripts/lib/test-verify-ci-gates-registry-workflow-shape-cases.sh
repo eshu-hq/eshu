@@ -14,7 +14,7 @@ check_ci_gate_workflow_shapes() {
 		fail "static-contract-gates.yml must not use matrix context in jobs.<job_id>.if"
 	fi
 	require "single serial product-contract job" "name: Product Contract Gates" "${static_contract_workflow}"
-	require "restore-only PR cache transport" "actions/cache/restore@v4" "${static_contract_workflow}"
+	require "restore-only PR cache transport" "actions/cache/restore@v6" "${static_contract_workflow}"
 
 	# Build Test exposes separately timed contract, core, race, and docs/Helm
 	# surfaces. A monolithic build job would hide which surface timed out.
