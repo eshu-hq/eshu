@@ -8,7 +8,7 @@ The ingester's git collector, the component package manager, and the component-e
 
 | Variable | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `ESHU_BOOTSTRAP_COMMIT_LANES` | int | `4` | Concurrent commit lanes for bootstrap-index collector drain (clamped to 64 and to Postgres connection pool headroom). |
+| `ESHU_BOOTSTRAP_COMMIT_LANES` | int | `4` | Concurrent commit lanes for bootstrap-index collector drain, clamped to the measured 4-lane plateau and to ESHU_POSTGRES_MAX_OPEN_CONNS headroom after reserving concurrent projector, maintenance, and bulk-load lock connections. |
 | `ESHU_BOOTSTRAP_IS_DEPENDENCY` | bool | `false` | Marks a bootstrap collector source as a dependency package. |
 | `ESHU_BOOTSTRAP_PACKAGE_LANGUAGE` | string | — | Dependency package language when ESHU_BOOTSTRAP_IS_DEPENDENCY is true. |
 | `ESHU_BOOTSTRAP_PACKAGE_NAME` | string | — | Dependency package name when ESHU_BOOTSTRAP_IS_DEPENDENCY is true; becomes repository and workload identity and must not end with a colon. |
@@ -16,7 +16,7 @@ The ingester's git collector, the component package manager, and the component-e
 | `ESHU_DISCOVERY_PRESERVED_PATH_GLOBS` | string | — | Comma-separated path globs preserved during repository discovery, overriding broader ignored ancestors. |
 | `ESHU_FILESYSTEM_DIRECT` | bool | `false` | Treat ESHU_FILESYSTEM_ROOT as a direct source instead of cloning into the repository cache. |
 | `ESHU_FILESYSTEM_ROOT` | string | — | Root directory scanned when ESHU_REPO_SOURCE_MODE=filesystem. |
-| `ESHU_GITHUB_APP_INSTALLATION_ID` | string | — | GitHub App installation ID for git collector authentication (falls back to GITHUB_APP_INSTALLATION_ID). Aliases: `GITHUB_APP_INSTALLATION_ID`. |
+| `ESHU_GITHUB_APP_INSTALLATION_ID` | string | — | GitHub App installation ID for git collector authentication (GITHUB_APP_INSTALLATION_ID takes precedence when both are set). Aliases: `GITHUB_APP_INSTALLATION_ID`. |
 | `ESHU_GITHUB_ORG` | string | — | GitHub organization discovered when ESHU_REPO_SOURCE_MODE=githubOrg. |
 | `ESHU_GITLAB_GROUP` | string | — | GitLab group full path (acme/platform, subgroups included) or numeric ID for the gitlabGroup repository source mode. Required when ESHU_REPO_SOURCE_MODE=gitlabGroup; ignored by every other mode. An empty value fails collector startup in gitlabGroup mode. |
 | `ESHU_GITLAB_HOST` | string | `gitlab.com` | GitLab provider host for gitlab/ repository IDs. Unset keeps gitlab.com. Set it to a self-managed bare hostname (no scheme, port, userinfo, or path) so explicit-mode clone, fetch, SSH, and token-auth URLs use that host; an invalid value fails collector startup. |
@@ -55,7 +55,7 @@ The ingester's git collector, the component package manager, and the component-e
 | `ESHU_WEBHOOK_TRIGGER_CLAIM_LEASE_WINDOW` | duration | `15m` | Stale-claim lease for webhook refresh triggers: a claim older than this without a handoff goes back to queued, or to failed past the attempt cap. Empty or invalid keeps the default. |
 | `ESHU_WEBHOOK_TRIGGER_CLAIM_LIMIT` | int | `100` | Maximum queued Git webhook refresh triggers claimed in one selector pass. |
 | `ESHU_WEBHOOK_TRIGGER_HANDOFF_ENABLED` | bool | `false` | Makes the git ingester claim queued webhook refresh triggers before scheduled selection. A webhook-only ingester (scheduled sync off) syncs only triggered repositories, so it honors a reindex request only for a repository a webhook triggers. 1, true, yes, and on enable it; any other value disables it. |
-| `ESHU_WEBHOOK_TRIGGER_HANDOFF_OWNER` | string | `ingester` | Lease owner identity recorded when claiming queued Git webhook refresh triggers. |
+| `ESHU_WEBHOOK_TRIGGER_HANDOFF_OWNER` | string | `ingester` | Lease owner identity recorded when claiming queued Git webhook refresh triggers (defaults to ingester in cmd/ingester and collector-git in cmd/collector-git). |
 | `ESHU_WEBHOOK_TRIGGER_MAX_CLAIM_ATTEMPTS` | int | `3` | Lifetime claim attempts per webhook refresh trigger before a reap fails it with claim_lease_exhausted. Empty or below 1 keeps the default. |
 | `ESHU_WEBHOOK_TRIGGER_SWEEP_MAX_YIELDS` | int | `8` | How many times one scheduled sweep may stop at a repository boundary for a queued accepted webhook trigger before it must run to completion, so a steady trigger stream cannot starve sweep coverage. The waited time shows in eshu_dp_webhook_trigger_claim_wait_seconds and each yield in eshu_dp_collector_sweep_yields_total. Empty or below 1 keeps the default. |
 | `ESHU_WEBHOOK_TRIGGER_SWEEP_YIELD_CHECK_REPOS` | int | `16` | Repositories a scheduled sweep visits between queued-trigger probes: a trigger arriving mid-sweep is noticed at the first probe past its arrival and claimed at the next collector cycle, after the partial batch drains. Smaller values claim sooner and probe Postgres more often. Empty or below 1 keeps the default. |

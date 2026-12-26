@@ -33,7 +33,7 @@ var ingestionEntries = []Entry{
 	{Name: "ESHU_WATCH_PATH", Type: VarString, Subsystem: "runtime", Description: "Workspace path passed to supervised local child processes by eshu graph start; do not set manually."},
 
 	// collector
-	{Name: "ESHU_BOOTSTRAP_COMMIT_LANES", Type: VarInt, Default: "4", Subsystem: "collector", Description: "Concurrent commit lanes for bootstrap-index collector drain (clamped to 64 and to Postgres connection pool headroom)."},
+	{Name: "ESHU_BOOTSTRAP_COMMIT_LANES", Type: VarInt, Default: "4", Subsystem: "collector", Description: "Concurrent commit lanes for bootstrap-index collector drain, clamped to the measured 4-lane plateau and to ESHU_POSTGRES_MAX_OPEN_CONNS headroom after reserving concurrent projector, maintenance, and bulk-load lock connections."},
 	{Name: "ESHU_BOOTSTRAP_IS_DEPENDENCY", Type: VarBool, Default: "false", Subsystem: "collector", Description: "Marks a bootstrap collector source as a dependency package."},
 	{Name: "ESHU_BOOTSTRAP_PACKAGE_LANGUAGE", Type: VarString, Subsystem: "collector", Description: "Dependency package language when ESHU_BOOTSTRAP_IS_DEPENDENCY is true."},
 	{Name: "ESHU_BOOTSTRAP_PACKAGE_NAME", Type: VarString, Subsystem: "collector", Description: "Dependency package name when ESHU_BOOTSTRAP_IS_DEPENDENCY is true; becomes repository and workload identity and must not end with a colon."},
@@ -41,7 +41,7 @@ var ingestionEntries = []Entry{
 	{Name: "ESHU_DISCOVERY_PRESERVED_PATH_GLOBS", Type: VarString, Subsystem: "collector", Description: "Comma-separated path globs preserved during repository discovery, overriding broader ignored ancestors."},
 	{Name: "ESHU_FILESYSTEM_DIRECT", Type: VarBool, Default: "false", Subsystem: "collector", Description: "Treat ESHU_FILESYSTEM_ROOT as a direct source instead of cloning into the repository cache."},
 	{Name: "ESHU_FILESYSTEM_ROOT", Type: VarString, Subsystem: "collector", Description: "Root directory scanned when ESHU_REPO_SOURCE_MODE=filesystem."},
-	{Name: "ESHU_GITHUB_APP_INSTALLATION_ID", Type: VarString, Subsystem: "collector", Aliases: []string{"GITHUB_APP_INSTALLATION_ID"}, Description: "GitHub App installation ID for git collector authentication (falls back to GITHUB_APP_INSTALLATION_ID)."},
+	{Name: "ESHU_GITHUB_APP_INSTALLATION_ID", Type: VarString, Subsystem: "collector", Aliases: []string{"GITHUB_APP_INSTALLATION_ID"}, Description: "GitHub App installation ID for git collector authentication (GITHUB_APP_INSTALLATION_ID takes precedence when both are set)."},
 	{Name: "ESHU_GITHUB_ORG", Type: VarString, Subsystem: "collector", Description: "GitHub organization discovered when ESHU_REPO_SOURCE_MODE=githubOrg."},
 	{Name: "ESHU_GIT_AUTH_METHOD", Type: VarEnum, Default: "githubApp", Subsystem: "collector", Allowed: []string{"githubApp", "token", "ssh", "none"}, Description: "Git authentication method for the git collector. githubApp authenticates only to github.com; gitlabGroup mode requires token."},
 	{Name: "ESHU_INCLUDE_ARCHIVED_REPOS", Type: VarBool, Default: "false", Subsystem: "collector", Description: "Include archived repositories during GitHub organization discovery."},
@@ -55,7 +55,7 @@ var ingestionEntries = []Entry{
 	{Name: "ESHU_STREAM_BUFFER", Type: VarInt, Default: "0", Subsystem: "collector", Description: "Buffered generation channel size for the git collector; 0 derives from worker count."},
 	{Name: "ESHU_WEBHOOK_MAX_BODY_BYTES", Type: VarInt, Default: "1048576", Subsystem: "collector", Description: "Maximum accepted webhook request body size in bytes for eshu-webhook-intake (default 1 MiB); must be positive."},
 	{Name: "ESHU_WEBHOOK_TRIGGER_CLAIM_LIMIT", Type: VarInt, Default: "100", Subsystem: "collector", Description: "Maximum queued Git webhook refresh triggers claimed in one selector pass."},
-	{Name: "ESHU_WEBHOOK_TRIGGER_HANDOFF_OWNER", Type: VarString, Default: "ingester", Subsystem: "collector", Description: "Lease owner identity recorded when claiming queued Git webhook refresh triggers."},
+	{Name: "ESHU_WEBHOOK_TRIGGER_HANDOFF_OWNER", Type: VarString, Default: "ingester", Subsystem: "collector", Description: "Lease owner identity recorded when claiming queued Git webhook refresh triggers (defaults to ingester in cmd/ingester and collector-git in cmd/collector-git)."},
 
 	// component
 	{Name: "ESHU_COMPONENT_COSIGN_BINARY", Type: VarString, Default: "cosign", Subsystem: "component", Description: "Optional Cosign binary override for strict component trust verification."},
