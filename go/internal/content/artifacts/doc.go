@@ -16,7 +16,9 @@
 // HCL, Ansible playbooks), asks the store which other candidates are non-blank
 // in chunks of BlankCheckChunkSize paths, and runs BuildConfigPaths over the
 // result. ReadStats reports the candidate pool, the candidates the allowance
-// took and a cut list, so the caller can disclose every bound. BuildConfigPaths("", files) is the
+// took, a cut list, and KustomizeYAMLDecodeErrors (distinct malformed
+// kustomization or referenced resource YAML files skipped during extraction),
+// so callers can disclose every bound and surface decode corruption. BuildConfigPaths("", files) is the
 // name-free build a stored read model keeps; the read-time name step is
 // StripRepositoryName on the rows whose evidence kind is name-scoped
 // (NameScoped), then source_repo. CleanRelativePath is the clean step and must

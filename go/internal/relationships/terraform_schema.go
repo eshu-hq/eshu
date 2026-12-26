@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/eshu-hq/eshu/go/internal/terraformschema"
 )
@@ -30,9 +31,12 @@ var (
 		"tmp":     {},
 	}
 
-	terraformSchemaRegistryMu   sync.RWMutex
-	terraformSchemaBootstrap    bool
-	terraformResourceExtractors = map[string][]terraformResourceExtractor{}
+	// Lock order invariant: terraformSchemaBootstrapMu -> terraformSchemaRegistryMu.
+	terraformSchemaBootstrapMu     sync.Mutex
+	terraformSchemaRegistryMu      sync.RWMutex
+	terraformSchemaBootstrap       bool
+	terraformSchemaFSRegisterCalls atomic.Int64
+	terraformResourceExtractors    = map[string][]terraformResourceExtractor{}
 )
 
 type terraformResourceRelationship struct {
@@ -93,6 +97,7 @@ func RegisterSchemaDrivenTerraformExtractorsFromFS(fsys fs.FS) map[string]int {
 	if fsys == nil {
 		return map[string]int{}
 	}
+	terraformSchemaFSRegisterCalls.Add(1)
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
 		slog.Warn("failed to list embedded terraform provider schemas",
@@ -196,6 +201,16 @@ func getTerraformResourceExtractors(resourceType string) []terraformResourceExtr
 func ensureDefaultTerraformSchemaExtractors() {
 	terraformSchemaRegistryMu.RLock()
 	bootstrapped := terraformSchemaBootstrap
+	terraformSchemaRegistryMu.RUnlock()
+	if bootstrapped {
+		return
+	}
+
+	terraformSchemaBootstrapMu.Lock()
+	defer terraformSchemaBootstrapMu.Unlock()
+
+	terraformSchemaRegistryMu.RLock()
+	bootstrapped = terraformSchemaBootstrap
 	terraformSchemaRegistryMu.RUnlock()
 	if bootstrapped {
 		return

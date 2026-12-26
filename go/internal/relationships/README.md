@@ -386,10 +386,10 @@ matching.
   intentionally rejects alias matches embedded inside larger hyphenated slugs;
   add the full target slug as an alias when that longer value is legitimate.
 - `RegisterSchemaDrivenTerraformExtractors` is called lazily on first
-  `discoverTerraformSchemaEvidence` call. If the schema directory is missing
-  or empty, schema-driven extraction silently produces no evidence. Call the
-  function explicitly during process startup to surface schema loading errors
-  early.
+  `discoverTerraformSchemaEvidence` call; if the on-disk schema directory is
+  missing or empty, it falls back to `terraformschema.EmbeddedSchemasFS()`.
+  Malformed provider schemas emit `slog.Warn` instead of being silently
+  skipped.
 - ArgoCD ApplicationSet template evaluation (`argocd_template_params.go`)
   requires that generator config files exist in the same envelope batch passed
   to `DiscoverEvidence`. Template parameters not present in the content index
