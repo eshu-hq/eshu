@@ -1,0 +1,61 @@
+{
+  "language": "python",
+  "payload": {
+    "classes": [],
+    "embedded_shell_commands": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 11,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "args": [],
+        "async": false,
+        "cyclomatic_complexity": 1,
+        "decorators": [],
+        "end_line": 6,
+        "lang": "python",
+        "line_number": 5,
+        "name": "charge",
+        "rationale_comments": [
+          {
+            "kind": "WHY",
+            "text": "Retries are capped at three to bound tail latency."
+          },
+          {
+            "kind": "NOTE",
+            "text": "Retries are capped at three to bound tail latency."
+          },
+          {
+            "kind": "WHY",
+            "text": "Retries are capped at three to bound tail latency."
+          },
+          {
+            "kind": "TODO",
+            "text": ""
+          }
+        ]
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "python",
+    "modules": [],
+    "orm_table_mappings": [],
+    "path": "{{REPO_ROOT}}/go/internal/ifa/testdata/rationale/python/services/payments/charge.py",
+    "repo_path": "{{REPO_ROOT}}/go/internal/ifa/testdata/rationale/python/services/payments",
+    "type_annotations": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "go/internal/ifa/testdata/rationale/python/services/payments/charge.py",
+  "source_sha256": "0b5435b73c3c108b0abac565d9d1b01a8879a006a1fa50d9d29cd0088283bcab"
+}

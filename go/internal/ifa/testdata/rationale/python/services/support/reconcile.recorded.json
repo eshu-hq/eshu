@@ -1,0 +1,43 @@
+{
+  "language": "python",
+  "payload": {
+    "classes": [],
+    "embedded_shell_commands": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 6,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "args": [],
+        "async": false,
+        "cyclomatic_complexity": 1,
+        "decorators": [],
+        "end_line": 4,
+        "lang": "python",
+        "line_number": 3,
+        "name": "reconcile"
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "python",
+    "modules": [],
+    "orm_table_mappings": [],
+    "path": "{{REPO_ROOT}}/go/internal/ifa/testdata/rationale/python/services/support/reconcile.py",
+    "repo_path": "{{REPO_ROOT}}/go/internal/ifa/testdata/rationale/python/services/support",
+    "type_annotations": [],
+    "variables": []
+  },
+  "schema_version": "1",
+  "source_file": "go/internal/ifa/testdata/rationale/python/services/support/reconcile.py",
+  "source_sha256": "35d8e77d92adbe8a734018bef2e6bf67f85128019ebe44f12ec1458182ccd0fe"
+}

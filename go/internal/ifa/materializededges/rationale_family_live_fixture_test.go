@@ -5,9 +5,9 @@ package materializededges
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
@@ -15,7 +15,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/ifa"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/projector/stage"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
@@ -55,15 +54,10 @@ func TestRationaleCassettePositivesAreParserReachablePython(t *testing.T) {
 		path     string
 		name     string
 		line     int
-		source   string
 		comments []map[string]any
 	}{
 		{
 			path: ifa.RationaleFamilyChargePath, name: ifa.RationaleFamilyChargeName, line: ifa.RationaleFamilyChargeLine,
-			source: "# WHY: Retries are capped at three to bound tail latency.\n" +
-				"# NOTE: Retries are capped at three to bound tail latency.\n" +
-				"# WHY: Retries are capped at three to bound tail latency.\n" +
-				"# TODO:\ndef charge():\n    pass\n",
 			comments: []map[string]any{
 				{"kind": "WHY", "text": "Retries are capped at three to bound tail latency."},
 				{"kind": "NOTE", "text": "Retries are capped at three to bound tail latency."},
@@ -73,37 +67,26 @@ func TestRationaleCassettePositivesAreParserReachablePython(t *testing.T) {
 		},
 		{
 			path: ifa.RationaleFamilyInvoicePath, name: ifa.RationaleFamilyInvoiceName, line: ifa.RationaleFamilyInvoiceLine,
-			source: "# HACK: Invoices are immutable once issued.\n" +
-				"def issue_invoice():\n    pass\n",
 			comments: []map[string]any{{"kind": "HACK", "text": "Invoices are immutable once issued."}},
 		},
-		{path: ifa.RationaleFamilyRefundPath, name: "refund", line: 3, source: "# why: lowercase markers are ignored\n# CAVEAT: unsupported markers are ignored\ndef refund():\n    pass\n"},
-		{path: ifa.RationaleFamilyReconcilePath, name: "reconcile", line: 3, source: "# FIXME: detached by a blank line\n\ndef reconcile():\n    pass\n"},
-		{path: ifa.RationaleFamilyHealthcheckPath, name: "healthcheck", line: 1, source: "def healthcheck():\n    pass\n"},
+		{path: ifa.RationaleFamilyRefundPath, name: "refund", line: 3},
+		{path: ifa.RationaleFamilyReconcilePath, name: "reconcile", line: 3},
+		{path: ifa.RationaleFamilyHealthcheckPath, name: "healthcheck", line: 1},
 	}
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("parser.DefaultEngine: %v", err)
-	}
+	fixtureRoot := filepath.Join(repoRootDir(t), "go", "internal", "ifa", "testdata", "rationale", "python")
 	odu := ifa.CatalogByName()[ifa.RationaleFamilyOduName]
 	for _, test := range tests {
 		test := test
 		t.Run(test.path, func(t *testing.T) {
-			repoRoot := t.TempDir()
-			absolutePath := filepath.Join(repoRoot, filepath.FromSlash(test.path))
-			if err := os.MkdirAll(filepath.Dir(absolutePath), 0o755); err != nil {
-				t.Fatalf("mkdir parser fixture: %v", err)
-			}
-			if err := os.WriteFile(absolutePath, []byte(test.source), 0o600); err != nil {
-				t.Fatalf("write parser fixture: %v", err)
-			}
-			parsed, err := engine.ParsePath(repoRoot, absolutePath, false, parser.Options{})
-			if err != nil {
-				t.Fatalf("parse reachable rationale source: %v", err)
+			sourcePath := filepath.Join(fixtureRoot, filepath.FromSlash(test.path))
+			recordedPath := strings.TrimSuffix(sourcePath, filepath.Ext(sourcePath)) + ".recorded.json"
+			parsed, problem := loadRecordedParserFileFixture(sourcePath, recordedPath)
+			if problem != "" {
+				t.Fatalf("load recorded rationale parser fixture: %s", problem)
 			}
 			parsedFunction := rationaleNamedParserItem(t, parsed, "functions", test.name)
-			if got := parsedFunction["line_number"]; got != test.line {
-				t.Fatalf("parser line_number = %#v, want %d", got, test.line)
+			if got := pagerdutyDeclarationStartLine(parsedFunction); got != test.line {
+				t.Fatalf("parser line_number = %#v, want %d", parsedFunction["line_number"], test.line)
 			}
 			if got := rationaleCommentMaps(parsedFunction["rationale_comments"]); !reflect.DeepEqual(got, test.comments) {
 				t.Fatalf("parser rationale_comments = %#v, want %#v", got, test.comments)

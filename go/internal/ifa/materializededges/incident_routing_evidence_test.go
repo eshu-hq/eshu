@@ -4,6 +4,9 @@
 package materializededges
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/ifa"
@@ -114,5 +117,74 @@ func TestIncidentRoutingEvidenceGuardRedsWithoutDeclared(t *testing.T) {
 	}
 	if len(rows) != 0 {
 		t.Fatalf("rows without Declared = %d, want 0: %#v", len(rows), rows)
+	}
+}
+
+// TestIncidentRoutingEvidenceFixtureFailsClosedOnDigestMismatch proves P5.1
+// on the recorded lockstep fixture seam: copying pagerduty.tf, its sibling
+// pagerduty.recorded.json, and expected-edges to an isolated directory passes;
+// mutating pagerduty.tf by 1 byte fails closed with a digest mismatch and
+// regeneration command; restoring pagerduty.tf passes again.
+func TestIncidentRoutingEvidenceFixtureFailsClosedOnDigestMismatch(t *testing.T) {
+	t.Parallel()
+
+	srcDir := filepath.Dir(incidentRoutingEvidenceExpectedEdgesPath(repoRootDir(t)))
+	tmpDir := t.TempDir()
+	for _, name := range []string{
+		filepath.Base(incidentRoutingEvidenceExpectedEdgesRelPath),
+		incidentRoutingEvidenceTerraformFixtureName,
+		"pagerduty.recorded.json",
+	} {
+		raw, err := os.ReadFile(filepath.Join(srcDir, name)) // #nosec G304 -- repo fixture files.
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		if err := os.WriteFile(filepath.Join(tmpDir, name), raw, 0o600); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+
+	tmpExpectedPath := filepath.Join(tmpDir, filepath.Base(incidentRoutingEvidenceExpectedEdgesRelPath))
+	tfPath := filepath.Join(tmpDir, incidentRoutingEvidenceTerraformFixtureName)
+
+	originalTF, err := os.ReadFile(tfPath) // #nosec G304 -- temp test fixture.
+	if err != nil {
+		t.Fatalf("read temp pagerduty.tf: %v", err)
+	}
+
+	declared, problem := incidentRoutingEvidenceDeclaredFromTerraformFixture(tmpExpectedPath)
+	if problem != "" {
+		t.Fatalf("unmodified recorded fixture failed: %s", problem)
+	}
+	if len(declared) != 1 {
+		t.Fatalf("unmodified declared rows = %d, want 1", len(declared))
+	}
+
+	// Mutate pagerduty.tf by 1 byte without regenerating pagerduty.recorded.json.
+	mutatedTF := append(append([]byte(nil), originalTF...), '\n')
+	if err := os.WriteFile(tfPath, mutatedTF, 0o600); err != nil {
+		t.Fatalf("write mutated pagerduty.tf: %v", err)
+	}
+	if _, problem := incidentRoutingEvidenceDeclaredFromTerraformFixture(tmpExpectedPath); problem == "" {
+		t.Fatal("mutated pagerduty.tf passed without digest mismatch; recorded fixture must fail closed")
+	} else {
+		if !strings.Contains(problem, "sha256") && !strings.Contains(problem, "digest") {
+			t.Fatalf("mutated fixture failure %q does not report digest mismatch", problem)
+		}
+		if !strings.Contains(problem, "eshu-collector-git-satellite record -file") {
+			t.Fatalf("mutated fixture failure %q does not include regeneration hint", problem)
+		}
+	}
+
+	// Restore pagerduty.tf and verify it returns to green.
+	if err := os.WriteFile(tfPath, originalTF, 0o600); err != nil {
+		t.Fatalf("restore pagerduty.tf: %v", err)
+	}
+	restored, problem := incidentRoutingEvidenceDeclaredFromTerraformFixture(tmpExpectedPath)
+	if problem != "" {
+		t.Fatalf("restored fixture failed: %s", problem)
+	}
+	if len(restored) != 1 || restored[0] != declared[0] {
+		t.Fatalf("restored declared = %+v, want %+v", restored, declared)
 	}
 }
