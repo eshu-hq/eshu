@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 // T4 regeneration case of the #5385 migration test table: the same
 // repository regenerates (a non-first, non-delta generation) and its

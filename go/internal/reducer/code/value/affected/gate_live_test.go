@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 // Live proof for #6785: the affected-repo gate statements answer on the
 // pinned NornicDB image against a seeded repo chain.
@@ -13,7 +13,7 @@
 //	  ghcr.io/eshu-hq/nornicdb-amd64-cpu:v1.5.2-hotfix@sha256:ece888de07a150a353f8fbf4755bb92f1126b3878828b81b964fcefaec956ac5
 //
 //	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:27687 go test ./internal/reducer/code/value/affected \
-//	  -tags live_nornicdb_answer_truth -run TestLiveAffectedGate -count=1 -v
+//	  -tags live_neo4j_answer_truth -run TestLiveAffectedGate -count=1 -v
 package affected
 
 import (

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 // Live proof for #7245 PR-1 on the pinned Neo4j: real writers store the
 // infra search key under the 8,000 code-point cap and set
@@ -13,7 +13,7 @@
 //	docker run -d --name eshu-live-neo4j -p 127.0.0.1:27950:7687 -e NEO4J_AUTH=none \
 //	  neo4j:2026-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f
 //	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:27950 ESHU_LIVE_GRAPH_BACKEND=neo4j \
-//	  go test ./internal/storage/cypher -tags live_nornicdb_answer_truth \
+//	  go test ./internal/storage/cypher -tags live_neo4j_answer_truth \
 //	  -run TestLiveInfraSearchKey -count=1 -v
 //
 // TestLiveInfraSearchKeyBackfillScale also runs when

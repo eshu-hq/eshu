@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 // Live backend-parity proof for the #6782 missing-row-key audit: every writer
 // the audit fixed leaves an optional property null on BOTH graph backends when
@@ -18,7 +18,7 @@
 // ESHU_LIVE_GRAPH_BACKEND (nornicdb or neo4j) set:
 //
 //	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:28000 go test ./internal/storage/cypher \
-//	  -tags live_nornicdb_answer_truth -run TestLiveSparseWriterRowsLeaveOptionalPropertiesNull -count=1 -v
+//	  -tags live_neo4j_answer_truth -run TestLiveSparseWriterRowsLeaveOptionalPropertiesNull -count=1 -v
 package cypher_test
 
 import (
@@ -178,7 +178,6 @@ type liveSourceToolGraph struct {
 
 var (
 	_ graph.CypherExecutor                   = (*liveSourceToolGraph)(nil)
-	_ graph.BackendVersionQuerier            = (*liveSourceToolGraph)(nil)
 	_ sourcecypher.Executor                  = (*liveSourceToolGraph)(nil)
 	_ sourcecypher.GroupExecutor             = (*liveSourceToolGraph)(nil)
 	_ sourcecypher.CountedWriteExecutor      = (*liveSourceToolGraph)(nil)
@@ -193,17 +192,14 @@ func openLiveSourceToolGraph(ctx context.Context, t *testing.T) *liveSourceToolG
 	}
 	backend := strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_BACKEND"))
 	if backend == "" {
-		backend = string(graph.SchemaBackendNornicDB)
+		backend = string(graph.SchemaBackendNeo4j)
 	}
-	if backend != string(graph.SchemaBackendNornicDB) && backend != string(graph.SchemaBackendNeo4j) {
-		t.Fatalf("ESHU_LIVE_GRAPH_BACKEND = %q, want nornicdb or neo4j", backend)
+	if backend != string(graph.SchemaBackendNeo4j) {
+		t.Fatalf("ESHU_LIVE_GRAPH_BACKEND = %q, want neo4j", backend)
 	}
 	database := strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_DATABASE"))
 	if database == "" {
-		database = "nornic"
-		if backend == string(graph.SchemaBackendNeo4j) {
-			database = "neo4j"
-		}
+		database = "neo4j"
 	}
 	driver, err := neo4jdriver.NewDriverWithContext(uri, neo4jdriver.NoAuth())
 	if err != nil {
@@ -214,7 +210,7 @@ func openLiveSourceToolGraph(ctx context.Context, t *testing.T) *liveSourceToolG
 		t.Fatalf("verify connectivity: %v", err)
 	}
 	live := &liveSourceToolGraph{driver: driver, database: database, backend: backend}
-	if err := graph.EnsureSchemaWithBackend(ctx, live, slog.New(slog.DiscardHandler), graph.SchemaBackend(backend)); err != nil {
+	if err := graph.EnsureSchemaWithBackend(ctx, live, slog.New(slog.DiscardHandler), graph.SchemaBackendNeo4j); err != nil {
 		t.Fatalf("ensure %s schema: %v", backend, err)
 	}
 	return live
@@ -223,20 +219,6 @@ func openLiveSourceToolGraph(ctx context.Context, t *testing.T) *liveSourceToolG
 // ExecuteCypher satisfies graph.CypherExecutor for schema bootstrap.
 func (g *liveSourceToolGraph) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
 	return g.withRetry(ctx, func() error { return g.runWrite(ctx, []string{stmt.Cypher}, []map[string]any{stmt.Parameters}) })
-}
-
-// QueryBackendVersion implements graph.BackendVersionQuerier against the live
-// backend, so this proof passes the #11535 version gate before the production
-// NornicDB schema applies (the Neo4j leg never consults it).
-func (g *liveSourceToolGraph) QueryBackendVersion(ctx context.Context) (string, error) {
-	rows, err := g.Run(ctx, graph.NornicDBBackendVersionCypher, nil)
-	if err != nil {
-		return "", fmt.Errorf("query nornicdb backend version: %w", err)
-	}
-	if len(rows) == 0 {
-		return "", fmt.Errorf("nornicdb backend version: dbms.components() returned no rows")
-	}
-	return graph.NornicDBComponentVersionFromCell(rows[0]["versions"])
 }
 
 // Execute satisfies sourcecypher.Executor with one auto-retried transaction.

@@ -22,7 +22,7 @@
 #     --shard      isolated CI partition; default all (full suite)
 #     --results    exact-source coverage and per-target timing report
 #     --backend    which backend(s) to exercise (default: both)
-#     --tags       go test tags to run (default: live_nornicdb_answer_truth)
+#     --tags       go test tags to run (default: live_neo4j_answer_truth)
 #     --keep       leave the LAST file's stack up after the run
 #                  (debugging; earlier files' stacks are still removed
 #                  because they share the fixed host port)
@@ -56,7 +56,7 @@ nornicdb_compose="docker-compose.live-backend-nornicdb.yml"
 neo4j_compose="docker-compose.live-backend-neo4j.yml"
 
 backend="both"
-tags="live_nornicdb_answer_truth"
+tags="live_neo4j_answer_truth"
 keep=0
 use_compose=1
 shard="all"

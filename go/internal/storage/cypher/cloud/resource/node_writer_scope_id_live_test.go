@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 package resource_test
 
@@ -24,7 +24,7 @@ import (
 // scope_id on the CloudResource node, a replayed or partial row with a blank
 // or missing scope_id keeps the stamped value instead of erasing it, and a
 // later owner-ledger winner's non-empty scope_id replaces it. It runs under
-// -tags live_nornicdb_answer_truth against the Bolt backend named by
+// -tags live_neo4j_answer_truth against the Bolt backend named by
 // ESHU_CYPHER_BOLT_DSN or ESHU_NEO4J_URI.
 func TestCloudResourceNodeWriterLiveScopeIDSurvivesBlankReplay(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -67,7 +67,7 @@ func TestCloudResourceNodeWriterLiveScopeIDSurvivesBlankReplay(t *testing.T) {
 }
 
 // openScopeIDLiveExecutor opens a NoAuth Bolt driver on the live backend the
-// live_nornicdb_answer_truth runner exports, failing rather than skipping when
+// live_neo4j_answer_truth runner exports, failing rather than skipping when
 // it is unset so the proof cannot pass vacuously under the tag.
 func openScopeIDLiveExecutor(ctx context.Context, t *testing.T) liveCloudResourceExecutor {
 	t.Helper()
@@ -76,7 +76,7 @@ func openScopeIDLiveExecutor(ctx context.Context, t *testing.T) liveCloudResourc
 		dsn = strings.TrimSpace(os.Getenv("ESHU_NEO4J_URI"))
 	}
 	if dsn == "" {
-		t.Fatalf("ESHU_CYPHER_BOLT_DSN/ESHU_NEO4J_URI must be set when running -tags live_nornicdb_answer_truth")
+		t.Fatalf("ESHU_CYPHER_BOLT_DSN/ESHU_NEO4J_URI must be set when running -tags live_neo4j_answer_truth")
 	}
 	database := "neo4j"
 	for _, key := range []string{"ESHU_CYPHER_BOLT_DATABASE", "ESHU_LIVE_GRAPH_DATABASE", "ESHU_NEO4J_DATABASE"} {

@@ -11,25 +11,12 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/graph"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	storagenornicdb "github.com/eshu-hq/eshu/go/internal/storage/nornicdb"
 )
 
-// liveExecutor adapts a Bolt driver to the storage/cypher.Executor and
+// liveExecutor adapts a Neo4j Bolt driver to the storage/cypher.Executor and
 // storage/cypher.GroupExecutor seams plus graph.CypherExecutor (schema DDL) and
-// read helpers for graph-truth read-back. It is the same driver-backed adapter
-// shape proven by the secrets/IAM live conformance test; nothing here is a fake
-// — every call runs real Cypher over a real session.
-//
-// The canonical node writer is NOT driven through liveExecutor directly. On
-// NornicDB the production projector wraps the driver in a phase-group executor
-// (each canonical write phase is its own transaction) rather than one atomic
-// group across all phases, because NornicDB does not give a same-transaction
-// UNWIND-driven MATCH read-your-writes against nodes MERGE'd earlier in that
-// transaction once the schema's uid lookup indexes exist. Driving the writer
-// through the full-atomic GroupExecutor path would silently drop the directory
-// CONTAINS edges (the #4019 bug class). The tier therefore drives the writer
-// through the shared storage/nornicdb PhaseGroupExecutor below: bounded
-// per-phase ExecuteGroup transactions over this same driver.
+// read helpers for graph-truth read-back. Nothing here is a fake — every call
+// runs real Cypher over a real Neo4j session.
 type liveExecutor struct {
 	driver          neo4jdriver.DriverWithContext
 	database        string
@@ -52,24 +39,6 @@ func (e liveExecutor) sessionConfig(accessMode neo4jdriver.AccessMode) neo4jdriv
 	}
 }
 
-// livePhaseGroupExecutor returns the exact production NornicDB adapter with
-// production defaults over the live Bolt executor. The returned type exposes
-// PhaseGroupExecutor but not GroupExecutor, so the tier cannot silently drift
-// back to a private mirror or whole-materialization transaction.
-func livePhaseGroupExecutor(inner liveExecutor) storagenornicdb.PhaseGroupExecutor {
-	return storagenornicdb.PhaseGroupExecutor{
-		Inner:                    inner,
-		MaxStatements:            storagenornicdb.DefaultPhaseGroupStatements,
-		DirectoryMaxStatements:   storagenornicdb.DefaultDirectoryPhaseStatements,
-		FileMaxStatements:        storagenornicdb.DefaultFilePhaseStatements,
-		EntityMaxStatements:      storagenornicdb.DefaultEntityPhaseStatements,
-		EntityLabelMaxStatements: storagenornicdb.DefaultEntityLabelPhaseStatements(storagenornicdb.DefaultEntityPhaseStatements),
-		EntityPhaseConcurrency:   storagenornicdb.DefaultEntityPhaseConcurrency(),
-		DrainReader:              inner,
-		RetractBatchSize:         storagenornicdb.DefaultCanonicalRetractBatchSize,
-	}
-}
-
 // Execute runs one write statement in its own auto-commit session.
 func (e liveExecutor) Execute(ctx context.Context, stmt cypher.Statement) error {
 	session := e.driver.NewSession(ctx, e.sessionConfig(neo4jdriver.AccessModeWrite))
@@ -87,8 +56,7 @@ func (e liveExecutor) Execute(ctx context.Context, stmt cypher.Statement) error 
 
 // ExecuteGroup runs a batch of statements in a single managed write transaction.
 // The canonical node writer routes through this path, so the directory edge
-// phase MATCHes the directory nodes MERGE'd earlier in the same group — exactly
-// the NornicDB single-label read-your-writes behavior the #4019 fix relies on.
+// phase MATCHes the directory nodes MERGE'd earlier in the same group.
 func (e liveExecutor) ExecuteGroup(ctx context.Context, stmts []cypher.Statement) error {
 	if len(stmts) == 0 {
 		return nil
@@ -196,50 +164,9 @@ func collectTierMatchedCount(ctx context.Context, result neo4jdriver.ResultWithC
 	return count, nil
 }
 
-// RunWrite executes one bounded retract-drain iteration and returns its rows
-// and delete counters through the production NornicDB DrainReader contract.
-func (e liveExecutor) RunWrite(
-	ctx context.Context,
-	cypherText string,
-	parameters map[string]any,
-) (storagenornicdb.DrainWriteResult, error) {
-	session := e.driver.NewSession(ctx, e.sessionConfig(neo4jdriver.AccessModeWrite))
-	defer func() { _ = session.Close(ctx) }()
-
-	result, err := session.Run(ctx, cypherText, parameters)
-	if err != nil {
-		return storagenornicdb.DrainWriteResult{}, fmt.Errorf("execute drain write: %w", err)
-	}
-	rows := make([]map[string]any, 0)
-	for result.Next(ctx) {
-		record := result.Record()
-		row := make(map[string]any, len(record.Keys))
-		for _, key := range record.Keys {
-			value, _ := record.Get(key)
-			row[key] = value
-		}
-		rows = append(rows, row)
-	}
-	if err := result.Err(); err != nil {
-		return storagenornicdb.DrainWriteResult{}, fmt.Errorf("iterate drain write: %w", err)
-	}
-	summary, err := result.Consume(ctx)
-	if err != nil {
-		return storagenornicdb.DrainWriteResult{}, fmt.Errorf("consume drain write: %w", err)
-	}
-	return storagenornicdb.DrainWriteResult{
-		Rows:                 rows,
-		NodesDeleted:         int64(summary.Counters().NodesDeleted()),
-		RelationshipsDeleted: int64(summary.Counters().RelationshipsDeleted()),
-	}, nil
-}
-
-// ExecuteProbe implements sourcecypher.ProbeExecutor (#6852): it runs stmt as
-// a read-only existence check in the same write-session kind RunWrite uses,
-// so the probe observes the same graph state a following drain would.
-// livePhaseGroupExecutor wires this same liveExecutor value as both Inner
-// (the ProbeExecutor the drain loop now probes through) and DrainReader (the
-// RunWrite path).
+// ExecuteProbe implements cypher.ProbeExecutor (#6852): it runs stmt as
+// a read-only existence check in a write session so the probe observes the
+// latest committed graph state.
 func (e liveExecutor) ExecuteProbe(ctx context.Context, stmt cypher.Statement) (bool, error) {
 	session := e.driver.NewSession(ctx, e.sessionConfig(neo4jdriver.AccessModeWrite))
 	defer func() { _ = session.Close(ctx) }()
@@ -256,23 +183,9 @@ func (e liveExecutor) ExecuteProbe(ctx context.Context, stmt cypher.Statement) (
 }
 
 // ExecuteCypher satisfies graph.CypherExecutor so EnsureSchemaWithBackendStrict
-// can apply the real schema DDL through the same driver.
+// can apply the real Neo4j schema DDL through the same driver.
 func (e liveExecutor) ExecuteCypher(ctx context.Context, stmt graph.CypherStatement) error {
 	return e.Execute(ctx, cypher.Statement{Cypher: stmt.Cypher, Parameters: stmt.Parameters})
-}
-
-// QueryBackendVersion implements graph.BackendVersionQuerier against the live
-// backend, so NornicDB delta-tier proofs pass the #11535 version gate before
-// the production schema applies.
-func (e liveExecutor) QueryBackendVersion(ctx context.Context) (string, error) {
-	rows, err := e.Run(ctx, graph.NornicDBBackendVersionCypher, nil)
-	if err != nil {
-		return "", fmt.Errorf("query nornicdb backend version: %w", err)
-	}
-	if len(rows) == 0 {
-		return "", fmt.Errorf("nornicdb backend version: dbms.components() returned no rows")
-	}
-	return graph.NornicDBComponentVersionFromCell(rows[0]["versions"])
 }
 
 // Run executes a read query and returns its rows, satisfying

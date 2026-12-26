@@ -278,7 +278,7 @@ path = sys.argv[1]
 text = open(path).read()
 old = "    tag: integration"
 assert text.count(old) >= 1, "anchor tag not found"
-open(path, "w").write(text.replace(old, "    tag: live_nornicdb_answer_truth", 1))
+open(path, "w").write(text.replace(old, "    tag: live_neo4j_answer_truth", 1))
 EOF
 if REPO_ROOT="${repo_root}" LEDGER_PATH="${fixture}/ledger-badtag.yaml" "${script}" >/dev/null 2>&1; then
 	fail "validator passed with a tag mismatch"

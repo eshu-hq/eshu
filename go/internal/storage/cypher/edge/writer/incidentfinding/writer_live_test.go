@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 package incidentfinding
 
@@ -25,7 +25,7 @@ import (
 // Neo4j (#12857). Run:
 //
 //	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:<port> ESHU_LIVE_GRAPH_BACKEND=neo4j \
-//	  go test -race -tags live_nornicdb_answer_truth ./internal/storage/cypher/edge/writer/incidentfinding \
+//	  go test -race -tags live_neo4j_answer_truth ./internal/storage/cypher/edge/writer/incidentfinding \
 //	  -run '^TestLiveIncidentFinding' -count=1 -v
 
 // liveExecutor mirrors the production Bolt seam, including counted writes and
