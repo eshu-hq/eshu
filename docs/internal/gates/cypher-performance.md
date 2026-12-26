@@ -27,10 +27,10 @@ NornicDB (secondary backend, local embedded development only):
 - Use the current NornicDB-New checkout named by local config, repo docs, or the
   user. Do not rely on an older sibling checkout unless the run explicitly uses
   it.
-- Read the relevant `pkg/cypher/` and `pkg/storage/` source for the production
+- Read the relevant upstream NornicDB pkg/cypher/ and pkg/storage/ source for the production
   query shape.
-- Check [NornicDB Pitfalls](../nornicdb/nornicdb-pitfalls.md) and
-  [NornicDB Tuning](../nornicdb/nornicdb-tuning.md).
+- Check [NornicDB Pitfalls](../nornicdb/pitfalls.md) and
+  [NornicDB Tuning](../nornicdb/tuning.md).
 
 For both backends, prove any unfamiliar query pattern against the pinned binary
 before designing production code around it. Record the backend version or
@@ -69,8 +69,8 @@ Compose, Helm, pprof, and NornicDB knobs.
 Query-layer Cypher plan regressions and HTTP handler manifests are owned by
 the standalone `eshu-api` repository; this core repository owns the graph-write
 statement manifest under `go/internal/backendconformance/statementmanifest/`.
-recursively beneath `go/internal/query` and compares each `Run` or `RunSingle` owner against
-`query-source-coverage.yaml` by file, enclosing symbol, and exact call count.
+In `eshu-api`, the verifier walks recursively beneath go/internal/query and compares each `Run` or `RunSingle` owner against
+query-source-coverage.yaml by file, enclosing symbol, and exact call count.
 Every callsite must link to registered hot entries or carry an explicit non-hot
 disposition. Typed non-hot dispositions freeze the reviewed source symbol and
 declare machine-checked key/result bounds. Grandfathered prose dispositions are
@@ -88,7 +88,7 @@ dispositions, unknown entry links, source-fragment or fingerprint drift,
 unbounded variable-length traversals, unlabeled anchors, unordered pagination,
 missing schema evidence, and forbidden plan signatures fail the gate. The same
 script provisions a pinned, isolated Neo4j container and runs the build-tagged
-live proof in `go/internal/query/queryplan_profile_live_test.go`. That proof
+live proof in `eshu-api` go/internal/query/queryplan_profile_live_test.go. That proof
 profiles 22 handler entries and 30 legacy entries through Neo4j `PROFILE` using
 production-owned bytes, plus 875 hash-frozen safe production variants: 927
 shapes in total. The production-variant family includes 280 distinct
@@ -173,14 +173,14 @@ A query handler may branch on an explicit backend value only with a fail-safe de
 | --- | --- | --- |
 | Cypher feature support | Cypher manual for pinned major | `pkg/cypher/*.go` in NornicDB-New |
 | Storage/constraint behavior | Operations manual | `pkg/storage/*.go` in NornicDB-New |
-| Known traps | Neo4j changelog | [NornicDB Pitfalls](../nornicdb/nornicdb-pitfalls.md) |
-| Runtime knobs | Neo4j config reference | [NornicDB Tuning](../nornicdb/nornicdb-tuning.md) |
+| Known traps | Neo4j changelog | [NornicDB Pitfalls](../nornicdb/pitfalls.md) |
+| Runtime knobs | Neo4j config reference | [NornicDB Tuning](../nornicdb/tuning.md) |
 | Version pinning | `NEO4J_IMAGE` | `NORNICDB_IMAGE` |
 
 ## Related Docs
 
-- [NornicDB Pitfalls](../nornicdb/nornicdb-pitfalls.md)
-- [NornicDB Tuning](../nornicdb/nornicdb-tuning.md)
+- [NornicDB Pitfalls](../nornicdb/pitfalls.md)
+- [NornicDB Tuning](../nornicdb/tuning.md)
 - [Local Testing](../../public/reference/local-testing.md)
 - [Telemetry Overview](../../public/reference/telemetry/index.md)
 - [Graph Backend Operations](../../public/reference/graph-backend-operations.md)

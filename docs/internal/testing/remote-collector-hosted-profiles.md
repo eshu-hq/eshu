@@ -11,10 +11,10 @@ both a rendered Compose service and a positive source or warning fact from that
 collector's expected evidence family.
 
 The checked-in base profile does not start those six services by default.
-PagerDuty and Jira render from `compose/docker-compose.remote-e2e.yaml`
-under `$ESHU_DEPLOY_CHECKOUT` (the stack moved to eshu-deploy under #8871);
+PagerDuty and Jira render from compose/docker-compose.remote-e2e.yaml
+under `$ESHU_DEPLOY_CHECKOUT` (the stack moved to `eshu-deploy` under #8871);
 Grafana, Prometheus/Mimir, Loki, and Tempo render from
-`compose/docker-compose.remote-e2e.observability.yaml` under the same
+compose/docker-compose.remote-e2e.observability.yaml under the same
 checkout. Operator-local env files
 provide private target configuration. Without a rendered hosted service, the
 manifest classifies the row as `skipped` with

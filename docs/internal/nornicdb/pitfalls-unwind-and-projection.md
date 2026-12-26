@@ -1,6 +1,6 @@
 # NornicDB Behavior Pitfalls: `UNWIND` Writes and Projections
 
-Part of [NornicDB Behavior and Pitfalls](nornicdb-pitfalls.md). Covers `UNWIND`-batched `SET`, bounded `ORDER BY ... LIMIT`, and historical trailing `OPTIONAL MATCH` projection corruption.
+Part of [NornicDB Behavior and Pitfalls](pitfalls.md). Covers `UNWIND`-batched `SET`, bounded `ORDER BY ... LIMIT`, and historical trailing `OPTIONAL MATCH` projection corruption.
 
 ## Pitfall: `UNWIND`-Batched Bare-`MATCH` `SET` Silently Drops Its Write
 
@@ -201,7 +201,7 @@ that shape routes to a different executor branch.
 
 In the affected NornicDB source, a `MATCH ... OPTIONAL MATCH` with no leading
 `WITH` routes to `executeCompoundMatchOptionalMatch`
-(`pkg/cypher/clauses.go`). When the primary `MATCH` contains a relationship
+(upstream NornicDB pkg/cypher/clauses.go). When the primary `MATCH` contains a relationship
 pattern it takes the traversal branch, which resolves `RETURN` items with
 `resolveReturnExprFromVarMap` — a resolver that understands only `var.prop` and
 bare variables and falls back to returning the raw expression source text for
@@ -235,7 +235,7 @@ On the affected older images, a handler that bound a relationship variable and
 then added an `OPTIONAL MATCH` for enrichment silently lost `type(rel)` and
 every `coalesce()`/`head()` identity column.
 `nornicDBOneHopRelationshipsCypher`
-(`go/internal/query/code_relationships_nornicdb.go`, issue #5681) formerly
+(`eshu-api` go/internal/query/code_relationships_nornicdb.go, issue #5681) formerly
 served exactly this shape for `POST /api/v0/code/relationships` name/entity
 lookups (IMPORTS, INHERITS, OVERRIDES, and CALLS direct callers/callees). The
 corrupt `type` column never equalled the requested relationship type, so
@@ -247,7 +247,7 @@ Eshu keeps the established split-and-merge pattern: the relationship core read
 carries **no** `OPTIONAL MATCH`, so `type(rel)`, `coalesce(...)`, and
 `head(labels(...))` all evaluate; file/repository/language enrichment is fetched
 by two separate, `OPTIONAL-MATCH`-free, index-anchored single-path reads
-(`code_relationships_nornicdb_enrich.go`) whose plain-property results are
+(`eshu-api` code_relationships_nornicdb_enrich.go) whose plain-property results are
 joined to the core rows by endpoint uid in Go. Endpoints with no `File` simply
 do not appear in the enrichment read (a left-join in Go), replacing the OPTIONAL
 semantics without the OPTIONAL clause. The split also preserves bounded reads
@@ -294,7 +294,7 @@ and the node-only compound path now evaluates the second chained property too.
 The function-call symptom above was therefore the narrower historical case;
 plain property reads remain affected only on the measured node-only path.
 
-`go/internal/query/code_relationship_story_nornicdb.go` still pairs every
+In `eshu-api`, go/internal/query/code_relationship_story_nornicdb.go still pairs every
 second-hop column with its historical literal placeholder through
 `nornicDBStoryProjection`. Its production relationship-seeded query sees
 evaluated values on v1.3.3, so the guard is a no-op there; older or custom

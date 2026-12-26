@@ -103,7 +103,7 @@ signal, not a substitute for a green CI run.
 
 - [The Ifá conformance platform](ifa-conformance-platform.md) — what an Odù
   is, the four layers, and the honest limits of what runs in CI.
-- [CI gates reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/ci-gates.md) — every gate, generated from
+- [CI gates reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/registry.md) — every gate, generated from
   the registry.
 - [Local testing reference](../reference/local-testing.md) — verification map
   for contributors.

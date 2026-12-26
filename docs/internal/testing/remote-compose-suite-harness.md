@@ -42,7 +42,7 @@ scripts/e2e_remote_compose_suite.sh \
   --commit "$ESHU_COMMIT"
 ```
 
-The `public-corpus-coverage.json` file is aggregate-only. It contains
+The generated public-corpus-coverage.json file is aggregate-only. It contains
 `ecosystems` and `evidence_families` objects with the same row shape as the E2E
 manifest. The file records whether the representative corpus covered npm, Go
 modules, PyPI, Maven/Gradle, Composer, RubyGems, Cargo, NuGet, Terraform/IaC,
@@ -50,7 +50,7 @@ Kubernetes/IaC, image/SBOM, deployment, vulnerability, observability,
 incident, and work-item evidence. Do not derive those rows from repository
 count alone; they are part of the recorded corpus contract.
 
-The `readback-proof.json` file is the public-safe aggregate API/MCP/CLI proof.
+The generated readback-proof.json file is the public-safe aggregate API/MCP/CLI proof.
 Generate it from operator-local bounded readback summaries and keep raw
 transcripts outside the repository. Use `scripts/e2e_readback_parity.sh` to
 turn those bounded summaries into the aggregate proof accepted by this harness.

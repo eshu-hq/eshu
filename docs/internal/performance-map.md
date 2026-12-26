@@ -60,7 +60,7 @@ Neo4j is the canonical graph backend; NornicDB is secondary and not supported
 for deployment (see `AGENTS.md` and
 `docs/internal/design/7331-neo4j-primary-graph-backend-decision.md`).
 
-- **NornicDB knobs (secondary / unsupported for deployment)** → `docs/internal/nornicdb/nornicdb-tuning.md`. The knobs
+- **NornicDB knobs (secondary / unsupported for deployment)** → `docs/internal/nornicdb/tuning.md`. The knobs
   (values in the doc): `ESHU_CANONICAL_WRITE_TIMEOUT`,
   `ESHU_NORNICDB_PHASE_GROUP_STATEMENTS`,
   `ESHU_NORNICDB_FILE_PHASE_GROUP_STATEMENTS`, `ESHU_NORNICDB_FILE_BATCH_SIZE`,
@@ -68,7 +68,7 @@ for deployment (see `AGENTS.md` and
   `ESHU_NORNICDB_ENTITY_PHASE_CONCURRENCY`, plus per-entity-label phase-group
   caps and batch sizes. Pitfalls (constraint recreation on a live store,
   concurrent MERGE at commit-time uniqueness) →
-  `docs/internal/nornicdb/nornicdb-pitfalls.md`. Runtime mode (embedded vs
+  `docs/internal/nornicdb/pitfalls.md`. Runtime mode (embedded vs
   process) → `docs/public/reference/graph-backend-installation.md`.
 - **Cypher (both backends)** → `docs/internal/gates/cypher-performance.md`:
   hot-path eligibility, selectivity, index/constraint presence, batch + deadline

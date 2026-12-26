@@ -10,7 +10,7 @@ Eshu data volumes from the default local Compose project.
 
 ## Render The Stack
 
-`compose/docker-compose.remote-e2e.yaml` under `$ESHU_DEPLOY_CHECKOUT` is an include wrapper; foundation, runtime, hosted collector, and optional seed ownership live in the matching fragments.
+The compose/docker-compose.remote-e2e.yaml file under `$ESHU_DEPLOY_CHECKOUT` (in `eshu-deploy`) is an include wrapper; foundation, runtime, hosted collector, and optional seed ownership live in the matching fragments.
 
 Render the default stack and optional AWS freshness seeder before remote reads:
 

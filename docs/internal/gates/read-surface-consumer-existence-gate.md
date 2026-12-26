@@ -38,7 +38,7 @@ The MCP read-surface consumer-existence backing map in `eshu-mcp`
 - **`api_route`** — reserved for a future label; no language-parity label
   uses it today.
 
-`TestLanguageParityReadSurfacesResolveToRealConsumers` fails for any label
+In `eshu-mcp`, TestLanguageParityReadSurfacesResolveToRealConsumers fails for any label
 not in the map, and for any label whose ref does not resolve. It also checks
 the reverse direction: a backing-map entry no ledger row's `read_surfaces`
 uses anymore is stale and fails
@@ -49,7 +49,7 @@ map, not the full universe of `ReadOnlyTools()`/served routes.
 
 `specs/fact-kind-registry.v1.yaml` `read_surface` (family-level field only —
 `read_surface_overrides` is out of scope for v1) names 17 distinct literal
-`"METHOD /path"` routes. `TestFactKindRegistryReadSurfacesResolveToLiveRoutes`
+`"METHOD /path"` routes. In `eshu-api`, TestFactKindRegistryReadSurfacesResolveToLiveRoutes
 matches each against the live route inventory
 (`capabilitycatalog.LoadSurfaceInventory`, category `api_route`, readiness
 `implemented`) with positional `{param}` wildcard matching: method, segment
@@ -60,25 +60,25 @@ side matches positionally regardless of its name (so
 
 ### Mounted-route parity (fact-kind registry)
 
-`TestFactKindRegistryReadSurfacesResolveToLiveRoutes` (above) only proves a
+TestFactKindRegistryReadSurfacesResolveToLiveRoutes (above) only proves a
 fact-kind read_surface literal is *documented* — it matches
 `capabilitycatalog.LoadSurfaceInventory`, the OpenAPI-derived inventory
 generated from the served spec (`go/internal/apicontract/openapispec` and
-`eshu-api`'s OpenAPI builder). `verify-openapi.sh` keeps that spec in parity
+`eshu-api`'s OpenAPI builder). `eshu-api`'s verify-openapi.sh keeps that spec in parity
 with declared OpenAPI path fragments, not with what production wiring actually
 mounts on the API router's `*http.ServeMux` — a route can be declared (and so
 documented) while the handler that would serve it is never assigned onto the
 API router, in which case a caller following the documented route gets a live
 404.
 
-`eshu-api`'s mounted-route gate (`TestFactKindReadSurfacesAreActuallyMountedOnRealRouter`)
+`eshu-api`'s mounted-route gate (TestFactKindReadSurfacesAreActuallyMountedOnRealRouter)
 closes this gap with a second, independent check: it builds the real production
 router, mounts it onto a real `*http.ServeMux`, and for every fact-kind
 read_surface literal asks the mux itself — via the stdlib's own
 `(*http.ServeMux).Handler(req)` — whether a synthetic request for that route
 resolves to a registered pattern. An empty returned pattern is conclusive: the
 route is not being served, regardless of what the spec says.
-`TestFactKindMountedRouteGateCatchesDocumentedButUnmountedRoute` is the
+TestFactKindMountedRouteGateCatchesDocumentedButUnmountedRoute is the
 regression test that proves this check actually discriminates documented-but-unmounted
 routes from genuinely live ones.
 
@@ -92,8 +92,8 @@ them would extend the router construction to mount them too.
 
 ### Grandfathering
 
-The read-surface grandfather map mirrors
-`go/internal/queryplan/grandfathered_non_hot.go`'s landing mechanism: a
+The read-surface grandfather map mirrors `eshu-api`
+go/internal/queryplan/grandfathered_non_hot.go's landing mechanism: a
 closed map from `"<language>:<label>"` (or family name) to a digest of the
 row's exact claim. Editing the row changes the digest and un-grandfathers it.
 Both maps are empty — every claim in both ledgers resolves to a real
@@ -127,11 +127,11 @@ writer" — an annotated, disclosed, unwritten edge (`MAPS_TO_TABLE` today)
 passes. `DEPENDS_ON` and `REPO_CONTAINS`, traversed by queries with no
 per-query coverage list at all (`repository`, `terraform_module`), are
 registered in `EdgeMaterializationCoverage`'s registry
-(`structuralEdgeTypes` in `edge_materialization_coverage.go`) with citations
+(`structuralEdgeTypes` in `eshu-api` edge_materialization_coverage.go) with citations
 to their real writers, since there is no coverage/complete field to disclose
 a gap for those target types.
 
-Bidirectional: `TestImpactBlastRadiusCoverageEdgeTypesAreStillTraversed`
+Bidirectional: in `eshu-api`, TestImpactBlastRadiusCoverageEdgeTypesAreStillTraversed
 fails a coverage-edge-type list entry that is neither traversed by any
 audited query nor a registered relationship type
 (`internal/graph/edgetype.IsRegistered`) — distinguishing the deliberate
@@ -147,8 +147,8 @@ Two anti-false-green mitigations:
   terraform-source-repos: 2, dependents-by-id: 1, crossplane: 3, sql_table:
   9, tier-lookup: 1), so a tokenizer regression that silently drops tokens
   fails the floor instead of vacuously passing.
-- **Literal-only discipline** — `TestImpactBlastRadiusGateQueriesAreLiteralConstants`
-  AST-parses `impact/blast_radius.go` and requires every audited query to be
+- **Literal-only discipline** — in `eshu-api`, TestImpactBlastRadiusGateQueriesAreLiteralConstants
+  AST-parses impact/blast_radius.go and requires every audited query to be
   declared as a single string-literal `const` (Go's own const semantics
   already forbid a non-constant expression like `fmt.Sprintf` there). A
   tracked name missing from a literal const decl fails with "restructure or
@@ -168,7 +168,7 @@ Two anti-false-green mitigations:
   same two ledgers for non-emptiness and replay-scenario coverage; this gate
   is the consumer-existence check the replay-coverage gate does not perform.
 - [Cypher Performance](cypher-performance.md) — hot-path Cypher discipline.
-- `go/internal/queryplan/grandfathered_non_hot.go` — the grandfather landing
+- `eshu-api` go/internal/queryplan/grandfathered_non_hot.go — the grandfather landing
   mechanism this gate mirrors.
 
 ## GATE 3 — route-serves-data consistency
@@ -187,7 +187,7 @@ data that route surfaces. Unlike `grandfatheredUnconsumedKinds` (GATE 4
 below), this map is NOT digest-pinned — there is no SHA-256 hash guarding an
 entry against silent drift; the gate's protection here is purely the
 forward/reverse staleness check
-(`TestRouteServesDataBackingMapStaleness`). It covers all 17 distinct route
+(TestRouteServesDataBackingMapStaleness in `eshu-api`). It covers all 17 distinct route
 literals the registry uses today. A route missing from the map fails closed.
 
 Entry discipline:
@@ -221,7 +221,7 @@ A failure names BOTH fix paths:
 
 ### BITES proof
 
-`TestRouteServesDataBITES_KubernetesLiveCloudResourcesMismatch` reproduces the
+In `eshu-api`, TestRouteServesDataBITES_KubernetesLiveCloudResourcesMismatch reproduces the
 #5480 defect class on purpose:
 
 1. **Baseline-green:** `kubernetes_live`'s real route
@@ -247,8 +247,8 @@ handler wiring, for all 17 routes — nothing here cross-checks a `ServedDomains
 claim against the Go handler actually registered for that route. So the
 documented "add the domain to `ServedDomains`" remediation could, if misapplied,
 paper over a real #5480-class misrouting instead of fixing it.
-`TestRouteServesData_CloudResourcesStructurallyExcludesKubernetesCorrelation`
-(`route_serves_data_structural_test.go`) closes this gap for the ONE
+In `eshu-api`, TestRouteServesData_CloudResourcesStructurallyExcludesKubernetesCorrelation
+(route_serves_data_structural_test.go) closes this gap for the ONE
 `cloud/resources` ↔ `kubernetes_correlation` pair by AST-checking the real
 handlers (map-independent): it asserts `InfraHandler`/`listCloudResources` never
 reference the Kubernetes correlation store while `KubernetesHandler`/
@@ -291,8 +291,8 @@ evidence. A kind passes if it has at least one of these:
 3. **Query-layer raw SQL / identifier evidence** — a literal
    `fact_kind = '<kind>'` / `fact_kind IN (...)` SQL predicate, or a
    `facts.<Kind>` constant reference, in the `eshu-api` read-surface serving
-   layer only (a `storage/postgres` filter, such as
-   `tfstate_backend_queries.go`'s backend-path-resolution join on
+   layer only (a `storage/postgres` filter, such as `eshu-api`
+   tfstate_backend_queries.go's backend-path-resolution join on
    `terraform_state_candidate`, does NOT count; that precedent comes from
    `package_registry.vulnerability_hint`, which stayed disclosed while its
    only touch was a `storage/postgres` join key and counted as consumed only
@@ -332,7 +332,7 @@ evidence. A kind passes if it has at least one of these:
    query — the parameterized sibling of signal 3's literal
    `fact_kind = '<kind>'` match, for a `fact_kind = ANY($N::text[])` bind.
    `vulnerability.source_snapshot`
-   (`readiness_postgres_query.go:179`, feeding
+   (`eshu-api` readiness_postgres_query.go:179, feeding
    `payload->>'source'` and similar reads into the readiness API response)
    is the concrete round-2 case. Requiring the `array.Of` call site (not mere
    declaration) keeps a future dead `*FactKinds` slice from silently
@@ -354,7 +354,7 @@ RED (the ordinary fail-closed path). Either direction of drift is caught.
 
 ### Disclosure ledger
 
-`kind_disclosure_ledger.go` mirrors `read_surface_grandfather.go`: a closed
+In `eshu-api`, kind_disclosure_ledger.go mirrors read_surface_grandfather.go: a closed
 map from exact fact kind to a SHA-256 digest of `family:kind:reason`. Changing
 the kind, family, or disclosure reason changes the digest and un-grandfathers
 the entry, forcing re-evaluation.
@@ -362,7 +362,7 @@ the entry, forcing re-evaluation.
 Seed entries (from #5475):
 - `terraform_state_candidate`, `_provider_binding`, `_warning` — intentionally
   not consumed by the reducer decode seam
-  (`projector/tfstate_canonical.go:104-106`).
+  (`go/internal/projector/canonical/terraform_state.go`).
 - `package_registry.vulnerability_hint` — removed in #12729 once the
   package-registry packages route gained a query read-model consumer.
 - Five `service_catalog` kinds (`api_link`, `dependency`, `scorecard_definition`,
@@ -393,7 +393,7 @@ decision to remove them from the registry.
 
 ### Fail-closed enumeration
 
-`TestEveryRegistryKindHasConsumerOrDisclosure` walks all 176 fact kinds in the
+In `eshu-api`, TestEveryRegistryKindHasConsumerOrDisclosure walks all 176 fact kinds in the
 generated registry. A NEW kind with no consumer and no disclosure entry fails
 the gate — this is the point. The RED message names the kind, the family
 (`reducer_domain`), and the three legal exits:
@@ -404,7 +404,7 @@ the gate — this is the point. The RED message names the kind, the family
 
 ### BITES proof
 
-`TestKindConsumerExistenceBITES_TeethProof` seeds every case from the
+In `eshu-api`, TestKindConsumerExistenceBITES_TeethProof seeds every case from the
 PRODUCTION fact-kind registry (`facts.FactKindRegistryEntryFor`), never a
 hand-rolled struct, and proves two RED cases the v1 signal missed:
 
@@ -422,7 +422,7 @@ hand-rolled struct, and proves two RED cases the v1 signal missed:
 A third subtest confirms a genuinely consumed production kind (`aws_resource`,
 via its reducer decode seam) passes without any disclosure.
 
-`TestKindConsumerExistenceBITES_RoundTwoBlindSpots` is the round-2 companion:
+TestKindConsumerExistenceBITES_RoundTwoBlindSpots is the round-2 companion:
 it seeds the four kinds round 1 wrongly disclosed
 (`package_registry.source_hint`, `azure_identity_observation`,
 `azure_resource_change`, `vulnerability.source_snapshot`) from the
@@ -433,12 +433,12 @@ ledger, and — via `classifyKindConsumer`'s explicit parameters — would go RE
 under the contradiction check if it were still (wrongly) disclosed. Manually
 reverting the round-2 detector code and re-running this test reproduces the
 round-1 RED state: all four subtests, plus
-`TestEveryRegistryKindHasConsumerOrDisclosure`, fail.
+TestEveryRegistryKindHasConsumerOrDisclosure, fail.
 
 ### Mount
 
 Runs as part of the credential-free Go test suite in the owning satellite
-repository (`eshu-mcp` / `eshu-api`; `go/internal/mcp` was retired from core).
+repository (`eshu-mcp` / `eshu-api`; go/internal/mcp was retired from core).
 No separate workflow.
 
 ## Related gates
@@ -447,5 +447,5 @@ No separate workflow.
   same two ledgers for non-emptiness and replay-scenario coverage; this gate
   is the consumer-existence check the replay-coverage gate does not perform.
 - [Cypher Performance](cypher-performance.md) — hot-path Cypher discipline.
-- `go/internal/queryplan/grandfathered_non_hot.go` — the grandfather landing
+- `eshu-api` go/internal/queryplan/grandfathered_non_hot.go — the grandfather landing
   mechanism this gate mirrors.

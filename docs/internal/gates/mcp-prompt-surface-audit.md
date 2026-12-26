@@ -66,10 +66,10 @@ and then calling `get_repository_coverage` per repository. That was fixed by
 adding server-side Postgres aggregates and the MCP tool / HTTP route pair
 shipped alongside them. The pattern other aggregates must follow lives at:
 
-- `go/internal/query/content_reader_language_inventory.go`
-- `go/internal/mcp/tools_repository_language.go`
-- `go/internal/query/repository/handler.go` (route registration)
-- `go/internal/query/openapi/paths/repository/routes.go`
+- `eshu-api` go/internal/query/content_reader_language_inventory.go
+- `eshu-mcp` go/internal/mcp/tools_repository_language.go
+- `eshu-api` go/internal/query/repository/handler.go (route registration)
+- `eshu-api` go/internal/query/openapi/paths/repository/routes.go
 
 ### Classification Buckets
 
@@ -88,7 +88,7 @@ shipped alongside them. The pattern other aggregates must follow lives at:
 | `count_repositories_by_language` / `GET /api/v0/repositories/by-language` | Postgres `content_files` aggregate | Worked example. |
 | `get_repository_language_inventory` / `GET /api/v0/repositories/language-inventory` | Postgres `content_files` aggregate | Worked example. |
 | `get_ecosystem_overview` / `GET /api/v0/ecosystem/overview` | Graph; single Cypher with composed `WITH` counts | Top-level repo / workload / platform / instance counts. |
-| `get_repo_context` / `GET /api/v0/repositories/{repo_id}/context` | Graph + Postgres read-model | Single repository scope; bounded counts via `go/internal/query/repository/context_counts.go`. |
+| `get_repo_context` / `GET /api/v0/repositories/{repo_id}/context` | Graph + Postgres read-model | Single repository scope; bounded counts via `eshu-api` go/internal/query/repository/context_counts.go. |
 | `list_service_catalog_correlations` / `GET /api/v0/service-catalog/correlations` | Postgres `fact_records` | Filtered list per scope or provider; no aggregate question forces fan-out. |
 | `list_kubernetes_correlations` / `GET /api/v0/kubernetes/correlations` | Postgres `fact_records` | Filtered list per cluster, workload, namespace, image, or digest scope; no aggregate question forces fan-out. |
 | `list_observability_coverage_correlations` / `GET /api/v0/observability/coverage/correlations` | Postgres `fact_records` | Filtered list per scope, provider, coverage signal, observability object, target resource, or target service; no aggregate question forces fan-out. |
@@ -115,7 +115,7 @@ the language inventory will eliminate the page-and-iterate workload.
 | `list_supply_chain_impact_findings` / `GET /api/v0/supply-chain/impact/findings` | list | `reducer_supply_chain_impact_finding` | `impact_status`, `priority_bucket`, `severity` (CVSS bucket), `repository_id`, `subject_digest` | [#683](https://github.com/eshu-hq/eshu/issues/683) |
 | `list_container_image_identities` / `GET /api/v0/supply-chain/container-images/identities` | list | `reducer_container_image_identity` | `registry`, `namespace`, `repository_id`, `outcome` | [#684](https://github.com/eshu-hq/eshu/issues/684) |
 | `list_ci_cd_run_correlations` / `GET /api/v0/ci-cd/run-correlations` | list | `reducer_ci_cd_run_correlation` | `outcome`, `environment`, `repository_id`, `provider` | [#685](https://github.com/eshu-hq/eshu/issues/685) |
-| `list_documentation_findings`, `list_documentation_facts` / `GET /api/v0/documentation/findings`, `/facts` | list | reducer-owned documentation kinds (see `go/internal/query/documentation_read_model.go`) | `status`, `evidence_level`, `finding_kind`, `fact_kind`, `repository_id` | [#686](https://github.com/eshu-hq/eshu/issues/686) |
+| `list_documentation_findings`, `list_documentation_facts` / `GET /api/v0/documentation/findings`, `/facts` | list | reducer-owned documentation kinds (see `eshu-api` go/internal/query/documentation_read_model.go) | `status`, `evidence_level`, `finding_kind`, `fact_kind`, `repository_id` | [#686](https://github.com/eshu-hq/eshu/issues/686) |
 | `list_security_alert_reconciliations` / `GET /api/v0/supply-chain/security-alerts/reconciliations` | list | `reducer_security_alert_reconciliation` | `reconciliation_status`, `provider`, `provider_state`, `repository_id`, `package_id` | [#687](https://github.com/eshu-hq/eshu/issues/687) |
 | `list_sbom_attestation_attachments` / `GET /api/v0/supply-chain/sbom-attestations/attachments` | list | `reducer_sbom_attestation_attachment` | `attachment_status`, `artifact_kind`, `subject_digest` | [#688](https://github.com/eshu-hq/eshu/issues/688) |
 

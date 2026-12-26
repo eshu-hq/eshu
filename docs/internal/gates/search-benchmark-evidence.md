@@ -451,5 +451,5 @@ uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
 
 - [Search Retrieval Contract](../../public/reference/search-retrieval-contract.md)
 - [Search Document Projection](search-document-projection.md)
-- [NornicDB Tuning](../nornicdb/nornicdb-tuning.md)
+- [NornicDB Tuning](../nornicdb/tuning.md)
 - [Truth Label Protocol](../../public/reference/truth-label-protocol.md)

@@ -6,10 +6,10 @@ documented per-chunk **bundle budget** that is checked after every build.
 
 ## How it works
 
-1. `npm run console:build` builds the console into `apps/console/dist`.
+1. `npm run console:build` builds the console into the generated apps/console/dist directory.
 2. The same `console:build` script then runs `npm run console:bundle-budget`,
    which executes `scripts/console-bundle-budget.mjs`, reads the emitted
-   JavaScript chunks under `apps/console/dist/assets`, classifies each chunk to
+   JavaScript chunks under apps/console/dist/assets, classifies each chunk to
    a stable budget key, and fails (exit code `1`) if any chunk exceeds its
    documented threshold.
 3. After the budget gate passes, `console:build` runs
@@ -49,7 +49,7 @@ The report prints a stable markdown table with these columns:
 | `KB` | Raw minified size in kibibytes, matching the budget gate's size basis. |
 | `first-load?` | `yes` for the main entry and eager vendor chunks; `no` for route, diagram, and other async chunks. |
 
-The command exits non-zero if `apps/console/dist/assets` is missing or if no
+The command exits non-zero if the built apps/console/dist/assets directory is missing or if no
 main `index-*.js` entry chunk is present, so CI does not publish a report for a
 broken or CSS-only build.
 

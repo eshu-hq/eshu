@@ -133,7 +133,7 @@ func TestVerifyDeployableUnitEdgesPresent(t *testing.T) {
 
 // TestVerifyDeployableUnitEdgeProbeShape pins the probe shape: one
 // single-pattern MATCH per edge, no multi-clause MATCH, no inline
-// relationship properties (docs/internal/nornicdb/nornicdb-pitfalls.md), the
+// relationship properties (docs/internal/nornicdb/pitfalls.md), the
 // evidence source in WHERE, read-only.
 func TestVerifyDeployableUnitEdgeProbeShape(t *testing.T) {
 	t.Parallel()

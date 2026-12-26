@@ -1,16 +1,16 @@
 # NornicDB Behavior and Pitfalls Reference
 
 This page is the operational companion to
-[NornicDB Tuning](nornicdb-tuning.md). It records NornicDB storage, schema,
+[NornicDB Tuning](tuning.md). It records NornicDB storage, schema,
 constraint, and transaction behaviors that have affected Eshu integration and
 proof work.
 
 Cypher **query-shape** pitfalls — label disjunctions, bare top-level unions
 that drop their second branch, label predicates whose clause position decides
 if they run, outer aggregation over `CALL {}`, and multi-clause reads — live in
-the companion [NornicDB Query-Shape Pitfalls](nornicdb-query-pitfalls.md). The
+the companion [NornicDB Query-Shape Pitfalls](query-pitfalls.md). The
 ten confirmed upstream defects `#400`–`#409` are indexed with safe shapes in
-[NornicDB Upstream Defects](nornicdb-upstream-defects.md). Use these pages to avoid rediscovering
+[NornicDB Upstream Defects](upstream-defects.md). Use these pages to avoid rediscovering
 the same failure shape; still check the current NornicDB source before patching.
 
 ## Which Build "The Pinned Build" Means Here
@@ -42,9 +42,9 @@ binary you are testing.
 | Part | Topics covered |
 | --- | --- |
 | This page | Constraints, concurrent `MERGE`, index backfills, store recovery |
-| [Predicates and `OPTIONAL MATCH`](nornicdb-pitfalls-predicates-and-optional-match.md) | Relationship-existence predicates, `RETURN DISTINCT` after `OPTIONAL MATCH`, zero-match aggregate collapse, inline `MATCH` property drop, `EXISTS {}` subqueries |
-| [`UNWIND` Writes and Projections](nornicdb-pitfalls-unwind-and-projection.md) | `UNWIND`-batched `SET` drop, bounded `ORDER BY ... LIMIT`, historical trailing `OPTIONAL MATCH` projection corruption |
-| [Patching Policy and `DELETE` Cost](nornicdb-pitfalls-patching-and-deletes.md) | When to patch NornicDB, relationship properties in `MERGE` identity, zero-row relationship `DELETE` cost |
+| [Predicates and `OPTIONAL MATCH`](pitfalls-predicates-and-optional-match.md) | Relationship-existence predicates, `RETURN DISTINCT` after `OPTIONAL MATCH`, zero-match aggregate collapse, inline `MATCH` property drop, `EXISTS {}` subqueries |
+| [`UNWIND` Writes and Projections](pitfalls-unwind-and-projection.md) | `UNWIND`-batched `SET` drop, bounded `ORDER BY ... LIMIT`, historical trailing `OPTIONAL MATCH` projection corruption |
+| [Patching Policy and `DELETE` Cost](pitfalls-patching-and-deletes.md) | When to patch NornicDB, relationship properties in `MERGE` identity, zero-row relationship `DELETE` cost |
 
 ## Pitfall: Recreating Single-Property `UNIQUE` Constraints On A Live Store
 

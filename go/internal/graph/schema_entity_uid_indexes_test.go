@@ -21,7 +21,7 @@ var unconstrainedUIDIndexStatements = []string{
 // TestSchemaUnconstrainedUIDIndexesAreNeo4jOnly pins the indexes to the Neo4j
 // dialect. NornicDB readers never use the Neo4j anchor, and a NornicDB
 // fingerprint bump forces a schema re-apply on every existing store
-// (nornicdb-pitfalls.md), so a NornicDB statement needs a reason of its own.
+// (docs/internal/nornicdb/pitfalls.md), so a NornicDB statement needs a reason of its own.
 // The NornicDB fingerprint did move once since, for the #7097 constraint
 // retirement (TestSchemaApplicationsDeclareCompatibilityDecision pins it), but
 // that adds no statement listed here.

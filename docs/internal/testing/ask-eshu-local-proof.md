@@ -40,7 +40,7 @@ scorecard path.
 ## Run The Proof
 
 Ask Eshu runtime handlers and the local proof harness moved to the standalone
-`eshu-api` repository when `go/internal/ask` and `go/internal/askwiring` were
+`eshu-api` repository when go/internal/ask and go/internal/askwiring were
 retired from this core repository.
 
 This repository still validates the answer-quality scorecard fixture and CLI:
@@ -126,8 +126,8 @@ as scorecard artifacts.
 
 ## Answer-Quality Scorecard Fixture
 
-The committed fixture lives at
-`go/cmd/eshu/testdata/ask-eshu-local-proof-scorecard.json`. It is share-safe:
+The committed fixture moved with the CLI command to `eshu-cli`
+(formerly go/cmd/eshu/testdata/ask-eshu-local-proof-scorecard.json). It is share-safe:
 placeholders and redacted handles only, no private paths, hostnames, credentials,
 or raw addresses. For the scorecard contract and the per-family proof, see
 [Answer Quality Scorecard](answer-quality-scorecard.md).

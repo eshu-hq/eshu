@@ -107,7 +107,7 @@ the canonical name plus the parser's own key where they differ (`tsx` for
 `typescript`, `jsx` for `javascript`, `c_sharp` for `csharp`). It does not test
 file extensions; the `ENDS WITH` fallback the builders used to carry admitted
 every file on the pinned NornicDB build (#6546, recorded in
-[NornicDB Path-Predicate Pitfalls](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/nornicdb-path-predicate-pitfalls.md)).
+[NornicDB Path-Predicate Pitfalls](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/path-predicate-pitfalls.md)).
 A file answers under the language whose parser claimed its extension, so `.h`
 headers are `cpp` rather than `c`. An extension no parser claims never becomes
 a File node and is under no language at all. Of the four the retired fallback

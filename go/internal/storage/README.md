@@ -46,5 +46,5 @@ shared contract lives in `internal/telemetry`.
 ## Related docs
 
 - `docs/public/architecture.md`
-- `docs/internal/nornicdb/nornicdb-tuning.md`
+- `docs/internal/nornicdb/tuning.md`
 - `docs/internal/gates/backend-conformance.md`

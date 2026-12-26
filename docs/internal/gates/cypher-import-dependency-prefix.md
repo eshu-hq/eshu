@@ -3,7 +3,7 @@
 `investigate_import_dependencies` accepts `target_module_prefix`, which
 matches `Module` names by prefix (`Module.name STARTS WITH
 $target_module_prefix`), and `external_only`, which excludes relative
-(`./x`, `../y`) and absolute (`/abs`) specifiers so the first page holds
+("./x", "../y") and absolute ("/abs") specifiers so the first page holds
 bare package names. The prefix counts as a scope filter, is mutually
 exclusive with `target_module`, and is rejected when empty. Both apply only
 to the module-matching reads (`imports_by_file`, `importers`,

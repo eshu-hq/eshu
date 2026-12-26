@@ -2,9 +2,9 @@
 
 The ten confirmed upstream defects (`orneryd/NornicDB#400`–`#409`) Eshu pins
 around on `timothyswt/nornicdb-cpu-bge:v1.3.3@sha256:81cedbf4…` (see
-[NornicDB Pitfalls](nornicdb-pitfalls.md#which-build-the-pinned-build-means-here)
+[NornicDB Pitfalls](pitfalls.md#which-build-the-pinned-build-means-here)
 for build identification), with the shape to avoid and the safe
-shape. Companion to [NornicDB Pitfalls](nornicdb-pitfalls.md): none of the
+shape. Companion to [NornicDB Pitfalls](pitfalls.md): none of the
 ten matches an existing `## Pitfall:` section there or on the query,
 write-shape, path-predicate, or order-limit companions, so this index is the
 reference listing. Status and evidence come from the #6786 exposure table

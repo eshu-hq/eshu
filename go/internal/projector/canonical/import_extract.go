@@ -25,7 +25,7 @@ import (
 // The writer's MERGE therefore names no relationship property. That keeps the
 // identity backend-independent: an older NornicDB build that leaves a
 // relationship property map out of MERGE identity (see
-// docs/internal/nornicdb/nornicdb-pitfalls.md; the pinned v1.3.3 build includes
+// docs/internal/nornicdb/pitfalls.md; the pinned v1.3.3 build includes
 // it, Neo4j always did) would otherwise have overwritten one edge per batch
 // instead of holding two.
 //

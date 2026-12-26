@@ -17,7 +17,7 @@ import (
 //     for the same label and property, which already seeks that shape
 //     there; a NornicDB parameter_path entry would re-issue a second
 //     property index on Parameter.path and re-backfill every existing
-//     store (nornicdb-pitfalls.md), so no backend ever holds both.
+//     store (docs/internal/nornicdb/pitfalls.md), so no backend ever holds both.
 func TestSchemaStatementsIncludeRetirementRetractLookupIndexes(t *testing.T) {
 	t.Parallel()
 

@@ -214,7 +214,7 @@ and its process exit code, not through the runtime telemetry surface.
 ## Related docs
 
 - `docs/public/reference/local-testing.md` (Compose live-gate pattern)
-- `docs/internal/gates/ci-gates.md` (`read-api-latency-gate`,
+- `docs/internal/gates/registry.md` (`read-api-latency-gate`,
   `read-api-work-budget-mirror`, `backend-latency-compare-mirror` registry
   entries)
 - `docs/internal/testing/read-api-latency-gate.md` (cross-backend

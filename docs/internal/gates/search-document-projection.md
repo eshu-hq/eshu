@@ -164,6 +164,6 @@ labels.
 
 - [Search Retrieval Contract](../../public/reference/search-retrieval-contract.md)
 - [Search Benchmark Evidence](search-benchmark-evidence.md)
-- [NornicDB Tuning](../nornicdb/nornicdb-tuning.md)
+- [NornicDB Tuning](../nornicdb/tuning.md)
 - [Truth Label Protocol](../../public/reference/truth-label-protocol.md)
 - [Telemetry Overview](../../public/reference/telemetry/index.md)

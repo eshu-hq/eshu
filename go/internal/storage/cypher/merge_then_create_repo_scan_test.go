@@ -66,7 +66,7 @@ var (
 //
 // reports success with 1 node written and 0 relationships, where Neo4j
 // reports 2 nodes and 1 relationship. See
-// docs/internal/nornicdb/nornicdb-write-shape-pitfalls.md ("Pitfall: A Node
+// docs/internal/nornicdb/write-shape-pitfalls.md ("Pitfall: A Node
 // MERGE Followed By CREATE In One Statement Silently Drops The Second MERGE
 // And The CREATE") for the full writeup and the shapes that avoid it -- only
 // a relationship MERGE is idempotent enough for Eshu writers; the others
@@ -348,7 +348,7 @@ func scanForNodeMergeThenCreate(t *testing.T) (hits []string, scannedFiles int) 
 // pattern followed by a real CREATE( clause in the same statement -- the
 // exact shape NornicDB silently drops. See hasNodeMergeThenCreate and
 // scanFileHits for what this scan can and cannot see, and
-// docs/internal/nornicdb/nornicdb-write-shape-pitfalls.md for the full
+// docs/internal/nornicdb/write-shape-pitfalls.md for the full
 // writeup.
 func TestNoNodeMergeThenCreateCyphersAcrossRepo(t *testing.T) {
 	t.Parallel()

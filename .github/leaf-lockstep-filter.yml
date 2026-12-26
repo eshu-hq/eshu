@@ -10,7 +10,7 @@ lockstep:
   - 'docs/internal/gates/searchbench-evidence/issue-417-nornicdb-hybrid-retrieval-prototype-v1.json'
   - 'docs/internal/gates/searchbench-evidence/issue-420-link-prediction-evaluation-v1.json'
   - 'docs/internal/gates/searchbench-evidence/issue-421-rerank-protocol-evaluation-v1.json'
-  - 'docs/internal/nornicdb/nornicdb-tuning.md'
+  - 'docs/internal/nornicdb/tuning.md'
   - 'docs/internal/observability/telemetry-coverage-runtime-surfaces.md'
   - 'docs/openapi/runtime-admin-v1.yaml'
   - 'docs/public/deployment/credential-file-cleanup.md'

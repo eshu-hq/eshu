@@ -1,6 +1,6 @@
 # NornicDB Behavior Pitfalls: Patching Policy and `DELETE` Cost
 
-Part of [NornicDB Behavior and Pitfalls](nornicdb-pitfalls.md). Covers when to patch NornicDB, relationship properties in `MERGE` identity, and zero-row relationship `DELETE` scan costs.
+Part of [NornicDB Behavior and Pitfalls](pitfalls.md). Covers when to patch NornicDB, relationship properties in `MERGE` identity, and zero-row relationship `DELETE` scan costs.
 
 ## When To Patch NornicDB
 

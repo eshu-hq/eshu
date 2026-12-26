@@ -151,7 +151,7 @@ not to Ọ̀rúnmìlà, and no component is named after him.
 - [How Eshu proves itself](how-eshu-proves-itself.md) — the umbrella story:
   where Ifá fits next to the golden-corpus gate, perfcontract, and telemetry
   coverage.
-- [CI gates reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/ci-gates.md) — every registered gate,
+- [CI gates reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/registry.md) — every registered gate,
   generated from `specs/ci-gates.v1.yaml`.
 - [Ifá CLI reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/ifa-cli.md) — the seven `ifa` verbs, their
   flags, and one real invocation each.

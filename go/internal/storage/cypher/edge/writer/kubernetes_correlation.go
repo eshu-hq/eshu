@@ -254,7 +254,7 @@ func (w *KubernetesCorrelationEdgeWriter) dispatch(ctx context.Context, stmts []
 // through ExecuteGroup / a managed transaction under-applies — even a single
 // statement — while the identical statement run as an auto-commit transaction
 // (Execute) deletes correctly. See
-// docs/internal/nornicdb/nornicdb-pitfalls.md and
+// docs/internal/nornicdb/pitfalls.md and
 // CodeInterprocEvidenceWriter.dispatchRetract for the same rationale applied
 // to the code-interproc evidence retract.
 func (w *KubernetesCorrelationEdgeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {

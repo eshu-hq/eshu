@@ -197,7 +197,7 @@ telemetry, Postgres, or graph setup begins.
 | ESHU_CHANGED_SINCE_LINK_ENABLED | false | Dark (#7127 PR-3b): the projector Ack journals each activation it commits into `changed_since_activations` (`source = 'ack'`), gated on the shared side of the reducer journal pass's try-only key so it never waits; off, Ack sends no ledger SQL. Same switch and parse as the reducer's link runner (`linksfreshnessstore.Enabled`). Nothing reads the ledger yet; do not enable it on the ingester in any environment, the QA environment in dark mode included, until the #7401 built-binary run passes. |
 
 Per-label NornicDB tuning knobs (ESHU_NORNICDB_ENTITY_LABEL_BATCH_SIZES, ESHU_NORNICDB_ENTITY_LABEL_PHASE_GROUP_STATEMENTS,
-and the file/function/struct batch overrides) are documented in `docs/internal/nornicdb/nornicdb-tuning.md`.
+and the file/function/struct batch overrides) are documented in `docs/internal/nornicdb/tuning.md`.
 
 ## Dependencies
 
@@ -277,7 +277,7 @@ The ingester inherits collector and projector telemetry. Key signals:
   to disable it. This slows the producer so recoverable work stays in the
   retrying bucket instead of exhausting its attempt budget and dead-lettering as
   `retry_exhausted` — it is bounded admission, not worker serialization. See
-  `docs/internal/nornicdb/nornicdb-tuning.md` for the root-cause writeup.
+  `docs/internal/nornicdb/tuning.md` for the root-cause writeup.
 
 - The `local_lightweight` profile (ESHU_QUERY_PROFILE=local_lightweight or
   ESHU_DISABLE_NEO4J=true) skips canonical graph writes entirely; useful for
@@ -366,6 +366,6 @@ The ingester inherits collector and projector telemetry. Key signals:
 - `docs/public/deployment/service-runtimes.md` — StatefulSet shape, metrics port, env vars
 - `docs/public/reference/local-testing.md` — local verification gates
 - `docs/public/reference/telemetry/index.md` — metric and span reference
-- `docs/internal/nornicdb/nornicdb-tuning.md` — NornicDB knobs
+- `docs/internal/nornicdb/tuning.md` — NornicDB knobs
 - `go/internal/collector/README.md` — collector pipeline detail
 - `go/internal/projector/README.md` — projector pipeline detail

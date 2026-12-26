@@ -497,4 +497,4 @@ and `last_autovacuum` appear only at the end.
 - [Telemetry Metrics](telemetry/metrics.md)
 - [Reducer And Storage Metrics](telemetry/metrics-reducer-storage.md)
 - [Profiling And Concurrency](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/profiling-and-concurrency.md)
-- [NornicDB Tuning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/nornicdb-tuning.md)
+- [NornicDB Tuning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/tuning.md)

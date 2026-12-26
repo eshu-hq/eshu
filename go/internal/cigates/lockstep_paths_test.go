@@ -24,7 +24,7 @@ var probePaths = []string{
 	"README.md",
 	"apps/console/README.md",
 	"docs/dashboards/eshu-operator-overview.json",
-	"docs/internal/gates/ci-gates.md",
+	"docs/internal/gates/registry.md",
 	"docs/internal/testing/live-postgres-readiness-shards.md",
 	"docs/internal/testing/pre-commit-hooks.md",
 	"docs/internal/testing/quick-verification-matrix.md",

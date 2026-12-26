@@ -38,7 +38,7 @@ func (e *dispatchRecordingExecutor) ExecuteGroup(_ context.Context, _ []sourcecy
 // DirectoryParentEdgesCypher) silently drop their DELETE when dispatched
 // through a managed Bolt transaction (ExecuteGroup), but delete correctly
 // when dispatched auto-commit (Execute) -- matching
-// docs/internal/nornicdb/nornicdb-query-pitfalls.md's "treat every retract
+// docs/internal/nornicdb/query-pitfalls.md's "treat every retract
 // DELETE as auto-commit-only" rule. These three statements are safe today
 // because they always ship together in the homogeneous "retract" phase
 // (buildRetractStatements), where PhaseGroupExecutor.ExecutePhaseGroup's
@@ -84,7 +84,7 @@ func TestPhaseGroupExecutorRetractPhaseNeverUsesExecuteGroup(t *testing.T) {
 	}
 
 	if inner.executeGroupCalls != 0 {
-		t.Fatalf("ExecuteGroup called %d times for an all-retract phase, want 0 -- retract DELETE statements must dispatch auto-commit only (see docs/internal/nornicdb/nornicdb-query-pitfalls.md)", inner.executeGroupCalls)
+		t.Fatalf("ExecuteGroup called %d times for an all-retract phase, want 0 -- retract DELETE statements must dispatch auto-commit only (see docs/internal/nornicdb/query-pitfalls.md)", inner.executeGroupCalls)
 	}
 	if inner.executeCalls != len(retractStatements) {
 		t.Fatalf("Execute called %d times, want %d (one per retract statement)", inner.executeCalls, len(retractStatements))
@@ -94,7 +94,7 @@ func TestPhaseGroupExecutorRetractPhaseNeverUsesExecuteGroup(t *testing.T) {
 // TestExecuteGroupedChunksWithDrainNeverDispatchesRetractViaExecuteGroup is
 // the no-backend invariant guard for #5680: on the pinned NornicDB v1.1.11 the
 // established rule is that a retract DELETE must run through Execute, never a
-// managed ExecuteGroup transaction (docs/internal/nornicdb/nornicdb-query-pitfalls.md).
+// managed ExecuteGroup transaction (docs/internal/nornicdb/query-pitfalls.md).
 // Before the #5680 fix, a non-Drain OperationCanonicalRetract statement (e.g.
 // the terraform_state DETACH DELETE sweeps) was bundled into
 // executeGroupedChunksWithDrain's single ge.ExecuteGroup call for "remaining"

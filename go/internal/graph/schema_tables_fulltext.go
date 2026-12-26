@@ -94,7 +94,7 @@ var neo4jRetirementLookupIndexes = []string{
 // constraint (uidConstraintLabels), whose backing index replaces it. NornicDB readers resolve the label first and
 // never use that anchor, so these stay off the NornicDB dialect: a NornicDB
 // fingerprint bump would force a full schema re-apply on every existing store,
-// and re-issued property indexes re-backfill there (nornicdb-pitfalls.md).
+// and re-issued property indexes re-backfill there (docs/internal/nornicdb/pitfalls.md).
 var neo4jUIDLookupIndexes = []string{
 	"CREATE INDEX rationale_uid IF NOT EXISTS FOR (r:Rationale) ON (r.uid)",
 }

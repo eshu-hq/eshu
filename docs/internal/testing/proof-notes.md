@@ -17,7 +17,7 @@ contract. Do not commit ephemeral evidence files or append PR markers to
 `//go:build` constraint, so nothing in the ordinary lane ever compiles it. A
 helper it calls can be deleted elsewhere in the package and the file simply
 stops compiling, silently, for as long as nobody runs it with its tag on. That
-is not theoretical: a live NornicDB proof in `internal/query` lost a helper to
+is not theoretical: a live NornicDB proof in `eshu-api`'s internal/query lost a helper to
 an unrelated refactor and stayed uncompilable through a `make pre-pr` run, a
 push, a full CI run, and eight review rounds.
 
@@ -101,8 +101,8 @@ and hostile fixture self-tests as part of the aggregate gate.
 The chart hooks that enable this proof — `api.extraVolumes` /
 `api.extraVolumeMounts` and the matching `mcpServer.*` values — are additive and
 default to `[]`, so an operator that does not opt in renders a byte-identical
-runtime. `helm/eshu/ci/governance-two-team-k8s.values.yaml` in the
-eshu-deploy checkout is test-only
+runtime. The helm/eshu/ci/governance-two-team-k8s.values.yaml file in the
+`eshu-deploy` checkout is test-only
 and is not part of a shipped runtime profile.
 
 ## Discovery Advisory Playbook

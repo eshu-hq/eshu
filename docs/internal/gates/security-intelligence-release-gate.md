@@ -92,8 +92,8 @@ The default invocation runs `state`, `focused`, and `fixtures`. It works on a
 checkout that does not have Docker, kubectl, AWS credentials, or any private
 data. It writes:
 
-- `evidence.json` with the structured envelope
-- `evidence.md` with a human-readable summary
+- evidence.json with the structured envelope
+- evidence.md with a human-readable summary
 - per-phase log files under the same output directory
 
 The harness fails closed when any enabled phase fails, when the image tag
@@ -105,7 +105,7 @@ inputs look like private data.
 | Phase | What it proves | Requirements |
 | --- | --- | --- |
 | `state` | Captures commit, branch, Helm chart and app version, image tag candidate, NornicDB image and digest, schema migration count and latest file, configured remote E2E services, and scanner-worker resource-limit env vars. | `--image-tag-candidate` is required for release proof. |
-| `focused` | Runs `go test` over `./internal/vulnerabilityparity`, `./internal/reducer`, `./internal/query`, `./internal/mcp`, `./internal/collector/scannercomponent`, `./internal/collector/extensionhost`, `./internal/coordinator/...`. | Go toolchain. |
+| `focused` | Runs `go test` over `./internal/vulnerabilityparity`, `./internal/reducer`, `./internal/collector/scannercomponent`, `./internal/collector/extensionhost`, `./internal/coordinator/...` (plus ./internal/query and ./internal/mcp in `eshu-api` / `eshu-mcp`). | Go toolchain. |
 | `fixtures` | Runs `go test ./internal/vulnerabilityparity` and `scripts/verify_vulnerability_parity_fixtures.sh`. | Go toolchain plus `jq` (already required by the verifier). |
 | `proof-matrix` | Records an operator-local aggregate representative corpus proof. The phase requires every supported ecosystem to be covered or explicitly classified, requires Terraform/IaC, image/SBOM, and deployment evidence-family coverage, requires zero retrying/failed/dead-letter readback, captured CPU/memory, reachable pprof, captured logs, and public issue refs for nonzero mismatch classes. It rejects private repository/package/provider/path/token-looking data. | A JSON file passed with `--proof-matrix` or `ESHU_RELEASE_GATE_PROOF_MATRIX`. |
 | `runtime` | Wraps `scripts/verify_remote_e2e_runtime_state.sh`, records whether the proof is the clean-volume run or preserved-volume restart, validates aggregate clean/preserved Compose volume proof, calls the documented supply-chain endpoints with `limit=1`, captures normalized `/api/v0/index-status` queue fields, captures valid `docker stats --no-stream` CPU/memory evidence, and requires reachable pprof. Any endpoint readback error, unsafe finite-completion readback, missing verifier script, verifier non-zero exit, missing or invalid Docker CPU/memory evidence, missing pprof URL, unreachable pprof, missing volume proof, or preserved run without a prior clean evidence file fails the phase. | A running remote Compose stack. `--runtime-run-kind clean` or `--runtime-run-kind preserved`, `--runtime-volume-proof`, `--api-base-url`, and `--pprof-base-url` are required. Preserved runs also require `--previous-runtime-evidence`. `--api-key` is required when the stack uses an explicit bearer token. |
@@ -179,8 +179,8 @@ record the private URL in the Kubernetes evidence.
    `.env.remote-e2e.example` defaults or your full-corpus profile.
 6. **Run the clean `runtime` phase.** It calls
    [Remote E2E Runtime State](remote-e2e-runtime-state.md) plus the
-   supply-chain readback. Record the resulting `evidence.json`,
-   `runtime-readback/`, `docker-stats.json`, normalized queue fields, Docker
+   supply-chain readback. Record the resulting evidence.json,
+   `runtime-readback/`, docker-stats.json, normalized queue fields, Docker
    CPU/memory snapshot status, and pprof reachability. The command must set
    `--runtime-run-kind clean`, `--runtime-volume-proof`, and
    `--pprof-base-url`; missing Docker stats, pprof, volume proof, or terminal
@@ -202,7 +202,7 @@ record the private URL in the Kubernetes evidence.
 9. **Run preserved-volume restart proof.** Stop the data-plane services
    without removing volumes, start them again, then re-run the `runtime`
    phase with `--runtime-run-kind preserved` and
-   `--previous-runtime-evidence` pointing at the clean run's `evidence.json`.
+   `--previous-runtime-evidence` pointing at the clean run's evidence.json.
    Also pass a preserved `--runtime-volume-proof` showing
    `restart_without_prune: true` and `same_as_clean: true` for each backing
    store. The harness records a public-safe summary of the prior clean proof
@@ -225,15 +225,15 @@ record the private URL in the Kubernetes evidence.
    terminal-status summary, and pprof reachability without storing private
    URLs, pod hostnames, IP addresses, provider URLs, repository names, package
    names, tokens, or machine-local paths.
-12. **Review `evidence.md` and `evidence.json` together.** The gate is green
-   only when `evidence.json` has `pass: true` at the top level and every
+12. **Review evidence.md and evidence.json together.** The gate is green
+   only when evidence.json has `pass: true` at the top level and every
    enabled phase has `status` set to `pass` or `skipped`. Phases that fail
    (or that were enabled but produced an incomplete capture) record
    `status: fail` and an entry under `.failures[]`.
 
 ## Evidence schema
 
-`evidence.json` carries `schema_version: 1`, `generated_at`, redacted
+The generated evidence.json carries `schema_version: 1`, `generated_at`, redacted
 `repo_root`, `phases[]` (the list operators requested), `pass` (overall
 boolean), and `failures[]` (per-phase failure messages). Each requested phase
 populates a top-level key with at least `status` set to `pass`, `fail`, or
@@ -264,7 +264,7 @@ in either shape; `evidence.json.runtime.api_base_url` records what the gate
 actually called.
 
 Runtime endpoint bodies are sanitized before they are written under
-`runtime-readback/`, and `evidence.json` stores relative evidence references
+`runtime-readback/`, and evidence.json stores relative evidence references
 rather than machine-local paths. Bearer tokens are passed to `curl` through a
 short-lived mode-600 config file outside the evidence directory, not as raw
 process arguments.
@@ -367,7 +367,7 @@ and empty results without a readiness state.
 
 The `proof-matrix` phase accepts an operator-local JSON file. Keep that file
 outside the public repository with the private corpus manifest and env files.
-The harness copies only aggregate fields into `evidence.json`.
+The harness copies only aggregate fields into evidence.json.
 
 Minimal shape:
 

@@ -3,7 +3,7 @@
 Measured behaviours of pinned NornicDB builds that decide how a read can be
 bounded and filtered. It began as the two entries that decide how a
 variable-length traversal is bounded, split out of
-[NornicDB Query-Shape Pitfalls](nornicdb-query-pitfalls.md) because both are
+[NornicDB Query-Shape Pitfalls](query-pitfalls.md) because both are
 long enough to read on their own and both are load-bearing for the code-family
 routes that traverse `CALLS` and `INHERITS`. New entries land here rather than
 on that page because it is pinned at its current length in
@@ -116,12 +116,13 @@ chained MATCH"). It is in NO published image, so every build Eshu can pin today
 still behaves as recorded above. Re-probe with the live test when a build cut
 after those commits is published.
 
-`buildDirectoryCypher` (`go/internal/query/language/cypher.go`) is shaped
-this way, and `sortAndTruncateDirectoryRows` is the caller's half. Live pins:
-`TestLiveNornicDBDirectoryLanguageQueryTruncatesToTheGlobalTopN` for the row
-count (`go/internal/query/language/directory_nornicdb_live_test.go`) and
-`TestLiveNornicDBDirectoryLanguageQueryBreaksTiesDeterministically` for the
-membership half (`go/internal/query/language/directory_tie_nornicdb_live_test.go`),
+`buildDirectoryCypher` (`eshu-api` go/internal/query/language/cypher.go) is shaped
+this way, and `sortAndTruncateDirectoryRows` is the caller's half. Live pins
+in `eshu-api`:
+TestLiveNornicDBDirectoryLanguageQueryTruncatesToTheGlobalTopN for the row
+count (go/internal/query/language/directory_nornicdb_live_test.go) and
+TestLiveNornicDBDirectoryLanguageQueryBreaksTiesDeterministically for the
+membership half (go/internal/query/language/directory_tie_nornicdb_live_test.go),
 both under build tag `live_nornicdb_language_imports_grant`. Measurements:
 (#6541).
 
@@ -172,7 +173,7 @@ A statement whose determinism rests on a secondary sort key must be checked
 against the backend with a fixture that actually ties, because the failure is a
 silently different set of rows rather than an error. `buildDirectoryCypher`
 sorts on `file_count DESC, repo_id ASC, name ASC` for this reason; the live pin
-is `TestLiveNornicDBDirectoryLanguageQueryBreaksTiesDeterministically`.
+in `eshu-api` is TestLiveNornicDBDirectoryLanguageQueryBreaksTiesDeterministically.
 
 ## Pitfall: An `UNWIND` Variable And A `RETURN` Alias Of The Same Name Collide
 
@@ -204,7 +205,7 @@ That form returns both columns correctly on both builds, and an empty
 Do not reuse an `UNWIND` variable name as a `RETURN` alias. The failure is a
 wrongly-named column rather than an error, so it reaches the caller as a missing
 value rather than as a failure. `directoryRepositoryNames`
-(`go/internal/query/language/directory.go`) uses the second form.
+(`eshu-api` go/internal/query/language/directory.go) uses the second form.
 
 Distinct names cost nothing and are clearer anyway, so keep this convention even
 on a build where the collision is fixed. It reproduces on every released build
@@ -213,7 +214,7 @@ only — and the reproducer above is what settles it on any future build.
 
 ## Correction: The Pre-Bound-Endpoint `shortestPath` Shape Does Not Parse
 
-[NornicDB Query-Shape Pitfalls](nornicdb-query-pitfalls.md) records, under its
+[NornicDB Query-Shape Pitfalls](query-pitfalls.md) records, under its
 variable-length anchoring entry, that a path whose BOTH endpoints are pre-bound
 in their own `MATCH` clauses works without a label on the path pattern. That was
 measured on v1.1.11 and was not true on the v1.2.3 pin, where the exact
@@ -229,9 +230,9 @@ The same traversal with a labelled inline-property anchor on each endpoint —
 runs correctly on that build. `buildNornicDBCallChainCypher` is not reachable
 from `handleCallChain` (a NornicDB backend goes to `nornicDBCallChainRows`
 instead), so nothing in production hits the parse error; treat the entry above
-as "check before relying on it", not as a safe shape. Live pin:
-`TestLiveNornicDBCallChainShippedNornicDBBuilderDoesNotParse`
-(`go/internal/query/code_call_chain_path_bound_live_test.go`, build tag
+as "check before relying on it", not as a safe shape. Live pin in `eshu-api`:
+TestLiveNornicDBCallChainShippedNornicDBBuilderDoesNotParse
+(go/internal/query/code_call_chain_path_bound_live_test.go, build tag
 `live_nornicdb_call_chain`).
 
 ## Pitfall: A List-Membership Test Inside `all(... IN nodes(path) ...)` Is Not Evaluated
@@ -277,8 +278,8 @@ against a chain on which every node carries the value, it still returns 0, while
 the same comparison on an endpoint returns the row. The offender is therefore
 `all(...)` over `nodes(path)` itself, not the `IN` operator and not the
 comparison: on this build that construct returns everything or nothing,
-depending on the form, and never actually filters. All three rows are pinned by
-`TestLiveNornicDBPathListPredicateBehaviour`, including the wholly-granted
+depending on the form, and never actually filters. All three rows are pinned
+in `eshu-api` by TestLiveNornicDBPathListPredicateBehaviour, including the wholly-granted
 control chain the earlier table lacked.
 
 ### Eshu implications

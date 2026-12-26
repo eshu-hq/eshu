@@ -183,7 +183,7 @@ baselines. After the baselines are on main, never regenerate them.
 
 ## Naming rule
 
-A file `bar_x.go` in a directory with a sibling subpackage `bar/` collides with
+A file named "bar_x.go" in a directory with a sibling subpackage `bar/` collides with
 it. The collision is RED on every event unless the file has
 `//nolint:dirgate // <reason>` on its package line, or the file has a row in
 `baseline-naming.tsv`. The marker is the only per-file escape and does not waive

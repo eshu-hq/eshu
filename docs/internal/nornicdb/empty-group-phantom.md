@@ -1,6 +1,6 @@
 # NornicDB: Grouping Aggregate Over An Empty Match Emits A Phantom `(NULL, 0)` Row
 
-Companion to [NornicDB Pitfalls](nornicdb-pitfalls.md): that page is frozen by
+Companion to [NornicDB Pitfalls](pitfalls.md): that page is frozen by
 the file cap, so this executor defect gets its own page. Measured live for
 [#7816](https://github.com/eshu-hq/eshu/issues/7816) over
 `neo4j-go-driver/v5` Bolt on the then-pinned
@@ -30,7 +30,7 @@ why same-shape fixtures with a matching seed pass on both backends.
 ## Eshu implications
 
 `packageRegistryVersionCountsCypher`
-(`go/internal/query/package/registry/cypher.go`) served exactly this shape, so
+(`eshu-api` go/internal/query/package/registry/cypher.go) served exactly this shape, so
 a version-count page whose ids all lack versions came back on NornicDB with a
 `""` key (`StringVal` of null) while Neo4j returned an empty map. The
 backend-diff quorum tripped it as a reproduced `1-vs-0` results divergence on
@@ -56,7 +56,7 @@ The filter is exact here because a package uid is never legitimately empty.
 Any other grouping aggregate that can observe a fully empty match on this
 backend needs the same guard; an `OPTIONAL MATCH` rewrite is not a
 substitute (see "OPTIONAL MATCH + Aggregate Collapses Every Zero-Match Group
-Into One Row" in [NornicDB Pitfalls](nornicdb-pitfalls.md#pitfall-optional-match-aggregate-collapses-every-zero-match-group-into-one-row)).
+Into One Row" in [NornicDB Pitfalls](pitfalls.md#pitfall-optional-match-aggregate-collapses-every-zero-match-group-into-one-row)).
 
 ## Validation
 

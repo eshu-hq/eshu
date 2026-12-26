@@ -162,7 +162,7 @@ invariant is covered by tests, not only by manual runs:
 cd go && go test ./cmd/eshu -run 'FirstRunBenchmark|EvaluateFirstAnswer|ParseFirstRunEnvelope' -count=1
 ```
 
-The mandatory invariant test is `TestEvaluateFirstAnswerBenchmarkFailsOnHealthOnly`
-(and its command-level counterpart `TestFirstRunBenchmarkCommandFailsOnHealthOnlyEnvelope`):
+The mandatory invariant test in `eshu-cli` is TestEvaluateFirstAnswerBenchmarkFailsOnHealthOnly
+(and its command-level counterpart TestFirstRunBenchmarkCommandFailsOnHealthOnlyEnvelope):
 a result whose readiness/health looks complete but whose bounded query did not
 return must produce a FAIL verdict and a non-zero exit.

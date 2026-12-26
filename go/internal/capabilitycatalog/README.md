@@ -86,7 +86,7 @@ bash scripts/verify-remote-validation-artifacts.sh -update
 ```
 
 `bash scripts/verify-remote-validation-artifacts.sh` runs the check; see
-[CI Gates Reference](../../../docs/internal/gates/ci-gates.md) for the
+[CI Gates Reference](../../../docs/internal/gates/registry.md) for the
 `remote-validation-artifacts` gate entry.
 
 ## Maturity

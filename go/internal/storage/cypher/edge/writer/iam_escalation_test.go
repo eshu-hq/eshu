@@ -140,7 +140,7 @@ func TestIAMEscalationEdgeWriterIdempotentInputDoesNotMutateCaller(t *testing.T)
 // only this reducer's edges, scoped by scope_id + evidence_source, never
 // touches endpoint nodes, and never dispatches through ExecuteGroup (a
 // managed transaction under-applies a retract DELETE on NornicDB v1.1.11;
-// docs/internal/nornicdb/nornicdb-pitfalls.md). sqlSequentialRecordingExecutor
+// docs/internal/nornicdb/pitfalls.md). sqlSequentialRecordingExecutor
 // implements GroupExecutor and records group calls, so a revert to the
 // grouped dispatch() would fail this test.
 func TestIAMEscalationEdgeRetractScopesByEvidenceSource(t *testing.T) {

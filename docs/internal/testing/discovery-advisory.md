@@ -26,7 +26,7 @@ Inspect:
 
 Choose the narrowest config:
 
-- `.eshu/discovery.json` for auditable vendored, generated, archive, or copied
+- the repo-local .eshu/discovery.json file for auditable vendored, generated, archive, or copied
   third-party roots.
 - `preserved_path_globs` when a broad ignored root may contain authored code.
 - `.eshuignore` when a plain ignore is enough.

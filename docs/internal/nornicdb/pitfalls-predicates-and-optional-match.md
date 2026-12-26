@@ -1,6 +1,6 @@
 # NornicDB Behavior Pitfalls: Predicates and `OPTIONAL MATCH`
 
-Part of [NornicDB Behavior and Pitfalls](nornicdb-pitfalls.md). Covers relationship-existence predicates, `OPTIONAL MATCH`, inline `MATCH` property patterns, and `EXISTS {}` subqueries.
+Part of [NornicDB Behavior and Pitfalls](pitfalls.md). Covers relationship-existence predicates, `OPTIONAL MATCH`, inline `MATCH` property patterns, and `EXISTS {}` subqueries.
 
 ## Pitfall: Every Relationship-Existence Predicate Is Mis-Evaluated
 
@@ -53,7 +53,7 @@ RETURN DISTINCT n.id AS key
 Then compute the anti-join (candidates minus connected) in application code,
 not in Cypher. Eshu's orphan sweep now works this way; see
 `go/internal/storage/cypher/README.md` ("OrphanSweepStore is the cleanup
-seam...") and `evidence-5147-orphan-sweep-antijoin.md` for the full design and
+seam...") and issue #5147 (orphan-sweep antijoin evidence) for the full design and
 live proof.
 
 ### Pitfall within the pitfall: UNWIND variable shadowing the RETURN alias
@@ -142,7 +142,7 @@ ones with no repository path at all.
 ### Eshu implications
 
 `BuildDeadCodeScopedIncomingBatchProbeCypher`
-(`go/internal/query/codequery/deadcode/entities.go`) is exactly this shape:
+(`eshu-api` go/internal/query/codequery/deadcode/entities.go) is exactly this shape:
 it expands a dead-code candidate's incoming edges, optionally matches the source
 repository, and projects the caller's grant per row. It groups with `count(*)`
 rather than `RETURN DISTINCT` for this reason, and the `count(*)` column is
@@ -165,8 +165,8 @@ pattern comprehension's wrong answer.
 
 Run it by hand. No CI job builds that tag, so nothing tells you on its own when
 this backend behaviour changes — run it against the pin before changing a query
-of this shape, and again after moving the pin. If
-`TestLiveNornicDBDeadCodeIncomingRejectsReturnDistinct` fails, the executor
+of this shape, and again after moving the pin. If `eshu-api`'s
+TestLiveNornicDBDeadCodeIncomingRejectsReturnDistinct fails, the executor
 boundary has moved and the shapes above need re-measuring rather than a quick
 edit. See (#5167) for the
 before/after and the fan-in timing.
@@ -177,7 +177,7 @@ before/after and the fan-in timing.
 
 Measured over `tx/commit` and `neo4j-go-driver/v5` on the `eshu-nornicdb-pr261`
 pin and re-confirmed on the current compose pin for the direct `RETURN p.uid,
-count(v)` form below; a `WITH p, count(v)` form does not collapse, see [#5167](nornicdb-aggregate-order-limit.md):
+count(v)` form below; a `WITH p, count(v)` form does not collapse, see [#5167](aggregate-order-limit.md):
 
 ```cypher
 CREATE (:Package {uid:"pkg:mini:1", ecosystem:"npm-mini", normalized_name:"a"});
@@ -204,7 +204,7 @@ paired with the version count that actually belongs to the third package.
 Any handler composing `OPTIONAL MATCH` with an aggregate (`count()`, `sum()`,
 `collect()`, etc.) over the anchor's non-aggregate columns silently drops
 every zero-match row instead of returning it with a zero/empty aggregate.
-`packageRegistryPackagesCypher` (`go/internal/query/package/registry/cypher.go`,
+`packageRegistryPackagesCypher` (`eshu-api` go/internal/query/package/registry/cypher.go,
 issue #5167) served this exact shape for
 `GET /api/v0/package-registry/packages`: a zero-version `Package` vanished
 from every ecosystem-scoped list read, and an exact `package_id` lookup for a
@@ -238,7 +238,7 @@ added to the fixture:
   RETURN size(versions)`: the same "extra clause between the anchoring
   `MATCH`/`OPTIONAL MATCH` and the final `RETURN`" shape covered by the
   "Multi-Clause Read Queries Silently Corrupt The Projection" pitfall in
-  [NornicDB Query-Shape Pitfalls](nornicdb-query-pitfalls.md); also always
+  [NornicDB Query-Shape Pitfalls](query-pitfalls.md); also always
   returns `0`.
 
 The fix that measured correctly in every case (0-version, mixed 3-package,
@@ -256,7 +256,7 @@ RETURN v.package_id AS package_id, count(v) AS version_count
 
 Any package uid absent from this result has zero versions; the caller zero-fills
 it (`registry.VersionCountsByPackageID`, `packageRegistryVersionCountsCypher`). On
-NornicDB, filter the null group key after the aggregation; see [Empty-Group Phantom](nornicdb-empty-group-phantom.md).
+NornicDB, filter the null group key after the aggregation; see [Empty-Group Phantom](empty-group-phantom.md).
 Do not reintroduce `OPTIONAL MATCH` + aggregate over an anchor's own projected columns on this backend; do not "fix" it
 with a pattern comprehension or a `WITH`+`collect` without proving it live first, both silently under-count in a
 way that looks correct on a same-cardinality-only fixture.
@@ -307,7 +307,7 @@ RETURN count(p) AS c
 
 Reproduced identically via the HTTP tx/commit endpoint (`/db/nornic/tx/commit`)
 AND the real Bolt protocol via `github.com/neo4j/neo4j-go-driver/v5` (the same
-driver `go/internal/query/neo4j.go`'s `Neo4jReader.Run` uses in production) --
+driver `eshu-api` go/internal/query/neo4j.go's `Neo4jReader.Run` uses in production) --
 this is not an HTTP-transport artifact.
 
 ### Eshu implications
@@ -318,7 +318,7 @@ matches from every value of that property) and a latent performance
 regression (the intended selective anchor is defeated, forcing a full label
 scan). Found while proving the F-6/W5b (#5167) tenant-scoping theory for
 `packageRegistryPackagesCypher`'s ecosystem-browse branch
-(`go/internal/query/package/registry/cypher.go`,
+(`eshu-api` go/internal/query/package/registry/cypher.go,
 `packageRegistryPackagesScopedEcosystemCypher`), which was designed against
 this exact composition and had to be rewritten to the WHERE-only combined form
 before it could ship. Never append a `WHERE` clause referencing a different
@@ -376,7 +376,7 @@ NornicDB and Neo4j and trades reliability for O(grant) fan-out (one term per
 candidate value) instead of O(1).
 
 The infra scoped-token authorization predicate
-(`go/internal/query/infra_scope_grant.go`, `infraResourceScopePredicate`) is
+(`eshu-api` go/internal/query/infra_scope_grant.go, `infraResourceScopePredicate`) is
 built this way: `scopeGrantInlineMapDisjunction` renders the inline-map
 OR-chain for the CloudResource-via-USES and Workload-via-DEFINES admission
 paths (both previously shipped as the always-FALSE `n`-last bridge shape

@@ -4,10 +4,10 @@ Cypher **write-statement-shape** pitfalls — how clause ordering inside a singl
 write statement (MERGE, CREATE, SET, DELETE) decides whether NornicDB executes
 every clause, and how bulk `UNWIND ... CREATE` bounds and batch sizes decide
 how many nodes actually get written. Split out as its own page rather than added to
-[NornicDB Behavior and Pitfalls Reference](nornicdb-pitfalls.md) because that
+[NornicDB Behavior and Pitfalls Reference](pitfalls.md) because that
 page is at its grandfathered 500-line-cap ceiling and must not grow; see that
 page for storage, schema, constraint, and general transaction behaviors, and
-[NornicDB Query-Shape Pitfalls](nornicdb-query-pitfalls.md) for read-side
+[NornicDB Query-Shape Pitfalls](query-pitfalls.md) for read-side
 multi-clause and projection pitfalls.
 
 Use it to avoid rediscovering the same failure shape. Still check the current
@@ -59,8 +59,8 @@ such as another `MERGE`, `OPTIONAL MATCH`, `WITH`, or `WHERE` routes to
 `executeMultipleMerges`. Only the two-`MERGE` form above was reproduced live;
 the `OPTIONAL MATCH`/`WITH`/`WHERE` variants take the same
 `executeMultipleMerges` path by code read, not separately reproduced. Its
-splitter (`splitMultipleMerges`,
-`pkg/cypher/merge.go`) does not treat `CREATE` as a clause boundary: the
+splitter (`splitMultipleMerges`, upstream NornicDB
+pkg/cypher/merge.go) does not treat `CREATE` as a clause boundary: the
 trailing `CREATE` text is glued onto the second `MERGE`'s segment and parsed
 as though it were part of that `MERGE`'s own pattern, and the segment loop has
 no `CREATE` branch at all. Neither the second node `MERGE` nor the `CREATE`
@@ -169,14 +169,14 @@ MATCH (r:Repository {id: row.repo_id})
 MERGE (f:File {path: row.path}) ...
 ```
 
-The source path is `pkg/cypher/executor_mutations.go` `checkSubqueryMatch`,
+The upstream NornicDB source path is pkg/cypher/executor_mutations.go `checkSubqueryMatch`,
 which calls `loadNodesWithTemporalViewport(ctx, labels)` for this shape. With
 5 rows (3 existing paths), the broken guard took 0.46 s at 5,000 File nodes,
 2.03 s at 20,000, and 5.88 s at 100,000, and re-stamped all 5 rows; the
 correlated form took 0.003-0.090 s (0.009-0.013 s at 100,000 once warm) and wrote only the 2 missing rows.
 On a 1.1M-node benchmark store the broken form hit the 300 s transaction timeout with 1-22 rows. The `WITH ... WHERE existing IS NULL` filter is a bare null test, not
 one of the `WITH`-attached `WHERE` shapes that
-[NornicDB Query-Shape Pitfalls](nornicdb-query-pitfalls.md) records as ignored
+[NornicDB Query-Shape Pitfalls](query-pitfalls.md) records as ignored
 or nulled; `TestCanonicalFileCreateMissingSkipsExistingFilesLive` proves it on
 v1.3.3. This was not measured on Neo4j.
 
@@ -377,7 +377,7 @@ read reported `"row.ref_value"` as an unpinned ref); code-call `call_kind`;
 PINS_SUBMODULE `pinned_sha`; and TAINT_FLOWS_TO `why_trail_json` and
 `why_trail_truncated`. Each writer now sends every key its statement reads,
 `nil` when absent (`setOptionalRowString` in
-`go/internal/storage/cypher/edge_writer_payload.go`, or an explicit `nil`).
+`go/internal/storage/cypher/payload_accessors.go`, or an explicit `nil`).
 
 Apply the same rule to any `UNWIND` writer: a row map must carry every
 `<var>.<key>` its statement references, with `nil` rather than `""` for "no
@@ -389,7 +389,7 @@ with null.
 ### Validation
 
 `assertUnwindRowsCarryReferencedKeys` in
-`go/internal/storage/cypher/unwind_row_keys_helper_test.go` is the reusable
+`go/internal/storage/cypher/edge/writer/unwind_row_keys_helper_test.go` is the reusable
 guard: give it a writer test's recorded statements and it fails when any row
 of an `UNWIND $<param> AS <var>` map list lacks a `<var>.<key>` the statement
 reads. `TestUnwindRowKeyViolationsSeeded` is its seeded-violation pair, and
@@ -400,8 +400,7 @@ reads. `TestUnwindRowKeyViolationsSeeded` is its seeded-violation pair, and
 cd go && go test ./internal/storage/cypher -run 'RowKey|RowsCarry|Sparse' -count=1
 ```
 
-The live proofs are `TestLiveRepoDependencyWithoutSourceToolStaysUnstamped`
-and `TestLiveSparseWriterRowsLeaveOptionalPropertiesNull` (build tag
+The live proof is `TestLiveSparseWriterRowsLeaveOptionalPropertiesNull` (build tag
 `live_nornicdb_answer_truth`; each selects its backend in its preamble —
 NornicDB unless the preamble's test-only backend knob names Neo4j, with
 `ESHU_NEO4J_URI` for that leg's container). Both are RED on NornicDB with the old

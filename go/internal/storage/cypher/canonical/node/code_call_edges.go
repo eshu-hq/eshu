@@ -15,7 +15,7 @@ package node
 // NornicDB disjunction status (#5116, refined by measurement): the
 // batchCanonical*UpsertCypher templates below anchor their MATCH on a
 // node-label disjunction with an inline {uid: ...} property. Probed on the
-// pinned v1.1.11 (see docs/internal/nornicdb/nornicdb-pitfalls.md and the
+// pinned v1.1.11 (see docs/internal/nornicdb/pitfalls.md and the
 // #5141 evidence): this row-driven UNWIND + inline-anchor disjunction shape
 // DOES match and write correctly — the USES_METACLASS template is live-proven
 // end to end by TestReducerMetaclassEdgeRetractGraphTruth in

@@ -18,8 +18,8 @@ The changed-package `go test` lane is deliberately **not** in that list. It
 always runs, fast lane or full, because its own scope — changed Go package
 dirs plus `fixture_consumer_dirs` in `scripts/dev/pre-pr.sh` — already narrows
 to nothing on a genuinely docs-only diff, the same way the file-cap and
-package-docs gates below do. That scope is also where a root `AGENTS.md`/
-`CLAUDE.md`-only diff maps to `./internal/runtime`, the package whose
+package-docs gates below do. That scope is also where a root `AGENTS.md` or
+CLAUDE.md-only diff maps to `./internal/runtime`, the package whose
 `TestRepositoryDocumentationStandardsAreEnforced` asserts the two files stay
 byte-identical and keep required rule text. A root-agent-file-only diff both
 qualifies for FAST (markdown cannot break `go build`) and needs that specific
@@ -58,11 +58,11 @@ A path is fast-path-safe only when it matches one of these:
 | Pattern | Note |
 | --- | --- |
 | `docs/**` | the docs tree, excluding `*.go` / `go.mod` / `go.sum` (see below) |
-| a root-level `*.md` | `README.md`, `CLAUDE.md`, `AGENTS.md`, … — root-anchored, so a nested `README.md` under `go/` does not qualify |
+| a root-level `*.md` | `README.md`, `AGENTS.md`, or a local CLAUDE.md — root-anchored, so a nested `README.md` under `go/` does not qualify |
 | `.agents/skills/<skill>/**/*.md` | skill entrypoints and reference prose; bundled scripts and discovery configuration stay on the full lane |
 | `specs/capability-matrix.v1.yaml` | the exact file, not a `capability-matrix`-prefixed sibling |
 | `specs/capability-matrix/**` | matrix rows |
-| `go/internal/capabilitycatalog/data/*.generated.json` | **one directory level only** — a nested `data/sub/x.generated.json` takes the full lane |
+| `go/internal/capabilitycatalog/data/*.generated.json` | **one directory level only** — a nested path like "data/sub/x.generated.json" takes the full lane |
 
 Anything else takes the FULL lane, including every other `specs/*.yaml`, every
 `go/**/*.go` (a generated file such as `openapi*.go` included), `go.mod`,
@@ -72,7 +72,7 @@ Anything else takes the FULL lane, including every other `specs/*.yaml`, every
 Three rules narrow the allowlist further:
 
 - **`*.go`, `go.mod`, and `go.sum` are never fast-path-safe, in any directory.**
-  `docs/**` is a prefix match, so without this a `docs/examples/main.go` would
+  `docs/**` is a prefix match, so without this a Go file like "docs/examples/main.go" would
   ride the fast path and skip the build it can break. There are no Go files
   under `docs/` today — `rg --files docs -g '*.go'` returns 0 — and the rule
   keeps it that way without relying on nobody ever adding one.
@@ -146,7 +146,7 @@ Ignored files stay invisible to the lane decision, which is what ignoring them
 means. It is not what the FULL lane does with them: several of this repo's
 ignore rules (`playground/`, `dist/`, `build/`, `env/`, `venv/`,
 `node_modules/`) are unanchored and so match at any depth, including under
-`go/`, and `go build ./...` compiles an ignored `go/internal/playground/main.go`
+`go/`, and `go build ./...` compiles an ignored file like "go/internal/playground/main.go"
 that `--exclude-standard` never reports. An ignored file is never pushed and CI
 never sees it, so the lane decision is right to skip it and the FULL lane's
 compilation of it is the anomaly — but if you keep scratch Go code somewhere

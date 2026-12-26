@@ -220,7 +220,7 @@ func (w *IAMCanAssumeEdgeWriter) dispatch(ctx context.Context, stmts []sourcecyp
 // dispatchRetract runs retract statements sequentially through Execute,
 // never ExecuteGroup. On the pinned NornicDB v1.1.11 a DELETE dispatched
 // through a managed transaction (ExecuteGroup) under-applies even for a
-// single statement (docs/internal/nornicdb/nornicdb-pitfalls.md); cmd/reducer
+// single statement (docs/internal/nornicdb/pitfalls.md); cmd/reducer
 // wires GroupExecutor unconditionally for every graph backend including
 // NornicDB (reducerNeo4jExecutor.ExecuteGroup), so the write-path dispatch()
 // helper above is unsafe for retracts. Retract statements are idempotent and

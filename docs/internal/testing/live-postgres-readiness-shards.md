@@ -76,7 +76,7 @@ re-measured the ratio on the refit weights with the same method:
 | Refit pair 40672571941 and 40687668044 (in-sample) | 16 | 1.00 | 1.23 | 1.28 | 1.29 |
 | 10 green main runs, 40753558584 to 40818333400 | 61 | 1.06 | 1.43 | 1.46 | 1.48 |
 
-The worst row, 13 `./internal/query/admin` tests in shard 1, was predicted at
+The worst historical row, 13 internal/query/admin tests (since extracted to `eshu-api`) in shard 1, was predicted at
 196.1 s and ran 289.6 s. The row budget is now 608 s: 900 / 1.48, rounded down.
 A 608 s row prices about 593.6 s of tests plus the 14.4 s repeat price. The
 joint worst case, the maximum ratio and the largest residual #9348 measured

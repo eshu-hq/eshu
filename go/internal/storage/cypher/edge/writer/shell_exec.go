@@ -42,7 +42,7 @@ DELETE rel`
 // This file's orphan ShellCommand cleanup is a Go-side anti-join, not a
 // Cypher relationship-existence predicate: on the pinned NornicDB backends
 // `NOT (target)--()`, `(target)--()`, and `COUNT { (target)--() } = 0` are all
-// mis-evaluated (see docs/internal/nornicdb/nornicdb-pitfalls.md, "Every
+// mis-evaluated (see docs/internal/nornicdb/pitfalls.md, "Every
 // Relationship-Existence Predicate Is Mis-Evaluated"). The predecessor
 // `COUNT { (target)--() } = 0` shape was proven only to fire a DELETE on a
 // node already known to be an orphan; it was never proven to preserve a
@@ -96,7 +96,7 @@ RETURN DISTINCT target.uid AS key`
 // caller-supplied key. The UNWIND binding variable is deliberately named
 // candidate_key rather than key: reusing the RETURN alias name for the UNWIND
 // variable silently returns zero rows on the pinned NornicDB backends instead
-// of erroring (see docs/internal/nornicdb/nornicdb-pitfalls.md).
+// of erroring (see docs/internal/nornicdb/pitfalls.md).
 const shellCommandConnectedKeysCypher = `UNWIND $keys AS candidate_key
 MATCH (target:ShellCommand {uid: candidate_key})-[r]-(m)
 RETURN DISTINCT target.uid AS key`

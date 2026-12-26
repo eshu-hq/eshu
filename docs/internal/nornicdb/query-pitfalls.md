@@ -1,7 +1,7 @@
 # NornicDB Query-Shape Pitfalls Reference
 
 This page is the query-shape companion to
-[NornicDB Behavior and Pitfalls](nornicdb-pitfalls.md) (which covers
+[NornicDB Behavior and Pitfalls](pitfalls.md) (which covers
 storage, schema, constraint, and transaction behavior). It records Cypher
 **shapes** that the pinned NornicDB planner/interpreter mishandles — label
 disjunctions, bare unions, arrow-head anchors, outer aggregation over `CALL {}`,
@@ -15,7 +15,7 @@ NornicDB source before patching.
 
 Almost every entry below was measured on `nornicdb-cpu-bge:v1.1.11`
 (`sha256:51b6174a…`) or on a `NornicDB-New` fork checkout, back when v1.1.11 was
-shipped in the Helm chart (now in `eshu-deploy` at `helm/eshu/values.yaml`). The secondary NornicDB
+shipped in the Helm chart (now in `eshu-deploy` at helm/eshu/values.yaml). The secondary NornicDB
 image moved to `v1.3.3@sha256:81cedbf4…` (deployments now default to Neo4j); v1.3.3 corrects the stale embedded `VERSION` file that made v1.3.2 report `NornicDB v1.3.1`, so identify it by immutable digest.
 
 Read every "on the pinned build" sentence below as naming the build in that
@@ -46,7 +46,7 @@ binary you are testing.
 | Part | Topics covered |
 | --- | --- |
 | This page | Label disjunctions, bare `UNION`, arrow-head anchors, `CALL {}` outer aggregation, `n:Label` in `CASE`/projection |
-| [Predicates, Paths, and Multi-Clause Reads](nornicdb-query-pitfalls-predicates-and-clauses.md) | Empty-string `OR` disjuncts, variable-length path anchors, `a <> b` inequality, label-predicate clause position, multi-clause projection corruption, two-clause computed aggregation |
+| [Predicates, Paths, and Multi-Clause Reads](query-pitfalls-predicates-and-clauses.md) | Empty-string `OR` disjuncts, variable-length path anchors, `a <> b` inequality, label-predicate clause position, multi-clause projection corruption, two-clause computed aggregation |
 
 ## Pitfall: Node-Label Disjunction In A `MATCH` Matches Zero Rows
 
@@ -269,10 +269,10 @@ returned every branch on auto-commit reads in every case tried.
 A top-level `UNION`/`UNION ALL` chain can return a plausible, partial result
 with no error: a small fixture whose first branch has rows passes while every
 later branch is dead. Do not ship one against this backend. Use either
-`CALL {...} RETURN ...` (the #5271 `InfraHandler.searchResources` fix in
-`go/internal/query/infra.go` and the #6634 reducer lookup), or separate
+`CALL {...} RETURN ...` (the #5271 `InfraHandler.searchResources` fix in `eshu-api`
+go/internal/query/infra.go and the #6634 reducer lookup), or separate
 single-branch reads merged in Go. `QueryRelatedRepositoryArtifactSources`
-(`go/internal/query/repositoryartifacts`) is the #6794-measured instance of
+(`eshu-api` go/internal/query/repositoryartifacts) is the #6794-measured instance of
 this pitfall and is still a bare `UNION` today -- splitting it into two
 anchored reads turns on unmeasured per-source fan-out, so that rewrite needs
 its own performance proof before it lands (tracked in #6812). Prove any union
@@ -303,8 +303,8 @@ deadline and repository context rendered no incoming rows.
 ### Eshu implications
 
 Write an incoming read from the bound node with `<-[...]-`, keeping `RETURN`
-and `ORDER BY` unchanged. `TestRepositoryContextIncomingReadsAnchorOnTheBoundRepository`
-(`go/internal/query/repository`) guards the context and deployment-evidence reads (#6794, #6811).
+and `ORDER BY` unchanged. In `eshu-api`, TestRepositoryContextIncomingReadsAnchorOnTheBoundRepository
+(go/internal/query/repository) guards the context and deployment-evidence reads (#6794, #6811).
 
 ## Pitfall: Outer Aggregation Over A `CALL { ... }` Subquery Collapses The Group Key
 
@@ -346,8 +346,8 @@ WITH a group key over the CALL result collapses.
 Do not group or re-aggregate over a `CALL { ... }` subquery result on this
 backend. Group inside each branch, pass the `(bucket, count)` rows through the
 outer RETURN unchanged, and merge/sum the buckets application-side. The infra
-resource aggregate reads (`go/internal/query/infra_resource_aggregates.go`,
-`infra_resource_aggregates_cypher.go`) follow this shape: each per-label branch
+resource aggregate reads (`eshu-api` go/internal/query/infra_resource_aggregates.go,
+infra_resource_aggregates_cypher.go) follow this shape: each per-label branch
 returns its own grouped `(bucket, count)` rows, and Go sums them into the final
 bucket map, then sorts and paginates. A bucket value can appear once per
 contributing label, so the application-side step must SUM, not overwrite.
@@ -403,8 +403,8 @@ Never gate on a label with a `n:Label` test inside a RETURN projection or CASE
 on this backend. Use `'Label' IN labels(n)` — `labels(n)` is evaluated correctly
 — and keep the CASE flat (single level of `WHEN` branches) rather than nesting
 CASE inside CASE. The infra by-provider grouping
-(`infraResourceProviderGroupExpression`,
-`go/internal/query/infra_resource_aggregates.go`) now emits a flat
+(`infraResourceProviderGroupExpression`, `eshu-api`
+go/internal/query/infra_resource_aggregates.go) now emits a flat
 `CASE WHEN coalesce(n.provider,'') <> '' THEN n.provider WHEN ('CloudResource'
 IN labels(n)) AND coalesce(n.source_system,'') <> '' THEN n.source_system ELSE
 'unknown' END`. WHERE-clause label tests in the same file
@@ -420,5 +420,5 @@ the flat `IN labels(n)` form returned the intended `{aws:1, gcp:1, unknown:2}`.
 `go test ./internal/query -run
 TestInfraResourceInventoryGroupExpressionsAreNornicDBSafe -count=1` guards that
 no inventory group expression reintroduces a `n:Label` test in a projection, and
-`TestLiveInfraProviderInventoryBucketsNonNull`
+`eshu-api`'s TestLiveInfraProviderInventoryBucketsNonNull
 (`ESHU_INFRA_AGG_PROVE_LIVE=1`) is the backend-required live proof.

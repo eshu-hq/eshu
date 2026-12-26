@@ -130,7 +130,7 @@ queue, or graph-write evidence.
 
 ## Graph Write Shape And NornicDB
 
-For decision rules and evidence requirements, read [NornicDB Tuning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/nornicdb-tuning.md).
+For decision rules and evidence requirements, read [NornicDB Tuning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/tuning.md).
 
 | Variable | Default | Read by | Purpose |
 | --- | --- | --- | --- |

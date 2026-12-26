@@ -172,7 +172,7 @@ queue depth, and redaction spot-check results.
 
 - **All-collector hosted Compose proof:** follow
   [Remote Collector E2E](../testing/remote-collector-e2e.md). Bring up
-  `docker-compose.remote-e2e.yaml` with the private env file, then run
+  `eshu-deploy` docker-compose.remote-e2e.yaml with the private env file, then run
   `scripts/verify_remote_e2e_runtime_state.sh` and the
   [Remote Compose Suite Harness](../testing/remote-compose-suite-harness.md)
   to capture the aggregate, public-safe evidence manifest.
@@ -183,7 +183,7 @@ queue depth, and redaction spot-check results.
 - **Security-intelligence proof matrix artifact:** build the public-safe
   aggregate matrix with
   `scripts/security_intelligence_release_gate.sh --phases proof-matrix --proof-matrix /secure/local/eshu/proof-matrix.json`
-  against an operator-local `proof-matrix.json`, per
+  against an operator-local proof-matrix.json output, per
   [Security Intelligence Release Gate](security-intelligence-release-gate.md).
 
 ## Follow-Ups
@@ -218,4 +218,4 @@ the canonical readiness page:
 - `go/internal/collector/README.md`
 - `go/internal/workflow/README.md`
 - `go/internal/reducer/README.md`
-- `go/internal/query/README.md`
+- `eshu-api` go/internal/query/README.md

@@ -227,17 +227,17 @@ each by tier; only Tier-1/Tier-2 carry a tool.
 | `RECONCILES_FROM` | `flux` | `storage/cypher/canonical/flux/edges.go:21` (GitRepository), `:32` (OCIRepository), `:43` (Bucket) -- Kustomization-sourced; `canonical/flux/helm.go` (HelmRepository/GitRepository/OCIRepository/Bucket) -- HelmRelease-sourced, issue #5483 C1 |
 | `DEFINES_JOB` | `gitlab` | `canonical/node/gitlab_edges.go:19` |
 | `NEEDS` | `gitlab` | `canonical/node/gitlab_edges.go:31` |
-| `HAS_VERSION` | package ecosystem (`gomod`/`npm`/`pip`/`maven`/`cargo`) | `package_registry_edge_writer.go:25` |
-| `DECLARES_DEPENDENCY` | package ecosystem | `package_registry_edge_writer.go:33` |
-| `DEPENDS_ON_PACKAGE` | package ecosystem | `package_registry_edge_writer.go:36` |
+| `HAS_VERSION` | package ecosystem (`gomod`/`npm`/`pip`/`maven`/`cargo`) | `storage/cypher/package/registry/edge_writer.go:27` |
+| `DECLARES_DEPENDENCY` | package ecosystem | `storage/cypher/package/registry/edge_writer.go:35` |
+| `DEPENDS_ON_PACKAGE` | package ecosystem | `storage/cypher/package/registry/edge_writer.go:38` |
 | `PROVISIONS_PLATFORM` | `terraform`/IaC | `reducer/infrastructure_platform_materializer.go:147` |
 | `INVOKES_CLOUD_ACTION` | `aws` | `canonical/node/invokes_cloud_action_edges.go:18` |
 | `HANDLES_ROUTE` | language/framework | `canonical/node/handles_route_edges.go:19` |
 | `RUNS_IN` | runtime (reducer workload binding) | `canonical/node/runs_in_edges.go:27` |
 | `RUNS_IMAGE` | `kubernetes` | `edge/writer/kubernetes_correlation.go:56` |
 | `CORRELATES_DEPLOYABLE_UNIT` | hybrid ² | `canonical/node/deployable_unit_edges.go:6` |
-| `PUBLISHES` | `unknown` (explicit fallback until ecosystem evidence is wired; issues #5457 and #5827) | `storage/cypher/provenance_edge_writer.go` |
-| `BUILT_FROM` | `oci` for container-image identity; `github_actions` for exact workflow-image correlation (same-pair assertions are isolated by #5827) | `storage/cypher/provenance_edge_writer.go` |
+| `PUBLISHES` | `unknown` (explicit fallback until ecosystem evidence is wired; issues #5457 and #5827) | `storage/cypher/edge/writer/provenance.go` |
+| `BUILT_FROM` | `oci` for container-image identity; `github_actions` for exact workflow-image correlation (same-pair assertions are isolated by #5827) | `storage/cypher/edge/writer/provenance.go` |
 
 The cloud/IAM/security-group/secrets reducer edges (`CAN_PERFORM`,
 `CAN_ASSUME`, `CAN_ESCALATE_TO`, `USES_PROFILE`, `HAS_ROLE`, `GRANTS_ACCESS_TO`,
@@ -259,7 +259,7 @@ these tokens with the `models.go` enum.
 All emitted by the cross-repo resolver (`reducer/crossrepo/cross_repo_resolution.go`'s `CrossRepoRelationshipHandler.Resolve`)
 and written through the canonical relationship upserts
 (`storage/cypher/canonical/node/relationships_edges.go`, dispatched in
-`storage/cypher/edge_writer.go:275-320`).
+`storage/cypher/edge/writer/writer.go`).
 
 | Edge type | Tools observed (via evidence kinds) | Emitter |
 | --- | --- | --- |
@@ -287,7 +287,7 @@ and written through the canonical relationship upserts
 
 **Registered but not currently materialized:** `MAPS_TO_TABLE` and
 `TRIGGERS_ON` appear in the edge-type registry, but no emitter MERGEs either
-one. `MAPS_TO_TABLE` is read by `query/impact/blast_radius.go` despite having no writer
+one. `MAPS_TO_TABLE` is read by `eshu-api` query/impact/blast_radius.go despite having no writer
 (#5330 audited every SQL reducer/edge-writer path). `REFERENCES_TABLE` left
 this list in #5410: the parser stamps FK targets on `SqlTable` metadata and the
 reducer resolves table-to-table edges. The same change added routine

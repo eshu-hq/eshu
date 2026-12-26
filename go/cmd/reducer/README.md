@@ -483,6 +483,6 @@ See [Gotchas and invariants](OPERATIONS.md#gotchas-and-invariants) for reducer r
 ## Related docs
 
 - [Service runtimes — Resolution Engine](../../../docs/public/deployment/service-runtimes.md#resolution-engine)
-- [NornicDB tuning](../../../docs/internal/nornicdb/nornicdb-tuning.md)
+- [NornicDB tuning](../../../docs/internal/nornicdb/tuning.md)
 - [Telemetry overview](../../../docs/public/reference/telemetry/index.md)
 - `go/internal/reducer/README.md`

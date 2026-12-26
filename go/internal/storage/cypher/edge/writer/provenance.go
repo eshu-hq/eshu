@@ -295,7 +295,7 @@ func (w *ProvenanceEdgeWriter) WriteBuiltFromEdges(
 // pinned NornicDB v1.1.11 a DELETE dispatched through a managed transaction
 // under-applies, even a single statement (see
 // kubernetes_correlation.go dispatchRetract and
-// docs/internal/nornicdb/nornicdb-pitfalls.md).
+// docs/internal/nornicdb/pitfalls.md).
 func (w *ProvenanceEdgeWriter) RetractPublishesEdges(
 	ctx context.Context,
 	scopeID string,
@@ -413,7 +413,7 @@ func (w *ProvenanceEdgeWriter) dispatch(ctx context.Context, stmts []sourcecyphe
 // through ExecuteGroup / a managed transaction under-applies -- even a single
 // statement -- while the identical statement run as an auto-commit
 // transaction (Execute) deletes correctly. See
-// docs/internal/nornicdb/nornicdb-pitfalls.md and
+// docs/internal/nornicdb/pitfalls.md and
 // KubernetesCorrelationEdgeWriter.dispatchRetract for the same rationale.
 func (w *ProvenanceEdgeWriter) dispatchRetract(ctx context.Context, stmts []sourcecypher.Statement) error {
 	return w.dispatchSequential(ctx, stmts)

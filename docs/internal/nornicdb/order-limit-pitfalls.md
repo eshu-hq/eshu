@@ -4,11 +4,11 @@ Cypher **ordered-page** pitfalls — how `ORDER BY` plus `LIMIT` on an indexed
 property is planned on the pinned NornicDB build, and what a keyset page must
 carry to be served from the ordered index rather than a label scan. Split out
 as its own page rather than added to
-[NornicDB Query-Shape Pitfalls](nornicdb-query-pitfalls.md) because that page
+[NornicDB Query-Shape Pitfalls](query-pitfalls.md) because that page
 is grandfathered at 851 lines above the 500-line cap and must not grow; see that page
 for label-disjunction, union, arrow-head, and multi-clause read pitfalls,
-[NornicDB Write-Shape Pitfalls](nornicdb-write-shape-pitfalls.md) for write
-statements, and [NornicDB Behavior and Pitfalls](nornicdb-pitfalls.md) for
+[NornicDB Write-Shape Pitfalls](write-shape-pitfalls.md) for write
+statements, and [NornicDB Behavior and Pitfalls](pitfalls.md) for
 storage, schema, and constraint behavior.
 
 Use it to avoid rediscovering the same failure shape. Still check the current
@@ -41,7 +41,7 @@ Through the production `Neo4jReader` (10s graph-read deadline) the unfenced
 first page fails with `graph query exceeded its deadline`; the fenced one
 returns in 1.4s to 1.7s cold and 0.08s to 0.35s with a fresh parameter. The engine's ordered-window paths
 (`tryCollectNodesFromPropertyIndexNotNullOrderLimit` and the
-`tryCollectNodesFromPropertyIndexOrderLimit` fallback in `pkg/cypher/match.go`)
+`tryCollectNodesFromPropertyIndexOrderLimit` fallback in upstream NornicDB pkg/cypher/match.go)
 were read but not traced for the unfenced shape, so the slow plan is inferred
 from timing, not from the source.
 
@@ -55,9 +55,9 @@ pinned build:
   index from `graph.nornicDBUIDLookupIndexes` exists. A hand-seeded proof
   store must apply that index, or it measures the wrong plan.
 - `CREATE INDEX … IF NOT EXISTS` on an index that already exists re-runs the
-  index backfill (`pkg/cypher/schema.go`, `backfillPropertyIndex` runs after
+  index backfill (upstream NornicDB pkg/cypher/schema.go, `backfillPropertyIndex` runs after
   the no-op `AddPropertyIndex`) and `PropertyIndexInsert` appends node ids
-  without deduplication (`pkg/storage/schema.go`). On a populated 150k store a
+  without deduplication (upstream NornicDB pkg/storage/schema.go). On a populated 150k store a
   second schema application took about five minutes and afterwards every
   index-driven read returned each row twice (500 rows, 250 distinct); a 5k
   store did not reproduce it. Neo4j treats `IF NOT EXISTS` on an existing index
@@ -69,7 +69,7 @@ pinned build:
 ### Eshu implications
 
 The API and MCP startup owner-ledger backfill
-(`go/internal/query/cloud_resource_owner_backfill.go`) shipped its first page
+(`eshu-api` go/internal/query/cloud_resource_owner_backfill.go) shipped its first page
 as the unfenced shape and its continuation pages as the fenced one; on a large
 graph without the `cloud_resource_owner:v1` marker the first page could not
 finish inside the deadline and startup failed with `wire api failed` (#6842).
@@ -80,8 +80,8 @@ plan, not an optimisation of the later pages.
 
 ### Validation
 
-`TestCloudResourceOwnerBackfillerFirstPageMeetsDeadlineAtScale`
-(`go/internal/query/cloud_resource_owner_backfill_scale_live_test.go`, opt-in
+In `eshu-api`, TestCloudResourceOwnerBackfillerFirstPageMeetsDeadlineAtScale
+(go/internal/query/cloud_resource_owner_backfill_scale_live_test.go, opt-in
 via `ESHU_CLOUD_RESOURCE_BACKFILL_NORNICDB_SCALE_LIVE=1` against a disposable
 container) seeds 150k nodes behind the production schema and drives the
 production `Backfill` entry point through the production reader policy. It

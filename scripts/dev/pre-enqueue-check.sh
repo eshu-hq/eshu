@@ -263,7 +263,7 @@ else
 		fi
 		# Base drift: how far main has moved past the merge base, and which
 		# files both sides changed. A clean merge-tree can still hide a
-		# regenerated artifact (ci-gates.md) that must be rebuilt, so the
+		# regenerated artifact (docs/internal/gates/registry.md) that must be rebuilt, so the
 		# arbiter needs this even when the merge is clean. Each git call is
 		# checked: a failed diff must not print "none".
 		if ahead="$("${GIT}" rev-list --count "${mb}..${base}" 2>/dev/null)" &&

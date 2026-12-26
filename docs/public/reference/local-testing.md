@@ -76,8 +76,8 @@ pre-push workflow details live in the repository under `docs/internal/`:
 - [Maintainer testing guides](https://github.com/eshu-hq/eshu/tree/main/docs/internal/testing)
   (`docs/internal/testing/`): verification gates, quick verification matrix,
   pre-commit hooks, pre-push merge rules, profiling, and remote Compose suites.
-- [CI Gates Reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/ci-gates.md)
-  (`docs/internal/gates/ci-gates.md`): generated from `specs/ci-gates.v1.yaml`.
+- [CI Gates Reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/registry.md)
+  (`docs/internal/gates/registry.md`): generated from `specs/ci-gates.v1.yaml`.
 - [Run the proof suite](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/run-the-proof-suite.md)
   (`docs/internal/testing/run-the-proof-suite.md`): Ifá/Odù conformance
   execution guide.

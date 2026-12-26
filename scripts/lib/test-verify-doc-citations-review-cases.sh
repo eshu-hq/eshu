@@ -170,7 +170,7 @@ test_query_string_line_permalinks_follow_ref_contract() {
 
 test_public_gate_name_states_recurrence_scope() {
   local registry="${registry_flat}"
-  local generated="${repo_root}/docs/internal/gates/ci-gates.md"
+  local generated="${repo_root}/docs/internal/gates/registry.md"
   local name='Doc test/fixture existence and raw-line recurrence guard'
   assert_contains "name: ${name}" "${registry}" \
     "review case: registry name states existence and recurrence scope"

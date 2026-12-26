@@ -305,7 +305,7 @@ against these nodes exactly as the AWS relationship edge resolves against
 - Orphan sweep statements must stay on the closed label set and must never
   contain a relationship-existence predicate (`NOT (n)--()`, `(n)--()`, or
   `COUNT { (n)--() } = 0` are all mis-evaluated on the pinned NornicDB
-  backends -- see `docs/internal/nornicdb/nornicdb-pitfalls.md`). Orphan status
+  backends -- see `docs/internal/nornicdb/pitfalls.md`). Orphan status
   must be computed as a Go-side anti-join between a label+evidence_source scan
   (S1) and a concrete-relationship-variable MATCH anchored on caller-supplied
   identity keys (S2); the clear/mark/sweep writes must stay key-anchored

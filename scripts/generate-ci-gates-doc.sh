@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# generate-ci-gates-doc.sh - regenerate docs/internal/gates/ci-gates.md from
+# generate-ci-gates-doc.sh - regenerate docs/internal/gates/registry.md from
 # specs/ci-gates.v1.yaml, the single source of truth for Eshu's CI gate
 # registry. To change a gate's documented shape, edit the registry (or, for
 # parsing and rendering, scripts/lib/ci-gates-doc-parse.awk), re-run this
@@ -25,7 +25,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 registry="${ESHU_CI_GATES_DOC_REGISTRY_PATH:-${repo_root}/specs/ci-gates.v1.yaml}"
 lib_dir="${repo_root}/scripts/lib"
-output_path="${ESHU_CI_GATES_DOC_OUTPUT_PATH:-${repo_root}/docs/internal/gates/ci-gates.md}"
+output_path="${ESHU_CI_GATES_DOC_OUTPUT_PATH:-${repo_root}/docs/internal/gates/registry.md}"
 # shellcheck source=lib/ci-gates-resolved-fixtures.sh
 source "${lib_dir}/ci-gates-resolved-fixtures.sh"
 

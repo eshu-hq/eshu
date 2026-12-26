@@ -1,7 +1,7 @@
 # NornicDB: `ORDER BY`/`LIMIT` After An Aggregate Is Silently Ignored
 
 This page re-measures the "`OPTIONAL MATCH` + Aggregate" pitfall in
-[NornicDB Pitfalls](nornicdb-pitfalls.md#pitfall-optional-match-aggregate-collapses-every-zero-match-group-into-one-row)
+[NornicDB Pitfalls](pitfalls.md#pitfall-optional-match-aggregate-collapses-every-zero-match-group-into-one-row)
 on the compose pin of that time (NornicDB 1.3.3) and records a different defect
 the same statement shape hits.
 
@@ -16,7 +16,7 @@ results were not re-measured on it:
 - `OPTIONAL MATCH (p)-[:HAS_VERSION]->(v) RETURN p.uid, count(v)` (the direct
   form the package-registry browse route used) **still collapses**: 3 packages,
   1 row, the two-version package's count on the first package's id
-  (`TestLivePackageRegistryListPackagesReturnsZeroVersionPackages` and its
+  (`eshu-api`'s TestLivePackageRegistryListPackagesReturnsZeroVersionPackages and its
   scoped twin capture it).
 - `OPTIONAL MATCH ... WITH p, count(v) AS version_count RETURN ...` (the shape
   the code bundles read used) does **not** collapse: two zero-version packages
@@ -35,8 +35,8 @@ same anchor-only read plus a page-bound, index-backed version count as the packa
 browse route (`registry.VersionCountsByPackageID`). Keep `ORDER BY` and
 `LIMIT` directly on the anchor `RETURN`, where this build honours them, and
 resolve aggregates for the returned page in a second statement. Proof:
-`TestLiveSearchBundlesHonoursOrderByAndLimit` in
-`go/internal/query/codequery/registry_bundles_live_test.go`
+TestLiveSearchBundlesHonoursOrderByAndLimit in `eshu-api`
+go/internal/query/codequery/registry_bundles_live_test.go
 (an env-gated live test that skips unless its live-proof environment gate is
 set), and
 (#5167).

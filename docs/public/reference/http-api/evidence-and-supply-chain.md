@@ -319,7 +319,7 @@ set `visibility: public` on that collector target.
   set-difference on `package_id` = 0/0 (108000/108000 match on shape (a); 0/0
   on shape (b)). The literal decision-doc shape (inline `MATCH` property +
   trailing `WHERE`) was DISPROVEN -- see
-  docs/internal/nornicdb/nornicdb-pitfalls.md ("Inline MATCH Property Pattern
+  docs/internal/nornicdb/pitfalls.md ("Inline MATCH Property Pattern
   Silently Dropped By A Trailing WHERE"); it silently drops the `$ecosystem`
   anchor and both a correctness leak and a full-scan regression.
 - Correlation-grant probe (`ListPackageRegistryCorrelations`, `Limit: 1`):

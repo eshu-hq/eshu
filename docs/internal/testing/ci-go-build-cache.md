@@ -73,7 +73,7 @@ publication in `docker-publish.yml` and read-only PR builds in
   deleted. The image packages are never pruned: their untagged versions are
   the per-platform manifests of live multi-arch images.
 - `go/internal/cigates/dockercache_wiring_test.go` pins, for the two
-  `docker/build-push-action` steps in `docker-publish.yml`: the event gate, the
+  "docker/build-push-action" steps in `docker-publish.yml`: the event gate, the
   registry package, and exactly one tag per target. Each `cache-to` and each
   `cache-from` line must hold exactly one `ref=` at that package, with the
   target's own tag compared for equality (`:runtime`, or `:scanner-<component>`;
@@ -87,13 +87,13 @@ publication in `docker-publish.yml` and read-only PR builds in
   permissions, and dry-run switches.
 - The cache-export scan (`dockercache_scripts_test.go`) is a text scan of
   `docker-publish.yml` and of repo-local files, and it is not a proof that no
-  other step can export a cache. It refuses a `docker/bake-action` step, a
+  other step can export a cache. It refuses a "docker/bake-action" step, a
   local action (`uses: ./...`) or local reusable workflow, and any run step
   whose text, or whose referenced files, holds `cache-to`, `cache_to`,
-  `buildx bake`, `docker bake` or `docker/bake-action`. A referenced file is a
+  `buildx bake`, `docker bake` or "docker/bake-action". A referenced file is a
   path token ending in `.sh`, `.bash`, `.py`, `.yml` or `.yaml`, a path after
   `bash`, `sh`, `zsh`, `source`, `exec` or `.` (so a script without an
-  extension is found), or a `./path`, and it must exist in the repository,
+  extension is found), or a relative `./<path>`, and it must exist in the repository,
   outside `.github/workflows/`. The scan follows the files each referenced file
   names in turn, to four levels, and ends cycles.
 - The scan does not cover: `eval`, `bash -c` or other built commands; `make`

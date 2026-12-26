@@ -47,5 +47,5 @@ None. The parent writer executes parts through its existing instrumentation.
 ## Related docs
 
 - `docs/internal/gates/cypher-performance.md`
-- `docs/internal/nornicdb/nornicdb-pitfalls.md`
+- `docs/internal/nornicdb/pitfalls.md`
 - `go/internal/storage/cypher/README.md`

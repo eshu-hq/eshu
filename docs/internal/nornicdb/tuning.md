@@ -273,7 +273,7 @@ resumes automatically.
 The recurring NornicDB write timeouts trace to commit-time work on canonical
 `MERGE` writes under concurrent producers, not to a missing Eshu retry. Two
 NornicDB behaviors documented in
-[NornicDB Pitfalls](nornicdb-pitfalls.md) compound under load:
+[NornicDB Pitfalls](pitfalls.md) compound under load:
 
 - Concurrent `MERGE` on the same `uid` can lose at commit with a
   `TransactionCommitFailed` `UNIQUE` violation; the driver's internal
@@ -404,7 +404,7 @@ before lowering global workers.
 
 ## Related Docs
 
-- [NornicDB Pitfalls](nornicdb-pitfalls.md)
+- [NornicDB Pitfalls](pitfalls.md)
 - [Graph Backend Installation](../../public/reference/graph-backend-installation.md)
 - [Graph Backend Operations](../../public/reference/graph-backend-operations.md)
 - [Backend Conformance](../gates/backend-conformance.md)

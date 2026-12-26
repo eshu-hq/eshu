@@ -10,7 +10,7 @@
 // USES_METACLASS relationship type, run sequentially. The write template
 // (batchCanonicalMetaclassUpsertCypher) is the UNWIND + label disjunction +
 // inline {uid} anchor shape, which matches correctly on NornicDB v1.1.11
-// (probed while fixing the rationale retract; see nornicdb-pitfalls.md).
+// (probed while fixing the rationale retract; see docs/internal/nornicdb/pitfalls.md).
 //
 // The test drives the REAL production write and retract paths
 // (edgewriter.EdgeWriter.WriteEdges / RetractEdges for reducercontract.DomainCodeCalls

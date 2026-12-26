@@ -119,4 +119,4 @@ Use them only as diagnostic baselines.
 - [CLI Indexing](../reference/cli-indexing.md)
 - [Local Testing](../reference/local-testing.md)
 - [Profiling And Concurrency](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/profiling-and-concurrency.md)
-- [NornicDB Tuning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/nornicdb-tuning.md)
+- [NornicDB Tuning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/tuning.md)

@@ -85,15 +85,15 @@ matrices live here rather than on the public docs site:
   - [Pre-push merge](testing/pre-push-merge.md)
   - [Scoped-token MCP catalog sweep](mcp-catalog-sweep.md)
 - **Internal CI gates, Cypher contracts, and evidence (`docs/internal/gates/`)**
-  - [CI Gates Reference](gates/ci-gates.md) (generated from `specs/ci-gates.v1.yaml`)
+  - [CI Gates Reference](gates/registry.md) (generated from `specs/ci-gates.v1.yaml`)
   - [Cypher performance](gates/cypher-performance.md) and sibling `cypher-*.md` write/read contracts
   - [golangci-lint configuration](gates/golangci-lint-config.md), [docs-catalog](gates/docs-catalog.md), [docs-contradiction](gates/docs-contradiction.md), [console bundle budget](gates/console-bundle-budget.md)
   - `gates/searchbench-evidence/` and `gates/proofofvalue-evidence/` JSON fixtures
 - **Unsupported NornicDB backend notes (`docs/internal/nornicdb/`)**
-  - [NornicDB tuning](nornicdb/nornicdb-tuning.md)
-  - [NornicDB behavior and pitfalls](nornicdb/nornicdb-pitfalls.md) and split topic companions
-  - [NornicDB query-shape pitfalls](nornicdb/nornicdb-query-pitfalls.md) and split topic companion
-  - [NornicDB upstream defects](nornicdb/nornicdb-upstream-defects.md)
+  - [NornicDB tuning](nornicdb/tuning.md)
+  - [NornicDB behavior and pitfalls](nornicdb/pitfalls.md) and split topic companions
+  - [NornicDB query-shape pitfalls](nornicdb/query-pitfalls.md) and split topic companion
+  - [NornicDB upstream defects](nornicdb/upstream-defects.md)
 - **QA drills and migration runbooks (`docs/internal/runbooks/`)**
   - [QA drill window](runbooks/qa-drill-window.md)
   - [Timed graph rebuild on QA](runbooks/graph-rebuild-qa-timed.md)

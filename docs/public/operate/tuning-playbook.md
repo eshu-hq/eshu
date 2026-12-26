@@ -6,7 +6,7 @@ validated graph backend (used by both deployments and local Docker Compose), so
 the graph sections below start with Neo4j. Measured Neo4j sizing lives in
 [Graph backend operations](../reference/graph-backend-operations.md); notes for
 the unvalidated NornicDB backend live in
-[NornicDB Tuning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/nornicdb-tuning.md).
+[NornicDB Tuning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/tuning.md).
 
 ## First Rule
 
@@ -78,7 +78,7 @@ Collect:
 On Neo4j, compare the failing write against `eshu_dp_neo4j_query_duration_seconds`
 for the same runtime and operation, then work through
 [Neo4j Tuning](#neo4j-tuning). On the local development store, use
-[NornicDB Tuning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/nornicdb-tuning.md). Raise
+[NornicDB Tuning](https://github.com/eshu-hq/eshu/blob/main/docs/internal/nornicdb/tuning.md). Raise
 `ESHU_CANONICAL_WRITE_TIMEOUT` only for a focused correctness-validation lane
 unless the evidence proves the hosted default needs to change.
 

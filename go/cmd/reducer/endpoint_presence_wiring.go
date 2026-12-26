@@ -107,7 +107,7 @@ func newHandlerEdgeWriter(
 // The reader runs bounded read queries for retract paths that must compute a
 // Go-side anti-join before deleting instead of relying on a Cypher
 // relationship-existence predicate, which is mis-evaluated on the pinned
-// NornicDB backends (#5310; see docs/internal/nornicdb/nornicdb-pitfalls.md).
+// NornicDB backends (#5310; see docs/internal/nornicdb/pitfalls.md).
 func newSharedProjectionEdgeWriter(
 	neo4jExec sourcecypher.Executor,
 	batchSize int,

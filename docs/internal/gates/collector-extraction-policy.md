@@ -204,10 +204,10 @@ parity, Compose execution, redaction, and operator evidence.
 | Trust boundary | Complete | `go/internal/runtime` Helm contract tests and [Plugin Trust Model](../../public/reference/plugin-trust-model.md) |
 | Claim-capable execution | Complete | `go/cmd/collector-component-extension` and `go/internal/collector/extensionhost` |
 | Fact-shape parity | Complete for the example contract | Satellite CI and extraction verification records |
-| Remote Compose proof | Complete | `docs/public/run-locally/docker-compose.component-extension-pagerduty.yaml` and `scripts/verify-remote-e2e-pagerduty-component-extension.sh` |
+| Remote Compose proof | Complete | `eshu-deploy` compose/docker-compose.component-extension-pagerduty.yaml and `scripts/verify-remote-e2e-pagerduty-component-extension.sh` |
 | Private-data proof | Complete | Remote proof redaction canary and reference component redaction test |
 | Operator evidence | Complete | `specs/remote-validation-proofs.v1.yaml` (`prod-component-extension-inventory` and `prod-component-extension-diagnostics`); health, readiness, metrics, logs, and status endpoints. |
-| Production reducer/read truth | In-tree only | `go/internal/reducer/incident/routing_evidence_rows.go`, `go/internal/storage/cypher/edge/writer/incident_routing_evidence.go`, and `go/internal/query/incident_context_routing.go`. |
+| Production reducer/read truth | In-tree only | `go/internal/reducer/incident/routing_evidence_rows.go`, `go/internal/storage/cypher/edge/writer/incident_routing_evidence.go`, and `eshu-api` go/internal/query/incident_context_routing.go. |
 
 The two capability-state markers above are backed by the named production
 validation artifacts. The diagnostics artifact records a live authenticated

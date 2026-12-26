@@ -117,7 +117,7 @@ each side:
 Both fixes carry live tests (build tag `live_nornicdb_answer_truth`) that select
 their backend in each test's preamble: NornicDB unless the preamble's test-only
 backend knob names Neo4j, with `ESHU_NEO4J_URI` pointing at that leg's container
-(see the preamble in `go/internal/query/codequery/chain/self_recursion_live_test.go`
+(see the preamble in `eshu-api`'s go/internal/query/codequery/chain/self_recursion_live_test.go
 for the exact knob). Setting the URI without the knob silently runs the NornicDB
 path, so run each test on both backends before changing either path.
 

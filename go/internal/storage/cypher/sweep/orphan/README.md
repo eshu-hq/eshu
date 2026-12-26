@@ -59,5 +59,5 @@ logged and metered by the reducer maintenance runner, not here.
 ## Related docs
 
 - `docs/internal/gates/cypher-performance.md` (chunking measurement)
-- `docs/internal/nornicdb/nornicdb-pitfalls.md` (relationship-existence predicates)
+- `docs/internal/nornicdb/pitfalls.md` (relationship-existence predicates)
 - `go/internal/storage/cypher/README.md`

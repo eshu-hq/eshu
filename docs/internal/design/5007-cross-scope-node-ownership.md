@@ -205,7 +205,7 @@ greater than the stored one.
   the repo's Cypher discipline requires research against pinned backend
   source plus a measured contention proof before this ships
   (`docs/internal/gates/cypher-performance.md` mandate;
-  `docs/internal/nornicdb/nornicdb-pitfalls.md` documents adjacent MERGE
+  `docs/internal/nornicdb/pitfalls.md` documents adjacent MERGE
   re-projection asymmetries). This proof burden is the option's main cost,
   and it is shared with (c1) below.
 - Multi-source modeling fit: none — still single-source truth on a
@@ -423,7 +423,7 @@ The remaining fallback the ADR names — "routing the resolution through the row
 builders' input via a cross-scope resolution pass" — must become an
 **application-level coordination** primitive that does NOT rely on NornicDB
 conflict detection. The recommended shape, following the proven `Package.uid`
-precedent ([NornicDB Pitfalls](../nornicdb/nornicdb-pitfalls.md),
+precedent ([NornicDB Pitfalls](../nornicdb/pitfalls.md),
 "concurrent MERGE" → Postgres transaction-scoped advisory lock) and the
 `ProjectedSourceLedger` pattern (`projected_source_ledger.go:25-57`):
 

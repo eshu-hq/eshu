@@ -1,6 +1,6 @@
 # NornicDB Query-Shape Pitfalls: Predicates, Paths, and Multi-Clause Reads
 
-Part of [NornicDB Query-Shape Pitfalls](nornicdb-query-pitfalls.md). Covers predicate collapse, variable-length path anchors, node-identity inequality, label-predicate clause position, and multi-clause read/aggregation corruption.
+Part of [NornicDB Query-Shape Pitfalls](query-pitfalls.md). Covers predicate collapse, variable-length path anchors, node-identity inequality, label-predicate clause position, and multi-clause read/aggregation corruption.
 
 ## Pitfall: An Empty-String-Guarded `OR` Disjunct Collapses The Whole Predicate
 
@@ -35,15 +35,15 @@ Build the predicate conditionally in Go: emit only the primary disjunct when the
 optional value is empty, and append ` OR n.prop = $param` (without the guard)
 only when the value is present, binding `$param` in lockstep. The
 resource-investigation anchor (`resourceInvestigationResourceAnchor` /
-`resourceInvestigationAnchorParams` in
-`go/internal/query/impact/resource_investigation.go`) follows this shape.
+`resourceInvestigationAnchorParams` in `eshu-api`
+go/internal/query/impact/resource_investigation.go) follows this shape.
 
 ### Validation
 
 Reproduced live via the Bolt driver on an isolated pinned NornicDB. `go test
 ./internal/query -run TestResourceInvestigationResourceAnchorOmitsEmptyArnGuard
 -count=1` guards that the anchor never reintroduces the `<> ''` guard, and
-`TestLiveResourceInvestigationReadsAreNornicDBSafe`
+`eshu-api`'s TestLiveResourceInvestigationReadsAreNornicDBSafe
 (`ESHU_INFRA_AGG_PROVE_LIVE=1`) is the backend-required live proof.
 
 ## Pitfall: A Variable-Length Path With A Fresh Far End Needs A Labelled Start
@@ -71,7 +71,7 @@ RETURN nodes(path) AS chain
 A path whose BOTH endpoints are pre-bound in their own `MATCH` clauses was
 recorded here as working without a label on the path pattern. That was measured
 on v1.1.11 and did NOT hold on the later v1.2.3 pin, where the shape failed to parse:
-see [NornicDB Path-Predicate Pitfalls](nornicdb-path-predicate-pitfalls.md) for
+see [NornicDB Path-Predicate Pitfalls](path-predicate-pitfalls.md) for
 the error, the shape that does work, and why nothing in production hits it.
 
 ### Eshu implications
@@ -81,7 +81,7 @@ variable-length relationship, anchor the known node with a label. If the label i
 not known statically, resolve it first (`RETURN head(labels(n))`) and interpolate
 it — gated against a whitelist so the label is never attacker-influenced. The
 route-to-caller relationship reads (`routeToCallerHandlerLabel` +
-`routeToCallerDirectionRows` in `go/internal/query/code_route_to_caller_graph.go`)
+`routeToCallerDirectionRows` in `eshu-api` go/internal/query/code_route_to_caller_graph.go)
 resolve the handler label, then anchor `(handler:<Label>)` as the path start and
 project raw `nodes(path)`.
 
@@ -178,8 +178,8 @@ filter server-side so `LIMIT` runs over the rows the caller should see:
   the row order live, as the infrastructure read's live test does.
 
 `testutil/graph`'s `AssertCypherHasNoIgnoredLabelPredicate` rejects the ignored
-shapes in a rendered statement, and
-`TestProductionCypherHasNoIgnoredLabelPredicate` scans every production Cypher
+shapes in a rendered statement, and `eshu-api`'s
+TestProductionCypherHasNoIgnoredLabelPredicate scans every production Cypher
 literal under `go/internal` and `go/cmd`.
 
 Three reads were fixed this way. The repository infrastructure read moved its
@@ -240,9 +240,9 @@ or SCALAR-comprehension projection (`[rel IN relationships(path) | type(rel)]`,
 `[n IN nodes(path) | n.id]` evaluate correctly; map-valued comprehensions with
 relationship-property access do not), `CALL{…UNION…}` with a plain outer
 `RETURN` for multi-branch reads, and any secondary join (tier lookup) run as a
-SEPARATE single-clause query merged in Go. See
-`go/internal/query/impact/blast_radius.go` and the guard test
-`TestBlastRadiusQueriesAreNornicDBSafe`. These shapes are also strictly more
+SEPARATE single-clause query merged in Go. See `eshu-api`
+go/internal/query/impact/blast_radius.go and the guard test
+TestBlastRadiusQueriesAreNornicDBSafe. These shapes are also strictly more
 correct on Neo4j (`RETURN DISTINCT repo, hops` double-counts diamond-reachable
 repos and inflates `LIMIT`).
 
@@ -253,9 +253,9 @@ impact read that anchors on `MATCH (n:A|B|C) WHERE n.id = $id` (e.g.
 the safe fix is a per-label inline-property anchor (one `MATCH (n:Label {id:$id})`
 per label) plus the single-clause projection contract.
 
-Both by-id impact reads were fixed this way (#5286,
-`go/internal/query/impact/deployment/impact_anchor_resolve.go`, `go/internal/query/impact/handler.go`, guard test
-`TestImpactAnchorResolveCypherIsPerLabelUnion`, live proof
+Both by-id impact reads were fixed this way (#5286, in `eshu-api`
+go/internal/query/impact/deployment/impact_anchor_resolve.go, go/internal/query/impact/handler.go, guard test
+TestImpactAnchorResolveCypherIsPerLabelUnion, live proof
 (#5286)):
 `trace-resource-to-code` folds the label resolution into the traversal as a
 `CALL{UNION}` of per-label inline-property anchors (one round-trip), and
@@ -270,8 +270,8 @@ The property-join variant was fixed the same way for the `trace-deployment-chain
 OCI registry-truth reads (#5287): the old two-MATCH digest read returned a null
 `coalesce(image.id, image.descriptor_id)` and the old three-MATCH tag read
 dropped every row, both replaced with single-clause per-label reads joined in Go
-(`go/internal/query/impact/trace_deployment_oci.go`, guard test
-`TestOCIRegistryTruthQueriesAreNornicDBSafe`, live proof
+(`eshu-api` go/internal/query/impact/trace_deployment_oci.go, guard test
+TestOCIRegistryTruthQueriesAreNornicDBSafe, live proof
 (#5287)).
 
 The change-surface variable-length impact traversals (`/change-surface`,
@@ -282,9 +282,9 @@ DISTINCT`) returned a single all-null row. Both collapse to a single
 `MATCH path = (start:Label {id:$id})-[*1..N]->(impacted)` clause that folds the
 anchor into the path pattern, with `min(length(path))` for the investigate read
 and a raw `relationships(path)` projection unwound per-edge in Go for the legacy
-read (`go/internal/query/impact/change_surface_response.go`,
-`go/internal/query/impact/change_surface_legacy.go`, guard test
-`TestChangeSurfaceTraversalQueriesAreNornicDBSafe`, live proof
+read (`eshu-api` go/internal/query/impact/change_surface_response.go,
+go/internal/query/impact/change_surface_legacy.go, guard test
+TestChangeSurfaceTraversalQueriesAreNornicDBSafe, live proof
 (#5287)). Two supporting
 findings from that proof:
 
@@ -385,7 +385,7 @@ A comma-separated pattern (`MATCH a, b`) behaves like two clauses here and is
 ### Eshu implications
 
 `buildLanguageCypherWithSemanticFilter`'s `Directory` branch
-(`go/internal/query/language/cypher.go`) emitted the broken shape, so
+(`eshu-api` go/internal/query/language/cypher.go) emitted the broken shape, so
 `entity_type: "directory"` on `POST /api/v0/code/language-query` answered an
 empty `results` list on NornicDB for every caller, silently. **Fixed** in the
 #5167 batch 2a change; #6541 then replaced that shape too, so the builder now
@@ -397,8 +397,8 @@ today would hard-code a label the pattern is supposed to read.
 
 ### Validation
 
-`TestLiveNornicDBLanguageQueryDirectoryTwoClauseShapeReturnsNothing`
-(`go/internal/query/language_query_grant_nornicdb_live_backend_test.go`, build
+In `eshu-api`, TestLiveNornicDBLanguageQueryDirectoryTwoClauseShapeReturnsNothing
+(go/internal/query/language_query_grant_nornicdb_live_backend_test.go, build
 tag `live_nornicdb_language_imports_grant`) pins the shipped builder answering,
 the per-directory counts that catch the wrong rewrite direction, and all nine
 probes above. It fails the day either the backend or the builder changes. Run

@@ -20,9 +20,9 @@ PagerDuty, Jira, and Confluence sections.)
 ## Confluence
 
 Confluence collection runs from the extracted satellite
-(`eshu-hq/eshu-collector-confluence`): the in-tree
-`go/internal/collector/confluence` package and its
-`go/cmd/collector-confluence` service are deleted, so there is no in-tree
+(`eshu-hq/eshu-collector-confluence`): the former in-tree
+go/internal/collector/confluence package and its
+go/cmd/collector-confluence service are deleted, so there is no in-tree
 `go run` or `go test` smoke for Confluence. Keep site URLs, space IDs,
 emails, and tokens in local shell config only.
 
@@ -39,9 +39,9 @@ Confluence.
 ## Jira
 
 Jira collection runs from the extracted satellite
-(`eshu-hq/eshu-collector-jira`): the in-tree
-`go/internal/collector/jira` package and its
-`TestLiveJiraWorkItemEvidence` smoke are deleted, so there is no in-tree
+(`eshu-hq/eshu-collector-jira`): the former in-tree
+go/internal/collector/jira package and its
+TestLiveJiraWorkItemEvidence smoke are deleted, so there is no in-tree
 `go test` smoke for Jira. Keep site URLs, project filters, emails, and tokens
 in local shell config only.
 
@@ -72,9 +72,9 @@ docs before enabling hosted collection.
 ## PagerDuty
 
 PagerDuty collection runs from the extracted satellite
-(`eshu-hq/eshu-collector-pagerduty`): the in-tree
-`go/internal/collector/pagerduty` package and its
-`TestLivePagerDutyIncidentOrConfigEvidence` smoke are deleted, so there is no
+(`eshu-hq/eshu-collector-pagerduty`): the former in-tree
+go/internal/collector/pagerduty package and its
+TestLivePagerDutyIncidentOrConfigEvidence smoke are deleted, so there is no
 in-tree `go test` smoke for PagerDuty. Keep tokens, account IDs, service
 IDs, and routing keys in local shell config only.
 
@@ -106,37 +106,37 @@ set +a
 ```
 
 Grafana collection runs from the extracted satellite
-(`eshu-hq/eshu-collector-grafana`, eshu-hq/eshu#10619): the in-tree
-`go/internal/collector/observability/grafana` package and its
-`TestLiveGrafanaObservedMetadataEvidence` smoke are deleted, so there is no
+(`eshu-hq/eshu-collector-grafana`, eshu-hq/eshu#10619): the former in-tree
+go/internal/collector/observability/grafana package and its
+TestLiveGrafanaObservedMetadataEvidence smoke are deleted, so there is no
 in-tree `go test` smoke for Grafana. Run live Grafana proof through that
 satellite's own conformance suite and the cutover record on #10619.
 
 Prometheus and Mimir collection runs from the extracted satellite
-(`eshu-hq/eshu-collector-prometheus-mimir`, eshu-hq/eshu#10619): the in-tree
-`go/internal/collector/observability/prometheus` package and its
-`TestLivePrometheusMimirObservedMetricEvidence` smoke are deleted, so there
+(`eshu-hq/eshu-collector-prometheus-mimir`, eshu-hq/eshu#10619): the former in-tree
+go/internal/collector/observability/prometheus package and its
+TestLivePrometheusMimirObservedMetricEvidence smoke are deleted, so there
 is no in-tree `go test` smoke for Prometheus or Mimir. Run live proof
 through that satellite's own conformance suite and the cutover
 record on #10619.
 
 Loki collection runs from the extracted satellite
-(`eshu-hq/eshu-collector-loki`): the in-tree
-`go/internal/collector/observability/loki` package and its
-`TestLiveLokiObservedLogSignalEvidence` smoke are deleted, so there is no
+(`eshu-hq/eshu-collector-loki`): the former in-tree
+go/internal/collector/observability/loki package and its
+TestLiveLokiObservedLogSignalEvidence smoke are deleted, so there is no
 in-tree `go test` smoke for Loki. Label values are still collected only for
 names explicitly listed in `label_value_names`, stored as counts and hashes
 within the cardinality limit, and Loki can run unauthenticated when the target
 allows metadata reads.
 
-Run live Loki proof through the hosted `loki` profile in
-`docker-compose.remote-e2e.observability.yaml` — the satellite image with the
+Run live Loki proof through the hosted `loki` profile in `eshu-deploy`
+compose/docker-compose.remote-e2e.observability.yaml — the satellite image with the
 same target shape, credentials passed by `token_env`/`tenant_id_env` name
 reference. Set up the private env file as shown in [Remote Collector Hosted
 Profiles](remote-collector-hosted-profiles.md) — the `loki` profile enable
 flag, `ESHU_LOKI_BASE_URL`, and the token/tenant `*_ENV` name references
-(the `collector-loki-reconcile` service in
-`docker-compose.remote-e2e.observability.yaml` lists every variable) — then
+(the `collector-loki-reconcile` service in `eshu-deploy`
+docker-compose.remote-e2e.observability.yaml lists every variable) — then
 render the profile:
 
 ```bash
@@ -150,22 +150,22 @@ Then start the profile and capture proof with
 `scripts/verify_remote_e2e_runtime_state.sh` as shown on that page.
 
 Tempo collection runs from the extracted satellite
-(`eshu-hq/eshu-collector-tempo`): the in-tree
-`go/internal/collector/observability/tempo` package and its
-`TestLiveTempoObservedTraceSignalEvidence` smoke are deleted, so there is no
+(`eshu-hq/eshu-collector-tempo`): the former in-tree
+go/internal/collector/observability/tempo package and its
+TestLiveTempoObservedTraceSignalEvidence smoke are deleted, so there is no
 in-tree `go test` smoke for Tempo. Tag values are still collected only for
 allowlisted `tag_value_names`, stored as counts and hashes within the
 cardinality limit, and Tempo can run unauthenticated when the target allows
 metadata reads.
 
-Run live Tempo proof through the hosted `tempo` profile in
-`docker-compose.remote-e2e.observability.yaml` — the satellite image with the
+Run live Tempo proof through the hosted `tempo` profile in `eshu-deploy`
+compose/docker-compose.remote-e2e.observability.yaml — the satellite image with the
 same target shape, credentials passed by `token_env`/`tenant_id_env` name
 reference. Set up the private env file as shown in [Remote Collector Hosted
 Profiles](remote-collector-hosted-profiles.md) — the `tempo` profile enable
 flag, `ESHU_TEMPO_BASE_URL`, and the token/tenant `*_ENV` name references
-(the `collector-tempo` service in `docker-compose.remote-e2e.observability.yaml`
-lists every variable) — then render the profile:
+(the `collector-tempo` service in `eshu-deploy`
+docker-compose.remote-e2e.observability.yaml lists every variable) — then render the profile:
 
 ```bash
 docker compose --env-file path/to/private-remote-e2e.env \
@@ -183,8 +183,8 @@ above; there is no in-tree combined smoke command left.
 ## OCI Registry Smokes
 
 OCI registry collection runs from the extracted satellite
-(`eshu-hq/eshu-collector-oci-registry`): the in-tree
-`go/internal/collector/registry/oci` provider packages and their
+(`eshu-hq/eshu-collector-oci-registry`): the former in-tree
+go/internal/collector/registry/oci provider packages and their
 `TestLive*` smokes are deleted, so there is no in-tree `go test` smoke for
 JFrog, ECR, Docker Hub, GHCR, Harbor, Google Artifact Registry, or Azure
 Container Registry. Keep registry URLs, repository names, and credentials
@@ -203,9 +203,9 @@ for OCI providers.
 ## JFrog Package Feed
 
 Package-registry collection runs from the extracted satellite
-(`eshu-hq/eshu-collector-package-registry`): the in-tree
-`go/internal/collector/registry/package` package and its
-`TestLiveJFrogPackageFeed` smoke are deleted, so there is no in-tree
+(`eshu-hq/eshu-collector-package-registry`): the former in-tree
+go/internal/collector/registry/package package and its
+TestLiveJFrogPackageFeed smoke are deleted, so there is no in-tree
 `go test` smoke for the JFrog package feed. Keep metadata URLs, package
 coordinates, and credentials in local shell config only.
 

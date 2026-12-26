@@ -71,12 +71,12 @@ lanes never exercise.
    per-label node counts back (`VerifyGraphNodeCounts`) and fails the run if any label is short: a bulk
    `UNWIND range(0, $count - 1)` once seeded a single node per label on
    NornicDB without an error (see
-   [NornicDB Write-Shape Pitfalls](../nornicdb/nornicdb-write-shape-pitfalls.md)).
+   [NornicDB Write-Shape Pitfalls](../nornicdb/write-shape-pitfalls.md)).
 4. Starts the in-tree `eshu-core-api` and the pinned standalone satellite
    `eshu-api` (`-addr` only, serving HTTP reads directly against the seeded
    Postgres and Neo4j backends), then starts the satellite MCP server against
-   `eshu-api`, with `pg_stat_statements` loaded into Postgres by
-   `docker-compose.read-api-latency-gate.yaml`. The gate
+   `eshu-api`, with `pg_stat_statements` loaded into Postgres by `eshu-deploy`
+   compose/docker-compose.read-api-latency-gate.yaml. The gate
    creates the extension, proves it collects, and refuses a stack that runs more
    than 2 statements per second while idle (a new poller in the API has to be
    understood, not absorbed into the budgets). It sweeps the legacy leg, labels
