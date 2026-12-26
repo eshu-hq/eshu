@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"testing/fstest"
@@ -359,5 +360,14 @@ func TestLoadProviderSchemaFromFSReturnsErrorForMalformedInput(t *testing.T) {
 	schema, err = LoadProviderSchemaFromFS(nil, "aws.json.gz")
 	if err == nil || schema != nil {
 		t.Fatalf("LoadProviderSchemaFromFS(nil, ...) = (%#v, %v), want (nil, error)", schema, err)
+	}
+}
+
+func TestPackageTerraformSchemasScript(t *testing.T) {
+	script := filepath.Join("..", "..", "..", "scripts", "test-package_terraform_schemas.sh")
+	cmd := exec.Command("bash", script)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("bash %s failed: %v\n%s", script, err, string(out))
 	}
 }

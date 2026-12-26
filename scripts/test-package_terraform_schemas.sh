@@ -46,4 +46,29 @@ if [[ ! -f "${expected}" ]]; then
 fi
 
 gzip -t "${expected}"
-printf 'PASS: scripts/package_terraform_schemas.sh extracted version 5.100.0 and packaged %s\n' "$(basename "${expected}")"
+
+# Negative case: lockfile without a version line must fail closed instead of
+# packaging an empty-version artifact.
+rm -f "${expected}"
+cat >"${tmp_root}/terraform_providers/aws/.terraform.lock.hcl" <<'EOF'
+# Missing version attribute intentionally.
+provider "registry.terraform.io/hashicorp/aws" {
+  constraints = "~> 5.0"
+}
+EOF
+
+err_out="$("${tmp_root}/scripts/package_terraform_schemas.sh" aws 2>&1 || true)"
+if "${tmp_root}/scripts/package_terraform_schemas.sh" aws >/dev/null 2>&1; then
+  printf 'FAIL: package_terraform_schemas.sh accepted a lockfile without a version\n' >&2
+  exit 1
+fi
+if [[ "${err_out}" != *"Could not extract provider version"* ]]; then
+  printf 'FAIL: expected empty-version error message, got:\n%s\n' "${err_out}" >&2
+  exit 1
+fi
+if [[ -f "${tmp_root}/go/internal/terraformschema/schemas/aws-.json.gz" ]]; then
+  printf 'FAIL: empty-version artifact aws-.json.gz should not have been written\n' >&2
+  exit 1
+fi
+
+printf 'PASS: scripts/package_terraform_schemas.sh extracted version 5.100.0 and failed closed on missing version\n'
