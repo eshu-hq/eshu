@@ -43,7 +43,7 @@ stale and you need to know what should have refreshed it.
 
 The user- and operator-facing Mermaid diagrams ("How collectors feed
 correlations" and "How a run starts and re-opens") live in one canonical place:
-[Cross-Source Correlations Flow](../../public/concepts/flows/correlations.md)
+[Cross-Source Correlations Flow](../../public/concepts/flows/pipeline.md#cross-source-correlations)
 in the public Flow Atlas. Keep diagram edits there (one picture, one home) and
 use this directory for code-level domain tables and re-open symbol pointers.
 

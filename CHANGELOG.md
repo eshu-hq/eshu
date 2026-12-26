@@ -124,9 +124,9 @@ Commit-level pre-release engineering history remains in `git log`.
 - **Front-door, visuals, and Diátaxis documentation overhaul.** Refreshed
   `README.md`, `REPOSITORIES.md`, architecture and MCP evidence visuals,
   Console demo screenshots, and persona entry points including
-  [Eshu for engineering leaders](docs/public/for-leaders.md),
-  [Sizing](docs/public/operate/sizing.md), and
-  [Backup and restore](docs/public/operate/backup-and-restore.md).
+  [Eshu for engineering leaders](docs/public/why-eshu.md),
+  [Sizing](docs/public/operate/health-checks.md), and
+  [Backup and restore](docs/public/operate/graph-rebuild-from-facts.md).
 - **Copy-paste MCP setup for major clients.** Added direct HTTP+SSE client
   configurations for Claude Code, Cursor, VS Code, and Antigravity against the
   pinned `0.2.18` Compose stack alongside the `eshu mcp setup` CLI flow.

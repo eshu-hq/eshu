@@ -43,7 +43,7 @@ repository under
 - **Alternatives:** Maintaining full parity across two graph engines imposed
   high CI and query-rewrite costs without closing upstream semantic gaps.
 - **Status:** Accepted. See [Architecture](../architecture.md),
-  [Graph Backend Installation](../reference/graph-backend-installation.md), and
+  [Graph Backend Installation](../reference/graph-backend-operations.md#backend-selection-and-installation-matrix), and
   [7331-neo4j-primary-graph-backend-decision.md](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/7331-neo4j-primary-graph-backend-decision.md).
 
 ### ADR-002: Facts-First Postgres Durable Queue Before Graph Projection
@@ -67,7 +67,7 @@ repository under
   write hops but break deterministic replay, cross-scope ownership arbitration,
   and graph rebuilds from facts.
 - **Status:** Accepted. See [Architecture](../architecture.md),
-  [Reducer Guarantees](../reference/reducer-guarantees.md), and
+  [Reducer Guarantees](../reference/fact-schema-versioning.md#reducer-guarantees-for-collectors), and
   [Rebuild the Graph From Facts](../operate/graph-rebuild-from-facts.md).
 
 ### ADR-003: Read-Only MCP and HTTP API Surfaces With Explicit Truth and Freshness Labels
@@ -90,7 +90,7 @@ repository under
   simpler on the wire, but hides stale generations, truncated scans, and
   unverified correlations from human and AI consumers.
 - **Status:** Accepted. See [Truth Label Protocol](../reference/truth-label-protocol.md),
-  [Reading Answers](../reference/reading-answers.md), and
+  [Reading Answers](../reference/investigation-evidence-packet.md#reading-eshu-answers), and
   [MCP Reference](../reference/mcp-reference.md).
 
 ### ADR-004: Satellite Repository Boundaries for Collectors, Deploy, API, and MCP
@@ -113,7 +113,7 @@ repository under
   prevents clean third-party extension boundaries.
 - **Status:** Accepted. See
   [Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md),
-  [SDK Compatibility](../extend/sdk-compatibility.md), and
+  [SDK Compatibility](../extend/index.md#sdk-compatibility-eshu-hqeshu-sdk), and
   [eshu-ecosystem-repository-migration.md](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/eshu-ecosystem-repository-migration.md).
 
 ### ADR-005: Self-Hosted, Zero-Vendor-Telemetry Posture

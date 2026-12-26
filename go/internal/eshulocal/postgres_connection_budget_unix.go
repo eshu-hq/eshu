@@ -97,7 +97,7 @@ const localPostgresMaxOpenConnsEnv = "ESHU_POSTGRES_MAX_OPEN_CONNS"
 // procexec.MergeEnvironment(procexec.Environ(), values) and does not set
 // ESHU_POSTGRES_MAX_OPEN_CONNS, so every supervised child inherits the
 // operator's value verbatim and sizes its own pool from it. The knob is
-// documented and tunable upward -- docs/public/reference/postgres-tuning.md
+// documented and tunable upward -- docs/public/reference/postgres-operations.md
 // states the invariant as sum(pool-holding services * ESHU_POSTGRES_MAX_OPEN_CONNS)
 // and tells operators to raise it when workers block on connections. A ceiling
 // that hard-codes the default 30 therefore contradicts that documented contract

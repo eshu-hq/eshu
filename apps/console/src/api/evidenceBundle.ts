@@ -3,7 +3,7 @@
 // same live evidence_bundle.v1 artifact `eshu evidence bundle export --live`
 // composes, from the same status providers, so the console panel and the CLI
 // command generate the identical bundle rather than two independently
-// maintained readings. See docs/public/reference/evidence-bundle.md.
+// maintained readings. See docs/public/reference/first-run-evidence.md.
 //
 // The route is stack-wide (go/internal/query/evidence/bundle_live.go): it
 // carries no scoped-token support, and AuthMiddleware rejects a scoped-bearer

@@ -90,7 +90,7 @@ scripts/
 *.generated.py
 ```
 
-Syntax follows `.gitignore` patterns. See the [.eshuignore reference](../reference/eshuignore.md) for details.
+Syntax follows `.gitignore` patterns. See the [.eshuignore reference](../use/index-repositories.md#exclude-local-noise) for details.
 
 ## Large-scale indexing
 
@@ -105,7 +105,7 @@ For repositories with 100,000+ lines of code:
 
 ## See also
 
-- [CLI Analysis Reference](../reference/cli-analysis.md) — all `eshu analyze` subcommands
-- [Configuration](../reference/configuration.md) — environment variables and settings
-- [.eshuignore](../reference/eshuignore.md) — ignore file syntax
-- [Bundles](bundles.md) — import and search prebuilt graph bundles
+- [CLI Analysis Reference](../reference/cli-reference.md#code-analysis-and-search) — all `eshu analyze` subcommands
+- [Configuration](../reference/environment-variables.md#configuration-surfaces) — environment variables and settings
+- [.eshuignore](../use/index-repositories.md#exclude-local-noise) — ignore file syntax
+- [Bundles](../use/trace-infrastructure.md#work-with-bundles) — import and search prebuilt graph bundles

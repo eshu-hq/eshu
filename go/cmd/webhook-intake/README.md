@@ -180,4 +180,4 @@ See `doc.go` for the full godoc contract.
 - Provider edge and recovery: `docs/internal/runbooks/webhook-satellite-roll-forward.md`
   (the in-tree listener was removed in #8876; the edge is served by
   `eshu-hq/eshu-webhook`)
-- Runtime map: `docs/public/deployment/service-runtimes-core.md`
+- Runtime map: `docs/public/deployment/service-runtimes.md`

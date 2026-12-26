@@ -199,5 +199,5 @@ invokes `Handler`.
 
 - `docs/public/deployment/service-runtimes.md` — admin recovery entry points
 - `docs/public/architecture.md` — facts-first bootstrap ordering
-- `docs/public/reference/runtime-admin-api.md` — runtime-local recovery route
+- `docs/public/reference/health-readiness.md` — runtime-local recovery route
   shape

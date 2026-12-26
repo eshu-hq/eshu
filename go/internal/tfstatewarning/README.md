@@ -47,7 +47,7 @@ own their own observability.
 
 - `go/internal/tfstate/README.md`
 - `go/internal/status/README.md`
-- `docs/public/services/collector-terraform-state-operations.md`
+- `docs/public/services/collector-terraform-state.md`
 
 ## SDK alias ownership
 

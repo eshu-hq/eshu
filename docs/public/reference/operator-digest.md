@@ -1,79 +1,25 @@
-# Operator Digest Contract
+# Operator Digest and Service Intelligence Report Contracts
 
-`operator_digest.v1` is the deterministic contract for a compact operator
-report over Eshu's code-to-cloud graph. It is a presentation artifact, not a
-canonical graph export. It may summarize existing evidence, route operators to
-bounded follow-up calls, and show missing or ambiguous evidence, but it must not
-promote hints into graph truth.
+This page specifies two deterministic, non-LLM operator handoff artifacts: the **Operator Digest** (`operator_digest.v1` / `operator_digest_artifact.v1`) for first-five-minutes onboarding and incident handoff, and the **Service Intelligence Report** for one-service top-to-bottom investigation. Both read only bounded Eshu surfaces, never run raw Cypher, never write graph state or call external providers, and never promote hints into graph truth.
 
-The digest exists for first-five-minutes onboarding and incident handoff: one
-bounded artifact that tells an operator what Eshu knows, what it does not know
-yet, and which questions are worth asking next.
+## Operator Digest (`operator_digest.v1`)
 
-## Boundary
+The digest answers what Eshu knows, what it does not know yet, and which questions are worth asking next.
 
-The digest reads only bounded Eshu read surfaces. A renderer must not execute
-raw Cypher, write graph state, enqueue reducer work, call external providers,
-or generate prose from a model. Human-facing text is assembled from fixed
-templates and structured fields.
+### Inputs and CLI Usage
 
-The canonical sources remain the API, MCP, CLI, graph, content, status, and
-truth-label contracts. The digest carries references back to those sources
-through evidence handles, result references, playbook IDs, or route names.
-
-## Inputs
-
-An implementation must make these inputs explicit:
-
-| Field | Required | Meaning |
-| --- | --- | --- |
-| `scope` | yes | Repository, service, workload, environment, or hosted project scope. |
-| `profile` | yes | Runtime profile used for reads, from the capability matrix. |
-| `max_sections` | no | Upper bound on rendered sections. Default: all supported sections. |
-| `per_section_limit` | no | Maximum entries per section. Default: 10, maximum: 50. |
-| `question_limit` | no | Maximum suggested questions. Default: 8, maximum: 25. |
-| `freshness_floor` | no | Minimum acceptable freshness state. Default: include stale or building entries but mark them. |
-
-The renderer must reject an empty scope. Optional inputs omitted by a caller use
-the documented defaults; they are not inferred from ambient process state.
-
-## CLI Usage
-
-`eshu report` is the first deterministic CLI renderer for this contract:
+Required inputs: `scope` (`repo:owner/name`, `service:name`, `workload:name`, `environment:name`, or `project:name`; empty scopes, URLs, and absolute paths are rejected) and `profile`. Optional: `max_sections`, `per_section_limit` (default `10`, max `50`), `question_limit` (default `8`, max `25`), and `freshness_floor` (default includes stale/building entries marked clearly).
 
 ```bash
 eshu report --scope repo:owner/name --profile local_authoritative --json
-```
-
-The current CLI path is intentionally offline. It validates an explicit
-share-safe scope, emits the `operator_digest.v1` shape, renders unsupported
-sections as first-class limitations, and assembles suggested questions from
-fixed templates. Each suggested question includes a source signal and a
-human-readable `why` explaining which deterministic section signal caused the
-question. It does not read raw Cypher, write graph state, enqueue reducer work,
-call providers, or promote incomplete evidence into graph truth.
-
-`--question-limit` defaults to `8` and must be between `0` and `25`. Scopes must
-use share-safe labels such as `repo:owner/name`, `service:name`,
-`workload:name`, `environment:name`, or `project:name`; URLs, absolute paths,
-and machine-local values are rejected before the digest model is constructed.
-
-Use `--artifact-out <path>` to write a shareable
-`operator_digest_artifact.v1` JSON wrapper around the same digest:
-
-```bash
 eshu report --scope repo:owner/name --artifact-out operator-digest.repository.owner-name.local_authoritative.json
 ```
 
-The artifact writer validates the digest before writing, writes the file with
-owner-only permissions, deduplicates source references, records redaction and
-validation metadata, and keeps stdout behavior unchanged. With `--json`, stdout
-still carries the raw `operator_digest.v1` model while the write status goes to
-stderr.
+`eshu report` runs offline, writes `0600` artifacts with `--artifact-out`, and keeps stdout unchanged.
 
-## Output Shape
+### Output Shape
 
-The top-level artifact is:
+`TestJSONKeyOrderMatchesContractDoc` in `go/internal/cli/opdigest` holds `eshu report` to exactly these eight top-level keys in this order (no `generated_at` in byte-identical digests):
 
 | Field | Meaning |
 | --- | --- |
@@ -86,22 +32,9 @@ The top-level artifact is:
 | `limitations` | Artifact-level omissions, truncation, or unsupported surfaces. |
 | `source_refs` | Route, tool, playbook, and evidence-handle references used by the renderer. |
 
-`generated_at` may be emitted by a concrete CLI or API response as transport
-metadata, but it is not part of ordering, IDs, scoring, or golden fixtures.
-`eshu report` takes that permission and declines it: its digest has to be
-byte-identical run over run, and `TestJSONKeyOrderMatchesContractDoc` in
-`go/internal/cli/opdigest` holds the emitted top-level keys to exactly the
-eight rows above. Adding `generated_at` there turns that test red on purpose;
-it is a contract change for the CLI, not a free field.
+### Shareable Artifact (`operator_digest_artifact.v1`)
 
-## Shareable Artifact
-
-`operator_digest_artifact.v1` is the shareable local handoff wrapper around one
-`operator_digest.v1` model. It is for onboarding, first-five-minutes support,
-and incident handoff. It is not a graph export, cache backup, trace archive, or
-prompt transcript.
-
-Artifact writers must produce a single JSON document with this top-level shape:
+`TestJSONKeyOrderMatchesContractDoc`'s `artifact` subtest holds `--artifact-out` to exactly these seven keys in this order:
 
 | Field | Meaning |
 | --- | --- |
@@ -113,257 +46,42 @@ Artifact writers must produce a single JSON document with this top-level shape:
 | `validation` | Determinism, schema, redaction, and public-safety validation results. |
 | `limitations` | Artifact-level omissions, unsupported sections, truncation, stale data, or export-time warnings. |
 
-`TestJSONKeyOrderMatchesContractDoc`'s `artifact` subtest, in
-`go/internal/cli/opdigest`, holds the artifact `eshu report --artifact-out`
-writes to exactly these seven rows in this order, the same way its `digest`
-subtest holds the Output Shape table above. Adding, removing, or reordering a
-row here is a contract change for the CLI, not a free edit.
+Recommended filename: `operator-digest.<scope_type>.<scope_slug>.<profile>.json` (falls back to `scope-redacted`). Artifact and entry IDs are deterministic (never wall-clock time, randomness, hostnames, or local paths).
 
-Recommended local file names use only share-safe, deterministic components:
+### Sections, Ordering, Safety, and Validation
 
-```text
-operator-digest.<scope_type>.<scope_slug>.<profile>.json
-```
+Sections render in fixed order, sorted by severity/impact then stable handle, route/tool, and reason code (`truncated: true` when capped):
+1. **Hub Services:** `entity`, `signals`, `truth_class`, `freshness`, `next_calls`.
+2. **Cross-Domain Connections:** source/target entity, relationship family, evidence handle, confidence/ambiguity, truth class, freshness (unmaterialized links stay candidates/limitations).
+3. **Ambiguity Review Queue:** multi-candidate selectors, unadmitted evidence, stale/building freshness, missing evidence, partial/truncated results.
+4. **Freshness and Drift:** generation/lifecycle ref, freshness state, stale/building/unavailable/failed reason, bounded recovery call.
+5. **Unmanaged or Orphaned Resources:** observed resource handle, source family, missing owner/repo signal, evidence handle, suggested investigation (renders unsupported/partial/candidate-only until canonical orphan surface lands).
+6. **Suggested Questions:** fixed-template prompts with `id`, `question`, `source_signal`, `why`, `reason`, `target` (playbook ID, MCP tool, or HTTP route), `arguments`, `truth_expectation`, `evidence_refs`. Ordered severity -> unsupported/stale recovery -> hub drilldowns -> cross-domain citations -> onboarding follow-ups.
 
-`scope_slug` is a redacted label produced by the digest scope contract. It must
-not contain raw repository paths, hostnames, account IDs, credentials, local
-usernames, or absolute paths. If a safe slug cannot be produced, writers use an
-opaque digest scope ID such as `scope-redacted`.
+- **Safety & redaction:** Allow route names, MCP tool names, opaque evidence handles, relative repo paths, and reason codes. Never allow credentials/tokens, private hostnames/paths/usernames, unapproved source excerpts, prompts/provider responses, or unredacted account/customer IDs. If redaction strips the only value, keep `redacted: true` + limitation rather than dropping silently.
+- **Validation:** Aborts writing if schema/fields/ordering fail, any entry/question lacks a source ref or reason, any ref dangles outside `source_refs`, redaction did not run, or denied values remain. Unsupported/partial/unavailable sections stay first-class output rather than failing the whole digest.
 
-Artifact IDs are derived from schema version, digest scope, profile, redaction
-profile, and source reference IDs. They must not include wall-clock time,
-random values, local usernames, hostnames, or machine-specific paths. Writer
-kind names describe the implementation path, such as `cli` or `api`, not the
-operator or workstation that wrote the file.
+## Service Intelligence Report
 
-### Artifact Safety
+Composes existing truth-labeled evidence for one service into five fixed, deterministic sections (pure function; same evidence -> byte-identical output):
 
-Artifacts must preserve enough evidence identity for a teammate to re-run
-bounded reads, but must not embed private source material. The following are
-allowed when they come from source contracts that mark them share-safe:
+| Section | Kind | Source route / truth |
+| --- | --- | --- |
+| Service identity (truth anchor) | `identity` | `get_service_story` (unknown service -> `unsupported`) |
+| Code-to-runtime trace | `code_to_runtime` | `get_service_story` |
+| Deployment and config influence | `deployment_config` | `get_service_story` / `compare_environments` |
+| Supply-chain evidence | `supply_chain` | `get_supply_chain_impact_inventory` (`supply_chain.impact_findings.aggregate`) |
+| Incidents, support, runbooks | `incidents_support` | `get_incident_context` (`incident.context.read`; requires unique catalog service resolution) |
 
-- route names and HTTP method/path templates, not concrete deployment hosts
-- MCP tool names and bounded argument keys
-- opaque evidence handles and result refs
-- relative repository file paths already returned by Eshu read surfaces
-- truth, freshness, limitation, truncation, and unsupported reason codes
-- suggested-question IDs, templates, reasons, and next-call references
+- **Live API/MCP:** `GET /api/v0/services/{service_name}/intelligence-report` / `get_service_intelligence_report` populates all five sections from live read models (missing data or load errors leave a section `unsupported` with fallback rather than fabricating "no findings"/"no incidents").
+- **Offline CLI:** `eshu service-report --from service-story.json [--supply-chain-from supply-chain.json] [--json]` composes from captured envelopes (or stdin) with `incidents_support` marked `unsupported`.
+- **Honesty & guided investigations:** Each section embeds an [Answer Packet](answer-packets.md) (`supported`, `partial`, or `unsupported`; empty/unsupported sections drop confident summaries and carry a limitation + bounded next call; any partial/unsupported section marks the report `partial`). Composition derives non-speculative suggested investigations from observable bases: `missing_evidence` -> `build_evidence_citation_packet`, `stale_freshness` -> freshness next check, `ambiguous_target` -> `resolve_entity`, `unsupported_lane` -> section fallback, `high_impact_relationship` -> `get_relationship_evidence`.
+- **Dogfood scorecard:** Six criteria enforced in CI (`unsupported_claim_avoidance`, `citation_coverage`, `truth_class_preservation`, `limitation_visibility`, `truncation_signaling`, `next_call_executability`; see [Answer Quality Scorecard](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/answer-quality-scorecard.md)).
 
-The following are never allowed in a shareable artifact:
+## Related Docs
 
-- credentials, bearer values, session tokens, or secret material
-- private hostnames, machine-specific endpoints, local absolute paths, or
-  workstation usernames
-- raw source excerpts unless the source route explicitly marks the excerpt
-  share-safe
-- prompts, provider responses, model traces, or tool transcripts
-- unredacted cloud account IDs, customer names, or provider resource names that
-  were not already converted to safe handles
-
-If a disallowed value is the only evidence for an entry, the artifact keeps the
-entry with `redacted: true`, a limitation, and a safe reason code. It must not
-drop the entry silently or promote the remaining summary to stronger truth.
-
-### Artifact Validation
-
-Before writing a shareable artifact, implementations must validate:
-
-1. `digest.schema` is `operator_digest.v1`.
-2. `digest.scope`, `profile`, `truth`, `sections`, `suggested_questions`,
-   `limitations`, and `source_refs` are present.
-3. Section ordering, entry ordering, question ordering, and truncation flags
-   match the deterministic ordering rules.
-4. Every digest entry and question points to at least one source reference,
-   limitation, missing-evidence marker, or unsupported reason.
-5. Every emitted source, evidence, route, tool, or playbook reference resolves
-   to an ID in the artifact-level `source_refs` set.
-6. Redaction ran before artifact construction and records its profile/version.
-7. No denied value class remains in `digest`, `source_refs`, `artifact`,
-   `redaction`, `validation`, or `limitations`.
-8. Transport-only fields such as wall-clock generation time do not affect
-   artifact ID, digest ordering, or golden fixture comparison.
-
-Validation failures must abort writing by default. A diagnostic mode may emit a
-local-only failure report, but that report is not a shareable artifact and must
-follow the same denied-value rules.
-
-## Determinism
-
-Given the same canonical read results and the same inputs, a renderer must emit
-byte-stable section ordering and stable IDs.
-
-Ordering rules:
-
-1. Sort sections by the order listed in this document.
-2. Within a section, sort higher-severity or higher-impact entries first when a
-   section defines severity.
-3. Break ties by stable entity handle, then route or tool name, then lexical
-   reason code.
-4. Mark `truncated: true` when a limit drops entries.
-
-Entry IDs are derived from schema version, section ID, scope type, entity
-handle, source route or tool, and reason code. They must not include wall-clock
-time, random values, hostnames, or absolute local paths.
-
-## Sections
-
-### Hub Services
-
-Summarizes services or repositories that appear central in the current scope.
-
-| Field | Meaning |
-| --- | --- |
-| `entity` | Service, repository, workload, or package handle. |
-| `signals` | Bounded counts such as callers, deployments, incidents, package edges, or citation handles. |
-| `truth_class` | Derived from the source answer packet or truth envelope. |
-| `freshness` | Freshness state from the source envelope. |
-| `next_calls` | Follow-up route or MCP tool references. |
-
-Current source mapping: service story, incident context, supply-chain impact,
-relationship evidence, and bounded code relationship story surfaces can feed
-this section. Implementations must mark unsupported source families rather than
-inventing centrality from partial evidence.
-
-### Cross-Domain Connections
-
-Shows notable code-to-cloud, code-to-incident, dependency-to-service, or
-repository-to-runtime links.
-
-Each entry must include:
-
-- source entity and target entity
-- relationship family
-- evidence handle or citation reference when available
-- confidence or ambiguity signal when the source provides one
-- truth class and freshness
-
-Current source mapping: service story, incident context, supply-chain impact,
-relationship evidence, and visualization packets. If a relationship lacks
-canonical graph support, the entry stays a candidate or limitation and cannot be
-rendered as a confirmed connection.
-
-### Ambiguity Review Queue
-
-Lists entries where an operator should disambiguate before acting.
-
-Required reasons include:
-
-- selector matched multiple candidates
-- evidence family is present but does not reach admission
-- freshness is stale or building for an otherwise useful answer
-- missing evidence prevents a direct answer
-- a result is partial or truncated
-
-Current source mapping: answer packet `unsupported_reasons`, truth-label error
-codes such as `ambiguous`, `missing_evidence`, and recommended next calls. A
-ranked ambiguity queue is an implementation gap until a first-class bounded
-surface exposes it.
-
-### Freshness And Drift
-
-Summarizes whether the scope is current enough to trust.
-
-Required fields:
-
-- generation or lifecycle reference when available
-- freshness state
-- stale, building, unavailable, or failed reason
-- bounded recovery call or operator command
-
-Current source mapping: generation lifecycle, semantic capability status,
-index status, first-run evidence, and answer-packet freshness. The digest must
-show stale or building state directly; it must not hide incomplete indexing
-behind an otherwise confident summary.
-
-### Unmanaged Or Orphaned Resources
-
-Shows resources with evidence of runtime or provider presence but missing a
-strong source-to-owner relationship.
-
-Required fields:
-
-- observed resource handle
-- observed source family
-- missing owner or missing repository signal
-- evidence handle when available
-- suggested ownership investigation
-
-Current source mapping is partial. Some provider, registry, supply-chain, and
-relationship evidence can identify candidates, but a canonical orphan-resource
-read surface is an implementation gap. Until that surface exists, this section
-must render as unsupported, partial, or candidate-only.
-
-### Suggested Questions
-
-Suggested questions are deterministic routing hints, not generated prose. They
-must be assembled from fixed templates and current section signals.
-
-Each question has:
-
-| Field | Meaning |
-| --- | --- |
-| `id` | Stable ID derived from schema, scope, source signal, and template ID. |
-| `question` | Fixed-template human prompt. |
-| `source_signal` | Section entry or limitation that caused the question. |
-| `why` | Human-readable justification tied to the source signal. |
-| `reason` | Short reason code and display text. |
-| `target` | Query playbook ID, MCP tool family, or HTTP route family. |
-| `arguments` | Bounded arguments the operator can pass next. |
-| `truth_expectation` | Expected answer truth class. |
-| `evidence_refs` | Evidence handles, citation refs, or result refs when present. |
-
-Question ordering is severity first, then unsupported or stale recovery, then
-hub-service drilldowns, then cross-domain citations, then onboarding or support
-packet follow-ups. Ties use the stable question ID.
-
-## Redaction
-
-Redaction happens before values enter the digest model. Renderers must:
-
-- mask tokens, credentials, and bearer values
-- avoid absolute local paths unless a route already redacted them
-- reduce repository targets to share-safe labels when possible
-- preserve evidence handles and opaque IDs only when the source contract marks
-  them safe to share
-- never include private hostnames or machine-specific endpoints in examples
-
-If redaction would remove the only useful value, keep the entry with
-`redacted: true` and a limitation instead of dropping the signal silently.
-
-## Failure Handling
-
-Unsupported and partial sections are first-class output:
-
-- `unsupported` means the active profile or implementation cannot answer that
-  section.
-- `partial` means the section has useful bounded evidence but is stale,
-  truncated, missing evidence, or candidate-only.
-- `unavailable` means the source route or tool could not be reached.
-
-The digest should still return other supported sections. A complete rendering
-failure is reserved for invalid inputs or no available read surface at all.
-
-## Verification Expectations
-
-The implementation issue that adds a renderer must prove:
-
-- stable output for identical inputs
-- deterministic ordering and truncation
-- redaction before model construction
-- shareable artifact validation and denied-value rejection
-- unsupported, partial, stale, and ambiguous cases
-- no provider calls or graph writes
-- source truth and freshness propagation into sections and questions
-- source-backed `why` text for every suggested question
-
-Docs-only changes to this contract require the strict docs build and
-`git diff --check`.
-
-## Related
-
-- [Reading Eshu Answers](reading-answers.md)
-- [Answer Packet Contract](answer-packets.md)
-- [Query Playbooks](query-playbooks.md)
-- [First-Run Evidence](first-run-evidence.md)
+- [Investigation Evidence Packets and Reading Eshu Answers](investigation-evidence-packet.md)
+- [Answer and Visualization Packet Contracts](answer-packets.md)
+- [Query Playbooks](assistant-guidance.md#query-playbooks)
+- [First-Run Evidence, Bundles, and Citation Handles](first-run-evidence.md)
 - [Truth Label Protocol](truth-label-protocol.md)
-- [Visualization Packet Contract](visualization-packets.md)

@@ -16,7 +16,7 @@ owns each stage, what runs where, and where correctness boundaries sit.
 
 ![Eshu architecture: your systems feed intake services, eshu-workflow, and 20 read-only collectors (19 optional + 1 experimental). They emit facts into Postgres. The ingester's embedded projector writes source-local canonical nodes and the reducer links cross-source evidence into the Neo4j context graph. eshu-api reads Postgres and Neo4j directly and serves the Console UI, eshu-mcp, and eshu-cli. eshu-deploy runs the stack with Docker Compose or Helm.](assets/eshu-architecture.svg)
 
-Start with [Understand Eshu](understand/index.md) for the shorter concept path.
+Start with [How It Works](concepts/how-it-works.md) for the shorter concept path.
 Use [Flow Atlas](concepts/flows/index.md) for every end-to-end diagram,
 [Deploy Eshu](deployment/index.md) for deployment topologies and service
 ownership, and [Decisions](decisions/index.md) for architecture decision records.
@@ -310,26 +310,69 @@ in an earlier one.
    scope, conflict keys, and dead-letter behavior hold under the intended
    worker counts.
 
+## Service workflows and operator checkpoints
+
+Long-running platform services (API, MCP server, ingester, workflow
+coordinator, webhook listener, resolution engine, and enabled hosted collectors)
+and one-shot helpers (`bootstrap-data-plane`, `bootstrap-index`) reuse the same
+binaries across Compose, Helm, and local CLI while differing in command,
+environment, process shape, volumes, ports, and health checks.
+
+| Stage | Owner | Operator checks |
+| --- | --- | --- |
+| Continuous ingestion | Ingester collects repositories, commits facts, and runs source-local projection. | Ingester `/admin/status`, fact commits, projector queue depth/oldest age, graph-write logs. |
+| Reducer and shared projection | Resolution engine claims durable reducer work, admits cross-domain truth, writes shared graph/read-model state, and repairs phase publication. | Reducer `/admin/status`, reducer backlog, shared projection backlog, failure-class logs, dead letters. |
+| Query reads | API reads canonical graph, content, status, and read models; MCP serves tool transport and delegates to the same query contracts. | API status, graph/content availability, reducer backlog, request scope, pagination/truncation fields. |
+| Bootstrap and recovery | Bootstrap-index seeds empty or recovered environments through the facts-first data plane; replay targets durable queue rows. | Bootstrap logs, queue state, replay selectors, retry/dead-letter rows. |
+| Collector workflow control | Workflow coordinator creates/reaps claims; hosted collectors emit external-source facts; webhooks create freshness triggers. | Coordinator claims, collector facts, webhook trigger rows, claim heartbeat/reap status. |
+
+In the steady-state ingester path, the resolution engine does not own the
+source-local projector queue; it owns reducer domains, semantic
+materialization, shared projection, retries, replay, and repair after
+source-local projection publishes durable work.
+
+### Query diagnosis and troubleshooting by stage
+
+Do not diagnose missing graph truth from pod health alone: a healthy pod can
+still have pending, retrying, or dead-lettered durable work. When reads look
+wrong, check in order: (1) query scope selector (repository, service, workload,
+environment, account, or route-specific selector), (2) source-local projection
+completion for the source generation, (3) reducer and shared-projection backlog
+for the domain, (4) graph backend or Postgres read-model rows, and (5) API/MCP
+response `count`, `limit`, `truncated`, and cursor fields.
+
+| Symptom | Start here | Then check |
+| --- | --- | --- |
+| No new repository data | ingester `/admin/status` and ingester logs | repository selection, sync errors, parse failures |
+| Facts written but graph state missing | projector queue metrics and ingester graph-write logs | source-local projection claims, graph backend writes, content writes |
+| Shared infra or deployment traces missing | reducer shared projection backlog and logs | relationship evidence facts, reducer normalization, canonical edge writes |
+| API answers stale or incomplete | API status plus reducer backlog | graph backend/content-store state, repository coverage/status |
+| Replay did not recover work | recovery metrics and status | dead-letter rows, failure class, replay selector |
+
+Maintainer implementation details live in `go/cmd/ingester/README.md`,
+`go/internal/reducer/README.md`, `go/internal/workflow/README.md`, and
+`go/internal/query/README.md`.
+
 ## Go deeper by contract
 
 | Concern | Authoritative page |
 | --- | --- |
 | End-to-end diagrams and flows | [Flow Atlas](concepts/flows/index.md) |
 | Deployment topologies and runtimes | [Deploy Eshu](deployment/index.md) and [Service Runtimes](deployment/service-runtimes.md) |
-| Sizing, backup, and recovery | [Sizing](operate/sizing.md), [Backup and restore](operate/backup-and-restore.md), and [Rebuild the graph from facts](operate/graph-rebuild-from-facts.md) |
-| Service workflows and operator checkpoints | [Service workflows](reference/service-workflows.md) |
-| Status, readiness, and failure surfaces | [Runtime admin API](reference/runtime-admin-api.md) |
+| Sizing, backup, and recovery | [Health Checks and Sizing](operate/health-checks.md#default-footprint-and-sizing) and [Rebuild the graph from facts](operate/graph-rebuild-from-facts.md) |
+| Service workflows and operator checkpoints | [Service workflows and operator checkpoints](#service-workflows-and-operator-checkpoints) |
+| Status, readiness, and failure surfaces | [Runtime admin API](reference/health-readiness.md#mounted-runtime-admin-endpoints) |
 | Metrics, traces, logs, and correlation | [Telemetry](reference/telemetry/index.md) |
 | Backend operation and compatibility | [Graph backend operations](reference/graph-backend-operations.md) and [backend conformance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/backend-conformance.md) |
 | Profile capabilities and truth levels | [Capability conformance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md) and [truth labels](reference/truth-label-protocol.md) |
 | Collector and reducer readiness | [Collector and reducer readiness](reference/collector-reducer-readiness.md) |
 | Fact and plugin contracts | [Fact schema versioning](reference/fact-schema-versioning.md) and [plugin trust](reference/plugin-trust-model.md) |
 | Supply-chain impact paths | [Supply-Chain Traceability](supply-chain-traceability.md) |
-| Deployable-unit admission and correlation | [Deployable-Unit Correlation](reference/deployable-unit-correlation.md) |
+| Deployable-unit admission and correlation | [Deployable-Unit Correlation](reference/relationship-mapping-evidence.md#deployable-unit-correlation-contract) |
 | Extension package lifecycle | [Component Package Manager](reference/component-package-manager.md) |
-| Semantic enrichment policy and provenance | [Semantic Enrichment Posture](reference/semantic-enrichment-posture.md) |
+| Semantic enrichment policy and provenance | [Semantic Enrichment Posture](reference/search-retrieval-contract.md#semantic-enrichment-posture) |
 | Source package ownership | [Source layout](reference/source-layout.md) |
-| Conformance and fault proof | [How Eshu proves itself](concepts/how-eshu-proves-itself.md) and the [conformance platform](concepts/ifa-conformance-platform.md) |
+| Conformance and fault proof | [IFA Conformance Platform](concepts/ifa-conformance-platform.md) |
 | Vocabulary | [Glossary](glossary.md) |
 
 Historical plans and incident notes are not architecture contracts. Put durable

@@ -16,5 +16,5 @@
 // Close time; the live log stays in the runtime workdir.
 // The layout, ID algorithm, and single-service rules are defined by
 // docs/public/reference/local-data-root-spec.md and
-// docs/public/reference/local-host-lifecycle.md.
+// docs/public/reference/local-data-root-spec.md.
 package eshulocal

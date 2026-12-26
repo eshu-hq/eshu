@@ -4,7 +4,7 @@
 // artifact"). This panel calls the exact route the CLI's
 // `eshu evidence bundle export --live` composes from, so the two surfaces
 // never drift into independently maintained readings. See
-// docs/public/reference/evidence-bundle.md.
+// docs/public/reference/first-run-evidence.md.
 //
 // Stale-load guard: the load effect sets `cancelled = true` in its cleanup so
 // a swapped client's in-flight response never commits over a newer source,
@@ -24,7 +24,7 @@
 // SCREENED (pattern-matched), not what is proven absent, and
 // `validation.status: "passed"` describes the exporter that built the bundle,
 // not a certification for whoever reads it later. See
-// docs/public/reference/evidence-bundle.md#redaction. This panel shows those
+// docs/public/reference/first-run-evidence.md#portable-evidence-bundle-evidence_bundlev1. This panel shows those
 // fields as plain facts and nothing more.
 import type { EshuApiClient } from "../../api/client";
 import { loadEvidenceBundle } from "../../api/evidenceBundle";

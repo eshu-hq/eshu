@@ -37,7 +37,7 @@ All must hold, else NO-GO:
    the drill NO-GO again. The log line `supply chain impact winners full
    resweep recorded the contract` only corroborates the table: the instance
    that stored the full logs it, no other instance does, and logs rotate (see
-   [supply-chain impact winners telemetry](../../public/reference/telemetry/supply-chain-impact-winners.md)).
+   [supply-chain impact winners telemetry](../../public/reference/telemetry/supply-chain-impact-supports.md#supply-chain-impact-winners-resweep)).
    Until the contract is recorded, the first full resweep is still a multi-hour
    reducer rewrite (about 6,400 s, measured on QA on 2026-11-21 under an
    earlier pin). A full records its contract in the transaction that commits
@@ -142,7 +142,7 @@ Current standing-backlog latencies and peaks are in the Sizing section of
 
 ## The clock
 
-From the [Performance SLO contract](../../public/reference/performance-slo-contract.md#graph-rebuild-from-facts):
+From the [Performance SLO contract](../../public/reference/local-performance-envelope.md#scale-lab-slo-contract-runtimenoregression):
 start when `POST /api/v0/admin/recover-generations` with `all_scopes: true`
 returns, stop when both queues are terminal — nothing in `fact_work_items`
 outside `succeeded`/`superseded`, and no `shared_projection_intents` row with
@@ -450,7 +450,7 @@ size the next attempt.
 ## Evidence template
 
 Record the run where the SLO number lives
-([Performance SLO contract](../../public/reference/performance-slo-contract.md#graph-rebuild-from-facts)):
+([Performance SLO contract](../../public/reference/local-performance-envelope.md#scale-lab-slo-contract-runtimenoregression)):
 
 - `graph_rebuild_seconds`, corpus (scopes, `fact_records`), backend image,
   machine class, `enqueued` / `skipped_scopes`, peak Neo4j RSS and CPU during

@@ -255,7 +255,7 @@ func TestRelaxingTheULABoundaryWouldRejectPublicIPv6(t *testing.T) {
 // label colon ("repo:fd00::1") is NOT screened, because the boundary that
 // would catch it is the same boundary that protects public IPv6. This is a
 // documented limitation, not an oversight: it is stated in
-// docs/public/reference/evidence-bundle.md so nobody has to rediscover it,
+// docs/public/reference/first-run-evidence.md so nobody has to rediscover it,
 // and this test fails if the behaviour silently changes in either direction.
 func TestPrivateHostAfterAColonIsNotScreenedForULAv6(t *testing.T) {
 	snapshot := realisticLiveSnapshot()
@@ -267,7 +267,7 @@ func TestPrivateHostAfterAColonIsNotScreenedForULAv6(t *testing.T) {
 	if err := Validate(bundle); err != nil {
 		t.Fatalf("known ULA-after-colon gap now rejects %q (err = %v); "+
 			"if that is intended, update the Not-screened list in "+
-			"docs/public/reference/evidence-bundle.md and delete this test",
+			"docs/public/reference/first-run-evidence.md and delete this test",
 			"peer:fd00::1 unreachable", err)
 	}
 }

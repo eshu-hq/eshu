@@ -192,5 +192,5 @@ collector, fact, projector, reducer, and runtime packages.
 - [Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md)
 - [Relationship Mapping](../reference/relationship-mapping.md)
 - [Local Testing](../reference/local-testing.md)
-- [Telemetry Overview](../reference/telemetry/index.md)
-- [Collector Service Runtimes](../deployment/service-runtimes-collectors.md)
+- [Telemetry Overview](../reference/telemetry/metrics-ingestion-collectors.md)
+- [Collector Service Runtimes](../deployment/service-runtimes.md#collector-control-plane-and-satellite-matrix)

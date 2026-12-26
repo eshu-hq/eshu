@@ -61,7 +61,7 @@ only the protocol version header), so the URL must not carry one.
   `eshu_dp_workflow_claim_plane_request_duration_seconds`, both by
   `operation` and `outcome`.
 
-See [Workflow Claim Store Signals](../../../../../docs/public/reference/telemetry/workflow-claim-store.md).
+See [Workflow Claim Store Signals](../../../../../docs/public/reference/telemetry/claim-and-queue-signals.md#workflow-claim-store).
 
 ## Performance and concurrency
 

@@ -9,7 +9,7 @@ tool calls, their bounded parameters, the expected truth and evidence per step,
 optional drilldowns, and declared failure modes -- so a caller or CLI surface
 can reach an [answer packet](../../../../docs/public/reference/answer-packets.md)
 without guessing a tool, skipping a bound, or inventing a parameter. See
-[docs/public/reference/query-playbooks.md](../../../../docs/public/reference/query-playbooks.md)
+[docs/public/reference/assistant-guidance.md](../../../../docs/public/reference/assistant-guidance.md#query-playbooks)
 for the external contract.
 
 ## Ownership boundary
@@ -61,6 +61,6 @@ None. The package resolves static in-memory definitions without I/O.
 
 ## Related docs
 
-- [docs/public/reference/query-playbooks.md](../../../../docs/public/reference/query-playbooks.md)
+- [docs/public/reference/assistant-guidance.md](../../../../docs/public/reference/assistant-guidance.md#query-playbooks)
 - [docs/public/reference/answer-packets.md](../../../../docs/public/reference/answer-packets.md)
-- [docs/public/reference/investigation-workflows.md](../../../../docs/public/reference/investigation-workflows.md)
+- [docs/public/reference/assistant-guidance.md](../../../../docs/public/reference/assistant-guidance.md#query-playbooks)

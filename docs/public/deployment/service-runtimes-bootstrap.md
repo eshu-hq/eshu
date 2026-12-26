@@ -493,5 +493,5 @@ on the legacy scan until a bootstrap-index run publishes.
 
 - [Helm Runtime Values](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/helm-runtime-values.md)
 - [Storage](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/storage.md)
-- [Bootstrap Index Service](../services/bootstrap-index.md)
+- [Bootstrap Index Service](../services/ingester.md#bootstrap-index-one-shot-seeding)
 - [Telemetry Overview](../reference/telemetry/index.md)

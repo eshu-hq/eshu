@@ -107,7 +107,7 @@ LIMIT $3
 // interleaved runs, gave p50 execution 122.9 -> 108.5 ms for page 1 and
 // 75.3 -> 45.7 ms for page 2, with 46.8 MB -> 0.3 MB serialized per page; the
 // plan keeps its scans, joins, and index plus a per-row Result node. See
-// docs/public/reference/telemetry/streaming-memory.md (Repository Catalog Loads).
+// docs/public/reference/telemetry/index.md (Repository Catalog Loads).
 // Observability Evidence: eshu_dp_repository_catalog_load_rows and
 // eshu_dp_repository_catalog_load_payload_bytes record each load, labeled by
 // the calling reducer domain.

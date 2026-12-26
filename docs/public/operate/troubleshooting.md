@@ -19,7 +19,7 @@ restarting the resolution engine will not fix repository discovery.
 | --- | --- | --- | --- |
 | `eshu` or a helper binary is not on `PATH` | Local install | `command -v eshu eshu-ingester eshu-reducer` | [Install and PATH](#install-and-path) |
 | Answers look stale even though health is green | Ingester or Resolution Engine | `GET /api/v0/index-status` and `GET /admin/status` | [Health green, answers stale](#health-green-answers-stale) |
-| Reducer queue depth or oldest age keeps growing | Resolution Engine | `GET /admin/status` queue depth & dead-letter counts | [Stuck Reducer Queue Runbook](stuck-reducer-queue-runbook.md) |
+| Reducer queue depth or oldest age keeps growing | Resolution Engine | `GET /admin/status` queue depth & dead-letter counts | [Correlation Admission and Stuck Queue Runbook](correlation-admission-decisions.md) |
 | Indexing is slow or skips repositories | Ingester | `eshu index <repo> --discovery-report` + ingester logs | [Slow or noisy repositories](#slow-or-noisy-repositories) |
 | API or MCP returns `401`, `403`, or fails startup | API / MCP Server | Auth env vars (`ESHU_API_KEY`, OIDC/scoped tokens) | [API or MCP auth errors](#api-or-mcp-auth-errors) |
 | Pod stays NotReady or `/readyz` fails | Schema Bootstrap / Target Pod | `GET /readyz` (`status_schema` check) | [Health or readiness check fails](#health-or-readiness-check-fails) |
@@ -39,7 +39,7 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 `go install github.com/eshu-hq/eshu/go/cmd/eshu@latest` installs only the CLI.
 It does not install helper binaries such as `eshu-ingester`, `eshu-reducer`,
 or `eshu-mcp-server`, which `eshu graph start` and `eshu mcp start` look up on
-`PATH`. See [Local binaries](../run-locally/local-binaries.md).
+`PATH`. See [Local binaries](../run-locally/index.md#local-binaries-unvalidated).
 
 ## Health green, answers stale
 
@@ -58,10 +58,10 @@ curl -fsS http://localhost:8080/admin/status
 - If completeness is behind and queue depth is **falling**, Eshu is actively
   catching up — wait for the drain.
 - If queue depth or oldest queued age keeps **rising**, follow the
-  [Stuck Reducer Queue Runbook](stuck-reducer-queue-runbook.md).
+  [Correlation Admission and Stuck Queue Runbook](correlation-admission-decisions.md).
 - If a cross-source answer (such as supply-chain impact or cloud drift) is
   behind while own-scope indexing succeeded, check
-  [Cross-Source Correlations Flow](../concepts/flows/correlations.md) and
+  [Cross-Source Correlations Flow](../concepts/flows/pipeline.md#cross-source-correlations) and
   [Freshness and Convergence](freshness-convergence.md).
 
 ## Slow or noisy repositories
@@ -75,7 +75,7 @@ eshu index /path/to/repo --discovery-report /tmp/eshu-discovery-advisory.json
 
 Use the advisory to exclude generated, vendored, archive, or copied third-party
 trees via `.eshu/discovery.json` or `.eshuignore`. For persistent ingestion or
-database bottlenecks, follow the [Tuning Playbook](tuning-playbook.md).
+database bottlenecks, follow the [Tuning Playbook](health-checks.md#default-footprint-and-sizing).
 
 ## API or MCP auth errors
 
@@ -89,7 +89,7 @@ database bottlenecks, follow the [Tuning Playbook](tuning-playbook.md).
   HTTP auth). See [Service Runtimes](../deployment/service-runtimes.md).
 - **Scoped caller sees fewer rows than expected:** Scoped tokens only return
   entities linked to granted repositories or public visibility. Verify token
-  grants via [User Management Runbook](user-management-runbook.md).
+  grants via [User Management Runbook](first-run-setup-and-sso.md#current-boundary-and-public-safe-rules).
 
 ## Health or readiness check fails
 
@@ -108,7 +108,7 @@ Every long-running Eshu pod probes `/readyz`, which verifies that the Postgres
 - **`503 backend_unavailable` or `504 backend_timeout`:** Transient backend or
   Postgres read-replica lag. Retry after the `Retry-After` hint if present;
   verify Neo4j/graph connectivity and replica lag. See
-  [Postgres Read Routing](../deployment/postgres-read-routing.md) and
+  [Postgres Read Routing](../reference/postgres-operations.md#postgresql-read-routing) and
   [Graph-Read Safety](../reference/telemetry/graph-read-safety.md).
 - **`500 ... graph query failed`:** Match the failure timestamp to the
   `query.graph_read.error` log record (which carries the query name and
@@ -126,7 +126,7 @@ Every long-running Eshu pod probes `/readyz`, which verifies that the Postgres
 ## Deeper runbooks
 
 - [3 AM Operator Runbook](3am-operator-runbook.md)
-- [Tuning Playbook](tuning-playbook.md)
+- [Tuning Playbook](health-checks.md#default-footprint-and-sizing)
 - [Graph Backend Operations](../reference/graph-backend-operations.md)
-- [Service Workflows](../reference/service-workflows.md)
+- [Service Workflows](../architecture.md#service-workflows-and-operator-checkpoints)
 - [Telemetry Overview](../reference/telemetry/index.md)

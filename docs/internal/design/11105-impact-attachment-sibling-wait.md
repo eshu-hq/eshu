@@ -243,7 +243,7 @@ Observability Evidence:
   with the WARN `reducer execution deferred` line.
 - `eshu_dp_reducer_waiting_wake_total` for the Ack wake.
 - The operator page is
-  `docs/public/reference/telemetry/supply-chain-impact-attachment-wait.md`.
+  `docs/public/reference/telemetry/graph-read-safety.md`.
 
 ## Not checked
 

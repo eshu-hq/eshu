@@ -1,676 +1,708 @@
 # HTTP Status And Admin Routes
 
-Use these routes to answer three different questions:
-
-- Is the process healthy enough to serve?
-- Is the latest index checkpoint complete?
-- Does an operator need to replay, skip, refinalize, or inspect durable work?
+Use these routes to answer three questions: is the process healthy enough to
+serve, is the latest index checkpoint complete, and does an operator need to
+replay, skip, refinalize, reopen, retire, or inspect durable work?
 
 ## Health And Readiness
 
 - `GET /health` reports API process health after dependency initialization. It
   does not prove the latest index run finished.
 - `GET /healthz`, `GET /readyz`, `GET /admin/status`, and `GET /metrics` are
-  the mounted service-local admin surface. Their OpenAPI contract is
-  `docs/openapi/runtime-admin-v1.yaml`, not the public `/api/v0` schema.
+  the mounted service-local admin surface (`docs/openapi/runtime-admin-v1.yaml`,
+  separate from the public `/api/v0` schema).
 
-`/admin/status` includes bounded runtime status sections when those runtimes are
-mounted:
+`/admin/status` includes bounded runtime sections when mounted:
 
-- `queue.provenance_edge_identity_upgrade_applied` reports whether migration
-  096 installed its compatibility fence, and
-  `queue.provenance_edge_identity_upgrade_required` counts current affected
-  reducer work that still requires a compatible writer. The text response
-  renders the same values on a dedicated provenance-edge upgrade line. A
-  nonzero count after apparent ACK success identifies an incompatible old
-  reducer being requeued by the fence.
-- `registry_collectors` reports aggregate OCI and package-registry collector
-  status without leaking registry hosts, repository paths, package names, tags,
-  digests, account IDs, metadata URLs, or credentials.
-  Package-registry rows include `metadata_targets` counts by ecosystem for
-  planned, completed, skipped, stale, failed, and rate-limited metadata work.
-  Skipped counts use the stable warning reasons
-  `unsupported_metadata_source`, `registry_not_found`, `metadata_too_large`,
-  `malformed_metadata`, and `credentials_missing`.
-- `aws_cloud_scans` reports scanner status per collector instance, account,
-  region, and service kind. It includes commit status, API call count, throttle
-  count, warning count, budget and credential flags, and bounded failure-class
-  counts. When the result reaches the configured row cap, the response sets
-  `aws_cloud_scans_truncated` and reports `aws_cloud_scan_limit`. Raw resource
-  IDs, ARNs, event IDs, and raw payloads stay out of the admin contract.
-- `domains` reports the per-domain queue backlog. When the list is capped at
-  the configured row limit, the response sets `domain_backlogs_truncated` and
-  reports `domain_backlogs_limit`, the same truncation pattern as
-  `aws_cloud_scans_truncated`/`aws_cloud_scan_limit`.
-- `aws_freshness` reports AWS Config/EventBridge freshness backlog using
-  aggregate status counts, `oldest_queued_age`, `oldest_queued_age_seconds`,
-  and `deferred_count`. A trigger routed to a `collector-aws-cloud` activation
-  can be deferred: it stays `queued` with a future `not_before` time until its
-  admission window. Deferred triggers are part of the `queued` status count,
-  are reported in `deferred_count`, and are left out of the oldest queued age,
-  so the age only measures triggers the coordinator could claim now.
-- `semantic_extraction` reports optional LLM-assisted semantic extraction as a
-  status field. No-provider mode is `state=unavailable` with
-  `reason=provider_not_configured`; code hints and documentation observations
-  are disabled, and deterministic indexing, reducer, API, MCP, and docs
-  verification paths remain unaffected. When hosted provider profiles are
-  configured, `provider_profiles[]` reports redacted profile id, provider kind,
-  model id, endpoint profile id, credential source kind, source classes,
-  credential/source-policy booleans, and profile state. It never includes raw
-  keys, credential handles, prompt text, provider responses, or token-bearing
-  endpoint URLs. Semantic queue, budget, and audit readbacks are aggregate-only:
-  queue rows are grouped by status, source class, provider kind/profile class,
-  policy/guard decision, and failure class; budget rows expose token/cost totals
-  and exhaustion counts; audit rows expose actor and ACL classes. Source IDs,
-  chunk IDs, fingerprints, raw failures, prompts, provider responses, principals,
-  and credentials stay out of these status payloads.
-- `collector_generation_dead_letters` reports collector generation commit
-  failures that happened before projector work items existed. It includes only
-  aggregate counts, replay-requested count, replay attempts, and oldest
-  unresolved dead-letter or replay-request age; fact payloads, repository
-  names, local paths, credentials, and provider response bodies stay out of the
-  admin contract.
-
-Use `/admin/status` for runtime-local probes. Use `/api/v0/status/*` routes for
-public query API status.
+- `queue.provenance_edge_identity_upgrade_applied` and
+  `queue.provenance_edge_identity_upgrade_required`: reports migration 096
+  compatibility fence state and affected reducer work requiring a compatible
+  writer (a nonzero count after apparent ACK identifies an incompatible old
+  reducer being requeued).
+- `registry_collectors`: aggregate OCI and package-registry collector status
+  (never leaks registry hosts, repository paths, package names, tags, digests,
+  account IDs, metadata URLs, or credentials). Package-registry rows include
+  `metadata_targets` counts (`planned`, `completed`, `skipped`, `stale`,
+  `failed`, `rate_limited`) with skipped reasons `unsupported_metadata_source`,
+  `registry_not_found`, `metadata_too_large`, `malformed_metadata`, and
+  `credentials_missing`.
+- `aws_cloud_scans`: per-collector-instance, account, region, and service-kind
+  scanner status (commit, API calls, throttles, warnings, budget/credential
+  flags, failure-class counts; `aws_cloud_scans_truncated` and
+  `aws_cloud_scan_limit` when capped; no raw resource IDs, ARNs, event IDs, or
+  payloads).
+- `domains`: per-domain queue backlog (`domain_backlogs_truncated` and
+  `domain_backlogs_limit` when capped).
+- `aws_freshness`: AWS Config/EventBridge freshness backlog (`oldest_queued_age`,
+  `oldest_queued_age_seconds`, `deferred_count`; deferred future-`not_before`
+  triggers count in `queued` and `deferred_count` but are excluded from
+  `oldest_queued_age`).
+- `semantic_extraction`: optional LLM-assisted semantic extraction status
+  (`state=unavailable`, `reason=provider_not_configured` when off; deterministic
+  paths unaffected). Configured `provider_profiles[]` report redacted profile
+  metadata only; queue, budget, and audit readbacks are aggregate-only with no
+  source/chunk IDs, prompts, responses, principals, or credentials.
+- `collector_generation_dead_letters`: aggregate pre-projector collector
+  generation commit failures (counts, replay-requested, replay attempts, oldest
+  age; no payloads, paths, or credentials).
 
 ## Index Status
 
-- `GET /api/v0/status/index` returns the current checkpoint summary; scoped callers get [a grant-bound count](index-status.md).
-- `GET /api/v0/index-status` returns the same checkpoint summary.
-- `GET /api/v0/status/hosted-readiness` returns a fail-closed hosted operator
-  report with JSON by default and a human summary when `?format=text`.
-- `GET /api/v0/status/collector-readiness` (alias `/api/v0/collector-readiness`)
-  returns the per-collector-family promotion readiness read model: promotion
-  state, reducer readback status, evidence counts, last proof time, blockers, and
-  a recommended next action. Credentials and raw provider payloads are redacted;
-  scoped tokens see family-level readiness only; a [terminal fetch failure](collector-terminal-failure.md)
-  fails the instance. MCP `get_collector_readiness` returns the same shape.
-- `GET /api/v0/status/governance` returns redacted hosted governance mode,
-  policy state, readiness, aggregate counts, and reason-code readbacks.
-- `GET /api/v0/status/semantic-extraction` returns semantic capability status
-  and an Eshu truth envelope for API/MCP clients. Its fenced read selects only
-  semantic queue, budget, and audit; semantic and freshness failures remain errors.
-- `GET /api/v0/status/answer-narration` returns optional governed answer
-  narration status with deterministic answer packets still reported as the
-  canonical fallback.
-- `GET /api/v0/repositories/{repo_id}/coverage` returns durable repository
-  coverage rows for one repository.
+- `GET /api/v0/status/index` and legacy alias `GET /api/v0/index-status` share
+  one handler returning the checkpoint summary.
+- `GET /api/v0/status/hosted-readiness` (MCP `get_hosted_readiness`): fail-closed
+  hosted operator report (JSON default, `?format=text` summary). Returns
+  `state=ready` only when status snapshot, hosted collector instances, queue
+  drain, collector completion, shared projection backlog, graph readback,
+  non-zero repository readback, and leftover workload checks all pass;
+  otherwise `state=not_ready` with stable `failure_classes[]` and redacted
+  diagnostic pointers.
+- `GET /api/v0/status/collector-readiness` (alias `GET /api/v0/collector-readiness`,
+  MCP `get_collector_readiness`): per-collector-family promotion readiness
+  (promotion state, reducer readback, evidence counts, last proof time,
+  blockers, next action; scoped tokens see family-level readiness only;
+  [terminal fetch failures](collector-terminal-failure.md) fail the instance).
+- `GET /api/v0/status/governance` (MCP `get_hosted_governance_status`): redacted
+  hosted governance readback from `ESHU_GOVERNANCE_*` and semantic aggregate
+  status (`mode`, `state`, `source_kind`, `policy_revision_hash`, `identity`,
+  `tenancy`, `egress`, `semantic`, `extensions`, `redaction`, `retention`,
+  `audit`, `all_scope_route_policy`, counts, reason codes). Local development
+  reports `local_no_policy` / `policy_not_configured`; hosted reports
+  `disabled`, `partial`, `enforcing`, `stale`, or `invalid`. An unrecognized
+  non-empty `ESHU_GOVERNANCE_MODE` reads back as `mode=unrecognized`, reason
+  `governance_mode_unrecognized`, `all_scope_route_policy.grant_bound_routes=refused`
+  without echoing the configured string. Never exposes raw policy JSON,
+  tenant/workspace/repo/source IDs, endpoints, prompts, responses, or tokens.
+  Private audit sink searches must bind event type, actor/scope class,
+  decision, reason code, correlation ID, and a narrow time window.
+- `GET /api/v0/status/semantic-extraction`: semantic capability status and
+  truth envelope (fenced read selects semantic queue, budget, and audit only).
+- `GET /api/v0/status/answer-narration`: optional presentation-status surface
+  (default unavailable/disabled, `deterministic_fallback_available=true`,
+  `canonical_truth_affected=false`; low-cardinality state/reason/policy hash/
+  retention/validator metadata only; never calls providers or mutates packets).
+- `GET /api/v0/repositories/{repo_id}/coverage`: durable repository coverage
+  rows for one repository.
 
-The hosted readiness report composes existing status and query-readback signals
-without changing Kubernetes probes. It separates process health, dependency
-readiness, queue drain, collector completion, shared projection backlog, and
-first-query truth. The report returns `state=not_ready` with stable
-`failure_classes[]` when the status snapshot is empty, hosted collector
-instances are missing, queue work is stalled or not drained, work is
-dead-lettered, shared projection backlog remains, graph readback fails, the
-repository readback returns zero rows, or [legacy workload
-leftovers](hosted-readiness-leftovers.md) remain. It returns `state=ready` only
-when those checks pass. Diagnostic pointers reference `/admin/status`,
-`/api/v0/status/index`, `/api/v0/status/collectors`, and repository coverage;
-raw graph backend errors, resource IDs, account-local names, paths, and
-credentials are not included. The MCP equivalent is `get_hosted_readiness`.
+The full index status payload includes:
 
-The governance status report composes explicit runtime readback from
-`ESHU_GOVERNANCE_*` settings and existing semantic aggregate status. It reports
-`mode`, `state`, `source_kind`, optional `policy_revision_hash`, readiness
-booleans, `identity`, `tenancy`, `egress`, `semantic`, `extensions`,
-`redaction`, `retention`, `audit`, `all_scope_route_policy`, aggregate counts,
-and bounded reason codes.
-The `audit` section reports only event, denied, unavailable, event-type,
-actor-class, scope-class, reason, and ACL-state counts.
-Detailed audit event search is intentionally private until a dedicated query
-surface lands. Operators must bound private audit sink searches by event type,
-actor class, scope class, decision, reason code, correlation id, and a narrow
-time window; raw actor names, tenant names, workspace names, repository paths,
-document titles, provider endpoints, prompts, provider responses, credential
-handles, and tokens are not valid query or ticket fields. Detailed event bodies
-follow the hosted policy retention window in the private audit sink; status and
-MCP readbacks retain aggregate counts only.
-`all_scope_route_policy.grant_bound_routes` reports whether a tenant-bound
-all-scope credential is `admitted` or `refused` on the routes whose handlers
-filter reads by the caller's repository or scope grant. It comes from the same
-mode mapping the auth middleware applies, so the readback and the 403s an
-operator is seeing cannot describe different postures. A non-empty
-`ESHU_GOVERNANCE_MODE` that is not one of `supported_modes` reads back as
-`mode=unrecognized` with the reason code `governance_mode_unrecognized` and a
-`refused` route policy, rather than being rewritten to `local_no_policy`; the
-configured value itself is not echoed, because this route never returns an
-operator-supplied string. `unrecognized` is a readback state only — the three
-values in `supported_modes` remain the only ones an operator sets.
-
-Local development without governance config reports `local_no_policy` and
-`policy_not_configured`; hosted deployments can report `disabled`, `partial`,
-`enforcing`, `stale`, or `invalid` without exposing policy bodies. The route
-must not expose raw policy JSON, tenant or workspace identifiers, repository or
-source identifiers, credential handles, provider endpoints, prompt text,
-provider responses, private paths, or token values. The MCP equivalent is
-`get_hosted_governance_status`.
-
-The index status payload includes `aws_materialization`, an aggregate reducer
-queue summary for AWS graph/read-model materialization domains. It separates
-`pending`, `blocked`, `retrying`, `dead_letter`, `failed`, `in_flight`, and
-`outstanding` counts and includes per-domain rows using domain names only. The
-`blocked` count is the distinct blocked work-item count for the domain; the
-separate `queue_blockages[]` diagnostics keep per-prerequisite rows such as
-missing `cloud_resource_uid:canonical_nodes_committed` readiness. Operators can
-see named reducer prerequisites alongside aggregate queued, retrying, and
-terminal counts without printing ARNs, account-local resource IDs, bucket names,
-policy bodies, or other raw AWS payload details.
-
-The payload also includes `terraform_state.warning_summary[]`, empty when no
-recent Terraform-state warnings exist. Each row carries `warning_kind`,
-`reason`, `scope_class`, `severity`, `actionability`, and `count`.
-`scope_class` is the public backend class such as `s3`, `local`, or `unknown`.
-`state_missing` and `state_too_large` rows are blocking evidence,
-unsupported composites require provider-schema support, and sensitive skips or
-accepted normalization rows do not imply collector failure. The payload also
-includes bounded `terraform_state.recent_warnings[]` rows with `source_handle`,
-`safe_locator_hash`, source class, reason, severity, and actionability for
-source-level triage. Raw state locators, bucket names, object keys, and local
-paths are not included in the public status payload. Only pipeline status, index status, runtime `/admin/status` (JSON and text formats), and `cmd/admin-status` read this Terraform-state evidence. Collectors, ingesters, operations, hosted readiness, operator control plane, freshness causality, collector readiness, governance, answer narration, and runtime `/metrics` skip those two reads (#7009), so a Terraform-only read failure does not fail them.
-
-The payload also includes `semantic_extraction`. This mirrors
-`/api/v0/status/semantic-extraction` so index-status consumers can tell that
-optional semantic extraction is unavailable or disabled without treating it as a
-failed index, reducer, API, MCP, or documentation fact path. Configured provider
-profiles remain source-policy gated: a profile may report
-`credential_configured=true`, but documentation observations and code hints stay
-disabled until the matching source class is policy-enabled. When semantic queue
-work exists, the same payload includes `queue`, `budget`, and `audit` aggregate
-objects so operators can distinguish pending, retrying, dead-lettered,
-policy-denied, unsafe, provider-unavailable, and budget-exhausted work without
-changing deterministic health.
-
-`/api/v0/status/answer-narration` is a separate optional presentation-status
-surface. The default state is unavailable or disabled, with
-`deterministic_fallback_available=true` and `canonical_truth_affected=false`. It
-reports only low-cardinality state, reason, policy hash, retention posture, and
-validator reason-code metadata. It does not generate narration, call providers,
-retain prompt or response bodies, mutate answer packets, or expose source IDs,
-credentials, private paths, private hostnames, prompts, or provider responses.
+- `status`, `reasons`, `repository_count`, `repository_count_by_state`
+  (`indexed` vs `stub`), `repository_retirements` (aggregate open-row counts,
+  oldest pending age, last completion — no IDs), `queue`, `queue_blockages`,
+  `coordinator`, `scope_activity`, `aws_materialization` (per-domain
+  `pending`, `blocked`, `retrying`, `dead_letter`, `failed`, `in_flight`,
+  `outstanding` counts using domain names only; `queue_blockages[]` keeps
+  per-prerequisite rows such as `cloud_resource_uid:canonical_nodes_committed`),
+  `semantic_extraction`, and `terraform_state` (`warning_summary[]` with
+  `warning_kind`, `reason`, `scope_class` such as `s3`/`local`/`unknown`,
+  `severity`, `actionability`, `count`; bounded `recent_warnings[]` with
+  `source_handle`, `safe_locator_hash`; `state_missing`/`state_too_large` are
+  blocking; only pipeline, index, runtime `/admin/status`, and `cmd/admin-status`
+  read Terraform-state evidence so Terraform read failures do not affect other
+  status routes).
+- `active_work_source`, `terraform_state_source`, and `coordinator_source`
+  objects (see [Active work source](#active-work-source)).
 
 Run-scoped completeness routes such as `/api/v0/index-runs/{run_id}` are not
 part of the shipped public contract.
 
+### Scoped index status and blockage fence holder
+
+A scoped-token caller on `GET /api/v0/status/index` or `/api/v0/index-status`
+does not read the status snapshot and receives no `active_work_source` or
+`terraform_state_source`. Its only read is the granted-repository count in the
+graph (empty grant returns `0` without a graph query):
+
+```json
+{
+  "version": "...",
+  "scoped": true,
+  "repository_count": 1,
+  "completeness_state": "scoped_repository_count_only",
+  "withheld_sections": ["status", "reasons", "queue", "queue_blockages",
+    "coordinator", "scope_activity", "aws_materialization",
+    "semantic_extraction", "terraform_state", "repository_count_by_state",
+    "repository_retirements"]
+}
+```
+
+For both unscoped and scoped callers, a graph outage on the repository count
+answers retryable `503` with `Retry-After`, a graph deadline answers `504`, an
+unconfigured graph answers `503` without `Retry-After`, and any other count
+failure answers fixed `500` (`index status repository count failed` /
+`scoped index status repository count failed`), never a silent `0`.
+
+Each `queue_blockages[]` row carries `holder_domain`: the reducer domain of the
+live claimed or running row holding that conflict fence (for example
+`supply_chain_impact`), or `""` when no lease holds the fence (such as a
+missing readiness requirement). Only the domain name is exposed (no work-item
+or scope ID). The text report prints `holder_domain=<domain>` after
+`conflict_key` when non-empty.
+
+### Hosted readiness leftover workload nodes
+
+`GET /api/v0/status/hosted-readiness` (and `get_hosted_readiness`) includes the
+`workload_identity_leftovers` check, which fails with `legacy_workload_nodes`
+while pre-repository-scoped name-only `Workload` nodes (`workload:<name>` with
+no `generation_id`, no referencing `WorkloadInstance`, and a matching scoped
+twin with `generation_id` defined by the same repository — comparing ASCII-trimmed
+names and repo IDs) remain:
+
+| Field | Value |
+| --- | --- |
+| `name` | `workload_identity_leftovers` |
+| `state` | `fail` when any exist or detection read fails; `unknown` when no verdict; else `pass` |
+| `failure_class` | `legacy_workload_nodes`, or `legacy_workload_detection_unavailable` on read failure |
+| `detail` | `<N> name-only Workload nodes with a scoped twin (pre-#5385 leftovers)` or `no name-only Workload nodes with a scoped twin` |
+| `next_diagnostic` | `POST /admin/retire-legacy-workloads {"dry_run":true}` on the reducer admin port and the retirement runbook |
+
+The count is a lower bound (`N+`) if the read hit its 5,000-candidate cap
+(dry runs examine at most 1,000 nodes and report only `eligible` ones). The
+check runs after `query_readback` passes and fails closed on read errors (WARN
+`hosted readiness legacy workload detection failed`, no error text in body).
+Detection is validated on Neo4j only: on any other graph backend (including an
+unset `ESHU_GRAPH_BACKEND`) or when 5,000 candidates yield zero leftovers, the
+check reports `unknown` with no `failure_class`. Clear leftovers via the
+[leftover retirement runbook](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/legacy-workload-retirement-runbook.md).
+
 ## Pipeline, Collector, And Ingester Status
 
-- `GET /api/v0/status/collectors`
-- `GET /api/v0/collectors`
+- `GET /api/v0/status/collectors` (legacy alias `GET /api/v0/collectors`)
 - `GET /api/v0/status/pipeline`
-- `GET /api/v0/status/ingesters`
-- `GET /api/v0/status/ingesters/{ingester}`
-- `GET /api/v0/ingesters`
-- `GET /api/v0/ingesters/{ingester}`
+- `GET /api/v0/status/ingesters`, `GET /api/v0/status/ingesters/{ingester}`
+  (legacy aliases `GET /api/v0/ingesters`, `GET /api/v0/ingesters/{ingester}`; default `repository`;
+  see [Ingester status routes](repositories-ingesters-bundles.md#ingester-status-routes))
 
-`/api/v0/status/collectors` is the canonical collector-status list route.
-`/api/v0/collectors` is the legacy GET alias. The response classifies each
-collector runtime identity using workflow-coordinator registration, durable
-direct status evidence, and active persisted source, reducer, or clean-scan
-fact evidence. Persisted evidence is returned only as source names such as
-`source_facts`, `reducer_facts`, or `clean_scan` (for active, non-`stream_dropped`
-zero-fact generations, which report `health=observed` with `observation_count=0`
-and readiness blocker `"clean scan completed with zero facts"`), bounded
-`source_systems`, aggregate counts, and timestamps.
-Direct-source collectors can keep a source-neutral collector kind while still
-surfacing the real source identity; for example, Confluence documentation facts
-appear as `collector_kind=documentation` with `source_systems=["confluence"]`.
-Git repository-ingestion facts are included as `collector_kind=git` source-fact
-evidence, so a populated repository readback does not leave Git observations at
-zero in this operator view:
+`/api/v0/status/collectors` classifies each collector runtime using coordinator
+registration, durable direct status, and active persisted `source_facts`,
+`reducer_facts`, or `clean_scan` evidence (active non-`stream_dropped`
+zero-fact generations report `health=observed`, `observation_count=0`, blocker
+`"clean scan completed with zero facts"`), keeping real `source_systems` (e.g.
+`collector_kind=documentation` with `source_systems=["confluence"]`; git facts
+as `collector_kind=git`). Registration states: `coordinator_managed`,
+`direct_mode`, `disabled`, `unregistered`, `profile_gated`. Central API status
+cannot discover arbitrary Kubernetes pods lacking coordinator or durable direct
+status rows.
 
-- `coordinator_managed`: enabled and claim-driven in the workflow coordinator.
-- `direct_mode`: registered but claims are disabled.
-- `disabled`: registered but disabled or deactivated.
-- `unregistered`: direct status or persisted fact evidence exists without a
-  matching coordinator registration.
-- `profile_gated`: reserved for profile gates that explicitly surface a status
-  row.
+### Source pacing
 
-Central API status cannot discover arbitrary Kubernetes pods by itself. A
-deployed collector pod with no coordinator row and no durable direct status row
-is an unsupported inventory mode; query that pod's `/admin/status`, metrics, or
-the deployment platform inventory to prove process liveness.
+The `coordinator` section of pipeline, collector, ingester, and hosted-readiness
+payloads carries `source_pacing[]` (`SourcePacing` in OpenAPI), with one row
+per source system under per-source reducer backpressure (withheld from scoped
+callers like other process-global aggregates):
 
-`/api/v0/status/ingesters` is the canonical ingester-status list route.
-`/api/v0/status/ingesters/{ingester}` is the canonical detail route; the
-`/api/v0/ingesters` GET aliases return the same payload. See [Active Work Source](active-work-source.md) and [Source Pacing](status-source-pacing.md).
+| Field | Present | Meaning |
+| --- | --- | --- |
+| `source_system` | Always | Observed or slowed source system (e.g. `git`, `vuln-intel`). |
+| `slowed` | Always | Shared latch truth: engages when >= `ESHU_SOURCE_BACKPRESSURE_DEPTH_FLOOR` claimable rows exceed engage age; releases when fewer exceed release age. |
+| `reason` | When slowed | Why intake slowed (`source_behind`). |
+| `oldest_claimable_age`, `oldest_claimable_age_seconds` | Always | Age of oldest claimable outstanding reducer row (rows waiting on canonical readiness phases excluded). |
+| `claimable_depth` | Always | Count of claimable outstanding reducer rows across all ages. |
+| `engaged_since` | When slowed | Timestamp when current engagement started. |
+| `stuck` | When stuck | `true` when engagement outlasted `ESHU_SOURCE_BACKPRESSURE_MAX_ENGAGEMENT` with >= floor rows still older than release age; evaluated by processes holding `ESHU_SOURCE_BACKPRESSURE_*` thresholds (or served from stored summary), omitted otherwise. |
+
+## Active work source
+
+Status routes (`pipeline`, `index`/`index-status`, `ingesters`,
+`hosted-readiness`, `operations`, `freshness-causality`,
+`operator-control-plane`, `evidence/bundle`, and runtime `/admin/status` JSON;
+absent for scoped `index`/`operations`) carry `active_work_source` reporting
+whether queue, stage, backlog, blockage, and latest-failure data came from the
+stored summary row or live SQL. Routes that render none of those sections
+(`collectors`, `collector-readiness`, `governance`, `semantic-extraction`,
+`answer-narration`) omit it.
+
+| Field | Meaning |
+| --- | --- |
+| `source` | `model` (valid stored row), `live` (reader off), or `live_fallback` (stored row unservable; whole active-work fallback). |
+| `reason` | `fresh`, `flag_off`, `missing`, `not_installed` (migration 161 absent), `version`, `row_count`, `stale`, or `decode`. |
+| `as_of` | Timestamp when counts were true (stored `as_of` or live snapshot clock). |
+| `age_seconds` | Database-clock age at read (`0` for live reads; negative skew clamped to `0`). |
+| `stale` | Always `false` on HTTP routes (stale rows fall back to live with `reason: stale`); `true` only on runtime `/metrics` scrapes. |
+
+- **`terraform_state_source`:** same five keys on `pipeline`, `index`/
+  `index-status`, and `/admin/status` JSON (absent on routes skipping Terraform
+  evidence and scoped `index`). Written independently by the reducer, so one
+  report may mix `model` and `live` across markers. `observed_at` uses the
+  collector clock and can exceed `as_of`; no ages are advanced at read.
+- **`coordinator_source`:** same five keys on `pipeline`, `index`/`index-status`,
+  `ingesters`, `hosted-readiness`, and `/admin/status` JSON, backed by the
+  independent `coordinator_snapshot` row (bounded by collector instances and
+  statuses, avoiding linear `workflow_work_items` scans). Oldest-pending,
+  oldest-retry, and oldest-claim ages advance by row age at read, and
+  next-retry delay decreases (clamped at `0`). Counts reflect retained rows
+  (`ESHU_WORKFLOW_COORDINATOR_WORK_ITEM_RETENTION_AGE`, `0` disables pruning).
+  Writer duration metric:
+  `eshu_dp_status_summary_writer_pass_duration_seconds{model_key="coordinator_snapshot"}`.
+- **Staleness and activation:** stored rows older than
+  `ESHU_STATUS_SUMMARY_STALE_AFTER` (default `33s`, invalid fails startup) are
+  never served on HTTP routes; concurrent HTTP fallbacks share one live query.
+  Database errors abort and fail the status read instead of falling back. The
+  reader (`ESHU_STATUS_SUMMARY_READ_ENABLED`) is off by default (`source: live`,
+  `reason: flag_off`) and requires the reducer writer
+  (`ESHU_STATUS_SUMMARY_WRITER_ENABLED`). Monitor
+  `eshu_dp_status_summary_read_total{source,reason}`.
+- **Runtime `/metrics` scrape:** with reader on, `/metrics` never runs the live
+  statement (serves fresh row, or newest decodable stale row with ages advanced,
+  or empty summary if undecodable); with reader off, serves a servable stored
+  row or runs live (`reason: flag_off`). Gauges:
+  `eshu_runtime_status_summary_stale{service_name,model_key}` (`0` fresh, `1`
+  otherwise) and `eshu_runtime_status_summary_age_seconds{service_name,model_key}`
+  (`NaN` for empty), for `model_key="active_work_summary"` and
+  `model_key="coordinator_snapshot"`. DB errors set
+  `eshu_runtime_status_snapshot_available 0`.
 
 ## Live Operations Board
 
-- `GET /api/v0/status/operations`
-
-All-scopes operators receive the complete bounded board: process-wide health,
-collector runtime, stage, domain-backlog, and queue aggregates plus bounded
-live activity. Scoped callers receive only live-activity rows restricted to
-their granted repositories or ingestion scopes, with repository and worker
-identities redacted. Process-wide aggregates are not tenant- or grant-scoped,
-so scoped responses omit `health`, `collectors`, `stage_summaries`,
-`domain_backlogs`, and `queue`; they report
-`completeness_state=scoped_live_activity_only`, list those names in
-`withheld_sections`, and use derived truth. All-scopes responses retain exact
-truth. Both legacy JSON and negotiated Eshu envelopes carry the same data
-object.
+`GET /api/v0/status/operations` returns the complete bounded board (exact truth)
+for all-scopes operators. Scoped callers receive only live-activity rows for
+granted repositories/scopes with repository and worker identities redacted,
+omitting `health`, `collectors`, `stage_summaries`, `domain_backlogs`, and
+`queue` (`completeness_state=scoped_live_activity_only`, named in
+`withheld_sections`, derived truth).
 
 ## Operator Control-Plane Read Model
 
-- `GET /api/v0/status/operator-control-plane`
-
-This route returns one operator read model so a responder does not have to
-stitch together the pipeline, collector, and dead-letter routes during an
-incident. It loads the same status snapshot as `/api/v0/status/pipeline` and
-projects it in memory, so it adds no database or graph cost. The MCP tool
-`get_operator_control_plane` mirrors the same route and payload.
-
-The response combines:
+`GET /api/v0/status/operator-control-plane` (MCP `get_operator_control_plane`)
+projects the `/api/v0/status/pipeline` snapshot in memory into one responder
+read model with zero extra DB/graph cost:
 
 - `queue`: depth (`total`, `outstanding`, `pending`, `in_flight`, `retrying`,
-  `dead_letter`), a `claim_latency` object (`overdue_claims`,
-  `oldest_outstanding_age`, `coordinator_oldest_pending`), and a `stuck` object
-  (`oldest_outstanding_age`, `blocked_conflicts`). For fact work items, `oldest_outstanding_age` and per-domain `oldest_age` are measured from `COALESCE(reopened_at, created_at)`. An item that becomes outstanding again reports the time since that reopen, not since its first creation: a reducer item reopened from `succeeded` (an OSV or refresh pass, a domain replay, an admin reopen, a completion wake), a dead-letter or failed replay, the poison sweep, and projector re-drives all stamp `reopened_at` (#9320). A claimed or running item whose lease expired and is re-driven keeps its earlier age. Shared-projection domains measure pending intents the same way, from `COALESCE(reopened_at, created_at)`, so an intent reopened by an admin reopen or a rebuild reset ages from the reopen.
-- `reducer_domains`: per-domain backlog rows, highest pressure first, each
-  retaining `retrying`, `dead_letter`, and `oldest_age` for drilldown.
-- `collector_families`: one promotion verdict per collector family with
-  `promotion_state`, `health`, `claim_state`, `reducer_readback`, the newest
-  proof-artifact `last_observed_at`, and stable `telemetry` handles.
-- `dead_letters`: `queue_dead_letter` total, a `by_domain` class breakdown,
-  the `collector_generation` commit-failure summary, and a `latest_failure`
-  object carrying the newest `failure_class` and `domain`.
-- `retry_policies`: the active per-stage retry policy summary.
+  `dead_letter`), `claim_latency` (`overdue_claims`, `oldest_outstanding_age`,
+  `coordinator_oldest_pending`), and `stuck` (`oldest_outstanding_age`,
+  `blocked_conflicts`). Fact work-item and shared-projection ages measure from
+  `COALESCE(reopened_at, created_at)` (reopened/replayed/redriven items stamp
+  `reopened_at`; expired-lease redrives keep their earlier age).
+- `reducer_domains`: per-domain backlog rows, highest pressure first
+  (`retrying`, `dead_letter`, `oldest_age`).
+- `collector_families`: per-family promotion verdict (`promotion_state`,
+  `health`, `claim_state`, `reducer_readback`, `last_observed_at`, `telemetry`).
+- `dead_letters`: `queue_dead_letter`, `by_domain`, `collector_generation`, and
+  `latest_failure` (`failure_class`, `domain`).
+- `retry_policies`: active per-stage retry policy summary.
 
-Correlation identifiers (`scope_id`, `generation_id`, `domain`,
-`collector_kind`, `failure_class`) match the runtime metric and span labels in
-[Telemetry](../telemetry/index.md), so an operator can pivot from a read-model
-row to the matching metric series or trace.
-
-Scoped tokens receive the same aggregate counts and ages with a `scoped: true`
-flag. Raw `work_item_id`, `scope_id`, and `generation_id` values on
-`latest_failure` and instance-level collector labels (`display_name`,
-`blockers`) are withheld; the `failure_class`, domain, and every count stay
-visible.
-
-The default ingester is `repository`. Status responses include:
-
-- ingester identity
-- current status
-- active run ID
-- last attempt and last success
-- next retry timing
-- repository progress counts
-- failure counts and last error details
-
-The public API does not include a per-ingester scan POST route. Use
-`POST /api/v0/admin/reindex` or deployment-managed ingestion instead.
+Correlation labels (`scope_id`, `generation_id`, `domain`, `collector_kind`,
+`failure_class`) match [Telemetry](../telemetry/index.md). Scoped tokens get
+`scoped: true` with `work_item_id`, `scope_id`, `generation_id`,
+`display_name`, and `blockers` withheld while counts, ages, `failure_class`,
+and `domain` stay visible.
 
 ## Component Extension Inventory
 
-- `GET /api/v0/component-extensions?limit=100`
-- `GET /api/v0/component-extensions/{component_id}/diagnostics`
-
-These routes expose optional component package inventory and policy diagnostics
-from the API or MCP runtime's configured component registry. They read
-`ESHU_COMPONENT_HOME` and the component trust environment on that runtime, not
-the caller's local CLI state. When `ESHU_COMPONENT_HOME` is unset or the
-registry cannot be read safely, the route returns HTTP 503 with the canonical
-`component_registry_unavailable` error.
-
-Successful inventory responses are bounded by `limit` (default 100, max 500)
-and return `count`, `total_count`, and `truncated` so callers know whether the
-page is complete. Rows include component ID, publisher, version, manifest
-digest, installed time, installed, enabled, claim-capable, revoked,
-incompatible, and failed states, activation instance IDs, activation modes,
-claim enablement,
-stable `config_handle` values, and policy diagnostics. They do not expose
-manifest paths, activation config paths, provider credentials, raw config
-payloads, or other server-local host paths. Community extension index
-membership is discovery metadata only and is not reported as trust; the trust
-verdict comes from local registry readback and the configured policy.
-
-The MCP equivalents are `list_component_extensions` with optional `limit` and
-`get_component_extension_diagnostics`. The CLI equivalents are
-`eshu component inventory --limit <n> --json` and
-`eshu component diagnostics <component-id> --json`.
+`GET /api/v0/component-extensions?limit=100` (MCP `list_component_extensions`,
+CLI `eshu component inventory --limit <n> --json`) and
+`GET /api/v0/component-extensions/{component_id}/diagnostics` (MCP
+`get_component_extension_diagnostics`, CLI `eshu component diagnostics
+<component-id> --json`) read `ESHU_COMPONENT_HOME` and component trust policy
+on the server runtime. When unset or unreadable, they return `503`
+`component_registry_unavailable`. List responses bound by `limit` (default
+`100`, max `500`) with `count`, `total_count`, `truncated`, and safe metadata
+(`config_handle`, activation/trust states; never manifest/config host paths,
+credentials, or raw config). Community index membership is discovery only, not
+trust.
 
 ## Collector Extraction Readiness
 
-- `GET /api/v0/collector-extraction-readiness?limit=100`
-- `GET /api/v0/collector-extraction-readiness/{family}`
-
-These routes expose the advisory collector extraction readiness checklist. For
-each collector family the extraction policy tracks, they report a classification
-(`keep_in_tree`, `extraction_candidate`, `blocked`, or `external_ready`), the
-per-criterion checklist, and any blockers. The data is static policy
-classification computed from documented repository evidence; the routes read no
-runtime, graph, or registry state, and the result is advisory only and never
-moves code. The drilldown returns HTTP 404 with the canonical `not_found` error
-when the family is not tracked by the policy.
-
-List responses are bounded by `limit` (default 100, max 500) and return `count`,
-`total_count`, and `truncated`. See
-[Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md)
-for the roadmap mapping and cutover criteria.
-
-The MCP equivalents are `list_collector_extraction_readiness` with optional
-`limit` and `get_collector_extraction_readiness`. The CLI equivalent is
-`eshu component extraction-readiness [family] --json --verbose`.
+`GET /api/v0/collector-extraction-readiness?limit=100` and
+`GET /api/v0/collector-extraction-readiness/{family}` (MCP
+`list_collector_extraction_readiness` / `get_collector_extraction_readiness`,
+CLI `eshu component extraction-readiness [family] --json --verbose`) return
+static advisory classifications (`keep_in_tree`, `extraction_candidate`,
+`blocked`, `external_ready`), criteria, and blockers with `limit` (default
+`100`, max `500`), `count`, `total_count`, `truncated`, and `404 not_found` for
+untracked families. Reads no runtime/graph/registry state.
 
 ## Fact Schema Versions
 
-- `GET /api/v0/fact-schema-versions?limit=200`
-- `GET /api/v0/fact-schema-versions/{fact_kind}?candidate=2.0.0`
-
-These routes expose the core fact-schema-version compatibility registry. The list
-returns the schema version a core reducer or query consumer currently supports
-for each core fact kind. The drilldown returns the supported version for one
-fact kind, and when the `candidate` query parameter is supplied it classifies
-that collector version as `supported`, `unsupported_major`, `unsupported_minor`,
-or `unknown_kind` — so a client can detect an incompatible collector fact version
-safely before its facts are admitted. The drilldown returns HTTP 404 with the
-canonical `not_found` error when the fact kind is not a core-owned fact kind with
-a registered schema version.
-
-The data is the static in-binary registry from `go/internal/facts`; the routes
-read no runtime, graph, or registry state, and the result is advisory only. List
-responses are bounded by `limit` (default 200, max 500) and return `count`,
-`total_count`, and `truncated`. See
-[Fact Schema Versioning](../fact-schema-versioning.md) for the compatibility
-contract.
-
-The MCP equivalents are `list_fact_schema_versions` with optional `limit` and
-`get_fact_schema_version` with `fact_kind` and optional `candidate`. The CLI
-equivalent is `eshu component schema-versions [--check fact_kind=version] --json`.
+`GET /api/v0/fact-schema-versions?limit=200` and
+`GET /api/v0/fact-schema-versions/{fact_kind}?candidate=2.0.0` (MCP `list_fact_schema_versions` /
+`get_fact_schema_version`, CLI `eshu component schema-versions [--check
+fact_kind=version] --json`) expose the static in-binary core schema registry
+(`limit` default `200`, max `500`; `404 not_found` for unknown core kinds).
+`candidate` classifies compatibility as `supported`, `unsupported_major`,
+`unsupported_minor`, or `unknown_kind`. See
+[Fact Schema Versioning](../fact-schema-versioning.md).
 
 ## Generation Lifecycle Drilldown
 
-`GET /api/v0/freshness/generations` returns a bounded, ordered page of scope
-generation lifecycle rows so operators and agents can inspect active, pending,
-superseded, completed, and failed generation history without scraping the broad
-pipeline status payload.
-
-Filters (all optional; supply a scope selector for a scoped answer):
-
-- `scope_id` exact ingestion scope id
-- `repository` canonical repository id (matches repository-kind scopes by
-  `source_key`)
-- `collector_kind`, `source_system`
-- `generation_id` exact generation
-- `status` one of `pending`, `active`, `superseded`, `completed`, `failed`
-
-The read is bounded by `limit` (default 50, max 500) and ordered by
-`observed_at DESC, generation_id ASC`. The handler fetches `limit+1` rows to set
-`truncated`. Each record carries the scope identity (`scope_kind`,
-`source_system`, `collector_kind`), the scope's `current_active_generation_id`,
-`is_active`, `trigger_kind`, `freshness_hint`, the observed/ingested/activated/
-superseded timestamps, the per-generation `queue_status` rollup
-(`total`, `outstanding`, `in_flight`, `retrying`, `succeeded`, `failed`,
-`dead_letter`), and `latest_failure` (`failure_class`, `failure_message`; also `prior_failure` with `status`, `failure_class`, `failure_message`, `updated_at` when the newest failure row kept the failure it had before a supersede, a stale-scope reclaim or an operator note rewrote it, never its details text) when a
-work item for that generation recorded a failure.
-
-A named `scope_id`, `repository`, or `generation_id` selector that matches
-nothing returns an explicit `scope_not_found` or `not_found` error instead of an
-empty list. The truth envelope marks `freshness.state=building` when a returned
-scope has a pending or in-flight generation. The capability key is
-`freshness.generation_lifecycle`. The MCP equivalent is `get_generation_lifecycle`
-and the CLI helper is `eshu freshness generations`. Scoped tokens receive only granted
-repositories and scopes; an ungranted selector returns not-found. An all-scope
-bearer token carries no grant for that filter to bind, so it is refused with a
-`403` under `hosted_multi_tenant` and under any unrecognized governance mode.
-`local_no_policy`, `hosted_single_tenant`, and an unset mode (which defaults to
-`local_no_policy`) admit it when it is bound to one tenant and workspace, and it
-then reads the whole corpus, as an admin credential does on every other route
-there.
+`GET /api/v0/freshness/generations` (capability `freshness.generation_lifecycle`,
+MCP `get_generation_lifecycle`, CLI `eshu freshness generations`) returns
+ordered (`observed_at DESC, generation_id ASC`) generation lifecycle rows.
+Optional filters: `scope_id`, `repository` (canonical repo ID),
+`collector_kind`, `source_system`, `generation_id`, `status` (`pending`,
+`active`, `superseded`, `completed`, `failed`), `limit` (default `50`, max
+`500`, `limit+1` probe for `truncated`). Each row carries scope identity,
+`current_active_generation_id`, `is_active`, `trigger_kind`, `freshness_hint`,
+timestamps, per-generation `queue_status`, and `latest_failure` (plus
+`prior_failure` when superseded/reclaimed/noted rewrote an earlier failure,
+never `details` text). Unmatched named selectors return `scope_not_found` or
+`not_found`. Pending/in-flight generations set `freshness.state=building`.
+Scoped tokens see granted scopes only (ungranted returns not-found); all-scope
+tokens follow the `ESHU_GOVERNANCE_MODE` policy (`403` under
+`hosted_multi_tenant` or unrecognized mode).
 
 ## Changed-Since Delta
 
-`GET /api/v0/freshness/changed-since` answers "what changed in this repository
-scope since a prior generation or instant?" without re-indexing. It diffs the
-prior generation's fact set against the scope's current active generation's fact
-set, keyed by `stable_fact_key`.
-
-Required parameters:
-
-- exactly one mutually exclusive scope selector: `scope_id` (exact) **or**
-  `repository` (canonical repository id, matches repository-kind scopes by
-  `source_key`). Supplying both is a bad request; the server never intersects
-  an old scope id with a newly selected repository.
-- a since reference: `since_generation_id` (exact prior generation) **or**
-  `since_observed_at` (RFC3339; the diff baseline is the generation observed at or
-  before that instant)
-
-Optional `sample_limit` (default 25, max 200) caps the per-classification sample
-handles. The response carries the resolved `scope_id`, `scope_kind`,
-`since_generation_id`/`since_observed_at`, `current_active_generation_id`,
-`current_observed_at`, and a `categories` array. Each category (`files`,
-`content_entities`, `facts`) carries exact `counts` for `added`, `updated`,
-`unchanged`, `retired`, and `superseded`, plus bounded `samples`
-(`stable_fact_key`, `fact_kind`) per classification and a per-classification
-`truncated` flag. `added` is a key new in the current generation; `updated` is a
-key in both whose SHA-256 payload digest multiset differs (`content_entity.indexed_at` is
-ignored and `reducer_*` facts are excluded; see the freshness model); `unchanged` is a key
-in both with an identical payload digest multiset; `retired` is a key tombstoned in the current generation;
-`superseded` is a key dropped entirely on generation rollover. Retired and
-superseded are never collapsed into `unchanged`.
-
-The response includes the resolved canonical `repository` even when the caller
-uses a legacy `scope_id` selector. An unknown `scope_id`/`repository` returns
-`scope_not_found`; a since reference
-that resolves to no generation returns `not_found`; a scope with no current
-active generation returns `unavailable=true` (and a `building`/`unavailable`
-freshness state) rather than zero deltas. If generation retention proves the
-prior generation was pruned, the response keeps `unavailable=true`, sets
-`unavailable_reason=retention_expired`, and the truth freshness `next_check` points to `get_generation_lifecycle` / `GET /api/v0/freshness/generations`.
-If the since or current active generation is a delta generation (only changed files' facts plus tombstones), the response is `unavailable=true` with
-`unavailable_reason=baseline_not_comparable` and `since_is_delta`/`current_is_delta`, not a raw diff (#7282). Counts are exact; only samples are bounded. The capability key is
-`freshness.changed_since`. The MCP equivalent is `get_changed_since` and the CLI
-helper is `eshu freshness changed-since`. Scoped tokens receive only granted
-repositories and scopes; an ungranted selector returns not-found. An all-scope
-bearer token carries no grant for that filter to bind, so it is refused with a
-`403` under `hosted_multi_tenant` and under any unrecognized governance mode.
-`local_no_policy`, `hosted_single_tenant`, and an unset mode (which defaults to
-`local_no_policy`) admit it when it is bound to one tenant and workspace, and it
-then reads the whole corpus, as an admin credential does on every other route
-there.
+`GET /api/v0/freshness/changed-since` (capability `freshness.changed_since`,
+MCP `get_changed_since`, CLI `eshu freshness changed-since`) diffs a prior
+generation against the current active generation keyed by `stable_fact_key`.
+Requires exactly one of `scope_id` or `repository` (both = `400`) and one of
+`since_generation_id` or `since_observed_at` (RFC 3339), plus optional
+`sample_limit` (default `25`, max `200`). Categories (`files`,
+`content_entities`, `facts`) report exact counts (`added`, `updated` by SHA-256
+payload digest multiset ignoring `content_entity.indexed_at` and excluding
+`reducer_*`, `unchanged`, `retired`, `superseded`) and bounded `samples` with
+`truncated`. Returns `scope_not_found` / `not_found` on missing scope/baseline,
+`unavailable=true` when no active generation exists,
+`unavailable_reason=retention_expired` when pruned, or
+`unavailable_reason=baseline_not_comparable` (with `since_is_delta` /
+`current_is_delta`) if either generation is a delta. Scoped and all-scope
+authorization match `/freshness/generations`.
 
 ### Service-scope changed-since
 
-`GET /api/v0/freshness/services/changed-since` answers "what changed for this
-service since a prior service materialization generation?" Its parameters,
-lineage selection per ingestion scope (#6475), `409` ambiguity answer and
-scoped-caller behaviour are in
-[Service-Scope Changed-Since](service-changed-since.md).
+`GET /api/v0/freshness/services/changed-since` (capability
+`freshness.service_changed_since`, MCP `get_service_changed_since`, CLI
+`eshu freshness service-changed-since`) diffs a per-service materialization
+lineage (`service_materialization_generations`, one active generation per
+`(scope_id, service_id)`) over `service_evidence_snapshots` keyed by
+generation-independent `service_evidence_key` across seven families:
+`ownership`, `deployment`, `runtime`, `dependencies`, `docs`, `incidents`, and
+`vulnerabilities` (payloads fingerprinted with stored MD5; retired and
+superseded never collapse into `unchanged`).
+
+- **Parameters:** required `service_id` (exact) and `since_generation_id`;
+  optional `scope_id` and `sample_limit` (default `25`, max `200`). Response
+  carries `service_id`, `scope_id`, `unattributed`, `since_generation_id`,
+  `current_active_generation_id`, and `categories[]`.
+- **Lineage selection and `409` ambiguity:** with `scope_id`, reads that scope
+  (`service_not_found` if ungranted or empty). Without `scope_id`, serves the
+  sole admitted lineage with an active generation; multiple admitted active
+  lineages (or multiple attributed lineages when none is active) answer
+  `409 ambiguous` with `error.details` (`status`, `service_id`, sorted
+  `scope_ids` capped at 20, `truncated`) — never guesses. Legacy unattributed
+  lineages are readable by unscoped callers only when no attributed active
+  lineage exists (`unattributed=true`, empty `scope_id`). Unknown `service_id`
+  returns `service_not_found`; unknown/cross-lineage `since_generation_id`
+  returns `not_found`; absent active generation returns `unavailable=true`.
+- **Authorization:** scoped tokens/sessions bind grants in SQL (ungranted
+  `service_id` returns `service_not_found`); all-scope callers follow
+  `ESHU_GOVERNANCE_MODE` (`403` under `hosted_multi_tenant`/unrecognized).
+  Production loaders for `incidents` and `vulnerabilities` await durable
+  provider-to-catalog joins; emitter, category, delta, and nil-tolerant loader
+  seams are live.
 
 ## Historical Metrics
 
-`GET /api/v0/metrics/timeseries?metric={name}&window={24h}&step={30m}` returns an
-ordered point series for one metric, for dashboard and operations trend charts.
-Supported `metric` values are `ingest_rate`, `queue_depth`, `dead_letters`,
-`graph_nodes`, `graph_edges`, `query_p50`, `query_p95`, and `query_p99`; an
-unsupported or missing `metric` returns a `400`. `window` defaults to `24h`,
-must be at most `30d`, and `step` defaults to `30m`. `step` must be at least
-`10s`, and `window / step` must request at most 2,000 samples. The response
-carries `metric`, `unit`, `window`, `step`, and an ordered `points: [{ t, v }]`
-array.
+`GET /api/v0/metrics/timeseries?metric={name}&window={24h}&step={30m}` returns
+an ordered `points: [{ t, v }]` series for `ingest_rate`, `queue_depth`,
+`dead_letters`, `graph_nodes`, `graph_edges`, `query_p50`, `query_p95`, or
+`query_p99` (`400` if missing/unsupported). `window` defaults to `24h` (max
+`30d`); `step` defaults to `30m` (min `10s`; `window / step <= 2,000`).
 
-### Trend Source Requirements
-
-These series are read at request time from a Prometheus-compatible
-`query_range` API. The API reuses the enabled `prometheus_mimir` collector
-instance from `ESHU_COLLECTOR_INSTANCES_JSON` as that read source (selected by
-`ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID` when more than one is enabled).
-The PromQL expressions query Eshu's **own** data-plane self-metrics, including
-`eshu_dp_facts_committed_total`, `eshu_dp_queue_depth`,
+The API queries Prometheus `query_range` using the enabled `prometheus_mimir`
+instance in `ESHU_COLLECTOR_INSTANCES_JSON` (disambiguated by
+`ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID`) for Eshu's own data-plane
+self-metrics (`eshu_dp_facts_committed_total`, `eshu_dp_queue_depth`,
 `eshu_dp_canonical_nodes_written_total`, `eshu_dp_canonical_edges_written_total`,
-and `eshu_http_request_duration_seconds_bucket`.
+`eshu_http_request_duration_seconds_bucket`). The target Prometheus/Mimir must
+scrape Eshu's `/metrics` endpoints (default port `9464`, gated by
+`ESHU_PROMETHEUS_METRICS_ENABLED`); otherwise queries succeed with zero points.
 
-For the trend charts to return points, the configured `base_url` must point at a
-Prometheus or Mimir that **scrapes Eshu's `/metrics` endpoints** (default port
-`9464`, gated by `ESHU_PROMETHEUS_METRICS_ENABLED`). This is a different concern
-from what the `prometheus_mimir` *collector* does: the collector reads metrics
-*from* an external monitoring system *into* the Eshu graph. Pointing the trend
-source at a customer or observability Prometheus that does not scrape Eshu's own
-metrics yields a **successful query with zero matching series**, so the charts
-stay empty even though a source is wired. Wiring the trend source and scraping
-Eshu's self-metrics into it is a deployment-time configuration decision, not an
-application default.
-
-### Empty-State Freshness
-
-The endpoint never fabricates points. The response distinguishes three states
-through `truth.freshness.state`:
-
-| State | Meaning | `truth.level` |
+| `truth.freshness.state` | Meaning | `truth.level` |
 | --- | --- | --- |
 | `unavailable` | No metrics source is configured. | `fallback` |
-| `building` | A source is configured and the query succeeded, but no samples matched yet — the metric has no history, or the Prometheus does not scrape Eshu's self-metrics. | `derived` |
-| `fresh` | The query returned one or more points. | `derived` |
-
-The console correctly degrades to an empty trend with the "Trend history appears
-when a Prometheus/Mimir metrics source has recent samples" message for both
-`unavailable` and `building`. An empty chart on a stack whose trend source
-points at a Prometheus that does not scrape Eshu is expected behavior, not a
-console or API defect.
+| `building` | Source configured and query succeeded, but no samples matched yet. | `derived` |
+| `fresh` | Query returned one or more points. | `derived` |
 
 ## Durable Admin Controls
 
-- A failed step on these routes answers a fixed message, never backend error text: [Admin route failures](admin-failures.md). Backfill, dead-letter, skip, and reindex accept an optional [Idempotency-Key header](admin-idempotency-key.md).
-- `POST /api/v0/admin/refinalize` re-enqueues scope generations for projection
-  through the durable Go work queue and reports `skipped_scopes`, `delta_active_scopes`, and `reindex_requests_written` (see below). For claim-fence busy responses, see [Admin route failures](admin-failures.md#claim-fence-busy-responses).
-- `POST /api/v0/admin/reindex` records a fleet or per-repository reindex watermark
-  for the git ingesters: [Reindex requests](../reconciliation-sweep.md#reindex-requests).
-- `POST /api/v0/admin/recover-generations` is the operator escape hatch for
-  generations that wedge `active` without advancing past
-  canonical-nodes-committed. It durably re-enqueues projector work for the named
-  scopes (re-driving reduce -> readiness -> projection over existing facts, no
-  re-clone) and records the action in the durable `admin_replay_requests` ledger.
-  Send `{"all_scopes": true}` instead of `scope_ids` to re-enqueue every
-  recoverable scope: active, or failed with a failed generation (#7116). That is the disaster-recovery mode: after
-  restoring Postgres, an operator rebuilding the graph from preserved facts has
-  no scope list. Sending both is rejected, and one idempotency key cannot cover
-  both modes. Procedure: [Rebuild the graph from facts](../../operate/graph-rebuild-from-facts.md).
+Failed steps answer fixed messages, never backend error text: see
+[Admin route failures](selector-and-read-failures.md#admin-route-failures).
+Backfill, dead-letter, skip, and reindex accept an optional
+[Idempotency-Key header](#admin-idempotency-key-header).
 
-  Alongside `status`, `enqueued`, and `scope_ids`, the response reports what the
-  call cleared so the re-projection can rebuild the whole graph rather than only
-  its source-local layer: `reducer_work_deleted` (succeeded reducer work items
-  removed so the re-projection's enqueue is not deduplicated away),
-  `shared_intents_reopened` (shared projection intents whose `completed_at` was
-  cleared so the partition workers drain them again),
-  `readiness_phases_cleared` (phase rows removed: they outlive a wipe and would
-  otherwise assert canonical nodes are committed for an empty graph), `generations_retired`, and `shared_projection_acceptance_cleared` (acceptance rows deleted so the lane cannot project a refinalized generation; #7673: see
-  [Rebuild the graph from facts](../../operate/graph-rebuild-from-facts.md)). These diagnostic counts
-  may be zero with no prior state; unexpected all-zero resets need graph checks.
+- `POST /api/v0/admin/refinalize`: re-enqueues scope generations for projection
+  and reports `skipped_scopes`, `delta_active_scopes`, and
+  `reindex_requests_written` (`409 blocked/claim_fence_busy` if fence busy).
+- `POST /api/v0/admin/reindex`: records a fleet or per-repository reindex
+  watermark for git ingesters ([Reindex requests](../reconciliation-sweep.md#reindex-requests)).
+- `GET /api/v0/admin/reindex/progress?scope_id=...`: read-only watermark
+  progress check (see [Reindex progress](#reindex-progress)).
+- `POST /api/v0/admin/recover-generations`: re-drives wedged `active` scopes
+  over existing facts (no re-clone) via `scope_ids` or `{"all_scopes": true}`
+  (mutually exclusive; one idempotency key cannot cover both; see
+  [Rebuild the graph from facts](../../operate/graph-rebuild-from-facts.md)).
+  Reports `status`, `enqueued`, `scope_ids`, five reset counters
+  (`reducer_work_deleted`, `shared_intents_reopened`,
+  `readiness_phases_cleared`, `generations_retired`,
+  `shared_projection_acceptance_cleared`), and three reports (`skipped_scopes`,
+  `delta_active_scopes` recording per-repo reindex watermarks for git
+  default-branch delta scopes, and `reindex_requests_written` with up to 10
+  `scope_ids`). A `duplicate: true` retry omits the counters and reports.
+- `GET /api/v0/admin/shared-projection/tuning-report`: shared-projection
+  backlog tuning report.
+- `POST /api/v0/admin/replay`, `POST /api/v0/admin/dead-letter`,
+  `POST /api/v0/admin/skip` (dead-letters <=100 pending/retrying/failed repo
+  rows; [scope selector](#admin-scope-selector)),
+  `POST /api/v0/admin/backfill`, `POST /api/v0/admin/reopen`
+  ([completed work reopen](#completed-work-reopen)),
+  `POST /api/v0/admin/repository-retirements`
+  ([repository retirement](#repository-retirement)).
+- `POST /api/v0/admin/work-items/query`, `POST /api/v0/admin/decisions/query`,
+  `POST /api/v0/admin/replay-events/query`,
+  `POST /api/v0/admin/dead-letters/query`,
+  `POST /api/v0/admin/input-invalid-facts/query`,
+  `POST /api/v0/admin/changed-since/poisoned-links/query`. Work-item query,
+  dead-letter, and skip responses include `operator_note` and `prior_failure`
+  (`status`, `failure_class`, `failure_message`, `updated_at`) from
+  `failure_details` when present (cleared by replay).
+- `GET /api/v0/admin/delta-union/completeness`: read-only delta-union
+  completeness report ([Delta-base union](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/graph-delta-union.md)).
+- `POST /api/v0/admin/collector-failures/acknowledge` and
+  `/acknowledgements/query`: see
+  [Collector Terminal Failure Readiness](collector-terminal-failure.md#acknowledge-a-failure).
 
-  `skipped_scopes` (`total`, `by_reason`, `sample_scope_ids`; always present)
-  lists scopes not re-enqueued, by reason. `delta_active_scopes` (`total`, `by_outcome`, `sample_scope_ids`, `detail`; always present, #7797) lists re-enqueued scopes whose generation is a delta: their graph stays incomplete until a full generation activates, and for each git default-branch scope (`reindex_requested`) the call recorded a per-repository reindex watermark in the same transaction; `reindex_unsupported` scopes need a full collection from their own collector. `reindex_requests_written` (`count`, up to 10 `scope_ids`; always present) names those watermarks. See [Rebuild the graph from
-  facts](../../operate/graph-rebuild-from-facts.md). A retry returning
-  `duplicate: true` carries neither the five counters nor the three reports: the
-  `admin_replay_requests` ledger stores only the enqueue outcome. If the
-  original response was lost, read the effect from the queue instead: pending
-  `projector` rows in `fact_work_items`, and `shared_projection_intents` with
-  `completed_at IS NULL`.
-- `GET /api/v0/admin/shared-projection/tuning-report` returns the operator tuning report for shared-projection backlog behavior.
-- `POST /api/v0/admin/replay`
-- `POST /api/v0/admin/dead-letter`
-- `POST /api/v0/admin/skip`
-- `POST /api/v0/admin/backfill`
-- `POST /api/v0/admin/work-items/query`
-- `POST /api/v0/admin/decisions/query`
-- `POST /api/v0/admin/replay-events/query`
-- `GET /api/v0/admin/delta-union/completeness` returns the read-only delta-union completeness report (see [Delta-base union](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/graph-delta-union.md)).
+### Reindex progress
 
-The collector terminal-failure acknowledgement routes (`POST /api/v0/admin/collector-failures/acknowledge` and `/acknowledgements/query`) are in [Collector Terminal Failure Readiness](collector-terminal-failure.md#acknowledge-a-failure). The recovery handler owns replay, dead-letter, skip, backfill, and decisions;
-mount it only where durable queue mutation is allowed. Each item returned by `POST /api/v0/admin/work-items/query` and by the dead-letter and skip responses can carry `operator_note` and `prior_failure` (`status`, `failure_class`, `failure_message`, `updated_at`), read from the `operator_note` and `prior_failure` keys of the row's `failure_details` when it is a JSON object, and omitted otherwise (a replay clears `failure_details`, so replay responses never carry them); this route has no OpenAPI response schema. Skip dead-letters at most
-100 pending, retrying, or failed repository rows ([scope selector](status-admin-scope-selector.md)); other statuses stay, and `count` is changed rows.
+`GET /api/v0/admin/reindex/progress?scope_id=...` compares 1–100 deduplicated
+`scope_id` parameters' newest activated full generations (by ingest time)
+against their effective watermarks (the later of fleet and per-repository
+watermarks; optional RFC 3339 `fleet_requested_at` overrides the live fleet
+watermark for what-if checks). Re-projection acknowledgements never satisfy a
+scope. Each scope is `satisfied`, `pending`, or `never_seen`; top-level
+`status` is `complete` only when none is `pending` or `never_seen`. Returns
+`fleet_requested_at`, `counts` (all named scopes), `scopes` (up to 10 samples,
+unfinished first, with `requested_at`, `last_stored_full_at`,
+`active_generation_id`), and `truncated`.
 
 ### Safe Replay Workflow
 
-`POST /api/v0/admin/replay` is a guarded, auditable recovery action:
+`POST /api/v0/admin/replay` (CLI `eshu admin facts replay --reason "<why>"
+[--idempotency-key <key>] [--scope-id <id>] [--stage <stage>]
+[--failure-class <class>] [--force]`) is an auditable recovery action:
 
-- **Explicit reason and idempotency key are required.** The request must carry a
-  `reason` (why the replay is safe) and an `idempotency_key`. Missing either is
-  a `400`.
-- **Authorization gate.** Replay requires an admin (all-scopes) token. A
-  scoped/limited token is refused with `403`.
-- **Unsafe classes are refused.** Terminal items whose `failure_class` is
-  non-retryable (`input_invalid`) or quarantined (`unsafe_payload`) are excluded
-  from broad replays; an unsafe `failure_class` or unsafe `work_item_ids` request
-  returns `422` unless `force=true` ([refusal contract](admin-replay-refusals.md)). A replayed projector row gets a new row's retries ([retry allowance](admin-replay-retry-allowance.md)).
-- **Concurrent and duplicate delivery are handled.** The `idempotency_key` is
-  recorded in the durable `admin_replay_requests` ledger whose primary key
-  serializes concurrent requests: exactly one request runs the replay, and a
-  duplicate with the same key returns the prior outcome (`duplicate=true`)
-  instead of replaying again. A key reused with different selectors, or one whose
-  replay is still in progress, returns `409`.
-- **Audit without secrets.** Each accepted or refused replay records a governance
-  `admin_recovery_action` audit event (actor class, admin scope class, decision,
-  reason code) carrying no work-item, scope, generation, or payload identifiers.
-
-The CLI mirrors this: `eshu admin facts replay --reason "<why>" [--idempotency-key
-<key>] [--scope-id <id>] [--stage <stage>] [--failure-class <class>] [--force]`.
-A random idempotency key is generated when one is not supplied.
+- Requires `reason` and `idempotency_key` (`400` if missing) and an admin
+  all-scopes token (`403` for scoped tokens).
+- Refuses unsafe/manual-review classes (`input_invalid`, `unsafe_payload`,
+  `projection_bug`, `resource_exhausted`) with `422` unless `force=true`, and
+  always refuses superseded-generation projector rows ([refusal contract](#admin-replay-refusals)).
+  Replayed rows receive a fresh retry allowance ([retry allowance](#admin-replay-retry-allowance)).
+- Serializes via `admin_replay_requests` (`duplicate=true` on same key/input;
+  `409` on selector mismatch or in progress) and records a redacted
+  `admin_recovery_action` governance audit event.
 
 ### Wedged Generation Recovery
 
-A scope generation that reaches `active` but never advances past
-canonical-nodes-committed sits `active` indefinitely if no newer generation
-arrives to supersede it. Two mechanisms protect against this:
+Two mechanisms recover `active` generations wedged before
+`canonical-nodes-committed`:
 
-- **Self-healing (reducer liveness sweep).** The reducer runs a lease-light,
-  periodic sweep (`GenerationLivenessRunner`) that flags `active` generations
-  whose `activated_at` is older than the activation deadline, that have no newer
-  same-scope generation, **and that still have real downstream blockage** — an
-  outstanding `shared_projection_intents` row (`completed_at IS NULL`) after
-  reducer fact-work for the same generation has drained, with no source-local
-  projector row already pending or in progress — then durably
-  re-enqueues projector work to re-drive them. Age alone is not enough: a
-  healthy quiet scope normally stays `active` and projected (the projected
-  baseline is "has been active") with every intent completed, a busy full-corpus
-  bootstrap scope can have outstanding shared intents while reducer work is
-  still legitimately progressing, and a liveness recovery row that is already
-  pending or in progress should be processed before the sweep spends more
-  budget. Those cases are excluded and not re-driven. A succeeded source-local
-  projector row is the normal activation lifecycle state, so the bounded
-  recovery upsert may reopen it when downstream blockage still makes the
-  generation wedged. A bounded per-generation re-drive budget
-  (`liveness_recovery_attempts`, stored on the work item payload) prevents a
-  poison scope from looping forever. The sweep also supersedes orphaned older
-  `active` generations once a newer same-scope generation is authoritative.
-  Outstanding shared work is only a wedge once it stops moving: a generation is skipped (counted `draining`, budget untouched) while any of its actionable outstanding intents sits in a `projection_domain` queue that completed any intent, for any generation, inside the progress window (exact `repo_dependency` completions count as progress for that queue; the exact family is excluded only from actionability), so a never-quiet queue keeps a wedged generation `draining` and the recovery endpoint below is the manual path.
-  Tune it with `ESHU_GENERATION_LIVENESS_*` (enabled, poll interval, activation deadline, max recover attempts, batch limit, progress window); it is enabled by default. `ESHU_GENERATION_LIVENESS_PROGRESS_WINDOW` (Go duration, default `10m`) is that quiet period; a value below the liveness poll interval is raised to the poll interval with one warning log at reducer startup.
-- **Operator escape hatch.** `POST /api/v0/admin/recover-generations` re-drives a
-  named set of wedged scopes on demand, or every recoverable scope with
-  `all_scopes: true`. Like replay it requires an explicit `reason` and an
-  `idempotency_key`; requires an admin (all-scopes) token; records the action in
-  the durable `admin_replay_requests` ledger; and returns the prior outcome
-  (`duplicate=true`) for a repeated key. It re-enqueues projector work over
-  existing facts — no re-clone — so a wedged scope is driven through
-  canonical-nodes-committed -> completed -> projected.
+- **Self-healing (`GenerationLivenessRunner`):** periodic reducer sweep
+  (enabled by default; tuned via `ESHU_GENERATION_LIVENESS_*`, with
+  `ESHU_GENERATION_LIVENESS_PROGRESS_WINDOW` default `10m` floored to the poll
+  interval) re-enqueues projector work only for `active` generations past the
+  activation deadline with no newer same-scope generation, actionable
+  outstanding `shared_projection_intents` (`completed_at IS NULL`), drained
+  reducer fact work, no pending/running source-local projector row, and no
+  recent completion in those domains inside the progress window (active domains
+  count as `draining` without spending `liveness_recovery_attempts`). Also
+  supersedes orphaned older `active` generations.
+- **Operator escape hatch:** `POST /api/v0/admin/recover-generations` (requires
+  `reason`, `idempotency_key`, admin token; deduped in `admin_replay_requests`).
 
-Observability for wedged generations:
+Observability: `eshu_dp_active_generations{age_bucket}` (`fresh`, `aging`,
+`draining`, `stuck` matching the exact recovery gate),
+`eshu_dp_generation_liveness_recovered_total`,
+`eshu_dp_generation_liveness_superseded_total`, and
+`eshu_dp_generation_liveness_failures_total`.
 
-- `eshu_dp_active_generations` is a gauge of current active generations by
-  closed activation-age bucket (`fresh`, `aging`, `draining`, `stuck`). The
-  `stuck` bucket matches the recovery gate: a generation is only `stuck` when it
-  has aged past the deadline AND has actionable outstanding `shared_projection_intents`
-  (`completed_at IS NULL`) AND has no unresolved reducer fact-work for the same
-  generation AND has no source-local projector row already pending or in
-  progress AND none of those intents sits in a domain queue that completed work inside the progress window (that case is counted `draining` and is not re-driven). A healthy quiet scope that merely aged, a scope still moving through
-  reducer backlog, or an in-flight liveness recovery row is counted `aging`,
-  never `stuck`, so a non-zero `stuck` bucket avoids false alarms on idle
-  installations and normal bootstrap backlog while still surfacing blocked
-  active generations.
-- `eshu_dp_generation_liveness_recovered_total` and
-  `eshu_dp_generation_liveness_superseded_total` count what the sweep re-drove
-  and retired; `eshu_dp_generation_liveness_failures_total` counts sweep errors
-  by bounded reason.
+## Admin Idempotency-Key header
 
-<!-- Evidence for issue #3478 generation-lifecycle recovery. -->
+`POST /api/v0/admin/backfill`, `/dead-letter`, `/skip`, and `/reindex` accept
+an optional `Idempotency-Key` request header so retries return the first
+request's outcome instead of re-running.
 
-Operational verification (requires a live cluster, not runnable here): capture
-`scope_generations` status counts (active/superseded/pending/completed) and
-`pending_projection.outstanding` before; enable the reducer (liveness on by
-default); confirm `eshu_dp_active_generations{age_bucket="stuck"}` drops and
-`eshu_dp_generation_liveness_recovered_total` rises as wedged actives advance to
-completed/projected; for a targeted scope, `POST /api/v0/admin/recover-generations`
-with `scope_ids`, `reason`, and `idempotency_key`, then confirm
-`admin_replay_requests` has the row and the scope drains through
-canonical-nodes-committed -> completed -> projected.
+- **Without the header:** original behavior, no ledger row. Dead-letter, skip,
+  and reindex converge on state; keyless backfill inserts a new
+  `fact_backfill_requests` row per call.
+- **Validation:** must be one header line of 1–255 visible ASCII characters
+  (`0x21`–`0x7E`) after trimming whitespace. Blank or malformed headers answer
+  `400` (`Idempotency-Key must be a single value of 1 to 255 visible ASCII
+  characters`) without mutating state.
+- **Ledger claim (`admin_replay_requests`):** stores operation name plus a
+  request fingerprint of every state-changing input (including operator notes).
+
+| Situation | Answer |
+| --- | --- |
+| First request with key | Runs mutation; normal body plus `idempotency_key` and `duplicate: false`. |
+| Same key, same request, completed | No-op returning recorded outcome with `duplicate: true` (`200` backfill/dead-letter/skip, `202` reindex). |
+| Same key while first request still running | `409` `a request for this Idempotency-Key is already in progress`. |
+| Same key, different request fingerprint | `409` `Idempotency-Key was already used with a different request`. |
+
+- **Concurrency:** dead-letter, skip, and reindex claim via autocommit (a
+  concurrent duplicate immediately gets `409` in progress). Keyed backfill
+  (`RequestBackfillKeyed`) wraps claim and insert in one transaction: concurrent
+  duplicates wait until commit (`409` in progress / `200` duplicate) or rollback
+  (unknown `scope_id`/`generation_id` `404` or insert error leaves the key
+  unused and reusable).
+- **Duplicate payload:** backfill replays `backfill_request_id` and
+  `created_at`; workspace reindex replays `requested_at` verbatim; repository
+  reindex replays `repositories`; dead-letter and skip replay `count` and
+  `work_item_ids` (omitting `items`).
+- **Pre-claim checks (leave key unused):** invalid `Idempotency-Key`, ambiguous
+  skip `repository_id` (`409`), unresolved repository reindex selectors (`400`),
+  and unwired admin store on reindex (`503 admin store not configured`). Because
+  skip and repository reindex resolve before reading the ledger, a later retry
+  whose selector became ambiguous/unresolvable receives that refusal rather than
+  the recorded outcome.
+- **Stuck `in_progress` claims:** completed keys never expire. On dead-letter,
+  skip, and reindex, an `in_progress` claim older than 1 hour
+  (`DefaultInProgressExpiry`) is atomically reclaimed by a same-fingerprint
+  retry via claim-time CAS (logging WARN
+  `admin_recovery.idempotency_claim_reclaimed`, auditing
+  `<op>_idempotency_claim_reclaimed`, incrementing
+  `eshu_dp_admin_replay_ledger_outcomes_total{outcome="expired_reclaimed"}`;
+  known limitation: if the first owner applied side effects before crashing,
+  the reclaimed run records only the second pass's counts/IDs). Keyed backfill
+  never reclaims stale `in_progress` rows because `fact_backfill_requests` is
+  insert-only; inspect `fact_backfill_requests` before choosing a new key.
+- **Audit events (`admin_recovery_action`):** accepted runs emit
+  `backfill_accepted`, `dead_letter_accepted`, `skip_accepted`,
+  `reindex_accepted`, or `repository_reindex_accepted`; duplicates emit
+  `<op>_idempotent_replay`; refusals emit `<op>_refused_invalid_idempotency_key`,
+  `<op>_idempotency_key_reused`, `backfill_refused_unknown_scope`,
+  `backfill_refused_unknown_generation`, `skip_refused_ambiguous_scope`, or
+  `repository_reindex_refused_unresolved_selectors` (`409` in-progress, body
+  `400`, `503`, `500`, `499` emit none). Post-commit finalize + audit run on an
+  uncancelable 2s context (audit bounded at 500ms and best-effort; failed ledger
+  finalize answers `500` with no accepted audit).
+
+## Admin replay refusals
+
+`POST /api/v0/admin/replay` refuses unsafe or manual-review failure classes
+(`input_invalid`, `unsafe_payload`, `projection_bug`, `resource_exhausted`)
+unless `force=true` is set, and never replays superseded-generation projector
+rows even with `force=true`:
+
+- **`failure_class` selector:** refused class answers `422` with `status`,
+  `failure_class`, `reason`, `detail` (audit `replay_refused_unsafe_class`).
+- **Explicit `work_item_ids`:** any named row in a refused class refuses the
+  entire request with `422` and sorted `refused_work_items[]`
+  (`work_item_id`, `failure_class`, `reason`; audit
+  `replay_refused_unsafe_work_items`).
+- **Superseded-generation projector rows:** broad selectors skip them; explicit
+  `work_item_ids` return `422` with `generation_id` and
+  `failure_class: projector_replay_generation_superseded` (audit
+  `replay_refused_superseded_generation`). Runs after the request-level
+  `failure_class` check and before the explicit-id unsafe-class check. Reducer
+  rows on superseded generations are unaffected.
+- **Broad selectors (`scope_id`, `stage`):** silently skip refused classes and
+  replay safe rows.
+- **Unchanged rules:** refusals run before claiming `idempotency_key` (leaving
+  the key reusable); nonexistent or non-`dead_letter`/`failed` IDs are not
+  refused (`200` with `replayed_count: 0` means nothing matched); `scope_id`
+  and `stage` filter candidates before refusal checks.
+
+## Admin replay retry allowance
+
+A replayed projector or reducer row (`POST /api/v0/admin/replay`, runtime
+`POST /admin/replay`, bounded dead-letter drain, poison-liveness auto-retry
+sweep, and activation-wake re-enqueue) receives a fresh retry allowance without
+lowering `attempt_count`:
+
+| Column | After replay | Why |
+| --- | --- | --- |
+| `attempt_count` | `GREATEST(attempt_count, 1)`, never lowered | Claim fence with `work_item_id` across shared-owner workers; prevents stale claims from matching new ones (raises operator-skipped `0`-attempt rows to `1`). |
+| `replay_attempt_baseline` | Set to kept `attempt_count` | Projector and reducer retry budgets count claims after this baseline (`attempt_count - replay_attempt_baseline`). |
+| `admission_wait_attempts` | Reset to `0` | Fresh admission timeout budget (`ESHU_REDUCER_ADMISSION_MAX_ATTEMPTS`, default `48`). |
+
+- **Projector budgets (`ProjectorQueue.Fail`):** projection failures retry while
+  `attempt_count - admission_wait_attempts - replay_attempt_baseline < 3`
+  (default 3; backoff uses `attempt_count - replay_attempt_baseline`); admission
+  timeouts retry while `admission_wait_attempts + 1 < 48`. Reconcile
+  re-projection and refinalize apply the same rebase and also reset
+  `source_paced_waits = 0`.
+- **Reducer budgets (`ReducerQueue.Fail`):** retries count
+  `attempt_count - replay_attempt_baseline`; reducer writers that reopen a row
+  at `attempt_count = 0` reset `replay_attempt_baseline = 0` in the same
+  statement.
+- **Poison-liveness sweep:** bounded by `poison_recovery_attempts` in JSONB
+  `payload` (default `1`, granting at most `3 * (1 + M)` projection claims and
+  `48 * (1 + M)` admission waits; non-retryable failures still dead-letter
+  immediately). Writes no replay event; check `payload ->> 'poison_recovery_attempts'`.
+- **Readback:** `POST /api/v0/admin/replay` and `.../work-items/query` return
+  `replay_attempt_baseline`; `.../replay-events/query` returns
+  `replay_attempt_baseline` and `prior_admission_wait_attempts` (`null` for
+  reducer rows or pre-migration-334 events). Inspect remaining allowance directly:
+
+```sql
+SELECT status, attempt_count, admission_wait_attempts, replay_attempt_baseline,
+       attempt_count - admission_wait_attempts - replay_attempt_baseline AS projection_claims_used,
+       payload ->> 'poison_recovery_attempts' AS poison_recoveries
+FROM fact_work_items
+WHERE work_item_id = '<work_item_id>';
+```
+
+## Admin scope selector
+
+`POST /api/v0/admin/skip` (`repository_id`) and `POST /api/v0/admin/reopen`
+(`scope_id`) resolve raw scope IDs or source keys through one shared resolver:
+
+- **One match:** acts on that exact resolved `scope_id`.
+- **Zero matches:** skip returns `200` with `count: 0`; reopen returns `404`.
+- **Multiple matches (scope ID colliding with source key):** fails closed with
+  `409` naming the matched scopes, records a denied governance audit event
+  (`skip_refused_ambiguous_scope` or `reopen_refused_ambiguous_scope`), mutates
+  nothing, and leaves the idempotency key unconsumed.
+
+## Completed work reopen
+
+`POST /api/v0/admin/reopen` reopens completed work for one scope and one of
+three domains only (`422` for any other domain, before claiming the idempotency
+key):
+
+- `repo_dependency`: reopens one completed intent row per acceptance unit at
+  its newest accepted source run (following accepted runs across generations;
+  reported `generation_id` is informational).
+- `workload_materialization` and `submodule_pin`: reopen succeeded reducer rows
+  for the resolved active generation.
+
+Uses the shared scope selector (`404` unknown scope, `422` no active generation,
+`409` ambiguous, all before idempotency claim). The transaction locks the scope
+row `FOR UPDATE` to serialize against generation rollovers and selects rows
+with `SKIP LOCKED` under a 5s `lock_timeout`. Requires explicit `reason` and
+`idempotency_key` (`400` if missing), an admin all-scopes token (`403` for
+scoped tokens), audits `admin_recovery_action` without identifiers, and dedupes
+through `admin_replay_requests` (`duplicate=true` on repeat, `409` on mismatch
+or in progress). `200` with `reopened_total_count: 0` means nothing matched.
+
+## Repository retirement
+
+`POST /api/v0/admin/repository-retirements` (CLI `eshu admin repository retire
+--repository <selector> --reason <why> [--idempotency-key <key>]`) marks
+tombstones (`operator_retired`) and runs the phase-1 fence, returning
+`202 retiring`; the reducer retirement runner completes graph retraction,
+residue census, and row purge (including the derived `go-reachability://<repo>`
+scope; in-flight scans are refused at commit).
+
+- **Request:** `repositories` (1–25 selectors: repo ID, scope ID, name, slug,
+  or path; all-or-nothing resolution to git default-branch repositories),
+  `reason` and `idempotency_key` (stored/emitted only as hashes), admin
+  all-scopes token required (`403` for scoped tokens).
+- **Response:** `202` with `retirements[]` (`retirement_id`, `repository_id`,
+  `scope_id`, `outcome`: `retiring`, `refused`, or `failed`) and `duplicate`.
+  `409` names fence refusals (`projector_lease_live`, `inflight_reducers`,
+  `lock_timeout`, `claim_fence_busy`, `request_too_large`) or a foreign open
+  retirement. On mid-request failure (`409` or `500`), earlier marked rows stay
+  open, the failing row reports `refused`/`failed`, and unattempted rows report
+  response-only `not_attempted`; re-POST with the same key to resume. Read
+  surfaces report `index_state` `retiring` once fenced and `retired` once purged.
+- **Inspection (`repository_retirements` row):** tracks `phase` (`fenced` ->
+  `done` with `state=complete`), `intent_barrier_at`, `graph_repo_root`,
+  `graph_scope_ids`, `rows_deleted`, and `failure_class`/`failure_details`.
+- **Observability:** `eshu_dp_repository_retirements_total{outcome}`,
+  `eshu_dp_repository_retirements_purged_total`,
+  `eshu_dp_repository_retirement_derived_scopes_purged_total`,
+  `eshu_dp_repository_retirement_derived_commits_refused_total{outcome}`,
+  `admin_retirement_action` audit events, and structured retirement logs
+  ([Retirement Trigger And Purge Signals](../telemetry/generation-retention-search-index.md#retirement-trigger-and-purge)).

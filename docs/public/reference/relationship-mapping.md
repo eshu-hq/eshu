@@ -10,10 +10,10 @@ Use this page as the route map. The details are split by job:
 - [Relationship Evidence And Resolution](relationship-mapping-evidence.md)
   explains evidence families, canonical relationship types, assertions,
   confidence, and resolver behavior.
-- [Relationship Runtime And Stories](relationship-mapping-runtime-stories.md)
+- [Relationship Runtime And Stories](relationship-mapping-evidence.md#runtime-topology-graph-readiness-and-stories)
   explains graph readiness, runtime topology, deployment overview fields, and
   story shaping.
-- [Relationship Mapping Observability](relationship-mapping-observability.md)
+- [Relationship Mapping Observability](relationship-mapping-evidence.md#observability-and-debugging)
   explains logs, traces, metrics, and proof expectations.
 - [Relationship Graph Examples](../guides/relationship-graphs.md) gives
   example-driven diagrams for public readers.
@@ -486,9 +486,9 @@ API and MCP agree on every label.
 - Need to change extractors or relationship types:
   [Relationship Evidence And Resolution](relationship-mapping-evidence.md)
 - Need to change deployment stories or read-side summaries:
-  [Relationship Runtime And Stories](relationship-mapping-runtime-stories.md)
+  [Relationship Runtime And Stories](relationship-mapping-evidence.md#runtime-topology-graph-readiness-and-stories)
 - Need to prove a relationship change:
-  [Relationship Mapping Observability](relationship-mapping-observability.md)
+  [Relationship Mapping Observability](relationship-mapping-evidence.md#observability-and-debugging)
 
 ## Terraform-state ownership vocabulary
 

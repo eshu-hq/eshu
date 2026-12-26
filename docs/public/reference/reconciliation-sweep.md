@@ -232,7 +232,7 @@ of every git repository, for example after an upgrade that changes what the
 parsers emit (#7620). It records a fleet **reindex watermark**:
 `runtime_ingester_control.reindex_request_requested_at` for the `repository`
 ingester, stamped by Postgres and never moved backward. The response returns it
-as `requested_at`; with an [Idempotency-Key](http-api/admin-idempotency-key.md) a retry gets the recorded one.
+as `requested_at`; with an [Idempotency-Key](http-api/status-admin.md#admin-idempotency-key-header) a retry gets the recorded one.
 
 Every git ingester shard reads the watermark once per sync cycle, one
 primary-key read. A watermark is checked before the sweep and `graph_dirty`
@@ -350,7 +350,7 @@ later watermark, otherwise `reindex_requested`.
   repository stays first in the sync order, even once satisfied, until a newer
   fleet request supersedes its row. Order matters elsewhere only for the
   fleet-wide pinned-ref worktree cap in
-  [Ingestion and queue environment](environment-ingestion-queues.md).
+  [Ingestion and queue environment](environment-variables.md#subsystem-contracts).
 - Each row is deferred on its own when it is later than the cycle start; a
   cycle with deferred rows logs INFO `git_repository_reindex_deferred` with
   `deferred_count`. A cycle with active rows logs DEBUG

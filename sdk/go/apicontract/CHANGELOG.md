@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The module version tracks the highest bump any ported shape needs: a renamed
 field, retag, narrowed type, or changed meaning is a major bump; an additive
 optional field or entry is a minor bump; docs-only is a patch. See
-[SDK Compatibility](../../../docs/public/extend/sdk-compatibility.md) for how
+[SDK Compatibility](../../../docs/public/extend/index.md#sdk-compatibility-and-versioning) for how
 this module version lines up with core Eshu releases.
 
 Tags for this module use the Go subdirectory-module format:

@@ -167,7 +167,7 @@ They are basis-specific. A laptop with other Compose stacks running measured
 **7m27s warm**, 2.2x the dedicated host, with no code change between the two —
 which is exactly why the basis table above is not optional.
 
-The [Performance SLO contract](../../public/reference/performance-slo-contract.md) indexes this
+The [Performance SLO contract](../../public/reference/local-performance-envelope.md#scale-lab-slo-contract-runtimenoregression) indexes this
 benchmark among the budgets published on their own surfaces. The TTFA rows stay
 here rather than moving there: that page covers the scale-lab metrics in
 `specs/scale-lab-corpus.v1.yaml`, and time-to-first-answer is not one of them.

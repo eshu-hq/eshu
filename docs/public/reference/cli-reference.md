@@ -1,366 +1,154 @@
 # CLI Reference
 
-Use this page as the short map for the public `eshu` CLI. For exact flags and
-arguments, prefer the task pages linked below or run command help from the same
-binary you are using.
-
-```bash
-eshu help
-```
+Use this page as the command, flag, and runtime reference for the `eshu` CLI. Run `eshu help` on the installed binary for live help output.
 
 ## Command Model
 
 Eshu splits CLI ownership across two binaries:
 
-- **Standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`)**
-  ships full user CLI parity: API reads, repository queries, impact analysis,
-  playbooks, reports, `eshu mcp setup`, `eshu mcp tools`, `eshu demo`,
-  `eshu demo-benchmark`, `eshu docs verify` (backed by core's versioned
-  `specs/docs-truth-surface.v1.json` merged with `eshu-cli`'s command tree;
-  `--persist` stays core-internal and fails closed in `eshu-cli`),
-  `eshu vuln-scan` (`provider-parity`, configured-service `repo`, and automatic
-  workspace-local `repo` startup over core's redacted `local-host/v1`
-  subprocess protocol), plus `scan`, `first-run`, `first-run-benchmark`,
-  `hosted-setup`, `hosted-onboard`, `assistant`, `investigation`, `evidence`,
-  `evidence-packet-dogfood`, and `competitive-parity`. Zero deferred user CLI
-  commands remain; superseded user commands were retired from the core
-  repository.
-- **Core `eshu`** (built from this repository) owns local runtime, indexing,
-  admin, and component commands (`admin`, `api`, `component`, `graph`, `help`,
-  `index`, `install`, `mcp start`, `serve`, `version`, `w`, and `watch`). In
-  `eshu-cli`, only the 4 core-retained stubs (`admin`, `graph`, `watch`, `w`)
-  point back to the core `eshu` binary.
+- **Standalone [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`)** ships full user CLI parity: API reads, repository queries, impact analysis, playbooks, reports, `eshu mcp setup`, `eshu mcp tools`, `eshu demo`, `eshu demo-benchmark`, `eshu docs verify` (backed by core's `specs/docs-truth-surface.v1.json` merged with `eshu-cli`'s command tree; `--persist` stays core-internal and fails closed in `eshu-cli`), `eshu vuln-scan` (`provider-parity`, configured-service `repo`, and workspace-local `repo` autostart over core's redacted `local-host/v1` protocol), plus `scan`, `first-run`, `first-run-benchmark`, `hosted-setup`, `hosted-onboard`, `assistant`, `investigation`, `evidence`, `evidence-packet-dogfood`, and `competitive-parity`.
+- **Core `eshu`** (built from this repository) owns local runtime, indexing, admin, and component commands (`admin`, `api`, `component`, `graph`, `help`, `index`, `install`, `mcp start`, `serve`, `version`, `w`, `watch`). In `eshu-cli`, the four core-retained stubs (`admin`, `graph`, `watch`, `w`) point back to core `eshu`.
 
-CLI read commands use the HTTP API, not MCP. MCP is the assistant and IDE
-integration surface.
+CLI read commands call the HTTP API, not MCP. MCP is the assistant and IDE integration surface.
 
-## Root Flags
+## Root Flags and API Target Resolution
 
 | Flag | Scope |
 | --- | --- |
 | `--database` | Temporarily sets `ESHU_RUNTIME_DB_TYPE` for this process. |
 | `--visual`, `-V` | Requests visual output on supported local paths. |
-| `--version`, `-v` | Prints the installed CLI version. |
+| `--version`, `-v` | Prints the installed CLI version (`dev` on plain source builds). |
 | `--help`, `-h` | Prints help. |
 
-`--workspace-root` is command-local on scan, watch, graph, MCP, and
-workspace-watch paths. Release and installer builds report the injected version;
-plain local source builds without a version override report `dev`.
+`--workspace-root` is command-local on `scan`, `watch`, `graph`, `mcp`, and `workspace watch`.
+
+Commands accepting remote flags (`--service-url`, `--api-key`, `--profile`) resolve targets in order:
+1. Command flags (`--service-url`, `--api-key`, `--profile`)
+2. Persisted `eshu config` values (`ESHU_SERVICE_URL`, `ESHU_API_KEY`, `ESHU_SERVICE_PROFILE`, `ESHU_REMOTE_TIMEOUT_SECONDS`, plus uppercased profile keys `ESHU_SERVICE_URL_<PROFILE>` / `ESHU_API_KEY_<PROFILE>`)
+3. Process environment
+4. `http://localhost:8080`
+
+Runtime-only variables (`ESHU_SEMANTIC_PROVIDER_PROFILES_JSON`, `ESHU_SEMANTIC_EXTRACTION_POLICY_JSON`, `ESHU_SAML_PROVIDERS_JSON`, `ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER`) are read by API/MCP runtimes, not CLI target resolution.
+
+- **Commands honoring remote flags:** `scan`, `index-status`, `admin` (`reindex`, `repository retire`, `collector-failure acknowledge`, `tuning-report`, `facts replay|dead-letter|skip|backfill|list|decisions|replay-events`), `docs verify` (for API-backed container-image checks), `find` (`name`, `pattern`, `type`, `variable`, `content`, `decorator`, `argument`), `analyze` (`calls`, `callers`, `chain`, `deps`, `tree`, `complexity`, `dead-code`, `overrides`, `variable`), `map`, `trace service`, `mcp setup --hosted`.
+- **API-backed commands without per-command remote flags (use config, env, or localhost):** `list`, `stats`, `query`, and `workspace status` (registers flags in help, but handler uses config/env).
+- **Local runtime commands:** `index`, `watch`, `workspace watch`, `graph`, `install nornicdb`, `mcp`, `api start`, `serve start`, `neo4j setup`, `config`, `component`.
+
+## Quick Workflows
+
+```bash
+# Local index + query
+eshu scan .
+eshu list
+eshu find name PaymentProcessor
+eshu analyze callers process_payment
+
+# Remote target via persisted config
+eshu config set ESHU_SERVICE_URL https://eshu.qa.example.test
+eshu config set ESHU_API_KEY your-token-here
+eshu index-status
+eshu admin facts list --status failed
+eshu admin facts replay --work-item-id fact-work-123 --reason "dependency restored"
+```
 
 ## Command Families
 
-| Family | Owner | Starts with | Use |
+| Family | Owner | Commands | Reference |
 | --- | --- | --- | --- |
-| Local setup and runtime | Core `eshu` (`mcp setup`, `mcp tools` in `eshu-cli v0.2.3+`) | `eshu graph`, `eshu mcp start`, `eshu mcp setup`, `eshu mcp tools`, `eshu api`, `eshu serve`, `eshu install nornicdb` | [Local binaries](../run-locally/local-binaries.md), [Graph Backend Operations](graph-backend-operations.md), [Service Runtimes](../deployment/service-runtimes.md), and [MCP Guide](../guides/mcp-guide.md) |
-| Guided onboarding & demo | `eshu-cli v0.2.3+` | `eshu demo`, `eshu demo-benchmark`, `eshu first-run`, `eshu first-run report` | Runs a credential-free synthetic demo stack (`eshu demo up\|status\|down`, `eshu demo-benchmark`) or checks a live stack and returns one bounded query (`eshu first-run`). See [Demo Mode](../getting-started/demo-mode.md) and [First-Run Evidence](first-run-evidence.md). |
-| Indexing and workspace management | Core `eshu` (`index`, `watch`, `w`) / `eshu-cli v0.2.3+` (`scan`, `workspace`, `list`, `stats`, `index-status`) | `eshu scan`, `eshu index`, `eshu watch`, `eshu workspace`, `eshu list`, `eshu stats`, `eshu index-status` | [CLI Indexing](cli-indexing.md) and [Index Repositories](../use/index-repositories.md) |
-| Code search and analysis | `eshu-cli` | `eshu find`, `eshu analyze`, `eshu query` | [CLI Analysis](cli-analysis.md), [Ask Code Questions](../use/code-questions.md), and [Language Query DSL](language-query-dsl.md) |
-| Query playbooks | `eshu-cli` | `eshu playbooks list`, `eshu playbooks resolve` | Lists deterministic query playbooks and resolves a playbook ID plus `--input key=value` pairs into bounded API calls. |
-| Ecosystem overview | `eshu-cli` | `eshu ecosystem overview` | Reads `GET /api/v0/ecosystem/overview` (`eshu ecosystem index` and `eshu ecosystem status` remain compatibility stubs). |
-| Pre-change impact and developer plan | `eshu-cli` | `eshu change impact`, `eshu change plan` | Calls `/api/v0/impact/pre-change` or `/api/v0/impact/developer-change-plan` from a git diff (`--base`/`--head`) or `--file` paths (requires `--repo-id`). Exits non-zero on stale, partial, or truncated evidence. |
-| Code-to-cloud tracing | `eshu-cli` | `eshu trace service`, `eshu map` | [Trace Infrastructure](../use/trace-infrastructure.md) and [Relationship Mapping](relationship-mapping.md) |
-| Security intelligence | `eshu-cli v0.2.3+` (`provider-parity`; `repo` configured-service + `local-host/v1` autostart) | `eshu vuln-scan repo`, `eshu vuln-scan provider-parity` | [Security Intelligence](security-intelligence.md) and [Vulnerability Parity Gate](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/vulnerability-parity-gate.md) |
-| Documentation truth | `eshu-cli v0.2.3+` | `eshu docs verify` | Local Markdown claim verification against `specs/docs-truth-surface.v1.json` merged with `eshu-cli`'s command tree, plus optional API-backed container-image truth checks (`--persist` stays core-internal and fails closed in `eshu-cli`; separate from Git collector doc ingestion). |
-| Operator digest and service reports | `eshu-cli` | `eshu report`, `eshu service-report` | Offline renderers: `eshu report` builds an `operator_digest.v1` summary (`--json`, `--artifact-out`), and `eshu service-report` composes a service report from captured `get_service_story` JSON (`--from`, `--supply-chain-from`, `--json`). See [Operator Digest Contract](operator-digest.md). |
-| Investigation evidence packets | `eshu-cli v0.2.3+` | `eshu investigation export` | Exports a deterministic `investigation_evidence_packet.v2` (`--format json\|md\|html`, `--out <path>`) for `supply_chain_impact`, `deployable_unit`, or `drift` with `--subject key=value`. See [Investigation Evidence Packet Contract](investigation-evidence-packet.md). |
-| Portable evidence bundle | `eshu-cli v0.2.3+` | `eshu evidence bundle export`, `eshu evidence bundle validate` | Exports and validates redacted `evidence_bundle.v1` snapshots (offline fixture or `--live` stack-wide status routes). See [Portable Evidence Bundle](evidence-bundle.md). |
-| Hosted onboarding | `eshu-cli v0.2.3+` | `eshu hosted-setup`, `eshu hosted-onboard` | Runs staged hosted checks (`hosted-setup`) and onboards a team and repository rules onto a deployed service (`hosted-onboard`), emitting a redacted artifact with URLs, starter prompts, and playbooks. See [Hosted Project Onboarding](../deployment/hosted-onboarding.md). |
-| Admin and status | Core `eshu` | `eshu admin`, API-backed status reads | [HTTP API Status/Admin](http-api/status-admin.md), [Runtime Admin API](runtime-admin-api.md), and [CLI K.I.S.S.](cli-kiss.md) |
-| Components | Core `eshu` | `eshu component` | Scaffolds, inspects, verifies, installs, enables, and manages collector/runtime component packages, producer grants, hosted inventory/diagnostics, and extraction readiness (`--json`, `--dry-run`). See [Component Package Manager](component-package-manager.md). |
-| System and configuration | `eshu-cli` (`version` in both) | `eshu doctor`, `eshu config`, `eshu neo4j setup`, `eshu version` | [CLI System And Configuration](cli-system.md), [Configuration](configuration.md), and [Environment Variables](environment-variables.md) |
-| Assistant guidance | `eshu-cli v0.2.3+` | `eshu assistant install`, `eshu assistant status`, `eshu assistant uninstall`, `eshu assistant hook preflight` | [Assistant Guidance Install](assistant-guidance.md) and [Assistant Fast-Path Hook Contract](assistant-fast-path-hooks.md) |
-| Compatibility and shortcuts | `eshu-cli` | old names such as `eshu clean`, `eshu delete`, `eshu add-package`, plus shortcuts such as `eshu i` and `eshu ls` | Compatibility stubs print replacement guidance. Prefer the command-family docs above for current workflows. |
+| Local setup & runtime | Core `eshu` (`mcp setup/tools` in `eshu-cli`) | `graph`, `mcp start|setup|tools`, `api`, `serve`, `install nornicdb` | [Local Binaries](../run-locally/index.md#local-binaries-unvalidated), [Graph Backend Operations](graph-backend-operations.md), [Service Runtimes](../deployment/service-runtimes.md) |
+| Guided onboarding & demo | `eshu-cli` | `demo up|status|down`, `demo-benchmark`, `first-run`, `first-run report` | [Demo Mode](../getting-started/first-five-questions.md#start-the-demo-stack), [First-Run Evidence](first-run-evidence.md) |
+| Indexing & workspaces | Core (`index`, `watch`, `w`) / `eshu-cli` (`scan`, `workspace`, `list`, `stats`, `index-status`) | See [Indexing and Watch](#indexing-and-watch) below | [Index Repositories](../use/index-repositories.md) |
+| Code search & analysis | `eshu-cli` | `find`, `analyze`, `query` (see [Code Analysis and Search](#code-analysis-and-search)) | [Ask Code Questions](../use/code-questions.md), [Language Query DSL](language-query-dsl.md) |
+| Query playbooks & ecosystem | `eshu-cli` | `playbooks list|resolve`, `ecosystem overview` | [Query Playbooks](assistant-guidance.md#query-playbooks) |
+| Pre-change impact & plan | `eshu-cli` | `change impact`, `change plan` (`--repo-id`, `--base`/`--head` or `--file`; exits non-zero on stale/partial/truncated evidence) | `/api/v0/impact/pre-change`, `/api/v0/impact/developer-change-plan` |
+| Code-to-cloud tracing | `eshu-cli` | `trace service`, `map` | [Trace Infrastructure](../use/trace-infrastructure.md), [Relationship Mapping](relationship-mapping.md) |
+| Security intelligence | `eshu-cli` | `vuln-scan repo`, `vuln-scan provider-parity` (see [Vulnerability Scanning](#vulnerability-scanning)) | [Security Intelligence](security-intelligence.md) |
+| Documentation truth | `eshu-cli` | `docs verify` (local Markdown + optional API-backed image truth checks; `--persist` fails closed in `eshu-cli`) | `specs/docs-truth-surface.v1.json` |
+| Reports & evidence packets | `eshu-cli` | `report` (`operator_digest.v1`), `service-report`, `investigation export` (`investigation_evidence_packet.v2`, `json|md|html`), `evidence bundle export|validate` (`evidence_bundle.v1`) | [Operator Digest](operator-digest.md), [Investigation Evidence Packet](investigation-evidence-packet.md), [First-Run Evidence](first-run-evidence.md) |
+| Hosted onboarding | `eshu-cli` | `hosted-setup`, `hosted-onboard` | [Hosted Operations Runbook](../operate/hosted-operations-runbook.md) |
+| Admin & components | Core `eshu` | `admin`, `component` (`--json`, `--dry-run`) | [Health and Readiness](health-readiness.md), [Component Package Manager](component-package-manager.md) |
+| System & assistant | `eshu-cli` (`version` in both) | `doctor`, `config`, `neo4j setup`, `version`, `assistant install|status|uninstall|hook preflight` | [System and Configuration](#system-and-configuration), [Assistant Guidance](assistant-guidance.md) |
 
-### Maintainer Verification And Benchmark Commands
+Maintainer benchmark commands (`demo-benchmark`, `first-run-benchmark`, `answer-quality-scorecard`, `evidence-packet-dogfood`, `competitive-parity validate`) ship in `eshu-cli v0.2.3+` and score release/dogfood artifacts.
 
-These commands score internal release and dogfood benchmarks rather than day-to-day queries. All of them (`demo-benchmark`, `first-run-benchmark`, `answer-quality-scorecard`, `evidence-packet-dogfood`, and `competitive-parity`) ship in standalone `eshu-cli` `v0.2.3+`:
+## Indexing and Watch
 
-| Family | Starts with | Use |
+| Command | Runtime contract |
+| --- | --- |
+| `eshu scan [path]` | Preflights API status and `/api/v0/repositories?limit=1`, runs `eshu-bootstrap-index`, and polls `/api/v0/status/pipeline` until queryable. Flags: `--force`, `--wait=false`, `--timeout` (`30m`), `--poll-interval` (`3s`), `--allow-partial`, `--json` (reports bootstrap/queue-zero timings; collector/projection timestamps remain `null` with warnings), `--discovery-report <file>`, `--workspace-root <path>`. |
+| `eshu index [path]` | Runs `eshu-bootstrap-index --path <resolved-root>` and returns on exit without readiness polling. Flags: `--force`, `--discovery-report <file>` (`discovery_advisory.v1`). |
+| `eshu list` | Reads current repositories from the configured HTTP API (never inspects local files). |
+| `eshu watch [path]` | Foreground local-host watch supervisor: bootstraps missing index state, then debounces file events into repo-level reindexing. |
+
+Eshu skips `.git`, `.terraform`, `.terragrunt-cache`, `.pulumi`, `.crossplane`, `.serverless`, `.aws-sam`, `cdk.out`, `vendor/`, `node_modules/`, `site-packages/`, and `deps/` by default; use [.eshuignore](../use/index-repositories.md#exclude-local-noise) for project exclusions. Local launcher state lives under `ESHU_HOME/state/go-bootstrap-index/`; workspace state lives under `${ESHU_HOME}/local/workspaces/<workspace_id>/` ([Local Data Root Spec](local-data-root-spec.md)). For fleet-wide re-parsing, use `eshu admin reindex [--repository <selector>]` ([Reconciliation Sweep](reconciliation-sweep.md#reindex-requests)).
+
+## Code Analysis and Search
+
+Analysis and search commands query the indexed API surface; they never scan the local filesystem.
+
+| Command | Use | API route |
 | --- | --- | --- |
-| Onboarding benchmark | `eshu first-run-benchmark` | Scores an `eshu first-run --json` envelope against the first-five-minutes onboarding criteria. Exits non-zero when the first answer is health-only or lacks bounded truth metadata. See [First five minutes benchmark](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/first-five-minutes-benchmark.md). |
-| Answer quality dogfood | `eshu answer-quality-scorecard` | Scores a redacted answer-quality evidence artifact across API, MCP, CLI, and hosted surfaces. See [Answer Quality Scorecard](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/answer-quality-scorecard.md). |
-| Evidence packet dogfood | `eshu evidence-packet-dogfood` | Scores the investigation evidence packet dogfood benchmark (`--from <benchmark.json>`). See [Evidence Packet Dogfood Benchmark](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/evidence-packet-dogfood.md). |
-| Competitive parity gate | `eshu competitive-parity validate` | Validates surface reachability for the onboarding, digest, evidence-packet, and capability-catalog workflows. See [Competitive Parity Gate](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/competitive-parity-gate.md). |
+| `eshu analyze callers <fn>` / `calls <fn>` | Direct or transitive (`--transitive`, `--depth`) callers/callees. | `POST /api/v0/code/relationships` (`CALLS`) |
+| `eshu analyze chain <from> <to>` | Shortest call path (`--depth`). | `POST /api/v0/code/call-chain` |
+| `eshu analyze deps <module>` / `tree <class>` / `overrides <name>` | `IMPORTS`, bidirectional `INHERITS`, or incoming `OVERRIDES`. | `POST /api/v0/code/relationships` |
+| `eshu analyze complexity` | Relationship-based complexity metrics. | `POST /api/v0/code/complexity` |
+| `eshu analyze dead-code` | Graph-backed `derived` dead-code candidates (`--repo`, `--limit`, `--exclude`, `--fail-on-found`; reports `truncated=true` when capped). | `POST /api/v0/code/dead-code` |
+| `eshu analyze divergence` | Parallel-implementation findings (`--kind`, `--limit`, `--offset`, `--include-tests`, `--report [--top N]`). | `POST /api/v0/code/divergence/findings` or `/report` |
+| `eshu analyze variable <name>` | Variable definitions and usage (no `--repo`/`--repo-id` flags). | `POST /api/v0/code/search` |
+| `eshu find name <name>` | Legacy graph-domain name resolution; fails closed on untyped global names (never widens into content search; use typed `resolve_entity` or `find pattern`). | `POST /api/v0/entities/resolve` |
+| `eshu find pattern|type|variable|decorator|argument <arg>` | Substring, node-type, variable, decorator, or parameter search. | `POST /api/v0/code/search` |
+| `eshu find content <text>` | Full-text search across source content. | `POST /api/v0/content/entities/search` |
 
-## API Target Resolution
+## Admin Facts Selectors
 
-Commands that accept remote flags use those flag values first:
+Each `eshu admin facts` flag maps directly to one admin API body field (unlisted fields are not accepted):
 
-- `--service-url`
-- `--api-key`
-- `--profile`
+| Command | Flags | Body fields |
+| --- | --- | --- |
+| `list` | `--status`, `--scope-id`, `--stage`, `--failure-class`, `--limit` | `statuses` (1 entry), `scope_id`, `stage`, `failure_class`, `limit` |
+| `dead-letter` | `--work-item-id`, `--scope-id`, `--stage`, `--failure-class`, `--note`, `--limit` (requires work-item, scope, or stage) | `work_item_ids` (1 entry), `scope_id`, `stage`, `failure_class`, `operator_note`, `limit` |
+| `skip` | `--repository-id` (required; repo ID, scope ID, or source key — repository-level only), `--note` | `repository_id`, `operator_note` |
+| `backfill` | `--scope-id`, `--generation-id` (one required), `--note` | `scope_id`, `generation_id`, `operator_note` |
 
-When a value is not passed by flag, the CLI resolves API settings in this order:
+## System and Configuration
 
-1. persisted `eshu config` values, including profile-specific keys
-2. process environment
-3. `http://localhost:8080`
+- **`eshu doctor`:** Checks Eshu config directory, `.env` file, service binaries on `PATH`, API `/health`, Bolt URI, and `ESHU_POSTGRES_DSN`.
+- **`eshu neo4j setup`:** Prints environment variables for an explicit Neo4j backend (does not pull images or start containers).
+- **`eshu config`:** Manages `${ESHU_HOME}/.env` (`show`, `set`, `reset`, `db neo4j|nornicdb`, `validate [--strict|--reference]`). See [Environment Variables and Configuration](environment-variables.md).
+- **`eshu mcp setup`:** Prints client config snippets without writing unless `--write` is passed (merges into existing files; never embeds raw secrets). Supports `--platform <codex|claude|cursor|vscode|generic>`, `--hosted`, `--auth <auto|sso|token|shared-key>`, `--shared-key` (admin/dev opt-in only), `--write`, `--target <path>`, `--verify` (four independent stages: config generated, reachable, tools visible, first query successful), and remote flags. Default `--write` targets: `claude` -> `.mcp.json`, `cursor` -> `.cursor/mcp.json`, `vscode` -> `.vscode/mcp.json` (`servers` key); `codex` (`~/.codex/config.toml`) and `generic` print only. See [Connect MCP](../mcp/index.md).
 
-Persisted keys are:
+## Compatibility Stubs
 
-- `ESHU_SERVICE_URL`
-- `ESHU_API_KEY`
-- `ESHU_SERVICE_PROFILE`
-- `ESHU_REMOTE_TIMEOUT_SECONDS`
+Legacy commands (`clean`, `delete`, `add-package`, `unwatch`, `watching`, `ecosystem index|status`, `workspace plan|sync|index`) remain as stubs printing replacement guidance. Use Go admin/runtime commands, `eshu index` / `eshu admin reindex`, or `eshu component` instead.
 
-Profile-specific persisted keys follow the patterns `ESHU_SERVICE_URL_<PROFILE>`
-and `ESHU_API_KEY_<PROFILE>`. The profile name is uppercased before lookup.
+## Vulnerability Scanning
 
-Some API-backed commands do not register per-command remote flags yet. Use
-[CLI K.I.S.S.](cli-kiss.md) for the current split between remote-flag commands
-and API-backed commands that rely on config, environment, or the localhost
-default.
+`eshu vuln-scan repo [path]` runs against an explicit API (`--service-url`, config, or `ESHU_SERVICE_URL`) or starts/attaches to the workspace-local runtime over core's redacted `local-host/v1` protocol. It runs in scoped mode by default (`--broad` opts out), deriving its scope plan from `/api/v0/supply-chain/impact/findings` readiness and downgrading `ready_*` to `evidence_incomplete` when aggregate `freshness` is `stale` (`advisory_cache_stale`) or unknown (`advisory_cache_freshness_unknown`).
 
-Runtime-only environment variables such as
-`ESHU_SEMANTIC_PROVIDER_PROFILES_JSON` and
-`ESHU_SEMANTIC_EXTRACTION_POLICY_JSON`, `ESHU_SAML_PROVIDERS_JSON`, plus the
-explicit local `ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER` retrieval switch, are
-documented in [Environment Variables](environment-variables.md). They are read
-by API/MCP runtimes as applicable, not by CLI target resolution, and must not
-carry provider keys, credential values, prompts, provider responses, raw SAML
-assertions, or raw SAML subject/group values.
+- **`--json`:** Returns `{data, truth, error}` with `data.report` (`schema_version: "eshu.vulnerability_report.v1"`), raw reducer `data.findings`, `data.scope_mode`, `data.scope_plan`, and `data.scan_performance` (`*_facts` count source facts, and missing scoped registry metadata sets `package_registry_freshness = "missing"`).
+- **`--export sarif`:** Writes SARIF v2.1.0 to stdout with run properties for readiness, freshness, scope mode, exit code, missing evidence, and unsupported targets; non-ready scans emit a location-free status result. See [SARIF Export](standalone-vulnerability-scanner-boundary.md#sarif-export-and-cli-scanner-contract).
+- **`--export vex`:** Writes `eshu.vex_statements.v1`, mapping only reducer-owned impact statuses (`affected_exact`/`affected_derived` -> `affected`, `not_affected_known_fixed` -> `not_affected`, `possibly_affected`/`unknown_impact` -> `under_investigation`). Non-ready states never emit `not_affected`. Cannot be combined with `--json`.
+- **`eshu vuln-scan provider-parity`:** API-backed operator-local parity check (`--allowlist-file`, credentials from local env var) emitting aggregate counts only (no repos, packages, URLs, or tokens).
 
-In standalone `eshu-cli` `v0.2.3+`, `eshu vuln-scan repo [path]` supports both
-configured-service mode (`--service-url`, persisted config, or
-`ESHU_SERVICE_URL`) and automatic workspace-local runtime startup when no
-service URL is configured, using core's redacted `local-host/v1` subprocess
-protocol (no database credentials or raw DSNs cross into `eshu-cli`). Passing
-`--service-url` always targets that explicit API and does not start local
-services.
-
-The command runs in scoped mode by default: the scope plan is derived from
-the readiness envelope of `/api/v0/supply-chain/impact/findings` for the
-selected repository, and the CLI downgrades a `ready_*` verdict to
-`evidence_incomplete` when the envelope's aggregate `freshness` is `stale`
-(`advisory_cache_stale`) or unknown
-(`advisory_cache_freshness_unknown`). Per-source entries in
-`readiness.source_snapshots[]` are surfaced for operator visibility while the
-CLI gates on the server-owned aggregate scoped freshness verdict. Pass `--broad`
-to skip that guard and accept advisory/package coverage beyond observed
-dependencies; the JSON envelope reports the active mode under
-`data.scope_mode` and the bounded plan under `data.scope_plan` regardless of
-mode. Local performance evidence is attached as `data.scan_performance`
-with wall-time, repository size/file count, observed-dependency fact count,
-advisory fact count, package-registry fact count, cache freshness, scope
-mode, and the readiness state the scan stopped at. The
-`*_facts` fields are counts of source facts (the same
-`evidence_sources[].fact_count` the server reports), not unique packages or
-advisory sources. `package_registry_facts` counts scoped registry metadata for
-the requested package, or for packages tied to the requested repository by
-consumption evidence. When dependency facts require registry metadata and no
-scoped registry facts are present, JSON output reports
-`package_registry_freshness = "missing"` instead of omitting the freshness
-field.
-
-With `--json`, `eshu vuln-scan repo` returns the normal Eshu envelope and a
-stable scanner report at `data.report`. The report schema version is
-`eshu.vulnerability_report.v1`; it includes a summary, readiness state,
-freshness, missing evidence, unsupported targets, evidence-source counts,
-sanitized finding rows, target/package/image/SBOM context, evidence fact
-handles, remediation metadata, the scope plan, and scan-performance evidence.
-The raw reducer-owned findings remain in `data.findings` so automation can
-keep using the API/MCP envelope directly.
-
-With `--export sarif`, the command writes SARIF v2.1.0 to stdout instead of the
-text summary or JSON envelope. Findings become SARIF results with vulnerability
-identity, package and image target context, severity, remediation metadata,
-evidence fact ids, and source locations only when the API supplied a real path.
-Run properties preserve the scanner report schema, readiness state, freshness,
-scope mode, exit code, missing evidence, and unsupported targets. A non-ready
-scan such as `evidence_incomplete` or `unsupported` emits a location-free SARIF
-status result, so CI does not treat missing evidence as a clean zero-finding
-scan.
-
-With `--export vex`, the command writes a compact
-`eshu.vex_statements.v1` JSON document for tools that need VEX-style status
-statements rather than the full scanner report. Eshu maps only reducer-owned
-impact statuses into statements: `affected_exact` and `affected_derived`
-become `affected`, `not_affected_known_fixed` becomes `not_affected`, and
-`possibly_affected` or `unknown_impact` remain `under_investigation`.
-`evidence_incomplete`, `unsupported`, `target_incomplete`,
-`target_skipped`, and
-`readiness_unavailable` readiness states do not create `not_affected`
-statements. The VEX document still carries readiness freshness, missing
-evidence, unsupported targets, evidence fact handles, and sanitized
-remediation fields when the reducer supplied them.
-
-Use `--json` instead of `--export vex` when automation needs the complete
-scanner envelope: raw reducer finding rows, scope-plan counters, package
-metadata freshness, source snapshots, scan-performance evidence, target
-diagnostics, or unsupported/missing evidence that is not attached to a VEX
-statement. VEX is an exchange artifact for defensible affected/not-affected
-claims; the JSON report is the audit artifact for deciding whether Eshu had
-enough evidence to make those claims. Use the process exit code as the scanner
-verdict: exports are artifacts, not replacements for the readiness contract.
-`--json` and `--export` cannot be combined.
-
-Exit codes are part of the scanner contract:
+Exit codes are the authoritative scanner verdict:
 
 | Code | Meaning |
 | --- | --- |
-| `0` | `ready_zero_findings`: required evidence is ready and no reducer-owned findings were returned. |
+| `0` | `ready_zero_findings`: required evidence is ready and no reducer-owned findings exist. |
 | `3` | `ready_with_findings`: reducer-owned findings are present. |
-| `4` | Evidence is not cleanly ready: `not_configured`, `target_incomplete`, `target_skipped`, `evidence_incomplete`, or `readiness_unavailable`. |
-| `5` | `unsupported`: Eshu observed target evidence that the matcher cannot resolve. |
-| `1` | Runtime or transport failure before Eshu can classify readiness. |
+| `4` | Non-ready evidence (`not_configured`, `target_incomplete`, `target_skipped`, `evidence_incomplete`, `readiness_unavailable`). |
+| `5` | `unsupported`: observed target evidence cannot be resolved by the matcher. |
+| `1` | Runtime or transport failure before readiness classification. |
 
-Sanitized terminal summary example:
+## Version Probes and Status Latency Diagnostics
 
-```text
-Vulnerability scan (scoped): evidence_incomplete
-Repository: repo-synthetic-local
-Findings: 0
-Exit: code=4 reason=evidence_incomplete
-Readiness: state=evidence_incomplete freshness=unknown
-Missing evidence: advisory_cache_freshness_unknown
-Scope: observed_dependency_facts=2 advisory_facts=80 package_registry_facts=0 freshness=unknown
-Performance: wall_time_ms=1042 repo_files=24 repo_bytes=8192 stop=evidence_incomplete
-```
+Direct service binaries in [Service Runtimes](../deployment/service-runtimes.md) accept `--version` / `-v` as a single argument, printing build version and exiting before telemetry or store startup.
 
-Sanitized JSON report excerpt:
-
-```json
-{
-  "data": {
-    "readiness_state": "ready_with_findings",
-    "report": {
-      "schema_version": "eshu.vulnerability_report.v1",
-      "summary": {
-        "total_findings": 1,
-        "exit_code": 3,
-        "exit_reason": "findings_present",
-        "readiness_state": "ready_with_findings"
-      },
-      "readiness": {
-        "state": "ready_with_findings",
-        "freshness": "fresh",
-        "unsupported_targets": []
-      },
-      "findings": [
-        {
-          "finding_id": "finding-synthetic-1",
-          "cve_id": "CVE-2026-SYNTHETIC-0001",
-          "target": {
-            "repository_id": "repo-synthetic-local",
-            "subject_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-            "image_ref": "registry.example.test/team/api@sha256:1111111111111111111111111111111111111111111111111111111111111111",
-            "runtime_reachability": "image_sbom"
-          },
-          "package": {
-            "ecosystem": "npm",
-            "package_id": "npm://registry.npmjs.org/synthetic-runtime-lib",
-            "package_name": "synthetic-runtime-lib",
-            "purl": "pkg:npm/synthetic-runtime-lib@2.3.4"
-          },
-          "affected": {
-            "status": "possibly_affected",
-            "observed_version": "2.3.4",
-            "requested_range": "^2.3.0",
-            "vulnerable_range": "<2.3.5",
-            "fixed_version": "2.3.5",
-            "match_reason": "range_only_manifest"
-          },
-          "remediation": {
-            "fixed_version_source": "ghsa",
-            "match_reason": "range_only_manifest",
-            "first_patched_version": "2.3.5",
-            "confidence": "partial",
-            "reason": "direct_upgrade_allowed"
-          },
-          "evidence_handles": [
-            {"kind": "fact", "id": "fact-package-synthetic"}
-          ]
-        }
-      ]
-    }
-  },
-  "error": null
-}
-```
-
-Sanitized VEX-style example:
-
-```json
-{
-  "schema_version": "eshu.vex_statements.v1",
-  "scope": {
-    "kind": "repository",
-    "repository_id": "repo-synthetic"
-  },
-  "readiness": {
-    "state": "ready_with_findings",
-    "freshness": "fresh"
-  },
-  "statements": [
-    {
-      "statement_id": "eshu-vex-finding-1",
-      "finding_id": "finding-1",
-      "status": "affected",
-      "impact_status": "affected_exact",
-      "vulnerability": {
-        "cve_id": "CVE-2026-0001",
-        "advisory_id": "GHSA-xxxx-yyyy-zzzz"
-      },
-      "product": {
-        "repository_id": "repo-synthetic",
-        "package_id": "npm://registry.npmjs.org/example-lib",
-        "ecosystem": "npm"
-      },
-      "evidence_handles": [
-        {
-          "kind": "fact",
-          "id": "fact-package-synthetic"
-        }
-      ],
-      "remediation": {
-        "fixed_version": "1.2.3",
-        "fixed_version_source": "ghsa",
-        "match_reason": "npm_semver_affected_range",
-        "first_patched_version": "1.2.3",
-        "confidence": "exact"
-      }
-    }
-  ]
-}
-```
-
-`eshu vuln-scan provider-parity` is API-backed and operator-local. It requires
-`--allowlist-file`, reads provider credentials only from the named local
-environment variable, and emits aggregate provider/Eshu parity counts without
-printing repositories, packages, advisory ids, alert URLs, tokens, or payloads.
-The JSON output includes repository count, provider alert count, Eshu finding
-count, approved mismatch class counts, truncation, readiness state, and
-freshness state.
-
-## Version Probes
-
-The direct service binaries listed in
-[Service Runtimes](../deployment/service-runtimes.md) accept `--version` and
-`-v` as a single argument. They print their build-time version and exit before
-telemetry, Postgres, graph, queue, or HTTP startup.
-
-## Status Latency Diagnostics
-
-`ESHU_STATUS_DIAGNOSTIC_REPORT` gives the direct API binary a private output
-path for bounded diagnostics of exact `GET /api/v0/status/ingesters/repository`
-requests. It is off when unset. Selected responses carry a server-generated
-`X-Eshu-Diagnostic-ID`; the latency gate's optional
-`-diagnostic-client-report <path>` binds that ID to each client dispatch index.
-The flag requires the concurrent pilot. Missing IDs, overflow or incomplete
-reports invalidate the diagnostic evidence.
-
-The collector retains existing request, snapshot and reader-stage spans with
-allowlisted attributes. Query-return stages exclude subsequent row scanning;
-snapshot and request residuals remain unexplained until further evidence.
-Diagnostics preserve authentication, worker counts and latency/work budgets.
-Validate both artifacts after the API finishes its flush before cleanup.
+Setting `ESHU_STATUS_DIAGNOSTIC_REPORT` on the direct API binary enables bounded diagnostics for `GET /api/v0/status/ingesters/repository` requests, emitting `X-Eshu-Diagnostic-ID` headers correlated with the latency gate's `-diagnostic-client-report <path>` (requires concurrent pilot; missing IDs, overflow, or incomplete reports invalidate evidence).
 
 ## Related Docs
 
-- [CLI Indexing](cli-indexing.md)
-- [CLI Analysis](cli-analysis.md)
-- [CLI System And Configuration](cli-system.md)
-- [Configuration](configuration.md)
-- [Environment Variables](environment-variables.md)
+- [Environment Variables and Configuration](environment-variables.md)
 - [HTTP API](http-api.md)
 - [MCP Reference](mcp-reference.md)
+- [Operate Eshu](../operate/index.md)

@@ -1,46 +1,139 @@
 # Run locally
 
-Use these docs when you want Eshu running on your laptop. **Docker Compose with
+Use this page to run Eshu on macOS, Linux, or Windows. **Docker Compose with
 Neo4j** (via [eshu-deploy](https://github.com/eshu-hq/eshu-deploy)) is the
-supported local setup for both evaluation and local development right now.
+supported local setup for both evaluation and local development.
 
-If this is your first time with Eshu, use
-[First Successful Run](../getting-started/first-successful-run.md) before
-choosing a deeper local mode. It closes the loop from startup to one indexed
-repository and one useful answer.
+If this is your first time with Eshu, start with
+[First Successful Run](../getting-started/first-successful-run.md) to close the
+loop from startup to one indexed repository and one useful answer.
 
 | Path | Status | Start here when | Runtime shape |
 | --- | --- | --- | --- |
-| [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) | Supported | You are evaluating Eshu, developing Eshu locally, or need the HTTP API and MCP services running together. | Containers for Neo4j, Postgres, schema migration, bootstrap indexing, API, MCP server, ingester, reducer, and projector. Use `compose/docker-compose.yaml` for published pre-built images or `compose/docker-compose.neo4j.yml` to build from a local `eshu` checkout. |
-| [Local binaries](local-binaries.md) | Unvalidated (embedded NornicDB) | You are installing host helper binaries (`eshu index`, `eshu admin`) or explicitly validating NornicDB for future embedded local work. | The local `eshu` owner process starts embedded Postgres, embedded NornicDB, `eshu-ingester`, and `eshu-reducer`. Embedded NornicDB is not currently validated; use Docker Compose for local development instead. |
+| [Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md) | Supported | Evaluating Eshu, developing Eshu locally, or running the full API, Console, and MCP stack. | Containers for Neo4j, Postgres, schema migration, bootstrap indexing, API (`:8080`), MCP (`:8081`), ingester, reducer, and projector. Use `compose/docker-compose.yaml` (published images) or `compose/docker-compose.neo4j.yml` (local source build). |
+| [Local binaries (unvalidated)](#local-binaries-unvalidated) | Unvalidated (embedded NornicDB) | Installing host CLI helpers (`eshu index`, `eshu admin`) or explicitly qualifying embedded NornicDB. | Workspace-local `eshu` owner starting embedded Postgres, embedded NornicDB, `eshu-ingester`, and `eshu-reducer`. Do not use for routine development. |
 
-## Quick choice
+## Prebuilt CLI installer vs. checkout source build
 
-- Use [Docker Compose (`compose/docker-compose.yaml`)](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
-  to run the full local stack with Neo4j and published pre-built images (no
-  `eshu` checkout or Go build needed).
-- Use [Docker Compose (`compose/docker-compose.neo4j.yml`)](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
-  pointed at your `eshu` checkout when you are developing Eshu and want your
-  local source changes built into the containers.
-- Use [Local MCP](mcp-local.md) to connect an assistant or editor client to the
-  Compose MCP service (`http://localhost:8081/mcp` on the default stack).
-- Avoid embedded local binary mode (`eshu graph start` / workspace-local
-  `eshu mcp start`) for routine development until NornicDB (or another embedded
-  graph backend) is validated.
+| Installer | Needs Go | What it installs | When to use it |
+| --- | --- | --- | --- |
+| Release installer (`scripts/install.sh`) | No | Standalone prebuilt [`eshu-cli`](https://github.com/eshu-hq/eshu-cli) (`v0.2.3+`, `~/.local/bin/eshu`, SHA256-verified) for Linux/macOS (`x86_64`, `arm64`) | All user CLI commands: querying Compose/hosted stacks, `eshu demo up`, `eshu docs verify`, `eshu first-run`, `eshu vuln-scan`, `eshu hosted-setup`, `eshu evidence`, `eshu mcp setup`. |
+| Checkout installer (`./scripts/install-local-binaries.sh`) | Yes (Go 1.26+, CGO) | Core `eshu` plus `eshu-api`, `eshu-core-api`, `eshu-mcp-server`, `eshu-ingester`, `eshu-reducer`, `eshu-projector`, `eshu-bootstrap-index`, and operator helpers | Host helpers against Compose stores (`eshu index`, `eshu admin`), local `vuln-scan` subprocess tests, or qualifying the unvalidated embedded owner. |
 
-## Important setup difference
+Install standalone `eshu-cli` without cloning or installing Go (downloads the
+platform binary plus `SHA256SUMS` from GitHub Releases and aborts on checksum
+mismatch; see `scripts/install.sh` for pinning a specific release tag and
+[Release Publication](../releases/index.md#release-publication)):
 
-The default Docker Compose stack (`compose/docker-compose.yaml`) pulls
-published images and requires only an `eshu-deploy` checkout. The source-build
-Compose stack (`compose/docker-compose.neo4j.yml`) builds Eshu containers from
-a local `eshu` checkout. Host binary installs use
-`./scripts/install-local-binaries.sh` because `go install .../cmd/eshu@latest`
-installs only the `eshu` binary, not the Eshu-prefixed helper binaries on
-`PATH`.
+```bash
+curl -fsSL https://raw.githubusercontent.com/eshu-hq/eshu/main/scripts/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+```
 
-## Next Steps
+## Windows setup
+
+Use **Docker Desktop (WSL2 backend) with
+[eshu-deploy](https://github.com/eshu-hq/eshu-deploy)** for the full local
+stack (API on `:8080`, MCP Streamable HTTP on `:8081/mcp`, Console UI,
+Postgres, and Neo4j):
+
+```powershell
+git clone https://github.com/eshu-hq/eshu-deploy.git
+$env:ESHU_API_KEY = "<a long random string>"
+cd eshu-deploy
+# Set the host repository directory in .env or your shell, then start:
+docker compose -f compose/docker-compose.yaml up -d
+```
+
+For developing Eshu itself on Windows, also clone `eshu`, configure its path
+per the [eshu-deploy Compose guide](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md),
+and run `compose/docker-compose.neo4j.yml` with `--build`. Both Compose stacks
+are for local development only (`compose/docker-compose.yaml` binds `127.0.0.1`;
+`compose/docker-compose.neo4j.yml` publishes on all interfaces; both use
+placeholder passwords).
+
+### Native Windows CLI-only build (remote or Docker API)
+
+A native Windows `eshu.exe` build does not run the embedded local owner
+(`eshu graph start`, embedded Postgres/NornicDB, or `eshu-bootstrap-index`).
+Use it only as a thin CLI client against a Docker Desktop or hosted API (note
+that `hosted-setup` and `mcp setup` belong to standalone `eshu-cli` `v0.2.3+`,
+not the core `eshu` binary):
+
+```powershell
+git clone https://github.com/eshu-hq/eshu.git
+cd eshu\go
+go build -o ..\eshu.exe .\cmd\eshu
+cd ..
+```
+
+With standalone `eshu-cli` (`v0.2.3+`), point `hosted-setup` at the HTTP API
+(`:8080`) and `mcp setup --hosted` at the MCP server (`:8081`; use
+`$env:ESHU_MCP_TOKEN` with `--auth token` for personal-token deployments):
+
+```powershell
+$env:ESHU_API_KEY = "<your-api-token>"
+eshu hosted-setup --service-url http://localhost:8080
+eshu mcp setup --hosted --service-url http://localhost:8081 --auth shared-key --verify
+```
+
+For WSL2 testing of the unvalidated embedded owner, install Ubuntu via
+`wsl --install -d Ubuntu`, install Git and Go 1.26+, and clone inside the Linux
+filesystem (never `/mnt/c`) before running `./scripts/install-local-binaries.sh`.
+
+## Local binaries (unvalidated)
+
+!!! warning "Embedded local mode is not currently validated — use Docker Compose for now"
+    Neo4j is Eshu's only validated graph backend. `eshu graph start` and
+    workspace-local `eshu mcp start` rely on embedded PostgreSQL 18.6.1 and
+    embedded NornicDB, which is **not currently validated**. Use Docker Compose
+    with Neo4j for routine local development. (Workspaces with a legacy
+    PostgreSQL 16 data directory fail closed with manual reset instructions.)
+
+Do not use `go install .../cmd/eshu@latest` — `go/go.mod` contains local
+`replace` directives and plain `go install` omits the `eshu-`-prefixed runtime
+binaries on `PATH`. From a checkout (requires outbound GitHub access to build
+pinned `eshu-api` and `eshu-mcp-server` satellites into `GOBIN` or
+`$(go env GOPATH)/bin`):
+
+```bash
+./scripts/install-local-binaries.sh
+export PATH="$(go env GOPATH)/bin:$PATH"
+```
+
+Installed binaries:
+
+- Owner & API: `eshu`, `eshu-core-api` (headless lifecycle, OIDC refresh,
+  `:8089` commit intake, probes; does not serve `/api/*`), plus pinned
+  satellites `eshu-api` and `eshu-mcp-server`.
+- Ingestion & pipeline: `eshu-bootstrap-index`, `eshu-ingester`,
+  `eshu-reducer`, `eshu-projector`.
+- Control plane & helpers: `eshu-workflow-coordinator`, `eshu-collector-git`,
+  `eshu-collector-component-extension`, `eshu-webhook-intake`,
+  `eshu-bootstrap-data-plane`, `eshu-admin-status`.
+
+Every installed binary supports a safe version probe before opening stores or
+listeners (`eshu --version`, `eshu-api --version`, `eshu-core-api -version`,
+`eshu-ingester -v`, `eshu-reducer -v`). Build-tag, build-version, and
+process-mode NornicDB overrides (`eshu install nornicdb --from <source>`) are
+documented in
+[Runtime & Storage Environment](../reference/environment-variables.md#subsystem-contracts)
+and [Graph Backend Operations](../reference/graph-backend-operations.md).
+
+When explicitly qualifying embedded local mode:
+
+```bash
+eshu graph start --workspace-root "$PWD"   # Ctrl-C or `eshu graph stop --workspace-root "$PWD"`
+eshu mcp start --workspace-root "$PWD"     # stdio MCP; add --transport http --host 127.0.0.1 --port 8081 for HTTP
+```
+
+`eshu graph start` does not start the full HTTP API. Read-side CLI commands
+(`eshu list`, `eshu stats`, `eshu analyze ...`) require Docker Compose or
+`eshu api start` against Postgres and Neo4j.
+
+## Next steps
 
 - [Run Docker Compose](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/run-locally/docker-compose.md)
-- [Connect MCP locally](mcp-local.md)
+- [Console First Five Minutes](../getting-started/console-first-five-minutes.md)
+- [Local MCP](mcp-local.md)
 - [Index repositories](../use/index-repositories.md)
-- [Local binaries (unvalidated embedded mode)](local-binaries.md)

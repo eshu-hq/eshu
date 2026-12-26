@@ -51,7 +51,7 @@ activation, and every per-emission recheck record
 `eshu_dp_component_producer_grant_decisions_total` (labels `decision`, `stage`,
 `reason`, `fact_kind`), a `component.producer_grant.decision` span event, and
 `producer_grant.*` log keys. Producer id stays off metric labels. See
-[Component Producer Grants](../../../docs/public/reference/component-producer-grants.md#grant-decision-telemetry).
+[Component Producer Grants](../../../docs/public/reference/plugin-trust-model.md#component-producer-grants).
 
 The worker sets `extensionhost.StatusTelemetry` as the status recorder (#8908),
 so each SDK status row and claim result records the
@@ -167,7 +167,7 @@ queries; `TestScannerImageHostSeamsWiredOnlyForScannerWorker` pins the wiring.
 
 - `docs/public/extend/community-extension-authoring.md`
 - `docs/public/reference/component-package-manager.md`
-- `docs/public/deployment/service-runtimes-collectors.md`
+- `docs/public/deployment/service-runtimes.md`
 - `docs/public/run-locally/docker-compose.md`
 
 ## Workflow Claim Store

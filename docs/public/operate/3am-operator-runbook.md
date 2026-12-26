@@ -104,7 +104,7 @@ reported `truth.freshness.state = stale`.
   repository's own alerts exceed `max_pages` x 100: raise `max_pages`.
   `org_repository_read_incomplete` is a reason a newer collector stored that
   this build does not know. To list the cut-short targets, use the query in
-  [Provider Alert Parity](../reference/security-intelligence-provider-alert-parity.md#org-read-state).
+  [Provider Alert Parity](../reference/security-intelligence-source-coverage.md#provider-alert-parity-eshu-collector-security-alerts).
   `terminal_fetch_failure:<class>`
   is a terminal fetch failure (`auth_denied` means the provider refused the
   target's credential; `retryable` or `attempt_budget_exhausted` means the
@@ -308,7 +308,7 @@ Dead-letter counts are rising in the operator read model
     `resource_exhausted` classes are excluded from broad replays and return `422`
     on an explicit `failure_class` or `work_item_ids` target unless you set
     `force=true` after fixing the cause
-    ([refusal contract](../reference/http-api/admin-replay-refusals.md)). A duplicate key returns the prior
+    ([refusal contract](../reference/http-api/status-admin.md#admin-replay-refusals)). A duplicate key returns the prior
     outcome (`duplicate=true`); a reused key with different parameters, or one
     whose replay is in progress, returns `409`. The CLI mirrors this:
     `eshu admin facts replay --reason "<why>" --failure-class timeout`. Every
@@ -458,7 +458,7 @@ SELECT (SELECT count(*) FROM relationship) AS relationship_reference_candidate_k
 - **Flag:** `ESHU_GENERATION_RETENTION_SEARCH_INDEX_SUPERSEDED_SWEEP_ENABLED` (bool, default `false`). With the switch off the sweep issues no SQL. Enablement is HELD until primary dead-tuple/bloat measurements for the terms and documents families are attached to #8231 — do not enable on row-count estimates alone.
 - **Metric:** `eshu_dp_search_index_superseded_rows_swept_total{table}` moves per swept table while the sweep drains the backlog; phases `census_search_index_superseded` and `sweep_search_index_superseded` on `eshu_dp_generation_retention_phase_duration_seconds` time the listing and the batches.
 - **Log:** one `generation retention search index superseded batch committed` line per committed batch (`scope_id`, `generation_id`, `table`, `batch_rows_deleted`); the per-run `generation retention search index superseded sweep completed` line carries `candidates`, `rows_swept`, `batches`, and `unswept_generations`. A backlog that does not fall across runs with rising `unswept_generations` means batches keep finding their generations ineligible — check the per-generation `... superseded generation swept` outcome (`ineligible` with live work or a moved active pointer; the sweep never touches those).
-- **Safe remediation:** none needed for correctness — answers stay correct while the rows sit there; the cost is storage. To stop a running sweep, unset the flag and roll the reducer; committed batches stay deleted and later passes list nothing new. To restore a swept generation's index, re-run its search-document projection from the held facts (rebuild on demand, never eager). See [Generation Retention Search Index Pre-Delete](../reference/telemetry/generation-retention-search-index.md#superseded-sweep-flagged).
+- **Safe remediation:** none needed for correctness — answers stay correct while the rows sit there; the cost is storage. To stop a running sweep, unset the flag and roll the reducer; committed batches stay deleted and later passes list nothing new. To restore a swept generation's index, re-run its search-document projection from the held facts (rebuild on demand, never eager). See [Generation Retention Search Index Pre-Delete](../reference/telemetry/generation-retention-search-index.md#search-index-pre-delete-superseded-sweep-census-and-online-reindex).
 
 ## Symptom: relationship tables keep growing
 
@@ -467,7 +467,7 @@ SELECT (SELECT count(*) FROM relationship) AS relationship_reference_candidate_k
 - **Census:** `eshu_dp_relationship_retention_orphan_generations{table}` (saturates at 5,000). Take exact counts, estimate WAL (orphan rows x 1.7 KB; replicas split the drain, so they raise the rate, not the total; measured 0.34 KB per row when a generation's rows sit together, and up to 4.3 KB right after a checkpoint, a figure from before each delete took a row lock, which adds about 55 B per row) and lower `..._ROW_CAP` if the drain rate is too high.
 - **Deadlock check:** read `pg_stat_database.deadlocks` before and after a drain; the delta must be 0. The sweep never waits for a row lock, so it is no link in a row-lock cycle with a purge; a non-zero delta points at some other statement.
 - **Stop:** set the flag to `false` and roll the reducer (unsetting it leaves deletes on); an interrupted batch rolls back whole. A removed `resolved_id` answers the existing 404.
-- **Detail:** [Generation Retention Relationships](../reference/telemetry/generation-retention-relationships.md).
+- **Detail:** [Generation Retention Relationships](../reference/telemetry/generation-retention-search-index.md#generation-retention-relationships).
 
 ## Symptom: container-image support tables keep growing
 
@@ -481,4 +481,4 @@ SELECT (SELECT count(*) FROM relationship) AS relationship_reference_candidate_k
 
 - For freshness causality across many scopes, the console **Freshness** dashboard renders these same signals (overall state, per-cause table, generation lifecycle, recent transitions) with the tenant-scoped view withholding raw identifiers.
 - Capture the operator control-plane payload and the relevant metric series in the incident; both are deterministic reads safe to attach once redaction is confirmed.
-- Related: [Health Checks](health-checks.md), [Telemetry](telemetry.md), [Troubleshooting](troubleshooting.md), and the [Hosted Operations Runbook](hosted-operations-runbook.md).
+- Related: [Health Checks](health-checks.md), [Telemetry](health-checks.md#telemetry-views-and-signal-order), [Troubleshooting](troubleshooting.md), and the [Hosted Operations Runbook](hosted-operations-runbook.md).

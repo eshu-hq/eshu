@@ -96,4 +96,4 @@ marker, and must not attach raw values to spans, metrics, logs, or status.
 
 ## Related docs
 
-- `docs/public/reference/hosted-redaction-registry.md`
+- `docs/public/reference/hosted-retention-deletion-policy.md`

@@ -130,8 +130,8 @@ remains the right entry test for NornicDB re-qualification (section 7).
    - Update the docs that describe NornicDB as the default after the defaults
      switch, not before, so they never describe behavior the code lacks. They
      are `docs/public/why-eshu.md`, `docs/public/concepts/how-it-works.md`,
-     `docs/public/reference/cli-system.md`,
-     `docs/public/run-locally/local-binaries.md` and
+     `docs/public/reference/cli-reference.md`,
+     `docs/public/run-locally/index.md` and
      `docs/public/roadmap.md`, plus `skill-fragments/capability-profiles.md`
      and its generated `expected/` outputs, and the agent-facing
      `go/internal/storage/cypher/README.md` (its NornicDB wording).

@@ -186,7 +186,7 @@ third bullet is a speed change.
   `candidate_pool_status=unknown_at_limit` (#7676). Before that change, any
   full page did, so a repository with exactly 5,000 files also read as
   unknown. Zero workflows with that marker means `state=unknown`, not absence.
-  See [CI/CD workflow coverage](../../public/reference/http-api/workflow-coverage.md) and
+  See [CI/CD workflow coverage](../../public/reference/http-api/evidence-and-supply-chain.md#workflow-coverage) and
   (#7250).
 - Change-planning responses report known topic-pool caps. The pool holds up to
   4,000 rows. An empty page at a nonzero offset reports

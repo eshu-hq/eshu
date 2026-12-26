@@ -1,296 +1,84 @@
-# Answer Packet Contract
+# Answer and Visualization Packet Contracts
 
-An **answer packet** is a first-class composition layer that turns existing
-query truth into a user-ready response plan **without losing structured
-evidence**. It does not replace the canonical envelope; it references or embeds
-it. The packet exists so that prompt-facing surfaces (MCP tools, CLI summaries,
-console answers) can present a short human answer while keeping the machine-
-readable envelope as the source of truth, the truth labels intact, and the
-evidence handles addressable.
+Answer packets and visualization packets are first-class composition layers built over existing canonical query responses (`ResponseEnvelope`, `TruthEnvelope`, `ErrorEnvelope`). Neither replaces the canonical envelope, re-queries the graph, widens authorization scope, or introduces a new truth taxonomy. Read [Truth Label Protocol](truth-label-protocol.md) and [First-Run Evidence, Bundles, and Citation Handles](first-run-evidence.md) first.
 
-The implementation lives in `go/internal/apicontract/answer/packet.go`.
-It builds on the truth and error contracts in
-`go/internal/apicontract/truth.go` and the evidence-citation contract in
-`go/internal/apicontract/evidence/citation.go`.
-Read the [Truth Label Protocol](truth-label-protocol.md) first: the answer
-packet does not redefine truth, it classifies and surfaces the truth the query
-layer already produced.
+## Answer Packet (`AnswerPacket`)
 
-## Why this contract exists
+Implemented in `go/internal/apicontract/answer/packet.go`. An `AnswerPacket` turns query truth into a prompt-ready response plan while keeping the canonical envelope addressable (`result_ref` / optional `result`) and evidence handles intact.
 
-Prompt families ("who calls this function?", "what is the blast radius of this
-resource?", "cite the evidence for this finding") share a recurring need:
-
-1. A short, human-readable answer.
-2. The structured result, kept verbatim, so a client can re-derive the answer.
-3. The truth labels (level, basis, freshness) so the client knows how far to
-   trust the answer.
-4. Evidence handles and citation references so the answer is auditable.
-5. Honest signaling when the answer is **unsupported** or **partial**, so an
-   unanswerable question never becomes a confident sentence.
-
-Before this contract, each surface re-assembled those pieces ad hoc, which made
-it easy to drop the envelope, lose the truth label, or emit a confident summary
-on top of an `unsupported_capability` error. The answer packet makes the
-composition explicit and testable.
-
-## Non-goals
-
-- The packet does **not** introduce a new truth taxonomy. Truth levels, bases,
-  and freshness stay defined in `contract.go`.
-- The packet does **not** replace `ResponseEnvelope`, `TruthEnvelope`, or
-  `ErrorEnvelope`. It references the envelope and embeds a compact copy of the
-  truth metadata.
-- The packet does **not** make MCP text summaries canonical. MCP text remains a
-  convenience layer; the canonical envelope resource block stays authoritative.
-- The packet does **not** make route payloads non-canonical. Routes keep
-  returning canonical envelope data; answer-facing companions are additive.
-
-## The AnswerPacket
-
-```jsonc
-{
-  "prompt_family": "call_graph.direct_callers",
-  "question": "Who calls AdmitWorkload?",
-  "primary_tool": "find_callers",
-  "primary_route": "POST /api/v0/code/call-graph/callers",
-  "truth_class": "deterministic",
-  "summary": "12 direct callers across 3 repositories.",
-  "supported": true,
-  "partial": false,
-  "result_ref": "eshu://tool-result/envelope",
-  "result": { /* compact, optional embedded copy of the envelope data */ },
-  "truth": {
-    "level": "exact",
-    "capability": "call_graph.direct_callers",
-    "profile": "local_authoritative",
-    "basis": "authoritative_graph",
-    "freshness": { "state": "fresh" }
-  },
-  "limitations": ["results bounded to 50 callers"],
-  "truncated": true,
-  "missing_evidence": [],
-  "evidence_handles": [
-    { "kind": "entity", "entity_id": "go:func:AdmitWorkload", "evidence_family": "source" }
-  ],
-  "citation_ref": "eshu://evidence/citations/abc123",
-  "recommended_next_calls": [
-    { "tool": "build_evidence_citation_packet", "reason": "cite the caller sites" }
-  ],
-  "unsupported_reasons": []
-}
-```
-
-### Field contract
+### Field Contract
 
 | Field | Contract |
 | --- | --- |
-| `prompt_family` | Canonical prompt-family / capability identifier. Aligns with capability IDs in the conformance matrix. |
-| `question` | The canonical question the packet answers, normalized. |
-| `primary_tool` | The MCP tool or logical operation that produced the result. Optional. |
-| `primary_route` | The HTTP route that produced the result. Optional. |
-| `truth_class` | Derived classification (see below). Distinguishes deterministic, derived, fallback, semantic-observation, and code-hint answers. |
-| `summary` | Human-readable answer. **Empty or non-confident** when `supported` is false. |
-| `supported` | `false` when required evidence is unavailable (capability unsupported, index building, ambiguous, or no evidence). |
-| `partial` | `true` when the answer is incomplete (truncated, stale, missing evidence) but still usable. |
-| `result_ref` | Reference to the canonical envelope payload (e.g. an `eshu://` URI). |
-| `result` | Optional compact embedded copy of the envelope `data`. The referenced envelope remains canonical. |
-| `truth` | A copy of the `TruthEnvelope` fields. Canonical truth. Absent only for unsupported answers built from an error. |
-| `limitations` | Bounded, human-readable caveats (limit caps, scope bounds). |
-| `truncated` | Mirrors result-set truncation when the underlying query truncated. |
-| `missing_evidence` | Evidence handles that were requested but could not be resolved. |
-| `evidence_handles` | Addressable handles to the evidence behind the answer, in the [evidence citation handle](evidence-citation-handles.md) shape. |
-| `citation_ref` | Reference to a citation packet that hydrates the handles. Optional. |
-| `recommended_next_calls` | Bounded follow-up calls, in the same shape as the evidence-citation `recommended_next_calls`; entries may include `tool`, `route`, `playbook`, `reason`, and bounded non-sensitive `arguments` or legacy `params`. |
-| `unsupported_reasons` | Why the answer is unsupported or partial. Non-empty whenever `supported` is false or `partial` is true. |
+| `prompt_family` | Canonical prompt-family / capability identifier aligned with the conformance matrix. |
+| `question` | Normalized canonical question. |
+| `primary_tool` / `primary_route` | Optional MCP tool or HTTP route that produced the result. |
+| `truth_class` | Derived classification (`deterministic`, `derived`, `fallback`, `semantic_observation`, `code_hint`, `unsupported`). |
+| `summary` | Human-readable answer. **Must be empty or non-confident** whenever `supported` is `false`. |
+| `supported` | `false` when required evidence is unavailable (`unsupported_capability`, `index_building`, `ambiguous`, `scope_not_found`, or no evidence). |
+| `partial` | `true` when usable but incomplete (truncated, stale, or missing evidence). |
+| `result_ref` / `result` | Reference (`eshu://tool-result/envelope`) and optional compact copy of canonical envelope `data`. |
+| `truth` | Copy of `TruthEnvelope` (absent only for unsupported error-built packets). |
+| `limitations`, `truncated`, `missing_evidence` | Bounded caveats, result truncation, and unresolved evidence handles. |
+| `evidence_handles`, `citation_ref` | Addressable handles in the [citation handle](first-run-evidence.md#evidence-citation-handle-contract) shape and optional citation packet URI. |
+| `recommended_next_calls` | Bounded follow-up calls (`tool`, `route`, `playbook`, `reason`, non-sensitive `arguments`/`params`). |
+| `unsupported_reasons` | Non-empty whenever `supported` is `false` or `partial` is `true`. |
 
-The packet never carries a confident `summary` while `supported` is false. That
-invariant is the core acceptance test for this contract.
+### Truth Classes (`TruthLevel` × `TruthBasis`)
 
-## Normalized answer metadata
+Evaluated in strict order:
+1. No `TruthEnvelope` -> `unsupported`
+2. `basis == semantic_facts` and `level == exact` -> `semantic_observation`
+3. `basis == authoritative_graph` and `level == exact` -> `deterministic`
+4. `basis == no_backend_read` -> `fallback`
+5. `basis == content_index` and `level != exact` -> `code_hint`
+6. `level == fallback` -> `fallback`
+7. Otherwise -> `derived`
 
-Story and investigation routes that answer user questions include an additive
-`answer_metadata` companion. It is attached to the canonical `data` payload and
-does not replace existing route fields. The companion is currently emitted by:
+### Supported, Partial, Unsupported, and Freshness Causality
 
-- `GET /api/v0/services/{service_name}/story`
+- **Supported path:** Built from a successful `ResponseEnvelope`; copies `truth`, classifies `truth_class`, and sets `partial = true` on truncation, staleness, or missing evidence. An empty evidence set on an evidence-centric capability (`NoEvidence`) marks the packet `partial`, never a confident "no".
+- **Unsupported path:** Built from an `ErrorEnvelope`; sets `supported = false`, `truth_class = unsupported`, leaves `summary` empty, populates `unsupported_reasons`, and may include `recommended_next_calls`.
+- **Freshness causality:** When `truth.freshness` carries a proven `cause` ([Truth Label Protocol](truth-label-protocol.md#freshness-causality-stale-is-not-wrong)), it is folded into the partial reason (e.g., `underlying data is stale (cause: reducer_backlog)`) and `next_check` is added to `recommended_next_calls`. No cause is ever invented.
+- **Caching:** Vary caches on request payload, `truth.level`, and `truth.freshness.state`.
+
+### Additive `answer_metadata` and `data.answer_packet`
+
+Story and investigation routes attach additive `answer_metadata` (`schema_version: "answer_metadata.v1"`) with `evidence_handles`, `missing_evidence`, `limitations`, `truncated` (including `coverage.candidate_pool_truncated` and `deadline_truncated`), `coverage`, `partial_reasons` (carrying `result_truncated` on pool-stop or deadline-partial pages), and `recommended_next_calls`:
+- `GET /api/v0/services/{service_name}/story` (also emits `data.answer_packet`, `service.story`)
 - `GET /api/v0/repositories/{repo_id}/story`
-- `POST /api/v0/code/topics/investigate`
+- `POST /api/v0/code/topics/investigate` (also emits `data.answer_packet`, `code.topic`)
 - `POST /api/v0/impact/change-surface/investigate`
-- `GET /api/v0/incidents/{incident_id}/context`
+- `GET /api/v0/incidents/{incident_id}/context` (also emits `data.answer_packet`, `incident.context`)
 - `POST /api/v0/compare/environments`
 
-```jsonc
-{
-  "answer_metadata": {
-    "schema_version": "answer_metadata.v1",
-    "evidence_handles": [
-      { "kind": "entity", "entity_id": "go:func:resolveAuth" }
-    ],
-    "missing_evidence": [
-      { "slot": "image", "reason": "no image evidence has been linked yet" }
-    ],
-    "limitations": [
-      { "kind": "result_truncated", "reason": "result truncated; not all evidence is included" }
-    ],
-    "truncated": true,
-    "coverage": {
-      "query_shape": "content_topic_investigation",
-      "truncated": true
-    },
-    "partial_reasons": ["result_truncated", "missing_evidence"],
-    "recommended_next_calls": [
-      { "tool": "get_code_relationship_story", "reason": "read the top matched entity relationship story" }
-    ]
-  }
-}
-```
+MCP resource blocks carry the canonical envelope byte-for-byte; `data.answer_packet` lives inside that envelope data for API/MCP parity.
 
-### Metadata fields
+## Visualization Packet (`VisualizationPacket`)
+
+Implemented in `go/internal/query/visualization/{packet,story,evidence}.go`. A `VisualizationPacket` transforms an already-authorized `service_story`, `evidence_citation`, or `incident_context` response into a bounded, explainable subgraph without running Cypher or querying stores.
+
+### Privacy, Stable IDs, and Payload Limits
+
+- **Privacy and auth invariant:** Pure transformation of the caller's existing response; never opens content, widens scope, fabricates labels, or embeds citation excerpts into nodes.
+- **Deterministic IDs:** Node IDs (`viznode:...`) hash canonical entity/handle identity, never iteration order (`service_id`/`service_name`; privacy-safe `canonical_key` else repo observation `id`; `entity_id` else `repo_id` + `relative_path`; `provider` + `provider_incident_id` [+ slot]). Edge IDs (`vizedge:...`) hash `(source, target, relationship)`.
+- **Bounds (`stable_id` ordering):** `MaxNodes = 60`, `MaxEdges = 120`. Dropped nodes populate `truncation.dropped_node_ids` and `dropped_node_count`; dangling edges and excess edges are dropped and counted in `dropped_edge_count`. Already-truncated source responses propagate `truncation.truncated = true` with a limitation.
+
+### Field Contract and Views
 
 | Field | Contract |
 | --- | --- |
-| `schema_version` | Stable metadata schema identifier. Current value: `answer_metadata.v1`. |
-| `evidence_handles` | Bounded handles already present in the route payload, normalized to citation-compatible keys when possible. |
-| `missing_evidence` | Structured missing evidence rows or slots. Reason-only rows are allowed for incident-style missing path slots. |
-| `limitations` | Bounded caveats from route limitations, identity limitations, or truncation. |
-| `truncated` | `true` when the route, coverage, or result-limit metadata reports truncation, including a bounded candidate-pool stop reported as `coverage.candidate_pool_truncated` even when the returned page fits (`#8543`), and a bounded deadline partial reported as `deadline_truncated` at the route or coverage level (`#8558`). |
-| `coverage` | The route's existing `coverage`, `coverage_summary`, or `result_limits` block copied as normalized coverage. |
-| `partial_reasons` | Stable reason codes derived from truncation, missing evidence, non-complete coverage state, and limitation kinds. A pool-stop page carries `result_truncated` (`#8543`); a deadline-partial page carries it too (`#8558`). |
-| `recommended_next_calls` | Existing route follow-up calls copied without adding new graph or content reads. |
+| `view` | `service_story`, `evidence_citation`, `incident_context`, or `unsupported`. |
+| `title`, `supported` | Optional subject; `supported: false` returns `view: "unsupported"` with `limitations` and `recommended_next_calls` (never errors opaquely). |
+| `nodes` | `id`, `type`, `label`, optional `category`, primary `role` + `roles[]`, privacy-safe `canonical_key`, `scope_key`/`scope_keys[]`, `truth_label`, compatibility `evidence_handle` + `evidence_handles[]`. |
+| `edges` | `id`, `source`, `target`, `relationship`, strongest deterministic `truth_label`, compatibility `evidence_handle` + `evidence_handles[]`. |
+| `truth`, `limits`, `truncation`, `limitations`, `recommended_next_calls` | Copied `TruthEnvelope`, bounds (`max_nodes`, `max_edges`, `ordering`, `node_count`, `edge_count`), drop counts, caveats, and bounded follow-ups. |
 
-### Migration guidance
+View derivation rules:
+- **`service_story`:** Workload is the single service anchor (`service_identity`); repository nodes/edges come from `evidence_graph`, `upstream_dependencies`, and `downstream_consumers`. Repositories reconcile only on matching privacy-safe `canonical_key` (never by label), preserving all source-proven `roles`, `scope_keys`, and `evidence_handles`; collapsed duplicate edges keep the strongest supported `truth_label`.
+- **`evidence_citation`:** One node per resolved citation with handle fields only (no synthetic edges, no excerpt body).
+- **`incident_context`:** One anchor node plus `evidence_path` slot nodes connected by `EVIDENCE_PATH` edges carrying per-slot `truth_label`.
 
-Clients should keep reading the canonical route fields they already depend on.
-New answer-facing clients can read `answer_metadata` first, then fall back to
-route-specific fields while older deployments are rolling forward. Existing
-fields remain authoritative: the companion summarizes them so AnswerPacket
-composition and MCP text summaries do not need custom parsing for every route.
+### API and MCP Usage
 
-## API and MCP exposure
-
-High-value answer routes may expose a packet as additive `data.answer_packet`
-inside the canonical `ResponseEnvelope`. Initial wired routes are:
-
-| Route / tool family | Packet prompt family | Notes |
-| --- | --- | --- |
-| `GET /api/v0/services/{service_name}/story` / `get_service_story` | `service.story` | Service dossier packet with the route story, result limits, and service-story truth. |
-| `GET /api/v0/incidents/{incident_id}/context` / `get_incident_context` | `incident.context` | Incident packet with missing-slot and truncation caveats from the bounded context response. |
-| `POST /api/v0/code/topics/investigate` / `investigate_code_topic` | `code.topic` | Code-topic packet with evidence handles, truncation state, and recommended source/relationship drilldowns. |
-
-Client choice is intentionally simple:
-
-- Read the `ResponseEnvelope` when machine truth, exact payload shape, freshness,
-  or error handling matters.
-- Read MCP text for a short convenience summary in chat clients.
-- Read `data.answer_packet` when a client needs a bounded user-facing answer
-  plan: `truth_class`, `supported`, `partial`, limitations, evidence handles,
-  missing evidence, and next calls.
-
-MCP resource blocks still carry the canonical envelope byte-for-byte. The packet
-is only part of that envelope data, so MCP clients get API/MCP parity without
-losing the canonical source of truth.
-
-## Canonical truth is preserved
-
-The packet's `truth` block is a copy of the existing `TruthEnvelope`, and
-`result_ref` / `result` point at the existing `ResponseEnvelope` data. The
-envelope remains the canonical machine-readable truth. The packet is a
-**view over** the envelope, not a replacement. Clients that need to re-derive
-the answer read the envelope; clients that need a one-line answer read the
-packet `summary` and `truth_class`.
-
-## Truth classes
-
-The query layer already produces a `TruthLevel` (`exact`, `derived`,
-`fallback`) and a `TruthBasis` (`authoritative_graph`, `semantic_facts`,
-`content_index`, `hybrid`, `runtime_state`, `no_backend_read`). The answer
-packet folds those two axes into a single, prompt-facing `truth_class` so a
-client can pick presentation and caution without re-implementing the matrix.
-
-| `truth_class` | Derived from | Meaning |
-| --- | --- | --- |
-| `deterministic` | `level == exact` and `basis == authoritative_graph` | Authoritative graph truth. Safe to present as fact. |
-| `derived` | `level == derived` (any basis) | Deterministic result computed from indexed entities, content, or relational state. |
-| `fallback` | `level == fallback`, or `basis == no_backend_read` | Exploratory result, useful but not authoritative for the capability. |
-| `semantic_observation` | `level == exact` and `basis == semantic_facts` | Durable semantic truth from facts, not graph topology. |
-| `code_hint` | `basis == content_index` (and `level != exact`) | Content-index / search signal. A hint, not a verified relationship. |
-| `unsupported` | No truth envelope (built from an error) | The capability could not answer; there is no truth to classify. |
-
-Mapping rules, in order:
-
-1. No truth envelope → `unsupported`.
-2. `basis == semantic_facts` and `level == exact` → `semantic_observation`.
-3. `basis == authoritative_graph` and `level == exact` → `deterministic`.
-4. `basis == no_backend_read` → `fallback`.
-5. `basis == content_index` and `level != exact` → `code_hint`.
-6. `level == fallback` → `fallback`.
-7. Otherwise → `derived`.
-
-This keeps the distinction the issue requires: deterministic vs derived vs
-fallback truth, plus semantic observations and code hints, all mapped from the
-existing `TruthLevel` + `TruthBasis` rather than a new truth source.
-
-## Supported, partial, and unsupported answers
-
-The builder takes one of two explicit paths.
-
-**Supported path** — built from a successful `ResponseEnvelope` (it carries a
-non-nil `TruthEnvelope` and no error). The packet copies the truth metadata,
-classifies `truth_class`, and may carry a confident `summary`. If the underlying
-result is truncated, stale, or has missing evidence, `partial` is set and the
-reasons are recorded, but the answer is still usable.
-
-**Unsupported path** — built from an `ErrorEnvelope` (for example
-`unsupported_capability`, `index_building`, `ambiguous`, `scope_not_found`) or
-from empty/missing evidence. The packet:
-
-- sets `supported = false`,
-- sets `truth_class = unsupported`,
-- leaves `summary` empty (the builder refuses to attach a confident answer),
-- records `unsupported_reasons` from the error code and message, and
-- may still carry `recommended_next_calls` so the client knows how to proceed.
-
-An empty evidence set on an otherwise-supported capability is treated as
-**partial** (the question is answerable but no evidence resolved), not as a
-confident "no". This prevents "no rows" from being presented as a definitive
-negative answer when the real state is "no evidence yet". Callers opt into this
-behavior for evidence-centric answers via the builder's `NoEvidence` input
-(the citation builder sets it automatically when a citation packet resolves
-nothing); capabilities whose structured result *is* the evidence leave it unset.
-
-### Freshness causality flows into the packet
-
-When the envelope's `truth.freshness` carries a proven `cause` (see the
-[Truth Label Protocol](truth-label-protocol.md#freshness-causality)), the
-builder folds that cause into the partial reason — for example
-`underlying data is stale (cause: reducer_backlog)` — and surfaces the
-freshness `next_check` as an additional `recommended_next_calls` entry, so the
-packet explains **why** the answer lags and **where** to drill in. When no cause
-is proven, the generic stale/building reason is kept verbatim and no freshness
-next call is added; the packet never invents a cause. Causality is not
-correctness: a stale-but-caused answer stays `supported` and usable, just
-`partial`.
-
-## Reused contracts
-
-The answer packet does not duplicate existing shapes. It reuses:
-
-- `TruthEnvelope`, `TruthLevel`, `TruthBasis`, `TruthFreshness`, and
-  `ErrorEnvelope` from `contract.go`.
-- The evidence-handle shape and `recommended_next_calls` convention from
-  `evidence/citation.go` and the
-  [Evidence Citation Handle Contract](evidence-citation-handles.md).
-
-When the answer is built from an evidence-citation response, its
-`evidence_handles`, `missing_evidence`, `truncated`, and
-`recommended_next_calls` map straight through from the citation packet.
-
-## Cache and MCP guidance
-
-The packet inherits the cache guidance of the [Truth Label
-Protocol](truth-label-protocol.md): vary any cached answer on the request
-payload, `truth.level`, and `truth.freshness.state`. When a surface emits both
-an envelope and a packet, the envelope stays the canonical wire contract and the
-packet is the human-facing companion, mirroring the MCP text-block-plus-envelope
-convention.
+Derive a packet over an existing response via HTTP `POST /api/v0/visualizations/derive` or MCP `derive_visualization_packet`, passing `{view, source_response, source_truth}` and receiving `{visualization_packet}` inside the canonical envelope (copying `source_truth` to both envelope and packet truth).

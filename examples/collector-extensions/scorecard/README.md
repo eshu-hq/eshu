@@ -93,7 +93,7 @@ pin: `fixturepack_pin_test.go` in this directory demonstrates validating
 payloads against embedded schemas, as an external collector does with
 `github.com/eshu-hq/eshu-sdk/factschema/fixturepack`.
 
-See [SDK Compatibility](../../../docs/public/extend/sdk-compatibility.md) for
+See [SDK Compatibility](../../../docs/public/extend/index.md#sdk-compatibility-and-versioning) for
 the current `eshu-sdk/collector` and `eshu-sdk/factschema` GA versions to pin
 for a given core Eshu release and wire protocol version.
 

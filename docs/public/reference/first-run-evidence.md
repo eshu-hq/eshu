@@ -1,171 +1,89 @@
-# First-Run Evidence
+# First-Run Evidence, Bundles, and Citation Handles
 
-The first-run evidence report is a compact, human-readable onboarding artifact
-and support/debug packet. It captures what `eshu first-run` proved: the runtime
-shape it walked, the endpoints it used, the indexing state it reached, the first
-bounded query result, and the next commands to run.
+This page covers Eshu's three share-safe evidence surfaces: the **first-run evidence report** (one onboarding run), the **portable evidence bundle** (`evidence_bundle.v1`, stack-wide support snapshot), and **evidence citation handles** (bounded pointers hydrated on demand). None of these is a canonical graph export, database backup, or raw source archive.
 
-It is **not** a canonical graph export. It is a presentation layer over the
-result `first-run` already computed; it never re-runs indexing or queries.
+## First-Run Evidence Report
 
-## Generating the report
-
-Add the evidence flags to a normal `first-run`:
+The first-run evidence report is a compact, human-readable onboarding artifact and support/debug packet built as a presentation layer over a single `eshu first-run` result (it never re-runs indexing or queries):
 
 ```bash
-# Print a redacted evidence summary to the terminal after the run.
 eshu first-run --report
-
-# Also write a redacted Markdown artifact.
 eshu first-run --report --report-out first-run-evidence.md
-
-# Write a JSON artifact instead.
 eshu first-run --report-out first-run-evidence.json --report-format json
-```
 
-You can also regenerate the artifact later from a saved `--json` envelope,
-offline, without re-running onboarding:
-
-```bash
+# Re-render offline from a saved --json envelope (or stdin)
 eshu first-run --json > first-run.json
 eshu first-run report --from first-run.json --format md
 eshu first-run report --from first-run.json --format json --out evidence.json
 ```
 
-`eshu first-run report` reads the envelope from `--from` or from stdin and
-renders the same redacted report.
+### Indexing State and Contents
 
-## Redaction
+Indexing state is strictly `complete`, `partial`, `stale`, or `failed` (derived from readiness completeness, never process health; unknown/empty collapses to `failed`). Sections cover: `Outcome` (`succeeded` only when a bounded query returned; else `incomplete`), `Runtime shape` (`existing_api`, `local_binaries`, `docker_compose`, `unknown`), redacted endpoints, `Indexing state`, redacted target, `Readiness`, `First query` (summary + truth metadata), `Diagnosis`, `Missing evidence`, `Next commands` (Recommended follow-ups, including classified recovery steps), and `Docs`. Artifacts are written `0600`.
 
-Every value is scrubbed before it enters the report model, so the terminal
-summary and the on-disk artifact carry the same redacted text.
+### First-Run Redaction Rules and Limits
 
-The endpoint and target fields are rewritten like this:
+Every URL, path, and free-text field (`readiness`, `query_summary`, `truth`, diagnosis, `next_commands`, `docs_links`) is scrubbed before entering the report:
 
-- An API or MCP endpoint loses any embedded `user:password@` credential, and
-  loses the value of any query parameter whose name looks like a credential
-  (`token`, `api_key`, `access_token`, `authorization`, and similar), replaced
-  with `redacted`. "Any" means any: pairs are separated by `?`, `&` or `;`, so a
-  second query string nested inside a parameter value
-  (`?next=/v0/y?api_key=…`) is walked too. Each of those separators, and the `=`
-  that joins a name to its value, counts whether it is written literally or
-  percent-encoded, so `?a=1&b=%3Ftoken%3D…` — how an HTTP client writes a nested
-  URL — is walked exactly like `?a=1&b=?token=…`. Hex case does not matter, and a
-  percent-encoded name (`api%5Fkey`) is decoded before the match. The escapes are
-  copied through in the spelling they arrived in, so you can still match the
-  endpoint against your own config. A parameter with no value at all
-  (`?token` or `?token=`) is left alone rather than shown as `token=redacted`,
-  which would report a credential the URL never carried.
-- The **fragment** — everything after `#` — is dropped whole. A fragment never
-  reaches the server, so it tells you nothing about which target the report
-  describes, and it is where an OAuth implicit-grant callback puts its token
-  (`https://app.example.com/cb#access_token=…`).
-- The scheme, host, path, and every other query parameter stay, so you can still
-  tell which target the report describes. An endpoint that does not parse as a
-  URL is masked entirely.
-- The selected repository target is reduced to its final path element
-  (`.../<name>`) so an absolute host path does not leak your username or your
-  private directory layout.
+- **URLs:** Strips `user:password@`, drops `#fragment` whole, and replaces values of credential-named query params (`token`, `api_key`, `access_token`, `authorization`, etc.) with `redacted` across `?`, `&`, `;`, and single-layer percent-encoded nested query strings (empty values like `?token=` stay untouched; unparseable endpoints are masked).
+- **Paths and text:** Repository targets reduce to `.../<name>`. Free text between URLs strips `key=value` and `Header: value` (to end of line) credential shapes as `[redacted]`, including placeholders; read `next_commands` as descriptions, not copy-paste commands.
+- **Not caught by structure rules:** Credentials in URL path segments (including `%23` literals), unrecognized param names (`?session=...`), bare secrets in prose without a key, credentials trailing after a URL on the same line as a header, or double-encoded separators (`%253F`).
 
-The free-text fields go through the same pass, and it rewrites them.
-`readiness`, `query_summary`, `truth` (at every depth, including values nested
-inside objects and arrays), the diagnosis summary, its preserved cause, its
-recovery steps, `next_commands`, and `docs_links` are all scrubbed. An endpoint
-or repository path that was composed into one of those sentences comes out in
-the same redacted form as the field it was built from.
+## Portable Evidence Bundle (`evidence_bundle.v1`)
 
-A credential does not need a URL around it to be found. The text between any
-absolute URLs is scanned for a credential-shaped pair written as `key=value` or
-as a header (`key: value`), and the pair is removed — name and all — and
-replaced with `[redacted]`. This is what catches a rejected request body quoted
-back into the diagnosis, such as
-`api returned 401; body was {"error":"unauthorized","api_key":"…"}`, which
-carries no `scheme://` anywhere for a URL rule to find. It is the same scan
-`eshu report capture` runs over a support bundle's reporter note, so the two
-artifacts remove the same things.
+`evidence_bundle.v1` packages answer packet summaries, investigation packet summaries, capability/surface handles, readiness/freshness state, missing evidence, and bounded reproduce calls into one JSON snapshot.
 
-The header form has no safe inner boundary, because an HTTP header value may
-contain spaces. It removes from the key to the **end of the line**, so a second
-`-H` on the same line goes with it. Over-removal is the side this errs on.
+```bash
+# Offline deterministic fixture bundle
+eshu evidence bundle export --scope repo:demo/service --out evidence-bundle.json
 
-That has a cost, and it lands on the commands.
+# Live stack-wide snapshot from status endpoints (no LLM/provider creds needed)
+eshu evidence bundle export --live --out evidence-bundle.json
 
-A suggested next command is rewritten along with everything else, so
-`eshu story /home/alice/work/repo` is recorded as `eshu story .../repo`. Read
-`next_commands` as a description of what to run against your own paths, not as
-lines to paste.
+# Validate before sharing or after receiving
+eshu evidence bundle validate --from evidence-bundle.json
+```
 
-The removal does not spare a placeholder. Nothing checks whether a value looks
-like a secret, so a fixed instruction written as
-`Set a matching token: export ESHU_API_KEY=<server token>` is recorded as
-`Set a matching [redacted]` — the pair goes name and all, and the `token:` in
-front takes the rest of the line with it. Eshu's own recovery steps are phrased
-to avoid that shape, so they reach the artifact intact and still name the
-variable to set. If you are writing a step of your own that a support artifact
-will carry, phrase it without a `key=value` pair rather than expecting the scan
-to spare it.
+- **HTTP API and Console:** `GET /api/v0/evidence/bundle` and Console `Admin -> Evidence bundle` emit the exact same live artifact as `--live` ([Live Evidence Bundle](http-api/evidence-and-supply-chain.md#live-evidence-bundle)). Because the bundle is stack-wide, it rejects scoped-bearer tokens and non-owner browser sessions (including hosted multi-tenant admin sessions).
+- **Missing evidence:** Per-kind fact counts are not exposed by status endpoints, so live bundles record a `fact_counts` entry under `missing_evidence`.
+- **Top-level fields:** `schema_version` (`evidence_bundle.v1`), `bundle_id` (content hash, not a tamper seal), `identity`, `source`, `redaction`, `contents` (plus live-only `contents.pipeline_state` and separate `contents.semantic_provider_state`), `missing_evidence`, `reproduce`, `bounds`, and `validation`.
+- **Redaction screening:** Rejects private endpoints, credentials/keys, raw prompts/transcripts, local absolute paths, bare `host:port` endpoints (including `.cluster.local` and private hosts straight after a colon such as `repo:db.internal:5432`), and hosted-governance redaction canaries. Deliberate exception: unique-local IPv6 directly after a colon (`peer:fd00::1`) is not screened to avoid false positives on public IPv6 hextets (it is screened after a space, bracket, or value start). Screening is pattern-based (`screened_*`), not a formal guarantee; always re-run `eshu evidence bundle validate` on received files instead of trusting `"status": "passed"` in the body.
 
-### What redaction does not catch
+## Evidence Citation Handle Contract
 
-The rules recognize structure: a URL, an absolute path, a credential-shaped
-parameter name. Nothing here judges whether a piece of text looks like a
-secret, so these reach the artifact as written:
+Evidence citation handles are stable, bounded pointers passed to `POST /api/v0/evidence/citations` or MCP `build_evidence_citation_packet`. Hydration reads only what the current query profile and backing store allow; handles never authorize new scope, call providers, or carry raw payloads.
 
-- A credential in a URL **path segment**, such as
-  `https://host/x/sk-live-abc/story`. This covers a `#` written as `%23`
-  (`https://host/cb%23access_token=…`): a percent-encoded `#` is a literal
-  character in the path, not a fragment, so the fragment rule above does not
-  reach it.
-- A credential under a parameter name the rule does not match, such as
-  `?session=sk-live-abc`.
-- A bare secret in prose with no key beside it, such as
-  `authenticated with sk-live-abc`.
-- A credential written **after a URL that follows its own key**, such as
-  `Authorization: Bearer https://host/x sk-live-abc`. The URL and the prose
-  around it are scrubbed separately, and a URL ends the stretch of prose the
-  header rule can reach, so the header goes and the trailing word stays. A
-  credential before the URL, or on a line with no URL, is removed.
-- A separator encoded **twice**, such as `?next=%253Ftoken%253D…`. The unwrap
-  runs exactly one layer, on purpose: `%253F` asks for the literal text `%3F`,
-  so a second layer would describe a request no server received, and a loop
-  would let the input decide how long it runs.
+### Compatibility and Bounds
 
-Artifacts are written with owner-only (`0600`) permissions because they still
-contain endpoint hostnames.
+- Existing `file` (`{kind, repo_id, relative_path, start_line, end_line, evidence_family, reason}`) and `entity` (`{kind, entity_id, repo_id, evidence_family, reason}`) wire shapes remain backward-compatible; new fields are additive and optional.
+- Bounds: at most `500` requested handles and `50` hydrated citations per packet. Deterministic ordering: normalize, deduplicate by full identity, preserve caller order, and report truncation before validating past the page probe.
+- `AnswerPacket` and `VisualizationPacket` may carry handles only when the source response already provided the required fields; builders never query stores, invent IDs, or copy citation excerpts into visualization nodes.
 
-## Indexing state
+### Handle Kinds
 
-The report states indexing as exactly one of `complete`, `partial`, `stale`, or
-`failed`. This label is derived from the first-run readiness verdict and the
-completeness it proved, **never** invented from process health. An unknown or
-empty completeness collapses to `failed` so the packet never overstates
-indexing truth.
+The current runtime hydrates `file` and `entity`; the remaining kinds define the additive expansion path (reserved fields: `fact_id`, `resolved_id`, `finding_id`, `packet_id`, `provider`, `provider_incident_id`, `slot`, `scope_id`, `service_id`, `cve_id`, `advisory_id`, `package_id`, `repository_id`, `subject_digest`):
 
-## Report contents
+| Kind | Required fields | Source store | Redaction and permission rules |
+| --- | --- | --- | --- |
+| `file` | `repo_id`, `relative_path` | `content_files` | Preserve file auth; cap excerpts and respect line bounds. |
+| `entity` | `entity_id` | `content_entities` | Preserve entity auth; never synthesize missing line ranges. |
+| `fact` | `fact_id` | `fact_records` | Reducer-approved summary only; never raw payload; hide denied doc facts/secrets. |
+| `relationship` | `resolved_id` | `resolved_relationships` | Reuse relationship drilldown auth; no graph re-queries. |
+| `documentation_finding` | `finding_id` | Doc finding read model | Reuse doc permission predicates; denied rows hidden without counts. |
+| `documentation_packet` | `packet_id` | Doc packet read model | Reuse freshness/permission checks; omit document bodies and proposed edits. |
+| `incident_slot` | `provider`, `provider_incident_id`, `slot` | Incident read model | No provider API calls; scope required on ambiguity; strip raw payloads. |
+| `supply_chain_finding` | `finding_id` | Supply-chain impact read model | Reuse suppression visibility and scoped filters. |
 
-| Section | Meaning |
-| --- | --- |
-| Outcome | `succeeded` only when a bounded query returned; otherwise `incomplete`. |
-| Runtime shape | `existing_api`, `local_binaries`, `docker_compose`, or `unknown`. |
-| Service / MCP endpoint | Redacted endpoints the run used. |
-| Indexing state | `complete` / `partial` / `stale` / `failed`, as above. |
-| Indexed repositories / selected target | The redacted target when a complete index was proven. |
-| Readiness | The readiness and queue/dead-letter verdict string. |
-| First query | Whether the bounded query answered, its summary, and truth metadata. |
-| Diagnosis | The classified failure (class, summary, preserved root cause), when present. |
-| Missing evidence | Proofs the run did not collect. |
-| Next commands | Recommended follow-ups, including any classified recovery steps. |
-| Docs | This page plus any docs link the diagnosis attached. |
+### Missing Handles and Implementation Gates
 
-## Related
+- Known kind missing required fields -> bad request. Unavailable, denied, stale, or out-of-profile rows -> `missing_handles` (retaining identity + reason; never an empty citation). Unknown kind -> `missing_handles` with unsupported reason once expanded normalization lands.
+- Recommended next calls stay bounded (e.g., `GET /api/v0/evidence/relationships/{resolved_id}`, `get_incident_context`, `GET /api/v0/supply-chain/impact/findings`).
+- New handle kinds require unit tests (normalization, dedupe, bounds, missing/unsupported), bounded store/redaction tests, HTTP/MCP parity tests, packet pass-through tests, span observability evidence, and performance proof at 500/50 caps.
 
-This report is a presentation layer over one `first-run` result, not a
-portable artifact. For a share-safe snapshot of the whole stack's state —
-repository count, queue health, semantic provider posture — export a
-[Portable Evidence Bundle](evidence-bundle.md) with `eshu evidence bundle
-export --live` instead.
+## Related Docs
 
 - [CLI Reference](cli-reference.md)
-- [Local Testing](local-testing.md)
+- [Answer Packet Contract](answer-packets.md)
+- [Investigation Evidence Packet Contract](investigation-evidence-packet.md)
 - [Operator Digest Contract](operator-digest.md)
-- [Portable Evidence Bundle](evidence-bundle.md)
+- [First Successful Run](../getting-started/first-successful-run.md)

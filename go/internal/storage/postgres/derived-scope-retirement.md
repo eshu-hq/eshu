@@ -135,4 +135,4 @@ instead of the fairness key, with the `outcome` matching the counter, the INFO
 `repository retirement purged` gains `derived_scopes_deleted`, and the tombstone's
 `rows_deleted` ledger names the derived rows. Statement timing stays on
 `eshu_dp_postgres_query_duration_seconds` and its query spans. See
-[Retirement Trigger And Purge Signals](../../../../docs/public/reference/telemetry/retirement-purge.md).
+[Retirement Trigger And Purge Signals](../../../../docs/public/reference/telemetry/generation-retention-search-index.md#retirement-trigger-and-purge).

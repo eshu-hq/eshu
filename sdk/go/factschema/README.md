@@ -5,7 +5,7 @@
 > New external collectors must import the canonical GA module from
 > [`eshu-hq/eshu-sdk`](https://github.com/eshu-hq/eshu-sdk):
 > `github.com/eshu-hq/eshu-sdk/factschema@v0.1.0`. See
-> [SDK Compatibility](../../../docs/public/extend/sdk-compatibility.md).
+> [SDK Compatibility](../../../docs/public/extend/index.md#sdk-compatibility-and-versioning).
 
 This module defines the versioned collector-to-reducer **payload** contracts
 described in Contract System v1 §3.1, "The contracts module"

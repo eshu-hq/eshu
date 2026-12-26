@@ -116,7 +116,7 @@ func TestLocalPostgresPoolHoldersCoverEveryLocalProcessThatOpensAPool(t *testing
 		got[holder]--
 	}
 	if len(localPostgresPoolHolders) != len(want) {
-		t.Fatalf("localPostgresPoolHolders = %v (%d entries), want the %d known holders; add the new holder to `want` here and to the budget note in docs/public/reference/postgres-tuning.md",
+		t.Fatalf("localPostgresPoolHolders = %v (%d entries), want the %d known holders; add the new holder to `want` here and to the budget note in docs/public/reference/postgres-operations.md",
 			localPostgresPoolHolders, len(localPostgresPoolHolders), len(want))
 	}
 }

@@ -286,11 +286,11 @@ verify_layout() {
   done
 
   require_count 1 'Dashboard Browser Sessions: reference/http-api/dashboard-sessions.md' "$mkdocs" || return 1
-  require_regex_count 1 '^        - Dashboard Browser Sessions: reference/http-api/dashboard-sessions\.md$' "$mkdocs" || return 1
+  require_regex_count 1 '^      - Dashboard Browser Sessions: reference/http-api/dashboard-sessions\.md$' "$mkdocs" || return 1
   require_count 1 'Ask Eshu: reference/http-api/ask.md' "$mkdocs" || return 1
-  require_regex_count 1 '^        - Ask Eshu: reference/http-api/ask\.md$' "$mkdocs" || return 1
+  require_regex_count 1 '^      - Ask Eshu: reference/http-api/ask\.md$' "$mkdocs" || return 1
   require_count 1 'Cloud Inventory And Resource Paging: reference/http-api/cloud-inventory.md' "$mkdocs" || return 1
-  require_regex_count 1 '^        - Cloud Inventory And Resource Paging: reference/http-api/cloud-inventory\.md$' "$mkdocs" || return 1
+  require_regex_count 1 '^      - Cloud Inventory And Resource Paging: reference/http-api/cloud-inventory\.md$' "$mkdocs" || return 1
 
   require_visible_table_count 1 '(http-api/dashboard-sessions.md)' "$route_table" || return 1
   require_visible_table_count 1 '(http-api/ask.md)' "$route_table" || return 1
@@ -320,11 +320,11 @@ verify_layout() {
   require_visible_heading_count 1 '^# HTTP Deployment Trace And Influence Routes$' "$deployment" || return 1
 
   require_count 1 'Context And Stories: reference/http-api/context-and-stories.md' "$mkdocs" || return 1
-  require_regex_count 1 '^        - Context And Stories: reference/http-api/context-and-stories\.md$' "$mkdocs" || return 1
+  require_regex_count 1 '^      - Context And Stories: reference/http-api/context-and-stories\.md$' "$mkdocs" || return 1
   require_count 1 'Story Routes: reference/http-api/story-routes.md' "$mkdocs" || return 1
-  require_regex_count 1 '^        - Story Routes: reference/http-api/story-routes\.md$' "$mkdocs" || return 1
+  require_regex_count 1 '^      - Story Routes: reference/http-api/story-routes\.md$' "$mkdocs" || return 1
   require_count 1 'Deployment Trace And Influence: reference/http-api/deployment-trace-and-influence.md' "$mkdocs" || return 1
-  require_regex_count 1 '^        - Deployment Trace And Influence: reference/http-api/deployment-trace-and-influence\.md$' "$mkdocs" || return 1
+  require_regex_count 1 '^      - Deployment Trace And Influence: reference/http-api/deployment-trace-and-influence\.md$' "$mkdocs" || return 1
 
   require_count 1 '(http-api/context-and-stories.md)' "$route_table" || return 1
   require_visible_table_count 1 '(http-api/context-and-stories.md)' "$route_table" || return 1
@@ -559,7 +559,7 @@ sed -i.bak 's/^# HTTP Story Routes$/<!-- # HTTP Story Routes -->/' \
 expect_mutation_failure "comment-hidden child title is rejected" "$mutation_root"
 
 mutation_root="$(seed_mutation_repo commented-nav)"
-sed -i.bak 's/^        - Story Routes:/        # - Story Routes:/' \
+sed -i.bak 's/^      - Story Routes:/      # - Story Routes:/' \
   "${mutation_root}/docs/mkdocs.yml"
 expect_mutation_failure "commented navigation entry is rejected" "$mutation_root"
 

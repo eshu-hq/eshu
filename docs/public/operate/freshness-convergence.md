@@ -43,7 +43,7 @@ one runtime or view all.
 
 | Panel | Metric | Reads as |
 | --- | --- | --- |
-| Oldest Outstanding Work Age | `eshu_runtime_queue_oldest_outstanding_age_seconds` | primary freshness signal; rising age means the pipeline is falling behind. Age runs from `COALESCE(reopened_at, created_at)` of the oldest outstanding fact work item, so an item that becomes outstanding again (a reducer reopen from `succeeded` by a refresh pass, a dead-letter or failed replay, the poison sweep, or a projector re-drive, #9320) starts at zero instead of showing days of age. A claimed or running item whose lease expired and is re-driven keeps its earlier age, so a stall stays visible. |
+| Oldest Outstanding Work Age | `eshu_runtime_queue_oldest_outstanding_age_seconds` | primary freshness signal; rising age means the pipeline is falling behind. Age runs from `COALESCE(reopened_at, created_at)` of the oldest outstanding fact work item, so an item that becomes outstanding again (a reducer reopen from `succeeded` by a refresh pass, a dead-letter or failed replay, the poison sweep, or a projector re-drive) starts at zero instead of showing days of age. A claimed or running item whose lease expired and is re-driven keeps its earlier age, so a stall stays visible. |
 | Queue State Breakdown | `eshu_runtime_queue_outstanding\|pending\|in_flight\|retrying\|dead_letter` | outstanding draining toward zero is convergence; sustained retrying or dead-letter is a stuck queue. |
 | Dead-Letter Items | `eshu_runtime_queue_dead_letter` | work that exhausted retries and will not converge without operator action. |
 | Data-Plane Queue Depth by Stage | `eshu_dp_queue_depth` by `queue`, `status` | which stage (fact, projector, reducer) owns the backlog. |
@@ -130,7 +130,7 @@ publish-to-finding budgets.
 | Source | Tier | Budget |
 | --- | --- | --- |
 | `first_epss` | Provisional | Per `score_date` bucket: p50 <= 24h, p95 <= 48h. Re-ratify after 7 further `score_date` cycles. p99 and max are report-only, and the upstream day-difference (`first_carried::date` minus `score_date`) is report-only with no approved budget. |
-| `cisa_kev` | Observe-only | No numeric or provisional budget. A zero lag never reads as a pass. `cisa_kev:false` is excluded as `no-ingest-anchor` (a false-by-default carry has no KEV fact to anchor on, and a `true -> false` flip clears the anchor columns to `NULL`), and upstream `date_added` is rejected as fleet age. Migration 553 (#13189) freezes `(anchor_generation_id, anchor_ingested_at, anchor_fact_id)` at stamp time so KEV re-syncs and generation pruning cannot shift `T_ingest`; `cisa_kev` stays observe-only until a clean post-553 steady-state cohort accumulates. |
+| `cisa_kev` | Observe-only | No numeric or provisional budget. A zero lag never reads as a pass. `cisa_kev:false` is excluded as `no-ingest-anchor` (a false-by-default carry has no KEV fact to anchor on, and a `true -> false` flip clears the anchor columns to `NULL`), and upstream `date_added` is rejected as fleet age. Migration 553 freezes `(anchor_generation_id, anchor_ingested_at, anchor_fact_id)` at stamp time so KEV re-syncs and generation pruning cannot shift `T_ingest`; `cisa_kev` stays observe-only until a clean post-553 steady-state cohort accumulates. |
 
 A bucket verdict needs a sufficient cohort first: at least 100 samples
 (`n >= 100`) across at least 2 generations. Below either floor the
@@ -143,7 +143,6 @@ not from a live freshness signal.
 
 ## Related
 
-- [Telemetry](telemetry.md)
-- [Health Checks](health-checks.md)
+- [Health Checks and Telemetry](health-checks.md)
 - [Telemetry Overview](../reference/telemetry/index.md)
 - [Reducer And Storage Metrics](../reference/telemetry/metrics-reducer-storage.md)

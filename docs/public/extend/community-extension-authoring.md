@@ -21,7 +21,7 @@ Pick one extension boundary before writing code or docs.
 | Collector component | Observe an external source or repository artifact, normalize source records, and emit durable facts with source confidence. | Write canonical graph rows, apply store DDL, shape final answer prose, or claim truth across sources. | [Collector Authoring](../guides/collector-authoring.md) |
 | Parser or language support | Add parser registry metadata, parser implementation, fixtures, and query proof for a language surface. | Document parse-only behavior as supported, or promote unsupported graph behavior. | [Language Support](../contributing-language-support.md) |
 | Relationship mapping | Emit explainable relationship evidence and let resolver/reducer stages admit canonical relationships. | Lower confidence thresholds, inflate weak evidence, or write graph edges directly from extraction code. | [Relationship Mapping](../reference/relationship-mapping.md) |
-| Semantic enrichment | Preserve optional semantic observations or code hints with provider, policy, redaction, and admission provenance. | Send provider traffic without source policy, store raw prompts or keys, or treat model output as graph truth. | [Semantic Enrichment Posture](../reference/semantic-enrichment-posture.md) |
+| Semantic enrichment | Preserve optional semantic observations or code hints with provider, policy, redaction, and admission provenance. | Send provider traffic without source policy, store raw prompts or keys, or treat model output as graph truth. | [Semantic Enrichment Posture](../reference/search-retrieval-contract.md#semantic-enrichment-posture) |
 | Answer enrichment | Build a prompt-facing view over an existing canonical response envelope. | Invent new truth, hide unsupported capability errors, or attach confident prose when evidence is missing. | [Answer Packet Contract](../reference/answer-packets.md) |
 
 If the boundary is unclear, stop and settle ownership before implementation.
@@ -176,7 +176,7 @@ as active platform truth. See [Fact Schema Versioning](../reference/fact-schema-
 and [Fact Envelope Reference](../reference/fact-envelope-reference.md).
 For what the reducer promises about delivery, ordering, generation
 supersession, unconsumed fact kinds, and dead-letter visibility, see
-[Reducer Guarantees](../reference/reducer-guarantees.md).
+[Reducer Guarantees](../reference/fact-schema-versioning.md#reducer-guarantees-for-collectors).
 Trust policy and failure behavior live in
 [Plugin Trust Model](../reference/plugin-trust-model.md).
 
@@ -200,7 +200,7 @@ distinct Go types. New collectors should depend on `github.com/eshu-hq/eshu-sdk/
 only and must never import `github.com/eshu-hq/eshu/go/internal/...`.
 
 The default collector wire protocol is `collector-sdk/v1alpha1`. See
-[SDK Compatibility](sdk-compatibility.md) for the full GA module table,
+[SDK Compatibility](index.md#sdk-compatibility-eshu-hqeshu-sdk) for the full GA module table,
 legacy compatibility rows, and version-pinning policy.
 
 Use the SDK types and validator to emit:
@@ -459,25 +459,25 @@ Use this checklist when triaging an extension PR.
 | `component verify` rejects in allowlist mode | Component ID or publisher does not exactly match the allowlist, or revocation blocks it. | Re-run with the exact `--allow-id` and `--allow-publisher` under review. |
 | Strict trust mode fails | The Cosign verifier, expected certificate identity, expected OIDC issuer, digest claims, or supported SLSA provenance are missing or do not match. | Treat this as expected fail-closed behavior, not proof that provenance passed. |
 | Facts ingest but graph answers do not change | The fact is provenance-only, unsupported by the reducer/query consumer, stale by generation, or below relationship confidence. | Check the consumer contract, reducer/materializer proof, and query/story proof. |
-| A new relationship is missing | Evidence did not resolve, confidence stayed below threshold, aliases were missing, or reducer materialization has not completed. | Follow [Relationship Mapping Observability](../reference/relationship-mapping-observability.md). |
-| Semantic observations are absent | No provider profile, no matching source policy, disabled source class, exhausted budget, or redaction/policy denial. | Use [Semantic Enrichment Posture](../reference/semantic-enrichment-posture.md) status checks. |
-| Answer enrichment returns unsupported or partial | The underlying envelope is unsupported, stale, truncated, missing evidence, or running under a profile that cannot answer authoritatively. | Read [Reading Eshu Answers](../reference/reading-answers.md). |
-| Hosted collector pod is healthy but no central status appears | The runtime is not registered, not claim-capable, not emitting durable status, or only visible through pod-local endpoints. | Check [Collector Runtime Services](../deployment/service-runtimes-collectors.md). |
+| A new relationship is missing | Evidence did not resolve, confidence stayed below threshold, aliases were missing, or reducer materialization has not completed. | Follow [Relationship Mapping Observability](../reference/relationship-mapping-evidence.md#observability-and-debugging). |
+| Semantic observations are absent | No provider profile, no matching source policy, disabled source class, exhausted budget, or redaction/policy denial. | Use [Semantic Enrichment Posture](../reference/search-retrieval-contract.md#semantic-enrichment-posture) status checks. |
+| Answer enrichment returns unsupported or partial | The underlying envelope is unsupported, stale, truncated, missing evidence, or running under a profile that cannot answer authoritatively. | Read [Reading Eshu Answers](../reference/investigation-evidence-packet.md#reading-eshu-answers). |
+| Hosted collector pod is healthy but no central status appears | The runtime is not registered, not claim-capable, not emitting durable status, or only visible through pod-local endpoints. | Check [Collector Runtime Services](../deployment/service-runtimes.md#collector-control-plane-and-satellite-matrix). |
 | Docs build fails after adding the page | Missing MkDocs nav entry, broken relative link, duplicate anchor, or invalid Markdown extension syntax. | Run the strict MkDocs command from [Local Testing](../reference/local-testing.md). |
 
 ## Related Docs
 
-- [SDK Compatibility](sdk-compatibility.md)
+- [SDK Compatibility](index.md#sdk-compatibility-eshu-hqeshu-sdk)
 - [Component Package Manager](../reference/component-package-manager.md)
 - [Plugin Trust Model](../reference/plugin-trust-model.md)
 - [Fact Schema Versioning](../reference/fact-schema-versioning.md)
 - [Fact Envelope Reference](../reference/fact-envelope-reference.md)
-- [Reducer Guarantees](../reference/reducer-guarantees.md)
+- [Reducer Guarantees](../reference/fact-schema-versioning.md#reducer-guarantees-for-collectors)
 - [Collector Authoring](../guides/collector-authoring.md)
 - [Collector Repository Migration Policy](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/collector-extraction-policy.md)
 - [Language Support](../contributing-language-support.md)
 - [Relationship Mapping](../reference/relationship-mapping.md)
-- [Semantic Enrichment Posture](../reference/semantic-enrichment-posture.md)
+- [Semantic Enrichment Posture](../reference/search-retrieval-contract.md#semantic-enrichment-posture)
 - [Answer Packet Contract](../reference/answer-packets.md)
 - [Telemetry Overview](../reference/telemetry/index.md)
 - [Local Testing](../reference/local-testing.md)

@@ -110,7 +110,7 @@ packages runtimes differently depending on scale:
   NornicDB, but is **not currently validated** and is not supported for
   deployment. Use Docker Compose with Neo4j for local development until
   NornicDB or another embedded graph backend is qualified; see
-  [Local Binaries](../run-locally/local-binaries.md).
+  [Run Locally](../run-locally/index.md).
 
 ### Deployed services (Docker Compose and Kubernetes / Helm)
 
@@ -128,12 +128,12 @@ and Neo4j (the canonical deployed graph backend):
 
 Scale API serving, MCP serving, ingestion, and resolution independently in
 Kubernetes. See [System Architecture](../architecture.md),
-[Deployment Topology Flow](flows/deployment-topology.md), and
+[Pipeline and Correlations Flow](flows/pipeline.md), and
 [Deploy to Kubernetes](https://github.com/eshu-hq/eshu-deploy/blob/main/docs/kubernetes/index.md).
 
 ## Next steps
 
-- [Understand Eshu](../understand/index.md) — concepts, architecture, truth, and service workflows
-- [MCP Guide](../guides/mcp-guide.md) — connect Eshu to your AI assistant
+- [How It Works](how-it-works.md) — concepts, architecture, truth, and service workflows
+- [Connect MCP](../mcp/index.md) — connect Eshu to your AI assistant
 - [HTTP API Reference](../reference/http-api.md) — full endpoint documentation
 - [CLI Reference](../reference/cli-reference.md) — all CLI commands and flags

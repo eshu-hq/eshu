@@ -168,7 +168,7 @@ other major, only a `server_version` declared exactly in
 identity statement every dial and borrow already runs; an unqualified pool or
 member refuses with `db.ErrSnapshotExportUnqualified` before any borrow, and a
 set connection whose recheck fails is released before `BEGIN`. See
-[read routing](../../../../docs/public/deployment/postgres-read-routing.md#shared-snapshot-export-qualification).
+[read routing](../../../../docs/public/reference/postgres-operations.md#postgresql-read-routing).
 
 Startup validates a writable primary and its system/database identity, reads
 its postmaster-start microseconds (incarnation), insert timeline, and flushed

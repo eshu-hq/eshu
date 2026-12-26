@@ -122,7 +122,7 @@ The package emits one counter registered in `internal/telemetry`,
 defer and the settled write log at INFO and the give-up at WARN with
 `scope_id`, `generation_id`, and `impact_wait_outcome`; a give-up also sets
 `sub_signal_impact_wait_gave_up` on the success line. See
-[Security Alert Reconciliation Impact Wait](../../../../docs/public/reference/telemetry/security-alert-reconciliation-impact-wait.md).
+[Security Alert Reconciliation Impact Wait](../../../../docs/public/reference/telemetry/graph-read-safety.md#security-alert-reconciliation-impact-wait).
 
 ## Gotchas / invariants
 
@@ -450,5 +450,5 @@ the command that proves every Go change since it is comment-only.
 
 - `docs/public/reference/http-api/evidence-and-supply-chain.md` (the
   reconciliation read surface: `security_alert_reconciliation_aggregate`)
-- `docs/public/reference/security-intelligence-provider-alert-parity.md`
+- `docs/public/reference/security-intelligence-source-coverage.md`
   (the provider-alert parity gate this domain's comparison rows feed)

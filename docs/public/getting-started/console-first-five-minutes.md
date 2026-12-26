@@ -142,7 +142,7 @@ This banner will not be shown again. Save these values now.
 
 If you would rather not scroll logs, or the banner already scrolled past, run
 the CLI against the same Postgres the stack uses (host port `15432` by
-default, per `docker-compose.yaml`):
+default, per `compose/docker-compose.yaml`):
 
 ```bash
 cd go
@@ -268,7 +268,7 @@ hidden on `/` but still reachable at `/?local=1` for break-glass.
 
 If you map an IdP group to the `owner` role, people in that group sign in as
 super-users with full admin access. Map only a tightly scoped group; see
-[SSO super-user](../operate/first-run-setup-and-sso.md#sso-super-user-through-db-backed-role-mappings).
+[SSO super-user](../operate/first-run-setup-and-sso.md#tokens-sessions-roles-and-grants).
 Running SAML from admin-registered providers only (no static SAML JSON) needs
 `ESHU_AUTH_SAML_ENABLED=true`.
 
@@ -280,7 +280,7 @@ to a JSON or YAML file of providers (secrets as `*_file` references only). The
 API reconciles it at startup. The stock Compose stack does not set it. If it is unset, or declares no enabled providers, the
 stack simply stays in local-user mode with the account you created in Step 4.
 See
-[Declarative provider file and local fallback](../operate/first-run-setup-and-sso.md#declarative-provider-file-and-local-fallback).
+[Declarative provider file and local fallback](../operate/first-run-setup-and-sso.md#declarative-provider-provisioning-gitops).
 
 ## Alternative: seed a specific admin instead of generating one
 
@@ -341,7 +341,7 @@ directly.
   bootstrap admin credential background.
 - [Environment Variable Reference](../reference/env-registry.md) — every
   `ESHU_ADMIN_*` and `ESHU_AUTH_*` variable with its default.
-- [User Management Runbook](../operate/user-management-runbook.md) — identity
+- [User Management Runbook](../operate/first-run-setup-and-sso.md#current-boundary-and-public-safe-rules) — identity
   modes, tokens, roles, and audit beyond first-run setup.
 - [HTTP API Reference](../reference/http-api.md) — the full `/api/v0/auth/*`
   route table.

@@ -433,7 +433,7 @@ reload clears prior rows instead of leaving them under an error alert.
 Demo mode and the Playwright route doubles serve the same synthetic fixtures
 (`src/api/demoServiceStoryFixtures.ts`).
 
-See `docs/public/reference/visualization-packets.md` for the packet contract.
+See `docs/public/reference/answer-packets.md#visualization-packets` for the packet contract.
 
 ## Evidence Panel Primitive
 
@@ -520,5 +520,5 @@ evidence-backed answer — prose, a Mermaid diagram, or an exported artifact
 
 - `docs/public/reference/http-api.md`
 - `docs/public/reference/truth-label-protocol.md`
-- `docs/public/reference/visualization-packets.md`
-- `docs/public/guides/visualization.md`
+- `docs/public/reference/answer-packets.md#visualization-packets`
+- `docs/public/use/trace-infrastructure.md#visualization-and-bundles`

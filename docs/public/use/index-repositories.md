@@ -101,7 +101,7 @@ If you are explicitly testing or qualifying embedded mode:
 eshu graph start --workspace-root "$PWD"
 ```
 
-See [Local binaries](../run-locally/local-binaries.md).
+See [Run locally](../run-locally/index.md#local-binaries-unvalidated).
 
 ## Verify the indexed repositories
 
@@ -129,9 +129,88 @@ Compose defaults to API `http://localhost:8080`.
 
 ## Exclude local noise
 
-Eshu skips common cache and dependency directories by default, including `.git`,
-`.terraform`, `.terragrunt-cache`, `.pulumi`, `node_modules`, `vendor`, and
-`site-packages`.
+`.eshuignore` is the repo-local ignore file for Eshu indexing when a path is
+valid repository content that should not enter discovery, parsing, fact
+emission, or graph projection. Use `.eshu/discovery.json` instead when an ignore
+decision needs an operator reason, a preserve override, or skip metrics labeled
+`user:<reason>` (`.eshu/vendor-roots.json` remains accepted for compatibility).
 
-Use [.eshuignore](../reference/eshuignore.md) for repo-specific generated files,
-local state, or large fixtures that should not be indexed.
+### Default skips
+
+The Git collector already prunes common cache, dependency, virtualenv, build,
+coverage, and package-manager directories (`.git`, `.terraform`,
+`.terragrunt-cache`, `node_modules`, `vendor`, `dist`, `build`, `target`,
+`coverage`, `Pods`, `__pycache__`, `site-packages`, plus AWS SAM, CDK, and
+Serverless local caches) and generated or binary-like suffixes (`.log`, `.out`,
+`.min.js`, `.min.css`, `.map`, `.pyc`, `.class`, `.dll`, `.so`, `.exe`, `.o`,
+`.a`, `.wasm`). Before adding a broad ignore, verify whether the path is already
+pruned; broad names like `vendor/`, `bin/`, `charts/`, and lockfiles can be real
+source inputs in some repositories. Add `.eshuignore` or `.eshu/discovery.json`
+entries for other tool-local IaC trees such as `.pulumi/`, `.crossplane/`, or
+`.terramate-cache/` only when they are valid repo content but not useful graph
+input.
+
+### Syntax and `.gitignore` interaction
+
+Place `.eshuignore` at the repository root or inside a subtree. Eshu uses the
+same matcher for `.gitignore` and `.eshuignore`: blank lines and `#` comments
+are ignored, `!` negates a previous match, leading `/` anchors to the file's
+directory, trailing `/` marks a directory-only rule, and literal segments plus
+`*`, `?`, and `[]` globs are supported. Files are evaluated from the repo root
+down to the file's parent directory, with later matches overriding earlier ones.
+
+- Only `.gitignore` files inside the target repository apply; parent workspace
+  `.gitignore` files do not leak into sibling repositories.
+- Nested `.gitignore` and `.eshuignore` files apply only within their subtree.
+- Ignore-only file changes do not force filesystem repo re-selection unless the
+  ignore rules themselves change.
+- Use `.gitignore` for normal generated files ignored by Git; use `.eshuignore`
+  for Eshu-specific indexing choices.
+
+### Examples
+
+Plain `.eshuignore`:
+
+```text
+# Local state and generated outputs that are valid repo files but not useful graph input.
+*.tfstate
+*.tfstate.*
+*.tfvars
+*tfplan*
+generated/
+fixtures/large-vendor-copy/
+public/assets/*.map
+
+# Keep a hand-written fixture inside a broader generated directory.
+!generated/fixture-source/
+```
+
+Reasoned `.eshu/discovery.json`:
+
+```json
+{
+  "ignored_path_globs": [
+    {"path": "_old/**", "reason": "archived-site-copy"},
+    {"path": "public/js/fotorama.js", "reason": "static-browser-library"}
+  ],
+  "preserved_path_globs": [
+    {"path": "_old/custom-authored/**"}
+  ]
+}
+```
+
+### Verification and references
+
+```bash
+cd go
+go test ./internal/collector/repo/discovery \
+  -run 'TestResolveRepositoryFileSetsHonorsRepoLocalEshuIgnoreScopingAndNestedNegation|TestResolveRepositoryFileSetsHonorsRepoLocalGitignoreScopingAndNestedNegation' \
+  -count=1
+go test ./internal/collector \
+  -run 'TestNativeRepositorySelectorSelectRepositoriesFilesystemIgnoresEshuignoredManifestChurn|TestNativeRepositorySelectorSelectRepositoriesFilesystemIgnoresGitignoredManifestChurn|TestNativeRepositorySelectorSelectRepositoriesFilesystemReselectsWhenIgnoreRulesChange' \
+  -count=1
+```
+
+See also [CLI Reference](../reference/cli-reference.md#indexing-and-watch),
+[Environment Variables and Configuration](../reference/environment-variables.md#configuration-surfaces),
+and [Local testing discovery advisory](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/discovery-advisory.md).

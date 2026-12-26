@@ -16,7 +16,7 @@ carries a wire-level `truth.level` (`exact`, `derived`, `partial`, or
 `fallback`), reports `missing_evidence` when required data is absent, or refuses
 with `unsupported_capability` when the active profile cannot answer accurately.
 
-[Demo mode (zero credentials)](getting-started/demo-mode.md){ .md-button .md-button--primary }
+[Demo mode (zero credentials)](getting-started/first-five-questions.md){ .md-button .md-button--primary }
 [First successful run](getting-started/first-successful-run.md){ .md-button }
 [Connect MCP](mcp/index.md){ .md-button }
 
@@ -50,7 +50,7 @@ flowchart LR
 
     - [Connect MCP](mcp/index.md)
     - [Ask Eshu from an assistant](tutorials/ask-from-assistant.md)
-    - [Starter prompts](guides/starter-prompts.md)
+    - [Starter prompts](mcp/index.md#starter-prompts)
     - [MCP reference](reference/mcp-reference.md)
     - [HTTP API reference](reference/http-api.md)
 
@@ -60,7 +60,7 @@ flowchart LR
     dependencies to running workloads, and monitor queue health.
 
     - [Deployment overview](deployment/index.md)
-    - [Deployment topology](concepts/flows/deployment-topology.md)
+    - [Deployment topology](concepts/flows/index.md#deployment-topology)
     - [Supply-chain traceability](supply-chain-traceability.md)
     - [Trace a vulnerable dependency](tutorials/trace-vulnerable-dependency.md)
     - [Operate Eshu](operate/index.md) · [Health checks](operate/health-checks.md) · [Troubleshooting](operate/troubleshooting.md)
@@ -70,8 +70,8 @@ flowchart LR
     Evaluate how the facts-first pipeline, truth labels, and proof gates fit
     your organization without installing anything first.
 
-    - [Eshu for engineering leaders](for-leaders.md)
-    - [Start here](start-here.md) · [Use cases](use-cases.md)
+    - [Why Eshu & engineering leaders](why-eshu.md)
+    - [Start here](start-here.md) · [Use cases](why-eshu.md#real-world-use-cases)
     - [How Eshu works](concepts/how-it-works.md) · [System architecture](architecture.md)
     - [Reference contracts](reference/index.md) · [Roadmap](roadmap.md)
     - [End-to-end tutorials](tutorials/index.md)
@@ -98,7 +98,7 @@ Confirm readiness and run your first bounded query with:
 eshu first-run
 ```
 
-Read [Demo mode](getting-started/demo-mode.md) or
+Read [Demo mode & first five questions](getting-started/first-five-questions.md) or
 [First successful run](getting-started/first-successful-run.md), then open
 [Connect MCP](mcp/index.md) when you are ready to wire Claude, Codex, Cursor,
 VS Code, or another MCP client.

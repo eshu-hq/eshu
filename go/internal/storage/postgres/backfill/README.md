@@ -183,7 +183,7 @@ See `doc.go` for the full contract.
   one fresh ordered domain/count attribute slice to both whole and targeted
   reopen blocks; the targeted block appends `pass=targeted`. See
   `block_telemetry.go`; the `Block*` constants are the closed set, and
-  `docs/public/reference/telemetry/deferred-backfill-blocks.md` lists the
+  `docs/public/reference/telemetry/metrics-reducer-storage.md` lists the
   attributes.
 - Remote state (#12701): one `deferred_backfill_terraform_remote_state` log
   line per pass (`pass`, `reads`, `evidence`, and forward/reverse
@@ -401,7 +401,7 @@ Operator signals and alerts:
 - Chronic deferral (#11594): one deferring pass is bounded, but repeated
   `parked > 0` signals a reopen drought from catalog churn or phase-two budget
   timeouts (`deferred_backfill_completed_degraded`). See
-  [Hosted Ops Alert Pack](../../../../../docs/public/operate/hosted-ops-alert-pack.md#reopen-breaker-chronic-parking-alerts)
+  [Hosted Ops Alert Pack](../../../../../docs/public/operate/hosted-operations-runbook.md#hosted-ops-alert-pack)
   before raising any breaker bound.
 - `deferred_backfill_completed_degraded ... parked_config_repos=...
   affected_partitions=...` with stale memo `max(committed_at)`: fan-in withheld

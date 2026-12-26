@@ -1,235 +1,83 @@
-# Truth Label Protocol
+# Truth Label Protocol and Deployment Truth Tiers
 
-Truth labels are the wire-level authority contract for HTTP API, MCP, and CLI
-responses. They tell clients whether a result is authoritative, derived from
-indexed state, or an explicitly bounded fallback.
+Truth labels are the wire-level authority contract for HTTP API, MCP, and CLI responses (`go/internal/apicontract/envelope.go`, `go/internal/truth`). Deployment truth tiers classify the strongest class of deployment evidence available for a traced workload or finding (`go/internal/truth/deployment_tiers.go`).
 
-The query-response envelope contract lives in `go/internal/apicontract/envelope.go`
-(and is served by `eshu-api`). Reducer materialization layer names live in
-`go/internal/truth`.
+## Truth Levels and Canonical Envelope
 
-## Truth Levels
+Programmatic HTTP clients opt in with `Accept: application/eshu.envelope+json` to receive `{"data": {}, "truth": {}, "error": null}` (successful responses set `data` + `truth`, `error: null`; failures set `error` and usually `data: null`).
 
 | Level | Meaning |
 | --- | --- |
 | `exact` | Authoritative graph truth or durable semantic truth. |
 | `derived` | Deterministic result from indexed entities, content, or structured relational state. |
-| `partial` | A budgeted read stopped at its work budget before it could prove the answer complete (#7730). The rows are an ordered prefix of the exact answer, `truncated` is true, and the response carries a resume cursor. Only routes that declare a work budget emit it; today that is the file-content search with no repository filter. |
-| `fallback` | Exploratory result that is useful but not authoritative for the capability. |
+| `partial` | A budgeted read stopped at its work budget before proving completeness (ordered prefix, `truncated: true`, resume cursor — today: unscoped file-content search). |
+| `fallback` | Exploratory result, useful but not authoritative. |
 
-High-authority capabilities such as transitive call graphs, call-chain paths,
-and dead-code cleanup must return `unsupported_capability` when the active
-profile cannot answer them correctly. They must not silently downgrade to
-`fallback`.
+High-authority capabilities (transitive call graphs, call-chain paths, dead-code cleanup) must return `unsupported_capability` rather than silently downgrading to `fallback`. `authoritative` is not a wire field; infer authority from `level == "exact"` plus capability semantics.
 
-## Canonical Envelope
-
-Programmatic HTTP clients opt in with:
-
-```http
-Accept: application/eshu.envelope+json
-```
-
-The canonical envelope is:
-
-```json
-{
-  "data": {},
-  "truth": {},
-  "error": null
-}
-```
-
-Successful responses set `data` and `truth`, with `error: null`. Failed
-responses set `error`, usually with `data: null`. Error details may carry
-bounded machine-readable diagnostics.
-
-## Truth Fields
+### Truth Fields
 
 | Field | Contract |
 | --- | --- |
-| `level` | Rollup truth level for the response. |
-| `capability` | Capability ID from the conformance matrix. |
-| `profile` | `local_lightweight`, `local_authoritative`, `local_full_stack`, or `production`. |
-| `basis` | `authoritative_graph`, `semantic_facts`, `content_index`, `hybrid`, `runtime_state`, or `no_backend_read`. `no_backend_read` is the one value that names an absence rather than an evidence source: the answer was produced without reading any backend. It always carries `level: fallback`. **Scope:** it is emitted today only by the empty-grant pages of `POST /api/v0/code/language-query`, `POST /api/v0/code/imports/investigate`, `GET /api/v0/repositories/by-language` and `GET /api/v0/repositories/language-inventory` — not by every no-read response. Other proven no-read paths still report a read-based basis and are not yet migrated (for example the empty observability-coverage correlations page reports `semantic_facts` and the empty infrastructure-search page reports `hybrid`, both without reading a backend). Clients MUST NOT treat `no_backend_read` as a universal marker for "nothing was read", nor its absence as proof that a backend was read. |
-| `backend` | Optional graph backend identity, currently `neo4j` or `nornicdb`. |
-| `freshness` | Object with `state`, optional `observed_at`, optional `detail`, optional `cause`, and optional `next_check`. |
-| `reason` | Human-readable explanation for logs, CLI output, and debugging. |
-| `omissions` | Optional, additive. Absent when the response carries every section in full. Otherwise a list of `{section, detail, total}`: `section` names a part of the payload the route withheld (`detail: "omitted"`, the key is absent from `data`) or reduced to identity handles (`detail: "handles"`), and `total` is the row count the route held before the cut. It is set by `trace_deployment_chain` when `evidence_detail` is `handles` (the MCP default when no `sections` are named) or `sections` selects a subset (`data.section_detail` carries the same families with a drilldown that returns each in full), by the workload and service context routes under `evidence_detail` `handles` (the MCP default), and by `POST /api/v0/code/dead-code/cross-repo` under `evidence_detail` `handles` (the MCP default for `find_cross_repo_dead_code`; sections `candidate_buckets.consumer_evidence` and `boundary_consumer_evidence`, with `data.evidence_detail_drilldown`). A client MUST NOT read an absent key as "none exist" when the family appears here. |
+| `level`, `capability`, `profile` | Rollup truth level, conformance capability ID, and runtime profile (`local_lightweight`, `local_authoritative`, `local_full_stack`, `production`). |
+| `basis` | `authoritative_graph`, `semantic_facts`, `content_index`, `hybrid`, `runtime_state`, or `no_backend_read` (always `level: fallback`; currently emitted only on empty-grant pages of `code/language-query`, `code/imports/investigate`, `repositories/by-language`, and `repositories/language-inventory` — not a universal marker for every no-read path). |
+| `backend`, `reason` | Optional graph backend (`neo4j` or `nornicdb`) and human-readable explanation. |
+| `freshness` | `{state, observed_at?, detail?, cause?, next_check?}` where `state` is `fresh`, `stale`, `building`, or `unavailable`. |
+| `omissions` | Additive list of `{section, detail, total}` (`detail`: `"omitted"` or `"handles"`, `total`: pre-cut count) set by `trace_deployment_chain`, workload/service context, and `POST /api/v0/code/dead-code/cross-repo` when `evidence_detail=handles` or `sections` selects a subset. Never read an absent key listed here as "none exist". |
 
-`authoritative` is not a canonical wire field. Clients infer authority from
-`level == "exact"` plus capability semantics.
+### Freshness Causality (`Stale is not wrong`)
 
-Freshness states are:
-
-- `fresh`
-- `stale`
-- `building`
-- `unavailable`
-
-## Freshness Causality
-
-When an answer is not `fresh`, the freshness object may explain **why** with a
-bounded `cause` and a recommended `next_check`. Causality is **additive and
-optional**: a handler attaches a cause only when it holds the evidence for it
-(for example a readiness verdict showing a dead-lettered domain, or a
-generation-pending signal). A handler that cannot prove a cause leaves it unset
-and never guesses.
-
-`cause` is a closed enumeration:
+When an answer is not `fresh`, handlers holding proof may attach a closed `cause` and a bounded `next_check` (`go/internal/apicontract/freshness.go`) without guessing:
 
 | Cause | Meaning |
 | --- | --- |
-| `pending_repo_generation` | A repo's graph generation has not yet completed. |
-| `reducer_backlog` | Queued reducer projection has not yet drained. |
+| `pending_repo_generation` | A repository's graph generation has not completed. |
+| `reducer_backlog` | Queued reducer projection has not drained. |
 | `dead_lettered_domain` | A domain's projection failed and is parked for repair. |
-| `missing_collector_completion` | A collector has not reported a completed run for the coverage. |
+| `missing_collector_completion` | Collector has not reported a completed run. |
 | `content_coverage_unavailable` | Content coverage is not yet indexed for the scope. |
-| `unsupported_profile` | The active profile cannot serve authoritative truth for the capability. |
+| `unsupported_profile` | Active profile cannot serve authoritative truth. |
 
-`next_check` is a bounded follow-up call in the `recommended_next_calls` shape
-(a `tool` or `route`, an optional `reason`, and optional bounded `params`). It
-points at a status, generation, coverage, citation, or queue surface a consumer
-can call to learn when the answer will catch up.
+Staleness is distinct from correctness (`level`/`basis`). Present stale answers with their `cause` and `next_check`; vary caches/ETags on request payload, `truth.level`, and `truth.freshness.state`.
 
-### Stale is not wrong
+### Error Codes and Authorization vs. Evidence Truth
 
-Freshness causality is **distinct from answer correctness**. A `stale`,
-`building`, or `unavailable` answer is not an incorrect answer: it reflects
-truth that was correct at `freshness.observed_at` and has a known, named reason
-for lagging. `cause` explains the lag and `next_check` says where to look for
-the catch-up; neither implies the data is wrong. Correctness is governed by
-`level` and `basis`. A consumer should present a stale answer with its cause and
-next check, not discard it as false.
+Query error codes: `unsupported_capability`, `ambiguous`, `unauthenticated`, `invalid_argument`, `not_found`, `permission_denied`, `backend_timeout`, `backend_unavailable`, `index_building`, `scope_not_found`, `capability_degraded`, `overloaded`, `internal_error`, `documentation_read_model_unavailable`.
 
-The cause enumeration and the cause→`next_check` mapping live in
-`go/internal/apicontract/freshness.go`. Causes are wired into handlers
-incrementally; the metrics time-series handler is the first proof-of-contract
-(it attaches `missing_collector_completion` when no collector is reporting and
-`content_coverage_unavailable` when a metric has no indexed history yet).
+Keep three axes strictly separate:
+- **Caller authorization:** `unauthenticated`, `permission_denied`, out-of-grant repo selectors -> `not_found` (no existence leak), empty-grant tokens -> bounded empty/zero shape.
+- **Evidence truth:** `missing_evidence`, `stale`/`building`, `unsupported_capability`/`capability_degraded`. Never collapse into `permission_denied`, and never disguise `permission_denied` as clean empty evidence.
+- **Source ACL state:** Origin-level permission-hidden/denied state; semantic extraction fails closed on any state other than `allowed`.
 
-## Error Codes
+### Per-Item Truth, MCP, CLI, and Truth Layers
 
-Current query error codes are:
+- **Per-item truth:** Top-level `truth.level` is the worst of item-level and response-level truth.
+- **MCP:** Embeds canonical envelope as resource `eshu://tool-result/envelope` (`application/eshu.envelope+json`); text blocks are summaries only.
+- **CLI:** `--json` emits the canonical envelope; human output appends `truth=... basis=... capability=...` when non-exact; unsupported capabilities exit non-zero naming current and required profiles.
+- **Reducer layers (`go/internal/truth`):** `source_declaration`, `applied_declaration`, `observed_resource`, `canonical_asset` (`canonical_asset` is reducer output, not an accepted `SourceLayers` input).
 
-- `unsupported_capability`
-- `ambiguous`
-- `unauthenticated`
-- `invalid_argument`
-- `not_found`
-- `permission_denied`
-- `backend_timeout`
-- `backend_unavailable`
-- `index_building`
-- `scope_not_found`
-- `capability_degraded`
-- `overloaded`
-- `internal_error`
-- `documentation_read_model_unavailable`
+## Deployment Truth Tiers
 
-Unsupported capability errors include the capability and current/required
-profiles when the handler has that information.
+Closed, strictly ordered vocabulary (`go/internal/truth/deployment_tiers.go`, `ClassifyDeploymentTruthTier`). Never invent tier strings without updating the constant, classifier, and this contract.
 
-## Authorization vs Evidence Truth
+| Tier | Wire string | `Rank()` | Qualifies | Does not qualify |
+| --- | --- | ---: | --- | --- |
+| Runtime Confirmed | `runtime_confirmed` | 4 | Exact `reducer_kubernetes_correlation` row (`RUNS_IMAGE`) matching declared image; cloud-observed running instance; or for `supply_chain_impact`, a query-time `CloudResource` graph probe (`aws_resource` ECS task / image Lambda) whose `running_image_digest` equals the finding's subject digest (gated by Postgres owner ledger active generation + scope grants; surfaces ARNs in `cloud_runtime_resource_refs`). Calibrated at `0.95`. | Config-materialized `WorkloadInstance` rows (`materialized_runtime_instances`), `DEPLOYMENT_SOURCE`/`DEPLOYS_FROM` edges, config environments. |
+| Provenance CI/CD Declared | `provenance_ci_declared` | 3 | `exact`/`derived` CI/CD run correlation, deployment attestation, or deployment-linked OCI image identity. | Config-only instances/sources or live Kubernetes observations. |
+| Declared Ref | `declared_ref` | 2 | Named ref deployed via `DEPLOYS_REF` edge (*constant defined; no producer wired yet — fail-closed*). | Live, CI/CD, or config-only evidence. |
+| Config Only | `config_only` | 1 | Config-materialized `WorkloadInstance`, `DEPLOYMENT_SOURCE`/`DEPLOYS_FROM`, or config environments. | Live or CI/CD-declared evidence. |
 
-Authorization outcomes and evidence-truth outcomes answer different questions and
-must never be flattened into each other. Authorization describes the **caller**;
-truth/freshness describes **what Eshu knows**, independent of who is asking.
+### Consumer Surfaces, Known Gaps, and Legacy Mapping
 
-Authorization outcomes (about the caller):
+| Surface | Field | Route | Notes / Known gaps |
+| --- | --- | --- | --- |
+| `trace_deployment_chain` | `deployment_fact_summary.deployment_truth_tier` | `POST /api/v0/impact/trace-deployment-chain` | Maps legacy `overall_confidence_reason`: `live_runtime_observation` -> `runtime_confirmed`; `materialized_runtime_instances`, `canonical_deployment_sources`, `config_only_evidence` -> `config_only`; `no_deployment_evidence` -> omitted. |
+| `supply_chain_impact` | `findings[].deployment_truth_tier` | `GET /api/v0/supply-chain/impact/findings` | Differentiates `runtime_confirmed` (via owner-ledger-gated `CloudResource` probe), `provenance_ci_declared`, and `config_only` on the findings-list read. |
+| Service story | `deployment_overview.deployment_truth_tier` | `GET /api/v0/services/{name}/story` | Known gap: `hasLiveEvidence` and `hasDeploymentSources` are currently `false`, so a live workload may report `config_only` or no tier on service story. |
 
-- `unauthenticated` — no credential, or a credential that resolved to no
-  identity. The caller has not proven who they are.
-- `permission_denied` — the caller is authenticated but not authorized for the
-  requested route, repository, or source. A scoped per-team token receives this
-  on a route that is not yet proven tenant-filtered, and an out-of-grant
-  repository selector resolves to `not_found` rather than disclosing that the
-  repository exists. A scoped token whose grants authorize no repositories
-  receives the route's existing bounded empty/zero shape — never a
-  `permission_denied` dressed up as evidence, and never an unbounded read.
+### Version Resolution Reuse (`version_resolution_tier`)
 
-Evidence-truth outcomes (about the data, for an authorized caller):
+`supply_chain_impact` findings also emit `version_resolution_tier` and `version_resolution_corroboration[]` (`go/internal/query/supply/chain/impact/version_resolution.go`), reusing the exact same closed tier vocabulary to identify which tier backs the judged `subject_digest`/`image_ref`/`observed_version`:
 
-- `missing_evidence` — Eshu is authorized to answer but has no admissible
-  evidence for the target yet. This is not a permission problem.
-- `freshness.state = stale` / `building` — the evidence exists but is behind or
-  still materializing. Stale is not wrong (see [Stale is not wrong](#stale-is-not-wrong));
-  a stale answer is still the caller's authorized answer.
-- `unsupported_capability` / `capability_degraded` — the route or runtime
-  profile does not support the query. The caller may be fully authorized; the
-  capability simply is not available here.
-
-Source ACL state is a third, distinct axis. When a source collector observes
-that content is permission-hidden or permission-denied at the origin (for
-example a private document the integration token cannot read), that bounded ACL
-state is carried into readbacks and into semantic extraction policy. It is not
-the same as freshness (the data may be perfectly fresh yet not visible to the
-source identity) and not the same as unsupported capability (the route works,
-but the source forbids the content). Semantic extraction fails closed when
-source ACL state is anything other than `allowed`, so denied, missing, partial,
-or stale ACL never silently becomes provider egress.
-
-The invariant: preserve `missing_evidence`, `stale`, `building`, and
-`unsupported_capability` as themselves. Do not collapse them into
-`permission_denied`, and do not present a `permission_denied` or out-of-grant
-result as missing or empty evidence that a reader could misinterpret as a clean
-"nothing found" answer.
-
-## Per-Item Truth
-
-List responses may contain mixed-confidence entries. Individual items may carry
-their own `truth` object. The top-level `truth.level` should be the worst item
-level or the response-level level, whichever is less authoritative.
-
-## MCP Contract
-
-MCP tool results should include a resource content block whose payload is the
-canonical envelope:
-
-```json
-{
-  "type": "resource",
-  "resource": {
-    "uri": "eshu://tool-result/envelope",
-    "mimeType": "application/eshu.envelope+json",
-    "text": "{\"data\":{},\"truth\":{},\"error\":null}"
-  }
-}
-```
-
-A text block may summarize the result, but the embedded envelope remains the
-client contract.
-
-## CLI Contract
-
-CLI JSON mode should emit the canonical envelope shape. Human output may render
-the result payload plus a concise truth summary when the result is not exact:
-
-```text
-truth=derived basis=content_index capability=code_search.exact_symbol
-```
-
-For unsupported capabilities, CLI commands should fail non-zero and report the
-current and required profiles.
-
-## Truth Layers
-
-`go/internal/truth` defines reducer materialization layers:
-
-- `source_declaration`
-- `applied_declaration`
-- `observed_resource`
-- `canonical_asset`
-
-`canonical_asset` is reducer output, not an accepted source input for
-`truth.Contract.SourceLayers`.
-
-## Cache Guidance
-
-HTTP caches, local memoization, ETags, or equivalent validators must vary on:
-
-- request payload
-- `truth.level`
-- `truth.freshness.state`
-
-Do not reuse a cached result across truth-level or freshness changes.
+- The reducer bakes `ci_declared_artifact_digest`/`ci_declared_image_ref` only on strong CI matches (digest or image-ref match, never weak repo+env matches). A contradicting CI digest (e.g., a moved tag) never wins `version_resolution_tier`; resolution falls through to the next eligible tier and records the CI claim in `version_resolution_corroboration` with closed `agreement` (`agrees`, `disagrees`, `not_comparable` for cross-axis digest-vs-version comparisons).
+- `version_resolution_tier` can be weaker than `deployment_truth_tier` (when a CI hop carries no concrete artifact identity), or present (`config_only` from `observed_version`) when `deployment_truth_tier` is absent (e.g., static npm/PyPI dependency with no workload/image anchor).

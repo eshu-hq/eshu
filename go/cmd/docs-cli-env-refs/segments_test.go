@@ -74,7 +74,7 @@ func TestScanMarkdownChecksDocumentedFirstRunBenchmarkPipeline(t *testing.T) {
 
 // TestScanMarkdownScansEshuSegmentAfterNonEshuPipelineStage covers the only
 // literal pipeline in docs/public today:
-// docs/public/reference/service-intelligence-report.md.
+// docs/public/reference/operator-digest.md.
 func TestScanMarkdownScansEshuSegmentAfterNonEshuPipelineStage(t *testing.T) {
 	t.Parallel()
 

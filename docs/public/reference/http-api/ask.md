@@ -1,7 +1,7 @@
 # Ask Eshu — POST /api/v0/ask
 
 Natural-language answer endpoint. **Default-off**: returns
-`{"state":"unavailable","reason":"..."}` with HTTP 503 unless
+`{"state":"unavailable","reason":"..."}` with HTTP `503` unless
 `ESHU_ASK_ENABLED=true` and a valid `agent_reasoning` provider profile is
 configured via `ESHU_SEMANTIC_PROVIDER_PROFILES_JSON`.
 
@@ -10,7 +10,7 @@ configured via `ESHU_SEMANTIC_PROVIDER_PROFILES_JSON`.
 {"question": "string (required)", "format": "auto|markdown|mermaid|json|yaml|csv (optional)"}
 ```
 
-**JSON response (200)** — default, no special `Accept` header required:
+**JSON response (`200`)** — default, no special `Accept` header required:
 ```json
 {
   "answer_prose":     "string (LLM narration when available)",
@@ -31,128 +31,177 @@ configured via `ESHU_SEMANTIC_PROVIDER_PROFILES_JSON`.
 }
 ```
 
-The `123` value is illustrative. Exact repository-count answers use the current
-authorized `list_indexed_repositories.total` with no `name` filter, so the value
-varies by caller and corpus rather than representing a fixed product count.
-With `name` present, `total` counts the filtered set.
+Exact repository-count answers use the caller's authorized
+`list_indexed_repositories.total` (filtered when `name` is present).
+`applied_facets` is omitted when no tool or language scope is detected;
+`source_tool` and `language` steer deterministic filters inside
+`list_relationship_edges` and `search_semantic_context`, while an unrecognized
+tool sets `unknown_tool_note` (also in `limitations`) and runs without a tool
+filter.
 
-`applied_facets` is omitted when the question has no detectable tool or language scope. When
-present, it records what was detected before the agent loop ran: `source_tool` and `language`
-are used to steer the LLM toward passing those values as `source_tool`/`languages` arguments
-to `list_relationship_edges` and `search_semantic_context`; the actual server-side filter
-executes deterministically inside those tool handlers. `unknown_tool_note` is set when the
-question appears to name a specific tool that is not in the canonical vocabulary; the answer
-is then returned without a tool filter and the note also appears in `limitations`.
-
-The agent loop runs only the tools it offered the model, and it never offers
-`ask` itself. If the model names any other tool, the call is not run. Its
-`query_trace` entry has `supported: false`, `truth_class: "unsupported"`, and
-`err: "refused: tool not advertised"`. `limitations` gains
-`refused a tool call the engine did not advertise`, and the loop continues
-within the same iteration and tool-call budget.
-
-Narrated prose and rendered artifacts pass through runtime answer guardrails
-before they are returned. A guardrail failure for citation coverage or
-publish-safety suppresses `answer_prose` and `artifacts`, sets `partial: true`,
-and adds a bounded limitation such as
+The agent loop runs only tools it advertised and never offers `ask` itself. Any
+unadvertised tool call is refused without running (`supported: false`,
+`truth_class: "unsupported"`, `err: "refused: tool not advertised"`,
+`limitations` entry `refused a tool call the engine did not advertise`).
+Narrated prose and artifacts pass runtime guardrails shared with the
+answer-quality scorecard; citation-coverage or publish-safety failures suppress
+`answer_prose` and `artifacts`, set `partial: true`, and add a bounded
+limitation such as
 `runtime answer guardrail blocked publishable prose: publish_safety` without
-echoing the rejected value. The same pure guardrail logic is used by the
-answer-quality scorecard, so runtime Ask and CI scoring share the citation and
-publish-safety rules.
+echoing the rejected text.
 
-**SSE variant** — send `Accept: text/event-stream` to receive a
-`text/event-stream` response with `Cache-Control: no-cache`. When the
-configured provider adapter supports streaming, tool-trace events are emitted
-live as the engine runs. Narration token deltas are buffered and emitted only
-after runtime guardrails pass for both the final answer and the buffered stream.
-Event sequence:
+**SSE variant (`Accept: text/event-stream`, `Cache-Control: no-cache`):**
+streaming adapters emit live `trace` events and buffer narration deltas until
+both final-answer and buffered-stream guardrails pass. Synchronous adapters
+emit `trace`, `answer`, and `done` without `token` events.
 
-| Event          | Data payload                                                             |
-|----------------|-------------------------------------------------------------------------|
-| `token`        | `{"delta":"string"}` — validated narration prose, emitted only after final answer and buffered-stream guardrails pass |
-| `trace`        | `{"tool":"string","supported":bool,"truth_class":"string"}` — one per completed tool call |
-| `answer`       | Full JSON response identical to the 200 JSON path                       |
-| `error`        | `{"state":"unavailable","reason":"string"}` — on engine failure         |
-| `done`         | `{}` — end-of-stream marker                                             |
-
-`token` events carry validated assistant prose and are therefore subject to the
-same default-closed governance as `answer_prose`: they are emitted **only when
-the governed answer-narration posture is available** for the request and both
-the final answer and buffered stream pass guardrails. Raw provider text-token
-deltas are never emitted. When narration is not enabled (the default) or runtime
-guardrails suppress narration, no `token` events are sent — clients receive the
-live `trace` events plus the final governed `answer` (whose `answer_prose` is
-present only when `Narrated` is true and guardrails pass). This keeps the SSE and
-JSON paths consistent and prevents unvalidated LLM prose from reaching the
-client.
-When the adapter does not support streaming (e.g. a synchronous-only profile),
-the handler falls back to a synchronous run and emits `trace`, `answer`, and
-`done` without `token` events. Clients should handle all cases.
+| Event | Data payload |
+| --- | --- |
+| `token` | `{"delta":"string"}` — validated narration prose, emitted only when governed narration is available and guardrails pass (never raw deltas) |
+| `trace` | `{"tool":"string","supported":bool,"truth_class":"string"}` — one per completed tool call |
+| `answer` | Full JSON response identical to the `200` JSON path |
+| `error` | `{"state":"unavailable","reason":"string"}` — on engine failure |
+| `done` | `{}` — end-of-stream marker |
 
 ## Agent loop budget (tunable)
 
-The agent loop bounds both how many reasoning rounds it runs and how many tool
-calls it dispatches per round. Weaker or slower providers (for example
-`deepseek-chat`) sometimes need more rounds to converge than the default
-budget allows; without a knob they return a partial answer with limitations
-such as `tool calls truncated to 4 per turn` and `reached max reasoning
-iterations`. Two environment variables make the budget tunable. They are read
-once at startup by `BuildAskHandler`.
+Read once at startup by `BuildAskHandler` and logged at startup
+(`ask: engine budget resolved max_iterations=… max_tool_calls_per_turn=…`):
 
 | Variable | Default | Ceiling | Meaning |
-|----------|---------|---------|---------|
-| `ESHU_ASK_MAX_ITERATIONS` | 6 | 32 | Maximum LLM completion / tool-call rounds before the loop stops and marks the answer partial. |
-| `ESHU_ASK_MAX_TOOL_CALLS_PER_TURN` | 4 | 16 | Maximum tool calls dispatched in a single completion turn. Extra calls in a turn are truncated. |
+| --- | --- | --- | --- |
+| `ESHU_ASK_MAX_ITERATIONS` | `6` | `32` | Maximum LLM completion / tool-call rounds before stopping and marking the answer partial. |
+| `ESHU_ASK_MAX_TOOL_CALLS_PER_TURN` | `4` | `16` | Maximum tool calls dispatched per turn; extra calls are truncated. |
 
-Safety rules (the knobs never silently loosen the bound):
-
-- Unset, empty, non-numeric, zero, or negative values keep the default.
-- Values above the ceiling are clamped to the ceiling and a clamp is logged at
-  `WARN`.
-- The resolved budget is logged at startup
-  (`ask: engine budget resolved max_iterations=… max_tool_calls_per_turn=…`).
-
-Operators raising these knobs should weigh provider cost: each iteration is at
-least one provider completion, and each turn may issue up to
-`ESHU_ASK_MAX_TOOL_CALLS_PER_TURN` in-process tool calls.
+Unset, empty, non-numeric, zero, or negative values keep the default; values
+above the ceiling clamp to the ceiling with a `WARN` log.
 
 ## Partial-answer narration
 
-When the answer is partial (the loop hit its iteration budget, a result was
-truncated, or a packet carries limitations), governed narration must surface
-that partial signal — narration that presents a partial answer as complete is
-rejected by the narration validator. The narration prompt is partial-aware: for
-a partial packet it instructs the model to add one sentence with a
-`limitation` / `unsupported_reason` / `freshness` provenance reference drawn
-from the packet, so legitimate evidence-backed narration of a partial answer is
-accepted instead of being dropped with a `narration rejected by validator`
-limitation.
+When an answer is partial (iteration budget hit, truncated result, or packet
+limitations), the partial-aware narration prompt instructs the model to include
+one sentence citing a `limitation` / `unsupported_reason` / `freshness`
+provenance reference so valid narration passes the validator instead of being
+dropped with `narration rejected by validator`.
 
-Disabled endpoint (`h.Asker == nil`) or validation failures (empty question,
-bad JSON) are returned as plain JSON with the appropriate HTTP status code
-**before** the event stream is opened.
+Disabled endpoint (`h.Asker == nil`) and validation errors return plain JSON
+before opening an SSE stream.
 
-**Error responses:** 400 (empty/missing question), 401 (unauthenticated),
-503 (disabled or provider absent), and on the SSE variant 500 when the
-server's response writer cannot flush, before the stream opens (see
-[Semantic Evidence And Documentation Route Failures](semantic-and-documentation-failures.md#ask-sse-without-a-flusher)).
-The engine never echoes provider prompts, raw provider bodies, or credentials.
-
-**Authentication:** This endpoint accepts both the **shared token**
-(admin/full-scope `ESHU_API_KEY`) and **scoped tokens**. A scoped caller's
-answer is bounded to its grant: the engine's in-process runner re-dispatches
-every inner tool call through the same scoped-route gate under the caller's
-token, so the model can only reach routes that are themselves scope-safe (the
-allowlist in `scopedHTTPRouteSupportsTenantFilter`). A tool that maps to a
-non-allowlisted whole-graph route (e.g. `get_ecosystem_overview`) is denied with
-`403` to the runner and surfaces as an unsupported tool in the answer — never as
-cross-scope data. The Ask endpoint itself holds no graph query; its scoping is
-enforced entirely through those inner dispatches.
-
-**Follow-ups (out of scope for this PR):** Tier-2 Cypher/SQL sandbox wiring.
+**Errors and auth:** `400` (empty/missing question or bad JSON), `401`
+(unauthenticated), `503` (disabled or provider absent), and on SSE `500` before
+stream open if the response writer cannot flush (see
+[Ask SSE without a flusher](selector-and-read-failures.md#semantic-evidence-and-documentation-route-failures)).
+Never echoes prompts, raw provider bodies, or credentials. Accepts shared
+`ESHU_API_KEY` and scoped tokens: inner tool dispatches run through the
+caller's scoped-route gate (`scopedHTTPRouteSupportsTenantFilter`), so
+non-allowlisted whole-graph routes return `403` to the runner and surface as
+unsupported tools.
 
 ## Answer-narration status seam — hot-path evidence
 
 `StatusHandler.NarrationPosture` is an optional `func() status.AnswerNarrationStatus`
 field that wires `GET /api/v0/status/answer-narration` to the in-memory
 governance-resolved posture from the `POST /api/v0/ask` narration path.
+
+## Semantic evidence routes
+
+Optional LLM-assisted provenance exposed as bounded durable facts; never
+promoted into deterministic documentation, code, service, deployment, or graph
+truth.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/v0/semantic/documentation-observations` | Lists redacted semantic documentation observations from durable facts. |
+| `GET /api/v0/semantic/code-hints` | Lists non-canonical opt-in semantic code hints from durable facts. |
+
+- **Filters and paging:** require at least one anchor/filter (`scope_id`, `repo`,
+  `provider_profile_id`, `source_id`, `fact_id`, `freshness_state`,
+  `admission_state`, or `corroboration_state`). Ordered by
+  `observed_at DESC, fact_id DESC`, `limit` `1..200`, returning `truncated` and
+  `next_cursor`. Without `generation_id`, reads active generations only
+  (`states` includes `no_active_generation` when absent); explicit `generation_id`
+  reads that exact generation, including superseded rows. `generation_binding`
+  names the mode/generation while `truth.freshness` labels historical, pending,
+  or unavailable state. Offset cursors do not pin a generation across rollovers.
+- **Provenance and redaction:** rows carry `truth_basis` (`semantic_observation`
+  or `code_hint`), source/chunk/provider profile, prompt/redaction versions,
+  policy/freshness/admission/corroboration states; never raw prompts,
+  credentials, handles, or private provider bodies.
+- **Source ACL enforcement:** optional `source_acl_state` (`allowed`, `denied`,
+  `partial`, `missing`, `stale`; omitted when source asserted no claim) drives
+  fail-closed `access_disposition`: `denied` sets `access_disposition: access_denied`,
+  `permission_denied: true`, `content_withheld: true` (text/evidence refs
+  stripped); `partial` sets `content_withheld: true`; `stale` and `missing`
+  disclose state; `allowed` or no-claim stays `visible`. Truth labels
+  (`freshness_state`, `admission_state`, `corroboration_state`,
+  `missing_evidence`, `unsupported_reason`) are preserved on withheld rows.
+- **Failures:** fixed messages (`500`/`499`), reader-fence `503` with
+  `Retry-After`, and `501` when unconfigured or unsupported; see
+  [Semantic evidence and documentation failures](selector-and-read-failures.md#semantic-evidence-and-documentation-route-failures).
+
+## Semantic search route
+
+`POST /api/v0/search/semantic` (MCP `search_semantic_context`) runs bounded
+derived retrieval over persisted active-generation curated search documents for
+one repository corpus.
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `repo_id` | Yes | Canonical repository id or ingestion scope id (`git-repository-scope:<repo_id>`, resolved and returned as canonical `repo_id`). |
+| `query` | Yes | Search text. |
+| `mode` | Yes | `keyword`, `semantic`, or `hybrid`. |
+| `limit` | Yes | Explicit top-K limit, max `100`. |
+| `timeout_ms` | Yes | Explicit server-side retrieval timeout. |
+| `service_id`, `workload_id`, `environment` | No | Narrower anchors inside the repository; `anchor.id` picks the smallest supplied in order `service_id` > `workload_id` > `repo_id` > `environment`. |
+| `source_kinds` | No | Filter over `code_entity`, `repository_file`, `runtime_summary`, `semantic_context`. |
+| `languages` | No | Filter matching `language:<lang>` labels (empty array = unfiltered; unmatched language returns empty `200`). |
+| `rerank` | No | Opt into graph-neighborhood reranking over retrieved results (default `false`). |
+
+### Embedder selection and modes
+
+API, MCP, and reducer share embedder selection:
+`ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER=hash` or `local_hash` forces the
+deterministic no-network profile; `auto_hash` uses it when no governed
+`search_documents` provider profile is configured; otherwise one eligible
+governed profile (or `ESHU_SEMANTIC_SEARCH_PROVIDER_PROFILE_ID` when several
+exist) supplies embeddings. Persisted vector sidecars are used only when
+provider profile id, source class, model id, dimensions, content hash, and
+vector index version match; incompatible/missing vectors report degraded state.
+
+- `keyword`: BM25 over persisted postings (`retrieval_state=keyword_only`).
+- `semantic`: requires active embedder (`503 backend_unavailable` without one);
+  returns `search_method=vector`, `retrieval_state=semantic_active` when vectors
+  are ready.
+- `hybrid`: falls back to BM25 (`retrieval_state=hybrid_degraded`) without an
+  embedder, or fuses BM25 + vectors with RRF (`search_method=rrf_hybrid`,
+  `retrieval_state=hybrid_active`).
+
+### Corpus state, facets, reranking, and authorization
+
+Responses carry `rank`, `score`, `search_method`, `retrieval_state`,
+`corpus_state`, `indexed_document_count`, `corpus_limit` (`0` = no request-time
+cap), `corpus_may_be_truncated`, `facets.languages`, shaped search documents
+with graph handles, `truth_scope`, `freshness`, and `failures`:
+
+- **`corpus_state`:** `empty` (no documents in scope — `empty` wins over
+  `truncated`; exact answer), `truncated` (bounded read may not cover corpus),
+  or `populated` (`results: []` means searched with no matches). Persisted index
+  reports pre-filter `indexed_document_count`; local-hybrid reports post-filter
+  size.
+- **`facets.languages`:** page-scoped counts of `language:<lang>` labels over
+  the returned result set (not corpus-wide totals).
+- **Graph-neighborhood reranking (`rerank: true`):** permutes retrieved results
+  using graph handles already on each document (no extra graph read). Adds
+  top-level `rerank` (`state`: `applied`, `inactive`, or `stale_skipped`;
+  `applied` bool), per-result `ranking_basis` (`baseline_rank`, `baseline_score`,
+  `final_rank`, `graph_boost`, `contributions` with `kind`, `handle`, `weight`),
+  and `recommended_next_calls` (`get_service_story`, `trace_deployment_chain`,
+  `get_incident_context`, `explain_supply_chain_impact`,
+  `build_evidence_citation_packet`). Fails closed to baseline order when not
+  requested, no signal fires, or graph context is stale.
+- **Authorization and failures:** scoped tokens intersect grants before reading
+  (grantless token = empty `200`, out-of-grant `repo_id` = `404`, multiple active
+  scopes for one canonical id = `409`). See
+  [Compare and semantic search failures](selector-and-read-failures.md#compare-and-semantic-search-failures),
+  [Search Retrieval Contract](../search-retrieval-contract.md), and
+  [MCP Tool Contract Matrix](../mcp-tool-contract-matrix.md).

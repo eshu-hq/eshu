@@ -20,7 +20,7 @@ reference pages are optimized for lookup.
 | --- | --- |
 | [API and MCP](http-api.md) | HTTP routes, MCP tool contracts, capability matrices, and client behavior. |
 | [CLI and assistants](cli-reference.md) | CLI commands, assistant setup details, first-run evidence, and MCP client guidance. |
-| [Configuration and runtime](configuration.md) | Environment variables, storage/runtime settings, readiness probes, and runtime admin behavior. |
+| [Configuration and runtime](environment-variables.md) | Environment variables, storage/runtime settings, readiness probes, and runtime admin behavior. |
 | [Contract reference](contracts.md) | Durable source contracts for facts, collectors, reducers, evidence packets, security intelligence, and generated reference families. |
 | [Proof and validation](proof-and-validation.md) | Proof gates, validation matrices, local testing, replay coverage, security gates, and benchmark evidence. |
 | [Docs catalog metadata](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/docs-catalog.md) | Metadata schema and verifier contract for the human-first documentation IA. |

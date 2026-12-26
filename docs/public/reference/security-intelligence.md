@@ -27,22 +27,15 @@ Security intelligence separates **targets** from **capabilities**.
   coverage and readiness. "No finding" is not the same as "no target was
   collected."
 
-This page is the public architecture contract for issue
-[#599](https://github.com/eshu-hq/eshu/issues/599). Private validation inputs,
+This page is the public architecture contract for security intelligence. Private validation inputs,
 provider alert exports, repository names, package names, and URLs stay outside
 the public repository.
 
-For the current public claim boundary by ecosystem and target family, use the
-[Vulnerability Scanner Confidence Matrix](vulnerability-scanner-confidence.md).
-It distinguishes implemented, fixture-proven, remote-proven, EKS-proven,
-partial, unsupported, and blocked work so this page does not overclaim scanner
-readiness while the issue lanes are still closing.
-
-For the standalone product boundary, use
+For the current public claim boundary by ecosystem and target family, and the
+standalone product boundary (what runs in the CLI process, local services,
+hosted collectors, scanner workers, reducers, and read surfaces without forking
+a second vulnerability engine), use
 [Standalone Vulnerability Scanner Boundary](standalone-vulnerability-scanner-boundary.md).
-It defines what runs in the CLI process, local services, hosted collectors,
-scanner workers, reducers, and read surfaces without forking a second
-vulnerability engine.
 
 ## End-State Flow
 
@@ -277,7 +270,7 @@ Starting Kubernetes resource envelopes:
 | --- | --- | --- | --- |
 | Repository source analysis, secret, license, or misconfiguration scan | `cpu=1`, `memory=2Gi` | `cpu=4`, `memory=4Gi` | `cpu_millis=4000`, `memory_bytes=4294967296`, `timeout=10m`, `max_files=250000`, `max_facts=50000` |
 | SBOM generation or OS package extraction | `cpu=1`, `memory=2Gi` | `cpu=4`, `memory=8Gi` | `cpu_millis=4000`, `memory_bytes=8589934592`, `timeout=10m`, `max_input_bytes=2Gi`, `max_facts=50000` |
-| Image unpacking | `cpu=2`, `memory=4Gi` | `cpu=6`, `memory=12Gi` | `cpu_millis=6000`, `memory_bytes=12884901888`, `timeout=15m`, `max_input_bytes=4Gi`, `max_files=250000`, `max_facts=50000`; the satellite also bounds decompressed gzip layer bytes at 8 times `max_input_bytes` per image target (32 GiB here), fails the claim as `input_limit_exceeded` and writes `inflated_bytes`, `budget_bytes`, and `compressed_bytes` on the satellite's own stderr line, not in the claim failure message or core logs (relay is tracked in eshu#9823), and has no separate knob (eshu-scanner-worker issue #35); this applies to scanner-worker releases that include that change, and an earlier satellite build enforces only `max_input_bytes` |
+| Image unpacking | `cpu=2`, `memory=4Gi` | `cpu=6`, `memory=12Gi` | `cpu_millis=6000`, `memory_bytes=12884901888`, `timeout=15m`, `max_input_bytes=4Gi`, `max_files=250000`, `max_facts=50000`; the satellite also bounds decompressed gzip layer bytes at 8 times `max_input_bytes` per image target (32 GiB here), fails the claim as `input_limit_exceeded` and writes `inflated_bytes`, `budget_bytes`, and `compressed_bytes` on the satellite's own stderr line (not in the claim failure message or core logs), and has no separate knob; earlier satellite builds enforce only `max_input_bytes` |
 
 Use a separate worker pool per analyzer class when those envelopes diverge.
 Do not co-locate scanner workers with reducers until pprof and metrics prove
@@ -387,7 +380,7 @@ requested scope. Missing evidence stays `evidence_incomplete`, with the gap in
 `missing_evidence`; the two states never collapse together. Zero findings without
 readiness are unsafe, so responses return coverage, freshness, unsupported target
 counts, and missing-evidence reasons. Empty provider security-alert reads follow
-the same rule ([Provider Alert Parity](security-intelligence-provider-alert-parity.md#empty-answers)).
+the same rule ([Security Intelligence Source Coverage](security-intelligence-source-coverage.md)).
 
 ### Vulnerability Impact Readiness Envelope
 
@@ -528,7 +521,25 @@ vulnerability scanner to a safe/not-safe oracle. Current support:
 | .NET / NuGet | `partial` | NuGet dependency paths and exact installed-version evidence can mark package-level reachability as `reachable` with partial confidence. C# parser roots, ASP.NET controller actions, hosted-service callbacks, interface/override evidence, tests, and serialization callbacks remain supporting evidence. | Reflection, dependency injection, generated code, unresolved project-reference gaps, and missing parser/SCIP package API calls stay in `missing_evidence`; NuGet never emits `not_called`. |
 | Unsupported ecosystems | `unsupported` | Evidence may exist as dependency or advisory facts only. | Unsupported reachability is reported as unavailable or missing evidence, never as clean. |
 
-## Source Coverage And Read Contracts
+## API and MCP Contract
+
+Security reads must be bounded, explainable, and scoped:
+
+- require `limit`, timeout, deterministic ordering, and `truncated` signals for
+  list responses;
+- require at least one anchor such as repository, package, image digest,
+  advisory id, service, workload, environment, or status;
+- keep findings separate from readiness and source facts;
+- keep provider alert state separate from Eshu impact state;
+- return evidence handles and missing-evidence reasons instead of raw full
+  source payloads;
+- expose exact, derived, possible, known-fixed, unknown impact statuses and
+  unsupported readiness states without collapsing them into one severity bucket.
+
+The current vulnerability impact route is documented in
+[HTTP Vulnerability Impact Routes](http-api/evidence-and-supply-chain.md#vulnerability-impact).
+
+## Source Coverage and Read Contracts
 
 Dependency coverage, advisory-source provenance, provider-alert parity, API/MCP
 read contracts, CLI behavior, and acceptance gates live in
@@ -541,7 +552,7 @@ advisory source contracts, provider security-alert collection, and read surfaces
 User-facing references for individual supply-chain surfaces:
 
 - [Supply-Chain Traceability](../supply-chain-traceability.md) — the CVE-to-impact chain entry point.
-- [Vulnerability Scanner Read Contract](vulnerability-scanner-read-contract.md) — what is admitted, refused, or partial.
-- [Hardcoded Secrets Investigation](hardcoded-secrets-investigation.md) — redacted secret findings.
-- [SARIF Export](sarif-export.md) — SARIF v2.1.0 finding export.
+- [Standalone Vulnerability Scanner Boundary](standalone-vulnerability-scanner-boundary.md) — scanner boundary, confidence matrix, and read contract (what is admitted, refused, or partial).
+- [Secrets and IAM Posture Collector Contract](secrets-iam-posture-collector-contract.md) — Vault live permissions and redacted hardcoded-secret investigation.
+- [SARIF Export](standalone-vulnerability-scanner-boundary.md#sarif-export-and-cli-scanner-contract) — SARIF v2.1.0 finding export and CLI contract.
 - [Value-Flow Emission](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/value-flow-emission.md) — the `ESHU_EMIT_DATAFLOW` gate.

@@ -195,7 +195,7 @@ var errMalformedNeo4jConnectivity = errors.New(malformedNeo4jConnectivityErrorMe
 // reducer materialization paths. Scoped narrowly to codes evidenced as
 // transient under concurrent projector/reducer graph access.
 //
-// See docs/public/reference/service-workflows.md and
+// See docs/public/architecture.md and
 // docs/public/deployment/service-runtimes.md for the current shared-write and
 // reduction-flow contract behind these retry classifications.
 var retryableNeo4jCodes = map[string]bool{

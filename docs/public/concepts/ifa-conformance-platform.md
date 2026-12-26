@@ -1,45 +1,77 @@
 <!-- docs-catalog
 title: The Ifá Conformance Platform
-description: Explains what an Odù is, the four proof layers Ifá runs over it, and which scale slots are hermetic versus operator-gated.
+description: Explains how Eshu proves accuracy, performance, and concurrency — the proof landscape, Odù scenarios, Ifá's four layers, and CI scale limits.
 type: concept
 audience: practitioner, maintainer
 entrypoint: true
 landing: false
 -->
 
-# The Ifá conformance platform
+# The Ifá conformance platform and how Eshu proves itself
 
-Ifá is Eshu's conformance platform: one recorded or synthetic scenario, pushed
-through four layers of proof, using machinery the repo already had. It does
-not replace the golden-corpus gate, perfcontract, or record/replay — it binds
-them into one contract surface and extends what they cover.
+Eshu's first engineering rule is blunt: a wrong graph is a product failure, a
+slow correct answer is fixable, and a correct fast answer that breaks under
+concurrent load is not done. Every proof system in the repository enforces
+that fixed order — **accuracy, then performance, then concurrency** — before a
+change ships.
+
+Serialization (dropping worker counts or batching writes down to size 1) is
+never an acceptable substitute for fixing a race. Each proof system owns a
+distinct failure mode and shares the same production seams instead of parallel
+test doubles.
+
+## The proof landscape
+
+Four connected systems back every Eshu change:
+
+- **Ifá** is the conformance platform: one recorded or synthetic scenario (an
+  *Odù*) pushed through contract checks, a worker-count matrix, load and
+  saturation, and injected faults.
+- **The golden-corpus gate (B-7/B-12)** proves projected truth. A cassette is a
+  recorded or synthetically generated stream of `facts.Envelope` values
+  replayed through the production `cassette.Source` seam — no network call, no
+  credentials, byte-identical every run. The golden corpus is a fixed
+  20-repository cassette set plus a committed snapshot
+  (`testdata/golden/e2e-20repo-snapshot.json`) naming expected node/edge counts
+  and required correlations; B-7 drives the cassettes through the real pipeline
+  and asserts the graph, HTTP API, MCP surface, and pinned playbooks agree.
+- **perfcontract** binds every published performance claim in docs to the code
+  that measures it (`hermetic_gate` runs on every CI pass; `operator_gated`
+  requires controlled hardware).
+- **Telemetry coverage and security lanes** verify every metric, span, and
+  pipeline stage against documented contracts alongside `gosec`,
+  `govulncheck`, and Trivy.
+
+### One door: `make prove` and `make pre-pr`
+
+Two commands driven by the shared gate registry (`specs/ci-gates.v1.yaml`) let
+contributors run the exact checks their diff requires before pushing:
+
+- `make pre-pr` selects and runs the credential-free CI gates for your changed
+  paths (formatting, lint, build, targeted race lane, and mapped exactness
+  gates).
+- `make prove` runs Ifá's credential-free mirror: contract-layer tests,
+  hermetic structural mirrors for Docker-backed determinism matrices, coverage
+  reconcile, and the real Docker matrix when Docker is present and selected.
+
+CI remains authoritative and re-checks every gate, including Docker-backed
+matrices a laptop without Docker cannot run locally.
 
 ## Odù: one scenario, expectations derived
 
-An *Odù* is one conformance case: a set of `facts.Envelope` inputs, either
-loaded from a recorded v1 cassette or produced by a synthetic generator.
-Nothing about what an Odù is expected to prove is hand-written. Expectations
-are *derived*:
+An *Odù* is one conformance case: a set of `facts.Envelope` inputs loaded from
+a recorded v1 cassette or produced by a synthetic generator. Expectations are
+never hand-authored; the platform derives them from:
 
-- from the fact-kind registry (`specs/fact-kind-registry.v1.yaml`), which
-  fact kinds carry a payload schema and a query-truth binding;
-- from the B-12 golden snapshot, which required correlations carry an
-  evidence-kind filter narrow enough to be a distinct Ifá surface;
-- from the replay-coverage manifest, which read surfaces already have a
-  proof.
+- `specs/fact-kind-registry.v1.yaml` (fact kinds with payload schemas and
+  query-truth bindings),
+- the B-12 golden snapshot (required correlations narrow enough to form a
+  distinct Ifá surface), and
+- the replay-coverage manifest (read surfaces with an existing proof).
 
-A contributor never writes "this Odù should produce these three nodes." The
-platform computes what an Odù touches and checks whether that surface is
-covered, the same discipline the golden-corpus gate already applies to its
-own snapshot.
+The same fixture flows unchanged through all four Ifá layers.
 
-The same fixture flows through every layer below unchanged: the contract
-layer validates its payloads and graph evidence, the determinism layer
-replays it at different worker counts, the load layer amplifies it across
-synthetic scopes, and the fault layer injects failures into its own drive.
-One input, four kinds of pressure.
-
-## The four layers
+## The four Ifá layers
 
 ```mermaid
 flowchart TD
@@ -54,111 +86,72 @@ flowchart TD
     F --> G
 ```
 
-**Contract layer** validates an Odù against the payload schema, the round-trip
-of its typed struct, and the graph evidence the production correlation
-extractor actually discovers from its facts — never a hand-authored
-classifier. This is the accuracy axis: does this input produce the graph
-truth the registry and the snapshot say it should.
-
-**Determinism under load** replays the same Odù through the real reducer and
-graph pipeline at worker counts N ∈ {1, 2, 4}, each against a fresh Postgres
-and graph backend, and asserts the canonicalized graph is byte-identical
-across every N. A single scope gives the driver one work unit regardless of
-worker count, so this layer also drives a disjoint multi-scope synthetic
-cassette specifically to make the matrix worker-sensitive — proven by a
-build-tag-gated counter that is measured inert on the single-scope fixture and
-measured divergent on the multi-scope one. The failure path gets the same
-treatment: a schema-major-mutated Odù must dead-letter the identical durable
-set across every N.
-
-**Load and saturation** amplifies one Odù across a named scale-lab corpus slot
-— disjoint synthetic scopes generated so they can never collide on the same
-graph node — and asserts perfcontract thresholds for that slot's class. The
-saturation half deliberately drives more writes than the graph-write permit
-pool admits and asserts the failure *shape*: backpressure engages, work
-retries, nothing dead-letters spuriously, and the queue drains once pressure
-releases. This is the permanent regression proof for issue #3560, where an
-oversubscribed backend used to dead-letter perfectly recoverable work.
-
-**Fault injection** proves the platform's three recovery mechanisms —
-lease-expiry reclaim, retry with backoff, and idempotent replay — actually
-converge together, not just in isolation. 134 cells; the other 133
-are sharded across 15 CI jobs
-(the fault-free baseline repeated in every shard, so CI executes 148
-cell runs for the 134-cell matrix), each run against a live reducer
-with zero durable dead letters. Most inject
-a fault — killing a worker mid-claim, forcing a lease expiry, failing one graph
-write then succeeding, restarting the backend mid-drain, redelivering a
-completed unit, plus per-family variants of those — and must recover to the
-identical fault-free canonical graph. The rest are the fault-free baselines
-those cells compare against, and the delta-retract cell, which asserts an exact
-edge set instead because generation 2 deliberately changes the graph.
+- **Contract layer (accuracy)**: Validates an Odù against the payload schema,
+  typed struct round-trip, and graph evidence discovered by the production
+  correlation extractor.
+- **Determinism under load (concurrency)**: Replays the same Odù through the
+  real reducer and graph pipeline at worker counts N ∈ {1, 2, 4} against fresh
+  Postgres and graph backends, asserting byte-identical canonicalized graphs.
+  Also drives a disjoint multi-scope synthetic cassette (proven
+  worker-sensitive by a build-tag-gated counter) and a schema-major-mutated Odù
+  that must dead-letter the identical durable set across every N.
+- **Load and saturation (performance + concurrency)**: Amplifies one Odù across
+  disjoint synthetic scopes in a named scale-lab slot and asserts perfcontract
+  thresholds. The saturation half oversubscribes the graph-write permit pool
+  and asserts that backpressure engages, work retries without spurious dead
+  letters, and the queue drains once pressure releases.
+- **Fault injection (concurrency)**: Proves lease-expiry reclaim, retry with
+  backoff, and idempotent replay converge together. Across 134 cells; the other 133
+  are sharded across 15 CI jobs (the fault-free baseline repeated per shard, so
+  CI executes 148 cell runs for the 134-cell matrix), each live-reducer run
+  injects a fault — mid-claim worker kill, forced lease expiry, transient
+  graph-write failure, backend restart mid-drain, redelivery of a completed
+  unit, plus per-family variants — and must converge to the identical
+  fault-free canonical graph with zero durable dead letters (except the
+  delta-retract cell, which asserts an exact changed edge set).
 
 ## Odù and cassettes
 
-An Odù's facts are usually cassette-backed: a recorded or synthetically
-generated cassette loaded through the production `cassette.Source` seam,
-the same seam a live collector feeds. Ifá reuses this deliberately instead
-of inventing a second fixture format.
+Ifá reuses `cassette.Source` deliberately instead of inventing a second format:
 
-- The determinism driver replays a cassette source at worker counts
-  N ∈ {1, 2, 4} through the real reducer and graph pipeline — the cassette
-  itself never changes between cells, only the worker count does.
-- `ifa mutate-cassette` deterministically corrupts one or more facts of a
-  chosen kind (a missing required field, or an unsupported schema major) to
-  produce the failure-path matrix's input, always returning a clone and
-  never touching the source cassette.
-- The typed round-trip Odù (`odu:demo-org-roundtrip`) is seeded entirely from
-  a synthetic GCP cassette (`go/internal/synth/gcp`), not a hand-authored
-  fixture.
+- Determinism replays one unchanged cassette across N ∈ {1, 2, 4}.
+- `ifa mutate-cassette` deterministically clones and corrupts facts (missing
+  required field or unsupported schema major) for failure-path testing.
+- `odu:demo-org-roundtrip` is seeded from the synthetic GCP generator
+  (`go/internal/synth/gcp`).
 
-Cassette privacy follows a deliberate split, decided in the platform's design
-(`docs/internal/design/4389-ifa-conformance-platform.md`, "Public corpora
-without provider access"): a recorded cassette can carry real provider shapes
-that key-name-only redaction cannot fully sanitize, so recorded cassettes
-stay maintainer-private, used only for parity checks against real providers.
-The shareable, public path is synthetic generation — a seeded generator like
-`synth/gcp` that emits schema-valid payloads with nothing sensitive to redact
-in the first place, byte-identical for the same seed.
+**Cassette privacy**: Recorded cassettes stay maintainer-private for real
+provider parity checks because key-name redaction cannot sanitize every
+provider shape. Shareable public corpora use seeded synthetic generators
+(`synth/gcp`) that emit byte-identical schema-valid payloads with zero real
+data.
 
 ## Honesty about scale
 
-Only the smoke and small scale-lab slots are hermetic and run in every CI pass.
-Medium, large, and pathological slots are `operator_gated`: they need
-consistent hardware and a controlled environment, not a laptop, so they are
-not exercised by hermetic CI today. The mechanism that would run them exists;
-the calibrated thresholds for running them as a blocking gate do not yet.
-[Scale slots and the perf contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/scale-slots-and-perf-contract.md)
-says exactly which slots run where.
+Only the `smoke` and `small` scale-lab slots are hermetic and run on every CI
+pass. `medium`, `large`, and `pathological` slots are `operator_gated` — they
+require controlled hardware and calibrated thresholds rather than a shared CI
+runner. See
+[Scale slots and the perf contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/scale-slots-and-perf-contract.md).
 
 ## Why "Ifá"
 
-The name follows the repository's Yoruba naming convention: the product is
-named for Èṣù, the orisha of crossroads and messages. Ifá is the Yoruba
-divination system, recognized by UNESCO as Intangible Cultural Heritage. Its
-literary corpus, the *Odù*, has 256 parts, and each Odù holds many verses,
-called *ẹsẹ*. An Ifá priest, the *babaláwo*, reads them.
-([UNESCO: Ifa divination system](https://ich.unesco.org/en/RL/ifa-divination-system-00146).)
-"Ifá" is also a name of Ọ̀rúnmìlà, the deity of wisdom.
-
-The platform is named Ifá because it is the system that holds the cases. Each
-case is an Odù because, like an Odù holding many verses, one case bundles many
-expectations derived from its inputs. The name refers to the divination system,
-not to Ọ̀rúnmìlà, and no component is named after him.
+Following Eshu's Yoruba naming convention (Èṣù, the orisha of crossroads and
+messages), Ifá is the Yoruba divination system recognized by UNESCO as
+Intangible Cultural Heritage
+([UNESCO: Ifa divination system](https://ich.unesco.org/en/RL/ifa-divination-system-00146)).
+Its literary corpus has 256 *Odù*, each holding many verses (*ẹsẹ*). Ifá holds
+Eshu's conformance cases, and each *Odù* bundles many derived expectations
+from one input set.
 
 ## Where to go next
 
-- [How Eshu proves itself](how-eshu-proves-itself.md) — the umbrella story:
-  where Ifá fits next to the golden-corpus gate, perfcontract, and telemetry
-  coverage.
-- [CI gates reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/registry.md) — every registered gate,
-  generated from `specs/ci-gates.v1.yaml`.
-- [Ifá CLI reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/ifa-cli.md) — the seven `ifa` verbs, their
-  flags, and one real invocation each.
-- [Scale slots and the perf contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/scale-slots-and-perf-contract.md)
-  — the scale-lab taxonomy Ifá adopts and which slots are hermetic.
-- Maintainer conformance guides in the repository:
-  [`docs/internal/testing/run-the-proof-suite.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/run-the-proof-suite.md),
-  [`docs/internal/testing/add-an-odu.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/add-an-odu.md),
-  [`docs/internal/testing/debug-a-failing-gate.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/debug-a-failing-gate.md),
-  and [`docs/internal/testing/prove-a-change.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/prove-a-change.md).
+- [CI gates reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/registry.md) — generated from `specs/ci-gates.v1.yaml`.
+- [Ifá CLI reference](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/ifa-cli.md) — the seven `ifa` verbs and flags.
+- [Scale slots and the perf contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/scale-slots-and-perf-contract.md).
+- [Local testing reference](../reference/local-testing.md).
+- Maintainer guides:
+  [`run-the-proof-suite.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/run-the-proof-suite.md),
+  [`add-an-odu.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/add-an-odu.md),
+  [`debug-a-failing-gate.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/debug-a-failing-gate.md),
+  and [`prove-a-change.md`](https://github.com/eshu-hq/eshu/blob/main/docs/internal/testing/prove-a-change.md).

@@ -52,7 +52,7 @@ API, MCP, and console to read. Each entry carries:
 
 The top-level `authorization` block carries the built-in role catalog,
 data-class catalog, permission-family rules, bootstrap-owner posture, and custom
-policy posture. See [Authorization Catalog](authorization-catalog.md).
+policy posture. See [Authorization Catalog](#authorization-catalog).
 
 By default, `GET /api/v0/capabilities` and `get_capability_catalog` return the
 **compact** view: each entry omits `profiles` and `proof_signals`, and the
@@ -261,10 +261,61 @@ the waiver burn-down is still open (#11212), and graph/content reads are not
 recorded — so this catalog does not claim every capability is fully
 enforced (background measurements are tracked on #10880).
 
+## Authorization Catalog
+
+The authorization catalog is Eshu's v1 role, grant, and data-class inventory,
+source-controlled at `specs/authorization-catalog.v1.yaml` and embedded into
+`go/internal/capabilitycatalog/data/catalog.generated.json`. It defines `roles`,
+`data_classes` (closed sensitivity names), `permission_families` (capability-id
+prefixes mapped to action, data classes, scope levels, and default roles),
+`bootstrap_owner` (admin + sensitive-data grants, delegable after setup), and
+`custom_policy` (v1 extensible posture).
+
+### Built-In Roles
+
+| Role | Intended use |
+| --- | --- |
+| `tenant_admin` | Manages users, memberships, provider settings, roles, grants, tokens, and workspace settings. Does **not** include sensitive-data grants by default. |
+| `developer` | Reads granted repository, source, code graph, documentation, service context, Ask/search, and citation evidence. |
+| `operator` | Reads runtime status, freshness, collector posture, service context, and recovery diagnostics. |
+| `security_analyst` | Reads sensitive cloud/IaC, secrets/IAM, supply-chain, audit, and security evidence. |
+| `auditor` | Reads audit, export, governance, admission, work-item, and status evidence without write power. |
+| `sensitive_data_reader` | Delegated sensitive-data visibility without broad tenant administration. |
+| `owner` | Bootstrap-capable owner with admin plus sensitive-data grants (delegable or removable after setup). |
+
+Sensitive-data visibility is separate from tenant administration: granting
+`tenant_admin` never grants `sensitive_data_reader` or `owner`.
+
+### Permission Families
+
+| Family | Example mapped capabilities |
+| --- | --- |
+| `identity_admin` | Local/OIDC/SAML user, membership, provider, MFA, and workspace admin surfaces. |
+| `roles_grants` | Capability catalog and effective-permission/grant inspection. |
+| `tokens` | Personal-token and service-principal token lifecycle. |
+| `repository_content` | Code search, content, graph, code quality, call graph, evidence citation, and dependency reads. |
+| `service_runtime` | Service/workload context, deployment stories, incidents, runtime topology, Kubernetes, and observability coverage. |
+| `cloud_iac` | IaC quality, cloud inventory, drift, import, unmanaged resources, and replatforming. |
+| `secrets_iam` | Secrets/IAM trust-chain, privilege posture, access paths, and posture gaps. |
+| `supply_chain` | Package, SBOM, image, vulnerability, reachability, security-alert, and CI/CD correlations. |
+| `docs_semantic` | Documentation facts/findings and semantic evidence/status. |
+| `ask_search` | Ask Eshu, semantic search, citations, reasoning, and narration posture. |
+| `operations_status` | Freshness, governance, collector readiness, surface inventory, schema, metrics, and query workflow catalogs. |
+| `audit_export` | Admission decisions, work-item evidence, audit/export, and denied-decision inspection. |
+| `admin_recovery` | Component extension, recovery, backfill, replay, dead-letter, bootstrap, and break-glass administration. |
+
+Families with live capability prefixes must match at least one capability row;
+planned families may exist without live rows. Real-spec tests
+(`go test ./internal/capabilitycatalog ./cmd/capability-inventory -count=1`)
+fail if any capability lacks authorization metadata, references an unknown data
+class, drops bootstrap-owner grants, or grants `tenant_admin` sensitive-data
+visibility by default.
+
 ## Related
 
 - [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md)
-- [Authorization Catalog](authorization-catalog.md)
 - [MCP Tool Contract Matrix](mcp-tool-contract-matrix.md)
+- [Hosted Governance Posture](../operate/hosted-governance.md)
+- [First-Run Setup and SSO](../operate/first-run-setup-and-sso.md)
 - `specs/README.md`
 - `go/internal/capabilitycatalog/README.md`

@@ -15,7 +15,7 @@ require (
 //   require github.com/eshu-hq/eshu-sdk/collector v0.2.0
 //   require github.com/eshu-hq/eshu-sdk/factschema v0.1.0
 // where the factschema version is also the fixture-pack pin. See
-// README.md ("Pinning story") and docs/public/extend/sdk-compatibility.md
+// README.md ("Pinning story") and docs/public/extend/index.md
 // for the current GA versions.
 replace github.com/eshu-hq/eshu/sdk/go/collector => ../../../sdk/go/collector
 

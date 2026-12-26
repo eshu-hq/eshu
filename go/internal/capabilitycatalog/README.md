@@ -196,5 +196,5 @@ artifact fails CI.
 
 - [Capability Conformance Spec](../../../docs/internal/gates/capability-conformance-spec.md)
 - [Capability Catalog](../../../docs/public/reference/capability-catalog.md)
-- [Authorization Catalog](../../../docs/public/reference/authorization-catalog.md)
+- [Authorization Catalog](../../../docs/public/reference/capability-catalog.md#authorization-catalog)
 - `specs/README.md`

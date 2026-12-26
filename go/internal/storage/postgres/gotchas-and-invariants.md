@@ -490,5 +490,5 @@ shared head, unless you mean to re-derive that pin.
 
 Observability Evidence: `eshu_dp_owned_target_slot_selection_total` and
 `eshu_dp_owned_target_oldest_slot_age_seconds` (see
-`docs/public/reference/telemetry/owned-target-slot-progress.md`).
+`docs/public/reference/telemetry/metrics-ingestion-collectors.md`).
 - Collector evidence summary: `rebuildCollectorEvidenceSummarySQL` uses `IS DISTINCT FROM` write-on-change plus 1-row `collector_evidence_summary_materialization` (519, `fillfactor=50`, O(1) short-circuited `COALESCE` watermark), `collector_evidence_summary` `fillfactor=70` (520), dropped redundant `collector_evidence_summary_scope_gen_idx` (521), and `collectorFactEvidenceQuery` fences `active_scope_keys` via `COALESCE(... IN ..., FALSE)` hashed SubPlan. `refreshChangedCollectorEvidenceSummarySQL` (#12925) reuses `collectorEvidenceRecomputeCTEs` for `dirty_scopes` only; its delete-not-in-`computed` must stay limited to dirty scopes (a fleet-wide one deletes every quiet scope's rows), and only the full resweep writes `collector_evidence_summary_full_materialization` (523).

@@ -10,7 +10,7 @@ removing or renaming a field, narrowing a field's type, or changing a stable
 key's derivation is a major bump with a decode shim in the same change; an
 additive optional field is a minor bump; docs-only is a patch. The **module**
 version tracks the highest bump any fact kind needed in that release. See
-[SDK Compatibility](../../../docs/public/extend/sdk-compatibility.md) for how
+[SDK Compatibility](../../../docs/public/extend/index.md#sdk-compatibility-and-versioning) for how
 this module version lines up with core Eshu releases and fixture-pack pins.
 
 Tags for this module use the Go subdirectory-module format:
@@ -333,7 +333,7 @@ Release-prepared in the `drive/8878-scanner-port` lane (Refs #9385); the
 `sdk/go/factschema/v0.3.0` tag is NOT cut here — a maintainer cuts it per
 [`RELEASING.md`](../../../RELEASING.md) after merge. This is also the
 fixture-pack version — no separate fixture-pack tag exists. See
-[SDK Compatibility](../../../docs/public/extend/sdk-compatibility.md) for the
+[SDK Compatibility](../../../docs/public/extend/index.md#sdk-compatibility-and-versioning) for the
 version row for this release.
 
 ### Added
@@ -367,7 +367,7 @@ Additive post-`v0.1.0` changes only — 46 new schemas, zero breaking schema
 diffs against tag `sdk/go/factschema/v0.1.0`
 (`bash scripts/verify-factschema-diff.sh -base-ref sdk/go/factschema/v0.1.0`
 exits 0), so this stays a minor bump per the policy above. See
-[SDK Compatibility](../../../docs/public/extend/sdk-compatibility.md) for the
+[SDK Compatibility](../../../docs/public/extend/index.md#sdk-compatibility-and-versioning) for the
 version row for this release.
 
 ### Added

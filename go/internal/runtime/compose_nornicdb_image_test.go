@@ -178,7 +178,7 @@ func TestNornicDBGraphOnlySearchStartupDocsTrackSupportedKnobs(t *testing.T) {
 func TestNornicDBEnvironmentDocsTrackGraphOnlySearchControls(t *testing.T) {
 	t.Parallel()
 
-	docs := readRepositoryFile(t, "../../..", "docs/public/reference/environment-ingestion-queues.md")
+	docs := readRepositoryFile(t, "../../..", "docs/public/reference/environment-variables.md")
 	for _, want := range []string{
 		"| `NORNICDB_PERSIST_SEARCH_INDEXES` | `false` in Eshu Compose and Helm |",
 		"| `NORNICDB_SEARCH_BM25_ENABLED` | `false` in Eshu Compose and Helm |",

@@ -151,6 +151,6 @@ git diff --check
 ## Related docs
 
 - [Semantic Hybrid Search Admission](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/semantic-hybrid-search-admission.md)
-- [Semantic Search Route](http-api/semantic-search.md)
+- [Semantic Search Route](http-api/ask.md#semantic-search-route)
 - [Search Retrieval Contract](search-retrieval-contract.md)
 - (#2678)

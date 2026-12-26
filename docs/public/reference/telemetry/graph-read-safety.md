@@ -1,484 +1,105 @@
-# Graph-read safety
+# Graph-Read Safety, Snapshots, Census, Divergence, And Wait Gates
 
-Eshu applies one 10-second budget to each logical NornicDB or Neo4j read made
-through `Neo4jReader`. An earlier caller deadline wins. The reader passes the
-remaining budget to the backend transaction, so collection and backend work
-share the same clock. A typed retryable connectivity failure may open one fresh
-session, but both attempts remain inside the original budget.
+This page covers bounded graph reads, the infra aggregate read model, background graph-gauge snapshots, Neo4j id-anchor census, code-divergence signals, advisory-group projection, security-alert reconciliation impact waits, and supply-chain impact attachment waits.
 
-After execution, Eshu closes the driver session with a separate one-second
-cleanup context. This lets the driver return connections to its pool even when
-the read budget expired. A cleanup failure emits a sanitized
-`query.graph_read.session_close_failed` warning; it does not expose driver
-text, query text, or backend addresses.
+## Bounded Graph-Read Safety And Caller Responses
 
-The policy also covers graph reads performed during API and MCP startup,
-including the cloud-resource owner-ledger backfill. Each backfill page uses the
-same bounded reader rather than a raw driver session.
+Eshu applies one 10-second budget to every logical Neo4j/NornicDB read through `Neo4jReader` (earlier caller deadline wins; one retryable connectivity retry stays inside the original budget; startup/backfill reads use the same bounded reader; route outer budgets such as 30s read-only Cypher still bound non-graph work). Driver sessions close under a separate 1-second cleanup context, logging sanitized WARN `query.graph_read.session_close_failed` (`pipeline_phase="query"`, `failure_class="session_close_error"`) on failure.
 
-Route budgets still bound non-graph work. For example, the read-only Cypher
-route has a 30-second outer budget, while its graph execution is limited by the
-tighter 10-second reader budget. The reader deadline is a safety net; it does
-not replace query-shape fixes.
-
-## Caller responses
-
-Every graph-backed HTTP route maps these sentinels onto the same stable status
-and error envelope, so a bounded-availability failure is never reported as a
-generic HTTP 500 — or, for a route whose graph read happens during repository
-selector resolution, a misleading HTTP 400. This spans the read-only Cypher API
-and its `execute_cypher_query` MCP tool, repository inventory/context/story, the
-code search, relationships, call-graph, dead-code, flow, and quality routes,
-entity and service resolution, the impact and change-surface family,
-infrastructure and image reads, package-registry and service-catalog
-correlations, the supply-chain evidence and security-alert-reconciliation
-routes, the secrets-IAM grant-posture summary, and the service-story seam.
-Their MCP tools therefore surface `backend_timeout` / `backend_unavailable`
-rather than a generic transport failure:
+Every route in `boundedGraphReadRoutes` (enforced against OpenAPI by `TestOpenAPIDocumentsBoundedGraphReadFailuresOnEveryGuardedRoute` in `eshu-api`, including `POST /api/v0/code/visualize` and `POST /api/v0/code/language-query` under capability `symbol_graph.language_entities`, plus read-only Cypher / `execute_cypher_query`, repository context/story, code/impact/infra/supply-chain/secrets-IAM routes) maps bounded failures onto stable envelopes without exposing Bolt addresses, Cypher text, or raw driver errors:
 
 | Condition | HTTP status | Error code | Message |
 | --- | --- | --- | --- |
 | Reader budget expired | `504` | `backend_timeout` | `graph query exceeded its deadline` |
 | Graph unavailable | `503` | `backend_unavailable` | `graph temporarily unavailable; retry after graph health is restored` |
+| Postgres reader stale or dial/pool/identity timeout inside replay window | `503` | `backend_unavailable` | `database read temporarily unavailable; retry shortly` (non-timeout errors stay `500`; client disconnect answers `499`; see [HTTP API](../http-api.md#postgresql-reader-fence-failures) and [Traces](traces.md#failed-and-canceled-query-reads)) |
 
-Responses do not expose Bolt addresses, Cypher text, or raw driver errors.
+`Retry-After` is set only on transient verdicts (graph/reader `503`, checkpoint `503`, and auth identity-store `503` including `topology`), never on unconfigured-backend `503`s. Repository context and story map `503`/`504` for base lookup (`repositoryBaseCypher`) and headline counts/narrative/deployment pointers, bounding story narrative rows at 500 (`repositoryStoryStringRowLimit` -> `story_rows_truncated`, `answer_metadata.truncated=true`). Auxiliary panels (`infrastructure` bounded at 5,000 entities via `repositoryInfrastructureEntityLimit` -> `infrastructure_truncated`; plus `entry_points`, `languages`, `relationships`/`dependencies`, `relationship_overview`, `source_tool_breakdown`, `consumers`, `api_surface` with `detail_truncated`, and `queryRepoDeployableUnitRelationshipOverview`) degrade to `200` with `<read>_read_degraded` in `partial_reasons`/`limitations` and `failure_class` on `repository_query.stage_completed` / `service_query.stage_completed` (`artifacts.LoadDeploymentArtifactOverview` still discards errors silently). Unclassified backend errors return `ErrGraphQueryFailed` (`graph query failed`) while placing redacted driver detail on `neo4j.query` and `query.graph_read.error` (`ERROR`, or `WARN` for `Neo.ClientError.Statement.*`; fields `graph_read.error`, `graph_read.statement_fingerprint`, `graph_read.statement_head`, `graph_query_name`).
 
-The same helper also maps a PostgreSQL reader that was stale, or whose
-connection acquisition (pool wait or dial) or identity check timed out inside
-the replay window, onto `503` `backend_unavailable` with the fixed message
-`database read temporarily unavailable; retry shortly`. A reader failure that is
-not a timeout (authentication or TLS failure, connection refused, permission
-denied, a wrong topology, a missing checkpoint) stays a `500`. A client
-disconnect is not a `503` either; the server-failure helper answers it `499`, as
-[Failed and canceled query reads](traces.md#failed-and-canceled-query-reads)
-describes (#7674). See
-[HTTP API](../http-api.md#postgresql-reader-fence-failures).
+### Operator Signals, Redaction, And Shared Loops
 
-`Retry-After` is set only on the transient verdicts the shared mapping produces:
-the graph-unavailable `503` above and the reader `503`. It is not set by the
-generic envelope writer, so a permanent `503` `backend_unavailable` (for example
-a route that needs a graph backend the deployment did not configure) carries no
-retry hint. The checkpoint middleware's `503` carries it too, and so does the auth
-middleware's identity-store `503` (#7586), including its `topology` class, where a
-retry will not help until the process restarts.
+- **Metric & spans:** `eshu_dp_neo4j_query_duration_seconds{operation="read"}` uses closed `outcome` (`success`, `slow`, `recovered`, `deadline`, `unavailable`, `caller_deadline`, `canceled`, `error`). `neo4j.query` carries `outcome`, `eshu.graph_read.attempts`, `eshu.graph_read.configured_deadline_ms`, `eshu.graph_read.query_name` (`querycontract.WithGraphQueryName`, default `unnamed`), and `eshu.graph_read.statement_fingerprint` (first 12 hex chars of sha256 of the redacted shape). Slow/deadline/unavailable reads emit `query.graph_read.warning` (`pipeline_phase="query"`, `failure_class`, `duration_seconds`, `graph_query_name`, `graph_read.statement_fingerprint`, `graph_read.statement_head` capped at 300 chars + `...[truncated]`).
+- **Slow threshold:** Defaults to `1s`, configured via `ESHU_GRAPH_READ_SLOW_THRESHOLD` (invalid/non-positive logs `query.graph_read.invalid_slow_threshold` and falls back to `1s`).
+- **Statement redaction (`go/internal/query/graph/statement`):** Replaces numeric literals (int, float, exponent, hex `0x..`, octal `0o..`, `_` separators, touching `-`, variable-length `*1..5` bounds) and single/double-quoted strings with `<REDACTED>`, strips `//` and `/* */` comments, collapses Unicode/ASCII whitespace, keeps keywords/labels/identifiers/`$parameters`, and fails closed on unterminated tokens. (Legacy NornicDB slow-query logs at `NORNICDB_SLOW_QUERY_THRESHOLD` / `NORNICDB_PPROF_ENABLED` on `NORNICDB_PPROF_LISTEN` omit single-quote redaction and per-database Bolt slow logs; collapse whitespace and redact single quotes to match `graph_read.statement_head`, or capture `/debug/pprof/profile`.)
+- **Shared bounded-read loops:** Multi-label fallback loops (`POST /api/v0/infra/relationships`, NornicDB `GET /api/v0/entities/{entity_id}/context`) derive one shared 10s deadline via `querycontract.WithBoundedGraphReadDeadline(For)` (`context.WithTimeoutCause` distinguishes policy `deadline` from outer `caller_deadline`). Entity-context repo hydration gets its own separate bounded read. Spans record `eshu.entity_anchor_labels_tried`, `eshu.infra_scope_dialect` (`unscoped`, `shape_a`, `neo4j_list_exists`), `eshu.entity_anchor_probes`, and `eshu.entity_anchor_scoped_reads`; entity context logs `labels_tried`/`labels_total` (`1` on Neo4j indexed anchor) on handler-level errors.
 
-`POST /api/v0/code/visualize` was a known gap, tracked separately: it followed
-the contract at runtime but had no OpenAPI path entry at all — a gap that
-predated this contract, so it could not advertise `503`/`504` until that entry
-existed. #5762 gave it a complete `openapi/paths/code/graph.go` entry (request
-schema, response schema, and the `503`/`504` bounded-read responses) and
-removed it from `.github/openapi-known-drift.txt`; it now maps like every
-other guarded route and is proven by
-`TestOpenAPIDocumentsBoundedGraphReadFailuresOnEveryGuardedRoute` (now owned
-by the standalone `eshu-api` repository). The gap was not a scanner blind spot
-in the former OpenAPI verifier — the route's
-`mux.HandleFunc("POST /api/v0/code/visualize", ...)` registration (`code.go`)
-is a direct string literal, the same shape the verifier resolves for every
-other route — it was a stale, TODO-tagged entry in the known-drift suppression
-list that the verifier subtracts before comparing, present since #3781.
+## Infra Resource Aggregate Read Model
 
-That suppression list, `.github/openapi-known-drift.txt`, used to accept two
-different claims on equal footing: "this route is intentionally not part of
-the OpenAPI surface" (permanent) and "this route's fragment predates the
-verifier" (a deferred TODO wearing a permanent-exclusion entry). #5762 closed
-the marker-based shape of the second category and added a best-effort check
-against a fixed list of prose deferral phrases in the OpenAPI drift verifier
-(now owned by `eshu-api`), failing before it evaluates any route drift if a
-known-drift comment line contains a TODO/TO-DO/FIXME/XXX/HACK/TBD/WIP-style
-deferral marker (including
-plural forms), one of a fixed set of prose deferral phrases such as
-"not written", "written yet", "pending", "predates", or "later", if a route
-entry has no preceding, substantive justification comment of its own, or if a
-justification repeats the immediately preceding justification (whitespace and
-a leading `#` normalized away first) — see the "Known-drift exclusions"
-section of
-[3738-openapi-discipline](https://github.com/eshu-hq/eshu/blob/main/docs/internal/design/3738-openapi-discipline.md)
-for the exact rules. The marker check is a closed, conventional token set and
-is exhaustive for those tokens. The prose check is not exhaustive: it is a
-best-effort convenience kept against a fixed phrase list, never a guarantee
-that every English deferral is caught — successive reviews of this file kept
-finding more surviving prose shapes ("Deferred:", "Revisit once…", "Backlog
-item…", and others), and that pattern is expected to continue for any phrase
-not already on the list. Neither check, nor the justification-comment
-requirement, can catch a plausible-sounding but false justification someone
-writes instead.
+`GET /api/v0/infra/resources/count` and `/inventory` read content-derived infra nodes from Postgres `infra_resource_entities` (migration 109) when no rolling-upgrade fence mark is open (CloudResource, TerraformStateResource, TerraformModule, TerraformOutput, `category=cloud`, and scoped-token reads stay on `graph`):
 
-`POST /api/v0/code/language-query` was the other gap. It now maps like every
-other guarded route, reporting `symbol_graph.language_entities` — a
-route-level capability minted for this route (#5761), not a reused id. The
-route's own MCP tool, `execute_language_query`, is already bound to five
-`symbol_graph.*` facets (`decorators`, `argument_names`, `class_methods`,
-`imports`, `inheritance`) in `specs/capability-matrix.v1.yaml`, but each of
-those names one specific semantic facet, not "look up entities of kind K in
-language L" — what this route actually does across its graph-backed,
-graph-first-content, and content-only entity-type families. Reusing
-`code_search.symbol_lookup` (a different route's capability, owned by
-`POST /api/v0/code/symbols/search`) was considered and rejected: sharing one id
-across two unrelated routes with different failure semantics would make an
-operator's capability-keyed triage ambiguous about which route actually
-failed.
+| Metric | Labels | Meaning |
+| --- | --- | --- |
+| `eshu_dp_infra_inventory_reads_total` | `route` (`count`, `inventory`), `source` (`read_model`, `graph`) | Serving store per read. High unscoped `graph` outside `category=cloud` means migration 109 is missing or `dirty_repos > 0` (check `/admin/status` `infra_inventory`). |
+| `eshu_dp_infra_inventory_derives_total` | `outcome` (`ok`, `skipped_not_installed`, `ok_unfenced_session`, `error`) | Content-writer derives (`derive_infra_inventory` stage log). `ok_unfenced_session` logs `infra_inventory.derive.unfenced_session` / startup `postgres.session_unfenced` when a pooler strips `eshu.infra_inventory_writer`. |
+| `eshu_dp_infra_inventory_reconcile_total`, `eshu_dp_infra_inventory_reconcile_duration_seconds` | `outcome` (`match`, `suspect`, `repaired`, `fenced`, `error`) | Reducer reconcile (`reducer.infra_inventory_reconcile`, interval `ESHU_INFRA_INVENTORY_RECONCILE_INTERVAL`, enabled via `ESHU_INFRA_INVENTORY_RECONCILE_ENABLED`). `repaired` logs `infra_inventory.reconcile.drift`; `fenced` logs `infra_inventory.reconcile.fenced` (`eshu.infra_inventory.repos_fenced`). |
+| `eshu_dp_infra_inventory_dirty_repos`, `eshu_dp_infra_inventory_dirty_oldest_age_seconds` | none | Open rolling-upgrade fence marks and oldest mark age. |
 
-Repository context and story map these sentinels for their base repository
-lookup (`repositoryBaseCypher`, a `RunSingle`) and, as of #5764, for their
-primary scalar/narrative auxiliary reads too: the summary counts
-(`file_count`/`workload_count`/`platform_count`/`dependency_count`), the
-story's workload/platform/language narrative rows, and the deployment
-evidence pointers. Before #5764 those auxiliary reads silently folded a
-bounded graph-read error into the same "no rows" fallback path as a genuine
-empty result, so a deadlined or unavailable graph answered a fabricated zero
-count or empty narrative instead of `503`/`504` — indistinguishable from a
-real answer to the caller.
+## Graph Gauge Snapshots
 
-The story's workload/platform/language narrative rows are also bounded (500
-rows, `repositoryStoryStringRowLimit`) so a single narrow read cannot run
-unbounded. A healthy read that lands past that bound is capped in Go rather
-than fabricating an exact-looking count: `workload_count` and `platform_count`
-are `len()` of these bounded lists, not separate `count()` queries, so a
-capped list silently presented as exact would be the same fabricated-value
-defect this issue exists to remove. The cap is disclosed with the
-`story_rows_truncated` reason in `limitations` /
-`answer_metadata.partial_reasons`, and `answer_metadata.truncated` reports
-`true` for that response.
+`eshu_dp_edges_by_source_tool`, `eshu_dp_files_by_language`, and `eshu_dp_graph_orphan_nodes` serve from background snapshots so slow graph reads never stall `/metrics` scrapes. Each gauge refreshes sequentially under `ESHU_GRAPH_GAUGE_REFRESH_TIMEOUT` (default `30s`) every `ESHU_GRAPH_GAUGE_REFRESH_INTERVAL` (default `5m`). A gauge emits nothing until its first success and expires its cached snapshot after `max(3 * interval, interval + timeout)` so downstream alerts (`EshuGraphOrphanNodesHigh`) never freeze on stale data, while `eshu_dp_gauge_snapshot_age_seconds` keeps reporting.
 
-Not every auxiliary read on these two routes maps the sentinels, however:
-`infrastructure` is a genuine auxiliary panel layered on top of those headline
-facts. A graph-read failure there degrades to an empty result with the
-response still answering `200` rather than failing the whole context/story
-read; the degradation surfaces in `partial_reasons` (context) or `limitations`
-/ `answer_metadata.partial_reasons` (story) plus a `failure_class` on the
-`repository_query.stage_completed` / `service_query.stage_completed` log for
-the failing stage. That same infrastructure read is bounded too (5000
-infrastructure-typed entities, `repositoryInfrastructureEntityLimit` --
-Kubernetes, Terraform, Terragrunt, ArgoCD, Helm, Kustomize, Crossplane, and
-CloudFormation entity types; both the content-path and graph-path reads
-filter to that type set before applying the bound, so the count is never the
-repository's total entity count of any type): a HEALTHY read that lands
-past the bound is disclosed with the distinct `infrastructure_truncated`
-reason (never both reasons for the same read — a failed read has no rows to
-bound, and a bounded read did not fail), and the stage log carries an
-unconditional `truncated` boolean attribute alongside the conditional
-`failure_class` attribute. On the story route, `infrastructure_truncated`
-also sets the response's top-level `truncated` field (and therefore
-`answer_metadata.truncated`), OR'd together with the row-narrative bound
-above (P3 review follow-up to #5764): either bound landing past its limit is
-disclosed the same way. Since #6810, `entry_points`, `languages` (context
-only; the story's languages are part of the propagating narrative rows above),
-`relationships`/`dependencies`, `relationship_overview`,
-`source_tool_breakdown`, `consumers`, `api_surface` (`queryRepoAPISurface`) and
-the deployable-unit relationship supplement
-(`queryRepoDeployableUnitRelationshipOverview`) disclose a failed read the same
-way: the response carries `<read>_read_degraded` in `partial_reasons` (story:
-`limitations`) and the stage log carries `failure_class=<that reason>`. None
-of them adds a `_truncated` reason to `partial_reasons`; only `api_surface` is
-bounded, and it discloses its bound as `detail_truncated` on its own panel. The
-deployment/infrastructure overview builder
-(`artifacts.LoadDeploymentArtifactOverview`, whose error both routes discard)
-is neither bounded nor disclosed, and neither route's full call graph
-has an exhaustive audit yet: a graph-read failure there still folds into the
-"no rows" path with no `failure_class` signal.
+| Metric | Type | Labels | Use |
+| --- | --- | --- | --- |
+| `eshu_dp_gauge_snapshot_refreshes_total` | counter | `gauge` (`edges_by_source_tool`, `files_by_language`, `graph_orphan_nodes`, plus `reducer_*`/`ingester_*` Postgres families), `outcome` (`success`, `error`, `timeout`) | Refresh outcomes; failed refreshes log WARN (`failure_class=gauge_snapshot_refresh_error` / `gauge_snapshot_refresh_timeout`). |
+| `eshu_dp_gauge_snapshot_refresh_duration_seconds` | histogram | `gauge`, `outcome` | Refresh wall time. |
+| `eshu_dp_gauge_snapshot_age_seconds` | observable gauge | `gauge` | Current snapshot age (absent until first success). |
 
-Every route in `boundedGraphReadRoutes` follows the table above and advertises
-both statuses in the OpenAPI spec. That list is the enforced set — read it as
-"these routes are proven to map", not as a proof that no other graph-backed
-route exists.
+Alerts `EshuGraphGaugeSnapshotStale` and `EshuIngesterGaugeSnapshotStale` (`$ESHU_DEPLOY_CHECKOUT/observability/alerts.yaml`, `graph-orphan-prometheus-rule.yaml`) fire after 15m stale for 5m or 30m of failed refreshes with zero successes (update thresholds if changing `ESHU_GRAPH_GAUGE_REFRESH_INTERVAL` or `ESHU_POSTGRES_GAUGE_REFRESH_INTERVAL`).
 
-`TestOpenAPIDocumentsBoundedGraphReadFailuresOnEveryGuardedRoute` keeps the spec
-from drifting away from that set, but note what it can and cannot do: it asserts
-that every route **on its list** documents `503` and `504`. It cannot detect a
-graph-backed route that was never added to the list, nor a handler whose
-guard covers only some of its branches. Adding a graph-backed route therefore
-means adding it to `boundedGraphReadRoutes` as well — derive that list from the
-call graph rather than by inspection, since a guard often sits in a helper
-several frames below the registered handler.
+## Id-Anchor Census
 
-Routes that reach Postgres or the content store rather than the graph are
-unaffected, unless their failure carries a graph-read sentinel, as with the
-graph-first fallback paths above — a route whose content-only entity-type
-families never touch the graph keeps those branches' existing status, but a
-branch that reaches the graph first and falls back to content on a bounded
-graph-read sentinel still reports `503`/`504` for that sentinel.
+On Neo4j, `GET /api/v0/entities/{entity_id}/context` and MCP `get_entity_context` use only the schema-closed labeled anchor (no unlabeled fallback). The reducer runs one read-only `AllNodesScan` at startup and every `ESHU_ID_ANCHOR_CENSUS_POLL_INTERVAL` (default `1h`) under `ESHU_ID_ANCHOR_CENSUS_TIMEOUT` (default `2m`; disable with `ESHU_ID_ANCHOR_CENSUS_ENABLED=false`). Healthy reading: `eshu_dp_graph_id_anchor_unreachable_nodes == 0 and eshu_dp_graph_id_anchor_id_bearing_nodes > 0`.
 
-## Operator signals
+| Metric | Type | Use |
+| --- | --- | --- |
+| `eshu_dp_graph_id_anchor_unreachable_nodes`, `eshu_dp_graph_id_anchor_id_bearing_nodes` | gauge | Unreachable id-bearing nodes (invariant `0`) and total id-bearing nodes from last successful pass (failed pass retains last good value). |
+| `eshu_dp_graph_id_anchor_census_last_success_unixtime`, `eshu_dp_graph_id_anchor_census_passes_total`, `eshu_dp_graph_id_anchor_census_duration_seconds` | gauge / counter / histogram | Last success unix time, pass counts, and wall time by `outcome` (`ok`, `failed`; logs `id anchor census` WARN when nonzero, ERROR `id anchor census pass failed` with `failure_class=id_anchor_census_error`). |
 
-Use `eshu_dp_neo4j_query_duration_seconds{operation="read"}` with its closed
-`outcome` label: `success`, `slow`, `recovered`, `deadline`, `unavailable`,
-`caller_deadline`, `canceled`, or `error`. `deadline` means the graph policy or
-backend transaction deadline expired while the caller was still live. This
-includes a *shared* per-label-loop budget (see "Shared bounded-read loops"
-below), which IS the graph-read policy's own deadline even though the code
-that created it lives in a handler, not `Neo4jReader` itself.
-`caller_deadline` means an enclosing deadline that is NOT the graph-read
-policy's own budget expired first (e.g. an MCP dispatch timeout, or any other
-caller-imposed `context.WithTimeout`). This includes a caller deadline set
-*outside* a shared `querycontract.WithBoundedGraphReadDeadline(For)` budget
-that happens to be shorter than it and so fires first -- only a deadline the
-policy itself created counts as `deadline`; a shorter enclosing deadline is
-not counted as a graph-policy deadline even though it expires the same
-wrapped context.
+Alerts (`observability/alerts.yaml`, `id-anchor-census-prometheus-rule.yaml`): `EshuGraphIDAnchorUnreachableNodes` (`max(unreachable) > 0 and max(id_bearing) > 0` for `2h`) and `EshuGraphIDAnchorCensusStale` (`time() - max(last_success) > 10800` or failed passes with zero `ok` in 3h, for `15m`). On nonzero unreachable nodes: check WARN `id anchor census`, run `ResidualByLabelsCypher` (`go/internal/graph/anchor`), locate the writer (via `go/cmd/golden-corpus-gate -phase=writer-coverage`), and enforce `id == uid` or add a uniqueness constraint (`go/internal/query/entity/README.md`).
 
-The `neo4j.query` span records the same outcome plus
-`eshu.graph_read.attempts`, `eshu.graph_read.configured_deadline_ms`,
-`eshu.graph_read.query_name`, and
-`eshu.graph_read.statement_fingerprint` -- the first 12 hex characters of the
-sha256 of the statement's redacted shape (see below), computed on every bounded
-read regardless of outcome (issue #7035). Statements that differ only in
-literal values share one fingerprint. Bound parameters never enter the
-fingerprint or any other graph-read signal, and inline literals are redacted
-before they are hashed or logged. Slow, deadline, and unavailable reads also
-emit `query.graph_read.warning` with `pipeline_phase="query"`, a bounded
-`failure_class`, `duration_seconds`, `graph_query_name`, and two fields that
-name the exact statement shape: `graph_read.statement_fingerprint` (the same
-value as the span attribute) and `graph_read.statement_head` (the same redacted
-shape, truncated to 300 characters with an `...[truncated]` marker when it
-exceeds that bound).
+## Code Divergence
 
-`eshu.graph_read.query_name` (and the `graph_query_name` log field) is a
-bounded, low-cardinality caller-supplied name for the route/handler that issued
-the read (e.g. `code_quality.complexity`, `code_quality.refactoring`,
-`entity.context`, `platform_impact.deployment_chain`,
-`platform_impact.change_surface.outgoing`), set via
-`querycontract.WithGraphQueryName` and defaulting to `unnamed` when a caller
-sets none, so the attribute is never silently absent. It makes a bounded-read
-timeout or slow read attributable to a specific route without reading Cypher
-text (issue #7006's telemetry gap).
+- **Fingerprint stage (`go/internal/parser/fingerprint`):** `eshu_dp_code_fingerprint_entities_total` (`language`, `outcome`: `fingerprinted`|`skipped`, `reason`: `below_floor`|`has_error`|`no_body`; absent keys mean "not fingerprinted", never "unique") and `eshu_dp_code_fingerprint_duration_seconds` (`language`). A `has_error` or p99 duration spike is a parser regression; `below_floor` is corpus shape.
+- **Drifted-pair reducer (`go/internal/reducer/codedivergence`, `pack="code_drifted"`):** publishes `reducer_code_drifted_finding` facts, emitting `eshu_dp_correlation_rule_matches_total` (`admit_drifted`, `similarity_below_threshold`, `candidate_budget_exhausted`) and `eshu_dp_correlation_drift_detected_total` (`rule="admit_drifted"`, `drift_kind="drifted"`). Matches without detects means verification threshold rejected candidates; neither means candidate pipeline stalled (check `no_shingles` / `equality_duplicate`).
 
-The redacted shape is what makes the head safe for ad-hoc Cypher. Bound
-`$parameters` are never part of the statement text, but the read-only Cypher
-route (`POST /api/v0/code/cypher` and its `execute_cypher_query` MCP tool, plus
-`POST /api/v0/code/visualize`) runs a caller's query with every value written
-inline, so the reader redacts the
-statement itself before it reaches a hash, span, or log
-(`go/internal/query/graph/statement`):
+## Advisory Group Projection
 
-- Replaced with `<REDACTED>`: integers, floats (including exponent, `f`/`d`
-  suffix, hex `0x..` and octal `0o..` forms, Neo4j 5 digit separators such as
-  `4111_1111`, and a minus sign that touches the digits), single-quoted
-  strings, and double-quoted strings, including the bounds of a variable-length
-  range such as `*1..5`. Every character that trails a number's digits belongs
-  to the number, as in Neo4j's lexer. Backslash escapes and doubled quotes stay
-  inside their string.
-- Kept verbatim: keywords, `true`, `false` and `null`, identifiers (digits
-  inside an identifier such as `n1` are not literals), labels, relationship
-  types, property keys, `$parameters`, and backtick-quoted identifiers.
-- Dropped: `//` and `/* */` comments, because free text in a comment can carry
-  the same values a literal would. Whitespace runs collapse to one space, where
-  whitespace is ASCII space, tab, newline and the other ASCII separators plus
-  every Unicode space character (no-break space, ideographic space, and the
-  rest of Neo4j 5's lexer whitespace set), so a pasted `= 1234` cannot turn its
-  digits into a kept identifier.
-- Fail closed: an unterminated string, block comment, or backtick identifier
-  redacts to the end of the statement.
+`advisory_group_projection` projects qualifying canonical winners into thin `AdvisoryGroup` anchor nodes and existence-only `Repository -> AFFECTED_BY -> AdvisoryGroup` edges (empty winner sets delete the anchor). Before reconciling, the handler waits for the winners watermark to pass the intent's repair-cycle bound under non-counting `advisory_group_winners_watermark_not_ready`, escalating after 30m post-claim deferral to counting `advisory_group_winners_watermark_stale` (10m backstop, woken in-tx by resweep commit). During a bounded full sweep (`supply_chain_impact_winners_full_sweep`), staleness anchors on `max(deferralStart, sweep.updated_at)` (or `last_full_completed_at` post-sweep). No label carries a group, CVE, advisory, repo, or package ID.
 
-The slow threshold defaults to 1 second (it was 2 seconds before #7035, so
-expect more `slow` warnings after upgrading) and is configurable through `ESHU_GRAPH_READ_SLOW_THRESHOLD` (a Go duration
-string, for example `750ms`). An unset value keeps the default; an invalid or
-non-positive value logs `query.graph_read.invalid_slow_threshold` once at
-startup and falls back to the default rather than silently disabling the
-warning.
+| Metric | Labels | Meaning |
+| --- | --- | --- |
+| `eshu_dp_advisory_group_projection_groups_total` | `domain`, `outcome` | `projected`, `deleted`, `edgeless_with_winners` (anchor deleted), `failed`. |
+| `eshu_dp_advisory_group_projection_edges_upserted_total`, `eshu_dp_advisory_group_projection_edges_retracted_total`, `eshu_dp_advisory_group_projection_nodes_deleted_total` | `domain` | `AFFECTED_BY` edges created/retracted and `AdvisoryGroup` nodes deleted. |
+| `eshu_dp_advisory_group_projection_member_union_oversized_total`, `eshu_dp_advisory_group_projection_enqueue_failures_total` | `domain` | Member unions >32 IDs (still projected) and post-commit enqueue failures from `supply_chain_impact`. |
+| `eshu_dp_advisory_group_projection_reconcile_duration_seconds`, `eshu_dp_advisory_group_projection_lag_seconds` | `domain` | Per-group reconcile wall time and enqueue-to-completion lag. |
+| `eshu_dp_advisory_group_projection_first_claim_lag_seconds`, `eshu_dp_advisory_group_projection_post_claim_deferral_seconds`, `eshu_dp_advisory_group_projection_watermark_age_seconds`, `eshu_dp_advisory_group_projection_watermark_gap_seconds` | `domain` | Pre-claim lag (`ClaimedAt` = `last_attempt_at`), post-claim deferral time, watermark age, and bound-minus-watermark gap at wait verdicts. |
+| `eshu_dp_advisory_group_projection_watermark_waits_total` | `domain`, `failure_class`, `attempt` (`1`, `2`, `3plus`), `origin` (`nvd`, `ghsa`, `other`) | Wait verdicts (payload `first_underlying_data_at` >30m reads stale immediately). |
+| `eshu_dp_advisory_group_projection_watermark_deferral_marker_missing_total` | `domain`, `failure_class`, `reason` (`missing`, `unparsable`, `future_dated`) | Lost same-cycle first-deferral markers delaying stale detection by one 30m window. |
+| `eshu_dp_advisory_group_projection_watermark_sweep_holds_total` | `domain`, `hold_state` (`active_sweep`, `stalled_sweep`, `post_sweep_drain`) | Wait verdicts evaluated under a bounded full winners resweep (INFO for active/post-sweep, WARN for `stalled_sweep` with `full_id`, `batches_done`, `deferral_anchor`, `stale`, `sweep_updated_at`, `last_full_completed_at`). |
 
-### Matching a fingerprint to NornicDB
+Completion INFO log `advisory group projection completed` carries `scope_id`, `generation_id`, `group_count`, `winner_row_count`, `edges_created`, `edges_deleted`, `nodes_deleted`, `oversized_member_union_count`.
 
-`graph_read.statement_fingerprint` identifies the Eshu-side statement shape; it
-has no equivalent on the NornicDB side, so matching relies on the statement
-text instead. The fingerprint hashes Eshu's redacted text, which NornicDB never
-sees, so hashing NornicDB's `query` field will not reproduce it.
+## Security Alert Reconciliation Impact Wait
 
-- **NornicDB slow-query log** -- NornicDB's own `event="slow_query"` log
-  (threshold `NORNICDB_SLOW_QUERY_THRESHOLD`, default 5s) carries `plan_hash`
-  and a literal-redacted `query` field truncated to 500 characters. NornicDB's
-  `RedactLiterals` (`pkg/cypher/redaction.go`) replaces exactly three lexer
-  token classes with `<REDACTED>`: integer, float, and double-quoted
-  `STRING_LITERAL` tokens. It does **not** replace single-quoted strings (a
-  separate `CHAR_LITERAL` token, `pkg/cypher/antlr/CypherLexer.g4`), hex or
-  octal numbers, or comments, and it copies whitespace through byte-for-byte,
-  so the `query` field keeps the statement's original newlines and indentation
-  (checked by running `RedactLiterals` at NornicDB `d97f02c1`).
-  Eshu's `graph_read.statement_head` replaces every numeric and string literal class, drops
-  comments, and collapses whitespace, so a raw comparison fails for any
-  statement that spans more than one line or carries a single-quoted string.
-  Normalize NornicDB's `query` field to Eshu's shape before comparing: collapse
-  each run of whitespace to one space and trim, then replace each single-quoted
-  string with `<REDACTED>` (and any hex/octal number or comment, which are
-  uncommon in Eshu's own queries). Then check whether Eshu's head is a prefix
-  of the first 300 characters of that normalized text. Both sides fold a minus
-  sign that touches a number into the literal, and both redact each bound of a
-  `*1..5` range, so those need no adjustment. For example, a NornicDB `query`
-  field reading `"MATCH (n:Repo)\n  WHERE n.name = 'x' RETURN n"` normalizes to
-  `"MATCH (n:Repo) WHERE n.name = <REDACTED> RETURN n"`, which compares directly
-  against an Eshu `graph_read.statement_head` of the same text. Because Eshu's
-  default threshold (1s) is well below NornicDB's default (5s), a read that is
-  `slow` in Eshu but absent from the NornicDB log is expected -- lower
-  `NORNICDB_SLOW_QUERY_THRESHOLD` to correlate reads in the 1-5s range.
+`security_alert_reconciliation` probes same-generation `supply_chain_impact` settlement before loading evidence and emits `eshu_dp_security_alert_reconciliation_impact_wait_total{domain="security_alert_reconciliation",outcome}`:
 
-  Known limitation on current NornicDB builds (checked on upstream commits
-  `6ac958a9`, `f2163176` and `3691d795`; `f2163176` is the commit behind the
-  `fix-6915-f2163176` image): the per-database executors that serve Bolt and HTTP
-  `/db/<name>/tx/commit` queries are built without the slow-query logger or
-  threshold (`pkg/bolt/server.go` `newDatabaseScopedCypherExecutor`,
-  `cmd/nornicdb/main.go` `ConfigureDatabaseExecutor`), so Eshu's reads
-  produce no `slow_query` record at any threshold. Even where a record is
-  emitted, `plan_hash` is always `0000000000000000`, and some `CALL { ... UNION
-  ... }` and variable-length statements are logged as the literal
-  `<REDACTED>`. Until NornicDB fixes this, use the pprof capture below with
-  `graph_read.statement_head` as the correlation path.
-- **NornicDB pprof capture** -- when a statement shape recurs as `slow` or
-  `deadline`, enable `NORNICDB_PPROF_ENABLED` (bind address
-  `NORNICDB_PPROF_LISTEN`, default `127.0.0.1:9091`) and capture a profile with
-  `GET /debug/pprof/profile?seconds=N` for `N` at least as long as the
-  observed `duration_seconds`. There is no fingerprint inside the pprof
-  profile; use the capture's wall-clock window plus the statement head/shape
-  already identified from the Eshu warning and the NornicDB slow-query log to
-  find the matching stack.
+| `outcome` | Meaning |
+| --- | --- |
+| `deferred_in_flight` | Same-generation `supply_chain_impact` is pending/retrying/claimed/running with life <30m old; defers non-counting (`failure_class=security_alert_reconciliation_impact_not_ready`, INFO `security alert reconciliation deferred: supply chain impact in flight for the same scope generation`). |
+| `gave_up_unmatched` | Hit 3-attempt cap with no in-flight impact and not all succeeded; writes `unmatched` marked `impact_wait_outcome=gave_up_unmatched` (`sub_signal_impact_wait_gave_up=1`, WARN `security alert reconciliation gave up waiting for impact evidence and wrote unmatched decisions`). |
+| `gave_up_bound_exceeded` | Hit cap while in-flight impact showed no life for 30m; writes `unmatched` marked `impact_wait_outcome=gave_up_bound_exceeded`. |
+| `producer_settled` | All same-generation impact work succeeded with no match; writes untagged `unmatched` immediately (INFO `security alert reconciliation wrote unmatched decisions after supply chain impact settled with no matching finding`). |
 
-### Shared bounded-read loops
+Give-up rows expose `impact_wait_outcome` via `/api/v0/supply-chain/security-alerts/reconciliations` and MCP `list_security_alert_reconciliations` (see [3 AM Operator Runbook](../../operate/3am-operator-runbook.md)).
 
-A route that resolves an id through several sequential label-anchored reads --
-`POST /api/v0/infra/relationships`, and `GET /api/v0/entities/{entity_id}/context`
-on NornicDB, both trying one label per candidate in a loop until a match or
-exhaustion, then one final unlabeled read so an id on any other label still
-resolves as it did before the loop existed (on Neo4j entity context sends one
-indexed anchor statement instead, #7380 and #7212) -- derives ONE shared deadline once, before
-the loop, via `querycontract.WithBoundedGraphReadDeadline`, and reuses it for
-every candidate read. This bounds the whole loop by the same 10-second budget
-a single statement gets, instead of paying that budget once per candidate
-label. When the shared budget itself expires mid-loop, `Neo4jReader`
-classifies the outcome as `deadline` (not `caller_deadline`) and emits the
-same `query.graph_read.warning` with `graph_query_name` any other deadline
-does. `querycontract.WithBoundedGraphReadDeadline(For)` creates that deadline
-with `context.WithTimeoutCause`, and `graphReadResult` checks
-`context.Cause(parentCtx)` for that specific cause -- not merely whether the
-context descends from a `WithBoundedGraphReadDeadline(For)` call -- so a
-caller deadline set outside the bounded ctx that is shorter than the shared
-budget and fires first still classifies as `caller_deadline`, never
-`deadline`.
+## Supply-Chain Impact Attachment Wait
 
-`GET /api/v0/entities/{entity_id}/context` runs one more graph read after the
-loop, the repo-identity hydration that only fires for a Workload or
-WorkloadInstance row with no repo identity. That read is not on the loop's
-shared deadline: a loop that spent nearly all of its budget on misses would
-otherwise starve it. It gets its own bounded read and the same `entity.context`
-`graph_query_name`, so its slow-read and deadline telemetry is attributed to the
-route. The route's worst case is the loop budget plus one bounded read.
+Before issuing a fencing token or loading evidence, `supply_chain_impact` probes same-generation `sbom_attestation_attachment` work and emits `eshu_dp_supply_chain_impact_attachment_wait_total{domain="supply_chain_impact",outcome}` (silent when no attachment work exists or all succeeded/superseded; probe errors fail counting):
 
-`POST /api/v0/infra/relationships`'s request span additionally records
-`eshu.entity_anchor_labels_tried`, an integer count of how many anchor reads
-the loop issued before matching or exhausting the set -- the 1-based index of
-the label that matched, `len(impactRelationshipAnchorLabels)+1` when only the
-unlabeled fallback matched, and the same value on a full miss. Both
-`POST /api/v0/infra/relationships` and `POST /api/v0/infra/resources/search`
-also record `eshu.infra_scope_dialect` (`unscoped`, `shape_a`, or
-`neo4j_list_exists`, #7215), as do the `GET /api/v0/infra/resources/count` and
-`/inventory` aggregate spans (#7231). On the `neo4j_list_exists` relationships loop,
-`eshu.entity_anchor_probes` counts the unscoped per-label existence probes and
-`eshu.entity_anchor_scoped_reads` counts the scoped statements run (one per
-probe hit, plus the unlabeled fallback), so a slow scoped read shows whether it
-paid for many probes or one heavy scoped statement.
-`GET /api/v0/entities/{entity_id}/context` logs the
-same count as `labels_tried`/`labels_total` structured fields (on Neo4j the
-only statement is the schema-closed indexed anchor, so `labels_total` is 1,
-#7380 and #7212; NornicDB keeps the per-label loop and its unlabeled fallback)
-(plus a
-`failure_class` of `deadline` or `graph_read_error`) on its own separate
-handler-level warning when the loop ends in an error before resolving --
-distinct from `Neo4jReader`'s `query.graph_read.warning`, since a handler-level
-anchor-loop warning has no single Cypher statement to attribute to the reader's
-own per-read span.
+| `outcome` | Meaning |
+| --- | --- |
+| `deferred_in_flight` | Same-generation attachment work is active with life <30m old; defers non-counting (`failure_class=supply_chain_impact_sbom_attachment_not_ready`), parks a same-scope-generation `producer_domain_terminal` wait (`producer_domain=sbom_attestation_attachment`, woken by terminal Ack or 10m backstop), and logs INFO `supply chain impact deferred: sbom attestation attachment in flight for the same scope generation`. |
+| `producer_failed` | Attachment dead-lettered/failed; impact ran without it (WARN `supply chain impact ran without a dead-lettered or failed sbom attestation attachment`). |
+| `bound_exceeded` | In-flight attachment showed no life for 30m; impact ran without it (WARN `supply chain impact stopped waiting for an sbom attestation attachment past the bound and ran without it`). |
 
-A read the backend rejects or fails outside the deadline and availability
-classes (outcome `error`, for example a Cypher syntax error) returns
-`ErrGraphQueryFailed`, whose text is the fixed `graph query failed`. The driver
-error is kept as the cause, reachable through `errors.As` for classification,
-but `Error()` never returns it: a handler that writes `err.Error()` into an
-HTTP 500 body, or wraps the error with `%w` and does so later, cannot leak the
-statement a driver error quotes (#7253). The operator detail moved to two
-places, both redacted with the same scanner as the statement head: the
-`neo4j.query` span status and exception event, and the
-`query.graph_read.error` log (ERROR, or WARN when the backend rejects the
-statement as malformed, `Neo.ClientError.Statement.*`) with `graph_read.error`
-(the first line of the driver text only),
-`graph_read.statement_fingerprint`, `graph_read.statement_head`, and
-`graph_query_name`. Only the query-failed class swaps its driver cause into the
-span; an unavailable or deadline read keeps its fixed public text, because its
-cause is a dial error that names the graph host.
-
-Session-close failures emit `query.graph_read.session_close_failed` with
-`pipeline_phase="query"` and `failure_class="session_close_error"`. Because
-cleanup has its own one-second bound, total request wall time may extend beyond
-the graph-execution budget by up to that cleanup allowance.
-
-Treat `slow` as completed work that remained inside the budget. Treat
-`deadline` as exhausted graph-read work and investigate the query plan. Treat
-`unavailable` as a health or connectivity event and inspect graph backend
-health before retrying.
-
-## Infra resource aggregate read model
-
-`GET /api/v0/infra/resources/count` and `/inventory` (and their MCP tools)
-read content-derived infrastructure nodes from the Postgres
-`infra_resource_entities` table once migration 109 is applied and no repository
-carries a rolling-upgrade fence mark. CloudResource,
-TerraformStateResource, and the Terraform state projector's TerraformModule
-and TerraformOutput nodes are still read from the graph, in one pass.
-`eshu_dp_infra_inventory_reads_total{route,source}` counts every read by
-route (`count`, `inventory`) and serving store (`read_model`, `graph`).
-
-- In steady state, `source="read_model"` is the unscoped share of traffic
-  (`category=cloud` reads stay `graph`, because that category has only
-  graph-only labels). If `source="graph"` stays high for other unscoped
-  traffic, either migration 109 is not applied or fence marks are not draining
-  (`eshu_dp_infra_inventory_dirty_repos` above zero; see below). The
-  `/admin/status` field `infra_inventory` names which.
-- `eshu_dp_infra_inventory_derives_total{outcome}` counts the content
-  writer's derives. `skipped_not_installed` means a writer ran before
-  migration 109; the content write succeeded and the reconcile loop covers the
-  repository once migration 109 is applied. `ok_unfenced_session` means the
-  derive succeeded on a connection without the derive-aware writer setting, so
-  the fence marked its content writes; the
-  `infra_inventory.derive.unfenced_session` log and, at startup,
-  `postgres.session_unfenced` name the cause (usually a connection pooler that
-  does not forward `eshu.infra_inventory_writer`). `error` fails the content
-  write, which then retries.
-- Runbook: `eshu_dp_infra_inventory_dirty_repos > 0` after every pod runs the
-  new release means an unfenced session is still writing `content_entities`:
-  a pooler stripping the writer setting, an operator `psql` session, or an
-  unknown binary. Unscoped count and inventory routes serve from the graph
-  until the reducer drains the marks; `/admin/status` field
-  `infra_inventory` shows `state=fenced`, the count, and the oldest mark's
-  age. If `dirty_oldest_age_seconds` keeps growing, the reconcile loop is not
-  running (`ESHU_INFRA_INVENTORY_RECONCILE_ENABLED=false`, or the reducer is
-  still an older release).
-- The reducer's reconcile loop compares each repository's table rows with its
-  content rows (row count plus a per-row hash).
-  `eshu_dp_infra_inventory_reconcile_total{outcome}` counts repositories
-  checked: `match`, `suspect`, `repaired`, `fenced`, or `error`. A single mismatch is
-  only `suspect`: a content Write commits its content rows before its derive
-  runs, so a check between the two sees the table behind. Suspects are
-  re-checked on the next cycle and repaired only if they still differ, so
-  `repaired` means a repository differed on two checks at least one
-  `ESHU_INFRA_INVENTORY_RECONCILE_INTERVAL` apart. That is a content writer
-  that is not deriving (for example an older ingester or projector still
-  running), a Write whose derive failed and has not retried yet, or, rarely,
-  two checks that both landed inside Writes of a repository being re-indexed
-  continuously. Each repair logs `infra_inventory.reconcile.drift` with
-  `repo_id` and the row counts; the same `repo_id` repeating across walks is
-  the drift signal to chase. A steady `suspect` count during heavy ingestion
-  is normal. `error` also counts a whole cycle that failed (for example the
-  repository listing), not only single repositories.
-  `eshu_dp_infra_inventory_reconcile_duration_seconds` (failed cycles
-  included) and the span `reducer.infra_inventory_reconcile` time each cycle.
-  The walk position is persisted, so a restarted reducer resumes it. The loop
-  does nothing until the backfill marker exists.
-- `fenced` counts repositories an older binary (or manual SQL) wrote without
-  deriving, typically during a rolling upgrade. Migration 109's triggers mark
-  such a repository in the same statement; unscoped reads stay on the graph
-  (`eshu_dp_infra_inventory_reads_total{source="graph"}`) while any repository
-  is marked, and the next reconcile cycle re-derives it and clears the mark.
-  Each one logs `infra_inventory.reconcile.fenced` with `repo_id`, and the
-  cycle span carries `eshu.infra_inventory.repos_fenced`. `fenced` that keeps
-  appearing after a rollout finished means something outside the Eshu
-  runtimes is still writing `content_entities`.
-- Scoped-token reads always count as `source="graph"`.
-- The content writer logs the per-Write derive as stage
-  `derive_infra_inventory` (`path_count`, `rows_deleted`, `rows_inserted`,
-  `duration_seconds`). Its statements are timed by
-  `eshu_dp_postgres_query_duration_seconds`.
+If `deferred_in_flight` climbs, inspect the INFO logs for `scope_id`/`generation_id` and `eshu_runtime_domain_oldest_age_seconds{domain="sbom_attestation_attachment"}`. After replaying a dead-lettered attachment (`producer_failed`/`bound_exceeded`), also replay that scope's `supply_chain_impact` item so attachment-backed findings appear without waiting for the next generation.

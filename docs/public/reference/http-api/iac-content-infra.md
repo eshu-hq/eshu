@@ -12,14 +12,14 @@ comparison. The route list is verified against `go/internal/query`.
 | IaC quality | `POST /api/v0/iac/dead` |
 | AWS management and drift | `POST /api/v0/iac/unmanaged-resources`, `POST /api/v0/iac/management-status`, `POST /api/v0/iac/management-status/explain`, `POST /api/v0/iac/terraform-import-plan/candidates`, `POST /api/v0/aws/runtime-drift/findings` |
 | Provider-neutral cloud runtime drift | `POST /api/v0/cloud/runtime-drift/findings` |
-| Terraform drift and catalog | `POST /api/v0/terraform/config-state-drift/findings`, `GET /api/v0/terraform/providers`, `GET /api/v0/terraform/modules` ([catalog](terraform-catalog.md)) |
+| Terraform drift and catalog | `POST /api/v0/terraform/config-state-drift/findings`, `GET /api/v0/terraform/providers`, `GET /api/v0/terraform/modules` ([catalog](#terraform-provider-and-module-catalog)) |
 | Replatforming selectors | `GET /api/v0/replatforming/selectors` |
 | Replatforming | `POST /api/v0/replatforming/plans` |
 | Replatforming rollups | `POST /api/v0/replatforming/rollups` |
 | Replatforming posture | `GET /api/v0/replatforming/posture`, `GET /api/v0/replatforming/rogue-resources` |
 | Replatforming ownership packets | `POST /api/v0/replatforming/ownership-packets` |
-| Content | `POST /api/v0/content/files/read`, `POST /api/v0/content/files/lines`, `POST /api/v0/content/entities/read`, `POST /api/v0/content/files/search`, `POST /api/v0/content/entities/search`, `POST /api/v0/content/php-config/search` |
-| Infrastructure | `POST /api/v0/infra/resources/search`, `GET /api/v0/infra/resources/count` and `GET /api/v0/infra/resources/inventory` ([aggregates](infra-resource-aggregates.md)), `POST /api/v0/infra/relationships`, `GET /api/v0/ecosystem/overview`, `GET /api/v0/ecosystem/dependency-graph` ([dependency graph](ecosystem-dependency-graph.md)), `GET /api/v0/graph/entities`, `POST /api/v0/ecosystem/graph-summary`, `GET /api/v0/cloud/resources`, `GET /api/v0/cloud/resources/summary`, `GET /api/v0/cloud/inventory` |
+| Content | `POST /api/v0/content/files/read`, `POST /api/v0/content/files/lines`, `POST /api/v0/content/entities/read`, `POST /api/v0/content/files/search`, `POST /api/v0/content/entities/search` ([unscoped search](#unscoped-file-and-entity-search)), `POST /api/v0/content/php-config/search` ([PHP config](#php-configuration-search)), `POST /api/v0/content/dockerfile-installs/search` ([Dockerfile installs](#dockerfile-install-search)) |
+| Infrastructure | `POST /api/v0/infra/resources/search`, `GET /api/v0/infra/resources/count` and `GET /api/v0/infra/resources/inventory` ([aggregates](#infrastructure-resource-aggregates)), `POST /api/v0/infra/relationships`, `GET /api/v0/ecosystem/overview`, `GET /api/v0/ecosystem/dependency-graph` ([dependency graph](#ecosystem-dependency-graph)), `GET /api/v0/graph/entities`, `POST /api/v0/ecosystem/graph-summary`, `GET /api/v0/cloud/resources`, `GET /api/v0/cloud/resources/summary`, `GET /api/v0/cloud/inventory` ([Cloud inventory](cloud-inventory.md)) |
 | Impact | `POST /api/v0/impact/trace-resource-to-code`, `POST /api/v0/impact/explain-dependency-path`, and `POST /api/v0/impact/trace-exposure-path` (scoped tokens are filtered node by node; see [Scoped callers on the impact path routes](../http-api.md#scoped-callers-on-the-impact-path-routes)), `POST /api/v0/impact/blast-radius`, `POST /api/v0/impact/contracts`, `POST /api/v0/impact/change-surface`, `POST /api/v0/impact/change-surface/investigate`, `POST /api/v0/impact/pre-change`, `POST /api/v0/impact/developer-change-plan`, `POST /api/v0/impact/entity-map`, `POST /api/v0/impact/resource-investigation`, `POST /api/v0/compare/environments` |
 
 OpenAPI remains canonical for full request and response schemas.
@@ -63,71 +63,35 @@ route returns `503`.
 
 ### IaC inventory performance and observability
 
-Graph cleanup/rebuild cost: this change selects explicit read-time exclusion,
-not a destructive graph rebuild. The retained 18,064 historical IaC nodes stay
-available for retained-evidence workflows and add no cleanup work to ingestion;
-the bounded request hydrates only its current candidate page. A future physical
-retraction policy therefore remains independently measurable and reversible.
+This route selects explicit read-time exclusion rather than a destructive graph
+rebuild: historical IaC nodes stay available for retained-evidence workflows
+and bounded requests hydrate only the active candidate page.
 
 ## Graph Entity Inventory
 
-`GET /api/v0/graph/entities` backs the console Nodes page. Every response
-includes exact stored-node counts for services, repositories, libraries,
-container images, environments, cloud resources, identity/IAM, and networking.
-Fixed totals may include historical records; `kind` adds a bounded visible page.
-`q`, `limit`, and `offset` apply only to that page and do not change counts.
-The console pages the list by `offset`, follows `next_offset` until `truncated`
-is false, and reads `GET /api/v0/entities/{entity_id}/context` only after an
-operator selects a row or enters/deep-links an entity ID.
-
-The count phase makes one graph request containing eight scalar `CALL`
-subqueries. Each subquery is anchored on one concrete label and returns one
-named count column, including when that label is empty. A plain outer projection
-returns the eight columns. The handler rejects missing, extra, malformed, or
-negative columns, restores the catalog display order, and sums the total in Go.
-This avoids both the former eight serial round trips and NornicDB's corrupt
-grouped-literal and outer-aggregation paths. A selected facet adds one list
-request using `limit + 1` to report `truncated`; an unfiltered request performs
-no list read.
+`GET /api/v0/graph/entities` backs the console Nodes page, returning exact
+stored-node counts (via one graph query with eight concrete-label `CALL`
+subqueries summed in Go) for services, repositories, libraries, container
+images, environments, cloud resources, identity/IAM, and networking. Selecting
+`kind` adds one `limit + 1` bounded page (`q`, `limit`, `offset`, `next_offset`,
+`truncated`) without altering totals; unfiltered calls skip the list read.
 
 ## Graph Summary Packet
 
-`POST /api/v0/ecosystem/graph-summary` returns a bounded, summary-first graph
-packet (MCP tool `get_graph_summary_packet`) for an agent-budget-aware overview
-of a scope. Send an empty object `{}` for the ecosystem-wide packet, or set
-`repo_id` for the repo-scoped packet.
+`POST /api/v0/ecosystem/graph-summary` (MCP `get_graph_summary_packet`,
+capability `platform_impact.graph_summary_packet`, hybrid truth, `501` below
+local-authoritative, `503` without graph) returns a summary-first graph packet:
 
-- With `repo_id` the packet is repo-scoped and contains three sections:
-  - `hot_entities`: the most-connected functions in the repo ranked by call
-    degree (`incoming_calls + outgoing_calls`), using the same repo-anchored
-    hub-function degree shape as `POST /api/v0/code/call-graph/metrics`. The list
-    is always bounded by `limit` (default 10, range 1-100); `hot_entities` is the
-    top-N slice and `hot_entities_truncated` is `true` when more matched.
-  - `key_relationships`: a per-type count of `CALLS`, `IMPORTS`, `INHERITS`,
-    `OVERRIDES`, and `REFERENCES` over the repo's contained entities. Each type
-    is counted with its own bounded, repo-anchored count query (one
-    `MATCH ... -[r:TYPE]->() RETURN count(r)` per type) rather than chained
-    aggregation, mirroring the per-label portability rule used by the ecosystem
-    overview.
-  - `ecosystem_map`: repo-anchored structural counts (`file_count`,
-    `workload_count`, `platform_count`, `dependency_count`) plus the bounded
-    `languages` list, reusing the narrow repo-anchored count shapes from the
-    repository context/story summaries.
-- Without `repo_id` the response carries `scope: "ecosystem"`, only the bounded
-  per-label ecosystem counts (`repo_count`, `workload_count`, `platform_count`,
-  `instance_count` — the same single-label count shapes as
-  `GET /api/v0/ecosystem/overview`), and a `note` explaining that hot-entity
-  ranking and relationship counts require a `repo_id` scope. The handler never
-  runs a whole-graph hot-entity degree scan.
-
-Ordering is deterministic: hot entities sort by `total_degree DESC`, then
-incoming, outgoing, file path, and function name. Counts are stable for a fixed
-graph state. An empty or unmaterialized scope returns zeros (and an empty
-`hot_entities` array), not an error. The endpoint requires the
-local-authoritative profile or higher; lower profiles receive
-`501 unsupported_capability`. When the graph backend is not wired the route
-returns `503`. The truth envelope uses capability
-`platform_impact.graph_summary_packet` with the hybrid truth basis.
+- **With `repo_id`:** returns `hot_entities` (ranked by `total_degree DESC`,
+  incoming, outgoing, file path, name; `limit` default `10`, `1..100`,
+  `hot_entities_truncated`), `key_relationships` (separate repo-anchored counts
+  for `CALLS`, `IMPORTS`, `INHERITS`, `OVERRIDES`, `REFERENCES`), and
+  `ecosystem_map` (`file_count`, `workload_count`, `platform_count`,
+  `dependency_count`, `languages`).
+- **Without `repo_id` (`{}`):** returns `scope: "ecosystem"` with per-label
+  counts (`repo_count`, `workload_count`, `platform_count`, `instance_count`)
+  and a note that hot-entity ranking requires `repo_id`. Empty scopes return
+  zeros, not errors.
 
 ## IaC Cleanup
 
@@ -329,74 +293,51 @@ runtime-drift routes above: config-vs-state drift is not cloud-specific.
 
 Each `drift_findings[]` item carries an `outcome`:
 
-- `exact` — a classified per-address finding. `address` and `drift_kind` are
-  populated; `drift_kind` is one of `added_in_state`, `added_in_config`,
-  `attribute_drift`, `removed_from_state`, or `removed_from_config`.
-- `derived` — a classified per-address finding whose `address` depended on an
-  unresolved module-prefix fallback (issue #5572), so the address itself is a
-  heuristic rather than a resolved fact. `address` and `drift_kind` are
-  populated exactly as for `exact`; the difference is confidence, not shape.
-  The finding's `evidence[]` carries a `terraform_module_resolution_confidence`
-  atom whose `value` names the cause — `external_registry` (a genuinely local
-  module source shaped like Terraform Registry shorthand, so its prefix never
-  resolved) or `depth_exceeded` (a local module chain deeper than the
-  resolver's bound). Expect these findings to appear as spurious
-  `added_in_config` / `added_in_state` pairs for the same resource, because
-  the config-side address the loader computed does not match the address
-  Terraform state records — root-shaped for `external_registry`, or a
-  wrongly-shallow module prefix inherited from an ancestor for
-  `depth_exceeded`. **Both members of the pair carry `derived`, not just the
-  config-side half**: when the loader can unambiguously tell the two findings
-  are the same real resource (exactly one low-confidence config-only finding
-  and exactly one state-only finding share the same resource type and name),
-  it mirrors the confidence cause onto the state-side finding too, so a
-  caller filtering `outcome=exact` never gets back one half of a
-  known-spurious pair. A `removed_from_config` finding can also carry
-  `derived` for the analogous reason: the prior config declaration that
-  activated it may itself have depended on the same unresolved-module
-  fallback in an earlier generation. The pairing intentionally does not fire
-  when a resource type/name combination recurs across more than one
-  candidate on either side in the same join (a common shape with generic
-  per-module resource names such as `aws_s3_bucket.this`) — an ambiguous
-  collision is left at its unpaired outcome rather than risk mirroring the
-  cause onto an unrelated resource.
-- `ambiguous` — backend-owner resolution found more than one candidate config
-  repo for the state snapshot, so no per-address classification ran.
-  `address` and `drift_kind` are empty; `ambiguous_owner_candidates` carries
-  every competing repo's identity (`repo_id`, `scope_id`, `commit_id`,
-  `commit_observed_at`) without picking a winner, for an unscoped (admin,
-  local, or shared-key) caller. A scoped token or signed-in scoped browser
-  session only ever sees the competing repos it is itself granted: any
-  candidate whose `repo_id` is outside the caller's grant is removed from
-  `ambiguous_owner_candidates` rather than leaked, and
-  `ambiguous_owner_candidates_withheld_count` reports how many were removed.
-  The finding's `outcome` always stays `"ambiguous"` in that case -- filtering
-  never downgrades a genuinely ambiguous finding into something that looks
-  clean just because the caller cannot see every competing repo.
-- `unresolved` — backend-owner resolution found **zero** candidate config
-  repos for the state snapshot: no Eshu-tracked repo declares this backend
-  at all, so no per-address classification ran (issue #5594). `address` and
-  `drift_kind` are empty, and `ambiguous_owner_candidates` is empty too --
-  unlike the ambiguous case there is no competing evidence to record, only
-  the absence of any owner. One `unresolved` row is written per
-  state-snapshot scope, so a scope whose backend never resolves is
-  distinguishable from a scope that resolved cleanly and simply has no
-  drift: both would otherwise return an identical empty page.
+- `exact`: classified per-address finding (`address` and `drift_kind`:
+  `added_in_state`, `added_in_config`, `attribute_drift`, `removed_from_state`,
+  or `removed_from_config`).
+- `derived`: per-address finding whose address depended on an unresolved
+  module-prefix fallback (`evidence[]` carries
+  `terraform_module_resolution_confidence`: `external_registry` or
+  `depth_exceeded`). Unambiguous 1-to-1 config-only/state-only pairs of the
+  same resource type and name mirror `derived` onto both halves (generic
+  multi-candidate collisions stay unpaired).
+- `ambiguous`: multiple candidate config repos matched the state snapshot;
+  `address` and `drift_kind` are empty and `ambiguous_owner_candidates` lists
+  competing repos (`repo_id`, `scope_id`, `commit_id`, `commit_observed_at`).
+  Scoped callers see only granted candidates plus
+  `ambiguous_owner_candidates_withheld_count`; `outcome` stays `"ambiguous"`.
+- `unresolved`: zero tracked config repos declare the backend; one row is
+  written per state-snapshot scope with empty `address`, `drift_kind`, and
+  `ambiguous_owner_candidates` to distinguish from a clean zero-drift scope.
 
-The `stale` outcome is not emitted by this version; see
-`go/internal/correlation/drift/tfconfigstate/doc.go` for why it is
-unreachable with the evidence this handler has today. This route never runs Terraform, imports resources, or mutates
-Terraform state. Graph projection remains deferred, mirroring the AWS and
-multi-cloud runtime drift routes.
+`stale` is not emitted in this version. The route is read-only and never runs
+Terraform or mutates state. Scoped tokens/sessions enforce `allowed_scope_ids`
+at both handler and SQL layers (empty grant = empty `200`).
 
-Scoped tokens and signed-in scoped browser sessions see only findings whose
-`scope_id` is in the caller's exact `allowed_scope_ids`; a scoped caller
-without a matching grant receives an honest empty page rather than a 403 or
-another tenant's findings. The same grant also bounds
-`ambiguous_owner_candidates` per finding (see above), and is enforced twice:
-once by the handler's own precheck and again at the SQL layer via the query
-filter's `Scoped`/`AllowedScopeIDs` fields, so a defect in either guard alone
-cannot leak another tenant's findings.
+### Terraform provider and module catalog
+
+`GET /api/v0/terraform/providers` (MCP `list_terraform_providers`) and
+`GET /api/v0/terraform/modules` (MCP `list_terraform_modules`) read active
+`terraform_catalog_projection` rows (`terraform_provider_declarations`,
+`terraform_module_declarations`):
+
+- **`/terraform/providers`:** filters `provider_source` (canonicalized),
+  `repo_id`, `source_kind` (`lockfile`, `required_providers`, `provider_block`,
+  `applied_state`), `version_below` (`X`/`X.Y`/`X.Y.Z`), `major_below`
+  (mutually exclusive with `version_below`), `group_by` (`none`,
+  `provider_source`, `version`, `repo`), `limit` (default `50`, max `200`),
+  `cursor`. Only `exact` and sufficiently precise `partial` rows match version
+  bounds; `range`, `unresolved` (including `applied_state`), and shorter
+  `partial` rows are counted in `excluded_from_comparison` and `partial_reasons`.
+  Empty scoped grants return `200` (`truth.basis=no_backend_read`) without
+  querying Postgres; non-empty grants filter by `repo_id`/`scope_id` before
+  `LIMIT` and grouping.
+- **`/terraform/modules`:** filters `source`, `source_kind` (`registry`, `git`,
+  `local`), `version_below`, `repo_id`, `group_by` (`none`, `source`,
+  `source_version`, `repo`), `limit` (default `50`, max `200`), `cursor`. Joins
+  active `resolved_relationships` (`USES_MODULE`) to populate `resolved_repo_id`
+  (redacted to `""` if ungranted) and `consumer_count`.
 
 ## Replatforming Selectors
 
@@ -497,7 +438,7 @@ replatforming plan over the same active AWS IaC management and runtime-drift
 findings. It does not introduce a new evidence source: it reuses the
 unmanaged-resource read and the Terraform import-plan composition and projects
 them onto the provider-neutral
-[replatforming plan contract](../replatforming-plan-contract.md). The route is
+[replatforming plan contract](../replatforming-source-state-taxonomy.md#plan-and-migration-packet-contract-contract_version-v1). The route is
 read-only and never runs Terraform, imports resources, or mutates cloud or
 repository state.
 
@@ -532,7 +473,7 @@ a guessed dependency; ambiguous, rejected, and safety-gated items are always
 response adds bounded `wave_summaries` and `blast_radius_summaries` (per-wave and
 per-group `item_count`) so a consumer can triage staging without walking every
 item. See the
-[replatforming plan contract](../replatforming-plan-contract.md#waves-and-blast-radius)
+[replatforming plan contract](../replatforming-source-state-taxonomy.md#plan-and-migration-packet-contract-contract_version-v1)
 for the full ordering rules.
 
 The response is paginated (`limit`, `offset`, `truncated`, `next_offset`) and
@@ -605,94 +546,126 @@ checkout when PostgreSQL is disabled or missing a row. Content search requires
 the PostgreSQL content store.
 
 Content search `limit` defaults to 50, caps at 200, and uses `offset` (max 10000); entity pages sort by repository ID, path, start line, and entity ID, with `truncated` marking more rows.
-Entity search rows clip `source_cache` at 4,096 bytes with row and response markers ([read clip](source-cache-clip.md)). PHP declaration search is documented in [PHP configuration search](php-configuration.md).
+Entity search rows clip `source_cache` at 4,096 bytes with row and response markers ([read clip](code.md#source-cache-read-clip)).
+
+### Unscoped file and entity search
+
+`POST /api/v0/content/files/search` (`search_file_content`) and
+`POST /api/v0/content/entities/search` (`search_entity_content`) match patterns
+literally (`%`, `_`, `\` are ordinary characters). When no `repo_id`/`repo_ids`
+or token repository grant restricts scope, the search runs inside one read-only
+snapshot transaction under `ESHU_CONTENT_SEARCH_BUDGET_MS` (default `2000`,
+accepted `100..10000`; per-call `budget_ms` `100..10000` on unscoped file
+search, `400` if zero/out-of-range/scoped):
+
+1. Checks `eshu_require_content_substring_indexes_ready()` (`503` if unready).
+2. Ordered probe + continuation steps + bounded trigram tail (floor `375 ms`
+   at default; skipped when pattern lacks a 3-char alphanumeric trigram) +
+   post-tail continuation. File search uses 200-row probe, 500-row steps capped
+   at `0.55x` budget (skipped on empty probe with trigram), and `0.50x` tail.
+   Entity search uses 1,000-row probe, 5,000-row steps capped at `0.20x` budget,
+   a density-gated extension up to 35,000 rows leaving the 375 ms floor, and
+   `0.80x` tail.
+3. **Optional file-search modes:** `group_by="repo_id"` returns per-repo
+   `match_count` groups (`match_count DESC, repo_id ASC`, omitting `results`;
+   unscoped requires a 3-char trigram else `400 invalid_argument`; refused with
+   `cursor`, `order="unordered"`, or `rank_cursor`). `order="unordered"` runs a
+   bounded trigram-first scan without `ORDER BY` (refused with `cursor` or
+   `offset > 0`; scoped requests emit `order="ordered"`).
+4. **Partial results (`200`, `truth.level="partial"`, `truncated: true`):**
+   returns an ordered prefix plus `partial` (`reason`: `candidate_budget_exceeded`,
+   `budget_exceeded_on_large_document` when `overrun_ms > 100`, or
+   `pattern_has_no_trigram`; `rows_scanned_in_order`, `rows_matched`, `cursor`,
+   `budget_ms`, `elapsed_ms`, `overrun_ms`, `progressed`, `hint`). Unscoped
+   file search also emits `documents_not_searched` (`0` exact, positive count,
+   or `-1` unknown) and `documents_not_searched_state` (`exact`/`partial`/`unknown`).
+5. **Resuming and MCP byte cap:** pass `partial.cursor` as `cursor` and
+   `offset = max(0, offset - partial.rows_matched)`. Cursors on scoped requests,
+   file cursors carrying `start_line`/`entity_id`, or entity cursors missing
+   `entity_id` return `400`. Do not retry unchanged when `progressed: false`.
+   On MCP `search_entity_content` replies trimmed by the 65,536-byte cap
+   (`budget_page` + `next_offset` alongside `partial`), page `next_offset` with
+   the same cursor first and follow `partial.cursor` only from untrimmed pages.
+   Telemetry: `eshu_dp_content_search_unscoped_total{table,outcome}`
+   ([Unscoped Content Search Signals](../telemetry/query-and-mcp-signals.md#unscoped-file-search)).
+
+### PHP configuration search
+
+`POST /api/v0/content/php-config/search` accepts exactly one of `directive`
+(e.g. `memory_limit`; credential-shaped names rejected) or `mode` (`mod_php`,
+`php-fpm`), optional `repo_id`, `limit` (default `50`, max `200`), and
+filter-bound `cursor` (`400` on `start_line < 0` or `> 2147483647`). Returns
+committed declarations (`repo_id`, `relative_path`, `start_line`, `entity_name`,
+guarded `metadata.value`) from PHP Dockerfiles, `a2enmod php*`, Apache
+`LoadModule php_module`, and FPM pools. `php.ini`, `conf.d/*.ini`, `.htaccess`,
+Apache, and FPM files are metadata-only (raw bodies and `source_cache` withheld).
+
+### Dockerfile install search
+
+`POST /api/v0/content/dockerfile-installs/search` (MCP
+`search_dockerfile_installs`) searches exact, case-sensitive `package`
+declarations parsed from Dockerfile `RUN` and URL `ADD`, with optional granted
+`repo_id`/`repo_ids`, `limit` (default `10`, max `50`), and basis-bound
+4-field `cursor` (`400` on missing fields, `start_line` outside `1..2147483647`,
+or mismatched query). Returns `entity_id`, `repo_id`, `relative_path`,
+`line_number`, `manager`, `category`, `name`, `stage`, optional `version`
+(ordered by repo, path, line, entity ID; credential options, sensitive ARG/ENV,
+and signed download query keys stripped at ingest).
 
 ## Infrastructure And Impact
 
 `/infra/resources/search` accepts optional `query` plus `category`, `kind`,
 `provider`, `environment`, `resource_service`, `resource_category`, and
-`limit`. Requests must include either non-empty `query` or at least one
-structured filter. `category=cloud` searches canonical `CloudResource` nodes
-from cloud collector evidence;
-cloud results may include `arn`, `resource_id`, `account_id`, `region`, and
-`service_kind`. Provider filters treat `source_system` as a provider fallback
-only for `CloudResource` rows; source-system provenance on Terraform-state or
-other non-cloud nodes is not returned as a cloud provider. Raw tag and
-evidence payload values are not returned by this generic search route.
-`limit` defaults to 50 and is capped at 200.
+`limit` (default `50`, max `200`; requires `query` or >=1 filter).
+`category=cloud` searches `CloudResource` nodes (`arn`, `resource_id`,
+`account_id`, `region`, `service_kind`; no raw tags/payloads).
+
+### Infrastructure resource aggregates
+
+`GET /api/v0/infra/resources/count` returns `total_resources`, `by_provider`,
+`by_environment`, and `by_label`. `GET /api/v0/infra/resources/inventory`
+returns buckets for `group_by` (`provider`, `environment`, `resource_category`,
+`resource_service`, `label`), ordered by count desc then value (`limit` default
+`100`, max `500`; `offset` max `10000`, `truncated`, `next_offset`). Both
+accept `category` (`k8s`, `terraform`, `argocd`, `crossplane`, `helm`, `cloud`),
+`kind`, `resource_type`, `provider`, `environment` (exact path-declared match;
+`production`/`staging`/`development` normalize to `prod`/`stage`/`dev`, absent
+is `unknown`), `resource_service`, `resource_category`. Unscoped callers read
+content-derived labels from Postgres `infra_resource_entities` (`hybrid` or
+`content_index`, `derived`, falling back explicitly to `authoritative_graph` on
+table read error) and `CloudResource`/`TerraformStateResource`/state nodes from
+the graph; scoped callers always read the graph (`authoritative_graph`).
+Telemetry: `eshu_dp_infra_inventory_reads_total{route,source}`.
+
+### Ecosystem dependency graph
+
+`GET /api/v0/ecosystem/dependency-graph` (REST-only, not subject to MCP 64 KiB
+cap; capability `platform_impact.context_overview`) returns keyset-paged
+ecosystem graph pages (`limit` default `200`, max `500`, opaque `cursor`; `400`
+on invalid filter/limit/cursor):
+
+- `scope`: `connected` (default, >=1 verified cross-repo edge), `platform`
+  (data-driven platform-definition/control-plane/shared-module providers), or
+  `all`. Optional comma-separated `match` globs (5,000-repo scan cap).
+- Filters: `include_stubs` (default `false`), `org` (<=200 chars, no `/`, `\`,
+  `:`), `verbs` (`DEPENDS_ON`, `USES_MODULE`, `DEPLOYS_FROM`,
+  `DISCOVERS_CONFIG_IN`, `PROVISIONS_DEPENDENCY_FOR`, `READS_CONFIG_FROM`,
+  `SATISFIED_BY`), `exclude_tools` (canonical `source_tool` values),
+  `include_edges` (default `true`), `include_summaries` (default `true`).
+- Returns `total_repos`, `total_count`, `has_more`, `next_cursor`, `truncated`,
+  `edges_truncated` (set only when an edge cap cut the page), and per-repo
+  `id`, `name`, `repo_slug`, `dependencies`, `edges` (with `target_id`), and
+  summaries (`file_count`, `entity_count`, `languages`, top 10 `entity_types`).
+  Scoped tokens see granted repositories and edges only.
 
 ## Cloud Resource Inventory
 
-`GET /api/v0/cloud/resources` is the bounded browse list for cloud-provider
-resources projected as `CloudResource` graph nodes. Optional equality filters
-are `provider` (`collector_kind`), `resource_type`, `region`, `account_id`,
-`service_kind`, `state`, `management_origin` (`declared`, `applied`, or
-`observed`), and `owning_repo_id`, plus substring search `q` (minimum 3
-characters). Unknown equality values return no rows; invalid `management_origin`
-or short `q` returns `400`. `limit` defaults to 50 and caps at 200.
+`GET /api/v0/cloud/resources`, `GET /api/v0/cloud/resources/summary`,
+`GET /api/v0/cloud/resource-types`, `GET /api/v0/cloud/resources/{id}/relationships`,
+and `GET /api/v0/cloud/inventory` are owned by
+[Cloud inventory and resource paging](cloud-inventory.md).
 
-Paging is keyset (`resource_type`, then `id`) with `truncated` (also true when
-a bounded `management_origin` scan cap is hit) and `next_cursor`
-(`after_resource_type`, `after_id`) using `limit + 1` probing. Each row
-projects `id`, `resource_type`, `name`, `provider`, `region`, `account_id`,
-`arn`, `service_name` (placeholder-scrubbed), `service_kind`, `state`,
-`management_origin`, `owning_repo_id`, `terraform_state_address`, and
-allowlisted non-secret per-type `attributes` (omitting empty optional fields).
-
-`GET /api/v0/cloud/resources/summary` returns tenant-grant-enforced grouped counts (`group_by` includes
-`service_kind`; `limit` 1-500, default 100) using the same filters and owner ledger. `GET /api/v0/cloud/resource-types`
-merges the supported-type catalog with observed counts; `include_catalog` controls zero-count catalog merging on both
-routes. See [Cloud Resource Summary](cloud-inventory.md#cloud-resource-summary) for grouping, filters, paging, and fields.
-Both carry the authoritative-graph truth envelope (`501` unsupported, `503` backend unavailable).
-
-## Canonical Cloud Inventory Readback
-
-`GET /api/v0/cloud/inventory` is the bounded, paginated, truth-labeled readback
-of the reducer-owned canonical multi-cloud resource identity rows
-(`reducer_cloud_resource_identity`, one row per `cloud_resource_uid`). Unlike
-`GET /api/v0/cloud/resources`, which lists `CloudResource` graph nodes, this
-route reads the reducer-resolved canonical identity facts from Postgres, so the
-answer is canonical truth rather than a raw provider observation. It is the
-read surface for the AWS, GCP, and Azure cloud-inventory admission path.
-
-Optional equality filters: `provider` (`aws`, `gcp`, or `azure`),
-`management_origin` (`declared`, `applied`, or `observed`), and the canonical
-scope selector `scope_id` (with provider-flavored aliases `account_id`,
-`project_id`, and `subscription_id`, all targeting the same canonical scope).
-Unknown `provider` or `management_origin` values are rejected with `400`
-(`invalid_argument`) so an unrecognized filter never silently returns the full
-inventory. `limit` defaults to 50, is capped at 200, and `cursor` is a
-non-negative integer offset returned in `next_cursor` of the previous page. The
-handler fetches `limit + 1` rows to detect truncation, ordered by
-`cloud_resource_uid`.
-
-Each row projects only reducer-resolved canonical fields: `cloud_resource_uid`,
-`provider`, `resource_type`, `management_origin`, `scope_id`, `generation_id`,
-the provider-neutral `source_state` (derived from `management_origin` per the
-[multi-cloud collector contract](../multi-cloud-collector-contract.md) Query
-Truth section and the
-[source-state taxonomy](../replatforming-source-state-taxonomy.md)), and a
-per-layer `evidence` object (`declared`, `applied`, `observed`). When tag
-evidence attached to the resource (currently `azure_tag_observation`), the row
-also carries `tag_value_fingerprints`: a map of tag key to keyed,
-non-reversible value fingerprint, so callers can correlate resources that share
-a tag value without the tag value text crossing the wire. When Azure
-identity-policy evidence attached to the resource, the row may also carry
-`identity_policy_evidence`: capped rows containing only the stable evidence key,
-bounded identity/role classes, and keyed principal/client/object/tenant
-fingerprints. If the reducer capped those rows for the resource,
-`identity_policy_evidence_truncated` is present and true. When Azure Resource
-Graph change facts attach to the same admitted canonical resource, the row can
-also carry `resource_change_freshness`: bounded freshness evidence with change
-type, change time, operation/client labels, actor class/fingerprint, changed
-property paths, and a `tombstone_candidate` flag for deletes. Those rows are
-investigation hints only; they do not create resources, finalize deletions, or
-write graph state. Raw provider identities, locators, raw actors, raw principal
-GUIDs, raw assignment scopes, changed values, raw tag values, and credential
-names are never echoed. The response
-carries the `semantic_facts` truth envelope; when the active query profile
-cannot materialize the reducer-owned canonical rows (lightweight local) the
-route returns `501` (`unsupported_capability`).
+## Impact Analysis And Environment Comparison
 
 Legacy impact routes accept `limit` with default 50 and cap 200, probe one
 extra row, and return `truncated`.
@@ -840,48 +813,20 @@ Each edge may carry `source_label`, `source_repo_id`, `source_file_path`,
 endpoint nodes. Empty values are omitted, and so is a file path that equals the
 endpoint name (File nodes).
 
-### source_tool field (per edge)
+### source_tool field, breakdown, and filter
 
-Each edge in the `edges` array carries an optional `source_tool` string field. It is present when the edge was stamped by the Tier-2 resolver (epic [#3999](https://github.com/eshu-hq/eshu/issues/3999)) and absent or empty for Tier-3 code edges and structural edges whose tool is not tracked at the edge level. Forward-compatibility rule: consumers must treat an absent or empty `source_tool` as "not yet stamped", not as an error.
-
-The canonical vocabulary is defined in [Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md). A `source_tool` value is always one of the canonical tokens enumerated there; that reference is the authoritative list (this page does not restate a count or subset of it, which would drift).
-
-### source_tools breakdown (per verb tile)
-
-The catalog tile for each verb carries an optional `source_tools` map:
-
-```json
-{
-  "verb": "DEPENDS_ON",
-  "layer": "runtime",
-  "count": 1240,
-  "evidence": "Runtime dependency",
-  "detail": "Workload or repository depends on another workload or repository",
-  "source_tools": {
-    "ansible": 312,
-    "puppet": 88,
-    "helm": 840
-  }
-}
-```
-
-The map is only present when the verb has at least one edge whose `source_tool` property is set. Tier-3 code verbs (`CALLS`, `IMPORTS`, …) and Tier-1 self-labeling types that carry no per-edge property have no `source_tools` key.
-
-The breakdown is **whole-graph** (every edge of that type, all source labels), matching the tile `count`, while the `edges` slice is anchored on the catalog entry's configured `source_label` (or union of anchors for `DEPENDS_ON`). So a tile's `source_tools` count for a tool can exceed the number of edges the `edges` endpoint returns when filtered by that same tool when additional source labels also write that verb — the same whole-graph-vs-slice distinction that already applies to `count`.
-
-### source_tool filter (edges request)
-
-`POST /api/v0/relationships/edges` accepts an optional `source_tool` field in the request body:
-
-```json
-{"verb": "DEPENDS_ON", "source_tool": "ansible", "limit": 50}
-```
-
-When present, only edges whose `r.source_tool` property equals the requested token are returned. The token must be one of the canonical values; an unrecognized value returns `400 Bad Request`. When absent, all edges for the verb are returned regardless of their source tool.
-
-Passing a syntactically valid token does not guarantee matches. Only Tier-2 shared verbs (`DEPLOYS_FROM`, `USES_MODULE`, and similar) stamp `source_tool`, so only those relationships are filterable this way. Tier-1 self-labeling tools — for example `atlantis`, `SATISFIED_BY`, or `READS_REMOTE_STATE` — attribute by edge TYPE and never carry the `source_tool` stamp, so filtering a verb by such a token returns an empty page; query those relationships by verb instead. Consult the per-token tier table in [Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md) to see which tokens are stamped (and which are Tier-1 only, or dual-tier like `gcp`).
-
-The canonical vocabulary is the closed enum enumerated in [Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md), which lists every valid `source_tool` token and is kept in lockstep with the `sourcetool.Canonical` set the API validates against. (This page deliberately does not duplicate that list — a second copy drifts out of date.)
+- **Per-edge `source_tool`:** present when stamped by Tier-2 resolvers; absent
+  or empty on Tier-3 code edges and Tier-1 self-labeling edges (treat absent as
+  not yet stamped). Values come from the canonical closed enum in
+  [Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md).
+- **Per-verb `source_tools` breakdown:** present on catalog tiles that have
+  stamped edges; whole-graph counts matching tile `count` (may exceed a
+  source-label-anchored `edges` slice).
+- **Edges `source_tool` filter:** `POST /api/v0/relationships/edges` accepts
+  optional canonical `source_tool` (`400 Bad Request` on unrecognized tokens).
+  Only Tier-2 shared verbs carry `source_tool` stamps; Tier-1 self-labeling
+  verbs (`SATISFIED_BY`, `READS_REMOTE_STATE`, `atlantis`) return empty pages
+  when filtered by `source_tool` — query those by verb instead.
 
 ### Keyset pagination (`cursor`, `has_more`, `next_cursor`)
 

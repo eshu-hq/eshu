@@ -84,7 +84,7 @@ pass and is counted as a failure.
 ## Telemetry
 
 The runner records the gauge, counters, phases, failure reason and log lines
-(see `docs/public/reference/telemetry/generation-retention-relationships.md`).
+(see `docs/public/reference/telemetry/generation-retention-search-index.md`).
 This package owns the pass span `generation_retention.relationship_sweep`, one
 `generation_retention.relationship_batch` event per committed batch, and the
 per-batch log lines. No identifier is ever a metric label.

@@ -1,270 +1,144 @@
-# Supply-Chain Impact Supports
+# Supply-Chain Impact Supports, Active Evidence, And Winners
 
-The per-support table `supply_chain_impact_finding_supports` holds one row per
-live finding (#10880 PR-B1). The impact writer is its only writer: it upserts the
-support rows from the rows it holds in memory and retracts superseded ones with a
-`DELETE ... RETURNING` of the table, in one transaction, and writes no finding fact
-row (#10880 PR-C2 h, i and j). Two reducer loaders read it as input (the
-security-alert reconciliation evidence loader and the service-catalog vulnerability
-loader, #10880 PR-B2c), and the impact holder reads (fan-out, repository holders,
-scoped seed, out-of-stamp probe and the Go-modules fence, #11197). With
-`ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ` on, the scoped-token list, count, inventory,
-grouped inventory, explain, and the repository, service, and workload anchored
-advisory evidence reads serve from it (#10880 PR-B2a). The readiness backfill and
-old-writer fence that once gated those reads retired in #12921: migration 358
-write-stops finding facts in `fact_records`, so the writer's transaction is the
-only way a support comes to exist, and readers serve the table unconditionally.
-These signals show how the writer and the reducer-side readers used it.
+The per-support table `supply_chain_impact_finding_supports` holds one row per live finding. The impact writer is its only writer: it upserts support rows from memory and retracts superseded ones with `DELETE ... RETURNING` in one transaction without writing finding rows to `fact_records` (migration 358 write-stops finding facts). Reducer loaders (`security_alert_reconciliation`, `service_vulnerability_advisory`), impact holder reads (fan-out, repository holders, scoped seed, out-of-stamp probe, Go-modules fence), and winners-backed API reads (`ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ`) serve from `supply_chain_impact_finding_supports` unconditionally.
+
+## Supports And Write-Transaction Signals
+
+No label carries a scope, repository, canonical key, or CVE.
 
 | Signal | Type | Labels | What it tells you |
 | --- | --- | --- | --- |
-| `eshu_dp_supply_chain_impact_supports_rows_total` | counter | `action`, `source` | Support rows written. `action` is `inserted`, `updated`, `unchanged` (the write-on-change guard left a replayed finding alone) or `deleted` (the row followed a retracted fact). `source` is `writer` (counted after the writer's transaction commits, so a rollback adds nothing). The `backfill` source retired with the Gen-1 backfill in #12921. A `writer` series with `inserted` and `updated` flat while findings are written is a maintainer that stopped. |
-| `eshu_dp_supply_chain_impact_supports_reads_total` | counter | `source`, `outcome` | Reducer reads of the supports table, one series per reader. `source` is one of `security_alert_reconciliation`, `service_vulnerability_advisory`, `fanout_holders`, `fanout_holders_key_range`, `fanout_holder_mass`, `repository_holders`, `scoped_packages`, `out_of_stamp`, `fact_write_stop` or `winners_full`. `outcome` is `served` (the read ran), `not_ready` (the reader refused fail-closed; since #12921 only the `fact_write_stop` entry check produces it) or `failed` (for `security_alert_reconciliation` and `service_vulnerability_advisory`, the supports read failed; for `fact_write_stop`, the trigger probe failed). The `winners_full` reader is the chunked full resweep's per-resweep probe pick: `served` ran the triple-guarded presence probe, which is now the only pick. The resweep never refuses. For the impact fan-out sources (`fanout_holders`, `fanout_holders_key_range`, `fanout_holder_mass`, `repository_holders`) a statement error or timeout records nothing here. For `fanout_holders`, `fanout_holders_key_range` and `fanout_holder_mass` it shows on the fan-out read histogram (`eshu_dp_supply_chain_impact_fanout_read_duration_seconds`, outcome `read_timeout` or `read_error`); for `repository_holders` it shows on `eshu_dp_supply_chain_impact_fanout_total` (site `repository`, outcome `read_timeout` or `read_error`), because that read is not a histogram kind. Both end as the dead-letter class `supply_chain_impact_fanout_failed`. A lookup with an empty id list runs no read and records nothing, and the holder, key-range and mass reads drop blank ids first, so an all-blank mass lookup also records nothing. A rising `not_ready` count means reducer work is waiting on the finding-fact write stop (reader `fact_write_stop`). |
-| `eshu_dp_supply_chain_impact_stored_key_missing_total` | counter | none | Stored findings the impact writer read with no `stable_fact_key` on the support and none on its fact row. The writer reads its stored baseline from the supports table and links a finding across generations by that key; a row with neither key is treated as a changed finding for that pass. Counted when the writer transaction commits. It should be 0 once the supports written before migration 350 have been rewritten or their facts still exist; a steady non-zero rate means a writer that does not fill the key, or supports whose fact rows are gone. |
-| `eshu_dp_supply_chain_impact_stored_key_fallback_total` | counter | none | Stored findings the impact writer read through the `fact_records` primary-key fallback because the support's own `stable_fact_key` was NULL: a support written before migration 350 that no change has rewritten. Each such row costs one `fact_records` probe per read, whether or not the fact row supplied a key (a row with no key anywhere also counts in `eshu_dp_supply_chain_impact_stored_key_missing_total`). Counted when the writer transaction commits. This is the meter for the cold pre-350 reads, which are accepted rather than filled by a one-shot job (#11415). It falls toward 0 as real changes rewrite the supports. A steady non-zero rate is the accepted cost, not a defect; a rate that stays flat for weeks on scopes that change means the writer is not filling the key. |
-| `eshu_dp_supply_chain_impact_fact_write_stop_armed` | gauge | none | 1 while the finding-fact reject trigger on `fact_records` reads enabled, 0 while it is disabled or missing, as last read on demand from `pg_trigger` by `SupplyChainImpactFactWriteStopWatch.Armed` (lazily probed on first call, cached 30s TTL, no background poller). The supports-only impact writer defers, non-counting, while it reads 0 (counted as `not_ready` under reader `fact_write_stop`). A 0 after the roll means the trigger was disabled (the rollback switch) or never applied. |
-| `eshu_dp_supply_chain_impact_supports_drain_raw_rows` | histogram | `source` | Raw supports rows one drain read (one whole call for the service-catalog reader; every row the ordered key scans returned, active or not, and the rows a failed drain read before it stopped), by reader (`source`, the same closed set as the reads counter). Raw rows far above the active rows mean the key sits mostly in superseded generations. A drain in the hundred thousands is a hot key. |
-| `eshu_dp_supply_chain_impact_supports_drain_duration_seconds` | histogram | `source` | Wall time of one drain of the supports table (one whole call for the service-catalog reader), by reader. A drain near half the domain's handler timeout means a hot key is paging too slowly; the raw-rows histogram above says how large the key was. |
-| `eshu_dp_supply_chain_impact_fact_write_rejected_total` | counter | none | Impact-finding fact writes the PR-C reject trigger refused (SQLSTATE 55000, constraint `fact_records_reject_supply_chain_impact_finding`), one per refused statement. It carries no label. It stays 0 until the trigger exists; after that, a rising count means a reducer pod runs an image older than the schema. The intent retries without spending an attempt (class `supply_chain_impact_fact_write_stopped`). |
-| `eshu_dp_supply_chain_impact_catalog_index_sync_duration_seconds` | histogram | `target` | Wall-clock duration of one Stage 2B-1 catalog or asset key index sync transaction (`vuln_catalog`, `asset_keys`). |
-| `eshu_dp_supply_chain_impact_catalog_index_sync_rows_total` | counter | `target`, `outcome` | Rows written or deleted in Stage 2B-1 catalog and asset key indexes (`vuln_catalog_*_index`, `asset_*_keys`) by closed `target` (`vuln_catalog`, `asset_keys`) and `outcome` (`written`, `deleted`, `error`). |
-| `eshu_dp_supply_chain_impact_asset_invalidation_targets_total` | counter | `source` | Distinct non-derived asset scopes identified for `supply_chain_impact_asset_dirty_triggers` via set-based joins against `asset_dependency_keys`, `asset_cpe_keys`, and `supply_chain_impact_winners_cve_owner_idx`, by closed `source` (`package_index`, `cpe_index`, `winners_cve_owner`, `total`). |
-| `eshu_dp_supply_chain_impact_evaluation_mode_total` | counter | `mode` | Supply-chain impact evaluation mode taken per pass (#11943 Stage 2B-1): `legacy`, `asset_owned`, `vuln_intel_cutover`, or `vuln_intel_cutover_refused` (emitted when `ESHU_SUPPLY_CHAIN_IMPACT_VULN_INTEL_CUTOVER_ENABLED=true` fails closed because backfill or asset-owned evaluation prerequisites are unmet). |
-| `eshu_dp_supply_chain_impact_asset_index_backfill_complete` | gauge | none | 1 once all Stage 2B-1 backfill markers (`vuln_catalog_index_v1`, `asset_key_index_v1`, `asset_owned_eval_v1`) in `supply_chain_impact_catalog_asset_index_state` are complete, else 0. |
-| `eshu_dp_supply_chain_impact_go_evidence_recheck_aborts_total` | counter | `reason` | Impact passes aborted at the end of their write transaction (their writes roll back) because the Go evidence they loaded no longer names its go scope's active generation (`generation_changed`: a Go-modules fence retracted it or a successor activated) or the shared go-evidence lock timed out behind a fence (`lock_timeout`). Each retries without spending an attempt (class `supply_chain_impact_go_evidence_changed`) and the retry reloads the evidence. A sustained rate means fences and passes keep colliding on one repository. |
-| `eshu_dp_go_fence_advisory_lock_timeouts_total` | counter | none | Go-modules fence attempts that hit the lock timeout (SQLSTATE 55P03) waiting for the exclusive go-evidence advisory lock behind an in-flight impact pass. Nothing was detached; the coordinator retries the page next tick. Three consecutive ticks timing out on the same scope returns to the owner of #11327. |
-| `eshu_dp_go_fence_advisory_lock_wait_seconds` | histogram | none | How long the fence waited for the exclusive go-evidence lock, granted or timed out. A pass holds the shared lock only for its recheck, its owed marker and its commit, so the expected wait is milliseconds; a tail means a pass stalled between its recheck and its commit. The lock timeout is 2 s. |
-| `eshu_dp_supply_chain_impact_write_tx_duration_seconds` | histogram | `outcome` (`committed`, `rolled_back`, `recheck_aborted`) | Wall time of one impact write transaction, begin to commit or rollback. `recheck_aborted` is a pass whose Go evidence went stale during its writes: the whole transaction was spent for nothing, so the abort cost is this histogram's `recheck_aborted` series. Buckets reach 300 s. Use the `committed` p99 to size how long a fence can wait behind a pass. |
-| `eshu_dp_supply_chain_impact_write_tx_statement_duration_seconds` | histogram | `statement` (closed: `conflict_lock`, `suppression_diff`, `affected_product_diff`, `admission`, `stored_read`, `fact_insert`, `supports_upsert`, `winners_capture`, `retract`, `supports_delete`, `recovery_read`, `pass_state`, `go_evidence_close`, `commit`), `outcome` (`committed`, `rolled_back`) | Wall time of one statement group inside one impact write transaction. `fact_insert` is one pass-level aggregate no matter how many bulk-insert chunks the pass took; `commit` is timed on every pass. A `rolled_back` pass records the groups that ran before the failure. Buckets run 0.5 ms to 300 s. Use the `committed` `fact_insert` and `commit` series to split the `write_findings` tail. |
-| `eshu_dp_supply_chain_impact_go_evidence_lock_wait_seconds` | histogram | none | How long a pass spent in the closing statements after its first shared go-evidence lock: taking the locks, granted or refused, plus its owed marker, which can wait on its work-item row. A tail means passes queue behind a fence or a stalled marker, and bounds how long a fence can wait behind the pass. Passes with no resolved Go scope record nothing. |
+| `eshu_dp_supply_chain_impact_supports_rows_total` | counter | `action`, `source` | Support rows written after commit: `action` is `inserted`, `updated`, `unchanged` (write-on-change guard left replayed finding alone), or `deleted`. `source` is `writer` (retired `backfill` removed). Flat `inserted`/`updated` while findings change means the maintainer stopped. |
+| `eshu_dp_supply_chain_impact_supports_reads_total` | counter | `source`, `outcome` | Reducer reads by `source` (`security_alert_reconciliation`, `service_vulnerability_advisory`, `fanout_holders`, `fanout_holders_key_range`, `fanout_holder_mass`, `repository_holders`, `scoped_packages`, `out_of_stamp`, `fact_write_stop`, `winners_full`) and `outcome` (`served`, `not_ready`, `failed`). Only `fact_write_stop` produces `not_ready`. `winners_full` always picks the triple-guarded presence probe. Empty/all-blank lookups record nothing. Fan-out errors/timeouts appear on `eshu_dp_supply_chain_impact_fanout_read_duration_seconds` or `eshu_dp_supply_chain_impact_fanout_total{site="repository"}` (`read_timeout`/`read_error`), dead-lettering as `supply_chain_impact_fanout_failed`. |
+| `eshu_dp_supply_chain_impact_stored_key_missing_total` | counter | none | Stored findings read with neither support nor fact `stable_fact_key` (treated as changed). Counted on commit; should stay 0 once pre-migration-350 supports rewrite. |
+| `eshu_dp_supply_chain_impact_stored_key_fallback_total` | counter | none | Stored findings read via `fact_records` PK fallback because support `stable_fact_key` was NULL (cold pre-350 reads). Falls toward 0 as changes rewrite supports; flat rate on changing scopes signals a writer defect. |
+| `eshu_dp_supply_chain_impact_fact_write_stop_armed` | gauge | none | `1` while the `fact_records` reject trigger is enabled, `0` if disabled/missing (`SupplyChainImpactFactWriteStopWatch.Armed`, lazy 30s TTL). Supports-only writer defers non-counting (`not_ready` under `fact_write_stop`) while `0`. |
+| `eshu_dp_supply_chain_impact_supports_drain_raw_rows` | histogram | `source` | Raw supports rows scanned per drain (one full `GetSupplyChainAdvisoriesForRepos` call for service-catalog), including failed drains. Raw >> active means superseded generations dominate; `>= 100,000` (or failed after reading) logs `event_name=supply_chain_impact_supports.large_drain` (`reader`, `sample`=`drain`|`call`, `outcome`=`served`|`failed`, `keys`, `pages`, `raw_rows`, `active_rows`, `duration_ms`). |
+| `eshu_dp_supply_chain_impact_supports_drain_duration_seconds` | histogram | `source` | Wall time of one supports drain (whole call for service-catalog). Alert when raw rows exceed 1,000,000 or duration nears half the handler timeout. |
+| `eshu_dp_supply_chain_impact_fact_write_rejected_total` | counter | none | Finding fact writes refused by the reject trigger (SQLSTATE 55000, constraint `fact_records_reject_supply_chain_impact_finding`). Non-zero means a reducer pod runs an image older than the schema; intent defers non-counting (`supply_chain_impact_fact_write_stopped`, ~60s retry). |
+| `eshu_dp_supply_chain_impact_catalog_index_sync_duration_seconds` | histogram | `target` | Duration of one Stage 2B-1 catalog/asset key index sync transaction (`vuln_catalog`, `asset_keys`). |
+| `eshu_dp_supply_chain_impact_catalog_index_sync_rows_total` | counter | `target`, `outcome` | Rows written/deleted in `vuln_catalog_*_index` and `asset_*_keys` (`target`: `vuln_catalog`, `asset_keys`; `outcome`: `written`, `deleted`, `error`). |
+| `eshu_dp_supply_chain_impact_asset_invalidation_targets_total` | counter | `source` | Distinct non-derived asset scopes queued to `supply_chain_impact_asset_dirty_triggers` via `asset_dependency_keys`, `asset_cpe_keys`, and `supply_chain_impact_winners_cve_owner_idx` (`source`: `package_index`, `cpe_index`, `winners_cve_owner`, `total`). |
+| `eshu_dp_supply_chain_impact_evaluation_mode_total` | counter | `mode` | Evaluation mode per pass: `legacy`, `asset_owned`, `vuln_intel_cutover`, or `vuln_intel_cutover_refused` (fail-closed when `ESHU_SUPPLY_CHAIN_IMPACT_VULN_INTEL_CUTOVER_ENABLED=true` lacks prerequisites). |
+| `eshu_dp_supply_chain_impact_asset_index_backfill_complete` | gauge | none | `1` when all markers (`vuln_catalog_index_v1`, `asset_key_index_v1`, `asset_owned_eval_v1`) in `supply_chain_impact_catalog_asset_index_state` complete, else `0`. |
+| `eshu_dp_supply_chain_impact_go_evidence_recheck_aborts_total` | counter | `reason` | Passes aborted at write-tx close because loaded Go evidence went stale (`generation_changed`) or shared go-evidence lock timed out (`lock_timeout`). Retries non-counting (`supply_chain_impact_go_evidence_changed`). |
+| `eshu_dp_go_fence_advisory_lock_timeouts_total` | counter | none | Go-modules fence attempts hitting SQLSTATE 55P03 (2s lock timeout) behind an impact pass; retries next tick. Three consecutive timeouts on one scope need investigation. |
+| `eshu_dp_go_fence_advisory_lock_wait_seconds` | histogram | none | Fence wait for exclusive go-evidence advisory lock (expected milliseconds; tail means a pass stalled between recheck and commit). |
+| `eshu_dp_supply_chain_impact_write_tx_duration_seconds` | histogram | `outcome` | Wall time of one impact write transaction (`committed`, `rolled_back`, `recheck_aborted`; buckets to 300s). |
+| `eshu_dp_supply_chain_impact_write_tx_statement_duration_seconds` | histogram | `statement`, `outcome` | Wall time per statement group (`conflict_lock`, `suppression_diff`, `affected_product_diff`, `admission`, `stored_read`, `fact_insert`, `supports_upsert`, `winners_capture`, `retract`, `supports_delete`, `recovery_read`, `pass_state`, `go_evidence_close`, `commit`; `outcome`: `committed`, `rolled_back`; 0.5ms–300s). |
+| `eshu_dp_supply_chain_impact_go_evidence_lock_wait_seconds` | histogram | none | Pass time in closing statements after first shared go-evidence lock (locks + owed marker). Omitted when no Go scope resolved. |
 
-No label carries a scope, repository, canonical key or CVE.
+### Reject Trigger, Not-Ready Refusals, Stored Keys, And Grants
 
-One sample of the two drain histograms is one drain for the security-alert reconciliation
-loader and one whole `GetSupplyChainAdvisoriesForRepos` call for the service-catalog loader,
-which drains each repository id on its own cursor and records the total of the call (raw rows,
-pages, keys, wall time) once. So a sample is what one reducer intent read, and the return
-triggers of the hot-key ruling read straight off it: a call past 1,000,000 raw rows, or a
-duration approaching half the domain's handler timeout.
+- **Reject trigger & rollout:** Migration 355 installs unconditional `BEFORE INSERT OR UPDATE ON fact_records FOR EACH ROW WHEN (NEW.fact_kind = 'reducer_supply_chain_impact_finding')`, raising SQLSTATE 55000 (`fact_records_reject_supply_chain_impact_finding`; DELETE stays allowed for retention). `CREATE TRIGGER` takes `SHARE ROW EXCLUSIVE` on `fact_records` (check `pg_locks` and `pg_stat_progress_vacuum` first; re-apply keeps a disabled trigger disabled). Roll all reducer pods to a refusal-aware image before arming the trigger in PreSync; rollback disables the trigger (`ALTER TABLE fact_records DISABLE TRIGGER fact_records_reject_supply_chain_impact_finding`) only after pods roll back.
+- **Not-ready refusals:** The sole remaining refusal is `supply_chain_impact_supports_not_ready` (`not_ready` under `fact_write_stop`) when the trigger reads disabled; queue defers non-counting (~60s, no wait kind, never dead-letters). The retired Gen-1 backfill marker (`supply_chain_impact_finding_supports_v1`) remains in `supply_chain_impact_finding_supports_backfill` for winners watermark comparison alongside live fills (`known_exploited`, `owner_scope_fill_v2`). Retired one-shot fills (`ESHU_SUPPLY_CHAIN_IMPACT_STABLE_KEY_FILL_*`, `ESHU_SUPPLY_CHAIN_IMPACT_KEY_PRESENCE_FILL_*`, `ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_*`) were removed; `key_presence` populates on write and TOP-1 probes gate solely on `known_exploited`.
+- **Stored `intent_id` and `cause`:** The write-on-change guard ignores `intent_id` and `cause`, so unchanged replays emit `action="unchanged"` and leave those stored fields pointing to the pass that last changed the row (check work-item id and pass-state `last_pass_at` for last confirmation; API/MCP never serve either key).
+- **Least-privilege logins:** Grant the reducer login `SELECT, INSERT, UPDATE, DELETE` on `supply_chain_impact_finding_supports` and `supply_chain_impact_asset_dirty_triggers` (plus the five migration 429–430 catalog/asset index tables), `SELECT, INSERT, UPDATE` on `supply_chain_impact_finding_supports_backfill`, and `SELECT, INSERT` on `supply_chain_impact_retracted_finding_keys` (cascade-deleted by owner; no sequences exist). Go-evidence recheck requires `SELECT` on `ingestion_scopes` and `scope_generations` (advisory locks are `PUBLIC`). Scope-delete/scanner capture functions (migrations 352–353) run `SECURITY DEFINER`. Migration 545 dropped `supply_chain_impact_finding_supports_dirty`, its triggers, `supply_chain_impact_finding_supports_mark_dirty()`, and `supply_chain_impact_winners_audit_sweep` (rollout floor `>= 919f2a7a38`). Missing grants fail with SQLSTATE 42501 and retry (except Stage 1 dirty-trigger enqueue, which logs WARN and counts `enqueued_total{outcome="error"}`).
 
-A drain that reads 100,000 raw rows or more, or that fails after reading any (the handler timeout case), also logs one structured line,
-`event_name=supply_chain_impact_supports.large_drain`, with `reader`, `sample` (`drain`, or `call` for a whole service-catalog call), `outcome` (`served` or `failed`), `keys`, `pages`,
-`raw_rows`, `active_rows` and `duration_ms`, so a hot key is findable from logs
-without a dashboard.
+## Asset Dirty Triggers
 
-## Refused fact writes
+Migrations 410 and 419–420 provide `supply_chain_impact_asset_dirty_triggers`, a coalesced per-asset wake queue keyed by `asset_scope_id` with monotonic `dirty_version` CAS completion and `(claim_owner, claim_until)` leases for `FOR UPDATE SKIP LOCKED` workers (no scope, repo, or CVE label):
 
-After the finding-fact write stop (#10880 PR-C), the database refuses every INSERT and UPDATE of a
-`reducer_supply_chain_impact_finding` row in `fact_records` with SQLSTATE 55000 and the constraint name
-`fact_records_reject_supply_chain_impact_finding`. The reducer's impact transaction turns that refusal
-into a retryable error of failure class `supply_chain_impact_fact_write_stopped` and counts it on
-`eshu_dp_supply_chain_impact_fact_write_rejected_total`. The queue treats the class as non-counting, like
-the not-ready class below: the intent retries about every 60 seconds with its attempt count unchanged and
-never dead-letters because of it, and it is not parked under a wait kind. The service reports it as a
-deferral (execution status `deferred`, a WARN log), like every non-counting class, so the rejected
-counter is the signal to watch: a pod that hits it runs an image older than the schema. A pod that
-runs an image older than this class still dead-letters the intent, so roll old pods to zero before the
-trigger is armed. A different
-55000, or the trigger's constraint under another code, keeps its ordinary terminal classification.
-Until the trigger exists nothing raises this error and the counter stays at 0.
-
-## The reject trigger and its roll
-
-Migration 355 installs `BEFORE INSERT OR UPDATE ON fact_records FOR EACH ROW WHEN (NEW.fact_kind =
-'reducer_supply_chain_impact_finding')`, which raises with SQLSTATE 55000, constraint
-`fact_records_reject_supply_chain_impact_finding` and table `fact_records`. It is unconditional (no
-setting bypasses it) and does not cover DELETE, so retention still removes frozen rows with their
-generation. The migration takes the next free number above the C1 migrations. The runner applies any
-migration whose path is missing from its ledger, so the order of numbers never blocks an apply.
-
-`CREATE TRIGGER` takes `SHARE ROW EXCLUSIVE` on `fact_records` for the catalog write only: it waits
-behind open writer transactions, blocks new ones while it is granted and held, and is bounded per attempt
-by the runner's lock timeout. `SELECT` is not blocked. A re-apply takes no lock and keeps a disabled trigger
-disabled (the `pg_trigger` guard). Check `pg_locks` and `pg_stat_progress_vacuum` for a running vacuum on
-`fact_records` before the roll, as for any `SHARE ROW EXCLUSIVE` migration. Migration 338 took the same
-lock for its fence triggers; the duration at the QA scale is not measured in this change.
-
-Roll order: every reducer pod on the PR-C0 image or newer (it classifies the refusal), then the image that
-carries this migration and the supports-only writer, with the migration applied in PreSync before the first
-supports-only write. The writer defers, non-counting, while the trigger reads disabled, so a pod that
-starts before the migration applies waits instead of writing. Rollback: `ALTER TABLE fact_records DISABLE
-TRIGGER fact_records_reject_supply_chain_impact_finding` (the same lock level), only after every reducer
-pod is on the old image; the armed gauge then reads 0 on a new pod and its passes defer.
-
-## Not-ready refusals
-
-One refusal remains: the impact handler's entry check that the finding-fact
-write-stop trigger is armed returns the typed
-`supply_chain_impact_supports_not_ready` refusal while it is not, counted as
-`not_ready` under reader `fact_write_stop`. The queue treats the class as
-non-counting: the intent is deferred about every 60 seconds, its attempt count
-stays where it was, and it never dead-letters because of it. It is not parked
-under a wait kind, so the retry timer is the only wake.
-
-Before #12921 every supports reader also probed a readiness predicate (the
-backfill marker complete and the old-writer fence empty) and refused the same
-way while it was false. That gate is retired: migration 358 write-stops
-finding facts, so no new support can be owed a backfill, and the online
-known_exploited fill (#12366) that still runs beside the winners maintainer
-is an optimization gate, never a correctness gate.
-
-## Reading them
-
-- `eshu_dp_supply_chain_impact_supports_rows_total{source="writer"}` is the
-  maintainer's heartbeat: findings written, inserted and updated flat means
-  the maintainer stopped.
-- `not_ready` on the reads counter names only the write-stop wait above. If
-  it rises after a roll, the reject trigger is disabled or missing; the armed
-  gauge (`eshu_dp_supply_chain_impact_fact_write_stop_armed`) says which.
-- The retired Gen-1 backfill's marker row
-  (`supply_chain_impact_finding_supports_v1`) stays in
-  `supply_chain_impact_finding_supports_backfill`: the winners maintainer
-  still compares its `completed_at` with the watermark to decide whether the
-  historical completion owed one full resweep. The marker table also still
-  holds the live fills' rows (known_exploited, owner-scope v2).
-
-## What the stored `intent_id` and `cause` mean
-
-The stored payload of a support is the impact finding's payload, which every reducer pass stamps with
-its own `intent_id` and `cause`. The write-on-change guard compares the payload without those two
-keys, so a pass that confirms a finding without changing it leaves the support untouched. After that,
-the stored `intent_id` and `cause` of a support name the pass that last changed the row, not the pass
-that last confirmed it. The pass that last confirmed it is the work item: the reducer uses the
-intent's id as the work item id, and its time is `last_pass_at` on the scope's pass-state row. The
-API and MCP never serve either key. A replay that changes nothing shows up as the `unchanged` action
-of the supports rows counter instead of `updated`.
-
-## Least-privilege logins
-
-Migration 338 creates the tables and grants nothing. A database that uses
-least-privilege writer logins must grant the reducer login, after the schema
-migration that creates the tables and before the new reducer writes impact
-findings:
-
-- `SELECT`, `INSERT`, `UPDATE` and `DELETE` on
-  `supply_chain_impact_finding_supports`, which the impact writer upserts and
-  retracts and the online fills maintain.
-- `SELECT`, `INSERT` and `UPDATE` on
-  `supply_chain_impact_finding_supports_backfill`, the marker and cursor table.
-- `supply_chain_impact_finding_supports_dirty`, its two `fact_records`
-  triggers (`supply_chain_impact_finding_supports_dirty_insert` and
-  `supply_chain_impact_finding_supports_dirty_update`), and
-  `supply_chain_impact_finding_supports_mark_dirty()` were dropped in
-  migration 545 (#12921 Wave 4), so no grant on them is needed or possible.
-  Migration 545 also dropped `supply_chain_impact_winners_audit_sweep`.
-- `SELECT` and `INSERT` on `supply_chain_impact_retracted_finding_keys`
-  (migration 351), which the writer's two retraction statements read for the keys
-  they already recorded and insert into, and the recovery reads select from. Rows
-  leave it through the generation foreign key cascade, which the owner runs, so the
-  login needs neither `UPDATE` nor `DELETE`.
-- `SELECT`, `INSERT`, `UPDATE` and `DELETE` on
-  `supply_chain_impact_asset_dirty_triggers` (migration 410, #11943): the Stage 1
-  dark/shadow `vuln-intel://` producer upserts dirty asset scopes (`INSERT`,
-  `UPDATE`, `SELECT` via `RETURNING`), repository retirement `2e` sweeps retired
-  asset scopes (`DELETE`), and the Stage 2 consumer worker claims, releases,
-  backs off, and CAS-deletes completed rows (`SELECT`, `UPDATE`, `DELETE`). The table has no sequence; in Stage 1 a
-  missing grant is non-blocking (logged at WARN and counted under
-  `enqueued_total{outcome="error"}`) and never fails the impact pass.
-
-A pass that loaded Go evidence also rechecks, at the end of its write transaction,
-that each go scope it read is still active (#11327). That recheck is a plain `SELECT`
-on `ingestion_scopes` and `scope_generations`, which the reducer login already needs
-for every claim; a login that lacks either fails the recheck with `permission denied`
-(SQLSTATE 42501), and the pass rolls back and retries. The advisory lock functions
-need no grant (PUBLIC execute).
-
-None of the four tables has a sequence. Since PR-C2 the impact writer inserts and
-updates no `fact_records` row of the finding kind, so its login needs no write
-privilege on `fact_records` for its own statements; it still reads the table for the
-recovery transition leg, and other writers of other kinds keep their grants. Until the first grant exists, the new
-reducer's impact writes fail with `permission denied for table
-supply_chain_impact_finding_supports` (SQLSTATE 42501), and each pass rolls back
-and retries.
-
-The scope-delete and scanner capture functions (migrations 352 and 353) run as their
-owner (`SECURITY DEFINER`, a pinned search_path, PUBLIC execute revoked), like the
-retired pre-545 fence trigger below: they read the supports table as the owner and
-the login needs no grant for them. Without the new table's grant the writer's
-retraction fails with `permission denied for table
-supply_chain_impact_retracted_finding_keys` (SQLSTATE 42501).
-
-Before migration 545 (#12921), the old-writer fence trigger needed no grant for
-any login: `supply_chain_impact_finding_supports_mark_dirty()` ran as its owner
-(`SECURITY DEFINER`, with a search_path pinned to `pg_catalog`, its own schema,
-and `pg_temp`, and PUBLIC execute revoked). Migration 545 dropped both
-`fact_records` dirty triggers, that function, and
-`supply_chain_impact_finding_supports_dirty` (see the migration 545 rollout floor
-in `go/internal/storage/postgres/migrations/README.md`), so rolling-upgrade
-writers must be on `>= 919f2a7a38` before applying migration 545.
-
-## Retired one-shot fills
-
-The stable-key fill, key-presence fill, and standalone v1 owner-scope fill
-sections that stood here described completed one-shot reducer loops. Their
-loops, env vars (`ESHU_SUPPLY_CHAIN_IMPACT_STABLE_KEY_FILL_*`,
-`ESHU_SUPPLY_CHAIN_IMPACT_KEY_PRESENCE_FILL_*`,
-`ESHU_SUPPLY_CHAIN_IMPACT_OWNER_SCOPE_FILL_*`), and fill metrics were deleted
-in #12921 once the fills converged. The `key_presence` column (populated on
-write) and the `owner_scope_fill_v2` convergence driven by
-`startAssetIndexBackfillIfEnabled` (`supplychainindex.BackfillRunner`) remain
-live; the keyed TOP-1 probe dropped `key_presence` guards in #11691 and is
-gated solely on the online `known_exploited` fill (#12366). The Gen-1 supports
-backfill, its readiness predicate, and the old-writer dirty-fence drain retired
-in #12921 Wave 3; the online `known_exploited` fill (#12366) still runs.
-
-## Asset dirty triggers
-
-Migrations 410 (#11943 Stage 1) and 419-420 (#11943 Stage 2A) provide `supply_chain_impact_asset_dirty_triggers`,
-a coalesced per-asset wake queue keyed by `asset_scope_id` with monotonic `dirty_version` for CAS
-completion and `(claim_owner, claim_until)` lease columns for multi-worker `FOR UPDATE SKIP LOCKED`
-consumption. Three signals track it (no scope, repository, or CVE label):
-
-| Metric | Type | Labels | Stage 2A status |
+| Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `eshu_dp_supply_chain_impact_asset_dirty_triggers_enqueued_total` | counter | `outcome` (`inserted`, `coalesced`, `error`) | Live — emitted by the non-blocking `vuln-intel://` fan-out producer |
-| `eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total` | counter | `outcome` (`completed`, `requeued`, `lease_lost`, `error`) | Live — emitted by the multi-worker consumer after durable `fact_work_items` reopen/enqueue commits (`requeued` when `ReleaseAssetDirtyTriggerClaim` releases a live lease after a concurrent `dirty_version` bump; `lease_lost` when the lease was already taken over or cleared) |
-| `eshu_dp_supply_chain_impact_asset_dirty_triggers_backlog_depth` | gauge | none | Live — sampled periodically by the consumer (including `0`) |
+| `eshu_dp_supply_chain_impact_asset_dirty_triggers_enqueued_total` | counter | `outcome` (`inserted`, `coalesced`, `error`) | Non-blocking `vuln-intel://` fan-out producer enqueues. |
+| `eshu_dp_supply_chain_impact_asset_dirty_triggers_completed_total` | counter | `outcome` (`completed`, `requeued`, `lease_lost`, `error`) | Multi-worker consumer outcomes after durable `fact_work_items` reopen/enqueue commits (`requeued`: `ReleaseAssetDirtyTriggerClaim` released a live lease after concurrent `dirty_version` bump; `lease_lost`: lease taken over or cleared). |
+| `eshu_dp_supply_chain_impact_asset_dirty_triggers_backlog_depth` | gauge | none | Periodic consumer backlog sample (including `0`). |
 
-When a consumer worker hits a transient reopen/enqueue error, it backs off `claim_until` without
-deleting the row so healthy rows behind it claim immediately. While
-`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED` is `false`, manifest-only marker scopes
-(`payload->>'trigger' = 'manifest_dependency'`) log `manifest_marker_deferred_stage2b` and clear
-via CAS delete; when `ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED=true`, manifest-only
-markers reopen normally for full-ecosystem asset-owned evaluation. Retired scopes and unsafe dead
-letters log WARN and clear without mutating dead letters. Repository retirement `2e` sweeps retired
-asset scopes before the `ingestion_scopes` delete.
+Transient reopen errors back off `claim_until` without deleting the row. While `ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED` is `false`, manifest-only markers (`payload->>'trigger' = 'manifest_dependency'`) log `manifest_marker_deferred_stage2b` and CAS-delete; when `true`, they reopen normally. Retired scopes and unsafe dead letters log WARN and clear without mutating dead letters; repository retirement `2e` sweeps retired asset scopes before `ingestion_scopes` deletion.
 
-## Catalog and asset key indexes
+## Catalog And Asset Key Indexes
 
-Migrations 429–433 add normalized lookup tables and partial backfill/cutover
-indexes so asset scopes evaluate their own dependencies and CPEs against
-indexed advisories without fleet-wide `vuln-intel://` fan-out:
+Migrations 429–433 add lookup tables and concurrent indexes so asset scopes evaluate locally without fleet-wide `vuln-intel://` fan-out:
 
-- `vuln_catalog_package_index` and `vuln_catalog_cpe_index` (migration 429) reference
-  `scope_generations(generation_id) ON DELETE CASCADE` (retirement disposition `2d`) and store
-  active advisory package and CPE keys synced on `vuln-intel://` passes and by the resumable
-  backfill runner.
-- `asset_dependency_keys` and `asset_cpe_keys` (migration 430) reference
-  `ingestion_scopes(scope_id) ON DELETE CASCADE` (retirement disposition `3`), never
-  `scope_generations`, so pruning a superseded generation G1 never deletes unchanged keys still
-  active in G2.
-- `supply_chain_impact_catalog_asset_index_state` (migration 429, disposition `kept`) tracks
-  resumable backfill progress for `vuln_catalog_index_v1`, `asset_key_index_v1`, and
-  `asset_owned_eval_v1`.
-- `supply_chain_impact_winners_cve_owner_idx` (migration 431, `CREATE INDEX CONCURRENTLY`)
-  accelerates CVE-only EPSS/KEV/retraction/suppression invalidation to impacted `owner_scope_id`s.
-- `supply_chain_impact_asset_dirty_triggers_stage2b1_backfill_idx` (migration 432,
-  `CREATE INDEX CONCURRENTLY`) and
-  `fact_work_items_supply_chain_stage2b1_backfill_active_idx` (migration 433,
-  `CREATE INDEX CONCURRENTLY`) keep Stage 2B-1 convergence and cutover-readiness
-  probes off sequential queue scans.
+- `vuln_catalog_package_index` and `vuln_catalog_cpe_index` (migration 429, `ON DELETE CASCADE` to `scope_generations`, disposition `2d`) store active advisory package/CPE keys.
+- `asset_dependency_keys` and `asset_cpe_keys` (migration 430, `ON DELETE CASCADE` to `ingestion_scopes`, disposition `3`) survive superseded-generation prunes.
+- `supply_chain_impact_catalog_asset_index_state` (migration 429, disposition `kept`) tracks `vuln_catalog_index_v1`, `asset_key_index_v1`, and `asset_owned_eval_v1`.
+- Concurrent indexes: `supply_chain_impact_winners_cve_owner_idx` (migration 431), `supply_chain_impact_asset_dirty_triggers_stage2b1_backfill_idx` (432), and `fact_work_items_supply_chain_stage2b1_backfill_active_idx` (433).
+- Default-true rollout flags (set `false` to opt out): `ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`, `ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED` (defers non-counting via `supply_chain_impact_catalog_asset_index_not_ready` until markers complete), and `ESHU_SUPPLY_CHAIN_IMPACT_VULN_INTEL_CUTOVER_ENABLED` (fails closed as `mode=vuln_intel_cutover_refused` unless prior flags are on and markers converged).
 
-Rollout is guarded by three default-true flags (set any to `false` to opt out
-for rollback):
-`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_INDEX_BACKFILL_ENABLED`,
-`ESHU_SUPPLY_CHAIN_IMPACT_ASSET_OWNED_EVALUATION_ENABLED` (defers non-counting via
-`supply_chain_impact_catalog_asset_index_not_ready` until catalog and asset index markers are
-complete), and `ESHU_SUPPLY_CHAIN_IMPACT_VULN_INTEL_CUTOVER_ENABLED` (fails closed, emitting
-`mode=vuln_intel_cutover_refused`, unless both prior flags are enabled and the backfill markers have
-converged). Least-privilege reducer logins require `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on
-the five migration 429–430 tables while these flags are enabled.
+## Supply-Chain Active Evidence
+
+An impact pass resolves matching fact IDs via index-anchored statements and fetches facts by PK in 500-ID pages. Closed `branch` values cover every statement in the branch catalog (for example `vulnerability_cve_id`, `vulnerability_upstream_cve_id`, `package_id`, `file_repo_id`, `vulnerability_suppression`, `foreign_key_guard`) plus `scope_resolution`, `payload_page`, `identity`, and `file_fold` (byte-ordered parser file facts folded into reachability and dropped). Both `vulnerability_cve_id` and `vulnerability_upstream_cve_id` chunk at 120 IDs per statement (histograms count statements, not passes). If `vulnerability_cve_id` plans a scan on `fact_records_vulnerability_active_advisory_lookup_v2_idx`, verify `MaxCVEIDsPerStatement` (`<= 171`), inspect `pg_stats.correlation` on that index expression (QA baseline `-0.6`), and run `EXPLAIN` with `plan_cache_mode = force_custom_plan`.
+
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `eshu_dp_supply_chain_impact_active_evidence_branch_seconds` | histogram | `branch` | Wall time per statement; rising latency at steady row count signals an index regression. |
+| `eshu_dp_supply_chain_impact_active_evidence_branch_rows_total` | counter | `branch` | Rows returned per statement. |
+| `eshu_dp_supply_chain_impact_active_evidence_payload_bytes` | histogram (By) | `branch` (`payload_page`, `identity`, `file_fold`) | Raw payload bytes read. `file_fold` drops rows after folding (no heap retention); `payload_page`/`identity` retain memory toward the 256 MiB budget. |
+| `eshu_dp_supply_chain_impact_active_evidence_foreign_key_guard_rows_total` | counter | none | Rows returned by the foreign-key guard (expected `0`; non-zero triggers WARN `supply chain impact foreign-key guard returned rows` naming the kinds). |
+| `eshu_dp_supply_chain_impact_partial_scopes` | observable gauge | `cause` (`active_expansion_rounds`, `evidence_budget`, `other`) | Process-local per-replica count of scopes whose last recorded pass ended partial (no Postgres query; suppression-tail truncation excluded; WARN `supply chain impact evidence truncated; findings not retracted` is the exact source). |
+| `eshu_dp_supply_chain_impact_evidence_budget_ratio` | observable gauge | none | Widest pass in the last hour as charged envelopes over the 100,000-envelope budget (excludes folded files and derived protected-scan facts; process-local per replica). |
+| `eshu_dp_supply_chain_impact_os_advisory_joins_total` | counter | `source` (`debian`, `ubuntu`, `alpine`, `alma`, `rocky`, `other`), `outcome` (`joined`, `not_joined`) | Per OS advisory package entry per evaluated index (fleet-wide plus each authorized scan target). Registry advisories excluded. Compare ratio per vendor. |
+| `eshu_dp_supply_chain_impact_os_advisory_release_selections_total` | counter | `source`, `result` (`release_matched`, `release_unlisted`, `release_untagged`, `host_release_unknown`, `vendor_source`, `vendor_line_mismatch`, `vendor_line_unknown`) | Strongest release-line verdict per joined OS advisory entry. Vendor facts verify purl `distro` qualifier (`vendor_line_mismatch` caps at `os_release_not_in_advisory`; `vendor_line_unknown` and rpm exact-version lists cap at `possibly_affected`/`os_release_unverified` with fixes withheld). |
+| `eshu_dp_supply_chain_impact_os_advisory_upstream_groups_total` | counter | `source`, `result` (`grouped`, `ungrouped`) | Fleet-wide `vulnerability.cve` OS vendor records grouped under upstream CVEs vs kept in own group. Only `ungrouped` means `upstream` lists are not reaching the reducer. |
+| `eshu_dp_supply_chain_impact_os_release_not_in_advisory_total` | counter | `source` | Findings whose tagged advisory does not list the installed host release. |
+| `eshu_dp_supply_chain_impact_os_representative_joins_total` | counter | `source`, `outcome` (`joined`, `reselected`, `other_anchor`, `no_joinable_representative`, `no_installed_row`) | Per OS-shaped `(CVE, package_id)` group per index. Rising `no_joinable_representative` indicates facts failing join gates against installed rows; `os://` without purl lands in `no_installed_row`. |
+| `eshu_dp_supply_chain_impact_pass_outcome_total` | counter | `domain`, `mode`, `pass_reason`, `repend_cause`, `changed`, `change_class` | Committed findings passes (max 72 series; excludes failed writes counted by `eshu_dp_supply_chain_impact_pass_total`). See below for label rules. |
+| `eshu_dp_supply_chain_impact_fanout_site_duration_seconds` | histogram | `domain`, `fanout_site` | Per-pass total time in each of 6 fan-out sites (`in_flight_early`, `inflight_read`, `holder_reads`, `holder_prefilter`, `reopen_loop`, `state_update`). |
+
+### Evidence Headroom, Bounds, And Sub-Signals
+
+- **Budget limits (`evidence_budget`):** 100,000 charged expansion envelopes and 256 MiB retained raw payload (~0.8–1.3 GiB decoded heap; duplicate rows still charge the byte limit). Crossing either stops retraction (`missing_evidence`: `active supply-chain evidence expansion limit reached`) and logs WARN `supply chain impact evidence truncated; findings not retracted` (`budget_envelopes`, `budget_envelopes_limit`, `budget_payload_bytes`, `budget_payload_bytes_limit`, `evidence_envelopes`). JS/TS parser `file` facts (and Python decorator data on them) fold into reachability and charge neither limit; the standalone Python reachability stage still loads all-language `file` facts whole.
+- **Reducer success-line sub-signals (`reducer execution succeeded`):**
+  - Active evidence: `sub_signal_active_evidence_branch_<branch>_rows`, `sub_signal_active_evidence_branch_<branch>_statements`, `sub_duration_active_evidence_branch_<branch>_seconds`, `sub_duration_load_active_evidence_seconds`, `active_evidence_loads`, `active_evidence_resolved_fact_ids`, `active_evidence_payload_pages`, `active_evidence_guard_rows`, `active_evidence_truncated_loads`, `active_evidence_files_folded`, `active_evidence_payload_bytes_folded`, `active_evidence_payload_bytes_retained`, `sub_signal_evidence_partial`, `sub_signal_evidence_budget_ratio`, `sub_signal_evidence_payload_bytes_ratio`, `sub_signal_evidence_envelopes`, `sub_signal_evidence_expansion_envelopes`.
+  - OS advisories & multi-version: `os_advisories_considered`, `os_advisories_joined`, `os_advisories_joined_via_source`, `os_advisories_release_matched`, `os_advisories_release_unlisted`, `os_advisories_release_untagged`, `os_advisories_vendor_line_mismatch`, `os_advisories_vendor_line_unknown`, `os_advisories_grouped`, `os_advisories_ungrouped`, `os_release_not_in_advisory`, `multi_version_repository_groups`, `os_representatives_joined`, `os_representatives_reselected`, `os_representatives_other_anchor`, `os_representatives_no_joinable`, `os_representatives_no_installed_row`.
+  - Criteria provenance bound (keeps component-origin criteria for both probes and seed-CVE criteria for component-only probe): `criteria_bound_suppressed_transitive`, `criteria_bound_loads`, `criteria_bound_component_criteria`, `criteria_bound_seed_criteria`, `criteria_bound_seed_cves`.
+  - Package provenance bound (owned sources + own-scope OS `vulnerability.affected_package` stay on `PackageIDs`/`PURLs`; seeded non-exempt facts move to `SeedPackageIDs`/`SeedPURLs` skipping `affected_package_package_id`, `affected_package_purl`, and `foreign_key_guard`): `package_bound_suppressed_transitive`, `package_bound_loads`, `package_bound_owned_package_ids`, `package_bound_seed_package_ids`, `package_bound_owned_purls`, `package_bound_seed_purls`, `package_bound_seed_cves`.
+  - Product version-range matching (version-wildcarded CPE 2.3 probes; unbounded wildcards `*`/`-` fail closed against versioned components): `product_range_wildcard_probes`, `product_range_filtered_cves`, `product_range_unbounded_wildcards_skipped`, `fanout_sbom_product_keys`, `fanout_sbom_product_holders`, `affected_product_diff_rows`, `affected_product_diff_cve_ids`, `affected_product_diff_statements`, `affected_product_diff_walk_truncated`. Non-skipped diffs log INFO `supply chain impact affected product diff` (`action`, `baseline`, `diff_rows`, `changed_cve_ids`, `walk_truncated`, `statements`, `duration`) and time under `statement="affected_product_diff"`.
+- **Round-cap frontier (8-round cap):** Passes cut at round 8 (`eshu_dp_supply_chain_impact_evidence_truncated_total{reason="active_expansion_rounds"}`) emit sub-signals `rounds_cut_rounds`, `rounds_cut_envelopes`, and `rounds_cut_frontier_<arm>` plus INFO log `supply chain impact evidence expansion cut at the round cap` (`scope_id`, `generation_id`, `intent_id`, `pass_mode`, `cause`, `rounds`, `cut_envelopes`, `frontier_<arm>` across closed arms `package_ids`, `seed_package_ids`, `purls`, `seed_purls`, `cve_ids`, `upstream_cve_ids`, `alias_ids`, `advisory_ids`, `subject_digests`, `document_ids`, `product_criteria`, `seed_product_criteria`, `repository_ids`, `file_repository_ids`, `image_refs`). Compare `frontier_*` arms and `cut_envelopes` against the WARN budget to distinguish wide vs deep scopes.
+
+### Re-Pend Cause, Pass Outcome, And Fan-Out Sites
+
+`eshu_dp_supply_chain_impact_pass_outcome_total` fires after writer commit and before fan-out (`domain="supply_chain_impact"`):
+
+- **`mode`:** `full`, `scoped`, `scoped_fallback_sentinel`, `scoped_fallback_out_of_stamp`.
+- **`pass_reason` (priority order):** `scoped`, `out_of_stamp` (holder has active findings outside stamp), `sentinel` (unbounded stamp), `no_stamp` (genuine/empty/retry), `engaged_protection` (authorized snapshot set), `no_seed` (no finding/local advisory or failed seed read logging `supply chain impact scoped seed read failed`).
+- **`repend_cause` (priority order, derived from claim fields without new SQL):** `retry` (`attempt_count > 1`; non-counting deferrals keep attempt 1), `drain` (`fanout_remaining` present), `fanout_rerun` (`fanout_origin` present, attempt 1, no owed marker), `other_repend` (cycle start > enqueue time), `first` (cycle start == enqueue time), `unknown`.
+- **`changed` / `change_class`:** `changed` (`unknown` — splitting EPSS/KEV-only fields `epss_probability`, `epss_percentile`, `priority_contributions`, `provenance.selected_epss_score_date` would require reading stored fields on the hot path) or `unchanged` (`none`).
+
+Each committed pass also logs INFO `supply chain impact pass complete` (`scope_id`, `generation_id`, `intent_id`, `attempt_count`, `mode`, `pass_reason`, `repend_cause`, `changed`, `change_class`) and sets `repend_cause`, `changed`, `change_class` on `reducer.run`. Track the 3-hour `changed="unchanged"` share among `fanout_rerun` and `drain` to measure redundant fan-out work.
+
+`eshu_dp_supply_chain_impact_fanout_site_duration_seconds` times the six fan-out sites (mirrored on span `supply_chain_impact.fanout` as `in_flight_early_seconds`, `inflight_read_seconds`, `holder_reads_seconds`, `holder_prefilter_seconds`, `reopen_loop_seconds`, `state_update_seconds`, plus `stamp_compare`=`exact`|`ignore_token`). `in_flight_early` is set A before the writer (skipped on one-hop reruns); `inflight_read` is set B and narrowing; `holder_reads` sums `eshu_dp_supply_chain_impact_fanout_read_duration_seconds`; `holder_prefilter` is the prefilter read; `reopen_loop` sums holder reopens/flags; `state_update` clears the replay flag and updates fan-out state. Failed sites still record elapsed time; passes with nothing to fan out emit no site samples and set `stamp_compare` on the caller span.
+
+## Supply-Chain Impact Winners Resweep
+
+The reducer maintains a read model (`supply_chain_impact_canonical_winners`) of one winning finding per canonical key under a single-owner 60s lease with a 30s idle pause (keyed ticks with remaining dirty-log rows re-tick immediately). Freshness comes from the singleton watermark stamped on every commit, not `materialized_at` (last content change). Unchanged winner rows are not locked, versioned, or WAL-written.
+
+- **Contract version & dirty staging:** Full resweeps record contract version and hash with the watermark (migration 329). Missing/NULL/lower versions trigger a bounded full sweep; equal versions run keyed ticks; higher stored versions cause older binaries to stand down (rolling back across a contract bump requires nulling both contract columns). The impact writer stages `fact_upsert`/`fact_retract` marks while `SECURITY DEFINER` triggers (migrations 272, 272a, 309–311) stage `activation`, `operator`, and `scanner` marks (staging is forward-only).
+- **Chunked tick bounds & timeout:** Keyed ticks collapse up to 50,000 staged rows (`remaining_upper_bound=true` above that; oldest capture time stays exact), admit up to 5,000 oldest dirty-log rows (`captured_at`, `seq`), expand scope marks under the [Keyed Scope Budget](#keyed-scope-budget), and probe up to 200 identifiers and 40,000 pre-filter index tuples under `probe_variant="top1"` (10,000 on pre-marker `fallback`). If `idents[0]` alone exceeds 2x the scanned-copies budget (80,000 TOP-1 / 20,000 fallback), the count-first escape hands off to the [Bounded Full Winners Sweep](#bounded-full-winners-sweep) (`reason="scanned_volume"`). Partially applied scope rows convert unapplied remainders into fact rows keeping the original capture time so the watermark horizon (`earliest queued capture - 1us`) never leaps ahead. Every keyed tick pins a non-configurable 120s `statement_timeout` (`failure_class="statement_timeout"`); windows past the keyed cap (50,000 identifiers or half of stored winners) hand off to the bounded full sweep.
+- **Least-privilege grants:** Impact writer needs `INSERT` on `supply_chain_impact_winners_dirty_staging` and `USAGE` on `supply_chain_impact_winners_dirty_staging_seq`; maintainer needs `SELECT/INSERT/DELETE` on staging and `supply_chain_impact_winners_dirty_log`, `USAGE` on the staging sequence, `SELECT/INSERT/UPDATE/DELETE` on `supply_chain_impact_winners_dirty_tally` (3h per-minute `nvd_proxy_rows`, `ghsa_proxy_rows`, `nvd_scope_rows`), and `TEMPORARY` on the database; workflow coordinator needs `SELECT` on tally and dirty log.
+- **Enrichment, retraction, manifest, and group freshness:** KEV/EPSS fan out under `eshu_dp_supply_chain_impact_fanout_total` (`cause="epss"`|`kev`). Retractions re-derive per holder (256/claim; dead-lettered active holders reopen unless unsafe — watch `eshu_dp_supply_chain_impact_active_dead_letters` and `_owing_fanout`; identity-less suppressions increment `eshu_dp_supply_chain_impact_suppression_no_identity_scope_total`; directional stale-copy heuristic: `clamp_min(sum(increase(eshu_dp_supply_chain_impact_fanout_total{outcome=~"reopened|deferred",cause="advisory"}[24h])) - sum(increase(eshu_dp_supply_chain_impact_stale_copy_repairs_total{transition="active_to_retracted"}[24h])), 0)`). Prefilter (`eshu_dp_supply_chain_impact_fanout_read_duration_seconds{kind="holder_prefilter"}`) emits `prefiltered_pending`, `stamp_widened` (`fanout_stamp_narrowed`), `shadow_would_skip`, and `read_error`/`read_timeout` (`site="holder_prefilter"`). Manifest/lockfile changes fan out under `cause="manifest_dependency"` (unactivated generations defer via `generation_activation_not_ready` on `eshu_dp_reducer_retry_surge_total`; watch `sub_signal_manifest_trigger_prior_base_missing=1`, `sub_signal_manifest_trigger_baseline_degraded=1`, `sub_signal_manifest_trigger_chain_pruned=1`, `sub_signal_manifest_trigger_repository_holders`). Advisory group merges/splits emit `eshu_dp_supply_chain_impact_rekey_total{outcome}` (`merge`, `split`, `member_only`, `retire_only`), `eshu_dp_supply_chain_impact_suppression_orphaned_by_split_total`, `eshu_dp_supply_chain_impact_suppression_carried_via_member_total`, and `sub_signal_rekey_*` (`groups_touched`, `findings_rekeyed`, `rows_tombstoned`).
+
+| Signal | Type | Labels | What it tells you |
+| --- | --- | --- | --- |
+| `eshu_dp_supply_chain_impact_winners_resweep_duration_seconds`, `eshu_dp_supply_chain_impact_winners_tick_phase_duration_seconds` | histogram | `path` (`full`, `keyed`) / `phase` | Committed resweep wall time and per-phase keyed tick time (`claim`, `collapse`, `consume`, `build_idents`, `build_active_facts`, `apply`, `sweep_start`, `stamp`, `commit`; 0.05–300s; records failed phases too). |
+| `eshu_dp_supply_chain_impact_winners_keys_per_sweep`, `eshu_dp_supply_chain_impact_winners_identifiers_consumed_total`, `eshu_dp_supply_chain_impact_winners_chunked_ticks_total` | histogram / counter | none | Canonical keys per tick, consumed dirty-log rows, and ticks stopped at the chunk bound. |
+| `eshu_dp_supply_chain_impact_winners_capture_rows_total`, `eshu_dp_supply_chain_impact_stale_copy_repairs_total` | counter | `source` (`fact_upsert`, `fact_retract`, `activation`, `operator`, `scanner`) / `transition` (`active_to_retracted`, `retracted_to_active`) | Staged marks by source and retraction-state flips written post-commit. |
+| `eshu_dp_supply_chain_impact_winners_dirty_log_depth`, `eshu_dp_supply_chain_impact_winners_dirty_log_oldest_age_seconds`, `eshu_dp_supply_chain_impact_winners_staging_depth`, `eshu_dp_supply_chain_impact_winners_staging_oldest_age_seconds`, `eshu_dp_supply_chain_impact_winners_staging_depth_upper_bound`, `eshu_dp_supply_chain_impact_winners_staging_collapsed_rows_total` | gauge / counter | none | Dirty-log + staging depth/age (`upper_bound=1` = seq span past 50,000; ages always exact) and collapsed staged rows. |
+| `eshu_dp_supply_chain_impact_winners_scope_remainder_converted_rows_total`, `eshu_dp_supply_chain_impact_winners_settle_skipped_rows_total`, `eshu_dp_supply_chain_impact_winners_write_conflicts_total` | counter | none / `reason` (`admitted_not_in_chunk`, `in_chunk_version_mismatch`) / `site` (`writer_capture`, `writer_commit`, `tick`), `failure_class` (`deadlock`, `serialization_failure`) | Partly-applied scope conversions, settle-skipped rows, and 40P01/40001 write conflicts. |
+| `eshu_dp_supply_chain_impact_winners_rows_total`, `eshu_dp_supply_chain_impact_winners_resweep_skipped_total`, `eshu_dp_supply_chain_impact_winners_watermark_age_seconds`, `eshu_dp_supply_chain_impact_winners_resweep_in_flight_age_seconds`, `eshu_dp_supply_chain_impact_winners_last_commit_timestamp_seconds`, `eshu_dp_supply_chain_impact_winners_contract_version`, `eshu_dp_supply_chain_impact_winners_full_resweeps_total`, `eshu_dp_supply_chain_impact_winners_stand_downs_total`, `eshu_dp_supply_chain_impact_winners_supports_not_ready_total` | counter / gauge | `action` (`inserted`, `updated`, `deleted`, `unchanged`), `path` (`full`, `keyed`), `kind` (`stored`, `binary`), `reason` (`no_watermark`, `contract_version`, `keyed_cap`, `scanned_volume`, `supports_ready`) | Winner row mutations, overlap/gate skips, watermark age (>120s stale in API), in-flight age, commit unix time, contract version, committed full resweeps, mixed-binary stand-downs, and supports-not-ready refusals. |
+
+Spans & logs: `supply_chain_impact.winners_resweep` (`path`, `keys`, `inserted`, `updated`, `deleted`, `unchanged`, `skipped`, `bounded`, `remaining`, `remaining_upper_bound`, `chunk_identifiers`, `chunk_kept_rows`, `chunk_scanned_copies`, `chunk_truncated_by`, `probe_variant`, `scope_pairs_expanded`, `scope_pairs_deferred`, `scope_rows_expanded`, `shard_id`, `shard_count`) plus per-phase `supply_chain_impact.winners_tick_phase` events (`phase`, `duration_seconds`, `outcome`, `error_class`; see [Traces](traces.md)). Logs: `supply chain impact winners resweep committed` (`identifiers`, `duration_seconds`, `previous_watermark_age_seconds`, `remainder_rows_converted`), `supply chain impact winners full resweep recorded the contract`, `supply chain impact winners maintainer waiting`, `supply chain impact winners maintainer standing down`, `supply chain impact winners dirty log stats read failed`, `supply chain impact winners resweep skipped: another resweep is in flight or the supports gate is closed`, `supply chain impact winners resweep failed`, `supply chain impact winners watermark read failed`.
+
+### Bounded Full Winners Sweep
+
+All maintainer full routes run as a resumable multi-transaction sweep persisted in `supply_chain_impact_winners_full_sweep` (migration 371) and `supply_chain_impact_winners_full_sweep_scope_marks`: prefolds 50,000-row staging collapses until empty, pins `S_start`, `previous_watermark`, gate state, start reason, and visible scope marks; scans identifier-edged ranges under an adaptive copies budget (2,500 floor, 50,000 ceiling; doubles <5s, holds 5–20s, halves >20s; `oversize` single-identifier batches use marker-gated TOP-1 on `covering_winner_v2_idx`; 55s step deadline / 60s statement guard retries at half budget down to floor); final tx deletes matching-version scope marks, stamps `GREATEST(prev, LEAST(S_start, residual_min - 1us))` and contract, sets `last_full_s_start`, closes sweep, and wakes waiters (2s `lock_timeout`).
+
+| Signal | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `eshu_dp_supply_chain_impact_winners_full_sweep_batch_duration_seconds`, `eshu_dp_supply_chain_impact_winners_full_sweep_lock_wait_seconds` | histogram | none / `outcome` (`claimed`, `busy`) | Committed batch wall time (5–20s target) and advisory lock wait (`busy` on sibling replicas is normal). |
+| `eshu_dp_supply_chain_impact_winners_full_sweep_starts_total`, `eshu_dp_supply_chain_impact_winners_full_sweep_finishes_total`, `eshu_dp_supply_chain_impact_winners_full_sweep_budget_halvings_total`, `eshu_dp_supply_chain_impact_winners_full_sweep_skips_total`, `eshu_dp_supply_chain_impact_winners_full_sweep_aborts_total`, `eshu_dp_supply_chain_impact_winners_full_sweep_prefold_steps_total`, `eshu_dp_supply_chain_impact_winners_scanned_volume_escapes_total` | counter | `restart`, `cause` (`statement_timeout`, `step_deadline`; aborts: `supports_not_ready`, `full_not_needed`, `restart_not_proven`), `reason` (`lock_busy`, `contract_current`, `stood_down`, `supports_not_ready`, `full_not_needed`, `no_running_sweep`, `restart_not_proven`) | Sweep starts/restarts, finishes, budget halvings, skips, aborts, prefold steps, and `idents[0]` scanned-volume escapes. |
+| `eshu_dp_supply_chain_impact_winners_full_sweep_in_progress`, `eshu_dp_supply_chain_impact_winners_full_sweep_batches_done`, `eshu_dp_supply_chain_impact_winners_full_sweep_copies_scanned` | gauge | none | Shared sweep active flag (`1`/`0`), committed batches, and scanned supports index entries (reported by all pods). |
+
+Full-sweep logs (all carry `full_id` except prefold): `supply chain impact winners full sweep prefolded staging before its start`, `supply chain impact winners keyed-cap sweep start deferred: prefolded staging`, `supply chain impact winners full sweep started`, `supply chain impact winners full sweep restarted`, `supply chain impact winners full sweep aborted`, `supply chain impact winners full sweep batch aborted, retrying at half the budget`, `supply chain impact winners full sweep batch aborted at the budget floor`, `supply chain impact winners full sweep progress` (every 25 batches + last), and `supply chain impact winners full sweep finished`.
+
+### Keyed Scope Budget
+
+Scope marks `(scope_id, generation_id)` expand one pair per statement from non-TOAST identifier columns (`package_id`, `repository_id`, `subject_digest`, `cve_id`, `advisory_id`), oldest first, up to 50,000 supports rows (`ChunkMaxScopeRows`; first pair always expands whole). Unexpanded pairs stay queued holding the watermark and trigger an immediate re-tick:
+
+| Signal | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `eshu_dp_supply_chain_impact_winners_scope_pairs_total`, `eshu_dp_supply_chain_impact_winners_shard_scope_pairs_deferred_total`, `eshu_dp_supply_chain_impact_winners_scope_rows_expanded_total`, `eshu_dp_supply_chain_impact_winners_dirty_log_scope_marks` | counter / gauge | `outcome` (`expanded`, `empty`, `deferred`) / none | Admitted scope pairs (under `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_SHARDS=16`, shard 0 only increments `scope_pairs_total` for 1x logical conservation, so off-shard-0 rows report `empty` on shard 0; read `shard_scope_pairs_deferred_total` across `0..K-1`), expanded supports rows across all shards, and queued scope marks. |
+
+**3 AM winners triage:** Read `min()` of `watermark_age_seconds` across pods (>120s stale in API); split slow keyed ticks with `tick_phase_duration_seconds{phase}` (rising `collapse`+`stamp` with flat `staging_depth` points to a held `backend_xmin` snapshot in `pg_stat_activity`); compare `rows_total{action}` with `pg_stat_user_tables`; healthy running full sweeps show `full_sweep_in_progress=1` with rising `batches_done`/`copies_scanned` (ignore sibling `lock_busy` and high `in_flight_age_seconds{path="keyed"}` on `keyed_cap` sweeps); off-shard-0 budget skew shows `shard_scope_pairs_deferred_total` rising ahead of `scope_pairs_total{outcome="deferred"}`.

@@ -12,7 +12,7 @@ and `GET /api/v0/openapi.json` disagree, the served OpenAPI specification wins.
 | --- | --- |
 | Entity resolution | `POST /api/v0/entities/resolve` |
 | Context | `GET /api/v0/entities/{entity_id}/context`, `GET /api/v0/workloads/{workload_id}/context`, `GET /api/v0/services/{service_name}/context`, `GET /api/v0/repositories/{repo_id}/context` |
-| Service API surface endpoints | `GET /api/v0/services/{service_name}/api-surface/endpoints` ([Context Evidence Budget](context-evidence-budget.md)) |
+| Service API surface endpoints | `GET /api/v0/services/{service_name}/api-surface/endpoints` ([Context Evidence Budget](repositories-ingesters-bundles.md#context-evidence-budget)) |
 | Incident context | `GET /api/v0/incidents/{incident_id}/context` |
 | Work-item evidence | `GET /api/v0/work-items/evidence` |
 | Catalog | `GET /api/v0/catalog` |
@@ -64,7 +64,7 @@ request budget ran out), `deployment_artifacts_related_file_list_truncated_at_50
 files) or `deployment_artifacts_anchor_file_list_truncated_at_5000` (the service repository has more than 5,000 files). Each
 makes the deployment evidence a lower bound and sets `result_limits.truncated`.
 A truncated downstream fan-out appends the matching token, so both surfaces agree; the story and
-context accept `downstream_read_limit` (default 25, max 100). See [Context Evidence Budget](context-evidence-budget.md).
+context accept `downstream_read_limit` (default 25, max 100). See [Context Evidence Budget](repositories-ingesters-bundles.md#context-evidence-budget).
 
 Entity context may include semantic narrative fields when normalized semantic
 metadata exists: `semantic_summary`, `semantic_profile`, and `story`.
@@ -81,7 +81,7 @@ sees bounds and missing evidence without falling back to raw Cypher.
   `truncated` flag, the `drilldown_tool` to call next (`get_relationship_evidence` for
   entity context, `get_workload_story` from workload context, `get_workload_context`
   from workload story), the `drilldown_basis`, and the `context_path`. Fan-out lists
-  are capped in place; see the [context evidence budget](context-evidence-budget.md).
+  are capped in place; see the [context evidence budget](repositories-ingesters-bundles.md#context-evidence-budget).
 - `partial_reasons` is always present (possibly empty) and promotes the context
   payload's `limitations` into an explicit, sorted, de-duplicated array so the
   envelope shape is stable across complete and partial reads.

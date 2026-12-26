@@ -84,5 +84,5 @@ even when the service repo never references those modules directly.
 3. Ask for citation packets when the answer will drive a review, incident, or
    migration decision.
 
-See [MCP Guide](mcp-guide.md) and
+See [MCP Guide](../reference/mcp-reference.md#mcp-result-shape) and
 [MCP Tool Contract Matrix](../reference/mcp-tool-contract-matrix.md).

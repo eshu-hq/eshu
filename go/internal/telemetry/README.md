@@ -212,7 +212,7 @@ per in-flight claim the fan-out read), the read site `in_flight_early`, and the
 | `SecurityAlertProviderRequests` | `eshu_dp_security_alert_provider_requests_total` |
 | `SecurityAlertFactsEmitted` | `eshu_dp_security_alert_facts_emitted_total` |
 | `SecurityAlertRateLimited` | `eshu_dp_security_alert_rate_limited_total` |
-| `SecurityAlertTruncatedReads`, `SecurityAlertOrgFanoutRepositories` | `eshu_dp_security_alert_truncated_reads_total`, `eshu_dp_security_alert_org_fanout_repositories_total` (#8805; see `docs/public/reference/telemetry/security-alert-org-fanout.md`) |
+| `SecurityAlertTruncatedReads`, `SecurityAlertOrgFanoutRepositories` | `eshu_dp_security_alert_truncated_reads_total`, `eshu_dp_security_alert_org_fanout_repositories_total` (#8805; see `docs/public/reference/telemetry/metrics-ingestion-collectors.md`) |
 | `CICDRunProviderRequests` | `eshu_dp_ci_cd_run_provider_requests_total` |
 | `CICDRunWebhookHandoffs`, `CICDRunWebhookReaps`, `CICDRunPollFallback` | `eshu_dp_ci_cd_run_webhook_handoffs_total`, `eshu_dp_ci_cd_run_webhook_reaps_total`, `eshu_dp_ci_cd_run_poll_fallback_total` |
 | `CICDRunFactsEmitted` | `eshu_dp_ci_cd_run_facts_emitted_total` |

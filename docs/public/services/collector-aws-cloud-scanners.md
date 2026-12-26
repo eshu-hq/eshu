@@ -162,315 +162,159 @@ and an `aws-global` claim scans the global CLOUDFRONT scope through the
 us-east-1 control-plane endpoint. Schedule both shapes to cover regional and
 CloudFront web ACLs.
 
+## Coverage Summary And Scope
+
+As of `main`, the collector ships **124 service scanners** (the exact list is
+owned by `eshu-hq/eshu-collector-aws-cloud` and matched against
+`go/internal/coordinator/aws/freshness/servicekinds.go`). A service earns a
+scanner when it owns infrastructure resources that form edges in the
+code-to-cloud graph (network placement, encryption keys, IAM trust, data-source
+wiring, deployment targets).
+
+| Domain | Services |
+| --- | --- |
+| Compute & serverless (8) | `ec2`, `autoscaling`, `batch`, `lambda`, `lightsail`, `elasticbeanstalk`, `apprunner`, `imagebuilder` |
+| Containers, registry & mesh (5) | `ecr`, `ecs`, `eks`, `appmesh`, `servicediscovery` |
+| End-user computing (2) | `workspaces`, `appstream` |
+| Storage & transfer (7) | `s3`, `efs`, `fsx`, `backup`, `storagegateway`, `datasync`, `transfer` |
+| Databases (10) | `rds`, `dynamodb`, `elasticache`, `redshift`, `docdb`, `neptune`, `memorydb`, `keyspaces`, `timestream`, `dax` |
+| Networking & content delivery (14) | `vpc`, `transitgateway`, `directconnect`, `globalaccelerator`, `route53`, `route53resolver`, `cloudfront`, `apigateway`, `apigatewayv2`, `elb`, `elbv2`, `networkfirewall`, `vpclattice`, `networkmanager` |
+| Security, identity & compliance (27) | `iam`, `ssoadmin`, `cognito`, `ds`, `kms`, `acm`, `acmpca`, `secretsmanager`, `accessanalyzer`, `guardduty`, `inspector2`, `macie`, `securityhub`, `shield`, `wafv2`, `fms`, `detective`, `config`, `cloudtrail`, `ram`, `lakeformation`, `cloudhsmv2`, `auditmanager`, `signer`, `rolesanywhere`, `verifiedpermissions`, `verifiedaccess` |
+| Management & governance (13) | `cloudformation`, `cloudwatch`, `cloudwatchlogs`, `ssm`, `organizations`, `servicecatalog`, `resourcegroups`, `controltower`, `servicequotas`, `computeoptimizer`, `licensemanager`, `proton`, `fis` |
+| Developer tools (7) | `codebuild`, `codecommit`, `codedeploy`, `codepipeline`, `codeartifact`, `xray`, `codeguru` |
+| Analytics & streaming (13) | `athena`, `emr`, `glue`, `kinesis`, `firehose`, `msk`, `opensearch`, `kinesisanalyticsv2`, `opensearchserverless`, `databrew`, `datazone`, `cleanrooms`, `quicksight` |
+| Application integration (10) | `sns`, `sqs`, `eventbridge`, `stepfunctions`, `mq`, `appflow`, `appsync`, `mwaa`, `ses`, `pinpoint` |
+| Observability & operations (2) | `grafana`, `amp` |
+| ML & AI (2) | `sagemaker`, `bedrock` |
+| Front-end, mobile & location (2) | `amplify`, `location` |
+| Migration & edge (2) | `dms`, `outposts` |
+
+### Not Yet Covered And Out-Of-Scope Surfaces
+
+- **Candidate next wave (medium graph value)**: `mgn` (Application Migration
+  Service), `appconfig`, `applicationautoscaling`, `securitylake`,
+  `servicecatalogappregistry`, plus EventBridge Pipes/Scheduler/Schemas as
+  extensions of `eventbridge`. (`drs`, `docdbelastic`, `resiliencehub`,
+  `route53recoverycontrolconfig`, and `synthetics` now have shipped scanners in
+  the table above.)
+- **Out of scope by design (leaf services with no infrastructure edges)**:
+  AI/ML leaf APIs (Comprehend, Rekognition, Polly, Transcribe, Translate,
+  Textract, Lex, Kendra, Personalize, Forecast, Fraud Detector, Lookout\*,
+  Amazon Q, HealthLake), Media services (MediaConvert/Live/Package/Store/
+  Connect/Tailor, IVS, Elastic Transcoder), IoT (IoT Core, Greengrass, IoT
+  Analytics, SiteWise, TwinMaker, IoT Events, FleetWise, Wireless), Business
+  apps (Connect, Chime, WorkMail, WorkDocs, Supply Chain), Specialized/Edge
+  (Snow Family, Braket, Ground Station, Deadline Cloud, Panorama, Private 5G),
+  and Cost/Billing APIs (Cost Explorer, Budgets, CUR, Billing Conductor).
+- **In-scanner sub-resource gaps**: Kinesis Data Streams and Video Streams
+  (`aws_kinesis_video_stream` with KMS edge) ship under `kinesis`, and Firehose
+  ships under `firehose`; WebRTC signaling channels (`ListSignalingChannels`)
+  are intentionally omitted as identity-only with no cross-service edges.
+- **Deeper coverage track**: Separate from onboarding new services, existing
+  scanners expand past MVP metadata over time (such as S3 inventory
+  integration, EC2 deep configuration, and RDS Performance Insights posture).
+
 ## Data Boundaries
 
-The collector does not read S3 object contents, SQS messages, DynamoDB table
-data, EFS file contents or NFS file system policy bodies, FSx file contents,
-FSx Active Directory self-managed credentials (the Windows and ONTAP
-self-managed AD password, service-account user name, administrators group, DNS
-server IPs, and domain-join secret ARN), FSx ONTAP fsxadmin passwords, FSx
-storage virtual machine admin passwords, RDS database
-contents, DocumentDB database document contents, DocumentDB collections,
-DocumentDB indexes, DocumentDB cluster parameter values, DocumentDB master
-user passwords or secrets, DocumentDB snapshot
-contents, Neptune master user passwords or secrets, Neptune cluster parameter
-values, Neptune snapshot contents, Neptune Analytics graph vertex or edge
-contents, Neptune Analytics `ExecuteQuery` results, Redshift warehouse queries, Redshift table data,
-Redshift snapshot contents, Redshift master user passwords or admin passwords,
-ElastiCache cache keys, cache values, AUTH tokens, user passwords, user access
-strings, or snapshot data, MemoryDB cache keys, cache values, AUTH tokens, user
-passwords, user access strings, or snapshot data, CloudWatch log events, CloudWatch metric data
-points, CloudWatch dashboard body JSON, CloudWatch Contributor Insights rule
-definitions, Secrets Manager secret
-values, SSM parameter values, API Gateway execution payloads, Lambda code
-packages, CloudFront origin payloads, private keys, raw SNS endpoints, raw
-EventBridge target inputs, Athena query result rows, Athena named-query SQL
-bodies, Athena prepared-statement query bodies, Athena query history strings,
-Glue job script bodies, Glue default-argument values, Glue connection
-passwords or JDBC credential URLs, Glue workflow graph payloads, Glue table
-column statistics with sample values, Glue classifier custom patterns, MSK
-Kafka topic or message data, MSK broker logs, MSK broker `server.properties`
-bodies, MSK configuration revision bodies, MSK bootstrap broker endpoints, MSK
-SCRAM secret material, Amazon MQ broker user passwords, Amazon MQ
-configuration XML bodies, Amazon MQ queue or topic message contents, Step
-Functions execution input or output, Step
-Functions execution history events, Step Functions activity task tokens, AWS
-Backup recovery point contents, AWS Backup vault access policy bodies, AWS
-Backup framework control input parameter values, AWS Backup recovery-point
-restore metadata values, or IAM/resource policy JSON unless a service
-package explicitly documents a sanitized metadata-only exception. Step Functions state machine definitions
-are persisted only as state names, state types, structural transitions, and
-Task Resource ARNs; Parameters, ResultPath, ResultSelector, InputPath,
-OutputPath, and Result literal contents are excluded.
-GuardDuty finding bodies, GuardDuty filter criteria, GuardDuty threat intel set
-list contents, and GuardDuty IP set list contents are also out of scope.
-Inspector v2 finding descriptions, vulnerable package file paths, exploit
-prose, code snippets, filter criteria, and CIS scan results are out of scope.
-The satellite's Inspector v2 scanner calls only `BatchGetAccountStatus`,
-`ListFindingAggregations`, `ListCoverage`, and `ListFindings`; see
-[AWS Collector Security And Config](collector-aws-cloud-security.md#iam-and-redaction).
+Every scanner reads control-plane `List*`/`Describe*`/`Get*` APIs only and
+never calls mutation APIs or reads data-plane payloads. Reflective SDK-adapter
+and struct-shape tests enforce these exclusions at build time.
 
-Amazon Macie is the highest-redaction scanner in the collector because Macie's
-product is detecting personally identifiable information. Macie sensitive-data
-findings (the PII detection results themselves), custom data identifier regular
-expression bodies (which are themselves descriptions of the sensitive data the
-customer is detecting), allow list contents, findings filter criteria, and
-classification-job bucket-criteria expressions and explicit bucket lists are out
-of scope. The Macie scanner never calls `GetSensitiveDataOccurrences`,
-`GetSensitiveDataOccurrencesAvailability`, `GetFindings`, `ListFindings`,
-`GetCustomDataIdentifier`, `BatchGetCustomDataIdentifiers`,
-`TestCustomDataIdentifier`, `GetAllowList`, `GetFindingsFilter`,
-`DescribeClassificationJob`, `DescribeBuckets`, or any mutation API; the
-accepted SDK surface excludes them by construction, proven by a reflective guard
-test on the SDK adapter `apiClient` interface and by struct-reflection tests on
-the scanner-owned types, which carry identity and counts only and have no field
-able to hold a regex body, list contents, finding detail, or criteria. The
-scanner emits the Macie session status, member accounts (email-free),
-classification-job metadata with an aggregate bucket-criteria summary count,
-allow list and custom data identifier identities, findings filter identities,
-and aggregate finding counts by severity only. Member email addresses are
-personal contact data and are never read.
-Bulk CloudTrail audit event payloads, Lake query strings (`StartQuery`/`GetQueryResults`), Lake query result rows, event selector bodies, and dashboard widget query SQL remain forbidden; the default CloudTrail scanner emits trail and Lake configuration only. As a strictly bounded opt-in exception (#12858), enabling BOTH `cloudtrail_lookup.enabled` on the target claim config AND `ESHU_AWS_CLOUDTRAIL_LOOKUP_ENABLED=true` (both default `false`) plus granting opt-in `cloudtrail:LookupEvents` IAM permission (never in the default IAM policy) allows a dedicated `LookupEvents`-only adapter to emit redacted `aws_cloudtrail_activity_summary` facts for non-sample `HIGH`/`CRITICAL` GuardDuty finding actors (`[first_seen - 1h, last_seen + 1h]` capped at `24h`, max `50` events/anchor, max `20` anchors per `(account, region)` per generation, paced at `1.0 req/s` burst 1 below AWS's non-adjustable `2 TPS` account/Region quota; raw `CloudTrailEvent`, `requestParameters`, `responseElements`, `additionalEventData`, and `errorMessage` dropped in memory). Personal data (`source_ip_address`, `user_agent`, assumed-role session names) is retained for the active generation only with no history; `AccessDenied` degrades to `aws_warning` (`warning_kind=permission_denied`, `operation=LookupEvents`).
-AWS Config recorded configuration item bodies (full resource snapshots),
-per-resource compliance evaluation result bodies, and custom-rule Lambda code
-are out of scope. The Config scanner emits configuration recorder, delivery
-channel, config rule, conformance pack, configuration aggregator, and retention
-configuration metadata only; it never calls `GetResourceConfigHistory`,
-`BatchGetResourceConfig`, `GetDiscoveredResourceCounts`,
-`GetComplianceDetailsByConfigRule`, `GetComplianceDetailsByResource`,
-`GetCustomRulePolicy`, or any `Put`/`Delete`/`Start`/`Stop` mutation.
-Aggregate per-rule compliance from `DescribeConformancePackCompliance` is read
-only to derive the conformance pack member-rule set and count. The config rule
-resource-type scope is carried as a rule attribute; it is not emitted as an edge
-to a synthetic resource-type node. Synthesized account root ARNs for the
-aggregator-to-source-account edge derive the partition from the aggregator ARN,
-so GovCloud and China edges stay correct.
-
-Transit gateway routes, transit gateway multicast group memberships, and
-transit gateway policy table rule bodies are out of scope. The Transit Gateway
-scanner reads transit gateway, route table, attachment, peering attachment,
-multicast domain, and policy table identity, ownership, state, and bounded
-option metadata only; it never calls `SearchTransitGatewayRoutes` or
-`GetTransitGatewayPolicyTableEntries`, and never mutates transit gateway
-resources or changes route-table association or propagation. Cross-account peer
-transit gateway identities are surfaced exactly as AWS reports them and flagged
-for org-context resolution; the scanner does not resolve the remote account.
-
-CloudFormation is the highest template-body redaction surface in the collector.
-Stack and stack-set template bodies, parameter values (including NoEcho and
-SSM-resolved values), change-set bodies, stack policies, and drift property
-documents are out of scope. The scanner never calls `GetTemplate`,
-`GetTemplateSummary`, `DescribeChangeSet`, `GetStackPolicy`, or any
-`Detect*Drift` or mutation API; the accepted SDK surface excludes them by
-construction, proven by reflective guard tests on both the scanner-owned
-`Client` interface and the SDK adapter `apiClient` interface. Parameter mapping
-keeps keys only, the stack-set `TemplateBody` is never carried, drift results
-are reduced to per-status counts, and secret-like stack output values are
-redacted by output key through the shared redact library. Stack name, ARN,
-status, capabilities, role ARN, tags, and timestamps are persisted as
-metadata.
-
-ACM certificate body PEM and ACM-issued private key material are out of scope.
-The ACM scanner never calls `GetCertificate` or `ExportCertificate`, and ACM
-Private CA (acm-pca) APIs are not exercised.
-
-AppSync schema SDL bodies, resolver mapping templates (VTL or JS), pipeline
-function code, API key values, IDs, and descriptions are out of scope. The SDK
-adapter omits `ApiKey.Id` (the bearer key) and descriptions, retaining only an
-API-level key count and ordered expiry/deletion timestamps; keys are not graph
-resources. The scanner reaches the control plane through `ListGraphqlApis`,
-`ListDataSources`,
-`ListTypes`, `ListResolvers`, `ListFunctions`, `ListApiKeys`, and
-`GetSchemaCreationStatus` only. It never calls `EvaluateMappingTemplate`,
-`EvaluateCode`, `GetIntrospectionSchema`, `StartSchemaCreation`,
-`GetDataSourceIntrospection`, or any mutation API such as
-`CreateGraphqlApi`/`UpdateGraphqlApi`/`DeleteGraphqlApi`,
-`Create`/`Update`/`Delete` of a resolver, data source, function, or API key. The
-accepted SDK surface and the scanner-owned types exclude those bodies by
-construction, proven by reflective guard tests on the SDK adapter interface and
-a struct-reflection test on the scanner types. The schema is reduced to a
-creation status and a type count; type definitions (`Type.Definition`) are never
-read. Data-source backing-resource targets (Lambda, DynamoDB, OpenSearch, HTTP,
-RDS) are recorded as relationship evidence without the HTTP endpoint
-authorization config or the RDS secret store ARN.
-
-KMS key policy Statement bodies, KMS grant encryption contexts, KMS key
-material, and the output of any KMS cryptographic operation are out of scope.
-The KMS scanner reaches the control plane only through read-class
-(List/Describe/Get) APIs; it never calls Encrypt, Decrypt, GenerateDataKey,
-GenerateDataKeyPair, GenerateDataKeyPairWithoutPlaintext,
-GenerateDataKeyWithoutPlaintext, Sign, Verify, ReEncrypt, GenerateMac,
-VerifyMac, DeriveSharedSecret, GetPublicKey, GenerateRandom, or any key
-lifecycle mutation (PutKeyPolicy stays forbidden). The bounded list of policy
-revision names from ListKeyPolicies is persisted as before. The SDK adapter
-also reads the key policy with GetKeyPolicy (one bounded control-plane read per
-key policy name, owner-approved for PR4b of #1134) only to derive the
-normalized `aws_resource_policy_permission` fact; the raw key policy Statement
-bodies, statement Sids, and condition values are never persisted.
-
-WAFv2 IP set address lists, regex pattern set bodies, and rule `Statement`
-bodies are out of scope. The WAFv2 scanner persists the IP set address count
-and IP version, the regex pattern count, web ACL and rule group rule counts,
-managed rule set references (vendor and name), and reference ARNs only. IP set
-addresses (which commonly include private CIDR and threat intel), regex
-detection bodies, and `Statement` search strings
-(`AndStatement`/`OrStatement`/`NotStatement`/`ByteMatchStatement`) are never
-read into facts. The scanner reaches the control plane through List- and
-Get-class APIs only; it never calls a mutation API such as `CreateWebACL`,
-`UpdateWebACL`, `DeleteWebACL`, `AssociateWebACL`, `DisassociateWebACL`, any
-`Create`/`Update`/`Delete` rule group, IP set, or regex pattern set operation,
-or `PutLoggingConfiguration`. WAF Classic (v1) is out of scope by construction:
-the scanner imports only the WAFv2 SDK, which cannot surface `waf` or
-`waf-regional` v1 resources.
-
-Security Hub finding aggregate counts are metadata-only when grouped by bounded
-posture fields such as severity, standard, control, compliance status, and
-workflow status. Security Hub finding bodies, resource IDs from findings,
-resource details, remediation text, product fields, user-defined fields, note
-text, network/process details, and insight filter expressions remain outside
-the collector contract.
-
-Cognito user records are PII and are out of scope. The Cognito scanner never
-calls ListUsers, AdminGetUser, AdminListGroupsForUser, or ListUsersInGroup;
-those methods are absent from both the scanner `Client` interface and the SDK
-adapter's API interfaces, enforced by reflection tests. App-client ClientSecret,
-identity-provider ProviderDetails (client_secret, google_client_secret, and
-similar federation secrets), custom message Lambda templates, MFA SMS
-configuration access tokens, and identity-pool role-mapping rule bodies are
-never persisted. The scanner reports control-plane metadata only and routes
-operator-supplied free text (identity-pool developer provider names and group
-descriptions) through the shared AWS redaction path.
-
-Organizations policy attachment metadata is in scope: policy ID, policy name,
-policy type, and target binding. Policy document bodies, statements,
-conditions, action lists, and guardrail text are out of scope by default.
-Account email and account name values must pass through the shared AWS
-redaction path before persistence.
-
-IAM Identity Center (`ssoadmin`) permission set metadata is in scope: name,
-description, session duration, relay state, and managed-policy ARN or
-customer-managed-policy name references. Permission set inline policy bodies
-(`GetInlinePolicyForPermissionSet`) and permissions boundary bodies
-(`GetPermissionsBoundaryForPermissionSet`) are out of scope by default; they
-encode the org least-privilege model and live in IAM. Customer-managed policy
-bodies are never read; only the attachment name and path are persisted.
-Application instance access-scope attributes (`GetApplicationAccessScope`,
-`ListApplicationAccessScopes`) are out of scope because they can carry
-sensitive group filters. Principal display names resolved from the connected
-identity store pass through the shared AWS redaction path; only the identity
-store display name is read, never addresses, emails, phone numbers, structured
-name, or group memberships.
-
-Kinesis stream records (PutRecord, PutRecords, GetRecords, GetShardIterator
-class), Kinesis Video media fragments (GetMedia, PutMedia,
-GetMediaForFragmentList), the Firehose processing-configuration Lambda body,
-Firehose HTTP endpoint access keys, Firehose Splunk HEC tokens, and Firehose
-Redshift passwords or SecretsManager material stay outside the collector
-contract. The Kinesis scanner reaches the three sub-service control planes only
-through List- and Describe-class APIs and never mutates a data stream, delivery
-stream, or video stream.
-
-It also does not call AWS mutation APIs. If a scanner needs a new API family,
-update the owning service package README with source APIs, forbidden data
-classes, emitted evidence, and verification.
-
-Access Analyzer has an extra security boundary: external finding bodies,
-archive-rule filter criteria, policy-generation results, and per-action
-unused-access details are not persisted. The scanner keeps aggregate finding
-counts by status and resource type, plus per-resource unused-access
-last-accessed timestamps.
-
-SageMaker is a metadata-only control-plane scan. The scanner never invokes
-endpoints (it never calls InvokeEndpoint or InvokeEndpointAsync, which live in
-the separate `sagemakerruntime` API the collector does not link) and never
-calls a mutation API. It never persists hyperparameter values (training or
-tuning), training/processing/transform input or output data references,
-notebook lifecycle-config script bodies, container environment maps, or
-pipeline definition bodies. These exclusions are enforced by omission from the
-scanner-owned types and by a reflection gate over the SDK adapter that fails
-the build if a forbidden method ever becomes reachable.
-
-OpenSearch is a metadata-only control-plane scan that never reaches the
-OpenSearch HTTP index/search/data API (`_search`, `_msearch`, `_index`, `_doc`,
-`_bulk`, and similar). That API is reachable only over the domain HTTP endpoint,
-which the scanner never constructs; the SDK adapter's two interfaces
-(`domainAPI` and `serverlessAPI`) carry control-plane reads only and no
-`GetIndex` method on either service. A reflection gate over both interfaces
-fails the build if a mutation verb, inbound-connection acceptance, or any
-index/search/data method ever becomes reachable. Master user passwords are out
-of scope: `DescribeDomain` does not return the password, and the scanner-owned
-`Domain` type has no password-shaped field, enforced by a struct-shape test.
-Domain endpoint contents, the domain `Endpoints` map, the access policy body,
-custom package bodies, and serverless saved-object bodies are never persisted.
-Only IAM role ARNs referenced by the domain access policy are resolved for
-domain-to-IAM-role relationship evidence; the policy body itself is dropped.
-
-Bedrock is a high-redaction metadata-only control-plane scan over the
-`bedrock` and `bedrock-agent` SDKs. The collector never links the inference
-data-plane modules: it never calls bedrock-runtime (InvokeModel,
-InvokeModelWithResponseStream, Converse, ConverseStream) or bedrock-agent-runtime
-(InvokeAgent, Retrieve, RetrieveAndGenerate), and it never calls a mutation API.
-Three high-IP surfaces are filtered: agent instructions (the system prompt) and
-prompt-override configurations, guardrail topic and content policy bodies, and
-knowledge base ingested document content and chunks. The scanner also drops
-action-group API schema bodies and custom-model hyperparameter and training-input
-data. These exclusions are enforced three ways: the scanner-owned types have no
-field for any forbidden payload (proven by a struct-reflection gate), the SDK
-adapter never calls the operations that return policy bodies or ingested content
-(GetGuardrail, GetKnowledgeBaseDocuments), and a reflection gate over both SDK
-adapter interfaces fails the build if any inference or mutation method ever
-becomes reachable.
-
-AWS Batch is a metadata-only control-plane scan. The scanner never submits,
-cancels, or terminates jobs, never registers or deregisters job definitions,
-and never mutates a compute environment, job queue, job definition, or
-scheduling policy. Those operations are absent from both the scanner `Client`
-interface and the SDK adapter's API interface, enforced by a reflection gate
-that fails the build if a forbidden method becomes reachable. Job-definition
-container command lists (`ContainerProperties.Command`) and job parameters are
-never read: the scanner-owned `Container` and `JobDefinition` types do not
-declare those fields. Container environment values may carry secrets, so they
-are never persisted in clear text; they route through the shared AWS redaction
-path and persist only as HMAC markers, which is why the scanner requires the
-satellite redaction key. Container secret references persist only as the
-Secrets Manager or SSM Parameter Store ARN reference (a relationship edge); the
-resolved secret value is never read. Scheduling policy fair-share weight state
-(`FairsharePolicy`) is never persisted because priority weights may reveal
-business-sensitive tenant ranking. Recent jobs are listed only across active
-states (SUBMITTED, PENDING, RUNNABLE, STARTING, RUNNING), bounded per state, and
-persist identity, status, and the job-definition reference only.
+- **Data-plane and credential exclusions**: Never reads S3 object bodies, SQS
+  messages, DynamoDB items, EFS/FSx file contents or NFS policies, FSx AD/ONTAP
+  admin credentials, RDS/DocumentDB/Neptune/Redshift data, passwords, parameter
+  values, or snapshots, Neptune Analytics `ExecuteQuery` results, ElastiCache/
+  MemoryDB cache data or AUTH tokens, CloudWatch log events, metric samples,
+  dashboard JSON, or Contributor Insights rules, Secrets Manager/SSM values,
+  API Gateway payloads, Lambda packages, CloudFront origin payloads, private
+  keys, raw SNS/EventBridge payloads, Athena query SQL/rows, Glue scripts/
+  passwords/column stats, MSK messages/logs/SCRAM secrets, MQ passwords/XML/
+  messages, Step Functions inputs/outputs/history (persists only state names,
+  types, transitions, and Task Resource ARNs), or Backup recovery point
+  contents/vault policies.
+- **Security and detection exclusions**:
+  - **GuardDuty / Security Hub / Access Analyzer**: Aggregate counts and
+    metadata only — never finding bodies, filter criteria, threat-intel/IP
+    lists, resource/note/remediation details, or unused-access per-action
+    details.
+  - **Inspector v2**: Calls only `BatchGetAccountStatus`,
+    `ListFindingAggregations`, `ListCoverage`, and `ListFindings`; never
+    persists finding descriptions, package file paths, exploit prose, code
+    snippets, filter criteria, or CIS scan results. See
+    [AWS Cloud Collector](collector-aws-cloud.md#iam-and-redaction-guardrails).
+  - **Macie2**: Highest-redaction scanner; emits session status, email-free
+    members, job summaries (`target_bucket_count`, `target_account_count`,
+    `uses_bucket_criteria`), and aggregate finding counts only. Never calls
+    `GetSensitiveDataOccurrences*`, `GetFindings`/`ListFindings`,
+    `GetCustomDataIdentifier`, `GetAllowList`, `GetFindingsFilter`,
+    `DescribeClassificationJob`, or `DescribeBuckets`.
+  - **CloudTrail**: Default scan emits trail and Lake configuration only (no
+    event payloads, Lake SQL/rows, or event selector bodies). Opt-in exception:
+    enabling BOTH claim config `cloudtrail_lookup.enabled` AND
+    `ESHU_AWS_CLOUDTRAIL_LOOKUP_ENABLED=true` (both default `false`) plus
+    opt-in IAM `cloudtrail:LookupEvents` enables a dedicated adapter to emit
+    redacted `aws_cloudtrail_activity_summary` facts for non-sample `HIGH`/
+    `CRITICAL` GuardDuty actors (`[first_seen - 1h, last_seen + 1h]` capped at
+    `24h`, max `50` events/anchor, max `20` anchors per `(account, region)` per
+    generation, paced at `1.0 req/s` burst 1; drops raw `CloudTrailEvent`,
+    `requestParameters`, `responseElements`, `additionalEventData`, and
+    `errorMessage` in memory; active-generation retention only; `AccessDenied`
+    degrades to `aws_warning`).
+  - **AWS Config**: Emits recorder, channel, rule, conformance pack,
+    aggregator, and retention metadata only; never calls
+    `GetResourceConfigHistory`, `BatchGetResourceConfig`,
+    `GetComplianceDetailsBy*`, or `GetCustomRulePolicy`.
+  - **WAFv2 / Transit Gateway / Network Firewall**: Counts, ARNs, and metadata
+    only — never WAFv2 IP sets/regex bodies/`Statement` search strings (WAF v1
+    excluded), never `SearchTransitGatewayRoutes`/policy table entries, never
+    Network Firewall `DescribeRuleGroup` Suricata signatures.
+- **Template, code, identity, and AI exclusions**:
+  - **CloudFormation**: Never calls `GetTemplate*`, `DescribeChangeSet`,
+    `GetStackPolicy`, or `Detect*Drift`; keeps parameter keys only, reduces
+    drift to per-status counts, and redacts secret-like stack outputs.
+  - **ACM / KMS**: ACM never calls `GetCertificate` or `ExportCertificate`. KMS
+    never calls cryptographic or mutation APIs; `GetKeyPolicy` is read only to
+    derive normalized `aws_resource_policy_permission` facts without persisting
+    raw Statement bodies, Sids, condition values, grants, or key material.
+  - **AppSync**: Never persists SDL bodies, VTL/JS mapping templates, function
+    code, or API key IDs/values (counts and timestamps only); omits HTTP auth
+    config and RDS secret ARNs.
+  - **Cognito / Organizations / IAM Identity Center (`ssoadmin`)**: Cognito
+    never calls `ListUsers`/`AdminGetUser`/`*UsersInGroup` and redacts
+    operator-supplied free text; Organizations omits policy bodies and redacts
+    account names/emails; `ssoadmin` omits inline policy/boundary/access-scope
+    bodies and redacts identity-store display names.
+  - **Kinesis / Firehose**: Control-plane `List*`/`Describe*` only — never
+    stream records, video media fragments, Lambda bodies, or Firehose
+    endpoint/Splunk/Redshift credentials.
+  - **OpenSearch / SageMaker / Bedrock / Batch**: OpenSearch never constructs
+    the HTTP data endpoint or calls `GetIndex`, drops policy bodies after
+    extracting IAM role ARNs, and never persists passwords; SageMaker never
+    links `sagemakerruntime` or persists hyperparameters/scripts/env maps;
+    Bedrock never links `bedrock-runtime`/`bedrock-agent-runtime` and drops
+    agent prompts, guardrail policy bodies (`GetGuardrail`), and KB documents
+    (`GetKnowledgeBaseDocuments`); Batch omits container `Command`/job
+    parameters/fair-share weights and redacts container env values.
 
 ## Evidence And Telemetry
 
 Scanner packages emit reported `aws_resource`, `aws_relationship`,
 `aws_image_reference`, `aws_dns_record`, `aws_security_group_rule`, and
-`aws_warning` facts, plus the metadata-only posture facts `s3_bucket_posture`,
-`s3_external_principal_grant`, `rds_instance_posture`, and
-`ec2_instance_posture`, and the normalized `aws_resource_policy_permission` fact
-emitted by the S3 and KMS scanners (one per resource-policy statement: effect,
-normalized actions/resources, condition-key NAMES, derived grantee principal
-facts; the resource-side analog of `aws_iam_permission`, never raw policy JSON,
-statement bodies, or condition values). The S3 external-principal grant reducer projects bounded
-public, cross-account, and service-principal access evidence into
-`(:CloudResource)-[:GRANTS_ACCESS_TO]->(:ExternalPrincipal)` only after the
-source S3 bucket has materialized as a CloudResource, and never writes raw bucket
-policy JSON, statement bodies, ACL grants, conditions, actions, resources, object
-keys, or object data. The `aws_security_group_rule` posture fact is a normalized
-EC2 ingress/egress rule (the reachability tuple plus metadata-only derived
-booleans); it is emitted but not yet projected, pending the reducer
-network-reachability slice. The `ec2_instance_posture` fact is emitted per
-instance from the existing `DescribeInstances` pass (IMDS, user-data presence,
-encryption-relevant block-device metadata, instance-profile ARN,
-tenancy/enclave); it carries no user-data content and emits no graph edges,
-pending the reducer principal/exposure slices. The `aws_ec2_volume` resource
-facts and EC2 volume-to-KMS relationships are source evidence from
-`DescribeVolumes`. The EC2 internet-exposure and block-device KMS posture
-reducers join corroborated posture, ENI, security-group, volume, and KMS
-metadata to write bounded CloudResource posture properties without storing raw
-public IP addresses. Missing volume or KMS facts, AWS-managed/default keys,
-detached volumes, and tombstones stay conservative `unknown` and are not
-promoted into workload, deployment, ownership, drift, or unmanaged-resource
-truth.
+`aws_warning` facts, plus metadata-only posture facts (`s3_bucket_posture`,
+`s3_external_principal_grant`, `rds_instance_posture`, `ec2_instance_posture`)
+and normalized `aws_resource_policy_permission` facts (S3 and KMS).
+
+- The S3 external-principal grant reducer projects bounded public,
+  cross-account, and service-principal access evidence into
+  `(:CloudResource)-[:GRANTS_ACCESS_TO]->(:ExternalPrincipal)` after the source
+  S3 bucket materializes, without raw policy JSON or ACLs.
+- `aws_security_group_rule` is emitted as a normalized ingress/egress tuple
+  (not yet projected). `ec2_instance_posture` and `aws_ec2_volume` (plus
+  volume-to-KMS edges from `DescribeVolumes`) feed EC2 internet-exposure and
+  block-device KMS posture reducers without storing raw public IP addresses;
+  missing facts, AWS-managed keys, detached volumes, and tombstones stay
+  `unknown` and are not promoted into workload, deployment, ownership, drift,
+  or unmanaged-resource truth.
 
 Runtime spans include `aws.collector.claim.process`,
 `aws.credentials.assume_role`, `aws.service.scan`, and
@@ -479,14 +323,15 @@ Runtime spans include `aws.collector.claim.process`,
 
 ## Change Rules
 
-When adding or widening a scanner, keep it metadata-only unless an active design
-record says otherwise. Add scanner tests, SDK-adapter tests, command-side target
-validation tests, and registry support through `awsruntime.SupportedServiceKinds`.
-Run the performance evidence gate when the scanner adds pagination fanout, claim
-concurrency, batch sizing, queue pressure, or downstream reducer work.
+When adding or widening a scanner, keep it metadata-only unless an active
+design record says otherwise. Update the supported table here and the
+host vocabulary in `go/internal/coordinator/aws/freshness/servicekinds.go`, add
+scanner, SDK-adapter, and target validation tests, register through
+`awsruntime.SupportedServiceKinds`, and run the performance evidence gate when
+changing pagination fanout, concurrency, batch sizing, or downstream reducer
+work.
 
 ## Related Docs
 
 - [AWS Cloud Collector](collector-aws-cloud.md)
-- [AWS Collector Security And Config](collector-aws-cloud-security.md)
-- [Collector Runtime Services](../deployment/service-runtimes-collectors.md)
+- [Collector Runtime Services](../deployment/service-runtimes.md#collector-control-plane-and-satellite-matrix)

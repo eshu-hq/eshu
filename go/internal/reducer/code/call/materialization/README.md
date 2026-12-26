@@ -104,7 +104,7 @@ because the error wraps a `projector/failure` `InputValidationError`. The
 counter counts the delta repositories the fence turns away; since #10049 the
 git collector emits the `code_call_materialization` marker on delta
 generations, so every delta work item passes the fence. The operator guide is
-[Shared-Write Operations](../../../../../../docs/public/reference/telemetry/shared-write-operations.md#code-call-unusable-delta-scopes).
+[Shared-Write Operations](../../../../../../docs/public/reference/telemetry/metrics-reducer-storage.md#shared-write-operations).
 
 ## Gotchas / invariants
 

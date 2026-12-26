@@ -14,7 +14,7 @@ indexed corpus. It lists the measured figures and the limits of the evidence.
 The [mechanisms page](scale-and-performance-mechanisms.md) explains the causes.
 
 It is a record of measurements, not a service-level promise. The targets live in
-the [Performance SLO contract](../../public/reference/performance-slo-contract.md). The slot taxonomy
+the [Performance SLO contract](../../public/reference/local-performance-envelope.md#scale-lab-slo-contract-runtimenoregression). The slot taxonomy
 lives in [Scale slots and the perf contract](scale-slots-and-perf-contract.md).
 
 The target in this work is 1 second for both the first call and the warm 95th

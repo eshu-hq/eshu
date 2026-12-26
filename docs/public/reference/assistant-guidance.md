@@ -1,225 +1,144 @@
-# Assistant Guidance Install
+# Assistant Guidance, Fast-Path Hooks, and Query Playbooks
 
-`eshu assistant` writes project-scoped instructions that tell AI assistants to
-prefer Eshu's bounded MCP/API tools for graph-backed questions and to respect
-Eshu truth labels, freshness, and missing evidence. Use it once per project so
-Claude Code, Codex, Cursor, and compatible clients reach for Eshu before broad
-raw-file search.
+`eshu assistant` writes project-scoped instructions telling AI assistants to prefer Eshu's bounded MCP/API tools for graph-backed questions and to respect Eshu truth labels, freshness, and missing evidence. This is separate from `eshu mcp setup`, which configures the MCP client to launch or reach the Eshu server. Eshu also ships deterministic, catalog-backed query playbooks and investigation workflows for bounded multi-tool orchestration.
 
-This is separate from `eshu mcp setup`, which configures an MCP client to launch
-the Eshu server. `eshu assistant` only manages instruction files in your repo.
+## Guidance Install Contract (`assistant_ritual_install.v1`)
 
-## Install Contract
+By default the assistant ritual is read-only project guidance:
 
-The assistant ritual install contract is `assistant_ritual_install.v1`. It is a
-project guidance contract, not a source-code mutation hook or a background
-agent. The command may write only the platform guidance files listed below, and
-only after the user runs an install command or chooses an equivalent explicit
-write action in a host integration.
+- Writes only the supported platform files below, and only when the user explicitly runs `install`.
+- Instructs assistants to ask Eshu first for graph-backed code, deployment, infrastructure, and documentation questions, falling back to raw-file search only when no Eshu tool fits.
+- Never installs hooks, intercepts editor actions, mutates source files, changes Git state, starts daemons, or writes private endpoints, bearer tokens, local absolute paths, or owner ports into committed guidance.
 
-By default the ritual is read-only:
-
-- It instructs assistants to ask Eshu first for graph-backed code, deployment,
-  infrastructure, and documentation questions.
-- It does not install hooks, intercept editor actions, mutate source files,
-  change Git state, start long-running daemons, or add secrets.
-- It does not embed private endpoints, bearer tokens, local absolute paths, or
-  machine-specific owner ports in committed guidance.
-- It reserves any PreToolUse, editor hook, or fast-path interception for a
-  follow-up implementation governed by the
-  [Assistant Fast-Path Hook Contract](assistant-fast-path-hooks.md), with
-  opt-in enablement, a latency budget, and proof that hot paths never run
-  unbounded graph reads.
-
-The installed text is allowed to describe how to discover Eshu and how to use
-bounded MCP/API reads. It must not hard-code a specific user's endpoint or
-token.
-
-## Commands
+### Commands and Target Files
 
 | Command | Effect |
 | --- | --- |
-| `eshu assistant install` | Write or refresh the Eshu guidance block for every supported assistant. |
-| `eshu assistant install --verify` | Write or refresh guidance, then run the safe local ritual diagnostics. |
-| `eshu assistant status` | Report, per platform, whether the guidance block is installed and current. |
-| `eshu assistant status --verify` | Add first-run ritual diagnostics for guidance state and local MCP tool visibility. |
-| `eshu assistant uninstall` | Remove the Eshu guidance block, preserving other file content. |
-| `eshu assistant hook preflight` | Run the opt-in Claude Code-style fast-path planner. It is local and does not install hooks. |
+| `eshu assistant install [--verify]` | Write or refresh the managed guidance block; `--verify` adds safe local ritual diagnostics. |
+| `eshu assistant status [--verify]` | Report whether each platform block is installed and current (plus local MCP tool visibility with `--verify`). |
+| `eshu assistant uninstall` | Remove only the managed block; deletes a file only if it held nothing else. |
+| `eshu assistant hook preflight` | Opt-in local Claude Code-style PreToolUse planner (does not install hooks or call live APIs). |
 
-Flags:
+Flags: `--path <dir>` overrides the project root; `--platform <claude|codex|cursor>` restricts the target (unknown IDs fail closed without guessing). If a target file fails to read/write, the command stops and reports the error; earlier updated files stay updated and remaining files stay untouched.
 
-- `--path <dir>` operates on the given project root instead of the current
-  directory.
-- `--platform <id>` restricts the action to one assistant: `claude`, `codex`, or
-  `cursor`. An unknown id is rejected.
-- `--verify` on `install` and `status` runs the safe local ritual diagnostics
-  for the selected platform set. It does not write MCP client config, start
-  services, install hooks, query the graph/API, or print secrets.
-
-`assistant hook preflight --host claude --enabled --json` is separate from
-guidance install. It reads Claude Code-style PreToolUse JSON from stdin and
-emits advisory hook JSON only when the trigger is exploration-shaped and the
-scope is narrow and share-safe. Disabled, unsupported, disallowed, broad,
-timed-out, denied, or malformed inputs fail open with no stdout.
-
-## Target Files
-
-| Platform | File | Committed |
+| Platform | Committed file | Notes |
 | --- | --- | --- |
-| Claude Code | `CLAUDE.md` | yes |
-| Codex / AGENTS.md | `AGENTS.md` | yes |
-| Cursor | `.cursor/rules/eshu.mdc` | yes |
+| Claude Code | `CLAUDE.md` | MCP server setup stays in Claude MCP config (`eshu mcp setup`). |
+| Codex | `AGENTS.md` | Guidance alone does not prove active Codex MCP visibility. |
+| Cursor | `.cursor/rules/eshu.mdc` | Cursor MCP config remains separate. |
 
-Per-host boundaries:
+Guidance lives between `<!-- BEGIN ESHU GUIDANCE -->` and `<!-- END ESHU GUIDANCE -->`. Reinstall rewrites only inside those markers and is byte-identical on repeat runs. After changing a file, `install` prints `git add` hints so teammates and CI share the block.
 
-- Claude Code guidance lives in the project `CLAUDE.md`. MCP server setup stays
-  in Claude's MCP configuration and is owned by `eshu mcp setup`, not this
-  command.
-- Codex guidance lives in project `AGENTS.md`. Repo-local guidance is not a
-  substitute for proving the active Codex MCP server is visible in the current
-  session.
-- Cursor guidance lives in `.cursor/rules/eshu.mdc`. Cursor MCP configuration
-  remains separate and must be verified by the client after install.
+### Endpoint Discovery, File Admission, and Tool Surfaces
 
-If a target file already exists, `install` may update only the managed block. If
-the platform is unsupported, the command rejects that platform without guessing a
-target file. If a target cannot be read or written, the command reports the
-error and stops; platform files successfully updated earlier in the same run may
-remain updated, and platform files not yet processed remain untouched.
+Guidance references Eshu's discovery order rather than literal endpoints:
+1. The MCP client entry written by `eshu mcp setup`.
+2. Environment variable references (`ESHU_MCP_URL`, `ESHU_MCP_TOKEN`) — never raw values.
+3. `eshu first-run`, `eshu hosted-setup`, or `eshu mcp setup --verify` to prove connectivity and auth.
 
-## Endpoint Discovery
+Generated guidance instructs assistants to:
+- Start from a narrow canonical scope (`repo_id`, service, environment, resource, file, or symbol) and honor `truncated`, `next_offset`, and `next_cursor`.
+- Treat a missing file from `get_file_content`, `get_file_lines`, or `list_repository_files` as possibly not indexed: files are indexed when matching a parser-registry name/prefix/extension/doc format, `.gitmodules`, or `CODEOWNERS`. Dotfiles are not hidden (`.eslintrc.js` and `.github/workflows/ci.yml` are indexed; `.env` is not), while gitignored, `.eshuignore`, [default-pruned directory](../use/index-repositories.md#default-skips), ignored-extension, generated, or non-admitted symlink targets are omitted.
+- Read `truth.level` (`exact`, `derived`, `partial`, `fallback`) and `truth.freshness.state` (`fresh`, `stale`, `building`, `unavailable`), stating missing evidence explicitly ([Truth Label Protocol](truth-label-protocol.md)).
+- Name the question rather than a hard-coded tool so guidance works identically across `full`, `router`, and `core_router` MCP tool surfaces (`ESHU_MCP_TOOL_SURFACE` or `?surface=`; see [MCP Reference](mcp-reference.md#tool-surface)).
 
-Guidance files point assistants at the current Eshu discovery order instead of a
-literal private endpoint:
+### First-Run Diagnostics
 
-1. Use the MCP client entry written by `eshu mcp setup` when the active
-   assistant session exposes it.
-2. Use the user's configured hosted endpoint variables, such as `ESHU_MCP_URL`
-   and `ESHU_MCP_TOKEN`, only as references; never copy their values into
-   committed guidance.
-3. For local development, rely on `eshu first-run`, `eshu hosted-setup`, or
-   `eshu mcp setup --verify` to prove the API/MCP endpoint, token, and owner
-   process before asking the assistant to query Eshu.
-
-Generated guidance should tell assistants to start from a narrow canonical
-scope (`repo_id`, service, environment, file, symbol, workload, or resource) and
-to honor pagination and truncation metadata. Whole-graph questions are not a
-valid first call when a narrower scope is known.
-
-## Managed Block
-
-Guidance lives inside a clearly delimited managed block between
-`<!-- BEGIN ESHU GUIDANCE -->` and `<!-- END ESHU GUIDANCE -->`. Install and
-reinstall rewrite only the bytes inside those markers, so any content you keep
-before or after the block is preserved. Reinstall is idempotent: running it
-again with the same guidance leaves the file byte-for-byte identical.
-
-`uninstall` removes only the managed block and its markers. It deletes a file
-only when that file held nothing but the Eshu block (so Eshu effectively created
-it). A file with your own content keeps that content with just the block
-stripped, and a file Eshu did not create is never deleted.
-
-## Generated Guidance
-
-The block instructs assistants to:
-
-- Call the bounded Eshu tool first for graph-backed questions and fall back to
-  raw-file search only when no Eshu tool fits.
-- Keep calls bounded with the narrowest known `repo_id`, service, environment,
-  resource, file, or symbol, and to honor `truncated`, `next_offset`, and
-  `next_cursor`.
-- Treat a missing file from `get_file_content`, `get_file_lines`, or
-  `list_repository_files` as possibly not indexed: a file is indexed only if it
-  matched a parser-registry name, prefix, extension, or documentation format,
-  or is a `.gitmodules` or CODEOWNERS file. Dotfiles are not hidden
-  (`.eslintrc.js` and `.github/workflows/ci.yml` are indexed; `.env` is not), so a
-  "file not found" is not proof Eshu cannot see dotfiles. A matching file can
-  still be absent when it is gitignored, listed in `.eshuignore`, in a
-  [default-pruned directory](eshuignore.md#default-skips) (for example
-  `node_modules` or `dist`; the linked list is the full set), has an ignored
-  extension, is generated, or is a symlink whose target fails admission (it
-  leaves the repository, sits in a skipped path, dangles or loops, or is a different file kind).
-- Start from concrete first prompts such as building a service story or tracing a
-  deployment chain.
-- Respect Eshu truth labels: read `truth.level` (exact, derived, partial, fallback) and
-  `truth.freshness.state` (fresh, stale, building, unavailable), and state when
-  evidence is missing rather than inventing graph edges.
-
-See the [MCP Guide](../guides/mcp-guide.md),
-[Starter Prompts](../guides/starter-prompts.md), and
-[Truth Label Protocol](truth-label-protocol.md) for the canonical language the
-guidance references.
-
-## First-Run Diagnostics
-
-An assistant ritual install is not complete just because the files exist. The
-first run should prove, in order:
-
-1. The expected guidance block is installed for the requested platform.
-2. The active assistant session can see the Eshu MCP server or the configured
-   API/MCP endpoint.
-3. Authentication is available without exposing the raw token in output.
-4. The selected repository scope resolves to indexed Eshu state.
-5. Index freshness is usable: `fresh` for normal answers, or an explicit
-   `building`, `stale`, or `unavailable` status that the assistant must report.
-6. One bounded first query is planned with a scope and `limit`; if it runs, the
-   response must include truth and freshness metadata.
-
-Failure is safe and visible:
+`eshu assistant status --verify` and `install --verify` verify local guidance currency, local MCP setup generation, and in-process read-only MCP tool visibility without writing MCP config, starting hooks, querying the graph, or printing secrets. Hosted endpoint and auth verification belong to `eshu mcp setup --verify`, `eshu first-run`, and `eshu hosted-setup`.
 
 | Failure | Required behavior |
 | --- | --- |
-| Unsupported assistant | Report the platform as unsupported; do not write a best-guess file. |
-| Missing MCP server | Leave guidance installed but report Eshu unavailable until MCP setup is verified. |
-| Missing token or endpoint | Report the missing reference; never write the raw secret or private URL into guidance. |
-| Stale or building index | Tell the assistant to surface the freshness state instead of answering as current. |
-| Ambiguous repository scope | Ask for a narrower repo, service, file, symbol, workload, or resource selector. |
-| Broad hot-path prompt | Refuse an unbounded graph read and choose a summary/count/handle tool first. |
+| Unsupported assistant | Report unsupported; never write a best-guess file. |
+| Missing MCP server / token / endpoint | Leave guidance installed; report missing reference without printing secret values. |
+| Stale or building index | Surface freshness state; do not answer as current truth. |
+| Ambiguous or broad prompt | Request a narrower scope; prefer summary/count/handle tools first. |
 
-`eshu assistant status --verify` implements the local guidance portion of this
-checklist. It keeps the normal per-platform status table, then reports whether
-the selected guidance blocks are current, whether local MCP setup text can be
-generated, whether the in-process read-only MCP tool surface is visible, and
-whether endpoint and first-query probes are skipped because the local-stdio path
-has no HTTP endpoint to probe. `eshu assistant install --verify` runs the same
-safe report after a successful install/update/no-op, using the same selected
-platform set. Hosted endpoint and authentication proof remain owned by
-`eshu mcp setup --verify`, `eshu first-run`, and `eshu hosted-setup`.
+## Fast-Path Hook Contract (`assistant_fast_path_hook.v1`)
 
-The verification mode does not start a hook, mutate MCP client configuration,
-run a broad graph query, or print token values.
+Fast-path hooks are an optional, opt-in integration that surfaces bounded Eshu context before broad source exploration (Read, Grep, Glob, file search, symbol lookup). The shipped CLI surface is `eshu assistant hook preflight`, a local Claude Code-style PreToolUse planner that reads hook JSON from stdin and emits advisory `additionalContext` only when the input is narrow and safe. It never installs hooks, auto-enables hooks, queries MCP/API, caches data, or mutates source.
 
-## Tool Surface
+### Supported Host Boundary and CLI Preflight
 
-The installed guidance works on every MCP tool surface. With `full`, the
-assistant sees every Eshu tool. With `router` or `core_router`, it sees a short
-list and reaches the rest through `find_tool` and `call_tool`, so the guidance
-should keep naming the question, not a tool. Choose the surface per connection
-with `?surface=` on the MCP URL, or set the deployment default with
-`ESHU_MCP_TOOL_SURFACE` (Helm: `mcpServer.env.ESHU_MCP_TOOL_SURFACE`). Hidden
-tools stay callable through `call_tool`.
+| Host family | Boundary |
+| --- | --- |
+| Claude Code-style PreToolUse | Supported for opt-in local preflight planning without mutating tool requests. |
+| Codex, Cursor, other MCP clients | Guidance-only until the host documents an equivalent bounded, read-only, timed hook point. |
 
-The tool count that `eshu mcp setup --verify` and `eshu hosted-setup` print is
-counted in the CLI process for that build. A deployment on `router` or
-`core_router` advertises fewer tools than that count. The
-[tutorial](../tutorials/ask-from-assistant.md#choose-a-tool-surface) has the
-measured trade-off between the surfaces, and
-[MCP Reference](mcp-reference.md#tool-surface) has the contract.
-
-## Committing Guidance
-
-After an install that changed a committed file, the command prints `git add`
-hints so teammates and CI agents share the same guidance:
-
-```text
-Commit the guidance so teammates and CI agents share it:
-  git add CLAUDE.md
+```bash
+eshu assistant hook preflight --host claude --enabled --json
 ```
+
+When a safe advisory is available, stdout contains only Claude hook JSON with `hookSpecificOutput.hookEventName = "PreToolUse"` and an `additionalContext` string naming the bounded Eshu tool family, narrow scope, limit, timeout, truth profile, freshness state, and truncation state. It never sets `permissionDecision` or `updatedInput`. On disabled, unsupported, disallowed, broad, timed-out, denied, or malformed inputs, it fails open with exit code `0` and empty stdout.
+
+### Triggers, Query Shape, Latency, and Safety Rules
+
+- **Allowed triggers:** Source file read, text/symbol search, glob/file discovery, editor symbol lookup, and prompt-visible requests for blast radius, deployment chain, service story, or infrastructure ownership. Never runs on write, edit, format, delete, commit, push, shell, secret-management, provider, or deployment commands.
+- **Bounded query shape:** Requires canonical scope, explicit `limit`, deterministic ordering, server-side timeout, and visible truth/freshness/truncation metadata. First call must be a cheap summary/count/handle/story-status read, never whole files or broad graph expansions.
+- **Latency budget:** Default `200 ms` wall time for local hot-path preflight. On timeout, fail open (allow the original action and optionally report `eshu_hook_timeout`).
+- **Cache and output:** Optional caches are process/user-local only with safe handle keys (never raw absolute paths, tokens, private endpoints, or provider IDs) and must preserve degraded freshness/truncation labels. Output is advisory context only and must never include tokens, private hostnames/paths/addresses, raw payloads, prompts, or large excerpts.
+- **Safe failure codes:** `eshu_mcp_unavailable`, `eshu_hook_timeout`, `eshu_permission_denied` (without exposing scopes or private names).
+- **Implementation gate for future live hooks:** Opt-in enablement + uninstall, failing tests for every failure mode, bounded MCP/API proof, p50/p95/max latency measurement against the 200 ms budget, publish-safety scan, and PR regression/observability evidence.
+
+## Query Playbooks
+
+Eshu's query playbooks and investigation workflows are deterministic, versioned, catalog-backed workflow planners. Neither executes tools, reads Postgres/Neo4j, calls providers, or exposes raw Cypher (`execute_cypher_query`, `execute_language_query`, `visualize_graph_query` are rejected by validation).
+
+Implemented in `go/internal/query/playbook/{definition,validate,catalog}.go` (root aliases in `go/internal/query/query_playbook_alias.go`), each `QueryPlaybook` declares `id`, `name`, `version` (golden-test pinned), `prompt_family`, `required_inputs`, ordered `steps` (`tool`, bounded `params` via `from_input` or `const_int`/`const_string`/`const_bool`, `expected_truth` as `AnswerTruthClass`, `evidence_expected`, optional `drilldowns`), and `failure_modes` (`condition`, `meaning`, first-class `fallback`) to reach an [Answer Packet](answer-packets.md). `(QueryPlaybook).Resolve(inputs)` is pure: it rejects undeclared inputs, requires all `required` inputs, drops omitted optional inputs, and returns bounded `ResolvedCall`s plus failure modes. [Operator Digest](operator-digest.md) may reference catalog playbook IDs with bounded arguments derived from source answers.
+
+### Playbook Catalog (`PlaybookCatalog()`)
+
+| ID (`1.0.0`) | Prompt family | Ordered workflow |
+| --- | --- | --- |
+| `service_story_citation` | `service.story` | `get_service_story` -> `build_evidence_citation_packet` |
+| `repository_code_topic_investigation` | `code.topic` | `investigate_code_topic` -> `get_code_relationship_story` |
+| `documentation_truth_citation` | `documentation.truth` | `get_documentation_evidence_packet` -> `check_documentation_evidence_packet_freshness` |
+| `incident_context_evidence_path` | `incident.context` | `get_incident_context` -> `get_service_story` |
+| `supply_chain_impact_explanation` | `supply-chain.impact` | `explain_supply_chain_impact` -> `build_evidence_citation_packet` |
+| `secrets_iam_trust_chain_posture` | `secrets-iam.posture` | `list_secrets_iam_identity_trust_chains` -> `count_secrets_iam_posture` |
+| `incremental_freshness_readiness` | `freshness.readiness` | `get_generation_lifecycle` -> `get_semantic_capability_status` |
+| `hosted_onboarding_governance_status` | `hosted.governance` | `get_index_status` -> `get_component_extension_diagnostics` |
+| `change_surface_source_investigation` | `change.surface` | `find_change_surface` -> `get_relationship_evidence` |
+| `query_to_service_context` | `query.service_context` | `search_semantic_context` (`rerank: true`) -> `get_service_story` -> `build_evidence_citation_packet` |
+| `query_to_code_topic_context` | `query.code_topic_context` | `search_semantic_context` (`rerank: true`) -> `investigate_code_topic` -> `get_code_relationship_story` |
+| `query_to_incident_context` | `query.incident_context` | `search_semantic_context` (`rerank: true`) -> `get_incident_context` -> `build_evidence_citation_packet` |
+| `query_to_supply_chain_context` | `query.supply_chain_context` | `search_semantic_context` (`rerank: true`) -> `explain_supply_chain_impact` -> `build_evidence_citation_packet` |
+| `demo_deployment_to_cloud_resource` | `demo.deployment_to_cloud_resource` | `list_kubernetes_correlations` (demo Q2) |
+| `demo_dependency_cross_repo` | `demo.dependency_cross_repo` | `list_package_registry_correlations` (demo Q4) |
+| `demo_observability_to_workload` | `demo.observability_to_workload` | `list_observability_coverage_correlations` (demo Q5) |
+
+The `query_to_*` playbooks use reranked `search_semantic_context` strictly for read-only context discovery (never inferring graph truth) and declare failure modes for `semantic_unavailable`/`index_unready`, no hits, stale vectors, ambiguous targets, and truncation. The `demo_*` playbooks back [Your First Five Questions](../getting-started/first-five-questions.md) against `specs/demo-first-answers.v1.yaml`.
+
+Playbook surfaces (reporting `query.playbooks` truth with `runtime_state` basis): HTTP `GET /api/v0/query-playbooks` (paged `limit=20`, `offset`, `truncated`, `next_offset`, `count`, `total`; compact default, `view=full` adds inputs/steps/failure modes), `POST /api/v0/query-playbooks/resolve` (`playbook_id` + `inputs`), MCP `list_query_playbooks` / `resolve_query_playbook`, and CLI `eshu playbooks list` (`view=full&limit=200`) / `eshu playbooks resolve`.
+
+## Investigation Workflows
+
+Guided investigation workflows choose the next bounded tool calls dynamically from caller-provided `missing_evidence` keys, moving calls with missing required anchors into `blocked_next_calls` rather than emitting unscoped calls. Scoped-token requests may list/resolve workflows (catalog data only; underlying evidence tools keep their scope policy). Both routes report `query.investigation_workflows` truth with `runtime_state` basis.
+
+| ID | Output packet | Required evidence | Optional evidence |
+| --- | --- | --- | --- |
+| `guided_vulnerable_dependency` | `guided-vulnerable-dependency.v1` | `advisory`, `package`, `impact` | `scanner`, `sbom`, `image`, `workload`, `service`, `owner`, `freshness` |
+| `guided_deployable_drift` | `guided-deployable-drift.v1` | `admission`, `deployment_config`, `runtime` | `service`, `freshness` |
+| `guided_incident_context` | `guided-incident-context.v1` | `incident`, `service`, `changes` | `observability`, `runtime` |
+
+- **`guided_vulnerable_dependency`:** Uses typed optional anchors (`cve_id`, `advisory_id`, `package_id`, `subject_digest`, `image_ref`, `repo_id`, `service_id`, `workload_id`, `owner_ref`) alongside `subject`; declares refusal/missing-evidence modes for absent scanner/SBOM support, stale generations, and permission-hidden reads.
+- **`guided_deployable_drift`:** Requires `deployable_unit_id`, `scope_id`, `generation_id`; blocks `admission` until `repo_id` is supplied; runtime drift uses `scope_id` (+ optional `provider`, `account_id`, `project_id`, `subscription_id`).
+- **`guided_incident_context`:** Starts from `incident_id`, `service_id`, `repo_id`, `scope_id`, or environment; blocks `incident` until `incident_id` is supplied and downstream routes until a service/repo/scope anchor exists (optional `provider`, `provider_service_id`, `since`, `until`).
+
+Surfaces: HTTP `GET /api/v0/investigation-workflows` (paged `limit=20`, `offset`, `truncated`, `next_offset`; `view=full` includes shapes, grouped tools, starter prompts, failure modes, and missing-evidence routes), `POST /api/v0/investigation-workflows/resolve` (returns `recommended_next_calls`, `blocked_next_calls`, `unmatched_missing_evidence` without guessing unknown keys), and MCP `list_investigation_workflows` / `resolve_investigation_workflow`.
+
+| Missing evidence key | Typical next call |
+| --- | --- |
+| `scanner` / `advisory` / `package` / `impact` | `get_vulnerability_scanner_read_contract`, `list_advisory_evidence`, `list_package_registry_correlations`, `explain_supply_chain_impact` |
+| `sbom` / `image` / `workload` | `list_sbom_attestation_attachments`, `list_container_image_identities`, `list_supply_chain_impact_findings` |
+| `service` / `owner` | `get_service_story` or `get_workload_story`, `list_service_catalog_correlations` |
+| `admission` / `deployment_config` / `runtime` | `list_admission_decisions`, `investigate_deployment_config`, `list_cloud_runtime_drift_findings` or `trace_deployment_chain` |
+| `incident` / `observability` / `changes` | `get_incident_context`, `list_observability_coverage_correlations`, `list_ci_cd_run_correlations` + `list_ci_cd_runs` |
+| `freshness` / `permission_hidden` | `get_generation_lifecycle`, `get_hosted_governance_status` |
+
+Verification: `cd go && go test ./internal/query -count=1 -run Playbook && go test ./internal/mcp/playbooks ./internal/mcp -count=1`.
 
 ## Related Docs
 
 - [CLI Reference](cli-reference.md)
-- [MCP Guide](../guides/mcp-guide.md)
-- [Starter Prompts](../guides/starter-prompts.md)
+- [Connect MCP](../mcp/index.md)
 - [Truth Label Protocol](truth-label-protocol.md)
-- [Assistant Fast-Path Hook Contract](assistant-fast-path-hooks.md)

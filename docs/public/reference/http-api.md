@@ -27,29 +27,24 @@ The mounted Go runtime admin OpenAPI contract lives in
 | Surface inventory readiness (`GET /api/v0/surface-inventory`) | [Surface Inventory](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/surface-inventory.md#drift-gate) |
 | Dashboard browser sessions, SAML SSO, and CSRF-safe Console auth | [Dashboard browser sessions](http-api/dashboard-sessions.md) |
 | Component extension inventory and diagnostics | [Status and admin routes](http-api/status-admin.md#component-extension-inventory) and [Component Package Manager](component-package-manager.md) |
-| Optional semantic observations and code hints, bound to active generations by default | [Semantic evidence routes](http-api/semantic-evidence.md) |
-| Repository-bounded semantic retrieval over curated search documents | [Semantic search route](http-api/semantic-search.md) |
-| Deployment evidence, admission decisions, citations, live evidence bundle, documentation findings, packages, CI/CD, SBOM, vulnerability impact with read-time runtime corroboration (grouped inventory: [service, workload, environment](http-api/vulnerability-impact-inventory.md)), codeowners ownership | [Evidence and supply-chain routes](http-api/evidence-and-supply-chain.md) |
-| Coverage and uncertainty in the bounded CI/CD static workflow scan | [CI/CD workflow coverage](http-api/workflow-coverage.md) |
-| Investigation evidence packets for supply-chain impact, deployable-unit truth, and runtime drift | [Investigation Evidence Packet Contract](investigation-evidence-packet.md#http-and-mcp-surfaces) |
-| Source repository to container image identity bridge | [Container image source bridge](http-api/container-image-source-bridge.md) |
-| Container image (OCI) list and bounded per-tag digest mutation history (`GET /api/v0/images`, `GET /api/v0/images/tag-history`) | [Container image, ingester, and bundle routes](http-api/images-ingesters-bundles.md) |
-| Secrets/IAM trust chains, posture evidence, access paths, gaps, and posture summary | [Secrets/IAM routes](http-api/secrets-iam.md) |
+| Deployment evidence, admission decisions, citations, live evidence bundle, documentation findings, packages, CI/CD, SBOM, vulnerability impact with read-time runtime corroboration (grouped inventory: [service, workload, environment](http-api/evidence-and-supply-chain.md#vulnerability-impact-grouped-inventory)), codeowners ownership | [Evidence and supply-chain routes](http-api/evidence-and-supply-chain.md) |
+| Coverage and uncertainty in the bounded CI/CD static workflow scan | [CI/CD workflow coverage](http-api/evidence-and-supply-chain.md#workflow-coverage) |
+| Investigation evidence packets for supply-chain impact, deployable-unit truth, and runtime drift | [Investigation Evidence Packet Contract](investigation-evidence-packet.md#supported-families-cli-http-and-mcp-parity) |
+| Source repository to container image identity bridge | [Container image source bridge](http-api/evidence-and-supply-chain.md#container-image-source-bridge) |
+| Container image (OCI) list and bounded per-tag digest mutation history (`GET /api/v0/images`, `GET /api/v0/images/tag-history`) | [Container image, ingester, and bundle routes](http-api/repositories-ingesters-bundles.md#container-image-ingester-and-bundle-routes) |
+| Secrets/IAM trust chains, posture evidence, access paths, gaps, and posture summary | [Secrets/IAM routes](http-api/evidence-and-supply-chain.md#secrets-and-iam-routes) |
 | Entity resolution, context, incident/work-item evidence, and catalog | [Context routes and shared response contracts](http-api/context-and-stories.md) |
-| Declared runtime versions across repositories (`POST /api/v0/runtime-declarations/query`), such as every Node major below 20 | [Runtime declaration routes](http-api/runtime-declarations.md) |
+| Declared runtime versions across repositories (`POST /api/v0/runtime-declarations/query`), such as every Node major below 20 | [Runtime declaration routes](http-api/code.md#runtime-declaration-routes) |
 | Deployment configuration structural inventory across XML, Java `.properties`, and Jinja2 templates (`POST /api/v0/deployment-config/query`) | — |
-| Repository, workload, and service stories, intelligence reports, and investigations; packet rendering, offline report composition, bundle capture and validation, and answer scoring for the thin CLI | [Story routes](http-api/story-routes.md); [Story read cost](http-api/story-read-cost.md); [CLI support endpoints](http-api/cli-support-endpoints.md) |
+| Repository, workload, and service stories, intelligence reports, and investigations; packet rendering, offline report composition, bundle capture and validation, and answer scoring for the thin CLI | [Story routes](http-api/story-routes.md); [Story read cost](http-api/story-routes.md#story-read-cost); [CLI support endpoints](http-api/story-routes.md#cli-support-endpoints) |
 | Deployment-chain trace, Kubernetes and ECS runtime counts, and deployment-configuration influence | [Deployment trace and influence](http-api/deployment-trace-and-influence.md) |
 | Code search, symbols, relationships, call chains, dead-code, complexity, quality, language queries | [Code routes](http-api/code.md) |
-| IaC cleanup, AWS drift, content reads/search, infra impact, environment comparison | [IaC, content, and infra routes](http-api/iac-content-infra.md); [PHP configuration search](http-api/php-configuration.md) |
-| File-content search with no repository filter: work budget, partial results, resume cursor | [Unscoped file search](http-api/unscoped-file-search.md) |
-| Entity-content search with no repository filter: work budget, partial results, resume cursor | [Unscoped entity search](http-api/unscoped-entity-search.md) |
-| Code and entity-content search in relevance order across pages: `rank_cursor`, `rank_walk`, 409 basis mismatch | [Relevance walk](http-api/rank-walk.md) |
-| Multi-cloud canonical resource inventory (AWS/GCP/Azure, bounded, paginated) | [Cloud inventory readback](http-api/cloud-inventory.md) |
-| Live Kubernetes objects: filtered list, grouped counts, and one object's bounded graph topology | [Live Kubernetes resource routes](http-api/kubernetes-live.md) |
-| Natural-language answers over the graph (`POST /api/v0/ask`), agent-loop budget, answer-narration status | [Ask Eshu](http-api/ask.md) |
-| Repository catalog, repository context/stats/coverage | [Repository routes](http-api/repositories-ingesters-bundles.md), [stats and story coverage](http-api/repository-coverage.md) |
-| Ingester status, bundle search | [Container image, ingester, and bundle routes](http-api/images-ingesters-bundles.md) |
+| IaC cleanup, AWS drift, content reads/search, infra impact, environment comparison | [IaC, content, and infra routes](http-api/iac-content-infra.md); [PHP configuration search](http-api/iac-content-infra.md#php-configuration-search) |
+| File- and entity-content search with no repository filter: work budget, partial results, resume cursor | [Unscoped file and entity search](http-api/iac-content-infra.md#unscoped-file-and-entity-search) |
+| Code and entity-content search in relevance order across pages: `rank_cursor`, `rank_walk`, 409 basis mismatch | [Relevance walk](http-api/code.md#relevance-walk) |
+| Multi-cloud canonical resource inventory (AWS/GCP/Azure, bounded, paginated), live Kubernetes objects, grouped counts, and topology | [Cloud inventory and live Kubernetes routes](http-api/cloud-inventory.md) |
+| Natural-language answers (`POST /api/v0/ask`), agent-loop budget, answer-narration status, semantic evidence, and semantic search | [Ask Eshu and semantic routes](http-api/ask.md) |
+| Repository catalog, repository context/stats/coverage, ingester status, bundle search | [Repository, image, ingester, and bundle routes](http-api/repositories-ingesters-bundles.md), [stats and story coverage](http-api/repositories-ingesters-bundles.md#repository-stats-and-story-coverage) |
 
 Repository context marks unavailable content coverage and bounded or failed
 file-derived overviews in `partial_reasons`; see [Repository routes](http-api/repositories-ingesters-bundles.md).
@@ -76,7 +71,7 @@ Runtime profile ceilings are owned by
 capabilities such as transitive call graphs, call-chain paths, dead-code
 cleanup, and cross-repo impact must return `unsupported_capability` when the
 active profile cannot answer correctly. Per-request timing travels as a
-`Server-Timing` trailer (see [Request Timing](http-api/request-timing.md)).
+`Server-Timing` trailer (see [Request Timing](http-api/code.md#request-timing)).
 
 ### Bounded graph-read failures
 
@@ -112,7 +107,7 @@ to name the offending shape.
 #### PostgreSQL reader fence failures
 
 When the API or MCP server reads through a read replica (see
-[PostgreSQL Read Routing](../deployment/postgres-read-routing.md)), a read can
+[PostgreSQL Read Routing](postgres-operations.md#postgresql-read-routing)), a read can
 fail closed because the replica has not replayed to the writer checkpoint within
 the replay window, or because acquiring or checking a reader connection (the
 pool wait, the connection dial, or the identity check) hit the same deadline.
@@ -141,7 +136,7 @@ help. It is raised before any transaction begins or any snapshot is
 exported, so no business SQL runs: a reader already known to be unqualified
 is refused without borrowing a connection, and a connection whose identity
 check reveals an unqualified build is released before its `BEGIN`. See
-[Shared-snapshot export qualification](../deployment/postgres-read-routing.md#shared-snapshot-export-qualification).
+[Shared-snapshot export qualification](postgres-operations.md#postgresql-read-routing).
 
 The stale or timed-out reader response carries `Retry-After: 2` (a fixed number of seconds, sized to the
 2-second replay window) and the same hint in the envelope as
@@ -190,15 +185,15 @@ client-cancel contracts are in
 [Selector And Read Failures](http-api/selector-and-read-failures.md).
 The status, evidence, and investigation packet routes are listed with their
 fixed messages in
-[Status And Evidence Route Failures](http-api/status-evidence-failures.md).
+[Status And Evidence Route Failures](http-api/selector-and-read-failures.md#status-and-evidence-route-failures).
 The infrastructure, relationship catalog, cloud resource, graph entity,
 container image, admission decision, runtime drift, operator control plane,
 and surface inventory routes are listed in
-[Infra And Inventory Route Failures](http-api/infra-and-inventory-failures.md).
+[Infra And Inventory Route Failures](http-api/selector-and-read-failures.md#infra-and-inventory-route-failures).
 Environment comparison and semantic search failures are in
-[Compare And Semantic Search Failures](http-api/compare-and-semantic-search-failures.md).
+[Compare And Semantic Search Failures](http-api/selector-and-read-failures.md#compare-and-semantic-search-failures).
 The semantic evidence and documentation routes are listed in
-[Semantic Evidence And Documentation Route Failures](http-api/semantic-and-documentation-failures.md).
+[Semantic Evidence And Documentation Route Failures](http-api/selector-and-read-failures.md#semantic-evidence-and-documentation-route-failures).
 A route that answers a store failure with its fixed `500` without running
 the shared helper first does not map a reader fence failure, so a stale
 reader there still answers that `500`.
@@ -252,7 +247,7 @@ Moved to [Deployment trace and influence](http-api/deployment-trace-and-influenc
 
 ### Sparse fieldsets
 
-A read response written through the shared success writer accepts `?fields=a,b.c` (comma-separated or repeated): at most 64 dot paths of at most four segments of letters, digits, `_`, or `-`. A 2xx body keeps only those fields of each row and always keeps pagination, truncation, and cursor keys. A response with no rows is narrowed by its top-level keys. A malformed value returns `400` with `invalid_argument`. Routes that write plain JSON ignore the parameter, and the OpenAPI document does not list it per route. The MCP `fields` argument uses the same rules; see [Narrow a response](mcp-reference.md#narrow-a-response-with-fields).
+A read response written through the shared success writer accepts `?fields=a,b.c` (comma-separated or repeated): at most 64 dot paths of at most four segments of letters, digits, `_`, or `-`. A 2xx body keeps only those fields of each row and always keeps pagination, truncation, and cursor keys. A response with no rows is narrowed by its top-level keys. A malformed value returns `400` with `invalid_argument`. Routes that write plain JSON ignore the parameter, and the OpenAPI document does not list it per route. The MCP `fields` argument uses the same rules; see [Narrow a response](mcp-reference.md#cookbook-workflows).
 
 ## Shared Model Rules
 
@@ -329,14 +324,14 @@ description, and repeats it in its MCP tool description. The last entry,
 `GET /api/v0/freshness/services/changed-since`, left it when #6475 put the
 writing ingestion scope on every service lineage row, so the route now binds
 the caller's grant in SQL like the other freshness reads. Details are in the
-[service changed-since reference](http-api/service-changed-since.md).
+[service changed-since reference](http-api/status-admin.md#service-scope-changed-since).
 
 `GET /api/v0/status/index` and its legacy alias `GET /api/v0/index-status` are
 grant-filtered routes of this kind (#5167). A restricted scoped caller does not
 get the deployment-wide report; it gets a `repository_count` counted over its
 granted repositories inside the graph query, plus a `withheld_sections` list
 naming what it does not receive. See
-[Index Status](http-api/index-status.md) for the exact shape. An
+[Index Status](http-api/status-admin.md#scoped-index-status-and-blockage-fence-holder) for the exact shape. An
 all-scope caller has no grant to bind there and follows the mode rule above.
 
 The rule reaches bearer tokens and browser sessions alike, with one difference:
@@ -358,7 +353,7 @@ Resource Metadata document at the unauthenticated
 discover where to obtain an access token, and adds a
 `WWW-Authenticate: Bearer resource_metadata="…"` challenge to a credential-less
 or unrecognized-credential `401`. A valid credential is served with no
-challenge. See [MCP OAuth 2.1 Discovery](../operate/mcp-oauth-discovery.md).
+challenge. See [MCP OAuth 2.1 Discovery](../operate/mcp-client-auth.md#rfc-9728-oauth-21-discovery).
 
 ### Scoped callers on the impact path routes
 
@@ -442,5 +437,5 @@ Moved. See
 
 - [Truth Label Protocol](truth-label-protocol.md)
 - [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md)
-- [Runtime Admin API](runtime-admin-api.md) and [Admin Replay Retry Allowance](http-api/admin-replay-retry-allowance.md) (the retries a replayed projector row gets)
+- [Runtime Admin API](health-readiness.md#mounted-runtime-admin-endpoints) and [Admin Replay Retry Allowance](http-api/status-admin.md#admin-replay-retry-allowance) (the retries a replayed projector row gets)
 - [Local Testing](local-testing.md)

@@ -181,5 +181,5 @@ Never `internal/reducer`.
 
 ## Related docs
 
-- `docs/public/reference/reducer-guarantees.md`
+- `docs/public/reference/fact-schema-versioning.md`
 - `docs/internal/observability/telemetry-coverage.md`

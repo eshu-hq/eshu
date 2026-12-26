@@ -453,7 +453,7 @@ Guardrails:
 ## Related
 
 - [HTTP API Reference](http-api.md)
-- [MCP Guide](../guides/mcp-guide.md)
+- [MCP Guide](../mcp/index.md#read-the-response-envelope)
 - [Capability Conformance Spec](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/capability-conformance-spec.md)
 - [Truth Label Protocol](truth-label-protocol.md)
 

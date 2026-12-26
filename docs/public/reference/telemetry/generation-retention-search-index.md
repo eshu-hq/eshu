@@ -1,165 +1,87 @@
-# Generation Retention Search Index Pre-Delete
+# Generation Retention, Search Index, Purge, And Content Upserts
 
-Before each generation-retention pass opens its prune transaction, it deletes
-the candidates' `eshu_search_index_terms` and `eshu_search_index_documents`
-rows in committed batches (#7427). The prune then admits only generations the
-pre-delete drained and whose per-generation advisory lock it takes; since
-migration 191 no terms statement runs under the scope lock at all. The
-pass-level retention series, the `predelete_search_index` and
-`sweep_search_index` phases, and the `search_index_undrained` and
-`advisory_lock_busy` skip reasons stay in
-[Reducer And Storage Metrics](metrics-reducer-storage.md).
+This page covers search-index pre-delete, superseded sweeps, per-partition size census, automated online PK reindex, workflow work-item retention, operator repository retirement/purge, secret-line finalizer/repair, relationship orphan retention, and `content_files` upsert/HOT outcomes. Pass-level retention series stay in [Reducer And Storage Metrics](metrics-reducer-storage.md#persisted-search-index-and-generation-retention).
 
-| Metric | Type | Meaning |
-|---|---|---|
-| `eshu_dp_generation_retention_search_index_batches` | histogram | Search index pre-delete batch transactions (20,000 rows at most each) one pass committed before its prune transaction (#7427); a busy, ineligible or yielded attempt rolls back and is not counted. Two batches drain an empty generation; the default 2,000,000-row cap is about 100 full batches, and the same policy cap bounds one orphan sweep. Rows deleted land on `eshu_dp_generation_retention_rows_pruned_total{table="eshu_search_index_terms"|"eshu_search_index_documents"}`. The orphan sweep's rows are not counted here: see `eshu_dp_search_index_orphan_generations` and `eshu_dp_search_index_orphan_rows_swept_total` in [metrics](metrics.md). |
+## Search Index Pre-Delete, Superseded Sweep, Census, And Online Reindex
 
-## Superseded sweep (flagged)
+Before opening a prune transaction, generation retention deletes candidates' `eshu_search_index_terms` and `eshu_search_index_documents` rows in committed batches of at most 20,000 rows (default 2,000,000-row cap ≈ 100 full batches; migration 191 removes terms statements from under the scope lock):
 
-Superseded generations stay retained while the fact-history hold keeps their
-facts, but nothing reads their search index rows: every reader joins the
-scope's active generation. The superseded sweep reclaims those rows —
-`eshu_search_index_terms`, `eshu_search_index_documents`, and each swept
-generation's single `eshu_search_index_stats` row — in committed batches of
-at most 20,000 rows, oldest generation first, without changing the
-fact-history hold. Exact historical diff, provenance, pinned work, and
-in-flight work stay as they are.
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `eshu_dp_generation_retention_search_index_batches` | histogram | none | Committed pre-delete batch transactions per pass (rows land on `eshu_dp_generation_retention_rows_pruned_total`; orphan sweep rows land on `eshu_dp_search_index_orphan_generations` / `eshu_dp_search_index_orphan_rows_swept_total` in [Metrics](metrics.md)). |
+| `eshu_dp_search_index_superseded_rows_swept_total` | counter | `table` (`eshu_search_index_terms`, `eshu_search_index_documents`, `eshu_search_index_stats`) | Rows swept from retained superseded generations when `ESHU_GENERATION_RETENTION_SEARCH_INDEX_SUPERSEDED_SWEEP_ENABLED=true` (default `false`; enablement held pending primary bloat proof). Phases: `census_search_index_superseded`, `sweep_search_index_superseded`; failure reason: `search_index_superseded_sweep`. |
+| `eshu_dp_search_index_partition_bytes`, `eshu_dp_search_index_partition_estimated_rows`, `eshu_dp_search_index_partition_bytes_per_row` | gauge | `partition` (`p00`–`p63`), `component` (`heap`/`index`/`total`; `total`-only on bytes/row) | Catalog-only (`pg_class`/`pg_inherits`) size census across 64 `eshu_search_index_terms` leaves. Phase: `census_search_index_partition_sizes`; failure reason: `search_index_partition_size_census`. |
+| `eshu_dp_search_index_partition_reindex_total`, `eshu_dp_search_index_partition_reindex_bytes_reclaimed_total`, `eshu_dp_search_index_partition_reindex_duration_seconds` | counter / histogram | `partition`, `outcome` | Automated online PK `REINDEX INDEX CONCURRENTLY` runs (0.1s–3600s), reclaimed bytes, and outcomes (`reindexed`, `failed`, `skipped_lock_held`, `skipped_advisory_busy`, `skipped_max_index_bytes`, `skipped_stale_stats`). Phase: `reindex_search_index_partition`; failure reasons: `search_index_partition_reindex`, `search_index_partition_reindex_cleanup`. |
 
-**Flag.** `ESHU_GENERATION_RETENTION_SEARCH_INDEX_SUPERSEDED_SWEEP_ENABLED`
-(bool, default `false`). With the switch off the sweep issues no SQL. The
-runner runs it after the orphan sweep, at most once per poll interval, still
-outside any retention transaction and holding no retention row lock.
+- **Superseded sweep safety & rollback:** Each batch re-checks in its snapshot that the generation exists, is terminal superseded, is not active, and has no claimed/running/retrying work. Logs: `generation retention search index superseded batch committed`, `generation retention search index superseded generation swept`, `generation retention search index superseded sweep completed`. Unsetting the flag stops future sweeps; facts remain untouched for later idempotent backfill rebuilds.
+- **Size census thresholds:** Initial WARN threshold is 4 GiB total and 8 KiB/row (WARN `generation retention search index partition size suspect`); PAGE is 16 GiB and 32 KiB/row (estimated rows use `n_live_tup`/`reltuples`). On PAGE, confirm with exact `count(*)`, then run per-leaf `REINDEX INDEX CONCURRENTLY` (never `VACUUM FULL`, non-concurrent `REINDEX`, `CLUSTER`, or `DETACH`).
+- **Automated online PK reindex (`runPostPruneSweeps`):** Controlled by strictly validated startup env vars: `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_ENABLED` (`false`; held until operator verifies disk headroom and `>= 4 GiB` shrink within 30m in shared QA), `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_TIMEOUT` (`30m`), `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_COOLDOWN` (`24h` across `reindexed`, `failed`, `skipped_lock_held`, `skipped_advisory_busy`, `skipped_max_index_bytes`), `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES` (`4294967296`, 4 GiB), `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MAX_INDEX_BYTES` (`274877906944`, 256 GiB; guards oversize leaves with `skipped_max_index_bytes`), and `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES_PER_ROW` (`8192`, 8 KiB/row). Admits at most one leaf per poll interval, highest `IndexBytes` first (empty bloated leaves verified via `SELECT NOT EXISTS (SELECT 1 FROM leaf LIMIT 1)`; non-empty stale-stats leaves return `skipped_stale_stats` without cooldown). Runs on a dedicated pooled connection with `lock_timeout = '0'`, advisory try-lock class `7427` on `'reindex:' || canonicalLeaf`, skips if `ShareUpdateExclusiveLock`+ is held, and cleans invalid `_ccnew`/`_ccold` via `DROP INDEX CONCURRENTLY IF EXISTS` before and in `context.WithoutCancel` cleanup (unresolved cleanup logs WARN `generation retention search index partition invalid index cleanup failed`). Other logs: `generation retention search index partition reindex completed` / `skipped` / `skipped: index size exceeds max guard` / `failed`.
 
-> Enablement is HELD until the gate-(b) evidence lands: do not set this flag
-> until primary dead-tuple/bloat measurements for the terms and documents
-> families are attached to #8231. Build, flag, metric, log, and runbook ship
-> first; no default-on, no production run before that evidence.
+## Workflow Work Item Retention
 
-**Safety.** Every batch re-checks in its own snapshot that the generation row
-still exists, is terminal superseded, is not the scope's live active
-generation, and has no claimed, running, or retrying work — the same
-fail-closed outcomes as the generation freshness check (a NULL active
-pointer or a missing generation row deletes nothing). A generation pruned
-between the listing and a batch leaves orphan rows for the unchanged orphan
-census and sweep.
+The workflow coordinator deletes old terminal `workflow_work_items` rows in active mode (`ESHU_WORKFLOW_COORDINATOR_DEPLOYMENT_MODE: active`, default dark in base Compose/Helm; Helm requires `workflowCoordinator.deploymentMode=active` for claim-driven collectors). Retention is **on by default** at 720h (`ESHU_WORKFLOW_COORDINATOR_WORK_ITEM_RETENTION_AGE`, default `720h`; `0` disables; otherwise `>= 48h`) and batch size `1000` (`ESHU_WORKFLOW_COORDINATOR_WORK_ITEM_RETENTION_BATCH_SIZE`, 1–10,000; invalid values fail startup; missing store fails `Service.Run`). Fixed policy: every 5m (first pass at startup), max 100 batches/pass, 2s `lock_timeout`, 30s `statement_timeout`, `FOR UPDATE ... SKIP LOCKED` on its own loop (`workflow_claims` cascade-deletes; cumulative all-time status counters drop at upgrade while latest-value and windowed reads stay unchanged).
 
-**Metric.** `eshu_dp_search_index_superseded_rows_swept_total{table}`
-(counter; `table` is `eshu_search_index_terms`, `eshu_search_index_documents`,
-or `eshu_search_index_stats`). Listing and sweep wall time land on the
-`census_search_index_superseded` and `sweep_search_index_superseded` phases
-of `eshu_dp_generation_retention_phase_duration_seconds`; sweep failures on
-`eshu_dp_generation_retention_failures_total{reason="search_index_superseded_sweep"}`
-without failing the retention pass.
+Deleted only when: status is `completed` or `failed_terminal`, `updated_at` exceeds age, parent run is closed (`complete`/`failed`), not the scope's active generation, and a newer row of the same status exists for `(collector_kind, collector_instance_id, scope_id)` (preserving newest row, newest `completed`, and newest `failed_terminal` per target; `claimed`/`pending`/`failed_retryable`/`expired` never delete).
 
-**Logs.** One `generation retention search index superseded batch committed`
-line per committed batch (`scope_id`, `generation_id`, `table`,
-`batch_rows_deleted`), plus one `generation retention search index
-superseded generation swept` completion line per generation and one
-`generation retention search index superseded sweep completed` summary per
-run (`candidates`, `rows_swept`, `batches`, `unswept_generations`).
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `eshu_dp_workflow_coordinator_work_item_retention_passes_total`, `eshu_dp_workflow_coordinator_work_item_retention_pass_duration_seconds` | counter / histogram | `outcome` (`success`, `error`, `canceled`) | Pass counts and duration (55P03/57014 during shutdown still count as `error`). Store name: `workflow_work_item_retention`. |
+| `eshu_dp_workflow_coordinator_work_item_retention_deleted_total` | counter | `status` (`completed`, `failed_terminal`) | Committed deleted rows (interrupted COMMIT may under-count by at most 1 batch; idempotent). |
+| `eshu_dp_workflow_coordinator_work_item_retention_batch_duration_seconds` | histogram | none | Per-batch transaction/lock hold time (healthy ~11–110ms; if p99 >1s, lower batch size and inspect `go/internal/storage/postgres/retention/work/items/sql.go`). |
+| `eshu_dp_workflow_coordinator_work_items_table_bytes`, `eshu_dp_workflow_coordinator_work_items_estimated_rows` | gauge | none | `pg_total_relation_size` and `pg_class.reltuples` after last pass (absent until first pass). |
 
-**Rollback.** The sweep deletes derived rows only; facts are never touched.
-To stop: unset the flag and roll the reducer — committed batches stay
-deleted, later passes simply list nothing new. To restore a swept
-generation's index (never eager): facts stay held, so the index can be rebuilt
-by a future backfill projection for that generation; no automated restore
-path exists today. The index writer upserts are idempotent, so a rebuild
-converges without
-touching any other generation. There is no eager rebuild after a sweep.
+Logs: INFO `workflow work item retention pass`, ERROR `workflow work item retention pass failed`, INFO `workflow work item retention pass canceled` (all carry `outcome`, `deleted_completed`, `deleted_failed_terminal`, `scanned_rows`, `batches`, `wrapped`, `longest_batch_ms`, `duration_ms`, `retention_age`, `batch_size`, `max_batches`; success/error add `table_bytes`/`table_estimated_rows` or `table_size_error`). On rising errors check `pg_blocking_pids`/`pg_locks` for relation DDL (55P03) or `EXPLAIN (ANALYZE, BUFFERS)` (57014); on growing table bytes check autovacuum `n_dead_tup` and open runs. Disable explicitly with `ESHU_WORKFLOW_COORDINATOR_WORK_ITEM_RETENTION_AGE=0`.
 
-## Per-partition size census
+## Retirement Trigger And Purge
 
-After each due orphan sweep, still outside any retention transaction, the
-runner takes one catalog-only size pass over the 64 `eshu_search_index_terms`
-leaves (`pg_class`/`pg_inherits` only: no heap scan, no `count(*)`, no row
-lock) and records it on three gauges — `eshu_dp_search_index_partition_bytes`
-(by `partition` `p00`-`p63`, `component` `heap`/`index`/`total`),
-`eshu_dp_search_index_partition_estimated_rows` (by `partition`), and
-`eshu_dp_search_index_partition_bytes_per_row` (by `partition`, `component` `total`-only) —
-plus the `census_search_index_partition_sizes` phase on
-`eshu_dp_generation_retention_phase_duration_seconds`. A failed census lands on
-`eshu_dp_generation_retention_failures_total{reason="search_index_partition_size_census"}`
-without failing the pass; the gauges keep their last census. A leaf that trips
-a suspect threshold logs one `generation retention search index partition size
-suspect` WARN line per pass (`partition`, `leaf`, `suspect`, byte and row
-counts, `bytes_per_row`); scope and generation identifiers never reach metric
-labels.
+Operator repository retirement (`go/internal/query/admin/retirement/trigger.go`, `go/internal/storage/postgres/repository_retirements_purge.go`) marks tombstones, fences phase 1, and hands off to the default-on reducer retirement runner (`ESHU_REPOSITORY_RETIREMENT_RUNNER_ENABLED`). Distinct from path-conflict `eshu_dp_canonical_repository_retirements_total`.
 
-A suspect verdict is a detector, not a reclaim figure: estimated rows come
-from `n_live_tup` (else `reltuples`), which read 6x off exact on p29. The
-initial WARN threshold is 4 GiB total with 8 KiB/row, PAGE (operator action) is
-16 GiB with 32 KiB/row; calibrate both against the all-64-leaf distribution
-measured on the QA copy before locking constants.
+| Signal | Type | Use |
+| --- | --- | --- |
+| `eshu_dp_repository_retirement_runner_claims_total` | counter | Runner claim cycles (`outcome`: `claimed`, `empty`, `error`). |
+| `eshu_dp_repository_retirement_runner_heartbeats_total` | counter | Runner lease heartbeats (`outcome`: `renewed`, `lease_lost`, `error`). |
+| `eshu_dp_repository_retirement_runner_stages_total` | counter | Stages (`quiesce`, `barrier`, `graph_retract` 2c with `graph_step_cursor`/`graph_unavailable`, `census` 2z failing as `graph_residue_remaining`, `purge` 2e/finalize parking `claim_fence_busy` within `takeover_at+30s` or `scope_lock_busy`, failing `terminal_not_reached` on live generations, pruning `code_taint_evidence_projected_node` (`reducer/code-taint`) and `code_interproc_projected_edge` (`reducer/code-interproc` only)) by `outcome` (`advanced`, `parked`, `failed`, `error`). |
+| `eshu_dp_repository_retirements_total` | counter | Trigger funnel per marked repo (`outcome`: `accepted`, then one terminal `retiring`, `refused`, or `failed`; governance audit `admin_retirement_action`). |
+| `eshu_dp_repository_retirements_purged_total`, `eshu_dp_repository_retirement_derived_scopes_purged_total` | counter | Completed purged tombstones and purged `go-reachability://<repo_id>` derived scopes (emitted post-commit). |
+| `eshu_dp_repository_retirement_derived_commits_refused_total` | counter | Refused scanner commits (`outcome`: `retiring`, `retired`; WARN `repository ingest refused: retiring` / `repository ingest refused: retired`). |
 
-**Operator response (PAGE).** Confirm on the primary catalogs (sizes plus an
-exact `count(*)`), then follow the Decision-1 rebuild playbook in the
-#10874 evidence note:
-per-leaf `REINDEX INDEX CONCURRENTLY` measured first on a physical copy, heap
-shrink only as a gated second step. Never `VACUUM FULL`, non-concurrent
-`REINDEX`, `CLUSTER`, or `DETACH` a live leaf.
+Key logs: WARN `repository retirement refused at fence`; WARN `repository retirement mark failed` (`outcome`, `repo_id`, `marked_repo_ids`, `sqlstate`, `constraint`); INFO `repository retirement purged` (`repo_id`, `retirement_id`, `scopes_deleted`, `derived_scopes_deleted`, `derive_lock_wait_ms`, `purge_duration_ms`, plus runner `generations_purged`, `taint_nodes_pruned`, `interproc_edges_pruned`; 10s max per derive lock, 30s shared request budget, 100ms floor); WARN `repository retirement blocked: derive lock busy` (`lock`: `infra inventory`|`config artifact`, `derive_lock_wait_ms`, `derive_lock_timeout_ms`); WARN `repository retirement blocked: terminal generations not reached` (`scope_ids`, `blocking_statuses`).
 
-## Automated online PK reindex
+## Secret Lines
 
-Immediately after each due size census inside `runPostPruneSweeps` (never
-overlapping retention delete transactions), when
-`ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_ENABLED` is `true` (default
-`false`, fail-closed; enablement stays held until an operator verifies primary
-disk headroom and a `>= 4 GiB` leaf online shrink within the 30-minute timeout
-in a shared QA environment), the runner inspects the census result and admits at
-most one terms leaf per poll interval, highest `IndexBytes` first:
+`bootstrap-index` skips write-time secret derivation and rebuilds `content_file_secret_lines`, publishing `content_file_secret_lines_state` (`not_built`, `building`, `ready`, `failed`, `epoch`). Watch `eshu_dp_bootstrap_pipeline_phase_seconds{bootstrap_phase="secret_lines_finalization",collector_kind="bootstrap-index"}`, `eshu_dp_secret_lines_backfill_files_total`, `eshu_dp_secret_lines_backfill_batches_total{outcome="committed|retried"}`, and `eshu_dp_hardcoded_secret_reads_total{source="side_table|legacy_scan"}` (span attribute `eshu.hardcoded_secret.read_source`; sustained `legacy_scan` means finalizer/repair failed).
 
-- **Strict index-byte admission and upper-bound guard:** a non-empty leaf
-  qualifies only when
-  `IndexBytes >= ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES`
-  (default `4 GiB`), `IndexBytes <= ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MAX_INDEX_BYTES`
-  (default `256 GiB`), **and** `IndexBytes / EstimatedRows >= ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES_PER_ROW`
-  (default `8 KiB/row`). It never triggers on `TotalBytes`, so retained heap
-  never re-triggers PK rebuilds. `REINDEX INDEX CONCURRENTLY` builds `_ccnew`
-  proportional to live rows rather than bloated dead pages, while
-  `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MAX_INDEX_BYTES` provides an
-  explicit upper-bound operator safety guard: an otherwise-eligible leaf whose
-  `IndexBytes > MaxIndexBytes` is skipped safely with
-  `outcome="skipped_max_index_bytes"`, logs a `WARN` (`partition`, `leaf`,
-  `index_bytes`, `max_index_bytes`), and enters per-leaf cooldown without
-  running DDL or consuming another leaf's slot. If `IndexBytes >= min` while
-  `EstimatedRows <= 0`, an O(1) `SELECT NOT EXISTS (SELECT 1 FROM leaf LIMIT 1)`
-  check admits empty bloated leaves and skips non-empty stale-stats leaves
-  (`skipped_stale_stats`) without entering cooldown or spending the cycle slot.
-- **Session and lock safety:** executes on a dedicated pooled connection with
-  `lock_timeout = '0'` (#7004) so unrelated open transactions never abort
-  `VirtualXactLock` snapshot waits mid-build. Takes a session advisory try-lock
-  under `LockClass` (`7427`, keyed disjointly on `'reindex:' || canonicalLeaf`),
-  skips non-blockingly if `pg_locks` shows `ShareUpdateExclusiveLock` or stronger,
-  resolves the valid primary key and any leftover invalid `_ccnew`/`_ccold`
-  indexes from catalogs, runs `DROP INDEX CONCURRENTLY IF EXISTS` before `REINDEX`
-  and again inside a bounded `context.WithoutCancel` cleanup on failure before
-  unlocking (surfacing unresolved primary+fallback cleanup errors via `CleanupErr`,
-  a `WARN` log with `partition`, `leaf`, and `cleanup_error`, and
-  `eshu_dp_generation_retention_failures_total{reason="search_index_partition_reindex_cleanup"}`
-  without masking the primary reindex error), and resets session timeouts before
-  returning the connection.
-- **Configuration (all validated strictly at reducer startup):**
-  `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_ENABLED` (`false`; accepts
-  `strconv.ParseBool` values),
-  `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_TIMEOUT` (`30m`; must be
-  `> 0`), `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_COOLDOWN` (`24h`
-  per-leaf across `reindexed`, `failed`, `skipped_lock_held`,
-  `skipped_advisory_busy`, and `skipped_max_index_bytes`; must be `> 0`),
-  `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES` (`4294967296`;
-  must be `> 0`), `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MAX_INDEX_BYTES`
-  (`274877906944`, `256 GiB`; must be `> 0` and `>= _MIN_INDEX_BYTES`), and
-  `ESHU_GENERATION_RETENTION_SEARCH_INDEX_REINDEX_MIN_INDEX_BYTES_PER_ROW`
-  (`8192`; must be `> 0`).
-- **Metrics and logs:** `eshu_dp_search_index_partition_reindex_total{partition,outcome}`,
-  `eshu_dp_search_index_partition_reindex_bytes_reclaimed_total{partition}`,
-  `eshu_dp_search_index_partition_reindex_duration_seconds{partition,outcome}`
-  (0.1 s–3600 s), phase `reindex_search_index_partition` on
-  `eshu_dp_generation_retention_phase_duration_seconds`, failure reasons
-  `search_index_partition_reindex` and `search_index_partition_reindex_cleanup` on
-  `eshu_dp_generation_retention_failures_total`, and structured logs (`generation
-  retention search index partition reindex completed` / `skipped` / `skipped:
-  index size exceeds max guard` / `failed`, plus `WARN` `generation retention
-  search index partition invalid index cleanup failed`) carrying `partition`,
-  `leaf`, `index_bytes_before`, `index_bytes_after`, `bytes_reclaimed`,
-  `duration_seconds`, `outcome`, `index_bytes`, `max_index_bytes`, and
-  `cleanup_error`.
+The reducer repairs non-`ready` state on `eshu_dp_secret_lines_repair_runs_total{outcome="skipped_ready|skipped_locked|skipped_paused|published|superseded|cancelled|failed"}` (`skipped_locked`: run lock `(5318,1)` or deferred-writer lock `(5318,2)`; `skipped_paused`: shared maintenance gate `eshu_dp_reducer_maintenance_gate_pauses_total{loop="secret_lines_repair"}`). Logs: `secret_lines.finalize_started`, `secret_lines.finalize_progress` (10s), `secret_lines.finalize_complete`, `secret_lines.finalize_failed`, `secret_lines.repair_skipped` (`reason=ready|locked|deferred_writers|gate_paused`), `secret_lines.repair_started` (`epoch`, `state`, `policy_version`), `secret_lines.repair_complete`, `secret_lines.repair_failed` (`failure_class=secret_lines_backfill_failure`), `secret_lines.repair_cancelled`, `bootstrap.postgres.ownership.waiting`/`.acquired` (`lock=bulk_load|deferred_writers`), `secret_lines.bulk_load_lock_acquired` (`connection=pool|dedicated`), `secret_lines.bulk_load_lock_refused` (`failure_class=secret_lines_bulk_load_lock_refused`), `secret_lines.bulk_load_lock_released`, `secret_lines.bulk_load_lock_release_failed` (`failure_class=secret_lines_bulk_load_lock_release_failure`), `secret_lines.deferred_writer_probe_release_failed`, and lock-loss errors (`failure_class=secret_lines_bulk_load_lock_lost`): `secret_lines.bulk_load_lock_lost`, `secret_lines.deferred_session_refused`, `secret_lines.finalize_lost_epoch`, plus WARN `secret_lines.finalize_superseded`.
+
+## Generation Retention Relationships
+
+Removes orphan `relationship_evidence_facts`, `relationship_candidates`, `resolved_relationships` (`deleteResolvedQuery`, single registered retention deleter), and `relationship_generations` rows whose generation is absent from `scope_generations`, not `active` in `relationship_generations`, and not `ingestion_scopes.active_generation_id` (re-checked per snapshot; deleted `resolved_id` returns `404 relationship evidence not found` on `GET /api/v0/evidence/relationships/{resolved_id}`).
+
+Flags: `ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ENABLED` (default `true`; set `false` to disable deletes while keeping the census; unsetting leaves deletes on) and `ESHU_GENERATION_RETENTION_RELATIONSHIP_SWEEP_ROW_CAP` (default `100000`, ~170 MB WAL/pass at 1.7 KB/row planning figure; capped passes re-run every 1/6 of the poll interval unless failed or `lock_timeout`). Each batch holds at most 50 generations and deletes up to 30,050 rows (10,000 per child table) using advisory try-lock class `10823`, wait-free `FOR UPDATE SKIP LOCKED` (zero `40P01` deadlocks against repository purges in either arrival order; verify `pg_stat_database.deadlocks` delta == 0), and a 500ms `lock_timeout` DDL backstop. Run `VACUUM` after large drains to keep census index-only scans fast under the 60s statement timeout.
+
+| Signal | Meaning |
+| --- | --- |
+| `eshu_dp_relationship_retention_orphan_generations{table}` | Orphan generation census per table (saturates at 5,000; exact check via read-only `NOT EXISTS` query against `scope_generations`, `ingestion_scopes.active_generation_id`, and `relationship_generations.status = 'active'`). |
+| `eshu_dp_relationship_retention_rows_swept_total{table}` | Rows deleted per table (`0` while disabled). |
+| `eshu_dp_relationship_retention_generations_skipped_total{reason}` | Skipped generations (`lock_busy`, `lock_timeout`, `ineligible`). |
+| `eshu_dp_relationship_retention_capped_total{cap}` | Capped passes (`rows`, `deadline` 1/4 poll interval, `list` 5,000 cap). |
+
+Phases: `census_relationship_orphans`, `sweep_relationship_orphans`; failure reason: `relationship_orphan_sweep` (`failure_class=generation_retention_relationship_sweep_error`). Span `generation_retention.relationship_sweep` (events `generation_retention.relationship_batch`); logs: `generation retention relationship batch committed`, `generation retention relationship batch left for a later pass` (WARN on `lock_timeout`), `generation retention relationship sweep completed`.
+
+## Content File Upserts
+
+The batched `ContentWriter` (single-row `ContentStore` excluded) classifies `content_files` upserts via an unlocked pre-read using `octet_length` (proxy comparing digest and body size; classifies 100% of `large` `>= 100`-row batches and ~1/8 of `small` batches via Weyl sequence):
+
+| Signal | Labels | Meaning |
+| --- | --- | --- |
+| `eshu_dp_content_file_upserts_total`, `eshu_dp_content_file_upsert_body_bytes_total` | `outcome`, `snapshot`, `batch_class` | Classified rows and handed body bytes by `outcome` (`inserted`, `unchanged_skipped`, `metadata_only` — HOT UPDATE moving only `commit_sha`/`generation_id`, `content_changed`), `snapshot` (`full`, `delta`), `batch_class` (`large`, `small`). |
+| `eshu_dp_content_file_upsert_unclassified_rows_total`, `eshu_dp_content_file_upsert_unclassified_body_bytes_total` | `reason`, `snapshot`, `batch_class` | Unclassified rows/bytes (`sampled_out`, `classify_failed` + WARN `content_file_upsert_outcome.classify_failed`). |
+| `eshu_dp_content_file_write_conflict_retries_total` | `failure_class` (`deadlock`, `serialization_failure`) | Batches retried (up to 8x with jittered backoff) after concurrent two-statement conflicts (WARN `content_file_write.conflict_retry`). |
+
+Stage log `upsert_files` carries `snapshot`, `inserted_count`, `unchanged_skipped_count`, `metadata_only_count`, `content_changed_count`, `metadata_only_body_bytes`, `classified_batch_count`, `sampled_out_batch_count`, `classify_failed_batch_count`, `classify_seconds`. Do not divide raw classified counters across mixed batch sizes; weight `small` batches back up (use `or vector(0)` and `> 0` guards; mirror on `*_body_bytes_total` for bytes):
+
+```promql
+((sum(increase(eshu_dp_content_file_upserts_total{outcome="metadata_only",batch_class="large"}[1d])) or vector(0)) + ((sum(increase(eshu_dp_content_file_upserts_total{outcome="metadata_only",batch_class="small"}[1d])) or vector(0)) * (sum(increase(eshu_dp_content_file_upserts_total{batch_class="small"}[1d])) + (sum(increase(eshu_dp_content_file_upsert_unclassified_rows_total{batch_class="small"}[1d])) or vector(0))) / (sum(increase(eshu_dp_content_file_upserts_total{batch_class="small"}[1d])) > 0) or vector(0))) / ((sum(increase(eshu_dp_content_file_upserts_total[1d])) or vector(0)) + (sum(increase(eshu_dp_content_file_upsert_unclassified_rows_total[1d])) or vector(0)))
+```
+
+Verify HOT share on primary via `SELECT n_tup_upd, n_tup_hot_upd, round(100.0 * n_tup_hot_upd / NULLIF(n_tup_upd, 0), 1) AS hot_pct FROM pg_stat_user_tables WHERE relname = 'content_files';` (subtract across two readings; high `metadata_only` with low `hot_pct` means unclassified/single-upsert writes are rewriting rows).

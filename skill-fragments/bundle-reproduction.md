@@ -1,7 +1,7 @@
 ---
 id: bundle-reproduction
 version: 1.0.0
-byte_citation: docs/public/reference/evidence-bundle.md#1-49
+byte_citation: docs/public/reference/first-run-evidence.md#32-50
 description: |
   A recipient can run eshu evidence bundle validate against a redacted
   evidence_bundle.v1. The bundle is share-safe; reproduce handles
