@@ -164,6 +164,7 @@ jobs:
           bash scripts/test-verify-remote-e2e-tfstate-warnings.sh
           bash scripts/test-verify-remote-e2e-vulnerability-readbacks.sh
           bash scripts/test-verify-two-team-governance-proof.sh
+          bash scripts/test-generate-docs-truth-surface.sh
           (cd go && go test ./internal/cigates -count=1)
           python3 scripts/ci/test_pr_scheduling.py
 

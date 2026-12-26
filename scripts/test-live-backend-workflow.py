@@ -97,7 +97,8 @@ class FanInTest(unittest.TestCase):
                     "scripts/test-ifa-scheduled-manifest.py",
                     "scripts/test-ifa-scheduled-bundle.py",
                     "scripts/test-ifa-scheduled-ledger-policy.py",
-                    "scripts/test-delta-union-scheduled.py"]
+                    "scripts/test-delta-union-scheduled.py",
+                    "scripts/test-remote-e2e-hosted-compose-render.sh"]
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
             calls = root / "calls"
