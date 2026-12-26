@@ -126,3 +126,72 @@ func TestStoredTriggerKeysCoalesceByTarget(t *testing.T) {
 		t.Fatalf("DeliveryKey = %q, want per-event delivery keys to differ", firstStored.DeliveryKey)
 	}
 }
+
+func TestTriggerValidateDeltaFieldBounds(t *testing.T) {
+	t.Parallel()
+
+	observedAt := time.Date(2026, time.May, 15, 10, 0, 0, 0, time.UTC)
+	base := Trigger{
+		EventID:      "evt-1",
+		Kind:         EventKindConfigChange,
+		AccountID:    "123456789012",
+		Region:       "us-east-1",
+		ServiceKind:  "lambda",
+		ResourceType: "AWS::Lambda::Function",
+		ResourceID:   "fn-1",
+		ObservedAt:   observedAt,
+		DeltaAction:  DeltaActionUpsert,
+		ResourceARN:  strings.Repeat("a", MaxResourceARNBytes),
+		ChangeMarker: strings.Repeat("m", MaxChangeMarkerBytes),
+	}
+	if err := base.Validate(); err != nil {
+		t.Fatalf("Validate() at exact bounds error = %v, want nil", err)
+	}
+
+	tests := []struct {
+		name   string
+		mutate func(*Trigger)
+		want   string
+	}{
+		{
+			name:   "unsupported delta action",
+			mutate: func(tr *Trigger) { tr.DeltaAction = DeltaAction("patch") },
+			want:   "unsupported delta_action",
+		},
+		{
+			name:   "oversized resource arn",
+			mutate: func(tr *Trigger) { tr.ResourceARN = strings.Repeat("a", MaxResourceARNBytes+1) },
+			want:   "resource_arn exceeds",
+		},
+		{
+			name:   "control byte in resource arn",
+			mutate: func(tr *Trigger) { tr.ResourceARN = "arn:aws:lambda:us-east-1:123456789012:function:a\nb" },
+			want:   "resource_arn must not contain",
+		},
+		{
+			name:   "oversized change marker",
+			mutate: func(tr *Trigger) { tr.ChangeMarker = strings.Repeat("m", MaxChangeMarkerBytes+1) },
+			want:   "change_marker exceeds",
+		},
+		{
+			name:   "nul byte in change marker",
+			mutate: func(tr *Trigger) { tr.ChangeMarker = "marker\x00bad" },
+			want:   "change_marker must not contain",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			tr := base
+			tt.mutate(&tr)
+			err := tr.Validate()
+			if err == nil {
+				t.Fatal("Validate() error = nil, want non-nil")
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("Validate() error = %q, want substring %q", err.Error(), tt.want)
+			}
+		})
+	}
+}

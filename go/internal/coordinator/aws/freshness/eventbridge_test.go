@@ -4,6 +4,8 @@
 package freshness
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -306,5 +308,182 @@ func TestNormalizeEventBridgeRejectsUnsupportedService(t *testing.T) {
 
 	if _, err := NormalizeEventBridge(payload); err == nil {
 		t.Fatal("NormalizeEventBridge() error = nil, want unsupported service error")
+	}
+}
+
+func TestNormalizeEventBridgeConfigChangeParsesDeltaFieldsAndDropsConfigBody(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name             string
+		status           string
+		arn              string
+		stateID          string
+		md5Hash          string
+		wantAction       DeltaAction
+		wantARN          string
+		wantChangeMarker string
+	}{
+		{
+			name:             "OK maps to upsert with stateId",
+			status:           "OK",
+			arn:              "arn:aws:lambda:us-east-1:123456789012:function:orders-api",
+			stateID:          "1715767859000",
+			md5Hash:          "md5-ignored-when-state-present",
+			wantAction:       DeltaActionUpsert,
+			wantARN:          "arn:aws:lambda:us-east-1:123456789012:function:orders-api",
+			wantChangeMarker: "1715767859000",
+		},
+		{
+			name:             "ResourceDiscovered maps to upsert with md5 fallback",
+			status:           "ResourceDiscovered",
+			arn:              "arn:aws:lambda:us-east-1:123456789012:function:orders-api",
+			md5Hash:          "d41d8cd98f00b204e9800998ecf8427e",
+			wantAction:       DeltaActionUpsert,
+			wantARN:          "arn:aws:lambda:us-east-1:123456789012:function:orders-api",
+			wantChangeMarker: "d41d8cd98f00b204e9800998ecf8427e",
+		},
+		{
+			name:             "ResourceDeleted maps to delete with event id fallback",
+			status:           "ResourceDeleted",
+			arn:              "arn:aws:lambda:us-east-1:123456789012:function:orders-api",
+			wantAction:       DeltaActionDelete,
+			wantARN:          "arn:aws:lambda:us-east-1:123456789012:function:orders-api",
+			wantChangeMarker: "config-delta-evt-1",
+		},
+		{
+			name:             "ResourceDeletedNotRecorded maps to delete",
+			status:           "ResourceDeletedNotRecorded",
+			wantAction:       DeltaActionDelete,
+			wantARN:          "",
+			wantChangeMarker: "config-delta-evt-1",
+		},
+		{
+			name:             "unrecognized status defaults to unknown and oversized ARN/stateId are dropped",
+			status:           "ResourceNotRecorded",
+			arn:              "arn:aws:lambda:us-east-1:123456789012:function:" + strings.Repeat("x", MaxResourceARNBytes),
+			stateID:          strings.Repeat("s", MaxChangeMarkerBytes+1),
+			md5Hash:          "md5-fallback-ok",
+			wantAction:       DeltaActionUnknown,
+			wantARN:          "",
+			wantChangeMarker: "md5-fallback-ok",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			item := map[string]any{
+				"awsAccountId":                 "123456789012",
+				"awsRegion":                    "us-east-1",
+				"resourceType":                 "AWS::Lambda::Function",
+				"resourceId":                   "orders-api",
+				"configurationItemStatus":      tt.status,
+				"configurationItemCaptureTime": "2026-05-15T10:10:59Z",
+				"configuration": map[string]any{
+					"environment": map[string]any{"variables": map[string]string{"SECRET_TOKEN": "must-not-leak"}},
+				},
+			}
+			if tt.arn != "" {
+				item["ARN"] = tt.arn
+			}
+			if tt.stateID != "" {
+				item["configurationStateId"] = tt.stateID
+			}
+			if tt.md5Hash != "" {
+				item["configurationItemMD5Hash"] = tt.md5Hash
+			}
+			payload, err := json.Marshal(map[string]any{
+				"version":     "0",
+				"id":          "config-delta-evt-1",
+				"detail-type": "Config Configuration Item Change",
+				"source":      "aws.config",
+				"account":     "123456789012",
+				"region":      "us-east-1",
+				"time":        "2026-05-15T10:11:12Z",
+				"detail": map[string]any{
+					"configurationItem": item,
+				},
+			})
+			if err != nil {
+				t.Fatalf("marshal payload: %v", err)
+			}
+
+			trigger, err := NormalizeEventBridge(payload)
+			if err != nil {
+				t.Fatalf("NormalizeEventBridge() error = %v, want nil", err)
+			}
+			if trigger.DeltaAction != tt.wantAction {
+				t.Fatalf("DeltaAction = %q, want %q", trigger.DeltaAction, tt.wantAction)
+			}
+			if trigger.ResourceARN != tt.wantARN {
+				t.Fatalf("ResourceARN = %q, want %q", trigger.ResourceARN, tt.wantARN)
+			}
+			if trigger.ChangeMarker != tt.wantChangeMarker {
+				t.Fatalf("ChangeMarker = %q, want %q", trigger.ChangeMarker, tt.wantChangeMarker)
+			}
+			encoded, err := json.Marshal(trigger)
+			if err != nil {
+				t.Fatalf("marshal trigger: %v", err)
+			}
+			if strings.Contains(string(encoded), "must-not-leak") {
+				t.Fatalf("Trigger leaked raw AWS Config configuration body: %s", encoded)
+			}
+		})
+	}
+}
+
+func TestNormalizeEventBridgeCloudTrailDeltaActionClassification(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		eventName  string
+		wantAction DeltaAction
+	}{
+		{eventName: "CreateFunction", wantAction: DeltaActionUpsert},
+		{eventName: "UpdateFunctionConfiguration", wantAction: DeltaActionUpsert},
+		{eventName: "PutFunctionConcurrency", wantAction: DeltaActionUpsert},
+		{eventName: "ModifyDBInstance", wantAction: DeltaActionUpsert},
+		{eventName: "DeleteFunction", wantAction: DeltaActionDelete},
+		{eventName: "TerminateInstances", wantAction: DeltaActionDelete},
+		{eventName: "DeregisterTaskDefinition", wantAction: DeltaActionDelete},
+		{eventName: "AuthorizeSecurityGroupIngress", wantAction: DeltaActionUnknown},
+		{eventName: "DescribeFunctions", wantAction: DeltaActionUnknown},
+		{eventName: "Invoke", wantAction: DeltaActionUnknown},
+		{eventName: "PublishLayerVersion", wantAction: DeltaActionUnknown},
+		{eventName: "CreatedCustomThing", wantAction: DeltaActionUnknown},
+		{eventName: "", wantAction: DeltaActionUnknown},
+	}
+
+	for _, tt := range tests {
+		t.Run("verb_"+tt.eventName, func(t *testing.T) {
+			t.Parallel()
+
+			payload := []byte(`{
+				"version": "0",
+				"id": "ct-verb-1",
+				"detail-type": "AWS API Call via CloudTrail",
+				"source": "aws.lambda",
+				"account": "123456789012",
+				"region": "us-east-1",
+				"time": "2026-05-15T11:12:13Z",
+				"detail": {
+					"eventSource": "lambda.amazonaws.com",
+					"eventName": "` + tt.eventName + `",
+					"requestParameters": {"functionName": "orders-api"}
+				}
+			}`)
+			trigger, err := NormalizeEventBridge(payload)
+			if err != nil {
+				t.Fatalf("NormalizeEventBridge() error = %v, want nil", err)
+			}
+			if trigger.DeltaAction != tt.wantAction {
+				t.Fatalf("DeltaAction(%q) = %q, want %q", tt.eventName, trigger.DeltaAction, tt.wantAction)
+			}
+			if trigger.ChangeMarker != "ct-verb-1" {
+				t.Fatalf("ChangeMarker = %q, want ct-verb-1", trigger.ChangeMarker)
+			}
+		})
 	}
 }
