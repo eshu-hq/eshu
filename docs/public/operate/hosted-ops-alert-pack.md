@@ -46,7 +46,8 @@ The alert pack covers:
 - degraded or stalled runtime dependency health;
 - schema bootstrap failure;
 - MCP tool error rate;
-- status summary freshness (see below).
+- status summary freshness (see below);
+- source backpressure consult latency (see below).
 
 Every alert must include `severity`, `component`, `runbook_section`, and a
 `runbook` annotation that points at a concrete diagnostic check. Alert text must
@@ -170,6 +171,53 @@ When it fires, do not widen the breaker bound. Compare the
 `deferred_backfill_completed_degraded` lines that show the phase-two budget
 timing out. The runtime-side reasoning is in the
 [backfill package README](https://github.com/eshu-hq/eshu/blob/main/go/internal/storage/postgres/backfill/README.md#reopen-storm-loop-bounded-wave-and-owed-set).
+
+## Source Consult Cost
+
+One alert watches the per-source reducer backpressure consult path (#10882,
+#11512, #13183). It reads
+`eshu_dp_reducer_admission_source_consult_duration_seconds`, which registers an
+explicit `0.1` s bucket boundary so the `p95-100ms` threshold evaluates directly
+on that edge (see
+[Claim-Pacing Signals](../reference/telemetry/claim-pacing.md)).
+
+| Alert | Fires when | Severity |
+| --- | --- | --- |
+| `EshuHostedSourceConsultLatencyHigh` | The 5-minute p95 of `eshu_dp_reducer_admission_source_consult_duration_seconds_bucket` stays above `0.1` s (100 ms) for 10 minutes, grouped by `service_name`, `source_system`, `collector_kind`, and `le`. | warning |
+
+Shipped rule (`observability/hosted-operations-alerts.yaml` and
+`observability/hosted-operations-prometheus-rule.yaml` in the eshu-deploy
+checkout, `runbook_section: source-consult-cost`):
+
+```promql
+histogram_quantile(
+  0.95,
+  sum by (service_name, source_system, collector_kind, le) (
+    rate(eshu_dp_reducer_admission_source_consult_duration_seconds_bucket[5m])
+  )
+) > 0.1
+```
+
+Each series carries `outcome` (`ok` or `error`) plus either `source_system`
+(per-source consult on ingester admission, projector pre-write, or git
+selection) or `collector_kind` (family consult at a coordinator claim grant).
+Grouping by `service_name`, `source_system`, `collector_kind`, and `le` keeps
+one slow source or collector family from hiding behind fast consults on another.
+
+| Scope (#13183) | Status |
+| --- | --- |
+| Alert rule and verifier | Shipped in the eshu-deploy checkout (`observability/hosted-operations-alerts.yaml`, `observability/hosted-operations-prometheus-rule.yaml`, `$ESHU_DEPLOY_CHECKOUT/scripts/verify-hosted-ops-alert-pack.sh`, and `go/internal/runtime/hosted_ops_source_consult_alert_test.go`). |
+| `ESHU_SOURCE_BACKPRESSURE_*` thresholds and armed soak | Ops-gated and unset across deployments until fresh real-queue consult measurements, an enablement approval, and an armed soak complete. While unset, disabled consult legs emit no samples and the alert stays inert. |
+
+When it fires after source backpressure is armed, inspect
+`eshu_dp_reducer_admission_source_consult_duration_seconds` by `service_name`,
+`outcome`, and `source_system` or `collector_kind`, alongside
+`eshu_dp_reducer_admission_source_consult_failures_total` and
+`eshu_dp_queue_source_depth`. Confirm Postgres uses
+`fact_work_items_reducer_claimable_source_idx`, check
+`ESHU_SOURCE_BACKPRESSURE_SIGNAL_CACHE_TTL`, and inspect visible retrying or
+parked rows per source before tuning thresholds. Never restart workloads
+broadly to clear it.
 
 ## Health Versus Completeness
 
