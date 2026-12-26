@@ -117,8 +117,9 @@ func TestCodeReachabilityPendingInputsWatchAllTraversedDomains(t *testing.T) {
 	if !strings.HasPrefix(CompleteRunGateSQL, "NOT generation.is_delta\n      AND ") {
 		t.Fatalf("CompleteRunGateSQL must preserve NOT generation.is_delta prefix:\n%s", CompleteRunGateSQL)
 	}
-	if got, want := CompleteRunGateSQL, "NOT generation.is_delta\n      AND "+ReachabilityRunGateSQL; got != want {
-		t.Fatalf("CompleteRunGateSQL and ReachabilityRunGateSQL diverged beyond NOT generation.is_delta:\nCompleteRunGateSQL:\n%s\nReachabilityRunGateSQL:\n%s", got, ReachabilityRunGateSQL)
+	baseCompleteGate := strings.TrimPrefix(CompleteRunGateSQL, "NOT generation.is_delta\n      AND ")
+	if !strings.HasPrefix(ReachabilityRunGateSQL, baseCompleteGate+"\n      AND ") {
+		t.Fatalf("ReachabilityRunGateSQL must preserve the four CompleteRunGateSQL completeness predicates:\nCompleteRunGateSQL:\n%s\nReachabilityRunGateSQL:\n%s", CompleteRunGateSQL, ReachabilityRunGateSQL)
 	}
 	for _, want := range []string{
 		"WITH ready AS MATERIALIZED (",
@@ -151,5 +152,32 @@ func TestCodeReachabilityPendingInputsWatchAllTraversedDomains(t *testing.T) {
 	}
 	if strings.Contains(upsertCodeReachabilityRepositoryWatermarkSQL, "GREATEST") {
 		t.Fatalf("watermark upsert must record the committed snapshot timestamp, not hide stale rows:\n%s", upsertCodeReachabilityRepositoryWatermarkSQL)
+	}
+}
+
+func TestReachabilityRunGateExcludesLegacyUnfencedNonIncrementalDeltas(t *testing.T) {
+	for _, want := range []string{
+		"generation.is_delta",
+		"coalesce(generation.payload->>'delta_incremental', '') <> 'true'",
+		"generation.delta_union_base_commit_sha",
+		"generation.delta_baseline_commit_sha",
+	} {
+		if !strings.Contains(ReachabilityRunGateSQL, want) {
+			t.Fatalf("ReachabilityRunGateSQL missing legacy unfenced delta exclusion %q:\n%s", want, ReachabilityRunGateSQL)
+		}
+	}
+	if !strings.HasPrefix(CompleteRunGateSQL, "NOT generation.is_delta\n      AND ") {
+		t.Fatalf("CompleteRunGateSQL must stay unchanged:\n%s", CompleteRunGateSQL)
+	}
+	for _, want := range []string{
+		"WITH ready AS MATERIALIZED (",
+		"CROSS JOIN LATERAL (",
+		"AND (completed_at, repository_id) > ($3, $4)",
+		"ORDER BY completed_at ASC, repository_id ASC",
+		"LIMIT $1",
+	} {
+		if !strings.Contains(listPendingCodeReachabilityInputsAfterSQL, want) {
+			t.Fatalf("continuation query missing %q:\n%s", want, listPendingCodeReachabilityInputsAfterSQL)
+		}
 	}
 }

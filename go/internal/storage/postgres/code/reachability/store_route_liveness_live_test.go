@@ -347,6 +347,7 @@ func loaderGateIncompleteRuns() []loaderGateRun {
 		}},
 		{name: "calls-pending", completedAt: at(6), pending: "code_calls"},
 		{name: "inheritance-pending", completedAt: at(7), pending: "inheritance_edges"},
+		{name: "legacy-unfenced-delta", isDelta: true, legacyUnfencedDelta: true, completedAt: at(8)},
 	}
 }
 
@@ -454,6 +455,7 @@ func TestCodeReachabilityLoaderGateEachPredicateIsLoadBearing(t *testing.T) {
 		{"inheritance-missing"},
 		{"calls-retrying"},
 		{"calls-pending", "inheritance-pending"},
+		{"legacy-unfenced-delta"},
 	}
 	if len(predicates) != len(onlyRejects) {
 		t.Fatalf("ReachabilityRunGateSQL has %d predicates, mutation table covers %d", len(predicates), len(onlyRejects))

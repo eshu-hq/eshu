@@ -4,10 +4,19 @@
 package reachabilitystore
 
 import (
+	"bytes"
+	"context"
+	"database/sql"
+	"fmt"
+	"log/slog"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/eshu-hq/eshu/go/internal/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/reducer/codeintel"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 func TestNormalizeRepoRelativePath(t *testing.T) {
@@ -178,10 +187,15 @@ func TestFoldDeltaReachabilityChainAndReconcileTargets(t *testing.T) {
 	}
 
 	folded := foldDeltaReachabilityChain(baseEdges, steps)
-	liveTargets := map[string]struct{}{
-		"e:a:new_helper":    {},
-		"e:other_repo:util": {},
-		"e:inh:live_parent": {},
+	liveEntities := map[string]struct{}{
+		"e:a:main":              {},
+		"e:a:new_helper":        {},
+		"e:c:caller":            {},
+		"e:c:caller_name":       {},
+		"e:c:caller_cross_repo": {},
+		"e:other_repo:util":     {},
+		"e:inh:child_live":      {},
+		"e:inh:live_parent":     {},
 	}
 	modifiedEntities := []deltaLiveEntity{
 		{
@@ -211,7 +225,7 @@ func TestFoldDeltaReachabilityChainAndReconcileTargets(t *testing.T) {
 		},
 	}
 
-	got := reconcileAndFinalizeDeltaEdges(folded.edges, liveTargets, folded.netDeleted, folded.allModified, modifiedEntities)
+	got := reconcileAndFinalizeDeltaEdges("repo-app", folded.edges, liveEntities, folded.netDeleted, folded.allModified, modifiedEntities)
 	want := []codeintel.CodeReachabilityEdge{
 		{
 			SourceEntityID:   "e:a:main",
@@ -277,8 +291,9 @@ func TestFoldDeltaReachabilityChainDeleteThenReadd(t *testing.T) {
 		t.Fatalf("src/b.go should be in allModified after re-add")
 	}
 	got := reconcileAndFinalizeDeltaEdges(
+		"repo-app",
 		folded.edges,
-		map[string]struct{}{},
+		setOf("e:c:caller"),
 		folded.netDeleted,
 		folded.allModified,
 		[]deltaLiveEntity{{
@@ -341,7 +356,7 @@ func TestDeltaDeduplicationPrefersStrongerResolutionMethod(t *testing.T) {
 			resolutionMethod: "scip",
 		},
 	}
-	got := reconcileAndFinalizeDeltaEdges(edges, setOf("e:b"), nil, nil, nil)
+	got := reconcileAndFinalizeDeltaEdges("repo-app", edges, setOf("e:a", "e:b"), nil, nil, nil)
 	want := []codeintel.CodeReachabilityEdge{{
 		SourceEntityID:   "e:a",
 		TargetEntityID:   "e:b",
@@ -361,5 +376,304 @@ func TestDeltaRetentionHashIDFormat(t *testing.T) {
 	}
 	if got == deltaRetentionHashID("generation", "scope-1") {
 		t.Fatalf("distinct kinds produced identical hash %q", got)
+	}
+}
+
+// TestReconcileDoesNotRebindCrossRepoCalleeToSameRepoFile proves R-F7:
+// a missing cross-repo callee at pkg/process.go must NOT be rebound onto a
+// same-repo entity at pkg/process.go even when the local file was modified in
+// the delta chain and exports a matching symbol/name.
+func TestReconcileDoesNotRebindCrossRepoCalleeToSameRepoFile(t *testing.T) {
+	t.Parallel()
+
+	edges := []deltaReachabilityEdge{
+		{
+			sourceEntityID:   "e:app:caller_cross_repo_id",
+			targetEntityID:   "e:other:missing_process_1",
+			relationshipType: "CALLS",
+			resolutionMethod: "scip",
+			sourceFile:       "cmd/main.go",
+			calleeFile:       "pkg/process.go",
+			calleeSymbol:     "scip-go gomod app/pkg/Process().",
+			calleeEntityType: "Function",
+			fullName:         "pkg.Process",
+			calleeRepoID:     "repo-other",
+		},
+		{
+			sourceEntityID:   "e:app:caller_cross_method",
+			targetEntityID:   "e:other:missing_process_2",
+			relationshipType: "CALLS",
+			resolutionMethod: string(codeprovenance.MethodCrossRepoExportPackage),
+			sourceFile:       "cmd/main.go",
+			calleeFile:       "pkg/process.go",
+			calleeEntityType: "Function",
+			fullName:         "pkg.Process",
+		},
+		{
+			sourceEntityID:   "e:app:caller_cross_abs_path",
+			targetEntityID:   "e:other:missing_process_3",
+			relationshipType: "CALLS",
+			resolutionMethod: "import_exact",
+			sourceFile:       "cmd/main.go",
+			calleeFile:       "/workspace/repos/other/pkg/process.go",
+			calleeEntityType: "Function",
+			fullName:         "pkg.Process",
+		},
+		{
+			sourceEntityID:   "e:app:caller_absent_file",
+			targetEntityID:   "e:other:missing_process_4",
+			relationshipType: "CALLS",
+			resolutionMethod: "import_exact",
+			sourceFile:       "cmd/main.go",
+			calleeFile:       "",
+			calleeEntityType: "Function",
+			fullName:         "pkg.Process",
+		},
+		{
+			sourceEntityID:   "e:app:caller_local",
+			targetEntityID:   "e:app:old_local_process",
+			relationshipType: "CALLS",
+			resolutionMethod: "import_exact",
+			sourceFile:       "cmd/main.go",
+			calleeFile:       "pkg/process.go",
+			calleeEntityType: "Function",
+			fullName:         "pkg.Process",
+			calleeRepoID:     "repo-app",
+		},
+	}
+	liveEntities := setOf(
+		"e:app:caller_cross_repo_id",
+		"e:app:caller_cross_method",
+		"e:app:caller_cross_abs_path",
+		"e:app:caller_absent_file",
+		"e:app:caller_local",
+	)
+	modifiedEntities := []deltaLiveEntity{{
+		entityID:     "e:app:new_local_process",
+		relativePath: "pkg/process.go",
+		entityName:   "Process",
+		entityType:   "Function",
+		scipSymbol:   "scip-go gomod app/pkg/Process().",
+	}}
+
+	got := reconcileAndFinalizeDeltaEdges("repo-app", edges, liveEntities, nil, setOf("pkg/process.go"), modifiedEntities)
+	want := []codeintel.CodeReachabilityEdge{{
+		SourceEntityID:   "e:app:caller_local",
+		TargetEntityID:   "e:app:new_local_process",
+		RelationshipType: "CALLS",
+		ResolutionMethod: "import_exact",
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("reconcileAndFinalizeDeltaEdges() =\n%+v\nwant:\n%+v", got, want)
+	}
+}
+
+// TestReconcileDropsDeletedSourceWithoutFilePath proves M-10: an edge whose
+// caller entity was deleted from content_entities must be dropped even when
+// caller_file/source_file was missing from the intent payload.
+func TestReconcileDropsDeletedSourceWithoutFilePath(t *testing.T) {
+	t.Parallel()
+
+	edges := []deltaReachabilityEdge{
+		{
+			sourceEntityID:   "e:deleted_caller",
+			targetEntityID:   "e:live_target",
+			relationshipType: "CALLS",
+			resolutionMethod: "scip",
+			sourceFile:       "", // missing caller_file -> fold couldn't retract by path
+		},
+		{
+			sourceEntityID:   "e:live_caller",
+			targetEntityID:   "e:live_target",
+			relationshipType: "CALLS",
+			resolutionMethod: "scip",
+			sourceFile:       "",
+		},
+	}
+	ids := collectUniqueEndpointEntityIDs(edges)
+	wantIDs := []string{"e:deleted_caller", "e:live_target", "e:live_caller"}
+	if !reflect.DeepEqual(ids, wantIDs) {
+		t.Fatalf("collectUniqueEndpointEntityIDs() = %v, want %v", ids, wantIDs)
+	}
+
+	liveEntities := setOf("e:live_caller", "e:live_target")
+
+	got := reconcileAndFinalizeDeltaEdges("repo-app", edges, liveEntities, nil, nil, nil)
+	want := []codeintel.CodeReachabilityEdge{{
+		SourceEntityID:   "e:live_caller",
+		TargetEntityID:   "e:live_target",
+		RelationshipType: "CALLS",
+		ResolutionMethod: "scip",
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("reconcileAndFinalizeDeltaEdges() =\n%+v\nwant:\n%+v", got, want)
+	}
+}
+
+// TestLoadDeltaTargetGenerationSupersededFailsClosed proves M-10: when the
+// target delta generation is no longer active inside the snapshot read,
+// loadDeltaCodeReachabilityEdges fails closed with target_generation_superseded.
+func TestLoadDeltaTargetGenerationSupersededFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	stub := &supersededTargetStubDB{activatedAt: t0}
+	var logs bytes.Buffer
+	var outcomes []string
+	store := NewCodeReachabilityStore(stub)
+	store.Logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	store.DeltaLoadObserver = func(_ context.Context, outcome string) {
+		outcomes = append(outcomes, outcome)
+	}
+
+	edges, ok, err := store.loadDeltaCodeReachabilityEdges(context.Background(), "scope-1", "repo-1", "run-1", "gen-d1")
+	if err != nil {
+		t.Fatalf("loadDeltaCodeReachabilityEdges() error = %v", err)
+	}
+	if ok || len(edges) != 0 {
+		t.Fatalf("got (edges=%+v, ok=%v), want (nil, false)", edges, ok)
+	}
+	if len(outcomes) != 1 || outcomes[0] != DeltaLoadOutcomeBaseUnavailable {
+		t.Fatalf("outcomes = %v, want [%s]", outcomes, DeltaLoadOutcomeBaseUnavailable)
+	}
+	if !strings.Contains(logs.String(), "target_generation_superseded") {
+		t.Fatalf("expected target_generation_superseded in WARN log, got:\n%s", logs.String())
+	}
+}
+
+type supersededTargetStubDB struct {
+	activatedAt time.Time
+}
+
+func (s *supersededTargetStubDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, fmt.Errorf("unexpected ExecContext")
+}
+
+func (s *supersededTargetStubDB) QueryContext(_ context.Context, query string, _ ...any) (db.Rows, error) {
+	if strings.Contains(query, "still_active") {
+		return &deltaStubRows{rows: [][]any{{
+			"gen-d1", "superseded", true, "sha-b", "sha-a", "sha-a", true,
+			sql.NullTime{Time: s.activatedAt, Valid: true},
+			false,
+		}}}, nil
+	}
+	return nil, fmt.Errorf("unexpected query after superseded target: %s", query)
+}
+
+type paginationStubDB struct {
+	t              *testing.T
+	candidatePages [][][]any
+	pageCalls      int
+	cursorArgs     [][]any
+}
+
+func (p *paginationStubDB) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, fmt.Errorf("unexpected ExecContext")
+}
+
+func (p *paginationStubDB) QueryContext(_ context.Context, query string, args ...any) (db.Rows, error) {
+	switch {
+	case strings.Contains(query, "WITH ready AS MATERIALIZED"):
+		if len(args) > 2 {
+			p.cursorArgs = append(p.cursorArgs, append([]any(nil), args[2:]...))
+		}
+		idx := p.pageCalls
+		p.pageCalls++
+		if idx >= len(p.candidatePages) {
+			return &deltaStubRows{}, nil
+		}
+		return &deltaStubRows{rows: p.candidatePages[idx]}, nil
+	case strings.Contains(query, "FROM scope_generations"):
+		// Refused delta: target generation not found.
+		return &deltaStubRows{}, nil
+	case strings.Contains(query, "FROM shared_projection_intents"):
+		return &deltaStubRows{rows: [][]any{{"e:root", "e:leaf", "CALLS", "scip"}}}, nil
+	case strings.Contains(query, "FROM content_entities"):
+		return &deltaStubRows{rows: [][]any{{"e:root", []byte(`["go.main_function"]`), sql.NullString{}, sql.NullString{String: "main", Valid: true}}}}, nil
+	default:
+		return nil, fmt.Errorf("unexpected query: %s", query)
+	}
+}
+
+type deltaStubRows struct {
+	rows [][]any
+	idx  int
+}
+
+func (r *deltaStubRows) Next() bool {
+	if r.idx >= len(r.rows) {
+		return false
+	}
+	r.idx++
+	return true
+}
+
+func (r *deltaStubRows) Scan(dest ...any) error {
+	row := r.rows[r.idx-1]
+	if len(dest) != len(row) {
+		return fmt.Errorf("scan dest=%d row=%d", len(dest), len(row))
+	}
+	for i, v := range row {
+		switch d := dest[i].(type) {
+		case *string:
+			*d = v.(string)
+		case *bool:
+			*d = v.(bool)
+		case *time.Time:
+			*d = v.(time.Time)
+		case *[]byte:
+			*d = v.([]byte)
+		case *sql.NullString:
+			*d = v.(sql.NullString)
+		case *sql.NullTime:
+			*d = v.(sql.NullTime)
+		default:
+			return fmt.Errorf("unsupported dest %T", dest[i])
+		}
+	}
+	return nil
+}
+
+func (r *deltaStubRows) Err() error   { return nil }
+func (r *deltaStubRows) Close() error { return nil }
+
+// TestLoadPendingCodeReachabilityInputsPaginatesPastRefusedDeltas proves R-F1 +
+// M-6 + M-10 fallback logging: when page 1 is full of refused delta candidates,
+// the loader paginates forward via keyset continuation until it loads the newer
+// healthy repository, and logs the non-transactional snapshot fallback once.
+func TestLoadPendingCodeReachabilityInputsPaginatesPastRefusedDeltas(t *testing.T) {
+	t.Parallel()
+
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	stub := &paginationStubDB{
+		t: t,
+		candidatePages: [][][]any{
+			{
+				{"scope-bad-1", "repo-bad-1", "run-1", "gen-1", t0, true},
+				{"scope-bad-2", "repo-bad-2", "run-2", "gen-2", t0.Add(time.Second), true},
+			},
+			{
+				{"scope-bad-3", "repo-bad-3", "run-3", "gen-3", t0.Add(2 * time.Second), true},
+				{"scope-good", "repo-good", "run-good", "gen-good", t0.Add(3 * time.Second), false},
+			},
+		},
+	}
+
+	var logs bytes.Buffer
+	store := NewCodeReachabilityStore(stub)
+	store.Logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+	inputs, err := store.LoadPendingCodeReachabilityInputs(context.Background(), 2)
+	if err != nil {
+		t.Fatalf("LoadPendingCodeReachabilityInputs() error = %v", err)
+	}
+	if len(inputs) != 1 || inputs[0].RepositoryID != "repo-good" {
+		t.Fatalf("inputs = %+v, want [repo-good]", inputs)
+	}
+	if len(stub.cursorArgs) == 0 {
+		t.Fatalf("expected keyset continuation query with cursor args, got none")
+	}
+	if got := strings.Count(logs.String(), "REPEATABLE READ"); got != 1 {
+		t.Fatalf("expected non-transactional snapshot fallback warning once, got %d in:\n%s", got, logs.String())
 	}
 }

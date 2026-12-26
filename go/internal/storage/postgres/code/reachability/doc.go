@@ -18,24 +18,29 @@
 // upgrade-backfill predicate), without a watermark reset.
 //
 // LoadPendingCodeReachabilityInputs schedules active full and delta runs
-// whose reducer materialization work items succeeded and have zero pending
-// code_calls or inheritance_edges intents (ReachabilityRunGateSQL).
+// whose reducer materialization work items succeeded, have zero pending
+// code_calls or inheritance_edges intents, and are not permanently
+// unresolvable legacy unfenced non-incremental deltas (ReachabilityRunGateSQL),
+// paginating past refused delta candidates via bounded keyset continuation so
+// older base_unavailable repos cannot starve newer healthy repositories.
 // CompleteRunGateSQL keeps the stricter full-generation predicate
 // (NOT generation.is_delta) unchanged for eshu-api's single-generation legacy
 // incoming dead-code drift parity. For active delta candidates, the loader
-// opens one READ ONLY REPEATABLE READ snapshot to resolve the cycle-safe
-// lineage chain [F, D1, ..., Dk] (fenced commit-linked, legacy cumulative, or
-// unfenced incremental filesystem), verifies F against CompleteRunGateSQL and
-// probes generation_retention_events for every superseded link, folds per-link
-// intents after normalizing absolute and relative paths to canonical
-// repo-relative form, and reconciles target liveness and moved callees against
-// content_entities. Any missing, pruned, incomplete, cyclic, or over-depth
-// lineage fails closed without returning a projection input or stamping a
-// watermark, emits a structured WARN log, and notifies DeltaLoadObserver with
-// DeltaLoadOutcomeBaseUnavailable. Each run's newest completed_at is read with
-// one backward index-tip probe per traversed domain on
-// shared_projection_intents_acceptance_completed_idx (#12926), which relies on
-// migration 522's dependency statistics to stay priced above the
+// opens one READ ONLY REPEATABLE READ snapshot to re-verify the target
+// generation is still active, resolve the cycle-safe lineage chain
+// [F, D1, ..., Dk] (fenced commit-linked, legacy cumulative, or unfenced
+// incremental filesystem), verify F against CompleteRunGateSQL and probe
+// generation_retention_events for every superseded link, fold per-link intents
+// after normalizing absolute and relative paths to canonical repo-relative
+// form, and reconcile source and target liveness plus same-repo moved callees
+// against content_entities (never rebinding cross-repo callees onto same-repo
+// entities). Any missing, pruned, incomplete, superseded, cyclic, or
+// over-depth lineage fails closed without returning a projection input or
+// stamping a watermark, emits a structured WARN log, and notifies
+// DeltaLoadObserver with DeltaLoadOutcomeBaseUnavailable. Each run's newest
+// completed_at is read with one backward index-tip probe per traversed domain
+// on shared_projection_intents_acceptance_completed_idx (#12926), which relies
+// on migration 522's dependency statistics to stay priced above the
 // acceptance_lookup_idx heap walk.
 //
 // LatestCompletedIntentTime is the #10870 idle cursor in front of that

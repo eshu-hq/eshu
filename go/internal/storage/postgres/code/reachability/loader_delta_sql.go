@@ -21,17 +21,20 @@ const (
 )
 
 const deltaReachabilityTargetGenerationSQL = `
-SELECT generation_id,
-       status,
-       is_delta,
-       coalesce(nullif(btrim(source_commit_sha), ''), '') AS source_commit_sha,
-       coalesce(nullif(btrim(delta_baseline_commit_sha), ''), '') AS delta_baseline_commit_sha,
-       coalesce(nullif(btrim(delta_union_base_commit_sha), ''), '') AS delta_union_base_commit_sha,
-       coalesce(payload->>'delta_incremental', '') = 'true' AS delta_incremental,
-       activated_at
-FROM scope_generations
-WHERE scope_id = $1
-  AND generation_id = $2
+SELECT g.generation_id,
+       g.status,
+       g.is_delta,
+       coalesce(nullif(btrim(g.source_commit_sha), ''), '') AS source_commit_sha,
+       coalesce(nullif(btrim(g.delta_baseline_commit_sha), ''), '') AS delta_baseline_commit_sha,
+       coalesce(nullif(btrim(g.delta_union_base_commit_sha), ''), '') AS delta_union_base_commit_sha,
+       coalesce(g.payload->>'delta_incremental', '') = 'true' AS delta_incremental,
+       g.activated_at,
+       (g.status = 'active' AND s.active_generation_id = g.generation_id) AS still_active
+FROM scope_generations AS g
+JOIN ingestion_scopes AS s
+  ON s.scope_id = g.scope_id
+WHERE g.scope_id = $1
+  AND g.generation_id = $2
 `
 
 const deltaReachabilityLegacyFullBaseSQL = `
@@ -213,7 +216,8 @@ SELECT intent.generation_id,
        coalesce(nullif(intent.payload->>'callee_file', ''), '') AS callee_file,
        coalesce(nullif(intent.payload->>'callee_symbol', ''), '') AS callee_symbol,
        coalesce(nullif(intent.payload->>'callee_entity_type', ''), '') AS callee_entity_type,
-       coalesce(nullif(intent.payload->>'full_name', ''), '') AS full_name
+       coalesce(nullif(intent.payload->>'full_name', ''), '') AS full_name,
+       coalesce(nullif(btrim(intent.payload->>'callee_repo_id'), ''), nullif(btrim(intent.payload->>'target_repo_id'), ''), '') AS callee_repo_id
 FROM links
 JOIN shared_projection_intents AS intent
   ON intent.scope_id = $1
@@ -236,7 +240,8 @@ SELECT intent.generation_id,
        '' AS callee_file,
        '' AS callee_symbol,
        '' AS callee_entity_type,
-       '' AS full_name
+       '' AS full_name,
+       coalesce(nullif(btrim(intent.payload->>'parent_repo_id'), ''), nullif(btrim(intent.payload->>'target_repo_id'), ''), '') AS callee_repo_id
 FROM links
 JOIN shared_projection_intents AS intent
   ON intent.scope_id = $1

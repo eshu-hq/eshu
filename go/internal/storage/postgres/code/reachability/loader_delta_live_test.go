@@ -801,3 +801,158 @@ func TestDeltaReachabilityGitRevertAndLegacyCumulative(t *testing.T) {
 		}
 	})
 }
+
+// TestDeltaReachabilityHeadOfLineStarvationPaginatesPastRefusedDeltas proves
+// R-F1 + M-6 on live PostgreSQL 18: limit+2 older base_unavailable delta repos
+// (plus one pre-v2 legacy unfenced non-incremental delta excluded at the SQL
+// gate) must not starve a newer healthy repository; a single
+// LoadPendingCodeReachabilityInputs(ctx, limit) / runner.ProcessOnce call
+// paginates past the refused candidates, loads the healthy repo, and stamps its
+// watermark.
+func TestDeltaReachabilityHeadOfLineStarvationPaginatesPastRefusedDeltas(t *testing.T) {
+	ctx, db := openRouteLivenessLiveDB(t)
+	seeder := newDeltaLiveSeeder(t, ctx, db)
+
+	const limit = 3
+	baseTime := time.Date(1999, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	// Seed limit+2 older active delta repos whose base full generation is missing.
+	for i := 0; i < limit+2; i++ {
+		at := baseTime.Add(time.Duration(i) * time.Minute)
+		scopeID := fmt.Sprintf("scope-starve-bad-%d-%s", i, seeder.suffix)
+		repoID := fmt.Sprintf("repo-starve-bad-%d-%s", i, seeder.suffix)
+		genD := fmt.Sprintf("gen-starve-bad-%d-%s", i, seeder.suffix)
+		runD := fmt.Sprintf("run-starve-bad-%d-%s", i, seeder.suffix)
+		seeder.registerCleanup(scopeID, repoID)
+		seeder.insertScope(scopeID, genD, at)
+		seeder.insertGeneration(seedGenOpts{
+			genID: genD, scopeID: scopeID, status: "active", isDelta: true,
+			commitSHA: "sha-new", baselineSHA: "sha-missing", unionSHA: "sha-missing",
+			incremental: true, at: at,
+		})
+		seeder.insertAcceptanceAndWork(scopeID, repoID, runD, genD, at, nil)
+		seeder.insertRepoFact(scopeID, genD, repoID, "/repo", true, []string{"a.go"}, nil, at)
+		seeder.insertIntent("i-"+genD, "code_calls", scopeID, repoID, runD, genD, map[string]any{
+			"caller_entity_id": "e:a", "callee_entity_id": "e:b", "caller_file": "/repo/a.go",
+		}, &at, at)
+	}
+
+	// Seed a legacy unfenced non-incremental delta older than the healthy repo;
+	// ReachabilityRunGateSQL must exclude it so it neither starves nor logs.
+	legacyAt := baseTime.Add(time.Duration(limit+2) * time.Minute)
+	legacyScopeID := "scope-starve-legacy-" + seeder.suffix
+	legacyRepoID := "repo-starve-legacy-" + seeder.suffix
+	legacyGenID := "gen-starve-legacy-" + seeder.suffix
+	legacyRunID := "run-starve-legacy-" + seeder.suffix
+	seeder.registerCleanup(legacyScopeID, legacyRepoID)
+	seeder.insertScope(legacyScopeID, legacyGenID, legacyAt)
+	seeder.insertGeneration(seedGenOpts{
+		genID: legacyGenID, scopeID: legacyScopeID, status: "active", isDelta: true,
+		incremental: false, at: legacyAt,
+	})
+	seeder.insertAcceptanceAndWork(legacyScopeID, legacyRepoID, legacyRunID, legacyGenID, legacyAt, nil)
+	seeder.insertIntent("i-"+legacyGenID, "code_calls", legacyScopeID, legacyRepoID, legacyRunID, legacyGenID, map[string]any{
+		"caller_entity_id": "e:a", "callee_entity_id": "e:b",
+	}, &legacyAt, legacyAt)
+
+	// Seed 1 newer healthy full repository after all refused deltas.
+	healthyAt := baseTime.Add(time.Duration(limit+3) * time.Minute)
+	healthyScopeID := "scope-starve-healthy-" + seeder.suffix
+	healthyRepoID := "repo-starve-healthy-" + seeder.suffix
+	healthyGenID := "gen-starve-healthy-" + seeder.suffix
+	healthyRunID := "run-starve-healthy-" + seeder.suffix
+	seeder.registerCleanup(healthyScopeID, healthyRepoID)
+	seeder.insertScope(healthyScopeID, healthyGenID, healthyAt)
+	seeder.insertGeneration(seedGenOpts{
+		genID: healthyGenID, scopeID: healthyScopeID, status: "active", isDelta: false,
+		commitSHA: "sha-healthy", at: healthyAt,
+	})
+	seeder.insertAcceptanceAndWork(healthyScopeID, healthyRepoID, healthyRunID, healthyGenID, healthyAt, nil)
+
+	rootID := "e:" + seeder.suffix + ":healthy_root"
+	leafID := "e:" + seeder.suffix + ":healthy_leaf"
+	seeder.insertEntity(rootID, healthyRepoID, "main.go", "Function", "main", map[string]any{"dead_code_root_kinds": []string{"go.main_function"}}, healthyAt)
+	seeder.insertEntity(leafID, healthyRepoID, "leaf.go", "Function", "leaf", nil, healthyAt)
+	seeder.insertIntent("i-"+healthyGenID, "code_calls", healthyScopeID, healthyRepoID, healthyRunID, healthyGenID, map[string]any{
+		"caller_entity_id": rootID, "callee_entity_id": leafID,
+		"relationship_type": "CALLS", "resolution_method": "scip",
+	}, &healthyAt, healthyAt)
+
+	var logs bytes.Buffer
+	store := reachabilitystore.NewCodeReachabilityStore(postgres.SQLDB{DB: db})
+	store.Logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
+
+	inputs, err := store.LoadPendingCodeReachabilityInputs(ctx, limit)
+	if err != nil {
+		t.Fatalf("LoadPendingCodeReachabilityInputs(limit=%d) error = %v", limit, err)
+	}
+	var healthyInput *codeintel.CodeReachabilityProjectionInput
+	for i := range inputs {
+		if inputs[i].ScopeID == healthyScopeID {
+			healthyInput = &inputs[i]
+			break
+		}
+	}
+	if healthyInput == nil {
+		t.Fatalf("healthy repo %s was starved by %d older refused delta repos; got inputs = %+v", healthyScopeID, limit+2, inputs)
+	}
+	if strings.Contains(logs.String(), legacyScopeID) {
+		t.Fatalf("legacy unfenced non-incremental delta %s should be excluded by ReachabilityRunGateSQL without refusing/logging:\n%s", legacyScopeID, logs.String())
+	}
+
+	// Run one projection pass with BatchLimit=limit and confirm the healthy repo
+	// gets projected and watermarked in one cycle.
+	runner := &codeintel.CodeReachabilityProjectionRunner{
+		InputLoader: store,
+		RowWriter:   store,
+		Config:      codeintel.CodeReachabilityProjectionRunnerConfig{BatchLimit: limit},
+	}
+	if _, err := runner.ProcessOnce(ctx, healthyAt.Add(time.Minute)); err != nil {
+		t.Fatalf("ProcessOnce() error = %v", err)
+	}
+	assertWatermarkExists(t, ctx, db, healthyScopeID, healthyGenID, healthyRepoID, true)
+	assertWatermarkExists(t, ctx, db, legacyScopeID, legacyGenID, legacyRepoID, false)
+}
+
+// TestDeltaReachabilitySupersededGenerationMidPollFailsClosed proves M-10 on
+// live PostgreSQL 18: if a candidate delta generation is superseded after
+// candidate selection and before the delta snapshot begins, loading fails
+// closed without reading newer content_entities.
+func TestDeltaReachabilitySupersededGenerationMidPollFailsClosed(t *testing.T) {
+	ctx, db := openRouteLivenessLiveDB(t)
+	seeder := newDeltaLiveSeeder(t, ctx, db)
+
+	scopeID := "scope-superseded-midpoll-" + seeder.suffix
+	repoID := "repo-superseded-midpoll-" + seeder.suffix
+	seeder.registerCleanup(scopeID, repoID)
+
+	t0 := time.Date(2000, 1, 6, 1, 0, 0, 0, time.UTC)
+	t1 := t0.Add(time.Minute)
+	t2 := t0.Add(2 * time.Minute)
+	genF, runF := "gen-sm-f-"+seeder.suffix, "run-sm-f-"+seeder.suffix
+	genD1, runD1 := "gen-sm-d1-"+seeder.suffix, "run-sm-d1-"+seeder.suffix
+	genD2 := "gen-sm-d2-" + seeder.suffix
+
+	// Active generation has moved on to D2; D1 is now superseded.
+	seeder.insertScope(scopeID, genD2, t2)
+	seeder.insertGeneration(seedGenOpts{genID: genF, scopeID: scopeID, status: "superseded", isDelta: false, commitSHA: "sha-a", at: t0})
+	seeder.insertGeneration(seedGenOpts{genID: genD1, scopeID: scopeID, status: "superseded", isDelta: true, commitSHA: "sha-b", baselineSHA: "sha-a", unionSHA: "sha-a", incremental: true, at: t1})
+	seeder.insertGeneration(seedGenOpts{genID: genD2, scopeID: scopeID, status: "active", isDelta: true, commitSHA: "sha-c", baselineSHA: "sha-b", unionSHA: "sha-a", incremental: true, at: t2})
+	seeder.insertAcceptanceAndWork(scopeID, repoID, runF, genF, t0, nil)
+	seeder.insertAcceptanceAndWork(scopeID, repoID, runD1, genD1, t1, nil)
+
+	var logs bytes.Buffer
+	store := reachabilitystore.NewCodeReachabilityStore(postgres.SQLDB{DB: db})
+	store.Logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
+
+	edges, ok, err := reachabilitystore.LoadDeltaCodeReachabilityEdges(store, ctx, scopeID, repoID, runD1, genD1)
+	if err != nil {
+		t.Fatalf("LoadDeltaCodeReachabilityEdges() error = %v", err)
+	}
+	if ok || len(edges) != 0 {
+		t.Fatalf("superseded mid-poll delta returned (edges=%+v, ok=%v), want (nil, false)", edges, ok)
+	}
+	if !strings.Contains(logs.String(), "target_generation_superseded") {
+		t.Fatalf("expected target_generation_superseded WARN log, got:\n%s", logs.String())
+	}
+}

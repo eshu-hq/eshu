@@ -23,6 +23,7 @@ type deltaReachabilityEdge struct {
 	calleeSymbol     string
 	calleeEntityType string
 	fullName         string
+	calleeRepoID     string
 }
 
 type deltaFoldStep struct {
@@ -192,29 +193,53 @@ func foldDeltaReachabilityChain(
 	}
 }
 
-func collectUniqueTargetEntityIDs(edges []deltaReachabilityEdge) []string {
-	seen := make(map[string]struct{}, len(edges))
-	ids := make([]string, 0, len(edges))
+func collectUniqueEndpointEntityIDs(edges []deltaReachabilityEdge) []string {
+	seen := make(map[string]struct{}, len(edges)*2)
+	ids := make([]string, 0, len(edges)*2)
+	add := func(id string) {
+		if id == "" {
+			return
+		}
+		if _, ok := seen[id]; ok {
+			return
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
 	for _, edge := range edges {
-		if edge.targetEntityID == "" {
-			continue
-		}
-		if _, ok := seen[edge.targetEntityID]; ok {
-			continue
-		}
-		seen[edge.targetEntityID] = struct{}{}
-		ids = append(ids, edge.targetEntityID)
+		add(edge.sourceEntityID)
+		add(edge.targetEntityID)
 	}
 	return ids
 }
 
+func isCrossRepoCalleeEdge(edge deltaReachabilityEdge, repositoryID string) bool {
+	if edge.calleeRepoID != "" && repositoryID != "" && edge.calleeRepoID != repositoryID {
+		return true
+	}
+	if strings.HasPrefix(strings.ToLower(edge.resolutionMethod), "cross_repo") {
+		return true
+	}
+	if strings.HasPrefix(edge.calleeFile, "/") {
+		return true
+	}
+	return false
+}
+
 func needsCalleeReconciliation(
+	repositoryID string,
 	edges []deltaReachabilityEdge,
-	liveTargets map[string]struct{},
+	liveEntities map[string]struct{},
 	netDeleted map[string]struct{},
 ) bool {
 	for _, edge := range edges {
-		if _, live := liveTargets[edge.targetEntityID]; live {
+		if _, sourceLive := liveEntities[edge.sourceEntityID]; !sourceLive {
+			continue
+		}
+		if _, live := liveEntities[edge.targetEntityID]; live {
+			continue
+		}
+		if isCrossRepoCalleeEdge(edge, repositoryID) {
 			continue
 		}
 		if edge.calleeFile != "" {
@@ -236,13 +261,15 @@ func sortedSetKeys(set map[string]struct{}) []string {
 	return keys
 }
 
-// reconcileAndFinalizeDeltaEdges drops stale or deleted targets, unambiguously
-// rebinds moved callees in modified files, deduplicates by
+// reconcileAndFinalizeDeltaEdges drops edges with dead sources or stale/deleted
+// targets, unambiguously rebinds moved same-repo callees in modified files
+// (never rebinding cross-repo callees onto same-repo entities), deduplicates by
 // (source_entity_id, target_entity_id, relationship_type), and sorts
 // deterministically.
 func reconcileAndFinalizeDeltaEdges(
+	repositoryID string,
 	edges []deltaReachabilityEdge,
-	liveTargets map[string]struct{},
+	liveEntities map[string]struct{},
 	netDeleted map[string]struct{},
 	allModified map[string]struct{},
 	modifiedEntities []deltaLiveEntity,
@@ -266,14 +293,17 @@ func reconcileAndFinalizeDeltaEdges(
 	bestByKey := make(map[edgeKey]codeintel.CodeReachabilityEdge, len(edges))
 
 	for _, edge := range edges {
+		if _, sourceLive := liveEntities[edge.sourceEntityID]; !sourceLive {
+			continue
+		}
 		targetID := edge.targetEntityID
-		if _, live := liveTargets[targetID]; !live {
+		if _, live := liveEntities[targetID]; !live {
 			if edge.calleeFile != "" {
 				if _, deleted := netDeleted[edge.calleeFile]; deleted {
 					continue
 				}
 			}
-			rebound, ok := rebindMissingCalleeTarget(edge, allModified, bySCIP, byFile)
+			rebound, ok := rebindMissingCalleeTarget(repositoryID, edge, allModified, bySCIP, byFile)
 			if !ok {
 				continue
 			}
@@ -313,11 +343,15 @@ func reconcileAndFinalizeDeltaEdges(
 }
 
 func rebindMissingCalleeTarget(
+	repositoryID string,
 	edge deltaReachabilityEdge,
 	allModified map[string]struct{},
 	bySCIP map[string][]deltaLiveEntity,
 	byFile map[string][]deltaLiveEntity,
 ) (string, bool) {
+	if isCrossRepoCalleeEdge(edge, repositoryID) {
+		return "", false
+	}
 	if edge.calleeSymbol != "" {
 		matches := bySCIP[edge.calleeSymbol]
 		if len(matches) == 1 {

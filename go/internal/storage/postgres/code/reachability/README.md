@@ -51,9 +51,11 @@ across package boundaries.
   checks). It stays byte-for-byte unchanged for `eshu-api`'s single-generation
   legacy incoming read (`deadCodeIncomingBoundQuery`) and is also reused to
   verify the base full generation `F` of a delta lineage chain.
-- `ReachabilityRunGateSQL` is the loader's four-predicate completeness gate
-  (identical to `CompleteRunGateSQL` without `NOT generation.is_delta`) so
-  active delta generations are scheduled and folded in `loader_delta.go`.
+- `ReachabilityRunGateSQL` is the loader's five-predicate completeness gate
+  (the four completeness checks of `CompleteRunGateSQL` without
+  `NOT generation.is_delta`, plus an exclusion for permanently unresolvable
+  legacy unfenced non-incremental deltas) so active delta generations are
+  scheduled and folded in `loader_delta.go`.
 - `LatestCompletedIntentTime` is the #10870 idle cursor: the newest
   `completed_at` across the traversed domains, served by two backward
   LIMIT-1 index-only scans on the existing
@@ -87,18 +89,24 @@ observability for the projection cycle; see `go/internal/reducer/codeintel/READM
 ## Loader contract
 
 `LoadPendingCodeReachabilityInputs` schedules active full and delta runs
-whose reducer work items succeeded and have zero pending `code_calls` or
-`inheritance_edges` intents (`ReachabilityRunGateSQL`). Among those, it picks
-runs whose watermark is missing, older than the run's newest completed intent,
-or stamped under an older verdict-schema epoch, ordered `completed_at ASC,
-repository_id ASC`.
+whose reducer work items succeeded, have zero pending `code_calls` or
+`inheritance_edges` intents, and are not legacy unfenced non-incremental deltas
+(`ReachabilityRunGateSQL`). Among those, it picks runs whose watermark is
+missing, older than the run's newest completed intent, or stamped under an
+older verdict-schema epoch, ordered `completed_at ASC, repository_id ASC`, and
+paginates forward via bounded keyset continuation when a page contains refused
+delta candidates so older `base_unavailable` repos cannot starve newer healthy
+repositories.
 
 For non-delta candidates, edge loading reads the single generation's completed
 `code_calls` and `inheritance_edges` intents directly. For active delta
 candidates (`loader_delta.go`, `loader_delta_fold.go`), edge loading runs inside
-one `READ ONLY REPEATABLE READ` transaction:
+one `READ ONLY REPEATABLE READ` transaction (logging a one-time structured WARN
+if the database handle does not support snapshot transactions):
 
-1. Resolves the ordered lineage chain `[F, D1, ..., Dk]` (bounded at 33 links):
+1. Re-verifies inside the snapshot that `generationID` is still `status = 'active'`
+   and `ingestion_scopes.active_generation_id = generationID`, then resolves
+   the ordered lineage chain `[F, D1, ..., Dk]` (bounded at 33 links):
    fenced incremental git chains walk backward via `delta_baseline_commit_sha ->
    source_commit_sha` strictly backward in `(activated_at, generation_id)` with
    a `visited` cycle guard; legacy cumulative deltas (`delta_incremental != 'true'`)
@@ -109,17 +117,20 @@ one `READ ONLY REPEATABLE READ` transaction:
 2. Verifies `F` has an accepted run passing `CompleteRunGateSQL` (and every
    intermediate `Di` passes `ReachabilityRunGateSQL`), and probes
    `generation_retention_events` for every superseded link in `[F, D1, ..., D(k-1)]`.
-   Any missing, pruned, incomplete, cyclic, or over-depth lineage fails closed
-   with no projection input returned and no watermark stamped.
+   Any missing, pruned, incomplete, superseded, cyclic, or over-depth lineage
+   fails closed with no projection input returned and no watermark stamped.
 3. Loads repository facts (`domain_family = 'code'`) for `repo_path` and
    `delta_*_relative_paths`, loads completed non-refresh intents across the
    chain, normalizes absolute and relative paths to canonical repo-relative
    form, folds `[F, D1, ..., Dk]` by retracting prior edges whose source file
-   was changed or deleted at `Di`, validates surviving targets against
-   `content_entities` in one PK lookup, unambiguously rebinds moved callees in
-   modified files (by `scip_symbol` or unique `(relative_path, entity_name, entity_type)`),
-   drops deleted/stale/ambiguous targets, deduplicates, and sorts
-   deterministically by `(source_entity_id, target_entity_id, relationship_type)`.
+   was changed or deleted at `Di`, validates surviving source and target
+   liveness against `content_entities` in one PK lookup (dropping edges with
+   deleted sources even when `caller_file` is absent), unambiguously rebinds
+   moved same-repo callees in modified files (by `scip_symbol` or unique
+   `(relative_path, entity_name, entity_type)`, never rebinding cross-repo
+   callees onto same-repo entities), drops deleted/stale/ambiguous targets,
+   deduplicates, and sorts deterministically by `(source_entity_id,
+   target_entity_id, relationship_type)`.
 
 The candidate statement (`loader_candidates_sql.go`) gates acceptance rows
 first in a `ready` CTE, then reads one `LATERAL max(completed_at)` per run

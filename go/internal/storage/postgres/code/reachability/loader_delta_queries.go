@@ -26,6 +26,7 @@ type deltaGenerationMeta struct {
 	deltaUnionBaseCommitSHA string
 	deltaIncremental        bool
 	activatedAt             sql.NullTime
+	stillActive             bool
 }
 
 type deltaChainLink struct {
@@ -60,6 +61,7 @@ func loadDeltaTargetGeneration(
 			&meta.deltaUnionBaseCommitSHA,
 			&meta.deltaIncremental,
 			&meta.activatedAt,
+			&meta.stillActive,
 		); err != nil {
 			return deltaGenerationMeta{}, false, fmt.Errorf("scan delta target generation: %w", err)
 		}
@@ -252,6 +254,7 @@ func loadDeltaChainEdges(
 			&edge.calleeSymbol,
 			&edge.calleeEntityType,
 			&edge.fullName,
+			&edge.calleeRepoID,
 		); err != nil {
 			return nil, fmt.Errorf("scan delta chain edge: %w", err)
 		}
@@ -260,12 +263,13 @@ func loadDeltaChainEdges(
 		edge.calleeSymbol = strings.TrimSpace(edge.calleeSymbol)
 		edge.calleeEntityType = strings.TrimSpace(edge.calleeEntityType)
 		edge.fullName = strings.TrimSpace(edge.fullName)
+		edge.calleeRepoID = strings.TrimSpace(edge.calleeRepoID)
 		byGen[genID] = append(byGen[genID], edge)
 	}
 	return byGen, rows.Err()
 }
 
-func loadLiveTargetEntityIDs(
+func loadLiveEntityIDs(
 	ctx context.Context,
 	queryer db.Queryer,
 	entityIDs []string,
@@ -276,13 +280,13 @@ func loadLiveTargetEntityIDs(
 	}
 	rows, err := queryer.QueryContext(ctx, deltaReachabilityLiveEntityIDsSQL, entityIDs)
 	if err != nil {
-		return nil, fmt.Errorf("query live reachability target entities: %w", err)
+		return nil, fmt.Errorf("query live reachability entities: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var entityID string
 		if err := rows.Scan(&entityID); err != nil {
-			return nil, fmt.Errorf("scan live reachability target entity: %w", err)
+			return nil, fmt.Errorf("scan live reachability entity: %w", err)
 		}
 		live[entityID] = struct{}{}
 	}

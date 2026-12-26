@@ -61,6 +61,14 @@ func (s *CodeReachabilityStore) loadDeltaCodeReachabilityEdges(
 		}
 		defer func() { _ = tx.Rollback() }()
 		queryer = tx
+	} else if s.Logger != nil && s.snapshotFallbackLogged.CompareAndSwap(false, true) {
+		s.Logger.WarnContext(
+			ctx,
+			"code reachability delta load database does not support READ ONLY REPEATABLE READ snapshots; falling back to non-transactional reads",
+			log.ScopeID(scopeID),
+			log.RepositoryID(repositoryID),
+			log.GenerationID(generationID),
+		)
 	}
 
 	edges, ok, reason, err := loadDeltaCodeReachabilityEdgesInSnapshot(
@@ -220,14 +228,14 @@ func loadDeltaCodeReachabilityEdgesInSnapshot(
 		return []codeintel.CodeReachabilityEdge{}, true, "", nil
 	}
 
-	// Single PK lookup over all surviving target_entity_ids.
-	liveTargets, err := loadLiveTargetEntityIDs(ctx, queryer, collectUniqueTargetEntityIDs(folded.edges))
+	// Single PK lookup over all surviving source and target entity IDs.
+	liveEntities, err := loadLiveEntityIDs(ctx, queryer, collectUniqueEndpointEntityIDs(folded.edges))
 	if err != nil {
 		return nil, false, "", err
 	}
 
 	var modifiedEntities []deltaLiveEntity
-	if needsCalleeReconciliation(folded.edges, liveTargets, folded.netDeleted) && len(folded.allModified) > 0 {
+	if needsCalleeReconciliation(repositoryID, folded.edges, liveEntities, folded.netDeleted) && len(folded.allModified) > 0 {
 		modifiedPaths := sortedSetKeys(folded.allModified)
 		modifiedEntities, err = loadModifiedFileEntities(ctx, queryer, repositoryID, modifiedPaths, allRepoPaths)
 		if err != nil {
@@ -236,7 +244,7 @@ func loadDeltaCodeReachabilityEdgesInSnapshot(
 	}
 
 	finalEdges := reconcileAndFinalizeDeltaEdges(
-		folded.edges, liveTargets, folded.netDeleted, folded.allModified, modifiedEntities,
+		repositoryID, folded.edges, liveEntities, folded.netDeleted, folded.allModified, modifiedEntities,
 	)
 	return finalEdges, true, "", nil
 }
@@ -253,6 +261,9 @@ func resolveDeltaReachabilityChain(
 	}
 	if !found || !target.isDelta || !target.activatedAt.Valid {
 		return nil, false, "target_generation_not_activated_delta", nil
+	}
+	if !target.stillActive {
+		return nil, false, "target_generation_superseded", nil
 	}
 
 	baseline := target.deltaBaselineCommitSHA
