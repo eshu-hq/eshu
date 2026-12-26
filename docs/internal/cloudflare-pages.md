@@ -72,17 +72,18 @@ Use these settings when creating or checking the root site Pages project:
 | Framework preset | Vite React |
 | Build command | `npm run build` |
 | Build output directory | `site-dist` |
-| Node version | `22.12.0` (pinned via `.nvmrc`) |
+| Node version | `22.22.2` (pinned via `.nvmrc`) |
 | Custom domain | `geteshu.com` |
 
 #### Node version
 
-The build requires Node `>=20.19` or `>=22.12` because Vite 7 declares that
-engine range. The repo pins `22.12.0` in `.nvmrc`, which Cloudflare Pages reads
-to select the build Node version. Without this pin, a Pages project still on an
-older default build image (e.g. Node 18.17.1) would run `npm run build` under an
-unsupported Node and fail. If a project sets `NODE_VERSION` explicitly in the
-Pages dashboard, keep it `>= 22.12`.
+The toolchain requires Node `>=22.22.2` (or `>=24.15.0` / `>=26`) because
+`jsdom@31` declares `^22.22.2 || ^24.15.0 || >=26.0.0` (above Vite 8's
+`>=20.19` / `>=22.12` floor). The repo pins `22.22.2` in `.nvmrc`, which
+Cloudflare Pages reads to select the build Node version. Without this pin, a
+Pages project still on an older default build image (e.g. Node 18.17.1) would
+run `npm run build` under an unsupported Node and fail. If a project sets `NODE_VERSION`
+explicitly in the Pages dashboard, keep it `>= 22.22.2`.
 
 The Pages output directory is also declared in `wrangler.jsonc`:
 
