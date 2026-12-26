@@ -188,3 +188,90 @@ func TestIncidentRoutingEvidenceFixtureFailsClosedOnDigestMismatch(t *testing.T)
 		t.Fatalf("restored declared = %+v, want %+v", restored, declared)
 	}
 }
+
+// TestLoadRecordedParserFileFixtureFailClosedBranches plants each fail-closed
+// violation loadRecordedParserFileFixture and incidentRoutingEvidenceDeclaredFromTerraformFixture
+// enforce (missing file, corrupt JSON, unsupported schema_version, empty
+// source_sha256, empty payload, and non-object pagerduty_declarations).
+func TestLoadRecordedParserFileFixtureFailClosedBranches(t *testing.T) {
+	t.Parallel()
+
+	srcDir := filepath.Dir(incidentRoutingEvidenceExpectedEdgesPath(repoRootDir(t)))
+	tfBytes, err := os.ReadFile(filepath.Join(srcDir, incidentRoutingEvidenceTerraformFixtureName)) // #nosec G304 -- repo fixture.
+	if err != nil {
+		t.Fatalf("read pagerduty.tf: %v", err)
+	}
+	expectedBytes, err := os.ReadFile(incidentRoutingEvidenceExpectedEdgesPath(repoRootDir(t))) // #nosec G304 -- repo fixture.
+	if err != nil {
+		t.Fatalf("read expected edges: %v", err)
+	}
+	const validSHA = "671acea9b73a893b5a6c5bb498accc2be108b8e74dbee6c510a1485496ed2591"
+
+	cases := []struct {
+		name         string
+		recordedBody *string
+		wantSubstr   string
+		wantHint     bool
+	}{
+		{
+			name:       "missing_recorded_json",
+			wantSubstr: "read recorded parser fixture",
+			wantHint:   true,
+		},
+		{
+			name:         "corrupt_json",
+			recordedBody: strPtr("{not-valid-json"),
+			wantSubstr:   "decode recorded parser fixture",
+		},
+		{
+			name:         "unsupported_schema_version",
+			recordedBody: strPtr(`{"schema_version":"2","source_sha256":"` + validSHA + `","payload":{"pagerduty_declarations":[{"name":"svc"}]}}`),
+			wantSubstr:   "unsupported schema_version",
+		},
+		{
+			name:         "empty_source_sha256",
+			recordedBody: strPtr(`{"schema_version":"1","source_sha256":"","payload":{"pagerduty_declarations":[{"name":"svc"}]}}`),
+			wantSubstr:   "missing source_sha256",
+		},
+		{
+			name:         "empty_payload",
+			recordedBody: strPtr(`{"schema_version":"1","source_sha256":"` + validSHA + `","payload":{}}`),
+			wantSubstr:   "empty payload",
+		},
+		{
+			name:         "non_object_declarations",
+			recordedBody: strPtr(`{"schema_version":"1","source_sha256":"` + validSHA + `","payload":{"pagerduty_declarations":["not-a-map"]}}`),
+			wantSubstr:   "malformed pagerduty_declarations",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, filepath.Base(incidentRoutingEvidenceExpectedEdgesRelPath)), expectedBytes, 0o600); err != nil {
+				t.Fatalf("write expected edges: %v", err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, incidentRoutingEvidenceTerraformFixtureName), tfBytes, 0o600); err != nil {
+				t.Fatalf("write pagerduty.tf: %v", err)
+			}
+			if tc.recordedBody != nil {
+				if err := os.WriteFile(filepath.Join(dir, "pagerduty.recorded.json"), []byte(*tc.recordedBody), 0o600); err != nil {
+					t.Fatalf("write pagerduty.recorded.json: %v", err)
+				}
+			}
+			_, problem := incidentRoutingEvidenceDeclaredFromTerraformFixture(filepath.Join(dir, filepath.Base(incidentRoutingEvidenceExpectedEdgesRelPath)))
+			if problem == "" {
+				t.Fatalf("case %s passed, want fail-closed error containing %q", tc.name, tc.wantSubstr)
+			}
+			if !strings.Contains(problem, tc.wantSubstr) {
+				t.Fatalf("case %s problem = %q, want substring %q", tc.name, problem, tc.wantSubstr)
+			}
+			if tc.wantHint && !strings.Contains(problem, "eshu-collector-git-satellite record -file") {
+				t.Fatalf("case %s problem = %q, want regeneration hint", tc.name, problem)
+			}
+		})
+	}
+}
+
+func strPtr(s string) *string { return &s }
