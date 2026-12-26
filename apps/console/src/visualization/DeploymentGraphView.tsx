@@ -274,8 +274,7 @@ export function DeploymentGraphView({
               onClick={() => setSelectedItem({ kind: "node", node })}
               type="button"
             >
-              <span>{node.label}</span>
-              <span className="node-kind">{node.kind}</span>
+              <span>{node.label}</span> <span className="node-kind">{node.kind}</span>
             </button>
           ))}
         </div>
@@ -289,8 +288,7 @@ export function DeploymentGraphView({
                 onClick={() => setSelectedItem({ kind: "link", link })}
                 type="button"
               >
-                <span>{link.label}</span>
-                <span>{`${link.source} -> ${link.target}`}</span>
+                <span>{link.label}</span> <span>{`${link.source} -> ${link.target}`}</span>
               </button>
             ))}
           </div>

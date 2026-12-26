@@ -16,7 +16,7 @@ type PackageJson = {
 };
 
 function readRootPackageJson(): PackageJson {
-  const packageJsonPath = resolve(process.cwd(), "package.json");
+  const packageJsonPath = resolve(__dirname, "../../../package.json");
   const parsed: unknown = JSON.parse(readFileSync(packageJsonPath, "utf8"));
   if (typeof parsed !== "object" || parsed === null) {
     throw new Error("root package.json must contain an object");

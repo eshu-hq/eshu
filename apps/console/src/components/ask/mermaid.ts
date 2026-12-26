@@ -18,7 +18,6 @@ export async function renderMermaid(id: string, source: string): Promise<string>
       theme: "dark",
       securityLevel: "strict",
       layout: "dagre",
-      look: "classic",
       fontFamily: "JetBrains Mono, ui-monospace, monospace",
       themeVariables: {
         primaryColor: "#141d27",

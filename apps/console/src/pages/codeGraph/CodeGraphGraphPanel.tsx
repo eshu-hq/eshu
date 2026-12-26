@@ -371,7 +371,7 @@ export function CodeGraphGraphPanel({
                     onClick={() => selection.selectEntity(hub.entityId)}
                     type="button"
                   >
-                    <span className="mono">{hub.name}</span>
+                    <span className="mono">{hub.name}</span>{" "}
                     <span className="t-mut">
                       {hub.totalDegree} {hub.totalDegree === 1 ? "call" : "calls"} (
                       {hub.incomingCalls} in · {hub.outgoingCalls} out)
@@ -418,7 +418,7 @@ export function CodeGraphGraphPanel({
                   key={finding.id}
                   onClick={() => selectCandidate(finding.id)}
                 >
-                  <span className="mono">{symbolFromFinding(finding)}</span>
+                  <span className="mono">{symbolFromFinding(finding)}</span>{" "}
                   <span className="t-mut">{finding.classification ?? "candidate"}</span>
                 </button>
               ))}

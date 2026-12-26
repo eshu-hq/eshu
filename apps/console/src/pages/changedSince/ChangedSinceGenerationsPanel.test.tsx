@@ -89,10 +89,15 @@ describe("ChangedSinceGenerationsPanel", () => {
       expect(table).toHaveClass("changed-since-gen-table");
       expect(table).not.toHaveClass("wide");
 
+      expect(css).toMatch(/\.changed-since-gen-id\s*\{[^}]*max-width:\s*18ch;/s);
+
       const genId = screen.getByText(LONG_GEN_ID);
+      expect(genId).toHaveClass("changed-since-gen-id");
       expect(genId).toHaveAttribute("title", LONG_GEN_ID);
       const genIdStyle = getComputedStyle(genId);
-      expect(genIdStyle.maxWidth).toBe("18ch");
+      // jsdom 25 returns the authored "18ch" value; jsdom 31 resolves 18ch at
+      // its default 8px character width to "144px" per CSSOM.
+      expect(genIdStyle.maxWidth).toMatch(/^(?:18ch|144px)$/);
       expect(genIdStyle.overflow).toBe("hidden");
       expect(genIdStyle.whiteSpace).toBe("nowrap");
       expect(genIdStyle.textOverflow).toBe("ellipsis");

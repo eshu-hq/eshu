@@ -116,8 +116,7 @@ export function CicdBucketList({
             onClick={() => onSelectBucket(dimension, bucket.value)}
             type="button"
           >
-            <strong>{formatLabel(bucket.value)}</strong>
-            <span>{fmt(bucket.count)} rows</span>
+            <strong>{formatLabel(bucket.value)}</strong> <span>{fmt(bucket.count)} rows</span>
           </button>
         );
       })}

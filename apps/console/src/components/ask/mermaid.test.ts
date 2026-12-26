@@ -30,7 +30,6 @@ describe("renderMermaid", () => {
       securityLevel: "strict",
       fontFamily: "JetBrains Mono, ui-monospace, monospace",
       layout: "dagre",
-      look: "classic",
       themeVariables: {
         primaryColor: "#141d27",
         primaryBorderColor: "#2dd4bf",

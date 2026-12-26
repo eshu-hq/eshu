@@ -1,10 +1,12 @@
+import mermaid from "mermaid";
 import { describe, expect, it } from "vitest";
 
 import { renderMermaid } from "./mermaid";
 
 describe("renderMermaid (unmocked Mermaid runtime)", () => {
-  it("renders a flowchart to valid SVG with node labels", async () => {
-    const svg = await renderMermaid("mermaid-live-1", "flowchart LR\nA[Checkout] --> B[Payments]");
+  it("renders a flowchart to valid SVG with node labels and zero Mermaid 13 config warnings", async () => {
+    const source = "flowchart LR\nA[Checkout] --> B[Payments]";
+    const svg = await renderMermaid("mermaid-live-1", source);
 
     const container = document.createElement("div");
     container.innerHTML = svg;
@@ -13,6 +15,9 @@ describe("renderMermaid (unmocked Mermaid runtime)", () => {
     expect(svgEl?.getAttribute("id")).toBe("mermaid-live-1");
     expect(svgEl?.textContent).toContain("Checkout");
     expect(svgEl?.textContent).toContain("Payments");
+
+    const parsed = await mermaid.parse(source);
+    expect(parsed).toEqual(expect.objectContaining({ diagramType: "flowchart-v2", warnings: [] }));
   });
 
   it("sanitizes untrusted HTML, scripts, and javascript: click bindings under strict security", async () => {

@@ -46,7 +46,9 @@ describe("DashboardPage", () => {
     render(<DashboardPage model={demoModel} />);
 
     expect(screen.getByText("9 nodes · 8 edges")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "runtime 4" }));
+    const runtimeToggle = screen.getByRole("button", { name: "runtime 4" });
+    expect(runtimeToggle.textContent).toBe("runtime 4");
+    fireEvent.click(runtimeToggle);
 
     expect(screen.getByText("5 nodes · 4 edges")).toBeInTheDocument();
     expect(screen.queryByText("9 nodes · 8 edges")).not.toBeInTheDocument();

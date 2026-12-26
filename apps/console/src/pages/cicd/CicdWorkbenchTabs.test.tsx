@@ -155,7 +155,8 @@ describe("CI/CD Workbench tabs, paging, pivots, and demo reset", () => {
     fireEvent.change(screen.getByLabelText("Group inventory by"), {
       target: { value: "environment" },
     });
-    await screen.findByRole("button", { name: /prod 30 rows/i });
+    const prodBucket = await screen.findByRole("button", { name: /prod 30 rows/i });
+    expect(prodBucket.textContent).toBe("prod 30 rows");
     expect(calls.filter((c) => c.includes("/count")).length).toBe(countCallsBefore);
 
     const invNav = screen.getByRole("navigation", { name: "Inventory pages" });

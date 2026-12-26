@@ -243,8 +243,7 @@ export function DashboardPage({
                 style={{ "--lc": LAYER_COLOR[layer.layer] } as React.CSSProperties}
               >
                 <i style={{ background: LAYER_COLOR[layer.layer] }} />
-                <span>{layer.layer}</span>
-                <span className="lt-n">{fmt(layer.count)}</span>
+                <span>{layer.layer}</span> <span className="lt-n">{fmt(layer.count)}</span>
               </button>
             ))}
           </div>

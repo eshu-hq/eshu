@@ -120,6 +120,9 @@ describe("CodeGraph hub-function selection, interactive centering, and hints sco
     );
 
     const hubList = await screen.findByTestId("codegraph-hub-functions");
+    expect(
+      within(hubList).getByRole("button", { name: /handleRequest 14 calls/i }),
+    ).toBeInTheDocument();
     expect(hubList).toHaveTextContent("handleRequest");
     expect(hubList).toHaveTextContent("14 calls");
     await waitFor(() => {
