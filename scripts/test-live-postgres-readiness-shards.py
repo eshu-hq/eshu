@@ -70,8 +70,8 @@ class ShardContractTest(unittest.TestCase):
         uses = re.findall(r"(?m)^      uses: (\S+)\n", wrapper)
         self.assertEqual(
             uses,
-            ["actions/upload-artifact@v4"] * 3,
-            "every retry attempt must pin upload-artifact@v4",
+            ["actions/upload-artifact@v7"] * 3,
+            "every retry attempt must pin upload-artifact@v7",
         )
         self.assertEqual(
             len(re.findall(r"(?m)^        path: \$\{\{ inputs\.path \}\}\n", wrapper)),

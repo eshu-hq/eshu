@@ -35,7 +35,7 @@ test_ifa_fault_upload_condition_mutations() {
 	good_wrapped="${upload_name}"$'\n'"        if: \${{ (github.event_name != 'pull_request' || selected) && (${guard}) }}"
 	bad_or="${upload_name}"$'\n'"        if: \${{ selected || (${guard}) }}"
 	bad_missing="${upload_name}"$'\n'"        if: \${{ selected }}"
-	bad_other_step='      - name: Some other step'$'\n'"        if: \${{ ${guard} }}"$'\n'"${upload_name}"$'\n'"        uses: actions/upload-artifact@v4"
+	bad_other_step='      - name: Some other step'$'\n'"        if: \${{ ${guard} }}"$'\n'"${upload_name}"$'\n'"        uses: actions/upload-artifact@v7"
 	ifa_fault_upload_is_failure_only "${good_wrapped}" || fail "wrapped fault upload failure guard was rejected"
 	ifa_fault_upload_is_failure_only "${upload_name}"$'\n'"        if: ${guard}" \
 		|| fail "unwrapped fault upload failure guard was rejected"
@@ -59,7 +59,7 @@ test_ifa_fault_failure_artifact_contract() {
 		|| fail "could not read IFA_FAULT_SHARD_DEFAULT_N"
 	for needle in \
 		"run: bash scripts/verify-ifa-fault-injection.sh --keep --shard \"\${IFA_FAULT_SHARD}/${shard_n}\"" \
-		'uses: actions/upload-artifact@v4' \
+		'uses: actions/upload-artifact@v7' \
 		'name: ifa-fault-injection-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}-failure' \
 		'/tmp/ifa-fault-injection.*/graph-*.dump' \
 		'/tmp/ifa-fault-injection.*/graph-manifest.tsv' \

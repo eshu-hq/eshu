@@ -169,8 +169,8 @@ def check_repo(root: Path) -> list[str]:
     if not any("go_core: ${{ steps.go_core.outputs.go_core }}" in ln for ln in non_comment_lines(changes_block)):
         errors.append("test.yml changes job missing go_core output export")
     gc_active = "\n".join(non_comment_lines(gc_step))
-    if "uses: dorny/paths-filter@v3" not in gc_active:
-        errors.append("test.yml go_core step must use dorny/paths-filter@v3")
+    if "uses: dorny/paths-filter@v4" not in gc_active:
+        errors.append("test.yml go_core step must use dorny/paths-filter@v4")
     if not re.search(r"(?m)^          predicate-quantifier:\s*(?:some|'some'|\"some\")\s*$", gc_active):
         errors.append("test.yml go_core step must set predicate-quantifier: 'some'")
     if not re.search(r"(?m)^          filters:\s*\.github/leaf-go-core-filter\.yml\s*$", gc_active):
@@ -239,8 +239,8 @@ def run_self_tests(root: Path) -> None:
 
         # Seeded RED 3: mutating predicate-quantifier: 'some' -> 'every' on go_core must fail.
         mut_q = orig_wf.replace(
-            "id: go_core\n        uses: dorny/paths-filter@v3\n        with:\n          predicate-quantifier: 'some'",
-            "id: go_core\n        uses: dorny/paths-filter@v3\n        with:\n          predicate-quantifier: 'every'",
+            "id: go_core\n        uses: dorny/paths-filter@v4\n        with:\n          predicate-quantifier: 'some'",
+            "id: go_core\n        uses: dorny/paths-filter@v4\n        with:\n          predicate-quantifier: 'every'",
             1,
         )
         if mut_q == orig_wf:

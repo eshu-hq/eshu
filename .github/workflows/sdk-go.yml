@@ -91,7 +91,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # The recipe's seed covers the go/ app module only, not this module
       # (its own go.mod, own dependency graph) — and the seed does not
@@ -154,7 +154,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # The recipe's seed covers the go/ app module only, not this module;
       # the seed does not cover it, so the retry script stays the live
@@ -213,7 +213,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # The recipe's seed covers the go/ app module only, not this module;
       # the seed does not cover it, so the retry script stays the live

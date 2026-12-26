@@ -49,12 +49,12 @@ jobs:
           --health-retries 20
     steps:
       - name: Check out code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -100,14 +100,14 @@ jobs:
             --shard '${{ matrix.shard }}/8' --report calibration-shard-report.json
       - name: Upload calibration shard report
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: calibration-shard-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
           path: calibration-shard-report.json
           if-no-files-found: error
       - name: Upload failed-package event streams
         if: ${{ failure() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: calibration-debug-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
           path: .readiness-debug/
@@ -129,12 +129,12 @@ jobs:
           SHARD_RESULT: ${{ needs.calibration-shards.result }}
         run: test "$SHARD_RESULT" = success
       - name: Check out code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
       - name: Download calibration reports
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: calibration-shard-${{ github.run_id }}-${{ github.run_attempt }}-*
           path: calibration-shard-reports

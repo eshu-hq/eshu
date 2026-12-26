@@ -130,7 +130,7 @@ ids_scoped() { # <file> <id-prefix>: each attempt id occurs exactly once, bound 
 }
 w_three_attempts() {
 	[ "$(rg -v -- '^[[:space:]]*#' "$1/${WRAPPER_REL}" | canon_keys | rg -c -- '^\s*uses[[:space:]]*:\s*actions/upload-artifact')" -eq 3 ] &&
-		each_attempt "$1/${WRAPPER_REL}" '^    (- |  )uses[[:space:]]*:\s*actions/upload-artifact@v4\s*(#.*)?$'
+		each_attempt "$1/${WRAPPER_REL}" '^    (- |  )uses[[:space:]]*:\s*actions/upload-artifact@v7\s*(#.*)?$'
 }
 w_step_ids() {
 	ids_scoped "$1/${WRAPPER_REL}" 'upload-attempt'
@@ -301,7 +301,7 @@ coe_into() { # <file> <marker>: slip continue-on-error:true into the owning step
 	local top; top="$(awk -v s="$(marker_line "$1" "$2")" 'NR<=s && /^    - /{t=NR} END{print t+0}' "$1")"; sed -i "${top}a\\      continue-on-error: true" "$1"
 }
 mut_drop_verify() { drop_step_block "$1/${WRAPPER_REL}" 'Verify artifact upload (fail-closed)'; }
-mut_attempt_count() { sed -i '0,/uses: actions\/upload-artifact@v4/s//uses: actions\/upload-artifact@v3/' "$1/${WRAPPER_REL}"; }
+mut_attempt_count() { sed -i '0,/uses: actions\/upload-artifact@v7/s//uses: actions\/upload-artifact@v3/' "$1/${WRAPPER_REL}"; }
 mut_guard() { # delete attempt 1's live if: line; comment decoys never satisfy the seed.
 	local f="$1/${WRAPPER_REL}" start top ifln
 	start="$(marker_line "${f}" 'Upload artifact (attempt 1 of 3)')" || return 1
@@ -316,7 +316,7 @@ mut_default_comment() { # flip live default warn->error; keep a `default: warn` 
 }
 mut_default_quoted() { sed -i "s/^    default: warn\$/    default: 'warn'/" "$1/${WRAPPER_REL}"; }
 mut_default_trailing() { sed -i "s/^    default: warn\$/    default: warn  # still warn/" "$1/${WRAPPER_REL}"; }
-mut_raw_upload_c() { printf '\n    - name: Raw upload\n      uses: actions/upload-artifact@v4\n' >>"$1/${CONTRACTS_REL}"; }
+mut_raw_upload_c() { printf '\n    - name: Raw upload\n      uses: actions/upload-artifact@v7\n' >>"$1/${CONTRACTS_REL}"; }
 mut_unwire() { sed -i "/${mirror_run//\//\\/}/d" "$1/${CONTRACTS_REL}"; }
 mut_verify_coe_w() { coe_into "$1/${WRAPPER_REL}" 'Verify artifact upload (fail-closed)'; }
 mut_verify_coe_sp_w() { local f="$1/${WRAPPER_REL}" top; top="$(awk -v s="$(marker_line "${f}" 'Verify artifact upload (fail-closed)')" 'NR<=s && /^    - /{t=NR} END{print t+0}' "${f}")"; sed -i "${top}a\\      continue-on-error : true" "${f}"; }

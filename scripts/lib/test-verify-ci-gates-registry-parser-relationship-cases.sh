@@ -37,7 +37,7 @@ check_parser_relationship_trigger_parity() {
 		"${static_contract_workflow}"
 	rg --multiline --fixed-strings -- \
 		"      - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2" \
 		<(printf '%s\n' "${gate_job}") >/dev/null ||

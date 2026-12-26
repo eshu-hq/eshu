@@ -37,7 +37,7 @@ func checkReadinessCleanup(job readinessJob) string {
 func checkReadinessAggregate(job readinessJob) string {
 	downloaded, selected, verified, summarized := false, false, false, false
 	for _, step := range job.Steps {
-		if step.Uses == "actions/download-artifact@v4" {
+		if strings.HasPrefix(step.Uses, "actions/download-artifact@") {
 			if step.If != "" || step.ContinueOnError != "" {
 				return "artifact download must run unconditionally without waiving failure"
 			}
@@ -97,7 +97,7 @@ const (
 func checkBackendAggregate(job readinessJob) string {
 	downloaded, selected, verified := false, false, false
 	for _, step := range job.Steps {
-		if step.Uses == "actions/download-artifact@v4" {
+		if strings.HasPrefix(step.Uses, "actions/download-artifact@") {
 			if step.If != "" || step.ContinueOnError != "" {
 				return "artifact download must run unconditionally without waiving failure"
 			}

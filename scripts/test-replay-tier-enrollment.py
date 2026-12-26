@@ -256,9 +256,9 @@ class ReplayTierEnrollmentTest(unittest.TestCase):
             "quoted replay job override": workflow_source +
             '\n  "replay-tier": {if: false}\n',
             "checkout replaced": workflow_source.replace(
-                "uses: actions/checkout@v5", "run: true", 1),
+                "uses: actions/checkout@v7", "run: true", 1),
             "Go setup replaced": workflow_source.replace(
-                "uses: actions/setup-go@v6", "run: true", 1),
+                "uses: actions/setup-go@v7", "run: true", 1),
             # The pinned `if` is the plan-selected condition. Widening it to
             # a hardcoded true — or narrowing it to the old literal false —
             # without the paired registry and pin updates is rejected like

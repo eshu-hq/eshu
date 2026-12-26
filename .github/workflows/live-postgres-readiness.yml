@@ -58,7 +58,7 @@ jobs:
       # is HEAD itself (#12092). A dispatch of a branch needs full history to
       # find origin/main and the common ancestor.
       - name: Check out code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '2' }}
@@ -116,12 +116,12 @@ jobs:
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - name: Check out code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Produce readiness matrix
@@ -204,13 +204,13 @@ jobs:
         run: lscpu | head -20 || true; nproc
 
       - name: Check out code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
 
       - name: Restore Go build cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/eshu-ci/go-build
           key: ${{ runner.os }}-${{ runner.arch }}-gobuildreadiness-${{ hashFiles('go/go.sum') }}
@@ -218,7 +218,7 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-gobuild-
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           # setup-go would download a second copy of the build cache
@@ -389,12 +389,12 @@ jobs:
           test "$SHARD_RESULT" = success
 
       - name: Check out code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Download run shard reports
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: readiness-shard-${{ github.run_id }}-*
           path: readiness-shard-reports

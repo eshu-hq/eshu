@@ -78,7 +78,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Verify contention runner contract
         run: |
@@ -88,7 +88,7 @@ jobs:
           bash scripts/verify-live-tests-ledger.sh
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -503,10 +503,10 @@ jobs:
 
     steps:
       - name: Checkout repository (supply-chain proofs job)
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Go (supply-chain proofs job)
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -622,10 +622,10 @@ jobs:
 
     steps:
       - name: Checkout repository (storage shard 3 job)
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Go (storage shard 3 job)
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -703,10 +703,10 @@ jobs:
 
     steps:
       - name: Checkout repository (storage shard 4 job)
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Go (storage shard 4 job)
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum

@@ -179,7 +179,7 @@ class ScheduledProofTest(unittest.TestCase):
         """No executable prewarm or alternate Go setup may precede the proof."""
         workflow = (ROOT / MODULE.WORKFLOW).read_text(encoding="utf-8")
         for old, new in (
-            ("        uses: actions/setup-go@v6\n",
+            ("        uses: actions/setup-go@v7\n",
              "        uses: actions/setup-go@v5\n"),
             ("        run: scripts/ci/go-mod-download-retry.sh\n",
              "        run: |\n          scripts/ci/go-mod-download-retry.sh\n"

@@ -131,9 +131,9 @@ jobs:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -151,7 +151,7 @@ jobs:
           for i in 1 2 3 4 5; do sudo apt-get update && sudo npx playwright install-deps chromium && break; sleep $((i*15)); [ $i -eq 5 ] && exit 1; done
       - name: Restore Playwright browser cache
         id: playwright-browsers
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ github.workspace }}/.playwright-browsers
           key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -163,7 +163,7 @@ jobs:
         run: npm run site:review -- --no-build
       - name: Upload marketing site review artifacts (screenshots + report)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: marketing-site-review
           path: site-review-artifacts/
@@ -181,10 +181,10 @@ jobs:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -214,7 +214,7 @@ jobs:
           for i in 1 2 3 4 5; do sudo apt-get update && sudo npx playwright install-deps chromium && break; sleep $((i*15)); [ $i -eq 5 ] && exit 1; done
       - name: Restore Playwright browser cache
         id: playwright-browsers
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ github.workspace }}/.playwright-browsers
           key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -224,7 +224,7 @@ jobs:
         run: npx playwright install chromium
       - name: Save Playwright browser cache
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.playwright-browsers.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ github.workspace }}/.playwright-browsers
           key: ${{ steps.playwright-browsers.outputs.cache-primary-key }}
@@ -245,9 +245,9 @@ jobs:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -263,7 +263,7 @@ jobs:
           for i in 1 2 3 4 5; do sudo apt-get update && sudo npx playwright install-deps chromium && break; sleep $((i*15)); [ $i -eq 5 ] && exit 1; done
       - name: Restore Playwright browser cache
         id: playwright-browsers
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ github.workspace }}/.playwright-browsers
           key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -273,7 +273,7 @@ jobs:
         run: npx playwright install chromium
       - name: Save Playwright browser cache
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.playwright-browsers.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ github.workspace }}/.playwright-browsers
           key: ${{ steps.playwright-browsers.outputs.cache-primary-key }}
@@ -286,11 +286,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -316,11 +316,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -337,9 +337,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm

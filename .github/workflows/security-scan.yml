@@ -48,12 +48,12 @@ jobs:
       go_gosec: ${{ steps.go_security.outputs.go_security == 'true' && steps.non_test.outputs.non_test == 'true' }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - name: Filter changed paths
         id: filter
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: 'every'
           # Shared single-source filter (#10980): the `code` block lived
@@ -64,7 +64,7 @@ jobs:
 
       - name: Filter lockstep test inputs
         id: lockstep
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           # Unlike `code` above, this filter is all positives (the manifest-derived
           # lockstep list), so it needs the default `some` quantifier: a PR touching
@@ -79,7 +79,7 @@ jobs:
 
       - name: Filter Go security scanner inputs
         id: go_security
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: 'some'
           filters: |
@@ -108,7 +108,7 @@ jobs:
       # runs advisory regression tests matching Test*GO<YYYY><NNNN> in go/**/*_test.go.
       - name: Filter non-test files for gosec
         id: non_test
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: 'every'
           filters: |
@@ -125,7 +125,7 @@ jobs:
       security-events: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - name: Read trivy skip-dirs from scripts/lib/trivy-skip-dirs.sh
         id: skipdirs
         shell: bash
@@ -148,7 +148,7 @@ jobs:
           skip-dirs: ${{ steps.skipdirs.outputs.dirs }}
       - name: Upload Trivy fs SARIF to GitHub Security tab
         if: ${{ always() }}
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
@@ -237,13 +237,13 @@ jobs:
             tag_style: sha
     steps:
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Check out trusted default-branch policy
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.repository.default_branch }}
       - name: Resolve image reference from triggering workflow_run
@@ -269,7 +269,7 @@ jobs:
           output: trivy-image-${{ matrix.image }}.sarif
       - name: Upload Trivy image SARIF to GitHub Security tab
         if: ${{ always() && steps.image.outputs.skip != 'true' && steps.image.outcome == 'success' }}
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-image-${{ matrix.image }}.sarif
           category: trivy-image-${{ matrix.image }}
@@ -287,9 +287,9 @@ jobs:
     env: {GOCACHE: /tmp/eshu-ci/go-build}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - name: Restore Go build cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/eshu-ci/go-build
           key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
@@ -297,7 +297,7 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
             ${{ runner.os }}-${{ runner.arch }}-gobuild-
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -326,7 +326,7 @@ jobs:
         run: scripts/ci/govulncheck-replace-recheck.sh go
       - name: Upload govulncheck output as workflow artifact
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: govulncheck-output
           path: go/govulncheck.out
@@ -343,9 +343,9 @@ jobs:
     env: {GOCACHE: /tmp/eshu-ci/go-build}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - name: Restore Go build cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/eshu-ci/go-build
           key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
@@ -353,7 +353,7 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}-
             ${{ runner.os }}-${{ runner.arch }}-gobuild-
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -378,7 +378,7 @@ jobs:
         run: bash scripts/dev/precommit-go.sh gosec-all
       - name: Upload gosec SARIF to GitHub Security tab
         if: ${{ always() && hashFiles('go/gosec.sarif') != '' }}
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: go/gosec.sarif
           category: gosec

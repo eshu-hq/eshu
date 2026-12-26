@@ -34,13 +34,13 @@ jobs:
       GOMODCACHE: /tmp/eshu-ci/go-mod
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
       - name: Restore tagged-build cache
         id: tagged-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         timeout-minutes: 2
         continue-on-error: true
         with:

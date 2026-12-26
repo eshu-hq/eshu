@@ -10,7 +10,7 @@ import sys
 from reducer_contention_events import canonical_keys, verify_events, without_cgo_env
 
 WORKFLOW = Path(".github/workflows/delta-union-scheduled.yml")
-WORKFLOW_SHA256 = "46b06960716c8670287ccca68ec8f58ea5994839cb16b03a8a9b6c19603c0c67"
+WORKFLOW_SHA256 = "39f076a3392679c14c4ad742e5901421882cfd88b2a0c60317a509bd396c2bac"
 SOURCE = Path("go/cmd/projector/delta_union_live_test.go")
 PACKAGE = "github.com/eshu-hq/eshu/go/cmd/projector"
 TESTS = (
@@ -79,8 +79,8 @@ def verify(root: Path, workflow: str | None = None) -> None:
         "          POSTGRES_USER: eshu\n", "          POSTGRES_PASSWORD: change-me\n",
         "          NEO4J_AUTH: none\n", "          - 15432:5432\n",
         "          - 17687:7687\n", "      - name: Checkout repository\n",
-        "        uses: actions/checkout@v5\n", "          persist-credentials: false\n",
-        "      - name: Set up Go\n", "        uses: actions/setup-go@v6\n",
+        "        uses: actions/checkout@v7\n", "          persist-credentials: false\n",
+        "      - name: Set up Go\n", "        uses: actions/setup-go@v7\n",
         "          go-version-file: go/go.mod\n", "      - name: Run delta union proofs\n",
         "        working-directory: go\n",
         "          ESHU_7389_PROOF_POSTGRES_DSN: postgres://eshu:change-me@localhost:15432/eshu_delta_union?sslmode=disable\n",

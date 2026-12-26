@@ -98,10 +98,12 @@ class ToolsWorkflowTest(unittest.TestCase):
         for name in ("GOCACHE", "GOMODCACHE"):
             self.assertTrue(gate["env"][name].startswith("/tmp/"))
         uses = [step.get("uses", "") for step in steps]
-        self.assertNotIn("actions/setup-go@v6", uses)
+        self.assertFalse(any(u.startswith("actions/setup-go@") for u in uses))
         self.assertTrue(
-            "actions/cache@v4" in uses
-            or "actions/cache/restore@v4" in uses,
+            any(
+                u.startswith(("actions/cache@", "actions/cache/restore@"))
+                for u in uses
+            ),
             "gate must wire a cache transport (full or restore-only)",
         )
         runs = [step.get("run", "") for step in steps]

@@ -91,7 +91,7 @@ require_workflow_pattern \
 	'docker publish build step must use IMAGE_PLATFORMS'
 
 require_workflow_pattern \
-	'uses: sigstore/cosign-installer@v4.1.0' \
+	'uses: sigstore/cosign-installer@v4.1.4' \
 	'docker publish workflow must install cosign for image signing and verification'
 
 require_workflow_pattern \
@@ -119,7 +119,7 @@ require_workflow_pattern \
 	'docker publish workflow must keep release asset upload out of the PR-capable build job'
 
 require_workflow_pattern \
-	'uses: actions/download-artifact@v4' \
+	'uses: actions/download-artifact@v8' \
 	'docker publish workflow must download the generated SBOM artifact before release upload'
 
 require_workflow_pattern \
@@ -255,7 +255,7 @@ if [[ "$#" -eq 0 ]]; then
 			"$workflow" >"${scratch}/seed.yml"
 	}
 	step_guard='without the exact no-PR fence'
-	seed_step $'      - uses: docker/login-action@v3\n        with:\n          password: ${{ secrets.GITHUB_TOKEN }}'
+	seed_step $'      - uses: docker/login-action@v4\n        with:\n          password: ${{ secrets.GITHUB_TOKEN }}'
 	expect_violation "${scratch}/seed.yml" "${step_guard}" 'unfenced registry login'
 	for cmd in 'docker push ghcr.io/x/y' 'docker buildx build --push .' \
 		'cosign sign --yes x' 'oras push ghcr.io/x/y f' \

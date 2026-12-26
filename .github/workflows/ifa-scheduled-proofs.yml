@@ -60,7 +60,7 @@ jobs:
           --health-retries 20
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Verify Ifá runner contract
@@ -71,7 +71,7 @@ jobs:
           python3 scripts/lib/ifa_scheduled_events.py
           bash scripts/verify-live-tests-ledger.sh
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -94,7 +94,7 @@ jobs:
           bash scripts/run-ifa-scheduled-proofs.sh
       - name: Upload Ifá proof events
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ifa-scheduled-events
           path: |

@@ -73,11 +73,11 @@ jobs:
           --health-retries 20
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -116,7 +116,7 @@ jobs:
             --event-sha "${GITHUB_SHA}" \
             --backend-identity "$postgres_identity"
       - name: Upload hosted proof manifest
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scheduled-proof-streams-setup-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/manifest.json
@@ -146,11 +146,11 @@ jobs:
           --health-retries 20
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -216,7 +216,7 @@ jobs:
           test -z "$proof_status"
       - name: Upload freshness scale proof stream
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scheduled-proof-streams-freshness-scale-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/freshness_links_scale.jsonl
@@ -244,11 +244,11 @@ jobs:
           --health-retries 20
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -281,7 +281,7 @@ jobs:
           test -z "$proof_status"
       - name: Upload freshness chunk A proof stream
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scheduled-proof-streams-freshness-a-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/freshness_links_a.jsonl
@@ -309,11 +309,11 @@ jobs:
           --health-retries 20
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -345,7 +345,7 @@ jobs:
           test -z "$proof_status"
       - name: Upload freshness chunk B proof stream
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scheduled-proof-streams-freshness-b-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/freshness_links_b.jsonl
@@ -374,11 +374,11 @@ jobs:
           --health-retries 20
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -411,7 +411,7 @@ jobs:
           test -z "$proof_status"
       - name: Upload ACK proof stream
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scheduled-proof-streams-ack-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ack_family.jsonl
@@ -440,11 +440,11 @@ jobs:
           --health-retries 20
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -481,11 +481,11 @@ jobs:
           --health-retries 20
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -524,11 +524,11 @@ jobs:
           --health-retries 20
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -552,11 +552,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Check out repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Download proof streams
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: scheduled-proof-streams-*-${{ github.run_id }}-*
           path: ${{ runner.temp }}/proof-streams
@@ -570,7 +570,7 @@ jobs:
         run: python3 scripts/lib/postgres_scheduled_runner.py --verify-proof-bundle "${RUNNER_TEMP}/proof-bundle"
       - name: Retain hosted proof bundle
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: postgres-scheduled-proof-${{ github.run_id }}-${{ github.run_attempt }}
           path: |

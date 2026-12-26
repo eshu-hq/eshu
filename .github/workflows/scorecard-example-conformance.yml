@@ -56,10 +56,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: examples/collector-extensions/scorecard/go.mod
           cache-dependency-path: examples/collector-extensions/scorecard/go.sum

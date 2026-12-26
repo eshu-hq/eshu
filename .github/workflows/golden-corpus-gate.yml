@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install ripgrep
         run: scripts/ci/install-apt-packages.sh ripgrep
         env:
@@ -71,20 +71,20 @@ jobs:
       GATE_COMPOSE_PROJECT: eshu-golden-corpus-${{ matrix.graph_backend }}
     steps:
       - name: Check out code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # Deploy lanes (Compose files, env examples) moved to eshu-deploy
       # under #8871. Gates check that repo out at the pinned extraction
       # commit and address Compose files inside it.
       - name: Check out eshu-deploy at the pinned extraction commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: eshu-hq/eshu-deploy
           ref: d4c7a26aacb0421b57af514f685e984263966391
           path: eshu-deploy
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -158,20 +158,20 @@ jobs:
       COMPOSE_FILE: ${{ matrix.graph_backend == 'neo4j' && 'eshu-deploy/compose/docker-compose.neo4j.yml' || 'eshu-deploy/compose/docker-compose.yaml' }}
     steps:
       - name: Check out code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # Deploy lanes (Compose files, env examples) moved to eshu-deploy
       # under #8871. Gates check that repo out at the pinned extraction
       # commit and address Compose files inside it.
       - name: Check out eshu-deploy at the pinned extraction commit
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: eshu-hq/eshu-deploy
           ref: d4c7a26aacb0421b57af514f685e984263966391
           path: eshu-deploy
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -246,10 +246,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Check out code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -264,7 +264,7 @@ jobs:
       # the attempt counter without re-running green capture legs, so
       # attempt-keyed names made the join download zero artifacts (#9702).
       - name: Download this run's capture artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: differential-capture-${{ github.run_id }}-*
           path: ${{ runner.temp }}/diff-artifacts

@@ -53,7 +53,10 @@ class TaggedBuildBudgetTest(unittest.TestCase):
         restores = [step for step in steps if step.get("id") == "tagged-cache"]
         self.assertEqual(len(restores), 1, "tagged cache needs one bounded restore")
         restore = restores[0]
-        self.assertEqual(restore["uses"], "actions/cache/restore@v4")
+        self.assertTrue(
+            restore["uses"].startswith("actions/cache/restore@"),
+            restore["uses"],
+        )
         self.assertEqual(restore["timeout-minutes"], 2)
         self.assertTrue(restore["continue-on-error"])
         saves = [step for step in steps

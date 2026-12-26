@@ -95,7 +95,7 @@ jobs:
       go_mcp: ${{ steps.go_mcp.outputs.go_mcp == 'true' && (steps.non_test.outputs.non_test == 'true' || steps.mcp_tree.outputs.mcp_tree == 'true') }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
@@ -103,7 +103,7 @@ jobs:
       # lets every selected job run, as test.yml's changes job does (#5814).
       - name: Filter changed paths
         id: filter
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           # `every` is load-bearing: under dorny's default `some`, `**`
           # matches first and every `!` negation in the shared filter is
@@ -122,7 +122,7 @@ jobs:
 
       - name: Filter lockstep test inputs
         id: lockstep
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           # Unlike `code` above, this filter is all positives (the manifest-derived
           # lockstep list), so it needs the default `some` quantifier: a PR touching
@@ -137,7 +137,7 @@ jobs:
 
       - name: Filter Go MCP drift inputs
         id: go_mcp
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: 'some'
           filters: |
@@ -152,7 +152,7 @@ jobs:
       # Unrelated _test.go outside go/internal/apicontract/toolcatalog cannot affect MCP tool count or tests.
       - name: Filter non-test files for MCP checks
         id: non_test
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: 'every'
           filters: |
@@ -162,7 +162,7 @@ jobs:
 
       - name: Filter MCP package tree
         id: mcp_tree
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: 'some'
           filters: |
@@ -181,10 +181,10 @@ jobs:
     needs: [changes]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Restore Go build cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/eshu-ci/go-build
           key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
@@ -193,7 +193,7 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-gobuild-
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -226,10 +226,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Restore Go build cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/eshu-ci/go-build
           key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
@@ -238,7 +238,7 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-gobuild-
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
@@ -285,7 +285,7 @@ jobs:
 
       - name: Upload drift report on failure
         if: ${{ failure() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mcp-schema-drift-report
           path: |
@@ -302,10 +302,10 @@ jobs:
     needs: [changes]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Restore Go build cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /tmp/eshu-ci/go-build
           key: ${{ runner.os }}-${{ runner.arch }}-gobuild-${{ hashFiles('go/go.mod', 'go/go.sum') }}
@@ -314,7 +314,7 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-gobuild-
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
