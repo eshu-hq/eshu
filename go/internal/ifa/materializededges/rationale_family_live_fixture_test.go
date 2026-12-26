@@ -85,7 +85,7 @@ func TestRationaleCassettePositivesAreParserReachablePython(t *testing.T) {
 				t.Fatalf("load recorded rationale parser fixture: %s", problem)
 			}
 			parsedFunction := rationaleNamedParserItem(t, parsed, "functions", test.name)
-			if got := pagerdutyDeclarationStartLine(parsedFunction); got != test.line {
+			if got := recordedRowStartLine(parsedFunction); got != test.line {
 				t.Fatalf("parser line_number = %#v, want %d", parsedFunction["line_number"], test.line)
 			}
 			if got := rationaleCommentMaps(parsedFunction["rationale_comments"]); !reflect.DeepEqual(got, test.comments) {

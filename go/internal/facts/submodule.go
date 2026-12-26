@@ -43,17 +43,6 @@ func SubmoduleSchemaVersion(factKind string) (string, bool) {
 	return version, ok
 }
 
-// SubmodulePinStableID derives the canonical durable fact identity key for one
-// (parent_repo_id, submodule_path) submodule.pin fact. Both the collector
-// emitter and replay/Ifá verification guards share this derivation so
-// per-(parent_repo_id, submodule_path) identity stays single-sourced.
-func SubmodulePinStableID(parentRepoID, submodulePath string) string {
-	return StableID(SubmodulePinFactKind, map[string]any{
-		"parent_repo_id": parentRepoID,
-		"submodule_path": submodulePath,
-	})
-}
-
 // SubmoduleFamilyDeclaration is the typed fact-family contract declaration for the
 // submodule family (issue #6629). It is build-time metadata: the
 // fact-kind-registry generator discovers it statically and derives
@@ -77,3 +66,14 @@ var SubmoduleFamilyDeclaration = contract.Declare(contract.Family{
 		{ID: "git-core", Repository: "eshu-hq/eshu", Path: "go/internal/collector/repo", AuthorityMode: "core_owned", Kinds: []string{"submodule.pin"}},
 	},
 })
+
+// SubmodulePinStableID derives the canonical durable fact identity key for one
+// (parent_repo_id, submodule_path) submodule.pin fact. Both the collector
+// emitter and replay/Ifá verification guards share this derivation so
+// per-(parent_repo_id, submodule_path) identity stays single-sourced.
+func SubmodulePinStableID(parentRepoID, submodulePath string) string {
+	return StableID(SubmodulePinFactKind, map[string]any{
+		"parent_repo_id": parentRepoID,
+		"submodule_path": submodulePath,
+	})
+}

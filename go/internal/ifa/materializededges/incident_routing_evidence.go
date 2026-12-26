@@ -42,7 +42,21 @@ const incidentRoutingEvidenceTerraformFixtureName = "pagerduty.tf"
 const incidentRoutingEvidenceRecordedFixtureName = "pagerduty.recorded.json"
 
 // recordedParserFileFixture is the canonical lockstep JSON envelope produced
-// by `eshu-collector-git-satellite record -file <path> [-repo-root <root>] [-out <path>]`.
+// by the pinned `eshu-collector-git-satellite` binary.
+//
+// Lockstep regeneration contract:
+//   - Owner: PR author modifying any recorded source fixture or bumping the
+//     pinned `eshu-collector-git` satellite version.
+//   - Triggers: any byte edit to `go/internal/ifa/testdata/incidentroutingevidence/pagerduty.tf`,
+//     any byte edit to `go/internal/ifa/testdata/rationale/python/**/*.py`, or
+//     any bump to the pinned `eshu-collector-git` release (which carries the
+//     pinned `eshu-parser` version).
+//   - Command:
+//     `eshu-collector-git-satellite record -file <abs-source> -repo-root <abs-root> -out <abs-out>`
+//   - Verification cadence: `loadRecordedParserFileFixture` enforces fail-closed
+//     `source_sha256` lockstep on every `go test` and CI run; live parity against
+//     the satellite binary runs whenever the pinned `eshu-collector-git` release
+//     is bumped or a fixture source is updated.
 type recordedParserFileFixture struct {
 	SchemaVersion string         `json:"schema_version"`
 	SourceFile    string         `json:"source_file"`
@@ -198,7 +212,7 @@ func incidentRoutingEvidenceDeclaredFromTerraformFixture(
 			"repo-observability",
 			"pagerduty/main.tf",
 			entityName,
-			pagerdutyDeclarationStartLine(row),
+			recordedRowStartLine(row),
 			row,
 		))
 	}
@@ -221,7 +235,7 @@ func loadRecordedParserFileFixture(sourcePath, recordedPath string) (map[string]
 	recordedBytes, err := os.ReadFile(recordedPath) // #nosec G304 -- sibling recorded fixture path.
 	if err != nil {
 		return nil, fmt.Sprintf(
-			"read recorded parser fixture %s: %v (regenerate with: eshu-collector-git-satellite record -file %s -out %s)",
+			"read recorded parser fixture %s: %v (regenerate with: eshu-collector-git-satellite record -file %s -repo-root <abs-root> -out %s)",
 			recordedPath, err, sourcePath, recordedPath,
 		)
 	}
@@ -239,7 +253,7 @@ func loadRecordedParserFileFixture(sourcePath, recordedPath string) (map[string]
 	}
 	if actualSHA != wantSHA {
 		return nil, fmt.Sprintf(
-			"recorded parser fixture %s source_sha256 mismatch for %s: got sha256 %s, want %s (regenerate with: eshu-collector-git-satellite record -file %s -out %s)",
+			"recorded parser fixture %s source_sha256 mismatch for %s: got sha256 %s, want %s (regenerate with: eshu-collector-git-satellite record -file %s -repo-root <abs-root> -out %s)",
 			recordedPath, sourcePath, actualSHA, wantSHA, sourcePath, recordedPath,
 		)
 	}
@@ -274,9 +288,9 @@ func recordedPayloadMapSlice(raw any) ([]map[string]any, bool) {
 	}
 }
 
-// pagerdutyDeclarationStartLine reads the parser row's line_number in
-// whatever numeric form the row carries it.
-func pagerdutyDeclarationStartLine(row map[string]any) int {
+// recordedRowStartLine reads a recorded parser row's line_number in whatever
+// numeric form the decoded row carries it.
+func recordedRowStartLine(row map[string]any) int {
 	switch line := row["line_number"].(type) {
 	case int:
 		return line
