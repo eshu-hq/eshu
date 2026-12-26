@@ -4,8 +4,10 @@
 package telemetry
 
 import (
+	"context"
 	"fmt"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 )
 
@@ -86,4 +88,13 @@ func registerCodeReachabilityIdle(meter metric.Meter, inst *Instruments) error {
 		return fmt.Errorf("register CodeReachabilityDeltaLoads counter: %w", err)
 	}
 	return nil
+}
+
+// RecordCodeReachabilityDeltaLoad increments eshu_dp_code_reachability_delta_loads_total
+// for one delta-generation reachability load outcome (loaded or base_unavailable).
+func (inst *Instruments) RecordCodeReachabilityDeltaLoad(ctx context.Context, outcome string) {
+	if inst == nil || inst.CodeReachabilityDeltaLoads == nil || outcome == "" {
+		return
+	}
+	inst.CodeReachabilityDeltaLoads.Add(ctx, 1, metric.WithAttributes(attribute.String("outcome", outcome)))
 }

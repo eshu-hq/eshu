@@ -313,6 +313,12 @@ TABLE = {
         "go/internal/storage/postgres/deferred_partition_load_cost_live_test.go": (
             "TestDeferredPartitionLoadCostLive",
         ),
+        "go/internal/storage/postgres/delta_chain_v2_live_test.go": (
+            "TestDeltaChainV2CommitSHACycleAndDepthBoundsLive",
+            "TestDeltaChainV2RetentionClockSkewProtectionLive",
+            "TestDeltaChainV2AllSevenReadersParityLive",
+            "TestDeltaFastPathProjectorEquivalenceLive",
+        ),
         "go/internal/storage/postgres/delta_union_base_live_test.go": (
             "TestResolveDeltaBasesMatchesPerScopeRuleLive",
         ),

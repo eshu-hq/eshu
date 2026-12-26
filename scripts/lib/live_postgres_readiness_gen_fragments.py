@@ -158,11 +158,15 @@ FRAGMENT_NAMES = (
 # eshu_search_document_delta_live_test.go push part4 to 502 lines, so the
 # fourth cut moves two entries earlier into part5 (part4 492 lines, part5 312
 # lines); eight fragments pinned.
+# Moved for #8780 incremental indexing v2 (rebase onto post-#13386 main):
+# delta_chain_v2_live_test.go plus ingestion_unchanged_state_live_test.go push
+# part4 to 502 lines, so the fourth cut moves two entries earlier into part5
+# (part4 492 lines, part5 322 lines); eight fragments pinned.
 FRAGMENT_BOUNDARIES = (
     "go/internal/reducer/status/summary/contention_live_test.go",
     "go/internal/storage/postgres/activation/recovery_live_test.go",
     "go/internal/storage/postgres/content_writer_metadata_only_redarm_live_test.go",
-    "go/internal/storage/postgres/kev_first_explain_live_test.go",
+    "go/internal/storage/postgres/ingestion_unchanged_state_live_test.go",
     "go/internal/storage/postgres/pruned_generation_lock_order_live_test.go",
     "go/internal/storage/postgres/repository_retirements_go_evidence_contention_live_test.go",
     "go/internal/storage/postgres/supply_chain_impact_cve_chunks_live_test.go",

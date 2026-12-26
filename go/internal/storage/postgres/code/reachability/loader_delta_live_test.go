@@ -3,6 +3,10 @@
 
 package reachabilitystore_test
 
+//eshu:readiness live-postgres-readiness
+//eshu:readiness:reason Live PostgreSQL 18 proof for delta-generation code-reachability lineage folding, watermark stamping, fail-closed missing/pruned/incomplete/cyclic base handling, deleted-file edge retraction, callee-move rebinding, and unfenced filesystem delta chains
+//eshu:readiness:env ESHU_POSTGRES_DSN
+
 import (
 	"bytes"
 	"context"
