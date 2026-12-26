@@ -38,7 +38,11 @@ package_schema() {
     # Extract version from lock file.
     local version
     if [[ -f "$lock_file" ]]; then
-        version=$(rg -U -o 'version\\s*=\\s*"[^\"]+"' "$lock_file" | head -1 | sed 's/.*"//' | sed 's/"$//')
+        version="$(awk -F'"' '/^[[:space:]]*version[[:space:]]*=[[:space:]]*"/ { print $2; exit }' "$lock_file")"
+        if [[ -z "$version" ]]; then
+            echo "ERROR: Could not extract provider version from $lock_file" >&2
+            return 1
+        fi
     else
         echo "WARNING: No lock file at $lock_file — using 'unknown' version" >&2
         version="unknown"
@@ -50,7 +54,7 @@ package_schema() {
     rm -f "$PACKAGE_DIR/$provider"-*.json.gz
 
     echo "==> Packaging $provider v$version"
-    gzip -c "$raw_schema" > "$output_file"
+    gzip -n -c "$raw_schema" > "$output_file"
 
     local compressed_size
     compressed_size=$(du -h "$output_file" | cut -f1)

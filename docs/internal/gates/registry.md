@@ -110,7 +110,7 @@ results are derived from the inputs rather than written by hand. See
 - `frontend-console-checks` (blocking): Typechecks, unit-tests, and builds the admin console, including its JS bundle-size budget checks.
 - `go-test-race` (blocking): Runs the replay and scheduling test packages under Go's race detector to catch data races.
 
-### Contract: Do declared or generated artifacts match the code? (43 gates)
+### Contract: Do declared or generated artifacts match the code? (44 gates)
 
 - `edge-source-tool-coverage` (blocking): Fails when a relationship-edge evidence kind has no covering collector or source tool.
 - `evidence-continuity` (blocking): Fails when the evidence-continuity spec references a Go package or test the code no longer has.
@@ -134,6 +134,7 @@ results are derived from the inputs rather than written by hand. See
 - `capability-surface-inventory` (blocking): Fails when the generated MCP capability surface-inventory JSON drifts from the actual command/tool surface.
 - `telemetry-coverage` (blocking): Fails when OTEL instrumentation in code doesn't match what the telemetry-coverage doc claims is instrumented.
 - `operator-dashboard` (blocking): Fails when the committed operator Grafana dashboard JSON no longer matches what the generator template would produce.
+- `dashboard-metrics` (blocking): Fails when any Grafana dashboard under docs/dashboards/*.json references an unregistered eshu_* metric or a bare histogram name without _bucket/_count/_sum.
 - `env-registry-doc` (blocking): Fails when the environment-variable reference doc is out of date with the actual env registry in code.
 - `docs-cli-env-refs` (blocking): Rebuilds the real CLI and env registry to check public docs' CLI/env refs and internal docs' CLI flags match what exists.
 - `live-backend-static-mirror` (blocking): Validates the live-test ledger and readiness registration, classifies every *_proof_test.go in the repo, and probes the live-backend runner without Docker.
@@ -256,6 +257,7 @@ results are derived from the inputs rather than written by hand. See
 | `capability-surface-inventory` | Capability Surface Inventory drift | exactness | pre-pr | true | `bash scripts/dev/precommit-go.sh surface` | mcp-schema-drift.yml / Verify capability inventory | 20 path(s): go/cmd/**, go/internal/apicontract/toolcatalog/**, go/internal/apicontract/openapispec/**, … |
 | `telemetry-coverage` | Verify Telemetry Coverage | telemetry | pre-pr | true | `bash scripts/verify-telemetry-coverage.sh`<br>then self-test: `bash scripts/test-verify-telemetry-coverage.sh` | static-contract-gates.yml / Product Contract Gates | 16 path(s): go/internal/**, go/cmd/**, docs/internal/observability/telemetry-coverage.md, … |
 | `operator-dashboard` | Generate Operator Dashboard | telemetry | pre-pr | true | `bash scripts/generate-operator-dashboard.sh`<br>then self-test: `bash scripts/test-generate-operator-dashboard.sh` | static-contract-gates.yml / Product Contract Gates | 10 path(s): go/internal/apicontract/toolcatalog/**, docs/dashboards/**, scripts/generate-operator-dashboard.sh, … |
+| `dashboard-metrics` | Verify Dashboard Metrics | telemetry | pre-pr | true | `bash scripts/verify-dashboard-metrics.sh`<br>then self-test: `bash scripts/test-verify-dashboard-metrics.sh` | static-contract-gates.yml / Product Contract Gates | 10 path(s): docs/dashboards/**, go/internal/**, go/cmd/**, … |
 | `env-registry-doc` | Generate Environment Variable Registry Reference | exactness | pre-pr | true | `bash scripts/verify-env-registry-doc.sh`<br>then self-test: `bash scripts/test-generate-env-registry-doc.sh` | static-contract-gates.yml / Product Contract Gates | 8 path(s): go/internal/envregistry/**, docs/public/reference/env-registry.md, docs/public/reference/env-registry/**, … |
 | `docs-cli-env-refs` | Docs CLI and environment reference truth | exactness | pre-pr | true | `bash scripts/verify-docs-cli-env-refs.sh`<br>then self-test: `bash scripts/test-verify-docs-cli-env-refs.sh` | static-contract-gates.yml / Product Contract Gates | 14 path(s): docs/public/**, docs/internal/**, go/cmd/eshu/**, … |
 | `race-graph-writes` | Race detector — graph writes | race | pre-pr | true | `cd go && go test -race -count=1 -timeout 600s ./cmd/ingester/... ./cmd/projector/... ./internal/storage/cypher/... ./internal/storage/nornicdb/... ./internal/reducer/... ./internal/projector/... ./internal/correlation/... ./internal/content/shape/... ./internal/relationships/...` | race-graph-writes.yml / race | 11 path(s): go/cmd/ingester/**, go/cmd/projector/**, go/internal/storage/cypher/**, … |

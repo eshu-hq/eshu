@@ -35,17 +35,6 @@
         "current": {"selected": false, "text": "All", "value": "$__all"}
       },
       {
-        "name": "route",
-        "label": "API route",
-        "type": "query",
-        "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-        "query": "label_values(${API_REQUEST_DURATION}, route)",
-        "refresh": 2,
-        "includeAll": true,
-        "multi": true,
-        "current": {"selected": false, "text": "All", "value": "$__all"}
-      },
-      {
         "name": "scope_id",
         "label": "Scope ID",
         "type": "query",

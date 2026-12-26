@@ -38,7 +38,9 @@ var verifyScriptRE = regexp.MustCompile(`scripts/verify-[\w.-]+\.sh`)
 // already runs in the live-backend workflow, so that gate leaves this subset.
 // The npm-audit gate left this subset when its verify-script wrapper was
 // removed in favour of a plain npm audit command (#10854).
-const scriptWorkflowSoundSubsetCount = 45
+// The dashboard-metrics gate entered this subset when verify-dashboard-metrics.sh
+// was wired into static-contract-gates.yml (#13349).
+const scriptWorkflowSoundSubsetCount = 46
 
 // runStep is the minimal shape needed to read a step's executable command.
 type runStep struct {
