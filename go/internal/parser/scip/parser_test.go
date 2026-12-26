@@ -122,6 +122,34 @@ func TestSCIPIndexParserParsesDefinitionsAndCallEdges(t *testing.T) {
 	}
 }
 
+func TestOccurrenceLineSupportsTypedAndLegacyRanges(t *testing.T) {
+	t.Parallel()
+
+	singleLine := &scippb.Occurrence{}
+	singleLine.SetSourceRange(scippb.NewRangeUnchecked([]int32{4, 2, 9}))
+	if got, want := occurrenceLine(singleLine), 5; got != want {
+		t.Fatalf("occurrenceLine(singleLine) = %d, want %d", got, want)
+	}
+
+	multiLine := &scippb.Occurrence{}
+	multiLine.SetSourceRange(scippb.NewRangeUnchecked([]int32{9, 0, 12, 4}))
+	if got, want := occurrenceLine(multiLine), 10; got != want {
+		t.Fatalf("occurrenceLine(multiLine) = %d, want %d", got, want)
+	}
+
+	legacy := &scippb.Occurrence{Range: []int32{2, 0, 2, 5}}
+	if got, want := occurrenceLine(legacy), 3; got != want {
+		t.Fatalf("occurrenceLine(legacy) = %d, want %d", got, want)
+	}
+
+	if got := occurrenceLine(&scippb.Occurrence{}); got != 0 {
+		t.Fatalf("occurrenceLine(empty) = %d, want 0", got)
+	}
+	if got := occurrenceLine(nil); got != 0 {
+		t.Fatalf("occurrenceLine(nil) = %d, want 0", got)
+	}
+}
+
 func writeSCIPIndexFixture(t *testing.T, path string, index *scippb.Index) {
 	t.Helper()
 
