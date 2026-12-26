@@ -13,11 +13,10 @@ import (
 	"testing"
 )
 
-// minMigrationsSQLFiles and minSchemaSQLFiles keep SQL directory sweeps from
-// passing vacuously if a root path drifts.
+// minMigrationsSQLFiles keeps SQL directory sweeps from passing vacuously if a
+// root path drifts.
 const (
 	minMigrationsSQLFiles = 100
-	minSchemaSQLFiles     = 20
 )
 
 // repoRootFromTest resolves the repository root from

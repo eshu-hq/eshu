@@ -13,12 +13,10 @@
 //     down the last two sites).
 //  2. No new fact_records (or fact_records_<family> partition leaf) payload
 //     JSONB expression or gin_trgm_ops indexes in migrations >= 525 (zero
-//     tolerance) or schema/data-plane/postgres/ baseline files (shrink-only
-//     per-file allowlist).
+//     tolerance).
 //  3. No new unqualified or hardcoded-public to_regclass('...') calls in
-//     migrations >= 525 (zero tolerance), production Go code (zero tolerance;
-//     allowlist burned down to empty), or schema/data-plane/postgres/ baseline
-//     files (shrink-only allowlist). Callers must qualify against
+//     migrations >= 525 (zero tolerance) or production Go code (zero tolerance;
+//     allowlist burned down to empty). Callers must qualify against
 //     current_schema() (for example current_schema() || '.table' or
 //     format('%I.%I', current_schema(), ...)), use a dynamic parameter/column,
 //     or target an explicit non-public schema.

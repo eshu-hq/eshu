@@ -47,9 +47,8 @@
 //     as XPASS). Opt-in and excluded from "all": it needs the git-origin
 //     fixture the orchestrator stages.
 //   - backend-diff: the differential capture recordings from a NornicDB run
-//     and a Neo4j run agree, modulo the committed
-//     specs/backend-divergence-allowlist.v1.yaml (#6782). Opt-in and excluded
-//     from "all": it needs two backends' recording directories, and a run
+//     and a Neo4j run agree, modulo the caller-supplied -diff-allowlist YAML
+//     (#6782). Opt-in and excluded from "all": it needs two backends' recording directories, and a run
 //     that recorded only one backend fails closed. With -diff-left2 and
 //     -diff-right2 the phase runs multi-leg quorum: only divergences
 //     reproducing across both pairings fail the gate. Execution-count

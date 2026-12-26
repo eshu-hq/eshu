@@ -392,10 +392,8 @@ require_workflow_path "Neo4j compose image digest (#6782 P3-4)" "docker-compose.
 # had no such entry, so the workflow never started on a registry-only PR,
 # the job stayed MISSING, and the publisher awaited until timeout leaving
 # required-gates-complete pending forever. An edit to a gate's own
-# definition must run the gate, never deadlock it. The allowlist assertion
-# pins the pre-existing entry the same deadlock would have taken with it.
+# definition must run the gate, never deadlock it.
 require_workflow_path "gate registry definition (#6988)" "specs/ci-gates.v1.yaml"
-require_workflow_path "backend divergence allowlist (#6988)" "specs/backend-divergence-allowlist.v1.yaml"
 
 # --- #6965 phase 5 ------------------------------------------------------------
 # The capture job and required join both fail closed now that Compare is

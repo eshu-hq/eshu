@@ -29,7 +29,7 @@ claims:
     deterministic_evidence_source: "Capability matrix proof signals, parser support docs, and query/package tests guard the deterministic code-intelligence surface."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/query ./internal/parser/... -count=1"
+      command: "cd go && go test ./internal/parser/... -count=1"
       signals:
         - capability: code_search.symbol_lookup
           kind: go_test
@@ -53,7 +53,7 @@ claims:
     deterministic_evidence_source: "Capability matrix proof signals and query/doctruth tests verify deterministic documentation findings and incident context reads."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/query ./internal/doctruth -count=1"
+      command: "cd go && go test ./internal/doctruth -count=1"
       signals:
         - capability: documentation_findings.list
           kind: go_test
@@ -103,7 +103,7 @@ claims:
     deterministic_evidence_source: "Capability maturity is gated by the catalog overlay, while collector-backed package/advisory/SBOM proof remains deterministic when configured."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/query ./internal/capabilitycatalog -count=1"
+      command: "cd go && go test ./internal/capabilitycatalog -count=1"
       signals:
         - capability: supply_chain.impact_findings.list
           kind: go_test
@@ -132,7 +132,7 @@ claims:
     deterministic_evidence_source: "Scanner, collector, reducer, and query tests verify deterministic evidence packets before any narration layer."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/query -count=1"
+      command: "cd go && go test ./internal/secret/detect ./internal/reducer/secretsiam -count=1"
       signals:
         - capability: security.hardcoded_secrets
           kind: go_test
@@ -157,7 +157,7 @@ claims:
     deterministic_evidence_source: "Graph-backed query handlers and MCP routing tests prove the deterministic blast-radius read path."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/query ./internal/query/iac ./internal/query/toolcatalog -run 'Test.*Blast|Test.*Change' -count=1"
+      command: "cd go && go test ./cmd/golden-corpus-gate -run '^TestGoldenSnapshotSourceBackedRemainingRows$' -count=1"
       signals:
         - capability: platform_impact.blast_radius
           kind: compose_e2e
@@ -179,7 +179,7 @@ claims:
     deterministic_evidence_source: "Relationship extraction, query, and MCP tests verify deterministic re-platforming readiness before any external assistant handoff."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/query ./internal/query/iac ./internal/query/toolcatalog ./internal/relationships -run 'Test.*Replatform|Test.*Unmanaged|Test.*Terraform' -count=1"
+      command: "cd go && go test ./internal/relationships -run 'Test.*Replatform|Test.*Unmanaged|Test.*Terraform' -count=1"
       signals:
         - capability: replatforming.plan.readiness
           kind: go_test
@@ -226,7 +226,7 @@ claims:
     deterministic_evidence_source: "Status/query tests plus telemetry coverage verify operator-facing deterministic signals."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/query ./internal/status ./internal/telemetry -count=1"
+      command: "cd go && go test ./internal/status ./internal/telemetry -count=1"
       signals:
         - capability: freshness.changed_since
           kind: go_test
@@ -275,7 +275,7 @@ claims:
     deterministic_evidence_source: "API, MCP, and console tests compare against the same embedded capability catalog artifact."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/query ./internal/query/toolcatalog ./cmd/capability-inventory -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs' -count=1"
+      command: "cd go && go test ./internal/apicontract/toolcatalog ./internal/capabilitycatalog ./cmd/capability-inventory -run 'Test.*Capabilit|TestVerifyAgainstRealSpecs|TestResolveEvidenceContinuityTools' -count=1"
       artifact: go/internal/capabilitycatalog/data/catalog.generated.json
       signals:
         - capability: capability_catalog.list

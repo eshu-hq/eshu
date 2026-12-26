@@ -43,7 +43,7 @@ init_fake_repo() {
     # Chart and Compose fixtures live in the dest-shaped layout
     # (${dir}/dest/...) so the state phase provably resolves them through
     # ESHU_DEPLOY_CHECKOUT, matching the real eshu-deploy checkout.
-    mkdir -p "${dir}/dest/helm/eshu" "${dir}/dest/compose" "${dir}/schema/data-plane/postgres" "${dir}/docs"
+    mkdir -p "${dir}/dest/helm/eshu" "${dir}/dest/compose" "${dir}/go/internal/storage/postgres/migrations" "${dir}/docs"
     git -C "${dir}" init -q
     git -C "${dir}" config user.email "test@example.invalid"
     git -C "${dir}" config user.name "Eshu Release Gate Test"
@@ -73,7 +73,7 @@ YAML
     fi
 
     for i in 001 002 003 004; do
-        printf 'CREATE TABLE t_%s (id int);\n' "${i}" >"${dir}/schema/data-plane/postgres/${i}_table.sql"
+        printf 'CREATE TABLE t_%s (id int);\n' "${i}" >"${dir}/go/internal/storage/postgres/migrations/${i}_table.sql"
     done
 
     # Stub the parity verifier so the fixtures phase has something to call. The

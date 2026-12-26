@@ -150,7 +150,7 @@ run_phase_state() {
     local chart="${deploy_checkout}/helm/eshu/Chart.yaml"
     local compose_root="${deploy_checkout}/compose/docker-compose.yaml"
     local compose_remote="${deploy_checkout}/compose/docker-compose.remote-e2e.yaml"
-    local schema_dir="${repo_root}/schema/data-plane/postgres"
+    local schema_dir="${repo_root}/go/internal/storage/postgres/migrations"
     local state_status="pass"
 
     [ -f "${chart}" ] || die "missing Chart.yaml at ${chart}"

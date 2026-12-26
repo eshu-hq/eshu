@@ -4,8 +4,6 @@
 package indexstore_test
 
 import (
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -69,48 +67,6 @@ func TestBootstrapDefinitionsSkipPartitionedSearchTermPKeyRebuild(t *testing.T) 
 	}
 }
 
-func TestDataPlaneSearchIndexSchemaHashPartitionSearchIndexTerms(t *testing.T) {
-	t.Parallel()
-
-	schemaPath := filepath.Join("..", "..", "..", "..", "..", "..", "schema", "data-plane", "postgres", "003b_eshu_search_index.sql")
-	schema, err := os.ReadFile(schemaPath)
-	if err != nil {
-		t.Fatalf("read data-plane search-index schema: %v", err)
-	}
-	sql := string(schema)
-	for _, want := range []string{
-		") PARTITION BY HASH (scope_id)",
-		"CREATE TABLE IF NOT EXISTS eshu_search_index_terms_p00",
-		"CREATE TABLE IF NOT EXISTS eshu_search_index_terms_p63",
-		"FOR VALUES WITH (MODULUS 64, REMAINDER 0)",
-		"FOR VALUES WITH (MODULUS 64, REMAINDER 63)",
-	} {
-		if !strings.Contains(sql, want) {
-			t.Fatalf("data-plane search-index schema missing partition fragment %q:\n%s", want, sql)
-		}
-	}
-}
-
-func TestDataPlaneSearchIndexSchemaSkipsPartitionedSearchTermPKeyRebuild(t *testing.T) {
-	t.Parallel()
-
-	schemaPath := filepath.Join("..", "..", "..", "..", "..", "..", "schema", "data-plane", "postgres", "003b_eshu_search_index.sql")
-	schema, err := os.ReadFile(schemaPath)
-	if err != nil {
-		t.Fatalf("read data-plane search-index schema: %v", err)
-	}
-	sql := string(schema)
-	for _, want := range []string{
-		"pkey_exists BOOLEAN",
-		"IF NOT pkey_exists THEN",
-		"ELSIF terms_relkind <> 'p' THEN",
-	} {
-		if !strings.Contains(sql, want) {
-			t.Fatalf("data-plane search-index schema missing partitioned PK rebuild guard %q:\n%s", want, sql)
-		}
-	}
-}
-
 func TestBootstrapDefinitionsMigrateSearchTermsToHashPartitions(t *testing.T) {
 	t.Parallel()
 
@@ -169,6 +125,14 @@ func TestBootstrapDefinitionsAvoidRedundantSearchTermLookupIndex(t *testing.T) {
 		t.Fatalf("eshu_search_index should not drop lookup index non-concurrently; "+
 			"038_drop_eshu_search_index_terms_lookup_idx owns the concurrent drop:\n%s", marker.SQL)
 	}
+	for _, want := range []string{
+		"content_hash TEXT NOT NULL DEFAULT ''",
+		"ADD COLUMN IF NOT EXISTS content_hash TEXT NOT NULL DEFAULT ''",
+	} {
+		if !strings.Contains(marker.SQL, want) {
+			t.Fatalf("eshu_search_index SQL missing %q:\n%s", want, marker.SQL)
+		}
+	}
 }
 
 // TestBootstrapDefinitionsCoverBM25PostingLookup pins the covering index that
@@ -207,32 +171,6 @@ func mustBootstrapDefinition(t *testing.T, name string) postgres.Definition {
 	}
 	t.Fatalf("%s definition missing", name)
 	return postgres.Definition{}
-}
-
-func TestDataPlaneSearchIndexSchemaAvoidsRedundantTermLookupIndex(t *testing.T) {
-	t.Parallel()
-
-	schemaPath := filepath.Join("..", "..", "..", "..", "..", "..", "schema", "data-plane", "postgres", "003b_eshu_search_index.sql")
-	schema, err := os.ReadFile(schemaPath)
-	if err != nil {
-		t.Fatalf("read data-plane search-index schema: %v", err)
-	}
-	sql := string(schema)
-	if strings.Contains(sql, "CREATE INDEX IF NOT EXISTS eshu_search_index_terms_lookup_idx") {
-		t.Fatalf("data-plane schema should not create redundant lookup index; "+
-			"the primary key prefix covers BM25 term lookup:\n%s", sql)
-	}
-	if strings.Contains(sql, "DROP INDEX IF EXISTS eshu_search_index_terms_lookup_idx") {
-		t.Fatalf("data-plane schema should not drop lookup index non-concurrently:\n%s", sql)
-	}
-	for _, want := range []string{
-		"content_hash TEXT NOT NULL DEFAULT ''",
-		"ADD COLUMN IF NOT EXISTS content_hash TEXT NOT NULL DEFAULT ''",
-	} {
-		if !strings.Contains(sql, want) {
-			t.Fatalf("data-plane search-index schema missing %q:\n%s", want, sql)
-		}
-	}
 }
 
 func TestBootstrapDefinitionsDropRedundantSearchTermLookupIndex(t *testing.T) {

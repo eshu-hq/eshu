@@ -87,8 +87,8 @@ The backend-diff phase is opt-in and excluded from `-phase=all`: it needs
 two backends' recording directories, which a normal single-backend B-7 run
 never has. Recordings come from replaying the corpus with
 `ESHU_DIFFERENTIAL_CAPTURE=1` and `ESHU_DIFFERENTIAL_CAPTURE_DIR` set (one
-directory per backend). Every divergence the committed
-`specs/backend-divergence-allowlist.v1.yaml` does not excuse fails the gate
+directory per backend). Every divergence the caller-supplied
+`-diff-allowlist` YAML does not excuse fails the gate
 as a required finding; a run that recorded only one backend fails closed.
 With `-diff-left2`/`-diff-right2` the phase runs multi-leg quorum instead:
 both pairings are excused independently and only divergences reproducing

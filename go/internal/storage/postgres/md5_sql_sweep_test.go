@@ -34,7 +34,6 @@ var md5SweepGoRoots = []string{"."}
 // and script proof helpers are not shipped schema and stay out of scope.
 var md5SweepSQLFiles = []string{
 	"go/internal/storage/postgres/migrations",
-	"schema/data-plane/postgres",
 }
 
 // md5SweepMinLiterals is the floor on Go string literals the sweep must

@@ -1278,9 +1278,8 @@ retracted and rebuilt rather than rewritten in place.
    new ones exist, or the statement matches nothing and orphans the row.
 
    **The consequence is user-visible, not housekeeping.** `service_evidence_key` is
-   half a primary key — `schema/data-plane/postgres/026_service_evidence_snapshots.sql:5`
-   declares it and `:10` is `PRIMARY KEY (generation_id, service_evidence_key)`,
-   indexed at `:17`; the same file is mirrored at
+   half a primary key — line `:5` declares it, `:10` is
+   `PRIMARY KEY (generation_id, service_evidence_key)`, and `:17` indexes it in
    `go/internal/storage/postgres/migrations/026_service_evidence_snapshots.sql` — and `go/internal/storage/postgres/service_changed_since_sql.go:57-79`
    uses it to classify added, updated, unchanged, **retired** and superseded
    between generations. That is published through the MCP tool

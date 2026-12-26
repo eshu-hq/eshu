@@ -60,4 +60,3 @@ go_core:
   - 'specs/replay-coverage-manifest.v1.yaml'
   - 'testdata/golden/e2e-20repo-snapshot.json'
   - 'testdata/cassettes/vulnerabilityintelligence/**'
-  - 'schema/data-plane/**'
