@@ -14,9 +14,6 @@ import (
 	"strings"
 )
 
-// SyncSelection captures the managed paths and copy-bound commit
-// identities selected during one filesystem synchronization cycle.
-
 // SyncConfig carries the filesystem-mode workspace paths and options for SyncRepositories.
 type SyncConfig struct {
 	ReposDir         string
@@ -38,13 +35,15 @@ func CanonicalLocalPath(localPath string) string {
 	return absolutePath
 }
 
+// SyncSelection captures the managed paths and copy-bound commit identities
+// selected during one filesystem synchronization cycle.
 type SyncSelection struct {
 	SelectedRepoPaths         []string
 	SourceCommitSHAByRepoPath map[string]string
 	CorpusChanged             bool
 }
 
-// syncFilesystemRepositories materializes the selected filesystem repositories
+// SyncRepositories materializes the selected filesystem repositories
 // for one collector cycle and reports whether the on-disk corpus changed.
 //
 // The returned bool is the full-corpus changed signal: it is true whenever the
@@ -134,6 +133,7 @@ func SyncRepositories(
 	}, nil
 }
 
+// RepoPaths resolves the source and managed target paths for one filesystem repository ID.
 func RepoPaths(
 	config SyncConfig,
 	repoID string,
@@ -158,6 +158,7 @@ func RepoPaths(
 	return sourcePath, targetPath, nil
 }
 
+// FingerprintTree computes a deterministic content-metadata digest of root for change detection.
 func FingerprintTree(root string) (string, error) {
 	root, err := filepath.Abs(root)
 	if err != nil {
@@ -249,7 +250,7 @@ func FingerprintTree(root string) (string, error) {
 	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
-// copyRepositoryTree materializes one repository's tracked/discoverable files
+// CopyRepositoryTree materializes one repository's tracked/discoverable files
 // into the managed workspace at targetRoot. sourceRoot IS the git checkout
 // (unlike targetRoot, which carries no .git of its own — issue #5649), so
 // this is the one filesystem-mode walk that resolves git-tracked status via
