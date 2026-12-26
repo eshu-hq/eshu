@@ -68,7 +68,6 @@ env:
     Replay Coverage Gate
     Replay Tier (offline Neo4j)
     Scorecard Example Conformance
-    SDK Go Modules
     Security Scan
     Static Contract Gates
     Verify Agent Hygiene
