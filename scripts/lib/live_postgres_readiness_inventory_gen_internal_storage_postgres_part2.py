@@ -288,6 +288,9 @@ TABLE = {
             "TestGuardRecheckUnchangedScopeReadsOnceLive",
             "TestGuardRecheckScopeRowBlocksCommitAndAckLive",
         ),
+        "go/internal/storage/postgres/ingestion_unchanged_state_live_test.go": (
+            "TestIngestionStoreCommitClaimedUnchangedStateLive",
+        ),
         "go/internal/storage/postgres/ingestion_vulnerability_successor_live_test.go": (
             "TestVulnerabilityUnchangedHintSkipsAndDriftCommitsLive",
             "TestVulnerabilityTrustedShrinkPassesAndUntrustedIsRefusedLive",
