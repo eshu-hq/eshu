@@ -411,6 +411,8 @@ type goGoldenEdge struct {
 	Type     string `json:"type"`
 }
 
+const goGoldenGraphSchemaVersion = "parser_golden_graph.v1"
+
 func assertGoInterfaceReceiverChainGolden(t *testing.T, rows []map[string]any) {
 	t.Helper()
 
@@ -422,8 +424,21 @@ func assertGoInterfaceReceiverChainGolden(t *testing.T, rows []map[string]any) {
 	if err := json.Unmarshal(raw, &want); err != nil {
 		t.Fatalf("Unmarshal(go_interface_receiver_chain.json) error = %v, want nil", err)
 	}
+	if want.SchemaVersion != goGoldenGraphSchemaVersion {
+		t.Fatalf("go_interface_receiver_chain.json schema_version = %q, want %q", want.SchemaVersion, goGoldenGraphSchemaVersion)
+	}
+	seenNodes := make(map[string]struct{}, len(want.Nodes))
+	for _, n := range want.Nodes {
+		if n.ID == "" {
+			t.Fatalf("go_interface_receiver_chain.json node missing id: %+v", n)
+		}
+		if _, dup := seenNodes[n.ID]; dup {
+			t.Fatalf("go_interface_receiver_chain.json duplicate node id %q", n.ID)
+		}
+		seenNodes[n.ID] = struct{}{}
+	}
 	got := goGoldenGraph{
-		SchemaVersion: want.SchemaVersion,
+		SchemaVersion: goGoldenGraphSchemaVersion,
 		Nodes: []goGoldenNode{
 			{
 				ID:   "content-entity:execute",
@@ -442,6 +457,8 @@ func assertGoInterfaceReceiverChainGolden(t *testing.T, rows []map[string]any) {
 		},
 		Edges: goInterfaceReceiverChainGoldenEdges(rows),
 	}
+	// Compare both nodes and edges deterministically (order-pinned) after schema
+	// and duplicate-ID validation above.
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Go interface receiver chain golden drift:\ngot  = %#v\nwant = %#v", got, want)
 	}

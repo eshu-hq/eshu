@@ -18,6 +18,17 @@ import (
 
 var recordedFixtureUpdateMu sync.Mutex
 
+// updateRecordedTreeFixture regenerates one committed satellite-recorded fixture
+// under testdata/recorded/.
+//
+// Regeneration ownership and cadence:
+//   - Owner: whoever modifies an inline test source tree in internal/reducer/code/call
+//     (caught immediately by source_sha256 drift) or bumps the pinned
+//     ghcr.io/eshu-hq/eshu-collector-git satellite version in Dockerfile.
+//   - Command:
+//     ESHU_UPDATE_RECORDED_FIXTURES=1 \
+//     ESHU_COLLECTOR_GIT_SATELLITE_BINARY=/path/to/eshu-collector-git-satellite \
+//     go test -count=1 ./internal/reducer/code/call/...
 func updateRecordedTreeFixture(
 	repoRoot, sourceSHA, fixturePath string,
 	needImportsMap, needIndexSource bool,
