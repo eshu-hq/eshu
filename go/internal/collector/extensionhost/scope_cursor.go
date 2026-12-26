@@ -331,8 +331,8 @@ func (s *Source) rejectFailureScopeCursor(ctx context.Context, item workflow.Wor
 }
 
 // armFreshnessSkipCursorWriter builds the claim-fenced cursor writer for
-// unchanged cursor updates and CollectedGeneration.FreshnessSkipStateWriter
-// (wired in Wave 2A). Returns nil when unwired, cursor is nil, or hold is true.
+// unchanged cursor updates and CollectedGeneration.FreshnessSkipStateWriter.
+// Returns nil when unwired, cursor is nil, or hold is true.
 func (s *Source) armFreshnessSkipCursorWriter(item workflow.WorkItem, result sdkcollector.Result, lookup scopeCursorLookup, cursor *ScopeCursorUpdate) collector.GenerationStateWriter {
 	if s.scopeCursorStore == nil || cursor == nil || cursor.Hold {
 		return nil
@@ -393,6 +393,10 @@ func (s *Source) armCollectedScopeCursorWriter(ctx context.Context, item workflo
 		s.collectorInstanceID, item.CollectorKind, item.ScopeID, expectedCursorVersion(lookup), commit, opts,
 	)
 	collected.StateWriter = chainStateWriters(collected.StateWriter, writer)
+	collected.FreshnessSkipStateWriter = chainStateWriters(
+		collected.FreshnessSkipStateWriter,
+		s.armFreshnessSkipCursorWriter(item, result, lookup, cursor),
+	)
 	s.recordScopeCursorDecision(ctx, item.CollectorKind, telemetry.CollectorCursorOutcomeAdvanced)
 }
 

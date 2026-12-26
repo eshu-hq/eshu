@@ -557,11 +557,16 @@ func TestCollectPagesScopeCursorPlacementRules(t *testing.T) {
 		if got := collectFacts(t, collected); len(got) != 2 {
 			t.Fatalf("collected facts = %d, want 2", len(got))
 		}
-		if collected.StateWriter == nil || len(store.advanceCalls) != 1 {
-			t.Fatalf("expected 1 CompareAndAdvanceWriter armed, got writer=%v calls=%d", collected.StateWriter != nil, len(store.advanceCalls))
+		if collected.StateWriter == nil || collected.FreshnessSkipStateWriter == nil || len(store.advanceCalls) != 2 {
+			t.Fatalf("expected commit + freshness-skip CompareAndAdvanceWriter armed, got writer=%v freshness=%v calls=%d",
+				collected.StateWriter != nil, collected.FreshnessSkipStateWriter != nil, len(store.advanceCalls))
 		}
-		if store.advanceCalls[0].update.ETag != `W/"multi-page-etag"` || store.advanceCalls[0].update.Serial != "9" {
-			t.Fatalf("armed commit = %+v", store.advanceCalls[0].update)
+		if store.advanceCalls[0].update.ETag != `W/"multi-page-etag"` || store.advanceCalls[0].update.Serial != "9" || store.advanceCalls[0].opts.AllowCASConflictHold {
+			t.Fatalf("armed commit = %+v", store.advanceCalls[0])
+		}
+		if store.advanceCalls[1].update.ETag != `W/"multi-page-etag"` || store.advanceCalls[1].update.Serial != "9" ||
+			!store.advanceCalls[1].opts.AllowCASConflictHold || store.advanceCalls[1].update.Outcome != string(sdkcollector.ResultUnchanged) {
+			t.Fatalf("armed freshness skip = %+v", store.advanceCalls[1])
 		}
 		metrics := readScopeCursorMetrics(t, reader)
 		want := map[scopeCursorMetricKey]int64{
@@ -855,9 +860,9 @@ func TestResolveResultScopeCursorArmingMatrix(t *testing.T) {
 		if err != nil || !ok {
 			t.Fatalf("NextClaimed() ok=%t err=%v", ok, err)
 		}
-		if collected.StateWriter != nil || len(store.advanceCalls) != 0 || len(store.touchCalls) != 0 {
-			t.Fatalf("expected nil StateWriter (explicit opt-in only), got writer=%v advance=%d touch=%d",
-				collected.StateWriter != nil, len(store.advanceCalls), len(store.touchCalls))
+		if collected.StateWriter != nil || collected.FreshnessSkipStateWriter != nil || len(store.advanceCalls) != 0 || len(store.touchCalls) != 0 {
+			t.Fatalf("expected nil StateWriter and FreshnessSkipStateWriter (explicit opt-in only), got writer=%v freshness=%v advance=%d touch=%d",
+				collected.StateWriter != nil, collected.FreshnessSkipStateWriter != nil, len(store.advanceCalls), len(store.touchCalls))
 		}
 		metrics := readScopeCursorMetrics(t, reader)
 		want := map[scopeCursorMetricKey]int64{
@@ -883,8 +888,8 @@ func TestResolveResultScopeCursorArmingMatrix(t *testing.T) {
 		if err != nil || !ok {
 			t.Fatalf("NextClaimed() ok=%t err=%v", ok, err)
 		}
-		if collected.StateWriter != nil || len(store.advanceCalls) != 0 || len(store.touchCalls) != 0 {
-			t.Fatalf("expected nil StateWriter on hold=true")
+		if collected.StateWriter != nil || collected.FreshnessSkipStateWriter != nil || len(store.advanceCalls) != 0 || len(store.touchCalls) != 0 {
+			t.Fatalf("expected nil StateWriter and FreshnessSkipStateWriter on hold=true")
 		}
 		metrics := readScopeCursorMetrics(t, reader)
 		want := map[scopeCursorMetricKey]int64{
@@ -911,21 +916,70 @@ func TestResolveResultScopeCursorArmingMatrix(t *testing.T) {
 		if err != nil || !ok {
 			t.Fatalf("NextClaimed() ok=%t err=%v", ok, err)
 		}
-		if collected.StateWriter == nil || len(store.advanceCalls) != 1 {
-			t.Fatalf("expected CompareAndAdvanceWriter armed")
+		if collected.StateWriter == nil || collected.FreshnessSkipStateWriter == nil || len(store.advanceCalls) != 2 {
+			t.Fatalf("expected commit + freshness-skip CompareAndAdvanceWriter armed, got writer=%v freshness=%v calls=%d",
+				collected.StateWriter != nil, collected.FreshnessSkipStateWriter != nil, len(store.advanceCalls))
 		}
 		call := store.advanceCalls[0]
 		if call.expectedVersion != 4 || call.opts.AllowCASConflictHold || call.update.Outcome != string(sdkcollector.ResultPartial) {
 			t.Fatalf("advance call = %+v", call)
 		}
+		freshnessCall := store.advanceCalls[1]
+		if freshnessCall.expectedVersion != 4 || !freshnessCall.opts.AllowCASConflictHold || freshnessCall.update.Outcome != string(sdkcollector.ResultUnchanged) {
+			t.Fatalf("freshness advance call = %+v", freshnessCall)
+		}
 		if err := collected.StateWriter(context.Background(), nil); err == nil {
 			t.Fatal("StateWriter() on CAS conflict with AllowCASConflictHold=false returned nil, want error")
+		}
+		// FreshnessSkipStateWriter holds CAS conflict cleanly and emits cas_conflict.
+		if err := collected.FreshnessSkipStateWriter(context.Background(), nil); err != nil {
+			t.Fatalf("FreshnessSkipStateWriter() on CAS conflict returned %v, want nil", err)
 		}
 		metrics := readScopeCursorMetrics(t, reader)
 		want := map[scopeCursorMetricKey]int64{
 			{"terraform_state", telemetry.CollectorCursorOutcomeInjected}:    1,
 			{"terraform_state", telemetry.CollectorCursorOutcomeAdvanced}:    1,
-			{"terraform_state", telemetry.CollectorCursorOutcomeCASConflict}: 1,
+			{"terraform_state", telemetry.CollectorCursorOutcomeCASConflict}: 2,
+		}
+		if !maps.Equal(metrics, want) {
+			t.Fatalf("metrics = %v, want %v", metrics, want)
+		}
+	})
+
+	t.Run("complete with identical stored cursor arms CompareAndAdvance for commit and TouchUnchanged for freshness skip", func(t *testing.T) {
+		t.Parallel()
+		item := scopeCursorTestWorkItem()
+		script := &scriptRunner{calls: []CallResult{{
+			Result: completeV1Alpha3Result(item, testSDKFact(item)),
+			Cursor: &ScopeCursorUpdate{
+				CursorValue: "tok-1",
+				ETag:        `W/"etag-1"`,
+				Serial:      "10",
+				WatermarkAt: "2026-07-08T11:00:00Z",
+				Metadata:    map[string]string{"mode": "etag"},
+			},
+		}}}
+		store := &fakeScopeCursorStore{found: true, state: stored}
+		inst, reader := newScopeCursorTestInstruments(t)
+		source := mustNewScopeCursorSource(t, script, store, inst, nil)
+
+		collected, ok, err := source.NextClaimed(context.Background(), item)
+		if err != nil || !ok {
+			t.Fatalf("NextClaimed() ok=%t err=%v", ok, err)
+		}
+		if collected.StateWriter == nil || collected.FreshnessSkipStateWriter == nil {
+			t.Fatalf("expected both StateWriter and FreshnessSkipStateWriter armed")
+		}
+		if len(store.advanceCalls) != 1 || store.advanceCalls[0].opts.AllowCASConflictHold || store.advanceCalls[0].expectedVersion != 4 {
+			t.Fatalf("advanceCalls = %+v", store.advanceCalls)
+		}
+		if len(store.touchCalls) != 1 || !store.touchCalls[0].opts.AllowCASConflictHold || store.touchCalls[0].expectedVersion != 4 {
+			t.Fatalf("touchCalls = %+v", store.touchCalls)
+		}
+		metrics := readScopeCursorMetrics(t, reader)
+		want := map[scopeCursorMetricKey]int64{
+			{"terraform_state", telemetry.CollectorCursorOutcomeInjected}: 1,
+			{"terraform_state", telemetry.CollectorCursorOutcomeAdvanced}: 1,
 		}
 		if !maps.Equal(metrics, want) {
 			t.Fatalf("metrics = %v, want %v", metrics, want)
@@ -1136,14 +1190,20 @@ func TestScopeCursorChainsAfterCommitPolicyAndFreshnessSkipHelper(t *testing.T) 
 	if err != nil || !ok {
 		t.Fatalf("NextClaimed() ok=%t err=%v", ok, err)
 	}
-	if collected.StateWriter == nil {
-		t.Fatal("StateWriter = nil, want chained policy + scope cursor writer")
+	if collected.StateWriter == nil || collected.FreshnessSkipStateWriter == nil {
+		t.Fatal("StateWriter and FreshnessSkipStateWriter must both be armed")
 	}
 	if err := collected.StateWriter(context.Background(), nil); err != nil {
 		t.Fatalf("StateWriter() err = %v", err)
 	}
 	if !slices.Equal(order, []string{"commit_policy", "scope_cursor_advance"}) {
 		t.Fatalf("writer order = %v, want [commit_policy scope_cursor_advance]", order)
+	}
+	if err := collected.FreshnessSkipStateWriter(context.Background(), nil); err != nil {
+		t.Fatalf("FreshnessSkipStateWriter() err = %v", err)
+	}
+	if !slices.Equal(order, []string{"commit_policy", "scope_cursor_advance", "scope_cursor_advance"}) {
+		t.Fatalf("writer order after freshness skip = %v", order)
 	}
 
 	// Wave 2A armFreshnessSkipCursorWriter helper: seeds on miss, touches on match, nil on hold/nil.

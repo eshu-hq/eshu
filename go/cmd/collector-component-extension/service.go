@@ -264,6 +264,10 @@ func buildClaimedService(
 		// across the claim's generation for the aws kind only (#12471);
 		// it is nil for every other kind.
 		AWSCarryForward: carryForward,
+		// ScopeCursorStore persists generic per-scope collector cursors
+		// (collector_scope_cursors) for all collector kinds hosted by this
+		// worker; satellites opt in per claim.
+		ScopeCursorStore: scopeCursorStore(database),
 	})
 	if err != nil {
 		return collector.ClaimedService{}, err

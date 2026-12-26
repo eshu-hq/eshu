@@ -35,7 +35,8 @@ through `collector.Service` for the golden-corpus gate.
 - `internal/collector` for `ClaimedService` claim, retry, heartbeat, and commit
   behavior.
 - `internal/storage/postgres` for workflow claim mutation and durable fact
-  commits.
+  commits, and `internal/storage/postgres/collectorcursor` for generic per-scope
+  collector cursors (`collector_scope_cursors`).
 - `internal/runtime`, `internal/app`, and `internal/telemetry` for hosted
   process wiring.
 
