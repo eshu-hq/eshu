@@ -88,6 +88,55 @@ func runHelperRecord(mode string, args []string) {
 	case "exit-fail":
 		_, _ = os.Stderr.WriteString("fatal: satellite record failed on tree\n")
 		os.Exit(1)
+	case "stderr-secret-fail":
+		_, _ = os.Stderr.WriteString("fatal: failed auth https://x-access-token:ghp_SuperSecretToken987654@github.com/acme/repo.git Bearer eyJsecretToken token=glpat-GitLabSecret123 password=my_db_pass\n")
+		os.Exit(1)
+	case "env-audit":
+		for _, kv := range os.Environ() {
+			k, _, _ := strings.Cut(kv, "=")
+			switch k {
+			case "ESHU_GIT_TOKEN", "GITHUB_TOKEN", "GITLAB_TOKEN",
+				"ESHU_POSTGRES_DSN", "ESHU_NEO4J_PASSWORD", "DATABASE_URL":
+				_, _ = os.Stderr.WriteString("leaked parent secret env key: " + k + "\n")
+				os.Exit(1)
+			}
+		}
+		runHelperWalkTree(*tree, *repoID, *scopeID)
+		return
+	case "fencing-token":
+		emitStubFile(parserfixture.File{
+			Language:      "git",
+			SchemaVersion: parserfixture.SchemaVersionV1,
+			Scope: parserfixture.Scope{
+				ScopeID:       *scopeID,
+				SourceSystem:  "git",
+				ScopeKind:     "repository",
+				CollectorKind: "git",
+				GenerationID:  replay.DerivedGenerationID(*scopeID),
+				ObservedAt:    time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC),
+				RepoID:        *repoID,
+				Facts: []parserfixture.Fact{
+					{
+						FactKind:         "file",
+						StableFactKey:    "file:" + *repoID + ":explicit.go",
+						CollectorKind:    "git",
+						FencingToken:     7,
+						SourceConfidence: "observed",
+						SourceURI:        filepath.Join(*tree, "explicit.go"),
+						Payload:          map[string]any{"relative_path": "explicit.go"},
+					},
+					{
+						FactKind:         "file",
+						StableFactKey:    "file:" + *repoID + ":omitted.go",
+						CollectorKind:    "git",
+						SourceConfidence: "observed",
+						SourceURI:        filepath.Join(*tree, "omitted.go"),
+						Payload:          map[string]any{"relative_path": "omitted.go"},
+					},
+				},
+			},
+		})
+		return
 	case "bad-json":
 		_, _ = os.Stdout.WriteString("{not-valid-json")
 		return

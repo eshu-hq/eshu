@@ -178,6 +178,7 @@ func (e *Emitter) emit(ctx context.Context) ([]facts.Envelope, error) {
 		"-scope-id", e.opts.ScopeID,
 	}
 	cmd := exec.CommandContext(ctx, e.satelliteBinary, args...) // #nosec G204 -- operator-configured or resolved pinned git satellite binary path
+	cmd.Env = gitsatellite.AllowedChildEnv(os.Environ())
 	cmd.WaitDelay = defaultSatelliteWaitDelay
 	var stdout bytes.Buffer
 	stderr := &boundedBuffer{max: maxSatelliteStderrBytes}
@@ -187,7 +188,7 @@ func (e *Emitter) emit(ctx context.Context) ([]facts.Envelope, error) {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, fmt.Errorf("parserfixture: git satellite %q record canceled: %w", e.satelliteBinary, ctxErr)
 		}
-		detail := strings.TrimSpace(stderr.String())
+		detail := gitsatellite.SanitizeStderr(stderr.String(), maxSatelliteStderrBytes)
 		if detail != "" {
 			return nil, fmt.Errorf(
 				"parserfixture: run git satellite %q record (set %s to a valid eshu-collector-git-satellite binary): %w (stderr=%q)",

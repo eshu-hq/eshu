@@ -336,3 +336,91 @@ func TestEmitterPropagatesContextCancellation(t *testing.T) {
 		}
 	})
 }
+
+func TestEmitterDoesNotForwardParentSecretsToSatellite(t *testing.T) {
+	dir := t.TempDir()
+	writeGoFile(t, filepath.Join(dir, "main.go"), "package main\n")
+
+	t.Setenv("GITHUB_TOKEN", "ghp_secret123")
+	t.Setenv("ESHU_POSTGRES_DSN", "postgres://u:p@h/db")
+
+	em, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
+		ScopeID:         "parser_fixture:env_audit",
+		RepoID:          "env_audit",
+		TreePath:        dir,
+		SatelliteBinary: buildStubRecordSatellite(t, "env-audit"),
+	})
+	if err != nil {
+		t.Fatalf("NewEmitter: %v", err)
+	}
+	envs := drainEnvelopes(t, em)
+	if len(envs) != 1 {
+		t.Fatalf("emitted %d envelopes, want 1", len(envs))
+	}
+}
+
+func TestEmitterRedactsSecretsInSatelliteStderr(t *testing.T) {
+	dir := t.TempDir()
+	writeGoFile(t, filepath.Join(dir, "main.go"), "package main\n")
+
+	em, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
+		ScopeID:         "parser_fixture:stderr_redact",
+		RepoID:          "stderr_redact",
+		TreePath:        dir,
+		SatelliteBinary: buildStubRecordSatellite(t, "stderr-secret-fail"),
+	})
+	if err != nil {
+		t.Fatalf("NewEmitter: %v", err)
+	}
+	_, ok, err := em.Next(context.Background())
+	if err == nil || ok {
+		t.Fatalf("Next() = (ok=%v, err=%v), want error and ok=false", ok, err)
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, gitsatellite.BinaryEnv) {
+		t.Errorf("error %q missing %s hint", msg, gitsatellite.BinaryEnv)
+	}
+	if !strings.Contains(msg, "<redacted>") {
+		t.Errorf("error %q did not redact secrets", msg)
+	}
+	for _, secret := range []string{
+		"ghp_SuperSecretToken987654",
+		"eyJsecretToken",
+		"glpat-GitLabSecret123",
+		"my_db_pass",
+		"x-access-token:",
+	} {
+		if strings.Contains(msg, secret) {
+			t.Errorf("error %q leaked secret %q", msg, secret)
+		}
+	}
+}
+
+func TestEmitterPreservesRecordedFencingToken(t *testing.T) {
+	dir := t.TempDir()
+	writeGoFile(t, filepath.Join(dir, "explicit.go"), "package explicit\n")
+
+	em, err := parserfixture.NewEmitter(parserfixture.EmitterOptions{
+		ScopeID:         "parser_fixture:fencing",
+		RepoID:          "fencing",
+		TreePath:        dir,
+		SatelliteBinary: buildStubRecordSatellite(t, "fencing-token"),
+	})
+	if err != nil {
+		t.Fatalf("NewEmitter: %v", err)
+	}
+	envs := drainEnvelopes(t, em)
+	if len(envs) != 2 {
+		t.Fatalf("emitted %d envelopes, want 2", len(envs))
+	}
+	gotTokens := map[string]int64{}
+	for _, env := range envs {
+		gotTokens[env.StableFactKey] = env.FencingToken
+	}
+	if got := gotTokens["file:fencing:explicit.go"]; got != 7 {
+		t.Errorf("explicit.go FencingToken = %d, want 7", got)
+	}
+	if got := gotTokens["file:fencing:omitted.go"]; got != 0 {
+		t.Errorf("omitted.go FencingToken = %d, want 0", got)
+	}
+}

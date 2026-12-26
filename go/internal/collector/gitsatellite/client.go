@@ -89,14 +89,14 @@ func (c Client) VerifyReadiness(ctx context.Context) (VersionInfo, error) {
 
 	binaryPath := c.binaryPath()
 	cmd := exec.CommandContext(ctx, binaryPath, "version", "--json") // #nosec G204 -- operator-configured or default satellite binary path
-	cmd.Env = allowedChildEnv(os.Environ())
+	cmd.Env = AllowedChildEnv(os.Environ())
 	cmd.WaitDelay = defaultWaitDelay
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		return VersionInfo{}, fmt.Errorf("gitsatellite readiness %q version --json failed: %w (stderr=%q)",
-			binaryPath, err, sanitizeStderr(stderr.String(), 512))
+			binaryPath, err, SanitizeStderr(stderr.String(), 512))
 	}
 
 	var info VersionInfo
@@ -189,7 +189,7 @@ func (c Client) StreamRepository(ctx context.Context, req CollectRequest) (colle
 
 	procCtx, cancelProc := context.WithCancel(spanCtx)
 	cmd := exec.CommandContext(procCtx, c.binaryPath(), "collect") // #nosec G204 -- operator-configured or default satellite binary path; request and credentials travel via stdin only
-	cmd.Env = allowedChildEnv(os.Environ())
+	cmd.Env = AllowedChildEnv(os.Environ())
 	cmd.WaitDelay = defaultWaitDelay
 	cmd.Stdin = bytes.NewReader(stdinBytes)
 	stdoutPipe, err := cmd.StdoutPipe()
@@ -342,14 +342,14 @@ func (a activeStream) run(procCtx context.Context, cancelProc context.CancelFunc
 func (a activeStream) finalize(term stream.Terminal, readErr, waitErr error) error {
 	if readErr != nil {
 		err := fmt.Errorf("gitsatellite: read collect stream: %w", readErr)
-		if detail := sanitizeStderr(a.stderr.String(), 512); detail != "" {
+		if detail := SanitizeStderr(a.stderr.String(), 512); detail != "" {
 			err = fmt.Errorf("%w (stderr=%q)", err, detail)
 		}
 		return err
 	}
 	if waitErr != nil {
 		return fmt.Errorf("gitsatellite: collect process exited: %w (stderr=%q)",
-			waitErr, sanitizeStderr(a.stderr.String(), 512))
+			waitErr, SanitizeStderr(a.stderr.String(), 512))
 	}
 	if _, finErr := a.sv.Finalize(term.State, term.Generation); finErr != nil {
 		return fmt.Errorf("gitsatellite: finalize stream validation: %w", finErr)

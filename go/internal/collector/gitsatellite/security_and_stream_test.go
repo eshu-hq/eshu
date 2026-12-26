@@ -211,7 +211,7 @@ func TestStreamRepositoryParsesPreparseDropReason(t *testing.T) {
 func TestAllowedChildEnvFiltersNonSecretTuningAndRejectsSecrets(t *testing.T) {
 	t.Parallel()
 
-	got := allowedChildEnv([]string{
+	got := AllowedChildEnv([]string{
 		"PATH=/usr/bin",
 		"LC_ALL=C.UTF-8",
 		"OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318",
