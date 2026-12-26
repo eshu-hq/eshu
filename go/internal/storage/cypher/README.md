@@ -17,7 +17,7 @@ flowchart LR
   D --> G
   F --> G
   OS --> G
-  G --> H["Neo4j / NornicDB\ndriver (cmd/ wiring)"]
+  G --> H["Neo4j driver (cmd/ wiring)"]
 ```
 
 ## Internal flow
@@ -161,11 +161,9 @@ See `doc.go` for the full godoc contract. Key exported groups:
   `internal/reducer/sharedintent` — `sharedintent.Row` consumed by `EdgeWriter`
 - `internal/telemetry` — `telemetry.Instruments`, span and attribute helpers
 
-Concrete Neo4j/NornicDB driver adapters live in `cmd/` wiring packages, not in
-this package. This package owns the backend-neutral writer contracts; `cmd/`
-owns the wiring. NornicDB owns the promoted runtime path. Any additional
-Cypher/Bolt backend must run these shared statements or use a small, documented
-adapter seam.
+Concrete Neo4j driver adapters live in `cmd/` wiring packages, not in this
+package. This package owns the Cypher writer contracts; `cmd/` owns the
+Neo4j driver wiring.
 
 ## Telemetry
 
@@ -180,7 +178,7 @@ adapter seam.
 - `eshu_dp_neo4j_deadlock_retries_total` — legacy counter in
   `RetryingExecutor` labeled by `write_phase` and bounded `reason`; counts
   transient graph-write retries, including deadlocks, lock timeouts, retryable
-  driver connectivity errors, retryable NornicDB commit conflicts, and the Neo4j parser interval race (`reason=neo4j_parser_interval_race`, #8190)
+  driver connectivity errors, and the Neo4j parser interval race (`reason=neo4j_parser_interval_race`, #8190)
 - `eshu_dp_canonical_atomic_writes_total` / `eshu_dp_canonical_atomic_fallbacks_total`
   — whether `CanonicalNodeWriter` used the group or sequential path
 - `eshu_dp_canonical_terraform_tracks_state_skipped_total` — `TerraformStateResource`
@@ -204,7 +202,7 @@ adapter seam.
 
 ## Operational notes
 
-- Manual Neo4j or NornicDB production-profile performance runs must apply
+- Manual Neo4j production-profile performance runs must apply
   `eshu-bootstrap-data-plane` before indexing. `eshu-bootstrap-index` applies the
   Postgres bootstrap schema, but it does not apply graph indexes or constraints;
   runs that skip the data-plane schema step are setup diagnostics, not backend

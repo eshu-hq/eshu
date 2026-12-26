@@ -3,10 +3,10 @@
 
 package graph
 
-// This file holds the secondary-index and fulltext-index DDL tables split out
-// of schema_tables.go to stay under the repo's 500-line file cap. Consumed by
-// schema.go the same way schema_tables.go's constraint tables are; add new
-// performance, NornicDB-only merge-lookup, or fulltext indexes here.
+// This file holds the secondary-index DDL table split out of schema_tables.go
+// to stay under the repo's 500-line file cap. Consumed by schema.go the same
+// way schema_tables.go's constraint tables are; add new performance indexes
+// here.
 
 // schemaPerformanceIndexes lists secondary indexes that improve query
 // performance for common access patterns.
@@ -444,45 +444,4 @@ var schemaPerformanceIndexes = []string{
 	"CREATE INDEX sbom_document_scope_id IF NOT EXISTS FOR (s:SBOMDocument) ON (s.scope_id)",
 	"CREATE INDEX attestation_scope_id IF NOT EXISTS FOR (a:Attestation) ON (a.scope_id)",
 	"CREATE INDEX security_alert_scope_id IF NOT EXISTS FOR (a:SecurityAlert) ON (a.scope_id)",
-}
-
-// nornicDBMergeLookupIndexes are explicit property indexes required for
-// NornicDB's schema-backed MERGE lookup path. Neo4j uniqueness constraints
-// already create backing indexes for these schemas; keep this NornicDB-only to
-// avoid duplicate-index warnings on Neo4j.
-//
-// The SourceLocalRecord.scope_id and Parameter.path entries cover labels whose
-// composite UNIQUE constraints declared in schemaConstraints are silently
-// dropped by nornicDBSchemaConstraint because NornicDB rejects composite
-// constraint syntax. Without a backing single-property index, MERGE on those
-// labels in the source-local projection writer and the canonical
-// HAS_PARAMETER edge falls through to a full label scan, which the comment
-// above the source_local_record_unique constraint calls out as O(n²) for
-// large-repo projection.
-var nornicDBMergeLookupIndexes = []string{
-	"CREATE INDEX nornicdb_repository_id_lookup IF NOT EXISTS FOR (r:Repository) ON (r.id)",
-	"CREATE INDEX nornicdb_function_legacy_id_lookup IF NOT EXISTS FOR (n:Function) ON (n.id)",
-	"CREATE INDEX nornicdb_directory_path_lookup IF NOT EXISTS FOR (d:Directory) ON (d.path)",
-	"CREATE INDEX nornicdb_file_path_lookup IF NOT EXISTS FOR (f:File) ON (f.path)",
-	"CREATE INDEX nornicdb_workload_id_lookup IF NOT EXISTS FOR (w:Workload) ON (w.id)",
-	"CREATE INDEX nornicdb_workload_instance_id_lookup IF NOT EXISTS FOR (i:WorkloadInstance) ON (i.id)",
-	"CREATE INDEX nornicdb_platform_id_lookup IF NOT EXISTS FOR (p:Platform) ON (p.id)",
-	"CREATE INDEX nornicdb_endpoint_id_lookup IF NOT EXISTS FOR (e:Endpoint) ON (e.id)",
-	"CREATE INDEX nornicdb_cloud_action_id_lookup IF NOT EXISTS FOR (a:CloudAction) ON (a.id)",
-	"CREATE INDEX nornicdb_codeowner_team_ref_lookup IF NOT EXISTS FOR (t:CodeownerTeam) ON (t.ref)",
-	"CREATE INDEX nornicdb_evidence_artifact_id_lookup IF NOT EXISTS FOR (a:EvidenceArtifact) ON (a.id)",
-	// KubernetesWorkload has a cluster_id/namespace index pair above but no
-	// .id-property index, unlike the other by-id-anchored labels this handler
-	// serves. The workload node writer (kubernetes/workload.go) sets w.id = row.uid (the live
-	// object identity), and analyze_infra_relationships/getRelationships anchors
-	// its MATCH on n.id; without this index that anchor falls back to a
-	// KubernetesWorkload label scan (#5436).
-	"CREATE INDEX nornicdb_kubernetes_workload_id_lookup IF NOT EXISTS FOR (w:KubernetesWorkload) ON (w.id)",
-	"CREATE INDEX nornicdb_environment_name_lookup IF NOT EXISTS FOR (e:Environment) ON (e.name)",
-	"CREATE INDEX nornicdb_source_local_record_scope_lookup IF NOT EXISTS FOR (n:SourceLocalRecord) ON (n.scope_id)",
-	"CREATE INDEX nornicdb_parameter_path_lookup IF NOT EXISTS FOR (n:Parameter) ON (n.path)",
-	// RuntimeDeclaration's five-part identity constraint is composite, which
-	// nornicDBSchemaConstraint drops, so the reducer MERGE needs this
-	// single-property lookup to avoid a label scan per row (#8816).
-	"CREATE INDEX nornicdb_runtime_declaration_repo_id_lookup IF NOT EXISTS FOR (d:RuntimeDeclaration) ON (d.repo_id)",
 }

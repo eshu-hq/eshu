@@ -38,7 +38,7 @@ func parserRaceError(cypher string, off int, name string) error {
 		lineEnd = off + i
 	}
 	return &neo4jdriver.Neo4jError{
-		Code: nornicDBStatementSyntaxErrorCode,
+		Code: neo4jStatementSyntaxErrorCode,
 		Msg: fmt.Sprintf("Variable `%s` not defined (line %d, column %d (offset: %d))\n\"%s\"\n%s^",
 			name, line, col, off, cypher[lineStart:lineEnd], strings.Repeat(" ", col)),
 	}
@@ -132,15 +132,15 @@ func TestParserIntervalRaceStaysNarrow(t *testing.T) {
 		{"name is a non-prefix substring", parserRaceError(root, 266, root[1:40]), []Statement{fileStatement(root)}},
 		{"offset past the 1000 cache bound", parserRaceError(farCypher, farOff, "U"), []Statement{fileStatement(farCypher)}},
 		{"offset past statement end", &neo4jdriver.Neo4jError{
-			Code: nornicDBStatementSyntaxErrorCode,
+			Code: neo4jStatementSyntaxErrorCode,
 			Msg:  "Variable `U` not defined (line 9, column 5 (offset: 99999))",
 		}, []Statement{fileStatement(root)}},
 		{"line inconsistent with offset", &neo4jdriver.Neo4jError{
-			Code: nornicDBStatementSyntaxErrorCode,
+			Code: neo4jStatementSyntaxErrorCode,
 			Msg:  "Variable `U` not defined (line 2, column 5 (offset: 266))",
 		}, []Statement{fileStatement(root)}},
 		{"column inconsistent with offset", &neo4jdriver.Neo4jError{
-			Code: nornicDBStatementSyntaxErrorCode,
+			Code: neo4jStatementSyntaxErrorCode,
 			Msg:  "Variable `U` not defined (line 9, column 6 (offset: 266))",
 		}, []Statement{fileStatement(root)}},
 		{
@@ -153,7 +153,7 @@ func TestParserIntervalRaceStaysNarrow(t *testing.T) {
 			Msg:  parserRaceError(root, 266, "U").(*neo4jdriver.Neo4jError).Msg,
 		}, []Statement{fileStatement(root)}},
 		{"different syntax message", &neo4jdriver.Neo4jError{
-			Code: nornicDBStatementSyntaxErrorCode,
+			Code: neo4jStatementSyntaxErrorCode,
 			Msg:  "Invalid input 'BROKEN': expected a graph pattern (line 9, column 5 (offset: 266))",
 		}, []Statement{fileStatement(root)}},
 		{
@@ -161,7 +161,7 @@ func TestParserIntervalRaceStaysNarrow(t *testing.T) {
 			[]Statement{fileStatement(root)},
 		},
 		{"overflowing offset", &neo4jdriver.Neo4jError{
-			Code: nornicDBStatementSyntaxErrorCode,
+			Code: neo4jStatementSyntaxErrorCode,
 			Msg:  "Variable `U` not defined (line 9, column 5 (offset: 99999999999999999999999))",
 		}, []Statement{fileStatement(root)}},
 		{"nil error", nil, []Statement{fileStatement(root)}},
@@ -189,7 +189,7 @@ func TestParserIntervalRaceLeavesNornicDBClassificationUnchanged(t *testing.T) {
 
 	merge := Statement{Operation: OperationCanonicalUpsert, Cypher: "MERGE (a)-[r:R]->(b)"}
 	snapshot := &neo4jdriver.Neo4jError{
-		Code: nornicDBStatementSyntaxErrorCode,
+		Code: neo4jStatementSyntaxErrorCode,
 		Msg:  nornicDBRelationshipSnapshotConflictMessage,
 	}
 	if got := classifyRetryableGraphWriteError(snapshot, merge); got != graphWriteRetryReasonWriteConflict {
@@ -199,13 +199,13 @@ func TestParserIntervalRaceLeavesNornicDBClassificationUnchanged(t *testing.T) {
 		t.Errorf("snapshot group reason = %q, want %q", got, graphWriteRetryReasonWriteConflict)
 	}
 	unique := &neo4jdriver.Neo4jError{
-		Code: nornicDBStatementSyntaxErrorCode,
+		Code: neo4jStatementSyntaxErrorCode,
 		Msg:  nornicDBPlatformCommitUniqueConflictMessage,
 	}
 	if got := classifyRetryableGraphWriteGroupError(unique, []Statement{merge}); got != graphWriteRetryReasonUniqueConflict {
 		t.Errorf("unique group reason = %q, want %q", got, graphWriteRetryReasonUniqueConflict)
 	}
-	plain := &neo4jdriver.Neo4jError{Code: nornicDBStatementSyntaxErrorCode, Msg: "Invalid input 'X'"}
+	plain := &neo4jdriver.Neo4jError{Code: neo4jStatementSyntaxErrorCode, Msg: "Invalid input 'X'"}
 	if got := classifyRetryableGraphWriteGroupError(plain, []Statement{merge}); got != "" {
 		t.Errorf("plain syntax group reason = %q, want terminal", got)
 	}

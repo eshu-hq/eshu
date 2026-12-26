@@ -23,7 +23,7 @@ func TestCapture_TruthEnvelopeVerbatimAndExcerptDropped(t *testing.T) {
 		Capability: "trace.service_story",
 		Profile:    querycontract.ProfileLocalAuthoritative,
 		Basis:      querycontract.TruthBasisContentIndex,
-		Backend:    querycontract.GraphBackendNornicDB,
+		Backend:    querycontract.GraphBackendNeo4j,
 		Reason:     "derived from content index",
 	}
 	bundle, err := Capture(CaptureInput{

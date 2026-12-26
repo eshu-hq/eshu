@@ -30,7 +30,7 @@ func baseSupplyChainInput() InvestigationPacketInput {
 			Capability: "supply_chain.impact_explain",
 			Profile:    querycontract.ProfileLocalAuthoritative,
 			Basis:      querycontract.TruthBasisAuthoritativeGraph,
-			Backend:    querycontract.GraphBackendNornicDB,
+			Backend:    querycontract.GraphBackendNeo4j,
 			Freshness:  querycontract.TruthFreshness{State: querycontract.FreshnessFresh},
 		},
 		Summary: "Advisory reaches svc-checkout through 1 workload.",

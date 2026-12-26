@@ -37,10 +37,9 @@ type BackpressureObserver interface {
 
 // BackpressureExecutor bounds the number of concurrent graph writes flowing
 // through Inner to MaxInFlight permits. It is the root-cause control for issue
-// #3560: NornicDB write/retract timeouts recur when every reducer/projector
-// worker drives a graph write at once, so a slow backend is hit by N
-// simultaneous writes that all exceed their deadline and dead-letter recoverable
-// work. By capping in-flight writes, a slow backend holds its permits longer,
+// #3560: write/retract timeouts recur when every reducer/projector worker
+// drives a graph write at once, so a slow backend is hit by N simultaneous
+// writes that all exceed their deadline and dead-letter recoverable work. By capping in-flight writes, a slow backend holds its permits longer,
 // which blocks additional workers at the write boundary and slows intake
 // (closed-loop backpressure) instead of converting transient slowness into a
 // dead-letter flood.
@@ -300,12 +299,11 @@ func (w executeOnlyBackpressureWrapper) Execute(ctx context.Context, stmt Statem
 }
 
 // ExecuteOnlyBackpressureExecutor returns an Executor backed by bp that does
-// not expose GroupExecutor or ProbeExecutor. Use when the inner executor is an
-// ExecuteOnlyExecutor (ESHU_NORNICDB_CANONICAL_GROUPED_WRITES=false) so
-// type assertions for GroupExecutor or ProbeExecutor correctly fall through to
-// sequential execution or an unsupported-probe fallback rather than hitting
-// errInnerNoExecuteGroup or errInnerNoExecuteProbe inside ExecuteGroup or
-// ExecuteProbe.
+// not expose GroupExecutor or ProbeExecutor. Use when the inner executor does
+// not support grouped writes so type assertions for GroupExecutor or
+// ProbeExecutor correctly fall through to sequential execution or an
+// unsupported-probe fallback rather than hitting errInnerNoExecuteGroup or
+// errInnerNoExecuteProbe inside ExecuteGroup or ExecuteProbe.
 func ExecuteOnlyBackpressureExecutor(bp *BackpressureExecutor) Executor {
 	return executeOnlyBackpressureWrapper{bp: bp}
 }

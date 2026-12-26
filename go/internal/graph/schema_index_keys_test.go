@@ -26,7 +26,7 @@ func TestSchemaIndexKeysCoverEveryIndexStatement(t *testing.T) {
 		byName[k.Name] = k
 	}
 
-	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
+	for _, backend := range []SchemaBackend{SchemaBackendNeo4j} {
 		stmts, err := SchemaStatementsForBackend(backend)
 		if err != nil {
 			t.Fatalf("SchemaStatementsForBackend(%s) error = %v", backend, err)

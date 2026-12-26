@@ -5,9 +5,8 @@
 `graph` owns the source-local graph write contract and the Cypher builders
 used by backend adapters and schema bootstrap. It defines the `Writer` port,
 the `Materialization` and `Record` input types, canonical entity merge
-builders, batched UNWIND helpers, and
-the `EnsureSchema` constraint and index contract for both Neo4j and NornicDB
-dialects.
+builders, batched UNWIND helpers, and the `EnsureSchema` constraint and index
+contract for Neo4j.
 
 `CypherStatement` and `CypherExecutor` live here rather than in
 `internal/storage/cypher` to avoid an import cycle between the two packages.
@@ -19,7 +18,7 @@ flowchart LR
   A["internal/projector\ncanonical_builder.go"] --> B["graph.Writer\ngraph.Materialization"]
   B --> C["storage/cypher\nCanonicalNodeWriter"]
   D["cmd/bootstrap-data-plane\ncmd/eshu local_graph_bootstrap"] --> E["graph.EnsureSchemaWithBackend*"]
-  E --> F["CypherExecutor\n(Neo4j or NornicDB driver)"]
+  E --> F["CypherExecutor\n(Neo4j driver)"]
   G["storage/cypher\nwriter.go"] --> H["graph.BatchMergeEntities\ngraph.BatchMergeFiles\ngraph.BatchMergeRelationships"]
 ```
 
@@ -96,11 +95,10 @@ paths.
 
 ## Infra search key index (#7245)
 
-The Neo4j dialect creates one keyword FULLTEXT index, `infra_search_key_ft`,
+The Neo4j schema creates one keyword FULLTEXT index, `infra_search_key_ft`,
 over `infra_search_key` and `infra_search_ovf` on the 27
 `InfraSearchKeyLabels` (equal to `querycontract.AllInfraLabels`), with
-`fulltext.eventually_consistent: false`. It is in `neo4jInfraSearchKeyIndexes`,
-not `schemaFulltextIndexes`, so NornicDB receives no form of it. The writer
+`fulltext.eventually_consistent: false`. The writer
 clause in `internal/storage/cypher/infra/search` fills both properties. No
 reader uses the index yet; the read cutover is #7245 PR-2.
 
@@ -141,9 +139,7 @@ Use this when bootstrap logs `bootstrap.graph.infra_search_key.oversized` or
 `graph` owns the write contract, entity merge builders, UNWIND helpers,
 and the schema DDL contract. It does not own backend
 drivers, connection pooling, or telemetry instrumentation. Those live in
-`internal/storage/cypher`, `internal/storage/neo4j`, and their NornicDB
-equivalents. Backend dialect differences belong only in the schema dialect
-helpers (`schemaDialectForBackend`, `nornicDBSchemaConstraint`).
+`internal/storage/cypher` and `internal/storage/neo4j`.
 
 ## Exported surface
 
@@ -194,7 +190,7 @@ helpers (`schemaDialectForBackend`, `nornicDBSchemaConstraint`).
 
 ### Schema
 
-- `SchemaBackend` — string enum: `SchemaBackendNeo4j`, `SchemaBackendNornicDB`.
+- `SchemaBackend` — string enum: `SchemaBackendNeo4j`.
 - `SchemaStatements() []string` — returns the ordered Neo4j DDL statements
   without executing them; useful for inspection.
 - `SchemaStatementsForBackend(backend SchemaBackend) ([]string, error)` —
@@ -220,9 +216,6 @@ helpers (`schemaDialectForBackend`, `nornicDBSchemaConstraint`).
   sorted, as fresh slices. The Neo4j entity-context anchor seeks every label in
   them (#7212), so adding or removing a uid or id constraint changes that
   anchor's statement text.
-- NornicDB receives `nornicdb_function_legacy_id_lookup` on `Function.id` so
-  relationship stories can resolve a legacy-ID-only Function without scanning
-  the full Function label.
 - `EnsureSchema(ctx, executor, logger)` — creates constraints and indexes for
   the Neo4j backend. Individual failures are logged as warnings and do not
   abort the remaining statements.
@@ -253,30 +246,17 @@ helpers (`schemaDialectForBackend`, `nornicDBSchemaConstraint`).
   ID, artifact package ID, registry-event version ID, and registry-event
   package ID keep bounded package query surfaces from falling back to label
   scans.
-- `IncidentRoutingEvidence` receives a `uid` constraint and the matching
-  NornicDB lookup index. Reducer-owned PagerDuty routing graph writes match
-  incident and routing evidence nodes by deterministic UID and never use this
-  label for service, runtime, image, commit, pull-request, Jira, or root-cause
-  truth.
-- `ExternalPrincipal` receives a `uid` constraint and the matching NornicDB
-  lookup index. Reducer-owned S3 external-principal grant writes key the node by
-  bounded principal kind/value and connect existing S3 `CloudResource` nodes to
-  those identities through `GRANTS_ACCESS_TO` edges.
-- `KubernetesNamespace` receives a `uid` constraint and the matching NornicDB
-  lookup index (issue #5651), plus `kubernetes_namespace_cluster_id` and
-  `kubernetes_namespace_namespace` secondary indexes in
-  `schema_tables_indexes.go`. The label already existed (the #5434 reducer
-  writes it via `kubernetes/namespace.go`'s `MERGE (n:
-  KubernetesNamespace {uid: row.uid})`), but had no backing index of any
-  kind before this change — every write MERGE and every future
-  cluster/namespace-scoped read fell back to a `KubernetesNamespace` label
-  scan. NornicDB rejects the composite `(cluster_id, namespace)`
-  *constraint* syntax, and composite *index* support has not been
-  separately verified, so — conservatively following the established
-  composite-constraint limitation — the two properties get separate
-  single-property indexes, mirroring the `KubernetesWorkload.cluster_id` /
-  `KubernetesWorkload.namespace` pair immediately above them in
-  `schema_tables_indexes.go`.
+- `IncidentRoutingEvidence` receives a `uid` constraint. Reducer-owned
+  PagerDuty routing graph writes match incident and routing evidence nodes by
+  deterministic UID and never use this label for service, runtime, image,
+  commit, pull-request, Jira, or root-cause truth.
+- `ExternalPrincipal` receives a `uid` constraint. Reducer-owned S3
+  external-principal grant writes key the node by bounded principal kind/value
+  and connect existing S3 `CloudResource` nodes to those identities through
+  `GRANTS_ACCESS_TO` edges.
+- `KubernetesNamespace` receives a `uid` constraint (issue #5651), plus
+  `kubernetes_namespace_cluster_id` and `kubernetes_namespace_namespace`
+  secondary indexes in `schema_tables_indexes.go`.
 
 See `doc.go` for the godoc contract.
 
@@ -354,12 +334,6 @@ relies on for every other label in `uidConstraintLabels`.
   property while semantic entity writes MERGE on the per-repo `uid`. A global
   name uniqueness constraint causes `ConstraintValidationFailed` when multiple
   repositories share module names like `consts` or `index`.
-- `NornicDB` composite `IS UNIQUE` constraints are dropped by
-  `nornicDBSchemaConstraint` because NornicDB's parser rejects the
-  multi-property form. For code-entity identities such as `Function` and
-  `Class`, the projector derives `uid` from the same `(repo, path, type, name,
-  line)` tuple before graph write, and NornicDB enforces the generated `uid`
-  constraint plus lookup index. Neo4j keeps the direct composite constraint.
 - A uniqueness key on a uid-MERGEd canonical label must be `{uid}` or a
   superset of the uid identity `(name, path, line_number)`. The canonical
   writer upserts a moved block's new uid before `entity_retract` deletes the
@@ -369,8 +343,7 @@ relies on for every other label in `uidConstraintLabels`.
   `kustomize_unique`, and `tg_config_unique` at bootstrap
   (`schema_retired_constraints.go`) and adds non-unique `path` indexes for the
   three path-keyed labels, which the delta retract seeks.
-  `TestUniqueConstraintsDoNotNarrowCanonicalUIDIdentity` guards the rule on both
-  backends.
+  `TestUniqueConstraintsDoNotNarrowCanonicalUIDIdentity` guards the rule.
   A rollback to a release inside the marker's compatible window skips graph
   DDL, so the constraints stay dropped and that release writes against the
   constraint-free schema. The old DDL runs only with
@@ -379,19 +352,6 @@ relies on for every other label in `uidConstraintLabels`.
   first (`IndexAlreadyExists`), and TerraformModule/HelmChart nodes sharing
   `(name, path)` must be resolved first (`ConstraintCreationFailed`), or the
   strict bootstrap stops.
-  NornicDB retires the three single-property constraints (`kustomize_unique`,
-  `helm_values_unique`, `tg_config_unique`; #7097) the same way, through
-  `nornicDBRetiredUniqueConstraints`. It never created the composite forms.
-  Its violation surfaces as `Neo.TransientError.Transaction.Outdated`, so a
-  moved block retried instead of dead-lettering. NornicDB adds no `path`
-  index: the delta retract's `n.path IN $file_paths` filter, combined with
-  the repo, evidence-source and generation predicates, is a label scan on the
-  pinned NornicDB with or without a `path` index or constraint. NornicDB does
-  seek a `path` index for `path = $p` and for `IN` alone (separate review
-  probe), so the retract is a pre-existing gap, not a shape that cannot be
-  anchored
-  (#7097).
-  Its fingerprint moved and the previous one stays compatible.
 - The #12263 work item and documentation graph adds `WorkItem`,
   `DocumentationDocument`, and `DocumentationSection` uid uniqueness
   constraints (`uidConstraintLabels`). It adds `work_item_key`,
@@ -434,8 +394,6 @@ relies on for every other label in `uidConstraintLabels`.
 ## Related docs
 
 - `docs/public/architecture.md` — ownership table
-- `docs/internal/gates/backend-conformance.md` — NornicDB
-  compatibility dialect evidence
 - `go/internal/storage/cypher/README.md` — canonical write adapters that
   implement `Writer` and use the batch helpers
 

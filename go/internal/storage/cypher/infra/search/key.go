@@ -25,8 +25,7 @@ import (
 //
 // Measured on the pinned neo4j:2026-community (2026.08.1): `null IS :: STRING`
 // is true, so each part guards with IS :: STRING NOT NULL; size() counts code
-// points. The pinned NornicDB image does not evaluate the type predicate (it
-// stores the expression text), so the NornicDB dialect omits the clause.
+// points.
 
 // Dialect selects whether graph writers append the infra search
 // key clause. The zero value is invalid on purpose: production wiring must
@@ -39,7 +38,7 @@ const (
 	// shape the default constructors emit.
 	On Dialect = iota + 1
 	// Off leaves every statement byte-identical to the
-	// statement without the key. It is the NornicDB dialect.
+	// statement without the key (for tests and fixtures).
 	Off
 )
 
@@ -61,7 +60,7 @@ func (d Dialect) String() string {
 
 // DialectForBackend maps the configured graph backend, the same
 // value that selects the schema dialect, to the writer dialect: Neo4j writes
-// the key, NornicDB does not. Any other value is an error. Writing binaries
+// the key; any other value is an error. Writing binaries
 // pass graph.SchemaBackend(runtimecfg.LoadGraphBackend(...)); the two value
 // sets are pinned equal by TestRuntimeGraphBackendsMatchSchemaBackends. This
 // package must not import internal/runtime: runtime's tests import
@@ -70,8 +69,6 @@ func DialectForBackend(backend graph.SchemaBackend) (Dialect, error) {
 	switch backend {
 	case graph.SchemaBackendNeo4j:
 		return On, nil
-	case graph.SchemaBackendNornicDB:
-		return Off, nil
 	}
 	return 0, fmt.Errorf("infra search key dialect: unsupported graph backend %q", backend)
 }

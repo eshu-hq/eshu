@@ -41,10 +41,9 @@
     "Type": "enum",
     "Default": "neo4j",
     "Subsystem": "graph",
-    "Description": "Graph database backend. Neo4j is the canonical deployment backend and default; NornicDB is secondary for explicit local embedded development only.",
+    "Description": "Graph database backend. Neo4j is the canonical deployment backend and default.",
     "Allowed": [
-      "neo4j",
-      "nornicdb"
+      "neo4j"
     ],
     "Aliases": null,
     "Deprecated": false,
@@ -55,7 +54,7 @@
     "Type": "string",
     "Default": "",
     "Subsystem": "graph",
-    "Description": "Graph backend database name; defaults to neo4j for neo4j and nornic for nornicdb.",
+    "Description": "Graph backend database name; defaults to neo4j.",
     "Allowed": null,
     "Aliases": [
       "NEO4J_DATABASE"

@@ -29,7 +29,7 @@ import (
 func TestPreModuleIdentityWriterIsRefused(t *testing.T) {
 	t.Parallel()
 
-	for _, backend := range []graph.SchemaBackend{graph.SchemaBackendNeo4j, graph.SchemaBackendNornicDB} {
+	for _, backend := range []graph.SchemaBackend{graph.SchemaBackendNeo4j} {
 		t.Run(string(backend), func(t *testing.T) {
 			t.Parallel()
 
@@ -66,7 +66,7 @@ func TestPreModuleIdentityWriterIsRefused(t *testing.T) {
 func TestRequireCompatibleRefusesCutoverWriterOnPreCutoverSchema(t *testing.T) {
 	t.Parallel()
 
-	backend := graph.SchemaBackendNornicDB
+	backend := graph.SchemaBackendNeo4j
 	stale, err := graph.PreModuleIdentitySchemaApplication(backend)
 	if err != nil {
 		t.Fatalf("PreModuleIdentitySchemaApplication() error = %v, want nil", err)

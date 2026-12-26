@@ -19,17 +19,3 @@ func TestSchemaStatementsContainsKubernetesWorkloadSchema(t *testing.T) {
 		assertContainsStatement(t, stmts, want)
 	}
 }
-
-func TestSchemaStatementsForBackendDropsKubernetesWorkloadNornicDBUIDLookupIndex(t *testing.T) {
-	t.Parallel()
-
-	stmts, err := SchemaStatementsForBackend(SchemaBackendNornicDB)
-	if err != nil {
-		t.Fatalf("SchemaStatementsForBackend returned error: %v", err)
-	}
-	assertContainsStatement(
-		t,
-		stmts,
-		"DROP INDEX nornicdb_kubernetes_workload_uid_lookup IF EXISTS",
-	)
-}

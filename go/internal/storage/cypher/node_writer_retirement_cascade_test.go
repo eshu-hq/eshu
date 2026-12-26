@@ -75,22 +75,3 @@ func TestRetirementCascadeSkippedWithoutRetirement(t *testing.T) {
 		t.Fatalf("delta cleanup = %d statements, want nil", len(stmts))
 	}
 }
-
-// The cascade carries no OPTIONAL MATCH + WITH collect composition, so the
-// #8173 NornicDB defect it trips on does not apply: the bare writer emits
-// the same three cascade statements, and only the path-conflict tail
-// differs by backend.
-func TestRetirementCascadeIdenticalAcrossBackends(t *testing.T) {
-	t.Parallel()
-	mat := bareRetirementMaterialization()
-	neo4j := NewCanonicalNodeWriter(nil, 500, nil).buildRepositoryCleanupStatements(mat)
-	nornic := NewCanonicalNodeWriter(nil, 500, nil).WithBareRepositoryRetirement().buildRepositoryCleanupStatements(mat)
-	if len(neo4j) != 4 || len(nornic) != 4 {
-		t.Fatalf("cleanup statements neo4j=%d nornicdb=%d, want 4 each", len(neo4j), len(nornic))
-	}
-	for i := range retirementCascadeLabels {
-		if neo4j[i].Cypher != nornic[i].Cypher {
-			t.Fatalf("cascade %d differs by backend:\nneo4j=%q\nnornicdb=%q", i, neo4j[i].Cypher, nornic[i].Cypher)
-		}
-	}
-}

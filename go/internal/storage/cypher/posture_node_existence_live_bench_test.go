@@ -143,8 +143,8 @@ func BenchmarkPostureExistenceReaderLive_N2000Stress(b *testing.B) {
 // (postureCloudResourceExistingUIDsCypher) is anchored on
 // `MATCH (resource:CloudResource {uid: candidate_uid})`, a property-map match
 // on the indexed/uniquely-constrained CloudResource.uid property
-// (go/internal/graph.SchemaStatementsForBackend(SchemaBackendNornicDB) emits
-// both `cloud_resource_uid_unique` and `nornicdb_cloud_resource_uid_lookup`).
+// (go/internal/graph.SchemaStatementsForBackend(SchemaBackendNeo4j) emits
+// `cloud_resource_uid_unique`).
 // An index-seek anchor's cost is a function of the candidate count, not total
 // graph size; comparing this benchmark's ns/op against
 // BenchmarkPostureExistenceReaderLive_N500ShippedBatchSize (same candidate

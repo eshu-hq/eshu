@@ -31,8 +31,6 @@ const (
 
 	// GraphBackendNeo4j selects the canonical Neo4j graph backend.
 	GraphBackendNeo4j = runtimeprofile.GraphBackendNeo4j
-	// GraphBackendNornicDB selects the NornicDB graph backend.
-	GraphBackendNornicDB = runtimeprofile.GraphBackendNornicDB
 )
 
 // ParseGraphBackend validates raw against the supported graph adapters.

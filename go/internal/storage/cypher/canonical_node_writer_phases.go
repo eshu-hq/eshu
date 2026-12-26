@@ -71,14 +71,6 @@ func (w *CanonicalNodeWriter) buildRepositoryCleanupStatements(mat canonical.Can
 	}
 	r := mat.Repository
 	cleanupCypher := node.RepositoryPathCleanupCypher
-	if w.repositoryRetirementBare {
-		// NornicDB drops the id guard on the attributed shape's
-		// OPTIONAL MATCH + WITH collect composition (#8173). The bare
-		// shape carries the same anchor, guard, params, and summary
-		// key, so capture and reporting treat both identically; only
-		// the Dropped collection is absent (attribution=false).
-		cleanupCypher = node.RepositoryPathCleanupBareCypher
-	}
 	// Each statement carries its own parameter map: executors must be
 	// free to annotate one statement's params without touching its
 	// siblings.

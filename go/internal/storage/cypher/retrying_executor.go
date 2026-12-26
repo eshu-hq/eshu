@@ -22,7 +22,7 @@ import (
 const (
 	nornicDBTransactionCommitFailedCode = "Neo.ClientError.Transaction.TransactionCommitFailed"
 	nornicDBTransactionOutdatedCode     = "Neo.TransientError.Transaction.Outdated"
-	nornicDBStatementSyntaxErrorCode    = "Neo.ClientError.Statement.SyntaxError"
+	neo4jStatementSyntaxErrorCode       = "Neo.ClientError.Statement.SyntaxError"
 
 	graphWriteRetryReasonConnectivity   = "connectivity_error"
 	graphWriteRetryReasonTransient      = "transient_error"
@@ -271,12 +271,9 @@ func classifyTransientNeo4jError(err error) string {
 		}
 		return ""
 	}
-	if isNornicDBRestartTransactionStartFailure(err) {
-		return graphWriteRetryReasonConnectivity
-	}
-	// NornicDB reports relationship snapshot conflicts with a transient code.
-	// Classify the narrow conflict shape before the generic TransientError
-	// fallback so retry telemetry preserves the actionable reason.
+	// Classify the narrow write-conflict shape before the generic
+	// TransientError fallback so retry telemetry preserves the actionable
+	// reason.
 	if isNornicDBWriteConflict(err) {
 		return graphWriteRetryReasonWriteConflict
 	}
@@ -425,7 +422,7 @@ func isNornicDBRelationshipSnapshotConflict(err error) bool {
 	if !errors.As(err, &neo4jErr) {
 		return false
 	}
-	if neo4jErr.Code != nornicDBStatementSyntaxErrorCode {
+	if neo4jErr.Code != neo4jStatementSyntaxErrorCode {
 		return false
 	}
 	return strings.Contains(neo4jErr.Msg, nornicDBRelationshipSnapshotConflictMessage) ||
@@ -479,7 +476,7 @@ func isNornicDBCommitTimeUniqueConflictError(err error) bool {
 		switch neo4jErr.Code {
 		case nornicDBTransactionCommitFailedCode, nornicDBTransactionOutdatedCode:
 			return isNornicDBUniqueConflictBody(neo4jErr.Msg)
-		case nornicDBStatementSyntaxErrorCode:
+		case neo4jStatementSyntaxErrorCode:
 			// NornicDB can surface a concurrent MERGE loser under the generic
 			// SyntaxError code even though parsing succeeded and the failure
 			// occurred at commit. Keep this exception narrower than the code:

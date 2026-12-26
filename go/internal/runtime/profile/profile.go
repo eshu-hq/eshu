@@ -23,24 +23,26 @@ const (
 // GraphBackend names one supported graph adapter.
 type GraphBackend string
 
-// Graph backends define the supported canonical and compatibility adapters.
+// Graph backends define the supported graph adapters.
 const (
 	// GraphBackendNeo4j selects the canonical Neo4j graph backend.
-	GraphBackendNeo4j    GraphBackend = "neo4j"
-	GraphBackendNornicDB GraphBackend = "nornicdb"
+	GraphBackendNeo4j GraphBackend = "neo4j"
 )
 
-// ParseGraphBackend validates raw against supported adapters (empty defaults to neo4j).
+// ParseGraphBackend validates raw against supported adapters (empty defaults to
+// neo4j; unsupported backends including nornicdb/nornic fail closed).
 func ParseGraphBackend(raw string) (GraphBackend, error) {
-	switch GraphBackend(strings.TrimSpace(raw)) {
-	case "":
+	trimmed := strings.TrimSpace(raw)
+	switch strings.ToLower(trimmed) {
+	case "", string(GraphBackendNeo4j):
+		if trimmed != "" && trimmed != string(GraphBackendNeo4j) {
+			return "", fmt.Errorf("invalid graph backend %q", trimmed)
+		}
 		return GraphBackendNeo4j, nil
-	case GraphBackendNeo4j:
-		return GraphBackendNeo4j, nil
-	case GraphBackendNornicDB:
-		return GraphBackendNornicDB, nil
+	case "nornicdb", "nornic":
+		return "", fmt.Errorf("graph backend %q is not supported; Neo4j is the only supported graph backend", trimmed)
 	default:
-		return "", fmt.Errorf("invalid graph backend %q", strings.TrimSpace(raw))
+		return "", fmt.Errorf("invalid graph backend %q", trimmed)
 	}
 }
 

@@ -19,7 +19,7 @@ import (
 func TestRequireCompatibleAcceptsExactGraphSchema(t *testing.T) {
 	t.Parallel()
 
-	app, err := graph.SchemaApplicationForBackend(graph.SchemaBackendNornicDB)
+	app, err := graph.SchemaApplicationForBackend(graph.SchemaBackendNeo4j)
 	if err != nil {
 		t.Fatalf("SchemaApplicationForBackend() error = %v, want nil", err)
 	}
@@ -29,7 +29,7 @@ func TestRequireCompatibleAcceptsExactGraphSchema(t *testing.T) {
 		},
 	}
 
-	result, err := RequireCompatible(context.Background(), database, graph.SchemaBackendNornicDB)
+	result, err := RequireCompatible(context.Background(), database, graph.SchemaBackendNeo4j)
 	if err != nil {
 		t.Fatalf("RequireCompatible() error = %v, want nil", err)
 	}
@@ -47,7 +47,7 @@ func TestRequireCompatibleAcceptsExactGraphSchema(t *testing.T) {
 func TestRequireCompatibleRejectsLatestIncompatibleGraphSchema(t *testing.T) {
 	t.Parallel()
 
-	app, err := graph.SchemaApplicationForBackend(graph.SchemaBackendNornicDB)
+	app, err := graph.SchemaApplicationForBackend(graph.SchemaBackendNeo4j)
 	if err != nil {
 		t.Fatalf("SchemaApplicationForBackend() error = %v, want nil", err)
 	}
@@ -57,7 +57,7 @@ func TestRequireCompatibleRejectsLatestIncompatibleGraphSchema(t *testing.T) {
 		},
 	}
 
-	_, err = RequireCompatible(context.Background(), database, graph.SchemaBackendNornicDB)
+	_, err = RequireCompatible(context.Background(), database, graph.SchemaBackendNeo4j)
 	if err == nil {
 		t.Fatal("RequireCompatible() error = nil, want incompatible schema error")
 	}
@@ -76,7 +76,7 @@ func TestRequireCompatibleRejectsLatestIncompatibleGraphSchema(t *testing.T) {
 func TestRequireCompatibleAcceptsLatestCompatibleGraphSchema(t *testing.T) {
 	t.Parallel()
 
-	app, err := graph.SchemaApplicationForBackend(graph.SchemaBackendNornicDB)
+	app, err := graph.SchemaApplicationForBackend(graph.SchemaBackendNeo4j)
 	if err != nil {
 		t.Fatalf("SchemaApplicationForBackend() error = %v, want nil", err)
 	}
@@ -89,15 +89,15 @@ func TestRequireCompatibleAcceptsLatestCompatibleGraphSchema(t *testing.T) {
 		},
 	}
 
-	result, err := RequireCompatible(context.Background(), database, graph.SchemaBackendNornicDB)
+	result, err := RequireCompatible(context.Background(), database, graph.SchemaBackendNeo4j)
 	if err != nil {
 		t.Fatalf("RequireCompatible() error = %v, want nil", err)
 	}
 	if got, want := result.AppliedFingerprint, "future-additive-fingerprint"; got != want {
 		t.Fatalf("AppliedFingerprint = %q, want %q", got, want)
 	}
-	if got := database.args[0]; got != string(graph.SchemaBackendNornicDB) {
-		t.Fatalf("backend query arg = %q, want %q", got, graph.SchemaBackendNornicDB)
+	if got := database.args[0]; got != string(graph.SchemaBackendNeo4j) {
+		t.Fatalf("backend query arg = %q, want %q", got, graph.SchemaBackendNeo4j)
 	}
 }
 
@@ -107,7 +107,7 @@ func TestRequireCompatibleRejectsMissingGraphSchemaMarker(t *testing.T) {
 	_, err := RequireCompatible(
 		context.Background(),
 		&fakeGraphSchemaQueryer{},
-		graph.SchemaBackendNornicDB,
+		graph.SchemaBackendNeo4j,
 	)
 	if err == nil {
 		t.Fatal("RequireCompatible() error = nil, want missing marker error")
@@ -126,7 +126,7 @@ func TestRequireCompatibleRejectsNilRows(t *testing.T) {
 	_, err := RequireCompatible(
 		context.Background(),
 		nilRowsGraphSchemaQueryer{},
-		graph.SchemaBackendNornicDB,
+		graph.SchemaBackendNeo4j,
 	)
 	if err == nil {
 		t.Fatal("RequireCompatible() error = nil, want nil rows error")
@@ -162,7 +162,7 @@ func TestMarkAppliedRecordsCompatibleFingerprints(t *testing.T) {
 
 	database := &fakeGraphSchemaExecutor{}
 	app := graph.SchemaApplication{
-		Backend:                graph.SchemaBackendNornicDB,
+		Backend:                graph.SchemaBackendNeo4j,
 		Fingerprint:            "current-fingerprint",
 		StatementCount:         42,
 		CompatibleFingerprints: []string{"older-fingerprint"},
@@ -171,8 +171,8 @@ func TestMarkAppliedRecordsCompatibleFingerprints(t *testing.T) {
 	if err := MarkApplied(context.Background(), database, app); err != nil {
 		t.Fatalf("MarkApplied() error = %v, want nil", err)
 	}
-	if got := database.args[0]; got != string(graph.SchemaBackendNornicDB) {
-		t.Fatalf("backend arg = %q, want %q", got, graph.SchemaBackendNornicDB)
+	if got := database.args[0]; got != string(graph.SchemaBackendNeo4j) {
+		t.Fatalf("backend arg = %q, want %q", got, graph.SchemaBackendNeo4j)
 	}
 	if got := database.args[1]; got != "current-fingerprint" {
 		t.Fatalf("fingerprint arg = %q, want current-fingerprint", got)
@@ -190,7 +190,7 @@ func TestMarkAppliedNormalizesNilCompatibleFingerprints(t *testing.T) {
 
 	database := &fakeGraphSchemaExecutor{}
 	app := graph.SchemaApplication{
-		Backend:        graph.SchemaBackendNornicDB,
+		Backend:        graph.SchemaBackendNeo4j,
 		Fingerprint:    "current-fingerprint",
 		StatementCount: 42,
 	}

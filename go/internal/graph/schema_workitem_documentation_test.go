@@ -5,7 +5,6 @@ package graph
 
 import (
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -20,7 +19,7 @@ func TestSchemaRegistersWorkItemAndDocumentationUIDConstraints(t *testing.T) {
 		"CREATE CONSTRAINT documentation_document_uid_unique IF NOT EXISTS FOR (n:DocumentationDocument) REQUIRE n.uid IS UNIQUE",
 		"CREATE CONSTRAINT documentation_section_uid_unique IF NOT EXISTS FOR (n:DocumentationSection) REQUIRE n.uid IS UNIQUE",
 	}
-	for _, backend := range []SchemaBackend{SchemaBackendNeo4j, SchemaBackendNornicDB} {
+	for _, backend := range []SchemaBackend{SchemaBackendNeo4j} {
 		stmts, err := SchemaStatementsForBackend(backend)
 		if err != nil {
 			t.Fatalf("SchemaStatementsForBackend(%s) error = %v", backend, err)
@@ -58,13 +57,6 @@ func TestNeo4jDropsRetiredDocumentationSectionUIDIndexBeforeConstraint(t *testin
 	if slices.Contains(neo4j, create) {
 		t.Fatalf("neo4j schema still creates the retired index %q", create)
 	}
-	nornic, err := SchemaStatementsForBackend(SchemaBackendNornicDB)
-	if err != nil {
-		t.Fatalf("SchemaStatementsForBackend(nornicdb) error = %v", err)
-	}
-	if slices.Contains(nornic, drop) {
-		t.Fatalf("nornicdb schema must not carry %q", drop)
-	}
 	dialect, err := schemaDialectForBackend(SchemaBackendNeo4j)
 	if err != nil {
 		t.Fatalf("schemaDialectForBackend(neo4j) error = %v", err)
@@ -93,16 +85,6 @@ func TestSchemaRegistersDocumentationWorkItemKeysFulltextIndexNeo4jOnly(t *testi
 	}
 	if !slices.Contains(neo4j, wantStmt) {
 		t.Fatalf("neo4j schema missing %q", wantStmt)
-	}
-
-	nornic, err := SchemaStatementsForBackend(SchemaBackendNornicDB)
-	if err != nil {
-		t.Fatalf("SchemaStatementsForBackend(nornicdb) error = %v", err)
-	}
-	for _, stmt := range nornic {
-		if strings.Contains(stmt, "referenced_work_item_keys") || strings.Contains(stmt, DocumentationReferencedWorkItemKeysIndexName) {
-			t.Fatalf("nornicdb schema must not carry %q, found %q", wantStmt, stmt)
-		}
 	}
 
 	keys, err := SchemaIndexKeys()

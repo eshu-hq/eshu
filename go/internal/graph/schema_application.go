@@ -64,78 +64,16 @@ var graphWriteIdentityContract = []string{
 const graphWriteIdentityDigestSection = "graph-write-identity-contract"
 
 const (
-	// graphSchemaNeo4jFingerprint and graphSchemaNornicDBFingerprint are the
-	// current schema digests. They cover the graphWriteIdentityContract section
-	// as well as the DDL.
-	//
-	// The current values are the #8168 Module import_key cutover (the
-	// module_import_key constraint plus the Module=import_key identity line)
-	// with the additive #5385 T4 endpoint_repo_id index on top, plus the
-	// additive #8659 file_repo_id and parameter_path indexes: file_repo_id
-	// backs the retirement G5f File retract's repo anchor on both
-	// backends, parameter_path backs the G5p Parameter prefix seek on
-	// Neo4j only (NornicDB keeps its existing nornicdb_parameter_path_lookup
-	// for the same label and property), plus the #8816 RuntimeDeclaration
-	// identity constraint, its (runtime, version_major) index and the
-	// NornicDB repo_id lookup, which back a new reducer domain and touch no
-	// existing label. The index bumps change no MERGE or MATCH identity of an
-	// existing label. The bump as a whole is NOT additive, and it
-	// deliberately lists no compatible predecessors (see
-	// graphSchemaCompatibleFingerprints): a writer on the previous release
-	// MERGEs Module on (name, lang) and never sets import_key, so it would
-	// mint a second node beside every canonical one. It must stop before
-	// writing, not write a graph an operator then has to repair.
-	//
-	// On top of that stack rides the #10411 advisory_group_id constraint,
-	// additive in the #8816/#9558 shape: it backs a new reducer domain and
-	// touches no existing label, so its immediate predecessor stays
-	// compatible (see graphSchemaNeo4jPreAdvisoryGroupFingerprint below).
-	//
-	// On NornicDB only, #11535 retires the nornicdb_<t>_uid_lookup indexes on
-	// top of the #10411 tip: one uid uniqueness constraint per (label, uid)
-	// plus DROP INDEX guards for the retired names. No writer MERGE or MATCH
-	// identity changes — writers never emit DDL and MERGE on uid, which the
-	// constraint still backs — so the pre-#11535 tip stays the single
-	// compatible predecessor (see graphSchemaNornicDBPre11535Fingerprint
-	// below). The DDL itself is 1.5.x-gated: on pre-1.5 NornicDB the
-	// constraint creates no backing index, so the new statement list must
-	// only ever execute against a 1.5.x backend (rollout keeps the backend
-	// pin and this dialect in lockstep).
-	//
-	// The previous values (graphSchemaNeo4jPreModuleImportKeyFingerprint in
-	// schema_predecessors.go) were the #6102 (name, lang) cutover plus the
-	// additive index bumps after it: #6541 directory_repo_id, #6793
-	// tf_module/tf_output evidence_source, the Neo4j-only #7057 uid indexes,
-	// the #7095/#7097 constraint retirements, #7675, and the Neo4j-only #7245
-	// infra_search_key_ft index.
-	// On top of that stack rides #12221 (workload_instance_evidence_source),
-	// #12224 (DNSRecord uid constraint and dns_record_scope_id index), #12315
-	// (cloud_resource_name), #12305 (IAMWildcardScope uid constraint and
-	// iam_wildcard_scope_scope_id index), #12222 (cloud_resource_owning_repo_id
-	// plus DNSRecord lookup indexes), #12306 (ToxicCombinationFinding uid
-	// constraint + scope/account/severity/host_uid indexes + SSMHost instance_id
-	// indexes), #12405 (CloudSecurityFinding uid constraint + lookup/retract
-	// indexes), and #12417 (CloudSecurityFinding finding_type + cve_id indexes)
-	// additive schema updates on both dialects: none changes existing
-	// MERGE/MATCH identity, so each immediate pre-bump tip remains a compatible
-	// predecessor (see schema_predecessors.go). #12231 adds the eight live
-	// Kubernetes topology uid constraints and their cluster_id indexes on top
-	// of #12405, and #12417 adds finding_type and cve_id indexes on
-	// CloudSecurityFinding on top of #12231; #12236, #12462, #12455, #12550, the #12258
-	// supply-chain graph id constraints and repository_id indexes, the #12263
-	// work item and documentation graph, the #12855 CloudSecurityFinding
-	// time/actor/sample indexes, and the #12857 finding_arn/finding_id indexes
-	// follow (schema_predecessors.go).
-	graphSchemaNeo4jFingerprint    = "1f5a65d4c9276ab09861e523da6fe3c23d0954288ea957c467e8c774f89cb009"
-	graphSchemaNornicDBFingerprint = "833fe5a00310b26c7ea972fa15e6061bf9f563ff6223740750221d1df8332b37"
+	// graphSchemaNeo4jFingerprint is the current Neo4j schema digest. It covers
+	// the graphWriteIdentityContract section as well as the DDL.
+	graphSchemaNeo4jFingerprint = "1f5a65d4c9276ab09861e523da6fe3c23d0954288ea957c467e8c774f89cb009"
 )
 
 // graphSchemaPreModuleIdentityFingerprints maps a backend to the digest an
 // older writer computes immediately before the #6102 Module (name, lang)
 // identity cutover. PreModuleIdentitySchemaApplication reads it.
 var graphSchemaPreModuleIdentityFingerprints = map[SchemaBackend]string{
-	SchemaBackendNeo4j:    graphSchemaNeo4jPreModuleIdentityFingerprint,
-	SchemaBackendNornicDB: graphSchemaNornicDBPreModuleIdentityFingerprint,
+	SchemaBackendNeo4j: graphSchemaNeo4jPreModuleIdentityFingerprint,
 }
 
 // SchemaApplicationForBackend returns the graph schema fingerprint and

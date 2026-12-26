@@ -162,8 +162,8 @@ func TestParserIntervalRaceRejectsNonTokenOffsets(t *testing.T) {
 func assertParserRaceExhaustedErrorIsTerminal(t *testing.T, err error) {
 	t.Helper()
 	var neo4jErr *neo4jdriver.Neo4jError
-	if !errors.As(err, &neo4jErr) || neo4jErr.Code != nornicDBStatementSyntaxErrorCode {
-		t.Fatalf("exhausted error = %v, want the original %s Neo4jError", err, nornicDBStatementSyntaxErrorCode)
+	if !errors.As(err, &neo4jErr) || neo4jErr.Code != neo4jStatementSyntaxErrorCode {
+		t.Fatalf("exhausted error = %v, want the original %s Neo4jError", err, neo4jStatementSyntaxErrorCode)
 	}
 	if failure.IsRetryable(err) {
 		t.Fatalf("exhausted error is retryable (%T), want terminal", err)

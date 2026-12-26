@@ -9,7 +9,7 @@ strict parsers shared by the reducer, CLI commands, and local supervisor.
 
 Owns the canonical enum constants (`ProfileLocalLightweight`,
 `ProfileLocalAuthoritative`, `ProfileLocalFullStack`, `ProfileProduction`,
-`GraphBackendNeo4j`, `GraphBackendNornicDB`) and parsers
+`GraphBackendNeo4j`) and parsers
 (`ParseQueryProfile`, `NormalizeQueryProfile`, `ParseGraphBackend`). Does not
 own query HTTP handlers or graph driver setup.
 
@@ -33,7 +33,7 @@ None.
 ## Gotchas / invariants
 
 - `ParseQueryProfile("")` returns `("", nil)` so callers can distinguish unset from invalid values.
-- `ParseGraphBackend("")` returns `GraphBackendNeo4j` to match the canonical deployment and process default; managed local-embedded CLI commands still opt in to `GraphBackendNornicDB` explicitly.
+- `ParseGraphBackend("")` returns `GraphBackendNeo4j` to match the canonical deployment and process default; unsupported values (including `nornicdb` and `nornic`) fail closed.
 
 ## Related docs
 

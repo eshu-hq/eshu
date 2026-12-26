@@ -17,7 +17,7 @@ func scPacketFreshTruth() *querycontract.TruthEnvelope {
 		Capability: "supply_chain.impact_explain",
 		Profile:    querycontract.ProfileLocalAuthoritative,
 		Basis:      querycontract.TruthBasisAuthoritativeGraph,
-		Backend:    querycontract.GraphBackendNornicDB,
+		Backend:    querycontract.GraphBackendNeo4j,
 		Freshness:  querycontract.TruthFreshness{State: querycontract.FreshnessFresh},
 	}
 }

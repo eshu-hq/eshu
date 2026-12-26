@@ -5,18 +5,9 @@ package graph
 
 import "fmt"
 
-// fulltextIndex pairs the procedure-based fulltext statement NornicDB executes
-// with the modern CREATE FULLTEXT INDEX form Neo4j executes (#7675).
-type fulltextIndex struct {
-	primary  string
-	fallback string
-}
-
 // SchemaStatements returns the complete ordered list of Cypher statements
 // that EnsureSchema would execute. Useful for inspection and testing.
 func SchemaStatements() []string {
-	// Keep the legacy no-argument helper on Neo4j. Runtime bootstraps that
-	// need the configured default call SchemaStatementsForBackend instead.
 	stmts, _ := SchemaStatementsForBackend(SchemaBackendNeo4j)
 	return stmts
 }
@@ -55,16 +46,6 @@ func SchemaStatementsForBackend(backend SchemaBackend) ([]string, error) {
 		stmts = append(stmts, neo4jDocumentationWorkItemKeyIndexes...)
 	}
 	stmts = append(stmts, dialect.retiredConstraintPathIndexes...)
-	if dialect.includeMergeLookupIndexes {
-		stmts = append(stmts, nornicDBMergeLookupIndexes...)
-	}
-	// The retired lookup-index drops run immediately before the uid
-	// constraints they unblock (#11535): on 1.5.x the constraint throws
-	// IndexAlreadyExists while the plain index on the same (label, uid)
-	// still exists.
-	if dialect.dropUIDLookupIndexes {
-		stmts = append(stmts, nornicDBUIDLookupIndexDrops()...)
-	}
 	stmts = append(stmts, dialect.retiredUIDIndexDrops...)
 	for _, label := range uidConstraintLabels {
 		stmts = append(stmts, fmt.Sprintf(
@@ -72,8 +53,6 @@ func SchemaStatementsForBackend(backend SchemaBackend) ([]string, error) {
 			labelToSnake(label), label,
 		))
 	}
-	for _, ft := range schemaFulltextIndexes {
-		stmts = append(stmts, dialect.fulltextForms(ft)...)
-	}
+	stmts = append(stmts, schemaFulltextIndexes...)
 	return stmts, nil
 }

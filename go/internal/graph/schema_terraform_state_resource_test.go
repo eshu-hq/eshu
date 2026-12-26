@@ -60,20 +60,17 @@ func TestSchemaPerformanceIndexesCoverTerraformStateResource(t *testing.T) {
 func TestSchemaFulltextInfraSearchIndexIncludesTerraformStateResource(t *testing.T) {
 	t.Parallel()
 
-	var infraIndex *fulltextIndex
-	for i := range schemaFulltextIndexes {
-		if strings.Contains(schemaFulltextIndexes[i].primary, "infra_search_index") {
-			infraIndex = &schemaFulltextIndexes[i]
+	var infraIndex string
+	for _, stmt := range schemaFulltextIndexes {
+		if strings.Contains(stmt, "infra_search_index") {
+			infraIndex = stmt
 			break
 		}
 	}
-	if infraIndex == nil {
+	if infraIndex == "" {
 		t.Fatal("schemaFulltextIndexes has no infra_search_index entry")
 	}
-	if !strings.Contains(infraIndex.primary, "'TerraformStateResource'") {
-		t.Errorf("infra_search_index primary form missing 'TerraformStateResource': %s", infraIndex.primary)
-	}
-	if !strings.Contains(infraIndex.fallback, "TerraformStateResource") {
-		t.Errorf("infra_search_index fallback form missing TerraformStateResource: %s", infraIndex.fallback)
+	if !strings.Contains(infraIndex, "TerraformStateResource") {
+		t.Errorf("infra_search_index missing TerraformStateResource: %s", infraIndex)
 	}
 }

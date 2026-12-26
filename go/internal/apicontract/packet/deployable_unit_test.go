@@ -14,7 +14,7 @@ func deployableUnitTruth() *querycontract.TruthEnvelope {
 		Level:     querycontract.TruthLevelExact,
 		Basis:     querycontract.TruthBasisAuthoritativeGraph,
 		Profile:   querycontract.ProfileLocalAuthoritative,
-		Backend:   querycontract.GraphBackendNornicDB,
+		Backend:   querycontract.GraphBackendNeo4j,
 		Freshness: querycontract.TruthFreshness{State: querycontract.FreshnessFresh},
 	}
 }

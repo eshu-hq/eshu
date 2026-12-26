@@ -27,7 +27,6 @@ const (
 	defaultPostgresConnMaxLifetime           = 30 * time.Minute
 	defaultPostgresConnMaxIdleTime           = 10 * time.Minute
 	defaultPostgresPingTimeout               = 10 * time.Second
-	defaultNornicDBDatabaseName              = "nornic"
 	defaultNeo4jDatabaseName                 = "neo4j"
 	defaultNeo4jMaxConnectionPoolSize        = 100
 	defaultNeo4jMaxConnectionLifetime        = time.Hour
@@ -42,8 +41,6 @@ type GraphBackend string
 const (
 	// GraphBackendNeo4j selects the official Neo4j graph adapter.
 	GraphBackendNeo4j GraphBackend = "neo4j"
-	// GraphBackendNornicDB selects the official NornicDB graph adapter.
-	GraphBackendNornicDB GraphBackend = "nornicdb"
 )
 
 var postgresDSNEnvKeys = []string{
@@ -90,17 +87,20 @@ type Neo4jConfig struct {
 }
 
 // LoadGraphBackend validates the selected graph backend for the current
-// process. Empty uses the Neo4j default.
+// process. Empty uses the Neo4j default; unsupported backends (including
+// NornicDB) fail closed.
 func LoadGraphBackend(getenv func(string) string) (GraphBackend, error) {
-	switch GraphBackend(strings.TrimSpace(getenv("ESHU_GRAPH_BACKEND"))) {
-	case "":
+	raw := strings.TrimSpace(getenv("ESHU_GRAPH_BACKEND"))
+	switch strings.ToLower(raw) {
+	case "", string(GraphBackendNeo4j):
+		if raw != "" && raw != string(GraphBackendNeo4j) {
+			return "", fmt.Errorf("invalid ESHU_GRAPH_BACKEND %q", raw)
+		}
 		return GraphBackendNeo4j, nil
-	case GraphBackendNeo4j:
-		return GraphBackendNeo4j, nil
-	case GraphBackendNornicDB:
-		return GraphBackendNornicDB, nil
+	case "nornicdb", "nornic":
+		return "", fmt.Errorf("ESHU_GRAPH_BACKEND %q is not supported; Neo4j is the only supported graph backend", raw)
 	default:
-		return "", fmt.Errorf("invalid ESHU_GRAPH_BACKEND %q", strings.TrimSpace(getenv("ESHU_GRAPH_BACKEND")))
+		return "", fmt.Errorf("invalid ESHU_GRAPH_BACKEND %q", raw)
 	}
 }
 
@@ -271,6 +271,9 @@ func openPostgresWithConnector(
 
 // LoadNeo4jConfig reads the shared Neo4j config from env.
 func LoadNeo4jConfig(getenv func(string) string) (Neo4jConfig, error) {
+	if _, err := LoadGraphBackend(getenv); err != nil {
+		return Neo4jConfig{}, err
+	}
 	maxConnectionPoolSize, err := intEnvOrDefault(
 		getenv,
 		"ESHU_NEO4J_MAX_CONNECTION_POOL_SIZE",
@@ -324,15 +327,7 @@ func LoadNeo4jConfig(getenv func(string) string) (Neo4jConfig, error) {
 		VerifyTimeout:                verifyTimeout,
 	}
 	if cfg.DatabaseName == "" {
-		graphBackend, err := LoadGraphBackend(getenv)
-		if err != nil {
-			return Neo4jConfig{}, err
-		}
-		if graphBackend == GraphBackendNeo4j {
-			cfg.DatabaseName = defaultNeo4jDatabaseName
-		} else {
-			cfg.DatabaseName = defaultNornicDBDatabaseName
-		}
+		cfg.DatabaseName = defaultNeo4jDatabaseName
 	}
 	if cfg.URI == "" || cfg.Username == "" || cfg.Password == "" {
 		return Neo4jConfig{}, fmt.Errorf(
@@ -363,7 +358,7 @@ func OpenNeo4jDriver(
 	if err != nil {
 		return nil, Neo4jConfig{}, err
 	}
-	if graphBackend != GraphBackendNeo4j && graphBackend != GraphBackendNornicDB {
+	if graphBackend != GraphBackendNeo4j {
 		return nil, Neo4jConfig{}, fmt.Errorf(
 			"graph backend %q is not wired for the shared Bolt driver path",
 			graphBackend,

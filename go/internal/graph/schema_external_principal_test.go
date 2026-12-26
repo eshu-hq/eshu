@@ -11,13 +11,3 @@ func TestSchemaStatementsContainExternalPrincipalSchema(t *testing.T) {
 	stmts := SchemaStatements()
 	assertContainsStatement(t, stmts, "CREATE CONSTRAINT external_principal_uid_unique IF NOT EXISTS FOR (n:ExternalPrincipal) REQUIRE n.uid IS UNIQUE")
 }
-
-func TestSchemaStatementsForBackendDropsExternalPrincipalNornicDBUIDLookupIndex(t *testing.T) {
-	t.Parallel()
-
-	stmts, err := SchemaStatementsForBackend(SchemaBackendNornicDB)
-	if err != nil {
-		t.Fatalf("SchemaStatementsForBackend returned error: %v", err)
-	}
-	assertContainsStatement(t, stmts, "DROP INDEX nornicdb_external_principal_uid_lookup IF EXISTS")
-}

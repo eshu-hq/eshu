@@ -25,7 +25,7 @@ import (
 func TestCanonicalNodeWriterStopsAtARefusingSchemaFence(t *testing.T) {
 	t.Parallel()
 
-	refusal := errors.New("graph schema incompatible for backend nornicdb: runtime expects fingerprint aaa")
+	refusal := errors.New("graph schema incompatible for backend neo4j: runtime expects fingerprint aaa")
 	exec := &mockExecutor{}
 	fenceCalls := 0
 	writer := NewCanonicalNodeWriter(exec, 500, nil).

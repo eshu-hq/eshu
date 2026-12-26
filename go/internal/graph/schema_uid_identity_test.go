@@ -104,7 +104,7 @@ func TestUniqueConstraintsDoNotNarrowCanonicalUIDIdentity(t *testing.T) {
 		}
 	}
 
-	for _, backend := range []graph.SchemaBackend{graph.SchemaBackendNeo4j, graph.SchemaBackendNornicDB} {
+	for _, backend := range []graph.SchemaBackend{graph.SchemaBackendNeo4j} {
 		t.Run(string(backend), func(t *testing.T) {
 			t.Parallel()
 

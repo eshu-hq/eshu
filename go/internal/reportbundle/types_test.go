@@ -32,7 +32,7 @@ func TestBundle_SchemaRoundTrip(t *testing.T) {
 			Truth: &querycontract.TruthEnvelope{
 				Level:   querycontract.TruthLevelExact,
 				Basis:   querycontract.TruthBasisAuthoritativeGraph,
-				Backend: querycontract.GraphBackendNornicDB,
+				Backend: querycontract.GraphBackendNeo4j,
 			},
 			Truncated:  false,
 			Data:       json.RawMessage(`{"owner":"platform-team"}`),
