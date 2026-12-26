@@ -378,6 +378,7 @@ func (m ActivationMaintainer) MaintainActivation(ctx context.Context, work oblig
 // backwardEvidencePhaseCommitted reports whether partition already carries the
 // backward_evidence_committed readiness row publishDeferredBackfillPartition
 // writes.
+
 // deriveQueryAtMarker keeps the shared fail-closed SQL derivation for root
 // activation listings that use the targeted predicate marker.
 func deriveQueryAtMarker(shipped, marker, conjunct string) string {

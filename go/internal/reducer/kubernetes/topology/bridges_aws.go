@@ -5,7 +5,9 @@ package topology
 
 import (
 	"context"
+	"maps"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -77,7 +79,7 @@ func distinctUIDs(candidates []awsCandidate) []awsCandidate {
 		seen[c.uid] = c
 	}
 	out := make([]awsCandidate, 0, len(seen))
-	for _, uid := range sortedKeys(seen) {
+	for _, uid := range slices.Sorted(maps.Keys(seen)) {
 		out = append(out, seen[uid])
 	}
 	return out

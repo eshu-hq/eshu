@@ -60,7 +60,7 @@ type ConfigArtifactReadConfig struct {
 	Mode ReadMode
 }
 
-// LoadConfigArtifactReadConfig reads ConfigArtifactReadModeEnv through
+// LoadConfigArtifactReadMode reads ConfigArtifactReadModeEnv through
 // getenv. A binary calls it once at start and keeps the result for the
 // process lifetime; the read path never reads the environment per request.
 // An unset or blank variable means live. An unknown value returns an error,

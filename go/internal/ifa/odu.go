@@ -24,6 +24,7 @@ type FactLoader interface {
 }
 
 // familyodu.Odu and familyodu.CatalogOdu live in familyodu/types.go beside the family fixtures.
+
 // CanonicalizeOdu renders odu into replay's deterministic canonical JSON form.
 func CanonicalizeOdu(ctx context.Context, odu familyodu.Odu, loader FactLoader) ([]byte, error) {
 	factsForOdu, err := factsFromOdu(ctx, odu, loader)

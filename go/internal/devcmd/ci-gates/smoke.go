@@ -12,6 +12,15 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/cigates"
 )
 
+type smokeEvidence struct {
+	Applied     bool
+	SourceSHA   string
+	Tree        string
+	MergeSHA    string
+	MergeTree   string
+	FullRootSHA string
+}
+
 // probeSmoke reports whether this head is a clean rebase whose heavy
 // verdicts may transfer from the previous head (#8617 step 5). All must
 // hold: the head came from a force-push (a rebase, not a new push); the
@@ -28,15 +37,6 @@ import (
 // heavy verdicts transfer at most once from a fully run tree — the
 // fast subset still runs on the new tree, and the full set re-runs on
 // the merge result via Main Health, where a miss surfaces.
-type smokeEvidence struct {
-	Applied     bool
-	SourceSHA   string
-	Tree        string
-	MergeSHA    string
-	MergeTree   string
-	FullRootSHA string
-}
-
 func probeSmoke(ctx context.Context, runner ghRunner, repo string, pr int, headSHA string, changedPaths []string, truncated bool, contexts []string) (bool, error) {
 	verdict, err := probeSmokeEvidence(ctx, runner, repo, pr, headSHA, changedPaths, truncated, contexts)
 	return verdict.Applied, err

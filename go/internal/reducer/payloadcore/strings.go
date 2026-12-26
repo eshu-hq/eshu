@@ -5,6 +5,7 @@ package payloadcore
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"sort"
@@ -171,15 +172,7 @@ func DerefStringTrimmed(value *string) string {
 
 // SortedKeys returns the keys of a set in ascending order, or nil when empty.
 func SortedKeys(m map[string]struct{}) []string {
-	if len(m) == 0 {
-		return nil
-	}
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
+	return slices.Sorted(maps.Keys(m))
 }
 
 // FormatTally renders a count map as a stable, key-sorted string so the same

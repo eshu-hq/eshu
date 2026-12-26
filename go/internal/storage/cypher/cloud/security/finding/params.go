@@ -346,15 +346,10 @@ func buildBatchStatements(cypher string, rows []map[string]any, batchSize int, l
 }
 
 func chunkStrings(in []string, size int) [][]string {
-	if len(in) == 0 {
+	if len(in) == 0 || size <= 0 {
 		return nil
 	}
-	var out [][]string
-	for start := 0; start < len(in); start += size {
-		end := min(start+size, len(in))
-		out = append(out, in[start:end])
-	}
-	return out
+	return slices.Collect(slices.Chunk(in, size))
 }
 
 func (w *GraphWriter) dispatchWrite(ctx context.Context, stmts []sourcecypher.Statement) error {

@@ -76,7 +76,7 @@ GROUP BY item.collector_kind, phase.keyspace, phase.phase
 ORDER BY item.collector_kind ASC, phase.keyspace ASC, phase.phase ASC
 `
 
-// workflowReducerDeadLetterPhaseBridge lists the reducer domains that
+// workflowReducerDeadLetterPhaseBridgeSQL lists the reducer domains that
 // terminally dead-letter into a bounded, single-owner graph projection phase,
 // so a fact_work_items dead-letter can be attributed to the exact required
 // phase it will never publish (#4459). Keep this list in lockstep with the

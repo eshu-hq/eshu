@@ -199,18 +199,6 @@ func (h *CrossRepoRelationshipHandler) now() time.Time {
 	return time.Now().UTC()
 }
 
-// wakeDeployableUnitCorrelations reopens the gated correlation items
-// (deployable_unit_correlation plus workload_materialization and
-// service_catalog_correlation, #10877) whose recorded input no longer holds
-// over this pass's repository scope (#8294). It runs on every pass that
-// resolved rows, never gated on Inserted: the per-row inserts autocommit
-// before the wake, so a pass whose wake failed (or that crashed between
-// upsert and wake) retries with Inserted 0, and only re-running the wake lets
-// that retry converge. The wake's fingerprint-mismatch predicate makes the
-// repeat a no-op once the items have re-read the appended rows. It is a no-op
-// without a waker or without resolved repos. Lock contention (55P03/40P01)
-// defers inside a 30-minute bound before transitioning to a counting stale
-// class; any other wake failure fails the pass on its ordinary budget.
 func (h *CrossRepoRelationshipHandler) priorResolvedReposReader() PriorResolvedReposReader {
 	if reader, ok := h.Persister.(PriorResolvedReposReader); ok && reader != nil {
 		return reader
@@ -267,6 +255,18 @@ func (h *CrossRepoRelationshipHandler) wakeActivatedResolutionCorrelations(
 	return h.wakeDeployableUnitCorrelations(ctx, scopeID, generationID, result, claim)
 }
 
+// wakeDeployableUnitCorrelations reopens the gated correlation items
+// (deployable_unit_correlation plus workload_materialization and
+// service_catalog_correlation, #10877) whose recorded input no longer holds
+// over this pass's repository scope (#8294). It runs on every pass that
+// resolved rows, never gated on Inserted: the per-row inserts autocommit
+// before the wake, so a pass whose wake failed (or that crashed between
+// upsert and wake) retries with Inserted 0, and only re-running the wake lets
+// that retry converge. The wake's fingerprint-mismatch predicate makes the
+// repeat a no-op once the items have re-read the appended rows. It is a no-op
+// without a waker or without resolved repos. Lock contention (55P03/40P01)
+// defers inside a 30-minute bound before transitioning to a counting stale
+// class; any other wake failure fails the pass on its ordinary budget.
 func (h *CrossRepoRelationshipHandler) wakeDeployableUnitCorrelations(
 	ctx context.Context,
 	scopeID string,

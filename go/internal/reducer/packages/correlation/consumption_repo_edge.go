@@ -226,7 +226,7 @@ func buildPackageConsumptionRepoEdgeRefreshIntent(
 	})
 }
 
-// resolvePackageOwners builds the package-id to owning-repository map from
+// ResolvePackageOwners builds the package-id to owning-repository map from
 // exact/derived ownership and publication decisions. Ownership decisions win
 // over publication when both resolve the same package id.
 // ResolvePackageOwners builds the package-id to owning-repository map from

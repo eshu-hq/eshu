@@ -58,38 +58,6 @@ func winnersDirtyKeyOrderClause(alias string) string {
 		alias + `.seq`
 }
 
-// convertWinnersKeyedScopeRemainderSQL turns the unapplied remainder of a
-// partially applied scope row into fact dirty rows, so the scope row can
-// leave the log and the next tick resumes from named keys, not from
-// re-expanding the whole generation and re-applying its prefix. One
-// identifier can be the remainder of two scope rows with different sources;
-// the SELECT groups by the conflict key (MIN(source) picks deterministically)
-// because one statement may propose each key only once — two proposed rows
-// for one key make Postgres refuse the whole upsert.
-// A scope row with no applied identifier is left alone (nothing to resume from;
-// it re-expands next tick), and a fully applied one converts nothing.
-//
-// R2: the conversion is a K-ordered upsert. A concurrent writer may have
-// marked the same key while the tick ran, so a plain INSERT could violate
-// the versioned unique indexes; ON CONFLICT bumps the version instead and
-// the SELECT's key order keeps the conversion's lock acquisition in the
-// global order.
-//
-// #11145: a converted remainder row carries the captured_at of the scope row
-// it came from (MIN over the scope rows that name the key), and a conflict
-// with a queued fact row keeps the earlier of the two (LEAST). The horizon is
-// the residual set's earliest capture minus 1us, so the watermark stays under
-// the scope mark until every identifier of that activation is applied. A
-// fresh conversion-time capture would let the horizon pass the scope mark
-// with remainder winners still stale, and the in-transaction
-// winners_watermark wake would reopen a waiter that depends on the
-// activation too early. Carrying the earlier capture also keeps the
-// remainder's age in the oldest-first identifier chunk, and since #11075 in
-// window admission too: admission orders by (captured_at, seq), so the
-// converted row is admitted by its carried age even though it takes a fresh
-// tail seq. It also keeps dirty_log_oldest_age_seconds reporting the
-// activation's real age.
-//
 // convertWinnersKeyedScopeRemainderSelectSQL is the read-only SELECT arm of
 // the convert below, key order included: plan proofs EXPLAIN this arm
 // instead of the INSERT, so they measure the expansion-fan-out join and its
@@ -126,6 +94,37 @@ GROUP BY si.package_id, si.repository_id, si.subject_digest, si.c0, si.advisory_
 ORDER BY si.package_id, si.repository_id, si.subject_digest, si.c0, si.advisory_id
 `
 
+// convertWinnersKeyedScopeRemainderSQL turns the unapplied remainder of a
+// partially applied scope row into fact dirty rows, so the scope row can
+// leave the log and the next tick resumes from named keys, not from
+// re-expanding the whole generation and re-applying its prefix. One
+// identifier can be the remainder of two scope rows with different sources;
+// the SELECT groups by the conflict key (MIN(source) picks deterministically)
+// because one statement may propose each key only once — two proposed rows
+// for one key make Postgres refuse the whole upsert.
+// A scope row with no applied identifier is left alone (nothing to resume from;
+// it re-expands next tick), and a fully applied one converts nothing.
+//
+// R2: the conversion is a K-ordered upsert. A concurrent writer may have
+// marked the same key while the tick ran, so a plain INSERT could violate
+// the versioned unique indexes; ON CONFLICT bumps the version instead and
+// the SELECT's key order keeps the conversion's lock acquisition in the
+// global order.
+//
+// #11145: a converted remainder row carries the captured_at of the scope row
+// it came from (MIN over the scope rows that name the key), and a conflict
+// with a queued fact row keeps the earlier of the two (LEAST). The horizon is
+// the residual set's earliest capture minus 1us, so the watermark stays under
+// the scope mark until every identifier of that activation is applied. A
+// fresh conversion-time capture would let the horizon pass the scope mark
+// with remainder winners still stale, and the in-transaction
+// winners_watermark wake would reopen a waiter that depends on the
+// activation too early. Carrying the earlier capture also keeps the
+// remainder's age in the oldest-first identifier chunk, and since #11075 in
+// window admission too: admission orders by (captured_at, seq), so the
+// converted row is admitted by its carried age even though it takes a fresh
+// tail seq. It also keeps dirty_log_oldest_age_seconds reporting the
+// activation's real age.
 var convertWinnersKeyedScopeRemainderSQL = `
 INSERT INTO supply_chain_impact_winners_dirty_log
     (kind, source, package_id, repository_id, subject_digest, c0, advisory_id, captured_at, shard_id)` + convertWinnersKeyedScopeRemainderSelectSQL + `

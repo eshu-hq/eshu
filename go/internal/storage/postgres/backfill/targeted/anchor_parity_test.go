@@ -5,7 +5,9 @@ package targeted
 
 import (
 	"context"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -187,7 +189,7 @@ func TestInboundClosureKeepsOwedSources(t *testing.T) {
 	}
 
 	if !reflect.DeepEqual(sourceRepoIDs, wantSources) {
-		t.Errorf("closure sources = %v, want %v", sortedKeys(sourceRepoIDs), sortedKeys(wantSources))
+		t.Errorf("closure sources = %v, want %v", slices.Sorted(maps.Keys(sourceRepoIDs)), slices.Sorted(maps.Keys(wantSources)))
 	}
 	quiet := backfill.ScopeGenerationPartition{ScopeID: "git:" + parityRepoQuiet, GenerationID: parityGeneration("git:" + parityRepoQuiet)}
 	if _, loaded := load[quiet]; loaded {
@@ -245,15 +247,6 @@ func countFacts(envelopes []facts.Envelope, prefix string) int {
 		}
 	}
 	return count
-}
-
-func sortedKeys(set map[string]struct{}) []string {
-	keys := make([]string, 0, len(set))
-	for key := range set {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // TestClosureMemoSkipExclusionParity proves end-to-end through

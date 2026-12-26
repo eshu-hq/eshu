@@ -5,7 +5,8 @@ package main
 
 import (
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -100,7 +101,7 @@ func evaluate(in evalInput) ([]finding, int) {
 		dirs[d] = struct{}{}
 	}
 	var checked int
-	for _, d := range sortedKeys(dirs) {
+	for _, d := range slices.Sorted(maps.Keys(dirs)) {
 		if in.only != nil && !in.only[d] {
 			continue
 		}
@@ -225,7 +226,7 @@ func capFindings(dir string, in evalInput, waivers []trailer, absInScope bool) [
 // escape. The cap ignores the marker, so such a marker only misleads readers.
 func staleMarkers(in evalInput, violators map[string]bool) []finding {
 	var out []finding
-	for _, p := range sortedKeys(in.markers) {
+	for _, p := range slices.Sorted(maps.Keys(in.markers)) {
 		m := in.markers[p]
 		if violators[p] || skipDir(m.dir) {
 			continue
@@ -237,14 +238,4 @@ func staleMarkers(in evalInput, violators map[string]bool) []finding {
 			"NOTE stale //nolint:dirgate in %s: the directory cap no longer honours it, and the file does not collide with a sibling package. Remove the marker.", p)})
 	}
 	return out
-}
-
-// sortedKeys returns the keys of m in order.
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }

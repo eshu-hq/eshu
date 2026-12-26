@@ -55,6 +55,7 @@ import (
 // the cache is full. Evicting a config just means the next file under it
 // recomputes -- eviction never affects correctness, only how often a config
 // is recomputed after a long period without access.
+
 const scopeCacheCapacity = 4096
 
 // Stat is the (mtime, size) generation fingerprint used both to detect a

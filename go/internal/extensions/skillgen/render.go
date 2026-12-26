@@ -102,10 +102,8 @@ func WriteExpected(expectedRoot string, results []RenderResult) error {
 	return nil
 }
 
-// CheckDrift compares the in-memory RenderResult set against the on-disk
-// expected/ baseline. It returns a slice of Drift findings, one per host
-// whose bytes do not match the committed baseline. A nil slice means the
-// baseline is in lockstep with the fragments.
+// Drift describes one host file whose on-disk bytes diverge from the rendered
+// skill output.
 type Drift struct {
 	// Host is the host that drifted.
 	Host Host
@@ -115,6 +113,10 @@ type Drift struct {
 	Reason string
 }
 
+// CheckDrift compares the in-memory RenderResult set against the on-disk
+// expected/ baseline. It returns a slice of Drift findings, one per host
+// whose bytes do not match the committed baseline. A nil slice means the
+// baseline is in lockstep with the fragments.
 func CheckDrift(expectedRoot string, results []RenderResult) ([]Drift, error) {
 	var drifts []Drift
 	for _, r := range results {

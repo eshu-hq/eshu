@@ -324,3 +324,24 @@ func TestNeo4jEvidenceReaderSetsTruncationFlagsAtLimitPlusOne(t *testing.T) {
 		t.Fatalf("repo:noisy profile = %+v, want Truncated=true", snap.GitOpsRepoProfiles["repo:noisy"])
 	}
 }
+
+func TestChunkStringsEdgeCases(t *testing.T) {
+	t.Parallel()
+
+	if got := chunkStrings(nil, 2); got != nil {
+		t.Fatalf("chunkStrings(nil, 2) = %#v, want nil", got)
+	}
+	if got := chunkStrings([]string{}, 2); got != nil {
+		t.Fatalf("chunkStrings(empty, 2) = %#v, want nil", got)
+	}
+	if got := chunkStrings([]string{"a", "b"}, 0); len(got) != 1 || !slices.Equal(got[0], []string{"a", "b"}) {
+		t.Fatalf("chunkStrings(2 items, 0) = %#v, want single default-sized chunk [a b]", got)
+	}
+	if got := chunkStrings([]string{"a", "b"}, -3); len(got) != 1 || !slices.Equal(got[0], []string{"a", "b"}) {
+		t.Fatalf("chunkStrings(2 items, -3) = %#v, want single default-sized chunk [a b]", got)
+	}
+	got := chunkStrings([]string{"a", "b", "c", "d", "e"}, 2)
+	if len(got) != 3 || !slices.Equal(got[0], []string{"a", "b"}) || !slices.Equal(got[1], []string{"c", "d"}) || !slices.Equal(got[2], []string{"e"}) {
+		t.Fatalf("chunkStrings(5 items, 2) = %#v, want [[a b] [c d] [e]]", got)
+	}
+}

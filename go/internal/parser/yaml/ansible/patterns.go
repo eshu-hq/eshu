@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/parser/shared"
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 var (
@@ -50,28 +51,28 @@ func extractArtifactString(raw string, line int, section string, emitter *runtim
 		emitter.addDependency("apache-tomcat", m[1], "generic", section, line, false)
 	}
 	if m := correttoPattern.FindStringSubmatch(raw); len(m) >= 3 {
-		ver := firstNonEmpty(m[2], m[1])
+		ver := textutil.FirstNonEmpty(m[2], m[1])
 		if ver != "" {
 			emitter.addRuntime(sourceKindAnsibleTaskRuntime, "java", ver, "corretto", line)
 			emitter.addDependency("amazon-corretto", ver, "generic", section, line, false)
 		}
 	}
 	if m := temurinPattern.FindStringSubmatch(raw); len(m) >= 4 {
-		ver := firstNonEmpty(m[3], m[1], m[2])
+		ver := textutil.FirstNonEmpty(m[3], m[1], m[2])
 		if ver != "" {
 			emitter.addRuntime(sourceKindAnsibleTaskRuntime, "java", ver, "temurin", line)
 			emitter.addDependency("temurin", ver, "generic", section, line, false)
 		}
 	}
 	if m := zuluPattern.FindStringSubmatch(raw); len(m) >= 3 {
-		ver := firstNonEmpty(m[2], m[1])
+		ver := textutil.FirstNonEmpty(m[2], m[1])
 		if ver != "" {
 			emitter.addRuntime(sourceKindAnsibleTaskRuntime, "java", ver, "zulu", line)
 			emitter.addDependency("zulu", ver, "generic", section, line, false)
 		}
 	}
 	if m := openjdkPkgPattern.FindStringSubmatch(raw); len(m) >= 4 {
-		ver := firstNonEmpty(m[1], m[2], m[3])
+		ver := textutil.FirstNonEmpty(m[1], m[2], m[3])
 		if ver != "" {
 			emitter.addRuntime(sourceKindAnsibleTaskRuntime, "java", ver, "openjdk", line)
 			emitter.addDependency("openjdk", ver, "generic", section, line, false)
@@ -131,35 +132,35 @@ func splitPackageVersion(spec string) (name, version string) {
 
 func extractRuntimeFromPackageName(fullSpec, pkgName, pkgVer string, line int, emitter *runtimeDepEmitter) {
 	if m := correttoPattern.FindStringSubmatch(fullSpec); len(m) >= 3 {
-		ver := firstNonEmpty(pkgVer, m[2], m[1])
+		ver := textutil.FirstNonEmpty(pkgVer, m[2], m[1])
 		if ver != "" {
 			emitter.addRuntime(sourceKindAnsibleTaskRuntime, "java", ver, "corretto", line)
 		}
 		return
 	}
 	if m := temurinPattern.FindStringSubmatch(fullSpec); len(m) >= 4 {
-		ver := firstNonEmpty(pkgVer, m[3], m[1], m[2])
+		ver := textutil.FirstNonEmpty(pkgVer, m[3], m[1], m[2])
 		if ver != "" {
 			emitter.addRuntime(sourceKindAnsibleTaskRuntime, "java", ver, "temurin", line)
 		}
 		return
 	}
 	if m := zuluPattern.FindStringSubmatch(fullSpec); len(m) >= 3 {
-		ver := firstNonEmpty(pkgVer, m[2], m[1])
+		ver := textutil.FirstNonEmpty(pkgVer, m[2], m[1])
 		if ver != "" {
 			emitter.addRuntime(sourceKindAnsibleTaskRuntime, "java", ver, "zulu", line)
 		}
 		return
 	}
 	if m := openjdkPkgPattern.FindStringSubmatch(fullSpec); len(m) >= 4 {
-		ver := firstNonEmpty(pkgVer, m[1], m[2], m[3])
+		ver := textutil.FirstNonEmpty(pkgVer, m[1], m[2], m[3])
 		if ver != "" {
 			emitter.addRuntime(sourceKindAnsibleTaskRuntime, "java", ver, "openjdk", line)
 		}
 		return
 	}
 	if m := tomcatArchivePattern.FindStringSubmatch(fullSpec); len(m) >= 2 {
-		ver := firstNonEmpty(pkgVer, m[1])
+		ver := textutil.FirstNonEmpty(pkgVer, m[1])
 		if ver != "" {
 			emitter.addRuntime(sourceKindAnsibleTaskRuntime, "tomcat", ver, "", line)
 		}
@@ -197,13 +198,4 @@ func shellToolManager(tool string) string {
 	default:
 		return "os"
 	}
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if trimmed := strings.TrimSpace(value); trimmed != "" {
-			return trimmed
-		}
-	}
-	return ""
 }

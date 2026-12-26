@@ -54,10 +54,10 @@ import (
 // population by the same predicate the retract deletes by.
 const SemanticEntityEvidenceSource = semanticEntityEvidenceSource
 
-// semanticEntityLabels alternation shared by every retract variant below.
-// Held as one const so the broad, delta, and label-scoped shapes cannot
-// drift apart; TestSemanticEntityUpsertLabelsAreAnchorLabels bounds the
-// write-side label set this must cover.
+// semanticEntityLabelAlternation is the label alternation shared by every
+// retract variant below. Held as one const so the broad, delta, and
+// label-scoped shapes cannot drift apart; TestSemanticEntityUpsertLabelsAreAnchorLabels
+// bounds the write-side label set this must cover.
 const semanticEntityLabelAlternation = "Annotation|Typedef|TypeAlias|TypeAnnotation|Component|Module|ImplBlock|Protocol|ProtocolImplementation|Variable|Function"
 
 // semanticContainmentSourceLabels are the only source labels this writer

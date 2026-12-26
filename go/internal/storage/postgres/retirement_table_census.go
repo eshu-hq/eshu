@@ -37,7 +37,7 @@ type RetirementCensusHit struct {
 	ViaForeignKey bool
 }
 
-// retirementCensusColumnHits lists, per table, the scope/repository/
+// retirementCensusColumnHitsSQL lists, per table, the scope/repository/
 // partition-key columns in the live schema. It reads pg_catalog, not
 // information_schema, so views (which hold no rows) never report while
 // ordinary tables, partitioned tables, and materialized views do.
@@ -50,7 +50,7 @@ const retirementCensusColumnHitsSQL = `SELECT cl.relname, array_agg(DISTINCT a.a
 	  AND (a.attname LIKE '%repo%' OR a.attname LIKE '%scope%' OR a.attname = 'partition_key')
 	GROUP BY cl.relname`
 
-// retirementCensusForeignKeyHits lists the tables holding a foreign key
+// retirementCensusForeignKeyHitsSQL lists the tables holding a foreign key
 // to one of the five retirement parents.
 const retirementCensusForeignKeyHitsSQL = `SELECT DISTINCT cl.relname
 	FROM pg_constraint c
@@ -59,7 +59,7 @@ const retirementCensusForeignKeyHitsSQL = `SELECT DISTINCT cl.relname
 	JOIN pg_class t ON t.oid = c.confrelid
 	WHERE c.contype = 'f' AND n.nspname = $1 AND t.relname = ANY($2)`
 
-// retirementCensusPartitionParents maps each partitioned child table to
+// retirementCensusPartitionParentsSQL maps each partitioned child table to
 // its parent so the hits roll up (the closed table classifies parents).
 const retirementCensusPartitionParentsSQL = `SELECT cl.relname, p.relname
 	FROM pg_class cl

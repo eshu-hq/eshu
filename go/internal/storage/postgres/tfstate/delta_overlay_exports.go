@@ -151,6 +151,7 @@ func EmitConfigRowsForEntry(
 // ModulePrefixMapFromPayloads builds the module-prefix and confidence
 // maps from already-merged module payloads. See
 // buildModulePrefixMapFromEntries.
+
 // ModuleEntriesFromPayloads decodes raw terraform_modules payload arrays into
 // moduleCallEntry items for both module-prefix resolution and external module
 // call attribution across delta-active overlays.

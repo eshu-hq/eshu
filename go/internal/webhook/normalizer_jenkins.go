@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 const (
@@ -58,7 +60,7 @@ func jenkinsRef(event jenkinsPayload) string {
 }
 
 func jenkinsTargetSHA(event jenkinsPayload) string {
-	return firstNonEmpty(event.After, event.GitCommit, event.Commit)
+	return textutil.FirstNonEmpty(event.After, event.GitCommit, event.Commit)
 }
 
 func jenkinsSender(event jenkinsPayload) string {

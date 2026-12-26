@@ -193,19 +193,6 @@ GROUP BY evidence_family, classification
 ORDER BY evidence_family ASC, classification ASC
 `
 
-// serviceChangedSinceSamplesQuery returns bounded, deterministic sample handles
-// for one (family, classification) bucket of a service-scope changed-since diff.
-// It reuses the same classification logic as serviceChangedSinceCountsQuery and
-// emits the service_evidence_key ordered by key, capped by LIMIT. The caller
-// fetches limit+1 rows to detect truncation and trims back to limit.
-//
-// Parameter order:
-//
-//	$1 prior_generation_id
-//	$2 current_generation_id
-//	$3 evidence_family
-//	$4 classification
-//	$5 limit (sample cap; caller passes limit + 1)
 const serviceChangedSinceSamplesBase = `
 WITH prior_keys AS (
     SELECT evidence_family, service_evidence_key, payload_hash
@@ -252,6 +239,19 @@ WHERE evidence_family = $3
 ORDER BY service_evidence_key ASC
 LIMIT $5`
 
+// serviceChangedSinceSamplesQuery returns bounded, deterministic sample handles
+// for one (family, classification) bucket of a service-scope changed-since diff.
+// It reuses the same classification logic as serviceChangedSinceCountsQuery and
+// emits the service_evidence_key ordered by key, capped by LIMIT. The caller
+// fetches limit+1 rows to detect truncation and trims back to limit.
+//
+// Parameter order:
+//
+//	$1 prior_generation_id
+//	$2 current_generation_id
+//	$3 evidence_family
+//	$4 classification
+//	$5 limit (sample cap; caller passes limit + 1)
 const serviceChangedSinceSamplesQuery = serviceChangedSinceSamplesBase + "\n"
 
 // serviceChangedSinceSamplesOffsetQuery binds zero-based sample offset ($6).

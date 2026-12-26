@@ -8,6 +8,7 @@ package inheritance
 // resolution method, and the edge writer derives confidence and reason before
 // execution so these templates do not carry per-relationship confidence
 // literals.
+
 // materializedEdgeTypes is the single source of truth for the
 // relationship types the inheritance domain's write path can materialize,
 // mapping each to the template that writes it. ifa.MaterializedEdgeDomainEdgeTypes

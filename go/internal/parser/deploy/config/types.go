@@ -6,7 +6,8 @@ package config
 import (
 	"fmt"
 	"sort"
-	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 // MaxBytesPerFile bounds input bytes accepted for deployment config metadata
@@ -145,7 +146,7 @@ func buildVariableRow(rec *variableRecord, line int) map[string]any {
 		dsName := sanitizeStructuralField(rec.datasourceName)
 		jndi := sanitizeStructuralField(rec.jndiName)
 		host := sanitizeStructuralField(rec.host)
-		id := firstNonEmpty(dsName, jndi, host, "default")
+		id := textutil.FirstNonEmpty(dsName, jndi, host, "default")
 		row["name"] = ConfigKindDatasource + ":" + id
 		row["datasource_name"] = dsName
 		row["jndi_name"] = jndi
@@ -156,7 +157,7 @@ func buildVariableRow(rec *variableRecord, line int) map[string]any {
 		row["username"] = sanitizeStructuralField(rec.username)
 	case ConfigKindJNDIResource:
 		jndi := sanitizeStructuralField(rec.jndiName)
-		id := firstNonEmpty(jndi, sanitizeStructuralField(rec.host), "default")
+		id := textutil.FirstNonEmpty(jndi, sanitizeStructuralField(rec.host), "default")
 		row["name"] = ConfigKindJNDIResource + ":" + id
 		row["jndi_name"] = jndi
 		row["resource_type"] = sanitizeStructuralField(rec.resourceType)
@@ -176,7 +177,7 @@ func buildVariableRow(rec *variableRecord, line int) map[string]any {
 		if len(patterns) == 0 && pattern != "" {
 			patterns = []string{pattern}
 		}
-		id := firstNonEmpty(sName, cls, pattern, "default")
+		id := textutil.FirstNonEmpty(sName, cls, pattern, "default")
 		row["name"] = ConfigKindServletDeclaration + ":" + id
 		row["servlet_name"] = sName
 		row["class_name"] = cls
@@ -194,7 +195,7 @@ func buildVariableRow(rec *variableRecord, line int) map[string]any {
 		keyName := sanitizeField(rec.keyName)
 		refPath := sanitizeField(rec.refPath)
 		configKey := sanitizeField(rec.configKey)
-		id := firstNonEmpty(keyName, refPath, configKey, "unknown")
+		id := textutil.FirstNonEmpty(keyName, refPath, configKey, "unknown")
 		row["name"] = ConfigKindSecretReference + ":" + provider + ":" + id
 		row["provider"] = provider
 		row["key_name"] = keyName
@@ -204,15 +205,6 @@ func buildVariableRow(rec *variableRecord, line int) map[string]any {
 		row["name"] = sanitizeField(rec.name)
 	}
 	return row
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if trimmed := strings.TrimSpace(value); trimmed != "" {
-			return trimmed
-		}
-	}
-	return ""
 }
 
 func sanitizeStringSlice(values []string) []string {

@@ -90,7 +90,7 @@ func firstLine(query string) string {
 	return "(empty query)"
 }
 
-// exec applies one statement to both arms.
+// Exec applies one statement to both arms.
 func (p *TargetedDiffPair) Exec(query string, args ...any) {
 	p.T.Helper()
 	for _, database := range []*sql.DB{p.Whole, p.Targeted} {
@@ -100,7 +100,7 @@ func (p *TargetedDiffPair) Exec(query string, args ...any) {
 	}
 }
 
-// scope seeds one ingestion scope with no active generation.
+// Scope seeds one ingestion scope with no active generation.
 func (p *TargetedDiffPair) Scope(scopeID string) {
 	p.T.Helper()
 	p.Exec(`INSERT INTO ingestion_scopes
@@ -108,7 +108,7 @@ func (p *TargetedDiffPair) Scope(scopeID string) {
 VALUES ($1, 'repository', 'git', $1, 'git', $1, $2, $2, 'active', NULL)`, scopeID, TargetedDiffBase)
 }
 
-// generation seeds one generation at offset and, when activate, moves the
+// Generation seeds one generation at offset and, when activate, moves the
 // scope's active pointer to it and supersedes the previous active generation.
 func (p *TargetedDiffPair) Generation(scopeID, generationID string, offset time.Duration, activate bool) {
 	p.T.Helper()
@@ -129,7 +129,7 @@ VALUES ($1, $2, FALSE, FALSE, $3) ON CONFLICT (scope_id, generation_id) DO NOTHI
 	}
 }
 
-// fact seeds one fact row of kind with a JSON payload.
+// Fact seeds one fact row of kind with a JSON payload.
 func (p *TargetedDiffPair) Fact(factID, scopeID, generationID, kind, payload string) {
 	p.T.Helper()
 	p.Exec(`INSERT INTO fact_records
@@ -144,14 +144,14 @@ ON CONFLICT (scope_id, generation_id) DO UPDATE SET has_argocd_manifest = argocd
 	}
 }
 
-// repo seeds a repository fact for repoID named name in the partition.
+// Repo seeds a repository fact for repoID named name in the partition.
 func (p *TargetedDiffPair) Repo(scopeID, generationID, repoID, name string) {
 	p.T.Helper()
 	p.Fact("repo-"+generationID+"-"+repoID, scopeID, generationID, "repository",
 		fmt.Sprintf(`{"repo_id":%q,"name":%q}`, repoID, name))
 }
 
-// terraformRef seeds a Terraform content fact in repoID whose content names
+// TerraformRef seeds a Terraform content fact in repoID whose content names
 // targetAlias as an app_repo.
 func (p *TargetedDiffPair) TerraformRef(factID, scopeID, generationID, repoID, path, targetAlias string) {
 	p.T.Helper()
@@ -160,7 +160,7 @@ func (p *TargetedDiffPair) TerraformRef(factID, scopeID, generationID, repoID, p
 		repoID, path, targetAlias))
 }
 
-// gitRepo seeds a git scope with one active generation holding one repository.
+// GitRepo seeds a git scope with one active generation holding one repository.
 func (p *TargetedDiffPair) GitRepo(scopeID, generationID, repoID, name string) {
 	p.T.Helper()
 	p.Scope(scopeID)
@@ -168,7 +168,7 @@ func (p *TargetedDiffPair) GitRepo(scopeID, generationID, repoID, name string) {
 	p.Repo(scopeID, generationID, repoID, name)
 }
 
-// workItems seeds one succeeded reducer work item per reopen domain in the
+// WorkItems seeds one succeeded reducer work item per reopen domain in the
 // partition, with ids "<generation>/<domain>".
 func (p *TargetedDiffPair) WorkItems(scopeID, generationID string) {
 	p.T.Helper()
@@ -203,7 +203,7 @@ type TargetedDiffRow struct {
 // TargetedDiffState is every compared row of one arm keyed by table|key.
 type TargetedDiffState map[string]TargetedDiffRow
 
-// capture reads every compared table of database. Evidence excludes only
+// Capture reads every compared table of database. Evidence excludes only
 // observed_at, which the shipped writer stamps from the wall clock. Phase,
 // memo and work rows exclude the eshu:global genesis rows postgres.ApplyBootstrap
 // stamps with now() (the global value-flow refresh singleton is not in either

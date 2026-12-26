@@ -411,7 +411,7 @@ func guardStatementIndexKeys(ctx context.Context, statement Statement, instrumen
 	return statement, len(dropped), skip
 }
 
-// guardStatementsIndexKeys applies GuardStatementIndexKeys to every statement
+// GuardStatementsIndexKeys applies GuardStatementIndexKeys to every statement
 // of a group, removing statements it reports as skipped. The input slice is
 // returned unchanged when nothing is dropped.
 func GuardStatementsIndexKeys(ctx context.Context, stmts []Statement, instruments *telemetry.Instruments) []Statement {

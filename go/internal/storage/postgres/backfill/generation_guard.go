@@ -17,7 +17,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// validateGenerationInput checks scope/generation preconditions before
+// ValidateGenerationInput checks scope/generation preconditions before
 // opening a transaction. Per-fact validation (scope_id, generation_id match)
 // happens inside upsertStreamingFacts as facts arrive from the channel.
 func ValidateGenerationInput(

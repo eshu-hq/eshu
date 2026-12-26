@@ -3,7 +3,11 @@
 
 package summary
 
-import "sort"
+import (
+	"maps"
+	"slices"
+	"sort"
+)
 
 // Store holds function summaries and recomposes their content versions
 // incrementally. It is not safe for concurrent use; a caller serializes access
@@ -67,7 +71,7 @@ func (s *Store) IDs() []FunctionID {
 // recomputed.
 func (s *Store) Upsert(updates map[FunctionID]Effects) []FunctionID {
 	dirty := map[FunctionID]struct{}{}
-	for _, fnID := range sortedKeys(updates) {
+	for _, fnID := range slices.Sorted(maps.Keys(updates)) {
 		if s.applyUpdate(fnID, updates[fnID]) {
 			dirty[fnID] = struct{}{}
 		}
@@ -173,15 +177,4 @@ func sameCallees(a, b []FunctionID) bool {
 		}
 	}
 	return true
-}
-
-// sortedKeys returns the update keys in sorted order for deterministic
-// processing.
-func sortedKeys(updates map[FunctionID]Effects) []FunctionID {
-	out := make([]FunctionID, 0, len(updates))
-	for id := range updates {
-		out = append(out, id)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
-	return out
 }

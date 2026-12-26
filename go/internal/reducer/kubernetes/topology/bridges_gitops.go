@@ -5,6 +5,8 @@ package topology
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/packages/source"
@@ -62,7 +64,7 @@ func resolveDeploysFrom(ctx context.Context, lookup CrossScopeLookup, snapshot S
 		byKey[key][strings.TrimSpace(repo.RepositoryID)] = struct{}{}
 	}
 	for _, a := range apps {
-		ids := sortedKeys(byKey[a.key])
+		ids := slices.Sorted(maps.Keys(byKey[a.key]))
 		switch len(ids) {
 		case 0:
 			set.skip(skipUnresolved)
@@ -125,7 +127,7 @@ func resolveBindsLiveWorkload(ctx context.Context, lookup CrossScopeLookup, snap
 		pool := byRepoName[[2]string{repo, w.Name}]
 		env, bound := snapshot.Bridge.NamespaceEnvironments[ClusterNamespace{w.ClusterID, w.Namespace}]
 		var matches []WorkloadInstanceCandidate
-		for _, id := range sortedKeys(pool) {
+		for _, id := range slices.Sorted(maps.Keys(pool)) {
 			if !bound || pool[id].Environment == env {
 				matches = append(matches, pool[id])
 			}

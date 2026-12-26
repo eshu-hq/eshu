@@ -6,6 +6,8 @@ package yaml
 import (
 	"fmt"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 func appendHelmTraceObservability(payload map[string]any, path string, root map[string]any) {
@@ -128,7 +130,7 @@ func appendTraceRouteFromGrafanaDatasource(
 	if datasourceType != "tempo" {
 		return
 	}
-	row := baseObservabilityRow(ctx, "trace_route.grafana_datasource."+firstNonEmpty(uid, nameFingerprint, ctx.configKey))
+	row := baseObservabilityRow(ctx, "trace_route.grafana_datasource."+textutil.FirstNonEmpty(uid, nameFingerprint, ctx.configKey))
 	row["declaration_kind"] = "grafana_tempo_datasource"
 	row["backend_kind"] = "tempo"
 	if uid != "" {
@@ -358,7 +360,7 @@ func markDuplicateTraceRouteRows(rows []map[string]any) {
 }
 
 func traceRouteIdentity(row map[string]any) string {
-	destination := firstNonEmpty(
+	destination := textutil.FirstNonEmpty(
 		cleanString(row["route_destination_fingerprint"]),
 		cleanString(row["datasource_uid"]),
 		cleanString(row["pipeline_name"]),

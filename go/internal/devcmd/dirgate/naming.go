@@ -5,7 +5,9 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -19,12 +21,12 @@ type collision struct {
 // The list is sorted by directory, then file.
 func collisionsOf(s snapshot) []collision {
 	var out []collision
-	for _, dir := range sortedKeys(s.qualifying) {
+	for _, dir := range slices.Sorted(maps.Keys(s.qualifying)) {
 		subs := s.subpackages[dir]
 		if len(subs) == 0 {
 			continue
 		}
-		for _, file := range sortedKeys(s.qualifying[dir]) {
+		for _, file := range slices.Sorted(maps.Keys(s.qualifying[dir])) {
 			stem := strings.TrimSuffix(file, ".go")
 			for _, sub := range subs {
 				if stem == sub || strings.HasPrefix(stem, sub+"_") {

@@ -15,7 +15,7 @@ import (
 
 const gitCodeownersCollectorInstanceID = "git-codeowners"
 
-// isCodeownersCandidatePath reports whether absolutePath, made relative to
+// IsCodeownersCandidatePath reports whether absolutePath, made relative to
 // repoPath, is one of the three CODEOWNERS locations GitHub honors (see
 // codeowners.IsCandidatePath). Discovery's SupportedFileMatcher callbacks
 // only see the absolute filesystem path, so this helper relativizes before
@@ -29,7 +29,7 @@ func IsCodeownersCandidatePath(repoPath, absolutePath string) bool {
 	return ok
 }
 
-// noteCodeownersCandidate records body under its canonical CODEOWNERS location
+// NoteCodeownersCandidate records body under its canonical CODEOWNERS location
 // in candidates when relativePath is one of the three recognized locations (see
 // codeowners.IsCandidatePath); a no-op otherwise. Called per content file in
 // both streamFacts content branches so resolution can pick one winner later.
@@ -39,7 +39,7 @@ func NoteCodeownersCandidate(candidates map[string]string, relativePath, body st
 	}
 }
 
-// extractCodeownersCandidateFiles removes any of the three recognized
+// ExtractCodeownersCandidateFiles removes any of the three recognized
 // CODEOWNERS locations (see codeowners.IsCandidatePath) from files and
 // returns their repo-relative paths separately, mirroring
 // extractTerraformStateCandidates: CODEOWNERS is structured ownership
@@ -100,7 +100,7 @@ func codeownersCandidatePathsPresentOnDisk(repoPath string) []string {
 	return present
 }
 
-// resolvedCodeownersCandidateRelativePaths returns the CODEOWNERS candidate
+// ResolvedCodeownersCandidateRelativePaths returns the CODEOWNERS candidate
 // relative paths a snapshot should use for this generation.
 //
 // extractedRelativePaths is whatever extractCodeownersCandidateFiles already
@@ -129,7 +129,7 @@ func ResolvedCodeownersCandidateRelativePaths(
 	return extractedRelativePaths
 }
 
-// codeownersFileMetasForPaths builds one ContentFileMeta per extracted
+// CodeownersFileMetasForPaths builds one ContentFileMeta per extracted
 // CODEOWNERS candidate path, reading only a content digest from disk (never a
 // language parse). Metas flow into snapshot.ContentFileMetas so the existing
 // two-phase content stream (streamFacts) re-reads the body once at emit time,
@@ -163,7 +163,7 @@ func CodeownersFileMetasWithReadFailures(repoPath string, relativePaths []string
 	return metas, readFailures
 }
 
-// emitCodeownersFactsForCandidates resolves the single CODEOWNERS file GitHub
+// EmitCodeownersFactsForCandidates resolves the single CODEOWNERS file GitHub
 // would honor from the accumulated candidate bodies (see
 // codeowners.ResolveWinner) and sends one codeowners.ownership fact per parsed
 // rule. A no-op when candidates is empty or carries no recognized location.

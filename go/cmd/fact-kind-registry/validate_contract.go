@@ -4,8 +4,10 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -130,7 +132,7 @@ func (c *validationContext) validateFamilyMetadata(fam *discoveredFamily, diags 
 	} else if strings.TrimSpace(f.SchemaVersion) != "" {
 		diags.addf(fam.pos, "admission-exempt family %q must not set SchemaVersion; ACTION: clear SchemaVersion (exempt kinds stay outside version admission)", f.ID)
 	}
-	for _, field := range sortedKeys(required) {
+	for _, field := range slices.Sorted(maps.Keys(required)) {
 		if strings.TrimSpace(required[field]) == "" {
 			diags.addf(fam.pos, "family %q is missing required metadata %s; ACTION: set %s in the declaration", f.ID, field, field)
 		}
@@ -460,13 +462,4 @@ func safePathComponent(s string) bool {
 		return false
 	}
 	return !strings.HasPrefix(s, ".")
-}
-
-func sortedKeys(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for key := range m {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
 }

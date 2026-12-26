@@ -46,6 +46,27 @@ func resolveBash44Dir() string {
 	return firstQualifyingBashDir(append(candidates, bashFallbackCandidates...))
 }
 
+// bashFallbackCandidates are the non-PATH bash locations checked, in order,
+// when the PATH-resolved bash does not qualify.
+var bashFallbackCandidates = []string{"/opt/homebrew/bin/bash", "/usr/local/bin/bash"}
+
+// firstQualifyingBashDir returns the directory of the first candidate that
+// exists and satisfies the version guard, or "" when none does.
+func firstQualifyingBashDir(candidates []string) string {
+	for _, cand := range candidates {
+		if cand == "" {
+			continue
+		}
+		if _, err := os.Stat(cand); err != nil {
+			continue
+		}
+		if bashAtLeast44(cand) {
+			return filepath.Dir(cand)
+		}
+	}
+	return ""
+}
+
 // gateSubprocessEnv returns the environment a gate subprocess should run with:
 // os.Environ() with any GOROOT entry removed, and with a bash >= 4.4 directory
 // prepended to PATH only when the PATH-resolved bash does not qualify and
@@ -77,27 +98,6 @@ func resolveBash44Dir() string {
 // per-script BASH_VERSINFO guard). This is split out from runShellCommand so
 // the wiring is unit-testable rather than only reachable through a live gate
 // run (#5050).
-// bashFallbackCandidates are the non-PATH bash locations checked, in order,
-// when the PATH-resolved bash does not qualify.
-var bashFallbackCandidates = []string{"/opt/homebrew/bin/bash", "/usr/local/bin/bash"}
-
-// firstQualifyingBashDir returns the directory of the first candidate that
-// exists and satisfies the version guard, or "" when none does.
-func firstQualifyingBashDir(candidates []string) string {
-	for _, cand := range candidates {
-		if cand == "" {
-			continue
-		}
-		if _, err := os.Stat(cand); err != nil {
-			continue
-		}
-		if bashAtLeast44(cand) {
-			return filepath.Dir(cand)
-		}
-	}
-	return ""
-}
-
 func gateSubprocessEnv() []string {
 	pathBash, _ := exec.LookPath("bash")
 	return gateSubprocessEnvWith(pathBash, bashFallbackCandidates)

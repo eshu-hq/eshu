@@ -87,15 +87,6 @@ func hashText(text string) string {
 	return hashBytes([]byte(text))
 }
 
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return strings.TrimSpace(value)
-		}
-	}
-	return ""
-}
-
 func formatMillis(value int64) string {
 	hours := value / 3_600_000
 	value %= 3_600_000

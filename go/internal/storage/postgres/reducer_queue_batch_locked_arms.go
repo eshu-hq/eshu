@@ -11,6 +11,7 @@ package postgres
 // after the interpolated `,` line, and each arm closes with its own
 // `)`. Verified by the pinned ORDER BY, LIMIT, and rejoin-shape tests
 // plus the live claim tests.
+
 // reducerClaimBatchReservedArmCTE renders the reserved single
 // search-doc row arm (at most one row, LIMIT 1).
 func reducerClaimBatchReservedArmCTE() string {

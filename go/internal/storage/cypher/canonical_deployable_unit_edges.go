@@ -7,10 +7,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 )
 
-// BuildDeployableUnitCorrelationIncidentRepos builds the gap-reconciliation
-// probe: which of repoIDs still own an outgoing deployable-unit correlation
-// edge. Callers treat an admitted anchor absent from the result as a gap and
-// delete its fingerprint rows so the next maintenance pass re-opens it.
 // BuildRetractDeployableUnitCorrelationEdges deletes deployable-unit
 // correlation edges for repository acceptance units owned by one evidence
 // source.
@@ -25,6 +21,10 @@ func BuildRetractDeployableUnitCorrelationEdges(repoIDs []string, evidenceSource
 	}
 }
 
+// BuildDeployableUnitCorrelationIncidentRepos builds the gap-reconciliation
+// probe: which of repoIDs still own an outgoing deployable-unit correlation
+// edge. Callers treat an admitted anchor absent from the result as a gap and
+// delete its fingerprint rows so the next maintenance pass re-opens it.
 func BuildDeployableUnitCorrelationIncidentRepos(repoIDs []string) Statement {
 	return Statement{
 		Operation: OperationCanonicalProbe,

@@ -5,6 +5,7 @@ package remediation
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -249,7 +250,7 @@ func matchRegressionsForTicket(item WorkItem, corr TicketCorrelation, regression
 		}
 		ids[label] = struct{}{}
 	}
-	return sortedKeys(ids)
+	return slices.Sorted(maps.Keys(ids))
 }
 
 func regressionMatchesTicket(item WorkItem, corr TicketCorrelation, r AMIRegressionSignal) bool {

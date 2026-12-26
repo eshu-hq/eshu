@@ -12,6 +12,7 @@ import (
 
 // javaScriptNewExpressionVariableTypes tracks local variables initialized from
 // constructors so later member calls can carry bounded receiver type metadata.
+
 // CollectNewExpressionVariableType records dst's inferred type for
 // one variable_declarator, public_field_definition, field_definition, or
 // parameter node, given the already-fully-computed returnTypesByFunction

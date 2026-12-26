@@ -9,6 +9,8 @@ import (
 	"io"
 	"path"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 type xmlFrame struct {
@@ -229,7 +231,7 @@ func handleEndXMLFrame(
 	if parent != nil {
 		records = applyXMLChildTextToParent(top, parent, tag, text, sourceFormat, records)
 	} else if tag == "property" && strings.TrimSpace(top.kvName) != "" {
-		v := firstNonEmpty(top.kvValue, text)
+		v := textutil.FirstNonEmpty(top.kvValue, text)
 		records, _ = appendAttributeSecretRefs(records, top.startLine, top.kvName, v, sourceFormat)
 	}
 
@@ -295,7 +297,7 @@ func applyXMLChildTextToParent(
 		parent.kvLine = top.startLine
 	case "property":
 		if strings.TrimSpace(top.kvName) != "" {
-			v := firstNonEmpty(top.kvValue, text)
+			v := textutil.FirstNonEmpty(top.kvValue, text)
 			var isSec bool
 			records, isSec = appendAttributeSecretRefs(records, top.startLine, top.kvName, v, sourceFormat)
 			if isJNDINamePropertyKey(top.kvName) && !isSecretKeyName(top.kvName) && !isSec && parent.jndiName == "" {
@@ -372,7 +374,7 @@ func emitXMLElementRecords(
 				line:            top.startLine,
 				configKind:      ConfigKindServletDeclaration,
 				sourceFormat:    sourceFormat,
-				servletName:     firstNonEmpty(top.viewID, top.action),
+				servletName:     textutil.FirstNonEmpty(top.viewID, top.action),
 				className:       top.action,
 				urlPattern:      top.viewID,
 				framework:       "seam",
@@ -392,7 +394,7 @@ func upsertXMLHandlerDeclaration(
 	if top.sName == "" && top.sClass == "" {
 		return
 	}
-	key := firstNonEmpty(top.sName, top.sClass)
+	key := textutil.FirstNonEmpty(top.sName, top.sClass)
 	if _, exists := target[key]; !exists {
 		*order = append(*order, key)
 	}

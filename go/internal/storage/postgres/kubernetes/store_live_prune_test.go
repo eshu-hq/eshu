@@ -4,6 +4,7 @@
 package kubernetes_test
 
 import (
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -57,7 +58,7 @@ VALUES ('gen-2', 'work-1', 'scope-a', 'claim-1', 7, 'commit-1', $1)`, t2)
 	if got.PruneStatus != pgkubernetes.PruneStatusApplied || got.PruneFenceSource != pgkubernetes.PruneFenceSourceCommitFence || got.Pruned != 1 {
 		t.Fatalf("fenced empty complete write = %+v, want 1 pruned via commit fence", got)
 	}
-	if keys := sortedKeys(readRows(ctx, t, db, liveCluster)); !slices.Equal(keys, []string{"high"}) {
+	if keys := slices.Sorted(maps.Keys(readRows(ctx, t, db, liveCluster))); !slices.Equal(keys, []string{"high"}) {
 		t.Fatalf("rows = %v, want [high]", keys)
 	}
 }
@@ -81,7 +82,7 @@ func TestKubernetesObjectsStoreLivePruneFollowsFencingOrder(t *testing.T) {
 	if got.Superseded || got.PruneStatus != pgkubernetes.PruneStatusApplied || got.Pruned != 2 {
 		t.Fatalf("higher-token complete write = %+v, want 2 pruned", got)
 	}
-	if keys := sortedKeys(readRows(ctx, t, db, liveCluster)); !slices.Equal(keys, []string{"a"}) {
+	if keys := slices.Sorted(maps.Keys(readRows(ctx, t, db, liveCluster))); !slices.Equal(keys, []string{"a"}) {
 		t.Fatalf("rows after gen-2 = %v, want [a]", keys)
 	}
 
@@ -102,7 +103,7 @@ func TestKubernetesObjectsStoreLivePruneFollowsFencingOrder(t *testing.T) {
 		t.Fatalf("late lower-token retry pruned %d rows", got.Pruned)
 	}
 	rows := readRows(ctx, t, db, liveCluster)
-	if keys := sortedKeys(rows); !slices.Equal(keys, []string{"a", "d"}) || rows["a"].FencingToken != 7 {
+	if keys := slices.Sorted(maps.Keys(rows)); !slices.Equal(keys, []string{"a", "d"}) || rows["a"].FencingToken != 7 {
 		t.Fatalf("rows after late retry = %+v, want a@7 and d", rows)
 	}
 }
@@ -123,7 +124,7 @@ func TestKubernetesObjectsStoreLiveUnfencedEmptyRetryNeedsActiveGeneration(t *te
 	if got.Superseded || got.PruneStatus != pgkubernetes.PruneStatusNotActive || got.Pruned != 0 {
 		t.Fatalf("unfenced empty retry = %+v, want not_active and no prune", got)
 	}
-	if keys := sortedKeys(readRows(ctx, t, db, liveCluster)); !slices.Equal(keys, []string{"a"}) {
+	if keys := slices.Sorted(maps.Keys(readRows(ctx, t, db, liveCluster))); !slices.Equal(keys, []string{"a"}) {
 		t.Fatalf("unfenced empty retry pruned the newer generation: %v", keys)
 	}
 }

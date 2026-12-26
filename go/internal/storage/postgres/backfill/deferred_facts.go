@@ -116,19 +116,6 @@ func catalogRemoteURLValues(catalog []relationships.CatalogEntry) []string {
 	return values
 }
 
-// loadDeferredScopedRelationshipFactsForPartition runs the self-exclusion query
-// variant (ListDeferredScopedRelationshipFactRecordsQuery) bounded to one
-// (scope_id, generation_id) partition (issue #3710). The catalog-derived $1/$2
-// parameters are shared across partitions; $3/$4 bind the partition. $6 is the
-// scope_id-derived own-repo_id performance hint (scopestore.RepoIDFromScopeID)
-// and $5 is the regex built by excluding $6 from params.RepoIDValues
-// (BuildDeferredRepoIDRegex); $5 is passed as a NULL sql.NullString when no
-// usable alternation exists, which safely disables the fast arm for this
-// partition (see the query's doc comment for why an absent/wrong $6 only costs
-// performance, never correctness). The DB excludes facts that only match
-// because their own repo_id appears as an anchor, while still loading facts
-// whose precomputed reference keys contain another catalog repo_id. Facts with
-// no precomputed keys retain the original payload fallback.
 // deferredRelationshipKeyFallbackProbeSampleRate bounds the steady-state
 // cost of the version-1 fallback probe: it runs on the first partition load
 // of the process and then every Nth load. Measured on a 2000-fact seed at
@@ -143,6 +130,19 @@ const deferredRelationshipKeyFallbackProbeSampleRate = 64
 
 var deferredRelationshipKeyFallbackProbeCalls atomic.Uint64
 
+// loadDeferredScopedRelationshipFactsForPartition runs the self-exclusion query
+// variant (ListDeferredScopedRelationshipFactRecordsQuery) bounded to one
+// (scope_id, generation_id) partition (issue #3710). The catalog-derived $1/$2
+// parameters are shared across partitions; $3/$4 bind the partition. $6 is the
+// scope_id-derived own-repo_id performance hint (scopestore.RepoIDFromScopeID)
+// and $5 is the regex built by excluding $6 from params.RepoIDValues
+// (BuildDeferredRepoIDRegex); $5 is passed as a NULL sql.NullString when no
+// usable alternation exists, which safely disables the fast arm for this
+// partition (see the query's doc comment for why an absent/wrong $6 only costs
+// performance, never correctness). The DB excludes facts that only match
+// because their own repo_id appears as an anchor, while still loading facts
+// whose precomputed reference keys contain another catalog repo_id. Facts with
+// no precomputed keys retain the original payload fallback.
 func loadDeferredScopedRelationshipFactsForPartition(
 	ctx context.Context,
 	queryer db.Queryer,

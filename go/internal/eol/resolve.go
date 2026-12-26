@@ -86,14 +86,6 @@ type Answer struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// Resolve joins one declared version against the snapshot. major is the
-// declared major version; minor and hasMinor carry the declared minor, which
-// is absent for a partial such as "20" or "3". now is the query clock. The
-// function performs no I/O and therefore no network access.
-//
-// In addition to the eight endoflife.date runtimes, Resolve accepts "java"
-// and Java vendor aliases (including legacy 1.x versions passed as major=1,
-// minor=6..8) as well as curated frameworks loaded into sn (such as "tomcat").
 // ResolveDefault joins one declared version against the process-cached
 // embedded snapshot at now without re-parsing embedded files on every call.
 func ResolveDefault(runtime string, major, minor int, hasMinor bool, now time.Time) Answer {
@@ -110,6 +102,14 @@ func asciiLowerTrimmed(s string) string {
 	return trimmed
 }
 
+// Resolve joins one declared version against the snapshot. major is the
+// declared major version; minor and hasMinor carry the declared minor, which
+// is absent for a partial such as "20" or "3". now is the query clock. The
+// function performs no I/O and therefore no network access.
+//
+// In addition to the eight endoflife.date runtimes, Resolve accepts "java"
+// and Java vendor aliases (including legacy 1.x versions passed as major=1,
+// minor=6..8) as well as curated frameworks loaded into sn (such as "tomcat").
 func Resolve(sn Snapshot, runtime string, major, minor int, hasMinor bool, now time.Time) Answer {
 	ans := newUnknownAnswerForSnapshot(sn, now)
 	if sn.loadErr != nil {

@@ -18,7 +18,7 @@ import (
 // TestComposePostgresMaxConnectionsCoversPoolBudget; the embedded local server
 // had been exempt and carried a bare "35" literal, which is how it came to sit
 // below the budget for even a single pool-holding process.
-//
+
 // localPostgresPoolHolders enumerates the processes that can hold a pool
 // against this server at the same time, rather than stating a count. A count is
 // a number someone has to keep true; a list is one a reader can check against

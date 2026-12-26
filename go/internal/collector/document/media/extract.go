@@ -17,6 +17,8 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/docs"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 const (
@@ -31,7 +33,7 @@ func Extract(ctx context.Context, req Request) (Result, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	sourceName := firstNonEmpty(req.SourceName, req.SourceURI, req.ExternalID)
+	sourceName := textutil.FirstNonEmpty(req.SourceName, req.SourceURI, req.ExternalID)
 	preflight, err := media.Preflight(
 		ctx,
 		sourceName,
@@ -127,7 +129,7 @@ func buildDocument(req Request, preflight media.Result, sourceHash string) docs.
 	documentID, documentRedacted := safeIdentity(req.DocumentID, "doc:media")
 	externalID, externalRedacted := safeIdentity(req.ExternalID, "media-source")
 	canonicalURI, canonicalRedacted := safeCanonicalURI(req.CanonicalURI)
-	identitySeed := firstNonEmpty(req.SourceURI, req.SourceName, req.ExternalID, sourceHash)
+	identitySeed := textutil.FirstNonEmpty(req.SourceURI, req.SourceName, req.ExternalID, sourceHash)
 	if documentID == "" {
 		documentID = "doc:media:" + hashText(identitySeed)
 		metadata["document_id_generated"] = "true"
@@ -185,12 +187,12 @@ func buildSections(
 			// A plain digest of a short spoken value confirms a guess at it.
 			textHash = excerptHash
 		}
-		segmentID := firstNonEmpty(cleanID(segment.SegmentID), strconv.Itoa(i+1))
+		segmentID := textutil.FirstNonEmpty(cleanID(segment.SegmentID), strconv.Itoa(i+1))
 		metadata := map[string]string{
 			"format_family":               formatMediaTranscript,
 			"incident_media_source_class": incidentSourceTranscript,
-			"transcript_engine":           firstNonEmpty(transcript.EngineName, "unknown"),
-			"transcript_engine_version":   firstNonEmpty(transcript.EngineVersion, "unknown"),
+			"transcript_engine":           textutil.FirstNonEmpty(transcript.EngineName, "unknown"),
+			"transcript_engine_version":   textutil.FirstNonEmpty(transcript.EngineVersion, "unknown"),
 			"confidence_bucket":           confidenceBucket(segment.Confidence),
 			"source_hash":                 sourceHash,
 			"start_millis":                strconv.FormatInt(segment.StartMillis, 10),
@@ -283,7 +285,7 @@ func mentionEnvelopes(
 		result, err := extractor.Extract(ctx, doctruth.SectionInput{
 			ScopeID:        req.ScopeID,
 			GenerationID:   req.GenerationID,
-			SourceSystem:   firstNonEmpty(req.SourceSystem, "documentation_media"),
+			SourceSystem:   textutil.FirstNonEmpty(req.SourceSystem, "documentation_media"),
 			DocumentID:     document.DocumentID,
 			RevisionID:     document.RevisionID,
 			SectionID:      section.payload.SectionID,
@@ -360,8 +362,8 @@ func envelope(req Request, kind string, key string, payload any) facts.Envelope 
 	if observedAt.IsZero() {
 		observedAt = time.Now().UTC()
 	}
-	sourceSystem := firstNonEmpty(req.SourceSystem, "documentation_media")
-	sourceRecordID, _ := safeIdentity(firstNonEmpty(req.SourceRecordID, req.ExternalID, key), "media-record")
+	sourceSystem := textutil.FirstNonEmpty(req.SourceSystem, "documentation_media")
+	sourceRecordID, _ := safeIdentity(textutil.FirstNonEmpty(req.SourceRecordID, req.ExternalID, key), "media-record")
 	sourceURI := safeSourceURI(req.SourceURI)
 	if strings.HasPrefix(sourceURI, "redacted:") {
 		sourceRecordID = sourceURI

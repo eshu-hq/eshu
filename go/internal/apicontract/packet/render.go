@@ -7,7 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -75,7 +76,7 @@ func renderInvestigationPacketMarkdown(packet InvestigationEvidencePacket) strin
 		fmt.Fprintf(&b, "- refusal: `%s`\n", packet.Refusal)
 	}
 	b.WriteString("\n## Scope\n\n")
-	for _, key := range sortedKeys(packet.Identity.Subject) {
+	for _, key := range slices.Sorted(maps.Keys(packet.Identity.Subject)) {
 		fmt.Fprintf(&b, "- %s: `%s`\n", key, packet.Identity.Subject[key])
 	}
 	if q := strings.TrimSpace(packet.Identity.Question); q != "" {
@@ -204,13 +205,4 @@ func renderInvestigationPacketHTML(packet InvestigationEvidencePacket) string {
 	b.WriteString(html.EscapeString(renderInvestigationPacketMarkdown(packet)))
 	b.WriteString("\n</pre>\n</body>\n</html>\n")
 	return b.String()
-}
-
-func sortedKeys(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }

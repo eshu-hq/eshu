@@ -321,9 +321,6 @@ func ecsBindingShortServiceName(arn string) string {
 	return rest[slash+1:]
 }
 
-// ecsBindingTaskCorroboration indexes running tasks with observed ECR
-// digests by (cluster, group). A digest never selects a service; the
-// index only confirms the selected target is observed.
 type ecsBindingTaskIndex map[ecsBindingTaskKey]bool
 
 type ecsBindingTaskKey struct {
@@ -331,6 +328,9 @@ type ecsBindingTaskKey struct {
 	group   string
 }
 
+// ecsBindingTaskCorroboration indexes running tasks with observed ECR
+// digests by (cluster, group). A digest never selects a service; the
+// index only confirms the selected target is observed.
 func ecsBindingTaskCorroboration(envelopes []facts.Envelope, tally *workloadCloudRelationshipTally) ecsBindingTaskIndex {
 	index := make(ecsBindingTaskIndex)
 	for _, env := range envelopes {

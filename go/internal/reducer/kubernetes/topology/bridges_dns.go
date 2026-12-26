@@ -5,6 +5,8 @@ package topology
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strings"
 
 	k8sstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/kubernetes"
@@ -73,7 +75,7 @@ func resolveDNSBridges(ctx context.Context, lookup CrossScopeLookup, snapshot Sn
 	records = kept
 	routeBound := map[*exposer][]k8sstore.DNSRecordCandidate{}
 	for _, obj := range exposers {
-		for _, host := range sortedKeys(obj.hostnames) {
+		for _, host := range slices.Sorted(maps.Keys(obj.hostnames)) {
 			bound := resolveHostnamePath(obj, host, byName[host], len(hostClaims[host]), set)
 			if obj.label == gatewayRouteLabel && len(obj.lbHosts) == 0 && len(bound) > 0 {
 				routeBound[obj] = append(routeBound[obj], bound...)
@@ -112,7 +114,7 @@ func resolveHostnamePath(obj *exposer, host string, records []k8sstore.DNSRecord
 		byType[recordType] = append(byType[recordType], record)
 	}
 	var bound []k8sstore.DNSRecordCandidate
-	for _, recordType := range sortedKeys(byType) {
+	for _, recordType := range slices.Sorted(maps.Keys(byType)) {
 		var kept []k8sstore.DNSRecordCandidate
 		hostnameOnly := false
 		for _, record := range byType[recordType] {

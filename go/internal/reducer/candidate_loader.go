@@ -5,7 +5,9 @@ package reducer
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -114,8 +116,8 @@ func ExtractWorkloadCandidates(envelopes []facts.Envelope) ([]WorkloadCandidate,
 		candidate := WorkloadCandidate{
 			RepoID:        repoID,
 			RepoName:      repoName,
-			ResourceKinds: sortedKeys(sig.resourceKinds),
-			Namespaces:    sortedKeys(sig.namespaces),
+			ResourceKinds: slices.Sorted(maps.Keys(sig.resourceKinds)),
+			Namespaces:    slices.Sorted(maps.Keys(sig.namespaces)),
 			Confidence:    sig.confidence,
 			Provenance:    append([]string(nil), sig.provenance...),
 			APIEndpoints:  append([]APIEndpointSignal(nil), apiEndpoints[repoID]...),
@@ -133,7 +135,7 @@ func ExtractWorkloadCandidates(envelopes []facts.Envelope) ([]WorkloadCandidate,
 
 	envResult := make(map[string][]string, len(deploymentEnvs))
 	for repoID, envSet := range deploymentEnvs {
-		envResult[repoID] = sortedKeys(envSet)
+		envResult[repoID] = slices.Sorted(maps.Keys(envSet))
 	}
 
 	return candidates, envResult
@@ -160,7 +162,7 @@ func ExtractOverlayEnvironmentsFromEnvelopes(envelopes []facts.Envelope) map[str
 
 	result := make(map[string][]string, len(deploymentEnvs))
 	for repoID, envSet := range deploymentEnvs {
-		result[repoID] = sortedKeys(envSet)
+		result[repoID] = slices.Sorted(maps.Keys(envSet))
 	}
 	return result
 }
@@ -349,11 +351,6 @@ func extractOverlayEnvs(repoID, relativePath string, fileData map[string]any, de
 // payloadStr forwards to [payloadcore.PayloadStr].
 func payloadStr(payload map[string]any, key string) string {
 	return payloadcore.PayloadStr(payload, key)
-}
-
-// sortedKeys forwards to [payloadcore.SortedKeys].
-func sortedKeys(m map[string]struct{}) []string {
-	return payloadcore.SortedKeys(m)
 }
 
 func sliceValue(value any) []any {

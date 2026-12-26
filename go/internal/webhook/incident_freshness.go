@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 type pagerDutyIncidentPayload struct {
@@ -50,10 +52,10 @@ func NormalizePagerDutyIncidentFreshness(
 	if err := json.Unmarshal(payload, &decoded); err != nil {
 		return IncidentFreshnessTrigger{}, fmt.Errorf("decode PagerDuty webhook event: %w", err)
 	}
-	eventID := firstNonEmpty(decoded.Event.ID, deliveryID)
+	eventID := textutil.FirstNonEmpty(decoded.Event.ID, deliveryID)
 	trigger := IncidentFreshnessTrigger{
 		Provider:   ProviderPagerDuty,
-		EventKind:  firstNonEmpty(decoded.Event.EventType, "pagerduty.webhook"),
+		EventKind:  textutil.FirstNonEmpty(decoded.Event.EventType, "pagerduty.webhook"),
 		EventID:    eventID,
 		ScopeID:    scopeID,
 		ResourceID: pagerDutyResourceID(decoded.Event.Data),
@@ -79,7 +81,7 @@ func NormalizeJiraIncidentFreshness(
 	if decoded.Timestamp > 0 {
 		observedAt = time.UnixMilli(decoded.Timestamp).UTC()
 	}
-	eventKind := firstNonEmpty(decoded.WebhookEvent, "jira.webhook")
+	eventKind := textutil.FirstNonEmpty(decoded.WebhookEvent, "jira.webhook")
 	if !supportedJiraIncidentFreshnessEvent(eventKind) {
 		return IncidentFreshnessTrigger{}, fmt.Errorf("%w: jira webhook event %q", ErrUnsupportedIncidentFreshnessEvent, eventKind)
 	}
@@ -178,7 +180,7 @@ func supportedJiraIncidentFreshnessEvent(eventKind string) bool {
 }
 
 func jiraIssueResourceID(issue jiraIssuePayload) string {
-	if id := firstNonEmpty(issue.Key, issue.ID); id != "" {
+	if id := textutil.FirstNonEmpty(issue.Key, issue.ID); id != "" {
 		return id
 	}
 	self := strings.TrimSpace(issue.Self)
@@ -196,7 +198,7 @@ func pagerDutyResourceID(raw json.RawMessage) string {
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return ""
 	}
-	return firstNonEmpty(
+	return textutil.FirstNonEmpty(
 		stringValue(data, "id"),
 		stringValue(data, "html_url"),
 		stringValue(data, "self"),

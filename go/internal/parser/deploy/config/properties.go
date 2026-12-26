@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"sort"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 type propertyEntry struct {
@@ -187,7 +189,7 @@ func appendPropertyDatasourceRecords(records []variableRecord, dsGroups map[stri
 	for _, k := range groupKeys {
 		ds := dsGroups[k]
 		parts := parseConnectionURL(ds.url)
-		driver := firstNonEmpty(ds.driver, parts.driver)
+		driver := textutil.FirstNonEmpty(ds.driver, parts.driver)
 		if ds.url == "" && ds.jndiName == "" && ds.driver == "" && ds.datasourceName == "" {
 			continue
 		}
@@ -195,7 +197,7 @@ func appendPropertyDatasourceRecords(records []variableRecord, dsGroups map[stri
 			line:           ds.firstLine,
 			configKind:     ConfigKindDatasource,
 			sourceFormat:   sourceFormat,
-			datasourceName: firstNonEmpty(ds.datasourceName, ds.jndiName),
+			datasourceName: textutil.FirstNonEmpty(ds.datasourceName, ds.jndiName),
 			jndiName:       ds.jndiName,
 			driver:         driver,
 			host:           parts.host,
@@ -216,7 +218,7 @@ func appendPropertyJNDIRecord(records []variableRecord, jndi *jndiGroup, sourceF
 		line:         jndi.firstLine,
 		configKind:   ConfigKindJNDIResource,
 		sourceFormat: sourceFormat,
-		jndiName:     firstNonEmpty(safeJNDIName(jndi.jndiName), parts.host, "default"),
+		jndiName:     textutil.FirstNonEmpty(safeJNDIName(jndi.jndiName), parts.host, "default"),
 		resourceType: jndi.resourceType,
 		factory:      jndi.factory,
 		host:         parts.host,

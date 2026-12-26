@@ -6,6 +6,8 @@ package yaml
 import (
 	"fmt"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 func appendHelmLogObservability(payload map[string]any, path string, root map[string]any) {
@@ -181,7 +183,7 @@ func appendLogRouteFromGrafanaDatasource(
 	if datasourceType != "loki" {
 		return
 	}
-	row := baseObservabilityRow(ctx, "log_route.grafana_datasource."+firstNonEmpty(uid, nameFingerprint, ctx.configKey))
+	row := baseObservabilityRow(ctx, "log_route.grafana_datasource."+textutil.FirstNonEmpty(uid, nameFingerprint, ctx.configKey))
 	row["declaration_kind"] = "grafana_loki_datasource"
 	row["backend_kind"] = "loki"
 	if uid != "" {
@@ -401,7 +403,7 @@ func markDuplicateLogRouteRows(rows []map[string]any) {
 }
 
 func logRouteIdentity(row map[string]any) string {
-	destination := firstNonEmpty(
+	destination := textutil.FirstNonEmpty(
 		cleanString(row["route_destination_fingerprint"]),
 		cleanString(row["datasource_uid"]),
 		cleanString(row["pipeline_name"]),

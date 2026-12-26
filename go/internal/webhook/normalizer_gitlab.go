@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 const (
@@ -102,7 +104,7 @@ func (project gitlabProject) common(defaultBranchFallback string) repositoryFiel
 	return repositoryFields{
 		externalID:    rawScalar(project.ID),
 		fullName:      strings.TrimSpace(project.PathWithNS),
-		defaultBranch: firstNonEmpty(project.DefaultBranch, defaultBranchFallback),
+		defaultBranch: textutil.FirstNonEmpty(project.DefaultBranch, defaultBranchFallback),
 	}
 }
 

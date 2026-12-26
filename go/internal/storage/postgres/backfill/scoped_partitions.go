@@ -19,6 +19,7 @@ import (
 // This file enumerates the (scope_id, generation_id) partitions the
 // deferred-backfill fact load fans out over: the partition type, its listing
 // query, and its loader. The per-partition load itself lives in scoped_load.go.
+
 // ScopeGenerationPartition identifies one (scope_id, generation_id) the deferred
 // relationship backfill's fact load fans out over (issue #3710). Each partition is
 // one scope's latest generation; the pair is the partition key, so two scopes that
@@ -60,31 +61,6 @@ const excludedNonRelationshipScopeKindsSQL = "" +
 // so package-postgres shard and coverage scans share the exact scope-kind filter.
 const ExcludedNonRelationshipScopeKindsSQL = excludedNonRelationshipScopeKindsSQL
 
-// ActiveScopeGenerationPartitionsQuery lists every relationship-eligible
-// (scope_id, generation_id) matching the COALESCE(active_generation_id, newest
-// scope_generations row) contract. The deferred relationship backfill's
-// per-scope fact load (issue #3710) partitions on this set rather than on
-// ActiveRepositoryGenerationsQuery: the latter filters fact_kind =
-// 'repository', so it covers only git scopes and silently omits cloud scopes
-// (for example gcp:project:...:relationship:global, scope_kind = 'account')
-// that carry gcp_cloud_relationship facts but no repository fact. Keying on
-// the (scope_id, generation_id) PAIR also avoids repo_id collapse.
-//
-// Driving from ingestion_scopes filtered by (scope.scope_kind NOT IN (...) OR
-// scope.scope_kind IS NULL) and probing scope_generations_scope_latest_lookup_idx
-// through a single-row LATERAL lookup (issues #11830, #11986) drops >95% of
-// fleet scopes (chiefly vulnerability_intelligence and repository_ref) before
-// touching scope_generations.
-//
-// Open-tombstone source filter (issue #10822): a scope whose repository
-// carries an open repository_retirements row (readmitted_at IS NULL) is
-// being retired, so its facts must not source new relationship rows under
-// any generation during the retirement window. Two anti-joins key on the
-// tombstone's own identifiers: repo_id through ingestion_scopes'
-// partition_key (served by the partial unique
-// repository_retirements_open_repo_idx) and the retired scope_id (served by
-// repository_retirements_scope_idx). A re-admitted repository
-// (readmitted_at IS NOT NULL) matches neither and flows again.
 const openRetirementAntiJoinsSQL = `  AND NOT EXISTS (
     SELECT 1 FROM repository_retirements AS retirement
     WHERE retirement.repo_id = scope.partition_key AND retirement.readmitted_at IS NULL
@@ -133,6 +109,31 @@ func logOpenRetirementSourceFilter(ctx context.Context, queryer db.Queryer) {
 	}
 }
 
+// ActiveScopeGenerationPartitionsQuery lists every relationship-eligible
+// (scope_id, generation_id) matching the COALESCE(active_generation_id, newest
+// scope_generations row) contract. The deferred relationship backfill's
+// per-scope fact load (issue #3710) partitions on this set rather than on
+// ActiveRepositoryGenerationsQuery: the latter filters fact_kind =
+// 'repository', so it covers only git scopes and silently omits cloud scopes
+// (for example gcp:project:...:relationship:global, scope_kind = 'account')
+// that carry gcp_cloud_relationship facts but no repository fact. Keying on
+// the (scope_id, generation_id) PAIR also avoids repo_id collapse.
+//
+// Driving from ingestion_scopes filtered by (scope.scope_kind NOT IN (...) OR
+// scope.scope_kind IS NULL) and probing scope_generations_scope_latest_lookup_idx
+// through a single-row LATERAL lookup (issues #11830, #11986) drops >95% of
+// fleet scopes (chiefly vulnerability_intelligence and repository_ref) before
+// touching scope_generations.
+//
+// Open-tombstone source filter (issue #10822): a scope whose repository
+// carries an open repository_retirements row (readmitted_at IS NULL) is
+// being retired, so its facts must not source new relationship rows under
+// any generation during the retirement window. Two anti-joins key on the
+// tombstone's own identifiers: repo_id through ingestion_scopes'
+// partition_key (served by the partial unique
+// repository_retirements_open_repo_idx) and the retired scope_id (served by
+// repository_retirements_scope_idx). A re-admitted repository
+// (readmitted_at IS NOT NULL) matches neither and flows again.
 const ActiveScopeGenerationPartitionsQuery = `SELECT
     scope.scope_id,
     COALESCE(scope.active_generation_id, latest_gen.generation_id) AS generation_id

@@ -6,18 +6,20 @@ package config
 import (
 	"sort"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 func appendXMLResourceOrDatasource(records []variableRecord, top *xmlFrame, sourceFormat string) []variableRecord {
-	jndi := firstNonEmpty(safeJNDIName(top.jndiName), safeJNDIName(top.resName))
+	jndi := textutil.FirstNonEmpty(safeJNDIName(top.jndiName), safeJNDIName(top.resName))
 	dsName := sanitizeStructuralField(top.dsName)
 	parts := parseConnectionURL(top.url)
-	driver := firstNonEmpty(sanitizeStructuralField(top.driver), parts.driver)
+	driver := textutil.FirstNonEmpty(sanitizeStructuralField(top.driver), parts.driver)
 	username := safeUsername(top.username)
 
 	lt := strings.ToLower(top.localName)
 	if top.hasPass && (lt == "resource" || lt == "resourcelink" || lt == "datasource" || lt == "local-tx-datasource" || lt == "xa-datasource") {
-		configKey := firstNonEmpty(jndi, lt) + ".password"
+		configKey := textutil.FirstNonEmpty(jndi, lt) + ".password"
 		records, _ = appendAttributeSecretRefs(records, top.passLine, configKey, top.passVal, sourceFormat)
 	}
 
@@ -26,7 +28,7 @@ func appendXMLResourceOrDatasource(records []variableRecord, top *xmlFrame, sour
 			line:           top.startLine,
 			configKind:     ConfigKindDatasource,
 			sourceFormat:   sourceFormat,
-			datasourceName: firstNonEmpty(dsName, jndi),
+			datasourceName: textutil.FirstNonEmpty(dsName, jndi),
 			jndiName:       jndi,
 			driver:         driver,
 			host:           parts.host,

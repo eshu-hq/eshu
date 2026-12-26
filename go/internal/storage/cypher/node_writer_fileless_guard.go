@@ -99,7 +99,7 @@ const (
 	filelessWipeProbeFailed filelessWipeGuardOutcome = "probe_failed"
 )
 
-// countedFilelessWipeGuardOutcomes are the outcomes that move
+// counted reports whether o is one of the outcomes that move
 // eshu_dp_canonical_fileless_wipe_guard_total. Steady-state projections
 // (not_applicable, clear, declared_empty) record nothing, matching the
 // repository-retirement precedent.

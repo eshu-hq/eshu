@@ -54,6 +54,28 @@ var reopenSupplyChainImpactWidenFlagged = `(work.status IN ('claimed', 'running'
 // reopen flags for one rerun.
 const reopenSupplyChainImpactSetsFlag = `(work.status IN ('claimed', 'running') AND NOT work.cross_scope_replay_required)`
 
+// reopenShadowedSQL is TRUE for a succeeded row that meets every PR1
+// freshness condition, so its reopen reports shadow_would_skip while the row
+// still goes pending (#11613). Every arm fails closed: a token-less, set-less,
+// or corrupt origin, any owed debt, a missing or stale
+// watermark, and any non-succeeded prior status all read FALSE, and the row
+// reopens exactly as it did before. NULL-safe throughout: a NULL arm would
+// drop the holder's report, never skip it. The token regex guards the cast:
+// a non-numeric fencing_token reads 0 instead of erroring the reopen. The
+// cves arm is CASE-fenced because jsonb_array_length on a non-array errors;
+// only the proven-array arm evaluates it.
+const reopenShadowedSQL = `(target.prior_status = 'succeeded'
+    AND target.origin_token > 0
+    AND (target.item_payload->'` + supplychaincore.PayloadKeyFanOutOwed + `' IS DISTINCT FROM 'true'::jsonb)
+    AND (target.item_payload->'` + supplychaincore.PayloadKeyFanOutRemaining + `' IS NULL
+         OR target.item_payload->'` + supplychaincore.PayloadKeyFanOutRemaining + `' = '[]'::jsonb)
+    AND (CASE WHEN jsonb_typeof($3::jsonb->'` + supplychaincore.FanOutStampCVEKey + `') = 'array'
+              THEN jsonb_array_length($3::jsonb->'` + supplychaincore.FanOutStampCVEKey + `') > 0
+              ELSE FALSE END)
+    AND target.watermark_complete IS TRUE
+    AND target.watermark_generation = target.item_generation
+    AND target.watermark_token > target.origin_token)`
+
 // reopenSupplyChainImpactHolderQuery reopens one holder's supply_chain_impact
 // item at the scope's CURRENT active generation, in one autocommit statement
 // that holds at most one row lock. The CTE locks the row in work_item_id order;
@@ -98,28 +120,6 @@ const reopenSupplyChainImpactSetsFlag = `(work.status IN ('claimed', 'running') 
 // counted. Arguments: $1 holder scope id, $2 now, $3 stamp
 // JSON, $4 the unsafe-replay failure classes, $5 the stamp ids as a jsonb
 // array and $6 whether they are bounded (fanOutChangeArgs).
-// reopenShadowedSQL is TRUE for a succeeded row that meets every PR1
-// freshness condition, so its reopen reports shadow_would_skip while the row
-// still goes pending (#11613). Every arm fails closed: a token-less, set-less,
-// or corrupt origin, any owed debt, a missing or stale
-// watermark, and any non-succeeded prior status all read FALSE, and the row
-// reopens exactly as it did before. NULL-safe throughout: a NULL arm would
-// drop the holder's report, never skip it. The token regex guards the cast:
-// a non-numeric fencing_token reads 0 instead of erroring the reopen. The
-// cves arm is CASE-fenced because jsonb_array_length on a non-array errors;
-// only the proven-array arm evaluates it.
-const reopenShadowedSQL = `(target.prior_status = 'succeeded'
-    AND target.origin_token > 0
-    AND (target.item_payload->'` + supplychaincore.PayloadKeyFanOutOwed + `' IS DISTINCT FROM 'true'::jsonb)
-    AND (target.item_payload->'` + supplychaincore.PayloadKeyFanOutRemaining + `' IS NULL
-         OR target.item_payload->'` + supplychaincore.PayloadKeyFanOutRemaining + `' = '[]'::jsonb)
-    AND (CASE WHEN jsonb_typeof($3::jsonb->'` + supplychaincore.FanOutStampCVEKey + `') = 'array'
-              THEN jsonb_array_length($3::jsonb->'` + supplychaincore.FanOutStampCVEKey + `') > 0
-              ELSE FALSE END)
-    AND target.watermark_complete IS TRUE
-    AND target.watermark_generation = target.item_generation
-    AND target.watermark_token > target.origin_token)`
-
 var reopenSupplyChainImpactHolderQuery = `
 WITH target AS MATERIALIZED (
     SELECT work.work_item_id,

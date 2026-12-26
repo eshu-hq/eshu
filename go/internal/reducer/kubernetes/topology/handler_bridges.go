@@ -6,6 +6,8 @@ package topology
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 
 	reducercontract "github.com/eshu-hq/eshu/go/internal/reducer/contract"
 )
@@ -80,7 +82,7 @@ func (h Handler) writeBridges(ctx context.Context, intent reducercontract.Intent
 	for _, row := range plan.bridges.Rows {
 		byType[rowString(row, "relationship_type")]++
 	}
-	for _, relType := range sortedKeys(byType) {
+	for _, relType := range slices.Sorted(maps.Keys(byType)) {
 		h.recordWrites(ctx, "bridge", relType, byType[relType])
 	}
 	return nil

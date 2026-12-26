@@ -333,7 +333,7 @@ func classifyRetryableGraphWriteError(err error, stmt Statement) string {
 	return ""
 }
 
-// classifyRetryableGraphWriteGroupError classifies a phase-group write failure
+// ClassifyRetryableGraphWriteGroupError classifies a phase-group write failure
 // as retryable when EVERY statement in the group converges on re-execution
 // (see AllStatementsAreReplaySafe) AND the underlying error matches a NornicDB
 // relationship snapshot or commit-time UNIQUE conflict pattern. Groups holding

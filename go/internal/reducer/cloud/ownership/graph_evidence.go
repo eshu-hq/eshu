@@ -6,6 +6,7 @@ package ownership
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -392,12 +393,7 @@ func chunkStrings(values []string, size int) [][]string {
 	if size <= 0 {
 		size = defaultGraphBatchSize
 	}
-	chunks := make([][]string, 0, (len(values)+size-1)/size)
-	for start := 0; start < len(values); start += size {
-		end := min(start+size, len(values))
-		chunks = append(chunks, values[start:end])
-	}
-	return chunks
+	return slices.Collect(slices.Chunk(values, size))
 }
 
 func strField(rec map[string]any, key string) string {

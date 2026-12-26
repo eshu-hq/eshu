@@ -3,14 +3,18 @@
 
 package yaml
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
+)
 
 func appendFolderFromGrafanaResource(payload map[string]any, document map[string]any, ctx grafanaSourceContext) {
 	spec := nestedMap(document, "spec")
 	appendFolderRow(
 		payload,
-		firstNonEmpty(cleanString(spec["uid"]), cleanString(spec["folderUID"]), ctx.resourceName),
-		firstNonEmpty(cleanString(spec["title"]), cleanString(spec["name"])),
+		textutil.FirstNonEmpty(cleanString(spec["uid"]), cleanString(spec["folderUID"]), ctx.resourceName),
+		textutil.FirstNonEmpty(cleanString(spec["title"]), cleanString(spec["name"])),
 		ctx,
 	)
 }
@@ -22,7 +26,7 @@ func appendFoldersFromProvisioning(payload map[string]any, object map[string]any
 			if !ok {
 				continue
 			}
-			uid := firstNonEmpty(cleanString(provider["folderUid"]), cleanString(provider["folderUID"]))
+			uid := textutil.FirstNonEmpty(cleanString(provider["folderUid"]), cleanString(provider["folderUID"]))
 			title := cleanString(provider["folder"])
 			if uid == "" && title == "" {
 				continue
@@ -36,8 +40,8 @@ func appendFoldersFromProvisioning(payload map[string]any, object map[string]any
 			if !ok {
 				continue
 			}
-			uid := firstNonEmpty(cleanString(folder["uid"]), cleanString(folder["folderUid"]), cleanString(folder["folderUID"]))
-			title := firstNonEmpty(cleanString(folder["title"]), cleanString(folder["name"]), cleanString(folder["folder"]))
+			uid := textutil.FirstNonEmpty(cleanString(folder["uid"]), cleanString(folder["folderUid"]), cleanString(folder["folderUID"]))
+			title := textutil.FirstNonEmpty(cleanString(folder["title"]), cleanString(folder["name"]), cleanString(folder["folder"]))
 			if uid == "" && title == "" {
 				continue
 			}
@@ -48,8 +52,8 @@ func appendFoldersFromProvisioning(payload map[string]any, object map[string]any
 
 func appendFolderRow(payload map[string]any, uid string, title string, ctx grafanaSourceContext) {
 	titleFingerprint := fingerprintValue(title)
-	row := baseObservabilityRow(ctx, "folder."+firstNonEmpty(uid, titleFingerprint, ctx.resourceName, ctx.configKey))
-	row["declaration_kind"] = firstNonEmpty(ctx.declarationKind, "grafana_folder")
+	row := baseObservabilityRow(ctx, "folder."+textutil.FirstNonEmpty(uid, titleFingerprint, ctx.resourceName, ctx.configKey))
+	row["declaration_kind"] = textutil.FirstNonEmpty(ctx.declarationKind, "grafana_folder")
 	if uid != "" {
 		row["folder_uid"] = uid
 	}

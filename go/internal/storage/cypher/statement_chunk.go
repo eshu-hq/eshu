@@ -5,6 +5,7 @@ package cypher
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -105,18 +106,10 @@ func cloneParameters(params map[string]any) map[string]any {
 }
 
 // ChunkStrings splits a slice of strings into chunks of at most chunkSize
-// elements.
+// elements, returning nil when items is empty or chunkSize is not positive.
 func ChunkStrings(items []string, chunkSize int) [][]string {
-	if len(items) == 0 {
+	if len(items) == 0 || chunkSize <= 0 {
 		return nil
 	}
-	chunks := make([][]string, 0, (len(items)+chunkSize-1)/chunkSize)
-	for i := 0; i < len(items); i += chunkSize {
-		end := i + chunkSize
-		if end > len(items) {
-			end = len(items)
-		}
-		chunks = append(chunks, items[i:end])
-	}
-	return chunks
+	return slices.Collect(slices.Chunk(items, chunkSize))
 }

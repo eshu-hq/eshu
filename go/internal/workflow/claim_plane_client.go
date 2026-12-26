@@ -56,6 +56,7 @@ type claimPlaneEnvelope struct {
 
 // Claim-path wire shapes and their validated converters live in
 // claim_plane_wire.go: the only path from protocol JSON into domain types.
+
 // post encodes body as JSON, posts it to the operation path with the
 // protocol version header, and decodes a 200 into out. A protocol error
 // status decodes the envelope and maps it to a caller error. Every call

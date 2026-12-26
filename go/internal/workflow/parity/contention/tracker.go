@@ -301,7 +301,7 @@ func (t *tracker) terminalCount() int {
 	return t.terminal
 }
 
-// grantedScopes counts grants per scope id; used for the starvation check.
+// scopeGrants counts grants per scope id; used for the starvation check.
 type scopeGrants struct {
 	mu     sync.Mutex
 	counts map[string]int

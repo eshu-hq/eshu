@@ -21,7 +21,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
-// LoadDeferredAnchorScopedRelationshipFacts is the deferred-backfill replacement
+// loadDeferredAnchorScopedRelationshipFacts is the deferred-backfill replacement
 // for LoadAnchorScopedRelationshipFacts (issue #3659), partitioned per scope and
 // fanned out across the deferred-maintenance worker pool (issue #3710).
 //

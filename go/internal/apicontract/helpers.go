@@ -6,6 +6,8 @@ package apicontract
 import (
 	"sort"
 	"strings"
+
+	"github.com/eshu-hq/eshu/go/internal/textutil"
 )
 
 // ServiceStoryItemLimit bounds relationship and instance fan-out attached to
@@ -111,12 +113,7 @@ func MapSliceValue(value map[string]any, key string) []map[string]any {
 // FirstNonEmptyString returns the first value with non-blank trimmed content,
 // or "" when every value is blank.
 func FirstNonEmptyString(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return strings.TrimSpace(value)
-		}
-	}
-	return ""
+	return textutil.FirstNonEmpty(values...)
 }
 
 // CleanMetadataString trims a metadata string, mapping empty and "<nil>" to "".

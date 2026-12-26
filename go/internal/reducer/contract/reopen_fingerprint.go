@@ -152,6 +152,7 @@ type KubernetesCorrelationReopenEpochRecorder interface {
 
 // WorkloadMaterializationLogicVersion is declared in change_signal.go
 // (#10878, same value and bump contract); it is not redeclared here.
+
 // ServiceCatalogCorrelationLogicVersion is the version of the
 // service_catalog_correlation handler logic a recorded fingerprint was taken
 // under (#10877). Same bump rule as WorkloadMaterializationLogicVersion.

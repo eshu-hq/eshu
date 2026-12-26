@@ -187,6 +187,7 @@ func (awsCloudRuntimeDriftStatePendingError) FailureClass() string {
 // delay, where failing toward "commit now" on a misread zero timestamp would
 // write a possibly-wrong verdict for a reason unrelated to actual elapsed
 // time.
+
 // awsCloudRuntimeDriftReadinessSignal is the readiness gate's answer, captured
 // BEFORE LoadAWSCloudRuntimeDriftEvidence runs (see
 // checkAWSCloudRuntimeDriftReadinessBeforeLoad's doc comment for why the

@@ -4,6 +4,8 @@
 package topology
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -113,7 +115,7 @@ func (b *builder) finish() {
 		}
 		b.namespaceEnvs[key] = seen.env
 	}
-	for _, id := range sortedKeys(b.pvSeen) {
+	for _, id := range slices.Sorted(maps.Keys(b.pvSeen)) {
 		pv := b.pvSeen[id]
 		b.pvByName[pv.name] = append(b.pvByName[pv.name], pv.info)
 	}

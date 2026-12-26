@@ -16,7 +16,7 @@ import (
 // commit (https://git-scm.com/docs/gitmodules, "git-config" mode 160000).
 const gitlinkTreeMode = "160000"
 
-// gitSubmoduleGitlinkSHA resolves the pinned commit SHA for the gitlink tree
+// GitSubmoduleGitlinkSHA resolves the pinned commit SHA for the gitlink tree
 // entry at submodulePath in repoPath's selected commit. An empty commitSHA
 // preserves the legacy HEAD fallback (issue #5420 Phase 2b).
 //

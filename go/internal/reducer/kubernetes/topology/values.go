@@ -81,12 +81,3 @@ func sortedUnique(values []string) []string {
 	sort.Strings(out)
 	return out
 }
-
-func sortedKeys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for key := range m {
-		out = append(out, key)
-	}
-	sort.Strings(out)
-	return out
-}

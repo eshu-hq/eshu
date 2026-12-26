@@ -117,7 +117,7 @@ var (
 	resetLockTimeoutStatement = `SET LOCAL lock_timeout = 0`
 )
 
-// setStatementTimeoutStatement is built from the configured timeout in
+// setStatementTimeoutStatementPrefix is combined with the configured timeout in
 // milliseconds; SET does not take bind parameters.
 const setStatementTimeoutStatementPrefix = `SET LOCAL statement_timeout = `
 

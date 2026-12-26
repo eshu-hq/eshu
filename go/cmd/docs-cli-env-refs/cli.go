@@ -6,9 +6,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os/exec"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -81,16 +82,7 @@ func parseCLIHelp(help string) ([]string, []string) {
 			}
 		}
 	}
-	flags := sortedKeys(flagSet)
-	commands := sortedKeys(commandSet)
+	flags := slices.Sorted(maps.Keys(flagSet))
+	commands := slices.Sorted(maps.Keys(commandSet))
 	return flags, commands
-}
-
-func sortedKeys(values map[string]struct{}) []string {
-	out := make([]string, 0, len(values))
-	for value := range values {
-		out = append(out, value)
-	}
-	sort.Strings(out)
-	return out
 }

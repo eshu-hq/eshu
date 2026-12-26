@@ -3,7 +3,10 @@
 
 package cypher
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestChunkPositiveStringSliceRetractStatementSplitsPositiveInList(t *testing.T) {
 	t.Parallel()
@@ -103,6 +106,27 @@ func TestChunkPositiveStringSliceRetractStatementLeavesNonRetractStatementIntact
 	}
 	if got := chunks[0].Parameters["rows"]; got == nil {
 		t.Fatal("rows parameter was dropped")
+	}
+}
+
+func TestChunkStrings(t *testing.T) {
+	t.Parallel()
+
+	if got := ChunkStrings(nil, 2); got != nil {
+		t.Fatalf("ChunkStrings(nil, 2) = %#v, want nil", got)
+	}
+	if got := ChunkStrings([]string{}, 2); got != nil {
+		t.Fatalf("ChunkStrings(empty, 2) = %#v, want nil", got)
+	}
+	if got := ChunkStrings([]string{"a", "b"}, 0); got != nil {
+		t.Fatalf("ChunkStrings(2 items, 0) = %#v, want nil", got)
+	}
+	if got := ChunkStrings([]string{"a", "b"}, -1); got != nil {
+		t.Fatalf("ChunkStrings(2 items, -1) = %#v, want nil", got)
+	}
+	got := ChunkStrings([]string{"a", "b", "c", "d", "e"}, 2)
+	if len(got) != 3 || !slices.Equal(got[0], []string{"a", "b"}) || !slices.Equal(got[1], []string{"c", "d"}) || !slices.Equal(got[2], []string{"e"}) {
+		t.Fatalf("ChunkStrings(5 items, 2) = %#v, want [[a b] [c d] [e]]", got)
 	}
 }
 

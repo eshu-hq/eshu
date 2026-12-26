@@ -96,7 +96,7 @@ type composerRuntimeSnapshot struct {
 	Digest     string
 }
 
-// pythonRuntimeSnapshot binds one parser outcome to its exact source bytes.
+// rubyRuntimeSnapshot binds one parser outcome to its exact source bytes.
 type rubyRuntimeSnapshot struct {
 	Extraction runtimedeclaration.Extraction
 	Digest     string

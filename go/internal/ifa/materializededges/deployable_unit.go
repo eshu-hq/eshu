@@ -53,7 +53,7 @@ const (
 // comparison this guard performs.
 var deployableUnitGuardClock = time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC)
 
-// deployableUnitExpectedEdgesPath is where the family's hand-derived
+// deployableUnitExpectedEdgesRelPath is where the family's hand-derived
 // expected-edge-set fixture lives. Under go/internal/ifa/testdata/, not
 // testdata/cassettes/, for the same reason the SQL, documentation, code-call,
 // and rationale families' fixtures do: the offline cassette validator globs

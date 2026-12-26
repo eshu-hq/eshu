@@ -4,6 +4,8 @@
 package topology
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
@@ -400,7 +402,7 @@ func (b *builder) snapshot() Snapshot {
 		Quarantined: b.quarantined,
 	}
 	for label, byUID := range b.nodes {
-		uids := sortedKeys(byUID)
+		uids := slices.Sorted(maps.Keys(byUID))
 		rows := make([]map[string]any, 0, len(uids))
 		for _, uid := range uids {
 			rows = append(rows, byUID[uid].row)
@@ -411,12 +413,12 @@ func (b *builder) snapshot() Snapshot {
 	out.Edges = resolver.resolve()
 	out.Bridge = b.bridgeInputs()
 	for label, uids := range map[string][]string{
-		workloadLabel:          sortedKeys(b.workloads),
-		serviceLabel:           sortedKeys(b.nodes[serviceLabel]),
-		ingressLabel:           sortedKeys(b.nodes[ingressLabel]),
-		gatewayRouteLabel:      sortedKeys(b.nodes[gatewayRouteLabel]),
-		externalSecretLabel:    sortedKeys(b.nodes[externalSecretLabel]),
-		gitOpsApplicationLabel: sortedKeys(b.nodes[gitOpsApplicationLabel]),
+		workloadLabel:          slices.Sorted(maps.Keys(b.workloads)),
+		serviceLabel:           slices.Sorted(maps.Keys(b.nodes[serviceLabel])),
+		ingressLabel:           slices.Sorted(maps.Keys(b.nodes[ingressLabel])),
+		gatewayRouteLabel:      slices.Sorted(maps.Keys(b.nodes[gatewayRouteLabel])),
+		externalSecretLabel:    slices.Sorted(maps.Keys(b.nodes[externalSecretLabel])),
+		gitOpsApplicationLabel: slices.Sorted(maps.Keys(b.nodes[gitOpsApplicationLabel])),
 	} {
 		if len(uids) > 0 {
 			out.Sources[label] = uids
