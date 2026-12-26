@@ -1,0 +1,87 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "e7cabb40ae379f23a7da94f050f8db63da2c7b33294d27185bd321685d16544d",
+  "files": {
+    "descriptors.go": {
+      "classes": [],
+      "embedded_shell_commands": [],
+      "embedded_sql_queries": [],
+      "fingerprint_stats": {
+        "below_floor": 3,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "controllerDesc.BuildController",
+          "inferred_obj_type": "ControllerDescriptor",
+          "lang": "go",
+          "line_number": 10,
+          "name": "BuildController",
+          "receiver_identifier": "controllerDesc",
+          "receiver_is_import_alias": false
+        },
+        {
+          "full_name": "controllerDesc.RequiresSpecialHandling",
+          "inferred_obj_type": "ControllerDescriptor",
+          "lang": "go",
+          "line_number": 11,
+          "name": "RequiresSpecialHandling",
+          "receiver_identifier": "controllerDesc",
+          "receiver_is_import_alias": false
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "ControllerDescriptor",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 5,
+          "lang": "go",
+          "line_number": 5,
+          "name": "BuildController",
+          "parameter_count": 0
+        },
+        {
+          "class_context": "ControllerDescriptor",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 6,
+          "lang": "go",
+          "line_number": 6,
+          "name": "RequiresSpecialHandling",
+          "parameter_count": 0,
+          "return_type": "bool"
+        },
+        {
+          "cyclomatic_complexity": 3,
+          "decorators": [],
+          "end_line": 15,
+          "lang": "go",
+          "line_number": 8,
+          "name": "runControllers",
+          "parameter_count": 1
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "go",
+      "path": "{{REPO_ROOT}}/descriptors.go",
+      "repo_path": "{{REPO_ROOT}}",
+      "structs": [
+        {
+          "end_line": 3,
+          "lang": "go",
+          "line_number": 3,
+          "name": "ControllerDescriptor"
+        }
+      ],
+      "variables": []
+    }
+  }
+}

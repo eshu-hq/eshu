@@ -1,0 +1,70 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "816c52dde42b1b8ba300c078d1af9c01c7ded6dac944dd8b0dbfe26407736014",
+  "files": {
+    "eval.go": {
+      "classes": [],
+      "embedded_shell_commands": [],
+      "embedded_sql_queries": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "harness.AddTestCases",
+          "inferred_obj_type": "HTTPHarness",
+          "lang": "go",
+          "line_number": 8,
+          "name": "AddTestCases",
+          "receiver_identifier": "harness",
+          "receiver_is_import_alias": false
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "HTTPHarness",
+          "cyclomatic_complexity": 1,
+          "dead_code_root_kinds": [
+            "go.direct_method_call"
+          ],
+          "decorators": [],
+          "end_line": 5,
+          "lang": "go",
+          "line_number": 5,
+          "name": "AddTestCases",
+          "parameter_count": 0
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 9,
+          "lang": "go",
+          "line_number": 7,
+          "name": "addDemoTestCases",
+          "parameter_count": 1
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "go",
+      "path": "{{REPO_ROOT}}/eval.go",
+      "repo_path": "{{REPO_ROOT}}",
+      "structs": [
+        {
+          "end_line": 3,
+          "lang": "go",
+          "line_number": 3,
+          "name": "HTTPHarness"
+        }
+      ],
+      "variables": []
+    }
+  }
+}

@@ -1,0 +1,156 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "ecc470465411516c4ff06f718634ad830bfce826fe29d32e43f11d4c927defec",
+  "files": {
+    "server/SearchService.ts": {
+      "classes": [
+        {
+          "decorators": [],
+          "end_line": 5,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "SearchService",
+          "type_parameters": []
+        }
+      ],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [],
+      "functions": [
+        {
+          "class_context": "SearchService",
+          "decorators": [],
+          "end_line": 4,
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "searchText",
+          "parameter_count": 0,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/SearchService.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    },
+    "server/handler.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "typescript.type_reference",
+          "full_name": "SearchService",
+          "lang": "typescript",
+          "line_number": 3,
+          "name": "SearchService"
+        },
+        {
+          "call_kind": "constructor_call",
+          "full_name": "SearchService",
+          "lang": "typescript",
+          "line_number": 4,
+          "name": "SearchService"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "getSearchService",
+          "lang": "typescript",
+          "line_number": 8,
+          "name": "getSearchService"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "searchService.searchText",
+          "inferred_obj_type": "SearchService",
+          "lang": "typescript",
+          "line_number": 9,
+          "name": "searchText"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 5,
+          "lang": "typescript",
+          "line_number": 3,
+          "name": "getSearchService",
+          "parameter_count": 0,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 10,
+          "lang": "typescript",
+          "line_number": 7,
+          "name": "post",
+          "parameter_count": 0,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "",
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "SearchService",
+          "source": "./SearchService"
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/handler.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "SearchService": [
+      "{{REPO_ROOT}}/server/SearchService.ts"
+    ],
+    "getSearchService": [
+      "{{REPO_ROOT}}/server/handler.ts"
+    ],
+    "post": [
+      "{{REPO_ROOT}}/server/handler.ts"
+    ],
+    "searchText": [
+      "{{REPO_ROOT}}/server/SearchService.ts"
+    ]
+  }
+}

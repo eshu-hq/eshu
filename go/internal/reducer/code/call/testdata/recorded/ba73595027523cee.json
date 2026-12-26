@@ -1,0 +1,101 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "ba73595027523cee0497fca06d605c90b032e7b68bfd6f757b8c5f46866cb674",
+  "files": {
+    "composer.json": {
+      "analytics_models": [],
+      "classes": [],
+      "cloudformation_conditions": [],
+      "cloudformation_cross_stack_exports": [],
+      "cloudformation_cross_stack_imports": [],
+      "cloudformation_outputs": [],
+      "cloudformation_parameters": [],
+      "cloudformation_resources": [],
+      "dashboard_assets": [],
+      "data_assets": [],
+      "data_columns": [],
+      "data_contracts": [],
+      "data_governance_annotations": [],
+      "data_intelligence_coverage": {
+        "confidence": 0,
+        "state": "unavailable",
+        "unresolved_references": []
+      },
+      "data_owners": [],
+      "data_quality_checks": [],
+      "data_relationships": [],
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "json_metadata": {
+        "top_level_keys": [
+          "name",
+          "autoload"
+        ]
+      },
+      "lang": "json",
+      "module_inclusions": [],
+      "modules": [],
+      "package_manifest": {
+        "ecosystem": "composer",
+        "name": "acme/logging",
+        "raw_name": "acme/logging"
+      },
+      "path": "{{REPO_ROOT}}/composer.json",
+      "query_executions": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "src/functions.php": {
+      "classes": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [],
+      "functions": [
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 4,
+          "export_name": "function:Acme\\Logging\\format_message",
+          "lang": "php",
+          "line_number": 4,
+          "name": "format_message",
+          "package_id": "acme/logging",
+          "parameters": [
+            "$message"
+          ],
+          "return_type": "string"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "php",
+      "namespace": "Acme\\Logging",
+      "path": "{{REPO_ROOT}}/src/functions.php",
+      "php_parse_bounded": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "traits": [],
+      "variables": [
+        {
+          "class_context": null,
+          "context": "format_message",
+          "end_line": 4,
+          "lang": "php",
+          "line_number": 4,
+          "name": "$message",
+          "type": "string"
+        }
+      ]
+    }
+  }
+}

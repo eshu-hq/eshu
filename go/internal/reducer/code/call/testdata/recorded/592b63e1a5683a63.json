@@ -1,0 +1,111 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "592b63e1a5683a639162ceaae90c2e25381a414f85e76a032841f710f10fd79d",
+  "files": {
+    "server/resources/next.adapter.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "Symbol.for",
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "for"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 3,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "createNextHandler",
+          "parameter_count": 0,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/resources/next.adapter.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    },
+    "service-entry.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "(await import('./server/resources/next.adapter.js')).createNextHandler",
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "createNextHandler"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 3,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "startServer",
+          "parameter_count": 0,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/service-entry.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "createNextHandler": [
+      "{{REPO_ROOT}}/server/resources/next.adapter.ts"
+    ],
+    "startServer": [
+      "{{REPO_ROOT}}/service-entry.ts"
+    ]
+  }
+}

@@ -1,0 +1,145 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "56da81e6272de11b9452b4ecd4736e54c991c865b104d7caa7e01fd316007538",
+  "files": {
+    "server/resources/block-lists.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "deleteListItems",
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "deleteListItems"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "getDeleteMethod",
+          "lang": "typescript",
+          "line_number": 11,
+          "name": "getDeleteMethod"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "listId",
+          "lang": "typescript",
+          "line_number": 11,
+          "name": "listId"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "deleteMethod",
+          "lang": "typescript",
+          "line_number": 13,
+          "name": "deleteMethod"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 8,
+          "lang": "typescript",
+          "line_number": 3,
+          "name": "getDeleteMethod",
+          "parameter_count": 1,
+          "type": "async",
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 15,
+          "lang": "typescript",
+          "line_number": 10,
+          "name": "deleteItemsFromBlockList",
+          "parameter_count": 1,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [
+        {
+          "alias": "",
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "deleteListItems",
+          "source": "./datasources/records-repository"
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/resources/block-lists.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    },
+    "server/resources/datasources/records-repository.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 1,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "deleteListItems",
+          "parameter_count": 0,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/resources/datasources/records-repository.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "deleteItemsFromBlockList": [
+      "{{REPO_ROOT}}/server/resources/block-lists.ts"
+    ],
+    "deleteListItems": [
+      "{{REPO_ROOT}}/server/resources/datasources/records-repository.ts"
+    ],
+    "getDeleteMethod": [
+      "{{REPO_ROOT}}/server/resources/block-lists.ts"
+    ]
+  }
+}

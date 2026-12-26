@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
 func TestExtractCodeCallRowsResolvesJavaScriptObjectExportMethodCalls(t *testing.T) {
@@ -72,15 +71,12 @@ const updateNext = () => {
 main();
 `)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 	importsMap, err := engine.PreScanRepositoryPaths(repoRoot, []string{scriptPath})
 	if err != nil {
 		t.Fatalf("PreScanRepositoryPaths() error = %v, want nil", err)
 	}
-	payload, err := engine.ParsePath(repoRoot, scriptPath, false, parser.Options{})
+	payload, err := engine.ParsePath(repoRoot, scriptPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(script) error = %v, want nil", err)
 	}
@@ -127,15 +123,12 @@ function helper() {
 const client = createClient();
 `)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 	importsMap, err := engine.PreScanRepositoryPaths(repoRoot, []string{scriptPath})
 	if err != nil {
 		t.Fatalf("PreScanRepositoryPaths() error = %v, want nil", err)
 	}
-	payload, err := engine.ParsePath(repoRoot, scriptPath, false, parser.Options{})
+	payload, err := engine.ParsePath(repoRoot, scriptPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(script) error = %v, want nil", err)
 	}
@@ -180,15 +173,12 @@ module.exports.list = (items, async) => {
 };
 `)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 	importsMap, err := engine.PreScanRepositoryPaths(repoRoot, []string{filePath})
 	if err != nil {
 		t.Fatalf("PreScanRepositoryPaths() error = %v, want nil", err)
 	}
-	payload, err := engine.ParsePath(repoRoot, filePath, false, parser.Options{})
+	payload, err := engine.ParsePath(repoRoot, filePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath() error = %v, want nil", err)
 	}
@@ -254,15 +244,12 @@ const updateNextSpecsFiles = () => {
 };
 `)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 	importsMap, err := engine.PreScanRepositoryPaths(repoRoot, []string{scriptPath})
 	if err != nil {
 		t.Fatalf("PreScanRepositoryPaths() error = %v, want nil", err)
 	}
-	payload, err := engine.ParsePath(repoRoot, scriptPath, false, parser.Options{})
+	payload, err := engine.ParsePath(repoRoot, scriptPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(script) error = %v, want nil", err)
 	}
@@ -367,15 +354,12 @@ func TestExtractCodeCallRowsResolvesTypeScriptThisMethodCalls(t *testing.T) {
 }
 `)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 	importsMap, err := engine.PreScanRepositoryPaths(repoRoot, []string{servicePath})
 	if err != nil {
 		t.Fatalf("PreScanRepositoryPaths() error = %v, want nil", err)
 	}
-	payload, err := engine.ParsePath(repoRoot, servicePath, false, parser.Options{})
+	payload, err := engine.ParsePath(repoRoot, servicePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(service) error = %v, want nil", err)
 	}

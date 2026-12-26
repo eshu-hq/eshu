@@ -1,0 +1,115 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "113b2797a9e5b011c71e8eb44d0f92a7c13ebbdf047ab4f51b7b9f8dd4118342",
+  "files": {
+    "server/resources/orders.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 3,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "items.filter",
+          "lang": "javascript",
+          "line_number": 5,
+          "name": "filter"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "isEnabled",
+          "lang": "javascript",
+          "line_number": 5,
+          "name": "isEnabled"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "async.apply",
+          "lang": "javascript",
+          "line_number": 6,
+          "name": "apply"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "enabled",
+          "lang": "javascript",
+          "line_number": 6,
+          "name": "enabled"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "module.exports.updateOrder",
+          "lang": "javascript",
+          "line_number": 6,
+          "name": "updateOrder"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "enabled",
+          "lang": "javascript",
+          "line_number": 7,
+          "name": "enabled"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 1,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "isEnabled",
+          "parameter_count": 1,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 2,
+          "lang": "javascript",
+          "line_number": 2,
+          "name": "updateOrder",
+          "parameter_count": 1,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 8,
+          "lang": "javascript",
+          "line_number": 4,
+          "name": "list",
+          "parameter_count": 2,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/resources/orders.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "isEnabled": [
+      "{{REPO_ROOT}}/server/resources/orders.js"
+    ],
+    "list": [
+      "{{REPO_ROOT}}/server/resources/orders.js"
+    ],
+    "updateOrder": [
+      "{{REPO_ROOT}}/server/resources/orders.js"
+    ]
+  }
+}

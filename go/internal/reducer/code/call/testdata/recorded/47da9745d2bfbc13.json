@@ -1,0 +1,70 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "47da9745d2bfbc1316d5736265e0c2e879a6086b2185b259d66f19cce3ee8a3c",
+  "files": {
+    "controllers.go": {
+      "classes": [],
+      "embedded_shell_commands": [],
+      "embedded_sql_queries": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "controllerDesc.BuildController",
+          "inferred_obj_type": "ControllerDescriptor",
+          "lang": "go",
+          "line_number": 9,
+          "name": "BuildController",
+          "receiver_identifier": "controllerDesc",
+          "receiver_is_import_alias": false
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "ControllerDescriptor",
+          "cyclomatic_complexity": 1,
+          "dead_code_root_kinds": [
+            "go.direct_method_call"
+          ],
+          "decorators": [],
+          "end_line": 5,
+          "lang": "go",
+          "line_number": 5,
+          "name": "BuildController",
+          "parameter_count": 0
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 13,
+          "lang": "go",
+          "line_number": 7,
+          "name": "runControllers",
+          "parameter_count": 0
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "go",
+      "path": "{{REPO_ROOT}}/controllers.go",
+      "repo_path": "{{REPO_ROOT}}",
+      "structs": [
+        {
+          "end_line": 3,
+          "lang": "go",
+          "line_number": 3,
+          "name": "ControllerDescriptor"
+        }
+      ],
+      "variables": []
+    }
+  }
+}

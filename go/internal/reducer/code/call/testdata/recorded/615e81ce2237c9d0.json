@@ -1,0 +1,91 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "615e81ce2237c9d0676c49bf1a8f8e57b74972114b16f82215d6be6a4734c973",
+  "files": {
+    "Usage.kt": {
+      "classes": [
+        {
+          "end_line": 5,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "Service"
+        },
+        {
+          "end_line": 9,
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "Session"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "Service",
+          "lang": "kotlin",
+          "line_number": 8,
+          "name": "Service"
+        },
+        {
+          "full_name": "Session",
+          "lang": "kotlin",
+          "line_number": 12,
+          "name": "Session"
+        },
+        {
+          "full_name": "session.service.info",
+          "inferred_obj_type": "Service",
+          "lang": "kotlin",
+          "line_number": 13,
+          "name": "info"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Service",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 4,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "info"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 14,
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "usage"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Usage.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 8,
+          "lang": "kotlin",
+          "line_number": 8,
+          "name": "service"
+        },
+        {
+          "end_line": 12,
+          "lang": "kotlin",
+          "line_number": 12,
+          "name": "session"
+        }
+      ]
+    }
+  }
+}

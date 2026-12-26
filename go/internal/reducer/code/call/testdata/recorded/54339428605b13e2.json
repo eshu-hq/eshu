@@ -1,0 +1,100 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "54339428605b13e2b2c186ad6520cb199017266983f571f477a97ae5788b8838",
+  "files": {
+    "build-plugin/src/main/java/example/BootZipCopyAction.java": {
+      "annotations": [],
+      "classes": [
+        {
+          "end_line": 13,
+          "lang": "java",
+          "line_number": 3,
+          "name": "BootZipCopyAction"
+        },
+        {
+          "end_line": 12,
+          "lang": "java",
+          "line_number": 9,
+          "name": "Processor"
+        }
+      ],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "argument_count": 0,
+          "full_name": "Processor",
+          "lang": "java",
+          "line_number": 5,
+          "name": "Processor"
+        },
+        {
+          "argument_count": 1,
+          "full_name": "copyActions.process",
+          "inferred_obj_type": "CopyActionProcessingStream",
+          "lang": "java",
+          "line_number": 6,
+          "name": "process"
+        },
+        {
+          "argument_count": 0,
+          "call_kind": "java.method_reference",
+          "class_context": "BootZipCopyAction",
+          "full_name": "processor.process",
+          "inferred_obj_type": "Processor",
+          "lang": "java",
+          "line_number": 6,
+          "name": "process"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "BootZipCopyAction",
+          "cyclomatic_complexity": 1,
+          "end_line": 7,
+          "lang": "java",
+          "line_number": 4,
+          "name": "run",
+          "parameter_count": 1,
+          "parameter_types": [
+            "CopyActionProcessingStream"
+          ]
+        },
+        {
+          "class_context": "Processor",
+          "cyclomatic_complexity": 1,
+          "dead_code_root_kinds": [
+            "java.method_reference_target"
+          ],
+          "end_line": 11,
+          "lang": "java",
+          "line_number": 10,
+          "name": "process",
+          "parameter_count": 1,
+          "parameter_types": [
+            "FileCopyDetails"
+          ]
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "java",
+      "package_name": "example",
+      "path": "{{REPO_ROOT}}/build-plugin/src/main/java/example/BootZipCopyAction.java",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

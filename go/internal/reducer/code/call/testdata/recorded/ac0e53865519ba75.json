@@ -1,0 +1,75 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "ac0e53865519ba753540726414721692dcd555dc530b3b08efc3edc983bd2f12",
+  "files": {
+    "iac/scripts/prepare-parameters.js": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "createClient",
+          "lang": "javascript",
+          "line_number": 9,
+          "name": "createClient"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 3,
+          "lang": "javascript",
+          "line_number": 1,
+          "name": "createClient",
+          "parameter_count": 0,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 7,
+          "lang": "javascript",
+          "line_number": 5,
+          "name": "helper",
+          "parameter_count": 0,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": true,
+      "imports": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "javascript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/iac/scripts/prepare-parameters.js",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 9,
+          "lang": "javascript",
+          "line_number": 9,
+          "name": "client"
+        }
+      ]
+    }
+  },
+  "imports_map": {
+    "createClient": [
+      "{{REPO_ROOT}}/iac/scripts/prepare-parameters.js"
+    ],
+    "helper": [
+      "{{REPO_ROOT}}/iac/scripts/prepare-parameters.js"
+    ]
+  }
+}

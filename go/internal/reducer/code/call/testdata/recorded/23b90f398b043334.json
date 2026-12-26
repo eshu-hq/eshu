@@ -1,0 +1,214 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "23b90f398b0433348535540f847ada8a95fb8048080e3cc05146037f1cb47719",
+  "files": {
+    "server/handlers/_status.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "Promise.all",
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "all"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "check",
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "check"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "check",
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "check"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "check",
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "check"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "checkStatus.map",
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "map"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "statusFactory",
+          "lang": "typescript",
+          "line_number": 8,
+          "name": "statusFactory"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "primaryRepository.checkStatus",
+          "lang": "typescript",
+          "line_number": 9,
+          "name": "checkStatus"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "secondaryRepository.checkStatus",
+          "lang": "typescript",
+          "line_number": 10,
+          "name": "checkStatus"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 6,
+          "lang": "typescript",
+          "line_number": 4,
+          "name": "statusFactory",
+          "parameter_count": 1,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": true,
+      "imports": [
+        {
+          "alias": "primaryRepository",
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "*",
+          "source": "../resources/datasources/primary-repository"
+        },
+        {
+          "alias": "secondaryRepository",
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "*",
+          "source": "../resources/datasources/secondary-repository"
+        }
+      ],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/handlers/_status.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": [
+        {
+          "end_line": 11,
+          "lang": "typescript",
+          "line_number": 8,
+          "name": "get"
+        }
+      ]
+    },
+    "server/resources/datasources/primary-repository.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 1,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "checkStatus",
+          "parameter_count": 0,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/resources/datasources/primary-repository.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    },
+    "server/resources/datasources/secondary-repository.ts": {
+      "classes": [],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 1,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "checkStatus",
+          "parameter_count": 0,
+          "type": "async",
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/server/resources/datasources/secondary-repository.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    }
+  },
+  "imports_map": {
+    "checkStatus": [
+      "{{REPO_ROOT}}/server/resources/datasources/primary-repository.ts",
+      "{{REPO_ROOT}}/server/resources/datasources/secondary-repository.ts"
+    ],
+    "statusFactory": [
+      "{{REPO_ROOT}}/server/handlers/_status.ts"
+    ]
+  }
+}

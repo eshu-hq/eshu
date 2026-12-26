@@ -1,0 +1,88 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "482bd4373b7c7fde22649075ddafd89cc2a23e56eb0eee30e217d777abe11d68",
+  "files": {
+    "Usage.kt": {
+      "classes": [
+        {
+          "end_line": 5,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "Service"
+        },
+        {
+          "end_line": 9,
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "Factory"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 3,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "Service",
+          "lang": "kotlin",
+          "line_number": 8,
+          "name": "Service"
+        },
+        {
+          "full_name": "value.createService",
+          "inferred_obj_type": "Factory",
+          "lang": "kotlin",
+          "line_number": 13,
+          "name": "createService"
+        },
+        {
+          "full_name": "value.createService().info",
+          "inferred_obj_type": "Service",
+          "lang": "kotlin",
+          "line_number": 13,
+          "name": "info"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "Service",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 4,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "info"
+        },
+        {
+          "class_context": "Factory",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 8,
+          "lang": "kotlin",
+          "line_number": 8,
+          "name": "createService"
+        },
+        {
+          "cyclomatic_complexity": 2,
+          "decorators": [],
+          "end_line": 16,
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "usage"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Usage.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    }
+  }
+}

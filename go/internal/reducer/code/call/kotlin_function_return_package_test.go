@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
 func TestExtractCodeCallRowsResolvesKotlinPackageAwareSiblingFunctionReturnTypesAcrossSiblingDirectoriesUsingInferredObjectType(t *testing.T) {
@@ -57,16 +56,13 @@ fun usage(): String {
 }
 `)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 
-	apiPayload, err := engine.ParsePath(repoRoot, apiPath, false, parser.Options{})
+	apiPayload, err := engine.ParsePath(repoRoot, apiPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", apiPath, err)
 	}
-	usagePayload, err := engine.ParsePath(repoRoot, usagePath, false, parser.Options{})
+	usagePayload, err := engine.ParsePath(repoRoot, usagePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", usagePath, err)
 	}
@@ -187,16 +183,13 @@ fun usage(): String {
 }
 `)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 
-	apiPayload, err := engine.ParsePath(repoRoot, apiPath, false, parser.Options{})
+	apiPayload, err := engine.ParsePath(repoRoot, apiPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", apiPath, err)
 	}
-	usagePayload, err := engine.ParsePath(repoRoot, usagePath, false, parser.Options{})
+	usagePayload, err := engine.ParsePath(repoRoot, usagePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", usagePath, err)
 	}
@@ -316,16 +309,13 @@ fun usage(): String {
 }
 `)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 
-	apiPayload, err := engine.ParsePath(repoRoot, apiPath, false, parser.Options{})
+	apiPayload, err := engine.ParsePath(repoRoot, apiPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", apiPath, err)
 	}
-	usagePayload, err := engine.ParsePath(repoRoot, usagePath, false, parser.Options{})
+	usagePayload, err := engine.ParsePath(repoRoot, usagePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", usagePath, err)
 	}
@@ -444,16 +434,13 @@ fun usage(): String {
 }
 `)
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine() error = %v, want nil", err)
-	}
+	engine := newRecordedParserEngine(t)
 
-	apiPayload, err := engine.ParsePath(repoRoot, apiPath, false, parser.Options{})
+	apiPayload, err := engine.ParsePath(repoRoot, apiPath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", apiPath, err)
 	}
-	usagePayload, err := engine.ParsePath(repoRoot, usagePath, false, parser.Options{})
+	usagePayload, err := engine.ParsePath(repoRoot, usagePath, false, recordedParseOptions{})
 	if err != nil {
 		t.Fatalf("ParsePath(%q) error = %v, want nil", usagePath, err)
 	}

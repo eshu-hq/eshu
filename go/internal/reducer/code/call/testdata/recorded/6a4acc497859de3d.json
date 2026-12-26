@@ -1,0 +1,58 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "6a4acc497859de3d7ed185e28464eae85123d72e6b264eb25e015bf69559705d",
+  "files": {
+    "top.php": {
+      "classes": [],
+      "fingerprint_stats": {
+        "below_floor": 1,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "args": [],
+          "class_context": [
+            null,
+            null
+          ],
+          "context": [
+            "",
+            "",
+            0
+          ],
+          "full_name": "helper",
+          "inferred_obj_type": null,
+          "is_dependency": false,
+          "lang": "php",
+          "line_number": 6,
+          "name": "helper"
+        }
+      ],
+      "functions": [
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 4,
+          "lang": "php",
+          "line_number": 2,
+          "name": "helper",
+          "parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "php",
+      "path": "{{REPO_ROOT}}/top.php",
+      "php_parse_bounded": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "traits": [],
+      "variables": []
+    }
+  }
+}

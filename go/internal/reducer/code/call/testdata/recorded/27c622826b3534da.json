@@ -1,0 +1,140 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "27c622826b3534dab0fadf52f65c4f65431a92e0543dd2b031f8ceed55a841b6",
+  "files": {
+    "package.json": {
+      "analytics_models": [],
+      "classes": [],
+      "cloudformation_conditions": [],
+      "cloudformation_cross_stack_exports": [],
+      "cloudformation_cross_stack_imports": [],
+      "cloudformation_outputs": [],
+      "cloudformation_parameters": [],
+      "cloudformation_resources": [],
+      "dashboard_assets": [],
+      "data_assets": [],
+      "data_columns": [],
+      "data_contracts": [],
+      "data_governance_annotations": [],
+      "data_intelligence_coverage": {
+        "confidence": 0,
+        "state": "unavailable",
+        "unresolved_references": []
+      },
+      "data_owners": [],
+      "data_quality_checks": [],
+      "data_relationships": [],
+      "function_calls": [],
+      "functions": [],
+      "iac_relevant": false,
+      "imports": [],
+      "is_dependency": false,
+      "json_metadata": {
+        "top_level_keys": [
+          "name",
+          "main"
+        ]
+      },
+      "lang": "json",
+      "module_inclusions": [],
+      "modules": [],
+      "package_manifest": {
+        "ecosystem": "npm",
+        "name": "@acme/format",
+        "raw_name": "@acme/format"
+      },
+      "path": "{{REPO_ROOT}}/package.json",
+      "query_executions": [],
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": []
+    },
+    "src/index.ts": {
+      "classes": [
+        {
+          "decorators": [],
+          "end_line": 9,
+          "export_name": "PriceFormatter",
+          "lang": "typescript",
+          "line_number": 9,
+          "name": "PriceFormatter",
+          "package_id": "@acme/format",
+          "type_parameters": []
+        }
+      ],
+      "components": [],
+      "dead_code_file_root_kinds": [
+        "javascript.node_package_entrypoint"
+      ],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 2,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "function_call",
+          "full_name": "round",
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "round"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "value",
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "value"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "value",
+          "lang": "typescript",
+          "line_number": 6,
+          "name": "value"
+        }
+      ],
+      "functions": [
+        {
+          "decorators": [],
+          "end_line": 3,
+          "export_name": "formatPrice",
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "formatPrice",
+          "package_id": "@acme/format",
+          "parameter_count": 1,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 7,
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "round",
+          "parameter_count": 1,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "node_package_name": "@acme/format",
+      "path": "{{REPO_ROOT}}/src/index.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    }
+  }
+}

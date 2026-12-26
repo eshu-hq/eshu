@@ -1,0 +1,96 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "dc590542c8bebbbb109f1437b6af59a1b2f90789bb828c1f17ea32d118008745",
+  "files": {
+    "eval.go": {
+      "classes": [],
+      "embedded_shell_commands": [],
+      "embedded_sql_queries": [],
+      "fingerprint_stats": {
+        "below_floor": 3,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "call_kind": "go.composite_literal_type_reference",
+          "full_name": "HTTPHarness",
+          "lang": "go",
+          "line_number": 6,
+          "name": "HTTPHarness"
+        },
+        {
+          "full_name": "NewHTTPHarness",
+          "lang": "go",
+          "line_number": 12,
+          "name": "NewHTTPHarness"
+        },
+        {
+          "full_name": "harness.AddTestCases",
+          "inferred_obj_type": "HTTPHarness",
+          "lang": "go",
+          "line_number": 13,
+          "name": "AddTestCases",
+          "receiver_identifier": "harness",
+          "receiver_is_import_alias": false
+        }
+      ],
+      "functions": [
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 7,
+          "lang": "go",
+          "line_number": 5,
+          "name": "NewHTTPHarness",
+          "parameter_count": 0,
+          "return_type": "HTTPHarness"
+        },
+        {
+          "class_context": "HTTPHarness",
+          "cyclomatic_complexity": 1,
+          "dead_code_root_kinds": [
+            "go.direct_method_call"
+          ],
+          "decorators": [],
+          "end_line": 9,
+          "lang": "go",
+          "line_number": 9,
+          "name": "AddTestCases",
+          "parameter_count": 0
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 14,
+          "lang": "go",
+          "line_number": 11,
+          "name": "addDemoTestCases",
+          "parameter_count": 0
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "go",
+      "path": "{{REPO_ROOT}}/eval.go",
+      "repo_path": "{{REPO_ROOT}}",
+      "structs": [
+        {
+          "dead_code_root_kinds": [
+            "go.type_reference"
+          ],
+          "end_line": 3,
+          "lang": "go",
+          "line_number": 3,
+          "name": "HTTPHarness"
+        }
+      ],
+      "variables": []
+    }
+  }
+}

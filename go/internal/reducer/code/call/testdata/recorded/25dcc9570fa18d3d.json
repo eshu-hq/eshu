@@ -1,0 +1,179 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "25dcc9570fa18d3d6f2c0ba6e1b4f69d452abd41b09ba9fcc52a5393531feb54",
+  "files": {
+    "src/plugins.ts": {
+      "classes": [
+        {
+          "decorators": [],
+          "end_line": 9,
+          "implemented_interfaces": [
+            "Transport"
+          ],
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "FetchTransport",
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 15,
+          "lang": "typescript",
+          "line_number": 11,
+          "name": "AuditSink",
+          "type_parameters": []
+        }
+      ],
+      "components": [],
+      "embedded_shell_commands": [],
+      "enums": [],
+      "fingerprint_stats": {
+        "below_floor": 3,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "framework_semantics": {
+        "frameworks": []
+      },
+      "function_calls": [
+        {
+          "call_kind": "typescript.type_reference",
+          "full_name": "Response",
+          "lang": "typescript",
+          "line_number": 2,
+          "name": "Response"
+        },
+        {
+          "call_kind": "typescript.type_reference",
+          "full_name": "Transport",
+          "lang": "typescript",
+          "line_number": 5,
+          "name": "Transport"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "Response",
+          "lang": "typescript",
+          "line_number": 7,
+          "name": "Response"
+        },
+        {
+          "call_kind": "constructor_call",
+          "full_name": "Response",
+          "lang": "typescript",
+          "line_number": 7,
+          "name": "Response"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "Promise.resolve",
+          "lang": "typescript",
+          "line_number": 7,
+          "name": "resolve"
+        },
+        {
+          "call_kind": "javascript.function_value_reference",
+          "full_name": "Response",
+          "lang": "typescript",
+          "line_number": 13,
+          "name": "Response"
+        },
+        {
+          "call_kind": "constructor_call",
+          "full_name": "Response",
+          "lang": "typescript",
+          "line_number": 13,
+          "name": "Response"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "Promise.resolve",
+          "lang": "typescript",
+          "line_number": 13,
+          "name": "resolve"
+        },
+        {
+          "call_kind": "typescript.type_reference",
+          "full_name": "Transport",
+          "lang": "typescript",
+          "line_number": 17,
+          "name": "Transport"
+        },
+        {
+          "call_kind": "function_call",
+          "full_name": "transport.request",
+          "inferred_obj_type": "Transport",
+          "lang": "typescript",
+          "line_number": 18,
+          "name": "request"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "FetchTransport",
+          "dead_code_root_kinds": [
+            "typescript.interface_method_implementation"
+          ],
+          "declaration_merge_count": 2,
+          "declaration_merge_group": "request",
+          "declaration_merge_kinds": [
+            "function"
+          ],
+          "decorators": [],
+          "end_line": 8,
+          "lang": "typescript",
+          "line_number": 6,
+          "name": "request",
+          "parameter_count": 0,
+          "type_parameters": []
+        },
+        {
+          "class_context": "AuditSink",
+          "declaration_merge_count": 2,
+          "declaration_merge_group": "request",
+          "declaration_merge_kinds": [
+            "function"
+          ],
+          "decorators": [],
+          "end_line": 14,
+          "lang": "typescript",
+          "line_number": 12,
+          "name": "request",
+          "parameter_count": 0,
+          "type_parameters": []
+        },
+        {
+          "decorators": [],
+          "end_line": 19,
+          "lang": "typescript",
+          "line_number": 17,
+          "name": "run",
+          "parameter_count": 1,
+          "type_parameters": []
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [
+        {
+          "end_line": 3,
+          "lang": "typescript",
+          "line_number": 1,
+          "name": "Transport",
+          "type_parameters": []
+        }
+      ],
+      "is_dependency": false,
+      "js_parse_bounded": [],
+      "lang": "typescript",
+      "modules": null,
+      "path": "{{REPO_ROOT}}/src/plugins.ts",
+      "repo_path": "{{REPO_ROOT}}",
+      "type_aliases": [],
+      "variables": []
+    }
+  }
+}

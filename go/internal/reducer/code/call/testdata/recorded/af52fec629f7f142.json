@@ -1,0 +1,136 @@
+{
+  "schema_version": "1",
+  "recorder": "eshu-collector-git-satellite",
+  "source_sha256": "af52fec629f7f142b5beacc389b80b1bee87016aa5c34afc19c0852a6058daaa",
+  "files": {
+    "Usage.kt": {
+      "classes": [
+        {
+          "end_line": 5,
+          "lang": "kotlin",
+          "line_number": 3,
+          "name": "User"
+        },
+        {
+          "end_line": 9,
+          "lang": "kotlin",
+          "line_number": 7,
+          "name": "Calculator"
+        }
+      ],
+      "fingerprint_stats": {
+        "below_floor": 4,
+        "fingerprinted": 0,
+        "has_error": 0,
+        "micros_total": 0,
+        "no_body": 0
+      },
+      "function_calls": [
+        {
+          "full_name": "this.replace",
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "replace"
+        },
+        {
+          "full_name": "User",
+          "lang": "kotlin",
+          "line_number": 14,
+          "name": "User"
+        },
+        {
+          "full_name": "Calculator",
+          "lang": "kotlin",
+          "line_number": 15,
+          "name": "Calculator"
+        },
+        {
+          "full_name": "calculator.add",
+          "inferred_obj_type": "Calculator",
+          "lang": "kotlin",
+          "line_number": 17,
+          "name": "add"
+        },
+        {
+          "full_name": "user.greet",
+          "inferred_obj_type": "User",
+          "lang": "kotlin",
+          "line_number": 18,
+          "name": "greet"
+        },
+        {
+          "full_name": "text.removeSpaces",
+          "inferred_obj_type": "String",
+          "lang": "kotlin",
+          "line_number": 19,
+          "name": "removeSpaces"
+        }
+      ],
+      "functions": [
+        {
+          "class_context": "User",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 4,
+          "lang": "kotlin",
+          "line_number": 4,
+          "name": "greet"
+        },
+        {
+          "class_context": "Calculator",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 8,
+          "lang": "kotlin",
+          "line_number": 8,
+          "name": "add"
+        },
+        {
+          "class_context": "String",
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 11,
+          "extension_receiver": "String",
+          "lang": "kotlin",
+          "line_number": 11,
+          "name": "removeSpaces"
+        },
+        {
+          "cyclomatic_complexity": 1,
+          "decorators": [],
+          "end_line": 20,
+          "lang": "kotlin",
+          "line_number": 13,
+          "name": "usage"
+        }
+      ],
+      "iac_relevant": false,
+      "imports": [],
+      "interfaces": [],
+      "is_dependency": false,
+      "lang": "kotlin",
+      "path": "{{REPO_ROOT}}/Usage.kt",
+      "repo_path": "{{REPO_ROOT}}",
+      "variables": [
+        {
+          "end_line": 14,
+          "lang": "kotlin",
+          "line_number": 14,
+          "name": "user"
+        },
+        {
+          "end_line": 15,
+          "lang": "kotlin",
+          "line_number": 15,
+          "name": "calculator"
+        },
+        {
+          "end_line": 16,
+          "lang": "kotlin",
+          "line_number": 16,
+          "name": "text"
+        }
+      ]
+    }
+  }
+}
