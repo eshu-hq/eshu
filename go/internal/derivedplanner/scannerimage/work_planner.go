@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package worker
+package scannerimage
 
 import (
 	"context"
@@ -180,7 +180,10 @@ func validateDerivedImagePlanRequest(request DerivedImagePlanRequest) error {
 	if request.ObservedAt.IsZero() {
 		return fmt.Errorf("scanner-worker planner observed_at must not be zero")
 	}
-	return contract.ValidateSafePlanKey("scanner-worker planner", request.PlanKey)
+	if err := contract.ValidateSafePlanKey("scanner-worker planner", request.PlanKey); err != nil {
+		return fmt.Errorf("scanner-worker planner plan_key: %w", err)
+	}
+	return nil
 }
 
 func scannerWorkerRunID(instance workflow.CollectorInstance, planKey string) string {
@@ -266,7 +269,7 @@ func scannerWorkerWorkItem(
 		UpdatedAt:           observedAt.UTC(),
 	}
 	if err := item.Validate(); err != nil {
-		return workflow.WorkItem{}, err
+		return workflow.WorkItem{}, fmt.Errorf("scanner-worker planner validate work item: %w", err)
 	}
 	return item, nil
 }

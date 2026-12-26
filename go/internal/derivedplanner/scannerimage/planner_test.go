@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	scannerworker "github.com/eshu-hq/eshu/go/internal/coordinator/scanner/worker"
 	"github.com/eshu-hq/eshu/go/internal/derivedplanner"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	pgscanner "github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
@@ -351,7 +350,7 @@ func TestPlannerReconcilesPendingAttemptsAndSkipsEmptyProducers(t *testing.T) {
 
 	// Build REAL WorkItemID and RunID values from PlanDerivedImageWork so the
 	// test proves production ID shapes work without string-splitting hacks.
-	realRun, realItems, _, _, err := (scannerworker.WorkPlanner{}).PlanDerivedImageWork(context.Background(), scannerworker.DerivedImagePlanRequest{
+	realRun, realItems, _, _, err := (WorkPlanner{}).PlanDerivedImageWork(context.Background(), DerivedImagePlanRequest{
 		Instance:               testScannerInstance(now),
 		ObservedAt:             now,
 		PlanKey:                "derived-real-r1-v0",

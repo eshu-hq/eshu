@@ -25,8 +25,9 @@ health/readiness/metrics HTTP serving via `internal/app` and
 `disabled` in split claim-plane deployments until worker-side
 `GetScannerImageTarget` lookup and producer staging migrate in `#13319`). When
 enabled (`local` or `hosted`), it uses the ADR-0001 split claim-plane core
-store (`storage/postgres/scannerimage` + migration
-`554_scanner_workflow_v1_authority.sql`): pending `scanner_image_target_attempts`
+store (`storage/postgres/scannerimage` + migrations
+`554a_scanner_attempt_run_id.sql` and
+`554b_scanner_workflow_v1_authority.sql`): pending `scanner_image_target_attempts`
 reconcile via `scanner_image_scan_results` and `workflow.v1` `GetRunStatus`,
 collector-instance `scanner_authority_epochs` sync monotonically from
 `workflow.v1` `ListCollectorInstances`, open-run suppression comes from

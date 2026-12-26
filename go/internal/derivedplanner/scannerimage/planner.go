@@ -13,7 +13,6 @@ import (
 
 	scannercomponent "github.com/eshu-hq/eshu/go/internal/collector/scannercomponent"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/component/activation"
-	scannerworker "github.com/eshu-hq/eshu/go/internal/coordinator/scanner/worker"
 	"github.com/eshu-hq/eshu/go/internal/coordinator/schedule"
 	"github.com/eshu-hq/eshu/go/internal/derivedplanner"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -27,10 +26,15 @@ const defaultDiscoveryPageLimit = 256
 // running-image discovery runs.
 type DiscoveryMode string
 
+// Supported DiscoveryMode values selecting whether and under which authority
+// boundary derived running-image discovery runs.
 const (
+	// ModeDisabled keeps derived running-image discovery off.
 	ModeDisabled DiscoveryMode = "disabled"
-	ModeLocal    DiscoveryMode = "local"
-	ModeHosted   DiscoveryMode = "hosted"
+	// ModeLocal authorizes sources against an explicit local scope allowlist.
+	ModeLocal DiscoveryMode = "local"
+	// ModeHosted authorizes sources against core hosted tenant/workspace grants.
+	ModeHosted DiscoveryMode = "hosted"
 )
 
 // Policy configures core-owned running-image discovery and authority proof.
@@ -122,10 +126,10 @@ type DiscoveryStore interface {
 	) error
 }
 
-// WorkPlanner converts one bounded discovery page into deterministic workflow
-// rows and scanner image targets.
-type WorkPlanner interface {
-	PlanDerivedImageWork(ctx context.Context, request scannerworker.DerivedImagePlanRequest) (
+// ImageWorkPlanner converts one bounded discovery page into deterministic
+// workflow rows and scanner image targets.
+type ImageWorkPlanner interface {
+	PlanDerivedImageWork(ctx context.Context, request DerivedImagePlanRequest) (
 		workflow.Run, []workflow.WorkItem, []workflow.ScannerImageTarget,
 		[]schedule.DerivedTargetSkipEvidence, error,
 	)
@@ -137,7 +141,7 @@ type Planner struct {
 	Policy      Policy
 	Store       DiscoveryStore
 	RunStatus   RunStatusReader
-	WorkPlanner WorkPlanner
+	WorkPlanner ImageWorkPlanner
 	Logger      *slog.Logger
 }
 
@@ -220,9 +224,9 @@ func (p *Planner) Plan(ctx context.Context, input derivedplanner.PlanInput) ([]d
 
 	wp := p.WorkPlanner
 	if wp == nil {
-		wp = scannerworker.WorkPlanner{}
+		wp = WorkPlanner{}
 	}
-	run, items, targets, skipped, err := wp.PlanDerivedImageWork(ctx, scannerworker.DerivedImagePlanRequest{
+	run, items, targets, skipped, err := wp.PlanDerivedImageWork(ctx, DerivedImagePlanRequest{
 		Instance:               instance,
 		ObservedAt:             observedAt,
 		PlanKey:                planKey,
@@ -359,7 +363,7 @@ func parseScannerInstanceConfig(raw string) (bool, []byte, error) {
 		RegistryDomains         json.RawMessage `json:"registry_domains"`
 	}
 	if err := json.Unmarshal([]byte(trimmed), &cfg); err != nil {
-		return false, nil, err
+		return false, nil, fmt.Errorf("parse scanner configuration: %w", err)
 	}
 	if !cfg.DeriveFromRunningImages {
 		return false, nil, nil

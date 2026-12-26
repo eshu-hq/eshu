@@ -134,7 +134,7 @@ func TestScannerAdmissionAuthorityV2RaiseAllowlist(t *testing.T) {
 			v2Defs = append(v2Defs, def)
 		}
 	}
-	if got, want := baseNames(v2Defs), []string{"554_scanner_workflow_v1_authority.sql"}; !equalStringSets(got, want) {
+	if got, want := baseNames(v2Defs), []string{"554b_scanner_workflow_v1_authority.sql"}; !equalStringSets(got, want) {
 		t.Fatalf("v2 admission authority defining migrations = %v, want %v", got, want)
 	}
 	sqlText := v2Defs[0].SQL

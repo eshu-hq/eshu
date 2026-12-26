@@ -13,7 +13,7 @@ Core derived-target planner for `scanner_image` running-image discovery over `wo
   1. Builds `InstanceAuthority` exclusively from `input.AllInstances` (enabled, claims-enabled `kubernetes_live` and `aws` producers plus the scanner instance's `registry_domains` JSON array). If no enabled producer instances exist, logs a warning and returns without advancing the cursor.
 - Runs two-phase crash-safe admission:
   1. Reads one bounded cursor page (`<= 256` candidates) via `Store.ListAuthorizedRunningImageObservationsPage`.
-  2. Plans deterministic `Run`, `[]WorkItem`, and `[]ScannerImageTarget` via `coordinator/scanner/worker.WorkPlanner`.
+  2. Plans deterministic `Run`, `[]WorkItem`, and `[]ScannerImageTarget` via `WorkPlanner`.
   3. Calls `Store.PreparePage` to prove every canonical source binding (`validate_scanner_source_admission_v2`), upsert core targets/bindings/pending attempts, and suppress already-closed or rival-open scopes. Empty/all-suppressed pages advance the cursor immediately inside `PreparePage`.
   4. Emits a `derivedplanner.PlannedRun` with `CommitTrackedScopes` covering every surviving scope; `OnAdmitted` calls `Store.AdvanceCursor` only when every surviving scope is confirmed committed (`Inserted` or `AlreadyPresent` under the owning `RunID`), holding the cursor on `Ambiguous`, `ConflictDropped`, or `SkippedByOpenGuard`.
 

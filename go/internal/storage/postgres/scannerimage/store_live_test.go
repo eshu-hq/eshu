@@ -22,7 +22,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	scannerworker "github.com/eshu-hq/eshu/go/internal/coordinator/scanner/worker"
+	derivedscanner "github.com/eshu-hq/eshu/go/internal/derivedplanner/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
@@ -116,7 +116,7 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 	if err != nil || len(page0.Candidates) != 1 {
 		t.Fatalf("initial discovery page: err=%v candidates=%d", err, len(page0.Candidates))
 	}
-	run0, items0, targets0, _, err := (scannerworker.WorkPlanner{}).PlanDerivedImageWork(ctx, scannerworker.DerivedImagePlanRequest{
+	run0, items0, targets0, _, err := (derivedscanner.WorkPlanner{}).PlanDerivedImageWork(ctx, derivedscanner.DerivedImagePlanRequest{
 		Instance: scannerInst, ObservedAt: now, PlanKey: "derived-live-no-epoch",
 		AuthorizationNamespace: workflow.ScannerAuthorizationLocal, Candidates: page0.Candidates,
 	})
@@ -146,7 +146,7 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 			len(page.Candidates), page.ExpectedCursor.Version, page.NextCursor.Version)
 	}
 
-	run, items, targets, _, err := (scannerworker.WorkPlanner{}).PlanDerivedImageWork(ctx, scannerworker.DerivedImagePlanRequest{
+	run, items, targets, _, err := (derivedscanner.WorkPlanner{}).PlanDerivedImageWork(ctx, derivedscanner.DerivedImagePlanRequest{
 		Instance:               scannerInst,
 		ObservedAt:             now,
 		PlanKey:                "derived-live-r1-v1",
@@ -195,7 +195,7 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 	if err != nil || page2.ExpectedCursor.Version != 2 {
 		t.Fatalf("second discovery page: err=%v cursor=%d", err, page2.ExpectedCursor.Version)
 	}
-	run2, items2, targets2, _, err := (scannerworker.WorkPlanner{}).PlanDerivedImageWork(ctx, scannerworker.DerivedImagePlanRequest{
+	run2, items2, targets2, _, err := (derivedscanner.WorkPlanner{}).PlanDerivedImageWork(ctx, derivedscanner.DerivedImagePlanRequest{
 		Instance: scannerInst, ObservedAt: now.Add(2 * time.Minute), PlanKey: "derived-live-r1-v1",
 		AuthorizationNamespace: workflow.ScannerAuthorizationLocal, Candidates: page2.Candidates,
 	})
@@ -226,7 +226,7 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 	if err != nil || len(okPage.Candidates) != 1 {
 		t.Fatalf("hosted positive discovery: err=%v candidates=%d", err, len(okPage.Candidates))
 	}
-	okRun, okItems, okTargets, _, err := (scannerworker.WorkPlanner{}).PlanDerivedImageWork(ctx, scannerworker.DerivedImagePlanRequest{
+	okRun, okItems, okTargets, _, err := (derivedscanner.WorkPlanner{}).PlanDerivedImageWork(ctx, derivedscanner.DerivedImagePlanRequest{
 		Instance: scannerInst, ObservedAt: now, PlanKey: "derived-hosted-ok-r1-v0",
 		AuthorizationNamespace: workflow.ScannerAuthorizationHosted,
 		TenantID:               "tenant-ok", WorkspaceID: "ws-ok",
@@ -271,7 +271,7 @@ func TestScannerImageWorkflowV1CoreStoreLive(t *testing.T) {
 	if err != nil || len(hPage.Candidates) != 1 {
 		t.Fatalf("hosted discovery page: err=%v candidates=%d", err, len(hPage.Candidates))
 	}
-	hRun, hItems, hTargets, _, err := (scannerworker.WorkPlanner{}).PlanDerivedImageWork(ctx, scannerworker.DerivedImagePlanRequest{
+	hRun, hItems, hTargets, _, err := (derivedscanner.WorkPlanner{}).PlanDerivedImageWork(ctx, derivedscanner.DerivedImagePlanRequest{
 		Instance: scannerInst, ObservedAt: now, PlanKey: "derived-hosted-r1-v0",
 		AuthorizationNamespace: workflow.ScannerAuthorizationHosted,
 		TenantID:               "tenant-live", WorkspaceID: "ws-live",

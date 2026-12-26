@@ -723,13 +723,12 @@ import (
 // (anchor_generation_id, anchor_ingested_at, anchor_fact_id) to
 // supply_chain_impact_winners_enrichment_first_carry (catalog-only single
 // ALTER TABLE; 590 = 589 + 1).
-// 554 (#13294) adds split claim-plane (ADR-0001) scanner_image authority
-// admission (validate_scanner_source_admission_v2) and attempt status
-// entrypoint (record_scanner_attempt_status_v1) without touching
-// collector_instances or workflow_* (591 = 590 + 1).
+// 554a/554b (#13294, split per #7961) add scanner_image_target_attempts.run_id
+// and the split claim-plane (ADR-0001) scanner_image authority/epoch/attempt
+// entrypoints without touching collector_instances or workflow_* (592 = 590 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "60a4a6840beb5b2b6e283a58373873d20e8bbeb70e0ed3014815a597a61efe97"
-	goldenBootstrapDefinitionsCount  = 591
+	goldenBootstrapDefinitionsDigest = "c66d3af0b7c9db8ddec8222feb8dd52f144ff7f9947b9f75f37d10cc224b3b9b"
+	goldenBootstrapDefinitionsCount  = 592
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {
