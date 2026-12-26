@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/collisions"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/preparse"
+	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/prescancache"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/rest"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
@@ -162,54 +163,24 @@ func (s *NativeRepositorySelector) selectRepositories(
 
 	switch s.Config.SourceMode {
 	case "filesystem":
-		syncFilesystemFn := s.SyncFilesystem
-		if syncFilesystemFn == nil {
-			syncFilesystemFn = syncFilesystemRepositories
+		var synced FilesystemSyncSelection
+		if s.SyncFilesystem != nil {
+			synced, err = s.SyncFilesystem(ctx, s.Config, repositoryIDs)
+		} else {
+			synced, err = syncFilesystemRepositoriesWithOptions(ctx, s.Config, repositoryIDs, filesystemSyncOptions{
+				AllDiscoveredRepoIDs: selection.RepositoryIDs,
+				BaselineResolver:     s.BaselineResolver,
+				Logger:               s.Logger,
+			})
 		}
-		synced, err := syncFilesystemFn(ctx, s.Config, repositoryIDs)
 		if err != nil {
 			return SelectionBatch{}, err
 		}
-		// Emit the basename-collision diagnostic on a real corpus change only.
-		// Three independent correctness properties drive the gate:
-		//
-		// 1. Completeness — the report inspects the full pre-shard
-		//    selection.RepositoryIDs, NOT the post-shard repositoryIDs subset.
-		//    Basename collisions are a property of the DISCOVERED set: with
-		//    sharding active a colliding pair (e.g. "worker" and "repos/worker")
-		//    may hash into shard buckets that no single shard's post-shard subset
-		//    holds together, so a per-shard check is permanently silent even
-		//    though the corpus is inflated (issue #3700, regression on #3688).
-		//
-		// 2. Single-emit — only the index-0 shard reports. Every shard instance
-		//    inspects the same global pre-shard set, so letting all N shards report
-		//    would multiply one real collision into N duplicate WARN lines and an
-		//    N× metric reading, breaking alert thresholds tuned to the true surplus.
-		//    Shard index 0 exists for any shard count >= 1, and at the unsharded
-		//    default (count <= 1) the index is 0, so single-instance behaviour is
-		//    unchanged.
-		//
-		// 3. Changed-batch anti-spam, decoupled from ownership — the report fires
-		//    on corpusChanged, the FULL-corpus changed signal (FilesystemRoot
-		//    fingerprint vs stored manifest), NOT on len(repoPaths). repoPaths is
-		//    the index-0 shard's OWN materialized subset, which is empty whenever
-		//    the colliding repos all hash to other shards. Gating the emitter on
-		//    its own subset would silence the diagnostic exactly in the inflated-
-		//    corpus case it targets (issue #3700 P2). corpusChanged is identical on
-		//    every shard because the fingerprint covers the whole root, so the
-		//    designated emitter fires regardless of which repos it owns, and stays
-		//    silent on an unchanged re-poll (corpusChanged == false). At the
-		//    unsharded default this is equivalent to the old len(repoPaths) > 0
-		//    gate, since shard 0 then owns the full set.
+		// Emit basename-collision diagnostics on shard 0 whenever the full
+		// pre-shard corpus membership or any repo changed (#3700 P2).
 		if s.Config.RepoShardIndex == 0 && synced.CorpusChanged {
 			collisions.ReportRepositoryBasenameCollisions(ctx, selection.RepositoryIDs, s.Logger, s.Instruments)
 		}
-		// A forced run re-indexes from scratch through the same reason-recording
-		// path as the other forced fulls (#7982): every selected repository
-		// carries repository_reindex_requested, so the ingestion store's
-		// unchanged-generation check stores a new generation instead of skipping
-		// it (ruling a9-125). The maps stay nil unless forcing, so an unforced
-		// run keeps the exact pre-#7982 allocation and lookup shape.
 		var reconcileByRepoPath map[string]bool
 		var reconcileReasonByRepoPath map[string]string
 		if s.Config.ForceReindex {
@@ -223,7 +194,7 @@ func (s *NativeRepositorySelector) selectRepositories(
 		repositories := buildSelectedRepositories(
 			s.Config,
 			synced.SelectedRepoPaths,
-			nil,
+			synced.DeltaByRepoPath,
 			reconcileByRepoPath,
 			synced.SourceCommitSHAByRepoPath,
 			collectLocalRefs(ctx, s.Logger, s.Config, selection.RepositoryIDs, synced.SelectedRepoPaths),
@@ -350,13 +321,18 @@ func buildSelectedRepositories(
 				absolutePath = resolved
 			}
 		}
+		prescanCacheDir := ""
+		if strings.TrimSpace(config.ReposDir) != "" {
+			prescanCacheDir = filepath.Join(config.ReposDir, prescancache.CacheDirName)
+		}
 		repository := SelectedRepository{
-			RepoPath:     absolutePath,
-			IsDependency: config.DependencyMode,
-			DisplayName:  strings.TrimSpace(config.DependencyName),
-			Language:     strings.TrimSpace(config.DependencyLanguage),
-			FileTargets:  fileTargetsForRepository(config, absolutePath),
-			Reconcile:    reconcileByRepoPath[repoPath] || reconcileByRepoPath[absolutePath],
+			RepoPath:        absolutePath,
+			IsDependency:    config.DependencyMode,
+			DisplayName:     strings.TrimSpace(config.DependencyName),
+			Language:        strings.TrimSpace(config.DependencyLanguage),
+			FileTargets:     fileTargetsForRepository(config, absolutePath),
+			Reconcile:       reconcileByRepoPath[repoPath] || reconcileByRepoPath[absolutePath],
+			PrescanCacheDir: prescanCacheDir,
 			DefaultBranchChanged: deltaByRepoPath[repoPath].DefaultBranchChanged ||
 				deltaByRepoPath[absolutePath].DefaultBranchChanged,
 		}

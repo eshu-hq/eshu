@@ -6,8 +6,14 @@ package git
 import (
 	"context"
 	"log/slog"
+	"maps"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 
+	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/fsmanifest"
+	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -26,21 +32,10 @@ const deltaGrowthValveRatio = 0.5
 // set of eshu_dp_collector_delta_touched_ratio.
 const deltaTouchedRatioOutcomeDelta = "delta"
 
-// cumulativeGitDelta diffs a cumulative delta for the sync at newRef (#8780,
-// ruling Option B). The changed set is the added, modified, and renamed-to
-// paths of fullCommit..newRef, where fullCommit is the scope's newest
-// activated full generation: the union base the projector overlays the delta
-// on, so every file that differs from the base is reparsed. The deleted set
-// is D(fullCommit..newRef) plus D(activeCommit..newRef): a file the active
-// delta chain added and newRef no longer has is in neither the base nor the
-// first diff, and without the second term no retract would ever name it.
-// One diff runs when the two commits are equal.
-//
-// The returned reason is non-empty when the delta must not be used: today
-// only deltaFallbackDeltaExceedsBaseHalf, when the touched paths reach
-// deltaGrowthValveRatio of the base's tracked files. BaseTouchedRatio is set
-// whenever the ratio was computed, on both outcomes. The caller sets the
-// baseline and union-base commits on a used delta.
+// cumulativeGitDelta diffs an incremental delta for the sync at newRef
+// (activeCommit..newRef) so each PR merge only parses files touched since the
+// active generation, while enforcing the 50% cumulative growth valve via a
+// metadata-only diff of fullCommit..newRef against baseFiles.
 func cumulativeGitDelta(
 	ctx context.Context,
 	config RepoSyncConfig,
@@ -50,30 +45,48 @@ func cumulativeGitDelta(
 	fullCommit string,
 	newRef string,
 ) (GitSyncDelta, string, error) {
-	delta, err := gitDiffDelta(ctx, config, repoPath, token, fullCommit, newRef)
+	delta, err := gitDiffDelta(ctx, config, repoPath, token, activeCommit, newRef)
 	if err != nil {
 		return GitSyncDelta{}, "", err
 	}
+	if delta.IsEmpty() {
+		return delta, "", nil
+	}
+	cumulativeTouched := len(delta.ChangedFileTargets) + len(delta.DeletedRelativePaths)
 	if activeCommit != fullCommit {
-		sinceActive, err := gitDiffDelta(ctx, config, repoPath, token, activeCommit, newRef)
+		cumulativeTouched, err = gitDiffNameOnlyCount(ctx, config, repoPath, token, fullCommit, newRef)
 		if err != nil {
 			return GitSyncDelta{}, "", err
 		}
-		delta.DeletedRelativePaths = sortUniquePathStrings(append(delta.DeletedRelativePaths, sinceActive.DeletedRelativePaths...))
 	}
-	touched := len(delta.ChangedFileTargets) + len(delta.DeletedRelativePaths)
-	if touched == 0 {
+	if cumulativeTouched == 0 {
 		return delta, "", nil
 	}
 	baseFiles, err := gitTreeFileCount(ctx, config, repoPath, token, fullCommit)
 	if err != nil {
 		return GitSyncDelta{}, "", err
 	}
-	delta.BaseTouchedRatio = float64(touched) / float64(max(baseFiles, 1))
-	if float64(touched) >= deltaGrowthValveRatio*float64(baseFiles) {
+	delta.BaseTouchedRatio = float64(cumulativeTouched) / float64(max(baseFiles, 1))
+	if float64(cumulativeTouched) >= deltaGrowthValveRatio*float64(baseFiles) {
 		return GitSyncDelta{BaseTouchedRatio: delta.BaseTouchedRatio}, deltaFallbackDeltaExceedsBaseHalf, nil
 	}
 	return delta, "", nil
+}
+
+// gitDiffNameOnlyCount counts paths changed between oldRef and newRef using a
+// metadata-only git diff --name-only -z invocation for the 50% cumulative valve.
+func gitDiffNameOnlyCount(ctx context.Context, config RepoSyncConfig, repoPath, token, oldRef, newRef string) (int, error) {
+	output, err := gitRun(ctx, repoPath, config, token, "diff", "--name-only", "-z", oldRef, newRef)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, p := range strings.Split(output, "\x00") {
+		if normalizeGitDeltaRelativePath(p) != "" {
+			count++
+		}
+	}
+	return count, nil
 }
 
 // gitTreeFileCount counts the tracked paths of commit's tree, the same raw,
@@ -152,4 +165,158 @@ func applySelectedDelta(repository *SelectedRepository, delta GitSyncDelta) {
 	repository.DeletedRelativePaths = sortUniquePathStrings(delta.DeletedRelativePaths)
 	repository.DeltaBaselineCommitSHA = delta.BaselineCommitSHA
 	repository.DeltaUnionBaseCommitSHA = delta.UnionBaseCommitSHA
+}
+
+func tryCleanGitFilesystemDelta(
+	ctx context.Context,
+	config RepoSyncConfig,
+	sourceRoot string,
+	targetPath string,
+	selectedPath string,
+	headSHA string,
+	prior fsmanifest.RepoManifest,
+	opts filesystemSyncOptions,
+) (handled bool, _ string, _ GitSyncDelta, _ string, _ bool, _ error) {
+	if !isGitCommitReachable(ctx, config, sourceRoot, "", prior.HeadCommitSHA) {
+		return false, "", GitSyncDelta{}, "", false, nil
+	}
+	diffBase := prior.HeadCommitSHA
+	var baselineCommit, unionBaseCommit string
+	if opts.BaselineResolver != nil {
+		scopeID := filesystemScopeID(config, selectedPath)
+		if scopeID != "" {
+			if base, err := opts.BaselineResolver.DeltaSyncBaseline(ctx, scopeID); err == nil {
+				active := strings.TrimSpace(base.ActiveCommitSHA)
+				full := strings.TrimSpace(base.NewestActivatedFullCommitSHA)
+				if active != "" && full != "" && active != headSHA &&
+					isGitCommitReachable(ctx, config, sourceRoot, "", active) &&
+					isGitCommitReachable(ctx, config, sourceRoot, "", full) {
+					if depthResolver, ok := opts.BaselineResolver.(DeltaChainDepthResolver); ok && base.ActiveIsDelta {
+						depth, depthErr := depthResolver.DeltaChainDepth(ctx, scopeID)
+						if depthErr != nil || depth >= maxDeltaChainDepth {
+							return false, "", GitSyncDelta{}, "", false, nil
+						}
+					}
+					if _, reason, diffErr := cumulativeGitDelta(ctx, config, sourceRoot, "", active, full, headSHA); diffErr == nil && reason == "" {
+						diffBase, baselineCommit, unionBaseCommit = active, active, full
+					} else if reason != "" {
+						return false, "", GitSyncDelta{}, "", false, nil
+					}
+				}
+			}
+		}
+	}
+
+	rawDelta, err := gitDiffDelta(ctx, config, sourceRoot, "", diffBase, headSHA)
+	if err != nil {
+		return false, "", GitSyncDelta{}, "", false, nil
+	}
+	ignoreCaches := newCollectorIgnoreCaches()
+	ignoreCaches.tracked = &collectorTrackedResolver{
+		resolve:   func(gitRoot string) (map[string]struct{}, bool) { return gitTrackedFiles(ctx, gitRoot) },
+		walkRoot:  sourceRoot,
+		ctx:       ctx,
+		rootByDir: make(map[string]string),
+		setByRoot: make(map[string]map[string]struct{}),
+	}
+	var changedRels []string
+	deletedSet := make(map[string]struct{})
+	for _, absTarget := range rawDelta.ChangedFileTargets {
+		rel, relErr := filepath.Rel(sourceRoot, absTarget)
+		if relErr != nil {
+			continue
+		}
+		rel = filepath.ToSlash(filepath.Clean(rel))
+		info, statErr := os.Lstat(absTarget)
+		if statErr != nil || !info.Mode().IsRegular() || hasUnpreservedHiddenAncestor(rel) ||
+			shouldSkipFilesystemEntry(sourceRoot, absTarget, rel, filepath.Base(absTarget), false, ignoreCaches) {
+			if _, existed := prior.Files[rel]; existed {
+				deletedSet[rel] = struct{}{}
+			}
+			continue
+		}
+		changedRels = append(changedRels, rel)
+	}
+	for _, rel := range rawDelta.DeletedRelativePaths {
+		if _, existed := prior.Files[rel]; existed {
+			deletedSet[rel] = struct{}{}
+		}
+	}
+	sort.Strings(changedRels)
+	deletedRels := make([]string, 0, len(deletedSet))
+	for rel := range deletedSet {
+		deletedRels = append(deletedRels, rel)
+	}
+	sort.Strings(deletedRels)
+
+	if baselineCommit == "" && len(prior.Files) > 0 &&
+		float64(len(changedRels)+len(deletedRels)) >= fsmanifest.FallbackTouchRatio*float64(len(prior.Files)) {
+		return false, "", GitSyncDelta{}, "", false, nil
+	}
+
+	nextManifest := prior
+	nextManifest.Files = maps.Clone(prior.Files)
+	nextManifest.HeadCommitSHA = headSHA
+	if len(changedRels) == 0 && len(deletedRels) == 0 {
+		if err := fsmanifest.SaveRepoManifest(config.ReposDir, nextManifest); err != nil {
+			return true, "", GitSyncDelta{}, "", false, err
+		}
+		return true, "", GitSyncDelta{}, "", false, nil
+	}
+
+	if !config.FilesystemDirect {
+		if err := copyIncrementalRepositoryFiles(sourceRoot, targetPath, changedRels); err != nil {
+			return false, "", GitSyncDelta{}, "", false, nil
+		}
+		if err := removeDeletedManagedFiles(targetPath, deletedRels); err != nil {
+			return true, "", GitSyncDelta{}, "", false, err
+		}
+	}
+	for _, rel := range deletedRels {
+		delete(nextManifest.Files, rel)
+	}
+	for _, rel := range changedRels {
+		absPath := filepath.Join(sourceRoot, filepath.FromSlash(rel))
+		info, statErr := os.Lstat(absPath)
+		digest, hashErr := fsmanifest.HashFileSHA256(absPath)
+		if statErr != nil || hashErr != nil {
+			return false, "", GitSyncDelta{}, "", false, nil
+		}
+		nextManifest.Files[rel] = fsmanifest.FileEntry{
+			Size: info.Size(), MtimeUnixNano: info.ModTime().UnixNano(), SHA256: digest,
+		}
+	}
+
+	copyCommit := ""
+	if gitCleanWorktreeCommitSHAFn(ctx, sourceRoot) == headSHA {
+		if !config.FilesystemDirect {
+			copyCommit = headSHA
+		}
+	} else {
+		nextManifest.HeadCommitSHA = ""
+		baselineCommit = ""
+		unionBaseCommit = ""
+	}
+	if err := fsmanifest.SaveRepoManifest(config.ReposDir, nextManifest); err != nil {
+		return true, "", GitSyncDelta{}, "", false, err
+	}
+	return true, selectedPath, GitSyncDelta{
+		ChangedFileTargets:   canonicalTargetsUnder(selectedPath, changedRels),
+		DeletedRelativePaths: deletedRels,
+		BaselineCommitSHA:    baselineCommit,
+		UnionBaseCommitSHA:   unionBaseCommit,
+	}, copyCommit, true, nil
+}
+
+func filesystemScopeID(config RepoSyncConfig, selectedPath string) string {
+	canonical := canonicalLocalPath(selectedPath)
+	remoteURL := ""
+	if strings.TrimSpace(config.GithubOrg) != "" {
+		remoteURL = repoRemoteURL(config, filepath.Base(canonical))
+	}
+	metadata, err := repositoryidentity.MetadataFor(filepath.Base(canonical), canonical, remoteURL)
+	if err != nil {
+		return ""
+	}
+	return buildScope(metadata, "").ScopeID
 }

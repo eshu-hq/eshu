@@ -54,6 +54,9 @@ func TestBuildStreamingGenerationEmitsDeltaMetadataAndDeletedTombstones(t *testi
 	if got, want := repositoryPayload["delta_generation"], true; got != want {
 		t.Fatalf("delta_generation = %#v, want %#v", got, want)
 	}
+	if got, want := repositoryPayload["delta_incremental"], true; got != want {
+		t.Fatalf("delta_incremental = %#v, want %#v", got, want)
+	}
 	if got, want := repositoryPayload["delta_relative_paths"], []string{"app.py", "old/deleted.py"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("delta_relative_paths = %#v, want %#v", got, want)
 	}

@@ -219,54 +219,57 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 		return snapshot, nil
 	}
 
-	// deriveImportsMapFromParse is only safe when this generation's parse
-	// stage covers the exact same file set pre-scan needs. On a delta sync
-	// (FileTargets set), pre-scan still spans the full repo
-	// (parserPreScanFiles(fullParserFiles) above) while parse only visits the
-	// changed targets, so deriving from parse output would silently drop
-	// ImportsMap entries for every unchanged derive-eligible file. See
-	// partitionPreScanFilesForDerive's doc comment.
 	deriveImportsMapFromParse := len(repository.FileTargets) == 0
 	legacyPreScanFiles, deriveEligiblePreScanFiles := partitionPreScanFilesForDerive(
 		preScanFileSet.Files, registry, deriveImportsMapFromParse,
 	)
 
-	preScanStartedAt := time.Now()
-	importsMap, preScanFileStats, preScanSkips, err := engine.PreScanRepositoryPathsSkippingOversizeStats(
+	prescanSession := startSnapshotPrescanSession(
+		repository.PrescanCacheDir,
 		repoPath,
-		discovery.FilePaths(legacyPreScanFiles),
-		effectiveSnapshotParseWorkers(s.ParseWorkers),
+		fullFileSet.FilePaths(),
+		repository.Delta,
+		deltaChangedRelativePaths,
+		deltaDeletedRelativePaths,
+	)
+	preScanStartedAt := time.Now()
+	impScan, err := prescanSession.runImportPreScan(
+		engine, repoPath, preScanFileSet.Files, legacyPreScanFiles, effectiveSnapshotParseWorkers(s.ParseWorkers),
 	)
 	if err != nil {
 		return RepositorySnapshot{}, fmt.Errorf("pre-scan repository imports for %q: %w", repoPath, err)
 	}
+	importsMap := impScan.ImportsMap
 	// #8986: a file that grew past the read cap after discovery is skipped like
 	// an oversize file, not a failure of the whole snapshot.
-	parserFileSet.Files = s.skipPreScanGrownFiles(ctx, fullFileSet.RepoRoot, preScanSkips, parserFileSet.Files, &snapshot, &discoveryStats)
-	preScanFileSet.Files = withoutPreScanSkips(preScanFileSet.Files, preScanSkips)
-	// Capture the stage end time before building the per-language summary:
-	// preScanLanguageSummary records one histogram sample per pre-scanned file,
-	// and that recording cost must not be attributed to the pre_scan stage
-	// duration itself (#4767).
+	parserFileSet.Files = s.skipPreScanGrownFiles(ctx, fullFileSet.RepoRoot, impScan.Skips, parserFileSet.Files, &snapshot, &discoveryStats)
+	preScanFileSet.Files = withoutPreScanSkips(preScanFileSet.Files, impScan.Skips)
 	preScanEndedAt := time.Now()
-	preScanSummary := preScanLanguageSummary(ctx, s, preScanFileStats)
+	preScanSummary := preScanLanguageSummary(ctx, s, impScan.Stats)
 	s.recordSnapshotStageAt(
 		ctx, repoPath, telemetry.SnapshotStagePreScan, preScanStartedAt, preScanEndedAt,
-		slog.Int("file_count", len(legacyPreScanFiles)),
+		slog.Int("file_count", impScan.ScannedCount),
 		slog.Int("import_symbol_count", len(importsMap)),
 		slog.Int("pre_scan_workers", effectiveSnapshotParseWorkers(s.ParseWorkers)),
 		slog.Int("derive_from_parse_file_count", len(deriveEligiblePreScanFiles)),
+		slog.Bool("prescan_cache_hit", impScan.CacheHit),
 		slog.Any("language_prescan_summary", preScanSummary),
 	)
 	goPackageSemanticPreScanStartedAt := time.Now()
-	goPackageTargets, err := engine.PreScanGoPackageSemanticRoots(repoPath, preScanFileSet.FilePaths())
+	goScan, err := prescanSession.runGoSemanticPreScan(
+		engine, repoPath, preScanFileSet.FilePaths(), effectiveSnapshotParseWorkers(s.ParseWorkers),
+	)
 	if err != nil {
 		return RepositorySnapshot{}, fmt.Errorf("pre-scan go package interface params for %q: %w", repoPath, err)
 	}
+	goPackageTargets := goScan.Roots
 	s.recordSnapshotStage(
 		ctx, repoPath, telemetry.SnapshotStageGoPackageSemanticPreScan, goPackageSemanticPreScanStartedAt,
 		slog.Int("file_count", len(preScanFileSet.Files)),
 		slog.Int("go_package_target_count", len(goPackageTargets)),
+		slog.Int("go_pass1_scanned", goScan.Pass1ScannedCount),
+		slog.Int("go_pass5_scanned", goScan.Pass5ScannedCount),
+		slog.Bool("prescan_cache_hit", goScan.CacheHit),
 	)
 
 	repoMetadata, err := repositoryidentity.MetadataFor(
@@ -305,16 +308,10 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 		slog.Any("language_parse_summary", languageParseSummary),
 	)
 	if len(deriveEligiblePreScanFiles) > 0 {
-		// Derive-from-parse only covers files the parse stage actually parsed;
-		// a derive-eligible file that parse-skips but would have pre-scanned
-		// cleanly is silently omitted rather than aborting the snapshot — that
-		// is leniency (completed snapshot), not wrong truth, and both stages run
-		// tree-sitter over the same bytes so they fail together in practice.
 		mergeParsedFilesIntoDerivedImportsMap(importsMap, parsedFiles)
-		// Only the derived path needs the final sort; the pure-legacy path's
-		// PreScanRepositoryPathsWithWorkers already sorted each path list.
 		finalizeDerivedPreScanImportsMap(importsMap)
 	}
+	prescanSession.save(ctx, s.Logger, deriveEligiblePreScanFiles, parsedFiles)
 	snapshot.ImportsMap = importsMap
 
 	collectComposerRuntimeSnapshot(repoPath, fileSet, parsedFiles, &snapshot)

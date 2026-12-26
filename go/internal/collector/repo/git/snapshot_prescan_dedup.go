@@ -4,9 +4,13 @@
 package git
 
 import (
+	"context"
+	"log/slog"
 	"slices"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/discovery"
+	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/prescancache"
 	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
@@ -74,5 +78,131 @@ func mergeParsedFilesIntoDerivedImportsMap(importsMap map[string][]string, parse
 func finalizeDerivedPreScanImportsMap(importsMap map[string][]string) {
 	for _, paths := range importsMap {
 		slices.Sort(paths)
+	}
+}
+
+type snapshotPrescanSession struct {
+	cacheDir    string
+	cache       *prescancache.RepoCache
+	cacheLoaded bool
+	isDelta     bool
+	changedRels []string
+	deletedRels []string
+}
+
+func startSnapshotPrescanSession(
+	cacheDir string,
+	repoPath string,
+	fullDiscoveredPaths []string,
+	isDelta bool,
+	changedRels []string,
+	deletedRels []string,
+) snapshotPrescanSession {
+	cacheDir = strings.TrimSpace(cacheDir)
+	if cacheDir == "" {
+		return snapshotPrescanSession{isDelta: isDelta}
+	}
+	goModDigest, err := prescancache.ComputeGoModDigest(repoPath, fullDiscoveredPaths)
+	if err != nil {
+		return snapshotPrescanSession{isDelta: isDelta}
+	}
+	if isDelta {
+		if loaded, ok := prescancache.Load(cacheDir, repoPath, goModDigest); ok {
+			return snapshotPrescanSession{
+				cacheDir:    cacheDir,
+				cache:       loaded,
+				cacheLoaded: true,
+				isDelta:     true,
+				changedRels: changedRels,
+				deletedRels: deletedRels,
+			}
+		}
+	}
+	return snapshotPrescanSession{
+		cacheDir:    cacheDir,
+		cache:       prescancache.NewEmpty(repoPath, goModDigest),
+		cacheLoaded: false,
+		isDelta:     isDelta,
+		changedRels: changedRels,
+		deletedRels: deletedRels,
+	}
+}
+
+func (p *snapshotPrescanSession) runImportPreScan(
+	engine *parser.Engine,
+	repoPath string,
+	allPreScanFiles []discovery.FileWithSize,
+	legacyPreScanFiles []discovery.FileWithSize,
+	workers int,
+) (prescancache.ImportScanResult, error) {
+	if p.cache == nil {
+		importsMap, stats, skips, err := engine.PreScanRepositoryPathsSkippingOversizeStats(
+			repoPath, discovery.FilePaths(legacyPreScanFiles), workers,
+		)
+		if err != nil {
+			return prescancache.ImportScanResult{}, err
+		}
+		return prescancache.ImportScanResult{
+			ImportsMap:   importsMap,
+			Stats:        stats,
+			Skips:        skips,
+			ScannedCount: len(legacyPreScanFiles),
+		}, nil
+	}
+	return prescancache.RunImportPreScan(
+		engine,
+		p.cache,
+		p.isDelta,
+		p.cacheLoaded,
+		discovery.FilePaths(allPreScanFiles),
+		discovery.FilePaths(legacyPreScanFiles),
+		p.changedRels,
+		p.deletedRels,
+		workers,
+	)
+}
+
+func (p *snapshotPrescanSession) runGoSemanticPreScan(
+	engine *parser.Engine,
+	repoPath string,
+	allPreScanPaths []string,
+	workers int,
+) (prescancache.GoSemanticScanResult, error) {
+	if p.cache == nil {
+		roots, err := engine.PreScanGoPackageSemanticRoots(repoPath, allPreScanPaths)
+		if err != nil {
+			return prescancache.GoSemanticScanResult{}, err
+		}
+		return prescancache.GoSemanticScanResult{
+			Roots:             roots,
+			Pass1ScannedCount: len(allPreScanPaths),
+		}, nil
+	}
+	return prescancache.RunGoSemanticPreScan(
+		engine,
+		p.cache,
+		p.isDelta,
+		p.cacheLoaded,
+		allPreScanPaths,
+		p.changedRels,
+		p.deletedRels,
+		workers,
+	)
+}
+
+func (p *snapshotPrescanSession) save(
+	ctx context.Context,
+	logger *slog.Logger,
+	deriveEligibleFiles []discovery.FileWithSize,
+	parsedFiles []map[string]any,
+) {
+	if p.cache == nil || p.cacheDir == "" {
+		return
+	}
+	if len(deriveEligibleFiles) > 0 {
+		prescancache.RecordDerivedImports(p.cache, discovery.FilePaths(deriveEligibleFiles), parsedFiles)
+	}
+	if err := prescancache.Save(p.cacheDir, p.cache); err != nil && logger != nil {
+		logger.WarnContext(ctx, "save prescan cache failed", slog.String("error", err.Error()))
 	}
 }

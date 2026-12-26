@@ -88,6 +88,9 @@ type SelectedRepository struct {
 	// Empty on the default-branch selection (canonical identity unchanged).
 	// Enabler for epic #5393 / issue #5417.
 	Ref string `json:"ref,omitempty"`
+	// PrescanCacheDir holds the directory storing per-repo incremental pre-scan
+	// caches (<ReposDir>/.eshu-prescan-cache). Empty disables disk cache I/O.
+	PrescanCacheDir string `json:"prescan_cache_dir,omitempty"`
 }
 
 // composerRuntimeSnapshot binds a normalized extraction to its parsed source digest.
