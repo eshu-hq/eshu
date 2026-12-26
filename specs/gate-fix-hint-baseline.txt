@@ -90,7 +90,6 @@ verify-scale-benchmark-artifact.sh
 verify-scale-corpus-suite.sh
 verify-scanner-digest-pins.sh
 verify-scope-prefix-single-source.sh
-verify-skill-roundtrip.sh
 verify-skill-workflow-refs.sh
 verify-tagged-builds.sh
 verify-tooling-line-cap.sh

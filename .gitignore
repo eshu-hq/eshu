@@ -168,7 +168,6 @@ okta-saml-live-proof*.md
 
 # Stray compiled cmd binaries from a bare `go build ./cmd/<name>` (build to a tmp dir instead)
 /go/capability-inventory
-/go/skillgen
 
 # Per-worktree isolated Go build cache (golang-engineering skill: parallel
 # agents must not share the default ~/.cache/go-build across worktrees).
@@ -179,12 +178,6 @@ okta-saml-live-proof*.md
 # reported no match before this entry existed).
 .gocache/
 .gocache-*/
-
-# Per-deployment override for the skillgen generator. The default
-# capability set is all-collectors-enabled; contributors can drop a
-# capabilities.local.yaml at the skill-fragments/ root to disable a
-# subset for their local render. Never commit it.
-skill-fragments/capabilities.local.yaml
 go/.gocache/
 go/.gocache2/
 go/.gocache-*/
@@ -218,4 +211,3 @@ go/.gocache-*/
 !projector/
 !proof-of-value/
 !reducer/
-!skillgen/

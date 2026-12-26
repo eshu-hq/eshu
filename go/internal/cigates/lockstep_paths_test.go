@@ -42,7 +42,6 @@ var probePaths = []string{
 	"docs/public/reference/investigation-evidence-packet.md",
 	"docs/public/reference/local-testing.md",
 	"docs/public/reference/operator-digest.md",
-	"expected/gemini-cli/GEMINI.md",
 	"go/README.md",
 	"go/cmd/collector-git/README.md",
 	"go/internal/README.md",
@@ -70,7 +69,6 @@ var probePaths = []string{
 	"sdk/go/factschema/azure/v1/README.md",
 	"scripts/README.md",
 	"scripts/lib/ifa_scheduled_inventory.json",
-	"skill-fragments/operating-standard.md",
 	"tsconfig.json",
 	"tsconfig.node.json",
 }

@@ -19,7 +19,6 @@ func TestIsDocsSetPath(t *testing.T) {
 		"go/cmd/collector-git/README.md",
 		"README.md",
 		"CHANGELOG.md",
-		"skill-fragments/operating-standard.md",
 		"apps/console/README.md",
 		".github/workflows/notes.md",
 		"docs/public/reference/code-coverage-shield.json",
@@ -59,10 +58,7 @@ func TestTriggerSelectsDocsPath(t *testing.T) {
 		"docs/**",
 		".agents/**",
 		"docs/internal/**",
-		"skill-fragments/**",
 		"go/internal/parser/**",
-		"expected/**",
-		"skill-fragments/operating-standard.md",
 		"go/**/*.md",
 		"docs/**/*.md",
 		"**/*.md",
@@ -102,15 +98,11 @@ func TestTriggerSelectsDocsPath(t *testing.T) {
 
 func TestContentTreesStaySelectable(t *testing.T) {
 	t.Parallel()
-	// skill-roundtrip (blocking) validates skill-fragments/** and expected/**
-	// inputs. These trees hold content files (plus the odd non-docs fixture
-	// such as expected/cursor/.cursor/rules/eshu.mdc, which selects normally
-	// because it is not docs-set), so their catch-alls must keep selecting
-	// for docs-set paths. The selecting-list entries above pin the rule; this
-	// pins the registry side still declares both trees on that gate.
-	for _, tree := range []string{"skill-fragments/**", "expected/**"} {
+	// Docs-confined content trees hold prose/instruction files, so their
+	// catch-alls must keep selecting for docs-set paths.
+	for _, tree := range []string{"docs/**", ".agents/**"} {
 		if !triggerSelectsDocsPath(tree) {
-			t.Fatalf("triggerSelectsDocsPath(%q) = false, skill-roundtrip would deselect", tree)
+			t.Fatalf("triggerSelectsDocsPath(%q) = false, docs-confined tree would deselect", tree)
 		}
 	}
 }
@@ -361,7 +353,6 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		".github/workflows/static-contract-gates.yml", "mkdocs.yml",
 		"scripts/lib/ifa_scheduled_inventory.json", "package.json",
 		"src/App.tsx", "apps/console/src/App.tsx",
-		"expected/gemini-cli/GEMINI.md",
 		".agents/skills/x/SKILL.md",
 	} {
 		if matchesGoRace(path) {
@@ -375,7 +366,6 @@ func TestGoRaceFilterExcludesNonGoScriptsAndDocs(t *testing.T) {
 		"go/internal/queryplan/testdata/statement-builders.yaml",
 		"go/internal/replay/parserfixture/testdata/trees/yaml/service.yaml",
 		"sdk/go/collector/client.go", "Dockerfile",
-		"expected/cursor/.cursor/rules/eshu.mdc",
 		"testdata/golden/sample.json",
 		"tests/fixtures/dogfood/java_real_repo/App.java",
 		"schema/data-plane/postgres/014_workflow_control_plane.sql",
