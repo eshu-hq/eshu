@@ -61,7 +61,7 @@ Heavy code is kept off the critical first-load path:
   lazy-loaded on demand. Mermaid is imported dynamically
   (`apps/console/src/components/ask/mermaid.ts`), so it and its transitive
   dependencies (cytoscape, wardley, katex, and the per-diagram chunks) only
-  download when a user actually renders a diagram artifact. Mermaid 12 loads
+  download when a user actually renders a diagram artifact. Mermaid 13 loads
   its ELK layout engine only when a diagram is rendered with ELK layout; the
   console renderer explicitly defaults to Dagre, so ordinary flowcharts and
   the other supported diagram types do not request ELK.

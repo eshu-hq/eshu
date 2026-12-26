@@ -238,4 +238,22 @@ describe("FreshnessCausalityPage", () => {
       styleEl.remove();
     }
   });
+
+  it("renders cleanly with explicit unknown state and empty transitions without fabricating rows", async () => {
+    const client = clientReturning({
+      state: "unknown",
+      scoped: false,
+      causes: [],
+      generations: { active: 0, pending: 0, completed: 0, superseded: 0, failed: 0 },
+      pending_projection: { outstanding: 0, dead_letter: 0, domains: 0 },
+      recent_transitions: [],
+    });
+
+    render(<FreshnessCausalityPage client={client} />);
+    expect(await screen.findByText(/Freshness causality/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/No freshness causes are currently observed in the runtime\./i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/No recent generation transitions\./i)).toBeInTheDocument();
+  });
 });
