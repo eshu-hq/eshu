@@ -1820,10 +1820,10 @@ internal/storage/postgres/retirement_table_census.go:160:6: unreachable func: re
 internal/storage/postgres/retirement_table_census.go:177:6: unreachable func: parseCensusColumns
 internal/storage/postgres/retirement_table_census.go:186:6: unreachable func: mergeCensusColumns
 internal/storage/postgres/retirement_table_census.go:76:6: unreachable func: RetirementCensusUnclassified
-internal/storage/postgres/running_image_source_store.go:121:34: unreachable func: RunningImageSourceStore.StagePage
-internal/storage/postgres/running_image_source_store.go:188:34: unreachable func: RunningImageSourceStore.PublishGeneration
-internal/storage/postgres/running_image_source_store.go:217:6: unreachable func: RunningImageManifestSHA256
-internal/storage/postgres/running_image_source_store.go:92:34: unreachable func: RunningImageSourceStore.StartCollection
+internal/storage/postgres/running_image_source_store.go:132:34: unreachable func: RunningImageSourceStore.StagePage
+internal/storage/postgres/running_image_source_store.go:199:34: unreachable func: RunningImageSourceStore.PublishGeneration
+internal/storage/postgres/running_image_source_store.go:233:6: unreachable func: RunningImageManifestSHA256
+internal/storage/postgres/running_image_source_store.go:98:34: unreachable func: RunningImageSourceStore.StartCollection
 internal/storage/postgres/saml_sso.go:134:24: unreachable func: SAMLSSOStore.ReserveSAMLReplay
 internal/storage/postgres/saml_sso.go:156:6: unreachable func: normalizeSAMLAuthnRequestRecord
 internal/storage/postgres/saml_sso.go:169:6: unreachable func: validateSAMLAuthnRequestRecord

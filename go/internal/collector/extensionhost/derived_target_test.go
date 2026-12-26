@@ -328,3 +328,108 @@ func TestGoReachabilityKeyPrefixMatchesTheScannerContract(t *testing.T) {
 		t.Fatalf("prefix = %q", scannercomponent.InstallationOwnerKeyPrefix)
 	}
 }
+
+// TestCombineDerivedTargetResolvers proves nil stripping, single pass-through,
+// first-match ordering, error short-circuiting, and nil fallthrough.
+func TestCombineDerivedTargetResolvers(t *testing.T) {
+	t.Parallel()
+
+	var nilResolver DerivedTargetResolver
+	if got := CombineDerivedTargetResolvers(); got != nil {
+		t.Fatal("CombineDerivedTargetResolvers() = non-nil, want nil")
+	}
+	if got := CombineDerivedTargetResolvers(nil, nilResolver); got != nil {
+		t.Fatal("CombineDerivedTargetResolvers(nil, nilResolver) = non-nil, want nil")
+	}
+	first := func(context.Context, workflow.WorkItem) (map[string]any, error) {
+		return map[string]any{"owner": "first"}, nil
+	}
+	single := CombineDerivedTargetResolvers(nil, first, nilResolver)
+	if single == nil {
+		t.Fatal("single combined resolver = nil")
+	}
+	got, err := single(context.Background(), goClaim(testGoScope))
+	if err != nil || got["owner"] != "first" {
+		t.Fatalf("single resolver = (%v, %v), want owner=first", got, err)
+	}
+
+	var calls []string
+	pass := func(context.Context, workflow.WorkItem) (map[string]any, error) {
+		calls = append(calls, "pass")
+		return nil, nil
+	}
+	second := func(context.Context, workflow.WorkItem) (map[string]any, error) {
+		calls = append(calls, "second")
+		return map[string]any{"owner": "second"}, nil
+	}
+	unreached := func(context.Context, workflow.WorkItem) (map[string]any, error) {
+		calls = append(calls, "unreached")
+		return map[string]any{"owner": "third"}, nil
+	}
+	combined := CombineDerivedTargetResolvers(pass, second, unreached)
+	got, err = combined(context.Background(), goClaim(testGoScope))
+	if err != nil || got["owner"] != "second" || len(calls) != 2 {
+		t.Fatalf("combined = (%v, %v) calls=%v, want second after 2 calls", got, err, calls)
+	}
+
+	wantErr := errors.New("resolver boom")
+	failing := func(context.Context, workflow.WorkItem) (map[string]any, error) {
+		return nil, wantErr
+	}
+	if _, err := CombineDerivedTargetResolvers(pass, failing, unreached)(context.Background(), goClaim(testGoScope)); !errors.Is(err, wantErr) {
+		t.Fatalf("failing combined error = %v, want %v", err, wantErr)
+	}
+	passSecond := func(context.Context, workflow.WorkItem) (map[string]any, error) {
+		return nil, nil
+	}
+	if got, err := CombineDerivedTargetResolvers(pass, passSecond)(context.Background(), goClaim(testGoScope)); err != nil || got != nil {
+		t.Fatalf("all-nil combined = (%v, %v), want (nil, nil)", got, err)
+	}
+}
+
+// TestDerivedImageScopeSkipsGitHubAppHostMinting proves an image://derived/
+// target delivered under HostDerivedTargetKey does not invoke a configured
+// GitHub App TokenProvider.
+func TestDerivedImageScopeSkipsGitHubAppHostMinting(t *testing.T) {
+	t.Parallel()
+
+	mintCalls := 0
+	provider := func(context.Context, workflow.WorkItem) (string, error) {
+		mintCalls++
+		return "must-not-mint", nil
+	}
+	imageScope := "image://derived/deadbeef"
+	item := goClaim(imageScope)
+	runner := &recordingRunner{result: completeResult(item, testSDKFact(item))}
+	resolver := func(context.Context, workflow.WorkItem) (map[string]any, error) {
+		return map[string]any{"scope_id": imageScope, "manifest_digest": "sha256:abcd"}, nil
+	}
+	source, err := NewSource(Config{
+		Manifest:              testManifest(),
+		CollectorInstanceID:   "scorecard-instance",
+		ScopeKind:             scope.KindRepository,
+		ConfigHandle:          "cfg-scorecard",
+		Runner:                runner,
+		Clock:                 testObservedAt,
+		TokenProvider:         provider,
+		DerivedTargetResolver: resolver,
+	})
+	if err != nil {
+		t.Fatalf("NewSource() error = %v", err)
+	}
+	if _, _, err := source.NextClaimed(context.Background(), item); err != nil {
+		t.Fatalf("NextClaimed() error = %v", err)
+	}
+	if mintCalls != 0 {
+		t.Fatalf("token provider calls = %d, want 0 for image://derived/ scope", mintCalls)
+	}
+	if len(runner.requests) != 1 {
+		t.Fatalf("runner requests = %d, want 1", len(runner.requests))
+	}
+	if _, ok := runner.requests[0].Config[HostDerivedTargetKey].(map[string]any); !ok {
+		t.Fatalf("runner request missing %q", HostDerivedTargetKey)
+	}
+	if _, leaked := runner.requests[0].Config[HostMintedGitHubTokenKey]; leaked {
+		t.Fatalf("runner request unexpectedly received %q", HostMintedGitHubTokenKey)
+	}
+}

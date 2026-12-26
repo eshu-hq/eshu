@@ -33,6 +33,45 @@ const derivedTargetCommitKey = "source_commit_sha"
 // launches; any other error fails it retryable.
 type DerivedTargetResolver func(ctx context.Context, item workflow.WorkItem) (map[string]any, error)
 
+// CombineDerivedTargetResolvers chains optional derived-target resolvers in
+// order and returns the first non-nil target or first error. Nil resolvers are
+// ignored; when none remain it returns nil.
+func CombineDerivedTargetResolvers(resolvers ...DerivedTargetResolver) DerivedTargetResolver {
+	active := make([]DerivedTargetResolver, 0, len(resolvers))
+	for _, resolver := range resolvers {
+		if resolver != nil {
+			active = append(active, resolver)
+		}
+	}
+	if len(active) == 0 {
+		return nil
+	}
+	if len(active) == 1 {
+		return active[0]
+	}
+	return func(ctx context.Context, item workflow.WorkItem) (map[string]any, error) {
+		for _, resolver := range active {
+			target, err := resolver(ctx, item)
+			if err != nil || target != nil {
+				return target, err
+			}
+		}
+		return nil, nil
+	}
+}
+
+// derivedTargetNeedsHostMint reports whether a host-resolved derived target
+// should trigger GitHub App token minting. Derived container image scopes
+// (image://derived/) carry registry_domain_config instead of a GitHub remote
+// and never mint GitHub App installation tokens.
+func derivedTargetNeedsHostMint(config map[string]any, scopeID string) bool {
+	if strings.HasPrefix(strings.TrimSpace(scopeID), "image://derived/") {
+		return false
+	}
+	_, derived := config[HostDerivedTargetKey]
+	return derived
+}
+
 // InstallationKeyResolver returns the installation-map key for a claim whose
 // scope id cannot name its installation, or "" when the claim has no such key.
 type InstallationKeyResolver func(ctx context.Context, item workflow.WorkItem) (string, error)

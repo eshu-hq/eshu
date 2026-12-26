@@ -168,7 +168,7 @@ func (s *Store) PreparePage(
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, scannerAttemptInsertQuery,
-			plan.item.WorkItemID, plan.item.ScopeID, plan.bindingID, plan.item.RunID); err != nil {
+			plan.item.WorkItemID, plan.item.ScopeID, plan.bindingID, plan.item.RunID, plan.item.GenerationID); err != nil {
 			return PreparePageResult{}, fmt.Errorf("scanner target insert pending attempt: %w", err)
 		}
 		eligible = append(eligible, plan.item)

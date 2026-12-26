@@ -725,10 +725,12 @@ import (
 // ALTER TABLE; 590 = 589 + 1).
 // 554a/554b (#13294, split per #7961) add scanner_image_target_attempts.run_id
 // and the split claim-plane (ADR-0001) scanner_image authority/epoch/attempt
-// entrypoints without touching collector_instances or workflow_* (592 = 590 + 2).
+// entrypoints; 555 (#13319) adds split claim-plane producer start/publish v2
+// and worker authorize_scanner_attempt_v2 / record_scanner_scan_result_v1
+// without touching collector_instances or workflow_* (594 = 592 + 2).
 const (
-	goldenBootstrapDefinitionsDigest = "c66d3af0b7c9db8ddec8222feb8dd52f144ff7f9947b9f75f37d10cc224b3b9b"
-	goldenBootstrapDefinitionsCount  = 592
+	goldenBootstrapDefinitionsDigest = "2246a24eba790b583d5ab980a5352fc60b76845ea57a9d98386f0e8abe57cf95"
+	goldenBootstrapDefinitionsCount  = 594
 )
 
 func TestBootstrapDefinitionsMatchesPreRefactorGolden(t *testing.T) {

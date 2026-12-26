@@ -33,6 +33,8 @@ func TestCoreQueriesContainZeroWorkflowOrCollectorInstanceReferences(t *testing.
 		"sync_instance_epoch":   scannerSyncInstanceEpochQuery,
 		"list_pending_attempts": scannerListPendingAttemptsQuery,
 		"record_status":         scannerRecordAttemptStatusQuery,
+		"authorize_attempt_v2":  scannerAuthorizeAttemptV2Query,
+		"record_scan_result_v1": scannerRecordScanResultV1Query,
 	}
 	forbidden := []string{
 		"collector_instances",
@@ -105,5 +107,11 @@ func TestStoreFailClosedValidation(t *testing.T) {
 		context.Background(), "w-1", "completed", 1, "00000000-0000-0000-0000-000000000001",
 	); err == nil {
 		t.Fatal("nil store RecordAttemptStatus succeeded, want error")
+	}
+	if _, err := nilStore.LookupAuthorizedTarget(context.Background(), LookupTargetRequest{}); err == nil {
+		t.Fatal("nil store LookupAuthorizedTarget succeeded, want error")
+	}
+	if _, err := nilStore.RecordScanResult(context.Background(), RecordScanResultRequest{}); err == nil {
+		t.Fatal("nil store RecordScanResult succeeded, want error")
 	}
 }

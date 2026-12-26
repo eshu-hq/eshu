@@ -101,6 +101,18 @@ the variable: no value disables the bound. `awsCarryMaxAge` in
 wiring; the behavior is documented in
 `go/internal/collector/extensionhost/awscarry/README.md`.
 
+For the `scanner_worker` kind only, `scannerImageHostSeams` wires ADR-0001
+split claim-plane derived image target lookup and scan-result receipt recording
+(#13319): `extensionhost/scannerimage.DerivedImageTargetResolver` (composed
+with `GoReachabilityTargetResolver` via `CombineDerivedTargetResolvers`) calls
+`storage/postgres/scannerimage.Store.LookupAuthorizedTarget`
+(`eshu_security.authorize_scanner_attempt_v2`) before launching an
+`image://derived/` claim, and `extensionhost/scannerimage.OutcomeRecorder`
+calls `Store.RecordScanResult` (`eshu_security.record_scanner_scan_result_v1`)
+after `ClaimedService` durably commits the generation. Non-`image://derived/`
+scopes (such as `go-reachability://`) bypass both seams with zero database
+queries; `TestScannerImageHostSeamsWiredOnlyForScannerWorker` pins the wiring.
+
 ## Gotchas / invariants
 
 - `ESHU_COMPONENT_HOME` is required and must point at the same registry the

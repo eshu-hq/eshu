@@ -4,6 +4,7 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -11,10 +12,12 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost"
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/awscarry"
+	scannerimagehost "github.com/eshu-hq/eshu/go/internal/collector/extensionhost/scannerimage"
 	"github.com/eshu-hq/eshu/go/internal/collector/extensionhost/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/facts/carry"
+	pgscanner "github.com/eshu-hq/eshu/go/internal/storage/postgres/scannerimage"
 	vulnerabilitystore "github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	"github.com/eshu-hq/eshu/go/internal/workflow"
@@ -115,4 +118,30 @@ func awsCarryForward(
 		Store: store, ComponentID: componentID, Instruments: instruments, Logger: logger, Tracer: tracer,
 		MaxAge: maxAge, Now: time.Now,
 	})
+}
+
+// scannerImageHostSeams wires the ADR-0001 split claim-plane derived image
+// target resolver and scan-result receipt recorder for scanner_worker hosts
+// (#13319). Every other collector kind gets nil seams. Non-image://derived/
+// scanner_worker scopes (such as go-reachability://) pass through untouched.
+func scannerImageHostSeams(
+	kind scope.CollectorKind,
+	database db.ExecQueryer,
+	extensionConfig map[string]any,
+	logger *slog.Logger,
+) (extensionhost.DerivedTargetResolver, extensionhost.ClaimOutcomeRecorder, error) {
+	if kind != scope.CollectorScannerWorker {
+		return nil, nil, nil
+	}
+	registryDomainsJSON, err := scannerimagehost.ExtractRegistryDomainsJSON(extensionConfig)
+	if err != nil {
+		return nil, nil, fmt.Errorf("scanner image host seams: %w", err)
+	}
+	store := pgscanner.NewStore(database, nil)
+	resolver := scannerimagehost.DerivedImageTargetResolver(store, registryDomainsJSON)
+	recorder, err := scannerimagehost.NewOutcomeRecorder(store, registryDomainsJSON, logger)
+	if err != nil {
+		return nil, nil, fmt.Errorf("scanner image host seams: %w", err)
+	}
+	return resolver, recorder, nil
 }
