@@ -6,6 +6,8 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,6 +23,26 @@ func openPreC2IsolatedLiveDB(t *testing.T, prefix, skipMessage string) (*sql.DB,
 	t.Helper()
 	db, ctx := openIsolatedLiveDB(t, prefix, skipMessage)
 	postgresproof.DisarmFindingWriteStopForTest(t, db)
+	return db, ctx
+}
+
+// openPreC2IsolatedSchemaLiveDB is the ESHU_POSTGRES_DSN-only sibling of
+// openPreC2IsolatedLiveDB for scheduled storage-leg proofs (#12364): it opens
+// an isolated schema in the fresh per-group database without requiring
+// ESHU_POSTGRES_DISPOSABLE, applies the production bootstrap, and disarms the
+// finding write stop for the test (re-arming at cleanup before schema drop).
+func openPreC2IsolatedSchemaLiveDB(t *testing.T, prefix, skipMessage string) (*sql.DB, context.Context) {
+	t.Helper()
+	dsn := strings.TrimSpace(os.Getenv(workflowControlIntegrationDSNEnv))
+	if dsn == "" {
+		t.Skip(skipMessage)
+	}
+	db := postgresproof.OpenIsolatedSchema(t, dsn, prefix, func(ctx context.Context, database *sql.DB) error {
+		return ApplyBootstrap(ctx, SQLDB{DB: database})
+	})
+	postgresproof.DisarmFindingWriteStopForTest(t, db)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	t.Cleanup(cancel)
 	return db, ctx
 }
 

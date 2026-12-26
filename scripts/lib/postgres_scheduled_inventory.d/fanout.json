@@ -31,6 +31,13 @@
       "TestDriftRepoReopenPendingGenerationGuardLive"
     ]
   },
+  "go/internal/storage/postgres/impact_supports_reader_pr_live_test.go": {
+    "group": "fanout",
+    "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",
+    "tests": [
+      "TestSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsPRLive"
+    ]
+  },
   "go/internal/storage/postgres/ingestion_reopen_correlation_cost_proof_test.go": {
     "group": "fanout",
     "package": "github.com/eshu-hq/eshu/go/internal/storage/postgres",

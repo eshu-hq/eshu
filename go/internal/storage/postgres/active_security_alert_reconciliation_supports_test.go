@@ -343,8 +343,10 @@ func TestSecurityAlertReconciliationSupportsScopeIsExactRepositoryID(t *testing.
 }
 
 // scopedReconciliationWant narrows the frozen unscoped oracle to the scoped
-// supports contract: fact-stream rows pass through; an impact row passes only
-// for the filter's repositories AND the Go key predicate.
+// contract (#12346, #12981): when repositories are named alongside package,
+// CVE, or advisory keys, both the fact stream and the supports drain bind only
+// RepositoryIDs; fact-stream rows pass for the filter's repositories, and
+// impact rows additionally pass the Go key predicate.
 func scopedReconciliationWant(
 	t *testing.T,
 	filter securityalert.SecurityAlertReconciliationFactFilter,
@@ -356,15 +358,14 @@ func scopedReconciliationWant(
 	}
 	var out []b2cRow
 	for _, row := range want {
-		if row.Kind != facts.ReducerSupplyChainImpactFindingFactKind {
-			out = append(out, row)
-			continue
-		}
 		var payload map[string]any
 		if err := json.Unmarshal([]byte(row.Payload), &payload); err != nil {
-			t.Fatalf("decode oracle impact payload: %v", err)
+			t.Fatalf("decode oracle payload: %v", err)
 		}
-		if slices.Contains(filter.RepositoryIDs, payloadString(payload, "repository_id")) &&
+		if !slices.Contains(filter.RepositoryIDs, payloadString(payload, "repository_id")) {
+			continue
+		}
+		if row.Kind != facts.ReducerSupplyChainImpactFindingFactKind ||
 			securityalert.SecurityAlertSupportsKeyMatches(filter, payload) {
 			out = append(out, row)
 		}

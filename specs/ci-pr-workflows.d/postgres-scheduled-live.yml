@@ -151,6 +151,7 @@ workflows:
   - go/internal/storage/postgres/facts/ssmhost/last_capture_live_test.go
   - go/internal/storage/postgres/facts/ssmhost/loader_live_test.go
   - go/internal/storage/postgres/facts_active_sbom_attestation_attachment.go
+  - go/internal/storage/postgres/facts_active_security_alert_reconciliation.go
   - go/internal/storage/postgres/failure_text_bound_live_test.go
   - go/internal/storage/postgres/freshness/aws/*.go
   - go/internal/storage/postgres/freshness/links/*.go
@@ -207,6 +208,7 @@ workflows:
   - go/internal/storage/postgres/identity_local_rotate_concurrency_live_test.go
   - go/internal/storage/postgres/identity_saml_single_connection_live_test.go
   - go/internal/storage/postgres/identity_setup_seal_live_test.go
+  - go/internal/storage/postgres/impact_supports_reader_pr_live_test.go
   - go/internal/storage/postgres/infra/inventory/derive_bench_live_test.go
   - go/internal/storage/postgres/infra/inventory/derive_live_test.go
   - go/internal/storage/postgres/infra/inventory/fence_invariant_live_test.go
@@ -389,6 +391,7 @@ workflows:
   - go/internal/storage/postgres/supply_chain_impact_file_repo_id_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_owner_scope_fill_live_test.go
   - go/internal/storage/postgres/supply_chain_impact_repo_scope_probe_live_test.go
+  - go/internal/storage/postgres/supply_chain_impact_supports_page.go
   - go/internal/storage/postgres/supply_chain_impact_winners_full_sweep_advisory_defer_live_test.go
   - go/internal/storage/postgres/supply_chain_runtime_filter_index_restart_live_test.go
   - go/internal/storage/postgres/terraform/catalog/*.go
