@@ -24,13 +24,10 @@ theme:
       toggle:
         icon: material/weather-sunny
         name: Switch to light mode
-
-# Linked reference leaves stay built without cluttering primary nav.
-# scripts/verify-docs-catalog.sh reads this block.
+# Linked reference leaves stay built without cluttering primary nav (verify-docs-catalog.sh).
 not_in_nav: |
   /reference/local-testing.md
   /reference/local-testing/golden-corpus-gate.md
-  /reference/env-registry/*.md
   /reference/environment-*.md
   /languages/*.md
 
@@ -99,13 +96,19 @@ nav:
       - Assistant Guidance: reference/assistant-guidance.md
     - Configuration & Storage:
       - Environment Variables: reference/environment-variables.md
-      - Environment Registry: reference/env-registry.md
       - Environment Alias Contract: reference/environment-alias-contract.md
       - Graph Backend Operations: reference/graph-backend-operations.md
       - Postgres Operations: reference/postgres-operations.md
       - Postgres Diagnostics: reference/postgres-diagnostics.md
       - Local Data Root Spec: reference/local-data-root-spec.md
       - Health & Readiness: reference/health-readiness.md
+    - Environment Variable Registry (generated):
+      - Overview: reference/env-registry.md
+      - API, auth, and MCP: reference/env-registry/api-and-auth.md
+      - Runtime and storage: reference/env-registry/runtime-and-storage.md
+      - Reducer and projection: reference/env-registry/reducer-and-projection.md
+      - Ingester and collector framework: reference/env-registry/collectors-platform.md
+      - Observability, delivery, and security collectors: reference/env-registry/collectors-signals.md
     - Contracts & Security:
       - Contracts: reference/contracts.md
       - Capability Catalog: reference/capability-catalog.md

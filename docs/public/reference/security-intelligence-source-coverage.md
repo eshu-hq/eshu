@@ -29,7 +29,7 @@ Each source emits `vulnerability.*` facts (`source_confidence=reported`) with so
 
 ### Publish-to-Finding Latency Budgets
 
-Measures upstream publish instant (`record.Published` / `published` / `PublishedAt` / `DatePublished`) to set-once durable reducer first-seen stamp (`publish_source`; canonical CVE re-keying `GHSA-* -> CVE-*` inherits earliest alias stamp). Excludes pre-`2026-12-01T00:00:00Z` backfill, `not_affected_known_fixed` (`known-fixed`), and missing/inverted timestamps. Sufficient cohort floor: `n >= 100`, `>= 10` distinct CVEs, `>= 2` publish days (thinner reads return `insufficient_cohort`; unknown sources fail closed to `observe_only`; p99/max stay report-only):
+Measures upstream publish instant (`record.Published` / `published` / `PublishedAt` / `DatePublished`) to set-once durable reducer first-seen stamp (`publish_source`; canonical CVE re-keying `GHSA-* -> CVE-*` inherits earliest alias stamp). Excludes pre-`2026-12-01T00:00:00Z` backfill, missing/inverted timestamps, and `not_affected_known_fixed` findings as the counted `known-fixed` exclusion (`impact_status <> 'not_affected_known_fixed'` in benchmark reads via `ClassifyPublishCohortSampleWithImpactStatus`; retroactive edits with `modified_at - published_at > 24h` are excluded via `ClassifyPublishCohortSampleWithModified`). Sufficient cohort floor: `n >= 100`, `>= 10` distinct CVEs, `>= 2` publish days (thinner reads return `insufficient_cohort`; unknown sources fail closed to `observe_only`; p99/max stay report-only):
 
 | Source | Tier | Budget (`go/internal/reducer/supplychain/core/publish_latency_budget.go`) |
 | --- | --- | --- |

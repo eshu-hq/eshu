@@ -101,14 +101,14 @@ flowchart TD
   and asserts that backpressure engages, work retries without spurious dead
   letters, and the queue drains once pressure releases.
 - **Fault injection (concurrency)**: Proves lease-expiry reclaim, retry with
-  backoff, and idempotent replay converge together. Across 134 cells (133
-  sharded across 15 CI jobs with the fault-free baseline repeated per shard,
-  executing 148 cell runs), each live-reducer run injects a fault — mid-claim
-  worker kill, forced lease expiry, transient graph-write failure, backend
-  restart mid-drain, redelivery of a completed unit, plus per-family variants —
-  and must converge to the identical fault-free canonical graph with zero
-  durable dead letters (except the delta-retract cell, which asserts an exact
-  changed edge set).
+  backoff, and idempotent replay converge together. Across 134 cells; the other 133
+  are sharded across 15 CI jobs (the fault-free baseline repeated per shard, so
+  CI executes 148 cell runs for the 134-cell matrix), each live-reducer run
+  injects a fault — mid-claim worker kill, forced lease expiry, transient
+  graph-write failure, backend restart mid-drain, redelivery of a completed
+  unit, plus per-family variants — and must converge to the identical
+  fault-free canonical graph with zero durable dead letters (except the
+  delta-retract cell, which asserts an exact changed edge set).
 
 ## Odù and cassettes
 
