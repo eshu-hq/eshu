@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 // Live backend-parity proof for #7711: the provenance count reads deliver
 // tied groups in a deterministic, backend-identical order.
@@ -22,9 +22,9 @@
 //	docker run -d --name eshu-live-neo4j -p 127.0.0.1:27950:7687 -e NEO4J_AUTH=none \
 //	  neo4j:2026-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f
 //	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:27940 go test ./internal/storage/cypher/edge/writer \
-//	  -tags live_nornicdb_answer_truth -run TestLiveProvenanceCountsTiebreakIsDeterministic -count=1 -v
+//	  -tags live_neo4j_answer_truth -run TestLiveProvenanceCountsTiebreakIsDeterministic -count=1 -v
 //	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:27950 ESHU_LIVE_GRAPH_BACKEND=neo4j \
-//	  go test ./internal/storage/cypher/edge/writer -tags live_nornicdb_answer_truth \
+//	  go test ./internal/storage/cypher/edge/writer -tags live_neo4j_answer_truth \
 //	  -run TestLiveProvenanceCountsTiebreakIsDeterministic -count=1 -v
 //
 // ESHU_LIVE_GRAPH_BACKEND is nornicdb (default) or neo4j. ESHU_LIVE_GRAPH_DATABASE
@@ -198,17 +198,14 @@ func openLiveTiebreakGraph(ctx context.Context, t *testing.T) *liveTiebreakGraph
 	}
 	backend := strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_BACKEND"))
 	if backend == "" {
-		backend = string(graph.SchemaBackendNornicDB)
+		backend = string(graph.SchemaBackendNeo4j)
 	}
-	if backend != string(graph.SchemaBackendNornicDB) && backend != string(graph.SchemaBackendNeo4j) {
-		t.Fatalf("ESHU_LIVE_GRAPH_BACKEND = %q, want nornicdb or neo4j", backend)
+	if backend != string(graph.SchemaBackendNeo4j) {
+		t.Fatalf("ESHU_LIVE_GRAPH_BACKEND = %q, want neo4j", backend)
 	}
 	database := strings.TrimSpace(os.Getenv("ESHU_LIVE_GRAPH_DATABASE"))
 	if database == "" {
-		database = "nornic"
-		if backend == string(graph.SchemaBackendNeo4j) {
-			database = "neo4j"
-		}
+		database = "neo4j"
 	}
 	driver, err := neo4jdriver.NewDriverWithContext(uri, neo4jdriver.NoAuth())
 	if err != nil {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 package finding
 
@@ -33,7 +33,7 @@ func openFindingBoltRunner(t *testing.T) *findingBoltRunner {
 		dsn = strings.TrimSpace(os.Getenv("ESHU_NEO4J_URI"))
 	}
 	if dsn == "" {
-		t.Fatalf("ESHU_CYPHER_BOLT_DSN/ESHU_NEO4J_URI must be set when running -tags live_nornicdb_answer_truth")
+		t.Fatalf("ESHU_CYPHER_BOLT_DSN/ESHU_NEO4J_URI must be set when running -tags live_neo4j_answer_truth")
 	}
 	database := strings.TrimSpace(os.Getenv("ESHU_CYPHER_BOLT_DATABASE"))
 	if database == "" {

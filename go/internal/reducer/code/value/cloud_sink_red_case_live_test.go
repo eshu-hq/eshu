@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 // Stale RED case for the B-7 sl-value-flow-cloud-sink row (#6785),
 // split out of cloud_sink_loader_live_test.go so the passing loader tests

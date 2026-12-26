@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build live_nornicdb_answer_truth
+//go:build live_neo4j_answer_truth
 
 // Measurement for #7245 PR-1 on the pinned Neo4j, run only when
 // ESHU_INFRA_SEARCH_KEY_SCALE=1 (see search_key_live_test.go for the

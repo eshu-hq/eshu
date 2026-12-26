@@ -1,23 +1,22 @@
 # replay/offlinetier
 
 The R-5 offline replay gate tier (epic #4102, issue #4107): an env-gated
-`go test` that replays a committed cassette through the **real** canonical
-projection writer into a **real** single-container NornicDB — with no Docker
+`go test` that replays committed cassettes through the **real** canonical
+projection writer into a **real** single-container Neo4j — with no Docker
 Compose — then reads the graph back over Bolt and asserts node and edge truth.
-The live tier constructs the shared NornicDB phase-group executor and production
-writer defaults directly; it does not maintain a test-only mirror of NornicDB
-transaction or batching behavior.
+The live tier wires `storage/cypher.CanonicalNodeWriter` directly over a Neo4j
+Bolt driver executor.
 
 ## Why this exists
 
-Backend-specific projection bugs only surface against a real graph engine:
+Backend-specific projection and retraction bugs only surface against a real
+graph engine:
 
-- **#4019** — the phase-group executor's within-phase read-your-writes gap on
-  NornicDB, which silently dropped nested directories (and everything beneath
-  them) when the directory node MERGE and the parent-edge MATCH shared one
-  transaction.
+- **#4019** — nested directory `CONTAINS` edge drops when parent/child ordering
+  or transaction grouping regresses.
 - commit-time MERGE uniqueness races.
-- NornicDB `MATCH` quirks once the schema's `uid` lookup indexes exist.
+- delta retraction and tombstone semantics once schema `uid` lookup indexes
+  exist.
 
 A fake or in-memory graph cannot reproduce any of these, so this tier never
 substitutes one. When no real backend is configured it **skips cleanly** (it
@@ -28,28 +27,25 @@ does not silently pass); when a backend is present it **fails on any mismatch**.
 The committed cassette `testdata/cassettes/replayoffline/nested-directory-tree.json`
 models the #4019 case: a repository with directories at depth 0, 1, and 2. The
 tier maps those facts to a `projector.CanonicalMaterialization` and drives the
-production `storage/cypher.CanonicalNodeWriter` over the **NornicDB phase-group
-write path** (each canonical phase is its own transaction — the same shared
-adapter the ingester and standalone projector wire in production). It then
-asserts:
+production `storage/cypher.CanonicalNodeWriter` directly against Neo4j over
+Bolt. It then asserts:
 
 - the `Repository` node and all three `Directory` nodes exist, and
 - the full `CONTAINS` chain exists: `Repository -> depth0`, `depth0 -> depth1`,
   `depth1 -> depth2`.
 
-The depth-2 edge is the regression guard: if the projector reverted to a single
-atomic group across phases, NornicDB would drop the nested-directory edges and
-the tier would fail.
+The depth-2 edge is the regression guard against nested-directory edge drops.
 
 ## Running
 
 The default `go test` pass runs only the offline half
-(`TestCassetteMaterializationMapsNestedTree`) and skips the live tier.
+(`TestCassetteMaterializationMapsNestedTree` and `delta_tier_test.go`) and skips
+the live tier.
 
 To run the real-backend tier, use the companion script. It pins the published
-multi-architecture NornicDB v1.3.3 image by digest, starts one lean container
-with plain `docker run` (not Compose), exports the Bolt environment, runs the
-focused test, prints wall-clock time, and always tears the container down:
+Neo4j Community CI image by digest, starts one lean container with plain
+`docker run` (not Compose), exports the Bolt environment, runs the focused test
+suite, prints wall-clock time, and always tears the container down:
 
 ```bash
 scripts/verify-replay-tier.sh
@@ -61,12 +57,11 @@ backend-specific regression class is gated on the real backend in CI — not onl
 when a developer remembers to run it locally. (The default `go test ./...` run
 leaves `ESHU_REPLAY_TIER_LIVE` unset, so the live tier skips there.)
 
-To run it by hand against an already-running backend:
+To run it by hand against an already-running Neo4j backend:
 
 ```bash
 ESHU_REPLAY_TIER_LIVE=1 \
-ESHU_GRAPH_BACKEND=nornicdb \
-ESHU_NEO4J_DATABASE=nornic \
+ESHU_NEO4J_DATABASE=neo4j \
 NEO4J_URI=bolt://localhost:7687 \
 NEO4J_USERNAME=neo4j NEO4J_PASSWORD=change-me \
 go test ./internal/replay/offlinetier/ -run TestOfflineReplayTierGraphTruth -count=1 -v
@@ -94,7 +89,7 @@ entities absent from gen2 — it never resurrects a tombstoned node by writing i
   that drive retraction — gamma filtered out of the surviving rows, the
   tombstoned-path list, `FirstGeneration=false`, and the superseded repo name.
 - **Live (`ESHU_REPLAY_TIER_LIVE=1`):** `delta_tier_live_test.go` writes gen1
-  then gen2 against real NornicDB and asserts gamma is **gone** (count=0),
+  then gen2 against real Neo4j and asserts gamma is **gone** (count=0),
   survivors present, the repo name superseded, and idempotency (gen2 twice).
   Its negative control forces `FirstGeneration=true` and asserts gamma **stays**
   — the #3859 held-pending-retract bug class — then proves the correct gen2
@@ -109,7 +104,7 @@ absent from gen2. `materialization.go` routes these through the production
 `projector.ExtractEntityRows` mapping, so the offline tier drives real entity
 nodes of each label. `delta_tier_entity_retract_live_test.go` derives the label
 set from the cassette itself and asserts each label is created (count=1) after
-gen1 and retracted (count=0) after gen2 against real NornicDB.
+gen1 and retracted (count=0) after gen2 against real Neo4j.
 `TestEntityRetractManifestBinding` binds that cassette-derived set to the
 replay-coverage manifest's `retractable_node` delta_tombstone rows, so a
 cassette/manifest drift fails without a backend.
@@ -170,8 +165,7 @@ name instead of flagging it.
 - `offline_tier_test.go` — the offline mapping test plus the env-gated live tier.
 - `delta_tier_test.go` / `delta_tier_live_test.go` — the R-17 offline structural
   checks and the env-gated real-backend retraction/supersession/idempotency tests.
-- `executor_test.go` — the driver-backed executor adapters (singleton + the
-  phase-group write path that mirrors production NornicDB).
+- `executor_test.go` — the Neo4j Bolt driver-backed executor adapter.
 
 ## Ifá isolated PostgreSQL fixtures
 
@@ -179,5 +173,5 @@ The tagged repository-dependency process-death and quarantine proofs use the
 full `postgres.ApplyBootstrap` schema inside their disposable PostgreSQL
 schema. The shared-intent DDL alone does not create the ingestion scopes and
 generations that the replay-coordinate seed and acceptance fences require.
-Each proof drops its schema on exit and uses a dedicated disposable NornicDB
+Each proof drops its schema on exit and uses a dedicated disposable Neo4j
 backend; the database-identity mismatch test needs a second clean endpoint.

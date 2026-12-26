@@ -17,11 +17,10 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/replay/offlinetier"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	storagenornicdb "github.com/eshu-hq/eshu/go/internal/storage/nornicdb"
 )
 
 // liveTierEnv gates the real-backend offline replay tier. The companion
-// scripts/verify-replay-tier.sh sets it to 1 after the NornicDB container is
+// scripts/verify-replay-tier.sh sets it to 1 after the Neo4j container is
 // healthy and the Bolt environment is exported.
 const liveTierEnv = "ESHU_REPLAY_TIER_LIVE"
 
@@ -75,19 +74,19 @@ func TestCassetteMaterializationMapsNestedTree(t *testing.T) {
 }
 
 // TestOfflineReplayTierGraphTruth is the real-backend half: cassette ->
-// in-process canonical projector -> REAL NornicDB -> read back -> assert graph
+// in-process canonical projector -> REAL Neo4j -> read back -> assert graph
 // truth. It SKIPs cleanly unless ESHU_REPLAY_TIER_LIVE=1 and the Bolt
 // environment is configured, so the default `go test` run never needs Docker.
 // With a backend it fails on any mismatch and NEVER substitutes a fake graph.
 func TestOfflineReplayTierGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the offline replay tier against a real NornicDB; run scripts/verify-replay-tier.sh", liveTierEnv)
+		t.Skipf("set %s=1 (and NEO4J_URI/ESHU_NEO4J_DATABASE) to run the offline replay tier against a real Neo4j; run scripts/verify-replay-tier.sh", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
-	// REAL driver over the configured Bolt backend. No fake, no in-memory graph.
+	// REAL driver over the configured Neo4j Bolt backend. No fake, no in-memory graph.
 	driver, cfg, err := runtimecfg.OpenNeo4jDriver(ctx, os.Getenv)
 	if err != nil {
 		t.Fatalf("open Bolt driver: %v", err)
@@ -100,12 +99,8 @@ func TestOfflineReplayTierGraphTruth(t *testing.T) {
 
 	exec := newLiveExecutor(driver, cfg.DatabaseName)
 
-	// Apply the REAL schema for the configured backend.
-	backend, err := runtimecfg.LoadGraphBackend(os.Getenv)
-	if err != nil {
-		t.Fatalf("load graph backend: %v", err)
-	}
-	if err := graph.EnsureSchemaWithBackendStrict(ctx, exec, nil, schemaBackend(backend)); err != nil {
+	// Apply the REAL Neo4j schema.
+	if err := graph.EnsureSchemaWithBackendStrict(ctx, exec, nil, graph.SchemaBackendNeo4j); err != nil {
 		t.Fatalf("ensure schema: %v", err)
 	}
 
@@ -119,13 +114,10 @@ func TestOfflineReplayTierGraphTruth(t *testing.T) {
 		cleanupScope(cleanupCtx, t, exec, mat.RepoID)
 	})
 
-	// Drive the REAL production canonical projection writer over the cassette,
-	// through the NornicDB phase-group write path (per-phase transactions) so the
-	// directory CONTAINS edges resolve exactly as they do in production.
-	writer := storagenornicdb.ConfigureCanonicalWriter(
-		cypher.NewCanonicalNodeWriter(livePhaseGroupExecutor(exec), 500, nil),
-		storagenornicdb.DefaultWriterConfig(),
-	)
+	// Drive the REAL production canonical projection writer over the cassette.
+	writer := cypher.NewCanonicalNodeWriter(exec, 500, nil).
+		WithEntityContainmentInEntityUpsert().
+		WithBatchedEntityContainmentInEntityUpsert()
 	if err := writer.Write(ctx, mat); err != nil {
 		t.Fatalf("canonical node writer Write: %v", err)
 	}
@@ -233,12 +225,4 @@ func cleanupScope(ctx context.Context, t *testing.T, exec liveExecutor, repoID s
 	}); err != nil {
 		t.Fatalf("cleanup repository: %v", err)
 	}
-}
-
-// schemaBackend maps the runtime graph backend to the schema DDL dialect.
-func schemaBackend(backend runtimecfg.GraphBackend) graph.SchemaBackend {
-	if backend == runtimecfg.GraphBackendNeo4j {
-		return graph.SchemaBackendNeo4j
-	}
-	return graph.SchemaBackendNornicDB
 }

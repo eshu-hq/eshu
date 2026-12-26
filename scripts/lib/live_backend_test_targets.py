@@ -23,7 +23,7 @@ except ValueError as error:
 # The runner invokes go test with ESHU_LIVE_RUNNER tags defaulting to this
 # build tag: a CI-class row carrying any other tag would match zero tests
 # and exit 0 (silent green promotion), so it fails here instead.
-EXPECTED_CI_TAG = "live_nornicdb_answer_truth"
+EXPECTED_CI_TAG = "live_neo4j_answer_truth"
 
 rows = re.findall(
     r"^  - file: (\S+)\n    tag: (\S+)\n    class: (\S+)\n    reason: ([^\n]*)(?:\n    backends: (\S+))?",

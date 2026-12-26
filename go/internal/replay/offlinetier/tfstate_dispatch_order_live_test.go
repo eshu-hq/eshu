@@ -4,30 +4,13 @@
 package offlinetier_test
 
 // tfstate_dispatch_order_live_test.go is the real-dispatch counterpart to
-// #5680: two independent defects in PhaseGroupExecutor's
-// executeGroupedChunksWithDrain (go/internal/storage/nornicdb/phase_group_executor_retract.go)
-// that only manifest when a terraform_state canonical write is dispatched
-// through the REAL PhaseGroupExecutor with a REAL GroupExecutor, exactly as
-// cmd/reducer wires it in production.
-//
-// go/internal/storage/cypher/tfstate_canonical_writer_retract_live_test.go's
-// TestTerraformStateResourceMigrationLive is NOT a substitute for this: it
-// drives buildTerraformStateStatements one statement at a time through
-// runner.runCypherSingle, bypassing PhaseGroupExecutor entirely. Every
-// statement there runs autocommit regardless of Operation or Drain, so that
-// test would pass identically whether or not the dispatcher bug in this file
-// exists -- a false-green for exactly the bug #5680 fixes. These tests
-// instead drive the same production Cypher through
-// *cypher.CanonicalNodeWriter.Write (the real production entry point), which
-// dispatches through storagenornicdb.PhaseGroupExecutor wired with a real
-// Bolt-backed GroupExecutor via openDeltaLiveBackend / livePhaseGroupExecutor
-// (executor_test.go) -- the only way to actually exercise
-// executeGroupedChunksWithDrain's ge.ExecuteGroup vs autocommit dispatch
-// split.
+// #5680: verifying terraform_state canonical writes and retractions dispatched
+// through *cypher.CanonicalNodeWriter.Write over a real Bolt GroupExecutor via
+// openDeltaLiveBackend (executor_test.go).
 //
 // SKIPs cleanly unless ESHU_REPLAY_TIER_LIVE=1 and Bolt env is configured
-// (ESHU_GRAPH_BACKEND, NEO4J_URI, ESHU_NEO4J_DATABASE), matching every other
-// live test in this package.
+// (NEO4J_URI, ESHU_NEO4J_DATABASE), matching every other live test in this
+// package.
 
 import (
 	"context"
@@ -39,16 +22,11 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
-// TestTfstateResourceRetractDispatchLive proves #5680 defect 1: a non-Drain
-// OperationCanonicalRetract statement (the terraform_state resource-sweep
-// DETACH DELETE, canonical/terraform/retract.go) was bundled into
-// executeGroupedChunksWithDrain's single ge.ExecuteGroup call for "remaining"
-// statements. Every retract DELETE is ExecuteGroup-unsafe on the pinned
-// NornicDB v1.1.11 -- it silently under-applies inside a managed transaction,
-// even alone in a one-statement group
-// (docs/internal/nornicdb/query-pitfalls.md, "retract DELETEs run
-// through Execute, never ExecuteGroup") -- so a stale terraform_state
-// resource never actually got retracted.
+// TestTfstateResourceRetractDispatchLive proves #5680 defect 1: a
+// terraform_state resource-sweep DETACH DELETE (canonical/terraform/retract.go)
+// dispatched through CanonicalNodeWriter.Write over ExecuteGroup removes stale
+// resources absent from the reconciliation generation while preserving
+// survivors.
 //
 // Seeds a "destroyed" TerraformStateResource (absent from this generation's
 // batch) and a "survivor" (present in the batch, so the upsert refreshes its
@@ -57,7 +35,7 @@ import (
 // MUST delete it.
 func TestTfstateResourceRetractDispatchLive(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the tfstate dispatch-order tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and NEO4J_URI/ESHU_NEO4J_DATABASE) to run the tfstate dispatch-order tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -163,7 +141,7 @@ SET r.address = $address,
 	}
 	if destroyedCount != 0 {
 		t.Fatalf(
-			"STALE RESOURCE SURVIVED (#5680 defect 1): destroyed TerraformStateResource uid=%s still exists after a reconciliation generation that did not include it -- the retract-sweep statement was dispatched through ge.ExecuteGroup and silently under-applied on NornicDB v1.1.11",
+			"STALE RESOURCE SURVIVED (#5680 defect 1): destroyed TerraformStateResource uid=%s still exists after a reconciliation generation that did not include it",
 			destroyedUID,
 		)
 	}
@@ -224,7 +202,7 @@ SET r.address = $address,
 // generation-mismatch logic is under test here, not the MERGE.
 func TestTfstateMatchesStateEdgeRetractDispatchLive(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the tfstate dispatch-order tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and NEO4J_URI/ESHU_NEO4J_DATABASE) to run the tfstate dispatch-order tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)

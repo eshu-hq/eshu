@@ -5,7 +5,7 @@ package offlinetier_test
 
 // delta_tier_live_test.go contains the real-backend (ESHU_REPLAY_TIER_LIVE=1)
 // tests for R-17 delta/multi-generation/tombstone correctness. These tests drive
-// the production canonical writer against a real NornicDB, proving retraction,
+// the production canonical writer against a real Neo4j backend, proving retraction,
 // supersession, and idempotency on the actual graph backend. They skip cleanly
 // when the environment gate is unset so the default `go test` pass needs no Docker.
 
@@ -19,7 +19,6 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/replay/offlinetier"
 	runtimecfg "github.com/eshu-hq/eshu/go/internal/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher"
-	storagenornicdb "github.com/eshu-hq/eshu/go/internal/storage/nornicdb"
 )
 
 // TestDeltaTombstoneGraphTruth is the real-backend half of R-17. It:
@@ -36,7 +35,7 @@ import (
 // SKIPs cleanly unless ESHU_REPLAY_TIER_LIVE=1 and Bolt env is configured.
 func TestDeltaTombstoneGraphTruth(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 (and ESHU_GRAPH_BACKEND/NEO4J_URI/ESHU_NEO4J_DATABASE) to run the delta/tombstone tier against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 (and NEO4J_URI/ESHU_NEO4J_DATABASE) to run the delta/tombstone tier against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
@@ -139,7 +138,7 @@ func TestDeltaTombstoneGraphTruth(t *testing.T) {
 // correct gen2 (FirstGeneration=false) DOES remove gamma.
 func TestDeltaTombstoneNegativeControlBrokenRetraction(t *testing.T) {
 	if !liveTierEnabled() {
-		t.Skipf("set %s=1 to run the broken-retraction negative control against a real NornicDB", liveTierEnv)
+		t.Skipf("set %s=1 to run the broken-retraction negative control against a real Neo4j", liveTierEnv)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
@@ -231,8 +230,8 @@ func TestDeltaTombstoneNegativeControlBrokenRetraction(t *testing.T) {
 
 // --- live-backend helpers for delta tier ---
 
-// openDeltaLiveBackend opens the real NornicDB driver, applies the schema, and
-// returns the liveExecutor and CanonicalNodeWriter wired to the phase-group path.
+// openDeltaLiveBackend opens the real Neo4j driver, applies the Neo4j schema,
+// and returns the liveExecutor and CanonicalNodeWriter.
 func openDeltaLiveBackend(ctx context.Context, t *testing.T) (liveExecutor, *cypher.CanonicalNodeWriter) {
 	t.Helper()
 
@@ -248,18 +247,13 @@ func openDeltaLiveBackend(ctx context.Context, t *testing.T) (liveExecutor, *cyp
 
 	exec := newLiveExecutor(driver, cfg.DatabaseName)
 
-	backend, err := runtimecfg.LoadGraphBackend(os.Getenv)
-	if err != nil {
-		t.Fatalf("load graph backend: %v", err)
-	}
-	if err := graph.EnsureSchemaWithBackendStrict(ctx, exec, nil, schemaBackend(backend)); err != nil {
+	if err := graph.EnsureSchemaWithBackendStrict(ctx, exec, nil, graph.SchemaBackendNeo4j); err != nil {
 		t.Fatalf("ensure schema: %v", err)
 	}
 
-	writer := storagenornicdb.ConfigureCanonicalWriter(
-		cypher.NewCanonicalNodeWriter(livePhaseGroupExecutor(exec), 500, nil),
-		storagenornicdb.DefaultWriterConfig(),
-	)
+	writer := cypher.NewCanonicalNodeWriter(exec, 500, nil).
+		WithEntityContainmentInEntityUpsert().
+		WithBatchedEntityContainmentInEntityUpsert()
 	return exec, writer
 }
 
