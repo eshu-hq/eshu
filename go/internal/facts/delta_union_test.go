@@ -275,3 +275,144 @@ func TestOverlayDeltaBaseNonDeltaScopeKeepsAll(t *testing.T) {
 		t.Fatalf("union len = %d, want 2", len(got))
 	}
 }
+
+func TestParseDeltaScopeReadsDeltaIncrementalFlag(t *testing.T) {
+	incPayload := deltaUnionRepoPayload(true, []string{"a.go"}, nil)
+	incPayload["delta_incremental"] = true
+	inc := []Envelope{
+		deltaUnionTestEnvelope("repository", "repository:repo-1", "delta-repo", incPayload),
+	}
+	if scope := ParseDeltaScope(inc); !scope.IsDelta || !scope.DeltaIncremental {
+		t.Fatalf("ParseDeltaScope(incremental) = %+v, want IsDelta=true DeltaIncremental=true", scope)
+	}
+
+	legacy := []Envelope{
+		deltaUnionTestEnvelope("repository", "repository:repo-1", "delta-repo", deltaUnionRepoPayload(true, []string{"a.go"}, nil)),
+	}
+	if scope := ParseDeltaScope(legacy); !scope.IsDelta || scope.DeltaIncremental {
+		t.Fatalf("ParseDeltaScope(legacy) = %+v, want IsDelta=true DeltaIncremental=false", scope)
+	}
+}
+
+func TestOverlayDeltaChainFoldsMultiLinkWithRevertDeleteAndNetPaths(t *testing.T) {
+	t0 := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	t1 := time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC)
+	t2 := time.Date(2026, 10, 3, 0, 0, 0, 0, time.UTC)
+
+	mk := func(genID string, at time.Time, kind, key, factID string, payload map[string]any) Envelope {
+		return Envelope{
+			FactID:        factID,
+			ScopeID:       "scope-1",
+			GenerationID:  genID,
+			FactKind:      kind,
+			StableFactKey: key,
+			ObservedAt:    at,
+			Payload:       payload,
+		}
+	}
+
+	base := []Envelope{
+		mk("gen-f", t0, "repository", "repository:repo-1", "f-repo", deltaUnionRepoPayload(false, nil, nil)),
+		mk("gen-f", t0, "file", "file:repo-1:keep.go", "f-keep", deltaUnionFilePayload("keep.go")),
+		mk("gen-f", t0, "file", "file:repo-1:edit.go", "f-edit", deltaUnionFilePayload("edit.go")),
+		mk("gen-f", t0, "content_entity", "ce:edit-f", "f-edit-fn", deltaUnionEntityPayload("edit.go", "origFn")),
+		mk("gen-f", t0, "file", "file:repo-1:del_d1.go", "f-del-d1", deltaUnionFilePayload("del_d1.go")),
+		mk("gen-f", t0, "file", "file:repo-1:readd.go", "f-readd", deltaUnionFilePayload("readd.go")),
+	}
+
+	d1RepoPayload := deltaUnionRepoPayload(true, []string{"edit.go", "d1_keep.go", "d1_gone.go"}, []string{"del_d1.go", "readd.go"})
+	d1RepoPayload["delta_incremental"] = true
+	d1 := []Envelope{
+		mk("gen-d1", t1, "repository", "repository:repo-1", "d1-repo", d1RepoPayload),
+		mk("gen-d1", t1, "file", "file:repo-1:edit.go", "d1-edit", deltaUnionFilePayload("edit.go")),
+		mk("gen-d1", t1, "content_entity", "ce:edit-d1", "d1-edit-fn", deltaUnionEntityPayload("edit.go", "d1Fn")),
+		mk("gen-d1", t1, "file", "file:repo-1:d1_keep.go", "d1-keep", deltaUnionFilePayload("d1_keep.go")),
+		mk("gen-d1", t1, "file", "file:repo-1:d1_gone.go", "d1-gone", deltaUnionFilePayload("d1_gone.go")),
+		mk("gen-d1", t1, "content_entity", "ce:d1-gone-fn", "d1-gone-fn", deltaUnionEntityPayload("d1_gone.go", "goneFn")),
+	}
+
+	// D2 reverts edit.go back to F's origFn, deletes d1_gone.go (introduced in D1),
+	// re-adds readd.go (deleted in D1), and adds d2_new.go.
+	d2RepoPayload := deltaUnionRepoPayload(true, []string{"edit.go", "readd.go", "d2_new.go"}, []string{"d1_gone.go"})
+	d2RepoPayload["delta_incremental"] = true
+	d2 := []Envelope{
+		mk("gen-d2", t2, "repository", "repository:repo-1", "d2-repo", d2RepoPayload),
+		mk("gen-d2", t2, "file", "file:repo-1:edit.go", "d2-edit", deltaUnionFilePayload("edit.go")),
+		mk("gen-d2", t2, "content_entity", "ce:edit-f", "d2-edit-fn", deltaUnionEntityPayload("edit.go", "origFn")),
+		mk("gen-d2", t2, "file", "file:repo-1:readd.go", "d2-readd", deltaUnionFilePayload("readd.go")),
+		mk("gen-d2", t2, "file", "file:repo-1:d2_new.go", "d2-new", deltaUnionFilePayload("d2_new.go")),
+	}
+
+	got, err := OverlayDeltaChain(base, [][]Envelope{d1, d2})
+	if err != nil {
+		t.Fatalf("OverlayDeltaChain() error = %v, want nil", err)
+	}
+
+	// Parity against Full(D2):
+	// keep.go (from F), edit.go + origFn (reverted in D2), d1_keep.go (from D1),
+	// readd.go (re-added in D2), d2_new.go (from D2).
+	// del_d1.go and d1_gone.go (+ d1_gone_fn) and d1's edit fn must be absent.
+	deltaUnionEqualKeys(t, got, []string{
+		"content_entity:ce:edit-f",
+		"file:file:repo-1:d1_keep.go",
+		"file:file:repo-1:d2_new.go",
+		"file:file:repo-1:edit.go",
+		"file:file:repo-1:keep.go",
+		"file:file:repo-1:readd.go",
+		"repository:repository:repo-1",
+	})
+
+	// Check provenance and synthesized net paths on the folded repository fact.
+	var repoEnv *Envelope
+	for i := range got {
+		if got[i].FactKind == "repository" {
+			repoEnv = &got[i]
+		}
+		if got[i].StableFactKey == "file:repo-1:d1_keep.go" && got[i].GenerationID != "gen-d1" {
+			t.Fatalf("d1_keep.go GenerationID = %q, want gen-d1", got[i].GenerationID)
+		}
+		if got[i].StableFactKey == "file:repo-1:keep.go" && got[i].GenerationID != "gen-f" {
+			t.Fatalf("keep.go GenerationID = %q, want gen-f", got[i].GenerationID)
+		}
+	}
+	if repoEnv == nil || repoEnv.FactID != "d2-repo" {
+		t.Fatalf("folded repo fact = %+v, want d2-repo", repoEnv)
+	}
+
+	gotDeleted := deltaPayloadStrings(repoEnv.Payload, "delta_deleted_relative_paths")
+	sort.Strings(gotDeleted)
+	wantDeleted := []string{"d1_gone.go", "del_d1.go"}
+	if len(gotDeleted) != len(wantDeleted) || gotDeleted[0] != wantDeleted[0] || gotDeleted[1] != wantDeleted[1] {
+		t.Fatalf("synthesized delta_deleted_relative_paths = %v, want %v", gotDeleted, wantDeleted)
+	}
+
+	gotChanged := deltaPayloadStrings(repoEnv.Payload, "delta_relative_paths")
+	sort.Strings(gotChanged)
+	wantChanged := []string{"d1_keep.go", "d2_new.go", "edit.go", "readd.go"}
+	if len(gotChanged) != len(wantChanged) {
+		t.Fatalf("synthesized delta_relative_paths = %v, want %v", gotChanged, wantChanged)
+	}
+	for i := range wantChanged {
+		if gotChanged[i] != wantChanged[i] {
+			t.Fatalf("synthesized delta_relative_paths = %v, want %v", gotChanged, wantChanged)
+		}
+	}
+
+	// Input D2 repository payload must not have been mutated in place.
+	origD2Deleted := deltaPayloadStrings(d2[0].Payload, "delta_deleted_relative_paths")
+	if len(origD2Deleted) != 1 || origD2Deleted[0] != "d1_gone.go" {
+		t.Fatalf("input D2 payload mutated: delta_deleted_relative_paths = %v, want [d1_gone.go]", origD2Deleted)
+	}
+}
+
+func TestOverlayDeltaChainRejectsNonDeltaLink(t *testing.T) {
+	base := []Envelope{
+		deltaUnionBaseEnvelope("repository", "repository:repo-1", "f-repo", deltaUnionRepoPayload(false, nil, nil)),
+	}
+	notDelta := []Envelope{
+		deltaUnionTestEnvelope("repository", "repository:repo-1", "bad-repo", deltaUnionRepoPayload(false, nil, nil)),
+	}
+	if _, err := OverlayDeltaChain(base, [][]Envelope{notDelta}); err == nil {
+		t.Fatal("OverlayDeltaChain(non-delta link) error = nil, want error")
+	}
+}

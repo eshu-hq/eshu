@@ -32,7 +32,8 @@ var maxDeltaUnionActiveScopes = defaultMaxDeltaUnionActiveScopes
 // active scopes exceed the cap instead of silently truncating (#12300).
 const deltaUnionActiveGenerationsQuery = `
 SELECT scope_id, generation_id, is_delta,
-       COALESCE(delta_union_base_commit_sha, delta_baseline_commit_sha, '')
+       COALESCE(delta_union_base_commit_sha, delta_baseline_commit_sha, ''),
+       COALESCE(payload ->> 'delta_incremental', '') = 'true'
 FROM scope_generations
 WHERE status = 'active'
   AND ($1 OR scope_id = ANY($2))
@@ -115,6 +116,7 @@ LIMIT $3
 // the independent source of their touched paths and baselines.
 const deltaUnionActiveDeltaRepoQuery = `
 SELECT fr.scope_id,
+       fr.generation_id,
        fr.payload -> 'delta_relative_paths',
        fr.payload -> 'delta_deleted_relative_paths'
 FROM (SELECT unnest($1::text[]) AS scope_id, unnest($2::text[]) AS generation_id) AS wanted
@@ -137,6 +139,7 @@ type DeltaUnionActiveSnapshot struct {
 type deltaUnionActiveGen struct {
 	scope, generation, baseline string
 	isDelta                     bool
+	deltaIncremental            bool
 }
 
 // readDeltaUnionActiveGenerations loads active scope generations bounded at
@@ -155,7 +158,7 @@ func (s FactStore) readDeltaUnionActiveGenerations(
 	scannedScopes := 0
 	for rows.Next() {
 		var gen deltaUnionActiveGen
-		if err := rows.Scan(&gen.scope, &gen.generation, &gen.isDelta, &gen.baseline); err != nil {
+		if err := rows.Scan(&gen.scope, &gen.generation, &gen.isDelta, &gen.baseline, &gen.deltaIncremental); err != nil {
 			_ = rows.Close()
 			return nil, fmt.Errorf("read delta union active generations scan: %w", err)
 		}
@@ -207,19 +210,47 @@ func (s FactStore) ReadDeltaUnionActive(
 	wantedScopes := make([]string, 0, len(actives))
 	wantedGens := make([]string, 0, len(actives))
 	var (
-		deltaScopes    []string
-		deltaBaselines []string
+		legacyDeltaScopes    []string
+		legacyDeltaBaselines []string
+		incrementalChains    = make(map[string][]deltaChainLink)
+		repoQueryScopes      []string
+		repoQueryGens        []string
 	)
 	for _, gen := range actives {
 		wantedScopes = append(wantedScopes, gen.scope)
 		wantedGens = append(wantedGens, gen.generation)
-		if gen.isDelta && strings.TrimSpace(gen.baseline) != "" {
-			deltaScopes = append(deltaScopes, gen.scope)
-			deltaBaselines = append(deltaBaselines, strings.TrimSpace(gen.baseline))
+		if !gen.isDelta {
+			continue
+		}
+		if gen.deltaIncremental {
+			commits := deltaUnionCommitsFor(gen.baseline, gen.baseline)
+			links, refused, _, err := resolveDeltaChainWithQueryer(ctx, s.database, s.logger, gen.scope, gen.generation, commits)
+			if err != nil {
+				return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union incremental chain: %w", err)
+			}
+			if refused != nil || len(links) < 2 {
+				continue
+			}
+			incrementalChains[gen.scope] = links
+			for _, prior := range links[:len(links)-1] {
+				wantedScopes = append(wantedScopes, gen.scope)
+				wantedGens = append(wantedGens, prior.generationID)
+			}
+			for _, deltaLink := range links[1:] {
+				repoQueryScopes = append(repoQueryScopes, gen.scope)
+				repoQueryGens = append(repoQueryGens, deltaLink.generationID)
+			}
+			continue
+		}
+		if strings.TrimSpace(gen.baseline) != "" {
+			legacyDeltaScopes = append(legacyDeltaScopes, gen.scope)
+			legacyDeltaBaselines = append(legacyDeltaBaselines, strings.TrimSpace(gen.baseline))
+			repoQueryScopes = append(repoQueryScopes, gen.scope)
+			repoQueryGens = append(repoQueryGens, gen.generation)
 		}
 	}
-	if len(deltaScopes) != 0 {
-		baseRows, err := s.database.QueryContext(ctx, deltaUnionActiveBaseQuery, deltaScopes, deltaBaselines)
+	if len(legacyDeltaScopes) != 0 {
+		baseRows, err := s.database.QueryContext(ctx, deltaUnionActiveBaseQuery, legacyDeltaScopes, legacyDeltaBaselines)
 		if err != nil {
 			return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union base generations: %w", err)
 		}
@@ -277,45 +308,67 @@ func (s FactStore) ReadDeltaUnionActive(
 		return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union facts: %w", err)
 	}
 	_ = factRows.Close()
-	if len(deltaScopes) != 0 {
-		deltaGens := make([]string, 0, len(deltaScopes))
+	if len(repoQueryScopes) != 0 {
 		byScope := make(map[string]deltaUnionActiveGen, len(actives))
 		for _, gen := range actives {
 			byScope[gen.scope] = gen
 		}
-		for _, scope := range deltaScopes {
-			deltaGens = append(deltaGens, byScope[scope].generation)
-		}
-		repoRows, err := s.database.QueryContext(ctx, deltaUnionActiveDeltaRepoQuery, deltaScopes, deltaGens)
+		repoRows, err := s.database.QueryContext(ctx, deltaUnionActiveDeltaRepoQuery, repoQueryScopes, repoQueryGens)
 		if err != nil {
 			return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union delta paths: %w", err)
 		}
+		type scopeGen struct{ scope, gen string }
+		pathsByScopeGen := make(map[scopeGen]goldengate.DeltaUnionChainLink, len(repoQueryScopes))
 		for repoRows.Next() {
 			var (
 				scope      string
+				genID      string
 				changedRaw []byte
 				deletedRaw []byte
 			)
-			if err := repoRows.Scan(&scope, &changedRaw, &deletedRaw); err != nil {
+			if err := repoRows.Scan(&scope, &genID, &changedRaw, &deletedRaw); err != nil {
 				_ = repoRows.Close()
 				return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union delta paths scan: %w", err)
 			}
-			paths := goldengate.DeltaUnionDeltaPaths{}
-			_ = json.Unmarshal(changedRaw, &paths.Changed)
-			_ = json.Unmarshal(deletedRaw, &paths.Deleted)
-			for i := range deltaScopes {
-				if deltaScopes[i] == scope {
-					paths.BaselineCommit = deltaBaselines[i]
-					break
-				}
-			}
-			snapshot.Deltas[scope] = paths
+			link := goldengate.DeltaUnionChainLink{GenerationID: strings.TrimSpace(genID)}
+			_ = json.Unmarshal(changedRaw, &link.Changed)
+			_ = json.Unmarshal(deletedRaw, &link.Deleted)
+			pathsByScopeGen[scopeGen{scope: scope, gen: link.GenerationID}] = link
 		}
 		if err := repoRows.Err(); err != nil {
 			_ = repoRows.Close()
 			return DeltaUnionActiveSnapshot{}, fmt.Errorf("read delta union delta paths: %w", err)
 		}
 		_ = repoRows.Close()
+
+		for _, scope := range legacyDeltaScopes {
+			activeGen := byScope[scope]
+			if link, ok := pathsByScopeGen[scopeGen{scope: scope, gen: activeGen.generation}]; ok {
+				snapshot.Deltas[scope] = goldengate.DeltaUnionDeltaPaths{
+					BaselineCommit: strings.TrimSpace(activeGen.baseline),
+					Changed:        link.Changed,
+					Deleted:        link.Deleted,
+				}
+			}
+		}
+		for scope, links := range incrementalChains {
+			activeGen := byScope[scope]
+			chainPaths := make([]goldengate.DeltaUnionChainLink, 0, len(links)-1)
+			for _, deltaLink := range links[1:] {
+				entry, ok := pathsByScopeGen[scopeGen{scope: scope, gen: deltaLink.generationID}]
+				if !ok {
+					entry = goldengate.DeltaUnionChainLink{GenerationID: deltaLink.generationID}
+				}
+				chainPaths = append(chainPaths, entry)
+			}
+			last := chainPaths[len(chainPaths)-1]
+			snapshot.Deltas[scope] = goldengate.DeltaUnionDeltaPaths{
+				BaselineCommit: strings.TrimSpace(activeGen.baseline),
+				Changed:        last.Changed,
+				Deleted:        last.Deleted,
+				Chain:          chainPaths,
+			}
+		}
 	}
 	return snapshot, nil
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -110,31 +111,44 @@ func (s FactStore) LSNFencedReader() db.LSNFencedReader {
 
 // CountFacts returns the number of facts for a scope generation without loading them.
 //
-// For a delta generation with a projected base it returns the union upper
-// bound (base count plus delta count): the projection loads the overlaid set,
-// so the large-generation semaphore must classify on the union, not on the
-// delta alone. A delta whose base is missing returns the refusal error so the
-// caller fails closed instead of classifying a partial load as small.
+// For a pending delta generation with a live active prior generation (fast-path
+// candidate), it returns only generationID's own fact count so small PR deltas
+// never block behind the large-generation semaphore. For an active/rebuild
+// delta generation (or one without a live active prior generation), it returns
+// the chain union upper bound (sum across [F, D1, ..., Dk]) and fails closed
+// with DeltaBaseMissingError when the chain base is missing.
 func (s FactStore) CountFacts(ctx context.Context, scopeID, generationID string) (int, error) {
 	if s.database == nil {
 		return 0, fmt.Errorf("fact store database is required")
 	}
-	baseGenerationID, _, wantUnion, err := s.resolveDeltaUnionBase(ctx, scopeID, generationID)
+	target, err := s.readDeltaUnionTarget(ctx, scopeID, generationID)
 	if err != nil {
 		return 0, err
 	}
-	if wantUnion {
-		baseCount, err := s.countFactsGeneration(ctx, scopeID, baseGenerationID)
-		if err != nil {
-			return 0, err
-		}
-		deltaCount, err := s.countFactsGeneration(ctx, scopeID, generationID)
-		if err != nil {
-			return 0, err
-		}
-		return baseCount + deltaCount, nil
+	if !target.needsChainResolution() {
+		return s.countFactsGeneration(ctx, scopeID, generationID)
 	}
-	return s.countFactsGeneration(ctx, scopeID, generationID)
+	if target.status == string(scope.GenerationStatusPending) &&
+		target.activeGenerationID != "" &&
+		target.activeGenerationID != generationID {
+		return s.countFactsGeneration(ctx, scopeID, generationID)
+	}
+	chain, wantUnion, err := s.resolveDeltaChainForTarget(ctx, scopeID, generationID, target)
+	if err != nil {
+		return 0, err
+	}
+	if !wantUnion {
+		return s.countFactsGeneration(ctx, scopeID, generationID)
+	}
+	total := 0
+	for _, link := range chain {
+		n, err := s.countFactsGeneration(ctx, scopeID, link.generationID)
+		if err != nil {
+			return 0, err
+		}
+		total += n
+	}
+	return total, nil
 }
 
 // countFactsGeneration runs countFactsQuery for one (scope, generation).
@@ -191,15 +205,15 @@ func (c guardFactCounts) add(other guardFactCounts) guardFactCounts {
 }
 
 // countGuardFacts sizes one generation for the backstop. A delta generation
-// with a projected base reports base plus own rows, the same upper bound
-// CountFacts reports, and unioned true; a delta whose base is missing returns
+// with a projected chain reports the sum across [F, D1, ..., Dk] and unioned
+// true; a delta whose base/chain is missing returns
 // projector.DeltaBaseMissingError so the caller can size it on its own rows
 // (#8362).
 func (s FactStore) countGuardFacts(ctx context.Context, scopeID, generationID string) (guardFactCounts, bool, error) {
 	if s.database == nil {
 		return guardFactCounts{}, false, fmt.Errorf("fact store database is required")
 	}
-	baseGenerationID, _, wantUnion, err := s.resolveDeltaUnionBase(ctx, scopeID, generationID)
+	chain, _, wantUnion, err := s.resolveDeltaUnionChain(ctx, scopeID, generationID)
 	if err != nil {
 		return guardFactCounts{}, false, err
 	}
@@ -207,11 +221,15 @@ func (s FactStore) countGuardFacts(ctx context.Context, scopeID, generationID st
 	if err != nil || !wantUnion {
 		return own, false, err
 	}
-	base, err := s.countGuardFactsGeneration(ctx, scopeID, baseGenerationID)
-	if err != nil {
-		return guardFactCounts{}, false, err
+	total := own
+	for _, link := range chain[:len(chain)-1] {
+		priorCounts, err := s.countGuardFactsGeneration(ctx, scopeID, link.generationID)
+		if err != nil {
+			return guardFactCounts{}, false, err
+		}
+		total = total.add(priorCounts)
 	}
-	return base.add(own), true, nil
+	return total, true, nil
 }
 
 // countGuardFactsGeneration runs successorGuardCountQuery for one
@@ -246,28 +264,27 @@ func (s FactStore) LoadFacts(
 	return s.ListFacts(ctx, work.Scope.ScopeID, work.Generation.GenerationID)
 }
 
-// LoadProjectionFacts satisfies the projector fact-store contract. It loads
-// exactly what LoadFacts loads and also names the union base generation and
-// the union outcome from the same read, so the projector checks the fact
-// boundary against the base the overlay was built from, never a second
-// resolve that could race a supersede or a retention prune (#8779).
+// LoadProjectionFacts satisfies the projector fact-store contract. For a
+// pending delta generation with a live active prior generation and no
+// cross-file Helm/Flux canonical triggers, it verifies chain metadata without
+// reading base fact_records rows and returns the O(changed) fast-path facts.
+// Otherwise (active rebuild, no live active prior generation, or cross-file
+// Helm/Flux delta), it loads and folds the full chain [F, D1, ..., Dk].
 func (s FactStore) LoadProjectionFacts(
 	ctx context.Context,
 	work projector.ScopeGenerationWork,
 ) (projector.ProjectionFacts, error) {
-	return s.loadUnion(ctx, work.Scope.ScopeID, work.Generation.GenerationID)
+	return s.loadUnionWithMode(ctx, work.Scope.ScopeID, work.Generation.GenerationID, work.Generation.Status, true)
 }
 
 // ListFacts loads fact envelopes for one scope generation.
 //
-// When the generation is a delta with a projected base full generation at
-// its baseline commit, the load returns the delta-base union (#7797): the
-// delta's facts overlaid on the base generation's facts, so a from-empty
-// projection of the delta writes the full repository tree. Base rows keep the
-// base generation id. A delta whose base is missing fails closed with
-// projector.DeltaBaseMissingError and loads nothing. The kind-filtered
-// ListFactsByKind paths keep single-generation behavior: reducer handlers are
-// delta-aware by design.
+// When the generation is a delta with a projected base full generation (or
+// incremental chain), the load always returns the full chain-aware union
+// (never the projector fast path) so ifa, replay, and rebuild callers observe
+// the complete repository tree. Base rows keep their own generation id. A delta
+// whose base/chain is missing fails closed with projector.DeltaBaseMissingError
+// and loads nothing.
 func (s FactStore) ListFacts(
 	ctx context.Context,
 	scopeID string,
@@ -280,13 +297,22 @@ func (s FactStore) ListFacts(
 	return loaded.Facts, nil
 }
 
-// loadUnion is the one read behind ListFacts and LoadProjectionFacts: the
-// generation's own rows, then, for a delta with a recorded baseline, the
-// union over the resolved base.
+// loadUnion always runs the full chain-aware union (used by ListFacts and
+// LoadFacts).
 func (s FactStore) loadUnion(
 	ctx context.Context,
 	scopeID string,
 	generationID string,
+) (projector.ProjectionFacts, error) {
+	return s.loadUnionWithMode(ctx, scopeID, generationID, "", false)
+}
+
+func (s FactStore) loadUnionWithMode(
+	ctx context.Context,
+	scopeID string,
+	generationID string,
+	workStatus scope.GenerationStatus,
+	allowFastPath bool,
 ) (projector.ProjectionFacts, error) {
 	if s.database == nil {
 		return projector.ProjectionFacts{}, fmt.Errorf("fact store database is required")
@@ -296,32 +322,109 @@ func (s FactStore) loadUnion(
 	if err != nil {
 		return projector.ProjectionFacts{}, err
 	}
-	baseGenerationID, commits, wantUnion, err := s.resolveDeltaUnionBase(ctx, scopeID, generationID)
+	target, err := s.readDeltaUnionTarget(ctx, scopeID, generationID)
 	if err != nil {
-		// Only a missing base refuses downstream: any other resolve
-		// error retries through the generic fail path, so it counts a
-		// distinct resolve-failed outcome instead of the refused one.
+		s.recordDeltaUnion(ctx, scopeID, generationID, deltaUnionCommits{}, projector.DeltaUnionResolveFailed, 0, len(loaded), 0)
+		return projector.ProjectionFacts{}, err
+	}
+	if !target.needsChainResolution() {
+		return projector.ProjectionFacts{Facts: loaded}, nil
+	}
+	chain, wantUnion, err := s.resolveDeltaChainForTarget(ctx, scopeID, generationID, target)
+	if err != nil {
 		var baseMissing *projector.DeltaBaseMissingError
 		if errors.As(err, &baseMissing) {
-			s.recordDeltaUnionRefused(ctx, scopeID, generationID, commits, len(loaded))
+			s.recordDeltaUnionRefused(ctx, scopeID, generationID, target.commits, len(loaded))
 		} else {
-			s.recordDeltaUnion(ctx, scopeID, generationID, commits, projector.DeltaUnionResolveFailed, 0, len(loaded), 0)
+			s.recordDeltaUnion(ctx, scopeID, generationID, target.commits, projector.DeltaUnionResolveFailed, 0, len(loaded), 0)
 		}
 		return projector.ProjectionFacts{}, err
 	}
 	if !wantUnion {
 		return projector.ProjectionFacts{Facts: loaded}, nil
 	}
-	merged, outcome, err := s.listFactsUnion(ctx, scopeID, generationID, baseGenerationID, commits, loaded)
+
+	isChained := target.commits.chained() || len(chain) > 2
+	livePendingWithActive := allowFastPath &&
+		workStatus == scope.GenerationStatusPending &&
+		target.status == string(scope.GenerationStatusPending) &&
+		target.activeGenerationID != "" &&
+		target.activeGenerationID != generationID
+
+	if livePendingWithActive {
+		deltaScope := facts.ParseDeltaScope(loaded)
+		if !deltaScope.IsDelta {
+			if s.logger != nil {
+				s.logger.WarnContext(ctx, "projector delta fast path scope mismatch: pending delta carries no delta_generation repository fact; refusing before any write",
+					slog.String("scope_id", scopeID),
+					slog.String("generation_id", generationID),
+					slog.Int("delta_fact_count", len(loaded)),
+				)
+			}
+			s.recordDeltaUnion(ctx, scopeID, generationID, target.commits, projector.DeltaUnionScopeMismatch, 0, len(loaded), len(loaded))
+			return projector.ProjectionFacts{
+				Facts:        loaded,
+				UnionOutcome: projector.DeltaUnionScopeMismatch,
+				UnionChained: isChained,
+			}, nil
+		}
+		if !projector.RequiresDeltaUnionForCrossFileCanonical(loaded) {
+			s.recordDeltaUnion(ctx, scopeID, generationID, target.commits, projector.DeltaUnionFastPath, 0, len(loaded), len(loaded))
+			return projector.ProjectionFacts{
+				Facts:          loaded,
+				UnionOutcome:   projector.DeltaUnionFastPath,
+				UnionChained:   isChained,
+				FastPath:       true,
+				ProjectionMode: telemetry.DeltaProjectionModeFastPath,
+			}, nil
+		}
+		merged, outcome, err := s.listFactsUnionChain(ctx, scopeID, generationID, chain, target.commits, loaded, projector.DeltaUnionCrossFileFallback)
+		if err != nil {
+			return projector.ProjectionFacts{}, err
+		}
+		return projector.ProjectionFacts{
+			Facts:                  merged,
+			UnionBaseGenerationID:  chain[0].generationID,
+			UnionBaseGenerationIDs: priorChainGenerationIDs(chain),
+			UnionOutcome:           outcome,
+			UnionChained:           isChained,
+			ProjectionMode:         telemetry.DeltaProjectionModeUnionCrossFileFallback,
+		}, nil
+	}
+
+	successOutcome := projector.DeltaUnionBaseFound
+	projectionMode := ""
+	if allowFastPath {
+		projectionMode = telemetry.DeltaProjectionModeUnionRebuild
+		if workStatus == scope.GenerationStatusActive ||
+			target.status == string(scope.GenerationStatusActive) ||
+			(workStatus == scope.GenerationStatusPending && (target.activeGenerationID == "" || target.activeGenerationID == generationID)) {
+			successOutcome = projector.DeltaUnionRebuild
+		}
+	}
+	merged, outcome, err := s.listFactsUnionChain(ctx, scopeID, generationID, chain, target.commits, loaded, successOutcome)
 	if err != nil {
 		return projector.ProjectionFacts{}, err
 	}
 	return projector.ProjectionFacts{
-		Facts:                 merged,
-		UnionBaseGenerationID: baseGenerationID,
-		UnionOutcome:          outcome,
-		UnionChained:          commits.chained(),
+		Facts:                  merged,
+		UnionBaseGenerationID:  chain[0].generationID,
+		UnionBaseGenerationIDs: priorChainGenerationIDs(chain),
+		UnionOutcome:           outcome,
+		UnionChained:           isChained,
+		ProjectionMode:         projectionMode,
 	}, nil
+}
+
+func priorChainGenerationIDs(chain []deltaChainLink) []string {
+	if len(chain) <= 1 {
+		return nil
+	}
+	ids := make([]string, 0, len(chain)-1)
+	for _, link := range chain[:len(chain)-1] {
+		ids = append(ids, link.generationID)
+	}
+	return ids
 }
 
 // backfill.ScanFactEnvelope lives in the backfill package as ScanFactEnvelope: the

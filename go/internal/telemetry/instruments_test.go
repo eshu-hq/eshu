@@ -192,6 +192,8 @@ func TestNewInstrumentsNoError(t *testing.T) {
 	assert.NotNil(t, inst.FactEmitDuration, "FactEmitDuration histogram should be registered")
 	assert.NotNil(t, inst.ProjectorRunDuration, "ProjectorRunDuration histogram should be registered")
 	assert.NotNil(t, inst.ProjectorStageDuration, "ProjectorStageDuration histogram should be registered")
+	assert.NotNil(t, inst.ProjectorDeltaProjectionDuration, "ProjectorDeltaProjectionDuration histogram should be registered")
+	assert.NotNil(t, inst.CodeReachabilityDeltaLoads, "CodeReachabilityDeltaLoads counter should be registered")
 	assert.NotNil(t, inst.ReducerRunDuration, "ReducerRunDuration histogram should be registered")
 	assert.NotNil(t, inst.GCPMaterializationDuration, "GCPMaterializationDuration histogram should be registered")
 	assert.NotNil(t, inst.GenerationRetentionDuration, "GenerationRetentionDuration histogram should be registered")

@@ -138,16 +138,32 @@ func (s StatusStore) ComputeChangedSinceDelta(
 			summary.Categories = unavailableChangedSinceCategories()
 			return summary, nil
 		}
-		categories, err := s.changedSinceDeltaActiveCategoriesPage(
-			ctx,
-			scope.scopeID,
-			prior.generationID,
-			scope.currentGenerationID,
-			base.baseGenerationID,
-			base.touchedPaths,
-			filter.SampleLimit,
-			filter.Offset,
-		)
+		var categories []changedsince.CategoryDelta
+		if len(base.chain) > 2 {
+			genIDs, ords, touchedOrds, touchedPaths := base.chainSQLParams(scope.currentGenerationID)
+			categories, err = s.changedSinceDeltaChainActiveCategoriesPage(
+				ctx,
+				scope.scopeID,
+				prior.generationID,
+				genIDs,
+				ords,
+				touchedOrds,
+				touchedPaths,
+				filter.SampleLimit,
+				filter.Offset,
+			)
+		} else {
+			categories, err = s.changedSinceDeltaActiveCategoriesPage(
+				ctx,
+				scope.scopeID,
+				prior.generationID,
+				scope.currentGenerationID,
+				base.baseGenerationID,
+				base.touchedPaths,
+				filter.SampleLimit,
+				filter.Offset,
+			)
+		}
 		if err != nil {
 			return changedsince.Summary{}, err
 		}
@@ -376,6 +392,35 @@ func (s StatusStore) changedSinceDeltaActiveCategoriesPage(
 	rows, err := s.queryer.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("changed-since delta-active diff: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	return scanChangedSinceCategories(rows, sampleLimit)
+}
+
+func (s StatusStore) changedSinceDeltaChainActiveCategoriesPage(
+	ctx context.Context,
+	scopeID, priorGenerationID string,
+	chainGenIDs []string,
+	chainOrds []int32,
+	touchedOrds []int32,
+	touchedPaths []string,
+	sampleLimit, sampleOffset int,
+) ([]changedsince.CategoryDelta, error) {
+	if touchedOrds == nil {
+		touchedOrds = []int32{}
+	}
+	if touchedPaths == nil {
+		touchedPaths = []string{}
+	}
+	query := changedSinceDeltaChainActiveQuery
+	args := []any{scopeID, priorGenerationID, chainGenIDs, chainOrds, touchedOrds, touchedPaths, sampleLimit + 1}
+	if sampleOffset > 0 {
+		query = changedSinceDeltaChainActiveOffsetQuery
+		args = append(args, sampleOffset)
+	}
+	rows, err := s.queryer.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("changed-since delta-chain-active diff: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	return scanChangedSinceCategories(rows, sampleLimit)

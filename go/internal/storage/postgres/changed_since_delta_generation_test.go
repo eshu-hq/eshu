@@ -43,7 +43,7 @@ func TestComputeChangedSinceDeltaRefusesDeltaGenerationWithoutDiff(t *testing.T)
 				// Legacy delta without a recorded baseline resolves to
 				// no_baseline from scope_generations alone, without reading
 				// fact_records.
-				responses = append(responses, fakeRows{rows: [][]any{{true, "", ""}}})
+				responses = append(responses, fakeRows{rows: [][]any{{true, "", "", false, "active", "gen-current"}}})
 				wantStatements = 3
 			}
 			queryer := &fakeQueryer{responses: responses}
@@ -201,7 +201,7 @@ func TestComputeChangedSinceDeltaFullToDeltaActivePaths(t *testing.T) {
 		out := []fakeRows{
 			{rows: [][]any{{"scope-r", "repository", "repo-r", "gen-delta", observed, true, false}}},
 			{rows: [][]any{{"gen-prior", observed.Add(-time.Hour), false}}},
-			{rows: [][]any{{true, "commit-base", ""}}},
+			{rows: [][]any{{true, "commit-base", "", false, "active", "gen-delta"}}},
 			{rows: [][]any{{"scope-r", "gen-base", "active"}}},
 			{rows: [][]any{{"repository", repoFactPayload}}},
 			{rows: [][]any{{baseHasFacts}}},

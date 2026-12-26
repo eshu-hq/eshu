@@ -282,7 +282,7 @@ func drainProjectorWorkItem(
 	}
 
 	// Project
-	result, projectErr := runner.Project(heartbeatCtx, work.Scope, projectGeneration, factsForGeneration)
+	result, projectErr := runner.Project(loaded.WithProjectionContext(heartbeatCtx), work.Scope, projectGeneration, factsForGeneration)
 	if projectErr != nil {
 		if heartbeatErr := stopHeartbeat(); heartbeatErr != nil {
 			if dropLostBootstrapClaim(itemCtx, work, workerID, heartbeatErr, "heartbeat", span, logger) {

@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fixtures"
 )
 
 // deltaBaseTestRequests is four delta-active scopes, one per base shape: an
@@ -243,7 +244,7 @@ func (r *deltaReadFakeRows) Scan(dest ...any) error {
 	if r.index == 0 || r.index > len(r.rows) {
 		return errors.New("scan called without row")
 	}
-	row := r.rows[r.index-1]
+	row := fixtures.PadQueueFakeRow(r.rows[r.index-1], len(dest))
 	for i := range dest {
 		switch dst := dest[i].(type) {
 		case *bool:

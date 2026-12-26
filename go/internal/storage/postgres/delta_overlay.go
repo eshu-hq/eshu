@@ -62,20 +62,25 @@ const (
 const deltaOverlayQueryExecMode = pgx.QueryExecModeCacheDescribe
 
 // deltaOverlayTarget is one scope whose active generation is a delta.
-// baseCandidates are its activated full generations at the union-base
-// commit, the generations the base pages may read (#9611).
+// baseCandidates are its candidate prior generations ([F] for legacy
+// cumulative deltas; [F, D1, ..., D(k-1)] for incremental chains), the
+// generations the base pages may read (#9611).
 type deltaOverlayTarget struct {
-	scopeID        string
-	generationID   string
-	commits        deltaUnionCommits
-	baseCandidates []string
+	scopeID          string
+	generationID     string
+	commits          deltaUnionCommits
+	baseCandidates   []string
+	deltaIncremental bool
 }
 
 // deltaOverlayCandidates is one resolved delta-active scope with base rows.
+// chainGenIDs holds the verified chronological chain [F, D1, ..., Dk]; for
+// legacy 2-gen deltas it is [baseID, target.generationID].
 type deltaOverlayCandidates struct {
-	target     deltaOverlayTarget
-	baseID     string
-	candidates []facts.Envelope
+	target      deltaOverlayTarget
+	baseID      string
+	chainGenIDs []string
+	candidates  []facts.Envelope
 }
 
 // deltaOverlaySnapshot is one reader call's delta-overlay state: a FactStore
@@ -187,23 +192,32 @@ func (s FactStore) overlayDeltaBaseWithRefusals(
 		baseByScope[env.ScopeID] = append(baseByScope[env.ScopeID], env)
 	}
 	var requests []deltaBaseRequest
-	var requested []deltaOverlayTarget
+	var legacyRequested []deltaOverlayTarget
+	var incrementalTargets []deltaOverlayTarget
 	for _, target := range targets {
+		if target.deltaIncremental {
+			incrementalTargets = append(incrementalTargets, target)
+			continue
+		}
 		if target.commits.Baseline == "" {
 			s.recordDeltaOverlay(ctx, tally, deltaOverlayNoBaseline)
 			continue
 		}
 		requests = append(requests, deltaBaseRequest{scopeID: target.scopeID, generationID: target.generationID, commits: target.commits})
-		requested = append(requested, target)
+		legacyRequested = append(legacyRequested, target)
 	}
-	resolved, err := s.resolveDeltaBases(ctx, requests)
-	if err != nil {
-		s.recordDeltaOverlay(ctx, tally, deltaOverlayResolveFailed)
-		return nil, nil, err
+	var resolved map[string]deltaBaseResolution
+	if len(requests) > 0 {
+		var err error
+		resolved, err = s.resolveDeltaBases(ctx, requests)
+		if err != nil {
+			s.recordDeltaOverlay(ctx, tally, deltaOverlayResolveFailed)
+			return nil, nil, err
+		}
 	}
 	var refusals []deltaOverlayRefusal
 	var overlays []deltaOverlayCandidates
-	for _, target := range requested {
+	for _, target := range legacyRequested {
 		resolution := resolved[target.scopeID]
 		if resolution.refused != nil {
 			s.recordDeltaOverlay(ctx, tally, deltaOverlayBaseMissing)
@@ -218,12 +232,52 @@ func (s FactStore) overlayDeltaBaseWithRefusals(
 			s.recordDeltaOverlay(ctx, tally, deltaOverlayBaseUnmatched)
 			continue
 		}
-		overlays = append(overlays, deltaOverlayCandidates{target: target, baseID: resolution.baseID, candidates: candidates})
+		overlays = append(overlays, deltaOverlayCandidates{
+			target:      target,
+			baseID:      resolution.baseID,
+			chainGenIDs: []string{resolution.baseID, target.generationID},
+			candidates:  candidates,
+		})
+	}
+	for _, target := range incrementalTargets {
+		chain, refused, probeErr, err := resolveDeltaChainWithQueryer(ctx, s.database, s.logger, target.scopeID, target.generationID, target.commits)
+		if err != nil {
+			s.recordDeltaOverlay(ctx, tally, deltaOverlayResolveFailed)
+			return nil, nil, err
+		}
+		if refused != nil {
+			s.recordDeltaOverlay(ctx, tally, deltaOverlayBaseMissing)
+			s.warnDeltaOverlay(ctx, sink, target, "delta base missing: returning the delta's rows only")
+			refusals = append(refusals, deltaOverlayRefusal{target: target, outcome: deltaOverlayBaseMissing, probeErr: probeErr})
+			continue
+		}
+		priorSet := make(map[string]struct{}, len(chain)-1)
+		chainGenIDs := make([]string, 0, len(chain))
+		for i, link := range chain {
+			chainGenIDs = append(chainGenIDs, link.generationID)
+			if i < len(chain)-1 {
+				priorSet[link.generationID] = struct{}{}
+			}
+		}
+		candidates := slices.DeleteFunc(slices.Clone(baseByScope[target.scopeID]), func(env facts.Envelope) bool {
+			_, ok := priorSet[env.GenerationID]
+			return !ok
+		})
+		if len(candidates) == 0 {
+			s.recordDeltaOverlay(ctx, tally, deltaOverlayBaseUnmatched)
+			continue
+		}
+		overlays = append(overlays, deltaOverlayCandidates{
+			target:      target,
+			baseID:      chain[0].generationID,
+			chainGenIDs: chainGenIDs,
+			candidates:  candidates,
+		})
 	}
 	if len(overlays) == 0 {
 		return active, refusals, nil
 	}
-	inputs, err := s.readDeltaOverlayInputs(ctx, overlays)
+	inputsByScopeGen, err := s.readDeltaOverlayInputs(ctx, overlays)
 	if err != nil {
 		s.recordDeltaOverlay(ctx, tally, deltaOverlayResolveFailed)
 		return nil, nil, err
@@ -234,18 +288,93 @@ func (s FactStore) overlayDeltaBaseWithRefusals(
 		seen[env.FactID] = struct{}{}
 	}
 	for _, overlay := range overlays {
-		delta := inputs[overlay.target.scopeID]
-		scope := facts.ParseDeltaScope(delta)
-		if !scope.IsDelta {
+		if len(overlay.chainGenIDs) <= 2 {
+			delta := inputsByScopeGen[deltaOverlayScopeGenKey{scopeID: overlay.target.scopeID, generationID: overlay.target.generationID}]
+			scope := facts.ParseDeltaScope(delta)
+			if !scope.IsDelta {
+				s.recordDeltaOverlay(ctx, tally, deltaOverlayScopeMismatch)
+				s.warnDeltaOverlay(ctx, sink, overlay.target, "delta carries no delta_generation repository fact: returning the delta's rows only")
+				refusals = append(refusals, deltaOverlayRefusal{target: overlay.target, outcome: deltaOverlayScopeMismatch})
+				continue
+			}
+			for _, env := range facts.OverlayDeltaBase(overlay.candidates, delta, scope) {
+				if env.GenerationID != overlay.baseID {
+					continue
+				}
+				if _, dup := seen[env.FactID]; dup {
+					continue
+				}
+				seen[env.FactID] = struct{}{}
+				merged = append(merged, env)
+			}
+			s.recordDeltaOverlay(ctx, tally, deltaOverlayBaseFound)
+			continue
+		}
+		// Multi-link incremental chain [F, D1, ..., Dk]: fold sequentially in
+		// chain order so intermediate delta rows survive when later deltas do
+		// not override or delete them.
+		candidateByGen := make(map[string][]facts.Envelope, len(overlay.chainGenIDs)-1)
+		candidateIDs := make(map[string]struct{}, len(overlay.candidates))
+		for _, env := range overlay.candidates {
+			candidateByGen[env.GenerationID] = append(candidateByGen[env.GenerationID], env)
+			candidateIDs[env.FactID] = struct{}{}
+		}
+		acc := candidateByGen[overlay.chainGenIDs[0]]
+		scopeMismatch := false
+		for i := 1; i < len(overlay.chainGenIDs); i++ {
+			genID := overlay.chainGenIDs[i]
+			deltaInputs := inputsByScopeGen[deltaOverlayScopeGenKey{scopeID: overlay.target.scopeID, generationID: genID}]
+			deltaScope := facts.ParseDeltaScope(deltaInputs)
+			if !deltaScope.IsDelta {
+				scopeMismatch = true
+				break
+			}
+			if i < len(overlay.chainGenIDs)-1 {
+				// Intermediate delta Di: merge candidate rows from Di with its
+				// repo fact & stable-key collisions, then retain only candidate
+				// fact rows so repo facts/tombstones do not leak into the result.
+				layer := make([]facts.Envelope, 0, len(deltaInputs)+len(candidateByGen[genID]))
+				layerSeen := make(map[string]struct{}, len(deltaInputs))
+				for _, env := range deltaInputs {
+					layer = append(layer, env)
+					layerSeen[env.FactID] = struct{}{}
+				}
+				for _, env := range candidateByGen[genID] {
+					if _, dup := layerSeen[env.FactID]; !dup {
+						layer = append(layer, env)
+					}
+				}
+				folded := facts.OverlayDeltaBase(acc, layer, deltaScope)
+				nextAcc := make([]facts.Envelope, 0, len(folded))
+				for _, env := range folded {
+					if _, isCand := candidateIDs[env.FactID]; isCand {
+						nextAcc = append(nextAcc, env)
+					}
+				}
+				acc = nextAcc
+			} else {
+				// Final active delta Dk: drop any prior row overridden, deleted,
+				// or tombstoned by Dk; Dk's own matching rows are already in active.
+				folded := facts.OverlayDeltaBase(acc, deltaInputs, deltaScope)
+				nextAcc := make([]facts.Envelope, 0, len(folded))
+				for _, env := range folded {
+					if env.GenerationID == genID {
+						continue
+					}
+					if _, isCand := candidateIDs[env.FactID]; isCand {
+						nextAcc = append(nextAcc, env)
+					}
+				}
+				acc = nextAcc
+			}
+		}
+		if scopeMismatch {
 			s.recordDeltaOverlay(ctx, tally, deltaOverlayScopeMismatch)
 			s.warnDeltaOverlay(ctx, sink, overlay.target, "delta carries no delta_generation repository fact: returning the delta's rows only")
 			refusals = append(refusals, deltaOverlayRefusal{target: overlay.target, outcome: deltaOverlayScopeMismatch})
 			continue
 		}
-		for _, env := range facts.OverlayDeltaBase(overlay.candidates, delta, scope) {
-			if env.GenerationID != overlay.baseID {
-				continue
-			}
+		for _, env := range acc {
 			if _, dup := seen[env.FactID]; dup {
 				continue
 			}
@@ -271,7 +400,7 @@ func deltaOverlayBaseGenerations(targets []deltaOverlayTarget) ([]string, bool) 
 	ids := []string{}
 	scan := false
 	for _, target := range targets {
-		if target.commits.Baseline == "" {
+		if target.commits.Baseline == "" && !target.deltaIncremental {
 			continue
 		}
 		scan = true
@@ -304,7 +433,7 @@ func (s FactStore) readDeltaOverlayTargets(ctx context.Context) ([]deltaOverlayT
 	for rows.Next() {
 		var target deltaOverlayTarget
 		var baseline, unionBase, candidates string
-		if err := rows.Scan(&target.scopeID, &target.generationID, &baseline, &unionBase, &candidates); err != nil {
+		if err := rows.Scan(&target.scopeID, &target.generationID, &baseline, &unionBase, &candidates, &target.deltaIncremental); err != nil {
 			return nil, fmt.Errorf("read delta overlay targets: %w", err)
 		}
 		if err := json.Unmarshal([]byte(candidates), &target.baseCandidates); err != nil {
@@ -319,15 +448,27 @@ func (s FactStore) readDeltaOverlayTargets(ctx context.Context) ([]deltaOverlayT
 	return targets, nil
 }
 
-// readDeltaOverlayInputs loads each overlay's delta repository fact and
-// stable-key collisions in one statement, grouped by scope.
-func (s FactStore) readDeltaOverlayInputs(ctx context.Context, overlays []deltaOverlayCandidates) (map[string][]facts.Envelope, error) {
+type deltaOverlayScopeGenKey struct {
+	scopeID      string
+	generationID string
+}
+
+// readDeltaOverlayInputs loads each overlay's delta repository facts and
+// stable-key collisions across all delta chain links [D1, ..., Dk] in one
+// statement, grouped by (scope_id, generation_id).
+func (s FactStore) readDeltaOverlayInputs(ctx context.Context, overlays []deltaOverlayCandidates) (map[deltaOverlayScopeGenKey][]facts.Envelope, error) {
 	scopeIDs := make([]string, 0, len(overlays))
 	generationIDs := make([]string, 0, len(overlays))
 	var keys []string
 	for _, overlay := range overlays {
-		scopeIDs = append(scopeIDs, overlay.target.scopeID)
-		generationIDs = append(generationIDs, overlay.target.generationID)
+		deltaGenIDs := overlay.chainGenIDs[1:]
+		if len(deltaGenIDs) == 0 {
+			deltaGenIDs = []string{overlay.target.generationID}
+		}
+		for _, genID := range deltaGenIDs {
+			scopeIDs = append(scopeIDs, overlay.target.scopeID)
+			generationIDs = append(generationIDs, genID)
+		}
 		for _, env := range overlay.candidates {
 			if key := strings.TrimSpace(env.StableFactKey); key != "" {
 				keys = append(keys, key)
@@ -341,13 +482,14 @@ func (s FactStore) readDeltaOverlayInputs(ctx context.Context, overlays []deltaO
 		return nil, fmt.Errorf("read delta overlay inputs: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	inputs := make(map[string][]facts.Envelope, len(overlays))
+	inputs := make(map[deltaOverlayScopeGenKey][]facts.Envelope, len(generationIDs))
 	for rows.Next() {
 		env, err := backfill.ScanFactEnvelope(rows)
 		if err != nil {
 			return nil, fmt.Errorf("read delta overlay inputs: %w", err)
 		}
-		inputs[env.ScopeID] = append(inputs[env.ScopeID], env)
+		key := deltaOverlayScopeGenKey{scopeID: env.ScopeID, generationID: env.GenerationID}
+		inputs[key] = append(inputs[key], env)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read delta overlay inputs: %w", err)

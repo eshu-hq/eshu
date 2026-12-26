@@ -408,6 +408,11 @@ func (s IngestionStore) commitScopeGeneration(
 		}
 		s.logCommitStage(ctx, scopeValue, generation, "mark_stream_dropped", markStart, slog.Bool("stream_dropped", true))
 	}
+	if generation.IsDelta && successorObserver.scope.DeltaIncremental {
+		if err := markScopeGenerationDeltaIncremental(ctx, tx, scopeValue.ScopeID, generation.GenerationID); err != nil {
+			return err
+		}
+	}
 	s.logCommitStage(
 		ctx,
 		scopeValue,

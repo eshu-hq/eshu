@@ -337,6 +337,12 @@ func (s Service) processWork(ctx context.Context, work ScopeGenerationWork, work
 		return s.failWork(workCtx, work, start, 0, err, workerID)
 	}
 	s.recordWorkStage(projectCtx, work, "load_facts", loadStart, len(factsForGeneration), workerID)
+	if mode := loaded.EffectiveProjectionMode(); mode != "" && s.Instruments != nil && s.Instruments.ProjectorDeltaProjectionDuration != nil {
+		s.Instruments.ProjectorDeltaProjectionDuration.Record(projectCtx, time.Since(loadStart).Seconds(), metric.WithAttributes(
+			attribute.String("mode", mode),
+			attribute.String("stage", telemetry.DeltaProjectionStageLoadFacts),
+		))
+	}
 	if handled, err := s.markProjectionWriteStarted(workCtx, projectCtx, work, stopHeartbeat, start, workerID); handled {
 		return err
 	}
@@ -349,7 +355,8 @@ func (s Service) processWork(ctx context.Context, work ScopeGenerationWork, work
 	if work.AttemptCount > 1 {
 		scopeValue.PreviousGenerationExists = true
 	}
-	result, err := s.Runner.Project(projectCtx, scopeValue, projectGeneration, factsForGeneration)
+	runCtx := loaded.WithProjectionContext(projectCtx)
+	result, err := s.Runner.Project(runCtx, scopeValue, projectGeneration, factsForGeneration)
 	if err != nil {
 		if heartbeatErr := stopHeartbeat(); heartbeatErr != nil {
 			if s.recordSupersededWork(workCtx, work, start, len(factsForGeneration), heartbeatErr, workerID) ||

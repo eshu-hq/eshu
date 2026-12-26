@@ -233,6 +233,9 @@ func buildProjectionClonePathForEquivalenceTest(scopeValue scope.IngestionScope,
 			intents = append(intents, intent)
 		}
 	}
+	if materializeContent {
+		markZeroEntityContentRecords(&contentMaterialization)
+	}
 	intents = appendScopeGenerationReducerIntents(intents, scopeValue, generation, owned)
 
 	sort.SliceStable(intents, func(i, j int) bool {

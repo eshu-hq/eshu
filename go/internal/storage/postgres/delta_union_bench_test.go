@@ -56,3 +56,41 @@ func BenchmarkFactStoreLoadProjectionFactsUnion(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkFactStoreLoadProjectionFactsFastPath measures the O(changed)
+// pending-delta fast path against the same 2,000-file repository shape as
+// BenchmarkFactStoreLoadProjectionFactsUnion: only the 1 changed file's facts
+// (2 rows: repository + file) are loaded and metadata-checked, with zero base
+// fact_records pages scanned or overlaid.
+func BenchmarkFactStoreLoadProjectionFactsFastPath(b *testing.B) {
+	deltaRows := [][]any{
+		deltaUnionFactRow("delta-repo", "gen-delta-1", "repository", "repository:repo-1",
+			`{"repo_id":"repo-1","local_path":"/repos/alpha","delta_generation":true,"delta_incremental":true,"delta_relative_paths":["f0000.go"],"delta_deleted_relative_paths":[]}`),
+		deltaUnionFactRow("delta-f0000.go", "gen-delta-1", "file", "file:repo-1:f0000.go",
+			`{"repo_id":"repo-1","relative_path":"f0000.go"}`),
+	}
+	work := pendingDeltaLoadWork("gen-delta-1")
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		responses := []queueFakeRows{
+			{},
+			{rows: deltaRows},
+			{rows: [][]any{{true, "commit-active", "commit-base", true, "pending", "gen-active-1"}}},
+			{rows: [][]any{
+				{"gen-base-1", false, "superseded", "commit-base"},
+				{"gen-active-1", true, "active", "commit-active"},
+				{"gen-delta-1", true, "pending", "commit-new"},
+			}},
+			{rows: nil}, // retention probe: base intact
+		}
+		db := &fakeExecQueryer{queryResponses: responses}
+		loaded, err := NewFactStore(db).LoadProjectionFacts(context.Background(), work)
+		if err != nil {
+			b.Fatalf("LoadProjectionFacts(fast path) = %v", err)
+		}
+		if !loaded.FastPath || len(loaded.Facts) != 2 {
+			b.Fatalf("loaded = (FastPath=%v, len=%d), want (true, 2)", loaded.FastPath, len(loaded.Facts))
+		}
+	}
+}

@@ -35,6 +35,19 @@ WHERE scope_id = $1
   AND fact_kind = 'file'
 `
 
+// successorGuardAnchorChainFilePathsQuery reads distinct file paths across a
+// multi-link incremental anchor chain [F, D1, ..., D(k-1)] with code partition
+// pruning.
+const successorGuardAnchorChainFilePathsQuery = `
+SELECT DISTINCT COALESCE(payload ->> 'relative_path', '')
+FROM fact_records
+WHERE scope_id = $1
+  AND generation_id = ANY($2::text[])
+  AND domain_family = 'code'
+  AND fact_kind = 'file'
+  AND is_tombstone = false
+`
+
 // guardPriorSide is one generation sized for the guard's prior: the
 // duplicate-check candidate or the scope's active generation (#8750 F1).
 type guardPriorSide struct {
@@ -80,6 +93,7 @@ type successorPrior struct {
 	candidateSide  guardPriorSide
 	activeSide     guardPriorSide
 	anchorID       string
+	anchorIDs      []string
 	anchorMissing  bool
 	anchorFiles    int
 	activeRead     bool
@@ -189,6 +203,26 @@ func (s IngestionStore) successorPriorForGuard(
 		return successorPrior{}, fmt.Errorf("resolve delta successor anchor for scope %s: %w", scopeValue.ScopeID, err)
 	}
 	prior.anchorID = anchorID
+	prior.anchorIDs = []string{anchorID}
+	// If the currently active generation is an incremental delta chain over
+	// anchorID, include all prior chain links [F, D1, ..., D(k-1)] so the
+	// file-union probe counts files introduced in intermediate deltas as well.
+	activeChainGenID := ""
+	switch {
+	case prior.candidate.Status == scope.GenerationStatusActive && prior.candidate.GenerationID != "" && prior.candidate.GenerationID != anchorID:
+		activeChainGenID = prior.candidate.GenerationID
+	case prior.hasActive && prior.activeID != "" && prior.activeID != anchorID:
+		activeChainGenID = prior.activeID
+	}
+	if activeChainGenID != "" {
+		if activeChain, activeTarget, want, chainErr := store.resolveDeltaUnionChain(ctx, scopeValue.ScopeID, activeChainGenID); chainErr == nil && want && activeTarget.deltaIncremental && len(activeChain) >= 2 {
+			ids := make([]string, 0, len(activeChain))
+			for _, link := range activeChain {
+				ids = append(ids, link.generationID)
+			}
+			prior.anchorIDs = ids
+		}
+	}
 	// The anchor is a full generation, usually one a prior side already
 	// sized: the candidate when it is active, the active side when the
 	// candidate is pending (review N1). Reuse that count instead of reading
@@ -334,7 +368,27 @@ func (s IngestionStore) countAnchorFilesTouched(
 	deltaScope facts.DeltaScope,
 	touchedOrLive map[string]struct{},
 ) (int, error) {
-	rows, err := querier.QueryContext(ctx, successorGuardAnchorFilePathsQuery, scopeID, anchorID)
+	return s.countAnchorChainFilesTouched(ctx, querier, scopeID, anchorID, nil, deltaScope, touchedOrLive)
+}
+
+func (s IngestionStore) countAnchorChainFilesTouched(
+	ctx context.Context,
+	querier db.Queryer,
+	scopeID string,
+	anchorID string,
+	anchorIDs []string,
+	deltaScope facts.DeltaScope,
+	touchedOrLive map[string]struct{},
+) (int, error) {
+	var (
+		rows db.Rows
+		err  error
+	)
+	if len(anchorIDs) > 1 {
+		rows, err = querier.QueryContext(ctx, successorGuardAnchorChainFilePathsQuery, scopeID, anchorIDs)
+	} else {
+		rows, err = querier.QueryContext(ctx, successorGuardAnchorFilePathsQuery, scopeID, anchorID)
+	}
 	if err != nil {
 		return 0, fmt.Errorf("read delta successor anchor file paths: %w", err)
 	}
@@ -418,7 +472,7 @@ func (s IngestionStore) refuseDestructiveSuccessor(
 	var nonCarriedOutcome carry.NonCarriedGuardOutcome
 	if decision.NeedsProbe {
 		probeStart := time.Now()
-		touched, err := s.countAnchorFilesTouched(ctx, tx, scopeValue.ScopeID, prior.anchorID, observer.scope, touchedOrLive)
+		touched, err := s.countAnchorChainFilesTouched(ctx, tx, scopeValue.ScopeID, prior.anchorID, prior.anchorIDs, observer.scope, touchedOrLive)
 		probeDuration = time.Since(probeStart)
 		if err != nil {
 			return false, err

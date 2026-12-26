@@ -52,7 +52,8 @@ delta_base AS (
     SELECT DISTINCT ON (generation.scope_id)
         generation.scope_id,
         generation.generation_id AS base_generation_id,
-        generation.ingested_at AS base_ingested_at
+        generation.ingested_at AS base_ingested_at,
+        generation.activated_at AS base_activated_at
     FROM scope_generations AS generation
     JOIN ingestion_scopes AS scope ON scope.scope_id = generation.scope_id
     JOIN scope_generations AS active ON active.generation_id = scope.active_generation_id
@@ -62,7 +63,11 @@ delta_base AS (
       AND active.is_delta = true
       AND generation.is_delta = false
       AND generation.activated_at IS NOT NULL
-    ORDER BY generation.scope_id, generation.ingested_at DESC, generation.generation_id DESC
+      AND (
+          COALESCE(NULLIF(BTRIM(active.delta_union_base_commit_sha), ''), NULLIF(BTRIM(active.delta_baseline_commit_sha), ''), '') = ''
+          OR generation.source_commit_sha = COALESCE(NULLIF(BTRIM(active.delta_union_base_commit_sha), ''), NULLIF(BTRIM(active.delta_baseline_commit_sha), ''))
+      )
+    ORDER BY generation.scope_id, (generation.status IN ('active', 'completed')) DESC, generation.ingested_at DESC, generation.generation_id DESC
 ),
 provisional AS (
     SELECT generation.scope_id, generation.generation_id, scope.scope_kind,
@@ -93,7 +98,8 @@ provisional AS (
          AND generation.projection_write_started_at > COALESCE(last_full.full_write_started_at, '-infinity'::timestamptz)) AS uncovered,
         (base.base_generation_id IS NOT NULL
          AND (generation.generation_id = base.base_generation_id
-              OR (generation.ingested_at, generation.generation_id) > (base.base_ingested_at, base.base_generation_id))) AS delta_protected
+              OR (generation.ingested_at, generation.generation_id) > (base.base_ingested_at, base.base_generation_id)
+              OR (generation.activated_at IS NOT NULL AND generation.activated_at >= base.base_activated_at))) AS delta_protected
     FROM scope_generations AS generation
     JOIN ingestion_scopes AS scope ON scope.scope_id = generation.scope_id
     LEFT JOIN last_activated_full_write AS last_full ON last_full.scope_id = generation.scope_id

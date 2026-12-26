@@ -49,6 +49,12 @@ const (
 	CodeReachabilityTriggerAudit = "audit"
 )
 
+// Closed outcome values for eshu_dp_code_reachability_delta_loads_total.
+const (
+	CodeReachabilityDeltaLoadOutcomeLoaded          = "loaded"
+	CodeReachabilityDeltaLoadOutcomeBaseUnavailable = "base_unavailable"
+)
+
 // registerCodeReachabilityIdle registers the #10870 code-reachability
 // idle-probe instruments on inst. Labels are closed bounded sets: kind (the
 // five cycle kinds above) and trigger (probe, audit). No scope, generation,
@@ -72,6 +78,12 @@ func registerCodeReachabilityIdle(meter metric.Meter, inst *Instruments) error {
 		metric.WithDescription("Current code-reachability projection idle backoff delay in seconds; 0 means a productive cycle re-polled immediately (#10870)"),
 	); err != nil {
 		return fmt.Errorf("register CodeReachabilityProjectionBackoff gauge: %w", err)
+	}
+	if inst.CodeReachabilityDeltaLoads, err = meter.Int64Counter(
+		"eshu_dp_code_reachability_delta_loads_total",
+		metric.WithDescription("Code-reachability delta-generation chain loads by closed outcome (loaded, base_unavailable)"),
+	); err != nil {
+		return fmt.Errorf("register CodeReachabilityDeltaLoads counter: %w", err)
 	}
 	return nil
 }

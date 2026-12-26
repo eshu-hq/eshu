@@ -30,7 +30,7 @@ const (
 	deltaOverlayActiveScopeJoin  = "AND scope.active_generation_id = fact.generation_id"
 	deltaOverlayBaseJoin         = "AND scope.active_generation_id <> fact.generation_id\nJOIN scope_generations AS active_delta\n  ON active_delta.scope_id = scope.scope_id\n AND active_delta.generation_id = scope.active_generation_id"
 	deltaOverlayActiveGeneration = "AND generation.status = 'active'"
-	deltaOverlayBaseFullPrefix   = "AND generation.is_delta = false\n  AND generation.activated_at IS NOT NULL\n  AND generation.source_commit_sha = COALESCE(NULLIF(TRIM(active_delta.delta_union_base_commit_sha), ''), NULLIF(TRIM(active_delta.delta_baseline_commit_sha), ''))\n  AND active_delta.is_delta = true\n  AND active_delta.status = 'active'\n  AND fact.generation_id = ANY($"
+	deltaOverlayBaseFullPrefix   = "AND generation.activated_at IS NOT NULL\n  AND generation.status IN ('active', 'completed', 'superseded')\n  AND active_delta.is_delta = true\n  AND active_delta.status = 'active'\n  AND fact.generation_id = ANY($"
 	// deltaOverlayFactBranch marks one fact branch, FROM- or JOIN-shaped.
 	deltaOverlayFactBranch = "fact_records AS fact"
 )
@@ -118,11 +118,14 @@ func isSQLIdentifierByte(b byte) bool {
 // primary key instead (deltaUnionTargetQuery). With no delta-active scope the
 // read skips the base scan entirely.
 //
-// The last column (#9611) is a JSON array of the scope's candidate base
-// generations: every activated full generation at the union-base commit,
-// with the exact predicate the derived base text applies, so binding them
-// restricts the base pages without narrowing them. resolveDeltaBases still
-// picks the one base among them for each scope the rows reach.
+// The fifth column (#9611) is a JSON array of the scope's candidate prior
+// generations: for legacy cumulative deltas, every activated full generation
+// at the union-base commit; for incremental deltas (delta_incremental = true),
+// every activated prior generation [F, D1, ..., D(k-1)] from the newest prior
+// activated full (matching union-base when fenced, or newest activated full
+// when unfenced) up to the active delta. The sixth column reports whether the
+// active delta is incremental so overlayDeltaBase chooses chain-aware
+// resolution vs batched 2-gen resolution.
 const deltaOverlayTargetsQuery = `
 SELECT scope.scope_id,
        active.generation_id,
@@ -132,10 +135,45 @@ SELECT scope.scope_id,
          SELECT jsonb_agg(base.generation_id ORDER BY base.generation_id)
          FROM scope_generations AS base
          WHERE base.scope_id = scope.scope_id
-           AND base.is_delta = false
+           AND base.generation_id <> active.generation_id
            AND base.activated_at IS NOT NULL
-           AND base.source_commit_sha = COALESCE(NULLIF(TRIM(active.delta_union_base_commit_sha), ''), NULLIF(TRIM(active.delta_baseline_commit_sha), ''))
-       ), '[]'::jsonb)::text
+           AND base.status IN ('active', 'completed', 'superseded')
+           AND (
+             (
+               COALESCE(active.payload ->> 'delta_incremental', '') <> 'true'
+               AND base.is_delta = false
+               AND base.source_commit_sha = COALESCE(NULLIF(TRIM(active.delta_union_base_commit_sha), ''), NULLIF(TRIM(active.delta_baseline_commit_sha), ''))
+             )
+             OR (
+               COALESCE(active.payload ->> 'delta_incremental', '') = 'true'
+               AND (
+                 active.activated_at IS NULL
+                 OR base.activated_at < active.activated_at
+                 OR (base.activated_at = active.activated_at AND base.generation_id < active.generation_id)
+               )
+               AND base.activated_at >= COALESCE((
+                 SELECT root.activated_at
+                 FROM scope_generations AS root
+                 WHERE root.scope_id = scope.scope_id
+                   AND root.is_delta = false
+                   AND root.activated_at IS NOT NULL
+                   AND root.status IN ('active', 'completed', 'superseded')
+                   AND (
+                     active.activated_at IS NULL
+                     OR root.activated_at < active.activated_at
+                     OR (root.activated_at = active.activated_at AND root.generation_id < active.generation_id)
+                   )
+                   AND (
+                     COALESCE(NULLIF(TRIM(active.delta_union_base_commit_sha), ''), NULLIF(TRIM(active.delta_baseline_commit_sha), ''), '') = ''
+                     OR root.source_commit_sha = COALESCE(NULLIF(TRIM(active.delta_union_base_commit_sha), ''), NULLIF(TRIM(active.delta_baseline_commit_sha), ''))
+                   )
+                 ORDER BY root.activated_at DESC, root.generation_id DESC
+                 LIMIT 1
+               ), 'infinity'::timestamptz)
+             )
+           )
+       ), '[]'::jsonb)::text,
+       COALESCE(active.payload ->> 'delta_incremental', '') = 'true'
 FROM ingestion_scopes AS scope
 JOIN scope_generations AS active
   ON active.scope_id = scope.scope_id

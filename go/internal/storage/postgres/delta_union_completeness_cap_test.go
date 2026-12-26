@@ -13,6 +13,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/goldengate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fixtures"
 )
 
 // deltaUnionCapCall records one QueryContext call against the cap fake.
@@ -43,7 +44,7 @@ func (r *deltaUnionCapRows) Scan(dest ...any) error {
 	if r.index >= len(r.rows) {
 		return errors.New("scan called without row")
 	}
-	row := r.rows[r.index]
+	row := fixtures.PadQueueFakeRow(r.rows[r.index], len(dest))
 	if len(dest) != len(row) {
 		return fmt.Errorf("scan destination count = %d, want %d", len(dest), len(row))
 	}
@@ -359,7 +360,7 @@ func TestFactStoreReadDeltaUnionActiveAtScopeCapSucceeds(t *testing.T) {
 		facts: [][]any{
 			{"scope-2000", "repo-2000", "gen-delta-2000", "active", true, "file", "file:repo-2000:a.go", "a.go", false, false},
 		},
-		deltas: [][]any{{"scope-2000", []byte(`["a.go"]`), []byte(`[]`)}},
+		deltas: [][]any{{"scope-2000", "gen-delta-2000", []byte(`["a.go"]`), []byte(`[]`)}},
 	}
 	store := NewFactStore(database)
 

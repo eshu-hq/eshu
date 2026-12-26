@@ -4,13 +4,19 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
 // The #8779 negative cases for the projection fact boundary. Accepting a
@@ -192,5 +198,170 @@ func assertProjectRejects(t *testing.T, generation scope.ScopeGeneration, input 
 	if len(canonicalWriter.calls) != 0 || len(contentWriter.calls) != 0 || len(intentWriter.calls) != 0 {
 		t.Fatalf("writes after a boundary rejection: canonical=%d content=%d intents=%d, want none",
 			len(canonicalWriter.calls), len(contentWriter.calls), len(intentWriter.calls))
+	}
+}
+
+func TestProjectSetsPurgeEntitiesForZeroEntityModifiedFileAndEmitsDeltaTelemetry(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	instruments, err := telemetry.NewInstruments(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	if err != nil {
+		t.Fatalf("NewInstruments: %v", err)
+	}
+	var logs bytes.Buffer
+	contentWriter := &recordingContentWriter{}
+	canonicalWriter := &recordingCanonicalWriter{}
+	intentWriter := &recordingIntentWriter{}
+	rt := Runtime{
+		CanonicalWriter: canonicalWriter,
+		ContentWriter:   contentWriter,
+		IntentWriter:    intentWriter,
+		Instruments:     instruments,
+		Logger:          slog.New(slog.NewJSONHandler(&logs, nil)),
+	}
+
+	gen := boundaryDeltaGeneration()
+	observed := gen.ObservedAt
+	input := []facts.Envelope{
+		boundaryDeltaRepositoryFact(),
+		boundaryFileFact("fact-file-empty", boundaryScopeID, boundaryDeltaGenID),
+		{
+			FactID:        "fact-content-empty",
+			ScopeID:       boundaryScopeID,
+			GenerationID:  boundaryDeltaGenID,
+			FactKind:      "content",
+			StableFactKey: "content:repo-8779:keep.go",
+			ObservedAt:    observed,
+			Payload: map[string]any{
+				"repo_id":      "repo-8779",
+				"content_path": "keep.go",
+				"content_body": "package main\n",
+				"content_hash": "hash-empty",
+			},
+			SourceRef: facts.Ref{SourceSystem: "git", FactKey: "fact-content-empty"},
+		},
+		{
+			FactID:        "fact-content-with-entity",
+			ScopeID:       boundaryScopeID,
+			GenerationID:  boundaryDeltaGenID,
+			FactKind:      "content",
+			StableFactKey: "content:repo-8779:populated.go",
+			ObservedAt:    observed,
+			Payload: map[string]any{
+				"repo_id":      "repo-8779",
+				"content_path": "populated.go",
+				"content_body": "package main\nfunc Live() {}\n",
+				"content_hash": "hash-pop",
+			},
+			SourceRef: facts.Ref{SourceSystem: "git", FactKey: "fact-content-with-entity"},
+		},
+		{
+			FactID:        "fact-entity-live",
+			ScopeID:       boundaryScopeID,
+			GenerationID:  boundaryDeltaGenID,
+			FactKind:      "content_entity",
+			StableFactKey: "content_entity:repo-8779:populated.go:Live",
+			ObservedAt:    observed,
+			Payload: map[string]any{
+				"repo_id":       "repo-8779",
+				"entity_id":     "ent-live-1",
+				"relative_path": "populated.go",
+				"entity_type":   "Function",
+				"entity_name":   "Live",
+				"start_line":    2,
+				"end_line":      2,
+			},
+			SourceRef: facts.Ref{SourceSystem: "git", FactKey: "fact-entity-live"},
+		},
+	}
+
+	ctx := WithDeltaProjectionContext(context.Background(), DeltaProjectionContext{
+		Mode: telemetry.DeltaProjectionModeFastPath,
+	})
+	if _, err := rt.Project(ctx, boundaryDeltaScope(), gen, input); err != nil {
+		t.Fatalf("Project() error = %v, want nil", err)
+	}
+	if len(contentWriter.calls) != 1 {
+		t.Fatalf("content write calls = %d, want 1", len(contentWriter.calls))
+	}
+	recordsByPath := map[string]bool{}
+	for _, rec := range contentWriter.calls[0].Records {
+		recordsByPath[rec.Path] = rec.PurgeEntities
+	}
+	if !recordsByPath["keep.go"] {
+		t.Fatalf("keep.go PurgeEntities = false, want true for modified file with 0 entities")
+	}
+	if recordsByPath["populated.go"] {
+		t.Fatalf("populated.go PurgeEntities = true, want false for file with emitted entities")
+	}
+
+	// Verify delta projection duration histogram recorded fast_path stages.
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatalf("Collect metrics: %v", err)
+	}
+	seenStages := map[string]bool{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "eshu_dp_projector_delta_projection_duration_seconds" {
+				continue
+			}
+			hist := m.Data.(metricdata.Histogram[float64])
+			for _, dp := range hist.DataPoints {
+				mode, _ := dp.Attributes.Value("mode")
+				stage, _ := dp.Attributes.Value("stage")
+				if mode.AsString() == telemetry.DeltaProjectionModeFastPath {
+					seenStages[stage.AsString()] = true
+				}
+			}
+		}
+	}
+	for _, stage := range []string{
+		telemetry.DeltaProjectionStageBuildProjection,
+		telemetry.DeltaProjectionStageCanonicalWrite,
+		telemetry.DeltaProjectionStageContentWrite,
+	} {
+		if !seenStages[stage] {
+			t.Fatalf("missing eshu_dp_projector_delta_projection_duration_seconds for fast_path stage=%q (got %v)", stage, seenStages)
+		}
+	}
+
+	// Verify structured log fields delta_projection_mode and facts_loaded.
+	logText := logs.String()
+	for _, want := range []string{`"delta_projection_mode":"fast_path"`, `"facts_loaded":5`} {
+		if !strings.Contains(logText, want) {
+			t.Fatalf("projector logs missing %s:\n%s", want, logText)
+		}
+	}
+}
+
+func TestProjectAcceptsMultiLinkChainBaseGenerationsFromContext(t *testing.T) {
+	t.Parallel()
+
+	gen := boundaryDeltaGeneration()
+	gen.DeltaUnionBaseGenerationID = boundaryBaseGenID
+	const intermediateGenID = "gen-8779-mid-d1"
+	ctx := WithDeltaProjectionContext(context.Background(), DeltaProjectionContext{
+		Mode:              telemetry.DeltaProjectionModeUnionRebuild,
+		BaseGenerationIDs: []string{boundaryBaseGenID, intermediateGenID},
+	})
+	rt := Runtime{
+		CanonicalWriter: &recordingCanonicalWriter{},
+		ContentWriter:   &recordingContentWriter{},
+		IntentWriter:    &recordingIntentWriter{},
+	}
+	input := []facts.Envelope{
+		boundaryDeltaRepositoryFact(),
+		boundaryFileFact("fact-base", boundaryScopeID, boundaryBaseGenID),
+		boundaryFileFact("fact-mid", boundaryScopeID, intermediateGenID),
+	}
+	if _, err := rt.Project(ctx, boundaryDeltaScope(), gen, input); err != nil {
+		t.Fatalf("Project(multi-link chain) error = %v, want nil", err)
+	}
+	// A stray generation not in the chain is still rejected.
+	stray := append(input, boundaryFileFact("fact-stray", boundaryScopeID, boundaryThirdGenID))
+	if _, err := rt.Project(ctx, boundaryDeltaScope(), gen, stray); err == nil {
+		t.Fatal("Project(stray generation outside chain) error = nil, want rejection")
 	}
 }
