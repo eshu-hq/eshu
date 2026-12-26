@@ -381,3 +381,8 @@ tests:
     class: verified_scheduled
     reason: "#10822 S3: postgres-scheduled retirement_claim group; live PostgreSQL 18 proof of AdvanceGraphCursor durable graph progress: counted and plain cursor advances persist atomically with the rows_deleted ledger (including the parameter_retract_skipped flag), the monotonic guard and wrong phase report ErrPhaseMismatch, stale epoch and wrong owner report ErrLeaseLost without writing, and the graph_retract -> census -> purge advance chain survives an expired-lease takeover re-claim with cursor, ledger, and graph capture intact"
     runner: postgres-scheduled
+  - file: go/internal/storage/postgres/impact_supports_reader_pr_live_test.go
+    tag: ~
+    class: verified_scheduled
+    reason: "#12364, #12346: postgres-scheduled fanout group (ESHU_POSTGRES_DSN); PR-triggered scheduled-lane twin of the #11198/#11199 supports-reader equality proof on isolated-schema live PostgreSQL 18, comparing ListActiveSecurityAlertReconciliationFacts and GetSupplyChainAdvisoriesForRepos against the frozen finding-fact oracles across all filter shapes and old-writer sync"
+    runner: postgres-scheduled

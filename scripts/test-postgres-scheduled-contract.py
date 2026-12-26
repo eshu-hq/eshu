@@ -476,5 +476,17 @@ class PostgresScheduledContractTests(unittest.TestCase):
         for path in ("scripts/lib/postgres_scheduled_preambles.py", "scripts/test-postgres-scheduled-preambles.py"):
             self.assertIn(path, CONTRACT.PR_PATHS)
 
+    def test_issue_12364_supports_reader_pr_live_enrolled(self) -> None:
+        proof = "go/internal/storage/postgres/impact_supports_reader_pr_live_test.go"
+        row = json.loads((ROOT / "scripts/lib/postgres_scheduled_inventory.d/fanout.json").read_text(encoding="utf-8"))[proof]
+        self.assertEqual(row["group"], "fanout")
+        self.assertEqual(row["tests"], ["TestSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsPRLive"])
+        spec = (ROOT / "specs/ci-pr-workflows.d/postgres-scheduled-live.yml").read_text(encoding="utf-8")
+        for target in ("go/internal/storage/postgres/facts_active_security_alert_reconciliation.go",
+                       "go/internal/storage/postgres/supply_chain_impact_supports_page.go", proof):
+            self.assertIn(target, CONTRACT.PR_PATHS)
+            self.assertIn(f"  - {target}\n", spec)
+            self.assertTrue((ROOT / target).is_file(), f"missing file: {target}")
+
 if __name__ == "__main__":
     unittest.main()

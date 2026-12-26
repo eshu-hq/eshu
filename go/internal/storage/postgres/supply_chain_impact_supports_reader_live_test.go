@@ -166,7 +166,7 @@ func b2cSeed(t *testing.T, ctx context.Context, db *sql.DB) {
 		t.Fatalf("seeded %d impact supports, want at least 4", len(impactIDs))
 	}
 	store := NewFactStore(SQLDB{DB: db})
-	if err := store.UpsertFacts(ctx, []facts.Envelope{
+	alertFacts := []facts.Envelope{
 		{
 			FactID: impactIDs[0] + "-alert", ScopeID: b2cAlertScope, GenerationID: b2cGenA, FactKind: facts.SecurityAlertRepositoryAlertFactKind,
 			StableFactKey: "alert:1", SchemaVersion: "1.0.0", CollectorKind: "synthetic", SourceConfidence: "reported", ObservedAt: now,
@@ -182,8 +182,12 @@ func b2cSeed(t *testing.T, ctx context.Context, db *sql.DB) {
 			StableFactKey: "alert:2", SchemaVersion: "1.0.0", CollectorKind: "synthetic", SourceConfidence: "reported", ObservedAt: now,
 			Payload: map[string]any{"repository_id": "repo:r1", "package_id": "pkg:npm/p2", "ghsa_ids": []any{"GHSA-2222"}},
 		},
-	}); err != nil {
+	}
+	if err := store.UpsertFacts(ctx, alertFacts); err != nil {
 		t.Fatalf("seed alert facts: %v", err)
+	}
+	if err := refreshSecurityAlertReconciliationKeys(ctx, SQLDB{DB: db}, alertFacts); err != nil {
+		t.Fatalf("seed alert reconciliation keys: %v", err)
 	}
 }
 
@@ -341,6 +345,11 @@ func b2cPayloadText(t *testing.T, raw string) string {
 func TestSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsLive(t *testing.T) {
 	db, ctx := openPreC2IsolatedLiveDB(t, "b2c_reader_equality",
 		workflowControlIntegrationDSNEnv+" is not set; skipping Postgres integration test")
+	runSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsLive(t, ctx, db)
+}
+
+func runSecurityAlertReconciliationAndAdvisoryLoadersEqualFactReadsLive(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
 	b2cSeedWithFactTwins(t, ctx, db)
 	store := NewFactStore(SQLDB{DB: db})
 
