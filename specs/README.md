@@ -25,7 +25,7 @@ documentation.
   class, deterministic no-provider posture, read surfaces, and gap-tracking
   issues. Each row also declares `ecosystem` (a package ecosystem, or `none`
   with `ecosystem_reason`), `manifest_files`, and `pin_files`. It is enforced by
-  `scripts/verify-parser-relationship-kit.sh`; the manifest and pin files are
+  `cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..`; the manifest and pin files are
   checked against the parser registry by `TestEcosystemManifestAndPinGate*` in
   `go/internal/parser`.
 - `fact-kind-registry.v1.yaml` maps every first-party fact kind to its schema

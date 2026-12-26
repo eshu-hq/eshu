@@ -82,7 +82,7 @@ func splitImports(src []byte) (parts fileParts, ok bool, err error) {
 //
 // Seeing one file, this cannot tell a package move from a swap between two
 // packages that both exist. The caller must prove the move from the tree:
-// scripts/lib/parser_relationship_comment_only_diff.sh checks that the old
+// go/internal/devcmd/ci-gates/parserkit checks that the old
 // package directory disappeared and the new one appeared in the same diff.
 func internalImportRenameOnly(baseSrc, headSrc []byte) (importRename, bool, error) {
 	base, baseOK, err := splitImports(baseSrc)

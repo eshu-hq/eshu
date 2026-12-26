@@ -189,7 +189,6 @@ while IFS='|' read -r sourced_gate sourced_lib sourced_tier sourced_trigger; do
 		rg --fixed-strings -- "matched trigger \"${sourced_trigger}\" on path \"${sourced_lib}\"" >/dev/null ||
 		fail "${sourced_gate} selected for the wrong reason (${sourced_lib} via ${sourced_trigger})"
 done <<'SOURCED_LIB_GATES'
-parser-relationship-kit|scripts/lib/parser_relationship_language_ledger.sh|pre-pr|
 ifa-determinism|scripts/lib/ifa_sql_delta_live.sh|pre-pr|scripts/lib/ifa_*_live*.sh
 ifa-fault-injection|scripts/lib/ifa_determinism_common.sh|pre-pr|
 docs-build-changed|scripts/lib/test-verify-docs-build-changed-fake-uv.sh|pre-push|

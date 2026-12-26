@@ -10,6 +10,10 @@ validator, and glob matcher live in [`internal/cigates`](../../cigates).
 
 ## Subcommands
 
+### parser-relationship-kit
+
+Runs `parserkit.Run` (`internal/devcmd/ci-gates/parserkit`) for parser, relationship, maturity, ledger, and Rust test-command lockstep: `ci-gates parser-relationship-kit [--repo-root <path>] [--base <ref>]`.
+
 ### select
 
 ```bash
@@ -465,14 +469,7 @@ ci-gates fragments --registry specs/ci-gates.v1.yaml
 ci-gates compare --left specs/ci-gates.v1.yaml --right /tmp/ci-gates-flat.yaml
 ```
 
-`fragments` prints the ordered paths accepted by the production loader, one
-per line. It prints nothing for a validated flat registry. The flat-view
-helper uses this output so quoted and inline YAML references cannot be
-silently omitted. `compare` loads both registries and checks every gate and
-the required checks, hygiene hooks, and non-gate workflows. It ignores only
-the representation choice between fragments and a flat view. The helper
-requires this comparison before handing a temporary flat view to text-based
-consumers, including main-health.
+`fragments` prints the ordered paths accepted by the production loader, one per line, and prints nothing for a validated flat registry. `compare` loads both registries and verifies every gate, required check, hygiene hook, and non-gate workflow regardless of flat vs. fragment layout.
 
 ## Thin shell wrappers
 

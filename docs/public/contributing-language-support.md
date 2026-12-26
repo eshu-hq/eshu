@@ -156,7 +156,7 @@ parser-family extension.
    missing, unexpected, and duplicate graph facts deterministically so CI does
    not compare Eshu output to itself. Its `ScoreAccuracy` scorer adds per-type
    and overall precision/recall, so an edge resolved to the wrong callee fails.
-9. Run the focused Go tests, `scripts/verify-parser-relationship-kit.sh`, the docs build, and `git diff --check`.
+9. Run the focused Go tests, `(cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..)`, the docs build, and `git diff --check`.
 10. When the contribution adds a parser, extension, or file binding, add one
     file for the parser key to the git collector's content-version fixture (the
     registry fingerprint moves `GenerationContentVersion` on its own, #7986), then
@@ -486,7 +486,7 @@ Run the focused parser tests, parser/relationship kit verifier, and docs build:
 
 ```bash
 (cd go && go test ./internal/parser/... ./internal/collector ./internal/content/shape -count=1)
-scripts/verify-parser-relationship-kit.sh
+(cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..)
 uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
   mkdocs build --strict --clean --config-file docs/mkdocs.yml
 ```

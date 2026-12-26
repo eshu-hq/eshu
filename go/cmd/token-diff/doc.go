@@ -85,8 +85,7 @@
 //
 // token-diff only classifies one file's two versions; it does not resolve
 // git refs, detect added/deleted/renamed paths, or decide the diff base.
-// The caller (scripts/verify-parser-relationship-kit.sh, via
-// scripts/lib/parser_relationship_comment_only_diff.sh) is responsible for:
+// The caller (for example go/internal/devcmd/ci-gates/parserkit) is responsible for:
 // resolving the gate's own $base (with its three-dot-then-two-dot
 // merge-base fallback), reading the base blob with `git show`, and treating
 // an added, deleted, or renamed path as changed without ever invoking this

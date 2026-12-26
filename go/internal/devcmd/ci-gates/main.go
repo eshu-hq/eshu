@@ -27,6 +27,7 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"github.com/eshu-hq/eshu/go/internal/devcmd/ci-gates/parserkit"
 )
 
 func main() {
@@ -68,6 +69,8 @@ func main() {
 		err = runPRPlan(args)
 	case "generate-leaf-filters":
 		err = runGenerateLeafFilters(args)
+	case "parser-relationship-kit":
+		err = parserkit.Run(args, os.Stdout, os.Stderr)
 	default:
 		_, _ = fmt.Fprintf(os.Stderr, "ci-gates: unknown subcommand %q\n", sub)
 		usage(os.Stderr)

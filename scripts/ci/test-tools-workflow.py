@@ -118,7 +118,7 @@ class ToolsWorkflowTest(unittest.TestCase):
             "scripts/ci/test-template-collector-caller.sh",
             "scripts/generate-contracttest.sh",
             "scripts/generate-fact-kind-registry.sh",
-            "scripts/verify-parser-relationship-kit.sh",
+            "go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..",
             "scripts/verify-telemetry-coverage.sh",
             "scripts/generate-operator-dashboard.sh",
             "scripts/verify-env-registry-doc.sh",

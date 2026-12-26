@@ -115,7 +115,7 @@ jobs:
             specs/fact-kind-registry-contracts.d
 
       - name: Verify parser relationship kit
-        run: bash scripts/verify-parser-relationship-kit.sh
+        run: cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..
 
       - name: Verify telemetry coverage
         run: scripts/verify-telemetry-coverage.sh

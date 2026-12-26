@@ -1,7 +1,7 @@
 # token-diff
 
 A small CLI that decides whether two versions of a Go source file are
-behavior-identical, for `scripts/verify-parser-relationship-kit.sh`'s
+behavior-identical, originally built for `parser-relationship-kit`'s
 comment-only-edit exemption (issue #6647) and its internal import rename
 exemption (issue #6818). See `doc.go` for the full godoc contract; this file
 covers ownership and operational context.
@@ -19,14 +19,14 @@ specific unsafe patterns (`//go:build`, a raw-string line starting with
 
 ## Ownership
 
-This tool has exactly one caller:
-`scripts/lib/parser_relationship_comment_only_diff.sh`, sourced by
-`scripts/verify-parser-relationship-kit.sh`. That shell layer owns
-everything git-shaped (resolving the gate's `$base`, reading the base blob
-with `git show`, and treating an added/deleted/renamed path as a real
-change without ever invoking this tool). This package owns only the pure
-comparison: given two files' bytes, are they token-identical under the
-comment-only exemption rules.
+`go/internal/devcmd/ci-gates/parserkit` now implements the same token-stream
+exemption in-process for `ci-gates parser-relationship-kit` (#13374), while
+this standalone CLI remains available for manual or script-driven inspection.
+Callers own everything git-shaped (resolving `$base`, reading the base blob
+with `git show`, and treating an added/deleted/renamed path as a real change
+without invoking this tool). This package owns only the pure comparison: given
+two files' bytes, are they token-identical under the comment-only exemption
+rules.
 
 ## Operational notes
 
@@ -53,11 +53,6 @@ comment-only exemption rules.
 `go test ./cmd/token-diff -count=1` covers the cases enumerated in the
 package doc comment, plus the fail-closed path on an unparseable file.
 `rename_test.go` covers the import rename mode, including the refused
-shapes. The gate-level rename cases live in
-`scripts/lib/test-verify-parser-relationship-kit-import-rename-cases.sh`. The
-shell-level acceptance cases (the full adversarial list: directive
-comments, raw strings, added/deleted/renamed files, the dead-code rule
-staying separate, cgo) live in
-`scripts/lib/test-verify-parser-relationship-kit-dsl-comment-only-cases.sh`,
-run through the real gate end to end rather than through this binary
-directly.
+shapes. End-to-end gate tests for comment-only and internal-package-move
+exemptions live in `go/internal/devcmd/ci-gates/parserkit/`
+(`comment_only_test.go` and `import_rename_test.go`).

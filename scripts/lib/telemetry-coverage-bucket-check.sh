@@ -21,7 +21,7 @@
 # filter still only matched direct children of scripts/, e.g.
 # scripts/*verify-telemetry-coverage*.sh, which this scripts/lib/ file is
 # not). The convention mirrors other scripts/lib/*.sh chunks (e.g.
-# parser_relationship_language_ledger.sh). The point of dual registration is
+# ifa_determinism_common.sh). The point of dual registration is
 # to NOT recreate the self-trigger gap tracked in #5873 for this new file —
 # that gap is about the gate's own change-detection completeness in
 # general, not something this comment claims to fix for

@@ -6,8 +6,8 @@
 
 check_parser_relationship_trigger_parity() {
 	local gate_block gate_job ledger_path selection
-	local helper_path docs_path docs_trigger root_docs_path root_docs_trigger
-	local parser_docs_path parser_docs_trigger test_helper_trigger
+	local docs_path docs_trigger root_docs_path root_docs_trigger
+	local parser_docs_path parser_docs_trigger go_gate_trigger
 
 	gate_block="$(
 		sed -n '/^  - id: parser-relationship-kit$/,/^  - id:/p' "${registry}"
@@ -33,7 +33,7 @@ check_parser_relationship_trigger_parity() {
 		fail "parser-relationship-kit selected ledger-only change for the wrong reason (${ledger_path})"
 
 	require "parser relationship verifier step" \
-		'bash scripts/verify-parser-relationship-kit.sh' \
+		'cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..' \
 		"${static_contract_workflow}"
 	rg --multiline --fixed-strings -- \
 		"      - name: Checkout repository
@@ -72,16 +72,15 @@ check_parser_relationship_trigger_parity() {
 	require_path_line "${gate_block}" "${parser_docs_trigger}" \
 		"parser-relationship-kit registry triggers omit parser package Markdown"
 
-	test_helper_trigger='scripts/lib/test-verify-parser-relationship-kit-*'
-	require_path_line "${gate_block}" "${test_helper_trigger}" \
-		"parser-relationship-kit registry triggers omit its sourced test helpers"
-
-	for helper_path in \
-		scripts/lib/parser_documented_test_commands.sh \
-		scripts/lib/parser_documented_test_goflags.sh \
-		scripts/lib/parser_documented_test_preamble_assignments.sh \
-		scripts/lib/parser_documented_test_scan.sh; do
-		require_path_line "${gate_block}" "${helper_path}" \
-			"parser-relationship-kit registry triggers omit sourced helper ${helper_path}"
-	done
+	go_gate_trigger='go/internal/devcmd/ci-gates/**'
+	require_path_line "${gate_block}" "${go_gate_trigger}" \
+		"parser-relationship-kit registry triggers omit its Go implementation package"
+	selection="$(
+		printf '%s\n' 'go/internal/devcmd/ci-gates/parserkit/run.go' |
+			(cd "${repo_root}/go" && go run ./internal/devcmd/ci-gates select \
+				--registry "${registry}" --tier pre-pr --paths-from - --explain)
+	)"
+	printf '%s\n' "${selection}" |
+		rg '^SELECTED[[:space:]]+parser-relationship-kit[[:space:]]' >/dev/null ||
+		fail "a parserkit Go change did not select parser-relationship-kit"
 }

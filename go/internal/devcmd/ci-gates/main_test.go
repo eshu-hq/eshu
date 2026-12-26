@@ -417,3 +417,22 @@ func TestParseCategories_RejectsUnknown(t *testing.T) {
 		t.Errorf("empty should be (nil,nil), got (%v,%v)", got, err)
 	}
 }
+
+func TestParserRelationshipKitSubcommand_UsageAndDispatch(t *testing.T) {
+	t.Parallel()
+	var buf strings.Builder
+	usage(&buf)
+	if !strings.Contains(buf.String(), "parser-relationship-kit") {
+		t.Fatalf("usage() missing parser-relationship-kit:\n%s", buf.String())
+	}
+
+	bin := buildBinary(t)
+	cmd := exec.Command(bin, "parser-relationship-kit", "--no-such-flag")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("expected non-zero exit for unknown parser-relationship-kit flag, got output:\n%s", out)
+	}
+	if !strings.Contains(string(out), "ci-gates parser-relationship-kit:") {
+		t.Errorf("expected parser-relationship-kit dispatch error prefix, got:\n%s", out)
+	}
+}
