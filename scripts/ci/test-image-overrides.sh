@@ -67,4 +67,20 @@ if ! jq -e 'length == 5 and all(.[]; .with["driver-opts"] == "image=${{ env.CI_B
   echo 'FAIL: a PR Buildx setup still uses an implicit image' >&2
   failures=$((failures + 1))
 fi
+# Smoke helper for the ci-tools image stays valid bash, exits 64 without args,
+# and matches its documented name in scripts/ci/tools.README.md.
+if ! bash -n scripts/ci/smoke-tools-image.sh; then
+  echo 'FAIL: scripts/ci/smoke-tools-image.sh failed bash -n' >&2
+  failures=$((failures + 1))
+fi
+smoke_rc=0
+smoke_err="$(bash scripts/ci/smoke-tools-image.sh 2>&1)" || smoke_rc=$?
+if [[ "${smoke_rc}" -ne 64 ]] || [[ "${smoke_err}" != *"usage:"* ]]; then
+  printf 'FAIL: scripts/ci/smoke-tools-image.sh no-arg check got rc=%s err=%s (want rc=64 + usage)\n' "${smoke_rc}" "${smoke_err}" >&2
+  failures=$((failures + 1))
+fi
+if ! rg --fixed-strings --quiet 'scripts/ci/smoke-tools-image.sh' scripts/ci/tools.README.md; then
+  echo 'FAIL: scripts/ci/tools.README.md must reference scripts/ci/smoke-tools-image.sh' >&2
+  failures=$((failures + 1))
+fi
 [[ "${failures}" == 0 ]]

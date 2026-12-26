@@ -38,7 +38,7 @@ docker buildx build --platform linux/amd64 \
   --build-arg BASE_IMAGE='ghcr.io/eshu-hq/ci-mirror-ubuntu@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55' \
   -f scripts/ci/tools.Dockerfile -t eshu-ci-tools:candidate --load "${stage}"
 rm -rf "${stage}"
-bash scripts/ci/test-tools-image.sh eshu-ci-tools:candidate
+bash scripts/ci/smoke-tools-image.sh eshu-ci-tools:candidate
 docker run --rm --platform linux/amd64 eshu-ci-tools:candidate \
   cat /usr/local/share/ci-tools/packages.tsv
 ```

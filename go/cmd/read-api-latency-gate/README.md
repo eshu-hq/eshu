@@ -96,9 +96,8 @@ uninstrumented acceptance or matched mode-off/on overhead proof.
   including winners facts, runs/iterations/warmups) plus every
   route's first/later samples and later distribution stats (n/p50/p95/min/max/
   stddev, and the per-run p95 min..max). Written before budget evaluation, so
-  a breaching leg still yields a report. `scripts/compare-backend-latency.sh`
-  is the reader: it renders a per-route markdown comparison table between two
-  reports and refuses to compare legs whose identity disagrees
+  a breaching leg still yields a report. Any report comparator must validate
+  the identity block and refuse to compare legs whose identity disagrees
 - `WorkMeter`, `NewPgxWorkMeter`, `EnsureWorkMeterExtension`,
   `MeasureBackgroundCallRate`, `CheckMeterQuiet` — the `pg_stat_statements`
   meter (calls, rows, buffer blocks per request), its idle-noise guard, and the

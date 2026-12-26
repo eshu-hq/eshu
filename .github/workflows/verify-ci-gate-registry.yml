@@ -119,6 +119,51 @@ jobs:
           python3 scripts/test-status-diagnostic-resources.py
           bash scripts/test-status-diagnostic-runner.sh
           bash scripts/test-mcp-structured-consumers.sh
+          bash scripts/ci/test-mirror-images.sh
+          bash scripts/lib/test-pre-pr-docs-fastpath.sh
+          bash scripts/lib/test-pre-pr-lane.sh
+          bash scripts/test-demo-corpus-loki-reconcile.sh
+          bash scripts/test-extend-read-api-work-budgets.sh
+          bash scripts/test-generate-remote-validation-inventory.sh
+          bash scripts/test-prepush-go-test.sh
+          bash scripts/test-refresh-e2e-baseline.sh
+          bash scripts/test-refresh-read-api-work-budgets.sh
+          bash scripts/test-remote-e2e-confluence-preflight.sh
+          bash scripts/test-remote-e2e-corpus-preflight.sh
+          bash scripts/test-remote-e2e-observability-preflight.sh
+          bash scripts/test-remote-e2e-scanner-sbom-preflight.sh
+          bash scripts/test-security_intelligence_release_gate.sh
+          bash scripts/test-security_intelligence_release_gate_k8s.sh
+          bash scripts/test-security_intelligence_release_gate_proof_matrix.sh
+          bash scripts/test-security_intelligence_release_gate_runtime.sh
+          bash scripts/test-security_intelligence_standalone_boundary_docs.sh
+          bash scripts/test-verify-dead-iac-compose.sh
+          bash scripts/test-verify-graph-rebuild-from-facts.sh
+          bash scripts/test-verify-hosted-auth-audit-proof.sh
+          bash scripts/test-verify-hosted-backup-restore-proof.sh
+          bash scripts/test-verify-hosted-governance-negative-leakage-proof.sh
+          bash scripts/test-verify-hosted-governance-proof-artifact.sh
+          bash scripts/test-verify-hosted-governance-proof.sh
+          bash scripts/test-verify-hosted-governance-remote-compose-proof.sh
+          bash scripts/test-verify-hosted-governance-retention-proof.sh
+          bash scripts/test-verify-hosted-growth-postgres-proof.sh
+          bash scripts/test-verify-k8s-two-team-governance-proof.sh
+          bash scripts/test-verify-local-public-collector-proof.sh
+          bash scripts/test-verify-okta-oidc-live-proof.sh
+          bash scripts/test-verify-okta-saml-live-proof.sh
+          bash scripts/test-verify-remote-e2e-component-extension-oci.sh
+          bash scripts/test-verify-remote-e2e-component-extension.sh
+          bash scripts/test-verify-remote-e2e-finite-completion.sh
+          bash scripts/test-verify-remote-e2e-list-no-herestring-hang.sh
+          bash scripts/test-verify-remote-e2e-pagerduty-component-extension.sh
+          bash scripts/test-verify-remote-e2e-runtime-state-hosted-services.sh
+          bash scripts/test-verify-remote-e2e-runtime-state.sh
+          bash scripts/test-verify-remote-e2e-target-story-image-package-gaps.sh
+          bash scripts/test-verify-remote-e2e-target-story-readbacks.sh
+          bash scripts/test-verify-remote-e2e-target-story.sh
+          bash scripts/test-verify-remote-e2e-tfstate-warnings.sh
+          bash scripts/test-verify-remote-e2e-vulnerability-readbacks.sh
+          bash scripts/test-verify-two-team-governance-proof.sh
           (cd go && go test ./internal/cigates -count=1)
           python3 scripts/ci/test_pr_scheduling.py
 

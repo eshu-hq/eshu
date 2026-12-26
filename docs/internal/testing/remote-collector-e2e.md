@@ -209,13 +209,9 @@ hostnames, and machine-local paths.
 
 ## E2E Evidence Manifest
 
-The full E2E integration suite uses a shared public-safe manifest before the
-remote Compose, API/MCP/CLI, and Kubernetes gates diverge. Validate that
-manifest with:
-
-```bash
-scripts/verify_e2e_evidence_manifest.sh /secure/local/eshu/e2e-manifest.json
-```
+The full E2E integration suite uses a shared public-safe manifest schema across
+remote Compose, API/MCP/CLI, and Kubernetes evidence (the standalone manifest
+validator wrapper script was retired in `#13376`).
 
 The manifest is aggregate-only. It records:
 
