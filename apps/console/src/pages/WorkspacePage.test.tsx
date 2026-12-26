@@ -180,7 +180,7 @@ describe("WorkspacePage", () => {
     expect(screen.getAllByText(/38 endpoint/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Kubernetes/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/ECS/i).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: "API and relationships" }));
+    fireEvent.click(screen.getByRole("button", { name: /^API and relationships\b/ }));
     expect(screen.getAllByText("core-engineering-automation").length).toBeGreaterThan(0);
     expect(screen.getAllByText("terraform-stack-node10").length).toBeGreaterThan(0);
     expect(screen.getByText("/getListing")).toBeInTheDocument();
@@ -330,15 +330,15 @@ describe("WorkspacePage", () => {
       await screen.findByRole("heading", { level: 1, name: "catalog-api" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Files")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "API and relationships" }));
+    fireEvent.click(screen.getByRole("button", { name: /^API and relationships\b/ }));
     expect(screen.getByRole("searchbox", { name: "Search API endpoints" })).toBeInTheDocument();
     expect(screen.getAllByText(/Dual deployment/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/ECS Terraform/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Kubernetes GitOps/i).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: "Traffic and config" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Traffic and config\b/ }));
     expect(screen.getByText("catalog-api.prod.example.internal")).toBeInTheDocument();
     const fetchCallCountBeforeImpact = vi.mocked(globalThis.fetch).mock.calls.length;
-    fireEvent.click(screen.getByRole("button", { name: "Impact review" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Impact review\b/ }));
     await waitFor(() =>
       expect(vi.mocked(globalThis.fetch).mock.calls.length).toBeGreaterThan(
         fetchCallCountBeforeImpact,

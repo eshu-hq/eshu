@@ -99,7 +99,6 @@ export function AppSidebar({
                     key={n.to}
                     to={n.to}
                     end={n.to === "/"}
-                    aria-label={label}
                     className={({ isActive }) => `nav-item${isActive ? " active" : ""}`}
                   >
                     <Icon aria-hidden />

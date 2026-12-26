@@ -21,7 +21,6 @@ export function SuggestedQuestions({
       {questions.map((question) =>
         inRouter ? (
           <Link
-            aria-label={question.question}
             className={`suggested-question suggested-question-${question.kind}`}
             key={question.id}
             to={question.href}
@@ -30,7 +29,6 @@ export function SuggestedQuestions({
           </Link>
         ) : (
           <a
-            aria-label={question.question}
             className={`suggested-question suggested-question-${question.kind}`}
             href={question.href}
             key={question.id}
@@ -50,9 +48,8 @@ function QuestionContent({
 }): React.JSX.Element {
   return (
     <>
-      <span className="suggested-question-kind">{kindLabel(question.kind)}</span>
-      <strong>{question.question}</strong>
-      <span>{question.reason}</span>
+      <span className="suggested-question-kind">{kindLabel(question.kind)}</span>{" "}
+      <strong>{question.question}</strong> <span>{question.reason}</span>{" "}
       <code>{question.source}</code>
     </>
   );

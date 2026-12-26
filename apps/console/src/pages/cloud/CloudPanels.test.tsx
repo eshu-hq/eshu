@@ -439,4 +439,48 @@ describe("CloudResourcesPanel", () => {
       expect(tile).toHaveTextContent("API not available");
     }
   });
+
+  it("includes visible Explore text in the resource table Graph Explorer link aria-label", async () => {
+    const get = vi.fn(async (path: string) => {
+      if (path.includes("/summary")) {
+        return {
+          data: { total: 1, by_provider: {}, by_account: {}, by_type: {}, by_region: {} },
+          error: null,
+          truth: null,
+        };
+      }
+      return {
+        data: {
+          resources: [
+            {
+              id: "cloud:aws:iam_role:role-explore",
+              resource_type: "aws_iam_role",
+              name: "role-explore",
+              provider: "aws",
+              region: "us-east-1",
+              account_id: "123456789012",
+              state: "active",
+            },
+          ],
+          has_more: false,
+        },
+        error: null,
+        truth: null,
+      };
+    });
+    render(
+      <MemoryRouter>
+        <CloudResourcesPanel
+          client={{ get } as unknown as EshuApiClient}
+          filters={EMPTY_CLOUD_FILTERS}
+          filterKey={cloudFilterKey(EMPTY_CLOUD_FILTERS)}
+          onToggleFilter={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole("link", { name: "Explore role-explore in Graph Explorer" }),
+    ).toHaveAttribute("href", "/explorer?q=cloud%3Aaws%3Aiam_role%3Arole-explore");
+  });
 });

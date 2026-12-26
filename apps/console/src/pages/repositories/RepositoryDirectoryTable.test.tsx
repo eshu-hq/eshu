@@ -96,7 +96,7 @@ describe("RepositoryDirectoryTable", () => {
     expect(within(posture).getByText("Repositories")).toBeInTheDocument();
     expect(within(posture).getByText("2")).toBeInTheDocument();
     const depLink = within(posture).getByRole("link", {
-      name: /View dependency chains in the Dependencies view/,
+      name: /Dependency repos/,
     });
     expect(depLink).toHaveAttribute("href", "/dependencies");
     expect(within(depLink).getByText("1")).toBeInTheDocument();

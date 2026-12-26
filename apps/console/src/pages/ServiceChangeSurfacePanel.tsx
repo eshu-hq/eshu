@@ -201,7 +201,7 @@ function ChangeSurfaceMap({
             <text x={node.x} y={node.y - labelYOffset(node.name, 18)}>
               {labelLines(node.name, 18).map((lineText, index) => (
                 <tspan dy={index === 0 ? 0 : 15} key={`${node.id}:${lineText}:${index}`} x={node.x}>
-                  {lineText}
+                  {index > 0 ? ` ${lineText}` : lineText}
                 </tspan>
               ))}
             </text>

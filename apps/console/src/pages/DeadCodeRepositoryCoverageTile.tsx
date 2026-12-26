@@ -13,9 +13,6 @@ export function RepositoryCoverageTile({
     <button
       aria-controls="dead-code-repository-breakdown"
       aria-expanded={unavailable ? false : expanded}
-      aria-label={
-        !unavailable && expanded ? "Hide repository breakdown" : "Show repository breakdown"
-      }
       className="stat-tile dead-code-repository-tile"
       disabled={unavailable}
       onClick={onToggle}
@@ -28,7 +25,11 @@ export function RepositoryCoverageTile({
         <strong>{unavailable ? "—" : count}</strong>
       </div>
       <div className="stat-tile-sub">
-        {unavailable ? "API not available" : "current result window · select for breakdown"}
+        {unavailable
+          ? "API not available"
+          : expanded
+            ? "current result window · Hide repository breakdown"
+            : "current result window · Show repository breakdown"}
       </div>
     </button>
   );

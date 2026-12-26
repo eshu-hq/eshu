@@ -69,7 +69,7 @@ describe("ImpactPage deployment topology", () => {
       "/repositories/repository%3Ar_config/source",
     );
     expect(
-      screen.queryByRole("button", { name: "Inspect prod environment" }),
+      screen.queryByRole("button", { name: "Inspect graph for prod environment" }),
     ).not.toBeInTheDocument();
     const runtimeInstanceRow = screen.getByText("instance:catalog:prod").closest("article");
     expect(runtimeInstanceRow).not.toBeNull();
@@ -78,14 +78,14 @@ describe("ImpactPage deployment topology", () => {
     ).not.toBeInTheDocument();
     expect(screen.getAllByText("prod").length).toBeGreaterThan(0);
     expect(
-      screen.getByRole("button", { name: "Inspect prod runtime instance" }),
+      screen.getByRole("button", { name: "Inspect graph for prod runtime instance" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Inspect catalog-ecs platform" }),
+      screen.getByRole("button", { name: "Inspect graph for catalog-ecs platform" }),
     ).toBeInTheDocument();
     const selectedPanel = screen.getByText("Selected entity").closest("section");
     expect(selectedPanel).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Inspect lead-events" }));
+    fireEvent.click(screen.getByRole("button", { name: "Inspect graph for lead-events" }));
     expect(within(selectedPanel as HTMLElement).getByText("cloud:queue")).toBeInTheDocument();
   });
 
@@ -121,7 +121,9 @@ describe("ImpactPage deployment topology", () => {
     const omittedRow = (await screen.findByText("cloud-69")).closest("article");
     expect(omittedRow).not.toBeNull();
     expect(
-      within(omittedRow as HTMLElement).queryByRole("button", { name: "Inspect cloud-69" }),
+      within(omittedRow as HTMLElement).queryByRole("button", {
+        name: "Inspect graph for cloud-69",
+      }),
     ).not.toBeInTheDocument();
     expect(
       within(omittedRow as HTMLElement).getByText("Outside bounded graph"),

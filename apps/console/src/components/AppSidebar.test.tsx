@@ -70,4 +70,11 @@ describe("AppSidebar nav gating (#4996)", () => {
     fireEvent.click(screen.getByRole("button", { name: "System" }));
     expect(screen.getByRole("link", { name: "Admin" })).toHaveAttribute("href", "/admin");
   });
+
+  it("derives nav link accessible names from visible label spans without overriding aria-label", () => {
+    renderSidebar(makeAuth());
+    fireEvent.click(screen.getByRole("button", { name: "Security" }));
+    const vulnsLink = screen.getByRole("link", { name: "Vulnerabilities" });
+    expect(vulnsLink).not.toHaveAttribute("aria-label");
+  });
 });

@@ -83,7 +83,7 @@ function LaneRow({
 }): React.JSX.Element {
   return (
     <g
-      aria-label={`${lane.label} lane`}
+      aria-label={`${lane.label} ${environmentLabel(lane)} lane`}
       className={`service-lane-row${isSelected ? " service-lane-row-selected" : ""}`}
       onClick={onSelect}
       onKeyDown={(event) => {
@@ -98,12 +98,12 @@ function LaneRow({
       <rect height="58" rx="8" width="184" x="330" y={y - 29} />
       <text x="422" y={y + 5}>
         {lane.label}
-      </text>
+      </text>{" "}
       <rect height="70" rx="8" width="220" x="582" y={y - 35} />
       <text x="692" y={y - labelYOffset(environmentLabel(lane))}>
         {labelLines(environmentLabel(lane), 22).map((lineText, index) => (
           <tspan dy={index === 0 ? 0 : 17} key={`${lane.label}:${lineText}`} x="692">
-            {lineText}
+            {index > 0 ? ` ${lineText}` : lineText}
           </tspan>
         ))}
       </text>

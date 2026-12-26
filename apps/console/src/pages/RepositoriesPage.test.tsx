@@ -279,7 +279,7 @@ describe("RepositoriesPage", () => {
     render(<RepositoriesPage client={client} model={demoModel} />, { wrapper: MemoryRouter });
 
     const dependencyLink = await screen.findByRole("link", {
-      name: /View dependency chains in the Dependencies view/,
+      name: /Dependency repos/,
     });
     expect(dependencyLink).toHaveAttribute("href", "/dependencies");
     expect(dependencyLink).toHaveClass("studio-bento-tile");

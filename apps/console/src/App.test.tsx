@@ -236,7 +236,7 @@ describe("App shell", () => {
       await screen.findByRole("heading", { name: "Service Atlas" }, { timeout: 4000 }),
     ).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Service Atlas" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Impact review" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Impact review\b/ }));
     expect(screen.getByRole("region", { name: "Incidents and issues" })).toBeInTheDocument();
     expect(screen.getByText("Jira PAY-123")).toBeInTheDocument();
   });

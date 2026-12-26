@@ -22,7 +22,9 @@ describe("ServiceDeploymentLaneMap", () => {
     render(<ServiceDeploymentLaneMap spotlight={spotlight} />);
 
     const graph = screen.getByRole("group", { name: "catalog-api deployment lanes" });
-    expect(within(graph).getByRole("button", { name: "Kubernetes GitOps lane" })).toBeVisible();
+    expect(
+      within(graph).getByRole("button", { name: "Kubernetes GitOps prod lane" }),
+    ).toBeVisible();
     expect(screen.queryByRole("img", { name: "catalog-api deployment lanes" })).toBeNull();
   });
 });

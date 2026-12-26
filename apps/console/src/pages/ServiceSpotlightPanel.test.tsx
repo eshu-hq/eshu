@@ -75,7 +75,7 @@ describe("ServiceSpotlightPanel", () => {
       screen.queryByRole("heading", { name: "Repos that mention it" }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Impact review" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Impact review\b/ }));
 
     expect(screen.getByRole("heading", { name: "Investigation coverage" })).toBeInTheDocument();
     expect(screen.getByText("Partial")).toBeInTheDocument();
@@ -86,7 +86,7 @@ describe("ServiceSpotlightPanel", () => {
     expect(screen.getAllByText("retrieve the full one-call dossier").length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { name: "Impact review" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Traffic and config" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Traffic and config\b/ }));
 
     expect(screen.getByRole("heading", { name: "Traffic path" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "catalog-api traffic path" })).toBeInTheDocument();
@@ -104,7 +104,7 @@ describe("ServiceSpotlightPanel", () => {
     );
     expect(screen.getByText("get_file_lines from line 17")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "API and relationships" }));
+    fireEvent.click(screen.getByRole("button", { name: /^API and relationships\b/ }));
 
     const deploymentSources = screen.getByRole("region", { name: "Deployment sources" });
     expect(
@@ -255,7 +255,7 @@ describe("ServiceSpotlightPanel", () => {
     );
 
     render(<ServiceSpotlightPanel spotlight={spotlight} />);
-    fireEvent.click(screen.getByRole("button", { name: "Impact review" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Impact review\b/ }));
 
     expect(
       await screen.findByRole("heading", { name: "Code paths Eshu found" }),

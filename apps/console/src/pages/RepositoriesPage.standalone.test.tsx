@@ -55,7 +55,7 @@ describe("RepositoriesPage outside a Router", () => {
       <RepositoriesPage client={statsClient()} model={demoModel} repositoryCatalog={CATALOG} />,
     );
     expect(await screen.findByText("3 repositories")).toBeInTheDocument();
-    const tile = screen.getByLabelText("View dependency chains in the Dependencies view");
+    const tile = screen.getByRole("link", { name: /Dependency repos/ });
     expect(tile.tagName).toBe("A");
     expect(tile).toHaveAttribute("href", "/dependencies");
 

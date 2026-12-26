@@ -54,14 +54,12 @@ export function ServiceSpotlightPanel({
       <div className="service-section-tabs" aria-label="Service atlas sections">
         {serviceTabs.map((tab) => (
           <button
-            aria-label={tab.label}
             aria-pressed={activeTab === tab.id}
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
             type="button"
           >
-            <span>{tab.label}</span>
-            <small>{tab.description}</small>
+            <span>{tab.label}</span> <small>{tab.description}</small>
           </button>
         ))}
       </div>
