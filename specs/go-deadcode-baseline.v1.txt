@@ -335,10 +335,6 @@ internal/exposure/source_catalog.go:271:6: unreachable func: RankSourceExposure
 internal/exposure/source_catalog.go:289:6: unreachable func: SourceCatalogVersion
 internal/exposure/source_catalog.go:301:6: unreachable func: hashSourceSpecs
 internal/exposure/source_catalog.go:322:6: unreachable func: boolToken
-internal/extensions/skillgen/capability_aware.go:40:6: unreachable func: DefaultCapabilities
-internal/extensions/skillgen/catalog.go:50:6: unreachable func: LoadDefaultCatalog
-internal/extensions/skillgen/hosts.go:140:6: unreachable func: HostFromString
-internal/extensions/skillgen/hosts.go:151:6: unreachable func: joinHosts
 internal/extraction/evaluate.go:26:18: unreachable func: Profile.Validate
 internal/extraction/extraction.go:89:6: unreachable func: Criteria
 internal/facts/code/flow_read_kinds.go:23:6: unreachable func: FlowReadFactKinds

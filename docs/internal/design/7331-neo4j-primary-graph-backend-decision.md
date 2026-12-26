@@ -132,8 +132,8 @@ remains the right entry test for NornicDB re-qualification (section 7).
      are `docs/public/why-eshu.md`, `docs/public/concepts/how-it-works.md`,
      `docs/public/reference/cli-reference.md`,
      `docs/public/run-locally/index.md` and
-     `docs/public/roadmap.md`, plus `skill-fragments/capability-profiles.md`
-     and its generated `expected/` outputs, and the agent-facing
+     `docs/public/roadmap.md`, plus the skill-fragments/capability-profiles.md
+     fragment and its generated `expected/` outputs (later retired in #13347), and the agent-facing
      `go/internal/storage/cypher/README.md` (its NornicDB wording).
      Dated design and evidence docs that describe NornicDB as the default,
      such as designs #430, #431 and #1314, stay unchanged as history.

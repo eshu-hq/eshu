@@ -65,7 +65,6 @@ packages:
   github.com/eshu-hq/eshu/go/cmd/reducer: 67
   github.com/eshu-hq/eshu/go/cmd/replay-coverage-gate: 70
   github.com/eshu-hq/eshu/go/cmd/search-bench: 24
-  github.com/eshu-hq/eshu/go/cmd/skillgen: 80
   github.com/eshu-hq/eshu/go/cmd/token-diff: 85
   github.com/eshu-hq/eshu/go/cmd/webhook-intake: 21
   github.com/eshu-hq/eshu/go/internal/accuracygate: 83
@@ -188,7 +187,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/exports: 83
   github.com/eshu-hq/eshu/go/internal/exposure: 89
   github.com/eshu-hq/eshu/go/internal/extensionconformance: 88
-  github.com/eshu-hq/eshu/go/internal/extensions/skillgen: 88
   github.com/eshu-hq/eshu/go/internal/extraction: 89
   github.com/eshu-hq/eshu/go/internal/factenvelope: 76
   github.com/eshu-hq/eshu/go/internal/facts/cloud: 86

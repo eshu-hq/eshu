@@ -306,7 +306,7 @@ func dsChainDir(root, file string, chain []string, literalFirst bool, tracked ma
 			if tracked != nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, "../") && !dsTrackedUnder(tracked, rel) {
 				continue
 			}
-			if strings.HasPrefix(rel, "docs/") || strings.HasPrefix(rel, ".agents/") || strings.HasPrefix(rel, "skill-fragments/") || strings.HasPrefix(rel, "expected/") {
+			if strings.HasPrefix(rel, "docs/") || strings.HasPrefix(rel, ".agents/") {
 				return ""
 			}
 			return rel

@@ -57,7 +57,6 @@ exact binary set on `PATH`.
 | `read-api-latency-gate` | `read-api-latency-gate/` | Backend-backed p95 latency gate for no-arg GET read routes |
 | `replay-coverage-gate` | `replay-coverage-gate/` | C-1/C-8/C-9/C-10 replay coverage manifest and lockstep gate |
 | `search-bench` | `search-bench/` | Operator entrypoint for the search-lane benchmark |
-| `skillgen` | `skillgen/` | Render and drift-check host skill files from `skill-fragments/` |
 | `tagged-vet-cache` | `tagged-vet-cache/` | Stdlib-only `-vettool` cache wrapper for `scripts/verify-tagged-builds.sh` |
 | `token-diff` | `token-diff/` | Token-level Go equivalence checker for parser/relationship kit exemptions |
 
