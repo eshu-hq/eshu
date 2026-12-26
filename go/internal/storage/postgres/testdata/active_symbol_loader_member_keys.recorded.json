@@ -1,0 +1,496 @@
+{
+  "fixtures": {
+    "js_consumer": {
+      "parsed_file_data": {
+        "classes": [],
+        "components": [],
+        "embedded_shell_commands": [],
+        "enums": [],
+        "fingerprint_stats": {
+          "below_floor": 1,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "framework_semantics": {
+          "frameworks": []
+        },
+        "function_calls": [
+          {
+            "call_kind": "function_call",
+            "full_name": "Logger.create",
+            "lang": "typescript",
+            "line_number": 5,
+            "name": "create",
+            "package_export_symbol": "package:@acme/log#Logger.create"
+          },
+          {
+            "call_kind": "function_call",
+            "full_name": "Client.connect",
+            "lang": "typescript",
+            "line_number": 6,
+            "name": "connect",
+            "package_export_symbol": "package:@acme/log#default.connect"
+          }
+        ],
+        "functions": [
+          {
+            "decorators": [],
+            "end_line": 7,
+            "export_name": "run",
+            "lang": "typescript",
+            "line_number": 4,
+            "name": "run",
+            "package_id": "acme-app",
+            "parameter_count": 0,
+            "type_parameters": []
+          }
+        ],
+        "iac_relevant": false,
+        "imports": [
+          {
+            "alias": "",
+            "lang": "typescript",
+            "line_number": 1,
+            "name": "Logger",
+            "source": "@acme/log"
+          },
+          {
+            "alias": "Client",
+            "lang": "typescript",
+            "line_number": 2,
+            "name": "default",
+            "source": "@acme/log"
+          }
+        ],
+        "interfaces": [],
+        "is_dependency": false,
+        "js_parse_bounded": [],
+        "lang": "typescript",
+        "modules": null,
+        "node_package_name": "acme-app",
+        "path": "{{REPO_ROOT}}/src/app.ts",
+        "repo_path": "{{REPO_ROOT}}",
+        "type_aliases": [],
+        "variables": []
+      },
+      "relative_path": "src/app.ts",
+      "source_sha256": {
+        "package.json": "00e719f4d32aac78a0884f24faef3669ffd7acca632262b830260c862ed5681e",
+        "src/app.ts": "33b951eb13019d16bd60118d2d7602179d1b80ac41e7aa3e262eae042bbd54f5"
+      }
+    },
+    "js_producer": {
+      "parsed_file_data": {
+        "classes": [
+          {
+            "decorators": [],
+            "end_line": 3,
+            "export_name": "Logger",
+            "lang": "typescript",
+            "line_number": 1,
+            "name": "Logger",
+            "package_id": "@acme/log",
+            "type_parameters": []
+          },
+          {
+            "decorators": [],
+            "end_line": 7,
+            "export_name": "default",
+            "lang": "typescript",
+            "line_number": 5,
+            "name": "Client",
+            "package_id": "@acme/log",
+            "type_parameters": []
+          }
+        ],
+        "components": [],
+        "dead_code_file_root_kinds": [
+          "javascript.node_package_entrypoint"
+        ],
+        "embedded_shell_commands": [],
+        "enums": [],
+        "fingerprint_stats": {
+          "below_floor": 2,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "framework_semantics": {
+          "frameworks": []
+        },
+        "function_calls": [
+          {
+            "call_kind": "constructor_call",
+            "full_name": "Logger",
+            "lang": "typescript",
+            "line_number": 2,
+            "name": "Logger"
+          }
+        ],
+        "functions": [
+          {
+            "class_context": "Logger",
+            "decorators": [],
+            "end_line": 2,
+            "export_name": "Logger.create",
+            "lang": "typescript",
+            "line_number": 2,
+            "name": "create",
+            "package_id": "@acme/log",
+            "parameter_count": 0,
+            "type_parameters": []
+          },
+          {
+            "class_context": "Client",
+            "decorators": [],
+            "end_line": 6,
+            "export_name": "default.connect",
+            "lang": "typescript",
+            "line_number": 6,
+            "name": "connect",
+            "package_id": "@acme/log",
+            "parameter_count": 0,
+            "type_parameters": []
+          }
+        ],
+        "iac_relevant": false,
+        "imports": [],
+        "interfaces": [],
+        "is_dependency": false,
+        "js_parse_bounded": [],
+        "lang": "typescript",
+        "modules": null,
+        "node_package_name": "@acme/log",
+        "path": "{{REPO_ROOT}}/src/index.ts",
+        "repo_path": "{{REPO_ROOT}}",
+        "type_aliases": [],
+        "variables": []
+      },
+      "relative_path": "src/index.ts",
+      "source_sha256": {
+        "package.json": "56fffef9c8fa301b45516f57fcefcc2ad473da0cea1f921444c6059f21b2ff17",
+        "src/index.ts": "98759be076519fd7b0058669dce7a368105d2b3eb4183970885991c3f817dac4"
+      }
+    },
+    "php_function_consumer": {
+      "parsed_file_data": {
+        "classes": [],
+        "fingerprint_stats": {
+          "below_floor": 1,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "function_calls": [
+          {
+            "args": [
+              "'y'"
+            ],
+            "class_context": [
+              null,
+              null
+            ],
+            "context": [
+              "run",
+              "function_definition",
+              6
+            ],
+            "full_name": "format_message",
+            "inferred_obj_type": null,
+            "is_dependency": false,
+            "lang": "php",
+            "line_number": 8,
+            "name": "format_message",
+            "package_export_symbol": "package:acme/logging#function:Acme\\Logging\\format_message"
+          }
+        ],
+        "functions": [
+          {
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 9,
+            "lang": "php",
+            "line_number": 6,
+            "name": "run",
+            "parameters": [],
+            "return_type": "void"
+          }
+        ],
+        "iac_relevant": false,
+        "imports": [
+          {
+            "alias": "",
+            "context": [
+              null,
+              null
+            ],
+            "full_import_name": "use function Acme\\Logging\\format_message;",
+            "import_type": "function",
+            "is_dependency": false,
+            "lang": "php",
+            "line_number": 4,
+            "name": "Acme\\Logging\\format_message"
+          }
+        ],
+        "interfaces": [],
+        "is_dependency": false,
+        "lang": "php",
+        "namespace": "App",
+        "path": "{{REPO_ROOT}}/app/run.php",
+        "php_parse_bounded": [],
+        "repo_path": "{{REPO_ROOT}}",
+        "traits": [],
+        "variables": []
+      },
+      "relative_path": "app/run.php",
+      "source_sha256": {
+        "app/run.php": "1c706b9df153380e84539b7ae97c34735743252ef59298d1d1b6c2662beb57f8",
+        "composer.json": "88bf4558ce319ad958de96de1fca2e1fc95740573b1ac0737c928a2dc56e3bf5",
+        "composer.lock": "031e60f9528442fa09dbe08eb1ff6015804e04aeffc094f645bd1345ca0c3ebb"
+      }
+    },
+    "php_function_producer": {
+      "parsed_file_data": {
+        "classes": [],
+        "fingerprint_stats": {
+          "below_floor": 1,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "function_calls": [],
+        "functions": [
+          {
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 4,
+            "export_name": "function:Acme\\Logging\\format_message",
+            "lang": "php",
+            "line_number": 4,
+            "name": "format_message",
+            "package_id": "acme/logging",
+            "parameters": [
+              "$message"
+            ],
+            "return_type": "string"
+          }
+        ],
+        "iac_relevant": false,
+        "imports": [],
+        "interfaces": [],
+        "is_dependency": false,
+        "lang": "php",
+        "namespace": "Acme\\Logging",
+        "path": "{{REPO_ROOT}}/src/functions.php",
+        "php_parse_bounded": [],
+        "repo_path": "{{REPO_ROOT}}",
+        "traits": [],
+        "variables": [
+          {
+            "class_context": null,
+            "context": "format_message",
+            "end_line": 4,
+            "lang": "php",
+            "line_number": 4,
+            "name": "$message",
+            "type": "string"
+          }
+        ]
+      },
+      "relative_path": "src/functions.php",
+      "source_sha256": {
+        "composer.json": "213566dbd7161837df1d4e2a02c8c21f210f178cba66959366a5e01f2be610e7",
+        "src/functions.php": "fd9c00264ad44d5281d7011a1e2db54f4cbd320ba171ba36e744e7bbe47b7e31"
+      }
+    },
+    "php_instance_consumer": {
+      "parsed_file_data": {
+        "classes": [
+          {
+            "end_line": 13,
+            "export_name": "App\\Service",
+            "lang": "php",
+            "line_number": 6,
+            "name": "Service",
+            "package_id": "acme/app"
+          }
+        ],
+        "fingerprint_stats": {
+          "below_floor": 1,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "function_calls": [
+          {
+            "args": [],
+            "class_context": [
+              null,
+              null
+            ],
+            "context": [
+              "run",
+              "method_declaration",
+              8
+            ],
+            "full_name": "Logger",
+            "inferred_obj_type": "Logger",
+            "is_dependency": false,
+            "lang": "php",
+            "line_number": 10,
+            "name": "Logger",
+            "package_export_symbol": "package:acme/logging#Acme\\Logging\\Logger"
+          },
+          {
+            "args": [
+              "'x'"
+            ],
+            "class_context": [
+              null,
+              null
+            ],
+            "context": [
+              "run",
+              "method_declaration",
+              8
+            ],
+            "full_name": "$logger.info",
+            "inferred_obj_type": "Logger",
+            "is_dependency": false,
+            "lang": "php",
+            "line_number": 11,
+            "name": "info",
+            "package_export_symbol": "package:acme/logging#Acme\\Logging\\Logger->info"
+          }
+        ],
+        "functions": [
+          {
+            "class_context": "Service",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 12,
+            "export_name": "App\\Service->run",
+            "lang": "php",
+            "line_number": 8,
+            "name": "run",
+            "package_id": "acme/app",
+            "parameters": [],
+            "return_type": "void"
+          }
+        ],
+        "iac_relevant": false,
+        "imports": [
+          {
+            "alias": "",
+            "context": [
+              null,
+              null
+            ],
+            "full_import_name": "use Acme\\Logging\\Logger;",
+            "import_type": "use",
+            "is_dependency": false,
+            "lang": "php",
+            "line_number": 4,
+            "name": "Acme\\Logging\\Logger"
+          }
+        ],
+        "interfaces": [],
+        "is_dependency": false,
+        "lang": "php",
+        "namespace": "App",
+        "path": "{{REPO_ROOT}}/app/Service.php",
+        "php_parse_bounded": [],
+        "repo_path": "{{REPO_ROOT}}",
+        "traits": [],
+        "variables": [
+          {
+            "class_context": null,
+            "context": "run",
+            "end_line": 10,
+            "lang": "php",
+            "line_number": 10,
+            "name": "$logger",
+            "type": "Logger"
+          }
+        ]
+      },
+      "relative_path": "app/Service.php",
+      "source_sha256": {
+        "app/Service.php": "0980283a0814624af4d8325d72ed6dbadcb4150740441c5caa2fce516bb9fbb8",
+        "composer.json": "88bf4558ce319ad958de96de1fca2e1fc95740573b1ac0737c928a2dc56e3bf5",
+        "composer.lock": "031e60f9528442fa09dbe08eb1ff6015804e04aeffc094f645bd1345ca0c3ebb"
+      }
+    },
+    "php_instance_producer": {
+      "parsed_file_data": {
+        "classes": [
+          {
+            "end_line": 7,
+            "export_name": "Acme\\Logging\\Logger",
+            "lang": "php",
+            "line_number": 4,
+            "name": "Logger",
+            "package_id": "acme/logging"
+          }
+        ],
+        "fingerprint_stats": {
+          "below_floor": 1,
+          "fingerprinted": 0,
+          "has_error": 0,
+          "micros_total": 0,
+          "no_body": 0
+        },
+        "function_calls": [],
+        "functions": [
+          {
+            "class_context": "Logger",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 6,
+            "export_name": "Acme\\Logging\\Logger->info",
+            "lang": "php",
+            "line_number": 6,
+            "name": "info",
+            "package_id": "acme/logging",
+            "parameters": [
+              "$message"
+            ],
+            "return_type": "void"
+          }
+        ],
+        "iac_relevant": false,
+        "imports": [],
+        "interfaces": [],
+        "is_dependency": false,
+        "lang": "php",
+        "namespace": "Acme\\Logging",
+        "path": "{{REPO_ROOT}}/src/Logger.php",
+        "php_parse_bounded": [],
+        "repo_path": "{{REPO_ROOT}}",
+        "traits": [],
+        "variables": [
+          {
+            "class_context": null,
+            "context": "info",
+            "end_line": 6,
+            "lang": "php",
+            "line_number": 6,
+            "name": "$message",
+            "type": "string"
+          }
+        ]
+      },
+      "relative_path": "src/Logger.php",
+      "source_sha256": {
+        "composer.json": "33f0ef5b480b4f994946332c980bc4adef5ae4edf6961e0144b176a4f61bfcf6",
+        "src/Logger.php": "7dd048c2733aaf62cb3756add4f11aba514d7bd29dca13cdfe13290256436454"
+      }
+    }
+  }
+}

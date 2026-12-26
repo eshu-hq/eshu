@@ -10,9 +10,8 @@ package postgres
 import (
 	"testing"
 
-	gitcontent "github.com/eshu-hq/eshu/go/internal/collector/git/content"
 	"github.com/eshu-hq/eshu/go/internal/content"
-	"github.com/eshu-hq/eshu/go/internal/parser"
+	"github.com/eshu-hq/eshu/go/internal/contentpolicy"
 )
 
 // TestContentPolicyRawRowsHealsAfterTheNextGeneration is the #8833 exposure
@@ -23,8 +22,7 @@ import (
 func TestContentPolicyRawRowsHealsAfterTheNextGeneration(t *testing.T) {
 	proof := openReprojectProof(t)
 	ctx, db := t.Context(), proof.db
-	registry := parser.DefaultRegistry()
-	store := NewContentPolicyRawRowsStore(SQLDB{DB: db}, registry.ContentStorePathPattern())
+	store := NewContentPolicyRawRowsStore(SQLDB{DB: db}, contentpolicy.DefaultContentStorePathPattern)
 	writer := NewContentWriter(SQLDB{DB: db})
 	files := map[string]string{
 		"web/.yarnrc.yml":        policyFindingsYarnrc,
@@ -56,7 +54,7 @@ func TestContentPolicyRawRowsHealsAfterTheNextGeneration(t *testing.T) {
 	}
 
 	write("gen-policy", func(path, body string) string {
-		return gitcontent.ApplyContentStore(registry.ContentStoreForPath(path), body).Body
+		return loadRecordedContentPolicyBody(t, path, body)
 	})
 	healed, err := store.ContentPolicyRawRows(ctx)
 	if err != nil {

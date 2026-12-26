@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	gitcontent "github.com/eshu-hq/eshu/go/internal/collector/git/content"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
@@ -36,26 +34,17 @@ func TestCanonicalNodeWriterPinsChainedDeltaWriterOrder(t *testing.T) {
 	atF := time.Date(2026, 10, 23, 11, 0, 0, 0, time.UTC)
 	atD2 := atF.Add(2 * time.Hour)
 	fileFacts := func(gen string, at time.Time, rel, entity string) []facts.Envelope {
-		return []facts.Envelope{
-			gitcontent.FileFactEnvelope(repoPath, repo.ID, scopeID, gen, at, map[string]any{"path": repoPath + "/" + rel, "language": "go"}, false),
-			gitcontent.ContentFactEnvelope(repoPath, repo.ID, scopeID, gen, at, model.ContentFileSnapshot{
-				RelativePath: rel, Body: "package p\nfunc " + entity + "() {}\n", Digest: "d-" + gen + "-" + rel, Language: "go",
-			}),
-			gitcontent.ContentEntityFactEnvelope(repoPath, repo.ID, scopeID, gen, at, model.ContentEntitySnapshot{
-				EntityID: "fn-" + gen + "-" + entity, RelativePath: rel, EntityType: "Function", EntityName: entity,
-				StartLine: 2, EndLine: 2, Language: "go", IndexedAt: at,
-			}),
-		}
+		return testDeltaFileFacts(repoPath, repo.ID, scopeID, gen, at, rel, "package p\nfunc "+entity+"() {}\n", entity)
 	}
-	base := []facts.Envelope{gitcontent.RepositoryFactEnvelope(repoPath, repo, "run-f", scopeID, "gen-f", atF, 4, nil, false, "main", nil, false, nil, nil, false, false)}
+	base := []facts.Envelope{testDeltaRepositoryFactEnvelope(repoPath, repo, "run-f", scopeID, "gen-f", atF, 4, "main", false, nil, nil)}
 	for _, name := range []string{"a", "b", "c", "d"} {
 		base = append(base, fileFacts("gen-f", atF, name+".go", name)...)
 	}
-	delta := []facts.Envelope{gitcontent.RepositoryFactEnvelope(repoPath, repo, "run-d2", scopeID, "gen-d2", atD2, 2, nil, false, "main", nil,
-		true, []string{"b.go", "f.go"}, []string{"e.go"}, false, false)}
+	delta := []facts.Envelope{testDeltaRepositoryFactEnvelope(repoPath, repo, "run-d2", scopeID, "gen-d2", atD2, 2, "main",
+		true, []string{"b.go", "f.go"}, []string{"e.go"})}
 	delta = append(delta, fileFacts("gen-d2", atD2, "b.go", "bChanged")...)
 	delta = append(delta, fileFacts("gen-d2", atD2, "f.go", "f")...)
-	tombstone := model.FactEnvelope("file", scopeID, "gen-d2", atD2, "file:"+repo.ID+":e.go", map[string]any{
+	tombstone := testDeltaFactEnvelope("file", scopeID, "gen-d2", atD2, "file:"+repo.ID+":e.go", map[string]any{
 		"graph_id": repo.ID + ":e.go", "graph_kind": "file", "repo_id": repo.ID, "relative_path": "e.go", "is_dependency": false,
 	}, repoPath+"/e.go")
 	tombstone.IsTombstone = true

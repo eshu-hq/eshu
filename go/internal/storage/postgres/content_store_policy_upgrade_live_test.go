@@ -14,10 +14,7 @@ import (
 	"testing"
 	"time"
 
-	gitcontent "github.com/eshu-hq/eshu/go/internal/collector/git/content"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 	"github.com/eshu-hq/eshu/go/internal/scope"
@@ -97,18 +94,18 @@ func (p *policyUpgradeProof) project(generationID string, delta bool, storedBody
 		changed = []string{policyUpgradePath}
 	}
 	envelopes := []facts.Envelope{
-		gitcontent.RepositoryFactEnvelope(repoPath, p.repo, "run-"+generationID, scopeID, generationID, p.observed, 1,
-			nil, false, "main", nil, delta, changed, nil, false, false),
-		gitcontent.FileFactEnvelope(repoPath, p.repo.ID, scopeID, generationID, p.observed, map[string]any{
+		pgTestRepositoryFactEnvelope(repoPath, p.repo, "run-"+generationID, scopeID, generationID, p.observed, 1,
+			"main", delta, changed, nil),
+		pgTestFileFactEnvelope(repoPath, p.repo.ID, scopeID, generationID, p.observed, map[string]any{
 			"path": repoPath + "/" + policyUpgradePath, "language": "raw_text",
-		}, false),
-		gitcontent.ContentFactEnvelope(repoPath, p.repo.ID, scopeID, generationID, p.observed, model.ContentFileSnapshot{
-			RelativePath: policyUpgradePath, Body: storedBody, Digest: "source-digest-8812", Language: "raw_text",
-			CommitSHA: "commit-" + generationID,
 		}),
-		gitcontent.ContentEntityFactEnvelope(repoPath, p.repo.ID, scopeID, generationID, p.observed, model.ContentEntitySnapshot{
-			EntityID: "content-entity:proof-8812:npmrc", RelativePath: policyUpgradePath, EntityType: "Variable",
-			EntityName: "npmrc", StartLine: 1, EndLine: 2, Language: "raw_text", SourceCache: entityCache, IndexedAt: p.observed,
+		pgTestContentFactEnvelope(repoPath, p.repo.ID, scopeID, generationID, p.observed, pgTestContentFile{
+			relativePath: policyUpgradePath, body: storedBody, digest: "source-digest-8812", language: "raw_text",
+			commitSHA: "commit-" + generationID,
+		}),
+		pgTestContentEntityFactEnvelope(repoPath, p.repo.ID, scopeID, generationID, p.observed, pgTestContentEntity{
+			entityID: "content-entity:proof-8812:npmrc", relativePath: policyUpgradePath, entityType: "Variable",
+			entityName: "npmrc", startLine: 1, endLine: 2, language: "raw_text", sourceCache: entityCache, indexedAt: p.observed,
 		}),
 	}
 	if _, err := p.runtime.Project(p.ctx, p.scope, generation, envelopes); err != nil {
@@ -161,13 +158,15 @@ func (p *policyUpgradeProof) state() policyUpgradeState {
 // tombstone and no RetainedPaths change.
 func TestContentStorePolicyHealsStoredRowsOnTheNextGeneration(t *testing.T) {
 	cases := []struct {
-		name  string
-		store parser.ContentStore
-		check func(t *testing.T, s policyUpgradeState)
+		name      string
+		storedFor func(t *testing.T) string
+		check     func(t *testing.T, s policyUpgradeState)
 	}{
 		{
-			name:  "metadata",
-			store: parser.ContentStore{Policy: parser.ContentStoreMetadata},
+			name: "metadata",
+			storedFor: func(t *testing.T) string {
+				return loadRecordedContentPolicyBody(t, policyUpgradePath, policyUpgradeBody)
+			},
 			check: func(t *testing.T, s policyUpgradeState) {
 				if s.content != "" || s.contentLower != "" || s.lineCount != 0 {
 					t.Errorf("metadata row kept a body: content %q lower %q line_count %d", s.content, s.contentLower, s.lineCount)
@@ -181,8 +180,10 @@ func TestContentStorePolicyHealsStoredRowsOnTheNextGeneration(t *testing.T) {
 			},
 		},
 		{
-			name:  "redact",
-			store: parser.ContentStore{Policy: parser.ContentStoreRedact, Redactor: parser.RedactorMarker, CredentialKeys: []string{"_authToken"}},
+			name: "redact",
+			storedFor: func(*testing.T) string {
+				return "registry=https://registry.example.com/\n//registry.example.com/:_authToken=REDACTED_api_token\n"
+			},
 			check: func(t *testing.T, s policyUpgradeState) {
 				const want = "registry=https://registry.example.com/\n//registry.example.com/:_authToken=REDACTED_api_token\n"
 				if s.content != want || s.contentLower != strings.ToLower(want) {
@@ -215,9 +216,9 @@ func TestContentStorePolicyHealsStoredRowsOnTheNextGeneration(t *testing.T) {
 				}
 
 				// The next generation, under the new policy, applied at the
-				// collector write boundary exactly as streamFacts applies it.
-				stored := gitcontent.ApplyContentStore(tc.store, policyUpgradeBody)
-				proof.project("gen2", delta, stored.Body, stored.Body)
+				// collector write boundary.
+				storedBody := tc.storedFor(t)
+				proof.project("gen2", delta, storedBody, storedBody)
 
 				after := proof.state()
 				if after.contentHash != "source-digest-8812" {

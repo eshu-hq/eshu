@@ -11,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	gitcontent "github.com/eshu-hq/eshu/go/internal/collector/git/content"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
@@ -243,27 +241,21 @@ func deltaUnionMaterialization(t *testing.T) (string, canonical.CanonicalMateria
 	atA := time.Date(2026, 10, 22, 11, 0, 0, 0, time.UTC)
 	atB := atA.Add(time.Hour)
 	fileFacts := func(gen string, at time.Time, rel, body, entity string) []facts.Envelope {
-		return []facts.Envelope{
-			gitcontent.FileFactEnvelope(repoPath, repo.ID, scopeID, gen, at, map[string]any{"path": repoPath + "/" + rel, "language": "go"}, false),
-			gitcontent.ContentFactEnvelope(repoPath, repo.ID, scopeID, gen, at, model.ContentFileSnapshot{RelativePath: rel, Body: body, Digest: "d-" + gen + "-" + rel, Language: "go"}),
-			gitcontent.ContentEntityFactEnvelope(repoPath, repo.ID, scopeID, gen, at, model.ContentEntitySnapshot{
-				EntityID: "fn-" + gen + "-" + entity, RelativePath: rel, EntityType: "Function", EntityName: entity, StartLine: 2, EndLine: 2, Language: "go", IndexedAt: at,
-			}),
-		}
+		return testDeltaFileFacts(repoPath, repo.ID, scopeID, gen, at, rel, body, entity)
 	}
-	base := []facts.Envelope{gitcontent.RepositoryFactEnvelope(repoPath, repo, "run-a", scopeID, "gen-a", atA, 3, nil, false, "main", nil, false, nil, nil, false, false)}
+	base := []facts.Envelope{testDeltaRepositoryFactEnvelope(repoPath, repo, "run-a", scopeID, "gen-a", atA, 3, "main", false, nil, nil)}
 	base = append(base, fileFacts("gen-a", atA, "keep.go", "package p\nfunc keep() {}\n", "keep")...)
 	base = append(base, fileFacts("gen-a", atA, "w.go", "package p\nfunc w() {}\n", "w")...)
 	base = append(base, fileFacts("gen-a", atA, "pkg/other.go", "package pkg\nimport \"fmt\"\nfunc other() {}\n", "other")...)
 	// The content-entity row is last; the file row (parsed data) is third from the end.
 	base[len(base)-3].Payload["parsed_file_data"] = map[string]any{"imports": []any{map[string]any{"module": "fmt", "name": "fmt", "line": 2}}}
 
-	delta := []facts.Envelope{gitcontent.RepositoryFactEnvelope(repoPath, repo, "run-b", scopeID, "gen-b", atB, 2, nil, false, "main", nil, true, []string{"keep.go", "x.go"}, []string{"w.go"}, false, false)}
+	delta := []facts.Envelope{testDeltaRepositoryFactEnvelope(repoPath, repo, "run-b", scopeID, "gen-b", atB, 2, "main", true, []string{"keep.go", "x.go"}, []string{"w.go"})}
 	delta = append(delta, fileFacts("gen-b", atB, "keep.go", "package p\nfunc keepNew() {}\n", "keepNew")...)
 	delta = append(delta, fileFacts("gen-b", atB, "x.go", "package p\nfunc x() {}\n", "x")...)
-	fileTombstone := model.FactEnvelope("file", scopeID, "gen-b", atB, "file:"+repo.ID+":w.go", map[string]any{"graph_id": repo.ID + ":w.go", "graph_kind": "file", "repo_id": repo.ID, "relative_path": "w.go", "is_dependency": false}, repoPath+"/w.go")
+	fileTombstone := testDeltaFactEnvelope("file", scopeID, "gen-b", atB, "file:"+repo.ID+":w.go", map[string]any{"graph_id": repo.ID + ":w.go", "graph_kind": "file", "repo_id": repo.ID, "relative_path": "w.go", "is_dependency": false}, repoPath+"/w.go")
 	fileTombstone.IsTombstone = true
-	contentTombstone := model.FactEnvelope("content", scopeID, "gen-b", atB, "content:"+repo.ID+":w.go", map[string]any{"content_path": "w.go", "content_digest": "", "repo_id": repo.ID}, repoPath+"/w.go")
+	contentTombstone := testDeltaFactEnvelope("content", scopeID, "gen-b", atB, "content:"+repo.ID+":w.go", map[string]any{"content_path": "w.go", "content_digest": "", "repo_id": repo.ID}, repoPath+"/w.go")
 	contentTombstone.IsTombstone = true
 	delta = append(delta, fileTombstone, contentTombstone)
 

@@ -5,22 +5,29 @@ package cypher
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/yaml"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	"github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 )
 
+type recordedKustomizeFixture struct {
+	SourceFile   string         `json:"source_file"`
+	SourceSHA256 string         `json:"source_sha256"`
+	Payload      map[string]any `json:"payload"`
+}
+
 // TestKustomizeDeployableOverlayB7FixtureExtendsBase guards the B-7 corpus
 // fixture tests/fixtures/ecosystems/kustomize-deployable-overlay against
-// drift for the #5445 EXTENDS_BASE edge, mirroring
-// go/internal/relationships/kustomize_b7_fixture_test.go's real-parser-driven
-// proof style for the pre-existing DEPLOYS_FROM case. It runs the actual YAML
-// parser against the fixture's root kustomization.yaml (which declares
-// "./base" as a local resources entry, per collectKustomizeBaseRefs'
-// remote/.yaml-suffix filtering) and its base/kustomization.yaml, then proves
+// drift for the #5445 EXTENDS_BASE edge. It loads satellite-recorded YAML
+// parser outputs for the fixture's root kustomization.yaml and
+// base/kustomization.yaml (verifying sha256 against the committed fixture
+// sources so any source drift fails), then proves
 // kustomizeExtendsBaseEdgeStatements resolves the overlay -> base edge.
 //
 // The base is modeled as already-persisted (returned by the resolver, not in
@@ -33,31 +40,29 @@ func TestKustomizeDeployableOverlayB7FixtureExtendsBase(t *testing.T) {
 
 	fixtureRoot := filepath.Join("..", "..", "..", "..", "tests", "fixtures", "ecosystems", "kustomize-deployable-overlay")
 
-	overlayRow := parseKustomizeOverlayFixtureRow(t, filepath.Join(fixtureRoot, "kustomization.yaml"))
-	baseRow := parseKustomizeOverlayFixtureRow(t, filepath.Join(fixtureRoot, "base", "kustomization.yaml"))
+	overlayRow := loadRecordedKustomizeOverlayFixtureRow(
+		t,
+		filepath.Join(fixtureRoot, "kustomization.yaml"),
+		filepath.Join("testdata", "kustomize_deployable_overlay_root.recorded.json"),
+	)
+	baseRow := loadRecordedKustomizeOverlayFixtureRow(
+		t,
+		filepath.Join(fixtureRoot, "base", "kustomization.yaml"),
+		filepath.Join("testdata", "kustomize_deployable_overlay_base.recorded.json"),
+	)
 
-	// NOTE: isRemoteKustomizeRef (go/internal/parser/yaml/kustomize_semantics.go)
-	// only detects an explicit "scheme://" prefix, so the fixture's
-	// go-getter-shorthand remote resource ("github.com/acme/deployable-source//k8s?ref=v1.4.0",
-	// no "://") is ALSO misclassified as a local base alongside "./base" --
-	// a pre-existing parser gap, not introduced by this fixture and out of
-	// this issue's scope to fix. It is harmless to EXTENDS_BASE by
-	// construction: kustomizeBaseDirectory resolves it to a directory no
-	// sibling KustomizeOverlay occupies, so it drops as a dangling base (see
-	// TestKustomizeExtendsBaseEdgeStatements_DanglingBaseDropsSilently) rather
-	// than producing a wrong edge.
-	baseRefs, ok := overlayRow["bases"].([]string)
+	rawBaseRefs, ok := overlayRow["bases"].([]any)
 	if !ok {
-		t.Fatalf("fixture kustomization.yaml bases = %#v (wrong type), want a []string containing \"./base\"", overlayRow["bases"])
+		t.Fatalf("fixture kustomization.yaml bases = %#v (wrong type), want a list containing \"./base\"", overlayRow["bases"])
 	}
 	var hasLocalBase bool
-	for _, ref := range baseRefs {
-		if ref == "./base" {
+	for _, entry := range rawBaseRefs {
+		if ref, _ := entry.(string); ref == "./base" {
 			hasLocalBase = true
 		}
 	}
 	if !hasLocalBase {
-		t.Fatalf("fixture kustomization.yaml bases = %#v, want a row containing \"./base\" -- fixture drifted from the #5445 slice-3 EXTENDS_BASE proof", baseRefs)
+		t.Fatalf("fixture kustomization.yaml bases = %#v, want a row containing \"./base\" -- fixture drifted from the #5445 slice-3 EXTENDS_BASE proof", rawBaseRefs)
 	}
 
 	w := &CanonicalNodeWriter{
@@ -103,20 +108,37 @@ func TestKustomizeDeployableOverlayB7FixtureExtendsBase(t *testing.T) {
 		t.Fatalf("fixture did not resolve an EXTENDS_BASE uid-overlay -> uid-base edge; statements=%+v", stmts)
 	}
 
-	_ = baseRow // parsed for the fixture-drift guard the FailNow above already exercises
+	_ = baseRow // verified against recorded satellite output and source sha256 above
 }
 
-// parseKustomizeOverlayFixtureRow runs the real YAML parser against path and
-// returns the single kustomize_overlays row it produces.
-func parseKustomizeOverlayFixtureRow(t *testing.T, path string) map[string]any {
+// loadRecordedKustomizeOverlayFixtureRow verifies the live source file's
+// sha256 against the satellite-recorded fixture JSON and returns the single
+// kustomize_overlays row it contains.
+func loadRecordedKustomizeOverlayFixtureRow(t *testing.T, sourcePath, recordedPath string) map[string]any {
 	t.Helper()
-	payload, err := yaml.Parse(path, false, yaml.Options{})
+	sourceBytes, err := os.ReadFile(sourcePath)
 	if err != nil {
-		t.Fatalf("parse %s: %v", path, err)
+		t.Fatalf("read source fixture %s: %v", sourcePath, err)
 	}
-	overlays, ok := payload["kustomize_overlays"].([]map[string]any)
+	raw, err := os.ReadFile(recordedPath)
+	if err != nil {
+		t.Fatalf("read recorded fixture %s: %v", recordedPath, err)
+	}
+	var fixture recordedKustomizeFixture
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatalf("unmarshal %s: %v", recordedPath, err)
+	}
+	sum := sha256.Sum256(sourceBytes)
+	if got := hex.EncodeToString(sum[:]); got != fixture.SourceSHA256 {
+		t.Fatalf("%s sha256 = %s, recorded = %s; re-record with eshu-collector-git-satellite record -file", sourcePath, got, fixture.SourceSHA256)
+	}
+	overlays, ok := fixture.Payload["kustomize_overlays"].([]any)
 	if !ok || len(overlays) != 1 {
-		t.Fatalf("%s kustomize_overlays = %#v, want exactly one row", path, payload["kustomize_overlays"])
+		t.Fatalf("%s kustomize_overlays = %#v, want exactly one row", recordedPath, fixture.Payload["kustomize_overlays"])
 	}
-	return overlays[0]
+	row, ok := overlays[0].(map[string]any)
+	if !ok {
+		t.Fatalf("%s kustomize_overlays[0] = %T, want map[string]any", recordedPath, overlays[0])
+	}
+	return row
 }

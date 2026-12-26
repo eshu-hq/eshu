@@ -4,64 +4,81 @@
 package tfstate_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser/hcl"
-	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	"github.com/eshu-hq/eshu/go/internal/tfstate"
 )
+
+type recordedHCLFixture struct {
+	SourceFile   string         `json:"source_file"`
+	SourceSHA256 string         `json:"source_sha256"`
+	Payload      map[string]any `json:"payload"`
+}
 
 // TestEvaluateBackendConfigLocalBackendThroughRealParser closes a gap the
 // hand-built-row tests in backend_config_local_test.go cannot see: those
 // tests construct a `backend` row map directly, matching the SHAPE the real
 // HCL parser is documented to emit, but never exercise the real parser
-// itself. backendConfigLocalCandidate's correctness depends on
-// go/internal/parser/hcl/terraform_backend.go's row["path"] genuinely being
-// an absolute path (backendFileDirRelativeToRepo rejects anything else) --
-// this test proves that end to end: a real .tf file on a real temp
-// directory, parsed by hcl.Parse, fed straight into EvaluateBackendConfig, no
-// hand-built row in between (issue #5594 live-gate round-trip: FAIL 1
-// investigation ruled out a parser/candidate-derivation defect via this
-// reproduction before the fix in scripts/lib/golden-corpus-local-backend.sh
-// landed).
+// output itself. backendConfigLocalCandidate's correctness depends on
+// terraform_backend's row["path"] genuinely being an absolute path
+// (backendFileDirRelativeToRepo rejects anything else) -- this test proves
+// that end to end using a real satellite-recorded HCL fixture verified by
+// sha256 against testdata/backend_config_local_main.tf, with {{REPO_ROOT}}
+// substituted to the real temp repo root and fed straight into
+// EvaluateBackendConfig (issue #5594).
 func TestEvaluateBackendConfigLocalBackendThroughRealParser(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
-	tfPath := filepath.Join(dir, "main.tf")
-	content := `terraform {
-  required_version = ">= 1.5.0"
-  backend "local" {}
-}
-
-resource "aws_instance" "local_backend_demo" {
-  ami = "ami-0localbackend000001"
-}
-`
-	if err := os.WriteFile(tfPath, []byte(content), 0o644); err != nil {
-		t.Fatalf("write fixture .tf: %v", err)
-	}
-
-	payload, err := hcl.Parse(tfPath, false, shared.Options{})
+	sourcePath := filepath.Join("testdata", "backend_config_local_main.tf")
+	sourceBytes, err := os.ReadFile(sourcePath)
 	if err != nil {
-		t.Fatalf("hcl.Parse: %v", err)
+		t.Fatalf("read %s: %v", sourcePath, err)
 	}
-	backends, _ := payload["terraform_backends"].([]map[string]any)
+	recordedPath := filepath.Join("testdata", "backend_config_local_main.recorded.json")
+	recordedBytes, err := os.ReadFile(recordedPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", recordedPath, err)
+	}
+	var fixture recordedHCLFixture
+	if err := json.Unmarshal(recordedBytes, &fixture); err != nil {
+		t.Fatalf("unmarshal %s: %v", recordedPath, err)
+	}
+	sum := sha256.Sum256(sourceBytes)
+	if got := hex.EncodeToString(sum[:]); got != fixture.SourceSHA256 {
+		t.Fatalf("%s sha256 = %s, recorded = %s; re-record with eshu-collector-git-satellite record -file", sourcePath, got, fixture.SourceSHA256)
+	}
+
+	repoLocalPath, err := filepath.Abs(t.TempDir())
+	if err != nil {
+		t.Fatalf("filepath.Abs: %v", err)
+	}
+
+	rawBackends, _ := fixture.Payload["terraform_backends"].([]any)
+	backends := make([]map[string]any, 0, len(rawBackends))
+	for _, item := range rawBackends {
+		row, ok := item.(map[string]any)
+		if !ok {
+			t.Fatalf("terraform_backends entry = %T, want map[string]any", item)
+		}
+		if p, ok := row["path"].(string); ok {
+			row["path"] = filepath.FromSlash(strings.ReplaceAll(p, "{{REPO_ROOT}}", filepath.ToSlash(repoLocalPath)))
+		}
+		backends = append(backends, row)
+	}
 	if len(backends) != 1 {
-		t.Fatalf("terraform_backends rows = %d, want 1: %#v", len(backends), payload)
+		t.Fatalf("terraform_backends rows = %d, want 1: %#v", len(backends), fixture.Payload)
 	}
 	if !filepath.IsAbs(backends[0]["path"].(string)) {
 		t.Fatalf(`row["path"] = %q, want an absolute path`, backends[0]["path"])
 	}
 	if _, present := backends[0]["state_path"]; present {
 		t.Fatalf(`row["state_path"] present for a bare backend block: %#v`, backends[0])
-	}
-
-	repoLocalPath, err := filepath.Abs(dir)
-	if err != nil {
-		t.Fatalf("filepath.Abs: %v", err)
 	}
 
 	result := tfstate.EvaluateBackendConfig("terraform_local_backend_demo", tfstate.BackendConfigContext{

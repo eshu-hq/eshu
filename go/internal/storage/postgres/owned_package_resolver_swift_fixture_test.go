@@ -4,15 +4,13 @@
 package postgres
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/eshu-hq/eshu/go/internal/parser/shared"
-
-	parserjson "github.com/eshu-hq/eshu/go/internal/parser/json"
 )
 
 // resolverSwiftPin is one remote source-control pin of a Package.resolved file.
@@ -75,10 +73,12 @@ func resolverSwiftFeedPins() []resolverSwiftPin {
 	return pins
 }
 
-// resolverParsedSwiftRows writes the pins into a Package.resolved file, runs the
-// production parser over it and returns its rows as fixture rows. A pin the
-// parser drops fails the test, because a fixture row it would never write is
-// the false-green this helper exists to prevent.
+// resolverParsedSwiftRows marshals pins into a Package.resolved document,
+// verifies its sha256 against the eshu-collector-git-satellite recorded fixture
+// in testdata/owned_package_resolver_swift.recorded.json, and returns the
+// satellite-parsed rows as fixture rows. Any pin drift or missing row fails the
+// test, because a fixture row the parser would never write is the false-green
+// this helper exists to prevent.
 func resolverParsedSwiftRows(t *testing.T, scope, generation string, pins []resolverSwiftPin) []resolverFixtureRow {
 	t.Helper()
 	encoded := make([]map[string]any, 0, len(pins))
@@ -92,20 +92,42 @@ func resolverParsedSwiftRows(t *testing.T, scope, generation string, pins []reso
 	if err != nil {
 		t.Fatalf("marshal Package.resolved: %v", err)
 	}
-	path := filepath.Join(t.TempDir(), "Package.resolved")
-	if err := os.WriteFile(path, document, 0o600); err != nil {
-		t.Fatalf("write Package.resolved: %v", err)
-	}
-	payload, err := parserjson.Parse(path, false, shared.Options{}, parserjson.Config{})
+	sum := sha256.Sum256(document)
+	docSHA := hex.EncodeToString(sum[:])
+
+	raw, err := os.ReadFile(filepath.Join("testdata", "owned_package_resolver_swift.recorded.json"))
 	if err != nil {
-		t.Fatalf("parse Package.resolved: %v", err)
+		t.Fatalf("read recorded Swift fixture: %v", err)
 	}
-	parsed, _ := payload["variables"].([]map[string]any)
-	if len(parsed) != len(pins) {
-		t.Fatalf("parser wrote %d rows for %d pins: %v", len(parsed), len(pins), parsed)
+	var bundle struct {
+		Fixtures map[string]struct {
+			SourceSHA256 string         `json:"source_sha256"`
+			Payload      map[string]any `json:"payload"`
+		} `json:"fixtures"`
 	}
-	rows := make([]resolverFixtureRow, 0, len(parsed))
-	for _, row := range parsed {
+	if err := json.Unmarshal(raw, &bundle); err != nil {
+		t.Fatalf("unmarshal recorded Swift fixture: %v", err)
+	}
+	var payload map[string]any
+	for _, recorded := range bundle.Fixtures {
+		if recorded.SourceSHA256 == docSHA {
+			payload = recorded.Payload
+			break
+		}
+	}
+	if payload == nil {
+		t.Fatalf("no recorded Package.resolved fixture matches sha256 %s; re-record with eshu-collector-git-satellite record -file", docSHA)
+	}
+	rawParsed, _ := payload["variables"].([]any)
+	if len(rawParsed) != len(pins) {
+		t.Fatalf("recorded parser wrote %d rows for %d pins: %v", len(rawParsed), len(pins), rawParsed)
+	}
+	rows := make([]resolverFixtureRow, 0, len(rawParsed))
+	for _, entry := range rawParsed {
+		row, ok := entry.(map[string]any)
+		if !ok {
+			t.Fatalf("recorded variable entry = %T, want map[string]any", entry)
+		}
 		metadata, err := json.Marshal(map[string]any{
 			"source_location": row["source_location"], "package_identity": row["package_identity"],
 			"source_namespace": row["source_namespace"], "section": row["section"],

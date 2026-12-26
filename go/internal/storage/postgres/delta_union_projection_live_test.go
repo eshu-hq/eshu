@@ -29,8 +29,6 @@ import (
 	"testing"
 	"time"
 
-	gitcontent "github.com/eshu-hq/eshu/go/internal/collector/git/content"
-	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/model"
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/facts/code"
 	"github.com/eshu-hq/eshu/go/internal/projector"
@@ -146,35 +144,35 @@ func (h *deltaProjHarness) commit(gen deltaProjGen) {
 		DeltaBaselineCommitSHA: gen.baseline, DeltaUnionBaseCommitSHA: gen.unionBase,
 	}
 	repoPath := h.repo.LocalPath
-	envelopes := []facts.Envelope{gitcontent.RepositoryFactEnvelope(
+	envelopes := []facts.Envelope{pgTestRepositoryFactEnvelope(
 		repoPath, h.repo, "run-"+gen.id, scopeID, gen.id, observed, len(gen.files),
-		nil, false, "main", nil, gen.delta, gen.changed, gen.deleted, false, false, // reconcile, emptyScope
+		"main", gen.delta, gen.changed, gen.deleted,
 	)}
 	for _, file := range gen.files {
 		envelopes = append(envelopes,
-			gitcontent.FileFactEnvelope(repoPath, h.repo.ID, scopeID, gen.id, observed, map[string]any{
+			pgTestFileFactEnvelope(repoPath, h.repo.ID, scopeID, gen.id, observed, map[string]any{
 				"path": repoPath + "/" + file.rel, "language": "go",
-			}, false),
-			gitcontent.ContentFactEnvelope(repoPath, h.repo.ID, scopeID, gen.id, observed, model.ContentFileSnapshot{
-				RelativePath: file.rel, Body: file.body, Digest: fmt.Sprintf("digest-%s-%s", gen.id, file.rel),
-				Language: "go", CommitSHA: gen.commit,
 			}),
-			gitcontent.ContentEntityFactEnvelope(repoPath, h.repo.ID, scopeID, gen.id, observed, model.ContentEntitySnapshot{
-				EntityID: "fn-8779-" + gen.id + "-" + file.entity, RelativePath: file.rel, EntityType: "Function",
-				EntityName: file.entity, StartLine: 2, EndLine: 2, Language: "go", IndexedAt: observed,
+			pgTestContentFactEnvelope(repoPath, h.repo.ID, scopeID, gen.id, observed, pgTestContentFile{
+				relativePath: file.rel, body: file.body, digest: fmt.Sprintf("digest-%s-%s", gen.id, file.rel),
+				language: "go", commitSHA: gen.commit,
+			}),
+			pgTestContentEntityFactEnvelope(repoPath, h.repo.ID, scopeID, gen.id, observed, pgTestContentEntity{
+				entityID: "fn-8779-" + gen.id + "-" + file.entity, relativePath: file.rel, entityType: "Function",
+				entityName: file.entity, startLine: 2, endLine: 2, language: "go", indexedAt: observed,
 			}),
 		)
 	}
 	for _, rel := range gen.deleted {
 		// The delta collector's tombstones for a deleted path, as the
 		// cmd/projector union harness builds them.
-		fileTombstone := model.FactEnvelope("file", scopeID, gen.id, observed, "file:"+h.repo.ID+":"+rel,
+		fileTombstone := pgTestFactEnvelope("file", scopeID, gen.id, observed, "file:"+h.repo.ID+":"+rel,
 			map[string]any{
 				"graph_id": h.repo.ID + ":" + rel, "graph_kind": "file", "repo_id": h.repo.ID,
 				"relative_path": rel, "is_dependency": false,
 			}, repoPath+"/"+rel)
 		fileTombstone.IsTombstone = true
-		contentTombstone := model.FactEnvelope("content", scopeID, gen.id, observed, "content:"+h.repo.ID+":"+rel,
+		contentTombstone := pgTestFactEnvelope("content", scopeID, gen.id, observed, "content:"+h.repo.ID+":"+rel,
 			map[string]any{"content_path": rel, "content_digest": "", "repo_id": h.repo.ID}, repoPath+"/"+rel)
 		contentTombstone.IsTombstone = true
 		envelopes = append(envelopes, fileTombstone, contentTombstone)
@@ -200,14 +198,14 @@ func (h *deltaProjHarness) commit(gen deltaProjGen) {
 // Their stable keys never appear in a delta, so the union keeps both base rows.
 func deltaProjFullOnlyFollowups(repoPath, repoID, scopeID, generationID string, observed time.Time) []facts.Envelope {
 	return []facts.Envelope{
-		model.FactEnvelope("shared_followup", scopeID, generationID, observed,
+		pgTestFactEnvelope("shared_followup", scopeID, generationID, observed,
 			"shared_followup:"+repoID+":workload_identity", map[string]any{
 				"reducer_domain": "workload_identity",
 				"entity_key":     "workload:" + repoID,
 				"reason":         "repository snapshot emitted shared workload identity follow-up",
 				"repo_id":        repoID,
 			}, repoPath),
-		model.FactEnvelope(code.DataflowScannedFactKind, scopeID, generationID, observed,
+		pgTestFactEnvelope(code.DataflowScannedFactKind, scopeID, generationID, observed,
 			code.DataflowScannedFactKind+":"+repoID, map[string]any{
 				"reason":  "value-flow gate scanned the repository snapshot",
 				"repo_id": repoID,
