@@ -251,5 +251,9 @@ describe("FreshnessCausalityPage", () => {
 
     render(<FreshnessCausalityPage client={client} />);
     expect(await screen.findByText(/Freshness causality/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/No freshness causes are currently observed in the runtime\./i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/No recent generation transitions\./i)).toBeInTheDocument();
   });
 });

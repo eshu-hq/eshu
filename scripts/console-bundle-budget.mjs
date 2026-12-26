@@ -70,7 +70,7 @@ export const BUDGETS = {
   cytoscape: 700 * KIB,
   wardley: 900 * KIB,
   katex: 400 * KIB,
-  // Mermaid 12 emits ELK as an optional layout engine. It is requested only
+  // Mermaid 13 emits ELK as an optional layout engine. It is requested only
   // for explicit ELK diagrams; the aggregate cap prevents duplicate chunks
   // from multiplying the exception.
   elk: 1500 * KIB,

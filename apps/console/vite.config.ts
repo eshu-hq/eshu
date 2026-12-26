@@ -31,6 +31,10 @@ export default defineConfig({
         // not listed here — Rollup keeps them in their own async chunks. The
         // bundle budget gate (scripts/console-bundle-budget.mjs) enforces the
         // documented size ceilings for these chunks.
+        // Function form works in both Vite 7 (Rollup) and Vite 8 (Rolldown).
+        // Keep react, react-router, and the react-dom base entry in react-vendor
+        // while leaving react-dom/client and react-dom-client in the main entry
+        // chunk so react-vendor stays within its 120 KiB budget.
         manualChunks(id) {
           if (
             /\/node_modules\/(?:react|react-router)\//.test(id) ||
