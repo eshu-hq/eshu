@@ -62,7 +62,7 @@ func resolveBinaryPathWith(
 }
 
 // DefaultContract returns the collector-sdk/v1alpha4 contract admitted for
-// eshu-collector-git, matching the 44 fact families declared in its manifest.
+// eshu-collector-git, matching the 46 fact families declared in its manifest.
 func DefaultContract() sdkcollector.Contract {
 	observed := []sdkcollector.SourceConfidence{sdkcollector.SourceConfidenceObserved}
 	v1 := []string{"1.0.0"}

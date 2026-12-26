@@ -165,6 +165,15 @@ jobs:
           NEO4J_DATABASE: ${{ matrix.database }}
         run: ./scripts/verify_backend_conformance_live.sh
 
+      - name: Run live git satellite parity proof
+        env:
+          ESHU_COLLECTOR_GIT_SATELLITE_BINARY: ${{ github.workspace }}/bin/eshu-collector-git-satellite
+        run: |
+          cd go
+          go test -count=1 -v \
+            -run '^(TestLiveSatelliteReadinessAndStreamIfConfigured|TestSatelliteVsLegacyNativeSnapshotterParityAndTiming)$' \
+            ./internal/collector/gitsatellite ./internal/collector/repo/git
+
       - name: Run bootstrap-index against fixture ecosystems
         env:
           ESHU_GRAPH_BACKEND: ${{ matrix.graph_backend }}

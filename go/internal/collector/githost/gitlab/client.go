@@ -62,16 +62,6 @@ func (e *Error) Error() string { return e.msg }
 // Unwrap returns the context error when cancellation ended the listing.
 func (e *Error) Unwrap() error { return e.cause }
 
-// ClassOf returns the failure class of err, or "" when err is not a
-// classified listing failure.
-func ClassOf(err error) string {
-	var glErr *Error
-	if errors.As(err, &glErr) {
-		return glErr.Class
-	}
-	return ""
-}
-
 func classified(class, format string, args ...any) *Error {
 	return &Error{Class: class, msg: "gitlab " + fmt.Sprintf(format, args...)}
 }

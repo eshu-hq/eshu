@@ -106,8 +106,14 @@ func TestValveParsesOnTheNthInterval(t *testing.T) {
 // TestOutcomesAreClosed: the telemetry label set is exactly the outcomes.
 func TestOutcomesAreClosed(t *testing.T) {
 	t.Parallel()
+	allOutcomes := []Outcome{
+		OutcomeSkipped, OutcomeReasonIneligible, OutcomeDisabled, OutcomeNoActiveFull,
+		OutcomeDeltaActive, OutcomeHeadMoved, OutcomeIdentityAbsent, OutcomeIdentityMismatch,
+		OutcomeSubmodules, OutcomeDirtyTree, OutcomeValveDue, OutcomeReadError,
+		OutcomeReprojectionPending, OutcomeReprojectionSuperseded, OutcomeStamped,
+	}
 	seen := map[Outcome]bool{}
-	for _, outcome := range Outcomes() {
+	for _, outcome := range allOutcomes {
 		if outcome == "" || seen[outcome] {
 			t.Fatalf("outcome %q empty or repeated", outcome)
 		}

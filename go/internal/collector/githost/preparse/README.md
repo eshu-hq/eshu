@@ -25,7 +25,7 @@ an empty stored identity).
   facts.
 - `Identity`, `ConfigDigest`, `IdentityPrefix`: the identity and its config
   part (pure).
-- `Decide`, `Input`, `ActiveGeneration`, `Outcome`, `Outcomes`: the skip
+- `Decide`, `Input`, `ActiveGeneration`, `Outcome`: the skip
   decision and its closed set of 15 outcomes (pure), including the opt-in
   #8095 first-sweep stamp (`stamped_without_parse`).
 - `ReasonIntervalElapsed`, `ReasonGraphDirty`: the two eligible reasons.
@@ -48,7 +48,7 @@ refresh-skip reasons), `pkg/log`, and OpenTelemetry metric and trace.
 `Run` emits, per forced reconcile:
 
 - one increment of `eshu_dp_collector_reconcile_parse_skip_decisions_total`
-  labeled `outcome` with a value `Outcomes` returns;
+  labeled `outcome` with one of the 15 `Outcome` constants;
 - the span event `git.reconcile.parse_skip_decision` on the caller's span, with
   `scope_id`, `eshu.reconcile.parse_skip_outcome`, and
   `eshu.reconcile.parse_skipped`;

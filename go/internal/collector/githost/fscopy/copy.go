@@ -250,24 +250,6 @@ func FingerprintTree(root string) (string, error) {
 	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
-// CopyRepositoryTree materializes one repository's tracked/discoverable files
-// into the managed workspace at targetRoot. sourceRoot IS the git checkout
-// (unlike targetRoot, which carries no .git of its own — issue #5649), so
-// this is the one filesystem-mode walk that resolves git-tracked status via
-// collectorTrackedResolver: doing so lazily, memoized per NEAREST enclosing
-// git root (issue #5658 P1a/P1b — a nested repository under sourceRoot, e.g.
-// a submodule, has its own tracked set the outer repo's ls-files never
-// lists), lets shouldSkipFilesystemEntry keep a gitignore-matched file that
-// git still tracks (issue #5591). fingerprintTree deliberately does NOT
-// resolve a tracked set (its collectorIgnoreCaches.tracked stays nil): it
-// fingerprints the raw FilesystemRoot, which may contain many repositories
-// or no git checkout at all, so there is no single sourceRoot to resolve
-// ls-files against there.
-func CopyRepositoryTree(ctx context.Context, sourceRoot string, targetRoot string) error {
-	_, err := copyRepositoryTreeFn(ctx, sourceRoot, targetRoot, nil)
-	return err
-}
-
 func copyRepositoryTreeWithExpectation(
 	ctx context.Context,
 	sourceRoot string,

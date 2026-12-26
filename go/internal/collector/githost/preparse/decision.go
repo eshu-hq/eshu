@@ -71,16 +71,6 @@ const (
 	OutcomeStamped Outcome = "stamped_without_parse"
 )
 
-// Outcomes returns the closed outcome set in a stable order.
-func Outcomes() []Outcome {
-	return []Outcome{
-		OutcomeSkipped, OutcomeReasonIneligible, OutcomeDisabled, OutcomeNoActiveFull,
-		OutcomeDeltaActive, OutcomeHeadMoved, OutcomeIdentityAbsent, OutcomeIdentityMismatch,
-		OutcomeSubmodules, OutcomeDirtyTree, OutcomeValveDue, OutcomeReadError,
-		OutcomeReprojectionPending, OutcomeReprojectionSuperseded, OutcomeStamped,
-	}
-}
-
 // ActiveGeneration is what the decision needs to know about the scope's
 // active generation (the ingestion_scopes.active_generation_id row).
 type ActiveGeneration struct {

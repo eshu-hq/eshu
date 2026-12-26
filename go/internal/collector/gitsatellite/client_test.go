@@ -358,3 +358,105 @@ func TestLiveSatelliteReadinessAndStreamIfConfigured(t *testing.T) {
 		t.Fatalf("live terminal metadata missing freshness_hint or source_commit_sha: %+v", term)
 	}
 }
+
+func TestDefaultContractPinsManifestFamilies(t *testing.T) {
+	t.Parallel()
+
+	contract := DefaultContract()
+	if contract.ProtocolVersion != sdkcollector.ProtocolVersionV1Alpha4 {
+		t.Fatalf("ProtocolVersion = %q, want %q", contract.ProtocolVersion, sdkcollector.ProtocolVersionV1Alpha4)
+	}
+
+	type wantFact struct {
+		kind             string
+		schemaVersion    string
+		tombstoneAllowed bool
+	}
+	want := []wantFact{
+		{kind: "repository", schemaVersion: "1.0.0"},
+		{kind: "file", schemaVersion: "1.0.0", tombstoneAllowed: true},
+		{kind: "content", schemaVersion: "1.0.0", tombstoneAllowed: true},
+		{kind: "content_entity", schemaVersion: "1.0.0"},
+		{kind: "shared_followup", schemaVersion: "1.0.0"},
+		{kind: "code_dataflow_scanned", schemaVersion: "1.0.0"},
+		{kind: "code_dataflow_function", schemaVersion: "1.0.0"},
+		{kind: "code_taint_evidence", schemaVersion: "1.0.0"},
+		{kind: "code_interproc_evidence", schemaVersion: "1.0.0"},
+		{kind: "code_function_summary", schemaVersion: "1.0.0"},
+		{kind: "code_function_source", schemaVersion: "1.0.0"},
+		{kind: "codeowners.ownership", schemaVersion: "1.0.0"},
+		{kind: "submodule.pin", schemaVersion: "1.0.0"},
+		{kind: "runtime_declaration.version", schemaVersion: "1.0.0"},
+		{kind: "ci.workflow_image_evidence", schemaVersion: "1.0.0"},
+		{kind: "terraform_state_candidate", schemaVersion: "1.0.0"},
+		{kind: "terraform_state_warning", schemaVersion: "1.0.0"},
+		{kind: "service_catalog.entity", schemaVersion: "1.0.0"},
+		{kind: "service_catalog.ownership", schemaVersion: "1.0.0"},
+		{kind: "service_catalog.repository_link", schemaVersion: "1.0.0"},
+		{kind: "service_catalog.dependency", schemaVersion: "1.0.0"},
+		{kind: "service_catalog.api_link", schemaVersion: "1.0.0"},
+		{kind: "service_catalog.operational_link", schemaVersion: "1.0.0"},
+		{kind: "service_catalog.scorecard_definition", schemaVersion: "1.0.0"},
+		{kind: "service_catalog.scorecard_result", schemaVersion: "1.0.0"},
+		{kind: "service_catalog.warning", schemaVersion: "1.0.0"},
+		{kind: "documentation_source", schemaVersion: "1.0.0"},
+		{kind: "documentation_document", schemaVersion: "1.0.0"},
+		{kind: "documentation_section", schemaVersion: "1.1.0"},
+		{kind: "documentation_link", schemaVersion: "1.0.0"},
+		{kind: "documentation_entity_mention", schemaVersion: "1.0.0"},
+		{kind: "documentation_claim_candidate", schemaVersion: "1.0.0"},
+		{kind: "documentation_finding", schemaVersion: "1.0.0"},
+		{kind: "documentation_evidence_packet", schemaVersion: "1.0.0"},
+		{kind: "observability.source_instance", schemaVersion: "1.0.0"},
+		{kind: "observability.declared_folder", schemaVersion: "1.0.0"},
+		{kind: "observability.declared_dashboard", schemaVersion: "1.0.0"},
+		{kind: "observability.declared_datasource", schemaVersion: "1.0.0"},
+		{kind: "observability.declared_alert_rule", schemaVersion: "1.0.0"},
+		{kind: "observability.declared_scrape_config", schemaVersion: "1.0.0"},
+		{kind: "observability.declared_metric_rule", schemaVersion: "1.0.0"},
+		{kind: "observability.declared_metric_route", schemaVersion: "1.0.0"},
+		{kind: "observability.declared_log_route", schemaVersion: "1.0.0"},
+		{kind: "observability.declared_trace_route", schemaVersion: "1.0.0"},
+		{kind: "observability.applied_resource", schemaVersion: "1.0.0"},
+		{kind: "observability.applied_sync_state", schemaVersion: "1.0.0"},
+	}
+
+	if len(contract.Facts) != len(want) {
+		t.Fatalf("len(DefaultContract().Facts) = %d, want %d", len(contract.Facts), len(want))
+	}
+	seen := make(map[string]struct{}, len(want))
+	for i, w := range want {
+		got := contract.Facts[i]
+		if _, dup := seen[got.Kind]; dup {
+			t.Fatalf("duplicate fact kind %q at index %d", got.Kind, i)
+		}
+		seen[got.Kind] = struct{}{}
+		if got.Kind != w.kind {
+			t.Fatalf("Facts[%d].Kind = %q, want %q", i, got.Kind, w.kind)
+		}
+		if len(got.SchemaVersions) != 1 || got.SchemaVersions[0] != w.schemaVersion {
+			t.Fatalf("Facts[%d] (%s) SchemaVersions = %v, want [%s]", i, got.Kind, got.SchemaVersions, w.schemaVersion)
+		}
+		if len(got.SourceConfidence) != 1 || got.SourceConfidence[0] != sdkcollector.SourceConfidenceObserved {
+			t.Fatalf("Facts[%d] (%s) SourceConfidence = %v, want [%s]", i, got.Kind, got.SourceConfidence, sdkcollector.SourceConfidenceObserved)
+		}
+		if got.TombstoneAllowed != w.tombstoneAllowed {
+			t.Fatalf("Facts[%d] (%s) TombstoneAllowed = %v, want %v", i, got.Kind, got.TombstoneAllowed, w.tombstoneAllowed)
+		}
+	}
+
+	sdkReq, err := buildSDKRequest(context.Background(), sampleRequest(), contract, time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("buildSDKRequest(DefaultContract()) error = %v", err)
+	}
+	sv, err := sdkcollector.NewValidator(contract).NewStreamValidator(sdkReq.Claim)
+	if err != nil {
+		t.Fatalf("NewStreamValidator(DefaultContract()) error = %v", err)
+	}
+	if _, err := sv.Finalize(sdkcollector.ResultUnchanged, sdkcollector.Generation{
+		ID:         sdkReq.Claim.GenerationID,
+		ObservedAt: time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC),
+	}); err != nil {
+		t.Fatalf("Finalize(unchanged) error = %v", err)
+	}
+}

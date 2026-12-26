@@ -32,20 +32,6 @@ func GitTrackedFiles(ctx context.Context, gitDir string) (map[string]struct{}, b
 	return parseGitTrackedPaths(output), true
 }
 
-// GitTrackedFilesAtCommit resolves tracked paths at a specific commit SHA.
-func GitTrackedFilesAtCommit(ctx context.Context, gitDir, commitSHA string) (map[string]struct{}, bool) {
-	commitSHA = strings.TrimSpace(commitSHA)
-	if commitSHA == "" {
-		return GitTrackedFiles(ctx, gitDir)
-	}
-	command := NewGitCommand(ctx, "-C", gitDir, "ls-tree", "-r", "-z", "--name-only", commitSHA)
-	output, err := command.Output()
-	if err != nil {
-		return nil, false
-	}
-	return parseGitTrackedPaths(output), true
-}
-
 func parseGitTrackedPaths(output []byte) map[string]struct{} {
 	tracked := make(map[string]struct{})
 	for _, rel := range strings.Split(string(output), "\x00") {
