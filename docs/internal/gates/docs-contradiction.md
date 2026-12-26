@@ -1,6 +1,6 @@
 <!-- docs-catalog
 title: Docs Self-Contradiction Gate
-description: Defines the advisory gate that flags a docs/public page self-contradicting about the same fact.
+description: Defines the advisory gate that flags a docs/public or docs/internal page self-contradicting about the same fact.
 type: reference
 audience: maintainer, docs author
 entrypoint: false
@@ -39,12 +39,12 @@ DOCS_CONTRADICTION_ENFORCE=true bash scripts/verify-docs-contradiction.sh
 
 ## Checked Pages
 
-Every `docs/public/**/*.md` page is scanned, unconditionally. A reference or
-proof page is exactly where a stale capability-status paragraph is most
-likely to drift from a table row someone kept current, so this gate does not
-filter by docs-catalog `type`. A page
-carrying a generated or do-not-edit marker is skipped — source truth and
-drift gates own that content instead.
+Every `docs/public/**/*.md` and `docs/internal/**/*.md` page is scanned,
+unconditionally (`docs/internal/` findings carry an `internal/` path prefix). A
+reference or proof page is exactly where a stale capability-status paragraph is
+most likely to drift from a table row someone kept current, so this gate does
+not filter by docs-catalog `type`. A page carrying a generated or do-not-edit
+marker is skipped — source truth and drift gates own that content instead.
 
 ## The Two Checks
 

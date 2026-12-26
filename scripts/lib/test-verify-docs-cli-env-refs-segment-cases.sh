@@ -283,3 +283,42 @@ test_env_and_sudo_prefixed_commands_are_attributed() {
     '^docs-cli-env-refs: 6 Eshu command segment\(s\) attributed, 0 Eshu command line\(s\) skipped as unsupported shell forms$' \
     "${out}" "prefixed segments join the attributed population"
 }
+
+test_internal_docs_cli_flags_checked() {
+  local pub="${tmp_root}/internal-cli/docs/public"
+  local intl="${tmp_root}/internal-cli/docs/internal"
+  local baseline="${tmp_root}/internal-cli/baseline.txt"
+  local out="${tmp_root}/internal-cli.out"
+  write_doc "${pub}" "guide.md" 'Use `ESHU_API_KEY`.'
+  write_doc "${intl}" "testing/harness.md" \
+    'Harness uses `ESHU_REMOTE_E2E_CUSTOM_HARNESS_VAR`.' \
+    '```bash' \
+    'eshu component list --json' \
+    '```'
+  : >"${baseline}"
+  if ESHU_DOCS_CLI_ENV_INTERNAL_DOCS_ROOT="${intl}" \
+    ESHU_DOCS_CLI_ENV_INTERNAL_PINNED_SKIPPED_LINES=0 \
+    ESHU_DOCS_CLI_ENV_INTERNAL_MIN_ATTRIBUTED_SEGMENTS=1 \
+    run_verifier "${pub}" "${baseline}" "${out}"; then
+    assert_contains "docs-cli-env-refs (internal): OK" "${out}" \
+      "valid docs/internal CLI flags pass and harness env vars stay out of scope"
+  else
+    record_fail "valid docs/internal CLI flags pass and harness env vars stay out of scope"
+    sed -n '1,160p' "${out}" >&2
+  fi
+
+  write_doc "${intl}" "testing/bad-flag.md" \
+    '```bash' \
+    'eshu component list --stale-internal-flag' \
+    '```'
+  if ESHU_DOCS_CLI_ENV_INTERNAL_DOCS_ROOT="${intl}" \
+    ESHU_DOCS_CLI_ENV_INTERNAL_PINNED_SKIPPED_LINES=0 \
+    ESHU_DOCS_CLI_ENV_INTERNAL_MIN_ATTRIBUTED_SEGMENTS=1 \
+    run_verifier "${pub}" "${baseline}" "${out}"; then
+    record_fail "unknown docs/internal CLI flag fails closed"
+  else
+    record_pass "unknown docs/internal CLI flag fails closed"
+  fi
+  assert_contains "internal/testing/bad-flag.md" "${out}" "internal CLI failure names internal/ page"
+  assert_contains "--stale-internal-flag" "${out}" "internal CLI failure names unknown flag"
+}

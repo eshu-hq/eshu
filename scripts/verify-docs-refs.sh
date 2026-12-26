@@ -73,6 +73,7 @@ set -euo pipefail
 
 repo_root="${ESHU_DOCS_REFS_REPO_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 docs_root="${repo_root}/docs/public"
+internal_docs_root="${repo_root}/docs/internal"
 baseline_path="${ESHU_DOCS_REFS_BASELINE_PATH:-${repo_root}/scripts/docs-refs-baseline.txt}"
 
 # One process-wide scratch dir, cleaned up on EXIT. A function-local
@@ -89,7 +90,7 @@ log() {
 
 usage() {
   printf 'usage: %s [-update]\n' "${0##*/}"
-  printf '  (no args)  check docs/public/**/*.md script citations against %s\n' "${baseline_path}"
+  printf '  (no args)  check docs/public and docs/internal script citations against %s\n' "${baseline_path}"
   printf '  -update    regenerate the baseline from the current tree\n'
 }
 
@@ -102,17 +103,12 @@ command -v rg >/dev/null 2>&1 || {
   exit 1
 }
 
-# scan_citations emits one "<doc-relpath> <full-cited-path>" line per unique
-# citation found across every docs/public/**/*.md page, sorted for
-# determinism. One rg pass over the whole docs tree feeds one awk pass — no
-# per-file loop, no nested process substitution, no heredoc/here-string —
-# then a single LC_ALL=C sort -u. The flat single-process pipeline is
-# deliberate: the earlier per-file while-read structure showed a rare
-# nondeterministic dropped line under macOS bash 3.2 (#5125 review P1-2).
-scan_citations() {
-  (cd "${docs_root}" && rg --no-heading --no-line-number -o -g '*.md' \
+scan_citations_in_root() {
+  local root="$1"
+  local prefix="$2"
+  (cd "${root}" && rg --no-heading --no-line-number -o -g '*.md' \
     '[A-Za-z0-9_./-]*scripts/[A-Za-z0-9_./-]+\.(sh|py|awk)\b' . 2>/dev/null || true) \
-    | LC_ALL=C awk '{
+    | LC_ALL=C awk -v prefix="${prefix}" '{
         idx = index($0, ":"); if (idx == 0) next
         rel = substr($0, 1, idx - 1); m = substr($0, idx + 1)
         sub(/^\.\//, "", rel)
@@ -120,9 +116,20 @@ scan_citations() {
         if (m ~ /\.\./) next
         if (m ~ /^\//) next
         if (index(m, "<") || index(m, ">") || index(m, "*") || index(m, "\xe2\x80\xa6")) next
-        print rel " " m
-      }' \
-    | LC_ALL=C sort -u
+        print prefix rel " " m
+      }'
+}
+
+# scan_citations emits one "<doc-relpath> <full-cited-path>" line per unique
+# citation found across docs/public/**/*.md and (when present)
+# docs/internal/**/*.md (prefixed with internal/), sorted for determinism.
+scan_citations() {
+  {
+    scan_citations_in_root "${docs_root}" ""
+    if [[ -d "${internal_docs_root}" ]]; then
+      scan_citations_in_root "${internal_docs_root}" "internal/"
+    fi
+  } | LC_ALL=C sort -u
 }
 
 # dead_citations filters a citations file down to pairs that resolve nowhere:
@@ -187,7 +194,7 @@ baseline_header() {
   printf '%s\n' '# scripts/docs-refs-baseline.txt'
   printf '%s\n' '#'
   printf '%s\n' '# Burn-down baseline for scripts/verify-docs-refs.sh (#5125 workstream 3).'
-  printf '%s\n' '# Every docs/public/**/*.md page is scanned for a cited scripts/*.sh,'
+  printf '%s\n' '# Every docs/public/**/*.md and docs/internal/**/*.md page is scanned for'
   printf '%s\n' '# *.py, or *.awk path; a citation whose path does not exist in the repo'
   printf '%s\n' '# is a dead reference. The gate fails a dead reference that is NOT listed'
   printf '%s\n' '# below, passes one that is, and treats a baselined pair whose script'

@@ -16,7 +16,10 @@
 // command segments it attributed and how many Eshu command lines it skipped
 // that way, and asserts both: the skipped population is pinned exactly in each
 // direction and the attributed population has a floor, so a scanner whose
-// coverage collapsed cannot report a clean run. If the baseline or frozen
-// ceiling is malformed, the verifier fails closed. The mutable baseline may
-// shrink only within that frozen initial-debt ceiling.
+// coverage collapsed cannot report a clean run. When -internal-docs-root is
+// set, docs/internal CLI command and flag references are verified strictly
+// against the live CLI with zero baseline debt (internal test-harness and
+// live-smoke ESHU_* variables stay out of production envregistry scope). If
+// the baseline or frozen ceiling is malformed, the verifier fails closed. The
+// mutable baseline may shrink only within that frozen initial-debt ceiling.
 package main

@@ -34,6 +34,13 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 docs_root="${ESHU_DOCS_CLI_ENV_DOCS_ROOT:-${repo_root}/docs/public}"
+if [[ -n "${ESHU_DOCS_CLI_ENV_INTERNAL_DOCS_ROOT+x}" ]]; then
+  internal_docs_root="${ESHU_DOCS_CLI_ENV_INTERNAL_DOCS_ROOT}"
+elif [[ -z "${ESHU_DOCS_CLI_ENV_DOCS_ROOT:-}" && -d "${repo_root}/docs/internal" ]]; then
+  internal_docs_root="${repo_root}/docs/internal"
+else
+  internal_docs_root=""
+fi
 baseline="${ESHU_DOCS_CLI_ENV_BASELINE_PATH:-${repo_root}/scripts/docs-cli-env-refs-baseline.txt}"
 ceiling="${ESHU_DOCS_CLI_ENV_BASELINE_CEILING_PATH:-${repo_root}/scripts/docs-cli-env-refs-ceiling.txt}"
 gocache="${ESHU_DOCS_CLI_ENV_GOCACHE:-${repo_root}/.gocache-docs-cli-env-refs}"
@@ -43,6 +50,8 @@ checker_binary="${ESHU_DOCS_CLI_ENV_CHECKER_BINARY:-}"
 # suite sets these, so the real gate always runs against the pinned values.
 pinned_skipped="${ESHU_DOCS_CLI_ENV_PINNED_SKIPPED_LINES:-}"
 min_attributed="${ESHU_DOCS_CLI_ENV_MIN_ATTRIBUTED_SEGMENTS:-}"
+internal_pinned_skipped="${ESHU_DOCS_CLI_ENV_INTERNAL_PINNED_SKIPPED_LINES:-}"
+internal_min_attributed="${ESHU_DOCS_CLI_ENV_INTERNAL_MIN_ATTRIBUTED_SEGMENTS:-}"
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "${tmp_dir}"' EXIT
 
@@ -79,6 +88,15 @@ if [[ -n "${pinned_skipped}" ]]; then
 fi
 if [[ -n "${min_attributed}" ]]; then
   args+=(-min-attributed-segments "${min_attributed}")
+fi
+if [[ -n "${internal_docs_root}" ]]; then
+  args+=(-internal-docs-root "${internal_docs_root}")
+fi
+if [[ -n "${internal_pinned_skipped}" ]]; then
+  args+=(-internal-pinned-skipped-lines "${internal_pinned_skipped}")
+fi
+if [[ -n "${internal_min_attributed}" ]]; then
+  args+=(-internal-min-attributed-segments "${internal_min_attributed}")
 fi
 if [[ "${update}" == true ]]; then
   args+=(-update)

@@ -122,6 +122,20 @@ and `ESHU_DOCS_CLI_ENV_MIN_ATTRIBUTED_SEGMENTS` so the companion suite can drive
 both assertions over scratch fixtures. Leaving them unset — what the real gate
 does — uses the code-owned values.
 
+## Internal documentation scope
+
+When invoked with `-internal-docs-root` (defaulting to `docs/internal` on real
+runs of `scripts/verify-docs-cli-env-refs.sh`), the verifier also scans
+`docs/internal/**/*.md` for `eshu` CLI command and flag references using the
+same conservative shell grammar and enforces zero-baseline CLI flag accuracy
+plus code-owned coverage pins (`internalPinnedSkippedEshuLines` and
+`internalMinAttributedEshuSegments`). `ESHU_*` environment-variable citations
+in `docs/internal/` are intentionally excluded from `envregistry` checking
+because internal runbooks and testing guides document test-harness, remote-E2E
+(`ESHU_REMOTE_E2E_*`), and live-smoke (`ESHU_*_LIVE`) variables that
+`go/internal/envregistry` excludes from operator config validation, while the
+public 772-reference debt ceiling remains frozen.
+
 When a command starts with a root flag before its subcommand, the scanner checks
 the leading root flag but deliberately skips later command-local flags on that
 logical line. Documentation should use `eshu <command> --flag` when it needs

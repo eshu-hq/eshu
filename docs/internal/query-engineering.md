@@ -200,12 +200,10 @@ graph correctness and performance; NornicDB is not supported for deployment and
 its CI legs remain disabled under #7331. Each stage needs observed RED/GREEN
 and coverage before becoming blocking.
 
-`bash scripts/verify-query-methodology.sh --static` is the pre-commit registry
-gate. Its live mode is selected through `query-plan-regression`, which runs
-in `make pre-pr` and in the `verify-contracts` PR and merge-group job. Both backend
-artifacts must validate as a complete set. scripts/test-verify-query-methodology.sh
-plants absent output and failed producers and exercises the real selector with
-query-only, each backend's schema-only, and combined-tree paths.
+The former in-repo query-methodology and query-plan-regression gate scripts were
+retired when the read-query surface moved to the `eshu-api` satellite; this
+methodology remains the engineering standard for read-query benchmarks and plan
+proofs across Eshu and `eshu-api`.
 
 The static gate checks that worktree bytes match the staged index, then runs
 deterministic source, manifest and variant checks. Its `$artifact_dir/coverage.json` is an
