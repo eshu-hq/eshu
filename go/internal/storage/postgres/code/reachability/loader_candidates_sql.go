@@ -50,15 +50,50 @@ const CompleteRunGateSQL = `NOT generation.is_delta
             AND pending.repository_id = acceptance.acceptance_unit_id
             AND pending.projection_domain IN ('code_calls', 'inheritance_edges'))`
 
+// ReachabilityRunGateSQL is the reachability loader's completeness predicate:
+// the same four reducer-work and zero-pending-intent checks as
+// CompleteRunGateSQL, without NOT generation.is_delta so active delta
+// generations are admitted and folded against their verified full-generation
+// lineage chain in loadDeltaCodeReachabilityEdges. CompleteRunGateSQL stays
+// byte-for-byte unchanged for eshu-api's single-generation legacy incoming
+// dead-code drift parity.
+const ReachabilityRunGateSQL = `EXISTS (
+          SELECT 1 FROM fact_work_items AS work
+          WHERE work.scope_id = acceptance.scope_id
+            AND work.generation_id = acceptance.generation_id
+            AND work.stage = 'reducer'
+            AND work.domain = 'code_call_materialization'
+            AND work.status = 'succeeded')
+      AND EXISTS (
+          SELECT 1 FROM fact_work_items AS work
+          WHERE work.scope_id = acceptance.scope_id
+            AND work.generation_id = acceptance.generation_id
+            AND work.stage = 'reducer'
+            AND work.domain = 'inheritance_materialization'
+            AND work.status = 'succeeded')
+      AND NOT EXISTS (
+          SELECT 1 FROM fact_work_items AS work
+          WHERE work.scope_id = acceptance.scope_id
+            AND work.generation_id = acceptance.generation_id
+            AND work.stage = 'reducer'
+            AND work.domain IN ('code_call_materialization', 'inheritance_materialization')
+            AND work.status <> 'succeeded')
+      AND NOT EXISTS (
+          SELECT 1 FROM shared_projection_intents AS pending
+          WHERE pending.generation_id = acceptance.generation_id
+            AND pending.completed_at IS NULL
+            AND pending.repository_id = acceptance.acceptance_unit_id
+            AND pending.projection_domain IN ('code_calls', 'inheritance_edges'))`
+
 // listPendingCodeReachabilityInputsSQL selects the bounded batch of active
 // acceptance runs whose reachability is missing, older than their newest
 // completed code-edge intent, or stamped under an older verdict-schema epoch
 // ($2), ordered completed_at ASC, repository_id ASC, limited to $1.
 //
 // Shape (#7547): the `ready` CTE first narrows acceptance rows to active,
-// complete runs (CompleteRunGateSQL); then one LATERAL max(completed_at) per
-// ready run reads its completed intents, and the watermark is joined once per
-// run.
+// complete runs (ReachabilityRunGateSQL); then one LATERAL max(completed_at)
+// per ready run reads its completed intents, and the watermark is joined once
+// per run.
 //
 // Probe (#12926): the LATERAL takes one max(completed_at) per traversed
 // domain, each with projection_domain equality, and the max of the two. With
@@ -87,7 +122,8 @@ WITH ready AS MATERIALIZED (
     SELECT acceptance.scope_id,
            acceptance.acceptance_unit_id,
            acceptance.source_run_id,
-           acceptance.generation_id
+           acceptance.generation_id,
+           generation.is_delta
     FROM shared_projection_acceptance AS acceptance
     JOIN ingestion_scopes AS scope
       ON scope.scope_id = acceptance.scope_id
@@ -95,12 +131,13 @@ WITH ready AS MATERIALIZED (
     JOIN scope_generations AS generation
       ON generation.generation_id = acceptance.generation_id
      AND generation.status = 'active'
-    WHERE ` + CompleteRunGateSQL + `
+    WHERE ` + ReachabilityRunGateSQL + `
 ), candidate AS (
     SELECT ready.scope_id,
            ready.acceptance_unit_id AS repository_id,
            ready.source_run_id,
            ready.generation_id,
+           ready.is_delta,
            latest.completed_at,
            watermark.updated_at AS reach_updated_at,
            watermark.verdict_schema_epoch AS reach_verdict_epoch
@@ -133,7 +170,7 @@ WITH ready AS MATERIALIZED (
      AND watermark.repository_id = ready.acceptance_unit_id
     WHERE latest.completed_at IS NOT NULL
 )
-SELECT scope_id, repository_id, source_run_id, generation_id, completed_at
+SELECT scope_id, repository_id, source_run_id, generation_id, completed_at, is_delta
 FROM candidate
 WHERE reach_updated_at IS NULL
    OR completed_at > reach_updated_at

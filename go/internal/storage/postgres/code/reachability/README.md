@@ -38,16 +38,22 @@ across package boundaries.
 
 - `CodeReachabilityStore` with `NewCodeReachabilityStore(database db.ExecQueryer)`:
   `EnsureSchema`, `Upsert`, `ReplaceRepositoryRows`, `ListLatestByEntities`,
-  `LoadPendingCodeReachabilityInputs`.
+  `LoadPendingCodeReachabilityInputs`, plus optional `DeltaLoadObserver` and
+  `Logger` hooks for delta reachability load outcomes (`DeltaLoadOutcomeLoaded`,
+  `DeltaLoadOutcomeBaseUnavailable`).
 - `CodeReachabilitySchemaSQL()` returns the DDL.
 - `CodeReachabilityVerdictSchemaEpoch` is the current verdict schema epoch;
   bump it whenever verdict semantics or the watermark's truncation
   semantics change so every projected repo re-projects exactly once on
   upgrade.
-- `CompleteRunGateSQL` is the completeness predicate the loader applies to
-  each active acceptance run. It must stay equal to the dead-code query's
-  `run_gate` (`deadCodeIncomingBoundQuery` in `internal/query`);
-  `TestDeadCodeRunGateMatchesReachabilityLoaderGate` there enforces it.
+- `CompleteRunGateSQL` is the full-generation completeness predicate
+  (`NOT generation.is_delta` plus the four reducer-work and zero-pending-intent
+  checks). It stays byte-for-byte unchanged for `eshu-api`'s single-generation
+  legacy incoming read (`deadCodeIncomingBoundQuery`) and is also reused to
+  verify the base full generation `F` of a delta lineage chain.
+- `ReachabilityRunGateSQL` is the loader's four-predicate completeness gate
+  (identical to `CompleteRunGateSQL` without `NOT generation.is_delta`) so
+  active delta generations are scheduled and folded in `loader_delta.go`.
 - `LatestCompletedIntentTime` is the #10870 idle cursor: the newest
   `completed_at` across the traversed domains, served by two backward
   LIMIT-1 index-only scans on the existing
@@ -58,35 +64,62 @@ See `doc.go` for the godoc contract.
 
 ## Dependencies
 
-- `internal/storage/postgres/db` for the shared `ExecQueryer`/`Rows` contracts.
+- `internal/storage/postgres/db` for the shared `ExecQueryer`/`Rows`/`ReadOnlyRepeatableReadBeginner` contracts.
 - `internal/reducer/codeintel` for the row, verdict, and projection-input types.
+- `internal/codeprovenance` for confidence ordering when deduplicating folded delta edges.
+- `internal/facts` for `facts.ParseDeltaScope` when parsing delta repository facts.
+- `pkg/log` for structured scope/repository/generation log attributes on fail-closed delta refusals.
 - Its own tests additionally import the parent `internal/storage/postgres`
   package (`postgres.ApplyBootstrap`, `postgres.SQLDB`) for the live
-  route-liveness proof; that is a test-only, one-directional dependency and
-  does not create an import cycle in production code.
+  route-liveness and delta reachability proofs; that is a test-only,
+  one-directional dependency and does not create an import cycle in production code.
 
 ## Telemetry
 
-None here. The reducer's `CodeReachabilityProjectionRunner` (which this
-store's `InputLoader`/`RowWriter` methods feed) owns runtime observability
-for the projection cycle; see `go/internal/reducer/codeintel/README.md`.
+`CodeReachabilityStore` exposes `DeltaLoadObserver func(ctx context.Context, outcome string)`
+(called with `DeltaLoadOutcomeLoaded` or `DeltaLoadOutcomeBaseUnavailable`) and
+optional `Logger *slog.Logger` (structured WARN on fail-closed delta refusals)
+so `cmd/reducer` can wire delta reachability counters without adding a
+telemetry dependency here. The reducer's `CodeReachabilityProjectionRunner`
+(which this store's `InputLoader`/`RowWriter` methods feed) owns runtime
+observability for the projection cycle; see `go/internal/reducer/codeintel/README.md`.
 
 ## Loader contract
 
-`LoadPendingCodeReachabilityInputs` schedules only complete, non-delta runs
-(#7547). An active acceptance run is a candidate when its generation is
-full, both `code_call_materialization` and `inheritance_materialization`
-reducer work items succeeded with none in another status, and no
-`code_calls` or `inheritance_edges` intent of the generation for the
-repository is pending. Among those, it picks runs whose watermark is
-missing, older than the run's newest completed intent, or stamped under an
-older verdict-schema epoch, ordered `completed_at ASC, repository_id ASC`.
-An active delta generation activated after deploy gets no snapshot; the
-next full generation does. Until then, dead-code reads for its entities fall
-back to the legacy one-hop incoming read. A delta generation the pre-#7547
-loader already projected keeps its partial snapshot until the next
-generation, because the snapshot reader does not gate on completeness. That
-is conservative: rows only add reachability evidence.
+`LoadPendingCodeReachabilityInputs` schedules active full and delta runs
+whose reducer work items succeeded and have zero pending `code_calls` or
+`inheritance_edges` intents (`ReachabilityRunGateSQL`). Among those, it picks
+runs whose watermark is missing, older than the run's newest completed intent,
+or stamped under an older verdict-schema epoch, ordered `completed_at ASC,
+repository_id ASC`.
+
+For non-delta candidates, edge loading reads the single generation's completed
+`code_calls` and `inheritance_edges` intents directly. For active delta
+candidates (`loader_delta.go`, `loader_delta_fold.go`), edge loading runs inside
+one `READ ONLY REPEATABLE READ` transaction:
+
+1. Resolves the ordered lineage chain `[F, D1, ..., Dk]` (bounded at 33 links):
+   fenced incremental git chains walk backward via `delta_baseline_commit_sha ->
+   source_commit_sha` strictly backward in `(activated_at, generation_id)` with
+   a `visited` cycle guard; legacy cumulative deltas (`delta_incremental != 'true'`)
+   resolve `[F, Dk]` directly at `union_base`; unfenced incremental filesystem
+   deltas (`delta_incremental = 'true'` with empty commit SHAs) resolve the
+   newest prior activated full `F` and intervening activated deltas by
+   `(activated_at, generation_id)`.
+2. Verifies `F` has an accepted run passing `CompleteRunGateSQL` (and every
+   intermediate `Di` passes `ReachabilityRunGateSQL`), and probes
+   `generation_retention_events` for every superseded link in `[F, D1, ..., D(k-1)]`.
+   Any missing, pruned, incomplete, cyclic, or over-depth lineage fails closed
+   with no projection input returned and no watermark stamped.
+3. Loads repository facts (`domain_family = 'code'`) for `repo_path` and
+   `delta_*_relative_paths`, loads completed non-refresh intents across the
+   chain, normalizes absolute and relative paths to canonical repo-relative
+   form, folds `[F, D1, ..., Dk]` by retracting prior edges whose source file
+   was changed or deleted at `Di`, validates surviving targets against
+   `content_entities` in one PK lookup, unambiguously rebinds moved callees in
+   modified files (by `scip_symbol` or unique `(relative_path, entity_name, entity_type)`),
+   drops deleted/stale/ambiguous targets, deduplicates, and sorts
+   deterministically by `(source_entity_id, target_entity_id, relationship_type)`.
 
 The candidate statement (`loader_candidates_sql.go`) gates acceptance rows
 first in a `ready` CTE, then reads one `LATERAL max(completed_at)` per run

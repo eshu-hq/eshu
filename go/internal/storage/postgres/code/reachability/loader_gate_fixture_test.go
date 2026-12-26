@@ -93,6 +93,7 @@ type loaderGateWatermark struct {
 type loaderGateRow struct {
 	ScopeID, RepositoryID, SourceRunID, GenerationID string
 	CompletedAt                                      time.Time
+	IsDelta                                          bool
 }
 
 // seedLoaderGateRun seeds one run under its own scope keyed by suffix+name
@@ -197,10 +198,22 @@ func queryLoaderGateRows(t *testing.T, ctx context.Context, db *sql.DB, statemen
 		t.Fatalf("query candidates: %v", err)
 	}
 	defer func() { _ = rows.Close() }()
+	cols, err := rows.Columns()
+	if err != nil {
+		t.Fatalf("candidate columns: %v", err)
+	}
 	var out []loaderGateRow
 	for rows.Next() {
 		var row loaderGateRow
-		if err := rows.Scan(&row.ScopeID, &row.RepositoryID, &row.SourceRunID, &row.GenerationID, &row.CompletedAt); err != nil {
+		switch len(cols) {
+		case 5:
+			err = rows.Scan(&row.ScopeID, &row.RepositoryID, &row.SourceRunID, &row.GenerationID, &row.CompletedAt)
+		case 6:
+			err = rows.Scan(&row.ScopeID, &row.RepositoryID, &row.SourceRunID, &row.GenerationID, &row.CompletedAt, &row.IsDelta)
+		default:
+			t.Fatalf("unexpected candidate column count %d (%v)", len(cols), cols)
+		}
+		if err != nil {
 			t.Fatalf("scan candidate: %v", err)
 		}
 		if scopes[row.ScopeID] {

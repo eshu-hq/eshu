@@ -132,6 +132,7 @@ func (s *CodeReachabilityStore) LoadPendingCodeReachabilityInputs(
 		sourceRunID  string
 		generationID string
 		completedAt  time.Time
+		isDelta      bool
 	}
 	candidates := make([]candidate, 0, limit)
 	for rows.Next() {
@@ -142,6 +143,7 @@ func (s *CodeReachabilityStore) LoadPendingCodeReachabilityInputs(
 			&candidate.sourceRunID,
 			&candidate.generationID,
 			&candidate.completedAt,
+			&candidate.isDelta,
 		); err != nil {
 			return nil, fmt.Errorf("scan pending code reachability input: %w", err)
 		}
@@ -153,11 +155,29 @@ func (s *CodeReachabilityStore) LoadPendingCodeReachabilityInputs(
 
 	inputs := make([]codeintel.CodeReachabilityProjectionInput, 0, len(candidates))
 	for _, candidate := range candidates {
-		roots, err := s.loadCodeReachabilityRoots(ctx, candidate.repositoryID)
-		if err != nil {
-			return nil, err
+		var edges []codeintel.CodeReachabilityEdge
+		if candidate.isDelta {
+			var ok bool
+			edges, ok, err = s.loadDeltaCodeReachabilityEdges(
+				ctx,
+				candidate.scopeID,
+				candidate.repositoryID,
+				candidate.sourceRunID,
+				candidate.generationID,
+			)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				continue
+			}
+		} else {
+			edges, err = s.loadCodeReachabilityEdges(ctx, candidate.scopeID, candidate.repositoryID, candidate.sourceRunID, candidate.generationID)
+			if err != nil {
+				return nil, err
+			}
 		}
-		edges, err := s.loadCodeReachabilityEdges(ctx, candidate.scopeID, candidate.repositoryID, candidate.sourceRunID, candidate.generationID)
+		roots, err := s.loadCodeReachabilityRoots(ctx, candidate.repositoryID)
 		if err != nil {
 			return nil, err
 		}
@@ -175,6 +195,9 @@ func (s *CodeReachabilityStore) LoadPendingCodeReachabilityInputs(
 			if err != nil {
 				return nil, err
 			}
+		}
+		if candidate.isDelta {
+			s.observeDeltaLoad(ctx, DeltaLoadOutcomeLoaded)
 		}
 		inputs = append(inputs, codeintel.CodeReachabilityProjectionInput{
 			ScopeID:      candidate.scopeID,

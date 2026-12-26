@@ -108,12 +108,24 @@ func TestCodeReachabilityPendingInputsWatchAllTraversedDomains(t *testing.T) {
 			t.Fatalf("pending reachability query missing %q:\n%s", want, listPendingCodeReachabilityInputsSQL)
 		}
 	}
-	// #7547 shape: complete runs are selected first, then one LATERAL
-	// max(completed_at) per run (#12926: one per-domain arm each). The measured QA plan depends on both, and on
-	// never grouping the per-intent join (the pre-#7547 112 MB external sort).
+	// #7547 shape: ready runs are selected first via ReachabilityRunGateSQL
+	// (admitting active full and delta runs), then one LATERAL max(completed_at)
+	// per run (#12926: one per-domain arm each). The measured QA plan depends on
+	// both, and on never grouping the per-intent join (the pre-#7547 112 MB
+	// external sort). CompleteRunGateSQL stays unchanged (NOT generation.is_delta)
+	// for eshu-api's single-generation legacy incoming drift contract.
+	if !strings.HasPrefix(CompleteRunGateSQL, "NOT generation.is_delta\n      AND ") {
+		t.Fatalf("CompleteRunGateSQL must preserve NOT generation.is_delta prefix:\n%s", CompleteRunGateSQL)
+	}
+	if got, want := CompleteRunGateSQL, "NOT generation.is_delta\n      AND "+ReachabilityRunGateSQL; got != want {
+		t.Fatalf("CompleteRunGateSQL and ReachabilityRunGateSQL diverged beyond NOT generation.is_delta:\nCompleteRunGateSQL:\n%s\nReachabilityRunGateSQL:\n%s", got, ReachabilityRunGateSQL)
+	}
 	for _, want := range []string{
 		"WITH ready AS MATERIALIZED (",
-		"WHERE " + CompleteRunGateSQL,
+		"generation.is_delta",
+		"ready.is_delta",
+		"SELECT scope_id, repository_id, source_run_id, generation_id, completed_at, is_delta",
+		"WHERE " + ReachabilityRunGateSQL,
 		"CROSS JOIN LATERAL (",
 		"ORDER BY completed_at ASC, repository_id ASC",
 		"LIMIT $1",
