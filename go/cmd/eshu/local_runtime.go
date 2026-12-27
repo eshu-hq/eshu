@@ -70,6 +70,7 @@ func defaultRunLocalIndex(cmd *cobra.Command, opts localIndexOptions) error {
 		ctx,
 		identity.DBPath,
 		localgraph.WithWorktreeIdentity(identity),
+		localgraph.WithAutoRebuild(true),
 		localgraph.WithLogger(logger),
 	)
 	if err != nil {
@@ -127,6 +128,7 @@ func defaultRunLocalMCP(cmd *cobra.Command, opts localMCPOptions) error {
 		ctx,
 		identity.DBPath,
 		localgraph.WithWorktreeIdentity(identity),
+		localgraph.WithAutoRebuild(true),
 		localgraph.WithLogger(logger),
 	)
 	if err != nil {
@@ -159,5 +161,15 @@ func defaultRunLocalMCP(cmd *cobra.Command, opts localMCPOptions) error {
 	}
 
 	srv := localmcp.NewServer(querySvc, serverOpts...)
+	defer func() {
+		snap := srv.MetricsSnapshot()
+		logger.Info(
+			"local mcp server stopped",
+			"calls_total", snap.CallsTotal,
+			"errors_total", snap.ErrorsTotal,
+			"budget_cuts_total", snap.BudgetCutsTotal,
+			"auto_index_runs", snap.AutoIndexRuns,
+		)
+	}()
 	return srv.ServeStdio(ctx, cmd.InOrStdin(), cmd.OutOrStdout())
 }

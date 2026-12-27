@@ -79,7 +79,7 @@ func TestHermeticCompactBudgetAndIncrementalGuard(t *testing.T) {
 
 	ctx := context.Background()
 	incDB := filepath.Join(t.TempDir(), "inc.sqlite")
-	store, err := localgraph.Open(ctx, incDB, localgraph.WithWorktreeRoot(repoDir))
+	store, err := localgraph.Open(ctx, incDB, localgraph.WithWorktreeIdentity(localgraph.WorktreeIdentity{WorktreeRoot: repoDir}))
 	if err != nil {
 		t.Fatalf("Open(inc): %v", err)
 	}
@@ -108,7 +108,7 @@ func TestHermeticCompactBudgetAndIncrementalGuard(t *testing.T) {
 
 	// Compare incremental store counts against a fresh cold build on the edited tree.
 	freshDB := filepath.Join(t.TempDir(), "fresh.sqlite")
-	freshStore, err := localgraph.Open(ctx, freshDB, localgraph.WithWorktreeRoot(repoDir))
+	freshStore, err := localgraph.Open(ctx, freshDB, localgraph.WithWorktreeIdentity(localgraph.WorktreeIdentity{WorktreeRoot: repoDir}))
 	if err != nil {
 		t.Fatalf("Open(fresh): %v", err)
 	}

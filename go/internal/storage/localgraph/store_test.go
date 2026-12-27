@@ -16,6 +16,20 @@ import (
 	_ "github.com/ncruces/go-sqlite3/driver"
 )
 
+func WithWorktreeRoot(root string) Option {
+	return func(cfg *storeConfig) {
+		cfg.worktreeRoot = root
+	}
+}
+
+func WithBusyTimeoutMS(ms int) Option {
+	return func(cfg *storeConfig) {
+		if ms > 0 {
+			cfg.busyTimeoutMS = ms
+		}
+	}
+}
+
 func TestOpenVerifiesWALAndPRAGMAs(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "nested", "graph.sqlite")

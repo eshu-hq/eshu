@@ -61,7 +61,7 @@ type HookFileResult struct {
 	Action string `json:"action"`
 }
 
-// HookInstallResult summarizes an InstallHooks or UninstallHooks operation.
+// HookInstallResult summarizes an InstallHooks or UninstallHooksWithOptions operation.
 type HookInstallResult struct {
 	WorktreeRoot string           `json:"worktree_root"`
 	HooksDir     string           `json:"hooks_dir"`
@@ -154,12 +154,6 @@ func InstallHooks(worktreeRoot string, opts HookOptions) (HookInstallResult, err
 		})
 	}
 	return result, nil
-}
-
-// UninstallHooks removes Eshu's fenced block from post-commit and
-// post-checkout hooks while preserving any user-authored hook content.
-func UninstallHooks(worktreeRoot string, dryRun bool) (HookInstallResult, error) {
-	return UninstallHooksWithOptions(worktreeRoot, HookOptions{DryRun: dryRun})
 }
 
 // UninstallHooksWithOptions removes Eshu's fenced block from post-commit and

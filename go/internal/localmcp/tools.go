@@ -51,17 +51,6 @@ const (
 	ToolCallTool              = "call_tool"
 )
 
-// HostedCompatibleToolNames returns the local tools whose input schemas must
-// stay strict compatible subsets of go/internal/apicontract/toolcatalog/tools.generated.json.
-func HostedCompatibleToolNames() []string {
-	return []string{
-		ToolFindSymbol,
-		ToolFindDeadCode,
-		ToolFindFunctionCallChain,
-		ToolGetIndexStatus,
-	}
-}
-
 // LocalToolDefinitions returns the complete ordered catalog of local MCP tools.
 func LocalToolDefinitions() []ToolDefinition {
 	return []ToolDefinition{

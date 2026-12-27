@@ -34,11 +34,10 @@ func TestInstallReinstallPreserveAndUninstallHooks(t *testing.T) {
 
 	// Pre-populate post-commit with a user-authored hook to verify preservation.
 	userPostCommit := "#!/usr/bin/env sh\necho 'user hook running'\n"
-	postCommitPath := filepath.Join(hooksDir, "post-commit")
 	if err := os.MkdirAll(hooksDir, 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
-	if err := os.WriteFile(postCommitPath, []byte(userPostCommit), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(hooksDir, "post-commit"), []byte(userPostCommit), 0o755); err != nil {
 		t.Fatalf("WriteFile(post-commit) error = %v", err)
 	}
 
@@ -77,7 +76,7 @@ func TestInstallReinstallPreserveAndUninstallHooks(t *testing.T) {
 		}
 	}
 
-	pcRaw, err := os.ReadFile(postCommitPath)
+	pcRaw, err := os.ReadFile(filepath.Join(hooksDir, "post-commit"))
 	if err != nil {
 		t.Fatalf("ReadFile(post-commit) error = %v", err)
 	}
@@ -105,7 +104,7 @@ func TestInstallReinstallPreserveAndUninstallHooks(t *testing.T) {
 			t.Errorf("re-install hook %s action = %q, want unchanged", h.Hook, h.Action)
 		}
 	}
-	pcAfterRaw, _ := os.ReadFile(postCommitPath)
+	pcAfterRaw, _ := os.ReadFile(filepath.Join(hooksDir, "post-commit"))
 	if strings.Count(string(pcAfterRaw), HookFenceBegin) != 1 {
 		t.Errorf("re-install duplicated fence block: %q", string(pcAfterRaw))
 	}
@@ -126,9 +125,9 @@ func TestInstallReinstallPreserveAndUninstallHooks(t *testing.T) {
 	}
 
 	// Dry-run uninstall does not remove files.
-	dryUn, err := UninstallHooks(repo, true)
+	dryUn, err := UninstallHooksWithOptions(repo, HookOptions{DryRun: true})
 	if err != nil {
-		t.Fatalf("UninstallHooks(dryRun) error = %v", err)
+		t.Fatalf("UninstallHooksWithOptions(dryRun) error = %v", err)
 	}
 	for _, h := range dryUn.Hooks {
 		if h.Action != "would_remove" {
@@ -137,9 +136,9 @@ func TestInstallReinstallPreserveAndUninstallHooks(t *testing.T) {
 	}
 
 	// Real uninstall: preserves user content in post-commit and deletes empty post-checkout.
-	unRes, err := UninstallHooks(repo, false)
+	unRes, err := UninstallHooksWithOptions(repo, HookOptions{})
 	if err != nil {
-		t.Fatalf("UninstallHooks() error = %v", err)
+		t.Fatalf("UninstallHooksWithOptions() error = %v", err)
 	}
 	for _, h := range unRes.Hooks {
 		if h.Action != "removed" {
@@ -147,7 +146,7 @@ func TestInstallReinstallPreserveAndUninstallHooks(t *testing.T) {
 		}
 	}
 
-	pcFinalRaw, err := os.ReadFile(postCommitPath)
+	pcFinalRaw, err := os.ReadFile(filepath.Join(hooksDir, "post-commit"))
 	if err != nil {
 		t.Fatalf("post-commit with user hook should remain after uninstall: %v", err)
 	}
@@ -232,8 +231,8 @@ func TestInstallAndUninstallHooksRejectExternalCoreHooksPathByDefault(t *testing
 	}
 
 	// Default uninstall must also fail closed.
-	if _, err := UninstallHooks(repo, false); !errors.Is(err, ErrExternalHooksDir) {
-		t.Fatalf("UninstallHooks() with external core.hooksPath = %v, want ErrExternalHooksDir", err)
+	if _, err := UninstallHooksWithOptions(repo, HookOptions{}); !errors.Is(err, ErrExternalHooksDir) {
+		t.Fatalf("UninstallHooksWithOptions() with external core.hooksPath = %v, want ErrExternalHooksDir", err)
 	}
 
 	// Explicit opt-in succeeds for both install and uninstall.

@@ -45,7 +45,13 @@ func TestHostedCompatibleSchemasAreStrictSubsets(t *testing.T) {
 		hostedByName[entry.Name] = entry
 	}
 
-	for _, name := range HostedCompatibleToolNames() {
+	hostedCompatible := []string{
+		ToolFindSymbol,
+		ToolFindDeadCode,
+		ToolFindFunctionCallChain,
+		ToolGetIndexStatus,
+	}
+	for _, name := range hostedCompatible {
 		t.Run(name, func(t *testing.T) {
 			hosted, ok := hostedByName[name]
 			if !ok {

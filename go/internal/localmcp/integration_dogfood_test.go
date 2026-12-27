@@ -149,7 +149,7 @@ func UnusedHelper() int {
 	}
 
 	dbPath := filepath.Join(t.TempDir(), "e2e.sqlite")
-	store, err := localgraph.Open(context.Background(), dbPath, localgraph.WithWorktreeRoot(repoDir))
+	store, err := localgraph.Open(context.Background(), dbPath, localgraph.WithWorktreeIdentity(localgraph.WorktreeIdentity{WorktreeRoot: repoDir}))
 	if err != nil {
 		t.Fatalf("localgraph.Open: %v", err)
 	}
@@ -250,8 +250,8 @@ func UnusedHelper() int {
 // query p95 latencies, memory footprint, and MCP payload byte/estimated-token
 // sizes on the real Eshu repository itself when ESHU_DOGFOOD_BENCH=1 is set.
 func TestDogfoodEshuRepository(t *testing.T) {
-	if os.Getenv("ESHU_DOGFOOD_BENCH") != "1" {
-		t.Skip("set ESHU_DOGFOOD_BENCH=1 to run full Eshu repository dogfood measurement")
+	if os.Getenv("LOCALGRAPH_DOGFOOD_BENCH") != "1" && os.Getenv("ESHU_DOGFOOD_BENCH") != "1" {
+		t.Skip("set LOCALGRAPH_DOGFOOD_BENCH=1 to run full Eshu repository dogfood measurement")
 	}
 
 	_, thisFile, _, ok := runtime.Caller(0)
@@ -261,7 +261,7 @@ func TestDogfoodEshuRepository(t *testing.T) {
 	repoRoot := filepath.Clean(filepath.Join(filepath.Dir(thisFile), "..", "..", ".."))
 
 	dbPath := filepath.Join(t.TempDir(), "eshu-dogfood.sqlite")
-	store, err := localgraph.Open(context.Background(), dbPath, localgraph.WithWorktreeRoot(repoRoot))
+	store, err := localgraph.Open(context.Background(), dbPath, localgraph.WithWorktreeIdentity(localgraph.WorktreeIdentity{WorktreeRoot: repoRoot}))
 	if err != nil {
 		t.Fatalf("localgraph.Open: %v", err)
 	}
@@ -352,7 +352,7 @@ func TestDogfoodEshuRepository(t *testing.T) {
 	// the single-repo Tier-1 <500ms 1-file incremental edit and <200 MiB RSS envelope.
 	tier1Root := filepath.Join(repoRoot, "go", "internal", "storage")
 	tier1DB := filepath.Join(t.TempDir(), "eshu-tier1-storage.sqlite")
-	tier1Store, err := localgraph.Open(context.Background(), tier1DB, localgraph.WithWorktreeRoot(tier1Root))
+	tier1Store, err := localgraph.Open(context.Background(), tier1DB, localgraph.WithWorktreeIdentity(localgraph.WorktreeIdentity{WorktreeRoot: tier1Root}))
 	if err != nil {
 		t.Fatalf("tier1 Open: %v", err)
 	}
@@ -400,8 +400,8 @@ func TestDogfoodEshuRepository(t *testing.T) {
 // (cold index, 1-file incremental rebuild, query p95, and standalone peak RSS)
 // on Eshu's go/internal/storage subtree when ESHU_DOGFOOD_BENCH=1 is set.
 func TestDogfoodTier1Subtree(t *testing.T) {
-	if os.Getenv("ESHU_DOGFOOD_BENCH") != "1" {
-		t.Skip("set ESHU_DOGFOOD_BENCH=1 to run Tier-1 dogfood measurement")
+	if os.Getenv("LOCALGRAPH_DOGFOOD_BENCH") != "1" && os.Getenv("ESHU_DOGFOOD_BENCH") != "1" {
+		t.Skip("set LOCALGRAPH_DOGFOOD_BENCH=1 to run Tier-1 dogfood measurement")
 	}
 
 	_, thisFile, _, ok := runtime.Caller(0)
@@ -412,7 +412,7 @@ func TestDogfoodTier1Subtree(t *testing.T) {
 	tier1Root := filepath.Join(repoRoot, "go", "internal", "storage")
 
 	dbPath := filepath.Join(t.TempDir(), "eshu-tier1.sqlite")
-	store, err := localgraph.Open(context.Background(), dbPath, localgraph.WithWorktreeRoot(tier1Root))
+	store, err := localgraph.Open(context.Background(), dbPath, localgraph.WithWorktreeIdentity(localgraph.WorktreeIdentity{WorktreeRoot: tier1Root}))
 	if err != nil {
 		t.Fatalf("localgraph.Open: %v", err)
 	}

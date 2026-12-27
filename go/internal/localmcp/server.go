@@ -61,15 +61,6 @@ func WithCompact(compact bool) Option {
 	}
 }
 
-// WithByteBudget overrides the hard response byte budget (default: 65536).
-func WithByteBudget(budgetBytes int) Option {
-	return func(s *Server) {
-		if budgetBytes > 0 {
-			s.byteBudget = budgetBytes
-		}
-	}
-}
-
 // WithAutoIndexer attaches an optional index refresher called before domain
 // tool execution.
 func WithAutoIndexer(indexer AutoIndexer) Option {
@@ -83,19 +74,6 @@ func WithLogger(logger *slog.Logger) Option {
 	return func(s *Server) {
 		if logger != nil {
 			s.logger = logger
-		}
-	}
-}
-
-// WithServerInfo overrides the MCP server name and version advertised in
-// initialize responses.
-func WithServerInfo(name, version string) Option {
-	return func(s *Server) {
-		if strings.TrimSpace(name) != "" {
-			s.serverName = strings.TrimSpace(name)
-		}
-		if strings.TrimSpace(version) != "" {
-			s.serverVersion = strings.TrimSpace(version)
 		}
 	}
 }

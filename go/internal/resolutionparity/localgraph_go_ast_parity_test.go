@@ -94,7 +94,7 @@ func validateAmount(amount int) error {
 	}
 
 	dbPath := filepath.Join(t.TempDir(), "parity.sqlite")
-	store, err := localgraph.Open(context.Background(), dbPath, localgraph.WithWorktreeRoot(repoDir))
+	store, err := localgraph.Open(context.Background(), dbPath, localgraph.WithWorktreeIdentity(localgraph.WorktreeIdentity{WorktreeRoot: repoDir}))
 	if err != nil {
 		t.Fatalf("localgraph.Open: %v", err)
 	}

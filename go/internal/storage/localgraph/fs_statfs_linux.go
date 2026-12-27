@@ -30,7 +30,7 @@ func statfsFilesystemType(dir string) (string, error) {
 		return "", fmt.Errorf("statfs %q: %w", dir, err)
 	}
 
-	switch uint64(st.Type) {
+	switch int64(st.Type) & 0xffffffff {
 	case linuxNFSSuperMagic:
 		return "nfs", nil
 	case linuxSMBSuperMagic:

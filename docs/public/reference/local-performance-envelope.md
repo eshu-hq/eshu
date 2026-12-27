@@ -32,7 +32,7 @@ MCP `tools/call` latency and wire payload (`shape=structured`, `compact=true` vs
 Reproduce locally:
 
 ```bash
-cd go && CGO_ENABLED=0 ESHU_DOGFOOD_BENCH=1 go test -v -count=1 ./internal/localmcp -run 'TestDogfoodTier1Subtree|TestDogfoodEshuRepository'
+cd go && CGO_ENABLED=0 LOCALGRAPH_DOGFOOD_BENCH=1 go test -v -count=1 ./internal/localmcp -run 'TestDogfoodTier1Subtree|TestDogfoodEshuRepository'
 ```
 
 - **`eshu mcp start` owner default:** Selects `local_authoritative` when starting an ephemeral owner (so graph-backed MCP queries work immediately; `eshu index` keeps `local_lightweight`).

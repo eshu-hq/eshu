@@ -52,27 +52,11 @@ func WithWorktreeIdentity(id WorktreeIdentity) Option {
 	}
 }
 
-// WithWorktreeRoot sets the default worktree root associated with the store.
-func WithWorktreeRoot(root string) Option {
-	return func(cfg *storeConfig) {
-		cfg.worktreeRoot = root
-	}
-}
-
 // WithLogger sets a structured logger for store telemetry.
 func WithLogger(logger *slog.Logger) Option {
 	return func(cfg *storeConfig) {
 		if logger != nil {
 			cfg.logger = logger
-		}
-	}
-}
-
-// WithBusyTimeoutMS overrides the DSN busy_timeout PRAGMA in milliseconds.
-func WithBusyTimeoutMS(ms int) Option {
-	return func(cfg *storeConfig) {
-		if ms > 0 {
-			cfg.busyTimeoutMS = ms
 		}
 	}
 }

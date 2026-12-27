@@ -100,13 +100,6 @@ func WithWorktreeRoot(root string) Option {
 	}
 }
 
-// WithRepoID registers an accepted canonical repo_id value for this local worktree.
-func WithRepoID(repoID string) Option {
-	return func(c *Config) {
-		c.RepoID = repoID
-	}
-}
-
 // WithGoASTExactProven enables truth.level="exact" for find_symbol when all
 // returned rows are go_ast and freshness is fresh (C3.8).
 func WithGoASTExactProven(proven bool) Option {
@@ -119,20 +112,6 @@ func WithGoASTExactProven(proven bool) Option {
 func WithLogger(logger *slog.Logger) Option {
 	return func(c *Config) {
 		c.Logger = logger
-	}
-}
-
-// WithGitRunner injects a custom git runner (primarily for hermetic unit tests).
-func WithGitRunner(runner GitCommandRunner) Option {
-	return func(c *Config) {
-		c.GitRunner = runner
-	}
-}
-
-// WithClock overrides the clock used for freshness ObservedAt timestamps.
-func WithClock(now func() time.Time) Option {
-	return func(c *Config) {
-		c.Now = now
 	}
 }
 

@@ -91,13 +91,12 @@ func TestGenerated500FileRepoIncrementalAndQueryLatency(t *testing.T) {
 	}
 
 	// Single-file edit incremental rebuild.
-	editedPath := filepath.Join(repoDir, "internal", "pkg05", "file_000.go")
-	origBytes, err := os.ReadFile(editedPath)
+	origBytes, err := os.ReadFile(filepath.Join(repoDir, "internal", "pkg05", "file_000.go"))
 	if err != nil {
 		t.Fatalf("read target file: %v", err)
 	}
 	updatedBytes := append(origBytes, []byte("\nfunc AddedInIncremental() int { return Compute0(3) }\n")...)
-	if err := os.WriteFile(editedPath, updatedBytes, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repoDir, "internal", "pkg05", "file_000.go"), updatedBytes, 0o644); err != nil {
 		t.Fatalf("write edited file: %v", err)
 	}
 
