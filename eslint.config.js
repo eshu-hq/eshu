@@ -67,13 +67,15 @@ export default tseslint.config(
       // languages and runtimes, so the no-undef / no-console gates cannot
       // be made happy without lying about the test data.
       "tests/fixtures/**",
-      // go/internal/replay/parserfixture/testdata/ is the same kind of parser
+      // go/internal/replay/parserfixture/testdata/ and
+      // go/internal/storage/localgraph/testdata/ are the same kind of parser
       // test corpora as tests/fixtures/ — sample source trees the Go replay
-      // parser fixtures exercise against (e.g. CommonJS orderService.js with
-      // require/module.exports). It is parser INPUT, not code we ship or lint,
-      // so no-undef / no-unused-vars cannot be satisfied without lying about
-      // the test data.
+      // and localgraph parity suites exercise against (e.g. CommonJS
+      // orderService.js and deliberate-negative sample.js strings). They are
+      // parser INPUT, not code we ship or lint, so no-undef / no-unused-vars
+      // cannot be satisfied without lying about the test data.
       "go/internal/replay/parserfixture/testdata/**",
+      "go/internal/storage/localgraph/testdata/**",
       "examples/**",
       "tests/lint-fixture/**",
     ],
