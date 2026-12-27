@@ -5,7 +5,7 @@
 // pattern and its SHA-256 digest used by pure-Go Eshu core binaries (such as
 // cmd/reducer) without importing internal/parser or tree-sitter.
 //
-// The pattern mirrors parser.DefaultRegistry().ContentStorePathPattern() and
-// is pinned against drift by TestDefaultContentStorePathPatternMatchesGenerated
-// in go/internal/parser/registry_content_store_paths_test.go.
+// The pattern mirrors eshu-parser's Registry.ContentStorePathPattern() and its
+// SHA-256 digest is verified at startup against the external eshu-collector-git
+// satellite (`version --json`) by internal/collector/gitsatellite.
 package contentpolicy

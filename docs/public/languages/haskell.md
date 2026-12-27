@@ -1,30 +1,30 @@
 # Haskell Parser
 
 This page tracks the checked-in Go parser contract in the current repository state.
-Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint and tests listed below.
+Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and tests listed below.
 
 ## Parser Contract
 - Language: `haskell`
 - Family: `language`
 - Parser: `DefaultEngine (haskell)`
-- Entrypoint: `go/internal/parser/perl_haskell_language.go`
+- Entrypoint: `eshu-parser:perl_haskell_language.go`
 - Fixture repo: `tests/fixtures/ecosystems/haskell_comprehensive/`
-- Unit test suite: `go/internal/parser/engine_long_tail_test.go`
+- Unit test suite: `eshu-parser:engine_long_tail_test.go`
 - Integration validation: compose-backed fixture verification (see `../reference/local-testing.md`)
 
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |
 |-----------|----|--------|------------------------|-----------------|---------------|---------------|----------------------|-----------|
-| Function declarations | `function-declarations` | supported | `functions` | `name, line_number` | `node:Function` | `go/internal/parser/haskell/parser_test.go::TestParseCapturesHaskellBuckets` | Compose-backed fixture verification | Multi-equation definitions fingerprint over every equation ([#6865](https://github.com/eshu-hq/eshu/issues/6865)) |
-| Initializer declarations | `initializer-declarations` | supported | `functions` | `name, line_number` | `node:Function` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathHaskellFixtures` | Compose-backed fixture verification | - |
-| Type classes | `type-classes` | supported | `classes` | `name, line_number` | `node:Class` | `go/internal/parser/haskell/parser_test.go::TestParseCapturesHaskellDeadCodeRootsAndCalls` | Compose-backed fixture verification | - |
-| Data types (struct-like) | `data-types-struct-like` | supported | `classes` | `name, line_number` | `node:Class` | `go/internal/parser/haskell/parser_test.go::TestParseCapturesHaskellDeadCodeRootsAndCalls`, `go/internal/parser/haskell/ast_extract_test.go::TestHaskellTypeSynonymNodeExtraction` | Compose-backed fixture verification | Data, newtype, and `type_synonym` declarations extract into `classes` with `semantic_kind` and exported-type roots. |
-| Enumerations | `enumerations` | supported | `classes` | `name, line_number` | `node:Class` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathHaskellFixtures` | Compose-backed fixture verification | - |
-| Protocols/typeclasses | `protocols-typeclasses` | supported | `classes` | `name, line_number` | `node:Class` | `go/internal/parser/haskell/parser_test.go::TestParseCapturesHaskellDeadCodeRootsAndCalls` | Compose-backed fixture verification | - |
-| Import declarations | `import-declarations` | supported | `imports` | `name, line_number` | `relationship:IMPORTS` | `go/internal/parser/haskell/parser_test.go::TestParseCapturesHaskellDeadCodeRootsAndCalls` | Compose-backed fixture verification | - |
-| Function call expressions | `function-call-expressions` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `go/internal/parser/haskell/parser_test.go::TestParseCapturesHaskellDeadCodeRootsAndCalls` | Compose-backed fixture verification | Bounded lexical calls from function right-hand sides |
-| Property/binding declarations | `property-binding-declarations` | supported | `variables` | `name, line_number` | `node:Variable` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathHaskellFixtures` | Compose-backed fixture verification | - |
-| Declaration spans | `declaration-spans` | supported | `classes, functions, variables` | `name, line_number, end_line` | `node:Class, node:Function, node:Variable` | `go/internal/parser/haskell/ast_extract_test.go::TestParseRecordsFullDeclarationSpans`, `go/internal/parser/haskell/ast_extract_test.go::TestParseRecordsFullWhereLocalSpan` | Compose-backed fixture verification | Data/newtype/type declarations, typeclasses, typeclass methods, and where-block locals record their full `end_line` span. |
+| Function declarations | `function-declarations` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:haskell/parser_test.go::TestParseCapturesHaskellBuckets` | Compose-backed fixture verification | Multi-equation definitions fingerprint over every equation ([#6865](https://github.com/eshu-hq/eshu/issues/6865)) |
+| Initializer declarations | `initializer-declarations` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathHaskellFixtures` | Compose-backed fixture verification | - |
+| Type classes | `type-classes` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:haskell/parser_test.go::TestParseCapturesHaskellDeadCodeRootsAndCalls` | Compose-backed fixture verification | - |
+| Data types (struct-like) | `data-types-struct-like` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:haskell/parser_test.go::TestParseCapturesHaskellDeadCodeRootsAndCalls`, `eshu-parser:haskell/ast_extract_test.go::TestHaskellTypeSynonymNodeExtraction` | Compose-backed fixture verification | Data, newtype, and `type_synonym` declarations extract into `classes` with `semantic_kind` and exported-type roots. |
+| Enumerations | `enumerations` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathHaskellFixtures` | Compose-backed fixture verification | - |
+| Protocols/typeclasses | `protocols-typeclasses` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:haskell/parser_test.go::TestParseCapturesHaskellDeadCodeRootsAndCalls` | Compose-backed fixture verification | - |
+| Import declarations | `import-declarations` | supported | `imports` | `name, line_number` | `relationship:IMPORTS` | `eshu-parser:haskell/parser_test.go::TestParseCapturesHaskellDeadCodeRootsAndCalls` | Compose-backed fixture verification | - |
+| Function call expressions | `function-call-expressions` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `eshu-parser:haskell/parser_test.go::TestParseCapturesHaskellDeadCodeRootsAndCalls` | Compose-backed fixture verification | Bounded lexical calls from function right-hand sides |
+| Property/binding declarations | `property-binding-declarations` | supported | `variables` | `name, line_number` | `node:Variable` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathHaskellFixtures` | Compose-backed fixture verification | - |
+| Declaration spans | `declaration-spans` | supported | `classes, functions, variables` | `name, line_number, end_line` | `node:Class, node:Function, node:Variable` | `eshu-parser:haskell/ast_extract_test.go::TestParseRecordsFullDeclarationSpans`, `eshu-parser:haskell/ast_extract_test.go::TestParseRecordsFullWhereLocalSpan` | Compose-backed fixture verification | Data/newtype/type declarations, typeclasses, typeclass methods, and where-block locals record their full `end_line` span. |
 
 ## Dead-code Support
 
@@ -82,25 +82,25 @@ stripped from the parsed payload before content storage and bound to the
 exact source bytes by digest, so a digest mismatch retries instead of
 emitting stale truth.
 
-Evidence pointers: `go/internal/parser/yaml/runtime_evidence.go`
+Evidence pointers: `eshu-parser:yaml/runtime_evidence.go`
 (`stackEvidenceFromDecoded`, `ExtractStackRuntimeEvidence`),
-`go/internal/parser/cabal/cabal.go`,
-`go/internal/collector/repo/runtime/declaration/haskell.go`
+`eshu-parser:cabal/cabal.go`,
+`eshu-collector-git:runtime/declaration/haskell.go`
 (`ExtractHaskellEvidence`, `ExtractHaskellCabalEvidence`),
-`go/internal/collector/repo/git/haskell_runtime_handoff.go`,
-`go/internal/collector/repo/git/parser_fact_export.go`
+`eshu-collector-git:haskell_runtime_handoff.go`,
+`eshu-collector-git:parser_fact_export.go`
 (`noteHaskellCandidate`). Pinned by
-`go/internal/parser/yaml/runtime_evidence_test.go::TestStackResolverEvidence`,
-`go/internal/parser/yaml/runtime_evidence_test.go::TestStackYamlCloudFormationFallsThrough`,
-`go/internal/collector/repo/git/haskell_runtime_handoff_test.go::TestHaskellRuntimeNativeHandoff`,
-`go/internal/collector/repo/git/haskell_runtime_handoff_test.go::TestStackYamlCloudFormationCandidateFallsThrough`,
-`go/internal/collector/repo/runtime/declaration/haskell_test.go::TestStackManifestSpecAndFailClosedCases`,
-`go/internal/collector/repo/runtime/declaration/haskell_test.go::TestStackDeclarationLineAndKind`,
-`go/internal/collector/repo/runtime/declaration/haskell_test.go::TestStackLockfilesNotAdmitted`,
-`go/internal/collector/repo/runtime/declaration/haskell_test.go::TestHaskellCabalManifestContentOnlyDispatch`,
-`go/internal/collector/repo/runtime/declaration/haskell_test.go::TestHaskellCabalManifestSkips`,
+`eshu-parser:yaml/runtime_evidence_test.go::TestStackResolverEvidence`,
+`eshu-parser:yaml/runtime_evidence_test.go::TestStackYamlCloudFormationFallsThrough`,
+`eshu-collector-git:haskell_runtime_handoff_test.go::TestHaskellRuntimeNativeHandoff`,
+`eshu-collector-git:haskell_runtime_handoff_test.go::TestStackYamlCloudFormationCandidateFallsThrough`,
+`eshu-collector-git:runtime/declaration/haskell_test.go::TestStackManifestSpecAndFailClosedCases`,
+`eshu-collector-git:runtime/declaration/haskell_test.go::TestStackDeclarationLineAndKind`,
+`eshu-collector-git:runtime/declaration/haskell_test.go::TestStackLockfilesNotAdmitted`,
+`eshu-collector-git:runtime/declaration/haskell_test.go::TestHaskellCabalManifestContentOnlyDispatch`,
+`eshu-collector-git:runtime/declaration/haskell_test.go::TestHaskellCabalManifestSkips`,
 and
-`go/internal/parser/registry_haskell_cabal_test.go::TestRegistryAdmitsHaskellCabalMetadataOnly`.
+`eshu-parser:registry_haskell_cabal_test.go::TestRegistryAdmitsHaskellCabalMetadataOnly`.
 
 ## Known Limitations
 - Type class instances are not modeled as inheritance relationships

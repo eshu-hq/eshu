@@ -376,8 +376,6 @@ gates:
       - "testdata/cassettes/workloaddependency/**"
       - "go/internal/ifa/testdata/workloaddependency/**"
       - "go/internal/storage/cypher/edge/materialized/endpoints.go"
-      - "go/internal/collector/repo/git/fact_builder*.go"
-      - "go/internal/collector/repo/git/followup_facts.go"
       - "go/internal/projector/canonical/import_extract.go"
       - "go/internal/projector/runtime/workload_dependency_cassette_admission_test.go"
       - "go/internal/storage/postgres/ingestion_reopen*.go"

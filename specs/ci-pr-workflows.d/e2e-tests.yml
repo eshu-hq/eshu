@@ -51,7 +51,6 @@ workflows:
   - go/internal/ifa/README.md
   - go/internal/ifa/materializededges/README.md
   - go/internal/ifa/testdata/5998-rationale-relative-path.md
-  - go/internal/parser/dart/README.md
   - go/internal/projector/access/posture/README.md
   - go/internal/reducer/README.md
   - go/internal/reducer/awscloud/README.md

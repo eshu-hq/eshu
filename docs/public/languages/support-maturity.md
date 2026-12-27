@@ -82,10 +82,10 @@ when its fixture is staged in `corpus_fixtures` and asserted by B-12 attribution
   been promoted to `supported` via its golden-corpus staging in #5378. Each has a
   `scripts/dogfood-<language>.sh` script that runs a standing
   `TestDogfood<Language>RealRepoSnapshot` regression test
-  (`go/internal/parser/<language>/dogfood_real_repo_test.go`) against a
+  (`eshu-parser:<language>/dogfood_real_repo_test.go`) against a
   committed, app-shaped corpus under `tests/fixtures/dogfood/<language>_real_repo/`
   and diffs the parser's bucket counts against a checked-in snapshot at
-  `go/internal/parser/<language>/testdata/dogfood_real_repo_snapshot.txt`,
+  `eshu-parser:<language>/testdata/dogfood_real_repo_snapshot.txt`,
   requiring no network access or Docker. See the language pages for each
   corpus's provenance notes.
 - **`fixture-backed`** — parser-level `go test` against a `*_comprehensive`
@@ -121,10 +121,10 @@ debt"; they are documented exceptions with fixture-backed deterministic output.
 
 | Parser Key | Implementation Class | Decision | Evidence |
 | --- | --- | --- | --- |
-| cloudformation | `structured-parser-backed-exception` | CloudFormation and SAM are decoded as YAML/JSON documents, then evaluated with bounded template extraction. | `go/internal/parser/cloudformation/*`, `docs/public/languages/cloudformation.md`, `specs/parser-backing-ledger.v1.yaml` |
-| dockerfile | `structured-parser-backed-exception` | Dockerfile runtime evidence comes from bounded instruction scanning over the build manifest; global `ARG` defaults are expanded into `FROM` base images, and supported `RUN` and `ADD` install declarations are recorded with credential filtering. | `go/internal/parser/dockerfile/*`, `go/internal/parser/dockerfile_language.go`, `specs/parser-backing-ledger.v1.yaml` |
-| hcl | `structured-parser-backed-exception` | Terraform, tfvars, lockfile, and Terragrunt evidence uses HashiCorp's official HCL v2 parser and expression AST. | `go/internal/parser/hcl/*`, `docs/public/languages/terraform.md`, `docs/public/languages/terragrunt.md`, `specs/parser-backing-ledger.v1.yaml` |
-| yaml | `structured-parser-backed-exception` | YAML-family evidence uses YAML v3 document decoding plus bounded Kubernetes, Argo CD, Crossplane, Kustomize, Helm, CloudFormation, GitLab CI, Atlantis, Pub, and observability walkers. | `go/internal/parser/yaml/*`, `docs/public/languages/{argocd,crossplane,helm,kubernetes,kustomize}.md`, `specs/parser-backing-ledger.v1.yaml` |
+| cloudformation | `structured-parser-backed-exception` | CloudFormation and SAM are decoded as YAML/JSON documents, then evaluated with bounded template extraction. | `eshu-parser:cloudformation/*`, `docs/public/languages/cloudformation.md`, `specs/parser-backing-ledger.v1.yaml` |
+| dockerfile | `structured-parser-backed-exception` | Dockerfile runtime evidence comes from bounded instruction scanning over the build manifest; global `ARG` defaults are expanded into `FROM` base images, and supported `RUN` and `ADD` install declarations are recorded with credential filtering. | `eshu-parser:dockerfile/*`, `eshu-parser:dockerfile_language.go`, `specs/parser-backing-ledger.v1.yaml` |
+| hcl | `structured-parser-backed-exception` | Terraform, tfvars, lockfile, and Terragrunt evidence uses HashiCorp's official HCL v2 parser and expression AST. | `eshu-parser:hcl/*`, `docs/public/languages/terraform.md`, `docs/public/languages/terragrunt.md`, `specs/parser-backing-ledger.v1.yaml` |
+| yaml | `structured-parser-backed-exception` | YAML-family evidence uses YAML v3 document decoding plus bounded Kubernetes, Argo CD, Crossplane, Kustomize, Helm, CloudFormation, GitLab CI, Atlantis, Pub, and observability walkers. | `eshu-parser:yaml/*`, `docs/public/languages/{argocd,crossplane,helm,kubernetes,kustomize}.md`, `specs/parser-backing-ledger.v1.yaml` |
 
 ### SCIP corroboration is not a parser backing
 
@@ -134,9 +134,9 @@ ingested rather than parsed from source, and it supplements native tree-sitter
 output instead of replacing a grammar. A language whose only evidence is a SCIP
 index is still parse-only for the purposes of the promotion rules above.
 
-The ingestion code lives in `go/internal/parser/scip` (`parser.go` decodes the
+The ingestion code lives in `eshu-parser:scip` (`parser.go` decodes the
 `index.scip` protobuf, `indexer.go` runs the external CLI and picks the
-language). Its only consumer is `go/internal/collector/repo/git`, and it runs
+language). Its only consumer is `eshu-collector-git`, and it runs
 only when collector configuration enables it, an allowed language group is
 present, and the matching `scip-*` binary is on `PATH` — so a missing indexer
 degrades enrichment, never file coverage.
@@ -198,7 +198,7 @@ feature supported with deterministic proof.
 
 The table is a support summary, not a release plan. Detailed parser behavior
 lives with the language package READMEs and focused tests under
-`go/internal/parser`; query behavior lives under `go/internal/query`.
+`eshu-parser`; query behavior lives under `go/internal/query`.
 
 Current high-level boundaries:
 

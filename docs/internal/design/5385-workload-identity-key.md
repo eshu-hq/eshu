@@ -531,11 +531,11 @@ population.
 | `workload-instance:<name>:<env>`, again | `go/internal/reducer/projection_helpers.go:110` |
 | `workload:<name>` | `go/internal/reducer/projection.go:279` |
 | `workload:<name>` for the `DEPENDS_ON` target | `go/internal/reducer/dependency.go:76` |
-| `workload:<basename>` for the `shared_followup` fact, `reducer_domain: "workload_identity"` | `go/internal/collector/repo/git/followup_facts.go` (the `workload_identity` follow-up) |
-| `workload:<basename>` for the `shared_followup` fact **again**, `reducer_domain: "workload_materialization"` | `go/internal/collector/repo/git/followup_facts.go` (the `workload_materialization` follow-up) |
+| `workload:<basename>` for the `shared_followup` fact, `reducer_domain: "workload_identity"` | `eshu-collector-git` followup emitter (`go/internal/collector/gitsatellite/contract.go`) (the `workload_identity` follow-up) |
+| `workload:<basename>` for the `shared_followup` fact **again**, `reducer_domain: "workload_materialization"` | `eshu-collector-git` followup emitter (`go/internal/collector/gitsatellite/contract.go`) (the `workload_materialization` follow-up) |
 | `"workload:" + workloadName` for the returned row's `id` | go/internal/query/entity/workload_context.go |
 
-**The two `followup_facts.go` rows are the same expression in the same file
+**The two the `eshu-collector-git` followup emitter rows are the same expression in the same file
 under two different reducer domains** (`:51` and `:187`), and an earlier revision
 of this table counted them as one. That is precisely the failure the next
 subsection exists to warn about, committed by the table doing the warning — which
@@ -821,7 +821,7 @@ attributed it to the wrong producer, fact kind, and field; the corrected reading
   `CROSS JOIN`, each wrapping it in `coalesce(…, '[]'::jsonb)`. So the re-key
   surface here is the reducer writer's own key construction plus three SQL
   readers unnesting an array — not a collector field.
-- `go/internal/collector/repo/git/followup_facts.go` is a *different* fact. It emits kind
+- `eshu-collector-git` followup emitter (`go/internal/collector/gitsatellite/contract.go`) is a *different* fact. It emits kind
   `"shared_followup"` (`:58`) with a singular `entity_key` of
   `"workload:" + filepath.Base(repoPath)` (`:52`) — keyed on repo basename, and
   carrying `reducer_domain: "workload_identity"` (`:51`). A second envelope in the

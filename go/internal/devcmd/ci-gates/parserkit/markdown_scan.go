@@ -43,6 +43,12 @@ func stripShellPrompts(s string) string {
 }
 
 func validateDocumentedParserTestCommands(repoRoot, rustSrcRoot string, stderr io.Writer) bool {
+	rustDir := filepath.Join(rustSrcRoot, "go", "internal", "parser", "rust")
+	if _, statErr := os.Stat(rustDir); os.IsNotExist(statErr) {
+		// go/internal/parser retired to eshu-parser in #13355; no in-tree
+		// relocated Rust test inventory exists to validate.
+		return true
+	}
 	matcher, err := newRustSelectorMatcher(rustSrcRoot, stderr)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "verify-parser-relationship-kit: could not derive relocated Rust test inventory: %v\n", err)

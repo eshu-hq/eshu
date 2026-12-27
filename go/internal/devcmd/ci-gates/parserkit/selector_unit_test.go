@@ -14,7 +14,7 @@ func TestDocumentedSelectorDirectCases(t *testing.T) {
 	t.Parallel()
 
 	var errBuf bytes.Buffer
-	matcher, err := newRustSelectorMatcher(repoRootForTest(t), &errBuf)
+	matcher, err := newRustSelectorMatcher(fixtureRelocatedRustSrcRoot(t), &errBuf)
 	if err != nil {
 		t.Fatalf("load Rust test inventory: %v", err)
 	}
@@ -314,7 +314,7 @@ func TestSyntheticRustInventoryDiscovery(t *testing.T) {
 	})
 
 	t.Run("multiple commands on one line", func(t *testing.T) {
-		realRoot := repoRootForTest(t)
+		realRoot := fixtureRelocatedRustSrcRoot(t)
 		d := t.TempDir()
 		writeFile(t, filepath.Join(d, "docs/commands.md"),
 			"`go test ./internal/parser/rust -run TestDefaultEngineParsePathRustCapturesImplLifetimes -count=1` then `go test ./internal/parser -run TestDefaultEngineParsePathRustCapturesImplLifetimes -count=1`\n")

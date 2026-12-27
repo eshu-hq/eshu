@@ -12,13 +12,21 @@ import (
 	"testing"
 )
 
-func repoRootForTest(t *testing.T) string {
+func fixtureRelocatedRustSrcRoot(t *testing.T) string {
 	t.Helper()
-	abs, err := filepath.Abs(filepath.Join("..", "..", "..", "..", ".."))
-	if err != nil {
-		t.Fatalf("resolve repo root: %v", err)
-	}
-	return abs
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "go/internal/parser/rust/relocated_test.go"), `package rust_test
+
+import "testing"
+
+func TestCargoDependencyCoverageMatrixMarksCargoFilesCovered(t *testing.T) {}
+func TestDefaultEngineParsePathCargoTomlEmitsDependencyEvidence(t *testing.T) {}
+func TestDefaultEngineParsePathRustAnnotatesResolvedModules(t *testing.T) {}
+func TestDefaultEngineParsePathRustCapturesImplLifetimes(t *testing.T) {}
+func TestDefaultEngineParsePathRustEmitsExactFrameworkRouteEntries(t *testing.T) {}
+func TestDefaultEngineParsePathRustSkipsNonExactFrameworkRoutes(t *testing.T) {}
+`)
+	return root
 }
 
 func fixtureGit(t *testing.T, dir string, args ...string) string {
@@ -122,7 +130,7 @@ func runCheckDefault(t *testing.T, dir string) (stdout, stderr string, err error
 	err = Check(Options{
 		RepoRoot:             dir,
 		Base:                 "HEAD~1",
-		RelocatedRustSrcRoot: repoRootForTest(t),
+		RelocatedRustSrcRoot: fixtureRelocatedRustSrcRoot(t),
 	}, &outBuf, &errBuf)
 	return outBuf.String(), errBuf.String(), err
 }

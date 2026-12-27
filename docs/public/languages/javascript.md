@@ -1,8 +1,8 @@
 # JavaScript Parser
 
 This page describes the current Go parser and query contract for JavaScript.
-Detailed parser mechanics live in `go/internal/parser/README.md` and
-`go/internal/parser/javascript_language.go`.
+Detailed parser mechanics live in `eshu-parser:README.md` and
+`eshu-parser:javascript_language.go`.
 
 ## Parser Contract
 
@@ -11,9 +11,9 @@ Detailed parser mechanics live in `go/internal/parser/README.md` and
 | Language | `javascript` |
 | Family | `language` |
 | Parser | `DefaultEngine (javascript)` |
-| Entrypoint | `go/internal/parser/javascript_language.go` |
+| Entrypoint | `eshu-parser:javascript_language.go` |
 | Fixture repo | `tests/fixtures/ecosystems/javascript_comprehensive/` |
-| Main parser tests | `go/internal/parser/javascript/engine_semantics_test.go` |
+| Main parser tests | `eshu-parser:javascript/engine_semantics_test.go` |
 | Runtime validation | Compose-backed fixture verification; see [Local Testing](../reference/local-testing.md) |
 
 ## Supported Surfaces
@@ -26,30 +26,30 @@ Detailed parser mechanics live in `go/internal/parser/README.md` and
 | Semantic metadata | JSDoc, generator signal, getter/setter/async method kind, semantic summaries, `semantic_profile`, and `javascript_semantics`. |
 | Repository pre-scan | Function and class names, function-valued object members, static computed object keys, and CommonJS property or subscript export assignments such as `module.exports.name = ...`, `module.exports['name'] = ...`, and `exports.name = ...` feed the deterministic import map used by reducer code-call resolution. |
 | Cross-repository package calls | A real call bound to a bare package import that a `package.json` between the file and the repository root declares as a dependency (`local()`, `new Local()`, `<Local />`, `ns.member()` on a namespace import) carries `package_export_symbol`; an exported top-level function or class carries `package_id` (nearest `package.json` name) and `export_name`. A `package.json` under a directory segment named `test`, `tests`, `fixtures`, `testdata`, or `examples` (any ASCII letter case) is treated as test data, not a published package: it is not read as a package producer, and files it owns carry no `package_id` or `export_name`, even when it repeats a real package name (#8244). Those files still carry `node_package_name`, because that field records which package owns the file, not that the package is published. A real package whose `package.json` sits under one of those segments gets no package key, so calls into it stay unresolved; they are never linked to the wrong package. The reducer links the call only when exactly one indexed definition carries the key. A public static method of an exported class (not an accessor, a computed name, or a `private`, `protected`, or `#private` member) carries `export_name` `<Export>.<method>`, where `<Export>` is the class's export name (`default` only for the main or module entry file's default export); a consumer keys `C.m()` and `D.m()` on a named or default import and `ns.C.m()` on a namespace import, so a default-import member never resolves to a named export (#8280). Such a member key also needs a closed import-name rule: every occurrence of the import name in the file is the import, a call, `new`, or JSX use of it or of a member chain on it, a TypeScript type position, or a read that runs no user code; any other occurrence (an import alias, a using declaration, an assignment, a property write, a plain read) leaves its member calls unkeyed, and a file with a `with` statement, a `\u` escape, or `eval` keys no member call. A method that a class field, a TypeScript parameter property, or a `this.<name> =` write of the same name shadows gets no key. Instance method calls are not keyed (#8280: a parser cannot prove a receiver's object). The #7601 plain-call keys use the same closed import-name rule (#8310): an import name keys a plain call only for the import clause, the call, a `new` constructor, a JSX tag, a member read or call object, or a TypeScript type position; any other occurrence (an import alias, a `using` declaration, a block `let`, a sloppy `eval` var, an assignment to the name, or a bare read) leaves the call unkeyed, and a file with a `with` statement, a `\u` escape, or `eval` keys no plain call. Type references, type-only imports, subpaths, export clauses, and CommonJS producers are not linked yet (#7601). A `jsconfig.json` alias resolves in-repo like a `tsconfig.json` one and stays unkeyed even when the name is also declared; an npm alias dependency is keyed under its target package, and an unparseable target stays unkeyed (#7613). Files owned by a `package.json` also carry `node_package_name` (nearest `package.json` name; absent when no manifest owns the file); an unresolved key to an external package no longer falls back to a same-named in-repository function, while a key to a same-repository workspace package keeps its repo-unique fallback, so same-repository export-clause and CommonJS producers link when their name is repo-unique (#7610). |
-| In-tree npm manifest dependencies | `package.json` parsing (`go/internal/parser/json`) attaches normalized `package_manifest` owner metadata (`ecosystem: "npm"`, trimmed lowercase `name`) and emits scoped dependency rows for `dependencies`, `devDependencies`, `optionalDependencies`, and `peerDependencies`. `go/internal/reducer/manifestdep` resolves those entries (including `npm:<target>@<range>` alias specs) against active in-tree `package.json` owners across indexed repositories into repo-to-repo `DEPENDS_ON` edges (`NPM_MANIFEST_DEPENDENCY`, `evidence_source: "projection/manifest-dependencies"`, `source_tool: "npm"`, confidence `0.88`; #12707). Manifests under `node_modules*`, `vendor/`, or fixture directories (`test`, `tests`, `fixtures`, `testdata`, `examples`) are excluded from both ownership and consumption; ambiguous multi-repo owners, self-dependencies, and external packages emit no edge. |
+| In-tree npm manifest dependencies | `package.json` parsing (`eshu-parser:json`) attaches normalized `package_manifest` owner metadata (`ecosystem: "npm"`, trimmed lowercase `name`) and emits scoped dependency rows for `dependencies`, `devDependencies`, `optionalDependencies`, and `peerDependencies`. `go/internal/reducer/manifestdep` resolves those entries (including `npm:<target>@<range>` alias specs) against active in-tree `package.json` owners across indexed repositories into repo-to-repo `DEPENDS_ON` edges (`NPM_MANIFEST_DEPENDENCY`, `evidence_source: "projection/manifest-dependencies"`, `source_tool: "npm"`, confidence `0.88`; #12707). Manifests under `node_modules*`, `vendor/`, or fixture directories (`test`, `tests`, `fixtures`, `testdata`, `examples`) are excluded from both ownership and consumption; ambiguous multi-repo owners, self-dependencies, and external packages emit no edge. |
 
 ## Capability Claim Ledger
 
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Source entities | `source-entities` | supported | parser buckets | `name, line_number` where applicable | `execute_language_query` | `go/internal/parser/javascript/engine_semantics_test.go` | Compose-backed fixture verification | Tree-sitter-backed JavaScript entity extraction. |
+| Source entities | `source-entities` | supported | parser buckets | `name, line_number` where applicable | `execute_language_query` | `eshu-parser:javascript/engine_semantics_test.go` | Compose-backed fixture verification | Tree-sitter-backed JavaScript entity extraction. |
 | Graph-backed queries | `graph-backed-queries` | supported | graph/content query rows | JavaScript entity metadata when graph rows carry it | `code/language-query`, `get_code_relationship_story`, `find_dead_code` | `go/internal/query/language_query_graph_first_test.go`, `go/internal/query/javascript_semantics_test.go` | Compose-backed fixture verification | Query paths preserve JavaScript metadata from graph and content rows. |
-| Semantic metadata | `semantic-metadata` | supported | parser metadata buckets | JSDoc, method kind, semantic profile, and JavaScript semantics | `execute_language_query` | `go/internal/parser/javascript/engine_semantics_test.go`, `go/internal/query/javascript_semantics_test.go` | Compose-backed fixture verification | Deterministic JavaScript metadata is emitted without provider keys. |
+| Semantic metadata | `semantic-metadata` | supported | parser metadata buckets | JSDoc, method kind, semantic profile, and JavaScript semantics | `execute_language_query` | `eshu-parser:javascript/engine_semantics_test.go`, `go/internal/query/javascript_semantics_test.go` | Compose-backed fixture verification | Deterministic JavaScript metadata is emitted without provider keys. |
 | Framework/package roots | `framework-package-roots` | supported | `dead_code_root_kinds`, package metadata, framework metadata | source-proven root kind and location | `find_dead_code` | `go/internal/query/codequery/deadcode/javascript_roots_test.go` | Compose-backed fixture verification | Derived root evidence protects live framework/package surfaces without claiming cleanup-safe exactness. |
-| Express/Hapi route truth | `express-hapi-route-truth` | supported | `framework_semantics.route_entries` | `method, path`; `handler` only for exact named handlers | `HANDLES_ROUTE` when reducer can resolve the exact handler | `go/internal/parser/javascript/engine_route_handler_test.go`, `go/internal/parser/javascript/engine_handler_test.go`, `go/internal/parser/javascript/engine_ast_conversion_test.go::TestDefaultEngineParsePathExpressESMRoutesFromAST`, `go/internal/parser/javascript/engine_ast_conversion_test.go::TestDefaultEngineParsePathHapiRoutesNestedConfigFromAST`, `go/internal/reducer/code/call/materialization/routes_test.go` | Shared reducer route projection proof | Express/Hapi are the JavaScript route frameworks with exact `route_entries` and exact-only handler binding today. |
-| Next.js route-handler truth | `nextjs-route-handler-truth` | supported | `framework_semantics.nextjs.route_entries` | `method, path, handler` for app-router exported HTTP method handlers; `ANY, path, handler` for named `pages/api` default exports | `HANDLES_ROUTE` when reducer can resolve the exact handler | `go/internal/parser/javascript/engine_nextjs_route_entries_test.go`, `go/internal/reducer/code/call/materialization/routes_test.go` | Shared reducer route projection proof | Exact Next.js route handlers emit route entries; page/layout roots, anonymous defaults, rewrites, middleware matchers, generated manifests, and plugin conventions do not fabricate handler edges. |
-| Koa/Fastify/NestJS route truth | `koa-fastify-nestjs-route-truth` | supported | `framework_semantics.{koa,fastify,nestjs}.route_entries` | `method, path`; `handler` only for exact named handlers or methods | `HANDLES_ROUTE` when reducer can resolve the exact handler | `go/internal/parser/javascript/engine_koa_router_require_route_entries_test.go`, `go/internal/parser/javascript/engine_koa_fastify_nestjs_route_entries_test.go`, `go/internal/reducer/code/call/materialization/routes_javascript_frameworks_test.go`, `go/internal/query/content_reader_framework_routes_test.go` | Parser-to-reducer-to-query route-entry proof | Literal Koa router calls (including the immediately-invoked `require('@koa/router')()` base), Fastify verb/route-object registrations (including typed-parameter and autoload/plugin patterns such as `const plugin: FastifyPluginAsyncTypebox = async (fastify) => { fastify.get(...) }`), and NestJS literal controller/method decorators emit exact route entries. Middleware chains, plugin loading, computed paths/methods, generated routes, and DI/container-only behavior stay unclaimed. |
-| Outbound contracts | `outbound-contracts` | partial | - | - | - | `go/internal/parser/javascript/engine_semantics_test.go` | Explicit unsupported-contract wording on this page | SDK/client evidence does not create deterministic cross-repo outbound contract edges today. |
+| Express/Hapi route truth | `express-hapi-route-truth` | supported | `framework_semantics.route_entries` | `method, path`; `handler` only for exact named handlers | `HANDLES_ROUTE` when reducer can resolve the exact handler | `eshu-parser:javascript/engine_route_handler_test.go`, `eshu-parser:javascript/engine_handler_test.go`, `eshu-parser:javascript/engine_ast_conversion_test.go::TestDefaultEngineParsePathExpressESMRoutesFromAST`, `eshu-parser:javascript/engine_ast_conversion_test.go::TestDefaultEngineParsePathHapiRoutesNestedConfigFromAST`, `go/internal/reducer/code/call/materialization/routes_test.go` | Shared reducer route projection proof | Express/Hapi are the JavaScript route frameworks with exact `route_entries` and exact-only handler binding today. |
+| Next.js route-handler truth | `nextjs-route-handler-truth` | supported | `framework_semantics.nextjs.route_entries` | `method, path, handler` for app-router exported HTTP method handlers; `ANY, path, handler` for named `pages/api` default exports | `HANDLES_ROUTE` when reducer can resolve the exact handler | `eshu-parser:javascript/engine_nextjs_route_entries_test.go`, `go/internal/reducer/code/call/materialization/routes_test.go` | Shared reducer route projection proof | Exact Next.js route handlers emit route entries; page/layout roots, anonymous defaults, rewrites, middleware matchers, generated manifests, and plugin conventions do not fabricate handler edges. |
+| Koa/Fastify/NestJS route truth | `koa-fastify-nestjs-route-truth` | supported | `framework_semantics.{koa,fastify,nestjs}.route_entries` | `method, path`; `handler` only for exact named handlers or methods | `HANDLES_ROUTE` when reducer can resolve the exact handler | `eshu-parser:javascript/engine_koa_router_require_route_entries_test.go`, `eshu-parser:javascript/engine_koa_fastify_nestjs_route_entries_test.go`, `go/internal/reducer/code/call/materialization/routes_javascript_frameworks_test.go`, `go/internal/query/content_reader_framework_routes_test.go` | Parser-to-reducer-to-query route-entry proof | Literal Koa router calls (including the immediately-invoked `require('@koa/router')()` base), Fastify verb/route-object registrations (including typed-parameter and autoload/plugin patterns such as `const plugin: FastifyPluginAsyncTypebox = async (fastify) => { fastify.get(...) }`), and NestJS literal controller/method decorators emit exact route entries. Middleware chains, plugin loading, computed paths/methods, generated routes, and DI/container-only behavior stay unclaimed. |
+| Outbound contracts | `outbound-contracts` | partial | - | - | - | `eshu-parser:javascript/engine_semantics_test.go` | Explicit unsupported-contract wording on this page | SDK/client evidence does not create deterministic cross-repo outbound contract edges today. |
 | Generated clients | `generated-clients` | partial | - | - | - | Support-maturity guardrails | Explicit generated-client wording on this page | Generated clients and runtime route/client manifests are not parser-owned route or contract truth. |
 | Runtime dynamic routes | `runtime-dynamic-routes` | partial | - | - | - | Support-maturity guardrails | Explicit dynamic-route wording on this page | Dynamic imports, plugin loading, computed dispatch, and runtime route registration remain outside exact truth. |
 | Dead-code roots | `dead-code-roots` | derived | `dead_code_root_kinds` | modeled root kind and source location | `find_dead_code` | `go/internal/query/codequery/deadcode/javascript_roots_test.go` | Compose-backed fixture verification | Derived liveness roots are not cleanup-safe exact truth. |
 
 Primary proof:
 
-- `go/internal/parser/engine_test.go::TestDefaultEngineParsePathJavaScript`
-- `go/internal/parser/javascript/engine_semantics_test.go`
-- `go/internal/parser/prescan_compat_test.go::TestPreScanMatchesParseDeclarationNames`
-- `go/internal/parser/javascript/engine_koa_fastify_nestjs_route_entries_test.go`
+- `eshu-parser:engine_test.go::TestDefaultEngineParsePathJavaScript`
+- `eshu-parser:javascript/engine_semantics_test.go`
+- `eshu-parser:prescan_compat_test.go::TestPreScanMatchesParseDeclarationNames`
+- `eshu-parser:javascript/engine_koa_fastify_nestjs_route_entries_test.go`
 - `go/internal/query/javascript_semantics_test.go`
 - `go/internal/query/language_query_graph_first_test.go`
 - `go/internal/query/codequery/deadcode/javascript_roots_test.go`
@@ -72,13 +72,13 @@ Modeled roots and evidence include:
   CommonJS property require aliases, and bounded constructor receiver evidence.
 
 Focused coverage lives in
-`go/internal/parser/javascript/dead_code_node_roots_test.go`,
-`go/internal/parser/javascript/dead_code_hapi_alias_test.go`,
-`go/internal/parser/javascript/dead_code_commonjs_class_test.go`,
+`eshu-parser:javascript/dead_code_node_roots_test.go`,
+`eshu-parser:javascript/dead_code_hapi_alias_test.go`,
+`eshu-parser:javascript/dead_code_commonjs_class_test.go`,
 `go/internal/query/codequery/deadcode/javascript_roots_test.go`, and
 `go/internal/query/codequery/deadcode/node_typescript_matrix_test.go`.
 
-Dead-code detection lives in `go/internal/parser/javascript/deadcode`, split
+Dead-code detection lives in `eshu-parser:javascript/deadcode`, split
 out of the parser package by #6771. Deciding that a call registers a framework
 route, or reading a sibling file's exports, belongs to the parent parser, so
 the subpackage asks for those answers through two interfaces it declares
@@ -127,7 +127,7 @@ Supported today:
 - AWS/GCP SDK evidence (`framework_semantics.{aws,gcp}.services` and
   `.client_symbols`) is parsed as framework evidence only. It is not modeled
   as a dead-code root kind (`javaScriptDeadCodeRootKinds` in
-  `go/internal/parser/javascript/deadcode/roots.go` never reacts
+  `eshu-parser:javascript/deadcode/roots.go` never reacts
   to it) and has no dedicated query surface today.
 
 Not claimed today:

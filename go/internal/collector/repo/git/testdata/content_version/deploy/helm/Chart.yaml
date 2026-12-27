@@ -1,4 +1,0 @@
-apiVersion: v2
-name: fixture-service
-version: 0.1.0
-kubeVersion: ">= 1.27.0"

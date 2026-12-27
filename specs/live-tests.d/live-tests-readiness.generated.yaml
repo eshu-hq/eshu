@@ -29,11 +29,6 @@ tests:
     class: postgres_ci
     reason: "disposable PostgreSQL 18 end-to-end conformance proof for generic collector scope cursors across real ClaimedService -> extensionhost.Source -> postgres.IngestionStore + collectorcursor.Store: (1) first claim commits facts/generation/projector work and advances cursor v1, (2) unchanged claim short-circuits with zero facts/generations/projector work and supports rotated ETag advance, (3) retryable/terminal/runner-error/invalid-cursor/tx-rollback/finalized-replay never advance cursor, (4) concurrent CAS races on complete (tx rollback + retryable) and unchanged (hold v+1 cleanly), and (5) freshness-hint skip day-1 cursor seeding"
     runner: live-postgres-readiness
-  - file: go/internal/collector/repo/git/incremental_indexing_v2_e2e_live_test.go
-    tag: ~
-    class: postgres_ci
-    reason: "End-to-end Incremental Indexing v2 equivalence proof comparing full reindex against chained filesystem+git incremental deltas (add, modify, rename, delete, callee line move, empty file) across canonical graph materialization, content search, and dead-code reachability on live PostgreSQL 18"
-    runner: live-postgres-readiness
   - file: go/internal/reducer/freshness/links/lock_timeout_live_test.go
     tag: ~
     class: postgres_ci

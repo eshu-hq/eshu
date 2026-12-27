@@ -1,16 +1,16 @@
 # Helm Parser
 
 This page tracks the checked-in Go parser contract in the current repository state.
-Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint and tests listed below.
+Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and tests listed below.
 
 ## Parser Contract
 - Language: `helm`
 - Family: `iac`
 - Parser: `DefaultEngine (yaml)`
-- Entrypoint: `go/internal/parser/yaml_language.go`
+- Entrypoint: `eshu-parser:yaml_language.go`
 - Fixture repo: `tests/fixtures/ecosystems/helm_comprehensive/`
-- Unit test suite: `go/internal/parser/yaml/engine_yaml_semantics_kustomize_test.go`,
-  `go/internal/parser/yaml/helm_test.go`
+- Unit test suite: `eshu-parser:yaml/engine_yaml_semantics_kustomize_test.go`,
+  `eshu-parser:yaml/helm_test.go`
 - Integration validation: compose-backed fixture verification (see [Local Testing Runbook](../reference/local-testing.md))
 
 A Helm values file is decoded once. The decoded YAML documents feed both the
@@ -22,11 +22,11 @@ wrapped YAML decode error rather than returning empty values silently.
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |
 |-----------|----|--------|------------------------|-----------------|---------------|---------------|----------------------|-----------|
-| Helm charts (`Chart.yaml`) | `helm-charts-chart-yaml` | supported | `helm_charts` | `name, line_number` | `node:HelmChart` | `go/internal/parser/yaml/engine_yaml_semantics_kustomize_test.go::TestDefaultEngineParsePathYAMLKustomizeAndHelm` | Compose-backed fixture verification | - |
-| Chart name, version, app version | `chart-name-version-app-version` | supported | `properties` | `name, line_number, version, app_version` | `property:HelmChart.properties` | `go/internal/parser/yaml/engine_yaml_semantics_kustomize_test.go::TestDefaultEngineParsePathYAMLKustomizeAndHelm` | Compose-backed fixture verification | - |
-| Chart dependencies | `chart-dependencies` | supported | `helm_charts` | `name, line_number, dependencies` | `property:HelmChart.list` | `go/internal/parser/yaml/engine_yaml_semantics_kustomize_test.go::TestDefaultEngineParsePathYAMLKustomizeAndHelm` | Compose-backed fixture verification | - |
-| Values files (`values*.yaml`) | `values-files-values-yaml` | supported | `helm_values` | `name, line_number` | `node:HelmValues` | `go/internal/parser/yaml/engine_yaml_semantics_kustomize_test.go::TestDefaultEngineParsePathYAMLKustomizeAndHelm`; `go/internal/parser/yaml/helm_test.go::TestParseHelmValuesEmitsBaseRowAndGrafanaObservabilityFromSameFile` | Compose-backed fixture verification | - |
-| Values top-level keys | `values-top-level-keys` | supported | `helm_values` | `name, line_number, top_level_keys` | `property:HelmValues.top_level_keys` | `go/internal/parser/yaml/engine_yaml_semantics_kustomize_test.go::TestDefaultEngineParsePathYAMLKustomizeAndHelm`; `go/internal/parser/yaml/helm_test.go::TestParseHelmValuesEmitsBaseRowAndGrafanaObservabilityFromSameFile` | Compose-backed fixture verification | - |
+| Helm charts (`Chart.yaml`) | `helm-charts-chart-yaml` | supported | `helm_charts` | `name, line_number` | `node:HelmChart` | `eshu-parser:yaml/engine_yaml_semantics_kustomize_test.go::TestDefaultEngineParsePathYAMLKustomizeAndHelm` | Compose-backed fixture verification | - |
+| Chart name, version, app version | `chart-name-version-app-version` | supported | `properties` | `name, line_number, version, app_version` | `property:HelmChart.properties` | `eshu-parser:yaml/engine_yaml_semantics_kustomize_test.go::TestDefaultEngineParsePathYAMLKustomizeAndHelm` | Compose-backed fixture verification | - |
+| Chart dependencies | `chart-dependencies` | supported | `helm_charts` | `name, line_number, dependencies` | `property:HelmChart.list` | `eshu-parser:yaml/engine_yaml_semantics_kustomize_test.go::TestDefaultEngineParsePathYAMLKustomizeAndHelm` | Compose-backed fixture verification | - |
+| Values files (`values*.yaml`) | `values-files-values-yaml` | supported | `helm_values` | `name, line_number` | `node:HelmValues` | `eshu-parser:yaml/engine_yaml_semantics_kustomize_test.go::TestDefaultEngineParsePathYAMLKustomizeAndHelm`; `eshu-parser:yaml/helm_test.go::TestParseHelmValuesEmitsBaseRowAndGrafanaObservabilityFromSameFile` | Compose-backed fixture verification | - |
+| Values top-level keys | `values-top-level-keys` | supported | `helm_values` | `name, line_number, top_level_keys` | `property:HelmValues.top_level_keys` | `eshu-parser:yaml/engine_yaml_semantics_kustomize_test.go::TestDefaultEngineParsePathYAMLKustomizeAndHelm`; `eshu-parser:yaml/helm_test.go::TestParseHelmValuesEmitsBaseRowAndGrafanaObservabilityFromSameFile` | Compose-backed fixture verification | - |
 
 ## Framework And Library Support
 

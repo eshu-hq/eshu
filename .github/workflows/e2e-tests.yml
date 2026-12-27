@@ -171,9 +171,9 @@ jobs:
         run: |
           bash scripts/generate-parser-admission-doc.sh --check
           cd go
-          go test -count=1 -v \
-            -run '^(TestLiveSatelliteReadinessAndStreamIfConfigured|TestSatelliteVsLegacyNativeSnapshotterParityAndTiming)$' \
-            ./internal/collector/gitsatellite ./internal/collector/repo/git
+          CGO_ENABLED=0 go test -count=1 -v \
+            -run '^(TestLiveSatelliteReadinessAndStreamIfConfigured)$' \
+            ./internal/collector/gitsatellite
           CGO_ENABLED=0 go test -count=1 -v \
             -run '^(TestCommittedParserFixturesAreCurrent|TestCommittedParserFixturesReplayGreenWithProvenance|TestRecordReplayRoundTripPreservesEnvelopesAndProvenance|TestEmitterRelativeTreePreservesNestedPaths)$' \
             ./internal/replay/parserfixture

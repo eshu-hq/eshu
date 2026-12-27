@@ -11,7 +11,6 @@ Across every collector below, high-cardinality and sensitive identifiers (reposi
 | `eshu_dp_repos_snapshotted_total` | Repository snapshot completion volume. |
 | `eshu_dp_files_parsed_total` | File parse volume. |
 | `eshu_dp_repo_snapshot_duration_seconds` | Whole-repository snapshot cost. |
-| `eshu_dp_collector_snapshot_stage_duration_seconds` | Per-stage snapshot cost by `collector_kind` and `stage` (`discovery`, `pre_scan`, `go_package_semantic_prescan`, `parse`, `materialize`, `value_flow_evidence`). |
 | `eshu_dp_file_parse_duration_seconds` | Per-file parse cost (`language`). |
 | `eshu_dp_code_fingerprint_entities_total` | Function body fingerprint volume by `language`, `outcome` (`fingerprinted`, `skipped`), and `reason` (`below_floor`, `has_error`, `no_body`). Absent fingerprint keys mean "not fingerprinted", never "unique". |
 | `eshu_dp_code_fingerprint_duration_seconds` | Per-file fingerprinting time by `language` (once per file with any outcome). |

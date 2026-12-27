@@ -1,31 +1,31 @@
 # Dart Parser
 
 This page tracks the checked-in Go parser contract in the current repository state.
-Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint and tests listed below.
+Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and tests listed below.
 
 ## Parser Contract
 - Language: `dart`
 - Family: `language`
 - Parser: `DefaultEngine (dart)`
-- Entrypoint: `go/internal/parser/dart_language.go`
+- Entrypoint: `eshu-parser:dart_language.go`
 - Fixture repo: `tests/fixtures/ecosystems/dart_comprehensive/`
-- Unit test suite: `go/internal/parser/engine_long_tail_test.go`
+- Unit test suite: `eshu-parser:engine_long_tail_test.go`
 - Integration validation: compose-backed fixture verification (see `../reference/local-testing.md`) plus the offline real-repo dogfood check (`scripts/dogfood-dart.sh`, see [Dead-Code Support](#dead-code-support))
 
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |
 |-----------|----|--------|------------------------|-----------------|---------------|---------------|----------------------|-----------|
-| Functions | `functions` | supported | `functions` | `name, line_number` | `node:Function` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
-| Constructors | `constructors` | supported | `functions` | `name, line_number` | `node:Function` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
-| Classes | `classes` | supported | `classes` | `name, line_number` | `node:Class` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
-| Mixins | `mixins` | supported | `classes` | `name, line_number` | `node:Class` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
-| Extensions | `extensions` | supported | `classes` | `name, line_number` | `node:Class` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
-| Enums | `enums` | supported | `classes` | `name, line_number` | `node:Class` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
-| Library imports | `library-imports` | supported | `imports` | `name, line_number, import_type=import` | `relationship:IMPORTS` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
-| Library exports | `library-exports` | supported | `imports` | `name, line_number, import_type=export` | `relationship:IMPORTS` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
-| Function calls | `function-calls` | supported | `function_calls` | `name, full_name, line_number` | `relationship:CALLS` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures`, `go/internal/parser/dart/calls_ast_test.go` | Compose-backed fixture verification | Call sites are extracted by an AST walk over the call-expression grammar shapes (`selector`/`argument_part`, cascades, `new`/`const` object creation), not a byte scan, so declaration signatures can never be misclassified as call sites. `full_name` is the dotted qualified callee chain (e.g. `f.build`, `fut.then`); genuine recursion (caller calls itself) still emits a real self-edge. |
-| Local variable declarations | `local-variable-declarations` | supported | `variables` | `name, line_number` | `node:Variable` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
-| Top-level variable declarations | `top-level-variable-declarations` | supported | `variables` | `name, line_number` | `node:Variable` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
+| Functions | `functions` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
+| Constructors | `constructors` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
+| Classes | `classes` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
+| Mixins | `mixins` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
+| Extensions | `extensions` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
+| Enums | `enums` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
+| Library imports | `library-imports` | supported | `imports` | `name, line_number, import_type=import` | `relationship:IMPORTS` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
+| Library exports | `library-exports` | supported | `imports` | `name, line_number, import_type=export` | `relationship:IMPORTS` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
+| Function calls | `function-calls` | supported | `function_calls` | `name, full_name, line_number` | `relationship:CALLS` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures`, `eshu-parser:dart/calls_ast_test.go` | Compose-backed fixture verification | Call sites are extracted by an AST walk over the call-expression grammar shapes (`selector`/`argument_part`, cascades, `new`/`const` object creation), not a byte scan, so declaration signatures can never be misclassified as call sites. `full_name` is the dotted qualified callee chain (e.g. `f.build`, `fut.then`); genuine recursion (caller calls itself) still emits a real self-edge. |
+| Local variable declarations | `local-variable-declarations` | supported | `variables` | `name, line_number` | `node:Variable` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
+| Top-level variable declarations | `top-level-variable-declarations` | supported | `variables` | `name, line_number` | `node:Variable` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathDartFixtures` | Compose-backed fixture verification | - |
 
 ## Known Limitations
 - Named constructors (`ClassName.named(...)`) are captured as function symbols
@@ -37,7 +37,7 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
   single `function_calls` row under the full-name dedup
 - `part`/`part of` directives are not modeled as import relationships
 - `function_calls` reflects real call-site truth: a call-site AST walk
-  (`go/internal/parser/dart/calls.go`) replaced an earlier byte-scanner that
+  (`eshu-parser:dart/calls.go`) replaced an earlier byte-scanner that
   misclassified every function/method/constructor declaration as a call to
   itself, materializing a spurious self-loop `CALLS` edge for every
   declaration in the corpus (eshu-hq/eshu#5332). Declarations and calls are
@@ -83,13 +83,13 @@ The live golden-corpus gate stages `dart_comprehensive` and attributes Dart
 relationship and query assertions in the B-12 snapshot. The separate #5399
 offline-reproducible dogfood artifact, `scripts/dogfood-dart.sh`,
 runs the standing `TestDogfoodDartRealRepoSnapshot` regression test
-(`go/internal/parser/dart/dogfood_real_repo_test.go`) against the committed
+(`eshu-parser:dart/dogfood_real_repo_test.go`) against the committed
 app-shaped corpus at `tests/fixtures/dogfood/dart_real_repo` (a synthetic
 `lib/`, `lib/src/`, `test/` package layout whose shape is informed by public
 patterns in `flutter/flutter` and `dart-lang/http`, recorded as provenance
 metadata only and never fetched) and diffs the parser's bucket counts against
 the checked-in snapshot at
-`go/internal/parser/dart/testdata/dogfood_real_repo_snapshot.txt`. That script
+`eshu-parser:dart/testdata/dogfood_real_repo_snapshot.txt`. That script
 requires no network access or Docker and remains useful focused parser proof;
 the higher live grade comes from the deployed corpus run (see
 [Parser Support Matrix](support-maturity.md#grade-definitions)).

@@ -38,10 +38,6 @@ command -v rg >/dev/null 2>&1 || {
 	printf 'verify-parser-fuzz-coverage: rg not found on PATH\n' >&2
 	exit 2
 }
-[ -d "$parser_root" ] || {
-	printf 'verify-parser-fuzz-coverage: parser tree %s not found\n' "$parser_root" >&2
-	exit 2
-}
 
 # fuzz_targets_in_file prints each fuzz target name declared in one Go
 # *_test.go file. This mirrors scripts/ci/run-go-fuzz.sh discover_file
@@ -158,8 +154,10 @@ dir_has_fuzz_target() {
 # lacking_packages prints every parser package dir (a dir under
 # go/internal/parser holding at least one .go file, outside testdata) with no
 # fuzz target the runner would discover, one repo-root-relative path per
-# line, sorted.
+# line, sorted. When go/internal/parser does not exist (retired to eshu-parser
+# in #13355), zero in-tree parser packages lack fuzz targets.
 lacking_packages() {
+	[ -d "$parser_root" ] || return 0
 	rg --files --glob '*.go' "$parser_root" | rg -v '/testdata/' | while IFS= read -r file; do
 		dirname "$file"
 	done | sort -u | while IFS= read -r dir; do
@@ -196,7 +194,7 @@ lacking_packages | rg -v -x -f "$grandfathered" >"$new_without_fuzz" || true
 if [ -s "$new_without_fuzz" ]; then
 	while IFS= read -r pkg; do
 		printf 'verify-parser-fuzz-coverage: %s has no func Fuzz target\n' "$pkg" >&2
-		printf 'FIX: add a `func Fuzz...(f *testing.F)` target in a *_test.go file under %s (example: go/internal/parser/npmrc/parser_fuzz_test.go)\n' "$pkg" >&2
+		printf 'FIX: add a `func Fuzz...(f *testing.F)` target in a *_test.go file under %s (example: go/internal/parser/<pkg>/parser_fuzz_test.go)\n' "$pkg" >&2
 	done <"$new_without_fuzz"
 	exit 1
 fi

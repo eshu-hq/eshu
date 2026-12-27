@@ -59,7 +59,7 @@ without risking an import cycle (see Gotchas below).
 
 ## Formerly deferred: internal/parser
 
-`internal/parser/go_package_interface_prescan.go` was a deliberate, temporary
+`eshu-parser` (formerly `go_package_interface_prescan.go`) was a deliberate, temporary
 exception (not an import-cycle blocker — `cpubudget` has zero internal
 dependencies, so `internal/parser` could always import it safely). It was on
 `runtime.NumCPU()` (host core count, not cgroup-aware). Any change under

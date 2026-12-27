@@ -1,7 +1,7 @@
 # Atlantis Parser
 
 This page tracks the checked-in Go parser contract in the current repository state.
-Canonical implementation: `go/internal/parser/registry.go` (the `yaml` parser) plus
+Canonical implementation: `eshu-parser:registry.go` (the `yaml` parser) plus
 the Atlantis-specific extraction and tests listed below.
 
 Atlantis governs how Terraform is planned and applied from pull requests. Its
@@ -13,10 +13,10 @@ special-cased inside the HCL parser.
 - Language: `yaml`
 - Family: `iac`
 - Parser: `DefaultEngine (yaml)`
-- Entrypoint: `go/internal/parser/yaml/atlantis.go`
+- Entrypoint: `eshu-parser:yaml/atlantis.go`
 - Fixture: `tests/fixtures/ecosystems/terraform_comprehensive/atlantis.yaml`
-- Unit test suite: `go/internal/parser/yaml/atlantis_test.go` and
-  `go/internal/parser/yaml/atlantis_combined_test.go` (the latter pins the
+- Unit test suite: `eshu-parser:yaml/atlantis_test.go` and
+  `eshu-parser:yaml/atlantis_combined_test.go` (the latter pins the
   combined projects + workflows output of the single-unmarshal parse path)
 - Integration validation: B-7 golden-corpus gate asserts the `AtlantisProject`
   and `AtlantisWorkflow` nodes (required node labels) plus the `MANAGES` (`rc-5`),
@@ -26,16 +26,16 @@ special-cased inside the HCL parser.
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |
 |-----------|----|--------|------------------------|-----------------|---------------|---------------|----------------------|-----------|
-| Repo-level projects (`projects[]`) | `atlantis-projects` | supported | `atlantis_projects` | `name, line_number, dir` | `node:AtlantisProject` | `go/internal/parser/yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate (`node_present_AtlantisProject`) | One row per project; name falls back to dir when omitted. |
-| Project directory | `atlantis-project-dir` | supported | `atlantis_projects` | `name, line_number, dir` | `property:AtlantisProject.dir` | `go/internal/parser/yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | The Terraform directory the project plans/applies; the MANAGES edge target (rc-5). |
-| Project workspace | `atlantis-project-workspace` | supported | `atlantis_projects` | `workspace` | `property:AtlantisProject.workspace` | `go/internal/parser/yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | Defaults to `default` when omitted. |
-| Terraform version / distribution | `atlantis-terraform-version` | supported | `atlantis_projects` | `terraform_version, terraform_distribution` | `property:AtlantisProject.terraform_version` | `go/internal/parser/yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | - |
-| Autoplan | `atlantis-autoplan` | supported | `atlantis_projects` | `autoplan_enabled, autoplan_when_modified` | `property:AtlantisProject.autoplan_enabled` | `go/internal/parser/yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | `enabled` defaults to true when the autoplan block is present. |
-| Apply / plan / import requirements | `atlantis-apply-requirements` | supported | `atlantis_projects` | `apply_requirements, plan_requirements, import_requirements` | `property:AtlantisProject.apply_requirements` | `go/internal/parser/yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | The governance posture (e.g. `approved`, `mergeable`). |
-| Project dependencies | `atlantis-depends-on` | supported | `atlantis_projects` | `depends_on, execution_order_group` | `property:AtlantisProject.depends_on` | `go/internal/parser/yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | The ATLANTIS_DEPENDS_ON edge source (rc-6). |
-| Custom workflow reference | `atlantis-workflow` | supported | `atlantis_projects` | `workflow` | `property:AtlantisProject.workflow` | `go/internal/parser/yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | The named custom workflow; drives the USES_WORKFLOW edge (rc-7). |
-| Repo locks mode | `atlantis-repo-locks` | supported | `atlantis_projects` | `repo_locks_mode` | `property:AtlantisProject.repo_locks_mode` | `go/internal/parser/yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | - |
-| Custom workflows (`workflows:`) | `atlantis-workflows` | supported | `atlantis_workflows` | `name, line_number, source` | `node:AtlantisWorkflow` | `go/internal/parser/yaml/atlantis_test.go::TestParseAtlantisConfigEmitsWorkflowRows` | B-7 golden-corpus gate (`node_present_AtlantisWorkflow`) | One node per named workflow; `source=defined` (in-file) or `referenced` (defined server-side). Per-stage ordered step kinds (`<stage>_step_kinds`); run-step command bodies are intentionally not captured. |
+| Repo-level projects (`projects[]`) | `atlantis-projects` | supported | `atlantis_projects` | `name, line_number, dir` | `node:AtlantisProject` | `eshu-parser:yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate (`node_present_AtlantisProject`) | One row per project; name falls back to dir when omitted. |
+| Project directory | `atlantis-project-dir` | supported | `atlantis_projects` | `name, line_number, dir` | `property:AtlantisProject.dir` | `eshu-parser:yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | The Terraform directory the project plans/applies; the MANAGES edge target (rc-5). |
+| Project workspace | `atlantis-project-workspace` | supported | `atlantis_projects` | `workspace` | `property:AtlantisProject.workspace` | `eshu-parser:yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | Defaults to `default` when omitted. |
+| Terraform version / distribution | `atlantis-terraform-version` | supported | `atlantis_projects` | `terraform_version, terraform_distribution` | `property:AtlantisProject.terraform_version` | `eshu-parser:yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | - |
+| Autoplan | `atlantis-autoplan` | supported | `atlantis_projects` | `autoplan_enabled, autoplan_when_modified` | `property:AtlantisProject.autoplan_enabled` | `eshu-parser:yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | `enabled` defaults to true when the autoplan block is present. |
+| Apply / plan / import requirements | `atlantis-apply-requirements` | supported | `atlantis_projects` | `apply_requirements, plan_requirements, import_requirements` | `property:AtlantisProject.apply_requirements` | `eshu-parser:yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | The governance posture (e.g. `approved`, `mergeable`). |
+| Project dependencies | `atlantis-depends-on` | supported | `atlantis_projects` | `depends_on, execution_order_group` | `property:AtlantisProject.depends_on` | `eshu-parser:yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | The ATLANTIS_DEPENDS_ON edge source (rc-6). |
+| Custom workflow reference | `atlantis-workflow` | supported | `atlantis_projects` | `workflow` | `property:AtlantisProject.workflow` | `eshu-parser:yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | The named custom workflow; drives the USES_WORKFLOW edge (rc-7). |
+| Repo locks mode | `atlantis-repo-locks` | supported | `atlantis_projects` | `repo_locks_mode` | `property:AtlantisProject.repo_locks_mode` | `eshu-parser:yaml/atlantis_test.go::TestParseAtlantisConfigEmitsProjectRows` | B-7 golden-corpus gate | - |
+| Custom workflows (`workflows:`) | `atlantis-workflows` | supported | `atlantis_workflows` | `name, line_number, source` | `node:AtlantisWorkflow` | `eshu-parser:yaml/atlantis_test.go::TestParseAtlantisConfigEmitsWorkflowRows` | B-7 golden-corpus gate (`node_present_AtlantisWorkflow`) | One node per named workflow; `source=defined` (in-file) or `referenced` (defined server-side). Per-stage ordered step kinds (`<stage>_step_kinds`); run-step command bodies are intentionally not captured. |
 | USES_WORKFLOW edge (project → workflow) | `atlantis-uses-workflow-edge` | supported | `atlantis_projects` + `atlantis_workflows` | `workflow` | `relationship:USES_WORKFLOW` | `go/internal/storage/cypher/canonical_atlantis_edges_test.go::TestAtlantisEdgeStatementsResolvesUsesWorkflow` | B-7 golden-corpus gate (`rc-7`) | `(AtlantisProject)-[:USES_WORKFLOW]->(AtlantisWorkflow)`; resolved within the same atlantis.yaml by uid. |
 | MANAGES edge (project → Terraform dir) | `atlantis-manages-edge` | supported | `atlantis_projects` | `dir` | `relationship:MANAGES` | `go/internal/storage/cypher/canonical_atlantis_edges_test.go::TestAtlantisEdgeStatementsResolvesManagesAndDependsOn` | B-7 golden-corpus gate (`rc-5`) | `(AtlantisProject)-[:MANAGES]->(Directory)`; resolved in Go, matched by `AtlantisProject.uid` / `Directory.path`. |
 | DEPENDS_ON edge (project → project) | `atlantis-depends-on-edge` | supported | `atlantis_projects` | `depends_on` | `relationship:ATLANTIS_DEPENDS_ON` | `go/internal/storage/cypher/canonical_atlantis_edges_test.go::TestAtlantisEdgeStatementsResolvesManagesAndDependsOn` | B-7 golden-corpus gate (`rc-6`) | `(AtlantisProject)-[:ATLANTIS_DEPENDS_ON]->(AtlantisProject)`; resolved within the same atlantis.yaml. |

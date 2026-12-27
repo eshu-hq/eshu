@@ -24,7 +24,7 @@ func runCheckWithEnv(t *testing.T, dir, explicitBase, eventName, baseRef string)
 		Base:                 explicitBase,
 		GitHubEventName:      eventName,
 		GitHubBaseRef:        baseRef,
-		RelocatedRustSrcRoot: repoRootForTest(t),
+		RelocatedRustSrcRoot: fixtureRelocatedRustSrcRoot(t),
 	}, &outBuf, &errBuf)
 	return outBuf.String(), errBuf.String(), err
 }

@@ -1,7 +1,7 @@
 # Rust Parser
 
 This page tracks the checked-in Go parser contract in the current repository state.
-Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint and tests listed below.
+Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and tests listed below.
 
 ## Parser Contract
 
@@ -10,17 +10,17 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
 | Language | `rust` |
 | Family | `language` |
 | Parser | `DefaultEngine (rust)` |
-| Entrypoint | `go/internal/parser/rust_language.go` |
-| Package detail | `go/internal/parser/rust/README.md` |
+| Entrypoint | `eshu-parser:rust_language.go` |
+| Package detail | `eshu-parser:rust/README.md` |
 | Fixture repo | `tests/fixtures/ecosystems/rust_comprehensive/` |
-| Main parser tests | `go/internal/parser/engine_systems_test.go`, `go/internal/parser/rust/*_test.go` |
+| Main parser tests | `eshu-parser:engine_systems_test.go`, `eshu-parser:rust/*_test.go` |
 | Runtime validation | Compose-backed fixture verification; see [Local Testing](../reference/local-testing.md) |
 
 ## Supported Route Surfaces
 
 | Capability | Feature key | Status | Evidence | Current truth |
 | --- | --- | --- | --- | --- |
-| Axum/Actix/Rocket route truth | `axum-actix-rocket-route-truth` | supported | `go/internal/parser/rust/rust_route_entries_test.go::TestDefaultEngineParsePathRustEmitsExactFrameworkRouteEntries`, `go/internal/reducer/code/call/materialization/routes_rust_test.go::TestBuildHandlesRouteIntentRowsEmitsRustAxumRouteMatches`, eshu-api (`TestParseFrameworkSemanticsExtractsRustFrameworkRoutes`) | Direct Axum `Router::new().route("...", get(handler))` chains, Actix route attributes resolved to `actix_web`, and Rocket route attributes resolved to `rocket` emit exact `framework_semantics.*.route_entries` when the source proves literal path, literal HTTP method, and handler identifier. `HANDLES_ROUTE` is projected only when the reducer resolves that handler exactly. |
+| Axum/Actix/Rocket route truth | `axum-actix-rocket-route-truth` | supported | `eshu-parser:rust/rust_route_entries_test.go::TestDefaultEngineParsePathRustEmitsExactFrameworkRouteEntries`, `go/internal/reducer/code/call/materialization/routes_rust_test.go::TestBuildHandlesRouteIntentRowsEmitsRustAxumRouteMatches`, eshu-api (`TestParseFrameworkSemanticsExtractsRustFrameworkRoutes`) | Direct Axum `Router::new().route("...", get(handler))` chains, Actix route attributes resolved to `actix_web`, and Rocket route attributes resolved to `rocket` emit exact `framework_semantics.*.route_entries` when the source proves literal path, literal HTTP method, and handler identifier. `HANDLES_ROUTE` is projected only when the reducer resolves that handler exactly. |
 
 ## Supported Surfaces
 
@@ -36,9 +36,9 @@ and semantic summaries when the graph or content rows carry that evidence.
 
 Primary proof:
 
-- `go/internal/parser/engine_systems_test.go::TestDefaultEngineParsePathRust`
-- `go/internal/parser/engine_systems_test.go::TestDefaultEngineParsePathRustImplBlocks`
-- `go/internal/parser/rust/engine_rust_lifetimes_test.go::TestDefaultEngineParsePathRustCapturesImplLifetimes`
+- `eshu-parser:engine_systems_test.go::TestDefaultEngineParsePathRust`
+- `eshu-parser:engine_systems_test.go::TestDefaultEngineParsePathRustImplBlocks`
+- `eshu-parser:rust/engine_rust_lifetimes_test.go::TestDefaultEngineParsePathRustCapturesImplLifetimes`
 - eshu-api (`TestHandleRelationshipsReturnsGraphBackedRustImplBlockOwnership`)
 - eshu-api (`TestBuildContentRelationshipSetRustImplBlockContainsMethods`)
 
@@ -48,7 +48,7 @@ The Cargo manifest parse also carries a private, digest-bound `[package].rust-ve
 value with its source line to the Git collector for `runtime_declaration.version`.
 Other tables, including `[workspace.package]`, do not declare a package runtime.
 
-Proof: `go/internal/parser/rust/runtime_evidence_test.go::TestCargoRuntimeEvidenceUsesDecodedPackageAndSourceLine`.
+Proof: `eshu-parser:rust/runtime_evidence_test.go::TestCargoRuntimeEvidenceUsesDecodedPackageAndSourceLine`.
 
 ## Known Limitations
 - Bounded lifetime metadata is preserved on function and impl signatures, but
@@ -97,7 +97,7 @@ across all `.rs` fixtures under `tests/fixtures`, canonicalized to
 recursively key-sorted JSON and hashed per file per `Options` variant
 (`Options{}` and `Options{IndexSource: true}`), produced a `0/0` symmetric
 diff between the pre-change and post-change dumps
-(`go/internal/parser/rust/equivalence_dump_test.go`).
+(`eshu-parser:rust/equivalence_dump_test.go`).
 
 ## Framework And Library Support
 
@@ -112,7 +112,7 @@ Supported today:
 - Conditional derive evidence and direct module/import declarations are
   parsed and recorded (`derives`, `conditional_derives`, the `modules`
   bucket) but are not modeled as dead-code root evidence -- no root kind in
-  `go/internal/parser/rust/helpers.go` or `metadata.go` reacts to a derive
+  `eshu-parser:rust/helpers.go` or `metadata.go` reacts to a derive
   or a module/import declaration.
 - Direct Axum `Router::new().route(...)` calls emit exact
   `framework_semantics.axum.route_entries` when the path is literal, the method

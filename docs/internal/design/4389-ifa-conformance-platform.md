@@ -263,16 +263,16 @@ Measured scale (all **exists**):
   **N-worker matrix** (N ∈ {1,2,4,…}) over the **B-12 corpus and every Odù**, or
   a real graph backend. Ifá **generalizes the proven `schedulereplay` pattern**
   to the full pipeline and corpus — extending existing coverage, not inventing
-  it. (Other worker tests such as `snapshot_scip_workers_test.go:21-290`
+  it. (Other worker tests such as `eshu-collector-git` SCIP worker tests
   assert only concurrency limits/ordering, not output identity.)
 
 ### Tree-sitter obfuscator feasibility (observed; tool is net-new and shelved)
 
 The CST is fully walkable (`node.Kind()`/`IsNamed()`/`StartByte()`/`EndByte()` —
-`go/internal/parser/shared/shared.go:92-130`; bindings `go-tree-sitter v0.25.0`)
+`eshu-parser:shared/shared.go`; bindings `go-tree-sitter v0.25.0`)
 but is discarded after one walk (`defer tree.Close()` — `engine.go:37-74`), and
-there is **no source re-emitter** (`parser/README.md`). Across 24 tree-sitter +
-11 other decoders (35 parsers — `registry_definitions.go:10-208`), a re-parse +
+there is **no source re-emitter** (`eshu-parser` README). Across 24 tree-sitter +
+11 other decoders (35 parsers — `eshu-parser` registry definitions), a re-parse +
 byte-splice + re-diff obfuscator is **feasible but PARTIAL** — it must ship its
 own grammar bindings per language and re-parse from scratch. Shelved; see
 [Shelved](#shelved-obfuscation-and-its-trigger).
@@ -755,14 +755,14 @@ A tree-sitter **re-parse + byte-splice leaf tokens + re-parse-and-diff CST
 histogram** obfuscator was evaluated and is **shelved**, not adopted.
 
 Why it is feasible (validated): the CST exposes `Kind()`/`StartByte()`/
-`EndByte()` (`shared/shared.go:92-130`), byte ranges are exact, and a standalone
+`EndByte()` (`eshu-parser:shared/shared.go`), byte ranges are exact, and a standalone
 tool needs no eshu changes.
 
 Why it is shelved (validated PARTIAL verdict): it is **not zero-cost**. Eshu
-discards the CST after one walk (`rust/parser.go:14-92`, `engine.go:37-74`) and
-has **no source re-emitter** (`parser/README.md:1-50`), so any obfuscator must
+discards the CST after one walk (`eshu-parser:rust/parser.go`, `eshu-parser:engine.go`) and
+has **no source re-emitter** (`eshu-parser` README), so any obfuscator must
 carry its own tree-sitter grammar bindings for each of the 24 tree-sitter
-languages (`registry_definitions.go:10-208`) and re-parse independently. That is
+languages (`eshu-parser` registry definitions) and re-parse independently. That is
 a separate language-aware binary with its own grammar infrastructure — real
 maintenance surface for a capability the platform does not currently need.
 

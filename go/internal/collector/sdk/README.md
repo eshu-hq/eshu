@@ -182,7 +182,7 @@ intentional owner-boundary files:
   `sdk.DoJSON`.
 
 The broader HTTP/client audit also reviewed
-`go/internal/collector/repo/git/selection_github.go`. That file stays outside this
+`go/internal/collector/githost/github.go`. That file stays outside this
 SDK adoption target because it owns repository source selection and GitHub App
 token minting before claimed provider collectors run; it is not a hosted source
 collector client or workflow failure kernel.

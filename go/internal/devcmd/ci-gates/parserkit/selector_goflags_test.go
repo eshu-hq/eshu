@@ -18,7 +18,7 @@ type markdownScanCase struct {
 
 func runMarkdownScanCases(t *testing.T, cases []markdownScanCase) {
 	t.Helper()
-	realRoot := repoRootForTest(t)
+	realRoot := fixtureRelocatedRustSrcRoot(t)
 	for _, tc := range cases {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {

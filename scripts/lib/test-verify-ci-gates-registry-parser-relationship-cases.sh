@@ -7,7 +7,7 @@
 check_parser_relationship_trigger_parity() {
 	local gate_block gate_job ledger_path selection
 	local docs_path docs_trigger root_docs_path root_docs_trigger
-	local parser_docs_path parser_docs_trigger go_gate_trigger
+	local relationships_trigger go_gate_trigger
 
 	gate_block="$(
 		sed -n '/^  - id: parser-relationship-kit$/,/^  - id:/p' "${registry}"
@@ -67,10 +67,9 @@ check_parser_relationship_trigger_parity() {
 	require_path_line "${gate_block}" "${root_docs_trigger}" \
 		"parser-relationship-kit registry triggers omit root-level Markdown"
 
-	parser_docs_path='go/internal/parser/rust/README.md'
-	parser_docs_trigger='go/internal/parser/**'
-	require_path_line "${gate_block}" "${parser_docs_trigger}" \
-		"parser-relationship-kit registry triggers omit parser package Markdown"
+	relationships_trigger='go/internal/relationships/**'
+	require_path_line "${gate_block}" "${relationships_trigger}" \
+		"parser-relationship-kit registry triggers omit relationship extractor packages"
 
 	go_gate_trigger='go/internal/devcmd/ci-gates/**'
 	require_path_line "${gate_block}" "${go_gate_trigger}" \

@@ -16,9 +16,10 @@ projection and not in this table. Discovery also keeps documentation files and
 a few special-cased names outside the registry, so the table lists registry
 bindings, not every file Eshu can read.
 
-The table below is generated from `go/internal/parser/registry_definitions.go`.
-Edit the registry, then run `scripts/generate-parser-admission-doc.sh`. A drift
-test in `go/internal/parser` fails when the table is stale. See
+The table below is generated from the pinned `eshu-collector-git` satellite
+(`eshu-parser` registry definitions). Update the satellite, then run
+`scripts/generate-parser-admission-doc.sh`. Drift is checked with
+`scripts/generate-parser-admission-doc.sh --check`. See
 [Language Support](../contributing-language-support.md) for the contribution
 checklist.
 

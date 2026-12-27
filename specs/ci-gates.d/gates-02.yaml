@@ -330,12 +330,9 @@ gates:
     blocking: true
     triggers:
       # Tree mode scans the fixture-bearing trees whole, so a fixture change
-      # anywhere under them selects this gate. go/internal/query is a whole
-      # tree since the #7803 batch 2 sweep cleaned it.
+      # anywhere under them selects this gate.
       - "apps/console/src/**"
       - "apps/console/prototype/**"
-      - "go/internal/parser/hcl/**"
-      - "go/internal/parser/rust/**"
       # The gate's own files, listed beside the content triggers because a
       # self_test_trigger must also appear in triggers: editing one selects
       # the test mirror that exercises it.

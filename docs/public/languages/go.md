@@ -1,31 +1,31 @@
 # Go Parser
 
 This page tracks the checked-in Go parser contract in the current repository state.
-Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint and tests listed below.
+Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and tests listed below.
 
 ## Parser Contract
 - Language: `go`
 - Family: `language`
 - Parser: `DefaultEngine (go)`
-- Entrypoint: `go/internal/parser/go_language.go`
+- Entrypoint: `eshu-parser:go_language.go`
 - Fixture repo: `tests/fixtures/ecosystems/go_comprehensive/`
-- Unit test suite: `go/internal/parser/engine_test.go`
+- Unit test suite: `eshu-parser:engine_test.go`
 - Integration validation: compose-backed fixture verification (see `../reference/local-testing.md`)
 
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |
 |-----------|----|--------|------------------------|-----------------|---------------|---------------|----------------------|-----------|
-| Functions | `functions` | supported | `functions` | `name, line_number` | `node:Function` | `go/internal/parser/engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
-| Structs | `structs` | supported | `classes` | `name, line_number` | `node:Class` | `go/internal/parser/engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
-| Interfaces | `interfaces` | supported | `interfaces` | `name, line_number` | `node:Interface` | `go/internal/parser/engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
-| Imports | `imports` | supported | `imports` | `name, line_number` | `relationship:IMPORTS` | `go/internal/parser/engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | Duplicate import aliases resolve deterministically to the lexicographically smallest path ([#6947](https://github.com/eshu-hq/eshu/issues/6947)) |
-| Function calls | `function-calls` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `go/internal/parser/engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
-| Variables | `variables` | supported | `variables` | `name, line_number` | `node:Variable` | `go/internal/parser/engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
-| Methods (receivers) | `methods-receivers` | supported | `functions` | `name, line_number` | `node:Function` | `go/internal/parser/engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
-| Generics | `generics` | supported | `functions` | `name, line_number` | `node:Function` | `go/internal/parser/golang/go_dead_code_terraform_gaps_test.go::TestDefaultEngineParsePathGoDoesNotRootTypeParameterNamesAsConstraints` | Compose-backed fixture verification | - |
-| Embedded SQL queries | `embedded-sql-queries` | supported | `embedded_sql_queries` | `function_name, function_line_number, table_name, operation, line_number, api` | `relationship:SQL link hints consumed by sql_links materialization` | `go/internal/parser/golang/go_embedded_sql_test.go::TestDefaultEngineParsePathGoEmbeddedSQLQueries` | Compose-backed fixture verification | - |
-| net/http route truth | `net-http-route-truth` | supported | `framework_semantics.net_http.route_entries` | `method, path, handler` for exact literal patterns and identifier handlers | `HANDLES_ROUTE` when reducer can resolve the exact handler | `go/internal/parser/golang/go_dead_code_registrations_test.go::TestDefaultEngineParsePathGoEmitsDeadCodeRegistrationRoots`, `go/internal/reducer/code/call/materialization/routes_test.go` | Shared reducer route projection proof | Exact standard-library registrations emit route entries; ambiguous wrappers, unknown mux receivers, and nonliteral patterns do not fabricate handlers. |
-| Third-party router route truth | `third-party-router-route-truth` | supported | `framework_semantics.{gin,echo,chi,fiber}.route_entries` | `method, path, handler` for constructor-proven routers, literal route paths, literal group prefixes, and identifier handlers | `HANDLES_ROUTE` when reducer can resolve the exact handler | `go/internal/parser/golang/go_dead_code_registrations_test.go::TestDefaultEngineParsePathGoEmitsThirdPartyRouteEntries`, `go/internal/reducer/code/call/materialization/routes_test.go::TestBuildHandlesRouteIntentRowsEmitsGoFrameworkRouteMatches`, eshu-api (`TestParseFrameworkSemanticsExtractsGoFrameworkRoutes`) | Parser-to-reducer-to-query route-entry proof | Gin, Echo, Chi, and Fiber exact route registrations emit route entries only when the router receiver is proven by a known constructor or literal group and the handler is an identifier. Dynamic paths, unknown receivers, method values, adapter wrappers, middleware chains, closures, generated routers, and runtime registrations remain unclaimed. |
+| Functions | `functions` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
+| Structs | `structs` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
+| Interfaces | `interfaces` | supported | `interfaces` | `name, line_number` | `node:Interface` | `eshu-parser:engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
+| Imports | `imports` | supported | `imports` | `name, line_number` | `relationship:IMPORTS` | `eshu-parser:engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | Duplicate import aliases resolve deterministically to the lexicographically smallest path ([#6947](https://github.com/eshu-hq/eshu/issues/6947)) |
+| Function calls | `function-calls` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `eshu-parser:engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
+| Variables | `variables` | supported | `variables` | `name, line_number` | `node:Variable` | `eshu-parser:engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
+| Methods (receivers) | `methods-receivers` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:engine_test.go::TestDefaultEngineParsePathGo` | Compose-backed fixture verification | - |
+| Generics | `generics` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:golang/go_dead_code_terraform_gaps_test.go::TestDefaultEngineParsePathGoDoesNotRootTypeParameterNamesAsConstraints` | Compose-backed fixture verification | - |
+| Embedded SQL queries | `embedded-sql-queries` | supported | `embedded_sql_queries` | `function_name, function_line_number, table_name, operation, line_number, api` | `relationship:SQL link hints consumed by sql_links materialization` | `eshu-parser:golang/go_embedded_sql_test.go::TestDefaultEngineParsePathGoEmbeddedSQLQueries` | Compose-backed fixture verification | - |
+| net/http route truth | `net-http-route-truth` | supported | `framework_semantics.net_http.route_entries` | `method, path, handler` for exact literal patterns and identifier handlers | `HANDLES_ROUTE` when reducer can resolve the exact handler | `eshu-parser:golang/go_dead_code_registrations_test.go::TestDefaultEngineParsePathGoEmitsDeadCodeRegistrationRoots`, `go/internal/reducer/code/call/materialization/routes_test.go` | Shared reducer route projection proof | Exact standard-library registrations emit route entries; ambiguous wrappers, unknown mux receivers, and nonliteral patterns do not fabricate handlers. |
+| Third-party router route truth | `third-party-router-route-truth` | supported | `framework_semantics.{gin,echo,chi,fiber}.route_entries` | `method, path, handler` for constructor-proven routers, literal route paths, literal group prefixes, and identifier handlers | `HANDLES_ROUTE` when reducer can resolve the exact handler | `eshu-parser:golang/go_dead_code_registrations_test.go::TestDefaultEngineParsePathGoEmitsThirdPartyRouteEntries`, `go/internal/reducer/code/call/materialization/routes_test.go::TestBuildHandlesRouteIntentRowsEmitsGoFrameworkRouteMatches`, eshu-api (`TestParseFrameworkSemanticsExtractsGoFrameworkRoutes`) | Parser-to-reducer-to-query route-entry proof | Gin, Echo, Chi, and Fiber exact route registrations emit route entries only when the router receiver is proven by a known constructor or literal group and the handler is an identifier. Dynamic paths, unknown receivers, method values, adapter wrappers, middleware chains, closures, generated routers, and runtime registrations remain unclaimed. |
 | Outbound contracts | `outbound-contracts` | partial | - | - | - | Support-maturity guardrails | Explicit unsupported-contract wording on this page | HTTP/gRPC/topic client calls do not create deterministic cross-repo outbound contract edges today. |
 
 ## Framework And Library Support
@@ -60,7 +60,7 @@ Not claimed today:
 
 ## Parser Performance
 
-`Parse` (`go/internal/parser/golang/language.go`) used to build several of its
+`Parse` (`eshu-parser:golang/language.go`) used to build several of its
 per-file indexes with independent full-tree walks over the same syntax tree.
 Epic #4831 tracks collapsing the Go parser's full-tree walk count; #4839
 consolidated three of those redundant walks without changing any observable
@@ -76,14 +76,14 @@ output:
   `goConstructorReturnTypes`, and the former `goLocalNameBindings` each walked
   the whole file separately to build three independent, non-overlapping
   indexes. `goCollectFileLevelIndexes`
-  (`go/internal/parser/golang/file_level_indexes.go`) now builds all three in
+  (`eshu-parser:golang/file_level_indexes.go`) now builds all three in
   one `shared.WalkNamed` pass with a per-node-kind dispatch, preserving each
   original visitor's exact logic and append order.
 - **Merged receiver-binding sub-walks**: `goLocalReceiverBindings`'s two
   pre-passes, the former `goLocalMapValueTypes` and `goLocalInterfaceNames`,
   walked the file separately before its own main walk. They are now built
   together by `goCollectLocalMapValueTypesAndInterfaceNames`
-  (`go/internal/parser/golang/symbols/map_receiver.go`) in one pass, since the
+  (`eshu-parser:golang/symbols/map_receiver.go`) in one pass, since the
   two node-kind sets are disjoint; `goLocalReceiverBindings`'s own main walk is
   unchanged.
 
@@ -94,8 +94,8 @@ own root; only the three walks that were redundant against `Parse`'s single
 root were merged.
 
 Accuracy proof: a differential-equivalence harness
-(`go/internal/parser/golang/equivalence_dump_test.go`, guarded by
-`GO_PARSE_DUMP`) parses every `*.go` file under `go/internal/parser` with four
+(`eshu-parser:golang/equivalence_dump_test.go`, guarded by
+`GO_PARSE_DUMP`) parses every `*.go` file under `eshu-parser` with four
 `shared.Options` variants (default, `IndexSource`, `EmitDataflow`,
 module-scope variables) and hashes each payload. Comparing the pre- and
 post-merge dumps showed the parser's output was byte-for-byte identical
@@ -110,7 +110,7 @@ lexicographically smallest path, so two runs over one tree dump identical
 rows.
 
 - **Dead-code resolution re-walk elimination (#4920):** `goCollectSemanticDeadCodeRoots`
-  (`go/internal/parser/golang/deadcode/semantic/roots.go`) was running two
+  (`eshu-parser:golang/deadcode/semantic/roots.go`) was running two
   independent full-tree `walkNamed` traversals for each file — one to resolve
   every `var_spec`, `short_var_declaration`, `assignment_statement`,
   `composite_literal`, `parameter_declaration`, `field_declaration`,
@@ -136,7 +136,7 @@ per-file `shared.WalkNamed` count dropped from 60 to 58 (exactly the 2 removed
 dead-code resolution re-walks). See epic #4917 and issue #4920.
 
 - **Framework-semantics import gate (#5219):** `goHTTPFrameworkSemantics`
-  (`go/internal/parser/golang/framework_routes.go`) builds a parent-lookup and
+  (`eshu-parser:golang/framework_routes.go`) builds a parent-lookup and
   walks the whole tree for every Go file, but it can only emit
   `framework_semantics` route entries when the file imports `net/http` or one
   of the `goRouteFrameworkConstructors` routers (gin, echo, chi, fiber): its
@@ -144,7 +144,7 @@ dead-code resolution re-walks). See epic #4917 and issue #4920.
   and every third-party receiver is gated on a constructor import
   (`goRouteFrameworkConstructor`). `Parse` now skips the call for a file that
   imports none of them via `goFileImportsRouteFramework`
-  (`go/internal/parser/golang/framework_semantics_gate.go`), where the pass
+  (`eshu-parser:golang/framework_semantics_gate.go`), where the pass
   provably returns `(nil, false)`. The route-truth capabilities in the table
   above (`net-http-route-truth`, `third-party-router-route-truth`) are
   unchanged; only files that could never register a route stop paying for the
@@ -159,7 +159,7 @@ in `framework_semantics_gate_test.go`, plus the walk-count assertion in
 walks). See issue #5219.
 
 - **Scoped variable-type delta memoization (#5219):** `goVariableTypeIndex.ForNode`
-  (`go/internal/parser/golang/symbols/variable_index.go`) reconstructs the
+  (`eshu-parser:golang/symbols/variable_index.go`) reconstructs the
   variable-type map visible at a call site by replaying the enclosing scope's
   declarations that precede it. `goCollectSemanticDeadCodeRoots` calls it once
   per gathered node, so a scope with many call sites re-ran the same
@@ -186,7 +186,7 @@ blank (`_`) and dot (`.`) imports, whose local binding is recorded verbatim in
 the entry's `alias` field (plain imports carry no `alias` key) — because the Go
 compiler rejects an import cycle even when one edge is a blank or dot import.
 Dropping or flagging one would hide a real cycle. The decision is pinned by
-`go/internal/parser/golang/engine_go_import_flags_test.go::TestDefaultEngineParsePathGoImportsCarryNoFlags`.
+`eshu-parser:golang/engine_go_import_flags_test.go::TestDefaultEngineParsePathGoImportsCarryNoFlags`.
 
 Delta `CALLS` derivation (issue #10301) reads that binding back: same-package
 callee keys are derived only for files whose imports are all plain (no `alias`
@@ -223,7 +223,7 @@ under `vendor` or `node_modules` emits nothing.
 
 ## Incremental Semantic Pre-Scan
 
-For incremental delta indexing, `go/internal/parser` splits Go semantic
+For incremental delta indexing, `eshu-parser` splits Go semantic
 pre-scanning into per-file and package-aggregation stages
 (`ResolveGoPrescanPaths`, `PreScanGoFileEvidence`,
 `AggregateGoPackageInterfaceReturns`, `PreScanGoChainedMethodCallRoots`, and

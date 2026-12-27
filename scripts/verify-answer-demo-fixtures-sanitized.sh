@@ -28,8 +28,6 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/private-identifier-pat
 targets=(
 	"apps/console/src"
 	"apps/console/prototype"
-	"go/internal/parser/hcl"
-	"go/internal/parser/rust"
 )
 
 pattern='api-node-|/Users/|TF__[A-Z]{2}\b|@[[:lower:]]{3}/|'"${PRIVATE_IDENTIFIER_PATTERN}"

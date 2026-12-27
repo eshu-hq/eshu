@@ -317,7 +317,7 @@ Two normalizations keep the verdicts about repository change (#7127):
 
 - **`content_entity.indexed_at` is ignored.** The git collector stamps each
   `content_entity` payload with the snapshot time
-  (`go/internal/collector/git/content/envelopes.go`), which changes every run.
+  (`eshu-collector-git:content/envelopes.go`), which changes every run.
   The digest input drops that one field for `content_entity` rows, so an
   entity whose other fields are identical is `unchanged`. Other kinds and every
   other content-entity field still count.

@@ -26,7 +26,6 @@ docs/internal/observability/telemetry-coverage-runtime-surfaces.md
 docs/openapi/runtime-admin-v1.yaml
 docs/public/deployment/credential-file-cleanup.md
 docs/public/deployment/service-runtimes.md
-docs/public/languages/admitted-files.md
 docs/public/operate/3am-operator-runbook.md
 docs/public/reference/env-registry.md
 docs/public/reference/environment-variables.md
@@ -56,7 +55,6 @@ go/internal/facts/FACT_KIND_REGISTRIES.md
 go/internal/ifa/README.md
 go/internal/ifa/materializededges/README.md
 go/internal/ifa/testdata/5998-rationale-relative-path.md
-go/internal/parser/dart/README.md
 go/internal/projector/access/posture/README.md
 go/internal/reducer/README.md
 go/internal/reducer/awscloud/README.md

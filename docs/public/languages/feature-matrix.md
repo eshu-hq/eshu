@@ -40,7 +40,7 @@ For audited family-level closure status, see
 ## Function Fingerprints
 
 The Fingerprint column records the structural fingerprint tier wired in
-`go/internal/parser/fingerprint`: `Full` tiers attach the exact hash,
+`eshu-parser:fingerprint`: `Full` tiers attach the exact hash,
 the token count, the alpha-renamed hash, the MinHash sketch, and the renamed
 5-shingle set; `Exact-only`
 tiers attach the exact hash and token count with their grammar's comment kinds

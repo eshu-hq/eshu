@@ -1,15 +1,15 @@
 # Scala Parser
 
 This page tracks the checked-in Go parser contract in the current repository state.
-Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint and tests listed below.
+Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and tests listed below.
 
 ## Parser Contract
 - Language: `scala`
 - Family: `language`
 - Parser: `DefaultEngine (scala)`
-- Entrypoint: `go/internal/parser/scala_language.go`
+- Entrypoint: `eshu-parser:scala_language.go`
 - Fixture repo: `tests/fixtures/ecosystems/scala_comprehensive/`
-- Unit test suite: `go/internal/parser/engine_managed_oo_test.go`
+- Unit test suite: `eshu-parser:engine_managed_oo_test.go`
 - Integration validation: compose-backed fixture verification (see
   `../reference/local-testing.md`) plus the offline real-repo dogfood check
   (`scripts/dogfood-scala.sh`, see [Known Limitations](#known-limitations))
@@ -17,23 +17,23 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |
 |-----------|----|--------|------------------------|-----------------|---------------|---------------|----------------------|-----------|
-| Functions (`def`) | `functions-def` | supported | `functions` | `name, line_number` | `node:Function` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
-| Classes | `classes` | supported | `classes` | `name, line_number` | `node:Class` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
-| Objects (`object`) | `objects-object` | supported | `classes` | `name, line_number` | `node:Class` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
-| Traits | `traits` | supported | `traits` | `name, line_number` | `node:Trait` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
-| Imports | `imports` | supported | `imports` | `name, line_number` | `relationship:IMPORTS` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
-| Function calls | `function-calls` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
-| Generic function calls | `generic-function-calls` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
-| Val definitions | `val-definitions` | supported | `variables` | `name, line_number` | `node:Variable` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
-| Var definitions | `var-definitions` | supported | `variables` | `name, line_number` | `node:Variable` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
-| Parent context (class_context) | `parent-context-class-context` | supported | `functions` | `name, line_number, class_context` | `property:Function.class_context` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
-| Exact Play/http4s route entries | `play-http4s-literal-route-truth` | supported | `framework_semantics.{play,http4s}.route_entries` | `method, path, handler` | `relationship:HANDLES_ROUTE` when the reducer resolves one exact handler | `go/internal/parser/scala/scala_route_entries_test.go::TestDefaultEngineParsePathScalaEmitsExactPlayRouteEntries`, `go/internal/parser/scala/scala_route_entries_test.go::TestDefaultEngineParsePathScalaEmitsExactHttp4sRouteEntries`, `go/internal/reducer/code/call/materialization/routes_scala_test.go::TestBuildHandlesRouteIntentRowsEmitsScalaPlayRouteMatches`, eshu-api (`TestParseFrameworkSemanticsExtractsScalaRoutes`) | Golden corpus gate | Exact Play `conf/routes` and `.routes` rows plus literal http4s `HttpRoutes.of` cases emit route entries. Reducer projection stays exact-only and skips unresolved or ambiguous handlers. |
-| Dead-code roots | `dead-code-roots` | supported | `dead_code_root_kinds` | parser metadata | `code_quality.dead_code` exclusion metadata | `go/internal/parser/scala/scala_dead_code_roots_test.go` | Fixture-backed dead-code validation | Derived roots for main, `App`, traits, overrides, Play, Akka, JUnit, ScalaTest, and lifecycle callbacks |
+| Functions (`def`) | `functions-def` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
+| Classes | `classes` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
+| Objects (`object`) | `objects-object` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
+| Traits | `traits` | supported | `traits` | `name, line_number` | `node:Trait` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
+| Imports | `imports` | supported | `imports` | `name, line_number` | `relationship:IMPORTS` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
+| Function calls | `function-calls` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
+| Generic function calls | `generic-function-calls` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
+| Val definitions | `val-definitions` | supported | `variables` | `name, line_number` | `node:Variable` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
+| Var definitions | `var-definitions` | supported | `variables` | `name, line_number` | `node:Variable` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
+| Parent context (class_context) | `parent-context-class-context` | supported | `functions` | `name, line_number, class_context` | `property:Function.class_context` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathScala` | Compose-backed fixture verification | - |
+| Exact Play/http4s route entries | `play-http4s-literal-route-truth` | supported | `framework_semantics.{play,http4s}.route_entries` | `method, path, handler` | `relationship:HANDLES_ROUTE` when the reducer resolves one exact handler | `eshu-parser:scala/scala_route_entries_test.go::TestDefaultEngineParsePathScalaEmitsExactPlayRouteEntries`, `eshu-parser:scala/scala_route_entries_test.go::TestDefaultEngineParsePathScalaEmitsExactHttp4sRouteEntries`, `go/internal/reducer/code/call/materialization/routes_scala_test.go::TestBuildHandlesRouteIntentRowsEmitsScalaPlayRouteMatches`, eshu-api (`TestParseFrameworkSemanticsExtractsScalaRoutes`) | Golden corpus gate | Exact Play `conf/routes` and `.routes` rows plus literal http4s `HttpRoutes.of` cases emit route entries. Reducer projection stays exact-only and skips unresolved or ambiguous handlers. |
+| Dead-code roots | `dead-code-roots` | supported | `dead_code_root_kinds` | parser metadata | `code_quality.dead_code` exclusion metadata | `eshu-parser:scala/scala_dead_code_roots_test.go` | Fixture-backed dead-code validation | Derived roots for main, `App`, traits, overrides, Play, Akka, JUnit, ScalaTest, and lifecycle callbacks |
 
 ## Build Manifest (`build.sbt`)
 
 `build.sbt` is admitted at the structured level (`DefaultEngine (sbt)`,
-`go/internal/parser/sbt/`). The parser reads literal `libraryDependencies`
+`eshu-parser:sbt/`). The parser reads literal `libraryDependencies`
 coordinates (`+=`, `++=`, `:=`; `%`, `%%`, `%%%`; an optional configuration such
 as `% Test`) and the literal `scalaVersion`, and emits them as dependency rows
 in the same shape the Gradle and Maven parsers use, with `package_manager`
@@ -57,7 +57,7 @@ read (`scalaVersion.value`) changes nothing. Two distinct literals also leave `s
 parser does not decide that order across scopes.
 
 A row is `resolved` only when its whole statement matches a closed grammar
-(the full EBNF is in `go/internal/parser/sbt/README.md`): a bare
+(the full EBNF is in `eshu-parser:sbt/README.md`): a bare
 `libraryDependencies` key at the top level of the file (a line that starts at
 column 0) or as an argument of a project's `.settings(...)`, then `+=` with one element or `++=`/`:=` with a
 `Seq(...)`, `List(...)` or `Vector(...)` of elements. An element is
@@ -206,13 +206,13 @@ Known limits of the sbt reading:
 - Scala's Real-Repo Validation grade is `real-repo-validated` (#5399), earned
   by a committed, offline-reproducible dogfood artifact: `scripts/dogfood-scala.sh`
   runs the standing `TestDogfoodScalaRealRepoSnapshot` regression test
-  (`go/internal/parser/scala/dogfood_real_repo_test.go`) against the committed
+  (`eshu-parser:scala/dogfood_real_repo_test.go`) against the committed
   app-shaped corpus at `tests/fixtures/dogfood/scala_real_repo` (a synthetic
   Play-style `app/{controllers,models,services}` layout whose shape is
   informed by the same `playframework/playframework` and `scala/scala` pinned
   SHAs cited above, recorded as provenance metadata only and never fetched)
   and diffs the parser's bucket counts against the checked-in snapshot at
-  `go/internal/parser/scala/testdata/dogfood_real_repo_snapshot.txt`. The
+  `eshu-parser:scala/testdata/dogfood_real_repo_snapshot.txt`. The
   script requires no network access or Docker. End-to-End Indexing stays
   `fixture-backed`: the corpus is not staged in `corpus_fixtures` in
   `scripts/verify-golden-corpus-gate.sh` and has no B-12 attribution, so it

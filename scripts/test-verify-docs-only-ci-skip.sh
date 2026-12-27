@@ -147,10 +147,10 @@ fi
 # checker enumerated by name (docs/*, mkdocs.yml, .agents/*, .github/*.md,
 # *.md) - added once to the shared code filter (single-source consumption
 # stays intact, so guard 1 stays green) that happens to swallow an EXISTING
-# code-gated gate's trigger whole: '!go/internal/parser/**' fully covers
-# accuracy-golden-gate's "go/internal/parser/**" trigger (ci.job
+# code-gated gate's trigger whole: '!go/internal/relationships/**' fully covers
+# accuracy-golden-gate's "go/internal/relationships/**" trigger (ci.job
 # "verify-contracts", code-gated in test.yml). A matcher hard-coded to
-# today's five negation cases cannot see this - "go/internal/parser/**"
+# today's five negation cases cannot see this - "go/internal/relationships/**"
 # matches none of them and falls through to "not swallowed", the exact false
 # "ok" the review flagged. The registry-driven matcher instead parses
 # whatever negations the filter actually carries, so it catches this without
@@ -162,14 +162,14 @@ with open(path) as f:
 	content = f.read()
 needle = "  - '!.agents/**'\n"
 assert content.count(needle) == 1, "expected exactly one !.agents/** negation line"
-mutated = needle + "  - '!go/internal/parser/**'\n"
+mutated = needle + "  - '!go/internal/relationships/**'\n"
 with open(path, "w") as f:
 	f.write(content.replace(needle, mutated, 1))
 PY
 if out="$(run_scratch 2>&1)"; then
 	no "guard 2 should fail when a NEW negation in the shared filter swallows an existing code-gated trigger whole"
 else
-	if rg -F "trigger 'go/internal/parser/**' is swallowed by the code filter's own negations" < <(printf '%s\n' "${out}") >/dev/null; then
+	if rg -F "trigger 'go/internal/relationships/**' is swallowed by the code filter's own negations" < <(printf '%s\n' "${out}") >/dev/null; then
 		ok "guard 2 fails and names the swallowed trigger for a NEW negation not in the old hard-coded case list"
 	else
 		no "guard 2 failed for the wrong reason; got:"

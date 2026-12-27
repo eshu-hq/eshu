@@ -28,4 +28,8 @@
 // When invoked by `go/internal/collector/githost`, the host prepares the local
 // repository workspace first and passes `RepoPath` directly so the satellite
 // snapshots the local tree without needing remote clone credentials.
+//
+// Full and delta Git generations emit one unconditional
+// rationale-materialization follow-up after their content-entity facts so
+// empty-rationale generations still retract stale EXPLAINS edges.
 package gitsatellite

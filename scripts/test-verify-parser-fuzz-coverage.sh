@@ -155,7 +155,14 @@ if ! ESHU_PARSER_FUZZ_REPO_ROOT="$emptytree" ESHU_PARSER_FUZZ_BASELINE="${emptyt
 	fail "empty (zero-byte) baseline failed on a fully-fuzzed tree: $(cat "${emptytree}/out7b.txt")"
 fi
 
-rm -rf "$tree" "$tree3" "$decoys" "$emptytree"
+# 8. Absent go/internal/parser tree (post-#13355 extraction) passes with an empty baseline.
+notree="$(mktemp -d "${TMPDIR:-/tmp}/parser-fuzz-absent.XXXXXX")"
+: >"${notree}/baseline.txt"
+if ! ESHU_PARSER_FUZZ_REPO_ROOT="$notree" ESHU_PARSER_FUZZ_BASELINE="${notree}/baseline.txt" bash "$verifier" >"${notree}/out8.txt" 2>&1; then
+	fail "absent go/internal/parser tree failed with empty baseline: $(cat "${notree}/out8.txt")"
+fi
+
+rm -rf "$tree" "$tree3" "$decoys" "$emptytree" "$notree"
 if [ "$failures" -ne 0 ]; then
 	printf 'test-verify-parser-fuzz-coverage: %d failure(s)\n' "$failures" >&2
 	exit 1

@@ -73,8 +73,7 @@ if "${helper}" --print-map >"${real_map}" 2>/dev/null; then
 		'scripts/lib/live_postgres_readiness_inventory_gen_*.py' \
 		'scripts/lib/live_postgres_readiness_inventory_helpers.py' \
 		'scripts/lib/live_postgres_readiness_env.sh' \
-		'.github/workflows/live-postgres-readiness.yml' \
-		'go/internal/collector/repo/git/epoch/ledger.tsv'; do
+		'.github/workflows/live-postgres-readiness.yml'; do
 		if ! awk -F"${tab}" '$1==p{found=1} END{exit !found}' p="${want_path}" "${real_map}"; then
 			missing=$((missing + 1))
 			printf '  missing map entry: %s\n' "${want_path}" >&2

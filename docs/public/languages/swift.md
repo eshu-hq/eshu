@@ -1,33 +1,33 @@
 # Swift Parser
 
 This page tracks the checked-in Go parser contract in the current repository state.
-Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint and tests listed below.
+Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and tests listed below.
 
 ## Parser Contract
 - Language: `swift`
 - Family: `language`
 - Parser: `DefaultEngine (swift)`
-- Entrypoint: `go/internal/parser/swift_language.go`
+- Entrypoint: `eshu-parser:swift_language.go`
 - Fixture repo: `tests/fixtures/ecosystems/swift_comprehensive/`
-- Unit test suite: `go/internal/parser/swift/engine_swift_semantics_test.go`
+- Unit test suite: `eshu-parser:swift/engine_swift_semantics_test.go`
 - Integration validation: compose-backed fixture verification (see `../reference/local-testing.md`) plus the offline real-repo dogfood check (`scripts/dogfood-swift.sh`, see [Known Limitations](#known-limitations))
 
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |
 |-----------|----|--------|------------------------|-----------------|---------------|---------------|----------------------|-----------|
-| Functions | `functions` | supported | `functions` | `name, line_number` | `node:Function` | `go/internal/parser/swift/engine_swift_semantics_test.go::TestDefaultEngineParsePathSwiftEmitsBasesAndFunctionArgs` | Compose-backed fixture verification | - |
-| Initializers (`init`) | `initializers-init` | supported | `functions` | `name, line_number` | `node:Function` | `go/internal/parser/swift/engine_swift_semantics_test.go::TestDefaultEngineParsePathSwiftEmitsImportAndCallMetadata` | Compose-backed fixture verification | - |
-| Classes | `classes` | supported | `classes` | `name, line_number` | `node:Class` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathSwiftFixtures` | Compose-backed fixture verification | - |
-| Structs | `structs` | supported | `structs` | `name, line_number` | `node:Struct` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathSwiftFixtures` | Compose-backed fixture verification | - |
-| Enums | `enums` | supported | `enums` | `name, line_number` | `node:Enum` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathSwiftFixtures` | Compose-backed fixture verification | - |
-| Protocols | `protocols` | supported | `protocols` | `name, line_number` | `node:Protocol` | `go/internal/parser/swift/engine_swift_semantics_test.go::TestDefaultEngineParsePathSwiftInfersReceiverCallTypesAndEmitsProtocols` | Compose-backed fixture verification | - |
-| Actors | `actors` | supported | `classes` | `name, line_number` | `node:Class` | `go/internal/parser/engine_long_tail_test.go::TestDefaultEngineParsePathSwiftFixtures` | Compose-backed fixture verification | - |
-| Imports | `imports` | supported | `imports` | `name, line_number` | `relationship:IMPORTS` | `go/internal/parser/swift/engine_swift_semantics_test.go::TestDefaultEngineParsePathSwiftEmitsImportAndCallMetadata` | Compose-backed fixture verification | - |
-| Function calls | `function-calls` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `go/internal/parser/swift/engine_swift_semantics_test.go::TestDefaultEngineParsePathSwiftEmitsImportAndCallMetadata` | Compose-backed fixture verification | - |
-| Property declarations | `property-declarations` | supported | `variables` | `name, line_number` | `node:Variable` | `go/internal/parser/swift/engine_swift_semantics_test.go::TestDefaultEngineParsePathSwiftEmitsVariableContextAndTypeMetadata` | Compose-backed fixture verification | - |
-| Declaration spans | `declaration-spans` | supported | `variables` | `name, line_number, end_line` | `node:Variable` | `go/internal/parser/swift/engine_swift_ast_migration_test.go::TestDefaultEngineParsePathSwiftEndLineSpansMultilineProperty` | Compose-backed fixture verification | Multi-line properties (for example computed properties) record their full `end_line` span; functions and types already did. |
-| Vapor literal route entries | `vapor-literal-route-entries` | supported | `framework_semantics.vapor.route_entries` | `method, path, handler` | `relationship:HANDLES_ROUTE` | `go/internal/parser/swift/engine_swift_vapor_routes_test.go::TestDefaultEngineParsePathSwiftVaporRouteEntries`, `go/internal/parser/swift/engine_swift_vapor_routes_test.go::TestDefaultEngineParsePathSwiftVaporRouteEntriesLiteralGroups`, `go/internal/reducer/code/call/materialization/routes_swift_test.go::TestBuildHandlesRouteIntentRowsEmitsSwiftVaporRouteMatches` | Focused reducer projection validation | Exact only in files importing `Vapor`, for literal registrations on receivers typed `Application` or `RoutesBuilder`, including literal route groups whose receiver is already proven and whose closure parameter is a simple identifier. Route handlers must use a simple `use:` handler identifier. |
-| Dead-code roots | `dead-code-derived-roots` | derived | `dead_code_root_kinds` | parser metadata | `code_quality.dead_code` root suppression | `go/internal/parser/swift/swift_dead_code_roots_test.go::TestDefaultEngineParsePathSwiftEmitsDeadCodeRootKinds`, `go/internal/parser/swift/swift_dead_code_roots_test.go::TestDefaultEngineParsePathSwiftRequiresVaporImportForRouteHandlerRoot`, eshu-api (`TestHandleDeadCodeExcludesSwiftRootKindsFromMetadata`) | Fixture-backed dead-code validation | Parser metadata marks `@main` types, top-level `main`, SwiftUI `App` types and `body`, protocol methods and same-file implementations, constructors, overrides, UIKit application delegate callbacks, Vapor route handlers, XCTest methods, and Swift Testing `@Test` functions as non-exact roots. Vapor route-handler roots now require the file to `import Vapor` (mirroring the exact Vapor route-entries gate): a `use:` handler in a file that does not import Vapor no longer roots. |
+| Functions | `functions` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:swift/engine_swift_semantics_test.go::TestDefaultEngineParsePathSwiftEmitsBasesAndFunctionArgs` | Compose-backed fixture verification | - |
+| Initializers (`init`) | `initializers-init` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:swift/engine_swift_semantics_test.go::TestDefaultEngineParsePathSwiftEmitsImportAndCallMetadata` | Compose-backed fixture verification | - |
+| Classes | `classes` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathSwiftFixtures` | Compose-backed fixture verification | - |
+| Structs | `structs` | supported | `structs` | `name, line_number` | `node:Struct` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathSwiftFixtures` | Compose-backed fixture verification | - |
+| Enums | `enums` | supported | `enums` | `name, line_number` | `node:Enum` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathSwiftFixtures` | Compose-backed fixture verification | - |
+| Protocols | `protocols` | supported | `protocols` | `name, line_number` | `node:Protocol` | `eshu-parser:swift/engine_swift_semantics_test.go::TestDefaultEngineParsePathSwiftInfersReceiverCallTypesAndEmitsProtocols` | Compose-backed fixture verification | - |
+| Actors | `actors` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:engine_long_tail_test.go::TestDefaultEngineParsePathSwiftFixtures` | Compose-backed fixture verification | - |
+| Imports | `imports` | supported | `imports` | `name, line_number` | `relationship:IMPORTS` | `eshu-parser:swift/engine_swift_semantics_test.go::TestDefaultEngineParsePathSwiftEmitsImportAndCallMetadata` | Compose-backed fixture verification | - |
+| Function calls | `function-calls` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `eshu-parser:swift/engine_swift_semantics_test.go::TestDefaultEngineParsePathSwiftEmitsImportAndCallMetadata` | Compose-backed fixture verification | - |
+| Property declarations | `property-declarations` | supported | `variables` | `name, line_number` | `node:Variable` | `eshu-parser:swift/engine_swift_semantics_test.go::TestDefaultEngineParsePathSwiftEmitsVariableContextAndTypeMetadata` | Compose-backed fixture verification | - |
+| Declaration spans | `declaration-spans` | supported | `variables` | `name, line_number, end_line` | `node:Variable` | `eshu-parser:swift/engine_swift_ast_migration_test.go::TestDefaultEngineParsePathSwiftEndLineSpansMultilineProperty` | Compose-backed fixture verification | Multi-line properties (for example computed properties) record their full `end_line` span; functions and types already did. |
+| Vapor literal route entries | `vapor-literal-route-entries` | supported | `framework_semantics.vapor.route_entries` | `method, path, handler` | `relationship:HANDLES_ROUTE` | `eshu-parser:swift/engine_swift_vapor_routes_test.go::TestDefaultEngineParsePathSwiftVaporRouteEntries`, `eshu-parser:swift/engine_swift_vapor_routes_test.go::TestDefaultEngineParsePathSwiftVaporRouteEntriesLiteralGroups`, `go/internal/reducer/code/call/materialization/routes_swift_test.go::TestBuildHandlesRouteIntentRowsEmitsSwiftVaporRouteMatches` | Focused reducer projection validation | Exact only in files importing `Vapor`, for literal registrations on receivers typed `Application` or `RoutesBuilder`, including literal route groups whose receiver is already proven and whose closure parameter is a simple identifier. Route handlers must use a simple `use:` handler identifier. |
+| Dead-code roots | `dead-code-derived-roots` | derived | `dead_code_root_kinds` | parser metadata | `code_quality.dead_code` root suppression | `eshu-parser:swift/swift_dead_code_roots_test.go::TestDefaultEngineParsePathSwiftEmitsDeadCodeRootKinds`, `eshu-parser:swift/swift_dead_code_roots_test.go::TestDefaultEngineParsePathSwiftRequiresVaporImportForRouteHandlerRoot`, eshu-api (`TestHandleDeadCodeExcludesSwiftRootKindsFromMetadata`) | Fixture-backed dead-code validation | Parser metadata marks `@main` types, top-level `main`, SwiftUI `App` types and `body`, protocol methods and same-file implementations, constructors, overrides, UIKit application delegate callbacks, Vapor route handlers, XCTest methods, and Swift Testing `@Test` functions as non-exact roots. Vapor route-handler roots now require the file to `import Vapor` (mirroring the exact Vapor route-entries gate): a `use:` handler in a file that does not import Vapor no longer roots. |
 
 ## Known Limitations
 - Property wrappers are not tracked as distinct decorators
@@ -63,13 +63,13 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
 - Swift's Real-Repo Validation grade is `real-repo-validated` (#5399), earned
   by a committed, offline-reproducible dogfood artifact: `scripts/dogfood-swift.sh`
   runs the standing `TestDogfoodSwiftRealRepoSnapshot` regression test
-  (`go/internal/parser/swift/dogfood_real_repo_test.go`) against the committed
+  (`eshu-parser:swift/dogfood_real_repo_test.go`) against the committed
   app-shaped corpus at `tests/fixtures/dogfood/swift_real_repo` (a synthetic
   Vapor-style `Sources/App/{Controllers,Models}` plus `Tests/AppTests` layout;
   no external repository or pinned SHA is cited as provenance here, since this
   page never carried a specific external-repo dogfood claim to preserve) and
   diffs the parser's bucket counts against the checked-in snapshot at
-  `go/internal/parser/swift/testdata/dogfood_real_repo_snapshot.txt`. The
+  `eshu-parser:swift/testdata/dogfood_real_repo_snapshot.txt`. The
   script requires no network access or Docker. End-to-End Indexing stays
   `fixture-backed`: the corpus is not staged in `corpus_fixtures` in
   `scripts/verify-golden-corpus-gate.sh` and has no B-12 attribution, so it

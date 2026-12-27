@@ -215,9 +215,7 @@ linters:
         # The "experimental" tag covers these and they trip on Go 1.26
         # features the audit hasn't signed off on yet.
         - hugeParam
-        # ifElseChain flags every multi-branch if/else as refactor
-        # bait, including the deliberately-readable chains in
-        # go/internal/collector/repo/git/snapshot_native.go and friends.
+        # ifElseChain flags every multi-branch if/else as refactor bait.
         - ifElseChain
         # rangeValCopy flags every range over a value type, including
         # the deliberate value-iteration in the parser pipeline.
@@ -316,12 +314,7 @@ linters:
         - sloppyLen
 
     wrapcheck:
-      # We do not require %w wrapping inside the go/internal/parser
-      # tree: the parser adapters are thin shims around tree-sitter
-      # and the audit's overflow review does not need every internal
-      # error wrapped. Everything else still must wrap.
       ignore-package-globs:
-        - "github.com/eshu-hq/eshu/go/internal/parser/*"
         # cmd/* entry points are at the top of the call stack; they
         # either return an error directly to the operator or call
         # os.Exit after logging. Wrapping there adds no context.
@@ -406,39 +399,6 @@ linters:
       - path: 'cmd/reducer/main\.go'
         linters:
           - funlen
-      - path: 'internal/collector/repo/git/fact_builder\.go'
-        linters:
-          - funlen
-      - path: 'internal/collector/repo/git/snapshot_native\.go'
-        linters:
-          - funlen
-      - path: 'internal/collector/repo/git/source_stream\.go'
-        linters:
-          - funlen
-      - path: 'internal/parser/go_package_interface_prescan\.go'
-        linters:
-          - funlen
-      - path: 'internal/parser/golang/deadcode/semantic/roots\.go'
-        linters:
-          - funlen
-      - path: 'internal/parser/golang/language\.go'
-        linters:
-          - funlen
-      - path: 'internal/parser/javascript/language\.go'
-        linters:
-          - funlen
-      - path: 'internal/parser/json/dbt_manifest\.go'
-        linters:
-          - funlen
-      - path: 'internal/parser/json/dependency_coverage\.go'
-        linters:
-          - funlen
-      - path: 'internal/parser/python/language\.go'
-        linters:
-          - funlen
-      - path: 'internal/parser/registry_definitions\.go'
-        linters:
-          - funlen
       # scopedHTTPRouteSupportsTenantFilter moved out of the query root
       # into the auth leaf for D13 row-2 leaf 2b (#9669). Same
       # pre-existing function, same
@@ -509,9 +469,6 @@ linters:
       - path: 'internal/component/readback\.go'
         linters:
           - exhaustive
-      - path: 'internal/collector/repo/git/docs/archive_helpers\.go'
-        linters:
-          - exhaustive
       # Iacreachability analyzer handles a subset of reachability
       # values; the missing case routes to a default branch.
       - path: 'internal/iacreachability/analyzer\.go'
@@ -557,16 +514,6 @@ linters:
       - path: 'internal/cli/localsupervisor/'
         linters:
           - wrapcheck
-      # AWS SDK adapter packages sit at the boundary between the
-      # Eshu runtime and the AWS SDK. They translate typed AWS
-      # errors into scanner-owned errors; the audit confirms the
-      # AWS error already carries the operation and error code,
-      # so %w wrapping at the adapter boundary adds no context.
-      # Git selection filesystem layer is at the boundary with the
-      # local filesystem and git CLI.
-      - path: 'internal/collector/repo/git/selection_.*\.go'
-        linters:
-          - wrapcheck
       # Telemetry instrument registry has 4400 lines of frozen
       # eshu_dp_* definitions; errors returned from the OTEL SDK
       # are already context-rich.
@@ -600,11 +547,6 @@ linters:
       - path: 'internal/runtime/'
         linters:
           - wrapcheck
-      # The remaining collector families are at the boundary with
-      # upstream document/runtime providers.
-      - path: 'internal/collector/repo/git/docs/'
-        linters:
-          - wrapcheck
       # Remaining storage/postgres stores are at the boundary with
       # the database driver; wrap context is added at the handler
       # level by the caller.
@@ -626,19 +568,12 @@ linters:
       - path: 'internal/capabilitycatalog/'
         linters:
           - wrapcheck
-      # Collector discovery, EC2 posture/volume, networkfirewall
-      # relationships, and SDK HTTP are at the boundary with the
-      # filesystem and AWS SDK.
-      - path: 'internal/collector/repo/discovery/'
-        linters:
-          - wrapcheck
+      # Collector SDK HTTP, preflight OOXML, and servicecatalog are at the
+      # boundary with upstream formats and HTTP transports.
       - path: 'internal/collector/sdk/'
         linters:
           - wrapcheck
       - path: 'internal/collector/preflight/ooxml/'
-        linters:
-          - wrapcheck
-      - path: 'internal/collector/repo/git/priority_selector\.go'
         linters:
           - wrapcheck
       - path: 'internal/collector/servicecatalog/'
@@ -667,19 +602,6 @@ linters:
         linters:
           - wrapcheck
       - path: 'internal/telemetry/logging\.go'
-        linters:
-          - wrapcheck
-      - path: 'internal/workflowimage/'
-        linters:
-          - wrapcheck
-      # The remaining 5-6 wrapcheck violations in the hot-path
-      # collector files (snapshot_*, source.go) are at the
-      # filesystem boundary; wrap context is added at the projection
-      # handler.
-      - path: 'internal/collector/repo/git/snapshot_'
-        linters:
-          - wrapcheck
-      - path: 'internal/collector/repo/git/source\.go'
         linters:
           - wrapcheck
       # Reducer domain handlers and writer surfaces are at the
@@ -717,16 +639,8 @@ linters:
       - path: 'internal/collector/document/media/'
         linters:
           - wrapcheck
-      # Parser boundaries: kotlin/repository_returns, etc.
-      - path: 'internal/parser/'
-        linters:
-          - wrapcheck
-      # Remaining collector boundaries: extensionhost, git source processing,
-      # and fair claim dispatcher.
+      # Remaining collector boundaries: extensionhost and fair claim dispatcher.
       - path: 'internal/collector/extensionhost/'
-        linters:
-          - wrapcheck
-      - path: 'internal/collector/repo/git/source_processing\.go'
         linters:
           - wrapcheck
       - path: 'internal/collector/fair_claim_dispatcher\.go'
@@ -750,17 +664,16 @@ linters:
       - path: 'internal/graphbackpressure/'
         linters:
           - wrapcheck
-      # #12037 Part 2: deferInLoop is re-enabled repo-wide; these 6 legacy
-      # files sit behind unrelated parser/live-enrollment lockstep gates and
-      # stay shrink-only pinned in internal/invariants/golangci_hygiene_test.go.
-      - path: '(?:^|/)(?:internal/parser/javascript/syntax/imports\.go|internal/parser/python/aiohttp_tornado_routes_gathered\.go|internal/storage/postgres/reducer_contention_gate_template_clone_isolated_test\.go|internal/storage/postgres/reducer_contention_gate_template_clone_test\.go|internal/testutil/postgresproof/database_live_test\.go)$'
+      # #12037 Part 2: deferInLoop is re-enabled repo-wide; these 3 legacy
+      # files stay shrink-only pinned in internal/invariants/golangci_hygiene_test.go.
+      - path: '(?:^|/)(?:internal/storage/postgres/reducer_contention_gate_template_clone_isolated_test\.go|internal/storage/postgres/reducer_contention_gate_template_clone_test\.go|internal/testutil/postgresproof/database_live_test\.go)$'
         text: '^deferInLoop:'
         linters:
           - gocritic
-      # #12037 Part 2: weakCond is re-enabled repo-wide; these 27 legacy regex
+      # #12037 Part 2: weakCond is re-enabled repo-wide; these 17 legacy regex
       # nil-vs-len checks stay shrink-only pinned in
       # internal/invariants/golangci_hygiene_test.go.
-      - path: '(?:^|/)(?:internal/cigates/dockercache_wiring_test\.go|internal/cigates/glob\.go|internal/cigates/lockstep_discovery_scan_test\.go|internal/collector/extensionhost/nvd_baseline_commit_position_test\.go|internal/collector/git/content/marker_redactor\.go|internal/collector/git/content/marker_value\.go|internal/graph/anchor/proof\.go|internal/graph/schema_id_constraint\.go|internal/graph/schema_id_constraint_test\.go|internal/graph/schema_uid_constraint_test\.go|internal/parser/dbtsql/expressions\.go|internal/parser/elixir/runtime_evidence\.go|internal/storage/cypher/search_key_census_test\.go|internal/storage/cypher/unwind_bare_match_set_gate_test\.go|internal/storage/postgres/config/artifacts/fence_guard_test\.go|internal/storage/postgres/config/artifacts/versions_guard_test\.go|internal/storage/postgres/content_writer_sql_guard_test\.go|internal/storage/postgres/ddl_migration_parity_objects_test\.go|internal/storage/postgres/supply_chain_impact_fact_write_stop_trigger_test\.go|internal/storage/postgres/supply_chain_impact_supports_page_plan_live_test\.go|internal/storage/postgres/unchanged_guard_lockstep_test\.go)$'
+      - path: '(?:^|/)(?:internal/cigates/dockercache_wiring_test\.go|internal/cigates/glob\.go|internal/cigates/lockstep_discovery_scan_test\.go|internal/collector/extensionhost/nvd_baseline_commit_position_test\.go|internal/graph/anchor/proof\.go|internal/graph/schema_id_constraint\.go|internal/graph/schema_id_constraint_test\.go|internal/graph/schema_uid_constraint_test\.go|internal/storage/cypher/search_key_census_test\.go|internal/storage/cypher/unwind_bare_match_set_gate_test\.go|internal/storage/postgres/config/artifacts/fence_guard_test\.go|internal/storage/postgres/config/artifacts/versions_guard_test\.go|internal/storage/postgres/content_writer_sql_guard_test\.go|internal/storage/postgres/ddl_migration_parity_objects_test\.go|internal/storage/postgres/supply_chain_impact_fact_write_stop_trigger_test\.go|internal/storage/postgres/supply_chain_impact_supports_page_plan_live_test\.go|internal/storage/postgres/unchanged_guard_lockstep_test\.go)$'
         text: '^weakCond:'
         linters:
           - gocritic

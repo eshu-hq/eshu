@@ -48,9 +48,11 @@ const (
 	// wrapcheck exclusion was deleted alongside the in-tree cicdrun package, and
 	// 150 -> 139 in #13255 when the 11 internal/collector/awscloud/ exclusions
 	// were deleted alongside the stranded awscloud scanner tree.
-	// Lowered to 89 after excising dead Go packages (serviceintel, answerquality,
-	// vulnerabilityparityproof, exports) and matching the current live rule count.
-	maxGolangciExclusionRules = 89
+	// Lowered to 89 in #13398 after excising dead Go packages (serviceintel,
+	// answerquality, vulnerabilityparityproof, exports), then to 68 in #13355
+	// when the 21 retired internal/parser, internal/collector/repo, and
+	// internal/workflowimage exclusions were deleted.
+	maxGolangciExclusionRules = 68
 
 	// maxNolintDirectives is the shrink-only ratchet ceiling for real //nolint
 	// directives across go/ (excluding testdata/ and string/doc literals,
@@ -64,11 +66,11 @@ const (
 
 	// maxDeferInLoopExemptFiles is the shrink-only ratchet ceiling for files
 	// exempted from gocritic deferInLoop via text: '^deferInLoop:'.
-	maxDeferInLoopExemptFiles = 5
+	maxDeferInLoopExemptFiles = 3
 
 	// maxWeakCondExemptFiles is the shrink-only ratchet ceiling for files
 	// exempted from gocritic weakCond via text: '^weakCond:'.
-	maxWeakCondExemptFiles = 21
+	maxWeakCondExemptFiles = 17
 )
 
 // requiredGocriticEnabledChecks must never be added back to
@@ -90,8 +92,6 @@ var allowedGocriticWholeFileExclusions = []string{
 // gocritic deferInLoop via text: '^deferInLoop:'. Remove entries whenever fixed
 // and never add new ones.
 var allowedDeferInLoopFiles = []string{
-	"go/internal/parser/javascript/syntax/imports.go",
-	"go/internal/parser/python/aiohttp_tornado_routes_gathered.go",
 	"go/internal/storage/postgres/reducer_contention_gate_template_clone_isolated_test.go",
 	"go/internal/storage/postgres/reducer_contention_gate_template_clone_test.go",
 	"go/internal/testutil/postgresproof/database_live_test.go",
@@ -105,14 +105,10 @@ var allowedWeakCondFiles = []string{
 	"go/internal/cigates/glob.go",
 	"go/internal/cigates/lockstep_discovery_scan_test.go",
 	"go/internal/collector/extensionhost/nvd_baseline_commit_position_test.go",
-	"go/internal/collector/git/content/marker_redactor.go",
-	"go/internal/collector/git/content/marker_value.go",
 	"go/internal/graph/anchor/proof.go",
 	"go/internal/graph/schema_id_constraint.go",
 	"go/internal/graph/schema_id_constraint_test.go",
 	"go/internal/graph/schema_uid_constraint_test.go",
-	"go/internal/parser/dbtsql/expressions.go",
-	"go/internal/parser/elixir/runtime_evidence.go",
 	"go/internal/storage/cypher/search_key_census_test.go",
 	"go/internal/storage/cypher/unwind_bare_match_set_gate_test.go",
 	"go/internal/storage/postgres/config/artifacts/fence_guard_test.go",

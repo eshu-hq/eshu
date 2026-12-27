@@ -50,7 +50,8 @@ live in the repository today.
 | `go/internal/coordinator/vulnerability/` | vulnerability-intelligence target derivation, OSV query batching and chunk sizing, and deterministic workflow planning |
 | `go/internal/facts/` | durable fact models and queue contracts |
 | `go/internal/graph/` | canonical graph schema and write helpers |
-| `go/internal/parser/` | native parser registry, language adapters, and SCIP support |
+| `go/internal/collector/githost/` | pure-Go Git repository host orchestration, workspace sync, and delta selection |
+| `go/internal/collector/gitsatellite/` | pure-Go client and `collector-sdk/v1alpha4` contract adapter for the external `eshu-collector-git` satellite |
 | `go/internal/projector/` | source-local projection stages and failure classification |
 | `go/internal/projector/cloud/aws/ec2/` | EC2 instance-posture reducer-intent family builders |
 | `go/internal/projector/cloud/aws/rds/` | RDS posture-materialization reducer-intent family builder |
@@ -135,10 +136,10 @@ runtime tree outside these binaries.
 
 The write path is intentionally split:
 
-- `go/internal/collector/` owns Git source acquisition, repository selection,
-  discovery, snapshotting, and fact emission
-- `go/internal/parser/` owns parser registration, per-file parse execution,
-  fixture-matrix language semantics, and SCIP support
+- `go/internal/collector/` (including `githost/` and `gitsatellite/`) owns
+  Git host orchestration, workspace preparation, and `collector-sdk/v1alpha4`
+  satellite streaming; tree-sitter parsing and repository snapshotting live
+  out-of-tree in `eshu-parser` and `eshu-collector-git`
 - `go/internal/projector/` owns source-local projection stages for entities,
   files, relationships, and workloads
 - `go/internal/reducer/` owns cross-domain materialization, shared projection

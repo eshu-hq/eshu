@@ -1,5 +1,0 @@
-go 1.21
-
-use ./manifests/gomod
-
-replace github.com/acme/shared => ./manifests/shared

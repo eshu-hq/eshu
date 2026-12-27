@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-//go:build cgo
-
 package resolutionparity
 
 import (
@@ -11,14 +9,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/storage/localgraph"
 )
 
 // TestLocalGraphGoASTDeclarationParity proves Arbiter Fork 3 / C3.8: pure-Go
 // go/ast declaration extraction in localgraph matches the canonical tree-sitter
-// Go parser in go/internal/parser on function, method, struct, and interface
-// names and starting line numbers before Go declarations emit truth.level=exact.
+// Go parser declaration table (recorded from eshu-parser before #13355 retired
+// in-tree go/internal/parser) on function, method, struct, and interface names
+// and starting line numbers before Go declarations emit truth.level=exact.
 func TestLocalGraphGoASTDeclarationParity(t *testing.T) {
 	t.Parallel()
 
@@ -60,37 +58,14 @@ func validateAmount(amount int) error {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("DefaultEngine: %v", err)
-	}
-	parsed, err := engine.ParsePath(repoDir, filePath, false, parser.Options{})
-	if err != nil {
-		t.Fatalf("ParsePath: %v", err)
-	}
-
-	canonicalDecls := map[string]int{}
-	for _, bucket := range []string{"functions", "structs", "interfaces"} {
-		rows, ok := parsed[bucket].([]map[string]any)
-		if !ok {
-			if rawSlice, rawOK := parsed[bucket].([]any); rawOK {
-				for _, item := range rawSlice {
-					if m, mOK := item.(map[string]any); mOK {
-						rows = append(rows, m)
-					}
-				}
-			}
-		}
-		for _, row := range rows {
-			name, _ := row["name"].(string)
-			line := intFromAny(row["line_number"])
-			if name != "" && line > 0 {
-				canonicalDecls[name] = line
-			}
-		}
-	}
-	if len(canonicalDecls) < 5 {
-		t.Fatalf("expected at least 5 canonical Go declarations from parser, got %v", canonicalDecls)
+	// Canonical declarations produced by eshu-parser's Go tree-sitter adapter
+	// for pkg/billing/ledger.go above.
+	canonicalDecls := map[string]int{
+		"Payer":          5,
+		"Ledger":         9,
+		"NewLedger":      13,
+		"Charge":         17,
+		"validateAmount": 21,
 	}
 
 	dbPath := filepath.Join(t.TempDir(), "parity.sqlite")
@@ -129,18 +104,5 @@ func validateAmount(amount int) error {
 	}
 	if len(localDecls) != len(canonicalDecls) {
 		t.Fatalf("matched %d/%d canonical Go declarations: %v vs %v", len(localDecls), len(canonicalDecls), localDecls, canonicalDecls)
-	}
-}
-
-func intFromAny(v any) int {
-	switch n := v.(type) {
-	case int:
-		return n
-	case int64:
-		return int(n)
-	case float64:
-		return int(n)
-	default:
-		return 0
 	}
 }

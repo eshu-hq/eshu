@@ -1,38 +1,38 @@
 # C# Parser
 
 This page tracks the checked-in Go parser contract in the current repository state.
-Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint and tests listed below.
+Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and tests listed below.
 
 ## Parser Contract
 - Language: `csharp`
 - Family: `language`
 - Parser: `DefaultEngine (c_sharp)`
-- Entrypoint: `go/internal/parser/csharp_language.go`
+- Entrypoint: `eshu-parser:csharp_language.go`
 - Fixture repo: `tests/fixtures/ecosystems/csharp_comprehensive/`
-- Unit test suite: `go/internal/parser/engine_managed_oo_test.go`
+- Unit test suite: `eshu-parser:engine_managed_oo_test.go`
 - Integration validation: compose-backed fixture verification (see `../reference/local-testing.md`)
 
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |
 |-----------|----|--------|------------------------|-----------------|---------------|---------------|----------------------|-----------|
-| Methods | `methods` | supported | `functions` | `name, line_number` | `node:Function` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
-| Constructors | `constructors` | supported | `functions` | `name, line_number` | `node:Function` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
-| Local functions | `local-functions` | supported | `functions` | `name, line_number` | `node:Function` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathCSharpLocalTypes` | Compose-backed fixture verification | - |
-| Classes | `classes` | supported | `classes` | `name, line_number` | `node:Class` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
-| Interfaces | `interfaces` | supported | `interfaces` | `name, line_number` | `node:Interface` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
-| Structs | `structs` | supported | `structs` | `name, line_number` | `node:Struct` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathCSharpLocalTypes` | Compose-backed fixture verification | - |
-| Records | `records` | supported | `records` | `name, line_number` | `node:Record` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
-| Enums | `enums` | supported | `enums` | `name, line_number` | `node:Enum` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathCSharpLocalTypes` | Compose-backed fixture verification | - |
-| Properties | `properties` | supported | `properties` | `name, line_number` | `node:Property` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
-| Using directives | `using-directives` | supported | `imports` | `name, line_number` | `relationship:IMPORTS` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
-| Method invocations | `method-invocations` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
-| Object creation | `object-creation` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
-| Inheritance (`base_list`) | `inheritance-base-list` | supported | `classes` | `name, line_number, bases` | `relationship:INHERITS` | `go/internal/parser/engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
-| Dead-code roots | `dead-code-roots` | derived | `functions.metadata.dead_code_root_kinds` | `name, line_number, dead_code_root_kinds` | `code_quality.dead_code` root suppression | `go/internal/parser/csharp/csharp_dead_code_roots_test.go::TestDefaultEngineParsePathCSharpEmitsDeadCodeRootKinds`, eshu-api (`TestHandleDeadCodeExcludesCSharpRootKindsFromMetadata`) | Compose-backed C# dogfood required by issue #97 | Main methods, constructors, overrides, same-file interface methods and implementations, ASP.NET controller actions, hosted-service callbacks, test methods, and serialization callbacks are modeled as derived roots. |
-| ASP.NET attribute route truth | `aspnet-attribute-route-truth` | supported | `framework_semantics.aspnet.route_entries` | `method, path, handler` for literal controller/action attributes; handlers are class-qualified when the declaring controller is known | `HANDLES_ROUTE` when reducer can resolve the exact handler | `go/internal/parser/csharp/csharp_route_semantics_test.go::TestDefaultEngineParsePathCSharpASPNetAttributeRouteEntries`, `go/internal/reducer/code/call/materialization/routes_csharp_test.go::TestBuildHandlesRouteIntentRowsEmitsCSharpASPNetExactEntries` | Shared reducer route projection proof | Literal ASP.NET Core MVC/Web API attributes emit exact entries only when the route path and method handler are source-proven. Token substitution, nonliteral routes, `[NonAction]`, generated routes, and convention routing do not fabricate handler edges. |
-| ASP.NET minimal API route truth | `aspnet-minimal-api-route-truth` | supported | `framework_semantics.aspnet_minimal_api.route_entries` | `method, path, handler` for literal `Map*` calls with named handlers | `HANDLES_ROUTE` when reducer can resolve the exact handler | `go/internal/parser/csharp/csharp_route_semantics_test.go::TestDefaultEngineParsePathCSharpASPNetMinimalAPIRouteEntries`, `go/internal/reducer/code/call/materialization/routes_csharp_test.go::TestBuildHandlesRouteIntentRowsEmitsCSharpASPNetExactEntries` | Shared reducer route projection proof | Literal `MapGet`, `MapPost`, `MapPut`, `MapPatch`, `MapDelete`, and literal `MapMethods` registrations emit exact entries only when the handler is a bare identifier. Lambdas, method values, dynamic paths, endpoint filters, and generated/runtime route registrations remain unclaimed. |
-| ASP.NET convention route truth | `aspnet-convention-route-truth` | partial | - | - | - | `go/internal/parser/csharp/csharp_route_semantics_test.go` | Explicit unsupported-route wording on this page | Controller/action conventions, `[controller]`/`[action]` token expansion, runtime discovery, and generated manifests are not exact route-to-handler truth today. |
-| ASP.NET endpoint-routing truth | `aspnet-endpoint-routing-route-truth` | partial | - | - | - | `go/internal/parser/csharp/csharp_route_semantics_test.go` | Explicit unsupported-route wording on this page | `MapControllerRoute`, `MapGroup`, endpoint filters, runtime discovery, and generated manifests are not exact route-to-handler truth today. |
+| Methods | `methods` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
+| Constructors | `constructors` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
+| Local functions | `local-functions` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharpLocalTypes` | Compose-backed fixture verification | - |
+| Classes | `classes` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
+| Interfaces | `interfaces` | supported | `interfaces` | `name, line_number` | `node:Interface` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
+| Structs | `structs` | supported | `structs` | `name, line_number` | `node:Struct` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharpLocalTypes` | Compose-backed fixture verification | - |
+| Records | `records` | supported | `records` | `name, line_number` | `node:Record` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
+| Enums | `enums` | supported | `enums` | `name, line_number` | `node:Enum` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharpLocalTypes` | Compose-backed fixture verification | - |
+| Properties | `properties` | supported | `properties` | `name, line_number` | `node:Property` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
+| Using directives | `using-directives` | supported | `imports` | `name, line_number` | `relationship:IMPORTS` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
+| Method invocations | `method-invocations` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
+| Object creation | `object-creation` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
+| Inheritance (`base_list`) | `inheritance-base-list` | supported | `classes` | `name, line_number, bases` | `relationship:INHERITS` | `eshu-parser:engine_managed_oo_test.go::TestDefaultEngineParsePathCSharp` | Compose-backed fixture verification | - |
+| Dead-code roots | `dead-code-roots` | derived | `functions.metadata.dead_code_root_kinds` | `name, line_number, dead_code_root_kinds` | `code_quality.dead_code` root suppression | `eshu-parser:csharp/csharp_dead_code_roots_test.go::TestDefaultEngineParsePathCSharpEmitsDeadCodeRootKinds`, eshu-api (`TestHandleDeadCodeExcludesCSharpRootKindsFromMetadata`) | Compose-backed C# dogfood required by issue #97 | Main methods, constructors, overrides, same-file interface methods and implementations, ASP.NET controller actions, hosted-service callbacks, test methods, and serialization callbacks are modeled as derived roots. |
+| ASP.NET attribute route truth | `aspnet-attribute-route-truth` | supported | `framework_semantics.aspnet.route_entries` | `method, path, handler` for literal controller/action attributes; handlers are class-qualified when the declaring controller is known | `HANDLES_ROUTE` when reducer can resolve the exact handler | `eshu-parser:csharp/csharp_route_semantics_test.go::TestDefaultEngineParsePathCSharpASPNetAttributeRouteEntries`, `go/internal/reducer/code/call/materialization/routes_csharp_test.go::TestBuildHandlesRouteIntentRowsEmitsCSharpASPNetExactEntries` | Shared reducer route projection proof | Literal ASP.NET Core MVC/Web API attributes emit exact entries only when the route path and method handler are source-proven. Token substitution, nonliteral routes, `[NonAction]`, generated routes, and convention routing do not fabricate handler edges. |
+| ASP.NET minimal API route truth | `aspnet-minimal-api-route-truth` | supported | `framework_semantics.aspnet_minimal_api.route_entries` | `method, path, handler` for literal `Map*` calls with named handlers | `HANDLES_ROUTE` when reducer can resolve the exact handler | `eshu-parser:csharp/csharp_route_semantics_test.go::TestDefaultEngineParsePathCSharpASPNetMinimalAPIRouteEntries`, `go/internal/reducer/code/call/materialization/routes_csharp_test.go::TestBuildHandlesRouteIntentRowsEmitsCSharpASPNetExactEntries` | Shared reducer route projection proof | Literal `MapGet`, `MapPost`, `MapPut`, `MapPatch`, `MapDelete`, and literal `MapMethods` registrations emit exact entries only when the handler is a bare identifier. Lambdas, method values, dynamic paths, endpoint filters, and generated/runtime route registrations remain unclaimed. |
+| ASP.NET convention route truth | `aspnet-convention-route-truth` | partial | - | - | - | `eshu-parser:csharp/csharp_route_semantics_test.go` | Explicit unsupported-route wording on this page | Controller/action conventions, `[controller]`/`[action]` token expansion, runtime discovery, and generated manifests are not exact route-to-handler truth today. |
+| ASP.NET endpoint-routing truth | `aspnet-endpoint-routing-route-truth` | partial | - | - | - | `eshu-parser:csharp/csharp_route_semantics_test.go` | Explicit unsupported-route wording on this page | `MapControllerRoute`, `MapGroup`, endpoint filters, runtime discovery, and generated manifests are not exact route-to-handler truth today. |
 
 ## Framework And Library Support
 
@@ -78,7 +78,7 @@ Supported today:
   absent when the asset metadata that decides it is conditioned or unresolved.
   Size, depth, row, and field bounds apply.
   `$(Property)` resolves from the same file only. The grammar is in
-  `go/internal/parser/nuget/README.md`.
+  `eshu-parser:nuget/README.md`.
 - .NET runtime version evidence (`global.json` SDK versions and
   `TargetFramework`/`TargetFrameworks` values) is collected into
   parser-private `DotNetRuntimeEvidence`. Every `Add` call is measured in
@@ -86,11 +86,11 @@ Supported today:
   shared `RuntimeVersionTokenCap` (1024); once the measured count exceeds the
   cap the retained values are cleared and the state becomes `over_tokens`,
   mirroring `RuntimeEvidence.Add`. Unit coverage:
-  `go/internal/parser/shared/dotnet_runtime_test.go`.
+  `eshu-parser:shared/dotnet_runtime_test.go`.
 - `.csproj` PackageReference entries are parsed into repository dependency
   evidence by the separate `nuget_project` parser path. That parser lives in
-  `go/internal/parser/nuget`; a thin dispatch wrapper stays in
-  `go/internal/parser` because the Engine method set must remain there. Requested
+  `eshu-parser:nuget`; a thin dispatch wrapper stays in
+  `eshu-parser` because the Engine method set must remain there. Requested
   versions, resolved MSBuild property versions, unresolved-property partial
   evidence (a `%XX`-escaped version is unresolved, and an escaped
   `Include`/`Update` spec emits no row, as in the props scanner, #8994), and PrivateAssets dev/test signals are preserved for the

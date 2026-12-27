@@ -109,7 +109,7 @@ Update the affected page in the same PR when you change any of these:
 - `dependencyCatalog` in `reducer/crossscope/dependencies.go`;
 - `crossScopeCorrelationReopenDomains` or another re-open path;
 - the follow-up markers a git snapshot emits
-  (`collector/repo/git/followup_facts.go`);
+  (`eshu-collector-git` (`collector/gitsatellite/contract.go`));
 - a correlation's inputs from another scope.
 
 Change the commit in "Basis and limits" only when you have re-read every page
