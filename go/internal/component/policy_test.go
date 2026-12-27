@@ -375,6 +375,44 @@ type recordingProvenanceVerifier struct {
 	err         error
 }
 
+// TestVerifyCompatibleCoreSatelliteCursorFloors proves through the real
+// component.Policy.Verify gate that Release E manifests (>=0.1.1 <0.2.0) fail
+// closed against pre-#13386 core v0.1.0 with ErrorCodeIncompatibleCore while
+// admitting v0.1.1 and dev cores, and that Release T tolerance manifests
+// (>=0.0.5 <0.2.0) continue admitting v0.1.0 (arbiter P1-1 ruling).
+func TestVerifyCompatibleCoreSatelliteCursorFloors(t *testing.T) {
+	t.Parallel()
+
+	const (
+		releaseTFloor = ">=0.0.5 <0.2.0"
+		releaseEFloor = ">=0.1.1 <0.2.0"
+	)
+
+	verify := func(coreRange, coreVersion string) VerificationResult {
+		manifest := validManifest()
+		manifest.Spec.CompatibleCore = coreRange
+		policy := Policy{
+			Mode:              TrustModeAllowlist,
+			AllowedIDs:        []string{manifest.Metadata.ID},
+			AllowedPublishers: []string{manifest.Metadata.Publisher},
+			CoreVersion:       coreVersion,
+		}
+		return policy.Verify(manifest)
+	}
+
+	if res := verify(releaseEFloor, "v0.1.0"); res.Allowed || res.Code != ErrorCodeIncompatibleCore {
+		t.Fatalf("Release E against v0.1.0 = {Allowed:%v Code:%q}, want false / %q", res.Allowed, res.Code, ErrorCodeIncompatibleCore)
+	}
+	for _, allowedCore := range []string{"v0.1.1", "dev"} {
+		if res := verify(releaseEFloor, allowedCore); !res.Allowed {
+			t.Fatalf("Release E against %q = {Allowed:false Code:%q Reason:%q}, want allowed", allowedCore, res.Code, res.Reason)
+		}
+	}
+	if res := verify(releaseTFloor, "v0.1.0"); !res.Allowed {
+		t.Fatalf("Release T against v0.1.0 = {Allowed:false Code:%q Reason:%q}, want allowed", res.Code, res.Reason)
+	}
+}
+
 func (v *recordingProvenanceVerifier) VerifyProvenance(
 	_ context.Context,
 	_ Manifest,

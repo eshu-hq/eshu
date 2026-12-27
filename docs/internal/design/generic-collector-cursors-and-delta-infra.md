@@ -43,15 +43,15 @@ Non-Goals:
 
 Candidate B wins because ETags, registry digests, and Kubernetes resource versions are opaque strings, not monotonic integers.
 
-### Wire Boundary (`collector-sdk/v1alpha3` Compatibility)
+### Wire Boundary (`collector-sdk/v1alpha1` & `v1alpha3` Compatibility)
 
 | Criterion | Candidate A: Bump SDK major/minor protocol in `eshu-sdk` first | Candidate B: Additive `Request.Config["host_scope_cursor"]` + host-decoded `"cursor"` JSON field (Chosen) |
 | --- | --- | --- |
-| Backward compatibility with existing `v1alpha3` satellites | Blocked on external SDK release & all satellite rebuilds | Zero break: omitted on cursor miss; existing satellites ignore unknown config keys and emit no `"cursor"` field |
+| Backward compatibility with existing `v1alpha1`/`v1alpha3` satellites | Blocked on external SDK release & all satellite rebuilds | Zero break: omitted on cursor miss; `PagedRunner` (`ProcessRunner`/`OCIRunner`) decodes `"cursor"` on both single-shot `v1alpha1` and final-page `v1alpha3` results |
 | Precedent in `extensionhost` | None | Exact mirror of `HostDerivedTargetKey`, `HostMintedGitHubTokenKey`, and `pagedWireResult.Page` (`pagination.go`) |
 | Strict validation (`DisallowUnknownFields`) | Requires SDK struct edit | Host wire wrapper decodes `"cursor"` strictly and rejects unknown fields |
 
-Candidate B wins because it matches `extensionhost`'s proven additive rollout pattern while keeping `go/go.mod`'s `eshu-sdk/collector v0.3.0` pin untouched.
+Candidate B wins because it matches `extensionhost`'s proven additive rollout pattern without requiring a breaking `eshu-sdk` wire protocol bump (core `go/go.mod` pins `eshu-sdk/collector v0.4.1`, while external satellites remain on published `v0.3.0`). Note: `checkPageEnvelope` enforces `collector-sdk/v1alpha3` only when a `page` envelope is present; single-shot `v1alpha1` satellites may emit `"cursor"` without bumping `sdkProtocol` (pinned by `TestScopeCursorV1Alpha1WireAndLifecycle`).
 
 ## Detailed Design
 
@@ -244,7 +244,7 @@ Adoption steps per external satellite repository:
 1. Read optional `request.Config["host_scope_cursor"]` if present (`etag`, `cursor_value`, `serial`, `watermark_at`, `metadata`, `cas_version`).
 2. Issue conditional upstream fetch (`If-None-Match`, `If-Modified-Since`, `serial` comparison, `updated >= watermark`, or watch from `resourceVersion`).
 3. If upstream confirms no changes: emit `state: "unchanged"`, `facts: []`, `statuses: [{"class":"progress","fact_count":0}]`, and optional `"cursor"` (if token rotated, e.g., refreshed weak ETag or watch bookmark).
-4. If upstream has changes: emit `state: "complete"` (or `"partial"`), emit facts, and attach `"cursor"` on the final page with the new bounded cursor fields (or `"hold": true` if the upstream response was incomplete/anomalous and the cursor must not advance).
+4. If upstream has changes: emit `state: "complete"` (or `"partial"`), emit facts, and attach `"cursor"` on the final page with the new bounded cursor fields. For full-snapshot replacement satellites (where `partial` or degraded `complete` commits a replacement generation), emit an unconfirmed sentinel advance (`{"cursor_value": "<collector>-unconfirmed", "hold": false}` clearing `etag`, `serial`, `watermark_at`, and `metadata`) rather than `"hold": true`, so a subsequent recovered clean claim cannot falsely short-circuit to `unchanged` against a degraded generation. Reserve `"hold": true` strictly for non-superseding outcomes where no generation replaces the clean active snapshot.
 5. Run satellite conformance tests verifying first-claim advance, unchanged zero-fact short-circuit, and failure cursor hold.
 
 ## Arbiter-Eshu Binding Rulings (Recorded)
