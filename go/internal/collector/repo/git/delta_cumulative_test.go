@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/scope"
+	"github.com/eshu-hq/eshu/go/internal/webhook"
 )
 
 // cumulativeFixture is a real repository with three commits, F, c1, and C,
@@ -386,5 +387,172 @@ func TestSyncGitRepositoriesDiffsChainedDeltaFromResolver(t *testing.T) {
 	}
 	if len(resolver.scopeIDs) != 1 {
 		t.Fatalf("baseline reads = %d, want 1 (sweep off: one DeltaSyncBaseline statement)", len(resolver.scopeIDs))
+	}
+}
+
+// TestSyncGitRepositoriesMultiPRChainedDeltaLifecycle drives a 6-PR webhook
+// sequence (add -> modify -> rename -> rename -> delete-only -> re-add+modify)
+// through WebhookTriggerRepositorySelector and verifies per-hop targets,
+// tombstones, baseline/union-base commits, and delta_incremental propagation.
+func TestSyncGitRepositoriesMultiPRChainedDeltaLifecycle(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_AUTHOR_NAME", "eshu")
+	t.Setenv("GIT_AUTHOR_EMAIL", "eshu@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "eshu")
+	t.Setenv("GIT_COMMITTER_EMAIL", "eshu@example.com")
+
+	root := t.TempDir()
+	src := filepath.Join(root, "src")
+	remote := filepath.Join(root, "remote.git")
+	reposDir := filepath.Join(root, "repos")
+	repoPath := filepath.Join(reposDir, "org", "repo")
+
+	runGit(t, root, "init", "-q", "-b", "main", src)
+	writeFixtureFile(t, filepath.Join(src, "a.go"), "package p\nfunc a() {}\n")
+	writeFixtureFile(t, filepath.Join(src, "b.go"), "package p\nfunc b() {}\n")
+	for i := range 10 {
+		writeFixtureFile(t, filepath.Join(src, fmt.Sprintf("g%d.go", i)), fmt.Sprintf("package p\nfunc g%d() {}\n", i))
+	}
+	commitAndPush := func(msg string) string {
+		t.Helper()
+		runGit(t, src, "add", "-A")
+		runGit(t, src, "commit", "-qm", msg)
+		sha := runGit(t, src, "rev-parse", "HEAD")
+		if _, err := os.Stat(remote); err == nil {
+			runGit(t, remote, "fetch", "-q", src, "main:main")
+		}
+		return sha
+	}
+
+	baseSHA := commitAndPush("F")
+	runGit(t, root, "clone", "-q", "--bare", src, remote)
+	if err := os.MkdirAll(filepath.Dir(repoPath), 0o755); err != nil {
+		t.Fatalf("mkdir reposDir: %v", err)
+	}
+	runGit(t, root, "clone", "-q", "file://"+remote, repoPath)
+
+	type prHop struct {
+		name        string
+		mutate      func()
+		wantChanged []string
+		wantDeleted []string
+	}
+	hops := []prHop{
+		{
+			name:        "PR1_add_x",
+			mutate:      func() { writeFixtureFile(t, filepath.Join(src, "x.go"), "package p\nfunc x() int { return 1 }\n") },
+			wantChanged: []string{"x.go"},
+		},
+		{
+			name:        "PR2_modify_x",
+			mutate:      func() { writeFixtureFile(t, filepath.Join(src, "x.go"), "package p\nfunc x() int { return 2 }\n") },
+			wantChanged: []string{"x.go"},
+		},
+		{
+			name:        "PR3_rename_x_to_y",
+			mutate:      func() { runGit(t, src, "mv", "x.go", "y.go") },
+			wantChanged: []string{"y.go"},
+			wantDeleted: []string{"x.go"},
+		},
+		{
+			name:        "PR4_rename_y_to_z",
+			mutate:      func() { runGit(t, src, "mv", "y.go", "z.go") },
+			wantChanged: []string{"z.go"},
+			wantDeleted: []string{"y.go"},
+		},
+		{
+			name:        "PR5_delete_only_z",
+			mutate:      func() { runGit(t, src, "rm", "-q", "z.go") },
+			wantDeleted: []string{"z.go"},
+		},
+		{
+			name: "PR6_readd_x_and_modify_b",
+			mutate: func() {
+				writeFixtureFile(t, filepath.Join(src, "x.go"), "package p\nfunc x() int { return 6 }\n")
+				writeFixtureFile(t, filepath.Join(src, "b.go"), "package p\nfunc b() int { return 6 }\n")
+			},
+			wantChanged: []string{"b.go", "x.go"},
+		},
+	}
+
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	config := reconcileTestConfig(reposDir)
+	config.CloneDepth = 50
+	prevSHA := baseSHA
+
+	for i, hop := range hops {
+		hop.mutate()
+		headSHA := commitAndPush(hop.name)
+
+		baseline := scope.DeltaSyncBaseline{
+			ActiveCommitSHA:              prevSHA,
+			ActiveIsDelta:                i > 0,
+			NewestActivatedFullCommitSHA: baseSHA,
+		}
+		// Last projected full is >24h old to prove webhook stays fast-path delta across all hops.
+		resolver := &stubBaselineResolver{
+			baseline: &baseline,
+			state: scope.FullReconcileState{
+				HasProjectedFull:           true,
+				LastProjectedFullAt:        now.Add(-48 * time.Hour),
+				LastStoredFullAt:           now.Add(-48 * time.Hour),
+				LastProjectedFullCommitSHA: baseSHA,
+				HasLatestFull:              true,
+				LatestFullAt:               now.Add(-48 * time.Hour),
+				LatestFullStatus:           scope.GenerationStatusSuperseded,
+				LatestFullProjected:        true,
+				ActiveCommitSHA:            prevSHA,
+				ActiveIsDelta:              i > 0,
+			},
+		}
+		store := &stubWebhookTriggerStore{claimed: []webhook.StoredTrigger{{
+			TriggerID: fmt.Sprintf("trigger-%d", i+1),
+			Trigger: webhook.Trigger{
+				Provider:             webhook.ProviderGitHub,
+				Decision:             webhook.DecisionAccepted,
+				RepositoryExternalID: "77",
+				RepositoryFullName:   "org/repo",
+				DefaultBranch:        "main",
+				TargetSHA:            headSHA,
+			},
+		}}}
+		selector := WebhookTriggerRepositorySelector{
+			Config:           config,
+			Store:            store,
+			Owner:            "collector-git",
+			Now:              func() time.Time { return now.Add(time.Duration(i) * time.Minute) },
+			Logger:           discardLogger(),
+			BaselineResolver: resolver,
+		}
+		batch, err := selector.SelectRepositories(context.Background())
+		if err != nil {
+			t.Fatalf("%s: SelectRepositories() error = %v", hop.name, err)
+		}
+		if len(batch.Repositories) != 1 {
+			t.Fatalf("%s: len(Repositories) = %d, want 1", hop.name, len(batch.Repositories))
+		}
+		got := batch.Repositories[0]
+		if got.Reconcile {
+			t.Fatalf("%s: forced reconcile (reason=%q), want fast-path delta", hop.name, got.ReconcileReason)
+		}
+		if !got.Delta || !got.DeltaIncremental {
+			t.Fatalf("%s: Delta=%v DeltaIncremental=%v, want true/true", hop.name, got.Delta, got.DeltaIncremental)
+		}
+		if got.DeltaBaselineCommitSHA != prevSHA || got.DeltaUnionBaseCommitSHA != baseSHA || got.SourceCommitSHA != headSHA {
+			t.Fatalf("%s: commits = (baseline=%q, union=%q, source=%q), want (%q, %q, %q)",
+				hop.name, got.DeltaBaselineCommitSHA, got.DeltaUnionBaseCommitSHA, got.SourceCommitSHA, prevSHA, baseSHA, headSHA)
+		}
+		gotChanged := make([]string, 0, len(got.FileTargets))
+		for _, target := range got.FileTargets {
+			gotChanged = append(gotChanged, filepath.Base(target))
+		}
+		if !slices.Equal(gotChanged, hop.wantChanged) {
+			t.Fatalf("%s: FileTargets = %v, want %v", hop.name, gotChanged, hop.wantChanged)
+		}
+		if !slices.Equal(got.DeletedRelativePaths, hop.wantDeleted) {
+			t.Fatalf("%s: DeletedRelativePaths = %v, want %v", hop.name, got.DeletedRelativePaths, hop.wantDeleted)
+		}
+		prevSHA = headSHA
 	}
 }

@@ -41,6 +41,10 @@ var (
 	// ErrContentPolicyMismatch indicates the satellite's content_policy_digest
 	// differs from core's contentpolicy.DefaultContentStorePathPatternDigest.
 	ErrContentPolicyMismatch = errors.New("git satellite content policy digest mismatch")
+	// ErrMissingDeltaIncremental indicates the host requested an incremental
+	// delta (DeltaIncremental == true) but a streamed delta repository fact
+	// omitted delta_incremental == true.
+	ErrMissingDeltaIncremental = errors.New("git satellite omitted delta_incremental on incremental delta repository fact")
 )
 
 // RetryableFailureError marks a satellite ResultRetryable response so
@@ -127,6 +131,8 @@ func (c Client) VerifyReadiness(ctx context.Context) (VersionInfo, error) {
 			slog.String("parser_version", info.ParserVersion),
 			slog.String("protocol_version", info.ProtocolVersion),
 			slog.String("content_policy_digest", info.ContentPolicyDigest),
+			slog.Any("capabilities", info.Capabilities),
+			slog.Bool("incremental_delta_capable", info.HasCapability(CapabilityIncrementalDelta)),
 		)
 	}
 	return info, nil
@@ -291,6 +297,13 @@ func (a activeStream) run(procCtx context.Context, cancelProc context.CancelFunc
 	onFact := func(fact sdkcollector.Fact) error {
 		if err := a.sv.ValidateFact(fact); err != nil {
 			return fmt.Errorf("gitsatellite: validate streamed fact: %w", err)
+		}
+		if a.req.DeltaIncremental && fact.Kind == "repository" {
+			deltaGen, _ := fact.Payload["delta_generation"].(bool)
+			deltaInc, _ := fact.Payload["delta_incremental"].(bool)
+			if deltaGen && !deltaInc {
+				return fmt.Errorf("%w: scope=%s generation=%s", ErrMissingDeltaIncremental, a.req.Scope.ScopeID, a.req.Generation.GenerationID)
+			}
 		}
 		env := factenvelope.InternalFromSDKFact(fact, factenvelope.InternalEnvelopeOptions{
 			ComponentID:   ComponentID,

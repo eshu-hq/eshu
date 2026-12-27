@@ -290,3 +290,185 @@ func materializedDirectories(mat canonical.CanonicalMaterialization) []string {
 	sort.Strings(out)
 	return out
 }
+
+func assertDeltaIncrementalRepoFact(t *testing.T, hopName string, envs []facts.Envelope) {
+	t.Helper()
+	for _, env := range envs {
+		if env.FactKind != "repository" {
+			continue
+		}
+		if deltaGen, _ := env.Payload["delta_generation"].(bool); !deltaGen {
+			t.Fatalf("%s: repository fact missing delta_generation=true: %#v", hopName, env.Payload)
+		}
+		if deltaInc, _ := env.Payload["delta_incremental"].(bool); !deltaInc {
+			t.Fatalf("%s: repository fact missing delta_incremental=true: %#v", hopName, env.Payload)
+		}
+		return
+	}
+	t.Fatalf("%s: no repository fact emitted", hopName)
+}
+
+func assertTombstoneEmittedForPath(t *testing.T, hopName string, envs []facts.Envelope, relPath string) {
+	t.Helper()
+	var sawFile, sawContent bool
+	for _, env := range envs {
+		if !env.IsTombstone {
+			continue
+		}
+		switch env.FactKind {
+		case "file":
+			if got, _ := env.Payload["relative_path"].(string); got == relPath {
+				sawFile = true
+			}
+		case "content":
+			if got, _ := env.Payload["content_path"].(string); got == relPath {
+				sawContent = true
+			}
+		}
+	}
+	if !sawFile || !sawContent {
+		t.Fatalf("%s: tombstones for %q = (file=%v, content=%v), want true/true", hopName, relPath, sawFile, sawContent)
+	}
+}
+
+// TestMultiPRChainedDeltaOracleMatchesColdFullAtEveryHop verifies a 6-PR
+// chained-delta webhook lifecycle (add -> modify -> rename -> rename ->
+// delete-only -> re-add+modify): at every hop, folding [F, D1, ..., Dk] via
+// facts.OverlayDeltaChain and canonical.BuildMaterialization must match a cold
+// full snapshot at that commit.
+func TestMultiPRChainedDeltaOracleMatchesColdFullAtEveryHop(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_AUTHOR_NAME", "eshu")
+	t.Setenv("GIT_AUTHOR_EMAIL", "eshu@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "eshu")
+	t.Setenv("GIT_COMMITTER_EMAIL", "eshu@example.com")
+
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatalf("resolve temp dir: %v", err)
+	}
+	r := oracleRepo{path: filepath.Join(root, "repo")}
+	runGit(t, root, "init", "-q", "-b", "main", r.path)
+	write := func(name, content string) { writeFixtureFile(t, filepath.Join(r.path, name), content) }
+	commit := func(message string) string {
+		runGit(t, r.path, "add", "-A")
+		runGit(t, r.path, "commit", "-qm", message)
+		return runGit(t, r.path, "rev-parse", "HEAD")
+	}
+
+	for _, name := range []string{"a", "b", "c"} {
+		write(name+".go", goFile(name, ""))
+	}
+	for i := range 10 {
+		write(fmt.Sprintf("g%d.go", i), goFile(fmt.Sprintf("g%d", i), ""))
+	}
+	r.full = commit("F")
+
+	type hopSpec struct {
+		name        string
+		commitSHA   string
+		wantChanged []string
+		wantDeleted []string
+	}
+	var hops []hopSpec
+
+	write("x.go", goFile("xV1", ""))
+	hops = append(hops, hopSpec{name: "PR1_add_x", commitSHA: commit("PR1"), wantChanged: []string{"x.go"}})
+
+	write("x.go", goFile("xV2", ""))
+	hops = append(hops, hopSpec{name: "PR2_modify_x", commitSHA: commit("PR2"), wantChanged: []string{"x.go"}})
+
+	runGit(t, r.path, "mv", "x.go", "y.go")
+	hops = append(hops, hopSpec{name: "PR3_rename_x_to_y", commitSHA: commit("PR3"), wantChanged: []string{"y.go"}, wantDeleted: []string{"x.go"}})
+
+	runGit(t, r.path, "mv", "y.go", "z.go")
+	hops = append(hops, hopSpec{name: "PR4_rename_y_to_z", commitSHA: commit("PR4"), wantChanged: []string{"z.go"}, wantDeleted: []string{"y.go"}})
+
+	runGit(t, r.path, "rm", "-q", "z.go")
+	hops = append(hops, hopSpec{name: "PR5_delete_only_z", commitSHA: commit("PR5"), wantDeleted: []string{"z.go"}})
+
+	write("x.go", goFile("xReadded", ""))
+	write("b.go", goFile("bUpdated", ""))
+	hops = append(hops, hopSpec{name: "PR6_readd_x_and_modify_b", commitSHA: commit("PR6"), wantChanged: []string{"b.go", "x.go"}})
+
+	base := r.collect(t, r.full, "", "")
+	prevCommit := r.full
+	deltaLayers := make([][]facts.Envelope, 0, len(hops))
+
+	for _, hop := range hops {
+		d := r.collect(t, hop.commitSHA, prevCommit, r.full)
+		ref := r.collect(t, hop.commitSHA, "", "")
+
+		gotChanged := make([]string, 0, len(d.delta.ChangedFileTargets))
+		for _, target := range d.delta.ChangedFileTargets {
+			gotChanged = append(gotChanged, filepath.Base(target))
+		}
+		if !slices.Equal(gotChanged, hop.wantChanged) {
+			t.Fatalf("%s: ChangedFileTargets = %v, want %v", hop.name, gotChanged, hop.wantChanged)
+		}
+		if !slices.Equal(d.delta.DeletedRelativePaths, hop.wantDeleted) {
+			t.Fatalf("%s: DeletedRelativePaths = %v, want %v", hop.name, d.delta.DeletedRelativePaths, hop.wantDeleted)
+		}
+		if d.delta.BaselineCommitSHA != prevCommit || d.delta.UnionBaseCommitSHA != r.full {
+			t.Fatalf("%s: delta commits = (%q, %q), want (%q, %q)",
+				hop.name, d.delta.BaselineCommitSHA, d.delta.UnionBaseCommitSHA, prevCommit, r.full)
+		}
+		assertDeltaIncrementalRepoFact(t, hop.name, d.facts)
+		if parsedFiles := len(viewOf(d.facts).files); parsedFiles != len(hop.wantChanged) {
+			t.Fatalf("%s: emitted non-tombstone file facts = %d, want %d (O(changed) including 0 on delete-only PR)",
+				hop.name, parsedFiles, len(hop.wantChanged))
+		}
+		for _, delPath := range hop.wantDeleted {
+			assertTombstoneEmittedForPath(t, hop.name, d.facts, delPath)
+		}
+
+		deltaLayers = append(deltaLayers, d.facts)
+		folded, err := facts.OverlayDeltaChain(base.facts, deltaLayers)
+		if err != nil {
+			t.Fatalf("%s: OverlayDeltaChain() error = %v", hop.name, err)
+		}
+		got, want := viewOf(folded), viewOf(ref.facts)
+		if !slices.Equal(got.files, want.files) {
+			t.Fatalf("%s: OverlayDeltaChain files = %v, cold full = %v", hop.name, got.files, want.files)
+		}
+		if !maps.Equal(got.contentDigest, want.contentDigest) {
+			t.Fatalf("%s: OverlayDeltaChain content digests mismatch:\ngot=%v\nwant=%v", hop.name, got.contentDigest, want.contentDigest)
+		}
+		if !maps.EqualFunc(got.entityKeys, want.entityKeys, slices.Equal[[]string]) {
+			t.Fatalf("%s: OverlayDeltaChain content_entity keys mismatch:\ngot=%v\nwant=%v", hop.name, got.entityKeys, want.entityKeys)
+		}
+		for key := range want.other {
+			if !got.other[key] {
+				t.Errorf("%s: folded chain lacks %s present in cold full", hop.name, key)
+			}
+		}
+		for key := range got.other {
+			if !want.other[key] {
+				t.Errorf("%s: folded chain carries extra %s absent in cold full", hop.name, key)
+			}
+		}
+
+		deltaGen := d.generation
+		deltaGen.DeltaUnionBaseGenerationID = base.generation.GenerationID
+		foldedMat, _, err := canonical.BuildMaterialization(d.scope, deltaGen, folded)
+		if err != nil {
+			t.Fatalf("%s: BuildMaterialization(folded) = %v", hop.name, err)
+		}
+		refMat, _, err := canonical.BuildMaterialization(ref.scope, ref.generation, ref.facts)
+		if err != nil {
+			t.Fatalf("%s: BuildMaterialization(cold full) = %v", hop.name, err)
+		}
+		if g, w := materializedFiles(foldedMat), materializedFiles(refMat); !slices.Equal(g, w) {
+			t.Fatalf("%s: materialized files = %v, cold full = %v", hop.name, g, w)
+		}
+		if g, w := materializedEntities(foldedMat), materializedEntities(refMat); !maps.EqualFunc(g, w, slices.Equal[[]string]) {
+			t.Fatalf("%s: materialized entities = %v, cold full = %v", hop.name, g, w)
+		}
+		if g, w := materializedDirectories(foldedMat), materializedDirectories(refMat); !slices.Equal(g, w) {
+			t.Fatalf("%s: materialized directories = %v, cold full = %v", hop.name, g, w)
+		}
+
+		prevCommit = hop.commitSHA
+	}
+}

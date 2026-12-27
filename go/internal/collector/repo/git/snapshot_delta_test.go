@@ -50,6 +50,40 @@ func TestNativeRepositorySnapshotterCarriesDeletedOnlyDeltaMetadata(t *testing.T
 	}
 }
 
+func TestNativeRepositorySnapshotterDeleteOnlyDeltaOnNonEmptyRepoParsesZeroFiles(t *testing.T) {
+	t.Parallel()
+
+	repoRoot := t.TempDir()
+	writeCollectorTestFile(t, filepath.Join(repoRoot, "keep.go"), "package main\nfunc Keep() {}\n")
+	writeCollectorTestFile(t, filepath.Join(repoRoot, "other.py"), "def other():\n    return 1\n")
+
+	engine, err := parser.DefaultEngine()
+	if err != nil {
+		t.Fatalf("DefaultEngine() error = %v", err)
+	}
+
+	got, err := (NativeRepositorySnapshotter{Engine: engine}).SnapshotRepository(
+		context.Background(),
+		SelectedRepository{
+			RepoPath:             repoRoot,
+			Delta:                true,
+			DeletedRelativePaths: []string{"removed.go"},
+		},
+	)
+	if err != nil {
+		t.Fatalf("SnapshotRepository() error = %v", err)
+	}
+	if got.FileCount != 0 {
+		t.Fatalf("delete-only delta FileCount = %d, want 0 (must not parse surviving repo files)", got.FileCount)
+	}
+	if len(got.FileData) != 0 {
+		t.Fatalf("delete-only delta len(FileData) = %d, want 0", len(got.FileData))
+	}
+	if !reflect.DeepEqual(got.DeletedRelativePaths, []string{"removed.go"}) {
+		t.Fatalf("DeletedRelativePaths = %#v, want [removed.go]", got.DeletedRelativePaths)
+	}
+}
+
 func TestNativeRepositorySnapshotterDeltaTargetsKeepFullPreScanContext(t *testing.T) {
 	t.Parallel()
 

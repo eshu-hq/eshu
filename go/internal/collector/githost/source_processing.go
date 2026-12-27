@@ -136,12 +136,16 @@ func (s *GitSource) resolveRepositories(batch SelectionBatch) ([]SelectedReposit
 	var wg sync.WaitGroup
 	countSem := make(chan struct{}, countWorkers)
 	for i := range resolved {
+		if resolved[i].Delta {
+			pairs[i] = repoWithCount{repo: resolved[i], count: len(resolved[i].FileTargets)}
+			continue
+		}
 		wg.Add(1)
 		countSem <- struct{}{}
 		go func(idx int) {
 			defer wg.Done()
 			defer func() { <-countSem }()
-			pairs[idx] = repoWithCount{repo: resolved[idx], count: countRepositoryFiles(resolved[idx].RepoPath)}
+			pairs[idx] = repoWithCount{repo: resolved[idx], count: selectedRepositoryFileCount(resolved[idx])}
 		}(i)
 	}
 	wg.Wait()
@@ -267,7 +271,7 @@ func (s *GitSource) snapshotOneRepository(
 	}
 	generation.DefaultBranchChanged = repository.DefaultBranchChanged
 
-	fileCount := countRepositoryFiles(repoPath)
+	fileCount := selectedRepositoryFileCount(repository)
 	scopeKind := string(scopeValue.ScopeKind)
 	sizeTier := s.repoSizeTier(fileCount)
 
@@ -435,66 +439,4 @@ func (s *GitSource) repoSizeTier(fileCount int) string {
 		return "large"
 	}
 	return "small"
-}
-
-func buildScope(repo repositoryidentity.Metadata, ref string) scope.IngestionScope {
-	metadata := map[string]string{
-		"repo_id":    repo.ID,
-		"repo_name":  repo.Name,
-		"source_key": repo.ID,
-	}
-	if repo.RepoSlug != "" {
-		metadata["repo_slug"] = repo.RepoSlug
-	}
-	if repo.RemoteURL != "" {
-		metadata["remote_url"] = repo.RemoteURL
-	}
-	if repo.LocalPath != "" {
-		metadata["local_path"] = repo.LocalPath
-	}
-
-	scopeID := scope.GitRepositoryScopePrefix + repo.ID
-	scopeKind := scope.KindRepository
-	if ref != "" {
-		scopeID = scopeID + "@" + ref
-		scopeKind = scope.KindRepositoryRef
-		metadata["ref"] = ref
-	}
-
-	return scope.IngestionScope{
-		ScopeID:       scopeID,
-		SourceSystem:  "git",
-		ScopeKind:     scopeKind,
-		CollectorKind: scope.CollectorGit,
-		PartitionKey:  repo.ID,
-		Metadata:      metadata,
-	}
-}
-
-func buildGeneration(
-	scopeID string,
-	sourceRunID string,
-	repoPath string,
-	observedAt time.Time,
-	freshnessHint string,
-	sourceCommitSHA string,
-	isDelta bool,
-) scope.ScopeGeneration {
-	return scope.ScopeGeneration{
-		GenerationID: facts.StableID(
-			"GitRepositorySnapshot",
-			map[string]any{
-				"repo_path":     repoPath,
-				"source_run_id": sourceRunID,
-			},
-		),
-		ScopeID:         scopeID,
-		ObservedAt:      observedAt,
-		IngestedAt:      observedAt,
-		Status:          scope.GenerationStatusPending,
-		TriggerKind:     scope.TriggerKindSnapshot,
-		FreshnessHint:   freshnessHint,
-		SourceCommitSHA: sourceCommitSHA,
-		IsDelta:         isDelta,
-	}
 }

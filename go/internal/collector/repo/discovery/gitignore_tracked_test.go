@@ -56,6 +56,70 @@ func TestResolveRepositoryFileSetsGitTrackedResolverKeepsGitignoredTrackedFile(t
 	}
 }
 
+func TestFilterRepoFilesByEshuIgnoreAndGitignoreExportedHelpers(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	repo := filepath.Join(root, "repo")
+	mustMkdirGit(t, repo)
+	mustWriteFile(t, filepath.Join(repo, ".eshuignore"), "ignored/**\n*.skip\n")
+	mustWriteFile(t, filepath.Join(repo, "sub", ".eshuignore"), "!keep.skip\n")
+	mustWriteFile(t, filepath.Join(repo, ".gitignore"), "*.gen.go\n")
+
+	keptPath := filepath.Join(repo, "src", "main.go")
+	eshuIgnoredPath := filepath.Join(repo, "ignored", "a.go")
+	nestedKeptPath := filepath.Join(repo, "sub", "keep.skip")
+	nestedSkipPath := filepath.Join(repo, "sub", "drop.skip")
+	trackedGenPath := filepath.Join(repo, "tracked.gen.go")
+	untrackedGenPath := filepath.Join(repo, "untracked.gen.go")
+	for _, p := range []string{keptPath, eshuIgnoredPath, nestedKeptPath, nestedSkipPath, trackedGenPath, untrackedGenPath} {
+		mustWriteFile(t, p, "x")
+	}
+
+	resolvedRepo := mustResolvePath(t, repo)
+	files := []FileWithSize{
+		{Path: filepath.Join(resolvedRepo, "src", "main.go"), Size: 1},
+		{Path: filepath.Join(resolvedRepo, "ignored", "a.go"), Size: 1},
+		{Path: filepath.Join(resolvedRepo, "sub", "keep.skip"), Size: 1},
+		{Path: filepath.Join(resolvedRepo, "sub", "drop.skip"), Size: 1},
+	}
+
+	kept, skipped := FilterRepoFilesByEshuIgnore(resolvedRepo, files)
+	if len(kept) != 2 || len(skipped) != 2 {
+		t.Fatalf("FilterRepoFilesByEshuIgnore() = (kept=%v, skipped=%v), want 2 kept and 2 skipped", kept, skipped)
+	}
+	if filepath.Base(kept[0].Path) != "main.go" || filepath.Base(kept[1].Path) != "keep.skip" {
+		t.Fatalf("kept = %v, want main.go and keep.skip", kept)
+	}
+
+	resolverCalls := 0
+	gitFiles := []FileWithSize{
+		{Path: filepath.Join(resolvedRepo, "src", "main.go"), Size: 1},
+		{Path: filepath.Join(resolvedRepo, "tracked.gen.go"), Size: 1},
+		{Path: filepath.Join(resolvedRepo, "untracked.gen.go"), Size: 1},
+	}
+	gitKept := FilterRepoFilesByGitignore(resolvedRepo, gitFiles, func(repoRoot string) (map[string]struct{}, bool) {
+		resolverCalls++
+		return map[string]struct{}{"tracked.gen.go": {}}, true
+	})
+	if resolverCalls != 1 {
+		t.Fatalf("trackedResolver calls = %d, want 1 (memoized across matches)", resolverCalls)
+	}
+	if len(gitKept) != 2 || filepath.Base(gitKept[0].Path) != "main.go" || filepath.Base(gitKept[1].Path) != "tracked.gen.go" {
+		t.Fatalf("FilterRepoFilesByGitignore() = %v, want main.go and tracked.gen.go", gitKept)
+	}
+
+	// Non-matching files never invoke trackedResolver.
+	resolverCalls = 0
+	_ = FilterRepoFilesByGitignore(resolvedRepo, []FileWithSize{{Path: filepath.Join(resolvedRepo, "src", "main.go"), Size: 1}}, func(string) (map[string]struct{}, bool) {
+		resolverCalls++
+		return nil, true
+	})
+	if resolverCalls != 0 {
+		t.Fatalf("trackedResolver calls on non-matching file = %d, want 0", resolverCalls)
+	}
+}
+
 // TestResolveRepositoryFileSetsGitTrackedResolverNotOKFallsBackToPlainGitignore
 // proves that when the resolver reports ok=false (non-git directory, or git
 // itself unavailable), gitignore filtering behaves exactly as it did before

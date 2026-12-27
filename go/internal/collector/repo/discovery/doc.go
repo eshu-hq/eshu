@@ -12,5 +12,7 @@
 // PathRules compiles the location-only rules in Options. The walk applies them,
 // and PathRules.ExcludesFile applies the same decision to a repo-relative path
 // the walk never visited, so a caller cannot drift from the walk by copying the
-// matchers. Repo-local .gitignore and .eshuignore rules are not part of it.
+// matchers. Repo-local .gitignore and .eshuignore rules are not part of it;
+// callers that evaluate explicit file lists outside the walk can apply them
+// through FilterRepoFilesByGitignore and FilterRepoFilesByEshuIgnore.
 package discovery

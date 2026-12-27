@@ -8,6 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 type gitignoreSpec struct {
@@ -19,6 +20,36 @@ type gitignorePattern struct {
 	negated  bool
 	dirOnly  bool
 	anchored bool
+}
+
+// FilterRepoFilesByGitignore drops files matching a repo-local .gitignore rule
+// under repoRoot, except files reported as tracked by trackedResolver (issue
+// #5591). trackedResolver is invoked lazily at most once, only if a file
+// matches a .gitignore rule.
+func FilterRepoFilesByGitignore(
+	repoRoot string,
+	files []FileWithSize,
+	trackedResolver func(repoRoot string) (map[string]struct{}, bool),
+) []FileWithSize {
+	resolveTracked := sync.OnceValue(func() map[string]struct{} {
+		if trackedResolver == nil {
+			return nil
+		}
+		resolved, ok := trackedResolver(repoRoot)
+		if !ok {
+			return nil
+		}
+		return resolved
+	})
+	return filterRepoFilesByGitignore(repoRoot, files, resolveTracked)
+}
+
+// FilterRepoFilesByEshuIgnore drops files matching a repo-local .eshuignore
+// rule under repoRoot and returns both the kept files and the absolute paths
+// of every skipped file. Unlike .gitignore, .eshuignore applies regardless of
+// git-tracked status.
+func FilterRepoFilesByEshuIgnore(repoRoot string, files []FileWithSize) (kept []FileWithSize, skipped []string) {
+	return filterRepoFilesByEshuIgnore(repoRoot, files)
 }
 
 // filterRepoFilesByGitignore drops files matching a repo-local .gitignore

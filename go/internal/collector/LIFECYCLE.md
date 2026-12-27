@@ -50,18 +50,24 @@ batch it launches `startStream`, which:
 1. Calls `Selector.SelectRepositories` to discover the current repository list
    (span: `SpanScopeAssign`).
 2. Resolves all paths to absolute form, orders repositories largest-first by
-   file count (`countRepositoryFiles`), and computes a stable `sourceRunID` via
-   `facts.StableID`. The `sourceRunID` is derived from the input-order paths, so
-   the largest-first reorder never changes the run identity.
-3. Classifies repositories into `smallCh` and `largeCh` by file count. The
-   count is walked once during step 2 (`countRepositoryFiles`, skipping `.git`,
-   `node_modules`, `vendor`, `.venv`, `__pycache__`) and reused here, so the
-   tree is not re-walked. `isLargeRepository` exposes the same count to callers
-   that need the exact number.
+   file count, and computes a stable `sourceRunID` via `facts.StableID`. In
+   `githost.GitSource`, full repositories walk the tree once via
+   `countRepositoryFiles` (skipping `.git`, `node_modules`, `vendor`, `.venv`,
+   `__pycache__`), while delta repositories skip `countRepositoryFiles`
+   altogether and use `len(repo.FileTargets)` via `selectedRepositoryFileCount`
+   so PR-merge deltas incur zero full-repository directory walks. The
+   `sourceRunID` is derived from the input-order paths, so the largest-first
+   reorder never changes the run identity.
+3. Classifies repositories into `smallCh` and `largeCh` using the step-2 file
+   counts without re-walking the tree. `isLargeRepository` exposes the same
+   count to callers in `repo/git` that need the exact number.
 4. Launches `s.SnapshotWorkers` goroutines (default 8). Workers prefer small
    repos; large repos acquire a `largeSem` semaphore (capacity
    `LargeRepoMaxConcurrent`) before snapshotting so at most N large parses run
-   concurrently.
+   concurrently. In `githost.GitSource`, each worker streams the repository
+   through `gitsatellite.Client.StreamRepository`; readiness
+   (`VerifyReadiness`) is verified lazily once per source when a cycle has
+   repositories to stream, keeping idle polls at zero satellite spawns.
 5. A coordinator goroutine closes `s.stream` when all workers finish.
 
 Subsequent `Next` calls read one generation from `s.stream`. When the stream
@@ -78,25 +84,71 @@ The managed copy preserves `.gitmodules` for content discovery but deliberately
 omits `.git`; `SelectedRepository.GitTreePath` therefore points committed-tree
 reads such as submodule gitlink resolution at the original source checkout.
 For hosted Git sources, update sync lists remote branch heads with
-`git ls-remote --symref` without fetching every branch, then update sync
-computes a `git diff --name-status -z --find-renames` delta between the previous
-checkout HEAD and the fetched remote ref before checkout. Changed and renamed
+`git ls-remote --symref` without fetching every branch, then diffs the scope's
+last projected commit (`DeltaSyncBaseline.ActiveCommitSHA`, never the local
+working-copy HEAD) against the fetched remote ref via
+`git diff --name-status -z --find-renames` before checkout. Changed and renamed
 destination files become `SelectedRepository.FileTargets`; deleted and renamed
-source files become repo-relative tombstone paths. Clones still produce a full
-snapshot because no prior checkout exists.
+source files become repo-relative tombstone paths. Clones and scopes without a
+usable baseline produce a full snapshot.
+
+Webhook-triggered syncs (`WebhookTriggerRepositorySelector`, in both `githost`
+and `repo/git`) pass `Reconcile: reconcilePolicy{MaxPerCycle:
+config.ReconcileMaxPerCycle}` (`Interval: 0`) into `gitDeltaBaseline`. That
+defers scheduled 24-hour periodic reconciles and interrupted-write
+(`graph_dirty`) recovery to `NativeRepositorySelector` so PR-merge webhooks
+stay on the fast delta path instead of blocking on inline full-repository
+re-parses. Explicit operator fleet (`ReindexWatermark`) and per-repository
+(`RepositoryReindexWatermark`) reindex watermarks remain active on
+webhook-triggered scopes, and scopes with no projected baseline or no projected
+full still take a full snapshot.
 
 `NativeRepositorySnapshotter.SnapshotRepository` runs five sequential stages
 per repository:
 
-1. **Discovery** — `resolveNativeSnapshotFileSet` calls
+1. **Discovery** — On full snapshots and unfenced or cold-cache deltas,
+   `resolveNativeSnapshotFileSet` calls
    `discovery.ResolveRepositoryFileSetsWithStats` with repo-local overrides from
    `.eshu/discovery.json`, `.eshu/vendor-roots.json`, `.gitignore`, and
-   `.eshuignore` applied before parsing.
-2. **Pre-scan** — `engine.PreScanRepositoryPathsWithWorkers` builds the import
-   map concurrently.
-3. **Go semantic pre-scan** — `engine.PreScanGoPackageSemanticRoots` builds
-   package interface escapes, imported receiver method roots, chained receiver
-   roots, generic constraint roots, and package import paths for parser options.
+   `.eshuignore` applied before parsing. On a warm fenced delta,
+   `tryWarmFencedDeltaDiscovery` validates a `prescancache` v2 entry via
+   `LoadForFencedFastPath` (`ScopeID`, canonical `RepoRoot`,
+   `GoModDigest`/`GoModRelPaths`, `ParserVersion` from
+   `GenerationContentVersion()`, `DiscoveryConfigDigest`, strict non-empty
+   `HeadCommitSHA == DeltaBaselineCommitSHA`, and `HasSymlinks == false`) and
+   checks that no changed or deleted path is a control file (`.gitignore`,
+   `.eshuignore`, `go.mod`, `.eshu/*`, `CODEOWNERS`, `.gitmodules`) and no
+   target is a symlink. When all guards pass, discovery skips the full-tree
+   walk, resolves only `FileTargets`, reads `.github/workflows` directly via
+   `image.CurrentWorkflowImageFileMetasFromDirWithReadFailures`, and updates
+   `DiscoveredPreScanRelPaths` incrementally. Any guard miss falls back cleanly
+   to `resolveNativeSnapshotFileSet`.
+2. **Pre-scan** — `prescancache.RunImportPreScan` updates per-file import names
+   and rebuilds `ImportsMap` in memory. Cache v2 stores per-file `FileStat`
+   (`Size`, `MtimeUnixNano`, and capped `SHA256`). On a warm fenced delta,
+   unchanged files skip `os.Stat` loops completely and only changed files (plus
+   same-directory `.kt`/`.kts` siblings when a Kotlin file changes or is
+   deleted) are hashed or re-scanned; if a changed path's capped `SHA256`
+   matches the cached digest, re-parsing is skipped while refreshing `FileStat`.
+   On unfenced or fallback deltas, unchanged files verify `(Size,
+   MtimeUnixNano)` and heal mtime-only drift via capped `SHA256` without
+   re-parsing. Cold caches run `engine.PreScanRepositoryFileResultsSkippingOversize`
+   and persist the v2 cache atomically.
+3. **Go semantic pre-scan** — `prescancache.RunGoSemanticPreScan` incrementally
+   updates Go Pass 1 `PrescanFileEvidence` and Pass 5
+   `ChainedDirectMethodCallRoots`, re-running Pass 5 only on changed Go files or
+   all Go files in packages whose `InterfaceReturnsDigest` changed, then
+   aggregates `GoPackageSemanticRoots` in memory.
+
+When a delta deletes files without modifying or adding any
+(`repository.Delta && len(repository.FileTargets) == 0`), `fileSet` is kept
+empty (`FileCount = 0`) and zero files are parsed. The snapshot still emits
+file and content tombstones for `DeletedRelativePaths` and preserves
+`WorkflowImageFileMetas`, `CODEOWNERS` fallback candidates, and `.gitmodules`
+metadata. On a warm cache, `prescancache` evicts deleted entries (running
+`RunImportPreScan` only if a `.kt`/`.kts` file was deleted so same-directory
+Kotlin siblings refresh), rebuilds `ImportsMap`, and advances `HeadCommitSHA`
+atomically; a cold cache does not write an incomplete entry to disk.
 4. **Parse** — `buildParsedRepositoryFiles` parses each file through the
    `parser.Engine` worker pool; each parsed file becomes a `map[string]any`
    entry in `snapshot.FileData` and may carry semantic metadata such as
@@ -117,27 +169,49 @@ per repository:
 
 `buildStreamingGeneration` launches a background goroutine that streams
 `facts.Envelope` values through a buffered channel (`factStreamBuffer = 500`).
-A delta is cumulative (#8780): its changed set is diffed from the newest
-activated full generation's commit, its deleted set is everything deleted
-since that commit or the active commit, and it records both commits
-(`delta_union_base_commit_sha`, `delta_baseline_commit_sha`).
+Remote Git deltas are chained incrementally (`delta_incremental: true`): each
+hop diffs `activeCommit..newRef` so only files changed or deleted since the
+active generation are parsed or tombstoned, while stamping both the `#7319`
+fence commit (`delta_baseline_commit_sha`) and the newest activated full
+generation's commit (`delta_union_base_commit_sha`). Two bounds re-root the
+chain with a full snapshot: a metadata-only `git diff --name-only -z
+fullCommit newRef` 50% cumulative growth valve (`delta_exceeds_base_half`
+against `fullCommit`'s `git ls-tree` file count) and a 32-hop chain-depth cap
+(`maxDeltaChainDepth = 32`, `delta_chain_depth_exceeded`) checked through
+`DeltaChainDepthResolver`.
+
+In `githost`/`gitsatellite`, `githost` diffs `activeCommit..newRef` under the
+same 50% cumulative growth valve and 32-hop `DeltaChainDepthResolver` bound,
+forwards `delta_incremental` and `repos_dir` (for `.eshu-prescan-cache` reuse)
+over stdin JSON, skips full-repo `countRepositoryFiles` walks on delta
+repositories, and logs satellite `capabilities` / `incremental_delta_capable`
+on lazy readiness verification. On the receive side,
+`gitsatellite.Client.StreamRepository` enforces fail-closed verification: when
+`req.DeltaIncremental` is true and a streamed `repository` fact sets
+`delta_generation: true` without `delta_incremental: true`, the stream aborts
+with `ErrMissingDeltaIncremental` so no corrupt delta generation commits.
+
 Delta snapshots add repository fact metadata (`delta_generation`,
-`delta_relative_paths`, and `delta_deleted_relative_paths`), emit file and
-content tombstones for deleted paths, and skip repo-wide reducer follow-up facts
-until reducer-owned shared projection domains have their own file-scoped delta
-contract. Full snapshots emit the shell-exec follow-up alongside SQL and
-inheritance follow-ups so stale command-execution edges retract when command
-calls disappear. Source-local projection and content writes still run for the
-changed files in the generation. One evidence family is deliberately complete:
-every delta also reads the current `.github/workflows/*.yml|yaml` files through
-a body-free workflow metadata lane so advancing the active generation cannot
-retire unchanged `ci.workflow_image_evidence`. This lane extracts only static
-image evidence; unchanged workflows do not enter the parser or create file and
-content rows. A changed workflow still follows the ordinary delta path and
-replaces its prior evidence. A deleted workflow is absent from the new
-generation. Pre-scan still covers the full discovered parser file set plus
-explicit targets so imports and Go package semantic context match a full
-snapshot.
+`delta_incremental`, `delta_relative_paths`, and
+`delta_deleted_relative_paths`), emit file and content tombstones for deleted
+paths, and skip repo-wide reducer follow-up facts until reducer-owned shared
+projection domains have their own file-scoped delta contract. Full snapshots
+emit the shell-exec follow-up alongside SQL and inheritance follow-ups so stale
+command-execution edges retract when command calls disappear. Source-local
+projection and content writes still run for the changed files in the
+generation. One evidence family is deliberately complete: every delta also
+reads the current `.github/workflows/*.yml|yaml` files through a body-free
+workflow metadata lane (scanning only `<repoPath>/.github/workflows` on warm
+fenced deltas) so advancing the active generation cannot retire unchanged
+`ci.workflow_image_evidence`. This lane extracts only static image evidence;
+unchanged workflows do not enter the parser or create file and content rows. A
+changed workflow still follows the ordinary delta path and replaces its prior
+evidence. A deleted workflow is absent from the new generation. Pre-scan uses
+`prescancache` v2 to keep `ImportsMap` and `GoPackageSemanticRoots` equivalent
+to a full snapshot while scanning only changed files (plus affected Kotlin
+siblings and Go Pass 5 packages) on warm deltas, falling back to full discovery
+and a full pre-scan on any cache miss, key mismatch, control-file change, or
+symlink.
 When the stream re-reads repo-hosted service-catalog descriptors
 (`catalog-info.yaml`, `opslevel.yml`, or `cortex.yaml`), it delegates to the
 `servicecatalog` normalizer and emits observed `service_catalog.*` facts under
