@@ -7,6 +7,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,16 +15,20 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"golang.org/x/tools/go/packages"
 )
 
 // TestStdlibAnonymousAndUnexportedInterfaceDriftGuard proves B-P2:
 // scans $(go env GOROOT)/src (excluding tests, testdata, cmd, vendor, internal,
 // runtime, syscall) for anonymous interface type assertions/cases and
 // unexported named interfaces with exported methods used in type assertions.
-// Every discovered method signature must either be covered by our synthesized
-// stdlib interfaces / error-type rule or explicitly reviewed in the exclusion
-// table below so a future Go toolchain bump cannot silently reopen false dead
-// code positives.
+// Every discovered method signature (parameter types, variadic marker, and
+// result types) must either match a live method synthesized by
+// buildSynthesizedStdlibInterfaces, match an explicit error-type rule
+// signature, or be explicitly reviewed in the exclusion table below so a future
+// Go toolchain bump or signature typo cannot silently reopen false dead-code
+// positives.
 func TestStdlibAnonymousAndUnexportedInterfaceDriftGuard(t *testing.T) {
 	t.Parallel()
 	out, err := exec.Command("go", "env", "GOROOT").Output()
@@ -35,31 +40,7 @@ func TestStdlibAnonymousAndUnexportedInterfaceDriftGuard(t *testing.T) {
 		t.Skipf("GOROOT/src unavailable at %s: %v", gorootSrc, statErr)
 	}
 
-	coveredMethods := map[string]string{
-		"Unwrap":               "error-type rule + net/http rwUnwrapper",
-		"Is":                   "error-type rule (errors.Is)",
-		"As":                   "error-type rule (errors.As)",
-		"Timeout":              "error-type rule (os/net/io/fs timeout)",
-		"Temporary":            "error-type rule (net/url temporary)",
-		"String":               "synthesized fmt.Stringer",
-		"GoString":             "synthesized fmt.GoStringer",
-		"MarshalText":          "synthesized encoding.TextMarshaler",
-		"UnmarshalText":        "synthesized encoding.TextUnmarshaler",
-		"MarshalBinary":        "synthesized encoding.BinaryMarshaler",
-		"UnmarshalBinary":      "synthesized encoding.BinaryUnmarshaler",
-		"MarshalJSON":          "synthesized encoding/json.Marshaler",
-		"UnmarshalJSON":        "synthesized encoding/json.Unmarshaler",
-		"GobEncode":            "synthesized encoding/gob.GobEncoder",
-		"GobDecode":            "synthesized encoding/gob.GobDecoder",
-		"IsZero":               "synthesized encoding/json isZeroer",
-		"IsBoolFlag":           "synthesized flag boolFlag",
-		"CloseWrite":           "synthesized net closeWriter",
-		"CloseIdleConnections": "synthesized net/http closeIdler",
-		"FlushError":           "synthesized net/http FlushError",
-		"SetReadDeadline":      "synthesized net/http SetReadDeadline",
-		"SetWriteDeadline":     "synthesized net/http SetWriteDeadline",
-		"EnableFullDuplex":     "synthesized net/http EnableFullDuplex",
-	}
+	coveredSignatures := buildCoveredStdlibMethodSignatures()
 
 	reviewedExclusions := map[string]string{
 		"compress/lzw:Flush":                  "internal writer optimization on bufio.Writer",
@@ -131,7 +112,7 @@ func TestStdlibAnonymousAndUnexportedInterfaceDriftGuard(t *testing.T) {
 				slices.Contains(parts, "internal") || slices.Contains(parts, "testdata") {
 				return filepath.SkipDir
 			}
-			unhandled = append(unhandled, scanStdlibDirForInterfaceAssertions(p, filepath.ToSlash(rel), coveredMethods, reviewedExclusions)...)
+			unhandled = append(unhandled, scanStdlibDirForInterfaceAssertions(p, filepath.ToSlash(rel), coveredSignatures, reviewedExclusions)...)
 		}
 		return nil
 	})
@@ -142,13 +123,196 @@ func TestStdlibAnonymousAndUnexportedInterfaceDriftGuard(t *testing.T) {
 	sort.Strings(unhandled)
 	unhandled = slices.Compact(unhandled)
 	if len(unhandled) > 0 {
-		t.Fatalf("discovered unreviewed stdlib anonymous/unexported interface assertions in GOROOT/src:\n%s\nAdd each to synthesizedStdlibInterfaces or reviewedExclusions.", strings.Join(unhandled, "\n"))
+		t.Fatalf("discovered unreviewed stdlib anonymous/unexported interface assertions in GOROOT/src:\n%s\nAdd each to buildSynthesizedStdlibInterfaces or reviewedExclusions.", strings.Join(unhandled, "\n"))
 	}
+}
+
+func TestStdlibDriftGuardDetectsSignatureMismatch(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	src := `package sample
+
+func check(x any) {
+	_, _ = x.(interface{ FlushError() error })
+	_, _ = x.(interface{ FlushError(int) error })
+	_, _ = x.(interface{ FlushError(...string) error })
+	_, _ = x.(interface{ Unwrap() string })
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "sample.go"), []byte(src), 0o600); err != nil {
+		t.Fatalf("write sample.go: %v", err)
+	}
+
+	coveredSignatures := buildCoveredStdlibMethodSignatures()
+	unhandled := scanStdlibDirForInterfaceAssertions(dir, "example/sample", coveredSignatures, nil)
+	sort.Strings(unhandled)
+	want := []string{
+		"example/sample:FlushError(...string) error (sample.go)",
+		"example/sample:FlushError(int) error (sample.go)",
+		"example/sample:Unwrap() string (sample.go)",
+	}
+	if !slices.Equal(unhandled, want) {
+		t.Fatalf("signature mismatch detection = %v, want %v", unhandled, want)
+	}
+}
+
+func buildCoveredStdlibMethodSignatures() map[string]string {
+	// Signatures covered by the general exported-methods-on-error-types rule.
+	covered := map[string]string{
+		"Unwrap() error":   "error-type rule (errors.Unwrap)",
+		"Unwrap() []error": "error-type rule (errors.Unwrap multi)",
+		"Is(error) bool":   "error-type rule (errors.Is)",
+		"As(any) bool":     "error-type rule (errors.As)",
+		"Timeout() bool":   "error-type rule (os/net/io/fs timeout)",
+		"Temporary() bool": "error-type rule (net/url temporary)",
+	}
+
+	httpPkg := types.NewPackage("net/http", "http")
+	rwType := types.NewNamed(
+		types.NewTypeName(token.NoPos, httpPkg, "ResponseWriter", nil),
+		types.NewInterfaceType(nil, nil).Complete(),
+		nil,
+	)
+	httpPkg.Scope().Insert(rwType.Obj())
+
+	timePkg := types.NewPackage("time", "time")
+	timeType := types.NewNamed(
+		types.NewTypeName(token.NoPos, timePkg, "Time", nil),
+		types.NewStruct(nil, nil),
+		nil,
+	)
+	timePkg.Scope().Insert(timeType.Obj())
+
+	stubPkgs := []*packages.Package{
+		{Types: httpPkg},
+		{Types: timePkg},
+	}
+	for _, info := range buildSynthesizedStdlibInterfaces(stubPkgs) {
+		for method := range info.iface.Methods() {
+			sig := formatTypesFuncSignature(method)
+			covered[sig] = "synthesized " + info.pkgPath + "." + info.name
+		}
+	}
+	return covered
+}
+
+func formatTypesFuncSignature(fn *types.Func) string {
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok {
+		return fn.Name() + "()"
+	}
+	qf := func(p *types.Package) string {
+		if p == nil {
+			return ""
+		}
+		return p.Name()
+	}
+	params := make([]string, 0, sig.Params().Len())
+	for i := range sig.Params().Len() {
+		t := sig.Params().At(i).Type()
+		if sig.Variadic() && i == sig.Params().Len()-1 {
+			if slice, isSlice := t.(*types.Slice); isSlice {
+				params = append(params, "..."+normalizeTypeString(types.TypeString(slice.Elem(), qf)))
+				continue
+			}
+		}
+		params = append(params, normalizeTypeString(types.TypeString(t, qf)))
+	}
+	results := make([]string, 0, sig.Results().Len())
+	for i := range sig.Results().Len() {
+		results = append(results, normalizeTypeString(types.TypeString(sig.Results().At(i).Type(), qf)))
+	}
+	return formatNormalizedSignature(fn.Name(), params, results)
+}
+
+func formatASTFuncSignature(pkgName, name string, ft *ast.FuncType) string {
+	params := expandASTFieldList(pkgName, ft.Params)
+	results := expandASTFieldList(pkgName, ft.Results)
+	return formatNormalizedSignature(name, params, results)
+}
+
+func expandASTFieldList(pkgName string, fl *ast.FieldList) []string {
+	if fl == nil {
+		return nil
+	}
+	var out []string
+	for _, field := range fl.List {
+		typ := formatASTTypeExpr(pkgName, field.Type)
+		count := len(field.Names)
+		if count == 0 {
+			count = 1
+		}
+		for range count {
+			out = append(out, typ)
+		}
+	}
+	return out
+}
+
+func formatASTTypeExpr(pkgName string, expr ast.Expr) string {
+	switch e := expr.(type) {
+	case *ast.Ellipsis:
+		return "..." + formatASTTypeExpr(pkgName, e.Elt)
+	case *ast.Ident:
+		if pkgName != "" && ast.IsExported(e.Name) && !isGoBuiltinTypeName(e.Name) {
+			return pkgName + "." + e.Name
+		}
+		return normalizeTypeString(e.Name)
+	case *ast.SelectorExpr:
+		if id, ok := e.X.(*ast.Ident); ok {
+			return id.Name + "." + e.Sel.Name
+		}
+		return formatASTTypeExpr(pkgName, e.X) + "." + e.Sel.Name
+	case *ast.ArrayType:
+		if e.Len == nil {
+			return normalizeTypeString("[]" + formatASTTypeExpr(pkgName, e.Elt))
+		}
+		return "[" + types.ExprString(e.Len) + "]" + formatASTTypeExpr(pkgName, e.Elt)
+	case *ast.StarExpr:
+		return "*" + formatASTTypeExpr(pkgName, e.X)
+	case *ast.InterfaceType:
+		if e.Methods == nil || len(e.Methods.List) == 0 {
+			return "any"
+		}
+		return normalizeTypeString(types.ExprString(e))
+	default:
+		return normalizeTypeString(types.ExprString(expr))
+	}
+}
+
+func formatNormalizedSignature(name string, params, results []string) string {
+	var b strings.Builder
+	b.WriteString(name)
+	b.WriteByte('(')
+	b.WriteString(strings.Join(params, ", "))
+	b.WriteByte(')')
+	switch len(results) {
+	case 0:
+	case 1:
+		b.WriteByte(' ')
+		b.WriteString(results[0])
+	default:
+		b.WriteString(" (")
+		b.WriteString(strings.Join(results, ", "))
+		b.WriteByte(')')
+	}
+	return b.String()
+}
+
+func normalizeTypeString(s string) string {
+	s = strings.ReplaceAll(s, "interface{}", "any")
+	s = strings.ReplaceAll(s, "interface {}", "any")
+	s = strings.ReplaceAll(s, "[]uint8", "[]byte")
+	return s
+}
+
+func isGoBuiltinTypeName(name string) bool {
+	return types.Universe.Lookup(name) != nil
 }
 
 func scanStdlibDirForInterfaceAssertions(
 	dirPath, pkgPath string,
-	coveredMethods, reviewedExclusions map[string]string,
+	coveredSignatures, reviewedExclusions map[string]string,
 ) []string {
 	entries, err := os.ReadDir(dirPath)
 	if err != nil {
@@ -190,50 +354,53 @@ func scanStdlibDirForInterfaceAssertions(
 	}
 
 	var unhandled []string
-	checkInterface := func(it *ast.InterfaceType, pos token.Pos) {
+	checkInterface := func(pkgName string, it *ast.InterfaceType, pos token.Pos) {
 		if it == nil || it.Methods == nil {
 			return
 		}
 		for _, f := range it.Methods.List {
-			if _, isFunc := f.Type.(*ast.FuncType); !isFunc {
+			ft, isFunc := f.Type.(*ast.FuncType)
+			if !isFunc {
 				continue
 			}
 			for _, name := range f.Names {
 				if !ast.IsExported(name.Name) {
 					continue
 				}
-				if _, ok := coveredMethods[name.Name]; ok {
+				sig := formatASTFuncSignature(pkgName, name.Name, ft)
+				if _, ok := coveredSignatures[sig]; ok {
 					continue
 				}
 				if _, ok := reviewedExclusions[pkgPath+":"+name.Name]; ok {
 					continue
 				}
 				p := fset.Position(pos)
-				unhandled = append(unhandled, pkgPath+":"+name.Name+" ("+filepath.Base(p.Filename)+")")
+				unhandled = append(unhandled, pkgPath+":"+sig+" ("+filepath.Base(p.Filename)+")")
 			}
 		}
 	}
 
 	for _, af := range files {
+		pkgName := af.Name.Name
 		ast.Inspect(af, func(n ast.Node) bool {
 			switch node := n.(type) {
 			case *ast.TypeAssertExpr:
 				switch typ := node.Type.(type) {
 				case *ast.InterfaceType:
-					checkInterface(typ, node.Pos())
+					checkInterface(pkgName, typ, node.Pos())
 				case *ast.Ident:
 					if it, exists := unexportedIfaces[typ.Name]; exists {
-						checkInterface(it, node.Pos())
+						checkInterface(pkgName, it, node.Pos())
 					}
 				}
 			case *ast.CaseClause:
 				for _, expr := range node.List {
 					switch typ := expr.(type) {
 					case *ast.InterfaceType:
-						checkInterface(typ, node.Pos())
+						checkInterface(pkgName, typ, node.Pos())
 					case *ast.Ident:
 						if it, exists := unexportedIfaces[typ.Name]; exists {
-							checkInterface(it, node.Pos())
+							checkInterface(pkgName, it, node.Pos())
 						}
 					}
 				}
