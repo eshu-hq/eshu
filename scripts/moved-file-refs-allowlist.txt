@@ -359,3 +359,9 @@ CHANGELOG.md:docs/internal/design/391-observability-coverage-correlation.md
 # retired in-tree service file, so the vacated path must be named verbatim;
 # repointing it to the surviving drain would invert the assertion.
 go/internal/facts/supply/chain/vulnerability_intelligence_test.go:go/internal/coordinator/service_osv_delta_replan.go
+
+# #13418 retired go/internal/terraformschema (eshu-sdk owns it now). This
+# audit-ledger row quotes an AGENTS.md line verbatim as it stood at commit
+# f9a28f9c02; the ledger records that historical text, so repointing it would
+# falsify the record.
+specs/agents-invariant-audit/ledger.tsv:go/internal/terraformschema/README.md

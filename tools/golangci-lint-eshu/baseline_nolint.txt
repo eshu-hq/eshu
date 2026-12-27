@@ -112,7 +112,6 @@ internal/reducer/projection_test.go <file>:filelength:9d0694dcad30
 internal/reducer/sbomattest/sbom_attestation_attachment_component_test.go TestComponentEvidenceRowsIsOrderInvariantAcrossShuffledDuplicates:gosec:f2b22302c1cf
 internal/reducer/workload_materialization_handler_test.go <file>:filelength:9d0694dcad30
 internal/relationships/confidence_calibration_corpus_test.go <file>:filelength:2b0377f1d513
-internal/runtime/compose_defaults_test.go TestRepositoryDocumentationStandardsAreEnforced:gocritic:c4a7e00918bb
 internal/storage/cypher/edge/materialized/single_type_families.go <file>:filelength:5570f5d6f762
 internal/storage/cypher/edge/writer/iam_can_perform_test.go TestIAMCanPerformEdgeWriterKeepsActionsOutOfMergeKey:gocritic:9993a236672e
 internal/storage/cypher/edge/writer/iam_escalation_test.go TestIAMEscalationEdgeWriterKeepsPrimitiveOutOfMergeKey:gocritic:9993a236672e

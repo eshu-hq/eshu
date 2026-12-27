@@ -519,11 +519,6 @@ linters:
       - path: 'internal/telemetry/instruments\.go'
         linters:
           - wrapcheck
-      # Terraform schema loader is at the boundary with the
-      # upstream terraform provider schemas (gz-compressed JSON).
-      - path: 'internal/terraformschema/'
-        linters:
-          - wrapcheck
       # Webhook normalizers and signature verifier are at the
       # boundary with upstream webhook providers.
       - path: 'internal/webhook/'

@@ -73,12 +73,14 @@ Infrastructure parsing is split deliberately:
 - `go/internal/parser/` handles raw file parsing and semantic extraction
 - `go/internal/relationships/` handles repo-to-repo and infra relationship
   discovery
-- `go/internal/terraformschema/` owns packaged Terraform provider schemas,
-  identity-key inference, and category classification
+- `go/internal/relationships/tfconfig/` reads Terraform and OpenTofu resource
+  blocks with the pure-Go `hcl/v2` parser
 
-Terraform provider schemas are runtime assets, not just generated fixtures. If
-you change how Terraform extraction works, update the packaged schema path and
-the operator docs together. For language support, use
+Terraform provider schemas are runtime assets, not just generated fixtures.
+They come from the pinned `github.com/eshu-hq/eshu-sdk/terraformschema`
+module, which owns the bundles, identity-key inference, and the multi-major
+resolver. If you change how Terraform extraction works, update the operator
+docs in the same change. For language support, use
 [Language Support](docs/public/contributing-language-support.md) and
 `docs/public/languages/`.
 

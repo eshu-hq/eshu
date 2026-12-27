@@ -79,6 +79,8 @@ github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0 h1:QgvfGGxwN+GuuELwQbbZRr2GvQV
 github.com/eshu-hq/eshu-sdk/parsercontract v0.1.0/go.mod h1:iTzK5HYLYj2ysVJoR2mJWhrfuhd+QiRHMyTu2R5ZdLM=
 github.com/eshu-hq/eshu-sdk/runtimecontract v0.2.0 h1:USYw7I9ZurVavg7gE2o+JrG43NkC/wcLPFAl1Pu87zE=
 github.com/eshu-hq/eshu-sdk/runtimecontract v0.2.0/go.mod h1:Yxfq6VhFpXQS4LV/65cBQUknud/3QZDcGKgMRkwSoVE=
+github.com/eshu-hq/eshu-sdk/terraformschema v0.1.0 h1:FJX9zhGsmum+UCWlJCmEbPRH0vQdlGJMFIL9NcCTb1s=
+github.com/eshu-hq/eshu-sdk/terraformschema v0.1.0/go.mod h1:aPODda5VMuaUZt+FPQU0MphBpbIzATLcf0KHnYcHaq0=
 github.com/eshu-hq/eshu-sdk/wirecontract v0.2.0 h1:qwb/7jcdUBg3QCUg9Kj5mHSOvxl8RpNGwm3Hl+osMXg=
 github.com/eshu-hq/eshu-sdk/wirecontract v0.2.0/go.mod h1:/sMu0A7JwWLvxsFqKTQz28N/pZ0rgAN638eyUfprvfM=
 github.com/eshu-hq/eshu-workflow v0.2.0 h1:ZBzeMONwvGc5gns2sa13J9Z0I7GuH1BDsMSGj8/hvZU=

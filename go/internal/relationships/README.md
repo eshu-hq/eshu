@@ -135,11 +135,10 @@ extractor keeps discovery sources separate from template deploy sources. If a
 template source is the repo its generator reads config from, it emits
 `EvidenceKindArgoCDApplicationSetTemplateSource` (control to deployed repo).
 
-Schema-driven Terraform extraction (`discoverTerraformSchemaEvidence`) bootstraps
-via `RegisterSchemaDrivenTerraformExtractors` on disk, falling back to
-`RegisterSchemaDrivenTerraformExtractorsFromFS(terraformschema.EmbeddedSchemasFS())`
-in container builds without a source tree. Each extractor picks a candidate via
-`InferIdentityKeys` (`0.78`) or resource name (`0.55`).
+Schema-driven Terraform extraction (`discoverTerraformSchemaEvidence`) resolves
+each resource through `eshu-sdk/terraformschema` (`exact`/`union_fallback` per
+pinned major) and picks a literal identity key (`0.78`) or resource name (`0.55`).
+Raw `.tf`/`.tofu`/`.tf.json`/`.tofu.json` content is read by `tfconfig`.
 
 `Resolve` groups `EvidenceFact` values into `Candidate` buckets by
 `(SourceEntityID, TargetEntityID, RelationshipType)`, applies rejection and
@@ -239,9 +238,8 @@ overridable place instead of scattered literals.
   synthesized from their template params are kept (`argocd_generator_config.go`)
 - `ResolvedRelationshipID(generationID, r)` — durable Postgres identity as a
   pure function of the unique-index identity, no ordinal input (#8299)
-- `RegisterSchemaDrivenTerraformExtractors(schemaDir)` /
-  `RegisterSchemaDrivenTerraformExtractorsFromFS(fsys)` — bootstrap schema-
-  driven Terraform extractors from disk or `EmbeddedSchemasFS()` (`terraform_schema.go`)
+- `TerraformSchemaStats` — per-pass schema resolution, load-failure, and raw
+  parse-error tallies on `DiscoveryStats.TerraformSchema` (`terraform_schema.go`)
 - `PackerParseErrorStats` — tallies malformed Packer templates on
   `DiscoveryStats.PackerParseErrors` (`packer_evidence.go`)
 - `DefaultConfidenceThreshold` — 0.75; minimum confidence to promote an
@@ -298,9 +296,8 @@ overridable place instead of scattered literals.
   reads. The envelope's `Payload` map carries `artifact_type`, `relative_path`,
   `content`, `repo_id`, `parsed_file_data`, and provider-specific GCP
   relationship fields.
-- `internal/terraformschema` — `LoadProviderSchema`,
-  `LoadProviderSchemaFromFS`, `EmbeddedSchemasFS`, and `InferIdentityKeys`
-  (`terraform_schema.go`).
+- `github.com/eshu-hq/eshu-sdk/terraformschema` — `Default`, `LoadFromDir`,
+  and `Registry.Resolve` (`terraform_schema.go`); `tfconfig` — hcl/v2 reads.
 - `github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource` —
   `ClassifyResourceService` and `ClassifyResourceCategory`
   (`terraform_schema.go`).
@@ -310,9 +307,10 @@ and resolved relationships; it never writes to the graph or queue directly.
 
 ## Telemetry
 
-No custom metrics or spans; malformed Terraform schemas and Packer templates
-emit `slog.Warn` (Packer errors also tally in `DiscoveryStats.PackerParseErrors`).
-Extraction outcomes are surfaced by the reducer and `internal/storage/postgres`.
+No custom metrics or spans. A schema registry that fails to load logs one
+`slog.Error`; malformed raw Terraform files and Packer templates emit `slog.Warn`.
+Both tally in `DiscoveryStats` (`TerraformSchema`, `PackerParseErrors`); ingestion
+does not export those two tallies as metrics yet.
 
 ### Typed gcp_cloud_relationship decode (issue #4797, W2d)
 
@@ -388,11 +386,10 @@ matching.
   (repo short name, org/repo form, and any known aliases). `matchCatalog`
   intentionally rejects alias matches embedded inside larger hyphenated slugs;
   add the full target slug as an alias when that longer value is legitimate.
-- `RegisterSchemaDrivenTerraformExtractors` is called lazily on first
-  `discoverTerraformSchemaEvidence` call; if the on-disk schema directory is
-  missing or empty, it falls back to `terraformschema.EmbeddedSchemasFS()`.
-  Malformed provider schemas emit `slog.Warn` instead of being silently
-  skipped.
+- The schema registry loads once per process. A set `ESHU_TERRAFORM_SCHEMA_DIR`
+  that is missing or corrupt fails closed: no schema evidence, never the
+  embedded bundles. Provider pins are read from the same file only. Found
+  `Resolve` results are memoized per load and shared, so treat them read-only.
 - ArgoCD ApplicationSet template evaluation (`argocd_template_params.go`)
   requires that generator config files exist in the same envelope batch passed
   to `DiscoverEvidence`. Template parameters not present in the content index
@@ -417,9 +414,8 @@ matching.
 - **Add a new relationship type** — add a `RelationshipType` constant to
   `models.go` and use it in the appropriate extractor. Document the admission
   semantics if the reducer needs a new domain for this edge kind.
-- **Add a new Terraform resource extractor** — add a provider schema `.json.gz`
-  to `internal/terraformschema/schemas/` and regenerate or call
-  `RegisterSchemaDrivenTerraformExtractors` with the updated directory.
+- **Add a new Terraform provider or major** — add the bundle in `eshu-sdk`
+  (`terraformschema`) and bump its pin in `go/go.mod`.
 
 ## Gotchas / invariants
 
@@ -443,7 +439,7 @@ matching.
 
 - `docs/public/architecture.md` — ownership table and pipeline overview
 - `docs/public/reference/local-testing.md` — verification gates
-- `go/internal/terraformschema/README.md` — provider schema loader details
+- `go/internal/relationships/tfconfig/README.md` — Terraform/OpenTofu HCL reads
 - `go/internal/iacreachability/README.md` — complement: reachability analysis
 
 ## Byte-level evidence citation (#3636)

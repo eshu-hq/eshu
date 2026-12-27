@@ -23,7 +23,7 @@ result. See [Truth Label Protocol](truth-label-protocol.md) and
 
 | Surface | Current boundary | Detailed reference |
 | --- | --- | --- |
-| Terraform and HCL | 21 single-version schemas (6,236 resource types); HCL v2 `.tf` only; `.tofu` and `ephemeral` blocks are not parsed yet | [Terraform Provider Support](../guides/terraform-provider-schemas.md) |
+| Terraform and HCL | 33 multi-major schema bundles for 29 providers (10,818 resource types) from `eshu-sdk/terraformschema`; schema-driven evidence reads `.tf`, `.tofu`, `.tf.json`, and `.tofu.json` | [Terraform Provider Support](../guides/terraform-provider-schemas.md) |
 | Source languages and SCIP | 30 parser rows (21 code, 2 HCL/IaC, 7 YAML/JSON config); 12 rows E2E `supported`; 13 dedicated call resolvers; SCIP requires external `scip-*` binaries on `PATH` | [Parser Support Matrix](../languages/support-maturity.md) |
 | Package ecosystems and reachability | 13 dependency-coverage ecosystems; 6 package-registry metadata parsers; Go-only call-level `govulncheck` reachability | [Dependency Coverage](dependency-coverage.md) |
 | SBOM, attestations, and OSV | JSON-only CycloneDX 1.4–1.6 and SPDX 2.2–2.3; bare in-toto SLSA v0.1/v0.2/v1 JSON; 5 OSV Linux distros | [Security Intelligence Source Coverage](security-intelligence-source-coverage.md) |
@@ -32,19 +32,21 @@ result. See [Truth Label Protocol](truth-label-protocol.md) and
 
 ## Terraform And HCL
 
-Eshu bundles 21 single-version Terraform provider schemas totaling 6,236
-resource types under `go/internal/terraformschema/schemas/`. Representative
-bundled versions include `aws` `5.100.0` (1,526 types), `alicloud` `1.273.0`
-(1,125 types), `azurerm` `4.66.0` (1,124 types), `google` `6.50.0` (1,096
-types), and `kubernetes` `2.38.0` (82 types). See
+Eshu resolves Terraform provider schemas through the pinned
+`github.com/eshu-hq/eshu-sdk/terraformschema` module, the single source of
+truth for the bundles. Release v0.1.0 embeds 33 bundles for 29 providers and
+10,818 resource types, including `aws` v5 `5.100.0` (1,526 types) and v6
+`6.75.0` (1,775 types), `azurerm` `4.66.0`, `google` `6.50.0`, and
+`google-beta` `8.12.0`. See
 [Terraform Provider Support](../guides/terraform-provider-schemas.md) for the
-complete 21-provider table and refresh workflow.
+resolution rules and refresh workflow.
 
 | Boundary | Behavior |
 | --- | --- |
-| Bundled provider schemas | One committed schema version per provider (21 providers, 6,236 resource types). Schema-driven identity inference and relationship extraction run only for resource types present in that committed set. |
-| Unlisted providers and newer major versions | Resources from unlisted providers or newer provider majors (such as AWS v6+ additions) still parse as HCL resources with `resource_category: "infrastructure"` fallback, but emit no schema-driven relationship evidence. |
-| OpenTofu and newer HCL blocks | `.tofu` files and `ephemeral` blocks are not parsed yet. |
+| Bundled provider schemas | One bundle per provider major (33 bundles, 29 providers). A resource resolves `exact` against the major its same-file lock version or single-major `required_providers` constraint pins, and `union_fallback` over every bundled major otherwise. A type absent from a pinned, bundled major emits no schema-driven evidence; sibling majors are never borrowed. |
+| Unlisted providers | Resources from unbundled providers still parse as HCL resources with `resource_category: "infrastructure"` fallback, but emit no schema-driven relationship evidence. |
+| OpenTofu and JSON configuration | Schema-driven evidence reads `.tf`, `.tofu`, `.tf.json`, and `.tofu.json` resource blocks with the pure-Go `hcl/v2` parser. Provider pins in a sibling `versions.tf` or `.terraform.lock.hcl` are not joined across files yet. |
+| Remote state backends | Cross-stack `terraform_remote_state` reads hash an exact locator for `s3`, `local`, `gcs`, `azurerm`, and `remote` (HCP Terraform and Terraform Enterprise, `tfe://<hostname>/<organization>/<workspace>`; `cloud` folds into `remote`). |
 
 ## Languages, Call Resolution, And SCIP
 

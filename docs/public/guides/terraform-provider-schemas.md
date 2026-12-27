@@ -2,63 +2,71 @@
 
 Eshu uses packaged Terraform provider schemas to extract infrastructure
 relationship evidence without hand-writing an extractor for every resource type.
+The schemas, the packaging tooling, and the resolver all live in the
+[`github.com/eshu-hq/eshu-sdk/terraformschema`](https://github.com/eshu-hq/eshu-sdk/tree/main/terraformschema)
+module. Eshu core pins a release of that module in `go/go.mod` and keeps no
+copy of the schema bundles.
 
 ## Runtime Contract
 
-Schema assets live under `go/internal/terraformschema/schemas/*.json.gz`.
-Runtime ownership is split across:
+Ownership is split across:
 
-- `go/internal/terraformschema` for schema loading and identity-key inference
-  (`schema.go`)
+- `github.com/eshu-hq/eshu-sdk/terraformschema` for the embedded bundles, the
+  `(provider source, major version, resource type)` resolver, sensitive and
+  write-only attribute flags, and identity-key inference
 - `github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource` for static
   resource service and category classification
+- `go/internal/relationships/tfconfig` for reading resource blocks and
+  same-file `required_providers` from raw Terraform and OpenTofu files
+  (`.tf`, `.tofu`, `.tf.json`, `.tofu.json`) with the pure-Go `hcl/v2` parser
 - `go/internal/relationships` for schema-driven relationship extraction
-- `go/internal/parser/hcl` for writing `provider`, `resource_service`, and
-  `resource_category` onto Terraform resource rows
 
-Schemas are runtime inputs: they register extractors, infer resource identity
-keys, classify service families, and emit relationship evidence through the
-normal reducer-owned flow.
+A file fact whose parser output carries `parsed_file_data.terraform_resources`
+is read from that bucket. A raw content fact is parsed with `hcl/v2`. Both feed
+one decision path, so the two facts the collector emits for one file produce
+the same evidence. Comments are ignored, CRLF line endings are handled, and an
+interpolated value such as `"${var.env}-api"` is never used as a literal
+identity.
 
-## Current Packaged Set
+## Multi-Major Resolution
 
-The checked-in bundle contains 21 providers and 6,236 resource types (one
-committed schema version per provider). Providers with zero resource types stay
-valid Terraform providers without adding schema-driven relationship evidence.
+Each resource is resolved against the provider major its configuration pins:
 
-| Provider | Version | Resource types |
-| --- | --- | --- |
-| AWS | 5.100.0 | 1,526 |
-| AzureRM | 4.66.0 | 1,124 |
-| Google | 6.50.0 | 1,096 |
-| Alibaba Cloud | 1.273.0 | 1,125 |
-| Oracle Cloud | 6.37.0 | 813 |
-| Cloudflare | 5.18.0 | 215 |
-| Kubernetes | 2.38.0 | 82 |
-| Helm | 2.17.0 | 1 |
-| GitHub | 6.11.1 | 85 |
-| Grafana | 3.25.9 | 75 |
-| PagerDuty | 3.32.1 | 51 |
-| RabbitMQ | 1.10.1 | 11 |
-| MySQL | 3.0.91 | 10 |
-| Random | 3.8.1 | 10 |
-| TLS | 4.2.1 | 4 |
-| Time | 0.13.1 | 4 |
-| Local | 2.7.0 | 2 |
-| Archive | 2.7.1 | 1 |
-| Null | 3.2.4 | 1 |
-| HTTP | 3.5.0 | 0 |
-| External | 2.3.5 | 0 |
+| Pin found for the resource's provider | Resolution |
+| --- | --- |
+| An exact locked version (`terraform_lock_providers` on the same fact) | `exact` lookup in that major |
+| A `required_providers` constraint that admits one major (`~> 5.0`, `5.100.0`) | `exact` lookup in that major |
+| No single-major pin (`>= 5.0`, or no constraint) | `union_fallback` over every bundled major |
+
+An exact lookup never borrows from a sibling major. A type that exists only in
+AWS v5 resolves on a v5 pin, is `not_found` on a v6 pin (no evidence), and
+resolves through the union when unpinned.
+
+Pins are read from the same file only. A pin declared in a sibling
+`versions.tf` or `.terraform.lock.hcl` is not joined across files yet, so most
+resources resolve through the union. Evidence details record
+`schema_resolution_mode` (`exact` or `union_fallback`),
+`schema_provider_source`, and `schema_bundle_versions` (the bundle versions
+that answered, comma-separated).
+
+## Packaged Set
+
+`eshu-sdk/terraformschema` v0.1.0 embeds 33 bundles for 29 providers and
+10,818 resource types; its `schemas/index.json` is the source of truth for the
+exact list. AWS (v5, v6), Cloudflare (v4, v5), Helm (v2, v3), and Kubernetes
+(v2, v3) ship more than one major.
 
 ## Extraction And Service Categories
 
 For each Terraform resource, Eshu infers:
 
-- **Resource identity** from known fields (`name`, `function_name`, `bucket`,
-  `cluster_name`, `queue_name`, `topic_name`) and sorted `*_name` or
-  `*_identifier` fallbacks (`InferIdentityKeys`). Resources without a safe
-  name-like attribute are skipped by the schema-driven extractor. Data sources
-  are not registered as relationship evidence.
+- **Resource identity** from the resolved schema's identity keys (`name`,
+  `function_name`, `bucket`, and other preferred names, then sorted `*_name`
+  or `*_identifier` attributes). The value is read from the resource block's
+  top level, then from its `metadata` block. A sensitive or write-only
+  attribute is never an identity key. When no identity key has a literal
+  value, a non-generic resource name is used at a lower confidence; generic
+  names such as `main` and `this` produce no evidence.
 - **Service category** from
   `github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource` using
   broad labels (`compute`, `storage`, `data`, `networking`, `messaging`,
@@ -77,103 +85,35 @@ For each Terraform resource, Eshu infers:
 3. If no prefix matches, fall back to the first service token and category
    `infrastructure`.
 
-When editing `parsercontract/terraform/resource`, prefer existing broad
-category labels across providers, choose the longest stable service prefix that
-avoids collisions, add collision tests, and avoid renaming existing category
-strings without a migration plan.
+## Adding Or Refreshing A Provider
 
-## Adding A Provider
+Provider bundles are added and refreshed in `eshu-sdk`, not in this
+repository. Follow the module README there: each major is pinned under
+`eshu-sdk/terraformschema/terraform_providers/<namespace>.<type>.v<major>/versions.tf`
+and packaged with the
+[`eshu-sdk` schema generation and packaging tooling](https://github.com/eshu-hq/eshu-sdk/tree/main/scripts).
+The quarterly refresh workflow also runs there. Eshu picks up a new bundle set
+when the `github.com/eshu-hq/eshu-sdk/terraformschema` pin in `go/go.mod` is
+bumped.
 
-Use this flow when a provider is not yet packaged under
-`go/internal/terraformschema/schemas/`:
+## Operator Override
 
-1. Add `terraform_providers/<provider>/versions.tf`:
+`ESHU_TERRAFORM_SCHEMA_DIR` replaces the embedded bundles with a directory on
+disk: either a bundle set with its `index.json`, or legacy
+`<provider>-<version>.json[.gz]` files whose major comes from the file name.
 
-   ```hcl title="terraform_providers/datadog/versions.tf"
-   terraform {
-     required_providers {
-       datadog = {
-         source  = "datadog/datadog"
-         version = "~> 3.0"
-       }
-     }
-   }
-
-   provider "datadog" {}
-   ```
-
-   Keep the provider block empty when the provider exposes its schema without
-   credentials; if credentials are required just to read the schema, stop and
-   decide whether it belongs in the committed set.
-2. Generate `schemas/<provider>.json` and package
-   `go/internal/terraformschema/schemas/<provider>-<version>.json.gz`:
-
-   ```bash
-   ./scripts/generate_terraform_provider_schema.sh datadog
-   ./scripts/package_terraform_schemas.sh datadog
-   ```
-
-   The generator runs `terraform init` and `terraform providers schema -json`.
-   The packager reads the resolved version from `.terraform.lock.hcl`, gzips
-   the schema, writes the runtime asset, and removes older packaged schemas for
-   that provider.
-3. Update `github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource` only
-   when the default `infrastructure` category is too generic (or add an exact
-   `resourceClassifications` entry if a suffix collides).
-4. Run schema and relationship tests, then update the packaged set table above.
-
-## Updating Provider Versions
-
-Provider updates are data changes that can affect runtime extraction:
-
-1. Edit `terraform_providers/<provider>/versions.tf`.
-2. Regenerate and package:
-
-   ```bash
-   ./scripts/generate_terraform_provider_schema.sh aws
-   ./scripts/package_terraform_schemas.sh aws
-   ```
-
-3. Review the diff against this checklist:
-
-| Change | Why it matters |
-| --- | --- |
-| Added resource types | New schema-driven evidence can appear after reindexing. |
-| Removed resource types | Existing Terraform files may stop producing evidence for those types. |
-| Renamed resource types | Old indexed evidence remains until affected repositories are reindexed. |
-| Attribute shape changes | `InferIdentityKeys` only uses known string attributes and sorted `*_name`/`*_identifier` fallbacks. |
-| Category drift | New services default to `infrastructure` until `parsercontract/terraform/resource` is updated. |
-
-4. Run verification tests and update the packaged set table above. Rollback is
-   a normal git revert unless the runtime loader contract changed.
-
-### Refresh Cadence And Lockfile Discipline
-
-- **Refresh procedure:** run `scripts/generate_terraform_provider_schema.sh` and
-  `scripts/package_terraform_schemas.sh` whenever bundled provider majors or
-  minors advance, then verify with the Go test commands below.
-- **`.terraform.lock.hcl` discipline:** `terraform_providers/.gitignore` ignores
-  `**/.terraform.lock.hcl` as a transient `terraform init` artifact resolved
-  during refresh. Do not commit `.terraform.lock.hcl`; the resolved provider
-  version is recorded in the committed filename
-  `go/internal/terraformschema/schemas/<provider>-<version>.json.gz`.
+The override fails closed. A missing or corrupt directory logs one `ERROR`
+(`terraform provider schema registry failed to load`) and disables
+schema-driven Terraform evidence. It does not fall back to the embedded
+bundles, because answers from a different schema set than the operator chose
+would be wrong without saying so.
 
 ## Verification
 
 ```bash
 cd go
-go test ./internal/terraformschema ./internal/relationships -count=1
+go test ./internal/relationships/... -count=1
 ```
-
-If parser resource classification changed, also run:
-
-```bash
-cd go
-go test ./internal/parser ./internal/parser/hcl -run 'HCL|Terraform' -count=1
-```
-
-If identity-key behavior changes, add or update identity tests before changing
-`identityKeyPatterns` in `schema.go`.
 
 ## Related Docs
 

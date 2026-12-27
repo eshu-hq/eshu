@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package relationships extracts Terraform, Helm, Kustomize, Argo CD, Flux,
-// Crossplane package, GCP provider-resource, Terraform-provider schema, and
-// related deployment evidence before reducer admission.
+// Package relationships extracts Terraform and OpenTofu, Helm, Kustomize,
+// Argo CD, Flux, Crossplane package, GCP provider-resource, Terraform-provider
+// schema, and related deployment evidence before reducer admission.
 //
 // The package describes evidence rather than inventing deployment truth:
 // extractors emit candidate references, template parameters, and
@@ -27,13 +27,18 @@
 // the canonical, full owner set the caller supplies: exact literal
 // (bucket, key) first, then the unique non-self owner of the key when either
 // bucket is not an exact literal.
-// Schema-driven Terraform extractors load provider schemas from disk via
-// RegisterSchemaDrivenTerraformExtractors and fall back to
-// RegisterSchemaDrivenTerraformExtractorsFromFS(terraformschema.EmbeddedSchemasFS())
-// when the on-disk schema directory is absent or empty. Malformed provider
-// schemas and malformed legacy Packer JSON templates emit structured slog.Warn
-// diagnostics, and malformed legacy Packer JSON templates are also tallied in
-// DiscoveryStats.PackerParseErrors.JSON (Packer HCL parsing lives in the parser).
+// Schema-driven Terraform evidence (issue #13418) resolves each resource by
+// (provider source, major, type) through github.com/eshu-hq/eshu-sdk/terraformschema:
+// the embedded multi-major bundles by default, or ESHU_TERRAFORM_SCHEMA_DIR
+// when set, which fails closed (one slog.Error, no schema evidence, a
+// DiscoveryStats.TerraformSchema.LoadFailures tally) rather than falling back.
+// Resources come from parsed_file_data terraform_resources on a file fact, or
+// from an hcl/v2 parse of a raw .tf, .tofu, .tf.json, or .tofu.json content
+// fact (tfconfig); both feed one decision path, never use a sensitive or
+// write-only attribute as identity, and record schema_resolution_mode.
+// Malformed raw Terraform files and malformed legacy Packer JSON templates
+// emit structured slog.Warn diagnostics and are tallied in DiscoveryStats
+// (Packer HCL parsing lives in the parser).
 // Ambiguous signals must remain ambiguous in the output of this package
 // until a stronger contract admits them. Extractors should be
 // deterministic over the same input bytes and schema inputs so repeated runs

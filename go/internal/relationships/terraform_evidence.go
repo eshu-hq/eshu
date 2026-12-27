@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-sdk/factschema"
+
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfconfig"
 )
 
 // terraformPattern describes one regex-based Terraform evidence extractor.
@@ -139,17 +141,20 @@ func normalizeTerraformEvidencePathLiteral(value, expression string) string {
 	return ""
 }
 
-// discoverTerraformEvidence applies Terraform regex patterns against file content.
 // discoverTerraformEvidence applies Terraform regex patterns against file content
 // and captures real byte-level citation (start_line, end_line, byte_offset,
 // byte_length) for each match alongside the commit_sha forwarded from the
 // envelope. Sub-helpers that do not produce regex match indices (module source,
 // schema) degrade safely: they omit line/byte offsets but still forward
-// commit_sha so Canonical() gets at least a version pin.
+// commit_sha so Canonical() gets at least a version pin. Schema-driven resource
+// evidence parses the content with hcl/v2 unless resourcesParsed reports that
+// the fact's parsed_file_data already carried terraform_resources.
 func discoverTerraformEvidence(
 	sourceRepoID, filePath, content, commitSHA string,
+	resourcesParsed bool,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
+	stats *DiscoveryStats,
 ) []EvidenceFact {
 	var evidence []EvidenceFact
 
@@ -195,15 +200,19 @@ func discoverTerraformEvidence(
 		}
 	}
 
-	evidence = append(evidence, discoverTerraformSchemaEvidence(
-		sourceRepoID, filePath, content, matcher, seen,
-	)...)
+	if !resourcesParsed {
+		evidence = append(evidence, discoverRawTerraformSchemaEvidence(
+			sourceRepoID, filePath, content, matcher, seen, stats,
+		)...)
+	}
 
 	return evidence
 }
 
 // discoverStructuredTerraformEvidence reads the parsed_file_data
-// terraform_modules and terragrunt_dependencies inner keys through the
+// terraform_resources bucket (schema-driven evidence; the bool reports that it
+// was present) and the terraform_modules and terragrunt_dependencies inner
+// keys, the latter two through the
 // typed factschema.DecodeParsedFileDataTerraformModules /
 // DecodeParsedFileDataTerragruntDependencies accessors (issue #5445 slice
 // 1) rather than a raw map lookup. Both accessors skip a malformed row
@@ -216,8 +225,11 @@ func discoverStructuredTerraformEvidence(
 	parsedFileData map[string]any,
 	matcher *catalogMatcher,
 	seen map[evidenceKey]struct{},
-) []EvidenceFact {
-	var evidence []EvidenceFact
+	stats *DiscoveryStats,
+) ([]EvidenceFact, bool) {
+	evidence, resourcesParsed := discoverStructuredTerraformSchemaEvidence(
+		sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
+	)
 
 	modules, _ := factschema.DecodeParsedFileDataTerraformModules(parsedFileData)
 	for _, module := range modules {
@@ -299,10 +311,11 @@ func discoverStructuredTerraformEvidence(
 		)...)
 	}
 
-	return evidence
+	return evidence, resourcesParsed
 }
 
-// isTerraformArtifact checks if a file is a Terraform/Terragrunt file.
+// isTerraformArtifact checks if a file is a Terraform, OpenTofu (.tofu,
+// .tofu.json), or Terragrunt file.
 func isTerraformArtifact(artifactType, filePath string) bool {
 	if artifactType == "terraform" || artifactType == "terraform_hcl" || artifactType == "terragrunt" {
 		return true
@@ -311,8 +324,7 @@ func isTerraformArtifact(artifactType, filePath string) bool {
 	if strings.HasSuffix(lower, ".pkr.hcl") || strings.HasSuffix(lower, ".pkrvars.hcl") {
 		return false
 	}
-	return strings.HasSuffix(lower, ".tf") ||
-		strings.HasSuffix(lower, ".tf.json") ||
+	return tfconfig.IsConfigPath(lower) ||
 		strings.HasSuffix(lower, ".tfvars") ||
 		strings.HasSuffix(lower, ".tfvars.json") ||
 		strings.HasSuffix(lower, ".hcl")
