@@ -28,7 +28,6 @@ eshu config show
 eshu config set ESHU_GRAPH_BACKEND neo4j
 eshu config set ESHU_API_KEY local-compose-token
 eshu config db neo4j        # sets ESHU_GRAPH_BACKEND, DEFAULT_DATABASE, ESHU_NEO4J_DATABASE
-eshu config db nornicdb     # switches the same keys to local embedded NornicDB
 eshu config reset           # prompts, then writes an empty .env file
 eshu config validate        # validates current ESHU_* env vars (--strict, --reference)
 ```
@@ -51,10 +50,10 @@ eshu config validate        # validates current ESHU_* env vars (--strict, --ref
 | --- | --- |
 | `ESHU_HOME` | Isolate local state, managed binaries, API keys, and local-authoritative workspaces. |
 | `ESHU_COMPONENT_HOME` | Local component registry home; enables read-only component inventory on API/MCP and trusted hosted collector activations when set. |
-| `ESHU_GRAPH_BACKEND` | Select `neo4j` (canonical validated backend and default) or `nornicdb` (unvalidated explicit opt-in for local embedded development only). |
+| `ESHU_GRAPH_BACKEND` | Select `neo4j` (canonical and only supported graph backend; default when unset; retired values such as `nornicdb` fail closed). |
 | `ESHU_QUERY_PROFILE` | Select runtime/query profile (`production`, `local_lightweight`, `local_authoritative`). Not a performance knob. |
 | `ESHU_FACT_STORE_DSN`, `ESHU_CONTENT_STORE_DSN`, `ESHU_POSTGRES_DSN` | Configure Postgres-backed fact, queue, content, and query stores. Prefer explicit fact/content DSNs in split-service deployments. |
-| `ESHU_NEO4J_URI`, `NEO4J_URI` | Configure the Bolt endpoint for Neo4j or NornicDB (`ESHU_*` wins). Set `ESHU_NEO4J_DATABASE=neo4j` for Neo4j. |
+| `ESHU_NEO4J_URI`, `NEO4J_URI` | Configure the Bolt endpoint for Neo4j (`ESHU_*` wins). Set `ESHU_NEO4J_DATABASE=neo4j`. |
 | `ESHU_MCP_TRANSPORT`, `ESHU_MCP_TOOL_SURFACE`, `ESHU_MCP_RESULT_SHAPE`, `ESHU_MCP_RESPONSE_BYTE_BUDGET` | Control MCP transport (`http`/`stdio`), advertised surface (`full`/`router`/`core_router`), wire shape (`dual`/`structured`), and byte budget (`65536` default). See [MCP Reference](mcp-reference.md). |
 | `ESHU_AUTH_OIDC_ENABLED`, `ESHU_AUTH_OIDC_CONFIG_FILE`, `ESHU_SCOPED_TOKENS_FILE` | Configure OIDC login and scoped-token registries; malformed configs fail closed. |
 | `ESHU_SAML_PROVIDERS_JSON` | Enable SAML SP metadata, login, and ACS routes for active identity-provider config rows; references IdP metadata via env handles. |
@@ -64,7 +63,7 @@ eshu config validate        # validates current ESHU_* env vars (--strict, --ref
 | `ESHU_GOVERNANCE_AUDIT_EVENT_COUNT`, `ESHU_GOVERNANCE_AUDIT_DENIED_DECISION_COUNT`, `ESHU_GOVERNANCE_AUDIT_UNAVAILABLE_DECISION_COUNT` | Aggregate hosted governance audit decision counters reported without event bodies. |
 | `ESHU_PPROF_ADDR` | Enable opt-in `net/http/pprof` on a runtime (bare port binds `127.0.0.1`). |
 | `ESHU_DISCOVERY_REPORT`, `ESHU_DISCOVERY_IGNORED_PATH_GLOBS` | Write per-repo discovery advisory JSON and apply operator-controlled ignore overlays. |
-| `ESHU_CANONICAL_WRITE_TIMEOUT` | Set canonical graph-write timeout (`300s` Neo4j default, `30s` NornicDB default) after statement shape is proven correct. |
+| `ESHU_CANONICAL_WRITE_TIMEOUT` | Set canonical graph-write timeout (`300s` Neo4j default) after statement shape is proven correct. |
 | `ESHU_GRAPH_WRITE_MAX_IN_FLIGHT`, `ESHU_GRAPH_WRITE_CANONICAL_MAX_IN_FLIGHT`, `ESHU_GRAPH_WRITE_SEMANTIC_MAX_IN_FLIGHT` | Bound concurrent graph writes; splitting canonical and semantic pools on the reducer prevents head-of-line blocking. |
 | `ESHU_REDUCER_WORKERS`, `ESHU_REDUCER_BATCH_CLAIM_SIZE`, `ESHU_REDUCER_BATCH_PREFETCH_DEPTH` | Tune reducer concurrency, claim batch size, and lookahead depth (`0` disables prefetch). |
 | `ESHU_REDUCER_HANDLER_TIMEOUT`, `ESHU_REDUCER_HANDLER_TIMEOUT_OVERRIDES` | Bound per-handler reducer execution (`domain=duration,...`; `0s` disables). |
@@ -83,24 +82,12 @@ eshu config validate        # validates current ESHU_* env vars (--strict, --ref
 - **Telemetry and Go memory:** Standard OpenTelemetry (`OTEL_EXPORTER_OTLP_*`, `OTEL_TRACES_EXPORTER`, `OTEL_METRICS_EXPORTER`, `OTEL_LOGS_EXPORTER`, `OTEL_SERVICE_NAME`, `OTEL_METRIC_EXPORT_INTERVAL`, `OTEL_RESOURCE_ATTRIBUTES`) and Go runtime (`GOMEMLIMIT`, `GODEBUG`) controls apply across services. See [Telemetry](telemetry/index.md).
 - **Terraform provider schemas:** `ESHU_TERRAFORM_SCHEMA_DIR` overrides the packaged Terraform provider schema bundle directory.
 
-### Ingestion, SCIP, and NornicDB Graph-Only Controls
+### Ingestion, SCIP, and Container Controls
 
 - **Git and GitLab discovery:** `ESHU_GITLAB_HOST` (default `gitlab.com`, bare hostname only) and `ESHU_GITLAB_GROUP` govern self-managed GitLab and `gitlabGroup` discovery (token auth only; `GITHUB_TOKEN` is not accepted as a fallback for `gitlabGroup`). `ESHU_REPO_SELECTION_LIVENESS_WINDOW` (`48h`, min `1h`) bounds selection observation freshness.
 - **SCIP supplement indexing:** `SCIP_INDEXER` (`false` default), `SCIP_LANGUAGES` (`python,typescript,javascript,go,rust,java,cpp,c`), and `SCIP_WORKERS` (`4` default; `1` for serial fallback) opt into SCIP indexing when matching `scip-*` binaries exist. Pre-parse identity hashes the indexer binary SHA-256 content digest.
 - **Webhook trigger refresh:** `ESHU_WEBHOOK_TRIGGER_CLAIM_LEASE_WINDOW` (`15m`), `ESHU_WEBHOOK_TRIGGER_MAX_CLAIM_ATTEMPTS` (`3`), `ESHU_WEBHOOK_TRIGGER_SWEEP_MAX_YIELDS` (`8`), and `ESHU_WEBHOOK_TRIGGER_SWEEP_YIELD_CHECK_REPOS` (`16`) bound webhook-trigger claiming and scheduled-sweep yielding.
-- **Neo4j and NornicDB container controls:** `NEO4J_IMAGE`, `NEO4J_PLATFORM`, `NORNICDB_IMAGE`, `NORNICDB_PLATFORM`, `NORNICDB_PULL_POLICY`, and `NORNICDB_ENABLE_PPROF` control container images and profiling in Compose.
-
-The following table is the supported graph-only search startup policy for the canonical NornicDB lane (curated BM25, vector, or hybrid retrieval uses an explicit search projection rather than indexing every canonical graph node):
-
-| Variable | Default | Read by | Purpose |
-| --- | --- | --- | --- |
-| `NORNICDB_PERSIST_SEARCH_INDEXES` | `false` in Eshu Compose and Helm | NornicDB container | Keeps disabled BM25/vector search indexes from creating canonical graph restart artifacts. |
-| `NORNICDB_SEARCH_BM25_ENABLED` | `false` in Eshu Compose and Helm | NornicDB container | Keeps BM25 indexing off for the canonical graph lane. |
-| `NORNICDB_SEARCH_VECTOR_ENABLED` | `false` in Eshu Compose and Helm | NornicDB container | Keeps vector indexing off for the canonical graph lane. |
-| `NORNICDB_SEARCH_BM25_WARMING` | `lazy` in Eshu Compose and Helm | NornicDB container | Uses lazy BM25 warming only when an operator deliberately enables BM25 for a search proof. |
-| `NORNICDB_SEARCH_VECTOR_WARMING` | `lazy` in Eshu Compose and Helm | NornicDB container | Uses lazy vector warming only when an operator deliberately enables vector search for a search proof. |
-| `NORNICDB_EMBEDDING_ENABLED` | `false` in Eshu Compose and Helm | NornicDB container | Keeps embedding workers off during Eshu indexing. |
-| `NORNICDB_ASYNC_WRITES_ENABLED`, `NORNICDB_HEIMDALL_ENABLED`, `NORNICDB_QDRANT_GRPC_ENABLED` | `false` in Eshu Compose and Helm | NornicDB container | Keeps optional backend behavior off for the Eshu graph path. |
+- **Neo4j container controls:** `NEO4J_IMAGE` and `NEO4J_PLATFORM` control the Neo4j container image and platform in Compose.
 
 ### Workflow Coordinator and Extracted Collector Satellites
 

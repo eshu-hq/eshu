@@ -249,9 +249,8 @@ run_one() {
 		active_compose_file="${compose_file}"
 		wait_healthy "${NEO4J_HTTP_PORT}" "${health_path}" || die "${name} stack never became healthy"
 	fi
-	# Several tests default the database to "nornic" when the env is empty,
-	# which does not exist on Neo4j: pin it per backend so both backends
-	# run the same files against their own database.
+	# Pin the database explicitly per backend so every live test targets
+	# the expected database regardless of ambient environment overrides.
 	local database="nornic"
 	[[ "${name}" == "nornicdb" ]] || database="neo4j"
 	export ESHU_NEO4J_URI="bolt://127.0.0.1:${NEO4J_BOLT_PORT}" ESHU_LIVE_GRAPH_BACKEND="${name}"

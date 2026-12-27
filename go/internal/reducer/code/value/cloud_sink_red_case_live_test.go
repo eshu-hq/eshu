@@ -65,7 +65,7 @@ func TestLivePre6761CloudSinkStatementReturnsNoRows(t *testing.T) {
 	}
 	database := strings.TrimSpace(os.Getenv("ESHU_NEO4J_DATABASE"))
 	if database == "" {
-		database = "nornic"
+		database = "neo4j"
 	}
 	if database != "nornic" {
 		t.Skip("the pre-#6761 empty-result defect is NornicDB-specific; Neo4j answers the old statement")

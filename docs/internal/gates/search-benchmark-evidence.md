@@ -437,7 +437,7 @@ slower, less diagnosable, or dependent on successful search index rebuild.
 Focused package gate:
 
 ```bash
-cd go && go test ./internal/searchbench ./internal/searchbenchrun ./internal/searchdocs ./internal/searchnornicdb -count=1
+cd go && go test ./internal/searchbench ./internal/searchbenchrun ./internal/searchdocs -count=1
 ```
 
 Docs changes must also pass:

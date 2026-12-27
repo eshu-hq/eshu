@@ -12,7 +12,6 @@ Backends return only curated `EshuSearchDocument` records with stable `document.
 
 ### Backends and Hybrid Re-Rankers
 
-- **NornicDB hybrid prototype (`go/internal/searchnornicdb`):** Internal-only `SearchText` adapter requiring `hybrid` mode, `SemanticContext` label filter, `fallback_triggered=false`, post-checked scope, and `derived`/`read_model`/`fresh` labels. No whole-graph fallback.
 - **Postgres keyword baseline (`go/internal/searchpostgres`):** Internal benchmark adapter (`keyword` only, repository scope required).
 - **In-process hybrid (`go/internal/searchhybrid`):** Pure-Go BM25 (`keyword`), local cosine (`semantic`), and RRF (`hybrid`, degenerating to BM25 without embedder), caching embeddings by content hash and signaling overflow via `index_overflow` + `truncation`.
 - **`find_code` and content hybrid re-rank (`CodeHybridRanker`, `ContentHybridRanker`):** Reorder already-retrieved, authorized lexical pages (up to 200 rows via `RankAll`, emitting `query.hybrid_rerank` span) for `find_code`, `search_entity_content`, and `search_file_content` using **only** the process-local deterministic `searchembed.HashEmbedder` (never a governed external provider embedder, preventing source-text egress). Tags reordered rows with `search_backend=hybrid` and `page_position`; falls back unchanged to lexical order on exact lookups (`exact=true`), `< 2` rows, non-single-repo scope, or disabled semantic search.
@@ -46,7 +45,7 @@ No provider is a fully supported default state. When unconfigured, `semantic_ext
 ## Verification
 
 ```bash
-cd go && go test ./internal/searchretrieval ./internal/searchdocs ./internal/searchbench ./internal/searchnornicdb ./internal/searchpostgres ./internal/searchhybrid -count=1
+cd go && go test ./internal/searchretrieval ./internal/searchdocs ./internal/searchbench ./internal/searchpostgres ./internal/searchhybrid -count=1
 ```
 
 ## Related Docs

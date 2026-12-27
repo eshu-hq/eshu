@@ -32,17 +32,12 @@ func init() {
 
 	graphStartCmd := &cobra.Command{
 		Use:   "start",
-		Short: "Start the local Eshu service",
+		Short: "Start the local Eshu service (fails closed for managed Neo4j)",
 		Long: strings.TrimSpace(`
-Start the local Eshu service in the foreground.
+Managed local graph startup is not supported for Neo4j.
 
-The service runs the local_authoritative profile against Neo4j, manages
-embedded Postgres, then supervises the ingester and reducer used by:
-
-  ESHU_QUERY_PROFILE=local_authoritative ESHU_GRAPH_BACKEND=neo4j eshu watch .
-
-Use Ctrl-C to stop it from the same terminal, or run "eshu graph stop" from
-another terminal for the same workspace.
+Run an external Neo4j instance (for example via Docker Compose) or start a
+Postgres-only local owner with "eshu mcp start --profile local_lightweight".
 `),
 		RunE: runGraphStart,
 	}

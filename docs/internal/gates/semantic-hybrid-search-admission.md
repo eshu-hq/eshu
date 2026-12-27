@@ -193,7 +193,7 @@ Docs-only changes to this contract run:
 uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
   mkdocs build --strict --clean --config-file docs/mkdocs.yml
 go test ./internal/searchretrieval ./internal/searchdocs ./internal/searchbench \
-  ./internal/searchnornicdb ./internal/searchpostgres ./internal/searchhybrid \
+  ./internal/searchpostgres ./internal/searchhybrid \
   ./internal/searchrerank \
   -count=1
 git diff --check

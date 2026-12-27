@@ -293,8 +293,52 @@ func TestRunOwnedLocalHostWithLayoutAuthoritativeResetsStateBeforePostgres(t *te
 	if err != nil {
 		t.Fatalf("RunOwnedHostWithLayout() error = %v, want nil", err)
 	}
-	if got, want := order, []string{"prepare", "reset", "postgres", "graph", "marker"}; !slices.Equal(got, want) {
+	if got, want := order, []string{"prepare", "graph", "reset", "postgres", "marker"}; !slices.Equal(got, want) {
 		t.Fatalf("order = %#v, want %#v", got, want)
+	}
+}
+
+func TestRunOwnedHostWithLayoutAuthoritativeFailsClosedWithoutResettingState(t *testing.T) {
+	t.Setenv("ESHU_QUERY_PROFILE", string(querycontract.ProfileLocalAuthoritative))
+
+	root := t.TempDir()
+	layout := eshulocal.Layout{
+		WorkspaceID:     "workspace-id",
+		WorkspaceRoot:   filepath.Join(root, "repo"),
+		OwnerRecordPath: filepath.Join(root, "owner.json"),
+		PostgresDir:     filepath.Join(root, "postgres"),
+		GraphDir:        filepath.Join(root, "graph"),
+		LogsDir:         filepath.Join(root, "logs"),
+		CacheDir:        filepath.Join(root, "cache"),
+	}
+	sentinel := filepath.Join(layout.PostgresDir, "data", "PG_VERSION")
+	if err := os.MkdirAll(filepath.Dir(sentinel), 0o755); err != nil {
+		t.Fatalf("MkdirAll(%q): %v", sentinel, err)
+	}
+	if err := os.WriteFile(sentinel, []byte("18\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile(%q): %v", sentinel, err)
+	}
+
+	originalPrepareWorkspace := localHostPrepareWorkspace
+	originalStartEmbeddedPostgres := localHostStartEmbeddedPostgres
+	t.Cleanup(func() {
+		localHostPrepareWorkspace = originalPrepareWorkspace
+		localHostStartEmbeddedPostgres = originalStartEmbeddedPostgres
+	})
+	localHostPrepareWorkspace = func(eshulocal.Layout) (*eshulocal.OwnerLock, error) {
+		return &eshulocal.OwnerLock{}, nil
+	}
+	localHostStartEmbeddedPostgres = func(context.Context, eshulocal.Layout) (*eshulocal.ManagedPostgres, error) {
+		t.Fatal("embedded postgres must not start when managed local graph startup fails closed")
+		return nil, nil
+	}
+
+	err := RunOwnedHostWithLayout(context.Background(), io.Discard, layout, ModeWatch)
+	if err == nil {
+		t.Fatal("RunOwnedHostWithLayout() error = nil, want managed local graph unsupported error")
+	}
+	if _, statErr := os.Stat(sentinel); statErr != nil {
+		t.Fatalf("expected %q to survive failed authoritative start, got stat error: %v", sentinel, statErr)
 	}
 }
 
@@ -353,7 +397,6 @@ func TestRunOwnedHostWithLayoutClosesManagedPostgresOnBootstrapFailure(t *testin
 		name              string
 		profile           querycontract.QueryProfile
 		bootstrapErr      error
-		graphStartErr     error
 		graphBootstrapErr error
 		wantGraphShutdown bool
 	}{
@@ -363,9 +406,10 @@ func TestRunOwnedHostWithLayoutClosesManagedPostgresOnBootstrapFailure(t *testin
 			bootstrapErr: errors.New("apply local postgres bootstrap: migration 515 failed"),
 		},
 		{
-			name:          "managed graph start failure closes embedded postgres",
-			profile:       querycontract.ProfileLocalAuthoritative,
-			graphStartErr: errors.New("start graph failed"),
+			name:              "authoritative postgres bootstrap failure stops managed graph and closes embedded postgres",
+			profile:           querycontract.ProfileLocalAuthoritative,
+			bootstrapErr:      errors.New("apply local postgres bootstrap: migration 515 failed"),
+			wantGraphShutdown: true,
 		},
 		{
 			name:              "graph bootstrap failure stops graph and closes embedded postgres",
@@ -426,9 +470,6 @@ func TestRunOwnedHostWithLayoutClosesManagedPostgresOnBootstrapFailure(t *testin
 
 			graphStopped := false
 			localHostStartManagedGraph = func(context.Context, eshulocal.Layout, RuntimeConfig) (*ManagedGraph, error) {
-				if tc.graphStartErr != nil {
-					return nil, tc.graphStartErr
-				}
 				return &ManagedGraph{
 					Backend:  querycontract.GraphBackendNeo4j,
 					Address:  "127.0.0.1",
@@ -456,9 +497,6 @@ func TestRunOwnedHostWithLayoutClosesManagedPostgresOnBootstrapFailure(t *testin
 			}, ModeWatch)
 
 			wantErr := tc.bootstrapErr
-			if wantErr == nil {
-				wantErr = tc.graphStartErr
-			}
 			if wantErr == nil {
 				wantErr = tc.graphBootstrapErr
 			}

@@ -148,10 +148,8 @@ jobs:
       fail-fast: false
       matrix:
         pair: [1, 2]
-        # NornicDB legs disabled by owner order (2026-11-05); Neo4j is the
-        # supported backend (#7331). To re-enable, restore `nornicdb` here, pass
-        # `nornicdb neo4j` to the staging step, restore the backend-diff step and
-        # the nornicdb coverage dirs; see docs/internal/ci-workflow-inventory.md ("Re-enabling NornicDB CI").
+        # NornicDB backend and two-backend diffing are retired (#7331); Neo4j
+        # is the sole supported graph backend.
         graph_backend: [neo4j]
     env:
       GATE_COMPOSE_PROJECT: eshu-differential-pair${{ matrix.pair }}-${{ matrix.graph_backend }}
@@ -297,18 +295,6 @@ jobs:
         run: >
           "${{ runner.temp }}/golden-corpus-gate" -phase=writer-coverage
           "-coverage-dirs=${{ runner.temp }}/diff-capture/pair1/neo4j,${{ runner.temp }}/diff-capture/pair2/neo4j"
-
-      - name: Report an advisory backend divergence
-        if: ${{ steps.compare.outcome == 'failure' }}
-        run: |
-          echo "::warning title=Backend divergence (advisory)::Compare backend recordings found a divergence. It does not block this PR (#6965); file an issue for the owning package. The differential-capture artifacts hold the recordings."
-          {
-            echo "### Backend divergence (advisory)"
-            echo
-            echo "\`Compare backend recordings\` failed. It is discovery, not a merge gate (#6965)."
-            echo "Read its step log for the diverging statements, and file an issue for the owning package."
-            echo "The \`differential-capture\` artifacts hold the recordings."
-          } >> "$GITHUB_STEP_SUMMARY"
 
       # D2: the ONE debug bundle for this workflow, hardened by the retry
       # wrapper. The failure scope stays: a plain !cancelled() would

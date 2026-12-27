@@ -18,7 +18,7 @@ All commands accept `--workspace-root`. For owner metadata and locks, see [Local
 
 | Command | Purpose |
 | --- | --- |
-| `eshu graph start` | Starts foreground local-authoritative owner (embedded Postgres, Neo4j graph wiring, ingester, reducer). Flags: `--progress auto|plain|quiet`, `--logs file|terminal|quiet`, `--verbose`. |
+| `eshu graph start` | Fails closed because managed local graph startup is not supported for Neo4j; directs operators to an external Neo4j instance (such as Docker Compose) or `--profile local_lightweight`. Flags: `--progress auto|plain|quiet`, `--logs file|terminal|quiet`, `--verbose`. |
 | `eshu graph status` | Prints owner metadata, backend, PIDs, Bolt/health ports, data/log paths, version, and health. Healthy requires live PID, HTTP health, and successful Bolt handshake. |
 | `eshu graph logs` | Prints `${ESHU_HOME}/local/workspaces/<workspace_id>/logs/graph.log`. |
 | `eshu graph stop` | Sends `SIGTERM` to live owner (stopping children cleanly), or acquires `owner.lock` to reclaim stale metadata. Never delete `owner.json`, `owner.lock`, or Postgres lock files while alive. |

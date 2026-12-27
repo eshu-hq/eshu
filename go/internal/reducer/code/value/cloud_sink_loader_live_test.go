@@ -4,19 +4,14 @@
 //go:build live_neo4j_answer_truth
 
 // Live proof for #6690: the value-flow cloud sink loader finds the cloud sinks
-// the seeded graph implies, through the real loader, on the pinned NornicDB
-// image.
+// the seeded graph implies, through the real loader, on Neo4j.
 //
-// Run against an isolated container on the pinned image:
+// Run against an isolated Neo4j container:
 //
-//	docker run -d --name eshu-answer-truth -e NORNICDB_NO_AUTH=true \
-//	  -e NORNICDB_EMBEDDING_ENABLED=false -p 127.0.0.1:27687:7687 \
-//	  ghcr.io/eshu-hq/nornicdb-amd64-cpu:v1.5.2-hotfix@sha256:ece888de07a150a353f8fbf4755bb92f1126b3878828b81b964fcefaec956ac5
-//	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:27687 go test ./internal/reducer/code/value \
+//	cd go && ESHU_NEO4J_URI=bolt://127.0.0.1:7687 go test ./internal/reducer/code/value \
 //	  -tags live_neo4j_answer_truth -run TestLiveCloudSinkLoader -count=1 -v
 //
-// ESHU_NEO4J_DATABASE selects the database (default "nornic"; use "neo4j" for a
-// Neo4j positive control).
+// ESHU_NEO4J_DATABASE selects the database (default "neo4j").
 package value
 
 import (
@@ -87,7 +82,7 @@ func TestLiveCloudSinkLoader(t *testing.T) {
 	}
 	database := strings.TrimSpace(os.Getenv("ESHU_NEO4J_DATABASE"))
 	if database == "" {
-		database = "nornic"
+		database = "neo4j"
 	}
 	auth := neo4jdriver.NoAuth()
 	if user := os.Getenv("ESHU_NEO4J_USERNAME"); user != "" {

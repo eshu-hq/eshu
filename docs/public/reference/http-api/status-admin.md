@@ -160,9 +160,9 @@ The count is a lower bound (`N+`) if the read hit its 5,000-candidate cap
 (dry runs examine at most 1,000 nodes and report only `eligible` ones). The
 check runs after `query_readback` passes and fails closed on read errors (WARN
 `hosted readiness legacy workload detection failed`, no error text in body).
-Detection is validated on Neo4j only: on any other graph backend (such as
-`ESHU_GRAPH_BACKEND=nornicdb`) or when 5,000 candidates yield zero leftovers,
-the check reports `unknown` with no `failure_class`. Clear leftovers via the
+Detection runs on Neo4j only: when 5,000 candidates yield zero leftovers (or no
+verdict is recorded), the check reports `unknown` with no `failure_class`. Clear
+leftovers via the
 [leftover retirement runbook](https://github.com/eshu-hq/eshu/blob/main/docs/internal/runbooks/legacy-workload-retirement-runbook.md).
 
 ## Pipeline, Collector, And Ingester Status

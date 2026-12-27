@@ -41,10 +41,6 @@ var pinnedFakeCopies = map[string][]string{
 		"cloud/resource/harness_test.go",
 		"kubernetes/harness_test.go",
 	},
-	"backendRestartTerminalGroupExecutor": {
-		"cloud/gcp/relationship/harness_test.go",
-		"cloud/resource/harness_test.go",
-	},
 	"noopGroupExecutor": {
 		"cloud/aws/ec2/harness_test.go",
 		"cloud/aws/iam/harness_test.go",
@@ -180,7 +176,6 @@ func TestPinnedFakeCopiesStayIdentical(t *testing.T) {
 	for _, typeName := range []string{
 		"recordingExecutor",
 		"recordingGroupExecutor",
-		"backendRestartTerminalGroupExecutor",
 		"noopGroupExecutor",
 	} {
 		files := pinnedFakeCopies[typeName]

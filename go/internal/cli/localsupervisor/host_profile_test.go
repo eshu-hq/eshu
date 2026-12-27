@@ -53,7 +53,7 @@ func TestResolveLocalHostRuntimeConfig(t *testing.T) {
 				return ""
 			}
 		})
-		if err == nil || !strings.Contains(err.Error(), "neo4j") {
+		if err == nil || !strings.Contains(strings.ToLower(err.Error()), "neo4j") {
 			t.Fatalf("resolveLocalHostRuntimeConfig() error = %v, want neo4j-only error", err)
 		}
 	})
