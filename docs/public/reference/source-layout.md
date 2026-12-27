@@ -98,7 +98,6 @@ live in the repository today.
 | `go/internal/status/` | pipeline lifecycle and request reporting |
 | `go/internal/storage/` | Postgres adapters plus backend-neutral Cypher graph writers and backend-specific graph adapters |
 | `go/internal/telemetry/` | OTEL tracing, metrics, and structured logging |
-| `go/internal/terraformschema/` | packaged Terraform provider schemas and schema loader |
 | `go/internal/truth/` | canonical truth contracts |
 | `go/pkg/` | shared importable data-plane helpers (`go/pkg/log` canonical `slog` attribute constructors) |
 | `deploy/` | deployment assets: Helm chart, minimal Kubernetes manifests, Argo CD examples, and local observability add-ons |
@@ -144,8 +143,8 @@ The write path is intentionally split:
 - `go/internal/reducer/` owns cross-domain materialization, shared projection
   intents, platform materialization, dependency projection, and repair flows
 - `go/internal/relationships/` owns relationship extraction, including
-  Terraform schema-driven evidence backed by the packaged schemas in
-  `go/internal/terraformschema/`
+  Terraform schema-driven evidence backed by the provider schemas in
+  `github.com/eshu-hq/eshu-sdk/terraformschema`
 
 This is the normal-path ownership. If a new collector or parser feature is
 added, it belongs under these Go packages.
@@ -187,9 +186,11 @@ All durable state is accessed through Go storage adapters:
 Terraform provider schema assets are first-class runtime inputs, not leftover
 artifacts:
 
-- packaged assets live in `go/internal/terraformschema/schemas/*.json.gz`
-- the loader and classification logic live in `go/internal/terraformschema/`
-- runtime relationship extraction uses those assets through
+- the bundles and their resolver live in the
+  `github.com/eshu-hq/eshu-sdk/terraformschema` module that `go/go.mod` pins
+- `go/internal/relationships/tfconfig/` reads Terraform and OpenTofu resource
+  blocks with the pure-Go `hcl/v2` parser
+- runtime relationship extraction uses both through
   `go/internal/relationships/`
 
 If provider schemas move or change format, update both the runtime code and the

@@ -4,41 +4,238 @@
 package relationships
 
 import (
-	"io/fs"
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
-	"regexp"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
 
 	tfresource "github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource"
-	"github.com/eshu-hq/eshu/go/internal/terraformschema"
+	"github.com/eshu-hq/eshu-sdk/terraformschema"
+
+	"github.com/eshu-hq/eshu/go/internal/relationships/tfconfig"
 )
+
+var genericTerraformResourceNames = map[string]struct{}{
+	"main":    {},
+	"this":    {},
+	"default": {},
+	"primary": {},
+	"example": {},
+	"test":    {},
+	"temp":    {},
+	"tmp":     {},
+}
+
+// TerraformSchemaStats tallies schema-driven Terraform resource lookups in one
+// discovery pass. Exact, UnionFallback, and NotFound count resources by
+// terraformschema.ResolutionMode; LoadFailures counts files skipped because the
+// provider schema registry failed to load; ParseErrors counts raw Terraform or
+// OpenTofu configuration files that did not parse.
+type TerraformSchemaStats struct {
+	Exact         int
+	UnionFallback int
+	NotFound      int
+	LoadFailures  int
+	ParseErrors   int
+}
+
+// terraformSchemaLoad is one registry load outcome, cached for the process.
+// resolved memoizes found Registry.Resolve results by terraformSchemaKey, so a
+// resource type repeated across files is deep-copied out of the registry once
+// per load. Not-found results are not stored: their keys come from arbitrary
+// configuration text and would grow the memo without bound. Stored values are
+// shared between callers and must be treated as read-only.
+type terraformSchemaLoad struct {
+	registry *terraformschema.Registry
+	err      error
+	resolved sync.Map // terraformSchemaKey -> terraformschema.ResolvedSchema
+}
+
+// terraformSchemaKey is one Registry.Resolve argument tuple.
+type terraformSchemaKey struct {
+	source       string
+	major        int
+	resourceType string
+}
+
+// resolve is Registry.Resolve with found results memoized for this load.
+func (l *terraformSchemaLoad) resolve(source string, major int, resourceType string) (terraformschema.ResolvedSchema, error) {
+	key := terraformSchemaKey{source: source, major: major, resourceType: resourceType}
+	if cached, ok := l.resolved.Load(key); ok {
+		return cached.(terraformschema.ResolvedSchema), nil
+	}
+	resolved, err := l.registry.Resolve(source, major, resourceType)
+	if err != nil {
+		return resolved, fmt.Errorf("resolve terraform schema %q for %q major %d: %w", resourceType, source, major, err)
+	}
+	if resolved.Mode != terraformschema.ResolutionNotFound {
+		l.resolved.Store(key, resolved)
+	}
+	return resolved, nil
+}
 
 var (
-	terraformResourceBlockPattern = regexp.MustCompile(`(?is)resource\s+"([^"]+)"\s+"([^"]+)"\s*\{(.*?)\n\}`)
-	terraformQuotedValuePattern   = regexp.MustCompile(`(?i)\b([A-Za-z0-9_]+)\b\s*=\s*"([^"]+)"`)
-	genericTerraformResourceNames = map[string]struct{}{
-		"main":    {},
-		"this":    {},
-		"default": {},
-		"primary": {},
-		"example": {},
-		"test":    {},
-		"temp":    {},
-		"tmp":     {},
+	terraformSchemaCache     atomic.Pointer[terraformSchemaLoad]
+	terraformSchemaLoadMu    sync.Mutex
+	terraformSchemaLoadCount atomic.Int64
+)
+
+// terraformSchemaRegistry returns the process-wide provider schema registry.
+// With ESHU_TERRAFORM_SCHEMA_DIR unset it is the embedded
+// eshu-sdk/terraformschema bundle set. With the variable set it is loaded from
+// that directory only, and a load error is returned (and logged once at ERROR)
+// rather than replaced by the embedded bundles: an operator override that does
+// not load must not silently produce answers from a different schema set.
+func terraformSchemaRegistry() (*terraformSchemaLoad, error) {
+	if load := terraformSchemaCache.Load(); load != nil {
+		return load, load.err
+	}
+	terraformSchemaLoadMu.Lock()
+	defer terraformSchemaLoadMu.Unlock()
+	if load := terraformSchemaCache.Load(); load != nil {
+		return load, load.err
+	}
+	terraformSchemaLoadCount.Add(1)
+	dir := strings.TrimSpace(os.Getenv(terraformschema.SchemaDirEnv))
+	load := &terraformSchemaLoad{}
+	if dir == "" {
+		load.registry, load.err = terraformschema.Default()
+		if load.err != nil {
+			load.err = fmt.Errorf("load embedded terraform provider schemas: %w", load.err)
+		}
+	} else {
+		load.registry, load.err = terraformschema.LoadFromDir(dir)
+		if load.err != nil {
+			load.err = fmt.Errorf("load terraform provider schemas from %s=%q: %w", terraformschema.SchemaDirEnv, dir, load.err)
+		}
+	}
+	if load.err != nil {
+		load.registry = nil
+		slog.Error("terraform provider schema registry failed to load; schema-driven Terraform evidence is disabled",
+			slog.String("schema_dir", dir),
+			slog.Any("error", load.err),
+		)
+	}
+	terraformSchemaCache.Store(load)
+	return load, load.err
+}
+
+// discoverRawTerraformSchemaEvidence parses a raw content fact's Terraform or
+// OpenTofu configuration with hcl/v2 and emits schema-driven evidence. Files
+// that are not .tf, .tofu, .tf.json, or .tofu.json are skipped.
+func discoverRawTerraformSchemaEvidence(
+	sourceRepoID, filePath, content string,
+	matcher *catalogMatcher,
+	seen map[evidenceKey]struct{},
+	stats *DiscoveryStats,
+) []EvidenceFact {
+	if !tfconfig.IsConfigPath(filePath) || strings.TrimSpace(content) == "" {
+		return nil
+	}
+	file, err := tfconfig.Parse(filePath, []byte(content))
+	if err != nil {
+		stats.TerraformSchema.ParseErrors++
+		slog.Warn("skipping terraform configuration that does not parse",
+			slog.String("path", filePath),
+			slog.Any("error", err),
+		)
+		return nil
+	}
+	return discoverTerraformSchemaEvidence(sourceRepoID, filePath, file, matcher, seen, stats)
+}
+
+// discoverStructuredTerraformSchemaEvidence emits schema-driven evidence from
+// a file fact's parsed_file_data terraform_resources bucket. It reports false
+// when the bucket is absent, so the caller can still read raw content.
+func discoverStructuredTerraformSchemaEvidence(
+	sourceRepoID, filePath string,
+	parsedFileData map[string]any,
+	matcher *catalogMatcher,
+	seen map[evidenceKey]struct{},
+	stats *DiscoveryStats,
+) ([]EvidenceFact, bool) {
+	file, ok := tfconfig.FromParsedFileData(parsedFileData)
+	if !ok {
+		return nil, false
+	}
+	return discoverTerraformSchemaEvidence(sourceRepoID, filePath, file, matcher, seen, stats), true
+}
+
+// discoverTerraformSchemaEvidence is the one decision path both inputs share,
+// so a file fact and a content fact for the same source agree on every fact.
+func discoverTerraformSchemaEvidence(
+	sourceRepoID, filePath string,
+	file tfconfig.File,
+	matcher *catalogMatcher,
+	seen map[evidenceKey]struct{},
+	stats *DiscoveryStats,
+) []EvidenceFact {
+	if len(file.Resources) == 0 {
+		return nil
+	}
+	load, err := terraformSchemaRegistry()
+	if err != nil {
+		stats.TerraformSchema.LoadFailures++
+		return nil
 	}
 
-	// Lock order invariant: terraformSchemaBootstrapMu -> terraformSchemaRegistryMu.
-	terraformSchemaBootstrapMu     sync.Mutex
-	terraformSchemaRegistryMu      sync.RWMutex
-	terraformSchemaBootstrap       bool
-	terraformSchemaFSRegisterCalls atomic.Int64
-	terraformResourceExtractors    = map[string][]terraformResourceExtractor{}
-)
+	var evidence []EvidenceFact
+	for _, res := range file.Resources {
+		resolved, ok := resolveTerraformResourceSchema(load, file, res)
+		switch resolved.Mode {
+		case terraformschema.ResolutionExact:
+			stats.TerraformSchema.Exact++
+		case terraformschema.ResolutionUnionFallback:
+			stats.TerraformSchema.UnionFallback++
+		default:
+			stats.TerraformSchema.NotFound++
+		}
+		if !ok {
+			continue
+		}
+		rel, ok := terraformSchemaRelationship(res, resolved)
+		if !ok {
+			continue
+		}
+		evidence = append(evidence, matchCatalog(
+			sourceRepoID,
+			rel.CandidateName,
+			filePath,
+			rel.EvidenceKind,
+			rel.RelationshipType,
+			rel.Confidence,
+			rel.Rationale,
+			"terraform-schema",
+			matcher,
+			seen,
+			rel.Details,
+		)...)
+	}
+	return evidence
+}
+
+// resolveTerraformResourceSchema looks a resource up by (provider source,
+// major, type). A bare implied provider that several bundled namespaces share
+// falls back to the registry's deterministic all-provider scan.
+func resolveTerraformResourceSchema(
+	load *terraformSchemaLoad,
+	file tfconfig.File,
+	res tfconfig.Resource,
+) (terraformschema.ResolvedSchema, bool) {
+	resourceType := normalizeResourceType(res.Type)
+	pin := file.PinFor(res)
+	resolved, err := load.resolve(pin.Source, pin.Major, resourceType)
+	if errors.Is(err, terraformschema.ErrAmbiguousProviderSource) {
+		resolved, err = load.resolve("", 0, resourceType)
+	}
+	if err != nil {
+		return terraformschema.ResolvedSchema{Mode: terraformschema.ResolutionNotFound}, false
+	}
+	return resolved, resolved.Mode != terraformschema.ResolutionNotFound
+}
 
 type terraformResourceRelationship struct {
 	EvidenceKind     EvidenceKind
@@ -49,270 +246,80 @@ type terraformResourceRelationship struct {
 	Details          map[string]any
 }
 
-type terraformResourceExtractor func(resourceType, resourceName, body string) []terraformResourceRelationship
-
-func RegisterSchemaDrivenTerraformExtractors(schemaDir string) map[string]int {
-	if schemaDir == "" {
-		return map[string]int{}
+// terraformSchemaRelationship picks the candidate name: the first identity key
+// with a literal value (top level, then metadata), else a non-generic resource
+// name. Sensitive and write-only attributes are never identity keys.
+func terraformSchemaRelationship(
+	res tfconfig.Resource,
+	resolved terraformschema.ResolvedSchema,
+) (terraformResourceRelationship, bool) {
+	resourceType := normalizeResourceType(res.Type)
+	redacted := make(map[string]struct{}, len(resolved.SensitivePaths)+len(resolved.WriteOnlyPaths))
+	for _, path := range append(append([]string(nil), resolved.SensitivePaths...), resolved.WriteOnlyPaths...) {
+		redacted[path] = struct{}{}
 	}
-	info, err := os.Stat(schemaDir)
-	if err != nil || !info.IsDir() {
-		return map[string]int{}
-	}
 
-	terraformSchemaRegistryMu.Lock()
-	defer terraformSchemaRegistryMu.Unlock()
-
-	summary := map[string]int{}
-	matches, err := filepath.Glob(filepath.Join(schemaDir, "*.json*"))
-	if err != nil {
-		return summary
-	}
-	sort.Strings(matches)
-
-	for _, schemaPath := range matches {
-		schema, err := terraformschema.LoadProviderSchema(schemaPath)
-		if err != nil {
-			slog.Warn("failed to load terraform provider schema",
-				slog.String("schema_path", schemaPath),
-				slog.Any("error", err),
-			)
+	candidate, matchedKey := "", ""
+	confidence := DefaultConfidenceRegistry.TerraformIdentityKeyConfidence()
+	for _, key := range resolved.IdentityKeys {
+		if isRedactedTerraformKey(key, resolved, redacted) {
 			continue
 		}
-		if schema == nil {
-			continue
+		value := res.Literals[key]
+		if value == "" {
+			value = res.Literals["metadata."+key]
 		}
-		registerProviderSchemaLocked(schema, summary)
-	}
-
-	if len(summary) > 0 {
-		terraformSchemaBootstrap = true
-	}
-	return summary
-}
-
-// RegisterSchemaDrivenTerraformExtractorsFromFS loads packaged Terraform
-// provider schemas from fsys (such as terraformschema.EmbeddedSchemasFS()) and
-// registers schema-driven extractors for any resource type not yet registered.
-func RegisterSchemaDrivenTerraformExtractorsFromFS(fsys fs.FS) map[string]int {
-	if fsys == nil {
-		return map[string]int{}
-	}
-	terraformSchemaFSRegisterCalls.Add(1)
-	entries, err := fs.ReadDir(fsys, ".")
-	if err != nil {
-		slog.Warn("failed to list embedded terraform provider schemas",
-			slog.Any("error", err),
-		)
-		return map[string]int{}
-	}
-
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
-		if matched, matchErr := filepath.Match("*.json*", name); matchErr == nil && matched {
-			names = append(names, name)
-		}
-	}
-	sort.Strings(names)
-
-	terraformSchemaRegistryMu.Lock()
-	defer terraformSchemaRegistryMu.Unlock()
-
-	summary := map[string]int{}
-	for _, name := range names {
-		schema, err := terraformschema.LoadProviderSchemaFromFS(fsys, name)
-		if err != nil {
-			slog.Warn("failed to load embedded terraform provider schema",
-				slog.String("schema_name", name),
-				slog.Any("error", err),
-			)
-			continue
-		}
-		if schema == nil {
-			continue
-		}
-		registerProviderSchemaLocked(schema, summary)
-	}
-
-	if len(summary) > 0 {
-		terraformSchemaBootstrap = true
-	}
-	return summary
-}
-
-func registerProviderSchemaLocked(schema *terraformschema.ProviderSchemaInfo, summary map[string]int) {
-	providerResourceTypes := schema.ProviderResourceTypes
-	if len(providerResourceTypes) == 0 && len(schema.ResourceTypes) > 0 {
-		providerResourceTypes = map[string]map[string]map[string]terraformschema.AttributeSchema{
-			schema.ProviderKey: schema.ResourceTypes,
-		}
-	}
-
-	providerKeys := schema.ProviderKeys
-	if len(providerKeys) == 0 {
-		providerKeys = make([]string, 0, len(providerResourceTypes))
-		for providerKey := range providerResourceTypes {
-			providerKeys = append(providerKeys, providerKey)
-		}
-		sort.Strings(providerKeys)
-	}
-
-	for _, providerKey := range providerKeys {
-		resourceTypes := providerResourceTypes[providerKey]
-		if len(resourceTypes) == 0 {
-			continue
-		}
-
-		registeredCount := 0
-		for resourceType, attributes := range resourceTypes {
-			normalized := normalizeResourceType(resourceType)
-			if _, exists := terraformResourceExtractors[normalized]; exists {
-				continue
-			}
-
-			identityKeys := terraformschema.InferIdentityKeys(attributes)
-			category := tfresource.ClassifyResourceCategory(resourceType)
-			service := tfresource.ClassifyResourceService(resourceType)
-			terraformResourceExtractors[normalized] = []terraformResourceExtractor{
-				makeTerraformSchemaExtractor(identityKeys, service, category),
-			}
-			registeredCount++
-		}
-		summary[filepath.Base(providerKey)] += registeredCount
-	}
-}
-
-func getTerraformResourceExtractors(resourceType string) []terraformResourceExtractor {
-	terraformSchemaRegistryMu.RLock()
-	defer terraformSchemaRegistryMu.RUnlock()
-
-	registered := terraformResourceExtractors[normalizeResourceType(resourceType)]
-	if len(registered) == 0 {
-		return nil
-	}
-	cloned := make([]terraformResourceExtractor, len(registered))
-	copy(cloned, registered)
-	return cloned
-}
-
-func ensureDefaultTerraformSchemaExtractors() {
-	terraformSchemaRegistryMu.RLock()
-	bootstrapped := terraformSchemaBootstrap
-	terraformSchemaRegistryMu.RUnlock()
-	if bootstrapped {
-		return
-	}
-
-	terraformSchemaBootstrapMu.Lock()
-	defer terraformSchemaBootstrapMu.Unlock()
-
-	terraformSchemaRegistryMu.RLock()
-	bootstrapped = terraformSchemaBootstrap
-	terraformSchemaRegistryMu.RUnlock()
-	if bootstrapped {
-		return
-	}
-
-	if summary := RegisterSchemaDrivenTerraformExtractors(defaultTerraformSchemaDir()); len(summary) > 0 {
-		return
-	}
-	RegisterSchemaDrivenTerraformExtractorsFromFS(terraformschema.EmbeddedSchemasFS())
-}
-
-func discoverTerraformSchemaEvidence(
-	sourceRepoID, filePath, content string,
-	matcher *catalogMatcher,
-	seen map[evidenceKey]struct{},
-) []EvidenceFact {
-	ensureDefaultTerraformSchemaExtractors()
-
-	var evidence []EvidenceFact
-	for _, match := range terraformResourceBlockPattern.FindAllStringSubmatch(content, -1) {
-		if len(match) < 4 {
-			continue
-		}
-		resourceType := normalizeResourceType(match[1])
-		resourceName := strings.TrimSpace(match[2])
-		body := match[3]
-
-		for _, extractor := range getTerraformResourceExtractors(resourceType) {
-			for _, rel := range extractor(resourceType, resourceName, body) {
-				evidence = append(evidence, matchCatalog(
-					sourceRepoID,
-					rel.CandidateName,
-					filePath,
-					rel.EvidenceKind,
-					rel.RelationshipType,
-					rel.Confidence,
-					rel.Rationale,
-					"terraform-schema",
-					matcher,
-					seen,
-					rel.Details,
-				)...)
-			}
-		}
-	}
-	return evidence
-}
-
-func makeTerraformSchemaExtractor(
-	identityKeys []string,
-	service string,
-	category string,
-) terraformResourceExtractor {
-	return func(resourceType, resourceName, body string) []terraformResourceRelationship {
-		candidate := ""
-		matchedKey := ""
-		confidence := DefaultConfidenceRegistry.TerraformIdentityKeyConfidence()
-
-		for _, key := range identityKeys {
-			value := firstTerraformQuotedValue(body, key)
-			if value == "" {
-				continue
-			}
-			candidate = value
-			matchedKey = key
+		if value != "" {
+			candidate, matchedKey = value, key
 			break
 		}
-
-		if candidate == "" {
-			lowerName := strings.ToLower(strings.TrimSpace(resourceName))
-			if _, generic := genericTerraformResourceNames[lowerName]; generic || lowerName == "" {
-				return nil
-			}
-			candidate = resourceName
-			matchedKey = "resource_name"
-			confidence = DefaultConfidenceRegistry.TerraformResourceNameFallbackWeight()
-		}
-
-		_, suffix, ok := strings.Cut(resourceType, "_")
-		if !ok || suffix == "" {
-			suffix = resourceType
-		}
-
-		return []terraformResourceRelationship{
-			{
-				EvidenceKind:     terraformSchemaEvidenceKind(resourceType, service, suffix),
-				RelationshipType: RelProvisionsDependencyFor,
-				Confidence:       confidence,
-				Rationale:        "Terraform " + resourceType + " provisions " + category + " infrastructure",
-				CandidateName:    candidate,
-				Details: map[string]any{
-					"resource_type":    resourceType,
-					"resource_name":    resourceName,
-					"resource_service": service,
-					"identity_key":     matchedKey,
-					"category":         category,
-					"schema_driven":    true,
-				},
-			},
-		}
 	}
+	if candidate == "" {
+		lowerName := strings.ToLower(strings.TrimSpace(res.Name))
+		if _, generic := genericTerraformResourceNames[lowerName]; generic || lowerName == "" {
+			return terraformResourceRelationship{}, false
+		}
+		candidate, matchedKey = res.Name, "resource_name"
+		confidence = DefaultConfidenceRegistry.TerraformResourceNameFallbackWeight()
+	}
+
+	service := tfresource.ClassifyResourceService(resourceType)
+	category := tfresource.ClassifyResourceCategory(resourceType)
+	_, suffix, ok := strings.Cut(resourceType, "_")
+	if !ok || suffix == "" {
+		suffix = resourceType
+	}
+	return terraformResourceRelationship{
+		EvidenceKind:     terraformSchemaEvidenceKind(resourceType, service, suffix),
+		RelationshipType: RelProvisionsDependencyFor,
+		Confidence:       confidence,
+		Rationale:        "Terraform " + resourceType + " provisions " + category + " infrastructure",
+		CandidateName:    candidate,
+		Details: map[string]any{
+			"resource_type":          resourceType,
+			"resource_name":          res.Name,
+			"resource_service":       service,
+			"identity_key":           matchedKey,
+			"category":               category,
+			"schema_driven":          true,
+			"schema_resolution_mode": string(resolved.Mode),
+			"schema_provider_source": resolved.ProviderSource,
+			"schema_bundle_versions": strings.Join(resolved.MatchedVersions, ","),
+		},
+	}, true
+}
+
+// isRedactedTerraformKey guards the caller side of the identity contract:
+// terraformschema.InferIdentityKeys already drops sensitive and write-only
+// attributes, and this check keeps a future registry change from leaking one.
+func isRedactedTerraformKey(key string, resolved terraformschema.ResolvedSchema, redacted map[string]struct{}) bool {
+	if attr, ok := resolved.Attributes[key]; ok &&
+		(attr.Sensitive || attr.WriteOnly || attr.ContainsSensitive || attr.ContainsWriteOnly) {
+		return true
+	}
+	_, top := redacted[key]
+	_, nested := redacted["metadata."+key]
+	return top || nested
 }
 
 func terraformSchemaEvidenceKind(resourceType, service, suffix string) EvidenceKind {
@@ -322,26 +329,6 @@ func terraformSchemaEvidenceKind(resourceType, service, suffix string) EvidenceK
 	return EvidenceKind("TERRAFORM_" + strings.ToUpper(suffix))
 }
 
-func defaultTerraformSchemaDir() string {
-	return terraformschema.DefaultSchemaDir()
-}
-
 func normalizeResourceType(resourceType string) string {
 	return strings.ToLower(strings.TrimSpace(resourceType))
-}
-
-func firstTerraformQuotedValue(content, key string) string {
-	for _, match := range terraformQuotedValuePattern.FindAllStringSubmatch(content, -1) {
-		if len(match) < 3 {
-			continue
-		}
-		if !strings.EqualFold(strings.TrimSpace(match[1]), key) {
-			continue
-		}
-		value := strings.TrimSpace(match[2])
-		if value != "" {
-			return value
-		}
-	}
-	return ""
 }

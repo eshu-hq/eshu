@@ -247,7 +247,7 @@ Terraform provider-schema and relationship extraction:
 
 ```bash
 cd go
-go test ./internal/terraformschema ./internal/relationships ./internal/storage/postgres -count=1
+go test ./internal/relationships/... ./internal/storage/postgres -count=1
 ```
 
 ## Diff-Scoped Gate Base

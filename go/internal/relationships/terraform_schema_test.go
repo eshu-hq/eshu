@@ -4,10 +4,13 @@
 package relationships
 
 import (
+	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -21,23 +24,19 @@ func fixtureSchemaDir(t *testing.T) string {
 	return filepath.Join("..", "..", "..", "tests", "fixtures", "schemas")
 }
 
-func TestRegisterSchemaDrivenTerraformExtractorsRegistersFixtureTypes(t *testing.T) {
-	resetTerraformSchemaRegistryForTest()
+func TestTerraformSchemaDirOverrideLoadsFixtureSchemas(t *testing.T) {
+	useTerraformSchemaDirForTest(t, fixtureSchemaDir(t))
 
-	summary := RegisterSchemaDrivenTerraformExtractors(fixtureSchemaDir(t))
-	if got := summary["aws"]; got == 0 {
-		t.Fatalf("summary[aws] = %d, want > 0", got)
+	load, err := terraformSchemaRegistry()
+	if err != nil {
+		t.Fatalf("terraformSchemaRegistry() error = %v", err)
 	}
-
-	extractors := getTerraformResourceExtractors("aws_wafv2_web_acl")
-	if len(extractors) == 0 {
-		t.Fatal("expected aws_wafv2_web_acl extractor to be registered")
+	if !load.registry.HasResourceType("hashicorp/aws", 0, "aws_wafv2_web_acl") {
+		t.Fatal("override registry is missing aws_wafv2_web_acl from the fixture schema")
 	}
 }
 
-func TestRegisterSchemaDrivenTerraformExtractorsRegistersMultipleProviders(t *testing.T) {
-	resetTerraformSchemaRegistryForTest()
-
+func TestTerraformSchemaDirOverrideLoadsMultiProviderDocument(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "multi-provider-schema.json")
 	content := []byte(`{
@@ -45,65 +44,41 @@ func TestRegisterSchemaDrivenTerraformExtractorsRegistersMultipleProviders(t *te
   "provider_schemas": {
     "registry.terraform.io/hashicorp/google": {
       "resource_schemas": {
-        "google_storage_bucket": {
-          "block": {
-            "attributes": {
-              "name": {"type": "string"}
-            }
-          }
-        }
+        "google_storage_bucket": {"block": {"attributes": {"name": {"type": "string"}}}}
       }
     },
     "registry.terraform.io/hashicorp/aws": {
       "resource_schemas": {
-        "aws_s3_bucket": {
-          "block": {
-            "attributes": {
-              "bucket": {"type": "string"}
-            }
-          }
-        }
+        "aws_s3_bucket": {"block": {"attributes": {"bucket": {"type": "string"}}}}
       }
     }
   }
 }`)
-	if err := os.WriteFile(path, content, 0o644); err != nil {
+	if err := os.WriteFile(path, content, 0o600); err != nil {
 		t.Fatalf("WriteFile(%q) error = %v", path, err)
 	}
+	useTerraformSchemaDirForTest(t, dir)
 
-	summary := RegisterSchemaDrivenTerraformExtractors(dir)
-	if got := summary["aws"]; got == 0 {
-		t.Fatalf("summary[aws] = %d, want > 0", got)
-	}
-	if got := summary["google"]; got == 0 {
-		t.Fatalf("summary[google] = %d, want > 0", got)
-	}
-
-	if extractors := getTerraformResourceExtractors("aws_s3_bucket"); len(extractors) == 0 {
-		t.Fatal("expected aws_s3_bucket extractor to be registered")
-	}
-	if extractors := getTerraformResourceExtractors("google_storage_bucket"); len(extractors) == 0 {
-		t.Fatal("expected google_storage_bucket extractor to be registered")
-	}
+	envelopes := []facts.Envelope{rawTerraformEnvelope("storage.tf", `resource "aws_s3_bucket" "logs" {
+  bucket = "logs-bucket"
 }
 
-func TestRegisterSchemaDrivenTerraformExtractorsIsIdempotent(t *testing.T) {
-	resetTerraformSchemaRegistryForTest()
-
-	first := RegisterSchemaDrivenTerraformExtractors(fixtureSchemaDir(t))
-	second := RegisterSchemaDrivenTerraformExtractors(fixtureSchemaDir(t))
-
-	if got := first["aws"]; got == 0 {
-		t.Fatalf("first[aws] = %d, want > 0", got)
+resource "google_storage_bucket" "assets" {
+  name = "assets-bucket"
+}`)}
+	catalog := []CatalogEntry{
+		{RepoID: "repo-logs", Aliases: []string{"logs-bucket"}},
+		{RepoID: "repo-assets", Aliases: []string{"assets-bucket"}},
 	}
-	if got := second["aws"]; got != 0 {
-		t.Fatalf("second[aws] = %d, want 0 after first registration", got)
+	got := discoveredCandidates(DiscoverEvidence(envelopes, catalog))
+	sort.Strings(got)
+	if want := []string{"repo-assets=assets-bucket", "repo-logs=logs-bucket"}; strings.Join(got, ";") != strings.Join(want, ";") {
+		t.Fatalf("candidates = %v, want %v", got, want)
 	}
 }
 
 func TestDiscoverEvidenceIncludesSchemaDrivenTerraformEvidence(t *testing.T) {
-	resetTerraformSchemaRegistryForTest()
-	RegisterSchemaDrivenTerraformExtractors(fixtureSchemaDir(t))
+	useTerraformSchemaDirForTest(t, fixtureSchemaDir(t))
 
 	envelopes := []facts.Envelope{
 		{
@@ -138,8 +113,7 @@ func TestDiscoverEvidenceIncludesSchemaDrivenTerraformEvidence(t *testing.T) {
 }
 
 func TestDiscoverEvidenceSchemaDrivenFallbackUsesResourceName(t *testing.T) {
-	resetTerraformSchemaRegistryForTest()
-	RegisterSchemaDrivenTerraformExtractors(fixtureSchemaDir(t))
+	useTerraformSchemaDirForTest(t, fixtureSchemaDir(t))
 
 	envelopes := []facts.Envelope{
 		{
@@ -167,8 +141,7 @@ func TestDiscoverEvidenceSchemaDrivenFallbackUsesResourceName(t *testing.T) {
 }
 
 func TestDiscoverEvidenceSchemaDrivenSkipsGenericResourceName(t *testing.T) {
-	resetTerraformSchemaRegistryForTest()
-	RegisterSchemaDrivenTerraformExtractors(fixtureSchemaDir(t))
+	useTerraformSchemaDirForTest(t, fixtureSchemaDir(t))
 
 	envelopes := []facts.Envelope{
 		{
@@ -193,8 +166,7 @@ func TestDiscoverEvidenceSchemaDrivenSkipsGenericResourceName(t *testing.T) {
 }
 
 func TestDiscoverEvidenceIncludesTypedPagerDutyTerraformEvidence(t *testing.T) {
-	resetTerraformSchemaRegistryForTest()
-	RegisterSchemaDrivenTerraformExtractors(defaultTerraformSchemaDir())
+	useTerraformSchemaDirForTest(t, "")
 
 	envelopes := []facts.Envelope{
 		{
@@ -300,8 +272,7 @@ resource "pagerduty_webhook_subscription" "checkout-webhook" {
 }
 
 func TestDiscoverEvidencePagerDutyDoesNotUseSensitiveIdentityAttributes(t *testing.T) {
-	resetTerraformSchemaRegistryForTest()
-	RegisterSchemaDrivenTerraformExtractors(defaultTerraformSchemaDir())
+	useTerraformSchemaDirForTest(t, "")
 
 	envelopes := []facts.Envelope{
 		{
@@ -333,85 +304,70 @@ resource "pagerduty_team_membership" "main" {
 	}
 }
 
-func TestEnsureDefaultTerraformSchemaExtractorsFallsBackToEmbeddedSchemas(t *testing.T) {
-	t.Setenv("ESHU_TERRAFORM_SCHEMA_DIR", filepath.Join(t.TempDir(), "nonexistent-schemas"))
-	resetTerraformSchemaRegistryForTest()
-	t.Cleanup(resetTerraformSchemaRegistryForTest)
-
-	envelopes := []facts.Envelope{
-		{
-			ScopeID: "repo-infra",
-			Payload: map[string]any{
-				"artifact_type": "terraform",
-				"relative_path": "main.tf",
-				"content": `resource "aws_wafv2_web_acl" "edge" {
-  name  = "prod-waf-acl"
-  scope = "REGIONAL"
-}`,
-			},
-		},
-	}
-	catalog := []CatalogEntry{
-		{RepoID: "repo-edge", Aliases: []string{"prod-waf-acl"}},
-	}
-
-	evidence := DiscoverEvidence(envelopes, catalog)
-	if len(evidence) != 1 {
-		t.Fatalf("len(evidence) = %d, want 1 from embedded schema fallback: %#v", len(evidence), evidence)
-	}
-	if got, want := evidence[0].EvidenceKind, EvidenceKind("TERRAFORM_WAFV2_WEB_ACL"); got != want {
-		t.Fatalf("EvidenceKind = %q, want %q", got, want)
-	}
-	if got, want := evidence[0].TargetRepoID, "repo-edge"; got != want {
-		t.Fatalf("TargetRepoID = %q, want %q", got, want)
-	}
-}
-
-func TestRegisterSchemaDrivenTerraformExtractorsLogsMalformedSchema(t *testing.T) {
-	resetTerraformSchemaRegistryForTest()
-	t.Cleanup(resetTerraformSchemaRegistryForTest)
-
-	dir := t.TempDir()
-	brokenPath := filepath.Join(dir, "broken.json")
-	if err := os.WriteFile(brokenPath, []byte("{not-json"), 0o644); err != nil {
-		t.Fatalf("WriteFile(%q) error = %v", brokenPath, err)
-	}
-
+func TestTerraformSchemaMissingOverrideDirFailsClosed(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "nonexistent-schemas")
+	useTerraformSchemaDirForTest(t, missing)
 	logBuf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
 		return slog.NewJSONHandler(w, nil)
 	})
 
-	summary := RegisterSchemaDrivenTerraformExtractors(dir)
-	if len(summary) != 0 {
-		t.Fatalf("summary = %#v, want empty for malformed schema", summary)
+	evidence, stats := DiscoverEvidenceWithStats([]facts.Envelope{wafv2Envelope()}, wafv2Catalog())
+	if len(evidence) != 0 {
+		t.Fatalf("len(evidence) = %d, want 0: an override that does not load must not fall back to the embedded bundles: %#v", len(evidence), evidence)
+	}
+	if got := stats.TerraformSchema.LoadFailures; got != 1 {
+		t.Fatalf("TerraformSchema.LoadFailures = %d, want 1", got)
 	}
 	logged := logBuf.String()
-	if !strings.Contains(logged, "broken.json") || !strings.Contains(logged, `"level":"WARN"`) {
-		t.Fatalf("expected structured WARN log mentioning broken.json, got %q", logged)
+	if !strings.Contains(logged, `"level":"ERROR"`) || !strings.Contains(logged, "nonexistent-schemas") {
+		t.Fatalf("expected structured ERROR log naming the override dir, got %q", logged)
+	}
+	if _, err := terraformSchemaRegistry(); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("terraformSchemaRegistry() error = %v, want wrapped fs.ErrNotExist", err)
 	}
 }
 
-func TestEnsureDefaultTerraformSchemaExtractorsConcurrentColdStartRunsOnce(t *testing.T) {
-	t.Setenv("ESHU_TERRAFORM_SCHEMA_DIR", filepath.Join(t.TempDir(), "nonexistent-schemas"))
-	resetTerraformSchemaRegistryForTest()
-	t.Cleanup(resetTerraformSchemaRegistryForTest)
+func TestTerraformSchemaMalformedOverrideDirFailsClosed(t *testing.T) {
+	dir := t.TempDir()
+	brokenPath := filepath.Join(dir, "broken.json")
+	if err := os.WriteFile(brokenPath, []byte("{not-json"), 0o600); err != nil {
+		t.Fatalf("WriteFile(%q) error = %v", brokenPath, err)
+	}
+	useTerraformSchemaDirForTest(t, dir)
+	logBuf := logging.CaptureSlogDefault(t, func(w io.Writer) slog.Handler {
+		return slog.NewJSONHandler(w, nil)
+	})
 
-	envelopes := []facts.Envelope{
-		{
-			ScopeID: "repo-infra",
-			Payload: map[string]any{
-				"artifact_type": "terraform",
-				"relative_path": "main.tf",
-				"content": `resource "aws_wafv2_web_acl" "edge" {
-  name  = "prod-waf-acl"
-  scope = "REGIONAL"
-}`,
-			},
-		},
+	evidence, stats := DiscoverEvidenceWithStats([]facts.Envelope{wafv2Envelope()}, wafv2Catalog())
+	if len(evidence) != 0 || stats.TerraformSchema.LoadFailures != 1 {
+		t.Fatalf("evidence = %d, LoadFailures = %d, want 0 and 1 for a corrupt override", len(evidence), stats.TerraformSchema.LoadFailures)
 	}
-	catalog := []CatalogEntry{
-		{RepoID: "repo-edge", Aliases: []string{"prod-waf-acl"}},
+	logged := logBuf.String()
+	if !strings.Contains(logged, "broken.json") || !strings.Contains(logged, `"level":"ERROR"`) {
+		t.Fatalf("expected structured ERROR log mentioning broken.json, got %q", logged)
 	}
+}
+
+func TestTerraformSchemaEmbeddedRegistryWhenOverrideUnset(t *testing.T) {
+	useTerraformSchemaDirForTest(t, "")
+
+	evidence, stats := DiscoverEvidenceWithStats([]facts.Envelope{wafv2Envelope()}, wafv2Catalog())
+	if len(evidence) != 1 || evidence[0].TargetRepoID != "repo-edge" {
+		t.Fatalf("evidence = %#v, want one repo-edge fact from the embedded bundles", evidence)
+	}
+	if got := evidence[0].Details["schema_resolution_mode"]; got != "union_fallback" {
+		t.Fatalf("schema_resolution_mode = %#v, want union_fallback for an unpinned provider", got)
+	}
+	if got := evidence[0].Details["schema_bundle_versions"]; got != "5.100.0,6.75.0" {
+		t.Fatalf("schema_bundle_versions = %#v, want both AWS bundle versions", got)
+	}
+	if stats.TerraformSchema.UnionFallback != 1 || stats.TerraformSchema.LoadFailures != 0 {
+		t.Fatalf("TerraformSchema stats = %#v, want one union fallback and no load failure", stats.TerraformSchema)
+	}
+}
+
+func TestTerraformSchemaConcurrentColdStartLoadsOnce(t *testing.T) {
+	useTerraformSchemaDirForTest(t, "")
 
 	const workers = 8
 	start := make(chan struct{})
@@ -422,7 +378,7 @@ func TestEnsureDefaultTerraformSchemaExtractorsConcurrentColdStartRunsOnce(t *te
 		go func() {
 			defer wg.Done()
 			<-start
-			evidence := DiscoverEvidence(envelopes, catalog)
+			evidence := DiscoverEvidence([]facts.Envelope{wafv2Envelope()}, wafv2Catalog())
 			if len(evidence) != 1 || evidence[0].TargetRepoID != "repo-edge" {
 				errs <- "missing expected embedded schema evidence"
 			}
@@ -434,10 +390,20 @@ func TestEnsureDefaultTerraformSchemaExtractorsConcurrentColdStartRunsOnce(t *te
 	for msg := range errs {
 		t.Fatal(msg)
 	}
-
-	if got := terraformSchemaFSRegisterCalls.Load(); got != 1 {
-		t.Fatalf("embedded schema bootstrap ran %d times across %d concurrent cold-start callers, want 1", got, workers)
+	if got := terraformSchemaLoadCount.Load(); got != 1 {
+		t.Fatalf("schema registry loaded %d times across %d concurrent cold-start callers, want 1", got, workers)
 	}
+}
+
+func wafv2Envelope() facts.Envelope {
+	return rawTerraformEnvelope("main.tf", `resource "aws_wafv2_web_acl" "edge" {
+  name  = "prod-waf-acl"
+  scope = "REGIONAL"
+}`)
+}
+
+func wafv2Catalog() []CatalogEntry {
+	return []CatalogEntry{{RepoID: "repo-edge", Aliases: []string{"prod-waf-acl"}}}
 }
 
 func evidenceFactByKind(t *testing.T, evidence []EvidenceFact, kind EvidenceKind) EvidenceFact {

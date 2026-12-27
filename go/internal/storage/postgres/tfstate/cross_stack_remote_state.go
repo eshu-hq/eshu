@@ -27,7 +27,7 @@ func parseRemoteStateReads(rows []rawStateFactRow) []tfstatecloud.RemoteStateRea
 		}
 		lineage := strings.TrimSpace(r.Lineage)
 		uid := deriveStateResourceUID(r.ScopeID, lineage, addr)
-		backendKind := strings.ToLower(extractUnredactedAttrString(doc.Attributes.Backend))
+		backendKind := normalizeRemoteStateBackendKind(extractUnredactedAttrString(doc.Attributes.Backend))
 		locatorHash := remoteStateLocatorHash(backendKind, doc.Attributes.Config)
 
 		var outputNames []string
@@ -56,6 +56,7 @@ func parseRemoteStateReads(rows []rawStateFactRow) []tfstatecloud.RemoteStateRea
 }
 
 func remoteStateLocatorHash(backendKind string, cfg map[string]any) string {
+	backendKind = normalizeRemoteStateBackendKind(backendKind)
 	if backendKind == "" || len(cfg) == 0 {
 		return ""
 	}
@@ -85,11 +86,56 @@ func remoteStateLocatorHash(backendKind string, cfg map[string]any) string {
 		if acct != "" && container != "" && key != "" {
 			locator = "azurerm://" + acct + "/" + container + "/" + key
 		}
+	case remoteStateBackendRemote:
+		locator = remoteStateTFELocator(cfg)
 	}
 	if locator == "" {
 		return ""
 	}
 	return coretfstate.ScopeLocatorHash(coretfstate.BackendKind(backendKind), locator)
+}
+
+// remoteStateBackendRemote is the HCP Terraform / Terraform Enterprise backend
+// kind. The collector's owner-side scopes use it for both the "remote" backend
+// and the "cloud" block, so the consumer side folds "cloud" into it too.
+const remoteStateBackendRemote = "remote"
+
+// remoteStateDefaultTFEHostname is the host HCP Terraform implies when a
+// remote backend config omits hostname, matching the collector's default.
+const remoteStateDefaultTFEHostname = "app.terraform.io"
+
+func normalizeRemoteStateBackendKind(raw string) string {
+	kind := strings.ToLower(strings.TrimSpace(raw))
+	if kind == "cloud" {
+		return remoteStateBackendRemote
+	}
+	return kind
+}
+
+// remoteStateTFELocator builds "tfe://<hostname>/<organization>/<workspace>",
+// the collector's owner-side locator for one HCP Terraform or Terraform
+// Enterprise workspace. The workspace comes from the parser's flat
+// "workspace" / "workspaces.name" keys or a state config's nested
+// workspaces.name. A workspaces.prefix names several states, so it, a missing
+// organization, or a segment containing "/" yields no locator.
+func remoteStateTFELocator(cfg map[string]any) string {
+	hostname := strings.ToLower(strings.TrimSpace(CoerceJSONString(cfg["hostname"])))
+	if hostname == "" {
+		hostname = remoteStateDefaultTFEHostname
+	}
+	organization := strings.TrimSpace(CoerceJSONString(cfg["organization"]))
+	workspace := strings.TrimSpace(CoerceJSONString(cfg["workspace"]))
+	if workspace == "" {
+		workspace = strings.TrimSpace(CoerceJSONString(cfg["workspaces.name"]))
+	}
+	if workspaces, ok := cfg["workspaces"].(map[string]any); ok && workspace == "" {
+		workspace = strings.TrimSpace(CoerceJSONString(workspaces["name"]))
+	}
+	if organization == "" || workspace == "" || strings.Contains(hostname, "/") ||
+		strings.Contains(organization, "/") || strings.Contains(workspace, "/") {
+		return ""
+	}
+	return "tfe://" + hostname + "/" + organization + "/" + workspace
 }
 
 func applyRemoteStateBackendResolutions(
@@ -347,7 +393,7 @@ func (s CrossStackStore) loadHCLRemoteStateLocators(
 				continue
 			}
 			dataName := strings.TrimSpace(CoerceJSONString(entry["data_name"]))
-			backendKind := strings.ToLower(strings.TrimSpace(CoerceJSONString(entry["backend"])))
+			backendKind := normalizeRemoteStateBackendKind(CoerceJSONString(entry["backend"]))
 			cfg, _ := entry["remote_state_config"].(map[string]any)
 			locatorHash := remoteStateLocatorHash(backendKind, cfg)
 			stateKey, bucket, bucketExact := remoteStateKeyLocator(backendKind, entry)

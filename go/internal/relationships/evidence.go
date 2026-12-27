@@ -38,14 +38,16 @@ func DiscoverEvidence(envelopes []facts.Envelope, catalog []CatalogEntry) []Evid
 // DiscoveryStats aggregates DiscoverEvidenceWithStats outcomes that are not
 // representable as an EvidenceFact row -- the Flux cross-repo URL resolution
 // tally (issue #5483 C2), the ApplicationSet template-source tally (issue
-// #7767), the Crossplane package resolution tally (issue #12641), and Packer
-// template parse errors. It is additive so future extractors can grow their own
+// #7767), the Crossplane package resolution tally (issue #12641), Packer
+// template parse errors, and the Terraform schema resolution tally (issue
+// #13418). It is additive so future extractors can grow their own
 // tally without widening DiscoverEvidence's signature for every caller.
 type DiscoveryStats struct {
 	FluxCrossRepoURLResolution   FluxCrossRepoURLResolutionStats
 	ApplicationSetTemplateSource ApplicationSetTemplateSourceStats
 	CrossplanePackageResolution  CrossplanePackageResolutionStats
 	PackerParseErrors            PackerParseErrorStats
+	TerraformSchema              TerraformSchemaStats
 }
 
 // DiscoverEvidenceWithStats is DiscoverEvidence plus the DiscoveryStats tally
@@ -150,10 +152,15 @@ func discoverFromEnvelopeWithIndex(
 	// EXTENDS_BASE and template-value signals stay intact.
 	helmKustomizeBlocked := hasHelmKustomizeBannedSegment(filePath)
 
+	// Issue #13418: a file fact whose parser emitted terraform_resources
+	// already carries the resource view, so its raw content is not re-parsed.
+	terraformResourcesParsed := false
 	if len(parsedFileData) > 0 {
-		evidence = append(evidence, discoverStructuredTerraformEvidence(
-			sourceRepoID, filePath, parsedFileData, matcher, seen,
-		)...)
+		var structured []EvidenceFact
+		structured, terraformResourcesParsed = discoverStructuredTerraformEvidence(
+			sourceRepoID, filePath, parsedFileData, matcher, seen, stats,
+		)
+		evidence = append(evidence, structured...)
 		evidence = append(evidence, discoverStructuredTerragruntConfigEvidence(
 			sourceRepoID, filePath, parsedFileData, matcher, seen,
 		)...)
@@ -187,7 +194,7 @@ func discoverFromEnvelopeWithIndex(
 		)...)
 	case isTerraformArtifact(artifactType, filePath):
 		evidence = append(evidence, discoverTerraformEvidence(
-			sourceRepoID, filePath, content, commitSHA, matcher, seen,
+			sourceRepoID, filePath, content, commitSHA, terraformResourcesParsed, matcher, seen, stats,
 		)...)
 	case helmKustomizeBlocked && (isHelmArtifact(artifactType, filePath) || isKustomizeArtifact(filePath)):
 		// #12708: no Helm or Kustomize DEPLOYS_FROM under a banned segment,

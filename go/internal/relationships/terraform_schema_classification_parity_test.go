@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	tfresource "github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource"
-	"github.com/eshu-hq/eshu/go/internal/terraformschema"
+	"github.com/eshu-hq/eshu-sdk/terraformschema"
 )
 
 func TestClassifyResourceCategory(t *testing.T) {

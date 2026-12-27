@@ -214,11 +214,10 @@ func TestRepositoryDocumentationStandardsAreEnforced(t *testing.T) {
 	// enforced here so a contributor adding a package cannot skip the docs.
 	goDir := filepath.Join(root, "go")
 	containerDirs := map[string]struct{}{
-		filepath.Join(goDir):                                           {}, //nolint:gocritic // badCall: each map key is a distinct path; the linter flags single-arg filepath.Join as suspicious, but here each call joins a different suffix.
-		filepath.Join(goDir, "cmd"):                                    {},
-		filepath.Join(goDir, "internal"):                               {},
-		filepath.Join(goDir, "internal", "storage"):                    {},
-		filepath.Join(goDir, "internal", "terraformschema", "schemas"): {},
+		goDir:                            {},
+		filepath.Join(goDir, "cmd"):      {},
+		filepath.Join(goDir, "internal"): {},
+		filepath.Join(goDir, "internal", "storage"): {},
 	}
 	err := filepath.WalkDir(goDir, func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {

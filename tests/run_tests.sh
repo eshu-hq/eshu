@@ -23,7 +23,6 @@ INTEGRATION_PACKAGES=(
 )
 
 EXTENDED_PACKAGES=(
-    ./internal/terraformschema
     ./internal/relationships
     ./internal/status
     ./internal/storage/postgres

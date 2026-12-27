@@ -42,7 +42,6 @@ gates:
       - "go/internal/packageidentity/**"
       - "go/internal/repositoryidentity/**"
       - "go/internal/sourcetool/**"
-      - "go/internal/terraformschema/**"
       - "go/internal/environment/**"
       - "go/internal/exposure/**"
       - "go/internal/doctruth/**"

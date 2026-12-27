@@ -29,9 +29,11 @@ Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and test
 - The current Go runtime ships the documented Terraform parser surface, including first-class `terraform {}` block entities and provider-schema-backed relationship extraction.
 - The first-class `terraform_blocks` surface (`parseTerraformBlockRow` in `eshu-parser:hcl/parser.go`) persists a standalone `terraform {}` entity per block and captures per-block `required_provider_versions` (`map[string]string`, omitted when no provider in that block declares a `version`) alongside `required_providers`, `required_provider_sources`, and `required_provider_count`. Multiple `terraform {}` blocks in one file keep their own `required_providers` metadata instead of duplicating across blocks.
 - Packer HCL2 files (`*.pkr.hcl` and `*.pkrvars.hcl`) dispatch to `eshu-parser:packer` before Terraform block extraction runs, so Packer variables and locals never fall through into `terraform_variables` or `terraform_locals`. Packer extracts base AMI metadata, Ansible and shell provisioners, baked runtime declarations (`iac_runtime_evidence`), package dependencies, and metadata-only Vault/SSM/SecretsManager/env `secret_reference` rows with `source_cache_withheld: true`.
-- The packaged Terraform provider schemas remain in core (`go/internal/terraformschema`)
-  because the Go runtime uses them for schema-driven relationship extraction, while
-  static resource category and service classification resolves via the shared pure-Go
+- The Terraform provider schemas come from the pinned pure-Go
+  `github.com/eshu-hq/eshu-sdk/terraformschema` module (multi-major bundles and
+  resolver), which the Go runtime uses for schema-driven relationship extraction
+  over `.tf`, `.tofu`, `.tf.json`, and `.tofu.json` files, while static resource
+  category and service classification resolves via the shared pure-Go
   `github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource` package.
 - An `aws_cognito_user_pool` resource's `lambda_config` block contributes an
   `attribute_references` map on its `terraform_resources` row

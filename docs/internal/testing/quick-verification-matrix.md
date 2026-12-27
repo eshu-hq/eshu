@@ -15,7 +15,7 @@ change regardless of surface.
 | Status/admin or completeness contract | `cd go && go test ./internal/status ./internal/query ./cmd/core-api -count=1` and `cd go && go vet ./internal/status ./internal/query ./cmd/core-api` |
 | Replatforming plan, ownership-packet, or rollup API/MCP surface | `cd go && go test ./internal/mcp -run TestReplatforming -count=1` (see [Verification gates → Replatforming API/MCP parity proof](verification-gates.md#replatforming-apimcp-parity-proof)) |
 | Parser platform or collector snapshot flow | `cd go && go test ./internal/parser/... ./internal/collector/repo/discovery ./internal/collector -count=1` |
-| Terraform provider-schema evidence or relationship extraction | `cd go && go test ./internal/terraformschema ./internal/relationships ./internal/storage/postgres -count=1` |
+| Terraform provider-schema evidence or relationship extraction | `cd go && go test ./internal/relationships/... ./internal/storage/postgres -count=1` |
 | Parser, language-query, dead-code maturity, or relationship contribution docs | `cd go && go run ./internal/devcmd/ci-gates parser-relationship-kit --repo-root ..` plus the focused parser, query, relationship, or docs gate for the touched surface. |
 | Compose, Helm, or deployable runtime shape | `cd go && go test ./cmd/core-api ./cmd/bootstrap-index ./cmd/ingester ./cmd/reducer -count=1` and `helm lint $ESHU_DEPLOY_CHECKOUT/helm/eshu` |
 | Argo CD or GitOps overlay rendered shape | `$ESHU_DEPLOY_CHECKOUT/scripts/test-verify-gitops-rendered-diff-preflight.sh` and `$ESHU_DEPLOY_CHECKOUT/scripts/verify-gitops-rendered-diff-preflight.sh --overlay $ESHU_DEPLOY_CHECKOUT/gitops/argocd/overlays/aws --values values.private.yaml` |
