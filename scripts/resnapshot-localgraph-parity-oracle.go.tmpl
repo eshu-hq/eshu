@@ -62,11 +62,6 @@ type provenanceManifest struct {
 	Languages     []provenanceEntry `json:"languages"`
 }
 
-var relevantBuckets = []string{
-	"classes", "structs", "records", "interfaces", "traits", "protocols",
-	"enums", "unions", "typedefs", "type_aliases", "modules", "functions",
-}
-
 func main() {
 	parityDir := os.Args[1]
 	parserRepo := os.Args[2]
@@ -119,18 +114,20 @@ func main() {
 			if err != nil {
 				panic(fmt.Errorf("%s/%s: %w", lang, fixture, err))
 			}
-			buckets := make(map[string][]map[string]any, len(relevantBuckets))
-			for _, b := range relevantBuckets {
-				if rows, ok := payload[b].([]map[string]any); ok && len(rows) > 0 {
-					buckets[b] = rows
-				}
+			buckets, err := extractDeclarationBuckets(payload)
+			if err != nil {
+				panic(fmt.Errorf("%s/%s: %w", lang, fixture, err))
 			}
 			rawDoc.Fixtures = append(rawDoc.Fixtures, rawOracleFixture{
 				Fixture:       fixture,
 				FixtureSHA256: hex.EncodeToString(fsum[:]),
 				Buckets:       buckets,
 			})
-			decls = append(decls, projectRawOracleBuckets(fixture, buckets)...)
+			projected, err := projectRawOracleBuckets(fixture, buckets)
+			if err != nil {
+				panic(fmt.Errorf("%s/%s: %w", lang, fixture, err))
+			}
+			decls = append(decls, projected...)
 		}
 		sortProjectedDecls(decls)
 		g.ParserDeclarations = decls

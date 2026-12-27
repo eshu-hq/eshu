@@ -104,7 +104,11 @@ func TestParityOracleRawPayloadsMatchGoldensAndProvenance(t *testing.T) {
 			if got := sha256Hex(fxBytes); got != fx.FixtureSHA256 {
 				t.Errorf("%s fixture %q sha256 = %q, raw oracle = %q", entry.Language, fx.Fixture, got, fx.FixtureSHA256)
 			}
-			projected = append(projected, projectRawOracleBuckets(fx.Fixture, fx.Buckets)...)
+			decls, err := projectRawOracleBuckets(fx.Fixture, fx.Buckets)
+			if err != nil {
+				t.Fatalf("%s project %q: %v", entry.Language, fx.Fixture, err)
+			}
+			projected = append(projected, decls...)
 		}
 		if !slices.Equal(rawFixtures, golden.Fixtures) {
 			t.Errorf("%s fixtures mismatch: raw=%v golden=%v", entry.Language, rawFixtures, golden.Fixtures)
@@ -149,7 +153,10 @@ func TestProjectRawOracleBucketsHandlesAllKindsAndCompanionObject(t *testing.T) 
 		},
 	}
 
-	got := projectRawOracleBuckets("synthetic.src", buckets)
+	got, err := projectRawOracleBuckets("synthetic.src", buckets)
+	if err != nil {
+		t.Fatalf("projectRawOracleBuckets unexpected error: %v", err)
+	}
 	sortProjectedDecls(got)
 	want := []projectedDecl{
 		{File: "synthetic.src", Name: "Engine", Kind: "struct", StartLine: 1, EndLine: 3},
@@ -169,6 +176,27 @@ func TestProjectRawOracleBucketsHandlesAllKindsAndCompanionObject(t *testing.T) 
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("projectRawOracleBuckets mismatch:\n  got:  %+v\n  want: %+v", got, want)
+	}
+}
+
+func TestExtractAndProjectRawOracleBucketsRejectUnknownBucket(t *testing.T) {
+	t.Parallel()
+
+	payload := map[string]any{
+		"lang":           "kotlin",
+		"imports":        []map[string]any{{"name": "kotlin.io"}},
+		"classes":        []map[string]any{{"name": "Svc", "line_number": 1, "end_line": 2}},
+		"sealed_classes": []map[string]any{{"name": "Event", "line_number": 4, "end_line": 6}},
+	}
+	if _, err := extractDeclarationBuckets(payload); err == nil {
+		t.Fatal("extractDeclarationBuckets accepted unknown bucket sealed_classes, want error")
+	}
+
+	rawBuckets := map[string][]map[string]any{
+		"sealed_classes": {{"name": "Event", "line_number": 4, "end_line": 6}},
+	}
+	if _, err := projectRawOracleBuckets("synthetic.kt", rawBuckets); err == nil {
+		t.Fatal("projectRawOracleBuckets accepted unknown bucket sealed_classes, want error")
 	}
 }
 

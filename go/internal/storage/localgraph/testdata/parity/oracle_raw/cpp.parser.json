@@ -1,7 +1,7 @@
 {
   "language": "cpp",
   "parser_repo": "https://github.com/eshu-hq/eshu-parser.git",
-  "parser_commit": "eb87d434142a41db46c6a222eef35eb1f380e5d8",
+  "parser_commit": "cdbff40c5238626741fe3b9d314d5aa27d06d360",
   "fixtures": [
     {
       "fixture": "sample.cpp",

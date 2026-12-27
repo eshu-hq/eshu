@@ -21,7 +21,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PARITY_DIR="${REPO_ROOT}/go/internal/storage/localgraph/testdata/parity"
 HARNESS_TMPL="${REPO_ROOT}/scripts/resnapshot-localgraph-parity-oracle.go.tmpl"
 ESHU_PARSER_REPO="${ESHU_PARSER_REPO:-https://github.com/eshu-hq/eshu-parser.git}"
-ESHU_PARSER_COMMIT="${ESHU_PARSER_COMMIT:-eb87d434142a41db46c6a222eef35eb1f380e5d8}"
+ESHU_PARSER_COMMIT="${ESHU_PARSER_COMMIT:-cdbff40c5238626741fe3b9d314d5aa27d06d360}"
 VERIFY_ONLY=0
 
 if [[ "${1:-}" == "--verify" ]]; then
