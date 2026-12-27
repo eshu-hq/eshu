@@ -172,7 +172,7 @@ jobs:
           bash scripts/generate-parser-admission-doc.sh --check
           cd go
           CGO_ENABLED=0 go test -count=1 -v \
-            -run '^(TestLiveSatelliteReadinessAndStreamIfConfigured)$' \
+            -run '^(TestLiveSatelliteReadinessAndStreamIfConfigured|TestSatelliteDeduplicatesRepeatedClaimsAndManifestEntities)$' \
             ./internal/collector/gitsatellite
           CGO_ENABLED=0 go test -count=1 -v \
             -run '^(TestCommittedParserFixturesAreCurrent|TestCommittedParserFixturesReplayGreenWithProvenance|TestRecordReplayRoundTripPreservesEnvelopesAndProvenance|TestEmitterRelativeTreePreservesNestedPaths)$' \

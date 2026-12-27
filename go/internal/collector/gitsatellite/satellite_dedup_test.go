@@ -111,13 +111,13 @@ func TestSatelliteDeduplicatesRepeatedClaimsAndManifestEntities(t *testing.T) {
 		}
 	})
 
-	bin := strings.TrimSpace(os.Getenv(BinaryEnv))
-	if bin == "" {
-		return
-	}
-
 	t.Run("live_satellite_v021_deduplicates_duplicate_inputs", func(t *testing.T) {
 		t.Parallel()
+
+		bin := strings.TrimSpace(os.Getenv(BinaryEnv))
+		if bin == "" {
+			t.Skipf("set %s to run live satellite deduplication verification", BinaryEnv)
+		}
 
 		repoDir := t.TempDir()
 		runGit := func(args ...string) {
