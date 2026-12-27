@@ -1,0 +1,225 @@
+{
+  "language": "kotlin",
+  "parity_proven": false,
+  "mismatch_reason": "go/internal/parser/kotlin emits enum class (Mode) and object_declaration (Defaults) into the classes bucket without a sub-kind field (canonical kind=class), whereas localgraph emits kind=type",
+  "fixtures": [
+    "Sample.kt"
+  ],
+  "forbidden_names": [
+    "fakeLineComment",
+    "FakeBlockClass",
+    "fakeBlockMethod",
+    "FakeRawClass",
+    "fakeRawMethod"
+  ],
+  "declarations": [
+    {
+      "file": "Sample.kt",
+      "name": "Processor",
+      "kind": "interface",
+      "exported": true,
+      "is_test": false,
+      "start_line": 16,
+      "end_line": 18
+    },
+    {
+      "file": "Sample.kt",
+      "name": "process",
+      "kind": "method",
+      "receiver": "Processor",
+      "exported": true,
+      "is_test": false,
+      "start_line": 17,
+      "end_line": 17
+    },
+    {
+      "file": "Sample.kt",
+      "name": "Mode",
+      "kind": "type",
+      "exported": true,
+      "is_test": false,
+      "start_line": 20,
+      "end_line": 23
+    },
+    {
+      "file": "Sample.kt",
+      "name": "Defaults",
+      "kind": "type",
+      "exported": true,
+      "is_test": false,
+      "start_line": 25,
+      "end_line": 29
+    },
+    {
+      "file": "Sample.kt",
+      "name": "defaultSeed",
+      "kind": "method",
+      "receiver": "Defaults",
+      "exported": true,
+      "is_test": false,
+      "start_line": 26,
+      "end_line": 28
+    },
+    {
+      "file": "Sample.kt",
+      "name": "topCompute",
+      "kind": "function",
+      "exported": true,
+      "is_test": false,
+      "start_line": 31,
+      "end_line": 39
+    },
+    {
+      "file": "Sample.kt",
+      "name": "nestedAdjust",
+      "kind": "function",
+      "exported": true,
+      "is_test": false,
+      "start_line": 35,
+      "end_line": 37
+    },
+    {
+      "file": "Sample.kt",
+      "name": "OrderProcessor",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 41,
+      "end_line": 59,
+      "decorator_contains": "@Service"
+    },
+    {
+      "file": "Sample.kt",
+      "name": "process",
+      "kind": "method",
+      "receiver": "OrderProcessor",
+      "exported": true,
+      "is_test": false,
+      "start_line": 43,
+      "end_line": 45
+    },
+    {
+      "file": "Sample.kt",
+      "name": "topCompute",
+      "kind": "method",
+      "receiver": "OrderProcessor",
+      "exported": true,
+      "is_test": false,
+      "start_line": 47,
+      "end_line": 49
+    },
+    {
+      "file": "Sample.kt",
+      "name": "secretScale",
+      "kind": "method",
+      "receiver": "OrderProcessor",
+      "exported": false,
+      "is_test": false,
+      "start_line": 51,
+      "end_line": 53
+    },
+    {
+      "file": "Sample.kt",
+      "name": "verifyProcess",
+      "kind": "method",
+      "receiver": "OrderProcessor",
+      "exported": true,
+      "is_test": true,
+      "start_line": 55,
+      "end_line": 58,
+      "decorator_contains": "@Test"
+    }
+  ],
+  "parser_declarations": [
+    {
+      "file": "Sample.kt",
+      "name": "Processor",
+      "kind": "interface",
+      "start_line": 16,
+      "end_line": 18
+    },
+    {
+      "file": "Sample.kt",
+      "name": "process",
+      "kind": "method",
+      "receiver": "Processor",
+      "start_line": 17,
+      "end_line": 17
+    },
+    {
+      "file": "Sample.kt",
+      "name": "Mode",
+      "kind": "class",
+      "start_line": 20,
+      "end_line": 23
+    },
+    {
+      "file": "Sample.kt",
+      "name": "Defaults",
+      "kind": "class",
+      "start_line": 25,
+      "end_line": 29
+    },
+    {
+      "file": "Sample.kt",
+      "name": "defaultSeed",
+      "kind": "method",
+      "receiver": "Defaults",
+      "start_line": 26,
+      "end_line": 28
+    },
+    {
+      "file": "Sample.kt",
+      "name": "topCompute",
+      "kind": "function",
+      "start_line": 31,
+      "end_line": 39
+    },
+    {
+      "file": "Sample.kt",
+      "name": "nestedAdjust",
+      "kind": "function",
+      "start_line": 35,
+      "end_line": 37
+    },
+    {
+      "file": "Sample.kt",
+      "name": "OrderProcessor",
+      "kind": "class",
+      "start_line": 41,
+      "end_line": 59
+    },
+    {
+      "file": "Sample.kt",
+      "name": "process",
+      "kind": "method",
+      "receiver": "OrderProcessor",
+      "start_line": 43,
+      "end_line": 45
+    },
+    {
+      "file": "Sample.kt",
+      "name": "topCompute",
+      "kind": "method",
+      "receiver": "OrderProcessor",
+      "start_line": 47,
+      "end_line": 49
+    },
+    {
+      "file": "Sample.kt",
+      "name": "secretScale",
+      "kind": "method",
+      "receiver": "OrderProcessor",
+      "start_line": 51,
+      "end_line": 53
+    },
+    {
+      "file": "Sample.kt",
+      "name": "verifyProcess",
+      "kind": "method",
+      "receiver": "OrderProcessor",
+      "start_line": 55,
+      "end_line": 58
+    }
+  ]
+}

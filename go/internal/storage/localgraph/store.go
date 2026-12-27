@@ -70,6 +70,7 @@ type Store struct {
 	commonDir    string
 	worktreeRoot string
 
+	scip            scipCounters
 	indexRuns       atomic.Int64
 	filesIndexed    atomic.Int64
 	filesSkipped    atomic.Int64

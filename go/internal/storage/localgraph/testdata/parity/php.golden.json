@@ -1,0 +1,200 @@
+{
+  "language": "php",
+  "parity_proven": false,
+  "mismatch_reason": "go/internal/parser/php collectPHPDeclarations omits PHP 8.1 enum_declaration (enum Stage), whereas localgraph extracts it",
+  "fixtures": [
+    "sample.php"
+  ],
+  "forbidden_names": [
+    "fake_line_comment",
+    "FakeBlockClass",
+    "fakeBlockMethod",
+    "fake_string_fn",
+    "FakeNowdocClass",
+    "noop"
+  ],
+  "declarations": [
+    {
+      "file": "sample.php",
+      "name": "Runnable",
+      "kind": "interface",
+      "exported": true,
+      "is_test": false,
+      "start_line": 16,
+      "end_line": 18
+    },
+    {
+      "file": "sample.php",
+      "name": "run",
+      "kind": "method",
+      "receiver": "Runnable",
+      "exported": true,
+      "is_test": false,
+      "start_line": 17,
+      "end_line": 17
+    },
+    {
+      "file": "sample.php",
+      "name": "Auditable",
+      "kind": "interface",
+      "exported": true,
+      "is_test": false,
+      "start_line": 20,
+      "end_line": 24
+    },
+    {
+      "file": "sample.php",
+      "name": "auditTag",
+      "kind": "method",
+      "receiver": "Auditable",
+      "exported": true,
+      "is_test": false,
+      "start_line": 21,
+      "end_line": 23
+    },
+    {
+      "file": "sample.php",
+      "name": "Stage",
+      "kind": "type",
+      "exported": true,
+      "is_test": false,
+      "start_line": 26,
+      "end_line": 29
+    },
+    {
+      "file": "sample.php",
+      "name": "compute_total",
+      "kind": "function",
+      "exported": true,
+      "is_test": false,
+      "start_line": 31,
+      "end_line": 39
+    },
+    {
+      "file": "sample.php",
+      "name": "inner_round",
+      "kind": "function",
+      "exported": true,
+      "is_test": false,
+      "start_line": 35,
+      "end_line": 37
+    },
+    {
+      "file": "sample.php",
+      "name": "OrderHandler",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 42,
+      "end_line": 54,
+      "decorator_contains": "#[Route(\"/orders\")]"
+    },
+    {
+      "file": "sample.php",
+      "name": "run",
+      "kind": "method",
+      "receiver": "OrderHandler",
+      "exported": true,
+      "is_test": false,
+      "start_line": 43,
+      "end_line": 45
+    },
+    {
+      "file": "sample.php",
+      "name": "compute_total",
+      "kind": "method",
+      "receiver": "OrderHandler",
+      "exported": true,
+      "is_test": false,
+      "start_line": 47,
+      "end_line": 49
+    },
+    {
+      "file": "sample.php",
+      "name": "secretCalc",
+      "kind": "method",
+      "receiver": "OrderHandler",
+      "exported": false,
+      "is_test": false,
+      "start_line": 51,
+      "end_line": 53
+    }
+  ],
+  "parser_declarations": [
+    {
+      "file": "sample.php",
+      "name": "Runnable",
+      "kind": "interface",
+      "start_line": 16,
+      "end_line": 18
+    },
+    {
+      "file": "sample.php",
+      "name": "run",
+      "kind": "method",
+      "receiver": "Runnable",
+      "start_line": 17,
+      "end_line": 17
+    },
+    {
+      "file": "sample.php",
+      "name": "Auditable",
+      "kind": "interface",
+      "start_line": 20,
+      "end_line": 24
+    },
+    {
+      "file": "sample.php",
+      "name": "auditTag",
+      "kind": "method",
+      "receiver": "Auditable",
+      "start_line": 21,
+      "end_line": 23
+    },
+    {
+      "file": "sample.php",
+      "name": "compute_total",
+      "kind": "function",
+      "start_line": 31,
+      "end_line": 39
+    },
+    {
+      "file": "sample.php",
+      "name": "inner_round",
+      "kind": "function",
+      "start_line": 35,
+      "end_line": 37
+    },
+    {
+      "file": "sample.php",
+      "name": "OrderHandler",
+      "kind": "class",
+      "start_line": 42,
+      "end_line": 54
+    },
+    {
+      "file": "sample.php",
+      "name": "run",
+      "kind": "method",
+      "receiver": "OrderHandler",
+      "start_line": 43,
+      "end_line": 45
+    },
+    {
+      "file": "sample.php",
+      "name": "compute_total",
+      "kind": "method",
+      "receiver": "OrderHandler",
+      "start_line": 47,
+      "end_line": 49
+    },
+    {
+      "file": "sample.php",
+      "name": "secretCalc",
+      "kind": "method",
+      "receiver": "OrderHandler",
+      "start_line": 51,
+      "end_line": 53
+    }
+  ]
+}

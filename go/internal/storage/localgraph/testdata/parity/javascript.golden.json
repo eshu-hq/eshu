@@ -1,0 +1,168 @@
+{
+  "language": "javascript",
+  "parity_proven": true,
+  "fixtures": [
+    "sample.js"
+  ],
+  "forbidden_names": [
+    "FakeJSLineComment",
+    "FakeJSBlockClass",
+    "noop",
+    "FakeJSString",
+    "FakeJSTemplate"
+  ],
+  "declarations": [
+    {
+      "file": "sample.js",
+      "name": "transformList",
+      "kind": "function",
+      "exported": true,
+      "is_test": false,
+      "start_line": 11,
+      "end_line": 19
+    },
+    {
+      "file": "sample.js",
+      "name": "innerScale",
+      "kind": "function",
+      "exported": false,
+      "is_test": false,
+      "start_line": 15,
+      "end_line": 17
+    },
+    {
+      "file": "sample.js",
+      "name": "localHelper",
+      "kind": "function",
+      "exported": false,
+      "is_test": false,
+      "start_line": 21,
+      "end_line": 23
+    },
+    {
+      "file": "sample.js",
+      "name": "formatTag",
+      "kind": "function",
+      "exported": true,
+      "is_test": false,
+      "start_line": 25,
+      "end_line": 28
+    },
+    {
+      "file": "sample.js",
+      "name": "BaseRunner",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 30,
+      "end_line": 34
+    },
+    {
+      "file": "sample.js",
+      "name": "run",
+      "kind": "method",
+      "receiver": "BaseRunner",
+      "exported": true,
+      "is_test": false,
+      "start_line": 31,
+      "end_line": 33
+    },
+    {
+      "file": "sample.js",
+      "name": "JobRunner",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 36,
+      "end_line": 44
+    },
+    {
+      "file": "sample.js",
+      "name": "transformList",
+      "kind": "method",
+      "receiver": "JobRunner",
+      "exported": true,
+      "is_test": false,
+      "start_line": 37,
+      "end_line": 39
+    },
+    {
+      "file": "sample.js",
+      "name": "_privateStep",
+      "kind": "method",
+      "receiver": "JobRunner",
+      "exported": false,
+      "is_test": false,
+      "start_line": 41,
+      "end_line": 43
+    }
+  ],
+  "parser_declarations": [
+    {
+      "file": "sample.js",
+      "name": "transformList",
+      "kind": "function",
+      "start_line": 11,
+      "end_line": 19
+    },
+    {
+      "file": "sample.js",
+      "name": "innerScale",
+      "kind": "function",
+      "start_line": 15,
+      "end_line": 17
+    },
+    {
+      "file": "sample.js",
+      "name": "localHelper",
+      "kind": "function",
+      "start_line": 21,
+      "end_line": 23
+    },
+    {
+      "file": "sample.js",
+      "name": "formatTag",
+      "kind": "function",
+      "start_line": 25,
+      "end_line": 28
+    },
+    {
+      "file": "sample.js",
+      "name": "BaseRunner",
+      "kind": "class",
+      "start_line": 30,
+      "end_line": 34
+    },
+    {
+      "file": "sample.js",
+      "name": "run",
+      "kind": "method",
+      "receiver": "BaseRunner",
+      "start_line": 31,
+      "end_line": 33
+    },
+    {
+      "file": "sample.js",
+      "name": "JobRunner",
+      "kind": "class",
+      "start_line": 36,
+      "end_line": 44
+    },
+    {
+      "file": "sample.js",
+      "name": "transformList",
+      "kind": "method",
+      "receiver": "JobRunner",
+      "start_line": 37,
+      "end_line": 39
+    },
+    {
+      "file": "sample.js",
+      "name": "_privateStep",
+      "kind": "method",
+      "receiver": "JobRunner",
+      "start_line": 41,
+      "end_line": 43
+    }
+  ]
+}

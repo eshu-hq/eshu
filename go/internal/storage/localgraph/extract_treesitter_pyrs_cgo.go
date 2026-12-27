@@ -157,7 +157,7 @@ func (e *tsExtractor) walkRust(n *tree_sitter.Node, implType, callerUID string) 
 	case "impl_item":
 		e.extractRustImpl(n)
 		return
-	case "function_item":
+	case "function_item", "function_signature_item":
 		e.extractRustFunc(n, implType, callerUID)
 		return
 	case "call_expression":
@@ -241,6 +241,9 @@ func (e *tsExtractor) extractRustTypeItem(n *tree_sitter.Node) {
 	if n.Kind() == "trait_item" {
 		if bounds := tsFindFirstChildByKinds(n, "trait_bounds"); bounds != nil {
 			e.addInherits(uid, strings.TrimPrefix(e.text(bounds), ":"), tsStartLine(bounds))
+		}
+		if body := n.ChildByFieldName("body"); body != nil {
+			e.walkRust(body, name, "")
 		}
 	}
 }

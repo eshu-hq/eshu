@@ -54,7 +54,8 @@ func (e *tsExtractor) walkJava(n *tree_sitter.Node, className, callerUID string)
 }
 
 func (e *tsExtractor) extractJavaType(n *tree_sitter.Node) {
-	name := e.text(n.ChildByFieldName("name"))
+	nameNode := n.ChildByFieldName("name")
+	name := e.text(nameNode)
 	if name == "" {
 		return
 	}
@@ -69,7 +70,7 @@ func (e *tsExtractor) extractJavaType(n *tree_sitter.Node) {
 	modText := e.text(mods)
 	exported := !strings.Contains(modText, "private")
 	decs := e.collectChildKindsText(mods, "marker_annotation", "annotation")
-	uid := e.addNode(n, name, kind, "", exported, false, decs)
+	uid := e.addNodeWithStart(n, nameNode, name, kind, "", exported, false, decs)
 
 	for i := uint(0); i < n.ChildCount(); i++ {
 		ch := n.Child(i)
@@ -88,7 +89,8 @@ func (e *tsExtractor) extractJavaType(n *tree_sitter.Node) {
 }
 
 func (e *tsExtractor) extractJavaMethod(n *tree_sitter.Node, className string) {
-	name := e.text(n.ChildByFieldName("name"))
+	nameNode := n.ChildByFieldName("name")
+	name := e.text(nameNode)
 	if name == "" {
 		return
 	}
@@ -101,7 +103,7 @@ func (e *tsExtractor) extractJavaMethod(n *tree_sitter.Node, className string) {
 	if className == "" {
 		kind = "function"
 	}
-	uid := e.addNode(n, name, kind, className, exported, isTestFn, decs)
+	uid := e.addNodeWithStart(n, nameNode, name, kind, className, exported, isTestFn, decs)
 	if body := n.ChildByFieldName("body"); body != nil {
 		e.walkJava(body, className, uid)
 	}
@@ -281,7 +283,8 @@ func (e *tsExtractor) extractPHPImports(n *tree_sitter.Node) {
 }
 
 func (e *tsExtractor) extractPHPType(n *tree_sitter.Node) {
-	name := e.text(n.ChildByFieldName("name"))
+	nameNode := n.ChildByFieldName("name")
+	name := e.text(nameNode)
 	if name == "" {
 		return
 	}
@@ -293,7 +296,7 @@ func (e *tsExtractor) extractPHPType(n *tree_sitter.Node) {
 		kind = "type"
 	}
 	decs := e.collectChildKindsText(n, "attribute_list")
-	uid := e.addNode(n, name, kind, "", true, false, decs)
+	uid := e.addNodeWithStart(n, nameNode, name, kind, "", true, false, decs)
 
 	for i := uint(0); i < n.ChildCount(); i++ {
 		ch := n.Child(i)
@@ -312,7 +315,8 @@ func (e *tsExtractor) extractPHPType(n *tree_sitter.Node) {
 }
 
 func (e *tsExtractor) extractPHPFunc(n *tree_sitter.Node, className, callerUID string) {
-	name := e.text(n.ChildByFieldName("name"))
+	nameNode := n.ChildByFieldName("name")
+	name := e.text(nameNode)
 	if name == "" {
 		return
 	}
@@ -325,7 +329,7 @@ func (e *tsExtractor) extractPHPFunc(n *tree_sitter.Node, className, callerUID s
 	vis := e.text(tsFindFirstChildByKinds(n, "visibility_modifier"))
 	exported := vis != "private" && !strings.HasPrefix(name, "_")
 	decs := e.collectChildKindsText(n, "attribute_list")
-	uid := e.addNode(n, name, kind, recv, exported, false, decs)
+	uid := e.addNodeWithStart(n, nameNode, name, kind, recv, exported, false, decs)
 	if body := n.ChildByFieldName("body"); body != nil {
 		e.walkPHP(body, className, uid)
 	}

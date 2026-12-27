@@ -4,6 +4,7 @@
 package localgraph
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -110,6 +111,10 @@ func TestGenerated500FileRepoIncrementalAndReadback(t *testing.T) {
 	if incStats.FilesIndexed != 1 {
 		t.Fatalf("expected 1 file re-indexed, got %d", incStats.FilesIndexed)
 	}
+	const maxIncrementalMS = 1000 // <500ms local target (2x headroom for -race CI runners)
+	if incStats.DurationMS > maxIncrementalMS {
+		t.Fatalf("incremental 1-file IndexWorktree took %dms, exceeds %dms budget", incStats.DurationMS, maxIncrementalMS)
+	}
 
 	// Read-back verification check.
 	qStart := time.Now()
@@ -180,4 +185,90 @@ func BenchmarkIncrementalSingleFile500Files(b *testing.B) {
 			b.Fatalf("incremental IndexWorktree: %v", err)
 		}
 	}
+}
+
+func TestGenerated500FileRepoSCIPIngestLatency(t *testing.T) {
+	ctx := context.Background()
+	repoDir := generateSyntheticGoRepo(t, 10, 50)
+
+	store, err := Open(ctx, filepath.Join(t.TempDir(), "bench500-scip.sqlite"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = store.Close() }()
+
+	coldStats, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir})
+	if err != nil {
+		t.Fatalf("cold IndexWorktree(500 files): %v", err)
+	}
+
+	// Build a 500-document SCIP index covering all 500 files (Compute + helper defs + Compute->helper calls).
+	docs := make([]scipWireDocument, 0, 500)
+	for p := 0; p < 10; p++ {
+		pkgName := fmt.Sprintf("pkg%02d", p)
+		for f := 0; f < 50; f++ {
+			relPath := fmt.Sprintf("internal/%s/file_%03d.go", pkgName, f)
+			symCompute := fmt.Sprintf("scip-go gomod example.com/synth 0.1.0 internal/%s/Compute%d().", pkgName, f)
+			symHelper := fmt.Sprintf("scip-go gomod example.com/synth 0.1.0 internal/%s/helper%d_%d().", pkgName, p, f)
+			computeLine, callLine, helperLine := int32(6), int32(7), int32(10)
+			if p > 0 && f%5 == 0 {
+				computeLine, callLine, helperLine = int32(10), int32(11), int32(14)
+			}
+			docs = append(docs, scipWireDocument{
+				RelativePath: relPath,
+				Occurrences: []scipWireOccurrence{
+					scipOcc(symCompute, computeLine, scipRoleDefinition),
+					scipOcc(symHelper, callLine, 0),
+					scipOcc(symHelper, helperLine, scipRoleDefinition),
+				},
+			})
+		}
+	}
+	payload := marshalSCIPIndex(t, scipWireIndex{
+		ToolName:  "scip-go",
+		Documents: docs,
+	})
+
+	scipStart := time.Now()
+	scipStats, err := store.IngestSCIP(ctx, SCIPImportOptions{
+		WorktreeRoot: repoDir,
+		Reader:       bytes.NewReader(payload),
+	})
+	if err != nil {
+		t.Fatalf("IngestSCIP(500 docs): %v", err)
+	}
+	scipWall := time.Since(scipStart)
+	if scipStats.CoveredFiles != 500 || scipStats.EdgesWritten != 500 {
+		t.Fatalf("IngestSCIP(500 docs) = %+v, want CoveredFiles=500 EdgesWritten=500", scipStats)
+	}
+	const maxSCIPIngestBudget = 2 * time.Second // ~22-307ms under -race; bounds regression
+	if scipWall > maxSCIPIngestBudget {
+		t.Fatalf("IngestSCIP(500 docs) wall = %s, exceeds %s budget", scipWall, maxSCIPIngestBudget)
+	}
+
+	// Single-file incremental edit after SCIP ingest.
+	target := filepath.Join(repoDir, "internal", "pkg05", "file_001.go")
+	orig, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatalf("read target: %v", err)
+	}
+	if err := os.WriteFile(target, append(orig, []byte("\n// post-scip edit\n")...), 0o644); err != nil {
+		t.Fatalf("write target: %v", err)
+	}
+	incStats, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir})
+	if err != nil {
+		t.Fatalf("post-SCIP incremental IndexWorktree: %v", err)
+	}
+	const maxPostSCIPIncrementalMS = 1000 // <500ms local target (2x headroom for -race CI runners)
+	if incStats.DurationMS > maxPostSCIPIncrementalMS {
+		t.Fatalf("post-SCIP incremental 1-file IndexWorktree took %dms, exceeds %dms budget", incStats.DurationMS, maxPostSCIPIncrementalMS)
+	}
+
+	t.Logf(
+		"500-file SCIP ingest: payload=%dB docs=%d covered=%d edges_written=%d edges_total=%d unmatched=%d wall=%s (reported=%dms); cold=%dms (nodes=%d edges=%d); post_scip_inc_1file=%dms (affected=%d)",
+		len(payload), scipStats.Documents, scipStats.CoveredFiles, scipStats.EdgesWritten, scipStats.EdgesTotal,
+		scipStats.UnmatchedSymbols, scipWall, scipStats.DurationMS,
+		coldStats.DurationMS, coldStats.NodesTotal, coldStats.EdgesTotal,
+		incStats.DurationMS, incStats.AffectedFiles,
+	)
 }

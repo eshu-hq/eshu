@@ -124,6 +124,13 @@ linters:
           deny:
             - pkg: github.com/eshu-hq/eshu/go/internal/collector
               desc: localsupervisor must not import internal/collector; use stdlib-only internal/fsrepodiscovery for workspace repository discovery
+        localgraph-no-parser:
+          files:
+            - "!$test"
+            - "**/internal/storage/localgraph/**"
+          deny:
+            - pkg: github.com/eshu-hq/eshu/go/internal/parser
+              desc: localgraph production code must not import internal/parser (#13355, #13404)
         # #13355 Wave 3A: all 12 pure-Go core binaries, Git satellite host
         # packages, and core runtime packages must not depend on
         # internal/parser, tree-sitter, or legacy git/repo collectors; shared

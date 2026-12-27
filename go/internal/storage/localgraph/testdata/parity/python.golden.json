@@ -1,0 +1,152 @@
+{
+  "language": "python",
+  "parity_proven": true,
+  "fixtures": [
+    "sample.py"
+  ],
+  "forbidden_names": [
+    "fake_comment_fn",
+    "FakeDocstringClass",
+    "fake_doc_method",
+    "fake_raw_string",
+    "annotated_var"
+  ],
+  "declarations": [
+    {
+      "file": "sample.py",
+      "name": "compute_score",
+      "kind": "function",
+      "exported": true,
+      "is_test": false,
+      "start_line": 13,
+      "end_line": 20
+    },
+    {
+      "file": "sample.py",
+      "name": "inner_clamp",
+      "kind": "function",
+      "exported": true,
+      "is_test": false,
+      "start_line": 17,
+      "end_line": 18
+    },
+    {
+      "file": "sample.py",
+      "name": "_private_helper",
+      "kind": "function",
+      "exported": false,
+      "is_test": false,
+      "start_line": 23,
+      "end_line": 24
+    },
+    {
+      "file": "sample.py",
+      "name": "test_compute_score",
+      "kind": "function",
+      "exported": true,
+      "is_test": true,
+      "start_line": 27,
+      "end_line": 28
+    },
+    {
+      "file": "sample.py",
+      "name": "BaseModel",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 31,
+      "end_line": 32
+    },
+    {
+      "file": "sample.py",
+      "name": "Scorer",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 36,
+      "end_line": 42,
+      "decorator_contains": "@dataclass"
+    },
+    {
+      "file": "sample.py",
+      "name": "compute_score",
+      "kind": "method",
+      "receiver": "Scorer",
+      "exported": true,
+      "is_test": false,
+      "start_line": 38,
+      "end_line": 39,
+      "decorator_contains": "@staticmethod"
+    },
+    {
+      "file": "sample.py",
+      "name": "_internal_reset",
+      "kind": "method",
+      "receiver": "Scorer",
+      "exported": false,
+      "is_test": false,
+      "start_line": 41,
+      "end_line": 42
+    }
+  ],
+  "parser_declarations": [
+    {
+      "file": "sample.py",
+      "name": "compute_score",
+      "kind": "function",
+      "start_line": 13,
+      "end_line": 20
+    },
+    {
+      "file": "sample.py",
+      "name": "inner_clamp",
+      "kind": "function",
+      "start_line": 17,
+      "end_line": 18
+    },
+    {
+      "file": "sample.py",
+      "name": "_private_helper",
+      "kind": "function",
+      "start_line": 23,
+      "end_line": 24
+    },
+    {
+      "file": "sample.py",
+      "name": "test_compute_score",
+      "kind": "function",
+      "start_line": 27,
+      "end_line": 28
+    },
+    {
+      "file": "sample.py",
+      "name": "BaseModel",
+      "kind": "class",
+      "start_line": 31,
+      "end_line": 32
+    },
+    {
+      "file": "sample.py",
+      "name": "Scorer",
+      "kind": "class",
+      "start_line": 36,
+      "end_line": 42
+    },
+    {
+      "file": "sample.py",
+      "name": "compute_score",
+      "kind": "method",
+      "receiver": "Scorer",
+      "start_line": 38,
+      "end_line": 39
+    },
+    {
+      "file": "sample.py",
+      "name": "_internal_reset",
+      "kind": "method",
+      "receiver": "Scorer",
+      "start_line": 41,
+      "end_line": 42
+    }
+  ]
+}

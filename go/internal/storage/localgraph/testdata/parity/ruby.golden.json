@@ -1,0 +1,173 @@
+{
+  "language": "ruby",
+  "parity_proven": true,
+  "fixtures": [
+    "sample.rb"
+  ],
+  "forbidden_names": [
+    "fake_comment_method",
+    "FakeBlockClass",
+    "fake_block_method",
+    "fake_string_method",
+    "FakeHeredocClass",
+    "fake_heredoc_fn"
+  ],
+  "declarations": [
+    {
+      "file": "sample.rb",
+      "name": "Helpers",
+      "kind": "module",
+      "exported": true,
+      "is_test": false,
+      "start_line": 17,
+      "end_line": 24
+    },
+    {
+      "file": "sample.rb",
+      "name": "format_item",
+      "kind": "method",
+      "receiver": "Helpers",
+      "exported": true,
+      "is_test": false,
+      "start_line": 18,
+      "end_line": 23
+    },
+    {
+      "file": "sample.rb",
+      "name": "BaseWorker",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 26,
+      "end_line": 30
+    },
+    {
+      "file": "sample.rb",
+      "name": "execute",
+      "kind": "method",
+      "receiver": "BaseWorker",
+      "exported": true,
+      "is_test": false,
+      "start_line": 27,
+      "end_line": 29
+    },
+    {
+      "file": "sample.rb",
+      "name": "JobWorker",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 32,
+      "end_line": 44
+    },
+    {
+      "file": "sample.rb",
+      "name": "execute",
+      "kind": "method",
+      "receiver": "JobWorker",
+      "exported": true,
+      "is_test": false,
+      "start_line": 33,
+      "end_line": 35
+    },
+    {
+      "file": "sample.rb",
+      "name": "_internal_step",
+      "kind": "method",
+      "receiver": "JobWorker",
+      "exported": false,
+      "is_test": false,
+      "start_line": 37,
+      "end_line": 39
+    },
+    {
+      "file": "sample.rb",
+      "name": "build_default",
+      "kind": "method",
+      "receiver": "JobWorker",
+      "exported": true,
+      "is_test": false,
+      "start_line": 41,
+      "end_line": 43
+    },
+    {
+      "file": "sample.rb",
+      "name": "top_level_dispatch",
+      "kind": "function",
+      "exported": true,
+      "is_test": false,
+      "start_line": 46,
+      "end_line": 48
+    }
+  ],
+  "parser_declarations": [
+    {
+      "file": "sample.rb",
+      "name": "Helpers",
+      "kind": "module",
+      "start_line": 17,
+      "end_line": 24
+    },
+    {
+      "file": "sample.rb",
+      "name": "format_item",
+      "kind": "method",
+      "receiver": "Helpers",
+      "start_line": 18,
+      "end_line": 23
+    },
+    {
+      "file": "sample.rb",
+      "name": "BaseWorker",
+      "kind": "class",
+      "start_line": 26,
+      "end_line": 30
+    },
+    {
+      "file": "sample.rb",
+      "name": "execute",
+      "kind": "method",
+      "receiver": "BaseWorker",
+      "start_line": 27,
+      "end_line": 29
+    },
+    {
+      "file": "sample.rb",
+      "name": "JobWorker",
+      "kind": "class",
+      "start_line": 32,
+      "end_line": 44
+    },
+    {
+      "file": "sample.rb",
+      "name": "execute",
+      "kind": "method",
+      "receiver": "JobWorker",
+      "start_line": 33,
+      "end_line": 35
+    },
+    {
+      "file": "sample.rb",
+      "name": "_internal_step",
+      "kind": "method",
+      "receiver": "JobWorker",
+      "start_line": 37,
+      "end_line": 39
+    },
+    {
+      "file": "sample.rb",
+      "name": "build_default",
+      "kind": "method",
+      "receiver": "JobWorker",
+      "start_line": 41,
+      "end_line": 43
+    },
+    {
+      "file": "sample.rb",
+      "name": "top_level_dispatch",
+      "kind": "function",
+      "start_line": 46,
+      "end_line": 48
+    }
+  ]
+}

@@ -188,7 +188,8 @@ func (e *tsExtractor) walkCSharp(n *tree_sitter.Node, className, callerUID strin
 }
 
 func (e *tsExtractor) extractCSharpType(n *tree_sitter.Node) {
-	name := e.text(n.ChildByFieldName("name"))
+	nameNode := n.ChildByFieldName("name")
+	name := e.text(nameNode)
 	if name == "" {
 		return
 	}
@@ -203,7 +204,7 @@ func (e *tsExtractor) extractCSharpType(n *tree_sitter.Node) {
 	}
 	decs := e.collectChildKindsText(n, "attribute_list")
 	exported := !strings.Contains(e.signature(n, ""), "private ")
-	uid := e.addNode(n, name, kind, "", exported, false, decs)
+	uid := e.addNodeWithStart(n, nameNode, name, kind, "", exported, false, decs)
 	if bases := tsFindFirstChildByKinds(n, "base_list"); bases != nil {
 		e.addInherits(uid, strings.TrimPrefix(e.text(bases), ":"), tsStartLine(bases))
 	}
@@ -213,7 +214,8 @@ func (e *tsExtractor) extractCSharpType(n *tree_sitter.Node) {
 }
 
 func (e *tsExtractor) extractCSharpFunc(n *tree_sitter.Node, className, callerUID string) {
-	name := e.text(n.ChildByFieldName("name"))
+	nameNode := n.ChildByFieldName("name")
+	name := e.text(nameNode)
 	if name == "" {
 		return
 	}
@@ -226,7 +228,7 @@ func (e *tsExtractor) extractCSharpFunc(n *tree_sitter.Node, className, callerUI
 	decs := e.collectChildKindsText(n, "attribute_list")
 	exported := !strings.Contains(e.signature(n, ""), "private ") && !strings.HasPrefix(name, "_")
 	isTestFn := strings.Contains(decs, "[Fact") || strings.Contains(decs, "[Theory") || strings.Contains(decs, "[Test")
-	uid := e.addNode(n, name, kind, recv, exported, isTestFn, decs)
+	uid := e.addNodeWithStart(n, nameNode, name, kind, recv, exported, isTestFn, decs)
 	if body := n.ChildByFieldName("body"); body != nil {
 		e.walkCSharp(body, className, uid)
 	} else if arrow := tsFindFirstChildByKinds(n, "arrow_expression_clause"); arrow != nil {

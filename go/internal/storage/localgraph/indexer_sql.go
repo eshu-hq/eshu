@@ -331,6 +331,62 @@ func buildInQuery(format, firstArg string, items []string) (string, []any) {
 	return fmt.Sprintf(format, placeholders), args
 }
 
+func buildTwoArgInQuery(format, firstArg, secondArg string, items []string) (string, []any) {
+	placeholders := strings.Repeat("?,", len(items))
+	placeholders = strings.TrimSuffix(placeholders, ",")
+	args := make([]any, 0, 2+len(items))
+	args = append(args, firstArg, secondArg)
+	for _, item := range items {
+		args = append(args, item)
+	}
+	return fmt.Sprintf(format, placeholders), args
+}
+
+func queryEdgeCallerPathsTargetingPaths(
+	ctx context.Context,
+	tx *sql.Tx,
+	worktreeID string,
+	targetPaths []string,
+) (map[string]struct{}, error) {
+	callers := make(map[string]struct{})
+	for _, chunk := range chunkStrings(targetPaths, sqlInChunkSize) {
+		query, args := buildTwoArgInQuery(
+			`SELECT DISTINCT source_path
+			 FROM edges
+			 WHERE worktree_id = ?
+			   AND target_uid IN (
+			     SELECT uid FROM nodes WHERE worktree_id = ? AND path IN (%s)
+			   )`,
+			worktreeID, worktreeID, chunk,
+		)
+		if err := scanStringsIntoSet(ctx, tx, query, args, callers); err != nil {
+			return nil, fmt.Errorf("query edge callers targeting paths: %w", err)
+		}
+	}
+	return callers, nil
+}
+
+func mergeCallerPaths(base []string, extra map[string]struct{}, excluded []string) []string {
+	if len(extra) == 0 {
+		return base
+	}
+	drop := make(map[string]struct{}, len(excluded))
+	for _, p := range excluded {
+		drop[p] = struct{}{}
+	}
+	merged := make(map[string]struct{}, len(base)+len(extra))
+	for _, p := range base {
+		merged[p] = struct{}{}
+	}
+	for p := range extra {
+		if _, skip := drop[p]; skip {
+			continue
+		}
+		merged[p] = struct{}{}
+	}
+	return sortedMapKeys(merged)
+}
+
 func sortedMapKeys(m map[string]struct{}) []string {
 	if len(m) == 0 {
 		return nil

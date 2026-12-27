@@ -125,6 +125,20 @@ func defaultRunLocalIndex(cmd *cobra.Command, opts localIndexOptions) error {
 	if err != nil {
 		return fmt.Errorf("index local code graph: %w", err)
 	}
+
+	var scipStats *localgraph.SCIPImportStats
+	if scipPath := strings.TrimSpace(opts.SCIP); scipPath != "" {
+		imported, scipErr := store.IngestSCIP(ctx, localgraph.SCIPImportOptions{
+			WorktreeRoot: identity.WorktreeRoot,
+			IndexPath:    scipPath,
+		})
+		if scipErr != nil {
+			return fmt.Errorf("ingest SCIP index: %w", scipErr)
+		}
+		scipStats = &imported
+		stats.EdgesTotal = imported.EdgesTotal
+	}
+
 	if opts.Quiet {
 		return nil
 	}
@@ -132,11 +146,28 @@ func defaultRunLocalIndex(cmd *cobra.Command, opts localIndexOptions) error {
 		enc := json.NewEncoder(cmd.OutOrStdout())
 		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
-		return enc.Encode(stats)
+		return enc.Encode(struct {
+			localgraph.IndexStats
+			SCIP                  *localgraph.SCIPImportStats `json:"scip,omitempty"`
+			ParityProvenLanguages []string                    `json:"parity_proven_languages,omitempty"`
+		}{
+			IndexStats:            stats,
+			SCIP:                  scipStats,
+			ParityProvenLanguages: localgraph.ParityProvenTreeSitterLanguages(),
+		})
+	}
+	scipSuffix := ""
+	if scipStats != nil {
+		scipSuffix = fmt.Sprintf(
+			" scip_files=%d scip_edges=%d scip_unmatched=%d",
+			scipStats.CoveredFiles,
+			scipStats.EdgesWritten,
+			scipStats.UnmatchedSymbols,
+		)
 	}
 	_, err = fmt.Fprintf(
 		cmd.OutOrStdout(),
-		"local sqlite index ready worktree=%s files=%d (indexed=%d skipped=%d deleted=%d) nodes=%d edges=%d duration=%dms\n",
+		"local sqlite index ready worktree=%s files=%d (indexed=%d skipped=%d deleted=%d) nodes=%d edges=%d duration=%dms%s\n",
 		identity.WorktreeID[:12],
 		stats.FilesScanned,
 		stats.FilesIndexed,
@@ -145,6 +176,7 @@ func defaultRunLocalIndex(cmd *cobra.Command, opts localIndexOptions) error {
 		stats.NodesTotal,
 		stats.EdgesTotal,
 		stats.DurationMS,
+		scipSuffix,
 	)
 	return err
 }
