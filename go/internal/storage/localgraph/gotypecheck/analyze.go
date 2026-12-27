@@ -6,10 +6,7 @@ package gotypecheck
 import (
 	"context"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -24,12 +21,17 @@ var skippedWalkDirs = map[string]struct{}{
 	"testdata":     {},
 }
 
+// afterPackagesLoadHook is an internal test seam invoked right after
+// packages.Load completes inside analyzeModule.
+var afterPackagesLoadHook func()
+
 // Analyze discovers Go modules under opts.WorktreeRoot, runs pure-Go
 // (CGO_ENABLED=0) AST blocker scanning, go/types static call/reference/
-// implements extraction, framework root detection, and hybrid SSA+RTA+CHA
-// dynamic callgraph resolution. Broken or missing modules degrade gracefully
-// into BlockerTypecheckError / BlockerMissingCompilerCoverage entries without
-// returning a fatal error.
+// implements extraction, framework root detection, combined SSA+RTA (for main
+// binaries), and workspace-only go/types dynamic interface dispatch. Broken or
+// timed-out Go modules degrade gracefully into ModuleErrors,
+// BlockerTypecheckError, and BlockerMissingCompilerCoverage without returning a
+// fatal error.
 func Analyze(ctx context.Context, opts Options) (Result, error) {
 	started := time.Now()
 	if opts.WorktreeRoot == "" {
@@ -68,6 +70,7 @@ func Analyze(ctx context.Context, opts Options) (Result, error) {
 	var allEdges []Edge
 	var allRoots []RootHint
 	var modErrors []ModuleError
+	var timeouts []TimeoutDetail
 
 	patterns := opts.Patterns
 	if len(patterns) == 0 {
@@ -76,8 +79,15 @@ func Analyze(ctx context.Context, opts Options) (Result, error) {
 
 	for _, modDir := range modDirs {
 		if ctx.Err() != nil {
+			relMod := relModPath(absRoot, modDir)
+			res.Stats.TimedOutModules++
+			timeouts = append(timeouts, TimeoutDetail{
+				ModuleDir: relMod,
+				Phase:     "module_start",
+				ElapsedMS: time.Since(started).Milliseconds(),
+			})
 			modErrors = append(modErrors, ModuleError{
-				ModuleDir: relModPath(absRoot, modDir),
+				ModuleDir: relMod,
 				Message:   ctx.Err().Error(),
 			})
 			markModuleFilesErrored(absRoot, modDir, indexedGoFiles, ctx.Err().Error(), failedSet, &allBlockers)
@@ -88,7 +98,10 @@ func Analyze(ctx context.Context, opts Options) (Result, error) {
 		res.Stats.ModulesLoaded += modRes.loaded
 		res.Stats.PackagesLoaded += modRes.packagesLoaded
 		res.Stats.PackagesFailed += modRes.packagesFailed
+		res.Stats.TimedOutModules += modRes.timedOut
+		res.Stats.RTASkippedUnseeded += modRes.rtaSkippedUnseeded
 		modErrors = append(modErrors, modRes.moduleErrors...)
+		timeouts = append(timeouts, modRes.timeouts...)
 		allEdges = append(allEdges, modRes.edges...)
 		allRoots = append(allRoots, modRes.roots...)
 		allBlockers = append(allBlockers, modRes.blockers...)
@@ -114,21 +127,25 @@ func Analyze(ctx context.Context, opts Options) (Result, error) {
 	res.Blockers = dedupSortBlockers(allBlockers)
 	res.Roots = dedupSortRoots(allRoots)
 	res.ModuleErrors = dedupSortModuleErrors(modErrors)
+	res.Timeouts = timeouts
 	populateStats(&res, started)
 
 	return res, nil
 }
 
 type moduleAnalysisOutput struct {
-	loaded         int
-	packagesLoaded int
-	packagesFailed int
-	covered        map[string]struct{}
-	failed         map[string]struct{}
-	edges          []Edge
-	roots          []RootHint
-	blockers       []Blocker
-	moduleErrors   []ModuleError
+	loaded             int
+	packagesLoaded     int
+	packagesFailed     int
+	timedOut           int
+	rtaSkippedUnseeded int
+	covered            map[string]struct{}
+	failed             map[string]struct{}
+	edges              []Edge
+	roots              []RootHint
+	blockers           []Blocker
+	moduleErrors       []ModuleError
+	timeouts           []TimeoutDetail
 }
 
 func analyzeModule(
@@ -139,9 +156,29 @@ func analyzeModule(
 	indexedGoFiles []string,
 	resolver *nodeResolver,
 ) moduleAnalysisOutput {
+	modStarted := time.Now()
+	relMod := relModPath(absRoot, modDir)
 	out := moduleAnalysisOutput{
 		covered: make(map[string]struct{}),
 		failed:  make(map[string]struct{}),
+	}
+
+	abortTimeout := func(phase string, err error) moduleAnalysisOutput {
+		out.covered = make(map[string]struct{})
+		out.edges = nil
+		out.roots = nil
+		out.timedOut = 1
+		out.timeouts = append(out.timeouts, TimeoutDetail{
+			ModuleDir: relMod,
+			Phase:     phase,
+			ElapsedMS: time.Since(modStarted).Milliseconds(),
+		})
+		out.moduleErrors = append(out.moduleErrors, ModuleError{
+			ModuleDir: relMod,
+			Message:   fmt.Sprintf("%s: %s", phase, err.Error()),
+		})
+		markModuleFilesErrored(absRoot, modDir, indexedGoFiles, err.Error(), out.failed, &out.blockers)
+		return out
 	}
 
 	cfg := &packages.Config{
@@ -163,17 +200,29 @@ func analyzeModule(
 
 	pkgs, err := packages.Load(cfg, patterns...)
 	if err != nil {
+		if ctx.Err() != nil {
+			return abortTimeout("packages_load", ctx.Err())
+		}
 		out.moduleErrors = append(out.moduleErrors, ModuleError{
-			ModuleDir: relModPath(absRoot, modDir),
+			ModuleDir: relMod,
 			Message:   err.Error(),
 		})
 		markModuleFilesErrored(absRoot, modDir, indexedGoFiles, err.Error(), out.failed, &out.blockers)
 		return out
 	}
+	if afterPackagesLoadHook != nil {
+		afterPackagesLoadHook()
+	}
+	if err := ctx.Err(); err != nil {
+		return abortTimeout("post_packages_load", err)
+	}
 	out.loaded = 1
 
 	var cleanPkgs []*packages.Package
 	for _, pkg := range pkgs {
+		if err := ctx.Err(); err != nil {
+			return abortTimeout("collect_packages", err)
+		}
 		if pkg == nil {
 			continue
 		}
@@ -183,7 +232,7 @@ func analyzeModule(
 		}
 		if len(pkg.Errors) > 0 {
 			out.packagesFailed++
-			recordPackageErrors(pkg, wsFiles, resolver, out.failed, &out.blockers, &out.moduleErrors, relModPath(absRoot, modDir))
+			recordPackageErrors(pkg, wsFiles, resolver, out.failed, &out.blockers, &out.moduleErrors, relMod)
 			continue
 		}
 
@@ -204,16 +253,36 @@ func analyzeModule(
 	}
 
 	for _, pkg := range cleanPkgs {
+		if err := ctx.Err(); err != nil {
+			return abortTimeout("extract_package_edges", err)
+		}
 		out.edges = append(out.edges, extractPackageEdges(pkg, resolver)...)
 		out.roots = append(out.roots, extractPackageRoots(pkg, resolver)...)
 	}
 
-	implEdges, extRoots := extractImplementsAndExternalRoots(cleanPkgs, resolver)
+	concretes, implEdges, extRoots, err := extractImplementsAndExternalRoots(ctx, cleanPkgs, resolver)
+	if err != nil {
+		return abortTimeout("extract_implements", err)
+	}
 	out.edges = append(out.edges, implEdges...)
 	out.roots = append(out.roots, extRoots...)
 
-	cgEdges := extractCallGraphEdges(cleanPkgs, resolver, out.roots)
-	out.edges = append(out.edges, cgEdges...)
+	rtaRes, err := extractRTACallGraphEdges(ctx, cleanPkgs, resolver, out.roots)
+	if err != nil {
+		phase := rtaRes.abortedPhase
+		if phase == "" {
+			phase = "rta"
+		}
+		return abortTimeout(phase, err)
+	}
+	out.rtaSkippedUnseeded = rtaRes.skippedUnseeded
+	out.edges = append(out.edges, rtaRes.edges...)
+
+	dispatchEdges, err := extractWorkspaceInterfaceDispatch(ctx, cleanPkgs, concretes, rtaRes.coveredUIDs, resolver)
+	if err != nil {
+		return abortTimeout("workspace_interface_dispatch", err)
+	}
+	out.edges = append(out.edges, dispatchEdges...)
 
 	return out
 }
@@ -305,174 +374,4 @@ func parsePackageErrorPos(pos string, resolver *nodeResolver) (string, int) {
 	}
 	line, _ := strconv.Atoi(parts[lineIdx])
 	return rel, line
-}
-
-func discoverWorktreeGoLayout(absRoot string) (modDirs, goFiles []string, err error) {
-	err = filepath.WalkDir(absRoot, func(p string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return nil
-		}
-		name := d.Name()
-		if d.IsDir() {
-			if p != absRoot {
-				if _, skip := skippedWalkDirs[name]; skip || strings.HasPrefix(name, ".") {
-					return filepath.SkipDir
-				}
-			}
-			return nil
-		}
-		if name == "go.mod" {
-			modDirs = append(modDirs, filepath.Dir(p))
-			return nil
-		}
-		if strings.HasSuffix(name, ".go") {
-			if rel, ok := relWithinRoot(absRoot, p); ok {
-				goFiles = append(goFiles, rel)
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, nil, fmt.Errorf("walk %s: %w", absRoot, err)
-	}
-	sort.Strings(modDirs)
-	sort.Strings(goFiles)
-	return modDirs, goFiles, nil
-}
-
-func normalizeIndexedGoFiles(provided, discovered []string) []string {
-	src := provided
-	if len(src) == 0 {
-		src = discovered
-	}
-	seen := make(map[string]struct{}, len(src))
-	for _, p := range src {
-		norm := filepath.ToSlash(filepath.Clean(p))
-		if strings.HasSuffix(norm, ".go") {
-			seen[norm] = struct{}{}
-		}
-	}
-	return sortedKeys(seen)
-}
-
-func scanIndexedFiles(absRoot string, goFiles []string) (map[string]FileASTScan, map[string]struct{}, []Blocker) {
-	scans := make(map[string]FileASTScan, len(goFiles))
-	generated := make(map[string]struct{})
-	var blockers []Blocker
-
-	for _, relPath := range goFiles {
-		fullPath := filepath.Join(absRoot, filepath.FromSlash(relPath))
-		// #nosec G304 -- reads indexed Go source file under the resolved local worktree root.
-		data, err := os.ReadFile(fullPath)
-		if err != nil {
-			continue
-		}
-		scan := ScanFileAST(relPath, data)
-		scans[relPath] = scan
-		if scan.Generated {
-			generated[relPath] = struct{}{}
-		}
-		blockers = append(blockers, scan.Blockers...)
-	}
-	return scans, generated, blockers
-}
-
-func classifyUncoveredFiles(
-	absRoot string,
-	modDirs, indexedGoFiles []string,
-	includeTests bool,
-	scans map[string]FileASTScan,
-	covered, failed map[string]struct{},
-	blockers *[]Blocker,
-) {
-	for _, relPath := range indexedGoFiles {
-		if !includeTests && strings.HasSuffix(relPath, "_test.go") {
-			continue
-		}
-		if _, ok := covered[relPath]; ok {
-			continue
-		}
-		if _, ok := failed[relPath]; ok {
-			continue
-		}
-		scan := scans[relPath]
-		inMod := fileBelongsToAnyModule(absRoot, modDirs, relPath)
-		if inMod && scan.HasBuildTags {
-			*blockers = append(*blockers, Blocker{
-				Path:   relPath,
-				Kind:   BlockerUncompiledBuildTag,
-				Line:   1,
-				Detail: "excluded from packages.Load by build constraint",
-			})
-			continue
-		}
-		*blockers = append(*blockers, Blocker{
-			Path:   relPath,
-			Kind:   BlockerMissingCompilerCoverage,
-			Line:   0,
-			Detail: missingCoverageDetail(inMod),
-		})
-	}
-}
-
-func missingCoverageDetail(inMod bool) string {
-	if !inMod {
-		return "no enclosing go.mod found"
-	}
-	return "not included in compiled Go packages"
-}
-
-func fileBelongsToAnyModule(absRoot string, modDirs []string, relPath string) bool {
-	absFile := filepath.Join(absRoot, filepath.FromSlash(relPath))
-	for _, modDir := range modDirs {
-		if _, ok := relWithinRoot(modDir, absFile); ok {
-			return true
-		}
-	}
-	return false
-}
-
-func markModuleFilesErrored(
-	absRoot, modDir string,
-	indexedGoFiles []string,
-	msg string,
-	failed map[string]struct{},
-	blockers *[]Blocker,
-) {
-	for _, relPath := range indexedGoFiles {
-		absFile := filepath.Join(absRoot, filepath.FromSlash(relPath))
-		if _, ok := relWithinRoot(modDir, absFile); !ok {
-			continue
-		}
-		failed[relPath] = struct{}{}
-		*blockers = append(*blockers, Blocker{
-			Path:   relPath,
-			Kind:   BlockerTypecheckError,
-			Line:   0,
-			Detail: msg,
-		})
-	}
-}
-
-func relModPath(absRoot, modDir string) string {
-	if modDir == absRoot {
-		return "."
-	}
-	if rel, ok := relWithinRoot(absRoot, modDir); ok {
-		return rel
-	}
-	return modDir
-}
-
-func pureGoEnv() []string {
-	env := os.Environ()
-	out := make([]string, 0, len(env)+1)
-	for _, kv := range env {
-		if strings.HasPrefix(kv, "CGO_ENABLED=") {
-			continue
-		}
-		out = append(out, kv)
-	}
-	out = append(out, "CGO_ENABLED=0")
-	return out
 }
