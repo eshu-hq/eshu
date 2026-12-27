@@ -87,6 +87,14 @@ func (s *Store) EvaluateDeadCode(ctx context.Context, opts DeadCodeOptions) (exa
 // read-only SQLite WAL transaction so concurrent writes cannot tear files,
 // file_exactness, blockers, roots, or meta views across reads.
 func (s *Store) loadDeadCodeSnapshot(ctx context.Context, worktreeID string) (exactdeadcode.Snapshot, error) {
+	return s.loadDeadCodeSnapshotWithHook(ctx, worktreeID, nil)
+}
+
+func (s *Store) loadDeadCodeSnapshotWithHook(
+	ctx context.Context,
+	worktreeID string,
+	afterFilesHook func(),
+) (exactdeadcode.Snapshot, error) {
 	tx, err := s.reader.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return exactdeadcode.Snapshot{}, s.wrapDBErr("begin dead-code snapshot tx", err)
@@ -113,8 +121,8 @@ func (s *Store) loadDeadCodeSnapshot(ctx context.Context, worktreeID string) (ex
 	if snap.Files, err = s.loadSnapshotFilesTx(ctx, tx, worktreeID, generatedSet); err != nil {
 		return exactdeadcode.Snapshot{}, err
 	}
-	if s.snapshotReadHook != nil {
-		s.snapshotReadHook()
+	if afterFilesHook != nil {
+		afterFilesHook()
 	}
 	if snap.SkippedFiles, err = s.loadMetaStringListTx(ctx, tx, skippedFilesMetaKey(worktreeID)); err != nil {
 		return exactdeadcode.Snapshot{}, err

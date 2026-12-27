@@ -70,19 +70,18 @@ type Store struct {
 	commonDir    string
 	worktreeRoot string
 
-	scip             scipCounters
-	goAnalyze        goAnalyzeCounters
-	deadCode         deadCodeCounters
-	snapshotReadHook func()
-	indexRuns        atomic.Int64
-	filesIndexed     atomic.Int64
-	filesSkipped     atomic.Int64
-	filesDeleted     atomic.Int64
-	busyRetries      atomic.Int64
-	lastIndexMS      atomic.Int64
-	goASTFiles       atomic.Int64
-	treeSitterFiles  atomic.Int64
-	lexicalFiles     atomic.Int64
+	scip            scipCounters
+	goAnalyze       goAnalyzeCounters
+	deadCode        deadCodeCounters
+	indexRuns       atomic.Int64
+	filesIndexed    atomic.Int64
+	filesSkipped    atomic.Int64
+	filesDeleted    atomic.Int64
+	busyRetries     atomic.Int64
+	lastIndexMS     atomic.Int64
+	goASTFiles      atomic.Int64
+	treeSitterFiles atomic.Int64
+	lexicalFiles    atomic.Int64
 }
 
 // goAnalyzeCounters tracks Store.AnalyzeGo activity for operator telemetry.

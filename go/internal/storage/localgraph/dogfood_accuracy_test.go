@@ -4,6 +4,7 @@
 package localgraph
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -125,9 +126,14 @@ func TestDogfoodAccuracyAuditBounded(t *testing.T) {
 	}
 	goRoot := filepath.Join(pkgDir, "..", "..", "..")
 
-	exactDeadCodeDirBytes, err := exec.Command("go", "list", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode").Output()
+	resolveCtx, cancelResolve := context.WithTimeout(ctx, 30*time.Second)
+	defer cancelResolve()
+	var resolveStderr bytes.Buffer
+	resolveCmd := exec.CommandContext(resolveCtx, "go", "list", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode")
+	resolveCmd.Stderr = &resolveStderr
+	exactDeadCodeDirBytes, err := resolveCmd.Output()
 	if err != nil {
-		t.Fatalf("resolve runtimecontract/exactdeadcode source dir: %v", err)
+		t.Fatalf("resolve runtimecontract/exactdeadcode source dir: %v\nstderr: %s", err, strings.TrimSpace(resolveStderr.String()))
 	}
 	exactDeadCodeDir := strings.TrimSpace(string(exactDeadCodeDirBytes))
 
