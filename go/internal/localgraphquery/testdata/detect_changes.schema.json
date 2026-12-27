@@ -1,0 +1,270 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eshu.dev/schemas/localgraphquery/detect_changes.schema.json",
+  "title": "localgraphquery.detect_changes",
+  "description": "Canonical request and response contract for localgraphquery detect_changes.",
+  "$defs": {
+    "line_range": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "end"],
+      "properties": {
+        "start": { "type": "integer", "minimum": 1 },
+        "end": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "changed_file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "status", "ranges"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "status": {
+          "type": "string",
+          "enum": ["added", "modified", "deleted", "renamed", "untracked"]
+        },
+        "ranges": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/line_range" }
+        }
+      }
+    },
+    "symbol_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uid",
+        "path",
+        "name",
+        "qualified",
+        "kind",
+        "language",
+        "extractor",
+        "exported",
+        "is_test",
+        "start_line",
+        "end_line"
+      ],
+      "properties": {
+        "uid": { "type": "string" },
+        "path": { "type": "string" },
+        "name": { "type": "string" },
+        "qualified": { "type": "string" },
+        "kind": { "type": "string" },
+        "language": { "type": "string" },
+        "extractor": { "type": "string", "enum": ["go_ast", "lexical"] },
+        "exported": { "type": "boolean" },
+        "is_test": { "type": "boolean" },
+        "start_line": { "type": "integer", "minimum": 1 },
+        "end_line": { "type": "integer", "minimum": 1 },
+        "signature": { "type": "string" },
+        "receiver": { "type": "string" },
+        "module_path": { "type": "string" },
+        "content_hash": { "type": "string" }
+      }
+    },
+    "traversal_hit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["symbol", "depth", "resolution_method"],
+      "properties": {
+        "symbol": { "$ref": "#/$defs/symbol_record" },
+        "depth": { "type": "integer", "minimum": 1 },
+        "resolution_method": {
+          "type": "string",
+          "enum": [
+            "same_file",
+            "import_binding",
+            "scope_unique_name",
+            "repo_unique_name"
+          ]
+        },
+        "call_line": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "changed_symbol_impact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["symbol", "callers", "affected_tests", "total_callers"],
+      "properties": {
+        "symbol": { "$ref": "#/$defs/symbol_record" },
+        "callers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/traversal_hit" }
+        },
+        "affected_tests": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/traversal_hit" }
+        },
+        "total_callers": { "type": "integer", "minimum": 0 },
+        "callers_truncated": { "type": "boolean" }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "changed_files_count",
+        "changed_symbols_count",
+        "direct_callers_count",
+        "total_callers_count",
+        "affected_tests_count",
+        "exported_touched",
+        "cross_module_callers"
+      ],
+      "properties": {
+        "changed_files_count": { "type": "integer", "minimum": 0 },
+        "changed_symbols_count": { "type": "integer", "minimum": 0 },
+        "direct_callers_count": { "type": "integer", "minimum": 0 },
+        "total_callers_count": { "type": "integer", "minimum": 0 },
+        "affected_tests_count": { "type": "integer", "minimum": 0 },
+        "exported_touched": { "type": "integer", "minimum": 0 },
+        "cross_module_callers": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "truth_envelope": {
+      "type": "object",
+      "required": ["level", "capability", "profile", "basis", "freshness"],
+      "properties": {
+        "level": { "type": "string", "enum": ["derived", "partial", "fallback"] },
+        "capability": { "type": "string", "const": "localgraph.detect_changes" },
+        "profile": { "type": "string", "const": "local_lightweight" },
+        "basis": {
+          "type": "string",
+          "enum": ["semantic_facts", "content_index", "hybrid"]
+        },
+        "freshness": {
+          "type": "object",
+          "required": ["state"],
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": ["fresh", "stale", "building", "unavailable"]
+            },
+            "observed_at": { "type": "string" },
+            "detail": { "type": "string" }
+          }
+        },
+        "reason": { "type": "string" },
+        "truncated": { "type": "boolean" },
+        "omissions": { "type": "array" }
+      },
+      "not": {
+        "required": ["backend"]
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "base_ref": {
+          "type": "string",
+          "description": "Optional git base ref for diff comparison"
+        },
+        "staged": {
+          "type": "boolean",
+          "default": false,
+          "description": "Diff staged index changes (--cached)"
+        },
+        "include_untracked": {
+          "type": "boolean",
+          "default": false,
+          "description": "Include untracked files from git status --porcelain"
+        },
+        "max_depth": {
+          "type": "integer",
+          "default": 3,
+          "minimum": 1,
+          "maximum": 6
+        },
+        "max_callers_per_symbol": {
+          "type": "integer",
+          "default": 15,
+          "minimum": 1,
+          "maximum": 50
+        },
+        "limit": {
+          "type": "integer",
+          "default": 50,
+          "minimum": 1,
+          "maximum": 200
+        },
+        "offset": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "fields": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "type": "string" }
+        },
+        "repo_id": {
+          "type": "string",
+          "description": "Optional local worktree identifier; rejected if mismatched"
+        }
+      }
+    },
+    "response_data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "store",
+        "file_list_truth",
+        "staged",
+        "risk",
+        "risk_reasons",
+        "summary",
+        "changed_files",
+        "changed_symbols",
+        "affected_tests",
+        "count",
+        "total",
+        "limit",
+        "offset",
+        "truncated"
+      ],
+      "properties": {
+        "store": { "type": "string", "const": "sqlite" },
+        "file_list_truth": { "type": "string", "const": "exact" },
+        "base_ref": { "type": "string" },
+        "staged": { "type": "boolean" },
+        "risk": { "type": "string", "enum": ["low", "medium", "high"] },
+        "risk_reasons": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "summary": { "$ref": "#/$defs/summary" },
+        "changed_files": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/changed_file" }
+        },
+        "changed_symbols": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/changed_symbol_impact" }
+        },
+        "affected_tests": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/symbol_record" }
+        },
+        "count": { "type": "integer", "minimum": 0 },
+        "total": { "type": "integer", "minimum": 0 },
+        "limit": { "type": "integer", "minimum": 1 },
+        "offset": { "type": "integer", "minimum": 0 },
+        "truncated": { "type": "boolean" },
+        "next_offset": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data", "truth", "error"],
+      "properties": {
+        "data": { "$ref": "#/$defs/response_data" },
+        "truth": { "$ref": "#/$defs/truth_envelope" },
+        "error": { "type": ["object", "null"] }
+      }
+    }
+  }
+}

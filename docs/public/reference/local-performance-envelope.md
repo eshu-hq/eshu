@@ -8,6 +8,32 @@ This page defines Eshu's local performance envelope, scale-lab SLO targets (`spe
 | --- | --- | --- |
 | `local_lightweight` | Eshu plus embedded Postgres | cold start under `5s`; warm restart under `2s`; exact symbol lookup p95 under `500ms`; content search p95 under `800ms`; complexity query p95 under `1500ms`; single-file reindex to visible search update under `2s`. |
 | `local_authoritative` | Eshu plus embedded Postgres and embedded NornicDB | cold start under `15s`; warm restart under `5s`; transitive caller and call-chain p95 under `2s` on an active repo; active-repo dead-code scan under `10s`; reducer bulk write batch under `10s` for `50K` facts; single-file reindex to visible graph update under `5s`. |
+| `eshu local` (SQLite code-graph) | Single-process pure-Go (`CGO_ENABLED=0`) embedded SQLite (`ncruces/go-sqlite3`), zero Docker | Tier-1 (~5K files): 1-file incremental rebuild under `500ms`; steady-state RSS under `200 MiB`; `get_repo_map` under `6,000` bytes (`~1,500` est. tokens via `bytes/4`); MCP `shape=structured` hard cap `64 KiB`. Single-machine code-graph only; hosted/Compose Neo4j+Postgres owns org-wide multi-repo/SDLC queries. |
+
+### Zero-Docker SQLite Local Code-Graph Dogfood Measurements
+
+Measured on Apple M4 Pro (`darwin/arm64`, `CGO_ENABLED=0`, `github.com/ncruces/go-sqlite3` v0.35.6, WAL + 32 MiB page cache, 10 query iterations per tool, OS memory via `/usr/bin/time -l`):
+
+| Tier & Input | Files / Nodes / Edges | Cold Index | 1-File Incremental | Peak Memory / Max RSS |
+| --- | --- | --- | --- | --- |
+| Tier 1 (`eshu/go/internal/storage`) | `4,920` / `33,645` / `139,902` | `6.81s` (`6,809ms`) | `360ms` (`1` affected file) | `109.5 MiB` footprint / `153.8 MiB` RSS (`0.8 MiB` Go heap) |
+| Tier 2 (full `eshu` repo) | `18,586` / `122,066` / `502,882` | `40.32s` (`40,317ms`) | `1,197ms` (`1` affected file; no-op `441ms`) | `146.7 MiB` footprint / `217.1 MiB` RSS |
+
+MCP `tools/call` latency and wire payload (`shape=structured`, `compact=true` vs `shape=dual`; token counts are `bytes / 4` estimates):
+
+| Tool | Tier-1 p95 | Tier-2 p95 | Tier-2 `structured` bytes (est. tokens) | Tier-2 `dual` bytes |
+| --- | --- | --- | --- | --- |
+| `get_repo_map` | `510ms` | `1,646ms` | `5,688` (`~1,422`) | `12,021` |
+| `find_symbol` (`IndexWorktree`) | `135ms` | `251ms` | `1,088` (`~272`) | `2,322` |
+| `get_callers` (depth 3) | `157ms` | `338ms` | `14,105` (`~3,526`) | `29,464` |
+| `find_dead_code` (`limit=25`) | `144ms` | `183ms` | `13,923` (`~3,480`) | `29,151` |
+| `detect_changes` (20-file `HEAD~1` diff, budget-trimmed) | — | `2,515ms` | `65,369` (`budget_cut=true`, `<= 64 KiB` cap) | `63,513` |
+
+Reproduce locally:
+
+```bash
+cd go && CGO_ENABLED=0 LOCALGRAPH_DOGFOOD_BENCH=1 go test -v -count=1 ./internal/localmcp -run 'TestDogfoodTier1Subtree|TestDogfoodEshuRepository'
+```
 
 - **`eshu mcp start` owner default:** Selects `local_authoritative` when starting an ephemeral owner (so graph-backed MCP queries work immediately; `eshu index` keeps `local_lightweight`).
 - **`make prove` common-path budget:** For `scripts/dev/prove.sh` (Ifá contract-layer test, hermetic determinism/dead-letter mirrors, `ifa coverage` reconcile — excluding Layer 2 Docker matrix), measured `4s` x3 on Apple Silicon with warm Go cache (`max * 1.25`, operator-gated warning): the `make prove` credential-free common path stays under `5s`.
