@@ -26,9 +26,14 @@ run out-of-process inside `eshu-collector-git-satellite`, invoked over
 - **Webhook handoff & priority**: `WebhookTriggerRepositorySelector`,
   `PriorityRepositorySelector`, sweep-yield probe, selection backpressure
   (`WireSelectionBackpressure`).
-- **Incremental delta & pre-parse skip**: `DeltaBaselineResolver`, cumulative
-  delta resolution, reconcile rotation, reindex watermarks, and host-side
-  `githost/preparse` skip/reproject execution.
+- **Incremental delta & pre-parse skip**: `DeltaBaselineResolver`, optional
+  `DeltaChainDepthResolver` (32-hop `delta_chain_depth_exceeded` cap),
+  incremental `activeCommit..newRef` delta resolution under the 50% cumulative
+  growth valve (`delta_exceeds_base_half`), per-repo `internal/fsmanifest` +
+  `githost/fscopy` incremental filesystem deltas with `OnCommitted` manifest
+  persistence, `DeltaIncremental` + `ReposDir` forwarding to the satellite,
+  reconcile rotation, reindex watermarks, and host-side `githost/preparse`
+  skip/reproject execution.
 - **Streaming orchestration**: `GitSource` runs largest-first two-lane worker
   scheduling (`SnapshotWorkers`, `LargeRepoThreshold`,
   `LargeRepoMaxConcurrent`, `StreamBuffer`), verifies satellite readiness once

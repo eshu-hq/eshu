@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/eshu-hq/eshu/go/internal/fsmanifest"
 )
 
 func TestPreserveHiddenPathPureGoMatchesPolicy(t *testing.T) {
@@ -72,7 +74,7 @@ func TestSyncRepositoriesCopiesAndManifestSkipsUnchanged(t *testing.T) {
 		FilesystemRoot: fsRoot,
 		CheckoutName:   func(id string) (string, error) { return id, nil },
 	}
-	first, err := SyncRepositories(context.Background(), cfg, []string{"acme/service"})
+	first, err := SyncRepositories(context.Background(), cfg, []string{"acme/service"}, SyncOptions{})
 	if err != nil {
 		t.Fatalf("SyncRepositories(first) error = %v", err)
 	}
@@ -85,8 +87,27 @@ func TestSyncRepositoriesCopiesAndManifestSkipsUnchanged(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(first.SelectedRepoPaths[0], ".npmrc")); !os.IsNotExist(err) {
 		t.Fatalf("expected .npmrc to be pruned by managed copy, stat err = %v", err)
 	}
+	if len(first.PendingManifestByRepoPath) != 1 {
+		t.Fatalf("pending manifest count = %d, want 1", len(first.PendingManifestByRepoPath))
+	}
 
-	second, err := SyncRepositories(context.Background(), cfg, []string{"acme/service"})
+	// Before the caller persists the pending manifest (simulating a crash
+	// before commit), the dirty marker forces a safe full recovery.
+	uncommitted, err := SyncRepositories(context.Background(), cfg, []string{"acme/service"}, SyncOptions{})
+	if err != nil {
+		t.Fatalf("SyncRepositories(uncommitted) error = %v", err)
+	}
+	if len(uncommitted.SelectedRepoPaths) != 1 || len(uncommitted.DeltaByRepoPath) != 0 {
+		t.Fatalf("uncommitted retry = %+v, want full recovery with no delta", uncommitted)
+	}
+
+	for _, manifest := range uncommitted.PendingManifestByRepoPath {
+		if err := fsmanifest.SaveRepoManifest(reposDir, manifest); err != nil {
+			t.Fatalf("SaveRepoManifest() error = %v", err)
+		}
+	}
+
+	second, err := SyncRepositories(context.Background(), cfg, []string{"acme/service"}, SyncOptions{})
 	if err != nil {
 		t.Fatalf("SyncRepositories(second) error = %v", err)
 	}

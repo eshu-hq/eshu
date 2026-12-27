@@ -7,12 +7,15 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"path/filepath"
+	"strings"
 
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/eshu-hq/eshu/go/internal/collector"
 	"github.com/eshu-hq/eshu/go/internal/collector/githost/fscopy"
+	"github.com/eshu-hq/eshu/go/internal/repositoryidentity"
 	log "github.com/eshu-hq/eshu/go/pkg/log"
 )
 
@@ -74,22 +77,85 @@ func (s *GitSource) logDiscoveryFailure(ctx context.Context, err error) {
 	)
 }
 
-func syncFilesystemRepositories(
+func syncFilesystemRepositoriesWithOptions(
 	ctx context.Context,
 	config RepoSyncConfig,
 	repositoryIDs []string,
+	allDiscoveredRepoIDs []string,
+	baselineResolver DeltaBaselineResolver,
+	logger *slog.Logger,
 ) (FilesystemSyncSelection, error) {
+	var resolveBaseline func(context.Context, string) (fscopy.BaselineState, bool, error)
+	if baselineResolver != nil {
+		resolveBaseline = func(callCtx context.Context, selectedPath string) (fscopy.BaselineState, bool, error) {
+			scopeID := filesystemScopeID(config, selectedPath)
+			if scopeID == "" {
+				return fscopy.BaselineState{}, false, nil
+			}
+			base, err := baselineResolver.DeltaSyncBaseline(callCtx, scopeID)
+			if err != nil {
+				return fscopy.BaselineState{}, false, fmt.Errorf("resolve delta baseline for %q: %w", scopeID, err)
+			}
+			state := fscopy.BaselineState{
+				ActiveCommitSHA:              base.ActiveCommitSHA,
+				NewestActivatedFullCommitSHA: base.NewestActivatedFullCommitSHA,
+				ActiveIsDelta:                base.ActiveIsDelta,
+			}
+			if depthResolver, ok := baselineResolver.(DeltaChainDepthResolver); ok && base.ActiveIsDelta {
+				state.HasChainDepth = true
+				state.ChainDepth, state.ChainDepthErr = depthResolver.DeltaChainDepth(callCtx, scopeID)
+			}
+			return state, true, nil
+		}
+	}
 	synced, err := fscopy.SyncRepositories(ctx, fscopy.SyncConfig{
 		ReposDir:         config.ReposDir,
 		FilesystemRoot:   config.FilesystemRoot,
 		FilesystemDirect: config.FilesystemDirect,
 		ForceReindex:     config.ForceReindex,
+		RepoShardIndex:   config.RepoShardIndex,
 		CheckoutName:     repoCheckoutName,
-	}, repositoryIDs)
+	}, repositoryIDs, fscopy.SyncOptions{
+		AllDiscoveredRepoIDs: allDiscoveredRepoIDs,
+		ResolveBaseline:      resolveBaseline,
+		Logger:               logger,
+	})
 	if err != nil {
 		return FilesystemSyncSelection{}, fmt.Errorf("sync filesystem repositories: %w", err)
 	}
 	return synced, nil
+}
+
+func fscopyDeltaMapToGitSyncDelta(deltas map[string]fscopy.Delta) map[string]GitSyncDelta {
+	if len(deltas) == 0 {
+		return nil
+	}
+	out := make(map[string]GitSyncDelta, len(deltas))
+	for repoPath, d := range deltas {
+		if d.IsEmpty() {
+			continue
+		}
+		out[repoPath] = GitSyncDelta{
+			ChangedFileTargets:   d.ChangedFileTargets,
+			DeletedRelativePaths: d.DeletedRelativePaths,
+			BaselineCommitSHA:    d.BaselineCommitSHA,
+			UnionBaseCommitSHA:   d.UnionBaseCommitSHA,
+		}
+	}
+	return out
+}
+
+func filesystemScopeID(config RepoSyncConfig, selectedPath string) string {
+	canonical := canonicalLocalPath(selectedPath)
+	remoteURL := ""
+	if strings.TrimSpace(config.GithubOrg) != "" {
+		remoteURL = repoRemoteURL(config, filepath.Base(canonical))
+	}
+	metadata, err := repositoryidentity.MetadataFor(filepath.Base(canonical), canonical, remoteURL)
+	if err != nil {
+		return ""
+	}
+	return buildScope(metadata, "").ScopeID
 }
 
 func filesystemRepoPaths(config RepoSyncConfig, repoID string) (string, string, error) {

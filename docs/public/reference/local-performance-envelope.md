@@ -18,7 +18,7 @@ This page defines Eshu's local performance envelope, scale-lab SLO targets (`spe
 Single-file edits and single-file pull-request merges stay proportional to
 changed files rather than repository size across three paths:
 
-- **Local filesystem mode:** `collector/repo/git/fsmanifest` stores a per-repo
+- **Local filesystem mode:** `internal/fsmanifest` stores a per-repo
   stat-first manifest (`<ReposDir>/.eshu-fs-manifest.v2/<repo-key>.json`),
   updates managed copies in place, skips unchanged repositories via a clean-git
   or stat-first fast path, and pairs with `collector/repo/git/prescancache`

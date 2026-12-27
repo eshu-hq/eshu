@@ -210,24 +210,9 @@ func syncGitRepositoriesWithLogger(
 	}, nil
 }
 
-// updateRepository fetches the remote branch and decides how to project the
-// new state from syncBaseline, read from the generation lifecycle (epic
-// #2340) and never from the local working-copy HEAD: if a prior projection
-// failed after its checkout advanced HEAD, a diff from HEAD would skip the
-// unprojected changes. A delta is cumulative (#8780, see cumulativeGitDelta):
-// it is diffed from the newest activated full generation's commit, deletes
-// everything deleted since that commit or the active commit, and records the
-// active commit as the #7319 fence commit. The sync takes a full snapshot (an
-// empty delta) and reports the reason through onFallback when the remote
-// default branch changed (#7678), there is no active generation, no full
-// generation ever activated, either commit is unreachable in the local
-// checkout (shallow-clone prune or divergence), or the growth valve fires.
-// onFallback may be nil.
-//
-// When updated is true, sourceCommitSHA is the remote HEAD SHA resolved during
-// this sync. After checkoutRemoteBranch completes, HEAD equals sourceCommitSHA,
-// so the snapshot can carry it rather than shelling out to git rev-parse HEAD
-// again. sourceCommitSHA is empty when updated is false (no snapshot).
+// updateRepository fetches the remote branch and decides between an incremental
+// delta (diffed from activeCommit..newRef under the 50% cumulative valve and
+// 32-hop chain cap) and a full snapshot.
 func updateRepository(
 	ctx context.Context,
 	config RepoSyncConfig,
@@ -238,6 +223,21 @@ func updateRepository(
 	syncBaseline scope.DeltaSyncBaseline,
 	onFallback func(reason string),
 	holdIfHead string,
+) (updated bool, delta GitSyncDelta, sourceCommitSHA string, _ error) {
+	return updateRepositoryWithChainDepth(ctx, config, repoPath, token, logger, event, syncBaseline, onFallback, holdIfHead, nil)
+}
+
+func updateRepositoryWithChainDepth(
+	ctx context.Context,
+	config RepoSyncConfig,
+	repoPath string,
+	token string,
+	logger *slog.Logger,
+	event gitSyncLogEvent,
+	syncBaseline scope.DeltaSyncBaseline,
+	onFallback func(reason string),
+	holdIfHead string,
+	resolveChainDepth func() (int, error),
 ) (updated bool, delta GitSyncDelta, sourceCommitSHA string, _ error) {
 	event = event.withOperation("fetch")
 	branch, err := resolveDefaultBranch(ctx, config, repoPath, token)
@@ -272,30 +272,31 @@ func updateRepository(
 	var valveRatio float64
 	switch {
 	case detection != "":
-		// The projected commit belongs to the previous default branch's
-		// history; re-observe fully rather than diff across branches.
 		logDefaultBranchChanged(ctx, logger, event, previousBranch, detection)
 		notifyDeltaFallback(onFallback, deltaFallbackDefaultBranchChanged)
 	case active == "":
-		// No active generation: there is no trustworthy baseline, so the
-		// whole repository must be re-observed.
 		notifyDeltaFallback(onFallback, deltaFallbackNoProjectedBaseline)
 	case active == remoteSHA:
-		// The active commit already equals the remote head; nothing new has
-		// been observed since the last successful projection. This check stays
-		// on the active commit (#8780), or every quiet sync of a delta-active
-		// scope would re-parse its cumulative set.
 		logGitSyncCompleted(ctx, logger, event, false)
 		return false, GitSyncDelta{}, "", nil
 	case full == "":
-		// No activated full generation to diff a cumulative delta from.
 		notifyDeltaFallback(onFallback, deltaFallbackNoProjectedFull)
 	case !isGitCommitReachable(ctx, config, repoPath, token, active) ||
 		(full != active && !isGitCommitReachable(ctx, config, repoPath, token, full)):
-		// A baseline commit is absent from local history (shallow-clone prune
-		// or divergence); a delta diff would be wrong, so re-observe fully.
 		notifyDeltaFallback(onFallback, deltaFallbackBaselineUnreachable)
 	default:
+		if resolveChainDepth != nil {
+			depth, depthErr := resolveChainDepth()
+			if depthErr != nil {
+				logBaselineLookupFailed(ctx, logger, repoPath, depthErr)
+				notifyDeltaFallback(onFallback, deltaFallbackBaselineLookupError)
+				break
+			}
+			if depth >= maxDeltaChainDepth {
+				notifyDeltaFallback(onFallback, deltaFallbackDeltaChainDepthExceeded)
+				break
+			}
+		}
 		delta, reason, err := cumulativeGitDelta(ctx, config, repoPath, token, active, full, remoteRef)
 		if err != nil {
 			logGitSyncFailed(ctx, logger, event, err)

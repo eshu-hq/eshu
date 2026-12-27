@@ -460,3 +460,24 @@ func TestDefaultContractPinsManifestFamilies(t *testing.T) {
 		t.Fatalf("Finalize(unchanged) error = %v", err)
 	}
 }
+
+func TestBuildRequestConfigDeltaIncremental(t *testing.T) {
+	t.Parallel()
+
+	base := sampleRequest()
+	base.ReposDir = "/var/lib/eshu/repos"
+	cfgDefault := buildRequestConfig(context.Background(), base)
+	if _, present := cfgDefault["delta_incremental"]; present {
+		t.Fatalf("expected delta_incremental omitted when false, got %#v", cfgDefault["delta_incremental"])
+	}
+	if cfgDefault["repos_dir"] != "/var/lib/eshu/repos" {
+		t.Fatalf("repos_dir = %#v, want /var/lib/eshu/repos", cfgDefault["repos_dir"])
+	}
+
+	inc := base
+	inc.DeltaIncremental = true
+	cfgInc := buildRequestConfig(context.Background(), inc)
+	if got, ok := cfgInc["delta_incremental"].(bool); !ok || !got {
+		t.Fatalf("delta_incremental = %#v, want true", cfgInc["delta_incremental"])
+	}
+}

@@ -58,3 +58,12 @@ func TestBuildCollectorServiceLeavesDataflowOffByDefault(t *testing.T) {
 		}
 	}
 }
+
+func TestBuildCollectorServiceForwardsReposDir(t *testing.T) {
+	t.Parallel()
+
+	want := t.TempDir()
+	if opts := collectorGitSnapshotOptionsForEnv(t, map[string]string{"ESHU_REPOS_DIR": want}); opts.ReposDir != want {
+		t.Fatalf("ReposDir = %q, want %q", opts.ReposDir, want)
+	}
+}

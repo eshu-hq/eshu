@@ -179,10 +179,6 @@ func (s *GitSource) processRepo(
 	completed *atomic.Int64,
 ) {
 	repoCtx, cancelRepo := context.WithCancel(streamCtx)
-	// Abort this repo's satellite subprocess immediately if a sibling worker
-	// fails (cancelling workerCtx) before gen is handed off to s.stream.
-	// finalizeStream only cancels workerCtx after wg.Wait() returns, so
-	// stopAbort() on the handoff path always happens-before normal shutdown.
 	stopAbort := context.AfterFunc(workerCtx, cancelRepo)
 
 	gen, err := s.snapshotOneRepository(repoCtx, repo, sourceRunID, observedAt, workerID)
@@ -193,17 +189,13 @@ func (s *GitSource) processRepo(
 		stopAbort()
 		cancelRepo()
 		if s.Instruments != nil {
-			s.Instruments.ReposSnapshotted.Add(
-				streamCtx, 1,
-				metric.WithAttributes(attribute.String("status", "failed")),
-			)
+			s.Instruments.ReposSnapshotted.Add(streamCtx, 1, metric.WithAttributes(attribute.String("status", "failed")))
 		}
 		failure.record(err, cancel)
 		return
 	}
 
 	completed.Add(1)
-
 	origStreamErr := gen.FactStreamErr
 	gen.FactStreamErr = func() error {
 		cancelRepo()
@@ -288,6 +280,17 @@ func (s *GitSource) snapshotOneRepository(
 	if err != nil {
 		return collector.CollectedGeneration{}, fmt.Errorf("stream repository %q via git satellite: %w", repoPath, err)
 	}
+	if repository.CommitFSManifest != nil {
+		commitManifest, prevOnCommitted := repository.CommitFSManifest, collected.OnCommitted
+		collected.OnCommitted = func(commitCtx context.Context) error {
+			if prevOnCommitted != nil {
+				if err := prevOnCommitted(commitCtx); err != nil {
+					return err
+				}
+			}
+			return commitManifest()
+		}
+	}
 	return collected, nil
 }
 
@@ -312,6 +315,7 @@ func (s *GitSource) buildSatelliteRequest(
 		RepoPath:                repository.RepoPath,
 		GitTreePath:             repository.GitTreePath,
 		RemoteURL:               repository.RemoteURL,
+		ReposDir:                s.SnapshotOptions.ReposDir,
 		Ref:                     repository.Ref,
 		DisplayName:             displayName,
 		Language:                repository.Language,
@@ -321,6 +325,7 @@ func (s *GitSource) buildSatelliteRequest(
 		DeletedRelativePaths:    repository.DeletedRelativePaths,
 		DeltaBaselineCommitSHA:  repository.DeltaBaselineCommitSHA,
 		DeltaUnionBaseCommitSHA: repository.DeltaUnionBaseCommitSHA,
+		DeltaIncremental:        repository.DeltaIncremental,
 		Reconcile:               repository.Reconcile,
 		ReconcileReason:         repository.ReconcileReason,
 		DefaultBranchChanged:    repository.DefaultBranchChanged,
