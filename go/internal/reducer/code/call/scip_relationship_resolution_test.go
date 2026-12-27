@@ -11,6 +11,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/shared"
 	"github.com/eshu-hq/eshu/go/internal/reducer/payloadcore"
+	canonicalnode "github.com/eshu-hq/eshu/go/internal/storage/cypher/canonical/node"
 )
 
 func TestSCIPCodeCallRowsHonorRelationshipTypeAndDedupParity(t *testing.T) {
@@ -231,5 +232,81 @@ func BenchmarkExtractSCIPCodeCallRows(b *testing.B) {
 		if len(rows) == 0 {
 			b.Fatal("expected rows")
 		}
+	}
+}
+
+func TestSCIPCodeCallReplayIdempotencyAndMetadataReservation(t *testing.T) {
+	t.Parallel()
+
+	callerPath := "/repo/app/main.go"
+	calleePath := "/repo/app/svc.go"
+	edgeCALLS := map[string]any{
+		"caller_file": callerPath, "caller_line": 1,
+		"callee_file": calleePath, "callee_line": 1,
+		"ref_line": 4, "relationship_type": "CALLS",
+		"resolution_method": codeprovenance.MethodSCIP,
+	}
+	edgeREFS := map[string]any{
+		"caller_file": callerPath, "caller_line": 1,
+		"callee_file": calleePath, "callee_line": 1,
+		"ref_line": 4, "relationship_type": "REFERENCES",
+		"resolution_method": codeprovenance.MethodDeclared,
+	}
+	edgeBad := map[string]any{
+		"caller_file": callerPath, "caller_line": 1,
+		"callee_file": calleePath, "callee_line": 1,
+		"ref_line": 6, "relationship_type": "CALLS",
+		"resolution_method": codeprovenance.MethodUnspecified,
+	}
+
+	buildEnvelopes := func(edges []any) []facts.Envelope {
+		return []facts.Envelope{
+			{FactKind: "file", Payload: map[string]any{
+				"repo_id": "repo-replay", "relative_path": "app/main.go",
+				"parsed_file_data": map[string]any{
+					"path":                callerPath,
+					"functions":           []any{map[string]any{"name": "main", "line_number": 1, "end_line": 10, "uid": "uid:main"}},
+					"function_calls_scip": edges,
+				},
+			}},
+			{FactKind: "file", Payload: map[string]any{
+				"repo_id": "repo-replay", "relative_path": "app/svc.go",
+				"parsed_file_data": map[string]any{
+					"path":      calleePath,
+					"functions": []any{map[string]any{"name": "Serve", "line_number": 1, "end_line": 10, "uid": "uid:serve"}},
+				},
+			}},
+		}
+	}
+
+	// Single emission and re-emitted duplicate edges must converge to the exact same 3 rows.
+	_, once := ExtractRows(buildEnvelopes([]any{edgeCALLS, edgeREFS, edgeBad}))
+	_, replayed := ExtractRows(buildEnvelopes([]any{edgeCALLS, edgeCALLS, edgeREFS, edgeREFS, edgeBad, edgeBad}))
+	if len(once) != 3 || len(replayed) != 3 {
+		t.Fatalf("replay convergence failed: once=%d replayed=%d, want 3 each", len(once), len(replayed))
+	}
+
+	// Reserved exact-resolution metadata keys must never leak onto Neo4j entity properties.
+	props := canonicalnode.EntityMetadataProperties(map[string]any{
+		"entity_metadata": map[string]any{
+			"exact_resolution_covered":                 true,
+			"exact_resolution_source":                  "scip+go_types",
+			"scope_exactness_blockers":                 []string{"reflection_or_dynamic_dispatch"},
+			"implemented_interfaces_resolution_method": "scip",
+			"scip_symbol":                              "scip-go gomod example.com/app v0.0.0 app/Serve().",
+		},
+	})
+	for _, reserved := range []string{
+		"exact_resolution_covered",
+		"exact_resolution_source",
+		"scope_exactness_blockers",
+		"implemented_interfaces_resolution_method",
+	} {
+		if _, leaked := props[reserved]; leaked {
+			t.Errorf("reserved exact metadata key %q leaked into Neo4j properties", reserved)
+		}
+	}
+	if props["scip_symbol"] != "scip-go gomod example.com/app v0.0.0 app/Serve()." {
+		t.Errorf("non-reserved property scip_symbol = %v, want preserved", props["scip_symbol"])
 	}
 }

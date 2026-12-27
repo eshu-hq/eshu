@@ -2,7 +2,7 @@
 
 Status: **Approved with Binding Amendments (Arbiter-Eshu Binding Verdict, 2026-12-27)**
 Scope: Cross-repository contract and runtime design for compiler-exact code-graph resolution and per-scope `truth.level="exact"` dead-code certification across `eshu-hq/eshu` (core contracts/reducer/projector), `eshu-hq/eshu-collector-git` (Git parser/collector satellite), and `eshu-hq/eshu-api` (hosted query API satellite).
-Base commits: `eshu @ 15a6db3eeb`, `eshu-collector-git @ 88e2613`, `eshu-api @ 8707325d`.
+Arbiter review snapshot: `eshu @ 15a6db3eeb` (PR base `b26528f1bf`), `eshu-collector-git @ 88e2613`, `eshu-api @ 8707325d`.
 
 ## 1. Problem and Motivation
 
