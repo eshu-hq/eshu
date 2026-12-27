@@ -375,6 +375,9 @@ func TestIndexWorktreeGoTypeCheckOptIn(t *testing.T) {
 	if stats.GoTypeCheck.CoveredFiles != 3 {
 		t.Errorf("GoTypeCheck.CoveredFiles = %d, want 3", stats.GoTypeCheck.CoveredFiles)
 	}
+	if stats.GoTypeCheck.RTASkippedUnseeded != 0 || stats.GoTypeCheck.TimedOutModules != 0 {
+		t.Errorf("GoTypeCheck unexpected skipped/timed_out = %+v", stats.GoTypeCheck)
+	}
 	report := evaluateOnly(t, store, root, exactdeadcode.Options{})
 	if report.Truth.Level != exactdeadcode.TruthExact {
 		t.Errorf("truth after GoTypeCheck index = %s (%s), want exact; blockers=%+v",
@@ -469,6 +472,9 @@ func TestIndexWorktreeGoTypeCheckTimeoutDegradesGracefully(t *testing.T) {
 	})
 	if stats.FilesIndexed == 0 {
 		t.Fatal("timed-out typecheck lost indexed files, want AST facts preserved")
+	}
+	if stats.GoTypeCheck == nil || stats.GoTypeCheck.TimedOutModules != 1 {
+		t.Errorf("GoTypeCheck = %+v, want TimedOutModules=1 on expired timeout", stats.GoTypeCheck)
 	}
 	report := evaluateOnly(t, store, root, exactdeadcode.Options{})
 	if report.Truth.Level != exactdeadcode.TruthDerived {
