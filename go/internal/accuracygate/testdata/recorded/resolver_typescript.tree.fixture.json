@@ -1,4 +1,10 @@
 {
+  "schema_version": "1",
+  "language": "git",
+  "source_sha256": "bec39225aa483ffbe7387b0871172f30aadacb56a4a4fc8c418be2aba413b1cf",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "c14cca003e0b33955a9fea910853f8254a2cbf23d23b13d01d89006f9401ec6e",
   "imports_map": {
     "callee": [
       "{{REPO_ROOT}}/calls.ts"
@@ -7,14 +13,20 @@
       "{{REPO_ROOT}}/calls.ts"
     ]
   },
-  "language": "git",
-  "schema_version": "1",
   "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
     "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
     "facts": [
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:calls.ts",
+        "source_uri": "{{REPO_ROOT}}/calls.ts",
         "payload": {
           "graph_id": "repository:r_fixture00:calls.ts",
           "graph_kind": "file",
@@ -78,18 +90,8 @@
           },
           "relative_path": "calls.ts",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/calls.ts",
-        "stable_fact_key": "file:repository:r_fixture00:calls.ts"
+        }
       }
-    ],
-    "generation_id": "canonical-generation-0ded834480cc8d54",
-    "observed_at": "2000-01-01T00:00:00Z",
-    "repo_id": "repository:r_fixture00",
-    "scope_id": "parserfixture:local",
-    "scope_kind": "repository",
-    "source_system": "git"
-  },
-  "source_sha256": "bec39225aa483ffbe7387b0871172f30aadacb56a4a4fc8c418be2aba413b1cf"
+    ]
+  }
 }

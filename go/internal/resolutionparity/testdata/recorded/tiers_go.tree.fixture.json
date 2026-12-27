@@ -1,12 +1,24 @@
 {
-  "language": "git",
   "schema_version": "1",
+  "language": "git",
+  "source_sha256": "ab98d3a173f1ed4222f2816d3eb6a0655ef121ecba4a6bc9280ab2e7824f98fb",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "7f45b36161092f0fac964dd9d7cb720727e7acf6b242565c4522434499d9bd1b",
   "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
     "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
     "facts": [
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:advanced_types.go",
+        "source_uri": "{{REPO_ROOT}}/advanced_types.go",
         "payload": {
           "graph_id": "repository:r_fixture00:advanced_types.go",
           "graph_kind": "file",
@@ -1201,14 +1213,13 @@
           },
           "relative_path": "advanced_types.go",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/advanced_types.go",
-        "stable_fact_key": "file:repository:r_fixture00:advanced_types.go"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:basic_functions.go",
+        "source_uri": "{{REPO_ROOT}}/basic_functions.go",
         "payload": {
           "graph_id": "repository:r_fixture00:basic_functions.go",
           "graph_kind": "file",
@@ -1545,14 +1556,13 @@
           },
           "relative_path": "basic_functions.go",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/basic_functions.go",
-        "stable_fact_key": "file:repository:r_fixture00:basic_functions.go"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:embedded_composition.go",
+        "source_uri": "{{REPO_ROOT}}/embedded_composition.go",
         "payload": {
           "graph_id": "repository:r_fixture00:embedded_composition.go",
           "graph_kind": "file",
@@ -2624,14 +2634,13 @@
           },
           "relative_path": "embedded_composition.go",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/embedded_composition.go",
-        "stable_fact_key": "file:repository:r_fixture00:embedded_composition.go"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:error_handling.go",
+        "source_uri": "{{REPO_ROOT}}/error_handling.go",
         "payload": {
           "graph_id": "repository:r_fixture00:error_handling.go",
           "graph_kind": "file",
@@ -3522,14 +3531,13 @@
           },
           "relative_path": "error_handling.go",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/error_handling.go",
-        "stable_fact_key": "file:repository:r_fixture00:error_handling.go"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:generics.go",
+        "source_uri": "{{REPO_ROOT}}/generics.go",
         "payload": {
           "graph_id": "repository:r_fixture00:generics.go",
           "graph_kind": "file",
@@ -4501,14 +4509,13 @@
           },
           "relative_path": "generics.go",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/generics.go",
-        "stable_fact_key": "file:repository:r_fixture00:generics.go"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:go.mod",
+        "source_uri": "{{REPO_ROOT}}/go.mod",
         "payload": {
           "graph_id": "repository:r_fixture00:go.mod",
           "graph_kind": "file",
@@ -4571,14 +4578,13 @@
           },
           "relative_path": "go.mod",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/go.mod",
-        "stable_fact_key": "file:repository:r_fixture00:go.mod"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:goroutines_channels.go",
+        "source_uri": "{{REPO_ROOT}}/goroutines_channels.go",
         "payload": {
           "graph_id": "repository:r_fixture00:goroutines_channels.go",
           "graph_kind": "file",
@@ -5304,14 +5310,13 @@
           },
           "relative_path": "goroutines_channels.go",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/goroutines_channels.go",
-        "stable_fact_key": "file:repository:r_fixture00:goroutines_channels.go"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:interfaces.go",
+        "source_uri": "{{REPO_ROOT}}/interfaces.go",
         "payload": {
           "graph_id": "repository:r_fixture00:interfaces.go",
           "graph_kind": "file",
@@ -5957,14 +5962,13 @@
           },
           "relative_path": "interfaces.go",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/interfaces.go",
-        "stable_fact_key": "file:repository:r_fixture00:interfaces.go"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:packages_imports.go",
+        "source_uri": "{{REPO_ROOT}}/packages_imports.go",
         "payload": {
           "graph_id": "repository:r_fixture00:packages_imports.go",
           "graph_kind": "file",
@@ -7356,14 +7360,13 @@
           },
           "relative_path": "packages_imports.go",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/packages_imports.go",
-        "stable_fact_key": "file:repository:r_fixture00:packages_imports.go"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:structs_methods.go",
+        "source_uri": "{{REPO_ROOT}}/structs_methods.go",
         "payload": {
           "graph_id": "repository:r_fixture00:structs_methods.go",
           "graph_kind": "file",
@@ -7824,14 +7827,13 @@
           },
           "relative_path": "structs_methods.go",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/structs_methods.go",
-        "stable_fact_key": "file:repository:r_fixture00:structs_methods.go"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:util/helpers.go",
+        "source_uri": "{{REPO_ROOT}}/util/helpers.go",
         "payload": {
           "graph_id": "repository:r_fixture00:util/helpers.go",
           "graph_kind": "file",
@@ -8559,18 +8561,8 @@
           },
           "relative_path": "util/helpers.go",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/util/helpers.go",
-        "stable_fact_key": "file:repository:r_fixture00:util/helpers.go"
+        }
       }
-    ],
-    "generation_id": "canonical-generation-0ded834480cc8d54",
-    "observed_at": "2000-01-01T00:00:00Z",
-    "repo_id": "repository:r_fixture00",
-    "scope_id": "parserfixture:local",
-    "scope_kind": "repository",
-    "source_system": "git"
-  },
-  "source_sha256": "ab98d3a173f1ed4222f2816d3eb6a0655ef121ecba4a6bc9280ab2e7824f98fb"
+    ]
+  }
 }

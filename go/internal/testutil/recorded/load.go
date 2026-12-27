@@ -23,29 +23,33 @@ import (
 const repoRootPlaceholder = "{{REPO_ROOT}}"
 
 // FileFixture mirrors the JSON document emitted by
-// `eshu-collector-git-satellite record -file`, with optional producer-binding
+// `eshu-collector-git-satellite record -file` plus required producer-binding
 // metadata (`satellite_version`, `content_policy_digest`, `payload_sha256`)
-// checked fail-closed when present.
+// enforced fail-closed on every load.
 type FileFixture struct {
 	SchemaVersion       string         `json:"schema_version"`
 	Language            string         `json:"language"`
 	SourceFile          string         `json:"source_file"`
 	SourceSHA256        string         `json:"source_sha256"`
-	SatelliteVersion    string         `json:"satellite_version,omitempty"`
-	ContentPolicyDigest string         `json:"content_policy_digest,omitempty"`
-	PayloadSHA256       string         `json:"payload_sha256,omitempty"`
+	SatelliteVersion    string         `json:"satellite_version"`
+	ContentPolicyDigest string         `json:"content_policy_digest"`
+	PayloadSHA256       string         `json:"payload_sha256"`
 	Payload             map[string]any `json:"payload"`
 }
 
 // TreeFixture mirrors the JSON document emitted by
 // `eshu-collector-git-satellite record -tree`, optionally carrying the
-// repository-level imports_map recorded from `collect -sdk-stdio`.
+// repository-level imports_map recorded from `collect -sdk-stdio`, plus
+// required producer-binding metadata enforced fail-closed on every load.
 type TreeFixture struct {
-	SchemaVersion string              `json:"schema_version"`
-	Language      string              `json:"language"`
-	SourceSHA256  string              `json:"source_sha256"`
-	ImportsMap    map[string][]string `json:"imports_map,omitempty"`
-	Scope         TreeScope           `json:"scope"`
+	SchemaVersion       string              `json:"schema_version"`
+	Language            string              `json:"language"`
+	SourceSHA256        string              `json:"source_sha256"`
+	SatelliteVersion    string              `json:"satellite_version"`
+	ContentPolicyDigest string              `json:"content_policy_digest"`
+	PayloadSHA256       string              `json:"payload_sha256"`
+	ImportsMap          map[string][]string `json:"imports_map,omitempty"`
+	Scope               TreeScope           `json:"scope"`
 }
 
 // TreeScope is the recorded scope envelope inside a TreeFixture.
@@ -69,8 +73,14 @@ type TreeFact struct {
 	Payload       map[string]any `json:"payload"`
 }
 
-// LoadFile reads fixturePath, verifies that sha256(source) matches
-// fixture.SourceSHA256, and returns the decoded FileFixture.
+type treePayloadDigestEnvelope struct {
+	ImportsMap map[string][]string `json:"imports_map,omitempty"`
+	Scope      TreeScope           `json:"scope"`
+}
+
+// LoadFile reads fixturePath, verifies source_sha256, satellite_version,
+// content_policy_digest, and payload_sha256 fail-closed, and returns the
+// decoded FileFixture.
 func LoadFile(t testing.TB, fixturePath string, source []byte) FileFixture {
 	t.Helper()
 
@@ -104,35 +114,10 @@ func loadFile(fixturePath string, source []byte) (FileFixture, error) {
 	if fixture.Payload == nil {
 		return FileFixture{}, fmt.Errorf("recorded fixture %q has nil payload", fixturePath)
 	}
-	if digest := strings.TrimSpace(fixture.ContentPolicyDigest); digest != "" &&
-		digest != contentpolicy.DefaultContentStorePathPatternDigest {
-		return FileFixture{}, fmt.Errorf(
-			"recorded fixture %q content_policy_digest = %q, want %q (re-record against current eshu-collector-git satellite)",
-			fixturePath, digest, contentpolicy.DefaultContentStorePathPatternDigest,
-		)
-	}
-	if wantPayloadSHA := strings.TrimSpace(fixture.PayloadSHA256); wantPayloadSHA != "" {
-		gotPayloadSHA, err := canonicalPayloadSHA256(fixture.Payload)
-		if err != nil {
-			return FileFixture{}, fmt.Errorf("hash recorded fixture %q payload: %w", fixturePath, err)
-		}
-		if gotPayloadSHA != wantPayloadSHA {
-			return FileFixture{}, fmt.Errorf(
-				"recorded fixture %q payload tampered: got sha256=%s want sha256=%s",
-				fixturePath, gotPayloadSHA, wantPayloadSHA,
-			)
-		}
+	if err := verifyProducerBinding(fixturePath, fixture.SatelliteVersion, fixture.ContentPolicyDigest, fixture.PayloadSHA256, fixture.Payload); err != nil {
+		return FileFixture{}, err
 	}
 	return fixture, nil
-}
-
-func canonicalPayloadSHA256(payload map[string]any) (string, error) {
-	canonical, err := json.Marshal(payload)
-	if err != nil {
-		return "", fmt.Errorf("marshal canonical payload: %w", err)
-	}
-	sum := sha256.Sum256(canonical)
-	return hex.EncodeToString(sum[:]), nil
 }
 
 // LoadFileFromSource reads sourcePath from disk and verifies fixturePath
@@ -147,9 +132,9 @@ func LoadFileFromSource(t testing.TB, fixturePath, sourcePath string) FileFixtur
 	return LoadFile(t, fixturePath, source)
 }
 
-// LoadTree reads a recorded tree fixture, verifies its source_sha256 against
-// the canonical path\x00body\x00 digest of sourceFiles, rehydrates
-// {{REPO_ROOT}} to repoRoot, and returns the decoded TreeFixture.
+// LoadTree reads a recorded tree fixture, verifies source_sha256,
+// satellite_version, content_policy_digest, and payload_sha256 fail-closed,
+// rehydrates {{REPO_ROOT}} to repoRoot, and returns the decoded TreeFixture.
 func LoadTree(t testing.TB, fixturePath string, sourceFiles map[string]string, repoRoot string) TreeFixture {
 	t.Helper()
 
@@ -179,8 +164,7 @@ func loadTree(fixturePath string, sourceFiles map[string]string, repoRoot string
 // LoadTreeFromDir reads a recorded tree fixture against a checked-in directory
 // on disk. It fails if any file in dirPath matching requiredExts is missing
 // from the recorded facts, if any recorded relative_path attempts path
-// traversal or escapes dirPath, or if any recorded file's bytes drift from
-// fixture.SourceSHA256.
+// traversal or escapes dirPath, or if producer binding or source_sha256 fails.
 func LoadTreeFromDir(
 	t testing.TB,
 	fixturePath string,
@@ -285,6 +269,55 @@ func loadTreeFromDir(
 	return fixture, nil
 }
 
+func verifyProducerBinding(
+	fixturePath string,
+	satelliteVersion string,
+	contentPolicyDigest string,
+	wantPayloadSHA string,
+	payload any,
+) error {
+	if strings.TrimSpace(satelliteVersion) == "" {
+		return fmt.Errorf("recorded fixture %q missing satellite_version", fixturePath)
+	}
+	if strings.TrimSpace(contentPolicyDigest) != contentpolicy.DefaultContentStorePathPatternDigest {
+		return fmt.Errorf(
+			"recorded fixture %q content_policy_digest = %q, want %q (re-record against current eshu-collector-git satellite)",
+			fixturePath, contentPolicyDigest, contentpolicy.DefaultContentStorePathPatternDigest,
+		)
+	}
+	wantPayloadSHA = strings.TrimSpace(wantPayloadSHA)
+	if wantPayloadSHA == "" {
+		return fmt.Errorf("recorded fixture %q missing payload_sha256", fixturePath)
+	}
+	gotPayloadSHA, err := canonicalValueSHA256(payload)
+	if err != nil {
+		return fmt.Errorf("hash recorded fixture %q payload: %w", fixturePath, err)
+	}
+	if gotPayloadSHA != wantPayloadSHA {
+		return fmt.Errorf(
+			"recorded fixture %q payload tampered: got sha256=%s want sha256=%s",
+			fixturePath, gotPayloadSHA, wantPayloadSHA,
+		)
+	}
+	return nil
+}
+
+func canonicalValueSHA256(v any) (string, error) {
+	canonical, err := json.Marshal(v)
+	if err != nil {
+		return "", fmt.Errorf("marshal canonical payload: %w", err)
+	}
+	sum := sha256.Sum256(canonical)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func canonicalTreePayloadSHA256(importsMap map[string][]string, scope TreeScope) (string, error) {
+	return canonicalValueSHA256(treePayloadDigestEnvelope{
+		ImportsMap: importsMap,
+		Scope:      scope,
+	})
+}
+
 func sanitizeRelativePath(rel string) (string, error) {
 	if filepath.IsAbs(rel) || strings.HasPrefix(rel, "/") || strings.HasPrefix(rel, `\`) {
 		return "", fmt.Errorf("absolute relative_path %q is forbidden", rel)
@@ -367,6 +400,15 @@ func readTreeFixture(fixturePath string) (TreeFixture, error) {
 	}
 	if strings.TrimSpace(fixture.SourceSHA256) == "" {
 		return TreeFixture{}, fmt.Errorf("recorded tree fixture %q missing source_sha256", fixturePath)
+	}
+	if err := verifyProducerBinding(
+		fixturePath,
+		fixture.SatelliteVersion,
+		fixture.ContentPolicyDigest,
+		fixture.PayloadSHA256,
+		treePayloadDigestEnvelope{ImportsMap: fixture.ImportsMap, Scope: fixture.Scope},
+	); err != nil {
+		return TreeFixture{}, err
 	}
 	return fixture, nil
 }

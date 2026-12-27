@@ -1,12 +1,24 @@
 {
-  "language": "git",
   "schema_version": "1",
+  "language": "git",
+  "source_sha256": "09a239c3a34d3400af6646d23b98febb6105092955bd7557e7bb2a714eefcef5",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "6532909fde0c7643316296878adfa5ea12beb2377b8d493f9564261c405c4a6b",
   "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
     "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
     "facts": [
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/Main.java",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/Main.java",
         "payload": {
           "graph_id": "repository:r_fixture00:src/com/example/app/Main.java",
           "graph_kind": "file",
@@ -244,14 +256,13 @@
           },
           "relative_path": "src/com/example/app/Main.java",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/src/com/example/app/Main.java",
-        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/Main.java"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/annotations/Logged.java",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/annotations/Logged.java",
         "payload": {
           "graph_id": "repository:r_fixture00:src/com/example/app/annotations/Logged.java",
           "graph_kind": "file",
@@ -317,14 +328,13 @@
           },
           "relative_path": "src/com/example/app/annotations/Logged.java",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/src/com/example/app/annotations/Logged.java",
-        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/annotations/Logged.java"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/misc/Outer.java",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/misc/Outer.java",
         "payload": {
           "graph_id": "repository:r_fixture00:src/com/example/app/misc/Outer.java",
           "graph_kind": "file",
@@ -440,14 +450,13 @@
           },
           "relative_path": "src/com/example/app/misc/Outer.java",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/src/com/example/app/misc/Outer.java",
-        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/misc/Outer.java"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/model/Role.java",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/model/Role.java",
         "payload": {
           "graph_id": "repository:r_fixture00:src/com/example/app/model/Role.java",
           "graph_kind": "file",
@@ -488,14 +497,13 @@
           },
           "relative_path": "src/com/example/app/model/Role.java",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/src/com/example/app/model/Role.java",
-        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/model/Role.java"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/model/User.java",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/model/User.java",
         "payload": {
           "graph_id": "repository:r_fixture00:src/com/example/app/model/User.java",
           "graph_kind": "file",
@@ -584,14 +592,13 @@
           },
           "relative_path": "src/com/example/app/model/User.java",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/src/com/example/app/model/User.java",
-        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/model/User.java"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/service/AbstractGreeter.java",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/service/AbstractGreeter.java",
         "payload": {
           "graph_id": "repository:r_fixture00:src/com/example/app/service/AbstractGreeter.java",
           "graph_kind": "file",
@@ -684,14 +691,13 @@
           },
           "relative_path": "src/com/example/app/service/AbstractGreeter.java",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/src/com/example/app/service/AbstractGreeter.java",
-        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/service/AbstractGreeter.java"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/service/GreetingService.java",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/service/GreetingService.java",
         "payload": {
           "graph_id": "repository:r_fixture00:src/com/example/app/service/GreetingService.java",
           "graph_kind": "file",
@@ -755,14 +761,13 @@
           },
           "relative_path": "src/com/example/app/service/GreetingService.java",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/src/com/example/app/service/GreetingService.java",
-        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/service/GreetingService.java"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/service/impl/GreetingServiceImpl.java",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/service/impl/GreetingServiceImpl.java",
         "payload": {
           "graph_id": "repository:r_fixture00:src/com/example/app/service/impl/GreetingServiceImpl.java",
           "graph_kind": "file",
@@ -881,14 +886,13 @@
           },
           "relative_path": "src/com/example/app/service/impl/GreetingServiceImpl.java",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/src/com/example/app/service/impl/GreetingServiceImpl.java",
-        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/service/impl/GreetingServiceImpl.java"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/util/CollectionUtils.java",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/util/CollectionUtils.java",
         "payload": {
           "graph_id": "repository:r_fixture00:src/com/example/app/util/CollectionUtils.java",
           "graph_kind": "file",
@@ -933,7 +937,7 @@
               },
               {
                 "argument_count": 0,
-                "full_name": "nums.stream().mapToInt(n -> {\n            int v = n.intValue();\n            return v * v;\n        }).sum",
+                "full_name": "nums.stream().mapToInt(n -\u003e {\n            int v = n.intValue();\n            return v * v;\n        }).sum",
                 "lang": "java",
                 "line_number": 9,
                 "name": "sum"
@@ -994,14 +998,13 @@
           },
           "relative_path": "src/com/example/app/util/CollectionUtils.java",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/src/com/example/app/util/CollectionUtils.java",
-        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/util/CollectionUtils.java"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/util/IOHelper.java",
+        "source_uri": "{{REPO_ROOT}}/src/com/example/app/util/IOHelper.java",
         "payload": {
           "graph_id": "repository:r_fixture00:src/com/example/app/util/IOHelper.java",
           "graph_kind": "file",
@@ -1129,18 +1132,8 @@
           },
           "relative_path": "src/com/example/app/util/IOHelper.java",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/src/com/example/app/util/IOHelper.java",
-        "stable_fact_key": "file:repository:r_fixture00:src/com/example/app/util/IOHelper.java"
+        }
       }
-    ],
-    "generation_id": "canonical-generation-0ded834480cc8d54",
-    "observed_at": "2000-01-01T00:00:00Z",
-    "repo_id": "repository:r_fixture00",
-    "scope_id": "parserfixture:local",
-    "scope_kind": "repository",
-    "source_system": "git"
-  },
-  "source_sha256": "09a239c3a34d3400af6646d23b98febb6105092955bd7557e7bb2a714eefcef5"
+    ]
+  }
 }

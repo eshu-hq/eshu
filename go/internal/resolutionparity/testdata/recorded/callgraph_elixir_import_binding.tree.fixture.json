@@ -1,4 +1,10 @@
 {
+  "schema_version": "1",
+  "language": "git",
+  "source_sha256": "16b9217eb7ab149709e1f989fcfa638199f1345c24db53eaf1240b512c642b87",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "f5e06ad526e2fd710ff4d22a61642ddf934a3e36661fed38c6fd710d0d846a4e",
   "imports_map": {
     "Context.Basic": [
       "{{REPO_ROOT}}/lib/context_basic_decoy.ex"
@@ -17,14 +23,20 @@
       "{{REPO_ROOT}}/lib/context_basic_decoy.ex"
     ]
   },
-  "language": "git",
-  "schema_version": "1",
   "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
     "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
     "facts": [
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:lib/context/basic.ex",
+        "source_uri": "{{REPO_ROOT}}/lib/context/basic.ex",
         "payload": {
           "graph_id": "repository:r_fixture00:lib/context/basic.ex",
           "graph_kind": "file",
@@ -84,14 +96,13 @@
           },
           "relative_path": "lib/context/basic.ex",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/lib/context/basic.ex",
-        "stable_fact_key": "file:repository:r_fixture00:lib/context/basic.ex"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:lib/context_basic_decoy.ex",
+        "source_uri": "{{REPO_ROOT}}/lib/context_basic_decoy.ex",
         "payload": {
           "graph_id": "repository:r_fixture00:lib/context_basic_decoy.ex",
           "graph_kind": "file",
@@ -151,14 +162,13 @@
           },
           "relative_path": "lib/context_basic_decoy.ex",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/lib/context_basic_decoy.ex",
-        "stable_fact_key": "file:repository:r_fixture00:lib/context_basic_decoy.ex"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:lib/worker.ex",
+        "source_uri": "{{REPO_ROOT}}/lib/worker.ex",
         "payload": {
           "graph_id": "repository:r_fixture00:lib/worker.ex",
           "graph_kind": "file",
@@ -244,18 +254,8 @@
           },
           "relative_path": "lib/worker.ex",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/lib/worker.ex",
-        "stable_fact_key": "file:repository:r_fixture00:lib/worker.ex"
+        }
       }
-    ],
-    "generation_id": "canonical-generation-0ded834480cc8d54",
-    "observed_at": "2000-01-01T00:00:00Z",
-    "repo_id": "repository:r_fixture00",
-    "scope_id": "parserfixture:local",
-    "scope_kind": "repository",
-    "source_system": "git"
-  },
-  "source_sha256": "16b9217eb7ab149709e1f989fcfa638199f1345c24db53eaf1240b512c642b87"
+    ]
+  }
 }

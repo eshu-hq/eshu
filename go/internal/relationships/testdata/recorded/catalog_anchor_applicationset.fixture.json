@@ -1,12 +1,18 @@
 {
+  "schema_version": "1",
   "language": "yaml",
+  "source_file": "manifest.yaml",
+  "source_sha256": "94de7b1735207f5adbce285daa43ae033165b0f11688918f7b633f02b1834c67",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "26a3123d635eebf99232e23d69b582c6c18e9a83e7ddce1b3d9b05165887f3e6",
   "payload": {
     "argocd_applications": [],
     "argocd_applicationsets": [
       {
-        "dest_name": "<nil>",
-        "dest_namespace": "<nil>",
-        "dest_server": "<nil>",
+        "dest_name": "\u003cnil\u003e",
+        "dest_namespace": "\u003cnil\u003e",
+        "dest_server": "\u003cnil\u003e",
         "generator_source_paths": "",
         "generator_source_repos": "https://github.com/acme/cfg.git",
         "generator_source_roots": "",
@@ -15,7 +21,7 @@
         "line_number": 1,
         "name": "svc",
         "path": "{{REPO_ROOT}}/manifest.yaml",
-        "project": "<nil>",
+        "project": "\u003cnil\u003e",
         "source_paths": "",
         "source_repos": "https://github.com/acme/cfg.git",
         "source_roots": "",
@@ -73,8 +79,5 @@
     "path": "{{REPO_ROOT}}/manifest.yaml",
     "repo_path": "{{REPO_ROOT}}",
     "variables": []
-  },
-  "schema_version": "1",
-  "source_file": "manifest.yaml",
-  "source_sha256": "94de7b1735207f5adbce285daa43ae033165b0f11688918f7b633f02b1834c67"
+  }
 }

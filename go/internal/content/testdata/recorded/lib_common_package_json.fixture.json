@@ -1,5 +1,11 @@
 {
+  "schema_version": "1",
   "language": "json",
+  "source_file": "package.json",
+  "source_sha256": "19b1118450ca2c5700aeeda01ca8e878c2074ce5b0dc5ba66ecabc7eada511f9",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "5579b67b1b3c50f4b26893c50278a6fda08c34be2fa34490bfeca48ae0724466",
   "payload": {
     "analytics_models": [],
     "classes": [],
@@ -104,11 +110,8 @@
         "name": "react",
         "package_manager": "npm",
         "section": "peerDependencies",
-        "value": ">=18"
+        "value": "\u003e=18"
       }
     ]
-  },
-  "schema_version": "1",
-  "source_file": "package.json",
-  "source_sha256": "19b1118450ca2c5700aeeda01ca8e878c2074ce5b0dc5ba66ecabc7eada511f9"
+  }
 }

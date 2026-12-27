@@ -1,5 +1,11 @@
 {
+  "schema_version": "1",
   "language": "maven",
+  "source_file": "pom.xml",
+  "source_sha256": "f0b390b8c407da747f362e9767b3a0443ced3e70d76a6fd2298f90f4ba9a22d4",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "05860d48aa41a39cdba064c77c15c5412addd6e555b6d775c572a9431fea60c5",
   "payload": {
     "classes": [],
     "function_calls": [],
@@ -24,8 +30,5 @@
     "path": "{{REPO_ROOT}}/pom.xml",
     "repo_path": "{{REPO_ROOT}}",
     "variables": []
-  },
-  "schema_version": "1",
-  "source_file": "pom.xml",
-  "source_sha256": "f0b390b8c407da747f362e9767b3a0443ced3e70d76a6fd2298f90f4ba9a22d4"
+  }
 }

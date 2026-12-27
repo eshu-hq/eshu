@@ -1,4 +1,10 @@
 {
+  "schema_version": "1",
+  "language": "git",
+  "source_sha256": "1cd1ec8cf269619970212ff05aead294bc80f1692a7fd9fd3ad6c009c6eb7f79",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "9acb6615d446343b9b563fbff55515503a48e81ada169bb66b4342701315aabe",
   "imports_map": {
     "Caller": [
       "{{REPO_ROOT}}/main.swift"
@@ -7,14 +13,20 @@
       "{{REPO_ROOT}}/main.swift"
     ]
   },
-  "language": "git",
-  "schema_version": "1",
   "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
     "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
     "facts": [
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:main.swift",
+        "source_uri": "{{REPO_ROOT}}/main.swift",
         "payload": {
           "graph_id": "repository:r_fixture00:main.swift",
           "graph_kind": "file",
@@ -82,18 +94,8 @@
           },
           "relative_path": "main.swift",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/main.swift",
-        "stable_fact_key": "file:repository:r_fixture00:main.swift"
+        }
       }
-    ],
-    "generation_id": "canonical-generation-0ded834480cc8d54",
-    "observed_at": "2000-01-01T00:00:00Z",
-    "repo_id": "repository:r_fixture00",
-    "scope_id": "parserfixture:local",
-    "scope_kind": "repository",
-    "source_system": "git"
-  },
-  "source_sha256": "1cd1ec8cf269619970212ff05aead294bc80f1692a7fd9fd3ad6c009c6eb7f79"
+    ]
+  }
 }

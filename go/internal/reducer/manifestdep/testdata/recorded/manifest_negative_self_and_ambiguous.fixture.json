@@ -1,5 +1,11 @@
 {
+  "schema_version": "1",
   "language": "json",
+  "source_file": "package.json",
+  "source_sha256": "21d1aebd56dc7fe70f8272f201320a51a157356e9a4a6f52858e20260f3a4a88",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "3cca5a27d7a2bd1e22df19de20190af1fa5f1ea6b4f315c1028be8d81c463211",
   "payload": {
     "analytics_models": [],
     "classes": [],
@@ -112,8 +118,5 @@
         "value": "^4.17.21"
       }
     ]
-  },
-  "schema_version": "1",
-  "source_file": "package.json",
-  "source_sha256": "21d1aebd56dc7fe70f8272f201320a51a157356e9a4a6f52858e20260f3a4a88"
+  }
 }

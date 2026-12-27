@@ -1,5 +1,11 @@
 {
+  "schema_version": "1",
   "language": "groovy",
+  "source_file": "Jenkinsfile",
+  "source_sha256": "7efdf980e853cce5691cc5899effa038361db6f5a9c83472f27b67baf3a83261",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "b6a369b07a21323a1bc3b40b9c559a9363b737614c5e4122ce8597160149c61d",
   "payload": {
     "ansible_playbook_hints": [],
     "classes": [],
@@ -49,8 +55,5 @@
     ],
     "use_configd": null,
     "variables": []
-  },
-  "schema_version": "1",
-  "source_file": "Jenkinsfile",
-  "source_sha256": "7efdf980e853cce5691cc5899effa038361db6f5a9c83472f27b67baf3a83261"
+  }
 }

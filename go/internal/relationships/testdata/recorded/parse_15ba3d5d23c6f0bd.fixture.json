@@ -1,5 +1,11 @@
 {
+  "schema_version": "1",
   "language": "yaml",
+  "source_file": "application.yaml",
+  "source_sha256": "15ba3d5d23c6f0bd0a3b6ca9e7b798a8aa11c1b193e4a882899274f4ae8aca47",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "3fc484c9e9314e41598a4c24e1d980037f574ac88d3514ac03150c8e81fa6b42",
   "payload": {
     "argocd_applications": [
       {
@@ -72,8 +78,5 @@
     "path": "{{REPO_ROOT}}/application.yaml",
     "repo_path": "{{REPO_ROOT}}",
     "variables": []
-  },
-  "schema_version": "1",
-  "source_file": "application.yaml",
-  "source_sha256": "15ba3d5d23c6f0bd0a3b6ca9e7b798a8aa11c1b193e4a882899274f4ae8aca47"
+  }
 }

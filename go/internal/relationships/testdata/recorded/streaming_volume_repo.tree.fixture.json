@@ -1,12 +1,24 @@
 {
-  "language": "git",
   "schema_version": "1",
+  "language": "git",
+  "source_sha256": "baa256edd4c06e14567dc16cab6a2f43dfd159d01937a76117a913b609e7070a",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "8dff44eb727f8ab835198bc73842dbf7a74e2d210a290e87e4eeceb159934e61",
   "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
     "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
     "facts": [
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:apps/billing/application.yaml",
+        "source_uri": "{{REPO_ROOT}}/apps/billing/application.yaml",
         "payload": {
           "graph_id": "repository:r_fixture00:apps/billing/application.yaml",
           "graph_kind": "file",
@@ -86,14 +98,13 @@
           },
           "relative_path": "apps/billing/application.yaml",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/apps/billing/application.yaml",
-        "stable_fact_key": "file:repository:r_fixture00:apps/billing/application.yaml"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:apps/checkout/application.yaml",
+        "source_uri": "{{REPO_ROOT}}/apps/checkout/application.yaml",
         "payload": {
           "graph_id": "repository:r_fixture00:apps/checkout/application.yaml",
           "graph_kind": "file",
@@ -173,14 +184,13 @@
           },
           "relative_path": "apps/checkout/application.yaml",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/apps/checkout/application.yaml",
-        "stable_fact_key": "file:repository:r_fixture00:apps/checkout/application.yaml"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:apps/platform/application.yaml",
+        "source_uri": "{{REPO_ROOT}}/apps/platform/application.yaml",
         "payload": {
           "graph_id": "repository:r_fixture00:apps/platform/application.yaml",
           "graph_kind": "file",
@@ -260,14 +270,13 @@
           },
           "relative_path": "apps/platform/application.yaml",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/apps/platform/application.yaml",
-        "stable_fact_key": "file:repository:r_fixture00:apps/platform/application.yaml"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:appsets/billing-envs/applicationset.yaml",
+        "source_uri": "{{REPO_ROOT}}/appsets/billing-envs/applicationset.yaml",
         "payload": {
           "graph_id": "repository:r_fixture00:appsets/billing-envs/applicationset.yaml",
           "graph_kind": "file",
@@ -277,7 +286,7 @@
             "argocd_applications": [],
             "argocd_applicationsets": [
               {
-                "dest_name": "<nil>",
+                "dest_name": "\u003cnil\u003e",
                 "dest_namespace": "billing",
                 "dest_server": "https://kubernetes.default.svc",
                 "generator_source_paths": "envs/*",
@@ -350,14 +359,13 @@
           },
           "relative_path": "appsets/billing-envs/applicationset.yaml",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/appsets/billing-envs/applicationset.yaml",
-        "stable_fact_key": "file:repository:r_fixture00:appsets/billing-envs/applicationset.yaml"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:appsets/checkout-envs/applicationset.yaml",
+        "source_uri": "{{REPO_ROOT}}/appsets/checkout-envs/applicationset.yaml",
         "payload": {
           "graph_id": "repository:r_fixture00:appsets/checkout-envs/applicationset.yaml",
           "graph_kind": "file",
@@ -367,7 +375,7 @@
             "argocd_applications": [],
             "argocd_applicationsets": [
               {
-                "dest_name": "<nil>",
+                "dest_name": "\u003cnil\u003e",
                 "dest_namespace": "checkout",
                 "dest_server": "https://kubernetes.default.svc",
                 "generator_source_paths": "envs/*",
@@ -440,14 +448,13 @@
           },
           "relative_path": "appsets/checkout-envs/applicationset.yaml",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/appsets/checkout-envs/applicationset.yaml",
-        "stable_fact_key": "file:repository:r_fixture00:appsets/checkout-envs/applicationset.yaml"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:charts/billing/Chart.yaml",
+        "source_uri": "{{REPO_ROOT}}/charts/billing/Chart.yaml",
         "payload": {
           "graph_id": "repository:r_fixture00:charts/billing/Chart.yaml",
           "graph_kind": "file",
@@ -481,11 +488,11 @@
             "gitlab_pipelines": [],
             "helm_charts": [
               {
-                "app_version": "<nil>",
+                "app_version": "\u003cnil\u003e",
                 "chart_type": "application",
                 "dependencies": "postgresql",
                 "dependency_repositories": "https://charts.example.test/postgresql",
-                "description": "<nil>",
+                "description": "\u003cnil\u003e",
                 "lang": "yaml",
                 "line_number": 1,
                 "name": "billing-service",
@@ -521,14 +528,13 @@
           },
           "relative_path": "charts/billing/Chart.yaml",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/charts/billing/Chart.yaml",
-        "stable_fact_key": "file:repository:r_fixture00:charts/billing/Chart.yaml"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:charts/billing/values.yaml",
+        "source_uri": "{{REPO_ROOT}}/charts/billing/values.yaml",
         "payload": {
           "graph_id": "repository:r_fixture00:charts/billing/values.yaml",
           "graph_kind": "file",
@@ -616,14 +622,13 @@
           },
           "relative_path": "charts/billing/values.yaml",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/charts/billing/values.yaml",
-        "stable_fact_key": "file:repository:r_fixture00:charts/billing/values.yaml"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:charts/checkout/Chart.yaml",
+        "source_uri": "{{REPO_ROOT}}/charts/checkout/Chart.yaml",
         "payload": {
           "graph_id": "repository:r_fixture00:charts/checkout/Chart.yaml",
           "graph_kind": "file",
@@ -657,11 +662,11 @@
             "gitlab_pipelines": [],
             "helm_charts": [
               {
-                "app_version": "<nil>",
+                "app_version": "\u003cnil\u003e",
                 "chart_type": "application",
                 "dependencies": "redis",
                 "dependency_repositories": "https://charts.example.test/redis",
-                "description": "<nil>",
+                "description": "\u003cnil\u003e",
                 "lang": "yaml",
                 "line_number": 1,
                 "name": "checkout-service",
@@ -697,14 +702,13 @@
           },
           "relative_path": "charts/checkout/Chart.yaml",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/charts/checkout/Chart.yaml",
-        "stable_fact_key": "file:repository:r_fixture00:charts/checkout/Chart.yaml"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:charts/checkout/values.yaml",
+        "source_uri": "{{REPO_ROOT}}/charts/checkout/values.yaml",
         "payload": {
           "graph_id": "repository:r_fixture00:charts/checkout/values.yaml",
           "graph_kind": "file",
@@ -792,14 +796,13 @@
           },
           "relative_path": "charts/checkout/values.yaml",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/charts/checkout/values.yaml",
-        "stable_fact_key": "file:repository:r_fixture00:charts/checkout/values.yaml"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:charts/platform/Chart.yaml",
+        "source_uri": "{{REPO_ROOT}}/charts/platform/Chart.yaml",
         "payload": {
           "graph_id": "repository:r_fixture00:charts/platform/Chart.yaml",
           "graph_kind": "file",
@@ -833,11 +836,11 @@
             "gitlab_pipelines": [],
             "helm_charts": [
               {
-                "app_version": "<nil>",
+                "app_version": "\u003cnil\u003e",
                 "chart_type": "application",
                 "dependencies": "",
                 "dependency_repositories": "",
-                "description": "<nil>",
+                "description": "\u003cnil\u003e",
                 "lang": "yaml",
                 "line_number": 1,
                 "name": "platform-service",
@@ -873,14 +876,13 @@
           },
           "relative_path": "charts/platform/Chart.yaml",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/charts/platform/Chart.yaml",
-        "stable_fact_key": "file:repository:r_fixture00:charts/platform/Chart.yaml"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:charts/platform/values.yaml",
+        "source_uri": "{{REPO_ROOT}}/charts/platform/values.yaml",
         "payload": {
           "graph_id": "repository:r_fixture00:charts/platform/values.yaml",
           "graph_kind": "file",
@@ -956,14 +958,13 @@
           },
           "relative_path": "charts/platform/values.yaml",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/charts/platform/values.yaml",
-        "stable_fact_key": "file:repository:r_fixture00:charts/platform/values.yaml"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:flux/billing/gitrepository.yaml",
+        "source_uri": "{{REPO_ROOT}}/flux/billing/gitrepository.yaml",
         "payload": {
           "graph_id": "repository:r_fixture00:flux/billing/gitrepository.yaml",
           "graph_kind": "file",
@@ -1033,14 +1034,13 @@
           },
           "relative_path": "flux/billing/gitrepository.yaml",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/flux/billing/gitrepository.yaml",
-        "stable_fact_key": "file:repository:r_fixture00:flux/billing/gitrepository.yaml"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:flux/checkout/gitrepository.yaml",
+        "source_uri": "{{REPO_ROOT}}/flux/checkout/gitrepository.yaml",
         "payload": {
           "graph_id": "repository:r_fixture00:flux/checkout/gitrepository.yaml",
           "graph_kind": "file",
@@ -1110,14 +1110,13 @@
           },
           "relative_path": "flux/checkout/gitrepository.yaml",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/flux/checkout/gitrepository.yaml",
-        "stable_fact_key": "file:repository:r_fixture00:flux/checkout/gitrepository.yaml"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:flux/platform/gitrepository.yaml",
+        "source_uri": "{{REPO_ROOT}}/flux/platform/gitrepository.yaml",
         "payload": {
           "graph_id": "repository:r_fixture00:flux/platform/gitrepository.yaml",
           "graph_kind": "file",
@@ -1187,14 +1186,13 @@
           },
           "relative_path": "flux/platform/gitrepository.yaml",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/flux/platform/gitrepository.yaml",
-        "stable_fact_key": "file:repository:r_fixture00:flux/platform/gitrepository.yaml"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:live/env-0/terragrunt.hcl",
+        "source_uri": "{{REPO_ROOT}}/live/env-0/terragrunt.hcl",
         "payload": {
           "graph_id": "repository:r_fixture00:live/env-0/terragrunt.hcl",
           "graph_kind": "file",
@@ -1268,14 +1266,13 @@
           },
           "relative_path": "live/env-0/terragrunt.hcl",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/live/env-0/terragrunt.hcl",
-        "stable_fact_key": "file:repository:r_fixture00:live/env-0/terragrunt.hcl"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:live/env-1/terragrunt.hcl",
+        "source_uri": "{{REPO_ROOT}}/live/env-1/terragrunt.hcl",
         "payload": {
           "graph_id": "repository:r_fixture00:live/env-1/terragrunt.hcl",
           "graph_kind": "file",
@@ -1349,14 +1346,13 @@
           },
           "relative_path": "live/env-1/terragrunt.hcl",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/live/env-1/terragrunt.hcl",
-        "stable_fact_key": "file:repository:r_fixture00:live/env-1/terragrunt.hcl"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:live/env-2/terragrunt.hcl",
+        "source_uri": "{{REPO_ROOT}}/live/env-2/terragrunt.hcl",
         "payload": {
           "graph_id": "repository:r_fixture00:live/env-2/terragrunt.hcl",
           "graph_kind": "file",
@@ -1430,14 +1426,13 @@
           },
           "relative_path": "live/env-2/terragrunt.hcl",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/live/env-2/terragrunt.hcl",
-        "stable_fact_key": "file:repository:r_fixture00:live/env-2/terragrunt.hcl"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:live/global/terragrunt.hcl",
+        "source_uri": "{{REPO_ROOT}}/live/global/terragrunt.hcl",
         "payload": {
           "graph_id": "repository:r_fixture00:live/global/terragrunt.hcl",
           "graph_kind": "file",
@@ -1512,14 +1507,13 @@
           },
           "relative_path": "live/global/terragrunt.hcl",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/live/global/terragrunt.hcl",
-        "stable_fact_key": "file:repository:r_fixture00:live/global/terragrunt.hcl"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:modules/eks-0/main.tf",
+        "source_uri": "{{REPO_ROOT}}/modules/eks-0/main.tf",
         "payload": {
           "graph_id": "repository:r_fixture00:modules/eks-0/main.tf",
           "graph_kind": "file",
@@ -1580,14 +1574,13 @@
           },
           "relative_path": "modules/eks-0/main.tf",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/modules/eks-0/main.tf",
-        "stable_fact_key": "file:repository:r_fixture00:modules/eks-0/main.tf"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:modules/eks-1/main.tf",
+        "source_uri": "{{REPO_ROOT}}/modules/eks-1/main.tf",
         "payload": {
           "graph_id": "repository:r_fixture00:modules/eks-1/main.tf",
           "graph_kind": "file",
@@ -1648,14 +1641,13 @@
           },
           "relative_path": "modules/eks-1/main.tf",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/modules/eks-1/main.tf",
-        "stable_fact_key": "file:repository:r_fixture00:modules/eks-1/main.tf"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:modules/eks-2/main.tf",
+        "source_uri": "{{REPO_ROOT}}/modules/eks-2/main.tf",
         "payload": {
           "graph_id": "repository:r_fixture00:modules/eks-2/main.tf",
           "graph_kind": "file",
@@ -1716,14 +1708,13 @@
           },
           "relative_path": "modules/eks-2/main.tf",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/modules/eks-2/main.tf",
-        "stable_fact_key": "file:repository:r_fixture00:modules/eks-2/main.tf"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:modules/vpc-0/main.tf",
+        "source_uri": "{{REPO_ROOT}}/modules/vpc-0/main.tf",
         "payload": {
           "graph_id": "repository:r_fixture00:modules/vpc-0/main.tf",
           "graph_kind": "file",
@@ -1784,14 +1775,13 @@
           },
           "relative_path": "modules/vpc-0/main.tf",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/modules/vpc-0/main.tf",
-        "stable_fact_key": "file:repository:r_fixture00:modules/vpc-0/main.tf"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:modules/vpc-1/main.tf",
+        "source_uri": "{{REPO_ROOT}}/modules/vpc-1/main.tf",
         "payload": {
           "graph_id": "repository:r_fixture00:modules/vpc-1/main.tf",
           "graph_kind": "file",
@@ -1852,14 +1842,13 @@
           },
           "relative_path": "modules/vpc-1/main.tf",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/modules/vpc-1/main.tf",
-        "stable_fact_key": "file:repository:r_fixture00:modules/vpc-1/main.tf"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:modules/vpc-2/main.tf",
+        "source_uri": "{{REPO_ROOT}}/modules/vpc-2/main.tf",
         "payload": {
           "graph_id": "repository:r_fixture00:modules/vpc-2/main.tf",
           "graph_kind": "file",
@@ -1920,18 +1909,8 @@
           },
           "relative_path": "modules/vpc-2/main.tf",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/modules/vpc-2/main.tf",
-        "stable_fact_key": "file:repository:r_fixture00:modules/vpc-2/main.tf"
+        }
       }
-    ],
-    "generation_id": "canonical-generation-0ded834480cc8d54",
-    "observed_at": "2000-01-01T00:00:00Z",
-    "repo_id": "repository:r_fixture00",
-    "scope_id": "parserfixture:local",
-    "scope_kind": "repository",
-    "source_system": "git"
-  },
-  "source_sha256": "baa256edd4c06e14567dc16cab6a2f43dfd159d01937a76117a913b609e7070a"
+    ]
+  }
 }

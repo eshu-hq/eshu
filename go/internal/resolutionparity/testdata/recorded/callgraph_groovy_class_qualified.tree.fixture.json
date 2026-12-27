@@ -1,12 +1,24 @@
 {
-  "language": "git",
   "schema_version": "1",
+  "language": "git",
+  "source_sha256": "0bef36e86bcca303ef5ad5f87126bf44fa2e110b3b088892887e60f9a0847015",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "1b6bd2baa3e24571a493a1c06935178ea59aeaae54d48c44681b089a6c417137",
   "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
     "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
     "facts": [
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:src/org/example/DeployHelper.groovy",
+        "source_uri": "{{REPO_ROOT}}/src/org/example/DeployHelper.groovy",
         "payload": {
           "graph_id": "repository:r_fixture00:src/org/example/DeployHelper.groovy",
           "graph_kind": "file",
@@ -49,14 +61,13 @@
           },
           "relative_path": "src/org/example/DeployHelper.groovy",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/src/org/example/DeployHelper.groovy",
-        "stable_fact_key": "file:repository:r_fixture00:src/org/example/DeployHelper.groovy"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:src/org/example/OtherHelper.groovy",
+        "source_uri": "{{REPO_ROOT}}/src/org/example/OtherHelper.groovy",
         "payload": {
           "graph_id": "repository:r_fixture00:src/org/example/OtherHelper.groovy",
           "graph_kind": "file",
@@ -99,14 +110,13 @@
           },
           "relative_path": "src/org/example/OtherHelper.groovy",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/src/org/example/OtherHelper.groovy",
-        "stable_fact_key": "file:repository:r_fixture00:src/org/example/OtherHelper.groovy"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:vars/deployPipeline.groovy",
+        "source_uri": "{{REPO_ROOT}}/vars/deployPipeline.groovy",
         "payload": {
           "graph_id": "repository:r_fixture00:vars/deployPipeline.groovy",
           "graph_kind": "file",
@@ -157,18 +167,8 @@
           },
           "relative_path": "vars/deployPipeline.groovy",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/vars/deployPipeline.groovy",
-        "stable_fact_key": "file:repository:r_fixture00:vars/deployPipeline.groovy"
+        }
       }
-    ],
-    "generation_id": "canonical-generation-0ded834480cc8d54",
-    "observed_at": "2000-01-01T00:00:00Z",
-    "repo_id": "repository:r_fixture00",
-    "scope_id": "parserfixture:local",
-    "scope_kind": "repository",
-    "source_system": "git"
-  },
-  "source_sha256": "0bef36e86bcca303ef5ad5f87126bf44fa2e110b3b088892887e60f9a0847015"
+    ]
+  }
 }

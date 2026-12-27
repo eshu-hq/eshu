@@ -1,12 +1,24 @@
 {
-  "language": "git",
   "schema_version": "1",
+  "language": "git",
+  "source_sha256": "919ac81531798b61f86d0f33c9307f39d7cde92f2cddd9a710e45113362e9ba9",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "e0eb649eb62ebadae4e6b88ea9efe0a6f09861a808934c83d7da7d44b4551376",
   "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
     "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
     "facts": [
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:advanced_calls.py",
+        "source_uri": "{{REPO_ROOT}}/advanced_calls.py",
         "payload": {
           "graph_id": "repository:r_fixture00:advanced_calls.py",
           "graph_kind": "file",
@@ -121,14 +133,13 @@
           },
           "relative_path": "advanced_calls.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/advanced_calls.py",
-        "stable_fact_key": "file:repository:r_fixture00:advanced_calls.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:advanced_classes.py",
+        "source_uri": "{{REPO_ROOT}}/advanced_classes.py",
         "payload": {
           "graph_id": "repository:r_fixture00:advanced_classes.py",
           "graph_kind": "file",
@@ -390,14 +401,13 @@
           },
           "relative_path": "advanced_classes.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/advanced_classes.py",
-        "stable_fact_key": "file:repository:r_fixture00:advanced_classes.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:advanced_classes2.py",
+        "source_uri": "{{REPO_ROOT}}/advanced_classes2.py",
         "payload": {
           "graph_id": "repository:r_fixture00:advanced_classes2.py",
           "graph_kind": "file",
@@ -741,14 +751,13 @@
           },
           "relative_path": "advanced_classes2.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/advanced_classes2.py",
-        "stable_fact_key": "file:repository:r_fixture00:advanced_classes2.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:advanced_functions.py",
+        "source_uri": "{{REPO_ROOT}}/advanced_functions.py",
         "payload": {
           "graph_id": "repository:r_fixture00:advanced_functions.py",
           "graph_kind": "file",
@@ -854,14 +863,13 @@
           },
           "relative_path": "advanced_functions.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/advanced_functions.py",
-        "stable_fact_key": "file:repository:r_fixture00:advanced_functions.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:advanced_imports.py",
+        "source_uri": "{{REPO_ROOT}}/advanced_imports.py",
         "payload": {
           "graph_id": "repository:r_fixture00:advanced_imports.py",
           "graph_kind": "file",
@@ -958,14 +966,13 @@
           },
           "relative_path": "advanced_imports.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/advanced_imports.py",
-        "stable_fact_key": "file:repository:r_fixture00:advanced_imports.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:async_features.py",
+        "source_uri": "{{REPO_ROOT}}/async_features.py",
         "payload": {
           "graph_id": "repository:r_fixture00:async_features.py",
           "graph_kind": "file",
@@ -1045,14 +1052,13 @@
           },
           "relative_path": "async_features.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/async_features.py",
-        "stable_fact_key": "file:repository:r_fixture00:async_features.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:callbacks_decorators.py",
+        "source_uri": "{{REPO_ROOT}}/callbacks_decorators.py",
         "payload": {
           "graph_id": "repository:r_fixture00:callbacks_decorators.py",
           "graph_kind": "file",
@@ -1189,14 +1195,13 @@
           },
           "relative_path": "callbacks_decorators.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/callbacks_decorators.py",
-        "stable_fact_key": "file:repository:r_fixture00:callbacks_decorators.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:circular1.py",
+        "source_uri": "{{REPO_ROOT}}/circular1.py",
         "payload": {
           "graph_id": "repository:r_fixture00:circular1.py",
           "graph_kind": "file",
@@ -1257,14 +1262,13 @@
           },
           "relative_path": "circular1.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/circular1.py",
-        "stable_fact_key": "file:repository:r_fixture00:circular1.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:circular2.py",
+        "source_uri": "{{REPO_ROOT}}/circular2.py",
         "payload": {
           "graph_id": "repository:r_fixture00:circular2.py",
           "graph_kind": "file",
@@ -1318,14 +1322,13 @@
           },
           "relative_path": "circular2.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/circular2.py",
-        "stable_fact_key": "file:repository:r_fixture00:circular2.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:class_instantiation.py",
+        "source_uri": "{{REPO_ROOT}}/class_instantiation.py",
         "payload": {
           "graph_id": "repository:r_fixture00:class_instantiation.py",
           "graph_kind": "file",
@@ -1590,14 +1593,13 @@
           },
           "relative_path": "class_instantiation.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/class_instantiation.py",
-        "stable_fact_key": "file:repository:r_fixture00:class_instantiation.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:cli_and_dunder.py",
+        "source_uri": "{{REPO_ROOT}}/cli_and_dunder.py",
         "payload": {
           "graph_id": "repository:r_fixture00:cli_and_dunder.py",
           "graph_kind": "file",
@@ -1719,14 +1721,13 @@
           },
           "relative_path": "cli_and_dunder.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/cli_and_dunder.py",
-        "stable_fact_key": "file:repository:r_fixture00:cli_and_dunder.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:complex_classes.py",
+        "source_uri": "{{REPO_ROOT}}/complex_classes.py",
         "payload": {
           "graph_id": "repository:r_fixture00:complex_classes.py",
           "graph_kind": "file",
@@ -1922,14 +1923,13 @@
           },
           "relative_path": "complex_classes.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/complex_classes.py",
-        "stable_fact_key": "file:repository:r_fixture00:complex_classes.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:comprehensions_generators.py",
+        "source_uri": "{{REPO_ROOT}}/comprehensions_generators.py",
         "payload": {
           "graph_id": "repository:r_fixture00:comprehensions_generators.py",
           "graph_kind": "file",
@@ -2074,14 +2074,13 @@
           },
           "relative_path": "comprehensions_generators.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/comprehensions_generators.py",
-        "stable_fact_key": "file:repository:r_fixture00:comprehensions_generators.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:context_managers.py",
+        "source_uri": "{{REPO_ROOT}}/context_managers.py",
         "payload": {
           "graph_id": "repository:r_fixture00:context_managers.py",
           "graph_kind": "file",
@@ -2176,14 +2175,13 @@
           },
           "relative_path": "context_managers.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/context_managers.py",
-        "stable_fact_key": "file:repository:r_fixture00:context_managers.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:control_flow.py",
+        "source_uri": "{{REPO_ROOT}}/control_flow.py",
         "payload": {
           "graph_id": "repository:r_fixture00:control_flow.py",
           "graph_kind": "file",
@@ -2358,14 +2356,13 @@
           },
           "relative_path": "control_flow.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/control_flow.py",
-        "stable_fact_key": "file:repository:r_fixture00:control_flow.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:datatypes.py",
+        "source_uri": "{{REPO_ROOT}}/datatypes.py",
         "payload": {
           "graph_id": "repository:r_fixture00:datatypes.py",
           "graph_kind": "file",
@@ -2508,14 +2505,13 @@
           },
           "relative_path": "datatypes.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/datatypes.py",
-        "stable_fact_key": "file:repository:r_fixture00:datatypes.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:dynamic_dispatch.py",
+        "source_uri": "{{REPO_ROOT}}/dynamic_dispatch.py",
         "payload": {
           "graph_id": "repository:r_fixture00:dynamic_dispatch.py",
           "graph_kind": "file",
@@ -2790,14 +2786,13 @@
           },
           "relative_path": "dynamic_dispatch.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/dynamic_dispatch.py",
-        "stable_fact_key": "file:repository:r_fixture00:dynamic_dispatch.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:dynamic_imports.py",
+        "source_uri": "{{REPO_ROOT}}/dynamic_imports.py",
         "payload": {
           "graph_id": "repository:r_fixture00:dynamic_imports.py",
           "graph_kind": "file",
@@ -2928,14 +2923,13 @@
           },
           "relative_path": "dynamic_imports.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/dynamic_imports.py",
-        "stable_fact_key": "file:repository:r_fixture00:dynamic_imports.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:edge_cases/comments_only.py",
+        "source_uri": "{{REPO_ROOT}}/edge_cases/comments_only.py",
         "payload": {
           "graph_id": "repository:r_fixture00:edge_cases/comments_only.py",
           "graph_kind": "file",
@@ -2969,14 +2963,13 @@
           },
           "relative_path": "edge_cases/comments_only.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/edge_cases/comments_only.py",
-        "stable_fact_key": "file:repository:r_fixture00:edge_cases/comments_only.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:edge_cases/docstring_only.py",
+        "source_uri": "{{REPO_ROOT}}/edge_cases/docstring_only.py",
         "payload": {
           "graph_id": "repository:r_fixture00:edge_cases/docstring_only.py",
           "graph_kind": "file",
@@ -3018,14 +3011,13 @@
           },
           "relative_path": "edge_cases/docstring_only.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/edge_cases/docstring_only.py",
-        "stable_fact_key": "file:repository:r_fixture00:edge_cases/docstring_only.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:edge_cases/empty.py",
+        "source_uri": "{{REPO_ROOT}}/edge_cases/empty.py",
         "payload": {
           "graph_id": "repository:r_fixture00:edge_cases/empty.py",
           "graph_kind": "file",
@@ -3059,14 +3051,13 @@
           },
           "relative_path": "edge_cases/empty.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/edge_cases/empty.py",
-        "stable_fact_key": "file:repository:r_fixture00:edge_cases/empty.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:edge_cases/hardcoded_secrets.py",
+        "source_uri": "{{REPO_ROOT}}/edge_cases/hardcoded_secrets.py",
         "payload": {
           "graph_id": "repository:r_fixture00:edge_cases/hardcoded_secrets.py",
           "graph_kind": "file",
@@ -3147,14 +3138,13 @@
           },
           "relative_path": "edge_cases/hardcoded_secrets.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/edge_cases/hardcoded_secrets.py",
-        "stable_fact_key": "file:repository:r_fixture00:edge_cases/hardcoded_secrets.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:edge_cases/long_functions.py",
+        "source_uri": "{{REPO_ROOT}}/edge_cases/long_functions.py",
         "payload": {
           "graph_id": "repository:r_fixture00:edge_cases/long_functions.py",
           "graph_kind": "file",
@@ -3359,14 +3349,13 @@
           },
           "relative_path": "edge_cases/long_functions.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/edge_cases/long_functions.py",
-        "stable_fact_key": "file:repository:r_fixture00:edge_cases/long_functions.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:edge_cases/syntax_error.py",
+        "source_uri": "{{REPO_ROOT}}/edge_cases/syntax_error.py",
         "payload": {
           "graph_id": "repository:r_fixture00:edge_cases/syntax_error.py",
           "graph_kind": "file",
@@ -3400,14 +3389,13 @@
           },
           "relative_path": "edge_cases/syntax_error.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/edge_cases/syntax_error.py",
-        "stable_fact_key": "file:repository:r_fixture00:edge_cases/syntax_error.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:function_chains.py",
+        "source_uri": "{{REPO_ROOT}}/function_chains.py",
         "payload": {
           "graph_id": "repository:r_fixture00:function_chains.py",
           "graph_kind": "file",
@@ -3594,14 +3582,13 @@
           },
           "relative_path": "function_chains.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/function_chains.py",
-        "stable_fact_key": "file:repository:r_fixture00:function_chains.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:generators.py",
+        "source_uri": "{{REPO_ROOT}}/generators.py",
         "payload": {
           "graph_id": "repository:r_fixture00:generators.py",
           "graph_kind": "file",
@@ -3734,14 +3721,13 @@
           },
           "relative_path": "generators.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/generators.py",
-        "stable_fact_key": "file:repository:r_fixture00:generators.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:import_reexports.py",
+        "source_uri": "{{REPO_ROOT}}/import_reexports.py",
         "payload": {
           "graph_id": "repository:r_fixture00:import_reexports.py",
           "graph_kind": "file",
@@ -3826,14 +3812,13 @@
           },
           "relative_path": "import_reexports.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/import_reexports.py",
-        "stable_fact_key": "file:repository:r_fixture00:import_reexports.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:mapping_calls.py",
+        "source_uri": "{{REPO_ROOT}}/mapping_calls.py",
         "payload": {
           "graph_id": "repository:r_fixture00:mapping_calls.py",
           "graph_kind": "file",
@@ -3959,14 +3944,13 @@
           },
           "relative_path": "mapping_calls.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/mapping_calls.py",
-        "stable_fact_key": "file:repository:r_fixture00:mapping_calls.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:module_a.py",
+        "source_uri": "{{REPO_ROOT}}/module_a.py",
         "payload": {
           "graph_id": "repository:r_fixture00:module_a.py",
           "graph_kind": "file",
@@ -4130,14 +4114,13 @@
           },
           "relative_path": "module_a.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/module_a.py",
-        "stable_fact_key": "file:repository:r_fixture00:module_a.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:module_b.py",
+        "source_uri": "{{REPO_ROOT}}/module_b.py",
         "payload": {
           "graph_id": "repository:r_fixture00:module_b.py",
           "graph_kind": "file",
@@ -4228,14 +4211,13 @@
           },
           "relative_path": "module_b.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/module_b.py",
-        "stable_fact_key": "file:repository:r_fixture00:module_b.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:module_c/__init__.py",
+        "source_uri": "{{REPO_ROOT}}/module_c/__init__.py",
         "payload": {
           "graph_id": "repository:r_fixture00:module_c/__init__.py",
           "graph_kind": "file",
@@ -4284,14 +4266,13 @@
           },
           "relative_path": "module_c/__init__.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/module_c/__init__.py",
-        "stable_fact_key": "file:repository:r_fixture00:module_c/__init__.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:module_c/submodule1.py",
+        "source_uri": "{{REPO_ROOT}}/module_c/submodule1.py",
         "payload": {
           "graph_id": "repository:r_fixture00:module_c/submodule1.py",
           "graph_kind": "file",
@@ -4360,14 +4341,13 @@
           },
           "relative_path": "module_c/submodule1.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/module_c/submodule1.py",
-        "stable_fact_key": "file:repository:r_fixture00:module_c/submodule1.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:module_c/submodule2.py",
+        "source_uri": "{{REPO_ROOT}}/module_c/submodule2.py",
         "payload": {
           "graph_id": "repository:r_fixture00:module_c/submodule2.py",
           "graph_kind": "file",
@@ -4430,14 +4410,13 @@
           },
           "relative_path": "module_c/submodule2.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/module_c/submodule2.py",
-        "stable_fact_key": "file:repository:r_fixture00:module_c/submodule2.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:namespace_pkg/ns_module.py",
+        "source_uri": "{{REPO_ROOT}}/namespace_pkg/ns_module.py",
         "payload": {
           "graph_id": "repository:r_fixture00:namespace_pkg/ns_module.py",
           "graph_kind": "file",
@@ -4482,14 +4461,13 @@
           },
           "relative_path": "namespace_pkg/ns_module.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/namespace_pkg/ns_module.py",
-        "stable_fact_key": "file:repository:r_fixture00:namespace_pkg/ns_module.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:pattern_matching.py",
+        "source_uri": "{{REPO_ROOT}}/pattern_matching.py",
         "payload": {
           "graph_id": "repository:r_fixture00:pattern_matching.py",
           "graph_kind": "file",
@@ -4536,14 +4514,13 @@
           },
           "relative_path": "pattern_matching.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/pattern_matching.py",
-        "stable_fact_key": "file:repository:r_fixture00:pattern_matching.py"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:typing_examples.py",
+        "source_uri": "{{REPO_ROOT}}/typing_examples.py",
         "payload": {
           "graph_id": "repository:r_fixture00:typing_examples.py",
           "graph_kind": "file",
@@ -4709,18 +4686,8 @@
           },
           "relative_path": "typing_examples.py",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/typing_examples.py",
-        "stable_fact_key": "file:repository:r_fixture00:typing_examples.py"
+        }
       }
-    ],
-    "generation_id": "canonical-generation-0ded834480cc8d54",
-    "observed_at": "2000-01-01T00:00:00Z",
-    "repo_id": "repository:r_fixture00",
-    "scope_id": "parserfixture:local",
-    "scope_kind": "repository",
-    "source_system": "git"
-  },
-  "source_sha256": "919ac81531798b61f86d0f33c9307f39d7cde92f2cddd9a710e45113362e9ba9"
+    ]
+  }
 }

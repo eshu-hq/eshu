@@ -1,5 +1,11 @@
 {
+  "schema_version": "1",
   "language": "cpp",
+  "source_file": "branchy.cpp",
+  "source_sha256": "886d53ff7d2162863b5b09e4f68f688c54c362f3e8b9dbadc6a3c9eacd46023f",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "f5b9747903bfbf9f3afc299e9e869dc3b09b11f3139b29ec4264c6473931a45b",
   "payload": {
     "classes": [],
     "enums": [],
@@ -43,8 +49,5 @@
     ],
     "unions": [],
     "variables": []
-  },
-  "schema_version": "1",
-  "source_file": "branchy.cpp",
-  "source_sha256": "886d53ff7d2162863b5b09e4f68f688c54c362f3e8b9dbadc6a3c9eacd46023f"
+  }
 }

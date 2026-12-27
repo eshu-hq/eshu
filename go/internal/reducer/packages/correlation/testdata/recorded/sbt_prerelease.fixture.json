@@ -1,5 +1,11 @@
 {
+  "schema_version": "1",
   "language": "sbt",
+  "source_file": "build.sbt",
+  "source_sha256": "5342e9e2e6fad9b250e122fc4d7f38140be2cccd735b6faea533ab53627a4b82",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "c6fe53c22d108d40e0df0e9de73341708f1c52f7b34678fc1346770a11547023",
   "payload": {
     "classes": [],
     "function_calls": [],
@@ -51,8 +57,5 @@
         "value": "2.10.0"
       }
     ]
-  },
-  "schema_version": "1",
-  "source_file": "build.sbt",
-  "source_sha256": "5342e9e2e6fad9b250e122fc4d7f38140be2cccd735b6faea533ab53627a4b82"
+  }
 }

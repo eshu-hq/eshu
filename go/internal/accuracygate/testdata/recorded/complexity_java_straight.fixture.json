@@ -1,5 +1,11 @@
 {
+  "schema_version": "1",
   "language": "java",
+  "source_file": "Straight.java",
+  "source_sha256": "5bc617def7053a2c9c5823884344eff68e0519032498acb8b0f7cb7792560f39",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "a5365b03c785348a6db04dc911697c6453c600422c2b52cd9f1c9324f2209f86",
   "payload": {
     "annotations": [],
     "classes": [
@@ -44,8 +50,5 @@
     "path": "{{REPO_ROOT}}/Straight.java",
     "repo_path": "{{REPO_ROOT}}",
     "variables": []
-  },
-  "schema_version": "1",
-  "source_file": "Straight.java",
-  "source_sha256": "5bc617def7053a2c9c5823884344eff68e0519032498acb8b0f7cb7792560f39"
+  }
 }

@@ -1,5 +1,11 @@
 {
+  "schema_version": "1",
   "language": "maven",
+  "source_file": "pom.xml",
+  "source_sha256": "f9e18472972242d734290e6db936262fb06798f31c7c8a37a0d85c12d8612b4e",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "3b581c0031035827524143b79b598b47b80b7d0de3aa9af6ec6f27a90acb4e87",
   "payload": {
     "classes": [],
     "function_calls": [],
@@ -54,8 +60,5 @@
         "value": "2.0.0"
       }
     ]
-  },
-  "schema_version": "1",
-  "source_file": "pom.xml",
-  "source_sha256": "f9e18472972242d734290e6db936262fb06798f31c7c8a37a0d85c12d8612b4e"
+  }
 }

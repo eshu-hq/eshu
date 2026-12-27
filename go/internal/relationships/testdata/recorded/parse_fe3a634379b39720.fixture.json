@@ -1,5 +1,11 @@
 {
+  "schema_version": "1",
   "language": "yaml",
+  "source_file": "kustomization.yaml",
+  "source_sha256": "fe3a634379b39720d827245065e0c4f6ba658c73e53925db4974469964eed3a2",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "73506a0d226b301b6a4e9e74106b4a00421a0582c3fb01e5a990158171819411",
   "payload": {
     "argocd_applications": [],
     "argocd_applicationsets": [],
@@ -63,7 +69,7 @@
         "lang": "yaml",
         "line_number": 1,
         "name": "kustomization",
-        "namespace": "<nil>",
+        "namespace": "\u003cnil\u003e",
         "patch_targets": [],
         "patches": [],
         "path": "{{REPO_ROOT}}/kustomization.yaml",
@@ -89,8 +95,5 @@
     "path": "{{REPO_ROOT}}/kustomization.yaml",
     "repo_path": "{{REPO_ROOT}}",
     "variables": []
-  },
-  "schema_version": "1",
-  "source_file": "kustomization.yaml",
-  "source_sha256": "fe3a634379b39720d827245065e0c4f6ba658c73e53925db4974469964eed3a2"
+  }
 }

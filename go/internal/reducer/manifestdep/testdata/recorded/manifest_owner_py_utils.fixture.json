@@ -1,5 +1,11 @@
 {
+  "schema_version": "1",
   "language": "python_toml",
+  "source_file": "pyproject.toml",
+  "source_sha256": "b5566c7c5c0efc1d2721160680f2a999802491f9461dfe88fe21e583470d5df4",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "3846de0e58d0da922101d604c7eee415701ed17cbfe4859a7de3f9dbc229e7cd",
   "payload": {
     "classes": [],
     "function_calls": [],
@@ -26,8 +32,5 @@
     },
     "repo_path": "{{REPO_ROOT}}",
     "variables": []
-  },
-  "schema_version": "1",
-  "source_file": "pyproject.toml",
-  "source_sha256": "b5566c7c5c0efc1d2721160680f2a999802491f9461dfe88fe21e583470d5df4"
+  }
 }

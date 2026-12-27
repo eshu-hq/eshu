@@ -1,4 +1,10 @@
 {
+  "schema_version": "1",
+  "language": "git",
+  "source_sha256": "6085ac1deda269126150ab75ddcfcdd1fb9f003c0806491984ecada0958b43d6",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "325360f5ec05b8a60a08d4824b14638ca1a4b4461600bb1e6abc2adb145db32f",
   "imports_map": {
     "Data.Text": [
       "{{REPO_ROOT}}/src/Data/Text.hs"
@@ -17,14 +23,20 @@
       "{{REPO_ROOT}}/src/Other/Text.hs"
     ]
   },
-  "language": "git",
-  "schema_version": "1",
   "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
     "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
     "facts": [
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:app/Main.hs",
+        "source_uri": "{{REPO_ROOT}}/app/Main.hs",
         "payload": {
           "graph_id": "repository:r_fixture00:app/Main.hs",
           "graph_kind": "file",
@@ -84,14 +96,13 @@
           },
           "relative_path": "app/Main.hs",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/app/Main.hs",
-        "stable_fact_key": "file:repository:r_fixture00:app/Main.hs"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:src/Data/Text.hs",
+        "source_uri": "{{REPO_ROOT}}/src/Data/Text.hs",
         "payload": {
           "graph_id": "repository:r_fixture00:src/Data/Text.hs",
           "graph_kind": "file",
@@ -135,14 +146,13 @@
           },
           "relative_path": "src/Data/Text.hs",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/src/Data/Text.hs",
-        "stable_fact_key": "file:repository:r_fixture00:src/Data/Text.hs"
+        }
       },
       {
         "collector_kind": "git",
         "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:src/Other/Text.hs",
+        "source_uri": "{{REPO_ROOT}}/src/Other/Text.hs",
         "payload": {
           "graph_id": "repository:r_fixture00:src/Other/Text.hs",
           "graph_kind": "file",
@@ -186,18 +196,8 @@
           },
           "relative_path": "src/Other/Text.hs",
           "repo_id": "repository:r_fixture00"
-        },
-        "source_confidence": "observed",
-        "source_uri": "{{REPO_ROOT}}/src/Other/Text.hs",
-        "stable_fact_key": "file:repository:r_fixture00:src/Other/Text.hs"
+        }
       }
-    ],
-    "generation_id": "canonical-generation-0ded834480cc8d54",
-    "observed_at": "2000-01-01T00:00:00Z",
-    "repo_id": "repository:r_fixture00",
-    "scope_id": "parserfixture:local",
-    "scope_kind": "repository",
-    "source_system": "git"
-  },
-  "source_sha256": "6085ac1deda269126150ab75ddcfcdd1fb9f003c0806491984ecada0958b43d6"
+    ]
+  }
 }

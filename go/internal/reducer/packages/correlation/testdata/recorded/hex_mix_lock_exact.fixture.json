@@ -1,5 +1,11 @@
 {
+  "schema_version": "1",
   "language": "elixir",
+  "source_file": "mix.lock",
+  "source_sha256": "f8e0094b9148efd9c5744b4fdc5ac1a0739388f4fea3d929a66fbed86a37ea0c",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "0be88955bbba1680f13ad47c249e05b712793d2004dbdb5f3fb0fe27e29023ce",
   "payload": {
     "classes": [],
     "fingerprint_stats": {
@@ -51,11 +57,8 @@
         "name": "plug",
         "package_manager": "hex",
         "section": "mix.lock",
-        "value": "~> 1.5"
+        "value": "~\u003e 1.5"
       }
     ]
-  },
-  "schema_version": "1",
-  "source_file": "mix.lock",
-  "source_sha256": "f8e0094b9148efd9c5744b4fdc5ac1a0739388f4fea3d929a66fbed86a37ea0c"
+  }
 }
