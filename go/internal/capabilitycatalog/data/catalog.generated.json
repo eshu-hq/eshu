@@ -3318,7 +3318,7 @@
           "status": "supported",
           "max_truth_level": "exact",
           "required_runtime": "local_host",
-          "p95_latency_ms": 5000,
+          "p95_latency_ms": 10000,
           "max_scope_size": "active_repo"
         },
         "production": {

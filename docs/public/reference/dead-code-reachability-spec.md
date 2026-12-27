@@ -11,11 +11,11 @@ are modeled for the queried scope.
 
 ## Current Status
 
-`code_quality.dead_code` is supported in graph-backed profiles and returns `derived` truth unless all nine exactness-certification conditions pass for the queried scope (promoting `truth.level` to `exact` within the indexed corpus once paired post-`v0.2.0` `eshu-collector-git` and post-`v0.7.0` `eshu-api` releases deploy).
+`code_quality.dead_code` is supported in graph-backed profiles (returning `derived` truth unless all nine exactness-certification conditions pass for the queried scope, promoting `truth.level` to `exact` within the indexed corpus once paired post-`v0.2.0` `eshu-collector-git` and post-`v0.7.0` `eshu-api` releases deploy) and in `local_lightweight` via the SQLite localgraph six-clause exact certifier for `find_dead_code` / `eshu local dead-code`.
 
-The capability is exposed through `POST /api/v0/code/dead-code`, `/investigate`, and `/cross-repo`, MCP tools `find_dead_code`, `investigate_dead_code`, and `find_cross_repo_dead_code`, and CLI `eshu analyze dead-code`.
+The capability is exposed through `POST /api/v0/code/dead-code`, `/investigate`, and `/cross-repo`, MCP tools `find_dead_code`, `investigate_dead_code`, and `find_cross_repo_dead_code`, and CLI `eshu analyze dead-code` (plus `eshu local dead-code` in `local_lightweight`).
 
-The capability matrix marks `local_authoritative`, `local_full_stack`, and `production` as supported with `max_truth_level: exact` (failing closed to `derived` per scope whenever any exactness condition is unmet). `local_lightweight` serves dead code through a separate SQLite localgraph path (below) that certifies a Go scope as `exact` when its six-clause predicate holds.
+The capability matrix marks `local_lightweight`, `local_authoritative`, `local_full_stack`, and `production` as supported with `max_truth_level: exact` (failing closed to `derived` per scope whenever any exactness condition is unmet). In `local_lightweight`, `find_dead_code` and `eshu local dead-code` run over the SQLite localgraph path (below) and certify a Go scope as `exact` when its six-clause predicate holds (`investigate_dead_code` and `find_cross_repo_dead_code` require graph-backed profiles).
 
 The implementation scans graph or content-backed entity candidates, removes
 symbols with incoming `CALLS`, `IMPORTS`, `REFERENCES`, `INHERITS`, or
