@@ -15,9 +15,9 @@ import (
 
 // latencyReportSchemaVersion is the JSON schema version WriteLatencyReport
 // writes. Bump it, and document the change, whenever a field's meaning
-// changes or a required field is removed; scripts/compare-backend-latency.sh
-// and any other reader must reject a report whose version they do not
-// understand rather than silently misinterpret it.
+// changes or a required field is removed; any report reader must reject a
+// report whose version it does not understand rather than silently
+// misinterpret it.
 const latencyReportSchemaVersion = 1
 
 // LatencyReportSeedOptions is the subset of a run's seed sizing that a
@@ -33,8 +33,7 @@ type LatencyReportSeedOptions struct {
 
 // LatencyReportIdentity identifies the run a LatencyReport came from, so a
 // comparison between two reports can refuse to compare legs whose identity
-// differs in a field that must match (see
-// scripts/compare-backend-latency.sh). Backend and the seed/run sizing are
+// differs in a field that must match. Backend and the seed/run sizing are
 // always known; EshuCommit, APIBinarySHA256, and CoreBinarySHA256 are
 // best-effort and empty when the caller did not supply them (-eshu-commit /
 // -api-binary-sha256 / -core-binary-sha256). WinnersRead names which supply

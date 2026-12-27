@@ -124,6 +124,7 @@ jobs:
           python3 scripts/test-ifa-scheduled-bundle.py
           python3 scripts/test-ifa-scheduled-ledger-policy.py
           python3 scripts/test-delta-union-scheduled.py
+          bash scripts/test-remote-e2e-hosted-compose-render.sh
 
   live-backend-shards:
     if: ${{ github.event_name != 'pull_request' || contains(fromJSON(inputs.plan_jobs || '[]'), 'live-backend-shards') }}

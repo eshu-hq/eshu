@@ -51,253 +51,222 @@ done
 [[ -n "${output_markdown}" ]] || die "--output-markdown is required"
 [[ -f "${input}" ]] || die "input file not found: ${input}"
 command -v jq >/dev/null 2>&1 || die "jq is required"
-command -v ruby >/dev/null 2>&1 || die "ruby is required"
+command -v python3 >/dev/null 2>&1 || die "python3 is required"
 
 tmp_json="${output_json}.tmp"
 tmp_markdown="${output_markdown}.tmp"
 mkdir -p "$(dirname "${output_json}")" "$(dirname "${output_markdown}")"
 
-ruby -r json -e '
-input_path, output_path = ARGV
-required_steps = %w[
-  issuer_metadata
-  jwks_validation
-  client_redirect_config
-  authorization_code_login
-  state_nonce
-  group_mapping
-  tenant_workspace_selection
-  bounded_session_refresh
-  group_removal_denial
-  user_revocation_denial
-  expired_mapping_denial
-  tombstoned_mapping_denial
-  revoked_role_target_denial
-  provider_unavailable_fail_closed
-  duplicate_refresh_idempotent
-  tenant_workspace_boundary
-  no_raw_provider_persistence
+python3 -c '
+import json, re, sys
+
+input_path, output_path = sys.argv[1], sys.argv[2]
+required_steps = [
+    "issuer_metadata",
+    "jwks_validation",
+    "client_redirect_config",
+    "authorization_code_login",
+    "state_nonce",
+    "group_mapping",
+    "tenant_workspace_selection",
+    "bounded_session_refresh",
+    "group_removal_denial",
+    "user_revocation_denial",
+    "expired_mapping_denial",
+    "tombstoned_mapping_denial",
+    "revoked_role_target_denial",
+    "provider_unavailable_fail_closed",
+    "duplicate_refresh_idempotent",
+    "tenant_workspace_boundary",
+    "no_raw_provider_persistence",
 ]
 
-def fail_with(message)
-  warn message
-  exit 1
-end
+def fail_with(message):
+    sys.stderr.write(message + "\n")
+    sys.exit(1)
 
-def non_negative_integer?(value)
-  value.is_a?(Integer) && value >= 0
-end
+def is_non_negative_int(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
-def public_safe_token?(value, max_length = 96)
-  value.is_a?(String) && value.match?(/\A[A-Za-z0-9._:-]{1,#{max_length}}\z/)
-end
+def is_numeric(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
-def exact_path?(value, expected)
-  value.is_a?(String) && value == expected
-end
+def to_s(value):
+    return "" if value is None else str(value)
 
-private_pattern = Regexp.new(
-  [
-    "ghp_[A-Za-z0-9_]+",
-    "github_pat_[A-Za-z0-9_]+",
-    "glpat-[A-Za-z0-9_-]+",
-    "AKIA[0-9A-Z]{16}",
-    "ASIA[0-9A-Z]{16}",
-    "xox[baprs]-[A-Za-z0-9-]+",
-    "Bearer\\s+\\S+",
-    "Authorization:\\s*\\S+",
-    "Set-Cookie:\\s*\\S+",
-    "-----BEGIN [A-Z ]+-----",
-    "\\b(?:id_token|access_token|refresh_token|client_secret)\\b\\s*[:=]",
-    "eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+",
-    "https?://\\S+",
-    "bolt://\\S+",
-    "postgres(?:ql)?://\\S+",
-    "arn:(?:aws|aws-us-gov|aws-cn):\\S+",
-    "(?:^|[^0-9])[0-9]{12}(?:[^0-9]|$)",
-    "(?:[0-9]{1,3}\\.){3}[0-9]{1,3}",
-    "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}",
-    "/(?:Users|home|private|var|tmp|Volumes|workspace|workspaces|repos|personal-repos)/\\S*"
-  ].join("|"),
-  Regexp::IGNORECASE
+def is_public_safe_token(value, max_length=96):
+    return isinstance(value, str) and bool(re.fullmatch(rf"[A-Za-z0-9._:-]{{1,{max_length}}}", value))
+
+def is_exact_path(value, expected):
+    return isinstance(value, str) and value == expected
+
+private_pattern = re.compile(
+    "|".join([
+        r"ghp_[A-Za-z0-9_]+",
+        r"github_pat_[A-Za-z0-9_]+",
+        r"glpat-[A-Za-z0-9_-]+",
+        r"AKIA[0-9A-Z]{16}",
+        r"ASIA[0-9A-Z]{16}",
+        r"xox[baprs]-[A-Za-z0-9-]+",
+        r"Bearer\s+\S+",
+        r"Authorization:\s*\S+",
+        r"Set-Cookie:\s*\S+",
+        r"-----BEGIN [A-Z ]+-----",
+        r"\b(?:id_token|access_token|refresh_token|client_secret)\b\s*[:=]",
+        r"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+",
+        r"https?://\S+",
+        r"bolt://\S+",
+        r"postgres(?:ql)?://\S+",
+        r"arn:(?:aws|aws-us-gov|aws-cn):\S+",
+        r"(?:^|[^0-9])[0-9]{12}(?:[^0-9]|$)",
+        r"(?:[0-9]{1,3}\.){3}[0-9]{1,3}",
+        r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+        r"/(?:Users|home|private|var|tmp|Volumes|workspace|workspaces|repos|personal-repos)/\S*",
+    ]),
+    re.IGNORECASE,
 )
 
-manifest = JSON.parse(File.read(input_path))
+with open(input_path, "r", encoding="utf-8") as fh:
+    manifest = json.load(fh)
 
-unless manifest["schema_version"] == 1
-  fail_with("manifest schema_version must be 1")
-end
+schema_version = manifest.get("schema_version")
+if not (isinstance(schema_version, int) and not isinstance(schema_version, bool) and schema_version == 1):
+    fail_with("manifest schema_version must be 1")
 
-proof_id = manifest["proof_id"].to_s
-if private_pattern.match?(proof_id)
-  fail_with("private-shaped value leaked in proof_id")
-end
-unless proof_id.match?(/\Aokta-oidc-live-proof-[0-9]{8}(?:-[a-f0-9]{64})?\z/)
-  fail_with("proof_id must be okta-oidc-live-proof-YYYYMMDD or okta-oidc-live-proof-YYYYMMDD-sha256digest")
-end
+proof_id = to_s(manifest.get("proof_id"))
+if private_pattern.search(proof_id):
+    fail_with("private-shaped value leaked in proof_id")
+if not re.fullmatch(r"okta-oidc-live-proof-[0-9]{8}(?:-[a-f0-9]{64})?", proof_id):
+    fail_with("proof_id must be okta-oidc-live-proof-YYYYMMDD or okta-oidc-live-proof-YYYYMMDD-sha256digest")
 
-generated_at = manifest["generated_at"].to_s
-unless generated_at.match?(/\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\z/)
-  fail_with("generated_at must be an RFC3339 UTC second timestamp")
-end
+generated_at = to_s(manifest.get("generated_at"))
+if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", generated_at):
+    fail_with("generated_at must be an RFC3339 UTC second timestamp")
 
-provider = manifest["provider"] || {}
-if private_pattern.match?(JSON.generate(provider))
-  fail_with("private-shaped value leaked in provider summary")
-end
-unless provider["provider_kind"] == "external_oidc"
-  fail_with("provider.provider_kind must be external_oidc")
-end
-unless %w[operator_private_secret operator_private_url local_private_file].include?(provider["issuer_metadata_source_class"].to_s)
-  fail_with("provider.issuer_metadata_source_class must name a private source class")
-end
-unless %w[operator_private_secret local_private_file].include?(provider["client_config_source_class"].to_s)
-  fail_with("provider.client_config_source_class must name a private source class")
-end
-unless exact_path?(provider["login_path"].to_s, "/api/v0/auth/oidc/login")
-  fail_with("provider.login_path must be /api/v0/auth/oidc/login")
-end
-unless exact_path?(provider["callback_path"].to_s, "/api/v0/auth/oidc/callback")
-  fail_with("provider.callback_path must be /api/v0/auth/oidc/callback")
-end
-unless public_safe_token?(provider["subject_claim_class"].to_s, 64)
-  fail_with("provider.subject_claim_class must be public-safe")
-end
-unless public_safe_token?(provider["group_claim_class"].to_s, 64)
-  fail_with("provider.group_claim_class must be public-safe")
-end
-unless provider["role_mapping_revision"].to_s.match?(/\Asha256:[a-f0-9]{64}\z/)
-  fail_with("provider.role_mapping_revision must be a sha256 digest")
-end
+provider = manifest.get("provider") or {}
+if private_pattern.search(json.dumps(provider, separators=(",", ":"))):
+    fail_with("private-shaped value leaked in provider summary")
+if provider.get("provider_kind") != "external_oidc":
+    fail_with("provider.provider_kind must be external_oidc")
+if to_s(provider.get("issuer_metadata_source_class")) not in {"operator_private_secret", "operator_private_url", "local_private_file"}:
+    fail_with("provider.issuer_metadata_source_class must name a private source class")
+if to_s(provider.get("client_config_source_class")) not in {"operator_private_secret", "local_private_file"}:
+    fail_with("provider.client_config_source_class must name a private source class")
+if not is_exact_path(to_s(provider.get("login_path")), "/api/v0/auth/oidc/login"):
+    fail_with("provider.login_path must be /api/v0/auth/oidc/login")
+if not is_exact_path(to_s(provider.get("callback_path")), "/api/v0/auth/oidc/callback"):
+    fail_with("provider.callback_path must be /api/v0/auth/oidc/callback")
+if not is_public_safe_token(to_s(provider.get("subject_claim_class")), 64):
+    fail_with("provider.subject_claim_class must be public-safe")
+if not is_public_safe_token(to_s(provider.get("group_claim_class")), 64):
+    fail_with("provider.group_claim_class must be public-safe")
+if not re.fullmatch(r"sha256:[a-f0-9]{64}", to_s(provider.get("role_mapping_revision"))):
+    fail_with("provider.role_mapping_revision must be a sha256 digest")
 
-revocation = manifest["revocation"] || {}
-if private_pattern.match?(JSON.generate(revocation))
-  fail_with("private-shaped value leaked in revocation summary")
-end
-window = revocation["external_group_refresh_window_seconds"]
-unless window.is_a?(Numeric) && window > 0 && window <= 86_400
-  fail_with("revocation.external_group_refresh_window_seconds must be between 1 and 86400")
-end
-unless public_safe_token?(revocation["external_group_refresh_window_source"].to_s)
-  fail_with("revocation.external_group_refresh_window_source must be public-safe")
-end
+revocation = manifest.get("revocation") or {}
+if private_pattern.search(json.dumps(revocation, separators=(",", ":"))):
+    fail_with("private-shaped value leaked in revocation summary")
+window = revocation.get("external_group_refresh_window_seconds")
+if not (is_numeric(window) and window > 0 and window <= 86400):
+    fail_with("revocation.external_group_refresh_window_seconds must be between 1 and 86400")
+if not is_public_safe_token(to_s(revocation.get("external_group_refresh_window_source"))):
+    fail_with("revocation.external_group_refresh_window_source must be public-safe")
 
-steps = manifest["proof_steps"]
-unless steps.is_a?(Array)
-  fail_with("proof_steps must be an array")
-end
+steps = manifest.get("proof_steps")
+if not isinstance(steps, list):
+    fail_with("proof_steps must be an array")
 
 seen = {}
-step_summaries = steps.map do |entry|
-  if private_pattern.match?(JSON.generate(entry))
-    fail_with("private-shaped value leaked in proof step entry")
-  end
-  step = entry["step"].to_s
-  unless required_steps.include?(step)
-    fail_with("unknown proof step")
-  end
-  if seen[step]
-    fail_with("duplicate proof step: #{step}")
-  end
-  seen[step] = true
-  unless entry["status"] == "pass"
-    fail_with("proof step #{step} must pass")
-  end
-  count = entry["evidence_count"]
-  unless non_negative_integer?(count)
-    fail_with("evidence_count must be a non-negative integer for proof step #{step}")
-  end
-  unless count.positive?
-    fail_with("evidence_count must be positive for proof step #{step}")
-  end
-  {
-    "step" => step,
-    "status" => "pass",
-    "evidence_count" => count
-  }
-end
+step_summaries = []
+required_set = set(required_steps)
+for entry in steps:
+    if private_pattern.search(json.dumps(entry, separators=(",", ":"))):
+        fail_with("private-shaped value leaked in proof step entry")
+    step = to_s(entry.get("step"))
+    if step not in required_set:
+        fail_with("unknown proof step")
+    if step in seen:
+        fail_with(f"duplicate proof step: {step}")
+    seen[step] = True
+    if entry.get("status") != "pass":
+        fail_with(f"proof step {step} must pass")
+    count = entry.get("evidence_count")
+    if not is_non_negative_int(count):
+        fail_with(f"evidence_count must be a non-negative integer for proof step {step}")
+    if count <= 0:
+        fail_with(f"evidence_count must be positive for proof step {step}")
+    step_summaries.append({
+        "step": step,
+        "status": "pass",
+        "evidence_count": count,
+    })
 
-missing = required_steps - seen.keys
-unless missing.empty?
-  fail_with("missing required proof steps: #{missing.join(", ")}")
-end
+missing = [s for s in required_steps if s not in seen]
+if missing:
+    fail_with("missing required proof steps: " + ", ".join(missing))
 
-public_summary = manifest["public_summary"] || {}
+public_summary = manifest.get("public_summary") or {}
+for field in ("login_count", "denied_count", "refresh_attempt_count", "revoked_session_count"):
+    val = public_summary.get(field)
+    if not is_non_negative_int(val):
+        fail_with(f"public_summary.{field} must be a non-negative integer")
+    if val <= 0:
+        fail_with(f"public_summary.{field} must be positive")
 login_count = public_summary["login_count"]
 denied_count = public_summary["denied_count"]
 refresh_attempt_count = public_summary["refresh_attempt_count"]
 revoked_session_count = public_summary["revoked_session_count"]
-unless non_negative_integer?(login_count)
-  fail_with("public_summary.login_count must be a non-negative integer")
-end
-unless login_count.positive?
-  fail_with("public_summary.login_count must be positive")
-end
-unless non_negative_integer?(denied_count)
-  fail_with("public_summary.denied_count must be a non-negative integer")
-end
-unless denied_count.positive?
-  fail_with("public_summary.denied_count must be positive")
-end
-unless non_negative_integer?(refresh_attempt_count)
-  fail_with("public_summary.refresh_attempt_count must be a non-negative integer")
-end
-unless refresh_attempt_count.positive?
-  fail_with("public_summary.refresh_attempt_count must be positive")
-end
-unless non_negative_integer?(revoked_session_count)
-  fail_with("public_summary.revoked_session_count must be a non-negative integer")
-end
-unless revoked_session_count.positive?
-  fail_with("public_summary.revoked_session_count must be positive")
-end
-role_names = public_summary["mapped_role_names"] || []
-unless role_names.is_a?(Array) && role_names.all? { |role| public_safe_token?(role.to_s, 64) }
-  fail_with("mapped role names must be public-safe")
-end
-decision_families = public_summary["decision_families"] || []
-unless decision_families.is_a?(Array) && decision_families.all? { |family| %w[allowed denied fail_closed].include?(family.to_s) }
-  fail_with("decision families must be allowed, denied, or fail_closed")
-end
-if private_pattern.match?(JSON.generate(public_summary))
-  fail_with("private-shaped value leaked in public summary")
-end
 
-ordered_steps = step_summaries.sort_by { |entry| required_steps.index(entry["step"]) }
+role_names = public_summary.get("mapped_role_names")
+if role_names is None:
+    role_names = []
+if not (isinstance(role_names, list) and all(is_public_safe_token(to_s(role), 64) for role in role_names)):
+    fail_with("mapped role names must be public-safe")
+decision_families = public_summary.get("decision_families")
+if decision_families is None:
+    decision_families = []
+if not (isinstance(decision_families, list) and all(to_s(fam) in {"allowed", "denied", "fail_closed"} for fam in decision_families)):
+    fail_with("decision families must be allowed, denied, or fail_closed")
+if private_pattern.search(json.dumps(public_summary, separators=(",", ":"))):
+    fail_with("private-shaped value leaked in public summary")
+
+order = {s: idx for idx, s in enumerate(required_steps)}
+ordered_steps = sorted(step_summaries, key=lambda entry: order[entry["step"]])
 summary = {
-  "status" => "pass",
-  "schema_version" => 1,
-  "proof_id" => proof_id,
-  "generated_at" => generated_at,
-  "provider" => {
-    "provider_kind" => "external_oidc",
-    "issuer_metadata_source_class" => provider["issuer_metadata_source_class"],
-    "client_config_source_class" => provider["client_config_source_class"],
-    "login_path" => provider["login_path"],
-    "callback_path" => provider["callback_path"],
-    "subject_claim_class" => provider["subject_claim_class"],
-    "group_claim_class" => provider["group_claim_class"],
-    "role_mapping_revision" => provider["role_mapping_revision"]
-  },
-  "revocation" => {
-    "external_group_refresh_window_seconds" => window,
-    "external_group_refresh_window_source" => revocation["external_group_refresh_window_source"]
-  },
-  "required_proof_steps" => required_steps,
-  "proof_step_count" => ordered_steps.length,
-  "total_evidence_count" => ordered_steps.sum { |entry| entry["evidence_count"].to_i },
-  "proof_steps" => ordered_steps,
-  "public_summary" => {
-    "login_count" => login_count,
-    "denied_count" => denied_count,
-    "refresh_attempt_count" => refresh_attempt_count,
-    "revoked_session_count" => revoked_session_count,
-    "mapped_role_names" => role_names,
-    "decision_families" => decision_families
-  }
+    "status": "pass",
+    "schema_version": 1,
+    "proof_id": proof_id,
+    "generated_at": generated_at,
+    "provider": {
+        "provider_kind": "external_oidc",
+        "issuer_metadata_source_class": provider.get("issuer_metadata_source_class"),
+        "client_config_source_class": provider.get("client_config_source_class"),
+        "login_path": provider.get("login_path"),
+        "callback_path": provider.get("callback_path"),
+        "subject_claim_class": provider.get("subject_claim_class"),
+        "group_claim_class": provider.get("group_claim_class"),
+        "role_mapping_revision": provider.get("role_mapping_revision"),
+    },
+    "revocation": {
+        "external_group_refresh_window_seconds": window,
+        "external_group_refresh_window_source": revocation.get("external_group_refresh_window_source"),
+    },
+    "required_proof_steps": required_steps,
+    "proof_step_count": len(ordered_steps),
+    "total_evidence_count": sum(int(entry["evidence_count"]) for entry in ordered_steps),
+    "proof_steps": ordered_steps,
+    "public_summary": {
+        "login_count": login_count,
+        "denied_count": denied_count,
+        "refresh_attempt_count": refresh_attempt_count,
+        "revoked_session_count": revoked_session_count,
+        "mapped_role_names": role_names,
+        "decision_families": decision_families,
+    },
 }
 
-File.write(output_path, JSON.pretty_generate(summary) + "\n")
+with open(output_path, "w", encoding="utf-8") as fh:
+    fh.write(json.dumps(summary, indent=2) + "\n")
 ' "${input}" "${tmp_json}" || die "okta oidc live proof failed"
 
 jq -r '

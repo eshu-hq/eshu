@@ -45,14 +45,11 @@ only sanitized aggregate handles.
 
 ## Verification
 
-Validate the repository contract, verifier tests, measurement collector, and
-artifact producer:
+Validate the repository contract and verifier tests:
 
 ```bash
 bash scripts/test-verify-scale-benchmark-artifact.sh
 bash scripts/verify-scale-benchmark-artifact.sh
-bash scripts/test-run-scale-benchmark-measurements.sh
-bash scripts/test-run-scale-benchmark-artifact.sh
 ```
 
 Validate an operator-produced public artifact:
@@ -78,48 +75,22 @@ claim, or the public artifact contains private-looking data.
 
 ## Producing An Artifact
 
-First convert an aggregate runtime summary into the measurement input:
+Assemble an aggregate-only JSON artifact matching
+`specs/scale-benchmark-artifact.v1.yaml` from a representative or remote-proof
+run (the legacy shell helper wrappers were retired in `#13376`), then validate
+it with `bash scripts/verify-scale-benchmark-artifact.sh --artifact <path>`.
 
-```bash
-bash scripts/run-scale-benchmark-measurements.sh \
-  --summary scale-benchmark-runtime-summary.json \
-  --measurements scale-benchmark-measurements.json
-```
-
-The summary must already come from a representative or remote-proof run. It is
-aggregate-only and contains numeric counts, durations, p95 sample arrays,
-backend evidence status, and observability capture status. The collector
-normalizes:
+The measurements must already come from a representative or remote-proof run,
+recording numeric counts, durations, p95 latencies, backend evidence status,
+and observability capture status:
 
 - fact rows/sec from aggregate fact rows and elapsed seconds;
 - queue claim, graph write, API, and MCP p95 from numeric latency samples;
 - reducer drain wall time, retry count, dead-letter count, and memory
   high-water mark;
-- NornicDB backend status and pprof/log/resource snapshot status.
+- backend status and pprof/log/resource snapshot status.
 
-Then use `scripts/run-scale-benchmark-artifact.sh` to convert the measurements
-and thresholds into the public artifact shape:
-
-```bash
-bash scripts/run-scale-benchmark-artifact.sh \
-  --artifact scale-benchmark-artifact.json \
-  --measurements scale-benchmark-measurements.json \
-  --thresholds scale-benchmark-thresholds.json \
-  --run-kind baseline \
-  --gate remote-compose \
-  --commit 123456789012abcdefabcdefabcdefabcdefabcd \
-  --backend-kind nornicdb \
-  --backend-version nornicdb-v1 \
-  --corpus-mode representative \
-  --corpus-slot medium/representative_20_50 \
-  --repository-count 24 \
-  --compatibility-status unsupported \
-  --compatibility-reason "not configured for this public proof" \
-  --verify
-```
-
-The producer rejects raw private-looking strings in measurement and threshold
-inputs. Keep raw logs, pprof captures, and source manifests operator-local.
+Keep raw logs, pprof captures, and source manifests operator-local.
 
 This gate complements `scripts/verify-performance-evidence.sh`: hot-path code
 changes still need tracked benchmark or no-regression evidence in the repo,

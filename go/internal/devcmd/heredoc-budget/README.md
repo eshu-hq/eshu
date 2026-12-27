@@ -136,8 +136,8 @@ string spanning multiple physical lines (quote/substitution context now
 persists across lines, not just within one line); backslash-escaping at
 the bare unquoted level, including the extremely common `'\''` idiom for
 embedding a literal `'` inside a single-quoted string — found missing during
-this same review, when it desynced the quote stack on a real script in this
-repo (`verify-remote-e2e-remediation-benchmark.sh`) and silently swallowed a
+this same review, when it desynced the quote stack on a shell script in this
+repo (the now-retired remediation benchmark verifier) and silently swallowed a
 real over-budget heredoc dozens of lines later; and an unquoted,
 word-starting `#` that trails real code on the same line (`echo x # <<EOF`)
 is now recognized as a genuine bash comment ending the line. **This was a

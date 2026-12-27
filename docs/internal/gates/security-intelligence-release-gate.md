@@ -109,7 +109,7 @@ inputs look like private data.
 | `fixtures` | Runs `go test ./internal/vulnerabilityparity` and `scripts/verify_vulnerability_parity_fixtures.sh`. | Go toolchain plus `jq` (already required by the verifier). |
 | `proof-matrix` | Records an operator-local aggregate representative corpus proof. The phase requires every supported ecosystem to be covered or explicitly classified, requires Terraform/IaC, image/SBOM, and deployment evidence-family coverage, requires zero retrying/failed/dead-letter readback, captured CPU/memory, reachable pprof, captured logs, and public issue refs for nonzero mismatch classes. It rejects private repository/package/provider/path/token-looking data. | A JSON file passed with `--proof-matrix` or `ESHU_RELEASE_GATE_PROOF_MATRIX`. |
 | `runtime` | Wraps `scripts/verify_remote_e2e_runtime_state.sh`, records whether the proof is the clean-volume run or preserved-volume restart, validates aggregate clean/preserved Compose volume proof, calls the documented supply-chain endpoints with `limit=1`, captures normalized `/api/v0/index-status` queue fields, captures valid `docker stats --no-stream` CPU/memory evidence, and requires reachable pprof. Any endpoint readback error, unsafe finite-completion readback, missing verifier script, verifier non-zero exit, missing or invalid Docker CPU/memory evidence, missing pprof URL, unreachable pprof, missing volume proof, or preserved run without a prior clean evidence file fails the phase. | A running remote Compose stack. `--runtime-run-kind clean` or `--runtime-run-kind preserved`, `--runtime-volume-proof`, `--api-base-url`, and `--pprof-base-url` are required. Preserved runs also require `--previous-runtime-evidence`. `--api-key` is required when the stack uses an explicit bearer token. |
-| `readback-proof` | Records operator-local aggregate API, MCP, and CLI readback proof. Raw transcripts stay outside the public repo; the gate copies only surface status/counts, truncated/unsupported/missing/ambiguous counters, and queue-zero counters. Missing API/MCP/CLI, failed checks, nonzero retry/failed/dead-letter counts, or private-looking transcript content fails the phase. | A JSON file passed with `--readback-proof` or `ESHU_RELEASE_GATE_READBACK_PROOF`. Use `scripts/e2e_readback_parity.sh` to build it from bounded local summaries. |
+| `readback-proof` | Records operator-local aggregate API, MCP, and CLI readback proof. Raw transcripts stay outside the public repo; the gate copies only surface status/counts, truncated/unsupported/missing/ambiguous counters, and queue-zero counters. Missing API/MCP/CLI, failed checks, nonzero retry/failed/dead-letter counts, or private-looking transcript content fails the phase. | A JSON file passed with `--readback-proof` or `ESHU_RELEASE_GATE_READBACK_PROOF`, built from bounded operator-local readback summaries. |
 | `k8s` | Captures public-safe pod/resource summaries, sanitized Helm values and deployed manifest, sanitized logs for Eshu pods, ServiceMonitor, NetworkPolicy, PodDisruptionBudget, schema-bootstrap Job status, `/admin/status` and `/api/v0/index-status` queue readback, and required pprof reachability. Missing logs, missing queue retry/dead-letter readback, missing CPU/memory snapshots, missing or unreachable pprof, missing Helm values or manifest, missing ServiceMonitor, NetworkPolicy, or PDB evidence, or degraded schema-bootstrap Job state are recorded as phase failures. | `--k8s-namespace`, `--api-base-url`, `--pprof-base-url`, `kubectl`, `curl`, and `helm`. |
 | `provider` | Records an operator-supplied aggregate-only parity comparison JSON. The harness rejects anything that contains package names, alert URLs, repository names, installation ids, or known token prefixes (`ghp_`, `github_pat_`, `glpat-`). | A JSON file containing `comparison_id` and a non-empty `totals` map of classification class to count. |
 
@@ -192,11 +192,10 @@ record the private URL in the Kubernetes evidence.
    or machine paths is rejected before it reaches evidence.
 8. **Run API/MCP/CLI readback proof.** Drive the API, MCP tools, and CLI from
    the same release candidate and store the raw transcript outside the public
-   repo. Use `scripts/e2e_readback_parity.sh --input <summary.json> --output
-   <readback-proof.json>` to compare API/MCP/CLI truth, readiness, count,
-   truncation, missing-evidence, unsupported, and ambiguity summaries for the
-   same bounded checks. Pass the generated public-safe aggregate summary with
-   `--readback-proof`. The gate requires API, MCP, and CLI surfaces to have
+   repo. Produce a public-safe aggregate summary JSON matching the schema below
+   (comparing API/MCP/CLI truth, readiness, count, truncation, missing-evidence,
+   unsupported, and ambiguity summaries for the same bounded checks) and pass
+   it with `--readback-proof`. The gate requires API, MCP, and CLI surfaces to have
    `status: "pass"`, `checked > 0`, `failed: 0`,
    `transcript_status: "captured"`, and zero retry/failed/dead-letter counters.
 9. **Run preserved-volume restart proof.** Stop the data-plane services
@@ -271,12 +270,9 @@ process arguments.
 
 ### Full E2E manifest input
 
-The broader E2E suite uses a shared manifest contract that can feed the remote
-Compose harness, readback parity gate, and Kubernetes gate. Validate it with:
-
-```bash
-scripts/verify_e2e_evidence_manifest.sh /secure/local/eshu/e2e-manifest.json
-```
+The broader E2E suite uses a shared public-safe manifest contract (the
+standalone manifest wrapper script was retired in `#13376`; the release gate
+validates the operator-supplied inputs directly).
 
 The manifest is not a raw transcript. It stores schema version `1`, run
 identity, clean or preserved run kind, commit, image tag candidate, backend
@@ -344,10 +340,9 @@ The preserved run proves the same backing stores survived restart without
 ### Readback proof input
 
 The `readback-proof` phase accepts a public-safe aggregate of API, MCP, and CLI
-readback. Raw transcripts must stay operator-local. Prefer generating this file
-with `scripts/e2e_readback_parity.sh`, which rejects private-looking keys or
-values, missing limits/timeouts, missing API/MCP/CLI surfaces, parity drift,
-and empty results without a readiness state.
+readback. Raw transcripts must stay operator-local. The release gate rejects
+private-looking keys or values, missing API/MCP/CLI surfaces, failed checks,
+and nonzero retry/failed/dead-letter counters.
 
 ```json
 {
@@ -464,7 +459,6 @@ rejection, and follow-up issue enforcement.
 ```bash
 scripts/test-security_intelligence_release_gate.sh
 scripts/test-security_intelligence_release_gate_proof_matrix.sh
-scripts/test-e2e-evidence-manifest.sh
 ```
 
 `scripts/test-security_intelligence_release_gate_runtime.sh` proves
