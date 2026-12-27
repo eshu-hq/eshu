@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/localgraph/exactdeadcode"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode"
 )
 
 // TestWorkspaceInterfaceDispatchSoundness proves C-P1:

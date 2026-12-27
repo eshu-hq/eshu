@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -14,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/localgraph/exactdeadcode"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode"
 )
 
 // copyDogfoodPackage copies real .go sources from srcDir into the bounded
@@ -124,11 +125,17 @@ func TestDogfoodAccuracyAuditBounded(t *testing.T) {
 	}
 	goRoot := filepath.Join(pkgDir, "..", "..", "..")
 
+	exactDeadCodeDirBytes, err := exec.Command("go", "list", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode").Output()
+	if err != nil {
+		t.Fatalf("resolve runtimecontract/exactdeadcode source dir: %v", err)
+	}
+	exactDeadCodeDir := strings.TrimSpace(string(exactDeadCodeDirBytes))
+
 	root := t.TempDir()
 	writeTestFile(t, root, "go.mod", "module example.com/dogfood\n\ngo 1.24\n")
 	filesCopied := 0
 	filesCopied += copyDogfoodPackage(t,
-		filepath.Join(pkgDir, "exactdeadcode"), filepath.Join(root, "exactdeadcode"), true)
+		exactDeadCodeDir, filepath.Join(root, "exactdeadcode"), true)
 	filesCopied += copyDogfoodPackage(t,
 		filepath.Join(goRoot, "internal", "localhooks"), filepath.Join(root, "localhooks"), true)
 	filesCopied += copyDogfoodPackage(t,

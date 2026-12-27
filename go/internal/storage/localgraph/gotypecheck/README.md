@@ -19,8 +19,8 @@ interface dispatch over a worktree on disk.
 
 Does not own SQLite persistence, schema management, or dead-code certification
 policy (those belong to `go/internal/storage/localgraph` and
-`go/internal/storage/localgraph/exactdeadcode`). Must never import its parent
-package `localgraph`.
+`github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode`). Must never import
+its parent package `localgraph`.
 
 ## Exported surface
 

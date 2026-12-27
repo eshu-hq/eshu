@@ -21,7 +21,9 @@ pure-Go SCIP exact call/reference edge ingestion (`Store.IngestSCIP` emitting
 `resolution_method = "scip"`), compiler-exact Go analysis (`Store.AnalyzeGo`
 emitting `resolution_method = "compiler_go"` and `IMPLEMENTS` edges, engine in
 the `gotypecheck` subpackage), per-scope exact dead-code certification
-(`Store.EvaluateDeadCode`, engine in the `exactdeadcode` subpackage), the
+(`Store.EvaluateDeadCode`, delegating to the shared
+`github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode` certifier inside a
+single read-only SQLite WAL transaction), the
 normalized `file_exactness`, `exactness_blockers`, and `symbol_roots` tables,
 and cross-file incremental upsert/retract logic.
 Read-only query handlers live in `eshu-mcp` (retired from core in `#13403`).
@@ -129,12 +131,16 @@ counters, and dead-code evaluation/exact/dead counters).
   ambiguous calls emit no edge. `EdgeKindImplements` (`IMPLEMENTS`) is emitted
   exclusively by `Store.AnalyzeGo`; heuristic and SCIP paths never emit
   `compiler_go` or `IMPLEMENTS`.
-- Subpackages: `gotypecheck` owns module discovery, `go/types` edge and
-  `IMPLEMENTS` extraction, combined SSA/RTA + workspace-only `go/types`
+- Subpackages & shared engines: `gotypecheck` owns module discovery, `go/types`
+  edge and `IMPLEMENTS` extraction, combined SSA/RTA + workspace-only `go/types`
   interface dispatch, AST blocker scanning, and framework/error-type root hints;
-  `exactdeadcode` owns Go root classification, two-pass
-  reachability (`live`, `test_only_consumers`, `unused`), and the single
-  fail-closed `CertifyScope` exactness predicate.
+  `github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode` owns Go root
+  classification, two-pass reachability (`live`, `test_only_consumers`,
+  `unused`), and the single fail-closed `CertifyScope` exactness predicate.
+- `Store.EvaluateDeadCode` loads all snapshot tables (`symbol_roots`,
+  `files`, `file_exactness`, `nodes`, `edges`, `exactness_blockers`, and `meta`)
+  inside a single read-only SQLite WAL transaction so concurrent indexing or
+  analysis commits cannot tear the snapshot.
 
 ## Related docs
 

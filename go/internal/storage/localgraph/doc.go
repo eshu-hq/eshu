@@ -20,9 +20,11 @@
 // go/types interface-dispatch edges with resolution_method compiler_go
 // (ResolutionCompilerGo) and concrete-to-interface EdgeKindImplements edges
 // under strict scip > compiler_go > heuristic write precedence.
-// Store.EvaluateDeadCode projects the normalized tables into the exactdeadcode
-// certifier, which promotes a scope to exact truth only when every in-scope
-// file carries fresh compiler_go/scip coverage with zero blockers. The pure
-// analysis engines live in the gotypecheck and exactdeadcode subpackages.
+// Store.EvaluateDeadCode projects the normalized tables inside a single
+// read-only SQLite WAL transaction into the shared
+// github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode certifier, which
+// promotes a scope to exact truth only when every in-scope file carries fresh
+// compiler_go/scip coverage with zero blockers. The pure Go type-checking
+// engine lives in the gotypecheck subpackage.
 // External eshu-mcp readers must tolerate schema version 2.
 package localgraph

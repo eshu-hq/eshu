@@ -13,8 +13,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode"
 	"github.com/eshu-hq/eshu/go/internal/storage/localgraph"
-	"github.com/eshu-hq/eshu/go/internal/storage/localgraph/exactdeadcode"
 )
 
 // writeDeadCodeFixtureRepo creates a minimal clean Go main module whose

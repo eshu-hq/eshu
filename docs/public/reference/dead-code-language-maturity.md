@@ -60,7 +60,7 @@ without a row are not evaluated and stay silent. This table mirrors
 | PHP | `laravel`, `slim`, `symfony`, `wordpress`, `zend_framework_1` | - |
 | Python | `fastapi`, `flask` | `aiohttp`, `django`, `drf`, `tornado` |
 
-The Go row above mirrors the hosted query package (`deadCodeModeledFrameworks`) once paired post-`v0.2.0` `eshu-collector-git` and post-`v0.7.0` `eshu-api` releases deploy. The `local_lightweight` SQLite localgraph certifier (`go/internal/storage/localgraph/exactdeadcode`) models the closed Go framework set `net_http`, `chi`, `gin`, `echo`, `fiber`, `cobra`, `controller_runtime`.
+The Go row above mirrors the hosted query package (`deadCodeModeledFrameworks`) once paired post-`v0.2.0` `eshu-collector-git` and post-`v0.7.0` `eshu-api` releases deploy. The `local_lightweight` SQLite localgraph certifier (`github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode`) models the closed Go framework set `net_http`, `chi`, `gin`, `echo`, `fiber`, `cobra`, `controller_runtime`.
 
 `chi` is modeled incidentally: chi handlers are `net/http` HandlerFuncs, so
 the `go.net_http_handler_signature` shape roots them without a chi-specific
@@ -86,7 +86,7 @@ tests. This page should stay at the maturity and exactness-boundary level.
 
 ## Local Exact Certification (`local_lightweight`)
 
-Separate from the hosted nine-condition satellite path above, the `local_lightweight` SQLite localgraph path (`localgraph.find_dead_code`, `eshu local dead-code`) independently promotes a Go scope to `exact` when the single fail-closed predicate `CertifyScope` (`go/internal/storage/localgraph/exactdeadcode/certify.go`) holds on all six clauses:
+Separate from the hosted nine-condition satellite path above, the `local_lightweight` SQLite localgraph path (`localgraph.find_dead_code`, `eshu local dead-code`) independently promotes a Go scope to `exact` when the single fail-closed predicate `CertifyScope` (`github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode`) holds on all six clauses:
 
 1. Non-empty scope (`len(F(S)) > 0`).
 2. 100% of files in scope carry fresh `compiler_go` or `scip` coverage with matching `files.content_hash`.

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/localgraph/exactdeadcode"
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode"
 )
 
 // SchemaVersion is stored in PRAGMA user_version. Any mismatch fails closed

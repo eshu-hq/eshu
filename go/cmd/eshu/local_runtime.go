@@ -20,10 +20,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/eshu-hq/eshu-sdk/runtimecontract/exactdeadcode"
 	"github.com/eshu-hq/eshu/go/internal/cli/procexec"
 	"github.com/eshu-hq/eshu/go/internal/eshulocal"
 	"github.com/eshu-hq/eshu/go/internal/storage/localgraph"
-	"github.com/eshu-hq/eshu/go/internal/storage/localgraph/exactdeadcode"
 )
 
 const (
