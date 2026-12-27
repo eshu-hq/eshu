@@ -16,7 +16,7 @@ had moved to Neo4j:
 - The chart already defaults to Neo4j (the chart's values.yaml, since moved to the eshu-deploy repository in #9461;
   `ESHU_GRAPH_BACKEND: neo4j`). `docker-compose.yaml` still defaults its
   services to `nornicdb`. The local CLI path does too: `eshu graph nornicdb`
-  installs a managed NornicDB binary (`go/internal/cli/graphinstall`), and
+  installs a managed NornicDB binary (the retired go/internal/cli/graphinstall), and
   `local_full_stack` runs on it. There is no managed Neo4j equivalent.
 - The shared QA environment cut over to Neo4j Community (2026.08.1, Cypher 25)
   on 2026-09-24/25 and runs NornicDB at zero replicas. Every read-latency fix

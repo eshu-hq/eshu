@@ -189,9 +189,9 @@ ESHU_REPLAY_TIER_LIVE=1 bash ../scripts/verify-replay-tier.sh   # TestReducerCod
 
 ### Dispatch-Ordering Refinement: A Hoisted Retract Can Run Before Its Own Dependency
 
-Probed while fixing #5680: `nornicdb.PhaseGroupExecutor`'s mixed-phase
-dispatcher (`executeGroupedChunksWithDrain`,
-`go/internal/storage/nornicdb/phase_group_executor_retract.go`) is a
+Probed while fixing #5680: the retired nornicdb.PhaseGroupExecutor mixed-phase
+dispatcher (executeGroupedChunksWithDrain, formerly
+go/internal/storage/nornicdb/phase_group_executor_retract.go) was a
 **Go-level dispatch-ordering bug**, distinct from the NornicDB query-shape
 pitfalls this page otherwise documents. Before the fix, every Drain-marked
 statement in a mixed phase (structural_edges, terraform_state) ran FIRST, as a
@@ -216,8 +216,8 @@ statements in emitted order, flushing the pending non-retract group through
 statement (Drain or not) and running that retract autocommit in its exact
 position, mirroring `executeEntityPhaseGroup`'s own flush-then-autocommit
 structure. This also means a retract is now NEVER dispatched through
-`ge.ExecuteGroup` in this path (see `phase_group_executor_retract_dispatch_test.go`'s
-`TestExecuteGroupedChunksWithDrainNeverDispatchesRetractViaExecuteGroup`),
+`ge.ExecuteGroup` in this path (historically covered by the retired phase_group_executor_retract_dispatch_test.go
+TestExecuteGroupedChunksWithDrainNeverDispatchesRetractViaExecuteGroup),
 matching this section's own "retract DELETEs run through `Execute`, never
 `ExecuteGroup`" rule defensively for mixed-phase retracts, not only for the
 dedicated per-writer `dispatchRetract` helpers this page otherwise describes.

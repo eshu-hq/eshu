@@ -234,7 +234,7 @@ whatever the exact-text pins around those lines say.
 
 The Neo4j cells stay on and blocking. The job names (`differential nornicdb vs
 neo4j`, `live-backend (nornicdb and neo4j)`) are unchanged so pinned check names
-do not move. Go unit tests of `go/internal/storage/nornicdb` and the
+do not move. The former Go unit tests of go/internal/storage/nornicdb (now retired) and the
 `race-graph-writes.yml` run are not CI legs and stay on. The Ifá determinism
 gates and scheduled proofs already run on Neo4j per #10236 (on main), so there
 was nothing to switch off here. Turning the replay
