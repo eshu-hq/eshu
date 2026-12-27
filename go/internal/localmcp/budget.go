@@ -15,6 +15,10 @@ import (
 // DefaultResponseByteBudget is the hard 64 KiB cap on serialized MCP tool results.
 const DefaultResponseByteBudget = 65536
 
+// RepoMapResponseByteBudget enforces the hard 6,000-byte cap on structured
+// get_repo_map MCP tool results (~1,500 estimated tokens at bytes/4).
+const RepoMapResponseByteBudget = 6000
+
 // ErrorCodeResponseOverBudget is returned when a non-list or single-row
 // payload exceeds the hard MCP response byte budget.
 const ErrorCodeResponseOverBudget apicontract.ErrorCode = "mcp_response_over_budget"
@@ -48,6 +52,9 @@ var primaryListKeys = []string{
 // byte length of ToolResult.
 func RenderEnvelope(toolName string, env apicontract.ResponseEnvelope, opts RenderOptions) (ToolResult, bool, int, error) {
 	opts = normalizeRenderOptions(opts)
+	if toolName == ToolGetRepoMap && opts.Shape == resultshape.Structured && opts.ByteBudget > RepoMapResponseByteBudget {
+		opts.ByteBudget = RepoMapResponseByteBudget
+	}
 
 	result, rawLen, err := buildToolResult(toolName, env, opts)
 	if err != nil {
@@ -286,7 +293,7 @@ func toJSONObject(v any) (map[string]any, error) {
 func findTrimmableSlice(dataMap map[string]any) (string, []any) {
 	for _, key := range primaryListKeys {
 		if raw, ok := dataMap[key]; ok {
-			if slice, isSlice := raw.([]any); isSlice && len(slice) > 0 {
+			if slice, isSlice := raw.([]any); isSlice && len(slice) > 1 {
 				return key, slice
 			}
 		}

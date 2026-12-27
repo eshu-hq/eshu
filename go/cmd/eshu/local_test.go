@@ -79,6 +79,14 @@ func TestLocalCommandTreeAndFlagDefaults(t *testing.T) {
 	if f := snippetCmd.Flags().Lookup("client"); f == nil || f.DefValue != "claude" {
 		t.Errorf("local hooks snippet --client flag = %v, want default claude", f)
 	}
+
+	installCmd, _, err := rootCmd.Find([]string{"local", "hooks", "install"})
+	if err != nil {
+		t.Fatalf("Find(local hooks install) error = %v", err)
+	}
+	if f := installCmd.Flags().Lookup("allow-external-hooks-dir"); f == nil || f.DefValue != "false" {
+		t.Errorf("local hooks install --allow-external-hooks-dir flag = %v, want default false", f)
+	}
 }
 
 func TestLocalHooksInstallAndSnippetEndToEnd(t *testing.T) {
@@ -104,6 +112,7 @@ func TestLocalHooksInstallAndSnippetEndToEnd(t *testing.T) {
 		_ = installCmd.Flags().Set("dry-run", "false")
 		_ = installCmd.Flags().Set("sync", "false")
 		_ = installCmd.Flags().Set("binary", "")
+		_ = installCmd.Flags().Set("allow-external-hooks-dir", "false")
 	})
 
 	if err := installCmd.Flags().Set("worktree", repo); err != nil {

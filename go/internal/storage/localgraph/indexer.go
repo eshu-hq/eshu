@@ -5,6 +5,7 @@ package localgraph
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"io/fs"
 	"os"
@@ -20,10 +21,11 @@ const (
 	defaultMaxFileBytes = int64(1 << 20) // 1 MiB
 	maxWorkersCap       = 8
 	sqlInChunkSize      = 400
-	parseBatchSize      = 500
 	resolveBatchSize    = 500
 	racyGitWindow       = 2 * time.Second
 )
+
+var parseBatchSize = 500
 
 type discoveredFile struct {
 	RelPath     string
@@ -42,7 +44,8 @@ type indexedFileStat struct {
 }
 
 // IndexWorktree performs an O(changed files) incremental (or full) index pass
-// over opts.WorktreeRoot inside a single BEGIN IMMEDIATE transaction.
+// over opts.WorktreeRoot, parsing changed files outside SQLite write
+// transactions and committing updates in short BEGIN IMMEDIATE transactions.
 func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStats, error) {
 	started := time.Now()
 	if err := ctx.Err(); err != nil {
@@ -119,7 +122,7 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 	}
 
 	isColdOrFull := opts.Full || len(existingStats) == 0
-	txRes, err := s.applyIncrementalTx(
+	txRes, err := s.applyIndexChanges(
 		ctx, id, headSHA, indexedAt, cleanTree, deleted, changed, changedModules, workers, isColdOrFull,
 	)
 	if err != nil {
@@ -332,6 +335,9 @@ func parseChangedFilesParallel(
 					return
 				}
 				f := changed[idx]
+				if hook := testBeforeParseFileHook; hook != nil {
+					hook(f.RelPath)
+				}
 				src, readErr := os.ReadFile(f.AbsPath)
 				if readErr != nil {
 					errs[idx] = fmt.Errorf("read %q: %w", f.RelPath, readErr)
@@ -393,35 +399,15 @@ func (s *Store) touchWorktreeMetadata(
 	headSHA, indexedAt string,
 	cleanTree bool,
 ) error {
-	tx, err := s.writer.BeginTx(ctx, nil)
-	if err != nil {
-		return s.wrapDBErr("begin touch worktree tx", err)
-	}
-	defer func() {
-		_ = tx.Rollback()
-	}()
-
-	if _, err := tx.ExecContext(
-		ctx,
-		`INSERT INTO worktrees(worktree_id, common_dir, worktree_root, head_sha, indexed_at)
-		 VALUES (?, ?, ?, ?, ?)
-		 ON CONFLICT(worktree_id) DO UPDATE SET
-		   common_dir = excluded.common_dir,
-		   worktree_root = excluded.worktree_root,
-		   head_sha = excluded.head_sha,
-		   indexed_at = excluded.indexed_at`,
-		id.WorktreeID, id.CommonDir, id.WorktreeRoot, headSHA, indexedAt,
-	); err != nil {
-		return s.wrapDBErr("upsert worktree metadata", err)
-	}
-	if err := upsertWorktreeCleanFlagTx(ctx, tx, id.WorktreeID, cleanTree); err != nil {
-		return s.wrapDBErr("upsert worktree clean flag", err)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return s.wrapDBErr("commit touch worktree tx", err)
-	}
-	return nil
+	return s.runWriteTxWithRetry(ctx, "touch worktree tx", func(tx *sql.Tx) error {
+		if err := upsertWorktreeRowTx(ctx, tx, id, headSHA, indexedAt); err != nil {
+			return s.wrapDBErr("upsert worktree metadata", err)
+		}
+		if err := upsertWorktreeCleanFlagTx(ctx, tx, id.WorktreeID, cleanTree); err != nil {
+			return s.wrapDBErr("upsert worktree clean flag", err)
+		}
+		return nil
+	})
 }
 
 func (s *Store) countGraphTotals(ctx context.Context, worktreeID string) (nodes int, edges int, err error) {

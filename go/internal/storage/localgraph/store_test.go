@@ -384,3 +384,74 @@ func TestCheckGitFreshnessDirtyRevertRenameAndPrunedDirs(t *testing.T) {
 		t.Fatalf("reverting previously indexed dirty edit must report stale, got %+v", rep)
 	}
 }
+
+func TestIndexWorktreeDoesNotHoldWriteLockDuringParsing(t *testing.T) {
+	ctx := context.Background()
+	repoDir := t.TempDir()
+	for _, name := range []string{"a.go", "b.go", "c.go", "d.go", "e.go"} {
+		writeTestFile(t, repoDir, name, "package demo\nfunc F_"+strings.TrimSuffix(name, ".go")+"() {}\n")
+	}
+
+	dbPath := filepath.Join(t.TempDir(), "parse-outside-tx.sqlite")
+	store, err := Open(ctx, dbPath, WithWorktreeRoot(repoDir), WithBusyTimeoutMS(50))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	// Second writer connection with a very short busy timeout. If IndexWorktree
+	// held a SQLite write lock across file reading/parsing, this BEGIN IMMEDIATE
+	// inside the parse hook would immediately fail with SQLITE_BUSY / deadlock.
+	probeDB, err := sql.Open("sqlite3", buildSQLiteDSN(dbPath, 50, false))
+	if err != nil {
+		t.Fatalf("open probe writer: %v", err)
+	}
+	t.Cleanup(func() { _ = probeDB.Close() })
+
+	var probeErr error
+	var probeRuns int
+	probeOnce := func(relPath string) {
+		if probeRuns > 0 {
+			return
+		}
+		probeRuns++
+		tx, err := probeDB.BeginTx(ctx, nil)
+		if err != nil {
+			probeErr = err
+			return
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta(key, value) VALUES ('parse_lock_probe', ?)`, relPath); err != nil {
+			_ = tx.Rollback()
+			probeErr = err
+			return
+		}
+		probeErr = tx.Commit()
+	}
+
+	origHook := testBeforeParseFileHook
+	origBatchSize := parseBatchSize
+	t.Cleanup(func() {
+		testBeforeParseFileHook = origHook
+		parseBatchSize = origBatchSize
+	})
+
+	// 1. Single-batch path (<= parseBatchSize): parsing must not hold write lock.
+	testBeforeParseFileHook = probeOnce
+	if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir, Workers: 1}); err != nil {
+		t.Fatalf("single-batch IndexWorktree: %v", err)
+	}
+	if probeRuns == 0 || probeErr != nil {
+		t.Fatalf("single-batch parse lock probe failed (runs=%d, err=%v): write lock held during parsing", probeRuns, probeErr)
+	}
+
+	// 2. Multi-batch path (> parseBatchSize): parsing each batch must not hold write lock.
+	parseBatchSize = 2
+	probeRuns = 0
+	probeErr = nil
+	if _, err := store.IndexWorktree(ctx, IndexOptions{WorktreeRoot: repoDir, Full: true, Workers: 1}); err != nil {
+		t.Fatalf("multi-batch IndexWorktree: %v", err)
+	}
+	if probeRuns == 0 || probeErr != nil {
+		t.Fatalf("multi-batch parse lock probe failed (runs=%d, err=%v): write lock held during parsing", probeRuns, probeErr)
+	}
+}

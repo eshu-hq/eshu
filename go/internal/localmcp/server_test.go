@@ -402,3 +402,57 @@ func TestServerPreservesTypedExecutorErrors(t *testing.T) {
 		t.Fatalf("error code = %v, want %s (must preserve typed executor error)", errObj["code"], apicontract.ErrorCodeOverloaded)
 	}
 }
+
+func TestServeStdioOversizedLineRecoversWithoutAborting(t *testing.T) {
+	t.Parallel()
+
+	var logBuf bytes.Buffer
+	srv := NewServer(nil, WithLogger(slog.New(slog.NewJSONHandler(&logBuf, nil))))
+
+	var in bytes.Buffer
+	// Frame 1: exceeds MaxLineBytes (4 MiB) by 2 KiB.
+	in.WriteString(`{"jsonrpc":"2.0","id":1,"method":"ping","params":{"pad":"`)
+	in.Write(bytes.Repeat([]byte("x"), MaxLineBytes+2048))
+	in.WriteString(`"}}`)
+	in.WriteByte('\n')
+
+	// Frame 2: valid ping after the oversized frame must still succeed.
+	in.Write(mustMarshalJSON(t, JSONRPCRequest{
+		JSONRPC: JSONRPCVersion,
+		ID:      json.RawMessage("2"),
+		Method:  "ping",
+	}))
+	in.WriteByte('\n')
+
+	// Frame 3: valid tools/list without trailing newline at EOF must also succeed.
+	in.Write(mustMarshalJSON(t, JSONRPCRequest{
+		JSONRPC: JSONRPCVersion,
+		ID:      json.RawMessage("3"),
+		Method:  "tools/list",
+	}))
+
+	var out bytes.Buffer
+	if err := srv.ServeStdio(context.Background(), &in, &out); err != nil {
+		t.Fatalf("ServeStdio() aborted on oversized frame: %v", err)
+	}
+
+	responses := readAllResponses(t, &out)
+	if len(responses) != 3 {
+		t.Fatalf("got %d responses, want 3 (error + ping + tools/list)", len(responses))
+	}
+	if responses[0].Error == nil || responses[0].Error.Code != ErrCodeParse {
+		t.Fatalf("frame 1 response = %+v, want JSON-RPC -32700 parse error", responses[0])
+	}
+	if string(responses[0].ID) != "null" {
+		t.Errorf("frame 1 error id = %s, want null", string(responses[0].ID))
+	}
+	if responses[1].Error != nil || string(responses[1].ID) != "2" {
+		t.Fatalf("frame 2 ping after oversized frame failed: %+v", responses[1])
+	}
+	if responses[2].Error != nil || string(responses[2].ID) != "3" {
+		t.Fatalf("frame 3 tools/list at EOF failed: %+v", responses[2])
+	}
+	if !strings.Contains(logBuf.String(), "json-rpc frame exceeds max line size") {
+		t.Errorf("expected warning in stderr log buffer, got %q", logBuf.String())
+	}
+}

@@ -18,26 +18,13 @@ type incrementalTxResult struct {
 	lexicalCount  int64
 }
 
-func (s *Store) applyIncrementalTx(
+func upsertWorktreeRowTx(
 	ctx context.Context,
+	tx *sql.Tx,
 	id WorktreeIdentity,
 	headSHA, indexedAt string,
-	cleanTree bool,
-	deletedPaths []string,
-	changed []discoveredFile,
-	changedModules []string,
-	workers int,
-	isColdOrFull bool,
-) (incrementalTxResult, error) {
-	tx, err := s.writer.BeginTx(ctx, nil)
-	if err != nil {
-		return incrementalTxResult{}, s.wrapDBErr("begin incremental index tx", err)
-	}
-	defer func() {
-		_ = tx.Rollback()
-	}()
-
-	if _, err := tx.ExecContext(
+) error {
+	_, err := tx.ExecContext(
 		ctx,
 		`INSERT INTO worktrees(worktree_id, common_dir, worktree_root, head_sha, indexed_at)
 		 VALUES (?, ?, ?, ?, ?)
@@ -47,7 +34,27 @@ func (s *Store) applyIncrementalTx(
 		   head_sha = excluded.head_sha,
 		   indexed_at = excluded.indexed_at`,
 		id.WorktreeID, id.CommonDir, id.WorktreeRoot, headSHA, indexedAt,
-	); err != nil {
+	)
+	if err != nil {
+		return fmt.Errorf("upsert worktree row: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) applyParsedSingleTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	id WorktreeIdentity,
+	headSHA, indexedAt string,
+	cleanTree bool,
+	deletedPaths []string,
+	changed []discoveredFile,
+	parsed []extractedFile,
+	changedModules []string,
+	goASTTotal, lexicalTotal int64,
+	isColdOrFull bool,
+) (incrementalTxResult, error) {
+	if err := upsertWorktreeRowTx(ctx, tx, id, headSHA, indexedAt); err != nil {
 		return incrementalTxResult{}, s.wrapDBErr("upsert worktree row", err)
 	}
 
@@ -69,6 +76,11 @@ func (s *Store) applyIncrementalTx(
 		if err := deleteFilesByPaths(ctx, tx, id.WorktreeID, removedOrChanged); err != nil {
 			return incrementalTxResult{}, s.wrapDBErr("delete stale files", err)
 		}
+		for _, f := range parsed {
+			for _, n := range f.Nodes {
+				affectedNamesSet[n.Name] = struct{}{}
+			}
+		}
 	} else {
 		affectedNamesSet = make(map[string]struct{})
 		if _, err := tx.ExecContext(ctx, `DELETE FROM files WHERE worktree_id = ?`, id.WorktreeID); err != nil {
@@ -76,14 +88,12 @@ func (s *Store) applyIncrementalTx(
 		}
 	}
 
-	goASTTotal, lexicalTotal, err := streamParseAndInsertFiles(
-		ctx, tx, id.WorktreeID, indexedAt, changed, workers, affectedNamesSet, !isColdOrFull,
-	)
-	if err != nil {
-		return incrementalTxResult{}, s.wrapDBErr("stream parse and insert files", err)
+	if err := insertParsedFilesTx(ctx, tx, id.WorktreeID, indexedAt, parsed); err != nil {
+		return incrementalTxResult{}, s.wrapDBErr("insert parsed files", err)
 	}
 
 	var affectedCallers []string
+	var err error
 	if isColdOrFull {
 		affectedCallers = changedPaths
 	} else {
@@ -114,29 +124,22 @@ func (s *Store) applyIncrementalTx(
 	if err := upsertWorktreeCleanFlagTx(ctx, tx, id.WorktreeID, cleanTree); err != nil {
 		return incrementalTxResult{}, s.wrapDBErr("upsert worktree clean flag", err)
 	}
-
-	if err := tx.Commit(); err != nil {
-		return incrementalTxResult{}, s.wrapDBErr("commit incremental index tx", err)
-	}
 	return res, nil
 }
 
-func streamParseAndInsertFiles(
+func insertParsedFilesTx(
 	ctx context.Context,
 	tx *sql.Tx,
 	worktreeID, indexedAt string,
-	changed []discoveredFile,
-	workers int,
-	affectedNamesSet map[string]struct{},
-	trackNames bool,
-) (goASTTotal, lexicalTotal int64, err error) {
-	if len(changed) == 0 {
-		return 0, 0, nil
+	parsed []extractedFile,
+) error {
+	if len(parsed) == 0 {
+		return nil
 	}
 
 	fileStmt, nodeStmt, refStmt, err := prepareInsertStmts(ctx, tx)
 	if err != nil {
-		return 0, 0, err
+		return err
 	}
 	defer func() {
 		_ = refStmt.Close()
@@ -144,26 +147,12 @@ func streamParseAndInsertFiles(
 		_ = fileStmt.Close()
 	}()
 
-	for start := 0; start < len(changed); start += parseBatchSize {
-		end := min(len(changed), start+parseBatchSize)
-		parsed, goCnt, lexCnt, parseErr := parseChangedFilesParallel(ctx, changed[start:end], workers)
-		if parseErr != nil {
-			return 0, 0, parseErr
-		}
-		goASTTotal += goCnt
-		lexicalTotal += lexCnt
-		for _, f := range parsed {
-			if trackNames {
-				for _, n := range f.Nodes {
-					affectedNamesSet[n.Name] = struct{}{}
-				}
-			}
-			if insErr := insertOneParsedFile(ctx, fileStmt, nodeStmt, refStmt, worktreeID, indexedAt, f); insErr != nil {
-				return 0, 0, insErr
-			}
+	for _, f := range parsed {
+		if insErr := insertOneParsedFile(ctx, fileStmt, nodeStmt, refStmt, worktreeID, indexedAt, f); insErr != nil {
+			return insErr
 		}
 	}
-	return goASTTotal, lexicalTotal, nil
+	return nil
 }
 
 func prepareInsertStmts(ctx context.Context, tx *sql.Tx) (fileStmt, nodeStmt, refStmt *sql.Stmt, err error) {

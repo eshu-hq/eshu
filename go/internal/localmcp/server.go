@@ -147,31 +147,56 @@ func (s *Server) MetricsSnapshot() MetricsSnapshot {
 
 // ServeStdio reads newline-delimited JSON-RPC 2.0 requests from in and writes
 // JSON-RPC 2.0 responses exclusively to out until EOF or context cancellation.
+// Frames exceeding MaxLineBytes are drained safely, answered with a JSON-RPC
+// -32700 Parse error, and do not terminate the session.
 func (s *Server) ServeStdio(ctx context.Context, in io.Reader, out io.Writer) error {
-	scanner := bufio.NewScanner(in)
-	scanner.Buffer(make([]byte, 64*1024), MaxLineBytes)
+	reader := bufio.NewReaderSize(in, 64*1024)
 
-	for scanner.Scan() {
+	for {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("serve stdio canceled: %w", err)
 		}
-		line := bytes.TrimSpace(scanner.Bytes())
-		if len(line) == 0 {
+
+		rawLine, tooLong, eof, err := readBoundedLine(reader, MaxLineBytes)
+		if err != nil {
+			return fmt.Errorf("read stdio json-rpc stream: %w", err)
+		}
+
+		if tooLong {
+			s.logger.WarnContext(ctx, "json-rpc frame exceeds max line size",
+				slog.Int("max_line_bytes", MaxLineBytes),
+			)
+			resp := JSONRPCResponse{
+				JSONRPC: JSONRPCVersion,
+				ID:      json.RawMessage("null"),
+				Error: &JSONRPCError{
+					Code:    ErrCodeParse,
+					Message: fmt.Sprintf("JSON-RPC request line exceeds maximum size of %d bytes", MaxLineBytes),
+				},
+			}
+			if err := writeJSONRPCLine(out, resp); err != nil {
+				return fmt.Errorf("write json-rpc response: %w", err)
+			}
+			if eof {
+				return nil
+			}
 			continue
 		}
 
-		resp, shouldReply := s.handleLine(ctx, line)
-		if !shouldReply {
-			continue
+		line := bytes.TrimSpace(rawLine)
+		if len(line) > 0 {
+			resp, shouldReply := s.handleLine(ctx, line)
+			if shouldReply {
+				if err := writeJSONRPCLine(out, resp); err != nil {
+					return fmt.Errorf("write json-rpc response: %w", err)
+				}
+			}
 		}
-		if err := writeJSONRPCLine(out, resp); err != nil {
-			return fmt.Errorf("write json-rpc response: %w", err)
+
+		if eof {
+			return nil
 		}
 	}
-	if err := scanner.Err(); err != nil {
-		return fmt.Errorf("read stdio json-rpc stream: %w", err)
-	}
-	return nil
 }
 
 func (s *Server) handleLine(ctx context.Context, line []byte) (JSONRPCResponse, bool) {

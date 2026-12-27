@@ -86,6 +86,7 @@ hook automation for single-machine and coding-agent workflows.
 	hooksInstallCmd.Flags().Bool("dry-run", false, "Report planned hook changes without modifying files")
 	hooksInstallCmd.Flags().Bool("sync", false, "Run hook indexing synchronously instead of in the background")
 	hooksInstallCmd.Flags().String("binary", "", "Explicit eshu binary path written into hook blocks")
+	hooksInstallCmd.Flags().Bool("allow-external-hooks-dir", false, "Allow modifying git hooks when core.hooksPath resolves outside the repository git common directory")
 	hooksCmd.AddCommand(hooksInstallCmd)
 
 	hooksSnippetCmd := &cobra.Command{
@@ -199,16 +200,22 @@ func execLocalHooksInstall(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	allowExternal, err := cmd.Flags().GetBool("allow-external-hooks-dir")
+	if err != nil {
+		return err
+	}
 
+	hookOpts := localmcp.HookOptions{
+		DryRun:                dryRun,
+		Sync:                  syncMode,
+		Binary:                binary,
+		AllowExternalHooksDir: allowExternal,
+	}
 	var result localmcp.HookInstallResult
 	if uninstall {
-		result, err = localmcp.UninstallHooks(worktree, dryRun)
+		result, err = localmcp.UninstallHooksWithOptions(worktree, hookOpts)
 	} else {
-		result, err = localmcp.InstallHooks(worktree, localmcp.HookOptions{
-			DryRun: dryRun,
-			Sync:   syncMode,
-			Binary: binary,
-		})
+		result, err = localmcp.InstallHooks(worktree, hookOpts)
 	}
 	if err != nil {
 		return err

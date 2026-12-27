@@ -41,11 +41,17 @@ const (
 
 var managedGitHooks = []string{"post-commit", "post-checkout"}
 
-// HookOptions configures git hook installation.
+// ErrExternalHooksDir is returned when the resolved git hooks directory (for
+// example via core.hooksPath or a symlink) escapes the repository's git common
+// directory and HookOptions.AllowExternalHooksDir is false.
+var ErrExternalHooksDir = errors.New("git hooks directory escapes repository git common directory")
+
+// HookOptions configures git hook installation and uninstallation.
 type HookOptions struct {
-	DryRun bool
-	Sync   bool
-	Binary string
+	DryRun                bool
+	Sync                  bool
+	Binary                string
+	AllowExternalHooksDir bool
 }
 
 // HookFileResult reports the outcome for a single git hook file.
@@ -98,7 +104,9 @@ func ResolveGitHooksDir(worktreeRoot string) (string, error) {
 
 // InstallHooks installs idempotent fenced post-commit and post-checkout hook
 // blocks into the resolved git hooks directory for worktreeRoot while
-// preserving any pre-existing user hook content.
+// preserving any pre-existing user hook content. By default it refuses hooks
+// directories that resolve outside the repository's git common directory
+// (e.g. via core.hooksPath or symlinks) unless opts.AllowExternalHooksDir is true.
 func InstallHooks(worktreeRoot string, opts HookOptions) (HookInstallResult, error) {
 	root, err := normalizeWorktreeRoot(worktreeRoot)
 	if err != nil {
@@ -106,6 +114,9 @@ func InstallHooks(worktreeRoot string, opts HookOptions) (HookInstallResult, err
 	}
 	hooksDir, err := ResolveGitHooksDir(root)
 	if err != nil {
+		return HookInstallResult{}, err
+	}
+	if err := validateHooksDirContainment(root, hooksDir, opts.AllowExternalHooksDir); err != nil {
 		return HookInstallResult{}, err
 	}
 
@@ -145,6 +156,13 @@ func InstallHooks(worktreeRoot string, opts HookOptions) (HookInstallResult, err
 // UninstallHooks removes Eshu's fenced block from post-commit and
 // post-checkout hooks while preserving any user-authored hook content.
 func UninstallHooks(worktreeRoot string, dryRun bool) (HookInstallResult, error) {
+	return UninstallHooksWithOptions(worktreeRoot, HookOptions{DryRun: dryRun})
+}
+
+// UninstallHooksWithOptions removes Eshu's fenced block from post-commit and
+// post-checkout hooks using the provided HookOptions (including external
+// hooks-directory containment policy).
+func UninstallHooksWithOptions(worktreeRoot string, opts HookOptions) (HookInstallResult, error) {
 	root, err := normalizeWorktreeRoot(worktreeRoot)
 	if err != nil {
 		return HookInstallResult{}, err
@@ -153,17 +171,20 @@ func UninstallHooks(worktreeRoot string, dryRun bool) (HookInstallResult, error)
 	if err != nil {
 		return HookInstallResult{}, err
 	}
+	if err := validateHooksDirContainment(root, hooksDir, opts.AllowExternalHooksDir); err != nil {
+		return HookInstallResult{}, err
+	}
 
 	result := HookInstallResult{
 		WorktreeRoot: root,
 		HooksDir:     hooksDir,
-		DryRun:       dryRun,
+		DryRun:       opts.DryRun,
 		Hooks:        make([]HookFileResult, 0, len(managedGitHooks)),
 	}
 
 	for _, name := range managedGitHooks {
 		hookPath := filepath.Join(hooksDir, name)
-		action, err := uninstallSingleHook(hookPath, dryRun)
+		action, err := uninstallSingleHook(hookPath, opts.DryRun)
 		if err != nil {
 			return HookInstallResult{}, err
 		}
@@ -174,6 +195,92 @@ func UninstallHooks(worktreeRoot string, dryRun bool) (HookInstallResult, error)
 		})
 	}
 	return result, nil
+}
+
+func resolveGitCommonDir(worktreeRoot string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), gitHooksCmdTimeout)
+	defer cancel()
+
+	// #nosec G204 -- invokes fixed git binary with -C root and literal rev-parse arguments.
+	cmd := exec.CommandContext(ctx, "git", "-C", worktreeRoot, "rev-parse", "--git-common-dir")
+	cmd.Env = stripHookGitEnv(os.Environ())
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		detail := strings.TrimSpace(stderr.String())
+		if detail != "" {
+			return "", fmt.Errorf("resolve git common dir for %s (%s): %w", worktreeRoot, detail, err)
+		}
+		return "", fmt.Errorf("resolve git common dir for %s: %w", worktreeRoot, err)
+	}
+	commonDir := strings.TrimSpace(stdout.String())
+	if commonDir == "" {
+		return "", fmt.Errorf("git rev-parse --git-common-dir returned empty path for %s", worktreeRoot)
+	}
+	if !filepath.IsAbs(commonDir) {
+		commonDir = filepath.Join(worktreeRoot, commonDir)
+	}
+	return filepath.Clean(commonDir), nil
+}
+
+func validateHooksDirContainment(worktreeRoot, hooksDir string, allowExternal bool) error {
+	if allowExternal {
+		return nil
+	}
+	commonDir, err := resolveGitCommonDir(worktreeRoot)
+	if err != nil {
+		return err
+	}
+	canonCommon, err := canonicalizePathForContainment(commonDir)
+	if err != nil {
+		return err
+	}
+	canonHooks, err := canonicalizePathForContainment(hooksDir)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(canonCommon, canonHooks)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return fmt.Errorf(
+			"%w: resolved hooks dir %q is outside git common dir %q (check core.hooksPath or pass --allow-external-hooks-dir)",
+			ErrExternalHooksDir,
+			hooksDir,
+			commonDir,
+		)
+	}
+	return nil
+}
+
+func canonicalizePathForContainment(target string) (string, error) {
+	abs, err := filepath.Abs(target)
+	if err != nil {
+		return "", fmt.Errorf("resolve absolute path %s: %w", target, err)
+	}
+	cur := filepath.Clean(abs)
+	var tail []string
+	for {
+		resolved, err := filepath.EvalSymlinks(cur)
+		if err == nil {
+			for i := len(tail) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, tail[i])
+			}
+			return filepath.Clean(resolved), nil
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			if info, lerr := os.Lstat(cur); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+				return "", fmt.Errorf("%w: dangling symlink at %q", ErrExternalHooksDir, cur)
+			}
+			parent := filepath.Dir(cur)
+			if parent == cur {
+				return cur, nil
+			}
+			tail = append(tail, filepath.Base(cur))
+			cur = parent
+			continue
+		}
+		return "", fmt.Errorf("resolve symlinks for %s: %w", cur, err)
+	}
 }
 
 func normalizeWorktreeRoot(worktreeRoot string) (string, error) {

@@ -3,7 +3,13 @@
 
 package localmcp
 
-import "encoding/json"
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+)
 
 // JSON-RPC 2.0 protocol and standard error codes.
 const (
@@ -142,4 +148,44 @@ type ToolResult struct {
 	Content           []ContentBlock `json:"content"`
 	StructuredContent any            `json:"structuredContent,omitempty"`
 	IsError           bool           `json:"isError,omitempty"`
+}
+
+// readBoundedLine reads one newline-delimited frame from r up to maxBytes
+// payload bytes (excluding trailing CR/LF). When a line exceeds maxBytes, the
+// remainder of that line is drained through the next newline (or EOF) and
+// tooLong is returned as true so callers can emit a JSON-RPC parse error and
+// continue serving subsequent frames without aborting the stdio session.
+func readBoundedLine(r *bufio.Reader, maxBytes int) (line []byte, tooLong bool, eof bool, err error) {
+	var buf []byte
+	for {
+		frag, readErr := r.ReadSlice('\n')
+		if !tooLong {
+			chunk := frag
+			if readErr == nil {
+				if len(chunk) > 0 && chunk[len(chunk)-1] == '\n' {
+					chunk = chunk[:len(chunk)-1]
+				}
+				if len(chunk) > 0 && chunk[len(chunk)-1] == '\r' {
+					chunk = chunk[:len(chunk)-1]
+				}
+			}
+			if len(buf)+len(chunk) > maxBytes {
+				tooLong = true
+				buf = nil
+			} else if len(chunk) > 0 {
+				buf = append(buf, chunk...)
+			}
+		}
+
+		if readErr == nil {
+			return buf, tooLong, false, nil
+		}
+		if errors.Is(readErr, bufio.ErrBufferFull) {
+			continue
+		}
+		if errors.Is(readErr, io.EOF) {
+			return buf, tooLong, true, nil
+		}
+		return nil, false, false, fmt.Errorf("read stdio line: %w", readErr)
+	}
 }

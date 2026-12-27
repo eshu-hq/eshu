@@ -5,6 +5,7 @@ package localmcp
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -208,5 +209,67 @@ func TestInstallHooksRejectsControlCharactersInBinary(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("InstallHooks() accepted newline in --binary, want error")
+	}
+}
+
+func TestInstallAndUninstallHooksRejectExternalCoreHooksPathByDefault(t *testing.T) {
+	t.Parallel()
+
+	repo := initTempGitRepo(t)
+	externalDir := filepath.Join(t.TempDir(), "external-hooks")
+
+	cfgCmd := exec.Command("git", "-C", repo, "config", "core.hooksPath", externalDir)
+	if out, err := cfgCmd.CombinedOutput(); err != nil {
+		t.Fatalf("git config core.hooksPath failed: %v (%s)", err, string(out))
+	}
+
+	// Default install must fail closed and must not create externalDir.
+	if _, err := InstallHooks(repo, HookOptions{}); !errors.Is(err, ErrExternalHooksDir) {
+		t.Fatalf("InstallHooks() with external core.hooksPath = %v, want ErrExternalHooksDir", err)
+	}
+	if _, err := os.Stat(externalDir); !os.IsNotExist(err) {
+		t.Fatalf("refused InstallHooks() created external dir %s unexpectedly", externalDir)
+	}
+
+	// Default uninstall must also fail closed.
+	if _, err := UninstallHooks(repo, false); !errors.Is(err, ErrExternalHooksDir) {
+		t.Fatalf("UninstallHooks() with external core.hooksPath = %v, want ErrExternalHooksDir", err)
+	}
+
+	// Explicit opt-in succeeds for both install and uninstall.
+	res, err := InstallHooks(repo, HookOptions{AllowExternalHooksDir: true})
+	if err != nil {
+		t.Fatalf("InstallHooks(AllowExternalHooksDir=true) error = %v", err)
+	}
+	if len(res.Hooks) != 2 || res.Hooks[0].Action != "installed" {
+		t.Fatalf("unexpected external install result: %+v", res)
+	}
+	unRes, err := UninstallHooksWithOptions(repo, HookOptions{AllowExternalHooksDir: true})
+	if err != nil {
+		t.Fatalf("UninstallHooksWithOptions(AllowExternalHooksDir=true) error = %v", err)
+	}
+	if len(unRes.Hooks) != 2 || unRes.Hooks[0].Action != "removed" {
+		t.Fatalf("unexpected external uninstall result: %+v", unRes)
+	}
+}
+
+func TestInstallHooksRejectsSymlinkEscapeInGitHooksDir(t *testing.T) {
+	t.Parallel()
+
+	repo := initTempGitRepo(t)
+	outsideDir := t.TempDir()
+	defaultHooks := filepath.Join(repo, ".git", "hooks")
+	if err := os.RemoveAll(defaultHooks); err != nil {
+		t.Fatalf("RemoveAll(.git/hooks): %v", err)
+	}
+	if err := os.Symlink(outsideDir, defaultHooks); err != nil {
+		t.Fatalf("Symlink(.git/hooks -> outside): %v", err)
+	}
+
+	if _, err := InstallHooks(repo, HookOptions{}); !errors.Is(err, ErrExternalHooksDir) {
+		t.Fatalf("InstallHooks() with symlinked .git/hooks = %v, want ErrExternalHooksDir", err)
+	}
+	if _, err := os.Stat(filepath.Join(outsideDir, "post-commit")); !os.IsNotExist(err) {
+		t.Fatalf("refused InstallHooks() wrote into symlink target %s", outsideDir)
 	}
 }
