@@ -64,6 +64,14 @@ type Config struct {
 	// than reuse a snapshot taken under another host. The builder always
 	// passes the effective host, never the unresolved empty value.
 	GitlabHost string
+	// SCIPArtifactPaths are explicit prebuilt .scip artifact intake paths.
+	SCIPArtifactPaths []string
+	// SCIPArtifactDigests holds deterministic path|digest|missing entries for
+	// configured prebuilt .scip artifacts so in-place artifact updates
+	// invalidate pre-parse skips even when repo HEAD is unchanged.
+	SCIPArtifactDigests []string
+	// GoTypesDisabled records explicit opt-out of the pure-Go go/types pass.
+	GoTypesDisabled bool
 }
 
 // ConfigDigest returns a stable digest of the configuration alone, so a log
@@ -116,6 +124,15 @@ func writeConfig(h hash.Hash, c Config) {
 	write(h, "dependency_name", strings.TrimSpace(c.DependencyName))
 	write(h, "dependency_language", strings.TrimSpace(c.DependencyLanguage))
 	write(h, "gitlab_host", strings.ToLower(strings.TrimSpace(c.GitlabHost)))
+	for _, artifactPath := range sortedTrimmed(c.SCIPArtifactPaths) {
+		write(h, "scip_artifact_path", artifactPath)
+	}
+	for _, artifactDigest := range sortedTrimmed(c.SCIPArtifactDigests) {
+		write(h, "scip_artifact_digest", artifactDigest)
+	}
+	if c.GoTypesDisabled {
+		write(h, "go_types_disabled", "true")
+	}
 }
 
 func write(h hash.Hash, key, value string) {

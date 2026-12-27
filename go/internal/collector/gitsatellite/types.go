@@ -120,6 +120,8 @@ type CollectRequest struct {
 	ParseWorkers            int
 	SCIPEnabled             bool
 	SCIPLanguages           []string
+	SCIPArtifactPaths       []string
+	GoTypesEnabled          *bool
 	IgnoredPathGlobs        []string
 	PreservedPathGlobs      []string
 	Credentials             Credentials

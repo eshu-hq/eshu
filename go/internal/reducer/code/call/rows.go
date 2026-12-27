@@ -4,7 +4,7 @@
 package call
 
 import (
-	"fmt"
+	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/java"
 	"github.com/eshu-hq/eshu/go/internal/reducer/code/call/javascript"
@@ -26,15 +26,30 @@ func extractSCIPCodeCallRows(
 		callerID := shared.ResolveEntityID(entityIndex, repositoryID, edge["caller_file"], edge["caller_line"])
 		calleeID := shared.ResolveEntityID(entityIndex, repositoryID, edge["callee_file"], edge["callee_line"])
 		calleeFile := payloadcore.AnyToString(edge["callee_file"])
+
+		explicitMethod := strings.TrimSpace(payloadcore.AnyToString(edge["resolution_method"]))
+		hasExplicitMethod := explicitMethod != "" && codeprovenance.Classified(explicitMethod)
 		resolutionMethod := codeprovenance.MethodSCIP
+		if hasExplicitMethod {
+			resolutionMethod = explicitMethod
+		}
 		if calleeID == "" {
-			calleeID, calleeFile, resolutionMethod = shared.ResolveSymbolCallee(entityIndex, edge)
+			var fallbackMethod string
+			calleeID, calleeFile, fallbackMethod = shared.ResolveSymbolCallee(entityIndex, edge)
+			if !hasExplicitMethod && codeprovenance.Classified(fallbackMethod) {
+				resolutionMethod = fallbackMethod
+			}
 		}
 		if callerID == "" || calleeID == "" {
 			continue
 		}
 
-		key := repositoryID + "|" + callerID + "|" + calleeID + "|" + fmt.Sprintf("%d", shared.PayloadInt(edge["ref_line"]))
+		relationshipType := ""
+		if strings.EqualFold(strings.TrimSpace(payloadcore.AnyToString(edge["relationship_type"])), "REFERENCES") {
+			relationshipType = "REFERENCES"
+		}
+
+		key := codeCallRowKey(repositoryID, callerID, calleeID, relationshipType, shared.PayloadInt(edge["ref_line"]))
 		if _, exists := seenRows[key]; exists {
 			continue
 		}
@@ -56,6 +71,9 @@ func extractSCIPCodeCallRows(
 			),
 			"resolution_method": resolutionMethod,
 			"action":            reducercontract.IntentActionUpsert,
+		}
+		if relationshipType != "" {
+			row["relationship_type"] = relationshipType
 		}
 		shared.CopyOptionalField(row, edge, "caller_symbol")
 		shared.CopyOptionalField(row, edge, "callee_symbol")

@@ -21,6 +21,8 @@ import (
 const (
 	discoveryIgnoredPathGlobsEnv   = "ESHU_DISCOVERY_IGNORED_PATH_GLOBS"
 	discoveryPreservedPathGlobsEnv = "ESHU_DISCOVERY_PRESERVED_PATH_GLOBS"
+	scipArtifactPathsEnv           = "ESHU_SCIP_ARTIFACT_PATHS"
+	goTypesEnabledEnv              = "ESHU_GO_TYPES_ENABLED"
 	defaultSnapshotSCIPWorkers     = 4
 	hostContentVersionPrefix       = "git-satellite-host."
 )
@@ -126,14 +128,35 @@ func LoadSnapshotSCIPConfig(getenv func(string) string) SnapshotSCIPConfig {
 			}
 		}
 		return SnapshotSCIPConfig{
-			Enabled:   scipEnabledFromEnv(getenv("SCIP_INDEXER")),
-			Languages: languages,
-			Workers:   scipWorkersFromEnv(getenv("SCIP_WORKERS")),
+			Enabled:       scipEnabledFromEnv(getenv("SCIP_INDEXER")),
+			Languages:     languages,
+			Workers:       scipWorkersFromEnv(getenv("SCIP_WORKERS")),
+			ArtifactPaths: parseDiscoveryPathGlobList(getenv(scipArtifactPathsEnv)),
 		}
 	}
 	return SnapshotSCIPConfig{
 		Languages: languages,
 		Workers:   defaultSnapshotSCIPWorkers,
+	}
+}
+
+// LoadGoTypesEnabledFromEnv parses the tri-state ESHU_GO_TYPES_ENABLED env var.
+// Absent or blank returns nil so the satellite default (enabled) applies;
+// explicit false disables the pure-Go go/types pass.
+func LoadGoTypesEnabledFromEnv(getenv func(string) string) *bool {
+	if getenv == nil {
+		return nil
+	}
+	raw := strings.ToLower(strings.TrimSpace(getenv(goTypesEnabledEnv)))
+	switch raw {
+	case "1", "true", "yes", "on":
+		v := true
+		return &v
+	case "0", "false", "no", "off":
+		v := false
+		return &v
+	default:
+		return nil
 	}
 }
 
@@ -193,10 +216,23 @@ func PreparseConfigFor(
 	config := preparse.Config{
 		EmitDataflow:       opts.EmitDataflow,
 		SCIPEnabled:        opts.SCIP.Enabled,
+		SCIPArtifactPaths:  append([]string(nil), opts.SCIP.ArtifactPaths...),
+		GoTypesDisabled:    opts.GoTypesEnabled != nil && !*opts.GoTypesEnabled,
 		DependencyMode:     sync.DependencyMode,
 		DependencyName:     sync.DependencyName,
 		DependencyLanguage: sync.DependencyLanguage,
 		GitlabHost:         effectiveGitlabHost(sync),
+	}
+	for _, artifactPath := range opts.SCIP.ArtifactPaths {
+		trimmed := strings.TrimSpace(artifactPath)
+		if trimmed == "" {
+			continue
+		}
+		if content, err := readFile(trimmed); err == nil {
+			config.SCIPArtifactDigests = append(config.SCIPArtifactDigests, fmt.Sprintf("%s|%x|false", trimmed, sha256.Sum256(content)))
+		} else {
+			config.SCIPArtifactDigests = append(config.SCIPArtifactDigests, fmt.Sprintf("%s||true", trimmed))
+		}
 	}
 	for _, rule := range opts.DiscoveryOptions.IgnoredPathGlobs {
 		config.IgnoredPathGlobs = append(config.IgnoredPathGlobs, rule.Pattern+"="+rule.Reason)

@@ -3302,14 +3302,14 @@
       "profiles": {
         "local_authoritative": {
           "status": "supported",
-          "max_truth_level": "derived",
+          "max_truth_level": "exact",
           "required_runtime": "local_host_plus_graph",
           "p95_latency_ms": 10000,
           "max_scope_size": "indexed_workspace"
         },
         "local_full_stack": {
           "status": "supported",
-          "max_truth_level": "derived",
+          "max_truth_level": "exact",
           "required_runtime": "full_stack",
           "p95_latency_ms": 5000,
           "max_scope_size": "indexed_workspace"
@@ -3322,7 +3322,7 @@
         },
         "production": {
           "status": "supported",
-          "max_truth_level": "derived",
+          "max_truth_level": "exact",
           "required_runtime": "deployed_services",
           "p95_latency_ms": 7000,
           "max_scope_size": "multi_repo_platform"

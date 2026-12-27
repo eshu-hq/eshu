@@ -11,23 +11,11 @@ are modeled for the queried scope.
 
 ## Current Status
 
-`code_quality.dead_code` is supported in graph-backed profiles and currently
-returns `derived` truth.
+`code_quality.dead_code` is supported in graph-backed profiles and returns `derived` truth unless all nine exactness-certification conditions pass for the queried scope (promoting `truth.level` to `exact` within the indexed corpus once paired post-`v0.2.0` `eshu-collector-git` and post-`v0.7.0` `eshu-api` releases deploy).
 
-The capability is exposed through:
+The capability is exposed through `POST /api/v0/code/dead-code`, `/investigate`, and `/cross-repo`, MCP tools `find_dead_code`, `investigate_dead_code`, and `find_cross_repo_dead_code`, and CLI `eshu analyze dead-code`.
 
-- `POST /api/v0/code/dead-code`
-- `POST /api/v0/code/dead-code/investigate`
-- `POST /api/v0/code/dead-code/cross-repo`
-- MCP tools `find_dead_code`, `investigate_dead_code`, and
-  `find_cross_repo_dead_code`
-- CLI command `eshu analyze dead-code`
-
-The capability matrix marks `local_authoritative`, `local_full_stack`, and
-`production` as supported with `max_truth_level: derived`. Those hosted core
-profiles stay `derived` for dead code. `local_lightweight` serves dead code
-through a separate SQLite localgraph path (below) that can certify a Go scope
-as `exact` when its per-scope predicate holds.
+The capability matrix marks `local_authoritative`, `local_full_stack`, and `production` as supported with `max_truth_level: exact` (failing closed to `derived` per scope whenever any exactness condition is unmet). `local_lightweight` serves dead code through a separate SQLite localgraph path (below) that certifies a Go scope as `exact` when its six-clause predicate holds.
 
 The implementation scans graph or content-backed entity candidates, removes
 symbols with incoming `CALLS`, `IMPORTS`, `REFERENCES`, `INHERITS`, or
@@ -182,20 +170,21 @@ In `local_lightweight`, SQLite localgraph (`localgraph.find_dead_code`, `eshu lo
 
 ## Exactness Rule
 
-Dead-code truth is `exact` only when all of these are true for the queried
-scope:
+Dead-code truth promotes from `derived` to `exact` (`scope_claim: "exact_within_indexed_corpus"`)
+for one repository only when all nine fail-closed conditions pass across the full unpaginated candidate set:
 
-1. The language and framework root model is implemented.
-2. The authoritative call and reference graph is present.
-3. Generated code and test-code policy is known.
-4. Dynamic behavior that can affect reachability is modeled or scoped out.
-5. The response can explain the root categories, modeled roots, maturity, and
-   exactness blockers that were applied.
+1. Explicit single `repo_id` scope (`unscoped_query`).
+2. `candidate_scan_truncated == false` and zero `RootsSkippedMissingSource`.
+3. Backing-store exactness summary available with `total_files > 0`.
+4. Every in-scope code file has `language == "go"` (NULL/mixed fails closed).
+5. `covered_files == total_files` over all in-scope `.go` files including tests and generated files (zero-entity `.go` files count uncovered).
+6. Zero scope-wide blockers (`exactness_blockers`, `scope_exactness_blockers`) and zero `frameworks_without_root_model`.
+7. Zero weak/hidden incoming edges on the full unpaginated candidate set and caller grant covers all consumer repos.
+8. Complete `consumer_coverage` with zero gaps, zero pending reducer work beside good watermarks, zero truncated/boundary-only consumers, and no `consumer_repo_ids` filter.
+9. Non-delta active producer generation with both reducer work items succeeded and zero pending `shared_projection_intents`.
 
-If those conditions are not met, Eshu must return `derived`,
-`derived_candidate_only`, `non_code_iac_evidence`, `unsupported_language`, or an
-explicit unsupported-capability error. It must not silently promote a partial
-root model to exact cleanup-safe truth.
+Any violation fails closed to `derived` with named codes in `analysis.dead_code_exactness_certification.blockers`.
+For CI `.scip` upload paths, pure-Go `go/types`, and telemetry, see [Supplying Prebuilt CI `.scip` Artifacts and Pure-Go `go/types`](../guides/scip-ci-upload.md).
 
 ## Root Categories
 
@@ -224,7 +213,7 @@ Important response fields:
 
 | Field | Meaning |
 | --- | --- |
-| `truth.level` | Current truth level. Dead-code is `derived` unless a future scope is proven exact. |
+| `truth.level` | `derived` by default; promotes to `exact` (`exact_within_indexed_corpus`) only when all nine conditions in `analysis.dead_code_exactness_certification` pass for the queried scope. |
 | `results[].classification` | One of `unused`, `ambiguous`, `derived_candidate_only`, or `unsupported_language` for returned candidates. |
 | `truncated` | True when either displayed results or the candidate scan window was truncated. |
 | `candidate_scan_truncated` | True when the shared candidate scan limit was reached before all selected labels were exhausted. |
@@ -241,7 +230,8 @@ Important response fields:
 | `analysis.dead_code_language_maturity` | Per-language maturity from the query package. |
 | `analysis.dead_code_language_exactness_blockers` | Named blockers that prevent exact cleanup-safe truth. |
 | `analysis.dead_code_observed_exactness_blockers` | Blockers observed on returned candidates. |
-| `analysis.frameworks_without_root_model` | Frameworks observed in result metadata for which dead-code has no root model, grouped by language. Producers: php tags functions where framework evidence touches them (Symfony Route attribute, WordPress hook callback, ZF1 action); go and python tag functions in single-framework route files; groovy tags Jenkins entry points. Modeled sets: php {laravel, slim, symfony, wordpress, zend_framework_1}, go {net_http, chi}, groovy {jenkins}, python {fastapi, flask}. Ambiguous observations stay untagged and silent. |
+| `analysis.dead_code_exactness_certification` | Per-scope fail-closed certification record (`certified`, `scope_claim`, `scope_repo_id`, `exact_sources`, `covered_files`, `total_files`, `consumer_coverage_complete`, `producer_generation_complete`, `blockers`). |
+| `analysis.frameworks_without_root_model` | Frameworks observed in result metadata for which dead-code has no root model, grouped by language. Producers: php tags functions where framework evidence touches them (Symfony Route attribute, WordPress hook callback, ZF1 action); go and python tag functions in single-framework route files; groovy tags Jenkins entry points. Modeled sets: php {laravel, slim, symfony, wordpress, zend_framework_1}, go {net_http, chi, gin, echo, fiber}, groovy {jenkins}, python {fastapi, flask}. Ambiguous observations stay untagged and silent. |
 | `analysis.tests_excluded` | Whether test-owned code is excluded by default. |
 | `analysis.generated_code_excluded` | Whether generated code is excluded by default. |
 | `analysis.user_overrides_applied` | Whether request-level exclusions were applied. |

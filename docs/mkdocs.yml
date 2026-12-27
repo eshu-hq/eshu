@@ -58,6 +58,7 @@ nav:
     - Collector Authoring: guides/collector-authoring.md
     - Fixture Ecosystems: guides/fixture-ecosystems.md
     - CI/CD Integration: guides/ci-cd.md
+    - CI SCIP Upload & Go Types: guides/scip-ci-upload.md
     - Report A Wrong Answer: guides/report-wrong-answer.md
   - Concepts:
     - Why Eshu: why-eshu.md

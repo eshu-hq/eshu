@@ -159,6 +159,12 @@ func buildRequestConfig(ctx context.Context, req CollectRequest) map[string]any 
 	if len(req.SCIPLanguages) > 0 {
 		cfg["scip_languages"] = append([]string(nil), req.SCIPLanguages...)
 	}
+	if len(req.SCIPArtifactPaths) > 0 {
+		cfg["scip_artifact_paths"] = append([]string(nil), req.SCIPArtifactPaths...)
+	}
+	if req.GoTypesEnabled != nil {
+		cfg["go_types_enabled"] = *req.GoTypesEnabled
+	}
 	if len(req.IgnoredPathGlobs) > 0 {
 		cfg["ignored_path_globs"] = append([]string(nil), req.IgnoredPathGlobs...)
 	}
