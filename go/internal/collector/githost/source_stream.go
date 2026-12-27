@@ -279,6 +279,15 @@ func (s *GitSource) finalizeStream(
 	close(s.stream)
 }
 
+var countRepositoryFilesFn = countRepositoryFiles
+
+func selectedRepositoryFileCount(repo SelectedRepository) int {
+	if repo.Delta {
+		return len(repo.FileTargets)
+	}
+	return countRepositoryFilesFn(repo.RepoPath)
+}
+
 func countRepositoryFiles(repoPath string) int {
 	count := 0
 	_ = filepath.WalkDir(repoPath, func(_ string, d fs.DirEntry, err error) error {

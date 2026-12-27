@@ -51,19 +51,56 @@ func TestGitHostSatelliteHelperProcess(t *testing.T) {
 		}
 	}
 	if len(args) > 0 && args[0] == "version" {
-		_ = json.NewEncoder(os.Stdout).Encode(gitsatellite.VersionInfo{
+		info := gitsatellite.VersionInfo{
 			Version:              "0.1.0",
 			ParserVersion:        "v0.1.0",
 			ProtocolVersion:      sdkcollector.ProtocolVersionV1Alpha4,
 			ContentPolicyPattern: contentpolicy.DefaultContentStorePathPattern,
 			ContentPolicyDigest:  contentpolicy.DefaultContentStorePathPatternDigest,
-		})
+		}
+		if mode == "incremental-lie" || mode == "incremental-ok" {
+			info.Capabilities = []string{gitsatellite.CapabilityIncrementalDelta}
+		}
+		_ = json.NewEncoder(os.Stdout).Encode(info)
 		os.Exit(0)
 	}
 
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	handler := func(_ context.Context, req sdkcollector.Request, emitter *stream.Emitter) (stream.Terminal, error) {
 		switch mode {
+		case "incremental-lie", "incremental-ok":
+			repoPayload := map[string]any{
+				"repo_id":               "repository:r_test",
+				"delta_generation":      true,
+				"saw_delta_incremental": req.Config["delta_incremental"],
+				"saw_repos_dir":         req.Config["repos_dir"],
+			}
+			if mode == "incremental-ok" {
+				repoPayload["delta_incremental"] = true
+			}
+			_ = emitter.EmitFact(sdkcollector.Fact{
+				Kind:             "repository",
+				SchemaVersion:    "1.0.0",
+				StableKey:        "repository:r_test",
+				SourceConfidence: sdkcollector.SourceConfidenceObserved,
+				ObservedAt:       now,
+				SourceRef: sdkcollector.SourceRef{
+					SourceSystem: req.Claim.SourceSystem,
+					ScopeID:      req.Claim.Scope.ID,
+					GenerationID: req.Claim.GenerationID,
+					FactKey:      "repository:r_test",
+					URI:          "git://repository-r_test",
+					RecordID:     "repository:r_test",
+				},
+				Payload: repoPayload,
+			})
+			_ = emitter.EmitStatus(sdkcollector.Status{Class: sdkcollector.StatusComplete, FactCount: 1})
+			return stream.Terminal{
+				ProtocolVersion: sdkcollector.ProtocolVersionV1Alpha4,
+				State:           sdkcollector.ResultComplete,
+				Claim:           req.Claim,
+				Generation:      sdkcollector.Generation{ID: req.Claim.GenerationID, ObservedAt: now},
+			}, nil
 		case "retryable":
 			_ = emitter.EmitStatus(sdkcollector.Status{
 				Class:             sdkcollector.StatusFailure,

@@ -14,13 +14,33 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
+// CapabilityIncrementalDelta advertises that the satellite honors
+// delta_incremental and stamps delta_incremental: true on delta repository
+// facts.
+const CapabilityIncrementalDelta = "incremental_delta"
+
 // VersionInfo is the JSON contract emitted by `<binary> version --json`.
 type VersionInfo struct {
-	Version              string `json:"version"`
-	ParserVersion        string `json:"parser_version"`
-	ProtocolVersion      string `json:"protocol_version"`
-	ContentPolicyPattern string `json:"content_policy_pattern"`
-	ContentPolicyDigest  string `json:"content_policy_digest"`
+	Version              string   `json:"version"`
+	ParserVersion        string   `json:"parser_version"`
+	ProtocolVersion      string   `json:"protocol_version"`
+	ContentPolicyPattern string   `json:"content_policy_pattern"`
+	ContentPolicyDigest  string   `json:"content_policy_digest"`
+	Capabilities         []string `json:"capabilities,omitempty"`
+}
+
+// HasCapability reports whether the satellite advertised cap in version --json.
+func (v VersionInfo) HasCapability(cap string) bool {
+	target := strings.TrimSpace(cap)
+	if target == "" {
+		return false
+	}
+	for _, item := range v.Capabilities {
+		if strings.TrimSpace(item) == target {
+			return true
+		}
+	}
+	return false
 }
 
 // Credentials holds optional Git credentials sent strictly via stdin

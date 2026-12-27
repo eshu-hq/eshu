@@ -6,9 +6,11 @@
 // collector-sdk/v1alpha4 NDJSON streaming wire protocol.
 //
 // Readiness verification (`Client.VerifyReadiness`) executes
-// `<binary> version --json` and fails closed unless `protocol_version` equals
+// `<binary> version --json`, fails closed unless `protocol_version` equals
 // `collector-sdk/v1alpha4` and `content_policy_digest` matches
-// `contentpolicy.DefaultContentStorePathPatternDigest` (Arbiter Fork 1.3).
+// `contentpolicy.DefaultContentStorePathPatternDigest` (Arbiter Fork 1.3), and
+// returns optional advertised `Capabilities` (such as
+// `CapabilityIncrementalDelta`).
 //
 // Collection streaming (`Client.StreamRepository`) spawns `<binary> collect`
 // with an explicit allowlisted child environment (forwarding only safe
@@ -16,9 +18,12 @@
 // graph credentials), passes the typed request and any optional credentials
 // strictly over stdin JSON (never argv, never process environment, never
 // logged), reads NDJSON frames incrementally via `collector/stream.Read` with
-// `ExpectedClaim` and `collector.NewStreamValidator`, and streams converted
-// `facts.Envelope` records directly onto `collector.CollectedGeneration`
-// without buffering the full fact stream in memory.
+// `ExpectedClaim` and `collector.NewStreamValidator`, aborts fail-closed with
+// `ErrMissingDeltaIncremental` if `req.DeltaIncremental` is true and a streamed
+// delta `repository` fact omits `delta_incremental == true`, and streams
+// converted `facts.Envelope` records directly onto
+// `collector.CollectedGeneration` without buffering the full fact stream in
+// memory.
 //
 // When invoked by `go/internal/collector/githost`, the host prepares the local
 // repository workspace first and passes `RepoPath` directly so the satellite

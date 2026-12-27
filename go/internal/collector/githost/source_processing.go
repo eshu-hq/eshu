@@ -136,12 +136,16 @@ func (s *GitSource) resolveRepositories(batch SelectionBatch) ([]SelectedReposit
 	var wg sync.WaitGroup
 	countSem := make(chan struct{}, countWorkers)
 	for i := range resolved {
+		if resolved[i].Delta {
+			pairs[i] = repoWithCount{repo: resolved[i], count: len(resolved[i].FileTargets)}
+			continue
+		}
 		wg.Add(1)
 		countSem <- struct{}{}
 		go func(idx int) {
 			defer wg.Done()
 			defer func() { <-countSem }()
-			pairs[idx] = repoWithCount{repo: resolved[idx], count: countRepositoryFiles(resolved[idx].RepoPath)}
+			pairs[idx] = repoWithCount{repo: resolved[idx], count: selectedRepositoryFileCount(resolved[idx])}
 		}(i)
 	}
 	wg.Wait()
@@ -267,7 +271,7 @@ func (s *GitSource) snapshotOneRepository(
 	}
 	generation.DefaultBranchChanged = repository.DefaultBranchChanged
 
-	fileCount := countRepositoryFiles(repoPath)
+	fileCount := selectedRepositoryFileCount(repository)
 	scopeKind := string(scopeValue.ScopeKind)
 	sizeTier := s.repoSizeTier(fileCount)
 

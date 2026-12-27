@@ -212,7 +212,7 @@ func (s WebhookTriggerRepositorySelector) SelectRepositories(ctx context.Context
 			return syncGitRepositoriesWithLogger(ctx, config, repositoryIDs, s.Logger, gitDeltaBaseline{
 				Resolver:                     s.BaselineResolver,
 				Instruments:                  s.Instruments,
-				Reconcile:                    reconcilePolicyFromConfig(config),
+				Reconcile:                    reconcilePolicy{MaxPerCycle: config.ReconcileMaxPerCycle},
 				ReindexRequestedAt:           reindexRequestedAt,
 				RepositoryReindexRequestedAt: repositoryReindexRequestedAt,
 				Now:                          s.Now,

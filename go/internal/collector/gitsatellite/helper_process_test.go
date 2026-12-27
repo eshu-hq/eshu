@@ -72,6 +72,8 @@ func runHelperVersion(mode string) {
 		ContentPolicyDigest:  contentpolicy.DefaultContentStorePathPatternDigest,
 	}
 	switch mode {
+	case "incremental-capable":
+		info.Capabilities = []string{CapabilityIncrementalDelta}
 	case "bad-protocol":
 		info.ProtocolVersion = sdkcollector.ProtocolVersionV1Alpha3
 	case "bad-digest":
@@ -269,6 +271,67 @@ func runHelperCollect(mode string, args []string) {
 					"saw_log_level": os.Getenv("ESHU_LOG_LEVEL"),
 					"saw_tz":        os.Getenv("TZ"),
 				},
+			})
+			_ = emitter.EmitStatus(sdkcollector.Status{Class: sdkcollector.StatusComplete, FactCount: 1})
+			return stream.Terminal{
+				ProtocolVersion: sdkcollector.ProtocolVersionV1Alpha4,
+				State:           sdkcollector.ResultComplete,
+				Claim:           req.Claim,
+				Generation:      sdkcollector.Generation{ID: req.Claim.GenerationID, ObservedAt: now},
+			}, nil
+		case "incremental-ok", "incremental-missing-flag", "incremental-false-flag", "incremental-missing-after-file", "incremental-full-fallback":
+			deltaIncCfg, _ := req.Config["delta_incremental"].(bool)
+			reposDirCfg, _ := req.Config["repos_dir"].(string)
+			if mode == "incremental-missing-after-file" {
+				_ = emitter.EmitFact(sdkcollector.Fact{
+					Kind:             "file",
+					SchemaVersion:    "1.0.0",
+					StableKey:        "file:r_test:early.go",
+					SourceConfidence: sdkcollector.SourceConfidenceObserved,
+					ObservedAt:       now,
+					SourceRef: sdkcollector.SourceRef{
+						SourceSystem: req.Claim.SourceSystem,
+						ScopeID:      req.Claim.Scope.ID,
+						GenerationID: req.Claim.GenerationID,
+						FactKey:      "file:r_test:early.go",
+						URI:          "git://repository-r_test/early.go",
+						RecordID:     "file:r_test:early.go",
+					},
+					Payload: map[string]any{"relative_path": "early.go"},
+				})
+			}
+			repoPayload := map[string]any{
+				"repo_id":               "repository:r_test",
+				"saw_delta_incremental": deltaIncCfg,
+				"saw_repos_dir":         reposDirCfg,
+			}
+			switch mode {
+			case "incremental-ok":
+				repoPayload["delta_generation"] = true
+				repoPayload["delta_incremental"] = true
+			case "incremental-missing-flag", "incremental-missing-after-file":
+				repoPayload["delta_generation"] = true
+			case "incremental-false-flag":
+				repoPayload["delta_generation"] = true
+				repoPayload["delta_incremental"] = false
+			case "incremental-full-fallback":
+				// Full snapshot fallback omits delta_generation.
+			}
+			_ = emitter.EmitFact(sdkcollector.Fact{
+				Kind:             "repository",
+				SchemaVersion:    "1.0.0",
+				StableKey:        "repository:r_test",
+				SourceConfidence: sdkcollector.SourceConfidenceObserved,
+				ObservedAt:       now,
+				SourceRef: sdkcollector.SourceRef{
+					SourceSystem: req.Claim.SourceSystem,
+					ScopeID:      req.Claim.Scope.ID,
+					GenerationID: req.Claim.GenerationID,
+					FactKey:      "repository:r_test",
+					URI:          "git://repository-r_test",
+					RecordID:     "repository:r_test",
+				},
+				Payload: repoPayload,
 			})
 			_ = emitter.EmitStatus(sdkcollector.Status{Class: sdkcollector.StatusComplete, FactCount: 1})
 			return stream.Terminal{

@@ -32,13 +32,16 @@ run out-of-process inside `eshu-collector-git-satellite`, invoked over
   growth valve (`delta_exceeds_base_half`), per-repo `internal/fsmanifest` +
   `githost/fscopy` incremental filesystem deltas with `OnCommitted` manifest
   persistence, `DeltaIncremental` + `ReposDir` forwarding to the satellite,
-  reconcile rotation, reindex watermarks, and host-side `githost/preparse`
+  reconcile rotation, reindex watermarks (webhook selector defers scheduled
+  24h/`graph_dirty` reconciles to `NativeRepositorySelector` while honoring
+  explicit reindex watermarks), and host-side `githost/preparse`
   skip/reproject execution.
 - **Streaming orchestration**: `GitSource` runs largest-first two-lane worker
   scheduling (`SnapshotWorkers`, `LargeRepoThreshold`,
-  `LargeRepoMaxConcurrent`, `StreamBuffer`), verifies satellite readiness once
-  per source (`VerifyReadiness`), and streams each repository through
-  `gitsatellite.Client.StreamRepository`.
+  `LargeRepoMaxConcurrent`, `StreamBuffer`) using `len(repo.FileTargets)`
+  without full-repo directory walks on delta repositories, verifies satellite
+  readiness lazily once per source (`VerifyReadiness`), and streams each
+  repository through `gitsatellite.Client.StreamRepository`.
 
 ## Telemetry
 

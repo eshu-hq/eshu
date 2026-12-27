@@ -18,16 +18,20 @@ pure-Go (`CGO_ENABLED=0`) with zero `internal/parser`, `tree-sitter`, or
   `/usr/local/bin/eshu-collector-git-satellite` if present on disk, then falls
   back to `PATH` lookup for `eshu-collector-git-satellite`, and finally returns
   `/usr/local/bin/eshu-collector-git-satellite` so readiness fails closed.
-- **Fail-closed readiness**: `Client.VerifyReadiness(ctx)` runs
-  `<binary> version --json` and rejects any satellite whose `protocol_version`
-  is not `collector-sdk/v1alpha4` or whose `content_policy_digest` differs from
-  `contentpolicy.DefaultContentStorePathPatternDigest`.
+- **Fail-closed readiness & capabilities**: `Client.VerifyReadiness(ctx)` runs
+  `<binary> version --json`, rejects any satellite whose `protocol_version` is
+  not `collector-sdk/v1alpha4` or whose `content_policy_digest` differs from
+  `contentpolicy.DefaultContentStorePathPatternDigest`, and parses optional
+  `capabilities` (`VersionInfo.HasCapability(CapabilityIncrementalDelta)`).
 - **Streaming collection**: `Client.StreamRepository(ctx, req)` spawns
   `<binary> collect`, sends one JSON `collector.Request` over stdin (including
   `delta_incremental`, `repos_dir` for `.eshu-prescan-cache` reuse, optional
   credentials, and W3C `traceparent`/`tracestate`), validates every
   fact and status frame incrementally through `collector.StreamValidator` and
-  `stream.ReadOptions.ExpectedClaim`, converts facts via
+  `stream.ReadOptions.ExpectedClaim`, aborts fail-closed with
+  `ErrMissingDeltaIncremental` when `req.DeltaIncremental` is true and a
+  streamed `repository` fact has `delta_generation == true` without
+  `delta_incremental == true`, converts facts via
   `factenvelope.InternalFromSDKFact`, and emits them directly onto
   `collector.CollectedGeneration.Facts` without buffering all facts in memory.
 - **Credential and environment safety**: Both `VerifyReadiness` and
