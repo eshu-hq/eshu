@@ -3,6 +3,14 @@
 
 package main
 
+// Test-only envelope builders for projector delta-overlay regressions.
+// Narrowed scope: these helpers construct minimal facts.Envelope fixtures for
+// canonical relative paths and do not replicate the retired in-tree collector's
+// full FileFactEnvelope normalization (fingerprint wall-clock collapse,
+// PayloadString language fallback, symlink canonicalization, isDependency, or
+// optional content/entity metadata fields). Full collector envelope behavior is
+// owned and tested by eshu-hq/eshu-collector-git.
+
 import (
 	"fmt"
 	"path/filepath"
