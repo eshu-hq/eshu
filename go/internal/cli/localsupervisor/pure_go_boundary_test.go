@@ -15,9 +15,13 @@ import (
 
 // TestLocalSupervisorRemainsPureGoAndCollectorFree pins Arbiter Fork D:
 // internal/cli/localsupervisor must resolve cleanly under CGO_ENABLED=0 with
-// zero CgoFiles and zero dependencies on runtime/cgo, internal/collector/repo,
-// internal/collector/git, internal/collector/githost, internal/parser, or
-// tree-sitter.
+// zero direct imports under internal/collector (matching the
+// localsupervisor-no-collector depguard rule and README.md), and zero
+// transitive dependencies on CgoFiles, runtime/cgo, internal/parser,
+// tree-sitter, or Git/repo collector packages (internal/collector/{repo,git,
+// githost,gitsatellite}). Note that internal/storage/postgres transitively
+// imports pure-Go collector metadata packages (internal/collector, sdk,
+// scannercomponent, extensionhost/awscarry), which are not Git collectors.
 func TestLocalSupervisorRemainsPureGoAndCollectorFree(t *testing.T) {
 	t.Parallel()
 
@@ -27,6 +31,37 @@ func TestLocalSupervisorRemainsPureGoAndCollectorFree(t *testing.T) {
 	}
 	goModuleDir := filepath.Clean(filepath.Join(filepath.Dir(thisFile), "..", "..", ".."))
 
+	directCmd := exec.Command(
+		"go", "list", "-f",
+		"{{range .Imports}}{{.}}\n{{end}}{{range .TestImports}}{{.}}\n{{end}}{{range .XTestImports}}{{.}}\n{{end}}",
+		"./internal/cli/localsupervisor/...",
+	)
+	directCmd.Dir = goModuleDir
+	directCmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	directOut, err := directCmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("CGO_ENABLED=0 go list direct imports failed: %v\n%s", err, string(directOut))
+	}
+
+	directForbidden := []string{
+		"github.com/eshu-hq/eshu/go/internal/collector",
+		"github.com/eshu-hq/eshu/go/internal/parser",
+	}
+
+	var violations []string
+	for line := range strings.SplitSeq(string(directOut), "\n") {
+		imp := strings.TrimSpace(line)
+		if imp == "" {
+			continue
+		}
+		for _, banned := range directForbidden {
+			if imp == banned || strings.HasPrefix(imp, banned+"/") {
+				violations = append(violations, "direct import "+imp+" matches forbidden prefix "+banned)
+				break
+			}
+		}
+	}
+
 	cmd := exec.Command("go", "list", "-deps", "-f", "{{.ImportPath}} {{len .CgoFiles}}", "./internal/cli/localsupervisor/...")
 	cmd.Dir = goModuleDir
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
@@ -35,14 +70,14 @@ func TestLocalSupervisorRemainsPureGoAndCollectorFree(t *testing.T) {
 		t.Fatalf("CGO_ENABLED=0 go list -deps failed: %v\n%s", err, string(output))
 	}
 
-	forbiddenPrefixes := []string{
+	transitiveForbidden := []string{
 		"github.com/eshu-hq/eshu/go/internal/collector/repo",
 		"github.com/eshu-hq/eshu/go/internal/collector/git",
 		"github.com/eshu-hq/eshu/go/internal/collector/githost",
+		"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite",
 		"github.com/eshu-hq/eshu/go/internal/parser",
 	}
 
-	var violations []string
 	for line := range strings.SplitSeq(string(output), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -64,9 +99,9 @@ func TestLocalSupervisorRemainsPureGoAndCollectorFree(t *testing.T) {
 			violations = append(violations, imp+" matches forbidden dependency")
 			continue
 		}
-		for _, banned := range forbiddenPrefixes {
+		for _, banned := range transitiveForbidden {
 			if imp == banned || strings.HasPrefix(imp, banned+"/") {
-				violations = append(violations, imp+" matches forbidden dependency "+banned)
+				violations = append(violations, "transitive dep "+imp+" matches forbidden dependency "+banned)
 				break
 			}
 		}

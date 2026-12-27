@@ -4,9 +4,8 @@
 
 `go/internal/collector/githost` implements the pure-Go core-host side of Eshu's
 Git repository collector (Arbiter Fork 3). It is wired into `cmd/collector-git`,
-`cmd/ingester`, `cmd/bootstrap-index`, and `cmd/eshu` (via
-`internal/cli/localsupervisor`) so all 12 Eshu core binaries compile with
-`CGO_ENABLED=0` and zero parser/tree-sitter/CGO dependencies.
+`cmd/ingester`, and `cmd/bootstrap-index` so all 12 Eshu core binaries compile
+with `CGO_ENABLED=0` and zero parser/tree-sitter/CGO dependencies.
 
 All parsing, SCIP indexing, content-store redaction, and Git fact generation
 run out-of-process inside `eshu-collector-git-satellite`, invoked over
@@ -19,7 +18,8 @@ run out-of-process inside `eshu-collector-git-satellite`, invoked over
   `NormalizeFilesystemConfigForBootstrap`, `LoadDiscoveryOptionsFromEnv`,
   `LoadSnapshotSCIPConfig`, `LoadEmitDataflowGate`,
   `LoadWebhookTriggerHandoffConfig`.
-- **Repository discovery & selection**: `DiscoverFilesystemRepositoryIDs`,
+- **Repository discovery & selection**: `DiscoverFilesystemRepositoryIDs`
+  (delegates to `internal/fsrepodiscovery`),
   `NativeRepositorySelector` (GitHub App/PAT org listing, GitLab group listing,
   explicit rules, filesystem sync via `githost/fscopy`, sharding, pinned refs,
   basename collision reporting, `repomembership.Observer`).

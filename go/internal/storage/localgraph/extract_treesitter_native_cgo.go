@@ -229,6 +229,8 @@ func (e *tsExtractor) extractCSharpFunc(n *tree_sitter.Node, className, callerUI
 	uid := e.addNode(n, name, kind, recv, exported, isTestFn, decs)
 	if body := n.ChildByFieldName("body"); body != nil {
 		e.walkCSharp(body, className, uid)
+	} else if arrow := tsFindFirstChildByKinds(n, "arrow_expression_clause"); arrow != nil {
+		e.walkCSharp(arrow, className, uid)
 	}
 }
 

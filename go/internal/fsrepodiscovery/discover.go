@@ -51,14 +51,14 @@ func DiscoverRepositoryIDs(filesystemRoot string) ([]string, error) {
 	return repoIDs, nil
 }
 
-// HasGitMarker reports whether dir contains a .git directory, regular file
-// (such as a git worktree pointer), or symlink marker.
+// HasGitMarker reports whether dir contains a .git directory or regular file
+// (such as a git worktree pointer), including via a valid symlink.
 func HasGitMarker(dir string) bool {
 	info, err := os.Stat(filepath.Join(dir, ".git"))
 	if err != nil {
 		return false
 	}
-	return info.IsDir() || info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0
+	return info.IsDir() || info.Mode().IsRegular()
 }
 
 func discoverRepoRoots(root string) ([]string, error) {

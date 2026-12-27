@@ -235,12 +235,10 @@ func (e *tsExtractor) signature(n *tree_sitter.Node, decorators string) string {
 		return strings.TrimSpace(decorators)
 	}
 	// Trim body block so multi-line signatures stay compact and preserve parameters.
-	if idx := strings.IndexByte(raw, '{'); idx > 0 {
+	if e.out.Language == "python" {
+		raw = trimPythonSignature(raw, n, e.src)
+	} else if idx := strings.IndexByte(raw, '{'); idx > 0 {
 		raw = raw[:idx]
-	} else if e.out.Language == "python" {
-		if idx := strings.Index(raw, ":\n"); idx > 0 {
-			raw = raw[:idx+1]
-		}
 	}
 	compact := strings.Join(strings.Fields(raw), " ")
 	if len(compact) > 200 {
@@ -254,6 +252,27 @@ func (e *tsExtractor) signature(n *tree_sitter.Node, decorators string) string {
 		return dec + " " + compact
 	}
 	return compact
+}
+
+func trimPythonSignature(raw string, n *tree_sitter.Node, src []byte) string {
+	idxCRLF := strings.Index(raw, ":\r\n")
+	idxLF := strings.Index(raw, ":\n")
+	switch {
+	case idxCRLF > 0 && (idxLF < 0 || idxCRLF < idxLF):
+		return raw[:idxCRLF+1]
+	case idxLF > 0:
+		return raw[:idxLF+1]
+	}
+	if n != nil {
+		if body := n.ChildByFieldName("body"); body != nil &&
+			body.StartByte() > n.StartByte() && body.StartByte() <= uint(len(src)) {
+			return string(src[n.StartByte():body.StartByte()])
+		}
+	}
+	if idx := strings.LastIndexByte(raw, ':'); idx > 0 {
+		return raw[:idx+1]
+	}
+	return raw
 }
 
 func (e *tsExtractor) addNode(

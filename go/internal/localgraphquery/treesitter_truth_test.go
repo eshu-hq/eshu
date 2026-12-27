@@ -207,3 +207,60 @@ func TestTreeSitterCallGraphAndAnalysisTruthReasons(t *testing.T) {
 	env, err = svc.GetRepoMap(context.Background(), RepoMapRequest{})
 	check(ToolGetRepoMap, env, err)
 }
+
+func TestGetRepoMapPolyglotTruthHonestyWithGoOnlyHubs(t *testing.T) {
+	goHub := localgraph.SymbolRecord{
+		UID: "sym:go/core.go:Serve", Path: "go/core.go", Name: "Serve", Qualified: "core.Serve",
+		Kind: "function", Language: "go", Extractor: localgraph.ExtractorGoAST,
+		Exported: true, StartLine: 10, EndLine: 30, ModulePath: "go",
+	}
+
+	t.Run("go_ast_hubs_with_go_ast_and_tree_sitter_worktree", func(t *testing.T) {
+		reader := newDefaultMockReader()
+		reader.status.Languages = []string{"go", "typescript"}
+		reader.status.Extractors = []string{localgraph.ExtractorGoAST, localgraph.ExtractorTreeSitter}
+		reader.hubs = []localgraph.HubRecord{{Symbol: goHub, InDegree: 12, OutCount: 2}}
+
+		svc := NewService(reader, WithGoASTExactProven(true), WithClock(fixedClock()))
+		env, err := svc.GetRepoMap(context.Background(), RepoMapRequest{})
+		if err != nil {
+			t.Fatalf("GetRepoMap: %v", err)
+		}
+		assertTruthInvariants(t, env, ToolGetRepoMap)
+		if env.Truth.Level != apicontract.TruthLevelDerived {
+			t.Errorf("truth.level = %q, want derived", env.Truth.Level)
+		}
+		if env.Truth.Basis != apicontract.TruthBasisSemanticFacts {
+			t.Errorf("truth.basis = %q, want semantic_facts", env.Truth.Basis)
+		}
+		if !strings.Contains(env.Truth.Reason, "tree-sitter") {
+			t.Errorf("truth.reason %q must mention tree-sitter when worktree includes tree_sitter extractors", env.Truth.Reason)
+		}
+		if strings.Contains(env.Truth.Reason, "from pure-Go go/ast,") {
+			t.Errorf("truth.reason %q must not claim pure-Go go/ast alone", env.Truth.Reason)
+		}
+	})
+
+	t.Run("go_ast_hubs_with_go_ast_and_lexical_worktree", func(t *testing.T) {
+		reader := newDefaultMockReader()
+		reader.status.Languages = []string{"go", "python"}
+		reader.status.Extractors = []string{localgraph.ExtractorGoAST, localgraph.ExtractorLexical}
+		reader.hubs = []localgraph.HubRecord{{Symbol: goHub, InDegree: 12, OutCount: 2}}
+
+		svc := NewService(reader, WithGoASTExactProven(true), WithClock(fixedClock()))
+		env, err := svc.GetRepoMap(context.Background(), RepoMapRequest{})
+		if err != nil {
+			t.Fatalf("GetRepoMap: %v", err)
+		}
+		assertTruthInvariants(t, env, ToolGetRepoMap)
+		if env.Truth.Level != apicontract.TruthLevelDerived {
+			t.Errorf("truth.level = %q, want derived", env.Truth.Level)
+		}
+		if env.Truth.Basis != apicontract.TruthBasisHybrid {
+			t.Errorf("truth.basis = %q, want hybrid (not semantic_facts)", env.Truth.Basis)
+		}
+		if !strings.Contains(env.Truth.Reason, "lexical") {
+			t.Errorf("truth.reason %q must mention lexical extractor", env.Truth.Reason)
+		}
+	})
+}

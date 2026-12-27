@@ -202,6 +202,7 @@ func (e *tsExtractor) extractJSTSClass(n *tree_sitter.Node, exported bool, outer
 }
 
 func (e *tsExtractor) extractJSTSHeritage(heritage *tree_sitter.Node, uid string) {
+	matchedClause := false
 	for i := uint(0); i < heritage.ChildCount(); i++ {
 		ch := heritage.Child(i)
 		if ch == nil {
@@ -209,9 +210,14 @@ func (e *tsExtractor) extractJSTSHeritage(heritage *tree_sitter.Node, uid string
 		}
 		switch ch.Kind() {
 		case "extends_clause", "implements_clause":
+			matchedClause = true
 			raw := strings.TrimPrefix(strings.TrimPrefix(e.text(ch), "extends"), "implements")
 			e.addInherits(uid, raw, tsStartLine(ch))
 		}
+	}
+	if !matchedClause {
+		raw := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(e.text(heritage)), "extends"))
+		e.addInherits(uid, raw, tsStartLine(heritage))
 	}
 }
 

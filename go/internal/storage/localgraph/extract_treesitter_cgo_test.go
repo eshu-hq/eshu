@@ -60,6 +60,8 @@ func assertRichTreeSitterSymbols(t *testing.T, ctx context.Context, store *Store
 		{name: "PriceWidget", lang: "typescript", kind: "class", sigSubstr: "@Component"},
 		{name: "render", lang: "typescript", kind: "method", receiver: "PriceWidget", sigSubstr: "@memoize"},
 		{name: "innerFormat", lang: "javascript", kind: "function"},
+		{name: "with_default_dict", lang: "python", kind: "function", sigSubstr: "def with_default_dict(x={}):"},
+		{name: "inline_default_dict", lang: "python", kind: "function", sigSubstr: "def inline_default_dict(x={}):"},
 		{name: "Config", lang: "python", kind: "class"},
 		{name: "predict", lang: "python", kind: "method", receiver: "Predictor", sigSubstr: "@app.route"},
 		{name: "inner_adjust", lang: "python", kind: "function"},
@@ -138,6 +140,7 @@ func assertRichTreeSitterEdges(t *testing.T, ctx context.Context, store *Store) 
 		{callee: "helper_add", lang: "c", caller: "compute_sum"},
 		{callee: "add_vals", lang: "cpp", caller: "compute"},
 		{callee: "DoWork", lang: "csharp", caller: "LocalStep"},
+		{callee: "DoWork", lang: "csharp", caller: "RunExpress"},
 		{callee: "ktHelper", lang: "kotlin", caller: "innerLaunch"},
 		{callee: "swiftHelper", lang: "swift", caller: "innerStart"},
 	}
@@ -175,6 +178,23 @@ func assertRichTreeSitterEdges(t *testing.T, ctx context.Context, store *Store) 
 		t.Fatalf("expected >=2 re-export IMPORTS edges for web/index.ts and native/lib.rs, got %d", reexportImports)
 	}
 
+	var jsInheritsCount int
+	if err := store.reader.QueryRowContext(
+		ctx,
+		`SELECT COUNT(*) FROM edges e
+		 JOIN nodes src ON src.worktree_id = e.worktree_id AND src.uid = e.source_uid
+		 JOIN nodes dst ON dst.worktree_id = e.worktree_id AND dst.uid = e.target_uid
+		 WHERE e.worktree_id = ? AND e.edge_kind = ?
+		   AND e.source_path = 'web/legacy.js'
+		   AND src.name = 'LegacyPrinter' AND dst.name = 'BasePrinter'`,
+		store.WorktreeID(), EdgeKindInherits,
+	).Scan(&jsInheritsCount); err != nil {
+		t.Fatalf("query JS INHERITS edge: %v", err)
+	}
+	if jsInheritsCount != 1 {
+		t.Fatalf("expected 1 JS INHERITS edge LegacyPrinter -> BasePrinter, got %d", jsInheritsCount)
+	}
+
 	var inheritsCount int
 	if err := store.reader.QueryRowContext(
 		ctx,
@@ -183,8 +203,8 @@ func assertRichTreeSitterEdges(t *testing.T, ctx context.Context, store *Store) 
 	).Scan(&inheritsCount); err != nil {
 		t.Fatalf("query INHERITS edges: %v", err)
 	}
-	if inheritsCount < 5 {
-		t.Fatalf("expected >=5 INHERITS edges across TSX/Python/C++/C#/Swift, got %d", inheritsCount)
+	if inheritsCount < 6 {
+		t.Fatalf("expected >=6 INHERITS edges across TSX/JS/Python/C++/C#/Swift, got %d", inheritsCount)
 	}
 }
 

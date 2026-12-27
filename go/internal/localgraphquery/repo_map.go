@@ -54,12 +54,14 @@ func (s *Service) getRepoMap(
 
 	hubs, evidence := toRankedRepoMapHubs(rawHubs)
 	clusters := sortModuleClusters(rawClusters)
-	effective := evidence.effective(status.Extractors)
-	basis := effective.basis(nil)
+	// Worktree-wide counts, languages, and clusters reflect every indexed extractor,
+	// even when the top MaxHubs happen to come from a single language (e.g. go_ast).
+	evidence.addAll(status.Extractors)
+	basis := evidence.basis(nil)
 
 	reason := fmt.Sprintf(
 		"ranked and summarized repo map derived from %s%s",
-		describeCallGraphBasis(basis, effective),
+		describeCallGraphBasis(basis, evidence),
 		freshnessReasonSuffix(freshness),
 	)
 	// get_repo_map is always derived (ranked/summarized projection, C3.4).

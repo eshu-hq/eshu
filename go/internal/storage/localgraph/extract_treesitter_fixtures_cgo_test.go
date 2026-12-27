@@ -60,7 +60,9 @@ export class PriceWidget extends BaseWidget {
 `)
 	writeTestFile(t, repoDir, "web/legacy.js", `const { formatPrice } = require('./utils');
 
-export class LegacyPrinter {
+export class BasePrinter {}
+
+export class LegacyPrinter extends BasePrinter {
   printAll(items) {
     function innerFormat(x) {
       return formatPrice(x, "$");
@@ -69,12 +71,7 @@ export class LegacyPrinter {
   }
 }
 `)
-	writeTestFile(t, repoDir, "ml/helpers.py", `def normalize_score(
-    raw: float,
-    scale: float
-) -> float:
-    return raw * scale
-`)
+	writeTestFile(t, repoDir, "ml/helpers.py", "def normalize_score(\n    raw: float,\n    scale: float\n) -> float:\n    return raw * scale\n\ndef with_default_dict(x={}):\r\n    return x\r\n\ndef inline_default_dict(x={}): return x\n")
 	writeTestFile(t, repoDir, "ml/predictor.py", `from helpers import normalize_score
 
 class BaseModel:
@@ -225,6 +222,8 @@ public class Svc : BaseSvc {
         }
         LocalStep();
     }
+
+    public void RunExpress() => DoWork();
 
     private void DoWork() {}
 }
