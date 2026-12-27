@@ -180,7 +180,23 @@ func literalString(expr hcl.Expression) (string, bool) {
 	if diags.HasErrors() || value.IsNull() || !value.IsWhollyKnown() || !value.Type().Equals(cty.String) {
 		return "", false
 	}
-	text := strings.TrimSpace(value.AsString())
+	raw := value.AsString()
+	// hcl/json skips template parsing when EvalContext is nil, returning raw
+	// "${...}" / "$${...}" text for variable-free templates such as
+	// "${upper(\"x\")}" or "${jsonencode(...)}". Re-parse non-native strings
+	// through hclsyntax.ParseTemplate so JSON matches native HCL.
+	if _, native := expr.(hclsyntax.Expression); !native {
+		tmpl, parseDiags := hclsyntax.ParseTemplate([]byte(raw), expr.Range().Filename, expr.Range().Start)
+		if parseDiags.HasErrors() || len(tmpl.Variables()) > 0 {
+			return "", false
+		}
+		evaluated, evalDiags := tmpl.Value(nil)
+		if evalDiags.HasErrors() || evaluated.IsNull() || !evaluated.IsWhollyKnown() || !evaluated.Type().Equals(cty.String) {
+			return "", false
+		}
+		raw = evaluated.AsString()
+	}
+	text := strings.TrimSpace(raw)
 	return text, text != ""
 }
 

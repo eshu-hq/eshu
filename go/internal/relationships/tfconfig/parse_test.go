@@ -152,14 +152,26 @@ func TestParseJSONConfigurationFiles(t *testing.T) {
       },
       "dynamic": {
         "name": "${var.env}-jobs"
+      },
+      "func_novar": {
+        "name": "${upper(\"jobs\")}"
+      },
+      "jsonencode_novar": {
+        "name": "${jsonencode({\"a\": 1})}"
+      },
+      "const_template": {
+        "name": "${\"const-jobs\"}"
+      },
+      "escaped_dollar": {
+        "name": "$${literal-jobs}"
       }
     }
   }
 }`
 	for _, path := range []string{"main.tf.json", "main.tofu.json"} {
 		file := mustParse(t, path, src)
-		if len(file.Resources) != 2 {
-			t.Fatalf("%s: len(Resources) = %d, want 2: %#v", path, len(file.Resources), file.Resources)
+		if len(file.Resources) != 6 {
+			t.Fatalf("%s: len(Resources) = %d, want 6: %#v", path, len(file.Resources), file.Resources)
 		}
 		byName := map[string]Resource{}
 		for _, res := range file.Resources {
@@ -172,8 +184,16 @@ func TestParseJSONConfigurationFiles(t *testing.T) {
 		if got, want := jobs.ProviderLocalName, "aws"; got != want {
 			t.Fatalf("%s: jobs ProviderLocalName = %q, want %q", path, got, want)
 		}
-		if got, ok := byName["dynamic"].Literals["name"]; ok {
-			t.Fatalf("%s: dynamic Literals[name] = %q, want absent", path, got)
+		for _, dynName := range []string{"dynamic", "func_novar", "jsonencode_novar"} {
+			if got, ok := byName[dynName].Literals["name"]; ok {
+				t.Fatalf("%s: %s Literals[name] = %q, want absent", path, dynName, got)
+			}
+		}
+		if got, want := byName["const_template"].Literals["name"], "const-jobs"; got != want {
+			t.Fatalf("%s: const_template Literals[name] = %q, want %q", path, got, want)
+		}
+		if got, want := byName["escaped_dollar"].Literals["name"], "${literal-jobs}"; got != want {
+			t.Fatalf("%s: escaped_dollar Literals[name] = %q, want %q", path, got, want)
 		}
 		if got, want := file.RequiredProviders["aws"].Version, "6.2.0"; got != want {
 			t.Fatalf("%s: aws version = %q, want %q", path, got, want)

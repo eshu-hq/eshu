@@ -119,3 +119,36 @@ resource "aws_sqs_queue" "main" {
 		t.Fatalf("Confidence = %v, want resource-name fallback weight %v", got, want)
 	}
 }
+
+func TestTerraformSchemaTreatsJSONFunctionTemplateAsDynamic(t *testing.T) {
+	jsonContent := `{
+  "resource": {
+    "aws_sqs_queue": {
+      "payments-api": {
+        "name": "${upper(\"payments\")}"
+      },
+      "main": {
+        "name": "${jsonencode({\"queue\": \"worker\"})}"
+      }
+    }
+  }
+}`
+	catalog := []CatalogEntry{
+		{RepoID: "repo-payments", Aliases: []string{"payments-api"}},
+		{RepoID: "repo-worker", Aliases: []string{"worker"}},
+	}
+	for _, path := range []string{"queue.tf.json", "queue.tofu.json"} {
+		evidence := DiscoverEvidence([]facts.Envelope{rawTerraformEnvelope(path, jsonContent)}, catalog)
+		for _, fact := range evidence {
+			if value := toDetailsString(fact.Details["matched_value"]); strings.Contains(value, "${") {
+				t.Fatalf("%s: matched_value = %q, want no JSON template expression used as identity: %v", path, value, discoveredCandidates(evidence))
+			}
+		}
+		if got := discoveredCandidates(evidence); len(got) != 1 || got[0] != "repo-payments=payments-api" {
+			t.Fatalf("%s: candidates = %v, want only non-generic fallback repo-payments=payments-api", path, got)
+		}
+		if got := evidence[0].Details["identity_key"]; got != "resource_name" {
+			t.Fatalf("%s: identity_key = %#v, want resource_name", path, got)
+		}
+	}
+}
