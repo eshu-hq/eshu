@@ -11,7 +11,7 @@ Eshu's local embedded SQLite code-graph stack already serves coding agents and e
 
 - **Incremental local indexer (`eshu local index`)**: Implemented in `go/cmd/eshu/local.go`, `go/cmd/eshu/local_runtime.go`, and `go/internal/storage/localgraph/`. Stores a rebuildable WAL SQLite cache under `${ESHU_HOME}/local/codegraph/<common_dir_id>/<worktree_id>/graph.sqlite`, isolates sibling worktrees by `git --git-common-dir` plus worktree root, and fails closed on network filesystems (`ErrUnsupportedFilesystem`).
   Compiles as pure Go (`CGO_ENABLED=0`, `go_ast` + `lexical`) with an optional `CGO_ENABLED=1` `tree_sitter` upgrade across 12 non-Go languages plus TSX. Emits `IndexStats` JSON via `eshu local index --json`.
-- **Stdio MCP bridge (`eshu local mcp`)**: Implemented in `go/cmd/eshu/local_runtime.go`, delegating to `eshu-mcp --local-sqlite --transport stdio` (`eshu-mcp/internal/localstdio` over `eshu-mcp/internal/localsqlite`). Resolves `ESHU_MCP_BIN`, then `eshu-mcp` or `eshu-mcp-server` on `PATH`; forwards `--worktree`, `--surface`, `--shape`, `--compact`, and `--auto-index`; sets `ESHU_LOCAL_INDEXER_BIN` to the active `eshu` binary.
+- **Stdio MCP bridge (`eshu local mcp`)**: Implemented in `go/cmd/eshu/local_runtime.go`, delegating to `eshu-mcp --local-sqlite --transport stdio` (`eshu-mcp/internal/localstdio` over `eshu-mcp/internal/localquery` and `eshu-mcp/internal/localsqlite`). Resolves `ESHU_MCP_BIN`, then `eshu-mcp` or `eshu-mcp-server` on `PATH`; forwards `--worktree`, `--surface`, `--shape`, `--compact`, and `--auto-index`; sets `ESHU_LOCAL_INDEXER_BIN` to the active `eshu` binary when unset.
   Defaults to `core_router`, `shape=structured`, `compact=true`, a hard 64 KiB response byte budget, and stderr-only structured logs.
 - **Git auto-refresh hooks and client snippets (`eshu local hooks`)**: Implemented in `go/internal/localhooks/hooks.go` and `go/internal/localhooks/snippets.go` (stdlib-only, pure Go). `eshu local hooks install` manages fenced `post-commit` and `post-checkout` blocks running `eshu local index --quiet` in the background while preserving user hooks and refusing `core.hooksPath` or symlink escapes (`ErrExternalHooksDir`).
   `eshu local hooks snippet` prints ready-to-paste stdio configs for `claude`, `codex`, and `antigravity`.
@@ -48,9 +48,9 @@ MCP stdio is request/response over an assistant conversation, and git hooks fire
 
 | Option | Design Summary | Strengths | Costs and Failure Modes | Verdict |
 | --- | --- | --- | --- | --- |
-| **Option A: Thin IDE Shell over `eshu local mcp`** | TypeScript (VS Code) or Kotlin (JetBrains) UI shell speaking JSON-RPC 2.0 stdio to `eshu local mcp` plus subprocess calls to `eshu local index --json`. | Single source of truth for SQLite schema, recursive CTEs, 64 KiB byte budgets, and truth labels; zero SQLite driver or parser code in extensions; fast upgrade path via CLI releases. | Subprocess startup and JSON-RPC framing overhead (mitigated by keeping one workspace-scoped stdio session open); unsaved-buffer diffs require explicit cursor/hunk mapping or a future optional diff-stdin parameter on `detect_changes`. | **Recommended (gated on Phase 1 criteria)** |
+| **Option A: Thin IDE Shell over `eshu local mcp`** | TypeScript (VS Code) or Kotlin (JetBrains) UI shell speaking JSON-RPC 2.0 stdio to `eshu local mcp` plus subprocess calls to `eshu local index --json`. | Single source of truth for SQLite schema, recursive CTEs, 64 KiB byte budgets, and truth labels; zero SQLite driver or parser code in extensions; fast upgrade path via CLI releases. | Subprocess startup and JSON-RPC framing overhead (mitigated by keeping one workspace-scoped stdio session open); unsaved-buffer diffs require wiring `wirecontract/codegraph`'s existing `changed_files` (`[{path, status, ranges}]`) input into local stdio `detect_changes`. | **Recommended (gated on Phase 1 criteria)** |
 | **Option B: Embedded LSP Sidecar (`eshu local lsp`)** | New Language Server Protocol server inside Eshu exposing diagnostics, references, and custom code-graph methods. | Standard editor client libraries exist across VS Code, JetBrains, Neovim, and Helix. | Duplicates native language servers (`gopls`, `tsserver`, `pyright`, `rust-analyzer`, `jdtls`) and triggers competing diagnostics, duplicate hovers, and conflicting Go-to-Definition targets; LSP lacks primitives for blast-radius risk, repo maps, and truth-label envelopes, forcing custom `$/eshu/*` extensions anyway. | **Rejected for v1** |
-| **Option C: Native IDE-Language Reimplementation** | TypeScript (VS Code) and Kotlin (JetBrains) extensions opening `graph.sqlite` directly with JS/WASM or JDBC SQLite drivers. | Avoids spawning `eshu-mcp` for read queries. | Duplicates `eshu-mcp/internal/localsqlite` query logic and `wirecontract/codegraph` envelopes across two extra languages; breaks on every `PRAGMA user_version` bump; requires shipping native/WASM SQLite bindings per IDE host; high risk of WAL lock contention (`SQLITE_BUSY`) and truth-label or ADR #2222 resolution-method drift. | **Rejected** |
+| **Option C: Native IDE-Language Reimplementation** | TypeScript (VS Code) and Kotlin (JetBrains) extensions opening `graph.sqlite` directly with JS/WASM or JDBC SQLite drivers. | Avoids spawning `eshu-mcp` for read queries. | Duplicates `eshu-mcp/internal/localsqlite` and `eshu-mcp/internal/localquery` logic plus `wirecontract` / `wirecontract/codegraph` envelopes across two extra languages; breaks on every `PRAGMA user_version` bump; requires shipping native/WASM SQLite bindings per IDE host; high risk of WAL lock contention (`SQLITE_BUSY`) and truth-label or ADR #2222 resolution-method drift. | **Rejected** |
 
 ### Option A Process and Contract Boundary
 
@@ -67,7 +67,7 @@ flowchart LR
     IDX -- "BEGIN IMMEDIATE writer<br/>(go/internal/storage/localgraph)" --> DB
 ```
 
-The IDE shell never touches `graph.sqlite` directly and never parses the terse single-line human text block in MCP responses; it consumes `structuredContent` validated against `wirecontract/codegraph` schemas.
+The IDE shell never touches `graph.sqlite` directly and never parses the terse single-line human text block in MCP responses; it consumes `structuredContent` validated against `eshu-sdk/wirecontract` (`ResponseEnvelope` / `TruthEnvelope` / `ErrorEnvelope`), `eshu-sdk/wirecontract/codegraph` (Draft 2020-12 JSON Schemas for `detect_changes` and `get_repo_map`), and `eshu-mcp`'s pinned local tool contract fixtures for the remaining six tools.
 
 ## 4. Maintenance Ownership and Repository Boundaries
 
@@ -81,8 +81,8 @@ When Phase 1 or Phase 2 gates pass, extensions live in dedicated satellite repos
 
 | Repository | Language / Host | Pinned Upstream Contracts | Release Ownership |
 | --- | --- | --- | --- |
-| `eshu-hq/eshu-vscode` | TypeScript (VS Code + Open VSX) | Tagged `eshu-sdk` `wirecontract/codegraph` JSON Schemas + semver range for `eshu` and `eshu-mcp` | Dedicated IDE maintainer; independent VSIX semver tags |
-| `eshu-hq/eshu-jetbrains` | Kotlin / JVM (IntelliJ Platform) | Tagged `eshu-sdk` `wirecontract/codegraph` JSON Schemas + semver range for `eshu` and `eshu-mcp` | Dedicated IDE maintainer; independent plugin semver tags |
+| `eshu-hq/eshu-vscode` | TypeScript (VS Code + Open VSX) | Tagged `eshu-sdk/wirecontract` + `wirecontract/codegraph` schemas (`detect_changes`, `get_repo_map`), `eshu-mcp` local tool contract fixtures, and semver range for `eshu` / `eshu-mcp` | Dedicated IDE maintainer; independent VSIX semver tags |
+| `eshu-hq/eshu-jetbrains` | Kotlin / JVM (IntelliJ Platform) | Tagged `eshu-sdk/wirecontract` + `wirecontract/codegraph` schemas (`detect_changes`, `get_repo_map`), `eshu-mcp` local tool contract fixtures, and semver range for `eshu` / `eshu-mcp` | Dedicated IDE maintainer; independent plugin semver tags |
 
 ### Strict Wire Contract Boundary
 
@@ -91,7 +91,7 @@ Every IDE thin shell MUST obey four invariants:
 1. **Allowed surfaces only**: Call only the eight `eshu local mcp` domain tools (`detect_changes`, `get_repo_map`, `find_symbol`, `get_callers`, `get_callees`, `find_function_call_chain`, `find_dead_code`, `get_index_status`) over JSON-RPC stdio and `eshu local index --json` for explicit rebuilds.
 2. **No direct database access**: Never open, copy, or lock `graph.sqlite`, `graph.sqlite-wal`, or `graph.sqlite-shm` from TypeScript or Kotlin.
 3. **Truth-label preservation**: Display `truth.level`, `truth.basis`, `truth.freshness.state`, and `truth.omissions` honestly in UI badges and tooltips (for example, marking lexical non-Go callers and dead-code candidates as `derived` rather than exact compiler facts).
-4. **Version compatibility fail-closed**: Declare a minimum compatible `eshu` and `eshu-mcp` semver range in extension metadata, verify schema fixtures against `wirecontract/codegraph` in satellite CI, and surface actionable upgrade prompts when an older `eshu-mcp` rejects `--local-sqlite` (matching `localMCPRejectedLocalSQLite` in `go/cmd/eshu/local_runtime.go`).
+4. **Version compatibility fail-closed**: Declare a minimum compatible `eshu` and `eshu-mcp` semver range in extension metadata, verify satellite CI fixtures against `eshu-sdk/wirecontract` envelopes, `wirecontract/codegraph` (`detect_changes`, `get_repo_map`) schemas, and `eshu-mcp`'s pinned local tool contracts, and surface actionable upgrade prompts when an older `eshu-mcp` rejects `--local-sqlite` (matching `localMCPRejectedLocalSQLite` in `go/cmd/eshu/local_runtime.go`).
 
 ## 5. Packaging, Signing, Security, and Distribution Boundaries
 
@@ -127,7 +127,7 @@ Do not create `eshu-hq/eshu-vscode` or `eshu-hq/eshu-jetbrains` until every gate
 | --- | --- | --- |
 | **Dogfood adoption** | `>= 25` weekly active developers using `eshu local mcp` across `>= 4` consecutive weeks (internal + community opt-in feedback or issue/discussion reports). | Maintainer dogfood log and community issue tracker |
 | **MCP stdio friction signal** | Either `>= 30%` of local-mode onboarding reports stem from manual MCP config / binary discovery, or `>= 15` distinct developer requests cite IDE-only gaps (CodeLens, tree navigation, or status bar) that CLI snippets cannot resolve. | GitHub issue triage labels on `eshu-hq/eshu` and `eshu-hq/eshu-mcp` |
-| **Upstream contract readiness** | `wirecontract/codegraph` v1 JSON Schemas frozen with backward-compatibility CI, and `eshu` + `eshu-mcp` GitHub Releases publishing SHA-256 checksums plus Cosign/SLSA attestations. | `eshu-sdk`, `eshu`, and `eshu-mcp` release pipelines |
+| **Upstream contract readiness** | `eshu-mcp` ships a GA tagged release carrying `--local-sqlite --transport stdio`; `wirecontract/codegraph` (`detect_changes`, `get_repo_map`) plus pinned local schemas for the remaining six tools are frozen with backward-compatibility CI; and `eshu` + `eshu-mcp` GitHub Releases publish SHA-256 checksums plus Cosign/SLSA attestations. | `eshu-sdk`, `eshu`, and `eshu-mcp` release pipelines |
 | **Maintenance budget** | Named maintainer assigned for satellite CI, Marketplace signing renewals, and IDE host API breakages, budgeted at `<= 0.25 FTE` steady-state upkeep. | Maintainer staffing commitment before repo creation |
 
 ### Phased Rollout Plan
@@ -142,6 +142,6 @@ Do not create `eshu-hq/eshu-vscode` or `eshu-hq/eshu-jetbrains` until every gate
 
 Before approving Phase 1 repo creation, settle three bounded engineering questions:
 
-1. **Unsaved-buffer blast radius contract**: Decide whether Phase 1b adds an optional `diff_text` / `changed_ranges` input to `detect_changes` in `wirecontract/codegraph` so the IDE shell can pass unsaved buffer hunks over stdio without writing temporary files to disk.
+1. **Unsaved-buffer blast radius contract**: Decide whether Phase 1b wires `wirecontract/codegraph`'s existing `DetectChangesRequest.changed_files` (`[{path, status, ranges: [{start, end}]}]`) input into `eshu-mcp/internal/localstdio` and `eshu-mcp/internal/localquery` (and whether raw `diff_text` is also needed) so the IDE shell can pass unsaved buffer hunks over stdio without writing temporary files to disk.
 2. **Publisher namespace reservation**: Reserve the `eshu-hq` publisher namespace on both Visual Studio Marketplace and Open VSX before announcing any Phase 1 preview to prevent typosquatting.
 3. **Multi-root workspace session pooling**: Confirm whether one `eshu local mcp` stdio child process per workspace folder (matching per-worktree SQLite isolation in `go/internal/storage/localgraph/worktree.go`) stays within acceptable memory ceilings (`~15–30 MiB` RSS idle per open worktree) for monorepo and multi-root IDE windows.
