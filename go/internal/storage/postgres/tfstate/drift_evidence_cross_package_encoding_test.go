@@ -20,9 +20,16 @@ import (
 //
 // #5859 added a new encoding rule to flattenStateAttributes (a redaction
 // marker map is treated as absent rather than recursed into) without one.
-// Each test loads a real eshu-collector-git-satellite recorded HCL fixture
-// verified by sha256 against the inline HCL source string, and compares every
-// leaf against flattenStateAttributes on the same logical resource.
+// Each test loads an eshu-collector-git-satellite recorded HCL fixture whose
+// inline HCL source bytes are pinned by sha256, and compares every leaf
+// against the live flattenStateAttributes on the same logical resource.
+//
+// Provenance note: because core is pure Go and does not link the CGO HCL
+// parser in-process, the recorded payload's satellite provenance is maintained
+// by re-recording with `eshu-collector-git-satellite record -file` when the
+// satellite parser changes rather than re-parsing HCL inside this unit test;
+// in-repo verification binds the HCL source bytes via sha256 and exercises the
+// live state-side flattener (flattenStateAttributes / CoerceJSONString).
 
 type recordedDriftHCLFixture struct {
 	SourceFile   string         `json:"source_file"`
