@@ -202,13 +202,9 @@ func (s *Store) loadGoIndexSnapshot(ctx context.Context, worktreeID string) ([]s
 // compiler_go edges on compiler-covered files, and replaces blockers and
 // roots for analyzed Go files in one short write transaction.
 func (s *Store) commitGoTypeCheckTx(
-	ctx context.Context,
-	worktreeID string,
-	result gotypecheck.Result,
-	snapshotHashes map[string]string,
-	analyzedGoFiles []string,
-	nodesByPath map[string][]gotypecheck.NodeSpan,
-	analyzedAt string,
+	ctx context.Context, worktreeID string, result gotypecheck.Result,
+	snapshotHashes map[string]string, analyzedGoFiles []string,
+	nodesByPath map[string][]gotypecheck.NodeSpan, analyzedAt string,
 ) (goCommitResult, error) {
 	involved := collectGoInvolvedPaths(result, analyzedGoFiles)
 	var committed goCommitResult
@@ -325,10 +321,8 @@ func collectGoInvolvedPaths(result gotypecheck.Result, analyzedGoFiles []string)
 // filterGoEdges keeps only compiler edges whose source file is actively
 // compiler-covered and whose indexed target file is still hash-fresh.
 func filterGoEdges(
-	edges []gotypecheck.Edge,
-	activeSet map[string]struct{},
-	snapshotHashes map[string]string,
-	fresh func(string) bool,
+	edges []gotypecheck.Edge, activeSet map[string]struct{},
+	snapshotHashes map[string]string, fresh func(string) bool,
 ) []gotypecheck.Edge {
 	valid := make([]gotypecheck.Edge, 0, len(edges))
 	for _, e := range edges {
@@ -354,12 +348,8 @@ func filterGoEdges(
 // CALLS/REFERENCES/IMPLEMENTS edges on compiler-covered sources (never
 // scip edges) and inserts the verified compiler_go replacement set.
 func replaceGoEdgesTx(
-	ctx context.Context,
-	tx *sql.Tx,
-	worktreeID string,
-	activeCovered []string,
-	validEdges []gotypecheck.Edge,
-	committed *goCommitResult,
+	ctx context.Context, tx *sql.Tx, worktreeID string,
+	activeCovered []string, validEdges []gotypecheck.Edge, committed *goCommitResult,
 ) error {
 	for _, chunk := range chunkStrings(activeCovered, sqlInChunkSize) {
 		query, args := buildInQuery(
@@ -415,12 +405,8 @@ func replaceGoEdgesTx(
 // non-SCIP files, and merges only dynamic (non-coverage) blockers onto
 // fresh SCIP files so SCIP coverage can never mask reflect/unsafe truth.
 func replaceGoBlockersAndRootsTx(
-	ctx context.Context,
-	tx *sql.Tx,
-	worktreeID string,
-	result gotypecheck.Result,
-	replacePaths []string,
-	scipPaths map[string]struct{},
+	ctx context.Context, tx *sql.Tx, worktreeID string,
+	result gotypecheck.Result, replacePaths []string, scipPaths map[string]struct{},
 ) error {
 	replaceSet := make(map[string]struct{}, len(replacePaths))
 	for _, p := range replacePaths {

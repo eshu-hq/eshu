@@ -86,6 +86,7 @@ func extractFileEdges(pkg *packages.Package, resolver *nodeResolver, file *ast.F
 						}
 					}
 				}
+			default:
 			}
 		}
 	}

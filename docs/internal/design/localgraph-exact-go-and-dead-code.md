@@ -37,7 +37,7 @@ After PR #13413 (`15a6db3eeb`), `go/internal/storage/localgraph/` provides:
 - **Directory cap (`dirgate`)**: `go/internal/storage/localgraph/` currently holds 35 of 40 allowed non-test `.go` files. New compiler analysis and exact dead-code logic MUST live in dedicated subpackages:
   - `go/internal/storage/localgraph/gotypecheck/`
   - `go/internal/storage/localgraph/exactdeadcode/`
-- **Pure-Go boundary**: Both `go/internal/storage/localgraph/pure_go_boundary_test.go` and `go/internal/contentpolicy/pure_go_core_boundary_test.go` run `CGO_ENABLED=0 go list -deps ./internal/storage/localgraph/...` and fail closed on any `CgoFiles > 0`, `runtime/cgo`, `internal/parser`, `tree-sitter`, or `internal/collector/{repo,git}` dependency.
+- **Pure-Go boundary**: Both `go/internal/storage/localgraph/pure_go_boundary_test.go` and `go/internal/contentpolicy/pure_go_core_boundary_test.go` run `CGO_ENABLED=0 go list -deps ./internal/storage/localgraph/...` and fail closed on any `CgoFiles > 0`, `runtime/cgo`, retired parser packages, `tree-sitter`, or retired repo/git collector dependencies.
 - **CLI surface contract**: `go/cmd/eshu/docs_truth_surface_test.go` pins `specs/docs-truth-surface.v1.json` to `rootCmd`; any new `eshu local` flags or subcommands MUST regenerate that spec via `bash scripts/generate-docs-truth-surface.sh`.
 - **Non-Go frontends**: Non-Go compiler frontends are explicitly out of scope (deferred to PR #13413's SCIP ingestion path).
 
@@ -235,8 +235,8 @@ Let:
 - `Covered(f)` be true iff `file_exactness[f].coverage_method ∈ {"compiler_go", "scip"}` AND `file_exactness[f].content_hash == files[f].content_hash`.
 - `Blockers(S)` be the union of all `exactness_blockers` rows for `f ∈ F(S)` PLUS any synthesized `missing_compiler_coverage` blocker for `f ∈ F(S)` where `!Covered(f)` PLUS any `scope_boundary_uncovered` blocker if an external caller file in the worktree that imports a package in `S` has a blocker/missing coverage?
   - Let's think carefully about **cross-package callers outside `S`**:
-    - Suppose a user queries `ScopePrefix = "go/internal/foo/"`. If another package `go/internal/bar/` in the same module imports `go/internal/foo` and `bar/` has `missing_compiler_coverage` or `reflect_usage`, could `bar/` call an exported symbol in `foo/`?
-    - YES! For **unexported** symbols in `foo/`, Go's compiler guarantees NO package outside `foo/` can reference them (except via `//go:linkname` or `reflect` inside `foo/`). For **exported** symbols in `internal/foo/`, any package in the same module's parent `internal` tree could call them!
+    - Suppose a user queries a single internal package directory (for example, package A). If a sibling package B in the same module imports package A and has `missing_compiler_coverage` or `reflect_usage`, could package B call an exported symbol in package A?
+    - YES! For **unexported** symbols in package A, Go's compiler guarantees no outside package can reference them (except via `//go:linkname` or `reflect` inside package A). For **exported** symbols inside an internal package tree, any sibling package under the same parent tree could call them!
     - Therefore, our exactness predicate checks:
       1. `len(F(S)) > 0` (empty scope NEVER promotes to `exact`).
       2. Every file `f ∈ F(S)` has `Covered(f) == true` (`compiler_go` or `scip` with matching `content_hash`).
@@ -323,7 +323,7 @@ Aligned with `docs/public/reference/truth-label-protocol.md` and Fork 3 of `loca
    - Broken Go syntax / type error -> gracefully degrades (no `IndexWorktree` failure, AST edges preserved, stays `derived` with `typecheck_error`).
    - Non-Go file in queried scope (even SCIP-covered) -> stays `derived` (`unsupported_exact_language` / `missing_compiler_coverage`).
 4. **Ambiguous / `test_only_consumers` cases**:
-   - Production helper called ONLY by `TestFoo` in `foo_test.go` -> NOT reported as `unused`; reported in `test_only_consumers` with `test_only_consumers: true`.
+   - Production helper called ONLY by a Go test function in a `*_test.go` file -> NOT reported as `unused`; reported in `test_only_consumers` with `test_only_consumers: true`.
    - Exported symbol in public package -> suppressed as `library_public_api`; unexported unused symbol -> reported dead; exported unused symbol in `internal/` (when full module is covered) -> reported dead.
 5. **Boundaries & gates**:
    - `CGO_ENABLED=0 go test ./internal/storage/localgraph/... ./internal/contentpolicy/...` passes with 0 CgoFiles.

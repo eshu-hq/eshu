@@ -362,6 +362,7 @@ func scanIndexedFiles(absRoot string, goFiles []string) (map[string]FileASTScan,
 
 	for _, relPath := range goFiles {
 		fullPath := filepath.Join(absRoot, filepath.FromSlash(relPath))
+		// #nosec G304 -- reads indexed Go source file under the resolved local worktree root.
 		data, err := os.ReadFile(fullPath)
 		if err != nil {
 			continue

@@ -178,57 +178,7 @@ exist.
 
 ## Local Exact Certification (`local_lightweight`)
 
-The `local_lightweight` profile answers dead code from the SQLite localgraph
-(`localgraph.find_dead_code`, `eshu local dead-code`, certifier in
-`go/internal/storage/localgraph/exactdeadcode/`). Compiler-exact Go edges come
-from `go/internal/storage/localgraph/gotypecheck/`: `go/packages` + `go/types`
-static `CALLS`/`REFERENCES`/`IMPLEMENTS` (`resolution_method = "compiler_go"`),
-hybrid RTA (closed `main` binaries) + CHA (library packages) interface
-dispatch over SSA, fresh `file_exactness` coverage, and per-file
-`exactness_blockers` with `symbol_roots`.
-
-A queried scope `S` promotes to `truth.level = "exact"` only when the single
-fail-closed predicate `CertifyScope` holds on all six clauses:
-
-1. Non-empty scope (`len(F(S)) > 0`).
-2. Every file in `S` has fresh `compiler_go` or `scip` coverage with matching
-   `files.content_hash` (TOCTOU-checked in the commit transaction and at query
-   time).
-3. Zero observed blockers across all files in `S`, including generated and
-   `*_test.go` files, and zero skipped source files (`skipped_source_file`).
-4. Every non-test file in `S` is a certified exact language (`go` only).
-5. For exported non-`library_public_api` candidates in `internal/` or `cmd/`,
-   same-module siblings are covered and blocker-free, and no `go_linkname`
-   exists anywhere in the module (unexported symbols need only `S` itself
-   covered); otherwise `partial_module_scope`.
-6. Output is untruncated (`truncated == false`, covering the candidate-scan
-   cap, `limit`, `offset > 0`, and the byte-budget cap).
-
-Otherwise the scope stays `derived` with
-`truth.reason = "scope has N exactness blocker(s): <sorted distinct kinds>"`
-and `analysis.observed_blockers` sorted deterministically by `path`, `line`,
-`blocker_kind`, `detail`.
-
-The closed blocker taxonomy (15) is `reflect_usage`, `unsafe_usage`,
-`plugin_usage`, `go_linkname`, `go_embed`, `template_dispatch`,
-`encoding_reflection`, `cgo_usage`, `unmodeled_router`, `uncompiled_build_tag`,
-`typecheck_error`, `skipped_source_file`, `missing_compiler_coverage`,
-`unsupported_exact_language`, `partial_module_scope`.
-
-Modeled Go frameworks (7) are `net_http`, `chi`, `gin`, `echo`, `fiber`,
-`cobra`, `controller_runtime`. Reachability additionally roots `main`/`init`,
-exported non-`internal`/`cmd`/`main` package symbols (`library_public_api`),
-external/stdlib `types.Implements` callbacks, `file:<path>` package-level
-`var` initializer references, and `ServeHTTP`/`Reconcile`/`SetupWithManager`
-framework signatures. Blank `var _ I = (*T)(nil)` assertions emit
-`IMPLEMENTS` only and never suppress dead candidates.
-
-Test handling runs in two passes: production reachability first, then test
-reachability. A non-test, non-generated symbol unreachable in pass 1 but
-reachable in pass 2 is reported live with `test_only_consumers: true` in a
-dedicated list, never as `unused`. Only symbols unreachable in both passes are
-dead candidates (`unused` when `exact`, `unused` with explicit blockers when
-`derived`).
+In `local_lightweight`, SQLite localgraph (`localgraph.find_dead_code`, `eshu local dead-code`) runs `gotypecheck` (`compiler_go` + hybrid RTA/CHA) and certifies `truth.level = "exact"` only when all six `exactdeadcode.CertifyScope` clauses pass; otherwise it stays `derived` with explicit blockers. See [Dead Code Language Maturity](dead-code-language-maturity.md#local-exact-certification) for the predicate, 15-blocker taxonomy, seven modeled Go frameworks, and two-pass `test_only_consumers` rules.
 
 ## Exactness Rule
 
