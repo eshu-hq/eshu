@@ -15,8 +15,12 @@ flowchart LR
     R --> E[relationships schema-driven evidence]
 ```
 
-Both inputs produce equal `File` values for the same source, so the two facts
-the collector emits for one file reach one decision path in `relationships`.
+For lock-free inputs, both paths produce equal `File` values for the same
+source so the two facts the collector emits for one file reach one decision
+path in `relationships`. Lock-file provider rows (`terraform_lock_providers`)
+ride structured `file` facts only, so a lock-pinned `file` fact resolves
+`exact` while the raw `content` fact falls back to inline constraints or
+`union_fallback`.
 
 ## Exported surface
 

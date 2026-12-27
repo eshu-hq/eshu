@@ -229,3 +229,47 @@ func TestTerraformSchemaCountsRawParseErrors(t *testing.T) {
 		t.Fatalf("TerraformSchema.ParseErrors = %d, want 1", got)
 	}
 }
+
+func TestTerraformSchemaStructuredLockPinDiffersFromRawUnion(t *testing.T) {
+	useTerraformSchemaDirForTest(t, "")
+
+	raw := rawTerraformEnvelope("queues.tf", `terraform {
+  required_providers {
+    aws = { source = "hashicorp/aws" }
+  }
+}
+
+resource "aws_sqs_queue" "jobs" {
+  name = "jobs-queue"
+}`)
+	structured := facts.Envelope{ScopeID: "repo-infra", Payload: map[string]any{
+		"relative_path": "queues.tf",
+		"parsed_file_data": map[string]any{
+			"terraform_resources": []any{
+				map[string]any{"resource_type": "aws_sqs_queue", "resource_name": "jobs", "attributes": map[string]any{"name": "jobs-queue"}},
+			},
+			"terraform_blocks": []any{map[string]any{
+				"required_provider_sources": "aws=hashicorp/aws",
+			}},
+			"terraform_lock_providers": []any{
+				map[string]any{"source": "registry.terraform.io/hashicorp/aws", "version": "5.100.0"},
+			},
+		},
+	}}
+	catalog := []CatalogEntry{{RepoID: "repo-jobs", Aliases: []string{"jobs-queue"}}}
+
+	rawEv := DiscoverEvidence([]facts.Envelope{raw}, catalog)
+	structEv := DiscoverEvidence([]facts.Envelope{structured}, catalog)
+	if len(rawEv) != 1 || len(structEv) != 1 {
+		t.Fatalf("len(raw)=%d len(structured)=%d, want 1 each", len(rawEv), len(structEv))
+	}
+	if got := toDetailsString(rawEv[0].Details["schema_resolution_mode"]); got != "union_fallback" {
+		t.Fatalf("raw schema_resolution_mode = %q, want union_fallback", got)
+	}
+	if got := toDetailsString(structEv[0].Details["schema_resolution_mode"]); got != "exact" {
+		t.Fatalf("structured schema_resolution_mode = %q, want exact", got)
+	}
+	if got := toDetailsString(structEv[0].Details["schema_bundle_versions"]); len(got) < 2 || got[:2] != "5." {
+		t.Fatalf("structured schema_bundle_versions = %q, want 5.x bundle", got)
+	}
+}
