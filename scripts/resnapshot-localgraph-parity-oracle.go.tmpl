@@ -10,20 +10,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
-	"strings"
 
 	parser "github.com/eshu-hq/eshu-parser"
 )
-
-type canonicalDecl struct {
-	File      string `json:"file"`
-	Name      string `json:"name"`
-	Kind      string `json:"kind"`
-	Receiver  string `json:"receiver,omitempty"`
-	StartLine int    `json:"start_line"`
-	EndLine   int    `json:"end_line"`
-}
 
 type goldenDecl struct {
 	File              string `json:"file"`
@@ -44,13 +33,13 @@ type languageParityGolden struct {
 	Fixtures           []string        `json:"fixtures"`
 	Forbidden          []string        `json:"forbidden_names"`
 	Declarations       []goldenDecl    `json:"declarations"`
-	ParserDeclarations []canonicalDecl `json:"parser_declarations"`
+	ParserDeclarations []projectedDecl `json:"parser_declarations"`
 }
 
 type rawOracleFixture struct {
-	Fixture       string         `json:"fixture"`
-	FixtureSHA256 string         `json:"fixture_sha256"`
-	Buckets       map[string]any `json:"buckets"`
+	Fixture       string                      `json:"fixture"`
+	FixtureSHA256 string                      `json:"fixture_sha256"`
+	Buckets       map[string][]map[string]any `json:"buckets"`
 }
 
 type rawOracleFile struct {
@@ -118,7 +107,7 @@ func main() {
 			ParserRepo:   parserRepo,
 			ParserCommit: parserCommit,
 		}
-		var decls []canonicalDecl
+		var decls []projectedDecl
 		for _, fixture := range g.Fixtures {
 			fp := filepath.Join(fixtureDir, fixture)
 			srcBytes, err := os.ReadFile(fp)
@@ -130,7 +119,7 @@ func main() {
 			if err != nil {
 				panic(fmt.Errorf("%s/%s: %w", lang, fixture, err))
 			}
-			buckets := make(map[string]any, len(relevantBuckets))
+			buckets := make(map[string][]map[string]any, len(relevantBuckets))
 			for _, b := range relevantBuckets {
 				if rows, ok := payload[b].([]map[string]any); ok && len(rows) > 0 {
 					buckets[b] = rows
@@ -141,9 +130,9 @@ func main() {
 				FixtureSHA256: hex.EncodeToString(fsum[:]),
 				Buckets:       buckets,
 			})
-			decls = append(decls, projectPayload(fixture, payload)...)
+			decls = append(decls, projectRawOracleBuckets(fixture, buckets)...)
 		}
-		sortCanonicalDecls(decls)
+		sortProjectedDecls(decls)
 		g.ParserDeclarations = decls
 
 		rawBytes, err := json.MarshalIndent(rawDoc, "", "  ")
@@ -203,112 +192,4 @@ func checkEqual(path string, want []byte) {
 	if string(got) != string(want) {
 		panic(fmt.Errorf("drift detected in %s: re-run scripts/resnapshot-localgraph-parity-oracle.sh", path))
 	}
-}
-
-func projectPayload(file string, payload map[string]any) []canonicalDecl {
-	var out []canonicalDecl
-	appendRow := func(name, kind, receiver string, start, end int) {
-		name = strings.TrimSpace(name)
-		if name == "" {
-			return
-		}
-		if end < start {
-			end = start
-		}
-		out = append(out, canonicalDecl{
-			File:      file,
-			Name:      name,
-			Kind:      kind,
-			Receiver:  strings.TrimSpace(receiver),
-			StartLine: start,
-			EndLine:   end,
-		})
-	}
-	strField := func(m map[string]any, key string) string {
-		s, _ := m[key].(string)
-		return strings.TrimSpace(s)
-	}
-	intField := func(m map[string]any, key string) int {
-		switch v := m[key].(type) {
-		case int:
-			return v
-		case int64:
-			return int(v)
-		case float64:
-			return int(v)
-		default:
-			return 0
-		}
-	}
-	rows := func(bucket string) []map[string]any {
-		r, _ := payload[bucket].([]map[string]any)
-		return r
-	}
-	for _, r := range rows("classes") {
-		switch strField(r, "declaration_kind") {
-		case "struct":
-			appendRow(strField(r, "name"), "struct", "", intField(r, "line_number"), intField(r, "end_line"))
-		case "enum", "object", "union":
-			appendRow(strField(r, "name"), "type", "", intField(r, "line_number"), intField(r, "end_line"))
-		case "companion_object":
-			continue
-		default:
-			appendRow(strField(r, "name"), "class", "", intField(r, "line_number"), intField(r, "end_line"))
-		}
-	}
-	for _, r := range rows("structs") {
-		appendRow(strField(r, "name"), "struct", "", intField(r, "line_number"), intField(r, "end_line"))
-	}
-	for _, r := range rows("records") {
-		appendRow(strField(r, "name"), "class", "", intField(r, "line_number"), intField(r, "end_line"))
-	}
-	for _, b := range []string{"interfaces", "traits", "protocols"} {
-		for _, r := range rows(b) {
-			appendRow(strField(r, "name"), "interface", "", intField(r, "line_number"), intField(r, "end_line"))
-		}
-	}
-	for _, b := range []string{"enums", "unions", "typedefs", "type_aliases"} {
-		for _, r := range rows(b) {
-			appendRow(strField(r, "name"), "type", "", intField(r, "line_number"), intField(r, "end_line"))
-		}
-	}
-	for _, r := range rows("modules") {
-		appendRow(strField(r, "name"), "module", "", intField(r, "line_number"), intField(r, "end_line"))
-	}
-	for _, r := range rows("functions") {
-		receiver := strField(r, "class_context")
-		if receiver == "" {
-			receiver = strField(r, "context")
-		}
-		if receiver == "" {
-			receiver = strField(r, "impl_context")
-		}
-		if receiver == "" {
-			receiver = strField(r, "trait_context")
-		}
-		kind := "function"
-		if receiver != "" {
-			kind = "method"
-		}
-		appendRow(strField(r, "name"), kind, receiver, intField(r, "line_number"), intField(r, "end_line"))
-	}
-	return out
-}
-
-func sortCanonicalDecls(decls []canonicalDecl) {
-	sort.Slice(decls, func(i, j int) bool {
-		if decls[i].File != decls[j].File {
-			return decls[i].File < decls[j].File
-		}
-		if decls[i].StartLine != decls[j].StartLine {
-			return decls[i].StartLine < decls[j].StartLine
-		}
-		if decls[i].Kind != decls[j].Kind {
-			return decls[i].Kind < decls[j].Kind
-		}
-		if decls[i].Receiver != decls[j].Receiver {
-			return decls[i].Receiver < decls[j].Receiver
-		}
-		return decls[i].Name < decls[j].Name
-	})
 }

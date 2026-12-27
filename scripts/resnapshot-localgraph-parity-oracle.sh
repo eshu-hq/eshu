@@ -50,10 +50,13 @@ if [[ "${ACTUAL_SHA}" != "${ESHU_PARSER_COMMIT}" ]]; then
 fi
 
 HARNESS="${TMP_ROOT}/resnapshot.go"
+PROJECT_SRC="${REPO_ROOT}/go/internal/storage/localgraph/parity_oracle_project_test.go"
+PROJECT_DST="${TMP_ROOT}/project.go"
 cp "${HARNESS_TMPL}" "${HARNESS}"
+sed 's/^package localgraph$/package main/' "${PROJECT_SRC}" > "${PROJECT_DST}"
 
 (
   cd "${PARSER_SRC}"
   CGO_ENABLED=1 CGO_CFLAGS="-O2 -g -std=gnu17" \
-    go run "${HARNESS}" "${PARITY_DIR}" "${ESHU_PARSER_REPO}" "${ESHU_PARSER_COMMIT}" "${VERIFY_ONLY}"
+    go run "${HARNESS}" "${PROJECT_DST}" "${PARITY_DIR}" "${ESHU_PARSER_REPO}" "${ESHU_PARSER_COMMIT}" "${VERIFY_ONLY}"
 )

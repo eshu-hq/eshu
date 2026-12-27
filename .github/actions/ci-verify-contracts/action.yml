@@ -95,3 +95,9 @@ runs:
       if: ${{ inputs.mode != 'smoke' }}
       shell: bash
       run: scripts/verify_accuracy_golden_gate.sh
+    - name: Verify localgraph C3.8 parity oracle against live eshu-parser
+      if: ${{ inputs.mode != 'smoke' }}
+      shell: bash
+      run: |
+        scripts/test-resnapshot-localgraph-parity-oracle.sh
+        scripts/resnapshot-localgraph-parity-oracle.sh --verify

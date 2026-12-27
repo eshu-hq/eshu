@@ -10,8 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
-	"strings"
 	"testing"
 )
 
@@ -41,20 +39,10 @@ type rawOracleFixture struct {
 	Buckets       map[string][]map[string]any `json:"buckets"`
 }
 
-type projectedDecl struct {
-	File      string `json:"file"`
-	Name      string `json:"name"`
-	Kind      string `json:"kind"`
-	Receiver  string `json:"receiver,omitempty"`
-	StartLine int    `json:"start_line"`
-	EndLine   int    `json:"end_line"`
-}
-
 func TestParityOracleRawPayloadsMatchGoldensAndProvenance(t *testing.T) {
 	t.Parallel()
 
-	parityDir := filepath.Join("testdata", "parity")
-	provRaw, err := os.ReadFile(filepath.Join(parityDir, "oracle_provenance.json"))
+	provRaw, err := os.ReadFile(filepath.Join("testdata", "parity", "oracle_provenance.json"))
 	if err != nil {
 		t.Fatalf("read oracle_provenance.json: %v", err)
 	}
@@ -66,20 +54,10 @@ func TestParityOracleRawPayloadsMatchGoldensAndProvenance(t *testing.T) {
 		t.Fatalf("invalid provenance header: %+v", prov)
 	}
 
-	scriptPath := filepath.Join("..", "..", "..", "..", "scripts", "resnapshot-localgraph-parity-oracle.sh")
-	scriptBytes, err := os.ReadFile(scriptPath)
-	if err != nil {
-		t.Fatalf("read resnapshot script %q: %v", scriptPath, err)
-	}
-	if !strings.Contains(string(scriptBytes), prov.ParserCommit) {
-		t.Fatalf("resnapshot script %q does not pin parser_commit %q", scriptPath, prov.ParserCommit)
-	}
-
 	var seenLangs []string
 	for _, entry := range prov.Languages {
 		seenLangs = append(seenLangs, entry.Language)
-		rawPath := filepath.Join(parityDir, "oracle_raw", entry.Language+".parser.json")
-		rawBytes, err := os.ReadFile(rawPath)
+		rawBytes, err := os.ReadFile(filepath.Join("testdata", "parity", "oracle_raw", entry.Language+".parser.json"))
 		if err != nil {
 			t.Fatalf("%s read raw oracle: %v", entry.Language, err)
 		}
@@ -95,8 +73,7 @@ func TestParityOracleRawPayloadsMatchGoldensAndProvenance(t *testing.T) {
 				entry.Language, rawDoc.Language, rawDoc.ParserCommit, entry.Language, prov.ParserCommit)
 		}
 
-		goldenPath := filepath.Join(parityDir, entry.Language+".golden.json")
-		goldenBytes, err := os.ReadFile(goldenPath)
+		goldenBytes, err := os.ReadFile(filepath.Join("testdata", "parity", entry.Language+".golden.json"))
 		if err != nil {
 			t.Fatalf("%s read golden: %v", entry.Language, err)
 		}
@@ -120,7 +97,7 @@ func TestParityOracleRawPayloadsMatchGoldensAndProvenance(t *testing.T) {
 		var rawFixtures []string
 		for _, fx := range rawDoc.Fixtures {
 			rawFixtures = append(rawFixtures, fx.Fixture)
-			fxBytes, err := os.ReadFile(filepath.Join(parityDir, "fixtures", fx.Fixture))
+			fxBytes, err := os.ReadFile(filepath.Join("testdata", "parity", "fixtures", fx.Fixture))
 			if err != nil {
 				t.Fatalf("%s read fixture %q: %v", entry.Language, fx.Fixture, err)
 			}
@@ -147,109 +124,55 @@ func TestParityOracleRawPayloadsMatchGoldensAndProvenance(t *testing.T) {
 	}
 }
 
+func TestProjectRawOracleBucketsHandlesAllKindsAndCompanionObject(t *testing.T) {
+	t.Parallel()
+
+	buckets := map[string][]map[string]any{
+		"classes": {
+			{"name": "Engine", "declaration_kind": "struct", "line_number": int64(1), "end_line": int64(3)},
+			{"name": "Mode", "declaration_kind": "enum", "line_number": 5, "end_line": 8},
+			{"name": "Defaults", "declaration_kind": "object", "line_number": 10, "end_line": 12},
+			{"name": "RawUnion", "declaration_kind": "union", "line_number": 14, "end_line": 16},
+			{"name": "Companion", "declaration_kind": "companion_object", "line_number": 18, "end_line": 20},
+			{"name": "FallbackClass", "declaration_kind": "unknown_future_kind", "line_number": float64(22), "end_line": float64(25)},
+		},
+		"records":      {{"name": "JobRecord", "line_number": 27, "end_line": 27}},
+		"interfaces":   {{"name": "Runner", "line_number": 30, "end_line": 32}},
+		"enums":        {{"name": "Stage", "line_number": 34, "end_line": 36}},
+		"type_aliases": {{"name": "ScoreValue", "line_number": 38, "end_line": 38}},
+		"functions": {
+			{"name": "topFn", "line_number": 40, "end_line": 42},
+			{"name": "run", "class_context": "Runner", "line_number": 44, "end_line": 46},
+			{"name": "format", "context": "Helpers", "line_number": 48, "end_line": 50},
+			{"name": "tick", "impl_context": "Engine", "line_number": 52, "end_line": 54},
+			{"name": "traitMethod", "trait_context": "Runnable", "line_number": 56, "end_line": 58},
+		},
+	}
+
+	got := projectRawOracleBuckets("synthetic.src", buckets)
+	sortProjectedDecls(got)
+	want := []projectedDecl{
+		{File: "synthetic.src", Name: "Engine", Kind: "struct", StartLine: 1, EndLine: 3},
+		{File: "synthetic.src", Name: "Mode", Kind: "type", StartLine: 5, EndLine: 8},
+		{File: "synthetic.src", Name: "Defaults", Kind: "type", StartLine: 10, EndLine: 12},
+		{File: "synthetic.src", Name: "RawUnion", Kind: "type", StartLine: 14, EndLine: 16},
+		{File: "synthetic.src", Name: "FallbackClass", Kind: "class", StartLine: 22, EndLine: 25},
+		{File: "synthetic.src", Name: "JobRecord", Kind: "class", StartLine: 27, EndLine: 27},
+		{File: "synthetic.src", Name: "Runner", Kind: "interface", StartLine: 30, EndLine: 32},
+		{File: "synthetic.src", Name: "Stage", Kind: "type", StartLine: 34, EndLine: 36},
+		{File: "synthetic.src", Name: "ScoreValue", Kind: "type", StartLine: 38, EndLine: 38},
+		{File: "synthetic.src", Name: "topFn", Kind: "function", StartLine: 40, EndLine: 42},
+		{File: "synthetic.src", Name: "run", Kind: "method", Receiver: "Runner", StartLine: 44, EndLine: 46},
+		{File: "synthetic.src", Name: "format", Kind: "method", Receiver: "Helpers", StartLine: 48, EndLine: 50},
+		{File: "synthetic.src", Name: "tick", Kind: "method", Receiver: "Engine", StartLine: 52, EndLine: 54},
+		{File: "synthetic.src", Name: "traitMethod", Kind: "method", Receiver: "Runnable", StartLine: 56, EndLine: 58},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("projectRawOracleBuckets mismatch:\n  got:  %+v\n  want: %+v", got, want)
+	}
+}
+
 func sha256Hex(b []byte) string {
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
-}
-
-func projectRawOracleBuckets(file string, buckets map[string][]map[string]any) []projectedDecl {
-	var out []projectedDecl
-	appendRow := func(name, kind, receiver string, start, end int) {
-		name = strings.TrimSpace(name)
-		if name == "" {
-			return
-		}
-		if end < start {
-			end = start
-		}
-		out = append(out, projectedDecl{
-			File:      file,
-			Name:      name,
-			Kind:      kind,
-			Receiver:  strings.TrimSpace(receiver),
-			StartLine: start,
-			EndLine:   end,
-		})
-	}
-	strField := func(m map[string]any, key string) string {
-		s, _ := m[key].(string)
-		return strings.TrimSpace(s)
-	}
-	intField := func(m map[string]any, key string) int {
-		switch v := m[key].(type) {
-		case float64:
-			return int(v)
-		case int:
-			return v
-		default:
-			return 0
-		}
-	}
-	for _, r := range buckets["classes"] {
-		switch strField(r, "declaration_kind") {
-		case "struct":
-			appendRow(strField(r, "name"), "struct", "", intField(r, "line_number"), intField(r, "end_line"))
-		case "enum", "object", "union":
-			appendRow(strField(r, "name"), "type", "", intField(r, "line_number"), intField(r, "end_line"))
-		case "companion_object":
-			continue
-		default:
-			appendRow(strField(r, "name"), "class", "", intField(r, "line_number"), intField(r, "end_line"))
-		}
-	}
-	for _, r := range buckets["structs"] {
-		appendRow(strField(r, "name"), "struct", "", intField(r, "line_number"), intField(r, "end_line"))
-	}
-	for _, r := range buckets["records"] {
-		appendRow(strField(r, "name"), "class", "", intField(r, "line_number"), intField(r, "end_line"))
-	}
-	for _, b := range []string{"interfaces", "traits", "protocols"} {
-		for _, r := range buckets[b] {
-			appendRow(strField(r, "name"), "interface", "", intField(r, "line_number"), intField(r, "end_line"))
-		}
-	}
-	for _, b := range []string{"enums", "unions", "typedefs", "type_aliases"} {
-		for _, r := range buckets[b] {
-			appendRow(strField(r, "name"), "type", "", intField(r, "line_number"), intField(r, "end_line"))
-		}
-	}
-	for _, r := range buckets["modules"] {
-		appendRow(strField(r, "name"), "module", "", intField(r, "line_number"), intField(r, "end_line"))
-	}
-	for _, r := range buckets["functions"] {
-		receiver := strField(r, "class_context")
-		if receiver == "" {
-			receiver = strField(r, "context")
-		}
-		if receiver == "" {
-			receiver = strField(r, "impl_context")
-		}
-		if receiver == "" {
-			receiver = strField(r, "trait_context")
-		}
-		kind := "function"
-		if receiver != "" {
-			kind = "method"
-		}
-		appendRow(strField(r, "name"), kind, receiver, intField(r, "line_number"), intField(r, "end_line"))
-	}
-	return out
-}
-
-func sortProjectedDecls(decls []projectedDecl) {
-	sort.Slice(decls, func(i, j int) bool {
-		if decls[i].File != decls[j].File {
-			return decls[i].File < decls[j].File
-		}
-		if decls[i].StartLine != decls[j].StartLine {
-			return decls[i].StartLine < decls[j].StartLine
-		}
-		if decls[i].Kind != decls[j].Kind {
-			return decls[i].Kind < decls[j].Kind
-		}
-		if decls[i].Receiver != decls[j].Receiver {
-			return decls[i].Receiver < decls[j].Receiver
-		}
-		return decls[i].Name < decls[j].Name
-	})
 }
