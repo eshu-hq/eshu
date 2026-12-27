@@ -51,7 +51,7 @@ Candidate B wins because ETags, registry digests, and Kubernetes resource versio
 | Precedent in `extensionhost` | None | Exact mirror of `HostDerivedTargetKey`, `HostMintedGitHubTokenKey`, and `pagedWireResult.Page` (`pagination.go`) |
 | Strict validation (`DisallowUnknownFields`) | Requires SDK struct edit | Host wire wrapper decodes `"cursor"` strictly and rejects unknown fields |
 
-Candidate B wins because it matches `extensionhost`'s proven additive rollout pattern while keeping `go/go.mod`'s `eshu-sdk/collector v0.3.0` pin untouched. Note: `checkPageEnvelope` enforces `collector-sdk/v1alpha3` only when a `page` envelope is present; single-shot `v1alpha1` satellites may emit `"cursor"` without bumping `sdkProtocol` (pinned by `TestScopeCursorV1Alpha1WireAndLifecycle`).
+Candidate B wins because it matches `extensionhost`'s proven additive rollout pattern without requiring a breaking `eshu-sdk` wire protocol bump (core `go/go.mod` pins `eshu-sdk/collector v0.4.1`, while external satellites remain on published `v0.3.0`). Note: `checkPageEnvelope` enforces `collector-sdk/v1alpha3` only when a `page` envelope is present; single-shot `v1alpha1` satellites may emit `"cursor"` without bumping `sdkProtocol` (pinned by `TestScopeCursorV1Alpha1WireAndLifecycle`).
 
 ## Detailed Design
 
