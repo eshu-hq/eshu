@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/goldengate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/fixtures"
@@ -206,7 +205,7 @@ func TestFactStoreReadDeltaUnionActiveOverCapFailsClosed(t *testing.T) {
 	store := NewFactStore(database)
 
 	snapshot, err := store.ReadDeltaUnionActive(context.Background(), []string{"scope-1"})
-	var overCap *goldengate.DeltaUnionCapError
+	var overCap *DeltaUnionCapError
 	if !errors.As(err, &overCap) {
 		t.Fatalf("ReadDeltaUnionActive() error = %v, want *DeltaUnionCapError", err)
 	}
@@ -243,7 +242,7 @@ func TestFactStoreReadDeltaUnionActiveOverCapCountsDroppedRows(t *testing.T) {
 	store := NewFactStore(database)
 
 	_, err := store.ReadDeltaUnionActive(context.Background(), []string{"scope-1"})
-	var overCap *goldengate.DeltaUnionCapError
+	var overCap *DeltaUnionCapError
 	if !errors.As(err, &overCap) {
 		t.Fatalf("ReadDeltaUnionActive() error = %v, want *DeltaUnionCapError (drops count)", err)
 	}
@@ -315,7 +314,7 @@ func stagedActiveGenerations(n int) [][]any {
 
 // TestFactStoreReadDeltaUnionActiveOverScopeCapFailsClosed pins #12300: the
 // unfiltered ACTIVE generations read queries cap+1 (2001) rows and fails closed
-// with *goldengate.DeltaUnionCapError (Unit: "scopes", AtLeast: true) past
+// with *DeltaUnionCapError (Unit: "scopes", AtLeast: true) past
 // 2000 active scopes instead of silently truncating at LIMIT 2000.
 func TestFactStoreReadDeltaUnionActiveOverScopeCapFailsClosed(t *testing.T) {
 	database := &deltaUnionCapDB{
@@ -325,7 +324,7 @@ func TestFactStoreReadDeltaUnionActiveOverScopeCapFailsClosed(t *testing.T) {
 	store := NewFactStore(database)
 
 	snapshot, err := store.ReadDeltaUnionActive(context.Background(), nil)
-	var overCap *goldengate.DeltaUnionCapError
+	var overCap *DeltaUnionCapError
 	if !errors.As(err, &overCap) {
 		t.Fatalf("ReadDeltaUnionActive() error = %v, want *DeltaUnionCapError", err)
 	}

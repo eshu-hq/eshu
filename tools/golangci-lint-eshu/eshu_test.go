@@ -31,4 +31,9 @@ func TestNolintAnalyzer(t *testing.T) {
 
 func TestExhaustiveAnalyzer(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), ExhaustiveAnalyzer, "github.com/eshu-hq/eshu/go/enumseed")
+	for name := range closedEnums {
+		if len(name) >= 44 && name[:44] == "github.com/eshu-hq/eshu/go/internal/searchbe" {
+			t.Fatalf("closedEnums retains retired searchbench enum %q", name)
+		}
+	}
 }

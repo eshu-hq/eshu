@@ -9,6 +9,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -20,7 +21,7 @@ func newIngesterIngestionStore(database db.ExecQueryer, instruments *telemetry.I
 	committer := postgres.NewIngestionStore(database)
 	committer.Logger = logger
 	committer.Instruments = instruments
-	committer.TerraformBackendCaller = postgres.TerraformBackendCallerIngester
+	committer.TerraformBackendCaller = pgtfstate.TerraformBackendCallerIngester
 	return committer
 }
 
@@ -34,6 +35,6 @@ func newIngesterConfigStateDriftTrigger(queue runtime.ReducerIntentWriter, datab
 		Queue:       queue,
 		DB:          database,
 		Instruments: instruments,
-		Caller:      postgres.TerraformBackendCallerIngester,
+		Caller:      pgtfstate.TerraformBackendCallerIngester,
 	}
 }

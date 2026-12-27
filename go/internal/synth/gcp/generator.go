@@ -104,9 +104,8 @@ func validateReservedScopeMetadata(key, value string, opts Options) error {
 // TestGenerateIsByteIdenticalForSameSeed — because generation draws only from
 // a math/rand/v2 PCG seeded from Options.Seed, iterates the fixed, sorted
 // assetTypeInventory, and the output is passed through
-// replay.Canonicalize(replay.DefaultCanonicalOptions()), the same fail-closed
-// canonicalization go/internal/replay/recorder applies to a live-recorded
-// cassette.
+// replay.Canonicalize(replay.DefaultCanonicalOptions()) for fail-closed
+// canonicalization.
 //
 // Generate never touches the network or the filesystem, and no credential of
 // any kind is read or required: every value is synthesized from the seed and
@@ -172,8 +171,7 @@ func Generate(opts Options) ([]byte, error) {
 		return nil, fmt.Errorf("synth/gcp: canonicalize cassette: %w", err)
 	}
 	// Load the output back through the real fail-closed codec: the generator
-	// must never emit a cassette the replay loader would reject, mirroring
-	// the recorder precedent's load-back guard (go/internal/replay/recorder).
+	// must never emit a cassette the replay loader would reject.
 	if _, err := cassette.ParseAndValidate(canonical); err != nil {
 		return nil, fmt.Errorf("synth/gcp: generated cassette failed validation: %w", err)
 	}

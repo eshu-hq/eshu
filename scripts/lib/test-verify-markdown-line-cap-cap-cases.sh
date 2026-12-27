@@ -108,8 +108,8 @@ test_unterminated_final_line_is_counted() {
 	rm -rf "${repo}"
 }
 
-# go/cmd/audit-preflight/testdata carries fixture Markdown whose length is an
-# input to a test. Capping it would be wrong, so the skip is real behavior,
+# Fixture Markdown under testdata/ has length driven by test inputs rather than
+# human prose. Capping it would be wrong, so the skip is real behavior,
 # not defensive coding.
 test_testdata_markdown_is_skipped() {
 	local repo tsv

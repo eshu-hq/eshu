@@ -26,18 +26,9 @@ collects them and the validator checks them):
 
 ## Validator
 
-```bash
-cd go
-# Validate a saved issue body.
-go run ./cmd/audit-preflight -file path/to/issue.md
-# Or pipe it in.
-gh issue view <N> --json body -q .body | go run ./cmd/audit-preflight
-```
-
-The validator fails when a required section is absent or empty, or when the gap
-class or owner surface is outside the taxonomy. The gap-class and owner-surface
-taxonomy is owned by `go/internal/auditpreflight` and reused by the local
-[competitive audit report generator](#related).
+The in-tree `audit-preflight` CLI and validator package were retired after the
+competitive-audit taxonomy moved to the issue template form directly. Check the
+required sections above before filing an audit issue.
 
 ## Duplicate detection
 
@@ -55,8 +46,7 @@ is `already tracked`, link the existing issue and do not open a new one.
 
 ## Dogfood examples
 
-The three classic comparisons map to three outcomes (validated fixtures live in
-`go/cmd/audit-preflight/testdata`):
+The three classic comparisons map to three outcomes:
 
 | Competitor | Gap class | Outcome |
 | --- | --- | --- |
@@ -68,4 +58,3 @@ The three classic comparisons map to three outcomes (validated fixtures live in
 
 - [Capability Catalog](../../public/reference/capability-catalog.md)
 - Local competitive audit report generator (issue #2716): reuses this taxonomy.
-- `go/internal/auditpreflight/README.md`

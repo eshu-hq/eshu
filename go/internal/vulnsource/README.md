@@ -154,15 +154,3 @@ concurrency code changed, and the check is a pure function of the input string, 
 there are no terminal queue or row counts. No migration is added:
 `TestPublicAdvisoryReconcileFunctionDoesNotAdmitGHSA` pins that migration 254's
 reconcile function still refuses `ghsa`.
-
-## CVE List shard mapping
-
-`CVEListShardForCVEID` maps a CVE ID to its CVE List v5 shard directory,
-`cves/<year>/<NNNxxx>`, grouping sequence numbers in batches of 1,000;
-`CVEListDirtyShards` reduces delta-touched IDs to the sorted unique shards
-needing re-collection, and `CVEListShardGenerations` builds one full-replace
-generation per dirty shard with its fact count (`Records` plus `References`,
-see `CVEListShardCounts`). This is the
-item 5.1 measurement substrate (#9961, plan §4.4): pure string accounting,
-no network, database, or workflow mutation. The measured verdict lives in
-(#9961).

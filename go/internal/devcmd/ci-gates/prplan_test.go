@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/cigates"
+	"gopkg.in/yaml.v3"
 )
 
 func TestTrustedPRWorkflowDefinitionsKeepNonGateEventSemantics(t *testing.T) {
@@ -24,7 +25,7 @@ func TestTrustedPRWorkflowDefinitionsKeepNonGateEventSemantics(t *testing.T) {
 	for _, def := range defs {
 		byFile[def.File] = def
 	}
-	for _, file := range []string{"test.yml", "build.yml", "refresh-cassettes.yml"} {
+	for _, file := range []string{"test.yml", "build.yml"} {
 		if _, ok := byFile[file]; !ok {
 			t.Fatalf("missing PR workflow %s", file)
 		}
@@ -32,15 +33,114 @@ func TestTrustedPRWorkflowDefinitionsKeepNonGateEventSemantics(t *testing.T) {
 	if !byFile["test.yml"].Synchronize || !byFile["build.yml"].Synchronize {
 		t.Fatal("synchronize workflows were not parsed")
 	}
-	if byFile["refresh-cassettes.yml"].Synchronize {
-		t.Fatal("opened/labeled-only workflows must not join synchronize plan")
-	}
 	if !reflect.DeepEqual(byFile["build.yml"].Branches, []string{"main"}) {
 		t.Fatalf("build workflow lost base branch filter: %v", byFile["build.yml"].Branches)
 	}
 	if len(byFile["build.yml"].Paths) == 0 {
 		t.Fatal("non-gate build workflow lost paths allowlist")
 	}
+	// Real-tree guard: decode every workflow in .github/workflows/ and verify
+	// that any workflow whose on.pull_request.types omits synchronize (such as
+	// labeled-only or opened-only workflows) never joins the synchronize plan.
+	realEntries, err := os.ReadDir(filepath.Join("../../../..", ".github", "workflows"))
+	if err != nil {
+		t.Fatalf("read real workflows dir: %v", err)
+	}
+	for _, entry := range realEntries {
+		if entry.IsDir() || (!strings.HasSuffix(entry.Name(), ".yml") && !strings.HasSuffix(entry.Name(), ".yaml")) {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join("../../../..", ".github", "workflows", entry.Name()))
+		if err != nil {
+			t.Fatalf("read real workflow %s: %v", entry.Name(), err)
+		}
+		var doc struct {
+			On yaml.Node `yaml:"on"`
+		}
+		if err := yaml.Unmarshal(raw, &doc); err != nil {
+			t.Fatalf("parse real workflow %s: %v", entry.Name(), err)
+		}
+		prTypes := pullRequestEventTypes(&doc.On)
+		if len(prTypes) > 0 && !slices.Contains(prTypes, "synchronize") {
+			def, ok := byFile[entry.Name()]
+			if !ok {
+				t.Fatalf("real workflow %s declares pull_request.types=%v but is missing from trusted PR defs", entry.Name(), prTypes)
+			}
+			if def.Synchronize {
+				t.Fatalf("real workflow %s declares pull_request.types=%v without synchronize but joined synchronize plan", entry.Name(), prTypes)
+			}
+		}
+	}
+
+	t.Run("labeled_only_stays_off_synchronize", func(t *testing.T) {
+		root := t.TempDir()
+		workflowDir := filepath.Join(root, ".github", "workflows")
+		if err := os.MkdirAll(workflowDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		files := map[string]string{
+			filepath.Join(workflowDir, "sync.yml"):    "name: Sync\non:\n  pull_request:\n    types: [opened, synchronize]\njobs:\n  check:\n    runs-on: ubuntu-latest\n",
+			filepath.Join(workflowDir, "labeled.yml"): "name: Labeled Only\non:\n  pull_request:\n    types: [labeled]\njobs:\n  optin:\n    runs-on: ubuntu-latest\n",
+		}
+		for path, body := range files {
+			if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		fixtureDefs, err := trustedPRWorkflowDefinitions(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixtureByFile := make(map[string]cigates.PRWorkflowDefinition, len(fixtureDefs))
+		for _, def := range fixtureDefs {
+			fixtureByFile[def.File] = def
+		}
+		if _, ok := fixtureByFile["labeled.yml"]; !ok {
+			t.Fatalf("missing labeled-only PR workflow in fixture defs: %#v", fixtureDefs)
+		}
+		if !fixtureByFile["sync.yml"].Synchronize {
+			t.Fatal("synchronize fixture workflow must join synchronize plan")
+		}
+		if fixtureByFile["labeled.yml"].Synchronize {
+			t.Fatal("opened/labeled-only workflows must not join synchronize plan")
+		}
+	})
+}
+
+func pullRequestEventTypes(onNode *yaml.Node) []string {
+	if onNode == nil || onNode.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(onNode.Content); i += 2 {
+		if onNode.Content[i].Value != "pull_request" {
+			continue
+		}
+		prNode := onNode.Content[i+1]
+		if prNode.Kind != yaml.MappingNode {
+			return nil
+		}
+		for j := 0; j+1 < len(prNode.Content); j += 2 {
+			if prNode.Content[j].Value != "types" {
+				continue
+			}
+			typesNode := prNode.Content[j+1]
+			switch typesNode.Kind {
+			case yaml.ScalarNode:
+				if s := strings.TrimSpace(typesNode.Value); s != "" {
+					return []string{s}
+				}
+			case yaml.SequenceNode:
+				var out []string
+				for _, item := range typesNode.Content {
+					if s := strings.TrimSpace(item.Value); s != "" {
+						out = append(out, s)
+					}
+				}
+				return out
+			}
+		}
+	}
+	return nil
 }
 
 func TestTrustedPRWorkflowDefinitionsExcludeScheduledHeavyWorkflows(t *testing.T) {

@@ -15,7 +15,7 @@ const maxContextBytes = 4096
 //
 // The cap is a byte budget, but slicing at a byte offset can split a multi-byte
 // rune and leave an invalid UTF-8 fragment (#5052). That is not cosmetic:
-// searchhybrid.documentText checks utf8.ValidString and, on failure, rewrites
+// DocumentText checks utf8.ValidString and, on failure, rewrites
 // the text through []rune, replacing the broken tail with U+FFFD — so the text
 // that gets tokenized differs from the text that was stored, and that
 // function's own comment says the canonicalization exists to keep the document

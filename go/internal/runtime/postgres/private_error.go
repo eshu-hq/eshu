@@ -11,16 +11,8 @@ const (
 	failureWriterIdentity failureSite = iota
 	failureWriterPing
 	failureReaderPing
-	failureWriterCheckpoint
 	failureReaderBorrow
 	failureReaderIdentity
-	failureReaderReplay
-	failureReaderStale
-	failureReaderQuery
-	failureReaderRows
-	failureSnapshotBegin
-	failureSnapshotTerminal
-	failureRawBytes
 	failurePoolClose
 )
 
@@ -38,26 +30,10 @@ func (e privateError) Error() string {
 		return "PostgreSQL writer unavailable"
 	case failureReaderPing:
 		return "PostgreSQL reader unavailable"
-	case failureWriterCheckpoint:
-		return "PostgreSQL writer checkpoint failed"
 	case failureReaderBorrow:
 		return "PostgreSQL reader connection unavailable"
 	case failureReaderIdentity:
 		return "PostgreSQL reader identity check failed"
-	case failureReaderReplay:
-		return "PostgreSQL reader replay check failed"
-	case failureReaderStale:
-		return "PostgreSQL stale reader deferred"
-	case failureReaderQuery:
-		return "PostgreSQL reader query failed"
-	case failureReaderRows:
-		return "PostgreSQL reader cursor failed"
-	case failureSnapshotBegin:
-		return "PostgreSQL reader snapshot failed to begin"
-	case failureSnapshotTerminal:
-		return "PostgreSQL reader snapshot failed to finish"
-	case failureRawBytes:
-		return "sql: RawBytes is unsupported on guarded reader rows; use *[]byte"
 	case failurePoolClose:
 		return "PostgreSQL access failed to close"
 	default:

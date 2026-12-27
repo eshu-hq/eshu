@@ -6,7 +6,6 @@ package searchembedruntime
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
 	"github.com/eshu-hq/eshu/go/internal/semanticpolicy"
 )
 
@@ -34,7 +33,7 @@ func TestConfigFromEnvUsesExplicitLocalHash(t *testing.T) {
 	if config.Embedder == nil {
 		t.Fatal("Embedder = nil, want local hash embedder")
 	}
-	if config.VectorRetrieval != searchhybrid.VectorRetrievalAuto {
+	if config.VectorRetrieval != VectorRetrievalAuto {
 		t.Fatalf("VectorRetrieval = %q, want auto", config.VectorRetrieval)
 	}
 }

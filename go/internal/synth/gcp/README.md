@@ -33,10 +33,9 @@ without provider access").
    — the same struct-to-map path a collector's own emitter would use — so
    payloads are schema-valid by construction, never a hand-built map.
 5. Assembles a `cassette.File`, marshals it, and canonicalizes it with
-   `replay.Canonicalize(replay.DefaultCanonicalOptions())` — the same
-   canonicalization `go/internal/replay/recorder` applies to a live-recorded
-   cassette — then loads the result back through `cassette.ParseAndValidate`
-   as a guard before returning it.
+   `replay.Canonicalize(replay.DefaultCanonicalOptions())`, then loads the
+   result back through `cassette.ParseAndValidate` as a guard before returning
+   it.
 
 `generateFact` fails closed: a fact kind absent from `factKindSchemaVersions`
 (the five kinds this generator has schema coverage for) is refused rather than

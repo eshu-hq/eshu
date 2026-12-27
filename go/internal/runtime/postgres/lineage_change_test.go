@@ -71,9 +71,6 @@ func requireLatched(t *testing.T, access *Access) {
 		t.Fatalf("replacement primary was never refused: %v", err)
 	}
 	for range 3 {
-		if _, err := access.ContextWithCheckpoint(context.Background()); !errors.Is(err, ErrWrongTopology) {
-			t.Fatalf("latched checkpoint = %v, want ErrWrongTopology", err)
-		}
 		access.writer.SetMaxIdleConns(0)
 		if err := access.Writer().PingContext(context.Background()); !errors.Is(err, ErrWrongTopology) {
 			t.Fatalf("latched writer dial = %v, want ErrWrongTopology", err)
@@ -134,9 +131,15 @@ func TestAccessRejectsRestoredSnapshotBelowWatermark(t *testing.T) {
 	if _, err := access.Writer().ExecContext(ctx, "INSERT INTO eshu_lineage_restore_probe(payload) SELECT repeat('r', 100) FROM generate_series(1, 1000)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := access.ContextWithCheckpoint(ctx); err != nil {
+	var flushText string
+	if err := access.Writer().QueryRowContext(ctx, "SELECT pg_current_wal_flush_lsn()::text").Scan(&flushText); err != nil {
 		t.Fatal(err)
 	}
+	flushLSN, err := parseLSN(flushText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	access.lineage.raiseWatermark(flushLSN)
 	base, watermark := access.lineage.identity(), access.lineage.watermark.Load()
 	docker(t, "stop", primary)
 	docker(t, "start", restored)

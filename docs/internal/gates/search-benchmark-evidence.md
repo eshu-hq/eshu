@@ -15,7 +15,7 @@ The first evidence version is:
 search-benchmark-evidence/v1
 ```
 
-Records are validated by `go/internal/searchbench.ValidateEvidence`.
+Records followed the retired `search-benchmark-evidence/v1` schema validation contract.
 
 ## Required Shape
 
@@ -121,10 +121,10 @@ evidence or promote ranking output to canonical graph truth.
 
 ## Decay Evaluation Gate
 
-Issue #418 decay evidence uses `ScoreDecayEvaluation` and
-`ValidateDecayEvaluation` from `go/internal/searchbench`. The gate compares the
+Issue #418 decay evidence used the retired `ScoreDecayEvaluation` and
+`ValidateDecayEvaluation` contracts. The gate compared the
 original ranked candidates with the same candidates after applying a
-`searchdecay.Scorer`.
+decay scorer.
 
 Each decay evaluation records:
 
@@ -144,8 +144,8 @@ so decay cannot bury the failure outside the visible result window.
 
 ## Reranking Evaluation Gate
 
-Issue #1282 reranking evidence uses `ScoreRerankEvaluation` and
-`ValidateRerankEvaluation` from `go/internal/searchbench`. The gate compares a
+Issue #1282 reranking evidence used the retired `ScoreRerankEvaluation` and
+`ValidateRerankEvaluation` contracts. The gate compared a
 prior NornicDB hybrid baseline with the same candidate set after reranking. It
 is a measurement contract, not a live cross-encoder, GraphQL, gRPC, Postgres,
 NornicDB, graph, API, MCP, or telemetry integration.
@@ -174,8 +174,8 @@ bury a bad truth claim outside the visible result window.
 
 ## Protocol Recommendation Gate
 
-Issue #1284 protocol evidence uses `ValidateProtocolRecommendation` from
-`go/internal/searchbench`. The gate decides whether a protocol option has
+Issue #1284 protocol evidence used the retired `ValidateProtocolRecommendation`
+contract. The gate decided whether a protocol option had
 enough user value to justify follow-on implementation. It is not a live
 GraphQL, gRPC, Qdrant, NornicDB, Postgres, graph, API, MCP, reducer, or
 telemetry integration.
@@ -219,8 +219,8 @@ evidence or a deferred-evidence reason.
 
 ## Reranking And Protocol Close-Out Gate
 
-Issue #421 uses `ValidateRerankProtocolEvaluation` from
-`go/internal/searchbench`. The gate ties the reranking comparison and protocol
+Issue #421 used the retired `ValidateRerankProtocolEvaluation` contract.
+The gate tied the reranking comparison and protocol
 recommendation to the same measured NornicDB hybrid baseline evidence, or
 records why phase 5 stopped before reranking or protocol expansion could start.
 
@@ -324,7 +324,7 @@ also does not claim recall improvement, p95 latency, or readiness.
 
 ## Link Prediction Candidate Evaluation Gate
 
-Issue #420 uses `go/internal/searchbench.LinkPredictionEvaluation` for the
+Issue #420 used the retired `LinkPredictionEvaluation` contract for the
 internal proof path. The proof is diagnostic evidence only. It does not add an
 API route, expose an MCP tool, write candidate edges to NornicDB, write
 canonical relationships, or change public truth-envelope levels.
@@ -373,50 +373,48 @@ NornicDB source commit `2ff4e099c5aa1263c1655523f15564db243c00d9` as procedure
 support evidence. The artifact is a fixture/proof-contract record, not a live
 backend performance claim.
 
-## Live Benchmark Executor
+## Live Benchmark Executor (Historical)
 
-`go/internal/searchbench` is pure: it owns the evidence, suite, and scoring
-contracts and performs no I/O. The live execution layer lived in the retired
-go/internal/searchbenchrun package, which turned a backend adapter and a query suite
-into a measured, validated evidence record.
+The pure evidence, suite, and scoring contracts and the live benchmark
+execution layer were retired from this tree after Postgres content search
+remained the canonical search lane (historical evidence JSONs stay committed
+under `docs/internal/gates/searchbench-evidence/`).
 
-`searchbenchrun.RunSuite` drives a `searchretrieval.Backend` across every query
-in a `searchbench.QuerySuite` through the bounded retrieval runner. From that
-execution it derives the query count, p50/p95 latency (nearest-rank percentile
+`RunSuite` drove a retrieval backend across every query
+in a query suite through the bounded retrieval runner. From that
+execution it derived the query count, p50/p95 latency (nearest-rank percentile
 over every retrieval attempt, including timeouts and failures), and the recall,
 precision, nDCG, and false-canonical-claim metrics computed by
-`searchbench.ScoreQuerySuite`. Each backend serves exactly one mode, so the
-executor derives the request mode from the backend identity and holds the query
+`ScoreQuerySuite`. Each backend served exactly one mode, so the
+executor derived the request mode from the backend identity and held the query
 set and expected handles constant across backends.
 
-The executor does not invent the numbers it cannot observe from the query loop.
+The executor did not invent the numbers it could not observe from the query loop.
 Backend image or commit, NornicDB search flags, clean- and preserved-volume
 startup times, memory high-water mark, index artifact size, and rebuild
-behavior are supplied by the operator harness through
-`searchbenchrun.BackendDescriptor`. The Postgres-vs-NornicDB recommendation is a
-recorded human decision passed to `searchbenchrun.AssembleEvidence`, which
-stamps the schema version, derived truth scope, and the full required
-failure-class contract before returning a record that has passed
-`searchbench.ValidateEvidence`.
+behavior were supplied by the operator harness through
+`BackendDescriptor`. The Postgres-vs-NornicDB recommendation was a
+recorded human decision passed to `AssembleEvidence`, which
+stamped the schema version, derived truth scope, and the full required
+failure-class contract before returning a record that passed
+`ValidateEvidence`.
 
-A per-query backend or timeout error is recorded as a missed query rather than
-aborting the run; only parent context cancellation stops a run. The returned
-`SuiteRun.Observations` carry the per-query mode, scope anchor, duration,
+A per-query backend or timeout error was recorded as a missed query rather than
+aborting the run; only parent context cancellation stopped a run. The returned
+`SuiteRun.Observations` carried the per-query mode, scope anchor, duration,
 candidate and result counts, truncation, timeout, candidate truth-level counts,
 and failure classes for operator diagnosis.
 
 Recording a benchmark decision in this document still requires a live run over a
-representative corpus with both the Postgres baseline and at least one NornicDB
-backend wired to real stores. The executor is the harness that produces that
-record; it does not lower the requirement for measured runs before any runtime
-search change.
+representative corpus with both the Postgres baseline and at least one candidate
+backend wired to real stores.
 
-The historical operator entrypoint go/cmd/search-bench (retired) ran the comparison over a live
-Eshu content corpus and emits real latency and corpus-shape numbers. When a
-validated `searchbench.QuerySuite` JSON is supplied with `--suite`, it also runs
-cap sweeps over the same live corpus and reports measured indexed-document
+The retired search-bench CLI previously ran the comparison over a live
+Eshu content corpus and emitted real latency and corpus-shape numbers. When a
+validated query suite JSON was supplied with `--suite`, it also ran
+cap sweeps over the same live corpus and reported measured indexed-document
 count, overflow, build time, p50/p95 latency, recall, precision, nDCG, and
-false-canonical-claim count for each cap. The command refuses to infer recall
+false-canonical-claim count for each cap. The command refused to infer recall
 from unlabeled queries.
 
 ## Recommendation
@@ -437,7 +435,7 @@ slower, less diagnosable, or dependent on successful search index rebuild.
 Focused package gate:
 
 ```bash
-cd go && go test ./internal/searchbench ./internal/searchdocs -count=1
+cd go && go test ./internal/searchdocs -count=1
 ```
 
 Docs changes must also pass:

@@ -12,7 +12,7 @@ external vector-store readiness claims.
 
 The semantic and hybrid search path has two admitted embedding sources:
 
-- `go/internal/searchhybrid` owns bounded BM25/vector fusion and keeps hosted
+- `go/internal/searchdocs` owns document curation, tokenization, and hashing, keeping hosted
   adapters out of that package.
 - `go/internal/searchembed` owns the local feature-hash embedder.
 - API/MCP/reducer can force `ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER=hash` or
@@ -35,7 +35,7 @@ Security and schema review must answer these questions before implementation:
 1. Which source class admits curated `EshuSearchDocument` text for search
    embedding builds?
 2. Which package owns hosted search-embedding adapters outside
-   `go/internal/searchhybrid`?
+   `go/internal/searchdocs`?
 3. Which credential-handle and endpoint-profile shapes are allowed?
 4. Which source identifiers, graph handles, paths, labels, and text fields may
    enter the embedding request after redaction?
@@ -135,7 +135,7 @@ stores, graph-write participation, or broader source classes still require an
 explicit approval record naming:
 
 - the accepted source class;
-- the adapter package boundary outside `go/internal/searchhybrid`;
+- the adapter package boundary outside `go/internal/searchdocs`;
 - the request and response schema;
 - the credential-handle and endpoint-profile rules;
 - the redaction and retention posture;

@@ -9,6 +9,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/correlation/drift/cloudruntime"
 	"github.com/eshu-hq/eshu/go/internal/redact"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
 // Payload decoding for the aws_cloud_runtime_drift join: turning a stored
@@ -121,7 +122,7 @@ func awsRuntimeStateRowFromPayload(scopeID, address string, payload []byte) (row
 	if redact.IsRedactedValue(decoded.Attributes["arn"]) {
 		return nil, false, stateResourceARNRedacted
 	}
-	arn := strings.TrimSpace(coerceJSONString(decoded.Attributes["arn"]))
+	arn := strings.TrimSpace(tfstate.CoerceJSONString(decoded.Attributes["arn"]))
 	if address == "" || arn == "" {
 		return nil, false, stateResourceDecodeFailure
 	}
@@ -212,7 +213,7 @@ func coerceStringTags(tags map[string]any) map[string]string {
 		if key == "" {
 			continue
 		}
-		out[key] = coerceJSONString(value)
+		out[key] = tfstate.CoerceJSONString(value)
 	}
 	if len(out) == 0 {
 		return nil

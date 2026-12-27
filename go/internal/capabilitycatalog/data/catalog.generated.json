@@ -14570,7 +14570,7 @@
         "read_table:search_vector_build_materialization"
       ],
       "display_name": "Semantic Search Curated Retrieval",
-      "owner_package": "internal/searchretrieval",
+      "owner_package": "internal/searchdocs",
       "maturity": "general_availability",
       "derived_maturity": "general_availability",
       "surfaces": [

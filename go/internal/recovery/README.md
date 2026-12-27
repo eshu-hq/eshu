@@ -151,10 +151,10 @@ See `doc.go` for the full godoc contract.
 ## Dependencies
 
 Standard library (`context`, `errors`, `fmt`, `strings`, `time`) plus
-`internal/projector` for the drain's drainable/manual-review triage classes, so
+`internal/projector/failure` for the drain's drainable/manual-review triage classes, so
 the drain's safe-bucket default and poison exclusion stay sourced from the single
-triage authority rather than re-listed here, and `internal/semanticqueue` for the
-`unsafe_payload` quarantine status in the unsafe-replay set. The `ReplayStore` interface is the
+triage authority rather than re-listed here. The `unsafe_payload` quarantine
+class is carried directly in `unsafe_replay_classes.go`. The `ReplayStore` interface is the
 only store injection point; the Postgres adapter lives in
 `internal/storage/postgres`.
 

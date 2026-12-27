@@ -2,19 +2,21 @@
 
 ## Purpose
 
-`searchembed` owns local embedding implementations for the semantic and hybrid
-search lane. The first implementation is a deterministic feature-hash embedder
-that gives `searchhybrid` a credential-free vector arm for tests, local proofs,
-and zero-key operation.
+`searchembed` owns the shared `Embedder` port and local embedding
+implementations for the semantic and hybrid search lane. The local
+implementation is a deterministic feature-hash embedder that provides a
+credential-free vector arm for tests, local proofs, and zero-key operation.
 
 ## Ownership boundary
 
-This package owns local, no-network embedders behind the `searchhybrid.Embedder`
-port. It does not own API or MCP routing, provider governance, hosted embedding
-adapters, vector indexes, search-document projection, or canonical graph truth.
+This package owns the `Embedder` port and local, no-network embedders. It does
+not own API or MCP routing, provider governance, hosted embedding adapters,
+vector indexes, search-document projection, or canonical graph truth.
 
 ## Exported surface
 
+- `Embedder` — fixed-dimension text embedding port shared by local and hosted
+  adapters.
 - `DefaultDimensions` — the default vector width for the local hash embedder.
 - `MaxUniqueTerms` — per-embedding cap after token normalization.
 - `HashEmbedder` — deterministic feature-hash embedder over normalized search
@@ -25,8 +27,8 @@ See `doc.go` for the full godoc contract.
 
 ## Dependencies
 
-- `go/internal/searchhybrid` — supplies the `Embedder` port and shared query
-  tokenizer so lexical and vector paths normalize text the same way.
+- `go/internal/searchdocs` — supplies the shared `QueryTerms` tokenizer so
+  lexical and vector paths normalize text the same way.
 
 ## Telemetry
 

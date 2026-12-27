@@ -45,7 +45,6 @@ var allowedCompatFiles = map[string]bool{
 	"go/internal/reducer/compat_alias_retirement_tail1_test.go":      true,
 	"go/internal/reducer/compat_alias_retirement_tail2_test.go":      true,
 	"go/internal/reducer/compat_alias_retirement_valueflow_test.go":  true,
-	"go/internal/storage/postgres/compat_tfstate.go":                 true,
 	"go/internal/telemetry/compat_contract.go":                       true,
 	"go/internal/telemetry/compat_observability.go":                  true,
 	"go/internal/telemetry/compat_thirdparty.go":                     true,

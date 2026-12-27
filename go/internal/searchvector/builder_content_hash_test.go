@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
+	"github.com/eshu-hq/eshu/go/internal/searchdocs"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -29,7 +29,7 @@ func TestBuilderPersistsTheProjectedDocumentContentHash(t *testing.T) {
 	values := &recordingVectorValueStore{}
 	metadata := &recordingVectorMetadataStore{}
 	embedder := &recordingEmbedder{dims: 2, vectors: map[string][]float64{
-		searchhybrid.DocumentText(doc): {1, 0},
+		searchdocs.DocumentText(doc): {1, 0},
 	}}
 
 	_, err := (Builder{Documents: docs, Metadata: metadata, Values: values, Embedder: embedder}).Build(

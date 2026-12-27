@@ -12,11 +12,11 @@ owners:
 # is not proof of execution. Re-pinning requires a reviewed policy change
 # and corresponding owner/runner evidence.
 legacy_scheduled_exemptions:
-  baseline_main: 101cd4f6ab7b72ff01f018ad52112e3a9955168b
+  baseline_main: 4ba12b3152a837e0e77b259b91e2312b5288023d
   steward: linuxdynasty
   tracking_issue: 7533
-  count: 255
-  sha256: ab0ff4474906f01cc679a6e293a7c7a86d441841cf35b7cd59035392193e2a67
+  count: 236
+  sha256: 2260c77954fd446cd1e1f339c3984bc3d4df8376629bfa31dcd358e2ac91ba61
 
 purpose: >
   Classify every live backend proof in go/ as graph CI, PostgreSQL CI,
@@ -133,8 +133,6 @@ non_dsn_proofs:
     reason: runs the observability coverage asset projector against an in-memory locked recording writer for redelivery, empty-generation, and race checks; no env read, no backend
   - file: go/internal/reducer/repo_dependency_projection_concurrency_proof_test.go
     reason: runs repo-dependency projection workers against an in-memory intent store and an overlap-recording writer; no env read, no backend
-  - file: go/internal/searchbench/retrieval_proof_test.go
-    reason: validates retrieval proof documents built in memory and the two committed evidence JSON files under docs/internal/gates/searchbench-evidence; no env read, no backend
   - file: go/internal/status/collector_promotion_proof_test.go
     reason: classifies collector promotion proofs from in-memory status reports and catalogs; no env read, no backend
   - file: go/internal/storage/cypher/retrying_executor_concurrency_proof_test.go

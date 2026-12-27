@@ -12,12 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index"
-
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
-	"github.com/eshu-hq/eshu/go/internal/searchretrieval"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 )
 
 func TestEshuSearchIndexBM25PartitionedTermsPrunedAndOrderEquivalentLive(t *testing.T) {
@@ -32,19 +28,21 @@ func TestEshuSearchIndexBM25PartitionedTermsPrunedAndOrderEquivalentLive(t *test
 	seedBM25PartitionProofRows(t, ctx, controlConn)
 	seedBM25PartitionProofRows(t, ctx, candidateConn)
 
-	search := indexstore.EshuSearchIndexSearch{
-		ScopeID: "scope-bm25-active",
-		RepoID:  "repo-bm25",
-		Query:   "alpha beta",
-		Anchor:  searchretrieval.Anchor{Kind: searchretrieval.ScopeKindRepo, ID: "repo-bm25"},
-		Limit:   10,
+	search := bm25TestSearch{
+		ScopeID:    "scope-bm25-active",
+		RepoID:     "repo-bm25",
+		Query:      "alpha beta",
+		AnchorKind: bm25AnchorRepo,
+		AnchorID:   "repo-bm25",
+		Limit:      10,
 	}
 	controlResult := searchBM25PartitionProof(t, ctx, controlConn, search)
 	candidateResult := searchBM25PartitionProof(t, ctx, candidateConn, search)
 	assertBM25PartitionProofEquivalent(t, controlResult, candidateResult)
 
 	filteredSearch := search
-	filteredSearch.Anchor = searchretrieval.Anchor{Kind: searchretrieval.ScopeKindService, ID: "svc-payments"}
+	filteredSearch.AnchorKind = bm25AnchorService
+	filteredSearch.AnchorID = "svc-payments"
 	filteredSearch.SourceKinds = []searchdocs.SourceKind{searchdocs.SourceKindRuntimeSummary}
 	filteredSearch.Limit = 2
 	filteredControl := searchBM25PartitionProof(t, ctx, controlConn, filteredSearch)
@@ -59,8 +57,8 @@ func TestEshuSearchIndexBM25PartitionedTermsPrunedAndOrderEquivalentLive(t *test
 		t.Fatalf("missing-language candidate count = %d, want 0", got)
 	}
 
-	terms, termKeys := indexstore.SortedSearchIndexTerms(searchhybrid.QueryTerms(search.Query))
-	query, args := indexstore.BuildEshuSearchIndexQuery(search, terms, termKeys)
+	terms, termKeys := sortedBM25TestTerms(searchdocs.QueryTerms(search.Query))
+	query, args := buildBM25TestQuery(search, terms, termKeys)
 	var raw []byte
 	if err := candidateConn.QueryRowContext(ctx, "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) "+query, args...).Scan(&raw); err != nil {
 		t.Fatalf("explain partitioned BM25 query: %v", err)
@@ -207,7 +205,7 @@ func insertBM25TermLive(
 	if _, err := conn.ExecContext(ctx, `
 INSERT INTO eshu_search_index_terms(scope_id, generation_id, document_id, term_key, term, term_frequency)
 VALUES ($1, $2, $3, $4, $5, $6)
-`, scopeID, generationID, documentID, searchhybrid.TermKey(term), term, frequency); err != nil {
+`, scopeID, generationID, documentID, searchdocs.TermKey(term), term, frequency); err != nil {
 		t.Fatalf("insert BM25 term %s/%s/%s/%s: %v", scopeID, generationID, documentID, term, err)
 	}
 }
@@ -216,10 +214,10 @@ func searchBM25PartitionProof(
 	t *testing.T,
 	ctx context.Context,
 	conn *sql.Conn,
-	search indexstore.EshuSearchIndexSearch,
-) indexstore.EshuSearchIndexSearchResult {
+	search bm25TestSearch,
+) bm25TestSearchResult {
 	t.Helper()
-	result, err := indexstore.NewEshuSearchIndexStore(searchIndexSQLConn{conn: conn}).Search(ctx, search)
+	result, err := runBM25TestSearch(ctx, searchIndexSQLConn{conn: conn}, search)
 	if err != nil {
 		t.Fatalf("search BM25 proof: %v", err)
 	}
@@ -240,8 +238,8 @@ func (c searchIndexSQLConn) ExecContext(ctx context.Context, query string, args 
 
 func assertBM25PartitionProofEquivalent(
 	t *testing.T,
-	control indexstore.EshuSearchIndexSearchResult,
-	candidate indexstore.EshuSearchIndexSearchResult,
+	control bm25TestSearchResult,
+	candidate bm25TestSearchResult,
 ) {
 	t.Helper()
 	if control.IndexedDocumentCount != candidate.IndexedDocumentCount {
@@ -263,14 +261,8 @@ func assertBM25PartitionProofEquivalent(
 	}
 }
 
-// searchIndexDocumentFixture is a deliberate copy of search/index's own
-// store_test.go fixture of the same name. This file stays in root (it reads
-// root's own private live-DB proof helpers, which cannot cross a package
-// boundary since they live in root's _test.go files), but it also needs a
-// searchdocs.Document to seed the BM25 proof tables. Go cannot import one
-// package's test-only symbols from another package's tests, so the two
-// copies necessarily diverge only if one of them is intentionally changed;
-// keep them in sync by eye if either fixture's shape changes.
+// searchIndexDocumentFixture builds a searchdocs.Document used to seed the
+// live BM25 proof tables.
 func searchIndexDocumentFixture(id string, repoID string, title string) searchdocs.Document {
 	return searchdocs.Document{
 		ID:          id,

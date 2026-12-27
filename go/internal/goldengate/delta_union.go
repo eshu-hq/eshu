@@ -24,23 +24,6 @@ const (
 	DeltaUnionRepoSkipped DeltaUnionRepoOutcome = "skipped"
 )
 
-// DeltaUnionCapError reports a completeness check past its scope, repository,
-// or fact-row cap. AtLeast marks a SQL LIMIT cap+1 sentinel refusal where
-// Count is a lower bound rather than an exact total.
-type DeltaUnionCapError struct {
-	Count, Limit int
-	Unit         string
-	AtLeast      bool
-}
-
-// Error renders the narrow-the-filter text for count units past limit.
-func (e *DeltaUnionCapError) Error() string {
-	if e.AtLeast {
-		return fmt.Sprintf("delta union completeness covers at least %d %s, past the %d cap: narrow the scope filter", e.Count, e.Unit, e.Limit)
-	}
-	return fmt.Sprintf("delta union completeness covers %d %s, past the %d cap: narrow the scope filter", e.Count, e.Unit, e.Limit)
-}
-
 // DeltaUnionExpectation is one repository's ACTIVE side: the file set the
 // graph must hold, assembled independently from the base-full generation
 // overlaid with the active delta.

@@ -54,9 +54,9 @@ requests rather than hiding the absence of embeddings.
 A production embedder implementation must be behind a narrow port. It may use a
 local model, hosted provider, internal gateway, or other approved provider only
 after governance admits the `search_documents` source class and scope. Hosted
-provider and gateway adapters live outside `go/internal/searchhybrid`; that
-package keeps the deterministic fusion boundary and must not import hosted SDKs
-or make egress calls.
+provider and gateway adapters live outside `go/internal/searchdocs`; that
+package keeps the deterministic curation and tokenization boundary and must not
+import hosted SDKs or make egress calls.
 
 The embedder path must record:
 
@@ -138,7 +138,7 @@ baseline and the semantic or hybrid candidate.
 
 ## Graph-Neighborhood Reranking
 
-Reranking (historically prototyped in retired internal/searchrerank) is an opt-in stage that reorders the
+Reranking (historically prototyped as an opt-in stage) reorders the
 already-retrieved, in-scope results around code-to-cloud graph anchors. It is
 admitted under the same truth boundary as retrieval: it is a permutation of the
 retrieved set that never creates, removes, or relabels a result, and it derives
@@ -192,9 +192,7 @@ Docs-only changes to this contract run:
 ```bash
 uv run --with mkdocs --with mkdocs-material --with pymdown-extensions \
   mkdocs build --strict --clean --config-file docs/mkdocs.yml
-go test ./internal/searchretrieval ./internal/searchdocs ./internal/searchbench \
-  ./internal/searchhybrid \
-  -count=1
+cd go && go test ./internal/searchdocs ./internal/searchembed ./internal/searchembedruntime ./internal/searchvector ./internal/perfcontract -count=1
 git diff --check
 ```
 

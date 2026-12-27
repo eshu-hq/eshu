@@ -13,6 +13,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/multicloudruntimedrift"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -45,7 +46,7 @@ func multiCloudRuntimeDriftWiring(
 	// definitions read as unmanaged (#10006 P1-1).
 	driftOverlay := postgres.TerraformDriftOverlay{
 		Store:  postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
-		Caller: postgres.TerraformBackendCallerReducer,
+		Caller: pgtfstate.TerraformBackendCallerReducer,
 	}
 	loader := postgres.PostgresMultiCloudRuntimeDriftEvidenceLoader{
 		DB: database,

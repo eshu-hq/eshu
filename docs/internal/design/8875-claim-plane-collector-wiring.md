@@ -8,8 +8,8 @@ keeps the core Postgres store until an operator sets one variable.
 ## Problem
 
 `workflow.NewClaimPlaneClient` implements `workflow.ControlStore` over the
-`workflow.v1` HTTP protocol, but its only non-test caller was the parity
-harness (`go/internal/workflow/parity/fixtures.go`). Every claim-aware collector
+`workflow.v1` HTTP protocol, but its only non-test caller was the retired
+workflow parity harness. Every claim-aware collector
 built its claim store with `postgres.NewWorkflowControlStore(database)`
 directly, at 12 call sites plus the collector entrypoint generator template.
 If the satellite planned work for a real instance, no collector could claim it.

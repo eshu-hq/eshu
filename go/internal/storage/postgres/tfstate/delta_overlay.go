@@ -14,8 +14,7 @@ package tfstate
 // delta-overlay helper (deriveDeltaOverlayBaseQuery) and merge the base
 // rows back in, so drift findings match what a full generation would
 // produce. This package cannot call that helper itself: the parent
-// package imports this one (compat_tfstate.go, issue #8361), so an import
-// back would be a cycle. This file therefore holds static query text plus
+// package imports this one, so an import back would be a cycle. This file therefore holds static query text plus
 // pure decode helpers only — no overlay orchestration.
 //
 // SHAPE CONTRACT (enforced fail-closed by deriveDeltaOverlayBaseQuery):

@@ -78,9 +78,7 @@
 // [EC2InternetExposureNodesNotReadyFailureClass], and
 // [S3InternetExposureNodesNotReadyFailureClass]. Phase 2 indirect exposure
 // projects only :CloudResource nodes and does not fabricate aws_ecr_image
-// :CloudResource rows; cross-scope ECR :ContainerImage exposure derivation
-// lives in internal/security/exposure (#12458). This package never imports
-// internal/reducer.
+// :CloudResource rows. This package never imports internal/reducer.
 //
 // [GraphPostureExposureProjector] (a [PostureExposureProjector]) projects the
 // canonical :CloudResource exposure_tier and open_internet_ports into the

@@ -16,6 +16,8 @@ Postgres vector storage, query handlers, MCP tools, or graph truth.
 ## Exported surface
 
 - `Config` - selected embedder, persisted-vector identity, and retrieval mode.
+- `VectorRetrievalMode` and `VectorRetrievalAuto` - semantic vector retrieval
+  mode carried on `Config`.
 - `ConfigFromEnv` - loads explicit local hash mode, Compose auto-local mode, or
   a governed provider profile from runtime environment variables.
 
@@ -23,13 +25,13 @@ See `doc.go` for the full godoc contract.
 
 ## Dependencies
 
-- `go/internal/searchembed` - deterministic zero-key local hash embedder.
+- `go/internal/searchembed` - `Embedder` port and deterministic zero-key local
+  hash embedder.
 - `go/internal/searchembedprovider` - governed hosted `/v1/embeddings` adapter.
 - `go/internal/semanticpolicy` - source-policy and semantic-provider egress
   intersection for governed search profiles.
 - `go/internal/semanticprofile` - provider profile parsing and source-class
   constants.
-- `go/internal/searchhybrid` - `Embedder` port and vector retrieval mode.
 
 ## Telemetry
 

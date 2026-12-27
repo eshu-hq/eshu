@@ -33,9 +33,8 @@ spec:
   artifacts:
     # Local-proof content digests from the integration `docker build` of
     # Dockerfile.seed (2026-11-06, both gates PASS per arch).
-    # Promotion re-pins these entries to the pushed digests (same convention
-    # as the synth-zero window assembly); manifest_test.go binds the entries
-    # to the proven constants so a divergent fill fails.
+    # Promotion re-pins these entries to the pushed digests; manifest_test.go
+    # binds the entries to the proven constants so a divergent fill fails.
     - platform: linux/amd64
       image: ghcr.io/eshu-hq/eshu-collector-media-import@sha256:bae515ec1b7543696a1641eccbfa7c5e6c73220702573c54690f771eee455ce4
     - platform: linux/arm64

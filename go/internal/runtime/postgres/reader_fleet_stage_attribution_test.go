@@ -51,15 +51,13 @@ func (*fleetStageConn) QueryContext(_ context.Context, statement string, _ []dri
 			values:  []driver.Value{"on", true, "7", "eshu", "inc-1", "127.0.0.1", "18.7", int64(180007)},
 		}, nil
 	case strings.Contains(statement, "pg_last_wal_replay_lsn()"):
-		return &queryIdentityRows{columns: []string{"caught_up"}, values: []driver.Value{true}}, nil
-	case statement == "SELECT pg_export_snapshot()":
-		return &queryIdentityRows{columns: []string{"snapshot"}, values: []driver.Value{"00000003-0000001B-1"}}, nil
+		return &queryIdentityRows{columns: []string{"in_recovery", "caught_up"}, values: []driver.Value{true, true}}, nil
 	}
 	return &queryIdentityRows{columns: []string{"value"}, values: []driver.Value{int64(42)}}, nil
 }
 
 // newFleetStageFixtureAccess returns a two-member fleet Access over the fake
-// driver plus a ctx carrying a checkpoint owned by it.
+// driver configured for LSN-fenced standby routing.
 func newFleetStageFixtureAccess(tb testing.TB, observer Observer) (*Access, context.Context) {
 	tb.Helper()
 	members := make([]physicalReaderMember, 2)
@@ -71,48 +69,22 @@ func newFleetStageFixtureAccess(tb testing.TB, observer Observer) (*Access, cont
 		}
 	}
 	access := &Access{
-		observer: observer, reader: members[0].pool, readerMembers: members, allocator: newReaderAllocator([]int{4, 4}, 8),
-		replayTimeout: time.Second,
-		lineage:       newWriterLineage(physicalIdentity{systemID: "7", database: "eshu", incarnation: "inc-1"}, lineageObservation{}, nil),
+		observer: observer, writer: members[0].pool, reader: members[0].pool, readerMembers: members, allocator: newReaderAllocator([]int{4, 4}, 8),
+		replayTimeout: time.Second, readRouting: ReadRoutingLSNFenced, lsnWaitTimeout: time.Second,
+		lineage: newWriterLineage(physicalIdentity{systemID: "7", database: "eshu", incarnation: "inc-1"}, lineageObservation{}, nil),
 	}
-	qualifySnapshotExport(access)
-	ctx := context.WithValue(context.Background(), checkpointKey{}, checkpoint{
-		owner: access, systemID: "7", database: "eshu", incarnation: "inc-1", lsn: "0/10",
-	})
-	return access, ctx
+	return access, context.Background()
 }
 
-// fleetStageReads lists the two fleet-routed reads and the exact number of
-// observations each guarded stage receives. A plain query borrows once (one
-// allocator reservation plus one connection). A two-connection snapshot set
-// reserves once, borrows two connections, fences both, opens two transactions,
-// runs pg_export_snapshot (observed by the read transaction, not the fleet),
-// and runs SET TRANSACTION SNAPSHOT on the second, so every fleet call site in
-// reader_fleet.go is hit and counted separately: business_query is two
-// BeginTx, one export, and one SET.
 var fleetStageReads = []struct {
 	name string
 	run  func(testing.TB, *Access, context.Context)
 	want map[Stage]int
 }{
 	{
-		name: "plain query",
+		name: "lsn-fenced query",
 		run:  runStageFixtureQuery,
-		want: map[Stage]int{StageReaderBorrow: 2, StageReaderIdentity: 1, StageReaderReplay: 1, StageBusinessQuery: 1},
-	},
-	{
-		name: "snapshot set",
-		run: func(tb testing.TB, access *Access, ctx context.Context) {
-			tb.Helper()
-			set, err := access.Reader().(db.ReadSnapshotSetBeginner).BeginReadOnlySnapshotSet(ctx, 2)
-			if err != nil {
-				tb.Fatalf("begin snapshot set: %v (cause: %v)", err, errors.Unwrap(err))
-			}
-			if err := set.Close(); err != nil {
-				tb.Fatalf("close snapshot set: %v", err)
-			}
-		},
-		want: map[Stage]int{StageReaderBorrow: 3, StageReaderIdentity: 2, StageReaderReplay: 2, StageBusinessQuery: 4},
+		want: map[Stage]int{StageReaderBorrow: 1, StageReaderIdentity: 1, StageReaderReplay: 1, StageBusinessQuery: 1},
 	},
 }
 

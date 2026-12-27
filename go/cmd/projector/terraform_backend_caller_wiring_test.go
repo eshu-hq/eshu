@@ -6,7 +6,7 @@ package main
 import (
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
 // TestProjectorWiringCarriesBackendCallerLabel proves the standalone
@@ -20,7 +20,7 @@ func TestProjectorWiringCarriesBackendCallerLabel(t *testing.T) {
 	t.Parallel()
 
 	trigger := newProjectorConfigStateDriftTrigger(nil, nil, nil)
-	if trigger.Caller != postgres.TerraformBackendCallerProjector {
-		t.Fatalf("Caller = %q, want %q", trigger.Caller, postgres.TerraformBackendCallerProjector)
+	if trigger.Caller != pgtfstate.TerraformBackendCallerProjector {
+		t.Fatalf("Caller = %q, want %q", trigger.Caller, pgtfstate.TerraformBackendCallerProjector)
 	}
 }

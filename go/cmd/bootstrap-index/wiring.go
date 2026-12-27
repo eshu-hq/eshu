@@ -30,6 +30,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	linksfreshnessstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/freshness/links"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -294,7 +295,7 @@ func openBootstrapCanonicalWriter(
 		// delta-overlay helper (#10006).
 		bootstrapTerraformStateOwnershipResolver{resolver: tfstatebackend.NewResolver(postgres.TerraformDriftOverlay{
 			Store:  postgres.NewFactStore(database).WithInstruments(instruments),
-			Caller: postgres.TerraformBackendCallerBootstrapIndex,
+			Caller: pgtfstate.TerraformBackendCallerBootstrapIndex,
 		})},
 	).WithTerraformStateConfigMatchResolver(
 		bootstrapTerraformStateConfigMatchResolver{driver: driver, databaseName: cfg.DatabaseName},

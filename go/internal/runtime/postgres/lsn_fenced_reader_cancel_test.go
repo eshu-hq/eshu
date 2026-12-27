@@ -17,7 +17,7 @@ import (
 type txCancelObserver struct {
 	*lsnFencedSpyObserver
 	standby    *lsnFencedFixtureConn
-	rolledBack chan struct{} // receives one value as the standby tx rolls back
+	rolledBack <-chan struct{} // receives one value as the current pass's standby tx rolls back
 	cancel     context.CancelFunc
 }
 
@@ -30,8 +30,8 @@ func (o *txCancelObserver) recordsReaderQueryStart(context.Context) bool {
 		return true
 	}
 	o.cancel()
-	// Spin until database/sql's own rollback starts, then land a varied short
-	// distance behind it, where its close of the connection runs.
+	// Spin until database/sql's own rollback starts for this pass, then land a
+	// varied short distance behind it, where its close of the connection runs.
 	for start := time.Now(); len(o.rolledBack) == 0 && time.Since(start) < 100*time.Microsecond; {
 	}
 	for stall, start := time.Duration(rand.Int64N(int64(3*time.Microsecond))), time.Now(); time.Since(start) < stall; {
@@ -53,26 +53,24 @@ func TestLSNFencedStandbyReadCancelNeverPanics(t *testing.T) {
 	observer := &txCancelObserver{
 		lsnFencedSpyObserver: newLSNFencedSpyObserver(),
 		standby:              standby,
-		rolledBack:           make(chan struct{}, 1),
-	}
-	standby.onRollback = func() {
-		select {
-		case observer.rolledBack <- struct{}{}:
-		default:
-		}
 	}
 	access := newLSNFencedFixtureAccess(t, ReadRoutingLSNFenced, primary, standby, observer)
+	access.lsnWaitTimeout = MaxReadLSNWaitTimeout
 
 	panics := 0
 	var firstPanic any
 	for range passes {
-		select {
-		case <-observer.rolledBack:
-		default:
-		}
+		passRolledBack := make(chan struct{}, 1)
 		standby.mu.Lock()
 		standby.execStmts = standby.execStmts[:0]
+		standby.onRollback = func() {
+			select {
+			case passRolledBack <- struct{}{}:
+			default:
+			}
+		}
 		standby.mu.Unlock()
+		observer.rolledBack = passRolledBack
 		func() {
 			defer func() {
 				if recovered := recover(); recovered != nil {
@@ -90,7 +88,8 @@ func TestLSNFencedStandbyReadCancelNeverPanics(t *testing.T) {
 				return err
 			})
 			if err == nil {
-				t.Error("cancelled standby read reported success")
+				t.Errorf("cancelled standby read reported success (primary=%d standby=%d decisions=%v ctxErr=%v)",
+					primary.businessQueries.Load(), standby.businessQueries.Load(), observer.decisions, ctx.Err())
 			}
 		}()
 		if t.Failed() {

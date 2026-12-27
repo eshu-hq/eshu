@@ -4,7 +4,7 @@
 
 `searchvector` builds persisted embedding rows for Eshu's curated search
 documents. It is the replayable bridge between active `EshuSearchDocument` rows,
-the caller-supplied `searchhybrid.Embedder` port, and the Postgres vector
+the caller-supplied `searchembed.Embedder` port, and the Postgres vector
 metadata/value stores.
 
 ## Ownership boundary
@@ -28,8 +28,9 @@ read-model state and are not graph truth.
 
 ## Dependencies
 
-- `go/internal/searchhybrid` for the `Embedder` port, searchable document text,
-  and content hash contract.
+- `go/internal/searchdocs` for searchable document text and content hash
+  contract.
+- `go/internal/searchembed` for the `Embedder` port.
 - `go/internal/storage/postgres` for active search-document rows and vector
   metadata/value row types.
 
@@ -60,10 +61,10 @@ operator-facing signals described in the telemetry docs.
 - Provider profile, source class, model, dimensions, and vector index version
   are part of the persisted vector identity; local hash builds use the `local`
   profile and `search_documents` source class.
-- Embedding text comes from `searchhybrid.DocumentText`. Vector metadata and
+- Embedding text comes from `searchdocs.DocumentText`. Vector metadata and
   values carry the persisted search-document `content_hash` token because the
   pending selector compares that exact token. Legacy or test stores that omit
-  it fall back to `searchhybrid.DocumentContentHash`.
+  it fall back to `searchdocs.DocumentContentHash`.
 - Embedder error text is not persisted; only bounded failure classes are stored.
 - This package is not a queue worker, ANN index, or public semantic-search
   adapter.

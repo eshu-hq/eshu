@@ -1,6 +1,6 @@
 # Search Retrieval Contract and Semantic Enrichment Posture
 
-This page defines Eshu's bounded search retrieval contract (`go/internal/searchretrieval`) over curated `EshuSearchDocument` records and the optional, policy-gated **semantic enrichment posture**. Deterministic collection, parsing, reducer projection, graph reads, API responses, MCP tools, and documentation verification never require an LLM provider.
+This page defines Eshu's bounded search retrieval contract over curated `EshuSearchDocument` records (`go/internal/searchdocs`) and the optional, policy-gated **semantic enrichment posture**. Deterministic collection, parsing, reducer projection, graph reads, API responses, MCP tools, and documentation verification never require an LLM provider.
 
 ## Search Retrieval Contract
 
@@ -8,11 +8,11 @@ This page defines Eshu's bounded search retrieval contract (`go/internal/searchr
 
 Every retrieval request (`Runner.Retrieve`) requires `query`, `scope` (narrowest anchor wins: service > workload > repository > environment), `mode` (`keyword`, `semantic`, or `hybrid`), `limit`, and `timeout_ns`. Requests missing any field are rejected before any backend runs.
 
-Backends return only curated `EshuSearchDocument` records with stable `document.id`, >= 1 non-empty graph handle, and finite scores (never raw graph nodes, arbitrary properties, provider payloads, log lines, traces, or dashboard JSON). `BuildResponse` sorts by score descending and `document.id` ascending, counts any non-`derived` result as a false canonical claim, and records an internal `Observation` (no high-cardinality anchor IDs as metric labels). `Response.SearchbenchResults` feeds `go/internal/searchbench` recall/precision/nDCG scoring.
+Backends return only curated `EshuSearchDocument` records with stable `document.id`, >= 1 non-empty graph handle, and finite scores (never raw graph nodes, arbitrary properties, provider payloads, log lines, traces, or dashboard JSON). Responses sort by score descending and `document.id` ascending, count any non-`derived` result as a false canonical claim, and record low-cardinality observations (no high-cardinality anchor IDs as metric labels).
 
 ### Backends and Hybrid Re-Rankers
 
-- **In-process hybrid (`go/internal/searchhybrid`):** Pure-Go BM25 (`keyword`), local cosine (`semantic`), and RRF (`hybrid`, degenerating to BM25 without embedder), caching embeddings by content hash and signaling overflow via `index_overflow` + `truncation`. (The earlier internal-only NornicDB and Postgres benchmark prototype adapters `searchnornicdb` and `searchpostgres` have been retired.)
+- **Retired benchmark prototypes:** The in-tree NornicDB hybrid prototype, Postgres keyword benchmark adapter, and in-process hybrid RRF prototype packages were retired from this tree after Postgres content search remained the canonical search lane; pure document curation, tokenization, hashing, and embedding interfaces live in `go/internal/searchdocs`, `go/internal/searchembed`, and `go/internal/searchembedruntime`.
 - **`find_code` and content hybrid re-rank (`CodeHybridRanker`, `ContentHybridRanker`):** Reorder already-retrieved, authorized lexical pages (up to 200 rows via `RankAll`, emitting `query.hybrid_rerank` span) for `find_code`, `search_entity_content`, and `search_file_content` using **only** the process-local deterministic `searchembed.HashEmbedder` (never a governed external provider embedder, preventing source-text egress). Tags reordered rows with `search_backend=hybrid` and `page_position`; falls back unchanged to lexical order on exact lookups (`exact=true`), `< 2` rows, non-single-repo scope, or disabled semantic search.
 - **Cross-page relevance walk (`rank_cursor`):** Opt-in stateless cursor on `find_code` or `search_entity_content` walking the first 200 rows of one repo lane (`graph_name`, `hybrid` rounded to 8 sig digits + `entity_id`, or `lexical`). Re-runs auth per page; returns `409 basis_changed` or `409 order_changed` on drift (hybrid score bits are CPU-architecture-dependent), and `400` on positive offset, non-single-repo, file search, or missing ranker. See [Relevance Walk](http-api/code.md#relevance-walk).
 
@@ -44,7 +44,7 @@ No provider is a fully supported default state. When unconfigured, `semantic_ext
 ## Verification
 
 ```bash
-cd go && go test ./internal/searchretrieval ./internal/searchdocs ./internal/searchbench ./internal/searchhybrid -count=1
+cd go && go test ./internal/searchdocs ./internal/searchembed ./internal/searchembedruntime ./internal/searchvector ./internal/perfcontract -count=1
 ```
 
 ## Related Docs

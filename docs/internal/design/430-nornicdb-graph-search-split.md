@@ -218,7 +218,7 @@ index rebuild.
 
 ### 5.1 Recorded benchmark (2026-06-13)
 
-First measured run via the retired go/cmd/search-bench over a live content corpus
+First measured run via the retired search-bench CLI over a live content corpus
 (`repository:repo-AQ`, 27,822 curated documents), Eshu commit `3d8dbb0e1`.
 Full record:
 (#2235).
@@ -244,7 +244,7 @@ faster than the Postgres baseline at the median with a tighter tail (record:
 The decision stays `defer_search_change` pending a quality-based comparison; the
 remaining gaps are a labeled query suite to measure recall/ranking quality, a
 search-enabled NornicDB to measure that arm, and an ANN index for the vector
-path. The `searchhybrid` backend (#2237) and the retired cmd/search-bench made them
+path. The retired in-process hybrid backend (#2237) and search-bench CLI made them
 achievable.
 
 ## 6. Observability Contract
@@ -303,29 +303,22 @@ Recommended child slices:
    against the live corpus (env-gated `TestEshuSearchDocumentProjectionRoundTripLive`):
    2148 entities + 82 files loaded, 2183 documents curated, written, and read
    back through the active-generation store.
-3. Partially done: add a benchmark harness comparing current Postgres content
+3. Historical benchmark harness (retired): compared Postgres content
    search with curated NornicDB BM25/vector retrieval. The pure evidence, suite,
-   and scoring contract lives in `go/internal/searchbench` and
-   `docs/internal/gates/search-benchmark-evidence.md`. The Postgres keyword
-   baseline adapter lived in the retired go/internal/searchpostgres. The live execution
-   layer lived in the retired go/internal/searchbenchrun: `RunSuite` drove a backend
-   adapter across the query suite through the bounded retrieval runner, measured
-   p50/p95 latency and accuracy, and `AssembleEvidence` produced a validated
-   `search-benchmark-evidence/v1` record. The operator entrypoint
-   go/cmd/search-bench (retired) ran the comparison over a live content corpus; a first
+   and scoring contract lived in the retired searchbench package and
+   `docs/internal/gates/search-benchmark-evidence.md`, alongside the retired
+   Postgres keyword adapter, live execution layer, and search-bench CLI
+   entrypoint; a first
    measured run is recorded in §5.1 (decision: `defer_search_change`). A measured
    NornicDB-search arm still needs a search-enabled curated deployment, and a
    labeled query suite is still needed to record recall/ranking quality rather
    than latency alone.
-4. Add bounded internal retrieval path for semantic-evaluation queries. The
-   request/response contract lives in `go/internal/searchretrieval` and
-   `docs/public/reference/search-retrieval-contract.md`. Backends: the Postgres
-   keyword baseline (retired go/internal/searchpostgres), the NornicDB hybrid prototype
-   (retired go/internal/searchnornicdb), and a pure-Go in-process hybrid backend
-   (`go/internal/searchhybrid`) implementing BM25 plus optional local-embedding
-   vectors fused with Reciprocal Rank Fusion, bounded with overflow signaling and
-   deterministic top-K. The local embedding model is supplied through an
-   `Embedder` port (hosted-free) and is the remaining follow-up.
+4. Historical bounded retrieval prototype (retired): the
+   request/response contract was documented in
+   `docs/public/reference/search-retrieval-contract.md`, with retired prototype
+   backends for Postgres keyword, NornicDB hybrid, and in-process BM25/vector
+   RRF fusion. The local embedding model is supplied through the
+   `searchembed.Embedder` port (hosted-free).
 5. Add public API/MCP search surfaces only after retrieval evidence proves value
    and preserves truth labels, scope, limits, and truncation.
 6. Issue #2343 moves the public API/MCP surface off request-local index rebuilds

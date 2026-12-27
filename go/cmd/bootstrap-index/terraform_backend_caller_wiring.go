@@ -8,6 +8,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -20,6 +21,6 @@ func newBootstrapIngestionStore(database db.ExecQueryer, instruments *telemetry.
 	committer := postgres.NewIngestionStore(database)
 	committer.Logger = logger
 	committer.Instruments = instruments
-	committer.TerraformBackendCaller = postgres.TerraformBackendCallerBootstrapIndex
+	committer.TerraformBackendCaller = pgtfstate.TerraformBackendCallerBootstrapIndex
 	return committer
 }

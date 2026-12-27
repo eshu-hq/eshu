@@ -40,7 +40,7 @@ capabilities:
       - reference/investigation-workflows.md
     console: false
   - capability: semantic_search.curated_retrieval
-    owner_package: internal/searchretrieval
+    owner_package: internal/searchdocs
     console: true
   - capability: terraform_catalog.providers.list
     display_name: Terraform Provider Catalog

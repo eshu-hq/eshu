@@ -42,9 +42,7 @@ exact binary set on `PATH`.
 
 | Binary | Subdirectory | Purpose |
 | --- | --- | --- |
-| `audit-preflight` | `audit-preflight/` | Validate competitive-audit issues against the preflight contract |
 | `capability-inventory` | `capability-inventory/` | Generate and verify the reconciled capability catalog artifact |
-| `collector-synth-zero` | `collector-synth-zero/` | Zero-fact synthetic stdio emitter for enabled-window activation proof |
 | `docs-cli-env-refs` | `docs-cli-env-refs/` | Verify `ESHU_*` variables and CLI flags in public docs against source |
 | `fact-envelope-adapter` | `fact-envelope-adapter/` | Generate and verify the shared fact-envelope adapter |
 | `fact-kind-registry` | `fact-kind-registry/` | Generate and verify the core fact-kind registry from Go contract declarations |

@@ -18,9 +18,8 @@ const provenanceRootDir = ".."
 
 // TestSinkCatalogProvenancePathsExist proves every Go file a sink spec cites in
 // its Provenance still exists. Provenance is the catalog's audit trail back to
-// the materializer that authors each qualifying edge, and it is hashed into
-// SinkCatalogVersion, so a reducer package move that strands a path leaves the
-// catalog unauditable until someone pays a deliberate version bump (#6547).
+// the materializer that authors each qualifying edge, so a reducer package move
+// that strands a path leaves the catalog unauditable (#6547).
 // Every graph-backed spec must cite at least one Go file, which keeps this
 // check from passing vacuously on a Provenance that names no path at all.
 func TestSinkCatalogProvenancePathsExist(t *testing.T) {

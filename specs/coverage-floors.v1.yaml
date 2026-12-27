@@ -35,7 +35,6 @@ env_gated:
   - github.com/eshu-hq/eshu/go/internal/storage/postgres
 packages:
   github.com/eshu-hq/eshu/go/cmd/admin-status: 56
-  github.com/eshu-hq/eshu/go/cmd/audit-preflight: 75
   github.com/eshu-hq/eshu/go/cmd/bootstrap-data-plane: 76
   github.com/eshu-hq/eshu/go/cmd/bootstrap-index: 68
   github.com/eshu-hq/eshu/go/cmd/capability-inventory: 78
@@ -43,7 +42,6 @@ packages:
   github.com/eshu-hq/eshu/go/cmd/collector-document-import: 68
   github.com/eshu-hq/eshu/go/cmd/collector-git: 26
   github.com/eshu-hq/eshu/go/cmd/collector-media-import: 67
-  github.com/eshu-hq/eshu/go/cmd/collector-synth-zero: 71
   github.com/eshu-hq/eshu/go/cmd/core-api: 6
   github.com/eshu-hq/eshu/go/cmd/docs-cli-env-refs: 80
   github.com/eshu-hq/eshu/go/cmd/eshu: 70
@@ -67,7 +65,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/accuracygate: 83
   github.com/eshu-hq/eshu/go/internal/admissionaudit: 85
   github.com/eshu-hq/eshu/go/internal/app: 73
-  github.com/eshu-hq/eshu/go/internal/auditpreflight: 100
   github.com/eshu-hq/eshu/go/internal/backendconformance: 85
   github.com/eshu-hq/eshu/go/internal/boundedset: 100
   github.com/eshu-hq/eshu/go/internal/buildinfo: 95
@@ -138,7 +135,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/coordinator/aws/freshness: 78
   github.com/eshu-hq/eshu/go/internal/coordinator/cicd/run: 79
   github.com/eshu-hq/eshu/go/internal/coordinator/component/activation: 77
-  github.com/eshu-hq/eshu/go/internal/coordinator/egress: 80
   github.com/eshu-hq/eshu/go/internal/coordinator/planner/component/extension: 83
   github.com/eshu-hq/eshu/go/internal/coordinator/planner/contract: 100
   github.com/eshu-hq/eshu/go/internal/coordinator/reachability: 94
@@ -405,7 +401,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/reducer/supplychainmodel: 50
   github.com/eshu-hq/eshu/go/internal/reducer/tags: 78
   github.com/eshu-hq/eshu/go/internal/reducer/tfconfigstate: 85
-  github.com/eshu-hq/eshu/go/internal/reducer/tfstate: 72
   github.com/eshu-hq/eshu/go/internal/reducer/workload/handle: 88
   github.com/eshu-hq/eshu/go/internal/reducer/workload/legacy/retire: 94
   github.com/eshu-hq/eshu/go/internal/reducer/workload/retract: 96
@@ -421,9 +416,6 @@ packages:
   github.com/eshu-hq/eshu/go/internal/replay/inputtape: 80
   github.com/eshu-hq/eshu/go/internal/replay/offlinetier: 73
   github.com/eshu-hq/eshu/go/internal/replay/parserfixture: 76
-  github.com/eshu-hq/eshu/go/internal/replay/record: 100
-  github.com/eshu-hq/eshu/go/internal/replay/recorder: 80
-  github.com/eshu-hq/eshu/go/internal/replay/recordpseudo: 90
   github.com/eshu-hq/eshu/go/internal/replay/schedulereplay: 85
   github.com/eshu-hq/eshu/go/internal/replay/schema: 75
   github.com/eshu-hq/eshu/go/internal/replay/schemareplay: 73
@@ -437,14 +429,10 @@ packages:
   github.com/eshu-hq/eshu/go/internal/scope/org/shard: 89
   github.com/eshu-hq/eshu/go/internal/scope/selection: 94
   github.com/eshu-hq/eshu/go/internal/scope: 80
-  github.com/eshu-hq/eshu/go/internal/searchbench: 83
-  github.com/eshu-hq/eshu/go/internal/searchdecay: 90
   github.com/eshu-hq/eshu/go/internal/searchdocs: 92
   github.com/eshu-hq/eshu/go/internal/searchembed: 89
   github.com/eshu-hq/eshu/go/internal/searchembedprovider: 76
   github.com/eshu-hq/eshu/go/internal/searchembedruntime: 84
-  github.com/eshu-hq/eshu/go/internal/searchhybrid: 92
-  github.com/eshu-hq/eshu/go/internal/searchretrieval: 96
   github.com/eshu-hq/eshu/go/internal/searchvector: 83
   github.com/eshu-hq/eshu/go/internal/secret/detect: 100
   github.com/eshu-hq/eshu/go/internal/secretcrypto: 93
@@ -532,12 +520,10 @@ packages:
   github.com/eshu-hq/eshu/go/internal/storage/postgres/readiness/wait: 76
   github.com/eshu-hq/eshu/go/internal/storage/postgres/rebuild/reset: 49
   github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/relationships: 85
-  github.com/eshu-hq/eshu/go/internal/storage/postgres/retention/work/items: 76
   github.com/eshu-hq/eshu/go/internal/storage/postgres/scalars: 100
   github.com/eshu-hq/eshu/go/internal/storage/postgres/scope/completion: 37
   github.com/eshu-hq/eshu/go/internal/storage/postgres/scope: 100
   github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention: 79
-  github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index: 92
   github.com/eshu-hq/eshu/go/internal/storage/postgres/secret/lines: 15
   github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/retirement: 95
   github.com/eshu-hq/eshu/go/internal/storage/postgres/security/alerts/unread: 95
@@ -563,12 +549,9 @@ packages:
   github.com/eshu-hq/eshu/go/internal/totp: 85
   github.com/eshu-hq/eshu/go/internal/truth: 90
   github.com/eshu-hq/eshu/go/internal/urlredact: 91
-  github.com/eshu-hq/eshu/go/internal/vulnerabilityparity: 85
   github.com/eshu-hq/eshu/go/internal/vulnsource: 90
   github.com/eshu-hq/eshu/go/internal/webhook/intake: 90
   github.com/eshu-hq/eshu/go/internal/webhook: 82
-  github.com/eshu-hq/eshu/go/internal/workflow/parity/contention: 81
-  github.com/eshu-hq/eshu/go/internal/workflow/parity: 18
   github.com/eshu-hq/eshu/go/internal/workflow: 82
   github.com/eshu-hq/eshu/go/internal/workflowimage: 80
   github.com/eshu-hq/eshu/go/internal/workloadid: 95

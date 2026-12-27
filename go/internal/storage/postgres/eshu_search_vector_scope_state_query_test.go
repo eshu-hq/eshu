@@ -55,9 +55,10 @@ func TestListPendingSearchVectorScopesQueryShape(t *testing.T) {
 			t.Fatalf("query missing %q:\n%s", want, q)
 		}
 	}
-	// MUST NOT contain the old WITH active_docs CTE.
+	// Guard against regressing to the retired corpus-wide WITH active_docs CTE
+	// removed alongside EshuSearchVectorPendingStore.
 	if strings.Contains(q, "WITH active_docs") {
-		t.Fatalf("query still contains old WITH active_docs CTE (not the versioned scoped query):\n%s", q)
+		t.Fatalf("query still contains retired WITH active_docs CTE (not the versioned scoped query):\n%s", q)
 	}
 }
 

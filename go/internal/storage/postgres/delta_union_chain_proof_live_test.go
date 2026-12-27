@@ -129,7 +129,7 @@ func TestChainedDeltaUnionMatchesFullAtHeadLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadDeltaUnionActive() = %v", err)
 	}
-	expectations := goldengate.AssembleDeltaUnionExpectations(snapshot.Rows, snapshot.Deltas)
+	expectations := assembleDeltaUnionExpectationsForTest(snapshot)
 	if len(expectations) != 1 || expectations[0].BaseGenerationID != chainFullF.id {
 		t.Fatalf("expectations = %+v, want one scope whose base is %s (resolved at the union-base commit)", expectations, chainFullF.id)
 	}

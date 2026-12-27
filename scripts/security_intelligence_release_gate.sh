@@ -274,7 +274,6 @@ run_phase_focused() {
         return 0
     fi
     local pkgs=(
-        ./internal/vulnerabilityparity
         ./internal/reducer/...
         ./internal/query/...
         ./internal/query/toolcatalog/...
@@ -298,7 +297,7 @@ run_phase_focused() {
 run_phase_fixtures() {
     local log="${out_dir}/fixtures.log"
     local fixture_script="${repo_root}/scripts/verify_vulnerability_parity_fixtures.sh"
-    local go_ok=0 shell_ok=0
+    local shell_ok=0
 
     # Fail closed before running anything when the shell verifier is absent,
     # so we never report the fixture gate as green while the privacy/sanity
@@ -313,26 +312,18 @@ run_phase_fixtures() {
         return 0
     fi
 
-    if [ "${ESHU_RELEASE_GATE_SKIP_GO_TESTS:-0}" = "1" ]; then
-        # The test harness sets this to keep the Go gate inert while still
-        # exercising the shell-verifier branch.
-        if [ "${ESHU_RELEASE_GATE_FORCE_FIXTURES_GO_OK:-0}" = "1" ]; then
-            go_ok=1
-        else
-            jq '.fixtures = {status: "skipped", skipped: true, reason: "ESHU_RELEASE_GATE_SKIP_GO_TESTS=1"}' \
-                "${out_json}.tmp" >"${out_json}.tmp.new"
-            mv "${out_json}.tmp.new" "${out_json}.tmp"
-            return 0
-        fi
-    elif (cd "${repo_root}/go" && go test ./internal/vulnerabilityparity -count=1) >"${log}" 2>&1; then
-        go_ok=1
+    if [ "${ESHU_RELEASE_GATE_SKIP_GO_TESTS:-0}" = "1" ] && [ "${ESHU_RELEASE_GATE_FORCE_FIXTURES_GO_OK:-0}" != "1" ]; then
+        jq '.fixtures = {status: "skipped", skipped: true, reason: "ESHU_RELEASE_GATE_SKIP_GO_TESTS=1"}' \
+            "${out_json}.tmp" >"${out_json}.tmp.new"
+        mv "${out_json}.tmp.new" "${out_json}.tmp"
+        return 0
     fi
 
-    if "${fixture_script}" >>"${log}" 2>&1; then
+    if "${fixture_script}" >"${log}" 2>&1; then
         shell_ok=1
     fi
 
-    if [ "${go_ok}" -eq 1 ] && [ "${shell_ok}" -eq 1 ]; then
+    if [ "${shell_ok}" -eq 1 ]; then
         jq --arg log "${log}" '.fixtures = {status: "pass", log: $log}' \
             "${out_json}.tmp" >"${out_json}.tmp.new"
     else

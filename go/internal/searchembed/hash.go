@@ -9,7 +9,7 @@ import (
 	"hash/fnv"
 	"sort"
 
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
+	"github.com/eshu-hq/eshu/go/internal/searchdocs"
 )
 
 // DefaultDimensions is the local hash embedder's default vector width.
@@ -23,7 +23,7 @@ type HashEmbedder struct {
 	dimensions int
 }
 
-var _ searchhybrid.Embedder = (*HashEmbedder)(nil)
+var _ Embedder = (*HashEmbedder)(nil)
 
 // NewHashEmbedder constructs a deterministic local embedder with dimensions.
 func NewHashEmbedder(dimensions int) (*HashEmbedder, error) {
@@ -50,7 +50,7 @@ func (embedder *HashEmbedder) Embed(ctx context.Context, text string) ([]float64
 		return nil, err
 	}
 	vector := make([]float64, embedder.dimensions)
-	terms := searchhybrid.QueryTerms(text)
+	terms := searchdocs.QueryTerms(text)
 	keys := make([]string, 0, len(terms))
 	for term := range terms {
 		keys = append(keys, term)

@@ -9,16 +9,63 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eshu-hq/eshu/go/internal/goldengate"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/deltachain"
 )
+
+// DeltaUnionCapError reports a completeness check past its scope, repository,
+// or fact-row cap. AtLeast marks a SQL LIMIT cap+1 sentinel refusal where
+// Count is a lower bound rather than an exact total.
+type DeltaUnionCapError struct {
+	Count, Limit int
+	Unit         string
+	AtLeast      bool
+}
+
+// Error renders the narrow-the-filter text for count units past limit.
+func (e *DeltaUnionCapError) Error() string {
+	if e.AtLeast {
+		return fmt.Sprintf("delta union completeness covers at least %d %s, past the %d cap: narrow the scope filter", e.Count, e.Unit, e.Limit)
+	}
+	return fmt.Sprintf("delta union completeness covers %d %s, past the %d cap: narrow the scope filter", e.Count, e.Unit, e.Limit)
+}
+
+// DeltaUnionActiveRow is one fact row behind the ACTIVE side.
+type DeltaUnionActiveRow struct {
+	RepoID           string
+	ScopeID          string
+	GenerationID     string
+	GenerationStatus string
+	IsDelta          bool
+	Kind             string
+	StableKey        string
+	Path             string
+	Tombstone        bool
+	Entity           bool
+}
+
+// DeltaUnionChainLink carries one delta generation's touched paths inside a
+// chronological incremental chain [D1, ..., Dk].
+type DeltaUnionChainLink struct {
+	GenerationID string
+	Changed      []string
+	Deleted      []string
+}
+
+// DeltaUnionDeltaPaths carries one active delta's touched paths (and optional
+// chronological Chain [D1, ..., Dk] for multi-link incremental delta chains).
+type DeltaUnionDeltaPaths struct {
+	BaselineCommit string
+	Changed        []string
+	Deleted        []string
+	Chain          []DeltaUnionChainLink
+}
 
 const defaultMaxDeltaUnionActiveScopes = 2000
 
 // maxDeltaUnionActiveScopes bounds the active scopes one ReadDeltaUnionActive
 // call reads (#12300). The query lists every active scope generation — full
 // and delta alike — before callers filter to delta-active scopes, so
-// exceeding this bound fails closed with *apilibadmin.DeltaUnionCapError
+// exceeding this bound fails closed with *DeltaUnionCapError
 // (unit "scopes", AtLeast true) instead of silently truncating the tail on
 // an unfiltered call.
 var maxDeltaUnionActiveScopes = defaultMaxDeltaUnionActiveScopes
@@ -127,13 +174,12 @@ WHERE fr.fact_kind = 'repository'
 `
 
 // DeltaUnionActiveSnapshot is the ACTIVE side of the completeness check:
-// the rows and delta paths goldengate.AssembleDeltaUnionExpectations turns
-// into per-repo expectations.
+// the rows and delta paths assembled into per-repo expectations.
 type DeltaUnionActiveSnapshot struct {
 	// Rows carries one row per fact of every wanted generation.
-	Rows []goldengate.DeltaUnionActiveRow
+	Rows []DeltaUnionActiveRow
 	// Deltas carries touched paths by scope for active delta generations.
-	Deltas map[string]goldengate.DeltaUnionDeltaPaths
+	Deltas map[string]DeltaUnionDeltaPaths
 }
 
 // deltaUnionActiveGen is one in-filter active generation.
@@ -144,7 +190,7 @@ type deltaUnionActiveGen struct {
 }
 
 // readDeltaUnionActiveGenerations loads active scope generations bounded at
-// maxDeltaUnionActiveScopes and fails closed with *apilibadmin.DeltaUnionCapError
+// maxDeltaUnionActiveScopes and fails closed with *DeltaUnionCapError
 // (unit "scopes", AtLeast true) when more than maxDeltaUnionActiveScopes match.
 func (s FactStore) readDeltaUnionActiveGenerations(
 	ctx context.Context,
@@ -166,7 +212,7 @@ func (s FactStore) readDeltaUnionActiveGenerations(
 		scannedScopes++
 		if scannedScopes > maxDeltaUnionActiveScopes {
 			_ = rows.Close()
-			return nil, &goldengate.DeltaUnionCapError{
+			return nil, &DeltaUnionCapError{
 				Count:   maxDeltaUnionActiveScopes + 1,
 				Limit:   maxDeltaUnionActiveScopes,
 				Unit:    "scopes",
@@ -187,11 +233,11 @@ func (s FactStore) readDeltaUnionActiveGenerations(
 // in-filter scope, its active generation plus, when the active generation is
 // a delta, the union's base full generation at its baseline. An empty filter
 // covers every active generation, bounded in SQL at maxDeltaUnionActiveScopes
-// (failing closed past it with *apilibadmin.DeltaUnionCapError, unit "scopes",
+// (failing closed past it with *DeltaUnionCapError, unit "scopes",
 // AtLeast true, #12300). It never calls the union overlay: the SQL re-derives
 // the expected set independently. The facts read is bounded in SQL at
 // maxDeltaUnionActiveFactRows; a wanted set past it fails closed with
-// *apilibadmin.DeltaUnionCapError (unit "fact rows", AtLeast true) and no
+// *DeltaUnionCapError (unit "fact rows", AtLeast true) and no
 // snapshot, so callers narrow the scope filter instead of truncating (#11734).
 func (s FactStore) ReadDeltaUnionActive(
 	ctx context.Context,
@@ -200,7 +246,7 @@ func (s FactStore) ReadDeltaUnionActive(
 	if s.database == nil {
 		return DeltaUnionActiveSnapshot{}, fmt.Errorf("fact store database is required")
 	}
-	snapshot := DeltaUnionActiveSnapshot{Deltas: make(map[string]goldengate.DeltaUnionDeltaPaths)}
+	snapshot := DeltaUnionActiveSnapshot{Deltas: make(map[string]DeltaUnionDeltaPaths)}
 	actives, err := s.readDeltaUnionActiveGenerations(ctx, scopeIDs)
 	if err != nil {
 		return DeltaUnionActiveSnapshot{}, err
@@ -296,7 +342,7 @@ func (s FactStore) ReadDeltaUnionActive(
 func (s FactStore) readDeltaUnionActiveFactRows(
 	ctx context.Context,
 	wantedScopes, wantedGens []string,
-) ([]goldengate.DeltaUnionActiveRow, error) {
+) ([]DeltaUnionActiveRow, error) {
 	factRows, err := s.database.QueryContext(ctx, deltaUnionActiveFactsQuery,
 		wantedScopes, wantedGens, maxDeltaUnionActiveFactRows+1)
 	if err != nil {
@@ -305,11 +351,11 @@ func (s FactStore) readDeltaUnionActiveFactRows(
 	defer func() { _ = factRows.Close() }()
 	// Count every returned row, including the empty-repo rows dropped below:
 	// each was read into process memory, so each is part of the #11734 bound.
-	var out []goldengate.DeltaUnionActiveRow
+	var out []DeltaUnionActiveRow
 	scanned := 0
 	for factRows.Next() {
 		var (
-			row    goldengate.DeltaUnionActiveRow
+			row    DeltaUnionActiveRow
 			repoID *string
 		)
 		if err := factRows.Scan(&row.ScopeID, &repoID, &row.GenerationID, &row.GenerationStatus,
@@ -318,7 +364,7 @@ func (s FactStore) readDeltaUnionActiveFactRows(
 		}
 		scanned++
 		if scanned > maxDeltaUnionActiveFactRows {
-			return nil, &goldengate.DeltaUnionCapError{
+			return nil, &DeltaUnionCapError{
 				Count:   maxDeltaUnionActiveFactRows + 1,
 				Limit:   maxDeltaUnionActiveFactRows,
 				Unit:    "fact rows",
@@ -343,7 +389,7 @@ func (s FactStore) populateDeltaUnionActivePaths(
 	legacyDeltaScopes []string,
 	incrementalChains map[string][]deltachain.Link,
 	repoQueryScopes, repoQueryGens []string,
-	out map[string]goldengate.DeltaUnionDeltaPaths,
+	out map[string]DeltaUnionDeltaPaths,
 ) error {
 	byScope := make(map[string]deltaUnionActiveGen, len(actives))
 	for _, gen := range actives {
@@ -355,7 +401,7 @@ func (s FactStore) populateDeltaUnionActivePaths(
 	}
 	defer func() { _ = repoRows.Close() }()
 	type scopeGen struct{ scope, gen string }
-	pathsByScopeGen := make(map[scopeGen]goldengate.DeltaUnionChainLink, len(repoQueryScopes))
+	pathsByScopeGen := make(map[scopeGen]DeltaUnionChainLink, len(repoQueryScopes))
 	for repoRows.Next() {
 		var (
 			scope      string
@@ -366,7 +412,7 @@ func (s FactStore) populateDeltaUnionActivePaths(
 		if err := repoRows.Scan(&scope, &genID, &changedRaw, &deletedRaw); err != nil {
 			return fmt.Errorf("read delta union delta paths scan: %w", err)
 		}
-		link := goldengate.DeltaUnionChainLink{GenerationID: strings.TrimSpace(genID)}
+		link := DeltaUnionChainLink{GenerationID: strings.TrimSpace(genID)}
 		_ = json.Unmarshal(changedRaw, &link.Changed)
 		_ = json.Unmarshal(deletedRaw, &link.Deleted)
 		pathsByScopeGen[scopeGen{scope: scope, gen: link.GenerationID}] = link
@@ -377,7 +423,7 @@ func (s FactStore) populateDeltaUnionActivePaths(
 	for _, scope := range legacyDeltaScopes {
 		activeGen := byScope[scope]
 		if link, ok := pathsByScopeGen[scopeGen{scope: scope, gen: activeGen.generation}]; ok {
-			out[scope] = goldengate.DeltaUnionDeltaPaths{
+			out[scope] = DeltaUnionDeltaPaths{
 				BaselineCommit: strings.TrimSpace(activeGen.baseline),
 				Changed:        link.Changed,
 				Deleted:        link.Deleted,
@@ -386,16 +432,17 @@ func (s FactStore) populateDeltaUnionActivePaths(
 	}
 	for scope, links := range incrementalChains {
 		activeGen := byScope[scope]
-		chainPaths := make([]goldengate.DeltaUnionChainLink, 0, len(links)-1)
-		for _, deltaLink := range links[1:] {
+		deltaLinks := links[1:]
+		chainPaths := make([]DeltaUnionChainLink, 0, len(deltaLinks))
+		for _, deltaLink := range deltaLinks {
 			entry, ok := pathsByScopeGen[scopeGen{scope: scope, gen: deltaLink.GenerationID}]
 			if !ok {
-				entry = goldengate.DeltaUnionChainLink{GenerationID: deltaLink.GenerationID}
+				entry = DeltaUnionChainLink{GenerationID: deltaLink.GenerationID}
 			}
 			chainPaths = append(chainPaths, entry)
 		}
 		last := chainPaths[len(chainPaths)-1]
-		out[scope] = goldengate.DeltaUnionDeltaPaths{
+		out[scope] = DeltaUnionDeltaPaths{
 			BaselineCommit: strings.TrimSpace(activeGen.baseline),
 			Changed:        last.Changed,
 			Deleted:        last.Deleted,

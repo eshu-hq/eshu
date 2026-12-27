@@ -40,10 +40,7 @@ func TestFleetMemberAttemptSignalsKeepOriginalOrdinal(t *testing.T) {
 		allocator:     newReaderAllocator([]int{4, 4}, 8), replayTimeout: time.Second,
 		observer: recorder, lineage: newWriterLineage(physicalIdentity{systemID: "1", database: "postgres", incarnation: "1"}, lineageObservation{}, nil),
 	}
-	ctx := context.WithValue(context.Background(), checkpointKey{}, checkpoint{
-		owner: access, lsn: "0/1", systemID: "1", database: "postgres", incarnation: "1",
-	})
-	result, err := runFleet(access, ctx, 1, func(_ context.Context, _ context.Context, reservation *readerReservation, _ checkpoint) (int, error) {
+	result, err := runFleet(access, context.Background(), 1, func(_ context.Context, reservation *readerReservation) (int, error) {
 		if reservation.member == 0 {
 			return 0, syscall.ECONNREFUSED
 		}

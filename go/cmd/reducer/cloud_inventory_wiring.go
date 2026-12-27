@@ -12,6 +12,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory"
 	"github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -52,7 +53,7 @@ func cloudInventoryAdmissionWiring(
 ) {
 	driftOverlay := postgres.TerraformDriftOverlay{
 		Store:  postgres.NewFactStore(database).WithInstruments(instruments).WithLogger(logger),
-		Caller: postgres.TerraformBackendCallerReducer,
+		Caller: pgtfstate.TerraformBackendCallerReducer,
 	}
 	loader := postgres.PostgresCloudInventoryEvidenceLoader{
 		DB:                            database,

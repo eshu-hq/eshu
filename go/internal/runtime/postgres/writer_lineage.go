@@ -156,24 +156,6 @@ func (l *writerLineage) admit(base *writerIdentity, id physicalIdentity, observe
 	return nil
 }
 
-// checkpointTopology asserts that a writer checkpoint was read on the
-// published identity. A matching checkpoint raises the flush watermark.
-func (l *writerLineage) checkpointTopology(point checkpoint, flush string) error {
-	if l.isLatched() {
-		return ErrWrongTopology
-	}
-	current := l.current.Load()
-	if point.systemID != current.systemID || point.database != current.database || point.incarnation != current.incarnation {
-		return ErrWrongTopology
-	}
-	lsn, err := parseLSN(flush)
-	if err != nil {
-		return fmt.Errorf("writer checkpoint flush position: %w", err)
-	}
-	l.raiseWatermark(lsn)
-	return nil
-}
-
 func readLineageRaw(ctx context.Context, conn *pgconn.PgConn) (lineageObservation, error) {
 	results, err := conn.Exec(ctx, writerLineageSQL).ReadAll()
 	if err != nil {

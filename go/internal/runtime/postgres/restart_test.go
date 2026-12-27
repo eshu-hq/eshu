@@ -54,20 +54,16 @@ func eventually(bound time.Duration, probe func() error) error {
 }
 
 // requireRecovered proves the same Access serves a writer statement, a
-// checkpoint, a fenced read, and readiness after the primary came back.
+// reader statement, and readiness after the primary came back.
 func requireRecovered(t *testing.T, access *Access) {
 	t.Helper()
 	err := eventually(30*time.Second, func() error {
 		if _, err := access.Writer().ExecContext(context.Background(), "SELECT 1"); err != nil {
 			return fmt.Errorf("writer select: %w", err)
 		}
-		ctx, err := access.ContextWithCheckpoint(context.Background())
-		if err != nil {
-			return fmt.Errorf("checkpoint: %w", err)
-		}
 		var got int
-		if err := access.Reader().QueryRowContext(ctx, "SELECT 7").Scan(&got); err != nil || got != 7 {
-			return fmt.Errorf("fenced read=%d: %w", got, err)
+		if err := access.reader.QueryRowContext(context.Background(), "SELECT 7").Scan(&got); err != nil || got != 7 {
+			return fmt.Errorf("reader select=%d: %w", got, err)
 		}
 		return access.Ping(context.Background())
 	})
@@ -76,8 +72,8 @@ func requireRecovered(t *testing.T, access *Access) {
 	}
 	// Two further rounds must succeed outright: recovery is not one lucky pass.
 	for range 2 {
-		if _, err := access.ContextWithCheckpoint(context.Background()); err != nil {
-			t.Fatalf("checkpoint after recovery: %v", err)
+		if err := access.Ping(context.Background()); err != nil {
+			t.Fatalf("ping after recovery: %v", err)
 		}
 	}
 }
@@ -85,7 +81,7 @@ func requireRecovered(t *testing.T, access *Access) {
 func TestAccessSameClusterRestartRecoversInPlace(t *testing.T) {
 	container := restartContainer(t)
 	access := testAccess(t, "")
-	if _, err := access.ContextWithCheckpoint(context.Background()); err != nil {
+	if err := access.Ping(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if got := docker(t, "inspect", "--format", "{{.Config.StopSignal}}", container); got != "SIGINT" {
@@ -113,7 +109,7 @@ func TestAccessSameClusterRestartRecoversWithStandbyReader(t *testing.T) {
 	if access.samePrimary {
 		t.Fatal("reader DSN resolved to the primary, not a standby")
 	}
-	if _, err := access.ContextWithCheckpoint(context.Background()); err != nil {
+	if err := access.Ping(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	docker(t, "stop", container)
@@ -153,11 +149,8 @@ func TestAccessTwoQuickRestartsWithConcurrentDials(t *testing.T) {
 				default:
 				}
 				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-				if checked, err := access.ContextWithCheckpoint(ctx); err == nil {
-					var got int
-					if access.Reader().QueryRowContext(checked, "SELECT 1").Scan(&got) == nil {
-						ops.Add(1)
-					}
+				if err := access.Ping(ctx); err == nil {
+					ops.Add(1)
 				}
 				cancel()
 				time.Sleep(5 * time.Millisecond)

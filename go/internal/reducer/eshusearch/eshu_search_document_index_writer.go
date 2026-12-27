@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
 	"go.opentelemetry.io/otel/codes"
 )
 
@@ -34,7 +33,7 @@ func newEshuSearchIndexDocumentWrite(
 	factID string,
 	doc searchdocs.Document,
 ) eshuSearchIndexDocumentWrite {
-	terms := searchhybrid.DocumentTerms(doc)
+	terms := searchdocs.DocumentTerms(doc)
 	length := 0
 	for _, count := range terms {
 		length += count
@@ -44,7 +43,7 @@ func newEshuSearchIndexDocumentWrite(
 		FactID:      factID,
 		RepoID:      strings.TrimSpace(doc.RepoID),
 		SourceKind:  string(doc.SourceKind),
-		ContentHash: searchhybrid.DocumentContentHash(doc),
+		ContentHash: searchdocs.DocumentContentHash(doc),
 		Document:    doc,
 		Terms:       terms,
 		Length:      length,
@@ -311,7 +310,7 @@ func sortedSearchIndexTerms(terms map[string]int) ([]string, []string, []int) {
 	termKeys := make([]string, 0, len(keys))
 	frequencies := make([]int, 0, len(keys))
 	for _, term := range keys {
-		termKeys = append(termKeys, searchhybrid.TermKey(term))
+		termKeys = append(termKeys, searchdocs.TermKey(term))
 		frequencies = append(frequencies, terms[term])
 	}
 	return keys, termKeys, frequencies
@@ -347,7 +346,7 @@ func buildSearchIndexTermColumns(documents []eshuSearchIndexDocumentWrite) ([]st
 	for _, idx := range docOrder {
 		doc := documents[idx]
 		for term, frequency := range doc.Terms {
-			termKey := searchhybrid.TermKey(term)
+			termKey := searchdocs.TermKey(term)
 			buckets[termKey] = append(buckets[termKey], searchIndexTermColumn{
 				documentID: doc.DocumentID,
 				term:       term,

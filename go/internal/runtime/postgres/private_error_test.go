@@ -14,6 +14,10 @@ import (
 	"time"
 )
 
+type terminalErrorDriver struct{}
+
+func (terminalErrorDriver) Open(string) (driver.Conn, error) { return nil, errors.New("unused") }
+
 type metadataCause struct{ user, database, host string }
 
 type metadataConnector struct{ cause error }
@@ -48,7 +52,7 @@ func TestPrivateFailureFormatsAndUnwrapsTypedCause(t *testing.T) {
 	}
 }
 
-func TestWriterCheckpointReaderBorrowAndPingKeepMetadataPrivate(t *testing.T) {
+func TestReaderBorrowAndPingKeepMetadataPrivate(t *testing.T) {
 	cause := metadataCause{user: "private_user", database: "private_db", host: "private_host"}
 	failingPool := sql.OpenDB(metadataConnector{cause: cause})
 	defer failingPool.Close()
@@ -66,52 +70,92 @@ func TestWriterCheckpointReaderBorrowAndPingKeepMetadataPrivate(t *testing.T) {
 			t.Errorf("%s exposed backend metadata: %v", label, err)
 		}
 	}
-	_, err := access.ContextWithCheckpoint(t.Context())
-	check("writer checkpoint", err, ErrWriterUnavailable)
-	checkpointCtx := context.WithValue(t.Context(), checkpointKey{}, checkpoint{owner: access})
-	_, err = access.borrowFresh(checkpointCtx)
+	_, err := access.borrowLSNFencedFrom(t.Context(), failingPool, nil)
 	check("reader borrow", err, ErrReaderUnavailable)
 	if err := access.Ping(t.Context()); err == nil || strings.Contains(err.Error(), "private_") {
 		t.Fatalf("writer ping leaked or succeeded: %v", err)
 	}
 }
 
-func TestReaderTerminalErrorsKeepPrivateDriverCause(t *testing.T) {
-	cause := errors.New("postgres user=private_user dbname=private_db host=private_host password=private_password")
-	check := func(label string, err error) {
-		t.Helper()
-		if !errors.Is(err, cause) {
-			t.Fatalf("%s lost driver cause", label)
-		}
-		for _, format := range []string{"%v", "%s", "%+v", "%#v", "%w"} {
-			var public string
-			if format == "%w" {
-				public = fmt.Errorf("status: %w", err).Error()
-			} else {
-				public = fmt.Sprintf(format, err)
-			}
-			if strings.Contains(public, "private_") {
-				t.Errorf("%s %s leaked backend metadata: %s", label, format, public)
-			}
-		}
-	}
-	check("row close", (&fencedRow{rows: &failingCloseRows{next: true, closeErr: cause}}).Scan(new(int)))
-	check("row cursor", (&fencedRow{rows: &failingCloseRows{cursorErr: cause}}).Scan(new(int)))
-	tx := &readTransaction{err: cause}
-	tx.once.Do(func() {})
-	terminal := tx.finish(false)
-	if !errors.Is(terminal, sql.ErrTxDone) {
-		t.Fatalf("finished transaction lost ErrTxDone: %v", terminal)
-	}
-	check("transaction terminal", terminal)
-}
-
 func TestReaderDomainErrorsRemainClassified(t *testing.T) {
-	row := &fencedRow{rows: &failingCloseRows{}}
-	if err := row.Scan(new(int)); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("empty row: %v", err)
-	}
 	if err := replayContextError(context.DeadlineExceeded); !errors.Is(err, ErrReaderStale) || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("stale deadline: %v", err)
 	}
+	if err := replayContextError(context.Canceled); !errors.Is(err, context.Canceled) || errors.Is(err, ErrReaderStale) {
+		t.Fatalf("canceled replay: %v", err)
+	}
+	for _, tc := range []struct {
+		site     failureSite
+		wantSite string
+	}{
+		{failureWriterIdentity, "writer-identity"},
+		{failureWriterPing, "writer-ping"},
+		{failureReaderPing, "reader-ping"},
+		{failureReaderBorrow, "reader-borrow"},
+		{failureReaderIdentity, "reader-identity"},
+		{failurePoolClose, "pool-close"},
+		{failureSite(255), "unknown"},
+	} {
+		err := privateFailure(tc.site, errors.New("secret-cause"))
+		if strings.Contains(err.Error(), "secret-cause") {
+			t.Fatalf("site %d leaked cause: %s", tc.site, err.Error())
+		}
+		if got := openFailureSite(err); got != tc.wantSite {
+			t.Fatalf("openFailureSite(%d) = %q, want %q", tc.site, got, tc.wantSite)
+		}
+	}
+	if got := openFailureSite(errors.New("plain")); got != "unknown" {
+		t.Fatalf("openFailureSite(plain) = %q, want unknown", got)
+	}
+}
+
+func TestAccessPingAndFleetBorrowPaths(t *testing.T) {
+	t.Run("single pool healthy and latched and permit canceled", func(t *testing.T) {
+		pool := sql.OpenDB(idleConnector{})
+		defer pool.Close()
+		lineage := newWriterLineage(physicalIdentity{systemID: "7", database: "eshu", incarnation: "1"}, lineageObservation{timeline: "00000001", flush: 1}, nil)
+		permits := make(chan struct{}, 1)
+		permits <- struct{}{}
+		access := &Access{writer: pool, reader: pool, lineage: lineage, readerPermits: permits, pingTimeout: time.Second, replayTimeout: time.Second}
+		if access.Writer() != pool {
+			t.Fatal("Writer() did not return writer pool")
+		}
+		if err := access.Ping(t.Context()); err != nil {
+			t.Fatalf("healthy Ping: %v", err)
+		}
+		// Drain permit and verify canceled Ping respects context.
+		<-permits
+		canceled, cancel := context.WithCancel(t.Context())
+		cancel()
+		if err := access.Ping(canceled); !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled permit Ping = %v, want context.Canceled", err)
+		}
+		permits <- struct{}{}
+		// Latched lineage fails closed with ErrWrongTopology.
+		lineage.latched.Store(true)
+		if err := access.Ping(t.Context()); !errors.Is(err, ErrWrongTopology) {
+			t.Fatalf("latched Ping = %v, want ErrWrongTopology", err)
+		}
+	})
+
+	t.Run("fleet Ping borrows and fences member", func(t *testing.T) {
+		access, ctx := newFleetStageFixtureAccess(t, nil)
+		access.pingTimeout = time.Second
+		if err := access.Ping(ctx); err != nil {
+			t.Fatalf("healthy fleet Ping: %v", err)
+		}
+		// Wrong-topology fleet member discards connection and fails closed.
+		badPool := sql.OpenDB(metadataConnector{cause: errors.New("connect refused")})
+		defer badPool.Close()
+		badAccess := &Access{
+			writer: access.writer, reader: badPool,
+			readerMembers: []physicalReaderMember{{ordinal: 0, pool: badPool, maxOpen: 4}},
+			allocator:     newReaderAllocator([]int{4}, 4),
+			pingTimeout:   100 * time.Millisecond, replayTimeout: 100 * time.Millisecond,
+			lineage: access.lineage,
+		}
+		if err := badAccess.Ping(ctx); err == nil || !errors.Is(err, ErrReaderUnavailable) {
+			t.Fatalf("failing fleet Ping = %v, want ErrReaderUnavailable", err)
+		}
+	})
 }

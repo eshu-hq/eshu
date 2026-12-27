@@ -11,11 +11,10 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
 )
 
 // TestWriteEshuSearchDocumentsUsesBoundedSearchTermKeys verifies that the bulk
-// term insert query uses bounded term_key values (truncated by searchhybrid.TermKey)
+// term insert query uses bounded term_key values (truncated by searchdocs.TermKey)
 // and that the query shape satisfies the bulk unnest contract introduced by the
 // #3430 batched-write fix: $3=document_ids, $4=terms, $5=term_keys, $6=frequencies.
 func TestWriteEshuSearchDocumentsUsesBoundedSearchTermKeys(t *testing.T) {
@@ -92,7 +91,7 @@ func TestWriteEshuSearchDocumentsUsesBoundedSearchTermKeys(t *testing.T) {
 		if term != longTerm {
 			continue
 		}
-		if got, want := termKeys[i], searchhybrid.TermKey(longTerm); got != want {
+		if got, want := termKeys[i], searchdocs.TermKey(longTerm); got != want {
 			t.Fatalf("long term key = %q, want %q", got, want)
 		}
 		if frequencies[i] != 1 {

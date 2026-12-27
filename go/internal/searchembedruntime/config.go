@@ -11,9 +11,18 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/searchembed"
 	"github.com/eshu-hq/eshu/go/internal/searchembedprovider"
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
 	"github.com/eshu-hq/eshu/go/internal/semanticpolicy"
 	"github.com/eshu-hq/eshu/go/internal/semanticprofile"
+)
+
+// VectorRetrievalMode selects how semantic vectors are retrieved.
+type VectorRetrievalMode string
+
+const (
+	// VectorRetrievalAuto keeps exact cosine for small corpora and switches to
+	// deterministic approximate retrieval once the index reaches the staged ANN
+	// threshold.
+	VectorRetrievalAuto VectorRetrievalMode = ""
 )
 
 const (
@@ -43,12 +52,12 @@ const (
 // Config is the selected semantic-search embedding runtime identity.
 type Config struct {
 	Enabled            bool
-	Embedder           searchhybrid.Embedder
+	Embedder           searchembed.Embedder
 	ProviderProfileID  string
 	SourceClass        string
 	EmbeddingModelID   string
 	VectorIndexVersion string
-	VectorRetrieval    searchhybrid.VectorRetrievalMode
+	VectorRetrieval    VectorRetrievalMode
 	policy             semanticpolicy.Policy
 	profile            semanticprofile.ProviderProfile
 	policyRequired     bool
@@ -99,7 +108,7 @@ func ConfigFromEnv(getenv func(string) string, client *http.Client) (Config, err
 		SourceClass:        SourceClass,
 		EmbeddingModelID:   profile.ModelID,
 		VectorIndexVersion: VectorIndexVersion,
-		VectorRetrieval:    searchhybrid.VectorRetrievalAuto,
+		VectorRetrieval:    VectorRetrievalAuto,
 		policy:             policy,
 		profile:            profile,
 		policyRequired:     true,
@@ -160,7 +169,7 @@ func localConfig(local string) (Config, error) {
 		SourceClass:        SourceClass,
 		EmbeddingModelID:   LocalEmbeddingModelID,
 		VectorIndexVersion: VectorIndexVersion,
-		VectorRetrieval:    searchhybrid.VectorRetrievalAuto,
+		VectorRetrieval:    VectorRetrievalAuto,
 	}, nil
 }
 

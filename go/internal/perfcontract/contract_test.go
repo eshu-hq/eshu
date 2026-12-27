@@ -145,3 +145,12 @@ func TestClaimLatencyWithinBudget(t *testing.T) {
 func durSeconds(s float64) time.Duration {
 	return time.Duration(s * float64(time.Second))
 }
+
+func TestHybridRetrievalThresholdsAreOperatorGated(t *testing.T) {
+	t.Parallel()
+	for _, th := range hybridRetrievalThresholds() {
+		if th.Enforcement != EnforcementOperatorGated {
+			t.Errorf("%s: Enforcement = %q, want %q", th.Name, th.Enforcement, EnforcementOperatorGated)
+		}
+	}
+}

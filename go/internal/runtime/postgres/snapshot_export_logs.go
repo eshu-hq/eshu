@@ -13,7 +13,6 @@ import (
 const (
 	snapshotExportDeclarationEvent   = "postgres.reader.snapshot_export_declaration"
 	snapshotExportQualificationEvent = "postgres.reader.snapshot_export_qualification"
-	snapshotExportDeniedEvent        = "postgres.reader.snapshot_export_denied"
 )
 
 // logSnapshotExportDeclarations warns once at Open for every declaration whose

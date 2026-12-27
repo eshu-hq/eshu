@@ -96,7 +96,27 @@ func evaluateDeltaUnionSnapshot(
 	graph deltaUnionGraphFiles,
 	r *Report,
 ) error {
-	expected := gg.AssembleDeltaUnionExpectations(snapshot.Rows, snapshot.Deltas)
+	rows := make([]gg.DeltaUnionActiveRow, len(snapshot.Rows))
+	for i, row := range snapshot.Rows {
+		rows[i] = gg.DeltaUnionActiveRow(row)
+	}
+	deltas := make(map[string]gg.DeltaUnionDeltaPaths, len(snapshot.Deltas))
+	for scopeID, paths := range snapshot.Deltas {
+		var chain []gg.DeltaUnionChainLink
+		if len(paths.Chain) > 0 {
+			chain = make([]gg.DeltaUnionChainLink, len(paths.Chain))
+			for i, link := range paths.Chain {
+				chain[i] = gg.DeltaUnionChainLink(link)
+			}
+		}
+		deltas[scopeID] = gg.DeltaUnionDeltaPaths{
+			BaselineCommit: paths.BaselineCommit,
+			Changed:        paths.Changed,
+			Deleted:        paths.Deleted,
+			Chain:          chain,
+		}
+	}
+	expected := gg.AssembleDeltaUnionExpectations(rows, deltas)
 	observations := make([]gg.DeltaUnionObservation, 0, len(expected))
 	for _, exp := range expected {
 		observation := gg.DeltaUnionObservation{RepoID: exp.RepoID, Files: map[string]int64{}}

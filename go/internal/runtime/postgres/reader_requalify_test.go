@@ -26,10 +26,8 @@ func requalifyTestAccess(holder *atomic.Pointer[memberIdentity]) *Access {
 	}
 }
 
-func requalifyTestContext(access *Access) context.Context {
-	return context.WithValue(context.Background(), checkpointKey{}, checkpoint{
-		owner: access, lsn: "0/1", systemID: "1", database: "postgres", incarnation: "1",
-	})
+func requalifyTestContext() context.Context {
+	return context.Background()
 }
 
 func staleTestHolder() *atomic.Pointer[memberIdentity] {
@@ -66,8 +64,8 @@ func TestFleetRequalifiesRestartedMember(t *testing.T) {
 	}
 
 	failed := false
-	member, err := runFleet(access, requalifyTestContext(access), 1,
-		func(_ context.Context, _ context.Context, reservation *readerReservation, _ checkpoint) (int, error) {
+	member, err := runFleet(access, requalifyTestContext(), 1,
+		func(_ context.Context, reservation *readerReservation) (int, error) {
 			if !failed {
 				failed = true
 				return 0, memberLocalTopology{}
@@ -102,8 +100,8 @@ func TestFleetRequalifyRefusedStaysUnavailable(t *testing.T) {
 		return physicalIdentity{}, "", nil, errors.New("reader replaced by a foreign cluster")
 	}
 
-	_, err := runFleet(access, requalifyTestContext(access), 1,
-		func(_ context.Context, _ context.Context, _ *readerReservation, _ checkpoint) (int, error) {
+	_, err := runFleet(access, requalifyTestContext(), 1,
+		func(_ context.Context, _ *readerReservation) (int, error) {
 			return 0, memberLocalTopology{}
 		})
 	// The exclusion keeps the topology marker; borrowFleet masks it as the
@@ -135,8 +133,8 @@ func TestFleetRequalifyRunsOncePerMember(t *testing.T) {
 		}, "10.0.0.2", []net.IP{net.ParseIP("10.0.0.2")}, nil
 	}
 
-	_, err := runFleet(access, requalifyTestContext(access), 1,
-		func(_ context.Context, _ context.Context, _ *readerReservation, _ checkpoint) (int, error) {
+	_, err := runFleet(access, requalifyTestContext(), 1,
+		func(_ context.Context, _ *readerReservation) (int, error) {
 			return 0, memberLocalTopology{}
 		})
 	var local memberLocalTopology

@@ -171,19 +171,16 @@ jobs:
   # by the manual scripts/ci/mirror-images.sh procedure
   # (docs/internal/ci-images.md, "Refresh and proof"), and are likewise
   # not scanned here. Seed images ARE published, but not from a CI lane this
-  # job follows, so they are not scanned here: seed-publish.yml
-  # (dispatch-only) pushes ghcr.io/eshu-hq/eshu-synth-zero under a
-  # :seed-<full SHA> tag, and the document/media seeds are hand-published
-  # as ghcr.io/eshu-hq/eshu-collector-{document,media}-import under
-  # :seed-<short SHA>-<arch> tags with per-platform digests pinned in
+  # job follows, so they are not scanned here: the document/media seeds are
+  # hand-published as ghcr.io/eshu-hq/eshu-collector-{document,media}-import
+  # under :seed-<short SHA>-<arch> tags with per-platform digests pinned in
   # their manifest.yaml files (see each image-provenance.md). None has a
   # per-commit CI tag from a Publish Image run for
   # scripts/ci/resolve-image-scan-ref.sh to follow. The document/media
   # seed floors are audited by scripts/verify-apk-floors.sh (the
   # docker-publish-pr.yml verify-apk-floors job on PRs and the daily
   # apk-floors-drift.yml run) and their build-time digest gates fail
-  # closed on a missing or mismatched pin; synth-zero adds no apk layer
-  # over its digest-pinned base image. The OCR/transcription satellites
+  # closed on a missing or mismatched pin. The OCR/transcription satellites
   # and the sandbox proof images are locally built proof images,
   # unpublished from any workflow (the satellites lane is build-only);
   # satellite floors are audited by the same verify-apk-floors runs, the

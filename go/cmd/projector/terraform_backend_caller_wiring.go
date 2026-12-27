@@ -7,6 +7,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/projector/runtime"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
 
@@ -20,6 +21,6 @@ func newProjectorConfigStateDriftTrigger(queue runtime.ReducerIntentWriter, data
 		Queue:       queue,
 		DB:          database,
 		Instruments: instruments,
-		Caller:      postgres.TerraformBackendCallerProjector,
+		Caller:      pgtfstate.TerraformBackendCallerProjector,
 	}
 }

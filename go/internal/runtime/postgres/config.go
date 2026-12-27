@@ -23,6 +23,18 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
+// ReadRouting selects the reader routing mode for one process. Off keeps every
+// read on the primary writer pool; lsn-fenced admits LSN-fenced standby
+// routing (#11938) for bounded heavy supply-chain reads with recovery-conflict
+// (SQLSTATE 40001) and lag fallback to primary.
+type ReadRouting string
+
+// Reader routing modes. The zero value disables standby routing, matching off.
+const (
+	ReadRoutingOff       ReadRouting = "off"
+	ReadRoutingLSNFenced ReadRouting = "lsn-fenced"
+)
+
 // ReaderMember names one directly reachable physical standby. Host is a DNS
 // name, IPv4 address, or bare IPv6 literal; Port is separate. It contains no
 // credentials; ReadDSN supplies the shared database, role, and TLS settings.
@@ -56,7 +68,7 @@ type Config struct {
 	// after its client stops answering (ESHU_POSTGRES_DEAD_CLIENT_TIMEOUT).
 	DeadClient deadclient.Bound
 	// ReadRouting selects the reader routing mode named by
-	// ESHU_POSTGRES_READ_ROUTING. The zero value disables the stale path,
+	// ESHU_POSTGRES_READ_ROUTING. The zero value disables standby routing,
 	// matching off.
 	ReadRouting ReadRouting
 	// StandbyStatementTimeout caps one LSN-fenced standby read statement
@@ -65,12 +77,8 @@ type Config struct {
 	// LSNWaitTimeout bounds how long ReadAtOrAfterLSN waits for standby WAL
 	// replay to reach minLSN before falling back to primary
 	// (ESHU_POSTGRES_READ_LSN_WAIT_TIMEOUT, default 250ms, max 500ms).
-	LSNWaitTimeout time.Duration
-	// StaleReplayBudget caps the standby replay age the stale reader
-	// serves. Zero means DefaultStaleReplayBudget; per-family overrides
-	// land in a later slice.
-	StaleReplayBudget time.Duration
-	ExpectedSystemID  string
+	LSNWaitTimeout   time.Duration
+	ExpectedSystemID string
 	// SnapshotExportBuilds declares PostgreSQL reader builds an operator has
 	// qualified for shared-snapshot export below the compiled version floor
 	// (#7957). Empty means deny-by-default: only a reader at or above the

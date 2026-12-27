@@ -9,7 +9,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/gpphase"
-	"github.com/eshu-hq/eshu/go/internal/reducer/tfstate"
 	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
@@ -77,14 +76,17 @@ func TestRequiredPhasesForCollectorMatchesTerraformStateReducerContract(t *testi
 	t.Parallel()
 
 	requirements := RequiredPhasesForCollector(scope.CollectorTerraformState)
-	contract := tfstate.DefaultRuntimeContract()
-	want := make([]PhaseRequirement, 0, len(contract.Checkpoints))
-	for _, checkpoint := range contract.Checkpoints {
-		want = append(want, PhaseRequirement{
-			Keyspace:  checkpoint.Keyspace,
-			PhaseName: checkpoint.Phase,
+	want := []PhaseRequirement{
+		{
+			Keyspace:  gpphase.KeyspaceTerraformResourceUID,
+			PhaseName: gpphase.PhaseCanonicalNodesCommitted,
 			Required:  true,
-		})
+		},
+		{
+			Keyspace:  gpphase.KeyspaceTerraformModuleUID,
+			PhaseName: gpphase.PhaseCanonicalNodesCommitted,
+			Required:  true,
+		},
 	}
 	if !reflect.DeepEqual(requirements, want) {
 		t.Fatalf("RequiredPhasesForCollector(terraform_state) = %#v, want %#v", requirements, want)

@@ -122,8 +122,14 @@ func TestContextObserverReceivesRequestContextInsteadOfLegacyObserve(t *testing.
 	if spy.legacy != 0 {
 		t.Errorf("legacy Observe calls = %d, want 0 when ObserveContext exists", spy.legacy)
 	}
-	if len(spy.ctxStages) != len(guardedReaderStages) {
-		t.Errorf("ObserveContext stages = %v, want the four guarded stages", spy.ctxStages)
+	seen := map[Stage]int{}
+	for _, stage := range spy.ctxStages {
+		seen[stage]++
+	}
+	for _, stage := range guardedReaderStages {
+		if seen[stage] != 1 {
+			t.Errorf("ObserveContext stage %s count = %d, want 1 (all=%v)", stage, seen[stage], spy.ctxStages)
+		}
 	}
 	if !spy.sawValue {
 		t.Error("ObserveContext did not receive the request context")
@@ -209,23 +215,21 @@ func TestGuardedQueryLeavesAnUnattachedAccumulatorEmpty(t *testing.T) {
 	}
 }
 
-// TestRequestReaderStageExcludesWriterCheckpoint pins that the writer
-// checkpoint never maps to a per-request reader slot. The checkpoint is writer
-// work that runs before the request's reads, so a future case that mapped it
-// into a slot would put writer time into the reader stage figures an operator
-// reads off the findings log line.
-func TestRequestReaderStageExcludesWriterCheckpoint(t *testing.T) {
+// TestRequestReaderStageExcludesTransactionControl pins that transaction
+// control never maps to a per-request business reader slot.
+func TestRequestReaderStageExcludesTransactionControl(t *testing.T) {
 	t.Parallel()
 
-	if stage, ok := requestReaderStage(StageWriterCheckpoint); ok {
-		t.Fatalf("requestReaderStage(writer checkpoint) = (%d, true), want (_, false)", stage)
+	if stage, ok := requestReaderStage(StageTransactionControl); ok {
+		t.Fatalf("requestReaderStage(transaction control) = (%d, true), want (_, false)", stage)
 	}
 }
 
-// TestObserveKeepsWriterCheckpointOutOfRequestTimings drives Access.observe
-// with the checkpoint stage against an attached accumulator, with and without
-// the reader role, and proves the accumulator stays unrecorded either way.
-func TestObserveKeepsWriterCheckpointOutOfRequestTimings(t *testing.T) {
+// TestObserveKeepsTransactionControlOutOfRequestTimings drives Access.observe
+// with the transaction control stage against an attached accumulator, with and
+// without the reader role, and proves the accumulator stays unrecorded either
+// way.
+func TestObserveKeepsTransactionControlOutOfRequestTimings(t *testing.T) {
 	t.Parallel()
 
 	for _, role := range []string{"writer", "reader"} {
@@ -233,9 +237,9 @@ func TestObserveKeepsWriterCheckpointOutOfRequestTimings(t *testing.T) {
 			t.Parallel()
 
 			ctx, timings := db.WithStageTimings(context.Background())
-			(&Access{}).observe(ctx, role, StageWriterCheckpoint, time.Now().Add(-time.Second), nil)
+			(&Access{}).observe(ctx, role, StageTransactionControl, time.Now().Add(-time.Second), nil)
 			if timings.Recorded() {
-				t.Fatalf("role %q: writer checkpoint filled the request stage accumulator", role)
+				t.Fatalf("role %q: transaction control filled the request stage accumulator", role)
 			}
 		})
 	}

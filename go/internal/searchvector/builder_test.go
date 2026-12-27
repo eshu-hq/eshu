@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
+	"github.com/eshu-hq/eshu/go/internal/searchdocs"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 )
 
@@ -27,7 +27,7 @@ func TestBuilderPersistsReadyVectorsForActiveDocuments(t *testing.T) {
 	values := &recordingVectorValueStore{}
 	metadata := &recordingVectorMetadataStore{}
 	embedder := &recordingEmbedder{dims: 3, vectors: map[string][]float64{
-		searchhybrid.DocumentText(doc): {0.25, -0.5, 1},
+		searchdocs.DocumentText(doc): {0.25, -0.5, 1},
 	}}
 
 	result, err := Builder{
@@ -69,7 +69,7 @@ func TestBuilderPersistsReadyVectorsForActiveDocuments(t *testing.T) {
 	if got, want := value.SourceClass, "search_documents"; got != want {
 		t.Fatalf("value source class = %q, want %q", got, want)
 	}
-	if got, want := value.EmbeddingContentHash, searchhybrid.DocumentContentHash(doc); got != want {
+	if got, want := value.EmbeddingContentHash, searchdocs.DocumentContentHash(doc); got != want {
 		t.Fatalf("content hash = %q, want %q", got, want)
 	}
 	if got, want := value.VectorValues, []float64{0.25, -0.5, 1}; !sameVector(got, want) {
@@ -91,7 +91,7 @@ func TestBuilderPersistsReadyVectorsForActiveDocuments(t *testing.T) {
 	if meta.LastSuccessAt == nil || !meta.LastSuccessAt.Equal(now) {
 		t.Fatalf("last success = %v, want %v", meta.LastSuccessAt, now)
 	}
-	if embedder.calls[0] != searchhybrid.DocumentText(doc) {
+	if embedder.calls[0] != searchdocs.DocumentText(doc) {
 		t.Fatalf("embedded text = %q, want document text", embedder.calls[0])
 	}
 }
@@ -120,8 +120,8 @@ func TestBuilderPagesThroughAllActiveDocuments(t *testing.T) {
 	values := &recordingVectorValueStore{}
 	metadata := &recordingVectorMetadataStore{}
 	embedder := &recordingEmbedder{dims: 2, vectors: map[string][]float64{
-		searchhybrid.DocumentText(first):  {1, 0},
-		searchhybrid.DocumentText(second): {0, 1},
+		searchdocs.DocumentText(first):  {1, 0},
+		searchdocs.DocumentText(second): {0, 1},
 	}}
 
 	result, err := Builder{
@@ -180,9 +180,9 @@ func TestBuilderAnchorsPagedBuildToFirstGeneration(t *testing.T) {
 	values := &recordingVectorValueStore{}
 	metadata := &recordingVectorMetadataStore{}
 	embedder := &recordingEmbedder{dims: 2, vectors: map[string][]float64{
-		searchhybrid.DocumentText(firstOld):  {1, 0},
-		searchhybrid.DocumentText(secondOld): {0, 1},
-		searchhybrid.DocumentText(secondNew): {0.5, 0.5},
+		searchdocs.DocumentText(firstOld):  {1, 0},
+		searchdocs.DocumentText(secondOld): {0, 1},
+		searchdocs.DocumentText(secondNew): {0.5, 0.5},
 	}}
 
 	result, err := Builder{
@@ -287,7 +287,7 @@ func TestBuilderMarksPolicyDeniedDocumentsDisabledWithoutEmbedding(t *testing.T)
 	values := &recordingVectorValueStore{}
 	metadata := &recordingVectorMetadataStore{}
 	embedder := &recordingEmbedder{dims: 3, vectors: map[string][]float64{
-		searchhybrid.DocumentText(allowed): {0.25, -0.5, 1},
+		searchdocs.DocumentText(allowed): {0.25, -0.5, 1},
 	}}
 
 	result, err := Builder{
@@ -349,7 +349,7 @@ func TestBuilderRecordsInvalidVectorAsBoundedMetadata(t *testing.T) {
 	values := &recordingVectorValueStore{}
 	metadata := &recordingVectorMetadataStore{}
 	embedder := &recordingEmbedder{dims: 3, vectors: map[string][]float64{
-		searchhybrid.DocumentText(doc): {0.25, 0.5},
+		searchdocs.DocumentText(doc): {0.25, 0.5},
 	}}
 
 	result, err := Builder{
@@ -435,9 +435,9 @@ func TestBuilderAnchoredPagingAcrossDeltaActiveOverlay(t *testing.T) {
 	values := &recordingVectorValueStore{}
 	metadata := &recordingVectorMetadataStore{}
 	embedder := &recordingEmbedder{dims: 2, vectors: map[string][]float64{
-		searchhybrid.DocumentText(d1): {1, 0},
-		searchhybrid.DocumentText(d2): {0, 1},
-		searchhybrid.DocumentText(d3): {0.5, 0.5},
+		searchdocs.DocumentText(d1): {1, 0},
+		searchdocs.DocumentText(d2): {0, 1},
+		searchdocs.DocumentText(d3): {0.5, 0.5},
 	}}
 
 	result, err := Builder{

@@ -7,9 +7,8 @@ package perfcontract
 type Enforcement string
 
 const (
-	// EnforcementHermeticGate marks a threshold whose runtime value is measured by
-	// a hermetic, credential-free gate that already runs in CI (the hybrid
-	// retrieval local-deterministic bars, measured in go/internal/searchbench).
+	// EnforcementHermeticGate marks a threshold whose runtime value is intended
+	// for hermetic, credential-free verification.
 	EnforcementHermeticGate Enforcement = "hermetic_gate"
 	// EnforcementOperatorGated marks a threshold whose runtime measurement needs a
 	// controlled environment (real corpus, live backend, consistent hardware) and

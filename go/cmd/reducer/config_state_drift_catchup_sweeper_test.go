@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
 type canceledSweeperGate struct {
@@ -83,8 +84,8 @@ func TestNewConfigStateDriftCatchUpSweeperTriggerCarriesReducerCaller(t *testing
 	if !ok {
 		t.Fatalf("drainer Trigger = %T, want postgres.ConfigStateDriftRuntimeTrigger", drainer.Trigger)
 	}
-	if got := trigger.Caller; got != postgres.TerraformBackendCallerReducer {
-		t.Fatalf("drainer trigger Caller = %q, want %q", got, postgres.TerraformBackendCallerReducer)
+	if got := trigger.Caller; got != pgtfstate.TerraformBackendCallerReducer {
+		t.Fatalf("drainer trigger Caller = %q, want %q", got, pgtfstate.TerraformBackendCallerReducer)
 	}
 }
 
@@ -99,7 +100,7 @@ func TestNewActivationObligationIngestionStoreCarriesReducerCaller(t *testing.T)
 	t.Parallel()
 
 	store := newActivationObligationIngestionStore(activationWiringTxDB{activationWiringDB{t}}, nil)
-	if store.TerraformBackendCaller != postgres.TerraformBackendCallerReducer {
-		t.Fatalf("TerraformBackendCaller = %q, want %q", store.TerraformBackendCaller, postgres.TerraformBackendCallerReducer)
+	if store.TerraformBackendCaller != pgtfstate.TerraformBackendCallerReducer {
+		t.Fatalf("TerraformBackendCaller = %q, want %q", store.TerraformBackendCaller, pgtfstate.TerraformBackendCallerReducer)
 	}
 }

@@ -112,7 +112,6 @@ internal/reducer/projection_test.go <file>:filelength:9d0694dcad30
 internal/reducer/sbomattest/sbom_attestation_attachment_component_test.go TestComponentEvidenceRowsIsOrderInvariantAcrossShuffledDuplicates:gosec:f2b22302c1cf
 internal/reducer/workload_materialization_handler_test.go <file>:filelength:9d0694dcad30
 internal/relationships/confidence_calibration_corpus_test.go <file>:filelength:2b0377f1d513
-internal/replay/recorder/recorder_test.go TestRecordedCassetteMatchesGolden:gosec:5156fceee4b7
 internal/runtime/compose_defaults_test.go TestRepositoryDocumentationStandardsAreEnforced:gocritic:c4a7e00918bb
 internal/storage/cypher/edge/materialized/single_type_families.go <file>:filelength:5570f5d6f762
 internal/storage/cypher/edge/writer/iam_can_perform_test.go TestIAMCanPerformEdgeWriterKeepsActionsOutOfMergeKey:gocritic:9993a236672e
@@ -143,15 +142,3 @@ internal/storage/postgres/reducer_queue_batch_gate_undrained_set_test.go TestCla
 internal/storage/postgres/schema_fact_records_sbom_test.go TestBootstrapDefinitionsIncludeSBOMAttestationAttachmentFactIndexes:gocritic:422aeba73e18
 internal/telemetry/instruments_test.go <file>:filelength:32f2962d6317
 internal/testutil/logging/capture.go Buffer.Write:wrapcheck:06472f43b0e7
-internal/workflow/parity/contention/guard.go guardedBackend.AdmitGuarded:wrapcheck:6c4d834dd547
-internal/workflow/parity/contention/guard.go guardedBackend.ClaimNextEligible:wrapcheck:4932775558a1
-internal/workflow/parity/contention/guard.go guardedBackend.CompleteClaim:wrapcheck:7874949eb574
-internal/workflow/parity/contention/guard.go guardedBackend.CreateRun:wrapcheck:bca27f336b2c
-internal/workflow/parity/contention/guard.go guardedBackend.EnqueueWorkItems:wrapcheck:04e97cd863e1
-internal/workflow/parity/contention/guard.go guardedBackend.FailClaimRetryable:wrapcheck:bbb8ba3861b5
-internal/workflow/parity/contention/guard.go guardedBackend.FailClaimTerminal:wrapcheck:094b4ba7fc6e
-internal/workflow/parity/contention/guard.go guardedBackend.HeartbeatClaim:wrapcheck:6e52a5480aa5
-internal/workflow/parity/contention/guard.go guardedBackend.ListCollectorInstances:wrapcheck:7df76e9134e6
-internal/workflow/parity/contention/guard.go guardedBackend.PinForCommit:wrapcheck:822d8204526f
-internal/workflow/parity/contention/guard.go guardedBackend.ReapExpiredClaims:wrapcheck:c079af7519fb
-internal/workflow/parity/contention/guard.go guardedBackend.ReleaseClaim:wrapcheck:2b4ec38f84f5

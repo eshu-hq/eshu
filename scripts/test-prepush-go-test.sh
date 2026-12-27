@@ -204,4 +204,26 @@ rg -q --fixed-strings "failing closed" "${tmp_root}/out_orphan"
 run_helper "${r2}" "${tmp_root}/bin_testfail" "${tmp_root}/out_skip" ESHU_SKIP_PREPUSH_GO_TEST=1
 rg -q --fixed-strings "bypassed via ESHU_SKIP_PREPUSH_GO_TEST=1" "${tmp_root}/out_skip"
 
-echo "PASS test-prepush-go-test: 10 checks green"
+# 11. Deleting all .go files in a parent package dir while a subpackage remains
+# does not select the now-empty parent dir for go vet/test.
+r3="${tmp_root}/r3"
+setup_repo "${r3}"
+mkdir -p "${r3}/go/internal/parent/child"
+printf 'package parent\nfunc Old() int { return 1 }\n' >"${r3}/go/internal/parent/parent.go"
+printf 'package child\nfunc Keep() int { return 2 }\n' >"${r3}/go/internal/parent/child/child.go"
+git_in "${r3}" checkout -q main
+git_in "${r3}" add go/internal/parent
+git_in "${r3}" commit -q -m "add parent and child"
+git_in "${r3}" update-ref refs/remotes/origin/main HEAD
+git_in "${r3}" checkout -q -B feature
+git_in "${r3}" rm -q go/internal/parent/parent.go
+printf 'package child\nfunc Keep() int { return 3 }\n' >"${r3}/go/internal/parent/child/child.go"
+git_in "${r3}" add go/internal/parent/child/child.go
+git_in "${r3}" commit -q -m "delete parent package keep child"
+make_fake_go "${tmp_root}/bin3" "${tmp_root}/log3" ""
+run_helper "${r3}" "${tmp_root}/bin3" "${tmp_root}/out3"
+rg -q --fixed-strings "go|vet ./internal/parent/child" "${tmp_root}/log3"
+! rg -q --fixed-strings "./internal/parent " "${tmp_root}/log3"
+! rg -q -e '\./internal/parent$' "${tmp_root}/log3"
+
+echo "PASS test-prepush-go-test: 11 checks green"

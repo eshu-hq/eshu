@@ -20,9 +20,9 @@ import (
 //  1. The seeder populates eshu_search_document_projection_state rows correctly.
 //  2. The seeder records conservative building vector-scope rows, then the
 //     scheduler's exact check/CAS marks only complete scopes ready.
-//  3. EXACT EQUIVALENCE: after scheduler finalization, the OLD pending lister
-//     and the NEW pending lister
-//     produce the same set of pending scopes (symmetric diff 0/0).
+//  3. EXACT PENDING SET: after scheduler finalization, the versioned pending
+//     lister returns exactly the incomplete scopes (B, C, D) and excludes
+//     complete (A, F) and empty (E) scopes.
 //  4. A count-equal-but-stale scope IS pending (regression against a count
 //     shortcut).
 //  5. CAS: FinalizeReady with stale fence/revision returns false; current
@@ -315,22 +315,8 @@ func TestEshuSearchVectorScopeStateSeederEquivalenceLive(t *testing.T) {
 		}
 	}
 
-	// --- EXACT EQUIVALENCE: OLD pending vs NEW pending ---
-	t.Log("computing old pending set...")
-	oldStore := NewEshuSearchVectorPendingStore(db)
-	oldReq := EshuSearchVectorPendingRequest{
-		ProviderProfileID:  providerProfileID,
-		SourceClass:        sourceClass,
-		EmbeddingModelID:   modelID,
-		VectorIndexVersion: vectorVersion,
-		Limit:              1000,
-	}
-	oldScopes, err := oldStore.ListPendingSearchVectorScopes(ctx, oldReq)
-	if err != nil {
-		t.Fatalf("OLD ListPendingSearchVectorScopes: %v", err)
-	}
-
-	t.Log("computing new pending set...")
+	// --- EXACT PENDING SET: versioned scope-state pending lister ---
+	t.Log("computing pending set...")
 	newReq := EshuSearchVectorPendingRequest{
 		ProviderProfileID:  providerProfileID,
 		SourceClass:        sourceClass,
@@ -347,50 +333,33 @@ func TestEshuSearchVectorScopeStateSeederEquivalenceLive(t *testing.T) {
 	isTestScope := func(scopeID string) bool {
 		return strings.HasPrefix(scopeID, prefix+":")
 	}
-	filterTestScopes := func(scopes []EshuSearchVectorPendingScope) map[string]bool {
-		set := make(map[string]bool)
-		for _, s := range scopes {
-			if isTestScope(s.ScopeID) {
-				set[s.ScopeID] = true
-			}
+	newSet := make(map[string]bool)
+	for _, s := range newScopes {
+		if isTestScope(s.ScopeID) {
+			newSet[s.ScopeID] = true
 		}
-		return set
 	}
 
-	oldSet := filterTestScopes(oldScopes)
-	newSet := filterTestScopes(newScopes)
+	wantPending := map[string]bool{
+		scopeB: true, // missing vector entirely
+		scopeC: true, // count-equal-but-stale
+		scopeD: true, // ready metadata without value row
+	}
+	t.Logf("pending test scopes: %v", mapKeys(newSet))
 
-	t.Logf("old pending test scopes: %v", mapKeys(oldSet))
-	t.Logf("new pending test scopes: %v", mapKeys(newSet))
-
-	// Symmetric difference: old minus new
-	oldMinusNew := 0
-	for sid := range oldSet {
+	for sid := range wantPending {
 		if !newSet[sid] {
-			oldMinusNew++
-			t.Errorf("OLD pending contains %s but NEW does not", sid)
+			t.Errorf("expected pending scope %s missing from ListPendingSearchVectorScopes", sid)
 		}
 	}
-	// New minus old
-	newMinusOld := 0
 	for sid := range newSet {
-		if !oldSet[sid] {
-			newMinusOld++
-			t.Errorf("NEW pending contains %s but OLD does not", sid)
+		if !wantPending[sid] {
+			t.Errorf("unexpected scope %s returned as pending by ListPendingSearchVectorScopes", sid)
 		}
 	}
-	t.Logf("exact equivalence: old=%d new=%d old-minus-new=%d new-minus-old=%d",
-		len(oldSet), len(newSet), oldMinusNew, newMinusOld)
-	if oldMinusNew != 0 || newMinusOld != 0 {
-		t.Fatalf("symmetric diff not 0/0: old-minus-new=%d new-minus-old=%d", oldMinusNew, newMinusOld)
-	}
-
-	// --- Count-equal-but-stale: scope C MUST be pending ---
-	if !oldSet[scopeC] {
-		t.Errorf("scope C (count-equal-but-stale) not in OLD pending set")
-	}
-	if !newSet[scopeC] {
-		t.Errorf("scope C (count-equal-but-stale) not in NEW pending set")
+	if len(newSet) != len(wantPending) {
+		t.Fatalf("pending scope count = %d (%v), want %d (%v)",
+			len(newSet), mapKeys(newSet), len(wantPending), mapKeys(wantPending))
 	}
 
 	// --- CAS: FinalizeReady for scope A (should succeed) ---

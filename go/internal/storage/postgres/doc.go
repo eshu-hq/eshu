@@ -161,9 +161,7 @@
 // persisted search-index projection. Vector metadata and value batch writes
 // carrying a projection revision and build fence are accepted only for the
 // current active generation, ready projection, building vector scope, and
-// projected document content hash. EshuSearchVectorPendingStore retains the
-// retired corpus-wide fact scan only as an equivalence-test reference; neither
-// store builds vectors itself.
+// projected document content hash. Neither store builds vectors itself.
 // reachabilitystore.CodeReachabilityStore (reachabilitystore child package,
 // internal/storage/postgres/code/reachability) persists reducer-materialized
 // code reachable-set rows keyed by active generation plus per-repository

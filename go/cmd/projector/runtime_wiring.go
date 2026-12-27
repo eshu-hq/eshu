@@ -33,6 +33,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/gomodules"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/lock"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 	postgreswake "github.com/eshu-hq/eshu/go/internal/storage/postgres/wake"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 )
@@ -330,7 +331,7 @@ func decorateProjectorCanonicalWriter(
 		// delta-overlay helper (#10006).
 		projectorTerraformStateOwnershipResolver{resolver: tfstatebackend.NewResolver(postgres.TerraformDriftOverlay{
 			Store:  postgres.NewFactStore(database).WithInstruments(instruments),
-			Caller: postgres.TerraformBackendCallerProjector,
+			Caller: pgtfstate.TerraformBackendCallerProjector,
 		})},
 	).WithTerraformStateConfigMatchResolver(
 		projectorTerraformStateConfigMatchResolver{driver: driver, databaseName: databaseName},

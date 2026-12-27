@@ -13,7 +13,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
 	"github.com/eshu-hq/eshu/go/internal/telemetry"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -157,7 +156,7 @@ func TestWriteEshuSearchDocumentsPayloadIncludesContentHash(t *testing.T) {
 	if err := json.Unmarshal([]byte(payloads[0]), &decoded); err != nil {
 		t.Fatalf("decode payload: %v", err)
 	}
-	if got, want := decoded.ContentHash, searchhybrid.DocumentContentHash(doc); got != want {
+	if got, want := decoded.ContentHash, searchdocs.DocumentContentHash(doc); got != want {
 		t.Fatalf("content_hash = %q, want %q", got, want)
 	}
 }

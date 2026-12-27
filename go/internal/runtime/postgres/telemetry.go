@@ -21,7 +21,6 @@ type otelObserver struct {
 	duration           metric.Float64Histogram
 	memberAttempts     metric.Int64Counter
 	snapshotDenials    metric.Int64Counter
-	staleDeferrals     metric.Int64Counter
 	lsnFencedDecisions metric.Int64Counter
 	lsnFencedWait      metric.Float64Histogram
 	tracer             trace.Tracer
@@ -58,11 +57,6 @@ func NewObserver(meter metric.Meter, tracer trace.Tracer) (Observer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("register PostgreSQL reader snapshot export denials: %w", err)
 	}
-	staleDeferrals, err := meter.Int64Counter(MetricReaderStaleDeferrals,
-		metric.WithDescription("Unfenced stale reads refused because routing is off, the target is not a standby, the standby never replayed, or the standby was past the replay budget, by closed family"))
-	if err != nil {
-		return nil, fmt.Errorf("register PostgreSQL reader stale deferrals: %w", err)
-	}
 	lsnFencedDecisions, err := meter.Int64Counter("eshu_dp_postgres_reader_lsn_fenced_decisions_total",
 		metric.WithDescription("LSN-fenced standby read routing decisions by closed decision"))
 	if err != nil {
@@ -80,7 +74,6 @@ func NewObserver(meter metric.Meter, tracer trace.Tracer) (Observer, error) {
 		duration:           duration,
 		memberAttempts:     memberAttempts,
 		snapshotDenials:    snapshotDenials,
-		staleDeferrals:     staleDeferrals,
 		lsnFencedDecisions: lsnFencedDecisions,
 		lsnFencedWait:      lsnFencedWait,
 		tracer:             tracer,
@@ -119,15 +112,6 @@ func (o *otelObserver) ObserveSnapshotExportDenial(ctx context.Context, reason s
 		reason = readerUnknown
 	}
 	o.snapshotDenials.Add(ctx, 1, metric.WithAttributes(attribute.String(readerAttributeReason, reason)))
-}
-
-// ObserveStaleDeferral counts one refused stale read under its closed
-// family. It never puts an age, endpoint, or driver error in labels.
-func (o *otelObserver) ObserveStaleDeferral(ctx context.Context, family StaleFamily) {
-	if o == nil {
-		return
-	}
-	o.staleDeferrals.Add(ctx, 1, metric.WithAttributes(attribute.String(readerAttributeFamily, closedStaleFamily(family))))
 }
 
 // ObserveMemberAttempt records a closed outcome under the member's original
@@ -214,20 +198,11 @@ func closedReaderRole(role string) string {
 
 func closedReaderStage(stage Stage) string {
 	switch stage {
-	case StageWriterCheckpoint, StageReaderBorrow, StageReaderIdentity, StageReaderReplay, StageReaderStaleness, StageBusinessQuery, StageTransactionControl:
+	case StageReaderBorrow, StageReaderIdentity, StageReaderReplay, StageBusinessQuery, StageTransactionControl:
 		return string(stage)
 	default:
 		return readerUnknown
 	}
-}
-
-// closedStaleFamily collapses the stale family to its closed label set so a
-// future family cannot become a metric cardinality leak.
-func closedStaleFamily(family StaleFamily) string {
-	if family == StaleFamilyAudits {
-		return string(family)
-	}
-	return readerUnknown
 }
 
 func closedLSNFencedDecision(decision LSNFencedDecision) string {

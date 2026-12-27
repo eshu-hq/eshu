@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -18,12 +19,108 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/eshu-hq/eshu/go/internal/searchdocs"
-	"github.com/eshu-hq/eshu/go/internal/searchhybrid"
-	"github.com/eshu-hq/eshu/go/internal/searchretrieval"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
-	indexstore "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index"
+	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
 	indexretention "github.com/eshu-hq/eshu/go/internal/storage/postgres/search/index/retention"
 )
+
+type reindexLexicalCandidate struct {
+	DocumentID string
+	Score      float64
+}
+
+func runReindexLexicalSearch(
+	ctx context.Context,
+	queryer db.Queryer,
+	scopeID string,
+	repoID string,
+	query string,
+	limit int,
+) ([]reindexLexicalCandidate, error) {
+	counts := searchdocs.QueryTerms(query)
+	if len(counts) == 0 {
+		return nil, nil
+	}
+	terms := make([]string, 0, len(counts))
+	for term := range counts {
+		terms = append(terms, term)
+	}
+	sort.Strings(terms)
+	termKeys := make([]string, 0, len(terms))
+	for _, term := range terms {
+		termKeys = append(termKeys, searchdocs.TermKey(term))
+	}
+	const bm25SQL = `
+WITH active_generation AS (
+    SELECT active_generation_id AS generation_id
+    FROM ingestion_scopes
+    WHERE scope_id = $1
+      AND active_generation_id IS NOT NULL
+),
+query_terms AS (
+    SELECT term, term_key
+    FROM unnest($2::text[], $3::text[]) AS q(term, term_key)
+),
+matched_terms AS MATERIALIZED (
+    SELECT t.scope_id, t.generation_id, t.document_id, t.term_key, t.term, t.term_frequency
+    FROM eshu_search_index_terms t
+    JOIN active_generation active ON active.generation_id = t.generation_id
+    JOIN query_terms q ON q.term_key = t.term_key AND q.term = t.term
+    WHERE t.scope_id = $1
+),
+document_frequency AS MATERIALIZED (
+    SELECT t.term_key, t.term, count(*)::float8 AS doc_frequency
+    FROM matched_terms t
+    GROUP BY t.term_key, t.term
+),
+search_stats AS MATERIALIZED (
+    SELECT stats.document_count, stats.average_document_length
+    FROM eshu_search_index_stats stats
+    JOIN active_generation active ON active.generation_id = stats.generation_id
+    WHERE stats.scope_id = $1
+),
+scored AS (
+    SELECT
+        d.document_id,
+        SUM(
+            LN(1 + ((stats.document_count::float8 - df.doc_frequency + 0.5) / (df.doc_frequency + 0.5))) *
+            ((t.term_frequency::float8 * 2.2) /
+             (t.term_frequency::float8 + 1.2 * (0.25 + 0.75 * (d.document_length::float8 / NULLIF(stats.average_document_length, 0)))))
+            ORDER BY t.term_key, t.term
+        ) AS score
+    FROM matched_terms t
+    JOIN document_frequency df ON df.term_key = t.term_key AND df.term = t.term
+    JOIN eshu_search_index_documents d
+      ON d.scope_id = t.scope_id
+     AND d.generation_id = t.generation_id
+     AND d.document_id = t.document_id
+    CROSS JOIN search_stats stats
+    WHERE d.repo_id = $4
+    GROUP BY d.document_id
+)
+SELECT document_id, score
+FROM scored
+WHERE score > 0
+ORDER BY score DESC, document_id ASC
+LIMIT $5`
+	rows, err := queryer.QueryContext(ctx, bm25SQL, scopeID, terms, termKeys, repoID, int64(limit))
+	if err != nil {
+		return nil, fmt.Errorf("run reindex lexical search: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []reindexLexicalCandidate
+	for rows.Next() {
+		var c reindexLexicalCandidate
+		if err := rows.Scan(&c.DocumentID, &c.Score); err != nil {
+			return nil, fmt.Errorf("scan reindex lexical candidate: %w", err)
+		}
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate reindex lexical candidates: %w", err)
+	}
+	return out, nil
+}
 
 func openReindexLiveFixture(t *testing.T) *liveFixture {
 	t.Helper()
@@ -168,7 +265,7 @@ VALUES ($1, $2, $3, $4, $1, $5, $6::jsonb, 6, now())`,
 			f.scope, f.active, docID, "fact-"+docID, string(searchdocs.SourceKindCodeEntity), string(payload))
 		for _, term := range []string{strings.ToLower(sym), "service", "payment", "ledger"} {
 			f.exec(t, `INSERT INTO eshu_search_index_terms (scope_id, generation_id, document_id, term_key, term, term_frequency)
-VALUES ($1, $2, $3, $4, $5, 1)`, f.scope, f.active, docID, searchhybrid.TermKey(term), term)
+VALUES ($1, $2, $3, $4, $5, 1)`, f.scope, f.active, docID, searchdocs.TermKey(term), term)
 		}
 	}
 	f.exec(t, `INSERT INTO eshu_search_index_stats (scope_id, generation_id, document_count, average_document_length, updated_at)
@@ -200,7 +297,6 @@ func TestReindexLiveShrinksBloatedPKPreservesParityAndLexicalSearch(t *testing.T
 		t.Fatalf("TakePartitionParitySnapshot(before) error = %v", err)
 	}
 
-	store := indexstore.NewEshuSearchIndexStore(f.database)
 	type querySnapshot struct {
 		ids       []string
 		scores    []float64
@@ -212,21 +308,15 @@ func TestReindexLiveShrinksBloatedPKPreservesParityAndLexicalSearch(t *testing.T
 			snap := querySnapshot{}
 			for iter := 0; iter < 10; iter++ {
 				start := time.Now()
-				res, err := store.Search(f.ctx, indexstore.EshuSearchIndexSearch{
-					ScopeID: f.scope,
-					RepoID:  f.scope,
-					Query:   sym,
-					Anchor:  searchretrieval.Anchor{Kind: searchretrieval.ScopeKindRepo, ID: f.scope},
-					Limit:   50,
-				})
+				candidates, err := runReindexLexicalSearch(f.ctx, f.database, f.scope, f.scope, sym, 50)
 				elapsed := time.Since(start)
 				if err != nil {
 					t.Fatalf("Search(%s) error = %v", sym, err)
 				}
 				snap.durations = append(snap.durations, elapsed)
 				if iter == 0 {
-					for _, c := range res.Candidates {
-						snap.ids = append(snap.ids, c.Document.ID)
+					for _, c := range candidates {
+						snap.ids = append(snap.ids, c.DocumentID)
 						snap.scores = append(snap.scores, c.Score)
 					}
 				}
@@ -421,16 +511,10 @@ VALUES ($1, $2, 'concurrent-doc', 'tk-concurrent', 'concurrent', 1)`, f.scope, f
 		_ = holderTx.Rollback()
 		t.Fatalf("concurrent insert during REINDEX failed: %v", err)
 	}
-	res, err := indexstore.NewEshuSearchIndexStore(f.database).Search(rwCtx, indexstore.EshuSearchIndexSearch{
-		ScopeID: f.scope,
-		RepoID:  f.scope,
-		Query:   "AlphaTokenHandler",
-		Anchor:  searchretrieval.Anchor{Kind: searchretrieval.ScopeKindRepo, ID: f.scope},
-		Limit:   10,
-	})
-	if err != nil || len(res.Candidates) == 0 {
+	candidates, err := runReindexLexicalSearch(rwCtx, f.database, f.scope, f.scope, "AlphaTokenHandler", 10)
+	if err != nil || len(candidates) == 0 {
 		_ = holderTx.Rollback()
-		t.Fatalf("concurrent lexical read during REINDEX failed: err=%v candidates=%d", err, len(res.Candidates))
+		t.Fatalf("concurrent lexical read during REINDEX failed: err=%v candidates=%d", err, len(candidates))
 	}
 	if _, err := f.db.ExecContext(rwCtx, `DELETE FROM eshu_search_index_terms WHERE scope_id = $1 AND generation_id = $2 AND document_id = 'concurrent-doc'`, f.scope, f.active); err != nil {
 		_ = holderTx.Rollback()

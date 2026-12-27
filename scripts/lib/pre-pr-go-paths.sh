@@ -36,7 +36,9 @@ changed_go_dirs() {
 		printf './%s\n' "$(dirname "${f#go/}")"
 	done | sort -u | while IFS= read -r d; do
 		go_dir_ignored_by_wildcard "${d}" && continue
-		[[ -d "${go_dir}/${d#./}" ]] && printf '%s\n' "${d}"
+		[[ -d "${go_dir}/${d#./}" ]] || continue
+		compgen -G "${go_dir}/${d#./}/*.go" >/dev/null || continue
+		printf '%s\n' "${d}"
 	done
 }
 

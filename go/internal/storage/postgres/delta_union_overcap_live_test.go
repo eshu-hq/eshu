@@ -11,8 +11,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/eshu-hq/eshu/go/internal/goldengate"
 )
 
 // This file is enrolled in the PR-triggered postgres-scheduled
@@ -64,7 +62,7 @@ func TestFactStoreReadDeltaUnionActiveOverCapLive(t *testing.T) {
 
 	store := NewFactStore(SQLDB{DB: db})
 	snapshot, err := store.ReadDeltaUnionActive(ctx, []string{"scope-live-1"})
-	var overCap *goldengate.DeltaUnionCapError
+	var overCap *DeltaUnionCapError
 	if !errors.As(err, &overCap) {
 		t.Fatalf("ReadDeltaUnionActive() error = %v, want *DeltaUnionCapError", err)
 	}
@@ -98,7 +96,7 @@ func openDeltaUnionScopeCapLiveDB(t *testing.T) (context.Context, *sql.DB) {
 // PostgreSQL 18: 2000 active scopes (1999 full-active + tail delta-active
 // scope-2000) succeeds without truncating scope-2000, and adding a 2001st
 // active scope (scope-0000, which previously pushed scope-2000 off LIMIT 2000)
-// fails closed with *goldengate.DeltaUnionCapError (Unit: "scopes",
+// fails closed with *DeltaUnionCapError (Unit: "scopes",
 // AtLeast: true).
 func TestFactStoreReadDeltaUnionActiveScopeCapLive(t *testing.T) {
 	ctx, sqlDB := openDeltaUnionScopeCapLiveDB(t)
@@ -152,7 +150,7 @@ func TestFactStoreReadDeltaUnionActiveScopeCapLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadDeltaUnionActive() at 2000 scopes error = %v, want nil", err)
 	}
-	expected := goldengate.AssembleDeltaUnionExpectations(snapshot.Rows, snapshot.Deltas)
+	expected := assembleDeltaUnionExpectationsForTest(snapshot)
 	if len(expected) != 1 || expected[0].RepoID != "repo-2000" || !expected[0].ActiveIsDelta {
 		t.Fatalf("expectations at 2000 scopes = %+v, want tail delta repo-2000 preserved", expected)
 	}
@@ -181,7 +179,7 @@ func TestFactStoreReadDeltaUnionActiveScopeCapLive(t *testing.T) {
 	}
 
 	overSnapshot, err := store.ReadDeltaUnionActive(ctx, nil)
-	var overCap *goldengate.DeltaUnionCapError
+	var overCap *DeltaUnionCapError
 	if !errors.As(err, &overCap) {
 		t.Fatalf("ReadDeltaUnionActive() at 2001 scopes error = %v, want *DeltaUnionCapError", err)
 	}

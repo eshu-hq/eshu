@@ -8,5 +8,4 @@ d65862e6d9	go/internal/relationships	go/internal/graph/edgetype	prod	later	dc249
 f73e74a18a	go/internal/storage/postgres/iamcantargets	go/internal/facts/cloud	prod	birth	50e804f9482c8b2b24f863409974c46ce3ae7d11:go/internal/storage/postgres/iamcantargets/store.go	-
 018bdfb41e	go/internal/storage/postgres/readiness/wait	go/pkg/log	prod	later	8d1668154bf63b9b3b22aac430029deba964e844:go/internal/storage/postgres/readiness/wait/store.go	-
 a247fc5a0d	go/internal/storage/postgres/testfixtures	go/internal/testutil/postgresproof	prod	later	4a509716f6af53ee52e4a9f71799b7d0e1c81042:go/internal/storage/postgres/testfixtures/dsn.go	-
-a247fc5a0d	go/internal/workflow/parity	go/internal/testutil/postgresproof	prod	later	e101cd80d2f03dce79433ca0084e6dfd63bb62f7:go/internal/workflow/parity/backend.go	-
 983e304fb7	go/internal/testutil/postgresproof	go/internal/storage/postgres/infra/inventory	prod	birth	a1e5359e81ba4e3f8ced2421a9929a88c73bd42e:go/internal/testutil/postgresproof/database.go	-

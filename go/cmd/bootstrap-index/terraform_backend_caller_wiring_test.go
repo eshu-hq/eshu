@@ -9,8 +9,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/eshu-hq/eshu/go/internal/storage/postgres"
 	"github.com/eshu-hq/eshu/go/internal/storage/postgres/db"
+	pgtfstate "github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate"
 )
 
 // bootstrapCallerFakeDB satisfies bootstrapDB without touching storage: the
@@ -37,7 +37,7 @@ func TestBootstrapWiringCarriesBackendCallerLabel(t *testing.T) {
 	t.Parallel()
 
 	store := newBootstrapIngestionStore(bootstrapCallerFakeDB{}, nil, nil)
-	if store.TerraformBackendCaller != postgres.TerraformBackendCallerBootstrapIndex {
-		t.Fatalf("TerraformBackendCaller = %q, want %q", store.TerraformBackendCaller, postgres.TerraformBackendCallerBootstrapIndex)
+	if store.TerraformBackendCaller != pgtfstate.TerraformBackendCallerBootstrapIndex {
+		t.Fatalf("TerraformBackendCaller = %q, want %q", store.TerraformBackendCaller, pgtfstate.TerraformBackendCallerBootstrapIndex)
 	}
 }

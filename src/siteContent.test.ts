@@ -149,6 +149,16 @@ describe("siteContent", () => {
     expect(
       surfaceInventory.surfaces.some((s) => s.category === "command" && s.name === "search-bench"),
     ).toBe(false);
+    expect(
+      surfaceInventory.surfaces.some(
+        (s) => s.category === "command" && s.name === "audit-preflight",
+      ),
+    ).toBe(false);
+    expect(
+      surfaceInventory.surfaces.some(
+        (s) => s.category === "command" && s.name === "collector-synth-zero",
+      ),
+    ).toBe(false);
 
     expect(repositoriesDoc).toContain(`${facts.productRepos} product repositories`);
     expect(repositoriesDoc).toContain(`for ${facts.orgRepos} in total`);

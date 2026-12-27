@@ -22,10 +22,14 @@ See `doc.go` for the godoc-rendered package contract.
 - `Document` is the curated search-lane record.
 - `ProjectContentEntity`, `ProjectContentFile`, `ProjectRuntimeSummary`, and
   `ProjectSemanticContext` project first-slice inputs into documents.
+- `DocumentText`, `DocumentContentHash`, and `TermKey` produce canonical
+  searchable text, SHA-256 content hashes, and bounded persisted BM25 term keys.
+- `DocumentTerms`, `QueryTerms`, and `MaxBodyTerms` provide the symmetric
+  stopword-filtered BM25 tokenizer with protected identity/symbol terms and a
+  deterministic body-term cap.
 - `Decision` records whether a candidate was included or excluded.
 - `SourceKind`, `TruthScope`, `Freshness`, `AccessScope`, and `Provenance`
-  preserve the retrieval contract fields later benchmark and API work must
-  honor.
+  preserve the retrieval contract fields later API work must honor.
 
 ## Dependencies
 

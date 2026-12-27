@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/goldengate"
 	"github.com/eshu-hq/eshu/go/internal/projector"
 	"github.com/eshu-hq/eshu/go/internal/projector/canonical"
 	projectorruntime "github.com/eshu-hq/eshu/go/internal/projector/runtime"
@@ -466,7 +465,7 @@ func TestDeltaChainV2AllSevenReadersParityLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Reader 5 ReadDeltaUnionActive: %v", err)
 	}
-	exps := goldengate.AssembleDeltaUnionExpectations(snap.Rows, snap.Deltas)
+	exps := assembleDeltaUnionExpectationsForTest(snap)
 	if len(exps) != 1 {
 		t.Fatalf("Reader 5 expectations = %d, want 1", len(exps))
 	}
@@ -1002,7 +1001,7 @@ func TestDeltaChainV2ReviewFindingsLive(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ReadDeltaUnionActive(mixed): %v", err)
 		}
-		exps := goldengate.AssembleDeltaUnionExpectations(snap.Rows, snap.Deltas)
+		exps := assembleDeltaUnionExpectationsForTest(snap)
 		if len(exps) != 1 || len(exps[0].Files) != 3 {
 			t.Fatalf("completeness(mixed) = %+v, want 3 files", exps)
 		}
@@ -1325,7 +1324,7 @@ func TestDeltaChainV2ConcurrentMultiWorkerContentionLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("final ReadDeltaUnionActive: %v", err)
 	}
-	expectations := goldengate.AssembleDeltaUnionExpectations(snap.Rows, snap.Deltas)
+	expectations := assembleDeltaUnionExpectationsForTest(snap)
 	if len(expectations) != repoCount {
 		t.Fatalf("len(expectations) = %d, want %d", len(expectations), repoCount)
 	}

@@ -3,14 +3,7 @@
 
 package exposure
 
-import (
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"slices"
-	"sort"
-	"strings"
-)
+import "slices"
 
 // Severity is the closed, lowercase severity vocabulary a sink contributes to an
 // exposure finding. The string values match the normalized severity strings used
@@ -281,59 +274,4 @@ func predicatesSatisfied(predicates []SinkPredicate, props map[string]string) bo
 		}
 	}
 	return true
-}
-
-// sinkCatalogVersionGolden pins the current content hash of the cloud-sink
-// catalog. The well-formedness test fails when the catalog changes without a
-// deliberate update to this constant, implementing the taintModelVersion
-// discipline: a curated edit trips downstream re-evaluation.
-//
-// #6547 bumped it from 6db744b6723ff2943dd78c5ceeb095f9479b489f921708dd7c4bfd94191a6ed3
-// by repointing four Provenance paths stranded by the #6061 reducer moves.
-// #6694 bumps it from 91a71ebd48ef65ff372bda82c38c62d12525192ac9bffbf9ac82c2d0dcdd970e
-// by repointing two Provenance paths stranded by the cypher edge leaf moves.
-const sinkCatalogVersionGolden = "ada8c1555900dc04d6cfc94d23beb6b1a79efb74ee015b87d6f8c57e62100855"
-
-// SinkCatalogVersion returns a deterministic content hash over the curated
-// cloud-sink catalog. Any change to the catalog (added, removed, or edited spec,
-// including a Provenance-only edit) changes this value so a consumer that caches
-// reachability findings against it can invalidate and re-evaluate them. No
-// runtime consumer keys on it yet: nothing persists it or returns it over the
-// API or MCP, so today a bump changes only sinkCatalogVersionGolden (#6547).
-// The value is stable across process runs and independent of Go map iteration
-// order.
-func SinkCatalogVersion() string {
-	return hashSinkSpecs(sinkCatalog)
-}
-
-// hashSinkSpecs computes the canonical content hash of a sink-spec slice. Each
-// spec is serialized field-by-field into a stable line (predicates sorted), the
-// lines are sorted, and the joined text is SHA-256 hashed. Sorting makes the
-// hash order-independent so a reordering of equivalent entries does not churn the
-// version, while any field change does.
-func hashSinkSpecs(specs []SinkSpec) string {
-	lines := make([]string, 0, len(specs))
-	for _, spec := range specs {
-		preds := make([]string, 0, len(spec.TargetPredicates))
-		for _, pred := range spec.TargetPredicates {
-			// Separate key/value with the unit separator and join predicates with
-			// the group separator below so a key or value containing a printable
-			// delimiter cannot collide with the serialization layout.
-			preds = append(preds, pred.Key+"\x1f"+pred.Value)
-		}
-		sort.Strings(preds)
-		lines = append(lines, strings.Join([]string{
-			string(spec.Kind),
-			spec.DisplayName,
-			spec.Relationship,
-			spec.TargetLabel,
-			strings.Join(preds, "\x1d"),
-			string(spec.BaselineSeverity),
-			fmt.Sprintf("%t", spec.GraphBacked),
-			spec.Provenance,
-		}, "\x1f"))
-	}
-	sort.Strings(lines)
-	sum := sha256.Sum256([]byte(strings.Join(lines, "\x1e")))
-	return hex.EncodeToString(sum[:])
 }

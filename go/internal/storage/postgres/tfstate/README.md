@@ -17,10 +17,8 @@ that produces per-address drift rows.
 This package owns its list-query constants, row scans, candidate assembly,
 module-prefix resolution, and drift-row merging. It owns no schema, DDL, or
 write path: `ingestion_scopes`, `scope_generations`, and `fact_records`
-belong to the root package and the collectors that populate them. The root
-`postgres` package keeps thin type aliases plus one forwarder
-(`compat_tfstate.go`) until the remaining callers move; each entry is
-deleted once its last caller has moved.
+belong to the root package and the collectors that populate them. Callers
+import this package directly.
 
 See `doc.go` for the godoc contract.
 

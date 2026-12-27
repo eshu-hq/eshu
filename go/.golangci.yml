@@ -330,7 +330,7 @@ linters:
       # is reviewed and confirmed not to need a default case.
       # default: stays an escape here for open string switches; the
       # closed domain enums (facts truth profiles, queue statuses,
-      # searchbench failure classes) get strict no-default-escape
+      # semanticqueue enums) get strict no-default-escape
       # treatment from eshuexhaustive instead (#12384).
       default-signifies-exhaustive: true
 

@@ -1,39 +1,21 @@
 # internal/reducer/tags
 
-`reducer/tags` owns the tag-normalization seam, the concrete canonical
-stack/service key normalizer and per-cloud-intent-scope 1:1 bipartite matcher
-(`NormalizeTagKey`, `NormalizeCanonicalTags`, `MatchStateToCloudByTags`), and
-the helpers that publish canonical-cloud readiness rows once normalization
-completes.
-
-## Where this fits in the pipeline
-
-```mermaid
-flowchart LR
-  TagSource["Cloud resource\nobserver (future)"] -->|ObservationBatch| Normalizer["Normalizer.Normalize()"]
-  Normalizer --> Result["NormalizationResult\n{Resources}"]
-  Result -->|PhaseStates| PhaseRows["cloud_resource_uid\ncanonical_nodes_committed rows"]
-  PhaseRows -->|PublishNormalizationResult| Publisher["gpphase.PhasePublisher"]
-  Publisher --> PhaseTable["graph_projection_phase_state\n(Postgres)"]
-  PhaseTable --> DownstreamEdges["DSL evaluator\nedge domains"]
-```
+`reducer/tags` owns canonical stack/service tag key normalization and
+per-cloud-intent-scope 1:1 bipartite matching (`NormalizeTagKey`,
+`NormalizeCanonicalTags`, `MatchStateToCloudByTags`) used by Terraform state
+to cloud resource tag correlation.
 
 ## Purpose
 
-Pin two contracts:
-
-1. The accepted tag-normalization scaffold (`RuntimeContract`) — the
-   `normalizer` component and the `cloud_resource_uid` keyspace it owns.
-2. The `Normalizer` seam, the `ObservationBatch` input shape, the
-   `NormalizationResult` output shape, and the helpers that convert and
-   publish phase rows.
+Normalize raw Terraform state and cloud resource tags into a closed canonical
+key vocabulary (`terraform_stack`, `workspace`, `terraform_workspace`,
+`service`, `environment`) and compute unambiguous 1:1 candidate correlations
+(`TAG_CORRELATED_WITH`) within one cloud intent scope.
 
 ## Ownership boundary
 
-- Owns: the scaffold contract, the `Normalizer` seam, the concrete canonical
-  stack/service key normalizer and per-cloud-intent-scope (`intent.ScopeID`)
-  1:1 bipartite matcher (`matcher.go`), the observation and result shapes, and
-  the result-to-phase conversion plus publish helper.
+- Owns: canonical tag key normalization and per-cloud-intent-scope 1:1
+  bipartite matching (`matcher.go`).
 - Uniqueness & account boundary: `MatchStateToCloudByTags` enforces strict 1:1
   bipartite uniqueness per reducer batch (one active cloud intent scope against
   candidate active state scopes). Because `terraform_state_resource` facts
@@ -41,69 +23,50 @@ Pin two contracts:
   state stacks or multiple cloud targets within a batch fails closed via
   `AmbiguousRefused`, while separate AWS account/region intent scopes run
   independently.
-- Does not write to the graph. Phase rows go through
-  `gpphase.PhasePublisher`.
+- Does not read or write Postgres or the graph. Callers
+  (`go/internal/reducer/cloud/tfstate`) supply candidate slices and materialize
+  any returned matches.
 
 ## Exported surface
 
-### Scaffold
+The godoc contract is in `doc.go`.
 
-- `RuntimeContract{Components, CanonicalKeyspaces}` — `contract.go:14`.
-- `RuntimeContract.Validate` — `contract.go:41`.
-- `DefaultRuntimeContract()` — `contract.go:27` — defensive copy.
-- `RuntimeContractTemplate()` — `contract.go:34` — alias for
-  `DefaultRuntimeContract`.
-
-Accepted scaffold: one component (`normalizer`), one canonical keyspace
-(`cloud_resource_uid`).
-
-### Seam
-
-- `Normalizer` interface — `normalizer.go:14`; `Normalize(ctx, ObservationBatch)`
-  returns `(NormalizationResult, error)`.
-- `ObservationBatch{ScopeID, GenerationID, Resources}` — `normalizer.go:19`.
-- `ObservedResource{CanonicalResourceID, RawTags}` — `normalizer.go:26`.
-- `NormalizedResource{CanonicalResourceID, NormalizedTags}` — `normalizer.go:33`.
-- `NormalizationResult{Resources}` — `normalizer.go:39`; `Validate` at
-  `normalizer.go:47`; `PhaseStates` at `normalizer.go:58`.
-- `NormalizeTagKey` & `MatchStateToCloudByTags` — `matcher.go`; normalizes
-  canonical stack/service tag keys (`terraform_stack`, `workspace`,
-  `terraform_workspace`, `service`, `environment`), drops conflicting
-  case-variant keys fail-closed, ignores redacted markers, enforces strict
-  per-cloud-intent-scope 1:1 bipartite matching over symmetric canonical
-  distinguishing keysets (`confidence < 0.80`), and refuses ambiguous or
-  partial-key pairs.
-- `PublishNormalizationResult(ctx, publisher, scopeID, generationID, result,
-  observedAt)` — `normalizer.go:108`.
+- Constants: `ProvenanceTierTagCandidate`, `ResolutionModeTagExact`,
+  `ResolutionModeTagMultiKey`, `MatchCardinalityUnique`, `ConfidenceTagExact`,
+  `ConfidenceTagMultiKey`.
+- Types: `StateTagCandidate`, `CloudTagCandidate`, `TagCorrelationMatch`,
+  `TagMatchResult`.
+- Functions:
+  - `NormalizeTagKey` — maps raw tag key spellings onto canonical keys.
+  - `NormalizeCanonicalTags` — normalizes a raw tag map into canonical key/value
+    pairs, dropping conflicting case-variant keys fail-closed and ignoring
+    redacted markers.
+  - `MatchStateToCloudByTags` — enforces strict per-cloud-intent-scope 1:1
+    bipartite matching over symmetric canonical distinguishing keysets
+    (`confidence < 0.80`), refusing ambiguous or partial-key pairs.
 
 ## Dependencies
 
-- `go/internal/reducer` — `GraphProjectionPhaseKey`,
-  `GraphProjectionPhaseState`, `GraphProjectionPhasePublisher`,
-  `GraphProjectionKeyspaceCloudResourceUID`,
-  `GraphProjectionPhaseCanonicalNodesCommitted`.
+- `go/internal/redact` — redacted-value detection so placeholder markers never
+  act as correlation keys.
 
 ## Telemetry
 
-The package does not emit metrics or spans. Callers wrap
-`PublishNormalizationResult` with their own telemetry.
+The package does not emit metrics or spans. Callers record telemetry from
+`TagMatchResult.MatchedUnambiguous` and `TagMatchResult.AmbiguousRefused`.
 
 ## Gotchas / invariants
 
-- **Phase 1 only** — `PhaseStates` always publishes `(cloud_resource_uid,
-  canonical_nodes_committed)` per resource (`normalizer.go:86–97`). This is
-  a Phase 1 publication; downstream domains that consume
-  `resolved_relationships` derived from these canonical rows still require
-  the post-Phase-3 reopen mechanism described in `docs/internal/correlation-atlas/README.md`. This package does not own that reopen.
-- **`PhaseStates` deduplicates by `CanonicalResourceID`** — `normalizer.go:79–85`;
-  duplicate resources in one `NormalizationResult` produce only one phase row.
-- **`PhaseStates` sorts the output by `AcceptanceUnitID`** —
-  `normalizer.go:100–103`; output order is deterministic.
-- **`PhaseStates` requires non-blank `scopeID` and `generationID`** —
-  `normalizer.go:63–69`.
-- **Zero `observedAt` falls back to `time.Now().UTC()`** — `normalizer.go:72`.
-- **`PublishNormalizationResult` is a no-op when `publisher` is nil or the
-  result produces zero phase states** — `normalizer.go:112–115`.
+- **Candidate confidence stays below exact ARN truth** — `ConfidenceTagExact`
+  (`0.65`) and `ConfidenceTagMultiKey` (`0.75`) are bounded below `0.80`;
+  tag matches never claim exact ARN `APPLIED_AS` provenance.
+- **Conflicting case-variant keys fail closed** — if a single resource carries
+  two case variants of the same canonical key with different values, both are
+  dropped rather than picking an arbitrary winner.
+- **Symmetric distinguishing keys only** — `environment` alone is not an
+  identifying key; a match requires at least one distinguishing key
+  (`service`, `terraform_stack`, `terraform_workspace`, or `workspace`) and
+  fails closed on any ambiguity.
 
 ## Related docs
 

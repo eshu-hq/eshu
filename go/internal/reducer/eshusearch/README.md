@@ -67,7 +67,7 @@ same change that moved the files.
 names). `internal/reducer/factwrite` for the writer's timestamp
 (`Now`) and collector-kind normalization (`CollectorKind`).
 `internal/reducer/payloadcore` for `UniqueSortedStrings`. Plus
-`internal/facts`, `internal/searchdocs`, `internal/searchhybrid`, and
+`internal/facts`, `internal/searchdocs`, and
 `internal/telemetry` for fact-row and search-term shapes, and the standard
 library / `database/sql` / OpenTelemetry for the Postgres writer and its spans.
 
