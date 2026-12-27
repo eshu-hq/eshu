@@ -72,7 +72,10 @@ func helper%d_%d(v int) int {
 	return root
 }
 
-func TestGenerated500FileRepoIncrementalAndQueryLatency(t *testing.T) {
+// TestGenerated500FileRepoIncrementalAndReadback measures cold and 1-file
+// incremental indexing on a 500-file repo and verifies SQLite read-back
+// via test helpers (production query-latency coverage lives in eshu-mcp).
+func TestGenerated500FileRepoIncrementalAndReadback(t *testing.T) {
 	ctx := context.Background()
 	repoDir := generateSyntheticGoRepo(t, 10, 50)
 
