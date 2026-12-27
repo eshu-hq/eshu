@@ -138,6 +138,25 @@ func TestSCIPCodeCallRowsHonorExplicitValidResolutionMethodOverSymbolFallback(t 
 						"relationship_type": "CALLS",
 						"resolution_method": codeprovenance.MethodUnspecified,
 					},
+					// Direct file:line match with explicit declared method (historical go/types compatibility).
+					map[string]any{
+						"caller_file":       callerPath,
+						"caller_line":       1,
+						"callee_file":       calleePath,
+						"callee_line":       1,
+						"ref_line":          12,
+						"relationship_type": "CALLS",
+						"resolution_method": codeprovenance.MethodDeclared,
+					},
+					// Symbol fallback match with explicit declared method must survive without SCIP overwrite.
+					map[string]any{
+						"caller_file":       callerPath,
+						"caller_line":       1,
+						"callee_symbol":     sym,
+						"ref_line":          14,
+						"relationship_type": "CALLS",
+						"resolution_method": codeprovenance.MethodDeclared,
+					},
 				},
 			},
 		}},
@@ -160,8 +179,8 @@ func TestSCIPCodeCallRowsHonorExplicitValidResolutionMethodOverSymbolFallback(t 
 	}
 
 	_, rows := ExtractRows(envelopes)
-	if len(rows) != 4 {
-		t.Fatalf("len(rows) = %d, want 4; rows=%#v", len(rows), rows)
+	if len(rows) != 6 {
+		t.Fatalf("len(rows) = %d, want 6; rows=%#v", len(rows), rows)
 	}
 
 	byRefLine := map[int]map[string]any{}
@@ -183,6 +202,12 @@ func TestSCIPCodeCallRowsHonorExplicitValidResolutionMethodOverSymbolFallback(t 
 	}
 	if got := payloadcore.AnyToString(byRefLine[10]["resolution_method"]); got != codeprovenance.MethodSCIP {
 		t.Errorf("line 10 (unspecified method fallback) resolution_method = %q, want %q", got, codeprovenance.MethodSCIP)
+	}
+	if got := payloadcore.AnyToString(byRefLine[12]["resolution_method"]); got != codeprovenance.MethodDeclared {
+		t.Errorf("line 12 (explicit declared direct) resolution_method = %q, want %q", got, codeprovenance.MethodDeclared)
+	}
+	if got := payloadcore.AnyToString(byRefLine[14]["resolution_method"]); got != codeprovenance.MethodDeclared {
+		t.Errorf("line 14 (explicit declared symbol fallback) resolution_method = %q, want %q", got, codeprovenance.MethodDeclared)
 	}
 }
 
