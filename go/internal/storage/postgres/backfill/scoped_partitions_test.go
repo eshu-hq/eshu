@@ -217,10 +217,13 @@ func TestExcludedNonRelationshipScopeKindsNeverEmitRelationshipFactKinds(t *test
 		}
 	}
 
-	// content and file envelopes are also constructed directly in collector packages;
-	// pin emit sites under go/internal/collector to git-only packages.
+	// content and file facts are emitted by the external eshu-collector-git
+	// satellite (#13355) rather than in-tree collector packages: verify zero
+	// in-tree collector packages emit content/file/gcp_cloud_relationship facts
+	// directly outside their authorized packages, and assert gitsatellite's
+	// admitted contract declares both content and file so this guard never
+	// passes vacuously.
 	collectorRoot := filepath.Join("..", "..", "..", "collector")
-	emitHits := map[string]int{}
 	err = filepath.WalkDir(collectorRoot, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return walkErr
@@ -235,15 +238,9 @@ func TestExcludedNonRelationshipScopeKindsNeverEmitRelationshipFactKinds(t *test
 			return parseErr
 		}
 		checkEmit := func(kind string) {
-			if kind != "content" && kind != "file" && kind != "gcp_cloud_relationship" {
-				return
-			}
-			emitHits[kind]++
 			switch kind {
 			case "content", "file":
-				if !strings.HasPrefix(rel, "repo/git/") && !strings.HasPrefix(rel, "git/content/") {
-					t.Errorf("collector/%s emits %q fact outside git collector packages; verify its ScopeKind is not excluded", rel, kind)
-				}
+				t.Errorf("collector/%s emits %q fact directly in-tree; only the external eshu-collector-git satellite (repository scope) may emit it", rel, kind)
 			case "gcp_cloud_relationship":
 				if !strings.HasPrefix(rel, "gcpcloud/") {
 					t.Errorf("collector/%s emits %q fact outside gcpcloud collector packages; verify its ScopeKind is not excluded", rel, kind)
@@ -280,9 +277,31 @@ func TestExcludedNonRelationshipScopeKindsNeverEmitRelationshipFactKinds(t *test
 	if err != nil {
 		t.Fatalf("walk %s: %v", collectorRoot, err)
 	}
-	for _, mustEmit := range []string{"content", "file"} {
-		if emitHits[mustEmit] == 0 {
-			t.Fatalf("found 0 direct FactEnvelope/FactKind emit sites for %q under %s", mustEmit, collectorRoot)
+	contractPath := filepath.Join(collectorRoot, "gitsatellite", "contract.go")
+	contractFile, err := parser.ParseFile(fset, contractPath, nil, 0)
+	if err != nil {
+		t.Fatalf("parse %s: %v", contractPath, err)
+	}
+	admittedGitKinds := map[string]bool{}
+	ast.Inspect(contractFile, func(n ast.Node) bool {
+		kv, ok := n.(*ast.KeyValueExpr)
+		if !ok {
+			return true
+		}
+		key, ok := kv.Key.(*ast.Ident)
+		if !ok || key.Name != "Kind" {
+			return true
+		}
+		if lit, ok := kv.Value.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+			if kind, err := strconv.Unquote(lit.Value); err == nil {
+				admittedGitKinds[kind] = true
+			}
+		}
+		return true
+	})
+	for _, mustAdmit := range []string{"content", "file"} {
+		if !admittedGitKinds[mustAdmit] {
+			t.Fatalf("%s does not declare %q; external git satellite must own its emission", contractPath, mustAdmit)
 		}
 	}
 }

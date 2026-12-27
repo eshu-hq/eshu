@@ -51,7 +51,7 @@ flowchart TB
   Sweep --> Disc["Discovery\nwalk files, assign scopes"]
   Disc --> Stream["Snapshot stream\n8 workers, channel buffer"]
   Stream -->|large repo| Sem["Large-repo semaphore\nmax 2 giants at once"]
-  Sem --> Snap["Snapshot + tree-sitter parse\nbyte-balanced partitions"]
+  Sem --> Snap["Git satellite snapshot + parse\nbyte-balanced partitions"]
   Snap --> Emit["Fact emission\n500-row buffer to Postgres"]
   Emit --> Commit["Commit generation\nfacts durable"]
   Commit --> Proj["Enqueue projector work\nprojector claims next"]
@@ -72,7 +72,8 @@ flowchart TB
   `collector stream started`, `collector snapshot completed`,
   `collector commit succeeded`); metrics (`ReposSnapshotted`, `FactsEmitted`,
   `FactsCommitted`, `RepoSnapshotDuration`, `FactEmitDuration`). Code:
-  `go/internal/collector/repo/git/`, `go/internal/collector/service.go`. Config:
+  `go/internal/collector/githost/`, `go/internal/collector/gitsatellite/`,
+  `go/internal/collector/service.go`. Config:
   [Ingestion and Queue Environment Variables](../../reference/environment-variables.md#subsystem-contracts).
 
 ## Cloud collectors

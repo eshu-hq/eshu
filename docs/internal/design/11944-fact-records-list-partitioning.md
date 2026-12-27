@@ -85,7 +85,7 @@ by `LIST (domain_family)` into exactly **8** leaf partitions with **no
 
 | `domain_family` | Leaf table | Fact-kind ownership (registered + legacy) |
 | --- | --- | --- |
-| `code` | `fact_records_code` | `repository`, `file`, `fileFact`, `content`, `content_entity`, `parsed_file_data`, `shared_followup` (Git repository collector follow-up trigger marker, `go/internal/collector/repo/git/followup_facts.go`), `code_taint_evidence`, `code_interproc_evidence`, `code_dataflow_function`, `codeowners.*`, `config_key_divergence`, `ref_overlay.*`, `submodule.*`, `runtime_declaration.*`, `semantic.code_hint` |
+| `code` | `fact_records_code` | `repository`, `file`, `fileFact`, `content`, `content_entity`, `parsed_file_data`, `shared_followup` (Git repository collector follow-up trigger marker, `eshu-collector-git` (`go/internal/collector/gitsatellite/contract.go`)), `code_taint_evidence`, `code_interproc_evidence`, `code_dataflow_function`, `codeowners.*`, `config_key_divergence`, `ref_overlay.*`, `submodule.*`, `runtime_declaration.*`, `semantic.code_hint` |
 | `documentation` | `fact_records_documentation` | `documentation_*`, `semantic.documentation_observation` |
 | `cloud_infra` | `fact_records_cloud_infra` | Non-IAM `aws_*`, `azure_*`, non-IAM `gcp_*`, `cloud_*` (`cloud_security_finding`, `cloud_resource_vulnerability_posture`, `cloud_trusted_advisor_*`), `cloudflare_*`, `ec2_instance_posture`, `rds_instance_posture`, `s3_bucket_posture`, `terraform_state_*`, `crossplane_*`, `collector-aws-cloud.record`, `collector-aws-cloud.snapshot`, `collector-aws-cloud.warning` |
 | `identity_secrets` | `fact_records_identity_secrets` | `aws_iam_*`, `gcp_iam_*`, `eks_irsa_annotation`, `eks_pod_identity_association`, `k8s_*`, `s3_external_principal_grant`, `secrets_iam_*`, `vault_*` |
@@ -108,7 +108,7 @@ by `LIST (domain_family)` into exactly **8** leaf partitions with **no
    legacy, satellite, and unregistered kinds (`fileFact`, `repositoryFact`,
    `content`, `content_entity`, `content_entityFact`, `parsed_file_data`,
    `shared_followup` — Git repository collector follow-up trigger marker in
-   `go/internal/collector/repo/git/followup_facts.go`, `code_*`,
+   `eshu-collector-git` (`go/internal/collector/gitsatellite/contract.go`), `code_*`,
    `crossplane_*`, `collector-aws-cloud.{record,snapshot,warning}`,
    `reducer_eshu_search_document`, and unregistered `reducer_*` kinds). A live
    PostgreSQL 18 proof

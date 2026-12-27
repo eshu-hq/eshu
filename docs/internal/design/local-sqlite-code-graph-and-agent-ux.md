@@ -26,7 +26,7 @@ All architectural forks were escalated to `arbiter-eshu` against `origin/main @ 
 | **Fork 2: Package Layout & CGO Boundary** | **MODIFY** | `go/internal/storage/localgraph/` (storage/indexer), `go/internal/localgraphquery/` (transport-free query library + JSON Schema goldens; no `http.Handler`), temporary `localmcp` adapter (stdio-only core exception to `#13258`, now retired into `eshu-mcp` with hooks/snippets extracted to `go/internal/localhooks/`), `eshu local` (`RETAIN` in `go/cmd/eshu/`). Reject a separate eshu-local binary; enforce `CGO_ENABLED=0` via `go list -deps` invariant test on all three packages. (C2.1–C2.7) |
 | **Fork 3: Truth Labels** | **MODIFY** | Omit `truth.backend` (report `"store": "sqlite"` in tool metadata outside `truth`); `truth.profile = "local_lightweight"`; `truth.capability = "localgraph.<tool>"`; `truth.basis` = `semantic_facts` (Go AST), `content_index` (non-Go lexical), or `hybrid` (mixed), never `authoritative_graph`; strict `exact`/`derived`/`partial`/`fallback` ladder; closed ADR #2222 `resolution_method` values only; parity proof required before emitting `exact`. (C3.1–C3.8) |
 | **Fork 4: MCP Tool Surface & Defaults** | **MODIFY** | Schema-compatible local subsets for hosted names (`find_symbol`, `find_dead_code`, `get_index_status`, `find_function_call_chain`); new local-only tools (`detect_changes`, `get_repo_map`, `get_callers`, `get_callees`, `find_tool`, `call_tool`); defaults `core_router` + `shape=structured` + `compact=true` + hard 64 KiB cap; `get_repo_map` <= 6,000 bytes (token count labeled as `bytes/4` estimate); stdout JSON-RPC only, stderr structured logs, OTel/slog metrics. (C4.1–C4.6) |
-| **Fork 5: Deferred Follow-Ups** | **DEFER** | (1) IDE-specific native extensions (VS Code/JetBrains) beyond MCP stdio + git/Claude/Codex/Antigravity hooks; (2) Cross-repo `eshu-mcp` / `eshu-api` / `sdk/go/apicontract` promotion PRs; (3) Optional `//go:build cgo` tree-sitter extractor bridge; (4) Decoupling `localsupervisor/content_search_indexes.go` from `collector/repo/git`. |
+| **Fork 5: Deferred Follow-Ups** | **DEFER** | (1) IDE-specific native extensions (VS Code/JetBrains) beyond MCP stdio + git/Claude/Codex/Antigravity hooks; (2) Cross-repo `eshu-mcp` / `eshu-api` / `sdk/go/apicontract` promotion PRs; (3) Optional `//go:build cgo` tree-sitter extractor bridge; (4) Decoupling `localsupervisor/content_search_indexes.go` from `internal/collector`. |
 
 ## 3. Data-Root Layout and Worktree Isolation (C1.5)
 
@@ -302,9 +302,9 @@ Tool-level `"store": "sqlite"` is reported in `data.store` (never in `truth.back
 
 ## 8. Verification and Dogfood Plan
 
-1. **Pure-Go boundary test (C2.7)**: `CGO_ENABLED=0 go list -deps` verifies `go/internal/storage/localgraph`, `go/internal/localgraphquery`, and `go/internal/localhooks` have zero `CgoFiles`, zero `internal/parser`, and zero `collector/repo/git`.
+1. **Pure-Go boundary test (C2.7)**: `CGO_ENABLED=0 go list -deps` verifies `go/internal/storage/localgraph`, `go/internal/localgraphquery`, and `go/internal/localhooks` have zero `CgoFiles`, zero retired in-tree parser packages, and zero legacy git collector packages.
 2. **Retirement / import boundary test (C2.3)**: `TestInternalMCPRetired` verifies the retired `localmcp` package no longer exists in core and is never imported.
-3. **Go AST parity test (C3.8)**: Under CGO build, compares `localgraph` Go AST declarations against `go/internal/parser/golang` on representative Go fixtures before enabling `exact` for Go declarations.
+3. **Go AST parity test (C3.8)**: Compares `localgraph` Go AST declarations against the canonical `eshu-parser` Go declaration table on representative Go fixtures before enabling `exact` for Go declarations.
 4. **Incremental equivalence & concurrency tests**: Proves `cold index` == `incremental edit + rename + delete` (including cross-file caller preservation) and concurrent multi-process writer `SQLITE_BUSY` handling.
 5. **Dogfood benchmark on Eshu itself (Wave 2A)**: Measures cold index time, 1-file incremental rebuild time, query p95 latency, steady-state RSS, and MCP response bytes / estimated tokens for `detect_changes`, `get_repo_map`, `get_callers`, and `find_dead_code`.
 
@@ -317,14 +317,14 @@ Tool-level `"store": "sqlite"` is reported in `data.store` (never in `truth.back
 
 1. **DEFER — IDE-specific native extensions**: VS Code, JetBrains, and editor-specific plugins beyond standard MCP stdio + git/Claude/Codex/Antigravity hooks — evaluated in [Evaluate IDE-Specific Native Extensions Beyond MCP Stdio and Git Hooks](ide-native-extensions-evaluation.md) (core tracking issues: `eshu#13403`, `eshu#13404`, `eshu#13405`).
 2. **DEFER — Cross-repo hosted API/MCP/SDK promotion**: Promoting request/response types into `sdk/go/apicontract` (`eshu-sdk#164`) and registering `detect_changes` / `get_repo_map` in `eshu-hq/eshu-mcp` (`eshu-mcp#159`) and `eshu-hq/eshu-api` (`eshu-api#914`).
-3. **IMPLEMENTED (Arbiter Fork B — Section 10) — Optional `//go:build cgo` tree-sitter extractor**: Direct `go-tree-sitter` AST extraction in `localgraph` without importing `go/internal/parser`.
+3. **IMPLEMENTED (Arbiter Fork B — Section 10) — Optional `//go:build cgo` tree-sitter extractor**: Direct `go-tree-sitter` AST extraction in `localgraph` without importing the retired in-tree parser.
 4. **IMPLEMENTED (Arbiter Fork D — Section 10) — `localsupervisor` decoupling**: Pure-stdlib `go/internal/fsrepodiscovery` extraction decoupling `localsupervisor` from `internal/collector`.
 
 ## 10. Fork 5 Implementation Follow-Ups (Arbiter Forks B & D)
 
 ### 10.1 Arbiter Fork B: Build-Tagged Direct `go-tree-sitter` Extractor (`//go:build cgo`)
 
-- **Boundary preserved**: `go/internal/storage/localgraph/` compiles cleanly under `CGO_ENABLED=0` (pure-Go `go_ast` + `lexical`) and upgrades 12 non-Go languages plus TSX (TypeScript, TSX, JavaScript, Python, Rust, Java, Ruby, PHP, C, C++, C#, Kotlin, Swift) under `CGO_ENABLED=1` via direct `github.com/tree-sitter/go-tree-sitter` bindings already pinned in `go/go.mod`. `localgraph` never imports `go/internal/parser` and manages `*tree_sitter.Parser` instances in bounded per-language buffered-channel free-lists with explicit `Close()` on overflow.
+- **Boundary preserved**: `go/internal/storage/localgraph/` compiles cleanly under `CGO_ENABLED=0` (pure-Go `go_ast` + `lexical`) and upgrades 12 non-Go languages plus TSX (TypeScript, TSX, JavaScript, Python, Rust, Java, Ruby, PHP, C, C++, C#, Kotlin, Swift) under `CGO_ENABLED=1` via direct `github.com/tree-sitter/go-tree-sitter` bindings already pinned in `go/go.mod`. `localgraph` never imports the retired in-tree parser and manages `*tree_sitter.Parser` instances in bounded per-language buffered-channel free-lists with explicit `Close()` on overflow.
 - **Schema and incremental invalidation**: Keeps `SchemaVersion = 1` (`files.extractor` and `nodes.extractor` accept `tree_sitter` alongside `go_ast` and `lexical`). `IndexWorktree` passes `reparseOnExtractorChange = true` so switching between `lexical` and `tree_sitter` re-parses unchanged files and updates stored extractor provenance. `CheckFreshness` passes `reparseOnExtractorChange = false` so a clean worktree indexed with `tree_sitter` remains `"fresh"` when read by a `!cgo` (`CGO_ENABLED=0`) binary.
 - **Truth-label honesty**: `tree_sitter` lifts `truth.basis` to `semantic_facts` (or `hybrid` when mixed with `lexical`), while keeping `find_symbol` and all call-graph / analysis tools capped at `truth.level = "derived"` (`exact` stays exclusive to parity-proven, fresh `go_ast`-only symbol lookups). `get_repo_map` always incorporates worktree-wide `status.Extractors` into its truth evidence so polyglot repositories never misreport `"pure-Go go/ast"` when top hubs happen to be Go symbols.
 
@@ -332,7 +332,7 @@ Tool-level `"store": "sqlite"` is reported in `data.store` (never in `truth.back
 
 - Extracted the pure-stdlib filesystem repository root walker (`DiscoverRepositoryIDs`, `HasGitMarker`) into `go/internal/fsrepodiscovery/` with zero internal or third-party dependencies.
 - Both `go/internal/cli/localsupervisor` and `go/internal/collector/githost` (`DiscoverFilesystemRepositoryIDs`) now share `fsrepodiscovery`, removing `localsupervisor`'s dependency on `internal/collector`.
-- Pinned by `go/internal/cli/localsupervisor/pure_go_boundary_test.go` (`CGO_ENABLED=0 go list -deps` forbidding `internal/collector`, `internal/parser`, `runtime/cgo`, and `tree-sitter`) and the `localsupervisor-no-collector` depguard rule in `go/.golangci.yml`.
+- Pinned by `go/internal/cli/localsupervisor/pure_go_boundary_test.go` (`CGO_ENABLED=0 go list -deps` forbidding `internal/collector`, retired parser packages, `runtime/cgo`, and `tree-sitter`) and the `localsupervisor-no-collector` depguard rule in `go/.golangci.yml`.
 
 ### 10.3 Measured Wave 3A Dogfood Results (`CGO_ENABLED=0` vs `CGO_ENABLED=1`, Apple M4 Pro)
 

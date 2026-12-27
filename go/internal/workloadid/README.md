@@ -73,7 +73,7 @@ leaves them as they are (compatibility doc Q7).
 
 It is unrelated to the reducer's `reducer_workload_identity` fact and its
 `DomainWorkloadIdentity` intent. That is a **different** key, `workload:<repo_id>`,
-built by `followupEntityKey` in `go/internal/collector/repo/git/followup_facts.go`
+built by `followupEntityKey` in `eshu-collector-git` (admitted via `go/internal/collector/gitsatellite/contract.go`)
 (#7316), and reconciling the two is settled by compatibility-doc Q7 (entity keys
 stay as they are; the graph handle is derived at repo-aware seams) rather than
 by this package.

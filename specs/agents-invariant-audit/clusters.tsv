@@ -93,7 +93,7 @@ d800847d6e	not-checkable	It asks the author to confirm a root switch case before
 0550ec5a04	not-checkable	Target package retired to the eshu-mcp satellite (#13258); the rule now lives in the satellite tree, outside this audit corpus.
 9024e3c329	not-checkable	It explains why order tests compare sequences, and states no rule of its own.
 594b29d547	not-checkable	A guard is weakened by an edit to a test, which no check at one revision can observe.
-60e4011e4c	documented:go/internal/parser/dart/README.md:14	The parent parser package still owns registry dispatch
+60e4011e4c	not-checkable	go/internal/parser/dart retired to eshu-parser in #13355
 2d094ea242	documented:go/internal/projector/access/posture/README.md:17	owns projection lifecycle, queue writes, retries, and telemetry
 ce5192ed07	not-checkable	It lists the proof a change must carry, which is a property of a change rather than of the tree.
 3baac10662	not-checkable	It records preserved behaviour of one fallback value that the family tests assert.

@@ -8,9 +8,9 @@ This page describes the current Go parser and query contract for Perl.
 | --- | --- |
 | Language | `perl` |
 | Parser | `DefaultEngine (perl)` |
-| Entrypoint | `go/internal/parser/perl_haskell_language.go` |
+| Entrypoint | `eshu-parser:perl_haskell_language.go` |
 | Fixture repo | `tests/fixtures/ecosystems/perl_comprehensive/` |
-| Main parser tests | `go/internal/parser/engine_long_tail_test.go`, `go/internal/parser/perl/parser_test.go` |
+| Main parser tests | `eshu-parser:engine_long_tail_test.go`, `eshu-parser:perl/parser_test.go` |
 | Runtime validation | Compose-backed fixture verification; see [Local Testing](../reference/local-testing.md) |
 
 ## Supported Surfaces

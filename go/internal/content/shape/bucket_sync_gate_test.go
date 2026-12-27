@@ -57,8 +57,8 @@ import (
 // (cloudformation_conditions, cloudformation_cross_stack_exports,
 // cloudformation_cross_stack_imports, terraform_blocks,
 // protocol_implementations) are now registered in both contentEntityBuckets
-// and the collector's snapshotEntityBuckets twin
-// (go/internal/collector/repo/git/snapshot_entity_buckets.go). Leaving a stale
+// and the Git satellite collector's bucket contract
+// (testdata/satellite_entity_buckets.v1.json). Leaving a stale
 // entry here would be silently accepted forever — TestBucketSyncDriftLedgerIsHonest
 // below fails loudly the moment an entry's drift closes, which is exactly what
 // caught this map going stale during the fix.
@@ -132,26 +132,6 @@ func TestContentEntityBucketsMatchCollectorTwin(t *testing.T) {
 		}
 		t.Errorf("bucket %q maps to label %q here and %q in the pinned satellite bucket contract; the node would be "+
 			"written under one label and read under the other", bucket, canonical[bucket], twinLabel)
-	}
-
-	// While the legacy in-tree snapshot_entity_buckets.go still exists prior to
-	// Wave 3A-2b retirement, cross-check it against the pinned satellite
-	// contract so zero live parity is lost in the transition window.
-	legacyPath := filepath.Join("..", "..", "collector", "repo", "git", "snapshot_entity_buckets.go")
-	if _, err := os.Stat(legacyPath); err == nil {
-		legacy := parseBucketLabelSlice(t, legacyPath, "snapshotEntityBuckets")
-		for _, bucket := range sortedKeysOf(twin) {
-			if legacy[bucket] != twin[bucket] {
-				t.Errorf("legacy snapshotEntityBuckets[%q] = %q, want pinned satellite contract %q",
-					bucket, legacy[bucket], twin[bucket])
-			}
-		}
-		for _, bucket := range sortedKeysOf(legacy) {
-			if _, ok := twin[bucket]; !ok {
-				t.Errorf("legacy snapshotEntityBuckets declares %q (%q) missing from pinned satellite contract",
-					bucket, legacy[bucket])
-			}
-		}
 	}
 }
 

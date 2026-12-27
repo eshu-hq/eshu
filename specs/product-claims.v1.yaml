@@ -23,13 +23,13 @@ claims:
       - id: code_search.symbol_lookup
         claimed_maturity: general_availability
     truth_level: exact
-    owner_packages: [internal/parser, internal/apicontract]
-    implementation_paths: [go/internal/parser, go/internal/apicontract]
+    owner_packages: [internal/collector/gitsatellite, internal/content/shape, internal/apicontract]
+    implementation_paths: [go/internal/collector/gitsatellite, go/internal/content/shape, go/internal/apicontract]
     mcp_surfaces: [find_symbol]
-    deterministic_evidence_source: "Capability matrix proof signals, parser support docs, and query/package tests guard the deterministic code-intelligence surface."
+    deterministic_evidence_source: "Capability matrix proof signals, parser support docs, Git satellite contract fixtures, and content-shape/query tests guard the deterministic code-intelligence surface."
     semantic_output: not_used
     proof:
-      command: "cd go && go test ./internal/parser/... -count=1"
+      command: "cd go && CGO_ENABLED=0 go test ./internal/collector/gitsatellite ./internal/content/shape ./internal/replay/parserfixture -count=1"
       signals:
         - capability: code_search.symbol_lookup
           kind: go_test

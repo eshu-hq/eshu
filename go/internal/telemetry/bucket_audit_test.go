@@ -140,7 +140,6 @@ func bucketAuditTable() []bucketAuditEntry {
 
 		// ---- repo snapshot / collector stage / file parse ----
 		{MetricName: "eshu_dp_repo_snapshot_duration_seconds", Buckets: []float64{0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300}},
-		{MetricName: "eshu_dp_collector_snapshot_stage_duration_seconds", Buckets: []float64{0.005, 0.025, 0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120}},
 		{MetricName: "eshu_dp_file_parse_duration_seconds", Buckets: []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5}},
 
 		// ---- SCIP / large repo / edge write / code call ----

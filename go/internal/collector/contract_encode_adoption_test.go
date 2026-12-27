@@ -27,13 +27,11 @@ func TestContractEncodeAdoptionRatchet(t *testing.T) {
 		// adoption; no registry/oci or registry/package adoption target
 		// remains in-tree.
 		// The Terraform-state emitters moved to the extracted satellite
-		// (eshu-hq/eshu-collector-terraform-state, #13256), which owns their
-		// encoder adoption; no terraformstate adoption target remains
-		// in-tree. The repo/git candidate emitter below stays in core.
-		{
-			path:  "repo/git/tfstate_candidate.go",
-			calls: []string{"EncodeTerraformStateCandidate"},
-		},
+		// (eshu-hq/eshu-collector-terraform-state, #13256), and the Git
+		// repository collector (including tfstate_candidate emission) moved to
+		// the extracted satellite (eshu-hq/eshu-collector-git, #13355), which
+		// own their encoder adoption; no terraformstate or repo/git adoption
+		// target remains in-tree.
 		// The SBOM attestation emitter moved to the extracted satellite
 		// (eshu-hq/eshu#10450), which owns its encoder adoption; no
 		// sbom/document or sbom/runtime adoption target remains in-tree.

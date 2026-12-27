@@ -27,7 +27,7 @@ Goals:
 Non-Goals:
 - Modifying external `github.com/eshu-hq/eshu-sdk` or retired in-tree `sdk/go/`.
 - Retiring `vulnerability_nvd_window_cursors` or `vulnerability_ghsa_window_cursors` in this PR (they continue running unchanged; see Sunset / Retirement below).
-- Editing Git collector delta sync (`go/internal/collector/repo/git/`) or projector delta baselines.
+- Editing Git collector delta sync (`go/internal/collector/githost/`) or projector delta baselines.
 - Storing unbounded raw cloud resource bodies or IAM policies in freshness trigger rows.
 
 ## Candidate Designs Considered

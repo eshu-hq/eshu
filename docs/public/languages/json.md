@@ -1,27 +1,27 @@
 # JSON Config Parser
 
 This page tracks the checked-in Go parser contract in the current repository state.
-Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint and tests listed below.
+Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and tests listed below.
 
 ## Parser Contract
 - Language: `json`
 - Family: `language`
 - Parser: `DefaultEngine (json)`
-- Entrypoint: `go/internal/parser/json_language.go`
+- Entrypoint: `eshu-parser:json_language.go`
 - Fixture repo: `tests/fixtures/ecosystems/json_comprehensive/`
-- Unit test suite: `go/internal/parser/json/json_language_test.go`
+- Unit test suite: `eshu-parser:json/json_language_test.go`
 - Integration validation: compose-backed fixture verification (see [Local Testing Runbook](../reference/local-testing.md))
 
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |
 |-----------|----|--------|------------------------|-----------------|---------------|---------------|----------------------|-----------|
-| package.json dependencies | `package-json-dependencies` | supported | `variables` | `name, line_number, value, section` | `node:Variable` | `go/internal/parser/engine_infra_test.go::TestDefaultEngineParsePathJSONPackageJSON` | Compose-backed fixture verification | - |
-| package.json scripts | `package-json-scripts` | supported | `functions` | `name, line_number, source` | `node:Function` | `go/internal/parser/engine_infra_test.go::TestDefaultEngineParsePathJSONPackageJSON` | Compose-backed fixture verification | - |
-| composer.json require sections | `composer-json-dependencies` | supported | `variables` | `name, line_number, value, section` | `node:Variable` | `go/internal/parser/json/json_language_test.go::TestDefaultEngineParsePathJSONPreservesDocumentOrderForMetadataAndConfigBuckets` | Compose-backed fixture verification | - |
-| tsconfig targeted metadata | `tsconfig-targeted-metadata` | supported | `variables` | `name, line_number, value, config_kind` | `node:Variable` | `go/internal/parser/json/json_language_test.go::TestDefaultEngineParsePathJSONPreservesDocumentOrderForMetadataAndConfigBuckets` | Compose-backed fixture verification | - |
-| Generic JSON metadata only | `generic-json-metadata-only` | partial | `json_metadata` | `top_level_keys` | `-` | `go/internal/parser/json/json_language_test.go::TestDefaultEngineParsePathJSONPreservesDocumentOrderForMetadataAndConfigBuckets` | Compose-backed fixture verification | Arbitrary JSON files stay intentionally quiet to avoid graph noise; `json_metadata.top_level_keys` is parsed but not exposed as a queryable graph node, matching the JSON Config row's Query Surfacing `-` in [Support Maturity](support-maturity.md). |
-| JSON CloudFormation templates | `cloudformation-json-delegation` | supported | `cloudformation_resources` | `name, line_number, file_format` | `node:CloudFormationResource` | `go/internal/parser/cloudformation/parser_test.go::TestParsePersistsFileFormat` | Compose-backed fixture verification | JSON CloudFormation now shares the same parser path as YAML and persists `file_format` on CloudFormation rows. |
-| dbt manifest lineage | `dbt-manifest-lineage` | supported | `analytics_models`, `data_assets`, `data_relationships` | `name, line_number` | parsed-only (`COMPILES_TO`, `ASSET_DERIVES_FROM`, `COLUMN_DERIVES_FROM`, `USES_MACRO` in the `data_relationships` bucket; not materialized to the graph or exposed through `content_relationships` — see [Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md#tier-3-no-edge-level-tool-intentional)) | `go/internal/parser/dbtsql/json_dbt_test.go::TestApplyDBTManifestDocumentIncludesMacroDependenciesAndLineage`, `go/internal/parser/dbtsql/json_dbt_test.go::TestDefaultEngineParsePathJSONDBTManifestWildcardExpansionAndCoalesce` | Compose-backed fixture verification | dbt `manifest.json` compiled-model lineage is parsed into the `analytics_models`/`data_assets`/`data_relationships` buckets, mirroring the SQL-side dbt lineage documented in [SQL](sql.md); the relationships stay in the parser payload and are not currently materialized to the graph. |
+| package.json dependencies | `package-json-dependencies` | supported | `variables` | `name, line_number, value, section` | `node:Variable` | `eshu-parser:engine_infra_test.go::TestDefaultEngineParsePathJSONPackageJSON` | Compose-backed fixture verification | - |
+| package.json scripts | `package-json-scripts` | supported | `functions` | `name, line_number, source` | `node:Function` | `eshu-parser:engine_infra_test.go::TestDefaultEngineParsePathJSONPackageJSON` | Compose-backed fixture verification | - |
+| composer.json require sections | `composer-json-dependencies` | supported | `variables` | `name, line_number, value, section` | `node:Variable` | `eshu-parser:json/json_language_test.go::TestDefaultEngineParsePathJSONPreservesDocumentOrderForMetadataAndConfigBuckets` | Compose-backed fixture verification | - |
+| tsconfig targeted metadata | `tsconfig-targeted-metadata` | supported | `variables` | `name, line_number, value, config_kind` | `node:Variable` | `eshu-parser:json/json_language_test.go::TestDefaultEngineParsePathJSONPreservesDocumentOrderForMetadataAndConfigBuckets` | Compose-backed fixture verification | - |
+| Generic JSON metadata only | `generic-json-metadata-only` | partial | `json_metadata` | `top_level_keys` | `-` | `eshu-parser:json/json_language_test.go::TestDefaultEngineParsePathJSONPreservesDocumentOrderForMetadataAndConfigBuckets` | Compose-backed fixture verification | Arbitrary JSON files stay intentionally quiet to avoid graph noise; `json_metadata.top_level_keys` is parsed but not exposed as a queryable graph node, matching the JSON Config row's Query Surfacing `-` in [Support Maturity](support-maturity.md). |
+| JSON CloudFormation templates | `cloudformation-json-delegation` | supported | `cloudformation_resources` | `name, line_number, file_format` | `node:CloudFormationResource` | `eshu-parser:cloudformation/parser_test.go::TestParsePersistsFileFormat` | Compose-backed fixture verification | JSON CloudFormation now shares the same parser path as YAML and persists `file_format` on CloudFormation rows. |
+| dbt manifest lineage | `dbt-manifest-lineage` | supported | `analytics_models`, `data_assets`, `data_relationships` | `name, line_number` | parsed-only (`COMPILES_TO`, `ASSET_DERIVES_FROM`, `COLUMN_DERIVES_FROM`, `USES_MACRO` in the `data_relationships` bucket; not materialized to the graph or exposed through `content_relationships` — see [Edge Source-Tool Provenance](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/edge-source-tool-provenance.md#tier-3-no-edge-level-tool-intentional)) | `eshu-parser:dbtsql/json_dbt_test.go::TestApplyDBTManifestDocumentIncludesMacroDependenciesAndLineage`, `eshu-parser:dbtsql/json_dbt_test.go::TestDefaultEngineParsePathJSONDBTManifestWildcardExpansionAndCoalesce` | Compose-backed fixture verification | dbt `manifest.json` compiled-model lineage is parsed into the `analytics_models`/`data_assets`/`data_relationships` buckets, mirroring the SQL-side dbt lineage documented in [SQL](sql.md); the relationships stay in the parser payload and are not currently materialized to the graph. |
 
 ## Framework And Library Support
 
@@ -30,7 +30,7 @@ Supported today:
 - JSON does not claim framework runtime support.
 - `package.json`, `composer.json`, `tsconfig`, generic JSON metadata, JSON
   CloudFormation templates, and Packer templates (`*.pkr.json` or JSON carrying
-  Packer `builders`/`provisioners`, delegated to `go/internal/parser/packer`)
+  Packer `builders`/`provisioners`, delegated to `eshu-parser:packer`)
   are modeled as configuration evidence. Packer JSON emits base AMI metadata,
   Ansible/shell provisioners, `iac_runtime_evidence`, package dependencies, and
   metadata-only `secret_reference` rows (`source_cache_withheld: true`) without
@@ -58,7 +58,7 @@ Not claimed today:
 ## Package Manifest Ownership And Dependencies
 
 For first-party in-tree package manifests (`package.json` and `composer.json`),
-`go/internal/parser/json` attaches normalized `package_manifest` metadata
+`eshu-parser:json` attaches normalized `package_manifest` metadata
 (`ecosystem`, `name`, `raw_name`) alongside scoped dependency rows so
 `go/internal/reducer/manifestdep` can resolve cross-repository `DEPENDS_ON`
 edges without an external registry collector (#12707):
@@ -72,7 +72,7 @@ edges without an external registry collector (#12707):
   trimmed lowercase `vendor/name` validated against `composer.ValidPackageName`,
   plus dependency rows for `require` (`runtime`) and `require-dev` (`dev`,
   `development_dependency: true`).
-- Proof: `go/internal/parser/json/npm_scope_parity_test.go`
+- Proof: `eshu-parser:json/npm_scope_parity_test.go`
   (`TestParsePackageJSONEmitsNormalizedManifestOwner`,
   `TestParseComposerJSONEmitsNormalizedManifestOwner`,
   `TestParsePackageJSONEmitsRuntimeDevOptionalAndPeerScopes`).

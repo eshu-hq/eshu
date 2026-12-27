@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"runtime"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -53,9 +52,8 @@ import (
 // deployment_mapping handler itself writes as output, not on a
 // shared_followup fact that re-enters BuildReducerIntent. That exempt stamp
 // also serves as the live non-vacuity anchor proving the scanner and regexes
-// still match real tree sources. While the legacy in-tree git collector
-// package awaits Wave 3A-3 deletion, its retired followup_facts.go may appear
-// at most once (0 once deleted).
+// still match real tree sources. Zero legacy in-tree producers remain after
+// Wave 3A-2b deleted the retired in-tree git collector.
 //
 // Limits: this is a text scan, like the resolved_relationships writers
 // guard. A domain assembled at runtime (concatenation, a variable holding
@@ -63,9 +61,8 @@ import (
 // code that builds followup payloads dynamically.
 
 const (
-	deploymentMappingExemptOutputStamp   = "go/internal/reducer/platformfam/platform_materialization_writer.go"
-	deploymentMappingExemptPrefix        = "go/internal/ifa/"
-	legacyRetiredDeploymentMappingSource = "go/internal/collector/repo/git/followup_facts.go"
+	deploymentMappingExemptOutputStamp = "go/internal/reducer/platformfam/platform_materialization_writer.go"
+	deploymentMappingExemptPrefix      = "go/internal/ifa/"
 )
 
 var deploymentMappingProducerExemptions = []string{
@@ -127,7 +124,6 @@ func stripDeploymentMappingGoComments(src string) string {
 // broken scanner cannot pass vacuously.
 func scanDeploymentMappingProducers(files map[string]string) []string {
 	var violations []string
-	legacyMatches := 0
 	exemptStampMatches := 0
 	for name, src := range files {
 		src = stripDeploymentMappingGoComments(src)
@@ -140,8 +136,6 @@ func scanDeploymentMappingProducers(files map[string]string) []string {
 			continue
 		}
 		switch {
-		case deploymentMappingSourceMatches(name, legacyRetiredDeploymentMappingSource):
-			legacyMatches += count
 		case strings.HasPrefix(rel, deploymentMappingExemptPrefix):
 			// Conformance cassettes only; see the guard header.
 		case isDeploymentMappingExempt(name):
@@ -150,10 +144,6 @@ func scanDeploymentMappingProducers(files map[string]string) []string {
 		default:
 			violations = append(violations, rel+": unauthorized deployment_mapping producer spelling")
 		}
-	}
-	if legacyMatches > 1 {
-		violations = append(violations, legacyRetiredDeploymentMappingSource+
-			": legacy deployment_mapping producer appears "+strconv.Itoa(legacyMatches)+" times, want at most 1")
 	}
 	if exemptStampMatches == 0 {
 		violations = append(violations, deploymentMappingExemptOutputStamp+
@@ -270,15 +260,15 @@ func TestDeploymentMappingProducerGuardBitesOnPlantedProducers(t *testing.T) {
 		}
 	}
 
-	// Duplicate legacy spelling or missing exempt anchor also fails: the guard
-	// must not pass vacuously.
+	// Any legacy collector path spelling or missing exempt anchor also fails:
+	// the guard must not pass vacuously and zero in-tree producers are allowed.
 	legacyProducer := "package git\nfunc deploymentMappingFactEnvelope() {\n" +
 		"\tpayload := map[string]any{\"reducer_domain\": \"deployment_mapping\"}\n\t_ = payload\n}\n"
 	if got := scanDeploymentMappingProducers(map[string]string{
-		deploymentMappingExemptOutputStamp:   exemptStamp,
-		legacyRetiredDeploymentMappingSource: legacyProducer + legacyProducer,
+		deploymentMappingExemptOutputStamp:                exemptStamp,
+		"go/internal/collector/gitsatellite/synthetic.go": legacyProducer,
 	}); len(got) == 0 {
-		t.Error("legacy producer spelled twice was not flagged")
+		t.Error("in-tree collector producer spelling was not flagged")
 	}
 	if got := scanDeploymentMappingProducers(map[string]string{
 		"go/internal/collector/githost/other.go": "package githost\nconst x = 1\n",

@@ -3255,14 +3255,13 @@ type Instruments struct {
 	WebhookStoreDuration                        metric.Float64Histogram
 
 	// Collector concurrency histograms and counters
-	RepoSnapshotDuration           metric.Float64Histogram
-	CollectorSnapshotStageDuration metric.Float64Histogram
-	FileParseDuration              metric.Float64Histogram
-	FilePreScanDuration            metric.Float64Histogram
-	ReposSnapshotted               metric.Int64Counter
-	FilesParsed                    metric.Int64Counter
-	SCIPSnapshotAttempts           metric.Int64Counter
-	SCIPProcessWaitDuration        metric.Float64Histogram
+	RepoSnapshotDuration    metric.Float64Histogram
+	FileParseDuration       metric.Float64Histogram
+	FilePreScanDuration     metric.Float64Histogram
+	ReposSnapshotted        metric.Int64Counter
+	FilesParsed             metric.Int64Counter
+	SCIPSnapshotAttempts    metric.Int64Counter
+	SCIPProcessWaitDuration metric.Float64Histogram
 
 	GenerationFactCount metric.Float64Histogram
 
@@ -4312,21 +4311,6 @@ type Instruments struct {
 	// oidcbearer.Resolver.ResolveScopedToken's doc comment). Never labeled
 	// with the raw token, issuer, or subject — those go to the paired
 	// structured log only.
-	// CloudFormationPositionFallbacks counts every degraded-position row a
-	// CloudFormation adapter records when it cannot attribute a real
-	// per-entity line_number/end_line to a Parameters/Conditions/Resources/
-	// Outputs entity and falls back to the section header line or the
-	// document-root line instead. Both adapters feed it: the YAML
-	// gopkg.in/yaml.v3 Node.Line walk (issue #5328) and the JSON ordered-entry
-	// walk (issue #5348). Labeled with the bounded cloudformation_section
-	// (Parameters, Conditions, Resources, Outputs) and skip_reason the fallback
-	// occurred under — YAML: unresolved_section_mapping, entity_position_missing,
-	// root_node_unavailable, root_not_mapping; JSON: ordered_walk_failed,
-	// section_entry_missing, unresolved_section_object, entity_position_missing.
-	// Both adapters measure real per-entity positions on the happy path; a JSON
-	// fallback is unreachable in practice because stdjson.Unmarshal already
-	// accepted the same bytes the ordered walk re-reads.
-	CloudFormationPositionFallbacks metric.Int64Counter
 	// IdentityCacheHitTotal counts identity-fact cache hits (#5438).
 	IdentityCacheHitTotal metric.Int64Counter
 	// IdentityCacheMissTotal counts identity-fact cache misses (epoch changed → reload) (#5438).
@@ -8134,17 +8118,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	// whole-repo histogram because individual stages (discovery, pre-scan,
 	// materialize) routinely complete in well under a second, while parse,
 	// SCIP, and value-flow evidence can dominate a slow repository.
-	collectorStageBuckets := []float64{0.005, 0.025, 0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120}
-	inst.CollectorSnapshotStageDuration, err = meter.Float64Histogram(
-		"eshu_dp_collector_snapshot_stage_duration_seconds",
-		metric.WithDescription("Per-stage git-collector snapshot duration, labeled by collector_kind and stage"),
-		metric.WithUnit("s"),
-		metric.WithExplicitBucketBoundaries(collectorStageBuckets...),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register CollectorSnapshotStageDuration histogram: %w", err)
-	}
-
 	fileParseBuckets := []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5}
 	inst.FileParseDuration, err = meter.Float64Histogram(
 		"eshu_dp_file_parse_duration_seconds",
@@ -9015,19 +8988,6 @@ func NewInstruments(meter metric.Meter) (*Instruments, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("register StatusSnapshotReadDuration histogram: %w", err)
-	}
-
-	inst.CloudFormationPositionFallbacks, err = meter.Int64Counter(
-		"eshu_dp_cloudformation_position_fallback_total",
-		metric.WithDescription(
-			"Total CloudFormation entities either format adapter's per-entity "+
-				"position walk could not resolve — the YAML yaml.v3 Node.Line "+
-				"walk (#5328) or the JSON ordered-entry walk (#5348) — by bounded "+
-				"cloudformation_section and skip_reason.",
-		),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("register CloudFormationPositionFallbacks counter: %w", err)
 	}
 
 	inst.IdentityCacheHitTotal, err = meter.Int64Counter(

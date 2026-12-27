@@ -1,34 +1,34 @@
 # C++ Parser
 
 This page tracks the checked-in Go parser contract in the current repository state.
-Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint and tests listed below.
+Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and tests listed below.
 
 ## Parser Contract
 - Language: `cpp`
 - Family: `language`
 - Parser: `DefaultEngine (cpp)`
-- Entrypoint: `go/internal/parser/cpp_language.go`
+- Entrypoint: `eshu-parser:cpp_language.go`
 - Fixture repo: `tests/fixtures/ecosystems/cpp_comprehensive/`
-- Unit test suite: `go/internal/parser/engine_systems_test.go`
+- Unit test suite: `eshu-parser:engine_systems_test.go`
 - Integration validation: compose-backed fixture verification (see `../reference/local-testing.md`)
 
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |
 |-----------|----|--------|------------------------|-----------------|---------------|---------------|----------------------|-----------|
-| Functions | `functions` | supported | `functions` | `name, line_number` | `node:Function` | `go/internal/parser/engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
-| Classes | `classes` | supported | `classes` | `name, line_number` | `node:Class` | `go/internal/parser/engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
-| Structs | `structs` | supported | `structs` | `name, line_number` | `node:Struct` | `go/internal/parser/engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
-| Enums | `enums` | supported | `enums` | `name, line_number` | `node:Enum` | `go/internal/parser/engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
-| Unions | `unions` | supported | `unions` | `name, line_number` | `node:Union` | `go/internal/parser/engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
-| Includes | `includes` | supported | `imports` | `name, line_number` | `relationship:IMPORTS` | `go/internal/parser/engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
-| Function calls | `function-calls` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `go/internal/parser/engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
-| Method calls | `method-calls` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `go/internal/parser/engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
-| Variables (initialized) | `variables-initialized` | supported | `variables` | `name, line_number` | `node:Variable` | `go/internal/parser/engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
-| Field declarations | `field-declarations` | supported | `variables` | `name, line_number` | `node:Variable` | `go/internal/parser/engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
-| Macros (`#define`) | `macros-define` | supported | `macros` | `name, line_number` | `node:Macro` | `go/internal/parser/engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
-| Lambda assignments | `lambda-assignments` | supported | `functions` | `name, line_number` | `node:Function` | `go/internal/parser/engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
-| Literal HTTP framework route truth | `cpp-literal-http-framework-route-truth` | supported | `framework_semantics.{crow,drogon,pistache}.route_entries` | `method, path, handler` for literal route registrations with named handlers | `HANDLES_ROUTE` when reducer can resolve the exact handler | `go/internal/parser/cpp/engine_cpp_route_semantics_test.go`, `go/internal/reducer/code/call/materialization/routes_cpp_test.go`, `go/internal/query/content_reader_framework_routes_test.go` | Parser-to-reducer-to-query route-entry proof | Literal Crow, Drogon, and Pistache registrations emit exact route entries only when source proves the HTTP method, route path, and handler target. |
-| Dead-code roots | `dead-code-roots` | derived | `functions.metadata.dead_code_root_kinds` | `cpp.main_function, cpp.public_header_api, cpp.virtual_method, cpp.override_method, cpp.callback_argument_target, cpp.function_pointer_target, cpp.node_addon_entrypoint` | `code_quality.dead_code` root suppression | `go/internal/parser/cpp/engine_cpp_dead_code_roots_test.go` | Compose-backed C++ dogfood verification | Entry points, directly included local header declarations, virtual and override methods, direct callback arguments, direct function-pointer initializer targets, and Node native-addon entrypoints are modeled as non-exact roots. |
+| Functions | `functions` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
+| Classes | `classes` | supported | `classes` | `name, line_number` | `node:Class` | `eshu-parser:engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
+| Structs | `structs` | supported | `structs` | `name, line_number` | `node:Struct` | `eshu-parser:engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
+| Enums | `enums` | supported | `enums` | `name, line_number` | `node:Enum` | `eshu-parser:engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
+| Unions | `unions` | supported | `unions` | `name, line_number` | `node:Union` | `eshu-parser:engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
+| Includes | `includes` | supported | `imports` | `name, line_number` | `relationship:IMPORTS` | `eshu-parser:engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
+| Function calls | `function-calls` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `eshu-parser:engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
+| Method calls | `method-calls` | supported | `function_calls` | `name, line_number` | `relationship:CALLS` | `eshu-parser:engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
+| Variables (initialized) | `variables-initialized` | supported | `variables` | `name, line_number` | `node:Variable` | `eshu-parser:engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
+| Field declarations | `field-declarations` | supported | `variables` | `name, line_number` | `node:Variable` | `eshu-parser:engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
+| Macros (`#define`) | `macros-define` | supported | `macros` | `name, line_number` | `node:Macro` | `eshu-parser:engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
+| Lambda assignments | `lambda-assignments` | supported | `functions` | `name, line_number` | `node:Function` | `eshu-parser:engine_systems_test.go::TestDefaultEngineParsePathCPP` | Compose-backed fixture verification | - |
+| Literal HTTP framework route truth | `cpp-literal-http-framework-route-truth` | supported | `framework_semantics.{crow,drogon,pistache}.route_entries` | `method, path, handler` for literal route registrations with named handlers | `HANDLES_ROUTE` when reducer can resolve the exact handler | `eshu-parser:cpp/engine_cpp_route_semantics_test.go`, `go/internal/reducer/code/call/materialization/routes_cpp_test.go`, `go/internal/query/content_reader_framework_routes_test.go` | Parser-to-reducer-to-query route-entry proof | Literal Crow, Drogon, and Pistache registrations emit exact route entries only when source proves the HTTP method, route path, and handler target. |
+| Dead-code roots | `dead-code-roots` | derived | `functions.metadata.dead_code_root_kinds` | `cpp.main_function, cpp.public_header_api, cpp.virtual_method, cpp.override_method, cpp.callback_argument_target, cpp.function_pointer_target, cpp.node_addon_entrypoint` | `code_quality.dead_code` root suppression | `eshu-parser:cpp/engine_cpp_dead_code_roots_test.go` | Compose-backed C++ dogfood verification | Entry points, directly included local header declarations, virtual and override methods, direct callback arguments, direct function-pointer initializer targets, and Node native-addon entrypoints are modeled as non-exact roots. |
 
 ## Framework And Library Support
 

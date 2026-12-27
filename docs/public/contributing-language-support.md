@@ -7,16 +7,16 @@ separate source of truth.
 For source-language relationship resolution, SCIP corroboration, or golden audit
 work, also follow the
 [Source-Language Resolver Contract](https://github.com/eshu-hq/eshu/blob/main/docs/internal/gates/source-language-resolver-contract.md).
-Use `go/internal/parser/goldenaudit` for source-language golden graph fixtures:
+Use `eshu-parser:goldenaudit` for source-language golden graph fixtures:
 expected nodes and edges must be authored from the fixture contract, not copied
 from observed Eshu output.
 
 Primary files:
 
 ```text
-go/internal/parser/registry.go
-go/internal/parser/*.go
-go/internal/parser/*_test.go
+eshu-parser:registry.go
+eshu-parser:*.go
+eshu-parser:*_test.go
 docs/public/languages/
 ```
 
@@ -24,7 +24,7 @@ docs/public/languages/
 
 Every parser claim needs three anchors:
 
-- registry metadata in `go/internal/parser/registry.go`
+- registry metadata in `eshu-parser:registry.go`
 - implementation in the language-specific parser path
 - parser-level and integration tests that prove the emitted rows and query
   surface
@@ -40,7 +40,7 @@ Repository-wide config that many files share (a language's project manifest,
 not a single source file) should be memoized per resolved config path, not
 recomputed per file and not collapsed to one value per repository root. The
 JavaScript-family parser's `tsconfig.json`/`package.json` resolution
-(`go/internal/parser/javascript/project/scope_cache.go`) is the reference
+(`eshu-parser:javascript/project/scope_cache.go`) is the reference
 pattern: it caches parsed config content keyed by the resolved absolute config
 file path, invalidates the entry on `(mtime, size)` change so a re-scanned
 repository never serves a stale generation, and coalesces concurrent same-path
@@ -67,7 +67,7 @@ several regex scans (a Go template line-control scan, a Terraform
 `templatefile()` scan, and the marker scans described below), costing roughly
 7.5ms on a large PHP/JS file -- about 5% of `ParsePath` wall time across a full
 corpus (issue #4768). Most source files carry no IaC/template signal at all,
-so `shouldSkipContentMetadata` (`go/internal/parser/content/gate.go`)
+so `shouldSkipContentMetadata` (`eshu-parser:content/gate.go`)
 gates the call: it skips `inferContentMetadata` and uses the zero-value
 `contentMetadata{}` only when the file's extension, path segments, basename,
 and content contain none of the signals `inferContentMetadata`'s own
@@ -81,7 +81,7 @@ statement, and Terraform interpolation/directive/`templatefile()`) that
 duplicated work, since root-family detection has exactly one call site
 (issue #4805). The fix hoists those marker scans to run once and passes the
 results down via a small struct, preserving root-family detection's original
-unfiltered match semantics exactly (see `go/internal/parser/README.md#hoisted-marker-scan`
+unfiltered match semantics exactly (see `eshu-parser:README.md#hoisted-marker-scan`
 for the full before/after proof).
 
 This gate does not simply skip "source-code languages." A `.py`, `.js`, or
@@ -190,13 +190,13 @@ Start narrow, then prove the read path you claim.
 | Claim | Minimum focused proof |
 | --- | --- |
 | Parser syntax or metadata only | `cd go && go test ./internal/parser/... -run <focused-test> -count=1` |
-| Parser behavior used by collection or content shape | `cd go && go test ./internal/parser/... ./internal/collector/repo/discovery ./internal/content/shape -run <focused-test> -count=1` |
+| Parser behavior used by collection or content shape | `cd go && go test ./internal/parser/... ./internal/collector/gitsatellite ./internal/content/shape -run <focused-test> -count=1` |
 | Language query, entity resolve/context, story, or relationships | Parser test plus focused `go/internal/query` test for the public route or helper. |
 | Dead-code root or maturity change | Parser root test plus focused `go/internal/query` dead-code test and maturity-doc update. |
 | Infrastructure/config language evidence | Parser test plus relationship or query proof when the evidence feeds those surfaces. |
 
 External parser tests that exercise the parent Engine contract can reuse
-`go/internal/parser/parsertest` for fixture setup and map-shaped payload
+`eshu-parser:parsertest` for fixture setup and map-shaped payload
 assertions. The package is test-only: production parser packages must not
 import it, and language-specific fixtures and expectations stay in their owning
 family. It imports `internal/parser`, so only external `<lang>_test` packages
@@ -290,7 +290,7 @@ To avoid re-parsing that identical closure once per file (issue #4765), the
 per-node facts the walk needs from each file it visits -- its static re-export
 edges, its named-import bindings, and which imported names each of its public
 declarations mentions -- are memoized in a package-root-scoped cache
-(`go/internal/parser/javascript/deadcode/public_surface_cache.go`). The
+(`eshu-parser:javascript/deadcode/public_surface_cache.go`). The
 cache key is `(package root, file path, mtime, size)`, so:
 
 - Two different packages in a monorepo never share cache entries, even if a
@@ -315,7 +315,7 @@ closure is parsed.
 
 JavaScript, TypeScript, TSX, and PHP source files larger than 1 MiB have their
 tree-sitter parse skipped entirely in the normal parse stage, mirroring the
-SQL segment byte cap (`go/internal/parser/sql/segments.go`, #4422). Large
+SQL segment byte cap (`eshu-parser:sql/segments.go`, #4422). Large
 generated files -- a minified webpack bundle, a bundled vendor library, a CID
 font map -- parse superlinearly under tree-sitter in that stage; full-corpus
 discovery finds pathological files in this size range across real
@@ -323,16 +323,16 @@ repositories (#4766). Normal hand-written source is tens of KB, so 1 MiB is
 generous headroom above any legitimate single file.
 
 The cap lives in each language family's `Parse` entry point
-(`go/internal/parser/javascript/language.go`'s `jsParseByteCap`,
-`go/internal/parser/php/parser.go`'s `phpParseByteCap`), covering TypeScript
+(`eshu-parser:javascript/language.go`'s `jsParseByteCap`,
+`eshu-parser:php/parser.go`'s `phpParseByteCap`), covering TypeScript
 and TSX through the shared javascript-family parser. A bounded file returns an
 otherwise-empty payload with no extracted entities; the bound is recorded in
 `payload["js_parse_bounded"]` or `payload["php_parse_bounded"]` and logged, so
 a dropped parse is observable rather than silent.
 
 The same cap also covers the repository pre-scan stage (`preScanNames` in
-`go/internal/parser/javascript/prescan.go` and
-`go/internal/parser/php/prescan.go`, closing the gap tracked by #4808).
+`eshu-parser:javascript/prescan.go` and
+`eshu-parser:php/prescan.go`, closing the gap tracked by #4808).
 Pre-scan runs across the full repository on every delta sync -- unlike the
 normal parse stage, which only visits changed targets -- so an over-cap file
 would otherwise still pay the same superlinear parse cost there even after
@@ -345,7 +345,7 @@ bound is logged (`javascript-family pre-scan file bounded` /
 ## Line Endings
 
 `shared.ReadSource` is the single read boundary every language `Parse` in
-`go/internal/parser` goes through, and it rewrites carriage returns to `\n`
+`eshu-parser` goes through, and it rewrites carriage returns to `\n`
 before any parser sees the bytes -- but only in a source that contains **no
 `\n` at all** (#6306). Any source with a newline in it is returned unchanged,
 as the caller's own slice.
@@ -448,7 +448,7 @@ host core count (#4456, #4759). This prevents oversubscription when the
 ingester runs under a constrained CPU quota. When adding a new concurrent
 parser stage, size its pool from `cpubudget.UsableCPUs()` and honor any
 existing worker-count override (e.g. `ESHU_PARSE_WORKERS`) with the same
-precedence as `go/internal/parser/go_package_interface_prescan.go`. (One
+precedence as `eshu-parser:go_package_interface_prescan.go`. (One
 exception: `github.com/eshu-hq/eshu-sdk/parsercontract/analysis/interproc`
 stays on `runtime.GOMAXPROCS(0)` directly — `interproc` is a
 standard-library-only SDK package, and `GOMAXPROCS(0)` is already cgroup-aware

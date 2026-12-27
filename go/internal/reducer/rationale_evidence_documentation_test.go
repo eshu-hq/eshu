@@ -18,10 +18,11 @@ func TestRationaleEvidenceDocumentsCurrentCollectorAndReducerCost(t *testing.T) 
 		prohibited []string
 	}{
 		{
-			// The rationale follow-up contract moved with the git collector into
-			// collector/gitrepo (#6056); the collector root doc.go now describes
-			// only the seam every collector kind plugs into.
-			path: filepath.Join("..", "collector", "repo", "git", "doc.go"),
+			// The rationale follow-up contract moved with the Git collector
+			// satellite boundary into collector/gitsatellite (#13355); the
+			// collector root doc.go describes only the seam every collector
+			// kind plugs into.
+			path: filepath.Join("..", "collector", "gitsatellite", "doc.go"),
 			required: []string{
 				"Full and delta Git generations emit one unconditional",
 				"rationale-materialization follow-up after their content-entity facts",

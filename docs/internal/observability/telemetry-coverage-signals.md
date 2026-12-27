@@ -16,7 +16,7 @@ the right name when adding a new stage.
 | collector.observe | go/internal/telemetry/contract.go | `eshu_dp_collector_observe_duration_seconds` | span collector |
 | collector.stream | go/internal/telemetry/contract.go | `eshu_dp_collector_observe_duration_seconds` | span collector |
 | collector.claimed_run | go/internal/telemetry/contract/sdk_alias.go (`SpanCollectorClaimedRun`) | `eshu_dp_workflow_claim_run_duration_seconds` | span collector |
-| collector.snapshot_stage | go/internal/telemetry/contract/sdk_alias.go (`SpanCollectorSnapshotStage`) | `eshu_dp_collector_snapshot_stage_duration_seconds` | span collector |
+| collector.snapshot_stage | go/internal/telemetry/contract/sdk_alias.go (`SpanCollectorSnapshotStage`) | No-Observability-Change: span constant retained in SDK alias for `eshu-collector-git` satellite parity; per-stage snapshot histogram moved to the satellite (#13355) | span collector |
 | bootstrap.collector_cycle | go/internal/telemetry/contract/sdk_alias.go (`SpanBootstrapCollectorCycle`) | `eshu_dp_bootstrap_pipeline_phase_seconds` | span bootstrap |
 | scope.assign | go/internal/telemetry/contract.go | `eshu_dp_scope_assign_duration_seconds` | span scope |
 | fact.emit | go/internal/telemetry/contract.go | `eshu_dp_fact_emit_duration_seconds` | span fact |

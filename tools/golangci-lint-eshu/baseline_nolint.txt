@@ -73,13 +73,6 @@ internal/cli/docs/verify.go WriteJSON:wrapcheck:1a51da030bbc
 internal/cli/localsupervisor/progress_tui.go localHostProgressTUIModel.Update:gocritic:43176d978338
 internal/collector/claimed_service_run_metrics_test.go <file>:filelength:f28c607072a2
 internal/collector/conformance/contract/gen/main.go parseOptions:wrapcheck:10c357592925
-internal/collector/repo/git/deadline/retry.go sleepContext:wrapcheck:ce832eb4d5f0
-internal/collector/repo/git/deadline/retry.go sleepContext:wrapcheck:ce832eb4d5f0#2
-internal/collector/repo/git/rest/call.go SleepContext:wrapcheck:ce832eb4d5f0
-internal/collector/repo/git/selection_cli.go removeGitShallowLock:nilerr:f0911c8d819f
-internal/collector/repo/git/snapshot_native.go NativeRepositorySnapshotter.SnapshotRepository:ineffassign:22ff421cf308
-internal/collector/repo/git/source_processing.go GitSource.processRepo:gocritic:24b1b83c8c98
-internal/collector/repo/git/source_test.go <file>:filelength:9858d60273f3
 internal/devcmd/ci-gates/bash_resolver_test.go TestBashAtLeast44_FakeNewBash:gosec:61b80a2ed1ec
 internal/devcmd/ci-gates/bash_resolver_test.go TestBashAtLeast44_FakeOldBash:gosec:61b80a2ed1ec
 internal/devcmd/ci-gates/bash_resolver_test.go TestGateSubprocessEnvNoFallbackKeepsPath:gosec:61b80a2ed1ec
@@ -102,10 +95,6 @@ internal/ifa/family_fixture_compat.go LoadRepoDependencyFamilyOdu:wrapcheck:6409
 internal/ifa/family_fixture_compat.go LoadSubmodulePinFamilyOdu:wrapcheck:434f8524ad7c
 internal/ifa/family_fixture_compat.go LoadWorkloadDependencyFamilyOdu:wrapcheck:79fd5c859db8
 internal/ifa/family_fixture_compat.go RepoDependencyFamilySourceCoordinates:wrapcheck:9bda7cece43c
-internal/parser/dataflow_gate_bench_test.go dataflowGateBenchFiles/func#1:nilerr:c17d04693eef
-internal/parser/parse_bench_test.go decodeRegressionFixture:gosec:800975fa506e
-internal/parser/parse_bench_test.go loadTestdataBenchSource:gosec:7894e9acf38d
-internal/parser/python/django_drf_routes_test.go <file>:filelength:0a22f9370d1d
 internal/projector/canonical/builder_test.go <file>:filelength:d45d1fe33523
 internal/projector/service.go <file>:dirgate:b8d337fbb7ec
 internal/projector/service_heartbeat.go <file>:dirgate:b8d337fbb7ec

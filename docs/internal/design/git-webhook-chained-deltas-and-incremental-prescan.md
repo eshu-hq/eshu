@@ -4,14 +4,14 @@ This document settles the design, safety invariants, and arbiter rulings for mak
 
 ## Context and Observed Baseline (`origin/main` @ `dd7463d1f7`)
 
-Goal 1 (`#13395`) landed the downstream `O(changed)` projector fast path (`DeltaUnionFastPath`), cycle-safe Postgres delta-chain resolution (`go/internal/storage/postgres/deltachain/`, `MaxDeltaChainDepth = 32`), active delta reachability, in-tree `activeCommit..newRef` diffing in `go/internal/collector/repo/git/selection_cumulative_delta.go`, and `prescancache` v1. Separately, `#13387` (Refs `#13355`) cut all 12 core binaries (`cmd/ingester`, `cmd/collector-git`, `cmd/bootstrap-index`, etc.) over to the pure-Go host (`go/internal/collector/githost`) driving the out-of-tree `eshu-collector-git-satellite` binary via `go/internal/collector/gitsatellite`.
+Goal 1 (`#13395`) landed the downstream `O(changed)` projector fast path (`DeltaUnionFastPath`), cycle-safe Postgres delta-chain resolution (`go/internal/storage/postgres/deltachain/`, `MaxDeltaChainDepth = 32`), active delta reachability, `activeCommit..newRef` diffing, and `prescancache` v1. Separately, `#13387` (Refs `#13355`) cut all 12 core binaries (`cmd/ingester`, `cmd/collector-git`, `cmd/bootstrap-index`, etc.) over to the pure-Go host (`go/internal/collector/githost`) driving the out-of-tree `eshu-collector-git-satellite` binary via `go/internal/collector/gitsatellite`, and `#13407` retired the legacy in-tree `collector/repo` tree to `eshu-collector-git`.
 
 End-to-end audit of `origin/main` identified four remaining `O(repository size)` / correctness gaps on the Git webhook PR-merge path:
 
-1. **Webhook inline 24h full reconciles:** Both `go/internal/collector/repo/git/webhook_trigger_selector.go:215` and `go/internal/collector/githost/webhook_selector.go:215` still pass `Reconcile: reconcilePolicyFromConfig(config)`. Any PR-merge webhook arriving after `ESHU_REPO_RECONCILE_INTERVAL_HOURS` (24h default) or on a `graph_dirty` scope is hijacked inline into a blocking full-repository snapshot instead of staying fast-path delta.
+1. **Webhook inline 24h full reconciles:** `go/internal/collector/githost/webhook_selector.go:215` (and the former in-tree webhook trigger selector prior to `#13407`) still passed `Reconcile: reconcilePolicyFromConfig(config)`. Any PR-merge webhook arriving after `ESHU_REPO_RECONCILE_INTERVAL_HOURS` (24h default) or on a `graph_dirty` scope is hijacked inline into a blocking full-repository snapshot instead of staying fast-path delta.
 2. **Production `githost`/`gitsatellite` still cumulative + `O(N)` file-count walk:** `go/internal/collector/githost/cumulative_delta.go:40-71` still diffs cumulative `fullCommit..newRef` with no chain-depth check, `gitsatellite/request.go` forwards neither `delta_incremental` nor `prescan_cache_dir`, and `githost/source_processing.go:135, 260` runs a full-repo `countRepositoryFiles` (`filepath.WalkDir`) twice per delta repository.
-3. **Delete-only delta full-repo parse bug:** In `go/internal/collector/repo/git/snapshot_native.go:87-99`, `fileSet := fullFileSet; if len(repository.FileTargets) > 0 { ... }` leaves `fileSet == fullFileSet` whenever a PR only deletes files (`Delta == true`, `len(FileTargets) == 0`, `len(DeletedRelativePaths) > 0`), parsing every surviving file in the repository instead of `0`, and fails to evict deleted entries or advance `HeadCommitSHA` in `prescancache`.
-4. **Full-repo discovery walk & `O(N)` stat loops on warm fenced deltas:** `snapshot_native.go:82` still walks the entire repository (`resolveNativeSnapshotFileSet`) on every delta; `prescancache` v1 keys only by `RepoRoot` + `(Size, MtimeUnixNano)` (no `ScopeID`, no per-file `SHA256`), accepts an empty `cache.HeadCommitSHA` on fenced deltas (`prescancache/cache.go:160`), and loops `os.Stat` over all `N` files twice per delta.
+3. **Delete-only delta full-repo parse bug:** In the native snapshotter (`eshu-collector-git`), `fileSet := fullFileSet; if len(repository.FileTargets) > 0 { ... }` leaves `fileSet == fullFileSet` whenever a PR only deletes files (`Delta == true`, `len(FileTargets) == 0`, `len(DeletedRelativePaths) > 0`), parsing every surviving file in the repository instead of `0`, and fails to evict deleted entries or advance `HeadCommitSHA` in `prescancache`.
+4. **Full-repo discovery walk & `O(N)` stat loops on warm fenced deltas:** The native snapshotter still walked the entire repository (`resolveNativeSnapshotFileSet`) on every delta; `prescancache` v1 keyed only by `RepoRoot` + `(Size, MtimeUnixNano)` (no `ScopeID`, no per-file `SHA256`), accepted an empty `cache.HeadCommitSHA` on fenced deltas, and looped `os.Stat` over all `N` files twice per delta.
 
 ---
 
@@ -75,12 +75,12 @@ When `WebhookTriggerRepositorySelector` also passes `Reconcile: reconcilePolicyF
 
 ### Binding Policy
 
-- Both `go/internal/collector/repo/git/webhook_trigger_selector.go` and `go/internal/collector/githost/webhook_selector.go` construct `gitDeltaBaseline` with:
+- `go/internal/collector/githost/webhook_selector.go` constructs `gitDeltaBaseline` with:
   ```go
   Reconcile: reconcilePolicy{MaxPerCycle: config.ReconcileMaxPerCycle},
   ```
   (`Interval: 0`, so `Reconcile.enabled() == false`).
-- **Scheduled 24h reconciles and `graph_dirty`:** Deferred strictly to the scheduled sweep (`NativeRepositorySelector`). `decideGraphDirty` depends on `p.Interval` for its `Interval/4` throttle, and `Interval == 0` is already defined by existing contract tests (`selection_reindex_watermark_test.go:318`) as ignoring `graph_dirty` and periodic intervals.
+- **Scheduled 24h reconciles and `graph_dirty`:** Deferred strictly to the scheduled sweep (`NativeRepositorySelector`). `decideGraphDirty` depends on `p.Interval` for its `Interval/4` throttle, and `Interval == 0` is already defined by existing contract tests (`go/internal/collector/githost/webhook_reconcile_policy_test.go`) as ignoring `graph_dirty` and periodic intervals.
 - **Explicit operator reindex watermarks (`POST /api/v0/admin/reindex`):** Both `ReindexWatermark` (fleet) and `RepositoryReindexWatermark` (per-repo) remain active on webhook-triggered scopes. `decideReindex` already falls back to `defaultReconcileIntervalHours` (24h in-flight / 6h retry-backoff) when `!bounds.enabled()`, and preserves the a9-128 pending-full hold (`expiredPendingHoldHead`).
 - **Missing baseline / missing full safety:** Scopes with no projected baseline or no projected full still take a full snapshot inside `updateRepository` (`no_projected_baseline`, `no_projected_full`).
 
@@ -88,7 +88,7 @@ When `WebhookTriggerRepositorySelector` also passes `Reconcile: reconcilePolicyF
 
 ## 3. Cached Incremental Pre-Scan v2 (`prescancache`) and Warm Fenced Discovery Skip (Arbiter Forks 3 & 4)
 
-### Schema v2 Data Shape (`go/internal/collector/repo/git/prescancache/`)
+### Schema v2 Data Shape (`eshu-collector-git` `prescancache`)
 
 ```go
 const SchemaVersion = 2
@@ -160,5 +160,5 @@ When `repository.Delta && len(repository.FileTargets) == 0`:
    - Benchmark comparing cumulative `fullCommit..newRef` + full pre-scan/walk vs. chained `activeCommit..newRef` + incremental `prescancache` v2 across commits `1..20`, proving constant `O(changed)` parse time, pre-scan time, and fact volume with identical canonical/content truth to a cold full index.
 3. **Promotion gates:**
    - `cd go && CGO_ENABLED=0 go test -count=1 ./internal/collector/gitsatellite/... ./internal/collector/githost/...`
-   - `cd go && go test -race -count=1 ./internal/collector/gitsatellite/... ./internal/collector/githost/... ./internal/collector/repo/discovery/... ./internal/collector/repo/git/...`
+   - `cd go && CGO_ENABLED=0 go test -race -count=1 ./internal/collector/gitsatellite/... ./internal/collector/githost/...`
    - Independent review (`review-eshu-deep`) + `make verify`.

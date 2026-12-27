@@ -7,14 +7,10 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -38,12 +34,9 @@ type satelliteCodeownersPrecedence struct {
 // TestCodeownersOwnershipCandidatePathsMatchCollector locks this package's
 // candidatePaths to the pinned Git satellite collector's observed CODEOWNERS
 // location precedence recorded in testdata/satellite_codeowners_precedence.v1.json
-// and pinned to contentpolicy.DefaultContentStorePathPatternDigest. While the
-// legacy in-tree collector/repo/codeowners/precedence.go still exists prior to
-// Wave 3A-2b retirement, it also cross-checks its candidate list via go/ast
-// without importing the retired package. When ESHU_COLLECTOR_GIT_SATELLITE_BINARY
-// is set, it additionally runs a live satellite differential across all three
-// precedence tiers.
+// and pinned to contentpolicy.DefaultContentStorePathPatternDigest. When
+// ESHU_COLLECTOR_GIT_SATELLITE_BINARY is set, it additionally runs a live
+// satellite differential across all three precedence tiers.
 func TestCodeownersOwnershipCandidatePathsMatchCollector(t *testing.T) {
 	t.Parallel()
 
@@ -82,17 +75,6 @@ func TestCodeownersOwnershipCandidatePathsMatchCollector(t *testing.T) {
 		}
 		if !deltaTouchesCandidate([]string{tier.WinnerSourcePath}) {
 			t.Fatalf("deltaTouchesCandidate([%q]) = false, want true", tier.WinnerSourcePath)
-		}
-	}
-
-	// While the legacy in-tree precedence.go still exists prior to Wave 3A-2b
-	// deletion, cross-check its candidatePathsByPrecedence slice via go/ast so
-	// zero live parity is lost without importing the retired Go package.
-	legacyPath := filepath.Join("..", "..", "..", "collector", "repo", "codeowners", "precedence.go")
-	if _, err := os.Stat(legacyPath); err == nil {
-		legacyPaths := parseStringSliceVar(t, legacyPath, "candidatePathsByPrecedence")
-		if !reflect.DeepEqual(got, legacyPaths) {
-			t.Fatalf("owners candidatePaths = %v, want legacy precedence.go candidatePathsByPrecedence = %v", got, legacyPaths)
 		}
 	}
 
@@ -184,45 +166,4 @@ func verifyLiveSatelliteCodeownersPrecedence(t *testing.T, binary string, record
 			t.Fatalf("live satellite tier %q winners = %v, want [%q]", tier.Tier, winners, candidatePaths[i])
 		}
 	}
-}
-
-func parseStringSliceVar(t *testing.T, path, name string) []string {
-	t.Helper()
-
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, path, nil, 0)
-	if err != nil {
-		t.Fatalf("parse %s: %v", path, err)
-	}
-	for _, decl := range file.Decls {
-		gen, ok := decl.(*ast.GenDecl)
-		if !ok || gen.Tok != token.VAR {
-			continue
-		}
-		for _, spec := range gen.Specs {
-			vs, ok := spec.(*ast.ValueSpec)
-			if !ok || len(vs.Names) != 1 || vs.Names[0].Name != name || len(vs.Values) != 1 {
-				continue
-			}
-			lit, ok := vs.Values[0].(*ast.CompositeLit)
-			if !ok {
-				t.Fatalf("%s in %s is not a composite literal", name, path)
-			}
-			out := make([]string, 0, len(lit.Elts))
-			for _, elt := range lit.Elts {
-				bl, ok := elt.(*ast.BasicLit)
-				if !ok || bl.Kind != token.STRING {
-					t.Fatalf("%s in %s contains non-string literal %T", name, path, elt)
-				}
-				val, err := strconv.Unquote(bl.Value)
-				if err != nil {
-					t.Fatalf("unquote %s in %s: %v", bl.Value, path, err)
-				}
-				out = append(out, val)
-			}
-			return out
-		}
-	}
-	t.Fatalf("%s not found in %s", name, path)
-	return nil
 }

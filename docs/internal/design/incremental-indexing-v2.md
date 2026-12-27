@@ -8,9 +8,9 @@ Five `O(repository size)` costs remain on single-file edits and single-file PR m
 
 | Stage | Current behavior | Cost on a 1-file edit |
 | --- | --- | --- |
-| Filesystem sync (`selection_filesystem.go`, `selection_native.go`) | Hashes the whole `FilesystemRoot` into `.eshu-fixture-manifest`, wipes managed copies via `cleanManagedWorkspace`, recopies every file, and passes `deltaByRepoPath = nil`. | Full copy + full parse of every repo under root. |
-| Remote Git delta (`selection_cumulative_delta.go`) | Diffs `fullCommit..newRef` (#8780) so single-base overlay `F ⊕ Dk` suffices. | `O(cumulative churn since last full)` across chained PR merges. |
-| Snapshot pre-scan (`snapshot_native.go`) | Runs `PreScanRepositoryPathsSkippingOversizeStats` and `PreScanGoPackageSemanticRoots` (including Pass 5 disk re-parses) across all `fullParserFiles` even when `FileTargets` names one file. | Full-repo disk read + tree-sitter pre-scan on every delta. |
+| Filesystem sync (`go/internal/collector/githost/fscopy`, `go/internal/collector/githost/native_selector.go`) | Hashes the whole `FilesystemRoot` into `.eshu-fixture-manifest`, wipes managed copies via `cleanManagedWorkspace`, recopies every file, and passes `deltaByRepoPath = nil`. | Full copy + full parse of every repo under root. |
+| Remote Git delta (`go/internal/collector/githost/cumulative_delta.go`) | Diffs `fullCommit..newRef` (#8780) so single-base overlay `F ⊕ Dk` suffices. | `O(cumulative churn since last full)` across chained PR merges. |
+| Snapshot pre-scan (`eshu-collector-git` native snapshotter) | Runs `PreScanRepositoryPathsSkippingOversizeStats` and `PreScanGoPackageSemanticRoots` (including Pass 5 disk re-parses) across all `fullParserFiles` even when `FileTargets` names one file. | Full-repo disk read + tree-sitter pre-scan on every delta. |
 | Delta projection (`storage/postgres/facts.go`, `projector/runtime/projection.go`, `canonical_node_writer_delta_retract.go`) | Unconditionally loads and overlays the base full generation in `FactStore.loadUnion`, then upserts and retracts all base files in `ContentWriter` and `CanonicalNodeWriter`. | Full Postgres read + full Neo4j & content write on every steady-state delta. |
 | Dead-code reachability (`storage/postgres/code/reachability/loader_candidates_sql.go`) | `CompleteRunGateSQL` excludes `generation.is_delta = true`, leaving active delta generations without a `code_reachability_repository_watermarks` row. | Cross-repo dead-code degrades to `no_snapshot_yet` until the next full generation. |
 
@@ -18,8 +18,8 @@ Five `O(repository size)` costs remain on single-file edits and single-file PR m
 
 Every component below obeys these verified repository invariants:
 
-- **Pure-Go core boundary (#13368):** The eight core non-parsing binaries (`reducer`, `projector`, `core-api`, `derived-planner`, `webhook-intake`, `bootstrap-data-plane`, `collector-component-extension`, `admin-status`) remain `CGO_ENABLED=0` with zero imports of `internal/parser`, `internal/collector/repo`, or `tree-sitter`.
-- **Directory file caps and import direction:** `go/internal/collector/repo/git/` holds 86 non-test `.go` files (above the 40-file cap), while `go/internal/collector/githost/` stays below the cap at 32 direct non-test `.go` files (70 recursive across subpackages). Reusable collector helpers live in leaf packages (`go/internal/fsmanifest/`, stdlib-only and shared by both `githost/fscopy` and `repo/git`, plus `go/internal/collector/repo/git/prescancache/`), each with `doc.go` and `README.md`.
+- **Pure-Go core boundary (#13368, #13355):** All core binaries remain `CGO_ENABLED=0` with zero imports of `eshu-parser` or `tree-sitter`.
+- **Directory file caps and import direction:** `go/internal/collector/githost/` stays below the 40-file cap. Reusable collector helpers live in leaf packages (`go/internal/fsmanifest/`, stdlib-only and used by `go/internal/collector/githost/fscopy`, plus `eshu-collector-git`'s `prescancache`), each with `doc.go`, `README.md`, and telemetry-coverage rows.
 - **Zero DDL migrations and zero `eshu-sdk` contract edits:** Existing `scope_generations` columns (`is_delta`, `source_commit_sha`, `delta_baseline_commit_sha`, `delta_union_base_commit_sha`, `activated_at`, `status`, `ingested_at`, `payload` JSONB) carry all lineage needed. No new tables, columns, triggers, hot-table indexes, or `eshu-sdk` struct modifications are added.
 - **Partition pruning (`fact_records`):** Every new fixed-`fact_kind` query on `fact_records` includes `domain_family = 'code'`.
 - **Cross-repo `CompleteRunGateSQL` compatibility:** `CompleteRunGateSQL` remains byte-for-byte unchanged (`NOT generation.is_delta`) so `eshu-api`'s single-generation legacy incoming read (`deadCodeIncomingBoundQuery`) keeps its exact drift contract.
@@ -56,7 +56,7 @@ type FileEntry struct {
 }
 ```
 
-### Sync behavior (`selection_filesystem.go`, `selection_native.go`)
+### Sync behavior (`go/internal/collector/githost/fscopy`, `go/internal/collector/githost/native_selector.go`)
 
 1. `FilesystemSyncSelection` adds `DeltaByRepoPath map[string]GitSyncDelta`, keyed identically to `SelectedRepoPaths` (after `EvalSymlinks`) and passed into `buildSelectedRepositories` instead of `nil`.
 2. **Multi-shard safety & `#3700 P2` `CorpusChanged`:** Each repository owns its own atomic manifest file `<ReposDir>/.eshu-fs-manifest.v2/<repo-key>.json` (`CreateTemp` + `Sync` + `Rename`). Shard 0 (`RepoShardIndex == 0`) tracks the pre-shard discovered `repositoryIDs` digest in `<ReposDir>/.eshu-fs-discovered-repos.v2.json` and sets `CorpusChanged = true` whenever discovered repo membership changes, preserving basename collision reporting even when shard 0 owns none of the changed repos.
@@ -83,10 +83,10 @@ type FileEntry struct {
 | Keep cumulative `fullCommit..newRef` | Each PR merge re-parses every file touched since the previous full snapshot (`O(N^2)` over `N` merges). | Rejected |
 
 **Collector contract:**
-- `selection_cumulative_delta.go` computes `ChangedFileTargets` and `DeletedRelativePaths` from `git diff --name-status -z --find-renames activeCommit newRef`. Every deletion or rename since `activeCommit` emits an accurate tombstone regardless of whether the file originated in `F` or an earlier delta.
+- `go/internal/collector/githost/cumulative_delta.go` computes `ChangedFileTargets` and `DeletedRelativePaths` from `git diff --name-status -z --find-renames activeCommit newRef`. Every deletion or rename since `activeCommit` emits an accurate tombstone regardless of whether the file originated in `F` or an earlier delta.
 - `DeltaBaselineCommitSHA` remains `activeCommit` (#7319 Ack fence) and `DeltaUnionBaseCommitSHA` remains `fullCommit` (root full generation).
 - The delta `repository` fact payload AND `scope_generations.payload` JSONB both record `delta_incremental: true` (zero DDL; `ingestion_queries.go` copies the flag from the delta `repository` fact / generation metadata into `scope_generations.payload` so `scope_generations`-only readers never scan `fact_records`).
-- Chain depth is queried via an optional narrow interface `DeltaChainDepthResolver { DeltaChainDepth(ctx context.Context, scopeID string) (int, error) }` in `collector/repo/git`, implemented by `postgres.IngestionStore` and type-asserted from `BaselineResolver` without changing `eshu-sdk` structs.
+- Chain depth is queried via an optional narrow interface `DeltaChainDepthResolver { DeltaChainDepth(ctx context.Context, scopeID string) (int, error) }` in `go/internal/collector/githost`, implemented by `postgres.IngestionStore` and type-asserted from `BaselineResolver` without changing `eshu-sdk` structs.
 - Two bounds force a clean full snapshot to re-root the chain:
   1. **Cumulative growth valve (`delta_exceeds_base_half`):** Metadata-only `git diff --name-only fullCommit newRef` reaching `>= 0.5 * baseFiles`.
   2. **Chain depth bound (`delta_chain_depth_exceeded`):** Active chain depth `>= MaxDeltaChainDepth` (`32`).
@@ -112,12 +112,12 @@ type FileEntry struct {
 8. `backfill/argocd_scope_index_populate.go` (`BackfillArgoCDManifestScopeIndexBatchQuery` inherits monotonically across `[F, D1, ..., D(k-1)]`).
 9. `supply/chain/index/asset.go` & `supply_chain_impact_manifest_generation.go` (folds `[F, D1, ..., Dk]` via `facts.OverlayDeltaChain` for supply-chain asset manifest indexing).
 
-### 2B. Incremental pre-scan cache (`go/internal/collector/repo/git/prescancache/`)
+### 2B. Incremental pre-scan cache (`eshu-collector-git` prescancache)
 
 | Option | Summary | Verdict |
 | --- | --- | --- |
 | Persistent per-file cache of `ImportsMap` names, Go Pass 1 `PrescanFileEvidence`, and Go Pass 5 `ChainedDirectMethodCallRoots` + per-package `InterfaceReturnsDigest` | Full snapshots populate per-file entries (including derived names for `php`/`js`/`ts`/`tsx`). Delta snapshots re-scan only changed files (plus Pass 5 only for changed Go files or packages whose `InterfaceReturnsDigest` changed) and rebuild `ImportsMap` and `GoPackageSemanticRoots` in memory. | Chosen |
-| Cache Pass 1 only or skip pre-scan on deltas | Caching Pass 1 alone misses Pass 5 disk re-parses (`go_package_interface_prescan.go:219-239`); skipping pre-scan drops cross-file imports and Go roots. | Rejected |
+| Cache Pass 1 only or skip pre-scan on deltas | Caching Pass 1 alone misses Pass 5 disk re-parses (`eshu-parser` Go package interface prescan); skipping pre-scan drops cross-file imports and Go roots. | Rejected |
 
 **Contract:**
 - Stored atomically under `<ReposDir>/.eshu-prescan-cache/<repo-key>.json` keyed by schema version, parser/content version (`GenerationContentVersion()`), canonical repo root, and `go.mod` digest.

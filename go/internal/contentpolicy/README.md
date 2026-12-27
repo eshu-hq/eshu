@@ -10,15 +10,15 @@ the `eshu_dp_content_policy_raw_rows` gauge (#8833) without importing
 
 ## Ownership and Drift Contract
 
-`go/internal/parser` (and later `eshu-parser`) owns the registry definitions
-and `Registry.ContentStorePathPattern()`. `pattern_generated.go` stores the
-generated regex and its hex SHA-256 digest so pure-Go core binaries stay free
-of parser dependencies.
+`eshu-parser` owns the registry definitions and tree-sitter/CGO grammars out of tree.
+`pattern_generated.go` stores the generated regex and its hex SHA-256 digest so
+pure-Go core binaries stay free of parser dependencies.
 
-Drift between `parser.DefaultRegistry().ContentStorePathPattern()` and
-`DefaultContentStorePathPattern` is caught by
-`TestDefaultContentStorePathPatternMatchesGenerated` in
-`go/internal/parser/registry_content_store_paths_test.go`.
+Drift between the external `eshu-collector-git` satellite's
+`content_policy_digest` and `DefaultContentStorePathPatternDigest` fails closed
+during `gitsatellite.Client.VerifyReadiness` (`version --json`) and in the
+committed contract fixtures under `go/internal/content/shape/testdata/` and
+`go/internal/reducer/code/owners/testdata/`.
 
 ## Exported Surface
 
@@ -31,5 +31,5 @@ Drift between `parser.DefaultRegistry().ContentStorePathPattern()` and
 ## Verification
 
 ```bash
-cd go && go test -race -count=1 ./internal/contentpolicy ./internal/parser
+cd go && CGO_ENABLED=0 go test -race -count=1 ./internal/contentpolicy ./internal/collector/gitsatellite
 ```

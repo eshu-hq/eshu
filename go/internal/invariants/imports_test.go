@@ -26,7 +26,10 @@ const repoRoot = "../../.."
 // interproc,valueflow,shared/toml/nesting} moved to eshu-sdk/parsercontract
 // and internal/collector/repo/git/membership moved to internal/repomembership
 // (890 enforced bans remain).
-const minBans = 850
+// Lowered from 850 -> 650 in #13355 Wave 3A-2b after internal/parser,
+// internal/collector/repo, internal/collector/git, and internal/workflowimage
+// were deleted (701 enforced bans remain).
+const minBans = 650
 
 // matches reports whether the import name imported falls under pattern.
 func matches(imported, pattern string) bool {

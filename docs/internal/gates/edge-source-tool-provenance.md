@@ -309,7 +309,7 @@ no emitter for it either (#5331); it became materialized in #5347 through
 carry no `source_tool` because no materializer exists.
 
 **Parsed but never entered into the edge-type registry:** the SQL/dbt
-manifest parser (`go/internal/parser/json/dbt_manifest.go`) emits
+manifest parser (`eshu-parser:json/dbt_manifest.go`) emits
 `COMPILES_TO`, `ASSET_DERIVES_FROM`, `COLUMN_DERIVES_FROM`, and `USES_MACRO`
 relationship rows into the parser's own `data_relationships` payload bucket
 when it parses a dbt `manifest.json`. These four names are not `EdgeType`

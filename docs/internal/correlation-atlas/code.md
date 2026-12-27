@@ -12,8 +12,8 @@ The git collector (`collector/repo/git`) writes a follow-up marker record,
 `shared_followup`, for each correlation it wants run. A full snapshot writes 14
 of them, plus a separate `code_dataflow_scanned` marker when the data-flow scan
 ran. A delta writes 6. The markers are built in
-`collector/repo/git/followup_facts.go` and called from
-`collector/repo/git/fact_builder.go`.
+`eshu-collector-git` (`collector/gitsatellite/contract.go`) and called from
+`eshu-collector-git`.
 
 ```mermaid
 flowchart LR
@@ -45,7 +45,7 @@ flowchart LR
 
 Function-summary, taint, and cross-function evidence records are emitted on
 full and delta snapshots alike (`emitValueFlowFacts`, called from
-`collector/repo/git/fact_builder.go` before the delta return). Only the
+`eshu-collector-git` before the delta return). Only the
 `code_dataflow_scanned` marker is full-only. Of the three, only
 `code_function_summary` re-opens `code_value_flow_refresh`.
 
@@ -57,7 +57,7 @@ eight correlations a delta does not raise, was not determined.
 - A delta is cumulative. Changed paths are diffed from the newest activated full
   snapshot. Deleted paths are the union of that diff and a diff from the active
   commit (`cumulativeGitDelta` in
-  `collector/repo/git/selection_cumulative_delta.go`).
+  `collector/githost/cumulative_delta.go`).
 - The projector refuses a delta whose baseline commit is not the active commit
   (`DecideDeltaBaseline` in `projector/delta_baseline.go`), and one whose base
   snapshot is missing (`storage/postgres/delta_union.go`,
@@ -88,25 +88,25 @@ re-open it when they finish: `workload_materialization`,
 
 | Correlation | Starts when | Starts again when another source changes | Code |
 |---|---|---|---|
-| `code_call_materialization` | A repository snapshot's follow-up marker for this correlation | None found. Each run rewrites the queued `code_calls` rows. On a full snapshot it also rewrites `handles_route`, `runs_in`, and `invokes_cloud_action`; a delta leaves those three untouched. It is also one of the inputs the value-flow refresh waits on | `collector/repo/git/followup_facts.go`<br>`storage/postgres/value_flow_refresh_ack.go` |
+| `code_call_materialization` | A repository snapshot's follow-up marker for this correlation | None found. Each run rewrites the queued `code_calls` rows. On a full snapshot it also rewrites `handles_route`, `runs_in`, and `invokes_cloud_action`; a delta leaves those three untouched. It is also one of the inputs the value-flow refresh waits on | `eshu-collector-git` (`collector/gitsatellite/contract.go`)<br>`storage/postgres/value_flow_refresh_ack.go` |
 | `code_drifted` | A new snapshot holding content fingerprints changed | None found. (same-scope content change only) | `projector/runtime/stages.go` |
 | `code_function_summary` | A new snapshot holding code_function_summary or code_dataflow_scanned | Announces completion to its consumers for code_value_flow_refresh | `projector/code/function/summary/reducer_intent.go`<br>`storage/postgres/migrations/120_value_flow_refresh_code_function_summary_producer.sql` |
-| `code_import_repo_edge` | A repository snapshot's follow-up marker for this correlation | Separate pass with skip set | `collector/repo/git/followup_facts.go`<br>`storage/postgres/ingestion_reopen_code_import.go` |
+| `code_import_repo_edge` | A repository snapshot's follow-up marker for this correlation | Separate pass with skip set | `eshu-collector-git` (`collector/gitsatellite/contract.go`)<br>`storage/postgres/ingestion_reopen_code_import.go` |
 | `code_interproc_evidence` | A new snapshot holding code_interproc_evidence or code_dataflow_scanned | None found | `projector/code/interproc/evidence/reducer_intent.go` |
 | `code_taint_evidence` | A new snapshot holding code_taint_evidence or code_dataflow_scanned | None found | `projector/code/taint/evidence/reducer_intent.go` |
 | `code_value_flow_refresh` | One shared run, seeded by migration 115 | Re-opened when any of five producers finishes: `workload_materialization`, `workload_cloud_relationship_materialization`, `iam_can_perform_materialization`, `aws_resource_materialization`, `code_function_summary`. Each producer announces only when its affected-repository gate passes | `reducer/crossscope/dependencies.go`<br>`storage/postgres/migrations/115_value_flow_refresh_global_seed.sql`<br>`storage/postgres/value_flow_refresh_ack.go` |
-| `codeowners_ownership` | A repository snapshot's follow-up marker for this correlation | None found | `collector/repo/git/followup_facts.go` |
+| `codeowners_ownership` | A repository snapshot's follow-up marker for this correlation | None found | `eshu-collector-git` (`collector/gitsatellite/contract.go`) |
 | `data_lineage` | NONE. No producer and no handler registration found; alias only | None found | `reducer/intent.go` |
 | `documentation_materialization` | A new snapshot holding a documentation document, section, link, or entity-mention fact (#12262) | None found. The handler checks intent.Domain | `projector/documentation/materialization_intents.go`<br>`reducer/documentation_edge_materialization.go`<br>`projector/runtime/scope_generation_intents.go` |
 | `eshu_search_document` | Periodic sweep of pending scopes | Timed sweep (sweep re-enqueues pending) | `projector/eshu_search_document_sweeper.go` |
-| `inheritance_materialization` | A repository snapshot's follow-up marker for this correlation | None found. Each run rewrites `inheritance_edges` | `collector/repo/git/followup_facts.go`<br>`reducer/inheritance/materialization.go` |
-| `rationale_materialization` | A repository snapshot's follow-up marker for this correlation | None found. Each run rewrites `rationale_edges` | `collector/repo/git/followup_facts.go`<br>`reducer/rationale_edge_materialization.go` |
-| `runtime_declaration_projection` | A repository snapshot's follow-up marker for this correlation | None found | `collector/repo/git/followup_facts.go` |
+| `inheritance_materialization` | A repository snapshot's follow-up marker for this correlation | None found. Each run rewrites `inheritance_edges` | `eshu-collector-git` (`collector/gitsatellite/contract.go`)<br>`reducer/inheritance/materialization.go` |
+| `rationale_materialization` | A repository snapshot's follow-up marker for this correlation | None found. Each run rewrites `rationale_edges` | `eshu-collector-git` (`collector/gitsatellite/contract.go`)<br>`reducer/rationale_edge_materialization.go` |
+| `runtime_declaration_projection` | A repository snapshot's follow-up marker for this correlation | None found | `eshu-collector-git` (`collector/gitsatellite/contract.go`) |
 | `search_vector_build` | NOT an intent domain. Sidecar sweep | Timed sweep (sweep). No cross-scope path | `reducer/searchvector/search_vector_build_runner.go` |
 | `semantic_entity_materialization` | A `content_entity` record whose `entity_type` passes the admission rules in `BuildSemanticEntityReducerIntent` | None found | `projector/semantic/entity/intents.go` |
-| `shell_exec_materialization` | A repository snapshot's follow-up marker for this correlation | None found. Each run rewrites `shell_exec` | `collector/repo/git/followup_facts.go`<br>`reducer/code/shell/handler.go` |
-| `sql_relationship_materialization` | A repository snapshot's follow-up marker for this correlation | None found. Each run rewrites `sql_relationships` | `collector/repo/git/followup_facts.go`<br>`reducer/sqlrelationship/sql_relationship_materialization.go` |
-| `submodule_pin` | A repository snapshot's follow-up marker for this correlation | None found. Each run rewrites `submodule_pin_edges` | `collector/repo/git/followup_facts.go`<br>`reducer/submodule_pin_materialization.go` |
+| `shell_exec_materialization` | A repository snapshot's follow-up marker for this correlation | None found. Each run rewrites `shell_exec` | `eshu-collector-git` (`collector/gitsatellite/contract.go`)<br>`reducer/code/shell/handler.go` |
+| `sql_relationship_materialization` | A repository snapshot's follow-up marker for this correlation | None found. Each run rewrites `sql_relationships` | `eshu-collector-git` (`collector/gitsatellite/contract.go`)<br>`reducer/sqlrelationship/sql_relationship_materialization.go` |
+| `submodule_pin` | A repository snapshot's follow-up marker for this correlation | None found. Each run rewrites `submodule_pin_edges` | `eshu-collector-git` (`collector/gitsatellite/contract.go`)<br>`reducer/submodule_pin_materialization.go` |
 
 ## Not found
 

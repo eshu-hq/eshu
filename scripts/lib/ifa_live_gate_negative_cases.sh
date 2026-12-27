@@ -51,7 +51,7 @@
 #                                          the mirror-image reason: the
 #                                          gcpcloud cassette both gates
 #                                          generate does carry gcp_* facts.
-#   go/internal/{parser,query,telemetry,mcp}/...
+#   go/internal/{contentpolicy,apicontract,telemetry}/...
 #                                          'go/**' or 'go/internal/**'
 #   go/internal/ifa/{saturation,throughput}/...
 #                                          'go/internal/ifa/**' where the
@@ -96,7 +96,7 @@
 # false-green shape as the dark triggers this issue is about.
 ifa_live_gate_negative_seams=(
 	'docs/public/architecture.md'
-	'go/internal/parser/registry.go'
+	'go/internal/contentpolicy/pattern_generated.go'
 	'go/internal/apicontract/openapispec/spec.go'
 	'go/internal/telemetry/instruments.go'
 	'go/internal/apicontract/toolcatalog/catalog.go'

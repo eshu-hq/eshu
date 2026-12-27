@@ -462,7 +462,7 @@ The repository basename-collision diagnostic (issue #3677) lives in
 ## Related docs
 
 See `docs/public/architecture.md`, `docs/public/deployment/service-runtimes.md`,
-`docs/public/reference/local-testing.md`, `docs/public/reference/telemetry/index.md`, `go/internal/collector/discovery/README.md`, and `go/internal/parser/README.md`.
+`docs/public/reference/local-testing.md`, `docs/public/reference/telemetry/index.md`, `go/internal/collector/githost/README.md`, and `go/internal/collector/gitsatellite/README.md`.
 
 This README is the entry point only. Detailed operational, scheduling, and
 diagnostic content lives in package-local docs:

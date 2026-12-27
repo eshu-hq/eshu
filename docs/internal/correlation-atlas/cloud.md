@@ -86,7 +86,7 @@ are listed in `nonCountingReducerRetryFailureClasses`
 | `iam_escalation_materialization` | A new snapshot holding aws_iam_permission matching | None found | `projector/cloud/aws/iam/escalation/materialization_intents.go` |
 | `iam_instance_profile_role_materialization` | A new snapshot holding aws_resource matching | None found | `projector/cloud/aws/iam/instance/profile/materialization_intents.go` |
 | `multi_cloud_runtime_drift` | A new snapshot holding `gcp_cloud_resource` or `azure_cloud_resource` | None found | `projector/cloud/runtime/drift/multi/reducer_intent.go` |
-| `platform_infra_materialization` | A repository snapshot's follow-up marker for this correlation | None found | `collector/repo/git/followup_facts.go` |
+| `platform_infra_materialization` | A repository snapshot's follow-up marker for this correlation | None found | `eshu-collector-git` (`collector/gitsatellite/contract.go`) |
 | `rds_posture_materialization` | A new snapshot holding rds_instance_posture | None found | `projector/cloud/aws/rds/posture_materialization_intents.go` |
 | `s3_external_principal_grant_materialization` | A new snapshot holding s3_external_principal_grant | None found | `projector/cloud/aws/s3/external_principal_grant_materialization_intents.go` |
 | `s3_internet_exposure_materialization` | A new snapshot holding s3_bucket_posture | None found | `projector/cloud/aws/s3/internet_exposure_materialization_intents.go` |

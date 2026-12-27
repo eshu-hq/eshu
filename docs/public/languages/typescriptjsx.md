@@ -8,9 +8,9 @@ This page describes the current Go parser and query contract for TSX.
 | --- | --- |
 | Language | `typescriptjsx` |
 | Parser | `DefaultEngine (tsx)` |
-| Entrypoint | `go/internal/parser/javascript_language.go` |
-| Fixture repo | `tests/fixtures/ecosystems/tsx_comprehensive/` (loaded and exercised by `go/internal/parser/prescan_derive_test.go::TestDerivePreScanNamesMatchesLegacyPreScan`) |
-| Main parser tests | `go/internal/parser/javascript/engine_semantics_test.go`, `go/internal/parser/javascript/engine_tsx_advanced_semantics_test.go`, `go/internal/parser/javascript/engine_tsx_component_wrapper_test.go` |
+| Entrypoint | `eshu-parser:javascript_language.go` |
+| Fixture repo | `tests/fixtures/ecosystems/tsx_comprehensive/` (loaded and exercised by `eshu-parser:prescan_derive_test.go::TestDerivePreScanNamesMatchesLegacyPreScan`) |
+| Main parser tests | `eshu-parser:javascript/engine_semantics_test.go`, `eshu-parser:javascript/engine_tsx_advanced_semantics_test.go`, `eshu-parser:javascript/engine_tsx_component_wrapper_test.go` |
 | Runtime validation | Compose-backed fixture verification; see [Local Testing](../reference/local-testing.md) |
 
 ## Supported Surfaces

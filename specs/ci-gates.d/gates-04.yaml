@@ -163,7 +163,6 @@ gates:
       - "specs/ci-gates.d/**"
       - "docs/**/*.md"
       - "*.md"
-      - "go/internal/parser/**"
       - "go/internal/relationships/**"
       - "specs/language-feature-parity-ledger.v1.yaml"
       - "specs/parser-backing-ledger.v1.yaml"
@@ -194,7 +193,6 @@ gates:
     blocking: true
     triggers:
       - "go/internal/collector/**"
-      - "go/internal/parser/**"
       - "go/internal/relationships/**"
       - "testdata/golden/**"
       - "scripts/verify_accuracy_golden_gate.sh"
@@ -246,7 +244,6 @@ gates:
     blocking: true
     triggers:
       - "go/internal/collector/**"
-      - "go/internal/parser/**"
       - "specs/scale-lab-corpus.v1.yaml"
       - "scripts/test-verify-scale-corpus-suite.sh"
       - "scripts/verify-scale-corpus-suite.sh"

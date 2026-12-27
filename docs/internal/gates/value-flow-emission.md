@@ -149,8 +149,8 @@ parse; setting it on one does not enable it for another.
 
 ### What the gate costs
 
-Measured by `BenchmarkDataflowGateEmissionCost`
-(`go/internal/parser/dataflow_gate_bench_test.go`), parsing the corpus fixture
+Measured by the `eshu-parser` dataflow emission-cost benchmark
+(`eshu-parser:dataflow_gate_bench_test.go`), parsing the corpus fixture
 files for every language the gate activates, with the gate off and on, through
 the same parser options the real ingest path uses (`snapshotParserOptions`).
 Median of 3 runs at `-benchtime=10x`, Apple silicon, `-12` procs:

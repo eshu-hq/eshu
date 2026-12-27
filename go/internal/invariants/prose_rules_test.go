@@ -30,8 +30,6 @@ var pipelineSleepBannedDirs = []string{
 // files under go/ (golang-engineering/SKILL.md). Adding a new compat_*.go fails
 // the test; deleting a listed file fails until its entry is removed here.
 var allowedCompatFiles = map[string]bool{
-	"go/internal/parser/golang/compat_prescan.go":                    true,
-	"go/internal/parser/javascript/compat_test.go":                   true,
 	"go/internal/reducer/compat_alias_retirement_bucket3_test.go":    true,
 	"go/internal/reducer/compat_alias_retirement_bucket4_test.go":    true,
 	"go/internal/reducer/compat_alias_retirement_bucket5_test.go":    true,
@@ -73,9 +71,6 @@ var stdlibShadowBannedNames = map[string]bool{
 // package directories whose package name shadows a Go stdlib package.
 var allowedStdlibShadowPackages = map[string]bool{
 	"go/internal/collector/preflight/archive":         true,
-	"go/internal/collector/repo/git/workflow/image":   true,
-	"go/internal/parser/json":                         true,
-	"go/internal/parser/sql":                          true,
 	"go/internal/projector/cloud/aws/image":           true,
 	"go/internal/projector/cloud/aws/runtime":         true,
 	"go/internal/projector/cloud/runtime":             true,

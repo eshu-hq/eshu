@@ -189,6 +189,18 @@ func validateParserBackingLedger(repoRoot string, stderr io.Writer) bool {
 	return ok
 }
 
+func validateLedgerPath(repoRoot, p string) error {
+	if rel, isExternal := strings.CutPrefix(p, "eshu-parser:"); isExternal {
+		rel = strings.TrimSpace(rel)
+		if rel == "" || strings.HasPrefix(rel, "go/internal/parser") || strings.HasPrefix(rel, "internal/parser") {
+			return fmt.Errorf("invalid external eshu-parser path %q", p)
+		}
+		return nil
+	}
+	_, err := os.Stat(filepath.Join(repoRoot, p))
+	return err
+}
+
 func validateBackingPathList(repoRoot, parserName, key string, paths []string, stderr io.Writer) bool {
 	found := false
 	ok := true
@@ -198,7 +210,7 @@ func validateBackingPathList(repoRoot, parserName, key string, paths []string, s
 			continue
 		}
 		found = true
-		if _, err := os.Stat(filepath.Join(repoRoot, p)); err != nil {
+		if err := validateLedgerPath(repoRoot, p); err != nil {
 			_, _ = fmt.Fprintf(stderr, "verify-parser-relationship-kit: %s %s path does not exist: %s\n", parserName, key, p)
 			ok = false
 		}
@@ -307,7 +319,7 @@ func validateLanguageFeaturePaths(repoRoot, label, key string, paths []string, s
 			continue
 		}
 		found = true
-		if _, err := os.Stat(filepath.Join(repoRoot, p)); err != nil {
+		if err := validateLedgerPath(repoRoot, p); err != nil {
 			_, _ = fmt.Fprintf(stderr, "verify-parser-relationship-kit: language feature %s %s path does not exist: %s\n", label, key, p)
 			ok = false
 		}

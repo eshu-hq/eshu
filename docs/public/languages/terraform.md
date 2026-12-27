@@ -1,41 +1,41 @@
 # Terraform Parser
 
 This page tracks the checked-in Go parser contract in the current repository state.
-Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint and tests listed below.
+Canonical implementation: `eshu-parser:registry.go` plus the entrypoint and tests listed below.
 
 ## Parser Contract
 - Language: `terraform`
 - Family: `iac`
 - Parser: `DefaultEngine (hcl)`
-- Entrypoint: `go/internal/parser/hcl_language.go`
+- Entrypoint: `eshu-parser:hcl_language.go`
 - Fixture repo: `tests/fixtures/ecosystems/terraform_comprehensive/`
-- Unit test suite: `go/internal/parser/engine_infra_test.go`
+- Unit test suite: `eshu-parser:engine_infra_test.go`
 - Integration validation: compose-backed fixture verification (see [Local Testing Runbook](../reference/local-testing.md))
 
 ## Capability Checklist
 | Capability | ID | Status | Extracted Bucket/Key | Required Fields | Graph Surface | Unit Coverage | Integration Coverage | Rationale |
 |-----------|----|--------|------------------------|-----------------|---------------|---------------|----------------------|-----------|
-| Resource blocks | `resource-blocks` | supported | `terraform_resources` | `name, line_number, resource_type, resource_name` | `node:TerraformResource` | `go/internal/parser/hcl/hcl_terraform_test.go::TestDefaultEngineParsePathHCLTerraformResourceMultiplicityMetadata` | Compose-backed fixture verification | Resource rows now preserve raw `count` and `for_each` expressions when present, alongside the block identity fields. |
-| Variable blocks | `variable-blocks` | supported | `terraform_variables` | `name, line_number` | `node:TerraformVariable` | `go/internal/parser/engine_infra_test.go::TestDefaultEngineParsePathHCLTerraform` | Compose-backed fixture verification | - |
-| Output blocks | `output-blocks` | supported | `terraform_outputs` | `name, line_number` | `node:TerraformOutput` | `go/internal/parser/engine_infra_test.go::TestDefaultEngineParsePathHCLTerraform` | Compose-backed fixture verification | - |
-| Module blocks | `module-blocks` | supported | `terraform_modules` | `name, line_number` | `node:TerraformModule` | `go/internal/parser/engine_infra_test.go::TestDefaultEngineParsePathHCLTerraform` | Compose-backed fixture verification | - |
-| Data source blocks | `data-source-blocks` | supported | `terraform_data_sources` | `name, line_number` | `node:TerraformDataSource` | `go/internal/parser/engine_infra_test.go::TestDefaultEngineParsePathHCLTerraform` | Compose-backed fixture verification | - |
-| `terraform {}` block metadata | `terraform-block-metadata` | supported | `terraform_blocks` | `name, line_number, required_providers` | `node:TerraformBlock` | `go/internal/parser/hcl/hcl_terraform_test.go::TestDefaultEngineParsePathHCLTerraformBlockMetadata` | Compose-backed fixture verification | The native HCL parser materializes a standalone `terraform {}` block row per block (`parseTerraformBlockRow`) carrying `required_providers`, `required_provider_sources`, `required_provider_count`, and per-block `required_provider_versions` (`map[string]string`) when version constraints are declared. |
-| Provider blocks | `provider-blocks` | supported | `terraform_providers` | `name, line_number` | `node:TerraformProvider` | `go/internal/parser/engine_infra_test.go::TestDefaultEngineParsePathHCLTerraform` | Compose-backed fixture verification | - |
-| Locals blocks | `locals-blocks` | supported | `terraform_locals` | `name, line_number, value` | `node:TerraformLocal` | `go/internal/parser/engine_infra_test.go::TestDefaultEngineParsePathHCLTerraform` | Compose-backed fixture verification | - |
-| Cognito `lambda_config` references | `cognito-lambda-config-references` | supported | `terraform_resources` (`attribute_references`) | `name, line_number, resource_type, attribute_references` | parse evidence on `node:TerraformResource` rows | `go/internal/parser/hcl/terraform_resource_references_test.go` | Compose-backed fixture verification | Parse and evidence scope only: static traversals inside the first `lambda_config` block of an `aws_cognito_user_pool` resource are captured as dot-path keys (for example `lambda_config.user_migration`). No reference resolution or graph edge is claimed at parse time. |
+| Resource blocks | `resource-blocks` | supported | `terraform_resources` | `name, line_number, resource_type, resource_name` | `node:TerraformResource` | `eshu-parser:hcl/hcl_terraform_test.go::TestDefaultEngineParsePathHCLTerraformResourceMultiplicityMetadata` | Compose-backed fixture verification | Resource rows now preserve raw `count` and `for_each` expressions when present, alongside the block identity fields. |
+| Variable blocks | `variable-blocks` | supported | `terraform_variables` | `name, line_number` | `node:TerraformVariable` | `eshu-parser:engine_infra_test.go::TestDefaultEngineParsePathHCLTerraform` | Compose-backed fixture verification | - |
+| Output blocks | `output-blocks` | supported | `terraform_outputs` | `name, line_number` | `node:TerraformOutput` | `eshu-parser:engine_infra_test.go::TestDefaultEngineParsePathHCLTerraform` | Compose-backed fixture verification | - |
+| Module blocks | `module-blocks` | supported | `terraform_modules` | `name, line_number` | `node:TerraformModule` | `eshu-parser:engine_infra_test.go::TestDefaultEngineParsePathHCLTerraform` | Compose-backed fixture verification | - |
+| Data source blocks | `data-source-blocks` | supported | `terraform_data_sources` | `name, line_number` | `node:TerraformDataSource` | `eshu-parser:engine_infra_test.go::TestDefaultEngineParsePathHCLTerraform` | Compose-backed fixture verification | - |
+| `terraform {}` block metadata | `terraform-block-metadata` | supported | `terraform_blocks` | `name, line_number, required_providers` | `node:TerraformBlock` | `eshu-parser:hcl/hcl_terraform_test.go::TestDefaultEngineParsePathHCLTerraformBlockMetadata` | Compose-backed fixture verification | The native HCL parser materializes a standalone `terraform {}` block row per block (`parseTerraformBlockRow`) carrying `required_providers`, `required_provider_sources`, `required_provider_count`, and per-block `required_provider_versions` (`map[string]string`) when version constraints are declared. |
+| Provider blocks | `provider-blocks` | supported | `terraform_providers` | `name, line_number` | `node:TerraformProvider` | `eshu-parser:engine_infra_test.go::TestDefaultEngineParsePathHCLTerraform` | Compose-backed fixture verification | - |
+| Locals blocks | `locals-blocks` | supported | `terraform_locals` | `name, line_number, value` | `node:TerraformLocal` | `eshu-parser:engine_infra_test.go::TestDefaultEngineParsePathHCLTerraform` | Compose-backed fixture verification | - |
+| Cognito `lambda_config` references | `cognito-lambda-config-references` | supported | `terraform_resources` (`attribute_references`) | `name, line_number, resource_type, attribute_references` | parse evidence on `node:TerraformResource` rows | `eshu-parser:hcl/terraform_resource_references_test.go` | Compose-backed fixture verification | Parse and evidence scope only: static traversals inside the first `lambda_config` block of an `aws_cognito_user_pool` resource are captured as dot-path keys (for example `lambda_config.user_migration`). No reference resolution or graph edge is claimed at parse time. |
 
 ## Current Truth
 - The current Go runtime ships the documented Terraform parser surface, including first-class `terraform {}` block entities and provider-schema-backed relationship extraction.
-- The first-class `terraform_blocks` surface (`parseTerraformBlockRow` in `go/internal/parser/hcl/parser.go`) persists a standalone `terraform {}` entity per block and captures per-block `required_provider_versions` (`map[string]string`, omitted when no provider in that block declares a `version`) alongside `required_providers`, `required_provider_sources`, and `required_provider_count`. Multiple `terraform {}` blocks in one file keep their own `required_providers` metadata instead of duplicating across blocks.
-- Packer HCL2 files (`*.pkr.hcl` and `*.pkrvars.hcl`) dispatch to `go/internal/parser/packer` before Terraform block extraction runs, so Packer variables and locals never fall through into `terraform_variables` or `terraform_locals`. Packer extracts base AMI metadata, Ansible and shell provisioners, baked runtime declarations (`iac_runtime_evidence`), package dependencies, and metadata-only Vault/SSM/SecretsManager/env `secret_reference` rows with `source_cache_withheld: true`.
+- The first-class `terraform_blocks` surface (`parseTerraformBlockRow` in `eshu-parser:hcl/parser.go`) persists a standalone `terraform {}` entity per block and captures per-block `required_provider_versions` (`map[string]string`, omitted when no provider in that block declares a `version`) alongside `required_providers`, `required_provider_sources`, and `required_provider_count`. Multiple `terraform {}` blocks in one file keep their own `required_providers` metadata instead of duplicating across blocks.
+- Packer HCL2 files (`*.pkr.hcl` and `*.pkrvars.hcl`) dispatch to `eshu-parser:packer` before Terraform block extraction runs, so Packer variables and locals never fall through into `terraform_variables` or `terraform_locals`. Packer extracts base AMI metadata, Ansible and shell provisioners, baked runtime declarations (`iac_runtime_evidence`), package dependencies, and metadata-only Vault/SSM/SecretsManager/env `secret_reference` rows with `source_cache_withheld: true`.
 - The packaged Terraform provider schemas remain in core (`go/internal/terraformschema`)
   because the Go runtime uses them for schema-driven relationship extraction, while
   static resource category and service classification resolves via the shared pure-Go
   `github.com/eshu-hq/eshu-sdk/parsercontract/terraform/resource` package.
 - An `aws_cognito_user_pool` resource's `lambda_config` block contributes an
   `attribute_references` map on its `terraform_resources` row
-  (`go/internal/parser/hcl/terraform_resource_references.go`). Each key is a
+  (`eshu-parser:hcl/terraform_resource_references.go`). Each key is a
   dot path such as `lambda_config.user_migration`, and each value is the
   static reference text (for example `module.user_migration_lambda.arn` or
   `aws_lambda_function.fn.arn`, with literal index keys allowed). Only pure
@@ -50,7 +50,7 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
   liveness belongs to infrastructure evidence, relationship evidence, state or
   plan comparison, and repository-context surfaces.
 - A `backend` block's `path` attribute is captured under `row["state_path"]`
-  (`go/internal/parser/hcl/terraform_backend.go`) — a dedicated key, separate
+  (`eshu-parser:hcl/terraform_backend.go`) — a dedicated key, separate
   from `row["path"]`, which already carries the source `.tf` file's own path
   for every backend row. A bare `backend "local" {}` block with no `path`
   attribute at all is parsed the same way as one with an explicit `path`;
@@ -62,7 +62,7 @@ Canonical implementation: `go/internal/parser/registry.go` plus the entrypoint a
   `var.*`/`local.*` reference, interpolation, or function call) that does not
   resolve to an exact literal is reported as a warning rather than defaulted
   or guessed.
-- A `data "terraform_remote_state"` block (`go/internal/parser/hcl/terraform_backend.go`)
+- A `data "terraform_remote_state"` block (`eshu-parser:hcl/terraform_backend.go`)
   captures literal-only `backend` and a curated non-secret `remote_state_config`
   locator subset (`bucket`, `container_name`, `dynamodb_table`, `key`, `path`,
   `prefix`, `region`, `storage_account_name`, `workspace_key_prefix`) on its
