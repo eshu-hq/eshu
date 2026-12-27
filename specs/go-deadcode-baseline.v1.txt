@@ -7483,9 +7483,9 @@ internal/storage/localgraph/queries_traversal.go:24:17: unreachable func: Store.
 internal/storage/localgraph/queries_traversal.go:267:17: unreachable func: Store.loadSymbolsByUIDs
 internal/storage/localgraph/queries_traversal.go:30:17: unreachable func: Store.GetCallees
 internal/storage/localgraph/queries_traversal.go:34:17: unreachable func: Store.walkCallsCTE
-internal/storage/localgraph/store.go:308:17: unreachable func: Store.WorktreeID
-internal/storage/localgraph/store.go:315:17: unreachable func: Store.DBPath
-internal/storage/localgraph/store.go:320:17: unreachable func: Store.Metrics
+internal/storage/localgraph/store.go:309:17: unreachable func: Store.WorktreeID
+internal/storage/localgraph/store.go:316:17: unreachable func: Store.DBPath
+internal/storage/localgraph/store.go:321:17: unreachable func: Store.Metrics
 internal/storage/postgres/adapters.go:382:6: unreachable func: NewSQLReadStore
 internal/storage/postgres/adapters.go:389:27: unreachable func: sqlReadStore.QueryContext
 internal/storage/postgres/adapters.go:393:27: unreachable func: sqlReadStore.QueryRowContext
