@@ -5,7 +5,6 @@ package accuracygate_test
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -13,9 +12,9 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/accuracygate"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
-	"github.com/eshu-hq/eshu/go/internal/parser/goldenaudit"
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
+	"github.com/eshu-hq/eshu/go/internal/testutil/audit"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
 // resolverCoveredLanguages is the published cross-repo call-resolver coverage
@@ -75,7 +74,7 @@ func resolverCallFixtures() []resolverCallFixture {
 
 // measureResolvers measures cross-repo call-resolver accuracy on two axes:
 //   - precision/recall of observed CALLS edges against the golden caller->callee
-//     edge, scored with the real reducer extraction and goldenaudit.ScoreAccuracy
+//     edge, scored with the real reducer extraction and audit.ScoreAccuracy
 //     (the same scorer resolutionparity's harness uses), and
 //   - resolver language coverage MEASURED per language: each documented resolver
 //     language is exercised with a fixture that drives its resolver, and a
@@ -85,23 +84,23 @@ func resolverCallFixtures() []resolverCallFixture {
 // CoveredItems carries the measured covered-language count, not a documented
 // constant, so removing any one resolver drops the count below the floor and
 // fails the gate even when the sampled precision/recall edges still resolve.
-func measureResolvers(t *testing.T, engine *parser.Engine) accuracygate.Metric {
+func measureResolvers(t *testing.T) accuracygate.Metric {
 	t.Helper()
 
-	var expectedEdges, observedEdges []goldenaudit.Edge
+	var expectedEdges, observedEdges []audit.Edge
 	labels := make(map[string]string)
 	for _, fixture := range resolverCallFixtures() {
-		expected := goldenaudit.Edge{SourceID: fixture.callerEntity, TargetID: fixture.calleeEntity, Type: "CALLS"}
+		expected := audit.Edge{SourceID: fixture.callerEntity, TargetID: fixture.calleeEntity, Type: "CALLS"}
 		expectedEdges = append(expectedEdges, expected)
 
-		observed := observeResolverEdges(t, engine, fixture)
+		observed := observeResolverEdges(t, fixture)
 		observedEdges = append(observedEdges, observed...)
 		labels[fixture.language] = resolverEdgeStatus(expected, observed)
 	}
 
-	result := goldenaudit.ScoreAccuracy(
-		goldenaudit.Graph{Edges: expectedEdges},
-		goldenaudit.Graph{Edges: observedEdges},
+	result := audit.ScoreAccuracy(
+		audit.Graph{Edges: expectedEdges},
+		audit.Graph{Edges: observedEdges},
 	)
 
 	covered := measureResolverCoverage(t)
@@ -242,43 +241,44 @@ func resolverFixtureEdgeObserved(rows []map[string]any, fixture resolverCoverage
 	return false
 }
 
-// observeResolverEdges parses one fixture, assigns stable UIDs to the caller and
-// callee functions, runs the real reducer call-row extraction, and returns the
-// observed CALLS edges.
-func observeResolverEdges(t *testing.T, engine *parser.Engine, fixture resolverCallFixture) []goldenaudit.Edge {
+// observeResolverEdges loads one satellite-recorded fixture, assigns stable
+// UIDs to the caller and callee functions, runs the real reducer call-row
+// extraction, and returns the observed CALLS edges.
+func observeResolverEdges(t *testing.T, fixture resolverCallFixture) []audit.Edge {
 	t.Helper()
 
-	repoRoot := t.TempDir()
-	filePath := filepath.Join(repoRoot, fixture.fileName)
-	writeFixtureFile(t, filePath, fixture.source)
-
 	repoID := "accuracygate-resolver-" + fixture.language
-	paths := []string{filePath}
-	importsMap, err := engine.PreScanRepositoryPaths(repoRoot, paths)
-	if err != nil {
-		t.Fatalf("PreScanRepositoryPaths() error = %v", err)
-	}
+	fixturePath := filepath.Join("testdata", "recorded", "resolver_"+fixture.language+".tree.fixture.json")
+	tree := recorded.LoadTree(
+		t,
+		fixturePath,
+		map[string]string{fixture.fileName: strings.TrimLeft(fixture.source, "\n")},
+		"/repo",
+	)
 	envelopes := []facts.Envelope{{
 		FactKind: "repository",
-		Payload:  map[string]any{"repo_id": repoID, "imports_map": importsMap},
+		Payload:  map[string]any{"repo_id": repoID, "imports_map": tree.ImportsMap},
 	}}
 
-	parsed, err := engine.ParsePath(repoRoot, filePath, false, parser.Options{})
-	if err != nil {
-		t.Fatalf("ParsePath() error = %v", err)
+	for _, fact := range tree.Scope.Facts {
+		if fact.FactKind != "file" {
+			continue
+		}
+		parsed, _ := recorded.NormalizeGoTypes(fact.Payload["parsed_file_data"]).(map[string]any)
+		assignResolverUIDs(parsed, map[string]string{
+			fixture.caller: fixture.callerEntity,
+			fixture.callee: fixture.calleeEntity,
+		})
+		rel, _ := fact.Payload["relative_path"].(string)
+		envelopes = append(envelopes, facts.Envelope{
+			FactKind: "file",
+			Payload: map[string]any{
+				"repo_id":          repoID,
+				"relative_path":    rel,
+				"parsed_file_data": parsed,
+			},
+		})
 	}
-	assignResolverUIDs(parsed, map[string]string{
-		fixture.caller: fixture.callerEntity,
-		fixture.callee: fixture.calleeEntity,
-	})
-	envelopes = append(envelopes, facts.Envelope{
-		FactKind: "file",
-		Payload: map[string]any{
-			"repo_id":          repoID,
-			"relative_path":    fixture.fileName,
-			"parsed_file_data": parsed,
-		},
-	})
 
 	_, rows := codecall.ExtractRows(envelopes)
 	return edgesFromRows(rows)
@@ -301,8 +301,8 @@ func assignResolverUIDs(parsed map[string]any, uidByName map[string]string) {
 
 // edgesFromRows converts reducer call rows into golden-audit CALLS edges,
 // dropping rows that did not resolve to both a caller and callee entity.
-func edgesFromRows(rows []map[string]any) []goldenaudit.Edge {
-	edges := make([]goldenaudit.Edge, 0, len(rows))
+func edgesFromRows(rows []map[string]any) []audit.Edge {
+	edges := make([]audit.Edge, 0, len(rows))
 	for _, row := range rows {
 		source, _ := row["caller_entity_id"].(string)
 		target, _ := row["callee_entity_id"].(string)
@@ -314,7 +314,7 @@ func edgesFromRows(rows []map[string]any) []goldenaudit.Edge {
 		if source == "" || target == "" {
 			continue
 		}
-		edges = append(edges, goldenaudit.Edge{SourceID: source, TargetID: target, Type: relType})
+		edges = append(edges, audit.Edge{SourceID: source, TargetID: target, Type: relType})
 	}
 	sort.Slice(edges, func(i, j int) bool { return edges[i].Key() < edges[j].Key() })
 	return edges
@@ -322,21 +322,11 @@ func edgesFromRows(rows []map[string]any) []goldenaudit.Edge {
 
 // resolverEdgeStatus renders a short per-language detail for the published
 // report: whether the golden edge was observed.
-func resolverEdgeStatus(expected goldenaudit.Edge, observed []goldenaudit.Edge) string {
+func resolverEdgeStatus(expected audit.Edge, observed []audit.Edge) string {
 	for _, edge := range observed {
 		if edge.Key() == expected.Key() {
 			return "resolved:" + expected.Key()
 		}
 	}
 	return "unresolved:" + expected.Key()
-}
-
-func writeFixtureFile(t *testing.T, path string, body string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatalf("mkdir error = %v", err)
-	}
-	if err := os.WriteFile(path, []byte(strings.TrimLeft(body, "\n")), 0o644); err != nil {
-		t.Fatalf("write fixture %q error = %v", path, err)
-	}
 }

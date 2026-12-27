@@ -1,0 +1,149 @@
+{
+  "schema_version": "1",
+  "language": "git",
+  "source_sha256": "0e685f00232adba22e6f42b8e5438372c5aca20c05d32f5458a3d0ff14700a24",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "1d96e2de37e2b4873f424327413fa8b30bc9f4ca91259ce610302cbad860ae76",
+  "imports_map": {
+    "caller": [
+      "{{REPO_ROOT}}/main.ts"
+    ],
+    "helper": [
+      "{{REPO_ROOT}}/lib.ts"
+    ]
+  },
+  "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
+    "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:lib.ts",
+        "source_uri": "{{REPO_ROOT}}/lib.ts",
+        "payload": {
+          "graph_id": "repository:r_fixture00:lib.ts",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "typescript",
+          "parsed_file_data": {
+            "classes": [],
+            "components": [],
+            "embedded_shell_commands": [],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [],
+            "functions": [
+              {
+                "decorators": [],
+                "end_line": 3,
+                "lang": "typescript",
+                "line_number": 1,
+                "name": "helper",
+                "parameter_count": 0,
+                "type_parameters": []
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "interfaces": [],
+            "is_dependency": false,
+            "js_parse_bounded": [],
+            "lang": "typescript",
+            "modules": null,
+            "path": "{{REPO_ROOT}}/lib.ts",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_aliases": [],
+            "variables": []
+          },
+          "relative_path": "lib.ts",
+          "repo_id": "repository:r_fixture00"
+        }
+      },
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:main.ts",
+        "source_uri": "{{REPO_ROOT}}/main.ts",
+        "payload": {
+          "graph_id": "repository:r_fixture00:main.ts",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "typescript",
+          "parsed_file_data": {
+            "classes": [],
+            "components": [],
+            "embedded_shell_commands": [],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 1,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "call_kind": "function_call",
+                "full_name": "helper",
+                "lang": "typescript",
+                "line_number": 4,
+                "name": "helper"
+              }
+            ],
+            "functions": [
+              {
+                "decorators": [],
+                "end_line": 5,
+                "lang": "typescript",
+                "line_number": 3,
+                "name": "caller",
+                "parameter_count": 0,
+                "type_parameters": []
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [
+              {
+                "alias": "",
+                "lang": "typescript",
+                "line_number": 1,
+                "name": "helper",
+                "source": "./lib"
+              }
+            ],
+            "interfaces": [],
+            "is_dependency": false,
+            "js_parse_bounded": [],
+            "lang": "typescript",
+            "modules": null,
+            "path": "{{REPO_ROOT}}/main.ts",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_aliases": [],
+            "variables": []
+          },
+          "relative_path": "main.ts",
+          "repo_id": "repository:r_fixture00"
+        }
+      }
+    ]
+  }
+}

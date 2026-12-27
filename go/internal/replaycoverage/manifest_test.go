@@ -30,7 +30,7 @@ coverage:
   - surface: parser:hcl
     scenario: parser_fixture
     scenario_type: baseline
-    ref: go/internal/parser/hcl/testdata/fixture.json
+    ref: go/internal/replay/parserfixture/testdata/fixtures/hcl.fixture.json
     proof_gate: parser-fixture-tests
   - surface: capability:cap.profiled
     scenario: capability_claim

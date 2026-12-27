@@ -1,0 +1,95 @@
+{
+  "schema_version": "1",
+  "language": "git",
+  "source_sha256": "ed0a15a5d7951f9d36ee0462b12d7e79d47ff78e1315a36d0c01e7c5682413a5",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "22d45ef6f2d02723103a9845cf99a55aa3f2fbdfd50500aea22a6c0578df4ec9",
+  "imports_map": {
+    "callee": [
+      "{{REPO_ROOT}}/calls.py"
+    ],
+    "caller": [
+      "{{REPO_ROOT}}/calls.py"
+    ]
+  },
+  "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
+    "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:calls.py",
+        "source_uri": "{{REPO_ROOT}}/calls.py",
+        "payload": {
+          "graph_id": "repository:r_fixture00:calls.py",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "python",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "full_name": "callee",
+                "lang": "python",
+                "line_number": 5,
+                "name": "callee"
+              }
+            ],
+            "functions": [
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 2,
+                "lang": "python",
+                "line_number": 1,
+                "name": "callee"
+              },
+              {
+                "args": [],
+                "async": false,
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 5,
+                "lang": "python",
+                "line_number": 4,
+                "name": "caller"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "python",
+            "modules": [],
+            "orm_table_mappings": [],
+            "path": "{{REPO_ROOT}}/calls.py",
+            "repo_path": "{{REPO_ROOT}}",
+            "type_annotations": [],
+            "variables": []
+          },
+          "relative_path": "calls.py",
+          "repo_id": "repository:r_fixture00"
+        }
+      }
+    ]
+  }
+}

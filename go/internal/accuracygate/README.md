@@ -12,8 +12,9 @@ per-language / per-evidence-kind metrics that are tracked over time in git:
    functions score the hand-counted McCabe value, for every language that ships
    real complexity. A scored language regressing to a constant fails the gate.
 2. **Resolvers** — cross-repo call-edge precision/recall plus resolver language
-   coverage (issue #3487). Measured: the `resolutionparity` source-derived
-   call-graph observation path scored with `parser/goldenaudit.ScoreAccuracy`,
+   coverage (issue #3487). Measured: satellite-recorded fixtures loaded via
+   `internal/testutil/recorded` driven through `codecall.ExtractRows` and
+   scored with `internal/testutil/audit.ScoreAccuracy`,
    and a MEASURED covered-language count — each documented resolver language is
    exercised with a per-language fixture and counted only when its resolver
    actually produces the expected CALLS edge, so removing a resolver drops the
@@ -31,13 +32,14 @@ per-language / per-evidence-kind metrics that are tracked over time in git:
 
 This package owns only aggregation, scoring rollup, the baseline contract, the
 threshold gate, and the published metrics snapshot. It does not parse source,
-resolve calls, run the reducer, or query storage. The gate's test imports the
-parser, the reducer call-row extraction, `resolutionparity`, the
-`correlation/admission` classifier, and `admissionaudit`, drives real production
-logic over golden inputs, and feeds the observed results in — so the gate
-measures shipped behavior rather than re-asserting hand-written numbers (no
-tautology). The correlation and resolver-coverage measurements specifically
-observe production output, not the golden expectation, and each has a regression
+resolve calls, run the reducer, or query storage. `golden_gate_test.go` imports
+only `accuracygate` and `admissionaudit`, while `measure_complexity_test.go`,
+`measure_resolvers_test.go`, and `measure_correlation_test.go` load
+satellite-recorded fixtures via `internal/testutil/recorded`, drive the reducer
+call-row extractor (`codecall.ExtractRows`) and `correlation/admission`
+classifier, and score edges via `internal/testutil/audit` — so the gate measures
+shipped behavior rather than re-asserting hand-written numbers (no tautology).
+The correlation and resolver-coverage measurements specifically observe production output, not the golden expectation, and each has a regression
 proof (`TestAccuracyGoldenGateDetectsCorrelationRegression`,
 `TestAccuracyGoldenGateDetectsResolverCoverageRegression`).
 
@@ -92,7 +94,7 @@ respective packages.
 
 ## Related docs
 
-- `go/internal/parser/goldenaudit/README.md` — edge precision/recall scorer
+- `go/internal/testutil/audit/README.md` — pure-Go edge precision/recall scorer
 - `go/internal/admissionaudit/README.md` — correlation admission audit
 - `go/internal/resolutionparity/` — source-derived call-graph observation
 - `docs/public/reference/local-testing.md` — verification gates

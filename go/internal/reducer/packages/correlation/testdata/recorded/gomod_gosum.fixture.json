@@ -1,0 +1,63 @@
+{
+  "schema_version": "1",
+  "language": "gomod",
+  "source_file": "go.sum",
+  "source_sha256": "377f77fa18109ea5510a99d269683ac2d3f8dfda23ad7194191683fec0f38a6a",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "ad4a4224e873d9533401a57fb0f49b188edeb38cdf1338670ca2e472900335e0",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "gomod_state": {
+      "ambiguous_entry": "go.sum records every version any tool has verified, not the currently selected version",
+      "checksum_count": 2,
+      "state": "parsed"
+    },
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "gomod",
+    "module_inclusions": [],
+    "modules": [],
+    "path": "{{REPO_ROOT}}/go.sum",
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "ambiguous": true,
+        "checksum": "h1:olpwvP2KacW1ZWvsR7uQhoyTYvKAupfQrRGBFM352Gk=",
+        "checksum_kind": "module",
+        "config_kind": "dependency_checksum",
+        "dependency_depth": 1,
+        "dependency_path": [
+          "golang.org/x/text"
+        ],
+        "lang": "gomod",
+        "line_number": 1,
+        "lockfile": true,
+        "name": "golang.org/x/text",
+        "package_manager": "go",
+        "section": "go-sum",
+        "value": "v0.3.7"
+      },
+      {
+        "ambiguous": true,
+        "checksum": "h1:5Zf9MlPGSHRzGAY0xqgNYbsmkNibR7P++ZRPSqVbA0Q=",
+        "checksum_kind": "gomod",
+        "config_kind": "dependency_checksum",
+        "dependency_depth": 1,
+        "dependency_path": [
+          "golang.org/x/text"
+        ],
+        "lang": "gomod",
+        "line_number": 2,
+        "lockfile": true,
+        "name": "golang.org/x/text",
+        "package_manager": "go",
+        "section": "go-sum",
+        "value": "v0.3.7"
+      }
+    ]
+  }
+}

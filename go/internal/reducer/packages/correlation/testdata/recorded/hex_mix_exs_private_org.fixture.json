@@ -1,0 +1,92 @@
+{
+  "schema_version": "1",
+  "language": "elixir",
+  "source_file": "mix.exs",
+  "source_sha256": "a320802167da3e486035726f37c6141e333e7e8157f8a16ec5825cfcf139214d",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "d4a76d6977344c2428b21e2bbf1738b729a054680fd3ec3a54a75dce7a25036a",
+  "payload": {
+    "classes": [],
+    "elixir_runtime_evidence": {
+      "ByteSize": 138,
+      "Digest": "a320802167da3e486035726f37c6141e333e7e8157f8a16ec5825cfcf139214d",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 21,
+      "no_body": 0
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "args": [],
+        "class_context": "Demo.MixProject",
+        "context": [
+          "Demo.MixProject",
+          "module",
+          1
+        ],
+        "context_type": "module",
+        "cyclomatic_complexity": 1,
+        "decorators": [],
+        "end_line": 8,
+        "is_dependency": false,
+        "lang": "elixir",
+        "line_number": 4,
+        "name": "deps",
+        "semantic_kind": "function",
+        "type": "defp",
+        "visibility": "private"
+      }
+    ],
+    "iac_relevant": false,
+    "imports": [
+      {
+        "alias": null,
+        "full_import_name": "use Mix.Project",
+        "import_type": "use",
+        "is_dependency": false,
+        "lang": "elixir",
+        "line_number": 2,
+        "name": "Mix.Project"
+      }
+    ],
+    "is_dependency": false,
+    "lang": "elixir",
+    "modules": [
+      {
+        "end_line": 9,
+        "is_dependency": false,
+        "lang": "elixir",
+        "line_number": 1,
+        "module_kind": "module",
+        "name": "Demo.MixProject",
+        "type": "defmodule"
+      }
+    ],
+    "path": "{{REPO_ROOT}}/mix.exs",
+    "protocols": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "runtime",
+        "direct_dependency": true,
+        "lang": "elixir",
+        "line_number": 6,
+        "name": "private_pkg",
+        "namespace": "acme",
+        "package_manager": "hex",
+        "section": "deps",
+        "value": "~\u003e 0.1"
+      }
+    ]
+  }
+}

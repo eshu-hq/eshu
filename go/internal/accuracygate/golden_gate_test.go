@@ -12,7 +12,6 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/accuracygate"
 	"github.com/eshu-hq/eshu/go/internal/admissionaudit"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 )
 
 // baselineFixturePath is the checked-in published accuracy baseline the gate
@@ -29,19 +28,14 @@ func baselineFixturePath() string {
 func TestAccuracyGoldenGate(t *testing.T) {
 	t.Parallel()
 
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("parser.DefaultEngine() error = %v", err)
-	}
-
 	baseline, err := accuracygate.LoadBaseline(baselineFixturePath())
 	if err != nil {
 		t.Fatalf("LoadBaseline() error = %v", err)
 	}
 
 	measurement := accuracygate.Measurement{Metrics: map[accuracygate.Dimension]accuracygate.Metric{
-		accuracygate.DimensionComplexity:  measureComplexity(t, engine),
-		accuracygate.DimensionResolvers:   measureResolvers(t, engine),
+		accuracygate.DimensionComplexity:  measureComplexity(t),
+		accuracygate.DimensionResolvers:   measureResolvers(t),
 		accuracygate.DimensionCorrelation: measureCorrelation(t),
 	}}
 

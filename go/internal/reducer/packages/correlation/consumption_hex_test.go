@@ -4,23 +4,21 @@
 package correlation
 
 import (
-	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	elixirparser "github.com/eshu-hq/eshu/go/internal/parser/elixir"
-	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
 func TestBuildPackageConsumptionDecisionsAdmitsParsedMixLockExactVersion(t *testing.T) {
 	t.Parallel()
 
 	observedAt := time.Date(2026, 6, 1, 14, 30, 0, 0, time.UTC)
-	rows := parseMixRowsForTest(t, "mix.lock", `%{
+	rows := parseMixRowsForTest(t, "hex_mix_lock_exact.fixture.json", `%{
   "phoenix_html": {:hex, :phoenix_html, "4.2.1", "checksum", [:mix], [{:plug, "~> 1.5", [hex: :plug, repo: "hexpm", optional: false]}], "hexpm", "outer"}
 }
 `)
@@ -71,7 +69,7 @@ func TestBuildPackageConsumptionDecisionsRejectsParsedMixGitDependency(t *testin
 	t.Parallel()
 
 	observedAt := time.Date(2026, 6, 1, 14, 35, 0, 0, time.UTC)
-	rows := parseMixRowsForTest(t, "mix.exs", `defmodule Demo.MixProject do
+	rows := parseMixRowsForTest(t, "hex_mix_exs_git.fixture.json", `defmodule Demo.MixProject do
   use Mix.Project
 
   defp deps do
@@ -96,7 +94,7 @@ func TestBuildPackageConsumptionDecisionsMatchesPrivateHexOrganization(t *testin
 	t.Parallel()
 
 	observedAt := time.Date(2026, 6, 1, 14, 40, 0, 0, time.UTC)
-	rows := parseMixRowsForTest(t, "mix.exs", `defmodule Demo.MixProject do
+	rows := parseMixRowsForTest(t, "hex_mix_exs_private_org.fixture.json", `defmodule Demo.MixProject do
   use Mix.Project
 
   defp deps do
@@ -121,17 +119,15 @@ end
 	}
 }
 
-func parseMixRowsForTest(t *testing.T, name string, body string) []map[string]any {
+func parseMixRowsForTest(t *testing.T, fixtureFile string, body string) []map[string]any {
 	t.Helper()
 
-	path := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatalf("write %s fixture: %v", name, err)
-	}
-	payload, err := elixirparser.Parse(path, false, shared.Options{})
-	if err != nil {
-		t.Fatalf("elixirparser.Parse(%s): %v", name, err)
-	}
+	loaded := recorded.LoadFile(
+		t,
+		filepath.Join("testdata", "recorded", fixtureFile),
+		[]byte(body),
+	)
+	payload := recorded.NormalizeGoTypes(loaded.Payload).(map[string]any)
 	rows, _ := payload["variables"].([]map[string]any)
 	return rows
 }

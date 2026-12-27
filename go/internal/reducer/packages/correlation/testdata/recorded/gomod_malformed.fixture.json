@@ -1,0 +1,27 @@
+{
+  "schema_version": "1",
+  "language": "gomod",
+  "source_file": "go.mod",
+  "source_sha256": "b7a52c0aa51836bc2dbe1babd70b1d0618a606e3ea02dc362459df063c4b2657",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "ced03c99f7688f9919801ed1e895bf3a085651effea815cdcbea18951e5cdd3d",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "gomod_state": {
+      "parse_error": "go.mod:1: unknown directive: not",
+      "state": "malformed"
+    },
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "lang": "gomod",
+    "module_inclusions": [],
+    "modules": [],
+    "path": "{{REPO_ROOT}}/go.mod",
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": []
+  }
+}

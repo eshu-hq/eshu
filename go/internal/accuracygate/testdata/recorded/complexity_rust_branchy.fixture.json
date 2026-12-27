@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "language": "rust",
+  "source_file": "branchy.rs",
+  "source_sha256": "2599c35623d10894313202815bdb7ce6b05c4e9e2518d285e2210abc041fbcb3",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "093a59f86d8ab9de27b2a0b98eb0098eca6387a071f4b2e31c291f4851ba8160",
+  "payload": {
+    "annotations": [],
+    "classes": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 16,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "cyclomatic_complexity": 4,
+        "decorators": [],
+        "end_line": 5,
+        "lang": "rust",
+        "line_number": 1,
+        "name": "branchy"
+      }
+    ],
+    "iac_relevant": false,
+    "impl_blocks": [],
+    "imports": [],
+    "is_dependency": false,
+    "lang": "rust",
+    "macros": [],
+    "modules": [],
+    "path": "{{REPO_ROOT}}/branchy.rs",
+    "repo_path": "{{REPO_ROOT}}",
+    "traits": [],
+    "type_aliases": [],
+    "variables": []
+  }
+}

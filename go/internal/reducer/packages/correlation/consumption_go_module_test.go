@@ -4,16 +4,14 @@
 package correlation
 
 import (
-	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	gomodparser "github.com/eshu-hq/eshu/go/internal/parser/gomod"
-	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	"github.com/eshu-hq/eshu/go/internal/reducer/factload"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
 // TestBuildPackageConsumptionDecisionsAdmitsParsedGoModRequire wires the
@@ -27,7 +25,7 @@ func TestBuildPackageConsumptionDecisionsAdmitsParsedGoModRequire(t *testing.T) 
 	t.Parallel()
 
 	observedAt := time.Date(2026, 5, 24, 12, 0, 0, 0, time.UTC)
-	rows := parseGoModRowsForTest(t, `module example.com/app
+	rows := parseGoModRowsForTest(t, "gomod_require.fixture.json", `module example.com/app
 
 go 1.22
 
@@ -111,7 +109,7 @@ func TestBuildPackageConsumptionDecisionsRejectsGoSumChecksumRows(t *testing.T) 
 	t.Parallel()
 
 	observedAt := time.Date(2026, 5, 24, 12, 5, 0, 0, time.UTC)
-	rows := parseGoSumRowsForTest(t, `golang.org/x/text v0.3.7 h1:olpwvP2KacW1ZWvsR7uQhoyTYvKAupfQrRGBFM352Gk=
+	rows := parseGoSumRowsForTest(t, "gomod_gosum.fixture.json", `golang.org/x/text v0.3.7 h1:olpwvP2KacW1ZWvsR7uQhoyTYvKAupfQrRGBFM352Gk=
 golang.org/x/text v0.3.7/go.mod h1:5Zf9MlPGSHRzGAY0xqgNYbsmkNibR7P++ZRPSqVbA0Q=
 `)
 
@@ -143,7 +141,7 @@ func TestBuildPackageConsumptionDecisionsRejectsGoModReplaceAndExclude(t *testin
 	t.Parallel()
 
 	observedAt := time.Date(2026, 5, 24, 12, 10, 0, 0, time.UTC)
-	rows := parseGoModRowsForTest(t, `module example.com/app
+	rows := parseGoModRowsForTest(t, "gomod_replace_exclude.fixture.json", `module example.com/app
 
 go 1.22
 
@@ -200,7 +198,7 @@ func TestBuildPackageConsumptionDecisionsRejectsMalformedGoModEvidence(t *testin
 	t.Parallel()
 
 	observedAt := time.Date(2026, 5, 24, 12, 15, 0, 0, time.UTC)
-	rows := parseGoModRowsForTest(t, `not a valid go.mod`)
+	rows := parseGoModRowsForTest(t, "gomod_malformed.fixture.json", `not a valid go.mod`)
 
 	envelopes := []facts.Envelope{
 		packageRegistryPackageFact(
@@ -223,36 +221,23 @@ func TestBuildPackageConsumptionDecisionsRejectsMalformedGoModEvidence(t *testin
 	}
 }
 
-func parseGoModRowsForTest(t *testing.T, body string) []map[string]any {
+func parseGoModRowsForTest(t *testing.T, fixtureFile, body string) []map[string]any {
 	t.Helper()
 
-	dir := t.TempDir()
-	path := filepath.Join(dir, "go.mod")
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatalf("write go.mod fixture: %v", err)
-	}
-	payload, err := gomodparser.Parse(path, false, shared.Options{})
-	if err != nil {
-		t.Fatalf("gomodparser.Parse(go.mod): %v", err)
-	}
+	loaded := recorded.LoadFile(
+		t,
+		filepath.Join("testdata", "recorded", fixtureFile),
+		[]byte(body),
+	)
+	payload := recorded.NormalizeGoTypes(loaded.Payload).(map[string]any)
 	rows, _ := payload["variables"].([]map[string]any)
 	return rows
 }
 
-func parseGoSumRowsForTest(t *testing.T, body string) []map[string]any {
+func parseGoSumRowsForTest(t *testing.T, fixtureFile, body string) []map[string]any {
 	t.Helper()
 
-	dir := t.TempDir()
-	path := filepath.Join(dir, "go.sum")
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatalf("write go.sum fixture: %v", err)
-	}
-	payload, err := gomodparser.Parse(path, false, shared.Options{})
-	if err != nil {
-		t.Fatalf("gomodparser.Parse(go.sum): %v", err)
-	}
-	rows, _ := payload["variables"].([]map[string]any)
-	return rows
+	return parseGoModRowsForTest(t, fixtureFile, body)
 }
 
 func goModContentEntityEnvelope(

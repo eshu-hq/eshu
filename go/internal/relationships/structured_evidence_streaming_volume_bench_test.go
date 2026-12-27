@@ -5,40 +5,12 @@ package relationships
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
-
-// parseFixtureForBench is parseFixtureForTest
-// (structured_evidence_real_parser_test.go), duplicated against the
-// testing.TB interface instead of *testing.T so
-// buildRepresentativeStreamingRepoBatch can build the SAME real-parser
-// fixture for both the *testing.T volume proof and the *testing.B cost
-// benchmark below.
-func parseFixtureForBench(t testing.TB, filename, source string) map[string]any {
-	t.Helper()
-	repoRoot := t.TempDir()
-	filePath := filepath.Join(repoRoot, filename)
-	if err := os.MkdirAll(filepath.Dir(filePath), 0o755); err != nil {
-		t.Fatalf("mkdir for fixture %s: %v", filePath, err)
-	}
-	if err := os.WriteFile(filePath, []byte(source), 0o600); err != nil {
-		t.Fatalf("write fixture %s: %v", filePath, err)
-	}
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("parser.DefaultEngine() error = %v", err)
-	}
-	payload, err := engine.ParsePath(repoRoot, filePath, false, parser.Options{})
-	if err != nil {
-		t.Fatalf("ParsePath(%q) error = %v", filePath, err)
-	}
-	return payload
-}
 
 // This file is the runtime-affecting-change proof issue #5445 finding 1
 // requires: the migration to factschema.DecodeParsedFileData* accessors is
@@ -94,13 +66,9 @@ func buildRepresentativeStreamingRepoBatch(t testing.TB) ([]facts.Envelope, []Ca
 		{RepoID: "repo-flux-platform-config", RemoteURL: "https://github.com/example/platform-config"},
 	}
 
-	var envelopes []facts.Envelope
+	sourceFiles := map[string]string{}
 	addFile := func(name, source string) {
-		payload := parseFixtureForBench(t, name, source)
-		envelopes = append(envelopes, facts.Envelope{
-			ScopeID: "repo-platform",
-			Payload: map[string]any{"relative_path": name, "parsed_file_data": payload},
-		})
+		sourceFiles[name] = source
 	}
 
 	// 6 Terraform module files (terraform_modules).
@@ -276,6 +244,37 @@ metadata:
 spec:
   url: https://github.com/example/platform-config
 `)
+
+	tree := recorded.LoadTree(
+		t,
+		filepath.Join("testdata", "recorded", "streaming_volume_repo.tree.fixture.json"),
+		sourceFiles,
+		"/repo",
+	)
+	envelopes := make([]facts.Envelope, 0, len(tree.Scope.Facts))
+	for _, fact := range tree.Scope.Facts {
+		if fact.FactKind != "file" {
+			continue
+		}
+		rel, _ := fact.Payload["relative_path"].(string)
+		parsed, _ := recorded.NormalizeGoTypes(fact.Payload["parsed_file_data"]).(map[string]any)
+		// Empty buckets in JSON unmarshal as []any{}; normalize empty
+		// slices for the 8 migrated bucket keys to []map[string]any{} to match
+		// the in-memory streaming shape produced by AppendBucket.
+		for _, key := range []string{
+			"terraform_modules", "terragrunt_dependencies", "terragrunt_configs",
+			"helm_charts", "helm_values", "argocd_applications",
+			"argocd_applicationsets", "flux_git_repositories",
+		} {
+			if raw, ok := parsed[key].([]any); ok && len(raw) == 0 {
+				parsed[key] = []map[string]any{}
+			}
+		}
+		envelopes = append(envelopes, facts.Envelope{
+			ScopeID: "repo-platform",
+			Payload: map[string]any{"relative_path": rel, "parsed_file_data": parsed},
+		})
+	}
 
 	return envelopes, catalog
 }

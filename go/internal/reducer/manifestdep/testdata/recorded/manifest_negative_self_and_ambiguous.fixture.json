@@ -1,0 +1,122 @@
+{
+  "schema_version": "1",
+  "language": "json",
+  "source_file": "package.json",
+  "source_sha256": "21d1aebd56dc7fe70f8272f201320a51a157356e9a4a6f52858e20260f3a4a88",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "3cca5a27d7a2bd1e22df19de20190af1fa5f1ea6b4f315c1028be8d81c463211",
+  "payload": {
+    "analytics_models": [],
+    "classes": [],
+    "cloudformation_conditions": [],
+    "cloudformation_cross_stack_exports": [],
+    "cloudformation_cross_stack_imports": [],
+    "cloudformation_outputs": [],
+    "cloudformation_parameters": [],
+    "cloudformation_resources": [],
+    "dashboard_assets": [],
+    "data_assets": [],
+    "data_columns": [],
+    "data_contracts": [],
+    "data_governance_annotations": [],
+    "data_intelligence_coverage": {
+      "confidence": 0,
+      "state": "unavailable",
+      "unresolved_references": []
+    },
+    "data_owners": [],
+    "data_quality_checks": [],
+    "data_relationships": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "json_metadata": {
+      "top_level_keys": [
+        "name",
+        "dependencies"
+      ]
+    },
+    "lang": "json",
+    "module_inclusions": [],
+    "modules": [],
+    "package_manifest": {
+      "ecosystem": "npm",
+      "name": "@acme/self-lib",
+      "raw_name": "@acme/self-lib"
+    },
+    "path": "{{REPO_ROOT}}/package.json",
+    "query_executions": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "runtime",
+        "development_dependency": false,
+        "lang": "json",
+        "line_number": 4,
+        "name": "@acme/dup-lib",
+        "package_manager": "npm",
+        "section": "dependencies",
+        "value": "^1.0.0"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "runtime",
+        "development_dependency": false,
+        "lang": "json",
+        "line_number": 5,
+        "name": "@acme/self-lib",
+        "package_manager": "npm",
+        "section": "dependencies",
+        "value": "^1.0.0"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "runtime",
+        "development_dependency": false,
+        "lang": "json",
+        "line_number": 6,
+        "name": "@acme/fixture-only",
+        "package_manager": "npm",
+        "section": "dependencies",
+        "value": "^1.0.0"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "runtime",
+        "development_dependency": false,
+        "lang": "json",
+        "line_number": 7,
+        "name": "@acme/vendor-only",
+        "package_manager": "npm",
+        "section": "dependencies",
+        "value": "^1.0.0"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "runtime",
+        "development_dependency": false,
+        "lang": "json",
+        "line_number": 8,
+        "name": "react",
+        "package_manager": "npm",
+        "section": "dependencies",
+        "value": "^18.0.0"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "runtime",
+        "development_dependency": false,
+        "lang": "json",
+        "line_number": 9,
+        "name": "lodash",
+        "package_manager": "npm",
+        "section": "dependencies",
+        "value": "^4.17.21"
+      }
+    ]
+  }
+}

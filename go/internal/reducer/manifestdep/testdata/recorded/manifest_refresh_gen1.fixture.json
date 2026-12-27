@@ -1,0 +1,61 @@
+{
+  "schema_version": "1",
+  "language": "json",
+  "source_file": "package.json",
+  "source_sha256": "5c1c139824ca441e5fdb279c7c35dde381c2ba3191e0e0009a6c50ab222c5b7d",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "23bc27ee7abca56202154dc4fa26047cb4c2c6d4b72717cb7b8c5755c1f550ab",
+  "payload": {
+    "analytics_models": [],
+    "classes": [],
+    "cloudformation_conditions": [],
+    "cloudformation_cross_stack_exports": [],
+    "cloudformation_cross_stack_imports": [],
+    "cloudformation_outputs": [],
+    "cloudformation_parameters": [],
+    "cloudformation_resources": [],
+    "dashboard_assets": [],
+    "data_assets": [],
+    "data_columns": [],
+    "data_contracts": [],
+    "data_governance_annotations": [],
+    "data_intelligence_coverage": {
+      "confidence": 0,
+      "state": "unavailable",
+      "unresolved_references": []
+    },
+    "data_owners": [],
+    "data_quality_checks": [],
+    "data_relationships": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "json_metadata": {
+      "top_level_keys": [
+        "dependencies"
+      ]
+    },
+    "lang": "json",
+    "module_inclusions": [],
+    "modules": [],
+    "path": "{{REPO_ROOT}}/package.json",
+    "query_executions": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "runtime",
+        "development_dependency": false,
+        "lang": "json",
+        "line_number": 1,
+        "name": "@acme/shared-sdk",
+        "package_manager": "npm",
+        "section": "dependencies",
+        "value": "^1.0.0"
+      }
+    ]
+  }
+}

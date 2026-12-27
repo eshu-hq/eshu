@@ -79,9 +79,9 @@ downgrade paths (ancestry and route liveness) relate.
 `internal/codeprovenance` for provenance metadata on reachability rows,
 `internal/cpubudget` for the runner's concurrency clamp, `internal/rubycontroller`
 for the shared Rails-controller-ancestry decision and verdict constants, and
-`pkg/log` for the runner's logger type. `internal/parser/ruby` and
-`internal/parser/shared` are test-only, pulled in by
-`code_root_verdicts_integration_test.go` to feed real parser output into
+`pkg/log` for the runner's logger type. `internal/testutil/recorded` is
+test-only, pulled in by `code_root_verdicts_integration_test.go` to feed
+satellite-recorded Ruby parser output (with SHA-256 source drift checks) into
 `BuildCodeRootVerdicts` rather than hand-built fixtures. No dependency on the
 reducer root or any other family subpackage.
 
