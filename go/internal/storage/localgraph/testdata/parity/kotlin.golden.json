@@ -1,7 +1,6 @@
 {
   "language": "kotlin",
-  "parity_proven": false,
-  "mismatch_reason": "go/internal/parser/kotlin emits enum class (Mode) and object_declaration (Defaults) into the classes bucket without a sub-kind field (canonical kind=class), whereas localgraph emits kind=type",
+  "parity_proven": true,
   "fixtures": [
     "Sample.kt"
   ],
@@ -149,14 +148,14 @@
     {
       "file": "Sample.kt",
       "name": "Mode",
-      "kind": "class",
+      "kind": "type",
       "start_line": 20,
       "end_line": 23
     },
     {
       "file": "Sample.kt",
       "name": "Defaults",
-      "kind": "class",
+      "kind": "type",
       "start_line": 25,
       "end_line": 29
     },

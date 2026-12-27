@@ -1,7 +1,6 @@
 {
   "language": "cpp",
-  "parity_proven": false,
-  "mismatch_reason": "go/internal/parser/cpp emits non-typedef variable declarations (FAKE_RAW) into typedefs and omits C++11 alias_declaration (using CounterId = int)",
+  "parity_proven": true,
   "fixtures": [
     "sample.cpp"
   ],
@@ -111,13 +110,6 @@
   "parser_declarations": [
     {
       "file": "sample.cpp",
-      "name": "FAKE_RAW",
-      "kind": "type",
-      "start_line": 9,
-      "end_line": 9
-    },
-    {
-      "file": "sample.cpp",
       "name": "Metric",
       "kind": "struct",
       "start_line": 11,
@@ -129,6 +121,13 @@
       "kind": "type",
       "start_line": 15,
       "end_line": 18
+    },
+    {
+      "file": "sample.cpp",
+      "name": "CounterId",
+      "kind": "type",
+      "start_line": 20,
+      "end_line": 20
     },
     {
       "file": "sample.cpp",

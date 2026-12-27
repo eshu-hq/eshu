@@ -1,7 +1,6 @@
 {
   "language": "php",
-  "parity_proven": false,
-  "mismatch_reason": "go/internal/parser/php collectPHPDeclarations omits PHP 8.1 enum_declaration (enum Stage), whereas localgraph extracts it",
+  "parity_proven": true,
   "fixtures": [
     "sample.php"
   ],
@@ -150,6 +149,13 @@
       "receiver": "Auditable",
       "start_line": 21,
       "end_line": 23
+    },
+    {
+      "file": "sample.php",
+      "name": "Stage",
+      "kind": "type",
+      "start_line": 26,
+      "end_line": 29
     },
     {
       "file": "sample.php",

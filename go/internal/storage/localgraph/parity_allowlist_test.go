@@ -36,7 +36,12 @@ func TestParityProvenAllowlistContractPureGo(t *testing.T) {
 		}
 	}
 
-	for _, excluded := range []string{"", "c", "cpp", "csharp", "kotlin", "php", "rust", "swift", "unknown"} {
+	wantAllTwelve := []string{"c", "cpp", "csharp", "java", "javascript", "kotlin", "php", "python", "ruby", "rust", "swift", "typescript"}
+	if got := ParityProvenTreeSitterLanguages(); !slices.Equal(got, wantAllTwelve) {
+		t.Fatalf("ParityProvenTreeSitterLanguages() = %v, want %v", got, wantAllTwelve)
+	}
+
+	for _, excluded := range []string{"", "go", "scala", "dart", "unknown"} {
 		if IsTreeSitterParityProven(excluded) {
 			t.Errorf("IsTreeSitterParityProven(%q) = true, want false", excluded)
 		}

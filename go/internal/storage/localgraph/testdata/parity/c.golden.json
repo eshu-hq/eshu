@@ -1,7 +1,6 @@
 {
   "language": "c",
-  "parity_proven": false,
-  "mismatch_reason": "go/internal/parser/c emits bodyless struct_specifier parameter type references (e.g. 'struct Point a') as struct declarations, whereas localgraph requires a struct body",
+  "parity_proven": true,
   "fixtures": [
     "sample.c"
   ],
@@ -110,13 +109,6 @@
       "kind": "function",
       "start_line": 30,
       "end_line": 36
-    },
-    {
-      "file": "sample.c",
-      "name": "Point",
-      "kind": "struct",
-      "start_line": 31,
-      "end_line": 31
     }
   ]
 }

@@ -1,0 +1,140 @@
+{
+  "language": "csharp",
+  "parser_repo": "https://github.com/eshu-hq/eshu-parser.git",
+  "parser_commit": "cdbff40c5238626741fe3b9d314d5aa27d06d360",
+  "fixtures": [
+    {
+      "fixture": "Sample.cs",
+      "fixture_sha256": "6259577cdb4bf5a3d405fc419764b6251359047a12aecd6ee5b89ab2e72484c2",
+      "buckets": {
+        "classes": [
+          {
+            "bases": [
+              "IWorker"
+            ],
+            "end_line": 59,
+            "lang": "c_sharp",
+            "line_number": 30,
+            "name": "BatchWorker"
+          },
+          {
+            "end_line": 67,
+            "lang": "c_sharp",
+            "line_number": 61,
+            "name": "ShadowWorker"
+          }
+        ],
+        "enums": [
+          {
+            "end_line": 25,
+            "lang": "c_sharp",
+            "line_number": 21,
+            "name": "JobStatus"
+          }
+        ],
+        "functions": [
+          {
+            "class_context": "IWorker",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "csharp.interface_method"
+            ],
+            "decorators": [],
+            "end_line": 12,
+            "lang": "c_sharp",
+            "line_number": 12,
+            "name": "Execute"
+          },
+          {
+            "class_context": "BatchWorker",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "csharp.constructor"
+            ],
+            "decorators": [],
+            "end_line": 36,
+            "lang": "c_sharp",
+            "line_number": 34,
+            "name": "BatchWorker"
+          },
+          {
+            "class_context": "BatchWorker",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "csharp.interface_implementation_method"
+            ],
+            "decorators": [],
+            "end_line": 47,
+            "lang": "c_sharp",
+            "line_number": 38,
+            "name": "Execute"
+          },
+          {
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 45,
+            "lang": "c_sharp",
+            "line_number": 42,
+            "name": "LocalAdjust"
+          },
+          {
+            "class_context": "BatchWorker",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 52,
+            "lang": "c_sharp",
+            "line_number": 49,
+            "name": "HelperCalc"
+          },
+          {
+            "class_context": "BatchWorker",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "csharp.test_method"
+            ],
+            "decorators": [
+              "Fact"
+            ],
+            "end_line": 58,
+            "lang": "c_sharp",
+            "line_number": 55,
+            "name": "VerifyExecute"
+          },
+          {
+            "class_context": "ShadowWorker",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 66,
+            "lang": "c_sharp",
+            "line_number": 63,
+            "name": "Execute"
+          }
+        ],
+        "interfaces": [
+          {
+            "end_line": 13,
+            "lang": "c_sharp",
+            "line_number": 10,
+            "name": "IWorker"
+          }
+        ],
+        "records": [
+          {
+            "end_line": 27,
+            "lang": "c_sharp",
+            "line_number": 27,
+            "name": "JobRecord"
+          }
+        ],
+        "structs": [
+          {
+            "end_line": 19,
+            "lang": "c_sharp",
+            "line_number": 15,
+            "name": "Point2D"
+          }
+        ]
+      }
+    }
+  ]
+}

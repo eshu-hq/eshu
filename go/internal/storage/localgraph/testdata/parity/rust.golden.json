@@ -1,7 +1,6 @@
 {
   "language": "rust",
-  "parity_proven": false,
-  "mismatch_reason": "go/internal/parser/rust emits struct_item (Engine) and enum_item (Status) into the classes bucket without a sub-kind field (canonical kind=class), whereas localgraph emits kind=struct for structs and kind=type for enums",
+  "parity_proven": true,
   "fixtures": [
     "sample.rs"
   ],
@@ -145,14 +144,14 @@
     {
       "file": "sample.rs",
       "name": "Status",
-      "kind": "class",
+      "kind": "type",
       "start_line": 15,
       "end_line": 18
     },
     {
       "file": "sample.rs",
       "name": "Engine",
-      "kind": "class",
+      "kind": "struct",
       "start_line": 21,
       "end_line": 23
     },

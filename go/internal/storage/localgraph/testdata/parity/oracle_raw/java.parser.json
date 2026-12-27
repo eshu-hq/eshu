@@ -1,0 +1,135 @@
+{
+  "language": "java",
+  "parser_repo": "https://github.com/eshu-hq/eshu-parser.git",
+  "parser_commit": "cdbff40c5238626741fe3b9d314d5aa27d06d360",
+  "fixtures": [
+    {
+      "fixture": "Sample.java",
+      "fixture_sha256": "736716a639ee42bf27cc8f90b86f528976008803e37f02e970cf90977bde618e",
+      "buckets": {
+        "classes": [
+          {
+            "dead_code_root_kinds": [
+              "java.spring_component_class"
+            ],
+            "decorators": [
+              "@Service"
+            ],
+            "end_line": 42,
+            "implemented_interfaces": [
+              "Executor"
+            ],
+            "lang": "java",
+            "line_number": 20,
+            "name": "TaskRunner"
+          },
+          {
+            "end_line": 48,
+            "lang": "java",
+            "line_number": 44,
+            "name": "SecondaryRunner"
+          }
+        ],
+        "enums": [
+          {
+            "end_line": 17,
+            "lang": "java",
+            "line_number": 14,
+            "name": "Mode"
+          }
+        ],
+        "functions": [
+          {
+            "class_context": "Executor",
+            "cyclomatic_complexity": 1,
+            "end_line": 11,
+            "lang": "java",
+            "line_number": 11,
+            "name": "run",
+            "parameter_count": 1,
+            "parameter_types": [
+              "int"
+            ]
+          },
+          {
+            "class_context": "TaskRunner",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "java.constructor"
+            ],
+            "end_line": 25,
+            "lang": "java",
+            "line_number": 24,
+            "name": "TaskRunner",
+            "parameter_count": 0
+          },
+          {
+            "class_context": "TaskRunner",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "java.override_method"
+            ],
+            "decorators": [
+              "@Override"
+            ],
+            "end_line": 32,
+            "lang": "java",
+            "line_number": 28,
+            "name": "run",
+            "parameter_count": 1,
+            "parameter_types": [
+              "int"
+            ]
+          },
+          {
+            "class_context": "TaskRunner",
+            "cyclomatic_complexity": 1,
+            "end_line": 36,
+            "lang": "java",
+            "line_number": 34,
+            "name": "computeHelper",
+            "parameter_count": 1,
+            "parameter_types": [
+              "int"
+            ]
+          },
+          {
+            "class_context": "TaskRunner",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "java.junit_test_method"
+            ],
+            "decorators": [
+              "@Test"
+            ],
+            "end_line": 41,
+            "lang": "java",
+            "line_number": 39,
+            "name": "verifyRun",
+            "parameter_count": 0
+          },
+          {
+            "class_context": "SecondaryRunner",
+            "cyclomatic_complexity": 1,
+            "end_line": 47,
+            "lang": "java",
+            "line_number": 45,
+            "name": "run",
+            "parameter_count": 1,
+            "parameter_types": [
+              "int"
+            ]
+          }
+        ],
+        "interfaces": [
+          {
+            "end_line": 12,
+            "lang": "java",
+            "line_number": 10,
+            "name": "Executor"
+          }
+        ]
+      }
+    }
+  ]
+}

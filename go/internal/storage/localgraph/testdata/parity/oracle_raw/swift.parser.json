@@ -1,0 +1,157 @@
+{
+  "language": "swift",
+  "parser_repo": "https://github.com/eshu-hq/eshu-parser.git",
+  "parser_commit": "cdbff40c5238626741fe3b9d314d5aa27d06d360",
+  "fixtures": [
+    {
+      "fixture": "Sample.swift",
+      "fixture_sha256": "de52e3eb2df185bd6c0535464057d99b5fa5ff295f1bc3f981660068b5dd8b33",
+      "buckets": {
+        "classes": [
+          {
+            "bases": [
+              "IdentifiableItem"
+            ],
+            "end_line": 57,
+            "lang": "swift",
+            "line_number": 41,
+            "name": "ScoreEngine"
+          }
+        ],
+        "enums": [
+          {
+            "bases": null,
+            "end_line": 28,
+            "lang": "swift",
+            "line_number": 25,
+            "name": "Direction"
+          }
+        ],
+        "functions": [
+          {
+            "args": null,
+            "class_context": "IdentifiableItem",
+            "context": "IdentifiableItem",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "swift.protocol_method"
+            ],
+            "decorators": [],
+            "end_line": 15,
+            "lang": "swift",
+            "line_number": 15,
+            "name": "identifier"
+          },
+          {
+            "args": [
+              "item",
+              "bonus"
+            ],
+            "context": "",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 39,
+            "lang": "swift",
+            "line_number": 30,
+            "name": "computeScore"
+          },
+          {
+            "args": [
+              "v"
+            ],
+            "context": "",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 36,
+            "lang": "swift",
+            "line_number": 34,
+            "name": "innerBonus"
+          },
+          {
+            "args": null,
+            "class_context": "ScoreEngine",
+            "context": "ScoreEngine",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "swift.constructor"
+            ],
+            "decorators": [],
+            "end_line": 44,
+            "lang": "swift",
+            "line_number": 43,
+            "name": "init"
+          },
+          {
+            "args": null,
+            "class_context": "ScoreEngine",
+            "context": "ScoreEngine",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "swift.protocol_implementation_method"
+            ],
+            "decorators": [],
+            "end_line": 48,
+            "lang": "swift",
+            "line_number": 46,
+            "name": "identifier"
+          },
+          {
+            "args": [
+              "n"
+            ],
+            "class_context": "ScoreEngine",
+            "context": "ScoreEngine",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 52,
+            "lang": "swift",
+            "line_number": 50,
+            "name": "computeScore"
+          },
+          {
+            "args": [
+              "v"
+            ],
+            "class_context": "ScoreEngine",
+            "context": "ScoreEngine",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 56,
+            "lang": "swift",
+            "line_number": 54,
+            "name": "secretAdjust"
+          }
+        ],
+        "protocols": [
+          {
+            "bases": null,
+            "dead_code_root_kinds": [
+              "swift.protocol_type"
+            ],
+            "end_line": 16,
+            "lang": "swift",
+            "line_number": 14,
+            "name": "IdentifiableItem"
+          }
+        ],
+        "structs": [
+          {
+            "bases": null,
+            "end_line": 23,
+            "lang": "swift",
+            "line_number": 20,
+            "name": "Point"
+          }
+        ],
+        "type_aliases": [
+          {
+            "end_line": 18,
+            "lang": "swift",
+            "line_number": 18,
+            "name": "ScoreValue"
+          }
+        ]
+      }
+    }
+  ]
+}

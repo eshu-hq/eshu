@@ -1,7 +1,6 @@
 {
   "language": "swift",
-  "parity_proven": false,
-  "mismatch_reason": "go/internal/parser/swift omits typealias_declaration (typealias ScoreValue = Int), whereas localgraph extracts it",
+  "parity_proven": true,
   "fixtures": [
     "Sample.swift"
   ],
@@ -143,6 +142,13 @@
       "receiver": "IdentifiableItem",
       "start_line": 15,
       "end_line": 15
+    },
+    {
+      "file": "Sample.swift",
+      "name": "ScoreValue",
+      "kind": "type",
+      "start_line": 18,
+      "end_line": 18
     },
     {
       "file": "Sample.swift",

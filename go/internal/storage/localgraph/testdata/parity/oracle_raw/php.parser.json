@@ -1,0 +1,147 @@
+{
+  "language": "php",
+  "parser_repo": "https://github.com/eshu-hq/eshu-parser.git",
+  "parser_commit": "cdbff40c5238626741fe3b9d314d5aa27d06d360",
+  "fixtures": [
+    {
+      "fixture": "sample.php",
+      "fixture_sha256": "f7dd580fa320d75c1844b6cfa8290f4556d5f5d58cdc59d52a805eb7cc6b0eb9",
+      "buckets": {
+        "classes": [
+          {
+            "bases": [
+              "Runnable"
+            ],
+            "end_line": 54,
+            "lang": "php",
+            "line_number": 42,
+            "name": "OrderHandler"
+          }
+        ],
+        "enums": [
+          {
+            "end_line": 29,
+            "lang": "php",
+            "line_number": 26,
+            "name": "Stage"
+          }
+        ],
+        "functions": [
+          {
+            "class_context": "Runnable",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "php.interface_method"
+            ],
+            "decorators": [],
+            "end_line": 17,
+            "lang": "php",
+            "line_number": 17,
+            "name": "run",
+            "parameters": [
+              "$n"
+            ],
+            "return_type": "int"
+          },
+          {
+            "class_context": "Auditable",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "php.trait_method"
+            ],
+            "decorators": [],
+            "end_line": 23,
+            "lang": "php",
+            "line_number": 21,
+            "name": "auditTag",
+            "parameters": [],
+            "return_type": "string"
+          },
+          {
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 39,
+            "lang": "php",
+            "line_number": 31,
+            "name": "compute_total",
+            "parameters": [
+              "$base",
+              "$tax"
+            ],
+            "return_type": "int"
+          },
+          {
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 37,
+            "lang": "php",
+            "line_number": 35,
+            "name": "inner_round",
+            "parameters": [
+              "$v"
+            ],
+            "return_type": "int"
+          },
+          {
+            "class_context": "OrderHandler",
+            "cyclomatic_complexity": 1,
+            "dead_code_root_kinds": [
+              "php.interface_implementation_method"
+            ],
+            "decorators": [],
+            "end_line": 45,
+            "lang": "php",
+            "line_number": 43,
+            "name": "run",
+            "parameters": [
+              "$n"
+            ],
+            "return_type": "int"
+          },
+          {
+            "class_context": "OrderHandler",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 49,
+            "lang": "php",
+            "line_number": 47,
+            "name": "compute_total",
+            "parameters": [
+              "$n"
+            ],
+            "return_type": "int"
+          },
+          {
+            "class_context": "OrderHandler",
+            "cyclomatic_complexity": 1,
+            "decorators": [],
+            "end_line": 53,
+            "lang": "php",
+            "line_number": 51,
+            "name": "secretCalc",
+            "parameters": [
+              "$v"
+            ],
+            "return_type": "int"
+          }
+        ],
+        "interfaces": [
+          {
+            "end_line": 18,
+            "lang": "php",
+            "line_number": 16,
+            "name": "Runnable"
+          }
+        ],
+        "traits": [
+          {
+            "end_line": 24,
+            "lang": "php",
+            "line_number": 20,
+            "name": "Auditable"
+          }
+        ]
+      }
+    }
+  ]
+}

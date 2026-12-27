@@ -89,11 +89,18 @@ counters, and dead-code evaluation/exact/dead counters).
 - Never silently falls back to lexical extraction under a `"tree_sitter"` label.
 - `ParityProvenTreeSitterLanguages()` lists ONLY the languages proven at 100%
   exact differential parity against the canonical `eshu-parser` declaration
-  oracle recorded in `testdata/parity/*.golden.json` (prior to `#13355`/`#13407`
-  retiring in-tree `go/internal/parser`) (`java`, `javascript`, `python`, `ruby`,
-  `typescript` including `.tsx`). Languages with upstream parser mismatches
-  (`c`, `cpp`, `csharp`, `kotlin`, `php`, `rust`, `swift`) stay out of the
-  allowlist.
+  oracle recorded in `testdata/parity/*.golden.json` (all 12 non-Go tree-sitter
+  languages following `eshu-hq/eshu-parser#4`: `c`, `cpp`, `csharp`, `java`,
+  `javascript`, `kotlin`, `php`, `python`, `ruby`, `rust`, `swift`, and
+  `typescript` including `.tsx`). Raw `eshu-parser` payloads
+  (`testdata/parity/oracle_raw/*.parser.json`) and SHA-256 digests
+  (`testdata/parity/oracle_provenance.json`) are reproducibly generated and
+  verified against live `eshu-parser` by
+  `scripts/resnapshot-localgraph-parity-oracle.sh` (with script-to-provenance
+  pin consistency checked in `scripts/test-resnapshot-localgraph-parity-oracle.sh`
+  and fixture/raw/golden digests plus canonical projection checked in
+  `TestParityOracleRawPayloadsMatchGoldensAndProvenance`). Any language outside
+  the proven set stays out of the allowlist.
 - `Store.IngestSCIP` enforces bounded reads (`MaxBytes`, default 128 MiB),
   rejects path-traversal `RelativePath` entries, decodes SCIP protobuf wire
   payloads via `google.golang.org/protobuf/encoding/protowire` and parses SCIP

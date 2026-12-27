@@ -1,0 +1,173 @@
+{
+  "language": "typescript",
+  "parser_repo": "https://github.com/eshu-hq/eshu-parser.git",
+  "parser_commit": "cdbff40c5238626741fe3b9d314d5aa27d06d360",
+  "fixtures": [
+    {
+      "fixture": "sample.ts",
+      "fixture_sha256": "102876485224e9e6bfb4c76ba04fd610b6b4861b06dafcb901df416c5c028c0e",
+      "buckets": {
+        "classes": [
+          {
+            "decorators": [],
+            "end_line": 56,
+            "implemented_interfaces": [
+              "Identifiable"
+            ],
+            "lang": "typescript",
+            "line_number": 45,
+            "name": "InvoiceService",
+            "type_parameters": []
+          }
+        ],
+        "enums": [
+          {
+            "end_line": 17,
+            "lang": "typescript",
+            "line_number": 14,
+            "name": "OrderState"
+          }
+        ],
+        "functions": [
+          {
+            "declaration_merge_count": 2,
+            "declaration_merge_group": "computeTotal",
+            "declaration_merge_kinds": [
+              "function"
+            ],
+            "decorators": [],
+            "end_line": 31,
+            "lang": "typescript",
+            "line_number": 23,
+            "name": "computeTotal",
+            "parameter_count": 2,
+            "type_parameters": [
+              "T"
+            ]
+          },
+          {
+            "decorators": [],
+            "enclosing_function": "computeTotal",
+            "end_line": 29,
+            "lang": "typescript",
+            "line_number": 27,
+            "name": "nestedRound",
+            "parameter_count": 1,
+            "type_parameters": []
+          },
+          {
+            "decorators": [],
+            "end_line": 35,
+            "lang": "typescript",
+            "line_number": 33,
+            "name": "internalHelper",
+            "parameter_count": 1,
+            "type_parameters": []
+          },
+          {
+            "decorators": [],
+            "end_line": 42,
+            "lang": "typescript",
+            "line_number": 37,
+            "name": "formatAmount",
+            "parameter_count": 2,
+            "type_parameters": []
+          },
+          {
+            "class_context": "InvoiceService",
+            "dead_code_root_kinds": [
+              "typescript.interface_method_implementation"
+            ],
+            "declaration_merge_count": 2,
+            "declaration_merge_group": "computeTotal",
+            "declaration_merge_kinds": [
+              "function"
+            ],
+            "decorators": [],
+            "end_line": 51,
+            "lang": "typescript",
+            "line_number": 49,
+            "name": "computeTotal",
+            "parameter_count": 1,
+            "type_parameters": []
+          },
+          {
+            "class_context": "InvoiceService",
+            "decorators": [],
+            "end_line": 55,
+            "lang": "typescript",
+            "line_number": 53,
+            "name": "secretCalc",
+            "parameter_count": 1,
+            "type_parameters": []
+          }
+        ],
+        "interfaces": [
+          {
+            "end_line": 10,
+            "lang": "typescript",
+            "line_number": 8,
+            "name": "Identifiable",
+            "type_parameters": [
+              "T"
+            ]
+          }
+        ],
+        "type_aliases": [
+          {
+            "end_line": 12,
+            "lang": "typescript",
+            "line_number": 12,
+            "name": "CurrencyCode",
+            "type_parameters": []
+          }
+        ]
+      }
+    },
+    {
+      "fixture": "component.tsx",
+      "fixture_sha256": "4bb67a886a918090cef1524e4fa776470fc930d3321759d8d00ab5c3a9db65b7",
+      "buckets": {
+        "functions": [
+          {
+            "decorators": [],
+            "end_line": 18,
+            "lang": "tsx",
+            "line_number": 11,
+            "name": "PriceBadge",
+            "parameter_count": 1,
+            "type_parameters": []
+          },
+          {
+            "decorators": [],
+            "enclosing_function": "PriceBadge",
+            "end_line": 16,
+            "lang": "tsx",
+            "line_number": 14,
+            "name": "formatLabel",
+            "parameter_count": 1,
+            "type_parameters": []
+          },
+          {
+            "decorators": [],
+            "end_line": 24,
+            "lang": "tsx",
+            "line_number": 20,
+            "name": "StatusCard",
+            "parameter_count": 1,
+            "type_parameters": []
+          }
+        ],
+        "interfaces": [
+          {
+            "end_line": 6,
+            "lang": "tsx",
+            "line_number": 4,
+            "name": "BadgeProps",
+            "type_parameters": []
+          }
+        ]
+      }
+    }
+  ]
+}
