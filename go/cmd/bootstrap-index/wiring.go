@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package main //nolint:filelength // 503 lines: bootstrap projector assembly; the #8648 bounded derive-check wiring tipped it over
+package main
 
 import (
 	"context"

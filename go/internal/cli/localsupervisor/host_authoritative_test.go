@@ -512,7 +512,7 @@ func TestRunOwnedHostWithLayoutClosesManagedPostgresOnBootstrapFailure(t *testin
 				t.Fatalf("pg_ctl stop args = %q, want %q", got, "-D "+dataDir+" stop -m fast\n")
 			}
 			if tc.wantGraphShutdown && !graphStopped {
-				t.Fatal("managed graph shutdown was not called on graph bootstrap failure")
+				t.Fatal("managed graph shutdown was not called on bootstrap failure")
 			}
 		})
 	}

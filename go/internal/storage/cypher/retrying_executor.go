@@ -305,12 +305,6 @@ func isNeo4jConnectivityError(err error) bool {
 	return errors.As(err, &connectivityErr)
 }
 
-// isRetryableGraphWriteError classifies bounded graph-write retries using both
-// driver-level transient signals and statement-aware NornicDB commit conflicts.
-func isRetryableGraphWriteError(err error, stmt Statement) bool {
-	return classifyRetryableGraphWriteError(err, stmt) != ""
-}
-
 func classifyRetryableGraphWriteError(err error, stmt Statement) string {
 	if reason := classifyTransientNeo4jError(err); reason != "" {
 		return reason

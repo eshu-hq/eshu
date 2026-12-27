@@ -323,24 +323,3 @@ func assertNoStatementContains(t *testing.T, stmts []string, disallowed string) 
 		}
 	}
 }
-
-func assertContainsExecutedStatement(t *testing.T, calls []CypherStatement, wantFragment string) {
-	t.Helper()
-
-	for _, call := range calls {
-		if strings.Contains(call.Cypher, wantFragment) {
-			return
-		}
-	}
-	t.Fatalf("executed statements missing fragment %q", wantFragment)
-}
-
-func assertNoExecutedStatementContains(t *testing.T, calls []CypherStatement, disallowed string) {
-	t.Helper()
-
-	for _, call := range calls {
-		if strings.Contains(call.Cypher, disallowed) {
-			t.Fatalf("executed statement %q contains disallowed fragment %q", call.Cypher, disallowed)
-		}
-	}
-}
