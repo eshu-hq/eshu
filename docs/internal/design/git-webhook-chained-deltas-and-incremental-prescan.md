@@ -21,7 +21,7 @@ End-to-end audit of `origin/main` identified four remaining `O(repository size)`
 
 | Candidate | Mechanism | Verdict |
 | --- | --- | --- |
-| Chained `activeCommit..newRef` with `#7319` baseline fence, cumulative `fullCommit..newRef` 50% valve, `MaxDeltaChainDepth = 32`, and capability-gated `githost`/`gitsatellite` stream verification | Every PR merge parses only files changed since `activeCommit`. Tombstones cover every delete/rename since `activeCommit`. Postgres folds `[F, D1, ..., Dk]` sequentially with net tombstone synthesis; `githost` enables incremental chaining only when the satellite advertises `incremental_delta` and enforces fail-closed `delta_incremental == true` on the streamed `repository` fact. | **Chosen** |
+| Chained `activeCommit..newRef` with `#7319` baseline fence, cumulative `fullCommit..newRef` 50% valve, `MaxDeltaChainDepth = 32`, and fail-closed `githost`/`gitsatellite` stream verification | Every PR merge parses only files changed since `activeCommit`. Tombstones cover every delete/rename since `activeCommit`. Postgres folds `[F, D1, ..., Dk]` sequentially with net tombstone synthesis; `githost` diffs `activeCommit..newRef` unconditionally (reconciled with `#13402`), logs satellite `capabilities`/`incremental_delta_capable`, and enforces fail-closed `delta_incremental == true` (`ErrMissingDeltaIncremental`) on the streamed `repository` fact. | **Chosen** |
 | Unconditional `githost` switch or permanent cumulative `githost` | Unconditional switch without satellite capability + stream verification risks silently dropping `D1..D(k-1)` if an older satellite omits `delta_incremental: true`. Leaving `githost` permanently cumulative leaves production binaries `O(N^2)` across chained PR merges. | Rejected |
 
 ### Multi-Hop Tombstone Preservation (`add -> modify -> rename -> delete`)
@@ -55,13 +55,13 @@ All existing `#7319` fence and `#8780` / `#13395` fallback invariants remain enf
 | Metadata-only `git diff --name-only -z fullCommit newRef` count `>= 0.5 * baseFiles` | Full snapshot (re-roots chain) | `delta_exceeds_base_half` + `delta_touched_ratio` |
 | `gitsatellite` stream missing `delta_incremental: true` when `req.DeltaIncremental == true` | Abort stream fail-closed (typed error) | Satellite collection error; zero corrupt generation committed |
 
-### Pure-Go `githost` / `gitsatellite` Capability Contract (Arbiter Fork 2 — Option B)
+### Pure-Go `githost` / `gitsatellite` Contract (Reconciled with `#13402`)
 
-- `gitsatellite.VersionInfo` adds optional `Capabilities []string \`json:"capabilities,omitempty"\`` and `(v VersionInfo) HasCapability(cap string) bool` with closed constant `CapabilityIncrementalDelta = "incremental_delta"`. Older satellites omit `capabilities` and evaluate to `false`.
-- `gitsatellite.CollectRequest` adds `DeltaIncremental bool` and `PrescanCacheDir string`, serialized into `Request.Config` (`"delta_incremental": true`, `"prescan_cache_dir": ...`) only when non-zero, keeping stdin JSON byte-identical for older satellites.
+PR `#13402` (`a1ba8f3423`) subsequently merged into `origin/main` and wired unconditional `activeCommit..newRef` diffing, 32-hop `DeltaChainDepthResolver`, `SelectedRepository.DeltaIncremental`, and `CollectRequest.ReposDir` forwarding (for satellite `.eshu-prescan-cache` reuse) directly into `githost`/`gitsatellite`, retiring the transitional cumulative `githost` fallback. This branch layers the remaining safety, observability, and `O(changed)` guarantees cleanly on top of `#13402`:
+
+- `gitsatellite.VersionInfo` adds optional `Capabilities []string \`json:"capabilities,omitempty"\`` and `(v VersionInfo) HasCapability(cap string) bool` with closed constant `CapabilityIncrementalDelta = "incremental_delta"`, logged on readiness (`capabilities`, `incremental_delta_capable`).
 - `gitsatellite.Client.StreamRepository` enforces fail-closed stream verification in `onFact`: if `req.DeltaIncremental == true` and a streamed `repository` fact has `delta_generation == true` without `delta_incremental == true`, the stream aborts with a typed error (`ErrMissingDeltaIncremental`).
-- `githost.GitSource` attaches a lazy capability probe via context so `NativeRepositorySelector` and `WebhookTriggerRepositorySelector` query `ensureSatelliteReady` only when a repository actually has a new commit to diff — preserving zero satellite spawns on idle polls.
-- `githost.GitSource` skips `countRepositoryFiles(repoPath)` on `repo.Delta == true`, using `len(repo.FileTargets)` for size-tier classification and scheduling order (`0` full-repo walks).
+- `githost.GitSource` verifies satellite readiness lazily only when a cycle actually has repositories to stream (preserving zero satellite spawns on idle polls), logs `delta_incremental` on delta sync events, and skips `countRepositoryFiles(repoPath)` on `repo.Delta == true`, using `len(repo.FileTargets)` for size-tier classification and scheduling order (`0` full-repo walks).
 
 ---
 
@@ -143,7 +143,7 @@ When `repository.Delta && len(repository.FileTargets) == 0`:
 
 ## 4. Retirement and Deletion Contract
 
-- **Transitional cumulative `fullCommit..newRef` branch in `githost/cumulative_delta.go`:** Retained strictly while older `eshu-collector-git-satellite` binaries that do not advertise `capabilities: ["incremental_delta"]` remain supported. **Sunset trigger:** Delete `cumulativeGitDelta` cumulative branch and `IncrementalDeltaSupported` gating in `githost` once all supported `eshu-collector-git-satellite` releases advertise `incremental_delta` and `VerifyReadiness` requires it.
+- **Transitional cumulative `fullCommit..newRef` branch in `githost/cumulative_delta.go`:** Retired upstream in `#13402` (`a1ba8f3423`); `githost` now unconditionally diffs `activeCommit..newRef` with `delta_incremental: true` and relies on `gitsatellite.ErrMissingDeltaIncremental` to fail closed if a satellite omits `delta_incremental: true` on a delta generation.
 - **`prescancache` Schema v1:** Replaced in place by Schema v2 (`SchemaVersion = 2`). Legacy v1 files on disk miss cleanly on version check and are overwritten atomically on the next snapshot; zero migration script or dual-reader code is retained.
 - **No permanent feature flags or dual-mode env vars:** Webhook `Interval: 0`, delete-only empty `fileSet`, and `prescancache` v2 warm fenced discovery skip are unconditional default behavior with automatic fail-closed fallback.
 

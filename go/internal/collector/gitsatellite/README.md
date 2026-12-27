@@ -62,5 +62,6 @@ pure-Go (`CGO_ENABLED=0`) with zero `internal/parser`, `tree-sitter`, or
 ## Verification
 
 ```bash
-cd go && CGO_ENABLED=0 go test -race -count=1 ./internal/collector/gitsatellite
+cd go && CGO_ENABLED=0 go test -count=1 ./internal/collector/gitsatellite
+cd go && go test -race -count=1 ./internal/collector/gitsatellite
 ```

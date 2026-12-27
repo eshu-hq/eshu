@@ -66,9 +66,8 @@ batch it launches `startStream`, which:
    `LargeRepoMaxConcurrent`) before snapshotting so at most N large parses run
    concurrently. In `githost.GitSource`, each worker streams the repository
    through `gitsatellite.Client.StreamRepository`; readiness
-   (`VerifyReadiness`) is probed lazily once per source when a repository first
-   needs capability negotiation or streaming, keeping idle polls at zero
-   satellite spawns.
+   (`VerifyReadiness`) is verified lazily once per source when a cycle has
+   repositories to stream, keeping idle polls at zero satellite spawns.
 5. A coordinator goroutine closes `s.stream` when all workers finish.
 
 Subsequent `Next` calls read one generation from `s.stream`. When the stream
@@ -181,18 +180,16 @@ against `fullCommit`'s `git ls-tree` file count) and a 32-hop chain-depth cap
 (`maxDeltaChainDepth = 32`, `delta_chain_depth_exceeded`) checked through
 `DeltaChainDepthResolver`.
 
-In `githost`/`gitsatellite`, incremental chaining is capability-gated:
-`githost` lazily checks
-`VersionInfo.HasCapability(gitsatellite.CapabilityIncrementalDelta)`
-(`"incremental_delta"`) only when a repository has a new commit to diff against
-a reachable baseline, forwards `delta_incremental` and `prescan_cache_dir`
-(`<ReposDir>/.eshu-prescan-cache`) when supported, and falls back to the legacy
-cumulative `fullCommit..newRef` diff for older satellites that do not advertise
-the capability. On the receive side, `gitsatellite.Client.StreamRepository`
-enforces fail-closed verification: when `req.DeltaIncremental` is true and a
-streamed `repository` fact sets `delta_generation: true` without
-`delta_incremental: true`, the stream aborts with `ErrMissingDeltaIncremental`
-so no corrupt delta generation commits.
+In `githost`/`gitsatellite`, `githost` diffs `activeCommit..newRef` under the
+same 50% cumulative growth valve and 32-hop `DeltaChainDepthResolver` bound,
+forwards `delta_incremental` and `repos_dir` (for `.eshu-prescan-cache` reuse)
+over stdin JSON, skips full-repo `countRepositoryFiles` walks on delta
+repositories, and logs satellite `capabilities` / `incremental_delta_capable`
+on lazy readiness verification. On the receive side,
+`gitsatellite.Client.StreamRepository` enforces fail-closed verification: when
+`req.DeltaIncremental` is true and a streamed `repository` fact sets
+`delta_generation: true` without `delta_incremental: true`, the stream aborts
+with `ErrMissingDeltaIncremental` so no corrupt delta generation commits.
 
 Delta snapshots add repository fact metadata (`delta_generation`,
 `delta_incremental`, `delta_relative_paths`, and

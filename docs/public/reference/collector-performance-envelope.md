@@ -13,7 +13,7 @@ Related references:
 
 | Mechanism | Collector scope | Role | Authoritative backstop |
 | --- | --- | --- | --- |
-| Chained projected-commit deltas and cached pre-scan v2 | `git` | Diffs `activeCommit..newRef` incrementally (`delta_incremental: true`) with a 50% cumulative growth valve and 32-hop chain cap, keeps webhook syncs off scheduled 24h/`graph_dirty` reconciles, reuses per-scope cached pre-scan v2, and negotiates `incremental_delta` with the Git satellite. | Periodic [Reconciliation Sweep](reconciliation-sweep.md) full snapshots. |
+| Chained projected-commit deltas and cached pre-scan v2 | `git` | Diffs `activeCommit..newRef` incrementally (`delta_incremental: true`) with a 50% cumulative growth valve and 32-hop chain cap, keeps webhook syncs off scheduled 24h/`graph_dirty` reconciles, reuses per-scope cached pre-scan v2, and verifies `delta_incremental` fail-closed with the Git satellite. | Periodic [Reconciliation Sweep](reconciliation-sweep.md) full snapshots. |
 | Monotonic rolling-window cursors | `vulnerability_intelligence` (NVD and GHSA) | Tracks feed time windows in `vulnerability_nvd_window_cursors` and `vulnerability_ghsa_window_cursors`. | Existing NVD/GHSA planners and full-feed reconciliation. |
 | Generic CAS-fenced scope cursors | Non-Git satellite collectors (`collector_scope_cursors`) | Stores opaque ETags, state serials, digests, watermarks, or watch checkpoints per `(collector_instance_id, collector_kind, scope_id)`. | Periodic full scope reconciliation per collector family. |
 | Bounded live-infrastructure deltas | `aws`, `gcp`, `kubernetes_live` | Coalesces per-resource or per-UID change hints into bounded batches before falling back to a full slice scan or relist. | Scheduled full slice reconciliation or full cluster relist. |
@@ -47,12 +47,12 @@ Each repository scope maintains an atomic JSON cache under `<ReposDir>/.eshu-pre
 - **Warm fenced discovery skip:** when a fenced delta hits a valid v2 cache with `HasSymlinks == false`, no symlink targets, and no changed or deleted control files (`.gitignore`, `.eshuignore`, `go.mod`, `.eshu/*`, `CODEOWNERS`, `.gitmodules`), discovery skips the full-repository walk and `O(N)` `os.Stat` loops, resolves only `FileTargets`, reads only `<repoPath>/.github/workflows` for static workflow image evidence, and re-scans only changed files (plus same-directory `.kt`/`.kts` siblings on Kotlin changes or deletions and Go Pass 5 files in packages whose `InterfaceReturnsDigest` changed).
 - **Automatic fallback and mtime healing:** any cache miss, key mismatch, control-file touch, or symlink falls back cleanly to full repository discovery and full pre-scan before rewriting the cache. Unfenced or fallback deltas check `(Size, MtimeUnixNano)` and heal mtime-only drift via capped SHA-256 without re-parsing.
 
-### Capability-gated `githost`/`gitsatellite` negotiation
+### `githost`/`gitsatellite` incremental delta contract
 
-The pure-Go core host (`go/internal/collector/githost`) negotiates incremental deltas with the out-of-tree `eshu-collector-git-satellite` binary through `go/internal/collector/gitsatellite`:
+The pure-Go core host (`go/internal/collector/githost`) drives the out-of-tree `eshu-collector-git-satellite` binary through `go/internal/collector/gitsatellite`:
 
-- **Lazy capability probe:** `githost` checks `VersionInfo.HasCapability("incremental_delta")` (`CapabilityIncrementalDelta`) only when a repository actually has a new commit to diff against a reachable baseline, keeping idle polls at zero satellite spawns.
-- **Delta request and zero-walk scheduling:** when supported, `githost` forwards `delta_incremental` and `prescan_cache_dir` over stdin JSON and sizes delta repositories from `len(repo.FileTargets)` instead of walking the checkout with `countRepositoryFiles`. Satellites that do not advertise `incremental_delta` stay on the cumulative `fullCommit..newRef` path without wire changes.
+- **Lazy readiness & capability observability:** `githost` verifies satellite readiness lazily only when a cycle has repositories to stream (keeping idle polls at zero satellite spawns), and `gitsatellite.Client.VerifyReadiness` parses and logs optional `capabilities` (`VersionInfo.HasCapability("incremental_delta")`, `incremental_delta_capable`).
+- **Delta request and zero-walk scheduling:** `githost` diffs `activeCommit..newRef` under the 50% cumulative growth valve and 32-hop `DeltaChainDepthResolver` bound, forwards `delta_incremental` and `repos_dir` (used by the satellite for `.eshu-prescan-cache` reuse) over stdin JSON, and sizes delta repositories from `len(repo.FileTargets)` instead of walking the checkout with `countRepositoryFiles`.
 - **Fail-closed stream verification:** when `req.DeltaIncremental` is true, `gitsatellite.Client.StreamRepository` aborts with `ErrMissingDeltaIncremental` if any streamed delta `repository` fact omits `delta_incremental: true`, preventing a mismatched satellite from committing a partial delta as cumulative.
 
 ## Generic scope cursor contract (`collector-sdk/v1alpha3`)

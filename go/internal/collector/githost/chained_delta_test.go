@@ -584,7 +584,7 @@ func TestGitHostEndToEndSatelliteFailClosedOnMissingDeltaIncremental(t *testing.
 	})
 }
 
-func TestGitHostPrioritySelectorPropagatesCapabilityProbeToWebhookAndNative(t *testing.T) {
+func TestGitHostPrioritySelectorEmitsIncrementalDeltaOnNativeFallthrough(t *testing.T) {
 	t.Parallel()
 
 	f := newGitHostFixture(t)
