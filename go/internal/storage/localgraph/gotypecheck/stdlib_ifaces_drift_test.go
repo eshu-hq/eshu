@@ -110,6 +110,7 @@ func TestStdlibAnonymousAndUnexportedInterfaceDriftGuard(t *testing.T) {
 		"net/http:RoundTrip":                  "covered by net/http.RoundTripper",
 		"net/http:RoundTripErr":               "internal net/http transport hook",
 		"net/http:ServeConnFunc":              "x/net/http2 internal bridge",
+		"net/http:UnencryptedNetConn":         "x/net/http2 h2_bundle internal bridge",
 		"os:Network":                          "os zero_copy_linux poll.FD internal hook",
 		"os:PollFD":                           "os zero_copy_linux poll.FD internal hook",
 		"testing:CrashPath":                   "error-type rule (testing/fuzz internal error)",
