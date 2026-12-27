@@ -473,4 +473,18 @@ func TestLogsForLayoutReadsGraphLogAndFallsBackToLegacyLog(t *testing.T) {
 			t.Fatalf("LogsForLayout() error = %v, want missing graph log error", err)
 		}
 	})
+
+	t.Run("surfaces non-not-exist open error on legacy log", func(t *testing.T) {
+		t.Parallel()
+		logsDir := t.TempDir()
+		legacyPath := filepath.Join(logsDir, "graph-nornicdb.log")
+		if err := os.Symlink(legacyPath, legacyPath); err != nil {
+			t.Fatalf("create self-referential legacy log symlink: %v", err)
+		}
+		var buf bytes.Buffer
+		err := LogsForLayout(eshulocal.Layout{LogsDir: logsDir}, &buf)
+		if err == nil || !strings.Contains(err.Error(), "open graph log") || !strings.Contains(err.Error(), "graph-nornicdb.log") {
+			t.Fatalf("LogsForLayout() error = %v, want open graph log error naming graph-nornicdb.log", err)
+		}
+	})
 }

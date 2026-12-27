@@ -140,6 +140,9 @@ func LogsForLayout(layout eshulocal.Layout, out io.Writer) error {
 			logPath = legacyPath
 			file = legacyFile
 			err = nil
+		} else if !errors.Is(legacyErr, os.ErrNotExist) {
+			logPath = legacyPath
+			err = legacyErr
 		}
 	}
 	if err != nil {
