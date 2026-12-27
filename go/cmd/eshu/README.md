@@ -54,8 +54,10 @@ plus the satellite. The satellite address travels on flags, never on
     and `install nornicdb` (preserving the managed-home filesystem seam and
     fail-closed source policy)
   - `watch` and `w` (`watch.go`): re-exec `local-host watch` for a workspace
-  - `local` (`local.go`, wrapping `internal/localmcp`): zero-Docker embedded
-    SQLite code-graph mode (`index`, `mcp`, `hooks install`, `hooks snippet`)
+  - `local` (`local.go`, `local_runtime.go`, wrapping `internal/storage/localgraph`
+    and `internal/localhooks`): zero-Docker embedded SQLite code-graph mode
+    (`index`, `mcp` delegating stdio serving to `eshu-mcp --transport stdio
+    --local-sqlite`, `hooks install`, `hooks snippet`)
   - `local-host` (hidden, `local_host.go`): internal re-exec target (`watch`,
     `mcp-stdio`) and `local-host/v1` protocol (`handshake`, `session`,
     `bootstrap-index`) with signal handling over `internal/cli/localsupervisor`

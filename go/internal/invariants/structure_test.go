@@ -128,6 +128,10 @@ const (
 	// eshu-mcp satellite in #13258. No core Go file may import it again.
 	retiredMCPImportPrefix = "github.com/eshu-hq/eshu/go/internal/mcp"
 
+	// retiredLocalMCPImportPrefix is the temporary local stdio MCP package
+	// retired once eshu-mcp gained --transport stdio --local-sqlite.
+	retiredLocalMCPImportPrefix = "github.com/eshu-hq/eshu/go/internal/localmcp"
+
 	minReducerSubdirs     = 28
 	minNamespacePackages  = 12
 	minProjectorSinglePkg = 11
@@ -379,14 +383,19 @@ func TestNoDirgateSuppression(t *testing.T) {
 	runStructureCheck(t, reducerSubdirs(t), minReducerSubdirs, "reducer subpackages", dirgateSuppressions)
 }
 
-// TestInternalMCPRetired pins the #13258 satellite extraction: the in-tree
-// MCP transport is gone and no core Go file imports it. Tool names and schemas
+// TestInternalMCPRetired pins the #13258 satellite extraction and the
+// subsequent retirement of go/internal/localmcp: neither in-tree MCP transport
+// exists and no core Go file imports either package. Tool names and schemas
 // come from internal/apicontract/toolcatalog; the eshu-mcp satellite owns
-// registration, routing, and transport.
+// registration, routing, and transport (including --transport stdio
+// --local-sqlite).
 func TestInternalMCPRetired(t *testing.T) {
 	t.Parallel()
 	if _, err := os.Stat(filepath.Join(repoRoot, "go", "internal", "mcp")); !os.IsNotExist(err) {
 		t.Fatalf("go/internal/mcp still exists (stat err=%v); the MCP transport retired to the eshu-mcp satellite in #13258", err)
+	}
+	if _, err := os.Stat(filepath.Join(repoRoot, "go", "internal", "localmcp")); !os.IsNotExist(err) {
+		t.Fatalf("go/internal/localmcp still exists (stat err=%v); local SQLite stdio MCP serving retired to eshu-mcp (--transport stdio --local-sqlite)", err)
 	}
 	files, err := walkGoFiles(repoRoot)
 	if err != nil {
@@ -405,6 +414,9 @@ func TestInternalMCPRetired(t *testing.T) {
 			}
 			if value == retiredMCPImportPrefix || strings.HasPrefix(value, retiredMCPImportPrefix+"/") {
 				t.Errorf("%s imports retired %s; use internal/apicontract/toolcatalog or the satellite surface", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
+			}
+			if value == retiredLocalMCPImportPrefix || strings.HasPrefix(value, retiredLocalMCPImportPrefix+"/") {
+				t.Errorf("%s imports retired %s; use internal/localhooks or delegate to eshu-mcp", file.repoRel+":"+strconv.Itoa(fset.Position(spec.Pos()).Line), value)
 			}
 		}
 	}

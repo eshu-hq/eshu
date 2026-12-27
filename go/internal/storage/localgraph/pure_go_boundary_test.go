@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package localmcp
+package localgraph
 
 import (
 	"os"
@@ -14,7 +14,7 @@ import (
 )
 
 // TestLocalGraphPackagesRemainPureGo pins Arbiter Fork 2 / C2.7: the zero-Docker
-// local SQLite packages (localgraph, localgraphquery, localmcp) must resolve
+// local SQLite packages (localgraph, localgraphquery, localhooks) must resolve
 // cleanly under CGO_ENABLED=0 with zero CgoFiles and zero dependencies on
 // runtime/cgo, internal/parser, tree-sitter, or internal/collector/{repo,git}.
 func TestLocalGraphPackagesRemainPureGo(t *testing.T) {
@@ -24,12 +24,12 @@ func TestLocalGraphPackagesRemainPureGo(t *testing.T) {
 	if !ok {
 		t.Fatal("runtime.Caller failed")
 	}
-	goModuleDir := filepath.Clean(filepath.Join(filepath.Dir(thisFile), "..", ".."))
+	goModuleDir := filepath.Clean(filepath.Join(filepath.Dir(thisFile), "..", "..", ".."))
 
 	packages := []string{
 		"./internal/storage/localgraph/...",
 		"./internal/localgraphquery/...",
-		"./internal/localmcp/...",
+		"./internal/localhooks/...",
 	}
 	args := append([]string{"list", "-deps", "-f", "{{.ImportPath}} {{len .CgoFiles}}"}, packages...)
 	cmd := exec.Command("go", args...)

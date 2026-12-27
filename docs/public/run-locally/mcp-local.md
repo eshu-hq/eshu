@@ -31,6 +31,18 @@ hard `64 KiB` response byte budget, and automatic incremental refresh):
 eshu local mcp --worktree /path/to/repo
 ```
 
+`eshu local mcp` delegates stdio MCP serving to the standalone `eshu-mcp`
+binary (`eshu-mcp --transport stdio --local-sqlite`), resolving `ESHU_MCP_BIN`
+first and falling back to `eshu-mcp` on `PATH`. It forwards the resolved
+worktree root, `--surface`, `--shape`, `--compact`, and `--auto-index` flags
+and sets `ESHU_LOCAL_INDEXER_BIN` to the active `eshu` executable when unset so
+`eshu-mcp` refreshes stale or missing SQLite indexes automatically. You can
+also invoke `eshu-mcp` directly:
+
+```bash
+eshu-mcp --transport stdio --local-sqlite --worktree /path/to/repo
+```
+
 Install idempotent `post-commit` and `post-checkout` git hooks for background
 O(changed files) refresh, and print ready-to-paste client configs for Claude
 Code, Codex, or Antigravity:
