@@ -118,6 +118,12 @@ linters:
           deny:
             - pkg: github.com/eshu-hq/eshu/go/cmd
               desc: internal packages must not import cmd entrypoints; cmd wires internal, not the reverse
+        localsupervisor-no-collector:
+          files:
+            - "**/internal/cli/localsupervisor/**"
+          deny:
+            - pkg: github.com/eshu-hq/eshu/go/internal/collector
+              desc: localsupervisor must not import internal/collector; use stdlib-only internal/fsrepodiscovery for workspace repository discovery
         # #13355 Wave 3A: all 12 pure-Go core binaries, Git satellite host
         # packages, and core runtime packages must not depend on
         # internal/parser, tree-sitter, or legacy git/repo collectors; shared

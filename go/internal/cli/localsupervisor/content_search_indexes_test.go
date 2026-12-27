@@ -105,3 +105,68 @@ func TestLocalContentSearchIndexExpectedProjectorsDiscoversRealWorkspace(t *test
 		t.Fatalf("localContentSearchIndexExpectedProjectors() = %d, want 2", got)
 	}
 }
+
+func TestLocalContentSearchIndexExpectedProjectorsParityCases(t *testing.T) {
+	t.Parallel()
+
+	t.Run("multi-repo with worktree and hidden dir exclusion", func(t *testing.T) {
+		t.Parallel()
+		workspace := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(workspace, "api", ".git"), 0o750); err != nil {
+			t.Fatalf("mkdir api/.git: %v", err)
+		}
+		wtDir := filepath.Join(workspace, "web-wt")
+		if err := os.MkdirAll(wtDir, 0o750); err != nil {
+			t.Fatalf("mkdir web-wt: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(wtDir, ".git"), []byte("gitdir: /tmp/web/.git/worktrees/wt\n"), 0o600); err != nil {
+			t.Fatalf("write web-wt/.git: %v", err)
+		}
+		if err := os.MkdirAll(filepath.Join(workspace, ".hidden", "ignored", ".git"), 0o750); err != nil {
+			t.Fatalf("mkdir .hidden/ignored/.git: %v", err)
+		}
+
+		got, err := localContentSearchIndexExpectedProjectors(workspace)
+		if err != nil {
+			t.Fatalf("localContentSearchIndexExpectedProjectors() error = %v", err)
+		}
+		if got != 2 {
+			t.Fatalf("localContentSearchIndexExpectedProjectors() = %d, want 2", got)
+		}
+	})
+
+	t.Run("single non-git file-bearing repo fallback", func(t *testing.T) {
+		t.Parallel()
+		workspace := t.TempDir()
+		if err := os.WriteFile(filepath.Join(workspace, "main.go"), []byte("package main\n"), 0o600); err != nil {
+			t.Fatalf("write main.go: %v", err)
+		}
+		if err := os.MkdirAll(filepath.Join(workspace, "pkg", "sub"), 0o750); err != nil {
+			t.Fatalf("mkdir pkg/sub: %v", err)
+		}
+
+		got, err := localContentSearchIndexExpectedProjectors(workspace)
+		if err != nil {
+			t.Fatalf("localContentSearchIndexExpectedProjectors() error = %v", err)
+		}
+		if got != 1 {
+			t.Fatalf("localContentSearchIndexExpectedProjectors() = %d, want 1", got)
+		}
+	})
+
+	t.Run("single git repo at root", func(t *testing.T) {
+		t.Parallel()
+		workspace := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(workspace, ".git"), 0o750); err != nil {
+			t.Fatalf("mkdir .git: %v", err)
+		}
+
+		got, err := localContentSearchIndexExpectedProjectors(workspace)
+		if err != nil {
+			t.Fatalf("localContentSearchIndexExpectedProjectors() error = %v", err)
+		}
+		if got != 1 {
+			t.Fatalf("localContentSearchIndexExpectedProjectors() = %d, want 1", got)
+		}
+	})
+}

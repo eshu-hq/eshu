@@ -109,12 +109,19 @@ would let a test stub one and silently miss the other.
 ## Dependencies
 
 `internal/eshulocal` (workspace layout, owner lock and record, embedded
-Postgres), `internal/cli/graphinstall` (binary install and the managed-binary
-lookup), `internal/query` (profile and graph-backend parsing),
-`internal/graph` and `internal/graphschemacompat` (graph schema bootstrap and
-its applied marker), `internal/storage/postgres` (bootstrap definitions,
-content-search indexes, IaC reachability materialization), `internal/status`
-(the progress report), `internal/buildinfo`, and `internal/cpubudget`.
+Postgres), `internal/fsrepodiscovery` (pure-stdlib filesystem repository
+discovery for deferred content-search index projector counts),
+`internal/cli/graphinstall` (binary install and the managed-binary
+lookup), `internal/graph` and `internal/graphschemacompat` (graph schema
+bootstrap and its applied marker), `internal/storage/postgres` (bootstrap
+definitions, content-search indexes, IaC reachability materialization),
+`internal/status` (the progress report), `internal/buildinfo`, and
+`internal/cpubudget`.
+
+This package stays pure-Go under `CGO_ENABLED=0` and imports zero packages
+under `internal/collector` or `internal/parser` (pinned by
+`pure_go_boundary_test.go` and the `localsupervisor-no-collector` depguard
+rule).
 
 Under the `nolocalllm` build tag it also imports
 `github.com/orneryd/nornicdb/pkg/{auth,bolt,buildinfo,config,cypher,server,storage}`
