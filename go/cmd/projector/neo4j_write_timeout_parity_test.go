@@ -20,7 +20,7 @@ func TestProjectorCanonicalExecutorBoundsNeo4jWrites(t *testing.T) {
 
 	getenv := timeoutGetenv("20ms")
 	executor := projectorCanonicalExecutorForGraphBackend(
-		blockingNeo4jTimeoutExecutor{}, getenv, nil, nil, nil,
+		blockingNeo4jTimeoutExecutor{}, getenv, nil, nil,
 	)
 	requireRetryableGraphWriteTimeout(t, runBoundedCanonicalGroup(t, executor))
 }
@@ -35,7 +35,7 @@ func TestProjectorCanonicalExecutorBoundsUnsetNeo4jByDefault(t *testing.T) {
 		t.Helper()
 		getenv := timeoutGetenv(raw)
 		return projectorCanonicalExecutorForGraphBackend(
-			blockingNeo4jTimeoutExecutor{}, getenv, nil, nil, nil,
+			blockingNeo4jTimeoutExecutor{}, getenv, nil, nil,
 		)
 	}
 	t.Run("unset wraps with default", func(t *testing.T) {

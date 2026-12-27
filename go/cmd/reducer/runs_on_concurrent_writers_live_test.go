@@ -157,7 +157,7 @@ func raceRunsOnWriters(t *testing.T, runner neo4jSessionRunner, writers cypherRu
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	pairs := seedRunsOnRacePairs(t, ctx, runner, mode, trials)
-	materializer := reducer.NewWorkloadMaterializer(newReducerCypherExecutor(writers, nil, nil))
+	materializer := reducer.NewWorkloadMaterializer(newReducerCypherExecutor(writers, nil))
 	edgeWriter := edgewriter.NewEdgeWriter(newReducerNeo4jExecutor(writers, nil), 1)
 	started := time.Now()
 	var slowest time.Duration

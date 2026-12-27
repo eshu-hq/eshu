@@ -19,7 +19,7 @@ func TestReducerCypherExecutorSkipsOversizedIndexKeys(t *testing.T) {
 	t.Parallel()
 
 	session := &runCypherOnlySession{}
-	exec := newReducerCypherExecutor(session, nil, nil)
+	exec := newReducerCypherExecutor(session, nil)
 	cypher := "UNWIND $rows AS row\nMERGE (w:Workload {id: row.workload_id})\nSET w.name = row.name"
 	big := strings.Repeat("w", 9000)
 	rows := []map[string]any{

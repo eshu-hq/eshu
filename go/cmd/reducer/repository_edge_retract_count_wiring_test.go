@@ -48,7 +48,7 @@ func TestProductionWorkloadMaterializerCountsRepositoryEdgeRetracts(t *testing.T
 			session := &deleteReportingSession{deleted: 3}
 			getenv := func(key string) string { return env[key] }
 			cypherExec := newReducerGraphWriteGate(getenv, nil).boundCypherExecutor(
-				newReducerCypherExecutor(session, nil, nil),
+				newReducerCypherExecutor(session, nil),
 			)
 			outer := sourcecypher.NewWriteCountsCollector()
 			ctx := sourcecypher.WithWriteCountsCollector(context.Background(), outer)

@@ -245,25 +245,6 @@ func TestDrainWorkloadInstanceExistenceWiring(t *testing.T) {
 	}
 }
 
-// TestDrainApplyReducerCaptureNilSession covers neo4j_wiring.go: a nil
-// capture session returns both seams unchanged, now typed through the
-// contract port.
-func TestDrainApplyReducerCaptureNilSession(t *testing.T) {
-	exec := newReducerNeo4jExecutor(&fakeNeo4jSession{}, nil)
-	reader := &fakeDrainReader{rows: []map[string]any{{"n": 1}}}
-	gotExec, gotReader := applyReducerCapture(nil, exec, reader)
-	if !reflect.DeepEqual(gotExec, exec) {
-		t.Fatalf("applyReducerCapture(nil) executor changed: %T", gotExec)
-	}
-	if gotReader != readport.GraphQuery(reader) {
-		t.Fatalf("applyReducerCapture(nil) reader changed: %T", gotReader)
-	}
-	row, err := gotReader.RunSingle(context.Background(), "RETURN 1 AS n", nil)
-	if err != nil || row["n"] != 1 {
-		t.Fatalf("decorated RunSingle() = %v, %v; want {n:1}, nil", row, err)
-	}
-}
-
 // TestDrainIdAnchorCensusReaderFallback covers run.go: the census prefers the
 // raw port, falls back to the contract-typed decorated reader, and reports
 // nil when neither is configured.

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/eshu-hq/eshu/go/internal/graph/capture"
 	"github.com/eshu-hq/eshu/go/internal/reducer"
 	"github.com/eshu-hq/eshu/go/internal/reducer/workload/legacy/retire"
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
@@ -149,14 +148,11 @@ type reducerCypherExecutor struct {
 }
 
 // newReducerCypherExecutor builds a reducerCypherExecutor around session
-// with its own persistent RetryingExecutor. instruments may be nil. A nil
-// capture session leaves the chain unchanged; otherwise the runner adapter
-// records below the retry seam, so a retried attempt re-records — the A/A
-// control run quantifies that noise before the gate goes blocking.
-func newReducerCypherExecutor(session cypherRunner, instruments *telemetry.Instruments, captureSession *capture.Session) reducerCypherExecutor {
+// with its own persistent RetryingExecutor. instruments may be nil.
+func newReducerCypherExecutor(session cypherRunner, instruments *telemetry.Instruments) reducerCypherExecutor {
 	return reducerCypherExecutor{
 		retry: &sourcecypher.RetryingExecutor{
-			Inner:       captureSession.Writer(cypherRunnerStatementExecutor{runner: session}),
+			Inner:       cypherRunnerStatementExecutor{runner: session},
 			Instruments: instruments,
 		},
 	}
@@ -199,7 +195,7 @@ func (e reducerCypherExecutor) ExecuteCypher(ctx context.Context, cypher string,
 // sourcecypher.ReportWriteCounts. It satisfies retract.CountingExecutor
 // (internal/reducer/workload/retract) so the #7285 stale
 // repository-edge retract can record what it removed. Every counter entry is
-// forwarded to a collector already on ctx, so differential capture still sees
+// forwarded to a collector already on ctx, so an outer collector still sees
 // the statement.
 func (e reducerCypherExecutor) ExecuteCypherCountingRelationshipDeletes(
 	ctx context.Context,
@@ -223,7 +219,7 @@ func (e reducerCypherExecutor) ExecuteCypherCountingRelationshipDeletes(
 // reports through sourcecypher.ReportWriteCounts. It satisfies retire.Writer
 // (internal/reducer/workload/legacy/retire) so the legacy Workload retirement
 // can report what it removed. Every counter entry is forwarded to a collector
-// already on ctx, so differential capture still sees the statement.
+// already on ctx, so an outer collector still sees the statement.
 func (e reducerCypherExecutor) ExecuteCypherCountingNodeDeletes(
 	ctx context.Context,
 	cypher string,

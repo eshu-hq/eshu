@@ -34,7 +34,7 @@ func TestProductionWorkloadMaterializerWiresDeploymentSourceProber(t *testing.T)
 			build := func(probeFound bool) (*reducer.WorkloadMaterializer, *fakeNeo4jSession) {
 				session := &fakeNeo4jSession{probeFound: probeFound}
 				cypherExec := newReducerGraphWriteGate(getenv, nil).boundCypherExecutor(
-					newReducerCypherExecutor(session, nil, nil),
+					newReducerCypherExecutor(session, nil),
 				)
 				return newProbedWorkloadMaterializer(cypherExec, nil, nil, nil), session
 			}
