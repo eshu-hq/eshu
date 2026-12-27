@@ -157,20 +157,6 @@ type TargetedMaintenanceOutcome struct {
 	Kind      TargetedMaintenanceOutcomeKind
 }
 
-// Err returns nil for a published phase and the matching sentinel otherwise.
-func (o TargetedMaintenanceOutcome) Err() error {
-	switch o.Kind {
-	case TargetedMaintenancePublished:
-		return nil
-	case TargetedMaintenanceNotActive:
-		return ErrTargetedMaintenanceNotActive
-	case TargetedMaintenanceInapplicable:
-		return ErrTargetedMaintenanceInapplicable
-	default:
-		return ErrTargetedMaintenanceRetry
-	}
-}
-
 // buildTargetedMaintenanceSnapshot returns the scope -> generation snapshot
 // the batch and fan-in guards compare against: one generation per scope over
 // the loaded and affected partitions. A scope the two sets name with

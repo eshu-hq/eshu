@@ -131,13 +131,13 @@ Both are recorded in (#6782).
 ### Differential oracle contract (retired)
 
 The two-backend differential capture oracle (`differential-capture` /
-`differential` jobs, `go/internal/graph/capture`,
-`go/internal/backendconformance/statementmanifest`, and the
-`golden-corpus-differential` registry row) was retired once Neo4j became the
-sole supported graph backend (#7331). Per-backend truth is asserted by blocking
-Neo4j gates: B-7 (`corpus-gate (neo4j)` in `golden-corpus-gate.yml`, including
-`graph/anchor_census` and `graph/module_identity`) and the Neo4j conformance
-corpora (`TestLiveBackendConformance` in `e2e-tests.yml`). See
+`differential` jobs, the former differential-capture and statement-manifest
+packages, and the `golden-corpus-differential` registry row) was retired once
+Neo4j became the sole supported graph backend (#7331). Per-backend truth is
+asserted by blocking Neo4j gates: B-7 (`corpus-gate (neo4j)` in
+`golden-corpus-gate.yml`, including `graph/anchor_census` and
+`graph/module_identity`) and the Neo4j conformance corpora
+(`TestLiveBackendConformance` in `e2e-tests.yml`). See
 [Golden Corpus Gate](../../public/reference/local-testing/golden-corpus-gate.md#anchor-census-and-module-identity).
 
 ## Profile Matrix

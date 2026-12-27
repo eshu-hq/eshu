@@ -270,9 +270,8 @@ storage, the pipeline command binaries, the cassettes, or the snapshot). Its
 `specs/ci-gates.v1.yaml`), because Neo4j is the supported backend.
 `corpus-gate (nornicdb)` was watch-only (`golden-corpus-gate`: `blocking: false`,
 layer `secondary`) and is now off in CI (2026-11-05, manual tier): a red NornicDB cell was a backend-drift signal to triage, and
-`required-gates-complete` does not wait for it. The `differential nornicdb vs
-neo4j` join consumes Neo4j captures only and stays blocking. Its two producers are the two `differential-capture` cells (`pair: [1, 2]`, `graph_backend: [neo4j]`),
-which run in parallel on separate hosted runners with fail-fast disabled;
-local runs sharing a host still use the cross-run lock and run serially. The
+`required-gates-complete` does not wait for it. The former `differential-capture`
+and `differential nornicdb vs neo4j` jobs have been retired along with NornicDB
+support; local runs sharing a host still use the cross-run lock and run serially. The
 replay-coverage manifest cites the Neo4j row as each entry's `proof_gate`,
 because the coverage gate rejects a proof gate that does not block.

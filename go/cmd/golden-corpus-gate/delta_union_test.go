@@ -164,7 +164,10 @@ func TestEvaluateDeltaUnionSnapshotGraphErrorFails(t *testing.T) {
 }
 
 func TestDeltaUnionPhaseRegistered(t *testing.T) {
-	phases := phaseSet("all")
+	phases, err := phaseSet("all")
+	if err != nil {
+		t.Fatalf("phaseSet(all): %v", err)
+	}
 	if !phases["delta-union"] {
 		t.Fatal("phaseSet(all) omits delta-union")
 	}

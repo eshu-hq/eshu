@@ -51,7 +51,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		_, err = stdout.Write(raw)
 		return err
 	}
-	phases := phaseSet(o.phase)
+	phases, err := phaseSet(o.phase)
+	if err != nil {
+		return err
+	}
 	var r Report
 
 	var snap Snapshot
@@ -321,12 +324,16 @@ func runDemoAnswers(ctx context.Context, o options, getenv func(string) string, 
 
 // phaseSet expands the comma-separated phase flag, treating "all" as every phase.
 // delta-readers is opt-in and excluded from "all": it needs the delta
-// fixture repository the orchestrator stages (#10022).
-func phaseSet(raw string) map[string]bool {
+// fixture repository the orchestrator stages (#10022). Unknown or retired phase
+// tokens fail closed instead of silently running zero phases.
+func phaseSet(raw string) (map[string]bool, error) {
 	all := map[string]bool{"drains": true, "graph": true, "query": true, "timing": true, "demo-answers": true, "delta-union": true}
 	out := map[string]bool{}
 	for _, p := range strings.Split(raw, ",") {
 		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
 		if p == "all" {
 			// Expand in place and keep consuming tokens: an explicit
 			// "all,delta-readers" must not silently drop delta-readers.
@@ -337,9 +344,11 @@ func phaseSet(raw string) map[string]bool {
 		}
 		if all[p] || p == "delta-readers" {
 			out[p] = true
+			continue
 		}
+		return nil, fmt.Errorf("unknown phase %q", p)
 	}
-	return out
+	return out, nil
 }
 
 // needsSnapshot reports whether any requested phase reads the golden

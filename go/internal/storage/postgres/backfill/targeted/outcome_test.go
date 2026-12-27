@@ -64,24 +64,6 @@ func TestTargetedMaintenanceErrorsAreMatchableWithStableReasons(t *testing.T) {
 	}
 }
 
-// TestTargetedMaintenanceOutcomeErr pins the per-owed outcome to error
-// mapping: only a published phase is success.
-func TestTargetedMaintenanceOutcomeErr(t *testing.T) {
-	t.Parallel()
-
-	for kind, want := range map[TargetedMaintenanceOutcomeKind]error{
-		TargetedMaintenancePublished:    nil,
-		TargetedMaintenanceNotActive:    ErrTargetedMaintenanceNotActive,
-		TargetedMaintenanceInapplicable: ErrTargetedMaintenanceInapplicable,
-		TargetedMaintenanceRetry:        ErrTargetedMaintenanceRetry,
-	} {
-		outcome := TargetedMaintenanceOutcome{Partition: OwedPartition{ScopeID: "s", GenerationID: "g"}, Kind: kind}
-		if got := outcome.Err(); !errors.Is(got, want) || (want == nil && got != nil) {
-			t.Fatalf("outcome %s Err() = %v, want %v", kind, got, want)
-		}
-	}
-}
-
 // TestTargetedMaintenanceSnapshotDropsConflictingScopes pins the snapshot
 // union invariant: the batch and fan-in guard compare each
 // repository's generation under lock with ONE generation per scope. When the

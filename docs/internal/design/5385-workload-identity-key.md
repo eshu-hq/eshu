@@ -1374,10 +1374,11 @@ that increments its counter at `:306-308`.
 the honest answer is neither reassuring nor alarming.** Nothing in-tree writes
 these attributes — a sweep of `go/internal/collector/` for a writer of
 `workload_id`/`workload_ids` on AWS resource attributes returns zero. That is not
-an accident of coverage: `servicecatalog/facts_builder.go:34-36` states that
-"service_id and workload_id are deliberately absent: the collector observes a
-YAML file and has no canonical service or workload identity to assert," and four
-collector test files pin `workload_id` blank. So the path is wired end to end —
+an accident of coverage: the retired in-tree service-catalog facts builder
+stated that "service_id and workload_id are deliberately absent: the collector
+observes a YAML file and has no canonical service or workload identity to
+assert," and four collector test files pinned `workload_id` blank. So the path
+is wired end to end —
 decode, exact `MATCH`, silent miss — with **no known writer in this codebase**.
 Whether real deployments feed it is outside what this repository can show. It
 stays tier 3 because "no in-tree writer today" is a different claim from "no

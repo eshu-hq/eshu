@@ -92,10 +92,17 @@ func TestEvaluateDeltaReadersPropagatesReadErrors(t *testing.T) {
 }
 
 func TestDeltaReadersPhaseIsOptInAndReadsTheSnapshot(t *testing.T) {
-	if phaseSet("all")["delta-readers"] {
+	all, err := phaseSet("all")
+	if err != nil {
+		t.Fatalf("phaseSet(all): %v", err)
+	}
+	if all["delta-readers"] {
 		t.Error("phaseSet(all) must not include the opt-in delta-readers phase")
 	}
-	got := phaseSet("graph,delta-readers")
+	got, err := phaseSet("graph,delta-readers")
+	if err != nil {
+		t.Fatalf("phaseSet(graph,delta-readers): %v", err)
+	}
 	if !got["delta-readers"] || !got["graph"] {
 		t.Errorf("phaseSet(graph,delta-readers) = %v", got)
 	}

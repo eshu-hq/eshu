@@ -67,8 +67,9 @@ graph writes, collectors, workers, leases, batching, concurrency primitives,
 Compose, Helm, pprof, and NornicDB knobs.
 
 Query-layer Cypher plan regressions and HTTP handler manifests are owned by
-the standalone `eshu-api` repository; this core repository owns the graph-write
-statement manifest under `go/internal/backendconformance/statementmanifest/`.
+the standalone `eshu-api` repository; the former two-backend statement-builder
+manifest was retired alongside differential capture under the Neo4j-only backend
+policy (#7331).
 In `eshu-api`, the verifier walks recursively beneath go/internal/query and compares each `Run` or `RunSingle` owner against
 query-source-coverage.yaml by file, enclosing symbol, and exact call count.
 Every callsite must link to registered hot entries or carry an explicit non-hot

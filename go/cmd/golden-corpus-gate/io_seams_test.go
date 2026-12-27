@@ -307,11 +307,17 @@ func TestSplitCSVTrimsAndDropsEmpty(t *testing.T) {
 }
 
 func TestPhaseSet(t *testing.T) {
-	if s := phaseSet("all"); !s["drains"] || !s["graph"] || !s["query"] || !s["timing"] {
-		t.Errorf("all => %+v", s)
+	s, err := phaseSet("all")
+	if err != nil || !s["drains"] || !s["graph"] || !s["query"] || !s["timing"] {
+		t.Errorf("all => %+v, err=%v", s, err)
 	}
-	s := phaseSet("drains,graph")
-	if !s["drains"] || !s["graph"] || s["query"] || s["timing"] {
-		t.Errorf("subset => %+v", s)
+	s, err = phaseSet("drains,graph")
+	if err != nil || !s["drains"] || !s["graph"] || s["query"] || s["timing"] {
+		t.Errorf("subset => %+v, err=%v", s, err)
+	}
+	for _, retired := range []string{"statement-coverage", "writer-coverage", "bogus"} {
+		if _, err := phaseSet(retired); err == nil {
+			t.Errorf("phaseSet(%q) = nil error, want unknown phase error", retired)
+		}
 	}
 }
