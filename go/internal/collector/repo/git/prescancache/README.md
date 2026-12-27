@@ -23,18 +23,24 @@ snapshotting. This package delegates actual parsing and aggregation back to
 
 ## Exported surface
 
-- `SchemaVersion`, `CacheDirName` — cache version and directory constants.
-- `RepoCache`, `ImportScanResult`, `GoSemanticScanResult` — persisted cache
-  record (keyed by schema version, repo root, `go.mod` digest, and
-  `ParserVersion`) and incremental pre-scan outputs.
-- `RepoKey`, `CachePath`, `ComputeGoModDigest`, `InterfaceReturnsDigest` —
-  keying and digest helpers.
-- `Load`, `Save` — atomic JSON persistence (`CreateTemp` + `Sync` + `Rename`).
-- `RunImportPreScan`, `RecordDerivedImports`, `BuildImportsMap` — full and
-  incremental import-map pre-scan with Kotlin sibling invalidation and
+- `SchemaVersion`, `CacheDirName` — cache version (v2) and directory constants.
+- `FileStat`, `RepoCache`, `ImportScanResult`, `GoSemanticScanResult` —
+  persisted cache record (keyed by schema version, `ScopeID`, repo root,
+  `go.mod` digest, `ParserVersion`, and `DiscoveryConfigDigest`) with capped
+  SHA-256 file stats, `HasSymlinks`, `DiscoveredPreScanRelPaths`, and
+  `GoModRelPaths`.
+- `RepoKey`, `CachePath`, `ExtractGoModRelPaths`, `ComputeGoModDigest`,
+  `ComputeGoModDigestForRelPaths`, `InterfaceReturnsDigest` — keying and digest
+  helpers.
+- `NewEmpty`, `Load`, `LoadForDelta`, `LoadForFencedFastPath`, `Save` —
+  validation (including strict non-empty baseline commit checks on fenced
+  deltas) and atomic JSON persistence (`CreateTemp` + `Sync` + `Rename`).
+- `RunImportPreScan`, `RecordDerivedImports`, `BuildImportsMap` — full,
+  unfenced (stat + SHA-256 drift healing), and fenced fast-path (zero `O(N)`
+  stat loop) import-map pre-scan with Kotlin sibling invalidation and
   parse-derived language support.
-- `RunGoSemanticPreScan` — full and incremental Go Pass 1 + Pass 5 semantic
-  pre-scan gated by per-package `InterfaceReturnsDigest`.
+- `RunGoSemanticPreScan` — full, unfenced, and fenced fast-path Go Pass 1 +
+  Pass 5 semantic pre-scan gated by per-package `InterfaceReturnsDigest`.
 
 ## Verification
 

@@ -19,6 +19,7 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/codeowners"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/discovery"
+	reposubmodule "github.com/eshu-hq/eshu/go/internal/collector/repo/submodule"
 	"github.com/eshu-hq/eshu/go/internal/content"
 	"github.com/eshu-hq/eshu/go/internal/content/shape"
 	"github.com/eshu-hq/eshu/go/internal/parser"
@@ -51,20 +52,33 @@ func resolveNativeSnapshotFileSetForTargets(
 	opts discovery.Options,
 	stats *discovery.DiscoveryStats,
 ) (discovery.RepoFileSet, error) {
+	fileSet, _, err := resolveNativeSnapshotFileSetForTargetsWithGeneratedSkips(repoPath, fileTargets, registry, opts, stats, false)
+	return fileSet, err
+}
+
+func resolveNativeSnapshotFileSetForTargetsWithGeneratedSkips(
+	repoPath string,
+	fileTargets []string,
+	registry parser.Registry,
+	opts discovery.Options,
+	stats *discovery.DiscoveryStats,
+	applyDiscoveryFilters bool,
+) (discovery.RepoFileSet, []string, error) {
 	if resolvedRoot, evalErr := filepath.EvalSymlinks(repoPath); evalErr == nil {
 		repoPath = resolvedRoot
 	}
 	opts, err := discoveryOptionsWithRepoDiscoveryConfig(repoPath, opts)
 	if err != nil {
-		return discovery.RepoFileSet{}, err
+		return discovery.RepoFileSet{}, nil, err
 	}
 	admission := newSymlinkAdmission(repoPath, registry, opts)
+	rules := discovery.NewPathRules(opts)
 	droppedLinks := 0
 	files := make([]discovery.FileWithSize, 0, len(fileTargets))
 	for _, target := range fileTargets {
 		absoluteTarget, err := filepath.Abs(target)
 		if err != nil {
-			return discovery.RepoFileSet{}, fmt.Errorf("resolve file target %q: %w", target, err)
+			return discovery.RepoFileSet{}, nil, fmt.Errorf("resolve file target %q: %w", target, err)
 		}
 		if admitted, linkDropped := admitTargetSymlink(admission, absoluteTarget); !admitted {
 			if linkDropped {
@@ -72,24 +86,39 @@ func resolveNativeSnapshotFileSetForTargets(
 			}
 			continue
 		}
+		if applyDiscoveryFilters {
+			linkPath := absoluteTarget
+			if resolvedDir, evalErr := filepath.EvalSymlinks(filepath.Dir(absoluteTarget)); evalErr == nil {
+				linkPath = filepath.Join(resolvedDir, filepath.Base(absoluteTarget))
+			}
+			if linkRel, relErr := filepath.Rel(repoPath, linkPath); relErr == nil && linkRel != "." && !strings.HasPrefix(linkRel, "..") {
+				if rules.ExcludesFile(filepath.ToSlash(filepath.Clean(linkRel))) {
+					continue
+				}
+			}
+		}
 		if resolvedTarget, resolveErr := filepath.EvalSymlinks(absoluteTarget); resolveErr == nil {
 			absoluteTarget = resolvedTarget
 		}
 		relativePath, err := filepath.Rel(repoPath, absoluteTarget)
 		if err != nil {
-			return discovery.RepoFileSet{}, fmt.Errorf("relativize file target %q: %w", absoluteTarget, err)
+			return discovery.RepoFileSet{}, nil, fmt.Errorf("relativize file target %q: %w", absoluteTarget, err)
 		}
 		if relativePath == "." || strings.HasPrefix(relativePath, "..") {
-			return discovery.RepoFileSet{}, fmt.Errorf(
+			return discovery.RepoFileSet{}, nil, fmt.Errorf(
 				"file target %q is outside repository root %q",
 				absoluteTarget,
 				repoPath,
 			)
 		}
+		slashRel := filepath.ToSlash(filepath.Clean(relativePath))
+		if applyDiscoveryFilters && rules.ExcludesFile(slashRel) {
+			continue
+		}
 		if !isTerraformStateCandidateName(filepath.Base(absoluteTarget)) {
 			if _, ok := registry.LookupByPath(absoluteTarget); !ok {
-				_, isCodeownersCandidate := codeowners.IsCandidatePath(filepath.ToSlash(filepath.Clean(relativePath)))
-				if !docs.IsGitDocumentationPath(absoluteTarget) && !isCodeownersCandidate {
+				_, isCodeownersCandidate := codeowners.IsCandidatePath(slashRel)
+				if !docs.IsGitDocumentationPath(absoluteTarget) && !isCodeownersCandidate && !reposubmodule.IsGitmodulesPath(slashRel) {
 					continue
 				}
 			}
@@ -106,10 +135,17 @@ func resolveNativeSnapshotFileSetForTargets(
 		files = append(files, fileEntry)
 	}
 	addDroppedSymlinks(stats, droppedLinks)
+	if applyDiscoveryFilters && opts.HonorEshuIgnore {
+		before := len(files)
+		files, _ = discovery.FilterRepoFilesByEshuIgnore(repoPath, files)
+		stats.FilesSkippedEshuIgnore += before - len(files)
+	}
+	files = sortUniqueFileWithSizeSlice(files)
+	kept, generatedSkippedRelPaths := filterGeneratedNativeSnapshotFilesWithSkippedPaths(repoPath, files, stats)
 	return discovery.RepoFileSet{
 		RepoRoot: repoPath,
-		Files:    filterGeneratedNativeSnapshotFiles(files, stats),
-	}, nil
+		Files:    kept,
+	}, generatedSkippedRelPaths, nil
 }
 
 // admitTargetSymlink applies the full-discovery symlink rule to one file

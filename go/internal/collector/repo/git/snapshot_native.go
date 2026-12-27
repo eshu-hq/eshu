@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/codeowners"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/docs"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/model"
+	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/prescancache"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/submodule"
 	"github.com/eshu-hq/eshu/go/internal/collector/repo/git/workflow/image"
 	"github.com/eshu-hq/eshu/go/internal/content"
@@ -70,6 +71,16 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 		return RepositorySnapshot{}, err
 	}
 	registry := s.registry()
+	repoMetadata, err := repositoryidentity.MetadataFor(
+		filepath.Base(repoPath),
+		repoPath,
+		repository.RemoteURL,
+	)
+	if err != nil {
+		return RepositorySnapshot{}, fmt.Errorf("repository metadata for %q: %w", repoPath, err)
+	}
+	scopeID := buildScope(repoMetadata, repository.Ref).ScopeID
+
 	discoveryStartedAt := time.Now()
 	discoveryOpts := s.discoveryOptions()
 	// GitTrackedResolver lets discovery keep a file gitignore would otherwise
@@ -79,79 +90,185 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 	// filesystem managed-copy mode, where repoPath (the managed copy) has no
 	// .git of its own — see buildGitTrackedResolver's doc comment.
 	discoveryOpts.GitTrackedResolver = buildGitTrackedResolver(ctx, repoPath, gitTreePath, repository.SourceCommitSHA, s.Logger)
-	fullFileSet, discoveryStats, err := resolveNativeSnapshotFileSet(repoPath, registry, discoveryOpts)
+	effectiveOpts, err := discoveryOptionsWithRepoDiscoveryConfig(repoPath, discoveryOpts)
 	if err != nil {
 		return RepositorySnapshot{}, err
 	}
-	fileSet := fullFileSet
-	if len(repository.FileTargets) > 0 {
-		// Deliberately a throwaway stats value rather than &discoveryStats. The
-		// full discovery above already walked this tree and counted every
-		// generated file it skipped, and a delta target is a changed file in
-		// that same tree — so folding these skips in again would report one
-		// bundle twice on every delta sync, inflating the counter an operator
-		// reads. The filter still has to run here, because the delta file set
-		// is built from the targets rather than from fullFileSet.
-		var deltaFilterStats discovery.DiscoveryStats
-		fileSet, err = resolveNativeSnapshotFileSetForTargets(repoPath, repository.FileTargets, registry, discoveryOpts, &deltaFilterStats)
+	configDigest := discoveryConfigDigest(effectiveOpts, shared.SourceReadCap())
+
+	deltaChangedRelativePaths := relativePathsForSnapshotTargets(repoPath, repository.FileTargets)
+	deltaDeletedRelativePaths := normalizeSnapshotRelativePaths(repository.DeletedRelativePaths)
+	deltaRelativePaths := sortUniquePathStrings(append(append([]string(nil), deltaChangedRelativePaths...), deltaDeletedRelativePaths...))
+
+	var (
+		fileSet                          discovery.RepoFileSet
+		discoveryStats                   discovery.DiscoveryStats
+		workflowImageFileMetas           []model.ContentFileMeta
+		tfstateCandidates                []TerraformStateCandidate
+		gitmodulesCandidateRelativePaths []string
+		codeownersCandidateRelativePaths []string
+		parserFiles                      []discovery.FileWithSize
+		documentationFiles               []discovery.FileWithSize
+		oversizeFiles                    []SkippedOversizeFile
+		preScanFileSet                   discovery.RepoFileSet
+		prescanSession                   snapshotPrescanSession
+	)
+
+	warmCache, fastPathDiscovery := tryWarmFencedDeltaDiscovery(
+		repoPath, scopeID, repository, deltaRelativePaths, configDigest,
+	)
+	if fastPathDiscovery {
+		fileSet = discovery.RepoFileSet{RepoRoot: repoPath}
+		if len(repository.FileTargets) > 0 {
+			var generatedSkippedRelPaths []string
+			fileSet, generatedSkippedRelPaths, err = resolveNativeSnapshotFileSetForTargetsWithGeneratedSkips(
+				repoPath, repository.FileTargets, registry, effectiveOpts, &discoveryStats, true,
+			)
+			if err != nil {
+				return RepositorySnapshot{}, err
+			}
+			if len(generatedSkippedRelPaths) > 0 {
+				deltaDeletedRelativePaths = sortUniquePathStrings(append(deltaDeletedRelativePaths, generatedSkippedRelPaths...))
+			}
+		}
+		admission := newSymlinkAdmission(repoPath, registry, effectiveOpts)
+		admitWorkflowPath := func(path string) bool {
+			cat := admission.category(path)
+			if cat == "" {
+				return false
+			}
+			admitted, _ := admission.symlinkTargetAdmitted(path, cat)
+			return admitted
+		}
+		var readFailures int
+		workflowImageFileMetas, readFailures = image.CurrentWorkflowImageFileMetasFromDirWithReadFailures(
+			repoPath, fileSet.Files, effectiveOpts, admitWorkflowPath,
+		)
+		markSnapshotDegradedOn(ctx, readFailures, telemetry.PreparseDropWorkflowDigestFailed)
+		fileSet.Files, tfstateCandidates = extractTerraformStateCandidates(repoPath, fileSet.Files)
+		fileSet.Files, gitmodulesCandidateRelativePaths = submodule.ExtractGitmodulesCandidateFiles(repoPath, fileSet.Files)
+		fileSet.Files, codeownersCandidateRelativePaths = codeowners.ExtractCodeownersCandidateFiles(repoPath, fileSet.Files)
+		codeownersCandidateRelativePaths = codeowners.ResolvedCodeownersCandidateRelativePaths(repoPath, true, deltaRelativePaths, codeownersCandidateRelativePaths)
+		parserFiles, documentationFiles = partitionNativeSnapshotFiles(fileSet.Files, registry)
+		var oversizeTargets []SkippedOversizeFile
+		parserFiles, oversizeTargets = splitOversizeParserFiles(repoPath, parserFiles, shared.SourceReadCap())
+		deltaDeletedRelativePaths = withOversizeDeltaTombstones(deltaDeletedRelativePaths, oversizeTargets)
+		oversizeFiles = oversizeTargets
+		addOversizeSkips(&discoveryStats, len(oversizeTargets))
+		warmCache.UpdateDiscoveredPreScanRelPaths(
+			deltaRelativePaths,
+			discovery.FilePaths(parserPreScanFiles(parserFiles)),
+			nil,
+		)
+		cachedAbsPaths := warmCache.DiscoveredPreScanAbsPaths()
+		preScanFiles := make([]discovery.FileWithSize, len(cachedAbsPaths))
+		for i, p := range cachedAbsPaths {
+			preScanFiles[i] = discovery.FileWithSize{Path: p, Size: discovery.SizeUnavailable}
+		}
+		preScanFileSet = discovery.RepoFileSet{RepoRoot: repoPath, Files: preScanFiles}
+		prescanSession = newWarmSnapshotPrescanSession(
+			repository.PrescanCacheDir,
+			warmCache,
+			deltaChangedRelativePaths,
+			deltaDeletedRelativePaths,
+		)
+	} else {
+		var fullFileSet discovery.RepoFileSet
+		var hasSymlinks bool
+		fullFileSet, discoveryStats, hasSymlinks, err = resolveNativeSnapshotFileSetFn(repoPath, registry, discoveryOpts)
 		if err != nil {
 			return RepositorySnapshot{}, err
 		}
+		fileSet = fullFileSet
+		if repository.Delta && len(repository.FileTargets) == 0 {
+			fileSet = discovery.RepoFileSet{RepoRoot: fullFileSet.RepoRoot}
+		} else if len(repository.FileTargets) > 0 {
+			// Deliberately a throwaway stats value rather than &discoveryStats. The
+			// full discovery above already walked this tree and counted every
+			// generated file it skipped, and a delta target is a changed file in
+			// that same tree — so folding these skips in again would report one
+			// bundle twice on every delta sync, inflating the counter an operator
+			// reads. The filter still has to run here, because the delta file set
+			// is built from the targets rather than from fullFileSet.
+			var deltaFilterStats discovery.DiscoveryStats
+			var generatedSkippedRelPaths []string
+			fileSet, generatedSkippedRelPaths, err = resolveNativeSnapshotFileSetForTargetsWithGeneratedSkips(
+				repoPath, repository.FileTargets, registry, discoveryOpts, &deltaFilterStats, repository.Delta,
+			)
+			if err != nil {
+				return RepositorySnapshot{}, err
+			}
+			if repository.Delta && len(generatedSkippedRelPaths) > 0 {
+				deltaDeletedRelativePaths = sortUniquePathStrings(append(deltaDeletedRelativePaths, generatedSkippedRelPaths...))
+			}
+		}
+		if repository.Delta {
+			var readFailures int
+			workflowImageFileMetas, readFailures = image.CurrentWorkflowImageFileMetasWithReadFailures(repoPath, fileSet.Files, fullFileSet.Files)
+			markSnapshotDegradedOn(ctx, readFailures, telemetry.PreparseDropWorkflowDigestFailed)
+		}
+		fileSet.Files, tfstateCandidates = extractTerraformStateCandidates(repoPath, fileSet.Files)
+		// .gitmodules is diverted the same way tfstate candidates are: removed
+		// from fileSet.Files before the language-parser pipeline sees it, since
+		// .gitmodules has no file extension and no registered parser.Definition.
+		// Its ContentFileMeta entry is built directly from a content digest below
+		// (see gitmodulesFileMetasForPaths), not through shape.Materialize.
+		fileSet.Files, gitmodulesCandidateRelativePaths = submodule.ExtractGitmodulesCandidateFiles(repoPath, fileSet.Files)
+		// CODEOWNERS candidates are diverted the same way tfstate candidates are:
+		// removed from fileSet.Files before the language-parser pipeline sees
+		// them, since CODEOWNERS has no file extension and no registered
+		// parser.Definition. Their ContentFileMeta entries are built directly
+		// from a content digest below (see codeownersFileMetasForPaths), not
+		// through shape.Materialize.
+		fileSet.Files, codeownersCandidateRelativePaths = codeowners.ExtractCodeownersCandidateFiles(repoPath, fileSet.Files)
+		// See resolvedCodeownersCandidateRelativePaths (issue #5419 P1): a delta
+		// touching a CODEOWNERS candidate re-reads every candidate from repoPath.
+		codeownersCandidateRelativePaths = codeowners.ResolvedCodeownersCandidateRelativePaths(repoPath, repository.Delta, deltaRelativePaths, codeownersCandidateRelativePaths)
+		parserFiles, documentationFiles = partitionNativeSnapshotFiles(fileSet.Files, registry)
+		fullParserFiles, _ := partitionNativeSnapshotFiles(fullFileSet.Files, registry)
+		// #8986: a parser file over the read cap is never read. Only the full set
+		// counts, so a delta does not count a file full discovery already counted.
+		// A delta target over the cap is retracted, not left stale (see
+		// withOversizeDeltaTombstones).
+		var oversizeTargets []SkippedOversizeFile
+		parserFiles, oversizeTargets = splitOversizeParserFiles(fullFileSet.RepoRoot, parserFiles, shared.SourceReadCap())
+		if repository.Delta {
+			deltaDeletedRelativePaths = withOversizeDeltaTombstones(deltaDeletedRelativePaths, oversizeTargets)
+		}
+		fullParserFiles, oversizeFiles = splitOversizeParserFiles(fullFileSet.RepoRoot, fullParserFiles, shared.SourceReadCap())
+		addOversizeSkips(&discoveryStats, len(oversizeFiles))
+		preScanFileSet = discovery.RepoFileSet{
+			RepoRoot: fullFileSet.RepoRoot,
+			Files: sortUniqueFileWithSizeSlice(append(
+				parserPreScanFiles(fullParserFiles),
+				parserPreScanFiles(parserFiles)...,
+			)),
+		}
+		prescanSession = startSnapshotPrescanSession(
+			ctx, s.Logger,
+			repository.PrescanCacheDir,
+			scopeID,
+			repoPath,
+			fullFileSet.FilePaths(),
+			configDigest,
+			hasSymlinks,
+			repository.Delta,
+			repository.DeltaBaselineCommitSHA,
+			deltaChangedRelativePaths,
+			deltaDeletedRelativePaths,
+		)
+		prescanSession.setDiscoveredPreScanPaths(preScanFileSet.FilePaths())
 	}
-	deltaChangedRelativePaths := relativePathsForSnapshotTargets(repoPath, repository.FileTargets)
-	deltaDeletedRelativePaths := normalizeSnapshotRelativePaths(repository.DeletedRelativePaths)
-	deltaRelativePaths := sortUniquePathStrings(append(deltaChangedRelativePaths, deltaDeletedRelativePaths...))
-	var workflowImageFileMetas []model.ContentFileMeta
-	if repository.Delta {
-		var readFailures int
-		workflowImageFileMetas, readFailures = image.CurrentWorkflowImageFileMetasWithReadFailures(repoPath, fileSet.Files, fullFileSet.Files)
-		markSnapshotDegradedOn(ctx, readFailures, telemetry.PreparseDropWorkflowDigestFailed)
-	}
-	var tfstateCandidates []TerraformStateCandidate
-	fileSet.Files, tfstateCandidates = extractTerraformStateCandidates(repoPath, fileSet.Files)
-	// .gitmodules is diverted the same way tfstate candidates are: removed
-	// from fileSet.Files before the language-parser pipeline sees it, since
-	// .gitmodules has no file extension and no registered parser.Definition.
-	// Its ContentFileMeta entry is built directly from a content digest below
-	// (see gitmodulesFileMetasForPaths), not through shape.Materialize.
-	var gitmodulesCandidateRelativePaths []string
-	fileSet.Files, gitmodulesCandidateRelativePaths = submodule.ExtractGitmodulesCandidateFiles(repoPath, fileSet.Files)
-	// CODEOWNERS candidates are diverted the same way tfstate candidates are:
-	// removed from fileSet.Files before the language-parser pipeline sees
-	// them, since CODEOWNERS has no file extension and no registered
-	// parser.Definition. Their ContentFileMeta entries are built directly
-	// from a content digest below (see codeownersFileMetasForPaths), not
-	// through shape.Materialize.
-	var codeownersCandidateRelativePaths []string
-	fileSet.Files, codeownersCandidateRelativePaths = codeowners.ExtractCodeownersCandidateFiles(repoPath, fileSet.Files)
-	// See resolvedCodeownersCandidateRelativePaths (issue #5419 P1): a delta
-	// touching a CODEOWNERS candidate re-reads every candidate from repoPath.
-	codeownersCandidateRelativePaths = codeowners.ResolvedCodeownersCandidateRelativePaths(repoPath, repository.Delta, deltaRelativePaths, codeownersCandidateRelativePaths)
-	parserFiles, documentationFiles := partitionNativeSnapshotFiles(fileSet.Files, registry)
-	fullParserFiles, _ := partitionNativeSnapshotFiles(fullFileSet.Files, registry)
-	// #8986: a parser file over the read cap is never read. Only the full set
-	// counts, so a delta does not count a file full discovery already counted.
-	// A delta target over the cap is retracted, not left stale (see
-	// withOversizeDeltaTombstones).
-	parserFiles, oversizeTargets := splitOversizeParserFiles(fullFileSet.RepoRoot, parserFiles, shared.SourceReadCap())
-	if repository.Delta {
-		deltaDeletedRelativePaths = withOversizeDeltaTombstones(deltaDeletedRelativePaths, oversizeTargets)
-	}
-	fullParserFiles, oversizeFiles := splitOversizeParserFiles(fullFileSet.RepoRoot, fullParserFiles, shared.SourceReadCap())
-	addOversizeSkips(&discoveryStats, len(oversizeFiles))
+
 	parserFileSet := fileSet
 	parserFileSet.Files = parserFiles
-	preScanFileSet := parserFileSet
-	preScanFileSet.Files = sortUniqueFileWithSizeSlice(append(
-		parserPreScanFiles(fullParserFiles),
-		parserPreScanFiles(parserFileSet.Files)...,
-	))
 	logTerraformStateCandidateDiscovery(ctx, s, repoPath, len(tfstateCandidates))
 	s.logDiscoveryStats(ctx, repoPath, discoveryStats)
 	s.recordSnapshotStage(
 		ctx, repoPath, telemetry.SnapshotStageDiscovery, discoveryStartedAt,
 		slog.Int("file_count", len(fileSet.Files)),
 		slog.Int("file_target_count", len(repository.FileTargets)),
+		slog.Bool("prescan_discovery_walk_skipped", fastPathDiscovery),
 	)
 	s.recordDiscoveryMetrics(ctx, discoveryStats)
 
@@ -207,6 +324,39 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 	snapshot.ContentFileMetas = append(
 		submodule.GitmodulesFileMetasForPaths(repoPath, gitmodulesCandidateRelativePaths, commitSHA), codeownersMetas...)
 	if len(fileSet.Files) == 0 {
+		if repository.Delta && prescanSession.cacheLoaded && prescanSession.cache != nil {
+			prescanSession.cache.UpdateDiscoveredPreScanRelPaths(deltaDeletedRelativePaths, nil, nil)
+			preScanAbsPaths := preScanFileSet.FilePaths()
+			prescanSession.cache.EvictDeleted(deltaDeletedRelativePaths, preScanAbsPaths)
+			if hasKotlinPath(deltaDeletedRelativePaths) {
+				preScanStartedAt := time.Now()
+				impScan, impErr := prescanSession.runImportPreScan(
+					engine, repoPath, preScanFileSet.Files, preScanFileSet.Files, effectiveSnapshotParseWorkers(s.ParseWorkers),
+				)
+				if impErr != nil {
+					return RepositorySnapshot{}, fmt.Errorf("pre-scan repository imports for %q: %w", repoPath, impErr)
+				}
+				prescanSession.removeSkippedPreScanPaths(impScan.Skips)
+				preScanFileSet.Files = withoutPreScanSkips(preScanFileSet.Files, impScan.Skips)
+				preScanEndedAt := time.Now()
+				preScanSummary := preScanLanguageSummary(ctx, s, impScan.Stats)
+				s.recordSnapshotStageAt(
+					ctx, repoPath, telemetry.SnapshotStagePreScan, preScanStartedAt, preScanEndedAt,
+					slog.Int("file_count", impScan.ScannedCount),
+					slog.Int("import_symbol_count", len(impScan.ImportsMap)),
+					slog.Int("pre_scan_workers", effectiveSnapshotParseWorkers(s.ParseWorkers)),
+					slog.Int("derive_from_parse_file_count", 0),
+					slog.Bool("prescan_cache_hit", impScan.CacheHit),
+					slog.Any("language_prescan_summary", preScanSummary),
+				)
+				snapshot.ImportsMap = impScan.ImportsMap
+			} else {
+				snapshot.ImportsMap = prescancache.BuildImportsMap(
+					repoPath, preScanAbsPaths, prescanSession.cache.ImportNamesByRelPath,
+				)
+			}
+			prescanSession.save(ctx, s.Logger, commitSHA, nil, nil)
+		}
 		addContentStoresForMetas(registry, &snapshot)
 		snapshot.ContentStoreFallbackRegistry = registry
 		snapshot.DiscoveryAdvisory = buildDiscoveryAdvisoryReport(
@@ -226,16 +376,6 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 		preScanFileSet.Files, registry, deriveImportsMapFromParse,
 	)
 
-	prescanSession := startSnapshotPrescanSession(
-		ctx, s.Logger,
-		repository.PrescanCacheDir,
-		repoPath,
-		fullFileSet.FilePaths(),
-		repository.Delta,
-		repository.DeltaBaselineCommitSHA,
-		deltaChangedRelativePaths,
-		deltaDeletedRelativePaths,
-	)
 	preScanStartedAt := time.Now()
 	impScan, err := prescanSession.runImportPreScan(
 		engine, repoPath, preScanFileSet.Files, legacyPreScanFiles, effectiveSnapshotParseWorkers(s.ParseWorkers),
@@ -246,8 +386,9 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 	importsMap := impScan.ImportsMap
 	// #8986: a file that grew past the read cap after discovery is skipped like
 	// an oversize file, not a failure of the whole snapshot.
-	parserFileSet.Files = s.skipPreScanGrownFiles(ctx, fullFileSet.RepoRoot, impScan.Skips, parserFileSet.Files, &snapshot, &discoveryStats)
+	parserFileSet.Files = s.skipPreScanGrownFiles(ctx, repoPath, impScan.Skips, parserFileSet.Files, &snapshot, &discoveryStats)
 	preScanFileSet.Files = withoutPreScanSkips(preScanFileSet.Files, impScan.Skips)
+	prescanSession.removeSkippedPreScanPaths(impScan.Skips)
 	preScanEndedAt := time.Now()
 	preScanSummary := preScanLanguageSummary(ctx, s, impScan.Stats)
 	s.recordSnapshotStageAt(
@@ -276,14 +417,6 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 		slog.Bool("prescan_cache_hit", goScan.CacheHit),
 	)
 
-	repoMetadata, err := repositoryidentity.MetadataFor(
-		filepath.Base(repoPath),
-		repoPath,
-		repository.RemoteURL,
-	)
-	if err != nil {
-		return RepositorySnapshot{}, fmt.Errorf("repository metadata for %q: %w", repoPath, err)
-	}
 	parseStartedAt := time.Now()
 	parsePartitionCount := 1
 	if s.ParseWorkers > 1 {

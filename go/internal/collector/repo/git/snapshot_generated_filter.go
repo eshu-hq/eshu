@@ -17,18 +17,33 @@ const (
 )
 
 func filterGeneratedNativeSnapshotFiles(files []discovery.FileWithSize, stats *discovery.DiscoveryStats) []discovery.FileWithSize {
+	kept, _ := filterGeneratedNativeSnapshotFilesWithSkippedPaths("", files, stats)
+	return kept
+}
+
+func filterGeneratedNativeSnapshotFilesWithSkippedPaths(
+	repoRoot string,
+	files []discovery.FileWithSize,
+	stats *discovery.DiscoveryStats,
+) ([]discovery.FileWithSize, []string) {
 	filtered := files[:0]
+	var skippedRelPaths []string
 	for _, file := range files {
 		if reason, ok := generatedNativeSnapshotSkipReason(file.Path); ok {
 			if stats.FilesSkippedByContent == nil {
 				stats.FilesSkippedByContent = make(map[string]int)
 			}
 			stats.FilesSkippedByContent[reason]++
+			if repoRoot != "" {
+				if rel, relErr := filepath.Rel(repoRoot, file.Path); relErr == nil {
+					skippedRelPaths = append(skippedRelPaths, filepath.ToSlash(filepath.Clean(rel)))
+				}
+			}
 			continue
 		}
 		filtered = append(filtered, file)
 	}
-	return filtered
+	return filtered, skippedRelPaths
 }
 
 func generatedNativeSnapshotSkipReason(path string) (string, bool) {

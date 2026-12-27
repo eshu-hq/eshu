@@ -4,6 +4,8 @@
 package prescancache
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -38,11 +40,18 @@ type GoSemanticScanResult struct {
 // RunImportPreScan updates ImportNamesByRelPath for a delta (scanning only
 // changed/missing files plus same-package .kt siblings on .kt changes) or a
 // full scan (scanning legacyFullAbsPaths), and rebuilds the sorted ImportsMap.
+//
+// When fencedFastPath is true on a warm delta, unchanged files skip os.Stat
+// checks completely; only changedRelPaths are hashed/re-scanned (skipping
+// redundant re-parsing when SHA256 matches the cached digest). When
+// fencedFastPath is false, unchanged files check (Size, MtimeUnixNano) and heal
+// mtime-only drift via capped SHA-256 without re-parsing.
 func RunImportPreScan(
 	engine *parser.Engine,
 	cache *RepoCache,
 	isDelta bool,
 	cacheLoaded bool,
+	fencedFastPath bool,
 	allPreScanAbsPaths []string,
 	legacyFullAbsPaths []string,
 	changedRelPaths []string,
@@ -55,28 +64,36 @@ func RunImportPreScan(
 
 	if isDelta && cacheLoaded {
 		cache.EvictDeleted(deletedRelPaths, allPreScanAbsPaths)
-		changedSet := toRelSet(changedRelPaths)
-		for _, absPath := range allPreScanAbsPaths {
-			rel, err := relSlashPath(resolvedRoot, absPath)
-			if err != nil {
-				continue
-			}
-			if _, changed := changedSet[rel]; !changed && !cachedFileStatMatches(cache.ImportFileStats, rel, absPath) {
-				changedSet[rel] = struct{}{}
-			}
-		}
-		ktChangedDirs := kotlinChangedDirsFromSet(changedSet, deletedRelPaths)
+		rawChangedSet := toRelSet(changedRelPaths)
+		effectiveChangedSet := make(map[string]struct{}, len(rawChangedSet))
 
 		for _, absPath := range allPreScanAbsPaths {
 			rel, err := relSlashPath(resolvedRoot, absPath)
 			if err != nil {
 				continue
 			}
-			_, cached := cache.ImportNamesByRelPath[rel]
-			needsScan := !cached
-			if !needsScan {
-				_, needsScan = changedSet[rel]
+			if _, cached := cache.ImportNamesByRelPath[rel]; !cached {
+				effectiveChangedSet[rel] = struct{}{}
+				continue
 			}
+			if _, inChanged := rawChangedSet[rel]; inChanged {
+				if !cachedFileHashMatchesAndRefresh(cache.ImportFileStats, rel, absPath) {
+					effectiveChangedSet[rel] = struct{}{}
+				}
+				continue
+			}
+			if !fencedFastPath && !cachedFileStatMatchesOrHeals(cache.ImportFileStats, rel, absPath) {
+				effectiveChangedSet[rel] = struct{}{}
+			}
+		}
+		ktChangedDirs := kotlinChangedDirsFromSet(effectiveChangedSet, deletedRelPaths)
+
+		for _, absPath := range allPreScanAbsPaths {
+			rel, err := relSlashPath(resolvedRoot, absPath)
+			if err != nil {
+				continue
+			}
+			_, needsScan := effectiveChangedSet[rel]
 			if !needsScan && isKotlinPath(rel) {
 				_, needsScan = ktChangedDirs[filepath.ToSlash(filepath.Dir(filepath.FromSlash(rel)))]
 			}
@@ -87,12 +104,20 @@ func RunImportPreScan(
 		cacheHit = true
 	} else {
 		cache.ImportNamesByRelPath = make(map[string][]string, len(allPreScanAbsPaths))
+		cache.ImportFileStats = make(map[string]FileStat, len(allPreScanAbsPaths))
 		scanPaths = legacyFullAbsPaths
 	}
 
-	results, skips, err := engine.PreScanRepositoryFileResultsSkippingOversize(resolvedRoot, scanPaths, workers)
-	if err != nil {
-		return ImportScanResult{}, fmt.Errorf("prescan import names for %q: %w", resolvedRoot, err)
+	var (
+		results []parser.PreScanFileResult
+		skips   []parser.PreScanSkip
+		err     error
+	)
+	if len(scanPaths) > 0 {
+		results, skips, err = engine.PreScanRepositoryFileResultsSkippingOversize(resolvedRoot, scanPaths, workers)
+		if err != nil {
+			return ImportScanResult{}, fmt.Errorf("prescan import names for %q: %w", resolvedRoot, err)
+		}
 	}
 	stats := make([]parser.PreScanFileStat, 0, len(results))
 	for _, r := range results {
@@ -195,11 +220,17 @@ func BuildImportsMap(repoRoot string, orderedAbsPaths []string, namesByRel map[s
 // deltas (running Pass 5 only on changed Go files in packages with unchanged
 // InterfaceReturnsDigest, or all files in packages whose digest changed) and
 // aggregates GoPackageSemanticRoots in memory.
+//
+// When fencedFastPath is true on a warm delta, unchanged Go files skip os.Stat
+// checks completely; only changedRelPaths are hashed/re-scanned. When
+// fencedFastPath is false, unchanged Go files check (Size, MtimeUnixNano) and
+// heal mtime-only drift via capped SHA-256 without re-parsing.
 func RunGoSemanticPreScan(
 	engine *parser.Engine,
 	cache *RepoCache,
 	isDelta bool,
 	cacheLoaded bool,
+	fencedFastPath bool,
 	allPreScanAbsPaths []string,
 	changedRelPaths []string,
 	deletedRelPaths []string,
@@ -211,6 +242,7 @@ func RunGoSemanticPreScan(
 		return GoSemanticScanResult{}, fmt.Errorf("resolve go prescan paths for %q: %w", resolvedRoot, err)
 	}
 	if len(goAbsPaths) == 0 {
+		cache.GoFileStats = make(map[string]FileStat)
 		cache.GoEvidenceByRelPath = make(map[string]*golangprescan.PrescanFileEvidence)
 		cache.GoChainedByRelPath = make(map[string]shared.GoDirectMethodCallRoots)
 		cache.GoPkgInterfaceDigests = make(map[string]string)
@@ -220,7 +252,8 @@ func RunGoSemanticPreScan(
 		}, nil
 	}
 
-	changedSet := toRelSet(changedRelPaths)
+	rawChangedSet := toRelSet(changedRelPaths)
+	effectiveChangedSet := make(map[string]struct{}, len(rawChangedSet))
 	var pass1Targets []string
 	cacheHit := false
 
@@ -232,10 +265,20 @@ func RunGoSemanticPreScan(
 				continue
 			}
 			_, cached := cache.GoEvidenceByRelPath[rel]
-			_, changed := changedSet[rel]
-			statOK := cachedFileStatMatches(cache.GoFileStats, rel, absPath)
-			if !cached || changed || !statOK {
-				changedSet[rel] = struct{}{}
+			if !cached {
+				effectiveChangedSet[rel] = struct{}{}
+				pass1Targets = append(pass1Targets, absPath)
+				continue
+			}
+			if _, inChanged := rawChangedSet[rel]; inChanged {
+				if !cachedFileHashMatchesAndRefresh(cache.GoFileStats, rel, absPath) {
+					effectiveChangedSet[rel] = struct{}{}
+					pass1Targets = append(pass1Targets, absPath)
+				}
+				continue
+			}
+			if !fencedFastPath && !cachedFileStatMatchesOrHeals(cache.GoFileStats, rel, absPath) {
+				effectiveChangedSet[rel] = struct{}{}
 				pass1Targets = append(pass1Targets, absPath)
 			}
 		}
@@ -292,7 +335,7 @@ func RunGoSemanticPreScan(
 		}
 		digestChanged := !cacheHit || nextPkgDigests[pkgRel] != cache.GoPkgInterfaceDigests[pkgRel]
 		_, hasCachedChained := cache.GoChainedByRelPath[rel]
-		_, fileChanged := changedSet[rel]
+		_, fileChanged := effectiveChangedSet[rel]
 		if digestChanged || !hasCachedChained || fileChanged {
 			pass5Targets = append(pass5Targets, absPath)
 		}
@@ -376,7 +419,47 @@ func kotlinChangedDirsFromSet(changedSet map[string]struct{}, deletedRelPaths []
 	return dirs
 }
 
-func cachedFileStatMatches(stats map[string]FileStat, rel, absPath string) bool {
+func hashFileCapped(absPath string) (string, bool) {
+	data, err := shared.ReadFileCapped(absPath)
+	if err != nil {
+		return "", false
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), true
+}
+
+// cachedFileHashMatchesAndRefresh reports whether absPath's current capped
+// SHA-256 matches the cached digest, refreshing Size and MtimeUnixNano in
+// place when it does.
+func cachedFileHashMatchesAndRefresh(stats map[string]FileStat, rel, absPath string) bool {
+	if stats == nil {
+		return false
+	}
+	want, ok := stats[rel]
+	if !ok || want.SHA256 == "" {
+		return false
+	}
+	info, err := os.Stat(absPath)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	digest, ok := hashFileCapped(absPath)
+	if !ok || digest != want.SHA256 {
+		return false
+	}
+	stats[rel] = FileStat{
+		Size:          info.Size(),
+		MtimeUnixNano: info.ModTime().UnixNano(),
+		SHA256:        digest,
+	}
+	return true
+}
+
+// cachedFileStatMatchesOrHeals reports whether absPath matches the cached
+// (Size, MtimeUnixNano), or, when stat metadata drifted, whether its capped
+// SHA-256 still matches the cached digest (healing Size and MtimeUnixNano in
+// place without re-parsing).
+func cachedFileStatMatchesOrHeals(stats map[string]FileStat, rel, absPath string) bool {
 	if stats == nil {
 		return false
 	}
@@ -388,7 +471,22 @@ func cachedFileStatMatches(stats map[string]FileStat, rel, absPath string) bool 
 	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
-	return info.Size() == want.Size && info.ModTime().UnixNano() == want.MtimeUnixNano
+	if info.Size() == want.Size && info.ModTime().UnixNano() == want.MtimeUnixNano {
+		return true
+	}
+	if want.SHA256 == "" {
+		return false
+	}
+	digest, ok := hashFileCapped(absPath)
+	if !ok || digest != want.SHA256 {
+		return false
+	}
+	stats[rel] = FileStat{
+		Size:          info.Size(),
+		MtimeUnixNano: info.ModTime().UnixNano(),
+		SHA256:        digest,
+	}
+	return true
 }
 
 func recordCachedFileStat(stats map[string]FileStat, rel, absPath string) map[string]FileStat {
@@ -400,9 +498,15 @@ func recordCachedFileStat(stats map[string]FileStat, rel, absPath string) map[st
 		delete(stats, rel)
 		return stats
 	}
+	digest, ok := hashFileCapped(absPath)
+	if !ok {
+		delete(stats, rel)
+		return stats
+	}
 	stats[rel] = FileStat{
 		Size:          info.Size(),
 		MtimeUnixNano: info.ModTime().UnixNano(),
+		SHA256:        digest,
 	}
 	return stats
 }

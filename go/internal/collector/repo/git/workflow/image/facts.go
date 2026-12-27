@@ -6,8 +6,10 @@ package image
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -75,6 +77,88 @@ func CurrentWorkflowImageFileMetasWithReadFailures(
 		})
 	}
 	return metas, readFailures
+}
+
+// CurrentWorkflowImageFileMetasFromDirWithReadFailures scans only
+// <repoPath>/.github/workflows for current workflow files outside narrowed,
+// applying PathRules.ExcludesFile, symlink admission, .gitignore (with
+// GitTrackedResolver), .eshuignore, deterministic path sorting, and
+// shared.SourceReadCap filtering without walking the full repository.
+func CurrentWorkflowImageFileMetasFromDirWithReadFailures(
+	repoPath string,
+	narrowed []discovery.FileWithSize,
+	opts discovery.Options,
+	admitPath func(absPath string) bool,
+) ([]model.ContentFileMeta, int) {
+	githubDir := filepath.Join(repoPath, ".github")
+	if info, err := os.Lstat(githubDir); err != nil || !info.IsDir() {
+		return nil, 0
+	}
+	workflowsDir := filepath.Join(githubDir, "workflows")
+	if info, err := os.Lstat(workflowsDir); err != nil || !info.IsDir() {
+		return nil, 0
+	}
+	entries, err := os.ReadDir(workflowsDir)
+	if err != nil {
+		return nil, 0
+	}
+
+	rules := discovery.NewPathRules(opts)
+	candidates := make([]discovery.FileWithSize, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		rel := ".github/workflows/" + entry.Name()
+		if !isGitHubActionsWorkflowPath(rel) || rules.ExcludesFile(rel) {
+			continue
+		}
+		absPath := filepath.Join(workflowsDir, entry.Name())
+		info, statErr := os.Lstat(absPath)
+		if statErr != nil {
+			continue
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			if admitPath != nil && !admitPath(absPath) {
+				continue
+			}
+			resolved, evalErr := filepath.EvalSymlinks(absPath)
+			if evalErr != nil {
+				continue
+			}
+			relResolved, relErr := filepath.Rel(repoPath, resolved)
+			if relErr != nil || relResolved == "." || relResolved == ".." || strings.HasPrefix(filepath.ToSlash(relResolved), "../") {
+				continue
+			}
+			size := discovery.SizeUnavailable
+			if targetInfo, targetErr := os.Stat(absPath); targetErr == nil {
+				if !targetInfo.Mode().IsRegular() {
+					continue
+				}
+				size = targetInfo.Size()
+			}
+			candidates = append(candidates, discovery.FileWithSize{Path: absPath, Size: size})
+			continue
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
+		if admitPath != nil && !admitPath(absPath) {
+			continue
+		}
+		candidates = append(candidates, discovery.FileWithSize{Path: absPath, Size: info.Size()})
+	}
+
+	slices.SortFunc(candidates, func(a, b discovery.FileWithSize) int {
+		return strings.Compare(a.Path, b.Path)
+	})
+	if opts.HonorGitignore {
+		candidates = discovery.FilterRepoFilesByGitignore(repoPath, candidates, opts.GitTrackedResolver)
+	}
+	if opts.HonorEshuIgnore {
+		candidates, _ = discovery.FilterRepoFilesByEshuIgnore(repoPath, candidates)
+	}
+	return CurrentWorkflowImageFileMetasWithReadFailures(repoPath, narrowed, candidates)
 }
 
 func workflowImageDigestForFile(filePath string) (string, bool) {

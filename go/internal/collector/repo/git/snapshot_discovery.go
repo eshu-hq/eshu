@@ -309,11 +309,25 @@ func (s NativeRepositorySnapshotter) now() time.Time {
 // "content:symlink_target" and log key files_skipped.content.symlink_target.
 const symlinkTargetSkipReason = "symlink_target"
 
+// resolveNativeSnapshotFileSetFn is the seam SnapshotRepository uses for full
+// repository discovery so tests can deterministically assert zero full walks on
+// warm fenced delta fast paths.
+var resolveNativeSnapshotFileSetFn = resolveNativeSnapshotFileSetWithMeta
+
 func resolveNativeSnapshotFileSet(
 	repoPath string,
 	registry parser.Registry,
 	opts discovery.Options,
 ) (discovery.RepoFileSet, discovery.DiscoveryStats, error) {
+	fileSet, stats, _, err := resolveNativeSnapshotFileSetWithMeta(repoPath, registry, opts)
+	return fileSet, stats, err
+}
+
+func resolveNativeSnapshotFileSetWithMeta(
+	repoPath string,
+	registry parser.Registry,
+	opts discovery.Options,
+) (discovery.RepoFileSet, discovery.DiscoveryStats, bool, error) {
 	// Resolve the root once so every later use agrees with the symlink target
 	// containment check, which measures resolved targets against the resolved
 	// root. A caller that hands in a symlinked root would otherwise relativize
@@ -323,12 +337,13 @@ func resolveNativeSnapshotFileSet(
 	}
 	opts, err := discoveryOptionsWithRepoDiscoveryConfig(repoPath, opts)
 	if err != nil {
-		return discovery.RepoFileSet{}, discovery.DiscoveryStats{}, err
+		return discovery.RepoFileSet{}, discovery.DiscoveryStats{}, false, err
 	}
 	admission := newSymlinkAdmission(repoPath, registry, opts)
-	// The walk calls the matcher once per file from one goroutine, so a plain
-	// counter is safe. Dropped links join the content skip stats after the walk.
+	// The walk calls the matcher once per file from one goroutine, so plain
+	// counters are safe. Dropped links join the content skip stats after the walk.
 	droppedLinks := 0
+	hasSymlinks := false
 	stats, fileSets, err := discovery.ResolveRepositoryFileSetsWithStats(
 		repoPath,
 		func(path string) bool {
@@ -336,9 +351,12 @@ func resolveNativeSnapshotFileSet(
 			if linkCategory == "" {
 				return false
 			}
-			admitted, linkDropped := admission.symlinkTargetAdmitted(path, linkCategory)
+			admitted, isSymlink, linkDropped := admission.classifySymlinkTarget(path, linkCategory)
 			if linkDropped {
 				droppedLinks++
+			}
+			if admitted && isSymlink {
+				hasSymlinks = true
 			}
 			return admitted
 		},
@@ -346,15 +364,15 @@ func resolveNativeSnapshotFileSet(
 	)
 	addDroppedSymlinks(&stats, droppedLinks)
 	if err != nil {
-		return discovery.RepoFileSet{}, stats, fmt.Errorf("resolve repository file sets: %w", err)
+		return discovery.RepoFileSet{}, stats, hasSymlinks, fmt.Errorf("resolve repository file sets: %w", err)
 	}
 	for _, fileSet := range fileSets {
 		if fileSet.RepoRoot == repoPath {
 			fileSet.Files = filterGeneratedNativeSnapshotFiles(fileSet.Files, &stats)
-			return fileSet, stats, nil
+			return fileSet, stats, hasSymlinks, nil
 		}
 	}
-	return discovery.RepoFileSet{RepoRoot: repoPath}, stats, nil
+	return discovery.RepoFileSet{RepoRoot: repoPath}, stats, hasSymlinks, nil
 }
 
 // addDroppedSymlinks records n links the target check dropped under the
@@ -424,17 +442,22 @@ func (a symlinkAdmission) category(path string) string {
 // The second result is true only when path is a symlink that was rejected, so
 // the caller can count dropped links without counting a vanished file.
 func (a symlinkAdmission) symlinkTargetAdmitted(path string, linkCategory string) (admitted bool, linkDropped bool) {
+	admitted, _, linkDropped = a.classifySymlinkTarget(path, linkCategory)
+	return admitted, linkDropped
+}
+
+func (a symlinkAdmission) classifySymlinkTarget(path string, linkCategory string) (admitted bool, isSymlink bool, linkDropped bool) {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return false, false
+		return false, false, false
 	}
 	if info.Mode()&os.ModeSymlink == 0 {
-		return true, false
+		return true, false, false
 	}
 	if a.symlinkResolvesToAdmittedTarget(path, linkCategory) {
-		return true, false
+		return true, true, false
 	}
-	return false, true
+	return false, true, true
 }
 
 // symlinkResolvesToAdmittedTarget reports whether the symlink at path resolves

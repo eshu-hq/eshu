@@ -82,6 +82,10 @@ filtered sorted slice is placed in `RepoFileSet.Files`.
   collector uses it so both sync modes judge a link target the way discovery
   judges a regular file (#8809). It does not apply `.gitignore` or
   `.eshuignore`.
+- `FilterRepoFilesByGitignore` / `FilterRepoFilesByEshuIgnore` — apply
+  repo-local `.gitignore` (with lazy `GitTrackedResolver` support) and
+  `.eshuignore` rules to explicit file lists using the exact same matcher as
+  full repository discovery.
 - `SupportedFileMatcher` — `func(path string) bool`; the parser registry
   supplies this so discovery skips files no parser claims
 - `ResolveRepositoryFileSets(root, SupportedFileMatcher, Options) ([]RepoFileSet, error)`
