@@ -62,9 +62,13 @@ func resolveBinaryPathWith(
 }
 
 // DefaultContract returns the collector-sdk/v1alpha4 contract admitted for
-// eshu-collector-git, matching the 46 fact families declared in its manifest.
+// eshu-collector-git, matching the 47 fact families declared in its manifest.
 func DefaultContract() sdkcollector.Contract {
 	observed := []sdkcollector.SourceConfidence{sdkcollector.SourceConfidenceObserved}
+	observedOrDerived := []sdkcollector.SourceConfidence{
+		sdkcollector.SourceConfidenceObserved,
+		sdkcollector.SourceConfidenceDerived,
+	}
 	v1 := []string{"1.0.0"}
 	return sdkcollector.Contract{
 		ProtocolVersion: sdkcollector.ProtocolVersionV1Alpha4,
@@ -99,10 +103,10 @@ func DefaultContract() sdkcollector.Contract {
 			{Kind: "documentation_document", SchemaVersions: v1, SourceConfidence: observed},
 			{Kind: "documentation_section", SchemaVersions: []string{"1.1.0"}, SourceConfidence: observed},
 			{Kind: "documentation_link", SchemaVersions: v1, SourceConfidence: observed},
-			{Kind: "documentation_entity_mention", SchemaVersions: v1, SourceConfidence: observed},
-			{Kind: "documentation_claim_candidate", SchemaVersions: v1, SourceConfidence: observed},
-			{Kind: "documentation_finding", SchemaVersions: v1, SourceConfidence: observed},
-			{Kind: "documentation_evidence_packet", SchemaVersions: v1, SourceConfidence: observed},
+			{Kind: "documentation_entity_mention", SchemaVersions: v1, SourceConfidence: observedOrDerived},
+			{Kind: "documentation_claim_candidate", SchemaVersions: v1, SourceConfidence: observedOrDerived},
+			{Kind: "documentation_finding", SchemaVersions: v1, SourceConfidence: observedOrDerived},
+			{Kind: "documentation_evidence_packet", SchemaVersions: v1, SourceConfidence: observedOrDerived},
 			{Kind: "observability.source_instance", SchemaVersions: v1, SourceConfidence: observed},
 			{Kind: "observability.declared_folder", SchemaVersions: v1, SourceConfidence: observed},
 			{Kind: "observability.declared_dashboard", SchemaVersions: v1, SourceConfidence: observed},
@@ -115,6 +119,7 @@ func DefaultContract() sdkcollector.Contract {
 			{Kind: "observability.declared_trace_route", SchemaVersions: v1, SourceConfidence: observed},
 			{Kind: "observability.applied_resource", SchemaVersions: v1, SourceConfidence: observed},
 			{Kind: "observability.applied_sync_state", SchemaVersions: v1, SourceConfidence: observed},
+			{Kind: "observability.coverage_warning", SchemaVersions: v1, SourceConfidence: observed},
 		},
 	}
 }

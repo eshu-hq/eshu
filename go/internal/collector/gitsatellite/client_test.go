@@ -371,6 +371,7 @@ func TestDefaultContractPinsManifestFamilies(t *testing.T) {
 		kind             string
 		schemaVersion    string
 		tombstoneAllowed bool
+		derivedAllowed   bool
 	}
 	want := []wantFact{
 		{kind: "repository", schemaVersion: "1.0.0"},
@@ -403,10 +404,10 @@ func TestDefaultContractPinsManifestFamilies(t *testing.T) {
 		{kind: "documentation_document", schemaVersion: "1.0.0"},
 		{kind: "documentation_section", schemaVersion: "1.1.0"},
 		{kind: "documentation_link", schemaVersion: "1.0.0"},
-		{kind: "documentation_entity_mention", schemaVersion: "1.0.0"},
-		{kind: "documentation_claim_candidate", schemaVersion: "1.0.0"},
-		{kind: "documentation_finding", schemaVersion: "1.0.0"},
-		{kind: "documentation_evidence_packet", schemaVersion: "1.0.0"},
+		{kind: "documentation_entity_mention", schemaVersion: "1.0.0", derivedAllowed: true},
+		{kind: "documentation_claim_candidate", schemaVersion: "1.0.0", derivedAllowed: true},
+		{kind: "documentation_finding", schemaVersion: "1.0.0", derivedAllowed: true},
+		{kind: "documentation_evidence_packet", schemaVersion: "1.0.0", derivedAllowed: true},
 		{kind: "observability.source_instance", schemaVersion: "1.0.0"},
 		{kind: "observability.declared_folder", schemaVersion: "1.0.0"},
 		{kind: "observability.declared_dashboard", schemaVersion: "1.0.0"},
@@ -419,6 +420,7 @@ func TestDefaultContractPinsManifestFamilies(t *testing.T) {
 		{kind: "observability.declared_trace_route", schemaVersion: "1.0.0"},
 		{kind: "observability.applied_resource", schemaVersion: "1.0.0"},
 		{kind: "observability.applied_sync_state", schemaVersion: "1.0.0"},
+		{kind: "observability.coverage_warning", schemaVersion: "1.0.0"},
 	}
 
 	if len(contract.Facts) != len(want) {
@@ -437,8 +439,17 @@ func TestDefaultContractPinsManifestFamilies(t *testing.T) {
 		if len(got.SchemaVersions) != 1 || got.SchemaVersions[0] != w.schemaVersion {
 			t.Fatalf("Facts[%d] (%s) SchemaVersions = %v, want [%s]", i, got.Kind, got.SchemaVersions, w.schemaVersion)
 		}
-		if len(got.SourceConfidence) != 1 || got.SourceConfidence[0] != sdkcollector.SourceConfidenceObserved {
-			t.Fatalf("Facts[%d] (%s) SourceConfidence = %v, want [%s]", i, got.Kind, got.SourceConfidence, sdkcollector.SourceConfidenceObserved)
+		wantConf := []sdkcollector.SourceConfidence{sdkcollector.SourceConfidenceObserved}
+		if w.derivedAllowed {
+			wantConf = append(wantConf, sdkcollector.SourceConfidenceDerived)
+		}
+		if len(got.SourceConfidence) != len(wantConf) {
+			t.Fatalf("Facts[%d] (%s) SourceConfidence = %v, want %v", i, got.Kind, got.SourceConfidence, wantConf)
+		}
+		for j := range wantConf {
+			if got.SourceConfidence[j] != wantConf[j] {
+				t.Fatalf("Facts[%d] (%s) SourceConfidence = %v, want %v", i, got.Kind, got.SourceConfidence, wantConf)
+			}
 		}
 		if got.TombstoneAllowed != w.tombstoneAllowed {
 			t.Fatalf("Facts[%d] (%s) TombstoneAllowed = %v, want %v", i, got.Kind, got.TombstoneAllowed, w.tombstoneAllowed)
