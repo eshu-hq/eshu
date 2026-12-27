@@ -43,15 +43,15 @@ Non-Goals:
 
 Candidate B wins because ETags, registry digests, and Kubernetes resource versions are opaque strings, not monotonic integers.
 
-### Wire Boundary (`collector-sdk/v1alpha3` Compatibility)
+### Wire Boundary (`collector-sdk/v1alpha1` & `v1alpha3` Compatibility)
 
 | Criterion | Candidate A: Bump SDK major/minor protocol in `eshu-sdk` first | Candidate B: Additive `Request.Config["host_scope_cursor"]` + host-decoded `"cursor"` JSON field (Chosen) |
 | --- | --- | --- |
-| Backward compatibility with existing `v1alpha3` satellites | Blocked on external SDK release & all satellite rebuilds | Zero break: omitted on cursor miss; existing satellites ignore unknown config keys and emit no `"cursor"` field |
+| Backward compatibility with existing `v1alpha1`/`v1alpha3` satellites | Blocked on external SDK release & all satellite rebuilds | Zero break: omitted on cursor miss; `PagedRunner` (`ProcessRunner`/`OCIRunner`) decodes `"cursor"` on both single-shot `v1alpha1` and final-page `v1alpha3` results |
 | Precedent in `extensionhost` | None | Exact mirror of `HostDerivedTargetKey`, `HostMintedGitHubTokenKey`, and `pagedWireResult.Page` (`pagination.go`) |
 | Strict validation (`DisallowUnknownFields`) | Requires SDK struct edit | Host wire wrapper decodes `"cursor"` strictly and rejects unknown fields |
 
-Candidate B wins because it matches `extensionhost`'s proven additive rollout pattern while keeping `go/go.mod`'s `eshu-sdk/collector v0.3.0` pin untouched.
+Candidate B wins because it matches `extensionhost`'s proven additive rollout pattern while keeping `go/go.mod`'s `eshu-sdk/collector v0.3.0` pin untouched. Note: `checkPageEnvelope` enforces `collector-sdk/v1alpha3` only when a `page` envelope is present; single-shot `v1alpha1` satellites may emit `"cursor"` without bumping `sdkProtocol` (pinned by `TestScopeCursorV1Alpha1WireAndLifecycle`).
 
 ## Detailed Design
 

@@ -54,7 +54,9 @@ type ScopeCursorState struct {
 }
 
 // ScopeCursorUpdate is the optional additive top-level "cursor" JSON object
-// emitted on the final page of a collector-sdk/v1alpha3 result.
+// emitted on a single-shot collector-sdk/v1alpha1 result or the final page of a
+// collector-sdk/v1alpha3 result decoded by a PagedRunner (ProcessRunner /
+// OCIRunner). Legacy non-paged RunCollector fails closed on "cursor".
 type ScopeCursorUpdate struct {
 	CursorValue string            `json:"cursor_value,omitempty"`
 	ETag        string            `json:"etag,omitempty"`

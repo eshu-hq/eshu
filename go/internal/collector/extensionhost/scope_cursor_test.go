@@ -1247,3 +1247,199 @@ func injectTopLevelJSONField(t *testing.T, raw []byte, key string, value any) []
 	}
 	return encoded
 }
+
+// TestScopeCursorV1Alpha1WireAndLifecycle locks the collector-sdk/v1alpha1 +
+// top-level "cursor" contract on PagedRunner so v1alpha1 satellites can adopt
+// host-owned cursors without a protocol bump, while legacy single-call
+// decodeSDKResult continues failing closed (arbiter Wave 0 ruling).
+func TestScopeCursorV1Alpha1WireAndLifecycle(t *testing.T) {
+	t.Parallel()
+
+	item := scopeCursorTestWorkItem()
+	v1Manifest := testManifest()
+	v1Manifest.Spec.CollectorKinds = []string{string(scope.CollectorTerraformState)}
+
+	newV1Source := func(t *testing.T, runner Runner, store ScopeCursorStore, inst *telemetry.Instruments) *Source {
+		t.Helper()
+		src, err := NewSource(Config{
+			Manifest:            v1Manifest,
+			CollectorInstanceID: item.CollectorInstanceID,
+			ScopeKind:           scope.KindRepository,
+			ConfigHandle:        "cfg-scorecard",
+			Config:              map[string]any{"fixture": "tfstate"},
+			Runner:              runner,
+			Clock:               testObservedAt,
+			ScopeCursorStore:    store,
+			Instruments:         inst,
+		})
+		if err != nil {
+			t.Fatalf("NewSource(v1alpha1) error = %v", err)
+		}
+		return src
+	}
+
+	completeV1 := baseResult(item, sdkcollector.ResultComplete)
+	completeV1.ProtocolVersion = sdkcollector.ProtocolVersionV1Alpha1
+	completeV1.Facts = []sdkcollector.Fact{testSDKFact(item)}
+	completeV1.Statuses = []sdkcollector.Status{{Class: sdkcollector.StatusComplete, FactCount: 1}}
+
+	partialV1 := baseResult(item, sdkcollector.ResultPartial)
+	partialV1.ProtocolVersion = sdkcollector.ProtocolVersionV1Alpha1
+	partialV1.Facts = []sdkcollector.Fact{testSDKFact(item)}
+	partialV1.Statuses = []sdkcollector.Status{{Class: sdkcollector.StatusWarning, Partial: true, WarningCount: 1, FactCount: 1}}
+
+	unchangedV1 := baseResult(item, sdkcollector.ResultUnchanged)
+	unchangedV1.ProtocolVersion = sdkcollector.ProtocolVersionV1Alpha1
+	unchangedV1.Statuses = []sdkcollector.Status{{Class: sdkcollector.StatusProgress, FactCount: 0}}
+
+	t.Run("raw wire JSON decodes through decodePagedSDKResult and fails closed on decodeSDKResult", func(t *testing.T) {
+		t.Parallel()
+		rawBase, err := json.Marshal(completeV1)
+		if err != nil {
+			t.Fatalf("json.Marshal: %v", err)
+		}
+		wire := injectTopLevelJSONField(t, rawBase, "cursor", map[string]any{
+			"cursor_value": "sha256:v1alpha1-digest",
+			"etag":         `W/"v1"`,
+			"serial":       "9",
+		})
+		call, err := decodePagedSDKResult(wire)
+		if err != nil {
+			t.Fatalf("decodePagedSDKResult(v1alpha1 + cursor) err = %v", err)
+		}
+		if call.Result.ProtocolVersion != sdkcollector.ProtocolVersionV1Alpha1 {
+			t.Fatalf("ProtocolVersion = %q, want %q", call.Result.ProtocolVersion, sdkcollector.ProtocolVersionV1Alpha1)
+		}
+		if call.Page != nil {
+			t.Fatalf("Page = %+v, want nil for v1alpha1", call.Page)
+		}
+		if call.Cursor == nil || call.Cursor.CursorValue != "sha256:v1alpha1-digest" || call.Cursor.ETag != `W/"v1"` || call.Cursor.Serial != "9" {
+			t.Fatalf("Cursor = %+v", call.Cursor)
+		}
+		if _, err := decodeSDKResult(wire); !errors.Is(err, errSingleCallCursorUnsupported) {
+			t.Fatalf("decodeSDKResult(v1alpha1 + cursor) err = %v, want %v", err, errSingleCallCursorUnsupported)
+		}
+	})
+
+	t.Run("complete advances cursor", func(t *testing.T) {
+		t.Parallel()
+		store := &fakeScopeCursorStore{}
+		inst, reader := newScopeCursorTestInstruments(t)
+		runner := &scriptRunner{calls: []CallResult{{
+			Result: completeV1,
+			Cursor: &ScopeCursorUpdate{ETag: `W/"etag-1"`, Serial: "1"},
+		}}}
+		src := newV1Source(t, runner, store, inst)
+		collected, ok, err := src.NextClaimed(context.Background(), item)
+		if err != nil || !ok {
+			t.Fatalf("NextClaimed(complete) ok=%t err=%v", ok, err)
+		}
+		if collected.StateWriter == nil || collected.FreshnessSkipStateWriter == nil ||
+			len(store.advanceCalls) != 2 ||
+			store.advanceCalls[0].update.ETag != `W/"etag-1"` ||
+			store.advanceCalls[0].opts.AllowCASConflictHold ||
+			!store.advanceCalls[1].opts.AllowCASConflictHold {
+			t.Fatalf("advanceCalls = %+v", store.advanceCalls)
+		}
+		metrics := readScopeCursorMetrics(t, reader)
+		if metrics[scopeCursorMetricKey{collectorKind: "terraform_state", outcome: "advanced"}] != 1 {
+			t.Fatalf("metrics = %+v, want advanced=1", metrics)
+		}
+	})
+
+	t.Run("unchanged short-circuits and touches stored cursor", func(t *testing.T) {
+		t.Parallel()
+		store := &fakeScopeCursorStore{
+			found: true,
+			state: ScopeCursorState{ETag: `W/"etag-1"`, Serial: "1", CASVersion: 2},
+		}
+		inst, reader := newScopeCursorTestInstruments(t)
+		runner := &scriptRunner{calls: []CallResult{{
+			Result: unchangedV1,
+			Cursor: &ScopeCursorUpdate{ETag: `W/"etag-1"`, Serial: "1"},
+		}}}
+		src := newV1Source(t, runner, store, inst)
+		collected, ok, err := src.NextClaimed(context.Background(), item)
+		if err != nil || !ok {
+			t.Fatalf("NextClaimed(unchanged) ok=%t err=%v", ok, err)
+		}
+		if !collected.Unchanged || collected.StateWriter == nil || len(store.touchCalls) != 1 || store.touchCalls[0].expectedVersion != 2 {
+			t.Fatalf("unchanged=%t touchCalls=%+v", collected.Unchanged, store.touchCalls)
+		}
+		metrics := readScopeCursorMetrics(t, reader)
+		if metrics[scopeCursorMetricKey{collectorKind: "terraform_state", outcome: "unchanged_short_circuit"}] != 1 {
+			t.Fatalf("metrics = %+v, want unchanged_short_circuit=1", metrics)
+		}
+	})
+
+	t.Run("partial with hold=true holds cursor without advancing", func(t *testing.T) {
+		t.Parallel()
+		store := &fakeScopeCursorStore{
+			found: true,
+			state: ScopeCursorState{ETag: `W/"etag-1"`, CASVersion: 2},
+		}
+		inst, reader := newScopeCursorTestInstruments(t)
+		runner := &scriptRunner{calls: []CallResult{{
+			Result: partialV1,
+			Cursor: &ScopeCursorUpdate{Hold: true},
+		}}}
+		src := newV1Source(t, runner, store, inst)
+		collected, ok, err := src.NextClaimed(context.Background(), item)
+		if err != nil || !ok {
+			t.Fatalf("NextClaimed(partial hold) ok=%t err=%v", ok, err)
+		}
+		if collected.StateWriter != nil || len(store.advanceCalls) != 0 || len(store.touchCalls) != 0 {
+			t.Fatalf("partial hold must not arm cursor writes: advance=%d touch=%d", len(store.advanceCalls), len(store.touchCalls))
+		}
+		metrics := readScopeCursorMetrics(t, reader)
+		if metrics[scopeCursorMetricKey{collectorKind: "terraform_state", outcome: "held"}] != 1 {
+			t.Fatalf("metrics = %+v, want held=1", metrics)
+		}
+	})
+
+	t.Run("retryable and terminal reject cursor", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name   string
+			state  sdkcollector.ResultState
+			status sdkcollector.Status
+		}{
+			{
+				name:   "retryable",
+				state:  sdkcollector.ResultRetryable,
+				status: sdkcollector.Status{Class: sdkcollector.StatusFailure, FailureClass: "rate_limited", RetryAfterSeconds: 30},
+			},
+			{
+				name:   "terminal",
+				state:  sdkcollector.ResultTerminal,
+				status: sdkcollector.Status{Class: sdkcollector.StatusFailure, FailureClass: "auth_denied"},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				res := baseResult(item, tc.state)
+				res.ProtocolVersion = sdkcollector.ProtocolVersionV1Alpha1
+				res.Statuses = []sdkcollector.Status{tc.status}
+				store := &fakeScopeCursorStore{}
+				inst, reader := newScopeCursorTestInstruments(t)
+				runner := &scriptRunner{calls: []CallResult{{
+					Result: res,
+					Cursor: &ScopeCursorUpdate{Hold: true},
+				}}}
+				src := newV1Source(t, runner, store, inst)
+				_, ok, err := src.NextClaimed(context.Background(), item)
+				if err == nil || ok {
+					t.Fatalf("NextClaimed(%s + cursor) ok=%t err=%v, want terminal rejection", tc.name, ok, err)
+				}
+				var failure extensionFailure
+				if !errors.As(err, &failure) || failure.class != FailureClassInvalidResult || !failure.terminal {
+					t.Fatalf("failure = %+v, want terminal invalid_result", err)
+				}
+				metrics := readScopeCursorMetrics(t, reader)
+				if metrics[scopeCursorMetricKey{collectorKind: "terraform_state", outcome: "invalid_cursor"}] != 1 {
+					t.Fatalf("metrics = %+v, want invalid_cursor=1", metrics)
+				}
+			})
+		}
+	})
+}
