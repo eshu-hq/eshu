@@ -62,8 +62,11 @@ file counts, `SQLITE_BUSY` retries, extractor counts, and SCIP import counters).
   `typescript` including `.tsx`). Raw `eshu-parser` payloads
   (`testdata/parity/oracle_raw/*.parser.json`) and SHA-256 digests
   (`testdata/parity/oracle_provenance.json`) are reproducibly generated and
-  verified by `scripts/resnapshot-localgraph-parity-oracle.sh` and pinned in
-  `TestParityOracleRawPayloadsMatchGoldensAndProvenance`. Any language outside
+  verified against live `eshu-parser` by
+  `scripts/resnapshot-localgraph-parity-oracle.sh` (with script-to-provenance
+  pin consistency checked in `scripts/test-resnapshot-localgraph-parity-oracle.sh`
+  and fixture/raw/golden digests plus canonical projection checked in
+  `TestParityOracleRawPayloadsMatchGoldensAndProvenance`). Any language outside
   the proven set stays out of the allowlist.
 - `Store.IngestSCIP` enforces bounded reads (`MaxBytes`, default 128 MiB),
   rejects path-traversal `RelativePath` entries, decodes SCIP protobuf wire
