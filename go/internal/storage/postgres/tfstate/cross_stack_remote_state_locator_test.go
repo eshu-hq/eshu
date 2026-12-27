@@ -109,3 +109,17 @@ func TestRemoteStateLocatorHashMatchesOwnerLocators(t *testing.T) {
 		})
 	}
 }
+
+func TestRemoteStateTFELocatorPrefersFlatWorkspaceOverNested(t *testing.T) {
+	t.Parallel()
+
+	want := coretfstate.ScopeLocatorHash("remote", "tfe://app.terraform.io/acme/network-prod")
+	cfg := map[string]any{
+		"organization": "acme",
+		"workspace":    "network-prod",
+		"workspaces":   map[string]any{"name": "shadowed-workspace"},
+	}
+	if got := remoteStateLocatorHash("remote", cfg); got != want {
+		t.Fatalf("remoteStateLocatorHash(remote, %#v) = %q, want %q", cfg, got, want)
+	}
+}
