@@ -415,6 +415,10 @@ func TestMultiPRChainedDeltaOracleMatchesColdFullAtEveryHop(t *testing.T) {
 				hop.name, d.delta.BaselineCommitSHA, d.delta.UnionBaseCommitSHA, prevCommit, r.full)
 		}
 		assertDeltaIncrementalRepoFact(t, hop.name, d.facts)
+		if parsedFiles := len(viewOf(d.facts).files); parsedFiles != len(hop.wantChanged) {
+			t.Fatalf("%s: emitted non-tombstone file facts = %d, want %d (O(changed) including 0 on delete-only PR)",
+				hop.name, parsedFiles, len(hop.wantChanged))
+		}
 		for _, delPath := range hop.wantDeleted {
 			assertTombstoneEmittedForPath(t, hop.name, d.facts, delPath)
 		}

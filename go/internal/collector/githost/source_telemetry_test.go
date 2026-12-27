@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -32,7 +33,13 @@ func buildGitHostStubSatellite(t *testing.T, mode string) string {
 	}
 	scriptPath := filepath.Join(t.TempDir(), "fake-git-satellite")
 	script := "#!/bin/sh\nexport ESHU_GITHOST_STUB_MODE=" + mode + "\nexec '" + strings.ReplaceAll(exe, "'", "'\"'\"'") + "' -test.run=^TestGitHostSatelliteHelperProcess$ -- \"$@\"\n"
-	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
+	// Hold syscall.ForkLock for reading across open/write/close so parallel
+	// tests cannot fork and inherit the open write FD, which triggers Linux
+	// ETXTBSY ("text file busy") on immediate exec (golang/go#22315).
+	syscall.ForkLock.RLock()
+	err = os.WriteFile(scriptPath, []byte(script), 0o755)
+	syscall.ForkLock.RUnlock()
+	if err != nil {
 		t.Fatalf("write stub satellite: %v", err)
 	}
 	return scriptPath
