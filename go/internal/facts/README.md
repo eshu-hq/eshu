@@ -69,6 +69,9 @@ consume these types as their input or storage shape.
   family can derive its own ids without importing this package; `StableID`
   forwards to it and the ids are byte-identical, pinned by
   `encode.TestStableIDPinsDerivationBytes`.
+- `SubmodulePinStableID(parentRepoID, submodulePath)` — canonical durable fact
+  identity key for `submodule.pin` facts, shared by collector emission and
+  Ifá/replay verification without coupling core tests to collector packages.
 - `CoreFactKinds()` and `IsCoreFactKind(kind)` — the generated aggregate
   registry of core-owned fact kinds used by optional component validation to
   reject extension namespace collisions.

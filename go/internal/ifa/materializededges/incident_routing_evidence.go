@@ -4,14 +4,16 @@
 package materializededges
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
 	"github.com/eshu-hq/eshu/go/internal/ifa"
-	"github.com/eshu-hq/eshu/go/internal/parser/hcl"
-	"github.com/eshu-hq/eshu/go/internal/parser/shared"
 	"github.com/eshu-hq/eshu/go/internal/reducer/incident"
 	"github.com/eshu-hq/eshu/go/internal/replay/cassette"
 	edgewriter "github.com/eshu-hq/eshu/go/internal/storage/cypher/edge/writer"
@@ -27,11 +29,41 @@ const incidentRoutingEvidenceFamily = "incident_routing_evidence"
 // expected-edge fixture, repoRoot-anchored.
 const incidentRoutingEvidenceExpectedEdgesRelPath = "go/internal/ifa/testdata/incidentroutingevidence/ifa-incident-routing-evidence-family-expected-edges.json"
 
-// incidentRoutingEvidenceTerraformFixtureName is the PagerDuty module fixture
-// the guard runs the production HCL parser over. It lives beside the
-// expected-edge fixture so the guard derives it from the expected-edge path
-// without a second repoRoot-anchored constant to drift.
+// incidentRoutingEvidenceTerraformFixtureName is the PagerDuty module source
+// fixture committed beside the expected-edge fixture. Its SHA-256 digest is
+// checked against incidentRoutingEvidenceRecordedFixtureName on every run.
 const incidentRoutingEvidenceTerraformFixtureName = "pagerduty.tf"
+
+// incidentRoutingEvidenceRecordedFixtureName is the canonical lockstep JSON
+// fixture recorded by `eshu-collector-git-satellite record -file` for
+// pagerduty.tf. Keeping it beside pagerduty.tf lets cmd/ifa remain pure Go
+// (zero CGO/tree-sitter/internal/parser imports) while failing closed if
+// pagerduty.tf drifts without regeneration.
+const incidentRoutingEvidenceRecordedFixtureName = "pagerduty.recorded.json"
+
+// recordedParserFileFixture is the canonical lockstep JSON envelope produced
+// by the pinned `eshu-collector-git-satellite` binary.
+//
+// Lockstep regeneration contract:
+//   - Owner: PR author modifying any recorded source fixture or bumping the
+//     pinned `eshu-collector-git` satellite version.
+//   - Triggers: any byte edit to `go/internal/ifa/testdata/incidentroutingevidence/pagerduty.tf`,
+//     any byte edit to `go/internal/ifa/testdata/rationale/python/**/*.py`, or
+//     any bump to the pinned `eshu-collector-git` release (which carries the
+//     pinned `eshu-parser` version).
+//   - Command:
+//     `eshu-collector-git-satellite record -file <abs-source> -repo-root <abs-root> -out <abs-out>`
+//   - Verification cadence: `loadRecordedParserFileFixture` enforces fail-closed
+//     `source_sha256` lockstep on every `go test` and CI run; live parity against
+//     the satellite binary runs whenever the pinned `eshu-collector-git` release
+//     is bumped or a fixture source is updated.
+type recordedParserFileFixture struct {
+	SchemaVersion string         `json:"schema_version"`
+	SourceFile    string         `json:"source_file"`
+	SourceSHA256  string         `json:"source_sha256"`
+	Language      string         `json:"language"`
+	Payload       map[string]any `json:"payload"`
+}
 
 // incidentRoutingEvidenceExpectedEdgesPath joins repoRoot onto the family's
 // expected-edge fixture.
@@ -44,12 +76,14 @@ func incidentRoutingEvidenceExpectedEdgesPath(repoRoot string) string {
 //
 // Unlike every sibling guard, the Odù carries facts only: the declared
 // PagerDuty half is content-entity metadata, never a fact envelope, so no
-// Odù could carry it. The guard derives Declared by running the PRODUCTION
-// HCL parser over the committed pagerduty.tf fixture into
-// pagerduty_declarations rows and decoding each through the production
-// reducer/incident seam — never a hand-built IncidentRoutingEvidenceInput.
-// The builder, the extractor, and the slot-to-relationship-type map are all
-// production code, so the fixture proves the seam the handler runs.
+// Odù could carry it. The guard derives Declared by verifying the SHA-256
+// lockstep digest of the committed pagerduty.tf source against its sibling
+// pagerduty.recorded.json fixture (recorded by eshu-collector-git-satellite
+// using the pinned eshu-parser), reading the recorded pagerduty_declarations
+// rows, and decoding each through the production reducer/incident seam — never
+// a hand-built IncidentRoutingEvidenceInput. The builder, the extractor, and
+// the slot-to-relationship-type map are all production code, so the fixture
+// proves the seam the handler runs while keeping cmd/ifa pure Go.
 //
 // A quarantined fact is fatal rather than skipped, for the same reason as
 // every sibling guard: a fixture that stopped decoding against the incident
@@ -131,16 +165,17 @@ func incidentRoutingEvidenceStampedFacts(odu ifa.Odu) []facts.Envelope {
 	return stamped
 }
 
-// incidentRoutingEvidenceDeclaredFromTerraformFixture runs the production
-// HCL parser over the pagerduty.tf fixture committed beside the expected-edge
-// set and decodes every pagerduty_declarations row through the production
+// incidentRoutingEvidenceDeclaredFromTerraformFixture verifies the committed
+// pagerduty.tf source against its sibling pagerduty.recorded.json lockstep
+// fixture (recorded via `eshu-collector-git-satellite record -file`) and
+// decodes every recorded pagerduty_declarations row through the production
 // reducer/incident seam.
 //
-// The parser row feeds the decode as its metadata map directly. Production
-// strips reserved keys (name, line_number, lang, ...) into entity columns
-// before persisting metadata, but the decode reads only non-reserved keys,
-// so the stripped and unstripped maps decode identically — passing the row
-// through avoids duplicating the collector's reserved-key set as a second
+// The recorded parser row feeds the decode as its metadata map directly.
+// Production strips reserved keys (name, line_number, lang, ...) into entity
+// columns before persisting metadata, but the decode reads only non-reserved
+// keys, so the stripped and unstripped maps decode identically — passing the
+// row through avoids duplicating the collector's reserved-key set as a second
 // copy that could drift. The entity identity (row name) and start line come
 // from the same row, exactly as the content-entity projection reads them;
 // only the database-assigned entity id and the repository scope
@@ -150,36 +185,112 @@ func incidentRoutingEvidenceStampedFacts(odu ifa.Odu) []facts.Envelope {
 func incidentRoutingEvidenceDeclaredFromTerraformFixture(
 	expectedEdgesPath string,
 ) ([]incident.IncidentRoutingDeclaredEvidence, string) {
-	fixturePath := filepath.Join(filepath.Dir(expectedEdgesPath), incidentRoutingEvidenceTerraformFixtureName)
-	payload, err := hcl.Parse(fixturePath, false, shared.Options{})
-	if err != nil {
-		return nil, fmt.Sprintf("parse terraform fixture %s: %v", fixturePath, err)
+	fixtureDir := filepath.Dir(expectedEdgesPath)
+	fixturePath := filepath.Join(fixtureDir, incidentRoutingEvidenceTerraformFixtureName)
+	recordedPath := filepath.Join(fixtureDir, incidentRoutingEvidenceRecordedFixtureName)
+
+	payload, problem := loadRecordedParserFileFixture(fixturePath, recordedPath)
+	if problem != "" {
+		return nil, problem
 	}
-	rows, _ := payload["pagerduty_declarations"].([]map[string]any)
+
+	rows, ok := recordedPayloadMapSlice(payload["pagerduty_declarations"])
+	if !ok {
+		return nil, fmt.Sprintf("recorded terraform fixture %s carries malformed pagerduty_declarations payload", recordedPath)
+	}
 	if len(rows) == 0 {
-		return nil, fmt.Sprintf("terraform fixture %s produced zero pagerduty_declarations rows; without a declaration the guard can only prove the empty set", fixturePath)
+		return nil, fmt.Sprintf("recorded terraform fixture %s produced zero pagerduty_declarations rows; without a declaration the guard can only prove the empty set", recordedPath)
 	}
 	declared := make([]incident.IncidentRoutingDeclaredEvidence, 0, len(rows))
 	for index, row := range rows {
 		entityName, _ := row["name"].(string)
 		if strings.TrimSpace(entityName) == "" {
-			return nil, fmt.Sprintf("terraform fixture %s row %d carries no entity name", fixturePath, index)
+			return nil, fmt.Sprintf("recorded terraform fixture %s row %d carries no entity name", recordedPath, index)
 		}
 		declared = append(declared, incident.DecodeIncidentRoutingDeclaredEvidence(
 			"declared-entity-6228",
 			"repo-observability",
 			"pagerduty/main.tf",
 			entityName,
-			pagerdutyDeclarationStartLine(row),
+			recordedRowStartLine(row),
 			row,
 		))
 	}
 	return declared, ""
 }
 
-// pagerdutyDeclarationStartLine reads the parser row's line_number in
-// whatever numeric form the row carries it.
-func pagerdutyDeclarationStartLine(row map[string]any) int {
+// loadRecordedParserFileFixture verifies that sourcePath's raw bytes match the
+// recorded fixture's source_sha256 digest and returns the recorded parser
+// payload. Any missing file, invalid JSON, unsupported schema_version, missing
+// payload, or digest mismatch fails closed with a regeneration hint naming
+// `eshu-collector-git-satellite record -file ... -out ...`.
+func loadRecordedParserFileFixture(sourcePath, recordedPath string) (map[string]any, string) {
+	sourceBytes, err := os.ReadFile(sourcePath) // #nosec G304 -- repo-anchored fixture path.
+	if err != nil {
+		return nil, fmt.Sprintf("read fixture source %s: %v", sourcePath, err)
+	}
+	sum := sha256.Sum256(sourceBytes)
+	actualSHA := hex.EncodeToString(sum[:])
+
+	recordedBytes, err := os.ReadFile(recordedPath) // #nosec G304 -- sibling recorded fixture path.
+	if err != nil {
+		return nil, fmt.Sprintf(
+			"read recorded parser fixture %s: %v (regenerate with: eshu-collector-git-satellite record -file %s -repo-root <abs-root> -out %s)",
+			recordedPath, err, sourcePath, recordedPath,
+		)
+	}
+
+	var fixture recordedParserFileFixture
+	if err := json.Unmarshal(recordedBytes, &fixture); err != nil {
+		return nil, fmt.Sprintf("decode recorded parser fixture %s: %v", recordedPath, err)
+	}
+	if fixture.SchemaVersion != "1" {
+		return nil, fmt.Sprintf("recorded parser fixture %s has unsupported schema_version %q, want %q", recordedPath, fixture.SchemaVersion, "1")
+	}
+	wantSHA := strings.ToLower(strings.TrimSpace(fixture.SourceSHA256))
+	if wantSHA == "" {
+		return nil, fmt.Sprintf("recorded parser fixture %s is missing source_sha256", recordedPath)
+	}
+	if actualSHA != wantSHA {
+		return nil, fmt.Sprintf(
+			"recorded parser fixture %s source_sha256 mismatch for %s: got sha256 %s, want %s (regenerate with: eshu-collector-git-satellite record -file %s -repo-root <abs-root> -out %s)",
+			recordedPath, sourcePath, actualSHA, wantSHA, sourcePath, recordedPath,
+		)
+	}
+	if len(fixture.Payload) == 0 {
+		return nil, fmt.Sprintf("recorded parser fixture %s carries an empty payload", recordedPath)
+	}
+	return fixture.Payload, ""
+}
+
+// recordedPayloadMapSlice converts a JSON-decoded payload slice ([]any of
+// map[string]any, or already-typed []map[string]any) into []map[string]any.
+// Returns ok=false if raw is non-nil and not a slice of objects.
+func recordedPayloadMapSlice(raw any) ([]map[string]any, bool) {
+	if raw == nil {
+		return nil, true
+	}
+	switch items := raw.(type) {
+	case []map[string]any:
+		return items, true
+	case []any:
+		rows := make([]map[string]any, 0, len(items))
+		for _, item := range items {
+			row, ok := item.(map[string]any)
+			if !ok {
+				return nil, false
+			}
+			rows = append(rows, row)
+		}
+		return rows, true
+	default:
+		return nil, false
+	}
+}
+
+// recordedRowStartLine reads a recorded parser row's line_number in whatever
+// numeric form the decoded row carries it.
+func recordedRowStartLine(row map[string]any) int {
 	switch line := row["line_number"].(type) {
 	case int:
 		return line
