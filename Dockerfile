@@ -91,7 +91,7 @@ FROM ghcr.io/eshu-hq/eshu-api:sha-43c8420496463f3c0f896f86cb04b671a64eedf9@sha25
 # NDJSON streaming at /usr/local/bin/eshu-collector-git-satellite (overridable
 # via ESHU_COLLECTOR_GIT_SATELLITE_BINARY). Like mcp-satellite and
 # api-satellite, this stage MUST stay before "Production stage".
-FROM ghcr.io/eshu-hq/eshu-collector-git:v0.2.0@sha256:62a04ab6b17b2c8520142dee7383cd55720488f4780850ae75fe3840364613d6 AS collector-git-satellite
+FROM ghcr.io/eshu-hq/eshu-collector-git:sha-c29c75cb8907c429dfe982b77bef4626d3337edd@sha256:0f7815d960c8c1eba1e0428bfa10cd613a08c63ead337ceb37744c5953549f08 AS collector-git-satellite
 
 # mock-oidc-idp: E2E-only synthetic OIDC IdP (issue #4971), built and shipped
 # as its own image, never as part of the product image below. A no-auth,
