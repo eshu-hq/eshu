@@ -126,6 +126,7 @@ type deltaSyncLog struct {
 	ChangedCount       int
 	DeletedCount       int
 	ActiveIsDelta      bool
+	DeltaIncremental   bool
 }
 
 // withDelta returns e describing delta, diffed over an active generation
@@ -137,6 +138,7 @@ func (e gitSyncLogEvent) withDelta(delta GitSyncDelta, activeIsDelta bool) gitSy
 		ChangedCount:       len(delta.ChangedFileTargets),
 		DeletedCount:       len(delta.DeletedRelativePaths),
 		ActiveIsDelta:      activeIsDelta,
+		DeltaIncremental:   !delta.IsEmpty(),
 	}
 	return e
 }
@@ -148,6 +150,7 @@ func (d deltaSyncLog) attrs() []any {
 		slog.Int("delta_changed_count", d.ChangedCount),
 		slog.Int("delta_deleted_count", d.DeletedCount),
 		slog.Bool("active_is_delta", d.ActiveIsDelta),
+		slog.Bool("delta_incremental", d.DeltaIncremental),
 	}
 }
 

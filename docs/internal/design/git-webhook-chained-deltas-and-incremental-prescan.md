@@ -159,6 +159,6 @@ When `repository.Delta && len(repository.FileTargets) == 0`:
 2. **20-PR sequential webhook benchmark:**
    - Benchmark comparing cumulative `fullCommit..newRef` + full pre-scan/walk vs. chained `activeCommit..newRef` + incremental `prescancache` v2 across commits `1..20`, proving constant `O(changed)` parse time, pre-scan time, and fact volume with identical canonical/content truth to a cold full index.
 3. **Promotion gates:**
-   - `cd go && CGO_ENABLED=0 go test -race -count=1 ./internal/collector/gitsatellite/... ./internal/collector/githost/...`
-   - `cd go && go test -race -count=1 ./internal/collector/repo/discovery/... ./internal/collector/repo/git/...`
+   - `cd go && CGO_ENABLED=0 go test -count=1 ./internal/collector/gitsatellite/... ./internal/collector/githost/...`
+   - `cd go && go test -race -count=1 ./internal/collector/gitsatellite/... ./internal/collector/githost/... ./internal/collector/repo/discovery/... ./internal/collector/repo/git/...`
    - Independent review (`review-eshu-deep`) + `make verify`.

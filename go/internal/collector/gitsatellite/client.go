@@ -131,6 +131,8 @@ func (c Client) VerifyReadiness(ctx context.Context) (VersionInfo, error) {
 			slog.String("parser_version", info.ParserVersion),
 			slog.String("protocol_version", info.ProtocolVersion),
 			slog.String("content_policy_digest", info.ContentPolicyDigest),
+			slog.Any("capabilities", info.Capabilities),
+			slog.Bool("incremental_delta_capable", info.HasCapability(CapabilityIncrementalDelta)),
 		)
 	}
 	return info, nil

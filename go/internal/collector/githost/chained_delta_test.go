@@ -4,11 +4,14 @@
 package githost
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -169,13 +172,14 @@ func TestGitHostChainedDeltaAndReposDirForwarding(t *testing.T) {
 		resolver := &stubGitHostBaselineResolver{baseline: f.chainBaseline()}
 		sat := &capabilityFakeSatellite{capabilities: []string{gitsatellite.CapabilityIncrementalDelta}}
 
+		var syncLog bytes.Buffer
 		source := &GitSource{
 			Component: "collector-git",
 			Selector: WebhookTriggerRepositorySelector{
 				Config:           config,
 				Store:            &stubGitHostWebhookStore{claimed: webhookTriggerBatch()},
 				Owner:            "collector-git",
-				Logger:           discardTestLogger(),
+				Logger:           slog.New(slog.NewTextHandler(&syncLog, &slog.HandlerOptions{Level: slog.LevelInfo})),
 				BaselineResolver: resolver,
 			},
 			SnapshotOptions: SatelliteOptions{ReposDir: reposDir},
@@ -185,6 +189,9 @@ func TestGitHostChainedDeltaAndReposDirForwarding(t *testing.T) {
 		gens, err := drainGitSource(t, source)
 		if err != nil {
 			t.Fatalf("drainGitSource() error = %v", err)
+		}
+		if !strings.Contains(syncLog.String(), "delta_incremental=true") {
+			t.Fatalf("incremental sync log missing delta_incremental=true: %s", syncLog.String())
 		}
 		if len(gens) != 1 {
 			t.Fatalf("len(gens) = %d, want 1", len(gens))

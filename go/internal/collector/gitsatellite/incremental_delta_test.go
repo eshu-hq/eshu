@@ -4,9 +4,12 @@
 package gitsatellite
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,7 +38,11 @@ func TestVersionInfoHasCapability(t *testing.T) {
 		t.Fatal("capable VersionInfo reported nonexistent=true, want false")
 	}
 
-	okClient := Client{BinaryPath: buildStubSatellite(t, "ok")}
+	var legacyLog bytes.Buffer
+	okClient := Client{
+		BinaryPath: buildStubSatellite(t, "ok"),
+		Logger:     slog.New(slog.NewTextHandler(&legacyLog, &slog.HandlerOptions{Level: slog.LevelInfo})),
+	}
 	legacyInfo, err := okClient.VerifyReadiness(context.Background())
 	if err != nil {
 		t.Fatalf("VerifyReadiness(ok) error = %v", err)
@@ -43,14 +50,24 @@ func TestVersionInfoHasCapability(t *testing.T) {
 	if legacyInfo.HasCapability(CapabilityIncrementalDelta) {
 		t.Fatalf("legacy stub advertised %q unexpectedly: %+v", CapabilityIncrementalDelta, legacyInfo.Capabilities)
 	}
+	if !strings.Contains(legacyLog.String(), "incremental_delta_capable=false") {
+		t.Fatalf("legacy readiness log missing incremental_delta_capable=false: %s", legacyLog.String())
+	}
 
-	incClient := Client{BinaryPath: buildStubSatellite(t, "incremental-capable")}
+	var incLog bytes.Buffer
+	incClient := Client{
+		BinaryPath: buildStubSatellite(t, "incremental-capable"),
+		Logger:     slog.New(slog.NewTextHandler(&incLog, &slog.HandlerOptions{Level: slog.LevelInfo})),
+	}
 	incInfo, err := incClient.VerifyReadiness(context.Background())
 	if err != nil {
 		t.Fatalf("VerifyReadiness(incremental-capable) error = %v", err)
 	}
 	if !incInfo.HasCapability(CapabilityIncrementalDelta) {
 		t.Fatalf("incremental-capable stub missing %q: %+v", CapabilityIncrementalDelta, incInfo.Capabilities)
+	}
+	if !strings.Contains(incLog.String(), "incremental_delta_capable=true") || !strings.Contains(incLog.String(), CapabilityIncrementalDelta) {
+		t.Fatalf("capable readiness log missing capability fields: %s", incLog.String())
 	}
 }
 

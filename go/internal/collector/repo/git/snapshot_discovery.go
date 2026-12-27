@@ -355,7 +355,7 @@ func resolveNativeSnapshotFileSetWithMeta(
 			if linkDropped {
 				droppedLinks++
 			}
-			if admitted && isSymlink {
+			if isSymlink {
 				hasSymlinks = true
 			}
 			return admitted

@@ -122,7 +122,7 @@ func (s NativeRepositorySnapshotter) SnapshotRepository(
 		if len(repository.FileTargets) > 0 {
 			var generatedSkippedRelPaths []string
 			fileSet, generatedSkippedRelPaths, err = resolveNativeSnapshotFileSetForTargetsWithGeneratedSkips(
-				repoPath, repository.FileTargets, registry, effectiveOpts, &discoveryStats, true,
+				repoPath, repository.FileTargets, registry, discoveryOpts, &discoveryStats, true,
 			)
 			if err != nil {
 				return RepositorySnapshot{}, err

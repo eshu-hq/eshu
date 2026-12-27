@@ -941,4 +941,50 @@ func TestNativeRepositorySnapshotterPrescanCacheScopeIsolationAndSymlinkFallback
 	if !strings.Contains(touchLog.String(), "stage=pre_scan") || !strings.Contains(touchLog.String(), "file_count=0") {
 		t.Fatalf("mtime-only touch did not heal via SHA-256 without re-parsing; logs:\n%s", touchLog.String())
 	}
+
+	// Part E: Dangling symlink at full snapshot whose target is created in a later
+	// fenced delta must set HasSymlinks=true and fall back to full discovery so the
+	// newly live symlink is discovered identically to a cold full snapshot.
+	repoDangling := t.TempDir()
+	keepPy := filepath.Join(repoDangling, "keep.py")
+	writeCollectorTestFile(t, keepPy, "class Keep:\n    pass\n")
+	danglingLink := filepath.Join(repoDangling, "alias.py")
+	mustSymlink(t, "target.py", danglingLink)
+	beforeDanglingWalks := walkCount.Load()
+	if _, err := snapshotter.SnapshotRepository(context.Background(), SelectedRepository{
+		RepoPath:        repoDangling,
+		SourceCommitSHA: "dang-1",
+		PrescanCacheDir: cacheDir,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if walkCount.Load() != beforeDanglingWalks+1 {
+		t.Fatalf("dangling full walkCount = %d, want %d", walkCount.Load(), beforeDanglingWalks+1)
+	}
+	targetPy := filepath.Join(repoDangling, "target.py")
+	writeCollectorTestFile(t, targetPy, "class Target:\n    pass\n")
+	deltaDangling, err := snapshotter.SnapshotRepository(context.Background(), SelectedRepository{
+		RepoPath:               repoDangling,
+		FileTargets:            []string{targetPy},
+		Delta:                  true,
+		DeltaBaselineCommitSHA: "dang-1",
+		SourceCommitSHA:        "dang-2",
+		PrescanCacheDir:        cacheDir,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if walkCount.Load() != beforeDanglingWalks+2 {
+		t.Fatalf("dangling symlink repo did not fall back to full discovery on fenced delta! walkCount = %d, want %d", walkCount.Load(), beforeDanglingWalks+2)
+	}
+	coldDangling, err := snapshotter.SnapshotRepository(context.Background(), SelectedRepository{
+		RepoPath:        repoDangling,
+		SourceCommitSHA: "dang-2",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(deltaDangling.ImportsMap, coldDangling.ImportsMap) {
+		t.Fatalf("dangling symlink delta ImportsMap != cold full:\ngot:  %#v\nwant: %#v", deltaDangling.ImportsMap, coldDangling.ImportsMap)
+	}
 }
