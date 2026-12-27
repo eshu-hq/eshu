@@ -1,0 +1,144 @@
+{
+  "schema_version": "1",
+  "language": "git",
+  "source_sha256": "c8089261577393bd91154efb5a56e6251c8f7bbbe05966580546370cdcec59b0",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "e71b538d9db26c62c499c13b17d2375f18969dc106758371eb21217999ae9c7a",
+  "imports_map": {
+    "Demo.Basic": [
+      "{{REPO_ROOT}}/sample.ex"
+    ],
+    "Demo.Worker": [
+      "{{REPO_ROOT}}/sample.ex"
+    ],
+    "caller": [
+      "{{REPO_ROOT}}/sample.ex"
+    ],
+    "greet": [
+      "{{REPO_ROOT}}/sample.ex"
+    ]
+  },
+  "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
+    "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:sample.ex",
+        "source_uri": "{{REPO_ROOT}}/sample.ex",
+        "payload": {
+          "graph_id": "repository:r_fixture00:sample.ex",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "elixir",
+          "parsed_file_data": {
+            "classes": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [
+              {
+                "args": [],
+                "class_context": "Demo.Worker",
+                "context": [
+                  "caller",
+                  "function",
+                  8
+                ],
+                "full_name": "Demo.Basic.greet",
+                "inferred_obj_type": "Demo.Basic",
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 9,
+                "name": "greet"
+              }
+            ],
+            "functions": [
+              {
+                "args": [],
+                "class_context": "Demo.Basic",
+                "context": [
+                  "Demo.Basic",
+                  "module",
+                  1
+                ],
+                "context_type": "module",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 4,
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 2,
+                "name": "greet",
+                "semantic_kind": "function",
+                "type": "def",
+                "visibility": "public"
+              },
+              {
+                "args": [],
+                "class_context": "Demo.Worker",
+                "context": [
+                  "Demo.Worker",
+                  "module",
+                  7
+                ],
+                "context_type": "module",
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 10,
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 8,
+                "name": "caller",
+                "semantic_kind": "function",
+                "type": "def",
+                "visibility": "public"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "is_dependency": false,
+            "lang": "elixir",
+            "modules": [
+              {
+                "end_line": 5,
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 1,
+                "module_kind": "module",
+                "name": "Demo.Basic",
+                "type": "defmodule"
+              },
+              {
+                "end_line": 11,
+                "is_dependency": false,
+                "lang": "elixir",
+                "line_number": 7,
+                "module_kind": "module",
+                "name": "Demo.Worker",
+                "type": "defmodule"
+              }
+            ],
+            "path": "{{REPO_ROOT}}/sample.ex",
+            "protocols": [],
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "sample.ex",
+          "repo_id": "repository:r_fixture00"
+        }
+      }
+    ]
+  }
+}

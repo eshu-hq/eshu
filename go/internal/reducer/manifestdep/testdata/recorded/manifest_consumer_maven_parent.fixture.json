@@ -1,0 +1,63 @@
+{
+  "schema_version": "1",
+  "language": "maven",
+  "source_file": "pom.xml",
+  "source_sha256": "c2bc15c11b5b242937d2ef86a46c88d23d095a98f176dc4889022f0975d5529e",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "668ed186de3d1d050cfc5dfb3c286090058ed10cd76a733d35286b3fd287f2fd",
+  "payload": {
+    "classes": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "jvm_runtime_evidence": {
+      "ByteSize": 355,
+      "Digest": "c2bc15c11b5b242937d2ef86a46c88d23d095a98f176dc4889022f0975d5529e",
+      "Rejected": 0,
+      "State": "parsed_empty",
+      "TokenCount": 0,
+      "Values": null
+    },
+    "lang": "maven",
+    "package_manifest": {
+      "ecosystem": "maven",
+      "name": "com.acme:java-service",
+      "raw_name": "com.acme:java-service"
+    },
+    "path": "{{REPO_ROOT}}/pom.xml",
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "config_kind": "dependency",
+        "dependency_optional": false,
+        "dependency_path_kind": "manifest",
+        "dependency_resolution_state": "resolved",
+        "dependency_scope": "compile",
+        "direct_dependency": true,
+        "lang": "maven",
+        "line_number": 1,
+        "name": "com.acme:core-lib",
+        "package_manager": "maven",
+        "section": "dependencies",
+        "value": "1.0.0"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_optional": false,
+        "dependency_path_kind": "manifest",
+        "dependency_resolution_state": "resolved",
+        "dependency_scope": "compile",
+        "direct_dependency": true,
+        "lang": "maven",
+        "line_number": 2,
+        "name": "org.slf4j:slf4j-api",
+        "package_manager": "maven",
+        "section": "dependencies",
+        "value": "2.0.0"
+      }
+    ]
+  }
+}

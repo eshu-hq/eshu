@@ -14,8 +14,8 @@ import (
 
 	"github.com/eshu-hq/eshu/go/internal/codeprovenance"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 	codecall "github.com/eshu-hq/eshu/go/internal/reducer/code/call"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
 // entityBuckets are the parsed_file_data buckets whose items the reducer indexes
@@ -96,10 +96,11 @@ func languageFixtures() []resolutionTierFixture {
 	return fixtures
 }
 
-// tallyResolutionTiers parses every matching file in one language corpus with
-// the real parser engine, runs the reducer's code-call extraction, and counts
-// the resolution_method of each emitted row. A row that somehow lacks a method
-// is tallied as unspecified so a dropped-method regression is visible.
+// tallyResolutionTiers loads the satellite-recorded tree fixture for one
+// language corpus (verifying every file matching fixture.exts is recorded and
+// its SHA-256 matches disk), runs the reducer's code-call extraction, and
+// counts the resolution_method of each emitted row. A row that somehow lacks a
+// method is tallied as unspecified so a dropped-method regression is visible.
 func tallyResolutionTiers(t *testing.T, fixture resolutionTierFixture) map[string]int {
 	t.Helper()
 
@@ -111,44 +112,21 @@ func tallyResolutionTiers(t *testing.T, fixture resolutionTierFixture) map[strin
 	if err != nil {
 		t.Fatalf("filepath.Abs(%q) error = %v", fixture.dir, err)
 	}
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("parser.DefaultEngine() error = %v", err)
-	}
+	fixturePath := filepath.Join("testdata", "recorded", "tiers_"+fixture.language+".tree.fixture.json")
+	tree := recorded.LoadTreeFromDir(t, fixturePath, repoRoot, fixture.exts, repoRoot)
 
-	var paths []string
-	walkErr := filepath.Walk(repoRoot, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		if info.IsDir() {
-			return nil
-		}
-		for _, ext := range fixture.exts {
-			if strings.EqualFold(filepath.Ext(path), ext) {
-				paths = append(paths, path)
-				break
-			}
-		}
-		return nil
-	})
-	if walkErr != nil {
-		t.Fatalf("walk %q error = %v", repoRoot, walkErr)
-	}
-	sort.Strings(paths)
-	if len(paths) == 0 {
-		t.Fatalf("fixture %q matched no files in %q", fixture.language, repoRoot)
-	}
-
-	envelopes := make([]facts.Envelope, 0, len(paths))
-	for _, path := range paths {
-		parsed, err := engine.ParsePath(repoRoot, path, false, parser.Options{})
-		if err != nil || parsed == nil {
+	envelopes := make([]facts.Envelope, 0, len(tree.Scope.Facts))
+	for _, fact := range tree.Scope.Facts {
+		if fact.FactKind != "file" {
 			continue
 		}
-		relativePath, relErr := filepath.Rel(repoRoot, path)
-		if relErr != nil {
-			relativePath = path
+		relativePath, _ := fact.Payload["relative_path"].(string)
+		if !hasMatchingExt(relativePath, fixture.exts) {
+			continue
+		}
+		parsed, _ := recorded.NormalizeGoTypes(fact.Payload["parsed_file_data"]).(map[string]any)
+		if parsed == nil {
+			continue
 		}
 		assignSyntheticUIDs(parsed, relativePath)
 		envelopes = append(envelopes, facts.Envelope{
@@ -160,59 +138,53 @@ func tallyResolutionTiers(t *testing.T, fixture resolutionTierFixture) map[strin
 			},
 		})
 	}
+	if len(envelopes) == 0 {
+		t.Fatalf("fixture %q matched no files in %q", fixture.language, repoRoot)
+	}
 
 	_, rows := codecall.ExtractRows(envelopes)
 	return tallyCodeCallRows(rows)
 }
 
+func hasMatchingExt(path string, exts []string) bool {
+	ext := filepath.Ext(path)
+	for _, want := range exts {
+		if strings.EqualFold(ext, want) {
+			return true
+		}
+	}
+	return false
+}
+
 func tallySourceResolutionTiers(t *testing.T, fixture goldenCallGraphFixture) map[string]int {
 	t.Helper()
 
-	repoRoot := t.TempDir()
-	var paths []string
+	trimmedFiles := make(map[string]string, len(fixture.files))
 	for relativePath, source := range fixture.files {
-		path := filepath.Join(repoRoot, filepath.FromSlash(relativePath))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatalf("mkdir fixture dir error = %v", err)
-		}
-		if err := os.WriteFile(path, []byte(strings.TrimLeft(source, "\n")), 0o644); err != nil {
-			t.Fatalf("write fixture file %q error = %v", relativePath, err)
-		}
-		paths = append(paths, path)
+		trimmedFiles[filepath.ToSlash(relativePath)] = strings.TrimLeft(source, "\n")
 	}
-	sort.Strings(paths)
-
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("parser.DefaultEngine() error = %v", err)
-	}
-	importsMap, err := engine.PreScanRepositoryPaths(repoRoot, paths)
-	if err != nil {
-		t.Fatalf("PreScanRepositoryPaths() error = %v", err)
-	}
+	fixturePath := filepath.Join("testdata", "recorded", "callgraph_"+fixture.language+".tree.fixture.json")
+	tree := recorded.LoadTree(t, fixturePath, trimmedFiles, "/repo")
 
 	repoID := "resolutionparity-tier-" + fixture.language
 	envelopes := []facts.Envelope{{
 		FactKind: "repository",
 		Payload: map[string]any{
 			"repo_id":     repoID,
-			"imports_map": importsMap,
+			"imports_map": tree.ImportsMap,
 		},
 	}}
 	uidByName := map[string]string{
 		fixture.caller: "content-entity:" + fixture.language + ":" + fixture.caller,
 		fixture.callee: "content-entity:" + fixture.language + ":" + fixture.callee,
 	}
-	for _, path := range paths {
-		parsed, err := engine.ParsePath(repoRoot, path, false, parser.Options{})
-		if err != nil {
-			t.Fatalf("ParsePath(%q) error = %v", path, err)
+	for _, fact := range tree.Scope.Facts {
+		if fact.FactKind != "file" {
+			continue
 		}
-		relativePath, err := filepath.Rel(repoRoot, path)
-		if err != nil {
-			t.Fatalf("Rel(%q) error = %v", path, err)
-		}
+		relativePath, _ := fact.Payload["relative_path"].(string)
 		relativePath = filepath.ToSlash(relativePath)
+		parsed, _ := recorded.NormalizeGoTypes(fact.Payload["parsed_file_data"]).(map[string]any)
 		assignGoldenCallGraphUIDs(parsed, uidByName, fixture.uidByPath, relativePath)
 		envelopes = append(envelopes, facts.Envelope{
 			FactKind: "file",
@@ -281,7 +253,7 @@ func TestResolutionTierSmokeFixturesCoverSourceLanguages(t *testing.T) {
 	}
 
 	var missing []string
-	for _, language := range callGraphSourceLanguages() {
+	for _, language := range callGraphSourceLanguages(t) {
 		if _, ok := covered[language]; !ok {
 			missing = append(missing, language)
 		}

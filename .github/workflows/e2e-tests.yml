@@ -177,6 +177,12 @@ jobs:
           CGO_ENABLED=0 go test -count=1 -v \
             -run '^(TestCommittedParserFixturesAreCurrent|TestCommittedParserFixturesReplayGreenWithProvenance|TestRecordReplayRoundTripPreservesEnvelopesAndProvenance|TestEmitterRelativeTreePreservesNestedPaths)$' \
             ./internal/replay/parserfixture
+          CGO_ENABLED=0 go test -count=1 -v \
+            -run '^(TestRecordedSampleFixturesMatchLiveSatellite)$' \
+            ./internal/testutil/recorded
+          CGO_ENABLED=0 go test -count=1 -v \
+            -run '^(TestCodeownersOwnershipCandidatePathsMatchCollector)$' \
+            ./internal/reducer/code/owners
 
       - name: Run bootstrap-index against fixture ecosystems
         env:

@@ -4,13 +4,11 @@
 package content_test
 
 import (
-	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/content"
-	"github.com/eshu-hq/eshu/go/internal/parser"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
 // TestSbtRowsGetSectionKeyedIdentityOverRealManifests is the #8962
@@ -44,7 +42,11 @@ func TestSbtRowsGetSectionKeyedIdentityOverRealManifests(t *testing.T) {
 
 	t.Run("content-version fixture", func(t *testing.T) {
 		t.Parallel()
-		rows := parseSbtManifestRows(t, sbtContentVersionFixture(t))
+		rows := parseSbtManifestRowsFromSource(
+			t,
+			"sbt_content_version.fixture.json",
+			filepath.Join("testdata", "recorded", "content_version_jvm_build.sbt"),
+		)
 
 		if len(rows) != 2 {
 			t.Fatalf("fixture build.sbt produced %d variable rows, want 2", len(rows))
@@ -54,7 +56,7 @@ func TestSbtRowsGetSectionKeyedIdentityOverRealManifests(t *testing.T) {
 
 	t.Run("multi-project build.sbt", func(t *testing.T) {
 		t.Parallel()
-		rows := parseSbtManifestRows(t, writeMultiProjectBuildSbt(t))
+		rows := parseSbtManifestRowsInline(t, "sbt_multi_project.fixture.json", multiProjectBuildSbtSource)
 
 		if len(rows) != 7 {
 			t.Fatalf("multi-project build.sbt produced %d variable rows, want 7", len(rows))
@@ -111,7 +113,7 @@ func assertDistinctAndStable(t *testing.T, displayPath string, rows []map[string
 func TestSbtSameCoordinateAcrossProjectsSharesOneId(t *testing.T) {
 	t.Parallel()
 
-	rows := parseSbtManifestRows(t, writeSharedCoordinateBuildSbt(t))
+	rows := parseSbtManifestRowsInline(t, "sbt_shared_coordinate.fixture.json", sharedCoordinateBuildSbtSource)
 	if len(rows) != 2 {
 		t.Fatalf("shared-coordinate build.sbt produced %d variable rows, want 2", len(rows))
 	}
@@ -135,11 +137,7 @@ func TestSbtSameCoordinateAcrossProjectsSharesOneId(t *testing.T) {
 	}
 }
 
-// writeSharedCoordinateBuildSbt writes a two-project build.sbt declaring one
-// coordinate at one revision in both projects.
-func writeSharedCoordinateBuildSbt(t *testing.T) string {
-	t.Helper()
-	const body = `scalaVersion := "2.13.12"
+const sharedCoordinateBuildSbtSource = `scalaVersion := "2.13.12"
 
 lazy val core = project.settings(
   libraryDependencies += "org.typelevel" %% "cats-core" % "2.10.0"
@@ -149,67 +147,8 @@ lazy val api = project.settings(
   libraryDependencies += "org.typelevel" %% "cats-core" % "2.10.0"
 )
 `
-	dir := t.TempDir()
-	manifest := filepath.Join(dir, "build.sbt")
-	if err := os.WriteFile(manifest, []byte(body), 0o644); err != nil {
-		t.Fatalf("os.WriteFile(build.sbt) error = %v", err)
-	}
-	return manifest
-}
 
-// sbtIdentityTuple is the (section, name, value, sbt_cross_version) tuple
-// the sbt discriminator folds into the hashed name.
-func sbtIdentityTuple(row map[string]any) [4]string {
-	str := func(key string) string {
-		text, _ := row[key].(string)
-		return text
-	}
-	return [4]string{str("section"), str("name"), str("value"), str("sbt_cross_version")}
-}
-
-// parseSbtManifestRows runs the real parser engine over one build.sbt file
-// and returns its dependency Variable rows.
-func parseSbtManifestRows(t *testing.T, manifest string) []map[string]any {
-	t.Helper()
-	root := filepath.Dir(manifest)
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("parser.DefaultEngine() error = %v", err)
-	}
-	payload, err := engine.ParsePath(root, manifest, false, parser.Options{IndexSource: true})
-	if err != nil {
-		t.Fatalf("ParsePath(%s) error = %v", manifest, err)
-	}
-	rows, ok := payload["variables"].([]map[string]any)
-	if !ok || len(rows) == 0 {
-		t.Fatalf("%s produced no variable rows; the sbt parser is not reading it", manifest)
-	}
-	return rows
-}
-
-// sbtContentVersionFixture resolves the checked-in content-version fixture
-// build.sbt beside this test's package.
-func sbtContentVersionFixture(t *testing.T) string {
-	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	manifest := filepath.Join(filepath.Dir(thisFile), "..", "collector", "repo", "git", "testdata", "content_version", "jvm", "build.sbt")
-	if _, err := os.Stat(manifest); err != nil {
-		t.Fatalf("content-version fixture build.sbt not found: %v", err)
-	}
-	return manifest
-}
-
-// writeMultiProjectBuildSbt writes a realistic multi-project build.sbt to a
-// fresh temp dir and returns its path. The file exercises every
-// same-name collision shape: one org:name twice in one section at two
-// revisions, % vs %% of one coordinate at one revision, one coordinate in
-// the compile and Test sections, and per-project settings rows.
-func writeMultiProjectBuildSbt(t *testing.T) string {
-	t.Helper()
-	const body = `scalaVersion := "2.13.12"
+const multiProjectBuildSbtSource = `scalaVersion := "2.13.12"
 
 libraryDependencies += "org.typelevel" %% "cats-core" % "2.10.0"
 libraryDependencies += "org.typelevel" %% "cats-core" % "2.9.0"
@@ -225,12 +164,49 @@ lazy val api = project.settings(
   libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.17" % Test
 )
 `
-	dir := t.TempDir()
-	manifest := filepath.Join(dir, "build.sbt")
-	if err := os.WriteFile(manifest, []byte(body), 0o644); err != nil {
-		t.Fatalf("os.WriteFile(build.sbt) error = %v", err)
+
+// sbtIdentityTuple is the (section, name, value, sbt_cross_version) tuple
+// the sbt discriminator folds into the hashed name.
+func sbtIdentityTuple(row map[string]any) [4]string {
+	str := func(key string) string {
+		text, _ := row[key].(string)
+		return text
 	}
-	return manifest
+	return [4]string{str("section"), str("name"), str("value"), str("sbt_cross_version")}
+}
+
+// parseSbtManifestRowsFromSource loads the satellite-recorded sbt parser
+// output verified against sourcePath on disk.
+func parseSbtManifestRowsFromSource(t *testing.T, fixtureFile, sourcePath string) []map[string]any {
+	t.Helper()
+	loaded := recorded.LoadFileFromSource(
+		t,
+		filepath.Join("testdata", "recorded", fixtureFile),
+		sourcePath,
+	)
+	return extractSbtVariableRows(t, fixtureFile, loaded.Payload)
+}
+
+// parseSbtManifestRowsInline loads the satellite-recorded sbt parser output
+// verified against inline source text.
+func parseSbtManifestRowsInline(t *testing.T, fixtureFile, source string) []map[string]any {
+	t.Helper()
+	loaded := recorded.LoadFile(
+		t,
+		filepath.Join("testdata", "recorded", fixtureFile),
+		[]byte(source),
+	)
+	return extractSbtVariableRows(t, fixtureFile, loaded.Payload)
+}
+
+func extractSbtVariableRows(t *testing.T, label string, rawPayload map[string]any) []map[string]any {
+	t.Helper()
+	payload := recorded.NormalizeGoTypes(rawPayload).(map[string]any)
+	rows, ok := payload["variables"].([]map[string]any)
+	if !ok || len(rows) == 0 {
+		t.Fatalf("%s produced no variable rows; the sbt parser is not reading it", label)
+	}
+	return rows
 }
 
 func sbtIntFromRow(row map[string]any, key string) int {

@@ -74,11 +74,11 @@ by this move.
   `order_index`.** GitHub's CODEOWNERS resolution is last-match-wins;
   freezing the first occurrence's ordinal would let a stale rule outrank the
   true last match.
-- **`candidatePaths` is a hand-duplicated copy, not an import**, of
-  `internal/collector/codeowners.CandidatePaths()`, to respect the
-  collector/reducer package ownership boundary. The two lists MUST stay in
-  lockstep; `TestCodeownersOwnershipCandidatePathsMatchCollector` is the CI
-  gate.
+- **`candidatePaths` is locked to the Git satellite collector's CODEOWNERS
+  precedence**, recorded in `testdata/satellite_codeowners_precedence.v1.json`,
+  to respect the collector/reducer package ownership boundary. The two lists
+  MUST stay in lockstep; `TestCodeownersOwnershipCandidatePathsMatchCollector`
+  is the CI gate.
 
 ## Related docs
 

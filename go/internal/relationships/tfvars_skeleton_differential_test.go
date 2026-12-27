@@ -4,6 +4,7 @@
 package relationships_test
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	gitcontent "github.com/eshu-hq/eshu/go/internal/collector/git/content"
+	"github.com/eshu-hq/eshu/go/internal/collector/gitsatellite"
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
 	"github.com/eshu-hq/eshu/go/internal/relationships"
+	"github.com/eshu-hq/eshu/go/internal/scope"
 )
 
 // differentialCatalogToken is every name-like token a tfvars value can hold.
@@ -41,7 +42,34 @@ func TestTfvarsSkeletonEvidenceDifferential(t *testing.T) {
 		t.Fatalf("no tfvars files in %s: %v", dir, err)
 	}
 	sort.Strings(names)
-	store := parser.ContentStore{Policy: parser.ContentStoreRedact, Redactor: parser.RedactorSkeleton}
+	client := gitsatellite.Client{BinaryPath: gitsatellite.ResolveBinaryPath(os.Getenv)}
+	gen, err := client.StreamRepository(context.Background(), gitsatellite.CollectRequest{
+		Scope: scope.IngestionScope{
+			ScopeID:       "diff:tfvars",
+			SourceSystem:  "git",
+			ScopeKind:     scope.KindRepository,
+			CollectorKind: scope.CollectorGit,
+		},
+		Generation:  scope.ScopeGeneration{GenerationID: "gen-tfvars-diff"},
+		RepoPath:    dir,
+		DisplayName: "tfvars-diff-corpus",
+	})
+	if err != nil {
+		t.Fatalf("gitsatellite.StreamRepository(%q): %v", dir, err)
+	}
+	skeletonBodies := map[string]string{}
+	for env := range gen.Facts {
+		if env.FactKind != "content" {
+			continue
+		}
+		rel, _ := env.Payload["content_path"].(string)
+		body, _ := env.Payload["content_body"].(string)
+		skeletonBodies[filepath.Base(rel)] = body
+	}
+	if err := gen.FactStreamErr(); err != nil {
+		t.Fatalf("gitsatellite stream error: %v", err)
+	}
+
 	var raw, skeleton []facts.Envelope
 	tokens := map[string]struct{}{}
 	failed := 0
@@ -50,19 +78,19 @@ func TestTfvarsSkeletonEvidenceDifferential(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
-		result := gitcontent.ApplyContentStore(store, string(body))
-		if result.Outcome == gitcontent.StoreOutcomeRedactorFailed {
+		base := filepath.Base(name)
+		skelBody, ok := skeletonBodies[base]
+		if !ok {
 			failed++
 			continue
 		}
-		base := filepath.Base(name)
 		raw = append(raw, differentialEnvelope(base, string(body)))
-		skeleton = append(skeleton, differentialEnvelope(base, result.Body))
+		skeleton = append(skeleton, differentialEnvelope(base, skelBody))
 		for _, token := range differentialCatalogToken.FindAllString(string(body), -1) {
 			tokens[strings.ToLower(token)] = struct{}{}
 		}
 		if out != "" {
-			if err := os.WriteFile(filepath.Join(out, base), []byte(result.Body), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(out, base), []byte(skelBody), 0o600); err != nil {
 				t.Fatalf("write skeleton: %v", err)
 			}
 		}

@@ -1,0 +1,103 @@
+{
+  "schema_version": "1",
+  "language": "json",
+  "source_file": "composer.json",
+  "source_sha256": "c78941c3462f95b0804a9261bc80f8ad5f13e7fc70dabbf76703ad3b3bf87e38",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "ef0e0c045822712a15ad76ddabbb7bc8ccd1ed515bc033cd1d29978c539ba053",
+  "payload": {
+    "analytics_models": [],
+    "classes": [],
+    "cloudformation_conditions": [],
+    "cloudformation_cross_stack_exports": [],
+    "cloudformation_cross_stack_imports": [],
+    "cloudformation_outputs": [],
+    "cloudformation_parameters": [],
+    "cloudformation_resources": [],
+    "composer_runtime_evidence": {
+      "ByteSize": 129,
+      "Digest": "c78941c3462f95b0804a9261bc80f8ad5f13e7fc70dabbf76703ad3b3bf87e38",
+      "Rejected": 0,
+      "Unavailable": false,
+      "Values": [
+        {
+          "Line": 3,
+          "SourceKind": "composer_json_require_php",
+          "Value": "\u003e=8.2"
+        }
+      ]
+    },
+    "dashboard_assets": [],
+    "data_assets": [],
+    "data_columns": [],
+    "data_contracts": [],
+    "data_governance_annotations": [],
+    "data_intelligence_coverage": {
+      "confidence": 0,
+      "state": "unavailable",
+      "unresolved_references": []
+    },
+    "data_owners": [],
+    "data_quality_checks": [],
+    "data_relationships": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "json_metadata": {
+      "top_level_keys": [
+        "name",
+        "require",
+        "require-dev"
+      ]
+    },
+    "lang": "json",
+    "module_inclusions": [],
+    "modules": [],
+    "package_manifest": {
+      "ecosystem": "composer",
+      "name": "acme/php-app",
+      "raw_name": "acme/php-app"
+    },
+    "path": "{{REPO_ROOT}}/composer.json",
+    "query_executions": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": [
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "runtime",
+        "development_dependency": false,
+        "lang": "json",
+        "line_number": 3,
+        "name": "php",
+        "package_manager": "composer",
+        "section": "require",
+        "value": "\u003e=8.2"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "runtime",
+        "development_dependency": false,
+        "lang": "json",
+        "line_number": 3,
+        "name": "symfony/console",
+        "package_manager": "composer",
+        "section": "require",
+        "value": "^7.0"
+      },
+      {
+        "config_kind": "dependency",
+        "dependency_scope": "dev",
+        "development_dependency": true,
+        "lang": "json",
+        "line_number": 4,
+        "name": "acme/php-sdk",
+        "package_manager": "composer",
+        "section": "require-dev",
+        "value": "^1.0"
+      }
+    ]
+  }
+}

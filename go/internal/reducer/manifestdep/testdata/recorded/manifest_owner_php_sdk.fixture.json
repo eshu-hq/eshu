@@ -1,0 +1,61 @@
+{
+  "schema_version": "1",
+  "language": "json",
+  "source_file": "composer.json",
+  "source_sha256": "57642047ce53185b3c2c38741b32f52284a757fa56c3e12a00e66e620fc1e0e7",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "3ea12a9ed58e027b36bad980fa6d20e46daaadff3036f489617a51b075c2d4a6",
+  "payload": {
+    "analytics_models": [],
+    "classes": [],
+    "cloudformation_conditions": [],
+    "cloudformation_cross_stack_exports": [],
+    "cloudformation_cross_stack_imports": [],
+    "cloudformation_outputs": [],
+    "cloudformation_parameters": [],
+    "cloudformation_resources": [],
+    "composer_runtime_evidence": {
+      "ByteSize": 24,
+      "Digest": "57642047ce53185b3c2c38741b32f52284a757fa56c3e12a00e66e620fc1e0e7",
+      "Rejected": 0,
+      "Unavailable": false,
+      "Values": null
+    },
+    "dashboard_assets": [],
+    "data_assets": [],
+    "data_columns": [],
+    "data_contracts": [],
+    "data_governance_annotations": [],
+    "data_intelligence_coverage": {
+      "confidence": 0,
+      "state": "unavailable",
+      "unresolved_references": []
+    },
+    "data_owners": [],
+    "data_quality_checks": [],
+    "data_relationships": [],
+    "function_calls": [],
+    "functions": [],
+    "iac_relevant": false,
+    "imports": [],
+    "is_dependency": false,
+    "json_metadata": {
+      "top_level_keys": [
+        "name"
+      ]
+    },
+    "lang": "json",
+    "module_inclusions": [],
+    "modules": [],
+    "package_manifest": {
+      "ecosystem": "composer",
+      "name": "acme/php-sdk",
+      "raw_name": "acme/php-sdk"
+    },
+    "path": "{{REPO_ROOT}}/composer.json",
+    "query_executions": [],
+    "repo_path": "{{REPO_ROOT}}",
+    "variables": []
+  }
+}

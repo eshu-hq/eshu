@@ -1,0 +1,104 @@
+{
+  "schema_version": "1",
+  "language": "git",
+  "source_sha256": "97c6e7cc80a3e552d073483bbe5faf5d8eea1d321052ac0fe0f1c886ddc17568",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "c6354e07c392320ff19982292dc8f1d1311e1887a8a38a49cb59f778293de643",
+  "imports_map": {
+    "Sample": [
+      "{{REPO_ROOT}}/Sample.java"
+    ],
+    "caller": [
+      "{{REPO_ROOT}}/Sample.java"
+    ],
+    "helper": [
+      "{{REPO_ROOT}}/Sample.java"
+    ]
+  },
+  "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
+    "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:Sample.java",
+        "source_uri": "{{REPO_ROOT}}/Sample.java",
+        "payload": {
+          "graph_id": "repository:r_fixture00:Sample.java",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "java",
+          "parsed_file_data": {
+            "annotations": [],
+            "classes": [
+              {
+                "end_line": 6,
+                "lang": "java",
+                "line_number": 1,
+                "name": "Sample"
+              }
+            ],
+            "enums": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "framework_semantics": {
+              "frameworks": []
+            },
+            "function_calls": [
+              {
+                "argument_count": 0,
+                "class_context": "Sample",
+                "full_name": "helper",
+                "lang": "java",
+                "line_number": 4,
+                "name": "helper"
+              }
+            ],
+            "functions": [
+              {
+                "class_context": "Sample",
+                "cyclomatic_complexity": 1,
+                "end_line": 2,
+                "lang": "java",
+                "line_number": 2,
+                "name": "helper",
+                "parameter_count": 0
+              },
+              {
+                "class_context": "Sample",
+                "cyclomatic_complexity": 1,
+                "end_line": 5,
+                "lang": "java",
+                "line_number": 3,
+                "name": "caller",
+                "parameter_count": 0
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "java",
+            "path": "{{REPO_ROOT}}/Sample.java",
+            "repo_path": "{{REPO_ROOT}}",
+            "variables": []
+          },
+          "relative_path": "Sample.java",
+          "repo_id": "repository:r_fixture00"
+        }
+      }
+    ]
+  }
+}

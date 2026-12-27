@@ -1,0 +1,92 @@
+{
+  "schema_version": "1",
+  "language": "git",
+  "source_sha256": "d8640ba8b8b8c2f8869402b4bb1ba42266d5512abbbd2419b2304f5f6fb49f03",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "255a9e011b5d1a46f4c21483e3b7d421cbfcb079827317ecf3201c95755904df",
+  "imports_map": {
+    "Caller": [
+      "{{REPO_ROOT}}/calls.go"
+    ],
+    "callee": [
+      "{{REPO_ROOT}}/calls.go"
+    ]
+  },
+  "scope": {
+    "scope_id": "parserfixture:local",
+    "source_system": "git",
+    "scope_kind": "repository",
+    "collector_kind": "git",
+    "generation_id": "canonical-generation-0ded834480cc8d54",
+    "observed_at": "2000-01-01T00:00:00Z",
+    "repo_id": "repository:r_fixture00",
+    "facts": [
+      {
+        "collector_kind": "git",
+        "fact_kind": "file",
+        "stable_fact_key": "file:repository:r_fixture00:calls.go",
+        "source_uri": "{{REPO_ROOT}}/calls.go",
+        "payload": {
+          "graph_id": "repository:r_fixture00:calls.go",
+          "graph_kind": "file",
+          "is_dependency": false,
+          "language": "go",
+          "parsed_file_data": {
+            "classes": [],
+            "embedded_shell_commands": [],
+            "embedded_sql_queries": [],
+            "fingerprint_stats": {
+              "below_floor": 2,
+              "fingerprinted": 0,
+              "has_error": 0,
+              "micros_total": 0,
+              "no_body": 0
+            },
+            "function_calls": [
+              {
+                "full_name": "callee",
+                "lang": "go",
+                "line_number": 6,
+                "name": "callee"
+              }
+            ],
+            "functions": [
+              {
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 3,
+                "lang": "go",
+                "line_number": 3,
+                "name": "callee",
+                "parameter_count": 0,
+                "return_type": "int"
+              },
+              {
+                "cyclomatic_complexity": 1,
+                "decorators": [],
+                "end_line": 7,
+                "lang": "go",
+                "line_number": 5,
+                "name": "Caller",
+                "parameter_count": 0,
+                "return_type": "int"
+              }
+            ],
+            "iac_relevant": false,
+            "imports": [],
+            "interfaces": [],
+            "is_dependency": false,
+            "lang": "go",
+            "path": "{{REPO_ROOT}}/calls.go",
+            "repo_path": "{{REPO_ROOT}}",
+            "structs": [],
+            "variables": []
+          },
+          "relative_path": "calls.go",
+          "repo_id": "repository:r_fixture00"
+        }
+      }
+    ]
+  }
+}

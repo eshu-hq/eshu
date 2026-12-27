@@ -1,0 +1,46 @@
+{
+  "schema_version": "1",
+  "language": "rust",
+  "source_file": "straight.rs",
+  "source_sha256": "dfb4c0a8c3d88364287666ab981e4b751ef6a26f297c3a83e92e4f03d0586a03",
+  "satellite_version": "0.1.0",
+  "content_policy_digest": "2c34bb0246f9a5885c163c3d049e55939e6ba684ba66a7417f7bda8348aef009",
+  "payload_sha256": "a13ba542bdb114108693e0bdcd20a928f925ce9a8771caecf5bd9d4665f2ba21",
+  "payload": {
+    "annotations": [],
+    "classes": [],
+    "fingerprint_stats": {
+      "below_floor": 1,
+      "fingerprinted": 0,
+      "has_error": 0,
+      "micros_total": 6,
+      "no_body": 0
+    },
+    "framework_semantics": {
+      "frameworks": []
+    },
+    "function_calls": [],
+    "functions": [
+      {
+        "cyclomatic_complexity": 1,
+        "decorators": [],
+        "end_line": 1,
+        "lang": "rust",
+        "line_number": 1,
+        "name": "straight"
+      }
+    ],
+    "iac_relevant": false,
+    "impl_blocks": [],
+    "imports": [],
+    "is_dependency": false,
+    "lang": "rust",
+    "macros": [],
+    "modules": [],
+    "path": "{{REPO_ROOT}}/straight.rs",
+    "repo_path": "{{REPO_ROOT}}",
+    "traits": [],
+    "type_aliases": [],
+    "variables": []
+  }
+}

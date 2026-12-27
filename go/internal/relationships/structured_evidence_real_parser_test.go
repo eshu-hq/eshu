@@ -4,12 +4,13 @@
 package relationships
 
 import (
-	"os"
+	"crypto/sha256"
+	"encoding/hex"
 	"path/filepath"
 	"testing"
 
 	"github.com/eshu-hq/eshu/go/internal/facts"
-	"github.com/eshu-hq/eshu/go/internal/parser"
+	"github.com/eshu-hq/eshu/go/internal/testutil/recorded"
 )
 
 // These tests build parsed_file_data by running the REAL HCL/YAML parsers
@@ -28,22 +29,15 @@ import (
 // discoverHelmEvidence, ...) never fire and the structured extractor under
 // test is isolated, mirroring evidence_structured_hcl_test.go's convention.
 
-func parseFixtureForTest(t *testing.T, filename, source string) map[string]any {
+func parseFixtureForTest(t *testing.T, _ string, source string) map[string]any {
 	t.Helper()
-	repoRoot := t.TempDir()
-	filePath := filepath.Join(repoRoot, filename)
-	if err := os.WriteFile(filePath, []byte(source), 0o600); err != nil {
-		t.Fatalf("write fixture %s: %v", filePath, err)
-	}
-	engine, err := parser.DefaultEngine()
-	if err != nil {
-		t.Fatalf("parser.DefaultEngine() error = %v", err)
-	}
-	payload, err := engine.ParsePath(repoRoot, filePath, false, parser.Options{})
-	if err != nil {
-		t.Fatalf("ParsePath(%q) error = %v", filePath, err)
-	}
-	return payload
+	sum := sha256.Sum256([]byte(source))
+	key := hex.EncodeToString(sum[:])[:16]
+	return recorded.LoadFile(
+		t,
+		filepath.Join("testdata", "recorded", "parse_"+key+".fixture.json"),
+		[]byte(source),
+	).Payload
 }
 
 // TestRealParserStructuredTerraformModuleEvidence proves
@@ -54,7 +48,7 @@ func parseFixtureForTest(t *testing.T, filename, source string) map[string]any {
 func TestRealParserStructuredTerraformModuleEvidence(t *testing.T) {
 	t.Parallel()
 
-	payload := parseFixtureForTest(t, "main.tf", `module "service" {
+	payload := parseFixtureForTest(t, "terraform_module", `module "service" {
   source = "git::https://github.com/myorg/payments-service.git//modules/service?ref=v1.2.3"
 }
 `)
@@ -93,7 +87,7 @@ func TestRealParserStructuredTerraformModuleEvidence(t *testing.T) {
 func TestRealParserStructuredTerragruntDependencyAndModuleSourceEvidence(t *testing.T) {
 	t.Parallel()
 
-	payload := parseFixtureForTest(t, "terragrunt.hcl", `terraform {
+	payload := parseFixtureForTest(t, "terragrunt_dep_and_source", `terraform {
   source = "../payments-service/modules/app"
 }
 
@@ -162,7 +156,7 @@ dependency "payments" {
 func TestRealParserStructuredTerragruntConfigHelperEvidence(t *testing.T) {
 	t.Parallel()
 
-	payload := parseFixtureForTest(t, "terragrunt.hcl", `terraform {
+	payload := parseFixtureForTest(t, "terragrunt_config_helper", `terraform {
   source = "../modules/app"
 }
 
@@ -217,14 +211,14 @@ locals {
 func TestRealParserStructuredHelmEvidence(t *testing.T) {
 	t.Parallel()
 
-	chartPayload := parseFixtureForTest(t, "Chart.yaml", `name: checkout-service
+	chartPayload := parseFixtureForTest(t, "helm_chart", `name: checkout-service
 version: 1.2.3
 appVersion: "2.0.0"
 dependencies:
   - name: redis
     repository: https://charts.example.test/redis
 `)
-	valuesPayload := parseFixtureForTest(t, "values.yaml", `image:
+	valuesPayload := parseFixtureForTest(t, "helm_values", `image:
   repository: ghcr.io/example/checkout-service
   tag: v1.0.0
 `)
@@ -276,7 +270,7 @@ dependencies:
 func TestRealParserStructuredArgoCDEvidence(t *testing.T) {
 	t.Parallel()
 
-	applicationPayload := parseFixtureForTest(t, "application.yaml", `apiVersion: argoproj.io/v1alpha1
+	applicationPayload := parseFixtureForTest(t, "argocd_application", `apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: checkout
@@ -291,7 +285,7 @@ spec:
     server: https://kubernetes.default.svc
     namespace: checkout
 `)
-	appSetPayload := parseFixtureForTest(t, "applicationset.yaml", `apiVersion: argoproj.io/v1alpha1
+	appSetPayload := parseFixtureForTest(t, "argocd_applicationset", `apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
   name: checkout-envs
@@ -368,7 +362,7 @@ spec:
 func TestRealParserStructuredFluxEvidence(t *testing.T) {
 	t.Parallel()
 
-	payload := parseFixtureForTest(t, "gitrepository.yaml", `apiVersion: source.toolkit.fluxcd.io/v1
+	payload := parseFixtureForTest(t, "flux_gitrepository", `apiVersion: source.toolkit.fluxcd.io/v1
 kind: GitRepository
 metadata:
   name: checkout-config
@@ -433,7 +427,7 @@ images:
     newTag: v1.0.0
 `
 
-	payload := parseFixtureForTest(t, "kustomization.yaml", source)
+	payload := parseFixtureForTest(t, "kustomize_overlay", source)
 
 	// Both content AND parsed_file_data, which is what the ingestion pipeline
 	// actually emits. Setting only parsed_file_data (the convention the other
