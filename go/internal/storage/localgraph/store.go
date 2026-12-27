@@ -71,6 +71,8 @@ type Store struct {
 	worktreeRoot string
 
 	scip            scipCounters
+	goAnalyze       goAnalyzeCounters
+	deadCode        deadCodeCounters
 	indexRuns       atomic.Int64
 	filesIndexed    atomic.Int64
 	filesSkipped    atomic.Int64
@@ -80,6 +82,21 @@ type Store struct {
 	goASTFiles      atomic.Int64
 	treeSitterFiles atomic.Int64
 	lexicalFiles    atomic.Int64
+}
+
+// goAnalyzeCounters tracks Store.AnalyzeGo activity for operator telemetry.
+type goAnalyzeCounters struct {
+	runs         atomic.Int64
+	filesCovered atomic.Int64
+	edgesWritten atomic.Int64
+	failures     atomic.Int64
+}
+
+// deadCodeCounters tracks Store.EvaluateDeadCode activity for telemetry.
+type deadCodeCounters struct {
+	evaluations  atomic.Int64
+	exactReports atomic.Int64
+	deadReported atomic.Int64
 }
 
 // Open opens or initializes a localgraph SQLite store at dbPath.

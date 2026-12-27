@@ -93,7 +93,40 @@ var schemaStatements = []string{
 	`CREATE INDEX IF NOT EXISTS idx_edges_source_path ON edges(worktree_id, source_path)`,
 	`CREATE INDEX IF NOT EXISTS idx_raw_refs_target ON raw_refs(worktree_id, target_name)`,
 	`CREATE INDEX IF NOT EXISTS idx_raw_refs_source_path ON raw_refs(worktree_id, source_path)`,
+	`CREATE TABLE IF NOT EXISTS file_exactness (
+		worktree_id     TEXT NOT NULL,
+		path            TEXT NOT NULL,
+		coverage_method TEXT NOT NULL,
+		content_hash    TEXT NOT NULL,
+		analyzed_at     TEXT NOT NULL,
+		PRIMARY KEY (worktree_id, path),
+		FOREIGN KEY (worktree_id, path) REFERENCES files(worktree_id, path) ON DELETE CASCADE
+	)`,
+	`CREATE TABLE IF NOT EXISTS exactness_blockers (
+		worktree_id  TEXT NOT NULL,
+		path         TEXT NOT NULL,
+		blocker_kind TEXT NOT NULL,
+		line         INTEGER NOT NULL DEFAULT 0,
+		detail       TEXT NOT NULL DEFAULT '',
+		PRIMARY KEY (worktree_id, path, blocker_kind, line, detail),
+		FOREIGN KEY (worktree_id, path) REFERENCES files(worktree_id, path) ON DELETE CASCADE
+	)`,
+	`CREATE TABLE IF NOT EXISTS symbol_roots (
+		worktree_id   TEXT NOT NULL,
+		uid           TEXT NOT NULL,
+		path          TEXT NOT NULL,
+		root_category TEXT NOT NULL,
+		root_kind     TEXT NOT NULL,
+		framework     TEXT NOT NULL DEFAULT '',
+		detail        TEXT NOT NULL DEFAULT '',
+		PRIMARY KEY (worktree_id, uid, root_category, root_kind),
+		FOREIGN KEY (worktree_id, path) REFERENCES files(worktree_id, path) ON DELETE CASCADE
+	)`,
 	`CREATE INDEX IF NOT EXISTS idx_raw_refs_kind ON raw_refs(worktree_id, edge_kind)`,
+	`CREATE INDEX IF NOT EXISTS idx_file_exactness_method ON file_exactness(worktree_id, coverage_method, path)`,
+	`CREATE INDEX IF NOT EXISTS idx_exactness_blockers_path ON exactness_blockers(worktree_id, path, blocker_kind)`,
+	`CREATE INDEX IF NOT EXISTS idx_symbol_roots_uid ON symbol_roots(worktree_id, uid)`,
+	`CREATE INDEX IF NOT EXISTS idx_symbol_roots_path ON symbol_roots(worktree_id, path)`,
 }
 
 func buildSQLiteDSN(dbPath string, busyTimeoutMS int, readOnly bool) string {

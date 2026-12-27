@@ -10,7 +10,7 @@ under `CGO_ENABLED=1` without importing `go/internal/parser`.
 
 ## Ownership boundary
 
-Owns the rebuildable SQLite schema (`PRAGMA user_version = 1`), worktree-keyed
+Owns the rebuildable SQLite schema (`PRAGMA user_version = 2`), worktree-keyed
 DB layout under `${ESHU_HOME}/local/codegraph/`, pure-Go Go AST (`go_ast`),
 build-tagged `//go:build cgo` direct `go-tree-sitter` AST extractors
 (`tree_sitter` for TS/TSX, JS, Python, Rust, Java, Ruby, PHP, C, C++, C#,
@@ -18,13 +18,22 @@ Kotlin, Swift) with bounded per-language parser free-lists and the C3.8
 per-language differential parity allowlist (`ParityProvenTreeSitterLanguages`,
 `IsTreeSitterParityProven`), pure-Go structural lexical extractors (`lexical`),
 pure-Go SCIP exact call/reference edge ingestion (`Store.IngestSCIP` emitting
-`resolution_method = "scip"`), and cross-file incremental upsert/retract logic.
+`resolution_method = "scip"`), compiler-exact Go analysis (`Store.AnalyzeGo`
+emitting `resolution_method = "compiler_go"` and `IMPLEMENTS` edges, engine in
+the `gotypecheck` subpackage), per-scope exact dead-code certification
+(`Store.EvaluateDeadCode`, engine in the `exactdeadcode` subpackage), the
+normalized `file_exactness`, `exactness_blockers`, and `symbol_roots` tables,
+and cross-file incremental upsert/retract logic.
 Read-only query handlers live in `eshu-mcp` (retired from core in `#13403`).
+External `eshu-mcp` readers must tolerate schema version 2 (coordination
+NOT_CHECKED out-of-repo).
 
 ## Dependencies
 
 Standard library, `github.com/ncruces/go-sqlite3/driver`,
-`google.golang.org/protobuf` (`encoding/protowire` SCIP wire decoder), and
+`google.golang.org/protobuf` (`encoding/protowire` SCIP wire decoder),
+`golang.org/x/tools` (`go/packages`, `go/ssa`, `callgraph/{cha,rta}` via the
+`gotypecheck` subpackage), and
 `go/internal/eshulocal` under `CGO_ENABLED=0`. Under `//go:build cgo`, directly
 binds `github.com/tree-sitter/go-tree-sitter` and the grammar packages already
 pinned in `go/go.mod`. Must compile with `CGO_ENABLED=0` with zero CgoFiles and
@@ -37,10 +46,17 @@ and the `localgraph-no-parser` depguard rule in `go/.golangci.yml`).
 Emits structured `slog` records after each `IndexWorktree` pass
 (`localgraph index complete`: files indexed/skipped/deleted, per-extractor file
 counts, `parity_proven_candidate_files`, affected files, node/edge totals,
-duration in milliseconds) and each `IngestSCIP` pass (`localgraph.scip.ingest`:
+duration in milliseconds), each `IngestSCIP` pass (`localgraph.scip.ingest`:
 documents, covered files, edges written, unmatched symbols, tool name, index
-SHA-256, duration) and tracks in-process atomic counters on `Store` (index runs,
-file counts, `SQLITE_BUSY` retries, extractor counts, and SCIP import counters).
+SHA-256, duration), each `AnalyzeGo` pass
+(`localgraph.gotypecheck.complete`: covered and SCIP-preserved files, edges
+written, blockers, roots, module errors, duration), degraded post-index
+type-checks (`localgraph.gotypecheck.degraded`), and each `EvaluateDeadCode`
+pass (`localgraph.deadcode.evaluate`: scope, truth level, certification, dead
+and test-only counts, blockers, truncation, duration). Tracks in-process
+atomic counters on `Store` (index runs, file counts, `SQLITE_BUSY` retries,
+extractor counts, SCIP import counters, AnalyzeGo run/file/edge/failure
+counters, and dead-code evaluation/exact/dead counters).
 
 ## Gotchas / invariants
 
@@ -48,8 +64,25 @@ file counts, `SQLITE_BUSY` retries, extractor counts, and SCIP import counters).
   in the DSN URI (`journal_mode(WAL)`, `synchronous(NORMAL)`, `foreign_keys(ON)`,
   `busy_timeout(5000)`, `temp_store(MEMORY)`, `_txlock=immediate`).
 - Refuses network filesystems for WAL.
-- Keeps `SchemaVersion = 1` and fails closed/rebuilds on `PRAGMA user_version`
-  mismatch.
+- Keeps `SchemaVersion = 2` and fails closed/rebuilds on `PRAGMA user_version`
+  mismatch. `file_exactness`, `exactness_blockers`, and `symbol_roots` hang off
+  `files` with `ON DELETE CASCADE`, so edits and deletions retract exactness
+  state with no manual pruning.
+- Write precedence is `scip > compiler_go > heuristic`: `commitGoTypeCheckTx`
+  never clobbers `scip` edges or downgrades fresh `scip` coverage (it only
+  merges dynamic blockers such as `reflect_usage` onto SCIP files), while
+  `commitSCIPEdgesTx` supersedes heuristic and `compiler_go`
+  `CALLS`/`REFERENCES`/`IMPLEMENTS` edges on replaced sources and upserts
+  `file_exactness(coverage_method = 'scip')`. The legacy
+  `scip_covered_files:<wt>` meta row is retained for PR #13413 readers;
+  `exactdeadcode` reads `file_exactness` exclusively.
+- `IndexWorktree` records size-cap and hash/read skips (never `.gitignore`d
+  files) in `meta` (`skipped_files:<wt>`) and `AnalyzeGo` records Go generated
+  files (`generated_files:<wt>` plus `go.generated_file` roots); both feed
+  `EvaluateDeadCode` so partial indexes and generated code fail closed.
+  `IndexOptions.GoTypeCheck` defaults to `false`; when enabled, `AnalyzeGo`
+  runs after the index commit and never fails indexing on Go module or
+  type-check errors.
 - `IndexWorktree` detects extractor changes (`lexical` <-> `tree_sitter`) and
   re-parses unchanged files so `files.extractor` and `nodes.extractor` stay
   accurate.
@@ -82,10 +115,19 @@ file counts, `SQLITE_BUSY` retries, extractor counts, and SCIP import counters).
   goroutines, always `defer tree.Close()`).
 - Emits only closed ADR #2222 `resolution_method` values (`same_file`,
   `import_binding`, `scope_unique_name`, `repo_unique_name` from heuristic
-  `resolve.go`; `scip` exclusively from `Store.IngestSCIP`); ambiguous calls
-  emit no edge.
+  `resolve.go`; `scip` exclusively from `Store.IngestSCIP`; `compiler_go`
+  exclusively from `Store.AnalyzeGo` as a localgraph-only extension);
+  ambiguous calls emit no edge. `EdgeKindImplements` (`IMPLEMENTS`) is emitted
+  exclusively by `Store.AnalyzeGo`; heuristic and SCIP paths never emit
+  `compiler_go` or `IMPLEMENTS`.
+- Subpackages: `gotypecheck` owns module discovery, `go/types` edge and
+  `IMPLEMENTS` extraction, hybrid RTA/CHA dispatch, AST blocker scanning, and
+  framework root hints; `exactdeadcode` owns Go root classification, two-pass
+  reachability (`live`, `test_only_consumers`, `unused`), and the single
+  fail-closed `CertifyScope` exactness predicate.
 
 ## Related docs
 
 - `docs/internal/design/local-sqlite-code-graph-and-agent-ux.md`
+- `docs/internal/design/localgraph-exact-go-and-dead-code.md`
 - `docs/public/reference/local-data-root-spec.md`

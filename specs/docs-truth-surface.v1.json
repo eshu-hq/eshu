@@ -407,6 +407,13 @@
     {
       "path": [
         "local",
+        "dead-code"
+      ],
+      "allows_args": false
+    },
+    {
+      "path": [
+        "local",
         "hooks"
       ],
       "allows_args": false

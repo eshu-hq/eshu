@@ -6,8 +6,10 @@ package localgraph
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"path"
+	"sort"
 )
 
 type incrementalTxResult struct {
@@ -15,6 +17,31 @@ type incrementalTxResult struct {
 	nodesTotal    int
 	edgesTotal    int
 	counts        extractorCounts
+}
+
+// skippedFilesMetaKey names the meta row holding the JSON-encoded sorted
+// list of source files skipped for size-cap or hash/read failures.
+func skippedFilesMetaKey(worktreeID string) string { return "skipped_files:" + worktreeID }
+
+// upsertSkippedFilesTx atomically replaces the skipped-files record for a
+// worktree inside an existing write transaction.
+func upsertSkippedFilesTx(ctx context.Context, tx *sql.Tx, worktreeID string, paths []string) error {
+	sorted := make([]string, len(paths))
+	copy(sorted, paths)
+	sort.Strings(sorted)
+	encoded, err := json.Marshal(sorted)
+	if err != nil {
+		return fmt.Errorf("marshal skipped files: %w", err)
+	}
+	if _, err := tx.ExecContext(
+		ctx,
+		`INSERT INTO meta(key, value) VALUES (?, ?)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+		skippedFilesMetaKey(worktreeID), string(encoded),
+	); err != nil {
+		return fmt.Errorf("upsert skipped files meta: %w", err)
+	}
+	return nil
 }
 
 func upsertWorktreeRowTx(
@@ -52,6 +79,7 @@ func (s *Store) applyParsedSingleTx(
 	changedModules []string,
 	counts extractorCounts,
 	isColdOrFull bool,
+	skippedPaths []string,
 ) (incrementalTxResult, error) {
 	if err := upsertWorktreeRowTx(ctx, tx, id, headSHA, indexedAt); err != nil {
 		return incrementalTxResult{}, s.wrapDBErr("upsert worktree row", err)
@@ -137,6 +165,9 @@ func (s *Store) applyParsedSingleTx(
 	}
 	if err := upsertWorktreeInProgressTx(ctx, tx, id.WorktreeID, false); err != nil {
 		return incrementalTxResult{}, s.wrapDBErr("clear worktree in-progress flag", err)
+	}
+	if err := upsertSkippedFilesTx(ctx, tx, id.WorktreeID, skippedPaths); err != nil {
+		return incrementalTxResult{}, s.wrapDBErr("upsert skipped files", err)
 	}
 	return res, nil
 }

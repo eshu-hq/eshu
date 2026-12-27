@@ -40,6 +40,7 @@ func TestLocalIndexSCIPFlagDefaultAndDelegation(t *testing.T) {
 		_ = indexCmd.Flags().Set("json", "false")
 		_ = indexCmd.Flags().Set("quiet", "false")
 		_ = indexCmd.Flags().Set("scip", "")
+		_ = indexCmd.Flags().Set("go-typecheck", "false")
 	})
 
 	var got localIndexOptions

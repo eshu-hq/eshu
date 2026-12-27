@@ -24,8 +24,10 @@ The capability is exposed through:
 - CLI command `eshu analyze dead-code`
 
 The capability matrix marks `local_authoritative`, `local_full_stack`, and
-`production` as supported with `max_truth_level: derived`. `local_lightweight`
-is unsupported because dead-code analysis requires the graph plus root metadata.
+`production` as supported with `max_truth_level: derived`. Those hosted core
+profiles stay `derived` for dead code. `local_lightweight` serves dead code
+through a separate SQLite localgraph path (below) that can certify a Go scope
+as `exact` when its per-scope predicate holds.
 
 The implementation scans graph or content-backed entity candidates, removes
 symbols with incoming `CALLS`, `IMPORTS`, `REFERENCES`, `INHERITS`, or
@@ -173,6 +175,10 @@ any repository, so a scoped token never learns of a repository outside its grant
 An ungranted consumer with a partial snapshot is not covered by this check,
 because the hidden-consumer probe that finds ungranted consumers needs rows to
 exist.
+
+## Local Exact Certification (`local_lightweight`)
+
+In `local_lightweight`, SQLite localgraph (`localgraph.find_dead_code`, `eshu local dead-code`) runs `gotypecheck` (`compiler_go` + hybrid RTA/CHA) and certifies `truth.level = "exact"` only when all six `exactdeadcode.CertifyScope` clauses pass; otherwise it stays `derived` with explicit blockers. See [Dead Code Language Maturity](dead-code-language-maturity.md#local-exact-certification) for the predicate, 15-blocker taxonomy, seven modeled Go frameworks, and two-pass `test_only_consumers` rules.
 
 ## Exactness Rule
 

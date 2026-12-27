@@ -87,7 +87,7 @@ func TestInstallReinstallPreserveAndUninstallHooks(t *testing.T) {
 	if !strings.Contains(pcContent, HookFenceBegin) || !strings.Contains(pcContent, HookFenceEnd) {
 		t.Errorf("post-commit missing fence markers: %q", pcContent)
 	}
-	if !strings.Contains(pcContent, `eshu local index --quiet --worktree "$(git rev-parse --show-toplevel)"`) {
+	if !strings.Contains(pcContent, `eshu local index --quiet --go-typecheck=false --worktree "$(git rev-parse --show-toplevel)"`) {
 		t.Errorf("post-commit missing index command: %q", pcContent)
 	}
 	if !strings.Contains(pcContent, "&)") {
