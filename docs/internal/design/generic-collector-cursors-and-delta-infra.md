@@ -244,7 +244,7 @@ Adoption steps per external satellite repository:
 1. Read optional `request.Config["host_scope_cursor"]` if present (`etag`, `cursor_value`, `serial`, `watermark_at`, `metadata`, `cas_version`).
 2. Issue conditional upstream fetch (`If-None-Match`, `If-Modified-Since`, `serial` comparison, `updated >= watermark`, or watch from `resourceVersion`).
 3. If upstream confirms no changes: emit `state: "unchanged"`, `facts: []`, `statuses: [{"class":"progress","fact_count":0}]`, and optional `"cursor"` (if token rotated, e.g., refreshed weak ETag or watch bookmark).
-4. If upstream has changes: emit `state: "complete"` (or `"partial"`), emit facts, and attach `"cursor"` on the final page with the new bounded cursor fields (or `"hold": true` if the upstream response was incomplete/anomalous and the cursor must not advance).
+4. If upstream has changes: emit `state: "complete"` (or `"partial"`), emit facts, and attach `"cursor"` on the final page with the new bounded cursor fields. For full-snapshot replacement satellites (where `partial` or degraded `complete` commits a replacement generation), emit an unconfirmed sentinel advance (`{"cursor_value": "<collector>-unconfirmed", "hold": false}` clearing `etag`, `serial`, `watermark_at`, and `metadata`) rather than `"hold": true`, so a subsequent recovered clean claim cannot falsely short-circuit to `unchanged` against a degraded generation. Reserve `"hold": true` strictly for non-superseding outcomes where no generation replaces the clean active snapshot.
 5. Run satellite conformance tests verifying first-claim advance, unchanged zero-fact short-circuit, and failure cursor hold.
 
 ## Arbiter-Eshu Binding Rulings (Recorded)
