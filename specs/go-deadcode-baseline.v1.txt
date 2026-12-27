@@ -7280,8 +7280,7 @@ internal/storage/cypher/retirement_retract.go:275:6: unreachable func: Retiremen
 internal/storage/cypher/retractable_edge_types.go:121:6: unreachable func: RetractableEdgeTypes
 internal/storage/cypher/retractable_node_labels.go:79:6: unreachable func: RetractableNodeEntityLabels
 internal/storage/cypher/retrying_executor.go:254:6: unreachable func: isTransientNeo4jError
-internal/storage/cypher/retrying_executor.go:310:6: unreachable func: isRetryableGraphWriteError
-internal/storage/cypher/retrying_executor.go:352:6: unreachable func: ClassifyRetryableGraphWriteGroupError
+internal/storage/cypher/retrying_executor.go:346:6: unreachable func: ClassifyRetryableGraphWriteGroupError
 internal/storage/cypher/scope_retirement_retract.go:125:6: unreachable func: ScopeRetirementCountLabelEdgesCypher
 internal/storage/cypher/scope_retirement_retract.go:150:6: unreachable func: ScopeRetirementCountSBOMComponentEdgesCypher
 internal/storage/cypher/scope_retirement_retract.go:186:6: unreachable func: ScopeRetirementCountLabelNodesCypher
