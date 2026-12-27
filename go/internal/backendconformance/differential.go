@@ -17,13 +17,12 @@ import (
 	sourcecypher "github.com/eshu-hq/eshu/go/internal/storage/cypher"
 )
 
-// Differential capture is slice 2 of issue #6782: record every production
-// Cypher statement a golden-corpus run executes — normalized text
-// fingerprint, bound-parameter fingerprint, and a digest of its result rows
-// — so slice 3 can diff the NornicDB and Neo4j recordings and fail the gate
-// on divergence. The wrappers below sit at the graph reader
-// ([GraphQuery]) and executor (sourcecypher.Executor) seams, so they see
-// real production statements, not copies. Recording is allocation-light
+// Differential capture records every production Cypher statement a
+// golden-corpus run executes — normalized text fingerprint, bound-parameter
+// fingerprint, and a digest of its result rows — to feed the Neo4j-only
+// statement-coverage and writer-coverage gates. The wrappers below sit at the
+// graph reader ([GraphQuery]) and executor (sourcecypher.Executor) seams, so
+// they see real production statements, not copies. Recording is allocation-light
 // (one fingerprint plus one digest per statement) and stays out of the hot
 // path: [WrapGraphQuery] and [WrapExecutor] return the inner seam unchanged
 // unless [CaptureEnabled] opts in, and a nil recorder is a passthrough.
