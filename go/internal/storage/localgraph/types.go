@@ -17,6 +17,7 @@ const (
 	ExtractorGoAST      = "go_ast"
 	ExtractorTreeSitter = "tree_sitter"
 	ExtractorLexical    = "lexical"
+	ExtractorSCIP       = "scip"
 )
 
 // Edge kind constants represent structural relationships stored in localgraph.
@@ -28,13 +29,15 @@ const (
 )
 
 // ResolutionMethod values form the closed ADR #2222 provenance set permitted
-// in localgraph. Ambiguous calls emit no edge; never emit scip, declared, or
-// unspecified.
+// in localgraph. Heuristic resolution emits only same_file, import_binding,
+// scope_unique_name, or repo_unique_name; exact SCIP ingestion emits scip.
+// Ambiguous calls emit no edge; never emit declared or unspecified.
 const (
 	ResolutionSameFile        = "same_file"
 	ResolutionImportBinding   = "import_binding"
 	ResolutionScopeUniqueName = "scope_unique_name"
 	ResolutionRepoUniqueName  = "repo_unique_name"
+	ResolutionSCIP            = "scip"
 )
 
 // Typed sentinel errors surfaced by localgraph (always wrapped with %w).

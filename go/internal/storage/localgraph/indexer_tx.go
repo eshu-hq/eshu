@@ -66,11 +66,16 @@ func (s *Store) applyParsedSingleTx(
 	removedOrChanged = append(removedOrChanged, changedPaths...)
 
 	var affectedNamesSet map[string]struct{}
+	var priorEdgeCallers map[string]struct{}
 	if !isColdOrFull {
 		var qErr error
 		affectedNamesSet, qErr = queryNodeNamesForPaths(ctx, tx, id.WorktreeID, removedOrChanged)
 		if qErr != nil {
 			return incrementalTxResult{}, s.wrapDBErr("query prior node names", qErr)
+		}
+		priorEdgeCallers, qErr = queryEdgeCallerPathsTargetingPaths(ctx, tx, id.WorktreeID, removedOrChanged)
+		if qErr != nil {
+			return incrementalTxResult{}, s.wrapDBErr("query prior edge callers", qErr)
 		}
 		if err := deleteFilesByPaths(ctx, tx, id.WorktreeID, removedOrChanged); err != nil {
 			return incrementalTxResult{}, s.wrapDBErr("delete stale files", err)
@@ -102,10 +107,18 @@ func (s *Store) applyParsedSingleTx(
 		if err != nil {
 			return incrementalTxResult{}, s.wrapDBErr("find affected caller paths", err)
 		}
+		affectedCallers = mergeCallerPaths(affectedCallers, priorEdgeCallers, deletedPaths)
 	}
 
 	if err := reResolveEdgesForPaths(ctx, tx, id.WorktreeID, affectedCallers); err != nil {
 		return incrementalTxResult{}, s.wrapDBErr("re-resolve edges", err)
+	}
+
+	invalidatedSCIP := make([]string, 0, len(removedOrChanged)+len(affectedCallers))
+	invalidatedSCIP = append(invalidatedSCIP, removedOrChanged...)
+	invalidatedSCIP = append(invalidatedSCIP, affectedCallers...)
+	if err := pruneSCIPCoveredFilesTx(ctx, tx, id.WorktreeID, invalidatedSCIP, isColdOrFull); err != nil {
+		return incrementalTxResult{}, s.wrapDBErr("prune scip covered files", err)
 	}
 
 	var res incrementalTxResult

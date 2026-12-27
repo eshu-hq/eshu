@@ -1,0 +1,122 @@
+{
+  "language": "c",
+  "parity_proven": false,
+  "mismatch_reason": "go/internal/parser/c emits bodyless struct_specifier parameter type references (e.g. 'struct Point a') as struct declarations, whereas localgraph requires a struct body",
+  "fixtures": [
+    "sample.c"
+  ],
+  "forbidden_names": [
+    "fake_line_comment",
+    "FakeBlockStruct",
+    "fake_block_fn",
+    "fake_string_fn",
+    "local_ref"
+  ],
+  "declarations": [
+    {
+      "file": "sample.c",
+      "name": "Point",
+      "kind": "struct",
+      "exported": true,
+      "is_test": false,
+      "start_line": 9,
+      "end_line": 12
+    },
+    {
+      "file": "sample.c",
+      "name": "Color",
+      "kind": "type",
+      "exported": true,
+      "is_test": false,
+      "start_line": 14,
+      "end_line": 17
+    },
+    {
+      "file": "sample.c",
+      "name": "Payload",
+      "kind": "type",
+      "exported": true,
+      "is_test": false,
+      "start_line": 19,
+      "end_line": 22
+    },
+    {
+      "file": "sample.c",
+      "name": "MetricId",
+      "kind": "type",
+      "exported": true,
+      "is_test": false,
+      "start_line": 24,
+      "end_line": 24
+    },
+    {
+      "file": "sample.c",
+      "name": "internal_scale",
+      "kind": "function",
+      "exported": false,
+      "is_test": false,
+      "start_line": 26,
+      "end_line": 28
+    },
+    {
+      "file": "sample.c",
+      "name": "compute_distance",
+      "kind": "function",
+      "exported": true,
+      "is_test": false,
+      "start_line": 30,
+      "end_line": 36
+    }
+  ],
+  "parser_declarations": [
+    {
+      "file": "sample.c",
+      "name": "Point",
+      "kind": "struct",
+      "start_line": 9,
+      "end_line": 12
+    },
+    {
+      "file": "sample.c",
+      "name": "Color",
+      "kind": "type",
+      "start_line": 14,
+      "end_line": 17
+    },
+    {
+      "file": "sample.c",
+      "name": "Payload",
+      "kind": "type",
+      "start_line": 19,
+      "end_line": 22
+    },
+    {
+      "file": "sample.c",
+      "name": "MetricId",
+      "kind": "type",
+      "start_line": 24,
+      "end_line": 24
+    },
+    {
+      "file": "sample.c",
+      "name": "internal_scale",
+      "kind": "function",
+      "start_line": 26,
+      "end_line": 28
+    },
+    {
+      "file": "sample.c",
+      "name": "compute_distance",
+      "kind": "function",
+      "start_line": 30,
+      "end_line": 36
+    },
+    {
+      "file": "sample.c",
+      "name": "Point",
+      "kind": "struct",
+      "start_line": 31,
+      "end_line": 31
+    }
+  ]
+}

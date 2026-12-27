@@ -148,6 +148,13 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 	stats.Duration = time.Since(started)
 	stats.DurationMS = stats.Duration.Milliseconds()
 
+	parityProvenFiles := 0
+	for _, f := range discovered {
+		if IsTreeSitterParityProven(f.Language) {
+			parityProvenFiles++
+		}
+	}
+
 	s.recordIndexMetrics(stats, txRes.counts)
 	s.logger.Info(
 		"localgraph index complete",
@@ -157,6 +164,7 @@ func (s *Store) IndexWorktree(ctx context.Context, opts IndexOptions) (IndexStat
 		"files_deleted", stats.FilesDeleted,
 		"go_ast_files", txRes.counts.goAST,
 		"tree_sitter_files", txRes.counts.treeSitter,
+		"parity_proven_candidate_files", parityProvenFiles,
 		"lexical_files", txRes.counts.lexical,
 		"affected_files", stats.AffectedFiles,
 		"nodes_total", stats.NodesTotal,

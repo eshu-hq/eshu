@@ -281,13 +281,25 @@ func (e *tsExtractor) addNode(
 	exported, isTest bool,
 	decorators string,
 ) string {
+	return e.addNodeWithStart(n, n, name, kind, receiver, exported, isTest, decorators)
+}
+
+func (e *tsExtractor) addNodeWithStart(
+	n, startNode *tree_sitter.Node,
+	name, kind, receiver string,
+	exported, isTest bool,
+	decorators string,
+) string {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return ""
 	}
 	uid := e.uids.next(e.out.Path, kind, receiver, name)
-	startLine := tsStartLine(n)
-	endLine := tsEndLine(n)
+	if startNode == nil {
+		startNode = n
+	}
+	startLine := tsStartLine(startNode)
+	endLine := max(startLine, tsEndLine(n))
 	e.out.Nodes = append(e.out.Nodes, extractedNode{
 		UID:        uid,
 		Path:       e.out.Path,

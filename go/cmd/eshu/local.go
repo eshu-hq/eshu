@@ -47,6 +47,7 @@ type localIndexOptions struct {
 	Full     bool
 	JSON     bool
 	Quiet    bool
+	SCIP     string
 }
 
 type localMCPOptions struct {
@@ -84,6 +85,7 @@ hook automation for single-machine and coding-agent workflows.
 	indexCmd.Flags().Bool("full", false, "Force a full rebuild instead of incremental sync")
 	indexCmd.Flags().Bool("json", false, "Emit indexing statistics as JSON")
 	indexCmd.Flags().Bool("quiet", false, "Suppress non-error output")
+	indexCmd.Flags().String("scip", "", "Optional SCIP index file (index.scip) to ingest exact call/reference edges after indexing")
 	localCmd.AddCommand(indexCmd)
 
 	mcpCmd := &cobra.Command{
@@ -147,11 +149,16 @@ func execLocalIndex(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	scipPath, err := cmd.Flags().GetString("scip")
+	if err != nil {
+		return err
+	}
 	return runLocalIndex(cmd, localIndexOptions{
 		Worktree: strings.TrimSpace(worktree),
 		Full:     full,
 		JSON:     asJSON,
 		Quiet:    quiet,
+		SCIP:     strings.TrimSpace(scipPath),
 	})
 }
 

@@ -76,3 +76,55 @@ func TestLocalGraphPackagesRemainPureGo(t *testing.T) {
 		t.Fatalf("pure-Go localgraph boundary violated:\n%s", strings.Join(violations, "\n"))
 	}
 }
+
+// TestLocalGraphProductionNeverImportsInternalParser enforces the #13355/#13404
+// architectural boundary under both CGO_ENABLED=0 and CGO_ENABLED=1: production
+// Deps of ./internal/storage/localgraph (excluding external XTestImports) must
+// never pull in github.com/eshu-hq/eshu/go/internal/parser.
+func TestLocalGraphProductionNeverImportsInternalParser(t *testing.T) {
+	t.Parallel()
+
+	_, thisFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller failed")
+	}
+	goModuleDir := filepath.Clean(filepath.Join(filepath.Dir(thisFile), "..", "..", ".."))
+
+	const bannedPrefix = "github.com/eshu-hq/eshu/go/internal/parser"
+
+	checkMode := func(name string, wantTreeSitter bool, extraEnv ...string) {
+		t.Helper()
+		cmd := exec.Command("go", "list", "-f", `{{join .Deps "\n"}}`, "./internal/storage/localgraph")
+		cmd.Dir = goModuleDir
+		cmd.Env = append(os.Environ(), extraEnv...)
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s go list Deps failed: %v\n%s", name, err, string(output))
+		}
+		var violations []string
+		sawTreeSitter := false
+		for line := range strings.SplitSeq(string(output), "\n") {
+			imp := strings.TrimSpace(line)
+			if imp == "" {
+				continue
+			}
+			if imp == "github.com/tree-sitter/go-tree-sitter" {
+				sawTreeSitter = true
+			}
+			if imp == bannedPrefix || strings.HasPrefix(imp, bannedPrefix+"/") {
+				violations = append(violations, imp)
+			}
+		}
+		if len(violations) > 0 {
+			t.Fatalf("%s production Deps of localgraph illegally import internal/parser:\n%s",
+				name, strings.Join(violations, "\n"))
+		}
+		if sawTreeSitter != wantTreeSitter {
+			t.Fatalf("%s go list Deps saw go-tree-sitter=%v, want %v (build tags not evaluated as expected)",
+				name, sawTreeSitter, wantTreeSitter)
+		}
+	}
+
+	checkMode("CGO_ENABLED=0", false, "CGO_ENABLED=0")
+	checkMode("CGO_ENABLED=1", true, "CGO_ENABLED=1")
+}

@@ -1,0 +1,215 @@
+{
+  "language": "swift",
+  "parity_proven": false,
+  "mismatch_reason": "go/internal/parser/swift omits typealias_declaration (typealias ScoreValue = Int), whereas localgraph extracts it",
+  "fixtures": [
+    "Sample.swift"
+  ],
+  "forbidden_names": [
+    "fakeLineComment",
+    "FakeBlockSwift",
+    "fakeMethod",
+    "FakeStringStruct",
+    "fakeStringFunc"
+  ],
+  "declarations": [
+    {
+      "file": "Sample.swift",
+      "name": "IdentifiableItem",
+      "kind": "interface",
+      "exported": true,
+      "is_test": false,
+      "start_line": 14,
+      "end_line": 16
+    },
+    {
+      "file": "Sample.swift",
+      "name": "identifier",
+      "kind": "method",
+      "receiver": "IdentifiableItem",
+      "exported": true,
+      "is_test": false,
+      "start_line": 15,
+      "end_line": 15
+    },
+    {
+      "file": "Sample.swift",
+      "name": "ScoreValue",
+      "kind": "type",
+      "exported": true,
+      "is_test": false,
+      "start_line": 18,
+      "end_line": 18
+    },
+    {
+      "file": "Sample.swift",
+      "name": "Point",
+      "kind": "struct",
+      "exported": true,
+      "is_test": false,
+      "start_line": 20,
+      "end_line": 23
+    },
+    {
+      "file": "Sample.swift",
+      "name": "Direction",
+      "kind": "type",
+      "exported": true,
+      "is_test": false,
+      "start_line": 25,
+      "end_line": 28
+    },
+    {
+      "file": "Sample.swift",
+      "name": "computeScore",
+      "kind": "function",
+      "exported": true,
+      "is_test": false,
+      "start_line": 30,
+      "end_line": 39
+    },
+    {
+      "file": "Sample.swift",
+      "name": "innerBonus",
+      "kind": "function",
+      "exported": true,
+      "is_test": false,
+      "start_line": 34,
+      "end_line": 36
+    },
+    {
+      "file": "Sample.swift",
+      "name": "ScoreEngine",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 41,
+      "end_line": 57,
+      "decorator_contains": "@MainActor"
+    },
+    {
+      "file": "Sample.swift",
+      "name": "init",
+      "kind": "method",
+      "receiver": "ScoreEngine",
+      "exported": true,
+      "is_test": false,
+      "start_line": 43,
+      "end_line": 44
+    },
+    {
+      "file": "Sample.swift",
+      "name": "identifier",
+      "kind": "method",
+      "receiver": "ScoreEngine",
+      "exported": true,
+      "is_test": false,
+      "start_line": 46,
+      "end_line": 48
+    },
+    {
+      "file": "Sample.swift",
+      "name": "computeScore",
+      "kind": "method",
+      "receiver": "ScoreEngine",
+      "exported": true,
+      "is_test": false,
+      "start_line": 50,
+      "end_line": 52
+    },
+    {
+      "file": "Sample.swift",
+      "name": "secretAdjust",
+      "kind": "method",
+      "receiver": "ScoreEngine",
+      "exported": false,
+      "is_test": false,
+      "start_line": 54,
+      "end_line": 56
+    }
+  ],
+  "parser_declarations": [
+    {
+      "file": "Sample.swift",
+      "name": "IdentifiableItem",
+      "kind": "interface",
+      "start_line": 14,
+      "end_line": 16
+    },
+    {
+      "file": "Sample.swift",
+      "name": "identifier",
+      "kind": "method",
+      "receiver": "IdentifiableItem",
+      "start_line": 15,
+      "end_line": 15
+    },
+    {
+      "file": "Sample.swift",
+      "name": "Point",
+      "kind": "struct",
+      "start_line": 20,
+      "end_line": 23
+    },
+    {
+      "file": "Sample.swift",
+      "name": "Direction",
+      "kind": "type",
+      "start_line": 25,
+      "end_line": 28
+    },
+    {
+      "file": "Sample.swift",
+      "name": "computeScore",
+      "kind": "function",
+      "start_line": 30,
+      "end_line": 39
+    },
+    {
+      "file": "Sample.swift",
+      "name": "innerBonus",
+      "kind": "function",
+      "start_line": 34,
+      "end_line": 36
+    },
+    {
+      "file": "Sample.swift",
+      "name": "ScoreEngine",
+      "kind": "class",
+      "start_line": 41,
+      "end_line": 57
+    },
+    {
+      "file": "Sample.swift",
+      "name": "init",
+      "kind": "method",
+      "receiver": "ScoreEngine",
+      "start_line": 43,
+      "end_line": 44
+    },
+    {
+      "file": "Sample.swift",
+      "name": "identifier",
+      "kind": "method",
+      "receiver": "ScoreEngine",
+      "start_line": 46,
+      "end_line": 48
+    },
+    {
+      "file": "Sample.swift",
+      "name": "computeScore",
+      "kind": "method",
+      "receiver": "ScoreEngine",
+      "start_line": 50,
+      "end_line": 52
+    },
+    {
+      "file": "Sample.swift",
+      "name": "secretAdjust",
+      "kind": "method",
+      "receiver": "ScoreEngine",
+      "start_line": 54,
+      "end_line": 56
+    }
+  ]
+}

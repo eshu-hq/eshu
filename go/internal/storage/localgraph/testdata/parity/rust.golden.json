@@ -1,0 +1,204 @@
+{
+  "language": "rust",
+  "parity_proven": false,
+  "mismatch_reason": "go/internal/parser/rust emits struct_item (Engine) and enum_item (Status) into the classes bucket without a sub-kind field (canonical kind=class), whereas localgraph emits kind=struct for structs and kind=type for enums",
+  "fixtures": [
+    "sample.rs"
+  ],
+  "forbidden_names": [
+    "fake_line_comment",
+    "FakeBlockStruct",
+    "fake_block_fn",
+    "fake_raw_fn",
+    "FakeRawStruct",
+    "_annotated"
+  ],
+  "declarations": [
+    {
+      "file": "sample.rs",
+      "name": "Runnable",
+      "kind": "interface",
+      "exported": true,
+      "is_test": false,
+      "start_line": 9,
+      "end_line": 11
+    },
+    {
+      "file": "sample.rs",
+      "name": "run",
+      "kind": "method",
+      "receiver": "Runnable",
+      "exported": false,
+      "is_test": false,
+      "start_line": 10,
+      "end_line": 10
+    },
+    {
+      "file": "sample.rs",
+      "name": "WorkerId",
+      "kind": "type",
+      "exported": true,
+      "is_test": false,
+      "start_line": 13,
+      "end_line": 13
+    },
+    {
+      "file": "sample.rs",
+      "name": "Status",
+      "kind": "type",
+      "exported": true,
+      "is_test": false,
+      "start_line": 15,
+      "end_line": 18
+    },
+    {
+      "file": "sample.rs",
+      "name": "Engine",
+      "kind": "struct",
+      "exported": true,
+      "is_test": false,
+      "start_line": 21,
+      "end_line": 23,
+      "decorator_contains": "#[derive(Debug)]"
+    },
+    {
+      "file": "sample.rs",
+      "name": "compute_metric",
+      "kind": "function",
+      "exported": true,
+      "is_test": false,
+      "start_line": 25,
+      "end_line": 35
+    },
+    {
+      "file": "sample.rs",
+      "name": "inner_step",
+      "kind": "function",
+      "exported": false,
+      "is_test": false,
+      "start_line": 29,
+      "end_line": 31
+    },
+    {
+      "file": "sample.rs",
+      "name": "private_helper",
+      "kind": "function",
+      "exported": false,
+      "is_test": false,
+      "start_line": 37,
+      "end_line": 39
+    },
+    {
+      "file": "sample.rs",
+      "name": "compute_metric",
+      "kind": "method",
+      "receiver": "Engine",
+      "exported": true,
+      "is_test": false,
+      "start_line": 42,
+      "end_line": 44
+    },
+    {
+      "file": "sample.rs",
+      "name": "internal_tick",
+      "kind": "method",
+      "receiver": "Engine",
+      "exported": false,
+      "is_test": false,
+      "start_line": 46,
+      "end_line": 48
+    },
+    {
+      "file": "sample.rs",
+      "name": "test_engine_metric",
+      "kind": "function",
+      "exported": false,
+      "is_test": true,
+      "start_line": 52,
+      "end_line": 54,
+      "decorator_contains": "#[test]"
+    }
+  ],
+  "parser_declarations": [
+    {
+      "file": "sample.rs",
+      "name": "Runnable",
+      "kind": "interface",
+      "start_line": 9,
+      "end_line": 11
+    },
+    {
+      "file": "sample.rs",
+      "name": "run",
+      "kind": "method",
+      "receiver": "Runnable",
+      "start_line": 10,
+      "end_line": 10
+    },
+    {
+      "file": "sample.rs",
+      "name": "WorkerId",
+      "kind": "type",
+      "start_line": 13,
+      "end_line": 13
+    },
+    {
+      "file": "sample.rs",
+      "name": "Status",
+      "kind": "class",
+      "start_line": 15,
+      "end_line": 18
+    },
+    {
+      "file": "sample.rs",
+      "name": "Engine",
+      "kind": "class",
+      "start_line": 21,
+      "end_line": 23
+    },
+    {
+      "file": "sample.rs",
+      "name": "compute_metric",
+      "kind": "function",
+      "start_line": 25,
+      "end_line": 35
+    },
+    {
+      "file": "sample.rs",
+      "name": "inner_step",
+      "kind": "function",
+      "start_line": 29,
+      "end_line": 31
+    },
+    {
+      "file": "sample.rs",
+      "name": "private_helper",
+      "kind": "function",
+      "start_line": 37,
+      "end_line": 39
+    },
+    {
+      "file": "sample.rs",
+      "name": "compute_metric",
+      "kind": "method",
+      "receiver": "Engine",
+      "start_line": 42,
+      "end_line": 44
+    },
+    {
+      "file": "sample.rs",
+      "name": "internal_tick",
+      "kind": "method",
+      "receiver": "Engine",
+      "start_line": 46,
+      "end_line": 48
+    },
+    {
+      "file": "sample.rs",
+      "name": "test_engine_metric",
+      "kind": "function",
+      "start_line": 52,
+      "end_line": 54
+    }
+  ]
+}

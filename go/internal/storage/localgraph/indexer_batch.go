@@ -132,38 +132,10 @@ func (s *Store) applyMultiBatchIndex(
 		changedPaths[i] = f.RelPath
 	}
 
-	affectedNamesSet := make(map[string]struct{})
-	if err := s.runWriteTxWithRetry(ctx, "prepare batch index tx", func(tx *sql.Tx) error {
-		if err := upsertWorktreeRowTx(ctx, tx, id, "", indexedAt); err != nil {
-			return s.wrapDBErr("upsert pending worktree row", err)
-		}
-		if err := upsertWorktreeCleanFlagTx(ctx, tx, id.WorktreeID, false); err != nil {
-			return s.wrapDBErr("clear worktree clean flag", err)
-		}
-		if err := upsertWorktreeInProgressTx(ctx, tx, id.WorktreeID, true); err != nil {
-			return s.wrapDBErr("mark worktree index in progress", err)
-		}
-		if isColdOrFull {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM files WHERE worktree_id = ?`, id.WorktreeID); err != nil {
-				return s.wrapDBErr("clear worktree files for full rebuild", err)
-			}
-			return nil
-		}
-		removedOrChanged := make([]string, 0, len(deletedPaths)+len(changedPaths))
-		removedOrChanged = append(removedOrChanged, deletedPaths...)
-		removedOrChanged = append(removedOrChanged, changedPaths...)
-		priorNames, err := queryNodeNamesForPaths(ctx, tx, id.WorktreeID, removedOrChanged)
-		if err != nil {
-			return s.wrapDBErr("query prior node names", err)
-		}
-		for name := range priorNames {
-			affectedNamesSet[name] = struct{}{}
-		}
-		if err := deleteFilesByPaths(ctx, tx, id.WorktreeID, deletedPaths); err != nil {
-			return s.wrapDBErr("delete removed files", err)
-		}
-		return nil
-	}); err != nil {
+	affectedNamesSet, priorEdgeCallers, err := s.prepareMultiBatchTx(
+		ctx, id, indexedAt, deletedPaths, changedPaths, isColdOrFull,
+	)
+	if err != nil {
 		return incrementalTxResult{}, err
 	}
 
@@ -194,6 +166,15 @@ func (s *Store) applyMultiBatchIndex(
 		}
 
 		if err := s.runWriteTxWithRetry(ctx, "insert file batch tx", func(tx *sql.Tx) error {
+			if !isColdOrFull {
+				batchCallers, err := queryEdgeCallerPathsTargetingPaths(ctx, tx, id.WorktreeID, batchPaths)
+				if err != nil {
+					return s.wrapDBErr("query batch edge callers", err)
+				}
+				for caller := range batchCallers {
+					priorEdgeCallers[caller] = struct{}{}
+				}
+			}
 			if err := deleteFilesByPaths(ctx, tx, id.WorktreeID, batchPaths); err != nil {
 				return s.wrapDBErr("delete stale batch files", err)
 			}
@@ -212,6 +193,76 @@ func (s *Store) applyMultiBatchIndex(
 		}
 	}
 
+	return s.finalizeMultiBatchTx(
+		ctx, id, headSHA, indexedAt, cleanTree,
+		deletedPaths, changedPaths, changedModules,
+		affectedNamesSet, priorEdgeCallers, totalCounts, isColdOrFull,
+	)
+}
+
+func (s *Store) prepareMultiBatchTx(
+	ctx context.Context,
+	id WorktreeIdentity,
+	indexedAt string,
+	deletedPaths, changedPaths []string,
+	isColdOrFull bool,
+) (map[string]struct{}, map[string]struct{}, error) {
+	affectedNamesSet := make(map[string]struct{})
+	priorEdgeCallers := make(map[string]struct{})
+	err := s.runWriteTxWithRetry(ctx, "prepare batch index tx", func(tx *sql.Tx) error {
+		if err := upsertWorktreeRowTx(ctx, tx, id, "", indexedAt); err != nil {
+			return s.wrapDBErr("upsert pending worktree row", err)
+		}
+		if err := upsertWorktreeCleanFlagTx(ctx, tx, id.WorktreeID, false); err != nil {
+			return s.wrapDBErr("clear worktree clean flag", err)
+		}
+		if err := upsertWorktreeInProgressTx(ctx, tx, id.WorktreeID, true); err != nil {
+			return s.wrapDBErr("mark worktree index in progress", err)
+		}
+		if isColdOrFull {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM files WHERE worktree_id = ?`, id.WorktreeID); err != nil {
+				return s.wrapDBErr("clear worktree files for full rebuild", err)
+			}
+			return nil
+		}
+		removedOrChanged := make([]string, 0, len(deletedPaths)+len(changedPaths))
+		removedOrChanged = append(removedOrChanged, deletedPaths...)
+		removedOrChanged = append(removedOrChanged, changedPaths...)
+		priorNames, err := queryNodeNamesForPaths(ctx, tx, id.WorktreeID, removedOrChanged)
+		if err != nil {
+			return s.wrapDBErr("query prior node names", err)
+		}
+		priorCallers, err := queryEdgeCallerPathsTargetingPaths(ctx, tx, id.WorktreeID, removedOrChanged)
+		if err != nil {
+			return s.wrapDBErr("query prior edge callers", err)
+		}
+		if err := deleteFilesByPaths(ctx, tx, id.WorktreeID, deletedPaths); err != nil {
+			return s.wrapDBErr("delete removed files", err)
+		}
+		for name := range priorNames {
+			affectedNamesSet[name] = struct{}{}
+		}
+		for caller := range priorCallers {
+			priorEdgeCallers[caller] = struct{}{}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return affectedNamesSet, priorEdgeCallers, nil
+}
+
+func (s *Store) finalizeMultiBatchTx(
+	ctx context.Context,
+	id WorktreeIdentity,
+	headSHA, indexedAt string,
+	cleanTree bool,
+	deletedPaths, changedPaths, changedModules []string,
+	affectedNamesSet, priorEdgeCallers map[string]struct{},
+	totalCounts extractorCounts,
+	isColdOrFull bool,
+) (incrementalTxResult, error) {
 	var res incrementalTxResult
 	res.counts = totalCounts
 
@@ -227,9 +278,17 @@ func (s *Store) applyMultiBatchIndex(
 			if err != nil {
 				return s.wrapDBErr("find affected caller paths", err)
 			}
+			affectedCallers = mergeCallerPaths(affectedCallers, priorEdgeCallers, deletedPaths)
 		}
 		if err := reResolveEdgesForPaths(ctx, tx, id.WorktreeID, affectedCallers); err != nil {
 			return s.wrapDBErr("re-resolve edges", err)
+		}
+		invalidatedSCIP := make([]string, 0, len(deletedPaths)+len(changedPaths)+len(affectedCallers))
+		invalidatedSCIP = append(invalidatedSCIP, deletedPaths...)
+		invalidatedSCIP = append(invalidatedSCIP, changedPaths...)
+		invalidatedSCIP = append(invalidatedSCIP, affectedCallers...)
+		if err := pruneSCIPCoveredFilesTx(ctx, tx, id.WorktreeID, invalidatedSCIP, isColdOrFull); err != nil {
+			return s.wrapDBErr("prune scip covered files", err)
 		}
 		res.affectedCount = len(affectedCallers)
 

@@ -1,0 +1,242 @@
+{
+  "language": "csharp",
+  "parity_proven": false,
+  "mismatch_reason": "go/internal/parser/csharp binds local_function_statement (LocalAdjust) to enclosing class_context as a method, whereas localgraph emits local functions with empty receiver",
+  "fixtures": [
+    "Sample.cs"
+  ],
+  "forbidden_names": [
+    "FakeLineClass",
+    "FakeMethod",
+    "IFakeBlock",
+    "FakeOp",
+    "FakeVerbatim"
+  ],
+  "declarations": [
+    {
+      "file": "Sample.cs",
+      "name": "IWorker",
+      "kind": "interface",
+      "exported": true,
+      "is_test": false,
+      "start_line": 10,
+      "end_line": 13
+    },
+    {
+      "file": "Sample.cs",
+      "name": "Execute",
+      "kind": "method",
+      "receiver": "IWorker",
+      "exported": true,
+      "is_test": false,
+      "start_line": 12,
+      "end_line": 12
+    },
+    {
+      "file": "Sample.cs",
+      "name": "Point2D",
+      "kind": "struct",
+      "exported": true,
+      "is_test": false,
+      "start_line": 15,
+      "end_line": 19
+    },
+    {
+      "file": "Sample.cs",
+      "name": "JobStatus",
+      "kind": "type",
+      "exported": true,
+      "is_test": false,
+      "start_line": 21,
+      "end_line": 25
+    },
+    {
+      "file": "Sample.cs",
+      "name": "JobRecord",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 27,
+      "end_line": 27
+    },
+    {
+      "file": "Sample.cs",
+      "name": "BatchWorker",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 30,
+      "end_line": 59,
+      "decorator_contains": "[Serializable]"
+    },
+    {
+      "file": "Sample.cs",
+      "name": "BatchWorker",
+      "kind": "method",
+      "receiver": "BatchWorker",
+      "exported": true,
+      "is_test": false,
+      "start_line": 34,
+      "end_line": 36
+    },
+    {
+      "file": "Sample.cs",
+      "name": "Execute",
+      "kind": "method",
+      "receiver": "BatchWorker",
+      "exported": true,
+      "is_test": false,
+      "start_line": 38,
+      "end_line": 47
+    },
+    {
+      "file": "Sample.cs",
+      "name": "LocalAdjust",
+      "kind": "function",
+      "exported": true,
+      "is_test": false,
+      "start_line": 42,
+      "end_line": 45
+    },
+    {
+      "file": "Sample.cs",
+      "name": "HelperCalc",
+      "kind": "method",
+      "receiver": "BatchWorker",
+      "exported": false,
+      "is_test": false,
+      "start_line": 49,
+      "end_line": 52
+    },
+    {
+      "file": "Sample.cs",
+      "name": "VerifyExecute",
+      "kind": "method",
+      "receiver": "BatchWorker",
+      "exported": true,
+      "is_test": true,
+      "start_line": 55,
+      "end_line": 58,
+      "decorator_contains": "[Fact]"
+    },
+    {
+      "file": "Sample.cs",
+      "name": "ShadowWorker",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 61,
+      "end_line": 67
+    },
+    {
+      "file": "Sample.cs",
+      "name": "Execute",
+      "kind": "method",
+      "receiver": "ShadowWorker",
+      "exported": true,
+      "is_test": false,
+      "start_line": 63,
+      "end_line": 66
+    }
+  ],
+  "parser_declarations": [
+    {
+      "file": "Sample.cs",
+      "name": "IWorker",
+      "kind": "interface",
+      "start_line": 10,
+      "end_line": 13
+    },
+    {
+      "file": "Sample.cs",
+      "name": "Execute",
+      "kind": "method",
+      "receiver": "IWorker",
+      "start_line": 12,
+      "end_line": 12
+    },
+    {
+      "file": "Sample.cs",
+      "name": "Point2D",
+      "kind": "struct",
+      "start_line": 15,
+      "end_line": 19
+    },
+    {
+      "file": "Sample.cs",
+      "name": "JobStatus",
+      "kind": "type",
+      "start_line": 21,
+      "end_line": 25
+    },
+    {
+      "file": "Sample.cs",
+      "name": "JobRecord",
+      "kind": "class",
+      "start_line": 27,
+      "end_line": 27
+    },
+    {
+      "file": "Sample.cs",
+      "name": "BatchWorker",
+      "kind": "class",
+      "start_line": 30,
+      "end_line": 59
+    },
+    {
+      "file": "Sample.cs",
+      "name": "BatchWorker",
+      "kind": "method",
+      "receiver": "BatchWorker",
+      "start_line": 34,
+      "end_line": 36
+    },
+    {
+      "file": "Sample.cs",
+      "name": "Execute",
+      "kind": "method",
+      "receiver": "BatchWorker",
+      "start_line": 38,
+      "end_line": 47
+    },
+    {
+      "file": "Sample.cs",
+      "name": "LocalAdjust",
+      "kind": "method",
+      "receiver": "BatchWorker",
+      "start_line": 42,
+      "end_line": 45
+    },
+    {
+      "file": "Sample.cs",
+      "name": "HelperCalc",
+      "kind": "method",
+      "receiver": "BatchWorker",
+      "start_line": 49,
+      "end_line": 52
+    },
+    {
+      "file": "Sample.cs",
+      "name": "VerifyExecute",
+      "kind": "method",
+      "receiver": "BatchWorker",
+      "start_line": 55,
+      "end_line": 58
+    },
+    {
+      "file": "Sample.cs",
+      "name": "ShadowWorker",
+      "kind": "class",
+      "start_line": 61,
+      "end_line": 67
+    },
+    {
+      "file": "Sample.cs",
+      "name": "Execute",
+      "kind": "method",
+      "receiver": "ShadowWorker",
+      "start_line": 63,
+      "end_line": 66
+    }
+  ]
+}

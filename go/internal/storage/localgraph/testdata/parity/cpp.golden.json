@@ -1,0 +1,187 @@
+{
+  "language": "cpp",
+  "parity_proven": false,
+  "mismatch_reason": "go/internal/parser/cpp emits non-typedef variable declarations (FAKE_RAW) into typedefs and omits C++11 alias_declaration (using CounterId = int)",
+  "fixtures": [
+    "sample.cpp"
+  ],
+  "forbidden_names": [
+    "fake_cpp_comment",
+    "FakeBlockCpp",
+    "fakeMethod",
+    "FakeRawCpp",
+    "fake_raw_fn"
+  ],
+  "declarations": [
+    {
+      "file": "sample.cpp",
+      "name": "Metric",
+      "kind": "struct",
+      "exported": true,
+      "is_test": false,
+      "start_line": 11,
+      "end_line": 13
+    },
+    {
+      "file": "sample.cpp",
+      "name": "State",
+      "kind": "type",
+      "exported": true,
+      "is_test": false,
+      "start_line": 15,
+      "end_line": 18
+    },
+    {
+      "file": "sample.cpp",
+      "name": "CounterId",
+      "kind": "type",
+      "exported": true,
+      "is_test": false,
+      "start_line": 20,
+      "end_line": 20
+    },
+    {
+      "file": "sample.cpp",
+      "name": "BaseCalc",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 22,
+      "end_line": 27
+    },
+    {
+      "file": "sample.cpp",
+      "name": "compute",
+      "kind": "method",
+      "receiver": "BaseCalc",
+      "exported": true,
+      "is_test": false,
+      "start_line": 24,
+      "end_line": 26
+    },
+    {
+      "file": "sample.cpp",
+      "name": "FastCalc",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 29,
+      "end_line": 43
+    },
+    {
+      "file": "sample.cpp",
+      "name": "compute",
+      "kind": "method",
+      "receiver": "FastCalc",
+      "exported": true,
+      "is_test": false,
+      "start_line": 31,
+      "end_line": 35
+    },
+    {
+      "file": "sample.cpp",
+      "name": "internalStep",
+      "kind": "method",
+      "receiver": "FastCalc",
+      "exported": true,
+      "is_test": false,
+      "start_line": 40,
+      "end_line": 42
+    },
+    {
+      "file": "sample.cpp",
+      "name": "outOfLine",
+      "kind": "method",
+      "receiver": "FastCalc",
+      "exported": true,
+      "is_test": false,
+      "start_line": 45,
+      "end_line": 47
+    },
+    {
+      "file": "sample.cpp",
+      "name": "top_level_compute",
+      "kind": "function",
+      "exported": true,
+      "is_test": false,
+      "start_line": 49,
+      "end_line": 54
+    }
+  ],
+  "parser_declarations": [
+    {
+      "file": "sample.cpp",
+      "name": "FAKE_RAW",
+      "kind": "type",
+      "start_line": 9,
+      "end_line": 9
+    },
+    {
+      "file": "sample.cpp",
+      "name": "Metric",
+      "kind": "struct",
+      "start_line": 11,
+      "end_line": 13
+    },
+    {
+      "file": "sample.cpp",
+      "name": "State",
+      "kind": "type",
+      "start_line": 15,
+      "end_line": 18
+    },
+    {
+      "file": "sample.cpp",
+      "name": "BaseCalc",
+      "kind": "class",
+      "start_line": 22,
+      "end_line": 27
+    },
+    {
+      "file": "sample.cpp",
+      "name": "compute",
+      "kind": "method",
+      "receiver": "BaseCalc",
+      "start_line": 24,
+      "end_line": 26
+    },
+    {
+      "file": "sample.cpp",
+      "name": "FastCalc",
+      "kind": "class",
+      "start_line": 29,
+      "end_line": 43
+    },
+    {
+      "file": "sample.cpp",
+      "name": "compute",
+      "kind": "method",
+      "receiver": "FastCalc",
+      "start_line": 31,
+      "end_line": 35
+    },
+    {
+      "file": "sample.cpp",
+      "name": "internalStep",
+      "kind": "method",
+      "receiver": "FastCalc",
+      "start_line": 40,
+      "end_line": 42
+    },
+    {
+      "file": "sample.cpp",
+      "name": "outOfLine",
+      "kind": "method",
+      "receiver": "FastCalc",
+      "start_line": 45,
+      "end_line": 47
+    },
+    {
+      "file": "sample.cpp",
+      "name": "top_level_compute",
+      "kind": "function",
+      "start_line": 49,
+      "end_line": 54
+    }
+  ]
+}

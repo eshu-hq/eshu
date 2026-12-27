@@ -37,15 +37,19 @@ type testTraversalHit struct {
 }
 
 type testStoreMetricsSnapshot struct {
-	IndexRuns       int64
-	FilesIndexed    int64
-	FilesSkipped    int64
-	FilesDeleted    int64
-	BusyRetries     int64
-	LastIndexMS     int64
-	GoASTFiles      int64
-	TreeSitterFiles int64
-	LexicalFiles    int64
+	IndexRuns            int64
+	FilesIndexed         int64
+	FilesSkipped         int64
+	FilesDeleted         int64
+	BusyRetries          int64
+	LastIndexMS          int64
+	GoASTFiles           int64
+	TreeSitterFiles      int64
+	LexicalFiles         int64
+	SCIPImports          int64
+	SCIPFilesCovered     int64
+	SCIPEdgesWritten     int64
+	SCIPUnmatchedSymbols int64
 }
 
 func testWorktreeID(s *Store) string {
@@ -56,15 +60,19 @@ func testWorktreeID(s *Store) string {
 
 func testStoreMetrics(s *Store) testStoreMetricsSnapshot {
 	return testStoreMetricsSnapshot{
-		IndexRuns:       s.indexRuns.Load(),
-		FilesIndexed:    s.filesIndexed.Load(),
-		FilesSkipped:    s.filesSkipped.Load(),
-		FilesDeleted:    s.filesDeleted.Load(),
-		BusyRetries:     s.busyRetries.Load(),
-		LastIndexMS:     s.lastIndexMS.Load(),
-		GoASTFiles:      s.goASTFiles.Load(),
-		TreeSitterFiles: s.treeSitterFiles.Load(),
-		LexicalFiles:    s.lexicalFiles.Load(),
+		IndexRuns:            s.indexRuns.Load(),
+		FilesIndexed:         s.filesIndexed.Load(),
+		FilesSkipped:         s.filesSkipped.Load(),
+		FilesDeleted:         s.filesDeleted.Load(),
+		BusyRetries:          s.busyRetries.Load(),
+		LastIndexMS:          s.lastIndexMS.Load(),
+		GoASTFiles:           s.goASTFiles.Load(),
+		TreeSitterFiles:      s.treeSitterFiles.Load(),
+		LexicalFiles:         s.lexicalFiles.Load(),
+		SCIPImports:          s.scip.imports.Load(),
+		SCIPFilesCovered:     s.scip.filesCovered.Load(),
+		SCIPEdgesWritten:     s.scip.edgesWritten.Load(),
+		SCIPUnmatchedSymbols: s.scip.unmatchedSymbols.Load(),
 	}
 }
 

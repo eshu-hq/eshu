@@ -1,0 +1,194 @@
+{
+  "language": "java",
+  "parity_proven": true,
+  "fixtures": [
+    "Sample.java"
+  ],
+  "forbidden_names": [
+    "FakeLineComment",
+    "noop",
+    "FakeBlockInterface",
+    "fakeMethod",
+    "fakeStringMethod",
+    "currentMode"
+  ],
+  "declarations": [
+    {
+      "file": "Sample.java",
+      "name": "Executor",
+      "kind": "interface",
+      "exported": true,
+      "is_test": false,
+      "start_line": 10,
+      "end_line": 12
+    },
+    {
+      "file": "Sample.java",
+      "name": "run",
+      "kind": "method",
+      "receiver": "Executor",
+      "exported": true,
+      "is_test": false,
+      "start_line": 11,
+      "end_line": 11
+    },
+    {
+      "file": "Sample.java",
+      "name": "Mode",
+      "kind": "type",
+      "exported": true,
+      "is_test": false,
+      "start_line": 14,
+      "end_line": 17
+    },
+    {
+      "file": "Sample.java",
+      "name": "TaskRunner",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 20,
+      "end_line": 42,
+      "decorator_contains": "@Service"
+    },
+    {
+      "file": "Sample.java",
+      "name": "TaskRunner",
+      "kind": "method",
+      "receiver": "TaskRunner",
+      "exported": true,
+      "is_test": false,
+      "start_line": 24,
+      "end_line": 25
+    },
+    {
+      "file": "Sample.java",
+      "name": "run",
+      "kind": "method",
+      "receiver": "TaskRunner",
+      "exported": true,
+      "is_test": false,
+      "start_line": 28,
+      "end_line": 32,
+      "decorator_contains": "@Override"
+    },
+    {
+      "file": "Sample.java",
+      "name": "computeHelper",
+      "kind": "method",
+      "receiver": "TaskRunner",
+      "exported": false,
+      "is_test": false,
+      "start_line": 34,
+      "end_line": 36
+    },
+    {
+      "file": "Sample.java",
+      "name": "verifyRun",
+      "kind": "method",
+      "receiver": "TaskRunner",
+      "exported": true,
+      "is_test": true,
+      "start_line": 39,
+      "end_line": 41,
+      "decorator_contains": "@Test"
+    },
+    {
+      "file": "Sample.java",
+      "name": "SecondaryRunner",
+      "kind": "class",
+      "exported": true,
+      "is_test": false,
+      "start_line": 44,
+      "end_line": 48
+    },
+    {
+      "file": "Sample.java",
+      "name": "run",
+      "kind": "method",
+      "receiver": "SecondaryRunner",
+      "exported": true,
+      "is_test": false,
+      "start_line": 45,
+      "end_line": 47
+    }
+  ],
+  "parser_declarations": [
+    {
+      "file": "Sample.java",
+      "name": "Executor",
+      "kind": "interface",
+      "start_line": 10,
+      "end_line": 12
+    },
+    {
+      "file": "Sample.java",
+      "name": "run",
+      "kind": "method",
+      "receiver": "Executor",
+      "start_line": 11,
+      "end_line": 11
+    },
+    {
+      "file": "Sample.java",
+      "name": "Mode",
+      "kind": "type",
+      "start_line": 14,
+      "end_line": 17
+    },
+    {
+      "file": "Sample.java",
+      "name": "TaskRunner",
+      "kind": "class",
+      "start_line": 20,
+      "end_line": 42
+    },
+    {
+      "file": "Sample.java",
+      "name": "TaskRunner",
+      "kind": "method",
+      "receiver": "TaskRunner",
+      "start_line": 24,
+      "end_line": 25
+    },
+    {
+      "file": "Sample.java",
+      "name": "run",
+      "kind": "method",
+      "receiver": "TaskRunner",
+      "start_line": 28,
+      "end_line": 32
+    },
+    {
+      "file": "Sample.java",
+      "name": "computeHelper",
+      "kind": "method",
+      "receiver": "TaskRunner",
+      "start_line": 34,
+      "end_line": 36
+    },
+    {
+      "file": "Sample.java",
+      "name": "verifyRun",
+      "kind": "method",
+      "receiver": "TaskRunner",
+      "start_line": 39,
+      "end_line": 41
+    },
+    {
+      "file": "Sample.java",
+      "name": "SecondaryRunner",
+      "kind": "class",
+      "start_line": 44,
+      "end_line": 48
+    },
+    {
+      "file": "Sample.java",
+      "name": "run",
+      "kind": "method",
+      "receiver": "SecondaryRunner",
+      "start_line": 45,
+      "end_line": 47
+    }
+  ]
+}
