@@ -128,9 +128,20 @@ func StatusForLayout(layout eshulocal.Layout) (StatusOutput, error) {
 // LogsForLayout copies the workspace graph backend log to out, and writes it
 // nowhere else, so a test can pass a buffer and read back exactly what an
 // operator would see. `eshu graph logs` passes os.Stdout. A nil out discards.
+// Pre-upgrade workspaces wrote graph-nornicdb.log; when graph.log is absent,
+// LogsForLayout falls back read-only to that legacy log path.
 func LogsForLayout(layout eshulocal.Layout, out io.Writer) error {
 	logPath := filepath.Join(layout.LogsDir, "graph.log")
 	file, err := os.Open(logPath) // #nosec G304 -- logPath is program-constructed from layout.LogsDir and a fixed filename literal
+	if errors.Is(err, os.ErrNotExist) {
+		legacyPath := filepath.Join(layout.LogsDir, "graph-nornicdb.log")
+		legacyFile, legacyErr := os.Open(legacyPath) // #nosec G304 -- legacyPath is program-constructed from layout.LogsDir and a fixed filename literal
+		if legacyErr == nil {
+			logPath = legacyPath
+			file = legacyFile
+			err = nil
+		}
+	}
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("graph log does not exist at %q; start local_authoritative with eshu watch first", logPath)
